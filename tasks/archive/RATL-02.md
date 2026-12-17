@@ -1,10 +1,11 @@
 ---
 id: "RATL-02"
 title: "RATL (src/core/ratl): pool_vs::alloc_low/full, stack_vs push, ratl_common"
-status: pending
+status: completed
 effort: s
 tags: ["ratl", "библиотеки"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ RATL (src/core/ratl): pool_vs::alloc_low/full, stack_vs push, ratl_common set_bi
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «RATL: все проверки границ — голый assert, и в релизе переполнение контейнера портит память молча»
 - 30.11 (REG-CLEAN): добавить src/core/ratl/grid_vs.h:192-199 (деление на 0.0f -> mData[INT_MIN], корень падения smokenav BEN-107).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S — grid_vs.h / BEN-107 уже починены (91675c17); остались loud-fail проверки в 3 хедерах RATL + AI_HazardTrooper.cpp:280 + ctest.
+- 17.12: Added release-active ratl::bounds_fail in pool_vs::alloc_low/full, stack_vs::push/pop/top, and bits_base::set_bit/clear_bit/mark_bit/operator[], guarded AI_HazardTrooper::AddActor; verified under NDEBUG in ratl_bounds_test.

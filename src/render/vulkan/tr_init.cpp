@@ -2216,8 +2216,8 @@ void R_Init( void ) {
 	// line.
 	R_ImagePipeInit();
 
-	max_polys = Q_min( r_maxpolys->integer, DEFAULT_MAX_POLYS );
-	max_polyverts = Q_min( r_maxpolyverts->integer, DEFAULT_MAX_POLYVERTS );
+	max_polys = Q_max( r_maxpolys->integer, DEFAULT_MAX_POLYS );
+	max_polyverts = Q_max( r_maxpolyverts->integer, DEFAULT_MAX_POLYVERTS );
 
 	ptr = (byte *)R_Hunk_Alloc( 
 		sizeof( *backEndData ) + 

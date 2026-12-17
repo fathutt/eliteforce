@@ -1905,7 +1905,6 @@ void CG_CreateMiscEntFromGent(gentity_t *ent, const vec3_t scale, float zOff)
 	MiscEnt->zOffset = zOff;
 }
 
-#define VectorScaleVector(a,b,c)		(((c)[0]=(a)[0]*(b)[0]),((c)[1]=(a)[1]*(b)[1]),((c)[2]=(a)[2]*(b)[2]))
 //call on standard model load to spawn the queued stuff
 void CG_CreateMiscEnts(void)
 {

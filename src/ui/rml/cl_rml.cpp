@@ -1702,7 +1702,7 @@ public:
 
 		// Unified .dfo models (characters and props alike) face +X in model
 		// space; yaw=180 turns them to face the camera looking down +X.
-		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", "180" ).c_str() )
+		const float yaw = (float)Q_atof( GetAttribute<Rml::String>( "yaw", "180" ).c_str() )
 			+ turned;
 		vec3_t angles = { 0.0f, yaw, 0.0f };
 

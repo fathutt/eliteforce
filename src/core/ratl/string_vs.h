@@ -311,7 +311,7 @@ public:
 		{}
 		tokenizer(const char* t, const char* gap)
 		{
-			strncpy(mGap, gap, TOKEN_GAP_LEN);		// Safe String Copy
+			str::ncpy(mGap, gap, TOKEN_GAP_LEN);		// Safe String Copy
 			mGap[TOKEN_GAP_LEN-1] = 0;				// Make Sure We Have A Null Terminated Str
 
 			char*	temp = (char*)t;

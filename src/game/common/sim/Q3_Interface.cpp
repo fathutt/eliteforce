@@ -652,7 +652,7 @@ static float Q3_CheckStringCounterIncrement( const char *string )
 		if ( string[1] )
 		{
 			numString = (char *)&string[1];
-			val = atof( numString );
+			val = Q_atof( numString );
 		}
 	}
 	else if ( string[0] == '-' )
@@ -660,7 +660,7 @@ static float Q3_CheckStringCounterIncrement( const char *string )
 		if ( string[1] )
 		{
 			numString = (char *)&string[1];
-			val = atof( numString ) * -1;
+			val = Q_atof( numString ) * -1;
 		}
 	}
 
@@ -4048,7 +4048,7 @@ void Q3_SetParm (int entID, int parmNum, const char *parmValue)
 
 	if ( (val = Q3_CheckStringCounterIncrement( parmValue )) )
 	{
-		val += atof( ent->parms->parm[parmNum] );
+		val += Q_atof( ent->parms->parm[parmNum] );
 		Com_sprintf( ent->parms->parm[parmNum], sizeof(ent->parms->parm[parmNum]), "%f", val );
 	}
 	else
@@ -5777,11 +5777,11 @@ static void Q3_SetLockAngle( int entID, const char *lockAngle)
 		{//specified yaw
 			if( ent->NPC ) // I need this to work on NPCs, so their locked value
 			{
-				ent->NPC->lockedDesiredYaw = atof((char *)lockAngle); // could also set s.angles[1] and desiredYaw to this value...
+				ent->NPC->lockedDesiredYaw = Q_atof((char *)lockAngle); // could also set s.angles[1] and desiredYaw to this value...
 			}
 			else
 			{
-				ent->client->renderInfo.lockYaw = atof((char *)lockAngle);
+				ent->client->renderInfo.lockYaw = Q_atof((char *)lockAngle);
 			}
 		}
 	}
@@ -6929,7 +6929,7 @@ void CDf3GameInterface::SetVar( int taskID, int entID, const char *type_name, co
 			}
 			else
 			{
-				float_data = atof((char *) data);
+				float_data = Q_atof((char *) data);
 			}
 			SetFloatVariable( type_name, float_data );
 			break;
@@ -7454,22 +7454,22 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_XVELOCITY:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetVelocity( entID, 0, float_data);
 		break;
 
 	case SET_YVELOCITY:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetVelocity( entID, 1, float_data);
 		break;
 
 	case SET_ZVELOCITY:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetVelocity( entID, 2, float_data);
 		break;
 
 	case SET_Z_OFFSET:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetOriginOffset( entID, 2, float_data);
 		break;
 
@@ -7608,14 +7608,14 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_DPITCH://FIXME: make these set tempBehavior to BS_FACE and await completion?  Or set lockedDesiredPitch/Yaw and aimTime?
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetDPitch( entID, float_data );
 		Q3_TaskIDSet( ent, TID_ANGLE_FACE, taskID );
 		return;
 		break;
 
 	case SET_DYAW:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetDYaw( entID, float_data );
 		Q3_TaskIDSet( ent, TID_ANGLE_FACE, taskID );
 		return;
@@ -7673,7 +7673,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_YAWSPEED:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetYawSpeed ( entID, float_data);
 		break;
 
@@ -7693,27 +7693,27 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_GRAVITY:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetGravity ( entID, float_data);
 		break;
 
 	case SET_WAIT:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetWait( entID, float_data);
 		break;
 
 	case SET_FOLLOWDIST:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetFollowDist( entID, float_data);
 		break;
 
 	case SET_SCALE:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetScale( entID, float_data);
 		break;
 
 	case SET_RENDER_CULL_RADIUS:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetRenderCullRadius(entID, float_data);
 		break;
 
@@ -7785,7 +7785,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_SHOOTDIST:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetShootDist( entID, float_data );
 		break;
 
@@ -7794,17 +7794,17 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		break;
 
 	case SET_VISRANGE:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetVisrange( entID, float_data );
 		break;
 
 	case SET_EARSHOT:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetEarshot( entID, float_data );
 		break;
 
 	case SET_VIGILANCE:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_SetVigilance( entID, float_data );
 		break;
 
@@ -8153,7 +8153,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 		Q3_CameraGroup(entID, (char *)data);
 		break;
 	case SET_CAMERA_GROUP_Z_OFS:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_CameraGroupZOfs( float_data );
 		break;
 	case SET_CAMERA_GROUP_TAG:
@@ -8192,7 +8192,7 @@ void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const
 	case SET_FACEHAPPY:
 	case SET_FACESHOCKED:
 	case SET_FACENORMAL:
-		float_data = atof((char *) data);
+		float_data = Q_atof((char *) data);
 		Q3_Face(entID, toSet, float_data);
 		break;
 
@@ -9123,7 +9123,7 @@ int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 			DebugPrint( WL_ERROR, "GET_PARM: %s %s did not have any parms set!\n", ent->classname, ent->targetname );
 			return false;	// would prefer qfalse, but I'm fitting in with what's here <sigh>
 		}
-		*value = atof( ent->parms->parm[toGet - SET_PARM1] );
+		*value = Q_atof( ent->parms->parm[toGet - SET_PARM1] );
 		break;
 
 	case SET_COUNT:

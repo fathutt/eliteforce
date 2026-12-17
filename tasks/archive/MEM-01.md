@@ -1,10 +1,11 @@
 ---
 id: "MEM-01"
 title: "Починить гонку и выравнивание в z_memman_pc.cpp, убрать Q3-костыли"
-status: pending
+status: completed
 effort: s
 tags: ["mem", "ядро"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -25,3 +26,4 @@ phase: "m04-core-clean"
 - ПРЕДЛОЖЕНИЕ 24.09 (ПРИНЯТО владельцем 24.09), разбор в docs/DF3/DF3-Optimization-vs-Migration.md: СЖИМАЕТСЯ — новые загрузчики карты и .dfo сразу пишут в арену карты; остаток по MEM-04.
 - РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09 («все предложения принимаются»), разбор docs/DF3/DF3-Optimization-vs-Migration.md: сужается: новые загрузчики карты (FMT-03) и .dfo (MDL-05) сразу пишут в арену карты; объём остального — по MEM-04.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «4. убираем ручные арены + PhysicsFS/io_uring»): убраны ручные арены по всему движку; поглотила MEM-02; условный глобальный mimalloc вынесен в MEM-07 (только по результатам MEM-04).
+- 17.12: Protected TheZone with std::recursive_mutex, honoured iAlign in Z_Malloc via pRawAlloc, removed Sys_Sleep(1000), dead Hunk_Alloc and 19 dead tags in tags.h, fixed Z_Free static-sentinel check; added zone_mem_test (+ TSan).

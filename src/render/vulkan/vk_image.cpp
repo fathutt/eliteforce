@@ -2986,7 +2986,7 @@ image_t *R_AllocImage( const char *name, int width, int height, imgFlags_t flags
 	Com_Memset(image, 0, sizeof(*image) + namelen);
 
     image->imgName = (char*)(image + 1);
-    strcpy(image->imgName, name);
+    memcpy(image->imgName, name, (size_t)namelen);
 
     hash = generateHashValue(name);
     image->next = hashTable[hash];
@@ -3144,7 +3144,7 @@ image_t *R_CreateImage3D( const char *name, byte *pic, int width, int height, in
 	Com_Memset( image, 0, sizeof( *image ) + namelen );
 
 	image->imgName = (char*)( image + 1 );
-	strcpy( image->imgName, name );
+	memcpy( image->imgName, name, (size_t)namelen );
 
 	hash = generateHashValue( name );
 	image->next = hashTable[hash];

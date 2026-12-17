@@ -85,6 +85,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // header that says what it uses can be compiled on its own, which is what
 // tests/ratl_containers_test.cpp needs in order to exist at all.
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -108,6 +110,26 @@ inline void operator delete(void *, TRatlNew *)
 
 namespace ratl
 {
+
+// Loud bounds failure that fires in Release builds (NDEBUG) as well as Debug.
+// Tests may install a temporary handler (e.g. throwing an exception) via
+// bounds_fail_handler() to verify loud failure without killing the test binary.
+inline void (*& bounds_fail_handler())(const char *what, int index, int capacity)
+{
+	static void (*handler)(const char *, int, int) = nullptr;
+	return handler;
+}
+
+[[noreturn]] inline void bounds_fail(const char *what, int index, int capacity)
+{
+	if (auto h = bounds_fail_handler())
+	{
+		h(what, index, capacity);
+	}
+	fprintf(stderr, "RATL fatal: %s (index=%d, capacity=%d)\n", what, index, capacity);
+	fflush(stderr);
+	abort();
+}
 
 
 
@@ -363,30 +385,42 @@ public:
 
 	void set_bit(const int i)
 	{
-		assert(i>=0 && i < SIZE);
-		mV[i>>BITS_SHIFT] |=  (1<<(i&BITS_AND));
+		if (i < 0 || i >= SIZE)
+		{
+			bounds_fail("bits_base::set_bit out of range", i, SIZE);
+		}
+		mV[i>>BITS_SHIFT] |=  (1u<<(i&BITS_AND));
 	}
 	void clear_bit(const int i)
 	{
-		assert(i>=0 && i < SIZE);
-		mV[i>>BITS_SHIFT] &= ~(1<<(i&BITS_AND));
+		if (i < 0 || i >= SIZE)
+		{
+			bounds_fail("bits_base::clear_bit out of range", i, SIZE);
+		}
+		mV[i>>BITS_SHIFT] &= ~(1u<<(i&BITS_AND));
 	}
 	void mark_bit(const int i, bool set)
 	{
-		assert(i>=0 && i < SIZE);
+		if (i < 0 || i >= SIZE)
+		{
+			bounds_fail("bits_base::mark_bit out of range", i, SIZE);
+		}
 		if (set)
 		{
-			mV[i>>BITS_SHIFT] |=  (1<<(i&BITS_AND));
+			mV[i>>BITS_SHIFT] |=  (1u<<(i&BITS_AND));
 		}
 		else
 		{
-			mV[i>>BITS_SHIFT] &= ~(1<<(i&BITS_AND));
+			mV[i>>BITS_SHIFT] &= ~(1u<<(i&BITS_AND));
 		}
 	}
 	bool operator[](const int i) const
 	{
-		assert(i>=0 && i < SIZE);
-		return (mV[i>>BITS_SHIFT] & (1<<(i&BITS_AND)))!=0;
+		if (i < 0 || i >= SIZE)
+		{
+			bounds_fail("bits_base::operator[] out of range", i, SIZE);
+		}
+		return (mV[i>>BITS_SHIFT] & (1u<<(i&BITS_AND)))!=0;
 	}
 	int	next_bit(int start=0,bool onBit=true) const
 	{

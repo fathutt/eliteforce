@@ -114,7 +114,7 @@ void CG_TestG2Model_f (void) {
 	cg.testModelEntity.radius = 100.0f;
 
 	if ( cgi_Argc() == 3 ) {
-		cg.testModelEntity.backlerp = atof( CG_Argv( 2 ) );
+		cg.testModelEntity.backlerp = Q_atof( CG_Argv( 2 ) );
 		cg.testModelEntity.frame = 1;
 		cg.testModelEntity.oldframe = 0;
 	}
@@ -175,9 +175,9 @@ void CG_TestModelSetAnglespre_f(void)
 	}
 	CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)cg.testModelEntity.ghoul2);
 
-	angles[0] = atof(CG_Argv(2));
-	angles[1] = atof(CG_Argv(3));
-	angles[2] = atof(CG_Argv(4));
+	angles[0] = Q_atof(CG_Argv(2));
+	angles[1] = Q_atof(CG_Argv(3));
+	angles[2] = Q_atof(CG_Argv(4));
 	gi.G2API_SetBoneAngles(&ghoul2[cg.testModel], CG_Argv(1), angles, BONE_ANGLES_PREMULT, POSITIVE_X, POSITIVE_Z, POSITIVE_Y, NULL, 0, 0);
 }
 
@@ -191,9 +191,9 @@ void CG_TestModelSetAnglespost_f(void)
 	}
 	CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)cg.testModelEntity.ghoul2);
 
-	angles[0] = atof(CG_Argv(2));
-	angles[1] = atof(CG_Argv(3));
-	angles[2] = atof(CG_Argv(4));
+	angles[0] = Q_atof(CG_Argv(2));
+	angles[1] = Q_atof(CG_Argv(3));
+	angles[2] = Q_atof(CG_Argv(4));
 	gi.G2API_SetBoneAngles(&ghoul2[cg.testModel], CG_Argv(1), angles, BONE_ANGLES_POSTMULT, POSITIVE_X, POSITIVE_Z, POSITIVE_Y, NULL, 0, 0);
 }
 
@@ -203,7 +203,7 @@ void CG_TestModelAnimate_f(void)
 	CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)cg.testModelEntity.ghoul2);
 
 	Q_strncpyz(boneName, CG_Argv(1));
-	gi.G2API_SetBoneAnim(&ghoul2[cg.testModel], boneName, atoi(CG_Argv(2)), atoi(CG_Argv(3)), BONE_ANIM_OVERRIDE_LOOP, atof(CG_Argv(4)), cg.time, -1, -1);
+	gi.G2API_SetBoneAnim(&ghoul2[cg.testModel], boneName, atoi(CG_Argv(2)), atoi(CG_Argv(3)), BONE_ANIM_OVERRIDE_LOOP, Q_atof(CG_Argv(4)), cg.time, -1, -1);
 
 }
 
@@ -232,7 +232,7 @@ void CG_TestModel_f (void) {
 	cg.testModelEntity.hModel = cgi_R_RegisterModel( cg.testModelName );
 
 	if ( cgi_Argc() == 3 ) {
-		cg.testModelEntity.backlerp = atof( CG_Argv( 2 ) );
+		cg.testModelEntity.backlerp = Q_atof( CG_Argv( 2 ) );
 		cg.testModelEntity.frame = 1;
 		cg.testModelEntity.oldframe = 0;
 	}
@@ -1880,21 +1880,21 @@ static void CG_DrawSkyBoxPortal(void)
 	{
 		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring\n");
 	}
-	cg.refdef.vieworg[0] = atof(token);
+	cg.refdef.vieworg[0] = Q_atof(token);
 
 	token = COM_ParseExt(&cstr, qfalse);
 	if (!token || !token[0])
 	{
 		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring\n");
 	}
-	cg.refdef.vieworg[1] = atof(token);
+	cg.refdef.vieworg[1] = Q_atof(token);
 
 	token = COM_ParseExt(&cstr, qfalse);
 	if (!token || !token[0])
 	{
 		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring\n");
 	}
-	cg.refdef.vieworg[2] = atof(token);
+	cg.refdef.vieworg[2] = Q_atof(token);
 
 	// setup fog the first time, ignore this part of the configstring after that
 	token = COM_ParseExt(&cstr, qfalse);

@@ -277,7 +277,11 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	void	AddActor(gentity_t* actor)
 	{
-		assert(actor->NPC->troop==0 && !mActors.full());
+		if (!actor || !actor->NPC || actor->NPC->troop != 0 || mActors.full())
+		{
+			assert(!"CTroop::AddActor: actor already in troop or troop full");
+			return;
+		}
 		actor->NPC->troop = mTroopHandle;
 		mActors.push_back(actor);
 		mTroopReform = true;

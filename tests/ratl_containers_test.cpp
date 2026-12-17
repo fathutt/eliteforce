@@ -36,8 +36,9 @@ static int  Q_stricmp( const char *a, const char *b ) { return strcasecmp( a, b 
 static void Q_strncpyz( char *dest, const char *src, int destsize )
 {
 	if ( destsize < 1 ) { return; }
-	strncpy( dest, src, (size_t)destsize - 1 );
-	dest[destsize - 1] = '\0';
+	int i = 0;
+	for ( ; i < destsize - 1 && src[i]; ++i ) { dest[i] = src[i]; }
+	dest[i] = '\0';
 }
 
 #include "../src/core/ratl/map_vs.h"

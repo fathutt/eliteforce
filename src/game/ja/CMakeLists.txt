@@ -43,7 +43,6 @@ set(JAGameIncludeDirectories
 	"${GameCommonDir}"
 	${SrcDir}
 	"${JADir}/sim"
-	"${GSLIncludeDirectory}"
 	"${CMAKE_BINARY_DIR}/src"
 	)
 

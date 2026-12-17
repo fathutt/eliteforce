@@ -61,8 +61,7 @@ if(BuildEngine)
 		${CMAKE_BINARY_DIR}/src
 		${SrcDir}
 		${GameCommonDir}
-		"${ThirdPartyDir}"
-		"${GSLIncludeDirectory}")
+		"${ThirdPartyDir}")
 
 	#    Dependencies
 

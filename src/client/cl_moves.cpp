@@ -124,7 +124,7 @@ static qboolean CL_ParseAnimationFile( const char *filename,
 			break;
 		}
 
-		float fps = atof( token );
+		float fps = Q_atof( token );
 
 		if ( fps == 0.0f ) {
 			fps = 1.0f;	// no divide by zero

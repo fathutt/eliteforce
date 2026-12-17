@@ -1,10 +1,11 @@
 ---
 id: "LDR-06"
 title: "Заменить оставшиеся 72 голых atof на Q_atof и добавить проверку"
-status: pending
+status: completed
 effort: s
-tags: ["ldr", "загрузчики", "partial"]
+tags: ["ldr", "загрузчики"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -22,3 +23,4 @@ phase: "m04-core-clean"
 - РЕВЬЮ 23.09, ПРИНЯТО ВЛАДЕЛЬЦЕМ 24.09: вердикт «переформулировать», уверенность высокая. ОСНОВАНИЕ: Числа в заголовке устарели: путь материалов (75 вызовов в tr_shader.cpp) переведён на Q_atof, осталось ~117 голых atof в коде игр и cvar.cpp. ПРАВКА: «Q_atof вместо оставшихся ~117 atof: src/game/{ja,jo}/game/Q3_Interface.cpp, src/game/ja/cgame/cg_view.cpp, src/core/cvar.cpp и др.; tr_shader.cpp сделан».
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «Q_atof вместо atof (212 вызовов, 75 в tr_shader.cpp)»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): сжато до S, уточнён подсчёт (72 в 14 файлах вместо ~117), снят кандидат fast_float.
+- 17.12: Replaced all 77 bare atof() calls across 16 src/ files with Q_atof() (Q_atof uses strtod), added bare-atof ban + self-test to check_strings.py and Q_atof cases to qstring_test.

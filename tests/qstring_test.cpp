@@ -26,6 +26,7 @@ Foundation.
 // been getting that for twenty years.
 
 #include "../src/core/q_string.h"
+#include "../src/core/q_math.h"
 #include "../src/core/fs_loose_path.h"
 
 #include <cerrno>
@@ -200,6 +201,63 @@ void testLoosePathNormalize()
 		   "FS_LooseNormalizePath returns false on overflow" );
 }
 
+void testQAtofAndVectorInlines()
+{
+	// LDR-06: Q_atof rejects Inf/NaN/overflow cleanly.
+	check( Q_atof( "3.5" ) == 3.5f, "Q_atof parses normal float" );
+	check( Q_atof( "-12.25" ) == -12.25f, "Q_atof parses negative float" );
+	check( Q_atof( "1e999" ) == 0.0f, "Q_atof clamps +overflow to 0" );
+	check( Q_atof( "-1e999" ) == 0.0f, "Q_atof clamps -overflow to 0" );
+	check( Q_atof( "nan" ) == 0.0f, "Q_atof rejects NaN" );
+	check( Q_atof( "inf" ) == 0.0f, "Q_atof rejects inf" );
+
+	// MTH-02: inline Vector* replacements evaluate arguments once and support typed arrays.
+	int calls = 0;
+	auto bump = [&]( vec3_t &v ) -> vec3_t & { calls++; return v; };
+
+	vec3_t a = { 2.0f, 4.0f, 6.0f };
+	vec3_t b = { 1.0f, 2.0f, 3.0f };
+	vec3_t c = { 10.0f, 20.0f, 30.0f };
+	vec3_t out = { 0.0f, 0.0f, 0.0f };
+
+	VectorScaleVector( bump( a ), b, out );
+	check( calls == 1 && out[0] == 2.0f && out[1] == 8.0f && out[2] == 18.0f,
+		"VectorScaleVector inline evaluates argument once" );
+
+	VectorInverseScaleVector( a, b, out );
+	check( out[0] == 2.0f && out[1] == 2.0f && out[2] == 2.0f, "VectorInverseScaleVector" );
+
+	VectorScaleVectorAdd( c, a, b, out );
+	check( out[0] == 12.0f && out[1] == 28.0f && out[2] == 48.0f, "VectorScaleVectorAdd" );
+
+	VectorAverage( a, b, out );
+	check( out[0] == 1.5f && out[1] == 3.0f && out[2] == 4.5f, "VectorAverage" );
+
+	VectorNegate( a, out );
+	check( out[0] == -2.0f && out[1] == -4.0f && out[2] == -6.0f, "VectorNegate" );
+
+	short s1[3] = { 10, -20, 30 };
+	short s2[3] = { 0, 0, 0 };
+	VectorCopyM( s1, s2 );
+	check( s2[0] == 10 && s2[1] == -20 && s2[2] == 30, "VectorCopyM on short[3]" );
+	VectorClearM( s2 );
+	check( s2[0] == 0 && s2[1] == 0 && s2[2] == 0, "VectorClearM on short[3]" );
+
+	byte rgba[4] = { 200, 100, 50, 255 };
+	VectorScaleM( rgba, 0.5f, rgba );
+	check( rgba[0] == 100 && rgba[1] == 50 && rgba[2] == 25 && rgba[3] == 255,
+		"VectorScaleM on byte[4] scales RGB only" );
+
+	vec2_t v2a = { 4.0f, 8.0f };
+	vec2_t v2b = { 0.0f, 0.0f };
+	VectorScale2M( v2a, 0.25f, v2b );
+	check( v2b[0] == 1.0f && v2b[1] == 2.0f, "VectorScale2M" );
+	VectorCopy2M( v2a, v2b );
+	check( v2b[0] == 4.0f && v2b[1] == 8.0f, "VectorCopy2M" );
+	VectorClear2M( v2b );
+	check( v2b[0] == 0.0f && v2b[1] == 0.0f, "VectorClear2M" );
+}
+
 }	// namespace
 
 
@@ -213,6 +271,7 @@ int main( void )
 	testIsANumberAndIntegral();
 	testStrcatBounds();
 	testLoosePathNormalize();
+	testQAtofAndVectorInlines();
 
 	printf( "qstring: %i check(s), %i failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

@@ -25,6 +25,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "q_shared.h"
 #include "qcommon.h"
 
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
+
 #ifdef DEBUG_ZONE_ALLOCS
 #include "sstring.h"
 int giZoneSnaphotNum=0;
@@ -59,6 +64,7 @@ typedef struct zoneHeader_s
 		int					iSize;
 struct	zoneHeader_s		*pNext;
 struct	zoneHeader_s		*pPrev;
+		void				*pRawAlloc;
 
 #ifdef DEBUG_ZONE_ALLOCS
 		char				sSrcFileBaseName[MAX_QPATH];
@@ -68,6 +74,9 @@ struct	zoneHeader_s		*pPrev;
 #endif
 
 } zoneHeader_t;
+
+static_assert( sizeof( zoneHeader_t ) % alignof( zoneHeader_t ) == 0,
+	"zoneHeader_t size must be a multiple of its alignment" );
 
 typedef struct
 {
@@ -123,6 +132,24 @@ typedef struct zone_s
 cvar_t	*com_validateZone;
 
 zone_t	TheZone = {};
+static std::recursive_mutex g_zoneMutex;
+
+static size_t ZoneEffectiveAlign( int iAlign )
+{
+	size_t minAlign = alignof( std::max_align_t );
+	if ( alignof( zoneHeader_t ) > minAlign ) {
+		minAlign = alignof( zoneHeader_t );
+	}
+	if ( iAlign <= (int)minAlign ) {
+		return minAlign;
+	}
+	size_t a = minAlign;
+	const size_t req = static_cast<size_t>( iAlign );
+	while ( a < req && a < ( static_cast<size_t>( 1 ) << 20 ) ) {
+		a <<= 1;
+	}
+	return a;
+}
 
 
 
@@ -137,6 +164,7 @@ int Z_Validate(void)
 		return ret;
 	}
 
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = TheZone.Header.pNext;
 	while (pMemory)
 	{
@@ -157,10 +185,7 @@ int Z_Validate(void)
 		}
 
 		// this block of code is intended to make sure all of the data is paged in
-		if (pMemory->eTag != TAG_IMAGE_T
-			&& pMemory->eTag != TAG_MODEL_MD3
-			&& pMemory->eTag != TAG_MODEL_GLM
-			&& pMemory->eTag != TAG_MODEL_GLA )	//don't bother with disk caches as they've already been hit or will be thrown out next
+		if (pMemory->eTag != TAG_IMAGE_T)
 		{
 			unsigned char *memstart = (unsigned char *)pMemory;
 			int totalSize = pMemory->iSize;
@@ -218,12 +243,12 @@ typedef struct
 #pragma pack(pop)
 
 alignas( alignof( zoneHeader_t ) ) const static StaticZeroMem_t gZeroMalloc  =
-	{ {ZONE_MAGIC, TAG_STATIC,0,NULL,NULL},{ZONE_MAGIC}};
+	{ {ZONE_MAGIC, TAG_STATIC,0,NULL,NULL,NULL},{ZONE_MAGIC}};
 
 #ifdef DEBUG_ZONE_ALLOCS
-#define DEF_STATIC(_char) {ZONE_MAGIC, TAG_STATIC,2,NULL,NULL, "<static>",0,"",0},{_char,'\0','\0','\0'},{ZONE_MAGIC}
+#define DEF_STATIC(_char) {ZONE_MAGIC, TAG_STATIC,2,NULL,NULL,NULL, "<static>",0,"",0},{_char,'\0','\0','\0'},{ZONE_MAGIC}
 #else
-#define DEF_STATIC(_char) {ZONE_MAGIC, TAG_STATIC,2,NULL,NULL			        },{_char,'\0','\0','\0'},{ZONE_MAGIC}
+#define DEF_STATIC(_char) {ZONE_MAGIC, TAG_STATIC,2,NULL,NULL,NULL			        },{_char,'\0','\0','\0'},{ZONE_MAGIC}
 #endif
 
 alignas( alignof( zoneHeader_t ) ) const static StaticMem_t gEmptyString =
@@ -242,7 +267,7 @@ alignas( alignof( zoneHeader_t ) ) const static StaticMem_t gNumberString[] = {
 	{ DEF_STATIC('9') },
 };
 
-qboolean gbMemFreeupOccured = qfalse;
+static std::atomic<bool> gbMemFreeupOccured{ false };
 
 #ifdef DEBUG_ZONE_ALLOCS
 // returns actual filename only, no path
@@ -276,10 +301,16 @@ extern refexport_t re;
 #ifdef DEBUG_ZONE_ALLOCS
 void *_D_Z_Malloc ( int iSize, memtag_t eTag, qboolean bZeroit, const char *psFile, int iLine)
 #else
-void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int /*unusedAlign*/)
+void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 #endif
 {
-	gbMemFreeupOccured = qfalse;
+	gbMemFreeupOccured.store( false, std::memory_order_relaxed );
+
+	if (iSize < 0)
+	{
+		Com_Error(ERR_FATAL, "Z_Malloc(): Negative allocation size %d (TAG_%s)", iSize, psTagStrings[eTag]);
+		return NULL;
+	}
 
 	if (iSize == 0)
 	{
@@ -288,79 +319,54 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int /*unusedAlign*/)
 	}
 
 	// Header, the caller's block padded so that the tail lands on an aligned
-	// address, and the tail. ZoneTailOffset is the same arithmetic the lookup
-	// uses, so there is one place where the layout is decided.
-	//
-	int iRealSize = (int)( ZoneTailOffset( iSize ) + sizeof( zoneTail_t ) );
+	// address, and the tail. Reserve extra leading bytes so &pMemory[1]
+	// honours the requested power-of-two alignment while keeping pMemory
+	// directly behind the returned pointer.
+#ifdef DEBUG_ZONE_ALLOCS
+	const size_t effAlign = ZoneEffectiveAlign( 4 );
+#else
+	const size_t effAlign = ZoneEffectiveAlign( iAlign );
+#endif
+	const size_t blockBytes = ZoneTailOffset( iSize ) + sizeof( zoneTail_t );
+	const size_t rawSize = ( effAlign - 1 ) + blockBytes;
 
-	// Allocate a chunk...
-	//
-	zoneHeader_t *pMemory = NULL;
-	while (pMemory == NULL)
+	void *pRaw = NULL;
+	while (pRaw == NULL)
 	{
-		if (gbMemFreeupOccured)
-		{
-			Sys_Sleep(1000);	// sleep for a second, so Windows has a chance to shuffle mem to de-swiss-cheese it
-		}
-
 		if (bZeroit) {
-			pMemory = (zoneHeader_t *) calloc ( iRealSize, 1 );
+			pRaw = calloc ( rawSize, 1 );
 		} else {
-			pMemory = (zoneHeader_t *) malloc ( iRealSize );
+			pRaw = malloc ( rawSize );
 		}
-		if (!pMemory)
+		if (!pRaw)
 		{
-			// new bit, if we fail to malloc memory, try dumping some of the cached stuff that's non-vital and try again...
-			//
-
-			// ditch the BSP cache...
-			//
 			if (CM_DeleteCachedMap(qfalse))
 			{
-				gbMemFreeupOccured = qtrue;
-				continue;		// we've just ditched a whole load of memory, so try again with the malloc
-			}
-
-
-			// ditch any sounds not used on this level...
-			//
-			extern qboolean SND_RegisterAudio_LevelLoadEnd(qboolean bDeleteEverythingNotUsedThisLevel);
-			if (SND_RegisterAudio_LevelLoadEnd(qtrue))
-			{
-				gbMemFreeupOccured = qtrue;
-				continue;		// we've dropped at least one sound, so try again with the malloc
-			}
-
-
-			// ditch any image_t's (and associated GL texture mem) not used on this level...
-			//
-			if (re.RegisterImages_LevelLoadEnd())
-			{
-				gbMemFreeupOccured = qtrue;
-				continue;		// we've dropped at least one image, so try again with the malloc
-			}
-
-
-			// ditch the model-binaries cache...  (must be getting desperate here!)
-			//
-			if (re.RegisterModels_LevelLoadEnd(qtrue))
-			{
-				gbMemFreeupOccured = qtrue;
+				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
 				continue;
 			}
 
-			// as a last panic measure, dump all the audio memory, but not if we're in the audio loader
-			//	(which is annoying, but I'm not sure how to ensure we're not dumping any memory needed by the sound
-			//	currently being loaded if that was the case)...
-			//
-			// note that this keeps querying until it's freed up as many bytes as the requested size, but freeing
-			//	several small blocks might not mean that one larger one is satisfiable after freeup, however that'll
-			//	just make it go round again and try for freeing up another bunch of blocks until the total is satisfied
-			//	again (though this will have freed twice the requested amount in that case), so it'll either work
-			//	eventually or not free up enough and drop through to the final ERR_DROP. No worries...
-			//
+			extern qboolean SND_RegisterAudio_LevelLoadEnd(qboolean bDeleteEverythingNotUsedThisLevel);
+			if (SND_RegisterAudio_LevelLoadEnd(qtrue))
+			{
+				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
+				continue;
+			}
+
+			if (re.RegisterImages_LevelLoadEnd())
+			{
+				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
+				continue;
+			}
+
+			if (re.RegisterModels_LevelLoadEnd(qtrue))
+			{
+				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
+				continue;
+			}
+
 			extern qboolean gbInsideLoadSound;
-			extern int SND_FreeOldestSound(void);	// I had to add a void-arg version of this because of link issues, sigh
+			extern int SND_FreeOldestSound(void);
 			if (!gbInsideLoadSound)
 			{
 				int iBytesFreed = SND_FreeOldestSound();
@@ -370,17 +376,13 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int /*unusedAlign*/)
 					while ( (iTheseBytesFreed = SND_FreeOldestSound()) != 0)
 					{
 						iBytesFreed += iTheseBytesFreed;
-						if (iBytesFreed >= iRealSize)
-							break;	// early opt-out since we've managed to recover enough (mem-contiguity issues aside)
+						if ((size_t)iBytesFreed >= rawSize)
+							break;
 					}
-					gbMemFreeupOccured = qtrue;
+					gbMemFreeupOccured.store( true, std::memory_order_relaxed );
 					continue;
 				}
 			}
-
-			// sigh, dunno what else to try, I guess we'll have to give up and report this as an out-of-mem error...
-			//
-			// findlabel:  "recovermem"
 
 			Com_Printf(S_COLOR_RED"Z_Malloc(): Failed to alloc %d bytes (TAG_%s) !!!!!\n", iSize, psTagStrings[eTag]);
 			Z_Details_f();
@@ -389,6 +391,9 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int /*unusedAlign*/)
 		}
 	}
 
+	const uintptr_t base = reinterpret_cast<uintptr_t>( pRaw );
+	const uintptr_t userAddr = ( base + sizeof( zoneHeader_t ) + ( effAlign - 1 ) ) & ~( effAlign - 1 );
+	zoneHeader_t *pMemory = reinterpret_cast<zoneHeader_t *>( userAddr ) - 1;
 
 #ifdef DEBUG_ZONE_ALLOCS
 	Q_strncpyz(pMemory->sSrcFileBaseName, _D_Z_Filename_WithoutPath(psFile), sizeof(pMemory->sSrcFileBaseName));
@@ -397,42 +402,41 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int /*unusedAlign*/)
 	pMemory->iSnapshotNumber	= giZoneSnaphotNum;
 #endif
 
-	// Link in
-	pMemory->iMagic	= ZONE_MAGIC;
-	pMemory->eTag	= eTag;
-	pMemory->iSize	= iSize;
-	pMemory->pNext  = TheZone.Header.pNext;
-	TheZone.Header.pNext = pMemory;
-	if (pMemory->pNext)
+	// Link in under the zone lock
 	{
-		pMemory->pNext->pPrev = pMemory;
-	}
-	pMemory->pPrev = &TheZone.Header;
-	//
-	// add tail...
-	//
-	ZoneTailFromHeader(pMemory)->iMagic = ZONE_MAGIC;
+		std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 
-	// Update stats...
-	//
-	TheZone.Stats.iCurrent += iSize;
-	TheZone.Stats.iCount++;
-	TheZone.Stats.iSizesPerTag	[eTag] += iSize;
-	TheZone.Stats.iCountsPerTag	[eTag]++;
+		pMemory->iMagic		= ZONE_MAGIC;
+		pMemory->eTag		= eTag;
+		pMemory->iSize		= iSize;
+		pMemory->pRawAlloc	= pRaw;
+		pMemory->pNext		= TheZone.Header.pNext;
+		TheZone.Header.pNext = pMemory;
+		if (pMemory->pNext)
+		{
+			pMemory->pNext->pPrev = pMemory;
+		}
+		pMemory->pPrev = &TheZone.Header;
+		ZoneTailFromHeader(pMemory)->iMagic = ZONE_MAGIC;
 
-	if (TheZone.Stats.iCurrent > TheZone.Stats.iPeak)
-	{
-		TheZone.Stats.iPeak	= TheZone.Stats.iCurrent;
-	}
+		TheZone.Stats.iCurrent += iSize;
+		TheZone.Stats.iCount++;
+		TheZone.Stats.iSizesPerTag	[eTag] += iSize;
+		TheZone.Stats.iCountsPerTag	[eTag]++;
+
+		if (TheZone.Stats.iCurrent > TheZone.Stats.iPeak)
+		{
+			TheZone.Stats.iPeak	= TheZone.Stats.iCurrent;
+		}
 
 #ifdef DETAILED_ZONE_DEBUG_CODE
-	mapAllocatedZones[pMemory]++;
+		mapAllocatedZones[pMemory]++;
 #endif
 
-	Z_Validate();	// check for corruption
+		Z_Validate();	// check for corruption
+	}
 
-	void *pvReturnMem = &pMemory[1];
-	return pvReturnMem;
+	return reinterpret_cast<void *>( userAddr );
 }
 
 // The bundled minizip's allocator. It used to be the zone (TAG_MINIZIP), and
@@ -466,6 +470,7 @@ int openjk_minizip_free(void *to_free)
 //
 void Z_MorphMallocTag( void *pvAddress, memtag_t eDesiredTag )
 {
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = ((zoneHeader_t *)pvAddress) - 1;
 
 	if (pMemory->iMagic != ZONE_MAGIC)
@@ -520,8 +525,9 @@ static int Zone_FreeBlock(zoneHeader_t *pMemory)
 		}
 
 		//debugging double frees
+		void *pRaw = pMemory->pRawAlloc;
 		pMemory->iMagic = INT_ID('F','R','E','E');
-		free (pMemory);
+		free (pRaw);
 
 
 		#ifdef DETAILED_ZONE_DEBUG_CODE
@@ -564,6 +570,7 @@ qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag)
 		return qfalse;
 	}
 
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	{
 		const zoneHeader_t *pBlock;
 		qboolean bFound = qfalse;
@@ -609,6 +616,7 @@ qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag)
 //
 int Z_Size(void *pvAddress)
 {
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = ((zoneHeader_t *)pvAddress) - 1;
 
 	if (pMemory->eTag == TAG_STATIC)
@@ -629,6 +637,7 @@ int Z_Size(void *pvAddress)
 #ifdef DEBUG_ZONE_ALLOCS
 void Z_Label(const void *pvAddress, const char *psLabel)
 {
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = ((zoneHeader_t *)pvAddress) - 1;
 
 	if (pMemory->eTag == TAG_STATIC)
@@ -647,10 +656,26 @@ void Z_Label(const void *pvAddress, const char *psLabel)
 
 
 
+static bool ZoneIsStaticSentinel( const void *pvAddress )
+{
+	if ( pvAddress == (const void *)( &gZeroMalloc.Header + 1 ) ) { return true; }
+	if ( pvAddress == (const void *)( &gEmptyString.Header + 1 ) ) { return true; }
+	for ( const auto &entry : gNumberString ) {
+		if ( pvAddress == (const void *)( &entry.Header + 1 ) ) { return true; }
+	}
+	return false;
+}
+
 // Frees a block of memory...
 //
 int Z_Free(void *pvAddress)
 {
+	if ( ZoneIsStaticSentinel( pvAddress ) )
+	{
+		return 0;
+	}
+
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	if (!TheZone.Stats.iCount)
 	{
 		//Com_Error(ERR_FATAL, "Z_Free(): Zone has been cleard already!");
@@ -702,6 +727,7 @@ int Z_Free(void *pvAddress)
 
 int Z_MemSize(memtag_t eTag)
 {
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	return TheZone.Stats.iSizesPerTag[eTag];
 }
 
@@ -709,10 +735,7 @@ int Z_MemSize(memtag_t eTag)
 //
 void Z_TagFree(memtag_t eTag)
 {
-//#ifdef _DEBUG
-//	int iZoneBlocks = TheZone.Stats.iCount;
-//#endif
-
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = TheZone.Header.pNext;
 	while (pMemory)
 	{
@@ -765,7 +788,7 @@ static void Z_MemRecoverTest_f(void)
 		Z_Malloc(iThisMalloc, TAG_SPECIAL_MEM_TEST, qfalse);	// and lose, just to consume memory
 		iTotalMalloc += iThisMalloc;
 
-		if (gbMemFreeupOccured || (iTotalMalloc >= iMaxAlloc) )
+		if (gbMemFreeupOccured.load( std::memory_order_relaxed ) || (iTotalMalloc >= iMaxAlloc) )
 			break;
 	}
 
@@ -777,6 +800,7 @@ static void Z_MemRecoverTest_f(void)
 
 static void Z_Stats_f(void)
 {
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	Com_Printf("\nThe zone is using %d bytes (%.2fMB) in %d memory blocks\n",
 								  TheZone.Stats.iCurrent,
 									        (float)TheZone.Stats.iCurrent / 1024.0f / 1024.0f,
@@ -793,7 +817,7 @@ static void Z_Stats_f(void)
 //
 static void Z_Details_f(void)
 {
-
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	Com_Printf("---------------------------------------------------------------------------\n");
 	Com_Printf("%20s %9s\n","Zone Tag","Bytes");
 	Com_Printf("%20s %9s\n","--------","-----");
@@ -887,7 +911,7 @@ static void Z_TagDebug_f(void)
 	}
 	else
 	{
-		Com_Printf("Usage: 'zone_tagdebug [#snap] <tag>', e.g. TAG_GHOUL2, TAG_ALL (careful!)\n");
+		Com_Printf("Usage: 'zone_tagdebug [#snap] <tag>', e.g. TAG_IMAGE_T, TAG_ALL (careful!)\n");
 		return;
 	}
 
@@ -986,6 +1010,7 @@ void Com_ShutdownZoneMemory(void)
 	Cmd_RemoveCommand("zone_snapshot");
 #endif
 
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	if(TheZone.Stats.iCount)
 	{
 		Com_Printf("Automatically freeing %d blocks making up %d bytes\n", TheZone.Stats.iCount, TheZone.Stats.iCurrent);
@@ -1012,6 +1037,7 @@ void Com_InitZoneMemory( void )
 {
 	Com_Printf("Initialising zone memory .....\n");
 
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	memset(&TheZone, 0, sizeof(TheZone));
 	TheZone.Header.iMagic = ZONE_MAGIC;
 }
@@ -1087,6 +1113,7 @@ void Com_TouchMemory( void ) {
 	sum = 0;
 	//totalTouched=0;
 
+	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = TheZone.Header.pNext;
 	while (pMemory)
 	{

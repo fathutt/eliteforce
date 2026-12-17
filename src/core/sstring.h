@@ -30,8 +30,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define SSTRING_H
 
 #include "q_shared.h"
-#include "core/safe/gsl.h"
 #include <algorithm>
+#include <span>
 
 template<int MaxSize>
 class sstring
@@ -61,7 +61,7 @@ public:
 		//Q_strncpyz(mStorage.data,s);
 		Q_strncpyz(mStorage.data,s,sizeof(mStorage.data));
 	}
-	sstring( const gsl::cstring_span& v )
+	sstring( std::span< const char > v )
 	{
 		if( v.size() + 1 > sizeof( mStorage.data ) )
 		{

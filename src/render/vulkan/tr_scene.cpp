@@ -169,13 +169,18 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts
 
 	for ( j = 0; j < numPolys; j++ ) {
 		if ( r_numpolyverts + numVerts >= max_polyverts || r_numpolys >= max_polys ) {
-      /*
-      NOTE TTimo this was initially a PRINT_WARNING
-      but it happens a lot with high fighting scenes and particles
-      since we don't plan on changing the const and making for room for those effects
-      simply cut this message to developer only
-      */
-			CL_RefPrintf( PRINT_DEVELOPER, S_COLOR_YELLOW  "WARNING: RE_AddPolyToScene: r_max_polys or r_max_polyverts reached\n");
+			static bool warned = false;
+			static int lastWarn = 0;
+			static int dropped = 0;
+			dropped++;
+			if ( !warned || abs( tr.refdef.time - lastWarn ) >= 1000 ) {
+				CL_RefPrintf( PRINT_WARNING,
+					"WARNING: RE_AddPolyToScene: scene overflow dropping polys (polys %i/%i, verts %i+%i/%i, dropped %i)\n",
+					r_numpolys, max_polys, r_numpolyverts, numVerts, max_polyverts, dropped );
+				warned = true;
+				lastWarn = tr.refdef.time;
+				dropped = 0;
+			}
 			return;
 		}
 
@@ -238,7 +243,18 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	}
 
 	if ( r_numentities >= MAX_REFENTITIES ) {
-		CL_RefPrintf(PRINT_DEVELOPER, "RE_AddRefEntityToScene: Dropping refEntity, reached MAX_REFENTITIES\n");
+		static bool warned = false;
+		static int lastWarn = 0;
+		static int dropped = 0;
+		dropped++;
+		if ( !warned || abs( tr.refdef.time - lastWarn ) >= 1000 ) {
+			CL_RefPrintf( PRINT_WARNING,
+				"WARNING: RE_AddRefEntityToScene: scene overflow dropping refEntity (limit %i, dropped %i)\n",
+				MAX_REFENTITIES, dropped );
+			warned = true;
+			lastWarn = tr.refdef.time;
+			dropped = 0;
+		}
 		return;
 	}
 
@@ -426,8 +442,19 @@ static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float 
 	if ( !tr.registered ) {
 		return;
 	}
-	//if ( r_numdlights >= MAX_DLIGHTS ) {
-	if (r_numdlights >= ARRAY_LEN(backEndData->dlights)) {
+	if ( r_numdlights >= (int)ARRAY_LEN( backEndData->dlights ) ) {
+		static bool warned = false;
+		static int lastWarn = 0;
+		static int dropped = 0;
+		dropped++;
+		if ( !warned || abs( tr.refdef.time - lastWarn ) >= 1000 ) {
+			CL_RefPrintf( PRINT_WARNING,
+				"WARNING: RE_AddDynamicLightToScene: scene overflow dropping dlight (limit %i, dropped %i)\n",
+				(int)ARRAY_LEN( backEndData->dlights ), dropped );
+			warned = true;
+			lastWarn = tr.refdef.time;
+			dropped = 0;
+		}
 		return;
 	}
 	if ( intensity <= 0 ) {

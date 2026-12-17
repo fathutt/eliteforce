@@ -601,8 +601,6 @@ set(GameSharedScriptFiles
 	"${GameCommonDir}/script/game_script.cpp"
 	)
 
-set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")
-
 include(install_config)
 
 #=============================================================================
@@ -878,7 +876,6 @@ set(SharedCommonFiles
 	"${CMAKE_BINARY_DIR}/src/core/q_version.h"
 	)
 set(SharedCommonSafeFiles
-	"${SrcDir}/core/safe/gsl.h"
 	"${SrcDir}/core/safe/string.cpp"
 	"${SrcDir}/core/safe/string.h"
 	"${SrcDir}/core/safe/sscanf.h"

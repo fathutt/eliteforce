@@ -545,13 +545,13 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 
 	dffx::ParseCallbacks cb;
 	cb.registerMaterial = []( std::string_view sv ) -> dffx::MaterialHandle {
-		return theFxHelper.RegisterShader( gsl::cstring_span( sv.data(), sv.data() + sv.size() ) );
+		return theFxHelper.RegisterShader( std::span< const char >( sv.data(), sv.size() ) );
 	};
 	cb.registerModel = []( std::string_view sv ) -> dffx::ModelHandle {
-		return theFxHelper.RegisterModel( gsl::cstring_span( sv.data(), sv.data() + sv.size() ) );
+		return theFxHelper.RegisterModel( std::span< const char >( sv.data(), sv.size() ) );
 	};
 	cb.registerSound = []( std::string_view sv ) -> dffx::SoundHandle {
-		return theFxHelper.RegisterSound( gsl::cstring_span( sv.data(), sv.data() + sv.size() ) );
+		return theFxHelper.RegisterSound( std::span< const char >( sv.data(), sv.size() ) );
 	};
 	cb.registerEffect = [this]( std::string_view sv ) -> dffx::EffectId {
 		std::string s( sv );

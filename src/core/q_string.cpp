@@ -151,8 +151,13 @@ void Q_strncpyz( char *dest, const char *src, int destsize ) {
 		return;
 	}
 
-	strncpy( dest, src, destsize-1 );
-	dest[destsize-1] = 0;
+	size_t n = 0;
+	const size_t limit = static_cast<size_t>( destsize - 1 );
+	while ( n < limit && src[n] != '\0' ) {
+		dest[n] = src[n];
+		n++;
+	}
+	memset( dest + n, 0, static_cast<size_t>( destsize ) - n );
 }
 
 int Q_stricmpn (const char *s1, const char *s2, int n) {
@@ -501,7 +506,7 @@ int Q_vsnprintf(char *str, size_t size, const char *format, va_list ap)
 
 float Q_atof( const char *str )
 {
-	const float f = (float)atof( str );
+	const float f = (float)strtod( str, NULL );
 
 	// The comparison is the test: a NaN is not equal to itself, and neither
 	// infinity is less than the largest float. Written this way rather than

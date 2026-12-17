@@ -4204,7 +4204,7 @@ static void NPC_Crowd_f( void )
 		want = 512;
 	}
 
-	radius = ( radiusArg && radiusArg[0] ) ? (float)atof( radiusArg ) : 512.0f;
+	radius = ( radiusArg && radiusArg[0] ) ? (float)Q_atof( radiusArg ) : 512.0f;
 	if ( radius < 64.0f )
 	{
 		radius = 64.0f;

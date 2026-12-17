@@ -36,7 +36,6 @@ set(JOGameIncludeDirectories
 	"${JODir}/sim"
 	"${SrcDir}"
 	"${SrcDir}"
-	"${GSLIncludeDirectory}"
 	"${CMAKE_BINARY_DIR}/src"
 	)
 set(JOGameLibraries detour)

@@ -57,7 +57,7 @@ namespace FS
 		return *this;
 	}
 
-	FileBuffer ReadFile( gsl::czstring path )
+	FileBuffer ReadFile( const char* path )
 	{
 		void* buffer;
 #if defined( DF3_GAME_MODULE )

@@ -72,7 +72,7 @@ time in milliseconds (independent of frame rate, honours fixedtime).
 */
 void Cmd_WaitMs_f( void ) {
 	if ( Cmd_Argc() >= 2 ) {
-		const double ms = atof( Cmd_Argv( 1 ) );
+		const double ms = Q_atof( Cmd_Argv( 1 ) );
 		if ( ms > 0.0 ) {
 			const int64_t addUs = static_cast<int64_t>( ms * 1000.0 + 0.5 );
 			cmd_wait_us += addUs > 0 ? addUs : 1;

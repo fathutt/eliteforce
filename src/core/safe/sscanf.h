@@ -1,5 +1,6 @@
 #pragma once
 
+#include <span>
 #include <cstddef>
 #include <cctype>
 #include <algorithm>
@@ -9,30 +10,28 @@
 #include <cassert>
 #include <type_traits>
 
-#include "gsl.h"
-
 namespace Q
 {
 	namespace detail
 	{
-		inline std::size_t sscanf_impl( const gsl::cstring_span& input, const std::size_t accumulator )
+		inline std::size_t sscanf_impl( const std::span< const char >& input, const std::size_t accumulator )
 		{
 			// Scan successful, all format arguments satisfied
 			return accumulator;
 		}
 
-		inline gsl::cstring_span::const_iterator skipWhitespace( gsl::cstring_span::const_iterator begin, gsl::cstring_span::const_iterator end )
+		inline std::span< const char >::iterator skipWhitespace( std::span< const char >::iterator begin, std::span< const char >::iterator end )
 		{
-			return std::find_if_not< gsl::cstring_span::const_iterator, int( *)( int ) >(
+			return std::find_if_not(
 				begin, end,
-				std::isspace
+				[]( char ch ) { return std::isspace( static_cast< unsigned char >( ch ) ) != 0; }
 				);
 		}
 
 		//    Verbatim string
-		// Try to consume the given string; whitespace means consume all available consecutive whitespace. (So format `"    "_v` also accepts input `""_v` and vice-versa.)
+		// Try to consume the given string; whitespace means consume all available consecutive whitespace.
 		template< typename... Tail >
-		std::size_t sscanf_impl( const gsl::cstring_span& input, const std::size_t accumulator, const gsl::cstring_span& expected, Tail&&... tail )
+		std::size_t sscanf_impl( const std::span< const char >& input, const std::size_t accumulator, const std::span< const char >& expected, Tail&&... tail )
 		{
 			auto inputIt = input.begin();
 			auto expectedIt = expected.begin();
@@ -41,9 +40,9 @@ namespace Q
 				if( expectedIt == expected.end() )
 				{
 					// success
-					return sscanf_impl( { inputIt, input.end() }, accumulator, std::forward< Tail >( tail )... );
+					return sscanf_impl( std::span< const char >( inputIt, input.end() ), accumulator, std::forward< Tail >( tail )... );
 				}
-				else if( std::isspace( *expectedIt ) )
+				else if( std::isspace( static_cast< unsigned char >( *expectedIt ) ) )
 				{
 					// whitespace -> skip all input whitespace
 					// this check is done before the end-of-input check because that's valid here.
@@ -72,32 +71,32 @@ namespace Q
 
 		//    Whitespace-terminated string
 		template< typename... Tail >
-		std::size_t sscanf_impl( const gsl::cstring_span& input, const std::size_t accumulator, gsl::cstring_span& string, Tail&&... tail )
+		std::size_t sscanf_impl( const std::span< const char >& input, const std::size_t accumulator, std::span< const char >& string, Tail&&... tail )
 		{
 			// skip leading whitespace
 			auto begin = skipWhitespace( input.begin(), input.end() );
 			// string is whitespace-terminated
-			auto end = std::find_if< gsl::cstring_span::const_iterator, int( *)( int ) >(
+			auto end = std::find_if(
 				begin, input.end(),
-				std::isspace
+				[]( char ch ) { return std::isspace( static_cast< unsigned char >( ch ) ) != 0; }
 				);
 			if( begin == end )
 			{
 				// empty string is not accepted
 				return accumulator;
 			}
-			string = { begin, end };
-			return sscanf_impl( { end, input.end() }, accumulator + 1, std::forward< Tail >( tail )... );
+			string = std::span< const char >( begin, end );
+			return sscanf_impl( std::span< const char >( end, input.end() ), accumulator + 1, std::forward< Tail >( tail )... );
 		}
 
 		/**
-		A non-owning stream buffer; for adapting a gsl::cstring_span to std::istream
+		A non-owning stream buffer; for adapting a std::span<const CharT> to std::istream
 		*/
 		template< typename CharT >
 		class ArrayViewStreambuf : public std::basic_streambuf< CharT >
 		{
 		public:
-			ArrayViewStreambuf( const gsl::span< const CharT >& view )
+			ArrayViewStreambuf( const std::span< const CharT >& view )
 			{
 				// it is not written to, but the basic_streambuf interface still wants a non-const CharT.
 				char* data = const_cast< CharT* >( view.data() );
@@ -138,18 +137,18 @@ namespace Q
 		Forward declaration.
 		*/
 		template< bool skipws = true, typename T, typename... Tail >
-		std::size_t sscanf_impl_stream( const gsl::cstring_span& input, const std::size_t accumulator, T& value, Tail&&... tail );
+		std::size_t sscanf_impl_stream( const std::span< const char >& input, const std::size_t accumulator, T& value, Tail&&... tail );
 
 		//    Float
 		template< typename... Tail >
-		std::size_t sscanf_impl( const gsl::cstring_span& input, const std::size_t accumulator, float& f, Tail&&... tail )
+		std::size_t sscanf_impl( const std::span< const char >& input, const std::size_t accumulator, float& f, Tail&&... tail )
 		{
 			return sscanf_impl_stream( input, accumulator, f, std::forward< Tail >( tail )... );
 		}
 
 		//    Int
 		template< typename... Tail >
-		std::size_t sscanf_impl( const gsl::cstring_span& input, const std::size_t accumulator, int& i, Tail&&... tail )
+		std::size_t sscanf_impl( const std::span< const char >& input, const std::size_t accumulator, int& i, Tail&&... tail )
 		{
 			return sscanf_impl_stream( input, accumulator, i, std::forward< Tail >( tail )... );
 		}
@@ -158,7 +157,7 @@ namespace Q
 		Conversion using std::istream's operator>>
 		*/
 		template< bool skipws, typename T, typename... Tail >
-		std::size_t sscanf_impl_stream( const gsl::cstring_span& input, const std::size_t accumulator, T& value, Tail&&... tail )
+		std::size_t sscanf_impl_stream( const std::span< const char >& input, const std::size_t accumulator, T& value, Tail&&... tail )
 		{
 			ArrayViewStreambuf< char > buf{ input };
 			std::istream stream( &buf );
@@ -174,10 +173,10 @@ namespace Q
 				if( pos == std::istream::pos_type{ -1 } )
 				{
 					assert( stream.eof() );
-					pos = input.size();
+					pos = static_cast< std::istream::pos_type >( input.size() );
 				}
-				gsl::cstring_span::const_iterator end = input.begin() + static_cast< int >( pos );
-				return sscanf_impl( { end, input.end() }, accumulator + 1, std::forward< Tail >( tail )... );
+				auto end = input.begin() + static_cast< std::ptrdiff_t >( pos );
+				return sscanf_impl( std::span< const char >( end, input.end() ), accumulator + 1, std::forward< Tail >( tail )... );
 			}
 			else
 			{
@@ -189,14 +188,12 @@ namespace Q
 	/**
 	Parses a given input string according to the parameters.
 
-	Works very much like std::sscanf; but the input is a string_view instead of a null-terminated string, and the format is implicit in the arguments.
-
-	To describe an expected string literal, pass it as a const reference to gsl::cstring_span, e.g. `"foo bar"_v`; just as with sscanf a single whitespace is taken to mean "all available whitespace".
+	Works very much like std::sscanf; but the input is a std::span<const char> instead of a null-terminated string, and the format is implicit in the arguments.
 
 	Returns the number of successful assignments made.
 	*/
 	template< typename... Format >
-	std::size_t sscanf( const gsl::cstring_span& input, Format&&... format )
+	std::size_t sscanf( const std::span< const char >& input, Format&&... format )
 	{
 		return detail::sscanf_impl( input, 0, std::forward< Format >( format )... );
 	}

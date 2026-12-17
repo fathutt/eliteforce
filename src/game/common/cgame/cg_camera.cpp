@@ -1746,7 +1746,7 @@ void CGCam_NotetrackProcessFov(const char *addlArg)
 			t[d++] = addlArg[a++];
 		}
 		// now the contents of t represent our desired fov
-		float newFov = atof(t);
+		float newFov = Q_atof(t);
 #ifndef FINAL_BUILD
 		if (cg_roffdebug.integer)
 		{
@@ -1793,7 +1793,7 @@ void CGCam_NotetrackProcessFovZoom(const char *addlArg)
 	else
 	{
 		// now the contents of t represent our beginning fov
-		beginFOV = atof(t);
+		beginFOV = Q_atof(t);
 	}
 
 	// eat leading whitespace
@@ -1810,7 +1810,7 @@ void CGCam_NotetrackProcessFovZoom(const char *addlArg)
 			t[d++] = addlArg[a++];
 		}
 		// now the contents of t represent our end fov
-		endFOV = atof(t);
+		endFOV = Q_atof(t);
 
 		// eat leading whitespace
 		while (addlArg[a] && addlArg[a] == ' ')
@@ -1826,7 +1826,7 @@ void CGCam_NotetrackProcessFovZoom(const char *addlArg)
 				t[d++] = addlArg[a++];
 			}
 			// now the contents of t represent our time
-			fovTime = atof(t);
+			fovTime = Q_atof(t);
 		}
 		else
 		{
@@ -1893,7 +1893,7 @@ void CGCam_NotetrackProcessFovAccel(const char *addlArg)
 	else
 	{
 		// now the contents of t represent our beginning fov
-		beginFOV = atof(t);
+		beginFOV = Q_atof(t);
 	}
 
 	// eat leading whitespace
@@ -1910,7 +1910,7 @@ void CGCam_NotetrackProcessFovAccel(const char *addlArg)
 			t[d++] = addlArg[a++];
 		}
 		// now the contents of t represent our delta
-		fovDelta = atof(t);
+		fovDelta = Q_atof(t);
 
 		// eat leading whitespace
 		while (addlArg[a] && addlArg[a] == ' ')
@@ -1926,7 +1926,7 @@ void CGCam_NotetrackProcessFovAccel(const char *addlArg)
 				t[d++] = addlArg[a++];
 			}
 			// now the contents of t represent our fovDelta2
-			fovDelta2 = atof(t);
+			fovDelta2 = Q_atof(t);
 
 			// eat leading whitespace
 			while (addlArg[a] && addlArg[a] == ' ')
@@ -1942,7 +1942,7 @@ void CGCam_NotetrackProcessFovAccel(const char *addlArg)
 					t[d++] = addlArg[a++];
 				}
 				// now the contents of t represent our time
-				fovTime = atof(t);
+				fovTime = Q_atof(t);
 			}
 			else
 			{

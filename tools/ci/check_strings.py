@@ -49,8 +49,7 @@ import re
 import sys
 from pathlib import Path
 
-BANNED = ("strcpy", "strcat", "vsprintf", "sprintf")
-RATCHETED = ("strncpy", "strncat")
+BANNED = ("strcpy", "strcat", "vsprintf", "sprintf", "strncpy", "strncat")
 
 # Not ours to change.
 SKIP = ("third_party/", "src/mp3code/", "build")
@@ -61,7 +60,6 @@ RENDERER = "src/render/vulkan/"
 SUFFIXES = {".cpp", ".c", ".h", ".hpp"}
 
 HERE = Path(__file__).parent
-BASELINE = HERE / "strings_baseline.txt"
 RENDERER_BASELINE = HERE / "strings_renderer_baseline.txt"
 STRLEN_BASELINE = HERE / "strlen_math_baseline.txt"
 SCANF_BASELINE = HERE / "scanf_width_baseline.txt"
@@ -72,8 +70,11 @@ SCANF_BASELINE = HERE / "scanf_width_baseline.txt"
 # count while catching a bare ::strcpy.
 CALL = re.compile(
     r"(?<![\w.])(?<!->)(?<!Q_)(?<!Com_)(?:std::)?(" +
-    "|".join(BANNED + RATCHETED) + r")\s*\("
+    "|".join(BANNED) + r")\s*\("
 )
+
+# Bare atof() produces Inf/NaN silently on "1e999" and UB on overflow; use Q_atof().
+ATOF_CALL = re.compile(r"(?<![\w.])(?<!->)(?<!Q_)(?:std::)?atof\s*\(")
 
 # A scanf-family call, so that its format can be read out of the argument list.
 SCANF_CALL = re.compile(r"(?<![\w.])(?:v)?(?:s|f)?scanf\s*\(")
@@ -246,7 +247,7 @@ def sources(root: Path):
 
 
 def measure(text: str):
-    """-> (banned, ratcheted count, strlen-math count, unwidthed scanf count)
+    """-> (banned, bare atof list, strlen-math count, unwidthed scanf count)
 
     The one place a source becomes numbers. The self-test goes through here as
     well, because a self-test that prepares its text differently from the
@@ -256,21 +257,21 @@ def measure(text: str):
     code = blank(text)
     formats = blank(text, keep_literals=True)
     banned = []
-    ratcheted = 0
     for match in CALL.finditer(code):
         name = match.group(1)
-        if name in BANNED:
-            banned.append((code.count("\n", 0, match.start()) + 1, name))
-        else:
-            ratcheted += 1
-    return (banned, ratcheted, len(STRLEN_MATH.findall(code)),
+        banned.append((code.count("\n", 0, match.start()) + 1, name))
+    atofs = [
+        code.count("\n", 0, match.start()) + 1
+        for match in ATOF_CALL.finditer(code)
+    ]
+    return (banned, atofs, len(STRLEN_MATH.findall(code)),
             scanf_unwidthed(formats))
 
 
 def scan(root: Path):
-    """-> (banned outside the renderer, {file: n} for each of four families, files_checked)"""
+    """-> (banned outside the renderer, bare atof list, {file: n} for three families, files_checked)"""
     banned: list[tuple[str, int, str]] = []
-    counts: dict[str, int] = {}
+    atofs: list[tuple[str, int]] = []
     renderer: dict[str, int] = {}
     strlen_math: dict[str, int] = {}
     scanf: dict[str, int] = {}
@@ -279,11 +280,12 @@ def scan(root: Path):
     for rel, path in sources(root):
         files_checked += 1
         text = path.read_text(errors="replace")
-        if (not any(name in text for name in BANNED + RATCHETED)
+        if (not any(name in text for name in BANNED)
+                and "atof" not in text
                 and "strlen" not in text and "scanf" not in text):
             continue
 
-        hits, ratcheted, maths, widths = measure(text)
+        hits, atof_lines, maths, widths = measure(text)
 
         if rel.startswith(RENDERER):
             if hits:
@@ -291,14 +293,14 @@ def scan(root: Path):
         else:
             banned += [(rel, line, name) for line, name in hits]
 
-        if ratcheted:
-            counts[rel] = ratcheted
+        if atof_lines:
+            atofs += [(rel, line) for line in atof_lines]
         if maths:
             strlen_math[rel] = maths
         if widths:
             scanf[rel] = widths
 
-    return banned, counts, renderer, strlen_math, scanf, files_checked
+    return banned, atofs, renderer, strlen_math, scanf, files_checked
 
 
 def read_baseline(path: Path) -> dict[str, int]:
@@ -348,13 +350,19 @@ def selftest() -> int:
     which is the same function the scan uses.
     """
     cases = [
-        # text, banned, ratcheted, strlen-math, unwidthed-scanf, why
+        # text, banned, atof, strlen-math, unwidthed-scanf, why
         ('strcpy( a, b );', 1, 0, 0, 0, "a bare banned call"),
         ('Q_strncpyz( a, b, n );', 0, 0, 0, 0, "the bounded form is not a call site"),
         ('Com_sprintf( a, sizeof(a), "%s", b );', 0, 0, 0, 0, "nor is Com_sprintf"),
         ('x->strcpy( a, b );', 0, 0, 0, 0, "nor is a member of that name"),
         ('std::strcpy( a, b );', 1, 0, 0, 0, "but a qualified one is"),
-        ('strncpy( a, b, n );', 0, 1, 0, 0, "the ratcheted family"),
+        ('strncpy( a, b, n );', 1, 0, 0, 0, "strncpy is now banned"),
+        ('strncat( a, b, n );', 1, 0, 0, 0, "strncat is now banned"),
+        ('atof( s );', 0, 1, 0, 0, "a bare atof call"),
+        ('std::atof( s );', 0, 1, 0, 0, "a qualified atof call"),
+        ('Q_atof( s );', 0, 0, 0, 0, "Q_atof is the bounded form"),
+        ('// atof( s );', 0, 0, 0, 0, "atof in a comment is not code"),
+        ('const char *s = "atof( x )";', 0, 0, 0, 0, "atof in a literal is not code"),
         ('// strcpy( a, b );', 0, 0, 0, 0, "A COMMENT IS NOT CODE"),
         ('/* strncpy( a, b, n ); */', 0, 0, 0, 0, "nor is a block comment"),
         ('const char *s = "strcpy( a, b );";', 0, 0, 0, 0, "nor is a literal"),
@@ -377,14 +385,14 @@ def selftest() -> int:
         ('const char *s = "%s";', 0, 0, 0, 0, "a literal on its own is not a format"),
     ]
     bad = 0
-    for text, wantBanned, wantRatchet, wantMath, wantScanf, why in cases:
-        hits, ratcheted, maths, widths = measure(text)
-        if (len(hits) != wantBanned or ratcheted != wantRatchet
+    for text, wantBanned, wantAtof, wantMath, wantScanf, why in cases:
+        hits, atofs, maths, widths = measure(text)
+        if (len(hits) != wantBanned or len(atofs) != wantAtof
                 or maths != wantMath or widths != wantScanf):
             bad += 1
             print(f"self-test: {why}: {text!r} -> "
-                  f"{len(hits)}/{ratcheted}/{maths}/{widths}, wanted "
-                  f"{wantBanned}/{wantRatchet}/{wantMath}/{wantScanf}", file=sys.stderr)
+                  f"{len(hits)}/{len(atofs)}/{maths}/{widths}, wanted "
+                  f"{wantBanned}/{wantAtof}/{wantMath}/{wantScanf}", file=sys.stderr)
 
     # And the line numbers survive blanking, which is what the banned family
     # reports and the only thing blanking could silently ruin.
@@ -410,22 +418,20 @@ def main() -> int:
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
-    banned, counts, renderer, strlen_math, scanf_widths, files_checked = scan(root)
+    banned, atofs, renderer, strlen_math, scanf_widths, files_checked = scan(root)
     if files_checked < 100:
         print(f"check_strings: scanned only {files_checked} file(s) (expected >= 100)",
               file=sys.stderr)
         return 1
 
     if "--update" in sys.argv:
-        write_baseline(BASELINE, counts, "strncpy and strncat call sites per file")
         write_baseline(RENDERER_BASELINE, renderer,
                        "banned string calls per file in the renderer")
         write_baseline(STRLEN_BASELINE, strlen_math,
                        "subtractions from strlen() per file")
         write_baseline(SCANF_BASELINE, scanf_widths,
                        "scanf conversions with no width per file")
-        print(f"baselines written: {sum(counts.values())} ratcheted, "
-              f"{sum(renderer.values())} in the renderer, "
+        print(f"baselines written: {sum(renderer.values())} in the renderer, "
               f"{sum(strlen_math.values())} strlen subtraction(s), "
               f"{sum(scanf_widths.values())} unwidthed scanf conversion(s)")
         return 0
@@ -434,21 +440,23 @@ def main() -> int:
 
     if banned:
         failed = True
-        print("error: string functions with no destination size:")
+        print("error: banned string functions (no bound or no guaranteed NUL):")
         for rel, line, name in banned:
             print(f"  {rel}:{line}: {name}")
         print()
-        print("These take no bound, so the caller has to have proved the fit by hand.")
-        print("Use Q_strncpyz, Q_strcat or Com_sprintf - all three take the size, and")
-        print("the array forms take it from the type (q_string.h, q_shared.h). Where")
-        print("the length really is known,")
-        print("memcpy with the length that was allocated says so and this gate agrees.")
+        print("Use Q_strncpyz, Q_strcat or Com_sprintf - all three take the size and")
+        print("always NUL-terminate. Where the length really is known, memcpy says so")
+        print("and this gate agrees.")
         print()
 
-    failed |= ratchet(
-        "strncpy/strncat call sites", counts, BASELINE,
-        "The baseline is a ratchet. Either use the bounded form -\n"
-        "Com_sprintf or Q_strncpyz - or say in the commit why the count moves.")
+    if atofs:
+        failed = True
+        print("error: bare atof() call sites:")
+        for rel, line in atofs:
+            print(f"  {rel}:{line}: atof")
+        print()
+        print("Use Q_atof() from q_string.h (rejects NaN/Inf and avoids overflow UB).")
+        print()
 
     failed |= ratchet(
         "banned string calls in the renderer", renderer, RENDERER_BASELINE,
@@ -473,9 +481,7 @@ def main() -> int:
     if failed:
         return 1
 
-    total = sum(counts.values())
-    print(f"no unbounded string calls outside the renderer; {total} ratcheted "
-          f"call(s) in {len(counts)} file(s), {sum(renderer.values())} in the "
+    print(f"no banned string or bare atof calls; {sum(renderer.values())} in the "
           f"renderer, {sum(strlen_math.values())} subtraction(s) from strlen(), "
           f"{sum(scanf_widths.values())} unwidthed scanf conversion(s)")
     print("OK")

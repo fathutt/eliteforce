@@ -1884,10 +1884,10 @@ void R_FogCommand_f( void )
 		return;
 	}
 
-	const float r = Com_Clamp( 0.0f, 1.0f, (float)atof( Cmd_Argv( 1 ) ) );
-	const float g = Com_Clamp( 0.0f, 1.0f, (float)atof( Cmd_Argv( 2 ) ) );
-	const float b = Com_Clamp( 0.0f, 1.0f, (float)atof( Cmd_Argv( 3 ) ) );
-	const float depth = std::max( 1.0f, (float)atof( Cmd_Argv( 4 ) ) );
+	const float r = Com_Clamp( 0.0f, 1.0f, (float)Q_atof( Cmd_Argv( 1 ) ) );
+	const float g = Com_Clamp( 0.0f, 1.0f, (float)Q_atof( Cmd_Argv( 2 ) ) );
+	const float b = Com_Clamp( 0.0f, 1.0f, (float)Q_atof( Cmd_Argv( 3 ) ) );
+	const float depth = std::max( 1.0f, (float)Q_atof( Cmd_Argv( 4 ) ) );
 
 	int slot = tr.world->globalFog;
 	if ( slot <= 0 || slot >= tr.world->numfogs )
@@ -1929,7 +1929,7 @@ void R_FogCommand_f( void )
 	df.tcScale = 1.0f / ( depth * 8.0f );
 	if ( argc >= 6 )
 	{
-		const float planeZ = (float)atof( Cmd_Argv( 5 ) );
+		const float planeZ = (float)Q_atof( Cmd_Argv( 5 ) );
 		df.hasSurface = qtrue;
 		df.surface[0] = 0.0f;
 		df.surface[1] = 0.0f;

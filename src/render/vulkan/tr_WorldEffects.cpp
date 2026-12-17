@@ -892,7 +892,7 @@ qboolean WE_ParseVector( const char **text, int count, float *v ) {
 			CL_RefPrintf (PRINT_WARNING, "WARNING: missing vector element in weather effect\n" );
 			return qfalse;
 		}
-		v[i] = atof( token );
+		v[i] = Q_atof( token );
 	}
 
 	token = COM_ParseExt( text, qfalse );
@@ -1054,7 +1054,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			const char *value = COM_ParseExt( &command, qfalse );
 			if ( !value[0] )
 				break;
-			at[i] = atof( value );
+			at[i] = Q_atof( value );
 		}
 
 		if ( i != 3 )

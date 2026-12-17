@@ -158,6 +158,7 @@ endif()
 # ---------------------------------------------------------------------------
 df3_add_cxx_test(sky_projection_test     OPT          SOURCES sky_projection_test.cpp)
 df3_add_cxx_test(ratl_containers_test    ASAN_RATL    CXX_STD 20 SOURCES ratl_containers_test.cpp)
+df3_add_cxx_test(ratl_bounds_test        ASAN_NDEBUG  CXX_STD 20 SOURCES ratl_bounds_test.cpp)
 df3_add_cxx_test(hstring_handle_test     ASAN_RATL    CXX_STD 20 SOURCES hstring_handle_test.cpp)
 df3_add_cxx_test(handle_pool_bounds_test ASAN_RATL    CXX_STD 20 SOURCES handle_pool_bounds_test.cpp)
 df3_add_cxx_test(grid_bounds_test        ASAN_RATL    CXX_STD 20 SOURCES grid_bounds_test.cpp)
@@ -362,6 +363,29 @@ df3_add_cxx_test(q_shared_parse_test   ASAN_NOWERROR CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	DEFINES ${_df3_test_arch_def}
 )
+df3_add_cxx_test(zone_mem_test           ASAN_NOWERROR CXX_STD 20
+	SOURCES
+		zone_mem_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/z_memman_pc.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	DEFINES ${_df3_test_arch_def}
+	LIBS Threads::Threads
+)
+if(_df3_can_tsan)
+	df3_add_cxx_test(zone_mem_test_tsan  TSAN CXX_STD 20
+		SOURCES
+			zone_mem_test.cpp
+			"${CMAKE_SOURCE_DIR}/src/core/z_memman_pc.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+		INCLUDES "${CMAKE_SOURCE_DIR}/src"
+		DEFINES ${_df3_test_arch_def}
+		LIBS Threads::Threads
+	)
+	if(NOT MSVC)
+		target_compile_options(zone_mem_test_tsan PRIVATE -Wno-error)
+	endif()
+endif()
 df3_add_cxx_test(vec3_test             OPT_EXTRA CXX_STD 17 SOURCES vec3_test.cpp)
 df3_add_cxx_test(campaign_test         ASAN CXX_STD 17
 	SOURCES campaign_test.cpp "${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
@@ -877,7 +901,7 @@ if(Boost_FOUND)
 	add_executable(${TestTarget} ${TestFiles})
 	set_target_properties(${TestTarget} PROPERTIES
 		COMPILE_DEFINITIONS "${SharedDefines}"
-		INCLUDE_DIRECTORIES "${Boost_INCLUDE_DIRS};${SrcDir};${GSLIncludeDirectory}"
+		INCLUDE_DIRECTORIES "${Boost_INCLUDE_DIRS};${SrcDir}"
 		PROJECT_LABEL "Unit Tests"
 	)
 	target_link_libraries(${TestTarget} ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY})

@@ -89,10 +89,15 @@ private:
 	}
 	int			alloc_low()
 	{
-		assert(mSize<CAPACITY);
-		assert(!mUsed[mFree.top()]);
-
+		if (mSize >= CAPACITY || mFree.empty())
+		{
+			bounds_fail("pool_vs::alloc_low overflow", mSize, CAPACITY);
+		}
 		int NextIndex = mFree.top();				// Get The First Available Location
+		if (mUsed[NextIndex])
+		{
+			bounds_fail("pool_vs::alloc_low slot already used", NextIndex, CAPACITY);
+		}
 
 		mUsed.set_bit(NextIndex);
 		mFree.pop();
@@ -131,7 +136,7 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	bool		full()	 const
 	{
-		return (mSize==CAPACITY);
+		return (mSize>=CAPACITY);
 	}
 
     ////////////////////////////////////////////////////////////////////////////////////

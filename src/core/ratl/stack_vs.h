@@ -118,7 +118,10 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	TTValue &		push()
 	{
-		assert(!full());
+		if (full())
+		{
+			bounds_fail("stack_vs::push overflow", mSize, CAPACITY);
+		}
 		mData.construct(mSize);
 		mSize++;
 		return mData[mSize-1];
@@ -129,7 +132,10 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	void push(const TTValue& v)
 	{
-		assert(!full());
+		if (full())
+		{
+			bounds_fail("stack_vs::push(v) overflow", mSize, CAPACITY);
+		}
 		mData.construct(mSize,v);
 		mSize++;
 	}
@@ -139,7 +145,10 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	TRatlNew *push_raw()
 	{
-		assert(!full());
+		if (full())
+		{
+			bounds_fail("stack_vs::push_raw overflow", mSize, CAPACITY);
+		}
 		mSize++;
 		return mData.alloc_raw(mSize-1);
 	}
@@ -148,20 +157,29 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	void			pop()
 	{
-		assert(!empty());
+		if (empty())
+		{
+			bounds_fail("stack_vs::pop underflow", mSize, CAPACITY);
+		}
 		mSize--;
 		mData.destruct(mSize);
 	}
 
 	TTValue & top()
 	{
-		assert(!empty());
+		if (empty())
+		{
+			bounds_fail("stack_vs::top empty", mSize, CAPACITY);
+		}
 		return mData[mSize-1];
 	}
 
 	const TTValue & top() const
 	{
-		assert(!empty());
+		if (empty())
+		{
+			bounds_fail("stack_vs::top empty", mSize, CAPACITY);
+		}
 		return mData[mSize-1];
 	}
 	template<class CAST_TO>

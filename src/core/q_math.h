@@ -24,6 +24,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "q_platform.h"
 
+#if defined(__cplusplus)
+#include <type_traits>
+#endif
+
 
 #if defined(__cplusplus)
 extern "C" {
@@ -207,15 +211,6 @@ void AnglesToAxis( const vec3_t angles, matrix3_t axis );
 ///////////////////////////////////////////////////////////////////////////
 extern vec2_t vec3_zero;
 
-#define VectorScale2M(v, factor, dst) \
-	(dst)[0] = (v[0]) * (factor), \
-	(dst)[1] = (v[1]) * (factor)
-#define VectorCopy2M(src, dst) \
-	(dst)[0] = (src[0]), \
-	(dst)[1] = (src[1])
-#define VectorClear2M(dst) \
-	memset((dst), 0, sizeof((dst)[0]) * 2)
-
 void VectorAdd2( const vec2_t vec1, const vec2_t vec2, vec2_t vecOut );
 void VectorSubtract2( const vec2_t vec1, const vec2_t vec2, vec2_t vec2_t );
 void VectorScale2( const vec2_t vecIn, float scale, vec2_t vecOut );
@@ -231,17 +226,6 @@ void VectorCopy2( const vec2_t vecIn, vec2_t vecOut );
 //
 ///////////////////////////////////////////////////////////////////////////
 extern vec3_t vec3_origin;
-
-#define VectorScaleM(v, factor, dst) \
-	(dst)[0] = (v[0]) * (factor), \
-	(dst)[1] = (v[1]) * (factor), \
-	(dst)[2] = (v[2]) * (factor)
-#define VectorCopyM(src, dst) \
-	(dst)[0] = (src[0]), \
-	(dst)[1] = (src[1]), \
-	(dst)[2] = (src[2])
-#define VectorClearM(dst) \
-	memset((dst), 0, sizeof((dst)[0]) * 3)
 
 void VectorAdd( const vec3_t vec1, const vec3_t vec2, vec3_t vecOut );
 void VectorSubtract( const vec3_t vec1, const vec3_t vec2, vec3_t vecOut );
@@ -280,12 +264,6 @@ void AngleVectors( const vec3_t angles, vec3_t forward, vec3_t right, vec3_t up)
 void PerpendicularVector( vec3_t dst, const vec3_t src );
 float DotProductNormalize( const vec3_t inVec1, const vec3_t inVec2 );
 
-#define VectorScaleVector(a,b,c)		(((c)[0]=(a)[0]*(b)[0]),((c)[1]=(a)[1]*(b)[1]),((c)[2]=(a)[2]*(b)[2]))
-#define VectorInverseScaleVector(a,b,c)	((c)[0]=(a)[0]/(b)[0],(c)[1]=(a)[1]/(b)[1],(c)[2]=(a)[2]/(b)[2])
-#define VectorScaleVectorAdd(c,a,b,o)	((o)[0]=(c)[0]+((a)[0]*(b)[0]),(o)[1]=(c)[1]+((a)[1]*(b)[1]),(o)[2]=(c)[2]+((a)[2]*(b)[2]))
-#define VectorAverage(a,b,c)			(((c)[0]=((a)[0]+(b)[0])*0.5f),((c)[1]=((a)[1]+(b)[1])*0.5f),((c)[2]=((a)[2]+(b)[2])*0.5f))
-#define VectorNegate(a,b)				((b)[0]=-(a)[0],(b)[1]=-(a)[1],(b)[2]=-(a)[2])
-
 
 ///////////////////////////////////////////////////////////////////////////
 //
@@ -307,4 +285,75 @@ void VectorSet5( vec5_t vec, float x, float y, float z, float w, float u );
 
 #if defined(__cplusplus)
 } // extern "C"
+
+template <typename Src, typename Factor, typename Dst>
+inline void VectorScale2M( const Src &v, Factor factor, Dst &dst ) {
+	using Elem = std::remove_reference_t<decltype( dst[0] )>;
+	dst[0] = static_cast<Elem>( v[0] * factor );
+	dst[1] = static_cast<Elem>( v[1] * factor );
+}
+
+template <typename Src, typename Dst>
+inline void VectorCopy2M( const Src &src, Dst &dst ) {
+	dst[0] = src[0];
+	dst[1] = src[1];
+}
+
+template <typename Dst>
+inline void VectorClear2M( Dst &dst ) {
+	dst[0] = 0;
+	dst[1] = 0;
+}
+
+template <typename Src, typename Factor, typename Dst>
+inline void VectorScaleM( const Src &v, Factor factor, Dst &dst ) {
+	using Elem = std::remove_reference_t<decltype( dst[0] )>;
+	dst[0] = static_cast<Elem>( v[0] * factor );
+	dst[1] = static_cast<Elem>( v[1] * factor );
+	dst[2] = static_cast<Elem>( v[2] * factor );
+}
+
+template <typename Src, typename Dst>
+inline void VectorCopyM( const Src &src, Dst &dst ) {
+	dst[0] = src[0];
+	dst[1] = src[1];
+	dst[2] = src[2];
+}
+
+template <typename Dst>
+inline void VectorClearM( Dst &dst ) {
+	dst[0] = 0;
+	dst[1] = 0;
+	dst[2] = 0;
+}
+
+inline void VectorScaleVector( const vec3_t a, const vec3_t b, vec3_t c ) {
+	c[0] = a[0] * b[0];
+	c[1] = a[1] * b[1];
+	c[2] = a[2] * b[2];
+}
+
+inline void VectorInverseScaleVector( const vec3_t a, const vec3_t b, vec3_t c ) {
+	c[0] = a[0] / b[0];
+	c[1] = a[1] / b[1];
+	c[2] = a[2] / b[2];
+}
+
+inline void VectorScaleVectorAdd( const vec3_t c, const vec3_t a, const vec3_t b, vec3_t o ) {
+	o[0] = c[0] + ( a[0] * b[0] );
+	o[1] = c[1] + ( a[1] * b[1] );
+	o[2] = c[2] + ( a[2] * b[2] );
+}
+
+inline void VectorAverage( const vec3_t a, const vec3_t b, vec3_t c ) {
+	c[0] = ( a[0] + b[0] ) * 0.5f;
+	c[1] = ( a[1] + b[1] ) * 0.5f;
+	c[2] = ( a[2] + b[2] ) * 0.5f;
+}
+
+inline void VectorNegate( const vec3_t a, vec3_t b ) {
+	b[0] = -a[0];
+	b[1] = -a[1];
+	b[2] = -a[2];
+}
 #endif

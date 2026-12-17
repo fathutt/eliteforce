@@ -1,10 +1,11 @@
 ---
 id: "GPU-05"
 title: "Починить Q_min для r_maxpolys/polyverts и сделать громкими дропы polys/refEnts/dlights"
-status: pending
+status: completed
 effort: xs
 tags: ["gpu", "частицы"]
 phase: "m04-core-clean"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -22,3 +23,4 @@ phase: "m04-core-clean"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «MAX_POLYS 2048: при переполнении молча дропает»
 - АУДИТ 04.10 (audD\vulkan.md): так же молча отбрасываются динамические источники света и refEntities (tr_scene.cpp:242, 419).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач): «да»): сжато до XS (~20 строк, громкий отказ по всем 3 лимитам сцены).
+- 17.12: Fixed Q_min->Q_max for r_maxpolys/r_maxpolyverts in tr_init.cpp and added throttled PRINT_WARNING drop counters for polys, refEntities, and dlights in tr_scene.cpp.

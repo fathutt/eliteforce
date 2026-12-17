@@ -1,11 +1,11 @@
 #pragma once
 
 #include "sscanf.h"
-#include "gsl.h"
 #include "core/q_platform.h"
 
 #include <cassert>
 #include <iostream>
+#include <span>
 #include <string>
 
 namespace Q
@@ -16,20 +16,20 @@ namespace Q
 		EQ = 0,
 		GT = 1
 	};
-	Ordering stricmp( const gsl::cstring_span& lhs, const gsl::cstring_span& rhs ) NOEXCEPT;
-	/// Case-insensitive less comparator for cstring_view; e.g. for case insensitive std::map
+	Ordering stricmp( const std::span< const char >& lhs, const std::span< const char >& rhs ) NOEXCEPT;
+	/// Case-insensitive less comparator for char spans; e.g. for case insensitive std::map
 	struct CStringViewILess
 	{
-		bool operator()( const gsl::cstring_span& lhs, const gsl::cstring_span& rhs ) const NOEXCEPT
+		bool operator()( const std::span< const char >& lhs, const std::span< const char >& rhs ) const NOEXCEPT
 		{
 			return stricmp( lhs, rhs ) == Ordering::LT;
 		}
 	};
 
-	gsl::cstring_span substr( const gsl::cstring_span& lhs, const std::string::size_type pos = 0, const std::string::size_type count = std::string::npos );
+	std::span< const char > substr( const std::span< const char >& lhs, const std::string::size_type pos = 0, const std::string::size_type count = std::string::npos );
 
-	int svtoi( const gsl::cstring_span& view );
-	float svtof( const gsl::cstring_span& view );
+	int svtoi( const std::span< const char >& view );
+	float svtof( const std::span< const char >& view );
 }
 
 // operator<< overloads

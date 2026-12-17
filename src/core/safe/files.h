@@ -2,9 +2,9 @@
 
 #include <cstddef>
 #include <cassert>
+#include <span>
 
 #include "core/q_platform.h"
-#include "core/safe/gsl.h"
 
 /**
 @file RAII C++ bindings for filesystem operations
@@ -14,7 +14,7 @@ namespace FS
 {
 	class FileBuffer
 	{
-		friend FileBuffer ReadFile( gsl::czstring );
+		friend FileBuffer ReadFile( const char* );
 		// called by ReadFile()
 		FileBuffer( void* buffer, const long size ) NOEXCEPT;
 	public:
@@ -44,7 +44,7 @@ namespace FS
 		{
 			return _buffer != nullptr;
 		}
-		gsl::cstring_span view() const NOEXCEPT
+		std::span< const char > view() const NOEXCEPT
 		{
 			return{ begin(), end() };
 		}
@@ -55,7 +55,7 @@ namespace FS
 		long _size = 0;
 	};
 
-	FileBuffer ReadFile( gsl::czstring path );
+	FileBuffer ReadFile( const char* path );
 
 	// FileList only available in Client; Library exclusively uses FS_GetFileList(), which by supplying a buffer avoids dynamic allocations.
 	// TODO: investigate making FS_ListFiles available in Library Code?

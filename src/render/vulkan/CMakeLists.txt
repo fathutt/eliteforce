@@ -45,7 +45,6 @@ set(RDVulkanIncludeDirectories
 	${SrcDir}
 	${SrcDir}
 	"${SrcDir}/render/vulkan"
-	"${GSLIncludeDirectory}"
 	"${CMAKE_SOURCE_DIR}/third_party/volk"
 	"${CMAKE_SOURCE_DIR}/third_party/vma"
 	${ThirdPartyDir}

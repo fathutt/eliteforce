@@ -139,21 +139,21 @@ void SFxHelper::AddFxToScene( refEntity_t *ent )
 }
 
 //------------------------------------------------------
-int SFxHelper::RegisterShader( const gsl::cstring_span& shader )
+int SFxHelper::RegisterShader( std::span< const char > shader )
 {
 	// TODO: it would be nice to change the ABI here to allow for passing of string views
 	return cgi_R_RegisterShader( std::string( shader.begin(), shader.end() ).c_str() );
 }
 
 //------------------------------------------------------
-int SFxHelper::RegisterSound( const gsl::cstring_span& sound )
+int SFxHelper::RegisterSound( std::span< const char > sound )
 {
 	// TODO: it would be nice to change the ABI here to allow for passing of string views
 	return cgi_S_RegisterSound( std::string( sound.begin(), sound.end() ).c_str() );
 }
 
 //------------------------------------------------------
-int SFxHelper::RegisterModel( const gsl::cstring_span& model )
+int SFxHelper::RegisterModel( std::span< const char > model )
 {
 	return cgi_R_RegisterModel( std::string( model.begin(), model.end() ).c_str() );
 }

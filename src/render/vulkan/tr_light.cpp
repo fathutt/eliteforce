@@ -73,8 +73,6 @@ extern	cvar_t	*r_entityMinLight;
 extern	cvar_t	*r_sunLight;
 extern	cvar_t	*r_debugLight;
 
-//rwwRMG - VectorScaleVector is now a #define
-
 /*
 =================
 R_SetupEntityLightingGrid

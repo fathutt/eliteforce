@@ -33,8 +33,9 @@ static int  Q_stricmp( const char *a, const char *b ) { return strcasecmp( a, b 
 static void Q_strncpyz( char *d, const char *s, int n )
 {
 	if ( n < 1 ) { return; }
-	strncpy( d, s, (size_t)n - 1 );
-	d[n - 1] = '\0';
+	int i = 0;
+	for ( ; i < n - 1 && s[i]; ++i ) { d[i] = s[i]; }
+	d[i] = '\0';
 }
 
 #include "../src/core/ratl/hash_pool_vs.h"
