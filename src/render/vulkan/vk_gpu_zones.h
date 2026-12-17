@@ -203,7 +203,7 @@ static inline int VkGpu_StateEndOpen( vkGpuZoneState_t *s, int *zoneOut )
 {
 	int slot, zone = s->open;
 
-	if ( zoneOut != 0 ) {
+	if ( zoneOut != nullptr ) {
 		*zoneOut = zone;
 	}
 	if ( zone < 0 || zone >= 16 ) {

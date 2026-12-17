@@ -156,8 +156,8 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 	for ( uint32_t i = 0; i < desc.stepCount; i++ ) {
 		const vkScreenStep_t &s = desc.steps[i];
 		bool bad = s.target >= desc.imageCount || s.readCount > ARRAY_LEN( s.reads )
-			|| ( s.draw == NULL ) == ( s.transfer == NULL )
-			|| ( s.draw != NULL && desc.images[s.target].view == VK_NULL_HANDLE )
+			|| ( s.draw == nullptr ) == ( s.transfer == nullptr )
+			|| ( s.draw != nullptr && desc.images[s.target].view == VK_NULL_HANDLE )
 			|| desc.images[s.target].aspect != VK_IMAGE_ASPECT_COLOR_BIT;
 		for ( uint32_t r = 0; !bad && r < s.readCount; r++ )
 			bad = s.reads[r] >= desc.imageCount || s.reads[r] == s.target;
@@ -254,7 +254,7 @@ bool vkScreenGraph::run( const vkScreenDesc_t &desc, VkCommandBuffer cmd )
 	if ( !m_ok )
 		return false;
 
-	if ( !m_exec.execute( m_graph, cmd, vk_screen_graph_barrier, NULL ) ) {
+	if ( !m_exec.execute( m_graph, cmd, vk_screen_graph_barrier, nullptr ) ) {
 		// A graph that compiled and then cannot run is a binding left out. The
 		// failure comes before a pass is called, so nothing is left open.
 		if ( !m_saidRun ) {

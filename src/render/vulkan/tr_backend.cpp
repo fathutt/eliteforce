@@ -465,7 +465,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 
 			if ( push_constant ) {
 				Com_Memcpy(vk_world.modelview_transform, backEnd.ori.modelViewMatrix, 64);
-				vk_update_mvp(NULL);
+				vk_update_mvp(nullptr);
 			}
 
 			oldEntityNum = entityNum;
@@ -500,7 +500,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 	}
 
 	// draw the contents of the last shader batch
-	if ( oldShader != NULL )
+	if ( oldShader != nullptr )
 		RB_EndSurface();
 
 	// AND THE BREAK, IF IT NEVER CAME. See RB_EndOpaqueSurfaces: the loop fires
@@ -604,7 +604,7 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 	// PBR-48: DF3 HDR baked lighting (bakerVersion >= 1) already carries the
 	// unclipped sun in lightmaps and lightgrid (matches tr_light.cpp); adding
 	// the runtime sun again double-counts it (~2.55x) on PBR surfaces.
-	if ( r_sunLightWorld->value > 0.0f && tr.world != NULL
+	if ( r_sunLightWorld->value > 0.0f && tr.world != nullptr
 		&& tr.world->dflBakerVersion < 1u
 		&& ( tr.sunLight[0] != 0.0f || tr.sunLight[1] != 0.0f || tr.sunLight[2] != 0.0f ) )
 	{
@@ -682,7 +682,7 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 	s_clusterStats.totalClusters = CLUSTER_COUNT;
 	s_clusterStats.wordsPerCluster = CLUSTER_MASK_WORDS;
 
-	if ( r_clusteredLights->integer && viewParms != NULL
+	if ( r_clusteredLights->integer && viewParms != nullptr
 		&& viewParms->zFar > 0.0f && n > 0 )
 	{
 		const float zNear = ( viewParms->zNear > 0.0f )
@@ -807,7 +807,7 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 	// Where the light volume is, for the fog march. Step count zero is how the
 	// shader is told there is nothing to march through - a map with no light
 	// grid, or the cvar turned off - and it takes the ordinary path then.
-	if ( tr.lightGridImage != NULL && r_volumetricFog->integer ) {
+	if ( tr.lightGridImage != nullptr && r_volumetricFog->integer ) {
 		VectorCopy( tr.lightGridImageOrigin, uniform.lightGridOrigin );
 		VectorCopy( tr.lightGridImageScale, uniform.lightGridScale );
 		uniform.lightGridOrigin[3] = r_volumetricFogScale->value;
@@ -1498,7 +1498,7 @@ const void *RB_RotatePic ( const void *data )
 		tess.indexes[ numIndexes + 4 ] = numVerts + 0;
 		tess.indexes[ numIndexes + 5 ] = numVerts + 1;
 
-		byteAlias_t *baDest = NULL, *baSource = (byteAlias_t *)&backEnd.color2D;
+		byteAlias_t *baDest = nullptr, *baSource = (byteAlias_t *)&backEnd.color2D;
 		baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 0]; baDest->ui = baSource->ui;
 		baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 1]; baDest->ui = baSource->ui;
 		baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 2]; baDest->ui = baSource->ui;
@@ -1591,7 +1591,7 @@ const void *RB_RotatePic2 ( const void *data )
 			tess.indexes[ numIndexes + 4 ] = numVerts + 0;
 			tess.indexes[ numIndexes + 5 ] = numVerts + 1;
 
-			byteAlias_t *baDest = NULL, *baSource = (byteAlias_t *)&backEnd.color2D;
+			byteAlias_t *baDest = nullptr, *baSource = (byteAlias_t *)&backEnd.color2D;
 			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 0]; baDest->ui = baSource->ui;
 			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 1]; baDest->ui = baSource->ui;
 			baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 2]; baDest->ui = baSource->ui;
@@ -1699,7 +1699,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	void			*allocMark;
 	const litSurf_t	*litSurf;
 	shader_t		*shader;
-	shader_t		*oldShader = NULL;
+	shader_t		*oldShader = nullptr;
 	int				entityNum, fogNum;
 	int				oldEntityNum = -1;
 	uint32_t		oldSort = MAX_UINT;
@@ -1734,7 +1734,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 
 		if ( ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
 		{
-			if ( oldShader != NULL )
+			if ( oldShader != nullptr )
 				RB_EndSurface();
 
 			RB_BeginSurface( shader, fogNum, 0 );
@@ -1748,7 +1748,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 			RB_PrepareForEntity( entityNum, originalTime );
 
 			Com_Memcpy( vk_world.modelview_transform, backEnd.ori.modelViewMatrix, 64 );
-			vk_update_mvp( NULL );
+			vk_update_mvp( nullptr );
 
 			oldEntityNum = entityNum;
 		}
@@ -1756,7 +1756,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 		rb_surfaceTable[*litSurf->surface]( litSurf->surface );
 	}
 
-	if ( oldShader != NULL )
+	if ( oldShader != nullptr )
 		RB_EndSurface();
 
 	// The items carry the matrices they were built with, so the drawing can
@@ -1773,7 +1773,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
 
 	backEndData->perFrameMemory->ResetTo( allocMark );
-	backEndData->currentPass = NULL;
+	backEndData->currentPass = nullptr;
 }
 
 /*
@@ -1854,7 +1854,7 @@ void RB_ShadowMapFill( void )
 
 		dl->shadowSlot = -1;
 
-		if ( dl->shadowHead == NULL )
+		if ( dl->shadowHead == nullptr )
 			continue;
 
 		r = RB_ShadowRank( dl );
@@ -2009,7 +2009,7 @@ void RB_ShadowMapFill( void )
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
 	vk_clear_descriptor_cache();
 
-	vk_update_mvp( NULL );
+	vk_update_mvp( nullptr );
 }
 
 /*
@@ -2149,7 +2149,7 @@ const void	*RB_DrawBuffer( const void *data ) {
 	// that is about to be drawn. rd-vanilla reads one of each in this test,
 	// which is how a menu frame can be cleared with the last level's fog.
 	//
-	const fog_t *clearFog = NULL;
+	const fog_t *clearFog = nullptr;
 
 	if ( !( tr.refdef.rdflags & RDF_NOWORLDMODEL ) && tr.world ) {
 		if ( tr.refdef.rdflags & RDF_doLAGoggles ) {
@@ -2162,7 +2162,7 @@ const void	*RB_DrawBuffer( const void *data ) {
 			// appeared and the frame still changed, because the overlay the
 			// game draws on top is most of what a picture of this is. A line
 			// printed where the flag is READ cannot survive that.
-			static const world_t *saidFor = NULL;
+			static const world_t *saidFor = nullptr;
 
 			if ( saidFor != tr.world ) {
 				saidFor = tr.world;
@@ -2392,14 +2392,14 @@ static const void *RB_PrefilterEnvMap( const void *data )
 	if ( !cmd->cubemap->prefiltered_image )
 		cmd->cubemap->prefiltered_image = R_CreateImage( 
 			va("cubemap prefitlered - %s", cmd->cubemap->name ), 
-			NULL, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE, 
+			nullptr, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE, 
 			IMGFLAG_CUBEMAP | IMGFLAG_MIPMAP, 
 			VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
 	
 	if ( !cmd->cubemap->irradiance_image )
 		cmd->cubemap->irradiance_image = R_CreateImage( 
 			va("cubemap irradiance - %s", cmd->cubemap->name ), 
-			NULL, REF_CUBEMAP_IRRADIANCE_SIZE, REF_CUBEMAP_IRRADIANCE_SIZE, 
+			nullptr, REF_CUBEMAP_IRRADIANCE_SIZE, REF_CUBEMAP_IRRADIANCE_SIZE, 
 			IMGFLAG_CUBEMAP | IMGFLAG_MIPMAP, 
 			VK_FORMAT_R32G32B32A32_SFLOAT, 0 );
 

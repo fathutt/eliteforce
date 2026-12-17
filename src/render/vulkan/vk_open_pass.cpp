@@ -41,12 +41,12 @@ static bool vk_same_attachment( const vkPassAttachment_t &a, const vkPassAttachm
 
 static bool vk_has_resolve( const vkOpenPassDesc_t &desc, uint32_t i )
 {
-	return desc.resolve != NULL && desc.resolve[i].image != VK_NULL_HANDLE;
+	return desc.resolve != nullptr && desc.resolve[i].image != VK_NULL_HANDLE;
 }
 
 bool vkOpenPass::stale( const vkOpenPassDesc_t &desc ) const
 {
-	if ( !m_built || desc.colorCount != m_colorCount || ( desc.depth != NULL ) != m_hasDepth
+	if ( !m_built || desc.colorCount != m_colorCount || ( desc.depth != nullptr ) != m_hasDepth
 		|| desc.width != m_width || desc.height != m_height )
 		return true;
 	for ( uint32_t i = 0; i < desc.colorCount && i < kMaxColor; i++ ) {
@@ -77,7 +77,7 @@ bool vkOpenPass::build( const vkOpenPassDesc_t &desc )
 	m_width = desc.width;
 	m_height = desc.height;
 	m_colorCount = desc.colorCount;
-	m_hasDepth = desc.depth != NULL;
+	m_hasDepth = desc.depth != nullptr;
 	for ( uint32_t i = 0; i < desc.colorCount && i < kMaxColor; i++ ) {
 		m_color[i] = desc.color[i];
 		m_hasResolve[i] = vk_has_resolve( desc, i );
@@ -87,7 +87,7 @@ bool vkOpenPass::build( const vkOpenPassDesc_t &desc )
 	if ( desc.depth )
 		m_depth = *desc.depth;
 
-	if ( desc.colorCount > kMaxColor || ( desc.colorCount == 0 && desc.depth == NULL ) ) {
+	if ( desc.colorCount > kMaxColor || ( desc.colorCount == 0 && desc.depth == nullptr ) ) {
 		CL_RefPrintf( PRINT_WARNING, "%s: %u colour attachment(s)%s is not a pass this builds\n",
 			desc.name, desc.colorCount, desc.depth ? " and a depth" : "" );
 		return false;
@@ -178,7 +178,7 @@ void vkOpenPass::begin( const vkOpenPassDesc_t &desc, VkCommandBuffer cmd )
 		m_built = true;
 		m_said = false;
 	}
-	if ( m_ok && !m_exec.recordBefore( m_graph, m_pass, cmd, vk_open_pass_barrier, NULL ) )
+	if ( m_ok && !m_exec.recordBefore( m_graph, m_pass, cmd, vk_open_pass_barrier, nullptr ) )
 		say( "the way in", m_exec.lastError() );
 
 	VkRenderingAttachmentInfo color[kMaxColor];
@@ -202,7 +202,7 @@ void vkOpenPass::begin( const vkOpenPassDesc_t &desc, VkCommandBuffer cmd )
 	info.layerCount = 1;	// ignored when a view mask is given
 	info.viewMask = desc.viewMask;
 	info.colorAttachmentCount = colorCount;
-	info.pColorAttachments = colorCount ? color : NULL;
+	info.pColorAttachments = colorCount ? color : nullptr;
 
 	if ( desc.depth ) {
 		vk_fill_attachment( &depth, *desc.depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
@@ -226,6 +226,6 @@ void vkOpenPass::end( VkCommandBuffer cmd )
 {
 	vkCmdEndRendering( cmd );
 
-	if ( m_ok && !m_exec.recordExports( m_graph, cmd, vk_open_pass_barrier, NULL ) )
+	if ( m_ok && !m_exec.recordExports( m_graph, cmd, vk_open_pass_barrier, nullptr ) )
 		say( "the way out", m_exec.lastError() );
 }

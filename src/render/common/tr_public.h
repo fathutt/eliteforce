@@ -334,4 +334,4 @@ typedef struct {
 // If the module can't init to a valid rendering state, NULL will be
 // returned.
 
-typedef	refexport_t* (QDECL *GetRefAPI_t) (int apiVersion);
+using GetRefAPI_t = refexport_t *(*)(int);

@@ -59,7 +59,7 @@ const ImageLoaderMap *FindImageLoader ( const char *extension )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -76,7 +76,7 @@ qboolean R_ImageLoader_Add ( const char *extension, ImageLoaderFn imageLoader, I
 		return qfalse;
 	}
 
-	if ( FindImageLoader (extension) != NULL )
+	if ( FindImageLoader (extension) != nullptr )
 	{
 		CL_RefPrintf (PRINT_DEVELOPER, "R_AddImageLoader: Image loader already exists for extension \"%s\".\n", extension);
 		return qfalse;
@@ -197,7 +197,7 @@ long R_ImageReadFile( const char *name, void **buffer )
 
 	tr_imageReadNs += Sys_Nanoseconds() - started;
 
-	if ( *buffer != NULL && len > 0 ) {
+	if ( *buffer != nullptr && len > 0 ) {
 		tr_imageReadFiles++;
 		tr_imageReadBytes += (int)len;
 	}
@@ -209,7 +209,7 @@ long R_ImageReadFile( const char *name, void **buffer )
 	tr_imageHeaderWidth = 0;
 	tr_imageHeaderHeight = 0;
 
-	if ( *buffer != NULL && len > 0 ) {
+	if ( *buffer != nullptr && len > 0 ) {
 		tr_imageHeaderFormat = DF3_ImageHeaderSize( (const unsigned char *)*buffer,
 			(size_t)len, &tr_imageHeaderWidth, &tr_imageHeaderHeight );
 	}
@@ -267,7 +267,7 @@ qboolean R_ImageFetchDeferred( df3ImageFile_t *f )
 
 	// malloc, not the zone: the zone has no lock and this runs on a worker.
 	buf = (byte *)malloc( (size_t)f->len + 1 );
-	if ( buf == NULL ) {
+	if ( buf == nullptr ) {
 		return qfalse;
 	}
 
@@ -294,7 +294,7 @@ qboolean R_ImageFetchDeferred( df3ImageFile_t *f )
 // heap corruption that shows up somewhere else entirely.
 void R_ImageFreeFileBuffer( df3ImageFile_t *f )
 {
-	if ( f->file == NULL ) {
+	if ( f->file == nullptr ) {
 		return;
 	}
 
@@ -304,7 +304,7 @@ void R_ImageFreeFileBuffer( df3ImageFile_t *f )
 		FS_FreeFile( f->file );
 	}
 
-	f->file = NULL;
+	f->file = nullptr;
 	f->ownMalloc = qfalse;
 }
 
@@ -534,7 +534,7 @@ static qboolean R_NameIsKnownMissing( const char *name )
 {
 	const df3MissingName_t	*e;
 
-	for ( e = tr_missing[R_MissingHash( name )]; e != NULL; e = e->next ) {
+	for ( e = tr_missing[R_MissingHash( name )]; e != nullptr; e = e->next ) {
 		if ( !Q_stricmp( e->name, name ) ) {
 			return qtrue;
 		}
@@ -851,7 +851,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		df3::dfm::NormalizeStem( shortname ) );
 	const qboolean			haveSingularKtx2 = ( !singularStem.empty() &&
 		singularStem.size() + 5 < sizeof( singularKtx2Path ) ) ? qtrue : qfalse;
-	const qboolean			haveSingularPng = ( pngLoader != NULL && !singularStem.empty() &&
+	const qboolean			haveSingularPng = ( pngLoader != nullptr && !singularStem.empty() &&
 		singularStem.size() + 4 < sizeof( singularPngPath ) ) ? qtrue : qfalse;
 
 	COM_StripExtension( shortname, extensionlessName, sizeof( extensionlessName ) );
@@ -882,8 +882,8 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 
 	for ( ; *probe < numImageLoaders; (*probe)++ )
 	{
-		const ImageLoaderMap	*tryLoader = NULL;
-		const char				*name = NULL;
+		const ImageLoaderMap	*tryLoader = nullptr;
+		const char				*name = nullptr;
 		const qboolean			isDataProbe = ( *probe == DF3_IMGPROBE_FIRST || *probe == DF3_IMGPROBE_KTX2_DATA ) ? qtrue : qfalse;
 
 		if ( *probe == DF3_IMGPROBE_KTX2_DATA )
@@ -892,7 +892,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 			{
 				continue;
 			}
-			tryLoader = NULL;
+			tryLoader = nullptr;
 			name = singularKtx2Path;
 		}
 		else if ( *probe == DF3_IMGPROBE_KTX2_LOCAL )
@@ -905,7 +905,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 			{
 				continue;
 			}
-			tryLoader = NULL;
+			tryLoader = nullptr;
 			name = localKtx2Path;
 		}
 		else if ( *probe == DF3_IMGPROBE_FIRST )
@@ -919,7 +919,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		}
 		else if ( *probe == DF3_IMGPROBE_VERBATIM )
 		{
-			if ( imageLoader == NULL && !verbatimIsKtx2 )
+			if ( imageLoader == nullptr && !verbatimIsKtx2 )
 			{
 				continue;
 			}
@@ -968,12 +968,12 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		// until the lane's timeout killed it. wanted, startedNs and startedMs
 		// belong to the whole load and are cleared by R_ImageBeginLoad.
 		f->name[0] = '\0';
-		f->file = NULL;
+		f->file = nullptr;
 		f->len = 0;
 		f->headerWidth = 0;
 		f->headerHeight = 0;
 		f->headerFormat = DF3_IMGHDR_NONE;
-		f->decode = NULL;
+		f->decode = nullptr;
 		f->deferredRead = qfalse;
 		f->ownMalloc = qfalse;
 
@@ -1011,7 +1011,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 				if ( hdr != DF3_IMGHDR_NONE )
 				{
 					Q_strncpyz( f->name, name, sizeof( f->name ) );
-					f->decode = tryLoader ? (void *)tryLoader->bufferLoader : NULL;
+					f->decode = tryLoader ? (void *)tryLoader->bufferLoader : nullptr;
 					f->slot = R_ImageFormatSlot( name );
 					f->len = f->loc.len;
 					f->headerFormat = hdr;
@@ -1032,7 +1032,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 
 		f->len = R_ImageReadFile( name, (void **)&f->file );
 
-		if ( f->file == NULL || f->len <= 0 )
+		if ( f->file == nullptr || f->len <= 0 )
 		{
 			R_ImageFreeFileBuffer( f );
 
@@ -1040,7 +1040,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		}
 
 		Q_strncpyz( f->name, name, sizeof( f->name ) );
-		f->decode = tryLoader ? (void *)tryLoader->bufferLoader : NULL;
+		f->decode = tryLoader ? (void *)tryLoader->bufferLoader : nullptr;
 		f->slot = R_ImageFormatSlot( name );
 
 		// Recorded by R_ImageReadFile, which has just run on this file. Read
@@ -1118,11 +1118,11 @@ void R_ImageDecodeOnly( df3ImageFile_t *f, byte **pic, int *width, int *height )
 {
 	const int64_t	began = Sys_Nanoseconds();
 
-	*pic = NULL;
+	*pic = nullptr;
 	*width = 0;
 	*height = 0;
 
-	if ( f->decode == NULL ) {
+	if ( f->decode == nullptr ) {
 		return;
 	}
 
@@ -1132,7 +1132,7 @@ void R_ImageDecodeOnly( df3ImageFile_t *f, byte **pic, int *width, int *height )
 		return;
 	}
 
-	if ( f->file == NULL ) {
+	if ( f->file == nullptr ) {
 		return;
 	}
 
@@ -1147,7 +1147,7 @@ void R_ImageCollectLoad( df3ImageFile_t *f, byte *pic, int width, int height )
 
 	R_ImageFreeFileBuffer( f );
 
-	if ( pic == NULL ) {
+	if ( pic == nullptr ) {
 		R_RememberMissing( f->wanted );
 
 		// The loader that ANSWERED, not the extension that was asked for. A
@@ -1185,7 +1185,7 @@ void R_ImageFinishLoad( df3ImageFile_t *f, byte **pic, int *width, int *height,
 	for ( ;; ) {
 		R_ImageDecodeOnly( f, pic, width, height );
 
-		if ( *pic != NULL || !fallthrough ) {
+		if ( *pic != nullptr || !fallthrough ) {
 			break;
 		}
 
@@ -1213,7 +1213,7 @@ qboolean R_ImageFinishKtx2( df3ImageFile_t *f, df3::ktx2::Image &out )
 	const int64_t began = Sys_Nanoseconds();
 	std::string err;
 
-	if ( !R_ImageFetchDeferred( f ) || f->file == NULL || f->len <= 0 ) {
+	if ( !R_ImageFetchDeferred( f ) || f->file == nullptr || f->len <= 0 ) {
 		R_ImageFreeFileBuffer( f );
 		return qfalse;
 	}
@@ -1264,7 +1264,7 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 	df3ImageFile_t	f;
 
 	if ( !R_ImageBeginLoad( shortname, &f ) ) {
-		*pic = NULL;
+		*pic = nullptr;
 		*width = 0;
 		*height = 0;
 		return;

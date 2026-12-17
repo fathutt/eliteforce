@@ -765,9 +765,9 @@ static void vk_render_splash( void )
 	// begin the command buffer
 	Com_Memset( &begin_info, 0, sizeof(begin_info) );
 	begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-	begin_info.pNext = NULL;
+	begin_info.pNext = nullptr;
 	begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-	begin_info.pInheritanceInfo = NULL;
+	begin_info.pInheritanceInfo = nullptr;
 	VK_CHECK( vkBeginCommandBuffer( vk.cmd->command_buffer, &begin_info ) );
 
 	vk_record_image_layout_transition( vk.cmd->command_buffer, splashImage->handle, VK_IMAGE_ASPECT_COLOR_BIT, 
@@ -870,13 +870,13 @@ static void vk_render_splash( void )
 	vk.cmd->waitForFence = qtrue;
 
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-	present_info.pNext = NULL;
+	present_info.pNext = nullptr;
 	present_info.waitSemaphoreCount = 1;
 	present_info.pWaitSemaphores = &vk.swapchain_rendering_finished[ vk.cmd->swapchain_image_index ];
 	present_info.swapchainCount = 1;
 	present_info.pSwapchains = &vk.swapchain;
 	present_info.pImageIndices = &vk.cmd->swapchain_image_index;
-	present_info.pResults = NULL;
+	present_info.pResults = nullptr;
 	vkQueuePresentKHR( vk.queue, &present_info );
 	//VK_CHECK( vkResetFences( vk.device, 1, &vk.cmd->rendering_finished_fence ) );
 	return;
@@ -927,7 +927,7 @@ void vk_set_clearcolor( void ) {
 	//
 	// So the marker keeps its job where it has one, and everywhere else the
 	// answer to "what is behind nothing" is black.
-	if ( tr.world == NULL && r_fastsky->integer == 0 ) {
+	if ( tr.world == nullptr && r_fastsky->integer == 0 ) {
 		Com_Memcpy( tr.clearColor, colorBlack, sizeof( vec4_t ) );
 		vk_say_clearcolor( "there is no map" );
 		return;
@@ -1251,7 +1251,7 @@ void vk_initialize( void )
 	{
 		uint32_t familyCount = 0;
 
-		vkGetPhysicalDeviceQueueFamilyProperties( vk.physical_device, &familyCount, NULL );
+		vkGetPhysicalDeviceQueueFamilyProperties( vk.physical_device, &familyCount, nullptr );
 
 		if ( familyCount > 0 ) {
 			VkQueueFamilyProperties *families = (VkQueueFamilyProperties *)
@@ -1279,7 +1279,7 @@ void vk_initialize( void )
 		qp.queryCount = (uint32_t)( NUM_COMMAND_BUFFERS
 			* VkGpu_QueriesPerBuffer( VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS ) );
 
-		if ( vkCreateQueryPool( vk.device, &qp, NULL, &vk.timestampPool ) != VK_SUCCESS ) {
+		if ( vkCreateQueryPool( vk.device, &qp, nullptr, &vk.timestampPool ) != VK_SUCCESS ) {
 			vk.timestampPool = VK_NULL_HANDLE;
 		}
 	}
@@ -1677,36 +1677,36 @@ void vk_shutdown( vk_shutdown_t how )
 	vk_destroy_pipeline_cache();
 
 	if ( vk.timestampPool != VK_NULL_HANDLE ) {
-		vkDestroyQueryPool( vk.device, vk.timestampPool, NULL );
+		vkDestroyQueryPool( vk.device, vk.timestampPool, nullptr );
 		vk.timestampPool = VK_NULL_HANDLE;
 	}
 
-	vkDestroyCommandPool(vk.device, vk.command_pool, NULL);
+	vkDestroyCommandPool(vk.device, vk.command_pool, nullptr);
 
 	vk_release_retired_images_all();
 	vk_destroy_image_descriptor_pools();
-	vkDestroyDescriptorPool(vk.device, vk.descriptor_pool, NULL);
+	vkDestroyDescriptorPool(vk.device, vk.descriptor_pool, nullptr);
 	vk.descriptor_pool = VK_NULL_HANDLE;
 
-	vkDestroyDescriptorSetLayout(vk.device, vk.set_layout_sampler, NULL);
-	vkDestroyDescriptorSetLayout(vk.device, vk.set_layout_uniform, NULL);
-	vkDestroyDescriptorSetLayout(vk.device, vk.set_layout_storage, NULL);
+	vkDestroyDescriptorSetLayout(vk.device, vk.set_layout_sampler, nullptr);
+	vkDestroyDescriptorSetLayout(vk.device, vk.set_layout_uniform, nullptr);
+	vkDestroyDescriptorSetLayout(vk.device, vk.set_layout_storage, nullptr);
 #ifdef USE_VK_PBR
 	if ( vk.set_layout_pbr != VK_NULL_HANDLE ) {
-		vkDestroyDescriptorSetLayout( vk.device, vk.set_layout_pbr, NULL );
+		vkDestroyDescriptorSetLayout( vk.device, vk.set_layout_pbr, nullptr );
 		vk.set_layout_pbr = VK_NULL_HANDLE;
 	}
 #endif
 
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout, NULL);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout, nullptr);
 #ifdef USE_VBO_SS
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_surface_sprite, NULL);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_surface_sprite, nullptr);
 #endif
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_post_process, NULL);
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_blend, NULL);
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_godrays, NULL);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_post_process, nullptr);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_blend, nullptr);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_godrays, nullptr);
 #ifdef USE_VK_PBR
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_brdflut, NULL);
+	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_brdflut, nullptr);
 #endif
 
 #ifdef USE_VBO	
@@ -1719,7 +1719,7 @@ void vk_shutdown( vk_shutdown_t how )
 
 	if ( vk.tonemap.readback != VK_NULL_HANDLE ) {
 		vk_destroy_buffer_memory( &vk.tonemap.readback, &vk.tonemap.readback_allocation );
-		vk.tonemap.readback_ptr = NULL;
+		vk.tonemap.readback_ptr = nullptr;
 	}
 
 	vk_release_geometry_buffers();
@@ -1855,7 +1855,7 @@ void vk_destroy_device( qboolean deinit )
 		vk_census_report();
 #endif
 		vk_shutdown_step( "destroying the device" );
-		vkDestroyDevice(vk.device, NULL);
+		vkDestroyDevice(vk.device, nullptr);
 		// Cleared as it is destroyed, and so is everything below. A handle left
 		// in place after the object behind it is gone is a handle something can
 		// be asked to destroy a second time, and the second destroy walks freed
@@ -1873,14 +1873,14 @@ void vk_destroy_device( qboolean deinit )
 
 	if (vk.surface != VK_NULL_HANDLE) {
 		vk_shutdown_step( "destroying the surface" );
-		vkDestroySurfaceKHR(vk.instance, vk.surface, NULL);
+		vkDestroySurfaceKHR(vk.instance, vk.surface, nullptr);
 		vk.surface = VK_NULL_HANDLE;
 	}
 
 #ifdef USE_VK_VALIDATION
 	#ifdef USE_DEBUG_REPORT
 		if (vkDestroyDebugReportCallbackEXT && vk.debug_callback)
-			vkDestroyDebugReportCallbackEXT(vk.instance, vk.debug_callback, NULL);
+			vkDestroyDebugReportCallbackEXT(vk.instance, vk.debug_callback, nullptr);
 	#endif
 	#ifdef USE_DEBUG_UTILS
 		if (vkDestroyDebugUtilsMessengerEXT && vk.debug_utils_messenger)
@@ -1890,7 +1890,7 @@ void vk_destroy_device( qboolean deinit )
 
 	if (vk.instance != VK_NULL_HANDLE) {
 		vk_shutdown_step( "destroying the instance" );
-		vkDestroyInstance(vk.instance, NULL);
+		vkDestroyInstance(vk.instance, nullptr);
 		vk.instance = VK_NULL_HANDLE;
 	}
 

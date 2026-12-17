@@ -62,7 +62,7 @@ void RE_LerpTagVoid( orientation_t *tag, qhandle_t handle, int startFrame, int e
 
 qboolean RE_inPVS( vec3_t p1, vec3_t p2 )
 {
-	return R_inPVS( p1, p2, NULL );
+	return R_inPVS( p1, p2, nullptr );
 }
 
 bool RE_GetWindGusting( vec3_t atPoint )

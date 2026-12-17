@@ -291,7 +291,7 @@ df3ImageHeaderFormat_t DF3_ImageHeaderSize(
 {
 	int	w = 0, h = 0;
 
-	if ( data == NULL || len == 0 || width == NULL || height == NULL ) {
+	if ( data == nullptr || len == 0 || width == nullptr || height == nullptr ) {
 		return DF3_IMGHDR_NONE;
 	}
 

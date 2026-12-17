@@ -97,15 +97,15 @@ void vk_destroy_allocator(void)
                 "%u KiB - the objects bound to them are about to outlive their memory\n",
                 (unsigned)stats.total.statistics.allocationCount,
                 (unsigned)(stats.total.statistics.allocationBytes / 1024));
-            char* statsJson = NULL;
+            char* statsJson = nullptr;
             vmaBuildStatsString(vk.allocator, &statsJson, VK_TRUE);
-            if (statsJson != NULL) {
+            if (statsJson != nullptr) {
                 const char* p = statsJson;
                 int printed = 0;
-                while (printed < 64 && (p = strstr(p, "\"Name\": \"")) != NULL) {
+                while (printed < 64 && (p = strstr(p, "\"Name\": \"")) != nullptr) {
                     p += 9;
                     const char* end = strchr(p, '"');
-                    if (end == NULL) {
+                    if (end == nullptr) {
                         break;
                     }
                     CL_RefPrintf(PRINT_WARNING, "  live VMA alloc[%d]: %.*s\n",
@@ -143,7 +143,7 @@ qboolean vk_create_image_memory(const VkImageCreateInfo* desc, VkImage* image, V
     // extension is present.
     alloc.priority = 1.0f;
 
-    const VkResult result = vmaCreateImage(vk.allocator, desc, &alloc, image, allocation, NULL);
+    const VkResult result = vmaCreateImage(vk.allocator, desc, &alloc, image, allocation, nullptr);
     if (result != VK_SUCCESS) {
         // Report what is actually exhausted rather than a bare result code: the
         // old message ("GPU memory heap overflow") told nobody anything.
@@ -164,7 +164,7 @@ qboolean vk_create_image_memory(const VkImageCreateInfo* desc, VkImage* image, V
         return qfalse;
     }
 
-    if (name != NULL) {
+    if (name != nullptr) {
         vmaSetAllocationName(vk.allocator, *allocation, name);
         VK_SET_OBJECT_NAME(*image, name, VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT);
     }
@@ -178,7 +178,7 @@ qboolean vk_create_image_memory(const VkImageCreateInfo* desc, VkImage* image, V
 
 void vk_destroy_image_memory(VkImage* image, VmaAllocation* allocation)
 {
-    if (image == NULL || *image == VK_NULL_HANDLE) {
+    if (image == nullptr || *image == VK_NULL_HANDLE) {
         return;
     }
     // Releasing through a destroyed allocator is a use-after-free that the
@@ -191,9 +191,9 @@ void vk_destroy_image_memory(VkImage* image, VmaAllocation* allocation)
     // Unlike the chunk allocator this actually returns the memory, so a texture
     // freed mid-level is reusable immediately instead of at the next map load.
     VK_CENSUS_REMOVE("VkImage(vma)", *image);
-    vmaDestroyImage(vk.allocator, *image, allocation != NULL ? *allocation : VK_NULL_HANDLE);
+    vmaDestroyImage(vk.allocator, *image, allocation != nullptr ? *allocation : VK_NULL_HANDLE);
     *image = VK_NULL_HANDLE;
-    if (allocation != NULL) {
+    if (allocation != nullptr) {
         *allocation = VK_NULL_HANDLE;
     }
 }
@@ -254,10 +254,10 @@ qboolean vk_alloc_image_memory(VkImage image, qboolean transient, VmaAllocation*
         alloc.preferredFlags = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT;
     }
 
-    const VkResult result = vmaAllocateMemoryForImage(vk.allocator, image, &alloc, allocation, NULL);
+    const VkResult result = vmaAllocateMemoryForImage(vk.allocator, image, &alloc, allocation, nullptr);
     if (result != VK_SUCCESS) {
         CL_RefPrintf(PRINT_WARNING, "Vulkan: attachment allocation failed (%s) for '%s'\n", vk_result_string(result),
-                  name != NULL ? name : "?");
+                  name != nullptr ? name : "?");
         return qfalse;
     }
 
@@ -267,7 +267,7 @@ qboolean vk_alloc_image_memory(VkImage image, qboolean transient, VmaAllocation*
         return qfalse;
     }
 
-    if (name != NULL) {
+    if (name != nullptr) {
         vmaSetAllocationName(vk.allocator, *allocation, name);
     }
     return qtrue;
@@ -292,10 +292,10 @@ qboolean vk_alloc_aliased_image_memory(const VkImage* images, uint32_t count, co
     alloc.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     alloc.priority = 1.0f;
 
-    const VkResult result = vmaAllocateMemory(vk.allocator, reqs, &alloc, allocation, NULL);
+    const VkResult result = vmaAllocateMemory(vk.allocator, reqs, &alloc, allocation, nullptr);
     if (result != VK_SUCCESS) {
         CL_RefPrintf(PRINT_WARNING, "Vulkan: aliased attachment allocation failed (%s) for '%s'\n",
-                     vk_result_string(result), name != NULL ? name : "?");
+                     vk_result_string(result), name != nullptr ? name : "?");
         return qfalse;
     }
 
@@ -307,7 +307,7 @@ qboolean vk_alloc_aliased_image_memory(const VkImage* images, uint32_t count, co
         }
     }
 
-    if (name != NULL) {
+    if (name != nullptr) {
         vmaSetAllocationName(vk.allocator, *allocation, name);
     }
     return qtrue;
@@ -315,7 +315,7 @@ qboolean vk_alloc_aliased_image_memory(const VkImage* images, uint32_t count, co
 
 void vk_free_image_memory(VmaAllocation* allocation)
 {
-    if (allocation == NULL || *allocation == VK_NULL_HANDLE) {
+    if (allocation == nullptr || *allocation == VK_NULL_HANDLE) {
         return;
     }
     // Releasing through a destroyed allocator is a use-after-free that the
@@ -456,18 +456,18 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
     }
     if (result != VK_SUCCESS) {
         CL_RefPrintf(PRINT_WARNING, "Vulkan: buffer allocation failed (%s) for '%s', %u KiB\n",
-                  vk_result_string(result), name != NULL ? name : "?",
+                  vk_result_string(result), name != nullptr ? name : "?",
                   (unsigned)(desc->size / 1024));
         return qfalse;
     }
 
-    if (mapped != NULL) {
+    if (mapped != nullptr) {
         // Non-null only for the mapped kinds; VMA filled it in when it created
         // the allocation, so there is no separate map call to keep balanced.
         *mapped = info.pMappedData;
     }
 
-    if (name != NULL) {
+    if (name != nullptr) {
         const int64_t nameStarted = Sys_Nanoseconds();
         vmaSetAllocationName(vk.allocator, *allocation, name);
         VK_SET_OBJECT_NAME(*buffer, name, VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT);
@@ -481,7 +481,7 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
 
 void vk_destroy_buffer_memory(VkBuffer* buffer, VmaAllocation* allocation)
 {
-    if (buffer == NULL || *buffer == VK_NULL_HANDLE) {
+    if (buffer == nullptr || *buffer == VK_NULL_HANDLE) {
         return;
     }
     // Releasing through a destroyed allocator is a use-after-free that the
@@ -492,9 +492,9 @@ void vk_destroy_buffer_memory(VkBuffer* buffer, VmaAllocation* allocation)
         return;
     }
     VK_CENSUS_REMOVE("VkBuffer(vma)", *buffer);
-    vmaDestroyBuffer(vk.allocator, *buffer, allocation != NULL ? *allocation : VK_NULL_HANDLE);
+    vmaDestroyBuffer(vk.allocator, *buffer, allocation != nullptr ? *allocation : VK_NULL_HANDLE);
     *buffer = VK_NULL_HANDLE;
-    if (allocation != NULL) {
+    if (allocation != nullptr) {
         *allocation = VK_NULL_HANDLE;
     }
 }

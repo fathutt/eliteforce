@@ -142,7 +142,7 @@ static void R_ImageMapGreyScale( byte *pic, int width, int height )
 	byte	*img;
 	int		i;
 
-	if ( pic == NULL || !tr.mapLoading || r_mapGreyScale->value <= 0 ) {
+	if ( pic == nullptr || !tr.mapLoading || r_mapGreyScale->value <= 0 ) {
 		return;
 	}
 
@@ -189,7 +189,7 @@ assumption:
 */
 static void R_ImagePipeApply( image_t *image, byte *pic, int width, int height )
 {
-	if ( pic == NULL ) {
+	if ( pic == nullptr ) {
 		tr_pipeLate++;
 
 		CL_RefPrintf( PRINT_WARNING,
@@ -197,7 +197,7 @@ static void R_ImagePipeApply( image_t *image, byte *pic, int width, int height )
 			"header understood, and then the decoder refused it. The picture is "
 			"black. LOAD-01\n", image->imgName );
 
-		vk_upload_image_prepared( image, NULL );
+		vk_upload_image_prepared( image, nullptr );
 		return;
 	}
 
@@ -251,16 +251,16 @@ static void R_ImagePipePush( image_t *image, const df3ImageFile_t *f )
 {
 	imagePending_t	*p = (imagePending_t *)R_Malloc( sizeof( *p ), TAG_TEMP_WORKSPACE, qfalse );
 
-	p->next = NULL;
+	p->next = nullptr;
 	p->image = image;
 	p->file = *f;
-	p->pic = NULL;
+	p->pic = nullptr;
 	p->width = 0;
 	p->height = 0;
 	p->said[0] = '\0';
 	p->counter.pending.store( 0 );
 
-	if ( tr_pipeTail != NULL ) {
+	if ( tr_pipeTail != nullptr ) {
 		tr_pipeTail->next = p;
 	} else {
 		tr_pipeHead = p;
@@ -296,20 +296,20 @@ promised.
 */
 void R_ImagePipeDrain( void )
 {
-	if ( tr_pipeHead == NULL ) {
+	if ( tr_pipeHead == nullptr ) {
 		return;
 	}
 
 	tr_pipeDrains++;
 
-	while ( tr_pipeHead != NULL ) {
+	while ( tr_pipeHead != nullptr ) {
 		imagePending_t	*p = tr_pipeHead;
 		byte			*pic;
 		int				width, height;
 
 		tr_pipeHead = p->next;
-		if ( tr_pipeHead == NULL ) {
-			tr_pipeTail = NULL;
+		if ( tr_pipeHead == nullptr ) {
+			tr_pipeTail = nullptr;
 		}
 		tr_pipeCount--;
 
@@ -352,20 +352,20 @@ image_t entries so a late drain cannot write into freed memory (FND-75).
 */
 void R_ImagePipeCancel( void )
 {
-	while ( tr_pipeHead != NULL ) {
+	while ( tr_pipeHead != nullptr ) {
 		imagePending_t *p = tr_pipeHead;
 
 		tr_pipeHead = p->next;
-		if ( tr_pipeHead == NULL ) {
-			tr_pipeTail = NULL;
+		if ( tr_pipeHead == nullptr ) {
+			tr_pipeTail = nullptr;
 		}
 		tr_pipeCount--;
 
 		df3Jobs::Wait( &p->counter );
 
-		if ( p->pic != NULL ) {
+		if ( p->pic != nullptr ) {
 			R_ImageFreePixels( p->pic );
-			p->pic = NULL;
+			p->pic = nullptr;
 		}
 
 		R_ImageAbandonLoad( &p->file );
@@ -473,7 +473,7 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 	int				width, height;
 
 	if ( !R_ImageBeginLoad( name, &f ) ) {
-		return NULL;
+		return nullptr;
 	}
 
 	// AST-35: KTX2 textures carry GPU-ready BC4/BC5/BC6H/BC7/RGBA blocks and mip
@@ -489,19 +489,19 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 					"KTX2: GPU does not support VkFormat %u for '%s'; falling back\n",
 					ktx.vkFormat, f.name );
 			} else if ( !R_ImageDimsAccepted( name, (int)ktx.width, (int)ktx.height ) ) {
-				return NULL;
+				return nullptr;
 			} else {
 				return R_CreateImageFromKtx2( name, ktx, flags, type );
 			}
 		}
 		// Fall through to non-KTX2 candidates (e.g. .png beside .ktx2).
 		R_ImageFinishLoad( &f, &pic, &width, &height, qtrue );
-		if ( pic == NULL ) {
-			return NULL;
+		if ( pic == nullptr ) {
+			return nullptr;
 		}
 		if ( !R_ImageDimsAccepted( name, width, height ) ) {
 			R_ImageFreePixels( pic );
-			return NULL;
+			return nullptr;
 		}
 		R_ImageMapGreyScale( pic, width, height );
 		image = R_CreateImage( name, pic, width, height, flags, 0, type );
@@ -536,13 +536,13 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 
 		R_ImageFinishLoad( &f, &pic, &width, &height, qtrue );
 
-		if ( pic == NULL ) {
-			return NULL;
+		if ( pic == nullptr ) {
+			return nullptr;
 		}
 
 		if ( !R_ImageDimsAccepted( name, width, height ) ) {
 			R_ImageFreePixels( pic );
-			return NULL;
+			return nullptr;
 		}
 
 		R_ImageMapGreyScale( pic, width, height );
@@ -556,7 +556,7 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 	// over R_ImageDimsAccepted.
 	if ( !R_ImageDimsAccepted( name, f.headerWidth, f.headerHeight ) ) {
 		R_ImageAbandonLoad( &f );
-		return NULL;
+		return nullptr;
 	}
 
 	image = R_AllocImage( name, f.headerWidth, f.headerHeight, flags, 0, type );
@@ -574,7 +574,7 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 	// R_AllocImage adds flags of its own - an external lightmap atlas gets
 	// NO_COMPRESSION and NOSCALE from its name - and a plan made before that
 	// would be a plan for a different picture.
-	if ( !R_ImagePlanUpload( image, NULL, qtrue, &plan ) ) {
+	if ( !R_ImagePlanUpload( image, nullptr, qtrue, &plan ) ) {
 		tr_pipeStraight++;
 
 		// Nothing has seen this image yet, so the fallthrough is still safe:

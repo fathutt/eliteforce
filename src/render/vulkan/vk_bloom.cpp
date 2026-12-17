@@ -314,7 +314,7 @@ private:
 			vk_begin_scene_color_only_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.forcesight_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.stencil_sample_descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.stencil_sample_descriptor, 0, nullptr );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -328,7 +328,7 @@ private:
 				VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.underwater_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_underwaterPush ), &s_underwaterPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -344,7 +344,7 @@ private:
 				VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_coc_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofCocPush ), s_dofCocPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -358,7 +358,7 @@ private:
 			vk_begin_color_pass( cmd, vk.dof.bokeh_image_view, vk.dof.width, vk.dof.height, false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_bokeh_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.dof.coc_descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.dof.coc_descriptor, 0, nullptr );
 			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
 				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_dofBokehPush ), s_dofBokehPush );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -371,7 +371,7 @@ private:
 			vk_begin_scene_composite_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dof_composite_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.dof.bokeh_descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.dof.bokeh_descriptor, 0, nullptr );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -385,7 +385,7 @@ private:
 				VkDescriptorSet sets[2] = { vk.color_descriptor, vk.scene_depth_descriptor };
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.motion_blur_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_motionBlurPush ), &s_motionBlurPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -424,7 +424,7 @@ private:
 			vk_begin_color_pass( cmd, vk.godrays.blur_image_view, vk.godrays.width, vk.godrays.height, false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_blur_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.raw_descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.raw_descriptor, 0, nullptr );
 			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
 				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysBlurPush ), s_godraysBlurPush );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -437,7 +437,7 @@ private:
 			vk_begin_scene_composite_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_apply_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.blur_descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.blur_descriptor, 0, nullptr );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -449,7 +449,7 @@ private:
 				self->m_mipW[ctx->dstMip], self->m_mipH[ctx->dstMip], false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_extract_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
-				0, 1, &vk.color_descriptor, 0, NULL );
+				0, 1, &vk.color_descriptor, 0, nullptr );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -468,7 +468,7 @@ private:
 					self->m_mipW[ctx->dstMip], self->m_mipH[ctx->dstMip], false );
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
-					0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+					0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -490,7 +490,7 @@ private:
 					self->m_mipW[ctx->dstMip], self->m_mipH[ctx->dstMip], true );
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[ctx->pipeIdx] );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process,
-					0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, NULL );
+					0, 1, &vk.bloom_image_descriptor[ctx->srcMip], 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -504,7 +504,7 @@ private:
 			vk_begin_scene_composite_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blend_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[0], 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[0], 0, nullptr );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -537,7 +537,7 @@ private:
 				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, nullptr );
 			{
 				const float tmPush[4] = {
 					s_tonemapExposure,
@@ -558,7 +558,7 @@ private:
 			vk_begin_scene_composite_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, nullptr );
 			{
 				const float copyPush[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
 				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
@@ -575,7 +575,7 @@ private:
 				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smaa_edge_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
+				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, nullptr );
 			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
 				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_smaaEdgePush ), s_smaaEdgePush );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -595,7 +595,7 @@ private:
 				};
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smaa_weights_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 3, sets, 0, NULL );
+					vk.pipeline_layout_blend, 0, 3, sets, 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_smaaWeightPush ), s_smaaWeightPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -611,7 +611,7 @@ private:
 				VkDescriptorSet sets[2] = { vk.tonemap.descriptor, vk.smaa.weights_descriptor };
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.smaa_blend_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 2, sets, 0, NULL );
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_smaaBlendPush ), s_smaaBlendPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -1066,7 +1066,7 @@ same speed, or the lane measures the frame rate.
 */
 static void vk_hdr_stats_consume_slot( uint32_t slot )
 {
-	if ( slot >= NUM_COMMAND_BUFFERS || !vk.tonemap.stats_pending[slot] || vk.tonemap.stats_ptr == NULL ) {
+	if ( slot >= NUM_COMMAND_BUFFERS || !vk.tonemap.stats_pending[slot] || vk.tonemap.stats_ptr == nullptr ) {
 		return;
 	}
 	vk.tonemap.stats_pending[slot] = qfalse;
@@ -1106,7 +1106,7 @@ void vk_hdr_stats_shutdown( void )
 	}
 	if ( vk.tonemap.stats_buffer != VK_NULL_HANDLE ) {
 		vk_destroy_buffer_memory( &vk.tonemap.stats_buffer, &vk.tonemap.stats_allocation );
-		vk.tonemap.stats_ptr = NULL;
+		vk.tonemap.stats_ptr = nullptr;
 		vk.tonemap.stats_slot_bytes = 0;
 		vk.tonemap.stats_width = 0;
 		vk.tonemap.stats_height = 0;
@@ -1135,7 +1135,7 @@ static qboolean vk_hdr_stats_prepare( void )
 		vk_hdr_stats_shutdown();
 
 		VkBufferCreateInfo desc;
-		void *mapped = NULL;
+		void *mapped = nullptr;
 		Com_Memset( &desc, 0, sizeof( desc ) );
 		desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 		desc.size = slot_bytes * (VkDeviceSize)NUM_COMMAND_BUFFERS;
@@ -1166,7 +1166,7 @@ void vk_tonemap_exposure( void )
 
 	vk_hdr_stats_consume_slot( vk.cmd_index );
 
-	if ( !vk.tonemapActive || vk.tonemap.readback_ptr == NULL || !r_autoExposure->integer ) {
+	if ( !vk.tonemapActive || vk.tonemap.readback_ptr == nullptr || !r_autoExposure->integer ) {
 		vk.tonemap.exposure = r_toneMapExposure->value;
 		vk.tonemap.exposure_known = qfalse;
 		return;
@@ -1350,7 +1350,7 @@ void vk_restore_state_after_post_process( void )
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
 	vk_reapply_dynamic_draw_state();
 
-	vk_update_mvp( NULL );
+	vk_update_mvp( nullptr );
 
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
 
@@ -1384,7 +1384,7 @@ void vk_restore_state_after_post_process( void )
 		}
 		else {
 			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout, i, 1, &ds, 0, NULL );
+				vk.pipeline_layout, i, 1, &ds, 0, nullptr );
 		}
 		vk.cmd->bound_descriptor_sets[i] = ds;
 	}
@@ -1426,7 +1426,7 @@ void vk_ao_record_draw( VkCommandBuffer cmd )
 {
 	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_pipeline );
 	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.scene_depth_descriptor, 0, NULL );
+		vk.pipeline_layout_post_process, 0, 1, &vk.scene_depth_descriptor, 0, nullptr );
 	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
 		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_aoPush ), s_aoPush );
 	vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -1436,7 +1436,7 @@ void vk_ao_record_blur( VkCommandBuffer cmd )
 {
 	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_blur_pipeline );
 	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
+		vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, nullptr );
 	vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
@@ -1465,7 +1465,7 @@ void vk_ao_debug( void )
 	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
+		vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, nullptr );
 
 	// The same stretch the pass that applies the term uses. A debug view drawn
 	// at a different size from the term the frame is multiplied by would be a
@@ -1595,7 +1595,7 @@ void vk_shadowmap_debug( void )
 
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.shadowmap_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.shadowMap.descriptor, 0, NULL );
+		vk.pipeline_layout_post_process, 0, 1, &vk.shadowMap.descriptor, 0, nullptr );
 	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
 		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
@@ -1692,7 +1692,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		&& vk.godrays_march_pipeline != VK_NULL_HANDLE
 		&& vk.godrays_blur_pipeline != VK_NULL_HANDLE
 		&& vk.godrays_apply_pipeline != VK_NULL_HANDLE
-		&& tr.blueNoiseImage != NULL ) {
+		&& tr.blueNoiseImage != nullptr ) {
 		float proj[16];
 		float currVP[16];
 		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
@@ -1725,7 +1725,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 	const qboolean wantSmaa = ( r_smaa && r_smaa->integer != 0 && vk.smaaActive && vk.tonemapActive
 		&& vk.smaa_edge_pipeline != VK_NULL_HANDLE && vk.smaa_weights_pipeline != VK_NULL_HANDLE
 		&& vk.smaa_blend_pipeline != VK_NULL_HANDLE
-		&& tr.smaaAreaImage != NULL && tr.smaaSearchImage != NULL ) ? qtrue : qfalse;
+		&& tr.smaaAreaImage != nullptr && tr.smaaSearchImage != nullptr ) ? qtrue : qfalse;
 	if ( vk.tonemapActive && ( wantTonemap || wantLAGoggles || wantSmaa ) && !backEnd.doneTonemap ) {
 		if ( wantTonemap && r_autoExposure->integer && vk.tonemap.lum_image != VK_NULL_HANDLE ) {
 			mask |= kPostMeasure;

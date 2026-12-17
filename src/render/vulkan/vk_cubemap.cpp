@@ -60,12 +60,12 @@ static const uint32_t VK_CUBE_FACES_VIEW_MASK = 0x3Fu;
 
 static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShaderStageFlagBits stage, VkShaderModule shader_module, const char *entry ) {
     desc->sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    desc->pNext = NULL;
+    desc->pNext = nullptr;
     desc->flags = 0;
     desc->stage = stage;
     desc->module = shader_module;
     desc->pName = entry;
-    desc->pSpecializationInfo = NULL;
+    desc->pSpecializationInfo = nullptr;
 }
 
 static void vk_create_prefilter_framebuffer( filterDef *def ) {
@@ -144,7 +144,7 @@ static void vk_create_prefilter_pipeline( filterDef *def )
 	push_range.offset = 0;
 
 	pipeline_layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-	pipeline_layout.pNext = NULL;
+	pipeline_layout.pNext = nullptr;
 	pipeline_layout.flags = 0;
 	pipeline_layout.setLayoutCount = 1;
 	pipeline_layout.pSetLayouts = &vk.set_layout_sampler;
@@ -155,13 +155,13 @@ static void vk_create_prefilter_pipeline( filterDef *def )
 		pipeline_layout.pPushConstantRanges = &push_range;
 	} else {
 		pipeline_layout.pushConstantRangeCount = 0;
-		pipeline_layout.pPushConstantRanges = NULL;
+		pipeline_layout.pPushConstantRanges = nullptr;
 	}
 
 	VK_CHECK( vkCreatePipelineLayout( vk.device, &pipeline_layout, nullptr, &def->pipeline_layout ) );
 	
 	input_assembly_state.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    input_assembly_state.pNext = NULL;
+    input_assembly_state.pNext = nullptr;
     input_assembly_state.flags = 0;
     input_assembly_state.primitiveRestartEnable = VK_FALSE;	
 	input_assembly_state.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -194,16 +194,16 @@ static void vk_create_prefilter_pipeline( filterDef *def )
 	multisample_state.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 				
 	dynamic_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic_state.pNext = NULL;
+    dynamic_state.pNext = nullptr;
     dynamic_state.flags = 0;  
 	dynamic_state.dynamicStateCount = ARRAY_LEN( dynamic_state_array );
     dynamic_state.pDynamicStates = dynamic_state_array;
 	
 	vertex_input_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
 	vertex_input_state.vertexBindingDescriptionCount = 0;
-	vertex_input_state.pVertexBindingDescriptions = NULL;
+	vertex_input_state.pVertexBindingDescriptions = nullptr;
 	vertex_input_state.vertexAttributeDescriptionCount = 0;
-	vertex_input_state.pVertexAttributeDescriptions = NULL;
+	vertex_input_state.pVertexAttributeDescriptions = nullptr;
 
 	set_shader_stage_desc( shader_stages + 0, VK_SHADER_STAGE_VERTEX_BIT, *def->shaders.vs_module, "main" );
 	set_shader_stage_desc( shader_stages + 1, VK_SHADER_STAGE_FRAGMENT_BIT, *def->shaders.fs_module, "main" );
@@ -278,10 +278,10 @@ void vk_destroy_cubemap_prefilter( void ){
 		def = &prefilters[i];
 
 		vk_free_image_memory( &def->offscreen.allocation );
-		vkDestroyImageView( vk.device, def->offscreen.view, NULL );
-		vkDestroyImage( vk.device, def->offscreen.image, NULL );
-		vkDestroyPipeline( vk.device, def->pipeline, NULL );
-		vkDestroyPipelineLayout( vk.device, def->pipeline_layout, NULL );
+		vkDestroyImageView( vk.device, def->offscreen.view, nullptr );
+		vkDestroyImage( vk.device, def->offscreen.image, nullptr );
+		vkDestroyPipeline( vk.device, def->pipeline, nullptr );
+		vkDestroyPipelineLayout( vk.device, def->pipeline_layout, nullptr );
 
 		// The handles only; the pass keeps its graph, and a new image recompiles it.
 		def->offscreen.image = VK_NULL_HANDLE;
@@ -330,7 +330,7 @@ static void vk_convolve_cubemap_cmd( VkCommandBuffer cmd, cubemap_t *cube, VkDes
 {
 	VkViewport	viewport;
 	VkRect2D	scissor_rect;
-	image_t		*cubemap = NULL;
+	image_t		*cubemap = nullptr;
 	uint32_t	i, j;
 	filterDef	*def;
 
@@ -401,7 +401,7 @@ static void vk_convolve_cubemap_cmd( VkCommandBuffer cmd, cubemap_t *cube, VkDes
 			}
 
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline );
-			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline_layout, 0, 1, &src_descriptor, 0, NULL );
+			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline_layout, 0, 1, &src_descriptor, 0, nullptr );
 			vkCmdDraw( cmd, 3, 1, 0, 0 );
 			def->pass.end( cmd );
 
@@ -451,7 +451,7 @@ void vk_convolve_sky_ibl( image_t *skyCube )
 		Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
 		return;
 	}
-	if ( skyCube == NULL || skyCube == tr.emptyCubemap || skyCube->descriptor_set == VK_NULL_HANDLE ) {
+	if ( skyCube == nullptr || skyCube == tr.emptyCubemap || skyCube->descriptor_set == VK_NULL_HANDLE ) {
 		Com_Memset( &tr.skyIblCubemap, 0, sizeof( tr.skyIblCubemap ) );
 		return;
 	}
@@ -460,13 +460,13 @@ void vk_convolve_sky_ibl( image_t *skyCube )
 
 	if ( !tr.skyIblCubemap.prefiltered_image ) {
 		tr.skyIblCubemap.prefiltered_image = R_CreateImage(
-			"*skyIblPrefiltered", NULL, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE,
+			"*skyIblPrefiltered", nullptr, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE,
 			IMGFLAG_CUBEMAP | IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
 			VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
 	}
 	if ( !tr.skyIblCubemap.irradiance_image ) {
 		tr.skyIblCubemap.irradiance_image = R_CreateImage(
-			"*skyIblIrradiance", NULL, REF_CUBEMAP_IRRADIANCE_SIZE, REF_CUBEMAP_IRRADIANCE_SIZE,
+			"*skyIblIrradiance", nullptr, REF_CUBEMAP_IRRADIANCE_SIZE, REF_CUBEMAP_IRRADIANCE_SIZE,
 			IMGFLAG_CUBEMAP | IMGFLAG_MIPMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
 			VK_FORMAT_R32G32B32A32_SFLOAT, 0 );
 	}

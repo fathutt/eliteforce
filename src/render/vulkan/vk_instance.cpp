@@ -122,7 +122,7 @@ static void vk_create_instance( void )
 	vk_debug("----- Create Instance -----\n");
 
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.pNext = NULL;
+    appInfo.pNext = nullptr;
     appInfo.pApplicationName = "EternalJK";
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     appInfo.pEngineName = "Quake3";
@@ -135,13 +135,13 @@ static void vk_create_instance( void )
     count = 0;
     extension_count = 0;
 
-    VK_CHECK(vkEnumerateInstanceExtensionProperties(NULL, &count, NULL));
+    VK_CHECK(vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr));
     assert(count > 0);
 
     extension_properties = (VkExtensionProperties*)malloc(sizeof(VkExtensionProperties) * count);
     extension_names = (const char**)malloc(sizeof(char*) * (count));
 
-    VK_CHECK(vkEnumerateInstanceExtensionProperties(NULL, &count, extension_properties));
+    VK_CHECK(vkEnumerateInstanceExtensionProperties(nullptr, &count, extension_properties));
 
 	// fill vk.instance_extensions_string
 	str = vk.instance_extensions_string; *str = '\0';
@@ -189,7 +189,7 @@ static void vk_create_instance( void )
 
     // create instance
     desc.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = flags;
     desc.pApplicationInfo = &appInfo;
     desc.enabledExtensionCount = extension_count;
@@ -207,14 +207,14 @@ static void vk_create_instance( void )
 	desc.pNext = &debug_utils_create_info;
 #endif
 
-    result = vkCreateInstance(&desc, NULL, &vk.instance);
+    result = vkCreateInstance(&desc, nullptr, &vk.instance);
 
     if (result == VK_ERROR_LAYER_NOT_PRESENT) {
 
         desc.enabledLayerCount = 1;
         desc.ppEnabledLayerNames = &validation_layer_name_khronos;
 
-        result = vkCreateInstance(&desc, NULL, &vk.instance);
+        result = vkCreateInstance(&desc, nullptr, &vk.instance);
 
         if (result == VK_ERROR_LAYER_NOT_PRESENT) {
 
@@ -231,12 +231,12 @@ static void vk_create_instance( void )
 
             // try without validation layer
             desc.enabledLayerCount = 0;
-            desc.ppEnabledLayerNames = NULL;
+            desc.ppEnabledLayerNames = nullptr;
 #ifdef USE_DEBUG_UTILS
 			desc.pNext = NULL;
 #endif
 
-            result = vkCreateInstance(&desc, NULL, &vk.instance);
+            result = vkCreateInstance(&desc, nullptr, &vk.instance);
         } else if ( result == VK_SUCCESS ) {
             CL_RefPrintf( PRINT_ALL, "Vulkan: validation layer %s is on\n",
                 validation_layer_name_khronos );
@@ -460,7 +460,7 @@ static void get_present_format( int present_bits, VkFormat *bgr, VkFormat *rgb )
 	const present_format_t *pf, *sel;
 	int i;
 
-	sel = NULL;
+	sel = nullptr;
 	pf = present_formats;
 	for (i = 0; i < ARRAY_LEN(present_formats); i++, pf++) {
 		if (pf->bits <= present_bits) {
@@ -485,7 +485,7 @@ qboolean vk_select_surface_format( VkPhysicalDevice physical_device, VkSurfaceKH
     uint32_t format_count;
     VkResult result;
 
-    result = vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device, surface, &format_count, NULL);
+    result = vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device, surface, &format_count, nullptr);
     if (result < 0) {
         CL_RefPrintf(PRINT_ERROR, "vkGetPhysicalDeviceSurfaceFormatsKHR returned error %i\n", result);
         return qfalse;
@@ -605,7 +605,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		uint32_t queue_family_count;
 		uint32_t i;
 
-		vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &queue_family_count, NULL);
+		vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &queue_family_count, nullptr);
 		queue_families = (VkQueueFamilyProperties*)malloc(queue_family_count * sizeof(VkQueueFamilyProperties));
 		vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &queue_family_count, queue_families);
 
@@ -657,9 +657,9 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 #endif
 		uint32_t i, len, count = 0;
 
-		VK_CHECK(vkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, NULL));
+		VK_CHECK(vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &count, nullptr));
 		extension_properties = (VkExtensionProperties*)malloc(count * sizeof(VkExtensionProperties));
-		VK_CHECK(vkEnumerateDeviceExtensionProperties(physical_device, NULL, &count, extension_properties));
+		VK_CHECK(vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &count, extension_properties));
 
 		// fill glConfig.extensions_string
 		str = vk.device_extensions_string; *str = '\0';
@@ -773,7 +773,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		}
 
 		queue_desc.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-		queue_desc.pNext = NULL;
+		queue_desc.pNext = nullptr;
 		queue_desc.flags = 0;
 		queue_desc.queueFamilyIndex = vk.queue_family_index;
 		queue_desc.queueCount = 1;
@@ -812,12 +812,12 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		}
 
 		device_desc.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-		device_desc.pNext = NULL;
+		device_desc.pNext = nullptr;
 		device_desc.flags = 0;
 		device_desc.queueCreateInfoCount = 1;
 		device_desc.pQueueCreateInfos = &queue_desc;
 		device_desc.enabledLayerCount = 0;
-		device_desc.ppEnabledLayerNames = NULL;
+		device_desc.ppEnabledLayerNames = nullptr;
 		device_desc.enabledExtensionCount = device_extension_count;
 		device_desc.ppEnabledExtensionNames = device_extension_list;
 		device_desc.pEnabledFeatures = &features;
@@ -885,7 +885,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 
 		if ( memoryModel ) {
 			*pNextPtr = &memory_model;
-			memory_model.pNext = NULL;
+			memory_model.pNext = nullptr;
 			memory_model.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_MEMORY_MODEL_FEATURES;
 			memory_model.vulkanMemoryModel = VK_TRUE;
 			memory_model.vulkanMemoryModelAvailabilityVisibilityChains = VK_FALSE;
@@ -894,7 +894,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		}
 		if ( devAddrFeat ) {
 			*pNextPtr = &devaddr_features;
-			devaddr_features.pNext = NULL;
+			devaddr_features.pNext = nullptr;
 			devaddr_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
 			devaddr_features.bufferDeviceAddress = VK_TRUE;
 			devaddr_features.bufferDeviceAddressCaptureReplay = VK_FALSE;
@@ -903,7 +903,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		}
 		if ( storage8bit ) {
 			*pNextPtr = &storage_8bit_features;
-			storage_8bit_features.pNext = NULL;
+			storage_8bit_features.pNext = nullptr;
 			storage_8bit_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES;
 			storage_8bit_features.storageBuffer8BitAccess = VK_TRUE;
 			storage_8bit_features.storagePushConstant8 = VK_FALSE;
@@ -912,7 +912,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		}
 #endif
 
-		result = vkCreateDevice(physical_device, &device_desc, NULL, &vk.device);
+		result = vkCreateDevice(physical_device, &device_desc, nullptr, &vk.device);
 		if (result == VK_SUCCESS) {
 			volkLoadDevice(vk.device);
 #ifdef USE_VK_CENSUS
@@ -956,7 +956,7 @@ __initStart:
 	// initialised with that address rather than by volkInitialize().
 	{
 		PFN_vkGetInstanceProcAddr getProcAddr = (PFN_vkGetInstanceProcAddr)WIN_VK_GetInstanceProcAddress();
-		if (getProcAddr == NULL) {
+		if (getProcAddr == nullptr) {
 			Com_Error(ERR_FATAL, "Vulkan: failed to find entrypoint vkGetInstanceProcAddr");
 			return;
 		}
@@ -987,7 +987,7 @@ __initStart:
 		return;
 	}
 
-	res = vkEnumeratePhysicalDevices(vk.instance, &device_count, NULL);
+	res = vkEnumeratePhysicalDevices(vk.instance, &device_count, nullptr);
 	if (device_count == 0) {
 #ifdef _WIN32
 		if (!deviceCountRetried) {

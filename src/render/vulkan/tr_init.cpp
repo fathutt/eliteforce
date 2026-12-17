@@ -316,28 +316,28 @@ Ghoul2 Insert Start
 #endif
 
 cvar_t	*r_noServerGhoul2;
-cvar_t	*r_Ghoul2AnimSmooth=0;
-cvar_t	*r_Ghoul2UnSqashAfterSmooth=0;
-cvar_t	*r_uiScale=0;
-cvar_t	*r_Ghoul2UnSqash=0;
-cvar_t	*r_Ghoul2NoLerp=0;
-cvar_t	*r_Ghoul2NoBlend=0;
-cvar_t	*r_Ghoul2TimeBase=0;
-cvar_t	*r_Ghoul2BlendMultiplier=0;
+cvar_t	*r_Ghoul2AnimSmooth=nullptr;
+cvar_t	*r_Ghoul2UnSqashAfterSmooth=nullptr;
+cvar_t	*r_uiScale=nullptr;
+cvar_t	*r_Ghoul2UnSqash=nullptr;
+cvar_t	*r_Ghoul2NoLerp=nullptr;
+cvar_t	*r_Ghoul2NoBlend=nullptr;
+cvar_t	*r_Ghoul2TimeBase=nullptr;
+cvar_t	*r_Ghoul2BlendMultiplier=nullptr;
 
-cvar_t	*broadsword=0;
-cvar_t	*broadsword_kickbones=0;
-cvar_t	*broadsword_kickorigin=0;
-cvar_t	*broadsword_playflop=0;
-cvar_t	*broadsword_dontstopanim=0;
-cvar_t	*broadsword_waitforshot=0;
-cvar_t	*broadsword_smallbbox=0;
-cvar_t	*broadsword_extra1=0;
-cvar_t	*broadsword_extra2=0;
+cvar_t	*broadsword=nullptr;
+cvar_t	*broadsword_kickbones=nullptr;
+cvar_t	*broadsword_kickorigin=nullptr;
+cvar_t	*broadsword_playflop=nullptr;
+cvar_t	*broadsword_dontstopanim=nullptr;
+cvar_t	*broadsword_waitforshot=nullptr;
+cvar_t	*broadsword_smallbbox=nullptr;
+cvar_t	*broadsword_extra1=nullptr;
+cvar_t	*broadsword_extra2=nullptr;
 
-cvar_t	*broadsword_effcorr=0;
-cvar_t	*broadsword_ragtobase=0;
-cvar_t	*broadsword_dircap=0;
+cvar_t	*broadsword_effcorr=nullptr;
+cvar_t	*broadsword_ragtobase=nullptr;
+cvar_t	*broadsword_dircap=nullptr;
 
 /*
 Ghoul2 Insert End
@@ -530,7 +530,7 @@ R_TakeScreenshotPNG
 ==================
 */
 void R_TakeScreenshotPNG( int x, int y, int width, int height, char *fileName ) {
-	byte *buffer=NULL;
+	byte *buffer=nullptr;
 	size_t offset=0;
 	int padlen=0;
 
@@ -722,7 +722,7 @@ void R_RemapSkyShader_f ( void ) {
 	for (num = 0; num < tr.numShaders; num++) {
 		if (tr.shaders[num]->sky)
 		{
-			R_RemapShader(tr.shaders[num]->name, Cmd_Argv(1), NULL);
+			R_RemapShader(tr.shaders[num]->name, Cmd_Argv(1), nullptr);
 		}
 	}
 }
@@ -731,7 +731,7 @@ void R_ClearRemaps_f( void ) {
 	int num;
 
 	for (num = 0; num < tr.numShaders; num++) {
-		tr.shaders[num]->remappedShader = NULL;
+		tr.shaders[num]->remappedShader = nullptr;
 	}
 }
 
@@ -894,11 +894,11 @@ static void R_AdoptLegacyCvar( const char *oldName, cvar_t *current )
 {
 	const char *legacy;
 
-	if ( current == NULL )
+	if ( current == nullptr )
 		return;
 
 	legacy = Cvar_VariableString( oldName );
-	if ( legacy == NULL || legacy[0] == '\0' )
+	if ( legacy == nullptr || legacy[0] == '\0' )
 		return;
 
 	if ( strcmp( legacy, current->resetString ) == 0 )
@@ -1972,7 +1972,7 @@ void R_Register( void )
 
 		{ &r_Ghoul2UnSqashAfterSmooth, "r_ghoul2unsquashaftersmooth", "1", CVAR_NONE,
 			"Remove non-uniform scale from bones after animation smoothing" },
-		{ NULL, "r_ghoul2unsqashaftersmooth", "1", CVAR_NONE, "Old spelling of r_ghoul2unsquashaftersmooth" },
+		{ nullptr, "r_ghoul2unsqashaftersmooth", "1", CVAR_NONE, "Old spelling of r_ghoul2unsquashaftersmooth" },
 
 		{ &r_Ghoul2UnSqash, "r_ghoul2unsquash", "1", CVAR_NONE,
 			"Remove non-uniform scale from bone matrices. Off is what this renderer did before it was asked" },
@@ -2017,7 +2017,7 @@ void R_Register( void )
 		const cvarDef_t *c = &cvars[i];
 		cvar_t *v = Cvar_Get( c->name, c->value, c->flags, c->description );
 
-		if ( c->dst != NULL )
+		if ( c->dst != nullptr )
 			*c->dst = v;
 
 		if ( c->rangeMin != c->rangeMax )
@@ -2416,7 +2416,7 @@ void RE_HunkClear( void )
 	// models bring their materials with them. Nulled rather than left, so that
 	// anything else reaching for it in here says so instead of writing into
 	// whatever now owns that memory.
-	backEndData = NULL;
+	backEndData = nullptr;
 }
 
 void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
@@ -2620,7 +2620,7 @@ void RE_EndRegistration( void ) {
 		vk_one_shot_count = 0;
 		vk_one_shot_wait_ms = 0;
 		vk_one_shot_worst_ms = 0;
-		vk_one_shot_worst_where = NULL;
+		vk_one_shot_worst_where = nullptr;
 	}
 
 	// command buffer is not in recording state at this stage
@@ -2761,7 +2761,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 
 	if ( apiVersion != REF_API_VERSION ) {
 		vk_debug("Mismatched REF_API_VERSION: expected %i, got %i\n", REF_API_VERSION, apiVersion );
-		return NULL;
+		return nullptr;
 	}
 
 	// the RE_ functions are Renderer Entry points

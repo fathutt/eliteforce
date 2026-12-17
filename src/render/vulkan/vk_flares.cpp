@@ -53,7 +53,7 @@ void FlushFlareBatch(shader_t* sh)
 	vk_bind_pipeline(vk.std_pipeline.flare_pipeline);
 	vk_update_descriptor(VK_DESC_UNIFORM, vk.cmd->uniform_descriptor);
 	vk_update_descriptor(VK_DESC_TEXTURE0, img->descriptor_set);
-	vk_update_mvp(NULL);
+	vk_update_mvp(nullptr);
 
 	vk_bind_index();
 	vk_bind_geometry(TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN);
@@ -167,7 +167,7 @@ void RB_RenderFlares(void)
 
 	// Reset entity transform to world space for projection & mvp upload.
 	backEnd.ori = backEnd.viewParms.world;
-	vk_update_mvp(NULL);
+	vk_update_mvp(nullptr);
 
 	const bool depthProbeReady = (backEnd.softParticlesReady != qfalse) && (vk.sceneDepthActive != qfalse);
 	const bool isMirror = (backEnd.viewParms.portalView == PV_MIRROR);

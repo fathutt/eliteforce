@@ -133,7 +133,7 @@ const char *TGA_ReadHeader( const unsigned char *data, size_t len, tgaImage_t *o
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 
@@ -227,7 +227,7 @@ static const char *TGA_DecodePlain( tgaCursor_t *cur, const tgaImage_t *info )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 
@@ -280,13 +280,13 @@ static const char *TGA_DecodeRLE( tgaCursor_t *cur, const tgaImage_t *info )
 					// walked off the front of the buffer: rows go backwards, so
 					// overshooting subtracts rather than adds. The rest of the
 					// run is dropped and the picture is complete.
-					return NULL;
+					return nullptr;
 				}
 			}
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 

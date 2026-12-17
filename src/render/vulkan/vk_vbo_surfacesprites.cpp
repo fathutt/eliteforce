@@ -144,7 +144,7 @@ static void vk_destroy_surface_sprites_ssbo( vk_storage_buffer_t *buffer )
 {
 	// VMA owns the mapping, so there is no unmap to keep balanced here.
 	vk_destroy_buffer_memory( &buffer->buffer, &buffer->allocation );
-	buffer->buffer_ptr = NULL;
+	buffer->buffer_ptr = nullptr;
 
 	if ( buffer->descriptor )
 		vkFreeDescriptorSets(vk.device, vk.descriptor_pool, 1, &buffer->descriptor);
@@ -168,7 +168,7 @@ static void vk_create_surface_sprites_ssbo_descriptor( vk_storage_buffer_t *buff
 	VkWriteDescriptorSet		desc;
 
 	alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	alloc.pNext = NULL;
+	alloc.pNext = nullptr;
 	alloc.descriptorPool = vk.descriptor_pool;
 	alloc.descriptorSetCount = 1;
 	alloc.pSetLayouts = &vk.set_layout_storage;
@@ -183,13 +183,13 @@ static void vk_create_surface_sprites_ssbo_descriptor( vk_storage_buffer_t *buff
 	desc.dstBinding = VK_DESC_UNIFORM_MAIN_BINDING;
 	desc.dstArrayElement = 0;
 	desc.descriptorCount = 1;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-	desc.pImageInfo = NULL;
+	desc.pImageInfo = nullptr;
 	desc.pBufferInfo = &info;
-	desc.pTexelBufferView = NULL;
+	desc.pTexelBufferView = nullptr;
 
-	vkUpdateDescriptorSets(vk.device, 1, &desc, 0, NULL);
+	vkUpdateDescriptorSets(vk.device, 1, &desc, 0, nullptr);
 	VK_SET_OBJECT_NAME( buffer->descriptor, va("surface sprite world data: [%d]", index), VK_DEBUG_REPORT_OBJECT_TYPE_DESCRIPTOR_SET_EXT );
 }
 

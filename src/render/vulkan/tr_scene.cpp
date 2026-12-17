@@ -197,7 +197,7 @@ void RE_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts
 		r_numpolyverts += numVerts;
 
 		// if no world is loaded
-		if ( tr.world == NULL ) {
+		if ( tr.world == nullptr ) {
 			fogIndex = 0;
 		}
 		// see if it is in a fog volume
@@ -843,7 +843,7 @@ void RE_RenderScene( const refdef_t *fd ) {
 	VectorCopy(fd->vieworg, parms.pvsOrigin);
 
 	lastRenderCommand = (renderCommand_t)tr.lastRenderCommand;
-	tr.drawSurfCmd = NULL;
+	tr.drawSurfCmd = nullptr;
 	tr.numDrawSurfCmds = 0;
 
 	R_RenderView(&parms);
@@ -851,7 +851,7 @@ void RE_RenderScene( const refdef_t *fd ) {
 	{
 		if (lastRenderCommand == RC_DRAW_BUFFER) {
 			// duplicate all views, including portals
-			drawSurfsCommand_t *cmd, *src = NULL;
+			drawSurfsCommand_t *cmd, *src = nullptr;
 			int i;
 
 			for (i = 0; i < tr.numDrawSurfCmds; i++)

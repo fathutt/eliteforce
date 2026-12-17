@@ -69,7 +69,7 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 	tgaImage_t	info;
 	const char	*bad;
 
-	*pic = NULL;
+	*pic = nullptr;
 
 	if ( !buffer || len < 0 ) {
 		return;
@@ -82,7 +82,7 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 	}
 
 	byte *pRGBA = (byte *)R_ImageAllocPixels( info.outBytes );
-	if ( pRGBA == NULL ) {
+	if ( pRGBA == nullptr ) {
 		R_ImageDecodePrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: out of memory for %u bytes\n",
 			name, (unsigned int)info.outBytes );
 		return;
@@ -108,10 +108,10 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 
 void LoadTGA ( const char *name, byte **pic, int *width, int *height)
 {
-	byte	*buffer = NULL;
+	byte	*buffer = nullptr;
 	long	len;
 
-	*pic = NULL;
+	*pic = nullptr;
 
 	len = R_ImageReadFile( name, (void **)&buffer );
 	if ( !buffer ) {

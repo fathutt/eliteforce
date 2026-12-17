@@ -426,11 +426,11 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	// a sun from the last map that was.
 	// PBR-48: skip the retail clipped-grid sun workaround when an unclipped
 	// DF3 HDR baked lightgrid (bakerVersion >= 1) already carries the sun.
-	const qboolean hasHdrGrid = ( !fixedLight && tr.world != NULL &&
-								  tr.world->lightGridDataHdr != NULL &&
-								  tr.world->lightGridArray32 != NULL ) ? qtrue : qfalse;
+	const qboolean hasHdrGrid = ( !fixedLight && tr.world != nullptr &&
+								  tr.world->lightGridDataHdr != nullptr &&
+								  tr.world->lightGridArray32 != nullptr ) ? qtrue : qfalse;
 
-	if ( !fixedLight && r_sunLight->value > 0.0f && tr.world != NULL &&
+	if ( !fixedLight && r_sunLight->value > 0.0f && tr.world != nullptr &&
 		 !( hasHdrGrid && tr.world->dflBakerVersion >= 1u ) ) {
 		vec3_t	sunAdd;
 
@@ -529,7 +529,7 @@ int R_LightForPoint( vec3_t point, vec3_t ambientLight, vec3_t directedLight, ve
 {
 	trRefEntity_t ent;
 
-	if ( tr.world->lightGridData == NULL && tr.world->lightGridDataHdr == NULL )
+	if ( tr.world->lightGridData == nullptr && tr.world->lightGridDataHdr == nullptr )
 		return qfalse;
 
 	memset(&ent, 0, sizeof(ent));
@@ -551,7 +551,7 @@ int R_LightDirForPoint( vec3_t point, vec3_t lightDir, vec3_t normal, world_t &w
 {
 	trRefEntity_t ent;
 	
-	if ( world.lightGridData == NULL && world.lightGridDataHdr == NULL )
+	if ( world.lightGridData == nullptr && world.lightGridDataHdr == nullptr )
 	  return qfalse;
 
 	Com_Memset(&ent, 0, sizeof(ent));

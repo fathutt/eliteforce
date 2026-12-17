@@ -95,7 +95,7 @@ static void vk_push_layout_binding( VkDescriptorSetLayoutBinding *bind, VkDescri
     bind[binding].descriptorType = type;
     bind[binding].descriptorCount = 1;
     bind[binding].stageFlags = flags;
-    bind[binding].pImmutableSamplers = NULL;
+    bind[binding].pImmutableSamplers = nullptr;
 }
 
 static void vk_create_layout_binding( int binding, VkDescriptorType type, 
@@ -138,11 +138,11 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
     }
 
     desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.bindingCount = count;
     desc.pBindings = bind;
-    VK_CHECK(vkCreateDescriptorSetLayout(vk.device, &desc, NULL, layout));
+    VK_CHECK(vkCreateDescriptorSetLayout(vk.device, &desc, nullptr, layout));
 }
 
 void vk_create_descriptor_layout( void )
@@ -184,13 +184,13 @@ void vk_create_descriptor_layout( void )
         }
 
         desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        desc.pNext = NULL;
+        desc.pNext = nullptr;
         //desc.flags = 0; // used by the cinematic images
         desc.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; // used by the cinematic images
         desc.maxSets = maxSets;
         desc.poolSizeCount = ARRAY_LEN(pool_size);
         desc.pPoolSizes = pool_size;
-        VK_CHECK(vkCreateDescriptorPool(vk.device, &desc, NULL, &vk.descriptor_pool));
+        VK_CHECK(vkCreateDescriptorPool(vk.device, &desc, nullptr, &vk.descriptor_pool));
     }
 
     // Growable per-image sampler descriptor pool chain (FND-77):
@@ -222,15 +222,15 @@ void vk_create_descriptor_layout( void )
                 bind[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
                 bind[i].descriptorCount = 1;
                 bind[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-                bind[i].pImmutableSamplers = NULL;
+                bind[i].pImmutableSamplers = nullptr;
             }
 
             desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-            desc.pNext = NULL;
+            desc.pNext = nullptr;
             desc.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
             desc.bindingCount = VK_DESC_PBR_BINDING_COUNT;
             desc.pBindings = bind;
-            VK_CHECK( vkCreateDescriptorSetLayout( vk.device, &desc, NULL, &vk.set_layout_pbr ) );
+            VK_CHECK( vkCreateDescriptorSetLayout( vk.device, &desc, nullptr, &vk.set_layout_pbr ) );
         }
 #endif
     }
@@ -260,19 +260,19 @@ void vk_create_pipeline_layout( void )
 #endif
 
     desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.setLayoutCount = vk.descriptorSetCount;
     desc.pSetLayouts = set_layouts;
     desc.pushConstantRangeCount = 1;
     desc.pPushConstantRanges = &push_range;
-    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout));
+    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout));
     VK_SET_OBJECT_NAME(vk.pipeline_layout, "pipeline layout - main", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 
 #ifdef USE_VBO_SS
     // surface sprites ssbo
     set_layouts[1] = vk.set_layout_storage; 
-    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_surface_sprite));
+    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_surface_sprite));
     VK_SET_OBJECT_NAME(vk.pipeline_layout_surface_sprite, "pipeline layout - surface sprites", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 #endif
 
@@ -283,7 +283,7 @@ void vk_create_pipeline_layout( void )
     set_layouts[3] = vk.set_layout_sampler; // sampler
 
     desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.setLayoutCount = 1;
     desc.pSetLayouts = set_layouts;
@@ -308,11 +308,11 @@ void vk_create_pipeline_layout( void )
         desc.pushConstantRangeCount = 1;
         desc.pPushConstantRanges = &post_range;
     }
-    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_post_process));
+    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_post_process));
 
     desc.setLayoutCount = VK_NUM_BLUR_PASSES;
 
-    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_blend));
+    VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_blend));
 
     VK_SET_OBJECT_NAME(vk.pipeline_layout_post_process, "pipeline layout - post-processing", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
     VK_SET_OBJECT_NAME(vk.pipeline_layout_blend, "pipeline layout - blend", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
@@ -322,7 +322,7 @@ void vk_create_pipeline_layout( void )
         VkDescriptorSetLayout godrays_layouts[2] = { vk.set_layout_uniform, vk.set_layout_sampler };
         desc.setLayoutCount = 2;
         desc.pSetLayouts = godrays_layouts;
-        VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_godrays));
+        VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_godrays));
         VK_SET_OBJECT_NAME(vk.pipeline_layout_godrays, "pipeline layout - godrays", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
         desc.pSetLayouts = set_layouts;
     }
@@ -331,7 +331,7 @@ void vk_create_pipeline_layout( void )
     if( vk.cubemapActive ) {
         desc.setLayoutCount = 1;
 
-        VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_brdflut));
+        VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_brdflut));
         VK_SET_OBJECT_NAME(vk.pipeline_layout_brdflut, "pipeline layout - brdflut", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
     }
 #endif
@@ -638,12 +638,12 @@ static void vk_set_pipeline_color_blend_attachment_factor( const Vk_Pipeline_Def
 
 static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShaderStageFlagBits stage, VkShaderModule shader_module, const char *entry ) {
     desc->sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    desc->pNext = NULL;
+    desc->pNext = nullptr;
     desc->flags = 0;
     desc->stage = stage;
     desc->module = shader_module;
     desc->pName = entry;
-    desc->pSpecializationInfo = NULL;
+    desc->pSpecializationInfo = nullptr;
 }
 
 /*
@@ -673,7 +673,7 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
     // by the fragment shader. It also performs depth testing, face culling
     // and the scissor test.
     rasterization_state.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterization_state.pNext = NULL;
+    rasterization_state.pNext = nullptr;
     rasterization_state.flags = 0;
     rasterization_state.depthClampEnable = VK_FALSE;
     rasterization_state.rasterizerDiscardEnable = VK_FALSE;
@@ -753,7 +753,7 @@ static void fill_multisample_state( renderPass_t renderPassIndex, VkBool32 alpha
 
     // multisample state
     multisample_state.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample_state.pNext = NULL;
+    multisample_state.pNext = nullptr;
     multisample_state.flags = 0;
     multisample_state.rasterizationSamples = (renderPassIndex == RENDER_PASS_SCREENMAP) ? (VkSampleCountFlagBits)vk.screenMapSamples : (VkSampleCountFlagBits)vkSamples;
     
@@ -762,7 +762,7 @@ static void fill_multisample_state( renderPass_t renderPassIndex, VkBool32 alpha
     
     multisample_state.sampleShadingEnable = VK_FALSE;
     multisample_state.minSampleShading = 1.0f;
-    multisample_state.pSampleMask = NULL;
+    multisample_state.pSampleMask = nullptr;
     multisample_state.alphaToCoverageEnable = alphaToCoverage;
     multisample_state.alphaToOneEnable = VK_FALSE;
 
@@ -784,7 +784,7 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
     // the depth and stencil tests.
     Com_Memset( &depth_stencil_state, 0, sizeof(depth_stencil_state) );
     depth_stencil_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth_stencil_state.pNext = NULL;
+    depth_stencil_state.pNext = nullptr;
     depth_stencil_state.flags = 0;
     depth_stencil_state.depthTestEnable = (def->state_bits & GLS_DEPTHTEST_DISABLE) ? VK_FALSE : VK_TRUE;
     depth_stencil_state.depthWriteEnable = (def->state_bits & GLS_DEPTHMASK_TRUE) ? VK_TRUE : VK_FALSE;
@@ -886,7 +886,7 @@ static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPas
 
     // contains the global color blending settings
     blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blend_state.pNext = NULL;
+    blend_state.pNext = nullptr;
     blend_state.flags = 0;
     blend_state.logicOpEnable = VK_FALSE;
     blend_state.logicOp = VK_LOGIC_OP_COPY;
@@ -899,7 +899,7 @@ static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPas
     // equal.
     if ( renderPassIndex == RENDER_PASS_SHADOW ) {
         blend_state.attachmentCount = 0;
-        blend_state.pAttachments = NULL;
+        blend_state.pAttachments = nullptr;
     }
     blend_state.blendConstants[0] = 0.0f;
     blend_state.blendConstants[1] = 0.0f;
@@ -911,8 +911,8 @@ static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPas
 VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex, uint32_t def_index )
 {
     VkPipeline  pipeline;
-    VkShaderModule *vs_module = NULL;
-    VkShaderModule *fs_module = NULL;
+    VkShaderModule *vs_module = nullptr;
+    VkShaderModule *fs_module = nullptr;
     VkPipelineShaderStageCreateInfo shader_stages[2];
     VkPipelineVertexInputStateCreateInfo vertex_input_state;
     VkPipelineInputAssemblyStateCreateInfo input_assembly_state;
@@ -1118,7 +1118,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
         default:
             Com_Error(ERR_DROP, "create_pipeline: unknown shader type %i\n", def->shader_type);
-            return 0;
+            return nullptr;
     }
 
 #ifdef USE_VBO_SS
@@ -1368,7 +1368,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     vk_push_vertex_input_binding_attribute( def );
 
     vertex_input_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input_state.pNext = NULL;
+    vertex_input_state.pNext = nullptr;
     vertex_input_state.flags = 0;
     vertex_input_state.pVertexBindingDescriptions = bindings;
     vertex_input_state.pVertexAttributeDescriptions = attribs;
@@ -1377,7 +1377,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
     // primitive assembly.
     input_assembly_state.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    input_assembly_state.pNext = NULL;
+    input_assembly_state.pNext = nullptr;
     input_assembly_state.flags = 0;
     input_assembly_state.primitiveRestartEnable = VK_FALSE;
 
@@ -1390,12 +1390,12 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
     // viewport.
     viewport_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport_state.pNext = NULL;
+    viewport_state.pNext = nullptr;
     viewport_state.flags = 0;
     viewport_state.viewportCount = 1;
-    viewport_state.pViewports = NULL; // dynamic viewport state
+    viewport_state.pViewports = nullptr; // dynamic viewport state
     viewport_state.scissorCount = 1;
-    viewport_state.pScissors = NULL; // dynamic scissor state
+    viewport_state.pScissors = nullptr; // dynamic scissor state
 
     fill_rasterization_state( def, renderPassIndex, &rasterization_state );
     fill_multisample_state( renderPassIndex, alphaToCoverage, &multisample_state );
@@ -1405,14 +1405,14 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
     // dynamic state
     dynamic_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic_state.pNext = NULL;
+    dynamic_state.pNext = nullptr;
     dynamic_state.flags = 0;
     dynamic_state.dynamicStateCount = ARRAY_LEN( dynamic_state_array );
     dynamic_state.pDynamicStates = dynamic_state_array;
 
     // combine pipeline info
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    create_info.pNext = NULL;
+    create_info.pNext = nullptr;
     create_info.flags = 0;
 
     // NO FRAGMENT SHADER when the pass only wants depth and nothing can
@@ -1442,7 +1442,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     create_info.pStages = shader_stages;
     create_info.pVertexInputState = &vertex_input_state;
     create_info.pInputAssemblyState = &input_assembly_state;
-    create_info.pTessellationState = NULL;
+    create_info.pTessellationState = nullptr;
     create_info.pViewportState = &viewport_state;
     create_info.pRasterizationState = &rasterization_state;
     create_info.pMultisampleState = &multisample_state;
@@ -1493,7 +1493,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     create_info.basePipelineHandle = VK_NULL_HANDLE;
     create_info.basePipelineIndex = -1;
 
-    VK_CHECK( vkCreateGraphicsPipelines( vk.device, vk.pipelineCache, 1, &create_info, NULL, &pipeline ) );
+    VK_CHECK( vkCreateGraphicsPipelines( vk.device, vk.pipelineCache, 1, &create_info, nullptr, &pipeline ) );
     VK_SET_OBJECT_NAME( pipeline, va( "pipeline def#%i, pass#%i", def_index, renderPassIndex ), VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
     vk.pipeline_create_count++;
 
@@ -1831,33 +1831,33 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
 
     if ( *pipeline != VK_NULL_HANDLE ) {
         vk_wait_idle();
-        vkDestroyPipeline( vk.device, *pipeline, NULL );
+        vkDestroyPipeline( vk.device, *pipeline, nullptr );
         *pipeline = VK_NULL_HANDLE;
     }
 
     vertex_input_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input_state.pNext = NULL;
+    vertex_input_state.pNext = nullptr;
     vertex_input_state.flags = 0;
     vertex_input_state.vertexBindingDescriptionCount = 0;
-    vertex_input_state.pVertexBindingDescriptions = NULL;
+    vertex_input_state.pVertexBindingDescriptions = nullptr;
     vertex_input_state.vertexAttributeDescriptionCount = 0;
-    vertex_input_state.pVertexBindingDescriptions = NULL;
+    vertex_input_state.pVertexBindingDescriptions = nullptr;
 
     // vertex shader
     shader_stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shader_stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     shader_stages[0].module = vk.shaders.gamma_vs;
     shader_stages[0].pName = "main";
-    shader_stages[0].pNext = NULL;
+    shader_stages[0].pNext = nullptr;
     shader_stages[0].flags = 0;
-    shader_stages[0].pSpecializationInfo = NULL;
+    shader_stages[0].pSpecializationInfo = nullptr;
 
     // fragment shader
     shader_stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shader_stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     shader_stages[1].module = fs_module;
     shader_stages[1].pName = "main";
-    shader_stages[1].pNext = NULL;
+    shader_stages[1].pNext = nullptr;
     shader_stages[1].flags = 0;
 
     frag_spec_data.gamma = 1.0 / (r_gamma->value);
@@ -1906,7 +1906,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // Primitive assembly.
     //
     input_assembly_state.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    input_assembly_state.pNext = NULL;
+    input_assembly_state.pNext = nullptr;
     input_assembly_state.flags = 0;
     input_assembly_state.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     input_assembly_state.primitiveRestartEnable = VK_FALSE;
@@ -1938,7 +1938,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     scissor.extent.height = viewport.height;
 
     viewport_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport_state.pNext = NULL;
+    viewport_state.pNext = nullptr;
     viewport_state.flags = 0;
     viewport_state.viewportCount = 1;
     viewport_state.pViewports = &viewport;
@@ -1949,7 +1949,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // Rasterization.
     //
     rasterization_state.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterization_state.pNext = NULL;
+    rasterization_state.pNext = nullptr;
     rasterization_state.flags = 0;
     rasterization_state.depthClampEnable = VK_FALSE;
     rasterization_state.rasterizerDiscardEnable = VK_FALSE;
@@ -1964,12 +1964,12 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     rasterization_state.lineWidth = 1.0f;
 
     multisample_state.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample_state.pNext = NULL;
+    multisample_state.pNext = nullptr;
     multisample_state.flags = 0;
     multisample_state.rasterizationSamples = samples;
     multisample_state.sampleShadingEnable = VK_FALSE;
     multisample_state.minSampleShading = 1.0f;
-    multisample_state.pSampleMask = NULL;
+    multisample_state.pSampleMask = nullptr;
     multisample_state.alphaToCoverageEnable = VK_FALSE;
     multisample_state.alphaToOneEnable = VK_FALSE;
 
@@ -2001,7 +2001,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     }
 
     blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blend_state.pNext = NULL;
+    blend_state.pNext = nullptr;
     blend_state.flags = 0;
     blend_state.logicOpEnable = VK_FALSE;
     blend_state.logicOp = VK_LOGIC_OP_COPY;
@@ -2015,7 +2015,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     Com_Memset( &depth_stencil_state, 0, sizeof(depth_stencil_state) );
 
     depth_stencil_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth_stencil_state.pNext = NULL;
+    depth_stencil_state.pNext = nullptr;
     depth_stencil_state.flags = 0;
     depth_stencil_state.depthTestEnable = VK_FALSE;
     depth_stencil_state.depthWriteEnable = VK_FALSE;
@@ -2026,20 +2026,20 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     depth_stencil_state.maxDepthBounds = 1.0f;
 
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    create_info.pNext = NULL;
+    create_info.pNext = nullptr;
     create_info.flags = 0;
     create_info.stageCount = 2;
     create_info.pStages = shader_stages;
     create_info.pVertexInputState = &vertex_input_state;
     create_info.pInputAssemblyState = &input_assembly_state;
-    create_info.pTessellationState = NULL;
+    create_info.pTessellationState = nullptr;
     create_info.pViewportState = &viewport_state;
     create_info.pRasterizationState = &rasterization_state;
     create_info.pMultisampleState = &multisample_state;
-    create_info.pDepthStencilState = (program_index == 2) ? &depth_stencil_state : NULL;
+    create_info.pDepthStencilState = (program_index == 2) ? &depth_stencil_state : nullptr;
     create_info.pDepthStencilState = &depth_stencil_state;
     create_info.pColorBlendState = &blend_state;
-    create_info.pDynamicState = NULL;
+    create_info.pDynamicState = nullptr;
     create_info.layout = layout;
     create_info.renderPass = VK_NULL_HANDLE;
 
@@ -2062,7 +2062,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     create_info.basePipelineHandle = VK_NULL_HANDLE;
     create_info.basePipelineIndex = -1;
 
-    VK_CHECK( vkCreateGraphicsPipelines( vk.device, VK_NULL_HANDLE, 1, &create_info, NULL, pipeline ) );
+    VK_CHECK( vkCreateGraphicsPipelines( vk.device, VK_NULL_HANDLE, 1, &create_info, nullptr, pipeline ) );
     VK_SET_OBJECT_NAME( *pipeline, pipeline_name, VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
 }
 
@@ -2102,26 +2102,26 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
 
     if ( *pipeline != VK_NULL_HANDLE ) {
         vk_wait_idle();
-        vkDestroyPipeline( vk.device, *pipeline, NULL );
+        vkDestroyPipeline( vk.device, *pipeline, nullptr );
         *pipeline = VK_NULL_HANDLE;
     }
 
     vertex_input_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertex_input_state.pNext = NULL;
+    vertex_input_state.pNext = nullptr;
     vertex_input_state.flags = 0;
     vertex_input_state.vertexBindingDescriptionCount = 0;
-    vertex_input_state.pVertexBindingDescriptions = NULL;
+    vertex_input_state.pVertexBindingDescriptions = nullptr;
     vertex_input_state.vertexAttributeDescriptionCount = 0;
-    vertex_input_state.pVertexBindingDescriptions = NULL;
+    vertex_input_state.pVertexBindingDescriptions = nullptr;
 
     // vertex shader
     shader_stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     shader_stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     shader_stages[0].module = vk.shaders.gamma_vs;
     shader_stages[0].pName = "main";
-    shader_stages[0].pNext = NULL;
+    shader_stages[0].pNext = nullptr;
     shader_stages[0].flags = 0;
-    shader_stages[0].pSpecializationInfo = NULL;
+    shader_stages[0].pSpecializationInfo = nullptr;
 
     // fragment shader
     shader_stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -2130,7 +2130,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     // qfalse marks 3x3 tent additive upsample.
     shader_stages[1].module = horizontal_pass ? vk.shaders.bloom_down_fs : vk.shaders.bloom_up_fs;
     shader_stages[1].pName = "main";
-    shader_stages[1].pNext = NULL;
+    shader_stages[1].pNext = nullptr;
     shader_stages[1].flags = 0;
 
     frag_spec_data.texoffset_x = 1.2 / (float)width; 
@@ -2152,13 +2152,13 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     frag_spec_info.dataSize = sizeof(frag_spec_data);
     frag_spec_info.pData = &frag_spec_data;
 
-    shader_stages[1].pSpecializationInfo = NULL;
+    shader_stages[1].pSpecializationInfo = nullptr;
 
     //
     // Primitive assembly.
     //
     input_assembly_state.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    input_assembly_state.pNext = NULL;
+    input_assembly_state.pNext = nullptr;
     input_assembly_state.flags = 0;
     input_assembly_state.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
     input_assembly_state.primitiveRestartEnable = VK_FALSE;
@@ -2179,7 +2179,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     scissor.extent.height = viewport.height;
 
     viewport_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport_state.pNext = NULL;
+    viewport_state.pNext = nullptr;
     viewport_state.flags = 0;
     viewport_state.viewportCount = 1;
     viewport_state.pViewports = &viewport;
@@ -2190,7 +2190,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     // Rasterization.
     //
     rasterization_state.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterization_state.pNext = NULL;
+    rasterization_state.pNext = nullptr;
     rasterization_state.flags = 0;
     rasterization_state.depthClampEnable = VK_FALSE;
     rasterization_state.rasterizerDiscardEnable = VK_FALSE;
@@ -2205,12 +2205,12 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     rasterization_state.lineWidth = 1.0f;
 
     multisample_state.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample_state.pNext = NULL;
+    multisample_state.pNext = nullptr;
     multisample_state.flags = 0;
     multisample_state.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     multisample_state.sampleShadingEnable = VK_FALSE;
     multisample_state.minSampleShading = 1.0f;
-    multisample_state.pSampleMask = NULL;
+    multisample_state.pSampleMask = nullptr;
     multisample_state.alphaToCoverageEnable = VK_FALSE;
     multisample_state.alphaToOneEnable = VK_FALSE;
 
@@ -2230,7 +2230,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
 
     blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blend_state.pNext = NULL;
+    blend_state.pNext = nullptr;
     blend_state.flags = 0;
     blend_state.logicOpEnable = VK_FALSE;
     blend_state.logicOp = VK_LOGIC_OP_COPY;
@@ -2242,19 +2242,19 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     blend_state.blendConstants[3] = 0.0f;
 
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    create_info.pNext = NULL;
+    create_info.pNext = nullptr;
     create_info.flags = 0;
     create_info.stageCount = 2;
     create_info.pStages = shader_stages;
     create_info.pVertexInputState = &vertex_input_state;
     create_info.pInputAssemblyState = &input_assembly_state;
-    create_info.pTessellationState = NULL;
+    create_info.pTessellationState = nullptr;
     create_info.pViewportState = &viewport_state;
     create_info.pRasterizationState = &rasterization_state;
     create_info.pMultisampleState = &multisample_state;
-    create_info.pDepthStencilState = NULL;
+    create_info.pDepthStencilState = nullptr;
     create_info.pColorBlendState = &blend_state;
-    create_info.pDynamicState = NULL;
+    create_info.pDynamicState = nullptr;
     create_info.layout = vk.pipeline_layout_post_process; // one input attachment
     create_info.renderPass = VK_NULL_HANDLE;
 
@@ -2273,7 +2273,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     create_info.basePipelineHandle = VK_NULL_HANDLE;
     create_info.basePipelineIndex = -1;
 
-    VK_CHECK( vkCreateGraphicsPipelines( vk.device, VK_NULL_HANDLE, 1, &create_info, NULL, pipeline ) );
+    VK_CHECK( vkCreateGraphicsPipelines( vk.device, VK_NULL_HANDLE, 1, &create_info, nullptr, pipeline ) );
     VK_SET_OBJECT_NAME( *pipeline, va( "%s %s blur pipeline %i", name, horizontal_pass ? "horizontal" : "vertical", index / 2 + 1 ), VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
 }
 
@@ -2308,7 +2308,7 @@ static uint32_t	vk_pipeWorstIndex;
 
 qboolean vk_pipeline_eager( void )
 {
-	if ( r_lazyPipelines != NULL && r_lazyPipelines->integer ) {
+	if ( r_lazyPipelines != nullptr && r_lazyPipelines->integer ) {
 		return qfalse;
 	}
 
@@ -2391,7 +2391,7 @@ static void vk_pso_cache_insert( const df3::vk_pipe::Key &key, VkPipeline handle
 static void vk_pso_cache_destroy_all( void ) {
     for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
         if ( s_psoCache[i].used && s_psoCache[i].handle != VK_NULL_HANDLE ) {
-            vkDestroyPipeline( vk.device, s_psoCache[i].handle, NULL );
+            vkDestroyPipeline( vk.device, s_psoCache[i].handle, nullptr );
             vk.pipeline_create_count--;
         }
     }
@@ -2414,7 +2414,7 @@ static void vk_pso_cache_destroy_from( uint32_t base ) {
         }
         if ( s_psoCache[i].minOwner >= base ) {
             if ( s_psoCache[i].handle != VK_NULL_HANDLE ) {
-                vkDestroyPipeline( vk.device, s_psoCache[i].handle, NULL );
+                vkDestroyPipeline( vk.device, s_psoCache[i].handle, nullptr );
                 vk.pipeline_create_count--;
             }
         } else {
@@ -3127,131 +3127,131 @@ void vk_destroy_pipelines( qboolean reset )
     }
 
     if ( vk.gamma_pipeline ) {
-        vkDestroyPipeline( vk.device, vk.gamma_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.gamma_pipeline, nullptr );
         vk.gamma_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.depth_resolve_pipeline ) {
-        vkDestroyPipeline( vk.device, vk.depth_resolve_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.depth_resolve_pipeline, nullptr );
         vk.depth_resolve_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.forcesight_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.forcesight_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.forcesight_pipeline, nullptr );
         vk.forcesight_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.underwater_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.underwater_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.underwater_pipeline, nullptr );
         vk.underwater_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.motion_blur_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.motion_blur_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.motion_blur_pipeline, nullptr );
         vk.motion_blur_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.smaa_edge_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.smaa_edge_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.smaa_edge_pipeline, nullptr );
         vk.smaa_edge_pipeline = VK_NULL_HANDLE;
     }
     if ( vk.smaa_weights_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.smaa_weights_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.smaa_weights_pipeline, nullptr );
         vk.smaa_weights_pipeline = VK_NULL_HANDLE;
     }
     if ( vk.smaa_blend_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.smaa_blend_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.smaa_blend_pipeline, nullptr );
         vk.smaa_blend_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.godrays_march_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.godrays_march_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.godrays_march_pipeline, nullptr );
         vk.godrays_march_pipeline = VK_NULL_HANDLE;
     }
     if ( vk.godrays_blur_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.godrays_blur_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.godrays_blur_pipeline, nullptr );
         vk.godrays_blur_pipeline = VK_NULL_HANDLE;
     }
     if ( vk.godrays_apply_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.godrays_apply_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.godrays_apply_pipeline, nullptr );
         vk.godrays_apply_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.ao_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.ao_pipeline, nullptr );
         vk.ao_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_blur_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.ao_blur_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.ao_blur_pipeline, nullptr );
         vk.ao_blur_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_apply_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.ao_apply_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.ao_apply_pipeline, nullptr );
         vk.ao_apply_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_debug_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.ao_debug_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.ao_debug_pipeline, nullptr );
         vk.ao_debug_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.tonemap_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.tonemap_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.tonemap_pipeline, nullptr );
         vk.tonemap_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.shadowmap_debug_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.shadowmap_debug_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.shadowmap_debug_pipeline, nullptr );
         vk.shadowmap_debug_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.tonemap_blend_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.tonemap_blend_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.tonemap_blend_pipeline, nullptr );
         vk.tonemap_blend_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.bloom_extract_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.bloom_extract_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.bloom_extract_pipeline, nullptr );
         vk.bloom_extract_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.bloom_blend_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.bloom_blend_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.bloom_blend_pipeline, nullptr );
         vk.bloom_blend_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.dof_coc_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.dof_coc_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.dof_coc_pipeline, nullptr );
         vk.dof_coc_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.dof_bokeh_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.dof_bokeh_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.dof_bokeh_pipeline, nullptr );
         vk.dof_bokeh_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.dof_composite_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.dof_composite_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.dof_composite_pipeline, nullptr );
         vk.dof_composite_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.capture_pipeline ) {
-        vkDestroyPipeline( vk.device, vk.capture_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.capture_pipeline, nullptr );
         vk.capture_pipeline = VK_NULL_HANDLE;
     }
 
     for ( i = 0; i < ARRAY_LEN( vk.bloom_blur_pipeline ); i++ ) {
         if ( vk.bloom_blur_pipeline[i] != VK_NULL_HANDLE ) {
-            vkDestroyPipeline( vk.device, vk.bloom_blur_pipeline[i], NULL );
+            vkDestroyPipeline( vk.device, vk.bloom_blur_pipeline[i], nullptr );
             vk.bloom_blur_pipeline[i] = VK_NULL_HANDLE;
         }
     }
 
 #ifdef VK_PBR_BRDFLUT
     if( vk.brdflut_pipeline != VK_NULL_HANDLE ) {
-        vkDestroyPipeline( vk.device, vk.brdflut_pipeline, NULL );
+        vkDestroyPipeline( vk.device, vk.brdflut_pipeline, nullptr );
         vk.brdflut_pipeline = VK_NULL_HANDLE;
     }
 #endif
@@ -3277,14 +3277,14 @@ void vk_alloc_image_descriptor_set( VkDescriptorSet *outSet, VkDescriptorPool *o
 
             VkDescriptorPoolCreateInfo desc;
             desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-            desc.pNext = NULL;
+            desc.pNext = nullptr;
             desc.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
             desc.maxSets = df3::kVkImageDescPoolChunkSets;
             desc.poolSizeCount = 1;
             desc.pPoolSizes = &poolSize;
 
             const uint32_t slot = vk.image_descriptor_pool_count;
-            lastRes = vkCreateDescriptorPool( vk.device, &desc, NULL, &vk.image_descriptor_pools[slot] );
+            lastRes = vkCreateDescriptorPool( vk.device, &desc, nullptr, &vk.image_descriptor_pools[slot] );
             if ( lastRes != VK_SUCCESS ) {
                 return false;
             }
@@ -3298,7 +3298,7 @@ void vk_alloc_image_descriptor_set( VkDescriptorSet *outSet, VkDescriptorPool *o
         [&]( VkDescriptorPool pool, VkDescriptorSet &allocatedSet ) -> df3::DescAllocResult {
             VkDescriptorSetAllocateInfo alloc;
             alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-            alloc.pNext = NULL;
+            alloc.pNext = nullptr;
             alloc.descriptorPool = pool;
             alloc.descriptorSetCount = 1;
             alloc.pSetLayouts = &vk.set_layout_sampler;
@@ -3354,7 +3354,7 @@ void vk_reset_image_descriptor_pools( void )
         },
         []( VkDescriptorPool pool ) {
             if ( pool != VK_NULL_HANDLE ) {
-                vkDestroyDescriptorPool( vk.device, pool, NULL );
+                vkDestroyDescriptorPool( vk.device, pool, nullptr );
             }
         } );
 }
@@ -3364,7 +3364,7 @@ void vk_destroy_image_descriptor_pools( void )
     if ( vk.device != VK_NULL_HANDLE ) {
         for ( uint32_t i = 0; i < vk.image_descriptor_pool_count; i++ ) {
             if ( vk.image_descriptor_pools[i] != VK_NULL_HANDLE ) {
-                vkDestroyDescriptorPool( vk.device, vk.image_descriptor_pools[i], NULL );
+                vkDestroyDescriptorPool( vk.device, vk.image_descriptor_pools[i], nullptr );
                 vk.image_descriptor_pools[i] = VK_NULL_HANDLE;
             }
         }

@@ -221,7 +221,7 @@ void vk_set_2d( void )
 	// does not survive into the next one.
 	vk_clear_2d_scissor();
 
-	vk_update_mvp(NULL);
+	vk_update_mvp(nullptr);
 
 	// force depth range and viewport/scissor updates
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
@@ -410,7 +410,7 @@ void vk_bind_geometry( uint32_t flags )
 		const shaderStage_t *pStage =
 			( tess.xstages && tess.dfw_vbo_stage >= 0 && tess.dfw_vbo_stage < MAX_SHADER_STAGES )
 				? tess.xstages[tess.dfw_vbo_stage]
-				: NULL;
+				: nullptr;
 
 		shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = shade_bufs[3] = shade_bufs[4] = shade_bufs[5] = shade_bufs[6] = shade_bufs[7] = buf;
 #ifdef USE_VK_PBR
@@ -538,11 +538,11 @@ static void vk_write_uniform_descriptor( VkWriteDescriptorSet *desc, VkDescripto
 	desc[binding].dstBinding = binding;
 	desc[binding].dstArrayElement = 0;
 	desc[binding].descriptorCount = 1;
-	desc[binding].pNext = NULL;
+	desc[binding].pNext = nullptr;
 	desc[binding].descriptorType = descriptorType;
-	desc[binding].pImageInfo = NULL;
+	desc[binding].pImageInfo = nullptr;
 	desc[binding].pBufferInfo = &info[binding];
-	desc[binding].pTexelBufferView = NULL;
+	desc[binding].pTexelBufferView = nullptr;
 }
 
 void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer, VkBuffer fx_buffer )
@@ -566,15 +566,15 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, 
 		info[idx].range = VK_WHOLE_SIZE;
 
 		desc[idx].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		desc[idx].pNext = NULL;
+		desc[idx].pNext = nullptr;
 		desc[idx].dstSet = descriptor;
 		desc[idx].dstBinding = VK_DESC_UNIFORM_INSTANCES_BINDING;
 		desc[idx].dstArrayElement = 0;
 		desc[idx].descriptorCount = 1;
 		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-		desc[idx].pImageInfo = NULL;
+		desc[idx].pImageInfo = nullptr;
 		desc[idx].pBufferInfo = &info[idx];
-		desc[idx].pTexelBufferView = NULL;
+		desc[idx].pTexelBufferView = nullptr;
 		writeCount++;
 	}
 	if ( fx_buffer != VK_NULL_HANDLE ) {
@@ -584,19 +584,19 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, 
 		info[idx].range = VK_WHOLE_SIZE;
 
 		desc[idx].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		desc[idx].pNext = NULL;
+		desc[idx].pNext = nullptr;
 		desc[idx].dstSet = descriptor;
 		desc[idx].dstBinding = VK_DESC_UNIFORM_FX_INSTANCES_BINDING;
 		desc[idx].dstArrayElement = 0;
 		desc[idx].descriptorCount = 1;
 		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-		desc[idx].pImageInfo = NULL;
+		desc[idx].pImageInfo = nullptr;
 		desc[idx].pBufferInfo = &info[idx];
-		desc[idx].pTexelBufferView = NULL;
+		desc[idx].pTexelBufferView = nullptr;
 		writeCount++;
 	}
 
-	vkUpdateDescriptorSets(vk.device, writeCount, desc, 0, NULL);
+	vkUpdateDescriptorSets(vk.device, writeCount, desc, 0, nullptr);
 }
 
 void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name )
@@ -608,11 +608,11 @@ void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const ch
 	uint32_t memory_type;
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	desc.queueFamilyIndexCount = 0;
-	desc.pQueueFamilyIndices = NULL;
+	desc.pQueueFamilyIndices = nullptr;
 	
 	Com_Memset( &memory_requirements, 0, sizeof(memory_requirements) );
 	
@@ -620,7 +620,7 @@ void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const ch
 	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 
 	{
-		void *mapped = NULL;
+		void *mapped = nullptr;
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &out->buffer,
 				&out->allocation, &mapped, name ) ) {
 			Com_Error( ERR_DROP, "Vulkan: could not allocate storage buffer '%s'", name );
@@ -674,28 +674,28 @@ void vk_update_sky_cube_descriptor( void ) {
 
 	cube = tr.skyCubeImage ? tr.skyCubeImage : tr.emptyCubemap;
 
-	if ( cube == NULL || cube->descriptor_info.imageView == VK_NULL_HANDLE ) {
+	if ( cube == nullptr || cube->descriptor_info.imageView == VK_NULL_HANDLE ) {
 		return;
 	}
 
 	vk_wait_idle();
 
 	desc.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.dstBinding = VK_DESC_UNIFORM_SKY_CUBE_BINDING;
 	desc.dstArrayElement = 0;
 	desc.descriptorCount = 1;
 	desc.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 	desc.pImageInfo = &cube->descriptor_info;
-	desc.pBufferInfo = NULL;
-	desc.pTexelBufferView = NULL;
+	desc.pBufferInfo = nullptr;
+	desc.pTexelBufferView = nullptr;
 
 	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
 		if ( vk.tess[i].uniform_descriptor == VK_NULL_HANDLE )
 			continue;
 
 		desc.dstSet = vk.tess[i].uniform_descriptor;
-		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 	}
 }
 
@@ -723,13 +723,13 @@ void vk_update_attachment_descriptors( void ) {
 		desc.dstBinding = 0;
 		desc.dstArrayElement = 0;
 		desc.descriptorCount = 1;
-		desc.pNext = NULL;
+		desc.pNext = nullptr;
 		desc.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		desc.pImageInfo = &info;
-		desc.pBufferInfo = NULL;
-		desc.pTexelBufferView = NULL;
+		desc.pBufferInfo = nullptr;
+		desc.pTexelBufferView = nullptr;
 
-		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 		
 		// refraction
 		//
@@ -750,7 +750,7 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &rd );
 			info.imageView = vk.refraction_extract_image_view;
 			desc.dstSet = vk.refraction_extract_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			info.sampler = vk_find_sampler( &sd );
 		}
@@ -780,7 +780,7 @@ void vk_update_attachment_descriptors( void ) {
 			info.imageView = vk.shadowMap.depth_image_view;
 			info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 			desc.dstSet = vk.shadowMap.descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			// AND THE SAME IMAGE ON THE UNIFORM SET, for the path that sums
 			// every light in one shader.
@@ -801,14 +801,14 @@ void vk_update_attachment_descriptors( void ) {
 						continue;
 
 					uni.dstSet = vk.tess[n].uniform_descriptor;
-					vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+					vkUpdateDescriptorSets( vk.device, 1, &uni, 0, nullptr );
 				}
 			}
 
 			info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			info.sampler = vk_find_sampler( &sd );
 		}
-		else if ( tr.whiteImage != NULL )
+		else if ( tr.whiteImage != nullptr )
 		{
 			// NO ATLAS, AND THE BINDING IS STILL WRITTEN.
 			//
@@ -830,7 +830,7 @@ void vk_update_attachment_descriptors( void ) {
 					continue;
 
 				uni.dstSet = vk.tess[n].uniform_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &uni, 0, nullptr );
 			}
 		}
 
@@ -842,7 +842,7 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 			info.imageView = vk.scene_depth_image_view;
 			desc.dstSet = vk.scene_depth_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 		}
 
 		// The occlusion term, sampled by the blur and by the pass that applies
@@ -853,7 +853,7 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 			info.imageView = vk.ao.image_view;
 			desc.dstSet = vk.ao.descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			// And the blurred one, which is what everything after the blur
 			// reads: the pass that applies it and the debug view alike.
@@ -880,7 +880,7 @@ void vk_update_attachment_descriptors( void ) {
 
 			info.imageView = vk.aoBlur.image_view;
 			desc.dstSet = vk.aoBlur.descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			// FX-12: bind the blurred AO image on set 0 so forward shaders can
 			// apply screen-space occlusion strictly to ambient/IBL terms.
@@ -895,7 +895,7 @@ void vk_update_attachment_descriptors( void ) {
 						continue;
 
 					uni.dstSet = vk.tess[n].uniform_descriptor;
-					vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+					vkUpdateDescriptorSets( vk.device, 1, &uni, 0, nullptr );
 				}
 			}
 
@@ -904,7 +904,7 @@ void vk_update_attachment_descriptors( void ) {
 			// one in the local would be a trap for the next reader.
 			info.sampler = vk_find_sampler( &sd );
 		}
-		else if ( tr.whiteImage != NULL )
+		else if ( tr.whiteImage != nullptr )
 		{
 			VkWriteDescriptorSet	uni = desc;
 			uint32_t				n;
@@ -917,7 +917,7 @@ void vk_update_attachment_descriptors( void ) {
 					continue;
 
 				uni.dstSet = vk.tess[n].uniform_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &uni, 0, nullptr );
 			}
 		}
 
@@ -932,11 +932,11 @@ void vk_update_attachment_descriptors( void ) {
 
 			info.imageView = vk.dof.coc_image_view;
 			desc.dstSet = vk.dof.coc_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			info.imageView = vk.dof.bokeh_image_view;
 			desc.dstSet = vk.dof.bokeh_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			info.sampler = vk_find_sampler( &sd );
 		}
@@ -952,11 +952,11 @@ void vk_update_attachment_descriptors( void ) {
 
 			info.imageView = vk.godrays.raw_image_view;
 			desc.dstSet = vk.godrays.raw_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			info.imageView = vk.godrays.blur_image_view;
 			desc.dstSet = vk.godrays.blur_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			info.sampler = vk_find_sampler( &sd );
 		}
@@ -972,17 +972,17 @@ void vk_update_attachment_descriptors( void ) {
 
 			info.imageView = vk.tonemap.image_view;
 			desc.dstSet = vk.tonemap.descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			if ( vk.smaaActive && vk.smaa.edges_image_view != VK_NULL_HANDLE && vk.smaa.weights_image_view != VK_NULL_HANDLE )
 			{
 				info.imageView = vk.smaa.edges_image_view;
 				desc.dstSet = vk.smaa.edges_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 				info.imageView = vk.smaa.weights_image_view;
 				desc.dstSet = vk.smaa.weights_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 			}
 
 			info.sampler = vk_find_sampler( &sd );
@@ -998,7 +998,7 @@ void vk_update_attachment_descriptors( void ) {
 		info.imageView = vk.screenMap.color_image_view;
 		desc.dstSet = vk.screenMap.color_descriptor;
 
-		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 		// bloom images
 		if ( vk.bloomActive )
@@ -1009,7 +1009,7 @@ void vk_update_attachment_descriptors( void ) {
 				info.imageView = vk.bloom_image_view[i];
 				desc.dstSet = vk.bloom_image_descriptor[i];
 
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 			}
 		}
 
@@ -1020,7 +1020,7 @@ void vk_update_attachment_descriptors( void ) {
 			info.imageView = vk.brdflut_image_view;
 			desc.dstSet = vk.brdflut_image_descriptor;
 
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 
 			// The contents as well as the set: the PBR path pushes this one
 			// into the command buffer rather than binding it.
@@ -1029,7 +1029,7 @@ void vk_update_attachment_descriptors( void ) {
 			// cubemap
 			info.imageView = vk.cubeMap.color_image_view[0];
 			desc.dstSet = vk.cubeMap.color_descriptor;
-			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );	
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );	
 		}
 #endif
 
@@ -1063,7 +1063,7 @@ void vk_update_attachment_descriptors( void ) {
 					continue;
 
 				desc.dstSet = vk.tess[i].uniform_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 			}
 
 			// And the colour at the same break, for liquid surfaces to refract.
@@ -1090,7 +1090,7 @@ void vk_update_attachment_descriptors( void ) {
 						continue;
 
 					desc.dstSet = vk.tess[i].uniform_descriptor;
-					vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+					vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 				}
 
 				info.sampler = vk_find_sampler( &dd );
@@ -1108,7 +1108,7 @@ void vk_update_attachment_descriptors( void ) {
 				info.imageView = vk.depth_sample_view;
 				info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 				desc.dstSet = vk.depth_sample_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 			}
 
 			// MIG-07: Stencil aspect view of depth_image (uses GL_NEAREST sampler dd above).
@@ -1117,7 +1117,7 @@ void vk_update_attachment_descriptors( void ) {
 				info.imageView = vk.stencil_sample_view;
 				info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 				desc.dstSet = vk.stencil_sample_descriptor;
-				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+				vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
 			}
 		}
 	}
@@ -1130,7 +1130,7 @@ void vk_init_descriptors( void ) {
 	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ )
 	{
 		alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		alloc.pNext = NULL;
+		alloc.pNext = nullptr;
 		alloc.descriptorPool = vk.descriptor_pool;
 		alloc.descriptorSetCount = 1;
 		alloc.pSetLayouts = &vk.set_layout_uniform;
@@ -1143,7 +1143,7 @@ void vk_init_descriptors( void ) {
 	if ( vk.color_image_view )
 	{
 		alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-		alloc.pNext = NULL;
+		alloc.pNext = nullptr;
 		alloc.descriptorPool = vk.descriptor_pool;
 		alloc.descriptorSetCount = 1;
 		alloc.pSetLayouts = &vk.set_layout_sampler;
@@ -1229,14 +1229,14 @@ void vk_create_vertex_buffer( VkDeviceSize size )
 	vk_debug("Create geometry buffer: vk.cmd->vertex_buffer \n");
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	desc.queueFamilyIndexCount = 0;
-	desc.pQueueFamilyIndices = NULL;
+	desc.pQueueFamilyIndices = nullptr;
 
 	for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
-		void *data = NULL;
+		void *data = nullptr;
 
 		desc.size = size;
 		desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT
@@ -1266,14 +1266,14 @@ void vk_create_indirect_buffer( VkDeviceSize size )
 	vk_debug("Create indirect buffer: vk.cmd->indirect_buffer \n");
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	desc.queueFamilyIndexCount = 0;
-	desc.pQueueFamilyIndices = NULL;
+	desc.pQueueFamilyIndices = nullptr;
 
 	for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
-		void *data = NULL;
+		void *data = nullptr;
 
 		desc.size = size;
 		desc.usage = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
@@ -1303,16 +1303,16 @@ void vk_create_instance_ssbo( uint32_t capacity )
 	vk_debug( "Create instance SSBO: vk.cmd->instance_ssbo\n" );
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.size = (VkDeviceSize)capacity * 64u;
 	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	desc.queueFamilyIndexCount = 0;
-	desc.pQueueFamilyIndices = NULL;
+	desc.pQueueFamilyIndices = nullptr;
 
 	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
-		void *data = NULL;
+		void *data = nullptr;
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.tess[i].instance_ssbo,
 				&vk.tess[i].instance_ssbo_allocation, &data, "instance ssbo" ) ) {
 			Com_Error( ERR_DROP, "Vulkan: could not allocate a %u-slot instance SSBO", capacity );
@@ -1362,16 +1362,16 @@ void vk_create_fx_ssbo( uint32_t capacity )
 	vk_debug( "Create FX instance SSBO: vk.cmd->fx_ssbo\n" );
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.size = (VkDeviceSize)capacity * 80u;
 	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	desc.queueFamilyIndexCount = 0;
-	desc.pQueueFamilyIndices = NULL;
+	desc.pQueueFamilyIndices = nullptr;
 
 	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
-		void *data = NULL;
+		void *data = nullptr;
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.tess[i].fx_ssbo,
 				&vk.tess[i].fx_ssbo_allocation, &data, "fx instance ssbo" ) ) {
 			Com_Error( ERR_DROP, "Vulkan: could not allocate a %u-slot FX instance SSBO", capacity );
@@ -1465,7 +1465,7 @@ void vk_update_pbr_descriptor( int binding, const image_t *image )
 	if ( !vk.pushDescriptorAvailable ) {
 		return;
 	}
-	if ( binding < 0 || binding >= VK_DESC_PBR_BINDING_COUNT || image == NULL ) {
+	if ( binding < 0 || binding >= VK_DESC_PBR_BINDING_COUNT || image == nullptr ) {
 		return;
 	}
 
@@ -1495,7 +1495,7 @@ void vk_update_pbr_descriptor_raw( int binding, const VkDescriptorImageInfo *inf
 
 	vk.cmd->pbr_raw[binding] = *info;
 	vk.cmd->pbr_raw_set[binding] = qtrue;
-	vk.cmd->pbr_source[binding] = NULL;
+	vk.cmd->pbr_source[binding] = nullptr;
 	vk.cmd->pbr_dirty = qtrue;
 }
 #endif
@@ -1678,14 +1678,14 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 			const image_t *fallback = ( i == VK_DESC_PBR_CUBEMAP_BINDING || i == VK_DESC_PBR_IRRADIANCE_BINDING )
 				? tr.emptyCubemap : tr.whiteImage;
 
-			if ( sources[i] != NULL && sources[i]->view != VK_NULL_HANDLE
+			if ( sources[i] != nullptr && sources[i]->view != VK_NULL_HANDLE
 				&& sources[i]->descriptor_info.sampler != VK_NULL_HANDLE ) {
 				images[i] = sources[i]->descriptor_info;
 				images[i].imageView = sources[i]->view;
 			} else if ( raw_set[i] && raw[i].imageView != VK_NULL_HANDLE
 				&& raw[i].sampler != VK_NULL_HANDLE ) {
 				images[i] = raw[i];
-			} else if ( fallback != NULL && fallback->view != VK_NULL_HANDLE
+			} else if ( fallback != nullptr && fallback->view != VK_NULL_HANDLE
 				&& fallback->descriptor_info.sampler != VK_NULL_HANDLE ) {
 				images[i] = fallback->descriptor_info;
 				images[i].imageView = fallback->view;
@@ -1698,15 +1698,15 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 			}
 
 			writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			writes[i].pNext = NULL;
+			writes[i].pNext = nullptr;
 			writes[i].dstSet = VK_NULL_HANDLE;	// ignored for a pushed set
 			writes[i].dstBinding = i;
 			writes[i].dstArrayElement = 0;
 			writes[i].descriptorCount = 1;
 			writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 			writes[i].pImageInfo = &images[i];
-			writes[i].pBufferInfo = NULL;
-			writes[i].pTexelBufferView = NULL;
+			writes[i].pBufferInfo = nullptr;
+			writes[i].pTexelBufferView = nullptr;
 		}
 
 		vkCmdPushDescriptorSetKHR( vk.cmd->command_buffer,
@@ -1925,7 +1925,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 	// The other half of RF_ALPHA_FADE: the blend override in vk_tess_end is
 	// useless unless the alpha it blends with comes from the entity rather than
 	// from whatever the shader computes.
-	if ( backEnd.currentEntity != NULL &&
+	if ( backEnd.currentEntity != nullptr &&
 		( backEnd.currentEntity->e.renderfx & RF_ALPHA_FADE ) &&
 		backEnd.currentEntity->e.shaderRGBA[3] < 255 )
 	{
@@ -2226,7 +2226,7 @@ void *vk_reserve_uniform( size_t size, uint32_t *offset ) {
 		if ( offset ) {
 			*offset = 0u;
 		}
-		return NULL;
+		return nullptr;
 	}
 
 	vk.cmd->vertex_buffer_offset = ring;
@@ -2264,7 +2264,7 @@ void *vk_reserve_light_ssbo( uint32_t *out_offset ) {
 		if ( out_offset ) {
 			*out_offset = 0u;
 		}
-		return NULL;
+		return nullptr;
 	}
 
 	vk.cmd->vertex_buffer_offset = ring;
@@ -2339,7 +2339,7 @@ VkDrawIndexedIndirectCommand *vk_reserve_draw_indexed_indirect( uint32_t count, 
 	*offset = vk.cmd->indirect_buffer_offset;
 
 	if (*offset + size > vk.indirect_buffer_size)
-		return NULL;
+		return nullptr;
 
 	vk.cmd->indirect_buffer_offset += size;
 
@@ -2489,7 +2489,7 @@ static void RB_FogPass( void )
 	// one built, and only when the map handed us a light volume to march. Both
 	// are decided here rather than at pipeline creation so the cvar is live.
 	const int fogShader = ( vk.hw_fog == 1 && r_volumetricFog->integer
-		&& tr.lightGridImage != NULL ) ? 1 : 0;
+		&& tr.lightGridImage != nullptr ) ? 1 : 0;
 
 	uint32_t pipeline = vk.std_pipeline.fog_pipelines[sh][fogShader][tess.shader->fogPass - 1][tess.shader->cullType][tess.shader->polygonOffset];
 
@@ -3368,7 +3368,7 @@ void RB_AddDrawItemUniformBinding( DrawItem &item, const trRefEntity_t *refEntit
 	}
 	if ( VK_DESC_TEXTURE0 < (int)vk.descriptorSetCount &&
 			vk.cmd->descriptor_set.current[VK_DESC_TEXTURE0] == VK_NULL_HANDLE &&
-			tr.whiteImage != NULL ) {
+			tr.whiteImage != nullptr ) {
 		vk_update_descriptor( VK_DESC_TEXTURE0, tr.whiteImage->descriptor_set );
 	}
 		
@@ -3398,7 +3398,7 @@ void RB_AddDrawItemUniformBinding( DrawItem &item, const trRefEntity_t *refEntit
 
 		item.pbr_used = qfalse;
 		for ( i = 0; i < VK_DESC_PBR_BINDING_COUNT; i++ ) {
-			if ( vk.cmd->pbr_source[i] != NULL || vk.cmd->pbr_raw_set[i] ) {
+			if ( vk.cmd->pbr_source[i] != nullptr || vk.cmd->pbr_raw_set[i] ) {
 				item.pbr_used = qtrue;
 				break;
 			}
@@ -3660,7 +3660,7 @@ void RB_StageIteratorGeneric( void )
 		}
 
 		for ( i = 0; i < pStage->numTexBundles; i++ ) {
-			if ( pStage->bundle[i].image[0] != NULL )  {
+			if ( pStage->bundle[i].image[0] != nullptr )  {
 				vk_select_texture( i );
 
 				R_BindAnimatedImage( &pStage->bundle[i] );
@@ -3894,7 +3894,7 @@ void RB_StageIteratorGeneric( void )
 
 				const qboolean hasMapSun = ( ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f )
 					&& VectorLength( tr.sunDirection ) > 0.5f ) ? qtrue : qfalse;
-				if ( ( hasMapSun || tr.sunShader != NULL ) && VectorLength( tr.sunDirection ) > 0.5f ) {
+				if ( ( hasMapSun || tr.sunShader != nullptr ) && VectorLength( tr.sunDirection ) > 0.5f ) {
 					VectorCopy( tr.sunDirection, uniform_global.glassSunDir );
 				} else {
 					VectorSet( uniform_global.glassSunDir, 0.35f, 0.25f, 0.90f );
@@ -3977,7 +3977,7 @@ void RB_StageIteratorGeneric( void )
 
 			const qboolean hasMapSun = ( ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f )
 				&& VectorLength( tr.sunDirection ) > 0.5f ) ? qtrue : qfalse;
-			if ( ( hasMapSun || tr.sunShader != NULL ) && VectorLength( tr.sunDirection ) > 0.5f ) {
+			if ( ( hasMapSun || tr.sunShader != nullptr ) && VectorLength( tr.sunDirection ) > 0.5f ) {
 				VectorCopy( tr.sunDirection, uniform_global.liquidLight );
 			} else {
 				VectorSet( uniform_global.liquidLight, 0.0f, 0.0f, 1.0f );

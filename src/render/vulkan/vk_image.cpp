@@ -169,7 +169,7 @@ static void R_FreeScratch( imageScratchBuffer_t* scratch )
 	if ( scratch->buffer )
 		R_Z_Free(scratch->buffer);
 
-	scratch->buffer = NULL;
+	scratch->buffer = nullptr;
 	scratch->size = 0;
 }
 
@@ -202,13 +202,13 @@ void R_ImageUnhash( const image_t *image )
 	image_t	**prev;
 	int		hash;
 
-	if ( image == NULL || image->imgName == NULL ) {
+	if ( image == nullptr || image->imgName == nullptr ) {
 		return;
 	}
 
 	hash = generateHashValue( image->imgName );
 
-	for ( prev = &hashTable[hash]; *prev != NULL; prev = &(*prev)->next ) {
+	for ( prev = &hashTable[hash]; *prev != nullptr; prev = &(*prev)->next ) {
 		if ( *prev == image ) {
 			*prev = image->next;
 			return;
@@ -223,14 +223,14 @@ static void R_DestroyImagesPool( void )
 	for ( i = 0; i < tr.images.count; i++ ) {
 		// A hole left by a map change that kept its pictures - Z_Free is not
 		// obliged to accept a null and this list has them now.
-		if ( tr.images.items[i] != NULL ) {
+		if ( tr.images.items[i] != nullptr ) {
 			R_Z_Free( tr.images.items[i] );
 		}
 	}
 
 	R_Z_Free( tr.images.items );
 
-	tr.images.items = NULL;
+	tr.images.items = nullptr;
 	tr.images.count = 0;
 	tr.images.capacity = 0;
 
@@ -308,7 +308,7 @@ textureMode_t *GetTextureMode( const char *name )
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 void vk_texture_mode( const char *string, const qboolean init ) {
@@ -323,7 +323,7 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 
 	mode = GetTextureMode( string );
 
-	if ( mode == NULL ) {
+	if ( mode == nullptr ) {
 		CL_RefPrintf( PRINT_ALL, "bad texture filter name '%s'\n", string );
 		return;
 	}
@@ -404,7 +404,7 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 		img = tr.images.items[i];
 
 		// A hole left by a map change - see R_DropGeneratedImages.
-		if ( img == NULL || img->descriptor_set == VK_NULL_HANDLE ) {
+		if ( img == nullptr || img->descriptor_set == VK_NULL_HANDLE ) {
 			continue;
 		}
 
@@ -456,16 +456,16 @@ size_t cstrlen( const char *str )
 // Loads a HDR image from file.
 void R_LoadHDRImage( const char* filename, byte** data, int* width, int* height )
 {
-	byte* buf = NULL;
+	byte* buf = nullptr;
 
 	// x, y AND n WERE UNINITIALISED, AND width/height ARE COPIED FROM THEM
 	// UNCONDITIONALLY. Measured against this tree's own stb_image.h, on 64
 	// bytes that are not a picture: it returns NULL and writes none of the
 	// three. So every refused .hdr handed the caller two undefined values.
 	int x = 0, y = 0, n = 0;
-	*data = NULL;
+	*data = nullptr;
 	int len = FS_ReadFile(filename, (void**)&buf);
-	if (len <= 0 || buf == NULL)
+	if (len <= 0 || buf == nullptr)
 	{
 		if (width)
 			*width = 0;
@@ -499,7 +499,7 @@ void vk_destroy_samplers( void )
 	int i;
 
 	for ( i = 0; i < vk.samplers.count; i++ ) {
-		vkDestroySampler( vk.device, vk.samplers.handle[i], NULL );
+		vkDestroySampler( vk.device, vk.samplers.handle[i], nullptr );
 		memset( &vk.samplers.def[i], 0x0, sizeof( vk.samplers.def[i] ) );
 		vk.samplers.handle[i] = VK_NULL_HANDLE;
 	}
@@ -582,7 +582,7 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	}
 
 	desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.magFilter = mag_filter;
 	desc.minFilter = min_filter;
@@ -615,7 +615,7 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	desc.borderColor = def->whiteBorder
 		? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 	desc.unnormalizedCoordinates = VK_FALSE;
-	VK_CHECK(vkCreateSampler(vk.device, &desc, NULL, &sampler));
+	VK_CHECK(vkCreateSampler(vk.device, &desc, nullptr, &sampler));
 	VK_SET_OBJECT_NAME(sampler, va("image sampler %i", vk.samplers.count), VK_DEBUG_REPORT_OBJECT_TYPE_SAMPLER_EXT);
 
 	vk.samplers.def[vk.samplers.count] = *def;
@@ -1290,7 +1290,7 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	//
 	// A blank upload is one level whatever the flags say: the generator writes
 	// zeroes into the base level and returns. Deferred is not blank.
-	if ( pic == NULL && !pixelsDeferred ) {
+	if ( pic == nullptr && !pixelsDeferred ) {
 		levels = 1;
 	}
 	else if ( !mipmap ) {
@@ -1338,8 +1338,8 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	imagePlan_t plan;
 	qboolean mipmap = (image->flags & IMGFLAG_MIPMAP) ? qtrue : qfalse;
 
-	byte* resampled_buffer = NULL;
-	byte* mip_buffer = NULL;
+	byte* resampled_buffer = nullptr;
+	byte* mip_buffer = nullptr;
 
 	int scaled_width, scaled_height;
 	int width = image->width;
@@ -1379,7 +1379,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		MAX(upload_data->buffer_size, IMAGE_UPLOAD_SCRATCH_MIN)
 	);
 
-	if (data == NULL) {
+	if (data == nullptr) {
 		Com_Memset(upload_data->buffer, 0, upload_data->buffer_size);
 		upload_data->mip_levels = 1;
 		// The counters are deliberately NOT touched here, as they never were:
@@ -1552,7 +1552,7 @@ void vk_clean_staging_buffer( void )
 {
 	vk_destroy_buffer_memory( &vk.staging_buffer.handle, &vk.staging_buffer.allocation );
 
-	vk.staging_buffer.ptr = NULL;
+	vk.staging_buffer.ptr = nullptr;
 	vk.staging_buffer.size = 0;
 	vk.staging_buffer.offset = 0;
 }
@@ -1732,7 +1732,7 @@ void vk_flush_staging_buffer( qboolean final )
 	vk_wait_aux_fence();
 
 	{
-		const uint64_t	value = vk_queue_submit( vk.staging_command_buffer, NULL, NULL, 0, NULL, 0,
+		const uint64_t	value = vk_queue_submit( vk.staging_command_buffer, nullptr, nullptr, 0, nullptr, 0,
 			vk.timelineValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
 
 		vk.uploadValue = value;
@@ -1811,9 +1811,9 @@ qboolean vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size )
 	if ( vk.staging_buffer.offset == 0 ) {
 		VkCommandBufferBeginInfo begin_info;
 		begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-		begin_info.pNext = NULL;
+		begin_info.pNext = nullptr;
 		begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-		begin_info.pInheritanceInfo = NULL;
+		begin_info.pInheritanceInfo = nullptr;
 		VK_CHECK( vkBeginCommandBuffer( vk.staging_command_buffer, &begin_info ) );
 	}
 
@@ -1841,13 +1841,13 @@ void vk_alloc_staging_buffer( VkDeviceSize size )
 	vk.staging_buffer.size = PAD( vk.staging_buffer.size, 1024 * 1024 );
 
 	buffer_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	buffer_desc.pNext = NULL;
+	buffer_desc.pNext = nullptr;
 	buffer_desc.flags = 0;
 	buffer_desc.size = vk.staging_buffer.size;
 	buffer_desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 	buffer_desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	buffer_desc.queueFamilyIndexCount = 0;
-	buffer_desc.pQueueFamilyIndices = NULL;
+	buffer_desc.pQueueFamilyIndices = nullptr;
 	if ( !vk_create_buffer_memory( &buffer_desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.staging_buffer.handle,
 			&vk.staging_buffer.allocation, &data, "staging buffer" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a %i KiB staging buffer", (int)( size / 1024 ) );
@@ -2034,9 +2034,9 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 		if ( vk.staging_buffer.offset == 0 ) {
 			VkCommandBufferBeginInfo begin_info;
 			begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-			begin_info.pNext = NULL;
+			begin_info.pNext = nullptr;
 			begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-			begin_info.pInheritanceInfo = NULL;
+			begin_info.pInheritanceInfo = nullptr;
 			VK_CHECK( vkBeginCommandBuffer( vk.staging_command_buffer, &begin_info ) );
 		}
 
@@ -2154,13 +2154,13 @@ void vk_update_descriptor_set( image_t *image, qboolean mipmap ) {
 	descriptor_write.dstBinding = 0;
 	descriptor_write.dstArrayElement = 0;
 	descriptor_write.descriptorCount = 1;
-	descriptor_write.pNext = NULL;
+	descriptor_write.pNext = nullptr;
 	descriptor_write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 	descriptor_write.pImageInfo = &image_info;
-	descriptor_write.pBufferInfo = NULL;
-	descriptor_write.pTexelBufferView = NULL;
+	descriptor_write.pBufferInfo = nullptr;
+	descriptor_write.pTexelBufferView = nullptr;
 
-	vkUpdateDescriptorSets(vk.device, 1, &descriptor_write, 0, NULL);
+	vkUpdateDescriptorSets(vk.device, 1, &descriptor_write, 0, nullptr);
 
 	// Kept alongside the set, for the callers that push the descriptor into a
 	// command buffer instead of binding a set: they need these three fields and
@@ -2387,7 +2387,7 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 
 		VkImageCreateInfo desc;
 		desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-		desc.pNext = NULL;
+		desc.pNext = nullptr;
 		desc.flags = image_flags;
 		desc.imageType = ( image->depth > 1 ) ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
 		desc.format = format;
@@ -2401,7 +2401,7 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 		desc.usage = usage;
 		desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 		desc.queueFamilyIndexCount = 0;
-		desc.pQueueFamilyIndices = NULL;
+		desc.pQueueFamilyIndices = nullptr;
 		desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
 		if ( !vk_create_image_memory( &desc, &image->handle, &image->allocation, image->imgName ) ) {
@@ -2415,7 +2415,7 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 	{
 		VkImageViewCreateInfo desc;
 		desc.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		desc.pNext = NULL;
+		desc.pNext = nullptr;
 		desc.flags = 0;
 		desc.image = image->handle;
 		desc.viewType = (VkImageViewType)view_type;
@@ -2426,7 +2426,7 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 		desc.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
 		desc.subresourceRange.baseArrayLayer = 0;
 		desc.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
-		VK_CHECK( vkCreateImageView( vk.device, &desc, NULL, &image->view ) );
+		VK_CHECK( vkCreateImageView( vk.device, &desc, nullptr, &image->view ) );
 	}
 
 	if ( !vk.active ) // splash screen does not require a descriptorset
@@ -2442,7 +2442,7 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 
 	// If any currently bound TMU slot on the active command buffer still
 	// caches the retired descriptor set, point it at the fresh one.
-	if ( old_descriptor_set != VK_NULL_HANDLE && vk.cmd != NULL ) {
+	if ( old_descriptor_set != VK_NULL_HANDLE && vk.cmd != nullptr ) {
 		for ( uint32_t tmu = 0; tmu < ARRAY_LEN( vk.cmd->descriptor_set.current ); tmu++ ) {
 			if ( vk.cmd->descriptor_set.current[tmu] == old_descriptor_set ) {
 				vk_update_descriptor( (int)tmu, image->descriptor_set );
@@ -2460,12 +2460,12 @@ static void vk_destroy_image_resources( VkImage *image, VkImageView *imageView, 
 	if ( vk.device == VK_NULL_HANDLE ) {
 		return;
 	}
-	if ( image != NULL ) {
+	if ( image != nullptr ) {
 		vk_destroy_image_memory( image, allocation );
 	}
-	if ( imageView != NULL ) {
+	if ( imageView != nullptr ) {
 		if ( *imageView != VK_NULL_HANDLE ) {
-			vkDestroyImageView( vk.device, *imageView, NULL );
+			vkDestroyImageView( vk.device, *imageView, nullptr );
 			*imageView = VK_NULL_HANDLE;
 		}
 	}
@@ -2519,7 +2519,7 @@ int			tr_mapLoadCount;
 
 void R_ImageTouched( image_t *image )
 {
-	if ( image != NULL ) {
+	if ( image != nullptr ) {
 		image->lastMapUsed = tr_mapLoadCount;
 	}
 }
@@ -2537,7 +2537,7 @@ int R_ImageEstimatedBytes( const image_t *image )
 {
 	int	bytes;
 
-	if ( image == NULL ) {
+	if ( image == nullptr ) {
 		return 0;
 	}
 
@@ -2598,7 +2598,7 @@ qboolean	tr_imagesCarried;
 qboolean R_ImageIsGenerated( const image_t *image )
 {
 	// The renderer's own convention for "there is no file behind this".
-	return ( image->imgName == NULL || image->imgName[0] == '*' ||
+	return ( image->imgName == nullptr || image->imgName[0] == '*' ||
 		image->imgName[0] == '_' ) ? qtrue : qfalse;
 }
 
@@ -2619,7 +2619,7 @@ void R_DropGeneratedImages( void )
 	for ( i = 0; i < (int)tr.images.count; i++ ) {
 		image_t	*img = tr.images.items[i];
 
-		if ( img == NULL ) {
+		if ( img == nullptr ) {
 			continue;		// a hole from an earlier map
 		}
 
@@ -2635,7 +2635,7 @@ void R_DropGeneratedImages( void )
 		vk_destroy_image_resources( &img->handle, &img->view, &img->allocation );
 		R_ImageUnhash( img );
 		R_Z_Free( img );
-		tr.images.items[i] = NULL;
+		tr.images.items[i] = nullptr;
 		tr_imagesDropped++;
 	}
 
@@ -2672,7 +2672,7 @@ void R_DropGeneratedImages( void )
 			for ( i = 0; i < (int)tr.images.count && bytes > budget; i++ ) {
 				image_t	*img = tr.images.items[i];
 
-				if ( img == NULL ) {
+				if ( img == nullptr ) {
 					continue;
 				}
 
@@ -2684,7 +2684,7 @@ void R_DropGeneratedImages( void )
 				vk_destroy_image_resources( &img->handle, &img->view, &img->allocation );
 				R_ImageUnhash( img );
 				R_Z_Free( img );
-				tr.images.items[i] = NULL;
+				tr.images.items[i] = nullptr;
 				tr_imagesKept--;
 				tr_imagesEvicted++;
 			}
@@ -2718,7 +2718,7 @@ void R_RestoreKeptImages( void )
 	for ( i = 0; i < (int)tr.images.count; i++ ) {
 		image_t	*img = tr.images.items[i];
 
-		if ( img == NULL || img->handle == VK_NULL_HANDLE ) {
+		if ( img == nullptr || img->handle == VK_NULL_HANDLE ) {
 			continue;
 		}
 
@@ -2754,7 +2754,7 @@ void vk_delete_textures( void ) {
 		image_t *img = tr.images.items[i];
 
 		// A hole left by a map change that kept its pictures.
-		if ( img == NULL ) {
+		if ( img == nullptr ) {
 			continue;
 		}
 
@@ -2855,7 +2855,7 @@ void R_ReloadImages( void )
 		byte	*pic;
 		int		width, height;
 
-		if ( image == NULL || image->imgName == NULL ) {
+		if ( image == nullptr || image->imgName == nullptr ) {
 			continue;
 		}
 
@@ -2884,7 +2884,7 @@ void R_ReloadImages( void )
 
 		R_LoadImage( image->imgName, &pic, &width, &height );
 
-		if ( pic == NULL ) {
+		if ( pic == nullptr ) {
 			noFile++;
 			continue;
 		}
@@ -2941,7 +2941,7 @@ image_t *R_GetLoadedImage( const char *name, int flags ) {
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -2999,7 +2999,7 @@ image_t *R_AllocImage( const char *name, int width, int height, imgFlags_t flags
     image->height = height;
     image->type = vk_find_texture_type( type );
 
-    if (namelen > 6 && Q_stristr(image->imgName, "maps/") == image->imgName && Q_stristr(image->imgName + 6, "/lm_") != NULL) {
+    if (namelen > 6 && Q_stristr(image->imgName, "maps/") == image->imgName && Q_stristr(image->imgName + 6, "/lm_") != nullptr) {
         // external lightmap atlases stored in maps/<mapname>/lm_XXXX textures
         //image->flags = IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE | IMGFLAG_COLORSHIFT;
 		image->flags |= IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE;
@@ -3258,7 +3258,7 @@ qboolean RE_ReloadImageByPath( const char *vfsPath )
 		}
 	}
 
-	byte *pic = NULL;
+	byte *pic = nullptr;
 	int width = 0;
 	int height = 0;
 	R_LoadImage( vfsPath, &pic, &width, &height );
@@ -3301,7 +3301,7 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
 
 		if (!name)
 		{
-			return NULL;
+			return nullptr;
 		}
 
 		// The same horribleness reaches a listen server, which is every
@@ -3320,7 +3320,7 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
 		// model with a renderer behind it. See R_LoadMDXM.
 		if ( !tr.inited )
 		{
-			return NULL;
+			return nullptr;
 		}
 
         hash = generateHashValue(name);
@@ -3767,7 +3767,7 @@ static void R_CreateBuiltinImages( void ) {
 		//	IMGFLAG_PICMIP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_RGB );
 	//}
 
-	tr.emptyCubemap = R_CreateImage( "*emptyCubemap", NULL, 1, 1, IMGFLAG_CUBEMAP, vk.color_format, 0 );
+	tr.emptyCubemap = R_CreateImage( "*emptyCubemap", nullptr, 1, 1, IMGFLAG_CUBEMAP, vk.color_format, 0 );
 
 	// The sky binding on the uniform set has to point at a cube from the moment
 	// the descriptors are first written, which is before any map is loaded.

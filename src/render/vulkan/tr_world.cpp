@@ -206,7 +206,7 @@ static void R_SetupSunCascades( void )
 	if ( !tr.buildShadowLists || vk.shadowMap.sunSlot < 0 )
 		return;
 
-	if ( r_sunLightWorld->value <= 0.0f || tr.world == NULL )
+	if ( r_sunLightWorld->value <= 0.0f || tr.world == nullptr )
 		return;
 
 	// PBR-48 + VOL-27: DF3 HDR baked lighting (bakerVersion >= 1) already carries
@@ -356,7 +356,7 @@ void R_AddBrushModelSurfaces( trRefEntity_t *ent, int entityNum )
 void RE_GetBModelVerts( int bmodelIndex, vec3_t *verts, vec3_t normal )
 {
 	const model_t *pModel = R_GetModelByHandle( bmodelIndex );
-	const bmodel_t *bmodel = ( pModel && pModel->type == MOD_BRUSH ) ? pModel->data.bmodel : NULL;
+	const bmodel_t *bmodel = ( pModel && pModel->type == MOD_BRUSH ) ? pModel->data.bmodel : nullptr;
 	if ( !bmodel || !verts )
 		return;
 
@@ -488,7 +488,7 @@ void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef )
 	for ( int i = 0; i < tr.viewParms.num_dlights; i++ )
 	{
 		dlight_t *dl = &tr.viewParms.dlights[i];
-		dl->shadowHead = dl->shadowTail = NULL;
+		dl->shadowHead = dl->shadowTail = nullptr;
 		if ( R_CullDlight( dl ) == CULL_OUT )
 		{
 			tr.pc.c_light_cull_out++;

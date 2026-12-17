@@ -165,7 +165,7 @@ static void vk_alloc_attachment_memory( void )
         while ( qtrue ) {
             // create color image view
             view_desc.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            view_desc.pNext = NULL;
+            view_desc.pNext = nullptr;
             view_desc.flags = 0;
             view_desc.image = attachments[i].descriptor;
             view_desc.viewType = viewType;
@@ -180,7 +180,7 @@ static void vk_alloc_attachment_memory( void )
             view_desc.subresourceRange.baseArrayLayer = MAX( ( layer - 1 ), 0 );
             view_desc.subresourceRange.layerCount = ( viewType == VK_IMAGE_VIEW_TYPE_CUBE ) ? 6 : 1;
 
-            VK_CHECK(vkCreateImageView(vk.device, &view_desc, NULL, attachments[i].image_view + layer));
+            VK_CHECK(vkCreateImageView(vk.device, &view_desc, nullptr, attachments[i].image_view + layer));
         
             // discard if not a cube or the 6th face/layer view has been created
             if ( attachments[i].viewType != VK_IMAGE_VIEW_TYPE_CUBE || layer == 6 )
@@ -219,7 +219,7 @@ static void vk_get_image_memory_requirements( VkImage image, VkMemoryRequirement
 
         image_requirements2.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2_KHR;
         image_requirements2.image = image;
-        image_requirements2.pNext = NULL;
+        image_requirements2.pNext = nullptr;
 
         Com_Memset(&memory_requirements2, 0, sizeof(memory_requirements2));
         memory_requirements2.sType = VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2_KHR;
@@ -276,7 +276,7 @@ static void create_color_attachment( uint32_t width, uint32_t height, VkSampleCo
     vk_debug("Create color image: %d x %d. \n", width, height);
 
     desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = flags;
     desc.imageType = VK_IMAGE_TYPE_2D;
     desc.format = format;
@@ -290,9 +290,9 @@ static void create_color_attachment( uint32_t width, uint32_t height, VkSampleCo
     desc.usage = usage;
     desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     desc.queueFamilyIndexCount = 0;
-    desc.pQueueFamilyIndices = NULL;
+    desc.pQueueFamilyIndices = nullptr;
     desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    VK_CHECK(vkCreateImage(vk.device, &desc, NULL, image));
+    VK_CHECK(vkCreateImage(vk.device, &desc, nullptr, image));
 
     vk_get_image_memory_requirements(*image, &memory_requirements);
 
@@ -339,7 +339,7 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
     vk_debug("Create depth image: %d x %d. \n", width, height);
   
     desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.imageType = VK_IMAGE_TYPE_2D;
     desc.format = vk.depth_format;
@@ -363,14 +363,14 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
 	}
     desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     desc.queueFamilyIndexCount = 0;
-    desc.pQueueFamilyIndices = NULL;
+    desc.pQueueFamilyIndices = nullptr;
     desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
     image_aspect_flags = VK_IMAGE_ASPECT_DEPTH_BIT;
     if ( glConfig.stencilBits > 0 )
         image_aspect_flags |= VK_IMAGE_ASPECT_STENCIL_BIT;
 
-    VK_CHECK(vkCreateImage(vk.device, &desc, NULL, image));
+    VK_CHECK(vkCreateImage(vk.device, &desc, nullptr, image));
 
     vk_get_image_memory_requirements(*image, &memory_requirements);
 
@@ -394,7 +394,7 @@ static void create_shadow_attachment( uint32_t width, uint32_t height )
     vk_debug( "Create shadow map: %d x %d. \n", width, height );
 
     desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.imageType = VK_IMAGE_TYPE_2D;
     desc.format = vk.shadow_format;
@@ -408,10 +408,10 @@ static void create_shadow_attachment( uint32_t width, uint32_t height )
     desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     desc.queueFamilyIndexCount = 0;
-    desc.pQueueFamilyIndices = NULL;
+    desc.pQueueFamilyIndices = nullptr;
     desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
-    VK_CHECK( vkCreateImage( vk.device, &desc, NULL, &vk.shadowMap.depth_image ) );
+    VK_CHECK( vkCreateImage( vk.device, &desc, nullptr, &vk.shadowMap.depth_image ) );
 
     vk_get_image_memory_requirements( vk.shadowMap.depth_image, &memory_requirements );
 
@@ -515,14 +515,14 @@ void vk_create_attachments( void )
 
     // smaa (FX-06)
     if ( vk.smaa.edges_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.smaa.edges_image, NULL );
-        vkDestroyImageView( vk.device, vk.smaa.edges_image_view, NULL );
+        vkDestroyImage( vk.device, vk.smaa.edges_image, nullptr );
+        vkDestroyImageView( vk.device, vk.smaa.edges_image_view, nullptr );
         vk.smaa.edges_image = VK_NULL_HANDLE;
         vk.smaa.edges_image_view = VK_NULL_HANDLE;
     }
     if ( vk.smaa.weights_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.smaa.weights_image, NULL );
-        vkDestroyImageView( vk.device, vk.smaa.weights_image_view, NULL );
+        vkDestroyImage( vk.device, vk.smaa.weights_image, nullptr );
+        vkDestroyImageView( vk.device, vk.smaa.weights_image_view, nullptr );
         vk.smaa.weights_image = VK_NULL_HANDLE;
         vk.smaa.weights_image_view = VK_NULL_HANDLE;
     }
@@ -530,14 +530,14 @@ void vk_create_attachments( void )
 
     // godrays (VOL-27)
     if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.godrays.raw_image, NULL );
-        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, NULL );
+        vkDestroyImage( vk.device, vk.godrays.raw_image, nullptr );
+        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, nullptr );
         vk.godrays.raw_image = VK_NULL_HANDLE;
         vk.godrays.raw_image_view = VK_NULL_HANDLE;
     }
     if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.godrays.blur_image, NULL );
-        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, NULL );
+        vkDestroyImage( vk.device, vk.godrays.blur_image, nullptr );
+        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, nullptr );
         vk.godrays.blur_image = VK_NULL_HANDLE;
         vk.godrays.blur_image_view = VK_NULL_HANDLE;
     }
@@ -565,14 +565,14 @@ void vk_create_attachments( void )
 
     // godrays (VOL-27)
     if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.godrays.raw_image, NULL );
-        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, NULL );
+        vkDestroyImage( vk.device, vk.godrays.raw_image, nullptr );
+        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, nullptr );
         vk.godrays.raw_image = VK_NULL_HANDLE;
         vk.godrays.raw_image_view = VK_NULL_HANDLE;
     }
     if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.godrays.blur_image, NULL );
-        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, NULL );
+        vkDestroyImage( vk.device, vk.godrays.blur_image, nullptr );
+        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, nullptr );
         vk.godrays.blur_image = VK_NULL_HANDLE;
         vk.godrays.blur_image_view = VK_NULL_HANDLE;
     }
@@ -775,7 +775,7 @@ void vk_create_attachments( void )
         VkImageViewCreateInfo view_desc;
 
         view_desc.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        view_desc.pNext = NULL;
+        view_desc.pNext = nullptr;
         view_desc.flags = 0;
         view_desc.image = vk.depth_image;
         view_desc.viewType = VK_IMAGE_VIEW_TYPE_2D;
@@ -790,7 +790,7 @@ void vk_create_attachments( void )
         view_desc.subresourceRange.baseArrayLayer = 0;
         view_desc.subresourceRange.layerCount = 1;
 
-        VK_CHECK( vkCreateImageView( vk.device, &view_desc, NULL, &vk.depth_sample_view ) );
+        VK_CHECK( vkCreateImageView( vk.device, &view_desc, nullptr, &vk.depth_sample_view ) );
         VK_SET_OBJECT_NAME( vk.depth_sample_view, "depth attachment - sampled view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
     }
 
@@ -812,7 +812,7 @@ void vk_create_attachments( void )
         view_desc.subresourceRange.baseArrayLayer = 0;
         view_desc.subresourceRange.layerCount = 1;
 
-        VK_CHECK( vkCreateImageView( vk.device, &view_desc, NULL, &vk.stencil_sample_view ) );
+        VK_CHECK( vkCreateImageView( vk.device, &view_desc, nullptr, &vk.stencil_sample_view ) );
         VK_SET_OBJECT_NAME( vk.stencil_sample_view, "depth attachment - stencil sampled view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
     }
 
@@ -939,105 +939,105 @@ void vk_destroy_attachments( void )
 
     // depth
     if (vk.scene_color_image) {
-        vkDestroyImage(vk.device, vk.scene_color_image, NULL);
-        vkDestroyImageView(vk.device, vk.scene_color_image_view, NULL);
+        vkDestroyImage(vk.device, vk.scene_color_image, nullptr);
+        vkDestroyImageView(vk.device, vk.scene_color_image_view, nullptr);
         vk.scene_color_image = VK_NULL_HANDLE;
         vk.scene_color_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.aoBlur.image) {
-        vkDestroyImage(vk.device, vk.aoBlur.image, NULL);
-        vkDestroyImageView(vk.device, vk.aoBlur.image_view, NULL);
+        vkDestroyImage(vk.device, vk.aoBlur.image, nullptr);
+        vkDestroyImageView(vk.device, vk.aoBlur.image_view, nullptr);
         vk.aoBlur.image = VK_NULL_HANDLE;
         vk.aoBlur.image_view = VK_NULL_HANDLE;
     }
 
     if (vk.ao.image) {
-        vkDestroyImage(vk.device, vk.ao.image, NULL);
-        vkDestroyImageView(vk.device, vk.ao.image_view, NULL);
+        vkDestroyImage(vk.device, vk.ao.image, nullptr);
+        vkDestroyImageView(vk.device, vk.ao.image_view, nullptr);
         vk.ao.image = VK_NULL_HANDLE;
         vk.ao.image_view = VK_NULL_HANDLE;
     }
 
     if (vk.tonemap.lum_image) {
-        vkDestroyImage(vk.device, vk.tonemap.lum_image, NULL);
-        vkDestroyImageView(vk.device, vk.tonemap.lum_image_view, NULL);
+        vkDestroyImage(vk.device, vk.tonemap.lum_image, nullptr);
+        vkDestroyImageView(vk.device, vk.tonemap.lum_image_view, nullptr);
         vk.tonemap.lum_image = VK_NULL_HANDLE;
         vk.tonemap.lum_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.tonemap.image) {
-        vkDestroyImage(vk.device, vk.tonemap.image, NULL);
-        vkDestroyImageView(vk.device, vk.tonemap.image_view, NULL);
+        vkDestroyImage(vk.device, vk.tonemap.image, nullptr);
+        vkDestroyImageView(vk.device, vk.tonemap.image_view, nullptr);
         vk.tonemap.image = VK_NULL_HANDLE;
         vk.tonemap.image_view = VK_NULL_HANDLE;
     }
 
     if (vk.shadowMap.depth_image) {
-        vkDestroyImage(vk.device, vk.shadowMap.depth_image, NULL);
-        vkDestroyImageView(vk.device, vk.shadowMap.depth_image_view, NULL);
+        vkDestroyImage(vk.device, vk.shadowMap.depth_image, nullptr);
+        vkDestroyImageView(vk.device, vk.shadowMap.depth_image_view, nullptr);
         vk.shadowMap.depth_image = VK_NULL_HANDLE;
         vk.shadowMap.depth_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.scene_depth_image) {
-        vkDestroyImage(vk.device, vk.scene_depth_image, NULL);
-        vkDestroyImageView(vk.device, vk.scene_depth_image_view, NULL);
+        vkDestroyImage(vk.device, vk.scene_depth_image, nullptr);
+        vkDestroyImageView(vk.device, vk.scene_depth_image_view, nullptr);
         vk.scene_depth_image = VK_NULL_HANDLE;
         vk.scene_depth_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.depth_sample_view) {
-        vkDestroyImageView(vk.device, vk.depth_sample_view, NULL);
+        vkDestroyImageView(vk.device, vk.depth_sample_view, nullptr);
         vk.depth_sample_view = VK_NULL_HANDLE;
     }
 
     if (vk.stencil_sample_view) {
-        vkDestroyImageView(vk.device, vk.stencil_sample_view, NULL);
+        vkDestroyImageView(vk.device, vk.stencil_sample_view, nullptr);
         vk.stencil_sample_view = VK_NULL_HANDLE;
     }
 
     if (vk.depth_image) {
-        vkDestroyImage(vk.device, vk.depth_image, NULL);
-        vkDestroyImageView(vk.device, vk.depth_image_view, NULL);
+        vkDestroyImage(vk.device, vk.depth_image, nullptr);
+        vkDestroyImageView(vk.device, vk.depth_image_view, nullptr);
         vk.depth_image = VK_NULL_HANDLE;
         vk.depth_image_view = VK_NULL_HANDLE;
     }
 
     // MSAA
     if (vk.msaa_image) {
-        vkDestroyImage(vk.device, vk.msaa_image, NULL);
-        vkDestroyImageView(vk.device, vk.msaa_image_view, NULL);
+        vkDestroyImage(vk.device, vk.msaa_image, nullptr);
+        vkDestroyImageView(vk.device, vk.msaa_image_view, nullptr);
         vk.msaa_image = VK_NULL_HANDLE;
         vk.msaa_image_view = VK_NULL_HANDLE;
     }
 
     // color
     if (vk.color_image) {
-        vkDestroyImage(vk.device, vk.color_image, NULL);
-        vkDestroyImageView(vk.device, vk.color_image_view, NULL);
+        vkDestroyImage(vk.device, vk.color_image, nullptr);
+        vkDestroyImageView(vk.device, vk.color_image_view, nullptr);
         vk.color_image = VK_NULL_HANDLE;
         vk.color_image_view = VK_NULL_HANDLE;
     }
 
     // color copy
     if (vk.refraction_extract_image) {
-        vkDestroyImage(vk.device, vk.refraction_extract_image, NULL);
-        vkDestroyImageView(vk.device, vk.refraction_extract_image_view, NULL);
+        vkDestroyImage(vk.device, vk.refraction_extract_image, nullptr);
+        vkDestroyImageView(vk.device, vk.refraction_extract_image_view, nullptr);
         vk.refraction_extract_image = VK_NULL_HANDLE;
         vk.refraction_extract_image_view = VK_NULL_HANDLE;
     }
 
     // dof (FX-03)
     if ( vk.dof.coc_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.dof.coc_image, NULL );
-        vkDestroyImageView( vk.device, vk.dof.coc_image_view, NULL );
+        vkDestroyImage( vk.device, vk.dof.coc_image, nullptr );
+        vkDestroyImageView( vk.device, vk.dof.coc_image_view, nullptr );
         vk.dof.coc_image = VK_NULL_HANDLE;
         vk.dof.coc_image_view = VK_NULL_HANDLE;
     }
     if ( vk.dof.bokeh_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.dof.bokeh_image, NULL );
-        vkDestroyImageView( vk.device, vk.dof.bokeh_image_view, NULL );
+        vkDestroyImage( vk.device, vk.dof.bokeh_image, nullptr );
+        vkDestroyImageView( vk.device, vk.dof.bokeh_image_view, nullptr );
         vk.dof.bokeh_image = VK_NULL_HANDLE;
         vk.dof.bokeh_image_view = VK_NULL_HANDLE;
     }
@@ -1045,14 +1045,14 @@ void vk_destroy_attachments( void )
 
     // smaa (FX-06)
     if ( vk.smaa.edges_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.smaa.edges_image, NULL );
-        vkDestroyImageView( vk.device, vk.smaa.edges_image_view, NULL );
+        vkDestroyImage( vk.device, vk.smaa.edges_image, nullptr );
+        vkDestroyImageView( vk.device, vk.smaa.edges_image_view, nullptr );
         vk.smaa.edges_image = VK_NULL_HANDLE;
         vk.smaa.edges_image_view = VK_NULL_HANDLE;
     }
     if ( vk.smaa.weights_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.smaa.weights_image, NULL );
-        vkDestroyImageView( vk.device, vk.smaa.weights_image_view, NULL );
+        vkDestroyImage( vk.device, vk.smaa.weights_image, nullptr );
+        vkDestroyImageView( vk.device, vk.smaa.weights_image_view, nullptr );
         vk.smaa.weights_image = VK_NULL_HANDLE;
         vk.smaa.weights_image_view = VK_NULL_HANDLE;
     }
@@ -1060,14 +1060,14 @@ void vk_destroy_attachments( void )
 
     // godrays (VOL-27)
     if ( vk.godrays.raw_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.godrays.raw_image, NULL );
-        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, NULL );
+        vkDestroyImage( vk.device, vk.godrays.raw_image, nullptr );
+        vkDestroyImageView( vk.device, vk.godrays.raw_image_view, nullptr );
         vk.godrays.raw_image = VK_NULL_HANDLE;
         vk.godrays.raw_image_view = VK_NULL_HANDLE;
     }
     if ( vk.godrays.blur_image != VK_NULL_HANDLE ) {
-        vkDestroyImage( vk.device, vk.godrays.blur_image, NULL );
-        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, NULL );
+        vkDestroyImage( vk.device, vk.godrays.blur_image, nullptr );
+        vkDestroyImageView( vk.device, vk.godrays.blur_image_view, nullptr );
         vk.godrays.blur_image = VK_NULL_HANDLE;
         vk.godrays.blur_image_view = VK_NULL_HANDLE;
     }
@@ -1076,8 +1076,8 @@ void vk_destroy_attachments( void )
     // bloom
     if (vk.bloom_image[0]) {
         for (i = 0; i < ARRAY_LEN(vk.bloom_image); i++) {
-            vkDestroyImage(vk.device, vk.bloom_image[i], NULL);
-            vkDestroyImageView(vk.device, vk.bloom_image_view[i], NULL);
+            vkDestroyImage(vk.device, vk.bloom_image[i], nullptr);
+            vkDestroyImageView(vk.device, vk.bloom_image_view[i], nullptr);
             vk.bloom_image[i] = VK_NULL_HANDLE;
             vk.bloom_image_view[i] = VK_NULL_HANDLE;
         }
@@ -1085,37 +1085,37 @@ void vk_destroy_attachments( void )
 
     // screenmap
     if (vk.screenMap.color_image) {
-        vkDestroyImage(vk.device, vk.screenMap.color_image, NULL);
-        vkDestroyImageView(vk.device, vk.screenMap.color_image_view, NULL);
+        vkDestroyImage(vk.device, vk.screenMap.color_image, nullptr);
+        vkDestroyImageView(vk.device, vk.screenMap.color_image_view, nullptr);
         vk.screenMap.color_image = VK_NULL_HANDLE;
         vk.screenMap.color_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.screenMap.color_image_msaa) {
-        vkDestroyImage(vk.device, vk.screenMap.color_image_msaa, NULL);
-        vkDestroyImageView(vk.device, vk.screenMap.color_image_view_msaa, NULL);
+        vkDestroyImage(vk.device, vk.screenMap.color_image_msaa, nullptr);
+        vkDestroyImageView(vk.device, vk.screenMap.color_image_view_msaa, nullptr);
         vk.screenMap.color_image_msaa = VK_NULL_HANDLE;
         vk.screenMap.color_image_view_msaa = VK_NULL_HANDLE;
     }
 
     if (vk.screenMap.depth_image) {
-        vkDestroyImage(vk.device, vk.screenMap.depth_image, NULL);
-        vkDestroyImageView(vk.device, vk.screenMap.depth_image_view, NULL);
+        vkDestroyImage(vk.device, vk.screenMap.depth_image, nullptr);
+        vkDestroyImageView(vk.device, vk.screenMap.depth_image_view, nullptr);
         vk.screenMap.depth_image = VK_NULL_HANDLE;
         vk.screenMap.depth_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.capture.image) {
-        vkDestroyImage(vk.device, vk.capture.image, NULL);
-        vkDestroyImageView(vk.device, vk.capture.image_view, NULL);
+        vkDestroyImage(vk.device, vk.capture.image, nullptr);
+        vkDestroyImageView(vk.device, vk.capture.image_view, nullptr);
         vk.capture.image = VK_NULL_HANDLE;
         vk.capture.image_view = VK_NULL_HANDLE;
     }
 
 #ifdef VK_PBR_BRDFLUT
     if ( vk.brdflut_image_view ) {
-        vkDestroyImage(vk.device, vk.brdflut_image, NULL);
-        vkDestroyImageView(vk.device, vk.brdflut_image_view, NULL);
+        vkDestroyImage(vk.device, vk.brdflut_image, nullptr);
+        vkDestroyImageView(vk.device, vk.brdflut_image_view, nullptr);
         vk.brdflut_image = VK_NULL_HANDLE;
         vk.brdflut_image_view = VK_NULL_HANDLE;
     }
@@ -1123,20 +1123,20 @@ void vk_destroy_attachments( void )
 
     // render world to cubemap
     if ( vk.cubeMap.color_image ) {
-        vkDestroyImage(vk.device, vk.cubeMap.color_image, NULL);
+        vkDestroyImage(vk.device, vk.cubeMap.color_image, nullptr);
         vk.cubeMap.color_image = VK_NULL_HANDLE;
     }
     
     for ( i = 0; i < ARRAY_LEN(vk.cubeMap.color_image_view); i++) {      
-        vkDestroyImageView(vk.device, vk.cubeMap.color_image_view[i], NULL);
+        vkDestroyImageView(vk.device, vk.cubeMap.color_image_view[i], nullptr);
         vk.cubeMap.color_image_view[i] = VK_NULL_HANDLE;
     }
 
     if ( vk.cubeMap.depth_image ) {
-        vkDestroyImage(vk.device, vk.cubeMap.depth_image, NULL);
+        vkDestroyImage(vk.device, vk.cubeMap.depth_image, nullptr);
         // cubeMap's own view. This said vk.depth_image_view, which is destroyed
         // at the top of this function, so the cubemap's view leaked every time.
-        vkDestroyImageView(vk.device, vk.cubeMap.depth_image_view, NULL);
+        vkDestroyImageView(vk.device, vk.cubeMap.depth_image_view, nullptr);
         vk.cubeMap.depth_image = VK_NULL_HANDLE;
         vk.cubeMap.depth_image_view = VK_NULL_HANDLE;
     }

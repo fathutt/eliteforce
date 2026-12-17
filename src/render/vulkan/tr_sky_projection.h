@@ -309,13 +309,13 @@ static inline int SkyValidateCubemapFaces( const int widths[6], const int height
 	int i;
 	int size = 0;
 
-	if ( errBuf != NULL && errSize > 0 ) {
+	if ( errBuf != nullptr && errSize > 0 ) {
 		errBuf[0] = '\0';
 	}
 
 	for ( i = 0; i < 6; i++ ) {
 		if ( !present[i] ) {
-			if ( errBuf != NULL && errSize > 0 ) {
+			if ( errBuf != nullptr && errSize > 0 ) {
 				int n = 0;
 				const char *p = "missing face _";
 				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
@@ -326,7 +326,7 @@ static inline int SkyValidateCubemapFaces( const int widths[6], const int height
 			return 0;
 		}
 		if ( widths[i] < 1 || heights[i] < 1 || widths[i] != heights[i] ) {
-			if ( errBuf != NULL && errSize > 0 ) {
+			if ( errBuf != nullptr && errSize > 0 ) {
 				int n = 0;
 				const char *p = "non-square or empty face _";
 				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
@@ -339,7 +339,7 @@ static inline int SkyValidateCubemapFaces( const int widths[6], const int height
 		if ( size == 0 ) {
 			size = widths[i];
 		} else if ( widths[i] != size ) {
-			if ( errBuf != NULL && errSize > 0 ) {
+			if ( errBuf != nullptr && errSize > 0 ) {
 				int n = 0;
 				const char *p = "mismatched face size at _";
 				while ( *p && n + 1 < errSize ) errBuf[n++] = *p++;
@@ -351,7 +351,7 @@ static inline int SkyValidateCubemapFaces( const int widths[6], const int height
 		}
 	}
 
-	if ( outSize != NULL ) {
+	if ( outSize != nullptr ) {
 		*outSize = size;
 	}
 	return 1;

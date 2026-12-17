@@ -137,7 +137,7 @@ qboolean CModelCacheManager::LoadFile( const char *pFileName, void **ppFileBuffe
 		tr_modelReadBytes += len;
 	}
 
-	if ( len == -1 || *ppFileBuffer == NULL )
+	if ( len == -1 || *ppFileBuffer == nullptr )
 	{
 		return qfalse;
 	}
@@ -155,10 +155,10 @@ void* CModelCacheManager::Allocate( int iSize, void *pvDiskBuffer, const char *p
 
 	/* Standard NULL checking. */
 	if( !psModelFileName || !psModelFileName[0] )
-		return NULL;
+		return nullptr;
 
 	if( !bAlreadyFound )
-		return NULL;
+		return nullptr;
 
 	NormalizePath(sModelName, psModelFileName, sizeof(sModelName));
 
@@ -393,7 +393,7 @@ void CModelCacheManager::StoreShaderRequest( const char *psModelFileName, const 
 		return;
 	}
 
-	if( file->pDiskImage == NULL )
+	if( file->pDiskImage == nullptr )
 	{
 		/* Shouldn't even happen. */
 		assert(0);
@@ -419,7 +419,7 @@ void CModelCacheManager::AllocateShaders( const char *psFileName )
 		return;
 	}
 
-	if( file->pDiskImage == NULL )
+	if( file->pDiskImage == nullptr )
 	{
 		/* Shouldn't even happen. */
 		assert(0);

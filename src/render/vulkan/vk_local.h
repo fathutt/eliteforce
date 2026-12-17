@@ -1932,7 +1932,7 @@ uint64_t	vk_queue_submit( VkCommandBuffer commandBuffer,
 			const VkSemaphore *binaryWaits, const VkPipelineStageFlags *binaryStages, uint32_t binaryWaitCount,
 			const VkSemaphore *binarySignals, uint32_t binarySignalCount,
 			uint64_t timelineWait, VkPipelineStageFlags timelineStage );
-qboolean	vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( void ) = NULL );
+qboolean	vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( void ) = nullptr );
 void		vk_release_resources( void );
 void		vk_release_resources_ex( qboolean keepPipelines );
 void		vk_read_pixels( byte *buffer, uint32_t width, uint32_t height );

@@ -78,7 +78,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	/* This struct contains the JPEG decompression parameters and pointers to
 	 * working space (which is allocated as needed by the JPEG library).
 	 */
-	struct jpeg_decompress_struct cinfo = { NULL };
+	struct jpeg_decompress_struct cinfo = { nullptr };
 	/* We use our private extension JPEG error handler.
 	 * Note that this struct must live as long as the main JPEG parameter
 	 * struct, to avoid dangling-pointer problems.
@@ -97,14 +97,14 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	unsigned int row_stride;  /* physical row width in output buffer */
 	unsigned int pixelcount, memcount;
 	unsigned int sindex, dindex;
-	byte * volatile out = NULL;
+	byte * volatile out = nullptr;
 	byte  *buf;
 
-	if ( inputBuffer == NULL || len == 0 ) {
+	if ( inputBuffer == nullptr || len == 0 ) {
 		return;
 	}
 
-	const char * const label = ( name != NULL ) ? name : "an image already in memory";
+	const char * const label = ( name != nullptr ) ? name : "an image already in memory";
 
 	/* Step 1: allocate and initialize JPEG decompression object */
 
@@ -123,11 +123,11 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	if (setjmp(jerr.jumpTo))
 	{
 		jpeg_destroy_decompress(&cinfo);
-		if (out != NULL) {
+		if (out != nullptr) {
 			R_ImageFreePixels(out);
-			out = NULL;
+			out = nullptr;
 		}
-		*pic = NULL;
+		*pic = nullptr;
 		*width = 0;
 		*height = 0;
 		R_ImageDecodePrintf( PRINT_ALL, "%s was refused by the JPEG decoder\n", label );
@@ -189,7 +189,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	// NOT THE ZONE - LOAD-01. This decoder has to be callable from a worker and
 	// R_Malloc is one global free list with no lock. See tr_image_decode.cpp.
 	out = (byte *)R_ImageAllocPixels(memcount);
-	if (out == NULL) {
+	if (out == nullptr) {
 		jpeg_destroy_decompress(&cinfo);
 		R_ImageDecodePrintf( PRINT_ALL, "out of memory decoding %s, %u bytes\n", label, memcount );
 		return;
@@ -269,7 +269,7 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 	long len;
 
 	len = R_ImageReadFile( filename, &fbuffer.v );
-	if ( fbuffer.b == NULL || len <= 0 ) {
+	if ( fbuffer.b == nullptr || len <= 0 ) {
 		return;
 	}
 
@@ -284,7 +284,7 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 // the other made the renderer interface a different shape per game - which is
 // how two builds of one engine become two engines.
 void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int *width, int *height ) {
-	JPG_Decode( NULL, inputBuffer, len, pic, width, height, qtrue );
+	JPG_Decode( nullptr, inputBuffer, len, pic, width, height, qtrue );
 }
 
 /* Expanded data destination object for stdio output */
@@ -296,7 +296,7 @@ typedef struct my_destination_mgr_s {
 	int	size;
 } my_destination_mgr;
 
-typedef my_destination_mgr * my_dest_ptr;
+using my_dest_ptr = my_destination_mgr *;
 
 
 /*
@@ -375,7 +375,7 @@ static void jpegDest (j_compress_ptr cinfo, byte* outfile, int size)
 	* manager serially with the same JPEG object, because their private object
 	* sizes may be different.  Caveat programmer.
 	*/
-	if (cinfo->dest == NULL) {	/* first time for this JPEG object? */
+	if (cinfo->dest == nullptr) {	/* first time for this JPEG object? */
 		cinfo->dest = (struct jpeg_destination_mgr *)
 			(*cinfo->mem->alloc_small) ((j_common_ptr) cinfo, JPOOL_PERMANENT,
 			sizeof(my_destination_mgr));

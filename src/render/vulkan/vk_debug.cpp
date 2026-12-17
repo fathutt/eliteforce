@@ -169,14 +169,14 @@ void vk_create_debug_callback(void)
 	{
 		VkDebugReportCallbackCreateInfoEXT desc;
 		desc.sType = VK_STRUCTURE_TYPE_DEBUG_REPORT_CALLBACK_CREATE_INFO_EXT;
-		desc.pNext = NULL;
+		desc.pNext = nullptr;
 		desc.flags = VK_DEBUG_REPORT_WARNING_BIT_EXT |
 					 VK_DEBUG_REPORT_PERFORMANCE_WARNING_BIT_EXT |
 					 VK_DEBUG_REPORT_ERROR_BIT_EXT;
 		desc.pfnCallback = &vk_debug_callback;
-		desc.pUserData = NULL;
+		desc.pUserData = nullptr;
 
-		const VkResult cb_res = vkCreateDebugReportCallbackEXT(vk.instance, &desc, NULL, &vk.debug_callback);
+		const VkResult cb_res = vkCreateDebugReportCallbackEXT(vk.instance, &desc, nullptr, &vk.debug_callback);
 		if ( cb_res < 0 ) {
 			CL_RefPrintf( PRINT_WARNING, "Vulkan: vkCreateDebugReportCallbackEXT returned %s\n", vk_result_string( cb_res ) );
 		}
@@ -381,7 +381,7 @@ void RB_ShowImages ( image_t** const pImg, uint32_t numImages )
 		image_t *image = tr.images.items[i];
 
 		// A hole left by a map change - see R_DropGeneratedImages.
-		if ( image == NULL ) {
+		if ( image == nullptr ) {
 			continue;
 		}
 
@@ -549,7 +549,7 @@ void R_DebugGraphics( void ) {
 	}
 
 	vk_bind(tr.whiteImage);
-	vk_update_mvp(NULL);
+	vk_update_mvp(nullptr);
 
 	// CM_DrawDebugSurface was removed with legacy cm_patch.cpp.
 }

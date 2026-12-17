@@ -144,7 +144,7 @@ static void* R_GetCommandBufferReserved( int bytes, int reservedBytes ) {
 			Com_Error(ERR_FATAL, "R_GetCommandBuffer: bad size %i", bytes);
 		}
 		// if we run out of room, just start dropping commands
-		return NULL;
+		return nullptr;
 	}
 
 	cmdList->used += bytes;
@@ -187,7 +187,7 @@ void	R_AddDrawSurfCmd( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	cmd->viewParms = tr.viewParms;
 
 	tr.numDrawSurfCmds++;
-	if (tr.drawSurfCmd == NULL) {
+	if (tr.drawSurfCmd == nullptr) {
 		tr.drawSurfCmd = cmd;
 	}
 }

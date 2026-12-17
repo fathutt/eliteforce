@@ -58,10 +58,10 @@ float GetNoiseTime( int t );
 // Initialize the image loader.
 void R_ImageLoader_Init();
 
-typedef void (*ImageLoaderFn)( const char *filename, byte **pic, int *width, int *height );
+using ImageLoaderFn = void (*)(const char *, byte **, int *, int *);
 // The same decode with the file already read - LOAD-01. Every loader has
 // both, and the buffer one is the half a worker thread could run.
-typedef void (*ImageBufferLoaderFn)( const char *filename, byte *buf, long len, byte **pic, int *width, int *height );
+using ImageBufferLoaderFn = void (*)(const char *, byte *, long, byte **, int *, int *);
 
 // Adds a new image loader to handle a new image type. The extension should not
 // begin with a period (a full stop).

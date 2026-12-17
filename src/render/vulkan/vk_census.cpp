@@ -149,7 +149,7 @@ void vk_census_report( void )
 		uint32_t same = 0;
 		uint32_t first = s_rows[i].serial;
 
-		if ( s_rows[i].kind == NULL ) {
+		if ( s_rows[i].kind == nullptr ) {
 			continue; // already folded into an earlier group
 		}
 
@@ -160,7 +160,7 @@ void vk_census_report( void )
 					first = s_rows[j].serial;
 				}
 				if ( j != i ) {
-					s_rows[j].kind = NULL;
+					s_rows[j].kind = nullptr;
 				}
 			}
 		}

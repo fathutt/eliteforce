@@ -166,7 +166,7 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 	world_t *w = &worldData;
 
 	if ( !reuseExisting ) {
-		tr.lightGridImage = NULL;
+		tr.lightGridImage = nullptr;
 	}
 	VectorClear( tr.lightGridImageOrigin );
 	VectorClear( tr.lightGridImageScale );
@@ -239,7 +239,7 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 		}
 	}
 
-	if ( reuseExisting && tr.lightGridImage != NULL ) {
+	if ( reuseExisting && tr.lightGridImage != nullptr ) {
 		R_UpdateImage3DInPlace( tr.lightGridImage, pic, gw, gh, gd );
 	} else {
 		tr.lightGridImage = R_CreateImage3D( "*lightgrid", pic, gw, gh, gd );
@@ -1304,7 +1304,7 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 		for ( uint32_t b = 0; b < stage->numTexBundles; ++b )
 		{
 			const textureBundle_t &bnd = stage->bundle[b];
-			if ( bnd.image[0] == NULL )
+			if ( bnd.image[0] == nullptr )
 				continue;
 			if ( bnd.numTexMods > 0 )
 				return qfalse;
@@ -2318,7 +2318,7 @@ static void R_LoadEnvironmentJson( const char *baseName )
 		return;
 	}
 
-	tr.numCubemaps = JSON_ArrayGetIndex( environmentArrayJson, bufferEnd, NULL, 0 );
+	tr.numCubemaps = JSON_ArrayGetIndex( environmentArrayJson, bufferEnd, nullptr, 0 );
 	if ( tr.numCubemaps > MAX_CUBEMAPS ) {
 		CL_RefPrintf( PRINT_WARNING, "%s: %d cubemaps, only %d fit the sort key - the rest are ignored\n",
 			filename, tr.numCubemaps, MAX_CUBEMAPS );
@@ -2501,7 +2501,7 @@ static void R_RenderAllCubemaps( void )
 	const uint32_t maxCubemaps = (uint32_t)tr.numCubemaps;
 
 	for ( uint32_t i = 0; i < maxCubemaps; i++ ) {
-		if ( tr.cubemaps[i].prefiltered_image != NULL && tr.cubemaps[i].irradiance_image != NULL )
+		if ( tr.cubemaps[i].prefiltered_image != nullptr && tr.cubemaps[i].irradiance_image != nullptr )
 			continue;
 
 		RE_BeginFrame( STEREO_CENTER );
@@ -2528,7 +2528,7 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 	} else {
 		for ( int i = 0; i < world.numWorldClusters; i++ ) {
 			const shader_t *sh = world.clusters[i].shader;
-			if ( sh == NULL || !sh->isSky || sh->sky == NULL || sh->sky->cube == NULL )
+			if ( sh == nullptr || !sh->isSky || sh->sky == nullptr || sh->sky->cube == nullptr )
 				continue;
 			tr.skyCubeImage = sh->sky->cube;
 			tr.skyCubeIsMap = qtrue;
@@ -2543,7 +2543,7 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 
 	vk_update_sky_cube_descriptor();
 #ifdef VK_CUBEMAP
-	vk_convolve_sky_ibl( tr.skyCubeIsMap ? tr.skyCubeImage : NULL );
+	vk_convolve_sky_ibl( tr.skyCubeIsMap ? tr.skyCubeImage : nullptr );
 #endif
 }
 
@@ -2622,7 +2622,7 @@ static void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int in
 		tr.sunDirection[2] = 0.9f;
 		VectorNormalize( tr.sunDirection );
 		tr.worldMapLoaded = qtrue;
-		tr.world = NULL;
+		tr.world = nullptr;
 		tr.mapLoading = qtrue;
 	}
 

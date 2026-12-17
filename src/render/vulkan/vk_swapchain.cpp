@@ -181,7 +181,7 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
     vk.clearAttachment = qtrue;
 
     // determine present mode and swapchain image count
-    VK_CHECK( vkGetPhysicalDeviceSurfacePresentModesKHR( physical_device, surface, &present_mode_count, NULL ) );
+    VK_CHECK( vkGetPhysicalDeviceSurfacePresentModesKHR( physical_device, surface, &present_mode_count, nullptr ) );
 
     present_modes = (VkPresentModeKHR*)malloc( present_mode_count * sizeof( VkPresentModeKHR ) );
     //present_modes = (VkPresentModeKHR*)R_Z_Malloc(present_mode_count * sizeof(VkPresentModeKHR));
@@ -244,7 +244,7 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 
     // create swap chain
     desc.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.surface = surface;
     desc.minImageCount = image_count;
@@ -263,7 +263,7 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
     }
     desc.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     desc.queueFamilyIndexCount = 0;
-    desc.pQueueFamilyIndices = NULL;
+    desc.pQueueFamilyIndices = nullptr;
     desc.preTransform = surface_caps.currentTransform;
     //desc.compositeAlpha = get_composite_alpha( surface_caps.supportedCompositeAlpha );
     desc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -271,10 +271,10 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
     desc.clipped = VK_TRUE;
     desc.oldSwapchain = VK_NULL_HANDLE;
 
-    VK_CHECK( vkCreateSwapchainKHR( device, &desc, NULL, swapchain ) );
+    VK_CHECK( vkCreateSwapchainKHR( device, &desc, nullptr, swapchain ) );
 
     vk.swapchain_suboptimal = qfalse;
-    VK_CHECK( vkGetSwapchainImagesKHR( vk.device, vk.swapchain, &vk.swapchain_image_count, NULL ) );
+    VK_CHECK( vkGetSwapchainImagesKHR( vk.device, vk.swapchain, &vk.swapchain_image_count, nullptr ) );
     if ( vk.swapchain_image_count > MAX_SWAPCHAIN_IMAGES ) {
         Com_Error( ERR_FATAL, "vkGetSwapchainImagesKHR returned %u images (max %u)",
             vk.swapchain_image_count, (unsigned)MAX_SWAPCHAIN_IMAGES );
@@ -284,7 +284,7 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
     for ( i = 0; i < vk.swapchain_image_count; i++ ) {
 
         view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        view.pNext = NULL;
+        view.pNext = nullptr;
         view.flags = 0;
         view.image = vk.swapchain_images[i];
         view.viewType = VK_IMAGE_VIEW_TYPE_2D;
@@ -299,7 +299,7 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
         view.subresourceRange.baseArrayLayer = 0;
         view.subresourceRange.layerCount = 1;
 
-        VK_CHECK( vkCreateImageView( vk.device, &view, NULL, &vk.swapchain_image_views[i] ) );
+        VK_CHECK( vkCreateImageView( vk.device, &view, nullptr, &vk.swapchain_image_views[i] ) );
 
         VK_SET_OBJECT_NAME( vk.swapchain_images[i], va( "swapchain image %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
         VK_SET_OBJECT_NAME( vk.swapchain_image_views[i], va( "swapchain image %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
@@ -308,9 +308,9 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
 		VkSemaphoreCreateInfo s;
 		s.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-		s.pNext = NULL;
+		s.pNext = nullptr;
 		s.flags = 0;
-		VK_CHECK( vkCreateSemaphore( vk.device, &s, NULL, &vk.swapchain_rendering_finished[i] ) );
+		VK_CHECK( vkCreateSemaphore( vk.device, &s, nullptr, &vk.swapchain_rendering_finished[i] ) );
 		VK_SET_OBJECT_NAME( vk.swapchain_rendering_finished[i], va( "swapchain_rendering_finished semaphore %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );
 	}
 #if 0
@@ -345,12 +345,12 @@ void vk_destroy_swapchain ( void ) {
     // the swapchain owns those.
     for ( i = 0; i < vk.swapchain_image_count; i++ ) {
         if ( vk.swapchain_image_views[i] != VK_NULL_HANDLE ) {
-            vkDestroyImageView( vk.device, vk.swapchain_image_views[i], NULL );
+            vkDestroyImageView( vk.device, vk.swapchain_image_views[i], nullptr );
             vk.swapchain_image_views[i] = VK_NULL_HANDLE;
         }
     }
 
-    vkDestroySwapchainKHR( vk.device, vk.swapchain, NULL );
+    vkDestroySwapchainKHR( vk.device, vk.swapchain, nullptr );
 
     // AND THE SEMAPHORES AFTER IT, WHICH IS THE WHOLE POINT OF SPLITTING THE
     // LOOP. These are the ones vkQueuePresentKHR waits on. A wait handed to the
@@ -368,7 +368,7 @@ void vk_destroy_swapchain ( void ) {
     // order was wrong is not in question, and it costs one loop to have it right.
     for ( i = 0; i < vk.swapchain_image_count; i++ ) {
         if ( vk.swapchain_rendering_finished[i] != VK_NULL_HANDLE ) {
-            vkDestroySemaphore( vk.device, vk.swapchain_rendering_finished[i], NULL );
+            vkDestroySemaphore( vk.device, vk.swapchain_rendering_finished[i], nullptr );
             vk.swapchain_rendering_finished[i] = VK_NULL_HANDLE;
         }
     }

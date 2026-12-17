@@ -71,12 +71,12 @@ void *R_ImageAllocPixels( size_t bytes )
 	byte	*block;
 
 	if ( bytes == 0 || bytes > 0x7fffffffull ) {
-		return NULL;
+		return nullptr;
 	}
 
 	block = (byte *)malloc( bytes + DF3_PIXEL_PREFIX );
-	if ( block == NULL ) {
-		return NULL;
+	if ( block == nullptr ) {
+		return nullptr;
 	}
 
 	*(long long *)block = (long long)bytes;
@@ -91,7 +91,7 @@ void R_ImageFreePixels( void *p )
 {
 	byte	*block;
 
-	if ( p == NULL ) {
+	if ( p == nullptr ) {
 		return;
 	}
 
@@ -151,7 +151,7 @@ void R_ImageDecodeSinkEnd( void )
 		DF3_SinkAdd( &tr_sink, PRINT_ALL, note );
 	}
 
-	tr_sink.buf = NULL;
+	tr_sink.buf = nullptr;
 	tr_sink.size = 0;
 	tr_sink.used = 0;
 	tr_sink.dropped = 0;
@@ -166,7 +166,7 @@ void QDECL R_ImageDecodePrintf( int level, const char *fmt, ... )
 	Q_vsnprintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
-	if ( tr_sink.buf == NULL ) {
+	if ( tr_sink.buf == nullptr ) {
 		CL_RefPrintf( level, "%s", text );
 		return;
 	}
@@ -180,7 +180,7 @@ void R_ImageDecodeSinkReplay( const char *buf )
 	int			level = PRINT_ALL;
 	const char	*text = DF3_SinkFirst( buf, &level, &next );
 
-	while ( text != NULL ) {
+	while ( text != nullptr ) {
 		CL_RefPrintf( level, "%s", text );
 		text = DF3_SinkFirst( next, &level, &next );
 	}

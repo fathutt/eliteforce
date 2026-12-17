@@ -314,12 +314,12 @@ static inline void SunShadowFit( const float corners[8][3], const float sunDir[3
 	SunShadowOrtho( radius, radius, 0.0f, 2.0f * radius + depthPad, reversed,
 		projectionMatrix );
 
-	if ( outCentre != 0 ) {
+	if ( outCentre != nullptr ) {
 		outCentre[0] = centre[0];
 		outCentre[1] = centre[1];
 		outCentre[2] = centre[2];
 	}
-	if ( outRadius != 0 ) {
+	if ( outRadius != nullptr ) {
 		*outRadius = radius;
 	}
 }

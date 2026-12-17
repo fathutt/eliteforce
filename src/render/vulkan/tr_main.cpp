@@ -1297,8 +1297,8 @@ static QINLINE void R_Radix(int byte, int size, drawSurf_t *source, drawSurf_t *
 	int           count[256] = { 0 };
 	int           index[256];
 	int           i;
-	unsigned char *sortKey = NULL;
-	unsigned char *end = NULL;
+	unsigned char *sortKey = nullptr;
+	unsigned char *end = nullptr;
 
 	sortKey = ((unsigned char*)&source[0].sort) + byte;
 	end = sortKey + (size * sizeof(drawSurf_t));
@@ -1343,14 +1343,14 @@ static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t
 	litSurf_t *litsurf;
 
 	if (tr.refdef.numLitSurfs >= ARRAY_LEN(backEndData->litSurfs))
-		return NULL;
+		return nullptr;
 
 	litsurf = &tr.refdef.litSurfs[tr.refdef.numLitSurfs++];
 
 	litsurf->sort = R_CreateSortKey( entityNum, shader->sortedIndex, 0, 0 );
 	litsurf->surface = surface;
 	litsurf->fogIndex = fogIndex;
-	litsurf->next = NULL;
+	litsurf->next = nullptr;
 	litsurf->faceMask = 0x3Fu;
 
 	return litsurf;
@@ -1374,7 +1374,7 @@ void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, i
 
 	litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
 
-	if ( litsurf == NULL )
+	if ( litsurf == nullptr )
 		return;
 
 	litsurf->faceMask = faceMask;

@@ -73,10 +73,10 @@ static sdfFont_t *SDF_GetFont( int handle )
 	const int index = ( handle & SET_MASK ) - 1;
 
 	if ( index < 0 || index >= numSdfFonts ) {
-		return NULL;
+		return nullptr;
 	}
 	if ( sdfFonts[index].numGlyphs == 0 ) {
-		return NULL;
+		return nullptr;
 	}
 	return &sdfFonts[index];
 }
@@ -253,7 +253,7 @@ SDF_Load
 */
 static qboolean SDF_Load( sdfFont_t *font, const char *name )
 {
-	void *buffer = NULL;
+	void *buffer = nullptr;
 	const long length = FS_ReadFile( va( "fonts/%s.dffont", name ), &buffer );
 
 	if ( length <= 0 || !buffer ) {
@@ -264,7 +264,7 @@ static qboolean SDF_Load( sdfFont_t *font, const char *name )
 	}
 
 	df3FontHeader_t header;
-	const df3FontGlyph_t *glyphs = NULL;
+	const df3FontGlyph_t *glyphs = nullptr;
 	char err[192];
 	if ( !DF3_ValidateDffont( buffer, (size_t)length, &header, &glyphs, err, sizeof( err ) ) ) {
 		CL_RefPrintf( PRINT_WARNING, "font %s: %s\n", name, err );
@@ -290,7 +290,7 @@ static qboolean SDF_Load( sdfFont_t *font, const char *name )
 	// What an unknown code point draws as. A full stop, which is what the old
 	// code fell back to, and which is at least visible - a missing glyph that
 	// draws nothing looks like a bug in the string rather than in the font.
-	font->missing = NULL;
+	font->missing = nullptr;
 	font->missing = SDF_FindGlyph( font, '.' );
 
 	// With the extension, deliberately. Without it the image loader tries jpg,
@@ -716,7 +716,7 @@ void RE_Font_DrawString( int ox, int oy, const char *psText, const float *rgba,
 		}
 	}
 
-	RE_SetColor( NULL );
+	RE_SetColor( nullptr );
 }
 
 /*

@@ -29,7 +29,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // tr_shader.c -- this file deals with the parsing and definition of shaders
 
-static char *s_shaderText = NULL;
+static char *s_shaderText = nullptr;
 
 // the shader is parsed into these global variables, then copied into
 // dynamically allocated memory if it is valid.
@@ -49,7 +49,7 @@ static	texModInfo_t	texMods[MAX_SHADER_STAGES][TR_MAX_TEXMODS];
 static	shader_t* hashTable[FILE_HASH_SIZE];
 
 #define MAX_SHADERTEXT_HASH		2048
-static const char **shaderTextHashTable[MAX_SHADERTEXT_HASH] = { 0 };
+static const char **shaderTextHashTable[MAX_SHADERTEXT_HASH] = { nullptr };
 
 const int lightmapsNone[MAXLIGHTMAPS] =
 {
@@ -150,7 +150,7 @@ qboolean ShaderHashTableExists( void )
 void KillTheShaderHashTable( void )
 {
 	memset(shaderTextHashTable, 0, sizeof(shaderTextHashTable));
-	s_shaderText = NULL;
+	s_shaderText = nullptr;
 }
 
 /*
@@ -1519,7 +1519,7 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 			handle = R_PlayCinematic(token, 0, 0, 256, 256, (CIN_loop | CIN_silent | CIN_shader));
 			if (handle != -1) {
 				if (!tr.scratchImage[handle]) {
-					tr.scratchImage[handle] = R_CreateImage(va("*scratch%i", handle), NULL, 256, 256, 
+					tr.scratchImage[handle] = R_CreateImage(va("*scratch%i", handle), nullptr, 256, 256, 
 						IMGFLAG_CLAMPTOEDGE | IMGFLAG_RGB | IMGFLAG_NOSCALE | IMGFLAG_NO_COMPRESSION, 0, 0);
 				}
 
@@ -2453,7 +2453,7 @@ static void ParseSkyParms( const char **text ) {
 // nothing the sky draws the way it always did.
 static void ParseSkyCubemap( const char *outerbox )
 {
-	if ( !shader.isSky || shader.sky == NULL || outerbox == NULL || outerbox[0] == '\0' ) {
+	if ( !shader.isSky || shader.sky == nullptr || outerbox == nullptr || outerbox[0] == '\0' ) {
 		return;
 	}
 
@@ -2492,7 +2492,7 @@ static void ParseBackdropCube( const char **text )
 
 	shader.backdropCube = R_BuildBackdropCubemap( token );
 
-	if ( shader.backdropCube == NULL ) {
+	if ( shader.backdropCube == nullptr ) {
 		CL_RefPrintf( PRINT_DEVELOPER,
 			"df3BackdropCube %s: no cube, '%s' draws as it did\n",
 			token, shader.name );
@@ -2609,7 +2609,7 @@ static const char *FindShaderInShaderText( const char *shadername ) {
 		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 /*
@@ -2625,7 +2625,7 @@ shader_t *R_FindShaderByName( const char *name ) {
 	int			hash;
 	shader_t	*sh;
 
-	if ((name == NULL) || (name[0] == 0)) {
+	if ((name == nullptr) || (name[0] == 0)) {
 		return tr.defaultShader;
 	}
 
@@ -2684,22 +2684,22 @@ void R_RemapShader( const char *shaderName, const char *newShaderName, const cha
 	qhandle_t	h;
 
 	sh = R_FindShaderByName( shaderName );
-	if (sh == NULL || sh == tr.defaultShader) {
+	if (sh == nullptr || sh == tr.defaultShader) {
 		h = RE_RegisterShaderLightMap(shaderName, lightmapsNone, stylesDefault);
 		sh = R_GetShaderByHandle(h);
 	}
-	if (sh == NULL || sh == tr.defaultShader) {
+	if (sh == nullptr || sh == tr.defaultShader) {
 		CL_RefPrintf( PRINT_WARNING, "WARNING: RE_RemapShader: shader %s not found\n", shaderName );
 		return;
 	}
 
 	sh2 = R_FindShaderByName( newShaderName );
-	if (sh2 == NULL || sh2 == tr.defaultShader) {
+	if (sh2 == nullptr || sh2 == tr.defaultShader) {
 		h = RE_RegisterShaderLightMap(newShaderName, lightmapsNone, stylesDefault);
 		sh2 = R_GetShaderByHandle(h);
 	}
 
-	if (sh2 == NULL || sh2 == tr.defaultShader) {
+	if (sh2 == nullptr || sh2 == tr.defaultShader) {
 		CL_RefPrintf( PRINT_WARNING, "WARNING: RE_RemapShader: new shader %s not found\n", newShaderName );
 		return;
 	}
@@ -2720,7 +2720,7 @@ void R_RemapShader( const char *shaderName, const char *newShaderName, const cha
 			}
 			else
 			{
-				sh->remappedShader = NULL;
+				sh->remappedShader = nullptr;
 			}
 		}
 		sh = sh->next;
@@ -3186,7 +3186,7 @@ static qboolean ParseShader( const char **text )
 
 static bool DfmReadFromVfs( const std::string &path, std::string &outText, std::string &err )
 {
-	void *buf = NULL;
+	void *buf = nullptr;
 	const long len = FS_ReadFile( path.c_str(), &buf );
 	if ( len <= 0 || !buf ) {
 		if ( buf ) {
@@ -3306,7 +3306,7 @@ static qboolean ApplyStageDef( shaderStage_t *stage, const df3::dfm::StageDef &s
 			const int handle = R_PlayCinematic( sd.mapName.c_str(), 0, 0, 256, 256, ( CIN_loop | CIN_silent | CIN_shader ) );
 			if ( handle != -1 ) {
 				if ( !tr.scratchImage[handle] ) {
-					tr.scratchImage[handle] = R_CreateImage( va( "*scratch%i", handle ), NULL, 256, 256,
+					tr.scratchImage[handle] = R_CreateImage( va( "*scratch%i", handle ), nullptr, 256, 256,
 						IMGFLAG_CLAMPTOEDGE | IMGFLAG_RGB | IMGFLAG_NOSCALE | IMGFLAG_NO_COMPRESSION, 0, 0 );
 				}
 				stage->bundle[0].isVideoMap = qtrue;
@@ -3966,7 +3966,7 @@ static void R_VerifyShaderTextHash( void )
 	const char	*token;
 	int			hash, i, names = 0;
 
-	if ( p == NULL ) {
+	if ( p == nullptr ) {
 		return;
 	}
 
@@ -4055,7 +4055,7 @@ static void ScanAndLoadShaderFiles( void )
 		size = 0;
 		for (i = 0; i < MAX_SHADERTEXT_HASH; i++) {
 			shaderTextHashTable[i] = (const char **)R_Hunk_Alloc(sizeof(char *), h_low);
-			shaderTextHashTable[i][0] = NULL;
+			shaderTextHashTable[i][0] = nullptr;
 		}
 		return;
 	}
@@ -4085,7 +4085,7 @@ static void ScanAndLoadShaderFiles( void )
 				Q_strncpyz(ext, ".mtr", sizeof(filename) - (ext - filename));
 			}
 
-			if ( FS_ReadFile( filename, NULL ) <= 0 )
+			if ( FS_ReadFile( filename, nullptr ) <= 0 )
 			{
 				Com_sprintf( filename, sizeof( filename ), "shaders/%s", shaderFiles[i] );
 			}
@@ -4134,7 +4134,7 @@ static void ScanAndLoadShaderFiles( void )
 				}
 				vk_debug(".\n");
 				FS_FreeFile(buffers[i]);
-				buffers[i] = NULL;
+				buffers[i] = nullptr;
 				break;
 			}
 
@@ -4143,7 +4143,7 @@ static void ScanAndLoadShaderFiles( void )
 				CL_RefPrintf( PRINT_WARNING, "WARNING: Ignoring shader file %s. Shader \"%s\" on line %d missing closing brace.\n",
 					filename, shaderName, shaderLine);
 				FS_FreeFile(buffers[i]);
-				buffers[i] = NULL;
+				buffers[i] = nullptr;
 				break;
 			}
 		}
@@ -4328,7 +4328,7 @@ static inline const int *R_FindLightmaps( const int *lightmapIndexes )
 	// do the lightmaps exist?
 	for ( int i = 0; i < MAXLIGHTMAPS; i++ )
 	{
-		if ( lightmapIndexes[i] >= tr.numLightmaps || tr.lightmaps[lightmapIndexes[i]] == NULL )
+		if ( lightmapIndexes[i] >= tr.numLightmaps || tr.lightmaps[lightmapIndexes[i]] == nullptr )
 			return lightmapsVertex;
 	}
 
@@ -4604,9 +4604,9 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 	{
 		const std::string dfmPath = df3::dfm::MaterialPath( strippedName );
 		if ( !dfmPath.empty() ) {
-			void *dfmBuf = NULL;
+			void *dfmBuf = nullptr;
 			const long dfmLen = FS_ReadFile( dfmPath.c_str(), &dfmBuf );
-			if ( dfmLen > 0 && dfmBuf != NULL ) {
+			if ( dfmLen > 0 && dfmBuf != nullptr ) {
 				const std::string dfmText( static_cast<const char *>( dfmBuf ), static_cast<size_t>( dfmLen ) );
 				FS_FreeFile( dfmBuf );
 
@@ -4655,7 +4655,7 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 				}
 				return sh;
 			}
-			if ( dfmBuf != NULL ) {
+			if ( dfmBuf != nullptr ) {
 				FS_FreeFile( dfmBuf );
 			}
 		}
@@ -5379,7 +5379,7 @@ static void VertexLightingCollapse( void )
 
 static qboolean EqualACgen( const shaderStage_t *st1, const shaderStage_t *st2 )
 {
-	if (st1 == NULL || st2 == NULL) {
+	if (st1 == nullptr || st2 == nullptr) {
 		return qfalse;
 	}
 
@@ -5392,7 +5392,7 @@ static qboolean EqualACgen( const shaderStage_t *st1, const shaderStage_t *st2 )
 
 static qboolean EqualRGBgen( const shaderStage_t *st1, const shaderStage_t *st2 )
 {
-	if (st1 == NULL || st2 == NULL) {
+	if (st1 == nullptr || st2 == nullptr) {
 		return qfalse;
 	}
 
@@ -5439,7 +5439,7 @@ static qboolean EqualTCgen( int bundle, const shaderStage_t *st1, const shaderSt
 	const texModInfo_t* tm1, * tm2;
 	int tm;
 
-	if (st1 == NULL || st2 == NULL)
+	if (st1 == nullptr || st2 == nullptr)
 		return qfalse;
 
 	if (st1->active != st2->active)
@@ -5619,7 +5619,7 @@ static void ComputeStageIteratorFunc( void )
 	// AFTER the sky and not before it: a material that says both is a material
 	// that means the sky, because skyParms already answers "what colour is this
 	// direction" and answering it twice would draw the box over the sky.
-	else if (shader.backdropCube != NULL)
+	else if (shader.backdropCube != nullptr)
 	{
 		shader.optimalStageIteratorFunc = RB_StageIteratorBackdrop;
 	}
@@ -6282,9 +6282,9 @@ static void RequireBothMaterialMaps( shaderStage_t *pStage )
 		"required, the stage uses neither\n", shader.name,
 		hasNormal ? "normal" : "physical", hasNormal ? "physical" : "normal" );
 
-	pStage->normalMap = NULL;
+	pStage->normalMap = nullptr;
 	pStage->normalMapType = PHYS_NONE;
-	pStage->physicalMap = NULL;
+	pStage->physicalMap = nullptr;
 	pStage->physicalMapType = PHYS_NONE;
 	pStage->vk_pbr_flags &= ~( PBR_HAS_NORMALMAP | PBR_HAS_PHYSICALMAP );
 	halfMaterials++;
@@ -6458,7 +6458,7 @@ static void TrimRedundantStageWork( void )
 		if (!stages[i + 1].active)
 			break;
 		for (n = 0; n < NUM_TEXTURE_BUNDLES; n++) {
-			if (stages[i].bundle[n].image[0] != NULL) {
+			if (stages[i].bundle[n].image[0] != nullptr) {
 				lastStage[n] = &stages[i];
 			}
 			// collapsed multi-stage shaders during glow pass: 
@@ -6891,7 +6891,7 @@ shader_t *GeneratePermanentShader( void )
 				}
 			} 
 			else {
-				newShader->stages[i]->bundle[b].texMods = 0;	//clear the globabl ptr jic
+				newShader->stages[i]->bundle[b].texMods = nullptr;	//clear the globabl ptr jic
 			}
 		}
 	}
@@ -6936,7 +6936,7 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath )
 	// Reset missing-image cache in case the updated .dfm references a newly added texture.
 	R_ForgetMissingImages();
 
-	void *dfmBuf = NULL;
+	void *dfmBuf = nullptr;
 	const long dfmLen = FS_ReadFile( canonicalPath.c_str(), &dfmBuf );
 	if ( dfmLen <= 0 || !dfmBuf ) {
 		if ( dfmBuf ) {
@@ -7031,7 +7031,7 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath )
 		}
 
 		for ( int s = 0; s < MAX_SHADER_STAGES; ++s ) {
-			target->stages[s] = NULL;
+			target->stages[s] = nullptr;
 		}
 		for ( int s = 0; s < target->numUnfoggedPasses; ++s ) {
 			if ( !stages[s].active ) {
@@ -7049,7 +7049,7 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath )
 						Com_Memcpy( target->stages[s]->bundle[b].texMods, stages[s].bundle[b].texMods, sz );
 					}
 				} else {
-					target->stages[s]->bundle[b].texMods = NULL;
+					target->stages[s]->bundle[b].texMods = nullptr;
 				}
 			}
 		}

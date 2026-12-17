@@ -187,7 +187,7 @@ void R_MipMap( byte *out, byte *in, int width, int height ) {
     int		i, j;
     int		row;
 
-    if (in == NULL)
+    if (in == nullptr)
         return;
 
     if (!r_simpleMipMaps->integer) {

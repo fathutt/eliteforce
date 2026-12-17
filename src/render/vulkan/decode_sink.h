@@ -48,7 +48,7 @@ static inline void DF3_SinkBegin( df3DecodeSink_t *s, char *buf, int size )
 	s->used = 0;
 	s->dropped = 0;
 
-	if ( buf != NULL && size > 0 ) {
+	if ( buf != nullptr && size > 0 ) {
 		buf[0] = '\0';
 	}
 }
@@ -59,7 +59,7 @@ static inline int DF3_SinkAdd( df3DecodeSink_t *s, int level, const char *text )
 {
 	int	len;
 
-	if ( s->buf == NULL || text == NULL || level < 0 || level > 254 ) {
+	if ( s->buf == nullptr || text == nullptr || level < 0 || level > 254 ) {
 		s->dropped++;
 		return 0;
 	}
@@ -109,9 +109,9 @@ static inline const char *DF3_SinkFirst( const char *p, int *level, const char *
 {
 	const char	*text;
 
-	if ( p == NULL || *p == '\0' ) {
-		*next = NULL;
-		return NULL;
+	if ( p == nullptr || *p == '\0' ) {
+		*next = nullptr;
+		return nullptr;
 	}
 
 	*level = (int)(unsigned char)*p - 1;

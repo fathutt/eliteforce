@@ -27,11 +27,11 @@ void vk_create_command_pool( void )
 {
     VkCommandPoolCreateInfo desc;
     desc.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     desc.queueFamilyIndex = vk.queue_family_index;
 
-    VK_CHECK( vkCreateCommandPool( vk.device, &desc, NULL, &vk.command_pool ) );
+    VK_CHECK( vkCreateCommandPool( vk.device, &desc, nullptr, &vk.command_pool ) );
     VK_SET_OBJECT_NAME( vk.command_pool, "command pool", VK_DEBUG_REPORT_OBJECT_TYPE_COMMAND_POOL_EXT );
 
     vk_debug("Create command pool: vk.command_pool \n");
@@ -44,7 +44,7 @@ void vk_create_command_buffer( void )
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
         VkCommandBufferAllocateInfo alloc_info;
         alloc_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        alloc_info.pNext = NULL;
+        alloc_info.pNext = nullptr;
         alloc_info.commandPool = vk.command_pool;
         alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         alloc_info.commandBufferCount = 1;
@@ -59,7 +59,7 @@ void vk_create_command_buffer( void )
 		VkCommandBufferAllocateInfo alloc_info;
 
 		alloc_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-		alloc_info.pNext = NULL;
+		alloc_info.pNext = nullptr;
 		alloc_info.commandPool = vk.command_pool;
 		alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
 		alloc_info.commandBufferCount = 1;
@@ -79,16 +79,16 @@ VkCommandBuffer vk_begin_command_buffer( void )
     VkCommandBuffer command_buffer;
 
     alloc_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    alloc_info.pNext = NULL;
+    alloc_info.pNext = nullptr;
     alloc_info.commandPool = vk.command_pool;
     alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     alloc_info.commandBufferCount = 1;
     VK_CHECK(vkAllocateCommandBuffers(vk.device, &alloc_info, &command_buffer));
 
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin_info.pNext = NULL;
+    begin_info.pNext = nullptr;
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    begin_info.pInheritanceInfo = NULL;
+    begin_info.pInheritanceInfo = nullptr;
     VK_CHECK(vkBeginCommandBuffer(command_buffer, &begin_info));
 
     return command_buffer;
@@ -127,7 +127,7 @@ void vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location
 	// which also waited for whatever else the queue held (RG-07). Still a CPU
 	// wait: not waiting at all is RG-08, and it needs the callers to stop
 	// assuming the work is done when this returns.
-	const uint64_t value = vk_queue_submit( command_buffer, NULL, NULL, 0, NULL, 0,
+	const uint64_t value = vk_queue_submit( command_buffer, nullptr, nullptr, 0, nullptr, 0,
 		vk.timelineValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
 	vk.uploadValue = value;
 

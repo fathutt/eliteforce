@@ -124,7 +124,7 @@ void RB_AddQuadStamp2( float x, float y, float w, float h, float s1, float t1, f
 	tess.texCoords[0][numVerts + 3][0] = s1;
 	tess.texCoords[0][numVerts + 3][1] = t2;
 
-	byteAlias_t *baDest = NULL, *baSource = (byteAlias_t *)color;
+	byteAlias_t *baDest = nullptr, *baSource = (byteAlias_t *)color;
 	baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 0]; baDest->ui = baSource->ui;
 	baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 1]; baDest->ui = baSource->ui;
 	baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 2]; baDest->ui = baSource->ui;
@@ -200,7 +200,7 @@ void RB_AddQuadStampExt( const vec3_t origin, const vec3_t left, const vec3_t up
 	tess.texCoords[0][numVerts + 3][1] = tess.texCoords[1][numVerts + 3][1] = t2;
 
 	// should this be identity and let the shader specify from entity?
-	byteAlias_t *baDest = NULL, *baSource = (byteAlias_t *)color;
+	byteAlias_t *baDest = nullptr, *baSource = (byteAlias_t *)color;
 	baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 0]; baDest->ui = baSource->ui;
 	baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 1]; baDest->ui = baSource->ui;
 	baDest = (byteAlias_t *)&tess.vertexColors[numVerts + 2]; baDest->ui = baSource->ui;
@@ -512,7 +512,7 @@ static void RB_SurfaceSaber()
 
 	vk_bind_pipeline( vk.std_pipeline.saber_pipeline );
 	vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
-	vk_update_mvp( NULL );
+	vk_update_mvp( nullptr );
 	vk_bind_index();
 	vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
 	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );

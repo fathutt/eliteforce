@@ -38,7 +38,7 @@ CQuickSpriteSystem SQuickSprite;
 
 CQuickSpriteSystem::CQuickSpriteSystem() :
 	vk_pipeline(0),
-	mTexBundle(NULL),
+	mTexBundle(nullptr),
 	mFogIndex(-1),
 	mUseFog(qfalse)
 {

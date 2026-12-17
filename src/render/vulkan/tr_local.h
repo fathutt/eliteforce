@@ -168,9 +168,9 @@ typedef enum {
 #define GL_COMPRESSED_RGB_S3TC_DXT1_EXT		0x83F0
 #define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT	0x83F3
 
-typedef void GLvoid;
-typedef int GLsizei;
-typedef unsigned int glIndex_t;
+using GLvoid = void;
+using GLsizei = int;
+using glIndex_t = unsigned int;
 
 #define LL(x) x=LittleLong(x)
 
@@ -1721,7 +1721,7 @@ typedef struct backEndState_s {
 	int sunCascadeCount;
 } backEndState_t;
 
-typedef struct drawSurfsCommand_s drawSurfsCommand_t;
+using drawSurfsCommand_t = struct drawSurfsCommand_s;
 
 typedef struct convolveCubemapCommand_s {
 	int			commandId;
@@ -2466,7 +2466,7 @@ struct shaderCommands_s
 #ifdef _MSC_VER
 	typedef __declspec(align(16)) shaderCommands_s	shaderCommands_t;
 #else
-	typedef struct shaderCommands_s  shaderCommands_t;
+	using shaderCommands_t = struct shaderCommands_s;
 #endif
 
 extern	shaderCommands_t	tess;

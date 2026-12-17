@@ -205,9 +205,9 @@ static uint32_t R_SkyHorizonPipeline( void )
 
 static void DrawSkyHorizonRings( void )
 {
-	const dfwHorizonRing_t *rings = NULL;
+	const dfwHorizonRing_t *rings = nullptr;
 	const uint32_t ringCount = R_DfwGetHorizonRings( tr.world, &rings );
-	if ( ringCount == 0 || rings == NULL ) {
+	if ( ringCount == 0 || rings == nullptr ) {
 		return;
 	}
 
@@ -262,14 +262,14 @@ static void DrawSkyHorizonRings( void )
 	// Rings are pre-sorted back-to-front by radius descending at map load.
 	for ( uint32_t i = 0; i < ringCount; ++i ) {
 		const dfwHorizonRing_t &ring = rings[i];
-		if ( ring.texture == NULL || ring.radius <= 0.0f ) {
+		if ( ring.texture == nullptr || ring.radius <= 0.0f ) {
 			continue;
 		}
 
 		vk_select_texture( 0 );
 		vk_bind( ring.texture );
 		vk_select_texture( 1 );
-		vk_bind( ring.emissive != NULL ? ring.emissive : tr.blackImage );
+		vk_bind( ring.emissive != nullptr ? ring.emissive : tr.blackImage );
 		vk_select_texture( 0 );
 
 		vkUniformGlobal_t hGlobal;
@@ -294,7 +294,7 @@ static void DrawSkyHorizonRings( void )
 		hGlobal.skyHorizonParams[0] = ring.heightOffset;
 		hGlobal.skyHorizonParams[1] = bandHeight;
 		hGlobal.skyHorizonParams[2] = ring.fogDensityScale;
-		hGlobal.skyHorizonParams[3] = ( ring.emissive != NULL ) ? 1.0f : 0.0f;
+		hGlobal.skyHorizonParams[3] = ( ring.emissive != nullptr ) ? 1.0f : 0.0f;
 
 		hGlobal.skyHorizonFog[0] = dfwHorizon[0];
 		hGlobal.skyHorizonFog[1] = dfwHorizon[1];
@@ -330,7 +330,7 @@ vertex/index buffers, 0 ClipSkyPolygon calls, 1 draw call per view).
 */
 static void DrawSkyFullscreen( image_t *cube )
 {
-	if ( cube == NULL ) {
+	if ( cube == nullptr ) {
 		return;
 	}
 
@@ -549,7 +549,7 @@ void RB_DrawSun( float scale, shader_t *shader ) {
 	if ( !backEnd.skyRenderedThisView )
 		return;
 
-	vk_update_mvp( NULL );
+	vk_update_mvp( nullptr );
 
 	dist = backEnd.viewParms.zFar / 1.75;		// div sqrt(3)
 	size = dist * scale;
@@ -608,24 +608,24 @@ image_t *R_BuildSkyCubemap( const char *baseName )
 {
 	static const char *suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
 
-	byte	*pics[6] = { NULL };
+	byte	*pics[6] = { nullptr };
 	int		widths[6] = { 0 }, heights[6] = { 0 }, present[6] = { 0 };
 	char	pathname[MAX_QPATH];
 	char	err[128] = "";
 	int		i, size = 0, face, x, y;
 	byte	*faceData;
-	image_t	*cube = NULL;
+	image_t	*cube = nullptr;
 
-	if ( baseName == NULL || baseName[0] == '\0' ) {
+	if ( baseName == nullptr || baseName[0] == '\0' ) {
 		CL_RefPrintf( PRINT_WARNING, "SKY-01: R_BuildSkyCubemap called with empty baseName\n" );
-		return NULL;
+		return nullptr;
 	}
 
 	int numPresent = 0;
 	for ( i = 0; i < 6; i++ ) {
 		Com_sprintf( pathname, sizeof( pathname ), "%s_%s", baseName, suf[i] );
 		R_LoadImage( pathname, &pics[i], &widths[i], &heights[i] );
-		present[i] = ( pics[i] != NULL ) ? 1 : 0;
+		present[i] = ( pics[i] != nullptr ) ? 1 : 0;
 		numPresent += present[i];
 	}
 
@@ -636,9 +636,9 @@ image_t *R_BuildSkyCubemap( const char *baseName )
 
 	if ( !SkyValidateCubemapFaces( widths, heights, present, &size, err, sizeof( err ) ) ) {
 		for ( i = 0; i < 6; i++ ) {
-			if ( pics[i] != NULL ) {
+			if ( pics[i] != nullptr ) {
 				R_ImageFreePixels( pics[i] );
-				pics[i] = NULL;
+				pics[i] = nullptr;
 			}
 		}
 		Com_Error( ERR_DROP, "SKY-01: sky cubemap '%s' invalid: %s", baseName, err );
@@ -665,11 +665,11 @@ image_t *R_BuildSkyCubemap( const char *baseName )
 	// about a cubemap makes it linear data. The decode is free - it happens in
 	// the texture unit on every fetch - and it is the reason the sky read
 	// brighter and flatter than the geometry standing in front of it.
-	cube = R_CreateImage( va( "*skycube_%s", baseName ), NULL, size, size,
+	cube = R_CreateImage( va( "*skycube_%s", baseName ), nullptr, size, size,
 		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
 		VK_FORMAT_R8G8B8A8_SRGB, 0 );
 
-	if ( cube == NULL ) {
+	if ( cube == nullptr ) {
 		goto done;
 	}
 
@@ -737,12 +737,12 @@ image_t *R_BuildSkyCubemap( const char *baseName )
 
 done:
 	for ( i = 0; i < 6; i++ ) {
-		if ( pics[i] != NULL ) {
+		if ( pics[i] != nullptr ) {
 			R_ImageFreePixels( pics[i] );
 		}
 	}
 
-	if ( cube != NULL ) {
+	if ( cube != nullptr ) {
 		CL_RefPrintf( PRINT_DEVELOPER, "sky cubemap %s: %d x %d per face\n",
 			baseName, size, size );
 	}
@@ -752,7 +752,7 @@ done:
 
 void R_SkyBuildCubemap( struct shader_s *sh, const char *baseName )
 {
-	if ( sh == NULL || sh->sky == NULL ) {
+	if ( sh == nullptr || sh->sky == nullptr ) {
 		return;
 	}
 
@@ -771,12 +771,12 @@ image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
 	const float horizon[3], const float sunDir[3], const float sunColor[3] )
 {
 	constexpr int kSize = 256;
-	image_t *cube = R_CreateImage( name, NULL, kSize, kSize,
+	image_t *cube = R_CreateImage( name, nullptr, kSize, kSize,
 		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
 		VK_FORMAT_R16G16B16A16_SFLOAT, 0 );
-	if ( cube == NULL ) {
+	if ( cube == nullptr ) {
 		CL_RefPrintf( PRINT_WARNING, "SKY-09: failed to allocate gradient sky cubemap '%s'\n", name );
-		return NULL;
+		return nullptr;
 	}
 
 	cube->width = cube->uploadWidth = kSize;
@@ -826,8 +826,8 @@ first place.
 */
 image_t *R_BuildBackdropCubemap( const char *baseName )
 {
-	if ( baseName == NULL || baseName[0] == '\0' ) {
-		return NULL;
+	if ( baseName == nullptr || baseName[0] == '\0' ) {
+		return nullptr;
 	}
 
 	return R_BuildSkyCubemap( baseName );
@@ -928,7 +928,7 @@ void RB_StageIteratorBackdrop( void )
 {
 	int i;
 
-	if ( tess.shader->backdropCube == NULL || !tess.numIndexes ) {
+	if ( tess.shader->backdropCube == nullptr || !tess.numIndexes ) {
 		return;
 	}
 
@@ -1077,10 +1077,10 @@ void RB_StageIteratorSky( void )
 
 	{
 		image_t *skyCube = R_DfwGetSkyCube( tr.world );
-		if ( skyCube == NULL && tess.shader->sky != NULL ) {
+		if ( skyCube == nullptr && tess.shader->sky != nullptr ) {
 			skyCube = tess.shader->sky->cube;
 		}
-		if ( skyCube != NULL && !backEnd.skyRenderedThisView ) {
+		if ( skyCube != nullptr && !backEnd.skyRenderedThisView ) {
 			DrawSkyFullscreen( skyCube );
 			DrawSkyHorizonRings();
 		}

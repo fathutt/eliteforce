@@ -38,7 +38,7 @@ static void vk_open_shader_pak( void )
 	}
 
 	const long size = FS_ReadFile( "shaders.pak", &s_pakData );
-	if ( s_pakData == NULL || size <= 0 ) {
+	if ( s_pakData == nullptr || size <= 0 ) {
 		Com_Error( ERR_FATAL, "Vulkan: shaders.pak is missing. It is produced by the build; "
 			"see tools/shadergen/shadergen.py" );
 		return;
@@ -47,7 +47,7 @@ static void vk_open_shader_pak( void )
 	char err[192];
 	if ( !s_pak.open( s_pakData, (size_t)size, err, sizeof( err ) ) ) {
 		FS_FreeFile( s_pakData );
-		s_pakData = NULL;
+		s_pakData = nullptr;
 		Com_Error( ERR_FATAL, "Vulkan: %s", err[0] ? err : "shaders.pak is corrupt" );
 	}
 }
@@ -55,9 +55,9 @@ static void vk_open_shader_pak( void )
 static void vk_close_shader_pak( void )
 {
 	s_pak.close();
-	if ( s_pakData != NULL ) {
+	if ( s_pakData != nullptr ) {
 		FS_FreeFile( s_pakData );
-		s_pakData = NULL;
+		s_pakData = nullptr;
 	}
 }
 
@@ -66,7 +66,7 @@ static bool vk_try_create_module( const ShaderPak &pak, const char *name, bool f
 	size_t size = 0;
 	const uint32_t *code = pak.find( name, &size );
 
-	if ( code == NULL ) {
+	if ( code == nullptr ) {
 		if ( fatalOnError ) {
 			Com_Error( ERR_FATAL, "Vulkan: shader variant '%s' is not in shaders.pak", name );
 		} else {
@@ -78,13 +78,13 @@ static bool vk_try_create_module( const ShaderPak &pak, const char *name, bool f
 
 	VkShaderModuleCreateInfo desc;
 	desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-	desc.pNext = NULL;
+	desc.pNext = nullptr;
 	desc.flags = 0;
 	desc.codeSize = size;
 	desc.pCode = code;
 
 	VkShaderModule module = VK_NULL_HANDLE;
-	const VkResult res = vkCreateShaderModule( vk.device, &desc, NULL, &module );
+	const VkResult res = vkCreateShaderModule( vk.device, &desc, nullptr, &module );
 	if ( res != VK_SUCCESS ) {
 		if ( fatalOnError ) {
 			vk_check_result( res, "vkCreateShaderModule", __FILE__, __LINE__ );
@@ -195,7 +195,7 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 static void destroy_if_valid( VkShaderModule &m )
 {
 	if ( m != VK_NULL_HANDLE ) {
-		vkDestroyShaderModule( vk.device, m, NULL );
+		vkDestroyShaderModule( vk.device, m, nullptr );
 		m = VK_NULL_HANDLE;
 	}
 }
@@ -328,10 +328,10 @@ qboolean RE_ReloadShaderPak( void )
 		return qfalse;
 	}
 
-	void *rawPak = NULL;
+	void *rawPak = nullptr;
 	const long size = FS_ReadFile( "shaders.pak", &rawPak );
-	if ( rawPak == NULL || size <= 0 ) {
-		if ( rawPak != NULL ) {
+	if ( rawPak == nullptr || size <= 0 ) {
+		if ( rawPak != nullptr ) {
 			FS_FreeFile( rawPak );
 		}
 		CL_RefPrintf( PRINT_WARNING, "HotReload: shaders.pak unreadable - keeping existing shaders\n" );

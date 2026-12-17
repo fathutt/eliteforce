@@ -267,7 +267,7 @@ public:
 
 		FLAG_MAX
 	};
-	typedef		ratl::bits_vs<FLAG_MAX>		TFlags;
+	using TFlags = ratl::bits_vs<FLAG_MAX>;
 
 	float	mAlpha;
 	TFlags	mFlags;
@@ -588,7 +588,7 @@ public:
 	{
 		Reset();
 		assert(mParticleCount==0);
-		assert(mImage==0);
+		assert(mImage==nullptr);
 
 		mImage = R_FindImageFile(texturePath, IMGFLAG_NONE, 0);
 		if (!mImage)
@@ -604,7 +604,7 @@ public:
 
 	void		Reset()
 	{
-		mImage				= 0;
+		mImage				= nullptr;
 		mParticleCount		= 0;
 		mParticleCountRender = 0;
 		mSimInitialized		= false;
@@ -645,7 +645,7 @@ public:
 
 	CWeatherParticleCloud()
 	{
-		mImage = 0;
+		mImage = nullptr;
 		mParticleCount = 0;
 		Reset();
 	}
@@ -795,7 +795,7 @@ void RB_RenderWorldEffects(void)
 
 	Com_Memcpy(tmp, vk_world.modelview_transform, 64);
 	Com_Memcpy(vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64);
-	vk_update_mvp(NULL);
+	vk_update_mvp(nullptr);
 
 	// Calculate Elapsed Time For Scale Purposes
 	//-------------------------------------------
@@ -859,7 +859,7 @@ void RB_RenderWorldEffects(void)
 	}
 
 	Com_Memcpy(vk_world.modelview_transform, tmp, 64);
-	vk_update_mvp(NULL);
+	vk_update_mvp(nullptr);
 }
 
 

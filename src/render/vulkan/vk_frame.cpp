@@ -34,7 +34,7 @@ void vk_create_sync_primitives( void )
     VkSemaphoreCreateInfo desc;
 
     desc.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
 
 	// THE TIMELINE, whether the upload queue is on or not: every submission
@@ -47,8 +47,8 @@ void vk_create_sync_primitives( void )
 		type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
 		type.initialValue = 0;
 		desc.pNext = &type;
-		VK_CHECK( vkCreateSemaphore( vk.device, &desc, NULL, &vk.timeline ) );
-		desc.pNext = NULL;
+		VK_CHECK( vkCreateSemaphore( vk.device, &desc, nullptr, &vk.timeline ) );
+		desc.pNext = nullptr;
 		VK_SET_OBJECT_NAME( vk.timeline, "queue timeline semaphore", VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );
 	}
 	vk.timelineValue = 0;
@@ -60,11 +60,11 @@ void vk_create_sync_primitives( void )
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ )
     {
         desc.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-        desc.pNext = NULL;
+        desc.pNext = nullptr;
         desc.flags = 0;
 
         // swapchain image acquired
-        VK_CHECK( vkCreateSemaphore( vk.device, &desc, NULL, &vk.tess[i].image_acquired ) );
+        VK_CHECK( vkCreateSemaphore( vk.device, &desc, nullptr, &vk.tess[i].image_acquired ) );
 		vk.tess[i].submitted = 0;
 
         vk_debug("Created sync primitives \n");
@@ -83,7 +83,7 @@ void vk_destroy_sync_primitives( void )
     vk_debug("Destroy Sempahore and Fence\n");
 
 	if ( vk.timeline != VK_NULL_HANDLE ) {
-		vkDestroySemaphore( vk.device, vk.timeline, NULL );
+		vkDestroySemaphore( vk.device, vk.timeline, nullptr );
 		vk.timeline = VK_NULL_HANDLE;
 	}
 	vk.timelineValue = vk.frameValue = vk.uploadValue = vk.stagingValue = 0;
@@ -94,7 +94,7 @@ void vk_destroy_sync_primitives( void )
 	vk_release_retired_images_all();
 
     for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
-        vkDestroySemaphore(vk.device, vk.tess[i].image_acquired, NULL);
+        vkDestroySemaphore(vk.device, vk.tess[i].image_acquired, nullptr);
 		vk.tess[i].submitted = 0;
         vk.tess[i].waitForFence = qfalse;
         vk.tess[i].swapchain_image_acquired = qfalse;
@@ -169,7 +169,7 @@ uint64_t vk_queue_submit( VkCommandBuffer commandBuffer,
 	Com_Memset( &timelineInfo, 0, sizeof( timelineInfo ) );
 	timelineInfo.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
 	timelineInfo.waitSemaphoreValueCount = waitCount;
-	timelineInfo.pWaitSemaphoreValues = waitCount ? waitValues : NULL;
+	timelineInfo.pWaitSemaphoreValues = waitCount ? waitValues : nullptr;
 	timelineInfo.signalSemaphoreValueCount = signalCount;
 	timelineInfo.pSignalSemaphoreValues = signalValues;
 
@@ -177,8 +177,8 @@ uint64_t vk_queue_submit( VkCommandBuffer commandBuffer,
 	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submitInfo.pNext = &timelineInfo;
 	submitInfo.waitSemaphoreCount = waitCount;
-	submitInfo.pWaitSemaphores = waitCount ? waits : NULL;
-	submitInfo.pWaitDstStageMask = waitCount ? stages : NULL;
+	submitInfo.pWaitSemaphores = waitCount ? waits : nullptr;
+	submitInfo.pWaitDstStageMask = waitCount ? stages : nullptr;
 	submitInfo.commandBufferCount = 1;
 	submitInfo.pCommandBuffers = &commandBuffer;
 	submitInfo.signalSemaphoreCount = signalCount;
@@ -456,7 +456,7 @@ static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, con
         ops.name, width, height,
         multisampled ? &msaa : &scene, 1,
         &depth,
-        multisampled ? &scene : NULL };
+        multisampled ? &scene : nullptr };
 
     pass.begin( desc, vk.cmd->command_buffer );
     s_openPass = &pass;
@@ -741,7 +741,7 @@ void vk_begin_shadow_render_pass( void )
     map.outStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     map.outAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
 
-    const vkOpenPassDesc_t desc = { "shadow map", vk.shadowMap.width, vk.shadowMap.height, NULL, 0, &map };
+    const vkOpenPassDesc_t desc = { "shadow map", vk.shadowMap.width, vk.shadowMap.height, nullptr, 0, &map };
     s_shadowPass.begin( desc, vk.cmd->command_buffer );
     s_openPass = &s_shadowPass;
 
@@ -757,7 +757,7 @@ void vk_begin_shadow_render_pass( void )
 static void vk_brdflut_draw( VkCommandBuffer cmd )
 {
     vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.brdflut_pipeline );
-    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_brdflut, 0, 1, &vk.brdflut_image_descriptor, 0, NULL );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_brdflut, 0, 1, &vk.brdflut_image_descriptor, 0, nullptr );
     vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
@@ -914,7 +914,7 @@ void vk_refraction_extract( void )
 		extract,
 	};
 	const vkScreenStep_t steps[] = {
-		{ "refraction extract", -1, 1, { 0, 0 }, 1, NULL, vk_refraction_extract_copy },
+		{ "refraction extract", -1, 1, { 0, 0 }, 1, nullptr, vk_refraction_extract_copy },
 	};
 	const vkScreenDesc_t desc = { "refraction extract", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
 
@@ -967,7 +967,7 @@ static void vk_depth_resolve_draw( VkCommandBuffer cmd )
 {
 	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.depth_resolve_pipeline );
 	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.depth_sample_descriptor, 0, NULL );
+		vk.pipeline_layout_post_process, 0, 1, &vk.depth_sample_descriptor, 0, nullptr );
 	vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
@@ -1006,7 +1006,7 @@ void vk_depth_resolve_and_ao( qboolean wantAo )
 			idxSceneCopy = imgCount++;
 			images[idxSceneCopy] = copy;
 
-			steps[stepCount++] = { "scene colour copy", -1, idxSceneCopy, { idxSceneColor, 0 }, 1, NULL, vk_scene_colour_copy };
+			steps[stepCount++] = { "scene colour copy", -1, idxSceneCopy, { idxSceneColor, 0 }, 1, nullptr, vk_scene_colour_copy };
 		}
 
 		vkScreenImage_t depth = vk_screen_written( "depth", vk.depth_image, vk.depth_format, glConfig.vidWidth, glConfig.vidHeight );
@@ -1026,19 +1026,19 @@ void vk_depth_resolve_and_ao( qboolean wantAo )
 		images[idxSceneDepth] = vk_screen_target( "scene depth", vk.scene_depth_image, vk.scene_depth_image_view,
 			VK_FORMAT_R32_SFLOAT, width, height );
 
-		steps[stepCount++] = { "depth resolve", -1, idxSceneDepth, { idxDepth, 0 }, 1, vk_depth_resolve_draw, NULL };
+		steps[stepCount++] = { "depth resolve", -1, idxSceneDepth, { idxDepth, 0 }, 1, vk_depth_resolve_draw, nullptr };
 
 		if ( doAo ) {
 			const uint32_t idxAo = imgCount++;
 			images[idxAo] = vk_screen_target( "ambient occlusion", vk.ao.image, vk.ao.image_view,
 				VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight );
-			steps[stepCount++] = { "ambient occlusion", VKZ_AO, idxAo, { idxSceneDepth, 0 }, 1, vk_ao_record_draw, NULL };
+			steps[stepCount++] = { "ambient occlusion", VKZ_AO, idxAo, { idxSceneDepth, 0 }, 1, vk_ao_record_draw, nullptr };
 
 			if ( doAoBlur ) {
 				const uint32_t idxAoBlur = imgCount++;
 				images[idxAoBlur] = vk_screen_target( "ambient occlusion blur", vk.aoBlur.image, vk.aoBlur.image_view,
 					VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight );
-				steps[stepCount++] = { "ambient occlusion blur", VKZ_AO, idxAoBlur, { idxAo, 0 }, 1, vk_ao_record_blur, NULL };
+				steps[stepCount++] = { "ambient occlusion blur", VKZ_AO, idxAoBlur, { idxAo, 0 }, 1, vk_ao_record_blur, nullptr };
 			}
 		}
 
@@ -1208,7 +1208,7 @@ void vk_begin_frame( void )
 	// submission, and the fence above is what says it finished.
 	vk_tonemap_exposure();
 
-	if ( !WIN_VK_IsMinimized() && !vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == NULL ) {
+	if ( !WIN_VK_IsMinimized() && !vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == nullptr ) {
 		qboolean		retry = qfalse;
 		const int64_t	acquireBegan = Sys_Nanoseconds();
 _retry:
@@ -1441,7 +1441,7 @@ void vk_end_render_pass( void )
     // ends through its graph, which records the barriers out.
     if ( s_openPass ) {
         vkOpenPass *pass = s_openPass;
-        s_openPass = NULL;
+        s_openPass = nullptr;
         pass->end( vk.cmd->command_buffer );
     }
 
@@ -1466,7 +1466,7 @@ void vk_release_instance_ssbos( void )
 
     for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
         vk_destroy_buffer_memory(&vk.tess[i].instance_ssbo, &vk.tess[i].instance_ssbo_allocation);
-        vk.tess[i].instance_ssbo_ptr = NULL;
+        vk.tess[i].instance_ssbo_ptr = nullptr;
         vk.tess[i].instance_ssbo_offset = 0;
     }
     vk.instance_ssbo_capacity = 0;
@@ -1478,7 +1478,7 @@ void vk_release_fx_ssbos( void )
 
     for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
         vk_destroy_buffer_memory(&vk.tess[i].fx_ssbo, &vk.tess[i].fx_ssbo_allocation);
-        vk.tess[i].fx_ssbo_ptr = NULL;
+        vk.tess[i].fx_ssbo_ptr = nullptr;
         vk.tess[i].fx_ssbo_offset = 0;
     }
     vk.fx_ssbo_capacity = 0;
@@ -1638,7 +1638,7 @@ void vk_release_resources( void ) {
 static void vk_capture_draw( VkCommandBuffer cmd )
 {
     vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.capture_pipeline );
-    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, nullptr );
 
     // THE SAME PUSH AS THE GAMMA PASS, and forgetting it made every
     // screenshot a different picture from the one on the screen.
@@ -1665,7 +1665,7 @@ static void vk_capture_draw( VkCommandBuffer cmd )
 static void vk_gamma_draw( VkCommandBuffer cmd )
 {
     vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline );
-    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, nullptr );
 
     const float obScale = backEnd.doneOverbright
         ? 1.0f : (float)( 1 << tr.overbrightBits );
@@ -1736,7 +1736,7 @@ void vk_end_frame( void )
 
         const qboolean wantCapture = ( backEnd.screenshotMask && vk.capture.image ) ? qtrue : qfalse;
         const qboolean wantSwap = ( !WIN_VK_IsMinimized() && vk.cmd->swapchain_image_acquired
-            && backEnd.viewParms.targetCube == NULL ) ? qtrue : qfalse;
+            && backEnd.viewParms.targetCube == nullptr ) ? qtrue : qfalse;
 
         if ( wantCapture || wantSwap ) {
             if ( passOpen ) {
@@ -1764,7 +1764,7 @@ void vk_end_frame( void )
 
                 const uint32_t idxCapture = imgCount++;
                 images[idxCapture] = capture;
-                steps[stepCount++] = { "capture", -1, idxCapture, { 0, 0 }, 1, vk_capture_draw, NULL };
+                steps[stepCount++] = { "capture", -1, idxCapture, { 0, 0 }, 1, vk_capture_draw, nullptr };
             }
 
             if ( wantSwap ) {
@@ -1780,7 +1780,7 @@ void vk_end_frame( void )
 
                 const uint32_t idxSwap = imgCount++;
                 images[idxSwap] = target;
-                steps[stepCount++] = { "gamma", -1, idxSwap, { 0, 0 }, 1, vk_gamma_draw, NULL };
+                steps[stepCount++] = { "gamma", -1, idxSwap, { 0, 0 }, 1, vk_gamma_draw, nullptr };
 
                 const vkScreenDesc_t desc = { "present", images, imgCount, steps, stepCount };
                 if ( !s_presentGraph[index].run( desc, vk.cmd->command_buffer ) ) {
@@ -1829,7 +1829,7 @@ void vk_end_frame( void )
     {
         qboolean toSwapchain = (qboolean)( !WIN_VK_IsMinimized() && vk.cmd->swapchain_image_acquired );
 #ifdef VK_CUBEMAP
-        if ( backEnd.viewParms.targetCube != NULL )
+        if ( backEnd.viewParms.targetCube != nullptr )
             toSwapchain = qfalse;
 #endif
         if ( toSwapchain )
@@ -1881,13 +1881,13 @@ void vk_present_frame( void )
 	}
 
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-	present_info.pNext = NULL;
+	present_info.pNext = nullptr;
 	present_info.waitSemaphoreCount = 1;
 	present_info.pWaitSemaphores = &vk.swapchain_rendering_finished[ vk.cmd->swapchain_image_index ];
 	present_info.swapchainCount = 1;
 	present_info.pSwapchains = &vk.swapchain;
 	present_info.pImageIndices = &vk.cmd->swapchain_image_index;
-	present_info.pResults = NULL;
+	present_info.pResults = nullptr;
 
     vk.cmd->swapchain_image_acquired = qfalse;
     vk.cmd->swapchain_image_inited_this_frame = qfalse;
@@ -1985,7 +1985,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
 
     // Create image in host visible memory to serve as a destination for framebuffer pixels.
     desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    desc.pNext = NULL;
+    desc.pNext = nullptr;
     desc.flags = 0;
     desc.imageType = VK_IMAGE_TYPE_2D;
     desc.format = vk.capture_format;
@@ -1999,15 +1999,15 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     desc.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     desc.queueFamilyIndexCount = 0;
-    desc.pQueueFamilyIndices = NULL;
+    desc.pQueueFamilyIndices = nullptr;
     desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
-    VK_CHECK(vkCreateImage(vk.device, &desc, NULL, &dstImage));
+    VK_CHECK(vkCreateImage(vk.device, &desc, nullptr, &dstImage));
 
     vkGetImageMemoryRequirements(vk.device, dstImage, &memory_requirements);
 
     alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    alloc_info.pNext = NULL;
+    alloc_info.pNext = nullptr;
     alloc_info.allocationSize = memory_requirements.size;
 
     // host_cached bit is desirable for fast reads
@@ -2109,7 +2109,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     {
         VkMappedMemoryRange range;
         range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        range.pNext = NULL;
+        range.pNext = nullptr;
         range.memory = memory;
         range.size = VK_WHOLE_SIZE;
         range.offset = 0;

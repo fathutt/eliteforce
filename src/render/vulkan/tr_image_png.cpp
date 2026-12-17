@@ -38,10 +38,10 @@ void user_flush_data( png_structp png_ptr ) {
 
 int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, int byteDepth ) {
 	fileHandle_t fp;
-	png_structp png_ptr = NULL;
-	png_infop info_ptr = NULL;
+	png_structp png_ptr = nullptr;
+	png_infop info_ptr = nullptr;
 	unsigned int x, y;
-	png_byte ** volatile row_pointers = NULL;
+	png_byte ** volatile row_pointers = nullptr;
 	/* "status" contains the return value of this function. At first
 	it is set to a value which means 'failure'. When the routine
 	has finished its work, it is set to a value which means
@@ -58,13 +58,13 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 		goto fopen_failed;
 	}
 
-	png_ptr = png_create_write_struct (PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
-	if (png_ptr == NULL) {
+	png_ptr = png_create_write_struct (PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+	if (png_ptr == nullptr) {
 		goto png_create_write_struct_failed;
 	}
 
 	info_ptr = png_create_info_struct (png_ptr);
-	if (info_ptr == NULL) {
+	if (info_ptr == nullptr) {
 		goto png_create_info_struct_failed;
 	}
 
@@ -106,7 +106,7 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 //	png_init_io (png_ptr, fp);
 	png_set_write_fn( png_ptr, (png_voidp)&fp, user_write_data, user_flush_data );
 	png_set_rows (png_ptr, info_ptr, (png_bytepp)row_pointers);
-	png_write_png (png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, NULL);
+	png_write_png (png_ptr, info_ptr, PNG_TRANSFORM_IDENTITY, nullptr);
 
 	/* The routine has successfully written the file, so we set
 	"status" to a value which indicates success. */
@@ -114,9 +114,9 @@ int RE_SavePNG( const char *filename, byte *buf, size_t width, size_t height, in
 	status = 0;
 
 png_failure:
-	if ( row_pointers != NULL ) {
+	if ( row_pointers != nullptr ) {
 		for (y = 0; y < height; y++) {
-			if ( row_pointers[y] != NULL ) {
+			if ( row_pointers[y] != nullptr ) {
 				png_free (png_ptr, row_pointers[y]);
 			}
 		}
@@ -158,7 +158,7 @@ struct PNGFileReader
 	past the heap from any .png in any pk3.
 	*/
 	PNGFileReader ( char *buf, size_t length )
-		: buf(buf), length(length), offset(0), png_ptr(NULL), info_ptr(NULL) {}
+		: buf(buf), length(length), offset(0), png_ptr(nullptr), info_ptr(nullptr) {}
 	/*
 	IT DOES NOT FREE THE BUFFER ANY MORE, and that is the whole of LOAD-01's
 	first casualty.
@@ -178,16 +178,16 @@ struct PNGFileReader
 		// here when an info struct existed, frees the info struct and nothing
 		// else - the read struct, and the row buffers png_read_update_info and
 		// png_read_row hang on it, leaked once per PNG decoded (FND-111).
-		if ( png_ptr != NULL )
+		if ( png_ptr != nullptr )
 		{
-			png_destroy_read_struct (&png_ptr, info_ptr != NULL ? &info_ptr : NULL, NULL);
+			png_destroy_read_struct (&png_ptr, info_ptr != nullptr ? &info_ptr : nullptr, nullptr);
 		}
 	}
 
 	int Read ( byte **data, int *width, int *height )
 	{
 		// Setup the pointers
-		*data = NULL;
+		*data = nullptr;
 		*width = 0;
 		*height = 0;
 
@@ -212,15 +212,15 @@ struct PNGFileReader
 			return 0;
 		}
 
-		png_ptr = png_create_read_struct (PNG_LIBPNG_VER_STRING, NULL, png_print_error, png_print_warning);
-		if ( png_ptr == NULL )
+		png_ptr = png_create_read_struct (PNG_LIBPNG_VER_STRING, nullptr, png_print_error, png_print_warning);
+		if ( png_ptr == nullptr )
 		{
 			R_ImageDecodePrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
 			return 0;
 		}
 
 		info_ptr = png_create_info_struct (png_ptr);
-		if ( info_ptr == NULL )
+		if ( info_ptr == nullptr )
 		{
 			R_ImageDecodePrintf (PRINT_ERROR, "Could not allocate PNG info struct.\n");
 			return 0;
@@ -241,7 +241,7 @@ struct PNGFileReader
 #endif
 #ifdef PNG_HANDLE_AS_UNKNOWN_SUPPORTED
 		// This generic "ignore all, except required chunks" requires 1.6.0 or newer"
-		png_set_keep_unknown_chunks (png_ptr, PNG_HANDLE_CHUNK_NEVER, NULL, -1);
+		png_set_keep_unknown_chunks (png_ptr, PNG_HANDLE_CHUNK_NEVER, nullptr, -1);
 #endif
 		png_set_sig_bytes (png_ptr, SIGNATURE_LEN);
 		png_read_info (png_ptr, info_ptr);
@@ -251,7 +251,7 @@ struct PNGFileReader
 		int depth;
 		int colortype;
 
-		png_get_IHDR (png_ptr, info_ptr, &width_, &height_, &depth, &colortype, NULL, NULL, NULL);
+		png_get_IHDR (png_ptr, info_ptr, &width_, &height_, &depth, &colortype, nullptr, nullptr, nullptr);
 
 		// While modern OpenGL can handle non-PoT textures, it's faster to handle only PoT
 		// so that the graphics driver doesn't have to fiddle about with the texture when uploading.
@@ -356,7 +356,7 @@ struct PNGFileReader
 		png_read_image (png_ptr, row_pointers);
 
 		// Finish reading
-		png_read_end (png_ptr, NULL);
+		png_read_end (png_ptr, nullptr);
 
 		R_ImageFreePixels (row_pointers);
 
@@ -404,7 +404,7 @@ void user_read_data( png_structp png_ptr, png_bytep data, png_size_t length ) {
 // between this one and a worker thread.
 void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, int *width, int *height )
 {
-	if ( len < 0 || buf == NULL )
+	if ( len < 0 || buf == nullptr )
 	{
 		return;
 	}
@@ -415,9 +415,9 @@ void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, 
 
 void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 {
-	char *buf = NULL;
+	char *buf = nullptr;
 	int len = (int)R_ImageReadFile (filename, (void **)&buf);
-	if ( len < 0 || buf == NULL )
+	if ( len < 0 || buf == nullptr )
 	{
 		return;
 	}
