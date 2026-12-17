@@ -284,6 +284,7 @@ typedef struct {
 	qboolean	(*DFO_RagdollGetPose)(CGhoul2Info_v &ghoul2, const void **outSkeleton, const void **outWorldMatrices);
 	qboolean	(*DFO_RagdollApplyPose)(CGhoul2Info_v &ghoul2, const void *worldMatrices, size_t count);
 	void		(*DFO_RagdollClear)(CGhoul2Info_v &ghoul2);
+	void		(*G2API_SetFacialState)(CGhoul2Info *ghlInfo, int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight);
 	qboolean	(*G2API_SetRootSurface)(CGhoul2Info_v &ghlInfo, const int modelIndex, const char *surfaceName);
 	qboolean	(*G2API_SetSkin)(CGhoul2Info *ghlInfo, qhandle_t customSkin, qhandle_t renderSkin);
 	qboolean	(*G2API_SetSurfaceOnOff)(CGhoul2Info *ghlInfo, const char *surfaceName, const int flags);

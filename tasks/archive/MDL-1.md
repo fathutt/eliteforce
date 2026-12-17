@@ -1,10 +1,11 @@
 ---
 id: "MDL-1"
 title: "Добавить аддитивный лицевой слой (виземы/эмоции) в dfo_anim и tr_dfo"
-status: pending
+status: completed
 effort: m
-tags: ["mdl", "модели", "partial"]
+tags: ["mdl", "модели"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -13,7 +14,6 @@ phase: "m07-physics-play"
 - **Файл:** src/asset/dfo_anim.h, src/render/vulkan/tr_dfo.cpp, src/game/common/cgame/cg_players.cpp
 - **Источник кода:** ПРОВЕРЕНО 08.09: Godot Engine (MIT), animation_blend_tree.cpp — слои и смешивание анимаций деревом, MIT
 - **Эпик: разбор:** мимика/липсинк в .dfo; -> 5 Звук?
-- **Блокер:** MDL-09
 
 ## Заметки
 - Пользователь предложил свой скелет/формат («Ghoul3»). Решено начать с пункта 1 из трёх: не трогать форматы, снять стену слоями. Что ограничивает сегодня, числами из дерева: iG2_BITS_PER_BONEREF=5 -> 32 кости на поверхность, iMAX_G2_BONEWEIGHTS_PER_VERT=4; один общий _humanoid.gla на всех; anims.h - фиксированный enum на ~1400 записей, общий для движка, cgame и game; мимика - ДЕВЯТЬ поз (FACE_TALK0..4, ALERT, SMILE, FROWN, DEAD), липсинк выбирает одну из четырёх по громкости голоса (cg_players.cpp:5397, уже сглажено нами через cg_lipSyncSmooth/Attack/Release). Механизм слоёв в рантайме наполовину есть: G2API_SetBoneAnim с BONE_ANIM_OVERRIDE - так торс живёт отдельно от ног. План: своя .gla только для лица и аддитивных слоёв поверх ретейлового скелета, своя таблица анимаций РЯДОМ с enum-ом, виземы вместо четырёх ступеней челюсти. Ретейловые текстуры и меши не трогаются. Прецедент: eezstreet предлагал GHOUL3 на jkhub в мае 2017 (снятие хардкода имён анимаций, отдельный канал липсинка, четыре аддитивных региона, FP16/FP32 кватернионы, дельта-компрессия) - и за годы не случилось, потому что дорогой не формат, а инструменты и контент. Чего в том списке нет, а у нас болит: 32/4 и РЕТАРГЕТЕР со старого скелета на новый
@@ -27,3 +27,4 @@ phase: "m07-physics-play"
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: ревью L-задач): старые лимиты mdx_format.h снесены в B2-DFO; урезано до M.
 - 13.12 (СЛОВО ВЛАДЕЛЬЦА 13.12): привязано к новому единому скелету гуманоида MDL-15 (лицевые кости).
 - 16.12: блокер MDL-15 закрыт — 37 лицевых костей под FaceRoot зафиксированы в df3_humanoid; остался только MDL-09 (Rhubarb виземы).
+- 17.12: Реализован клиентский аддитивный лицевой слой поверх 37 лицевых костей FaceRoot из MDL-15 (src/asset/dfo_facial.h: ApplyAdditivePose + FacialLayer для 9 визем Preston Blair из MDL-09, 7 эмоций Neutral/Angry/Focused/Surprised/Pain/Smile/Dead и моргания EyelidUpper/Lower с dt-сглаживанием и сохранением Eye_L/Eye_R gaze override; деградация до Jaw на старых скелетах). Встроен в DfoModelInstance::UpdatePose (без сериализации в сейв), G2API_SetFacialState в tr_dfo.cpp/sv_game.cpp и CG_G2PlayerHeadAnims в cg_players.cpp. Покрыто ctest dfo_facial_test (вкл. проверку на реальном df3_humanoid/model.dfo).

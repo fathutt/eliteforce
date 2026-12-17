@@ -28,6 +28,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "dfo.h"
 #include "dfo_anim.h"
+#include "dfo_facial.h"
 #include "dfo_spring.h"
 #include "dfo_df3.h"
 
@@ -176,6 +177,8 @@ struct DfoModelInstance
 
 	// PHY-10: Client-side cosmetic spring/Verlet secondary bones (never serialized).
 	dfo_anim::SpringBoneSolver springSolver;
+	// MDL-1: Client-side additive facial rig (visemes, emotions, blink; never serialized).
+	dfo_anim::FacialLayer facialLayer;
 	// PHY-04: Client-side cosmetic ragdoll external world-pose override (never serialized).
 	bool externalPoseActive = false;
 
@@ -207,6 +210,9 @@ struct DfoModelInstance
 	// PHY-04: Apply external cosmetic world-space bone poses (ragdoll) directly to skinMatrices.
 	bool ApplyWorldBoneMatrices(const dfo_anim::Mat3x4* world, size_t count);
 	void ClearExternalPose();
+
+	// MDL-1: Update client-side facial viseme/emotion/blink target state (never serialized).
+	void SetFacialState(int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight);
 
 	// Evaluate a named PNTS attachment socket or skeleton bone in model space.
 	bool EvaluateSocket(const char* name, dfo_anim::Mat3x4& outWorld) const;

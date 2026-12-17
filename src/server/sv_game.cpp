@@ -712,6 +712,12 @@ static void  SV_G2API_SetRagDoll( CGhoul2Info_v &ghoul2, CRagDollParams *parms )
 	CL_Ragdoll_Set( ghoul2, parms );
 }
 
+static void SV_G2API_SetFacialState( CGhoul2Info *ghlInfo, int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight )
+{
+	if ( re.G2API_SetFacialState )
+		re.G2API_SetFacialState( ghlInfo, viseme, visemeWeight, emotion, emotionWeight, blinkWeight );
+}
+
 static qboolean SV_G2API_SetRootSurface( CGhoul2Info_v &ghlInfo, const int modelIndex, const char *surfaceName )
 {
 	return re.G2API_SetRootSurface( ghlInfo, modelIndex, surfaceName );
@@ -954,6 +960,7 @@ void SV_InitGameProgs (void) {
 	import.G2API_GetSurfaceRenderStatus = SV_G2API_GetSurfaceRenderStatus;
 
 	import.G2API_SetRagDoll = SV_G2API_SetRagDoll;
+	import.G2API_SetFacialState = SV_G2API_SetFacialState;
 	import.G2API_AnimateG2Models = SV_G2API_AnimateG2Models;
 
 	import.G2API_RagPCJConstraint = SV_G2API_RagPCJConstraint;

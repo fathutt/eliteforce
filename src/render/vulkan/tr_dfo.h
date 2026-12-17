@@ -101,6 +101,8 @@ void RB_SurfaceDfoInstanced(const srfDfoInstanced_t* surf);
 qboolean DFO_RagdollGetPose(CGhoul2Info_v& ghoul2, const void** outSkeleton, const void** outWorldMatrices);
 qboolean DFO_RagdollApplyPose(CGhoul2Info_v& ghoul2, const void* worldMatrices, size_t count);
 void DFO_RagdollClear(CGhoul2Info_v& ghoul2);
+// MDL-1: Client-side additive facial layer state (viseme/emotion/blink).
+void G2API_SetFacialState(CGhoul2Info* ghlInfo, int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight);
 
 // Ghoul2 instance array factory (replaces src/render/ghoul2/G2_API.cpp).
 IGhoul2InfoArray& TheGhoul2InfoArray(void);

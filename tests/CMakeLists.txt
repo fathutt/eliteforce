@@ -939,6 +939,15 @@ df3_add_cxx_test(dfls_test             ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(dfo_facial_test       ASAN CXX_STD 20
+	SOURCES
+		dfo_facial_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_runtime.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

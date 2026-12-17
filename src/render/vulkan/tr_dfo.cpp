@@ -3699,6 +3699,14 @@ qboolean G2API_RagForceSolve(CGhoul2Info_v&, qboolean) { return qtrue; }
 qboolean G2API_SetBoneIKState(CGhoul2Info_v&, int64_t, const char*, int, sharedSetBoneIKStateParams_t*) { return qtrue; }
 qboolean G2API_IKMove(CGhoul2Info_v&, int64_t, sharedIKMoveParams_t*) { return qtrue; }
 
+void G2API_SetFacialState(CGhoul2Info* ghlInfo, int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight)
+{
+	DfoG2Instance* inst = EnsureInstance(ghlInfo);
+	if (!inst)
+		return;
+	inst->rt.SetFacialState(viseme, visemeWeight, emotion, emotionWeight, blinkWeight);
+}
+
 // ---------------------------------------------------------------------------
 // Savegame serialization for .dfo model instances (DF3_SAVE_FORMAT_VERSION 29)
 

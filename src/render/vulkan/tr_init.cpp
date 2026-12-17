@@ -2435,6 +2435,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.DFO_RagdollGetPose                     = DFO_RagdollGetPose;
 	re.DFO_RagdollApplyPose                   = DFO_RagdollApplyPose;
 	re.DFO_RagdollClear                       = DFO_RagdollClear;
+	re.G2API_SetFacialState                   = G2API_SetFacialState;
 	re.G2API_SetRootSurface                   = G2API_SetRootSurface;
 	re.G2API_SetSkin                          = G2API_SetSkin;
 	re.G2API_SetSurfaceOnOff                  = G2API_SetSurfaceOnOff;

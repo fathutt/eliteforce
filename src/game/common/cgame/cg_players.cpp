@@ -5206,6 +5206,46 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 	// the one whose stare is noticed.
 	CG_G2PlayerEyes( cent );
 
+	// MDL-1 / MDL-09: Feed the additive 37-bone FaceRoot facial layer (viseme,
+	// emotion, blink) on .dfo models even if legacy `faceBone` is absent.
+	if ( gi.G2API_SetFacialState && cent->gent && cent->gent->client &&
+		 cent->gent->playerModel >= 0 && cent->gent->ghoul2.size() > cent->gent->playerModel )
+	{
+		float visW = 0.0f;
+		int visId = 0;
+		int emotion = 0; // Neutral
+		float emoW = 0.0f;
+		float blinkW = 0.0f;
+
+		if ( cent->gent->health <= 0 ) {
+			emotion = 6; // Dead
+			emoW = 1.0f;
+			blinkW = 1.0f;
+		} else {
+			const int sampled = CG_VoiceViseme( cent->gent->s.clientNum, &visW );
+			if ( sampled >= 0 ) {
+				visId = sampled;
+			}
+			// Procedural blink state mirrors facial_blink (< 0 while eyes are shut).
+			if ( cent->gent->client->facial_blink < 0 ) {
+				blinkW = 1.0f;
+			}
+			// Map legacy facial_anim / pain state into additive emotion layer.
+			if ( cent->gent->painDebounceTime > level.time ) {
+				emotion = 4; // Pain
+				emoW = 0.9f;
+			} else if ( cent->gent->client->facial_timer < 0 ) {
+				switch ( cent->gent->client->facial_anim ) {
+				case FACE_SMILE: emotion = 5; emoW = 0.75f; break;
+				case FACE_FROWN: emotion = 1; emoW = 0.75f; break;
+				case FACE_ALERT: emotion = 2; emoW = 0.70f; break;
+				default: break;
+				}
+			}
+		}
+		gi.G2API_SetFacialState( &cent->gent->ghoul2[cent->gent->playerModel], visId, visW, emotion, emoW, blinkW );
+	}
+
 	if(!ValidAnimFileIndex(cent->gent->client->clientInfo.animFileIndex))
 	{
 		return qfalse;

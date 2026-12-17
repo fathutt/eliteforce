@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["amg", "геймплей", "owner"]
 phase: "m10-remaster-ja"
-dependencies: ["MDL-1"]
 ---
 
 ## Задача
