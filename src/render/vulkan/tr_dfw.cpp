@@ -1656,6 +1656,16 @@ void R_DfwAddInstanceSurfaces( world_t *world )
 	}
 }
 
+void R_DfwGetWorldFlares( const world_t *world, const srfFlare_t **outFlares, uint32_t *outCount )
+{
+	if ( outFlares ) *outFlares = nullptr;
+	if ( outCount ) *outCount = 0;
+	if ( !world || !world->dfw || world->dfw->flares.empty() )
+		return;
+	if ( outFlares ) *outFlares = world->dfw->flares.data();
+	if ( outCount ) *outCount = static_cast<uint32_t>( world->dfw->flares.size() );
+}
+
 void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( dfwCluster_t *cl ) )
 {
 	if ( !world || !world->dfw || !dl || world->dfw->clusterBvh.empty() )

@@ -1208,118 +1208,17 @@ void RB_SurfaceBad( const surfaceType_t *surfType ) {
 
 /*
 ==================
-RB_TestZFlare
-
-This is called at surface tesselation time
+RB_SurfaceFlare
 ==================
 */
-#if 0
-static bool RB_TestZFlare( vec3_t point) {
-	int				i;
-	vec4_t			eye, clip, normalized, window;
-
-	// if the point is off the screen, don't bother adding it
-	// calculate screen coordinates and depth
-	R_TransformModelToClip( point, backEnd.ori.modelViewMatrix,
-		backEnd.viewParms.projectionMatrix, eye, clip );
-
-	// check to see if the point is completely off screen
-	for ( i = 0 ; i < 3 ; i++ ) {
-		if ( clip[i] >= clip[3] || clip[i] <= -clip[3] ) {
-			return qfalse;
-		}
-	}
-
-	R_TransformClipToWindow( clip, &backEnd.viewParms, normalized, window );
-
-	if ( window[0] < 0 || window[0] >= backEnd.viewParms.viewportWidth
-		|| window[1] < 0 || window[1] >= backEnd.viewParms.viewportHeight ) {
-		return qfalse;	// shouldn't happen, since we check the clip[] above, except for FP rounding
-	}
-
-//do test
-	float			depth = 0.0f;
-	bool			visible;
-	float			screenZ;
-
-	// read back the z buffer contents
-	if ( r_flares->integer !=1 ) {	//skipping the the z-test
-		return true;
-	}
-	// doing a readpixels is as good as doing a glFinish(), so
-	// don't bother with another sync
-	glState.finishCalled = qfalse;
-	qglReadPixels( backEnd.viewParms.viewportX + window[0],backEnd.viewParms.viewportY + window[1], 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth );
-
-	screenZ = backEnd.viewParms.projectionMatrix[14] /
-		( ( 2*depth - 1 ) * backEnd.viewParms.projectionMatrix[11] - backEnd.viewParms.projectionMatrix[10] );
-
-	visible = ( -eye[2] - -screenZ ) < 24;
-	return visible;
-}
-#endif
-
 void RB_SurfaceFlare( srfFlare_t *surf ) {
-	if (r_flares->integer) {
+	if ( r_flares && r_flares->integer ) {
 #ifdef USE_VBO
 		VBO_Flush();
 		tess.surfType = SF_FLARE;
 #endif
-		RB_AddFlare(surf, tess.fogNum, surf->origin, surf->color, surf->normal);
+		RB_AddFlare( surf, tess.fogNum, surf->origin, surf->color, surf->normal );
 	}
-
-#if 0
-	vec3_t		left, up;
-	float		radius;
-	byte		color[4];
-	vec3_t		dir;
-	vec3_t		origin;
-	float		d, dist;
-
-	if ( !r_flares->integer ) {
-		return;
-	}
-
-	if (!RB_TestZFlare( surf->origin ) ) {
-		return;
-	}
-
-	// calculate the xyz locations for the four corners
-	VectorMA( surf->origin, 3, surf->normal, origin );
-	float* snormal = surf->normal;
-
-	VectorSubtract( origin, backEnd.viewParms.ori.origin, dir );
-	dist = VectorNormalize( dir );
-
-	d = -DotProduct( dir, snormal );
-	if ( d < 0 ) {
-		d = -d;
-	}
-
-	// fade the intensity of the flare down as the
-	// light surface turns away from the viewer
-	color[0] = d * 255;
-	color[1] = d * 255;
-	color[2] = d * 255;
-	color[3] = 255;	//only gets used if the shader has cgen exact_vertex!
-
-	radius = tess.shader->portalRange ? tess.shader->portalRange: 30;
-	if (dist < 512.0f)
-	{
-		radius = radius * dist / 512.0f;
-	}
-	if (radius<5.0f)
-	{
-		radius = 5.0f;
-	}
-	VectorScale( backEnd.viewParms.ori.axis[1], radius, left );
-	VectorScale( backEnd.viewParms.ori.axis[2], radius, up );
-	if ( backEnd.viewParms.portalView == PV_MIRROR) {
-		VectorSubtract( vec3_origin, left, left );
-	}
-
-	RB_AddQuadStamp( origin, left, up, color );
-#endif
 }
 
 void RB_SurfaceDisplayList( srfDisplayList_t *surf ) {

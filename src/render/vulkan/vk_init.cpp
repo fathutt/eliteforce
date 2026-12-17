@@ -1535,7 +1535,6 @@ void vk_initialize( void )
 	vk_create_vertex_buffer( vk.geometry_buffer_size_new );
 	vk_create_indirect_buffer( vk.indirect_buffer_size_new );
 	vk_create_instance_ssbo( 32768 );
-	vk_create_storage_buffer( &vk.storage, MAX_FLARES * vk.storage_alignment, "storage (flares)" );
 	vk_create_shader_modules();
 
 	vk_create_pipeline_cache();
@@ -1670,7 +1669,6 @@ void vk_shutdown( vk_shutdown_t how )
 #endif
 
 	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout, NULL);
-	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_storage, NULL);
 #ifdef USE_VBO_SS
 	vkDestroyPipelineLayout(vk.device, vk.pipeline_layout_surface_sprite, NULL);
 #endif
@@ -1701,9 +1699,6 @@ void vk_shutdown( vk_shutdown_t how )
 
     vk_destroy_sync_primitives();
    
-	// storage buffer
-	vk_destroy_buffer_memory(&vk.storage.buffer, &vk.storage.allocation);
-
 #ifdef USE_VBO_SS
 	vk_clean_surface_sprites();
 #endif

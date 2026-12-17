@@ -39,7 +39,6 @@
 #endif
 
 // descriptor idx
-#define VK_DESC_STORAGE					0
 #define VK_DESC_UNIFORM					0
 #define VK_DESC_TEXTURE0				1
 #define VK_DESC_TEXTURE1				2

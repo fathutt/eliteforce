@@ -168,7 +168,7 @@ void vk_create_descriptor_layout( void )
         pool_size[1].descriptorCount = ( VK_DESC_UNIFORM_COUNT - 1 ) * NUM_COMMAND_BUFFERS;
 
         pool_size[2].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-        pool_size[2].descriptorCount = 1 + NUM_COMMAND_BUFFERS;
+        pool_size[2].descriptorCount = NUM_COMMAND_BUFFERS;
 #ifdef USE_VBO_SS
         pool_size[2].descriptorCount += (MAX_SUB_BSP + 1);
 #endif
@@ -266,19 +266,6 @@ void vk_create_pipeline_layout( void )
     VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_surface_sprite));
     VK_SET_OBJECT_NAME(vk.pipeline_layout_surface_sprite, "pipeline layout - surface sprites", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 #endif
-
-    // flare test pipeline
-    set_layouts[0] = vk.set_layout_storage; // dynamic storage buffer
-
-    desc.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    desc.pNext = NULL;
-    desc.flags = 0;
-    desc.setLayoutCount = 1;
-    desc.pSetLayouts = set_layouts;
-    desc.pushConstantRangeCount = 1;
-    desc.pPushConstantRanges = &push_range;
-
-    VK_CHECK( vkCreatePipelineLayout( vk.device, &desc, NULL, &vk.pipeline_layout_storage ) );
 
     // post-processing pipeline
     set_layouts[0] = vk.set_layout_sampler; // sampler
@@ -425,7 +412,6 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
 #endif
     switch ( def->shader_type ) {
         case TYPE_FOG_ONLY:
-        case TYPE_DOT:
             vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
             vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
@@ -439,6 +425,7 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
 
         case TYPE_REFRACTION:
         case TYPE_LIQUID:
+        case TYPE_FLARE:
             vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
             vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
             vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
@@ -673,10 +660,7 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
     rasterization_state.flags = 0;
     rasterization_state.depthClampEnable = VK_FALSE;
     rasterization_state.rasterizerDiscardEnable = VK_FALSE;
-	if ( def->shader_type == TYPE_DOT )
-	    rasterization_state.polygonMode = VK_POLYGON_MODE_POINT;
-	else
-	    rasterization_state.polygonMode = ( def->state_bits & GLS_POLYMODE_LINE ) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
+    rasterization_state.polygonMode = ( def->state_bits & GLS_POLYMODE_LINE ) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
 
     // The shadow map is drawn two-sided, whatever the material says.
     //
@@ -843,7 +827,7 @@ static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPas
         attachment_blend_state.blendEnable = VK_FALSE;
     }
 
-    if ( def->depth_only || def->shader_type == TYPE_DOT ) {
+    if ( def->depth_only ) {
         attachment_blend_state.colorWriteMask = 0;
     }
     else {
@@ -1083,9 +1067,9 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             fs_module = &vk.shaders.frag.fog[def->fog_mode];
             break;
 
-        case TYPE_DOT:
-            vs_module = &vk.shaders.dot_vs;
-            fs_module = &vk.shaders.dot_fs;
+        case TYPE_FLARE:
+            vs_module = &vk.shaders.flare_vs;
+            fs_module = &vk.shaders.flare_fs;
             break;
 
         default:
@@ -1104,7 +1088,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     if ( def->fog_stage ) {
         switch ( def->shader_type ) {
             case TYPE_FOG_ONLY:
-            case TYPE_DOT:
+            case TYPE_FLARE:
             case TYPE_SINGLE_TEXTURE_DF:
             case TYPE_SINGLE_TEXTURE_IDENTITY:
             case TYPE_SINGLE_TEXTURE_MSDF:
@@ -2548,8 +2532,6 @@ built with. See vk_pipeline_layout.
 */
 static VkPipelineLayout vk_pipeline_layout_for_def( const Vk_Pipeline_Def *def )
 {
-	if ( def->shader_type == TYPE_DOT )
-		return vk.pipeline_layout_storage;
 #ifdef USE_VBO_SS
 	if ( def->surface_sprite_flags )
 		return vk.pipeline_layout_surface_sprite;
@@ -2697,14 +2679,14 @@ void vk_alloc_persistent_pipelines( void )
         }
     }
 
-	// flare visibility test dot
-	if ( vk.fragmentStores )
+    // VOL-32: GPU depth-sampled billboard flare pipeline (zero CPU readback).
     {
         Com_Memset(&def, 0, sizeof(def));
+        def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHTEST_DISABLE;
         def.face_culling = CT_TWO_SIDED;
-        def.shader_type = TYPE_DOT;
-        def.primitives = POINT_LIST;
-        vk.std_pipeline.dot_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
+        def.shader_type = TYPE_FLARE;
+        def.primitives = TRIANGLE_LIST;
+        vk.std_pipeline.flare_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
     }
 
     vk_debug("Create surface beam pipeline \n");

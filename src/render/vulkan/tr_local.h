@@ -1781,7 +1781,6 @@ typedef struct trGlobals_s {
 	vec3_t					lightGridImageScale;	// world units -> [0,1] along each axis
 	image_t					*dlightImage;	// inverse-square highlight for dlights
 	image_t					*crosshairImage;	// a filled disc, generated; see R_CreateCrosshairImage
-	image_t					*flareImage;
 	image_t					*whiteImage;		// full of 0xff
 
 	// The water surface, as two bands of one sea. See tools/watergen and the
@@ -2510,7 +2509,6 @@ FLARES
 void R_ClearFlares( void );
 
 void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, vec3_t normal );
-void RB_AddDlightFlares( void );
 void RB_RenderFlares ( void );
 
 /*

@@ -1059,33 +1059,7 @@ void vk_update_attachment_descriptors( void ) {
 
 void vk_init_descriptors( void ) {
 	VkDescriptorSetAllocateInfo alloc;
-	VkDescriptorBufferInfo info;
-	VkWriteDescriptorSet desc;
 	uint32_t i;
-
-	alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	alloc.pNext = NULL;
-	alloc.descriptorPool = vk.descriptor_pool;
-	alloc.descriptorSetCount = 1;
-	alloc.pSetLayouts = &vk.set_layout_storage;
-	VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.storage.descriptor ) );
-
-	info.buffer = vk.storage.buffer;
-	info.offset = 0;
-	info.range = sizeof(uint32_t);
-
-	desc.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	desc.dstSet = vk.storage.descriptor;
-	desc.dstBinding = 0;
-	desc.dstArrayElement = 0;
-	desc.descriptorCount = 1;
-	desc.pNext = NULL;
-	desc.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
-	desc.pImageInfo = NULL;
-	desc.pBufferInfo = &info;
-	desc.pTexelBufferView = NULL;
-
-	vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
 
 	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ )
 	{
@@ -1804,26 +1778,6 @@ void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
 		else
 			vkCmdDraw( vk.cmd->command_buffer, tess.numVertexes, 1, 0, 0 );
 	}
-}
-
-void vk_draw_dot( uint32_t storage_offset )
-{
-	// geometry buffer overflow happened this frame
-	if ( vk.geometry_buffer_size_new )
-		return;
-
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_storage, VK_DESC_STORAGE, 1, &vk.storage.descriptor, 1, &storage_offset );
-	// Binding pipeline_layout_storage disturbs main-layout descriptor sets on
-	// the command buffer; invalidate the bound-layout tracker so the next draw
-	// rebinds set #0 cleanly (avoids VUID-vkCmdDrawIndexed-None-08600).
-	vk.cmd->bound_layout = VK_NULL_HANDLE;
-	Com_Memset( vk.cmd->bound_descriptor_sets, 0, sizeof( vk.cmd->bound_descriptor_sets ) );
-
-	// configure pipeline's dynamic state
-	vk_update_depth_range( DEPTH_RANGE_NORMAL );
-	vk_update_scissor();
-
-	vkCmdDraw( vk.cmd->command_buffer, tess.numVertexes, 1, 0, 0 );
 }
 
 void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, int forceRGBGen )

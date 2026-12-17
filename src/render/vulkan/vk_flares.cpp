@@ -4,525 +4,231 @@ Copyright (C) 1999 - 2005, Id Software, Inc.
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
+Copyright (C) 2026 DF3 Engine contributors
 
-This file is part of the OpenJK source code.
-
-OpenJK is free software; you can redistribute it and/or modify it
-under the terms of the GNU General Public License version 2 as
-published by the Free Software Foundation.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, see <http://www.gnu.org/licenses/>.
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
+// VOL-32: GPU depth-sampled billboard light flares (zero CPU readback, zero
+// cross-frame SSBO races, zero descriptor resets).
+
 #include "tr_local.h"
+#include "tr_dfw.h"
+#include "tr_flare_math.h"
 
-/*
-=============================================================================
+#include <algorithm>
+#include <cstring>
 
-LIGHT FLARES
-
-A light flare is an effect that takes place inside the eye when bright light
-sources are visible.  The size of the flare relative to the screen is nearly
-constant, irrespective of distance, but the intensity should be proportional to the
-projected area of the light source.
-
-A surface that has been flagged as having a light flare will calculate the depth
-buffer value that its midpoint should have when the surface is added.
-
-After all opaque surfaces have been rendered, the depth buffer is read back for
-each flare in view.  If the point has not been obscured by a closer surface, the
-flare should be drawn.
-
-Surfaces that have a repeated texture should never be flagged as flaring, because
-there will only be a single flare added at the midpoint of the polygon.
-
-To prevent abrupt popping, the intensity of the flare is interpolated up and
-down as it changes visibility.  This involves scene to scene state, unlike almost
-all other aspects of the renderer, and is complicated by the fact that a single
-frame may have multiple scenes.
-
-RB_RenderFlares() will be called once per view (twice in a mirrored scene, potentially
-up to five or more times in a frame with 3D status bar icons).
-
-=============================================================================
-*/
-
-// flare states maintain visibility over multiple frames for fading
-// layers: view, mirror, menu
-typedef struct flare_s {
-	struct		flare_s *next;		// for active chain
-
-	int			addedFrame;
-	uint32_t	testCount;
-
-	portalView_t portalView;
-	int			frameSceneNum;
-	void		*surface;
-	int			fogNum;
-
-	int			fadeTime;
-
-	qboolean	visible;			// state of last test
-	float		drawIntensity;		// may be non 0 even if !visible due to fading
-
-	int			windowX, windowY;
-	float		eyeZ;
-	float		drawZ;
-
-	vec3_t		origin;
-	vec3_t		color;
-	vec3_t		normal;
-} flare_t;
-
-static flare_t	r_flareStructs[MAX_FLARES];
-static flare_t *r_activeFlares, *r_inactiveFlares;
-
-/*
-==================
-R_ClearFlares
-==================
-*/
-void R_ClearFlares( void ) {
-	int		i;
-
-	if (!vk.fragmentStores)
-		return;
-
-	Com_Memset(r_flareStructs, 0, sizeof(r_flareStructs));
-	r_activeFlares = NULL;
-	r_inactiveFlares = NULL;
-
-	for (i = 0; i < MAX_FLARES; i++) {
-		r_flareStructs[i].next = r_inactiveFlares;
-		r_inactiveFlares = &r_flareStructs[i];
-	}
-}
-
-/*
-==================
-R_SearchFlare
-==================
-*/
-static flare_t *R_SearchFlare( void *surface )
+namespace
 {
-	flare_t *f;
 
-	// see if a flare with a matching surface, scene, and view exists
-	for ( f = r_activeFlares; f; f = f->next ) {
-		if ( f->surface == surface && f->frameSceneNum == backEnd.viewParms.frameSceneNum && f->portalView == backEnd.viewParms.portalView ) {
-			return f;
-		}
-	}
+struct QueuedFlare
+{
+	float origin[3];
+	float normal[3];
+	float color[3];
+	shader_t* shader;
+};
 
-	return NULL;
+QueuedFlare s_viewFlares[MAX_FLARES];
+int s_numViewFlares = 0;
+
+void FlushFlareBatch(shader_t* sh)
+{
+	if (tess.numVertexes == 0 || tess.numIndexes == 0 || !sh)
+		return;
+
+	// Resolve diffuse image for binding 0 on VK_DESC_TEXTURE0.
+	image_t* img = nullptr;
+	if (sh->stages[0] && sh->stages[0]->bundle[0].image[0])
+		img = sh->stages[0]->bundle[0].image[0];
+	if (!img && tr.flareShader && tr.flareShader->stages[0])
+		img = tr.flareShader->stages[0]->bundle[0].image[0];
+	if (!img)
+		img = tr.whiteImage;
+
+	vk_bind_pipeline(vk.std_pipeline.flare_pipeline);
+	vk_update_descriptor(VK_DESC_UNIFORM, vk.cmd->uniform_descriptor);
+	vk_update_descriptor(VK_DESC_TEXTURE0, img->descriptor_set);
+	vk_update_mvp(NULL);
+
+	vk_bind_index();
+	vk_bind_geometry(TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN);
+	vk_draw_geometry(DEPTH_RANGE_NORMAL, qtrue);
+
+	tess.numVertexes = 0;
+	tess.numIndexes = 0;
 }
 
-/*
-==================
-RB_AddFlare
-
-This is called at surface tesselation time
-==================
-*/
-void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, vec3_t normal ) {
-	flare_t			*f;
-	vec3_t			local;
-	float			d = 1.0f;
-	vec4_t			eye, clip, normalized, window;
-
-	backEnd.pc.c_flareAdds++;
-
-	if (normal && (normal[0] || normal[1] || normal[2])) {
-		VectorSubtract(backEnd.viewParms.ori.origin, point, local);
-		VectorNormalizeFast(local);
-		d = fabs(DotProduct(local, normal));
-		// If the viewer is behind the flare don't add it.
-		//if (d < 0) {
-		//	d = -d;
-		//}
-	}
-	
-	// if the point is off the screen, don't bother adding it
-	// calculate screen coordinates and depth
-	R_TransformModelToClip(point, backEnd.ori.modelViewMatrix, 
-		backEnd.viewParms.projectionMatrix, eye, clip);
-
-	// check to see if the point is completely off screen (Vulkan [0..1] Reversed-Z clip Z)
-	if (clip[0] >= clip[3] || clip[0] <= -clip[3]
-		|| clip[1] >= clip[3] || clip[1] <= -clip[3]
-		|| clip[2] <= 0.0f || clip[2] >= clip[3]) {
+void EmitFlareQuad(const df3::flare::ProjectedFlare& pf, const vec3_t left, const vec3_t up)
+{
+	if (tess.numVertexes + 4 > SHADER_MAX_VERTEXES || tess.numIndexes + 6 > SHADER_MAX_INDEXES)
 		return;
+
+	const int base = tess.numVertexes;
+	const float ox = pf.worldOrigin[0];
+	const float oy = pf.worldOrigin[1];
+	const float oz = pf.worldOrigin[2];
+
+	tess.xyz[base + 0][0] = ox + left[0] + up[0];
+	tess.xyz[base + 0][1] = oy + left[1] + up[1];
+	tess.xyz[base + 0][2] = oz + left[2] + up[2];
+	tess.xyz[base + 0][3] = 1.0f;
+
+	tess.xyz[base + 1][0] = ox - left[0] + up[0];
+	tess.xyz[base + 1][1] = oy - left[1] + up[1];
+	tess.xyz[base + 1][2] = oz - left[2] + up[2];
+	tess.xyz[base + 1][3] = 1.0f;
+
+	tess.xyz[base + 2][0] = ox - left[0] - up[0];
+	tess.xyz[base + 2][1] = oy - left[1] - up[1];
+	tess.xyz[base + 2][2] = oz - left[2] - up[2];
+	tess.xyz[base + 2][3] = 1.0f;
+
+	tess.xyz[base + 3][0] = ox + left[0] - up[0];
+	tess.xyz[base + 3][1] = oy + left[1] - up[1];
+	tess.xyz[base + 3][2] = oz + left[2] - up[2];
+	tess.xyz[base + 3][3] = 1.0f;
+
+	tess.svars.texcoords[0][base + 0][0] = 0.0f; tess.svars.texcoords[0][base + 0][1] = 0.0f;
+	tess.svars.texcoords[0][base + 1][0] = 1.0f; tess.svars.texcoords[0][base + 1][1] = 0.0f;
+	tess.svars.texcoords[0][base + 2][0] = 1.0f; tess.svars.texcoords[0][base + 2][1] = 1.0f;
+	tess.svars.texcoords[0][base + 3][0] = 0.0f; tess.svars.texcoords[0][base + 3][1] = 1.0f;
+
+	for (int v = 0; v < 4; ++v)
+	{
+		std::memcpy(tess.svars.colors[0][base + v], pf.rgba, 4);
+		tess.normal[base + v][0] = pf.screenUV[0];
+		tess.normal[base + v][1] = pf.screenUV[1];
+		tess.normal[base + v][2] = pf.clipZ;
+		tess.normal[base + v][3] = pf.probeRadiusUV;
 	}
 
-	R_TransformClipToWindow(clip, &backEnd.viewParms, normalized, window);
+	const int idx = tess.numIndexes;
+	tess.indexes[idx + 0] = base + 0;
+	tess.indexes[idx + 1] = base + 1;
+	tess.indexes[idx + 2] = base + 2;
+	tess.indexes[idx + 3] = base + 0;
+	tess.indexes[idx + 4] = base + 2;
+	tess.indexes[idx + 5] = base + 3;
 
-	if (window[0] < 0 || window[0] >= backEnd.viewParms.viewportWidth 
-		|| window[1] < 0 || window[1] >= backEnd.viewParms.viewportHeight) {
-		return;	// shouldn't happen, since we check the clip[] above, except for FP rounding
-	}
+	tess.numVertexes += 4;
+	tess.numIndexes += 6;
+}
 
-	f = R_SearchFlare(surface);
+} // namespace
 
-	// allocate a new one
-	if (!f) {
-		if (!r_inactiveFlares) {
-			// the list is completely full
+void R_ClearFlares(void)
+{
+	s_numViewFlares = 0;
+}
+
+void RB_AddFlare(void* surface, int fogNum, vec3_t point, vec3_t color, vec3_t normal)
+{
+	(void)surface;
+	(void)fogNum;
+	if (!r_flares || !r_flares->integer || s_numViewFlares >= MAX_FLARES)
+		return;
+
+	QueuedFlare& q = s_viewFlares[s_numViewFlares++];
+	VectorCopy(point, q.origin);
+	if (normal)
+		VectorCopy(normal, q.normal);
+	else
+		VectorClear(q.normal);
+	VectorCopy(color, q.color);
+	q.shader = tess.shader ? tess.shader : tr.flareShader;
+	backEnd.pc.c_flareAdds++;
+}
+
+void RB_RenderFlares(void)
+{
+	const int queuedCount = s_numViewFlares;
+	s_numViewFlares = 0;
+
+	if (!r_flares || !r_flares->integer)
+		return;
+	if (backEnd.isHyperspace || vk.renderPassIndex == RENDER_PASS_SCREENMAP || vk.renderPassIndex == RENDER_PASS_SHADOW)
+		return;
+	if (vk.std_pipeline.flare_pipeline == 0)
+		return;
+
+	// Collect native .dfw FLAR world flares in addition to any SF_FLARE drawSurfs.
+	const srfFlare_t* worldFlares = nullptr;
+	uint32_t worldFlareCount = 0;
+	if (tr.world && !(backEnd.refdef.rdflags & (RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL)))
+		R_DfwGetWorldFlares(tr.world, &worldFlares, &worldFlareCount);
+
+	if (queuedCount == 0 && worldFlareCount == 0)
+		return;
+
+	// Reset entity transform to world space for projection & mvp upload.
+	backEnd.ori = backEnd.viewParms.world;
+	vk_update_mvp(NULL);
+
+	const bool depthProbeReady = (backEnd.softParticlesReady != qfalse) && (vk.sceneDepthActive != qfalse);
+	const bool isMirror = (backEnd.viewParms.portalView == PV_MIRROR);
+
+	tess.numVertexes = 0;
+	tess.numIndexes = 0;
+#ifdef USE_VBO
+	tess.vbo_model = nullptr;
+	tess.vbo_dfw_world = nullptr;
+	tess.ibo_model = nullptr;
+	tess.multiDrawPrimitives = 0;
+	tess.vbo_instance_count = 0;
+	tess.vbo_first_instance = 0;
+#endif
+
+	shader_t* activeShader = nullptr;
+
+	auto submitOne = [&](const float origin[3], const float normal[3], const float color[3], shader_t* sh) {
+		if (!sh)
+			sh = tr.flareShader;
+		if (!sh)
+			return;
+
+		df3::flare::FlareInput in;
+		VectorCopy(origin, in.origin);
+		VectorCopy(normal, in.normal);
+		VectorCopy(color, in.color);
+		in.baseSize = (sh->portalRange > 0.0f) ? sh->portalRange : 30.0f;
+
+		df3::flare::ProjectedFlare pf;
+		if (!df3::flare::ProjectFlare(
+				in, backEnd.viewParms.ori.origin,
+				backEnd.viewParms.world.modelViewMatrix,
+				backEnd.viewParms.projectionMatrix,
+				depthProbeReady, pf))
+		{
 			return;
 		}
-		f = r_inactiveFlares;
-		r_inactiveFlares = r_inactiveFlares->next;
-		f->next = r_activeFlares;
-		r_activeFlares = f;
 
-		f->surface = surface;
-		f->frameSceneNum = backEnd.viewParms.frameSceneNum;
-		f->portalView = backEnd.viewParms.portalView;
-		f->visible = qfalse;
-		f->fadeTime = backEnd.refdef.time - 2000;
-		f->testCount = 0;
-	}
-	else {
-		++f->testCount;
-	}
+		if (activeShader && activeShader != sh)
+			FlushFlareBatch(activeShader);
+		activeShader = sh;
 
-	f->addedFrame = backEnd.viewParms.frameCount;
-	f->fogNum = fogNum;
+		vec3_t left, up;
+		VectorScale(backEnd.viewParms.ori.axis[1], pf.radius, left);
+		VectorScale(backEnd.viewParms.ori.axis[2], pf.radius, up);
+		if (isMirror)
+			VectorNegate(left, left);
 
-	VectorCopy(point, f->origin);
-	VectorCopy(color, f->color);
-	VectorCopy(normal, f->normal);
+		if (tess.numVertexes + 4 > SHADER_MAX_VERTEXES || tess.numIndexes + 6 > SHADER_MAX_INDEXES)
+			FlushFlareBatch(activeShader);
 
-	// fade the intensity of the flare down as the
-	// light surface turns away from the viewer
-	VectorScale(f->color, d , f->color);
+		EmitFlareQuad(pf, left, up);
+		backEnd.pc.c_flareRenders++;
+	};
 
-	// save info needed to test
-	f->windowX = backEnd.viewParms.viewportX + window[0];
-	f->windowY = backEnd.viewParms.viewportY + window[1];
+	for (int i = 0; i < queuedCount; ++i)
+		submitOne(s_viewFlares[i].origin, s_viewFlares[i].normal, s_viewFlares[i].color, s_viewFlares[i].shader);
 
-	f->eyeZ = eye[2];
+	for (uint32_t i = 0; i < worldFlareCount; ++i)
+		submitOne(worldFlares[i].origin, worldFlares[i].normal, worldFlares[i].color, tr.flareShader);
 
-	f->drawZ = (clip[2] + 0.10) / clip[3];
-
-}
-
-/*
-==================
-RB_AddDlightFlares
-==================
-*/
-void RB_AddDlightFlares( void ) {
-	dlight_t* l;
-	int				i, j, k;
-	fog_t* fog = NULL;
-
-	if (!r_flares->integer) {
-		return;
-	}
-
-	l = backEnd.refdef.dlights;
-
-	if (tr.world)
-		fog = tr.world->fogs;
-
-	for (i = 0; i < backEnd.refdef.num_dlights; i++, l++) {
-
-		if (fog)
-		{
-			// find which fog volume the light is in 
-			for (j = 1; j < tr.world->numfogs; j++) {
-				fog = &tr.world->fogs[j];
-				for (k = 0; k < 3; k++) {
-					if (l->origin[k] < fog->bounds[0][k] || l->origin[k] > fog->bounds[1][k]) {
-						break;
-					}
-				}
-				if (k == 3) {
-					break;
-				}
-			}
-			if (j == tr.world->numfogs) {
-				j = 0;
-			}
-		}
-		else
-			j = 0;
-
-		RB_AddFlare((void*)l, j, l->origin, l->color, NULL);
-	}
-}
-
-/*
-===============================================================================
-
-FLARE BACK END
-
-===============================================================================
-*/
-
-static float *vk_ortho(	float x1, float x2,
-						float y2, float y1,
-						float z1, float z2) 
-{
-	static float m[16] = { 0 };
-
-	m[0] = 2.0f / (x2 - x1);
-	m[5] = 2.0f / (y2 - y1);
-	m[10] = 1.0f / (z1 - z2);
-	m[12] = -(x2 + x1) / (x2 - x1);
-	m[13] = -(y2 + y1) / (y2 - y1);
-	m[14] = z1 / (z1 - z2);
-	m[15] = 1.0f;
-
-	return m;
-}
-
-/*
-==================
-RB_TestFlare
-==================
-*/
-static void RB_TestFlare( flare_t *f ) {
-	qboolean		visible;
-	float			fade;
-	float			*m;
-	uint32_t		offset;
-	int				i;
-
-	backEnd.pc.c_flareTests++;
-
-	/*
-		We don't have equivalent of glReadPixels() in vulkan
-		and explicit depth buffer reading may be very slow and require surface conversion.
-
-		So we will use storage buffer and exploit early depth tests by
-		rendering test dot in orthographic projection at projected flare coordinates
-		window-x, window-y and world-z: if test dot is not covered by
-		any world geometry - it will invoke fragment shader which will
-		fill storage buffer at desired location, then we discard fragment.
-		In next frame we read storage buffer: if there is a non-zero value
-		then our flare WAS visible (as we're working with 1-frame delay),
-		multisampled image will cause multiple fragment shader invocations.
-	*/
-
-	// we neeed only single uint32_t but take care of alignment
-	offset = (f - r_flareStructs) * vk.storage_alignment;
-
-	if (f->testCount) {
-		uint32_t *cnt = (uint32_t*)(vk.storage.buffer_ptr + offset);
-		if (*cnt)
-			visible = qtrue;
-		else
-			visible = qfalse;
-
-		f->testCount = 1;
-	}
-	else {
-		visible = qfalse;
-	}
-
-	// reset test result in storage buffer
-	//Com_Memset(vk.storage.buffer_ptr + offset, 0x0, sizeof(uint32_t));
-	// *((uint32_t*)(vk.storage.buffer_ptr + offset)) = 0x00;
-
-	m = vk_ortho(backEnd.viewParms.viewportX, backEnd.viewParms.viewportX + backEnd.viewParms.viewportWidth,
-		backEnd.viewParms.viewportY, backEnd.viewParms.viewportY + backEnd.viewParms.viewportHeight, 0, 1);
-
-	vk_update_mvp(m);
-
-	tess.xyz[0][0] = f->windowX;
-	tess.xyz[0][1] = f->windowY;
-	tess.xyz[0][2] = -f->drawZ;
-	tess.numVertexes = 1;
-
-#ifdef USE_VBO
-	tess.vbo_dfw_world = nullptr;
-	tess.vbo_model = nullptr;
-	tess.ibo_model = nullptr;
-#endif
-	// invalidate descriptors
-	for ( i = 0; i < VK_DESC_COUNT; i++ ) {
-		vk_reset_descriptor( i );
-	}
-	// render test dot
-	vk_bind_pipeline( vk.std_pipeline.dot_pipeline );
-	vk_bind_geometry( TESS_XYZ );
-	vk_bind_geometry_buffer();
-	vk_draw_dot( offset );
-
-	if (visible) {
-		if (!f->visible) {
-			f->visible = qtrue;
-			f->fadeTime = backEnd.refdef.time - 1;
-		}
-		//fade = ((backEnd.refdef.time - f->fadeTime) / 1000.0f) * r_flareFade->value;
-		fade = ( ( backEnd.refdef.time - f->fadeTime ) / 500.0f );
-	}
-	else {
-		// Dont fade out when flare is occluded. Will result in the ability to see
-		// flares through surfaces on high movement speeds
-		/*if (f->visible) {
-			f->visible = qfalse;
-			f->fadeTime = backEnd.refdef.time - 1;
-		}
-		fade = 1.0f - ((backEnd.refdef.time - f->fadeTime) / 1000.0f) * r_flareFade->value;*/
-		fade = 0.0f;
-	}
-
-	if (fade < 0) {
-		fade = 0;
-	}
-	else if (fade > 1) {
-		fade = 1;
-	}
-
-	f->drawIntensity = fade;
-}
-
-/*
-==================
-RB_RenderFlare
-==================
-*/
-
-void RB_RenderFlare( flare_t *f ) {
-	color4ub_t		color;
-
-	backEnd.pc.c_flareRenders++;
-
-	srfFlare_t *flare = (srfFlare_t *)f->surface;
-
-	backEnd.currentEntity = &tr.worldEntity;
-	RB_BeginSurface( flare->shader, f->fogNum, 0 );
-
-	vec3_t		dir;
-	vec3_t		left, up;
-	vec3_t		origin;
-	float		d, dist;
-
-	// calculate the xyz locations for the four corners
-	VectorMA( f->origin, 3, f->normal, origin );
-	float* snormal = f->normal;
-
-	VectorSubtract( origin, backEnd.viewParms.ori.origin, dir );
-	dist = VectorNormalize( dir );
-
-	d = -DotProduct( dir, snormal );
-	if ( d < 0 )
-		d = -d;
-
-	// fade the intensity of the flare down as the
-	// light surface turns away from the viewer
-	color[0] = d * 255.0f;
-	color[1] = d * 255.0f;
-	color[2] = d * 255.0f;
-	color[3] = 255.0f;	//only gets used if the shader has cgen exact_vertex!
-	
-	float radius = tess.shader->portalRange ? tess.shader->portalRange : 30;
-	if ( dist < 512.0f )
-		radius = radius * dist / 512.0f;
-
-	if ( radius < 5.0f )
-		radius = 5.0f;
-
-	VectorScale( backEnd.viewParms.ori.axis[1], radius, left );
-	VectorScale( backEnd.viewParms.ori.axis[2], radius, up );
-	if ( backEnd.viewParms.portalView == PV_MIRROR ) {
-		VectorSubtract( vec3_origin, left, left );
-	}
-
-	RB_AddQuadStamp( origin, left, up, color );
-
-	RB_EndSurface();
-}
-
-/*
-==================
-RB_RenderFlares
-
-Because flares are simulating an occular effect, they should be drawn after
-everything (all views) in the entire frame has been drawn.
-
-Because of the way portals use the depth buffer to mark off areas, the
-needed information would be lost after each view, so we are forced to draw
-flares after each view.
-
-The resulting artifact is that flares in mirrors or portals don't dim properly
-when occluded by something in the main view, and portal flares that should
-extend past the portal edge will be overwritten.
-==================
-*/
-void RB_RenderFlares( void ) {
-	flare_t* f;
-	flare_t** prev;
-	qboolean	draw;
-
-	if ( !r_flares->integer )
-		return;
-
-	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
-		return;
-
-	if ( backEnd.isHyperspace )
-		return;
-
-	// Reset currentEntity to world so that any previously referenced entities
-	// don't have influence on the rendering of these flares (i.e. RF_ renderer flags).
-	backEnd.currentEntity = &tr.worldEntity;
-	backEnd.ori = backEnd.viewParms.world;
-
-	//RB_AddDlightFlares();
-
-	// perform z buffer readback on each flare in this view
-	draw = qfalse;
-	prev = &r_activeFlares;
-	while ( ( f = *prev ) != NULL ) {
-		// throw out any flares that weren't added last frame
-		if ( backEnd.viewParms.frameCount - f->addedFrame > 0 && f->portalView == backEnd.viewParms.portalView ) {
-			*prev = f->next;
-			f->next = r_inactiveFlares;
-			r_inactiveFlares = f;
-			continue;
-		}
-
-		// don't draw any here that aren't from this scene / portal
-		f->drawIntensity = 0;
-		if ( f->frameSceneNum == backEnd.viewParms.frameSceneNum && f->portalView == backEnd.viewParms.portalView ) {
-			RB_TestFlare( f );
-			if ( f->testCount == 0 ) {
-				// recently added, wait 1 frame for test result
-			}
-			else if ( f->drawIntensity ) {
-				draw = qtrue;
-			}
-			else {
-				// this flare has completely faded out, so remove it from the chain
-				*prev = f->next;
-				f->next = r_inactiveFlares;
-				r_inactiveFlares = f;
-				continue;
-			}
-		}
-
-		prev = &f->next;
-	}
-
-	if ( !draw ) {
-		return;		// none visible
-	}
-
-	vk_update_mvp( NULL );
-
-	for ( f = r_activeFlares; f; f = f->next ) {
-		if ( f->frameSceneNum == backEnd.viewParms.frameSceneNum && f->drawIntensity && f->portalView == backEnd.viewParms.portalView ) {
-			RB_RenderFlare( f );
-		}
-	}
+	FlushFlareBatch(activeShader);
 }

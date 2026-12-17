@@ -527,7 +527,7 @@ typedef enum {
 	TYPE_COLOR_GREEN,
 	TYPE_COLOR_RED,
 	TYPE_FOG_ONLY,
-	TYPE_DOT,
+	TYPE_FLARE,
 	TYPE_REFRACTION,
 
 	// Liquid surfaces: a world brush face with a normal that is computed rather
@@ -989,7 +989,6 @@ typedef struct {
 	// made out of; none of it changes while the process lives.
 	qboolean	shaderStorageImageMultisample;
 	qboolean	samplerAnisotropy;
-	qboolean	fragmentStores;
 	qboolean	dedicatedAllocation;
 	qboolean	debugMarkers;
 	qboolean	wideLines;
@@ -1300,8 +1299,6 @@ typedef struct {
 	vk_tess_t tess[NUM_COMMAND_BUFFERS], *cmd;
 	int cmd_index;
 
-	vk_storage_buffer_t storage;
-
 	uint32_t uniform_item_size;
 	uint32_t uniform_alignment;
 	uint32_t storage_alignment;
@@ -1378,7 +1375,6 @@ typedef struct {
 
 	// pipeline(s)
 	VkPipelineLayout pipeline_layout;				// default shaders
-	VkPipelineLayout pipeline_layout_storage;		// flare test shader layout
 #ifdef USE_VBO_SS
 	VkPipelineLayout pipeline_layout_surface_sprite;// surface sprites
 #endif
@@ -1445,7 +1441,7 @@ typedef struct {
 		uint32_t images_debug_pipeline;
 		uint32_t surface_beam_pipeline;
 		uint32_t surface_axis_pipeline;
-		uint32_t dot_pipeline;
+		uint32_t flare_pipeline;
 	} std_pipeline;
 
 	VK_Pipeline_t	pipelines[MAX_VK_PIPELINES];
@@ -1481,8 +1477,8 @@ typedef struct {
 		VkShaderModule surface_sprite_fs[2];
 		VkShaderModule surface_sprite_vs[2];
 
-		VkShaderModule dot_fs;
-		VkShaderModule dot_vs;
+		VkShaderModule flare_fs;
+		VkShaderModule flare_vs;
 
 		VkShaderModule gamma_fs;
 		VkShaderModule tonemap_fs;
@@ -1917,7 +1913,6 @@ void		vk_bind_index( void );
 void		vk_bind_index_ext( const int numIndexes, const uint32_t *indexes );
 void		vk_bind_pipeline( uint32_t pipeline );
 void		vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed );
-void		vk_draw_dot( uint32_t storage_offset );
 void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_geometry_buffer( void );
 void		vk_reset_descriptor( int index);

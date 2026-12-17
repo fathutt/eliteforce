@@ -76,6 +76,7 @@ qboolean R_DfwGetClusterCpuView( const world_t &worldData, const dfwCluster_t *c
 int R_DfwPointCluster( const world_t *world, const vec3_t p );
 void R_DfwAddWorldSurfaces( world_t *world, void (*addClusterFn)( dfwCluster_t *cl ) );
 void R_DfwAddInstanceSurfaces( world_t *world );
+void R_DfwGetWorldFlares( const world_t *world, const srfFlare_t **outFlares, uint32_t *outCount );
 void R_DfwCollectLightSurfaces( world_t *world, const dlight_t *dl, void (*addLitFn)( dfwCluster_t *cl ) );
 void R_DfwBoxClusters( world_t *world,
 					   const vec3_t mins,
