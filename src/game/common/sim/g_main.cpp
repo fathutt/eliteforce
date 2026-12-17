@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "sim/Q3_Interface.h"
 #include "script/game_script.h"
@@ -815,6 +816,9 @@ void G_InitCvars( void ) {
 	g_broadsword = gi.cvar( "broadsword", "0", 0, 
 		"the ragdoll system (disabled until PHY-04 Jolt ragdoll is implemented)" );
 
+	g_physics = gi.cvar( "g_physics", "1", 0,
+		"enable opt-in decorative JoltPhysics props (0 = off, 1 = on)" );
+
 	g_allowBunnyhopping = gi.cvar( "g_allowBunnyhopping", "0", 0 ,
 		"0 halves horizontal speed on landing, so jumps cannot be chained" );
 
@@ -1015,6 +1019,9 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 	// clear out old nav info, attempt to load from file
 	G_InitGameLoadNav( level.mapname, giMapChecksum );
 
+	// PHY-05: prepare opt-in decorative Jolt prop world for this level (lazy load on first prop).
+	G_PhysicsProps_Init( level.mapname );
+
 	// parse the key/value pairs and spawn gentities
 	G_SpawnEntitiesFromString( entities );
 
@@ -1051,6 +1058,7 @@ void ShutdownGame( void )
 	G_WriteSessionData();
 
 	G_ShutdownGameSpecific();
+	G_PhysicsProps_Shutdown();
 
 	TAG_Init();	//Clear the reference tags
 /*
@@ -2098,6 +2106,7 @@ void G_RunFrame( int64_t levelTime ) {
 
 	// THE PLAYER FOLLOWS THE APPEARANCE SETTINGS WHILE THE GAME IS RUNNING.
 	G_RunFrameGamePre();
+	G_PhysicsProps_RunFrame();
 	Rail_Update();
 	Troop_Update();
 	Pilot_Update();

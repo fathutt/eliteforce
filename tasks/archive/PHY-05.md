@@ -1,16 +1,16 @@
 ---
 id: "PHY-05"
 title: "Сделать opt-in декоративные Jolt-пропы с реакцией на Силу/взрывы"
-status: pending
+status: completed
 effort: m
 tags: ["phy", "физика"]
 phase: "m07-physics-play"
+completed_at: 2026-12-17
 ---
 
 ## Задача
 Реализовать строго opt-in декоративные физические пропы в Jolt (явный флаг сущности, импульсы Силы и взрывов, один владелец PHY-08/PHY-09) без влияния на pmove, NPC, скрипты и боевой G_Throw
 - **§:** ф9
-- **Блокер:** PHY-07
 - **Источник:** решение 19.08
 - **Источник кода:** ПРОВЕРЕНО: Jolt (MIT)
 - **Файл:** src/physics/, src/game/common/sim/
@@ -22,3 +22,4 @@ phase: "m07-physics-play"
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «5. рэгдолл - косметикой, PHY-05 режем до декоративных пропов/обломков»): урезано с переделки физики боя до opt-in декоративных пропов; клиентские обломки misc_model_breakable вынесены в PHY-12 (M).
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач)): снята PHY-08; её инвариант одного владельца (assert, что Jolt-owned декоративный проп никогда не двигается mover/pmove/ICARUS) закреплён в критериях приёмки PHY-05.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью S/XS-задач)): влита PHY-09 — добавить debug-cvar g_physics (0/1) в критерии приёмки PHY-05 (opt-in по сущности уже заложен).
+- 17.12: Реализованы строго opt-in декоративные Jolt-пропы (src/physics/prop_world.{h,cpp}, src/game/common/sim/g_physics_props.{h,cpp}, ключ спавна physics=1 -> FL_JOLT_PROP, cvar g_physics 0/1). Ленивая загрузка dfw::ColMesh при появлении первого пропа (0 накладных расходов на ретейл-картах), импульсы Force Push/Pull (wp_saber.cpp) и взрывов (g_combat.cpp), single-owner ассерты в G_RunMover/G_RunObject/Q3_SetOrigin/Q3_SetAngles/Q3_SetOriginOffset. Нулевое влияние на pmove, NPC, скрипты, боевой G_Throw и формат сейва. Покрыто ctest physics_props_test.

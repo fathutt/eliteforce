@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "sim/b_local.h"
 
@@ -92,6 +93,7 @@ G_RunObject
 extern void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *trace );
 void G_RunObject( gentity_t *ent )
 {
+	G_PhysicsProps_AssertNotOwned( ent, "G_RunObject" );
 	vec3_t		origin, oldOrg;
 	trace_t		tr;
 	gentity_t	*traceEnt = nullptr;

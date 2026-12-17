@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_functions.h"
 #include "sim/objectives.h"
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 
 #include "script/game_script.h"
 
@@ -574,6 +575,7 @@ G_RunMover
 ================
 */
 void G_RunMover( gentity_t *ent ) {
+	G_PhysicsProps_AssertNotOwned( ent, "G_RunMover" );
 	// if not a team captain, don't do anything, because
 	// the captain will handle everything
 	if ( ent->flags & FL_TEAMSLAVE ) {

@@ -89,6 +89,7 @@ extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 #define FL_OVERCHARGED_HEALTH	0x00100000	// Reduce health back to max
 #define FL_NO_ANGLES			0x00200000	// No bone angle overrides, no pitch or roll in full angles
 #define FL_RED_CROSSHAIR		0x00400000	// Crosshair red on me
+#define FL_JOLT_PROP			0x00800000	// PHY-05: opt-in decorative prop owned by JoltPhysics
 
 
 //Pointer safety utilities

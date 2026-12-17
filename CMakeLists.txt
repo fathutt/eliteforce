@@ -453,6 +453,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/G_Timer.cpp"
 	"${GameCommonDir}/sim/g_camera.cpp"
 	"${GameCommonDir}/sim/g_object.cpp"
+	"${GameCommonDir}/sim/g_physics_props.cpp"
 	"${GameCommonDir}/sim/g_ref.cpp"
 	"${GameCommonDir}/sim/g_session.cpp"
 	"${GameCommonDir}/sim/g_usable.cpp"
@@ -1254,6 +1255,7 @@ add_library(df3physics STATIC
 	"${SrcDir}/physics/physics_world.cpp"
 	"${SrcDir}/physics/physics_colmesh.cpp"
 	"${SrcDir}/physics/debris_pool.cpp"
+	"${SrcDir}/physics/prop_world.cpp"
 )
 target_include_directories(df3physics PUBLIC "${SrcDir}")
 target_compile_features(df3physics PUBLIC cxx_std_20)

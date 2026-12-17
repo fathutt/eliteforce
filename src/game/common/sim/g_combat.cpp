@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_combat.c
 
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
@@ -6903,6 +6904,11 @@ void G_RadiusDamage ( const vec3_t origin, gentity_t *attacker, float damage, fl
 	if ( mod == MOD_GAS )
 	{
 		dFlags |= DAMAGE_NO_KNOCKBACK;
+	}
+	else
+	{
+		// PHY-05: apply radial explosion impulse to opt-in decorative Jolt props.
+		G_PhysicsProps_ApplyExplosion( origin, radius, damage );
 	}
 
 	numListedEntities = gi.EntitiesInBox( mins, maxs, entityList, MAX_GENTITIES );

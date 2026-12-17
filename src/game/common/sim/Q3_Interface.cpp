@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	-- jweier
 #include "core/cinematic_skip.h"
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "sim/Q3_Interface.h"
 #include "sim/anims.h"
@@ -964,6 +965,7 @@ static void Q3_SetAngles( int entID, vec3_t angles )
 		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAngles: bad ent %d\n", entID);
 		return;
 	}
+	G_PhysicsProps_AssertNotOwned( ent, "Q3_SetAngles" );
 
 	if (ent->client)
 	{
@@ -998,6 +1000,7 @@ static void Q3_SetOrigin( int entID, vec3_t origin )
 		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetOrigin: bad ent %d\n", entID);
 		return;
 	}
+	G_PhysicsProps_AssertNotOwned( ent, "Q3_SetOrigin" );
 
 	gi.unlinkentity (ent);
 
@@ -1633,6 +1636,7 @@ static void Q3_SetOriginOffset( int entID, int axis, float offset )
 		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetOriginOffset: invalid entID %d\n", entID);
 		return;
 	}
+	G_PhysicsProps_AssertNotOwned( ent, "Q3_SetOriginOffset" );
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{

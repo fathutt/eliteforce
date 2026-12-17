@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/anims.h"
 #include "sim/b_local.h"
 #include "sim/bg_local.h"
@@ -8935,6 +8936,14 @@ void ForceThrow( gentity_t *self, qboolean pull, qboolean fake )
 	//fwdangles[1] = self->client->ps.viewangles[1];
 	AngleVectors( fwdangles, forward, right, nullptr );
 	VectorCopy( self->currentOrigin, center );
+
+	// PHY-05: apply Force Push / Pull impulse to opt-in decorative Jolt props.
+	if ( !fake )
+	{
+		const int lvl = pull ? self->client->ps.forcePowerLevel[FP_PULL] : self->client->ps.forcePowerLevel[FP_PUSH];
+		const float propPushSpeed = 240.0f + 130.0f * static_cast<float>( std::max( lvl, 1 ) );
+		G_PhysicsProps_ApplyForce( center, forward, radius, propPushSpeed, pull );
+	}
 
 	if ( pull )
 	{

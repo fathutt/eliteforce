@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
 
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "sim/bg_public.h"
 #include "cgame/cg_local.h"
@@ -236,6 +237,7 @@ void SP_misc_model_ghoul( gentity_t *ent )
 	}
 
 	gi.linkentity (ent);
+	G_PhysicsProps_TryOptIn( ent );
 #else
 	char name1[200] = "models/players/kyle/model.glm";
 	ent->s.modelindex = G_ModelIndex( name1 );

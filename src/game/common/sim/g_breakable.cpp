@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "sim/g_local.h"
+#include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "cgame/cg_media.h"
 #include "sim/g_game_hooks.h"
@@ -1255,6 +1256,7 @@ void SP_misc_model_breakable( gentity_t *ent )
 	G_SetOrigin( ent, ent->s.origin );
 	G_SetAngles( ent, ent->s.angles );
 	gi.linkentity (ent);
+	G_PhysicsProps_TryOptIn( ent );
 
 	if ( ent->spawnflags & 128 )
 	{//Can be used by the player's BUTTON_USE
