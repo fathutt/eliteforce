@@ -1534,6 +1534,7 @@ void vk_initialize( void )
 	vk.indirect_buffer_size_new = sizeof(VkDrawIndexedIndirectCommand) * 1024 * 1024;
 	vk_create_vertex_buffer( vk.geometry_buffer_size_new );
 	vk_create_indirect_buffer( vk.indirect_buffer_size_new );
+	vk_create_instance_ssbo( 32768 );
 	vk_create_storage_buffer( &vk.storage, MAX_FLARES * vk.storage_alignment, "storage (flares)" );
 	vk_create_shader_modules();
 
@@ -1694,6 +1695,7 @@ void vk_shutdown( vk_shutdown_t how )
 
 	vk_release_geometry_buffers();
 	vk_release_indirect_buffers();
+	vk_release_instance_ssbos();
 
 	vk_destroy_samplers();
 

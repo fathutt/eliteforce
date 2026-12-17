@@ -47,6 +47,11 @@
     "depthms": [
       { "id": "1s", "defines": [] },
       { "id": "ms", "defines": ["USE_MSAA"] }
+    ],
+    "instlight": [
+      { "id": "",         "defines": [] },
+      { "id": "vector_",  "defines": ["USE_LIGHT_VECTOR"] },
+      { "id": "dynamic_", "defines": ["USE_LIGHT_DYNAMIC"] }
     ]
   },
 
@@ -87,6 +92,12 @@
 
     { "name": "liquid_vert", "source": "liquid.tmpl",      "stage": "vert", "defines": [], "slot": "liquid_vs" },
     { "name": "liquid_frag", "source": "liquid_frag.tmpl", "stage": "frag", "defines": [], "slot": "liquid_fs" },
+
+    { "source": "gen_vert.tmpl", "stage": "vert",
+      "defines": ["USE_VBO_STATIC", "USE_INSTANCING"],
+      "product": ["instlight", "fog"],
+      "name": "vert_inst_{instlight}{fog}",
+      "slot": "vert.inst[{instlight.index}][{fog.index}]" },
 
     { "source": "gen_vert.tmpl", "stage": "vert",
       "product": ["vbo", "light", "tx", "cl", "fog"],

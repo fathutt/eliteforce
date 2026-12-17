@@ -1159,6 +1159,7 @@ typedef enum surfaceType_e {
 	SF_DECAL,				// renderer-owned ring-pool world decal (MIG-02)
 	SF_DFO,
 	SF_DFO_GORE,
+	SF_DFW_INSTANCES,		// instanced .dfo vegetation & props from .dfw INST (MAP-01c)
 	SF_FLARE,
 	SF_ENTITY,				// beams, rails, lightning, etc that can be determined by entity
 	SF_SPRITES,
@@ -2418,6 +2419,8 @@ struct shaderCommands_s
 	IBO_t					*ibo_model;     // dfo/model/world static IBO
 	qboolean				vbo_model_skinned; // qtrue -> USE_VBO_GHOUL2, qfalse -> USE_VBO_MDV
 	uint32_t				vbo_model_bones_offset; // per-frame UBO offset for VK_DESC_UNIFORM_BONES_BINDING
+	uint32_t				vbo_instance_count; // MAP-01c: > 0 for SSBO instanced draw
+	uint32_t				vbo_first_instance; // MAP-01c: firstInstance into instance_ssbo
 	qboolean				allowVBO;
 #endif
 

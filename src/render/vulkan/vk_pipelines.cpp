@@ -42,6 +42,7 @@ static df3::vk_pipe::KeyFields vk_def_to_key_fields( const Vk_Pipeline_Def *def 
     f.mirror             = def->mirror ? 1u : 0u;
     f.vboSkinned         = def->vbo_ghoul2 ? 1u : 0u;
     f.vboStatic          = def->vbo_mdv ? 1u : 0u;
+    f.vboInstanced       = def->vbo_instanced ? 1u : 0u;
     f.depthOnly          = def->depth_only ? 1u : 0u;
     f.shaderType         = static_cast<uint32_t>( def->shader_type );
     f.primitives         = static_cast<uint32_t>( def->primitives );
@@ -127,6 +128,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
             VK_DESC_UNIFORM_SHADOW_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             VK_DESC_UNIFORM_AO_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+            VK_DESC_UNIFORM_INSTANCES_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
 
         count = VK_DESC_UNIFORM_BINDING_COUNT;
     }
@@ -146,23 +149,18 @@ void vk_create_descriptor_layout( void )
     // Like command buffers, descriptor sets are allocated from a pool. 
     // So we must first create the Descriptor pool.
     {
-        VkDescriptorPoolSize pool_size[3];
+        VkDescriptorPoolSize pool_size[4];
         VkDescriptorPoolCreateInfo desc;
         uint32_t i, maxSets;
 
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1;
 
-        // The scene-depth, scene-colour and sky-cube bindings live on the
-        // uniform set, so that many image descriptors per set in flight come out
-        // of this pool and not out of the dynamic-uniform one below.
-        //
-        // Counted rather than written down: the two constants below are what
-        // decides how many non-dynamic bindings that set has, and the day a
-        // fourth one is added the number here has to move with them. A literal
-        // 2 did not, which is the kind of arithmetic a pool runs out over.
+        // The scene-depth, scene-colour, sky-cube, shadow and AO bindings live on
+        // the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 5); binding 12 is a
+        // non-dynamic storage buffer counted separately in pool_size[3].
         pool_size[0].descriptorCount +=
-            NUM_COMMAND_BUFFERS * ( VK_DESC_UNIFORM_BINDING_COUNT - VK_DESC_UNIFORM_COUNT );
+            NUM_COMMAND_BUFFERS * VK_DESC_UNIFORM_SAMPLER_COUNT;
 
         pool_size[0].descriptorCount += 1 + ( MAX_DRAWIMAGES * 2 ); // + 1:  brdf-lut | MAX_DRAWIMAGES * (physical + normal)
 
@@ -174,6 +172,9 @@ void vk_create_descriptor_layout( void )
 #ifdef USE_VBO_SS
         pool_size[2].descriptorCount += (MAX_SUB_BSP + 1);
 #endif
+
+        pool_size[3].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        pool_size[3].descriptorCount = NUM_COMMAND_BUFFERS;
 
         for (i = 0, maxSets = 0; i < ARRAY_LEN(pool_size); i++) {
             maxSets += pool_size[i].descriptorCount;
@@ -1040,8 +1041,16 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
         case TYPE_SINGLE_TEXTURE:
             if ( light == 1 ) light = 0;
-            vs_module = &vk.shaders.vert.gen[vbo][light][0][0][0];
-            fs_module = &vk.shaders.frag.gen[light][0][0][0];
+            if ( def->vbo_instanced ) {
+                int instLight = 0;
+                if ( light == 2 ) instLight = 1;
+                else if ( light == 4 ) instLight = 2;
+                vs_module = &vk.shaders.vert.inst[instLight][0];
+                fs_module = &vk.shaders.frag.gen[(instLight == 0) ? 0 : (instLight == 1 ? 2 : 4)][0][0][0];
+            } else {
+                vs_module = &vk.shaders.vert.gen[vbo][light][0][0][0];
+                fs_module = &vk.shaders.frag.gen[light][0][0][0];
+            }
             break;
 
         case TYPE_MULTI_TEXTURE_MUL2:

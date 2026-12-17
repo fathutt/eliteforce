@@ -1032,6 +1032,43 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.flares = src.flares;
 	outWorld.lights = src.lights;
 
+	// MAP-01c: Copy authored 3D prop/vegetation instances and build spatial AABB-BVH.
+	outWorld.instances.models = src.instances.models;
+	outWorld.instances.instances = src.instances.instances;
+	if (!outWorld.instances.instances.empty())
+	{
+		std::vector<dfw::BvhItemBounds> instBounds;
+		instBounds.reserve(outWorld.instances.instances.size());
+		for (uint32_t i = 0; i < (uint32_t)outWorld.instances.instances.size(); ++i)
+		{
+			const dfw::Instance& inst = outWorld.instances.instances[i];
+			const float cx = inst.transform[3];
+			const float cy = inst.transform[7];
+			const float cz = inst.transform[11];
+			float r = inst.cullRadius;
+			if (!(r > 0.0f) && inst.modelIdx < outWorld.instances.models.size())
+			{
+				const dfw::InstanceModel& m = outWorld.instances.models[inst.modelIdx];
+				const float dx = (m.boundsMax[0] - m.boundsMin[0]) * 0.5f;
+				const float dy = (m.boundsMax[1] - m.boundsMin[1]) * 0.5f;
+				const float dz = (m.boundsMax[2] - m.boundsMin[2]) * 0.5f;
+				const float sx = std::sqrt(inst.transform[0] * inst.transform[0] + inst.transform[4] * inst.transform[4] + inst.transform[8] * inst.transform[8]);
+				const float sy = std::sqrt(inst.transform[1] * inst.transform[1] + inst.transform[5] * inst.transform[5] + inst.transform[9] * inst.transform[9]);
+				const float sz = std::sqrt(inst.transform[2] * inst.transform[2] + inst.transform[6] * inst.transform[6] + inst.transform[10] * inst.transform[10]);
+				const float smax = std::max(sx, std::max(sy, sz));
+				r = std::sqrt(dx * dx + dy * dy + dz * dz) * smax;
+			}
+			if (!(r > 0.0f))
+				r = 64.0f;
+			dfw::BvhItemBounds b;
+			b.mins[0] = cx - r; b.mins[1] = cy - r; b.mins[2] = cz - r;
+			b.maxs[0] = cx + r; b.maxs[1] = cy + r; b.maxs[2] = cz + r;
+			b.itemIndex = i;
+			instBounds.push_back(b);
+		}
+		dfw::BuildBvh(instBounds, outWorld.instances.bvh, outWorld.instances.instanceOrder, 16);
+	}
+
 	// IBL-02: Extract misc_cubemap entities into the native DFW IBLP chunk so offline
 	// df3bake and the Vulkan runtime share one authoritative probe table.
 	{

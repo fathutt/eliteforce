@@ -45,6 +45,8 @@ void RB_BeginSurface( shader_t *shader, int fogNum, int cubemapIndex ) {
 	tess.allowVBO = vk.vboWorldActive;
 	tess.vbo_dfw_world = nullptr;
 	tess.dfw_vbo_stage = 0;
+	tess.vbo_instance_count = 0;
+	tess.vbo_first_instance = 0;
 #endif
 
 	tess.numIndexes = 0;
@@ -101,6 +103,8 @@ void RB_EndSurface( void ) {
 		tess.vbo_dfw_world = nullptr;
 		tess.vbo_model = nullptr;
 		tess.ibo_model = nullptr;
+		tess.vbo_instance_count = 0;
+		tess.vbo_first_instance = 0;
 		tess.multiDrawPrimitives = 0;
 #endif
 		return;
@@ -120,6 +124,8 @@ void RB_EndSurface( void ) {
 				tess.ibo_model = nullptr;
 				tess.vbo_model_skinned = qfalse;
 				tess.vbo_model_bones_offset = 0;
+				tess.vbo_instance_count = 0;
+				tess.vbo_first_instance = 0;
 #endif
 				return;
 			}
@@ -139,6 +145,8 @@ void RB_EndSurface( void ) {
 				tess.ibo_model = nullptr;
 				tess.vbo_model_skinned = qfalse;
 				tess.vbo_model_bones_offset = 0;
+				tess.vbo_instance_count = 0;
+				tess.vbo_first_instance = 0;
 #endif
 				return;
 			}
@@ -185,6 +193,8 @@ void RB_EndSurface( void ) {
 	tess.ibo_model = nullptr;
 	tess.vbo_model_skinned = qfalse;
 	tess.vbo_model_bones_offset = 0;
+	tess.vbo_instance_count = 0;
+	tess.vbo_first_instance = 0;
 #endif
 }
 

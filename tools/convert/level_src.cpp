@@ -350,6 +350,31 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 			fl.fogNum = ParseI32(t[11]);
 			out.flares.push_back(fl);
 		}
+		else if (kw == "instmodel" && t.size() >= 12)
+		{
+			dfw::InstanceModel m;
+			m.path = t[1];
+			for (int k = 0; k < 4; ++k)
+				m.lodDistances[k] = ParseF(t[2 + k]);
+			for (int k = 0; k < 3; ++k)
+				m.boundsMin[k] = ParseF(t[6 + k]);
+			for (int k = 0; k < 3; ++k)
+				m.boundsMax[k] = ParseF(t[9 + k]);
+			out.instances.models.push_back(std::move(m));
+		}
+		else if (kw == "instance" && t.size() >= 21)
+		{
+			dfw::Instance inst;
+			inst.modelIdx = ParseU32(t[1]);
+			for (int k = 0; k < 12; ++k)
+				inst.transform[k] = ParseF(t[2 + k]);
+			for (int k = 0; k < 4; ++k)
+				inst.color[k] = ParseF(t[14 + k]);
+			inst.cullRadius = ParseF(t[18]);
+			inst.maxDist = ParseF(t[19]);
+			inst.flags = ParseU32(t[20]);
+			out.instances.instances.push_back(inst);
+		}
 	}
 	if (!sawHeader)
 	{
@@ -524,6 +549,26 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 			  << FmtF(fl.origin[2]) << " " << FmtF(fl.normal[0]) << " " << FmtF(fl.normal[1]) << " "
 			  << FmtF(fl.normal[2]) << " " << FmtF(fl.color[0]) << " " << FmtF(fl.color[1]) << " "
 			  << FmtF(fl.color[2]) << " " << fl.fogNum << "\n";
+		}
+		for (const auto& m : src.instances.models)
+		{
+			s << "instmodel " << Quote(m.path);
+			for (int k = 0; k < 4; ++k)
+				s << " " << FmtF(m.lodDistances[k]);
+			for (int k = 0; k < 3; ++k)
+				s << " " << FmtF(m.boundsMin[k]);
+			for (int k = 0; k < 3; ++k)
+				s << " " << FmtF(m.boundsMax[k]);
+			s << "\n";
+		}
+		for (const auto& inst : src.instances.instances)
+		{
+			s << "instance " << inst.modelIdx;
+			for (int k = 0; k < 12; ++k)
+				s << " " << FmtF(inst.transform[k]);
+			for (int k = 0; k < 4; ++k)
+				s << " " << FmtF(inst.color[k]);
+			s << " " << FmtF(inst.cullRadius) << " " << FmtF(inst.maxDist) << " " << inst.flags << "\n";
 		}
 		if (!WriteTextFile(dir + "/level.src", s.str(), err))
 			return false;

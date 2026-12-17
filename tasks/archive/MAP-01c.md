@@ -1,10 +1,11 @@
 ---
 id: "MAP-01c"
 title: "Инстансить 3D-растительность и пропы из чанка .dfw (Blender + SSBO)"
-status: pending
+status: completed
 effort: m
 tags: ["map", "рендер"]
 phase: "m05-render-core"
+completed_at: 2026-12-17
 ---
 
 ## Задача
@@ -20,3 +21,4 @@ phase: "m05-render-core"
 - БЛОКЕР 24.09: было «MAP-01b,OCC-01», стало «MAP-01b» — блокер закрыт (ревью 23.09)
 - БЛОКЕР 24.09: было «MAP-01b», стало «MAP-01b, WLD-01» — ревью 23.09: вместо OCC-01 — после WLD-01 (Hi-Z)
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «5. ...расстановка в чанк»): сняты блокеры WLD-01 и MAP-01a/b; переориентировано на чанк .dfw из Blender.
+- 16.12: added optional INST chunk to .dfw + level_src/level_compile BVH builder; pure C++ CPU BVH/frustum/distance culling, LOD selection and 2-pass batching (tr_dfw_instancing.h, 30k dfw_instancing_test); Vulkan SSBO binding 12 + 6 targeted vert.inst[3][2] shaders + indirect instanced DFO draw path.

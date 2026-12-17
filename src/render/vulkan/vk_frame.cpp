@@ -1385,6 +1385,7 @@ _retry:
 	// dynamic vertex buffer layout 
     vk.cmd->vertex_buffer_offset = 0;
     vk.cmd->indirect_buffer_offset = 0;
+    vk.cmd->instance_ssbo_offset = 0;
     Com_Memset( vk.cmd->buf_offset, 0, sizeof( vk.cmd->buf_offset ) );
     Com_Memset( vk.cmd->vbo_offset, 0, sizeof( vk.cmd->vbo_offset ) );
     vk.cmd->curr_index_buffer = VK_NULL_HANDLE;
@@ -1450,6 +1451,18 @@ void vk_release_indirect_buffers( void )
     }
 }
 
+void vk_release_instance_ssbos( void )
+{
+    uint32_t i;
+
+    for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
+        vk_destroy_buffer_memory(&vk.tess[i].instance_ssbo, &vk.tess[i].instance_ssbo_allocation);
+        vk.tess[i].instance_ssbo_ptr = NULL;
+        vk.tess[i].instance_ssbo_offset = 0;
+    }
+    vk.instance_ssbo_capacity = 0;
+}
+
 void vk_release_geometry_buffers( void )
 {
     uint32_t i;
@@ -1478,7 +1491,7 @@ static void vk_resize_geometry_buffer( void )
     vk_create_vertex_buffer(vk.geometry_buffer_size_new);
 
     for (i = 0; i < NUM_COMMAND_BUFFERS; i++)
-        vk_update_uniform_descriptor(vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer);
+        vk_update_uniform_descriptor(vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo);
 
     CL_RefPrintf(PRINT_DEVELOPER, "...geometry buffer resized to %iK\n", (int)(vk.geometry_buffer_size / 1024));
 }
@@ -1571,6 +1584,7 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
         vk.tess[i].vertex_buffer_offset = 0;
         vk.tess[i].indirect_buffer_offset = 0;
+        vk.tess[i].instance_ssbo_offset = 0;
     }
 
     Com_Memset(vk.cmd->buf_offset, 0, sizeof(vk.cmd->buf_offset));

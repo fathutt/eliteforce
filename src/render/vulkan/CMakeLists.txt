@@ -118,6 +118,7 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/vk_init.cpp"
 	"${SrcDir}/render/vulkan/vk_instance.cpp"
 	"${SrcDir}/render/vulkan/vk_local.h"
+	"${SrcDir}/render/vulkan/tr_dfw_instancing.h"
 	"${SrcDir}/render/vulkan/tr_dfw_vbo_pack.h"
 	"${SrcDir}/render/vulkan/vk_pipeline_cache.cpp"
 	"${SrcDir}/render/vulkan/vk_pipelines.cpp"

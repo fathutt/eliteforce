@@ -56,6 +56,18 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	};
 #endif
 
+#if defined(USE_INSTANCING)
+	struct vkInstanceData_t {
+		vec4 row0;
+		vec4 row1;
+		vec4 row2;
+		vec4 color;
+	};
+	layout(std430, set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_INSTANCES_BINDING) readonly buffer InstanceBuffer {
+		vkInstanceData_t u_instances[];
+	};
+#endif
+
 layout(location = 0) in vec3 in_position;
 
 #if defined(USE_CL0_IDENT) || defined(USE_VBO_MODEL)
@@ -142,6 +154,27 @@ void main() {
 		position	= DeformPosition( position, normal, in_tex_coord0 );
 		normal		= DeformNormal( position, normal );
 	}
+
+	#if defined(USE_INSTANCING)
+		vkInstanceData_t inst = u_instances[gl_InstanceIndex];
+		vec4 instLocalPos = vec4(position, 1.0);
+		position = vec3(dot(inst.row0, instLocalPos), dot(inst.row1, instLocalPos), dot(inst.row2, instLocalPos));
+		vec3 instCof0 = cross(inst.row1.xyz, inst.row2.xyz);
+		vec3 instCof1 = cross(inst.row2.xyz, inst.row0.xyz);
+		vec3 instCof2 = cross(inst.row0.xyz, inst.row1.xyz);
+		float instDet = dot(inst.row0.xyz, instCof0);
+		vec3 instN = vec3(dot(instCof0, normal), dot(instCof1, normal), dot(instCof2, normal));
+		if (instDet < 0.0) {
+			instN = -instN;
+		}
+		float instNLenSq = dot(instN, instN);
+		normal = (instNLenSq > 1e-12) ? (instN * inversesqrt(instNLenSq)) : vec3(0.0, 0.0, 1.0);
+		#ifdef PER_PIXEL_LIGHTING
+			vec3 instT = vec3(dot(inst.row0.xyz, tangent), dot(inst.row1.xyz, tangent), dot(inst.row2.xyz, tangent));
+			float instTLenSq = dot(instT, instT);
+			tangent = (instTLenSq > 1e-12) ? (instT * inversesqrt(instTLenSq)) : vec3(1.0, 0.0, 0.0);
+		#endif
+	#endif
 #elif defined(USE_VBO_SKINNED)
 	mat4x3 skin_matrix =
 		GetBoneMatrix(in_bones.x) * in_weights.x +
@@ -179,6 +212,9 @@ void main() {
 #ifndef USE_CL0_IDENT
 	#if defined(USE_VBO_MODEL)
 		frag_color0 = CalcColor( 0, position, normal );
+		#if defined(USE_INSTANCING)
+			frag_color0 *= inst.color;
+		#endif
 	#else
 		frag_color0 = in_color0;
 	#endif

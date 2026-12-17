@@ -12,6 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // VARS skin registry, .dfo clip registry, and engine-side G2API facade (MDL-05).
 
 #include "tr_dfo.h"
+#include "tr_dfw_instancing.h"
 #include "tr_dfo_pose_batch.h"
 #include "tr_dfo_vbo_pack.h"
 
@@ -408,6 +409,8 @@ std::vector<FramePoseEntry> gFramePoses;
 std::vector<FrameGoreEntry> gFrameGore;
 std::deque<srfDfo_t> gFrameDfoSurfs;
 std::deque<srfDfoGore_t> gFrameGoreSurfs;
+std::deque<srfDfoInstanced_t> gFrameInstancedSurfs;
+std::vector<df3::instancing::GpuInstanceData> gFrameInstanceData;
 
 int64_t gG2Time[NUM_G2T_TIME] = { 0, 0 };
 
@@ -1274,6 +1277,8 @@ void R_DfoInit(void)
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
+	gFrameInstancedSurfs.clear();
+	gFrameInstanceData.clear();
 	for (auto& rm : gDfoModels)
 		ResolveModelShaders(rm.get());
 }
@@ -1292,6 +1297,8 @@ void R_DfoShutdown(void)
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
+	gFrameInstancedSurfs.clear();
+	gFrameInstanceData.clear();
 }
 
 void R_DfoBeginFrame(void)
@@ -1300,6 +1307,8 @@ void R_DfoBeginFrame(void)
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
+	gFrameInstancedSurfs.clear();
+	gFrameInstanceData.clear();
 }
 
 void R_DfoClearForHunk(void)
@@ -1317,6 +1326,8 @@ void R_DfoClearForHunk(void)
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
+	gFrameInstancedSurfs.clear();
+	gFrameInstanceData.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -2393,6 +2404,136 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 		tess.numVertexes += 3;
 		tess.numIndexes += 3;
 	}
+}
+
+uint32_t R_DfoGetModelLodCount(qhandle_t hModel)
+{
+	const dfoRenderModel_t* rm = GetDfoRenderModel(hModel);
+	if (!rm || !rm->model || rm->model->dfo.geosets.empty())
+		return 1u;
+	return static_cast<uint32_t>(rm->model->dfo.geosets.size());
+}
+
+void R_DfoSubmitInstancedBatch(qhandle_t hModel,
+							   uint32_t lod,
+							   const void* gpuInstanceData,
+							   uint32_t instanceCount,
+							   int fogIndex)
+{
+	if (!gpuInstanceData || instanceCount == 0u)
+		return;
+	const dfoRenderModel_t* rm = GetDfoRenderModel(hModel);
+	if (!rm || !rm->model || rm->model->dfo.geosets.empty())
+		return;
+	if (!rm->model->ext.skin.Empty())
+		return; // MAP-01c instancing targets static .dfo vegetation & props
+
+	const uint32_t baseOffset = static_cast<uint32_t>(gFrameInstanceData.size());
+	const auto* src = static_cast<const df3::instancing::GpuInstanceData*>(gpuInstanceData);
+	gFrameInstanceData.insert(gFrameInstanceData.end(), src, src + instanceCount);
+
+	const uint32_t clampedLod = rm->model->ClampLod(lod);
+	const auto& gs = rm->model->dfo.geosets[clampedLod];
+	for (size_t m = 0; m < gs.size(); ++m)
+	{
+		const Df2DfoMesh& me = gs[m];
+		if (me.VertexCount() == 0 || me.surfaces.empty())
+			continue;
+		for (size_t s = 0; s < me.surfaces.size(); ++s)
+		{
+			if (me.surfaces[s].indices.empty())
+				continue;
+			bool hiddenByVar = false;
+			shader_t* sh = ResolveSurfaceShader(rm, 0, 0, (uint32_t)m, (uint32_t)s,
+												me.surfaces[s].material, hiddenByVar);
+			if (hiddenByVar || !sh)
+				continue;
+
+			srfDfoInstanced_t surf{};
+			surf.surfaceType = SF_DFW_INSTANCES;
+			surf.modelPtr = rm;
+			surf.lod = clampedLod;
+			surf.meshSlot = (uint32_t)m;
+			surf.surfaceIndex = (uint32_t)s;
+			surf.frameInstanceOffset = baseOffset;
+			surf.instanceCount = instanceCount;
+			surf.gpuCmd = nullptr;
+			surf.gpuFirstInstance = 0u;
+			surf.gpuUploadedCount = 0u;
+			gFrameInstancedSurfs.push_back(surf);
+			R_AddDrawSurf((surfaceType_t*)&gFrameInstancedSurfs.back(), REFENTITYNUM_WORLD, sh, fogIndex, 0);
+		}
+	}
+}
+
+void RB_SurfaceDfoInstanced(const srfDfoInstanced_t* surf)
+{
+#ifdef USE_VBO
+	if (!surf || !surf->modelPtr || surf->instanceCount == 0u)
+		return;
+	if (!vk.vboMdvActive || vk.device == VK_NULL_HANDLE || !r_vbo || !r_vbo->integer)
+		return;
+	if ((size_t)surf->frameInstanceOffset + (size_t)surf->instanceCount > gFrameInstanceData.size())
+		return;
+
+	auto* rm = const_cast<dfoRenderModel_t*>(static_cast<const dfoRenderModel_t*>(surf->modelPtr));
+	if (!EnsureDfoGpuBuffers(rm) || rm->gpuIsSkinned)
+		return;
+	if (surf->lod >= rm->gpuRanges.size() ||
+		surf->meshSlot >= rm->gpuRanges[surf->lod].size() ||
+		surf->surfaceIndex >= rm->gpuRanges[surf->lod][surf->meshSlot].size())
+	{
+		return;
+	}
+
+	const DfoGpuSurfaceRange& range = rm->gpuRanges[surf->lod][surf->meshSlot][surf->surfaceIndex];
+	if (range.numIndexes == 0u)
+		return;
+
+	VBO_Flush();
+
+	if (surf->gpuCmd != vk.cmd)
+	{
+		uint32_t firstInst = 0u;
+		const uint32_t uploaded = vk_upload_instances(
+			&gFrameInstanceData[surf->frameInstanceOffset], surf->instanceCount, &firstInst);
+		surf->gpuCmd = vk.cmd;
+		surf->gpuFirstInstance = firstInst;
+		surf->gpuUploadedCount = uploaded;
+	}
+	if (surf->gpuUploadedCount == 0u)
+		return;
+
+	const bool sameBatch =
+		(tess.surfType == SF_DFW_INSTANCES &&
+		 tess.vbo_model == rm->gpuVbo &&
+		 tess.ibo_model == rm->gpuIbo &&
+		 tess.vbo_instance_count == surf->gpuUploadedCount &&
+		 tess.vbo_first_instance == surf->gpuFirstInstance &&
+		 tess.multiDrawPrimitives < MAX_MULTIDRAW_PRIMITIVES);
+
+	if (!sameBatch && (tess.numIndexes > 0 || tess.vbo_model != nullptr || tess.vbo_dfw_world != nullptr))
+	{
+		shader_t* savedShader = tess.shader;
+		int savedFog = tess.fogNum;
+		int savedCube = tess.cubemapIndex;
+		RB_EndSurface();
+		RB_BeginSurface(savedShader, savedFog, savedCube);
+	}
+
+	tess.surfType = SF_DFW_INSTANCES;
+	tess.vbo_model = rm->gpuVbo;
+	tess.ibo_model = rm->gpuIbo;
+	tess.vbo_model_skinned = qfalse;
+	tess.vbo_model_bones_offset = 0u;
+	tess.vbo_instance_count = surf->gpuUploadedCount;
+	tess.vbo_first_instance = surf->gpuFirstInstance;
+	const int slot = tess.multiDrawPrimitives++;
+	tess.multiDrawFirstIndex[slot] = reinterpret_cast<glIndex_t*>(static_cast<uintptr_t>(range.firstIndex));
+	tess.multiDrawNumIndexes[slot] = static_cast<GLsizei>(range.numIndexes);
+#else
+	(void)surf;
+#endif
 }
 
 void RB_SurfaceDfoGore(const srfDfoGore_t* surf)

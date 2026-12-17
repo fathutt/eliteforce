@@ -61,6 +61,7 @@ struct LevelSource
 	std::vector<dfw::FogVolume> fogs;
 	int32_t globalFog = -1;
 	std::vector<dfw::Flare> flares;
+	dfw::InstanceData instances;
 
 	std::string entities;
 	std::vector<SceneMesh> meshes;

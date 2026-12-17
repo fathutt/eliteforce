@@ -486,6 +486,7 @@ void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef )
 		tr.refdef.num_dlights = MAX_DLIGHTS;
 
 	R_DfwAddWorldSurfaces( tr.world, R_AddDfwWorldClusterCb );
+	R_DfwAddInstanceSurfaces( tr.world );
 
 	tr.buildShadowLists = ( vk.shadowMapActive && r_shadowMap->integer
 		&& tr.viewParms.portalView == PV_NONE

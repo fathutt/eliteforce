@@ -922,6 +922,49 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 		chunks.push_back({ kChunkIblp, std::move(w.buf) });
 	}
 
+	// INST (MAP-01c 3D vegetation & prop instances)
+	if (!world.instances.models.empty() || !world.instances.instances.empty())
+	{
+		if (world.instances.models.size() > kMaxInstanceModels)
+		{
+			err = "DFW INST model count exceeds ceiling";
+			return false;
+		}
+		if (world.instances.instances.size() > kMaxInstances)
+		{
+			err = "DFW INST instance count exceeds ceiling";
+			return false;
+		}
+		const uint32_t modelCount = (uint32_t)world.instances.models.size();
+		Writer w;
+		w.U32(modelCount);
+		for (const auto& m : world.instances.models)
+		{
+			if (!w.String(m.path, err))
+				return false;
+			w.F32Array(m.lodDistances, 4);
+			w.F32Array(m.boundsMin, 3);
+			w.F32Array(m.boundsMax, 3);
+		}
+		w.U32((uint32_t)world.instances.instances.size());
+		for (const auto& inst : world.instances.instances)
+		{
+			if (inst.modelIdx >= modelCount)
+			{
+				err = "DFW INST instance modelIdx out of bounds";
+				return false;
+			}
+			w.U32(inst.modelIdx);
+			w.F32Array(inst.transform, 12);
+			w.F32Array(inst.color, 4);
+			w.F32(inst.cullRadius);
+			w.F32(inst.maxDist);
+			w.U32(inst.flags);
+		}
+		w.Bvh(world.instances.bvh, world.instances.instanceOrder);
+		chunks.push_back({ kChunkInst, std::move(w.buf) });
+	}
+
 	// Unknown chunks preserved verbatim on round-trip.
 	for (const auto& unk : world.unknown)
 		chunks.push_back({ unk.id, unk.bytes });
@@ -1648,6 +1691,54 @@ bool ReadBytes(const uint8_t* data,
 		}
 	}
 
+	// INST (MAP-01c 3D vegetation & prop instances)
+	if (const TableRec* rec = findChunk(kChunkInst))
+	{
+		Reader r(data + rec->offset, rec->size);
+		uint32_t modelCount = 0;
+		if (!r.U32(modelCount) || modelCount > kMaxInstanceModels)
+		{
+			err = "DFW INST model count out of bounds";
+			return false;
+		}
+		out.instances.models.resize(modelCount);
+		for (uint32_t i = 0; i < modelCount; ++i)
+		{
+			auto& m = out.instances.models[i];
+			if (!r.String(m.path) || !r.F32Array(m.lodDistances, 4) ||
+				!r.F32Array(m.boundsMin, 3) || !r.F32Array(m.boundsMax, 3))
+			{
+				err = "DFW INST model entry truncated";
+				return false;
+			}
+		}
+		uint32_t instCount = 0;
+		if (!r.U32(instCount) || instCount > kMaxInstances)
+		{
+			err = "DFW INST instance count out of bounds";
+			return false;
+		}
+		out.instances.instances.resize(instCount);
+		for (uint32_t i = 0; i < instCount; ++i)
+		{
+			auto& inst = out.instances.instances[i];
+			if (!r.U32(inst.modelIdx) || !r.F32Array(inst.transform, 12) ||
+				!r.F32Array(inst.color, 4) || !r.F32(inst.cullRadius) ||
+				!r.F32(inst.maxDist) || !r.U32(inst.flags))
+			{
+				err = "DFW INST instance entry truncated";
+				return false;
+			}
+			if (inst.modelIdx >= modelCount)
+			{
+				err = "DFW INST instance modelIdx out of bounds";
+				return false;
+			}
+		}
+		if (!r.Bvh(out.instances.bvh, out.instances.instanceOrder, instCount, err))
+			return false;
+	}
+
 	// Preserve unknown chunks verbatim and emit warnings (FMT-PROFILE).
 	for (const auto& t : table)
 	{
@@ -1668,6 +1759,7 @@ bool ReadBytes(const uint8_t* data,
 		case kChunkFlar:
 		case kChunkLits:
 		case kChunkIblp:
+		case kChunkInst:
 			break;
 		default:
 		{

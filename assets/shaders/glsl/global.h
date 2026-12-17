@@ -202,7 +202,10 @@
 // Blurred screen-space GTAO texture (FX-12): computed from the depth pre-pass
 // before the main opaque pass and sampled on ambient/IBL terms only.
 #define VK_DESC_UNIFORM_AO_BINDING			11
-#define VK_DESC_UNIFORM_BINDING_COUNT		12
+// Per-frame 3D vegetation & prop instance transforms (MAP-01c, std430 SSBO).
+#define VK_DESC_UNIFORM_INSTANCES_BINDING	12
+#define VK_DESC_UNIFORM_SAMPLER_COUNT		5
+#define VK_DESC_UNIFORM_BINDING_COUNT		13
 
 #ifdef GLSL
     #define STRUCT(content, name) struct name { content };

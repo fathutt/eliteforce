@@ -636,6 +636,7 @@ typedef struct {
 	qboolean				mirror;
 	qboolean				vbo_ghoul2;
 	qboolean				vbo_mdv;
+	qboolean				vbo_instanced;
 
 	// The depth pre-pass variant of this pipeline: same geometry, same vertex
 	// shader, no colour. It is a field of the def rather than a flag beside it
@@ -861,6 +862,11 @@ typedef struct vk_tess_s {
 	VmaAllocation		indirect_buffer_allocation;
 	byte				*indirect_buffer_ptr; // pointer to mapped indirect buffer
 	VkDeviceSize		indirect_buffer_offset;
+
+	VkBuffer			instance_ssbo;
+	VmaAllocation		instance_ssbo_allocation;
+	byte				*instance_ssbo_ptr; // persistently mapped GpuInstanceData[] (MAP-01c)
+	uint32_t			instance_ssbo_offset; // count of GpuInstanceData slots consumed this frame
 
 	VkDescriptorSet		uniform_descriptor;
 
@@ -1355,6 +1361,9 @@ typedef struct {
 	VkDeviceSize		indirect_buffer_size;
 	VkDeviceSize		indirect_buffer_size_new;
 
+	// per-frame instanced prop SSBO capacity in GpuInstanceData elements (MAP-01c)
+	uint32_t			instance_ssbo_capacity;
+
 	VkDescriptorPool		descriptor_pool;
 	VkDescriptorSetLayout	set_layout_sampler;		// combined image sampler
 #ifdef USE_VK_PBR
@@ -1459,6 +1468,7 @@ typedef struct {
 			VkShaderModule gen[3][5][2][2][2]; // vbo[0,1,2], light[0..4], tx[0,1], cl[0,1], fog[0,1]
 			VkShaderModule gen0_ident;
 			VkShaderModule fog[3][3];	// vbo[0,1,2], fog mode[linear, exp, volumetric]
+			VkShaderModule inst[3][2];	// MAP-01c: instlight[none, vector, dynamic], fog[0,1]
 		}	vert;
 
 		struct {
@@ -1810,6 +1820,7 @@ void		vk_create_sync_primitives( void );
 void		vk_destroy_sync_primitives( void );
 void		vk_release_geometry_buffers( void );
 void		vk_release_indirect_buffers( void );
+void		vk_release_instance_ssbos( void );
 void		vk_wait_idle( void );
 void		vk_flush_staging_buffer( qboolean final );
 qboolean	vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size );
@@ -1911,7 +1922,9 @@ void		vk_bind_geometry( uint32_t flags );
 void		vk_bind_geometry_buffer( void );
 void		vk_reset_descriptor( int index);
 void		vk_clear_descriptor_cache( void );
-void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer );
+void		vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer );
+void		vk_create_instance_ssbo( uint32_t capacity );
+uint32_t	vk_upload_instances( const void *data, uint32_t count, uint32_t *outFirstInstance );
 void		vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name );
 void		vk_update_descriptor_offset( int index, uint32_t offset );
 void		vk_init_descriptors( void );

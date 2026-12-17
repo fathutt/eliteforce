@@ -1339,6 +1339,7 @@ void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
 	(void(*)(void*))RB_SurfaceDecal,		// SF_DECAL,
 	(void(*)(void*))RB_SurfaceDfo,			// SF_DFO,
 	(void(*)(void*))RB_SurfaceDfoGore,		// SF_DFO_GORE,
+	(void(*)(void*))RB_SurfaceDfoInstanced,	// SF_DFW_INSTANCES,
 	(void(*)(void*))RB_SurfaceFlare,		// SF_FLARE,
 	(void(*)(void*))RB_SurfaceEntity,		// SF_ENTITY
 #ifdef USE_VBO_SS

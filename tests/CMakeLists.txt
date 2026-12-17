@@ -627,6 +627,13 @@ df3_add_cxx_test(dfw_vbo_pack_test     ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(dfw_instancing_test   ASAN CXX_STD 20
+	SOURCES
+		dfw_instancing_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
 	SOURCES
 		sv_entity_bvh_test.cpp

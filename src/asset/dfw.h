@@ -68,6 +68,7 @@ constexpr uint32_t kChunkEnts = FourCC('E', 'N', 'T', 'S');
 constexpr uint32_t kChunkFlar = FourCC('F', 'L', 'A', 'R');
 constexpr uint32_t kChunkLits = FourCC('L', 'I', 'T', 'S');
 constexpr uint32_t kChunkIblp = FourCC('I', 'B', 'L', 'P');
+constexpr uint32_t kChunkInst = FourCC('I', 'N', 'S', 'T');
 
 // Vertex attribute bits on Cluster::attrBits
 constexpr uint32_t kAttrUv1      = 1u << 0; // lightmap atlas UV (f32[2])
@@ -102,6 +103,8 @@ constexpr uint32_t kMaxFogs           = 4096;
 constexpr uint32_t kMaxFlares         = 65536;
 constexpr uint32_t kMaxLights         = 65536;
 constexpr uint32_t kMaxIblProbes      = 256;
+constexpr uint32_t kMaxInstanceModels = 4096;
+constexpr uint32_t kMaxInstances      = 1u << 18;
 constexpr uint32_t kMaxHorizonLayers  = 32;
 constexpr uint32_t kMaxEntitiesBytes  = 32u << 20;
 constexpr uint32_t kMaxStringBytes    = 4096;
@@ -379,6 +382,40 @@ struct IblProbe
 	float radius = 512.0f;
 };
 
+// MAP-01c: 3D vegetation & static prop instancing palette and placements
+// authored in Blender and rendered via Vulkan SSBO instancing.
+struct InstanceModel
+{
+	std::string path; // VFS path to static .dfo model
+	float lodDistances[4] = { 0.0f, 0.0f, 0.0f, 0.0f }; // switch distances (0 = unused)
+	float boundsMin[3] = { 0.0f, 0.0f, 0.0f };
+	float boundsMax[3] = { 0.0f, 0.0f, 0.0f };
+};
+
+struct Instance
+{
+	uint32_t modelIdx = 0;
+	// Row-major 3x4 affine object-to-world transform:
+	// row0 = [0..3], row1 = [4..7], row2 = [8..11] (tx=3, ty=7, tz=11).
+	float transform[12] = {
+		1.0f, 0.0f, 0.0f, 0.0f,
+		0.0f, 1.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 1.0f, 0.0f
+	};
+	float color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float cullRadius = 0.0f; // world-space bounding sphere radius
+	float maxDist = 0.0f;    // per-instance max draw distance (0 = unlimited)
+	uint32_t flags = 0;
+};
+
+struct InstanceData
+{
+	std::vector<InstanceModel> models;
+	std::vector<Instance> instances;
+	std::vector<BvhNode> bvh;
+	std::vector<uint32_t> instanceOrder; // indices into instances, indexed by bvh leaves
+};
+
 struct UnknownChunk
 {
 	uint32_t id = 0;
@@ -405,6 +442,7 @@ struct World
 	std::vector<Flare> flares;
 	std::vector<Light> lights;
 	std::vector<IblProbe> probes;
+	InstanceData instances;
 	std::vector<UnknownChunk> unknown;
 };
 

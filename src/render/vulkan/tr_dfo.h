@@ -44,6 +44,22 @@ struct srfDfoGore_t
 	float fade;
 };
 
+struct srfDfoInstanced_t
+{
+	surfaceType_t surfaceType; // SF_DFW_INSTANCES
+	const void* modelPtr;      // const dfoRenderModel_t*
+	uint32_t lod;
+	uint32_t meshSlot;
+	uint32_t surfaceIndex;
+	uint32_t frameInstanceOffset; // offset in frontend frame instance buffer
+	uint32_t instanceCount;
+	// Backend upload cache so depth prepass + main pass and multi-surface models
+	// reuse the same SSBO range without re-uploading.
+	mutable const void* gpuCmd;
+	mutable uint32_t gpuFirstInstance;
+	mutable uint32_t gpuUploadedCount;
+};
+
 // Lifecycle hooks called by tr_init.cpp / RE_HunkClear.
 void R_DfoInit(void);
 void R_DfoShutdown(void);
@@ -77,6 +93,15 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum);
 void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum);
 void RB_SurfaceDfo(const srfDfo_t* surf);
 void RB_SurfaceDfoGore(const srfDfoGore_t* surf);
+
+// MAP-01c: Static .dfo instanced batch submission & backend draw.
+uint32_t R_DfoGetModelLodCount(qhandle_t hModel);
+void R_DfoSubmitInstancedBatch(qhandle_t hModel,
+							   uint32_t lod,
+							   const void* gpuInstanceData,
+							   uint32_t instanceCount,
+							   int fogIndex);
+void RB_SurfaceDfoInstanced(const srfDfoInstanced_t* surf);
 
 // Ghoul2 instance array factory (replaces src/render/ghoul2/G2_API.cpp).
 IGhoul2InfoArray& TheGhoul2InfoArray(void);

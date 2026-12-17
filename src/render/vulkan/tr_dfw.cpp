@@ -9,7 +9,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "tr_dfw.h"
+#include "tr_dfw_instancing.h"
 #include "tr_dfw_vbo_pack.h"
+#include "tr_dfo.h"
 #include "tr_dfl_decode.h"
 #include "asset/dfl.h"
 #include "asset/dfw.h"
@@ -322,6 +324,14 @@ struct dfwRenderData_s
 	};
 	std::vector<ClusterVisRef> clusterVisRefs;
 	std::vector<std::pair<uint32_t, uint32_t>> clusterVisRange;
+
+	// MAP-01c: 3D vegetation & static prop instancing (optional INST chunk).
+	dfw::InstanceData instances;
+	std::vector<qhandle_t> instanceModelHandles;
+	std::vector<uint32_t> instanceModelLodCounts;
+	df3::instancing::CullScratch instanceCullScratch;
+	std::vector<df3::instancing::GpuInstanceData> instanceGpuScratch;
+	std::vector<df3::instancing::InstanceBatch> instanceBatchesScratch;
 };
 
 namespace
@@ -620,6 +630,23 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->hasSky = w.hasSky;
 	dfwData->sky = w.sky;
 	dfwData->probes = w.probes;
+	dfwData->instances = std::move( w.instances );
+	if ( !dfwData->instances.models.empty() )
+	{
+		dfwData->instanceModelHandles.resize( dfwData->instances.models.size(), 0 );
+		dfwData->instanceModelLodCounts.resize( dfwData->instances.models.size(), 1u );
+		for ( size_t i = 0; i < dfwData->instances.models.size(); ++i )
+		{
+			const std::string &mpath = dfwData->instances.models[i].path;
+			if ( !mpath.empty() )
+			{
+				const qhandle_t h = RE_RegisterModel( mpath.c_str() );
+				dfwData->instanceModelHandles[i] = h;
+				if ( h > 0 )
+					dfwData->instanceModelLodCounts[i] = R_DfoGetModelLodCount( h );
+			}
+		}
+	}
 	worldData.dfw = dfwData;
 
 	// SKY-09: build FMT-03 sky cubemap (explicit 6-face cubemap or HDR gradient
@@ -1564,6 +1591,68 @@ void R_DfwAddWorldSurfaces( world_t *world, void (*addClusterFn)( dfwCluster_t *
 			stack[sp++] = (uint32_t)node.right;
 			stack[sp++] = (uint32_t)node.left;
 		}
+	}
+}
+
+void R_DfwAddInstanceSurfaces( world_t *world )
+{
+	if ( !world || !world->dfw )
+		return;
+	auto &d = *world->dfw;
+	if ( d.instances.instances.empty() || d.instances.models.empty() )
+		return;
+
+	df3::instancing::FrustumPlane planes[5];
+	uint32_t planeCount = 4u;
+	for ( uint32_t i = 0; i < 4u; ++i )
+	{
+		VectorCopy( tr.viewParms.frustum[i].normal, planes[i].normal );
+		planes[i].dist = tr.viewParms.frustum[i].dist;
+	}
+	if ( tr.distanceCull > 0.0f )
+	{
+		// Far plane perpendicular to view forward (-axis[0], -(dot(origin, axis[0]) + distanceCull))
+		planes[4].normal[0] = -tr.viewParms.ori.axis[0][0];
+		planes[4].normal[1] = -tr.viewParms.ori.axis[0][1];
+		planes[4].normal[2] = -tr.viewParms.ori.axis[0][2];
+		planes[4].dist = -( DotProduct( tr.viewParms.ori.origin, tr.viewParms.ori.axis[0] ) + tr.distanceCull );
+		planeCount = 5u;
+	}
+
+	df3::instancing::CullView view;
+	VectorCopy( tr.viewParms.ori.origin, view.viewOrigin );
+	view.planes = planes;
+	view.planeCount = planeCount;
+	view.maxViewDist = ( tr.distanceCull > 0.0f ) ? tr.distanceCull : 0.0f;
+	view.lodBias = 1.0f;
+	view.noCull = ( r_nocull && r_nocull->integer ) ? true : false;
+	view.maxGpuInstances = ( vk.instance_ssbo_capacity > 0u )
+		? vk.instance_ssbo_capacity
+		: df3::instancing::kDefaultMaxGpuInstances;
+	view.modelAvailableLods = d.instanceModelLodCounts.data();
+	view.modelAvailableLodsCount = static_cast<uint32_t>( d.instanceModelLodCounts.size() );
+
+	df3::instancing::CullAndBatchInstances(
+		d.instances, view, d.instanceCullScratch,
+		d.instanceGpuScratch, d.instanceBatchesScratch );
+
+	if ( d.instanceBatchesScratch.empty() )
+		return;
+
+	const int fogIndex = ( world->globalFog > 0 ) ? world->globalFog : 0;
+	for ( const auto &batch : d.instanceBatchesScratch )
+	{
+		if ( batch.modelIdx >= d.instanceModelHandles.size() )
+			continue;
+		const qhandle_t hModel = d.instanceModelHandles[batch.modelIdx];
+		if ( hModel <= 0 )
+			continue;
+		R_DfoSubmitInstancedBatch(
+			hModel,
+			batch.lod,
+			&d.instanceGpuScratch[batch.firstInstance],
+			batch.instanceCount,
+			fogIndex );
 	}
 }
 

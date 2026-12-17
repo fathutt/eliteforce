@@ -222,6 +222,12 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 		}
 	}
 
+	for ( i = 0; i < 3; i++ ) {
+		for ( j = 0; j < 2; j++ ) {
+			destroy_if_valid( set.vert.inst[i][j] );
+		}
+	}
+
 	destroy_if_valid( set.vert.gen0_ident );
 	destroy_if_valid( set.frag.gen0_ident );
 	destroy_if_valid( set.frag.gen0_df );

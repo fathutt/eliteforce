@@ -95,6 +95,15 @@ void TestPsoKeyMergesDynamicStates()
 	df3::vk_pipe::KeyFields polyOff = base;
 	polyOff.polygonOffset = 1;
 	EXPECT( df3::vk_pipe::PackPsoKey( polyOff, 0, false ) != k0 );
+
+	// Instanced VBO -> DIFFERENT logical and static PSO keys (bit 62, distinct from discardMode bits 56..57)
+	df3::vk_pipe::KeyFields instanced = base;
+	instanced.vboStatic = 1;
+	instanced.vboInstanced = 1;
+	df3::vk_pipe::KeyFields nonInst = base;
+	nonInst.vboStatic = 1;
+	EXPECT( df3::vk_pipe::PackLogicalKey( instanced ) != df3::vk_pipe::PackLogicalKey( nonInst ) );
+	EXPECT( df3::vk_pipe::PackPsoKey( instanced, 0, true ) != df3::vk_pipe::PackPsoKey( nonInst, 0, true ) );
 }
 
 void TestMsaaDiscardModePreservedInPsoKey()

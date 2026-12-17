@@ -52,6 +52,7 @@ struct KeyFields
 	uint32_t mirror = 0;
 	uint32_t vboSkinned = 0;
 	uint32_t vboStatic = 0;
+	uint32_t vboInstanced = 0;
 	uint32_t depthOnly = 0;
 	uint32_t shaderType = 0;
 	uint32_t primitives = 0;
@@ -126,7 +127,8 @@ inline Key PackLogicalKey( const KeyFields &f ) noexcept
 		| (static_cast<uint64_t>(f.lineWidth & 0x0Fu) << 51)
 		| (static_cast<uint64_t>(f.absLight ? 1u : 0u) << 55)
 		| (static_cast<uint64_t>(f.allowDiscard ? 1u : 0u) << 56)
-		| (static_cast<uint64_t>(f.lightFlags & 0x0Fu) << 58);
+		| (static_cast<uint64_t>(f.lightFlags & 0x0Fu) << 58)
+		| (static_cast<uint64_t>(f.vboInstanced ? 1u : 0u) << 62);
 
 	k.hi = static_cast<uint64_t>(f.surfaceSpriteFlags)
 		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32);
@@ -155,7 +157,8 @@ inline Key PackPsoKey( const KeyFields &f, uint32_t renderPassIndex, bool msaaAc
 		| (static_cast<uint64_t>(f.lineWidth & 0x0Fu) << 51)
 		| (static_cast<uint64_t>(f.absLight ? 1u : 0u) << 55)
 		| (static_cast<uint64_t>(discardMode & 0x03u) << 56)
-		| (static_cast<uint64_t>(f.lightFlags & 0x0Fu) << 58);
+		| (static_cast<uint64_t>(f.lightFlags & 0x0Fu) << 58)
+		| (static_cast<uint64_t>(f.vboInstanced ? 1u : 0u) << 62);
 
 	k.hi = static_cast<uint64_t>(f.surfaceSpriteFlags)
 		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32)

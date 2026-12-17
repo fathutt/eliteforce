@@ -344,7 +344,7 @@ static void vk_vbo_bind_geometry_surface_sprites ( uint32_t flags )
 static void vk_vbo_bind_geometry_dfo( uint32_t flags )
 {
 	VBO_t *vbo = tess.vbo_model;
-	const uint32_t maxBind = tess.vbo_model_skinned ? 12u : 9u;
+	const uint32_t maxBind = tess.vbo_model_skinned ? 12u : 10u;
 	for ( uint32_t i = 0; i < maxBind; ++i ) {
 		shade_bufs[i] = vbo->buffer;
 		vk.cmd->vbo_offset[i] = vbo->offsets[i];
@@ -395,9 +395,10 @@ void vk_bind_geometry( uint32_t flags )
 		Com_Memset( vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset) );
 
 		switch (tess.surfType) {
-			case SF_SPRITES:	return vk_vbo_bind_geometry_surface_sprites( flags );
-			case SF_DFO:		return vk_vbo_bind_geometry_dfo( flags );
-			default:			break;
+			case SF_SPRITES:		return vk_vbo_bind_geometry_surface_sprites( flags );
+			case SF_DFO:
+			case SF_DFW_INSTANCES:	return vk_vbo_bind_geometry_dfo( flags );
+			default:				break;
 		}
 	}
 
@@ -542,10 +543,10 @@ static void vk_write_uniform_descriptor( VkWriteDescriptorSet *desc, VkDescripto
 	desc[binding].pTexelBufferView = NULL;
 }
 
-void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer )
+void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, VkBuffer instance_buffer )
 {
-	VkDescriptorBufferInfo info[VK_DESC_UNIFORM_COUNT];
-	VkWriteDescriptorSet desc[VK_DESC_UNIFORM_COUNT];
+	VkDescriptorBufferInfo info[VK_DESC_UNIFORM_COUNT + 1];
+	VkWriteDescriptorSet desc[VK_DESC_UNIFORM_COUNT + 1];
 
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_MAIN_BINDING, sizeof(vkUniform_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_CAMERA_BINDING, sizeof(vkUniformCamera_t) );
@@ -555,7 +556,27 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer )
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_FOGS_BINDING, sizeof(vkUniformFog_t) );
 	vk_write_uniform_descriptor( desc, info, buffer, descriptor, VK_DESC_UNIFORM_GLOBAL_BINDING, sizeof(vkUniformGlobal_t) );
 
-	vkUpdateDescriptorSets(vk.device, VK_DESC_UNIFORM_COUNT, desc, 0, NULL);
+	uint32_t writeCount = VK_DESC_UNIFORM_COUNT;
+	if ( instance_buffer != VK_NULL_HANDLE ) {
+		const uint32_t idx = VK_DESC_UNIFORM_COUNT;
+		info[idx].buffer = instance_buffer;
+		info[idx].offset = 0;
+		info[idx].range = VK_WHOLE_SIZE;
+
+		desc[idx].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		desc[idx].pNext = NULL;
+		desc[idx].dstSet = descriptor;
+		desc[idx].dstBinding = VK_DESC_UNIFORM_INSTANCES_BINDING;
+		desc[idx].dstArrayElement = 0;
+		desc[idx].descriptorCount = 1;
+		desc[idx].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+		desc[idx].pImageInfo = NULL;
+		desc[idx].pBufferInfo = &info[idx];
+		desc[idx].pTexelBufferView = NULL;
+		writeCount++;
+	}
+
+	vkUpdateDescriptorSets(vk.device, writeCount, desc, 0, NULL);
 }
 
 void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name )
@@ -1074,7 +1095,7 @@ void vk_init_descriptors( void ) {
 		alloc.pSetLayouts = &vk.set_layout_uniform;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tess[i].uniform_descriptor ) );
 
-		vk_update_uniform_descriptor( vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer );
+		vk_update_uniform_descriptor( vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo );
 		VK_SET_OBJECT_NAME( vk.tess[i].uniform_descriptor, "uniform descriptor", VK_DEBUG_REPORT_OBJECT_TYPE_DESCRIPTOR_SET_EXT );
 	}
 
@@ -1221,6 +1242,65 @@ void vk_create_indirect_buffer( VkDeviceSize size )
 
 	vk.indirect_buffer_size = size;
 	vk.indirect_buffer_size_new = 0;
+}
+
+void vk_create_instance_ssbo( uint32_t capacity )
+{
+	VkBufferCreateInfo desc;
+	int i;
+
+	if ( capacity == 0 )
+		capacity = 32768;
+
+	vk_debug( "Create instance SSBO: vk.cmd->instance_ssbo\n" );
+
+	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	desc.pNext = NULL;
+	desc.flags = 0;
+	desc.size = (VkDeviceSize)capacity * 64u;
+	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	desc.queueFamilyIndexCount = 0;
+	desc.pQueueFamilyIndices = NULL;
+
+	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
+		void *data = NULL;
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vk.tess[i].instance_ssbo,
+				&vk.tess[i].instance_ssbo_allocation, &data, "instance ssbo" ) ) {
+			Com_Error( ERR_DROP, "Vulkan: could not allocate a %u-slot instance SSBO", capacity );
+			return;
+		}
+		vk.tess[i].instance_ssbo_ptr = (byte *)data;
+		vk.tess[i].instance_ssbo_offset = 0;
+	}
+
+	vk.instance_ssbo_capacity = capacity;
+}
+
+uint32_t vk_upload_instances( const void *data, uint32_t count, uint32_t *outFirstInstance )
+{
+	if ( !data || count == 0 || !vk.cmd || !vk.cmd->instance_ssbo_ptr || vk.instance_ssbo_capacity == 0 ) {
+		if ( outFirstInstance )
+			*outFirstInstance = 0;
+		return 0;
+	}
+
+	if ( vk.cmd->instance_ssbo_offset >= vk.instance_ssbo_capacity ) {
+		if ( outFirstInstance )
+			*outFirstInstance = 0;
+		return 0;
+	}
+
+	const uint32_t avail = vk.instance_ssbo_capacity - vk.cmd->instance_ssbo_offset;
+	const uint32_t toCopy = ( count <= avail ) ? count : avail;
+	const uint32_t first = vk.cmd->instance_ssbo_offset;
+
+	Com_Memcpy( vk.cmd->instance_ssbo_ptr + (size_t)first * 64u, data, (size_t)toCopy * 64u );
+	vk.cmd->instance_ssbo_offset += toCopy;
+
+	if ( outFirstInstance )
+		*outFirstInstance = first;
+	return toCopy;
 }
 
 void vk_reset_descriptor( int index )
@@ -3271,11 +3351,13 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 
 		if ( tess.multiDrawPrimitives ) 
 		{
-			// draw indexed indirect
-			if ( tess.multiDrawPrimitives > 1 ) 
+			// draw indexed indirect (multi-draw or MAP-01c SSBO instanced draw)
+			if ( tess.multiDrawPrimitives > 1 || tess.vbo_instance_count > 0 ) 
 			{
 				int i;
 				size_t *index;
+				const uint32_t instCount = ( tess.vbo_instance_count > 0 ) ? tess.vbo_instance_count : 1u;
+				const uint32_t firstInst = ( tess.vbo_instance_count > 0 ) ? tess.vbo_first_instance : 0u;
 
 				item.indexedIndirect = qtrue;		// change type
 				item.draw.params.indexedIndirect.numDraws = tess.multiDrawPrimitives;
@@ -3292,10 +3374,10 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 					index = (size_t*)tess.multiDrawFirstIndex + i;
 
 					cmd[i].indexCount		= tess.multiDrawNumIndexes[i];
-					cmd[i].instanceCount	= 1;
+					cmd[i].instanceCount	= instCount;
 					cmd[i].firstIndex		= (uint32_t)(*index);
 					cmd[i].vertexOffset		= 0;
-					cmd[i].firstInstance	= 0;
+					cmd[i].firstInstance	= firstInst;
 				}
 
 				return;
@@ -3629,9 +3711,15 @@ void RB_StageIteratorGeneric( void )
 #endif
 			}
 
+			const qboolean is_instanced_vbo = ( tess.vbo_instance_count > 0 ) ? qtrue : qfalse;
 			def.vbo_ghoul2 = is_ghoul2_vbo;
 			def.vbo_mdv = is_mdv_vbo;
-			if ( ( is_ghoul2_vbo || is_mdv_vbo ) && def.shader_type == TYPE_SINGLE_TEXTURE_IDENTITY ) {
+			def.vbo_instanced = is_instanced_vbo;
+			if ( is_instanced_vbo ) {
+				def.shader_type = TYPE_SINGLE_TEXTURE;
+				if ( def.vk_light_flags & LIGHTDEF_USE_LIGHT_VERTEX )
+					def.vk_light_flags = ( def.vk_light_flags & ~LIGHTDEF_USE_LIGHT_VERTEX ) | LIGHTDEF_USE_LIGHT_DYNAMIC;
+			} else if ( ( is_ghoul2_vbo || is_mdv_vbo ) && def.shader_type == TYPE_SINGLE_TEXTURE_IDENTITY ) {
 				def.shader_type = TYPE_SINGLE_TEXTURE;
 			}
 
@@ -3643,7 +3731,8 @@ void RB_StageIteratorGeneric( void )
 				  tr.models[backEnd.currentEntity->e.hModel] &&
 				  tr.models[backEnd.currentEntity->e.hModel]->type == MOD_BRUSH ) ? qtrue : qfalse;
 			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model &&
-				 tess.surfType != SF_DFO && !( isBrushEntity && tess.surfType == SF_DFW_CLUSTER ) )
+				 tess.surfType != SF_DFO && tess.surfType != SF_DFW_INSTANCES &&
+				 !( isBrushEntity && tess.surfType == SF_DFW_CLUSTER ) )
 				def.vk_light_flags = 0;
 		
 			pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
