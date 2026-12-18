@@ -217,6 +217,68 @@ void testNameOverflow()
 		"the first name survived the overflow" );
 }
 
+static int noOptionalMaps( const char *map )
+{
+	return ( strstr( map, "opt_" ) == NULL ) ? 1 : 0;
+}
+
+static int allMapsPresent( const char * )
+{
+	return 1;
+}
+
+void testLinearCampaign()
+{
+	df3Campaign_t c;
+	memset( &c, 0, sizeof( c ) );
+
+	check( !DF3_CampaignIsLinear( &c ), "empty campaign is not linear" );
+
+	c.linear = 1;
+	const struct { const char *map; int act; int opt; } seq[] = {
+		{ "start_a", 1, 0 },
+		{ "hub_x",   1, 0 },
+		{ "m1_a",    1, 0 },
+		{ "hub_x",   1, 0 },
+		{ "opt_f1",  1, 1 },
+		{ "m1_b",    1, 0 },
+		{ "hub_y",   2, 0 },
+		{ "m2_a",    2, 0 },
+		{ "hub_y",   2, 0 },
+		{ "final_z", 3, 0 },
+	};
+	c.stepCount = (int)( sizeof( seq ) / sizeof( seq[0] ) );
+	for ( int i = 0; i < c.stepCount; i++ ) {
+		snprintf( c.steps[i].map, sizeof( c.steps[i].map ), "%s", seq[i].map );
+		c.steps[i].act = seq[i].act;
+		c.steps[i].optional = seq[i].opt;
+	}
+
+	check( DF3_CampaignIsLinear( &c ) == 1, "linear campaign active" );
+
+	const char *n1 = DF3_CampaignNextMap( &c, "start_a", "", noOptionalMaps );
+	check( n1 && !strcmp( n1, "hub_x" ), "first step advances to hub_x" );
+
+	const char *n2 = DF3_CampaignNextMap( &c, "hub_x", "start_a", noOptionalMaps );
+	check( n2 && !strcmp( n2, "m1_a" ), "first hub_x visit advances to m1_a" );
+
+	const char *n3 = DF3_CampaignNextMap( &c, "hub_x", "start_a hub_x m1_a", noOptionalMaps );
+	check( n3 && !strcmp( n3, "m1_b" ), "second hub_x visit skips missing optional opt_f1 -> m1_b" );
+
+	const char *n3opt = DF3_CampaignNextMap( &c, "hub_x", "start_a hub_x m1_a", allMapsPresent );
+	check( n3opt && !strcmp( n3opt, "opt_f1" ), "second hub_x visit enters opt_f1 when present" );
+
+	const char *n4 = DF3_CampaignNextMap( &c, "hub_y", "start_a hub_x m1_a m1_b", noOptionalMaps );
+	check( n4 && !strcmp( n4, "m2_a" ), "first hub_y visit advances to m2_a" );
+
+	const char *n5 = DF3_CampaignNextMap( &c, "hub_y", "start_a hub_x m1_a m1_b hub_y m2_a", noOptionalMaps );
+	check( n5 && !strcmp( n5, "final_z" ), "second hub_y visit advances to final_z" );
+
+	check( DF3_CampaignActOf( &c, "final_z", "m2_a" ) == 3, "final_z is in act 3" );
+	check( DF3_CampaignNextMap( &c, "final_z", "hub_y m2_a", noOptionalMaps ) == NULL,
+		"end of campaign returns NULL" );
+}
+
 }	// namespace
 
 
@@ -228,6 +290,7 @@ int main( void )
 	testStory();
 	testCampaignFile();
 	testNameOverflow();
+	testLinearCampaign();
 
 	printf( "campaign: %i check(s), %i failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

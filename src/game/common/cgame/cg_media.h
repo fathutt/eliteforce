@@ -324,7 +324,7 @@ typedef struct
 // loaded or calculated from the gamestate.  It will NOT
 // be cleared when a tournement restart is done, allowing
 // all clients to begin playing instantly
-#define STRIPED_LEVELNAME_VARIATIONS 3	// sigh, to cope with levels that use text from >1 SP file (plus 1 for common)
+#define STRIPED_LEVELNAME_VARIATIONS 8	// merged maps (WLD-09) load multiple component .def packages
 
 typedef struct stripFallback_s
 {

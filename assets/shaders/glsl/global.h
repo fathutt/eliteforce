@@ -500,6 +500,12 @@ STRUCT (
 		VEC4				( skyHorizonOrigin )
 		VEC4				( skyHorizonParams )
 		VEC4				( skyHorizonFog )
+		// 3D hologram projection in gen_frag.tmpl (CIN-15):
+		// hologramParams: x intensity (>0 activates hologram effect), y time (s),
+		//                 z scanline frequency, w Fresnel rim strength.
+		// hologramColor:  rgb linear cyan tint, w base alpha.
+		VEC4				( hologramParams )
+		VEC4				( hologramColor )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

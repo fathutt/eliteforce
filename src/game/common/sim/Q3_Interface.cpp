@@ -460,6 +460,8 @@ stringID_table_t setTable[] =
 	ENUM2STRING(SET_SKIN),
 	ENUM2STRING(SET_FULLNAME),
 	ENUM2STRING(SET_MISSION_STATUS_SCREEN),
+	ENUM2STRING(SET_HOLOGRAM),
+	ENUM2STRING(SET_SPAWN_NPC),
 
 	{ "",	SET_ }
 };
@@ -8098,6 +8100,63 @@ extern void LockDoors(gentity_t *const ent);
 	case SET_MISSION_STATUS_SCREEN:
 		gi.cvar_set( "cg_missionstatusscreen", "1" );
 		break;
+
+	case SET_HOLOGRAM:
+	{
+		const qboolean enable = ( Q_stricmp( "true", (const char *)data ) == 0 || atoi( (const char *)data ) != 0 ) ? qtrue : qfalse;
+		if ( ent->client ) {
+			ent->client->ps.powerups[PW_HOLOGRAM] = enable ? TIME_INFINITE : 0;
+		}
+		if ( enable ) {
+			ent->s.powerups |= ( 1 << PW_HOLOGRAM );
+		} else {
+			ent->s.powerups &= ~( 1 << PW_HOLOGRAM );
+		}
+		break;
+	}
+
+	case SET_SPAWN_NPC:
+	{
+		extern void NPC_PrecacheByClassName( const char *type );
+		extern void NPC_Spawn( gentity_t *ent, gentity_t *other, gentity_t *activator );
+		char npcType[64] = {};
+		char npcTarget[64] = {};
+		const char *p = (const char *)data;
+		if ( p && p[0] ) {
+			const char *tok = COM_Parse( &p );
+			Q_strncpyz( npcType, tok, sizeof( npcType ) );
+			tok = COM_Parse( &p );
+			if ( tok && tok[0] ) {
+				Q_strncpyz( npcTarget, tok, sizeof( npcTarget ) );
+			}
+		}
+		if ( npcType[0] ) {
+			// Avoid duplicate spawns when a script re-triggers the same targetname.
+			if ( npcTarget[0] && G_Find( nullptr, FOFS( script_targetname ), npcTarget ) != nullptr ) {
+				break;
+			}
+			gentity_t *spawner = G_Spawn();
+			if ( spawner ) {
+				spawner->e_ThinkFunc = thinkF_G_FreeEntity;
+				spawner->nextthink = level.time + FRAMETIME;
+				G_SetOrigin( spawner, ent->currentOrigin );
+				VectorCopy( spawner->currentOrigin, spawner->s.origin );
+				VectorCopy( ent->s.angles, spawner->s.angles );
+				spawner->spawnflags = 32 | 64 | 128; // CINEMATIC | NOTSOLID | STARTINSOLID
+				spawner->NPC_type = Q_strlwr( G_NewString( npcType ) );
+				if ( npcTarget[0] ) {
+					spawner->NPC_targetname = G_NewString( npcTarget );
+				}
+				spawner->count = 1;
+				spawner->delay = 0;
+				spawner->wait = -1;
+				gi.linkentity( spawner );
+				NPC_PrecacheByClassName( spawner->NPC_type );
+				NPC_Spawn( spawner, spawner, spawner );
+			}
+		}
+		break;
+	}
 
 	case SET_SABER1:
 	case SET_SABER2:

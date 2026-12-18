@@ -30,6 +30,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_functions.h"
 #include "sim/b_local.h"
 #include "sim/g_nav.h"
+#include "core/campaign.h"
+#include "core/game_desc.h"
 #include "sim/g_game_hooks.h"
 
 #define ACT_ACTIVE		qtrue
@@ -1819,6 +1821,19 @@ void TryUse( gentity_t *ent )
 	*/
 }
 
+static int G_CampaignMapExists( const char *map )
+{
+	if ( !map || !map[0] ) {
+		return 0;
+	}
+	fileHandle_t fh = 0;
+	const int len = gi.FS_FOpenFile( va( "level/%s.dfw", map ), &fh, FS_READ );
+	if ( fh ) {
+		gi.FS_FCloseFile( fh );
+	}
+	return ( len > 0 ) ? 1 : 0;
+}
+
 extern int64_t killPlayerTimer;
 void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 {
@@ -1829,6 +1844,23 @@ void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 	if ( killPlayerTimer )
 	{//can't go to next map if your allies have turned on you
 		return;
+	}
+
+	// AMG-11: linear 3-act campaign bypasses legacy tier/briefing menu triggers
+	// ('+ingameMissionSelect*', '+ingameGotoTier', '+ingameWpnSelect', '+saber*')
+	// and resolves the next authored map directly from campaign.dfscript.
+	const df3GameDesc_t *gd = gi.GameDesc ? gi.GameDesc() : nullptr;
+	if ( gd && DF3_CampaignIsLinear( &gd->campaign ) && mapname && mapname[0] == '+' )
+	{
+		char completed[2048];
+		gi.Cvar_VariableStringBuffer( "tiers_complete", completed, sizeof( completed ) );
+		const char *nextMap = DF3_CampaignNextMap( &gd->campaign, level.mapname, completed, G_CampaignMapExists );
+		if ( nextMap && nextMap[0] )
+		{
+			mapname = nextMap;
+			spawntarget = "";
+			hub = qfalse;
+		}
 	}
 
 	if (mapname[0] == '+')	//fire up the menu instead

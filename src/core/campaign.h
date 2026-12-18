@@ -18,6 +18,7 @@ Foundation.
 
 #define DF3_CAMPAIGN_TIERS			4	// 0 is unused; the campaign has 1..3
 #define DF3_CAMPAIGN_MAX_NAMES		64
+#define DF3_CAMPAIGN_MAX_STEPS		64
 #define DF3_CAMPAIGN_MAP_LEN		64
 #define DF3_CAMPAIGN_TITLE_LEN		64
 
@@ -26,6 +27,12 @@ typedef struct {
 	char	title[DF3_CAMPAIGN_TITLE_LEN];
 	int		tier;
 } df3CampaignName_t;
+
+typedef struct {
+	char	map[DF3_CAMPAIGN_MAP_LEN];
+	int		act;		// 1..3
+	int		optional;	// 1 if authored later (skip when absent on disk)
+} df3CampaignStep_t;
 
 typedef struct {
 	// Which story map follows each tier, and how many of the tier's missions
@@ -41,6 +48,12 @@ typedef struct {
 
 	int					nameCount;
 	df3CampaignName_t	names[DF3_CAMPAIGN_MAX_NAMES];
+
+	// Linear 3-act progression (AMG-11): disables tier mission-select hub and
+	// briefing popups, sequencing maps directly through `steps`.
+	int					linear;
+	int					stepCount;
+	df3CampaignStep_t	steps[DF3_CAMPAIGN_MAX_STEPS];
 } df3Campaign_t;
 
 // The tier a map belongs to, or nought for a map that is not a tier mission.
@@ -90,3 +103,11 @@ int		DF3_ParseCampaign( const char *text, df3Campaign_t *out );
 // mission, and the map name is a worse label than a title and a better one than
 // an empty row.
 const char	*DF3_CampaignName( const df3Campaign_t *campaign, const char *map );
+
+// Linear 3-act campaign progression (AMG-11).
+// `mapExists` is optional; when provided, steps marked `optional` are skipped
+// if `mapExists(step.map)` returns 0 (e.g. maps scheduled for later art waves).
+int			DF3_CampaignIsLinear( const df3Campaign_t *campaign );
+int			DF3_CampaignActOf( const df3Campaign_t *campaign, const char *map, const char *completed );
+const char	*DF3_CampaignNextMap( const df3Campaign_t *campaign, const char *currentMap,
+				const char *completed, int (*mapExists)( const char *map ) );

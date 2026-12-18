@@ -4560,6 +4560,12 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		}
 	}
 
+	// CIN-15: 3D hologram projection (scanlines + Fresnel rim + additive cyan tint)
+	if ( gent->client->ps.powerups[PW_HOLOGRAM] || ( cent->currentState.powerups & ( 1 << PW_HOLOGRAM ) ) )
+	{
+		ent->renderfx |= ( RF_HOLOGRAM | RF_NOSHADOW );
+	}
+
 	// If certain states are active, we don't want to add in the regular body
 	if ( !gent->client->ps.powerups[PW_CLOAKED] &&
 		!gent->client->ps.powerups[PW_UNCLOAKING] &&

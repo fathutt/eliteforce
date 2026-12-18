@@ -367,6 +367,32 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( DF3_CampaignTierFromStory( &ja.campaign, 12 ) == 3 );
 		CHECK( DF3_CampaignHighestTier( &ja.campaign, "t1_fatal 2 t3_stamp 2" ) == 3 );
 
+		// AMG-11: linear 3-act campaign sequence with repeat Academy returns and optional flight maps.
+		CHECK( DF3_CampaignIsLinear( &ja.campaign ) == 1 );
+		CHECK( ja.campaign.stepCount == 39 );
+		auto noFutureMaps = []( const char* map ) -> int {
+			return ( strncmp( map, "ja_flight_", 10 ) != 0 && strcmp( map, "ja_narkreeta_broker" ) != 0 ) ? 1 : 0;
+		};
+		std::string cur = ja.campaign.steps[0].map;
+		std::string completed;
+		int walked = 1;
+		while ( const char* next = DF3_CampaignNextMap( &ja.campaign, cur.c_str(), completed.c_str(), noFutureMaps ) ) {
+			if ( !completed.empty() ) {
+				completed.push_back( ' ' );
+			}
+			completed += cur;
+			cur = next;
+			walked++;
+			if ( walked > 50 ) {
+				break;
+			}
+		}
+		CHECK( walked == 35 );
+		CHECK( cur == "kor2" );
+		CHECK( DF3_CampaignActOf( &ja.campaign, "yavin1", "" ) == 1 );
+		CHECK( DF3_CampaignActOf( &ja.campaign, "vjun1", "academy4" ) == 2 );
+		CHECK( DF3_CampaignActOf( &ja.campaign, "kor2", "kor1" ) == 3 );
+
 		// ARC-92 & ARC-88: map flags, humanoid skeletons, and script-mirrored cvars.
 		const df3MapDesc_t* hoth2 = DF3_FindMapDesc( &ja, "HOTH2" );
 		CHECK( hoth2 != nullptr && strcmp( hoth2->overrideTorso, "torso_g1" ) == 0 &&

@@ -815,6 +815,12 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		return qfalse;
 	}
 
+	// AMG-11: tier mission-select hub is disabled when the campaign runs linearly.
+	if ( !Q_stricmp( document, "rml/missions.rml" ) && DF3_CampaignIsLinear( &DF3_GameDesc()->campaign ) ) {
+		Com_Printf( "uimenu: '%s' is disabled in linear campaign mode\n", name );
+		return qfalse;
+	}
+
 	if ( !Q_stricmp( name, "mainMenu" ) && !Com_GameChosen() ) {
 		document = "rml/games.rml";
 	}

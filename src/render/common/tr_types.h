@@ -76,6 +76,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define RF_FORCE_ENT_ALPHA	0x800000 // override shader alpha settings
 #define RF_FORCE_SIGHT	   0x1000000 // MIG-07: write Force Sight stencil ID (1..4) in main pass
+#define RF_HOLOGRAM		   0x2000000 // CIN-15: 3D hologram projection (scanlines + Fresnel rim + flicker)
 
 // refdef flags
 #define RDF_NOWORLDMODEL	1		// used for player configuration screen

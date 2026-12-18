@@ -30,6 +30,14 @@ static const stripFallback_t DF3_STRIP_FALLBACKS_JA[] =
 
 static const stripFallback_t DF3_STRIP_FALLBACKS_JO[] =
 {
+	// Merged 10-world JO maps (WLD-09)
+	{ "KEJIM",				"KEJIM_POST" },
+	{ "ARTUS",				"ARTUS_MINE" },
+	{ "NAR_SHADDAA",		"NS_STREETS" },
+	{ "BESPIN",				"BESPIN_UNDERCITY" },
+	{ "CAIRN",				"CAIRN_BAY" },
+	{ "DOOMGIVER",			"DOOM_COMM" },
+	// Legacy split map aliases
 	{ "YAVIN_FINAL",		"YAVIN_CANYON" },
 	{ "YAVIN_SWAMP",		"YAVIN_CANYON" },
 	{ "YAVIN_TRIAL",		"YAVIN_TEMPLE" },
@@ -45,6 +53,23 @@ static const stripExtra_t DF3_STRIP_EXTRAS_JA[] =
 
 static const stripExtra_t DF3_STRIP_EXTRAS_JO[] =
 {
+	// Merged 10-world JO maps (WLD-09): load every component .def package
+	{ "KEJIM",				1,	"KEJIM_BASE" },
+	{ "KEJIM",				2,	"ARTUS_MINE" },
+	{ "ARTUS",				1,	"ARTUS_DETENTION" },
+	{ "ARTUS",				2,	"ARTUS_TOPSIDE" },
+	{ "NAR_SHADDAA",		1,	"NS_HIDEOUT" },
+	{ "NAR_SHADDAA",		2,	"NS_STARPAD" },
+	{ "NAR_SHADDAA",		3,	"ARTUS_TOPSIDE" },
+	{ "NAR_SHADDAA",		4,	"BESPIN_UNDERCITY" },
+	{ "BESPIN",				1,	"BESPIN_STREETS" },
+	{ "BESPIN",				2,	"BESPIN_PLATFORM" },
+	{ "CAIRN",				1,	"CAIRN_ASSEMBLY" },
+	{ "CAIRN",				2,	"CAIRN_DOCK1" },
+	{ "DOOMGIVER",			1,	"DOOM_DETENTION" },
+	{ "DOOMGIVER",			2,	"DOOM_SHIELDS" },
+	{ "DOOMGIVER",			3,	"CAIRN_BAY" },
+	// Legacy split map extras
 	{ "KEJIM_BASE",			1,	"ARTUS_MINE" },
 	{ "KEJIM_POST",			1,	"ARTUS_MINE" },
 	{ "DOOM_DETENTION",		1,	"DOOM_COMM" },

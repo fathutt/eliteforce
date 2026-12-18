@@ -419,6 +419,10 @@ Ghoul2 Insert End
 	{
 		ent.renderfx |= RF_THIRD_PERSON;	// only draw from mirrors
 	}
+	if ( s1->powerups & ( 1 << PW_HOLOGRAM ) )
+	{
+		ent.renderfx |= ( RF_HOLOGRAM | RF_NOSHADOW );
+	}
 /*
 Ghoul2 Insert Start
 */

@@ -332,6 +332,8 @@ typedef enum //# setType_e
 	// Outcast script keywords retained for compatibility.
 	SET_FULLNAME,
 	SET_MISSION_STATUS_SCREEN,
+	SET_HOLOGRAM,		// CIN-15: toggle 3D hologram projection shader on entity
+	SET_SPAWN_NPC,		// CIN-15: spawn NPC ("<type> <targetname>") at entity origin/angles
 
 	//# #eol
 	SET_

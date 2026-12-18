@@ -1,10 +1,65 @@
 @version 1
 @kind data
 
-# Jedi Academy campaign tiers and mission titles (FMT-14, replaces ext_data/df3_tiers.txt).
+# Jedi Academy linear 3-act campaign (AMG-11, JA_Module_Patch_Manifest.yaml)
+# and legacy tier/mission metadata (FMT-14).
 # Keys reference: docs/DF3/DF3-Game-Description-Keys.md.
 
 campaign {
+	linear: yes
+
+	# Fixed 3-act progression: 7 Academy returns, 7 consolidated planets.
+	# Maps flagged `optional: true` are authored in later art/level waves and
+	# automatically skipped when absent on disk.
+	steps {
+		# Act I
+		s01 { map: yavin1;              act: 1 }
+		s02 { map: yavin1b;             act: 1 }
+		s03 { map: academy1;            act: 1 }
+		s04 { map: yavin2;              act: 1 }
+		s05 { map: t1_surprise;         act: 1 }
+		s06 { map: t1_danger;           act: 1 }
+		s07 { map: t1_sour;             act: 1 }
+		s08 { map: academy1;            act: 1 }
+		s09 { map: t1_rail;             act: 1 }
+		s10 { map: ja_flight_coruscant; act: 1; optional: yes }
+		s11 { map: t1_fatal;            act: 1 }
+		s12 { map: academy2;            act: 1 }
+		s13 { map: hoth2;               act: 1 }
+		s14 { map: hoth3;               act: 1 }
+		s15 { map: academy3;            act: 1 }
+
+		# Act II-A + Midpoint
+		s16 { map: t2_rogue;            act: 2 }
+		s17 { map: t2_trip;             act: 2 }
+		s18 { map: t2_dpred;            act: 2 }
+		s19 { map: ja_flight_krildor;   act: 2; optional: yes }
+		s20 { map: t2_wedge;            act: 2 }
+		s21 { map: t2_rancor;           act: 2 }
+		s22 { map: academy4;            act: 2 }
+		s23 { map: vjun1;               act: 2 }
+		s24 { map: vjun2;               act: 2 }
+		s25 { map: vjun3;               act: 2 }
+		s26 { map: academy5;            act: 2 }
+
+		# Act II-B
+		s27 { map: t3_bounty;           act: 2 }
+		s28 { map: ja_narkreeta_broker; act: 2; optional: yes }
+		s29 { map: t3_stamp;            act: 2 }
+		s30 { map: academy6;            act: 2 }
+		s31 { map: t3_hevil;            act: 2 }
+		s32 { map: t3_rift;             act: 2 }
+		s33 { map: t3_byss;             act: 2 }
+		s34 { map: academy6;            act: 2 }
+
+		# Act III
+		s35 { map: taspir1;             act: 3 }
+		s36 { map: taspir2;             act: 3 }
+		s37 { map: ja_flight_korriban;  act: 3; optional: yes }
+		s38 { map: kor1;                act: 3 }
+		s39 { map: kor2;                act: 3 }
+	}
+
 	tiers {
 		tier_1 { index: 1; next: hoth2; required: 4; story_min: 1; story_max: 4 }
 		tier_2 { index: 2; next: vjun1; required: 3; story_min: 7; story_max: 9 }

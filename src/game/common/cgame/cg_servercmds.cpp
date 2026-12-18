@@ -55,40 +55,43 @@ void CG_ParseServerinfo( void ) {
 	// be careful with the []-numbers here. Currently I use 0,1,2 for replacements or substitution, and [3] for "INGAME"
 	//	I know, if I'd known there was going to be this much messing about I'd have subroutinised it all and done it
 	//	neater, but it kinda evolved...   Feel free to bug me if you want to add to it... ?  -Ste.
+	char rawLevelName[MAX_QPATH];
+	Q_strncpyz( rawLevelName, cgs.stripLevelName[0], sizeof( rawLevelName ) );
+
 	if ( !cgi_SP_Register( cgs.stripLevelName[0], qfalse ) )
 	{
 		// failed to load the SP file - maybe it is one of the ones they renamed
+		// or a merged multi-segment world (WLD-09)
 		for ( const stripFallback_t *f = DF3_STRIP_FALLBACKS; f->level; f++ )
 		{
 			if ( !Q_stricmp( cgs.stripLevelName[0], f->level ) )
 			{
 				Q_strncpyz( cgs.stripLevelName[0], f->use, sizeof(cgs.stripLevelName[0]) );
-				// if this fails too, give up for now - the level simply has no
-				// text, which is what the old code did without saying so
 				cgi_SP_Register( cgs.stripLevelName[0], qfalse );
 				break;
 			}
 		}
 	}
-	else
+
+	// Additional SP files needed for merged worlds (matched against rawLevelName)
+	// and legacy levels (matched against resolved stripLevelName[0]).
+	for ( const stripExtra_t *e = DF3_STRIP_EXTRAS; e->level; e++ )
 	{
-		// additional SP files needed for some levels. NOT stopped at the first
-		// hit: NS_STARPAD wants two of them, in two slots.
-		for ( const stripExtra_t *e = DF3_STRIP_EXTRAS; e->level; e++ )
+		const bool matchRaw = ( Q_stricmp( rawLevelName, e->level ) == 0 );
+		const bool matchResolved = ( !matchRaw && Q_stricmp( cgs.stripLevelName[0], e->level ) == 0 );
+		if ( !matchRaw && !matchResolved )
 		{
-			if ( Q_stricmp( cgs.stripLevelName[0], e->level ) )
-			{
-				continue;
-			}
+			continue;
+		}
 
-			if ( e->slot < 1 || e->slot >= STRIPED_LEVELNAME_VARIATIONS )
-			{	// a table entry that cannot be stored is a table entry that is
-				// wrong, and silence here would be a level with missing text
-				// CG_Error is NORETURN in both games, so there is nothing after it
-				CG_Error( "DF3_STRIP_EXTRAS: slot %d for %s is outside 1..%d",
-							e->slot, e->level, STRIPED_LEVELNAME_VARIATIONS - 1 );
-			}
+		if ( e->slot < 1 || e->slot >= STRIPED_LEVELNAME_VARIATIONS )
+		{
+			CG_Error( "DF3_STRIP_EXTRAS: slot %d for %s is outside 1..%d",
+						e->slot, e->level, STRIPED_LEVELNAME_VARIATIONS - 1 );
+		}
 
+		if ( cgs.stripLevelName[e->slot][0] == '\0' )
+		{
 			Q_strncpyz( cgs.stripLevelName[e->slot], e->extra, sizeof(cgs.stripLevelName[e->slot]) );
 			cgi_SP_Register( cgs.stripLevelName[e->slot], qfalse );
 		}

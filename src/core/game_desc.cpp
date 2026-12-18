@@ -87,6 +87,8 @@ const Keys kMovieKeys = {
 const Keys kCampaignKeys = {
 	"tiers",
 	"missions",
+	"linear",
+	"steps",
 };
 
 // KEYS(campaign.tier)
@@ -102,6 +104,13 @@ const Keys kCampaignTierKeys = {
 const Keys kCampaignMissionKeys = {
 	"tier",
 	"title",
+};
+
+// KEYS(campaign.step)
+const Keys kCampaignStepKeys = {
+	"map",
+	"act",
+	"optional",
 };
 
 // KEYS(weapons.*)
@@ -704,6 +713,60 @@ bool ParseCampaign( const dfscript::Node& campNode, df3Campaign_t& out, std::str
 			CopyStr( entry.map, sizeof( entry.map ), m.name );
 			CopyStr( entry.title, sizeof( entry.title ), title );
 			entry.tier = tier;
+		}
+	}
+
+	if ( const dfscript::Node* pLinear = campNode.Kid( "linear" ) ) {
+		bool lin = false;
+		if ( !dfscript::Bool( *pLinear, lin, err ) ) {
+			return false;
+		}
+		out.linear = lin ? 1 : 0;
+	}
+
+	if ( const dfscript::Node* pSteps = campNode.Kid( "steps" ) ) {
+		if ( !pSteps->bBlock ) {
+			err = pSteps->Where() + ": `steps` must be a block";
+			return false;
+		}
+		for ( const dfscript::Node& s : pSteps->kids ) {
+			if ( !s.bBlock ) {
+				err = s.Where() + ": `" + s.name + "` inside `steps` must be a block";
+				return false;
+			}
+			if ( s.IsBase() ) {
+				continue;
+			}
+			if ( !dfscript::CheckKeys( s, kCampaignStepKeys, err ) ) {
+				return false;
+			}
+			if ( !RequireKeys( s, {"map", "act"}, err ) ) {
+				return false;
+			}
+			std::string mapName;
+			int act = 0;
+			bool opt = false;
+			if ( !dfscript::Word( *s.Kid( "map" ), mapName, err ) ||
+				 !dfscript::Int( *s.Kid( "act" ), act, err ) ) {
+				return false;
+			}
+			if ( act < 1 || act > 3 ) {
+				err = s.Where() + ": step `act` out of range 1..3";
+				return false;
+			}
+			if ( const dfscript::Node* pOpt = s.Kid( "optional" ) ) {
+				if ( !dfscript::Bool( *pOpt, opt, err ) ) {
+					return false;
+				}
+			}
+			if ( out.stepCount >= DF3_CAMPAIGN_MAX_STEPS ) {
+				err = s.Where() + ": too many campaign steps (max " + std::to_string( DF3_CAMPAIGN_MAX_STEPS ) + ")";
+				return false;
+			}
+			df3CampaignStep_t& step = out.steps[out.stepCount++];
+			CopyStr( step.map, sizeof( step.map ), mapName );
+			step.act = act;
+			step.optional = opt ? 1 : 0;
 		}
 	}
 

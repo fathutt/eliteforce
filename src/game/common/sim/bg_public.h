@@ -257,6 +257,7 @@ typedef enum {
 	PW_INVINCIBLE,
 	PW_FORCE_PUSH,
 	PW_FORCE_PUSH_RHAND,
+	PW_HOLOGRAM,	// CIN-15: 3D hologram projection effect
 
 	PW_NUM_POWERUPS
 } powerup_t;

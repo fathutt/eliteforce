@@ -3389,7 +3389,8 @@ void RB_StageIteratorGeneric( void )
 	// A surface that does not own the depth of the pixels it covers is not in
 	// the pre-pass at all. Decided once, when the shader was finished; see
 	// ComputeDepthPrepass.
-	if ( backEnd.depthPrepass && tess.shader->depthPrepass == DEPTHPREPASS_SKIP ) {
+	if ( backEnd.depthPrepass && ( tess.shader->depthPrepass == DEPTHPREPASS_SKIP ||
+		( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_HOLOGRAM ) ) ) ) {
 		return;
 	}
 
@@ -3430,6 +3431,21 @@ void RB_StageIteratorGeneric( void )
 	
 	if ( backEnd.currentEntity != &tr.worldEntity ) 
 		vk_compute_deform();
+
+	// CIN-15: 3D hologram projection uniform setup.
+	const qboolean isHologramEnt =
+		( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_HOLOGRAM ) )
+			? qtrue : qfalse;
+	if ( isHologramEnt ) {
+		uniform_global.hologramParams[0] = 1.0f;
+		uniform_global.hologramParams[1] = (float)backEnd.refdef.floatTime;
+		uniform_global.hologramParams[2] = 1.35f;
+		uniform_global.hologramParams[3] = 1.80f;
+		uniform_global.hologramColor[0]  = 0.18f;
+		uniform_global.hologramColor[1]  = 0.72f;
+		uniform_global.hologramColor[2]  = 1.00f;
+		uniform_global.hologramColor[3]  = 0.78f;
+	}
 
 	// Liquid surfaces. Decided per draw rather than at shader load, so that
 	// r_liquids turns the new path off inside a running frame and the two can be
@@ -3647,6 +3663,12 @@ void RB_StageIteratorGeneric( void )
 				if ( backEnd.currentEntity->e.renderfx & RF_ALPHA_DEPTH ) 
 					def.state_bits |= GLS_DEPTHMASK_TRUE;
 #endif
+			}
+
+			// CIN-15: additive translucent projection blend (no depth write) for 3D holograms.
+			if ( isHologramEnt ) {
+				def.state_bits = ( def.state_bits & ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE | GLS_ATEST_BITS ) )
+					| GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE;
 			}
 
 			const qboolean is_instanced_vbo = ( tess.vbo_instance_count > 0 ) ? qtrue : qfalse;

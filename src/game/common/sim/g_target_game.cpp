@@ -21,6 +21,8 @@ published by the Free Software Foundation.
 #include "cgame/cg_media.h"
 #include "sim/g_local.h"
 #include "sim/g_target.h"
+#include "core/campaign.h"
+#include "core/game_desc.h"
 #include "sim/g_rpg.h"
 #include "sim/game_defs.h"
 
@@ -114,10 +116,32 @@ void G_LevelChangeInfo( gentity_t *self )
 		return;
 	}
 
+	const df3GameDesc_t *gd = gi.GameDesc ? gi.GameDesc() : nullptr;
+	const bool linearCampaign = ( gd && DF3_CampaignIsLinear( &gd->campaign ) );
+
+	if ( linearCampaign && level.mapname[0] )
+	{
+		// AMG-11: record every completed map (deduped) so repeat hub visits
+		// (e.g. Academy returns across acts) advance along the right act step.
+		char s[2048];
+		gi.Cvar_VariableStringBuffer( "tiers_complete", s, sizeof( s ) );
+		if ( !DF3_TierDone( s, level.mapname ) )
+		{
+			if ( *s )
+			{
+				gi.cvar_set( "tiers_complete", va( "%s %s", s, level.mapname ) );
+			}
+			else
+			{
+				gi.cvar_set( "tiers_complete", level.mapname );
+			}
+		}
+	}
+
 	if (self->count>=0)
 	{
 		gi.cvar_set("tier_storyinfo", va("%i",self->count));
-		if (level.mapname[0] == 't' && level.mapname[2] == '_'
+		if ( !linearCampaign && level.mapname[0] == 't' && level.mapname[2] == '_'
 			&& ( level.mapname[1] == '1' || level.mapname[1] == '2' || level.mapname[1] == '3' )
 			)
 		{
@@ -132,7 +156,7 @@ void G_LevelChangeInfo( gentity_t *self )
 				gi.cvar_set("tiers_complete", level.mapname);
 			}
 		}
-		if (self->noise_index)
+		if ( !linearCampaign && self->noise_index )
 		{
 			cgi_S_StopSounds();
 			cgi_S_StartSound( nullptr, 0, CHAN_VOICE, cgs.sound_precache[ self->noise_index ] );

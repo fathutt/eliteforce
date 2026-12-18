@@ -1388,7 +1388,7 @@ void R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader,
 	int postRender = 0;
 #ifdef RF_ALPHA_FADE
 	if ( entityNum != REFENTITYNUM_WORLD && entityNum >= 0 && entityNum < tr.refdef.num_entities ) {
-		if ( tr.refdef.entities[entityNum].e.renderfx & RF_ALPHA_FADE )
+		if ( tr.refdef.entities[entityNum].e.renderfx & ( RF_ALPHA_FADE | RF_HOLOGRAM ) )
 			postRender = 1;
 	}
 #endif

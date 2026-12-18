@@ -33,6 +33,8 @@ set(DF3GameFiles
 
 set(DF3GameCommonFiles
 	"${SrcDir}/asset/dfw.cpp"
+	"${SrcDir}/core/campaign.cpp"
+	"${SrcDir}/core/campaign.h"
 	"${SrcDir}/core/tri_coll_test.cpp"
 	"${SrcDir}/core/sstring.h"
 	"${SrcDir}/core/tags.h"

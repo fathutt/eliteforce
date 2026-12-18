@@ -409,3 +409,105 @@ const char *DF3_CampaignName( const df3Campaign_t *campaign, const char *map )
 
 	return map;
 }
+
+static int DF3_StrIeq( const char *a, const char *b )
+{
+	if ( !a || !b ) {
+		return 0;
+	}
+	size_t i = 0;
+	for ( ; a[i] && b[i]; i++ ) {
+		if ( tolower( (unsigned char)a[i] ) != tolower( (unsigned char)b[i] ) ) {
+			return 0;
+		}
+	}
+	return ( a[i] == '\0' && b[i] == '\0' ) ? 1 : 0;
+}
+
+int DF3_CampaignIsLinear( const df3Campaign_t *campaign )
+{
+	return ( campaign && campaign->linear && campaign->stepCount > 0 ) ? 1 : 0;
+}
+
+// Locate the current step index in a linear campaign. When a hub/return map
+// appears more than once (e.g. Academy returns across acts), pick the latest
+// occurrence whose preceding non-optional step has already been recorded in
+// `completed`; otherwise fall back to the first occurrence.
+static int DF3_FindCurrentStep( const df3Campaign_t *campaign, const char *currentMap, const char *completed )
+{
+	if ( !campaign || !currentMap || !currentMap[0] || campaign->stepCount <= 0 ) {
+		return -1;
+	}
+
+	int firstMatch = -1;
+	int bestMatch = -1;
+
+	for ( int i = 0; i < campaign->stepCount; i++ ) {
+		if ( !DF3_StrIeq( campaign->steps[i].map, currentMap ) ) {
+			continue;
+		}
+		if ( firstMatch < 0 ) {
+			firstMatch = i;
+		}
+		if ( i == 0 ) {
+			bestMatch = i;
+			continue;
+		}
+		// Walk back to the nearest non-optional predecessor and check whether it
+		// (or any step after the previous occurrence of currentMap) is completed.
+		int prevSame = -1;
+		for ( int j = i - 1; j >= 0; j-- ) {
+			if ( DF3_StrIeq( campaign->steps[j].map, currentMap ) ) {
+				prevSame = j;
+				break;
+			}
+		}
+		int unlocked = 0;
+		for ( int j = i - 1; j > prevSame; j-- ) {
+			if ( DF3_TierDone( completed, campaign->steps[j].map ) ) {
+				unlocked = 1;
+				break;
+			}
+		}
+		if ( unlocked ) {
+			bestMatch = i;
+		}
+	}
+
+	return ( bestMatch >= 0 ) ? bestMatch : firstMatch;
+}
+
+int DF3_CampaignActOf( const df3Campaign_t *campaign, const char *map, const char *completed )
+{
+	const int idx = DF3_FindCurrentStep( campaign, map, completed );
+	if ( idx < 0 ) {
+		return 0;
+	}
+	return campaign->steps[idx].act;
+}
+
+const char *DF3_CampaignNextMap( const df3Campaign_t *campaign, const char *currentMap,
+	const char *completed, int (*mapExists)( const char *map ) )
+{
+	if ( !DF3_CampaignIsLinear( campaign ) ) {
+		return nullptr;
+	}
+
+	const int curIdx = DF3_FindCurrentStep( campaign, currentMap, completed );
+	if ( curIdx < 0 ) {
+		return nullptr;
+	}
+
+	for ( int nextIdx = curIdx + 1; nextIdx < campaign->stepCount; nextIdx++ ) {
+		const df3CampaignStep_t *step = &campaign->steps[nextIdx];
+		if ( !step->map[0] ) {
+			continue;
+		}
+		if ( step->optional && mapExists && !mapExists( step->map ) ) {
+			continue;
+		}
+		return step->map;
+	}
+
+	return nullptr;
+}
