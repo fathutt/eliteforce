@@ -343,7 +343,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( ja.id == 0 && strcmp( ja.dir, "ja" ) == 0 );
 		CHECK( strcmp( ja.deathMusic, "death_music" ) == 0 );
 		CHECK( strcmp( ja.defaultMap, "yavin1b" ) == 0 );
-		CHECK( ja.movieCount == 4 );
+		CHECK( ja.movieCount == 17 );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &ja, "VIDEO/JK0101_SW" );
 		CHECK( intro != nullptr && intro->holdFirst && !intro->hold );
@@ -357,6 +357,10 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		const df3MovieDesc_t* cin5 = DF3_FindMovieDesc( &ja, "video/jk05" );
 		CHECK( cin5 != nullptr && cin5->foreignSilent &&
 			   strcmp( cin5->foreignAudio, "sound/chars/video/cinematic_5" ) == 0 );
+		const df3MovieDesc_t* ja01 = DF3_FindMovieDesc( &ja, "video/ja01" );
+		CHECK( ja01 != nullptr && strcmp( ja01->audioSfx, "sound/video/ja01" ) == 0 );
+		const df3MovieDesc_t* jaLogos = DF3_FindMovieDesc( &ja, "video/openinglogos" );
+		CHECK( jaLogos != nullptr && strcmp( jaLogos->audioSfx, "sound/video/openinglogos" ) == 0 );
 
 		CHECK( ja.campaign.tierCount == 3 && ja.campaign.nameCount == 15 );
 		CHECK( DF3_CampaignTierOf( &ja.campaign, "t1_fatal" ) == 1 );
@@ -402,13 +406,20 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( DF3_CampaignActOf( &ja.campaign, "vjun1", "academy4" ) == 2 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "kor2", "kor1" ) == 3 );
 
-		// ARC-92 & ARC-88: map flags, humanoid skeletons, and script-mirrored cvars.
+		// ARC-92, ARC-88, ARC-99: map flags, strip tables, force awards, RPG unlocks, skeletons, cvars.
 		const df3MapDesc_t* hoth2 = DF3_FindMapDesc( &ja, "HOTH2" );
 		CHECK( hoth2 != nullptr && strcmp( hoth2->overrideTorso, "torso_g1" ) == 0 &&
-			   strcmp( hoth2->overrideLegs, "lower_e1" ) == 0 && !hoth2->noWindAnim );
+			   strcmp( hoth2->overrideLegs, "lower_e1" ) == 0 && !hoth2->noWindAnim &&
+			   hoth2->forcePoints == 1 && strcmp( hoth2->forceAct, "hoth2" ) == 0 );
 		const df3MapDesc_t* wedge = DF3_FindMapDesc( &ja, "t2_wedge" );
 		CHECK( wedge != nullptr && wedge->noWindAnim && wedge->overrideTorso[0] == '\0' );
-		CHECK( DF3_FindMapDesc( &ja, "yavin1b" ) == nullptr );
+		const df3MapDesc_t* yavin1b = DF3_FindMapDesc( &ja, "yavin1b" );
+		CHECK( yavin1b != nullptr && yavin1b->stripExtraCount == 1 &&
+			   strcmp( yavin1b->stripExtras[0], "YAVIN1" ) == 0 && yavin1b->forcePoints == 1 );
+		CHECK( DF3_FindMapDesc( &ja, "academy1" ) == nullptr );
+		CHECK( ja.tierForcePoints == 1 && ja.workbenchStartUnlocked );
+		CHECK( DF3_GameDescIsMidpointAct( &ja, "vjun1" ) && DF3_GameDescIsMidpointAct( &ja, "VJUN3" ) );
+		CHECK( !DF3_GameDescIsMidpointAct( &ja, "jo_bespin" ) );
 
 		CHECK( DF3_IsHumanoidSkeleton( &ja, "models/players/_humanoid/_humanoid" ) );
 		CHECK( DF3_IsHumanoidSkeleton( &ja, "models/players/wampa/wampa" ) );
@@ -442,7 +453,19 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( jo.id == 1 && strcmp( jo.dir, "jo" ) == 0 );
 		CHECK( strcmp( jo.deathMusic, "death_music" ) == 0 );
 		CHECK( strcmp( jo.defaultMap, "kejim" ) == 0 );
-		CHECK( jo.movieCount == 4 );
+		CHECK( jo.movieCount == 13 );
+		const df3MovieDesc_t* joCin5 = DF3_FindMovieDesc( &jo, "video/jk05" );
+		CHECK( joCin5 != nullptr && strcmp( joCin5->audioSfx, "sound/video/jk05" ) == 0 &&
+			   strcmp( joCin5->foreignAudio, "sound/chars/video/cinematic_5" ) == 0 && joCin5->foreignSilent );
+		const df3MovieDesc_t* joIntro = DF3_FindMovieDesc( &jo, "video/jk0101" );
+		CHECK( joIntro != nullptr && strcmp( joIntro->audioSfx, "sound/video/jk0101" ) == 0 );
+		const df3MapDesc_t* joKejim = DF3_FindMapDesc( &jo, "KEJIM" );
+		CHECK( joKejim != nullptr && strcmp( joKejim->stripFallback, "KEJIM_POST" ) == 0 &&
+			   joKejim->stripExtraCount == 2 && strcmp( joKejim->stripExtras[0], "KEJIM_BASE" ) == 0 );
+		const df3MapDesc_t* joCairn = DF3_FindMapDesc( &jo, "cairn" );
+		CHECK( joCairn != nullptr && joCairn->forcePoints == 5 && strcmp( joCairn->forceAct, "jo_cairn" ) == 0 );
+		CHECK( !jo.workbenchStartUnlocked && DF3_GameDescIsWorkbenchUnlockAct( &jo, "jo_valley" ) );
+		CHECK( DF3_GameDescIsMidpointAct( &jo, "jo_bespin" ) && DF3_GameDescIsMidpointAct( &jo, "jo_cairn" ) );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &jo, "video/jk0101_sw" );
 		CHECK( intro != nullptr && intro->holdFirst && !intro->hold );

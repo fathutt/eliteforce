@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 #include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
+#include "core/game_desc.h"
 
 
 /*
@@ -58,43 +59,49 @@ void CG_ParseServerinfo( void ) {
 	char rawLevelName[MAX_QPATH];
 	Q_strncpyz( rawLevelName, cgs.stripLevelName[0], sizeof( rawLevelName ) );
 
+	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
+
 	if ( !cgi_SP_Register( cgs.stripLevelName[0], qfalse ) )
 	{
 		// failed to load the SP file - maybe it is one of the ones they renamed
-		// or a merged multi-segment world (WLD-09)
-		for ( const stripFallback_t *f = DF3_STRIP_FALLBACKS; f->level; f++ )
+		// or a merged multi-segment world (WLD-09, ARC-99)
+		const df3MapDesc_t *md = DF3_FindMapDesc( desc, cgs.stripLevelName[0] );
+		if ( md && md->stripFallback[0] )
 		{
-			if ( !Q_stricmp( cgs.stripLevelName[0], f->level ) )
-			{
-				Q_strncpyz( cgs.stripLevelName[0], f->use, sizeof(cgs.stripLevelName[0]) );
-				cgi_SP_Register( cgs.stripLevelName[0], qfalse );
-				break;
-			}
+			Q_strncpyz( cgs.stripLevelName[0], md->stripFallback, sizeof( cgs.stripLevelName[0] ) );
+			Q_strupr( cgs.stripLevelName[0] );
+			cgi_SP_Register( cgs.stripLevelName[0], qfalse );
 		}
 	}
 
 	// Additional SP files needed for merged worlds (matched against rawLevelName)
 	// and legacy levels (matched against resolved stripLevelName[0]).
-	for ( const stripExtra_t *e = DF3_STRIP_EXTRAS; e->level; e++ )
+	auto applyStripExtras = []( const df3MapDesc_t *md ) {
+		if ( !md )
+		{
+			return;
+		}
+		for ( int i = 0; i < md->stripExtraCount; ++i )
+		{
+			const int slot = i + 1;
+			if ( slot >= STRIPED_LEVELNAME_VARIATIONS )
+			{
+				CG_Error( "strip_extras: slot %d for %s is outside 1..%d",
+							slot, md->name, STRIPED_LEVELNAME_VARIATIONS - 1 );
+			}
+			if ( cgs.stripLevelName[slot][0] == '\0' )
+			{
+				Q_strncpyz( cgs.stripLevelName[slot], md->stripExtras[i], sizeof( cgs.stripLevelName[slot] ) );
+				Q_strupr( cgs.stripLevelName[slot] );
+				cgi_SP_Register( cgs.stripLevelName[slot], qfalse );
+			}
+		}
+	};
+
+	applyStripExtras( DF3_FindMapDesc( desc, rawLevelName ) );
+	if ( Q_stricmp( rawLevelName, cgs.stripLevelName[0] ) != 0 )
 	{
-		const bool matchRaw = ( Q_stricmp( rawLevelName, e->level ) == 0 );
-		const bool matchResolved = ( !matchRaw && Q_stricmp( cgs.stripLevelName[0], e->level ) == 0 );
-		if ( !matchRaw && !matchResolved )
-		{
-			continue;
-		}
-
-		if ( e->slot < 1 || e->slot >= STRIPED_LEVELNAME_VARIATIONS )
-		{
-			CG_Error( "DF3_STRIP_EXTRAS: slot %d for %s is outside 1..%d",
-						e->slot, e->level, STRIPED_LEVELNAME_VARIATIONS - 1 );
-		}
-
-		if ( cgs.stripLevelName[e->slot][0] == '\0' )
-		{
-			Q_strncpyz( cgs.stripLevelName[e->slot], e->extra, sizeof(cgs.stripLevelName[e->slot]) );
-			cgi_SP_Register( cgs.stripLevelName[e->slot], qfalse );
-		}
+		applyStripExtras( DF3_FindMapDesc( desc, cgs.stripLevelName[0] ) );
 	}
 }
 

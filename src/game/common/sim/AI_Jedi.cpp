@@ -52,7 +52,6 @@ extern qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, 
 extern qboolean WP_ForcePowerAvailable( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
 extern void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower );
 extern void WP_KnockdownTurret( gentity_t *self, gentity_t *pas );
-extern void WP_DeactivateSaber( gentity_t *self, qboolean clearLength = qfalse );
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern qboolean PM_SaberInStart( int move );
 extern qboolean PM_SaberInSpecialAttack( int anim );

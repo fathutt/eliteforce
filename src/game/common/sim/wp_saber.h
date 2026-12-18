@@ -228,12 +228,25 @@ extern void G_DrainPowerForSpecialMove( gentity_t *self, forcePowers_t fp, int c
 extern int G_CostForSpecialMove( int cost, qboolean kataMove = qfalse );
 extern gentity_t *G_DropSaberItem( const char *saberType, saber_colors_t saberColor, vec3_t saberPos, vec3_t saberVel, vec3_t saberAngles, gentity_t *copySaber = nullptr );
 
-// ARC-88: Saber and Force script handlers owned by wp_saber.cpp.
+// ARC-88 / ARC-99: Saber and Force cross-TU helpers (wp_saber.cpp <-> g_force.cpp).
 extern void WP_SetSaberActive( gentity_t *ent, qboolean active );
 extern void WP_SetSaberBladeActive( gentity_t *ent, int iSaber, int iBlade, qboolean bActive = qtrue );
 extern void WP_SetForcePowerLevel( gentity_t *self, int forcePower, int forceLevel );
 extern void WP_SetForcePowerForced( gentity_t *ent, int forcePower, qboolean powerOn );
 extern void WP_SetForceInvincible( gentity_t *self, qboolean forceInv );
+extern void WP_DeactivateSaber( gentity_t *self, qboolean clearLength = qfalse );
+extern void WP_SaberDrop( gentity_t *self, gentity_t *saber );
+extern qboolean WP_SaberLose( gentity_t *self, vec3_t throwDir );
+extern void WP_SaberReturn( gentity_t *self, gentity_t *saber );
+extern qboolean WP_SabersCheckLock2( gentity_t *attacker, gentity_t *defender, sabersLockMode_t lockMode );
+extern qboolean G_TryingPullAttack( gentity_t *self, usercmd_t *cmd, qboolean amPulling );
+extern void WP_ForcePowerDrain( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
+extern void WP_ForcePowerStart( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
+extern void WP_ForcePowerStop( gentity_t *self, forcePowers_t forcePower );
+extern qboolean WP_ForcePowerAvailable( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
+extern qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
+extern int WP_AbsorbConversion( gentity_t *attacked, int atdAbsLevel, gentity_t *attacker, int atPower, int atPowerLevel, int atForceSpent );
+extern qboolean FP_ForceDrainGrippableEnt( gentity_t *victim );
 
 typedef enum
 {

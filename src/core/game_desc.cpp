@@ -50,6 +50,10 @@ const Keys kGameKeys = {
 	"legacy_binds",
 	"opaque_area_portals",
 	"autosave_skip_prefix",
+	"tier_force_points",
+	"workbench_start_unlocked",
+	"workbench_unlock_acts",
+	"midpoint_acts",
 };
 
 // KEYS(maps.*)
@@ -57,6 +61,10 @@ const Keys kMapKeys = {
 	"override_torso",
 	"override_legs",
 	"no_wind_anim",
+	"strip_fallback",
+	"strip_extras",
+	"force_act",
+	"force_points",
 };
 
 // KEYS(characters.*)
@@ -522,6 +530,45 @@ bool ParseMaps( const dfscript::Node& mapsNode, df3GameDesc_t& out, std::string&
 		if ( const dfscript::Node* p = m.Kid( "no_wind_anim" ) ) {
 			if ( !dfscript::Bool( *p, dst.noWindAnim, err ) ) {
 				return false;
+			}
+		}
+		if ( const dfscript::Node* p = m.Kid( "strip_fallback" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.stripFallback, sizeof( dst.stripFallback ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "strip_extras" ) ) {
+			std::vector<std::string> list;
+			if ( !ReadWordList( *p, list, err ) ) {
+				return false;
+			}
+			if ( (int)list.size() > DF3_GAME_MAX_STRIP_EXTRAS ) {
+				err = p->Where() + ": too many strip_extras (max " +
+					  std::to_string( DF3_GAME_MAX_STRIP_EXTRAS ) + ")";
+				return false;
+			}
+			dst.stripExtraCount = (int)list.size();
+			for ( int i = 0; i < dst.stripExtraCount; ++i ) {
+				CopyStr( dst.stripExtras[i], sizeof( dst.stripExtras[0] ), list[(size_t)i] );
+			}
+		}
+		if ( const dfscript::Node* p = m.Kid( "force_act" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.forceAct, sizeof( dst.forceAct ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "force_points" ) ) {
+			if ( !dfscript::Int( *p, dst.forcePoints, err ) ) {
+				return false;
+			}
+			if ( dst.forcePoints < 0 ) {
+				err = p->Where() + ": `force_points` must be >= 0";
+				return false;
+			}
+			if ( dst.forcePoints > 0 && dst.forceAct[0] == '\0' ) {
+				CopyStr( dst.forceAct, sizeof( dst.forceAct ), m.name );
 			}
 		}
 	}
@@ -1063,6 +1110,50 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 			return false;
 		}
 		CopyStr( out.autosaveSkipPrefix, sizeof( out.autosaveSkipPrefix ), s );
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "tier_force_points" ) ) {
+		if ( !dfscript::Int( *p, out.tierForcePoints, err ) ) {
+			return false;
+		}
+		if ( out.tierForcePoints < 0 ) {
+			err = p->Where() + ": `tier_force_points` must be >= 0";
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "workbench_start_unlocked" ) ) {
+		if ( !dfscript::Bool( *p, out.workbenchStartUnlocked, err ) ) {
+			return false;
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "workbench_unlock_acts" ) ) {
+		std::vector<std::string> list;
+		if ( !ReadWordList( *p, list, err ) ) {
+			return false;
+		}
+		if ( (int)list.size() > DF3_GAME_MAX_UNLOCK_ACTS ) {
+			err = p->Where() + ": too many workbench_unlock_acts (max " +
+				  std::to_string( DF3_GAME_MAX_UNLOCK_ACTS ) + ")";
+			return false;
+		}
+		out.workbenchUnlockActCount = (int)list.size();
+		for ( int i = 0; i < out.workbenchUnlockActCount; ++i ) {
+			CopyStr( out.workbenchUnlockActs[i], sizeof( out.workbenchUnlockActs[0] ), list[(size_t)i] );
+		}
+	}
+	if ( const dfscript::Node* p = pGame->Kid( "midpoint_acts" ) ) {
+		std::vector<std::string> list;
+		if ( !ReadWordList( *p, list, err ) ) {
+			return false;
+		}
+		if ( (int)list.size() > DF3_GAME_MAX_UNLOCK_ACTS ) {
+			err = p->Where() + ": too many midpoint_acts (max " +
+				  std::to_string( DF3_GAME_MAX_UNLOCK_ACTS ) + ")";
+			return false;
+		}
+		out.midpointActCount = (int)list.size();
+		for ( int i = 0; i < out.midpointActCount; ++i ) {
+			CopyStr( out.midpointActs[i], sizeof( out.midpointActs[0] ), list[(size_t)i] );
+		}
 	}
 
 	// 2. Optional `campaign` section.

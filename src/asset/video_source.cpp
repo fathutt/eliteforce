@@ -19,7 +19,6 @@ const char* CodecName(Codec codec)
 {
 	switch (codec)
 	{
-	case Codec::Roq: return "roq";
 	case Codec::Vp9: return "vp9";
 	case Codec::Av1: return "av1";
 	default:         return "none";

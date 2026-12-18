@@ -77,7 +77,8 @@ void G_LevelChangeSpawn( gentity_t *self )
 
 static void G_AwardActForcePoints( const char *mapName )
 {
-	const df3ForceActAward_t award = DF3_ForceActForMap( mapName, G_IsOutcastGame() != qfalse );
+	const df3GameDesc_t *gd = gi.GameDesc ? gi.GameDesc() : nullptr;
+	const df3ForceActAward_t award = DF3_ForceActForMap( gd, mapName );
 	if ( !award.actId || award.points <= 0 )
 	{
 		return;
@@ -141,9 +142,7 @@ void G_LevelChangeInfo( gentity_t *self )
 	if (self->count>=0)
 	{
 		gi.cvar_set("tier_storyinfo", va("%i",self->count));
-		if ( !linearCampaign && level.mapname[0] == 't' && level.mapname[2] == '_'
-			&& ( level.mapname[1] == '1' || level.mapname[1] == '2' || level.mapname[1] == '3' )
-			)
+		if ( !linearCampaign && gd && DF3_CampaignTierOf( &gd->campaign, level.mapname ) > 0 )
 		{
 			char s[2048];
 			gi.Cvar_VariableStringBuffer("tiers_complete", s, sizeof(s));

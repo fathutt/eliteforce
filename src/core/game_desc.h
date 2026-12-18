@@ -24,9 +24,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <string>
 #include <vector>
 
-#define DF3_GAME_MAX_MOVIES 16
+#define DF3_GAME_MAX_MOVIES 32
 #define DF3_GAME_MAX_DIFFICULTIES 3
-#define DF3_GAME_MAX_MAPS 32
+#define DF3_GAME_MAX_MAPS 48
+#define DF3_GAME_MAX_STRIP_EXTRAS 7
+#define DF3_GAME_MAX_UNLOCK_ACTS 8
 #define DF3_GAME_MAX_HUMANOID_SKELS 16
 #define DF3_GAME_MAX_SCRIPT_CVARS 16
 #define DF3_GAME_MAX_ALIASES 8
@@ -51,6 +53,11 @@ typedef struct df3MapDesc_s
 	char	overrideTorso[64];
 	char	overrideLegs[64];
 	bool	noWindAnim;
+	char	stripFallback[64];
+	int		stripExtraCount;
+	char	stripExtras[DF3_GAME_MAX_STRIP_EXTRAS][64];
+	char	forceAct[64];
+	int		forcePoints;
 } df3MapDesc_t;
 
 typedef struct df3MovieDesc_s
@@ -122,6 +129,12 @@ typedef struct df3GameDesc_s
 	bool			legacyAnimTable;
 	bool			legacyBinds;
 	bool			opaqueAreaPortals;
+	int				tierForcePoints;
+	bool			workbenchStartUnlocked;
+	int				workbenchUnlockActCount;
+	char			workbenchUnlockActs[DF3_GAME_MAX_UNLOCK_ACTS][64];
+	int				midpointActCount;
+	char			midpointActs[DF3_GAME_MAX_UNLOCK_ACTS][64];
 
 	df3Campaign_t		campaign;
 	df3GameDescCounts_t	counts;
@@ -234,6 +247,32 @@ inline bool DF3_GameDescHasAlias( const df3GameDesc_t* desc, const char* name )
 	}
 	for ( int i = 0; i < desc->aliasCount; ++i ) {
 		if ( df3_game_desc_detail::EqualsNoCase( desc->aliases[i], name ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+inline bool DF3_GameDescIsWorkbenchUnlockAct( const df3GameDesc_t* desc, const char* actId )
+{
+	if ( !desc || !desc->loaded || !actId || !actId[0] ) {
+		return false;
+	}
+	for ( int i = 0; i < desc->workbenchUnlockActCount; ++i ) {
+		if ( df3_game_desc_detail::EqualsNoCase( desc->workbenchUnlockActs[i], actId ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+inline bool DF3_GameDescIsMidpointAct( const df3GameDesc_t* desc, const char* actId )
+{
+	if ( !desc || !desc->loaded || !actId || !actId[0] ) {
+		return false;
+	}
+	for ( int i = 0; i < desc->midpointActCount; ++i ) {
+		if ( df3_game_desc_detail::EqualsNoCase( desc->midpointActs[i], actId ) ) {
 			return true;
 		}
 	}

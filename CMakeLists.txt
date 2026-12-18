@@ -575,6 +575,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/wp_blaster_pistol.cpp"
 	"${GameCommonDir}/sim/wp_concussion.cpp"
 	"${GameCommonDir}/sim/wp_noghri_stick.cpp"
+	"${GameCommonDir}/sim/g_force.cpp"
 	"${GameCommonDir}/sim/wp_saber.cpp"
 	"${GameCommonDir}/sim/wp_tusken.cpp"
 	"${GameCommonDir}/sim/bg_pmove.cpp"

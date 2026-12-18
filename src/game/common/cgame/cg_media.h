@@ -326,20 +326,7 @@ typedef struct
 // all clients to begin playing instantly
 #define STRIPED_LEVELNAME_VARIATIONS 8	// merged maps (WLD-09) load multiple component .def packages
 
-typedef struct stripFallback_s
-{
-	const char	*level;		// the level whose own .str did not register
-	const char	*use;		// the name to register instead
-} stripFallback_t;
-
-typedef struct stripExtra_s
-{
-	const char	*level;		// the level being played
-	int			slot;		// which stripLevelName slot to fill (1 .. VARIATIONS-1)
-	const char	*extra;		// the additional .str to register there
-} stripExtra_t;
-
-// Per-game strip fallback/extra lists and small data helpers (ARC-03).
+// Per-game cgame small data helpers (ARC-03, ARC-99).
 #include "cgame/cg_game_tables.h"
 
 typedef struct {

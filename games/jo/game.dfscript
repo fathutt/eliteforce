@@ -1,7 +1,7 @@
 @version 1
 @kind data
 
-# Dark Forces III: Jedi Outcast -- game description (FMT-14, ARC-89).
+# Dark Forces III: Jedi Outcast -- game description (FMT-14, ARC-89, ARC-99, CIN-17).
 # Keys reference: docs/DF3/DF3-Game-Description-Keys.md.
 
 game {
@@ -19,7 +19,100 @@ game {
 	legacy_anim_table: yes
 	legacy_binds: yes
 	opaque_area_portals: no
+	workbench_start_unlocked: no
+	workbench_unlock_acts: jo_valley
+	midpoint_acts: jo_bespin, jo_cairn
 	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol
+
+	maps {
+		kejim {
+			strip_fallback: KEJIM_POST
+			strip_extras: KEJIM_BASE, ARTUS_MINE
+		}
+		artus {
+			strip_fallback: ARTUS_MINE
+			strip_extras: ARTUS_DETENTION, ARTUS_TOPSIDE
+		}
+		nar_shaddaa {
+			strip_fallback: NS_STREETS
+			strip_extras: NS_HIDEOUT, NS_STARPAD, ARTUS_TOPSIDE, BESPIN_UNDERCITY
+			force_act: jo_nar_shaddaa
+			force_points: 3
+		}
+		bespin {
+			strip_fallback: BESPIN_UNDERCITY
+			strip_extras: BESPIN_STREETS, BESPIN_PLATFORM
+			force_act: jo_bespin
+			force_points: 3
+		}
+		cairn {
+			strip_fallback: CAIRN_BAY
+			strip_extras: CAIRN_ASSEMBLY, CAIRN_DOCK1
+			force_act: jo_cairn
+			force_points: 5
+		}
+		doomgiver {
+			strip_fallback: DOOM_COMM
+			strip_extras: DOOM_DETENTION, DOOM_SHIELDS, CAIRN_BAY
+			force_act: jo_doomgiver
+			force_points: 3
+		}
+		valley {
+			strip_fallback: ARTUS_TOPSIDE
+			force_act: jo_valley
+			force_points: 4
+		}
+		yavin_trial {
+			strip_fallback: YAVIN_TEMPLE
+			force_act: jo_valley
+			force_points: 4
+		}
+		yavin_swamp {
+			strip_fallback: YAVIN_CANYON
+		}
+		yavin_final {
+			strip_fallback: YAVIN_CANYON
+		}
+		yavin_temple {
+			force_act: jo_yavin
+			force_points: 1
+		}
+		yavin_courtyard {
+			force_act: jo_yavin
+			force_points: 1
+		}
+		kejim_base {
+			strip_extras: ARTUS_MINE
+		}
+		kejim_post {
+			strip_extras: ARTUS_MINE
+		}
+		ns_starpad {
+			strip_extras: ARTUS_TOPSIDE, BESPIN_UNDERCITY
+			force_act: jo_nar_shaddaa
+			force_points: 3
+		}
+		bespin_platform {
+			strip_extras: BESPIN_UNDERCITY
+			force_act: jo_bespin
+			force_points: 3
+		}
+		cairn_dock1 {
+			force_act: jo_cairn
+			force_points: 5
+		}
+		doom_detention {
+			strip_extras: DOOM_COMM
+		}
+		doom_shields {
+			strip_extras: DOOM_COMM
+			force_act: jo_doomgiver
+			force_points: 3
+		}
+		doom_comm {
+			strip_extras: CAIRN_BAY
+		}
+	}
 
 	movies {
 		ending {
@@ -35,15 +128,53 @@ game {
 			crawl_title: UI_CRAWL_TITLE
 			crawl_text: UI_CRAWL_BODY
 		}
+		openinglogos {
+			path: video/openinglogos
+			audio_sfx: sound/video/openinglogos
+		}
+		outcast {
+			path: video/outcast
+			audio_sfx: sound/video/outcast
+		}
+		jk0101 {
+			path: video/jk0101
+			audio_sfx: sound/video/jk0101
+		}
+		jk02 {
+			path: video/jk02
+			audio_sfx: sound/video/jk02
+		}
+		jk03 {
+			path: video/jk03
+			audio_sfx: sound/video/jk03
+		}
+		jk04 {
+			path: video/jk04
+			audio_sfx: sound/video/jk04
+		}
 		cinematic_5 {
 			path: video/jk05
+			audio_sfx: sound/video/jk05
 			foreign_audio: sound/chars/video/cinematic_5
 			foreign_silent: yes
 		}
 		cinematic_6 {
 			path: video/jk06
+			audio_sfx: sound/video/jk06
 			foreign_audio: sound/chars/video/cinematic_6
 			foreign_silent: yes
+		}
+		jk07 {
+			path: video/jk07
+			audio_sfx: sound/video/jk07
+		}
+		jk08 {
+			path: video/jk08
+			audio_sfx: sound/video/jk08
+		}
+		jk09 {
+			path: video/jk09
+			audio_sfx: sound/video/jk09
 		}
 	}
 }

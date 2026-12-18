@@ -28,6 +28,11 @@ real NAMES, and that is what the gate checks.
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
 typedef enum {
 	FP_HEAL,
 	FP_LEVITATION,
@@ -49,6 +54,9 @@ typedef enum {
 } forcePowers_t;
 
 #include "../src/core/force_side.h"
+#include "../src/core/campaign.h"
+#include "../src/core/dfscript.h"
+#include "../src/core/game_desc.h"
 #include "../src/game/common/sim/g_force_progression.h"
 
 static int checks = 0;
@@ -107,7 +115,23 @@ static const expectation_t expected[] = {
 	{ FP_SEE,           "FP_SEE",           DF3_FORCE_NEUTRAL },
 };
 
-int main( void )
+static dfscript::ReadFn DirReader( const std::filesystem::path& baseDir )
+{
+	return [baseDir]( const std::string& relPath, std::string& out, std::string& err ) -> bool {
+		std::filesystem::path p = baseDir / relPath;
+		std::ifstream f( p, std::ios::binary );
+		if ( !f ) {
+			err = "cannot open: " + p.string();
+			return false;
+		}
+		std::ostringstream ss;
+		ss << f.rdbuf();
+		out = ss.str();
+		return true;
+	};
+}
+
+int main( int argc, char **argv )
 {
 	printf( "force_side_test\n" );
 
@@ -191,25 +215,37 @@ int main( void )
 			"JO player allowed mismatch for %s (got %d)", expected[i].name, joAllowed );
 	}
 
-	/* ---- UI-55: act-end Force point awards & dedup for JO and JA ---- */
-	{
-		const df3ForceActAward_t kejim = DF3_ForceActForMap( "kejim", true );
+	/* ---- UI-55 / ARC-99: act-end Force point awards & dedup driven by game.dfscript ---- */
+	if ( argc > 1 ) {
+		const std::filesystem::path gamesDir( argv[1] );
+		df3GameDesc_t joDesc = {}, jaDesc = {};
+		std::string err;
+		CHECK( DF3_GameDesc_LoadFromReader( "game.dfscript", DirReader( gamesDir / "jo" ), joDesc, err ),
+			"load jo game.dfscript: %s", err.c_str() );
+		CHECK( DF3_GameDesc_LoadFromReader( "game.dfscript", DirReader( gamesDir / "ja" ), jaDesc, err ),
+			"load ja game.dfscript: %s", err.c_str() );
+
+		const df3ForceActAward_t kejim = DF3_ForceActForMap( &joDesc, "kejim" );
 		CHECK( kejim.actId == nullptr && kejim.points == 0, "JO kejim awards 0 points" );
 
-		const df3ForceActAward_t valley = DF3_ForceActForMap( "valley", true );
-		const df3ForceActAward_t trial = DF3_ForceActForMap( "yavin_trial", true );
+		const df3ForceActAward_t valley = DF3_ForceActForMap( &joDesc, "valley" );
+		const df3ForceActAward_t trial = DF3_ForceActForMap( &joDesc, "yavin_trial" );
 		CHECK( valley.points == 4 && trial.points == 4 && std::strcmp( valley.actId, trial.actId ) == 0,
 			"JO valley and yavin_trial share canonical actId and award +4" );
 
-		const df3ForceActAward_t cairn = DF3_ForceActForMap( "cairn", true );
+		const df3ForceActAward_t cairn = DF3_ForceActForMap( &joDesc, "cairn" );
 		CHECK( cairn.points == 5 && std::strcmp( cairn.actId, "jo_cairn" ) == 0,
 			"JO cairn awards +5" );
 
-		const df3ForceActAward_t t1 = DF3_ForceActForMap( "t1_sour", false );
+		const df3ForceActAward_t t1 = DF3_ForceActForMap( &jaDesc, "t1_sour" );
 		CHECK( t1.points == 1 && std::strcmp( t1.actId, "t1_sour" ) == 0,
 			"JA tier mission awards +1" );
 
-		const df3ForceActAward_t hoth = DF3_ForceActForMap( "hoth2", false );
+		const df3ForceActAward_t wedge = DF3_ForceActForMap( &jaDesc, "t2_wedge" );
+		CHECK( wedge.points == 1 && std::strcmp( wedge.actId, "t2_wedge" ) == 0,
+			"JA tier mission with map flags still awards +1" );
+
+		const df3ForceActAward_t hoth = DF3_ForceActForMap( &jaDesc, "hoth2" );
 		CHECK( hoth.points == 1 && std::strcmp( hoth.actId, "hoth2" ) == 0,
 			"JA story mission hoth2 awards +1" );
 

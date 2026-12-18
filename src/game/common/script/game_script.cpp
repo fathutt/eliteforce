@@ -1005,7 +1005,7 @@ void CDf3GameInterface::PrecacheFromSet( const char *setname, const char *filena
 			else
 				Com_sprintf( name, sizeof( name ), "%s", filename );
 			COM_StripExtension( name, name, sizeof( name ) );
-			COM_DefaultExtension( name, sizeof( name ), ".roq" );
+			COM_DefaultExtension( name, sizeof( name ), ".webm" );
 			gi.FS_FOpenFile( name, &file, FS_READ );
 			if ( file )
 				gi.FS_FCloseFile( file );

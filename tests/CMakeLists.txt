@@ -250,7 +250,6 @@ if(WIN32)
 			"$<TARGET_FILE:OpenAL>" "$<TARGET_FILE_DIR:snd_openal_test>"
 		COMMENT "OpenAL32.dll -> $<TARGET_FILE_DIR:snd_openal_test>")
 endif()
-df3_add_cxx_test(roq_check_test        ASAN CXX_STD 17 SOURCES roq_check_test.cpp)
 df3_add_cxx_test(strip_ext_test        ASAN CXX_STD 17 SOURCES strip_ext_test.cpp)
 df3_add_cxx_test(inside_quotes_test    ASAN CXX_STD 17 SOURCES inside_quotes_test.cpp)
 df3_add_cxx_test(amb_parse_test        ASAN CXX_STD 17 SOURCES amb_parse_test.cpp)
@@ -270,7 +269,15 @@ if(_df3_can_tsan)
 endif()
 
 df3_add_cxx_test(force_floor_test      ASAN CXX_STD 17 SOURCES force_floor_test.cpp)
-df3_add_cxx_test(force_side_test       ASAN CXX_STD 17 SOURCES force_side_test.cpp)
+df3_add_cxx_test(force_side_test       ASAN CXX_STD 20
+	SOURCES
+		force_side_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_SOURCE_DIR}/games"
+)
 df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.cpp)
 df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
 df3_add_cxx_test(save_cstring_test     ASAN CXX_STD 17 SOURCES save_cstring_test.cpp)

@@ -1,7 +1,7 @@
 @version 1
 @kind data
 
-# Dark Forces III: Jedi Academy -- game description (FMT-14, ARC-89).
+# Dark Forces III: Jedi Academy -- game description (FMT-14, ARC-89, ARC-99, CIN-17).
 # Keys reference: docs/DF3/DF3-Game-Description-Keys.md.
 
 @include campaign.dfscript
@@ -23,20 +23,44 @@ game {
 	legacy_binds: no
 	opaque_area_portals: yes
 	autosave_skip_prefix: academy
+	tier_force_points: 1
+	workbench_start_unlocked: yes
+	midpoint_acts: vjun1, vjun3
 	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol, models/players/assassin_droid/model, models/players/saber_droid/model, models/players/hazardtrooper/hazardtrooper, models/players/rockettrooper/rockettrooper, models/players/wampa/wampa
 	script_cvars: ui_prisonerobj_currtotal, ui_prisonerobj_maxtotal
 
 	maps {
+		yavin1b {
+			strip_extras: YAVIN1
+			force_points: 1
+		}
 		hoth2 {
 			override_torso: torso_g1
 			override_legs: lower_e1
+			force_points: 1
 		}
 		hoth3 {
 			override_torso: torso_g1
 			override_legs: lower_e1
+			force_points: 1
 		}
 		t2_wedge {
 			no_wind_anim: yes
+		}
+		vjun1 {
+			force_points: 1
+		}
+		vjun2 {
+			force_points: 1
+		}
+		vjun3 {
+			force_points: 1
+		}
+		taspir1 {
+			force_points: 1
+		}
+		taspir2 {
+			force_points: 1
 		}
 	}
 
@@ -65,6 +89,10 @@ game {
 			crawl_title: UI_CRAWL_TITLE
 			crawl_text: UI_CRAWL_BODY
 		}
+		openinglogos {
+			path: video/openinglogos
+			audio_sfx: sound/video/openinglogos
+		}
 		cinematic_5 {
 			path: video/jk05
 			foreign_audio: sound/chars/video/cinematic_5
@@ -74,6 +102,54 @@ game {
 			path: video/jk06
 			foreign_audio: sound/chars/video/cinematic_6
 			foreign_silent: yes
+		}
+		ja01 {
+			path: video/ja01
+			audio_sfx: sound/video/ja01
+		}
+		ja02 {
+			path: video/ja02
+			audio_sfx: sound/video/ja02
+		}
+		ja03 {
+			path: video/ja03
+			audio_sfx: sound/video/ja03
+		}
+		ja04 {
+			path: video/ja04
+			audio_sfx: sound/video/ja04
+		}
+		ja05 {
+			path: video/ja05
+			audio_sfx: sound/video/ja05
+		}
+		ja06 {
+			path: video/ja06
+			audio_sfx: sound/video/ja06
+		}
+		ja07 {
+			path: video/ja07
+			audio_sfx: sound/video/ja07
+		}
+		ja08 {
+			path: video/ja08
+			audio_sfx: sound/video/ja08
+		}
+		ja09 {
+			path: video/ja09
+			audio_sfx: sound/video/ja09
+		}
+		ja10 {
+			path: video/ja10
+			audio_sfx: sound/video/ja10
+		}
+		ja11 {
+			path: video/ja11
+			audio_sfx: sound/video/ja11
+		}
+		ja12 {
+			path: video/ja12
+			audio_sfx: sound/video/ja12
 		}
 	}
 }

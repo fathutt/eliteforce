@@ -19,6 +19,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "sim/b_local.h"
 #include "sim/wp_saber.h"
 #include "core/force_side.h"
+#include "core/game_desc.h"
 
 cvar_t *g_campaignCleared = nullptr;
 
@@ -82,36 +83,40 @@ static void G_RpgUpdateUnlocks( df3RpgState_t *rpg, const gentity_t *player )
 		rpg->perkSlotsMax = DF3_RPG_BASE_PERK_SLOTS;
 	}
 
-	// Midpoint / Workbench unlock rules:
-	// - JA: workbench always available; midpoint reached after Vjun / Tier 2+.
-	// - JO: workbench unlocks once Kyle acquires WP_SABER or completes Valley of the Jedi;
-	//       midpoint reached at Bespin/Cairn or 5+ secrets.
-	if ( !G_IsOutcastGame() ) {
-		rpg->workbenchUnlocked = 1;
-		if ( !rpg->midpointReached ) {
-			char acts[2048];
-			gi.Cvar_VariableStringBuffer( "ui_force_acts", acts, sizeof( acts ) );
-			if ( DF3_ForceActAlreadyAwarded( acts, "vjun1" )
-				|| DF3_ForceActAlreadyAwarded( acts, "vjun3" )
-				|| gi.Cvar_VariableIntegerValue( "tier_storyinfo" ) >= 2 ) {
-				rpg->midpointReached = 1;
-			}
+	// Midpoint / Workbench unlock rules driven by game.dfscript (ARC-99):
+	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
+	if ( desc && desc->loaded ) {
+		if ( desc->workbenchStartUnlocked ) {
+			rpg->workbenchUnlocked = 1;
 		}
-	} else {
-		if ( !rpg->workbenchUnlocked ) {
-			char acts[2048];
+		char acts[2048];
+		acts[0] = '\0';
+		if ( !rpg->workbenchUnlocked || !rpg->midpointReached ) {
 			gi.Cvar_VariableStringBuffer( "ui_force_acts", acts, sizeof( acts ) );
+		}
+		if ( !rpg->workbenchUnlocked ) {
 			const qboolean hasSaber = ( player && player->client
 				&& ( player->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) ? qtrue : qfalse;
-			if ( hasSaber || DF3_ForceActAlreadyAwarded( acts, "jo_valley" ) ) {
+			if ( hasSaber ) {
 				rpg->workbenchUnlocked = 1;
+			} else {
+				for ( int i = 0; i < desc->workbenchUnlockActCount; ++i ) {
+					if ( DF3_ForceActAlreadyAwarded( acts, desc->workbenchUnlockActs[i] ) ) {
+						rpg->workbenchUnlocked = 1;
+						break;
+					}
+				}
 			}
 		}
 		if ( !rpg->midpointReached ) {
-			char acts[2048];
-			gi.Cvar_VariableStringBuffer( "ui_force_acts", acts, sizeof( acts ) );
-			if ( DF3_ForceActAlreadyAwarded( acts, "jo_bespin" )
-				|| DF3_ForceActAlreadyAwarded( acts, "jo_cairn" ) ) {
+			for ( int i = 0; i < desc->midpointActCount; ++i ) {
+				if ( DF3_ForceActAlreadyAwarded( acts, desc->midpointActs[i] ) ) {
+					rpg->midpointReached = 1;
+					break;
+				}
+			}
+			if ( !rpg->midpointReached && desc->campaign.tierCount > 0
+				&& gi.Cvar_VariableIntegerValue( "tier_storyinfo" ) >= 2 ) {
 				rpg->midpointReached = 1;
 			}
 		}
@@ -368,11 +373,11 @@ void G_RpgOnActCompleted( const char *actId )
 	if ( !rpg || !actId ) {
 		return;
 	}
-	if ( !Q_stricmp( actId, "jo_valley" ) ) {
+	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
+	if ( DF3_GameDescIsWorkbenchUnlockAct( desc, actId ) ) {
 		rpg->workbenchUnlocked = 1;
 	}
-	if ( !Q_stricmp( actId, "jo_bespin" ) || !Q_stricmp( actId, "jo_cairn" )
-		|| !Q_stricmp( actId, "vjun1" ) || !Q_stricmp( actId, "vjun3" ) ) {
+	if ( DF3_GameDescIsMidpointAct( desc, actId ) ) {
 		rpg->midpointReached = 1;
 	}
 	DF3_RpgRefreshSlotCap( rpg );
@@ -389,7 +394,8 @@ qboolean G_RpgIsSaberBranchUnlocked( void )
 {
 	df3RpgState_t *rpg = G_RpgGetPlayerState();
 	if ( !rpg ) {
-		return G_IsOutcastGame() ? qfalse : qtrue;
+		const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
+		return ( desc && desc->loaded && desc->workbenchStartUnlocked ) ? qtrue : qfalse;
 	}
 	return rpg->workbenchUnlocked ? qtrue : qfalse;
 }

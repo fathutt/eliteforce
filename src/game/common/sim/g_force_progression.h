@@ -14,8 +14,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cstddef>
 #include <cstring>
 
-// UI-55: Act-end Force point awards matching vanilla scenario progression
-// for both Jedi Outcast and Jedi Academy, with deduplication by act ID.
+#include "core/campaign.h"
+#include "core/game_desc.h"
+
+// UI-55 / ARC-99: Act-end Force point awards driven by game.dfscript (maps.*.force_points
+// / force_act and game.tier_force_points), with deduplication by act ID.
 
 struct df3ForceActAward_t
 {
@@ -38,11 +41,11 @@ static inline bool DF3_StrEqNoCase( const char *a, const char *b )
 	return *a == '\0' && *b == '\0';
 }
 
-// Returns the canonical act ID and vanilla Force-point award earned upon
-// completing `mapName`, or { nullptr, 0 } for maps that do not end a Force act.
-static inline df3ForceActAward_t DF3_ForceActForMap( const char *mapName, bool isOutcast )
+// Returns the canonical act ID and Force-point award earned upon completing
+// `mapName` according to `desc`, or { nullptr, 0 } for maps that do not end a Force act.
+static inline df3ForceActAward_t DF3_ForceActForMap( const df3GameDesc_t *desc, const char *mapName )
 {
-	if ( !mapName || !mapName[0] ) {
+	if ( !desc || !desc->loaded || !mapName || !mapName[0] ) {
 		return { nullptr, 0 };
 	}
 
@@ -54,54 +57,16 @@ static inline df3ForceActAward_t DF3_ForceActForMap( const char *mapName, bool i
 		}
 	}
 
-	if ( isOutcast ) {
-		// Measured vanilla JO non-dark Force rank-ups across each act (FRC-09 + UI-55):
-		// Valley/Trial -> +4 (Jump/Speed/Push/Pull lvl 1)
-		// Nar Shaddaa  -> +3 (Jump 2, Speed 2, MindTrick 1)
-		// Bespin       -> +3 (Push 2, Pull 2, Heal 1)
-		// Cairn        -> +5 (MindTrick 2, Speed 3, Heal 2, Push 3, Pull 3)
-		// Doomgiver    -> +3 (Jump 3, MindTrick 3, Heal 3)
-		// Yavin Temple -> +1 (Saber Throw 3)
-		// Both stitched planet names and original final-map names map to the same
-		// canonical actId so revisiting or switching never double-awards.
-		if ( DF3_StrEqNoCase( base, "valley" ) || DF3_StrEqNoCase( base, "yavin_trial" ) ) {
-			return { "jo_valley", 4 };
+	if ( const df3MapDesc_t *md = DF3_FindMapDesc( desc, base ) ) {
+		if ( md->forcePoints > 0 ) {
+			return { md->forceAct[0] ? md->forceAct : md->name, md->forcePoints };
 		}
-		if ( DF3_StrEqNoCase( base, "nar_shaddaa" ) || DF3_StrEqNoCase( base, "ns_starpad" ) ) {
-			return { "jo_nar_shaddaa", 3 };
-		}
-		if ( DF3_StrEqNoCase( base, "bespin" ) || DF3_StrEqNoCase( base, "bespin_platform" ) ) {
-			return { "jo_bespin", 3 };
-		}
-		if ( DF3_StrEqNoCase( base, "cairn" ) || DF3_StrEqNoCase( base, "cairn_dock1" ) ) {
-			return { "jo_cairn", 5 };
-		}
-		if ( DF3_StrEqNoCase( base, "doomgiver" ) || DF3_StrEqNoCase( base, "doom_shields" ) ) {
-			return { "jo_doomgiver", 3 };
-		}
-		if ( DF3_StrEqNoCase( base, "yavin_temple" ) || DF3_StrEqNoCase( base, "yavin_courtyard" ) ) {
-			return { "jo_yavin", 1 };
-		}
-		return { nullptr, 0 };
 	}
 
-	// Jedi Academy: 1 Force point per completed tier mission or story mission
-	// (matching vanilla between-mission point grants).
-	if ( ( base[0] == 't' || base[0] == 'T' ) &&
-		 ( base[1] == '1' || base[1] == '2' || base[1] == '3' ) &&
-		 base[2] == '_' && base[3] != '\0' ) {
-		return { base, 1 };
+	if ( desc->tierForcePoints > 0 && DF3_CampaignTierOf( &desc->campaign, base ) > 0 ) {
+		return { base, desc->tierForcePoints };
 	}
-	static const char *const kJaStoryActs[] = {
-		"yavin1b", "hoth2", "hoth3",
-		"vjun1", "vjun2", "vjun3",
-		"taspir1", "taspir2"
-	};
-	for ( const char *story : kJaStoryActs ) {
-		if ( DF3_StrEqNoCase( base, story ) ) {
-			return { story, 1 };
-		}
-	}
+
 	return { nullptr, 0 };
 }
 

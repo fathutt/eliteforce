@@ -25,7 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
 
-extern void WP_DeactivateSaber( gentity_t *self, qboolean clearLength = qfalse );
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
 
 qboolean NPC_CheckPlayerTeamStealth( void );

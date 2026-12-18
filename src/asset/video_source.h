@@ -28,7 +28,6 @@ namespace df3::video
 enum class Codec : uint8_t
 {
 	None = 0,
-	Roq = 1,
 	Vp9 = 2, // WebM + VP9 profile 0 (DF-Shared-AV-Spec 1.2)
 	Av1 = 3, // Reserved codec ID (DF-Shared-AV-Spec 1.8), no decoder built yet
 };
