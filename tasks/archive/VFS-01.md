@@ -1,16 +1,16 @@
 ---
 id: "VFS-01"
 title: "Сделать тонкий ридер .dfpack (mmap/pread + Zstd в jobs.h)"
-status: pending
+status: completed
 effort: m
 tags: ["vfs", "ядро"]
 phase: "m09-dist-release"
+completed_at: 2026-12-18
 ---
 
 ## Задача
 Реализовать тонкий VFS-ридер общего формата .dfpack (DF-Shared-Formats.md §3: mmap/pread + Zstd-распаковка в воркерах jobs.h) поверх рыхлой data/, без PhysicsFS и io_uring/OVERLAPPED
 - **§:** ф3
-- **Блокер:** FMT-10, VFS-04
 - **Источник:** роадмап §8.3
 - **Источник кода:** ПРОВЕРЕНО 08.09: PhysicsFS (zlib) как слой архивов. Async-чтение поверх job system — наше
 - **Эпик: разбор:** основа подсистемы: файловая система
@@ -23,3 +23,4 @@ phase: "m09-dist-release"
 - 30.11 (REG-CLEAN): JOB-01 закрыта; переключить зависимость на FMT-10.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «4. убираем ручные арены + PhysicsFS/io_uring»): сняты PhysicsFS и kernel async I/O; очистка S_ClearSoundBuffer и FS_ReadBytes вынесена в VFS-04 (S).
 - 13.12 (СЛОВО ВЛАДЕЛЬЦА 13.12): перед стартом VFS-01/02/PKG-01 трезво сравнить самописный .dfpack со стандартным .zip с 4096-выравниванием (zipalign: STORE для уже сжатых .ktx2/.ogg/.webm + компрессия для текста), который открывается Проводником/7-Zip/Python без самописного распаковщика и CLI-инспектора.
+- 18.12: 736d6815 - вариант А (владелец): df3::ZipPack (mmap/MapViewOfFile + memory-backed, 4096-aligned STORE zero-copy slices, stateless thread-safe zlib DEFLATE) смонтирован в VFS наравне с .pk3; покрыт zip_pack_test (144/144 ctest PASS).
