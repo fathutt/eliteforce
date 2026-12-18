@@ -14,7 +14,6 @@ game {
 	aliases: outcast
 	opening_movies: openinglogos
 	default_name: Kyle
-	default_sex: male
 	custom_character: no
 	legacy_block_button: yes
 	legacy_anim_table: yes

@@ -462,14 +462,8 @@ void ClientUserinfoChanged( int clientNum ) {
 		client->pers.maxHealth = 100;
 	client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
 
-	// sounds & sex
+	// sounds
 	Q_strncpyz( sound, Info_ValueForKey (userinfo, "snd"), sizeof( sound ) );
-	const char *sex = Info_ValueForKey( userinfo, "sex" );
-	if ( !sex || !sex[0] )
-	{
-		const df3GameDesc_t *desc = gi.GameDesc();
-		sex = ( desc && desc->loaded && desc->defaultSex[0] ) ? desc->defaultSex : "f";
-	}
 
 	// send over a subset of the userinfo keys so other clients can
 	// print scoreboards, display models, and play custom sounds
@@ -480,7 +474,6 @@ void ClientUserinfoChanged( int clientNum ) {
 	Q_strcat( buf, sizeof( buf ),	  "torsoModel\\\\" );
 	Q_strcat( buf, sizeof( buf ),	  "legsModel\\\\" );
 	Q_strcat( buf, sizeof( buf ), va( "hc\\%i\\", client->pers.maxHealth ) );
-	Q_strcat( buf, sizeof( buf ), va( "sex\\%s\\", sex ) );
 	Q_strcat( buf, sizeof( buf ), va( "snd\\%s\\", sound ) );
 
 	gi.SetLevelState( df3StateSlot::Players, clientNum, buf );

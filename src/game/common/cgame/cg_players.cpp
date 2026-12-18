@@ -392,7 +392,6 @@ static const char *GetCustomSound_VariantCapped(const char *ppsTable[], int iEnt
 	return ppsTable[iEntryNum];
 }
 
-extern	cvar_t	*g_sex;
 extern	cvar_t	*com_buildScript;
 static void CG_RegisterCustomSounds(clientInfo_t *ci, int iSoundEntryBase,
 									int iTableEntries, const char *ppsTable[], const char *psDir
@@ -404,29 +403,14 @@ static void CG_RegisterCustomSounds(clientInfo_t *ci, int iSoundEntryBase,
 		const char *pS = GetCustomSound_VariantCapped(ppsTable,i, qfalse);
 		COM_StripExtension( pS, s, sizeof(s) );
 
-		sfxHandle_t hSFX = 0;
-		if ( g_sex->string[0] == 'f' )
-		{
-			hSFX = cgi_S_RegisterSound( va("sound/chars/%s/misc/%s_f.wav", psDir, s + 1) );
-		}
-		if (hSFX == 0 || com_buildScript->integer)
-		{
-			hSFX = cgi_S_RegisterSound( va("sound/chars/%s/misc/%s.wav", psDir, s + 1) );
-		}
+		sfxHandle_t hSFX = cgi_S_RegisterSound( va("sound/chars/%s/misc/%s.wav", psDir, s + 1) );
 		if (hSFX == 0)
 		{
 			// hmmm... variant in table was missing, so forcibly-retry with %1 version (which we may have just tried, but wtf?)...
 			//
 			pS = GetCustomSound_VariantCapped(ppsTable,i, qtrue);
 			COM_StripExtension( pS, s, sizeof(s) );
-			if ( g_sex->string[0] == 'f' )
-			{
-				hSFX = cgi_S_RegisterSound( va("sound/chars/%s/misc/%s_f.wav", psDir, s + 1) );
-			}
-			if (hSFX == 0 || com_buildScript->integer)
-			{
-				hSFX = cgi_S_RegisterSound( va("sound/chars/%s/misc/%s.wav", psDir, s + 1) );
-			}
+			hSFX = cgi_S_RegisterSound( va("sound/chars/%s/misc/%s.wav", psDir, s + 1) );
 			//
 			// and fall through regardless...
 			//
@@ -644,10 +628,8 @@ void CG_NewClientinfo( int clientNum )
 	// sounds
 	v = Info_ValueForKey( configstring, "snd" );
 	if ( !v || !v[0] )
-	{// Outcast CS_PLAYERS omits "snd"; derive Kyle/Kyla from cvar "sex" until g_client.cpp is unified
-		char sex[16];
-		gi.Cvar_VariableStringBuffer( "sex", sex, sizeof( sex ) );
-		v = ( sex[0] == 'f' || sex[0] == 'F' ) ? "kyla" : "kyle";
+	{
+		v = "kyle";
 	}
 
 	ci->customBasicSoundDir = G_NewString( v );

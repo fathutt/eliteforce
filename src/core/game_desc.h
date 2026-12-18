@@ -39,7 +39,6 @@ typedef struct df3CharacterDesc_s
 	char	id[64];
 	char	label[64];
 	char	model[64];
-	char	sex[32];
 	char	snd[64];
 	char	head[64];
 	char	torso[64];
@@ -112,7 +111,6 @@ typedef struct df3GameDesc_s
 	int				openingMovieCount;
 	char			openingMovies[DF3_GAME_MAX_OPENING_MOVIES][DF3_GAME_STR_LEN];
 	char			defaultName[64];
-	char			defaultSex[32];
 	char			defaultSnd[64];
 	char			autosaveSkipPrefix[64];
 	bool			customCharacter;

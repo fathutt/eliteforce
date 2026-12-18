@@ -201,14 +201,11 @@ void CL_InitGameUserCvars( void ) {
 
 	const df3GameDesc_t *desc = DF3_GameDesc();
 	const char *defaultName = ( desc && desc->loaded && desc->defaultName[0] ) ? desc->defaultName : "Player";
-	const char *defaultSex  = ( desc && desc->loaded && desc->defaultSex[0] )  ? desc->defaultSex  : "male";
 	const char *defaultSnd  = ( desc && desc->loaded && desc->defaultSnd[0] )  ? desc->defaultSnd  : "";
 
 	// userinfo
 	Cvar_Get ("name", defaultName, CVAR_USERINFO | CVAR_ARCHIVE_ND );
 
-	Cvar_Get ("sex", defaultSex, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
-		"player voice/model sex selector" );
 	if ( defaultSnd[0] ) {
 		Cvar_Get ("snd", defaultSnd, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"which folder under sound/chars the player's own grunts and pain come from" );

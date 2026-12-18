@@ -70,15 +70,6 @@ REGISTER_TABLE = re.compile(
 # games genuinely want different behaviour - not that nobody has looked yet -
 # and the reason is what the next person reads instead of guessing.
 DIFFERENT_ON_PURPOSE = {
-    # The two games do not even share a vocabulary for this one. Outcast reads
-    # it as "male" or "female" and uses it to pick Kyle's or Jan's voice
-    # directory (cg_players.cpp); Academy's is a single letter, "m" or "f", and
-    # feeds a player character the user builds in the menu. The same string in
-    # the other game selects nothing.
-    "sex":
-        "different value vocabulary per game: m/f in Academy, male/female in "
-        "Outcast, and they index different things",
-
     # It lists NPC files, and the two games do not have the same cast. Alora
     # and Chewbacca are Academy's and appear in no Outcast level; Rosh and
     # Galak are named in both. A single list would name people one of the two

@@ -42,7 +42,6 @@ EXPECTED = {
     "g_saber_type",
     "g_spskill",
     "handicap",
-    "sex",
     "snd",
     "tier_storyinfo",
     "tiers_complete",

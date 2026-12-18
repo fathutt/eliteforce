@@ -312,9 +312,6 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 			Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
 			Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
 			Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
-			if ( ch.sex[0] ) {
-				Cvar_Set( "sex", ch.sex );
-			}
 			if ( ch.snd[0] ) {
 				Cvar_Set( "snd", ch.snd );
 			}
@@ -666,7 +663,7 @@ qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
-	// UI-64: Fixed character preset selection (Female/Male), syncing sex and snd.
+	// UI-64: Fixed character preset selection, syncing model and snd.
 	if ( !strncmp( id, "char_model_", 11 ) ) {
 		const int idx = atoi( id + 11 );
 		if ( CL_RmlHasCharacterPresets() ) {
@@ -677,10 +674,9 @@ qboolean CL_RmlActivate( const char *id )
 				Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
 				Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
 				Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
-				Cvar_Set( "sex", ch.sex );
 				Cvar_Set( "snd", ch.snd );
-				Com_Printf( "character: model is %s (sex=%s, snd=%s)\n",
-					ch.model, ch.sex, ch.snd );
+				Com_Printf( "character: model is %s (snd=%s)\n",
+					ch.model, ch.snd );
 				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 			}
 		} else {
@@ -775,7 +771,6 @@ qboolean CL_RmlActivate( const char *id )
 			Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
 			Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
 			Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
-			if ( ch.sex[0] ) Cvar_Set( "sex", ch.sex );
 			if ( ch.snd[0] ) Cvar_Set( "snd", ch.snd );
 		}
 		if ( desc && desc->loaded && desc->defaultMap[0] ) {

@@ -35,7 +35,6 @@ extern void CP_FindCombatPointWaypoints( void );
 extern void G_SetSkin( gentity_t *ent );
 extern saber_colors_t TranslateSaberColor( const char *name );
 
-cvar_t *g_sex;
 cvar_t *g_forceManual;
 cvar_t *g_dismemberStoryTypes;
 cvar_t *g_char_model;
@@ -57,11 +56,6 @@ static int g_saber_color_seen = 0;
 
 void G_InitGameCvars( void )
 {
-	const df3GameDesc_t *desc = gi.GameDesc ? gi.GameDesc() : nullptr;
-	const char *defaultSex = ( desc && desc->loaded && desc->defaultSex[0] ) ? desc->defaultSex : "f";
-
-	g_sex = gi.cvar( "sex", defaultSex, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
-		"player voice/model sex selector" );
 	g_saber = gi.cvar( "g_saber", "single_1", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"the saber catalog name of the player's first saber" );
 

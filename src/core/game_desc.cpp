@@ -43,7 +43,6 @@ const Keys kGameKeys = {
 	"aliases",
 	"opening_movies",
 	"default_name",
-	"default_sex",
 	"default_snd",
 	"custom_character",
 	"legacy_block_button",
@@ -64,7 +63,6 @@ const Keys kMapKeys = {
 const Keys kCharacterKeys = {
 	"label",
 	"model",
-	"sex",
 	"snd",
 	"head",
 	"torso",
@@ -829,7 +827,7 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 			if ( !dfscript::CheckKeys( c, kCharacterKeys, err ) ) {
 				return false;
 			}
-			if ( !RequireKeys( c, {"label", "model", "sex", "snd"}, err ) ) {
+			if ( !RequireKeys( c, {"label", "model", "snd"}, err ) ) {
 				return false;
 			}
 			if ( out.characterCount >= DF3_GAME_MAX_CHARACTERS ) {
@@ -848,10 +846,6 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 				return false;
 			}
 			CopyStr( dst.model, sizeof( dst.model ), s );
-			if ( !dfscript::Word( *c.Kid( "sex" ), s, err ) ) {
-				return false;
-			}
-			CopyStr( dst.sex, sizeof( dst.sex ), s );
 			if ( !dfscript::Word( *c.Kid( "snd" ), s, err ) ) {
 				return false;
 			}
@@ -941,12 +935,6 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 			return false;
 		}
 		CopyStr( out.defaultName, sizeof( out.defaultName ), s );
-	}
-	if ( const dfscript::Node* p = pGame->Kid( "default_sex" ) ) {
-		if ( !dfscript::Word( *p, s, err ) ) {
-			return false;
-		}
-		CopyStr( out.defaultSex, sizeof( out.defaultSex ), s );
 	}
 	if ( const dfscript::Node* p = pGame->Kid( "default_snd" ) ) {
 		if ( !dfscript::Word( *p, s, err ) ) {

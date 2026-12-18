@@ -98,7 +98,6 @@ OVERRIDE = {
     "sp_language":         "language",
 
     # No prefix at all, because they predate the convention. Each was read.
-    "sex":                 "gameplay",     # which player model, not a setting
     "snd":                 "gameplay",     # the player's voice set
     "handicap":            "gameplay",
     "broadsword":          "gameplay",

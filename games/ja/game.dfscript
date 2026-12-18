@@ -16,7 +16,6 @@ game {
 	aliases: academy
 	opening_movies: openinglogos
 	default_name: Jaden
-	default_sex: f
 	default_snd: jaden_fmle
 	custom_character: yes
 	legacy_block_button: no
@@ -45,7 +44,6 @@ game {
 		female {
 			label: Female
 			model: jedi_hf
-			sex: f
 			snd: jaden_fmle
 			head: head_a1
 			torso: torso_a1

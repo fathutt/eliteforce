@@ -387,11 +387,9 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( DF3_GameDescHasAlias( &ja, "academy" ) );
 		CHECK( !DF3_GameDescHasAlias( &ja, "outcast" ) );
 		CHECK( strcmp( ja.defaultName, "Jaden" ) == 0 );
-		CHECK( strcmp( ja.defaultSex, "f" ) == 0 );
 		CHECK( strcmp( ja.defaultSnd, "jaden_fmle" ) == 0 );
 		CHECK( ja.characterCount == 1 );
 		CHECK( strcmp( ja.characters[0].model, "jedi_hf" ) == 0 );
-		CHECK( strcmp( ja.characters[0].sex, "f" ) == 0 );
 		CHECK( strcmp( ja.characters[0].snd, "jaden_fmle" ) == 0 );
 		CHECK( ja.customCharacter && !ja.legacyBlockButton && !ja.legacyAnimTable && !ja.legacyBinds && ja.opaqueAreaPortals );
 		CHECK( strcmp( ja.autosaveSkipPrefix, "academy" ) == 0 );
@@ -427,7 +425,6 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( DF3_GameDescHasAlias( &jo, "OUTCAST" ) );
 		CHECK( !DF3_GameDescHasAlias( &jo, "academy" ) );
 		CHECK( strcmp( jo.defaultName, "Kyle" ) == 0 );
-		CHECK( strcmp( jo.defaultSex, "male" ) == 0 );
 		CHECK( jo.defaultSnd[0] == '\0' );
 		CHECK( !jo.customCharacter && jo.legacyBlockButton && jo.legacyAnimTable && jo.legacyBinds && !jo.opaqueAreaPortals );
 		CHECK( jo.autosaveSkipPrefix[0] == '\0' );
