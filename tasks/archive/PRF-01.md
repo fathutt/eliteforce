@@ -1,10 +1,11 @@
 ---
 id: "PRF-01"
 title: "Прогнать быстрый профиль на железе при макс-настройках и защитить от 32x SSAA+MSAA"
-status: pending
+status: completed
 effort: s
 tags: ["prf", "производительность"]
 phase: "m09-dist-release"
+completed_at: 2026-12-18
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "m09-dist-release"
 - 30.11 (REG-CLEAN): кандидат №1 — DF3_VK_TRACE=ON в Release (FIX-13: validation layer + 85 fopen). Сначала выключить его, потом профилировать.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12 (ревью M-задач): «оставляем на быстрый замер»): сжато до S; FIX-13, UI-14, PRF-02 закрыты.
 - 18.12: кодовая защита от 32x SSAA+MSAA внедрена (src/core/aa_budget.h: потолок <=8x эффективных сэмплов в vk_init.cpp + live-пересчёт в tr_cmds.cpp + взаимное разведение в cl_options.cpp + aa_budget_test 37/37; гейт smokemsaa/smokermlsettings/smokeprofile PASS). Остался только 5-секундный замер com_profile 1 на RTX 3070 владельца.
+- 18.12: защита от 32x SSAA+MSAA внедрена (aa_budget.h + vk_init.cpp + tr_cmds.cpp + cl_options.cpp + aa_budget_test 37/37) и снят профиль com_profile 1 на RTX 3070 (MSVC Release, 2560x1440, макс. настройки 4096 PCF4 + GTAO + Bloom + ACES + SSR): yavin1b 8x MSAA -> frame p50=5.47ms / gpu=5.77ms (183 FPS, cpp_new=0); yavin1b SSAA=1+MSAA=8 (5120x2880, capped->2x) -> frame p50=16.85ms / gpu=16.86ms (59.4 FPS); coruscant PBR 8x MSAA -> frame p50=1.38ms / gpu=4.44ms (225 FPS, 0 allocs).
