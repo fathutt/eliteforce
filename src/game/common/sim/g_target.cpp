@@ -42,7 +42,7 @@ void Use_Target_Give( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	gentity_t	*t;
 	trace_t		trace;
 
-	if ( !activator->client ) {
+	if ( !activator || !activator->client ) {
 		return;
 	}
 

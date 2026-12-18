@@ -356,8 +356,6 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
  *    none                                                                                      *
  *                                                                                              *
  ************************************************************************************************/
-#if 0
-#endif
 
 /*
 =====================
@@ -783,14 +781,3 @@ void RE_RenderScene( const refdef_t *fd ) {
 	RE_RenderWorldEffects();
 }
 
-#if 0 //rwwFIXMEFIXME: Disable this before release!!!!!! I am just trying to find a crash bug.
-int R_GetRNumEntities(void)
-{
-	return r_numentities;
-}
-
-void R_SetRNumEntities(int num)
-{
-	r_numentities = num;
-}
-#endif

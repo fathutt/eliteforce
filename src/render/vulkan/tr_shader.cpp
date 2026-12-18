@@ -4584,10 +4584,6 @@ static const collapse_t collapse[] = {
 	{ 0, GLS_DSTBLEND_SRC_ALPHA | GLS_SRCBLEND_DST_COLOR,
 		GL_BLEND_DST_COLOR_SRC_ALPHA, 0},
 
-#if 0
-	{ 0, GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_SRCBLEND_SRC_ALPHA,
-		GL_DECAL, 0 },
-#endif
 	{ -1 }
 };
 
@@ -4972,102 +4968,6 @@ pass, trying to guess which is the correct one to best aproximate
 what it is supposed to look like.
 =================
 */
-#if 0
-static void VertexLightingCollapse( void )
-{
-	int				stage;
-	shaderStage_t	*bestStage, *pStage;
-	int				bestImageRank;
-	int				rank;
-	qboolean		vertexColors;
-
-	// if we aren't opaque, just use the first pass
-	if (shader.sort == SS_OPAQUE) {
-
-		// pick the best texture for the single pass
-		bestStage = &stages[0];
-		bestImageRank = -999999;
-		vertexColors = qfalse;
-
-		for (stage = 0; stage < MAX_SHADER_STAGES; stage++) {
-			pStage = &stages[stage];
-
-			if (!pStage->active) {
-				break;
-			}
-			rank = 0;
-
-			if (pStage->bundle[0].isLightmap) {
-				rank -= 100;
-			}
-			if (pStage->bundle[0].tcGen != TCGEN_TEXTURE) {
-				rank -= 5;
-			}
-			if (pStage->bundle[0].numTexMods) {
-				rank -= 5;
-			}
-			if (pStage->bundle[0].rgbGen != CGEN_IDENTITY && pStage->bundle[0].rgbGen != CGEN_IDENTITY_LIGHTING) {
-				rank -= 3;
-			}
-
-			if (rank > bestImageRank) {
-				bestImageRank = rank;
-				bestStage = pStage;
-			}
-
-			// detect missing vertex colors on ojfc-17 for green/dark pink flags
-			if (pStage->bundle[0].rgbGen != CGEN_IDENTITY || pStage->bundle[0].tcGen == TCGEN_LIGHTMAP || pStage->stateBits & GLS_ATEST_BITS) {
-				vertexColors = qtrue;
-			}
-		}
-
-		stages[0].bundle[0] = bestStage->bundle[0];
-		stages[0].stateBits &= ~(GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS);
-		stages[0].stateBits |= GLS_DEPTHMASK_TRUE;
-		if (shader.lightmapIndex[0] == LIGHTMAP_NONE) { // probably crashes
-			stages[0].bundle[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
-		}
-		else {
-			if (vertexColors) {
-				stages[0].bundle[0].rgbGen = CGEN_EXACT_VERTEX;
-			}
-			else {
-				stages[0].bundle[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-			}
-		}
-		stages[0].bundle[0].alphaGen = AGEN_SKIP;
-	}
-	else {
-		// don't use a lightmap (tesla coils)
-		if (stages[0].bundle[0].isLightmap) {
-			stages[0] = stages[1];
-		}
-
-		// if we were in a cross-fade cgen, hack it to normal
-		if (stages[0].bundle[0].rgbGen == CGEN_ONE_MINUS_ENTITY || stages[1].bundle[0].rgbGen == CGEN_ONE_MINUS_ENTITY) {
-			stages[0].bundle[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-		if ((stages[0].bundle[0].rgbGen == CGEN_WAVEFORM && stages[0].bundle[0].rgbWave.func == GF_SAWTOOTH)
-			&& (stages[1].bundle[0].rgbGen == CGEN_WAVEFORM && stages[1].bundle[0].rgbWave.func == GF_INVERSE_SAWTOOTH)) {
-			stages[0].bundle[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-		if ((stages[0].bundle[0].rgbGen == CGEN_WAVEFORM && stages[0].bundle[0].rgbWave.func == GF_INVERSE_SAWTOOTH)
-			&& (stages[1].bundle[0].rgbGen == CGEN_WAVEFORM && stages[1].bundle[0].rgbWave.func == GF_SAWTOOTH)) {
-			stages[0].bundle[0].rgbGen = CGEN_IDENTITY_LIGHTING;
-		}
-	}
-
-	for (stage = 1; stage < MAX_SHADER_STAGES; stage++) {
-		pStage = &stages[stage];
-
-		if (!pStage->active) {
-			break;
-		}
-
-		Com_Memset(pStage, 0, sizeof(*pStage));
-	}
-}
-#endif
 
 static qboolean EqualACgen( const shaderStage_t *st1, const shaderStage_t *st2 )
 {

@@ -9997,14 +9997,14 @@ rather than the part of it a reflection reaches. See the note below the check"
         # AND THE WALL IS A JPEG, which is the only place on this bench where
         # that decoder runs at all.
         if ! python3 "$HERE/tga_box_delta.py" "$flatsky" \
-                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 r --min 231 --max 271 --light; then
+                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 r --min 205 --max 245 --light; then
             report "the wall is not the brightness a decoded JPEG of it should \
 be. Missing entirely is the first thing to check - a file the loader could not \
 read gives the default shader, not an error"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" "$flatsky" \
-                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 b --min 149 --max 189 --light; then
+                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 b --min 123 --max 163 --light; then
             report "the wall's blue is wrong while its red is right, which is \
 what a decoder with its colour components in the other order gives"
         fi

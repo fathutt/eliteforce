@@ -62,8 +62,6 @@ option(DF3_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(DF3_ENABLE_ASAN        "Build with AddressSanitizer" OFF)
 option(DF3_ENABLE_UBSAN       "Build with UndefinedBehaviorSanitizer" OFF)
 option(DF3_ENABLE_TSAN        "Build with ThreadSanitizer" OFF)
-# Vulkan renderer is imported but not yet buildable: the shader toolchain
-# (phase 1) must land first. Generated SPIR-V is deliberately not in git.
 
 if(MSVC)
     add_compile_options(/utf-8 /permissive- /W4)
@@ -100,8 +98,39 @@ else()
     # so silencing it on GCC only meant Windows found it first, every time, on
     # CI. Same rule on both compilers or the two do not agree on what compiles.
     add_compile_options(-Werror=write-strings)
-    # CI-24: format-string mismatches are UB; enforce across Linux GCC and MinGW.
-    add_compile_options(-Werror=format)
+    # CI-24 / BLD-01: format-string mismatches and non-literal format strings are UB/security bugs.
+    add_compile_options(-Werror=format -Wformat-security)
+
+    # BENCH-02: Strip absolute source and build-root paths from __FILE__, debug info,
+    # and ELF build RPATH so identical sources built in two roots match byte-for-byte.
+    set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
+    set(DF3_PREFIX_MAP_OPTIONS
+        "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."
+        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
+    )
+    add_compile_options(${DF3_PREFIX_MAP_OPTIONS})
+
+    # BLD-01: ELF hardening flags on Linux (guarded off on MSVC/MinGW/Apple).
+    # _FORTIFY_SOURCE requires compiler optimization (-O1+), so it is deliberately
+    # enabled only in non-Debug, non-ASan builds and absent in Debug/san builds.
+    set(DF3_HARDENING_COMPILE_OPTIONS "")
+    set(DF3_HARDENING_LINK_OPTIONS "")
+    if(UNIX AND NOT APPLE AND NOT MINGW)
+        set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+        set(_df3_fortify_cond "$<AND:$<NOT:$<CONFIG:Debug>>,$<NOT:$<BOOL:${DF3_ENABLE_ASAN}>>,$<NOT:$<BOOL:${UseAddressSanitizer}>>>")
+        set(DF3_HARDENING_COMPILE_OPTIONS
+            -fstack-protector-strong
+            "$<${_df3_fortify_cond}:-U_FORTIFY_SOURCE>"
+            "$<${_df3_fortify_cond}:-D_FORTIFY_SOURCE=2>"
+        )
+        set(DF3_HARDENING_LINK_OPTIONS
+            "LINKER:-z,relro,-z,now"
+            "$<$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>:-pie>"
+        )
+        add_compile_options(${DF3_HARDENING_COMPILE_OPTIONS})
+        add_link_options(${DF3_HARDENING_LINK_OPTIONS})
+    endif()
+
     if(DF3_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()

@@ -1035,6 +1035,17 @@ df3_add_cxx_test(webm_video_test       ASAN CXX_STD 20
 	ARGS "${CMAKE_SOURCE_DIR}/tests/fixtures/video"
 )
 
+# BLD-01 + BENCH-02: Verify stack-protector abort, _FORTIFY_SOURCE (Release), and -ffile-prefix-map.
+# Deliberately built without per-test ASAN so Release proves __stack_chk_fail directly.
+df3_add_cxx_test(hardening_test        OPT_EXTRA CXX_STD 20
+	SOURCES
+		hardening_test.cpp
+)
+if(NOT MSVC)
+	target_compile_options(hardening_test PRIVATE ${DF3_PREFIX_MAP_OPTIONS} ${DF3_HARDENING_COMPILE_OPTIONS})
+	target_link_options(hardening_test PRIVATE ${DF3_HARDENING_LINK_OPTIONS})
+endif()
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

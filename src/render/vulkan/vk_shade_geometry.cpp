@@ -2267,25 +2267,6 @@ VkDrawIndexedIndirectCommand *vk_reserve_draw_indexed_indirect( uint32_t count, 
 	return (VkDrawIndexedIndirectCommand *)(vk.cmd->indirect_buffer_ptr + *offset);
 }
 
-#if 0
-uint32_t vk_push_indirect( int count, const void *data ) 
-{
-	const uint32_t offset = vk.cmd->indirect_buffer_offset;	// no alignment for indirect buffer?
-	const uint32_t size = count * sizeof(VkDrawIndexedIndirectCommand);
-
-	if (offset + size > vk.indirect_buffer_size) {
-		// schedule geometry buffer resize
-		vk.indirect_buffer_size_new = log2pad(offset + size, 1);
-		Com_Printf("resize"); //hmmm
-	}
-	else {
-		Com_Memcpy(vk.cmd->indirect_buffer_ptr + offset, data, size);
-		vk.cmd->indirect_buffer_offset = (VkDeviceSize)offset + size;
-	}
-
-	return offset;
-}
-#endif
 
 /*
 ========================

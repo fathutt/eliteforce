@@ -619,33 +619,6 @@ void vk_submit_image_barrier( VkCommandBuffer cb, const VkImageMemoryBarrier2 *b
 	vkCmdPipelineBarrier2( cb, &dependency );
 }
 
-#if 0
-void vk_record_buffer_memory_barrier( VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize size, VkDeviceSize offset,
-	VkPipelineStageFlags2 src_stages, VkPipelineStageFlags2 dst_stages,
-	VkAccessFlags2 src_access, VkAccessFlags2 dst_access ) {
-
-	VkBufferMemoryBarrier2 barrier;
-	Com_Memset( &barrier, 0, sizeof( barrier ) );
-	barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
-	barrier.srcStageMask = src_stages;
-	barrier.srcAccessMask = src_access;
-	barrier.dstStageMask = dst_stages;
-	barrier.dstAccessMask = dst_access;
-	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-	barrier.buffer = buffer;
-	barrier.offset = offset;
-	barrier.size = size;
-
-	VkDependencyInfo dependency;
-	Com_Memset( &dependency, 0, sizeof( dependency ) );
-	dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-	dependency.bufferMemoryBarrierCount = 1;
-	dependency.pBufferMemoryBarriers = &barrier;
-
-	vkCmdPipelineBarrier2( cb, &dependency );
-}
-#endif
 /*
 =================
 vk_record_mip_layout_transition
@@ -2577,11 +2550,6 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgF
 
 	R_FillImage( image, pic );
 
-#if 0
-	const char *psNewName = GenerateImageMappingName(name);
-	//Q_strncpyz(image->imgName, psNewName, sizeof(image->imgName));
-	R_Add_AllocatedImage(image);
-#endif 
 
     return image;
 }
@@ -2845,12 +2813,6 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
 
         //
         // see if the image is already loaded
-#if 0
-		image = noLoadImage(name, flags);
-		if (image) {
-			return image;
-		}
-#endif
         for (image = hashTable[hash]; image; image = image->next) {
             if (!Q_stricmp(name, image->imgName)) {
                 // the white image can be used with any set of parms, but other mismatches are errors

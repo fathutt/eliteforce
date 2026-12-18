@@ -756,13 +756,6 @@ void RE_TakeVideoFrame( int width, int height, byte *captureBuffer, byte *encode
 
 	if ( !tr.registered )
 		return;
-#if 0
-	cmd = (videoFrameCommand_t *)R_GetCommandBuffer( sizeof( *cmd ) );
-	if ( !cmd )
-		return;
-
-	cmd->commandId = RC_VIDEOFRAME;
-#endif
 
 	backEnd.screenshotMask |= SCREENSHOT_AVI;
 	cmd = &backEnd.vcmd;

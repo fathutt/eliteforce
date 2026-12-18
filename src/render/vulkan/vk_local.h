@@ -1769,12 +1769,6 @@ void		vk_pipeline_cost_report( void );
 void		vk_destroy_samplers( void );
 VkSampler	vk_find_sampler( const Vk_Sampler_Def *def );
 void		vk_delete_textures( void );
-#if 0
-void		vk_record_buffer_memory_barrier( VkCommandBuffer cb, VkBuffer buffer,
-				VkDeviceSize size, VkDeviceSize offset,
-				VkPipelineStageFlags2 src_stages, VkPipelineStageFlags2 dst_stages,
-				VkAccessFlags2 src_access, VkAccessFlags2 dst_access );
-#endif
 // post-processing
 void		vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValues );
 
