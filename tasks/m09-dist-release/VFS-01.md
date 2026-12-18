@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["vfs", "ядро"]
 phase: "m09-dist-release"
-dependencies: ["VFS-04"]
 ---
 
 ## Задача

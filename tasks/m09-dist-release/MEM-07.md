@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["mem", "ядро"]
 phase: "m09-dist-release"
-dependencies: ["MEM-04"]
 ---
 
 ## Задача
