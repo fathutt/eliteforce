@@ -26,7 +26,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_dfw.h"
 #include "tr_sky_projection.h"
 #include "tr_sky_horizon.h"
+#include "tr_sky_orbital.h"
 #include "asset/dfl.h"
+#include "asset/dfw.h"
+#include <cstdlib>
 
 #define CLOUD_SUBDIVISIONS		8
 #define HALF_CLOUD_SUBDIVISIONS	(CLOUD_SUBDIVISIONS/2)
@@ -201,6 +204,287 @@ static uint32_t R_SkyHorizonPipeline( void )
 	sky_horizon_pipeline_built = qtrue;
 
 	return sky_horizon_pipeline;
+}
+
+static uint32_t	sky_orbital_pipeline;
+static qboolean	sky_orbital_pipeline_built;
+
+// SKY-15: fullscreen single-triangle pipeline for procedural orbital planet sky.
+static uint32_t R_SkyOrbitalPipeline( void )
+{
+	Vk_Pipeline_Def def;
+
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.shader_type = TYPE_SKY_ORBITAL;
+	def.face_culling = CT_TWO_SIDED;
+	def.state_bits = 0;
+
+	if ( sky_orbital_pipeline_built ) {
+		Vk_Pipeline_Def current;
+
+		vk_get_pipeline_def( sky_orbital_pipeline, &current );
+
+		if ( memcmp( &current, &def, sizeof( def ) ) == 0 ) {
+			return sky_orbital_pipeline;
+		}
+	}
+
+	sky_orbital_pipeline = vk_find_pipeline_ext( 0, &def, qtrue );
+	sky_orbital_pipeline_built = qtrue;
+
+	return sky_orbital_pipeline;
+}
+
+static bool ParseVec3String( const char *s, float out[3] )
+{
+	if ( s == nullptr || s[0] == '\0' ) {
+		return false;
+	}
+	const char *p = s;
+	float v[3] = { 0.0f, 0.0f, 0.0f };
+	for ( int i = 0; i < 3; ++i ) {
+		char *end = nullptr;
+		v[i] = std::strtof( p, &end );
+		if ( end == p ) {
+			return false;
+		}
+		p = end;
+	}
+	const float lenSq = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+	if ( lenSq <= 1e-8f ) {
+		return false;
+	}
+	out[0] = v[0];
+	out[1] = v[1];
+	out[2] = v[2];
+	return true;
+}
+
+static bool ResolveActiveOrbitalParams( df3::sky_orbital::OrbitalParams &out )
+{
+	if ( r_skyPlanet && r_skyPlanet->integer < 0 ) {
+		return false;
+	}
+
+	dfw::OrbitalPlanetData dfwOrb{};
+	const bool hasDfw = ( R_DfwGetSkyOrbital( tr.world, &dfwOrb ) != qfalse );
+	const bool forced = ( r_skyPlanet && r_skyPlanet->integer > 0 );
+	if ( !hasDfw && !forced ) {
+		return false;
+	}
+
+	if ( hasDfw ) {
+		out = df3::sky_orbital::OrbitalParams{};
+		VectorCopy( dfwOrb.dir, out.dir );
+		out.angularRadiusDeg = dfwOrb.angularRadiusDeg;
+		out.atmoRatio = dfwOrb.atmoRatio;
+		VectorCopy( dfwOrb.atmoColor, out.atmoColor );
+		out.atmoThickness = dfwOrb.atmoThickness;
+		VectorCopy( dfwOrb.surfaceColorA, out.surfaceColorA );
+		VectorCopy( dfwOrb.surfaceColorB, out.surfaceColorB );
+		VectorCopy( dfwOrb.nightColor, out.nightColor );
+		out.cloudCoverage = dfwOrb.cloudCoverage;
+		out.spinSpeed = dfwOrb.spinSpeed;
+		out.starDensity = dfwOrb.starDensity;
+		VectorCopy( dfwOrb.ringNormal, out.ringNormal );
+		out.ringInner = dfwOrb.ringInner;
+		out.ringOuter = dfwOrb.ringOuter;
+		out.style = dfwOrb.style;
+
+		vec3_t dfwSunDir = { 0.0f, 0.0f, 0.0f };
+		vec3_t dfwSunCol = { 0.0f, 0.0f, 0.0f };
+		if ( R_DfwGetSkyParams( tr.world, dfwSunDir, dfwSunCol, nullptr, nullptr, nullptr ) ) {
+			if ( VectorLength( dfwSunDir ) > 0.2f ) {
+				VectorCopy( dfwSunDir, out.sunDir );
+			}
+			if ( dfwSunCol[0] > 0.0f || dfwSunCol[1] > 0.0f || dfwSunCol[2] > 0.0f ) {
+				VectorCopy( dfwSunCol, out.sunColor );
+			}
+		}
+	} else {
+		df3::sky_orbital::ResolvePreset( "gas_amber", out );
+	}
+
+	if ( r_skyPlanetPreset && r_skyPlanetPreset->string[0] != '\0' ) {
+		df3::sky_orbital::OrbitalParams preset{};
+		if ( df3::sky_orbital::ResolvePreset( r_skyPlanetPreset->string, preset ) ) {
+			out = preset;
+		}
+	}
+
+	float parsed[3] = { 0.0f, 0.0f, 0.0f };
+	if ( r_skyPlanetDir && ParseVec3String( r_skyPlanetDir->string, parsed ) ) {
+		VectorCopy( parsed, out.dir );
+	}
+	if ( r_skyPlanetRadius && r_skyPlanetRadius->value > 0.0f ) {
+		out.angularRadiusDeg = Com_Clamp( 2.0f, 80.0f, r_skyPlanetRadius->value );
+	}
+	if ( r_skyPlanetSunDir && ParseVec3String( r_skyPlanetSunDir->string, parsed ) ) {
+		VectorCopy( parsed, out.sunDir );
+	}
+	if ( r_skyPlanetSpin && r_skyPlanetSpin->value >= 0.0f ) {
+		out.spinSpeed = r_skyPlanetSpin->value;
+	}
+	if ( r_skyPlanetRings && r_skyPlanetRings->value >= 0.0f ) {
+		if ( r_skyPlanetRings->value < 0.01f ) {
+			out.ringOuter = 0.0f;
+		} else if ( r_skyPlanetRings->value > 1.35f ) {
+			out.ringInner = 1.35f;
+			out.ringOuter = r_skyPlanetRings->value;
+			const float rnSq = DotProduct( out.ringNormal, out.ringNormal );
+			if ( rnSq < 0.25f ) {
+				out.ringNormal[0] = -0.18f;
+				out.ringNormal[1] = 0.36f;
+				out.ringNormal[2] = 0.915f;
+			}
+		}
+	}
+
+	df3::sky_orbital::NormalizeOrDefault( out.dir, out.dir, 0.70f, -0.35f, -0.25f );
+	df3::sky_orbital::NormalizeOrDefault( out.sunDir, out.sunDir, -0.55f, 0.65f, 0.52f );
+	return true;
+}
+
+static void DrawSkyOrbital( const df3::sky_orbital::OrbitalParams &p )
+{
+	vk_select_texture( 0 );
+	vk_bind( tr.whiteImage );
+
+	vkUniformGlobal_t skyGlobal;
+	Com_Memset( &skyGlobal, 0, sizeof( skyGlobal ) );
+
+	VectorCopy( p.sunDir, skyGlobal.skySunDir );
+	skyGlobal.skySunDir[3] = 0.015f;
+	VectorCopy( p.sunColor, skyGlobal.skySunColor );
+	skyGlobal.skySunColor[3] = 1.0f;
+
+	float center[3] = { 0.0f, 0.0f, 0.0f };
+	df3::sky_orbital::ComputePlanetCenter( p.dir, p.angularRadiusDeg, center );
+	skyGlobal.skyOrbitalPlanet[0] = center[0];
+	skyGlobal.skyOrbitalPlanet[1] = center[1];
+	skyGlobal.skyOrbitalPlanet[2] = center[2];
+	skyGlobal.skyOrbitalPlanet[3] = Com_Clamp( 1.01f, 1.25f, p.atmoRatio );
+
+	skyGlobal.skyOrbitalAtmo[0] = p.atmoColor[0];
+	skyGlobal.skyOrbitalAtmo[1] = p.atmoColor[1];
+	skyGlobal.skyOrbitalAtmo[2] = p.atmoColor[2];
+	skyGlobal.skyOrbitalAtmo[3] = Com_Clamp( 0.0f, 2.0f, p.atmoThickness );
+
+	skyGlobal.skyOrbitalSurfA[0] = p.surfaceColorA[0];
+	skyGlobal.skyOrbitalSurfA[1] = p.surfaceColorA[1];
+	skyGlobal.skyOrbitalSurfA[2] = p.surfaceColorA[2];
+	skyGlobal.skyOrbitalSurfA[3] = static_cast<float>( p.style );
+
+	skyGlobal.skyOrbitalSurfB[0] = p.surfaceColorB[0];
+	skyGlobal.skyOrbitalSurfB[1] = p.surfaceColorB[1];
+	skyGlobal.skyOrbitalSurfB[2] = p.surfaceColorB[2];
+	skyGlobal.skyOrbitalSurfB[3] = Com_Clamp( 0.0f, 1.0f, p.cloudCoverage );
+
+	skyGlobal.skyOrbitalNight[0] = p.nightColor[0];
+	skyGlobal.skyOrbitalNight[1] = p.nightColor[1];
+	skyGlobal.skyOrbitalNight[2] = p.nightColor[2];
+	skyGlobal.skyOrbitalNight[3] = backEnd.refdef.floatTime * p.spinSpeed;
+
+	skyGlobal.skyOrbitalRing[0] = p.ringNormal[0];
+	skyGlobal.skyOrbitalRing[1] = p.ringNormal[1];
+	skyGlobal.skyOrbitalRing[2] = p.ringNormal[2];
+	skyGlobal.skyOrbitalRing[3] = p.ringOuter;
+
+	skyGlobal.skyOrbitalExtra[0] = p.ringInner;
+	skyGlobal.skyOrbitalExtra[1] = Com_Clamp( 0.0f, 2.0f, p.starDensity );
+	skyGlobal.skyOrbitalExtra[2] = Com_Clamp( 0.02f, 0.5f, p.terminatorSoft );
+	skyGlobal.skyOrbitalExtra[3] = 0.0f;
+
+	vk_push_uniform_global( &skyGlobal );
+
+	DrawItem item = {};
+	item.pipeline = R_SkyOrbitalPipeline();
+	item.pipeline_layout = vk.pipeline_layout;
+	item.depthRange = r_showsky->integer ? DEPTH_RANGE_ZERO : DEPTH_RANGE_ONE;
+	item.polygonOffset = qfalse;
+	item.identifier = 7;
+	item.indexed = qfalse;
+	item.draw.params.arrays.num_vertexes = 3;
+	item.reset_uniform = qtrue;
+
+	RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
+	{
+		float proj[16];
+		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+		proj[5] = -proj[5];
+		SkyBuildFullscreenRayMatrix(
+			backEnd.viewParms.world.modelViewMatrix,
+			proj,
+			item.mvp );
+	}
+
+	RB_AddDrawItem( backEndData->currentPass, item );
+
+	backEnd.skyDrawCount++;
+	tess.numVertexes = 0;
+	tess.numIndexes = 0;
+}
+
+void R_SkyPlanetCommand_f( void )
+{
+	const int argc = Cmd_Argc();
+	if ( argc < 2 || !Q_stricmp( Cmd_Argv( 1 ), "status" ) ) {
+		df3::sky_orbital::OrbitalParams p{};
+		const bool active = ResolveActiveOrbitalParams( p );
+		CL_RefPrintf( PRINT_ALL,
+			"skyplanet: %s (r_skyPlanet=%i, preset=\"%s\", dir=%.2f %.2f %.2f, radius=%.1f deg, rings=%.2f)\n",
+			active ? "active" : "inactive",
+			r_skyPlanet ? r_skyPlanet->integer : 0,
+			r_skyPlanetPreset ? r_skyPlanetPreset->string : "",
+			p.dir[0], p.dir[1], p.dir[2],
+			p.angularRadiusDeg,
+			p.ringOuter );
+		CL_RefPrintf( PRINT_ALL,
+			"usage: skyplanet <status|off|auto|preset <gas_amber|ecumenopolis|gas_teal|arid_red|terrestrial>|dir <x> <y> <z>|radius <deg>|sun <x> <y> <z>|rings <outerR>>\n" );
+		return;
+	}
+
+	const char *sub = Cmd_Argv( 1 );
+	if ( !Q_stricmp( sub, "off" ) ) {
+		Cvar_Set( "r_skyPlanet", "-1" );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: disabled\n" );
+	} else if ( !Q_stricmp( sub, "auto" ) ) {
+		Cvar_Set( "r_skyPlanet", "0" );
+		Cvar_Set( "r_skyPlanetPreset", "" );
+		Cvar_Set( "r_skyPlanetDir", "" );
+		Cvar_Set( "r_skyPlanetRadius", "0" );
+		Cvar_Set( "r_skyPlanetSunDir", "" );
+		Cvar_Set( "r_skyPlanetSpin", "-1" );
+		Cvar_Set( "r_skyPlanetRings", "-1" );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: reset to DFW auto\n" );
+	} else if ( !Q_stricmp( sub, "preset" ) && argc >= 3 ) {
+		df3::sky_orbital::OrbitalParams tmp{};
+		if ( !df3::sky_orbital::ResolvePreset( Cmd_Argv( 2 ), tmp ) ) {
+			CL_RefPrintf( PRINT_ALL, "skyplanet: unknown preset \"%s\"\n", Cmd_Argv( 2 ) );
+			return;
+		}
+		Cvar_Set( "r_skyPlanet", "1" );
+		Cvar_Set( "r_skyPlanetPreset", Cmd_Argv( 2 ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: preset %s\n", Cmd_Argv( 2 ) );
+	} else if ( !Q_stricmp( sub, "dir" ) && argc >= 5 ) {
+		Cvar_Set( "r_skyPlanet", "1" );
+		Cvar_Set( "r_skyPlanetDir", va( "%s %s %s", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: dir %s %s %s\n", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) );
+	} else if ( !Q_stricmp( sub, "radius" ) && argc >= 3 ) {
+		Cvar_Set( "r_skyPlanet", "1" );
+		Cvar_Set( "r_skyPlanetRadius", Cmd_Argv( 2 ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: radius %s deg\n", Cmd_Argv( 2 ) );
+	} else if ( !Q_stricmp( sub, "sun" ) && argc >= 5 ) {
+		Cvar_Set( "r_skyPlanet", "1" );
+		Cvar_Set( "r_skyPlanetSunDir", va( "%s %s %s", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: sun %s %s %s\n", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) );
+	} else if ( !Q_stricmp( sub, "rings" ) && argc >= 3 ) {
+		Cvar_Set( "r_skyPlanet", "1" );
+		Cvar_Set( "r_skyPlanetRings", Cmd_Argv( 2 ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: rings %s\n", Cmd_Argv( 2 ) );
+	} else {
+		CL_RefPrintf( PRINT_ALL, "skyplanet: unrecognized arguments (run 'skyplanet status' for usage)\n" );
+	}
 }
 
 static void DrawSkyHorizonRings( void )
@@ -962,13 +1246,19 @@ void RB_StageIteratorSky( void )
 	}
 
 	{
-		image_t *skyCube = R_DfwGetSkyCube( tr.world );
-		if ( skyCube == nullptr && tess.shader->sky != nullptr ) {
-			skyCube = tess.shader->sky->cube;
-		}
-		if ( skyCube != nullptr && !backEnd.skyRenderedThisView ) {
-			DrawSkyFullscreen( skyCube );
+		df3::sky_orbital::OrbitalParams orbParams;
+		if ( !backEnd.skyRenderedThisView && ResolveActiveOrbitalParams( orbParams ) ) {
+			DrawSkyOrbital( orbParams );
 			DrawSkyHorizonRings();
+		} else {
+			image_t *skyCube = R_DfwGetSkyCube( tr.world );
+			if ( skyCube == nullptr && tess.shader->sky != nullptr ) {
+				skyCube = tess.shader->sky->cube;
+			}
+			if ( skyCube != nullptr && !backEnd.skyRenderedThisView ) {
+				DrawSkyFullscreen( skyCube );
+				DrawSkyHorizonRings();
+			}
 		}
 	}
 

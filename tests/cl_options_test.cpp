@@ -284,6 +284,30 @@ int main() {
 	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "dismember" ) == 0 );
 	CHECK( UI_OptionStep( optReal, 1 ) == qfalse );
 
+	// 8. PRF-04: spatial upscaler controls (r_upscale, r_upscaleScale, r_fsrSharpness)
+	const uiOption_t *optUpscale = FindOpt( "r_upscale" );
+	const uiOption_t *optUpscaleScale = FindOpt( "r_upscaleScale" );
+	const uiOption_t *optFsrSharp = FindOpt( "r_fsrSharpness" );
+	CHECK( optUpscale != nullptr && optUpscaleScale != nullptr && optFsrSharp != nullptr );
+	CHECK( UI_OptionControl( optUpscale ) == UI_CONTROL_STEPPER );
+	CHECK( UI_OptionControl( optUpscaleScale ) == UI_CONTROL_STEPPER );
+	CHECK( UI_OptionControl( optFsrSharp ) == UI_CONTROL_STEPPER );
+	CHECK( optUpscale->latched == qfalse && optUpscaleScale->latched == qfalse && optFsrSharp->latched == qfalse );
+
+	UI_OptionClearRestart();
+	SetFakeCvar( "r_upscale", "0" );
+	SetFakeCvar( "r_upscaleScale", "1.0" );
+	SetFakeCvar( "r_fsrSharpness", "0.2" );
+	CHECK( std::strcmp( UI_OptionValueLabel( optUpscale ), "off" ) == 0 );
+	CHECK( std::strcmp( UI_OptionValueLabel( optUpscaleScale ), "100%" ) == 0 );
+	CHECK( std::strcmp( UI_OptionValueLabel( optFsrSharp ), "high" ) == 0 );
+	CHECK( UI_OptionStep( optUpscale, 1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optUpscale ), "lanczos" ) == 0 );
+	CHECK( UI_OptionStep( optUpscale, 1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optUpscale ), "fsr" ) == 0 );
+	CHECK( UI_OptionStep( optUpscale, 1 ) == qfalse );
+	CHECK( UI_OptionNeedsRestart() == qfalse );
+
 	if ( g_failures == 0 ) {
 		std::printf( "cl_options_test: OK\n" );
 		return 0;

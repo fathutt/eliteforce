@@ -167,6 +167,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 	2 +									/* dof: half-res CoC and disc bokeh buffers (FX-03) */ \
 	2 +									/* smaa: edges and blend weights buffers (FX-06) */ \
 	2 +									/* godrays: half-res raymarch and bilateral blur (VOL-27) */ \
+	1 +									/* upscale: FSR 1.0 EASU intermediate target (PRF-04) */ \
 	2 +									/* cubemap colour and depth */ \
 	1 +									/* brdf lookup table */ \
 	2 +									/* tone map target and its luminance chain */ \
@@ -379,6 +380,10 @@ typedef enum {
 	// SKY-10: full-screen analytic 2.5D distant horizon cylinder pass (uses
 	// skyfullscreen.vert + skyhorizon.frag, alpha-blended behind world geometry).
 	TYPE_SKY_HORIZON,
+
+	// SKY-15: full-screen procedural orbital planet sky pass (uses
+	// skyfullscreen.vert + skyorbital.frag, analytical sphere + atmosphere + stars).
+	TYPE_SKY_ORBITAL,
 
 	TYPE_GENERIC_BEGIN,
 	TYPE_SINGLE_TEXTURE = TYPE_GENERIC_BEGIN,
@@ -875,6 +880,16 @@ typedef struct {
 		uint32_t		pass_count;
 	} backdropBlur;
 
+	// PRF-04: AMD FSR 1.0 EASU intermediate attachment (R16G16B16A16_SFLOAT, blit size).
+	struct {
+		VkImage			easu_image;
+		VkImageView		easu_image_view;
+		VkDescriptorSet	easu_descriptor;
+		uint32_t		width;
+		uint32_t		height;
+	} upscale;
+	qboolean		upscaleActive;
+
 #ifdef VK_PBR_BRDFLUT
 	VkImage			brdflut_image;
 	VkImageView		brdflut_image_view;
@@ -1153,6 +1168,9 @@ typedef struct {
 	VkPipeline kawase_down_pipeline;
 	VkPipeline kawase_up_pipeline;
 	VkPipeline kawase_composite_pipeline;
+	VkPipeline upscale_lanczos_pipeline;
+	VkPipeline fsr_easu_pipeline;
+	VkPipeline fsr_rcas_pipeline;
 	VkPipeline capture_pipeline;
 #ifdef VK_PBR_BRDFLUT
 	VkPipeline brdflut_pipeline;
@@ -1247,6 +1265,7 @@ typedef struct {
 	VkShaderModule		skycube_fs;
 	VkShaderModule		skyfullscreen_vs;
 	VkShaderModule		skyhorizon_fs;
+	VkShaderModule		skyorbital_fs;
 	VkShaderModule		fx_particle_vs;
 	VkShaderModule		fx_particle_fs;
 
@@ -1277,6 +1296,9 @@ typedef struct {
 		VkShaderModule godrays_apply_fs;	// VOL-27: full-res additive composite
 		VkShaderModule kawase_down_fs;		// UI-69: Dual Kawase 5-tap downsample
 		VkShaderModule kawase_up_fs;		// UI-69: Dual Kawase 8-tap upsample
+		VkShaderModule upscale_lanczos_fs;	// PRF-04: 4x4 Lanczos2 upscaler + gamma
+		VkShaderModule fsr_easu_fs;			// PRF-04: AMD FSR 1.0 EASU pass
+		VkShaderModule fsr_rcas_fs;			// PRF-04: AMD FSR 1.0 RCAS + gamma pass
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
 	} shaders;

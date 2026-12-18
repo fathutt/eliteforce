@@ -1357,6 +1357,25 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 			w.F32(hl.parallaxFactor);
 			w.F32(hl.fogDensityScale);
 		}
+		if ((world.sky.flags & kSkyFlagOrbitalPlanet) != 0u)
+		{
+			const auto& op = world.sky.orbital;
+			w.F32Array(op.dir, 3);
+			w.F32(op.angularRadiusDeg);
+			w.F32(op.atmoRatio);
+			w.F32Array(op.atmoColor, 3);
+			w.F32(op.atmoThickness);
+			w.F32Array(op.surfaceColorA, 3);
+			w.F32Array(op.surfaceColorB, 3);
+			w.F32Array(op.nightColor, 3);
+			w.F32(op.cloudCoverage);
+			w.F32(op.spinSpeed);
+			w.F32(op.starDensity);
+			w.F32Array(op.ringNormal, 3);
+			w.F32(op.ringInner);
+			w.F32(op.ringOuter);
+			w.U32(op.style);
+		}
 		chunks.push_back({ kChunkSky, std::move(w.buf) });
 	}
 
@@ -2311,6 +2330,20 @@ bool ReadBytes(const uint8_t* data,
 			{
 				hl.texture = CanonicalizePath(hl.texture);
 				hl.emissive = CanonicalizePath(hl.emissive);
+			}
+		}
+		if ((out.sky.flags & kSkyFlagOrbitalPlanet) != 0u && r.Remaining() > 0)
+		{
+			auto& op = out.sky.orbital;
+			if (!r.F32Array(op.dir, 3) || !r.F32(op.angularRadiusDeg) || !r.F32(op.atmoRatio) ||
+				!r.F32Array(op.atmoColor, 3) || !r.F32(op.atmoThickness) ||
+				!r.F32Array(op.surfaceColorA, 3) || !r.F32Array(op.surfaceColorB, 3) ||
+				!r.F32Array(op.nightColor, 3) || !r.F32(op.cloudCoverage) || !r.F32(op.spinSpeed) ||
+				!r.F32(op.starDensity) || !r.F32Array(op.ringNormal, 3) || !r.F32(op.ringInner) ||
+				!r.F32(op.ringOuter) || !r.U32(op.style))
+			{
+				err = "DFW SKY_ orbital planet block truncated";
+				return false;
 			}
 		}
 		if (!isV2)

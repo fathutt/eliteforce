@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <stdio.h>
 #include "tr_local.h"
+#include "vk_upscale.h"
 #include <algorithm>
 #include "tr_common.h"
 #include "tr_WorldEffects.h"
@@ -287,6 +288,16 @@ void vk_set_render_size( void )
 	if ( r_renderScale->integer ) {
 		glConfig.vidWidth = r_renderWidth->integer;
 		glConfig.vidHeight = r_renderHeight->integer;
+	} else if ( !r_ext_supersample->integer && r_upscale && r_upscale->integer > 0 ) {
+		const df3::upscale::RenderSize rs = df3::upscale::ComputeRenderSize(
+			(uint32_t)gls.windowWidth,
+			(uint32_t)gls.windowHeight,
+			df3::upscale::ClampMode( r_upscale->integer ),
+			r_upscaleScale ? r_upscaleScale->value : 1.0f,
+			false,
+			false );
+		glConfig.vidWidth = (int)rs.width;
+		glConfig.vidHeight = (int)rs.height;
 	}
 
 	gls.captureWidth = glConfig.vidWidth;

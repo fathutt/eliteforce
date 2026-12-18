@@ -582,12 +582,15 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// HOW BIG THE PICTURE IS DRAWN, which is the same rung and the one with the
 	// worst starting position of the five.
 	if ( r_ext_supersample->modified || r_renderScale->modified
-		|| r_renderWidth->modified || r_renderHeight->modified ) {
+		|| r_renderWidth->modified || r_renderHeight->modified
+		|| r_upscale->modified || r_upscaleScale->modified ) {
 		const qboolean ssChanged = r_ext_supersample->modified;
 		r_ext_supersample->modified = qfalse;
 		r_renderScale->modified = qfalse;
 		r_renderWidth->modified = qfalse;
 		r_renderHeight->modified = qfalse;
+		r_upscale->modified = qfalse;
+		r_upscaleScale->modified = qfalse;
 
 		// PRF-01: re-evaluate MSAA cap whenever supersampling toggles live.
 		if ( ssChanged ) {

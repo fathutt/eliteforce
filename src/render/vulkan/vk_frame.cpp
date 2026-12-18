@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_upscale.h"
 #include "vk_device_pick.h"
 #include "vk_screen_graph.h"
 #include "vk_open_pass.h"
@@ -1484,6 +1485,67 @@ static void vk_gamma_draw( VkCommandBuffer cmd )
     vkCmdDraw( cmd, 4, 1, 0, 0 );
 }
 
+// PRF-04: Single-pass 4x4 Lanczos2 reconstruction + gamma onto swapchain.
+static void vk_upscale_lanczos_draw( VkCommandBuffer cmd )
+{
+    vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.upscale_lanczos_pipeline );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, nullptr );
+
+    const float dstW = (float)( gls.windowWidth - vk.blitX0 * 2 );
+    const float dstH = (float)( gls.windowHeight - vk.blitY0 * 2 );
+    const float obScale = backEnd.doneOverbright
+        ? 1.0f : (float)( 1 << tr.overbrightBits );
+
+    const float push[8] = {
+        (float)glConfig.vidWidth, (float)glConfig.vidHeight, dstW, dstH,
+        obScale, (float)vk.blitX0, (float)vk.blitY0, 0.0f
+    };
+    vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+        VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+
+    vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+// PRF-04: AMD FSR 1.0 EASU pass (scene linear color -> perceptual sRGB in easu_image).
+static void vk_fsr_easu_draw( VkCommandBuffer cmd )
+{
+    vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.fsr_easu_pipeline );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, nullptr );
+
+    const df3::upscale::EasuConstants c = df3::upscale::BuildEasuConstants(
+        (uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight,
+        vk.upscale.width, vk.upscale.height );
+    const float obScale = backEnd.doneOverbright
+        ? 1.0f : (float)( 1 << tr.overbrightBits );
+
+    const float push[8] = {
+        c.con0[0], c.con0[1], c.con0[2], c.con0[3],
+        obScale, c.srcSize[0], c.srcSize[1], 0.0f
+    };
+    vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+        VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+
+    vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+// PRF-04: AMD FSR 1.0 RCAS sharpening + gamma/dither onto swapchain.
+static void vk_fsr_rcas_draw( VkCommandBuffer cmd )
+{
+    vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.fsr_rcas_pipeline );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.upscale.easu_descriptor, 0, nullptr );
+
+    const float sharpness = df3::upscale::BuildRcasSharpness(
+        r_fsrSharpness ? r_fsrSharpness->value : df3::upscale::kDefaultSharpnessStops );
+    const float push[8] = {
+        sharpness, (float)vk.blitX0, (float)vk.blitY0, 0.0f,
+        (float)vk.upscale.width, (float)vk.upscale.height, 0.0f, 0.0f
+    };
+    vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+        VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+
+    vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
 // One unified present graph per swapchain image (RG-28): runs capture (when
 // screenshotMask != 0) and gamma-to-swapchain in a single compiled rg::Graph.
 static vkScreenGraph s_presentGraph[MAX_SWAPCHAIN_IMAGES];
@@ -1552,8 +1614,8 @@ void vk_end_frame( void )
                 passOpen = qfalse;
             }
 
-            vkScreenImage_t images[3];
-            vkScreenStep_t steps[2];
+            vkScreenImage_t images[4];
+            vkScreenStep_t steps[3];
             uint32_t imgCount = 0;
             uint32_t stepCount = 0;
 
@@ -1588,7 +1650,23 @@ void vk_end_frame( void )
 
                 const uint32_t idxSwap = imgCount++;
                 images[idxSwap] = target;
-                steps[stepCount++] = { "gamma", -1, idxSwap, { 0, 0 }, 1, vk_gamma_draw, nullptr };
+
+                const int upscaleMode = r_upscale ? r_upscale->integer : 0;
+                if ( upscaleMode == 2 && vk.upscaleActive
+                    && vk.upscale.easu_image != VK_NULL_HANDLE
+                    && vk.fsr_easu_pipeline != VK_NULL_HANDLE
+                    && vk.fsr_rcas_pipeline != VK_NULL_HANDLE ) {
+                    const uint32_t idxEasu = imgCount++;
+                    images[idxEasu] = vk_screen_target( "fsr easu", vk.upscale.easu_image,
+                        vk.upscale.easu_image_view, VK_FORMAT_R16G16B16A16_SFLOAT,
+                        vk.upscale.width, vk.upscale.height );
+                    steps[stepCount++] = { "fsr easu", -1, idxEasu, { 0, 0 }, 1, vk_fsr_easu_draw, nullptr };
+                    steps[stepCount++] = { "fsr rcas", -1, idxSwap, { idxEasu, 0 }, 1, vk_fsr_rcas_draw, nullptr };
+                } else if ( upscaleMode == 1 && vk.upscale_lanczos_pipeline != VK_NULL_HANDLE ) {
+                    steps[stepCount++] = { "lanczos", -1, idxSwap, { 0, 0 }, 1, vk_upscale_lanczos_draw, nullptr };
+                } else {
+                    steps[stepCount++] = { "gamma", -1, idxSwap, { 0, 0 }, 1, vk_gamma_draw, nullptr };
+                }
 
                 const vkScreenDesc_t desc = { "present", images, imgCount, steps, stepCount };
                 if ( !s_presentGraph[index].run( desc, vk.cmd->command_buffer ) ) {

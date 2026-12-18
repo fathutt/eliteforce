@@ -55,6 +55,13 @@ cvar_t	*r_fastsky;
 cvar_t	*r_drawSun;
 cvar_t	*r_skyClouds;
 cvar_t	*r_skySun;
+cvar_t	*r_skyPlanet;
+cvar_t	*r_skyPlanetPreset;
+cvar_t	*r_skyPlanetDir;
+cvar_t	*r_skyPlanetRadius;
+cvar_t	*r_skyPlanetSunDir;
+cvar_t	*r_skyPlanetSpin;
+cvar_t	*r_skyPlanetRings;
 cvar_t	*r_dynamiclight;
 // rjr - removed for hacking
 
@@ -229,6 +236,9 @@ cvar_t	*r_bloom_modulate;
 cvar_t	*r_renderWidth;
 cvar_t	*r_renderHeight;
 cvar_t	*r_renderScale;
+cvar_t	*r_upscale;
+cvar_t	*r_upscaleScale;
+cvar_t	*r_fsrSharpness;
 
 #ifdef HDR_DELUXE_LIGHTMAP
 cvar_t	*r_deluxeMapping;
@@ -770,6 +780,7 @@ static consoleCommand_t	commands[] = {
 	{ "gfxinfo",			GfxInfo_f },
 	{ "r_we",				R_WorldEffect_f },
 	{ "fog",				R_FogCommand_f },
+	{ "skyplanet",			R_SkyPlanetCommand_f },
 	//{ "imagecacheinfo",		RE_RegisterImages_Info_f },
 	{ "modellist",			R_Modellist_f },
 	//{ "modelcacheinfo",		RE_RegisterModels_Info_f },
@@ -1211,6 +1222,20 @@ void R_Register( void )
 			"2.5D procedural drifting sky clouds: 0 off, 1 DFW skies, 2 force on all skies", 0, 2, qtrue },
 		{ &r_skySun, "r_skySun", "1", CVAR_ARCHIVE_ND,
 			"analytical HDR sun disc and Mie corona in sky shader: 0 off, 1 auto, 2 force", 0, 2, qtrue },
+		{ &r_skyPlanet, "r_skyPlanet", "0", CVAR_TEMP,
+			"SKY-15 procedural orbital planet sky: -1 disable, 0 auto from DFW, 1 force", -1, 1, qtrue },
+		{ &r_skyPlanetPreset, "r_skyPlanetPreset", "", CVAR_TEMP,
+			"SKY-15 orbital planet preset (gas_amber, ecumenopolis, gas_teal, arid_red, terrestrial)" },
+		{ &r_skyPlanetDir, "r_skyPlanetDir", "", CVAR_TEMP,
+			"SKY-15 orbital planet direction override \"x y z\"" },
+		{ &r_skyPlanetRadius, "r_skyPlanetRadius", "0", CVAR_TEMP,
+			"SKY-15 orbital planet angular half-angle in degrees (0 = default, 2..80)", 0, 80, qfalse },
+		{ &r_skyPlanetSunDir, "r_skyPlanetSunDir", "", CVAR_TEMP,
+			"SKY-15 orbital planet sun direction override \"x y z\"" },
+		{ &r_skyPlanetSpin, "r_skyPlanetSpin", "-1", CVAR_TEMP,
+			"SKY-15 orbital planet axial spin speed rad/s (<0 = default)", -1, 5, qfalse },
+		{ &r_skyPlanetRings, "r_skyPlanetRings", "-1", CVAR_TEMP,
+			"SKY-15 orbital planet ring outer radius (<0 = default, 0 = off, >1.35 = on)", -1, 5, qfalse },
 		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "draw only surfaces at or below this sort key, which is how a sorting question gets an answer" },
 		// NOT LATCHED, AND IT NEVER NEEDED TO BE. Every read of this cvar is
 		// in a frame: R_AddWorldSurface asks it per surface per frame, the
@@ -1503,6 +1528,15 @@ void R_Register( void )
 		" 3 - linear filtering, stretch to full size\n"
 		" 4 - linear filtering, preserve aspect ratio (black bars on sides)\n",
 			0, 4, qtrue },
+		{ &r_upscale, "r_upscale", "0", CVAR_ARCHIVE_ND,
+			"spatial upscaler (PRF-04): 0=off, 1=Lanczos2, 2=AMD FSR 1.0 (EASU+RCAS)",
+			0, 2, qtrue },
+		{ &r_upscaleScale, "r_upscaleScale", "1.0", CVAR_ARCHIVE_ND,
+			"internal render scale for r_upscale when r_renderScale is 0 (0.50..1.00)",
+			0.5f, 1.0f, qfalse },
+		{ &r_fsrSharpness, "r_fsrSharpness", "0.2", CVAR_ARCHIVE_ND,
+			"AMD FSR 1.0 RCAS sharpening attenuation in stops (0=max, 0.2=default, 2=softest)",
+			0.0f, 2.0f, qfalse },
 
 	/*
 	Ghoul2 Insert Start
@@ -1595,6 +1629,9 @@ void R_Register( void )
 	r_renderScale->modified = qfalse;
 	r_renderWidth->modified = qfalse;
 	r_renderHeight->modified = qfalse;
+	r_upscale->modified = qfalse;
+	r_upscaleScale->modified = qfalse;
+	r_fsrSharpness->modified = qfalse;
 	r_bloom_threshold->modified = qfalse;
 	r_bloom_intensity->modified = qfalse;
 	r_picmip->modified = qfalse;

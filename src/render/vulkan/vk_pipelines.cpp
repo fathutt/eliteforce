@@ -210,7 +210,7 @@ void vk_create_descriptor_layout( void )
         uint32_t i, maxSets;
 
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1 + 2 + 2; // +1 MIG-07, +2 FX-06, +2 VOL-27
+        pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1 + 2 + 2 + 1; // +1 MIG-07, +2 FX-06, +2 VOL-27, +1 PRF-04
 
         // The scene-depth, scene-colour, sky-cube, shadow and AO bindings live on
         // the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 5); binding 12 is a
@@ -452,6 +452,7 @@ static bool vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def, 
 
         case TYPE_SKY_FULLSCREEN:
         case TYPE_SKY_HORIZON:
+        case TYPE_SKY_ORBITAL:
         case TYPE_FX_PARTICLE:
             // Vertex-less draw generated from gl_VertexIndex (and gl_InstanceIndex for FX): no vertex buffers.
             break;
@@ -1013,6 +1014,11 @@ static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t re
             fs_module = &vk.shaders.skyhorizon_fs;
             break;
 
+        case TYPE_SKY_ORBITAL:
+            vs_module = &vk.shaders.skyfullscreen_vs;
+            fs_module = &vk.shaders.skyorbital_fs;
+            break;
+
         case TYPE_FX_PARTICLE:
             vs_module = &vk.shaders.fx_particle_vs;
             fs_module = &vk.shaders.fx_particle_fs;
@@ -1097,6 +1103,7 @@ static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t re
             case TYPE_SKYCUBE:
             case TYPE_SKY_FULLSCREEN:
             case TYPE_SKY_HORIZON:
+            case TYPE_SKY_ORBITAL:
             case TYPE_COLOR_WHITE:
             case TYPE_COLOR_GREEN:
             case TYPE_COLOR_RED:
@@ -1775,6 +1782,33 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "kawase composite pipeline";
             blend = qfalse;
             break;
+        case 29: // PRF-04: 4x4 Lanczos2 upscaler + gamma onto swapchain
+            pipeline = &vk.upscale_lanczos_pipeline;
+            fs_module = vk.shaders.upscale_lanczos_fs;
+            dynamic_format = vk.present_format.format;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "upscale lanczos2 pipeline";
+            blend = qfalse;
+            break;
+        case 30: // PRF-04: AMD FSR 1.0 EASU pass -> R16G16B16A16_SFLOAT
+            pipeline = &vk.fsr_easu_pipeline;
+            fs_module = vk.shaders.fsr_easu_fs;
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "fsr 1.0 easu pipeline";
+            blend = qfalse;
+            break;
+        case 31: // PRF-04: AMD FSR 1.0 RCAS + gamma onto swapchain
+            pipeline = &vk.fsr_rcas_pipeline;
+            fs_module = vk.shaders.fsr_rcas_fs;
+            dynamic_format = vk.present_format.format;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "fsr 1.0 rcas pipeline";
+            blend = qfalse;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -1896,8 +1930,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     //
     // Viewport.
     //
-    if ( program_index == 0 ) {
-        // gamma correction
+    if ( program_index == 0 || program_index == 29 || program_index == 31 ) {
+        // gamma correction / final upscaler blit onto swapchain
         viewport.x = 0.0 + vk.blitX0;
         viewport.y = 0.0 + vk.blitY0;
         viewport.width = gls.windowWidth - vk.blitX0 * 2;
@@ -3067,8 +3101,14 @@ void vk_update_post_process_pipelines( void )
         return;
     }
 
-    // update gamma shader
+    // update gamma shader + Lanczos2 upscaler
     vk_create_post_process_pipeline(0, 0, 0);
+    vk_create_post_process_pipeline(29, 0, 0);
+
+    if ( vk.upscaleActive ) {
+        vk_create_post_process_pipeline( 30, vk.upscale.width, vk.upscale.height );
+        vk_create_post_process_pipeline( 31, 0, 0 );
+    }
 
     if ( vk.tonemapActive ) {
         vk_create_post_process_pipeline( 7, glConfig.vidWidth, glConfig.vidHeight );
@@ -3227,6 +3267,18 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.kawase_up_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.kawase_up_pipeline, nullptr );
         vk.kawase_up_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.upscale_lanczos_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.upscale_lanczos_pipeline, nullptr );
+        vk.upscale_lanczos_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.fsr_easu_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.fsr_easu_pipeline, nullptr );
+        vk.fsr_easu_pipeline = VK_NULL_HANDLE;
+    }
+    if ( vk.fsr_rcas_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.fsr_rcas_pipeline, nullptr );
+        vk.fsr_rcas_pipeline = VK_NULL_HANDLE;
     }
     if ( vk.kawase_composite_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.kawase_composite_pipeline, nullptr );

@@ -346,6 +346,27 @@ struct HorizonLayer
 	float fogDensityScale = 1.0f;
 };
 
+constexpr uint32_t kSkyFlagOrbitalPlanet = 1u << 0;
+
+struct OrbitalPlanetData
+{
+	float dir[3]           = { 0.70f, -0.35f, -0.25f };
+	float angularRadiusDeg = 28.0f;
+	float atmoRatio        = 1.06f;
+	float atmoColor[3]     = { 0.95f, 0.48f, 0.20f };
+	float atmoThickness    = 1.0f;
+	float surfaceColorA[3] = { 0.82f, 0.42f, 0.16f };
+	float surfaceColorB[3] = { 0.48f, 0.18f, 0.08f };
+	float nightColor[3]    = { 0.0f, 0.0f, 0.0f };
+	float cloudCoverage    = 0.35f;
+	float spinSpeed        = 0.015f;
+	float starDensity      = 1.0f;
+	float ringNormal[3]    = { 0.0f, 0.0f, 0.0f };
+	float ringInner        = 1.35f;
+	float ringOuter        = 0.0f;
+	uint32_t style         = 0; // 0 = gas giant, 1 = terrestrial, 2 = arid/rocky
+};
+
 struct SkyData
 {
 	uint32_t flags = 0;
@@ -363,6 +384,9 @@ struct SkyData
 	float skirtInnerRadius = 0.0f;
 	float skirtOuterRadius = 0.0f;
 	std::vector<HorizonLayer> horizonLayers;
+
+	// SKY-15 procedural orbital planet sky (serialized only when kSkyFlagOrbitalPlanet is set).
+	OrbitalPlanetData orbital;
 };
 
 struct FogVolume

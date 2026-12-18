@@ -1,10 +1,11 @@
 ---
 id: "SKY-15"
 title: "Портировать процедурную орбитальную планету из Q2RTX"
-status: pending
+status: completed
 effort: m
 tags: ["sky", "рендер"]
 phase: "m10-remaster-ja"
+completed_at: 2026-12-18
 ---
 
 ## Задача
@@ -15,3 +16,4 @@ phase: "m10-remaster-ja"
 
 ## Заметки
 - 18.12 (Аудит #4, забытый донор): прямое заимствование из Q2RTX под GPLv2, разблокирует движковый рендер орбиты Явина в CIN-11 (ja01+ja02) и пролёты в AMG-13.
+- 18.12: Реализовано процедурное орбитальное небо с планетами (skyorbital.frag, tr_sky_orbital.h, аналитическая сфера, атмосфера Френеля/Рэлея + ореол, терминатор, кольца с тенью, 3 стиля + 5 пресетов, .dfw SKY_ + level.src, cvar'ы + команда skyplanet, sky_orbital_test + dfw_test + Vulkan validation probe).

@@ -506,6 +506,21 @@ STRUCT (
 		// hologramColor:  rgb linear cyan tint, w base alpha.
 		VEC4				( hologramParams )
 		VEC4				( hologramColor )
+		// Procedural orbital planet sky in skyorbital.frag (SKY-15):
+		// skyOrbitalPlanet: xyz center in planet-radius units, w atmo outer radius ratio.
+		// skyOrbitalAtmo:   rgb linear Fresnel/Rayleigh tint, w optical thickness (0 = off).
+		// skyOrbitalSurfA:  rgb primary surface albedo, w style (0=gas, 1=terrestrial, 2=arid).
+		// skyOrbitalSurfB:  rgb secondary surface albedo, w cloud/storm coverage [0..1].
+		// skyOrbitalNight:  rgb night-side emissive glow, w axial spin phase (rad).
+		// skyOrbitalRing:   xyz unit ring plane normal (len<0.5 off), w outer radius.
+		// skyOrbitalExtra:  x ring inner radius, y starfield density, z terminator softness, w unused.
+		VEC4				( skyOrbitalPlanet )
+		VEC4				( skyOrbitalAtmo )
+		VEC4				( skyOrbitalSurfA )
+		VEC4				( skyOrbitalSurfB )
+		VEC4				( skyOrbitalNight )
+		VEC4				( skyOrbitalRing )
+		VEC4				( skyOrbitalExtra )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

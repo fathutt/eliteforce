@@ -78,6 +78,15 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "cg_fov",				"field of view",	"65 70 75 80 85 90 95 100 105 110",	nullptr,
 		"Display",		qfalse },
+	{ "r_upscale",			"upscaler",			"0 1 2",
+		"off lanczos fsr",
+		"Display",		qfalse },
+	{ "r_upscaleScale",		"upscale ratio",	"0.5 0.59 0.67 0.77 0.85 1",
+		"50% 59% 67% 77% 85% 100%",
+		"Display",		qfalse },
+	{ "r_fsrSharpness",		"fsr sharpness",	"0 0.2 0.5 1 1.5 2",
+		"max high medium low soft min",
+		"Display",		qfalse },
 	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
 	// to the debug table below.
 	{ "g_saber_color",		"sabre colour",

@@ -150,6 +150,7 @@ static void vk_visit_shader_slots( VisitFn &&visit )
 	LOAD_NAMED( vk.shaders.skycube_fs, skycube_frag_spv, "sky cubemap fragment module" );
 	LOAD_NAMED( vk.shaders.skyfullscreen_vs, skyfullscreen_vert_spv, "fullscreen sky vertex module" );
 	LOAD_NAMED( vk.shaders.skyhorizon_fs, skyhorizon_frag_spv, "2.5D sky horizon ring fragment module" );
+	LOAD_NAMED( vk.shaders.skyorbital_fs, skyorbital_frag_spv, "orbital planet sky fragment module" );
 
 	LOAD_NAMED( vk.shaders.flare_vs, flare_vert_spv, "flare vertex module" );
 	LOAD_NAMED( vk.shaders.flare_fs, flare_frag_spv, "flare fragment module" );
@@ -175,6 +176,9 @@ static void vk_visit_shader_slots( VisitFn &&visit )
 	LOAD_NAMED( vk.shaders.godrays_apply_fs, godrays_apply_frag_spv, "godrays composite fragment module" );
 	LOAD_NAMED( vk.shaders.kawase_down_fs, kawase_down_frag_spv, "Dual Kawase downsample fragment module" );
 	LOAD_NAMED( vk.shaders.kawase_up_fs, kawase_up_frag_spv, "Dual Kawase upsample fragment module" );
+	LOAD_NAMED( vk.shaders.upscale_lanczos_fs, upscale_lanczos_frag_spv, "Lanczos2 upscaler fragment module" );
+	LOAD_NAMED( vk.shaders.fsr_easu_fs, fsr_easu_frag_spv, "FSR 1.0 EASU fragment module" );
+	LOAD_NAMED( vk.shaders.fsr_rcas_fs, fsr_rcas_frag_spv, "FSR 1.0 RCAS fragment module" );
 
 	LOAD_NAMED( vk.shaders.gamma_fs, gamma_frag_spv, "gamma post-processing fragment module" );
 	LOAD_NAMED( vk.shaders.tonemap_fs, tonemap_frag_spv, nullptr );
@@ -285,6 +289,7 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.skycube_fs );
 	destroy_if_valid( set.skyfullscreen_vs );
 	destroy_if_valid( set.skyhorizon_fs );
+	destroy_if_valid( set.skyorbital_fs );
 	destroy_if_valid( set.color_fs );
 	destroy_if_valid( set.color_vs );
 
@@ -323,6 +328,9 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.godrays_apply_fs );
 	destroy_if_valid( set.kawase_down_fs );
 	destroy_if_valid( set.kawase_up_fs );
+	destroy_if_valid( set.upscale_lanczos_fs );
+	destroy_if_valid( set.fsr_easu_fs );
+	destroy_if_valid( set.fsr_rcas_fs );
 	destroy_if_valid( set.gamma_vs );
 	destroy_if_valid( set.gamma_fs );
 	destroy_if_valid( set.tonemap_fs );

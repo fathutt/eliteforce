@@ -313,6 +313,54 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 			out.sky.horizonLayers.push_back(
 				{ t[1], t[2], ParseF(t[3]), ParseF(t[4]), ParseF(t[5]), ParseF(t[6]) });
 		}
+		else if (kw == "sky_planet" && t.size() >= 16)
+		{
+			out.hasSky = true;
+			out.sky.flags |= dfw::kSkyFlagOrbitalPlanet;
+			auto& op = out.sky.orbital;
+			op.dir[0] = ParseF(t[1]);
+			op.dir[1] = ParseF(t[2]);
+			op.dir[2] = ParseF(t[3]);
+			op.angularRadiusDeg = ParseF(t[4]);
+			op.style = ParseU32(t[5]);
+			op.atmoColor[0] = ParseF(t[6]);
+			op.atmoColor[1] = ParseF(t[7]);
+			op.atmoColor[2] = ParseF(t[8]);
+			op.atmoThickness = ParseF(t[9]);
+			op.surfaceColorA[0] = ParseF(t[10]);
+			op.surfaceColorA[1] = ParseF(t[11]);
+			op.surfaceColorA[2] = ParseF(t[12]);
+			op.surfaceColorB[0] = ParseF(t[13]);
+			op.surfaceColorB[1] = ParseF(t[14]);
+			op.surfaceColorB[2] = ParseF(t[15]);
+			if (t.size() >= 17)
+			{
+				op.atmoRatio = ParseF(t[16]);
+			}
+		}
+		else if (kw == "sky_planet_extra" && t.size() >= 7)
+		{
+			out.hasSky = true;
+			out.sky.flags |= dfw::kSkyFlagOrbitalPlanet;
+			auto& op = out.sky.orbital;
+			op.cloudCoverage = ParseF(t[1]);
+			op.spinSpeed = ParseF(t[2]);
+			op.starDensity = ParseF(t[3]);
+			op.nightColor[0] = ParseF(t[4]);
+			op.nightColor[1] = ParseF(t[5]);
+			op.nightColor[2] = ParseF(t[6]);
+		}
+		else if (kw == "sky_planet_ring" && t.size() >= 6)
+		{
+			out.hasSky = true;
+			out.sky.flags |= dfw::kSkyFlagOrbitalPlanet;
+			auto& op = out.sky.orbital;
+			op.ringNormal[0] = ParseF(t[1]);
+			op.ringNormal[1] = ParseF(t[2]);
+			op.ringNormal[2] = ParseF(t[3]);
+			op.ringInner = ParseF(t[4]);
+			op.ringOuter = ParseF(t[5]);
+		}
 		else if (kw == "fog" && t.size() >= 17)
 		{
 			dfw::FogVolume f;
@@ -533,6 +581,25 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 			{
 				s << "horizon " << Quote(hl.texture) << " " << Quote(hl.emissive) << " " << FmtF(hl.radius) << " "
 				  << FmtF(hl.heightOffset) << " " << FmtF(hl.parallaxFactor) << " " << FmtF(hl.fogDensityScale) << "\n";
+			}
+			if ((sk.flags & dfw::kSkyFlagOrbitalPlanet) != 0u)
+			{
+				const auto& op = sk.orbital;
+				s << "sky_planet " << FmtF(op.dir[0]) << " " << FmtF(op.dir[1]) << " " << FmtF(op.dir[2]) << " "
+				  << FmtF(op.angularRadiusDeg) << " " << op.style << " "
+				  << FmtF(op.atmoColor[0]) << " " << FmtF(op.atmoColor[1]) << " " << FmtF(op.atmoColor[2]) << " "
+				  << FmtF(op.atmoThickness) << " "
+				  << FmtF(op.surfaceColorA[0]) << " " << FmtF(op.surfaceColorA[1]) << " " << FmtF(op.surfaceColorA[2]) << " "
+				  << FmtF(op.surfaceColorB[0]) << " " << FmtF(op.surfaceColorB[1]) << " " << FmtF(op.surfaceColorB[2]) << " "
+				  << FmtF(op.atmoRatio) << "\n";
+				s << "sky_planet_extra " << FmtF(op.cloudCoverage) << " " << FmtF(op.spinSpeed) << " "
+				  << FmtF(op.starDensity) << " "
+				  << FmtF(op.nightColor[0]) << " " << FmtF(op.nightColor[1]) << " " << FmtF(op.nightColor[2]) << "\n";
+				if (op.ringOuter > op.ringInner)
+				{
+					s << "sky_planet_ring " << FmtF(op.ringNormal[0]) << " " << FmtF(op.ringNormal[1]) << " "
+					  << FmtF(op.ringNormal[2]) << " " << FmtF(op.ringInner) << " " << FmtF(op.ringOuter) << "\n";
+				}
 			}
 		}
 		for (const auto& f : src.fogs)

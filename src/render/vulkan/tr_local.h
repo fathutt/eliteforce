@@ -1869,6 +1869,14 @@ extern cvar_t	*r_fastsky;				// controls whether sky should be cleared or drawn
 extern cvar_t	*r_drawSun;				// controls drawing of sun quad
 extern cvar_t	*r_skyClouds;			// SKY-11: 2.5D procedural drifting clouds in skycube.frag
 extern cvar_t	*r_skySun;				// PBR-51: analytical HDR sun disc + Mie corona in skycube.frag
+extern cvar_t	*r_skyPlanet;			// SKY-15: procedural orbital planet sky (-1 off, 0 auto, 1 force)
+extern cvar_t	*r_skyPlanetPreset;		// SKY-15: named astronomical preset override
+extern cvar_t	*r_skyPlanetDir;		// SKY-15: planet direction override "x y z"
+extern cvar_t	*r_skyPlanetRadius;		// SKY-15: angular half-angle override in degrees (0 = default)
+extern cvar_t	*r_skyPlanetSunDir;		// SKY-15: orbital sun direction override "x y z"
+extern cvar_t	*r_skyPlanetSpin;		// SKY-15: axial spin speed override rad/s (<0 = default)
+extern cvar_t	*r_skyPlanetRings;		// SKY-15: planetary ring outer radius (<0 = default, 0 = off)
+void R_SkyPlanetCommand_f( void );
 extern cvar_t	*r_dynamiclight;		// dynamic lights enabled/disabled
 // rjr - removed for hacking
 
@@ -2024,6 +2032,9 @@ extern cvar_t	*r_bloom_modulate;
 extern cvar_t	*r_renderWidth;
 extern cvar_t	*r_renderHeight;
 extern cvar_t	*r_renderScale;
+extern cvar_t	*r_upscale;
+extern cvar_t	*r_upscaleScale;
+extern cvar_t	*r_fsrSharpness;
 #ifdef HDR_DELUXE_LIGHTMAP
 extern cvar_t	*r_deluxeMapping;
 extern cvar_t	*r_deluxeSpecular;

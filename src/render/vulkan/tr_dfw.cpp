@@ -1848,6 +1848,17 @@ const dfw::RoofDepthData *R_DfwGetRoofDepth( const world_t *world )
 	return &world->dfw->roof;
 }
 
+qboolean R_DfwGetSkyOrbital( const world_t *world, dfw::OrbitalPlanetData *outData )
+{
+	if ( !world || !world->dfw || !world->dfw->hasSky )
+		return qfalse;
+	if ( ( world->dfw->sky.flags & dfw::kSkyFlagOrbitalPlanet ) == 0 )
+		return qfalse;
+	if ( outData )
+		*outData = world->dfw->sky.orbital;
+	return qtrue;
+}
+
 void R_FogCommand_f( void )
 {
 	if ( !tr.world || !tr.world->fogs )

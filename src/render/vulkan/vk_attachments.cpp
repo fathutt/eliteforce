@@ -600,6 +600,29 @@ void vk_create_attachments( void )
             }
         }
 
+        // PRF-04: FSR 1.0 EASU intermediate target (allocated only when r_upscale == 2).
+        vk.upscaleActive = qfalse;
+        vk.upscale.width = 0;
+        vk.upscale.height = 0;
+        if ( r_upscale && r_upscale->integer == 2 ) {
+            const uint32_t dstW = ( gls.windowWidth > vk.blitX0 * 2 )
+                ? (uint32_t)( gls.windowWidth - vk.blitX0 * 2 ) : (uint32_t)gls.windowWidth;
+            const uint32_t dstH = ( gls.windowHeight > vk.blitY0 * 2 )
+                ? (uint32_t)( gls.windowHeight - vk.blitY0 * 2 ) : (uint32_t)gls.windowHeight;
+            if ( dstW > 0 && dstH > 0 ) {
+                vk.upscale.width = dstW;
+                vk.upscale.height = dstH;
+                create_color_attachment( dstW, dstH, VK_SAMPLE_COUNT_1_BIT,
+                    VK_FORMAT_R16G16B16A16_SFLOAT,
+                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                    &vk.upscale.easu_image, &vk.upscale.easu_image_view,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+                VK_SET_OBJECT_NAME( vk.upscale.easu_image, "fsr easu attachment", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_EXT );
+                VK_SET_OBJECT_NAME( vk.upscale.easu_image_view, "fsr easu view", VK_DEBUG_REPORT_OBJECT_TYPE_IMAGE_VIEW_EXT );
+                vk.upscaleActive = qtrue;
+            }
+        }
+
         // The scene, on its way to one pixel. Transfer both ways because every
         // level after the first is blitted from the level above it.
         if ( vk.tonemapActive ) {
@@ -1053,6 +1076,17 @@ void vk_destroy_attachments( void )
     }
     vk.backdropBlur.level_count = 0;
     vk.backdropBlur.captured = qfalse;
+
+    // PRF-04: FSR 1.0 EASU intermediate target
+    if ( vk.upscale.easu_image != VK_NULL_HANDLE ) {
+        vkDestroyImage( vk.device, vk.upscale.easu_image, nullptr );
+        vkDestroyImageView( vk.device, vk.upscale.easu_image_view, nullptr );
+        vk.upscale.easu_image = VK_NULL_HANDLE;
+        vk.upscale.easu_image_view = VK_NULL_HANDLE;
+    }
+    vk.upscale.width = 0;
+    vk.upscale.height = 0;
+    vk.upscaleActive = qfalse;
 
     // screenmap
     if (vk.screenMap.color_image) {

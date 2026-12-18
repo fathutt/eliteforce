@@ -83,6 +83,27 @@ R_FULLSCREEN_1 "on"
 R_GAMMA "gamma"
 CG_FOV "field of view"
 
+R_UPSCALE "upscaler"
+R_UPSCALE_0 "off"
+R_UPSCALE_1 "lanczos"
+R_UPSCALE_2 "fsr"
+
+R_UPSCALESCALE "upscale ratio"
+R_UPSCALESCALE_0 "50%"
+R_UPSCALESCALE_1 "59%"
+R_UPSCALESCALE_2 "67%"
+R_UPSCALESCALE_3 "77%"
+R_UPSCALESCALE_4 "85%"
+R_UPSCALESCALE_5 "100%"
+
+R_FSRSHARPNESS "fsr sharpness"
+R_FSRSHARPNESS_0 "max"
+R_FSRSHARPNESS_1 "high"
+R_FSRSHARPNESS_2 "medium"
+R_FSRSHARPNESS_3 "low"
+R_FSRSHARPNESS_4 "soft"
+R_FSRSHARPNESS_5 "min"
+
 # Gameplay
 G_SABER_COLOR "sabre colour"
 G_SABER_COLOR_0 "red"

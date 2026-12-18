@@ -764,6 +764,61 @@ void TestFmt15SchemaCleanups()
 	}
 }
 
+void TestOrbitalPlanetSkyRoundTrip()
+{
+	dfw::World src = MakeSampleWorld();
+	std::vector<uint8_t> plainBytes;
+	std::string err;
+	Check(dfw::WriteBytes(src, plainBytes, err), "SKY-15 baseline WriteBytes succeeds");
+
+	// Enabling kSkyFlagOrbitalPlanet serializes OrbitalPlanetData and round-trips cleanly.
+	src.sky.flags |= dfw::kSkyFlagOrbitalPlanet;
+	src.sky.orbital.dir[0] = 0.68f;
+	src.sky.orbital.dir[1] = 0.38f;
+	src.sky.orbital.dir[2] = -0.25f;
+	src.sky.orbital.angularRadiusDeg = 24.5f;
+	src.sky.orbital.atmoRatio = 1.08f;
+	src.sky.orbital.atmoColor[0] = 0.32f;
+	src.sky.orbital.atmoColor[1] = 0.82f;
+	src.sky.orbital.atmoColor[2] = 0.92f;
+	src.sky.orbital.atmoThickness = 1.15f;
+	src.sky.orbital.surfaceColorA[0] = 0.24f;
+	src.sky.orbital.surfaceColorA[1] = 0.62f;
+	src.sky.orbital.surfaceColorA[2] = 0.70f;
+	src.sky.orbital.surfaceColorB[0] = 0.14f;
+	src.sky.orbital.surfaceColorB[1] = 0.32f;
+	src.sky.orbital.surfaceColorB[2] = 0.44f;
+	src.sky.orbital.nightColor[0] = 1.2f;
+	src.sky.orbital.nightColor[1] = 0.8f;
+	src.sky.orbital.nightColor[2] = 0.3f;
+	src.sky.orbital.cloudCoverage = 0.45f;
+	src.sky.orbital.spinSpeed = 0.018f;
+	src.sky.orbital.starDensity = 1.25f;
+	src.sky.orbital.ringNormal[0] = -0.18f;
+	src.sky.orbital.ringNormal[1] = 0.36f;
+	src.sky.orbital.ringNormal[2] = 0.915f;
+	src.sky.orbital.ringInner = 1.38f;
+	src.sky.orbital.ringOuter = 2.35f;
+	src.sky.orbital.style = 1u;
+
+	std::vector<uint8_t> orbBytes;
+	Check(dfw::WriteBytes(src, orbBytes, err), "SKY-15 orbital WriteBytes succeeds");
+	Check(orbBytes.size() > plainBytes.size(), "SKY-15 orbital payload appends to SKY_ chunk");
+
+	dfw::World dst;
+	Check(dfw::ReadBytes(orbBytes.data(), orbBytes.size(), dst, err), "SKY-15 orbital ReadBytes succeeds");
+	Check(dst.hasSky && (dst.sky.flags & dfw::kSkyFlagOrbitalPlanet) != 0, "SKY-15 flag preserved");
+	Check(std::fabs(dst.sky.orbital.angularRadiusDeg - 24.5f) < 1e-5f, "SKY-15 angularRadiusDeg round-trip");
+	Check(std::fabs(dst.sky.orbital.atmoRatio - 1.08f) < 1e-5f, "SKY-15 atmoRatio round-trip");
+	Check(std::fabs(dst.sky.orbital.nightColor[0] - 1.2f) < 1e-5f, "SKY-15 nightColor round-trip");
+	Check(std::fabs(dst.sky.orbital.ringOuter - 2.35f) < 1e-5f, "SKY-15 ringOuter round-trip");
+	Check(dst.sky.orbital.style == 1u, "SKY-15 style round-trip");
+
+	std::vector<uint8_t> orbBytes2;
+	Check(dfw::WriteBytes(dst, orbBytes2, err), "SKY-15 orbital re-write succeeds");
+	Check(orbBytes == orbBytes2, "SKY-15 orbital round-trip is byte-identical");
+}
+
 } // namespace
 
 int main()
@@ -775,6 +830,7 @@ int main()
 	TestFogVolumeDirectParams();
 	TestIblProbesRoundTrip();
 	TestFmt15SchemaCleanups();
+	TestOrbitalPlanetSkyRoundTrip();
 
 	if (gFailures != 0)
 	{
