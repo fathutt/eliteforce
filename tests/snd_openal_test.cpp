@@ -312,7 +312,36 @@ void TestNullPoolAndStreaming()
 
 		df3::al::ResetRawStream();
 		CHECK( df3::al::PushRawSamples( chunk.data(), 1024, 48000, 2, 2, 1.0f ), "push after reset failed" );
-		CHECK( df3::al::GetStats().alErrors == 0, "raw stream alErrors=%d", df3::al::GetStats().alErrors );
+
+		// CIN-16: Decoupled cinematic stem streams + sample-accurate master clock + focus pause.
+		struct CinCbState { int framesLeft = 24000; };
+		auto cinCb = []( int16_t *out, int maxFrames, int, void *u ) -> int {
+			auto *st = static_cast<CinCbState *>( u );
+			if ( st->framesLeft <= 0 ) return 0;
+			const int n = std::min( maxFrames, st->framesLeft );
+			std::memset( out, 0, (size_t)n * 2 * sizeof( int16_t ) );
+			st->framesLeft -= n;
+			return n;
+		};
+		CinCbState stMusic{ 48000 }, stVoice{ 24000 };
+		CHECK( df3::al::PrepareCinStream( 0, cinCb, &stMusic, 48000, 0.5f ), "PrepareCinStream music failed" );
+		CHECK( df3::al::PrepareCinStream( 2, cinCb, &stVoice, 48000, 1.0f ), "PrepareCinStream voice failed" );
+		CHECK( !df3::al::IsCinStreamActive( 0 ), "cin stream inactive before StartPreparedCinStreams" );
+		df3::al::StartPreparedCinStreams();
+		CHECK( df3::al::IsCinStreamActive( 0 ) && df3::al::IsCinStreamActive( 2 ), "both cin stems active after start" );
+		CHECK( df3::al::GetCinStreamTimeUs( 0 ) >= 0, "master clock >= 0 after start" );
+		df3::al::SetCinGain( 0, 0.25f );
+		df3::al::SetCinGain( 2, 0.9f );
+		df3::al::SetActive( false );
+		df3::al::Update( 0.016f );
+		df3::al::SetActive( true );
+		df3::al::Update( 0.016f );
+		CHECK( df3::al::GetCinStreamTimeUs( 0 ) >= 0, "master clock valid after focus cycle" );
+		df3::al::StopAllCinStreams();
+		CHECK( !df3::al::IsCinStreamActive( 0 ) && df3::al::GetCinStreamTimeUs( 0 ) == -1,
+			"cin stream stopped cleanly" );
+
+		CHECK( df3::al::GetStats().alErrors == 0, "raw+cin stream alErrors=%d", df3::al::GetStats().alErrors );
 		df3::al::Shutdown();
 	}
 }

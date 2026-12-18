@@ -1106,6 +1106,13 @@ df3_add_cxx_test(save_migration_test   ASAN CXX_STD 20
 		save_migration_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(cin_timeline_test     ASAN CXX_STD 20
+	SOURCES
+		cin_timeline_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/cin_timeline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

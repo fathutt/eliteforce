@@ -236,6 +236,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfmap.cpp"
 		"${SrcDir}/asset/video_source.cpp"
 		"${SrcDir}/asset/video_source_webm.cpp"
+		"${SrcDir}/asset/cin_timeline.h"
+		"${SrcDir}/asset/cin_timeline.cpp"
 		"${SrcDir}/asset/webm_video.cpp"
 		"${SrcDir}/asset/webm_vorbis.cpp"
 		"${SrcDir}/asset/dfl.h"

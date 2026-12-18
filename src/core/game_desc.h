@@ -59,6 +59,10 @@ typedef struct df3MovieDesc_s
 	char	path[DF3_GAME_STR_LEN];
 	char	audio[DF3_GAME_STR_LEN];
 	char	foreignAudio[DF3_GAME_STR_LEN];
+	char	audioMusic[DF3_GAME_STR_LEN];
+	char	audioSfx[DF3_GAME_STR_LEN];
+	char	audioVoice[DF3_GAME_STR_LEN];
+	char	timeline[DF3_GAME_STR_LEN];
 	char	crawlIntro[64];
 	char	crawlLogo[64];
 	char	crawlTitle[64];

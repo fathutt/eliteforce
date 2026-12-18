@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "platform/openal/al_sound.h"
+#include "asset/cin_timeline.h"
 #include "asset/dfls.h"
 #include "audio/dfmusic.h"
 #include "snd_ambient.h"
@@ -583,6 +584,7 @@ void S_Shutdown( void )
 	S_UnCacheDynamicMusic();
 
 	const df3::al::Stats st = df3::al::GetStats();
+	S_CinAudioStop();
 	Com_Printf( "Closing OpenAL device...\n" );
 	Com_Printf( "OpenAL: pool %d source(s), %d played, %d evicted, %d update(s), %d music refill(s), %d error(s)\n",
 		st.poolCapacity, st.totalPlayed, st.totalEvicted, st.updateTicks, st.musicRefills, st.alErrors );
@@ -1095,6 +1097,7 @@ void S_StopAllSounds( void )
 	if ( !s_soundStarted )
 		return;
 	S_StopBackgroundTrack();
+	S_CinAudioStop();
 	S_StopSounds();
 }
 
@@ -1334,6 +1337,171 @@ void S_RawReset( void )
 }
 
 // =======================================================================
+// Decoupled cinematic stem streams with OpenAL master clock (CIN-16)
+// =======================================================================
+
+struct CinStemTrack
+{
+	fileHandle_t  fileHandle   = 0;
+	soundStream_t stream       = {};
+	int           sampleRateHz = 48000;
+	int           cursorFrames = 0;
+	bool          active       = false;
+	bool          eof          = false;
+};
+
+static CinStemTrack s_cinStems[df3::al::kMaxCinStreams];
+static int          s_cinMasterIdx = -1;
+
+static int S_CinStemPcmCallback( int16_t *outPcm, int maxFrames, int /*sampleRateHz*/, void *user )
+{
+	CinStemTrack *t = static_cast<CinStemTrack *>( user );
+	if ( !t || !t->active || t->eof || !outPcm || maxFrames <= 0 )
+		return 0;
+
+	const int got = S_CodecStreamRead( &t->stream, t->cursorFrames, maxFrames, outPcm );
+	if ( got <= 0 )
+	{
+		t->eof = true;
+		return 0;
+	}
+	t->cursorFrames += got;
+	return got;
+}
+
+static void S_CinAudioUpdateGains( void )
+{
+	if ( !s_soundStarted )
+		return;
+	df3::al::SetCinGain( 0, S_ClampVol( s_musicVolume ) );
+	df3::al::SetCinGain( 1, S_ClampVol( s_volume ) );
+	df3::al::SetCinGain( 2, S_ClampVol( s_volumeVoice ) );
+}
+
+static qboolean S_OpenCinStem( int idx, const char *rawPath, bool tryLocalized, float gain )
+{
+	if ( idx < 0 || idx >= df3::al::kMaxCinStreams || !rawPath || !rawPath[0] )
+		return qfalse;
+
+	const std::string lang = ( s_language && s_language->string ) ? s_language->string : "english";
+	std::string resolved = df3::cin::ResolveStemPath(
+		rawPath, lang, tryLocalized,
+		[]( const char *p ) { return S_FileExists( p ) != qfalse; } );
+	if ( resolved.empty() )
+	{
+		resolved = df3::audio::ResolveMusicPath(
+			rawPath,
+			[]( const char *p ) { return S_FileExists( p ) != qfalse; } );
+		if ( !S_FileExists( resolved.c_str() ) )
+			resolved.clear();
+	}
+	if ( resolved.empty() )
+	{
+		Com_Printf( S_COLOR_YELLOW "S_CinAudioStart: stem not found: %s\n", rawPath );
+		return qfalse;
+	}
+
+	CinStemTrack &t = s_cinStems[idx];
+	t = {};
+	FS_FOpenFileRead( resolved.c_str(), &t.fileHandle, qtrue );
+	if ( !t.fileHandle )
+	{
+		Com_Printf( S_COLOR_YELLOW "S_CinAudioStart: failed to open %s\n", resolved.c_str() );
+		return qfalse;
+	}
+
+	if ( !S_CodecStreamOpenFile( &t.stream, t.fileHandle, qtrue ) )
+	{
+		Com_Printf( S_COLOR_YELLOW "S_CinAudioStart: failed to stream %s\n", resolved.c_str() );
+		FS_FCloseFile( t.fileHandle );
+		t.fileHandle = 0;
+		return qfalse;
+	}
+
+	const int rate = S_CodecStreamRate( &t.stream );
+	t.sampleRateHz = ( rate > 0 ) ? rate : 48000;
+	t.cursorFrames = 0;
+	t.active       = true;
+	t.eof          = false;
+
+	if ( !df3::al::PrepareCinStream( idx, S_CinStemPcmCallback, &t, t.sampleRateHz, gain ) )
+	{
+		S_CodecStreamClose( &t.stream );
+		FS_FCloseFile( t.fileHandle );
+		t = {};
+		return qfalse;
+	}
+
+	Com_DPrintf( "CIN-16: prepared stem[%d] %s (%d Hz)\n", idx, resolved.c_str(), t.sampleRateHz );
+	return qtrue;
+}
+
+qboolean S_CinAudioStart( const char *musicPath, const char *sfxPath, const char *voicePath )
+{
+	S_CinAudioStop();
+	if ( !s_soundStarted )
+		return qfalse;
+
+	const qboolean okMusic = S_OpenCinStem( 0, musicPath, false, S_ClampVol( s_musicVolume ) );
+	const qboolean okSfx   = S_OpenCinStem( 1, sfxPath,   false, S_ClampVol( s_volume ) );
+	const qboolean okVoice = S_OpenCinStem( 2, voicePath, true,  S_ClampVol( s_volumeVoice ) );
+
+	if ( !okMusic && !okSfx && !okVoice )
+		return qfalse;
+
+	// Prefer music or sfx as master clock (usually full cutscene duration), else voice.
+	if ( okMusic )      s_cinMasterIdx = 0;
+	else if ( okSfx )   s_cinMasterIdx = 1;
+	else                s_cinMasterIdx = 2;
+
+	df3::al::StartPreparedCinStreams();
+	return qtrue;
+}
+
+void S_CinAudioStop( void )
+{
+	if ( s_soundStarted )
+		df3::al::StopAllCinStreams();
+
+	for ( int i = 0; i < df3::al::kMaxCinStreams; i++ )
+	{
+		CinStemTrack &t = s_cinStems[i];
+		if ( t.active )
+			S_CodecStreamClose( &t.stream );
+		if ( t.fileHandle )
+			FS_FCloseFile( t.fileHandle );
+		t = {};
+	}
+	s_cinMasterIdx = -1;
+}
+
+qboolean S_CinAudioIsPlaying( void )
+{
+	if ( !s_soundStarted || s_cinMasterIdx < 0 )
+		return qfalse;
+	for ( int i = 0; i < df3::al::kMaxCinStreams; i++ )
+	{
+		if ( df3::al::IsCinStreamActive( i ) )
+			return qtrue;
+	}
+	return qfalse;
+}
+
+int64_t S_CinAudioGetTimeUs( void )
+{
+	if ( !s_soundStarted || s_cinMasterIdx < 0 )
+		return -1;
+	if ( df3::al::IsCinStreamActive( s_cinMasterIdx ) )
+		return df3::al::GetCinStreamTimeUs( s_cinMasterIdx );
+	for ( int i = 0; i < df3::al::kMaxCinStreams; i++ )
+	{
+		if ( df3::al::IsCinStreamActive( i ) )
+			return df3::al::GetCinStreamTimeUs( i );
+	}
+	return -1;
+}
+
+// =======================================================================
 // Entity tracking, spatialization, and per-frame update
 // =======================================================================
 
@@ -1411,10 +1579,11 @@ void S_Update( void )
 {
 	if ( !s_soundStarted )
 		return;
+	S_CinAudioUpdateGains();
 	if ( s_soundMuted )
 	{
-		// Keep pumping OpenAL so raw cinematic buffers reclaim even while SFX
-		// registration is muted between maps (BEN-105).
+		// Keep pumping OpenAL so raw & decoupled cinematic buffers reclaim even
+		// while SFX registration is muted between maps (BEN-105 / CIN-16).
 		df3::al::Update( 0.0f );
 		return;
 	}

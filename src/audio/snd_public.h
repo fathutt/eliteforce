@@ -45,6 +45,11 @@ float S_GetSampleLengthInMilliSeconds( sfxHandle_t sfxHandle);
 // 1.0 volume will be direct output of source samples
 void S_RawSamples( int samples, int rate, int width, int channels, const byte *data, float volume, qboolean bFirstOrOnlyUpdateThisFrame );
 void S_RawReset( void );
+// Decoupled cinematic stem streaming with OpenAL master clock (CIN-16).
+qboolean S_CinAudioStart( const char *musicPath, const char *sfxPath, const char *voicePath );
+void     S_CinAudioStop( void );
+qboolean S_CinAudioIsPlaying( void );
+int64_t  S_CinAudioGetTimeUs( void );
 // stop all sounds
 void S_StopSounds(void);	// from snd_dma.cpp
 // stop all sounds and the background track

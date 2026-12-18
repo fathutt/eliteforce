@@ -1503,7 +1503,8 @@ void CL_RmlFrame( void )
 	// whose numbers mean nothing yet.
 	const qboolean wantHud = ( cl_hud && cl_hud->integer &&
 		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
-	const qboolean wantSubtitles = ( cls.state == CA_ACTIVE && !rml_sub_text.empty() ) ? qtrue : qfalse;
+	const qboolean wantSubtitles = ( ( cls.state == CA_ACTIVE || cls.state == CA_CINEMATIC ) &&
+		!rml_sub_text.empty() ) ? qtrue : qfalse;
 	const qboolean wantCrawl = rml_crawl_active;
 
 	if ( !wantCrawl && rml_crawl ) {

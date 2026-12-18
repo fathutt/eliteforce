@@ -102,6 +102,25 @@ struct RawStream
 	bool                pausedByFocus = false;
 };
 
+struct CinStream
+{
+	ALuint               source            = 0;
+	ALuint               buffers[kCinBuffers] = {};
+	std::vector<ALuint>  freeBuffers;
+	std::vector<int>     queuedFrames; // FIFO parallel to AL buffer queue
+	std::vector<int16_t> scratch;
+	MusicPcmCallback     cb                = nullptr;
+	void                *user              = nullptr;
+	int                  sampleRateHz      = 48000;
+	int                  chunkFrames       = kCinChunkFrames;
+	int64_t              processedFrames   = 0;
+	int64_t              totalQueuedFrames = 0;
+	float                gain              = 1.0f;
+	bool                 pausedByFocus     = false;
+	bool                 started           = false;
+	bool                 eos               = false;
+};
+
 struct EfxState
 {
 	LPALGENEFFECTS                 genEffects      = nullptr;
@@ -143,6 +162,7 @@ float       g_listenerPos[3] = { 0.0f, 0.0f, 0.0f };
 std::vector<PoolSlot> g_pool;
 MusicStream           g_music[kMaxMusicStreams];
 RawStream             g_raw;
+CinStream             g_cin[kMaxCinStreams];
 EfxState              g_efx;
 
 void LogMsg( int level, const char *fmt, ... )
@@ -541,6 +561,90 @@ void ReclaimRawBuffers()
 	}
 }
 
+void FillCinStreamBuffers( CinStream &c )
+{
+	while ( !c.freeBuffers.empty() && !c.eos && c.cb )
+	{
+		const int want = c.chunkFrames;
+		if ( (int)c.scratch.size() < want * 2 )
+			c.scratch.resize( (size_t)want * 2 );
+
+		const int got = c.cb( c.scratch.data(), want, c.sampleRateHz, c.user );
+		if ( got <= 0 )
+		{
+			c.eos = true;
+			break;
+		}
+
+		const int clamped = ( got > want ) ? want : got;
+		const ALuint buf = c.freeBuffers.back();
+		c.freeBuffers.pop_back();
+
+		alBufferData( buf, AL_FORMAT_STEREO16, c.scratch.data(),
+			clamped * 2 * (ALsizei)sizeof( int16_t ), c.sampleRateHz );
+		if ( !CheckAlError( "FillCinStreamBuffers(BufferData)" ) )
+		{
+			c.freeBuffers.push_back( buf );
+			break;
+		}
+		alSourceQueueBuffers( c.source, 1, &buf );
+		if ( !CheckAlError( "FillCinStreamBuffers(Queue)" ) )
+		{
+			c.freeBuffers.push_back( buf );
+			break;
+		}
+		c.queuedFrames.push_back( clamped );
+		c.totalQueuedFrames += clamped;
+		if ( clamped < want )
+		{
+			c.eos = true;
+		}
+	}
+}
+
+void PumpCinStream( CinStream &c )
+{
+	if ( !c.source || !c.cb || !c.started || !g_active )
+		return;
+
+	ALint processed = 0;
+	alGetSourcei( c.source, AL_BUFFERS_PROCESSED, &processed );
+	if ( CheckAlError( "PumpCinStream(PROCESSED)" ) && processed > 0 )
+	{
+		while ( processed-- > 0 )
+		{
+			ALuint buf = 0;
+			alSourceUnqueueBuffers( c.source, 1, &buf );
+			if ( !CheckAlError( "PumpCinStream(Unqueue)" ) || !buf )
+				break;
+			c.freeBuffers.push_back( buf );
+			if ( !c.queuedFrames.empty() )
+			{
+				c.processedFrames += c.queuedFrames.front();
+				c.queuedFrames.erase( c.queuedFrames.begin() );
+			}
+		}
+	}
+
+	FillCinStreamBuffers( c );
+
+	if ( !c.eos )
+	{
+		ALint queued = 0;
+		alGetSourcei( c.source, AL_BUFFERS_QUEUED, &queued );
+		if ( queued > 0 )
+		{
+			ALint state = AL_INITIAL;
+			alGetSourcei( c.source, AL_SOURCE_STATE, &state );
+			if ( CheckAlError( "PumpCinStream(STATE)" ) && state != AL_PLAYING )
+			{
+				alSourcePlay( c.source );
+				CheckAlError( "PumpCinStream(Play)" );
+			}
+		}
+	}
+}
+
 ALCdevice *OpenDeviceWithFallback( const char *name )
 {
 	ALCdevice *dev = alcOpenDevice( ( name && *name ) ? name : nullptr );
@@ -661,8 +765,23 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 	}
 	SetupStreamSource2D( g_raw.source );
 
+	for ( int i = 0; i < kMaxCinStreams; i++ )
+	{
+		CinStream &c = g_cin[i];
+		c = {};
+		alGenSources( 1, &c.source );
+		alGenBuffers( kCinBuffers, c.buffers );
+		if ( !CheckAlError( "Init(cin stream)" ) || !c.source || !c.buffers[0] )
+		{
+			Shutdown();
+			return false;
+		}
+		SetupStreamSource2D( c.source );
+		c.freeBuffers.assign( c.buffers, c.buffers + kCinBuffers );
+	}
+
 	// Size the 3D source pool from device capabilities (AV spec 3.5).
-	const int reserved = kMaxMusicStreams + 1;
+	const int reserved = kMaxMusicStreams + kMaxCinStreams + 1;
 	int reportedTotal = monoSources + stereoSources;
 	if ( reportedTotal <= reserved )
 		reportedTotal = 32 + reserved;
@@ -772,6 +891,33 @@ void Shutdown()
 		}
 		g_raw.freeBuffers.clear();
 
+		for ( int i = 0; i < kMaxCinStreams; i++ )
+		{
+			CinStream &c = g_cin[i];
+			if ( c.source )
+			{
+				alSourceStop( c.source );
+				alSourcei( c.source, AL_BUFFER, 0 );
+				alDeleteSources( 1, &c.source );
+				c.source = 0;
+			}
+			if ( c.buffers[0] )
+			{
+				alDeleteBuffers( kCinBuffers, c.buffers );
+				std::memset( c.buffers, 0, sizeof( c.buffers ) );
+			}
+			c.freeBuffers.clear();
+			c.queuedFrames.clear();
+			c.scratch.clear();
+			c.cb                = nullptr;
+			c.user              = nullptr;
+			c.processedFrames   = 0;
+			c.totalQueuedFrames = 0;
+			c.started           = false;
+			c.eos               = false;
+			c.pausedByFocus     = false;
+		}
+
 		alcMakeContextCurrent( nullptr );
 		alcDestroyContext( g_context );
 		g_context = nullptr;
@@ -856,6 +1002,19 @@ void SetActive( bool active )
 				g_raw.pausedByFocus = true;
 			}
 		}
+		for ( int i = 0; i < kMaxCinStreams; i++ )
+		{
+			CinStream &c = g_cin[i];
+			if ( !c.source )
+				continue;
+			ALint st = AL_STOPPED;
+			alGetSourcei( c.source, AL_SOURCE_STATE, &st );
+			if ( st == AL_PLAYING )
+			{
+				alSourcePause( c.source );
+				c.pausedByFocus = true;
+			}
+		}
 	}
 	else
 	{
@@ -881,6 +1040,22 @@ void SetActive( bool active )
 			alSourcePlay( g_raw.source );
 		}
 		g_raw.pausedByFocus = false;
+
+		ALuint cinResume[kMaxCinStreams] = {};
+		ALsizei cinCount = 0;
+		for ( int i = 0; i < kMaxCinStreams; i++ )
+		{
+			CinStream &c = g_cin[i];
+			if ( c.pausedByFocus && c.source )
+			{
+				cinResume[cinCount++] = c.source;
+			}
+			c.pausedByFocus = false;
+		}
+		if ( cinCount > 0 )
+		{
+			alSourcePlayv( cinCount, cinResume );
+		}
 	}
 	CheckAlError( active ? "SetActive(true)" : "SetActive(false)" );
 }
@@ -1484,8 +1659,155 @@ void Update( float dtSeconds )
 	{
 		PumpMusicStream( g_music[i] );
 	}
+	for ( int i = 0; i < kMaxCinStreams; i++ )
+	{
+		PumpCinStream( g_cin[i] );
+	}
 	ReclaimRawBuffers();
 	StepEfxTransition( dtSeconds );
+}
+
+bool PrepareCinStream( int streamIdx, MusicPcmCallback cb, void *user,
+	int sampleRateHz, float gain, int chunkFrames )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxCinStreams || !cb )
+		return false;
+
+	ClearCinStream( streamIdx );
+	CinStream &c = g_cin[streamIdx];
+	c.cb                = cb;
+	c.user              = user;
+	c.sampleRateHz      = sampleRateHz > 0 ? sampleRateHz : 48000;
+	c.chunkFrames       = std::clamp( chunkFrames, 256, 8192 );
+	c.gain              = ClampGain( gain );
+	c.processedFrames   = 0;
+	c.totalQueuedFrames = 0;
+	c.started           = false;
+	c.eos               = false;
+	c.pausedByFocus     = false;
+
+	alSourcef( c.source, AL_GAIN, c.gain );
+	FillCinStreamBuffers( c );
+
+	ALint queued = 0;
+	alGetSourcei( c.source, AL_BUFFERS_QUEUED, &queued );
+	if ( queued <= 0 )
+	{
+		ClearCinStream( streamIdx );
+		return false;
+	}
+	return true;
+}
+
+void StartPreparedCinStreams()
+{
+	if ( !g_initialized )
+		return;
+	ALuint toPlay[kMaxCinStreams] = {};
+	ALsizei count = 0;
+	for ( int i = 0; i < kMaxCinStreams; i++ )
+	{
+		CinStream &c = g_cin[i];
+		if ( !c.source || !c.cb || c.started )
+			continue;
+		ALint queued = 0;
+		alGetSourcei( c.source, AL_BUFFERS_QUEUED, &queued );
+		if ( queued > 0 )
+		{
+			c.started = true;
+			if ( g_active )
+			{
+				toPlay[count++] = c.source;
+			}
+			else
+			{
+				c.pausedByFocus = true;
+			}
+		}
+	}
+	if ( count > 0 )
+	{
+		alSourcePlayv( count, toPlay );
+		CheckAlError( "StartPreparedCinStreams(alSourcePlayv)" );
+	}
+}
+
+void ClearCinStream( int streamIdx )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxCinStreams )
+		return;
+	CinStream &c = g_cin[streamIdx];
+	if ( c.source )
+	{
+		alSourceStop( c.source );
+		alSourcei( c.source, AL_BUFFER, 0 );
+		CheckAlError( "ClearCinStream" );
+	}
+	c.freeBuffers.assign( c.buffers, c.buffers + kCinBuffers );
+	c.queuedFrames.clear();
+	c.cb                = nullptr;
+	c.user              = nullptr;
+	c.processedFrames   = 0;
+	c.totalQueuedFrames = 0;
+	c.started           = false;
+	c.eos               = false;
+	c.pausedByFocus     = false;
+}
+
+void StopAllCinStreams()
+{
+	for ( int i = 0; i < kMaxCinStreams; i++ )
+	{
+		ClearCinStream( i );
+	}
+}
+
+void SetCinGain( int streamIdx, float gain )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxCinStreams )
+		return;
+	CinStream &c = g_cin[streamIdx];
+	c.gain = ClampGain( gain );
+	if ( c.source )
+		alSourcef( c.source, AL_GAIN, c.gain );
+}
+
+bool IsCinStreamActive( int streamIdx )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxCinStreams )
+		return false;
+	const CinStream &c = g_cin[streamIdx];
+	if ( !c.source || !c.cb || !c.started )
+		return false;
+	if ( !c.eos )
+		return true;
+	ALint st = AL_STOPPED;
+	alGetSourcei( c.source, AL_SOURCE_STATE, &st );
+	return ( st == AL_PLAYING || st == AL_PAUSED );
+}
+
+int64_t GetCinStreamTimeUs( int streamIdx )
+{
+	if ( !g_initialized || streamIdx < 0 || streamIdx >= kMaxCinStreams )
+		return -1;
+	const CinStream &c = g_cin[streamIdx];
+	if ( !c.source || !c.cb || !c.started || c.sampleRateHz <= 0 )
+		return -1;
+
+	ALint st = AL_STOPPED;
+	alGetSourcei( c.source, AL_SOURCE_STATE, &st );
+	if ( st == AL_PLAYING || st == AL_PAUSED )
+	{
+		ALint sampleOff = 0;
+		alGetSourcei( c.source, AL_SAMPLE_OFFSET, &sampleOff );
+		const int64_t frames = c.processedFrames + static_cast<int64_t>( sampleOff > 0 ? sampleOff : 0 );
+		return ( frames * 1000000LL ) / static_cast<int64_t>( c.sampleRateHz );
+	}
+	if ( c.eos )
+	{
+		return ( c.totalQueuedFrames * 1000000LL ) / static_cast<int64_t>( c.sampleRateHz );
+	}
+	return ( c.processedFrames * 1000000LL ) / static_cast<int64_t>( c.sampleRateHz );
 }
 
 } // namespace df3::al

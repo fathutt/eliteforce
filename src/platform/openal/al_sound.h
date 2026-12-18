@@ -46,6 +46,11 @@ constexpr int kMaxMusicStreams  = 2;
 constexpr int kMusicBuffers     = 4;
 constexpr int kMusicChunkFrames = 4096;
 
+// Decoupled cinematic stem streams (CIN-16): 0 = music, 1 = sfx, 2 = voice.
+constexpr int kMaxCinStreams    = 3;
+constexpr int kCinBuffers       = 4;
+constexpr int kCinChunkFrames   = 4096;
+
 // Pull callback for a music streaming source. Writes up to maxFrames interleaved
 // stereo 16-bit signed PCM frames (maxFrames * 2 shorts) into outPcm and returns
 // the number of frames written (0 = currently idle/silent).
@@ -169,6 +174,16 @@ void FlushMusicStream( int streamIdx );
 bool PushRawSamples( const void *data, int numFrames, int sampleRateHz,
 	int widthBytes, int channels, float gain );
 void ResetRawStream();
+
+// Decoupled cinematic stem streams with sample-accurate master clock (CIN-16).
+bool    PrepareCinStream( int streamIdx, MusicPcmCallback cb, void *user,
+	int sampleRateHz, float gain, int chunkFrames = kCinChunkFrames );
+void    StartPreparedCinStreams();
+void    ClearCinStream( int streamIdx );
+void    StopAllCinStreams();
+void    SetCinGain( int streamIdx, float gain );
+bool    IsCinStreamActive( int streamIdx );
+int64_t GetCinStreamTimeUs( int streamIdx );
 
 // Zone reverberation (ALC_EXT_EFX, SND-11; safe dry no-op when EFX is unavailable)
 void         SetReverbPreset( ReverbPreset preset, float wetGain = 0.7f, float transitionSec = 0.35f );

@@ -77,6 +77,10 @@ const Keys kMovieKeys = {
 	"audio",
 	"foreign_audio",
 	"foreign_silent",
+	"audio_music",
+	"audio_sfx",
+	"audio_voice",
+	"timeline",
 	"crawl_intro",
 	"crawl_logo",
 	"crawl_title",
@@ -584,6 +588,30 @@ bool ParseMovies( const dfscript::Node& moviesNode, df3GameDesc_t& out, std::str
 			if ( !dfscript::Bool( *p, dst.foreignSilent, err ) ) {
 				return false;
 			}
+		}
+		if ( const dfscript::Node* p = m.Kid( "audio_music" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.audioMusic, sizeof( dst.audioMusic ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "audio_sfx" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.audioSfx, sizeof( dst.audioSfx ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "audio_voice" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.audioVoice, sizeof( dst.audioVoice ), s );
+		}
+		if ( const dfscript::Node* p = m.Kid( "timeline" ) ) {
+			if ( !dfscript::Word( *p, s, err ) ) {
+				return false;
+			}
+			CopyStr( dst.timeline, sizeof( dst.timeline ), s );
 		}
 		if ( const dfscript::Node* p = m.Kid( "crawl_intro" ) ) {
 			if ( !dfscript::Word( *p, s, err ) ) {

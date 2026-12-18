@@ -49,6 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../core/roq_check.h"
 #include "asset/video_source.h"
 #include "asset/video_source_webm.h"
+#include "asset/cin_timeline.h"
 #include "../core/preload_cache.h"
 
 #define MAXSIZE				8
@@ -142,6 +143,8 @@ typedef struct {
 	byte*				buf;
 	long				drawX, drawY;
 	sfxHandle_t	hSFX;	// 0 = none
+	qboolean	decoupledAudio;	// CIN-16: OpenAL stem streams own audio & master clock
+	df3::cin::TimelineRunner *timeline;	// CIN-16: timed sound & UI-08 subtitle cues
 	df3::video::IFrameSource *source;	// CIN-06/07 pluggable frame source (non-null for WebM/VP9)
 } cin_cache;
 
@@ -1256,7 +1259,7 @@ redump:
 			decodeCodeBook( framedata, payloadLen, (unsigned short)cinTable[currentHandle].roq_flags );
 			break;
 		case	ZA_SOUND_MONO:
-			if (!cinTable[currentHandle].silent) {
+			if (!cinTable[currentHandle].silent && !cinTable[currentHandle].decoupledAudio) {
 				if ( !DF3_RoqAudioFits( payloadLen, 0, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
 					Com_Printf( S_COLOR_YELLOW "cinematic %s: mono audio chunk (%u bytes) exceeds sbuf, skipping\n",
 						cinTable[currentHandle].fileName, payloadLen );
@@ -1267,7 +1270,7 @@ redump:
 			}
 			break;
 		case	ZA_SOUND_STEREO:
-			if (!cinTable[currentHandle].silent) {
+			if (!cinTable[currentHandle].silent && !cinTable[currentHandle].decoupledAudio) {
 				if ( !DF3_RoqAudioFits( payloadLen, 1, sizeof( sbuf ) / sizeof( sbuf[0] ) ) ) {
 					Com_Printf( S_COLOR_YELLOW "cinematic %s: stereo audio chunk (%u bytes) exceeds sbuf, skipping\n",
 						cinTable[currentHandle].fileName, payloadLen );
@@ -1414,6 +1417,98 @@ static qboolean RoQ_init( void )
 *
 ******************************************************************************/
 
+static void CIN_TeardownTimelineAndStems( cin_cache &c )
+{
+	if ( c.decoupledAudio ) {
+		S_CinAudioStop();
+		c.decoupledAudio = qfalse;
+	}
+	if ( c.timeline ) {
+		if ( c.timeline->HasActiveSubtitle() ) {
+			CL_RmlSetSubtitle( "", "", qfalse );
+		}
+		delete c.timeline;
+		c.timeline = nullptr;
+	}
+}
+
+static bool CIN_LoadTimelineFile( const char *videoPath, const df3MovieDesc_t *movie, df3::cin::Timeline &out )
+{
+	char candidate[MAX_OSPATH];
+	if ( movie && movie->timeline[0] ) {
+		Q_strncpyz( candidate, movie->timeline, sizeof( candidate ) );
+	} else if ( videoPath && videoPath[0] ) {
+		COM_StripExtension( videoPath, candidate, sizeof( candidate ) );
+		Q_strcat( candidate, sizeof( candidate ), ".dfscript" );
+	} else {
+		return false;
+	}
+
+	void *rawBuf = nullptr;
+	const int len = FS_ReadFile( candidate, &rawBuf );
+	if ( len <= 0 || !rawBuf ) {
+		return false;
+	}
+
+	std::string text( static_cast<const char *>( rawBuf ), static_cast<size_t>( len ) );
+	FS_FreeFile( rawBuf );
+
+	std::string err;
+	if ( !df3::cin::ParseTimeline( text.c_str(), candidate, out, err ) ) {
+		Com_Printf( S_COLOR_YELLOW "CIN-16: bad timeline %s: %s\n", candidate, err.c_str() );
+		return false;
+	}
+	Com_DPrintf( "CIN-16: loaded timeline %s (%zu cue(s))\n", candidate, out.cues.size() );
+	return true;
+}
+
+static int64_t CIN_ComputeMovieTimeUs( cin_cache &c, int64_t nowUs )
+{
+	if ( c.decoupledAudio ) {
+		const int64_t audioUs = S_CinAudioGetTimeUs();
+		if ( audioUs >= 0 ) {
+			// Audio is master clock: anchor startTime continuously so if audio
+			// finishes before video, wall clock continues without a discontinuity.
+			c.startTime = nowUs - audioUs;
+			return audioUs;
+		}
+	}
+	return ( nowUs >= c.startTime ) ? ( nowUs - c.startTime ) : 0;
+}
+
+static void CIN_AdvanceTimeline( cin_cache &c, int64_t movieTimeUs )
+{
+	if ( !c.timeline || !c.timeline->HasTimeline() ) {
+		return;
+	}
+	c.timeline->Advance(
+		movieTimeUs,
+		[&]( const df3::cin::Cue &cue ) {
+			if ( c.silent || cue.sound.empty() ) {
+				return;
+			}
+			const int chan = ( cue.channel == df3::cin::CueChannel::Voice )
+				? static_cast<int>( CHAN_VOICE_GLOBAL )
+				: static_cast<int>( CHAN_AUTO );
+			const sfxHandle_t sfx = S_RegisterSound( cue.sound.c_str() );
+			if ( sfx ) {
+				S_StartLocalSound( sfx, chan );
+			}
+		},
+		[&]( const std::string &speaker, const std::string &text ) {
+			if ( text.empty() ) {
+				CL_RmlSetSubtitle( "", "", qfalse );
+				return;
+			}
+			if ( Cvar_VariableIntegerValue( "g_subtitles" ) == 0 ) {
+				return;
+			}
+			const char *resolvedText = SE_GetStringOrKey( text.c_str() );
+			const char *resolvedSpeaker = speaker.empty() ? "" : SE_GetStringOrKey( speaker.c_str() );
+			CL_RmlSetSubtitle( resolvedSpeaker, resolvedText, qtrue );
+		} );
+}
+
 static void RoQShutdown( void ) {
 	const char *s;
 
@@ -1426,10 +1521,12 @@ static void RoQShutdown( void ) {
 				S_CIN_StopSound( cinTable[currentHandle].hSFX );
 			}
 		}
+		CIN_TeardownTimelineAndStems( cinTable[currentHandle] );
 		return;
 	}
 
 	if (cinTable[currentHandle].status == FMV_IDLE) {
+		CIN_TeardownTimelineAndStems( cinTable[currentHandle] );
 		return;
 	}
 
@@ -1443,6 +1540,7 @@ static void RoQShutdown( void ) {
 			S_CIN_StopSound( cinTable[currentHandle].hSFX );
 		}
 	}
+	CIN_TeardownTimelineAndStems( cinTable[currentHandle] );
 
 	if (cinTable[currentHandle].alterGameState) {
 		cls.state = CA_DISCONNECTED;
@@ -1521,6 +1619,7 @@ static void CIN_ShutdownSource( int handle )
 		S_CIN_StopSound( c.hSFX );
 		c.hSFX = 0;
 	}
+	CIN_TeardownTimelineAndStems( c );
 	c.status = FMV_EOF;
 	if ( c.alterGameState ) {
 		cls.state = CA_DISCONNECTED;
@@ -1611,13 +1710,15 @@ e_status CIN_RunCinematic (int handle)
 		}
 		c.lastTime = thisTime;
 
-		const int64_t movieTimeUs = ( thisTime >= c.startTime ) ? ( thisTime - c.startTime ) : 0;
+		const int64_t movieTimeUs = CIN_ComputeMovieTimeUs( c, thisTime );
 		bool updated = false;
 		const df3::video::StepResult st = c.source->Step(
 			movieTimeUs,
-			c.silent ? nullptr : CIN_SourceAudioCallback,
+			( c.silent || c.decoupledAudio ) ? nullptr : CIN_SourceAudioCallback,
 			&c,
 			&updated );
+
+		CIN_AdvanceTimeline( c, movieTimeUs );
 
 		if ( updated ) {
 			df3::video::Frame frame = {};
@@ -1640,6 +1741,12 @@ e_status CIN_RunCinematic (int handle)
 				c.status = FMV_IDLE;
 			} else if ( c.looping && c.source->Reset() ) {
 				c.startTime = thisTime;
+				if ( c.timeline ) {
+					if ( c.timeline->HasActiveSubtitle() ) {
+						CL_RmlSetSubtitle( "", "", qfalse );
+					}
+					c.timeline->Reset();
+				}
 				c.status = FMV_PLAY;
 			} else {
 				CIN_ShutdownSource( handle );
@@ -1682,7 +1789,9 @@ e_status CIN_RunCinematic (int handle)
 	if (cinTable[currentHandle].shader && std::llabs(thisTime - cinTable[currentHandle].lastTime) > 100LL * DF3_USEC_PER_MSEC) {
 		cinTable[currentHandle].startTime += thisTime - cinTable[currentHandle].lastTime;
 	}
-	cinTable[currentHandle].tfps = (long)(((CIN_Now() - cinTable[currentHandle].startTime) * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
+	const int64_t roqTimeUs = CIN_ComputeMovieTimeUs( cinTable[currentHandle], thisTime );
+	cinTable[currentHandle].tfps = (long)((roqTimeUs * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
+	CIN_AdvanceTimeline( cinTable[currentHandle], roqTimeUs );
 
 	start = cinTable[currentHandle].startTime;
 	while( ( cinTable[currentHandle].tfps > cinTable[currentHandle].numQuads
@@ -1691,8 +1800,8 @@ e_status CIN_RunCinematic (int handle)
 	{
 		RoQInterrupt();
 		if (start != cinTable[currentHandle].startTime) {
-		  cinTable[currentHandle].tfps = (long)(((CIN_Now()
-							  - cinTable[currentHandle].startTime) * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
+		  const int64_t nextUs = CIN_ComputeMovieTimeUs( cinTable[currentHandle], CIN_Now() );
+		  cinTable[currentHandle].tfps = (long)((nextUs * (int64_t)cinTable[currentHandle].roqFPS) / DF3_USEC_PER_SEC);
 			start = cinTable[currentHandle].startTime;
 		}
 		// UI-84: CIN_holdFirst decodes and holds frame 0 (starfield backdrop)
@@ -1711,6 +1820,12 @@ e_status CIN_RunCinematic (int handle)
 
 	if (cinTable[currentHandle].status == FMV_EOF) {
 	  if (cinTable[currentHandle].looping) {
+		if ( cinTable[currentHandle].timeline ) {
+			if ( cinTable[currentHandle].timeline->HasActiveSubtitle() ) {
+				CL_RmlSetSubtitle( "", "", qfalse );
+			}
+			cinTable[currentHandle].timeline->Reset();
+		}
 		RoQReset();
 	  } else {
 		RoQShutdown();
@@ -1732,7 +1847,8 @@ CL_PlayCinematic
 
 ==================
 */
-int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBits, const char *psAudioFile /* = NULL */ )
+static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
+	int systemBits, const char *psAudioFile, const df3MovieDesc_t *movieDesc )
 {
 	unsigned short RoQID;
 	char	name[MAX_OSPATH];
@@ -1792,7 +1908,18 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	cinTable[currentHandle].playonwalls = 1;
 	cinTable[currentHandle].silent = (qboolean)((systemBits & CIN_silent) != 0);
 	cinTable[currentHandle].shader = (qboolean)((systemBits & CIN_shader) != 0);
-	if (psAudioFile)
+	cinTable[currentHandle].decoupledAudio = qfalse;
+	cinTable[currentHandle].timeline = nullptr;
+
+	// CIN-16: Load optional companion .dfscript timeline and resolve decoupled stems.
+	df3::cin::Timeline parsedTimeline;
+	const bool hasTimeline = CIN_LoadTimelineFile( name, movieDesc, parsedTimeline );
+	std::string stemMusic = ( movieDesc && movieDesc->audioMusic[0] ) ? movieDesc->audioMusic : parsedTimeline.audio.music;
+	std::string stemSfx   = ( movieDesc && movieDesc->audioSfx[0] )   ? movieDesc->audioSfx   : parsedTimeline.audio.sfx;
+	std::string stemVoice = ( movieDesc && movieDesc->audioVoice[0] ) ? movieDesc->audioVoice : parsedTimeline.audio.voice;
+	const bool hasDecoupledStems = !stemMusic.empty() || !stemSfx.empty() || !stemVoice.empty();
+
+	if (psAudioFile && !hasDecoupledStems)
 	{
 		cinTable[currentHandle].hSFX = S_RegisterSound(psAudioFile);
 	}
@@ -1864,11 +1991,20 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 			Con_Close();
 			if ( !cinTable[currentHandle].silent ) {
 				S_RawReset();
+				if ( hasDecoupledStems ) {
+					cinTable[currentHandle].decoupledAudio = S_CinAudioStart(
+						stemMusic.c_str(), stemSfx.c_str(), stemVoice.c_str() );
+				}
 			}
-			if ( cinTable[currentHandle].hSFX ) {
+			if ( hasTimeline && !parsedTimeline.cues.empty() ) {
+				cinTable[currentHandle].timeline = new df3::cin::TimelineRunner();
+				cinTable[currentHandle].timeline->Load( std::move( parsedTimeline ) );
+			}
+			if ( cinTable[currentHandle].hSFX && !cinTable[currentHandle].decoupledAudio ) {
 				S_StartLocalSound( cinTable[currentHandle].hSFX, CHAN_AUTO );
 			}
-			Com_DPrintf( "trFMV::play(), playing WebM %s (%ux%u)\n", name, info.width, info.height );
+			Com_DPrintf( "trFMV::play(), playing WebM %s (%ux%u, decoupled=%d)\n",
+				name, info.width, info.height, (int)cinTable[currentHandle].decoupledAudio );
 			return currentHandle;
 		}
 
@@ -1891,8 +2027,17 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 		Con_Close();
 
-		if ( !cinTable[currentHandle].silent )
+		if ( !cinTable[currentHandle].silent ) {
 			S_RawReset();
+			if ( hasDecoupledStems ) {
+				cinTable[currentHandle].decoupledAudio = S_CinAudioStart(
+					stemMusic.c_str(), stemSfx.c_str(), stemVoice.c_str() );
+			}
+		}
+		if ( hasTimeline && !parsedTimeline.cues.empty() ) {
+			cinTable[currentHandle].timeline = new df3::cin::TimelineRunner();
+			cinTable[currentHandle].timeline->Load( std::move( parsedTimeline ) );
+		}
 
 		return currentHandle;
 	}
@@ -1900,6 +2045,11 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 	RoQShutdown();
 	return -1;
+}
+
+int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBits, const char *psAudioFile /* = NULL */ )
+{
+	return CIN_PlayCinematicEx( arg, x, y, w, h, systemBits, psAudioFile, nullptr );
 }
 
 void CIN_SetExtents (int handle, int x, int y, int w, int h) {
@@ -2158,7 +2308,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		//
 		////////////////////////////////////////////////////////////////////
 
-		CL_handle = CIN_PlayCinematic( arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits, psAudioFile );
+		CL_handle = CIN_PlayCinematicEx( arg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, bits, psAudioFile, movie );
 		if (CL_handle >= 0)
 		{
 			do

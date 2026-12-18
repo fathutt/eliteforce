@@ -125,7 +125,7 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		s_selTraceLastItem = -1;
 	}
 	CL_RmlWheelResetOnLeave( wantHud );
-	if ( cls.state != CA_ACTIVE ) {
+	if ( cls.state != CA_ACTIVE && cls.state != CA_CINEMATIC ) {
 		if ( !rml_sub_text.empty() || !rml_sub_speaker.empty() ) {
 			rml_sub_speaker.clear();
 			rml_sub_text.clear();
