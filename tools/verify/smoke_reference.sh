@@ -32,7 +32,6 @@ GAME="$BUILD/src/game/df3game$ARCH.so"
 GOLDENS="$HERE/goldens"
 
 [ -f "$ENGINE" ] || { echo "FAIL: not built: $ENGINE" >&2; exit 2; }
-[ -f "$GAME" ]   || { echo "FAIL: not built: $GAME" >&2; exit 2; }
 
 WORK="$(mktemp -d "${DF3_SMOKE_RUN_ROOT:-${TMPDIR:-/tmp}}/df3-ref-XXXXXX")"
 XVFB_PID=""
@@ -57,7 +56,7 @@ cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
 cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
 python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
 cp "$ENGINE" "$RUN/"
-cp "$GAME" "$RUN/"
+if [ -f "$GAME" ]; then cp "$GAME" "$RUN/"; fi
 
 PAK="${DF3_SMOKE_PAK:-$BUILD/assets/shaders.pak}"
 if [ -f "$PAK" ]; then

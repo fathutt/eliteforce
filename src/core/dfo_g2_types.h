@@ -193,13 +193,9 @@ public:
 	virtual const std::vector<CGhoul2Info>& Get(int handle) const = 0;
 };
 
-#ifdef RENDERER
+// ARC-97: Engine, renderer, and game are linked into one binary, so all three
+// share TheGhoul2InfoArray() directly with a single ODR definition.
 IGhoul2InfoArray& TheGhoul2InfoArray();
-#elif defined(DF3_ENGINE)
-IGhoul2InfoArray& _TheGhoul2InfoArray();
-#else
-IGhoul2InfoArray& TheGameGhoul2InfoArray();
-#endif
 
 class CGhoul2Info_v
 {
@@ -207,13 +203,7 @@ class CGhoul2Info_v
 
 	IGhoul2InfoArray& InfoArray() const
 	{
-#ifdef RENDERER
 		return TheGhoul2InfoArray();
-#elif defined(DF3_ENGINE)
-		return _TheGhoul2InfoArray();
-#else
-		return TheGameGhoul2InfoArray();
-#endif
 	}
 
 	void Alloc()

@@ -284,11 +284,13 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/server/sv_game.cpp"
 		"${SrcDir}/server/sv_init.cpp"
 		"${SrcDir}/server/sv_main.cpp"
+		"${SrcDir}/server/sv_physics.cpp"
 		"${SrcDir}/server/sv_savegame.cpp"
 		"${SrcDir}/server/sv_snapshot.cpp"
 		"${SrcDir}/server/sv_world.cpp"
 		"${SrcDir}/server/exe_headers.h"
 		"${SrcDir}/server/server.h"
+		"${SrcDir}/server/sv_physics.h"
 		)
 	source_group("server" FILES ${EngineServerFiles})
 	set(EngineFiles ${EngineFiles} ${EngineServerFiles})
@@ -524,6 +526,10 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 
 		if(BuildRdVulkan)
 			target_link_libraries(${Engine} ${RDVulkanRenderer})
+		endif()
+
+		if(BuildGame)
+			target_link_libraries(${Engine} ${DF3Game})
 		endif()
 	endif(BuildEngine)
 

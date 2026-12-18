@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../audio/snd_public.h"
 #include "server.h"
+#include "sv_physics.h"
 
 #if !defined (MINIHEAP_H_INC)
 	#include "../core/MiniHeap.h"
@@ -295,6 +296,8 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 	Com_LoadPhase( "reading the collision tree" );
 	CM_LoadMap( va("maps/%s.bsp", server), qfalse, &checksum, qfalse );
+	DF3_Physics_SetMap( server,
+		eForceReload == eForceReload_BSP || eForceReload == eForceReload_ALL );
 
 	// set serverinfo visible name
 	Cvar_Set( "mapname", server );
@@ -510,6 +513,10 @@ void SV_Shutdown( const char *finalmsg ) {
 
 	// Ensure we free any memory used by the leaf cache.
 	CM_CleanLeafCache();
+
+	if ( !com_cl_running || !com_cl_running->integer ) {
+		DF3_Physics_Shutdown();
+	}
 
 	Cvar_Set( "sv_running", "0" );
 

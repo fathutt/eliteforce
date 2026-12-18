@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "cl_ragdoll.h"
+#include "server/sv_physics.h"
 #include "cl_players.h"
 #include "cl_loadout.h"
 #include "cl_options.h"
@@ -184,6 +185,9 @@ void CL_PrepareGameSwitch( qboolean hadGame ) {
 		cls.soundRegistered = qfalse;
 		cls.rendererStarted = qfalse;
 	}
+
+	CL_Ragdoll_Shutdown();
+	DF3_Physics_Shutdown();
 
 	if ( re.PurgeGameAssets ) {
 		re.PurgeGameAssets();
@@ -1217,6 +1221,7 @@ void CL_Shutdown( void ) {
 	CL_ShutdownUI();
 	CL_RmlShutdown();
 	CL_Disconnect();
+	DF3_Physics_Shutdown();
 
 	S_Shutdown();
 	CL_ShutdownRef(qfalse);

@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/common_headers.h"
 
 #include "cgame/cg_media.h"
+#include "cgame/cg_physics_debris.h"
 #include "cgame/cam_spline.h"
 #include "cgame/FxScheduler.h"
 #include "sim/wp_saber.h"
@@ -2041,6 +2042,11 @@ void CG_DrawActiveFrame( int64_t serverTime, stereoFrame_t stereoView ) {
 	if ( stereoView != STEREO_RIGHT ) {
 		cg.frametime = cg.time - cg.oldTime;
 		cg.oldTime = cg.time;
+		if ( !cg.hyperspace && cg.frametime > 0 ) {
+			// ARC-97: advance the single shared Jolt physics world once per frame
+			// before packet entities (ragdolls) and local entities (debris) read poses.
+			CG_PhysicsDebris_StepSharedPhysics( DF3_UsToSec( cg.frametime ) );
+		}
 	}
 	// Make sure the helper has the updated time
 	theFxHelper.AdjustTime( cg.frametime );

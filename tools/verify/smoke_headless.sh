@@ -829,7 +829,7 @@ fi
 
 cp "$ENGINE" "$RUN/"
 [ -n "$RENDERER" ] && cp "$RENDERER" "$RUN/"
-[ -f "$GAME" ] && cp "$GAME" "$RUN/"
+if [ -f "$GAME" ]; then cp "$GAME" "$RUN/"; fi
 
 if [ -n "$PAK" ]; then
     [ -f "$PAK" ] || { echo "no such shader pak: $PAK" >&2; exit 2; }

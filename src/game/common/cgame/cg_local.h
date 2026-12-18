@@ -659,7 +659,6 @@ extern	vmCvar_t		fx_debug;
 
 extern	vmCvar_t		cg_missionInfoCentered;
 extern	vmCvar_t		cg_missionInfoFlashTime;
-extern	vmCvar_t		cl_hud;	// the client's, read here only
 extern	vmCvar_t		cg_debugBB;
 
 extern	vmCvar_t		cg_turnAnims;

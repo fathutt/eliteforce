@@ -185,7 +185,9 @@ struct ActiveRagdoll {
 } // namespace
 
 struct RagdollSystem::Impl {
-	PhysicsWorld world;
+	std::unique_ptr<PhysicsWorld> ownedWorld;
+	PhysicsWorld* world = nullptr;
+	bool ownsWorld = false;
 	std::vector<ActiveRagdoll> ragdolls;
 	uint32_t maxRagdolls = 16;
 	uint32_t nextCollisionGroup = 1;
@@ -195,7 +197,9 @@ struct RagdollSystem::Impl {
 		if (idx >= ragdolls.size()) return;
 		ActiveRagdoll& r = ragdolls[idx];
 		if (r.ragdoll) {
-			r.ragdoll->RemoveFromPhysicsSystem();
+			if (world && world->IsInitialized()) {
+				r.ragdoll->RemoveFromPhysicsSystem();
+			}
 			r.ragdoll.reset();
 		}
 		r.settings = nullptr;
@@ -231,30 +235,55 @@ bool RagdollSystem::Init(uint32_t maxRagdolls) {
 	cfg.tempAllocatorBytes = 4u * 1024u * 1024u;
 	cfg.workerThreads = 0;
 	cfg.gravityZ = kDefaultGravityUnits;
-	return m_impl->world.Init(cfg);
+	auto w = std::make_unique<PhysicsWorld>();
+	if (!w->Init(cfg)) {
+		return false;
+	}
+	m_impl->ownedWorld = std::move(w);
+	m_impl->world = m_impl->ownedWorld.get();
+	m_impl->ownsWorld = true;
+	return true;
+}
+
+bool RagdollSystem::InitShared(PhysicsWorld& world, uint32_t maxRagdolls) {
+	Shutdown();
+	if (!world.IsInitialized()) {
+		return false;
+	}
+	m_impl->maxRagdolls = std::clamp<uint32_t>(maxRagdolls, 2u, 32u);
+	m_impl->nextCollisionGroup = 1;
+	m_impl->spawnSeq = 0;
+	m_impl->world = &world;
+	m_impl->ownsWorld = false;
+	return true;
 }
 
 void RagdollSystem::Shutdown() {
 	if (!m_impl) return;
 	ClearRagdolls();
-	m_impl->world.Shutdown();
+	if (m_impl->ownsWorld && m_impl->ownedWorld) {
+		m_impl->ownedWorld->Shutdown();
+	}
+	m_impl->ownedWorld.reset();
+	m_impl->world = nullptr;
+	m_impl->ownsWorld = false;
 }
 
 bool RagdollSystem::IsInitialized() const {
-	return m_impl && m_impl->world.IsInitialized();
+	return m_impl && m_impl->world != nullptr && m_impl->world->IsInitialized();
 }
 
 bool RagdollSystem::LoadLevelCollision(const std::vector<dfw::Model>& models,
                                        const dfw::CollisionData& collision,
                                        ColMeshLoadStats* outStats) {
 	if (!IsInitialized()) return false;
-	return LoadWorldCollision(m_impl->world, models, collision, outStats, 0.7f, 0.12f);
+	return LoadWorldCollision(*m_impl->world, models, collision, outStats, 0.7f, 0.12f);
 }
 
 bool RagdollSystem::LoadLevelColMeshes(const std::vector<dfw::ColMesh>& meshes,
                                        ColMeshLoadStats* outStats) {
 	if (!IsInitialized()) return false;
-	return LoadColMeshes(m_impl->world, meshes, outStats, 0.7f, 0.12f);
+	return LoadColMeshes(*m_impl->world, meshes, outStats, 0.7f, 0.12f);
 }
 
 bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
@@ -428,7 +457,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 	JPH::Ragdoll* rawRagdoll = settings->CreateRagdoll(
 		groupId,
 		static_cast<uint64_t>(desc.entityNum),
-		m_impl->world.InternalImpl()->physicsSystem.get());
+		m_impl->world->InternalImpl()->physicsSystem.get());
 	if (!rawRagdoll) {
 		return false;
 	}
@@ -461,7 +490,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 				}
 			}
 		}
-		JPH::BodyInterface& bi = m_impl->world.InternalImpl()->physicsSystem->GetBodyInterface();
+		JPH::BodyInterface& bi = m_impl->world->InternalImpl()->physicsSystem->GetBodyInterface();
 		const JPH::BodyID bid = rawRagdoll->GetBodyID(static_cast<int>(targetLimb));
 		if (bi.IsAdded(bid)) {
 			bi.SetLinearVelocity(bid, baseVelM + impVelM);
@@ -504,10 +533,10 @@ uint32_t RagdollSystem::ActiveCount() const {
 }
 
 void RagdollSystem::Step(float dtSeconds) {
-	if (!IsInitialized() || m_impl->ragdolls.empty() || dtSeconds <= 0.0f) {
+	if (!IsInitialized() || !m_impl->ownsWorld || m_impl->ragdolls.empty() || dtSeconds <= 0.0f) {
 		return;
 	}
-	m_impl->world.Step(dtSeconds);
+	m_impl->world->Step(dtSeconds);
 }
 
 bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
@@ -526,7 +555,7 @@ bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
 	}
 
 	const dfo_anim::Mat3x4 invEntWorld = InvertRigid3x4(EntityTransform3x4(entityOrigin, entityAxis));
-	const JPH::BodyInterface& bi = m_impl->world.InternalImpl()->physicsSystem->GetBodyInterface();
+	const JPH::BodyInterface& bi = m_impl->world->InternalImpl()->physicsSystem->GetBodyInterface();
 
 	std::vector<uint8_t> driven(boneCount, 0);
 	outModelWorld.resize(boneCount);

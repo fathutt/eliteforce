@@ -8,6 +8,8 @@
 void CG_PhysicsDebris_Init( const char *mapname );
 void CG_PhysicsDebris_Shutdown( void );
 void CG_PhysicsDebris_Reset( void );
+// ARC-97: Single per-frame step for the shared Jolt PhysicsWorld (debris + props + ragdolls).
+void CG_PhysicsDebris_StepSharedPhysics( float dtSeconds );
 void CG_PhysicsDebris_UpdateAndRender( void );
 
 void CG_PhysicsDebris_SpawnChunks( const vec3_t origin,

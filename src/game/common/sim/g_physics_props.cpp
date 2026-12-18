@@ -1,14 +1,12 @@
-// PHY-05: Opt-in decorative JoltPhysics props (single-owner invariant + g_physics cvar).
+// PHY-05 / ARC-97: Opt-in decorative JoltPhysics props on shared PhysicsWorld.
 
 #include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
-#include "asset/dfw.h"
+#include "server/sv_physics.h"
 #include "physics/prop_world.h"
 
-#include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <string>
 #include <vector>
 
 cvar_t *g_physics = nullptr;
@@ -16,65 +14,12 @@ cvar_t *g_physics = nullptr;
 namespace {
 
 df3::physics::PropWorld g_propWorld;
-std::string g_propMapName;
-bool g_propWorldCollisionLoaded = false;
-
-std::string ExtractMapStem( const char *mapname ) {
-	if ( !mapname || !mapname[0] ) {
-		return {};
-	}
-	std::string s( mapname );
-	std::replace( s.begin(), s.end(), '\\', '/' );
-	const size_t slash = s.find_last_of( '/' );
-	if ( slash != std::string::npos ) {
-		s = s.substr( slash + 1 );
-	}
-	const size_t dot = s.find_last_of( '.' );
-	if ( dot != std::string::npos ) {
-		s = s.substr( 0, dot );
-	}
-	return s;
-}
-
-bool TryLoadDfwCollision( const char *vfsPath ) {
-	fileHandle_t fh = 0;
-	const int len = gi.FS_FOpenFile( vfsPath, &fh, FS_READ );
-	if ( len <= 0 || !fh ) {
-		if ( fh ) {
-			gi.FS_FCloseFile( fh );
-		}
-		return false;
-	}
-	std::vector<uint8_t> buf( static_cast<size_t>( len ) );
-	const int got = gi.FS_Read( buf.data(), len, fh );
-	gi.FS_FCloseFile( fh );
-	if ( got != len ) {
-		return false;
-	}
-	std::vector<dfw::Model> models;
-	dfw::CollisionData coll;
-	std::string err;
-	if ( !dfw::ReadCollisionBytes( buf.data(), buf.size(), models, coll, err ) ) {
-		return false;
-	}
-	return g_propWorld.LoadLevelCollision( models, coll );
-}
 
 bool EnsurePropWorldReady() {
 	if ( !g_propWorld.IsInitialized() ) {
-		if ( !g_propWorld.Init( 256 ) ) {
+		df3::physics::PhysicsWorld *world = DF3_Physics_EnsureReady();
+		if ( !world || !g_propWorld.InitShared( *world, 256 ) ) {
 			return false;
-		}
-	}
-	if ( !g_propWorldCollisionLoaded && !g_propMapName.empty() ) {
-		g_propWorldCollisionLoaded = true;
-		const std::string stem = ExtractMapStem( g_propMapName.c_str() );
-		if ( !stem.empty() ) {
-			const std::string levelPath = "level/" + stem + ".dfw";
-			if ( !TryLoadDfwCollision( levelPath.c_str() ) ) {
-				const std::string mapPath = "maps/" + stem + ".dfw";
-				TryLoadDfwCollision( mapPath.c_str() );
-			}
 		}
 	}
 	return true;
@@ -115,14 +60,11 @@ bool RegisterEntityInPropWorld( gentity_t *ent ) {
 
 void G_PhysicsProps_Init( const char *mapname ) {
 	g_propWorld.Shutdown();
-	g_propWorldCollisionLoaded = false;
-	g_propMapName = mapname ? mapname : "";
+	DF3_Physics_SetMap( mapname );
 }
 
 void G_PhysicsProps_Shutdown( void ) {
 	g_propWorld.Shutdown();
-	g_propWorldCollisionLoaded = false;
-	g_propMapName.clear();
 }
 
 bool G_PhysicsProps_TryOptIn( gentity_t *ent ) {
@@ -186,11 +128,9 @@ void G_PhysicsProps_RunFrame( void ) {
 	}
 
 	const float dt = DF3_UsToSec( level.time - level.previousTime );
-	if ( dt <= 0.0f ) {
-		return;
+	if ( dt > 0.0f && DF3_Physics_ShouldServerStep() ) {
+		DF3_Physics_Step( dt );
 	}
-
-	g_propWorld.Step( dt );
 
 	const std::vector<uint32_t> active = g_propWorld.ActiveEntities();
 	for ( uint32_t entNum : active ) {

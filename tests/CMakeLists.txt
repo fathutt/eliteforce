@@ -941,6 +941,16 @@ df3_add_cxx_test(physics_ragdoll_test  ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
+df3_add_cxx_test(physics_unified_test  ASAN CXX_STD 20
+	SOURCES
+		physics_unified_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS df3physics
+)
 df3_add_cxx_test(dfls_test             ASAN CXX_STD 20
 	SOURCES
 		dfls_test.cpp

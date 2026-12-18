@@ -76,16 +76,11 @@ if tneg_pos < 0:
     raise SystemExit("FAIL: ben109_good.sav contains no GENT (TNEG) chunk")
 tneg_len = struct.unpack_from("<i", good_data, tneg_pos + 4)[0]
 
-# Chunk right after GENT payload + 4-byte checksum is GENT's first sub-chunk
-# (STRG = 'GRTS') read inside EvaluateFields(savefields_gEntity) before
-# ReadGEntities clears pEnt->ghoul2.
-next_chunk = tneg_pos + 8 + tneg_len + 4
-if good_data[next_chunk:next_chunk + 4] != b"GRTS":
-    raise SystemExit(
-        f"FAIL: expected STRG (GRTS) after GENT at {next_chunk}, got {good_data[next_chunk:next_chunk+4]!r}"
-    )
+# Truncate mid-GENT payload so read_chunk('GENT') / sg_import() throws ERR_DROP
+# while ReadGEntities' entLoadRollback ScopeGuard is active (SAV-14 inline format).
+mid_gent = tneg_pos + 8 + max(4, tneg_len // 2)
 with open(os.path.join(sav_dir, "ben109_corrupt_mid_eval.sav"), "wb") as f:
-    f.write(good_data[:next_chunk + 4])
+    f.write(good_data[:mid_gent])
 
 ghl2_pos = good_data.find(b"2LHG", tneg_pos)
 if ghl2_pos < 0:
@@ -184,7 +179,7 @@ required = [
     ("missing-map recovery", "BEN109_AFTER_MISSING_MAP"),
     ("corrupt-DFW ERR_DROP", "ERROR: CM_LoadMap: level/ben109_bad.dfw:"),
     ("post-map recovery", "BEN109_RECOVERED_MAP"),
-    ("corrupt-save mid-EvaluateFields ERR_DROP", "ERROR: SG: Chunk (STRG) declares more than the file holds"),
+    ("corrupt-save mid-GENT ERR_DROP", "ERROR: SG: Chunk (GENT) declares more than the file holds"),
     ("corrupt-save GHL2 ERR_DROP", "ERROR: SG: Chunk (GHL2) declares more than the file holds"),
     ("post-save recovery + clean reload", "BEN109_RECOVERED_SAVE"),
 ]
@@ -211,5 +206,5 @@ if fail:
     print("\n".join(log.splitlines()[-40:]))
     sys.exit(1)
 
-print("OK: ERR_DROP recovered cleanly from mid-tick, map-load (missing + bad BSP), and corrupt-save (STRG + GHL2)")
+print("OK: ERR_DROP recovered cleanly from mid-tick, map-load (missing + bad BSP), and corrupt-save (GENT + GHL2)")
 PY

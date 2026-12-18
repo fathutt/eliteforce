@@ -33,7 +33,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ui/rml/cl_rml.h"
 #include "vmachine.h"
 #include "core/stringed_ingame.h"
-#include "platform/sys/sys_loadlib.h"
 
 vm_t	cgvm;
 /*
@@ -59,28 +58,13 @@ extern qboolean R_inPVS( vec3_t p1, vec3_t p2 );
 
 intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args );
 
-qboolean CL_InitCGameVM( void *gameLibrary )
+extern "C" void QDECL dllEntry( intptr_t (QDECL *syscallptr)( const intptr_t *args ) );
+extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7 );
+
+qboolean CL_InitCGameVM( void )
 {
-	typedef intptr_t QDECL SyscallProc( const intptr_t * );
-	typedef void QDECL DllEntryProc( SyscallProc * );
-
-	DllEntryProc *dllEntry = (DllEntryProc *)Sys_LoadFunction( gameLibrary, "dllEntry" );
-
-	// NOTE: arm64 mac has a different calling convention for fixed parameters vs. variadic parameters.
-	//       As the cgame entryPoints (vmMain) in jk2 and jka use fixed arg0 to arg7 we can't use "..." around here or we end up with undefined behavior.
-	//       See: https://developer.apple.com/documentation/apple-silicon/addressing-architectural-differences-in-your-macos-code
-	cgvm.entryPoint = (intptr_t (*)(int,intptr_t,intptr_t,intptr_t,intptr_t,intptr_t,intptr_t,intptr_t,intptr_t))Sys_LoadFunction( gameLibrary, "vmMain" );
-
-	if ( !cgvm.entryPoint || !dllEntry ) {
-		const char *gamename = "df3game";
-
-		Com_Printf( "CL_InitCGameVM: client game entry point not found in %s" ARCH_STRING DLL_EXT ": %s\n",
-					gamename, Sys_LibraryError() );
-		return qfalse;
-	}
-
+	cgvm.entryPoint = vmMain;
 	dllEntry( CL_CgameSystemCalls );
-
 	return qtrue;
 }
 

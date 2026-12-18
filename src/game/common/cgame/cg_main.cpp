@@ -142,7 +142,7 @@ This is the only way control passes into the cgame module.
 This must be the very first function compiled into the .q3vm file
 ================
 */
-extern "C" Q_EXPORT intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7  ) {
+extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7  ) {
 	switch ( command ) {
 	case CG_INIT:
 		CG_Init( arg0 );
@@ -347,7 +347,6 @@ vmCvar_t	fx_debug;
 vmCvar_t	fx_oneFrameTrails;
 
 vmCvar_t	cg_missionInfoFlashTime;
-vmCvar_t	cl_hud;
 
 vmCvar_t	cg_neverHearThatDumbBeepingSoundAgain;
 
@@ -530,7 +529,6 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_legsTurnSlack, "cg_legsTurnSlack", "45", CVAR_ARCHIVE },
 	{ &cg_legsTurnSpeed, "cg_legsTurnSpeed", "360", CVAR_ARCHIVE },
 	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
-	{ &cl_hud, "cl_hud", "0", 0  },
 
 	{ &cg_VariantSoundCap, "cg_VariantSoundCap", "0", 0 },
 	{ &cg_turnAnims, "cg_turnAnims", "1", 0 },

@@ -70,9 +70,28 @@ bool PropWorld::Init(uint32_t maxProps) {
 	cfg.workerThreads = 0;
 	cfg.gravityZ = kDefaultGravityUnits;
 
-	if (!m_world.Init(cfg)) {
+	auto world = std::make_unique<PhysicsWorld>();
+	if (!world->Init(cfg)) {
 		return false;
 	}
+	m_ownedWorld = std::move(world);
+	m_world = m_ownedWorld.get();
+	m_ownsWorld = true;
+	m_bodyByEntity.assign(kMaxEntityIndex, kInvalidBodyId);
+	m_activeEntities.clear();
+	m_activeEntities.reserve(m_maxProps);
+	return true;
+}
+
+bool PropWorld::InitShared(PhysicsWorld& world, uint32_t maxProps) {
+	Shutdown();
+	if (!world.IsInitialized()) {
+		return false;
+	}
+	m_maxProps = std::clamp<uint32_t>(maxProps, 16u, 1024u);
+	m_rngState = 0x50726F70u;
+	m_world = &world;
+	m_ownsWorld = false;
 	m_bodyByEntity.assign(kMaxEntityIndex, kInvalidBodyId);
 	m_activeEntities.clear();
 	m_activeEntities.reserve(m_maxProps);
@@ -80,26 +99,32 @@ bool PropWorld::Init(uint32_t maxProps) {
 }
 
 void PropWorld::Shutdown() {
+	ClearProps();
 	m_activeEntities.clear();
 	m_bodyByEntity.clear();
-	m_world.Shutdown();
+	if (m_ownsWorld && m_ownedWorld) {
+		m_ownedWorld->Shutdown();
+	}
+	m_ownedWorld.reset();
+	m_world = nullptr;
+	m_ownsWorld = false;
 }
 
 bool PropWorld::LoadLevelCollision(const std::vector<dfw::Model>& models,
                                    const dfw::CollisionData& collision,
                                    ColMeshLoadStats* outStats) {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return false;
 	}
-	return LoadWorldCollision(m_world, models, collision, outStats, 0.65f, 0.2f);
+	return LoadWorldCollision(*m_world, models, collision, outStats, 0.65f, 0.2f);
 }
 
 bool PropWorld::LoadLevelColMeshes(const std::vector<dfw::ColMesh>& meshes,
                                    ColMeshLoadStats* outStats) {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return false;
 	}
-	return LoadColMeshes(m_world, meshes, outStats, 0.65f, 0.2f);
+	return LoadColMeshes(*m_world, meshes, outStats, 0.65f, 0.2f);
 }
 
 uint32_t PropWorld::NextRand() {
@@ -117,7 +142,7 @@ float PropWorld::RandRange(float lo, float hi) {
 }
 
 bool PropWorld::RegisterProp(const PropDesc& desc) {
-	if (!m_world.IsInitialized() || desc.entityNum >= kMaxEntityIndex) {
+	if (!IsInitialized() || desc.entityNum >= kMaxEntityIndex) {
 		return false;
 	}
 	if (m_bodyByEntity[desc.entityNum] != kInvalidBodyId) {
@@ -143,7 +168,7 @@ bool PropWorld::RegisterProp(const PropDesc& desc) {
 		std::max(desc.halfExtents[1], 2.0f),
 		std::max(desc.halfExtents[2], 2.0f),
 	};
-	const BodyId id = m_world.CreateDynamicBox(half, bdesc);
+	const BodyId id = m_world->CreateDynamicBox(half, bdesc);
 	if (id == kInvalidBodyId) {
 		return false;
 	}
@@ -153,14 +178,14 @@ bool PropWorld::RegisterProp(const PropDesc& desc) {
 }
 
 void PropWorld::UnregisterProp(uint32_t entityNum) {
-	if (!m_world.IsInitialized() || entityNum >= kMaxEntityIndex) {
+	if (!IsInitialized() || entityNum >= kMaxEntityIndex) {
 		return;
 	}
 	const BodyId id = m_bodyByEntity[entityNum];
 	if (id == kInvalidBodyId) {
 		return;
 	}
-	m_world.DestroyBody(id);
+	m_world->DestroyBody(id);
 	m_bodyByEntity[entityNum] = kInvalidBodyId;
 	auto it = std::find(m_activeEntities.begin(), m_activeEntities.end(), entityNum);
 	if (it != m_activeEntities.end()) {
@@ -170,10 +195,13 @@ void PropWorld::UnregisterProp(uint32_t entityNum) {
 }
 
 void PropWorld::ClearProps() {
-	if (!m_world.IsInitialized()) {
-		return;
+	if (IsInitialized()) {
+		for (uint32_t entNum : m_activeEntities) {
+			if (entNum < m_bodyByEntity.size() && m_bodyByEntity[entNum] != kInvalidBodyId) {
+				m_world->DestroyBody(m_bodyByEntity[entNum]);
+			}
+		}
 	}
-	m_world.ClearDynamicBodies();
 	std::fill(m_bodyByEntity.begin(), m_bodyByEntity.end(), kInvalidBodyId);
 	m_activeEntities.clear();
 }
@@ -191,7 +219,7 @@ uint32_t PropWorld::ApplyForcePushPull(const float casterOrigin[3],
                                        float coneCosMin,
                                        float pushSpeed,
                                        bool isPull) {
-	if (!m_world.IsInitialized() || m_activeEntities.empty() || radius <= 1.0f) {
+	if (!IsInitialized() || m_activeEntities.empty() || radius <= 1.0f) {
 		return 0;
 	}
 	float fwd[3] = {forwardDir[0], forwardDir[1], forwardDir[2]};
@@ -205,7 +233,7 @@ uint32_t PropWorld::ApplyForcePushPull(const float casterOrigin[3],
 	for (uint32_t entNum : m_activeEntities) {
 		const BodyId id = m_bodyByEntity[entNum];
 		BodyState st{};
-		if (!m_world.GetBodyState(id, st)) {
+		if (!m_world->GetBodyState(id, st)) {
 			continue;
 		}
 		float rel[3] = {
@@ -236,22 +264,22 @@ uint32_t PropWorld::ApplyForcePushPull(const float casterOrigin[3],
 			RandRange(-6.0f, 6.0f),
 			RandRange(-6.0f, 6.0f),
 		};
-		m_world.ApplyVelocityChange(id, deltaV);
-		m_world.ApplyAngularVelocityChange(id, spin);
+		m_world->ApplyVelocityChange(id, deltaV);
+		m_world->ApplyAngularVelocityChange(id, spin);
 		++affected;
 	}
 	return affected;
 }
 
 uint32_t PropWorld::ApplyExplosion(const float origin[3], float radius, float strength) {
-	if (!m_world.IsInitialized() || m_activeEntities.empty() || radius <= 1.0f || strength <= 0.0f) {
+	if (!IsInitialized() || m_activeEntities.empty() || radius <= 1.0f || strength <= 0.0f) {
 		return 0;
 	}
 	uint32_t affected = 0;
 	for (uint32_t entNum : m_activeEntities) {
 		const BodyId id = m_bodyByEntity[entNum];
 		BodyState st{};
-		if (!m_world.GetBodyState(id, st)) {
+		if (!m_world->GetBodyState(id, st)) {
 			continue;
 		}
 		float rel[3] = {
@@ -281,26 +309,26 @@ uint32_t PropWorld::ApplyExplosion(const float origin[3], float radius, float st
 			RandRange(-10.0f, 10.0f) * falloff,
 			RandRange(-10.0f, 10.0f) * falloff,
 		};
-		m_world.ApplyVelocityChange(id, deltaV);
-		m_world.ApplyAngularVelocityChange(id, spin);
+		m_world->ApplyVelocityChange(id, deltaV);
+		m_world->ApplyAngularVelocityChange(id, spin);
 		++affected;
 	}
 	return affected;
 }
 
 void PropWorld::Step(float dtSeconds) {
-	if (!m_world.IsInitialized() || m_activeEntities.empty() || dtSeconds <= 0.0f) {
+	if (!m_ownsWorld || !IsInitialized() || m_activeEntities.empty() || dtSeconds <= 0.0f) {
 		return;
 	}
-	m_world.Step(dtSeconds);
+	m_world->Step(dtSeconds);
 }
 
 bool PropWorld::ReadPose(uint32_t entityNum, PropPose& outPose) const {
-	if (!IsOwned(entityNum)) {
+	if (!IsInitialized() || !IsOwned(entityNum)) {
 		return false;
 	}
 	BodyState st{};
-	if (!m_world.GetBodyState(m_bodyByEntity[entityNum], st)) {
+	if (!m_world->GetBodyState(m_bodyByEntity[entityNum], st)) {
 		return false;
 	}
 	outPose.entityNum = entityNum;

@@ -50,7 +50,7 @@ cp "$HERE/fixtures/game/fonts/"* "$RUN/assets/fonts/"
 cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
 python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
 cp "$ENGINE" "$RUN/"
-[ -f "$GAME" ] && cp "$GAME" "$RUN/"
+if [ -f "$GAME" ]; then cp "$GAME" "$RUN/"; fi
 
 PAK="${DF3_SMOKE_PAK:-$BUILD/assets/shaders.pak}"
 if [ -f "$PAK" ]; then

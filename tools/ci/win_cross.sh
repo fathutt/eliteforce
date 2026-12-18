@@ -79,7 +79,7 @@ fi
 # A build that produces no binaries is a build that decided there was nothing to
 # do, and it should not report success.
 missing=0
-for want in df3.x86_64.exe df3gamex86_64.dll; do
+for want in df3.x86_64.exe; do
     if [ ! -f "$BUILD/$want" ]; then
         echo "  built nothing called $want"
         missing=1

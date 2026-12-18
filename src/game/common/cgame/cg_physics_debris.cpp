@@ -1,16 +1,15 @@
-// PHY-12 / MIG-11: Client-side JoltPhysics 3D debris & glass shard renderer
-// using procedural faceted 3D .dfo shapes and FX-17 GPU-instanced particles.
+// PHY-12 / MIG-11 / ARC-97: Client-side JoltPhysics 3D debris & glass shard renderer
+// on the shared engine PhysicsWorld, with procedural .dfo shapes & FX-17 instanced particles.
 
 #include "cgame/common_headers.h"
 #include "cgame/cg_physics_debris.h"
 #include "cgame/cg_media.h"
-#include "asset/dfw.h"
+#include "server/sv_physics.h"
 #include "physics/debris_pool.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <string>
 #include <vector>
 
 namespace {
@@ -76,48 +75,6 @@ void EnsureDebrisMedia() {
 		g_media.shaderGlint = g_media.shaderSpark;
 	}
 	g_media.registered = true;
-}
-
-std::string ExtractMapStem( const char *mapname ) {
-	if ( !mapname || !mapname[0] ) {
-		return {};
-	}
-	std::string s( mapname );
-	std::replace( s.begin(), s.end(), '\\', '/' );
-	const size_t slash = s.find_last_of( '/' );
-	if ( slash != std::string::npos ) {
-		s = s.substr( slash + 1 );
-	}
-	const size_t dot = s.find_last_of( '.' );
-	if ( dot != std::string::npos ) {
-		s = s.substr( 0, dot );
-	}
-	return s;
-}
-
-bool TryLoadDfwCollisionFromVfs( const char *vfsPath ) {
-	fileHandle_t fh = 0;
-	const int len = cgi_FS_FOpenFile( vfsPath, &fh, FS_READ );
-	if ( len <= 0 || !fh ) {
-		if ( fh ) {
-			cgi_FS_FCloseFile( fh );
-		}
-		return false;
-	}
-	std::vector<uint8_t> buf( static_cast<size_t>( len ) );
-	const int got = cgi_FS_Read( buf.data(), len, fh );
-	cgi_FS_FCloseFile( fh );
-	if ( got != len ) {
-		return false;
-	}
-
-	std::vector<dfw::Model> models;
-	dfw::CollisionData coll;
-	std::string err;
-	if ( !dfw::ReadCollisionBytes( buf.data(), buf.size(), models, coll, err ) ) {
-		return false;
-	}
-	return g_pool.LoadLevelCollision( models, coll );
 }
 
 DebrisKind KindFromMaterial( material_t mat ) {
@@ -328,19 +285,12 @@ void CG_PhysicsDebris_Init( const char *mapname ) {
 	g_media = DebrisMedia{};
 	g_lastBounceSoundTime = 0;
 
-	if ( !g_pool.Init( 256, 1024 ) ) {
+	DF3_Physics_SetMap( mapname );
+	df3::physics::PhysicsWorld *world = DF3_Physics_EnsureReady();
+	if ( !world || !g_pool.InitShared( *world, 256, 1024 ) ) {
 		return;
 	}
 	EnsureDebrisMedia();
-
-	const std::string stem = ExtractMapStem( mapname );
-	if ( !stem.empty() ) {
-		const std::string levelPath = "level/" + stem + ".dfw";
-		if ( !TryLoadDfwCollisionFromVfs( levelPath.c_str() ) ) {
-			const std::string mapPath = "maps/" + stem + ".dfw";
-			TryLoadDfwCollisionFromVfs( mapPath.c_str() );
-		}
-	}
 }
 
 void CG_PhysicsDebris_Shutdown( void ) {
@@ -424,17 +374,26 @@ void CG_PhysicsDebris_SpawnGlassShatter( const vec3_t verts[4],
 	g_pool.SpawnGlassShatter( v, normal, dmgPt, dmgDir, dmgRadius );
 }
 
+void CG_PhysicsDebris_StepSharedPhysics( float dtSeconds ) {
+	if ( dtSeconds <= 0.0f ) {
+		return;
+	}
+	const float dt = std::min( dtSeconds, 0.05f );
+	if ( g_pool.IsInitialized() ) {
+		g_pool.PreStep( dt );
+	}
+	const bool stepped = DF3_Physics_Step( dt );
+	if ( g_pool.IsInitialized() ) {
+		g_pool.PostStep( dt, stepped ? dt : 0.0f, &g_bounces );
+		PlayBounceSounds();
+	}
+}
+
 void CG_PhysicsDebris_UpdateAndRender( void ) {
 	if ( !g_pool.IsInitialized() ) {
 		return;
 	}
 	EnsureDebrisMedia();
-
-	const float dt = DF3_UsToSec( cg.frametime );
-	if ( dt > 0.0f ) {
-		g_pool.Step( dt, &g_bounces );
-		PlayBounceSounds();
-	}
 
 	// Render physical 3D debris pieces & 3D glass shards.
 	const auto& pieces = g_pool.Pieces();

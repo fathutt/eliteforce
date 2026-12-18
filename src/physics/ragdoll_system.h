@@ -33,6 +33,8 @@ public:
 	RagdollSystem& operator=(const RagdollSystem&) = delete;
 
 	bool Init(uint32_t maxRagdolls = 16);
+	// Attach to an externally owned shared PhysicsWorld (caller manages world lifetime & Step).
+	bool InitShared(PhysicsWorld& world, uint32_t maxRagdolls = 16);
 	void Shutdown();
 	bool IsInitialized() const;
 

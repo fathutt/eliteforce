@@ -9,8 +9,8 @@ if(NOT InOpenJK)
 	message(FATAL_ERROR "Use the top-level cmake script!")
 endif(NOT InOpenJK)
 
-# Unified single game library for all DF3 games (ARC-83).
-set(DF3GameDefines ${SharedDefines} "DF3_GAME_MODULE")
+# Unified single static game library linked directly into df3 (ARC-83, ARC-97).
+set(DF3GameDefines ${SharedDefines})
 
 set(DF3GameIncludeDirectories
 	${SrcDir}
@@ -30,33 +30,24 @@ set(DF3GameFiles
 	${GameSharedGameHeaders}
 	${GameSharedGameFiles}
 	)
+# animtable.cpp is compiled directly into Engine (EngineCGameFiles) while kept in
+# GameSharedCGameFiles for check_sources.py / check_game_shared.py symmetry.
+list(REMOVE_ITEM DF3GameFiles "${GameCommonDir}/cgame/animtable.cpp")
 
 set(DF3GameCommonFiles
-	"${SrcDir}/asset/dfw.cpp"
-	"${SrcDir}/core/campaign.cpp"
 	"${SrcDir}/core/campaign.h"
 	"${SrcDir}/core/tri_coll_test.cpp"
 	"${SrcDir}/core/sstring.h"
 	"${SrcDir}/core/tags.h"
-	"${SrcDir}/core/q_shared.cpp"
 	"${SrcDir}/core/q_shared.h"
 	"${SrcDir}/core/i_saved_game.h"
 	"${SrcDir}/core/saved_game_class_archivers.h"
 	"${SrcDir}/core/saved_game_helper.h"
 	"${SrcDir}/core/saved_game_helper_fwd.h"
 	"${SrcDir}/core/scope_guard.h"
-	${SharedCommonFiles}
 	)
 source_group("common" FILES ${DF3GameCommonFiles})
 set(DF3GameFiles ${DF3GameFiles} ${DF3GameCommonFiles})
-
-set(DF3GameCommonSafeFiles
-	${SharedCommonSafeFiles}
-	"${SrcDir}/core/safe/files.h"
-	"${SrcDir}/core/safe/files.cpp"
-	)
-source_group("common/safe" FILES ${DF3GameCommonSafeFiles})
-set(DF3GameFiles ${DF3GameFiles} ${DF3GameCommonSafeFiles})
 
 set(DF3GameRatlFiles
 	"${SrcDir}/core/ratl/ratl.cpp"
@@ -106,44 +97,13 @@ set(DF3GameClientFiles
 source_group("client" FILES ${DF3GameClientFiles})
 set(DF3GameFiles ${DF3GameFiles} ${DF3GameClientFiles})
 
-if(WIN32)
-	set(DF3GameWin32Files
-		"${CMAKE_SOURCE_DIR}/packaging/windows/game.rc")
-	source_group("win32" FILES ${DF3GameWin32Files})
-	set(DF3GameFiles ${DF3GameFiles} ${DF3GameWin32Files})
-endif(WIN32)
-
-add_library(${DF3Game} SHARED ${DF3GameFiles})
+add_library(${DF3Game} STATIC ${DF3GameFiles})
 # DET-04: client game uses its own PRNG stream so rendering/FX never perturb simulation.
 set_property(SOURCE ${GameSharedCGameFiles}
 	APPEND PROPERTY COMPILE_DEFINITIONS "Q_irand=CG_irand" "Q_flrand=CG_flrand")
 df3_legacy_string_literals(${DF3Game})
-df3_no_undefined_symbols(${DF3Game})
 
 set_property(TARGET ${DF3Game} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK_VISIBILITY_FLAGS})
-
-if(NOT MSVC)
-	set_target_properties(${DF3Game} PROPERTIES PREFIX "")
-endif()
-
-if(WIN32)
-	install(TARGETS ${DF3Game}
-		RUNTIME
-		DESTINATION "${JAInstallDir}"
-		COMPONENT ${JAClientComponent})
-else(WIN32)
-	if(MakeApplicationBundles AND BuildEngine)
-		install(TARGETS ${DF3Game}
-			LIBRARY
-			DESTINATION "${JAInstallDir}/${Engine}.app/Contents/MacOS"
-			COMPONENT ${JAClientComponent})
-	else()
-		install(TARGETS ${DF3Game}
-			LIBRARY
-			DESTINATION "${JAInstallDir}"
-			COMPONENT ${JAClientComponent})
-	endif()
-endif()
 
 set_target_properties(${DF3Game} PROPERTIES COMPILE_DEFINITIONS "${DF3GameDefines}")
 set_target_properties(${DF3Game} PROPERTIES INCLUDE_DIRECTORIES "${DF3GameIncludeDirectories}")
@@ -152,11 +112,3 @@ target_link_libraries(${DF3Game} dffx df3physics)
 if(DF3GameLibraries)
 	target_link_libraries(${DF3Game} ${DF3GameLibraries})
 endif(DF3GameLibraries)
-
-if(NOT MSVC)
-	if(APPLE)
-		target_link_options(${DF3Game} PRIVATE "-Wl,-undefined,error")
-	else()
-		target_link_options(${DF3Game} PRIVATE "-Wl,--no-undefined")
-	endif()
-endif()

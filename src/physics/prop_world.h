@@ -44,8 +44,10 @@ public:
 	PropWorld& operator=(const PropWorld&) = delete;
 
 	bool Init(uint32_t maxProps = 256);
+	// Attach to an externally owned shared PhysicsWorld (caller manages world lifetime & Step).
+	bool InitShared(PhysicsWorld& world, uint32_t maxProps = 256);
 	void Shutdown();
-	bool IsInitialized() const { return m_world.IsInitialized(); }
+	bool IsInitialized() const { return m_world != nullptr && m_world->IsInitialized(); }
 
 	bool LoadLevelCollision(const std::vector<dfw::Model>& models,
 	                        const dfw::CollisionData& collision,
@@ -79,7 +81,9 @@ private:
 	uint32_t NextRand();
 	float RandRange(float lo, float hi);
 
-	PhysicsWorld m_world;
+	std::unique_ptr<PhysicsWorld> m_ownedWorld;
+	PhysicsWorld* m_world = nullptr;
+	bool m_ownsWorld = false;
 	std::vector<BodyId> m_bodyByEntity; // size kMaxEntityIndex
 	std::vector<uint32_t> m_activeEntities;
 	uint32_t m_maxProps = 256;

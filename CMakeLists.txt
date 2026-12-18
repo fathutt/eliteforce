@@ -445,20 +445,6 @@ set(GameSharedCGameHeaders
 set(GameSharedGameFiles
 	"${GameCommonDir}/sim/AnimalNPC.cpp"
 	"${GameCommonDir}/sim/bg_vehicleLoad.cpp"
-	"${SrcDir}/core/dfscript.h"
-	"${SrcDir}/core/dfscript.cpp"
-	"${SrcDir}/core/saber_catalog.h"
-	"${SrcDir}/core/saber_catalog.cpp"
-	"${SrcDir}/core/dfscript_code.h"
-	"${SrcDir}/core/dfscript_code.cpp"
-	"${SrcDir}/asset/dfo.h"
-	"${SrcDir}/asset/dfo.cpp"
-	"${SrcDir}/asset/dfo_df3.h"
-	"${SrcDir}/asset/dfo_df3.cpp"
-	"${SrcDir}/asset/dfo_anim.h"
-	"${SrcDir}/asset/dfo_anim.cpp"
-	"${SrcDir}/asset/dfnav.h"
-	"${SrcDir}/asset/dfnav.cpp"
 	"${GameCommonDir}/sim/g_nav_detour.h"
 	"${GameCommonDir}/sim/g_nav_detour.cpp"
 	"${GameCommonDir}/sim/g_nav.h"
@@ -1309,11 +1295,11 @@ target_include_directories(dffx PUBLIC "${SrcDir}")
 target_compile_features(dffx PUBLIC cxx_std_20)
 set_target_properties(dffx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-# Add projects
-add_subdirectory(${SrcDir})
+# Add projects (ARC-97: BuildGame is a static library linked into Engine)
 if(BuildGame)
 	add_subdirectory("${GameDir}")
 endif()
+add_subdirectory(${SrcDir})
 
 
 if(BuildSymbolServer)

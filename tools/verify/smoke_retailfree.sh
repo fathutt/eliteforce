@@ -40,7 +40,6 @@ GAME="$BUILD/src/game/df3game$ARCH.so"
 CONVERT="$BUILD/df3convert"
 
 [ -f "$ENGINE" ] || { echo "FAIL: not built: $ENGINE" >&2; exit 2; }
-[ -f "$GAME" ]   || { echo "FAIL: not built: $GAME" >&2; exit 2; }
 if [ "$MODE" = "fixture" ]; then
     [ -f "$CONVERT" ] || { echo "FAIL: not built: $CONVERT" >&2; exit 2; }
 fi
@@ -71,7 +70,7 @@ else
 fi
 python3 "$ROOT/tools/package/manifest.py" "$RUN/assets" >/dev/null
 cp "$ENGINE" "$RUN/"
-cp "$GAME" "$RUN/"
+if [ -f "$GAME" ]; then cp "$GAME" "$RUN/"; fi
 
 SOUND_WAV="$RUN/sound.wav"
 printf '[general]\ndrivers = wave\n[wave]\nfile = %s\n' "$SOUND_WAV" > "$RUN/alsoft.conf"
@@ -341,8 +340,8 @@ CFG
         exit 1
     fi
 
-    assert_log "0 files in pk3 files" "expected 0 pk3 files" "$LOG"
-    assert_log "paths[[:space:]]+0 pack\(s\)" "expected 0 pack(s) in file reads" "$LOG"
+    forbid_log "\.pk3" "expected 0 .pk3 retail packs" "$LOG"
+    assert_log "paths[[:space:]]+[01] pack\(s\)" "expected at most embedded assets.zip pack in file reads" "$LOG"
     assert_log "CM_LoadMap: loaded level/df3_rf\.dfw" "expected CM_LoadMap to load level/df3_rf.dfw" "$LOG"
     assert_log "R_LoadWorldMap: loaded level/df3_rf\.dfw" "expected R_LoadWorldMap to load level/df3_rf.dfw" "$LOG"
     assert_log "Nav: loaded level/df3_rf\.dfnav \([1-9][0-9]* tiles, [1-9][0-9]* polys\)" "expected Recast .dfnav load" "$LOG"
@@ -458,8 +457,8 @@ if [ "$RC" -ne 0 ]; then
     exit 1
 fi
 
-assert_log "0 files in pk3 files" "expected 0 pk3 files on yavin1b" "$LOG"
-assert_log "paths[[:space:]]+0 pack\(s\)" "expected 0 pack(s) on yavin1b" "$LOG"
+forbid_log "\.pk3" "expected 0 .pk3 retail packs on yavin1b" "$LOG"
+assert_log "paths[[:space:]]+[01] pack\(s\)" "expected at most embedded assets.zip pack on yavin1b" "$LOG"
 assert_log "CM_LoadMap: loaded level/yavin1b\.dfw" "expected yavin1b.dfw in CM_LoadMap" "$LOG"
 assert_log "R_LoadWorldMap: loaded level/yavin1b\.dfw" "expected yavin1b.dfw in R_LoadWorldMap" "$LOG"
 assert_log "Nav: loaded level/yavin1b\.dfnav \([1-9][0-9]* tiles, [1-9][0-9]* polys\)" "expected yavin1b.dfnav load" "$LOG"

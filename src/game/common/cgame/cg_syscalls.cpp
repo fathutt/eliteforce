@@ -50,7 +50,7 @@ namespace {
 	}
 }
 
-extern "C" Q_EXPORT void QDECL dllEntry( intptr_t (QDECL *syscallptr)( const intptr_t *args ) ) {
+extern "C" void QDECL dllEntry( intptr_t (QDECL *syscallptr)( const intptr_t *args ) ) {
 	Q_syscallRaw = syscallptr;
 	CG_PreInit();
 }

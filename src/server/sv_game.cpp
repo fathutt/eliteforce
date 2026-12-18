@@ -46,10 +46,8 @@ Ghoul2 Insert Start
 Ghoul2 Insert End
 */
 
-static void *gameLibrary;
-static GetGameAPIProc *loadedGetGameAPI;
-static char loadedGameName[32];
-static cvar_t *sv_keepGameDll;
+// ARC-97: df3game is linked statically into the engine; call GetGameAPI directly.
+extern "C" game_export_t * QDECL GetGameAPI( game_import_t *import );
 
 //prototypes
 extern void Com_WriteCam ( const char *text );
@@ -385,16 +383,8 @@ Called when either the entire server is being killed, or
 it is changing to a different game directory.
 ===============
 */
-static void SV_UnloadGameLibrary( void ) {
-	if ( gameLibrary ) {
-		Sys_UnloadDll( gameLibrary );
-		gameLibrary = nullptr;
-	}
-	loadedGetGameAPI = nullptr;
-	loadedGameName[0] = '\0';
-}
-
 void SV_ShutdownGameProgs (qboolean shutdownCin) {
+	(void)shutdownCin;
 	if (ge) {
 		ge->Shutdown ();
 
@@ -403,17 +393,6 @@ void SV_ShutdownGameProgs (qboolean shutdownCin) {
 
 		ge = nullptr;
 		cgvm.entryPoint = nullptr;
-	}
-
-	// ARC-85: keep the game library resident across map loads by default
-	// (sv_keepGameDll=1) so Game_ResetLevelState() is the sole reset
-	// mechanism on both Linux (where STB_GNU_UNIQUE already pins jagame
-	// against dlclose) and Windows. Always unload on full SV_Shutdown
-	// (shutdownCin == qfalse) or when sv_keepGameDll is 0.
-	const bool keepResident = (shutdownCin == qtrue)
-		&& (!sv_keepGameDll || sv_keepGameDll->integer != 0);
-	if ( !keepResident ) {
-		SV_UnloadGameLibrary();
 	}
 }
 
@@ -992,42 +971,23 @@ void SV_InitGameProgs (void) {
 	import.SetTransitionState = SV_SetPlayerTransitionBlob;
 	import.GetTransitionState = SV_GetPlayerTransitionBlob;
 
-	// Unified gamecode module (ARC-83).
-	const char *gamename = "df3game";
-
-	sv_keepGameDll = Cvar_Get( "sv_keepGameDll", "1", CVAR_TEMP );
-
-	if ( gameLibrary && strcmp( loadedGameName, gamename ) != 0 ) {
-		SV_UnloadGameLibrary();
-	}
-
-	if ( !gameLibrary ) {
-		gameLibrary = Sys_LoadGameDll( gamename, &loadedGetGameAPI );
-		if ( !gameLibrary )
-			Com_Error( ERR_DROP, "Failed to load %s library", gamename );
-		Q_strncpyz( loadedGameName, gamename, sizeof( loadedGameName ) );
-	}
-
-	GetGameAPIProc *GetGameAPI = loadedGetGameAPI;
-	ge = (game_export_t *)GetGameAPI( &import );
-	if (!ge)
+	// Unified gamecode statically linked into the engine (ARC-83, ARC-97).
+	ge = GetGameAPI( &import );
+	if ( !ge )
 	{
-		SV_UnloadGameLibrary();
-		Com_Error( ERR_DROP, "Failed to load %s library", gamename );
+		Com_Error( ERR_DROP, "Failed to initialize game module" );
 	}
 
-	if (ge->apiversion != GAME_API_VERSION)
+	if ( ge->apiversion != GAME_API_VERSION )
 	{
 		int apiVersion = ge->apiversion;
-		SV_UnloadGameLibrary();
-		Com_Error (ERR_DROP, "game is version %i, not %i", apiVersion, GAME_API_VERSION);
+		Com_Error( ERR_DROP, "game is version %i, not %i", apiVersion, GAME_API_VERSION );
 	}
 
-	//hook up the client while we're here
-	if ( !CL_InitCGameVM( gameLibrary ) )
+	// Hook up the client while we're here.
+	if ( !CL_InitCGameVM() )
 	{
-		SV_UnloadGameLibrary();
-		Com_Error ( ERR_DROP, "Failed to load client game functions" );
+		Com_Error( ERR_DROP, "Failed to initialize client game functions" );
 	}
 
 	sv.entityParsePoint = CM_EntityString();

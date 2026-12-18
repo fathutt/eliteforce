@@ -110,8 +110,10 @@ public:
 	DebrisPool& operator=(const DebrisPool&) = delete;
 
 	bool Init(uint32_t maxPieces = 256, uint32_t maxParticles = 1024);
+	// Attach to an externally owned shared PhysicsWorld (caller manages world lifetime & Step).
+	bool InitShared(PhysicsWorld& world, uint32_t maxPieces = 256, uint32_t maxParticles = 1024);
 	void Shutdown();
-	bool IsInitialized() const { return m_world.IsInitialized(); }
+	bool IsInitialized() const { return m_world != nullptr && m_world->IsInitialized(); }
 
 	// Clear active pieces & particles without discarding static level collision.
 	void ClearDynamic();
@@ -158,14 +160,23 @@ public:
 	                       const float dmgDir[3],
 	                       float dmgRadius);
 
+	// Split step for shared PhysicsWorld mode: PreStep activates delayed shards and snapshots
+	// velocities before PhysicsWorld::Step(); PostStep reads back transforms, detects bounces,
+	// cools glowing embers, fades expired pieces, and advances secondary FX particles.
+	bool PreStep(float dtSeconds);
+	void PostStep(float dtSeconds,
+	              float physicsStepDt,
+	              std::vector<DebrisBounceEvent>* outBounces = nullptr);
+
+	// Convenience single-call step (steps internal world when owned; no-ops world step when shared).
 	void Step(float dtSeconds, std::vector<DebrisBounceEvent>* outBounces = nullptr);
 
 	const std::vector<DebrisPiece>& Pieces() const { return m_pieces; }
 	const std::vector<DebrisParticle>& Particles() const { return m_particles; }
 	uint32_t ActivePieceCount() const;
 	uint32_t ActiveParticleCount() const { return static_cast<uint32_t>(m_particles.size()); }
-	bool HasLevelCollision() const { return m_world.GetStats().staticBodies > 0; }
-	PhysicsWorld& World() { return m_world; }
+	bool HasLevelCollision() const { return IsInitialized() && m_world->GetStats().staticBodies > 0; }
+	PhysicsWorld& World() { return *m_world; }
 
 private:
 	uint32_t NextRand();
@@ -178,7 +189,9 @@ private:
 	void PushParticle(const DebrisParticle& pt);
 	void EmitBounceEffects(const DebrisPiece& p, float impactSpeed);
 
-	PhysicsWorld m_world;
+	std::unique_ptr<PhysicsWorld> m_ownedWorld;
+	PhysicsWorld* m_world = nullptr;
+	bool m_ownsWorld = false;
 	std::vector<DebrisPiece> m_pieces;
 	std::vector<DebrisParticle> m_particles;
 	uint32_t m_maxPieces = 256;

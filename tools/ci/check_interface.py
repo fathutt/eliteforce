@@ -92,7 +92,7 @@ from pathlib import Path
 # Up by 77 lines for src/engine/api/hud.h (UI-97): pure POD hudState_t pull
 # contract replacing the 6 STAT_HUD_* hacks in playerState_t::stats[] and the
 # cgame->server "selcursor" command round-trip, unblocking UI-68/72/22/19/94.
-CEILING = 959
+CEILING = 957
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")

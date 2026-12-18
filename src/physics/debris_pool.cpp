@@ -148,9 +148,29 @@ bool DebrisPool::Init(uint32_t maxPieces, uint32_t maxParticles) {
 	cfg.workerThreads = 0; // Single-threaded deterministic cosmetic sim
 	cfg.gravityZ = kDefaultGravityUnits;
 
-	if (!m_world.Init(cfg)) {
+	auto world = std::make_unique<PhysicsWorld>();
+	if (!world->Init(cfg)) {
 		return false;
 	}
+	m_ownedWorld = std::move(world);
+	m_world = m_ownedWorld.get();
+	m_ownsWorld = true;
+	m_pieces.assign(m_maxPieces, DebrisPiece{});
+	m_particles.clear();
+	m_particles.reserve(m_maxParticles);
+	return true;
+}
+
+bool DebrisPool::InitShared(PhysicsWorld& world, uint32_t maxPieces, uint32_t maxParticles) {
+	Shutdown();
+	if (!world.IsInitialized()) {
+		return false;
+	}
+	m_maxPieces = std::clamp<uint32_t>(maxPieces, 16u, 1024u);
+	m_maxParticles = std::clamp<uint32_t>(maxParticles, 64u, 4096u);
+	m_rngState = 0xDF30BEEFu;
+	m_world = &world;
+	m_ownsWorld = false;
 	m_pieces.assign(m_maxPieces, DebrisPiece{});
 	m_particles.clear();
 	m_particles.reserve(m_maxParticles);
@@ -158,18 +178,28 @@ bool DebrisPool::Init(uint32_t maxPieces, uint32_t maxParticles) {
 }
 
 void DebrisPool::Shutdown() {
+	if (IsInitialized()) {
+		for (uint32_t i = 0; i < m_pieces.size(); ++i) {
+			DestroySlot(i);
+		}
+	}
 	m_pieces.clear();
 	m_particles.clear();
-	m_world.Shutdown();
+	if (m_ownsWorld && m_ownedWorld) {
+		m_ownedWorld->Shutdown();
+	}
+	m_ownedWorld.reset();
+	m_world = nullptr;
+	m_ownsWorld = false;
 }
 
 void DebrisPool::ClearDynamic() {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return;
 	}
-	m_world.ClearDynamicBodies();
-	for (DebrisPiece& p : m_pieces) {
-		p = DebrisPiece{};
+	for (uint32_t i = 0; i < m_pieces.size(); ++i) {
+		DestroySlot(i);
+		m_pieces[i] = DebrisPiece{};
 	}
 	m_particles.clear();
 }
@@ -177,18 +207,18 @@ void DebrisPool::ClearDynamic() {
 bool DebrisPool::LoadLevelCollision(const std::vector<dfw::Model>& models,
                                     const dfw::CollisionData& collision,
                                     ColMeshLoadStats* outStats) {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return false;
 	}
-	return LoadWorldCollision(m_world, models, collision, outStats, 0.65f, 0.25f);
+	return LoadWorldCollision(*m_world, models, collision, outStats, 0.65f, 0.25f);
 }
 
 bool DebrisPool::LoadLevelColMeshes(const std::vector<dfw::ColMesh>& meshes,
                                     ColMeshLoadStats* outStats) {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return false;
 	}
-	return LoadColMeshes(m_world, meshes, outStats, 0.65f, 0.25f);
+	return LoadColMeshes(*m_world, meshes, outStats, 0.65f, 0.25f);
 }
 
 uint32_t DebrisPool::NextRand() {
@@ -230,7 +260,9 @@ uint32_t DebrisPool::AllocateSlot() {
 void DebrisPool::DestroySlot(uint32_t idx) {
 	DebrisPiece& p = m_pieces[idx];
 	if (p.body != kInvalidBodyId) {
-		m_world.DestroyBody(p.body);
+		if (IsInitialized()) {
+			m_world->DestroyBody(p.body);
+		}
 		p.body = kInvalidBodyId;
 	}
 	p.active = false;
@@ -264,7 +296,7 @@ void DebrisPool::ActivatePieceBody(DebrisPiece& p) {
 			 sx, -sy * 0.6f,  sz,
 			 0.0f, sy,        sz,
 		};
-		p.body = m_world.CreateDynamicConvexHull(pts, 6, desc);
+		p.body = m_world->CreateDynamicConvexHull(pts, 6, desc);
 	} else if (p.shape == DebrisShape::RockChunk) {
 		// Faceted 3D rock octo-hull matching builtin/debris/rock.
 		const float pts[8 * 3] = {
@@ -277,10 +309,10 @@ void DebrisPool::ActivatePieceBody(DebrisPiece& p) {
 			 0.6f * sx, -0.6f * sy,  0.5f * sz,
 			-0.6f * sx,  0.5f * sy, -0.5f * sz,
 		};
-		p.body = m_world.CreateDynamicConvexHull(pts, 8, desc);
+		p.body = m_world->CreateDynamicConvexHull(pts, 8, desc);
 	} else {
 		const float half[3] = {sx, sy, sz};
-		p.body = m_world.CreateDynamicBox(half, desc);
+		p.body = m_world->CreateDynamicBox(half, desc);
 	}
 
 	std::memcpy(p.linearVelocity, p.pendingLinearVel, sizeof(p.linearVelocity));
@@ -289,7 +321,7 @@ void DebrisPool::ActivatePieceBody(DebrisPiece& p) {
 }
 
 bool DebrisPool::SpawnPiece(const DebrisSpawnDesc& desc) {
-	if (!m_world.IsInitialized() || m_pieces.empty()) {
+	if (!IsInitialized() || m_pieces.empty()) {
 		return false;
 	}
 	const uint32_t slot = AllocateSlot();
@@ -345,7 +377,7 @@ void DebrisPool::SpawnBreakableChunks(const float origin[3],
                                       int32_t customModel,
                                       int32_t materialTag,
                                       const float tintRGBA[4]) {
-	if (!m_world.IsInitialized() || count <= 0) {
+	if (!IsInitialized() || count <= 0) {
 		return;
 	}
 	const int clampedCount = std::min(count, 48);
@@ -489,7 +521,7 @@ void DebrisPool::SpawnExplosionBurst(const float origin[3],
                                      bool hotEmbers,
                                      int pieceCount,
                                      int32_t materialTag) {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return;
 	}
 	float nrm[3] = {0.0f, 0.0f, 1.0f};
@@ -625,7 +657,7 @@ void DebrisPool::SpawnGlassShatter(const float verts[4][3],
                                    const float dmgPt[3],
                                    const float dmgDir[3],
                                    float dmgRadius) {
-	if (!m_world.IsInitialized()) {
+	if (!IsInitialized()) {
 		return;
 	}
 
@@ -873,12 +905,9 @@ void DebrisPool::EmitBounceEffects(const DebrisPiece& p, float impactSpeed) {
 	}
 }
 
-void DebrisPool::Step(float dtSeconds, std::vector<DebrisBounceEvent>* outBounces) {
-	if (outBounces) {
-		outBounces->clear();
-	}
-	if (!m_world.IsInitialized() || dtSeconds <= 0.0f) {
-		return;
+bool DebrisPool::PreStep(float dtSeconds) {
+	if (!IsInitialized() || dtSeconds <= 0.0f) {
+		return false;
 	}
 	const float dt = std::min(dtSeconds, 0.05f);
 
@@ -905,11 +934,19 @@ void DebrisPool::Step(float dtSeconds, std::vector<DebrisBounceEvent>* outBounce
 			anyActiveBodies = true;
 		}
 	}
+	return anyActiveBodies;
+}
 
-	// 2. Advance Jolt physics only when at least one dynamic body exists.
-	if (anyActiveBodies) {
-		m_world.Step(dt);
+void DebrisPool::PostStep(float dtSeconds,
+                          float physicsStepDt,
+                          std::vector<DebrisBounceEvent>* outBounces) {
+	if (outBounces) {
+		outBounces->clear();
 	}
+	if (!IsInitialized() || dtSeconds <= 0.0f) {
+		return;
+	}
+	const float dt = std::min(dtSeconds, 0.05f);
 
 	// 3. Read back transforms, detect impacts, emit hot trails, and fade expired pieces.
 	for (uint32_t i = 0; i < m_pieces.size(); ++i) {
@@ -925,26 +962,28 @@ void DebrisPool::Step(float dtSeconds, std::vector<DebrisBounceEvent>* outBounce
 
 		if (p.bodySpawned) {
 			BodyState st{};
-			if (m_world.GetBodyState(p.body, st)) {
+			if (m_world->GetBodyState(p.body, st)) {
 				std::memcpy(p.position, st.position, sizeof(p.position));
 				std::memcpy(p.rotationXYZW, st.rotationXYZW, sizeof(p.rotationXYZW));
 				std::memcpy(p.linearVelocity, st.linearVelocity, sizeof(p.linearVelocity));
 
 				// Detect collision impulse by comparing velocity jump against pure gravity change.
-				const float dvx = p.linearVelocity[0] - p.prevVelocity[0];
-				const float dvy = p.linearVelocity[1] - p.prevVelocity[1];
-				const float dvz = (p.linearVelocity[2] - p.prevVelocity[2]) - (kDefaultGravityUnits * dt);
-				const float deltaV = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
-				if (deltaV > 85.0f && p.bounceCount < 4) {
-					++p.bounceCount;
-					EmitBounceEffects(p, deltaV);
-					if (outBounces) {
-						DebrisBounceEvent ev{};
-						std::memcpy(ev.position, p.position, sizeof(ev.position));
-						ev.impactSpeed = deltaV;
-						ev.kind = p.kind;
-						ev.materialTag = p.materialTag;
-						outBounces->push_back(ev);
+				if (physicsStepDt > 0.0f && st.active) {
+					const float dvx = p.linearVelocity[0] - p.prevVelocity[0];
+					const float dvy = p.linearVelocity[1] - p.prevVelocity[1];
+					const float dvz = (p.linearVelocity[2] - p.prevVelocity[2]) - (kDefaultGravityUnits * physicsStepDt);
+					const float deltaV = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
+					if (deltaV > 85.0f && p.bounceCount < 4) {
+						++p.bounceCount;
+						EmitBounceEffects(p, deltaV);
+						if (outBounces) {
+							DebrisBounceEvent ev{};
+							std::memcpy(ev.position, p.position, sizeof(ev.position));
+							ev.impactSpeed = deltaV;
+							ev.kind = p.kind;
+							ev.materialTag = p.materialTag;
+							outBounces->push_back(ev);
+						}
 					}
 				}
 			}
@@ -1027,6 +1066,23 @@ void DebrisPool::Step(float dtSeconds, std::vector<DebrisBounceEvent>* outBounce
 		pt.rotationRad += pt.spinRadPerSec * dt;
 		++i;
 	}
+}
+
+void DebrisPool::Step(float dtSeconds, std::vector<DebrisBounceEvent>* outBounces) {
+	if (outBounces) {
+		outBounces->clear();
+	}
+	if (!IsInitialized() || dtSeconds <= 0.0f) {
+		return;
+	}
+	const float dt = std::min(dtSeconds, 0.05f);
+	const bool anyActiveBodies = PreStep(dt);
+	float steppedDt = 0.0f;
+	if (m_ownsWorld && anyActiveBodies) {
+		m_world->Step(dt);
+		steppedDt = dt;
+	}
+	PostStep(dt, steppedDt, outBounces);
 }
 
 uint32_t DebrisPool::ActivePieceCount() const {
