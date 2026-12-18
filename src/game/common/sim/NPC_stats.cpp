@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_stats.cpp
 #include "sim/dfscript_tables.h"
+#include "sim/npc_parm_parser.h"
 #include "sim/b_local.h"
 #include "sim/b_public.h"
 #include "sim/anims.h"
@@ -2009,352 +2010,10 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 	//===MODEL PROPERTIES===========================================================
-			// custom color
+			// custom color (AI-06: palette table in npc_parm_parser.h)
 			if ( !Q_stricmp( token, "customRGBA" ) )
 			{
-
-				if ( !Q_stricmp( value, "random") )
-				{
-					ri->customRGBA[0]=Q_irand(0,255);
-					ri->customRGBA[1]=Q_irand(0,255);
-					ri->customRGBA[2]=Q_irand(0,255);
-					ri->customRGBA[3]=255;
-				}
-				else if ( !Q_stricmp( value, "random1") )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,5))
-					{
-					default:
-					case 0:
-						ri->customRGBA[0]=127;
-						ri->customRGBA[1]=153;
-						ri->customRGBA[2]=255;
-						break;
-					case 1:
-						ri->customRGBA[0]=177;
-						ri->customRGBA[1]=29;
-						ri->customRGBA[2]=13;
-						break;
-					case 2:
-						ri->customRGBA[0]=47;
-						ri->customRGBA[1]=90;
-						ri->customRGBA[2]=40;
-						break;
-					case 3:
-						ri->customRGBA[0]=181;
-						ri->customRGBA[1]=207;
-						ri->customRGBA[2]=255;
-						break;
-					case 4:
-						ri->customRGBA[0]=138;
-						ri->customRGBA[1]=83;
-						ri->customRGBA[2]=0;
-						break;
-					case 5:
-						ri->customRGBA[0]=254;
-						ri->customRGBA[1]=199;
-						ri->customRGBA[2]=14;
-						break;
-					}
-				}
-				else if ( !Q_stricmp( value, "jedi_hf" ) )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,7))
-					{
-					default:
-					case 0://red1
-						ri->customRGBA[0]=165;
-						ri->customRGBA[1]=48;
-						ri->customRGBA[2]=21;
-						break;
-					case 1://yellow1
-						ri->customRGBA[0]=254;
-						ri->customRGBA[1]=230;
-						ri->customRGBA[2]=132;
-						break;
-					case 2://bluegray
-						ri->customRGBA[0]=181;
-						ri->customRGBA[1]=207;
-						ri->customRGBA[2]=255;
-						break;
-					case 3://pink
-						ri->customRGBA[0]=233;
-						ri->customRGBA[1]=183;
-						ri->customRGBA[2]=208;
-						break;
-					case 4://lt blue
-						ri->customRGBA[0]=161;
-						ri->customRGBA[1]=226;
-						ri->customRGBA[2]=240;
-						break;
-					case 5://blue
-						ri->customRGBA[0]=101;
-						ri->customRGBA[1]=159;
-						ri->customRGBA[2]=255;
-						break;
-					case 6://orange
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=157;
-						ri->customRGBA[2]=114;
-						break;
-					case 7://violet
-						ri->customRGBA[0]=216;
-						ri->customRGBA[1]=160;
-						ri->customRGBA[2]=255;
-						break;
-					}
-				}
-				else if ( !Q_stricmp( value, "jedi_hm" ) )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,7))
-					{
-					default:
-					case 0://yellow
-						ri->customRGBA[0]=252;
-						ri->customRGBA[1]=243;
-						ri->customRGBA[2]=180;
-						break;
-					case 1://blue
-						ri->customRGBA[0]=69;
-						ri->customRGBA[1]=109;
-						ri->customRGBA[2]=255;
-						break;
-					case 2://gold
-						ri->customRGBA[0]=254;
-						ri->customRGBA[1]=197;
-						ri->customRGBA[2]=73;
-						break;
-					case 3://orange
-						ri->customRGBA[0]=178;
-						ri->customRGBA[1]=78;
-						ri->customRGBA[2]=18;
-						break;
-					case 4://bluegreen
-						ri->customRGBA[0]=112;
-						ri->customRGBA[1]=153;
-						ri->customRGBA[2]=161;
-						break;
-					case 5://blue2
-						ri->customRGBA[0]=123;
-						ri->customRGBA[1]=182;
-						ri->customRGBA[2]=255;
-						break;
-					case 6://green2
-						ri->customRGBA[0]=0;
-						ri->customRGBA[1]=88;
-						ri->customRGBA[2]=105;
-						break;
-					case 7://violet
-						ri->customRGBA[0]=138;
-						ri->customRGBA[1]=0;
-						ri->customRGBA[2]=0;
-						break;
-					}
-				}
-				else if ( !Q_stricmp( value, "jedi_kdm" ) )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,8))
-					{
-					default:
-					case 0://blue
-						ri->customRGBA[0]=85;
-						ri->customRGBA[1]=120;
-						ri->customRGBA[2]=255;
-						break;
-					case 1://violet
-						ri->customRGBA[0]=173;
-						ri->customRGBA[1]=142;
-						ri->customRGBA[2]=219;
-						break;
-					case 2://brown1
-						ri->customRGBA[0]=254;
-						ri->customRGBA[1]=197;
-						ri->customRGBA[2]=73;
-						break;
-					case 3://orange
-						ri->customRGBA[0]=138;
-						ri->customRGBA[1]=83;
-						ri->customRGBA[2]=0;
-						break;
-					case 4://gold
-						ri->customRGBA[0]=254;
-						ri->customRGBA[1]=199;
-						ri->customRGBA[2]=14;
-						break;
-					case 5://blue2
-						ri->customRGBA[0]=68;
-						ri->customRGBA[1]=194;
-						ri->customRGBA[2]=217;
-						break;
-					case 6://red1
-						ri->customRGBA[0]=170;
-						ri->customRGBA[1]=3;
-						ri->customRGBA[2]=30;
-						break;
-					case 7://yellow1
-						ri->customRGBA[0]=225;
-						ri->customRGBA[1]=226;
-						ri->customRGBA[2]=144;
-						break;
-					case 8://violet2
-						ri->customRGBA[0]=167;
-						ri->customRGBA[1]=202;
-						ri->customRGBA[2]=255;
-						break;
-					}
-				}
-				else if ( !Q_stricmp( value, "jedi_rm" ) )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,8))
-					{
-					default:
-					case 0://blue
-						ri->customRGBA[0]=127;
-						ri->customRGBA[1]=153;
-						ri->customRGBA[2]=255;
-						break;
-					case 1://green1
-						ri->customRGBA[0]=208;
-						ri->customRGBA[1]=249;
-						ri->customRGBA[2]=85;
-						break;
-					case 2://blue2
-						ri->customRGBA[0]=181;
-						ri->customRGBA[1]=207;
-						ri->customRGBA[2]=255;
-						break;
-					case 3://gold
-						ri->customRGBA[0]=138;
-						ri->customRGBA[1]=83;
-						ri->customRGBA[2]=0;
-						break;
-					case 4://gold
-						ri->customRGBA[0]=224;
-						ri->customRGBA[1]=171;
-						ri->customRGBA[2]=44;
-						break;
-					case 5://green2
-						ri->customRGBA[0]=49;
-						ri->customRGBA[1]=155;
-						ri->customRGBA[2]=131;
-						break;
-					case 6://red1
-						ri->customRGBA[0]=163;
-						ri->customRGBA[1]=79;
-						ri->customRGBA[2]=17;
-						break;
-					case 7://violet2
-						ri->customRGBA[0]=148;
-						ri->customRGBA[1]=104;
-						ri->customRGBA[2]=228;
-						break;
-					case 8://green3
-						ri->customRGBA[0]=138;
-						ri->customRGBA[1]=136;
-						ri->customRGBA[2]=0;
-						break;
-					}
-				}
-				else if ( !Q_stricmp( value, "jedi_tf" ) )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,5))
-					{
-					default:
-					case 0://green1
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=235;
-						ri->customRGBA[2]=100;
-						break;
-					case 1://blue1
-						ri->customRGBA[0]=62;
-						ri->customRGBA[1]=155;
-						ri->customRGBA[2]=255;
-						break;
-					case 2://red1
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=110;
-						ri->customRGBA[2]=120;
-						break;
-					case 3://purple
-						ri->customRGBA[0]=180;
-						ri->customRGBA[1]=150;
-						ri->customRGBA[2]=255;
-						break;
-					case 4://flesh
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=200;
-						ri->customRGBA[2]=212;
-						break;
-					case 5://base
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=255;
-						ri->customRGBA[2]=255;
-						break;
-					}
-				}
-				else if ( !Q_stricmp( value, "jedi_zf" ) )
-				{
-					ri->customRGBA[3]=255;
-					switch (Q_irand(0,7))
-					{
-					default:
-					case 0://red1
-						ri->customRGBA[0]=204;
-						ri->customRGBA[1]=19;
-						ri->customRGBA[2]=21;
-						break;
-					case 1://orange1
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=107;
-						ri->customRGBA[2]=40;
-						break;
-					case 2://pink1
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=148;
-						ri->customRGBA[2]=155;
-						break;
-					case 3://gold
-						ri->customRGBA[0]=255;
-						ri->customRGBA[1]=164;
-						ri->customRGBA[2]=59;
-						break;
-					case 4://violet1
-						ri->customRGBA[0]=216;
-						ri->customRGBA[1]=160;
-						ri->customRGBA[2]=255;
-						break;
-					case 5://blue1
-						ri->customRGBA[0]=101;
-						ri->customRGBA[1]=159;
-						ri->customRGBA[2]=255;
-						break;
-					case 6://blue2
-						ri->customRGBA[0]=161;
-						ri->customRGBA[1]=226;
-						ri->customRGBA[2]=240;
-						break;
-					case 7://blue3
-						ri->customRGBA[0]=37;
-						ri->customRGBA[1]=155;
-						ri->customRGBA[2]=181;
-						break;
-					}
-				}
-				else
-				{
-					int c0 = 0, c1 = 0, c2 = 0, c3 = 255;
-					const int got = sscanf( value, "%d %d %d %d", &c0, &c1, &c2, &c3 );
-					if ( got >= 1 ) ri->customRGBA[0] = c0;
-					if ( got >= 2 ) ri->customRGBA[1] = c1;
-					if ( got >= 3 ) ri->customRGBA[2] = c2;
-					if ( got >= 4 ) ri->customRGBA[3] = c3;
-				}
+				df3_npc_parm::ParseCustomRgba( value, ri->customRGBA, []( int lo, int hi ) -> int { return Q_irand( lo, hi ); } );
 				continue;
 			}
 
@@ -2450,353 +2109,132 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-			//headYawRangeLeft
-			if ( !Q_stricmp( token, "headYawRangeLeft" ) )
+			// Head/torso angle clamp ranges (AI-06: declarative field table)
 			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
+				struct RenderIntField { const char *key; int *dst; };
+				const RenderIntField kRenderFields[] = {
+					{ "headYawRangeLeft",    &ri->headYawRangeLeft },
+					{ "headYawRangeRight",   &ri->headYawRangeRight },
+					{ "headPitchRangeUp",    &ri->headPitchRangeUp },
+					{ "headPitchRangeDown",  &ri->headPitchRangeDown },
+					{ "torsoYawRangeLeft",   &ri->torsoYawRangeLeft },
+					{ "torsoYawRangeRight",  &ri->torsoYawRangeRight },
+					{ "torsoPitchRangeUp",   &ri->torsoPitchRangeUp },
+					{ "torsoPitchRangeDown", &ri->torsoPitchRangeDown },
+				};
+				bool matched = false;
+				for ( const RenderIntField &rf : kRenderFields )
 				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
+					if ( !Q_stricmp( token, rf.key ) )
+					{
+						matched = true;
+						if ( NPC_ParseIntValue( value, n ) )
+						{
+							if ( n < 0 )
+								gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
+							else
+								*rf.dst = n;
+						}
+						break;
+					}
 				}
-				ri->headYawRangeLeft = n;
-				continue;
+				if ( matched ) continue;
 			}
 
-			//headYawRangeRight
-			if ( !Q_stricmp( token, "headYawRangeRight" ) )
+			// Model scale (uniform or per-axis, AI-06)
 			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
+				struct ScaleField { const char *key; int axis; };
+				static constexpr ScaleField kScaleFields[] = {
+					{ "scale", -1 }, { "scaleX", 0 }, { "scaleY", 1 }, { "scaleZ", 2 },
+				};
+				bool matched = false;
+				for ( const ScaleField &sf : kScaleFields )
 				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
+					if ( !Q_stricmp( token, sf.key ) )
+					{
+						matched = true;
+						if ( NPC_ParseIntValue( value, n ) )
+						{
+							if ( n < 0 )
+								gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
+							else if ( n != 100 )
+							{
+								const float s = n / 100.0f;
+								if ( sf.axis < 0 ) NPC->s.modelScale[0] = NPC->s.modelScale[1] = NPC->s.modelScale[2] = s;
+								else NPC->s.modelScale[sf.axis] = s;
+							}
+						}
+						break;
+					}
 				}
-				ri->headYawRangeRight = n;
-				continue;
-			}
-
-			//headPitchRangeUp
-			if ( !Q_stricmp( token, "headPitchRangeUp" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				ri->headPitchRangeUp = n;
-				continue;
-			}
-
-			//headPitchRangeDown
-			if ( !Q_stricmp( token, "headPitchRangeDown" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				ri->headPitchRangeDown = n;
-				continue;
-			}
-
-			//torsoYawRangeLeft
-			if ( !Q_stricmp( token, "torsoYawRangeLeft" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				ri->torsoYawRangeLeft = n;
-				continue;
-			}
-
-			//torsoYawRangeRight
-			if ( !Q_stricmp( token, "torsoYawRangeRight" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				ri->torsoYawRangeRight = n;
-				continue;
-			}
-
-			//torsoPitchRangeUp
-			if ( !Q_stricmp( token, "torsoPitchRangeUp" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				ri->torsoPitchRangeUp = n;
-				continue;
-			}
-
-			//torsoPitchRangeDown
-			if ( !Q_stricmp( token, "torsoPitchRangeDown" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				ri->torsoPitchRangeDown = n;
-				continue;
-			}
-
-			// Uniform XYZ scale
-			if ( !Q_stricmp( token, "scale" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if (n != 100)
-				{
-					NPC->s.modelScale[0] = NPC->s.modelScale[1] = NPC->s.modelScale[2] = n/100.0f;
-				}
-				continue;
-			}
-
-			//X scale
-			if ( !Q_stricmp( token, "scaleX" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if (n != 100)
-				{
-					NPC->s.modelScale[0] = n/100.0f;
-				}
-				continue;
-			}
-
-			//Y scale
-			if ( !Q_stricmp( token, "scaleY" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if (n != 100)
-				{
-					NPC->s.modelScale[1] = n/100.0f;
-				}
-				continue;
-			}
-
-			//Z scale
-			if ( !Q_stricmp( token, "scaleZ" ) )
-			{
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if (n != 100)
-				{
-					NPC->s.modelScale[2] = n/100.0f;
-				}
-				continue;
+				if ( matched ) continue;
 			}
 
 	//===AI STATS=====================================================================
 			if ( !parsingPlayer )
 			{
-				// aggression
-				if ( !Q_stricmp( token, "aggression" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 5 ) {
-						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->aggression = n;
-					}
-					continue;
-				}
-
-				// aim
-				if ( !Q_stricmp( token, "aim" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 5 ) {
-						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->aim = n;
-					}
-					continue;
-				}
-
-				// earshot
-				if ( !Q_stricmp( token, "earshot" ) ) {
-					if ( !NPC_ParseFloatValue( value, f ) ) continue;
-					if ( f < 0.0f )
-					{
-						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->earshot = f;
-					}
-					continue;
-				}
-
-				// evasion
-				if ( !Q_stricmp( token, "evasion" ) )
+				// Bounded AI integer stats (AI-06: declarative table)
 				{
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 5 )
+					struct StatIntField { const char *key; int *dst; int lo; int hi; int div; };
+					const StatIntField kStatInts[] = {
+						{ "aggression",   &stats->aggression,   1,   5, 1 },
+						{ "aim",          &stats->aim,          1,   5, 1 },
+						{ "evasion",      &stats->evasion,      1,   5, 1 },
+						{ "hfov",         &stats->hfov,         1, 180, 1 },
+						{ "intelligence", &stats->intelligence, 1,   5, 1 },
+						{ "move",         &stats->move,         1,   5, 1 },
+						{ "reactions",    &stats->reactions,    1,   5, 1 },
+						{ "vfov",         &stats->vfov,         2, 360, 2 },
+					};
+					bool matched = false;
+					for ( const StatIntField &sf : kStatInts )
 					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->evasion = n;
-					}
-					continue;
-				}
-
-				// hfov
-				if ( !Q_stricmp( token, "hfov" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 180 ) {
-						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->hfov = n;// / 2;	//FIXME: Why was this being done?!
-					}
-					continue;
-				}
-
-				// intelligence
-				if ( !Q_stricmp( token, "intelligence" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 5 ) {
-						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->intelligence = n;
-					}
-					continue;
-				}
-
-				// move
-				if ( !Q_stricmp( token, "move" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 5 ) {
-						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->move = n;
-					}
-					continue;
-				}
-
-				// reactions
-				if ( !Q_stricmp( token, "reactions" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 1 || n > 5 ) {
-						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->reactions = n;
-					}
-					continue;
-				}
-
-				// shootDistance
-				if ( !Q_stricmp( token, "shootDistance" ) ) {
-					if ( !NPC_ParseFloatValue( value, f ) ) continue;
-					if ( f < 0.0f )
-					{
-						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->shootDistance = f;
-					}
-					continue;
-				}
-
-				// vfov
-				if ( !Q_stricmp( token, "vfov" ) ) {
-					if ( !NPC_ParseIntValue( value, n ) ) continue;
-					if ( n < 2 || n > 360 ) {
-						gi.Printf(  "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->vfov = n / 2;
-					}
-					continue;
-				}
-
-				// vigilance
-				if ( !Q_stricmp( token, "vigilance" ) ) {
-					if ( !NPC_ParseFloatValue( value, f ) ) continue;
-					if ( f < 0.0f )
-					{
-						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->vigilance = f;
-					}
-					continue;
-				}
-
-				// visrange
-				if ( !Q_stricmp( token, "visrange" ) ) {
-					if ( !NPC_ParseFloatValue( value, f ) ) continue;
-					if ( f < 0.0f )
-					{
-						gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-						continue;
-					}
-					if ( NPC->NPC )
-					{
-						stats->visrange = f;
-						if (g_entities[ENTITYNUM_WORLD].max_health && stats->visrange>g_entities[ENTITYNUM_WORLD].max_health)
+						if ( !Q_stricmp( token, sf.key ) )
 						{
-							stats->visrange	= g_entities[ENTITYNUM_WORLD].max_health;
+							matched = true;
+							if ( NPC_ParseIntValue( value, n ) )
+							{
+								if ( n < sf.lo || n > sf.hi )
+									gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
+								else if ( NPC->NPC )
+									*sf.dst = n / sf.div;
+							}
+							break;
 						}
 					}
-					continue;
+					if ( matched ) continue;
+				}
+
+				// Non-negative AI float stats (AI-06: declarative table)
+				{
+					struct StatFloatField { const char *key; float *dst; bool clampVis; };
+					const StatFloatField kStatFloats[] = {
+						{ "earshot",       &stats->earshot,       false },
+						{ "shootDistance", &stats->shootDistance, false },
+						{ "vigilance",     &stats->vigilance,     false },
+						{ "visrange",      &stats->visrange,      true  },
+					};
+					bool matched = false;
+					for ( const StatFloatField &sf : kStatFloats )
+					{
+						if ( !Q_stricmp( token, sf.key ) )
+						{
+							matched = true;
+							if ( NPC_ParseFloatValue( value, f ) )
+							{
+								if ( f < 0.0f )
+									gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
+								else if ( NPC->NPC )
+								{
+									*sf.dst = f;
+									if ( sf.clampVis && g_entities[ENTITYNUM_WORLD].max_health && *sf.dst > g_entities[ENTITYNUM_WORLD].max_health )
+										*sf.dst = g_entities[ENTITYNUM_WORLD].max_health;
+								}
+							}
+							break;
+						}
+					}
+					if ( matched ) continue;
 				}
 
 				// rank
@@ -2883,79 +2321,33 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-			// dismemberment probability for head
-			if ( !Q_stricmp( token, "dismemberProbHead" ) ) {
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
+			// Dismemberment probabilities (AI-06: declarative table)
+			{
+				struct DismemberField { const char *key; char *dst; };
+				const DismemberField kDismemberFields[] = {
+					{ "dismemberProbHead",  &NPC->client->dismemberProbHead },
+					{ "dismemberProbArms",  &NPC->client->dismemberProbArms },
+					{ "dismemberProbHands", &NPC->client->dismemberProbHands },
+					{ "dismemberProbWaist", &NPC->client->dismemberProbWaist },
+					{ "dismemberProbLegs",  &NPC->client->dismemberProbLegs },
+				};
+				bool matched = false;
+				for ( const DismemberField &df : kDismemberFields )
 				{
-					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
+					if ( !Q_stricmp( token, df.key ) )
+					{
+						matched = true;
+						if ( NPC_ParseIntValue( value, n ) )
+						{
+							if ( n < 0 )
+								gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
+							else if ( NPC->NPC )
+								*df.dst = n;
+						}
+						break;
+					}
 				}
-				if ( NPC->NPC )
-				{
-					NPC->client->dismemberProbHead = n;
-				}
-				continue;
-			}
-
-			// dismemberment probability for arms
-			if ( !Q_stricmp( token, "dismemberProbArms" ) ) {
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if ( NPC->NPC )
-				{
-					NPC->client->dismemberProbArms = n;
-				}
-				continue;
-			}
-
-			// dismemberment probability for hands
-			if ( !Q_stricmp( token, "dismemberProbHands" ) ) {
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if ( NPC->NPC )
-				{
-					NPC->client->dismemberProbHands = n;
-				}
-				continue;
-			}
-
-			// dismemberment probability for waist
-			if ( !Q_stricmp( token, "dismemberProbWaist" ) ) {
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if ( NPC->NPC )
-				{
-					NPC->client->dismemberProbWaist = n;
-				}
-				continue;
-			}
-
-			// dismemberment probability for legs
-			if ( !Q_stricmp( token, "dismemberProbLegs" ) ) {
-				if ( !NPC_ParseIntValue( value, n ) ) continue;
-				if ( n < 0 )
-				{
-					gi.Printf( "bad %s in NPC '%s'\n", token, NPCName );
-					continue;
-				}
-				if ( NPC->NPC )
-				{
-					NPC->client->dismemberProbLegs = n;
-				}
-				continue;
+				if ( matched ) continue;
 			}
 
 	//===MOVEMENT STATS============================================================
@@ -3103,68 +2495,32 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				}
 			}
 
-			// snd
-			if ( !Q_stricmp( token, "snd" ) )
+			// Custom sound directories (AI-06: declarative table)
 			{
-				if ( !(NPC->svFlags&SVF_NO_BASIC_SOUNDS) )
+				struct SoundDirField { const char *key; int skipMask; char **dst; };
+				const SoundDirField kSoundDirs[] = {
+					{ "snd",       SVF_NO_BASIC_SOUNDS,  &ci->customBasicSoundDir },
+					{ "sndcombat", SVF_NO_COMBAT_SOUNDS, &ci->customCombatSoundDir },
+					{ "sndextra",  SVF_NO_EXTRA_SOUNDS,  &ci->customExtraSoundDir },
+					{ "sndjedi",   SVF_NO_EXTRA_SOUNDS,  &ci->customJediSoundDir },
+				};
+				bool matched = false;
+				for ( const SoundDirField &sd : kSoundDirs )
 				{
-					Q_strncpyz( sound, value, sizeof( sound ) );
-					patch = strstr( sound, "/" );
-					if ( patch )
+					if ( !Q_stricmp( token, sd.key ) )
 					{
-						*patch = 0;
+						matched = true;
+						if ( !( NPC->svFlags & sd.skipMask ) )
+						{
+							Q_strncpyz( sound, value, sizeof( sound ) );
+							patch = strstr( sound, "/" );
+							if ( patch ) *patch = 0;
+							*sd.dst = G_NewString( sound );
+						}
+						break;
 					}
-					ci->customBasicSoundDir = G_NewString( sound );
 				}
-				continue;
-			}
-
-			// sndcombat
-			if ( !Q_stricmp( token, "sndcombat" ) )
-			{
-				if ( !(NPC->svFlags&SVF_NO_COMBAT_SOUNDS) )
-				{
-					Q_strncpyz( sound, value, sizeof( sound ) );
-					patch = strstr( sound, "/" );
-					if ( patch )
-					{
-						*patch = 0;
-					}
-					ci->customCombatSoundDir = G_NewString( sound );
-				}
-				continue;
-			}
-
-			// sndextra
-			if ( !Q_stricmp( token, "sndextra" ) )
-			{
-				if ( !(NPC->svFlags&SVF_NO_EXTRA_SOUNDS) )
-				{
-					Q_strncpyz( sound, value, sizeof( sound ) );
-					patch = strstr( sound, "/" );
-					if ( patch )
-					{
-						*patch = 0;
-					}
-					ci->customExtraSoundDir = G_NewString( sound );
-				}
-				continue;
-			}
-
-			// sndjedi
-			if ( !Q_stricmp( token, "sndjedi" ) )
-			{
-				if ( !(NPC->svFlags&SVF_NO_EXTRA_SOUNDS) )
-				{
-					Q_strncpyz( sound, value, sizeof( sound ) );
-					patch = strstr( sound, "/" );
-					if ( patch )
-					{
-						*patch = 0;
-					}
-					ci->customJediSoundDir = G_NewString( sound );
-				}
-				continue;
+				if ( matched ) continue;
 			}
 
 			//starting weapon
@@ -3284,195 +2640,55 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
-			// saberColor
-			if ( !Q_stricmpn( token, "saberColor", 10) )
+			// Saber blade properties (AI-06: unified blade-index table)
 			{
-				if ( !NPC->client ) continue;
-				if (strlen(token)==10)
+				enum class BladePropKind { Color, Length, Radius };
+				struct BladePropDesc { const char *prefix; int saberIdx; BladePropKind kind; };
+				static constexpr BladePropDesc kBladeProps[] = {
+					{ "saberColor",   0, BladePropKind::Color },
+					{ "saber2Color",  1, BladePropKind::Color },
+					{ "saberLength",  0, BladePropKind::Length },
+					{ "saber2Length", 1, BladePropKind::Length },
+					{ "saberRadius",  0, BladePropKind::Radius },
+					{ "saber2Radius", 1, BladePropKind::Radius },
+				};
+				bool matched = false;
+				for ( const BladePropDesc &bp : kBladeProps )
 				{
-					saber_colors_t color = TranslateSaberColor( value );
-					for ( n = 0; n < MAX_BLADES; n++ )
+					int bladeIdx = -1;
+					const int parsed = df3_npc_parm::ParseSaberBladeKey( token, bp.prefix, bladeIdx );
+					if ( parsed == 0 ) continue;
+					matched = true;
+					if ( parsed < 0 )
 					{
-						NPC->client->ps.saber[0].blade[n].color = color;
+						gi.Printf( S_COLOR_YELLOW"WARNING: bad %s '%s' in %s\n", bp.prefix, token, NPCName );
+						break;
 					}
-				}
-				else if (strlen(token)==11)
-				{
-					int index = atoi(&token[10])-1;
-					if (index > 7 || index < 1 )
+					if ( !NPC->client ) break;
+					saberInfo_t &saber = NPC->client->ps.saber[bp.saberIdx];
+					const int lo = ( bladeIdx < 0 ) ? 0 : bladeIdx;
+					const int hi = ( bladeIdx < 0 ) ? MAX_BLADES : ( bladeIdx + 1 );
+					if ( bp.kind == BladePropKind::Color )
 					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad saberColor '%s' in %s\n", token, NPCName );
-						continue;
+						const saber_colors_t color = TranslateSaberColor( value );
+						for ( int bi = lo; bi < hi; ++bi ) saber.blade[bi].color = color;
 					}
-					NPC->client->ps.saber[0].blade[index].color = TranslateSaberColor( value );
-				}
-				else
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad saberColor '%s' in %s\n", token, NPCName );
-				}
-				continue;
-			}
-
-			if ( !Q_stricmpn( token, "saber2Color", 11 ) )
-			{
-				if ( !NPC->client ) continue;
-				if (strlen(token)==11)
-				{
-					saber_colors_t color = TranslateSaberColor( value );
-					for ( n = 0; n < MAX_BLADES; n++ )
+					else if ( NPC_ParseFloatValue( value, f ) )
 					{
-						NPC->client->ps.saber[1].blade[n].color = color;
+						if ( bp.kind == BladePropKind::Length )
+						{
+							if ( f < 4.0f ) f = 4.0f;
+							for ( int bi = lo; bi < hi; ++bi ) saber.blade[bi].lengthMax = f;
+						}
+						else
+						{
+							if ( f < 0.25f ) f = 0.25f;
+							for ( int bi = lo; bi < hi; ++bi ) saber.blade[bi].radius = f;
+						}
 					}
+					break;
 				}
-				else if (strlen(token)==12)
-				{
-					n = atoi(&token[11])-1;
-					if (n > 7 || n < 1 )
-					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Color '%s' in %s\n", token, NPCName );
-						continue;
-					}
-					NPC->client->ps.saber[1].blade[n].color = TranslateSaberColor( value );
-				}
-				else
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Color '%s' in %s\n", token, NPCName );
-				}
-				continue;
-			}
-
-			//saber length
-			if ( !Q_stricmpn( token, "saberLength", 11) )
-			{
-				if (strlen(token)==11) n = -1;
-				else if (strlen(token)==12)
-				{
-					n = atoi(&token[11])-1;
-					if (n > 7 || n < 1 )
-					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad saberLength '%s' in %s\n", token, NPCName );
-						continue;
-					}
-				}
-				else
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad saberLength '%s' in %s\n", token, NPCName );
-					continue;
-				}
-				if ( !NPC_ParseFloatValue( value, f ) ) continue;
-				if ( f < 4.0f ) f = 4.0f;
-				if (n == -1)
-				{
-					for ( n = 0; n < MAX_BLADES; n++ )
-					{
-						NPC->client->ps.saber[0].blade[n].lengthMax = f;
-					}
-				}
-				else
-				{
-					NPC->client->ps.saber[0].blade[n].lengthMax = f;
-				}
-				continue;
-			}
-
-			if ( !Q_stricmpn( token, "saber2Length", 12) )
-			{
-				if (strlen(token)==12) n = -1;
-				else if (strlen(token)==13)
-				{
-					n = atoi(&token[12])-1;
-					if (n > 7 || n < 1 )
-					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Length '%s' in %s\n", token, NPCName );
-						continue;
-					}
-				}
-				else
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Length '%s' in %s\n", token, NPCName );
-					continue;
-				}
-				if ( !NPC_ParseFloatValue( value, f ) ) continue;
-				if ( f < 4.0f ) f = 4.0f;
-				if (n == -1)
-				{
-					for ( n = 0; n < MAX_BLADES; n++ )
-					{
-						NPC->client->ps.saber[1].blade[n].lengthMax = f;
-					}
-				}
-				else
-				{
-					NPC->client->ps.saber[1].blade[n].lengthMax = f;
-				}
-				continue;
-			}
-
-			//saber radius
-			if ( !Q_stricmpn( token, "saberRadius", 11 ) )
-			{
-				if (strlen(token)==11) n = -1;
-				else if (strlen(token)==12)
-				{
-					n = atoi(&token[11])-1;
-					if (n > 7 || n < 1 )
-					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad saberRadius '%s' in %s\n", token, NPCName );
-						continue;
-					}
-				}
-				else
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad saberRadius '%s' in %s\n", token, NPCName );
-					continue;
-				}
-				if ( !NPC_ParseFloatValue( value, f ) ) continue;
-				if ( f < 0.25f ) f = 0.25f;
-				if (n==-1)
-				{
-					for ( n = 0; n < MAX_BLADES; n++ )
-					{
-						NPC->client->ps.saber[0].blade[n].radius = f;
-					}
-				}
-				else
-				{
-					NPC->client->ps.saber[0].blade[n].radius = f;
-				}
-				continue;
-			}
-
-			if ( !Q_stricmpn( token, "saber2Radius", 12 ) )
-			{
-				if (strlen(token)==12) n = -1;
-				else if (strlen(token)==13)
-				{
-					n = atoi(&token[12])-1;
-					if (n > 7 || n < 1 )
-					{
-						gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Radius '%s' in %s\n", token, NPCName );
-						continue;
-					}
-				}
-				else
-				{
-					gi.Printf( S_COLOR_YELLOW"WARNING: bad saber2Radius '%s' in %s\n", token, NPCName );
-					continue;
-				}
-				if ( !NPC_ParseFloatValue( value, f ) ) continue;
-				if ( f < 0.25f ) f = 0.25f;
-				if (n==-1)
-				{
-					for ( n = 0; n < MAX_BLADES; n++ )
-					{
-						NPC->client->ps.saber[1].blade[n].radius = f;
-					}
-				}
-				else
-				{
-					NPC->client->ps.saber[1].blade[n].radius = f;
-				}
-				continue;
+				if ( matched ) continue;
 			}
 
 			//starting saber style
@@ -3499,74 +2715,26 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 			if ( !Q_stricmp( token, "flags" ) )
 			{
-				const char *p = value;
-				while ( p && *p )
-				{
-					while ( *p == ' ' || *p == '\t' || *p == ',' )
+				static constexpr int kFlagBits[] = {
+					NPCAI_HEAL_ROSH, NPCAI_ROSH, NPCAI_BOSS_CHARACTER, NPCAI_SUBBOSS_CHARACTER,
+					SCF_DONT_FIRE, SCF_NO_GROUPS, SCF_NO_FORCE, SCF_DONT_FLEE, SCF_IGNORE_ALERTS,
+					FL_SHIELDED, FL_NO_KNOCKBACK,
+				};
+				df3_npc_parm::ParseNpcFlagList( value, [&]( const df3_npc_parm::NpcFlagEntry &e ) {
+					const int bit = kFlagBits[e.flagId];
+					if ( e.target == df3_npc_parm::FlagTarget::AiFlags )
 					{
-						p++;
+						if ( NPC->NPC ) NPC->NPC->aiFlags |= bit;
 					}
-					if ( !*p )
+					else if ( e.target == df3_npc_parm::FlagTarget::ScriptFlags )
 					{
-						break;
+						if ( NPC->NPC ) NPC->NPC->scriptFlags |= bit;
 					}
-					const char *start = p;
-					while ( *p && *p != ' ' && *p != '\t' && *p != ',' )
+					else
 					{
-						p++;
+						NPC->flags |= bit;
 					}
-					const size_t len = (size_t)( p - start );
-					auto matchFlag = [&]( const char *name ) -> bool {
-						return strlen( name ) == len && Q_stricmpn( start, name, (int)len ) == 0;
-					};
-					if ( NPC->NPC )
-					{
-						if ( matchFlag( "heal_rosh" ) )
-						{
-							NPC->NPC->aiFlags |= NPCAI_HEAL_ROSH;
-						}
-						else if ( matchFlag( "rosh_boss" ) )
-						{
-							NPC->NPC->aiFlags |= NPCAI_ROSH;
-						}
-						else if ( matchFlag( "boss_character" ) )
-						{
-							NPC->NPC->aiFlags |= NPCAI_BOSS_CHARACTER;
-						}
-						else if ( matchFlag( "subboss_character" ) )
-						{
-							NPC->NPC->aiFlags |= NPCAI_SUBBOSS_CHARACTER;
-						}
-						else if ( matchFlag( "dont_fire" ) )
-						{
-							NPC->NPC->scriptFlags |= SCF_DONT_FIRE;
-						}
-						else if ( matchFlag( "no_groups" ) )
-						{
-							NPC->NPC->scriptFlags |= SCF_NO_GROUPS;
-						}
-						else if ( matchFlag( "no_force" ) )
-						{
-							NPC->NPC->scriptFlags |= SCF_NO_FORCE;
-						}
-						else if ( matchFlag( "dont_flee" ) )
-						{
-							NPC->NPC->scriptFlags |= SCF_DONT_FLEE;
-						}
-						else if ( matchFlag( "ignore_alerts" ) )
-						{
-							NPC->NPC->scriptFlags |= SCF_IGNORE_ALERTS;
-						}
-					}
-					if ( matchFlag( "shielded" ) )
-					{
-						NPC->flags |= FL_SHIELDED;
-					}
-					else if ( matchFlag( "no_knockback" ) )
-					{
-						NPC->flags |= FL_NO_KNOCKBACK;
-					}
-				}
+				} );
 				continue;
 			}
 

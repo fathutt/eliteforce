@@ -356,6 +356,33 @@ typedef struct navInfo_s
 	int			flags;
 } navInfo_t;
 
+// AI-07: Shared stack-allocated combat frame replacing duplicated file-scope
+// statics in AI_Stormtrooper, AI_Sniper, AI_Grenadier, AI_GalakMech, AI_SaberDroid.
+struct RangedCombatFrame
+{
+	qboolean	enemyLOS = qfalse;
+	qboolean	enemyCS = qfalse;
+	qboolean	enemyInFOV = qfalse;
+	qboolean	hitAlly = qfalse;
+	qboolean	faceEnemy = qfalse;
+	qboolean	doMove = qtrue;
+	qboolean	shoot = qfalse;
+	float		enemyDist = 0.0f;
+	vec3_t		impactPos = { 0.0f, 0.0f, 0.0f };
+};
+
+// AI-07: Parameterized stealth/alert patrol preset shared across Sniper,
+// Grenadier, Tusken, and SaberDroid.
+struct NpcPatrolPreset
+{
+	bool resetCount;
+	bool checkDanger;
+	bool attackDelayFromAim;
+};
+
+extern void AI_RangedInitFrame( RangedCombatFrame &frame );
+extern void NPC_RunStealthAlertPatrol( const NpcPatrolPreset &preset );
+
 #include "sim/g_nav.h"
 
 #endif

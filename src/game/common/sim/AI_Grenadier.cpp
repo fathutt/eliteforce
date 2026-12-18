@@ -49,12 +49,6 @@ extern qboolean FlyingCreature( gentity_t *ent );
 
 qboolean NPC_CheckPlayerTeamStealth( void );
 
-static qboolean enemyLOS;
-static qboolean enemyCS;
-static qboolean faceEnemy;
-static qboolean doMove;
-static qboolean shoot;
-static float	enemyDist;
 
 //Local state enums
 enum
@@ -203,92 +197,9 @@ NPC_BSGrenadier_Patrol
 */
 
 void NPC_BSGrenadier_Patrol( void )
-{//FIXME: pick up on bodies of dead buddies?
-	if ( NPCInfo->confusionTime < level.time )
-	{
-		//Look for any enemies
-		if ( NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES )
-		{
-			if ( NPC_CheckPlayerTeamStealth() )
-			{
-				//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//should be automatic now
-				//NPC_AngerSound();
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-		}
-
-		if ( !(NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
-		{
-			//Is there danger nearby
-			int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_SUSPICIOUS );
-			if ( NPC_CheckForDanger( alertEvent ) )
-			{
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-			else
-			{//check for other alert events
-				//There is an event to look at
-				if ( alertEvent >= 0 )//&& level.alertEvents[alertEvent].ID != NPCInfo->lastAlertID )
-				{
-					//NPCInfo->lastAlertID = level.alertEvents[alertEvent].ID;
-					if ( level.alertEvents[alertEvent].level == AEL_DISCOVERED )
-					{
-						if ( level.alertEvents[alertEvent].owner &&
-							level.alertEvents[alertEvent].owner->client &&
-							level.alertEvents[alertEvent].owner->health >= 0 &&
-							level.alertEvents[alertEvent].owner->client->playerTeam == NPC->client->enemyTeam )
-						{//an enemy
-							G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
-							//NPCInfo->enemyLastSeenTime = level.time;
-							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
-						}
-					}
-					else
-					{//FIXME: get more suspicious over time?
-						//Save the position for movement (if necessary)
-						VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-						NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
-						if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
-						{//suspicious looks longer
-							NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
-						}
-					}
-				}
-			}
-
-			if ( NPCInfo->investigateDebounceTime > level.time )
-			{//FIXME: walk over to it, maybe?  Not if not chase enemies
-				//NOTE: stops walking or doing anything else below
-				vec3_t	dir, angles;
-				float	o_yaw, o_pitch;
-
-				VectorSubtract( NPCInfo->investigateGoal, NPC->client->renderInfo.eyePoint, dir );
-				vectoangles( dir, angles );
-
-				o_yaw = NPCInfo->desiredYaw;
-				o_pitch = NPCInfo->desiredPitch;
-				NPCInfo->desiredYaw = angles[YAW];
-				NPCInfo->desiredPitch = angles[PITCH];
-
-				NPC_UpdateAngles( qtrue, qtrue );
-
-				NPCInfo->desiredYaw = o_yaw;
-				NPCInfo->desiredPitch = o_pitch;
-				return;
-			}
-		}
-	}
-
-	//If we have somewhere to go, then do that
-	if ( UpdateGoal() )
-	{
-		ucmd.buttons |= BUTTON_WALKING;
-		NPC_MoveToGoal( qtrue );
-	}
-
-	NPC_UpdateAngles( qtrue, qtrue );
+{
+	static constexpr NpcPatrolPreset kPreset = { false, true, false };
+	NPC_RunStealthAlertPatrol( kPreset );
 }
 
 /*
@@ -319,14 +230,14 @@ ST_CheckMoveState
 -------------------------
 */
 
-static void Grenadier_CheckMoveState( void )
+static void Grenadier_CheckMoveState( RangedCombatFrame &frame )
 {
 	//See if we're a scout
 	if ( !(NPCInfo->scriptFlags & SCF_CHASE_ENEMIES) )//behaviorState == BS_STAND_AND_SHOOT )
 	{
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 			return;
 		}
 	}
@@ -339,7 +250,7 @@ static void Grenadier_CheckMoveState( void )
 		}
 		else
 		{
-			faceEnemy = qfalse;
+			frame.faceEnemy = qfalse;
 		}
 	}
 	/*
@@ -347,7 +258,7 @@ static void Grenadier_CheckMoveState( void )
 	{
 		if ( !NPCInfo->goalEntity )
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 			return;
 		}
 		//Should keep moving toward player when we're out of range... right?
@@ -359,7 +270,7 @@ static void Grenadier_CheckMoveState( void )
 	{
 		//Did we make it?
 		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
-			( NPCInfo->squadState == SQUAD_SCOUT && enemyLOS && enemyDist <= 10000 ) )
+			( NPCInfo->squadState == SQUAD_SCOUT && frame.enemyLOS && frame.enemyDist <= 10000 ) )
 		{
 			//int	newSquadState = SQUAD_STAND_AND_SHOOT;
 			//we got where we wanted to go, set timers based on why we were running
@@ -412,9 +323,9 @@ ST_CheckFireState
 -------------------------
 */
 
-static void Grenadier_CheckFireState( void )
+static void Grenadier_CheckFireState( RangedCombatFrame &frame )
 {
-	if ( enemyCS )
+	if ( frame.enemyCS )
 	{//if have a clear shot, always try
 		return;
 	}
@@ -446,8 +357,8 @@ static void Grenadier_CheckFireState( void )
 		NPCInfo->desiredYaw		= angles[YAW];
 		NPCInfo->desiredPitch	= angles[PITCH];
 		//FIXME: they always throw toward enemy, so this will be very odd...
-		shoot = qtrue;
-		faceEnemy = qfalse;
+		frame.shoot = qtrue;
+		frame.faceEnemy = qfalse;
 
 		return;
 	}
@@ -476,6 +387,7 @@ NPC_BSGrenadier_Attack
 
 void NPC_BSGrenadier_Attack( void )
 {
+	RangedCombatFrame frame;
 	//Don't do anything if we're hurt
 	if ( NPC->painDebounceTime > level.time )
 	{
@@ -503,14 +415,14 @@ void NPC_BSGrenadier_Attack( void )
 		return;
 	}
 
-	enemyLOS = enemyCS = qfalse;
-	doMove = qtrue;
-	faceEnemy = qfalse;
-	shoot = qfalse;
-	enemyDist = DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin );
+	frame.enemyLOS = frame.enemyCS = qfalse;
+	frame.doMove = qtrue;
+	frame.faceEnemy = qfalse;
+	frame.shoot = qfalse;
+	frame.enemyDist = DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin );
 
 	//See if we should switch to melee attack
-	if ( enemyDist < 16384 && (!NPC->enemy->client||NPC->enemy->client->ps.weapon != WP_SABER||(!NPC->enemy->client->ps.SaberActive())) )//128
+	if ( frame.enemyDist < 16384 && (!NPC->enemy->client||NPC->enemy->client->ps.weapon != WP_SABER||(!NPC->enemy->client->ps.SaberActive())) )//128
 	{//enemy is close and not using saber
 		if ( NPC->client->ps.weapon == WP_THERMAL )
 		{//grenadier
@@ -527,7 +439,7 @@ void NPC_BSGrenadier_Attack( void )
 			}
 		}
 	}
-	else if ( enemyDist > 65536 || (NPC->enemy->client && NPC->enemy->client->ps.weapon == WP_SABER && NPC->enemy->client->ps.SaberActive()) )//256
+	else if ( frame.enemyDist > 65536 || (NPC->enemy->client && NPC->enemy->client->ps.weapon == WP_SABER && NPC->enemy->client->ps.SaberActive()) )//256
 	{//enemy is far or using saber
 		if ( NPC->client->ps.weapon == WP_MELEE && (NPC->client->ps.stats[STAT_WEAPONS]&(1<<WP_THERMAL)) )
 		{//fisticuffs, make switch to thermal if have it
@@ -540,14 +452,14 @@ void NPC_BSGrenadier_Attack( void )
 	if ( NPC_ClearLOS( NPC->enemy ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
-		enemyLOS = qtrue;
+		frame.enemyLOS = qtrue;
 
 		if ( NPC->client->ps.weapon == WP_MELEE )
 		{
-			if ( enemyDist <= 4096 && InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 90, 45 ) )//within 64 & infront
+			if ( frame.enemyDist <= 4096 && InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 90, 45 ) )//within 64 & infront
 			{
 				VectorCopy( NPC->enemy->currentOrigin, NPCInfo->enemyLastSeenLocation );
-				enemyCS = qtrue;
+				frame.enemyCS = qtrue;
 			}
 		}
 		else if ( InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 45, 90 ) )
@@ -563,7 +475,7 @@ void NPC_BSGrenadier_Attack( void )
 				float enemyHorzDist = DistanceHorizontalSquared( NPC->enemy->currentOrigin, NPC->currentOrigin );
 				if ( enemyHorzDist < 1048576 )
 				{//within 1024
-					enemyCS = qtrue;
+					frame.enemyCS = qtrue;
 					NPC_AimAdjust( 2 );//adjust aim better longer we have clear shot at enemy
 				}
 				else
@@ -581,47 +493,47 @@ void NPC_BSGrenadier_Attack( void )
 	else if ( gi.inPVS( NPC->enemy->currentOrigin, NPC->currentOrigin ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 	*/
 
-	if ( enemyLOS )
+	if ( frame.enemyLOS )
 	{//FIXME: no need to face enemy if we're moving to some other goal and he's too far away to shoot?
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 
-	if ( enemyCS )
+	if ( frame.enemyCS )
 	{
-		shoot = qtrue;
+		frame.shoot = qtrue;
 		if ( NPC->client->ps.weapon == WP_THERMAL )
 		{//don't chase and throw
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
-		else if ( NPC->client->ps.weapon == WP_MELEE && enemyDist < (NPC->maxs[0]+NPC->enemy->maxs[0]+16)*(NPC->maxs[0]+NPC->enemy->maxs[0]+16) )
+		else if ( NPC->client->ps.weapon == WP_MELEE && frame.enemyDist < (NPC->maxs[0]+NPC->enemy->maxs[0]+16)*(NPC->maxs[0]+NPC->enemy->maxs[0]+16) )
 		{//close enough
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}//this should make him chase enemy when out of range...?
 
 	//Check for movement to take care of
-	Grenadier_CheckMoveState();
+	Grenadier_CheckMoveState( frame );
 
 	//See if we should override shooting decision with any special considerations
-	Grenadier_CheckFireState();
+	Grenadier_CheckFireState( frame );
 
-	if ( doMove )
+	if ( frame.doMove )
 	{//doMove toward goal
 		if ( NPCInfo->goalEntity )//&& ( NPCInfo->goalEntity != NPC->enemy || enemyDist > 10000 ) )//100 squared
 		{
-			doMove = Grenadier_Move();
+			frame.doMove = Grenadier_Move();
 		}
 		else
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}
 
-	if ( !doMove )
+	if ( !frame.doMove )
 	{
 		if ( !TIMER_Done( NPC, "duck" ) )
 		{
@@ -634,13 +546,13 @@ void NPC_BSGrenadier_Attack( void )
 		TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
 	}
 
-	if ( !faceEnemy )
+	if ( !frame.faceEnemy )
 	{//we want to face in the dir we're running
-		if ( doMove )
+		if ( frame.doMove )
 		{//don't run away and shoot
 			NPCInfo->desiredYaw = NPCInfo->lastPathAngles[YAW];
 			NPCInfo->desiredPitch = 0;
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 		NPC_UpdateAngles( qtrue, qtrue );
 	}
@@ -651,11 +563,11 @@ void NPC_BSGrenadier_Attack( void )
 
 	if ( NPCInfo->scriptFlags&SCF_DONT_FIRE )
 	{
-		shoot = qfalse;
+		frame.shoot = qfalse;
 	}
 
 	//FIXME: don't shoot right away!
-	if ( shoot )
+	if ( frame.shoot )
 	{//try to shoot if it's time
 		if ( TIMER_Done( NPC, "attackDelay" ) )
 		{

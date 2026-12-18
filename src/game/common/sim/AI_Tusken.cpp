@@ -174,91 +174,9 @@ NPC_BSTusken_Patrol
 */
 
 void NPC_BSTusken_Patrol( void )
-{//FIXME: pick up on bodies of dead buddies?
-	if ( NPCInfo->confusionTime < level.time )
-	{
-		//Look for any enemies
-		if ( NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES )
-		{
-			if ( NPC_CheckPlayerTeamStealth() )
-			{
-				//NPC_AngerSound();
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-		}
-
-		if ( !(NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
-		{
-			//Is there danger nearby
-			int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_SUSPICIOUS );
-			if ( NPC_CheckForDanger( alertEvent ) )
-			{
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-			else
-			{//check for other alert events
-				//There is an event to look at
-				if ( alertEvent >= 0 )//&& level.alertEvents[alertEvent].ID != NPCInfo->lastAlertID )
-				{
-					//NPCInfo->lastAlertID = level.alertEvents[alertEvent].ID;
-					if ( level.alertEvents[alertEvent].level == AEL_DISCOVERED )
-					{
-						if ( level.alertEvents[alertEvent].owner &&
-							level.alertEvents[alertEvent].owner->client &&
-							level.alertEvents[alertEvent].owner->health >= 0 &&
-							level.alertEvents[alertEvent].owner->client->playerTeam == NPC->client->enemyTeam )
-						{//an enemy
-							G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
-							//NPCInfo->enemyLastSeenTime = level.time;
-							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
-						}
-					}
-					else
-					{//FIXME: get more suspicious over time?
-						//Save the position for movement (if necessary)
-						VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-						NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
-						if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
-						{//suspicious looks longer
-							NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
-						}
-					}
-				}
-			}
-
-			if ( NPCInfo->investigateDebounceTime > level.time )
-			{//FIXME: walk over to it, maybe?  Not if not chase enemies
-				//NOTE: stops walking or doing anything else below
-				vec3_t	dir, angles;
-				float	o_yaw, o_pitch;
-
-				VectorSubtract( NPCInfo->investigateGoal, NPC->client->renderInfo.eyePoint, dir );
-				vectoangles( dir, angles );
-
-				o_yaw = NPCInfo->desiredYaw;
-				o_pitch = NPCInfo->desiredPitch;
-				NPCInfo->desiredYaw = angles[YAW];
-				NPCInfo->desiredPitch = angles[PITCH];
-
-				NPC_UpdateAngles( qtrue, qtrue );
-
-				NPCInfo->desiredYaw = o_yaw;
-				NPCInfo->desiredPitch = o_pitch;
-				return;
-			}
-		}
-	}
-
-	//If we have somewhere to go, then do that
-	if ( UpdateGoal() )
-	{
-		ucmd.buttons |= BUTTON_WALKING;
-		NPC_MoveToGoal( qtrue );
-	}
-
-	NPC_UpdateAngles( qtrue, qtrue );
+{
+	static constexpr NpcPatrolPreset kPreset = { false, true, false };
+	NPC_RunStealthAlertPatrol( kPreset );
 }
 
 

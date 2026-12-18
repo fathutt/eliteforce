@@ -494,89 +494,8 @@ void SP_misc_cubemap( gentity_t *ent );
 void SP_reference_tag ( gentity_t *ent );
 
 void SP_NPC_spawner( gentity_t *self );
-
 void SP_NPC_Vehicle( gentity_t *self );
-void SP_NPC_Player( gentity_t *self );
-void SP_NPC_Kyle( gentity_t *self );
-void SP_NPC_Lando( gentity_t *self );
-void SP_NPC_Jan( gentity_t *self );
-void SP_NPC_Luke( gentity_t *self );
-void SP_NPC_MonMothma( gentity_t *self );
-void SP_NPC_Rosh_Penin( gentity_t *self );
-void SP_NPC_Tavion( gentity_t *self );
-void SP_NPC_Tavion_New( gentity_t *self );
-void SP_NPC_Alora( gentity_t *self );
-void SP_NPC_Reelo( gentity_t *self );
-void SP_NPC_Galak( gentity_t *self );
-void SP_NPC_Desann( gentity_t *self );
-void SP_NPC_Rax( gentity_t *self );
-void SP_NPC_BobaFett( gentity_t *self );
-void SP_NPC_Ragnos( gentity_t *self );
-void SP_NPC_Lannik_Racto( gentity_t *self );
-void SP_NPC_Kothos( gentity_t *self );
-void SP_NPC_Chewbacca( gentity_t *self );
-void SP_NPC_Bartender( gentity_t *self );
-void SP_NPC_MorganKatarn( gentity_t *self );
-void SP_NPC_Jedi( gentity_t *self );
-void SP_NPC_Prisoner( gentity_t *self );
-void SP_NPC_Merchant( gentity_t *self );
-void SP_NPC_Rebel( gentity_t *self );
-void SP_NPC_Human_Merc( gentity_t *self );
-void SP_NPC_Stormtrooper( gentity_t *self );
-void SP_NPC_StormtrooperOfficer( gentity_t *self );
-void SP_NPC_Tie_Pilot( gentity_t *self );
-void SP_NPC_Snowtrooper( gentity_t *self );
-void SP_NPC_RocketTrooper( gentity_t *self);
-void SP_NPC_HazardTrooper( gentity_t *self);
-void SP_NPC_Ugnaught( gentity_t *self );
-void SP_NPC_Jawa( gentity_t *self );
-void SP_NPC_Gran( gentity_t *self );
-void SP_NPC_Rodian( gentity_t *self );
-void SP_NPC_Weequay( gentity_t *self );
-void SP_NPC_Trandoshan( gentity_t *self );
-void SP_NPC_Tusken( gentity_t *self );
-void SP_NPC_Noghri( gentity_t *self );
-void SP_NPC_SwampTrooper( gentity_t *self );
-void SP_NPC_Imperial( gentity_t *self );
-void SP_NPC_ImpWorker( gentity_t *self );
-void SP_NPC_BespinCop( gentity_t *self );
-void SP_NPC_Reborn( gentity_t *self );
-void SP_NPC_Reborn_New( gentity_t *self);
-void SP_NPC_Cultist( gentity_t *self );
-void SP_NPC_Cultist_Saber( gentity_t *self );
-void SP_NPC_Cultist_Saber_Powers( gentity_t *self );
-void SP_NPC_Cultist_Destroyer( gentity_t *self );
-void SP_NPC_Cultist_Commando( gentity_t *self );
-void SP_NPC_ShadowTrooper( gentity_t *self );
-void SP_NPC_Saboteur( gentity_t *self );
-void SP_NPC_Monster_Murjj( gentity_t *self );
-void SP_NPC_Monster_Swamp( gentity_t *self );
-void SP_NPC_Monster_Howler( gentity_t *self );
-void SP_NPC_Monster_Rancor( gentity_t *self );
-void SP_NPC_Monster_Mutant_Rancor( gentity_t *self );
-void SP_NPC_Monster_Wampa( gentity_t *self );
-void SP_NPC_Monster_Claw( gentity_t *self );
-void SP_NPC_Monster_Glider( gentity_t *self );
-void SP_NPC_Monster_Flier2( gentity_t *self );
-void SP_NPC_Monster_Lizard( gentity_t *self );
-void SP_NPC_Monster_Fish( gentity_t *self );
-void SP_NPC_Monster_Sand_Creature( gentity_t *self );
-void SP_NPC_MineMonster( gentity_t *self );
-void SP_NPC_Droid_Interrogator( gentity_t *self );
-void SP_NPC_Droid_Probe( gentity_t *self );
-void SP_NPC_Droid_Mark1( gentity_t *self );
-void SP_NPC_Droid_Mark2( gentity_t *self );
-void SP_NPC_Droid_ATST( gentity_t *self );
-void SP_NPC_Droid_Seeker( gentity_t *self );
-void SP_NPC_Droid_Remote( gentity_t *self );
-void SP_NPC_Droid_Sentry( gentity_t *self );
-void SP_NPC_Droid_Gonk( gentity_t *self );
-void SP_NPC_Droid_Mouse( gentity_t *self );
-void SP_NPC_Droid_R2D2( gentity_t *self );
-void SP_NPC_Droid_R5D2( gentity_t *self );
-void SP_NPC_Droid_Protocol( gentity_t *self );
-void SP_NPC_Droid_Assassin( gentity_t *self);
-void SP_NPC_Droid_Saber( gentity_t *self);
+qboolean NPC_TrySpawnByClassname( gentity_t *self );
 
 void SP_waypoint (gentity_t *ent);
 void SP_waypoint_small (gentity_t *ent);
@@ -716,64 +635,9 @@ spawn_t	spawns[] = {
 
 	{"ref_tag",	SP_reference_tag},
 
-	//new NPC ents
+	//new NPC ents (specific NPC_* classnames resolved via npc_spawn_table.h, AI-06)
 	{"NPC_spawner", SP_NPC_spawner},
-
 	{"NPC_Vehicle", SP_NPC_Vehicle },
-	{"NPC_Kyle", SP_NPC_Kyle },
-	{"NPC_Lando", SP_NPC_Lando },
-	{"NPC_Jan", SP_NPC_Jan },
-	{"NPC_Luke", SP_NPC_Luke },
-	{"NPC_MonMothma", SP_NPC_MonMothma },
-	{"NPC_Tavion", SP_NPC_Tavion },
-	{"NPC_Reelo", SP_NPC_Reelo },
-	{"NPC_Galak", SP_NPC_Galak },
-	{"NPC_Desann", SP_NPC_Desann },
-	{"NPC_Bartender", SP_NPC_Bartender },
-	{"NPC_MorganKatarn", SP_NPC_MorganKatarn },
-	{"NPC_Jedi", SP_NPC_Jedi },
-	{"NPC_Prisoner", SP_NPC_Prisoner },
-	{"NPC_Rebel", SP_NPC_Rebel },
-	{"NPC_Stormtrooper", SP_NPC_Stormtrooper },
-	{"NPC_StormtrooperOfficer", SP_NPC_StormtrooperOfficer },
-	{"NPC_Tie_Pilot", SP_NPC_Tie_Pilot },
-
-	{"NPC_Ugnaught", SP_NPC_Ugnaught },
-	{"NPC_Gran", SP_NPC_Gran },
-	{"NPC_Rodian", SP_NPC_Rodian },
-	{"NPC_Weequay", SP_NPC_Weequay },
-	{"NPC_Trandoshan", SP_NPC_Trandoshan },
-	{"NPC_SwampTrooper", SP_NPC_SwampTrooper },
-	{"NPC_Imperial", SP_NPC_Imperial },
-	{"NPC_ImpWorker", SP_NPC_ImpWorker },
-	{"NPC_BespinCop", SP_NPC_BespinCop },
-	{"NPC_Reborn", SP_NPC_Reborn },
-	{"NPC_ShadowTrooper", SP_NPC_ShadowTrooper },
-	{"NPC_Monster_Murjj", SP_NPC_Monster_Murjj },
-	{"NPC_Monster_Swamp", SP_NPC_Monster_Swamp },
-	{"NPC_Monster_Howler", SP_NPC_Monster_Howler },
-	{"NPC_MineMonster",	SP_NPC_MineMonster },
-	{"NPC_Monster_Claw", SP_NPC_Monster_Claw },
-	{"NPC_Monster_Glider", SP_NPC_Monster_Glider },
-	{"NPC_Monster_Flier2", SP_NPC_Monster_Flier2 },
-	{"NPC_Monster_Lizard", SP_NPC_Monster_Lizard },
-	{"NPC_Monster_Fish", SP_NPC_Monster_Fish },
-	{"NPC_Droid_Interrogator", SP_NPC_Droid_Interrogator },
-	{"NPC_Droid_Probe", SP_NPC_Droid_Probe },
-	{"NPC_Droid_Mark1", SP_NPC_Droid_Mark1 },
-	{"NPC_Droid_Mark2", SP_NPC_Droid_Mark2 },
-	{"NPC_Droid_ATST", SP_NPC_Droid_ATST },
-	{"NPC_Droid_Seeker", SP_NPC_Droid_Seeker },
-	{"NPC_Droid_Remote", SP_NPC_Droid_Remote },
-	{"NPC_Droid_Sentry", SP_NPC_Droid_Sentry },
-	{"NPC_Droid_Gonk", SP_NPC_Droid_Gonk },
-	{"NPC_Droid_Mouse", SP_NPC_Droid_Mouse },
-	{"NPC_Droid_R2D2", SP_NPC_Droid_R2D2 },
-	{"NPC_Droid_R5D2", SP_NPC_Droid_R5D2 },
-	{"NPC_Droid_Protocol", SP_NPC_Droid_Protocol },
-
-	//rwwFIXMEFIXME: Faked for testing NPCs (another other things) in RMG with sof2 assets
-//	{"info_NPCnav", SP_waypoint},
 
 	{"waypoint", SP_waypoint},
 	{"waypoint_small", SP_waypoint_small},
@@ -804,41 +668,6 @@ spawn_t	spawns[] = {
 	{"terrain", SP_terrain},
 	{"misc_model_bomb_planted", SP_misc_model_bomb_planted},
 	{"misc_model_beacon", SP_misc_model_beacon},
-	{"NPC_Player", SP_NPC_Player},
-	{"NPC_Rosh_Penin", SP_NPC_Rosh_Penin},
-	{"NPC_Tavion_New", SP_NPC_Tavion_New},
-	{"NPC_Alora", SP_NPC_Alora},
-	{"NPC_Rax", SP_NPC_Rax},
-	{"NPC_BobaFett", SP_NPC_BobaFett},
-	{"NPC_Ragnos", SP_NPC_Ragnos},
-	{"NPC_Lannik_Racto", SP_NPC_Lannik_Racto},
-	{"NPC_Kothos", SP_NPC_Kothos},
-	{"NPC_Chewbacca", SP_NPC_Chewbacca},
-	{"NPC_Merchant", SP_NPC_Merchant},
-	{"NPC_Human_Merc", SP_NPC_Human_Merc},
-	{"NPC_Snowtrooper", SP_NPC_Snowtrooper},
-	{"NPC_RocketTrooper", SP_NPC_RocketTrooper},
-	{"NPC_HazardTrooper", SP_NPC_HazardTrooper},
-	{"NPC_Jawa", SP_NPC_Jawa},
-	{"NPC_Tusken", SP_NPC_Tusken},
-	{"NPC_Noghri", SP_NPC_Noghri},
-	{"NPC_Reborn_New", SP_NPC_Reborn_New},
-	{"NPC_Cultist", SP_NPC_Cultist},
-	{"NPC_Cultist_Saber", SP_NPC_Cultist_Saber},
-	{"NPC_Cultist_Saber_Powers", SP_NPC_Cultist_Saber_Powers},
-	{"NPC_Cultist_Destroyer", SP_NPC_Cultist_Destroyer},
-	{"NPC_Cultist_Commando", SP_NPC_Cultist_Commando},
-	{"NPC_Saboteur", SP_NPC_Saboteur},
-	{"NPC_Monster_Rancor", SP_NPC_Monster_Rancor},
-	{"NPC_Monster_Mutant_Rancor", SP_NPC_Monster_Mutant_Rancor},
-	{"NPC_Monster_Wampa", SP_NPC_Monster_Wampa},
-	{"NPC_Monster_Sand_Creature", SP_NPC_Monster_Sand_Creature},
-	{"NPC_Droid_Assassin", SP_NPC_Droid_Assassin},
-	{"NPC_Droid_Saber", SP_NPC_Droid_Saber},
-	{"NPC_Colombian_Soldier", SP_NPC_Reborn},
-	{"NPC_Colombian_Rebel", SP_NPC_Reborn},
-	{"NPC_Colombian_EmplacedGunner", SP_NPC_ShadowTrooper},
-	{"NPC_Manuel_Vergara_RMG", SP_NPC_Desann},
 	{"fx_wind", SP_CreateWind},
 	{"fx_puff", SP_CreatePuffSystem},
 	{"fx_wind_zone", SP_CreateWindZone},
@@ -894,6 +723,9 @@ qboolean G_CallSpawn( gentity_t *ent ) {
 			s->spawn(ent);
 			return qtrue;
 		}
+	}
+	if ( NPC_TrySpawnByClassname( ent ) ) {
+		return qtrue;
 	}
 	char* str;
 	G_SpawnString( "origin", "?", &str );

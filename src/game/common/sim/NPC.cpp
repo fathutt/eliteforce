@@ -1418,503 +1418,127 @@ void NPC_BehaviorSet_Default( int bState )
 	}
 }
 
-/*
--------------------------
-NPC_BehaviorSet_Interrogator
--------------------------
-*/
-void NPC_BehaviorSet_Interrogator( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSInterrogator_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
+// AI-07: Table-driven behavior profile dispatch replacing 20 copy-pasted
+// NPC_BehaviorSet_* wrappers and duplicated class checks in NPC_RunBehavior.
 
 void NPC_BSImperialProbe_Attack( void );
 void NPC_BSImperialProbe_Patrol( void );
-void NPC_BSImperialProbe_Wait(void);
-
-/*
--------------------------
-NPC_BehaviorSet_ImperialProbe
--------------------------
-*/
-void NPC_BehaviorSet_ImperialProbe( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSImperialProbe_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-
+void NPC_BSImperialProbe_Wait( void );
 void NPC_BSSeeker_Default( void );
-
-/*
--------------------------
-NPC_BehaviorSet_Seeker
--------------------------
-*/
-void NPC_BehaviorSet_Seeker( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-	default:
-		NPC_BSSeeker_Default();
-		break;
-	}
-}
-
 void NPC_BSRemote_Default( void );
-
-/*
--------------------------
-NPC_BehaviorSet_Remote
--------------------------
-*/
-void NPC_BehaviorSet_Remote( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSRemote_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
 void NPC_BSSentry_Default( void );
 
-/*
--------------------------
-NPC_BehaviorSet_Sentry
--------------------------
-*/
-void NPC_BehaviorSet_Sentry( int bState )
+struct NpcBehaviorProfile
 {
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSSentry_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
+	uint32_t	defaultStatesMask;
+	void		(*defaultFn)( void );
+	void		(*investigateFn)( void );
+	void		(*sleepFn)( void );
+	void		(*followLeaderFn)( void );
+};
 
-/*
--------------------------
-NPC_BehaviorSet_Grenadier
--------------------------
-*/
-void NPC_BehaviorSet_Grenadier( int bState )
+static constexpr uint32_t kMaskCombat5 =
+	( 1u << BS_STAND_GUARD ) | ( 1u << BS_PATROL ) |
+	( 1u << BS_STAND_AND_SHOOT ) | ( 1u << BS_HUNT_AND_KILL ) |
+	( 1u << BS_DEFAULT );
+
+static constexpr uint32_t kMaskJedi = kMaskCombat5 | ( 1u << BS_INVESTIGATE );
+
+static constexpr uint32_t kMaskDroid3 =
+	( 1u << BS_DEFAULT ) | ( 1u << BS_STAND_GUARD ) | ( 1u << BS_PATROL );
+
+static constexpr uint32_t kMaskMech4 =
+	( 1u << BS_DEFAULT ) | ( 1u << BS_PATROL ) |
+	( 1u << BS_STAND_AND_SHOOT ) | ( 1u << BS_HUNT_AND_KILL );
+
+static constexpr uint32_t kMaskAll = ~0u;
+
+static const NpcBehaviorProfile kProfileInterrogator  = { kMaskCombat5, NPC_BSInterrogator_Default,  nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileImperialProbe = { kMaskCombat5, NPC_BSImperialProbe_Default, nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileSeeker        = { kMaskAll,     NPC_BSSeeker_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileRemote        = { kMaskCombat5, NPC_BSRemote_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileSentry        = { kMaskCombat5, NPC_BSSentry_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileGrenadier     = { kMaskCombat5, NPC_BSGrenadier_Default,     nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileTusken        = { kMaskCombat5, NPC_BSTusken_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileSniper        = { kMaskCombat5, NPC_BSSniper_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileMineMonster   = { kMaskCombat5, NPC_BSMineMonster_Default,   nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileHowler        = { kMaskCombat5, NPC_BSHowler_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileRancor        = { kMaskCombat5, NPC_BSRancor_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileWampa         = { kMaskCombat5, NPC_BSWampa_Default,         nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileSandCreature  = { kMaskCombat5, NPC_BSSandCreature_Default,  nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileDroid         = { kMaskDroid3,  NPC_BSDroid_Default,         nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileMark1         = { kMaskDroid3,  NPC_BSMark1_Default,         nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileAnimal        = { kMaskDroid3,  NPC_BSAnimal_Default,        nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileMark2         = { kMaskMech4,   NPC_BSMark2_Default,         nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileATST          = { kMaskMech4,   NPC_BSATST_Default,          nullptr, nullptr, nullptr };
+static const NpcBehaviorProfile kProfileStormtrooper  = { kMaskCombat5, NPC_BSST_Default,            NPC_BSST_Investigate, NPC_BSST_Sleep, nullptr };
+static const NpcBehaviorProfile kProfileJedi          = { kMaskJedi,    NPC_BSJedi_Default,          nullptr, nullptr, NPC_BSJedi_FollowLeader };
+
+static void NPC_RunBehaviorProfile( const NpcBehaviorProfile &profile, int bState )
 {
-	switch( bState )
+	if ( bState == BS_INVESTIGATE && profile.investigateFn )
 	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSGrenadier_Default();
-		break;
-
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
+		profile.investigateFn();
+		return;
 	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Tusken
--------------------------
-*/
-void NPC_BehaviorSet_Tusken( int bState )
-{
-	switch ( bState )
+	if ( bState == BS_SLEEP && profile.sleepFn )
 	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSTusken_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
+		profile.sleepFn();
+		return;
 	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Sniper
--------------------------
-*/
-void NPC_BehaviorSet_Sniper( int bState )
-{
-	switch( bState )
+	if ( bState == BS_FOLLOW_LEADER && profile.followLeaderFn )
 	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSSniper_Default();
-		break;
-
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
+		profile.followLeaderFn();
+		return;
 	}
+	if ( profile.defaultStatesMask == kMaskAll ||
+		 ( bState >= 0 && bState < 32 && ( profile.defaultStatesMask & ( 1u << bState ) ) ) )
+	{
+		profile.defaultFn();
+		return;
+	}
+	NPC_BehaviorSet_Default( bState );
 }
-/*
--------------------------
-NPC_BehaviorSet_Stormtrooper
--------------------------
-*/
 
 void NPC_BehaviorSet_Stormtrooper( int bState )
 {
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSST_Default();
-		break;
-
-	case BS_INVESTIGATE:
-		NPC_BSST_Investigate();
-		break;
-
-	case BS_SLEEP:
-		NPC_BSST_Sleep();
-		break;
-
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Jedi
--------------------------
-*/
-
-void NPC_BehaviorSet_Jedi( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_INVESTIGATE://WTF???!!
-	case BS_DEFAULT:
-		NPC_BSJedi_Default();
-		break;
-
-	case BS_FOLLOW_LEADER:
-		NPC_BSJedi_FollowLeader();
-		break;
-
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	NPC_RunBehaviorProfile( kProfileStormtrooper, bState );
 }
 
 qboolean G_JediInNormalAI( gentity_t *ent )
-{//NOTE: should match above func's switch!
-	//check our bState
-	bState_t bState = G_CurrentBState( ent->NPC );
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_INVESTIGATE:
-	case BS_DEFAULT:
-	case BS_FOLLOW_LEADER:
-		return qtrue;
-		break;
-	default:
-		break;
-	}
-	return qfalse;
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Droid
--------------------------
-*/
-void NPC_BehaviorSet_Droid( int bState )
 {
-	switch( bState )
-	{
-	case BS_DEFAULT:
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-		NPC_BSDroid_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
+	const bState_t bState = G_CurrentBState( ent->NPC );
+	constexpr uint32_t kJediNormalMask = kMaskJedi | ( 1u << BS_FOLLOW_LEADER );
+	return ( bState >= 0 && bState < 32 && ( kJediNormalMask & ( 1u << bState ) ) ) ? qtrue : qfalse;
 }
 
-/*
--------------------------
-NPC_BehaviorSet_Mark1
--------------------------
-*/
-void NPC_BehaviorSet_Mark1( int bState )
-{
-	switch( bState )
-	{
-	case BS_DEFAULT:
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-		NPC_BSMark1_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Mark2
--------------------------
-*/
-void NPC_BehaviorSet_Mark2( int bState )
-{
-	switch( bState )
-	{
-	case BS_DEFAULT:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-		NPC_BSMark2_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_ATST
--------------------------
-*/
-void NPC_BehaviorSet_ATST( int bState )
-{
-	switch( bState )
-	{
-	case BS_DEFAULT:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-		NPC_BSATST_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_MineMonster
--------------------------
-*/
-void NPC_BehaviorSet_MineMonster( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSMineMonster_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Howler
--------------------------
-*/
-void NPC_BehaviorSet_Howler( int bState )
-{
-	switch( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSHowler_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Rancor
--------------------------
-*/
-void NPC_BehaviorSet_Rancor( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSRancor_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Wampa
--------------------------
-*/
-void NPC_BehaviorSet_Wampa( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSWampa_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_SandCreature
--------------------------
-*/
-void NPC_BehaviorSet_SandCreature( int bState )
-{
-	switch ( bState )
-	{
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-	case BS_STAND_AND_SHOOT:
-	case BS_HUNT_AND_KILL:
-	case BS_DEFAULT:
-		NPC_BSSandCreature_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_BehaviorSet_Droid
--------------------------
-*/
-// Added 01/21/03 by AReis.
-void NPC_BehaviorSet_Animal( int bState )
-{
-	switch ( bState )
-	{
-	case BS_DEFAULT:
-	case BS_STAND_GUARD:
-	case BS_PATROL:
-		NPC_BSAnimal_Default();
-		break;
-	default:
-		NPC_BehaviorSet_Default( bState );
-		break;
-	}
-}
-
-/*
--------------------------
-NPC_RunBehavior
--------------------------
-*/
 extern void NPC_BSEmplaced( void );
 extern qboolean NPC_CheckSurrender( void );
 
+struct NpcEnemyClassProfile
+{
+	class_t						npcClass;
+	const NpcBehaviorProfile	*profile;
+};
+
+static const NpcEnemyClassProfile kEnemyClassProfiles[] = {
+	{ CLASS_ATST,         &kProfileATST },
+	{ CLASS_PROBE,        &kProfileImperialProbe },
+	{ CLASS_REMOTE,       &kProfileRemote },
+	{ CLASS_SENTRY,       &kProfileSentry },
+	{ CLASS_INTERROGATOR, &kProfileInterrogator },
+	{ CLASS_MINEMONSTER,  &kProfileMineMonster },
+	{ CLASS_MARK1,        &kProfileMark1 },
+	{ CLASS_MARK2,        &kProfileMark2 },
+};
+
 void NPC_RunBehavior( int team, int bState )
 {
-	//
 	if ( bState == BS_CINEMATIC )
 	{
 		NPC_BSCinematic();
 	}
-	else if ( (NPCInfo->scriptFlags&SCF_PILOT) && Pilot_MasterUpdate() )
+	else if ( ( NPCInfo->scriptFlags & SCF_PILOT ) && Pilot_MasterUpdate() )
 	{
 		return;
 	}
@@ -1922,9 +1546,9 @@ void NPC_RunBehavior( int team, int bState )
 	{
 		return;
 	}
-	else if ( !TIMER_Done(NPC, "DEMP2_StunTime"))
+	else if ( !TIMER_Done( NPC, "DEMP2_StunTime" ) )
 	{
-		NPC_UpdateAngles(qtrue, qtrue);
+		NPC_UpdateAngles( qtrue, qtrue );
 		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_EMPLACED_GUN )
@@ -1935,7 +1559,7 @@ void NPC_RunBehavior( int team, int bState )
 	}
 	else if ( NPC->client->NPC_class == CLASS_HOWLER )
 	{
-		NPC_BehaviorSet_Howler( bState );
+		NPC_RunBehaviorProfile( kProfileHowler, bState );
 		return;
 	}
 	else if ( Jedi_CultistDestroyer( NPC ) )
@@ -1957,14 +1581,7 @@ void NPC_RunBehavior( int team, int bState )
 		}
 		else if ( !Boba_Tactics() )
 		{
-			if ( Boba_Flying( NPC ) )
-			{
-				NPC_BehaviorSet_Seeker( bState );
-			}
-			else
-			{
-				NPC_BehaviorSet_Jedi( bState );
-			}
+			NPC_RunBehaviorProfile( Boba_Flying( NPC ) ? kProfileSeeker : kProfileJedi, bState );
 		}
 		return;
 	}
@@ -1976,43 +1593,36 @@ void NPC_RunBehavior( int team, int bState )
 		}
 		else
 		{
-			NPC_BehaviorSet_Stormtrooper( bState );
+			NPC_RunBehaviorProfile( kProfileStormtrooper, bState );
 		}
 		G_CheckCharmed( NPC );
 		return;
 	}
 	else if ( NPC->client->NPC_class == CLASS_RANCOR )
 	{
-		NPC_BehaviorSet_Rancor( bState );
+		NPC_RunBehaviorProfile( kProfileRancor, bState );
 		return;
 	}
 	else if ( NPC->client->NPC_class == CLASS_SAND_CREATURE )
 	{
-		NPC_BehaviorSet_SandCreature( bState );
+		NPC_RunBehaviorProfile( kProfileSandCreature, bState );
 		return;
 	}
 	else if ( NPC->client->NPC_class == CLASS_WAMPA )
 	{
-		NPC_BehaviorSet_Wampa( bState );
+		NPC_RunBehaviorProfile( kProfileWampa, bState );
 		G_CheckCharmed( NPC );
 		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_TUSKEN_RIFLE )
 	{
-		if ( ( NPC->NPC->scriptFlags & SCF_ALT_FIRE ) )
-		{
-			NPC_BehaviorSet_Sniper( bState );
-		}
-		else
-		{
-			NPC_BehaviorSet_Tusken( bState );
-		}
+		NPC_RunBehaviorProfile( ( NPC->NPC->scriptFlags & SCF_ALT_FIRE ) ? kProfileSniper : kProfileTusken, bState );
 		G_CheckCharmed( NPC );
 		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_TUSKEN_STAFF )
 	{
-		NPC_BehaviorSet_Tusken( bState );
+		NPC_RunBehaviorProfile( kProfileTusken, bState );
 		G_CheckCharmed( NPC );
 		return;
 	}
@@ -2022,74 +1632,35 @@ void NPC_RunBehavior( int team, int bState )
 		return;
 	}
 	else if ( NPC->client->ps.weapon == WP_SABER )
-	{//jedi
-		NPC_BehaviorSet_Jedi( bState );
+	{
+		NPC_RunBehaviorProfile( kProfileJedi, bState );
 	}
 	else if ( NPC->client->NPC_class == CLASS_REBORN && NPC->client->ps.weapon == WP_MELEE )
-	{//force-only reborn
-		NPC_BehaviorSet_Jedi( bState );
+	{
+		NPC_RunBehaviorProfile( kProfileJedi, bState );
 	}
 	else if ( NPCInfo->scriptFlags & SCF_FORCED_MARCH )
-	{//being forced to march
+	{
 		NPC_BSDefault();
 	}
 	else if ( NPC->client->ps.weapon == WP_NOGHRI_STICK )
 	{
-		NPC_BehaviorSet_Stormtrooper( bState );
+		NPC_RunBehaviorProfile( kProfileStormtrooper, bState );
 		G_CheckCharmed( NPC );
 	}
 	else
 	{
-		switch( team )
+		switch ( team )
 		{
-
-	//	case TEAM_SCAVENGERS:
-	//	case TEAM_IMPERIAL:
-	//	case TEAM_KLINGON:
-	//	case TEAM_HIROGEN:
-	//	case TEAM_MALON:
-		// not sure if TEAM_ENEMY is appropriate here, I think I should be using NPC_class to check for behavior - dmv
 		case TEAM_ENEMY:
-			// special cases for enemy droids
-			switch( NPC->client->NPC_class)
+			for ( const NpcEnemyClassProfile &entry : kEnemyClassProfiles )
 			{
-			case CLASS_ATST:
-				NPC_BehaviorSet_ATST( bState );
-				return;
-			case CLASS_PROBE:
-				NPC_BehaviorSet_ImperialProbe(bState);
-				return;
-			case CLASS_REMOTE:
-				NPC_BehaviorSet_Remote( bState );
-				return;
-			case CLASS_SENTRY:
-				NPC_BehaviorSet_Sentry(bState);
-				return;
-			case CLASS_INTERROGATOR:
-				NPC_BehaviorSet_Interrogator( bState );
-				return;
-			case CLASS_MINEMONSTER:
-				NPC_BehaviorSet_MineMonster( bState );
-				return;
-			case CLASS_HOWLER:
-				NPC_BehaviorSet_Howler( bState );
-				return;
-			case CLASS_RANCOR:
-				NPC_BehaviorSet_Rancor( bState );
-				return;
-			case CLASS_SAND_CREATURE:
-				NPC_BehaviorSet_SandCreature( bState );
-				return;
-			case CLASS_MARK1:
-				NPC_BehaviorSet_Mark1( bState );
-				return;
-			case CLASS_MARK2:
-				NPC_BehaviorSet_Mark2( bState );
-				return;
-			default:
-				break;
+				if ( NPC->client->NPC_class == entry.npcClass )
+				{
+					NPC_RunBehaviorProfile( *entry.profile, bState );
+					return;
+				}
 			}
-
 
 			if ( NPC->client->NPC_class == CLASS_ASSASSIN_DROID )
 			{
@@ -2103,7 +1674,7 @@ void NPC_RunBehavior( int team, int bState )
 			}
 
 			if ( NPC->enemy && NPC->client->ps.weapon == WP_NONE && bState != BS_HUNT_AND_KILL && !G_TaskIDPending( NPC, TID_MOVE_NAV ) )
-			{//if in battle and have no weapon, run away, fixme: when in BS_HUNT_AND_KILL, they just stand there
+			{
 				if ( bState != BS_FLEE )
 				{
 					NPC_StartFlee( NPC->enemy, NPC->enemy->currentOrigin, AEL_DANGER_GREAT, DF3_MsToUs( 5000 ), DF3_MsToUs( 10000 ) );
@@ -2114,69 +1685,52 @@ void NPC_RunBehavior( int team, int bState )
 				}
 				return;
 			}
-			if ( NPC->client->ps.weapon == WP_SABER )
-			{//special melee exception
-				NPC_BehaviorSet_Default( bState );
+			if ( NPC->client->ps.weapon == WP_DISRUPTOR && ( NPCInfo->scriptFlags & SCF_ALT_FIRE ) )
+			{
+				NPC_RunBehaviorProfile( kProfileSniper, bState );
 				return;
 			}
-			if ( NPC->client->ps.weapon == WP_DISRUPTOR && (NPCInfo->scriptFlags & SCF_ALT_FIRE) )
-			{//a sniper
-				NPC_BehaviorSet_Sniper( bState );
-				return;
-			}
-			if ( NPC->client->ps.weapon == WP_THERMAL
-				|| NPC->client->ps.weapon == WP_MELEE )//FIXME: separate AI for melee fighters
-			{//a grenadier
-				NPC_BehaviorSet_Grenadier( bState );
+			if ( NPC->client->ps.weapon == WP_THERMAL || NPC->client->ps.weapon == WP_MELEE )
+			{
+				NPC_RunBehaviorProfile( kProfileGrenadier, bState );
 				return;
 			}
 			if ( NPC_CheckSurrender() )
 			{
 				return;
 			}
-			NPC_BehaviorSet_Stormtrooper( bState );
+			NPC_RunBehaviorProfile( kProfileStormtrooper, bState );
 			break;
 
 		case TEAM_NEUTRAL:
-
-			// special cases for enemy droids
 			if ( NPC->client->NPC_class == CLASS_PROTOCOL )
 			{
-				NPC_BehaviorSet_Default(bState);
+				NPC_BehaviorSet_Default( bState );
 			}
-			else if ( NPC->client->NPC_class == CLASS_UGNAUGHT
-				|| NPC->client->NPC_class == CLASS_JAWA )
-			{//others, too?
+			else if ( NPC->client->NPC_class == CLASS_UGNAUGHT || NPC->client->NPC_class == CLASS_JAWA )
+			{
 				Game_NpcRunCivilianBehavior( bState );
 				return;
 			}
-			// Add special vehicle behavior here.
 			else if ( NPC->client->NPC_class == CLASS_VEHICLE )
 			{
 				Vehicle_t *pVehicle = NPC->m_pVehicle;
-				if ( !pVehicle->m_pPilot && pVehicle->m_iBoarding==0 )
+				if ( !pVehicle->m_pPilot && pVehicle->m_iBoarding == 0 &&
+					 pVehicle->m_pVehicleInfo->type == VH_ANIMAL )
 				{
-					if (pVehicle->m_pVehicleInfo->type == VH_ANIMAL)
-					{
-						NPC_BehaviorSet_Animal( bState );
-					}
-
-					// TODO: The only other case were we want a vehicle to do something specifically is
-					// perhaps in multiplayer where we want the shuttle to be able to lift off when not
-					// occupied and in a landing zone.
+					NPC_RunBehaviorProfile( kProfileAnimal, bState );
 				}
 			}
 			else
 			{
-				// Just one of the average droids
-				NPC_BehaviorSet_Droid( bState );
+				NPC_RunBehaviorProfile( kProfileDroid, bState );
 			}
 			break;
 
 		default:
 			if ( NPC->client->NPC_class == CLASS_SEEKER )
 			{
-				NPC_BehaviorSet_Seeker(bState);
+				NPC_RunBehaviorProfile( kProfileSeeker, bState );
 			}
 			else
 			{

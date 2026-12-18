@@ -53,14 +53,6 @@ static vec3_t shieldMaxs = {60, 60, 80};
 
 extern qboolean NPC_CheckPlayerTeamStealth( void );
 
-static qboolean enemyLOS;
-static qboolean enemyCS;
-static qboolean hitAlly;
-static qboolean faceEnemy;
-static qboolean AImove;
-static qboolean shoot;
-static float	enemyDist;
-static vec3_t	impactPos;
 
 void NPC_GalakMech_Precache( void )
 {
@@ -444,11 +436,11 @@ GM_CheckMoveState
 -------------------------
 */
 
-static void GM_CheckMoveState( void )
+static void GM_CheckMoveState( RangedCombatFrame &frame )
 {
 	if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//moving toward a goal that a script is waiting on, so don't stop for anything!
-		AImove = qtrue;
+		frame.doMove = qtrue;
 	}
 
 	//See if we're moving towards a goal, not the enemy
@@ -456,7 +448,7 @@ static void GM_CheckMoveState( void )
 	{
 		//Did we make it?
 		if ( NAV_HitNavGoal( NPC->currentOrigin, NPC->mins, NPC->maxs, NPCInfo->goalEntity->currentOrigin, 16, qfalse ) ||
-			( !G_TaskIDPending( NPC, TID_MOVE_NAV ) && enemyLOS && enemyDist <= 10000 ) )
+			( !G_TaskIDPending( NPC, TID_MOVE_NAV ) && frame.enemyLOS && frame.enemyDist <= 10000 ) )
 		{//either hit our navgoal or our navgoal was not a crucial (scripted) one (maybe a combat point) and we're scouting and found our enemy
 			NPC_ReachedGoal();
 			//don't attack right away
@@ -472,9 +464,9 @@ GM_CheckFireState
 -------------------------
 */
 
-static void GM_CheckFireState( void )
+static void GM_CheckFireState( RangedCombatFrame &frame )
 {
-	if ( enemyCS )
+	if ( frame.enemyCS )
 	{//if have a clear shot, always try
 		return;
 	}
@@ -485,7 +477,7 @@ static void GM_CheckFireState( void )
 	}
 
 	//See if we should continue to fire on their last position
-	if ( !hitAlly && NPCInfo->enemyLastSeenTime > 0 )
+	if ( !frame.hitAlly && NPCInfo->enemyLastSeenTime > 0 )
 	{
 		if ( level.time - NPCInfo->enemyLastSeenTime < DF3_MsToUs( 10000 ) )
 		{
@@ -497,7 +489,7 @@ static void GM_CheckFireState( void )
 				qboolean tooFar = qfalse;
 
 				CalcEntitySpot( NPC, SPOT_HEAD, muzzle );
-				if ( VectorCompare( impactPos, vec3_origin ) )
+				if ( VectorCompare( frame.impactPos, vec3_origin ) )
 				{//never checked ShotEntity this frame, so must do a trace...
 					trace_t tr;
 					//vec3_t	mins = {-2,-2,-2}, maxs = {2,2,2};
@@ -505,7 +497,7 @@ static void GM_CheckFireState( void )
 					AngleVectors( NPC->client->ps.viewangles, forward, nullptr, nullptr );
 					VectorMA( muzzle, 8192, forward, end );
 					gi.trace( &tr, muzzle, vec3_origin, vec3_origin, end, NPC->s.number, MASK_SHOT, G2_NOCOLLIDE, 0 );
-					VectorCopy( tr.endpos, impactPos );
+					VectorCopy( tr.endpos, frame.impactPos );
 				}
 
 				//see if impact would be too close to me
@@ -518,7 +510,7 @@ static void GM_CheckFireState( void )
 					}
 				}
 
-				float dist = DistanceSquared( impactPos, muzzle );
+				float dist = DistanceSquared( frame.impactPos, muzzle );
 
 				if ( dist < distThreshold )
 				{//impact would be too close to me
@@ -535,7 +527,7 @@ static void GM_CheckFireState( void )
 							distThreshold = 262144/*512*512*/;
 						}
 					}
-					dist = DistanceSquared( impactPos, NPCInfo->enemyLastSeenLocation );
+					dist = DistanceSquared( frame.impactPos, NPCInfo->enemyLastSeenLocation );
 					if ( dist > distThreshold )
 					{//impact would be too far from enemy
 						tooFar = qtrue;
@@ -551,8 +543,8 @@ static void GM_CheckFireState( void )
 					NPCInfo->desiredYaw		= angles[YAW];
 					NPCInfo->desiredPitch	= angles[PITCH];
 
-					shoot = qtrue;
-					faceEnemy = qfalse;
+					frame.shoot = qtrue;
+					frame.faceEnemy = qfalse;
 					return;
 				}
 			}
@@ -595,6 +587,7 @@ NPC_BSGM_Attack
 
 void NPC_BSGM_Attack( void )
 {
+	RangedCombatFrame frame;
 	//Don't do anything if we're hurt
 	if ( NPC->painDebounceTime > level.time )
 	{
@@ -671,22 +664,22 @@ void NPC_BSGM_Attack( void )
 		return;
 	}
 
-	enemyLOS = enemyCS = qfalse;
-	AImove = qtrue;
-	faceEnemy = qfalse;
-	shoot = qfalse;
-	hitAlly = qfalse;
-	VectorClear( impactPos );
-	enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
+	frame.enemyLOS = frame.enemyCS = qfalse;
+	frame.doMove = qtrue;
+	frame.faceEnemy = qfalse;
+	frame.shoot = qfalse;
+	frame.hitAlly = qfalse;
+	VectorClear( frame.impactPos );
+	frame.enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
 
 	if ( NPC->client->ps.torsoAnim == BOTH_ATTACK4 ||
 		NPC->client->ps.torsoAnim == BOTH_ATTACK5 )
 	{
-		shoot = qfalse;
+		frame.shoot = qfalse;
 		if ( TIMER_Done( NPC, "smackTime" ) && !NPCInfo->blockedDebounceTime )
 		{//time to smack
 			//recheck enemyDist and InFront
-			if ( enemyDist < MELEE_DIST_SQUARED && InFront( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 0.3f ) )
+			if ( frame.enemyDist < MELEE_DIST_SQUARED && InFront( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 0.3f ) )
 			{
 				vec3_t	smackDir;
 				VectorSubtract( NPC->enemy->currentOrigin, NPC->currentOrigin, smackDir );
@@ -722,7 +715,7 @@ void NPC_BSGM_Attack( void )
 	}
 	else if ( NPC->lockCount ) //already shooting laser
 	{//sometimes use the laser beam attack, but only after he's taken down our generator
-		shoot = qfalse;
+		frame.shoot = qfalse;
 		if ( NPC->lockCount == 1 )
 		{//charging up
 			if ( TIMER_Done( NPC, "beamDelay" ) )
@@ -813,14 +806,14 @@ void NPC_BSGM_Attack( void )
 			TIMER_Set( NPC, "noRapid", DF3_MsToUs( Q_irand( 2000, 6000 ) ) );
 			NPCInfo->scriptFlags |= SCF_ALT_FIRE;
 			NPC->alt_fire = qtrue;
-			if ( NPC->locationDamage[HL_GENERIC1] > GENERATOR_HEALTH && (Q_irand( 0, 1 )||enemyDist < MAX_LOB_DIST_SQUARED) )
+			if ( NPC->locationDamage[HL_GENERIC1] > GENERATOR_HEALTH && (Q_irand( 0, 1 )||frame.enemyDist < MAX_LOB_DIST_SQUARED) )
 			{//shield down, use laser
 				NPC_GM_StartLaser();
 			}
 		}
 		else*/
 		if ( !NPC->client->ps.powerups[PW_GALAK_SHIELD]
-			&& enemyDist < MELEE_DIST_SQUARED
+			&& frame.enemyDist < MELEE_DIST_SQUARED
 			&& InFront( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 0.3f )
 			&& G_StandardHumanoid( NPC->enemy ) )//within 80 and in front
 		{//our shield is down, and enemy within 80, if very close, use melee attack to slap away
@@ -848,14 +841,14 @@ void NPC_BSGM_Attack( void )
 		else if ( !NPC->lockCount && NPC->locationDamage[HL_GENERIC1] > GENERATOR_HEALTH
 			&& TIMER_Done( NPC, "attackDelay" )
 			&& InFront( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 0.3f )
-			&& ((!Q_irand( 0, 10*(2-g_spskill->integer))&& enemyDist > MIN_LOB_DIST_SQUARED&& enemyDist < MAX_LOB_DIST_SQUARED)
+			&& ((!Q_irand( 0, 10*(2-g_spskill->integer))&& frame.enemyDist > MIN_LOB_DIST_SQUARED&& frame.enemyDist < MAX_LOB_DIST_SQUARED)
 				||(!TIMER_Done( NPC, "noLob" )&&!TIMER_Done( NPC, "noRapid" )))
 			&& NPC->enemy->s.weapon != WP_TURRET )
 		{//sometimes use the laser beam attack, but only after he's taken down our generator
-			shoot = qfalse;
+			frame.shoot = qfalse;
 			NPC_GM_StartLaser();
 		}
-		else if ( enemyDist < MIN_LOB_DIST_SQUARED
+		else if ( frame.enemyDist < MIN_LOB_DIST_SQUARED
 			&& (NPC->enemy->s.weapon != WP_TURRET || Q_stricmp( "PAS", NPC->enemy->classname ))
 			&& TIMER_Done( NPC, "noRapid" ) )//256
 		{//enemy within 256
@@ -867,7 +860,7 @@ void NPC_BSGM_Attack( void )
 				NPC_ChangeWeapon( WP_REPEATER );
 			}
 		}
-		else if ( (enemyDist > MAX_LOB_DIST_SQUARED || (NPC->enemy->s.weapon == WP_TURRET && !Q_stricmp( "PAS", NPC->enemy->classname )))
+		else if ( (frame.enemyDist > MAX_LOB_DIST_SQUARED || (NPC->enemy->s.weapon == WP_TURRET && !Q_stricmp( "PAS", NPC->enemy->classname )))
 			&& TIMER_Done( NPC, "noLob" ) )//448
 		{//enemy more than 448 away and we are ready to try lob fire again
 			if ( (NPC->client->ps.weapon == WP_REPEATER) && !(NPCInfo->scriptFlags & SCF_ALT_FIRE) )
@@ -884,30 +877,30 @@ void NPC_BSGM_Attack( void )
 	if ( NPC_ClearLOS( NPC->enemy ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;//used here for aim debouncing, not always a clear LOS
-		enemyLOS = qtrue;
+		frame.enemyLOS = qtrue;
 
 		if ( NPC->client->ps.weapon == WP_NONE )
 		{
-			enemyCS = qfalse;//not true, but should stop us from firing
+			frame.enemyCS = qfalse;//not true, but should stop us from firing
 			NPC_AimAdjust( -1 );//adjust aim worse longer we have no weapon
 		}
 		else
 		{//can we shoot our target?
-			if ( ((NPC->client->ps.weapon == WP_REPEATER && (NPCInfo->scriptFlags&SCF_ALT_FIRE))) && enemyDist < MIN_LOB_DIST_SQUARED )//256
+			if ( ((NPC->client->ps.weapon == WP_REPEATER && (NPCInfo->scriptFlags&SCF_ALT_FIRE))) && frame.enemyDist < MIN_LOB_DIST_SQUARED )//256
 			{
-				enemyCS = qfalse;//not true, but should stop us from firing
-				hitAlly = qtrue;//us!
+				frame.enemyCS = qfalse;//not true, but should stop us from firing
+				frame.hitAlly = qtrue;//us!
 				//FIXME: if too close, run away!
 			}
 			else
 			{
-				int hit = NPC_ShotEntity( NPC->enemy, impactPos );
+				int hit = NPC_ShotEntity( NPC->enemy, frame.impactPos );
 				gentity_t *hitEnt = &g_entities[hit];
 				if ( hit == NPC->enemy->s.number
 					|| ( hitEnt && hitEnt->client && hitEnt->client->playerTeam == NPC->client->enemyTeam )
 					|| ( hitEnt && hitEnt->takedamage ) )
 				{//can hit enemy or will hit glass or other breakable, so shoot anyway
-					enemyCS = qtrue;
+					frame.enemyCS = qtrue;
 					NPC_AimAdjust( 2 );//adjust aim better longer we have clear shot at enemy
 					VectorCopy( NPC->enemy->currentOrigin, NPCInfo->enemyLastSeenLocation );
 				}
@@ -916,7 +909,7 @@ void NPC_BSGM_Attack( void )
 					NPC_AimAdjust( 1 );//adjust aim better longer we can see enemy
 					if ( hitEnt && hitEnt->client && hitEnt->client->playerTeam == NPC->client->playerTeam )
 					{//would hit an ally, don't fire!!!
-						hitAlly = qtrue;
+						frame.hitAlly = qtrue;
 					}
 					else
 					{//Check and see where our shot *would* hit... if it's not close to the enemy (within 256?), then don't fire
@@ -961,24 +954,24 @@ void NPC_BSGM_Attack( void )
 
 		NPCInfo->enemyLastSeenTime = level.time;
 
-		int hit = NPC_ShotEntity( NPC->enemy, impactPos );
+		int hit = NPC_ShotEntity( NPC->enemy, frame.impactPos );
 		gentity_t *hitEnt = &g_entities[hit];
 		if ( hit == NPC->enemy->s.number
 			|| ( hitEnt && hitEnt->client && hitEnt->client->playerTeam == NPC->client->enemyTeam )
 			|| ( hitEnt && hitEnt->takedamage ) )
 		{//can hit enemy or will hit glass or other breakable, so shoot anyway
-			enemyCS = qtrue;
+			frame.enemyCS = qtrue;
 		}
 		else
 		{
-			faceEnemy = qtrue;
+			frame.faceEnemy = qtrue;
 			NPC_AimAdjust( -1 );//adjust aim worse longer we cannot see enemy
 		}
 	}
 
-	if ( enemyLOS )
+	if ( frame.enemyLOS )
 	{
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 	else
 	{
@@ -988,12 +981,12 @@ void NPC_BSGM_Attack( void )
 		}
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{//for now, always chase the enemy
-			AImove = qtrue;
+			frame.doMove = qtrue;
 		}
 	}
-	if ( enemyCS )
+	if ( frame.enemyCS )
 	{
-		shoot = qtrue;
+		frame.shoot = qtrue;
 		//NPCInfo->enemyCheckDebounceTime = level.time;//actually used here as a last actual LOS
 	}
 	else
@@ -1004,17 +997,17 @@ void NPC_BSGM_Attack( void )
 		}
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{//for now, always chase the enemy
-			AImove = qtrue;
+			frame.doMove = qtrue;
 		}
 	}
 
 	//Check for movement to take care of
-	GM_CheckMoveState();
+	GM_CheckMoveState( frame );
 
 	//See if we should override shooting decision with any special considerations
-	GM_CheckFireState();
+	GM_CheckFireState( frame );
 
-	if ( NPC->client->ps.weapon == WP_REPEATER && (NPCInfo->scriptFlags&SCF_ALT_FIRE) && shoot && TIMER_Done( NPC, "attackDelay" ) )
+	if ( NPC->client->ps.weapon == WP_REPEATER && (NPCInfo->scriptFlags&SCF_ALT_FIRE) && frame.shoot && TIMER_Done( NPC, "attackDelay" ) )
 	{
 		vec3_t	muzzle;
 		vec3_t	angles;
@@ -1034,9 +1027,9 @@ void NPC_BSGM_Attack( void )
 		qboolean clearshot = WP_LobFire( NPC, muzzle, target, mins, maxs, MASK_SHOT|CONTENTS_LIGHTSABER,
 			velocity, qtrue, NPC->s.number, NPC->enemy->s.number,
 			300, 1100, 1500, qtrue );
-		if ( VectorCompare( vec3_origin, velocity ) || (!clearshot&&enemyLOS&&enemyCS)  )
+		if ( VectorCompare( vec3_origin, velocity ) || (!clearshot&&frame.enemyLOS&&frame.enemyCS)  )
 		{//no clear lob shot and no lob shot that will hit something breakable
-			if ( enemyLOS && enemyCS && TIMER_Done( NPC, "noRapid" ) )
+			if ( frame.enemyLOS && frame.enemyCS && TIMER_Done( NPC, "noRapid" ) )
 			{//have a clear straight shot, so switch to primary
 				NPCInfo->scriptFlags &= ~SCF_ALT_FIRE;
 				NPC->alt_fire = qfalse;
@@ -1046,7 +1039,7 @@ void NPC_BSGM_Attack( void )
 			}
 			else
 			{
-				shoot = qfalse;
+				frame.shoot = qfalse;
 			}
 		}
 		else
@@ -1060,24 +1053,24 @@ void NPC_BSGM_Attack( void )
 			NPC->client->hiddenDist = VectorNormalize ( NPC->client->hiddenDir );
 		}
 	}
-	else if ( faceEnemy )
+	else if ( frame.faceEnemy )
 	{//face the enemy
 		NPC_FaceEnemy( qtrue );
 	}
 
 	if ( !TIMER_Done( NPC, "standTime" ) )
 	{
-		AImove = qfalse;
+		frame.doMove = qfalse;
 	}
 	if ( !(NPCInfo->scriptFlags&SCF_CHASE_ENEMIES) )
 	{//not supposed to chase my enemies
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{//goal is my entity, so don't move
-			AImove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}
 
-	if ( AImove && !NPC->lockCount )
+	if ( frame.doMove && !NPC->lockCount )
 	{//move toward goal
 		if ( NPCInfo->goalEntity
 			&& NPC->client->ps.legsAnim != BOTH_ALERT1
@@ -1086,50 +1079,50 @@ void NPC_BSGM_Attack( void )
 			&& NPC->client->ps.legsAnim != BOTH_ATTACK5
 			&& NPC->client->ps.legsAnim != BOTH_ATTACK7 )
 		{
-			AImove = GM_Move();
+			frame.doMove = GM_Move();
 		}
 		else
 		{
-			AImove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}
 
 	if ( !TIMER_Done( NPC, "flee" ) )
 	{//running away
-		faceEnemy = qfalse;
+		frame.faceEnemy = qfalse;
 	}
 
 	//FIXME: check scf_face_move_dir here?
 
-	if ( !faceEnemy )
+	if ( !frame.faceEnemy )
 	{//we want to face in the dir we're running
-		if ( !AImove )
+		if ( !frame.doMove )
 		{//if we haven't moved, we should look in the direction we last looked?
 			VectorCopy( NPC->client->ps.viewangles, NPCInfo->lastPathAngles );
 		}
-		if ( AImove )
+		if ( frame.doMove )
 		{//don't run away and shoot
 			NPCInfo->desiredYaw = NPCInfo->lastPathAngles[YAW];
 			NPCInfo->desiredPitch = 0;
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 	}
 	NPC_UpdateAngles( qtrue, qtrue );
 
 	if ( NPCInfo->scriptFlags & SCF_DONT_FIRE )
 	{
-		shoot = qfalse;
+		frame.shoot = qfalse;
 	}
 
 	if ( NPC->enemy && NPC->enemy->enemy )
 	{
 		if ( NPC->enemy->s.weapon == WP_SABER && NPC->enemy->enemy->s.weapon == WP_SABER )
 		{//don't shoot at an enemy jedi who is fighting another jedi, for fear of injuring one or causing rogue blaster deflections (a la Obi Wan/Vader duel at end of ANH)
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 	}
 	//FIXME: don't shoot right away!
-	if ( shoot )
+	if ( frame.shoot )
 	{//try to shoot if it's time
 		if ( TIMER_Done( NPC, "attackDelay" ) )
 		{

@@ -51,12 +51,6 @@ extern void Saboteur_Cloak( gentity_t *self );
 extern void NPC_Tusken_Taunt( void );
 qboolean NPC_CheckPlayerTeamStealth( void );
 
-static qboolean enemyLOS;
-static qboolean enemyCS;
-static qboolean faceEnemy;
-static qboolean doMove;
-static qboolean shoot;
-static float	enemyDist;
 
 //Local state enums
 enum
@@ -210,95 +204,9 @@ NPC_BSSniper_Patrol
 */
 
 void NPC_BSSniper_Patrol( void )
-{//FIXME: pick up on bodies of dead buddies?
-	NPC->count = 0;
-
-	if ( NPCInfo->confusionTime < level.time )
-	{
-		//Look for any enemies
-		if ( NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES )
-		{
-			if ( NPC_CheckPlayerTeamStealth() )
-			{
-				//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//Should be auto now
-				//NPC_AngerSound();
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-		}
-
-		if ( !(NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
-		{
-			//Is there danger nearby
-			int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_SUSPICIOUS );
-			if ( NPC_CheckForDanger( alertEvent ) )
-			{
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-			else
-			{//check for other alert events
-				//There is an event to look at
-				if ( alertEvent >= 0 )//&& level.alertEvents[alertEvent].ID != NPCInfo->lastAlertID )
-				{
-					//NPCInfo->lastAlertID = level.alertEvents[alertEvent].ID;
-					if ( level.alertEvents[alertEvent].level == AEL_DISCOVERED )
-					{
-						if ( level.alertEvents[alertEvent].owner &&
-							level.alertEvents[alertEvent].owner->client &&
-							level.alertEvents[alertEvent].owner->health >= 0 &&
-							level.alertEvents[alertEvent].owner->client->playerTeam == NPC->client->enemyTeam )
-						{//an enemy
-							G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
-							//NPCInfo->enemyLastSeenTime = level.time;
-							TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( (6-NPCInfo->stats.aim)*100, (6-NPCInfo->stats.aim)*500 ) ) );
-						}
-					}
-					else
-					{//FIXME: get more suspicious over time?
-						//Save the position for movement (if necessary)
-						//FIXME: sound?
-						VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-						NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
-						if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
-						{//suspicious looks longer
-							NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
-						}
-					}
-				}
-			}
-
-			if ( NPCInfo->investigateDebounceTime > level.time )
-			{//FIXME: walk over to it, maybe?  Not if not chase enemies flag
-				//NOTE: stops walking or doing anything else below
-				vec3_t	dir, angles;
-				float	o_yaw, o_pitch;
-
-				VectorSubtract( NPCInfo->investigateGoal, NPC->client->renderInfo.eyePoint, dir );
-				vectoangles( dir, angles );
-
-				o_yaw = NPCInfo->desiredYaw;
-				o_pitch = NPCInfo->desiredPitch;
-				NPCInfo->desiredYaw = angles[YAW];
-				NPCInfo->desiredPitch = angles[PITCH];
-
-				NPC_UpdateAngles( qtrue, qtrue );
-
-				NPCInfo->desiredYaw = o_yaw;
-				NPCInfo->desiredPitch = o_pitch;
-				return;
-			}
-		}
-	}
-
-	//If we have somewhere to go, then do that
-	if ( UpdateGoal() )
-	{
-		ucmd.buttons |= BUTTON_WALKING;
-		NPC_MoveToGoal( qtrue );
-	}
-
-	NPC_UpdateAngles( qtrue, qtrue );
+{
+	static constexpr NpcPatrolPreset kPreset = { true, true, true };
+	NPC_RunStealthAlertPatrol( kPreset );
 }
 
 /*
@@ -332,14 +240,14 @@ ST_CheckMoveState
 -------------------------
 */
 
-static void Sniper_CheckMoveState( void )
+static void Sniper_CheckMoveState( RangedCombatFrame &frame )
 {
 	//See if we're a scout
 	if ( !(NPCInfo->scriptFlags & SCF_CHASE_ENEMIES) )//NPCInfo->behaviorState == BS_STAND_AND_SHOOT )
 	{
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 			return;
 		}
 	}
@@ -352,21 +260,21 @@ static void Sniper_CheckMoveState( void )
 		}
 		else
 		{
-			faceEnemy = qfalse;
+			frame.faceEnemy = qfalse;
 		}
 	}
 	else if ( NPCInfo->squadState == SQUAD_IDLE )
 	{
 		if ( !NPCInfo->goalEntity )
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 			return;
 		}
 	}
 
 	if ( !TIMER_Done( NPC, "taunting" ) )
 	{//no doMove while taunting
-		doMove = qfalse;
+		frame.doMove = qfalse;
 		return;
 	}
 
@@ -375,7 +283,7 @@ static void Sniper_CheckMoveState( void )
 	{
 		//Did we make it?
 		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
-			( NPCInfo->squadState == SQUAD_SCOUT && enemyLOS && enemyDist <= 10000 ) )
+			( NPCInfo->squadState == SQUAD_SCOUT && frame.enemyLOS && frame.enemyDist <= 10000 ) )
 		{
 			//int	newSquadState = SQUAD_STAND_AND_SHOOT;
 			//we got where we wanted to go, set timers based on why we were running
@@ -478,9 +386,9 @@ ST_CheckFireState
 -------------------------
 */
 
-static void Sniper_CheckFireState( void )
+static void Sniper_CheckFireState( RangedCombatFrame &frame )
 {
-	if ( enemyCS )
+	if ( frame.enemyCS )
 	{//if have a clear shot, always try
 		return;
 	}
@@ -520,7 +428,7 @@ static void Sniper_CheckFireState( void )
 			NPCInfo->desiredYaw		= angles[YAW];
 			NPCInfo->desiredPitch	= angles[PITCH];
 
-			shoot = qtrue;
+			frame.shoot = qtrue;
 			//faceEnemy = qfalse;
 		}
 		return;
@@ -549,7 +457,7 @@ qboolean Sniper_EvaluateShot( int hit )
 	return qfalse;
 }
 
-void Sniper_FaceEnemy( void )
+void Sniper_FaceEnemy( RangedCombatFrame &frame )
 {
 	//FIXME: the ones behind kill holes are facing some arbitrary direction and not firing
 	//FIXME: If actually trying to hit enemy, don't fire unless enemy is at least in front of me?
@@ -563,11 +471,11 @@ void Sniper_FaceEnemy( void )
 		//CalcEntitySpot( NPC, SPOT_WEAPON, muzzle );
 		CalcEntitySpot( NPC->enemy, SPOT_ORIGIN, target );
 
-		if ( enemyDist > 65536 && NPCInfo->stats.aim < 5 )//is 256 squared, was 16384 (128*128)
+		if ( frame.enemyDist > 65536 && NPCInfo->stats.aim < 5 )//is 256 squared, was 16384 (128*128)
 		{
 			if ( NPC->count < (5-NPCInfo->stats.aim) )
 			{//miss a few times first
-				if ( shoot && TIMER_Done( NPC, "attackDelay" ) && level.time >= NPCInfo->shotTime )
+				if ( frame.shoot && TIMER_Done( NPC, "attackDelay" ) && level.time >= NPCInfo->shotTime )
 				{//ready to fire again
 					qboolean	aimError = qfalse;
 					qboolean	hit = qtrue;
@@ -610,7 +518,7 @@ void Sniper_FaceEnemy( void )
 				}
 				else
 				{
-					if ( !enemyLOS )
+					if ( !frame.enemyLOS )
 					{
 						NPC_UpdateAngles( qtrue, qtrue );
 						return;
@@ -685,6 +593,7 @@ void Sniper_StartHide( void )
 
 void NPC_BSSniper_Attack( void )
 {
+	RangedCombatFrame frame;
 	//Don't do anything if we're hurt
 	if ( NPC->painDebounceTime > level.time )
 	{
@@ -712,12 +621,12 @@ void NPC_BSSniper_Attack( void )
 		return;
 	}
 
-	enemyLOS = enemyCS = qfalse;
-	doMove = qtrue;
-	faceEnemy = qfalse;
-	shoot = qfalse;
-	enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
-	if ( enemyDist < 16384 )//128 squared
+	frame.enemyLOS = frame.enemyCS = qfalse;
+	frame.doMove = qtrue;
+	frame.faceEnemy = qfalse;
+	frame.shoot = qfalse;
+	frame.enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
+	if ( frame.enemyDist < 16384 )//128 squared
 	{//too close, so switch to primary fire
 		if ( NPC->client->ps.weapon == WP_DISRUPTOR
 			|| NPC->client->ps.weapon == WP_TUSKEN_RIFLE )
@@ -738,7 +647,7 @@ void NPC_BSSniper_Attack( void )
 			//FIXME: switch back if he gets far away again?
 		}
 	}
-	else if ( enemyDist > 65536 )//256 squared
+	else if ( frame.enemyDist > 65536 )//256 squared
 	{
 		if ( NPC->client->ps.weapon == WP_DISRUPTOR
 			|| NPC->client->ps.weapon == WP_TUSKEN_RIFLE )
@@ -760,9 +669,9 @@ void NPC_BSSniper_Attack( void )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
 		VectorCopy( NPC->enemy->currentOrigin, NPCInfo->enemyLastSeenLocation );
-		enemyLOS = qtrue;
+		frame.enemyLOS = qtrue;
 		float maxShootDist = NPC_MaxDistSquaredForWeapon();
-		if ( enemyDist < maxShootDist )
+		if ( frame.enemyDist < maxShootDist )
 		{
 			vec3_t fwd, right, up, muzzle, end;
 			trace_t	tr;
@@ -775,7 +684,7 @@ void NPC_BSSniper_Attack( void )
 			//can we shoot our target?
 			if ( Sniper_EvaluateShot( hit ) )
 			{
-				enemyCS = qtrue;
+				frame.enemyCS = qtrue;
 			}
 		}
 	}
@@ -783,23 +692,23 @@ void NPC_BSSniper_Attack( void )
 	else if ( gi.inPVS( NPC->enemy->currentOrigin, NPC->currentOrigin ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 	*/
 
-	if ( enemyLOS )
+	if ( frame.enemyLOS )
 	{//FIXME: no need to face enemy if we're moving to some other goal and he's too far away to shoot?
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 
 	if ( !TIMER_Done( NPC, "taunting" ) )
 	{
-		doMove = qfalse;
-		shoot = qfalse;
+		frame.doMove = qfalse;
+		frame.shoot = qfalse;
 	}
-	else if ( enemyCS )
+	else if ( frame.enemyCS )
 	{
-		shoot = qtrue;
+		frame.shoot = qtrue;
 	}
 	else if ( level.time - NPCInfo->enemyLastSeenTime > DF3_MsToUs( 3000 ) )
 	{//Hmm, have to get around this bastard... FIXME: this NPCInfo->enemyLastSeenTime builds up when ducked seems to make them want to run when they uncrouch
@@ -809,28 +718,28 @@ void NPC_BSSniper_Attack( void )
 	{//start a taunt
 		NPC_Tusken_Taunt();
 		TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
-		doMove = qfalse;
+		frame.doMove = qfalse;
 	}
 
 	//Check for movement to take care of
-	Sniper_CheckMoveState();
+	Sniper_CheckMoveState( frame );
 
 	//See if we should override shooting decision with any special considerations
-	Sniper_CheckFireState();
+	Sniper_CheckFireState( frame );
 
-	if ( doMove )
+	if ( frame.doMove )
 	{//doMove toward goal
 		if ( NPCInfo->goalEntity )//&& ( NPCInfo->goalEntity != NPC->enemy || enemyDist > 10000 ) )//100 squared
 		{
-			doMove = Sniper_Move();
+			frame.doMove = Sniper_Move();
 		}
 		else
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}
 
-	if ( !doMove )
+	if ( !frame.doMove )
 	{
 		if ( !TIMER_Done( NPC, "duck" ) )
 		{
@@ -860,7 +769,7 @@ void NPC_BSSniper_Attack( void )
 		&& (TIMER_Get( NPC, "attackDelay" )-level.time) > DF3_MsToUs( 1000 )
 		&& NPC->attackDebounceTime < level.time )
 	{
-		if ( enemyLOS && (NPCInfo->scriptFlags&SCF_ALT_FIRE) )
+		if ( frame.enemyLOS && (NPCInfo->scriptFlags&SCF_ALT_FIRE) )
 		{
 			if ( NPC->fly_sound_debounce_time < level.time )
 			{
@@ -869,28 +778,28 @@ void NPC_BSSniper_Attack( void )
 		}
 	}
 
-	if ( !faceEnemy )
+	if ( !frame.faceEnemy )
 	{//we want to face in the dir we're running
-		if ( doMove )
+		if ( frame.doMove )
 		{//don't run away and shoot
 			NPCInfo->desiredYaw = NPCInfo->lastPathAngles[YAW];
 			NPCInfo->desiredPitch = 0;
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 		NPC_UpdateAngles( qtrue, qtrue );
 	}
 	else// if ( faceEnemy )
 	{//face the enemy
-		Sniper_FaceEnemy();
+		Sniper_FaceEnemy( frame );
 	}
 
 	if ( NPCInfo->scriptFlags&SCF_DONT_FIRE )
 	{
-		shoot = qfalse;
+		frame.shoot = qfalse;
 	}
 
 	//FIXME: don't shoot right away!
-	if ( shoot )
+	if ( frame.shoot )
 	{//try to shoot if it's time
 		if ( TIMER_Done( NPC, "attackDelay" ) )
 		{

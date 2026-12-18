@@ -29,12 +29,6 @@ extern int64_t PM_AnimLength( int index, animNumber_t anim );
 
 qboolean NPC_CheckPlayerTeamStealth( void );
 
-static qboolean enemyLOS;
-static qboolean enemyCS;
-static qboolean faceEnemy;
-static qboolean doMove;
-static qboolean shoot;
-static float	enemyDist;
 
 /*
 void NPC_SaberDroid_PlayConfusionSound( gentity_t *self )
@@ -107,94 +101,9 @@ NPC_BSSaberDroid_Patrol
 */
 
 void NPC_BSSaberDroid_Patrol( void )
-{//FIXME: pick up on bodies of dead buddies?
-	if ( NPCInfo->confusionTime < level.time )
-	{
-		//Look for any enemies
-		if ( NPCInfo->scriptFlags&SCF_LOOK_FOR_ENEMIES )
-		{
-			if ( NPC_CheckPlayerTeamStealth() )
-			{
-				//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//should be automatic now
-				//NPC_AngerSound();
-				NPC_UpdateAngles( qtrue, qtrue );
-				return;
-			}
-		}
-
-		if ( !(NPCInfo->scriptFlags&SCF_IGNORE_ALERTS) )
-		{
-			//Is there danger nearby
-			int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_SUSPICIOUS );
-			//There is an event to look at
-			if ( alertEvent >= 0 )//&& level.alertEvents[alertEvent].ID != NPCInfo->lastAlertID )
-			{
-				//NPCInfo->lastAlertID = level.alertEvents[alertEvent].ID;
-				if ( level.alertEvents[alertEvent].level >= AEL_DISCOVERED )
-				{
-					if ( level.alertEvents[alertEvent].owner &&
-						level.alertEvents[alertEvent].owner->client &&
-						level.alertEvents[alertEvent].owner->health >= 0 &&
-						level.alertEvents[alertEvent].owner->client->playerTeam == NPC->client->enemyTeam )
-					{//an enemy
-						G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
-						//NPCInfo->enemyLastSeenTime = level.time;
-						TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 500, 2500 ) ) );
-					}
-				}
-				else
-				{//FIXME: get more suspicious over time?
-					//Save the position for movement (if necessary)
-					VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
-					NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
-					if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
-					{//suspicious looks longer
-						NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
-					}
-				}
-			}
-
-			if ( NPCInfo->investigateDebounceTime > level.time )
-			{//FIXME: walk over to it, maybe?  Not if not chase enemies
-				//NOTE: stops walking or doing anything else below
-				vec3_t	dir, angles;
-				float	o_yaw, o_pitch;
-
-				VectorSubtract( NPCInfo->investigateGoal, NPC->client->renderInfo.eyePoint, dir );
-				vectoangles( dir, angles );
-
-				o_yaw = NPCInfo->desiredYaw;
-				o_pitch = NPCInfo->desiredPitch;
-				NPCInfo->desiredYaw = angles[YAW];
-				NPCInfo->desiredPitch = angles[PITCH];
-
-				NPC_UpdateAngles( qtrue, qtrue );
-
-				NPCInfo->desiredYaw = o_yaw;
-				NPCInfo->desiredPitch = o_pitch;
-				return;
-			}
-		}
-	}
-
-	//If we have somewhere to go, then do that
-	if ( UpdateGoal() )
-	{
-		ucmd.buttons |= BUTTON_WALKING;
-		NPC_MoveToGoal( qtrue );
-	}
-	else if ( !NPC->client->ps.weaponTime
-		&& TIMER_Done( NPC, "attackDelay" )
-		&& TIMER_Done( NPC, "inactiveDelay" ) )
-	{
-		if ( NPC->client->ps.SaberActive() )
-		{
-			WP_DeactivateSaber( NPC, qfalse );
-			NPC_SetAnim( NPC, SETANIM_BOTH, BOTH_TURNOFF, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-		}
-	}
-
-	NPC_UpdateAngles( qtrue, qtrue );
+{
+	static constexpr NpcPatrolPreset kPreset = { false, false, false };
+	NPC_RunStealthAlertPatrol( kPreset );
 }
 
 int SaberDroid_PowerLevelForSaberAnim( gentity_t *self )
@@ -300,6 +209,7 @@ void NPC_SaberDroid_PickAttack( void )
 
 void NPC_BSSaberDroid_Attack( void )
 {
+	RangedCombatFrame frame;
 	//Don't do anything if we're hurt
 	if ( NPC->painDebounceTime > level.time )
 	{
@@ -322,72 +232,72 @@ void NPC_BSSaberDroid_Attack( void )
 		return;
 	}
 
-	enemyLOS = enemyCS = qfalse;
-	doMove = qtrue;
-	faceEnemy = qfalse;
-	shoot = qfalse;
-	enemyDist = DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin );
+	frame.enemyLOS = frame.enemyCS = qfalse;
+	frame.doMove = qtrue;
+	frame.faceEnemy = qfalse;
+	frame.shoot = qfalse;
+	frame.enemyDist = DistanceSquared( NPC->enemy->currentOrigin, NPC->currentOrigin );
 
 	//can we see our target?
 	if ( NPC_ClearLOS( NPC->enemy ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
-		enemyLOS = qtrue;
+		frame.enemyLOS = qtrue;
 
-		if ( enemyDist <= 4096 && InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 90, 45 ) )//within 64 & infront
+		if ( frame.enemyDist <= 4096 && InFOV( NPC->enemy->currentOrigin, NPC->currentOrigin, NPC->client->ps.viewangles, 90, 45 ) )//within 64 & infront
 		{
 			VectorCopy( NPC->enemy->currentOrigin, NPCInfo->enemyLastSeenLocation );
-			enemyCS = qtrue;
+			frame.enemyCS = qtrue;
 		}
 	}
 	/*
 	else if ( gi.inPVS( NPC->enemy->currentOrigin, NPC->currentOrigin ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 	*/
 
-	if ( enemyLOS )
+	if ( frame.enemyLOS )
 	{//FIXME: no need to face enemy if we're moving to some other goal and he's too far away to shoot?
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 	}
 
 	if ( !TIMER_Done( NPC, "taunting" ) )
 	{
-		doMove = qfalse;
+		frame.doMove = qfalse;
 	}
-	else if ( enemyCS )
+	else if ( frame.enemyCS )
 	{
-		shoot = qtrue;
-		if ( enemyDist < (NPC->maxs[0]+NPC->enemy->maxs[0]+32)*(NPC->maxs[0]+NPC->enemy->maxs[0]+32) )
+		frame.shoot = qtrue;
+		if ( frame.enemyDist < (NPC->maxs[0]+NPC->enemy->maxs[0]+32)*(NPC->maxs[0]+NPC->enemy->maxs[0]+32) )
 		{//close enough
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}//this should make him chase enemy when out of range...?
 
 	if ( NPC->client->ps.legsAnimTimer
 		&& NPC->client->ps.legsAnim != BOTH_A3__L__R )//this one is a running attack
 	{//in the middle of a held, stationary anim, can't doMove
-		doMove = qfalse;
+		frame.doMove = qfalse;
 	}
 
-	if ( doMove )
+	if ( frame.doMove )
 	{//doMove toward goal
-		doMove = SaberDroid_Move();
-		if ( doMove )
+		frame.doMove = SaberDroid_Move();
+		if ( frame.doMove )
 		{//if we had to chase him, be sure to attack as soon as possible
 			TIMER_Set( NPC, "attackDelay", NPC->client->ps.weaponTime );
 		}
 	}
 
-	if ( !faceEnemy )
+	if ( !frame.faceEnemy )
 	{//we want to face in the dir we're running
-		if ( doMove )
+		if ( frame.doMove )
 		{//don't run away and shoot
 			NPCInfo->desiredYaw = NPCInfo->lastPathAngles[YAW];
 			NPCInfo->desiredPitch = 0;
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 		NPC_UpdateAngles( qtrue, qtrue );
 	}
@@ -398,12 +308,12 @@ void NPC_BSSaberDroid_Attack( void )
 
 	if ( NPCInfo->scriptFlags&SCF_DONT_FIRE )
 	{
-		shoot = qfalse;
+		frame.shoot = qfalse;
 	}
 
 	//FIXME: need predicted blocking?
 	//FIXME: don't shoot right away!
-	if ( shoot )
+	if ( frame.shoot )
 	{//try to shoot if it's time
 		if ( TIMER_Done( NPC, "attackDelay" ) )
 		{

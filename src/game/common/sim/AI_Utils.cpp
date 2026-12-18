@@ -1071,3 +1071,102 @@ gentity_t *AI_DistributeAttack( gentity_t *attacker, gentity_t *enemy, team_t te
 
 	return nullptr;
 }
+
+// AI-07: Shared combat frame initializer for ranged AI attack loops.
+void AI_RangedInitFrame( RangedCombatFrame &frame )
+{
+	frame = RangedCombatFrame{};
+	if ( NPC && NPC->enemy )
+	{
+		frame.enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
+	}
+}
+
+// AI-07: Shared stealth/alert patrol routine parameterized by NpcPatrolPreset.
+void NPC_RunStealthAlertPatrol( const NpcPatrolPreset &preset )
+{
+	extern qboolean NPC_CheckPlayerTeamStealth( void );
+	extern qboolean NPC_CheckForDanger( int alertEvent );
+
+	if ( preset.resetCount )
+	{
+		NPC->count = 0;
+	}
+
+	if ( NPCInfo->confusionTime < level.time )
+	{
+		if ( NPCInfo->scriptFlags & SCF_LOOK_FOR_ENEMIES )
+		{
+			if ( NPC_CheckPlayerTeamStealth() )
+			{
+				NPC_UpdateAngles( qtrue, qtrue );
+				return;
+			}
+		}
+
+		if ( !( NPCInfo->scriptFlags & SCF_IGNORE_ALERTS ) )
+		{
+			const int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue, -1, qfalse, AEL_SUSPICIOUS );
+			if ( preset.checkDanger && NPC_CheckForDanger( alertEvent ) )
+			{
+				NPC_UpdateAngles( qtrue, qtrue );
+				return;
+			}
+			if ( alertEvent >= 0 )
+			{
+				const bool discovered = preset.checkDanger
+					? ( level.alertEvents[alertEvent].level == AEL_DISCOVERED )
+					: ( level.alertEvents[alertEvent].level >= AEL_DISCOVERED );
+				if ( discovered )
+				{
+					if ( level.alertEvents[alertEvent].owner &&
+						level.alertEvents[alertEvent].owner->client &&
+						level.alertEvents[alertEvent].owner->health >= 0 &&
+						level.alertEvents[alertEvent].owner->client->playerTeam == NPC->client->enemyTeam )
+					{
+						G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );
+						const int delayMs = preset.attackDelayFromAim
+							? Q_irand( ( 6 - NPCInfo->stats.aim ) * 100, ( 6 - NPCInfo->stats.aim ) * 500 )
+							: Q_irand( 500, 2500 );
+						TIMER_Set( NPC, "attackDelay", DF3_MsToUs( delayMs ) );
+					}
+				}
+				else
+				{
+					VectorCopy( level.alertEvents[alertEvent].position, NPCInfo->investigateGoal );
+					NPCInfo->investigateDebounceTime = level.time + DF3_MsToUs( Q_irand( 500, 1000 ) );
+					if ( level.alertEvents[alertEvent].level == AEL_SUSPICIOUS )
+					{
+						NPCInfo->investigateDebounceTime += DF3_MsToUs( Q_irand( 500, 2500 ) );
+					}
+				}
+			}
+
+			if ( NPCInfo->investigateDebounceTime > level.time )
+			{
+				vec3_t dir, angles;
+				VectorSubtract( NPCInfo->investigateGoal, NPC->client->renderInfo.eyePoint, dir );
+				vectoangles( dir, angles );
+
+				const float o_yaw = NPCInfo->desiredYaw;
+				const float o_pitch = NPCInfo->desiredPitch;
+				NPCInfo->desiredYaw = angles[YAW];
+				NPCInfo->desiredPitch = angles[PITCH];
+
+				NPC_UpdateAngles( qtrue, qtrue );
+
+				NPCInfo->desiredYaw = o_yaw;
+				NPCInfo->desiredPitch = o_pitch;
+				return;
+			}
+		}
+	}
+
+	if ( UpdateGoal() )
+	{
+		ucmd.buttons |= BUTTON_WALKING;
+		NPC_MoveToGoal( qtrue );
+	}
+
+	NPC_UpdateAngles( qtrue, qtrue );
+}

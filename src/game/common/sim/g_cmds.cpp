@@ -923,9 +923,10 @@ void Cmd_UseSeeker_f( gentity_t *ent )
 				G_SetOrigin( tent, spot );
 				G_SetAngles( tent, ent->currentAngles );
 
-extern void SP_NPC_Droid_Seeker( gentity_t *ent );
+extern qboolean NPC_TrySpawnByClassname( gentity_t *ent );
 
-				SP_NPC_Droid_Seeker( tent );
+				tent->classname = "NPC_Droid_Seeker";
+				NPC_TrySpawnByClassname( tent );
 				G_Sound( tent, G_SoundIndex( "sound/chars/seeker/misc/hiss" ));
 
 				// make sure that we even have some

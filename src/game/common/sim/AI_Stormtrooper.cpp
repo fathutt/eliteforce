@@ -68,15 +68,6 @@ extern	cvar_t		*d_asynchronousGroupAI;
 
 qboolean NPC_CheckPlayerTeamStealth( void );
 
-static qboolean enemyLOS;
-static qboolean enemyCS;
-static qboolean enemyInFOV;
-static qboolean hitAlly;
-static qboolean faceEnemy;
-static qboolean doMove;
-static qboolean shoot;
-static float	enemyDist;
-static vec3_t	impactPos;
 
 int64_t groupSpeechDebounceTime[TEAM_NUM_TEAMS];//used to stop several group AI from speaking all at once
 
@@ -1387,11 +1378,11 @@ ST_CheckMoveState
 -------------------------
 */
 
-static void ST_CheckMoveState( void )
+static void ST_CheckMoveState( RangedCombatFrame &frame )
 {
 	if ( G_TaskIDPending( NPC, TID_MOVE_NAV ) )
 	{//moving toward a goal that a script is waiting on, so don't stop for anything!
-		doMove = qtrue;
+		frame.doMove = qtrue;
 	}
 	else if ( NPC->client->NPC_class == CLASS_ROCKETTROOPER
 		&& NPC->client->ps.groundEntityNum == ENTITYNUM_NONE )
@@ -1400,7 +1391,7 @@ static void ST_CheckMoveState( void )
 	}
 //	else if ( NPC->NPC->scriptFlags&SCF_NO_GROUPS )
 	{
-		doMove = qtrue;
+		frame.doMove = qtrue;
 	}
 	//See if we're a scout
 
@@ -1409,7 +1400,7 @@ static void ST_CheckMoveState( void )
 	{
 		//Did we make it?
 		if ( Game_NavReachedGoal( NPC, NPCInfo->goalEntity, 16, FlyingCreature( NPC ) ) ||
-			(enemyLOS && (NPCInfo->aiFlags&NPCAI_STOP_AT_LOS) && !G_TaskIDPending(NPC, TID_MOVE_NAV))
+			(frame.enemyLOS && (NPCInfo->aiFlags&NPCAI_STOP_AT_LOS) && !G_TaskIDPending(NPC, TID_MOVE_NAV))
 			)
 		{//either hit our navgoal or our navgoal was not a crucial (scripted) one (maybe a combat point) and we're scouting and found our enemy
 			int	newSquadState = SQUAD_STAND_AND_SHOOT;
@@ -1502,9 +1493,9 @@ ST_CheckFireState
 -------------------------
 */
 
-static void ST_CheckFireState( void )
+static void ST_CheckFireState( RangedCombatFrame &frame )
 {
-	if ( enemyCS )
+	if ( frame.enemyCS )
 	{//if have a clear shot, always try
 		return;
 	}
@@ -1521,8 +1512,8 @@ static void ST_CheckFireState( void )
 
 	//See if we should continue to fire on their last position
 	//!TIMER_Done( NPC, "stick" ) ||
-	if ( !hitAlly //we're not going to hit an ally
-		&& enemyInFOV //enemy is in our FOV //FIXME: or we don't have a clear LOS?
+	if ( !frame.hitAlly //we're not going to hit an ally
+		&& frame.enemyInFOV //enemy is in our FOV //FIXME: or we don't have a clear LOS?
 		&& NPCInfo->enemyLastSeenTime > 0 //we've seen the enemy
 		&& NPCInfo->group //have a group
 		&& (NPCInfo->group->numState[SQUAD_RETREAT]>0||NPCInfo->group->numState[SQUAD_TRANSITION]>0||NPCInfo->group->numState[SQUAD_SCOUT]>0) )//laying down covering fire
@@ -1538,7 +1529,7 @@ static void ST_CheckFireState( void )
 				qboolean tooFar = qfalse;
 
 				CalcEntitySpot( NPC, SPOT_HEAD, muzzle );
-				if ( VectorCompare( impactPos, vec3_origin ) )
+				if ( VectorCompare( frame.impactPos, vec3_origin ) )
 				{//never checked ShotEntity this frame, so must do a trace...
 					trace_t tr;
 					//vec3_t	mins = {-2,-2,-2}, maxs = {2,2,2};
@@ -1546,7 +1537,7 @@ static void ST_CheckFireState( void )
 					AngleVectors( NPC->client->ps.viewangles, forward, nullptr, nullptr );
 					VectorMA( muzzle, 8192, forward, end );
 					gi.trace( &tr, muzzle, vec3_origin, vec3_origin, end, NPC->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
-					VectorCopy( tr.endpos, impactPos );
+					VectorCopy( tr.endpos, frame.impactPos );
 				}
 
 				//see if impact would be too close to me
@@ -1576,7 +1567,7 @@ static void ST_CheckFireState( void )
 					break;
 				}
 
-				float dist = DistanceSquared( impactPos, muzzle );
+				float dist = DistanceSquared( frame.impactPos, muzzle );
 
 				if ( dist < distThreshold )
 				{//impact would be too close to me
@@ -1611,7 +1602,7 @@ static void ST_CheckFireState( void )
 					default:
 						break;
 					}
-					dist = DistanceSquared( impactPos, NPCInfo->enemyLastSeenLocation );
+					dist = DistanceSquared( frame.impactPos, NPCInfo->enemyLastSeenLocation );
 					if ( dist > distThreshold )
 					{//impact would be too far from enemy
 						tooFar = qtrue;
@@ -1627,8 +1618,8 @@ static void ST_CheckFireState( void )
 					NPCInfo->desiredYaw		= angles[YAW];
 					NPCInfo->desiredPitch	= angles[PITCH];
 
-					shoot = qtrue;
-					faceEnemy = qfalse;
+					frame.shoot = qtrue;
+					frame.faceEnemy = qfalse;
 					//AI_GroupUpdateSquadstates( NPCInfo->group, NPC, SQUAD_STAND_AND_SHOOT );
 					return;
 				}
@@ -2257,6 +2248,7 @@ NPC_BSST_Attack
 
 void NPC_BSST_Attack( void )
 {
+	RangedCombatFrame frame;
 	//Don't do anything if we're hurt
 	if ( NPC->painDebounceTime > level.time )
 	{
@@ -2335,25 +2327,25 @@ void NPC_BSST_Attack( void )
 	}
 
 
-	enemyLOS = enemyCS = enemyInFOV = qfalse;
-	doMove = qtrue;
-	faceEnemy = qfalse;
-	shoot = qfalse;
-	hitAlly = qfalse;
-	VectorClear( impactPos );
-	enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
+	frame.enemyLOS = frame.enemyCS = frame.enemyInFOV = qfalse;
+	frame.doMove = qtrue;
+	frame.faceEnemy = qfalse;
+	frame.shoot = qfalse;
+	frame.hitAlly = qfalse;
+	VectorClear( frame.impactPos );
+	frame.enemyDist = DistanceSquared( NPC->currentOrigin, NPC->enemy->currentOrigin );
 
 	vec3_t	enemyDir, shootDir;
 	VectorSubtract( NPC->enemy->currentOrigin, NPC->currentOrigin, enemyDir );
 	VectorNormalize( enemyDir );
 	AngleVectors( NPC->client->ps.viewangles, shootDir, nullptr, nullptr );
 	float dot = DotProduct( enemyDir, shootDir );
-	if ( dot > 0.5f ||( enemyDist * (1.0f-dot)) < 10000 )
+	if ( dot > 0.5f ||( frame.enemyDist * (1.0f-dot)) < 10000 )
 	{//enemy is in front of me or they're very close and not behind me
-		enemyInFOV = qtrue;
+		frame.enemyInFOV = qtrue;
 	}
 
-	if ( enemyDist < MIN_ROCKET_DIST_SQUARED )//128
+	if ( frame.enemyDist < MIN_ROCKET_DIST_SQUARED )//128
 	{//enemy within 128
 		if ( (NPC->client->ps.weapon == WP_FLECHETTE || NPC->client->ps.weapon == WP_REPEATER) &&
 			(NPCInfo->scriptFlags & SCF_ALT_FIRE) )
@@ -2362,7 +2354,7 @@ void NPC_BSST_Attack( void )
 			//FIXME: we can never go back to alt-fire this way since, after this, we don't know if we were initially supposed to use alt-fire or not...
 		}
 	}
-	else if ( enemyDist > 65536 )//256 squared
+	else if ( frame.enemyDist > 65536 )//256 squared
 	{
 		if ( NPC->client->ps.weapon == WP_DISRUPTOR )
 		{//sniping...
@@ -2382,30 +2374,30 @@ void NPC_BSST_Attack( void )
 	{
 		AI_GroupUpdateEnemyLastSeen( NPCInfo->group, NPC->enemy->currentOrigin );
 		NPCInfo->enemyLastSeenTime = level.time;
-		enemyLOS = qtrue;
+		frame.enemyLOS = qtrue;
 
 		if ( NPC->client->ps.weapon == WP_NONE )
 		{
-			enemyCS = qfalse;//not true, but should stop us from firing
+			frame.enemyCS = qfalse;//not true, but should stop us from firing
 			NPC_AimAdjust( -1 );//adjust aim worse longer we have no weapon
 		}
 		else
 		{//can we shoot our target?
 			// Owner decision 2026-12-02 (#1): always block point-blank self-blast
 			// shots (without Academy's 5s stationary bypass).
-			if ((enemyDist < MIN_ROCKET_DIST_SQUARED) &&
+			if ((frame.enemyDist < MIN_ROCKET_DIST_SQUARED) &&
 				(
 				(NPC->client->ps.weapon == WP_ROCKET_LAUNCHER
 				|| (NPC->client->ps.weapon == WP_CONCUSSION && !(NPCInfo->scriptFlags&SCF_ALT_FIRE))
 				|| (NPC->client->ps.weapon == WP_FLECHETTE && (NPCInfo->scriptFlags&SCF_ALT_FIRE)))))
 			{
-				enemyCS = qfalse;//not true, but should stop us from firing
-				hitAlly = qtrue;//us!
+				frame.enemyCS = qfalse;//not true, but should stop us from firing
+				frame.hitAlly = qtrue;//us!
 				//FIXME: if too close, run away!
 			}
-			else if ( enemyInFOV )
+			else if ( frame.enemyInFOV )
 			{//if enemy is FOV, go ahead and check for shooting
-				int hit = NPC_ShotEntity( NPC->enemy, impactPos );
+				int hit = NPC_ShotEntity( NPC->enemy, frame.impactPos );
 				gentity_t *hitEnt = &g_entities[hit];
 
 				if ( hit == NPC->enemy->s.number
@@ -2413,7 +2405,7 @@ void NPC_BSST_Attack( void )
 					|| ( hitEnt && hitEnt->takedamage && ((hitEnt->svFlags&SVF_GLASS_BRUSH)||hitEnt->health < 40||NPC->s.weapon == WP_EMPLACED_GUN) ) )
 				{//can hit enemy or enemy ally or will hit glass or other minor breakable (or in emplaced gun), so shoot anyway
 					AI_GroupUpdateClearShotTime( NPCInfo->group );
-					enemyCS = qtrue;
+					frame.enemyCS = qtrue;
 					NPC_AimAdjust( 2 );//adjust aim better longer we have clear shot at enemy
 					VectorCopy( NPC->enemy->currentOrigin, NPCInfo->enemyLastSeenLocation );
 				}
@@ -2423,7 +2415,7 @@ void NPC_BSST_Attack( void )
 					ST_ResolveBlockedShot( hit );
 					if ( hitEnt && hitEnt->client && hitEnt->client->playerTeam == NPC->client->playerTeam )
 					{//would hit an ally, don't fire!!!
-						hitAlly = qtrue;
+						frame.hitAlly = qtrue;
 					}
 					else
 					{//Check and see where our shot *would* hit... if it's not close to the enemy (within 256?), then don't fire
@@ -2432,41 +2424,41 @@ void NPC_BSST_Attack( void )
 			}
 			else
 			{
-				enemyCS = qfalse;//not true, but should stop us from firing
+				frame.enemyCS = qfalse;//not true, but should stop us from firing
 			}
 		}
 	}
 	else if ( gi.inPVS( NPC->enemy->currentOrigin, NPC->currentOrigin ) )
 	{
 		NPCInfo->enemyLastSeenTime = level.time;
-		faceEnemy = qtrue;
+		frame.faceEnemy = qtrue;
 		NPC_AimAdjust( -1 );//adjust aim worse longer we cannot see enemy
 	}
 
 	if ( NPC->client->ps.weapon == WP_NONE )
 	{
-		faceEnemy = qfalse;
-		shoot = qfalse;
+		frame.faceEnemy = qfalse;
+		frame.shoot = qfalse;
 	}
 	else
 	{
-		if ( enemyLOS )
+		if ( frame.enemyLOS )
 		{//FIXME: no need to face enemy if we're moving to some other goal and he's too far away to shoot?
-			faceEnemy = qtrue;
+			frame.faceEnemy = qtrue;
 		}
-		if ( enemyCS )
+		if ( frame.enemyCS )
 		{
-			shoot = qtrue;
+			frame.shoot = qtrue;
 		}
 	}
 
 	//Check for movement to take care of
-	ST_CheckMoveState();
+	ST_CheckMoveState( frame );
 
 	//See if we should override shooting decision with any special considerations
-	ST_CheckFireState();
+	ST_CheckFireState( frame );
 
-	if ( faceEnemy )
+	if ( frame.faceEnemy )
 	{//face the enemy
 		NPC_FaceEnemy( qtrue );
 	}
@@ -2475,19 +2467,19 @@ void NPC_BSST_Attack( void )
 	{//not supposed to chase my enemies
 		if ( NPCInfo->goalEntity == NPC->enemy )
 		{//goal is my entity, so don't doMove
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}
 	else if (NPC->NPC->scriptFlags&SCF_NO_GROUPS)
 	{
 			//	NPCInfo->goalEntity = UpdateGoal();
 
- 		NPCInfo->goalEntity = (enemyLOS)?(nullptr):(NPC->enemy);
+ 		NPCInfo->goalEntity = (frame.enemyLOS)?(nullptr):(NPC->enemy);
 	}
 
 	if ( NPC->client->fireDelay && NPC->s.weapon == WP_ROCKET_LAUNCHER )
 	{
-		doMove = qfalse;
+		frame.doMove = qfalse;
 	}
 
 	if ( !ucmd.rightmove )
@@ -2507,7 +2499,7 @@ void NPC_BSST_Attack( void )
 				ucmd.rightmove = -127;
 				//re-check the duck as we might want to be rolling
 				VectorClear( NPC->client->ps.moveDir );
-				doMove = qfalse;
+				frame.doMove = qfalse;
 			}
 		}
 		else if ( !TIMER_Done( NPC, "strafeRight" ) )
@@ -2520,21 +2512,21 @@ void NPC_BSST_Attack( void )
 			{//go ahead and strafe left
 				ucmd.rightmove = 127;
 				VectorClear( NPC->client->ps.moveDir );
-				doMove = qfalse;
+				frame.doMove = qfalse;
 			}
 		}
 	}
 
 	if ( NPC->client->ps.legsAnim == BOTH_GUARD_LOOKAROUND1 )
 	{//don't doMove when doing silly look around thing
-		doMove = qfalse;
+		frame.doMove = qfalse;
 	}
-	if ( doMove )
+	if ( frame.doMove )
 	{//doMove toward goal
 		if ( NPCInfo->goalEntity )//&& ( NPCInfo->goalEntity != NPC->enemy || enemyDist > 10000 ) )//100 squared
 		{
-			doMove = ST_Move();
-			if ( (NPC->client->NPC_class != CLASS_ROCKETTROOPER||NPC->s.weapon!=WP_ROCKET_LAUNCHER||enemyDist<MIN_ROCKET_DIST_SQUARED)//rockettroopers who use rocket launchers turn around and run if you get too close (closer than 128)
+			frame.doMove = ST_Move();
+			if ( (NPC->client->NPC_class != CLASS_ROCKETTROOPER||NPC->s.weapon!=WP_ROCKET_LAUNCHER||frame.enemyDist<MIN_ROCKET_DIST_SQUARED)//rockettroopers who use rocket launchers turn around and run if you get too close (closer than 128)
 				&& ucmd.forwardmove <= -32 )
 			{//moving backwards at least 45 degrees
 				if ( NPCInfo->goalEntity
@@ -2560,11 +2552,11 @@ void NPC_BSST_Attack( void )
 		}
 		else
 		{
-			doMove = qfalse;
+			frame.doMove = qfalse;
 		}
 	}
 
-	if ( !doMove )
+	if ( !frame.doMove )
 	{
 		if (NPC->client->NPC_class != CLASS_ASSASSIN_DROID)
 		{
@@ -2589,38 +2581,38 @@ void NPC_BSST_Attack( void )
 	}
 
 	if ( //!TIMER_Done( NPC, "flee" ) ||
-		(doMove&&!TIMER_Done( NPC, "runBackwardsDebounce" )) )
+		(frame.doMove&&!TIMER_Done( NPC, "runBackwardsDebounce" )) )
 	{//running away
-		faceEnemy = qfalse;
+		frame.faceEnemy = qfalse;
 	}
 
 	//FIXME: check scf_face_move_dir here?
 
-	if ( !faceEnemy )
+	if ( !frame.faceEnemy )
 	{//we want to face in the dir we're running
-		if ( !doMove )
+		if ( !frame.doMove )
 		{//if we haven't moved, we should look in the direction we last looked?
 			VectorCopy( NPC->client->ps.viewangles, NPCInfo->lastPathAngles );
 		}
 		NPCInfo->desiredYaw = NPCInfo->lastPathAngles[YAW];
 		NPCInfo->desiredPitch = 0;
 		NPC_UpdateAngles( qtrue, qtrue );
-		if ( doMove )
+		if ( frame.doMove )
 		{//don't run away and shoot
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 	}
 
 	if ( NPCInfo->scriptFlags & SCF_DONT_FIRE )
 	{
-		shoot = qfalse;
+		frame.shoot = qfalse;
 	}
 
 	if ( NPC->enemy && NPC->enemy->enemy )
 	{
 		if ( NPC->enemy->s.weapon == WP_SABER && NPC->enemy->enemy->s.weapon == WP_SABER )
 		{//don't shoot at an enemy jedi who is fighting another jedi, for fear of injuring one or causing rogue blaster deflections (a la Obi Wan/Vader duel at end of ANH)
-			shoot = qfalse;
+			frame.shoot = qfalse;
 		}
 	}
 	//FIXME: don't shoot right away!
@@ -2633,7 +2625,7 @@ void NPC_BSST_Attack( void )
 		if ( NPC->s.weapon == WP_ROCKET_LAUNCHER
 			|| (NPC->s.weapon==WP_CONCUSSION&&!(NPCInfo->scriptFlags&SCF_ALT_FIRE)) )
 		{
-			if ( !enemyLOS || !enemyCS )
+			if ( !frame.enemyLOS || !frame.enemyCS )
 			{//cancel it
 				NPC->client->fireDelay = 0;
 			}
@@ -2643,7 +2635,7 @@ void NPC_BSST_Attack( void )
 			}
 		}
 	}
-	else if ( shoot )
+	else if ( frame.shoot )
 	{//try to shoot if it's time
 		if ( NPC->client->NPC_class == CLASS_SABOTEUR )
 		{
@@ -2659,7 +2651,7 @@ void NPC_BSST_Attack( void )
 			if ( NPC->s.weapon == WP_ROCKET_LAUNCHER )
 			{
 				if ( (ucmd.buttons&BUTTON_ATTACK)
-					&& !doMove
+					&& !frame.doMove
 					&& g_spskill->integer > 1
 					&& !Q_irand( 0, 3 ) )
 				{//every now and then, shoot a homing rocket
@@ -2669,7 +2661,7 @@ void NPC_BSST_Attack( void )
 				}
 			}
 			else if ( NPC->s.weapon == WP_NOGHRI_STICK
-				&& enemyDist < (48*48) )//?
+				&& frame.enemyDist < (48*48) )//?
 			{
 				ucmd.buttons &= ~BUTTON_ATTACK;
 				ucmd.buttons |= BUTTON_ALT_ATTACK;
