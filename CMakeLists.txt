@@ -484,6 +484,8 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/g_object.cpp"
 	"${GameCommonDir}/sim/g_physics_props.cpp"
 	"${GameCommonDir}/sim/g_ref.cpp"
+	"${GameCommonDir}/sim/g_rpg.h"
+	"${GameCommonDir}/sim/g_rpg.cpp"
 	"${GameCommonDir}/sim/g_session.cpp"
 	"${GameCommonDir}/sim/g_usable.cpp"
 	"${GameCommonDir}/sim/wp_flechette.cpp"

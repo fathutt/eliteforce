@@ -21,6 +21,7 @@ published by the Free Software Foundation.
 #include "cgame/cg_media.h"
 #include "sim/g_local.h"
 #include "sim/g_target.h"
+#include "sim/g_rpg.h"
 #include "sim/game_defs.h"
 
 void G_LevelChangeSpawn( gentity_t *self )
@@ -92,6 +93,7 @@ static void G_AwardActForcePoints( const char *mapName )
 	gi.cvar_set( "ui_force_points", va( "%i", nextPts ) );
 	gi.Printf( "force: act '%s' completed (+%i Force point%s, %i available)\n",
 		award.actId, award.points, award.points == 1 ? "" : "s", nextPts );
+	G_RpgOnActCompleted( award.actId );
 }
 
 void G_LevelChangeInfo( gentity_t *self )

@@ -100,7 +100,24 @@ void G_WriteClientSessionData( gclient_t *client ) {
 	var = va( "sessionweapons%i", (int)(client - level.clients) );
 	gi.cvar_set( var, s2 );
 
-
+	// FRC-10/FRC-11: persist RPG state across map/session reconnects.
+	const df3RpgState_t *rpg = &client->sess.rpg;
+	s2 = va( "%u %u %u %llu %u %u %u %u %u %u %u %u %u",
+		static_cast<unsigned>( rpg->xpTotal ),
+		static_cast<unsigned>( rpg->spAvail ),
+		static_cast<unsigned>( rpg->spSpent ),
+		static_cast<unsigned long long>( rpg->skillNodes ),
+		static_cast<unsigned>( rpg->perkSlotsMax ),
+		static_cast<unsigned>( rpg->ngFlags ),
+		static_cast<unsigned>( rpg->equippedPerks[0] ),
+		static_cast<unsigned>( rpg->equippedPerks[1] ),
+		static_cast<unsigned>( rpg->equippedPerks[2] ),
+		static_cast<unsigned>( rpg->equippedPerks[3] ),
+		static_cast<unsigned>( rpg->secretsAwarded ),
+		static_cast<unsigned>( rpg->workbenchUnlocked ),
+		static_cast<unsigned>( rpg->midpointReached ) );
+	var = va( "sessionrpg%i", (int)(client - level.clients) );
+	gi.cvar_set( var, s2 );
 }
 
 /*
@@ -198,6 +215,33 @@ void G_ReadSessionData( gclient_t *client ) {
       var = strtok( nullptr, " " );
 	}
 	assert (i==WP_NUM_WEAPONS);
+
+	DF3_RpgInit( &client->sess.rpg );
+	var = va( "sessionrpg%i", (int)(client - level.clients) );
+	gi.Cvar_VariableStringBuffer( var, s, sizeof(s) );
+	if ( s[0] ) {
+		unsigned xpTotal = 0, spAvail = 0, spSpent = 0, slots = DF3_RPG_BASE_PERK_SLOTS, ng = 0;
+		unsigned p0 = 0, p1 = 0, p2 = 0, p3 = 0, secrets = 0, wb = 0, mid = 0;
+		unsigned long long nodes = 0;
+		if ( sscanf( s, "%u %u %u %llu %u %u %u %u %u %u %u %u %u",
+				&xpTotal, &spAvail, &spSpent, &nodes, &slots, &ng,
+				&p0, &p1, &p2, &p3, &secrets, &wb, &mid ) == 13 ) {
+			client->sess.rpg.xpTotal = static_cast<uint32_t>( xpTotal );
+			client->sess.rpg.spAvail = static_cast<uint16_t>( spAvail );
+			client->sess.rpg.spSpent = static_cast<uint16_t>( spSpent );
+			client->sess.rpg.skillNodes = static_cast<uint64_t>( nodes );
+			client->sess.rpg.perkSlotsMax = static_cast<uint8_t>( slots );
+			client->sess.rpg.ngFlags = static_cast<uint8_t>( ng );
+			client->sess.rpg.equippedPerks[0] = static_cast<uint16_t>( p0 );
+			client->sess.rpg.equippedPerks[1] = static_cast<uint16_t>( p1 );
+			client->sess.rpg.equippedPerks[2] = static_cast<uint16_t>( p2 );
+			client->sess.rpg.equippedPerks[3] = static_cast<uint16_t>( p3 );
+			client->sess.rpg.secretsAwarded = static_cast<uint16_t>( secrets );
+			client->sess.rpg.workbenchUnlocked = static_cast<uint8_t>( wb );
+			client->sess.rpg.midpointReached = static_cast<uint8_t>( mid );
+			DF3_RpgRefreshSlotCap( &client->sess.rpg );
+		}
+	}
 }
 
 
@@ -214,6 +258,7 @@ void G_InitSessionData( gclient_t *client, char *userinfo ) {
 	sess = &client->sess;
 
 	sess->sessionTeam = TEAM_FREE;
+	DF3_RpgInit( &sess->rpg );
 
 	G_WriteClientSessionData( client );
 }

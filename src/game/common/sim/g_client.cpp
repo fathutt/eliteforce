@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/b_local.h"
 #include "core/game_desc.h"
 #include "sim/g_campaign_state.h"
+#include "sim/g_rpg.h"
 
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
@@ -715,6 +716,9 @@ void G_RestorePlayerFromPrevLevel( gentity_t *ent )
 	}
 
 	client->ps.forceGripEntityNum = client->ps.forceDrainEntityNum = ENTITYNUM_NONE;
+	client->sess.rpg = state.rpg;
+	DF3_RpgRefreshSlotCap( &client->sess.rpg );
+	G_RpgApplyPassiveBonuses( ent );
 	Game_SanitizePlayerForcePowers( &client->ps );
 }
 

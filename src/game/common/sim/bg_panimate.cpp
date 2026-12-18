@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anims.h"
 #include "sim/Q3_Interface.h"
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
 #include "core/game_desc.h"
@@ -4471,6 +4472,10 @@ void PM_SaberStartTransAnim( int saberAnimLevel, int anim, float *animSpeed, gen
 			{
 				*animSpeed *= gent->client->ps.saber[1].animSpeedScale;
 			}
+		}
+		if ( gent )
+		{
+			*animSpeed *= G_RpgSaberAnimSpeedScale( gent );
 		}
 	}
 	if ( gent

@@ -118,6 +118,43 @@
 		div.done   { color: #7fd6a0; }
 		div.failed { color: #d67f7f; }
 
+		/* FRC-10 / FRC-11: RPG tabs (Skills, Perks, Workbench) */
+		div.rpg-banner
+		{
+			padding: 3dp 6dp;
+			margin-bottom: 6dp;
+			background-color: #102030;
+			border: 1dp #284660;
+			color: #c8e2f4;
+		}
+
+		div.rpg-combat
+		{
+			padding: 3dp 6dp;
+			margin-bottom: 6dp;
+			background-color: #3a1216;
+			border: 1dp #b03038;
+			color: #ff9c9c;
+		}
+
+		div.rpg-sec
+		{
+			margin-top: 8dp;
+			margin-bottom: 3dp;
+			color: #66ccff;
+			font-size: 15dp;
+		}
+
+		div.rpg-active
+		{
+			color: #7fd6a0;
+		}
+
+		span.rpg-cons
+		{
+			color: #d69888;
+		}
+
 		/* MAP-04: 5th tab vector level map canvas & toolbar */
 		div#map_controls
 		{
@@ -175,6 +212,9 @@
 				<div class="tab" id="datapad_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 				<div class="tab" id="datapad_inventory" data-l10n="ENGINE_UI_INVENTORY">ENGINE_UI_INVENTORY</div>
 				<div class="tab" id="datapad_map" data-l10n="ENGINE_UI_DATAPAD_MAP">ENGINE_UI_DATAPAD_MAP</div>
+				<div class="tab" id="datapad_skills" data-l10n="ENGINE_UI_SKILLS">ENGINE_UI_SKILLS</div>
+				<div class="tab" id="datapad_perks" data-l10n="ENGINE_UI_PERKS">ENGINE_UI_PERKS</div>
+				<div class="tab" id="datapad_workbench" data-l10n="ENGINE_UI_WORKBENCH">ENGINE_UI_WORKBENCH</div>
 			</div>
 
 			<!-- One host. Which page it holds is an attribute the client reads

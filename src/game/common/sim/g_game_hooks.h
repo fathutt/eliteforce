@@ -100,7 +100,11 @@ static inline void Game_SetSabersFromCVars( gentity_t *ent )
 	{
 		if ( ent && ent->client )
 		{
-			WP_SaberParseParms( "kyle", &ent->client->ps.saber[0] );
+			const char *hilt = ( g_saber && g_saber->string && g_saber->string[0] ) ? g_saber->string : "kyle";
+			if ( !WP_SaberParseParms( hilt, &ent->client->ps.saber[0] ) )
+			{
+				WP_SaberParseParms( "kyle", &ent->client->ps.saber[0] );
+			}
 		}
 	}
 	else
@@ -111,10 +115,6 @@ static inline void Game_SetSabersFromCVars( gentity_t *ent )
 
 static inline const char *Game_SaberCvarString( void )
 {
-	if ( G_IsOutcastGame() )
-	{
-		return "";
-	}
 	return ( g_saber && g_saber->string ) ? g_saber->string : "";
 }
 

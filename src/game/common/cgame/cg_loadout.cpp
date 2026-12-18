@@ -21,6 +21,7 @@ Foundation.
 // rather than two copies.
 #include "cgame/cg_local.h"
 #include "sim/g_game_hooks.h"
+#include "sim/g_rpg.h"
 #include "engine/api/loadout.h"
 
 void CG_GetLoadout( loadout_t *out );
@@ -71,6 +72,16 @@ void CG_GetLoadout( loadout_t *out )
 	for ( int i = 0; i < MAX_INVENTORY; i++ ) {
 		out->inventory[i] = ps->inventory[i];
 	}
+
+	const df3RpgState_t *rpg = G_RpgGetPlayerState();
+	if ( rpg ) {
+		out->rpg = *rpg;
+	} else {
+		DF3_RpgInit( &out->rpg );
+	}
+	out->inCombat = G_RpgIsPlayerInCombat();
+	out->saberBranchUnlocked = G_RpgIsSaberBranchUnlocked();
+	out->ngPlusUnlocked = G_RpgIsNgPlusUnlocked();
 }
 
 /*
@@ -98,6 +109,11 @@ void CG_SetLoadout( const loadout_t *in )
 		return;
 	}
 
+	// FRC-10: refuse Force/RPG rebuilds while player is in active combat.
+	if ( G_RpgIsPlayerInCombat() ) {
+		return;
+	}
+
 	playerState_t *ps = &player->client->ps;
 
 	ps->forcePowersKnown = in->powersKnown;
@@ -118,5 +134,9 @@ void CG_SetLoadout( const loadout_t *in )
 		ps->inventory[i] = in->inventory[i];
 	}
 
+	player->client->sess.rpg = in->rpg;
+	DF3_RpgRefreshSlotCap( &player->client->sess.rpg );
+	G_RpgSyncPointsToCvar( &player->client->sess.rpg );
+	G_RpgApplyPassiveBonuses( player );
 	Game_SanitizePlayerForcePowers( ps );
 }

@@ -15,11 +15,12 @@ Foundation.
 #pragma once
 
 #include "../../core/q_shared.h"
+#include "../../core/rpg_rules.h"
 
 // Raised when a field's MEANING changes, not when one is added: the two sides
 // are built together, so this catches a stale game module in a mod directory
 // rather than a mismatch inside one build.
-#define DATAPAD_VERSION			1
+#define DATAPAD_VERSION			2
 
 // Caps, and each is the game's own limit rounded up rather than a guess. The
 // count that comes back is what to read; the cap is only how much room there is.
@@ -98,4 +99,15 @@ typedef struct {
 	// silently: a screen quietly missing the objective the player is looking
 	// for is worse than one that says it cannot show it.
 	int		objectivesDropped;
+
+	// RPG-LAYER (FRC-10, FRC-11).
+	qboolean		inCombat;
+	qboolean		saberBranchUnlocked;
+	qboolean		workbenchUnlocked;
+	qboolean		ngPlusUnlocked;
+	df3RpgState_t	rpg;
+	int				xpCurLevel;
+	int				xpNextLevel;
+	int				secretsFound;
+	int				totalSecrets;
 } datapadState_t;

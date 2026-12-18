@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NPC_senses.cpp
 
 #include "sim/b_local.h"
+#include "sim/g_rpg.h"
 #include "sim/g_game_hooks.h"
 #include "cgame/cg_local.h"
 #ifdef _DEBUG
@@ -321,7 +322,9 @@ qboolean InVisrange ( gentity_t *ent )
 	vec3_t	eyes;
 	vec3_t	spot;
 	vec3_t	deltaVector;
-	float	visrange = (NPCInfo->stats.visrange*NPCInfo->stats.visrange);
+	const float stealthScale = G_RpgStealthDetectScale( ent );
+	const float scaledVis = NPCInfo->stats.visrange * stealthScale;
+	float	visrange = ( scaledVis * scaledVis );
 
 	CalcEntitySpot( NPC, SPOT_HEAD_LEAN, eyes );
 

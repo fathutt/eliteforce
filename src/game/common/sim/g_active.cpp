@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/cinematic_skip.h"
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/bg_local.h"
 #include "sim/bg_thirdperson_orbit.h"
 #include "sim/g_functions.h"
@@ -4705,6 +4706,11 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 				}
 			}
 		}
+		// FRC-11: Light Step (+12% speed) & Ataru Whirlwind (+15% saber combat stride).
+		const qboolean swingingSaber = ( client->ps.weapon == WP_SABER
+			&& ( PM_SaberInAttack( client->ps.saberMove ) || ( ucmd->buttons & BUTTON_ATTACK ) ) )
+			? qtrue : qfalse;
+		client->ps.speed *= G_RpgSpeedScale( ent, swingingSaber );
 	}
 	if ( client->NPC_class == CLASS_ATST && client->ps.legsAnim == BOTH_RUN1START )
 	{//HACK: when starting to move as atst, ramp up speed
@@ -5325,8 +5331,13 @@ extern cvar_t	*g_skippingcin;
 		}
 		else
 		{
-			client->ps.gravity = g_gravity->value;
+			client->ps.gravity = g_gravity->value * G_RpgGravityScale( ent );
 		}
+	}
+
+	if ( ent->s.number == 0 )
+	{
+		G_RpgApplyPassiveBonuses( ent );
 	}
 
 	if ( !Game_NavUsesNewNavSystem() || ent->s.number == 0 )

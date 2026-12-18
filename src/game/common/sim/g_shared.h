@@ -39,6 +39,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_vehicles.h"
 #include "sim/hitlocs.h"
 #include "sim/bset.h"
+#include "core/rpg_rules.h"
 
 #ifndef STL_ITERATE
 #define STL_ITERATE( a, b )		for ( a = b.begin(); a != b.end(); ++a )
@@ -567,6 +568,7 @@ public:
 	team_t			sessionTeam;
 	objectives_t	mission_objectives[MAX_MISSION_OBJ];
 	missionStats_t	missionStats;			// Various totals while on a mission
+	df3RpgState_t	rpg;					// FRC-10/FRC-11 RPG progression, skills, perks, NG+
 
 
 	void sg_export(
@@ -576,6 +578,16 @@ public:
 		saved_game.write<int32_t>(sessionTeam);
 		saved_game.write<>(mission_objectives);
 		saved_game.write<>(missionStats);
+		saved_game.write<uint32_t>(rpg.xpTotal);
+		saved_game.write<uint16_t>(rpg.spAvail);
+		saved_game.write<uint16_t>(rpg.spSpent);
+		saved_game.write<uint64_t>(rpg.skillNodes);
+		saved_game.write<uint8_t>(rpg.perkSlotsMax);
+		saved_game.write<uint8_t>(rpg.ngFlags);
+		saved_game.write<uint16_t>(rpg.equippedPerks);
+		saved_game.write<uint16_t>(rpg.secretsAwarded);
+		saved_game.write<uint8_t>(rpg.workbenchUnlocked);
+		saved_game.write<uint8_t>(rpg.midpointReached);
 	}
 
 	void sg_import(
@@ -585,6 +597,16 @@ public:
 		saved_game.read<int32_t>(sessionTeam);
 		saved_game.read<>(mission_objectives);
 		saved_game.read<>(missionStats);
+		saved_game.read<uint32_t>(rpg.xpTotal);
+		saved_game.read<uint16_t>(rpg.spAvail);
+		saved_game.read<uint16_t>(rpg.spSpent);
+		saved_game.read<uint64_t>(rpg.skillNodes);
+		saved_game.read<uint8_t>(rpg.perkSlotsMax);
+		saved_game.read<uint8_t>(rpg.ngFlags);
+		saved_game.read<uint16_t>(rpg.equippedPerks);
+		saved_game.read<uint16_t>(rpg.secretsAwarded);
+		saved_game.read<uint8_t>(rpg.workbenchUnlocked);
+		saved_game.read<uint8_t>(rpg.midpointReached);
 	}
 }; // clientSession_t
 

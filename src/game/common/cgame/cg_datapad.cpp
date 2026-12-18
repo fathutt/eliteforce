@@ -16,6 +16,7 @@ Foundation.
 #include "cgame/cg_media.h"
 #include "engine/api/datapad.h"
 #include "cgame/cg_datapad_game.h"
+#include "sim/g_rpg.h"
 
 // DECLARED THE WAY THEY ARE DEFINED, and the two disagreed.
 extern const char *CG_WeaponDesc( int index );
@@ -201,5 +202,25 @@ void CG_GetDatapadState( datapadState_t *out )
 			CG_InventoryIcon( i ),
 			( i < 15 ) ? va( "%s%s", DF3_SP_PREFIX, inventoryDesc[i] ) : nullptr,
 			nullptr );
+	}
+
+	// FRC-10 / FRC-11: RPG layer state for Skills, Perks, and Workbench tabs.
+	const df3RpgState_t *rpg = G_RpgGetPlayerState();
+	if ( rpg ) {
+		out->rpg = *rpg;
+	} else {
+		DF3_RpgInit( &out->rpg );
+	}
+	uint32_t xpCur = 0, xpNeed = DF3_RPG_XP_BASE_STEP;
+	DF3_RpgXpToSpCount( out->rpg.xpTotal, &xpCur, &xpNeed );
+	out->xpCurLevel = static_cast<int>( xpCur );
+	out->xpNextLevel = static_cast<int>( xpNeed );
+	out->inCombat = G_RpgIsPlayerInCombat();
+	out->saberBranchUnlocked = G_RpgIsSaberBranchUnlocked();
+	out->workbenchUnlocked = G_RpgIsWorkbenchUnlocked();
+	out->ngPlusUnlocked = G_RpgIsNgPlusUnlocked();
+	if ( player->client ) {
+		out->secretsFound = player->client->sess.missionStats.secretsFound;
+		out->totalSecrets = player->client->sess.missionStats.totalSecrets;
 	}
 }

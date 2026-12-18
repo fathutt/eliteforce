@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_combat.c
 
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/g_physics_props.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
@@ -152,19 +153,19 @@ gentity_t *TossClientItems( gentity_t *self )
 			self->s.weapon = WP_NONE;
 		}
 		else if ( !(self->client->ps.saber[0].saberFlags&SFL_NOT_DISARMABLE)
-			|| g_saberPickuppableDroppedSabers->integer )
+			|| g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() )
 		{//okay to drop it
 			if ( WP_SaberLose( self, nullptr ) )
 			{
 				self->s.weapon = WP_NONE;
 			}
 		}
-		if ( g_saberPickuppableDroppedSabers->integer )
+		if ( g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() )
 		{//drop your left one, too
 			if ( self->weaponModel[1] >= 0 )
 			{//have one in left
 				if ( !(self->client->ps.saber[0].saberFlags&SFL_NOT_DISARMABLE)
-					|| g_saberPickuppableDroppedSabers->integer )
+					|| g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() )
 				{//okay to drop it
 					//just drop an item
 					if ( self->client->ps.saber[1].name
@@ -3950,7 +3951,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 		}
 		else
 		{
-			if ( g_saberPickuppableDroppedSabers->integer )
+			if ( g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() )
 			{//always drop your sabers
 				TossClientItems( self );
 				self->client->ps.weapon = self->s.weapon = WP_NONE;
@@ -4021,6 +4022,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 					|| (self->NPC && self->NPC->charmedTime > level.time) )
 				{//killed an enemy
 					attacker->client->sess.missionStats.enemiesKilled++;
+					G_RpgOnEnemyKilled( self );
 				}
 			}
 			if ( attacker != self )
@@ -5681,6 +5683,57 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		damage = 0;
 	}
 
+	// FRC-10 / FRC-11: track active combat and apply perk/node/NG+ damage modifiers.
+	G_RpgNoteCombatEvent( targ, attacker );
+	if ( damage > 0 )
+	{
+		if ( mod == MOD_SABER )
+		{
+			if ( attacker && !attacker->s.number && attacker->client )
+			{
+				const qboolean isCounter = ( attacker->client->ps.saberBlocked != BLOCKED_NONE
+					|| ( level.time - attacker->client->ps.saberEventFlags ) < 0 ) ? qtrue : qfalse;
+				const float scale = G_RpgSaberDamageScale( attacker, isCounter );
+				if ( scale != 1.0f )
+				{
+					damage = static_cast<int>( damage * scale + 0.5f );
+					if ( damage < 1 ) { damage = 1; }
+				}
+			}
+			if ( G_RpgPureBladeActive() )
+			{
+				damage *= 3;
+			}
+		}
+		else if ( attacker && !attacker->s.number && attacker->client )
+		{
+			switch ( mod )
+			{
+			case MOD_BRYAR:
+			case MOD_BRYAR_ALT:
+			case MOD_BLASTER:
+			case MOD_BLASTER_ALT:
+			case MOD_DISRUPTOR:
+			case MOD_SNIPER:
+			case MOD_BOWCASTER:
+			case MOD_BOWCASTER_ALT:
+			case MOD_REPEATER:
+			case MOD_FLECHETTE:
+			case MOD_CONC:
+				{
+					const float scale = G_RpgBlasterDamageScale( attacker );
+					if ( scale != 1.0f )
+					{
+						damage = static_cast<int>( damage * scale + 0.5f );
+					}
+				}
+				break;
+			default:
+				break;
+			}
+		}
+	}
+
 	if ( dir == nullptr )
 	{
 		dflags |= DAMAGE_NO_KNOCKBACK;
@@ -6091,7 +6144,8 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 	// figure momentum add, even if the damage won't be taken
 	if ( knockback && !(dflags&DAMAGE_DEATH_KNOCKBACK) ) //&& targ->client
 	{
-		G_ApplyKnockback( targ, newDir, knockback );
+		const float kbScale = G_RpgKnockbackScale( targ, attacker );
+		G_ApplyKnockback( targ, newDir, knockback * kbScale );
 		G_CheckKnockdown( targ, attacker, newDir, dflags, mod );
 	}
 
@@ -6665,6 +6719,11 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 
 							targ->health = 1;
 						}
+					}
+					else if ( !alreadyDead && !targ->s.number && targ->health < 1
+						&& !(dflags & DAMAGE_NO_PROTECTION) && G_RpgTryLastStand( targ ) )
+					{
+						// FRC-11: Last Stand perk saved the player at 1 HP.
 					}
 					else if ( targ->health < 0 )
 					{

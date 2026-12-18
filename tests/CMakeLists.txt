@@ -1063,6 +1063,13 @@ df3_add_cxx_test(preload_cache_test    ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
 
+# FRC-10 / FRC-11: RPG XP economy, force floor, in_combat gate, skill nodes, perks, NG+.
+df3_add_cxx_test(rpg_layer_test        ASAN CXX_STD 20
+	SOURCES
+		rpg_layer_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

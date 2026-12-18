@@ -131,6 +131,7 @@ static void SV_Map_f( void )
 	Cvar_Set("tiers_complete", "");
 	Cvar_Set("ui_force_points", "0");
 	Cvar_Set("ui_force_acts", "");
+	Cvar_Set("sessionrpg0", "");
 
 	ForceReload_e eForceReload = eForceReload_NOTHING;	// default for normal load
 

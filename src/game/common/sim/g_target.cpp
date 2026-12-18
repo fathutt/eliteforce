@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_target.h"
+#include "sim/g_rpg.h"
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 
 //==========================================================
@@ -1180,9 +1181,17 @@ void SP_target_autosave( gentity_t *self )
 
 void target_secret_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
+	// FRC-10: one-shot guard so reusable triggers cannot double-award secret XP.
+	if ( self->e_UseFunc == useF_NULL )
+	{
+		return;
+	}
+	self->e_UseFunc = useF_NULL;
+
 	//we'll assume that the activator is the player
 	gclient_t* const client = &level.clients[0];
 	client->sess.missionStats.secretsFound++;
+	G_RpgOnSecretFound();
 	if ( activator )
 	{
 		G_Sound( activator, self->noise_index );

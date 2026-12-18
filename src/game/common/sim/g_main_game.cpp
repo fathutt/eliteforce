@@ -24,6 +24,7 @@ published by the Free Software Foundation.
 #include "sim/g_nav.h"
 #include "sim/b_local.h"
 #include "sim/wp_saber.h"
+#include "sim/g_rpg.h"
 #include "sim/game_defs.h"
 #include "core/game_desc.h"
 
@@ -31,6 +32,7 @@ extern qboolean g_bCollidableRoffs;
 extern int giMapChecksum;
 
 extern void WP_SaberLoadParms( void );
+extern void WP_SetSaber( gentity_t *ent, int saberNum, const char *saberName );
 extern void CP_FindCombatPointWaypoints( void );
 extern void G_SetSkin( gentity_t *ent );
 extern saber_colors_t TranslateSaberColor( const char *name );
@@ -56,8 +58,13 @@ static int g_saber_color_seen = 0;
 
 void G_InitGameCvars( void )
 {
-	g_saber = gi.cvar( "g_saber", "single_1", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+	g_saber = gi.cvar( "g_saber", G_IsOutcastGame() ? "kyle" : "single_1",
+		CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"the saber catalog name of the player's first saber" );
+	g_saberDarkSideSaberColor = gi.cvar( "g_saberDarkSideSaberColor", "0", CVAR_ARCHIVE,
+		"1 turns every blade red once the light side objective has been failed" );
+	g_campaignCleared = gi.cvar( "g_campaignCleared", "0", CVAR_ARCHIVE,
+		"1 once the campaign has been completed; unlocks New Game+ modifiers (FRC-11)" );
 
 	if ( G_IsOutcastGame() )
 	{
@@ -96,8 +103,6 @@ void G_InitGameCvars( void )
 			"blade colour of the first saber" );
 		g_saber2_color = gi.cvar( "g_saber2_color", "yellow", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 			"blade colour of the second saber" );
-		g_saberDarkSideSaberColor = gi.cvar( "g_saberDarkSideSaberColor", "0", CVAR_ARCHIVE,
-			"1 turns every blade red once the light side objective has been failed" );
 
 		gi.cvar( "tier_storyinfo", "0", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART, nullptr );
 		gi.cvar( "tiers_complete", "", CVAR_ROM | CVAR_SAVEGAME | CVAR_NORESTART,
@@ -110,6 +115,7 @@ void G_ResetGameLevelState( void )
 	g_char_seen = 0;
 	g_saber_seen = 0;
 	g_saber_color_seen = 0;
+	G_RpgResetLevelTimers();
 	navCalculatePaths = false;
 	Df3Game()->InitVariables();
 }
@@ -125,10 +131,8 @@ void G_InitGameEarly( void )
 
 void G_InitGamePreNPC( void )
 {
-	if ( !G_IsOutcastGame() )
-	{
-		WP_SaberLoadParms();
-	}
+	// FRC-11: load saber catalog in both JO and JA so Workbench hilt switching works in JO too.
+	WP_SaberLoadParms();
 }
 
 void G_InitGamePostNPC( void )
@@ -181,6 +185,16 @@ void G_RunFrameGamePre( void )
 
 		if ( g_entities[0].inuse && g_entities[0].client )
 		{
+			if ( g_saber->string && g_saber->string[0]
+				&& ( g_entities[0].client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) )
+			{
+				WP_SetSaber( &g_entities[0], 0, g_saber->string );
+				if ( g_saber_color && g_saber_color->string[0] )
+				{
+					g_entities[0].client->ps.saber[0].blade[0].color =
+						TranslateSaberColor( g_saber_color->string );
+				}
+			}
 			Com_Printf( "saber: hilt set to %s\n", g_saber->string );
 		}
 	}

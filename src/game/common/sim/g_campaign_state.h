@@ -17,6 +17,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // playerfplvl cvars.
 
 #include "core/q_shared.h"
+#include "core/rpg_rules.h"
 #include "core/saved_game_helper.h"
 #include "sim/weapons.h"
 #include "sim/bg_public.h"
@@ -50,6 +51,7 @@ struct df3CampaignPlayerState_t
 	int32_t		ammo[AMMO_MAX];
 	int32_t		inventory[INV_MAX];
 	int32_t		forcePowerLevel[NUM_FORCE_POWERS];
+	df3RpgState_t rpg;
 
 	void sg_export( df3::SavedGameHelper& saved_game ) const
 	{
@@ -80,6 +82,17 @@ struct df3CampaignPlayerState_t
 		saved_game.write<int32_t>( ammo );
 		saved_game.write<int32_t>( inventory );
 		saved_game.write<int32_t>( forcePowerLevel );
+
+		saved_game.write<uint32_t>( rpg.xpTotal );
+		saved_game.write<uint16_t>( rpg.spAvail );
+		saved_game.write<uint16_t>( rpg.spSpent );
+		saved_game.write<uint64_t>( rpg.skillNodes );
+		saved_game.write<uint8_t>( rpg.perkSlotsMax );
+		saved_game.write<uint8_t>( rpg.ngFlags );
+		saved_game.write<uint16_t>( rpg.equippedPerks );
+		saved_game.write<uint16_t>( rpg.secretsAwarded );
+		saved_game.write<uint8_t>( rpg.workbenchUnlocked );
+		saved_game.write<uint8_t>( rpg.midpointReached );
 	}
 
 	void sg_import( df3::SavedGameHelper& saved_game )
@@ -111,6 +124,17 @@ struct df3CampaignPlayerState_t
 		saved_game.read<int32_t>( ammo );
 		saved_game.read<int32_t>( inventory );
 		saved_game.read<int32_t>( forcePowerLevel );
+
+		saved_game.read<uint32_t>( rpg.xpTotal );
+		saved_game.read<uint16_t>( rpg.spAvail );
+		saved_game.read<uint16_t>( rpg.spSpent );
+		saved_game.read<uint64_t>( rpg.skillNodes );
+		saved_game.read<uint8_t>( rpg.perkSlotsMax );
+		saved_game.read<uint8_t>( rpg.ngFlags );
+		saved_game.read<uint16_t>( rpg.equippedPerks );
+		saved_game.read<uint16_t>( rpg.secretsAwarded );
+		saved_game.read<uint8_t>( rpg.workbenchUnlocked );
+		saved_game.read<uint8_t>( rpg.midpointReached );
 	}
 };
 

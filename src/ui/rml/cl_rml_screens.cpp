@@ -26,6 +26,7 @@ Foundation.
 #include "client/cl_loadout.h"
 #include "core/campaign.h"
 #include "core/game_desc.h"
+#include "core/rpg_rules.h"
 #include "client/cl_moves.h"
 
 extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
@@ -515,6 +516,11 @@ qboolean CL_RmlActivate( const char *id )
 			return qtrue;
 		}
 
+		if ( loadout.inCombat ) {
+			Com_Printf( "force: cannot change powers while in combat\n" );
+			return qtrue;
+		}
+
 		if ( !( loadout.powersAllowed & ( 1 << power ) ) ) {
 			Com_Printf( "force: power %i is not available in this game\n", power );
 			return qtrue;
@@ -646,7 +652,10 @@ qboolean CL_RmlActivate( const char *id )
 	// document and a name in the builder - not a case in this function per
 	// screen, which is what the old menu system's scripts were.
 	if ( !strncmp( id, "datapad_", 8 ) ) {
-		static const char *pages[] = { "objectives", "weapons", "force", "inventory", "map" };
+		static const char *pages[] = {
+			"objectives", "weapons", "force", "inventory", "map",
+			"skills", "perks", "workbench"
+		};
 
 		for ( size_t i = 0; i < ARRAY_LEN( pages ); i++ ) {
 			if ( !strcmp( id + 8, pages[i] ) ) {
@@ -654,6 +663,116 @@ qboolean CL_RmlActivate( const char *id )
 				return qtrue;
 			}
 		}
+	}
+
+	// FRC-10: Skills tab Force/Lightsaber power upgrade.
+	if ( !strncmp( id, "rpg_force_", 10 ) && isdigit( (unsigned char)id[10] ) ) {
+		const int power = atoi( id + 10 );
+		loadout_t loadout;
+		if ( power >= 0 && power < NUM_FORCE_POWERS && CL_LoadoutGet( &loadout ) ) {
+			const bool isSaberPower = ( power == FP_SABER_OFFENSE || power == FP_SABER_DEFENSE || power == FP_SABERTHROW );
+			if ( loadout.inCombat ) {
+				Com_Printf( "rpg: locked in combat\n" );
+			} else if ( isSaberPower && !loadout.saberBranchUnlocked ) {
+				Com_Printf( "rpg: lightsaber branch not unlocked yet\n" );
+			} else if ( !( loadout.powersAllowed & ( 1 << power ) ) ) {
+				Com_Printf( "rpg: power %i not allowed in this game\n", power );
+			} else if ( loadout.rpg.spAvail > 0 && loadout.powerLevel[power] < UI_FORCE_MAX_LEVEL ) {
+				loadout.powerLevel[power]++;
+				loadout.powersKnown |= ( 1 << power );
+				loadout.rpg.spAvail--;
+				loadout.rpg.spSpent++;
+				CL_LoadoutSet( &loadout );
+			}
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// FRC-10: Skills tab passive node purchase.
+	if ( !strncmp( id, "rpg_node_", 9 ) && isdigit( (unsigned char)id[9] ) ) {
+		const int nodeId = atoi( id + 9 );
+		loadout_t loadout;
+		if ( CL_LoadoutGet( &loadout ) ) {
+			if ( DF3_RpgBuyNode( &loadout.rpg, nodeId, loadout.inCombat != qfalse,
+					loadout.saberBranchUnlocked != qfalse ) ) {
+				CL_LoadoutSet( &loadout );
+				Com_Printf( "rpg: unlocked skill node %i (%s)\n", nodeId, DF3_SKILL_NODES[nodeId].name );
+			}
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// FRC-10: Reset passive skill nodes and refund SP (blocked in combat).
+	if ( !strcmp( id, "rpg_reset_nodes" ) ) {
+		loadout_t loadout;
+		if ( CL_LoadoutGet( &loadout ) ) {
+			const int refunded = DF3_RpgResetNodes( &loadout.rpg, loadout.inCombat != qfalse );
+			if ( refunded > 0 ) {
+				CL_LoadoutSet( &loadout );
+				Com_Printf( "rpg: refunded %i SP from passive nodes\n", refunded );
+			}
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// FRC-11: Perks tab toggle (3->4 slots, blocked in combat).
+	if ( !strncmp( id, "rpg_perk_", 9 ) && isdigit( (unsigned char)id[9] ) ) {
+		const int perkId = atoi( id + 9 );
+		loadout_t loadout;
+		if ( CL_LoadoutGet( &loadout ) ) {
+			if ( DF3_RpgTogglePerk( &loadout.rpg, perkId, loadout.inCombat != qfalse ) ) {
+				CL_LoadoutSet( &loadout );
+				Com_Printf( "rpg: toggled perk %i (%s)\n", perkId, DF3_PERK_DEFS[perkId].name );
+			}
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// FRC-11: NG+ modifier toggle (Pure Blade / Dark Reflection).
+	if ( !strncmp( id, "rpg_ng_", 7 ) && isdigit( (unsigned char)id[7] ) ) {
+		const int bit = atoi( id + 7 );
+		loadout_t loadout;
+		if ( bit >= 0 && bit <= 1 && CL_LoadoutGet( &loadout ) ) {
+			const uint8_t flag = static_cast<uint8_t>( 1u << bit );
+			if ( DF3_RpgToggleNgModifier( &loadout.rpg, flag, loadout.inCombat != qfalse,
+					loadout.ngPlusUnlocked != qfalse ) ) {
+				CL_LoadoutSet( &loadout );
+				Com_Printf( "rpg: toggled NG+ modifier bit %i (flags=0x%x)\n", bit, loadout.rpg.ngFlags );
+			}
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// FRC-11: Workbench tab hilt and blade colour selection (blocked in combat).
+	if ( !strncmp( id, "wb_hilt_", 8 ) && isdigit( (unsigned char)id[8] ) ) {
+		loadout_t loadout;
+		if ( CL_LoadoutGet( &loadout ) && !loadout.inCombat && loadout.saberBranchUnlocked ) {
+			const char *name = CL_SaberName( atoi( id + 8 ) );
+			if ( name[0] ) {
+				Cvar_Set( "g_saber", name );
+				Com_Printf( "workbench: hilt set to %s\n", name );
+			}
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	if ( !strncmp( id, "wb_blade_", 9 ) && isdigit( (unsigned char)id[9] ) ) {
+		static const char *bladeColors[] = { "red", "orange", "yellow", "green", "blue", "purple" };
+		const int idx = atoi( id + 9 );
+		loadout_t loadout;
+		if ( idx >= 0 && (size_t)idx < ARRAY_LEN( bladeColors )
+			&& CL_LoadoutGet( &loadout ) && !loadout.inCombat && loadout.saberBranchUnlocked ) {
+			Cvar_Set( "g_saber_color", bladeColors[idx] );
+			Com_Printf( "workbench: blade colour set to %s\n", bladeColors[idx] );
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
 	}
 
 	// MAP-04: datapad level map toolbar controls (zoom, floor, center).
@@ -1958,7 +2077,10 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 		( rml_datapadPage == 1 ) ? "weapons" :
 		( rml_datapadPage == 2 ) ? "force" :
 		( rml_datapadPage == 3 ) ? "inventory" :
-		( rml_datapadPage == 4 ) ? "map" : "objectives" );
+		( rml_datapadPage == 4 ) ? "map" :
+		( rml_datapadPage == 5 ) ? "skills" :
+		( rml_datapadPage == 6 ) ? "perks" :
+		( rml_datapadPage == 7 ) ? "workbench" : "objectives" );
 
 	Rml::String html;
 
@@ -1982,6 +2104,179 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 			"</span><span id=\"map_meta\">" + CL_RmlEsc( mapStatus ) +
 			"</span></div>"
 			"<levelmap id=\"datapad_levelmap\"></levelmap>";
+	} else if ( page == "skills" ) {
+		loadout_t loadout;
+		const qboolean haveLoadout = CL_LoadoutGet( &loadout );
+
+		if ( state.inCombat ) {
+			html += Rml::String( "<div class=\"rpg-combat\">" ) +
+				CL_RmlEsc( CL_RmlText( "ENGINE_UI_IN_COMBAT" ) ) + "</div>";
+		}
+		html += Rml::String( "<div class=\"rpg-banner\">SP: <span class=\"value\">" ) +
+			va( "%u", static_cast<unsigned>( state.rpg.spAvail ) ) + "</span>  XP: <span class=\"value\">" +
+			va( "%u (%i/%i)", state.rpg.xpTotal, state.xpCurLevel, state.xpNextLevel ) +
+			"</span>  Secrets: <span class=\"value\">" +
+			va( "%i/%i", state.secretsFound, state.totalSecrets ) + "</span></div>";
+
+		// Branch 1: Lightsaber
+		html += Rml::String( "<div class=\"rpg-sec\">" ) +
+			CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_BRANCH_SABER" ) ) + "</div>";
+		static const struct { int power; const char *key; } saberPowers[] = {
+			{ FP_SABER_OFFENSE, "ENGINE_UI_FORCE_SABRE_OFFENCE" },
+			{ FP_SABER_DEFENSE, "ENGINE_UI_FORCE_SABRE_DEFENCE" },
+			{ FP_SABERTHROW,    "ENGINE_UI_FORCE_SABRE_THROW" }
+		};
+		for ( size_t i = 0; i < ARRAY_LEN( saberPowers ); i++ ) {
+			const int p = saberPowers[i].power;
+			const int lvl = haveLoadout ? loadout.powerLevel[p] : 0;
+			const bool canUp = haveLoadout && !state.inCombat && state.saberBranchUnlocked
+				&& ( loadout.powersAllowed & ( 1 << p ) ) && state.rpg.spAvail > 0 && lvl < UI_FORCE_MAX_LEVEL;
+			html += Rml::String( "<div class=\"opt" ) + ( canUp ? "" : " disabled" ) +
+				"\" id=\"rpg_force_" + va( "%i", p ) + "\"><span class=\"name\">" +
+				CL_RmlEsc( CL_RmlText( saberPowers[i].key ) ) + "</span><span class=\"value\">" +
+				va( "%i/%i", lvl, UI_FORCE_MAX_LEVEL ) + "</span></div>";
+		}
+		for ( int n = 0; n < DF3_NODE_COUNT; n++ ) {
+			if ( DF3_SKILL_NODES[n].branch != DF3_BRANCH_SABER ) {
+				continue;
+			}
+			const bool owned = DF3_RpgHasNode( &state.rpg, n );
+			const bool canBuy = DF3_RpgCanBuyNode( &state.rpg, n, state.inCombat != qfalse,
+				state.saberBranchUnlocked != qfalse );
+			html += Rml::String( "<div class=\"opt" ) + ( owned ? " rpg-active" : ( canBuy ? "" : " disabled" ) ) +
+				"\" id=\"rpg_node_" + va( "%i", n ) + "\"><span class=\"name\">" +
+				CL_RmlEsc( DF3_SKILL_NODES[n].name ) + "</span><span class=\"value\">" +
+				( owned ? "ACTIVE" : "1 SP" ) + "</span><div class=\"desc\">" +
+				CL_RmlEsc( DF3_SKILL_NODES[n].desc ) + "</div></div>";
+		}
+
+		// Branch 2: The Force
+		html += Rml::String( "<div class=\"rpg-sec\">" ) +
+			CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_BRANCH_FORCE" ) ) + "</div>";
+		static const struct { int power; const char *key; } forcePowers[] = {
+			{ FP_LEVITATION, "ENGINE_UI_FORCE_JUMP" },
+			{ FP_SPEED,      "ENGINE_UI_FORCE_SPEED" },
+			{ FP_PUSH,       "ENGINE_UI_FORCE_PUSH" },
+			{ FP_PULL,       "ENGINE_UI_FORCE_PULL" },
+			{ FP_SEE,        "ENGINE_UI_FORCE_SENSE" },
+			{ FP_HEAL,       "ENGINE_UI_FORCE_HEAL" },
+			{ FP_TELEPATHY,  "ENGINE_UI_FORCE_MIND_TRICK" },
+			{ FP_PROTECT,    "ENGINE_UI_FORCE_PROTECT" },
+			{ FP_ABSORB,     "ENGINE_UI_FORCE_ABSORB" },
+			{ FP_GRIP,       "ENGINE_UI_FORCE_GRIP" },
+			{ FP_LIGHTNING,  "ENGINE_UI_FORCE_LIGHTNING" },
+			{ FP_DRAIN,      "ENGINE_UI_FORCE_DRAIN" },
+			{ FP_RAGE,       "ENGINE_UI_FORCE_RAGE" }
+		};
+		for ( size_t i = 0; i < ARRAY_LEN( forcePowers ); i++ ) {
+			const int p = forcePowers[i].power;
+			if ( haveLoadout && !( loadout.powersAllowed & ( 1 << p ) ) ) {
+				continue;
+			}
+			const int lvl = haveLoadout ? loadout.powerLevel[p] : 0;
+			const bool canUp = haveLoadout && !state.inCombat && state.rpg.spAvail > 0 && lvl < UI_FORCE_MAX_LEVEL;
+			html += Rml::String( "<div class=\"opt" ) + ( canUp ? "" : " disabled" ) +
+				"\" id=\"rpg_force_" + va( "%i", p ) + "\"><span class=\"name\">" +
+				CL_RmlEsc( CL_RmlText( forcePowers[i].key ) ) + "</span><span class=\"value\">" +
+				va( "%i/%i", lvl, UI_FORCE_MAX_LEVEL ) + "</span></div>";
+		}
+
+		// Branch 3: Survival & Combat Focus
+		html += Rml::String( "<div class=\"rpg-sec\">" ) +
+			CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_BRANCH_SURVIVAL" ) ) + "</div>";
+		for ( int n = 0; n < DF3_NODE_COUNT; n++ ) {
+			if ( DF3_SKILL_NODES[n].branch != DF3_BRANCH_SURVIVAL ) {
+				continue;
+			}
+			const bool owned = DF3_RpgHasNode( &state.rpg, n );
+			const bool canBuy = DF3_RpgCanBuyNode( &state.rpg, n, state.inCombat != qfalse,
+				state.saberBranchUnlocked != qfalse );
+			html += Rml::String( "<div class=\"opt" ) + ( owned ? " rpg-active" : ( canBuy ? "" : " disabled" ) ) +
+				"\" id=\"rpg_node_" + va( "%i", n ) + "\"><span class=\"name\">" +
+				CL_RmlEsc( DF3_SKILL_NODES[n].name ) + "</span><span class=\"value\">" +
+				( owned ? "ACTIVE" : "1 SP" ) + "</span><div class=\"desc\">" +
+				CL_RmlEsc( DF3_SKILL_NODES[n].desc ) + "</div></div>";
+		}
+
+		if ( state.rpg.skillNodes != 0ULL && !state.inCombat ) {
+			html += Rml::String( "<div class=\"opt\" id=\"rpg_reset_nodes\"><span class=\"name\">" ) +
+				CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_RESET" ) ) + "</span></div>";
+		}
+	} else if ( page == "perks" ) {
+		if ( state.inCombat ) {
+			html += Rml::String( "<div class=\"rpg-combat\">" ) +
+				CL_RmlEsc( CL_RmlText( "ENGINE_UI_IN_COMBAT" ) ) + "</div>";
+		}
+		const int used = DF3_RpgEquippedPerkCount( &state.rpg );
+		html += Rml::String( "<div class=\"rpg-banner\">Active Perks: <span class=\"value\">" ) +
+			va( "%i/%u", used, static_cast<unsigned>( state.rpg.perkSlotsMax ) ) + "</span>" +
+			( state.rpg.perkSlotsMax < DF3_RPG_MAX_PERK_SLOTS
+				? "  (4th slot unlocks at midpoint or 5 secrets)" : "" ) + "</div>";
+
+		for ( int p = 1; p < DF3_PERK_COUNT; p++ ) {
+			const bool active = DF3_RpgHasPerk( &state.rpg, p );
+			const bool full = !active && ( used >= static_cast<int>( state.rpg.perkSlotsMax ) );
+			html += Rml::String( "<div class=\"opt" ) +
+				( active ? " rpg-active" : ( ( state.inCombat || full ) ? " disabled" : "" ) ) +
+				"\" id=\"rpg_perk_" + va( "%i", p ) + "\"><span class=\"name\">" +
+				CL_RmlEsc( DF3_PERK_DEFS[p].name ) + "</span><span class=\"value\">" +
+				( active ? "EQUIPPED" : ( full ? "SLOTS FULL" : "EQUIP" ) ) +
+				"</span><div class=\"desc\">+ " + CL_RmlEsc( DF3_PERK_DEFS[p].pros ) +
+				"  <span class=\"rpg-cons\">- " + CL_RmlEsc( DF3_PERK_DEFS[p].cons ) + "</span></div></div>";
+		}
+
+		html += Rml::String( "<div class=\"rpg-sec\">" ) +
+			CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_NG_TITLE" ) ) + "</div>";
+		const bool pureOn = ( state.rpg.ngFlags & DF3_NG_PURE_BLADE ) != 0;
+		const bool darkOn = ( state.rpg.ngFlags & DF3_NG_DARK_REFLECTION ) != 0;
+		html += Rml::String( "<div class=\"opt" ) +
+			( pureOn ? " rpg-active" : ( ( !state.ngPlusUnlocked || state.inCombat ) ? " disabled" : "" ) ) +
+			"\" id=\"rpg_ng_0\"><span class=\"name\">Pure Blade</span><span class=\"value\">" +
+			( !state.ngPlusUnlocked ? "LOCKED" : ( pureOn ? "ON" : "OFF" ) ) +
+			"</span><div class=\"desc\">Lethal mutual lightsaber combat and dismemberment without damage capping.</div></div>";
+		html += Rml::String( "<div class=\"opt" ) +
+			( darkOn ? " rpg-active" : ( ( !state.ngPlusUnlocked || state.inCombat ) ? " disabled" : "" ) ) +
+			"\" id=\"rpg_ng_1\"><span class=\"name\">Dark Reflection</span><span class=\"value\">" +
+			( !state.ngPlusUnlocked ? "LOCKED" : ( darkOn ? "ON" : "OFF" ) ) +
+			"</span><div class=\"desc\">Shifts blade crystal crimson when Force alignment leans dark.</div></div>";
+	} else if ( page == "workbench" ) {
+		if ( !state.workbenchUnlocked ) {
+			html = Rml::String( "<div class=\"rpg-banner\">" ) +
+				CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_WORKBENCH_LOCKED" ) ) + "</div>";
+		} else {
+			if ( state.inCombat ) {
+				html += Rml::String( "<div class=\"rpg-combat\">" ) +
+					CL_RmlEsc( CL_RmlText( "ENGINE_UI_IN_COMBAT" ) ) + "</div>";
+			}
+			const char *curHilt = Cvar_VariableString( "g_saber" );
+			const char *curColor = Cvar_VariableString( "g_saber_color" );
+
+			html += Rml::String( "<div class=\"rpg-sec\">" ) +
+				CL_RmlEsc( CL_RmlText( "ENGINE_UI_HILT" ) ) + "</div>";
+			const int hiltCount = CL_SaberCount();
+			for ( int i = 0; i < hiltCount; i++ ) {
+				const char *name = CL_SaberName( i );
+				const bool active = ( Q_stricmp( curHilt, name ) == 0 );
+				html += Rml::String( "<div class=\"opt" ) +
+					( active ? " rpg-active" : ( state.inCombat ? " disabled" : "" ) ) +
+					"\" id=\"wb_hilt_" + va( "%i", i ) + "\"><span class=\"name\">" +
+					CL_RmlEsc( CL_SaberProperName( name ) ) + "</span><span class=\"value\">" +
+					( active ? "ACTIVE" : "" ) + "</span></div>";
+			}
+
+			html += Rml::String( "<div class=\"rpg-sec\">" ) +
+				CL_RmlEsc( CL_RmlText( "ENGINE_UI_BLADE" ) ) + "</div>";
+			static const char *bladeNames[] = { "Red", "Orange", "Yellow", "Green", "Blue", "Purple" };
+			static const char *bladeIds[]   = { "red", "orange", "yellow", "green", "blue", "purple" };
+			for ( size_t i = 0; i < ARRAY_LEN( bladeIds ); i++ ) {
+				const bool active = ( Q_stricmp( curColor, bladeIds[i] ) == 0 );
+				html += Rml::String( "<div class=\"opt" ) +
+					( active ? " rpg-active" : ( state.inCombat ? " disabled" : "" ) ) +
+					"\" id=\"wb_blade_" + va( "%i", (int)i ) + "\"><span class=\"name\">" +
+					bladeNames[i] + "</span><span class=\"value\">" +
+					( active ? "ACTIVE" : "" ) + "</span></div>";
+			}
+		}
 	} else {
 		for ( int i = 0; i < state.objectiveCount; i++ ) {
 			const char *mark =

@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/g_physics_props.h"
 #include "sim/anims.h"
 #include "sim/b_local.h"
@@ -1365,6 +1366,7 @@ qboolean WP_SaberApplyDamage( gentity_t *ent, float baseDamage, int baseDFlags,
 						if ( !PM_SuperBreakWinAnim( ent->client->ps.torsoAnim )
 							&& !PM_StabDownAnim( ent->client->ps.torsoAnim )
 							&& !g_saberRealisticCombat->integer
+							&& !G_RpgPureBladeActive()
 							&& g_saberDamageCapping->integer )
 						{//never cap the superbreak wins
 							if ( victim->client
@@ -5111,7 +5113,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				}
 				else if ( entAttacking
 					&& hitOwnerAttacking
-					&& !Q_irand( 0, g_saberLockRandomNess->integer )
+					&& !Q_irand( 0, G_RpgSaberLockRandomness( g_saberLockRandomNess->integer ) )
 					&& ( g_debugSaberLock->integer || forceLock
 						|| entPowerLevel == hitOwnerPowerLevel
 						|| (entPowerLevel > FORCE_LEVEL_2 && hitOwnerPowerLevel > FORCE_LEVEL_2 )
@@ -5125,7 +5127,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				}
 				else if ( hitOwnerAttacking
 					&& entDefending
-					&& !Q_irand( 0, g_saberLockRandomNess->integer*3 )
+					&& !Q_irand( 0, G_RpgSaberLockRandomness( g_saberLockRandomNess->integer ) * 3 )
 					&& (g_debugSaberLock->integer || forceLock ||
 						((ent->client->ps.saberMove != LS_READY || (hitOwnerPowerLevel-ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE]) < Q_irand( -6, 0 ) )
 							&& ((hitOwnerPowerLevel < FORCE_LEVEL_3 && ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] > FORCE_LEVEL_2 )||
@@ -5137,8 +5139,8 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				}
 				else if ( entAttacking && hitOwnerDefending )
 				{//I'm attacking hit, they're parrying
-					qboolean activeDefense = (qboolean)(hitOwner->s.number||g_saberAutoBlocking->integer||hitOwner->client->ps.saberBlockingTime > level.time);
-					if ( !Q_irand( 0, g_saberLockRandomNess->integer*3 )
+					qboolean activeDefense = (qboolean)(hitOwner->s.number||g_saberAutoBlocking->integer||G_RpgAutoBlockEnabled(hitOwner)||hitOwner->client->ps.saberBlockingTime > level.time);
+					if ( !Q_irand( 0, G_RpgSaberLockRandomness( g_saberLockRandomNess->integer ) * 3 )
 						&& activeDefense
 						&& (g_debugSaberLock->integer || forceLock ||
 							((hitOwner->client->ps.saberMove != LS_READY || (entPowerLevel-hitOwner->client->ps.forcePowerLevel[FP_SABER_DEFENSE]) < Q_irand( -6, 0 ) )
@@ -6926,7 +6928,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		{//saber is in flight, lerp it
 			if ( self->health <= 0 )//&& level.time > saberent->s.time + 5000 )
 			{//make us free ourselves after a time
-				if ( g_saberPickuppableDroppedSabers->integer
+				if ( ( g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() )
 					&& G_DropSaberItem( self->client->ps.saber[0].name, self->client->ps.saber[0].blade[0].color, saberent->currentOrigin, saberent->s.pos.trDelta, saberent->currentAngles ) != nullptr )
 				{//dropped it
 					//free it
@@ -6941,9 +6943,9 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		else
 		{//it fell on the ground
 			if ( self->health <= 0
-				&& ( g_saberPickuppableDroppedSabers->integer || level.time > saberent->s.time + DF3_MsToUs( 5000 ) ) )
+				&& ( g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() || level.time > saberent->s.time + DF3_MsToUs( 5000 ) ) )
 			{//make us free ourselves after a time
-				if ( g_saberPickuppableDroppedSabers->integer )
+				if ( g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() )
 				{//spawn an item
 					G_DropSaberItem( self->client->ps.saber[0].name, self->client->ps.saber[0].blade[0].color, saberent->currentOrigin, saberent->s.pos.trDelta, saberent->currentAngles );
 				}
@@ -12773,6 +12775,10 @@ qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, int ove
 	}
 	else
 	{
+		if ( G_RpgIsForcePowerBlockedByPerk( self, forcePower ) )
+		{
+			return qfalse;
+		}
 		if ( forcePower == FP_SABERTHROW && (self->client->ps.saber[0].saberFlags&SFL_NOT_THROWABLE) )
 		{//cannot throw this kind of saber
 			return qfalse;

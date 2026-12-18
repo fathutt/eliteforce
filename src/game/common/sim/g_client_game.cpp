@@ -526,7 +526,11 @@ void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, Sav
 			client->ps.ammo[i] = ammoData[i].max;
 		}
 
-		WP_SaberParseParms( "kyle", &client->ps.saber[0] );
+		const char *hilt = ( g_saber && g_saber->string && g_saber->string[0] ) ? g_saber->string : "kyle";
+		if ( !WP_SaberParseParms( hilt, &client->ps.saber[0] ) )
+		{
+			WP_SaberParseParms( "kyle", &client->ps.saber[0] );
+		}
 		client->ps.saber[0].blade[0].color = TranslateSaberColor( g_saber_color->string );
 		Com_Printf( "saber: blade colour %i from \"%s\"\n",
 			(int)client->ps.saber[0].blade[0].color, g_saber_color->string );

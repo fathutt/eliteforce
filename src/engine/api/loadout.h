@@ -19,8 +19,10 @@ Foundation.
 
 #pragma once
 
+#include "../../core/rpg_rules.h"
+
 // Bumps when the struct layout below changes.
-#define LOADOUT_VERSION		2
+#define LOADOUT_VERSION		3
 
 typedef struct {
 	int		version;
@@ -36,4 +38,10 @@ typedef struct {
 	int		weapon;								// the one in hand
 	int		ammo[MAX_AMMO];
 	int		inventory[MAX_INVENTORY];
+
+	// RPG-LAYER (FRC-10, FRC-11).
+	df3RpgState_t rpg;
+	qboolean	inCombat;
+	qboolean	saberBranchUnlocked;
+	qboolean	ngPlusUnlocked;
 } loadout_t;

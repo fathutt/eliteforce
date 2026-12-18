@@ -386,6 +386,7 @@ void G_CapturePlayerTransition( void )
 	{
 		state.forcePowerLevel[i] = ps.forcePowerLevel[i];
 	}
+	state.rpg = g_entities[0].client->sess.rpg;
 
 	MemorySavedGame mem;
 	df3::SavedGameHelper sg( &mem );

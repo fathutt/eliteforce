@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/g_functions.h"
 #include "sim/g_items.h"
 #include "sim/wp_saber.h"
@@ -301,7 +302,7 @@ qboolean Pickup_Saber( gentity_t *self, qboolean hadSaber, gentity_t *pickUpSabe
 		}
 
 		if ( pickUpSaber->count == 1
-			&& g_saberPickuppableDroppedSabers->integer )
+			&& ( g_saberPickuppableDroppedSabers->integer || G_RpgPickuppableSabersEnabled() ) )
 		{
 			swapSabers = qtrue;
 		}
@@ -566,9 +567,12 @@ int ITM_AddArmor (gentity_t *ent, int count)
 
 	ent->client->ps.stats[STAT_ARMOR] += count;
 
-	if (ent->client->ps.stats[STAT_ARMOR] > ent->client->ps.stats[STAT_MAX_HEALTH])
+	const int maxArmor = G_RpgPlayerMaxArmor( ent );
+	const int armorCap = ( ent->client->ps.stats[STAT_MAX_HEALTH] > maxArmor )
+		? ent->client->ps.stats[STAT_MAX_HEALTH] : maxArmor;
+	if (ent->client->ps.stats[STAT_ARMOR] > armorCap)
 	{
-		ent->client->ps.stats[STAT_ARMOR] = ent->client->ps.stats[STAT_MAX_HEALTH];
+		ent->client->ps.stats[STAT_ARMOR] = armorCap;
 		return qfalse;
 	}
 
@@ -582,8 +586,11 @@ int Pickup_Armor( gentity_t *ent, gentity_t *other ) {
 	other->client->ps.powerups[PW_BATTLESUIT] = TIME_INFINITE;
 
 	other->client->ps.stats[STAT_ARMOR] += ent->item->quantity;
-	if ( other->client->ps.stats[STAT_ARMOR] > other->client->ps.stats[STAT_MAX_HEALTH] ) {
-		other->client->ps.stats[STAT_ARMOR] = other->client->ps.stats[STAT_MAX_HEALTH];
+	const int maxArmor = G_RpgPlayerMaxArmor( other );
+	const int armorCap = ( other->client->ps.stats[STAT_MAX_HEALTH] > maxArmor )
+		? other->client->ps.stats[STAT_MAX_HEALTH] : maxArmor;
+	if ( other->client->ps.stats[STAT_ARMOR] > armorCap ) {
+		other->client->ps.stats[STAT_ARMOR] = armorCap;
 	}
 
 	return 30;
@@ -1631,7 +1638,7 @@ void ItemUse_Bacta(gentity_t *ent)
 		return;
 	}
 
-	ent->health += MAX_BACTA_HEAL_AMOUNT;
+	ent->health += G_RpgFieldMedicHeal( ent, MAX_BACTA_HEAL_AMOUNT );
 
 	if (ent->health > ent->client->ps.stats[STAT_MAX_HEALTH])
 	{

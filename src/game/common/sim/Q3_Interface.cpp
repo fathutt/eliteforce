@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "sim/Q3_Interface.h"
+#include "sim/g_rpg.h"
 #include "sim/anims.h"
 #include "sim/b_local.h"
 #include "sim/events.h"
@@ -749,7 +750,14 @@ static void Q3_SetObjective(const char *ObjEnum, int status)
 		}
 		break;
 	case SET_OBJ_SUCCEEDED :
-		objective->status = OBJECTIVE_STAT_SUCCEEDED;
+		{
+			const qboolean newlySucceeded = ( objective->status != OBJECTIVE_STAT_SUCCEEDED ) ? qtrue : qfalse;
+			objective->status = OBJECTIVE_STAT_SUCCEEDED;
+			if ( newlySucceeded )
+			{
+				G_RpgOnObjectiveSucceeded();
+			}
+		}
 		if (objective->display != OBJECTIVE_HIDE)
 		{
 			objectivesShown++;
@@ -7985,6 +7993,7 @@ extern void LockDoors(gentity_t *const ent);
 
 	case SET_CLOSINGCREDITS:
 		gi.cvar_set("cg_endcredits", "1");
+		G_RpgOnCampaignCleared();
 		break;
 
 	case SET_SKILL:

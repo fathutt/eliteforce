@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 44
-digest 18185b021873927bbe3166f64c4a3e63a16c8ef4b715929246f7618e59ddde40
+version 45
+digest 309b1498a65492baca18b5487c41192f80907588b6c8bb57b9eaf3ad33922071
 algorithm per-game-v6
 #
 # Per file, so that a failure can say WHAT moved.
@@ -29,13 +29,13 @@ file src/game/common/sim/anim_events.h 36d61bab0ab75006853ab3dca1f30a48f7712244b
 file src/game/common/sim/anim_numbers.h 6ace3c5025f870be54bbb48a6d2c9506eb6857e26c2566ae1ed0d32ece86a97d
 file src/game/common/sim/b_public.h fd8e39a894832bf6c2e69ba0a8a663e31e503b70710a6508f434aeaead300632
 file src/game/common/sim/bg_public.h 02dd265e37700014e1062e31b61bb3016eb6310cd15cabe21638e5490ac8fd50
-file src/game/common/sim/g_campaign_state.h 4a104220c58026412b43fc3b64f5acfd9b9eddc1ddb6e660354808e94ac11b6e
+file src/game/common/sim/g_campaign_state.h 3d610bfd7bf9e6472e61925d6cf526b1b3cc2134612cca06112c945cc0663783
 file src/game/common/sim/g_functions.h 68f720608c9aa49baddc6a2bb7597a5c71a49ff23a53d848292c859870dafe0a
 file src/game/common/sim/g_local.h 5d64e19083bfea5714e826252555282eabf352202586da6d98d526dad93860a9
 file src/game/common/sim/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/common/sim/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eabfa025e5c8d3a042d242b470f74
 file src/game/common/sim/g_savegame.cpp d35556f309e6d2a63805b1b4c183e84e865d0d339e93a7e6c06891e3bccf7296
-file src/game/common/sim/g_shared.h a66a6e2e7f67dd1807f357b5160002729d1ba4d2249363a112e3689f113bd281
+file src/game/common/sim/g_shared.h 9935cdd2973ed2641ab11eb5bd4ebdc5d4b39c020911be8fce0e7767a1d81bc0
 file src/game/common/sim/g_vehicles.h b429a4120a8e9f7a053d999e45785aa11c753bc25c4f6c5c3192e9127da7dfc3
 file src/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb
 file src/server/sv_savegame.cpp 445124ca4e0b43e656bae1b0dbab38ddfc77db794e371bedda15b1b419ce067a

@@ -683,7 +683,7 @@ static time_t SG_GetTime ( unsigned int timestamp )
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // Version 6, 15 September: Outcast's effect scheduler gained Academy's looped
 // effects, so both games now write the FXLE and FXFN chunks - the array of
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 44;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 45;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
