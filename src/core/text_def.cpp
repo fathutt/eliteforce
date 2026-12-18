@@ -153,6 +153,17 @@ bool IsValidUtf8( const std::string& s )
 	return true;
 }
 
+bool HasPairedQuotes( const std::string& s )
+{
+	size_t count = 0;
+	for ( char c : s ) {
+		if ( c == '"' ) {
+			++count;
+		}
+	}
+	return ( count % 2 ) == 0;
+}
+
 std::string UpperAscii( const std::string& s )
 {
 	std::string out;

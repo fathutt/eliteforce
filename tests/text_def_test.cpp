@@ -82,6 +82,24 @@ void TestParseDefAndEscapes()
 	const int accepted = df3text::ParseDef( "bad", bad.data(), bad.size(), "bad.def", entries, warnings );
 	CHECK( accepted == 1 && entries[0].key == "BAD_E" && entries[0].text == "first" );
 	CHECK( warnings.size() == 5 );
+
+	// FMT-21: paired quotes validator + round-trip of internal escaped quotes.
+	CHECK( df3text::HasPairedQuotes( "" ) );
+	CHECK( df3text::HasPairedQuotes( "plain dialogue" ) );
+	CHECK( df3text::HasPairedQuotes( "I hate it when you say \"troubling.\"" ) );
+	CHECK( !df3text::HasPairedQuotes( "unclosed \"quote here" ) );
+	CHECK( !df3text::HasPairedQuotes( "three \"a\" and \"b" ) );
+
+	const std::string quoted =
+		"01KYK002 \"I hate it when you say \\\"troubling.\\\"\"\n"
+		"BROKEN \"I hate it when you say \"troubling.\"\"\n";
+	entries.clear();
+	warnings.clear();
+	CHECK( df3text::ParseDef( "kejim_post", quoted.data(), quoted.size(), "kejim_post.def", entries, warnings ) == 1 );
+	CHECK( warnings.size() == 1 );
+	CHECK( entries[0].key == "KEJIM_POST_01KYK002" );
+	CHECK( entries[0].text == "I hate it when you say \"troubling.\"" );
+	CHECK( df3text::HasPairedQuotes( entries[0].text ) );
 }
 
 void TestLangCodeAndOverlay()
@@ -184,6 +202,61 @@ void TestRepoPacksAndRmlCoverage( const std::filesystem::path& repoRoot )
 		CHECK( gameTbl.LoadDef( "ui", data.data(), data.size(), gameText.string(), warnings ) > 0 );
 		CHECK( warnings.empty() );
 		CheckRmlKeysInDir( repoRoot / "games" / game / "rml", gameTbl );
+	}
+
+	// FMT-21: when game data/ is present, validate every JO/JA .def file has zero
+	// parse warnings, paired quotes on all strings, and the 7 fixed dialogue keys intact.
+	const fs::path dataRoot = repoRoot / "data";
+	if ( fs::exists( dataRoot / "jo" / "text" / "en" ) && fs::exists( dataRoot / "ja" / "text" / "en" ) ) {
+		df3text::Table dataTbl;
+		for ( const char* game : {"jo", "ja"} ) {
+			const fs::path dir = dataRoot / game / "text" / "en";
+			for ( const auto& entry : fs::directory_iterator( dir ) ) {
+				if ( entry.path().extension() != ".def" ) {
+					continue;
+				}
+				const std::string buf = ReadFile( entry.path() );
+				const std::string stem = entry.path().stem().string();
+				std::vector<df3text::DefEntry> parsed;
+				std::vector<std::string> w;
+				df3text::ParseDef( stem, buf.data(), buf.size(), entry.path().string(), parsed, w );
+				if ( !w.empty() ) {
+					fprintf( stderr, "FMT-21 warning in %s: %s\n",
+							 entry.path().string().c_str(), w[0].c_str() );
+				}
+				CHECK( w.empty() );
+				for ( const auto& e : parsed ) {
+					if ( !df3text::HasPairedQuotes( e.text ) ) {
+						fprintf( stderr, "FMT-21 unpaired quote in %s (%s): %s\n",
+								 entry.path().string().c_str(), e.key.c_str(), e.text.c_str() );
+					}
+					CHECK( df3text::HasPairedQuotes( e.text ) );
+					dataTbl.Set( std::string( game ) + ":" + e.key, e.text, entry.path().string() );
+				}
+			}
+		}
+
+		struct FixedKeyCheck { const char* fullKey; const char* expectedSubstr; };
+		const FixedKeyCheck kFixes[] = {
+			{"jo:KEJIM_POST_01KYK002", "\"troubling.\""},
+			{"jo:KEJIM_BASE_02DES003", "\"setback\""},
+			{"jo:ARTUS_DETENTION_04PR2001", "\"persuade\""},
+			{"jo:YAVIN_TEMPLE_06LUK011", "\"weak\""},
+			{"jo:NS_STREETS_09BAR008", "\"Just-A-Guy\""},
+			{"jo:CAIRN_BAY_15KYK010", "\"Cortosis\""},
+			{"ja:YAVIN2_02KYK015", "\"Pull\""},
+		};
+		for ( const auto& fx : kFixes ) {
+			const std::string* txt = dataTbl.Find( fx.fullKey );
+			CHECK( txt != nullptr );
+			if ( txt ) {
+				const bool found = ( txt->find( fx.expectedSubstr ) != std::string::npos );
+				if ( !found ) {
+					fprintf( stderr, "FMT-21 truncated key %s: %s\n", fx.fullKey, txt->c_str() );
+				}
+				CHECK( found );
+			}
+		}
 	}
 }
 

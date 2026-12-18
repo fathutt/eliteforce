@@ -352,10 +352,29 @@ long		FS_ReadFile( const char *qpath, void **buffer );
 // A FILE READ SPLIT IN TWO, SO THAT THE HALF THAT COSTS CAN LEAVE THE MAIN THREAD.
 #include "file_loc.h"
 
+#ifdef __cplusplus
+#include <vector>
+#endif
+
 qboolean	FS_LocateSupported( void );
 qboolean	FS_LocateFile( const char *qpath, df3FileLoc_t *loc );
 int			FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len );
 void		FS_FetchThreadRelease( void );
+
+#ifdef __cplusplus
+// VFS-04: Thread-safe whole-file read into caller-owned bytes (zero Z_Malloc).
+// Safe from any thread including df3Jobs workers; refuses stale search paths.
+bool		FS_ReadBytes( const char *qpath, std::vector<uint8_t> &out );
+
+struct df3ReadRequest_t {
+	const char				*qpath;
+	std::vector<uint8_t>	bytes;
+	bool					ok;
+};
+
+// Locate and read a batch of files in parallel over df3Jobs::Dispatch/Wait.
+void		FS_ReadBytesBatch( df3ReadRequest_t *requests, unsigned count );
+#endif
 
 // Where the time in a file read goes - LOAD-01. Measured: 2810 of the 3542 ms
 // the renderer calls "decoding pictures" are inside FS_ReadFile. See the note

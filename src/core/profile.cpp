@@ -19,6 +19,10 @@ Foundation.
 #include "profile.h"
 #include "../platform/sys/sys_public.h"
 
+#include <atomic>
+#include <cstdlib>
+#include <new>
+
 // WHY A FILE-SCOPE OBJECT AND NOT AN ALLOCATION. It is 288 kilobytes of zeroes
 // in the executable's uninitialised data, it exists before the first cvar is
 // read, and nothing about it can fail. A profiler that has to be switched on
@@ -36,6 +40,102 @@ static cvar_t		*com_profile;
 // reads the ring needs it - a percentile does not care what order its samples
 // arrived in - and putting it in the structure would invite a reader to use it.
 static int			prof_at = 0;
+
+// MEM-04: Thread-safe relaxed atomic accumulators drained into prof at frame end.
+static std::atomic<int>		prof_allocActive{ 0 };
+static std::atomic<int64_t>	prof_frameAllocCalls[JP_ALLOC_COUNT];
+static std::atomic<int64_t>	prof_frameAllocBytes[JP_ALLOC_COUNT];
+static std::atomic<int64_t>	prof_tagCalls[DF3_PROFILE_MAX_TAGS];
+static std::atomic<int64_t>	prof_tagBytes[DF3_PROFILE_MAX_TAGS];
+
+void Prof_RecordZAlloc( int tag, int64_t bytes )
+{
+	if ( !prof_allocActive.load( std::memory_order_relaxed ) || bytes < 0 ) {
+		return;
+	}
+	prof_frameAllocCalls[JP_ALLOC_ZMALLOC].fetch_add( 1, std::memory_order_relaxed );
+	prof_frameAllocBytes[JP_ALLOC_ZMALLOC].fetch_add( bytes, std::memory_order_relaxed );
+	if ( tag >= 0 && tag < DF3_PROFILE_MAX_TAGS ) {
+		prof_tagCalls[tag].fetch_add( 1, std::memory_order_relaxed );
+		prof_tagBytes[tag].fetch_add( bytes, std::memory_order_relaxed );
+	}
+}
+
+#if !defined(_WIN32) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+// MEM-04: Count global C++ operator new calls/bytes when com_profile is active.
+// On Linux/glibc both malloc() and posix_memalign() pointers are freed by free(),
+// so all standard + aligned + sized C++17 delete overloads stay ABI-safe.
+static inline void Prof_NoteCppNew( size_t bytes ) noexcept
+{
+	if ( prof_allocActive.load( std::memory_order_relaxed ) ) {
+		prof_frameAllocCalls[JP_ALLOC_NEW].fetch_add( 1, std::memory_order_relaxed );
+		prof_frameAllocBytes[JP_ALLOC_NEW].fetch_add( (int64_t)bytes, std::memory_order_relaxed );
+	}
+}
+
+static void *Prof_AllocUnaligned( size_t size, bool throwOnFail )
+{
+	const size_t req = size ? size : 1;
+	void *p = std::malloc( req );
+	while ( !p ) {
+		std::new_handler h = std::get_new_handler();
+		if ( !h ) {
+			if ( throwOnFail ) {
+				throw std::bad_alloc();
+			}
+			return nullptr;
+		}
+		h();
+		p = std::malloc( req );
+	}
+	Prof_NoteCppNew( size );
+	return p;
+}
+
+static void *Prof_AllocAligned( size_t size, std::align_val_t al, bool throwOnFail )
+{
+	size_t alignment = static_cast<size_t>( al );
+	if ( alignment < sizeof( void * ) ) {
+		alignment = sizeof( void * );
+	}
+	const size_t req = size ? size : 1;
+	void *p = nullptr;
+	while ( posix_memalign( &p, alignment, req ) != 0 ) {
+		std::new_handler h = std::get_new_handler();
+		if ( !h ) {
+			if ( throwOnFail ) {
+				throw std::bad_alloc();
+			}
+			return nullptr;
+		}
+		h();
+	}
+	Prof_NoteCppNew( size );
+	return p;
+}
+
+void *operator new( size_t size ) { return Prof_AllocUnaligned( size, true ); }
+void *operator new[]( size_t size ) { return Prof_AllocUnaligned( size, true ); }
+void *operator new( size_t size, const std::nothrow_t & ) noexcept { return Prof_AllocUnaligned( size, false ); }
+void *operator new[]( size_t size, const std::nothrow_t & ) noexcept { return Prof_AllocUnaligned( size, false ); }
+void *operator new( size_t size, std::align_val_t al ) { return Prof_AllocAligned( size, al, true ); }
+void *operator new[]( size_t size, std::align_val_t al ) { return Prof_AllocAligned( size, al, true ); }
+void *operator new( size_t size, std::align_val_t al, const std::nothrow_t & ) noexcept { return Prof_AllocAligned( size, al, false ); }
+void *operator new[]( size_t size, std::align_val_t al, const std::nothrow_t & ) noexcept { return Prof_AllocAligned( size, al, false ); }
+
+void operator delete( void *p ) noexcept { std::free( p ); }
+void operator delete[]( void *p ) noexcept { std::free( p ); }
+void operator delete( void *p, size_t ) noexcept { std::free( p ); }
+void operator delete[]( void *p, size_t ) noexcept { std::free( p ); }
+void operator delete( void *p, const std::nothrow_t & ) noexcept { std::free( p ); }
+void operator delete[]( void *p, const std::nothrow_t & ) noexcept { std::free( p ); }
+void operator delete( void *p, std::align_val_t ) noexcept { std::free( p ); }
+void operator delete[]( void *p, std::align_val_t ) noexcept { std::free( p ); }
+void operator delete( void *p, size_t, std::align_val_t ) noexcept { std::free( p ); }
+void operator delete[]( void *p, size_t, std::align_val_t ) noexcept { std::free( p ); }
+void operator delete( void *p, std::align_val_t, const std::nothrow_t & ) noexcept { std::free( p ); }
+void operator delete[]( void *p, std::align_val_t, const std::nothrow_t & ) noexcept { std::free( p ); }
+#endif
 
 
 df3Profile_t *Prof_Data( void )
@@ -56,6 +156,18 @@ void Prof_Reset( void )
 		prof.depth[i] = 0;
 		prof.accum[i] = 0;
 		prof.accumCount[i] = 0;
+	}
+	for ( i = 0; i < JP_ALLOC_COUNT; i++ ) {
+		prof.accumAllocCalls[i] = 0;
+		prof.accumAllocBytes[i] = 0;
+		prof_frameAllocCalls[i].store( 0, std::memory_order_relaxed );
+		prof_frameAllocBytes[i].store( 0, std::memory_order_relaxed );
+	}
+	for ( i = 0; i < DF3_PROFILE_MAX_TAGS; i++ ) {
+		prof.tagAllocCalls[i] = 0;
+		prof.tagAllocBytes[i] = 0;
+		prof_tagCalls[i].store( 0, std::memory_order_relaxed );
+		prof_tagBytes[i].store( 0, std::memory_order_relaxed );
 	}
 }
 
@@ -111,6 +223,7 @@ void Prof_BeginFrame( void )
 	// them without a leave. At the frame boundary neither can happen because
 	// nothing is open.
 	prof_active = ( com_profile != nullptr && com_profile->integer ) ? 1 : 0;
+	prof_allocActive.store( prof_active, std::memory_order_relaxed );
 
 	if ( !prof_active ) {
 		return;
@@ -126,13 +239,30 @@ void Prof_BeginFrame( void )
 		prof.depth[i] = 0;
 		prof.open[i] = 0;
 	}
+	for ( i = 0; i < JP_ALLOC_COUNT; i++ ) {
+		prof.accumAllocCalls[i] = 0;
+		prof.accumAllocBytes[i] = 0;
+		prof_frameAllocCalls[i].store( 0, std::memory_order_relaxed );
+		prof_frameAllocBytes[i].store( 0, std::memory_order_relaxed );
+	}
 }
 
 
 void Prof_EndFrame( void )
 {
+	int i;
+
 	if ( !prof_active ) {
 		return;
+	}
+
+	for ( i = 0; i < JP_ALLOC_COUNT; i++ ) {
+		prof.accumAllocCalls[i] = (int32_t)prof_frameAllocCalls[i].exchange( 0, std::memory_order_relaxed );
+		prof.accumAllocBytes[i] = prof_frameAllocBytes[i].exchange( 0, std::memory_order_relaxed );
+	}
+	for ( i = 0; i < DF3_PROFILE_MAX_TAGS; i++ ) {
+		prof.tagAllocCalls[i] += prof_tagCalls[i].exchange( 0, std::memory_order_relaxed );
+		prof.tagAllocBytes[i] += prof_tagBytes[i].exchange( 0, std::memory_order_relaxed );
 	}
 
 	Prof_CommitFrame( &prof, prof_at );
@@ -209,6 +339,60 @@ static void Prof_Dump_f( void )
 		"one frame and per frm is the average - they differ, and the difference "
 		"is the whole story, for anything that happens on some frames and not "
 		"others.\n" );
+
+	// MEM-04: Per-frame allocation breakdown (Z_Malloc + C++ operator new).
+	{
+		static const char *allocNames[JP_ALLOC_COUNT] = { "z_malloc", "cpp_new" };
+		df3ProfileStat_t cSt, bSt;
+		Com_Printf( "\nallocations per frame (MEM-04):\n" );
+		Com_Printf( "%-12s %8s %8s %8s %8s %8s   %10s %10s\n",
+			"allocator", "p50", "p95", "p99", "worst", "mean", "p50 KB", "worst KB" );
+		for ( i = 0; i < JP_ALLOC_COUNT; i++ ) {
+			Prof_AllocStat( &prof, i, scratch, &cSt, &bSt );
+			if ( cSt.frames == 0 ) {
+				continue;
+			}
+			const int64_t meanCalls = ( cSt.total + cSt.frames / 2 ) / cSt.frames;
+			Com_Printf( "%-12s %8i %8i %8i %8i %8i   %7i.%02i %7i.%02i\n",
+				allocNames[i],
+				(int)cSt.p50, (int)cSt.p95, (int)cSt.p99, (int)cSt.worst, (int)meanCalls,
+				(int)( bSt.p50 / 1024 ), (int)( ( ( bSt.p50 % 1024 ) * 100 ) / 1024 ),
+				(int)( bSt.worst / 1024 ), (int)( ( ( bSt.worst % 1024 ) * 100 ) / 1024 ) );
+		}
+
+		// Top Z_Malloc tags across the profiled frames.
+		int order[DF3_PROFILE_MAX_TAGS];
+		int tagCount = 0;
+		for ( i = 0; i < DF3_PROFILE_MAX_TAGS; i++ ) {
+			if ( prof.tagAllocCalls[i] > 0 ) {
+				order[tagCount++] = i;
+			}
+		}
+		for ( i = 1; i < tagCount; i++ ) {
+			const int cur = order[i];
+			int j = i - 1;
+			while ( j >= 0 && prof.tagAllocCalls[order[j]] < prof.tagAllocCalls[cur] ) {
+				order[j + 1] = order[j];
+				j--;
+			}
+			order[j + 1] = cur;
+		}
+		if ( tagCount > 0 ) {
+			Com_Printf( "z_malloc tags over %i frame(s):\n", prof.written );
+			const int show = tagCount < 10 ? tagCount : 10;
+			for ( i = 0; i < show; i++ ) {
+				const int t = order[i];
+				const int64_t calls = prof.tagAllocCalls[t];
+				const int64_t bytes = prof.tagAllocBytes[t];
+				const int64_t perFrm100 = ( prof.written > 0 )
+					? ( calls * 100 + prof.written / 2 ) / prof.written : 0;
+				Com_Printf( "  %-20s %9i calls (%4i.%02i/frm) %9i KB\n",
+					Z_TagName( t ), (int)calls,
+					(int)( perFrm100 / 100 ), (int)( perFrm100 % 100 ),
+					(int)( bytes / 1024 ) );
+			}
+		}
+	}
 }
 
 
@@ -226,6 +410,8 @@ void Prof_Init( void )
 
 	Cmd_AddCommand( "profiledump", Prof_Dump_f );
 	Cmd_AddCommand( "profileclear", Prof_Clear_f );
+
+	Z_SetAllocHook( Prof_RecordZAlloc );
 
 	Prof_Reset();
 }

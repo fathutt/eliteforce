@@ -446,6 +446,59 @@ static void testEveryZoneHasAName( void )
 }
 
 
+static void testAllocTracking( void )
+{
+	printf( "  per-frame allocation tracking (MEM-04)\n" );
+
+	static df3Profile_t p;
+	static int64_t scratch[DF3_PROFILE_FRAMES];
+	memset( &p, 0, sizeof( p ) );
+
+	// Frame 0: 2 z_mallocs (tag 3: 100B, tag 5: 400B) and 1 cpp_new (1024B).
+	Prof_RecordAllocAt( &p, JP_ALLOC_ZMALLOC, 3, 100 );
+	Prof_RecordAllocAt( &p, JP_ALLOC_ZMALLOC, 5, 400 );
+	Prof_RecordAllocAt( &p, JP_ALLOC_NEW, -1, 1024 );
+	Prof_CommitFrame( &p, 0 );
+
+	// Frame 1: 1 z_malloc (tag 3: 200B) and 4 cpp_news (512B each).
+	Prof_RecordAllocAt( &p, JP_ALLOC_ZMALLOC, 3, 200 );
+	for ( int i = 0; i < 4; i++ ) {
+		Prof_RecordAllocAt( &p, JP_ALLOC_NEW, -1, 512 );
+	}
+	Prof_CommitFrame( &p, 1 );
+
+	// Frame 2: spike frame - 10 z_mallocs (tag 5: 1000B each), 0 cpp_news.
+	for ( int i = 0; i < 10; i++ ) {
+		Prof_RecordAllocAt( &p, JP_ALLOC_ZMALLOC, 5, 1000 );
+	}
+	Prof_CommitFrame( &p, 2 );
+
+	df3ProfileStat_t zc, zb, nc, nb;
+	Prof_AllocStat( &p, JP_ALLOC_ZMALLOC, scratch, &zc, &zb );
+	Prof_AllocStat( &p, JP_ALLOC_NEW, scratch, &nc, &nb );
+
+	expectEq( zc.frames, 3, "z_malloc frames" );
+	expectEq( zc.p50, 2, "z_malloc calls p50" );
+	expectEq( zc.worst, 10, "z_malloc calls worst" );
+	expectEq( zc.total, 13, "z_malloc calls total" );
+	expectEq( zb.p50, 500, "z_malloc bytes p50" );
+	expectEq( zb.worst, 10000, "z_malloc bytes worst" );
+	expectEq( zb.total, 10700, "z_malloc bytes total" );
+
+	expectEq( nc.frames, 3, "cpp_new frames" );
+	expectEq( nc.p50, 1, "cpp_new calls p50" );
+	expectEq( nc.worst, 4, "cpp_new calls worst" );
+	expectEq( nc.total, 5, "cpp_new calls total" );
+	expectEq( nb.p50, 1024, "cpp_new bytes p50" );
+	expectEq( nb.worst, 2048, "cpp_new bytes worst" );
+
+	expectEq( p.tagAllocCalls[3], 2, "tag 3 calls" );
+	expectEq( p.tagAllocBytes[3], 300, "tag 3 bytes" );
+	expectEq( p.tagAllocCalls[5], 11, "tag 5 calls" );
+	expectEq( p.tagAllocBytes[5], 10400, "tag 5 bytes" );
+}
+
+
 int main( void )
 {
 	srand( 20260831 );
@@ -459,6 +512,7 @@ int main( void )
 	testZoneBookkeeping();
 	testGpuTimestamps();
 	testEveryZoneHasAName();
+	testAllocTracking();
 
 	printf( "%i check(s), %i failure(s)\n", checks, failures );
 

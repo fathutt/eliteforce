@@ -128,19 +128,31 @@ bool ExtractQuotedOrWord( const std::string& rest, std::string& out, bool& wasQu
 	}
 	if ( rest[i] == '"' ) {
 		wasQuoted = true;
-		out.clear();
-		for ( i++; i < rest.size(); i++ ) {
-			if ( rest[i] == '\\' && i + 1 < rest.size() && ( rest[i + 1] == '"' || rest[i + 1] == '\\' ) ) {
-				out += rest[i];
-				out += rest[i + 1];
-				i++;
-				continue;
-			}
-			if ( rest[i] == '"' ) {
-				return true;
-			}
-			out += rest[i];
+		// Retail .sp/.str files occasionally embed unescaped double quotes inside
+		// a single-line string literal (e.g. LANG_ENGLISH "say "troubling."").
+		// Match to the last unescaped '"' on the trimmed line instead of truncating
+		// at the first internal quote (FMT-21).
+		size_t end = rest.size();
+		while ( end > i + 1 && ( rest[end - 1] == ' ' || rest[end - 1] == '\t' || rest[end - 1] == '\r' ) ) {
+			end--;
 		}
+		size_t closing = std::string::npos;
+		for ( size_t k = end; k > i + 1; k-- ) {
+			if ( rest[k - 1] == '"' ) {
+				size_t bs = 0;
+				for ( size_t b = k - 1; b > i && rest[b - 1] == '\\'; b-- ) {
+					bs++;
+				}
+				if ( ( bs % 2 ) == 0 ) {
+					closing = k - 1;
+					break;
+				}
+			}
+		}
+		if ( closing == std::string::npos ) {
+			closing = end;
+		}
+		out.assign( rest, i + 1, closing - ( i + 1 ) );
 		return true;
 	}
 	wasQuoted = false;

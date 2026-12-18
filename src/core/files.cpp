@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "df_paths.h"
 #include "fs_atomic_rename.h"
 #include "fs_loose_path.h"
+#include "jobs.h"
 
 #include <algorithm>
 #include <atomic>
@@ -333,8 +334,8 @@ Qpath may have either forward or backwards slashes
 */
 char *FS_BuildOSPath( const char *base, const char *game, const char *qpath ) {
 	char	temp[MAX_OSPATH];
-	static char ospath[4][MAX_OSPATH];
-	static int toggle;
+	static thread_local char ospath[4][MAX_OSPATH];
+	static thread_local int toggle;
 
 	int nextToggle = (toggle + 1)&3;	// allows four returns without clash (increased from 2 during fs_copyfiles 2 enhancement)
 	toggle = nextToggle;
@@ -353,8 +354,10 @@ char *FS_BuildOSPath( const char *base, const char *game, const char *qpath ) {
 // How many loose files this run were only found after the name was folded to
 // lower case. Reported by the "path" command, because a number that is not
 // zero says the install on this machine is extracted rather than packed.
-static int	fs_caseFallbacks;
-static qboolean	fs_caseFallbackReported;
+static std::atomic<int>	fs_caseFallbacks{ 0 };
+static std::atomic<bool>	fs_caseFallbackReported{ false };
+static std::atomic<int>	fs_locateGeneration{ 1 };
+static std::shared_mutex	fs_locateMutex;
 
 /*
 ================
@@ -396,7 +399,7 @@ static qboolean FS_LowerQPath( const char *qpath, char *out, int outSize )
 static cvar_t	*fs_looseIndex;
 static int64_t	fs_looseBuildNs;
 static int		fs_looseIndexed;
-static int		fs_looseSkipped;		// opens that never reached the disk
+static std::atomic<int>	fs_looseSkipped{ 0 };		// opens that never reached the disk
 
 static long FS_LooseHashKey( const char *key )
 {
@@ -486,7 +489,7 @@ static qboolean FS_LooseMightHave( const directory_t *dir, const char *qpath )
 			return qtrue;
 	}
 
-	fs_looseSkipped++;
+	fs_looseSkipped.fetch_add( 1, std::memory_order_relaxed );
 	return qfalse;
 }
 
@@ -612,6 +615,7 @@ static void FS_LooseRemember( const char *qpath )
 	if ( !qpath || !qpath[0] )
 		return;
 
+	std::unique_lock<std::shared_mutex> locateLock( fs_locateMutex );
 	for ( sp = fs_searchpaths; sp; sp = sp->next )
 	{
 		if ( sp->dir && sp->dir->loose )
@@ -639,6 +643,7 @@ static void FS_LooseRememberOSPath( const char *ospath )
 	if ( !ospath || !ospath[0] )
 		return;
 
+	std::unique_lock<std::shared_mutex> locateLock( fs_locateMutex );
 	for ( sp = fs_searchpaths; sp; sp = sp->next )
 	{
 		const char	*tail;
@@ -753,6 +758,7 @@ Deduplicates before inserting so repeated edits never leak zone memory.
 void FS_NotifyExternalFile( const char *ospath, const char *qpath )
 {
 	qboolean matched = qfalse;
+	std::unique_lock<std::shared_mutex> locateLock( fs_locateMutex );
 
 	if ( ospath && ospath[0] ) {
 		for ( searchpath_t *sp = fs_searchpaths; sp; sp = sp->next ) {
@@ -824,11 +830,10 @@ static FILE *FS_FOpenLoose( const char *base, const char *game, const char *qpat
 	if ( usedPath )
 		*usedPath = ospath;
 
-	fs_caseFallbacks++;
+	fs_caseFallbacks.fetch_add( 1, std::memory_order_relaxed );
 
-	if ( !fs_caseFallbackReported )
+	if ( !fs_caseFallbackReported.exchange( true, std::memory_order_relaxed ) )
 	{
-		fs_caseFallbackReported = qtrue;
 		Com_Printf( "\"%s\" was only found in lower case - this install is "
 			"extracted, not packed; further ones are counted, not printed\n",
 			qpath );
@@ -1012,9 +1017,6 @@ qboolean FS_MoveUserGenFile( const char *filename_src, const char *filename_dst 
 	char			*from_ospath, *to_ospath;
 
 	FS_AssertInitialised();
-
-	// don't let sound stutter
-	S_ClearSoundBuffer();
 
 	from_ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, filename_src );
 	to_ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, filename_dst );
@@ -1204,9 +1206,6 @@ int FS_SV_FOpenFileRead( const char *filename, fileHandle_t *fp ) {
 
 	Q_strncpyz( fsh[f].name, filename, sizeof( fsh[f].name ) );
 
-	// don't let sound stutter
-	S_ClearSoundBuffer();
-
 	// search homepath
 	ospath = FS_BuildOSPath( fs_homepath->string, filename, "" );
 	// remove trailing slash
@@ -1261,9 +1260,6 @@ void FS_SV_Rename( const char *from, const char *to, qboolean safe ) {
 
 	FS_AssertInitialised();
 
-	// don't let sound stutter
-	S_ClearSoundBuffer();
-
 	from_ospath = FS_BuildOSPath( fs_homepath->string, from, "" );
 	to_ospath = FS_BuildOSPath( fs_homepath->string, to, "" );
 	from_ospath[strlen(from_ospath)-1] = '\0';
@@ -1300,9 +1296,6 @@ void FS_Rename( const char *from, const char *to ) {
 	char			*from_ospath, *to_ospath;
 
 	FS_AssertInitialised();
-
-	// don't let sound stutter
-	S_ClearSoundBuffer();
 
 	from_ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, from );
 	to_ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, to );
@@ -1465,9 +1458,6 @@ fileHandle_t FS_FOpenFileAppend( const char *filename ) {
 	fsh[f].zipFile = qfalse;
 
 	Q_strncpyz( fsh[f].name, filename, sizeof( fsh[f].name ) );
-
-	// don't let sound stutter
-	S_ClearSoundBuffer();
 
 	ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, filename );
 
@@ -2281,7 +2271,7 @@ void FS_ReadProfileReport( void )
 
 			Com_Printf( "  %-10s %i open(s) the index answered; %i name(s) over "
 				"%i director(ies), built in %i ms%s\n",
-				"indexed", fs_looseSkipped, indexed, fs_looseIndexed,
+				"indexed", fs_looseSkipped.load( std::memory_order_relaxed ), indexed, fs_looseIndexed,
 				(int)( fs_looseBuildNs / 1000000 ),
 				incomplete ? " (one or more too big to index)" : "" );
 		}
@@ -2314,7 +2304,7 @@ void FS_ReadProfileReport( void )
 	fs_profMissNs = 0;
 	fs_profLooseNs = 0;
 	fs_profLooseTries = 0;
-	fs_looseSkipped = 0;
+	fs_looseSkipped.store( 0, std::memory_order_relaxed );
 	fs_profPakWalks = 0;
 	fs_profPakSteps = 0;
 	fs_profAllocNs = 0;
@@ -2348,9 +2338,6 @@ A FILE READ SPLIT IN TWO - see the note above FS_LocateFile in qcommon.h.
 // Bumped whenever fs_searchpaths changes. A location from an older set names a
 // pack_t that may no longer exist, and a worker holding a zip handle on a pack
 // that has been freed is the same fault one step further along.
-static std::atomic<int>	fs_locateGeneration{ 1 };
-static std::shared_mutex	fs_locateMutex;
-
 static void FS_LocateInvalidate( void )
 {
 	fs_locateGeneration.fetch_add( 1, std::memory_order_release );
@@ -2371,7 +2358,12 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 	searchpath_t	*search;
 	long			hash;
 
-	if ( !fs_searchpaths || !qpath || !qpath[0] || !loc ) {
+	if ( !qpath || !qpath[0] || !loc ) {
+		return qfalse;
+	}
+
+	std::shared_lock<std::shared_mutex> locateLock( fs_locateMutex );
+	if ( !fs_searchpaths ) {
 		return qfalse;
 	}
 
@@ -2564,8 +2556,50 @@ int FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len )
 		got = fread( dst, 1, (size_t)len, f );
 		fclose( f );
 
-		return (int)got;
+	return (int)got;
 	}
+}
+
+bool FS_ReadBytes( const char *qpath, std::vector<uint8_t> &out )
+{
+	out.clear();
+	df3FileLoc_t loc;
+	if ( !FS_LocateFile( qpath, &loc ) || loc.len < 0 ) {
+		return false;
+	}
+	if ( loc.len == 0 ) {
+		return true;
+	}
+	out.resize( (size_t)loc.len );
+	const int got = FS_FetchLocated( &loc, out.data(), loc.len );
+	if ( got != loc.len ) {
+		out.clear();
+		return false;
+	}
+	return true;
+}
+
+void FS_ReadBytesBatch( df3ReadRequest_t *requests, unsigned count )
+{
+	if ( !requests || count == 0 ) {
+		return;
+	}
+	if ( count == 1 ) {
+		requests[0].ok = FS_ReadBytes( requests[0].qpath, requests[0].bytes );
+		return;
+	}
+
+	df3Jobs::Counter done;
+	df3Jobs::Dispatch(
+		[]( void *user, unsigned idx ) noexcept {
+			auto *reqs = static_cast<df3ReadRequest_t *>( user );
+			reqs[idx].ok = FS_ReadBytes( reqs[idx].qpath, reqs[idx].bytes );
+		},
+		requests,
+		count,
+		1,
+		&done );
+	df3Jobs::Wait( &done );
 }
 
 long FS_ReadFile( const char *qpath, void **buffer ) {
@@ -2579,9 +2613,6 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 	if ( !qpath || !qpath[0] ) {
 		Com_Error( ERR_FATAL, "FS_ReadFile with empty name\n" );
 	}
-
-	// stop sounds from repeating
-	S_ClearSoundBuffer();
 
 	buf = nullptr;	// quiet compiler warning
 
@@ -3664,8 +3695,9 @@ void FS_Path_f( void ) {
 		}
 	}
 
-	if ( fs_caseFallbacks ) {
-		Com_Printf( "\n%i loose file(s) were only found in lower case\n", fs_caseFallbacks );
+	const int caseFallbacks = fs_caseFallbacks.load( std::memory_order_relaxed );
+	if ( caseFallbacks ) {
+		Com_Printf( "\n%i loose file(s) were only found in lower case\n", caseFallbacks );
 	}
 
 	Com_Printf( "\n" );

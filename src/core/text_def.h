@@ -37,6 +37,9 @@ struct DefEntry
 // truncated sequences, and codepoints above U+10FFFF).
 bool IsValidUtf8( const std::string& s );
 
+// True when ASCII double-quote characters in decoded text appear in pairs (FMT-21).
+bool HasPairedQuotes( const std::string& s );
+
 // Map se_language names (e.g. "english", "russian", "german") to short
 // text/<lang>/ directory codes ("en", "ru", "de", ...). Unknown names pass
 // through lowercased so any custom text/<lang>/ directory works automatically.

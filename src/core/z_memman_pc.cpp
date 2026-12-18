@@ -50,6 +50,23 @@ static const char *psTagStrings[TAG_COUNT+1]=	// +1 because TAG_COUNT will itsel
 	#include "tags.h"
 };
 
+extern "C" const char *Z_TagName( int tag )
+{
+	if ( tag < 0 || tag >= TAG_COUNT ) {
+		return "UNKNOWN";
+	}
+	return psTagStrings[tag];
+}
+
+// MEM-04: Optional per-allocation callback registered by Prof_Init() so standalone
+// tests linking z_memman_pc.cpp do not need profile.cpp.
+static std::atomic<void (*)( int, int64_t )> g_zAllocHook{ nullptr };
+
+extern "C" void Z_SetAllocHook( void (*fn)( int tag, int64_t bytes ) )
+{
+	g_zAllocHook.store( fn, std::memory_order_relaxed );
+}
+
 // This handles zone memory allocation.
 // It is a wrapper around malloc with a tag id and a magic number at the start
 
@@ -294,6 +311,11 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 	{
 		zoneHeader_t *pMemory = (zoneHeader_t *) &gZeroMalloc;
 		return &pMemory[1];
+	}
+
+	if ( auto hook = g_zAllocHook.load( std::memory_order_relaxed ) )
+	{
+		hook( (int)eTag, (int64_t)iSize );
 	}
 
 	// Header, the caller's block padded so that the tail lands on an aligned

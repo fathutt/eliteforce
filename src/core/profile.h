@@ -65,6 +65,15 @@ typedef enum {
 // thought about.
 #define DF3_PROFILE_FRAMES	4096
 
+// MEM-04: Per-frame allocation tracking alongside timing zones.
+typedef enum {
+	JP_ALLOC_ZMALLOC = 0,
+	JP_ALLOC_NEW = 1,
+	JP_ALLOC_COUNT = 2
+} df3ProfileAllocKind_t;
+
+#define DF3_PROFILE_MAX_TAGS	64
+
 typedef struct {
 	// The whole ring, one row per frame. Nanoseconds.
 	int64_t		zone[DF3_PROFILE_FRAMES][JP_COUNT];
@@ -73,6 +82,14 @@ typedef struct {
 	// different question from how long it took and the one this project
 	// actually has open.
 	int32_t		count[DF3_PROFILE_FRAMES][JP_COUNT];
+
+	// MEM-04: Per-frame allocation counts and byte totals (Z_Malloc vs C++ new).
+	int32_t		allocCalls[DF3_PROFILE_FRAMES][JP_ALLOC_COUNT];
+	int64_t		allocBytes[DF3_PROFILE_FRAMES][JP_ALLOC_COUNT];
+
+	// Cumulative Z_Malloc counts/bytes per memtag_t over the profiled window.
+	int64_t		tagAllocCalls[DF3_PROFILE_MAX_TAGS];
+	int64_t		tagAllocBytes[DF3_PROFILE_MAX_TAGS];
 
 	// How many frames have been written since the last reset, which is NOT the
 	// same as how many the ring holds: past DF3_PROFILE_FRAMES the two differ
@@ -86,6 +103,8 @@ typedef struct {
 	int			depth[JP_COUNT];
 	int64_t		accum[JP_COUNT];
 	int32_t		accumCount[JP_COUNT];
+	int32_t		accumAllocCalls[JP_ALLOC_COUNT];
+	int64_t		accumAllocBytes[JP_ALLOC_COUNT];
 } df3Profile_t;
 
 // THE PERCENTILE, ON AN ARRAY THE CALLER OWNS.
@@ -203,6 +222,77 @@ static inline void Prof_Stat( const df3Profile_t *prof, int zone,
 	out->calls = Prof_Percentile( scratch, n, 50 );
 }
 
+// MEM-04: Record one allocation directly into a df3Profile_t (testable without engine).
+static inline void Prof_RecordAllocAt( df3Profile_t *prof, int kind, int tag, int64_t bytes )
+{
+	if ( prof == nullptr || kind < 0 || kind >= JP_ALLOC_COUNT || bytes < 0 ) {
+		return;
+	}
+	prof->accumAllocCalls[kind]++;
+	prof->accumAllocBytes[kind] += bytes;
+	if ( kind == JP_ALLOC_ZMALLOC && tag >= 0 && tag < DF3_PROFILE_MAX_TAGS ) {
+		prof->tagAllocCalls[tag]++;
+		prof->tagAllocBytes[tag] += bytes;
+	}
+}
+
+// MEM-04: Percentile stats for per-frame allocation calls and bytes.
+static inline void Prof_AllocStat( const df3Profile_t *prof, int kind,
+	int64_t *scratch, df3ProfileStat_t *callsOut, df3ProfileStat_t *bytesOut )
+{
+	int n, i;
+
+	if ( callsOut ) {
+		callsOut->p50 = callsOut->p95 = callsOut->p99 = callsOut->worst = callsOut->total = 0;
+		callsOut->calls = callsOut->callsTotal = 0;
+		callsOut->frames = 0;
+	}
+	if ( bytesOut ) {
+		bytesOut->p50 = bytesOut->p95 = bytesOut->p99 = bytesOut->worst = bytesOut->total = 0;
+		bytesOut->calls = bytesOut->callsTotal = 0;
+		bytesOut->frames = 0;
+	}
+	if ( prof == nullptr || kind < 0 || kind >= JP_ALLOC_COUNT ) {
+		return;
+	}
+	n = prof->written;
+	if ( n > DF3_PROFILE_FRAMES ) {
+		n = DF3_PROFILE_FRAMES;
+	}
+	if ( n <= 0 ) {
+		return;
+	}
+
+	if ( callsOut ) {
+		for ( i = 0; i < n; i++ ) {
+			const int64_t v = (int64_t)prof->allocCalls[i][kind];
+			scratch[i] = v;
+			callsOut->total += v;
+			if ( v > callsOut->worst ) {
+				callsOut->worst = v;
+			}
+		}
+		callsOut->frames = n;
+		callsOut->p50 = Prof_Percentile( scratch, n, 50 );
+		callsOut->p95 = Prof_Percentile( scratch, n, 95 );
+		callsOut->p99 = Prof_Percentile( scratch, n, 99 );
+	}
+	if ( bytesOut ) {
+		for ( i = 0; i < n; i++ ) {
+			const int64_t v = prof->allocBytes[i][kind];
+			scratch[i] = v;
+			bytesOut->total += v;
+			if ( v > bytesOut->worst ) {
+				bytesOut->worst = v;
+			}
+		}
+		bytesOut->frames = n;
+		bytesOut->p50 = Prof_Percentile( scratch, n, 50 );
+		bytesOut->p95 = Prof_Percentile( scratch, n, 95 );
+		bytesOut->p99 = Prof_Percentile( scratch, n, 99 );
+	}
+}
+
 // ENTERING AND LEAVING A ZONE, WITH THE CLOCK PASSED IN.
 static inline void Prof_EnterAt( df3Profile_t *prof, int zone, int64_t now )
 {
@@ -262,6 +352,13 @@ static inline void Prof_CommitFrame( df3Profile_t *prof, int at )
 		prof->accumCount[i] = 0;
 		prof->depth[i] = 0;
 		prof->open[i] = 0;
+	}
+
+	for ( i = 0; i < JP_ALLOC_COUNT; i++ ) {
+		prof->allocCalls[at][i] = prof->accumAllocCalls[i];
+		prof->allocBytes[at][i] = prof->accumAllocBytes[i];
+		prof->accumAllocCalls[i] = 0;
+		prof->accumAllocBytes[i] = 0;
 	}
 
 	// Saturated rather than wrapped: written is only ever compared against the
@@ -325,6 +422,11 @@ void Prof_Leave( int zone );
 // ring of nine hundred frames that shift moves no percentile; over five it
 // would, and a reader asking about five frames is asking the wrong instrument.
 void Prof_Add( int zone, int64_t nanoseconds );
+
+// MEM-04: Thread-safe allocation hooks (wired in Prof_Init when com_profile is active).
+void Prof_RecordZAlloc( int tag, int64_t bytes );
+const char *Z_TagName( int tag );
+void Z_SetAllocHook( void (*fn)( int tag, int64_t bytes ) );
 
 void Prof_Reset( void );
 

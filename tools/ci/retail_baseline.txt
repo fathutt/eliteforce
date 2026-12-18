@@ -61,6 +61,8 @@
 198299 packaging/windows/icons/source/openjk.blend
 370681 packaging/windows/icons/source/sp_bg.jpg
 1716 packaging/windows/openjk.natvis
+3191 tests/fixtures/video/pattern.webm
+19775 tests/fixtures/video/pattern_av.webm
 312 tests/fuzz/corpus/dfl/01_dfl_rgba8_u8.bin
 212 tests/fuzz/corpus/dfl/02_dfl_f16_hdr.bin
 252 tests/fuzz/corpus/dfm/01_pbr_shorthand.seed
