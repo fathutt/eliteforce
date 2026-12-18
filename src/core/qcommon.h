@@ -564,18 +564,18 @@ temp file loading
 --- high memory ---
 
 */
-int  Z_Validate( void );			// also used to insure all of these are paged in
-int   Z_MemSize	( memtag_t eTag );
-void  Z_TagFree	( memtag_t eTag );
-int   Z_Free	( void *ptr );	//returns bytes freed
-int	  Z_Size	( void *pvAddress);
-void  Z_MorphMallocTag( void *pvAddress, memtag_t eDesiredTag );
+int     Z_Validate( void );			// also used to insure all of these are paged in
+int64_t Z_MemSize	( memtag_t eTag );
+void    Z_TagFree	( memtag_t eTag );
+int64_t Z_Free		( void *ptr );	//returns bytes freed
+int64_t Z_Size		( void *pvAddress);
+void    Z_MorphMallocTag( void *pvAddress, memtag_t eDesiredTag );
 qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag);	//returns size if true
 
 #ifdef DEBUG_ZONE_ALLOCS
 
-void *_D_Z_Malloc( int iSize, memtag_t eTag, qboolean bZeroit, const char *psFile, int iLine );
-void *_D_S_Malloc( int iSize, const char *psFile, int iLine );
+void *_D_Z_Malloc( int64_t iSize, memtag_t eTag, qboolean bZeroit, const char *psFile, int iLine );
+void *_D_S_Malloc( int64_t iSize, const char *psFile, int iLine );
 void  Z_Label( const void *pvAddress, const char *pslabel );
 
 #define Z_Malloc(iSize, eTag, bZeroit)	_D_Z_Malloc ((iSize), (eTag), (bZeroit), __FILE__, __LINE__)
@@ -583,8 +583,8 @@ void  Z_Label( const void *pvAddress, const char *pslabel );
 
 #else
 
-void *Z_Malloc( int iSize, memtag_t eTag, qboolean bZeroit = qfalse, int iAlign = 4);	// return memory NOT zero-filled by default
-void *S_Malloc( int iSize );									// NOT 0 filled memory only for small allocations
+void *Z_Malloc( int64_t iSize, memtag_t eTag, qboolean bZeroit = qfalse, int iAlign = 4);	// return memory NOT zero-filled by default
+void *S_Malloc( int64_t iSize );								// NOT 0 filled memory only for small allocations
 #define Z_Label(_ptr, _label)
 
 #endif

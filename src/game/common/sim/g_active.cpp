@@ -228,6 +228,10 @@ qboolean G_ClearViewEntity( gentity_t *ent )
 		if ( g_entities[ent->client->ps.viewEntity].inuse )
 		{
 			g_entities[ent->client->ps.viewEntity].svFlags &= ~SVF_BROADCAST;
+			if ( g_entities[ent->client->ps.viewEntity].linked )
+			{
+				gi.linkentity( &g_entities[ent->client->ps.viewEntity] );
+			}
 			if ( g_entities[ent->client->ps.viewEntity].NPC )
 			{
 				g_entities[ent->client->ps.viewEntity].NPC->controlledTime = 0;
@@ -265,6 +269,10 @@ void G_SetViewEntity( gentity_t *self, gentity_t *viewEntity )
 	//set new one
 	self->client->ps.viewEntity = viewEntity->s.number;
 	viewEntity->svFlags |= SVF_BROADCAST;
+	if ( viewEntity->linked )
+	{
+		gi.linkentity( viewEntity );
+	}
 	//remember current angles
 	VectorCopy( self->client->ps.viewangles, self->pos4 );
 	if ( viewEntity->client )

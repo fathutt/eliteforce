@@ -39,28 +39,28 @@ Stubs
 */
 
 // The zone, with the size header the real one keeps so Z_Size can answer.
-void *Z_Malloc( int iSize, memtag_t, qboolean bZeroit, int )
+void *Z_Malloc( int64_t iSize, memtag_t, qboolean bZeroit, int )
 {
-	size_t *p = (size_t *)malloc( iSize + sizeof( size_t ) );
-	*p = (size_t)iSize;
+	size_t *p = (size_t *)malloc( static_cast<size_t>( iSize ) + sizeof( size_t ) );
+	*p = static_cast<size_t>( iSize );
 	void *pv = p + 1;
 	if ( bZeroit ) {
-		memset( pv, 0, iSize );
+		memset( pv, 0, static_cast<size_t>( iSize ) );
 	}
 	return pv;
 }
 
-int Z_Free( void *pv )
+int64_t Z_Free( void *pv )
 {
 	size_t *p = (size_t *)pv - 1;
-	const int iSize = (int)*p;
+	const int64_t iSize = static_cast<int64_t>( *p );
 	free( p );
 	return iSize;
 }
 
-int Z_Size( void *pv )
+int64_t Z_Size( void *pv )
 {
-	return (int)*( (size_t *)pv - 1 );
+	return static_cast<int64_t>( *( (size_t *)pv - 1 ) );
 }
 
 // The filesystem, over a buffer the test fills.

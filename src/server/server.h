@@ -232,6 +232,9 @@ clipHandle_t SV_ClipHandleForEntity( const gentity_t *ent );
 
 void SV_SectorList_f( void );
 
+class SvEntityBvh;
+const SvEntityBvh &SV_GetEntityBvh( void );
+const int *SV_GetGlobalVisEntities( int *outCount );
 
 int SV_AreaEntities( const vec3_t mins, const vec3_t maxs, gentity_t **elist, int maxcount );
 // fills in a table of entity pointers with entities that have bounding boxes

@@ -4578,9 +4578,12 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 
 			self->flags |= FL_DISINTEGRATED;
 			self->svFlags |= SVF_BROADCAST;
-			tent = G_TempEntity( spot, EV_DISINTEGRATION );
+			if ( self->linked )
+			{
+				gi.linkentity( self );
+			}
+			tent = G_TempEntity( spot, EV_DISINTEGRATION, qtrue );
 			tent->s.eventParm = PW_DISRUPTION;
-			tent->svFlags |= SVF_BROADCAST;
 			tent->owner = self;
 
 			G_AlertTeam( self, attacker, 512, 88 );

@@ -47,10 +47,10 @@ qboolean	Sys_LowPhysicalMemory( void );
 
 // Was ri.Malloc. The client's wrapper, which is where the renderer's
 // allocations are tagged.
-void		*CL_Malloc( int iSize, memtag_t eTag, qboolean bZeroit, int iAlign );
+void		*CL_Malloc( int64_t iSize, memtag_t eTag, qboolean bZeroit, int iAlign );
 
-int			Z_Free( void *memory );
-int			Z_MemSize( memtag_t eTag );
+int64_t		Z_Free( void *memory );
+int64_t		Z_MemSize( memtag_t eTag );
 void		Z_MorphMallocTag( void *pvBuffer, memtag_t eDesiredTag );
 
 // --- console ---------------------------------------------------------------

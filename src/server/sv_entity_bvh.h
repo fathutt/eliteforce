@@ -78,8 +78,8 @@ public:
 		--leafCount_;
 	}
 
-	template <typename Fn>
-	void Query( const float mins[3], const float maxs[3], Fn &&fn ) const
+	template <typename NodePred, typename LeafFn>
+	void QueryFiltered( NodePred &&nodePred, LeafFn &&leafFn ) const
 	{
 		if ( root_ == kNull )
 			return;
@@ -103,12 +103,12 @@ public:
 			}
 
 			const Node &n = nodes_[idx];
-			if ( !BoxesOverlap( mins, maxs, n.mins, n.maxs ) )
+			if ( !nodePred( n.mins, n.maxs ) )
 				continue;
 
 			if ( n.IsLeaf() )
 			{
-				if ( !fn( n.entNum ) )
+				if ( !leafFn( n.entNum ) )
 					return;
 			}
 			else
@@ -125,6 +125,24 @@ public:
 				}
 			}
 		}
+	}
+
+	template <typename Fn>
+	void Query( const float mins[3], const float maxs[3], Fn &&fn ) const
+	{
+		QueryFiltered(
+			[&]( const float nMins[3], const float nMaxs[3] ) -> bool {
+				return BoxesOverlap( mins, maxs, nMins, nMaxs );
+			},
+			fn );
+	}
+
+	template <typename LeafFn>
+	void ForEachLeaf( LeafFn &&leafFn ) const
+	{
+		QueryFiltered(
+			[]( const float[3], const float[3] ) -> bool { return true; },
+			leafFn );
 	}
 
 	int LeafCount() const { return leafCount_; }

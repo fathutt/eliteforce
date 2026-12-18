@@ -629,6 +629,55 @@ void TestTempBoxModelNative()
 		   "TempBox position test detects overlap" );
 }
 
+void TestVisibleBoundsAndPortalCacheInvalidation()
+{
+	DfwClipWorld cm;
+	cm.Reset();
+	cm.loaded = qtrue;
+	cm.numAreas = 2;
+	cm.areas.resize( 2 );
+	cm.areas[0] = { 1, 1 }; // area 0 -> floodnum 1
+	cm.areas[1] = { 2, 1 }; // area 1 -> floodnum 2 (portal closed)
+	cm.floodvalid = 1;
+	cm.numClusters = 2;
+	cm.clusterBytes = 1;
+	cm.vised = qtrue;
+	// cluster 0 sees only cluster 0 (bit 0); cluster 1 sees both (bits 0, 1).
+	cm.visibility = { 0x01, 0x03 };
+
+	dfw::AreaCell c0{};
+	c0.area = 0; c0.cluster = 0;
+	c0.mins[0] = 0; c0.mins[1] = 0; c0.mins[2] = 0;
+	c0.maxs[0] = 100; c0.maxs[1] = 100; c0.maxs[2] = 100;
+	dfw::AreaCell c1{};
+	c1.area = 1; c1.cluster = 1;
+	c1.mins[0] = 500; c1.mins[1] = 0; c1.mins[2] = 0;
+	c1.maxs[0] = 600; c1.maxs[1] = 100; c1.maxs[2] = 100;
+	cm.areaCells = { c0, c1 };
+
+	cmVisBounds_t vb{};
+	CM_DfwVisibleBounds( cm, 0, 0, qfalse, &vb );
+	Check( vb.hasPvs && !vb.pvsEmpty && vb.pvsMaxs[0] == 100.0f,
+		   "ARC-98 PVS bounds restrict cluster 0 to cell 0 [0..100]" );
+	Check( vb.hasArea && !vb.areaEmpty && vb.areaMaxs[0] == 100.0f,
+		   "ARC-98 closed portal restricts area 0 bounds to [0..100]" );
+
+	// Open portal between area 0 and area 1 (bump floodvalid -> cache invalidates).
+	cm.floodvalid = 2;
+	cm.areas[0] = { 1, 2 };
+	cm.areas[1] = { 1, 2 };
+	CM_DfwVisibleBounds( cm, 0, 0, qfalse, &vb );
+	Check( vb.hasArea && !vb.areaEmpty && vb.areaMaxs[0] == 600.0f,
+		   "ARC-98 opening portal invalidates cache and expands area bounds to [0..600]" );
+	Check( vb.hasPvs && vb.pvsMaxs[0] == 100.0f,
+		   "ARC-98 PVS bounds remain tight at [0..100] independently of area bounds" );
+
+	// noAreas bypasses area bounds while preserving PVS bounds.
+	CM_DfwVisibleBounds( cm, 0, 1, qtrue, &vb );
+	Check( !vb.hasArea && vb.hasPvs && vb.pvsMaxs[0] == 600.0f,
+		   "ARC-98 noAreas disables area bounds and cluster 1 PVS covers [0..600]" );
+}
+
 } // namespace
 
 int main()
@@ -638,6 +687,7 @@ int main()
 	TestPerSideBrushSurfaceFlagsNonAxialHullAndTraceInvariance();
 	TestDiagonalRaySlabPruning();
 	TestTempBoxModelNative();
+	TestVisibleBoundsAndPortalCacheInvalidation();
 
 	if ( gFailures != 0 )
 	{

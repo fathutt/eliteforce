@@ -40,6 +40,7 @@ int CM_DfwSubModelContents( const DfwClipWorld &cm, const DfwSubModel &sub );
 // Native BVH queries on DfwClipWorld.
 void CM_DfwPointAreaCluster( const DfwClipWorld &cm, const vec3_t p, int *outArea, int *outCluster );
 qboolean CM_DfwBoxAreaClusters( const DfwClipWorld &cm, const vec3_t mins, const vec3_t maxs, cmBoxVis_t *out );
+void CM_DfwVisibleBounds( DfwClipWorld &cm, int area, int cluster, qboolean noAreas, cmVisBounds_t *out );
 int CM_DfwPointContents( const DfwClipWorld &cm, const vec3_t p, int localSubModel );
 void CM_DfwPositionTest( const DfwClipWorld &cm, traceWork_t *tw, int localSubModel );
 void CM_DfwTrace( const DfwClipWorld &cm, traceWork_t *tw, int localSubModel );

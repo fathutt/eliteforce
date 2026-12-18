@@ -73,18 +73,18 @@ int R_Hunk_MemoryRemaining( void ) {
 
 
 // ZONE
-void *R_Z_Malloc( int iSize, memtag_t eTag, qboolean bZeroit, int iAlign ) {
+void *R_Z_Malloc( int64_t iSize, memtag_t eTag, qboolean bZeroit, int iAlign ) {
 	// Same call, different name on this side of the fence.
 	return CL_Malloc( iSize, eTag, bZeroit, iAlign );
 }
 
-int R_Z_Free( void *ptr ) {
+int64_t R_Z_Free( void *ptr ) {
 	// Single-player's Z_Free reports how many bytes it freed; multiplayer's
 	// returns nothing. Ours returns the number where there is one.
 	return Z_Free( ptr );
 }
 
-int R_Z_MemSize( memtag_t eTag ) {
+int64_t R_Z_MemSize( memtag_t eTag ) {
 	return Z_MemSize( eTag );
 }
 
@@ -92,7 +92,7 @@ int R_Z_MemSize( memtag_t eTag ) {
 
 // rd-common allocates through these. rd-vanilla defines them the same way; the
 // multiplayer build gets them from its own rd-common instead.
-void *R_Malloc( int iSize, memtag_t eTag, qboolean bZeroit ) {
+void *R_Malloc( int64_t iSize, memtag_t eTag, qboolean bZeroit ) {
 	return CL_Malloc( iSize, eTag, bZeroit, 4 );
 }
 

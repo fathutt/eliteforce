@@ -145,6 +145,35 @@ void TestWorldPipelineFlushWatermark()
 	EXPECT( df3::vk_pipe::ShouldFlushWorldPipelines( 2304, 2304, true ) );
 }
 
+void TestPrewarmBatchDeduplication()
+{
+	df3::vk_pipe::KeyFields a{};
+	a.shaderType = 2;
+	a.faceCulling = 1;
+	df3::vk_pipe::KeyFields b = a;
+	b.faceCulling = 2; // dynamic state only -> same PSO key
+	df3::vk_pipe::KeyFields c = a;
+	c.shaderType = 5;  // different shader -> distinct PSO key
+
+	const df3::vk_pipe::Key keyA = df3::vk_pipe::PackPsoKey( a, 0, false );
+	const df3::vk_pipe::Key keyB = df3::vk_pipe::PackPsoKey( b, 0, false );
+	const df3::vk_pipe::Key keyC = df3::vk_pipe::PackPsoKey( c, 0, false );
+
+	const std::vector<df3::vk_pipe::PrewarmCandidate> cands = {
+		{ 10, keyA },
+		{ 4,  keyB },
+		{ 7,  keyC },
+		{ 20, keyA },
+	};
+	const df3::vk_pipe::PrewarmBatch batch = df3::vk_pipe::PlanPrewarmBatch( cands );
+	EXPECT( batch.jobs.size() == 2 );
+	EXPECT( batch.aliases.size() == 4 );
+	EXPECT( batch.jobs[0].psoKey == keyA && batch.jobs[0].defIndex == 4 );
+	EXPECT( batch.jobs[1].psoKey == keyC && batch.jobs[1].defIndex == 7 );
+	EXPECT( batch.aliases[0].jobIndex == 0 && batch.aliases[1].jobIndex == 0 &&
+	        batch.aliases[2].jobIndex == 1 && batch.aliases[3].jobIndex == 0 );
+}
+
 } // namespace
 
 int main()
@@ -153,6 +182,7 @@ int main()
 	TestPsoKeyMergesDynamicStates();
 	TestMsaaDiscardModePreservedInPsoKey();
 	TestWorldPipelineFlushWatermark();
+	TestPrewarmBatchDeduplication();
 
 	if ( g_failures != 0 )
 	{

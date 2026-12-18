@@ -29,9 +29,10 @@ void main() {
 		br = max( base.r, max( base.g, base.b ) );
 	}
 
-	// PBR-31: threshold subtraction with quadratic soft-knee so only linear
-	// HDR energy above threshold blooms cleanly without a hard cutoff step.
-	float knee = threshold * 0.5;
+	// PBR-31: threshold subtraction with tight quadratic soft-knee so default
+	// threshold 1.2 (knee = 0.18 -> start 1.02 > 1.0) never blooms SDR surfaces
+	// or UI/menu 3D previews, only genuine linear HDR energy above 1.0.
+	float knee = threshold * 0.15;
 	float soft = clamp( br - threshold + knee, 0.0, 2.0 * knee );
 	soft = ( soft * soft ) / max( 4.0 * knee, 1e-5 );
 	float contrib = max( soft, br - threshold ) / max( br, 1e-5 );

@@ -93,15 +93,6 @@ set(DF3GameRuflFiles
 source_group("rufl" FILES ${DF3GameRuflFiles})
 set(DF3GameFiles ${DF3GameFiles} ${DF3GameRuflFiles})
 
-set(DF3GameRaglFiles
-	"${SrcDir}/core/ragl/graph_region.h"
-	"${SrcDir}/core/ragl/graph_vs.h"
-	"${SrcDir}/core/ragl/kdtree_vs.h"
-	"${SrcDir}/core/ragl/ragl_common.h"
-	)
-source_group("ragl" FILES ${DF3GameRaglFiles})
-set(DF3GameFiles ${DF3GameFiles} ${DF3GameRaglFiles})
-
 set(DF3GameRendererFiles
 	"${SrcDir}/core/dfo_g2_types.h"
 	"${SrcDir}/render/common/tr_types.h"

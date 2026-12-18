@@ -7147,8 +7147,7 @@ qboolean Kothos_HealRosh( void )
 				G_PlayEffect( G_EffectIndex( "force/kothos_beam.efx" ), fxOrg, fxDir );
 			}
 			//BEG HACK LINE
-			gentity_t *tent = G_TempEntity( NPC->currentOrigin, EV_KOTHOS_BEAM );
-			tent->svFlags |= SVF_BROADCAST;
+			gentity_t *tent = G_TempEntity( NPC->currentOrigin, EV_KOTHOS_BEAM, qtrue );
 			tent->s.otherEntityNum = NPC->s.number;
 			tent->s.otherEntityNum2 = NPC->client->leader->s.number;
 			//END HACK LINE

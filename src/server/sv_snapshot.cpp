@@ -25,8 +25,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../client/vmachine.h"
 #include "server.h"
+#include "sv_entity_bvh.h"
 #include "sv_snapshot_warn.h"
 #include "core/local_link.h"
+#include "engine/api/cg_public.h"
 
 static void SV_UpdateServerCommandsToClient( client_t *client ) {
 	for ( int i = client->reliableAcknowledge + 1 ; i <= client->reliableSequence ; i++ ) {
@@ -47,7 +49,9 @@ Build a client snapshot structure
 =============================================================================
 */
 
-#define	MAX_SNAPSHOT_ENTITIES	1024
+static_assert( MAX_SNAPSHOT_ENTITIES == MAX_ENTITIES_IN_SNAPSHOT,
+	"MAX_SNAPSHOT_ENTITIES must match MAX_ENTITIES_IN_SNAPSHOT" );
+
 typedef struct {
 	int		numSnapshotEntities;
 	int		droppedEntities;
@@ -196,112 +200,160 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, df3LocalSnapshot_t *f
 		}
 	}
 
-	for ( e = 0 ; e < ge->num_entities ; e++ ) {
-		ent = SV_GentityNum(e);
-
-		if (!ent->inuse) {
-			continue;
+	// ARC-98: Spatial BVH traversal + global broadcast/portal list instead of
+	// scanning every entity slot linearly.
+	std::vector<int> portalEnts;
+	auto considerEntity = [&]( int eNum ) {
+		if ( eNum < 0 || eNum >= ge->num_entities ) {
+			return;
+		}
+		gentity_t *cur = SV_GentityNum( eNum );
+		if ( !cur->inuse ) {
+			return;
+		}
+		if ( cur->s.eFlags & EF_PERMANENT ) {
+			return;
+		}
+		if ( cur->s.number != eNum ) {
+			Com_DPrintf( "FIXING ENT->S.NUMBER!!!\n" );
+			cur->s.number = eNum;
+		}
+		if ( !cur->linked ) {
+			return;
+		}
+		if ( cur->svFlags & SVF_NOCLIENT ) {
+			return;
 		}
 
-		if (ent->s.eFlags & EF_PERMANENT)
-		{	// he's permanent, so don't send him down!
-			continue;
-		}
-
-		if (ent->s.number != e) {
-			Com_DPrintf ("FIXING ENT->S.NUMBER!!!\n");
-			ent->s.number = e;
-		}
-
-		// never send entities that aren't linked in
-		if ( !ent->linked ) {
-			continue;
-		}
-
-		// entities can be flagged to explicitly not be sent to the client
-		if ( ent->svFlags & SVF_NOCLIENT ) {
-			continue;
-		}
-
-		svEnt = SV_SvEntityForGentity( ent );
-
-		// don't double add an entity through portals
-		if ( svEnt->snapshotCounter == sv.snapshotCounter ) {
-			continue;
+		svEntity_t *curSvEnt = SV_SvEntityForGentity( cur );
+		if ( curSvEnt->snapshotCounter == sv.snapshotCounter ) {
+			return;
 		}
 
 		// broadcast entities are always sent, and so is the main player so we don't see noclip weirdness
-		if ( ent->svFlags & SVF_BROADCAST || !e) {
-			SV_AddEntToSnapshot( svEnt, ent, eNums );
-			continue;
+		if ( ( cur->svFlags & SVF_BROADCAST ) || !eNum ) {
+			SV_AddEntToSnapshot( curSvEnt, cur, eNums );
+			return;
 		}
 
 		// isPortalEnt is Academy's and Outcast's gamecode never sets it.
-		if (ent->s.isPortalEnt)
-		{ //rww - portal entities are always sent as well
-			SV_AddEntToSnapshot( svEnt, ent, eNums );
-			continue;
+		if ( cur->s.isPortalEnt ) {
+			SV_AddEntToSnapshot( curSvEnt, cur, eNums );
+			return;
 		}
 
-		if ( sightOn )
-		{//force sight is on, sees through portals, so draw them always if in radius
-			if ( SV_PlayerCanSeeEnt( ent, frame->ps.forcePowerLevel[FP_SEE] ) )
-			{//entity is visible
-				SV_AddEntToSnapshot( svEnt, ent, eNums );
-				continue;
+		if ( sightOn ) {
+			if ( SV_PlayerCanSeeEnt( cur, frame->ps.forcePowerLevel[FP_SEE] ) ) {
+				SV_AddEntToSnapshot( curSvEnt, cur, eNums );
+				return;
 			}
 		}
 
-		// ignore if not touching a PV leaf
-		// check area
-		if ( !CM_AreasConnected( clientarea, svEnt->areanum ) ) {
-			// doors can legally straddle two areas, so
-			// we may need to check another one
-			if ( !CM_AreasConnected( clientarea, svEnt->areanum2 ) ) {
-				continue;		// blocked by a door
+		// check area connectivity
+		if ( !CM_AreasConnected( clientarea, curSvEnt->areanum ) ) {
+			if ( !CM_AreasConnected( clientarea, curSvEnt->areanum2 ) ) {
+				return;		// blocked by a door
 			}
 		}
 
-		bitvector = clientpvs;
-
-		// check individual leafs
-		if ( !svEnt->numClusters ) {
-			continue;
+		const byte *bv = clientpvs;
+		if ( !curSvEnt->numClusters ) {
+			return;
 		}
-		l = 0;
-
-		for ( i=0 ; i < svEnt->numClusters ; i++ ) {
-			l = svEnt->clusternums[i];
-			if ( bitvector[l >> 3] & (1 << (l&7) ) ) {
+		int clIdx = 0;
+		int idx = 0;
+		for ( idx = 0; idx < curSvEnt->numClusters; idx++ ) {
+			clIdx = curSvEnt->clusternums[idx];
+			if ( bv[clIdx >> 3] & ( 1 << ( clIdx & 7 ) ) ) {
 				break;
 			}
 		}
 
-		// if we haven't found it to be visible,
-		// check overflow clusters that coudln't be stored
-		if ( i == svEnt->numClusters ) {
-			if ( svEnt->lastCluster ) {
-				for ( ; l <= svEnt->lastCluster ; l++ ) {
-					if ( bitvector[l >> 3] & (1 << (l&7) ) ) {
+		if ( idx == curSvEnt->numClusters ) {
+			if ( curSvEnt->lastCluster ) {
+				for ( ; clIdx <= curSvEnt->lastCluster; clIdx++ ) {
+					if ( bv[clIdx >> 3] & ( 1 << ( clIdx & 7 ) ) ) {
 						break;
 					}
 				}
-				if ( l == svEnt->lastCluster ) {
-					continue;		// not visible
+				if ( clIdx == curSvEnt->lastCluster ) {
+					return;		// not visible
 				}
 			} else {
-				continue;
+				return;
 			}
 		}
 
-		// add it
-		SV_AddEntToSnapshot( svEnt, ent, eNums );
+		SV_AddEntToSnapshot( curSvEnt, cur, eNums );
 
-		// if its a portal entity, add everything visible from its camera position
-		if ( ent->svFlags & SVF_PORTAL ) {
-			SV_AddEntitiesVisibleFromPoint( ent->s.origin2, frame, eNums, qtrue );
+		if ( cur->svFlags & SVF_PORTAL ) {
+			portalEnts.push_back( eNum );
+		}
+	};
+
+	// Always check player entity 0 first.
+	if ( ge->num_entities > 0 ) {
+		considerEntity( 0 );
+	}
+
+	// Check broadcast / portal / overflow-cluster entities regardless of spatial bounds.
+	int globalCount = 0;
+	const int *globalList = SV_GetGlobalVisEntities( &globalCount );
+	for ( i = 0; i < globalCount; ++i ) {
+		considerEntity( globalList[i] );
+	}
+
+	const SvEntityBvh &bvh = SV_GetEntityBvh();
+	if ( sightOn ) {
+		bvh.ForEachLeaf( [&]( int eNum ) -> bool {
+			considerEntity( eNum );
+			return true;
+		} );
+	} else {
+		cmVisBounds_t vb;
+		CM_VisibleBounds( clientarea, clientcluster, &vb );
+		if ( !vb.pvsEmpty && !vb.areaEmpty ) {
+			bvh.QueryFiltered(
+				[&]( const float nMins[3], const float nMaxs[3] ) -> bool {
+					if ( vb.hasPvs && !SvEntityBvh::BoxesOverlap( nMins, nMaxs, vb.pvsMins, vb.pvsMaxs ) ) {
+						return false;
+					}
+					if ( vb.hasArea && !SvEntityBvh::BoxesOverlap( nMins, nMaxs, vb.areaMins, vb.areaMaxs ) ) {
+						return false;
+					}
+					return true;
+				},
+				[&]( int eNum ) -> bool {
+					considerEntity( eNum );
+					return true;
+				} );
 		}
 	}
+
+#ifndef NDEBUG
+	// Debug parity guard: catch any gamecode that mutates SVF_BROADCAST or
+	// isPortalEnt after gi.linkentity without relinking.
+	for ( e = 0; e < ge->num_entities; ++e ) {
+		ent = SV_GentityNum( e );
+		if ( !ent->inuse || !ent->linked || ( ent->s.eFlags & EF_PERMANENT ) || ( ent->svFlags & SVF_NOCLIENT ) ) {
+			continue;
+		}
+		if ( ( ent->svFlags & SVF_BROADCAST ) || ent->s.isPortalEnt ) {
+			svEnt = SV_SvEntityForGentity( ent );
+			assert( svEnt->snapshotCounter == sv.snapshotCounter );
+		}
+	}
+#endif
+
+	for ( int portalEntNum : portalEnts ) {
+		gentity_t *portalEnt = SV_GentityNum( portalEntNum );
+		SV_AddEntitiesVisibleFromPoint( portalEnt->s.origin2, frame, eNums, qtrue );
+	}
+	(void)bitvector;
+	(void)l;
+	(void)ent;
+	(void)svEnt;
+	(void)e;
 }
 
 /*
@@ -319,7 +371,7 @@ For viewing through other player's eyes, clent can be something other than clien
 */
 static void SV_BuildClientSnapshot( client_t *client, df3LocalSnapshot_t &frame ) {
 	vec3_t						org;
-	snapshotEntityNumbers_t		entityNumbers;
+	static snapshotEntityNumbers_t	entityNumbers;
 	int							i;
 	gentity_t					*ent;
 	gentity_t					*clent;

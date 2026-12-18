@@ -570,8 +570,7 @@ void WP_FireScepter( gentity_t *ent, qboolean alt_fire )
 	}
 
 	// always render a shot beam, doing this the old way because I don't much feel like overriding the effect.
-	tent = G_TempEntity( tr.endpos, EV_DISRUPTOR_MAIN_SHOT );
-	tent->svFlags |= SVF_BROADCAST;
+	tent = G_TempEntity( tr.endpos, EV_DISRUPTOR_MAIN_SHOT, qtrue );
 	VectorCopy( muzzle, tent->s.origin2 );
 
 	if ( render_impact )

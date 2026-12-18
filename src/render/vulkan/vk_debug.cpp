@@ -23,10 +23,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 
+#include <mutex>
+
 #ifdef USE_VK_OBJECT_TRACKER
 #include <unordered_map>
 #include <string>
-#include <mutex>
 #endif // USE_VK_OBJECT_TRACKER
 
 void vk_set_object_name( uint64_t obj, const char *objName, VkDebugReportObjectTypeEXT objType ) {
@@ -44,6 +45,7 @@ void vk_set_object_name( uint64_t obj, const char *objName, VkDebugReportObjectT
 // Logs comments to specific vulkan log
 void QDECL vk_debug( const char *msg, ... ) {
 #if defined(_DEBUG) || defined(DF3_VK_TRACE)
+	static std::mutex s_vkDebugMutex;
 	FILE* fp;
 	va_list         argptr;
 	char            text[1024];
@@ -52,6 +54,7 @@ void QDECL vk_debug( const char *msg, ... ) {
 	Q_vsnprintf(text, sizeof(text), msg, argptr);
 	va_end(argptr);
 
+	std::lock_guard<std::mutex> lock( s_vkDebugMutex );
 	CL_RefPrintf( PRINT_DEVELOPER, "%s\n", text );
 
 	// A read-only working directory is a thing that happens - an installed

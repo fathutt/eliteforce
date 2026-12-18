@@ -71,8 +71,20 @@ typedef struct {
 	qboolean	touchedThreeAreas;
 } cmBoxVis_t;
 
+typedef struct {
+	qboolean	hasPvs;
+	qboolean	pvsEmpty;
+	vec3_t		pvsMins;
+	vec3_t		pvsMaxs;
+	qboolean	hasArea;
+	qboolean	areaEmpty;
+	vec3_t		areaMins;
+	vec3_t		areaMaxs;
+} cmVisBounds_t;
+
 void		CM_PointAreaCluster( const vec3_t p, int *outArea, int *outCluster );
 qboolean	CM_BoxAreaClusters( const vec3_t mins, const vec3_t maxs, cmBoxVis_t *out );
+void		CM_VisibleBounds( int area, int cluster, cmVisBounds_t *out );
 
 void		CM_AdjustAreaPortalState( int area1, int area2, qboolean open );
 qboolean	CM_AreasConnected( int area1, int area2 );

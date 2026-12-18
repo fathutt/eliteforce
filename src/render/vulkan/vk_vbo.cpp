@@ -330,15 +330,11 @@ void R_UpdateDynamicBuffer( VkBuffer dstBuffer, VkBuffer srcBuffer, VkDeviceSize
 }
 
 int get_mdxm_stride( void ) {
-	if ( !vk.ghoul2_vbo_stride )
-		vk.ghoul2_vbo_stride = sizeof(vec4_t) * 3 + sizeof(vec2_t) + 8;
-	return vk.ghoul2_vbo_stride;
+	return static_cast<int>( sizeof(vec4_t) * 3 + sizeof(vec2_t) + 8 );
 }
 
 int get_mdv_stride( void ) {
-	if ( !vk.mdv_vbo_stride )
-		vk.mdv_vbo_stride = sizeof(vec4_t) * 3 + sizeof(vec2_t);
-	return vk.mdv_vbo_stride;
+	return static_cast<int>( sizeof(vec4_t) * 3 + sizeof(vec2_t) );
 }
 
 #endif // USE_VBO

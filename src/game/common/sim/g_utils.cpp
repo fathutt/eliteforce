@@ -200,13 +200,12 @@ void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const in
 {
 	gentity_t	*tent;
 
-	tent = G_TempEntity( origin, EV_PLAY_EFFECT );
+	tent = G_TempEntity( origin, EV_PLAY_EFFECT, qtrue );
 	tent->s.eventParm = fxID;
 
 	tent->s.loopSound = ( iLoopTime == 1 ) ? 1 : DF3_UsToMs( iLoopTime );
 	tent->s.weapon = isRelative;
 
-	tent->svFlags |=SVF_BROADCAST;
 	gi.G2API_AttachEnt(&tent->s.boltInfo, &g_entities[entNum].ghoul2[modelIndex], boltIndex, entNum, modelIndex);
 }
 
@@ -247,9 +246,8 @@ void G_StopEffect( int fxID, const int modelIndex, const int boltIndex, const in
 {
 	gentity_t	*tent;
 
-	tent = G_TempEntity( g_entities[entNum].currentOrigin, EV_STOP_EFFECT );
+	tent = G_TempEntity( g_entities[entNum].currentOrigin, EV_STOP_EFFECT, qtrue );
 	tent->s.eventParm = fxID;
-	tent->svFlags |= SVF_BROADCAST;
 	gi.G2API_AttachEnt( &tent->s.boltInfo, &g_entities[entNum].ghoul2[modelIndex], boltIndex, entNum, modelIndex );
 }
 
@@ -1025,7 +1023,7 @@ The origin will be snapped to save net bandwidth, so care
 must be taken if the origin is right on a surface (snap towards start vector first)
 =================
 */
-gentity_t *G_TempEntity( const vec3_t origin, int event ) {
+gentity_t *G_TempEntity( const vec3_t origin, int event, qboolean broadcast ) {
 	gentity_t		*e;
 	vec3_t		snapped;
 
@@ -1035,6 +1033,9 @@ gentity_t *G_TempEntity( const vec3_t origin, int event ) {
 	e->classname = "tempEntity";
 	e->eventTime = level.time;
 	e->freeAfterEvent = qtrue;
+	if ( broadcast ) {
+		e->svFlags |= SVF_BROADCAST;
+	}
 
 	VectorCopy( origin, snapped );
 	SnapVector( snapped );		// save network bandwidth
@@ -1171,12 +1172,8 @@ void G_SoundAtSpot( vec3_t org, int soundIndex, qboolean broadcast )
 {
 	gentity_t	*te;
 
-	te = G_TempEntity( org, EV_GENERAL_SOUND );
+	te = G_TempEntity( org, EV_GENERAL_SOUND, broadcast );
 	te->s.eventParm = soundIndex;
-	if ( broadcast )
-	{
-		te->svFlags |= SVF_BROADCAST;
-	}
 }
 
 /*
@@ -1190,9 +1187,8 @@ void G_SoundBroadcast( gentity_t *ent, int soundIndex )
 {
 	gentity_t	*te;
 
-	te = G_TempEntity( ent->currentOrigin, EV_GLOBAL_SOUND );	//full volume
+	te = G_TempEntity( ent->currentOrigin, EV_GLOBAL_SOUND, qtrue );	//full volume
 	te->s.eventParm = soundIndex;
-	te->svFlags |= SVF_BROADCAST;
 }
 
 //==============================================================================

@@ -1411,10 +1411,13 @@ void R_Register( void )
 		// cost a video restart, which is the device destroyed and rebuilt,
 		// every texture re-uploaded, the interface and the client game torn
 		// down and the level reloaded, to turn on a blur.
-		{ &r_bloom, "r_bloom", "0", CVAR_ARCHIVE_ND, "Enable bloom effect", 0, 1, qtrue },
-		// PBR-31: linear HDR threshold (~1.0 per C-LOOK), previously 0.05 for clipped 8-bit buffers.
-		{ &r_bloom_threshold, "r_bloom_threshold", "1.0", CVAR_ARCHIVE_ND,
-			"Linear HDR brightness threshold to extract to bloom texture, default is 1.0",
+		// Default on (DF3-World-Visual-Language section 3.9): with threshold 1.2
+		// and knee 0.15*threshold in bloom.frag, extraction starts at 1.02 linear
+		// so SDR surfaces remain untouched and only HDR emissives/sun bloom.
+		{ &r_bloom, "r_bloom", "1", CVAR_ARCHIVE_ND, "Enable bloom effect", 0, 1, qtrue },
+		// PBR-31: linear HDR threshold (1.2 with 15% soft-knee -> 1.02 onset).
+		{ &r_bloom_threshold, "r_bloom_threshold", "1.2", CVAR_ARCHIVE_ND,
+			"Linear HDR brightness threshold to extract to bloom texture, default is 1.2",
 			0.01f, 16.0f, qfalse },
 		{ &r_bloom_threshold_mode, "r_bloom_threshold_mode", "0", CVAR_ARCHIVE_ND,
 			"Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold" },
@@ -2016,6 +2019,9 @@ void RE_EndRegistration( void ) {
 	// THE OTHER PLACE THE WINDOW CLOSES - LOAD-01. Registration can end without
 	// a frame in between, and everything below walks the image set.
 	R_ImagePipeDrain();
+
+	// SHD-17: Compile all deferred world/cgame/FX pipelines in parallel on df3Jobs.
+	vk_prewarm_pipelines();
 
 	vk_wait_idle();
 

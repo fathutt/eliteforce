@@ -28,7 +28,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <mutex>
+#include <thread>
 
 #ifdef DEBUG_ZONE_ALLOCS
 #include "sstring.h"
@@ -67,6 +70,34 @@ extern "C" void Z_SetAllocHook( void (*fn)( int tag, int64_t bytes ) )
 	g_zAllocHook.store( fn, std::memory_order_relaxed );
 }
 
+// MEM-08: Track the main thread so worker threads (e.g. df3Jobs) never invoke
+// main-thread-only OOM eviction callbacks (SND_FreeOldestSound, renderer/CM
+// cache flushes) or Com_Error (longjmp inside noexcept jobs).
+static std::thread::id		g_zoneMainThreadId;
+static std::atomic<bool>	g_zoneMainThreadSet{ false };
+
+static bool Zone_IsMainThread( void )
+{
+	if ( !g_zoneMainThreadSet.load( std::memory_order_acquire ) ) {
+		return true;
+	}
+	return std::this_thread::get_id() == g_zoneMainThreadId;
+}
+
+// MEM-08: Optional hooks for deterministic OOM testing in standalone unit tests.
+static std::atomic<void *(*)( size_t, bool )>	g_zRawAllocHook{ nullptr };
+static std::atomic<void (*)( int64_t, int )>	g_zWorkerOomHook{ nullptr };
+
+extern "C" void Z_SetRawAllocForTest( void *(*fn)( size_t bytes, bool zero ) )
+{
+	g_zRawAllocHook.store( fn, std::memory_order_release );
+}
+
+extern "C" void Z_SetWorkerOomForTest( void (*fn)( int64_t bytes, int tag ) )
+{
+	g_zWorkerOomHook.store( fn, std::memory_order_release );
+}
+
 // This handles zone memory allocation.
 // It is a wrapper around malloc with a tag id and a magic number at the start
 
@@ -78,7 +109,7 @@ typedef struct zoneHeader_s
 {
 		int					iMagic;
 		memtag_t			eTag;
-		int					iSize;
+		int64_t				iSize;
 struct	zoneHeader_s		*pNext;
 struct	zoneHeader_s		*pPrev;
 		void				*pRawAlloc;
@@ -102,9 +133,9 @@ typedef struct
 } zoneTail_t;
 
 // Where the tail sits, measured from the header.
-static inline size_t ZoneTailOffset( int iSize )
+static inline size_t ZoneTailOffset( int64_t iSize )
 {
-	return sizeof( zoneHeader_t ) + ( ( (size_t)iSize + 3 ) & ~(size_t)3 );
+	return sizeof( zoneHeader_t ) + ( ( static_cast<size_t>( iSize ) + 3 ) & ~static_cast<size_t>( 3 ) );
 }
 
 static inline zoneTail_t *ZoneTailFromHeader(zoneHeader_t *pHeader)
@@ -120,13 +151,13 @@ std::map <void*,int> mapAllocatedZones;
 typedef struct zoneStats_s
 {
 	int		iCount;
-	int		iCurrent;
-	int		iPeak;
+	int64_t	iCurrent;
+	int64_t	iPeak;
 
 	// I'm keeping these updated on the fly, since it's quicker for cache-pool
 	//	purposes rather than recalculating each time...
 	//
-	int		iSizesPerTag [TAG_COUNT];
+	int64_t	iSizesPerTag [TAG_COUNT];
 	int		iCountsPerTag[TAG_COUNT];
 
 } zoneStats_t;
@@ -196,7 +227,7 @@ int Z_Validate(void)
 		if (pMemory->eTag != TAG_IMAGE_T)
 		{
 			unsigned char *memstart = (unsigned char *)pMemory;
-			int totalSize = pMemory->iSize;
+			int64_t totalSize = pMemory->iSize;
 			while (totalSize > 4096)
 			{
 				memstart += 4096;
@@ -294,16 +325,28 @@ char *_D_Z_Filename_WithoutPath(const char *psFilename)
 extern refexport_t re;
 
 #ifdef DEBUG_ZONE_ALLOCS
-void *_D_Z_Malloc ( int iSize, memtag_t eTag, qboolean bZeroit, const char *psFile, int iLine)
+void *_D_Z_Malloc ( int64_t iSize, memtag_t eTag, qboolean bZeroit, const char *psFile, int iLine)
 #else
-void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
+void *Z_Malloc(int64_t iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 #endif
 {
 	gbMemFreeupOccured.store( false, std::memory_order_relaxed );
 
 	if (iSize < 0)
 	{
-		Com_Error(ERR_FATAL, "Z_Malloc(): Negative allocation size %d (TAG_%s)", iSize, psTagStrings[eTag]);
+		if ( !Zone_IsMainThread() )
+		{
+			if ( auto oomHook = g_zWorkerOomHook.load( std::memory_order_acquire ) )
+			{
+				oomHook( iSize, static_cast<int>( eTag ) );
+				return nullptr;
+			}
+			std::fprintf( stderr, "Z_Malloc(): Negative allocation size %lld (TAG_%s) on worker thread\n",
+				static_cast<long long>( iSize ), psTagStrings[eTag] );
+			std::abort();
+		}
+		Com_Error(ERR_FATAL, "Z_Malloc(): Negative allocation size %lld (TAG_%s)",
+			static_cast<long long>( iSize ), psTagStrings[eTag]);
 		return nullptr;
 	}
 
@@ -315,7 +358,7 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 
 	if ( auto hook = g_zAllocHook.load( std::memory_order_relaxed ) )
 	{
-		hook( (int)eTag, (int64_t)iSize );
+		hook( (int)eTag, iSize );
 	}
 
 	// Header, the caller's block padded so that the tail lands on an aligned
@@ -327,19 +370,57 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 #else
 	const size_t effAlign = ZoneEffectiveAlign( iAlign );
 #endif
+	const size_t maxOverhead = sizeof( zoneHeader_t ) + 3 + sizeof( zoneTail_t ) + ( effAlign - 1 );
+	const uint64_t maxLimit = ( static_cast<uint64_t>( INT64_MAX ) < static_cast<uint64_t>( SIZE_MAX ) )
+		? static_cast<uint64_t>( INT64_MAX )
+		: static_cast<uint64_t>( SIZE_MAX );
+	if ( static_cast<uint64_t>( iSize ) > maxLimit - maxOverhead )
+	{
+		if ( !Zone_IsMainThread() )
+		{
+			if ( auto oomHook = g_zWorkerOomHook.load( std::memory_order_acquire ) )
+			{
+				oomHook( iSize, static_cast<int>( eTag ) );
+				return nullptr;
+			}
+			std::fprintf( stderr, "Z_Malloc(): Allocation size overflow %lld (TAG_%s) on worker thread\n",
+				static_cast<long long>( iSize ), psTagStrings[eTag] );
+			std::abort();
+		}
+		Com_Error(ERR_FATAL, "Z_Malloc(): Allocation size overflow %lld (TAG_%s)",
+			static_cast<long long>( iSize ), psTagStrings[eTag]);
+		return nullptr;
+	}
 	const size_t blockBytes = ZoneTailOffset( iSize ) + sizeof( zoneTail_t );
 	const size_t rawSize = ( effAlign - 1 ) + blockBytes;
 
+	auto *rawAllocHook = g_zRawAllocHook.load( std::memory_order_acquire );
 	void *pRaw = nullptr;
 	while (pRaw == nullptr)
 	{
-		if (bZeroit) {
+		if ( rawAllocHook ) {
+			pRaw = rawAllocHook( rawSize, bZeroit != qfalse );
+		} else if (bZeroit) {
 			pRaw = calloc ( rawSize, 1 );
 		} else {
 			pRaw = malloc ( rawSize );
 		}
 		if (!pRaw)
 		{
+			// MEM-08: Only the main thread may run subsystem eviction callbacks
+			// (CM/audio/renderer caches are single-threaded and Com_Error longjmps).
+			if ( !Zone_IsMainThread() )
+			{
+				if ( auto oomHook = g_zWorkerOomHook.load( std::memory_order_acquire ) )
+				{
+					oomHook( iSize, static_cast<int>( eTag ) );
+					return nullptr;
+				}
+				std::fprintf( stderr, "Z_Malloc(): Out of memory allocating %lld bytes (TAG_%s) on worker thread\n",
+					static_cast<long long>( iSize ), psTagStrings[eTag] );
+				std::abort();
+			}
+
 			if (CM_DeleteCachedMap(qfalse))
 			{
 				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
@@ -353,13 +434,13 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 				continue;
 			}
 
-			if (re.RegisterImages_LevelLoadEnd())
+			if (re.RegisterImages_LevelLoadEnd && re.RegisterImages_LevelLoadEnd())
 			{
 				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
 				continue;
 			}
 
-			if (re.RegisterModels_LevelLoadEnd(qtrue))
+			if (re.RegisterModels_LevelLoadEnd && re.RegisterModels_LevelLoadEnd(qtrue))
 			{
 				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
 				continue;
@@ -369,14 +450,14 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 			extern int SND_FreeOldestSound(void);
 			if (!gbInsideLoadSound)
 			{
-				int iBytesFreed = SND_FreeOldestSound();
-				if (iBytesFreed)
+				int64_t iBytesFreed = SND_FreeOldestSound();
+				if (iBytesFreed > 0)
 				{
 					int iTheseBytesFreed = 0;
 					while ( (iTheseBytesFreed = SND_FreeOldestSound()) != 0)
 					{
 						iBytesFreed += iTheseBytesFreed;
-						if ((size_t)iBytesFreed >= rawSize)
+						if (static_cast<uint64_t>( iBytesFreed ) >= rawSize)
 							break;
 					}
 					gbMemFreeupOccured.store( true, std::memory_order_relaxed );
@@ -384,9 +465,11 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 				}
 			}
 
-			Com_Printf(S_COLOR_RED"Z_Malloc(): Failed to alloc %d bytes (TAG_%s) !!!!!\n", iSize, psTagStrings[eTag]);
+			Com_Printf(S_COLOR_RED"Z_Malloc(): Failed to alloc %lld bytes (TAG_%s) !!!!!\n",
+				static_cast<long long>( iSize ), psTagStrings[eTag]);
 			Z_Details_f();
-			Com_Error(ERR_FATAL,"(Repeat): Z_Malloc(): Failed to alloc %d bytes (TAG_%s) !!!!!\n", iSize, psTagStrings[eTag]);
+			Com_Error(ERR_FATAL,"(Repeat): Z_Malloc(): Failed to alloc %lld bytes (TAG_%s) !!!!!\n",
+				static_cast<long long>( iSize ), psTagStrings[eTag]);
 			return nullptr;
 		}
 	}
@@ -499,9 +582,9 @@ void Z_MorphMallocTag( void *pvAddress, memtag_t eDesiredTag )
 }
 
 
-static int Zone_FreeBlock(zoneHeader_t *pMemory)
+static int64_t Zone_FreeBlock(zoneHeader_t *pMemory)
 {
-	const int iSize = pMemory->iSize;
+	const int64_t iSize = pMemory->iSize;
 	if (pMemory->eTag != TAG_STATIC)	// belt and braces, should never hit this though
 	{
 		// Update stats...
@@ -600,7 +683,7 @@ qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag)
 
 // stats-query function to ask how big a malloc is...
 //
-int Z_Size(void *pvAddress)
+int64_t Z_Size(void *pvAddress)
 {
 	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = ((zoneHeader_t *)pvAddress) - 1;
@@ -654,7 +737,7 @@ static bool ZoneIsStaticSentinel( const void *pvAddress )
 
 // Frees a block of memory...
 //
-int Z_Free(void *pvAddress)
+int64_t Z_Free(void *pvAddress)
 {
 	if ( ZoneIsStaticSentinel( pvAddress ) )
 	{
@@ -711,7 +794,7 @@ int Z_Free(void *pvAddress)
 }
 
 
-int Z_MemSize(memtag_t eTag)
+int64_t Z_MemSize(memtag_t eTag)
 {
 	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	return TheZone.Stats.iSizesPerTag[eTag];
@@ -744,12 +827,12 @@ void Z_TagFree(memtag_t eTag)
 
 
 #ifdef DEBUG_ZONE_ALLOCS
-void *_D_S_Malloc ( int iSize, const char *psFile, int iLine)
+void *_D_S_Malloc ( int64_t iSize, const char *psFile, int iLine)
 {
 	return _D_Z_Malloc( iSize, TAG_SMALL, qfalse, psFile, iLine );
 }
 #else
-void *S_Malloc( int iSize )
+void *S_Malloc( int64_t iSize )
 {
 	return Z_Malloc( iSize, TAG_SMALL, qfalse);
 }
@@ -766,11 +849,11 @@ static void Z_MemRecoverTest_f(void)
 		return;
 	}
 
-	int iMaxAlloc = 1024*1024*atoi( Cmd_Argv(1) );
-	int iTotalMalloc = 0;
+	const int64_t iMaxAlloc = static_cast<int64_t>( 1024 ) * 1024 * atoi( Cmd_Argv(1) );
+	int64_t iTotalMalloc = 0;
 	while (1)
 	{
-		const int iThisMalloc = 5* (1024 * 1024);
+		const int64_t iThisMalloc = 5 * (1024 * 1024);
 		Z_Malloc(iThisMalloc, TAG_SPECIAL_MEM_TEST, qfalse);	// and lose, just to consume memory
 		iTotalMalloc += iThisMalloc;
 
@@ -787,15 +870,15 @@ static void Z_MemRecoverTest_f(void)
 static void Z_Stats_f(void)
 {
 	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
-	Com_Printf("\nThe zone is using %d bytes (%.2fMB) in %d memory blocks\n",
-								  TheZone.Stats.iCurrent,
-									        (float)TheZone.Stats.iCurrent / 1024.0f / 1024.0f,
+	Com_Printf("\nThe zone is using %lld bytes (%.2fMB) in %d memory blocks\n",
+								  static_cast<long long>( TheZone.Stats.iCurrent ),
+									        static_cast<double>( TheZone.Stats.iCurrent ) / 1024.0 / 1024.0,
 													  TheZone.Stats.iCount
 				);
 
-	Com_Printf("The zone peaked at %d bytes (%.2fMB)\n",
-									TheZone.Stats.iPeak,
-									         (float)TheZone.Stats.iPeak / 1024.0f / 1024.0f
+	Com_Printf("The zone peaked at %lld bytes (%.2fMB)\n",
+									static_cast<long long>( TheZone.Stats.iPeak ),
+									         static_cast<double>( TheZone.Stats.iPeak ) / 1024.0 / 1024.0
 				);
 }
 
@@ -809,22 +892,22 @@ static void Z_Details_f(void)
 	Com_Printf("%20s %9s\n","--------","-----");
 	for (int i=0; i<TAG_COUNT; i++)
 	{
-		int iThisCount = TheZone.Stats.iCountsPerTag[i];
-		int iThisSize  = TheZone.Stats.iSizesPerTag	[i];
+		int     iThisCount = TheZone.Stats.iCountsPerTag[i];
+		int64_t iThisSize  = TheZone.Stats.iSizesPerTag	[i];
 
 		if (iThisCount)
 		{
 			// can you believe that using %2.2f as a format specifier doesn't bloody work?
 			//	It ignores the left-hand specifier. Sigh, now I've got to do shit like this...
 			//
-			float	fSize		= (float)(iThisSize) / 1024.0f / 1024.0f;
-			int		iSize		= fSize;
-			int		iRemainder 	= 100.0f * (fSize - floor(fSize));
-			Com_Printf("%20s %9d (%2d.%02dMB) in %6d blocks (%9d Bytes/block)\n",
+			double	fSize		= static_cast<double>( iThisSize ) / 1024.0 / 1024.0;
+			int		iSize		= static_cast<int>( fSize );
+			int		iRemainder 	= static_cast<int>( 100.0 * ( fSize - floor( fSize ) ) );
+			Com_Printf("%20s %9lld (%2d.%02dMB) in %6d blocks (%9lld Bytes/block)\n",
 				psTagStrings[i],
-				iThisSize,
+				static_cast<long long>( iThisSize ),
 				iSize, iRemainder,
-				iThisCount, iThisSize / iThisCount);
+				iThisCount, static_cast<long long>( iThisSize / iThisCount ));
 		}
 	}
 	Com_Printf("---------------------------------------------------------------------------\n");
@@ -935,7 +1018,7 @@ static void Z_TagDebug_f(void)
 	// now dump them out...
 	//
 	int iBlocksListed = 0;
-	int iTotalSize = 0;
+	int64_t iTotalSize = 0;
 	zoneHeader_t *pMemory = TheZone.Header.pNext;
 	while (pMemory)
 	{
@@ -943,9 +1026,9 @@ static void Z_TagDebug_f(void)
 			&&  (!bSnapShotTestActive	|| (pMemory->iSnapshotNumber == giZoneSnaphotNum && AllTagBlockLabels_Local[psTagStrings[pMemory->eTag]][pMemory->sOptionalLabel] <0) )
 			)
 		{
-			float	fSize		= (float)(pMemory->iSize) / 1024.0f / 1024.0f;
-			int		iSize		= fSize;
-			int		iRemainder 	= 100.0f * (fSize - floor(fSize));
+			double	fSize		= static_cast<double>( pMemory->iSize ) / 1024.0 / 1024.0;
+			int		iSize		= static_cast<int>( fSize );
+			int		iRemainder 	= static_cast<int>( 100.0 * ( fSize - floor( fSize ) ) );
 
 			Com_Printf("(%5d) ",iBlocksListed);
 
@@ -954,8 +1037,8 @@ static void Z_TagDebug_f(void)
 				Com_Printf("%20s",psTagStrings[pMemory->eTag]);
 			}
 
-			Com_Printf(" %9d (%2d.%02dMB) File: \"%s\", Line: %d\n",
-						  pMemory->iSize,
+			Com_Printf(" %9lld (%2d.%02dMB) File: \"%s\", Line: %d\n",
+						  static_cast<long long>( pMemory->iSize ),
  							  iSize,iRemainder,
 												pMemory->sSrcFileBaseName,
 															pMemory->iSrcFileLineNum
@@ -977,7 +1060,8 @@ static void Z_TagDebug_f(void)
 		pMemory = pMemory->pNext;
 	}
 
-	Com_Printf("( %d blocks listed, %d bytes (%.2fMB) total )\n",iBlocksListed, iTotalSize, (float)iTotalSize / 1024.0f / 1024.0f);
+	Com_Printf("( %d blocks listed, %lld bytes (%.2fMB) total )\n",iBlocksListed,
+		static_cast<long long>( iTotalSize ), static_cast<double>( iTotalSize ) / 1024.0 / 1024.0);
 }
 #endif
 
@@ -999,7 +1083,8 @@ void Com_ShutdownZoneMemory(void)
 	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	if(TheZone.Stats.iCount)
 	{
-		Com_Printf("Automatically freeing %d blocks making up %d bytes\n", TheZone.Stats.iCount, TheZone.Stats.iCurrent);
+		Com_Printf("Automatically freeing %d blocks making up %lld bytes\n",
+			TheZone.Stats.iCount, static_cast<long long>( TheZone.Stats.iCurrent ));
 		Z_TagFree(TAG_ALL);
 		// Z_TagFree(TAG_ALL) releases all S_Malloc'd command nodes; clear the
 		// command list head so any late teardown call to Cmd_RemoveCommand
@@ -1011,8 +1096,8 @@ void Com_ShutdownZoneMemory(void)
 											// commands will just simply be wrong in displaying bytes, but in my tests, it's only off
 											// by like 10 bytes / 1 block, which isn't a real problem --eez
 		if(TheZone.Stats.iCount < 0) {
-			Com_Printf(S_COLOR_YELLOW"WARNING: Freeing %d extra blocks (%d bytes) not tracked by the zone manager\n",
-				abs(TheZone.Stats.iCount), abs(TheZone.Stats.iCurrent));
+			Com_Printf(S_COLOR_YELLOW"WARNING: Freeing %d extra blocks (%lld bytes) not tracked by the zone manager\n",
+				abs(TheZone.Stats.iCount), static_cast<long long>( std::llabs( TheZone.Stats.iCurrent ) ));
 		}
 	}
 }
@@ -1024,6 +1109,8 @@ void Com_InitZoneMemory( void )
 	Com_Printf("Initialising zone memory .....\n");
 
 	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
+	g_zoneMainThreadId = std::this_thread::get_id();
+	g_zoneMainThreadSet.store( true, std::memory_order_release );
 	memset(&TheZone, 0, sizeof(TheZone));
 	TheZone.Header.iMagic = ZONE_MAGIC;
 }
@@ -1070,7 +1157,7 @@ char *CopyString( const char *in ) {
 	}
 
 	const size_t uiSize = strlen(in) + 1;
-	out = (char *) S_Malloc (uiSize);
+	out = (char *) S_Malloc ( static_cast<int64_t>( uiSize ) );
 	memcpy(out, in, uiSize);	// the same length that was allocated, so it fits by construction
 
 	Z_Label(out,in);
@@ -1088,7 +1175,7 @@ Touch all known used data to make sure it is paged in
 */
 void Com_TouchMemory( void ) {
 	//int		start, end;
-	int		i, j;
+	int64_t		i, j;
 	unsigned int		sum;
 	//int		totalTouched;
 

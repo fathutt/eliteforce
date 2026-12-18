@@ -1604,3 +1604,89 @@ void CM_DfwTraceTempBox( const DfwTempBox &box, traceWork_t *tw )
 		tw->trace.contents = CONTENTS_BODY;
 	}
 }
+
+void CM_DfwVisibleBounds( DfwClipWorld &cm, int area, int cluster, qboolean noAreas, cmVisBounds_t *out )
+{
+	if ( !out ) {
+		return;
+	}
+	memset( out, 0, sizeof( *out ) );
+
+	if ( !cm.loaded || cm.areaCells.empty() ) {
+		return;
+	}
+
+	for ( int i = 0; i < DfwClipWorld::kVisBoundsCacheSlots; ++i ) {
+		const auto &entry = cm.visBoundsCache[i];
+		if ( entry.valid
+			 && entry.area == area
+			 && entry.cluster == cluster
+			 && entry.floodvalid == cm.floodvalid
+			 && entry.noAreas == noAreas ) {
+			*out = entry.bounds;
+			return;
+		}
+	}
+
+	const bool checkPvs = ( cm.vised != qfalse )
+		&& ( cluster >= 0 && cluster < cm.numClusters )
+		&& !cm.visibility.empty()
+		&& ( cm.clusterBytes > 0 );
+	const byte *pvsRow = checkPvs
+		? ( cm.visibility.data() + static_cast<size_t>( cluster ) * static_cast<size_t>( cm.clusterBytes ) )
+		: nullptr;
+
+	const bool checkArea = ( !noAreas )
+		&& ( area >= 0 && area < cm.numAreas )
+		&& ( static_cast<int>( cm.areas.size() ) >= cm.numAreas );
+	const int clientFlood = checkArea ? cm.areas[static_cast<size_t>( area )].floodnum : 0;
+
+	cmVisBounds_t res;
+	memset( &res, 0, sizeof( res ) );
+	res.hasPvs = checkPvs ? qtrue : qfalse;
+	res.pvsEmpty = checkPvs ? qtrue : qfalse;
+	res.hasArea = checkArea ? qtrue : qfalse;
+	res.areaEmpty = checkArea ? qtrue : qfalse;
+
+	for ( int a = 0; a < 3; ++a ) {
+		res.pvsMins[a] = 1e30f;
+		res.pvsMaxs[a] = -1e30f;
+		res.areaMins[a] = 1e30f;
+		res.areaMaxs[a] = -1e30f;
+	}
+
+	if ( checkPvs || checkArea ) {
+		for ( const dfw::AreaCell &cell : cm.areaCells ) {
+			if ( checkPvs && cell.cluster >= 0 && cell.cluster < cm.numClusters ) {
+				const int byteIdx = cell.cluster >> 3;
+				if ( byteIdx < cm.clusterBytes && ( pvsRow[byteIdx] & ( 1 << ( cell.cluster & 7 ) ) ) ) {
+					res.pvsEmpty = qfalse;
+					for ( int a = 0; a < 3; ++a ) {
+						if ( cell.mins[a] < res.pvsMins[a] ) res.pvsMins[a] = cell.mins[a];
+						if ( cell.maxs[a] > res.pvsMaxs[a] ) res.pvsMaxs[a] = cell.maxs[a];
+					}
+				}
+			}
+			if ( checkArea && cell.area >= 0 && cell.area < cm.numAreas ) {
+				if ( cm.areas[static_cast<size_t>( cell.area )].floodnum == clientFlood ) {
+					res.areaEmpty = qfalse;
+					for ( int a = 0; a < 3; ++a ) {
+						if ( cell.mins[a] < res.areaMins[a] ) res.areaMins[a] = cell.mins[a];
+						if ( cell.maxs[a] > res.areaMaxs[a] ) res.areaMaxs[a] = cell.maxs[a];
+					}
+				}
+			}
+		}
+	}
+
+	auto &slot = cm.visBoundsCache[cm.visBoundsCacheCursor];
+	cm.visBoundsCacheCursor = ( cm.visBoundsCacheCursor + 1 ) % DfwClipWorld::kVisBoundsCacheSlots;
+	slot.valid = true;
+	slot.area = area;
+	slot.cluster = cluster;
+	slot.floodvalid = cm.floodvalid;
+	slot.noAreas = noAreas;
+	slot.bounds = res;
+
+	*out = res;
+}

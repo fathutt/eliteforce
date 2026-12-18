@@ -2102,7 +2102,7 @@ static int SND_FreeSFXMem( sfx_t *sfx )
 	}
 	if ( sfx->pVoiceEnvelope )
 	{
-		iBytesFreed             += Z_Free( sfx->pVoiceEnvelope );
+		iBytesFreed             += static_cast<int>( Z_Free( sfx->pVoiceEnvelope ) );
 		sfx->pVoiceEnvelope      = nullptr;
 		sfx->iVoiceEnvelopeBins  = 0;
 	}
@@ -2120,7 +2120,7 @@ static int SND_FreeSFXMem( sfx_t *sfx )
 void S_DisplayFreeMemory( void )
 {
 	const int64_t iSoundDataSize = s_alTotalBufferBytes;
-	const int     iMusicDataSize = Z_MemSize( TAG_SND_DYNAMICMUSIC );
+	const int64_t iMusicDataSize = Z_MemSize( TAG_SND_DYNAMICMUSIC );
 
 	if ( iSoundDataSize || iMusicDataSize )
 	{

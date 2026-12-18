@@ -32,6 +32,6 @@ int		 R_Hunk_MemoryRemaining( void );
 
 // Defaults, because multiplayer's declaration has them and a good third of the
 // call sites rely on it.
-void	*R_Z_Malloc( int iSize, memtag_t eTag, qboolean bZeroit = qfalse, int iAlign = 4 );
-int		 R_Z_Free( void *ptr );
-int		 R_Z_MemSize( memtag_t eTag );
+void	*R_Z_Malloc( int64_t iSize, memtag_t eTag, qboolean bZeroit = qfalse, int iAlign = 4 );
+int64_t	 R_Z_Free( void *ptr );
+int64_t	 R_Z_MemSize( memtag_t eTag );

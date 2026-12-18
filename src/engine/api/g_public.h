@@ -255,8 +255,8 @@ typedef struct {
 	int		*VoiceStarted;	// a voice line's length in ms, latched at its start: the game's answer (snd_dma.cpp)
 
 	// dynamic memory allocator for things that need to be freed
-	void		*(*Malloc)( int iSize, memtag_t eTag, qboolean bZeroIt);	// see qcommon/tags.h for choices
-	int			(*Free)( void *buf );
+	void		*(*Malloc)( int64_t iSize, memtag_t eTag, qboolean bZeroIt);	// see qcommon/tags.h for choices
+	int64_t		(*Free)( void *buf );
 	qboolean	(*bIsFromZone)( const void *buf, memtag_t eTag);	// see qcommon/tags.h for choices
 
 /*

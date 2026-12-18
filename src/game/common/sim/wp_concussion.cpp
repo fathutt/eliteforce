@@ -207,8 +207,7 @@ static void WP_FireConcussionAlt( gentity_t *ent )
 				else
 				{
 					 // we only make this mark on things that can't break or move
-					tent = G_TempEntity( tr.endpos, EV_CONC_ALT_MISS );
-					tent->svFlags |= SVF_BROADCAST;
+					tent = G_TempEntity( tr.endpos, EV_CONC_ALT_MISS, qtrue );
 					VectorCopy( tr.plane.normal, tent->pos1 );
 					break; // hit solid, but doesn't take damage, so stop the shot...we _could_ allow it to shoot through walls, might be cool?
 				}
@@ -225,8 +224,7 @@ static void WP_FireConcussionAlt( gentity_t *ent )
 		hitDodged = qfalse;
 	}
 	//just draw one beam all the way to the end
-	tent = G_TempEntity( tr.endpos, EV_CONC_ALT_SHOT );
-	tent->svFlags |= SVF_BROADCAST;
+	tent = G_TempEntity( tr.endpos, EV_CONC_ALT_SHOT, qtrue );
 	VectorCopy( muzzle, tent->s.origin2 );
 
 	// now go along the trail and make sight events

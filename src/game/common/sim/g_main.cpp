@@ -2355,12 +2355,12 @@ these. It is a qcommon header, so it does not any more: the gamecode supplies
 them and the engine build uses Z_Malloc directly.
 ============
 */
-void *Zone_GameMalloc( int iSize, memtag_t eTag, qboolean bZeroit )
+void *Zone_GameMalloc( int64_t iSize, memtag_t eTag, qboolean bZeroit )
 {
 	return gi.Malloc( iSize, eTag, bZeroit );
 }
 
-int Zone_GameFree( void *pvAddress )
+int64_t Zone_GameFree( void *pvAddress )
 {
 	return gi.Free( pvAddress );
 }

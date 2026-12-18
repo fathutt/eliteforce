@@ -55,6 +55,10 @@ void thermalDetonatorExplode( gentity_t *ent )
 		ent->count = 1;
 		ent->nextthink = level.time + DF3_MsToUs( 800 );
 		ent->svFlags |= SVF_BROADCAST;//so everyone hears/sees the explosion?
+		if ( ent->linked )
+		{
+			gi.linkentity( ent );
+		}
 	}
 	else
 	{

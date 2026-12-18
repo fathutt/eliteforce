@@ -696,6 +696,10 @@ void G_PortalifyEntities(gentity_t *ent)
 			if (tr.fraction == 1.0 || (tr.entityNum == scan->s.number && tr.entityNum != ENTITYNUM_NONE && tr.entityNum != ENTITYNUM_WORLD))
 			{
 				scan->s.isPortalEnt = qtrue; //he's flagged now
+				if ( scan->linked )
+				{
+					gi.linkentity( scan );
+				}
 			}
 		}
 
@@ -1125,6 +1129,10 @@ void misc_dlight_use_old ( gentity_t *ent, gentity_t *other, gentity_t *activato
 
 			ent->s.eType = ET_GENERAL;
 			ent->svFlags &= ~SVF_BROADCAST;
+			if ( ent->linked )
+			{
+				gi.linkentity( ent );
+			}
 		}
 	}
 	else
@@ -1149,6 +1157,10 @@ void misc_dlight_use_old ( gentity_t *ent, gentity_t *other, gentity_t *activato
 
 		ent->s.eType = ET_THINKER;
 		ent->svFlags |= SVF_BROADCAST;// Broadcast to all clients
+		if ( ent->linked )
+		{
+			gi.linkentity( ent );
+		}
 	}
 }
 

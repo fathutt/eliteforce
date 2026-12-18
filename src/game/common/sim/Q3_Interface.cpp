@@ -5941,6 +5941,10 @@ void Q3_SetBroadcast( int entID, qboolean broadcast )
 	{
 		ent->svFlags &= ~SVF_BROADCAST;
 	}
+	if ( ent->linked )
+	{
+		gi.linkentity( ent );
+	}
 }
 
 /*

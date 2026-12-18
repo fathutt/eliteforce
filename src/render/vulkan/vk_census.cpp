@@ -16,6 +16,8 @@ Foundation.
 
 #ifdef USE_VK_CENSUS
 
+#include <mutex>
+
 #define VK_CENSUS_MAX 32768
 
 typedef struct {
@@ -30,11 +32,13 @@ static uint32_t			s_count;
 static uint32_t			s_serial;
 static qboolean			s_overflowed;
 static qboolean			s_active;
+static std::mutex		s_censusMutex;
 
-// Nothing here is thread safe and nothing here needs to be: every call comes
-// from the render thread, and the renderer has one.
+// SHD-17: Guarded by s_censusMutex because load-time PSO prewarming invokes
+// vkCreateGraphicsPipelines concurrently from df3Jobs worker threads.
 void vk_census_add( const char *kind, uint64_t handle, uint64_t site )
 {
+	std::lock_guard<std::mutex> lock( s_censusMutex );
 	if ( !s_active || handle == 0 ) {
 		return;
 	}
@@ -61,6 +65,7 @@ void vk_census_remove( const char *kind, uint64_t handle )
 {
 	uint32_t i;
 
+	std::lock_guard<std::mutex> lock( s_censusMutex );
 	if ( !s_active || handle == 0 ) {
 		return;
 	}
@@ -93,6 +98,7 @@ void vk_census_report( void )
 	uint32_t i, j;
 	char     where[512];
 
+	std::lock_guard<std::mutex> lock( s_censusMutex );
 	if ( !s_active ) {
 		return;
 	}

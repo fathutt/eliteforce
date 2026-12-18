@@ -11,6 +11,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #pragma once
 
 #include <cstdint>
+#include <unordered_map>
+#include <vector>
 
 namespace df3::vk_pipe
 {
@@ -180,6 +182,66 @@ inline bool ShouldFlushWorldPipelines( uint32_t pipelinesCount, uint32_t maxPipe
 		return true;
 	}
 	return pipelinesCount >= ( maxPipelines * kWorldPipelineFlushThresholdNum ) / kWorldPipelineFlushThresholdDen;
+}
+
+// SHD-17: Deduplicate a list of missing logical pipelines into unique static
+// PSO compile jobs so parallel load-time prewarming compiles each unique PSO
+// once and fans the resulting VkPipeline out to all aliasing logical indices.
+struct PrewarmCandidate
+{
+	uint32_t defIndex = 0;
+	Key      psoKey;
+};
+
+struct PrewarmJobSpec
+{
+	uint32_t defIndex = 0; // lowest logical owner index for cache lifetime tracking
+	Key      psoKey;
+};
+
+struct PrewarmAlias
+{
+	uint32_t defIndex = 0;
+	uint32_t jobIndex = 0;
+};
+
+struct PrewarmBatch
+{
+	std::vector<PrewarmJobSpec> jobs;
+	std::vector<PrewarmAlias>   aliases;
+};
+
+inline PrewarmBatch PlanPrewarmBatch( const std::vector<PrewarmCandidate> &candidates )
+{
+	struct KeyHash
+	{
+		size_t operator()( const Key &k ) const noexcept
+		{
+			return static_cast<size_t>( k.Hash() );
+		}
+	};
+
+	PrewarmBatch batch;
+	batch.aliases.reserve( candidates.size() );
+	std::unordered_map<Key, uint32_t, KeyHash> seen;
+	seen.reserve( candidates.size() );
+
+	for ( const PrewarmCandidate &c : candidates ) {
+		auto it = seen.find( c.psoKey );
+		if ( it == seen.end() ) {
+			const uint32_t jobIdx = static_cast<uint32_t>( batch.jobs.size() );
+			seen.emplace( c.psoKey, jobIdx );
+			batch.jobs.push_back( PrewarmJobSpec{ c.defIndex, c.psoKey } );
+			batch.aliases.push_back( PrewarmAlias{ c.defIndex, jobIdx } );
+		} else {
+			const uint32_t jobIdx = it->second;
+			if ( c.defIndex < batch.jobs[jobIdx].defIndex ) {
+				batch.jobs[jobIdx].defIndex = c.defIndex;
+			}
+			batch.aliases.push_back( PrewarmAlias{ c.defIndex, jobIdx } );
+		}
+	}
+	return batch;
 }
 
 } // namespace df3::vk_pipe

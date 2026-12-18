@@ -102,6 +102,10 @@ void fx_runner_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 	if (self->s.isPortalEnt)
 	{ //rww - mark it as broadcast upon first use if it's within the area of a skyportal
 		self->svFlags |= SVF_BROADCAST;
+		if ( self->linked )
+		{
+			gi.linkentity( self );
+		}
 	}
 
 	if ( self->spawnflags & 2 ) // ONESHOT

@@ -41,6 +41,16 @@ qboolean CM_BoxAreaClusters( const vec3_t mins, const vec3_t maxs, cmBoxVis_t *o
 	return CM_DfwBoxAreaClusters( cmg, mins, maxs, out );
 }
 
+void CM_VisibleBounds( int area, int cluster, cmVisBounds_t *out )
+{
+#ifndef BSPC
+	const qboolean noAreas = ( cm_noAreas && cm_noAreas->integer ) ? qtrue : qfalse;
+#else
+	const qboolean noAreas = qfalse;
+#endif
+	CM_DfwVisibleBounds( cmg, area, cluster, noAreas, out );
+}
+
 int CM_PointContents( const vec3_t p, clipHandle_t model )
 {
 	if ( !cmg.loaded )

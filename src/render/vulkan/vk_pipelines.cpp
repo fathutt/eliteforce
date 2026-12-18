@@ -23,6 +23,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_pipeline_key.h"
+#include "core/jobs.h"
+
+#include <vector>
 
 static_assert( GLS_SRCBLEND_BITS == df3::vk_pipe::kGlsSrcBlendBits, "GLS_SRCBLEND_BITS mismatch" );
 static_assert( GLS_SRCBLEND_ONE == df3::vk_pipe::kGlsSrcBlendOne, "GLS_SRCBLEND_ONE mismatch" );
@@ -74,19 +77,67 @@ static VkPipelineLayout vk_pipeline_layout_for_def( const Vk_Pipeline_Def *def )
 #define INIT_SPEC_ENTRY_FRAG( index, member ) \
     ALLOC_SPEC_ENTRY( frag_spec_entries, index, struct FragSpecData, frag_spec_data, member )
 
+// SHD-17: Stack-local vertex input builder (replaces file-scope static arrays
+// so graphics pipeline compilation is re-entrant and thread-safe for df3Jobs).
+struct VkVertexInputBuilder {
 #ifdef USE_VK_PBR
-static VkVertexInputBindingDescription bindings[14];
-static VkVertexInputAttributeDescription attribs[9];
+    VkVertexInputBindingDescription   bindings[14];
+    VkVertexInputAttributeDescription attribs[9];
 #else
-static VkVertexInputBindingDescription bindings[10];
-static VkVertexInputAttributeDescription attribs[8];
+    VkVertexInputBindingDescription   bindings[10];
+    VkVertexInputAttributeDescription attribs[8];
 #endif
-static uint32_t num_binds;
-static uint32_t num_attrs;
+    uint32_t num_binds = 0;
+    uint32_t num_attrs = 0;
 #ifdef USE_VBO
-static qboolean is_ghoul2_vbo;
-static qboolean is_mdv_vbo;
+    qboolean is_ghoul2_vbo = qfalse;
+    qboolean is_mdv_vbo = qfalse;
 #endif
+
+    uint32_t bind_stride( uint32_t in ) const noexcept {
+#ifdef USE_VBO
+        if ( is_ghoul2_vbo )
+            return static_cast<uint32_t>( get_mdxm_stride() );
+        else if ( is_mdv_vbo )
+            return static_cast<uint32_t>( get_mdv_stride() );
+#endif
+        return in;
+    }
+
+    void push_bind_instance( uint32_t binding, uint32_t stride ) noexcept {
+#ifdef USE_VBO
+        if ( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
+            return;
+#endif
+        bindings[num_binds].binding = binding;
+        bindings[num_binds].stride = bind_stride( stride );
+        bindings[num_binds].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        num_binds++;
+    }
+
+    void push_bind( uint32_t binding, uint32_t stride ) noexcept {
+#ifdef USE_VBO
+        if ( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
+            return;
+#endif
+        bindings[num_binds].binding = binding;
+        bindings[num_binds].stride = bind_stride( stride );
+        bindings[num_binds].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+        num_binds++;
+    }
+
+    void push_attr( uint32_t location, uint32_t binding, VkFormat format ) noexcept {
+#ifdef USE_VBO
+        if ( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
+            return;
+#endif
+        attribs[num_attrs].location = location;
+        attribs[num_attrs].binding = binding;
+        attribs[num_attrs].format = format;
+        attribs[num_attrs].offset = 0;
+        num_attrs++;
+    }
+};
 
 static void vk_push_layout_binding( VkDescriptorSetLayoutBinding *bind, VkDescriptorType type,
     uint32_t binding,VkShaderStageFlags flags ) 
@@ -291,19 +342,16 @@ void vk_create_pipeline_layout( void )
     desc.pSetLayouts = set_layouts;
     // Two floats: one for the tone curve's exposure, and the shadow map debug
     // view's near and far planes sharing the same bytes.
-    {
-        static VkPushConstantRange post_range;
+    VkPushConstantRange post_range;
+    post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    post_range.offset = 0;
+    // 128 bytes (Vulkan guaranteed maxPushConstantsSize floor) so post-passes
+    // (underwater LiquidParams 64B, motion-blur matrix 80B, godrays, tonemap)
+    // share one layout without per-pass UBO churn.
+    post_range.size = 128;
 
-        post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-        post_range.offset = 0;
-        // 128 bytes (Vulkan guaranteed maxPushConstantsSize floor) so post-passes
-        // (underwater LiquidParams 64B, motion-blur matrix 80B, godrays, tonemap)
-        // share one layout without per-pass UBO churn.
-        post_range.size = 128;
-
-        desc.pushConstantRangeCount = 1;
-        desc.pPushConstantRanges = &post_range;
-    }
+    desc.pushConstantRangeCount = 1;
+    desc.pPushConstantRanges = &post_range;
     VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_post_process));
 
     desc.setLayoutCount = VK_NUM_BLUR_PASSES;
@@ -334,61 +382,17 @@ void vk_create_pipeline_layout( void )
 
 }
 
-static uint32_t vk_bind_stride( uint32_t in ) 
-{
-    if ( is_ghoul2_vbo )
-        return get_mdxm_stride();
-
-    else if ( is_mdv_vbo )
-        return get_mdv_stride();
-
-    return in;
-}
-
-static void vk_push_bind_instance(uint32_t binding, uint32_t stride)
-{
-#ifdef USE_VBO
-    if ((is_ghoul2_vbo || is_mdv_vbo) && (binding == 1 || binding == 6 || binding == 7))
-        return; // skip in_color bindings
-#endif
-    bindings[num_binds].binding = binding;
-    bindings[num_binds].stride = vk_bind_stride(stride);
-    bindings[num_binds].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
-    num_binds++;
-}
-
-static void vk_push_bind( uint32_t binding, uint32_t stride )
-{
-    if( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
-        return; // skip in_color bindings
-
-    bindings[num_binds].binding = binding;
-    bindings[num_binds].stride = vk_bind_stride( stride );
-    bindings[num_binds].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    num_binds++;
-}
-
-static void vk_push_attr( uint32_t location, uint32_t binding, VkFormat format )
-{
-    if( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
-        return; // skip in_color bindings
-
-    attribs[num_attrs].location = location;
-    attribs[num_attrs].binding = binding;
-    attribs[num_attrs].format = format;
-    attribs[num_attrs].offset = 0;
-    num_attrs++;
-}
-
 // Applications specify vertex input attribute and vertex input binding
-// descriptions as part of graphics pipeline creation	
+// descriptions as part of graphics pipeline creation
 // A vertex binding describes at which rate to load data
 // from memory throughout the vertices
-static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def ) {
-    num_binds = num_attrs = 0; // reset
+static bool vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def, VkVertexInputBuilder *vi, const char **outErr ) noexcept {
+    vi->num_binds = vi->num_attrs = 0; // reset
 
-    is_ghoul2_vbo = def->vbo_ghoul2;
-    is_mdv_vbo = def->vbo_mdv;
+#ifdef USE_VBO
+    vi->is_ghoul2_vbo = def->vbo_ghoul2;
+    vi->is_mdv_vbo = def->vbo_mdv;
+#endif
 
 #ifdef USE_VBO_SS
     if ( def->surface_sprite_flags )
@@ -396,54 +400,54 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
         // THE QUAD MESH IS NOT READ.
 
         // instance
-        const size_t stride = sizeof( sprite_t );
-        vk_push_bind_instance( 1, stride );                         // xyz array
-        vk_push_bind_instance( 2, stride );                         // normal
-        vk_push_bind_instance( 3, stride );                         // color
-        vk_push_bind_instance( 4, stride );                         // width height
-        vk_push_bind_instance( 5, stride );                         // skew
-        vk_push_attr( 1, 1, VK_FORMAT_R32G32B32A32_SFLOAT );
-        vk_push_attr( 2, 2, VK_FORMAT_R32G32B32_SFLOAT );
-        vk_push_attr( 3, 3, VK_FORMAT_R8G8B8A8_UNORM );
-        vk_push_attr( 4, 4, VK_FORMAT_R32G32_SFLOAT );
-        vk_push_attr( 5, 5, VK_FORMAT_R32G32_SFLOAT );
-        return;
+        const uint32_t stride = static_cast<uint32_t>( sizeof( sprite_t ) );
+        vi->push_bind_instance( 1, stride );                         // xyz array
+        vi->push_bind_instance( 2, stride );                         // normal
+        vi->push_bind_instance( 3, stride );                         // color
+        vi->push_bind_instance( 4, stride );                         // width height
+        vi->push_bind_instance( 5, stride );                         // skew
+        vi->push_attr( 1, 1, VK_FORMAT_R32G32B32A32_SFLOAT );
+        vi->push_attr( 2, 2, VK_FORMAT_R32G32B32A32_SFLOAT );
+        vi->push_attr( 3, 3, VK_FORMAT_R8G8B8A8_UNORM );
+        vi->push_attr( 4, 4, VK_FORMAT_R32G32_SFLOAT );
+        vi->push_attr( 5, 5, VK_FORMAT_R32G32_SFLOAT );
+        return true;
     }
 #endif
     switch ( def->shader_type ) {
         case TYPE_FOG_ONLY:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
         case TYPE_COLOR_WHITE:
         case TYPE_COLOR_GREEN:
         case TYPE_COLOR_RED:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
         case TYPE_REFRACTION:
         case TYPE_LIQUID:
         case TYPE_FLARE:
         case TYPE_SABER:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// normals
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-			vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_bind( 1, sizeof( color4ub_t ) );				// color array
+            vi->push_bind( 2, sizeof( vec2_t ) );					// st0 array
+            vi->push_bind( 5, sizeof( vec4_t ) );					// normals
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
+            vi->push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
         // Position and a direction. No colour and no texture coordinates: the
         // cube is sampled by the direction, and the sky has no vertex colour.
         case TYPE_SKYCUBE:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 5, sizeof( vec4_t ) );					// direction, in the normal slot
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_bind( 5, sizeof( vec4_t ) );					// direction, in the normal slot
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
             break;
 
         case TYPE_SKY_FULLSCREEN:
@@ -453,34 +457,34 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             break;
 
         case TYPE_SINGLE_TEXTURE_IDENTITY:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_bind( 2, sizeof( vec2_t ) );					// st0 array
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
             break;
 
         case TYPE_SINGLE_TEXTURE:
         case TYPE_SINGLE_TEXTURE_DF:
         case TYPE_SINGLE_TEXTURE_MSDF:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_bind( 1, sizeof( color4ub_t ) );				// color array
+            vi->push_bind( 2, sizeof( vec2_t ) );					// st0 array
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
+            vi->push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
             break;
 
         case TYPE_MULTI_TEXTURE_MUL2:
         case TYPE_MULTI_TEXTURE_ADD2_IDENTITY:
         case TYPE_MULTI_TEXTURE_ADD2:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_bind( 1, sizeof( color4ub_t ) );				// color array
+            vi->push_bind( 2, sizeof( vec2_t ) );					// st0 array
+            vi->push_bind( 3, sizeof( vec2_t ) );					// st1 array
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
+            vi->push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
             break;
 
         case TYPE_BLEND2_ADD:
@@ -490,33 +494,33 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
         case TYPE_BLEND2_MIX_ALPHA:
         case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA:
         case TYPE_BLEND2_DST_COLOR_SRC_ALPHA:
-            vk_push_bind( 0, sizeof( vec4_t ) );					// xyz array
-            vk_push_bind( 1, sizeof( color4ub_t ) );				// color0 array
-            vk_push_bind( 2, sizeof( vec2_t ) );					// st0 array
-            vk_push_bind( 3, sizeof( vec2_t ) );					// st1 array
-            vk_push_bind( 6, sizeof( color4ub_t ) );				// color1 array
-            vk_push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
-            vk_push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
-            vk_push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
-            vk_push_attr( 6, 6, VK_FORMAT_R8G8B8A8_UNORM );
+            vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
+            vi->push_bind( 1, sizeof( color4ub_t ) );				// color0 array
+            vi->push_bind( 2, sizeof( vec2_t ) );					// st0 array
+            vi->push_bind( 3, sizeof( vec2_t ) );					// st1 array
+            vi->push_bind( 6, sizeof( color4ub_t ) );				// color1 array
+            vi->push_attr( 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_attr( 1, 1, VK_FORMAT_R8G8B8A8_UNORM );
+            vi->push_attr( 2, 2, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_attr( 3, 3, VK_FORMAT_R32G32_SFLOAT );
+            vi->push_attr( 6, 6, VK_FORMAT_R8G8B8A8_UNORM );
             break;
 
         default:
-            Com_Error(ERR_DROP, "%s: invalid shader type - %i", __func__, def->shader_type);
-            break;
+            if ( outErr ) *outErr = "vk_push_vertex_input_binding_attribute: invalid shader type";
+            return false;
     }
 
- #ifdef USE_VK_PBR 
+ #ifdef USE_VK_PBR
     if ( def->vk_light_flags )
     {
-        vk_push_bind( 8, sizeof(vec4_t) );                          // qtangent
-        vk_push_attr( 8, 8, VK_FORMAT_R32G32B32A32_SFLOAT );
+        vi->push_bind( 8, sizeof(vec4_t) );                          // qtangent
+        vi->push_attr( 8, 8, VK_FORMAT_R32G32B32A32_SFLOAT );
 
         if ( !(def->vk_light_flags & LIGHTDEF_USE_LIGHT_VECTOR) )
         {
-            vk_push_bind( 9, sizeof(vec4_t) );                      // lightdir
-            vk_push_attr( 9, 9, VK_FORMAT_R32G32B32A32_SFLOAT );
+            vi->push_bind( 9, sizeof(vec4_t) );                      // lightdir
+            vi->push_attr( 9, 9, VK_FORMAT_R32G32B32A32_SFLOAT );
         }
     }
 #endif
@@ -532,27 +536,28 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             case TYPE_FOG_ONLY:
                 break;
             default:
-                if ( def->vk_light_flags || def->vbo_ghoul2 || def->vbo_mdv ) 
+                if ( def->vk_light_flags || def->vbo_ghoul2 || def->vbo_mdv )
                 {
-                    vk_push_bind( 5, sizeof( vec4_t ) );    // normals
-                    vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-                } 
+                    vi->push_bind( 5, sizeof( vec4_t ) );    // normals
+                    vi->push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
+                }
                 break;
         }
 
-        if ( def->vbo_ghoul2 ) 
+        if ( def->vbo_ghoul2 )
         {
-            vk_push_bind( 10, sizeof( vec4_t ) );		// bone indexes
-            vk_push_attr( 10, 10, VK_FORMAT_R8G8B8A8_UINT );
+            vi->push_bind( 10, sizeof( vec4_t ) );		// bone indexes
+            vi->push_attr( 10, 10, VK_FORMAT_R8G8B8A8_UINT );
 
-            vk_push_bind( 11, sizeof( vec4_t ) );		// bone weights
-            vk_push_attr( 11, 11, VK_FORMAT_R8G8B8A8_UNORM );
+            vi->push_bind( 11, sizeof( vec4_t ) );		// bone weights
+            vi->push_attr( 11, 11, VK_FORMAT_R8G8B8A8_UNORM );
         }
     }
+    return true;
 }
 
-static void vk_set_pipeline_color_blend_attachment_factor( const Vk_Pipeline_Def *def, 
-    VkPipelineColorBlendAttachmentState *attachment_blend_state ) 
+static bool vk_set_pipeline_color_blend_attachment_factor( const Vk_Pipeline_Def *def,
+    VkPipelineColorBlendAttachmentState *attachment_blend_state, const char **outErr ) noexcept
 {
     // source
     switch (def->state_bits & GLS_SRCBLEND_BITS)
@@ -585,7 +590,6 @@ static void vk_set_pipeline_color_blend_attachment_factor( const Vk_Pipeline_Def
             attachment_blend_state->srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
             break;
         default:
-            vk_debug("create_pipeline: invalid src blend state bits\n");
             break;
     }
 
@@ -617,12 +621,13 @@ static void vk_set_pipeline_color_blend_attachment_factor( const Vk_Pipeline_Def
             attachment_blend_state->dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
             break;
         default:
-            Com_Error(ERR_DROP, "create_pipeline: invalid dst blend state bits\n");
-            break;
+            if ( outErr ) *outErr = "create_pipeline: invalid dst blend state bits";
+            return false;
     }
+    return true;
 }
 
-static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShaderStageFlagBits stage, VkShaderModule shader_module, const char *entry ) {
+static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShaderStageFlagBits stage, VkShaderModule shader_module, const char *entry ) noexcept {
     desc->sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     desc->pNext = nullptr;
     desc->flags = 0;
@@ -633,8 +638,8 @@ static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShad
 }
 
 // fill_rasterization_state
-static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
-    VkPipelineRasterizationStateCreateInfo *rasterization_state_out )
+static bool fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
+    VkPipelineRasterizationStateCreateInfo *rasterization_state_out, const char **outErr ) noexcept
 {
     VkPipelineRasterizationStateCreateInfo &rasterization_state = *rasterization_state_out;
 
@@ -667,8 +672,8 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
             rasterization_state.cullMode = (def->mirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT);
             break;
         default:
-            Com_Error(ERR_DROP, "create_pipeline: invalid face culling mode %i\n", def->face_culling);
-            break;
+            if ( outErr ) *outErr = "create_pipeline: invalid face culling mode";
+            return false;
     }
 
     // how fragments are generated for geometry.
@@ -692,7 +697,7 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
         rasterization_state.depthBiasConstantFactor = 0.0f; // dynamic depth bias state
         rasterization_state.depthBiasSlopeFactor = 0.0f; // dynamic depth bias state
     }
-    
+    return true;
 }
 
 /*
@@ -782,9 +787,9 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
 }
 
 // fill_blend_state
-static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
+static bool fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
     VkBool32 depthWriteEnable, VkPipelineColorBlendAttachmentState *attachment_blend_state_out,
-    VkPipelineColorBlendStateCreateInfo *blend_state_out, int32_t *discard_mode )
+    VkPipelineColorBlendStateCreateInfo *blend_state_out, int32_t *discard_mode, const char **outErr ) noexcept
 {
     VkPipelineColorBlendAttachmentState &attachment_blend_state = *attachment_blend_state_out;
     VkPipelineColorBlendStateCreateInfo &blend_state = *blend_state_out;
@@ -807,7 +812,9 @@ static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPas
     if ( attachment_blend_state.blendEnable )
     {
         // set color blend factor.
-        vk_set_pipeline_color_blend_attachment_factor(def, &attachment_blend_state);
+        if ( !vk_set_pipeline_color_blend_attachment_factor( def, &attachment_blend_state, outErr ) ) {
+            return false;
+        }
 
         attachment_blend_state.srcAlphaBlendFactor = attachment_blend_state.srcColorBlendFactor;
         attachment_blend_state.dstAlphaBlendFactor = attachment_blend_state.dstColorBlendFactor;
@@ -846,12 +853,20 @@ static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPas
     blend_state.blendConstants[1] = 0.0f;
     blend_state.blendConstants[2] = 0.0f;
     blend_state.blendConstants[3] = 0.0f;
-
+    return true;
 }
 
-VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex, uint32_t def_index )
+// SHD-17: Pure, thread-safe, noexcept pipeline compiler usable from both main
+// thread and df3Jobs load-time prewarm workers. Never touches file-scope mutable
+// state, va(), Com_Error(), or VK_SET_OBJECT_NAME().
+static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
+    VkPipeline *outPipeline, VkResult *outResult, const char **outErr ) noexcept
 {
-    VkPipeline  pipeline;
+    if ( outPipeline ) *outPipeline = VK_NULL_HANDLE;
+    if ( outResult )   *outResult = VK_SUCCESS;
+    if ( outErr )      *outErr = nullptr;
+
+    VkPipeline  pipeline = VK_NULL_HANDLE;
     VkShaderModule *vs_module = nullptr;
     VkShaderModule *fs_module = nullptr;
     VkPipelineShaderStageCreateInfo shader_stages[2];
@@ -1058,8 +1073,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             break;
 
         default:
-            Com_Error(ERR_DROP, "create_pipeline: unknown shader type %i\n", def->shader_type);
-            return nullptr;
+            if ( outErr ) *outErr = "create_pipeline: unknown shader type";
+            return false;
     }
 
 #ifdef USE_VBO_SS
@@ -1095,8 +1110,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
                 break;
         }
     }
-
-    vk_debug( "shader used: %s  fog: %s\n", vk_shadertype_string( def->shader_type ), ( def->fog_stage ? "on" : "off" ) );
 
     set_shader_stage_desc( shader_stages + 0, VK_SHADER_STAGE_VERTEX_BIT, *vs_module, "main" );
     set_shader_stage_desc( shader_stages + 1, VK_SHADER_STAGE_FRAGMENT_BIT, *fs_module, "main" );
@@ -1306,15 +1319,18 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     shader_stages[1].pSpecializationInfo = &frag_spec_info;     
 
     // vertex input state (binding and attributes)
-    vk_push_vertex_input_binding_attribute( def );
+    VkVertexInputBuilder vi;
+    if ( !vk_push_vertex_input_binding_attribute( def, &vi, outErr ) ) {
+        return false;
+    }
 
     vertex_input_state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertex_input_state.pNext = nullptr;
     vertex_input_state.flags = 0;
-    vertex_input_state.pVertexBindingDescriptions = bindings;
-    vertex_input_state.pVertexAttributeDescriptions = attribs;
-    vertex_input_state.vertexBindingDescriptionCount = num_binds;
-    vertex_input_state.vertexAttributeDescriptionCount = num_attrs;
+    vertex_input_state.pVertexBindingDescriptions = vi.bindings;
+    vertex_input_state.pVertexAttributeDescriptions = vi.attribs;
+    vertex_input_state.vertexBindingDescriptionCount = vi.num_binds;
+    vertex_input_state.vertexAttributeDescriptionCount = vi.num_attrs;
 
     // primitive assembly.
     input_assembly_state.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -1338,11 +1354,15 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     viewport_state.scissorCount = 1;
     viewport_state.pScissors = nullptr; // dynamic scissor state
 
-    fill_rasterization_state( def, renderPassIndex, &rasterization_state );
+    if ( !fill_rasterization_state( def, renderPassIndex, &rasterization_state, outErr ) ) {
+        return false;
+    }
     fill_multisample_state( renderPassIndex, alphaToCoverage, &multisample_state );
     fill_depth_stencil_state( def, &depth_stencil_state );
-    fill_blend_state( def, renderPassIndex, depth_stencil_state.depthWriteEnable,
-        &attachment_blend_state, &blend_state, &frag_spec_data.discard_mode );
+    if ( !fill_blend_state( def, renderPassIndex, depth_stencil_state.depthWriteEnable,
+        &attachment_blend_state, &blend_state, &frag_spec_data.discard_mode, outErr ) ) {
+        return false;
+    }
 
     // dynamic state
     dynamic_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
@@ -1414,8 +1434,26 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     create_info.basePipelineHandle = VK_NULL_HANDLE;
     create_info.basePipelineIndex = -1;
 
-    VK_CHECK( vkCreateGraphicsPipelines( vk.device, vk.pipelineCache, 1, &create_info, nullptr, &pipeline ) );
-    VK_SET_OBJECT_NAME( pipeline, va( "pipeline def#%i, pass#%i", def_index, renderPassIndex ), VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
+    const VkResult res = vkCreateGraphicsPipelines( vk.device, vk.pipelineCache, 1, &create_info, nullptr, &pipeline );
+    if ( outResult )   *outResult = res;
+    if ( outPipeline ) *outPipeline = pipeline;
+    return ( res == VK_SUCCESS );
+}
+
+VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex, uint32_t def_index )
+{
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    VkResult res = VK_SUCCESS;
+    const char *err = nullptr;
+    vk_compile_pipeline_raw( def, renderPassIndex, &pipeline, &res, &err );
+    if ( err ) {
+        Com_Error( ERR_DROP, "%s (shader_type=%i, face_culling=%i)", err, def->shader_type, def->face_culling );
+        return VK_NULL_HANDLE;
+    }
+    VK_CHECK( res );
+    char nameBuf[64];
+    Com_sprintf( nameBuf, sizeof( nameBuf ), "pipeline def#%u, pass#%i", def_index, (int)renderPassIndex );
+    VK_SET_OBJECT_NAME( pipeline, nameBuf, VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
     vk.pipeline_create_count++;
 
     return pipeline;
@@ -2237,8 +2275,18 @@ static int		vk_pipeGenInitCount;
 static int64_t	vk_pipeWorstFrameNs;
 static uint32_t	vk_pipeWorstIndex;
 
+static qboolean vk_defer_pipeline_compile = qfalse;
+
+void vk_set_pipeline_defer( qboolean defer )
+{
+	vk_defer_pipeline_compile = defer;
+}
+
 qboolean vk_pipeline_eager( void )
 {
+	if ( vk_defer_pipeline_compile ) {
+		return qfalse;
+	}
 	if ( r_lazyPipelines != nullptr && r_lazyPipelines->integer ) {
 		return qfalse;
 	}
@@ -2330,6 +2378,7 @@ static void vk_pso_cache_destroy_all( void ) {
         s_psoCache[i] = PsoCacheEntry{};
     }
     s_psoUniqueCount = 0;
+    vk_defer_pipeline_compile = qfalse;
 }
 
 static void vk_pso_cache_destroy_from( uint32_t base ) {
@@ -2409,6 +2458,115 @@ VkPipeline vk_gen_pipeline( uint32_t index ) {
     else {
         return VK_NULL_HANDLE;
     }
+}
+
+// SHD-17: Parallel load-time PSO prewarming across all registered logical
+// pipelines for RENDER_PASS_MAIN using df3Jobs + shared vk.pipelineCache.
+void vk_prewarm_pipelines( void )
+{
+	vk_defer_pipeline_compile = qfalse;
+
+	if ( vk.device == VK_NULL_HANDLE || !vk_pipeline_eager() ) {
+		return;
+	}
+
+	const renderPass_t pass = RENDER_PASS_MAIN;
+	const bool msaa = ( vkSamples != VK_SAMPLE_COUNT_1_BIT );
+
+	std::vector<df3::vk_pipe::PrewarmCandidate> candidates;
+	candidates.reserve( vk.pipelines_count );
+	for ( uint32_t i = 0; i < vk.pipelines_count; ++i ) {
+		VK_Pipeline_t *p = &vk.pipelines[i];
+		if ( p->handle[pass] != VK_NULL_HANDLE ) {
+			continue;
+		}
+		const df3::vk_pipe::Key psoKey = df3::vk_pipe::PackPsoKey(
+			vk_def_to_key_fields( &p->def ),
+			static_cast<uint32_t>( pass ), msaa );
+
+		VkPipeline cached = vk_pso_cache_find( psoKey, i );
+		if ( cached != VK_NULL_HANDLE ) {
+			p->handle[pass] = cached;
+			s_psoReuseHits++;
+			continue;
+		}
+		candidates.push_back( df3::vk_pipe::PrewarmCandidate{ i, psoKey } );
+	}
+
+	if ( candidates.empty() ) {
+		return;
+	}
+
+	const df3::vk_pipe::PrewarmBatch batch = df3::vk_pipe::PlanPrewarmBatch( candidates );
+	const uint32_t jobCount = static_cast<uint32_t>( batch.jobs.size() );
+
+	struct PrewarmWorkItem {
+		Vk_Pipeline_Def		def;
+		uint32_t			ownerIndex;
+		df3::vk_pipe::Key	psoKey;
+		VkPipeline			handle;
+		VkResult			result;
+		const char			*err;
+	};
+
+	std::vector<PrewarmWorkItem> work( jobCount );
+	for ( uint32_t j = 0; j < jobCount; ++j ) {
+		const uint32_t idx = batch.jobs[j].defIndex;
+		work[j].def = vk.pipelines[idx].def;
+		work[j].ownerIndex = idx;
+		work[j].psoKey = batch.jobs[j].psoKey;
+		work[j].handle = VK_NULL_HANDLE;
+		work[j].result = VK_SUCCESS;
+		work[j].err = nullptr;
+	}
+
+	const int64_t began = Sys_Nanoseconds();
+	if ( jobCount >= 2 && df3Jobs::WorkerCount() > 0 ) {
+		df3Jobs::Counter counter;
+		df3Jobs::Dispatch(
+			[]( void *user, unsigned idx ) noexcept {
+				auto *items = static_cast<PrewarmWorkItem *>( user );
+				PrewarmWorkItem &item = items[idx];
+				vk_compile_pipeline_raw( &item.def, RENDER_PASS_MAIN, &item.handle, &item.result, &item.err );
+			},
+			work.data(),
+			jobCount,
+			1,
+			&counter );
+		df3Jobs::Wait( &counter );
+	} else {
+		for ( uint32_t j = 0; j < jobCount; ++j ) {
+			PrewarmWorkItem &item = work[j];
+			vk_compile_pipeline_raw( &item.def, RENDER_PASS_MAIN, &item.handle, &item.result, &item.err );
+		}
+	}
+	const int64_t took = Sys_Nanoseconds() - began;
+
+	for ( uint32_t j = 0; j < jobCount; ++j ) {
+		PrewarmWorkItem &item = work[j];
+		if ( item.err ) {
+			Com_Error( ERR_DROP, "%s (shader_type=%i, face_culling=%i)",
+				item.err, item.def.shader_type, item.def.face_culling );
+			return;
+		}
+		VK_CHECK( item.result );
+		char nameBuf[64];
+		Com_sprintf( nameBuf, sizeof( nameBuf ), "pipeline def#%u, pass#%i", item.ownerIndex, (int)pass );
+		VK_SET_OBJECT_NAME( item.handle, nameBuf, VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
+		vk.pipeline_create_count++;
+		vk_pso_cache_insert( item.psoKey, item.handle, item.ownerIndex );
+	}
+
+	for ( const df3::vk_pipe::PrewarmAlias &a : batch.aliases ) {
+		const PrewarmWorkItem &item = work[a.jobIndex];
+		vk.pipelines[a.defIndex].handle[pass] = item.handle;
+		if ( a.defIndex != item.ownerIndex ) {
+			s_psoReuseHits++;
+		}
+	}
+
+	vk_pipeGenLoadNs += took;
+	vk_pipeGenLoadCount += static_cast<int>( jobCount );
 }
 
 // WHAT LOOKING A PIPELINE UP COSTS, AND WHAT CREATING ONE COSTS - LOAD-05.

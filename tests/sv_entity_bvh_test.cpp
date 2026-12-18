@@ -227,10 +227,54 @@ static void TestSorted3DVerticalBalance()
 	EXPECT( hits.size() == 1 && hits[0] == 512, "inclusive touching boundary must match entity 512" );
 }
 
+static void TestQueryFilteredAndForEachLeaf()
+{
+	SvEntityBvh bvh;
+	for ( int i = 0; i < 64; ++i )
+	{
+		const float x = (float)i * 100.0f;
+		const float mins[3] = { x, 0.0f, 0.0f };
+		const float maxs[3] = { x + 40.0f, 40.0f, 40.0f };
+		bvh.Insert( i, mins, maxs );
+	}
+
+	// Two-box intersection predicate (PVS box [0..1500] AND area box [500..2500] -> [500..1500]).
+	const float pvsMins[3]  = {    0.0f, -10.0f, -10.0f };
+	const float pvsMaxs[3]  = { 1500.0f,  50.0f,  50.0f };
+	const float areaMins[3] = {  500.0f, -10.0f, -10.0f };
+	const float areaMaxs[3] = { 2500.0f,  50.0f,  50.0f };
+
+	int visitedNodes = 0;
+	std::vector<int> filtered;
+	bvh.QueryFiltered(
+		[&]( const float nMins[3], const float nMaxs[3] ) -> bool {
+			++visitedNodes;
+			return SvEntityBvh::BoxesOverlap( nMins, nMaxs, pvsMins, pvsMaxs )
+				&& SvEntityBvh::BoxesOverlap( nMins, nMaxs, areaMins, areaMaxs );
+		},
+		[&]( int ent ) -> bool {
+			filtered.push_back( ent );
+			return true;
+		} );
+	std::sort( filtered.begin(), filtered.end() );
+	// Entities i=5..15 overlap [500..1500] (entity 5 is [500..540], entity 15 is [1500..1540]).
+	EXPECT( filtered.size() == 11 && filtered.front() == 5 && filtered.back() == 15,
+		"QueryFiltered two-box predicate matches exact overlapping leaves" );
+	EXPECT( visitedNodes < bvh.NodeCount(), "QueryFiltered prunes outside subtrees" );
+
+	int allLeaves = 0;
+	bvh.ForEachLeaf( [&]( int ) -> bool {
+		++allLeaves;
+		return true;
+	} );
+	EXPECT( allLeaves == 64, "ForEachLeaf visits every linked leaf" );
+}
+
 int main()
 {
 	TestBruteForceEquivalenceAndDynamicUpdates();
 	TestSorted3DVerticalBalance();
+	TestQueryFilteredAndForEachLeaf();
 	if ( gFailures != 0 )
 	{
 		std::fprintf( stderr, "sv_entity_bvh_test: %d failure(s)\n", gFailures );

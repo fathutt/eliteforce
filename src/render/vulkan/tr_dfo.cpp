@@ -1273,6 +1273,9 @@ void RE_BeginRegistration(glconfig_t* glconfigOut)
 	R_ClearFlares();
 	RE_ClearScene();
 	tr.registered = qtrue;
+	// SHD-17: Defer serial pipeline compiles during map/cgame shader registration
+	// so RE_EndRegistration can compile all unique PSOs in parallel on df3Jobs.
+	vk_set_pipeline_defer( qtrue );
 }
 
 void R_DfoInit(void)

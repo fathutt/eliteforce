@@ -976,9 +976,14 @@ qboolean *get_gbAlreadyDoingLoad( void )
 	return &gbAlreadyDoingLoad;
 }
 
-void *CL_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
+void *CL_Malloc(int64_t iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 {
+#ifdef DEBUG_ZONE_ALLOCS
+    (void)iAlign;
     return Z_Malloc(iSize, eTag, bZeroit);
+#else
+    return Z_Malloc(iSize, eTag, bZeroit, iAlign);
+#endif
 }
 
 /*

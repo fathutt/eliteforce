@@ -419,7 +419,7 @@ void SV_ShutdownGameProgs (qboolean shutdownCin) {
 
 // this is a compile-helper function since Z_Malloc can now become a macro with __LINE__ etc
 //
-static void *G_ZMalloc_Helper( int iSize, memtag_t eTag, qboolean bZeroit)
+static void *G_ZMalloc_Helper( int64_t iSize, memtag_t eTag, qboolean bZeroit)
 {
 	return Z_Malloc( iSize, eTag, bZeroit );
 }

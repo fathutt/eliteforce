@@ -78,6 +78,46 @@ instead of the legacy 2D worldSector_t BSP sector array.
 static_assert( MAX_ENT_CLUSTERS == CM_MAX_ENT_CLUSTERS, "MAX_ENT_CLUSTERS mismatch" );
 
 static SvEntityBvh sv_entityBvh;
+static int sv_globalEnts[MAX_GENTITIES];
+static int sv_globalEntSlot[MAX_GENTITIES]; // 1-based index into sv_globalEnts, 0 = absent
+static int sv_globalEntCount = 0;
+
+static void SV_GlobalEntAdd( int entNum ) {
+	if ( entNum < 0 || entNum >= MAX_GENTITIES || sv_globalEntSlot[entNum] != 0 ) {
+		return;
+	}
+	sv_globalEnts[sv_globalEntCount] = entNum;
+	sv_globalEntSlot[entNum] = ++sv_globalEntCount;
+}
+
+static void SV_GlobalEntRemove( int entNum ) {
+	if ( entNum < 0 || entNum >= MAX_GENTITIES ) {
+		return;
+	}
+	const int slot = sv_globalEntSlot[entNum];
+	if ( slot == 0 ) {
+		return;
+	}
+	const int idx = slot - 1;
+	const int lastIdx = --sv_globalEntCount;
+	if ( idx != lastIdx ) {
+		const int moved = sv_globalEnts[lastIdx];
+		sv_globalEnts[idx] = moved;
+		sv_globalEntSlot[moved] = slot;
+	}
+	sv_globalEntSlot[entNum] = 0;
+}
+
+const SvEntityBvh &SV_GetEntityBvh( void ) {
+	return sv_entityBvh;
+}
+
+const int *SV_GetGlobalVisEntities( int *outCount ) {
+	if ( outCount ) {
+		*outCount = sv_globalEntCount;
+	}
+	return sv_globalEnts;
+}
 
 /*
 ===============
@@ -87,8 +127,10 @@ SV_ClearWorld
 */
 void SV_ClearWorld( void ) {
 	sv_entityBvh.Clear();
+	sv_globalEntCount = 0;
 	for ( int i = 0; i < MAX_GENTITIES; ++i ) {
 		sv.svEntities[i].bvhHandle = 0;
+		sv_globalEntSlot[i] = 0;
 	}
 }
 
@@ -110,6 +152,7 @@ void SV_UnlinkEntity( gentity_t *gEnt ) {
 	ent = SV_SvEntityForGentity( gEnt );
 
 	gEnt->linked = qfalse;
+	SV_GlobalEntRemove( gEnt->s.number );
 
 	if ( !ent->bvhHandle ) {
 		return;		// not linked in anywhere
@@ -227,6 +270,9 @@ void SV_LinkEntity( gentity_t *gEnt ) {
 
 	ent->bvhHandle = sv_entityBvh.Insert( gEnt->s.number, gEnt->absmin, gEnt->absmax );
 	gEnt->linked = qtrue;
+	if ( ( gEnt->svFlags & SVF_BROADCAST ) || gEnt->s.isPortalEnt || ent->lastCluster != 0 ) {
+		SV_GlobalEntAdd( gEnt->s.number );
+	}
 }
 
 /*
@@ -307,13 +353,7 @@ SV_ClipMoveToEntities
 ====================
 */
 void SV_ClipMoveToEntities( moveclip_t *clip ) {
-	int			i, num;
-	gentity_t		*touchlist[MAX_GENTITIES], *touch, *owner;
-	trace_t		trace, oldTrace;
-	clipHandle_t	clipHandle;
-	const float		*origin, *angles;
-
-	num = SV_AreaEntities( clip->boxmins, clip->boxmaxs, touchlist, MAX_GENTITIES);
+	gentity_t		*owner;
 
 	if ( clip->passEntityNum != ENTITYNUM_NONE ) {
 		owner = ( SV_GentityNum( clip->passEntityNum ) )->owner;
@@ -321,45 +361,50 @@ void SV_ClipMoveToEntities( moveclip_t *clip ) {
 		owner = nullptr;
 	}
 
-	for ( i=0 ; i<num ; i++ ) {
-		if (clip->trace.allsolid) {
-			return;
+	// ARC-98: Query sv_entityBvh directly without a 32 KiB stack touchlist.
+	sv_entityBvh.Query( clip->boxmins, clip->boxmaxs, [&]( int entNum ) -> bool {
+		if ( clip->trace.allsolid ) {
+			return false;
 		}
-		touch = touchlist[i];
+		gentity_t *touch = SV_GentityNum( entNum );
+		if ( !SvEntityBvh::BoxesOverlap( touch->absmin, touch->absmax, clip->boxmins, clip->boxmaxs ) ) {
+			return true;
+		}
 
 		// see if we should ignore this entity
 		if ( clip->passEntityNum != ENTITYNUM_NONE ) {
 			if (touch->s.number == clip->passEntityNum) {
-				continue; // don't clip against the pass entity
+				return true; // don't clip against the pass entity
 			}
 			if (touch->owner && touch->owner->s.number == clip->passEntityNum) {
-				continue;	// don't clip against own missiles
+				return true;	// don't clip against own missiles
 			}
 			if ( owner == touch) {
-				continue;	// don't clip against owner
+				return true;	// don't clip against owner
 			}
 			if ( owner && touch->owner == owner) {
-				continue;	// don't clip against other missiles from our owner
+				return true;	// don't clip against other missiles from our owner
 			}
 		}
 
 		// if it doesn't have any brushes of a type we
 		// are looking for, ignore it
 		if ( ! ( clip->contentmask & touch->contents ) ) {
-			continue;
+			return true;
 		}
 
 		// might intersect, so do an exact clip
-		clipHandle = SV_ClipHandleForEntity (touch);
+		clipHandle_t clipHandle = SV_ClipHandleForEntity (touch);
 
-		origin = touch->currentOrigin;
-		angles = touch->currentAngles;
+		const float *origin = touch->currentOrigin;
+		const float *angles = touch->currentAngles;
 
 
 		if ( !touch->bmodel ) {
 			angles = vec3_origin;	// boxes don't rotate
 		}
 
+		trace_t trace, oldTrace;
 		{
 #ifdef __MACOS__
 			// compiler bug with const
@@ -498,8 +543,8 @@ Ghoul2 Insert Start
 /*
 Ghoul2 Insert End
 */
-
-	}
+		return true;
+	} );
 }
 
 
@@ -616,29 +661,23 @@ SV_PointContents
 =============
 */
 int SV_PointContents( const vec3_t p, int passEntityNum ) {
-	gentity_t		*touch[MAX_GENTITIES], *hit;
-	int			i, num;
-	int			contents, c2;
-	clipHandle_t	clipHandle;
-
 	// get base contents from world
-	contents = CM_PointContents( p, 0 );
+	int contents = CM_PointContents( p, 0 );
 
-	// or in contents from all the other entities
-	num = SV_AreaEntities( p, p, touch, MAX_GENTITIES );
-
-	for ( i=0 ; i<num ; i++ ) {
-		hit = touch[i];
+	// ARC-98: Query sv_entityBvh directly without a 32 KiB stack touch array.
+	sv_entityBvh.Query( p, p, [&]( int entNum ) -> bool {
+		gentity_t *hit = SV_GentityNum( entNum );
+		if ( !SvEntityBvh::BoxesOverlap( hit->absmin, hit->absmax, p, p ) ) {
+			return true;
+		}
 		if ( hit->s.number == passEntityNum ) {
-			continue;
+			return true;
 		}
 		// might intersect, so do an exact clip
-		clipHandle = SV_ClipHandleForEntity( hit );
-
-		c2 = CM_TransformedPointContents (p, clipHandle, hit->s.origin, hit->s.angles);
-
-		contents |= c2;
-	}
+		clipHandle_t clipHandle = SV_ClipHandleForEntity( hit );
+		contents |= CM_TransformedPointContents( p, clipHandle, hit->s.origin, hit->s.angles );
+		return true;
+	} );
 
 	return contents;
 }

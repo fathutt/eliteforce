@@ -119,6 +119,20 @@ struct DfwClipWorld
 	// Bitwise OR of contentFlags across all hulls and colMeshes
 	int							allContents;
 
+	// Small LRU cache for CM_DfwVisibleBounds (ARC-98)
+	struct VisBoundsCacheEntry
+	{
+		bool			valid = false;
+		int				area = -1;
+		int				cluster = -1;
+		int				floodvalid = -1;
+		qboolean		noAreas = qfalse;
+		cmVisBounds_t	bounds = {};
+	};
+	static constexpr int		kVisBoundsCacheSlots = 4;
+	VisBoundsCacheEntry			visBoundsCache[kVisBoundsCacheSlots];
+	int							visBoundsCacheCursor = 0;
+
 	void Reset()
 	{
 		name[0] = '\0';
@@ -145,6 +159,10 @@ struct DfwClipWorld
 		entities.clear();
 		entityString.clear();
 		allContents = 0;
+		for ( int i = 0; i < kVisBoundsCacheSlots; ++i ) {
+			visBoundsCache[i].valid = false;
+		}
+		visBoundsCacheCursor = 0;
 	}
 };
 

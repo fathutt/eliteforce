@@ -1692,6 +1692,8 @@ VkPipeline	vk_gen_pipeline( uint32_t index );
 // qfalse when a pipeline should be built on the first draw that needs it
 // rather than when the material is finished - SHD-14.
 qboolean	vk_pipeline_eager( void );
+void		vk_set_pipeline_defer( qboolean defer );
+void		vk_prewarm_pipelines( void );
 void		vk_pipeline_bound( uint32_t index );
 // Where a frame boundary spends its wall clock - LOAD-11.
 void		vk_frame_cost_report( void );

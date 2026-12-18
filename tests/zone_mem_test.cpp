@@ -30,6 +30,30 @@ Foundation.
 refexport_t re = {};
 qboolean gbInsideLoadSound = qfalse;
 
+extern "C" void Z_SetRawAllocForTest( void *(*fn)( size_t bytes, bool zero ) );
+extern "C" void Z_SetWorkerOomForTest( void (*fn)( int64_t bytes, int tag ) );
+
+static std::atomic<int> g_cmDeleteCalls{ 0 };
+static std::atomic<int> g_sndLevelEndCalls{ 0 };
+static std::atomic<int> g_sndFreeOldestCalls{ 0 };
+static std::atomic<int> g_workerOomCalls{ 0 };
+static std::atomic<bool> g_failNextRawAlloc{ false };
+
+static void *TestRawAlloc( size_t bytes, bool zero )
+{
+	if ( g_failNextRawAlloc.exchange( false, std::memory_order_acq_rel ) ) {
+		return nullptr;
+	}
+	return zero ? std::calloc( bytes, 1 ) : std::malloc( bytes );
+}
+
+static void TestWorkerOom( int64_t bytes, int tag )
+{
+	(void)bytes;
+	(void)tag;
+	g_workerOomCalls.fetch_add( 1, std::memory_order_relaxed );
+}
+
 static cvar_t g_validateCvar = {};
 
 void QDECL Com_Printf( const char *fmt, ... )
@@ -67,16 +91,22 @@ char *Cmd_Argv( int arg ) { (void)arg; static char empty[] = ""; return empty; }
 qboolean CM_DeleteCachedMap( qboolean bGuaranteedOkToDelete )
 {
 	(void)bGuaranteedOkToDelete;
-	return qfalse;
+	const int n = g_cmDeleteCalls.fetch_add( 1, std::memory_order_relaxed );
+	return ( n == 0 ) ? qtrue : qfalse;
 }
 
 qboolean SND_RegisterAudio_LevelLoadEnd( qboolean bDeleteEverythingNotUsedThisLevel )
 {
 	(void)bDeleteEverythingNotUsedThisLevel;
+	g_sndLevelEndCalls.fetch_add( 1, std::memory_order_relaxed );
 	return qfalse;
 }
 
-int SND_FreeOldestSound( void ) { return 0; }
+int SND_FreeOldestSound( void )
+{
+	g_sndFreeOldestCalls.fetch_add( 1, std::memory_order_relaxed );
+	return 0;
+}
 
 namespace
 {
@@ -164,6 +194,47 @@ int main()
 	}
 	for ( auto &th : workers ) {
 		th.join();
+	}
+
+	// 3. MEM-08: Worker-thread OOM must NEVER invoke main-thread eviction callbacks.
+	{
+		g_cmDeleteCalls.store( 0, std::memory_order_relaxed );
+		g_sndLevelEndCalls.store( 0, std::memory_order_relaxed );
+		g_sndFreeOldestCalls.store( 0, std::memory_order_relaxed );
+		g_workerOomCalls.store( 0, std::memory_order_relaxed );
+		Z_SetRawAllocForTest( TestRawAlloc );
+		Z_SetWorkerOomForTest( TestWorkerOom );
+
+		void *workerPtr = reinterpret_cast<void *>( 0x1 );
+		std::thread oomWorker( [&]() {
+			g_failNextRawAlloc.store( true, std::memory_order_release );
+			workerPtr = Z_Malloc( 64, TAG_TEMP_WORKSPACE, qfalse, 16 );
+		} );
+		oomWorker.join();
+
+		check( workerPtr == nullptr, "worker OOM returns via worker hook instead of evicting" );
+		check( g_workerOomCalls.load() == 1, "worker OOM handler invoked exactly once" );
+		check( g_cmDeleteCalls.load() == 0, "worker OOM never calls CM_DeleteCachedMap" );
+		check( g_sndLevelEndCalls.load() == 0, "worker OOM never calls SND_RegisterAudio_LevelLoadEnd" );
+		check( g_sndFreeOldestCalls.load() == 0, "worker OOM never calls SND_FreeOldestSound" );
+
+		// Overflow guard on worker thread also trips cleanly without calling Com_Error.
+		std::thread overflowWorker( [&]() {
+			workerPtr = Z_Malloc( INT64_MAX, TAG_TEMP_WORKSPACE, qfalse, 16 );
+		} );
+		overflowWorker.join();
+		check( workerPtr == nullptr && g_workerOomCalls.load() == 2,
+			"64-bit size overflow rejected safely on worker thread" );
+
+		// Main-thread OOM DOES run reclaim callback and retries cleanly.
+		g_failNextRawAlloc.store( true, std::memory_order_release );
+		void *mainPtr = Z_Malloc( 64, TAG_TEMP_WORKSPACE, qtrue, 16 );
+		check( mainPtr != nullptr, "main-thread OOM reclaims and retries allocation" );
+		check( g_cmDeleteCalls.load() == 1, "main-thread OOM invoked CM_DeleteCachedMap" );
+		check( Z_Free( mainPtr ) == 64, "Z_Free returns 64-bit size after OOM retry" );
+
+		Z_SetRawAllocForTest( nullptr );
+		Z_SetWorkerOomForTest( nullptr );
 	}
 
 	g_validateCvar.integer = 1;

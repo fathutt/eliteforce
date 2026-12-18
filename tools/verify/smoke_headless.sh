@@ -1650,6 +1650,7 @@ if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "set r_dlightFalloff 0"
         echo "wait 20"
 
+        echo "set r_headlight 0"
         echo "set cg_draw2d 1"
         echo "wait 10"
     } > "$RUN_DATA/df3_shadowmap.cfg"
@@ -3275,6 +3276,9 @@ fi
 if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     SET_STEP+=( +set r_bloom 1 +set r_ext_supersample 1
                 +set r_cubeMapping 1 +set r_softParticles 1 )
+fi
+if [ "${DF3_SMOKE_BLOOM:-0}" = "1" ]; then
+    SET_STEP+=( +set r_bloom 0 )
 fi
 
 # THE CAMPAIGN'S TWO NUMBERS CANNOT BE SET FROM HERE, and that is worth writing
@@ -5222,7 +5226,7 @@ if [ -n "${DF3_SMOKE_IMAGE_THREADS:-}" ]; then
 fi
 # CHEAP DRAWING - DF3_SMOKE_CHEAP=1 (BENCH-TIME rule 4, BEN-100).
 CHEAP_REFUSED_BY=""
-for cheap_var in AO MSAA SHADOW SHADOWMAP SUN SOFTPARTICLES SCENE SHIELD UILOC \
+for cheap_var in AO MSAA BLOOM SHADOW SHADOWMAP SUN SOFTPARTICLES SCENE SHIELD UILOC \
         RMLSETTINGS TONEMAP HDRLIGHTMAP PBRCHAR LIGHTVOLUME CLUSTER MENULIGHT \
         WATER WATERFALL WATERMIRROR WATERSKY WATERSTAGES WATER_SHADER WEATHER FOG \
         PROFILE; do
@@ -5241,9 +5245,9 @@ elif [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
     else
         CHEAP_ON=1
         printf '%s\n' "set r_ext_multisample 0" "set r_ambientOcclusion 0" \
-            "set r_shadowMap 0" "set r_softParticles 0" "set r_refraction 0" \
-            > "$RUN_DATA/autoexec.cfg"
-        echo "  cheap drawing: on (no MSAA, AO, shadow maps, soft particles, refraction)"
+            "set r_bloom 0" "set r_shadowMap 0" "set r_softParticles 0" \
+            "set r_refraction 0" > "$RUN_DATA/autoexec.cfg"
+        echo "  cheap drawing: on (no MSAA, AO, bloom, shadow maps, soft particles, refraction)"
     fi
 fi
 

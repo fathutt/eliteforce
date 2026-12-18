@@ -66,7 +66,7 @@ int main() {
 		CHECK( SV_SnapshotPoolExcess( kept, kDefaultPool ) == 138, "even snapshot reports 138 pool excess" );
 	}
 
-	// 3. 1200 visible entities against MAX_SNAPSHOT_ENTITIES (1024) with large pool:
+	// 3. 1200 visible entities against legacy 1024 cap with large pool:
 	//    keeps 1024, counts 176 dropped.
 	{
 		int kept = 0;
@@ -74,8 +74,20 @@ int main() {
 		for ( int i = 0; i < 1200; i++ ) {
 			SV_SnapshotTryAcceptEntity( kept, dropped, kMaxSnapshotEntities, 2048, true );
 		}
-		CHECK( kept == 1024, "MAX_SNAPSHOT_ENTITIES keeps 1024" );
-		CHECK( dropped == 176, "MAX_SNAPSHOT_ENTITIES counts 176 dropped" );
+		CHECK( kept == 1024, "1024 cap keeps 1024" );
+		CHECK( dropped == 176, "1024 cap counts 176 dropped" );
+	}
+
+	// 3b. ARC-98: 4096-entity snapshot cap accepts 4096 and reports overflow beyond 4096.
+	{
+		constexpr int kMaxSnapshot4096 = 4096;
+		int kept = 0;
+		int dropped = 0;
+		for ( int i = 0; i < 4200; i++ ) {
+			SV_SnapshotTryAcceptEntity( kept, dropped, kMaxSnapshot4096, kMaxSnapshot4096 * 2, false );
+		}
+		CHECK( kept == 4096, "ARC-98 MAX_SNAPSHOT_ENTITIES (4096) keeps 4096" );
+		CHECK( dropped == 104, "ARC-98 MAX_SNAPSHOT_ENTITIES (4096) counts 104 dropped" );
 	}
 
 	// 4. Rate limiter prints on frame 0, 20, 40 (with suppressed=0, 19, 19),

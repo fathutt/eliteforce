@@ -662,6 +662,7 @@ typedef struct {
 
 #define	GENTITYNUM_BITS		12		// 4096 entities for 3-4 map stitched planets
 #define	MAX_GENTITIES		(1<<GENTITYNUM_BITS)
+#define	MAX_SNAPSHOT_ENTITIES	MAX_GENTITIES
 
 // entitynums are communicated with GENTITY_BITS, so any reserved
 // values thatare going to be communcated over the net need to
