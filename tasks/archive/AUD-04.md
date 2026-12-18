@@ -1,10 +1,11 @@
 ---
 id: "AUD-04"
 title: "Описать 6 cvar и 4 эффекта 2003 года + разобрать 28 #if 0 в vulkan/"
-status: pending
+status: completed
 effort: s
 tags: ["aud", "аудит"]
 phase: "m09-dist-release"
+completed_at: 2026-12-18
 ---
 
 ## Задача
@@ -24,3 +25,4 @@ phase: "m09-dist-release"
 - ПЕРЕНУМЕРОВАНА 24.09: была AUD-1, стала AUD-04. Причина: формат NN; «AUD-1» путался с AUD-01 (issues OpenJK). «383 блока закомментированного кода уходят в AUD-01» в документе состояния по смыслу про эту строку
 - 30.11 (REG-CLEAN, из ARC-05): перенести сюда опись #if 0 и strip_objectives.h.
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «9. по остальному ок, по 6 выключенным cvar 2003 пока только опись»): отказ от сплошного разбора 1 839 FIXME; сверка 356 ENUM2STRING и закомментированных блоков боя вынесена в AUD-07 (M, после ICA-09).
+- 18.12: Завершена инвентаризация 6 cvar 2003 года (g_main.cpp:750-810), 4 блоков cg_players.cpp (щит Галака RT_LATHE/irid_shield жив в cgame, нет case в RB_SurfaceEntity), PW_QUAD и strip_objectives.h (удалён) в docs/DF3/Unfinished-2003.md; удалены 15 мёртвых #if 0 блоков (-401 строка) в src/render/vulkan/ (оставлены 5 задокументированных, коммит 659c862c).
