@@ -594,7 +594,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 	// create VkDevice
 	{
 		char *str;
-		const char *device_extension_list[9];
+		const char *device_extension_list[10];
 		uint32_t device_extension_count;
 		const char *ext, *end;
 		const float priority = 1.0;
@@ -607,6 +607,7 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		qboolean swapchainSupported = qfalse;
 		qboolean dedicatedAllocation = qfalse;
 		qboolean memoryRequirements2 = qfalse;
+		qboolean memoryBudget = qfalse;
 		qboolean debugMarker = qfalse;
 		qboolean toolingInfo = qfalse;
 	qboolean pushDescriptor = qfalse;
@@ -637,6 +638,9 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 			}
 			else if (strcmp( ext, VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME ) == 0 ) {
 				memoryRequirements2 = qtrue;
+			}
+			else if (strcmp( ext, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME ) == 0 ) {
+				memoryBudget = qtrue;
 			}
 			else if (strcmp( ext, VK_EXT_DEBUG_MARKER_EXTENSION_NAME ) == 0 ) {
 				debugMarker = qtrue; 
@@ -691,6 +695,11 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		if (vk.dedicatedAllocation) {
 			device_extension_list[device_extension_count++] = VK_KHR_DEDICATED_ALLOCATION_EXTENSION_NAME;
 			device_extension_list[device_extension_count++] = VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME;
+		}
+
+		if (memoryBudget) {
+			device_extension_list[device_extension_count++] = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
+			vk.memoryBudget = qtrue;
 		}
 
 		if (debugMarker) {

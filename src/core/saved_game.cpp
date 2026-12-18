@@ -425,6 +425,109 @@ bool SavedGame::read_chunk(
 	return true;
 }
 
+bool SavedGame::peek_chunk_id(
+	uint32_t& out_chunk_id)
+{
+	out_chunk_id = 0;
+
+	if (is_failed_ || file_handle_ == 0 || !is_readable_)
+	{
+		return false;
+	}
+
+	const long long pos = static_cast<long long>(::FS_FTell(file_handle_));
+	if (pos < 0 || pos >= file_length_)
+	{
+		return false; // clean EOF
+	}
+
+	const long long bytes_left = file_length_ - pos;
+	if (bytes_left < 12)
+	{
+		is_failed_ = true;
+		error_message_ = "Trailing truncated chunk header at end of saved game.";
+		return false;
+	}
+
+	uint32_t id = 0;
+	const int n = ::FS_Read(&id, static_cast<int>(sizeof(id)), file_handle_);
+	if (::FS_Seek(file_handle_, static_cast<long>(pos), FS_SEEK_SET) < 0 ||
+		n != static_cast<int>(sizeof(id)))
+	{
+		is_failed_ = true;
+		error_message_ = "Failed to peek next chunk ID.";
+		return false;
+	}
+
+	out_chunk_id = id;
+	return true;
+}
+
+bool SavedGame::skip_chunk()
+{
+	if (is_failed_ || file_handle_ == 0 || !is_readable_)
+	{
+		return false;
+	}
+
+	const long long chunk_start = static_cast<long long>(::FS_FTell(file_handle_));
+	if (chunk_start < 0 || chunk_start >= file_length_)
+	{
+		return false;
+	}
+
+	const long long bytes_left = file_length_ - chunk_start;
+	if (bytes_left < 12)
+	{
+		is_failed_ = true;
+		error_message_ = "Truncated optional chunk header.";
+		return false;
+	}
+
+	uint32_t loaded_chunk_id = 0;
+	uint32_t raw_size = 0;
+	if (::FS_Read(&loaded_chunk_id, static_cast<int>(sizeof(loaded_chunk_id)), file_handle_) != static_cast<int>(sizeof(loaded_chunk_id)) ||
+		::FS_Read(&raw_size, static_cast<int>(sizeof(raw_size)), file_handle_) != static_cast<int>(sizeof(raw_size)))
+	{
+		is_failed_ = true;
+		error_message_ = "Failed to read optional chunk header.";
+		return false;
+	}
+
+	const bool is_compressed = DF3_SgChunkIsCompressed(raw_size) != 0;
+	const uint32_t data_size = DF3_SgChunkDataSize(raw_size);
+	uint32_t compressed_size = 0;
+
+	if (is_compressed)
+	{
+		if (bytes_left < 16 ||
+			::FS_Read(&compressed_size, static_cast<int>(sizeof(compressed_size)), file_handle_) != static_cast<int>(sizeof(compressed_size)))
+		{
+			is_failed_ = true;
+			error_message_ = "Truncated compressed optional chunk (" + get_chunk_id_string(loaded_chunk_id) + ").";
+			return false;
+		}
+	}
+
+	if (!DF3_SgChunkFits(is_compressed ? 1 : 0, data_size, compressed_size, bytes_left))
+	{
+		is_failed_ = true;
+		error_message_ = "Chunk (" + get_chunk_id_string(loaded_chunk_id) + ") declares more than the file holds.";
+		return false;
+	}
+
+	const uint64_t total_bytes = DF3_SgChunkBytes(is_compressed ? 1 : 0, data_size, compressed_size);
+	const long long next_pos = chunk_start + static_cast<long long>(total_bytes);
+	if (::FS_Seek(file_handle_, static_cast<long>(next_pos), FS_SEEK_SET) < 0)
+	{
+		is_failed_ = true;
+		error_message_ = "Failed to seek past optional chunk (" + get_chunk_id_string(loaded_chunk_id) + ").";
+		return false;
+	}
+
+	return true;
+}
+
 bool SavedGame::is_all_data_read() const
 {
 	if (is_failed_)

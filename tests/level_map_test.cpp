@@ -13,9 +13,11 @@ Foundation.
 // Unit tests for MAP-04 level map projection, pan/zoom, line-quad extrusion, and fog-of-war.
 
 #include "ui/rml/rml_level_map.h"
+#include "core/saved_game_migration.h"
 
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 static int g_failures = 0;
 
@@ -78,6 +80,27 @@ int main()
 	CHECK( !fog.IsRevealed( 1, false ) && !fog.IsRevealed( 10, false ),
 		"non-PVS clusters remain hidden" );
 	CHECK( fog.RevealedCount() == 4, "exact 4 clusters revealed" );
+
+	// 5. SAV-22: Fog-of-war serialization round-trip through FOWM codec.
+	std::vector<uint8_t> fowmBytes;
+	df3::save_migration::EncodeFogOfWar(
+		static_cast<uint32_t>( fog.numClusters ), fog.bits.data(), fog.bits.size(), fowmBytes );
+	uint32_t decClusters = 0;
+	std::vector<uint8_t> decBits;
+	CHECK( df3::save_migration::DecodeFogOfWar( fowmBytes.data(), fowmBytes.size(), decClusters, decBits ),
+		"FOWM decode succeeds for Df3FogOfWar" );
+	Df3FogOfWar restored;
+	restored.Reset( static_cast<int>( decClusters ) );
+	for ( int c = 0; c < restored.numClusters; ++c ) {
+		if ( ( decBits[static_cast<size_t>( c >> 3 )] & ( 1u << ( c & 7 ) ) ) != 0 ) {
+			restored.RevealCluster( c );
+		}
+	}
+	CHECK( restored.RevealedCount() == fog.RevealedCount(), "restored fog preserves revealed count" );
+	CHECK( restored.IsRevealed( 5, false ) && restored.IsRevealed( 0, false ) &&
+	       restored.IsRevealed( 2, false ) && restored.IsRevealed( 9, false ) &&
+	       !restored.IsRevealed( 1, false ),
+		"restored fog matches exact cluster mask" );
 
 	// Reset clears previous map's fog.
 	fog.Reset( 10 );

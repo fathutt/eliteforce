@@ -194,6 +194,9 @@ cvar_t	*r_simpleMipMaps;
 cvar_t	*r_showImages;
 cvar_t	*r_keepImages;
 cvar_t	*r_keepImagesMB;
+cvar_t	*r_vramBudgetMB;
+cvar_t	*r_mipStreaming;
+cvar_t	*r_mipStreamMinDim;
 cvar_t	*r_nullGpu;
 
 cvar_t	*r_ambientScale;
@@ -770,6 +773,7 @@ typedef struct consoleCommand_s {
 
 static consoleCommand_t	commands[] = {
 	{ "imagelist",			R_ImageList_f },
+	{ "vramstats",			R_VramStats_f },
 	{ "shaderlist",			R_ShaderList_f },
 	{ "skinlist",			R_SkinList_f },
 	{ "dissolve",			R_Dissolve_f },
@@ -1212,6 +1216,12 @@ void R_Register( void )
 		// engine ships with and one or two of a high-resolution override pack,
 		// which is the case it exists for - a cache with no bound is a leak.
 		{ &r_keepImagesMB, "r_keepImagesMB", "512", CVAR_ARCHIVE_ND, "how much video memory kept pictures may use, in megabytes" },
+		{ &r_vramBudgetMB, "r_vramBudgetMB", "0", CVAR_ARCHIVE_ND,
+			"AST-39 VRAM budget cap in MiB (0 = auto 80%% of VMA device-local heap budget)", 0, 65536, qtrue },
+		{ &r_mipStreaming, "r_mipStreaming", "1", CVAR_ARCHIVE_ND,
+			"AST-39 LRU/MRU KTX2/BC7 mip streaming under VRAM pressure (0 off, 1 on)", 0, 1, qtrue },
+		{ &r_mipStreamMinDim, "r_mipStreamMinDim", "128", CVAR_ARCHIVE_ND,
+			"AST-39 minimum resident width/height floor in pixels for demoted KTX2 textures", 16, 1024, qtrue },
 		{ &r_nullGpu, "r_nullGpu", "0", CVAR_INIT, "run without a window or Vulkan device (null renderer for headless tests)" },
 		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,

@@ -684,6 +684,11 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 				: "off" );
 	}
 
+	// AST-39: advance VMA frame index and enforce VRAM budget / KTX2 mip streaming
+	// between command buffers (vk.frame_count == 0) before opening RC_DRAW_BUFFER.
+	vk_allocator_begin_frame( (uint32_t)tr.frameCount );
+	R_VramBudgetTick();
+
 	//
 	// draw buffer stuff
 	//

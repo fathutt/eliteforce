@@ -107,6 +107,10 @@ bool				s_mapLoaded = false;
 dfmap::Floorplan	s_floorplan;
 Df3FogOfWar			s_fog;
 df3MapView_t		s_view;
+// SAV-22: Pending fog-of-war restored from a savegame before CA_ACTIVE.
+char				s_pendingFogMap[MAX_QPATH] = {};
+Df3FogOfWar			s_pendingFog;
+bool				s_hasPendingFog = false;
 
 void StripMapStem( const char *in, char *out, size_t outSize )
 {
@@ -146,6 +150,17 @@ void EnsureLevelMapLoaded( void )
 	s_floorplan = dfmap::Floorplan{};
 	s_mapLoaded = false;
 	s_fog.Reset( CM_NumClusters() );
+	if ( s_hasPendingFog && !Q_stricmp( stem, s_pendingFogMap ) ) {
+		const int copyClusters = std::min( s_pendingFog.numClusters, s_fog.numClusters );
+		for ( int c = 0; c < copyClusters; ++c ) {
+			if ( s_pendingFog.IsRevealed( c, false ) ) {
+				s_fog.RevealCluster( c );
+			}
+		}
+		s_hasPendingFog = false;
+		s_pendingFogMap[0] = '\0';
+		s_pendingFog.Reset( 0 );
+	}
 	s_view = df3MapView_t{};
 
 	char vfsPath[MAX_QPATH];
@@ -456,6 +471,86 @@ void CL_RmlMapStatusText( char *out, size_t outSize )
 	Com_sprintf( out, (int)outSize, "%s %d/%d | %s %d%%",
 		CL_RmlText( "ENGINE_UI_MAP_FLOOR" ), active + 1, total,
 		CL_RmlText( "ENGINE_UI_MAP_ZOOM" ), zoomPct );
+}
+
+int CL_RmlMapExportFog( const char *mapName, int *outNumClusters,
+	unsigned char *outBits, int outCapacity )
+{
+	if ( outNumClusters ) {
+		*outNumClusters = 0;
+	}
+	if ( !mapName || !mapName[0] ) {
+		return 0;
+	}
+	char stem[MAX_QPATH];
+	StripMapStem( mapName, stem, sizeof( stem ) );
+	if ( !stem[0] ) {
+		return 0;
+	}
+
+	const Df3FogOfWar *src = nullptr;
+	if ( s_hasPendingFog && !Q_stricmp( stem, s_pendingFogMap ) && s_pendingFog.numClusters > 0 ) {
+		src = &s_pendingFog;
+	} else if ( s_loadedMapName[0] && !Q_stricmp( stem, s_loadedMapName ) && s_fog.numClusters > 0 ) {
+		src = &s_fog;
+	}
+	if ( !src ) {
+		return 0;
+	}
+
+	const int byteCount = ( src->numClusters + 7 ) / 8;
+	if ( outNumClusters ) {
+		*outNumClusters = src->numClusters;
+	}
+	if ( !outBits || outCapacity < byteCount || static_cast<int>( src->bits.size() ) < byteCount ) {
+		return 0;
+	}
+	if ( byteCount > 0 ) {
+		Com_Memcpy( outBits, src->bits.data(), byteCount );
+		const int rem = src->numClusters & 7;
+		if ( rem != 0 ) {
+			outBits[byteCount - 1] &= static_cast<unsigned char>( ( 1u << rem ) - 1u );
+		}
+	}
+	return byteCount;
+}
+
+void CL_RmlMapStagePendingFog( const char *mapName, int numClusters,
+	const unsigned char *bits, int byteCount )
+{
+	CL_RmlMapClearPendingFog();
+	if ( !mapName || !mapName[0] || numClusters <= 0 || !bits || byteCount <= 0 ) {
+		return;
+	}
+	char stem[MAX_QPATH];
+	StripMapStem( mapName, stem, sizeof( stem ) );
+	if ( !stem[0] ) {
+		return;
+	}
+
+	s_pendingFog.Reset( numClusters );
+	const int copyBytes = std::min( byteCount, static_cast<int>( s_pendingFog.bits.size() ) );
+	if ( copyBytes > 0 ) {
+		Com_Memcpy( s_pendingFog.bits.data(), bits, copyBytes );
+		const int rem = numClusters & 7;
+		if ( rem != 0 && !s_pendingFog.bits.empty() ) {
+			s_pendingFog.bits.back() &= static_cast<uint8_t>( ( 1u << rem ) - 1u );
+		}
+	}
+	Q_strncpyz( s_pendingFogMap, stem, sizeof( s_pendingFogMap ) );
+	s_hasPendingFog = true;
+
+	// Force EnsureLevelMapLoaded to consume the staged fog even on same-map quickload.
+	if ( s_loadedMapName[0] && !Q_stricmp( stem, s_loadedMapName ) ) {
+		s_loadedMapName[0] = '\0';
+	}
+}
+
+void CL_RmlMapClearPendingFog( void )
+{
+	s_hasPendingFog = false;
+	s_pendingFogMap[0] = '\0';
+	s_pendingFog.Reset( 0 );
 }
 
 #endif // DF3_RMLUI

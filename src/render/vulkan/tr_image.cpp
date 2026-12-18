@@ -163,6 +163,24 @@ void R_ImageList_f( void ) {
 			case VK_FORMAT_BC3_SRGB_BLOCK:
 				format = "sDXT ";
 				break;
+			case VK_FORMAT_BC4_UNORM_BLOCK:
+			case VK_FORMAT_BC4_SNORM_BLOCK:
+				format = "BC4  ";
+				break;
+			case VK_FORMAT_BC5_UNORM_BLOCK:
+			case VK_FORMAT_BC5_SNORM_BLOCK:
+				format = "BC5  ";
+				break;
+			case VK_FORMAT_BC6H_UFLOAT_BLOCK:
+			case VK_FORMAT_BC6H_SFLOAT_BLOCK:
+				format = "BC6H ";
+				break;
+			case VK_FORMAT_BC7_UNORM_BLOCK:
+				format = "BC7  ";
+				break;
+			case VK_FORMAT_BC7_SRGB_BLOCK:
+				format = "sBC7 ";
+				break;
 			case VK_FORMAT_B8G8R8A8_UNORM:
 				format = "BGRA ";
 				break;

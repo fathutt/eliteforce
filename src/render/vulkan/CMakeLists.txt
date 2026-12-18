@@ -48,6 +48,7 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/vk_open_pass.cpp"
 	"${SrcDir}/render/vulkan/vk_open_pass.h"
 	"${SrcDir}/render/vulkan/vk_frame_plan.h"
+	"${SrcDir}/render/vulkan/vk_vram_budget.h"
 	"${SrcDir}/render/vulkan/tr_allocator.h"
 	"${SrcDir}/render/vulkan/tr_allocator.cpp"
 	"${SrcDir}/render/vulkan/tr_backend.cpp"

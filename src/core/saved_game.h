@@ -48,6 +48,15 @@ public:
 	bool read_chunk(
 		const uint32_t chunk_id) override;
 
+	// SAV-22: Peeks the next 4-byte chunk ID without consuming it.
+	// Returns false cleanly at exact EOF; sets failed state on stray truncated bytes.
+	bool peek_chunk_id(
+		uint32_t& out_chunk_id);
+
+	// SAV-22: Bounds-checks and skips the next chunk (compressed or uncompressed)
+	// so forward-compatible optional/unknown trailing chunks can be bypassed safely.
+	bool skip_chunk();
+
 
 	// Returns true if all data read from the internal buffer.
 	bool is_all_data_read() const override;

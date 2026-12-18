@@ -50,6 +50,9 @@ void vk_create_allocator(void)
     if (vk.dedicatedAllocation) {
         desc.flags |= VMA_ALLOCATOR_CREATE_KHR_DEDICATED_ALLOCATION_BIT;
     }
+    if (vk.memoryBudget) {
+        desc.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+    }
 
     VK_CHECK(vmaCreateAllocator(&desc, &vk.allocator));
 }
@@ -197,6 +200,54 @@ void vk_print_memory_usage(void)
                   (unsigned)(b.statistics.allocationBytes / (1024 * 1024)),
                   (unsigned)(b.statistics.blockBytes / (1024 * 1024)),
                   (unsigned)(b.budget / (1024 * 1024)), b.statistics.blockCount);
+    }
+}
+
+void vk_allocator_begin_frame(uint32_t frameIndex)
+{
+    if (vk.allocator != VK_NULL_HANDLE) {
+        vmaSetCurrentFrameIndex(vk.allocator, frameIndex);
+    }
+}
+
+void vk_get_vram_budget(VkDeviceSize* outUsage, VkDeviceSize* outBudget, VkDeviceSize* outAllocBytes)
+{
+    if (outUsage) *outUsage = 0;
+    if (outBudget) *outBudget = 0;
+    if (outAllocBytes) *outAllocBytes = 0;
+
+    if (vk.allocator == VK_NULL_HANDLE || vk.physical_device == VK_NULL_HANDLE) {
+        return;
+    }
+
+    VmaBudget budgets[VK_MAX_MEMORY_HEAPS] = {};
+    vmaGetHeapBudgets(vk.allocator, budgets);
+
+    VkPhysicalDeviceMemoryProperties props;
+    vkGetPhysicalDeviceMemoryProperties(vk.physical_device, &props);
+
+    VkDeviceSize devUsage = 0, devBudget = 0, devAlloc = 0;
+    VkDeviceSize allUsage = 0, allBudget = 0, allAlloc = 0;
+    for (uint32_t i = 0; i < props.memoryHeapCount && i < VK_MAX_MEMORY_HEAPS; ++i) {
+        const VmaBudget& b = budgets[i];
+        allUsage += b.usage;
+        allBudget += b.budget;
+        allAlloc += b.statistics.allocationBytes;
+        if (props.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+            devUsage += b.usage;
+            devBudget += b.budget;
+            devAlloc += b.statistics.allocationBytes;
+        }
+    }
+
+    if (devBudget > 0) {
+        if (outUsage) *outUsage = devUsage;
+        if (outBudget) *outBudget = devBudget;
+        if (outAllocBytes) *outAllocBytes = devAlloc;
+    } else {
+        if (outUsage) *outUsage = allUsage;
+        if (outBudget) *outBudget = allBudget;
+        if (outAllocBytes) *outAllocBytes = allAlloc;
     }
 }
 

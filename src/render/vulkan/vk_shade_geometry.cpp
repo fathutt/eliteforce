@@ -1463,7 +1463,7 @@ void vk_update_descriptor( int tmu, VkDescriptorSet curDesSet )
 
 #ifdef USE_VK_PBR
 // One of the five physically-based textures for the next draw.
-void vk_update_pbr_descriptor( int binding, const image_t *image )
+void vk_update_pbr_descriptor( int binding, image_t *image )
 {
 	if ( !vk.pushDescriptorAvailable ) {
 		return;
@@ -1471,6 +1471,10 @@ void vk_update_pbr_descriptor( int binding, const image_t *image )
 	if ( binding < 0 || binding >= VK_DESC_PBR_BINDING_COUNT || image == nullptr ) {
 		return;
 	}
+
+	// AST-39: stamp frameUsed for PBR maps (normal/physical/deluxe/env) so LRU
+	// mip streaming never mistakes actively bound KTX2 material maps for cold.
+	image->frameUsed = tr.frameCount;
 
 	// The image, and nothing copied out of it. An image_t outlives its
 	// VkImageView - the view is remade whenever the texture is reloaded and

@@ -1952,6 +1952,12 @@ void CL_RmlCrawlStart( const char *, const char *, const char *, const char * ) 
 void CL_RmlCrawlStop( void ) {}
 qboolean CL_RmlCrawlActive( void ) { return qfalse; }
 qboolean CL_RmlSetSubtitle( const char *, const char *, qboolean ) { return qfalse; }
+int CL_RmlMapExportFog( const char *, int *outNumClusters, unsigned char *, int ) {
+	if ( outNumClusters ) *outNumClusters = 0;
+	return 0;
+}
+void CL_RmlMapStagePendingFog( const char *, int, const unsigned char *, int ) {}
+void CL_RmlMapClearPendingFog( void ) {}
 
 // Says so, rather than saying nothing.
 //

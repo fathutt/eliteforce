@@ -320,7 +320,13 @@ typedef struct image_s {
 	VkDescriptorImageInfo	descriptor_info;
 	qboolean				isLightmap;
 	uint32_t				mipLevels;		// gl texture binding
-	VkSamplerAddressMode	wrapClampMode;	
+	VkSamplerAddressMode	wrapClampMode;
+	// AST-39: KTX2/BC7 mip-streaming state (resident vs base mip + exact bytes).
+	uint8_t					ktx2Streamable;
+	uint8_t					ktx2TotalMips;
+	uint8_t					ktx2BaseMip;
+	uint8_t					ktx2ResidentMip;
+	uint64_t				residentBytes;
 } image_t;
 
 typedef struct cubemap_s {
@@ -2004,6 +2010,9 @@ extern	cvar_t	*r_simpleMipMaps;
 extern	cvar_t	*r_showImages;
 extern	cvar_t	*r_keepImages;
 extern	cvar_t	*r_keepImagesMB;
+extern	cvar_t	*r_vramBudgetMB;
+extern	cvar_t	*r_mipStreaming;
+extern	cvar_t	*r_mipStreamMinDim;
 extern	cvar_t	*r_nullGpu;
 extern	cvar_t	*r_debugSort;
 
@@ -2206,6 +2215,8 @@ void		R_SetColorMappings( void );
 void		R_Set2DRatio( void );
 
 void		R_ImageList_f( void );
+void		R_VramStats_f( void );
+void		R_VramBudgetTick( void );
 void		R_SkinList_f( void );
 void		R_FontList_f( void );
 

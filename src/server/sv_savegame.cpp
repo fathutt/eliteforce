@@ -39,6 +39,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/saved_game.h"
 #include "core/saved_game_helper.h"
 #include "core/saved_game_cstring.h"
+#include "core/saved_game_migration.h"
+#include "ui/rml/cl_rml.h"
 
 
 static char	saveGameComment[iSG_COMMENT_SIZE];
@@ -152,6 +154,12 @@ void SG_Shutdown()
 	extern qboolean gbAlreadyDoingLoad;
 	gbAlreadyDoingLoad = qfalse;
 	qbLoadTransition = qfalse;
+	giSaveGameVersion = 0;
+}
+
+int SG_Version( void )
+{
+	return giSaveGameVersion;
 }
 
 void SV_WipeGame_f(void)
@@ -681,9 +689,10 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // Test to see if the given file name is in the save game directory
 // then grab the comment if it's there
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
-// Version 6, 15 September: Outcast's effect scheduler gained Academy's looped
-// effects, so both games now write the FXLE and FXFN chunks - the array of
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 45;
+// SAV-22: Version 46 appends optional trailing extension chunks (FOWM automap
+// fog-of-war) after DONE while remaining backwards-compatible with v45 saves.
+static const uint32_t DF3_SAVE_FORMAT_MIN_COMPAT_VERSION = 45;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 46;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
@@ -707,16 +716,27 @@ static bool SG_ReadFormatVersion(
 		return false;
 	}
 
-	if (version != DF3_SAVE_FORMAT_VERSION)
+	const df3::save_migration::VersionCheck vc = df3::save_migration::CheckFormatVersion(
+		version, DF3_SAVE_FORMAT_MIN_COMPAT_VERSION, DF3_SAVE_FORMAT_VERSION);
+	if (vc != df3::save_migration::VersionCheck::Compatible)
 	{
 		if (bComplain)
 		{
 			Com_Printf(S_COLOR_RED "%s is a DF3 saved game of format version "
-				"%u, and this build reads version %u\n",
-				psPathlessBaseName, version, DF3_SAVE_FORMAT_VERSION);
+				"%u, and this build reads versions %u..%u\n",
+				psPathlessBaseName, version,
+				DF3_SAVE_FORMAT_MIN_COMPAT_VERSION, DF3_SAVE_FORMAT_VERSION);
 		}
 
 		return false;
+	}
+
+	giSaveGameVersion = static_cast<int>(version);
+	if (bComplain && df3::save_migration::NeedsMinorMigration(
+			version, DF3_SAVE_FORMAT_MIN_COMPAT_VERSION, DF3_SAVE_FORMAT_VERSION))
+	{
+		Com_DPrintf("SG: migrating saved game %s from format version %u to %u\n",
+			psPathlessBaseName, version, DF3_SAVE_FORMAT_VERSION);
 	}
 
 	return true;
@@ -950,6 +970,26 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 	}
 	ge->WriteLevel(qbAutosave);	// always done now, but ent saver only does player if auto
 
+	// SAV-22: trailing optional extension chunks (after DONE) for minor-version
+	// forward/backward compatibility. Write MAP-04 automap fog-of-war on full saves.
+	if (!qbAutosave)
+	{
+		int fogClusters = 0;
+		std::vector<uint8_t> fogRaw(df3::save_migration::kMaxFowClusters / 8u, 0u);
+		const int fogBytes = CL_RmlMapExportFog(
+			sMapCmd, &fogClusters, fogRaw.data(), static_cast<int>(fogRaw.size()));
+		std::vector<uint8_t> fogPayload;
+		df3::save_migration::EncodeFogOfWar(
+			fogClusters > 0 ? static_cast<uint32_t>(fogClusters) : 0u,
+			fogBytes > 0 ? fogRaw.data() : nullptr,
+			fogBytes > 0 ? static_cast<size_t>(fogBytes) : 0u,
+			fogPayload);
+		sgh.write_chunk(
+			INT_ID('F', 'O', 'W', 'M'),
+			fogPayload.data(),
+			static_cast<int>(fogPayload.size()));
+	}
+
 	bool is_write_failed = saved_game.is_failed();
 
 	saved_game.close();
@@ -1080,6 +1120,57 @@ qboolean SG_ReadSavegame(
 	::ge->ReadLevel(
 		qbAutosave,
 		qbLoadTransition);
+
+	// SAV-22: drain optional trailing extension chunks (e.g. FOWM in v46+).
+	// Absent on v45 saves (clean EOF -> defaults); unknown future trailing chunks
+	// are bounds-checked and skipped cleanly; truncated trailing bytes fail loudly.
+	{
+		uint32_t nextChunkId = 0;
+		while (saved_game.peek_chunk_id(nextChunkId))
+		{
+			if (nextChunkId == INT_ID('F', 'O', 'W', 'M'))
+			{
+				if (!saved_game.read_chunk(INT_ID('F', 'O', 'W', 'M')))
+				{
+					saved_game.throw_error();
+				}
+				uint32_t numClusters = 0;
+				std::vector<uint8_t> fogBits;
+				if (df3::save_migration::DecodeFogOfWar(
+						static_cast<const uint8_t*>(saved_game.get_buffer_data()),
+						static_cast<size_t>(saved_game.get_buffer_size()),
+						numClusters,
+						fogBits))
+				{
+					if (numClusters > 0 && !fogBits.empty())
+					{
+						CL_RmlMapStagePendingFog(
+							sMapCmd,
+							static_cast<int>(numClusters),
+							fogBits.data(),
+							static_cast<int>(fogBits.size()));
+					}
+				}
+				else
+				{
+					Com_Printf(S_COLOR_YELLOW "SG: ignoring malformed FOWM chunk in %s\n", loadedName);
+				}
+			}
+			else
+			{
+				Com_DPrintf("SG: skipping unknown optional chunk 0x%08X in %s (save v%d)\n",
+					nextChunkId, loadedName, giSaveGameVersion);
+				if (!saved_game.skip_chunk())
+				{
+					saved_game.throw_error();
+				}
+			}
+		}
+		if (saved_game.is_failed())
+		{
+			saved_game.throw_error();
+		}
+	}
 
 	// FND-28: record last loaded save only after ReadLevel succeeds.
 	::Q_strncpyz(

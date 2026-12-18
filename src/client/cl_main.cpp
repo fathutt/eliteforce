@@ -248,6 +248,10 @@ void CL_MapLoading( void ) {
 	Con_Close();
 	Con_Close();
 
+	// SAV-22: discard any stale pending fog-of-war from an earlier load before
+	// the new map or incoming savegame stages its own state.
+	CL_RmlMapClearPendingFog();
+
 	// if we are already connected to the local host, stay connected
 	if ( cls.state >= CA_CONNECTED && !Q_stricmp( cls.servername, "localhost" ) )  {
 		cls.state = CA_CONNECTED;		// so the connect screen is drawn

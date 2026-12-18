@@ -749,6 +749,7 @@ typedef struct {
 	qboolean	shaderStorageImageMultisample;
 	qboolean	samplerAnisotropy;
 	qboolean	dedicatedAllocation;
+	qboolean	memoryBudget;
 	qboolean	debugMarkers;
 	qboolean	wideLines;
 	qboolean	blitEnabled;
@@ -1700,7 +1701,7 @@ void		vk_create_indirect_buffer( VkDeviceSize size );
 VkBuffer	vk_get_vertex_buffer( void );
 void		vk_update_descriptor( int tmu, VkDescriptorSet curDesSet );
 #ifdef USE_VK_PBR
-void		vk_update_pbr_descriptor( int binding, const struct image_s *image );
+void		vk_update_pbr_descriptor( int binding, struct image_s *image );
 void		vk_update_pbr_descriptor_raw( int binding, const VkDescriptorImageInfo *info );
 
 // Both paths to a draw need this, which is why it takes its images as
@@ -1849,6 +1850,8 @@ qboolean	vk_create_buffer_memory( const VkBufferCreateInfo *desc, vk_buffer_memo
 void		vk_destroy_buffer_memory( VkBuffer *buffer, VmaAllocation *allocation );
 void		vk_free_image_memory( VmaAllocation *allocation );
 void		vk_print_memory_usage( void );
+void		vk_allocator_begin_frame( uint32_t frameIndex );
+void		vk_get_vram_budget( VkDeviceSize *outUsage, VkDeviceSize *outBudget, VkDeviceSize *outAllocBytes );
 
 // vk_pipeline_cache.cpp
 void		vk_create_pipeline_cache( void );

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_smaa_lut.h"
 #include "tr_godrays.h"
+#include "vk_vram_budget.h"
 #include "asset/dfm.h"
 #include <vector>
 
@@ -2554,25 +2555,55 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgF
     return image;
 }
 
-// AST-35: Direct GPU upload of a pre-compressed/mipmapped 2D KTX2 texture
-// without RGBA decode, resample, or runtime block compression.
-void vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx )
+static df3::vram::VramStreamingStats s_vramStats;
+
+// AST-35 + AST-39: Direct GPU upload of a pre-compressed/mipmapped 2D KTX2
+// texture starting at forcedFirstMip (<0 selects baseMip from r_picmip and
+// maxTextureSize, respecting VRAM pressure when r_mipStreaming is active).
+static void vk_upload_ktx2_image_ex( image_t *image, const df3::ktx2::Image &ktx, int forcedFirstMip )
 {
 	if ( !image || ktx.levels.empty() ) {
 		return;
 	}
 
-	size_t firstMip = 0;
+	size_t baseMip = 0;
 	if ( ( image->flags & IMGFLAG_PICMIP ) && r_picmip->integer > 0 && ktx.levels.size() > 1 ) {
-		firstMip = std::min<size_t>( (size_t)r_picmip->integer, ktx.levels.size() - 1 );
+		baseMip = std::min<size_t>( (size_t)r_picmip->integer, ktx.levels.size() - 1 );
 	}
-	while ( firstMip + 1 < ktx.levels.size() &&
-	        ( (int)ktx.levels[firstMip].width > glConfig.maxTextureSize ||
-	          (int)ktx.levels[firstMip].height > glConfig.maxTextureSize ) ) {
-		firstMip++;
+	while ( baseMip + 1 < ktx.levels.size() &&
+	        ( (int)ktx.levels[baseMip].width > glConfig.maxTextureSize ||
+	          (int)ktx.levels[baseMip].height > glConfig.maxTextureSize ) ) {
+		baseMip++;
 	}
 
 	const bool wantMipmap = ( image->flags & IMGFLAG_MIPMAP ) != 0;
+	const bool streamable = wantMipmap
+		&& ktx.levels.size() > 1
+		&& ktx.faceCount == 1
+		&& ktx.depth <= 1
+		&& !image->isLightmap
+		&& !R_ImageIsGenerated( image )
+		&& ( ( image->flags & IMGFLAG_CUBEMAP ) == 0 );
+
+	size_t firstMip = baseMip;
+	if ( forcedFirstMip >= 0 ) {
+		firstMip = std::clamp<size_t>( (size_t)forcedFirstMip, baseMip, ktx.levels.size() - 1 );
+	} else if ( streamable && r_mipStreaming && r_mipStreaming->integer && vk.allocator != VK_NULL_HANDLE ) {
+		// Load-time OOM guard: if VMA usage is already over effective budget,
+		// start this KTX2 texture at its demoted floor mip and promote on demand.
+		VkDeviceSize vmaUsage = 0, vmaBudget = 0, vmaAlloc = 0;
+		vk_get_vram_budget( &vmaUsage, &vmaBudget, &vmaAlloc );
+		const uint64_t effBudget = df3::vram::ComputeEffectiveBudgetBytes(
+			(uint64_t)vmaBudget, r_vramBudgetMB ? r_vramBudgetMB->integer : 0 );
+		const uint64_t highMark = ( effBudget * 90ull ) / 100ull;
+		if ( (uint64_t)vmaUsage > highMark ) {
+			const uint32_t minDim = (uint32_t)Com_Clamp( 16, 1024,
+				r_mipStreamMinDim ? r_mipStreamMinDim->integer : 128 );
+			firstMip = df3::vram::ComputeMaxEvictMip(
+				ktx.width, ktx.height, (uint8_t)baseMip, (uint8_t)ktx.levels.size(), minDim );
+		}
+	}
+
 	size_t mipCount = wantMipmap ? ( ktx.levels.size() - firstMip ) : 1;
 	if ( mipCount > 16 ) {
 		mipCount = 16;
@@ -2586,17 +2617,22 @@ void vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx )
 	image->uploadHeight = uploadH;
 	image->mipLevels = (int)mipCount;
 	image->layers = 1;
-
-	if ( vk.device == VK_NULL_HANDLE ) {
-		tr_upKtx2++;
-		tr_upLevels += (int)mipCount;
-		return;
-	}
+	image->ktx2Streamable = streamable ? 1u : 0u;
+	image->ktx2TotalMips = (uint8_t)std::min<size_t>( ktx.levels.size(), 255u );
+	image->ktx2BaseMip = (uint8_t)std::min<size_t>( baseMip, 255u );
+	image->ktx2ResidentMip = (uint8_t)std::min<size_t>( firstMip, 255u );
 
 	size_t totalBytes = 0;
 	for ( size_t m = 0; m < mipCount; ++m ) {
 		const df3::ktx2::MipLevel &lvl = ktx.levels[firstMip + m];
 		totalBytes += lvl.faceBytes;
+	}
+	image->residentBytes = (uint64_t)totalBytes;
+
+	if ( vk.device == VK_NULL_HANDLE ) {
+		tr_upKtx2++;
+		tr_upLevels += (int)mipCount;
+		return;
 	}
 
 	std::vector<byte> payload( totalBytes );
@@ -2616,6 +2652,187 @@ void vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx )
 
 	tr_upKtx2++;
 	tr_upLevels += (int)mipCount;
+}
+
+void vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx )
+{
+	vk_upload_ktx2_image_ex( image, ktx, -1 );
+}
+
+// AST-39: Per-frame VMA VRAM budget enforcement and LRU/MRU KTX2 mip streaming.
+// Runs in RE_BeginFrame while vk.frame_count == 0 (between command buffers) so
+// retired VkImage/VkImageView/VmaAllocation handles stay alive until GPU finish.
+void R_VramBudgetTick( void )
+{
+	if ( vk.device == VK_NULL_HANDLE || vk.allocator == VK_NULL_HANDLE ) {
+		return;
+	}
+	if ( !r_mipStreaming || !r_mipStreaming->integer ) {
+		return;
+	}
+	if ( tr.images.count == 0 ) {
+		return;
+	}
+
+	VkDeviceSize vmaUsage = 0, vmaBudget = 0, vmaAlloc = 0;
+	vk_get_vram_budget( &vmaUsage, &vmaBudget, &vmaAlloc );
+
+	df3::vram::VramBudgetConfig cfg{};
+	cfg.effectiveBudgetBytes = df3::vram::ComputeEffectiveBudgetBytes(
+		(uint64_t)vmaBudget, r_vramBudgetMB ? r_vramBudgetMB->integer : 0 );
+	cfg.minResidentDim = (uint32_t)Com_Clamp( 16, 1024,
+		r_mipStreamMinDim ? r_mipStreamMinDim->integer : 128 );
+
+	std::vector<df3::vram::StreamableTextureDesc> descs;
+	descs.reserve( 64 );
+
+	uint32_t streamableCount = 0;
+	uint32_t demotedCount = 0;
+	uint64_t streamableResidentBytes = 0;
+	uint64_t streamableFullBytes = 0;
+
+	for ( uint32_t i = 0; i < tr.images.count; ++i ) {
+		const image_t *img = tr.images.items[i];
+		if ( img == nullptr ) {
+			continue;
+		}
+		if ( !img->ktx2Streamable || img->ktx2TotalMips <= 1 ) {
+			continue;
+		}
+		streamableCount++;
+		if ( img->ktx2ResidentMip > img->ktx2BaseMip ) {
+			demotedCount++;
+		}
+		const uint64_t resBytes = img->residentBytes
+			? img->residentBytes
+			: df3::vram::ComputeMipChainBytes( (uint32_t)img->internalFormat,
+				img->width, img->height, img->ktx2ResidentMip, img->ktx2TotalMips );
+		const uint64_t fullBytes = df3::vram::ComputeMipChainBytes(
+			(uint32_t)img->internalFormat, img->width, img->height, img->ktx2BaseMip, img->ktx2TotalMips );
+		streamableResidentBytes += resBytes;
+		streamableFullBytes += fullBytes;
+
+		df3::vram::StreamableTextureDesc d{};
+		d.id = i;
+		d.width = img->width;
+		d.height = img->height;
+		d.vkFormat = (uint32_t)img->internalFormat;
+		d.totalMips = img->ktx2TotalMips;
+		d.baseMip = img->ktx2BaseMip;
+		d.residentMip = img->ktx2ResidentMip;
+		d.lastUsedFrame = img->frameUsed;
+		d.pinned = false;
+		descs.push_back( d );
+	}
+
+	s_vramStats.streamableCount = streamableCount;
+	s_vramStats.demotedCount = demotedCount;
+	s_vramStats.streamableResidentBytes = streamableResidentBytes;
+	s_vramStats.streamableFullBytes = streamableFullBytes;
+	s_vramStats.lastTickFrame = tr.frameCount;
+
+	if ( descs.empty() ) {
+		return;
+	}
+
+	const uint64_t trackedUsage = std::max<uint64_t>( (uint64_t)vmaUsage, (uint64_t)vmaAlloc );
+	const std::vector<df3::vram::StreamAction> actions =
+		df3::vram::PlanMipStreamingTick( tr.frameCount, trackedUsage, cfg, descs );
+
+	for ( const auto &act : actions ) {
+		if ( act.id >= tr.images.count ) {
+			continue;
+		}
+		image_t *img = tr.images.items[act.id];
+		if ( img == nullptr || !img->ktx2Streamable || img->imgName == nullptr ) {
+			continue;
+		}
+		df3::ktx2::Image ktx;
+		if ( !R_LoadKtx2ByName( img->imgName, ktx ) || !vk_ktx2_format_supported( ktx.vkFormat ) ) {
+			// Source vanished or invalid: pin so we don't retry every frame.
+			img->ktx2Streamable = 0;
+			continue;
+		}
+		const uint64_t beforeBytes = img->residentBytes;
+		vk_upload_ktx2_image_ex( img, ktx, (int)act.targetMip );
+		const uint64_t afterBytes = img->residentBytes;
+
+		if ( act.kind == df3::vram::StreamActionKind::Demote ) {
+			s_vramStats.evictions++;
+			if ( beforeBytes > afterBytes ) {
+				s_vramStats.bytesFreed += ( beforeBytes - afterBytes );
+			}
+			CL_RefPrintf( PRINT_DEVELOPER,
+				"AST-39: demoted KTX2 '%s' -> mip %u (%ux%u, saved %u KiB)\n",
+				img->imgName, (unsigned)img->ktx2ResidentMip,
+				img->uploadWidth, img->uploadHeight,
+				(unsigned)( ( beforeBytes > afterBytes ? ( beforeBytes - afterBytes ) : 0 ) / 1024 ) );
+		} else {
+			s_vramStats.promotions++;
+			s_vramStats.bytesUploaded += afterBytes;
+			CL_RefPrintf( PRINT_DEVELOPER,
+				"AST-39: promoted KTX2 '%s' -> mip %u (%ux%u, %u KiB)\n",
+				img->imgName, (unsigned)img->ktx2ResidentMip,
+				img->uploadWidth, img->uploadHeight,
+				(unsigned)( afterBytes / 1024 ) );
+		}
+	}
+}
+
+void R_VramStats_f( void )
+{
+	VkDeviceSize vmaUsage = 0, vmaBudget = 0, vmaAlloc = 0;
+	vk_get_vram_budget( &vmaUsage, &vmaBudget, &vmaAlloc );
+
+	const uint64_t effBudget = df3::vram::ComputeEffectiveBudgetBytes(
+		(uint64_t)vmaBudget, r_vramBudgetMB ? r_vramBudgetMB->integer : 0 );
+
+	uint32_t totalImages = 0;
+	uint32_t streamableCount = 0;
+	uint32_t demotedCount = 0;
+	uint64_t estTotalBytes = 0;
+	uint64_t streamResBytes = 0;
+	uint64_t streamFullBytes = 0;
+
+	for ( uint32_t i = 0; i < tr.images.count; ++i ) {
+		const image_t *img = tr.images.items[i];
+		if ( img == nullptr ) {
+			continue;
+		}
+		totalImages++;
+		estTotalBytes += (uint64_t)R_ImageEstimatedBytes( img );
+		if ( img->ktx2Streamable ) {
+			streamableCount++;
+			if ( img->ktx2ResidentMip > img->ktx2BaseMip ) {
+				demotedCount++;
+			}
+			streamResBytes += img->residentBytes;
+			streamFullBytes += df3::vram::ComputeMipChainBytes(
+				(uint32_t)img->internalFormat, img->width, img->height, img->ktx2BaseMip, img->ktx2TotalMips );
+		}
+	}
+
+	CL_RefPrintf( PRINT_ALL,
+		"vramstats: VMA device-local usage=%u MiB (alloc=%u MiB) / heap budget=%u MiB (ext=%s)\n",
+		(unsigned)( vmaUsage / ( 1024 * 1024 ) ),
+		(unsigned)( vmaAlloc / ( 1024 * 1024 ) ),
+		(unsigned)( vmaBudget / ( 1024 * 1024 ) ),
+		vk.memoryBudget ? "VK_EXT_memory_budget" : "VMA-est" );
+	CL_RefPrintf( PRINT_ALL,
+		"  effective budget=%u MiB (r_vramBudgetMB=%i, r_mipStreaming=%i, minDim=%i)\n",
+		(unsigned)( effBudget / ( 1024 * 1024 ) ),
+		r_vramBudgetMB ? r_vramBudgetMB->integer : 0,
+		r_mipStreaming ? r_mipStreaming->integer : 0,
+		r_mipStreamMinDim ? r_mipStreamMinDim->integer : 128 );
+	CL_RefPrintf( PRINT_ALL,
+		"  images=%u (est %u MiB), KTX2 streamable=%u (demoted=%u, resident %u KiB / full %u KiB)\n",
+		totalImages, (unsigned)( estTotalBytes / ( 1024 * 1024 ) ),
+		streamableCount, demotedCount,
+		(unsigned)( streamResBytes / 1024 ), (unsigned)( streamFullBytes / 1024 ) );
+	CL_RefPrintf( PRINT_ALL,
+		"  streaming totals: %llu demotion(s) (%u KiB freed), %llu promotion(s) (%u KiB uploaded)\n",
+		(unsigned long long)s_vramStats.evictions, (unsigned)( s_vramStats.bytesFreed / 1024 ),
+		(unsigned long long)s_vramStats.promotions, (unsigned)( s_vramStats.bytesUploaded / 1024 ) );
 }
 
 image_t *R_CreateImageFromKtx2( const char *name, const df3::ktx2::Image &ktx, imgFlags_t flags, uint32_t type )

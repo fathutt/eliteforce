@@ -121,6 +121,15 @@ qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCa
 void CL_RmlInitSabers( void );
 void CL_RmlSabersForget( void );
 
+// Automap fog-of-war savegame bridge (SAV-22 / MAP-04).
+// Export returns byte count written (0 if no active fog for mapName);
+// StagePending holds restored bits across loading-screen frames until CA_ACTIVE.
+int  CL_RmlMapExportFog( const char *mapName, int *outNumClusters,
+	unsigned char *outBits, int outCapacity );
+void CL_RmlMapStagePendingFog( const char *mapName, int numClusters,
+	const unsigned char *bits, int byteCount );
+void CL_RmlMapClearPendingFog( void );
+
 // The document standing in for the old menu, by path, or empty. Read by the
 // screen: while it is set the old menu system does not draw, because two
 // screens on top of each other is not a transitional state.

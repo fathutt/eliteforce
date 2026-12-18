@@ -1096,6 +1096,16 @@ df3_add_cxx_test(sky_orbital_test      ASAN CXX_STD 20
 		sky_orbital_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(vk_vram_budget_test   ASAN CXX_STD 20
+	SOURCES
+		vk_vram_budget_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(save_migration_test   ASAN CXX_STD 20
+	SOURCES
+		save_migration_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
