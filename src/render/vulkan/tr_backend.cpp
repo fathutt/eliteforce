@@ -1140,11 +1140,14 @@ Used for cinematics.
 */
 void RE_StretchRaw ( int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty )
 {
-	int			i, j;
 	int			start, end;
 
 	if (!tr.registered) {
 		return;
+	}
+
+	if ( cols <= 0 || rows <= 0 ) {
+		Com_Error(ERR_DROP, "Draw_StretchRaw: invalid dimensions: %i by %i", cols, rows);
 	}
 
 	start = 0;
@@ -1152,20 +1155,7 @@ void RE_StretchRaw ( int x, int y, int w, int h, int cols, int rows, const byte 
 		start = Sys_Milliseconds2() * Cvar_VariableValue("timescale");
 	}
 
-	// make sure rows and cols are powers of 2
-	for (i = 0; (1 << i) < cols; i++)
-	{
-		;
-	}
-	for (j = 0; (1 << j) < rows; j++)
-	{
-		;
-	}
-
-	if ((1 << i) != cols || (1 << j) != rows) {
-		Com_Error(ERR_DROP, "Draw_StretchRaw: size not a power of 2: %i by %i", cols, rows);
-	}
-
+	// CIN-07: Vulkan supports arbitrary non-PoT video frames (e.g. 1920x1080, 1280x720).
 	RE_UploadCinematic( cols, rows, (byte*)data, client, dirty ); 
 
 	if (r_speeds->integer) {

@@ -32,3 +32,6 @@
 
 # Binary fuzz corpus seeds (AUD-08).
 tests/fuzz/corpus/**/*.bin binary
+
+# Binary WebM video test fixtures (CIN-07).
+*.webm binary

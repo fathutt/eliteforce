@@ -47,6 +47,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"
 #include "../core/roq_check.h"
+#include "asset/video_source.h"
+#include "asset/video_source_webm.h"
 
 #define MAXSIZE				8
 #define MINSIZE				4
@@ -139,6 +141,7 @@ typedef struct {
 	byte*				buf;
 	long				drawX, drawY;
 	sfxHandle_t	hSFX;	// 0 = none
+	df3::video::IFrameSource *source;	// CIN-06/07 pluggable frame source (non-null for WebM/VP9)
 } cin_cache;
 
 static cinematics_t		cin;
@@ -1463,12 +1466,86 @@ CIN_StopCinematic
 ==================
 */
 
+static void CIN_SourceAudioCallback( const int16_t *samples, int numFrames,
+	int sampleRate, int channels, void *user )
+{
+	(void)user;
+	if ( samples && numFrames > 0 && sampleRate > 0 && channels > 0 ) {
+		S_RawSamples( numFrames, sampleRate, 2, channels, (const byte *)samples, 1.0f, qfalse );
+	}
+}
+
+// Resolve extensionless video paths preferring .webm (DF-Shared-AV-Spec) over .roq.
+static void CIN_ResolveVideoPath( const char *arg, char *out, size_t outSize )
+{
+	if ( strstr( arg, "/" ) == nullptr && strstr( arg, "\\" ) == nullptr ) {
+		Com_sprintf( out, (int)outSize, "video/%s", arg );
+	} else {
+		Com_sprintf( out, (int)outSize, "%s", arg );
+	}
+
+	const char *ext = COM_GetExtension( out );
+	if ( ext && ext[0] ) {
+		return;
+	}
+
+	char webmCandidate[MAX_OSPATH];
+	Com_sprintf( webmCandidate, sizeof( webmCandidate ), "%s.webm", out );
+	if ( FS_ReadFile( webmCandidate, nullptr ) > 0 ) {
+		Q_strncpyz( out, webmCandidate, (int)outSize );
+		return;
+	}
+
+	COM_DefaultExtension( out, (int)outSize, ".roq" );
+}
+
+static void CIN_ShutdownSource( int handle )
+{
+	if ( handle < 0 || handle >= MAX_VIDEO_HANDLES ) {
+		return;
+	}
+	cin_cache &c = cinTable[handle];
+	delete c.source;
+	c.source = nullptr;
+	c.buf = nullptr;
+	if ( c.iFile ) {
+		FS_FCloseFile( c.iFile );
+		c.iFile = 0;
+	}
+	if ( c.hSFX ) {
+		S_CIN_StopSound( c.hSFX );
+		c.hSFX = 0;
+	}
+	c.status = FMV_EOF;
+	if ( c.alterGameState ) {
+		cls.state = CA_DISCONNECTED;
+		const char *s = Cvar_VariableString( "nextmap" );
+		if ( s[0] ) {
+			Cbuf_ExecuteText( EXEC_APPEND, va( "%s\n", s ) );
+			Cvar_Set( "nextmap", "" );
+		}
+		CL_handle = -1;
+	}
+	c.fileName[0] = 0;
+	if ( currentHandle == handle ) {
+		currentHandle = -1;
+	}
+}
+
 e_status CIN_StopCinematic(int handle) {
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return FMV_EOF;
 	currentHandle = handle;
 
 	Com_DPrintf("trFMV::stop(), closing %s\n", cinTable[currentHandle].fileName);
+
+	if ( cinTable[handle].source ) {
+		if ( cinTable[handle].alterGameState && cls.state != CA_CINEMATIC ) {
+			return cinTable[handle].status;
+		}
+		CIN_ShutdownSource( handle );
+		return FMV_EOF;
+	}
 
 	if (!cinTable[currentHandle].buf) {
 		if (cinTable[currentHandle].iFile) {
@@ -1509,6 +1586,68 @@ e_status CIN_RunCinematic (int handle)
 	int64_t	thisTime = 0;
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return FMV_EOF;
+
+	// CIN-06/07: pluggable frame-source playback path (WebM/VP9/Vorbis).
+	if ( cinTable[handle].source ) {
+		cin_cache &c = cinTable[handle];
+		if ( c.playonwalls < -1 ) {
+			return c.status;
+		}
+		if ( c.alterGameState && cls.state != CA_CINEMATIC ) {
+			return c.status;
+		}
+		if ( c.status == FMV_IDLE ) {
+			return c.status;
+		}
+
+		thisTime = CIN_Now();
+		if ( c.shader && std::llabs( thisTime - c.lastTime ) > 100LL * DF3_USEC_PER_MSEC ) {
+			c.startTime += thisTime - c.lastTime;
+		}
+		c.lastTime = thisTime;
+
+		const int64_t movieTimeUs = ( thisTime >= c.startTime ) ? ( thisTime - c.startTime ) : 0;
+		bool updated = false;
+		const df3::video::StepResult st = c.source->Step(
+			movieTimeUs,
+			c.silent ? nullptr : CIN_SourceAudioCallback,
+			nullptr,
+			&updated );
+
+		if ( updated ) {
+			df3::video::Frame frame = {};
+			if ( c.source->GetCurrentFrame( &frame ) && frame.rgba ) {
+				c.buf = const_cast<byte *>( frame.rgba );
+				c.CIN_WIDTH = (int)frame.width;
+				c.CIN_HEIGHT = (int)frame.height;
+				c.drawX = (long)frame.width;
+				c.drawY = (long)frame.height;
+				c.dirty = qtrue;
+			}
+			if ( c.holdAtStart && c.buf != nullptr ) {
+				c.status = FMV_IDLE;
+				return c.status;
+			}
+		}
+
+		if ( st == df3::video::StepResult::End ) {
+			if ( c.holdAtEnd ) {
+				c.status = FMV_IDLE;
+			} else if ( c.looping && c.source->Reset() ) {
+				c.startTime = thisTime;
+				c.status = FMV_PLAY;
+			} else {
+				CIN_ShutdownSource( handle );
+				return FMV_EOF;
+			}
+		} else if ( st == df3::video::StepResult::Error ) {
+			Com_Printf( S_COLOR_YELLOW "trFMV: frame source error on %s\n", c.fileName );
+			CIN_ShutdownSource( handle );
+			return FMV_EOF;
+		}
+
+		return c.status;
+	}
 
 	if (cin.currentHandle != handle) {
 		currentHandle = handle;
@@ -1594,12 +1733,7 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	char	name[MAX_OSPATH];
 	int		i;
 
-	if (strstr(arg, "/") == nullptr && strstr(arg, "\\") == nullptr) {
-		Com_sprintf (name, sizeof(name), "video/%s", arg);
-	} else {
-		Com_sprintf (name, sizeof(name), "%s", arg);
-	}
-	COM_DefaultExtension(name,sizeof(name),".roq");
+	CIN_ResolveVideoPath( arg, name, sizeof( name ) );
 
 	if (!(systemBits & CIN_system)) {
 		for ( i = 0 ; i < MAX_VIDEO_HANDLES ; i++ ) {
@@ -1681,9 +1815,62 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 
 	// THE POINTER IS NOT PART OF THE FILM, and it is the interface's own.
 
-	initRoQ();
+	// CIN-06/07: probe WebM (EBML magic 0x1A 0x45 0xDF 0xA3) through IFrameSource before RoQ.
+	{
+		byte probe[16] = {};
+		const int got = FS_Read( probe, sizeof( probe ), cinTable[currentHandle].iFile );
+		const bool isWebm = ( got >= 4 && probe[0] == 0x1Au && probe[1] == 0x45u && probe[2] == 0xDFu && probe[3] == 0xA3u );
+		if ( isWebm ) {
+			const long totalSize = cinTable[currentHandle].ROQSize;
+			std::vector<uint8_t> bytes( (size_t)totalSize );
+			std::memcpy( bytes.data(), probe, (size_t)got );
+			if ( totalSize > got ) {
+				FS_Read( bytes.data() + got, (int)( totalSize - got ), cinTable[currentHandle].iFile );
+			}
+			FS_FCloseFile( cinTable[currentHandle].iFile );
+			cinTable[currentHandle].iFile = 0;
 
-	FS_Read (cin.file, 16, cinTable[currentHandle].iFile);
+			std::string err;
+			const df3::video::SourceOpener openers[1] = { df3::video::WebmSourceOpener() };
+			std::unique_ptr<df3::video::IFrameSource> src =
+				df3::video::OpenFromBytes( openers, 1, std::move( bytes ), err );
+			if ( !src ) {
+				Com_Printf( S_COLOR_RED "ERROR: playCinematic: %s: %s\n", name, err.c_str() );
+				cinTable[currentHandle].fileName[0] = 0;
+				cinTable[currentHandle].status = FMV_EOF;
+				return -1;
+			}
+
+			const df3::video::Info &info = src->GetInfo();
+			cinTable[currentHandle].source = src.release();
+			cinTable[currentHandle].CIN_WIDTH = (int)info.width;
+			cinTable[currentHandle].CIN_HEIGHT = (int)info.height;
+			cinTable[currentHandle].drawX = (long)info.width;
+			cinTable[currentHandle].drawY = (long)info.height;
+			cinTable[currentHandle].buf = nullptr;
+			cinTable[currentHandle].dirty = qtrue;
+			cinTable[currentHandle].startTime = CIN_Now();
+			cinTable[currentHandle].lastTime = cinTable[currentHandle].startTime;
+			cinTable[currentHandle].status = FMV_PLAY;
+
+			if ( cinTable[currentHandle].alterGameState ) {
+				cls.state = CA_CINEMATIC;
+			}
+			Con_Close();
+			if ( !cinTable[currentHandle].silent ) {
+				S_RawReset();
+			}
+			if ( cinTable[currentHandle].hSFX ) {
+				S_StartLocalSound( cinTable[currentHandle].hSFX, CHAN_AUTO );
+			}
+			Com_DPrintf( "trFMV::play(), playing WebM %s (%ux%u)\n", name, info.width, info.height );
+			return currentHandle;
+		}
+
+		// Not WebM: fall through to legacy RoQ decoder reusing the already-read 16-byte header.
+		initRoQ();
+		std::memcpy( cin.file, probe, sizeof( probe ) );
+	}
 
 	RoQID = (unsigned short)(cin.file[0]) + (unsigned short)(cin.file[1])*256;
 	if (RoQID == 0x1084 && RoQ_init())
@@ -1896,12 +2083,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 	Com_DPrintf("CL_PlayCinematic_f\n");
 
 	char sTemp[1024];
-	if (strstr(arg, "/") == nullptr && strstr(arg, "\\") == nullptr) {
-		Com_sprintf (sTemp, sizeof(sTemp), "video/%s", arg);
-	} else {
-		Com_sprintf (sTemp, sizeof(sTemp), "%s", arg);
-	}
-	COM_DefaultExtension(sTemp,sizeof(sTemp),".roq");
+	CIN_ResolveVideoPath( arg, sTemp, sizeof( sTemp ) );
 	arg = &sTemp[0];
 
 	extern qboolean S_FileExists( const char *psFilename );

@@ -1015,6 +1015,26 @@ df3_add_cxx_test(level_map_test        ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(video_source_test     ASAN CXX_STD 20
+	SOURCES
+		video_source_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/video_source.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+
+df3_add_cxx_test(webm_video_test       ASAN CXX_STD 20
+	SOURCES
+		webm_video_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/video_source.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/video_source_webm.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/webm_video.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/webm_vorbis.cpp"
+		"${CMAKE_SOURCE_DIR}/third_party/stb/stb_vorbis.c"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/third_party"
+	LIBS df3_video_deps
+	ARGS "${CMAKE_SOURCE_DIR}/tests/fixtures/video"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).
