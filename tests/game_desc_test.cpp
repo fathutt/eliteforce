@@ -389,6 +389,10 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( strcmp( ja.defaultName, "Jaden" ) == 0 );
 		CHECK( strcmp( ja.defaultSex, "f" ) == 0 );
 		CHECK( strcmp( ja.defaultSnd, "jaden_fmle" ) == 0 );
+		CHECK( ja.characterCount == 1 );
+		CHECK( strcmp( ja.characters[0].model, "jedi_hf" ) == 0 );
+		CHECK( strcmp( ja.characters[0].sex, "f" ) == 0 );
+		CHECK( strcmp( ja.characters[0].snd, "jaden_fmle" ) == 0 );
 		CHECK( ja.customCharacter && !ja.legacyBlockButton && !ja.legacyAnimTable && !ja.legacyBinds && ja.opaqueAreaPortals );
 		CHECK( strcmp( ja.autosaveSkipPrefix, "academy" ) == 0 );
 	}

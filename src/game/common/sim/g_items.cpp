@@ -41,7 +41,6 @@ extern void WP_RemoveSaber( gentity_t *ent, int saberNum );
 extern saber_colors_t TranslateSaberColor( const char *name );
 
 extern	cvar_t	*g_spskill;
-extern	cvar_t	*g_sex;
 
 #define MAX_BACTA_HEAL_AMOUNT		25
 

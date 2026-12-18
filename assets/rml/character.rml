@@ -11,25 +11,15 @@
 			height: 420dp;
 		}
 
-		/* UI-64: Fixed Female/Male player choice + lightsaber hilt & blade color.
-		   Outfits, heads, and alien races are intentionally omitted. */
-		div.column
-		{
-			position: absolute;
-			top: 38dp;
-			width: 160dp;
-			height: 160dp;
-		}
-
-		div#species	{ left: 0dp; }
-
+		/* Fixed female Jaden protagonist + lightsaber hilt & blade color.
+		   Character/gender switching, outfits, heads, and alien races are removed. */
 		div#hilts
 		{
 			position: absolute;
 			left: 0dp;
-			top: 150dp;
+			top: 44dp;
 			width: 182dp;
-			height: 190dp;
+			height: 290dp;
 			overflow-y: auto;
 		}
 
@@ -37,9 +27,9 @@
 		{
 			position: absolute;
 			left: 196dp;
-			top: 150dp;
+			top: 44dp;
 			width: 170dp;
-			height: 160dp;
+			height: 240dp;
 		}
 
 		div.heading
@@ -97,7 +87,6 @@
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_CHARACTER">ENGINE_UI_CHARACTER</div>
 
-			<div class="column" id="species"><div class="heading" data-l10n="ENGINE_UI_CHARACTER">ENGINE_UI_CHARACTER</div></div>
 			<div id="hilts"><div class="heading" data-l10n="ENGINE_UI_HILT">ENGINE_UI_HILT</div></div>
 			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 

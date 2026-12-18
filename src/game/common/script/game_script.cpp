@@ -967,9 +967,6 @@ void CDf3GameInterface::PrecacheSound( const char *name )
 	char finalName[MAX_QPATH];
 	Q_strncpyz( finalName, name, MAX_QPATH );
 	Q_strlwr( finalName );
-	if ( com_buildScript && com_buildScript->integer )
-		G_SoundIndex( finalName );
-	G_AddSexToPlayerString( finalName, qtrue );
 	G_SoundIndex( finalName );
 }
 

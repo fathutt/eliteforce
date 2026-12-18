@@ -67,7 +67,6 @@ static float	sabersCrossed;
 static int		saberHitEntity;
 static int		numVictims = 0;
 
-extern cvar_t	*g_sex;
 extern cvar_t	*g_timescale;
 extern cvar_t	*g_dismemberment;
 extern cvar_t	*g_debugSaberLock;

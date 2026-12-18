@@ -361,7 +361,6 @@ extern stringID_table_t BSETTable[];
 extern	void		G_TaskIDClear( int *taskID );
 extern	qboolean	G_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern	void		G_TaskIDComplete( gentity_t *ent, taskID_t taskType );
-extern	qboolean	G_AddSexToPlayerString( char *string, qboolean qDoBoth );
 
 //////////////////////////////////////////////////////////////////////////
 /*		BEGIN Almost useless tokenizer and interpreter constants BEGIN	*/

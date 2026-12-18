@@ -302,8 +302,26 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 
 	if ( usePresets ) {
 		const df3GameDesc_t *desc = DF3_GameDesc();
-		CL_RmlFillColumn( doc, "species", "char_model_", desc->characterCount,
-			presetIdx, CL_RmlPresetLabel, nullptr, 0 );
+		if ( desc->characterCount == 1 ) {
+			// Single fixed protagonist preset (female Jaden in JA): keep cvars
+			// synced so stale configs with removed presets cannot leak through.
+			const df3CharacterDesc_t &ch = desc->characters[0];
+			if ( Q_stricmp( Cvar_VariableString( "g_char_model" ), ch.model ) != 0 ) {
+				Cvar_Set( "g_char_model", ch.model );
+			}
+			Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
+			Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
+			Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
+			if ( ch.sex[0] ) {
+				Cvar_Set( "sex", ch.sex );
+			}
+			if ( ch.snd[0] ) {
+				Cvar_Set( "snd", ch.snd );
+			}
+		} else {
+			CL_RmlFillColumn( doc, "species", "char_model_", desc->characterCount,
+				presetIdx, CL_RmlPresetLabel, nullptr, 0 );
+		}
 	} else {
 		CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
 			rml_charSpecies, CL_RmlSpeciesName, nullptr, 0 );
@@ -642,8 +660,8 @@ qboolean CL_RmlActivate( const char *id )
 	}
 
 	// MAP-04: datapad level map toolbar controls (zoom, floor, center).
-	if ( !strncmp( id, "map_", 4 ) ) {
-		CL_RmlMapAction( id + 4 );
+	if ( !strncmp( id, "lmap_", 5 ) ) {
+		CL_RmlMapAction( id + 5 );
 		CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
 		return qtrue;
 	}
@@ -751,6 +769,15 @@ qboolean CL_RmlActivate( const char *id )
 	// UI-50: Start campaign from character.rml using game.dfscript default_map.
 	if ( !strcmp( id, "start_game" ) ) {
 		const df3GameDesc_t *desc = DF3_GameDesc();
+		if ( desc && desc->loaded && desc->characterCount == 1 ) {
+			const df3CharacterDesc_t &ch = desc->characters[0];
+			Cvar_Set( "g_char_model", ch.model );
+			Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
+			Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
+			Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
+			if ( ch.sex[0] ) Cvar_Set( "sex", ch.sex );
+			if ( ch.snd[0] ) Cvar_Set( "snd", ch.snd );
+		}
 		if ( desc && desc->loaded && desc->defaultMap[0] ) {
 			const char *mapName = desc->defaultMap;
 			char fallback[MAX_QPATH];
@@ -1951,11 +1978,11 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 		CL_RmlMapStatusText( mapStatus, sizeof( mapStatus ) );
 		html = Rml::String(
 			"<div id=\"map_controls\">"
-			"<span class=\"map-btn\" id=\"map_zoom_in\">+</span>"
-			"<span class=\"map-btn\" id=\"map_zoom_out\">-</span>"
-			"<span class=\"map-btn\" id=\"map_floor_down\">FL-</span>"
-			"<span class=\"map-btn\" id=\"map_floor_up\">FL+</span>"
-			"<span class=\"map-btn\" id=\"map_center\">" ) +
+			"<span class=\"map-btn\" id=\"lmap_zoom_in\">+</span>"
+			"<span class=\"map-btn\" id=\"lmap_zoom_out\">-</span>"
+			"<span class=\"map-btn\" id=\"lmap_floor_down\">FL-</span>"
+			"<span class=\"map-btn\" id=\"lmap_floor_up\">FL+</span>"
+			"<span class=\"map-btn\" id=\"lmap_center\">" ) +
 			CL_RmlEsc( CL_RmlText( "ENGINE_UI_MAP_CENTER" ) ) +
 			"</span><span id=\"map_meta\">" + CL_RmlEsc( mapStatus ) +
 			"</span></div>"

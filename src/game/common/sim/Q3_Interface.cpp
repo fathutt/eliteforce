@@ -52,7 +52,6 @@ extern char *G_GetLocationForEnt( gentity_t *ent );
 extern void NPC_BSSearchStart( int homeWp, bState_t bState );
 extern void InitMoverTrData( gentity_t *ent );
 extern qboolean SpotWouldTelefrag2( gentity_t *mover, vec3_t dest );
-extern cvar_t *g_sex;
 extern cvar_t *g_timescale;
 extern cvar_t *g_fastVoiceClock;
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
@@ -901,52 +900,6 @@ static void Q3_LCARSText ( const char *id)
 
 	return;
 }
-
-/*
-=============
-G_AddSexToPlayerString
-
-Take any string, look for "jaden_male/" replace with "jaden_fmle/" based on "sex"
-And: Take any string, look for "/mr_" replace with "/ms_" based on "sex"
-returns qtrue if changed to ms
-=============
-*/
-qboolean G_AddSexToPlayerString ( char *string, qboolean qDoBoth )
-{
-	char *start;
-
-	if VALIDSTRING( string ) {
-		if ( g_sex->string[0] == 'f' ) {
-			start = strstr( string, "jaden_male/" );
-			if ( start != nullptr ) {
-				memcpy( start, "jaden_fmle", 10 );
-				return qtrue;
-			} else {
-				start = strrchr( string, '/' );		//get the last slash before the wav
-				if (start != nullptr) {
-					if (!strncmp( start, "/mr_", 4) ) {
-						if (qDoBoth) {	//we want to change mr to ms
-							start[2] = 's';	//change mr to ms
-							return qtrue;
-						} else {	//IF qDoBoth
-							return qfalse;	//don't want this one
-						}
-					}
-				}	//IF found slash
-			}
-		}	//IF Female
-		else {	//i'm male
-			start = strrchr( string, '/' );		//get the last slash before the wav
-			if (start != nullptr) {
-				if (!strncmp( start, "/ms_", 4) ) {
-					return qfalse;	//don't want this one
-				}
-			}	//IF found slash
-		}
-	}	//if VALIDSTRING
-	return qtrue;
-}
-
 
 /*
 =============
@@ -6636,7 +6589,6 @@ int 	CDf3GameInterface::PlayIcarusSound( int taskID, int entID, const char *name
 
 	Q_strncpyz( finalName, name, MAX_QPATH );
 	Q_strlwr(finalName);
-	G_AddSexToPlayerString( finalName, qtrue );
 
 	COM_StripExtension( (const char *)finalName, finalName, sizeof(finalName) );
 

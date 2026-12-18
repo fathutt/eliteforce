@@ -56,6 +56,6 @@ qboolean G_IsOutcastGame( void );
 #define DF3_MEDPACK_HEAL_SOUND( n ) \
 	( G_IsOutcastGame() \
 		? va( "sound/weapons/force/heal%d.mp3", ( n ) ) \
-		: va( "sound/weapons/force/heal%d_%c.mp3", ( n ), g_sex->string[0] ) )
+		: va( "sound/weapons/force/heal%d_f.mp3", ( n ) ) )
 
 #endif // __GAME_DEFS_H__

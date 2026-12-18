@@ -467,7 +467,8 @@ void ClientUserinfoChanged( int clientNum ) {
 	const char *sex = Info_ValueForKey( userinfo, "sex" );
 	if ( !sex || !sex[0] )
 	{
-		sex = "m";
+		const df3GameDesc_t *desc = gi.GameDesc();
+		sex = ( desc && desc->loaded && desc->defaultSex[0] ) ? desc->defaultSex : "f";
 	}
 
 	// send over a subset of the userinfo keys so other clients can

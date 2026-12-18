@@ -3657,23 +3657,17 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
-        # UI-64 / UI-50: Fixed Female/Male presets + saber hilt & blade + Start game.
+        # UI-64 / UI-50: Fixed female Jaden protagonist (no male option) + saber hilt & blade + Start game.
         if [ "$GAME_ID" = "ja" ]; then
         echo "set cl_rmlMenu rml/character.rml"
         echo "wait 40"
-        echo "inspector_rect char_model_0"
-        echo "inspector_text char_model_0_name"
-        echo "inspector_text char_model_1_name"
+        echo "inspector_rect species"
         echo "inspector_rect char_hilt_0"
         echo "inspector_rect blade_3"
         echo "inspector_rect start_game"
         echo "inspector_rect heads"
         echo "inspector_rect outfits"
         echo "inspector_rect tints"
-        echo "inspector_click char_model_1"
-        echo "wait 20"
-        echo "inspector_click char_model_0"
-        echo "wait 20"
         echo "inspector_click char_hilt_0"
         echo "wait 20"
         echo "inspector_click blade_3"
@@ -7363,20 +7357,16 @@ facing away from the view, or it is being clipped to almost nothing"
         fi
     fi
 
-    # UI-64 / UI-50: Fixed Female/Male presets + saber hilt & blade + Start game.
+    # UI-64 / UI-50: Fixed female Jaden protagonist (no male option) + saber hilt & blade + Start game.
     if [ "$GAME_ID" = "ja" ]; then
 
-    require 'inspector_rect: char_model_0 at'
-    require 'inspector_text: char_model_0_name says "Female"'
-    require 'inspector_text: char_model_1_name says "Male"'
+    require 'inspector_rect: no element "species"'
     require 'inspector_rect: char_hilt_0 at'
     require 'inspector_rect: blade_3 at'
     require 'inspector_rect: start_game at'
     require 'inspector_rect: no element "heads"'
     require 'inspector_rect: no element "outfits"'
     require 'inspector_rect: no element "tints"'
-    require 'character: model is jedi_hm (sex=m, snd=jaden_male)'
-    require 'character: model is jedi_hf (sex=f, snd=jaden_fmle)'
     require 'character: hilt is df3_plain'
     require 'character: blade is green'
 

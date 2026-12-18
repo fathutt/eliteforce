@@ -51,15 +51,6 @@ game {
 			torso: torso_a1
 			legs: lower_a1
 		}
-		male {
-			label: Male
-			model: jedi_hm
-			sex: m
-			snd: jaden_male
-			head: head_a1
-			torso: torso_a1
-			legs: lower_a1
-		}
 	}
 
 	movies {
