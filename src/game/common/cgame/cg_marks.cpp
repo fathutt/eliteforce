@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_marks.c -- wall marks
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
 

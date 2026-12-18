@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //wp_saberLoad.cpp
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 #include "core/q_shared.h"
 #include "core/saber_catalog.h"
 #include "sim/g_local.h"

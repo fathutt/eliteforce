@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //g_functions.h
 
 // Shared gamecode: this header is included by BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 
 
 // Filename:-	g_functions.h

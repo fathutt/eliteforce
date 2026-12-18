@@ -17,21 +17,7 @@
 # along with this program; if not, see <http://www.gnu.org/licenses/>.
 #============================================================================
 
-# The Vulkan renderer, built in this tree against the single-player headers.
-#
-# This is phase 2's finish line and it does not compile yet - that is the point
-# of it existing. The renderer arrived from a multiplayer fork and until now the
-# only way to build it was inside a checkout of that fork
-# (tools/devkit/renderer_build_harness.sh), which meant the remaining work was
-# an estimate rather than a list. With this target the compiler produces the
-# list, and it shrinks with every commit.
-#
-# BuildRdVulkan is OFF by default for exactly that reason: turning it on makes
-# the build fail, on purpose. CI stays green; anyone working on the port runs
-#
-#     cmake -B build -DBuildRdVulkan=ON && cmake --build build --target rd-vulkan_x86_64 2>&1 | tail
-#
-# and reads what is left. Delete this comment when the target builds.
+# The Vulkan 1.3 PBR renderer, linked directly into the DF3 engine binary.
 
 if(NOT InOpenJK)
 	message(FATAL_ERROR "Use the top-level cmake script!")

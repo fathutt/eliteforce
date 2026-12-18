@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define G_SVCMDS_H
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 
 #define CMD_NONE				(0x00000000u)
 #define CMD_CHEAT				(0x00000001u)

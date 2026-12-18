@@ -13,41 +13,23 @@ Foundation.
 #pragma once
 
 /*
-THE FIRST THREAD THIS ENGINE HAS EVER HAD, and the point of starting with the
-pool rather than with a user is that a pool can be proved and a user cannot.
+SHARED WORKER POOL (`df3Jobs`).
 
-WHO IT IS FOR, from the roadmap and all three are measured or blocked rather
-than guessed at:
+Used for parallel asset/texture decoding (`tr_image_load.cpp`), batched VFS reads
+(`FS_ReadBytesBatch`), and offline/background work without blocking the main frame.
 
-  the Ghoul2 bone stage    stays on the processor even with GPU skinning, and
-                           G2_TransformGhoulBones is independent per entity. Its
-                           blocker was the ragdoll's file statics and that is
-                           now five lines rather than seventeen globals.
-  map load                 entirely blocking today: reading the BSP, mip chains
-                           built on the CPU, tangents through MikkTSpace, the
-                           IBL bake.
-  command buffer recording several passes that do not depend on each other.
-
-NOTHING IS WIRED TO IT IN THIS COMMIT. The frame numbers say skin costs 0.078 ms
-on six characters, which is not a case for threads; the case has to come from a
-crowd, and the crowd needs a machine this bench does not have. So the pool is
-built, proved, and left switched off until a measurement asks for it.
-
-A MUTEX AND A CONDITION VARIABLE, NOT A WORK-STEALING DEQUE, and that is a
-decision rather than a shortcut. The roadmap says work-stealing; nothing here
-has a measurement saying the contention matters, and a Chase-Lev deque whose
-memory ordering nobody has tested is worse than a lock that is obviously right.
-When a profile says the queue is hot, the queue can change behind this interface
-without a caller noticing - which is the other reason the interface comes first.
+A MUTEX AND A CONDITION VARIABLE, NOT A WORK-STEALING DEQUE, by design:
+a lock that is obviously right beats a complex lock-free deque until a profile
+proves queue contention. The queue implementation can change behind this header
+without callers noticing.
 
 NO ALLOCATION IN THE HOT PATH. The groups live in a fixed ring; a dispatch that
 does not fit runs on the calling thread instead of growing anything, and says so
-in a counter. A limit that is handled rather than silent - see the standard.
+in a counter. A limit that is handled rather than silent.
 
 THE WAITER HELPS. Wait() runs groups while it waits, so a job that dispatches
 and waits cannot deadlock the pool against itself, and the calling thread is not
-idle while the workers are busy. That is the property with the most ways to be
-subtly wrong and it is what tests/jobs_test.cpp spends most of its checks on.
+idle while the workers are busy. Covered by tests/jobs_test.cpp.
 */
 
 #include <stdint.h>

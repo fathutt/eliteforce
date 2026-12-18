@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 //
 // Academy's copy is the base, by the four owner decisions of 14 September for
 // the droid family: Academy's effect paths, WP_BRYAR_PISTOL, const vec3_t on

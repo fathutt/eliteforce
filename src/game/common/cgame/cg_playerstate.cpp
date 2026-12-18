@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // this line must stay at top so the whole PCH thing works...
 // Shared gamecode: this file is compiled into BOTH games. See the note in
 // FX_ATSTMain.cpp about why the include below carries its directory, and
-// claude/DF3-ARC03-Rule.md for what "Academy wins" means and does not mean.
+// tools/ci/check_game_shared.py for what "Academy wins" means and does not mean.
 #include "cgame/cg_local.h"
 
 

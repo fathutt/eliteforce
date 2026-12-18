@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //g_camera.cpp
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 //
 // Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
 // equivalent of it and that line alone kept a good many files in two copies.

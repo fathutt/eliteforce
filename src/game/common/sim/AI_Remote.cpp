@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
-// rather than two copies. See claude/DF3-ARC03-Rule.md.
+// rather than two copies. Enforced by tools/ci/check_game_shared.py.
 //
 // OUTCAST'S copy is the base here, for the same reason as AI_Sentry.cpp:
 // Remote_Hunt carries the owner's combination of Academy's routing and
