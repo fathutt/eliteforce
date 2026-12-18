@@ -299,7 +299,7 @@ DOLLAR = re.compile(r'[$`"\']')
 # typo is the one after it. A bare `r_ambientScale 0` in a config is checked by
 # the ordinary rule; `set r_ambientScale 0` has to be checked by this one, or
 # the same defect is caught in one spelling and not the other.
-TAKES_A_CVAR = {"set", "seta", "sets", "setu", "toggle", "cvar_restart", "reset"}
+TAKES_A_CVAR = {"set", "seta", "toggle", "cvar_restart", "reset"}
 
 
 def analyse(text: str, vocab: dict):

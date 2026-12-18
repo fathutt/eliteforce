@@ -16,7 +16,9 @@ Foundation.
 
 #pragma once
 
-// Shared engine/game resource table capacities (wider of JO/JA).
+// Shared engine/game resource table capacities (ENG-16: lifted from Q3 ceilings).
 
-#define DF3_MAX_SOUNDS			1024
+#define DF3_MAX_MODELS			2048
+#define DF3_MAX_SOUNDS			2048
+#define DF3_MAX_FX				1024
 #define DF3_MAX_WORLD_FX		66		// was 16, then 4

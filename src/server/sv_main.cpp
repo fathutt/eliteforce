@@ -439,16 +439,6 @@ void SV_Frame( int64_t usec ) {
 		return;
 	}
 
-	// update infostrings if anything has been changed
-	if ( cvar_modifiedFlags & CVAR_SERVERINFO ) {
-		SV_SetLevelState( df3StateSlot::ServerInfo, 0, Cvar_InfoString( CVAR_SERVERINFO ) );
-		cvar_modifiedFlags &= ~CVAR_SERVERINFO;
-	}
-	if ( cvar_modifiedFlags & CVAR_SYSTEMINFO ) {
-		SV_SetLevelState( df3StateSlot::SystemInfo, 0, Cvar_InfoString( CVAR_SYSTEMINFO ) );
-		cvar_modifiedFlags &= ~CVAR_SYSTEMINFO;
-	}
-
 	if ( com_speeds->integer ) {
 		startTime = Sys_Milliseconds ();
 	}

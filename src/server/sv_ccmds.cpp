@@ -266,8 +266,10 @@ Examine the serverinfo string
 ===========
 */
 static void SV_Serverinfo_f( void ) {
+	char info[MAX_INFO_STRING];
+	SV_BuildServerInfo( info, sizeof( info ) );
 	Com_Printf ("Server info settings:\n");
-	Info_Print ( Cvar_InfoString( CVAR_SERVERINFO ) );
+	Info_Print ( info );
 }
 
 
@@ -279,8 +281,10 @@ Examine or change the serverinfo string
 ===========
 */
 static void SV_Systeminfo_f( void ) {
+	char info[MAX_INFO_STRING];
+	SV_BuildSystemInfo( info, sizeof( info ) );
 	Com_Printf ("System info settings:\n");
-	Info_Print ( Cvar_InfoString( CVAR_SYSTEMINFO ) );
+	Info_Print ( info );
 }
 
 

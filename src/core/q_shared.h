@@ -474,9 +474,7 @@ default values.
 #define	CVAR_ARCHIVE		1	// set to cause it to be saved to vars.rc
 								// used for system variables, not for player
 								// specific configurations
-#define	CVAR_USERINFO		2	// sent to server on connect or change
-#define	CVAR_SERVERINFO		4	// sent in response to front end requests
-#define	CVAR_SYSTEMINFO		8	// these cvars will be duplicated on all clients
+// Bits 2, 4, 8 (legacy MP CVAR_USERINFO/SERVERINFO/SYSTEMINFO) removed in ENG-16.
 #define	CVAR_INIT			16	// don't allow change from console at all,
 								// but can be set from the command line
 #define	CVAR_LATCH			32	// will only change when C code next does
@@ -673,7 +671,7 @@ typedef struct {
 #define	ENTITYNUM_MAX_NORMAL	(MAX_GENTITIES-2)
 
 
-#define	MAX_MODELS			512
+#define	MAX_MODELS			DF3_MAX_MODELS
 
 #define	MAX_SOUNDS			DF3_MAX_SOUNDS
 
@@ -681,7 +679,7 @@ typedef struct {
 
 #define	MAX_SUBMODELS		2048	// raised from 512 for stitched multi-part levels
 
-#define MAX_FX				256
+#define MAX_FX				DF3_MAX_FX
 
 #define MAX_WORLD_FX		DF3_MAX_WORLD_FX
 

@@ -5196,14 +5196,19 @@ if [ -n "${DF3_SMOKE_WRAP:-}" ]; then
 fi
 
 # WHAT THIS BUILD SHIPS, AND WHETHER IT ARRIVED.
+EMBEDDED_ASSETS_STEP=()
 case "${DF3_SMOKE_MANIFEST:-0}" in
     1)
         [ -f "$BUILD/assets/manifest.def" ] || {
             echo "no manifest in the build: $BUILD/assets/manifest.def" >&2; exit 2; }
         cp "$BUILD/assets/manifest.def" "$RUN_ASSETS/manifest.def"
+        # PKG-01: disable embedded assets.zip so the on-disk AST-18 refusal is exercised.
+        EMBEDDED_ASSETS_STEP=( +set fs_embeddedAssets 0 )
         ;;
     none)
         rm -f "$RUN_ASSETS/manifest.def"
+        # PKG-01: disable embedded assets.zip so the missing-manifest refusal is exercised.
+        EMBEDDED_ASSETS_STEP=( +set fs_embeddedAssets 0 )
         ;;
     *)
         python3 "$HERE/../package/manifest.py" "$RUN_ASSETS"
@@ -5261,6 +5266,7 @@ fi
 ENGINE_ARGS=(
       "${NULL_GPU_ARGS[@]}"
       "${IMAGE_THREADS_STEP[@]}"
+      "${EMBEDDED_ASSETS_STEP[@]}"
       +set fs_basepath "$RUN" +set fs_homepath "$RUN_USER"
       "${RETAIL_STEP[@]}"
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0

@@ -1046,6 +1046,23 @@ if(NOT MSVC)
 	target_link_options(hardening_test PRIVATE ${DF3_HARDENING_LINK_OPTIONS})
 endif()
 
+# VFS-01 + VFS-02: 4096-aligned ZipPack (mmap + memory-backed + concurrent df3Jobs).
+df3_add_cxx_test(zip_pack_test         ASAN CXX_STD 20
+	SOURCES
+		zip_pack_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/zip_pack.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/jobs.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" ${ZLIB_INCLUDE_DIRS}
+	LIBS ${ZLIB_LIBRARIES} Threads::Threads
+)
+
+# LOAD-08: Background next-map preload cache and nextmap parser.
+df3_add_cxx_test(preload_cache_test    ASAN CXX_STD 20
+	SOURCES
+		preload_cache_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

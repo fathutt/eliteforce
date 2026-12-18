@@ -458,7 +458,7 @@ void SG_WriteCvars(void)
 	{
 		// The userinfo cvars as well, in both games since format 17: Outcast
 		// always kept them, and one format keeps what either game needs.
-		if (!(var->flags & ( CVAR_SAVEGAME | CVAR_USERINFO )))
+		if (!(var->flags & CVAR_SAVEGAME))
 		{
 			continue;
 		}
@@ -476,7 +476,7 @@ void SG_WriteCvars(void)
 	for (var = cvar_vars; var; var = var->next)
 	{
 		// The same rule as the count above.
-		if (!(var->flags & ( CVAR_SAVEGAME | CVAR_USERINFO )))
+		if (!(var->flags & CVAR_SAVEGAME))
 		{
 			continue;
 		}

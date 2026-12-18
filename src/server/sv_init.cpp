@@ -90,6 +90,30 @@ SV_SetUserinfo
 
 ===============
 */
+void SV_BuildServerInfo( char *out, size_t outSize ) {
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	out[0] = '\0';
+	Info_SetValueForKey( out, "mapname", Cvar_VariableString( "mapname" ) );
+	Info_SetValueForKey( out, "gamename", Cvar_VariableString( "gamename" ) );
+	Info_SetValueForKey( out, "protocol", Cvar_VariableString( "protocol" ) );
+	Info_SetValueForKey( out, "version", Cvar_VariableString( "version" ) );
+}
+
+void SV_BuildSystemInfo( char *out, size_t outSize ) {
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	out[0] = '\0';
+	Info_SetValueForKey( out, "sv_serverid", Cvar_VariableString( "sv_serverid" ) );
+	Info_SetValueForKey( out, "devMode", Cvar_VariableString( "devMode" ) );
+	const char *fsGame = Cvar_VariableString( "fs_game" );
+	if ( fsGame && fsGame[0] ) {
+		Info_SetValueForKey( out, "fs_game", fsGame );
+	}
+}
+
 void SV_SetUserinfo( int index, const char *val ) {
 	if ( index < 0 || index >= 1 ) {
 		Com_Error (ERR_DROP, "SV_SetUserinfo: bad index %i\n", index);
@@ -190,6 +214,10 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 	Com_LoadPhaseBegin();
 	Com_LoadPhase( "clearing the last level" );
+
+	// LOAD-08: begin background disk prefetch for the incoming level's core files
+	// so I/O overlaps previous-level teardown (game shutdown, hunk clear).
+	FS_PreloadMap( server );
 
 	re.RegisterMedia_LevelLoadBegin( server, eForceReload, bAllowScreenDissolve );
 
@@ -337,12 +365,15 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	re.G2API_SetTime( sv.time, G2T_SV_TIME );
 
 
-	// save systeminfo and serverinfo strings
-	SV_SetLevelState( df3StateSlot::SystemInfo, 0, Cvar_InfoString( CVAR_SYSTEMINFO ) );
-	cvar_modifiedFlags &= ~CVAR_SYSTEMINFO;
+	// save systeminfo and serverinfo strings (ENG-16: direct SP info builders)
+	{
+		char info[MAX_INFO_STRING];
+		SV_BuildSystemInfo( info, sizeof( info ) );
+		SV_SetLevelState( df3StateSlot::SystemInfo, 0, info );
 
-	SV_SetLevelState( df3StateSlot::ServerInfo, 0, Cvar_InfoString( CVAR_SERVERINFO ) );
-	cvar_modifiedFlags &= ~CVAR_SERVERINFO;
+		SV_BuildServerInfo( info, sizeof( info ) );
+		SV_SetLevelState( df3StateSlot::ServerInfo, 0, info );
+	}
 
 	// any media configstring setting now should issue a warning
 	// and any configstring changes should be reliably transmitted
@@ -375,14 +406,14 @@ void SV_Init (void) {
 	SV_AddOperatorCommands ();
 
 	// serverinfo vars
-	Cvar_Get ("protocol", va("%i", PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM);
-	sv_mapname = Cvar_Get ("mapname", "nomap", CVAR_SERVERINFO | CVAR_ROM,
+	Cvar_Get ("protocol", va("%i", PROTOCOL_VERSION), CVAR_ROM);
+	sv_mapname = Cvar_Get ("mapname", "nomap", CVAR_ROM,
 		"written by the engine with the map that is loaded" );
 
 	// systeminfo
-	Cvar_Get ("devMode", "0", CVAR_SYSTEMINFO ,
+	Cvar_Get ("devMode", "0", 0 ,
 		"1 lets cheat cvars and cheat commands work at all" );
-	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM,
+	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_ROM,
 		"written by the engine: an id that changes every time the map does" );
 
 	// server vars

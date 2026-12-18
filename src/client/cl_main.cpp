@@ -203,14 +203,14 @@ void CL_InitGameUserCvars( void ) {
 	const char *defaultName = ( desc && desc->loaded && desc->defaultName[0] ) ? desc->defaultName : "Player";
 	const char *defaultSnd  = ( desc && desc->loaded && desc->defaultSnd[0] )  ? desc->defaultSnd  : "";
 
-	// userinfo
-	Cvar_Get ("name", defaultName, CVAR_USERINFO | CVAR_ARCHIVE_ND );
+	// player identity cvars (ENG-16: no MP CVAR_USERINFO flag)
+	Cvar_Get ("name", defaultName, CVAR_ARCHIVE_ND | CVAR_SAVEGAME );
 
 	if ( defaultSnd[0] ) {
-		Cvar_Get ("snd", defaultSnd, CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+		Cvar_Get ("snd", defaultSnd, CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
 		"which folder under sound/chars the player's own grunts and pain come from" );
 	}
-	Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME | CVAR_NORESTART,
+	Cvar_Get ("handicap", "100", CVAR_SAVEGAME | CVAR_NORESTART,
 		"health the player starts and tops out at, 1 to 100" );
 }
 
@@ -520,12 +520,27 @@ void CL_Configstrings_f( void ) {
 CL_Clientinfo_f
 ==============
 */
+static void CL_BuildPlayerInfoString( char *out, size_t outSize ) {
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	out[0] = '\0';
+	const char *name = Cvar_VariableString( "name" );
+	const char *snd = Cvar_VariableString( "snd" );
+	const char *handicap = Cvar_VariableString( "handicap" );
+	if ( name && name[0] ) Info_SetValueForKey( out, "name", name );
+	if ( snd && snd[0] ) Info_SetValueForKey( out, "snd", snd );
+	if ( handicap && handicap[0] ) Info_SetValueForKey( out, "handicap", handicap );
+}
+
 void CL_Clientinfo_f( void ) {
+	char info[MAX_INFO_STRING];
+	CL_BuildPlayerInfoString( info, sizeof( info ) );
 	Com_Printf( "--------- Client Information ---------\n" );
 	Com_Printf( "state: %i\n", cls.state );
 	Com_Printf( "Server: %s\n", cls.servername );
-	Com_Printf ("User info settings:\n");
-	Info_Print( Cvar_InfoString( CVAR_USERINFO ) );
+	Com_Printf ("Player settings:\n");
+	Info_Print( info );
 	Com_Printf( "--------------------------------------\n" );
 }
 
@@ -561,15 +576,13 @@ void CL_CheckForResend( void ) {
 
 	CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
 
-	Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
+	CL_BuildPlayerInfoString( info, sizeof( info ) );
 	Info_SetValueForKey( info, "protocol", va("%i", PROTOCOL_VERSION ) );
 
 	df3ClToSvMsg_t msg;
 	msg.kind = df3ClToSvKind::Connect;
 	msg.userinfo = info;
 	LocalLink_SendToServer( std::move( msg ) );
-
-	cvar_modifiedFlags &= ~CVAR_USERINFO;
 }
 
 void CL_ProcessLocalMessage( const df3SvToClMsg_t &msg ) {
@@ -676,12 +689,6 @@ void CL_CheckUserinfo( void ) {
 	if ( CL_CheckPaused() ) {
 		return;
 	}
-	// send a reliable userinfo update if needed
-	if ( cvar_modifiedFlags & CVAR_USERINFO ) {
-		cvar_modifiedFlags &= ~CVAR_USERINFO;
-		CL_AddReliableCommand( va("userinfo \"%s\"", Cvar_InfoString( CVAR_USERINFO ) ) );
-	}
-
 }
 
 

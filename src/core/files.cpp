@@ -35,9 +35,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "fs_atomic_rename.h"
 #include "fs_loose_path.h"
 #include "jobs.h"
+#include "preload_cache.h"
+#include "zip_pack.h"
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
@@ -85,7 +88,8 @@ typedef struct pack_s {
 	char			pakFilename[MAX_OSPATH];	// c:\jediacademy\gamedata\base\assets0.pk3
 	char			pakBasename[MAX_OSPATH];	// assets0
 	char			pakGamename[MAX_OSPATH];	// base
-	unzFile			handle;						// handle to zip file
+	unzFile			handle;						// handle to zip file (legacy .pk3)
+	df3::ZipPack	*zipPack;					// VFS-01/PKG-01: mmap or memory-backed .zip
 	// Which open file handle is currently reading through 'handle', or 0 for
 	// none. One zip handle carries one position, so it can serve one reader at
 	// a time; see the note in FS_FOpenFileRead.
@@ -137,7 +141,12 @@ static cvar_t		*fs_datapath;
 static cvar_t		*fs_basegame;
 static cvar_t		*fs_gamedirvar;
 static cvar_t		*fs_dirbeforepak; //rww - when building search path, keep directories at top and insert pk3's under them
+static cvar_t		*fs_embeddedAssets; // PKG-01: mount built-in assets.zip at lowest priority
 static searchpath_t	*fs_searchpaths;
+
+// PKG-01: Generated embedded assets.zip symbol (cmake/manifest.cmake + pack_zip.py).
+extern "C" const uint8_t	df3_embedded_assets_zip[];
+extern "C" const size_t		df3_embedded_assets_zip_size;
 static int			fs_readCount;			// total bytes read
 static int			fs_loadCount;			// total files read
 static int			fs_packFiles = 0;		// total number of files in packs
@@ -152,19 +161,35 @@ typedef struct qfile_us {
 	qboolean	unique;
 } qfile_ut;
 
+struct df3ZipCursor_t {
+	const df3::ZipPack		*pack = nullptr;
+	size_t					entryIdx = 0;
+	size_t					pos = 0;
+	std::vector<uint8_t>	inflated;
+};
+
 typedef struct fileHandleData_s {
-	qfile_ut	handleFiles;
-	qboolean	handleSync;
-	qboolean	writeMode;
-	qboolean	writeError;
-	int			fileSize;
-	int			zipFilePos;
-	int			zipFileLen;
-	qboolean	zipFile;
-	char		name[MAX_ZPATH];
+	qfile_ut		handleFiles;
+	df3ZipCursor_t	*zipCursor;
+	qboolean		handleSync;
+	qboolean		writeMode;
+	qboolean		writeError;
+	int				fileSize;
+	int				zipFilePos;
+	int				zipFileLen;
+	qboolean		zipFile;
+	char			name[MAX_ZPATH];
 } fileHandleData_t;
 
-static fileHandleData_t	fsh[MAX_FILE_HANDLES];
+// ENG-16: Dynamic file-handle table (slot 0 is reserved as the invalid handle sentinel).
+static std::vector<fileHandleData_t>	fsh( 64 );
+
+static int FS_HandleTableSize( void ) {
+	if ( fsh.empty() ) {
+		fsh.resize( 64 );
+	}
+	return (int)fsh.size();
+}
 
 // last valid game folder used
 char lastValidBase[MAX_OSPATH];
@@ -221,24 +246,24 @@ static long FS_HashFileName( const char *fname, int hashSize ) {
 }
 
 static fileHandle_t FS_HandleForFile(void) {
-	int		i;
-
-	for ( i = 1 ; i < MAX_FILE_HANDLES ; i++ ) {
-		if ( fsh[i].handleFiles.file.o == nullptr ) {
+	const int cap = FS_HandleTableSize();
+	for ( int i = 1 ; i < cap ; i++ ) {
+		if ( !fsh[(size_t)i].zipFile && fsh[(size_t)i].handleFiles.file.o == nullptr ) {
+			return i;
+		}
+		if ( fsh[(size_t)i].zipFile && fsh[(size_t)i].zipCursor == nullptr && fsh[(size_t)i].handleFiles.file.z == nullptr ) {
 			return i;
 		}
 	}
 
-	Com_Printf( "FS_HandleForFile: all handles taken:\n" );
-	for ( i = 1 ; i < MAX_FILE_HANDLES ; i++ ) {
-		Com_Printf( "%d. %s\n", i, fsh[i].name);
-	}
-	Com_Error( ERR_DROP, "FS_HandleForFile: none free" );
-	return 0;
+	const int next = (int)fsh.size();
+	fsh.emplace_back();
+	Com_Memset( &fsh[(size_t)next], 0, sizeof( fileHandleData_t ) );
+	return next;
 }
 
 static FILE	*FS_FileForHandle( fileHandle_t f ) {
-	if ( f < 1 || f >= MAX_FILE_HANDLES ) {
+	if ( f < 1 || f >= FS_HandleTableSize() ) {
 		Com_Error( ERR_DROP, "FS_FileForHandle: out of range" );
 	}
 	if (fsh[f].zipFile == qtrue) {
@@ -1333,11 +1358,17 @@ qboolean FS_FCloseFileSync( fileHandle_t f, qboolean sync ) {
 
 	FS_AssertInitialised();
 
-	if ( f <= 0 || f >= MAX_FILE_HANDLES ) {
+	if ( f <= 0 || f >= FS_HandleTableSize() ) {
 		return qfalse;
 	}
 
 	if (fsh[f].zipFile == qtrue) {
+		if ( fsh[f].zipCursor ) {
+			delete fsh[f].zipCursor;
+			fsh[f].zipCursor = nullptr;
+			Com_Memset( &fsh[f], 0, sizeof( fsh[f] ) );
+			return qtrue;
+		}
 		unzCloseCurrentFile( fsh[f].handleFiles.file.z );
 		if ( fsh[f].handleFiles.unique ) {
 			unzClose( fsh[f].handleFiles.file.z );
@@ -1546,31 +1577,6 @@ qboolean FS_IsExt(const char *filename, const char *ext, int namelen)
 
 /*
 ===========
-FS_IsDemoExt
-
-Return qtrue if filename has a demo extension
-===========
-*/
-
-#define DEMO_EXTENSION "dm_"
-qboolean FS_IsDemoExt(const char *filename, int namelen)
-{
-	const char *ext_test;
-
-	ext_test = strrchr(filename, '.');
-	if(ext_test && !Q_stricmpn(ext_test + 1, DEMO_EXTENSION, ARRAY_LEN(DEMO_EXTENSION) - 1))
-	{
-		int protocol = atoi(ext_test + ARRAY_LEN(DEMO_EXTENSION));
-
-		if(protocol == PROTOCOL_VERSION)
-			return qtrue;
-	}
-
-	return qfalse;
-}
-
-/*
-===========
 FS_FOpenFileRead
 
 Finds the file in the search path.
@@ -1660,6 +1666,30 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 					// case and separator insensitive comparisons
 					if ( !FS_FilenameCompare( pakFile->name, filename ) ) {
 						// found it!
+						if ( pak->zipPack ) {
+							df3ZipCursor_t *cur = new df3ZipCursor_t();
+							cur->pack = pak->zipPack;
+							cur->entryIdx = (size_t)pakFile->pos;
+							cur->pos = 0;
+							const df3::ZipEntry &ze = pak->zipPack->Entry( cur->entryIdx );
+							if ( !ze.IsStore() && ze.uncompSize > 0 ) {
+								cur->inflated.resize( (size_t)ze.uncompSize );
+								if ( !pak->zipPack->ReadEntry( cur->entryIdx, cur->inflated.data(), cur->inflated.size() ) ) {
+									delete cur;
+									Com_Error( ERR_FATAL, "FS_FOpenFileRead: failed to inflate %s from %s", filename, pak->pakFilename );
+								}
+							}
+							fsh[*file].zipCursor = cur;
+							fsh[*file].zipFile = qtrue;
+							fsh[*file].zipFilePos = (int)pakFile->pos;
+							fsh[*file].zipFileLen = (int)pakFile->len;
+							Q_strncpyz( fsh[*file].name, filename, sizeof( fsh[*file].name ) );
+							if ( fs_debug->integer ) {
+								Com_Printf( "FS_FOpenFileRead: %s (found in '%s')\n",
+									filename, pak->pakFilename );
+							}
+							return pakFile->len;
+						}
 
 						// A pack keeps one zip handle open and hands it out to readers that did
 						// not ask for their own.
@@ -1802,6 +1832,25 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 		fs_profReadLooseNs += Sys_Nanoseconds() - readStarted;
 		fs_profReadLooseBytes += len;
 		return len;
+	} else if ( fsh[f].zipCursor ) {
+		df3ZipCursor_t *cur = fsh[f].zipCursor;
+		const df3::ZipEntry &ze = cur->pack->Entry( cur->entryIdx );
+		size_t got = 0;
+		if ( len > 0 && cur->pos < ze.uncompSize ) {
+			if ( ze.IsStore() ) {
+				cur->pack->ReadStoreSlice( cur->entryIdx, cur->pos, buffer, (size_t)len, &got );
+			} else {
+				const size_t avail = cur->inflated.size() - cur->pos;
+				got = std::min( (size_t)len, avail );
+				if ( got > 0 ) {
+					memcpy( buffer, cur->inflated.data() + cur->pos, got );
+				}
+			}
+			cur->pos += got;
+		}
+		fs_profReadPackNs += Sys_Nanoseconds() - readStarted;
+		fs_profReadPackBytes += (int64_t)got;
+		return (int)got;
 	} else {
 		const int got = unzReadCurrentFile(fsh[f].handleFiles.file.z, buffer, len);
 
@@ -1901,6 +1950,23 @@ int FS_Seek( fileHandle_t f, long offset, int origin ) {
 	// after a couple of seconds, because music is the one thing streamed out of
 	// a pk3 by a decoder that seeks.
 	if (fsh[f].zipFile == qtrue) {
+		if ( fsh[f].zipCursor ) {
+			df3ZipCursor_t *cur = fsh[f].zipCursor;
+			const size_t total = (size_t)cur->pack->Entry( cur->entryIdx ).uncompSize;
+			long target = 0;
+			switch ( origin ) {
+				case FS_SEEK_SET: target = offset; break;
+				case FS_SEEK_CUR: target = (long)cur->pos + offset; break;
+				case FS_SEEK_END: target = (long)total + offset; break;
+				default:
+					Com_Error( ERR_FATAL, "Bad origin in FS_Seek" );
+					return -1;
+			}
+			if ( target < 0 ) target = 0;
+			if ( (size_t)target > total ) target = (long)total;
+			cur->pos = (size_t)target;
+			return 0;
+		}
 		//FIXME: this is really, really crappy
 		//(but better than what was here before)
 		byte	buffer[PK3_SEEK_BUFFER_SIZE];
@@ -2527,6 +2593,10 @@ int FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len )
 	}
 
 	if ( loc->pack ) {
+		if ( loc->pack->zipPack ) {
+			return loc->pack->zipPack->ReadEntry( (size_t)loc->pos, dst, (size_t)len ) ? len : -1;
+		}
+
 		unzFile	uf = FS_FetchZipFor( loc->pack, loc->generation );
 		int		got;
 
@@ -2602,6 +2672,58 @@ void FS_ReadBytesBatch( df3ReadRequest_t *requests, unsigned count )
 	df3Jobs::Wait( &done );
 }
 
+// LOAD-08: Background next-map preload cache (level/<map>.dfw, light/<map>.dfl,
+// level/<map>.dfnav, level/<map>.dfmap) via df3Jobs.
+struct fsPreloadJob_t {
+	std::string	qpath;
+	int			generation = 0;
+	bool		retain = false;
+};
+
+static df3::PreloadCache	fs_preloadCache;
+static df3Jobs::Counter		fs_preloadCounter;
+static std::mutex			fs_preloadJobMutex;
+static fsPreloadJob_t		fs_preloadJobs[4];
+
+void FS_PreloadClear( void )
+{
+	std::lock_guard<std::mutex> lock( fs_preloadJobMutex );
+	df3Jobs::Wait( &fs_preloadCounter );
+	fs_preloadCache.Clear();
+}
+
+void FS_PreloadMap( const char *mapName )
+{
+	if ( !mapName || !mapName[0] || !fs_searchpaths ) {
+		return;
+	}
+
+	std::lock_guard<std::mutex> lock( fs_preloadJobMutex );
+	df3Jobs::Wait( &fs_preloadCounter );
+	fs_preloadCache.Clear();
+
+	const int gen = fs_locateGeneration.load( std::memory_order_acquire );
+	const std::string name( mapName );
+	fs_preloadJobs[0] = { "level/" + name + ".dfw", gen, true };
+	fs_preloadJobs[1] = { "light/" + name + ".dfl", gen, false };
+	fs_preloadJobs[2] = { "level/" + name + ".dfnav", gen, false };
+	fs_preloadJobs[3] = { "level/" + name + ".dfmap", gen, false };
+
+	df3Jobs::Dispatch(
+		[]( void *user, unsigned idx ) noexcept {
+			auto *jobs = static_cast<fsPreloadJob_t *>( user );
+			const fsPreloadJob_t &j = jobs[idx];
+			std::vector<uint8_t> bytes;
+			if ( FS_ReadBytes( j.qpath.c_str(), bytes ) ) {
+				fs_preloadCache.Put( j.qpath.c_str(), j.generation, std::move( bytes ), j.retain );
+			}
+		},
+		fs_preloadJobs,
+		4,
+		1,
+		&fs_preloadCounter );
+}
+
 long FS_ReadFile( const char *qpath, void **buffer ) {
 	fileHandle_t	h;
 	byte*			buf;
@@ -2644,6 +2766,35 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 	profStart = Sys_Nanoseconds();
 	profMark = profStart;
+
+	// LOAD-08: Serve from background preload cache if this map asset was preloaded.
+	if ( buffer && !isConfig ) {
+		const int gen = fs_locateGeneration.load( std::memory_order_acquire );
+		if ( df3Jobs::IsBusy( &fs_preloadCounter ) ) {
+			// If this looks like a map asset, wait briefly so the in-flight worker populates cache.
+			const char *ext = COM_GetExtension( qpath );
+			if ( !Q_stricmp( ext, "dfw" ) || !Q_stricmp( ext, "dfl" )
+				 || !Q_stricmp( ext, "dfnav" ) || !Q_stricmp( ext, "dfmap" ) ) {
+				std::lock_guard<std::mutex> lock( fs_preloadJobMutex );
+				df3Jobs::Wait( &fs_preloadCounter );
+			}
+		}
+		std::vector<uint8_t> cached;
+		if ( fs_preloadCache.Take( qpath, gen, cached ) ) {
+			len = (long)cached.size();
+			buf = (byte *)Z_Malloc( len + 1, TAG_FILESYS, qfalse );
+			if ( len > 0 ) {
+				memcpy( buf, cached.data(), (size_t)len );
+			}
+			buf[len] = '\0';
+			*buffer = buf;
+			fs_loadCount++;
+			fs_profFiles++;
+			fs_profBytes += (int)len;
+			fs_profTotalNs += Sys_Nanoseconds() - profStart;
+			return len;
+		}
+	}
 
 	// look for it in the filesystem or pack files
 	len = FS_FOpenFileRead( qpath, &h, qfalse );
@@ -2886,17 +3037,81 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 	return pack;
 }
 
-/*
-=================
-FS_FreePak
+// VFS-01 / PKG-01: Build a pack_t backed by an mmap or memory-mapped df3::ZipPack.
+static pack_t *FS_LoadZipPack( std::unique_ptr<df3::ZipPack> zp, const char *filename, const char *basename )
+{
+	if ( !zp || !zp->IsOpen() ) {
+		return nullptr;
+	}
 
-Frees a pak structure and releases all associated resources
-=================
-*/
+	const size_t numEntries = zp->EntryCount();
+	size_t nameBytes = 0;
+	for ( size_t i = 0; i < numEntries; ++i ) {
+		nameBytes += zp->Entry( i ).name.size() + 1;
+	}
+
+	fileInPack_t *buildBuffer = (fileInPack_t *)Z_Malloc( (int)( numEntries * sizeof( fileInPack_t ) + nameBytes ), TAG_FILESYS, qtrue );
+	char *namePtr = ( (char *)buildBuffer ) + numEntries * sizeof( fileInPack_t );
+	int *headerLongs = numEntries > 0 ? (int *)Z_Malloc( (int)( numEntries * sizeof( int ) ), TAG_FILESYS, qtrue ) : nullptr;
+	int numHeaderLongs = 0;
+
+	int hashSize = 1;
+	for ( hashSize = 1; hashSize <= MAX_FILEHASH_SIZE; hashSize <<= 1 ) {
+		if ( (size_t)hashSize > numEntries ) {
+			break;
+		}
+	}
+
+	pack_t *pack = (pack_t *)Z_Malloc( (int)( sizeof( pack_t ) + (size_t)hashSize * sizeof( fileInPack_t * ) ), TAG_FILESYS, qtrue );
+	pack->hashSize = hashSize;
+	pack->hashTable = (fileInPack_t **)( ( (char *)pack ) + sizeof( pack_t ) );
+	for ( int j = 0; j < pack->hashSize; ++j ) {
+		pack->hashTable[j] = nullptr;
+	}
+
+	Q_strncpyz( pack->pakFilename, filename, sizeof( pack->pakFilename ) );
+	Q_strncpyz( pack->pakBasename, basename, sizeof( pack->pakBasename ) );
+	const size_t blen = strlen( pack->pakBasename );
+	if ( blen > 4 && ( !Q_stricmp( pack->pakBasename + blen - 4, ".zip" )
+					   || !Q_stricmp( pack->pakBasename + blen - 4, ".pk3" ) ) ) {
+		pack->pakBasename[blen - 4] = '\0';
+	}
+
+	pack->numfiles = (int)numEntries;
+	for ( size_t i = 0; i < numEntries; ++i ) {
+		const df3::ZipEntry &ze = zp->Entry( i );
+		if ( ze.uncompSize > 0 && headerLongs ) {
+			headerLongs[numHeaderLongs++] = LittleLong( (int)ze.crc32 );
+		}
+		const size_t nlen = ze.name.size() + 1;
+		memcpy( namePtr, ze.name.c_str(), nlen );
+		Q_strlwr( namePtr );
+		const long hash = FS_HashFileName( namePtr, pack->hashSize );
+		buildBuffer[i].name = namePtr;
+		buildBuffer[i].pos = (unsigned long)i;
+		buildBuffer[i].len = (unsigned long)ze.uncompSize;
+		buildBuffer[i].next = pack->hashTable[hash];
+		pack->hashTable[hash] = &buildBuffer[i];
+		namePtr += nlen;
+	}
+
+	if ( headerLongs ) {
+		pack->checksum = LittleLong( Com_BlockChecksum( headerLongs, (int)( sizeof( *headerLongs ) * numHeaderLongs ) ) );
+		Z_Free( headerLongs );
+	}
+	pack->buildBuffer = buildBuffer;
+	pack->zipPack = zp.release();
+	return pack;
+}
 
 void FS_FreePak(pack_t *thepak)
 {
-	unzClose(thepak->handle);
+	if ( thepak->zipPack ) {
+		delete thepak->zipPack;
+		thepak->zipPack = nullptr;
+	} else if ( thepak->handle ) {
+		unzClose(thepak->handle);
+	}
 	Z_Free(thepak->buildBuffer);
 	Z_Free(thepak);
 }
@@ -3238,6 +3453,24 @@ void FS_ForEachLayerFile( const char *relDir, const char *extension, fsLayerFile
 				return Q_stricmp( a->name, b->name ) < 0;
 			} );
 
+			if ( pak->zipPack ) {
+				for ( fileInPack_t *entry : matched ) {
+					std::string content;
+					if ( entry->len > 0 ) {
+						content.resize( (size_t)entry->len );
+						if ( !pak->zipPack->ReadEntry( (size_t)entry->pos, &content[0], content.size() ) ) {
+							content.clear();
+						}
+					}
+					const char *fname = dirLen > 0 ? ( entry->name + dirLen + 1 ) : entry->name;
+					const size_t flen = strlen( fname );
+					std::string stem( fname, flen - extLen );
+					std::string label = std::string( pak->pakBasename ) + ".zip:" + entry->name;
+					callback( label.c_str(), stem.c_str(), content.data(), (int)content.size(), ctx );
+				}
+				continue;
+			}
+
 			unzFile uf = unzOpen( pak->pakFilename );
 			if ( !uf ) {
 				continue;
@@ -3312,10 +3545,6 @@ int	FS_GetFileList(  const char *path, const char *extension, char *listbuf, int
 	nFiles = 0;
 	nTotal = 0;
 
-	if (Q_stricmp(path, "$modlist") == 0) {
-		return FS_GetModList(listbuf, bufsize);
-	}
-
 	pFiles = FS_ListFiles(path, extension, &nFiles);
 
 	for (i =0; i < nFiles; i++) {
@@ -3336,193 +3565,6 @@ int	FS_GetFileList(  const char *path, const char *extension, char *listbuf, int
 	return nFiles;
 }
 
-/*
-=======================
-Sys_ConcatenateFileLists
-
-mkv: Naive implementation. Concatenates three lists into a
-     new list, and frees the old lists from the heap.
-bk001129 - from cvs1.17 (mkv)
-
-FIXME TTimo those two should move to common.c next to Sys_ListFiles
-=======================
- */
-static unsigned int Sys_CountFileList(char **fileList)
-{
-	int i = 0;
-
-	if (fileList)
-	{
-		while (*fileList)
-		{
-			fileList++;
-			i++;
-		}
-	}
-	return i;
-}
-
-static char** Sys_ConcatenateFileLists( char **list0, char **list1, char **list2 )
-{
-	int totalLength = 0;
-	char** cat = nullptr, **dst, **src;
-
-	totalLength += Sys_CountFileList(list0);
-	totalLength += Sys_CountFileList(list1);
-	totalLength += Sys_CountFileList(list2);
-
-	/* Create new list. */
-	dst = cat = (char **)Z_Malloc( ( totalLength + 1 ) * sizeof( char* ), TAG_FILESYS, qtrue );
-
-	/* Copy over lists. */
-	if (list0) {
-		for (src = list0; *src; src++, dst++)
-			*dst = *src;
-	}
-	if (list1) {
-		for (src = list1; *src; src++, dst++)
-			*dst = *src;
-	}
-	if (list2) {
-		for (src = list2; *src; src++, dst++)
-			*dst = *src;
-	}
-
-	// Terminate the list
-	*dst = nullptr;
-
-	// Free our old lists.
-	// NOTE: not freeing their content, it's been merged in dst and still being used
-	if (list0) Z_Free( list0 );
-	if (list1) Z_Free( list1 );
-	if (list2) Z_Free( list2 );
-
-	return cat;
-}
-//#endif
-
-// For base game mod listing
-const char *SE_GetString( const char *psPackageAndStringReference );
-
-/*
-================
-FS_GetModList
-
-Returns a list of mod directory names
-A mod directory is a peer to base with a pk3 in it
-The directories are searched in base path, cd path and home path
-================
-*/
-int	FS_GetModList( char *listbuf, int bufsize ) {
-	int		nMods, i, j, nTotal, nLen, nPaks, nPotential, nDescLen;
-	char **pFiles = nullptr;
-	char **pPaks = nullptr;
-	char *name, *path;
-	char descPath[MAX_OSPATH];
-	fileHandle_t descHandle;
-
-	int dummy;
-	char **pFiles0 = nullptr;
-	char **pFiles1 = nullptr;
-	qboolean bDrop = qfalse;
-
-	*listbuf = 0;
-	nMods = nPotential = nTotal = 0;
-
-	pFiles0 = Sys_ListFiles( fs_homepath->string, nullptr, nullptr, &dummy, qtrue );
-	pFiles1 = Sys_ListFiles( fs_basepath->string, nullptr, nullptr, &dummy, qtrue );
-	pFiles = Sys_ConcatenateFileLists( pFiles0, pFiles1, nullptr );
-	nPotential = Sys_CountFileList(pFiles);
-
-	for ( i = 0 ; i < nPotential ; i++ ) {
-		name = pFiles[i];
-		// NOTE: cleaner would involve more changes
-		// ignore duplicate mod directories
-		if (i!=0) {
-			bDrop = qfalse;
-			for(j=0; j<i; j++)
-			{
-				if (Q_stricmp(pFiles[j],name)==0) {
-					// this one can be dropped
-					bDrop = qtrue;
-					break;
-				}
-			}
-		}
-		if (bDrop) {
-			continue;
-		}
-		// we drop "." and ".."
-		if (Q_stricmpn(name, ".", 1)) {
-			// now we need to find some .pk3 files to validate the mod
-			// NOTE TTimo: (actually I'm not sure why .. what if it's a mod under developement with no .pk3?)
-			// we didn't keep the information when we merged the directory names, as to what OS Path it was found under
-			//   so it could be in base path, cd path or home path
-			//   we will try each three of them here (yes, it's a bit messy)
-			path = FS_BuildOSPath( fs_basepath->string, name, "" );
-			nPaks = 0;
-			pPaks = Sys_ListFiles(path, ".pk3", nullptr, &nPaks, qfalse);
-			Sys_FreeFileList( pPaks ); // we only use Sys_ListFiles to check wether .pk3 files are present
-
-			/* try on home path */
-			if ( nPaks <= 0 )
-			{
-				path = FS_BuildOSPath( fs_homepath->string, name, "" );
-				nPaks = 0;
-				pPaks = Sys_ListFiles( path, ".pk3", nullptr, &nPaks, qfalse );
-				Sys_FreeFileList( pPaks );
-			}
-
-			if (nPaks > 0) {
-				bool isBase = !Q_stricmp( name, Com_GameId() );
-				nLen = isBase ? 1 : strlen(name) + 1;
-				// nLen is the length of the mod path
-				// we need to see if there is a description available
-				descPath[0] = '\0';
-				Q_strncpyz(descPath, name);
-				Q_strcat(descPath, "/description.txt");
-				nDescLen = FS_SV_FOpenFileRead( descPath, &descHandle );
-				if ( nDescLen > 0 && descHandle) {
-					FILE *file;
-					file = FS_FileForHandle(descHandle);
-					Com_Memset( descPath, 0, sizeof( descPath ) );
-					nDescLen = fread(descPath, 1, 48, file);
-					if (nDescLen >= 0) {
-						descPath[nDescLen] = '\0';
-					}
-					FS_FCloseFile(descHandle);
-				} else if ( isBase ) {
-					Q_strncpyz(descPath, SE_GetString("MENUS_JEDI_ACADEMY"));
-				} else {
-					Q_strncpyz(descPath, name);
-				}
-				nDescLen = strlen(descPath) + 1;
-
-				if (nTotal + nLen + 1 + nDescLen + 1 < bufsize) {
-					// nLen and nDescLen were measured from these very
-					// strings a few lines up, and they are what advance the
-					// bump pointer. Copying by them keeps the write and the
-					// advance in step.
-					if ( isBase )
-						*listbuf = '\0';
-					else
-						memcpy(listbuf, name, nLen);
-					listbuf += nLen;
-					memcpy(listbuf, descPath, nDescLen);
-					listbuf += nDescLen;
-					nTotal += nLen + nDescLen;
-					nMods++;
-				}
-				else {
-					break;
-				}
-			}
-		}
-	}
-	Sys_FreeFileList( pFiles );
-
-	return nMods;
-}
 
 //============================================================================
 
@@ -3701,7 +3743,7 @@ void FS_Path_f( void ) {
 	}
 
 	Com_Printf( "\n" );
-	for ( i = 1 ; i < MAX_FILE_HANDLES ; i++ ) {
+	for ( i = 1 ; i < FS_HandleTableSize() ; i++ ) {
 		if ( fsh[i].handleFiles.file.o ) {
 			Com_Printf( "handle %i: %s\n", i, fsh[i].name );
 		}
@@ -3807,13 +3849,13 @@ FS_Restart_f
 */
 static qboolean FS_HandleIsOpen( const fileHandleData_t &handle ) {
 	return (qboolean)( handle.zipFile
-		? ( handle.handleFiles.file.z != nullptr )
+		? ( handle.zipCursor != nullptr || handle.handleFiles.file.z != nullptr )
 		: ( handle.handleFiles.file.o != nullptr ) );
 }
 
 static qboolean FS_CanRestartInPlace( void ) {
 	int i;
-	for ( i = 1; i < MAX_FILE_HANDLES; i++ ) {
+	for ( i = 1; i < FS_HandleTableSize(); i++ ) {
 		// If we have an active filehandle for a module that references a zip file we cannot restart.
 		if ( FS_HandleIsOpen( fsh[i] ) ) {
 			if ( fsh[i].zipFile ) return qfalse;
@@ -3894,46 +3936,59 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 
 	thedir = search;
 
-	pakfiles = Sys_ListFiles( curpath, ".pk3", nullptr, &numfiles, qfalse );
+	// VFS-01: Mount 4096-aligned .zip archives via mmap ZipPack, plus legacy .pk3.
+	const char *pakExts[2] = { ".zip", ".pk3" };
+	for ( int extIdx = 0; extIdx < 2; extIdx++ ) {
+		pakfiles = Sys_ListFiles( curpath, pakExts[extIdx], nullptr, &numfiles, qfalse );
 
-	if ( numfiles > 1 ) {
-		qsort( pakfiles, numfiles, sizeof(char*), paksort );
-	}
+		if ( numfiles > 1 ) {
+			qsort( pakfiles, numfiles, sizeof(char*), paksort );
+		}
 
-	for ( i = 0 ; i < numfiles ; i++ ) {
-		pakfile = FS_BuildOSPath( path, dir, pakfiles[i] );
-		if ( ( pak = FS_LoadZipFile( pakfile, pakfiles[i] ) ) == nullptr )
-			continue;
-		Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
-		// store the game name for downloading
-		Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
+		for ( i = 0 ; i < numfiles ; i++ ) {
+			pakfile = FS_BuildOSPath( path, dir, pakfiles[i] );
+			if ( extIdx == 0 ) {
+				auto zp = std::make_unique<df3::ZipPack>();
+				std::string err;
+				if ( !zp->OpenFile( pakfile, err ) ) {
+					Com_DPrintf( "FS_AddGameDirectory: skipping %s (%s)\n", pakfile, err.c_str() );
+					continue;
+				}
+				pak = FS_LoadZipPack( std::move( zp ), pakfile, pakfiles[i] );
+			} else {
+				pak = FS_LoadZipFile( pakfile, pakfiles[i] );
+			}
+			if ( pak == nullptr )
+				continue;
+			Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
+			Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
 
-		fs_packFiles += pak->numfiles;
+			fs_packFiles += pak->numfiles;
 
-		search = (searchpath_s *)Z_Malloc (sizeof(searchpath_t), TAG_FILESYS, qtrue);
-		search->pack = pak;
+			search = (searchpath_s *)Z_Malloc (sizeof(searchpath_t), TAG_FILESYS, qtrue);
+			search->pack = pak;
 
-		if (fs_dirbeforepak && fs_dirbeforepak->integer && thedir)
-		{
-			searchpath_t *oldnext = thedir->next;
-			thedir->next = search;
-
-			while (oldnext)
+			if (fs_dirbeforepak && fs_dirbeforepak->integer && thedir)
 			{
-				search->next = oldnext;
-				search = search->next;
-				oldnext = oldnext->next;
+				searchpath_t *oldnext = thedir->next;
+				thedir->next = search;
+
+				while (oldnext)
+				{
+					search->next = oldnext;
+					search = search->next;
+					oldnext = oldnext->next;
+				}
+			}
+			else
+			{
+				search->next = fs_searchpaths;
+				fs_searchpaths = search;
 			}
 		}
-		else
-		{
-			search->next = fs_searchpaths;
-			fs_searchpaths = search;
-		}
-	}
 
-	// done
-	Sys_FreeFileList( pakfiles );
+		Sys_FreeFileList( pakfiles );
+	}
 }
 
 /*
@@ -3971,12 +4026,15 @@ void FS_Shutdown( qboolean keepModuleFiles ) {
 		Com_CloseLogfiles();
 	}
 
-	for(i = 1; i < MAX_FILE_HANDLES; i++) {
+	for(i = 1; i < FS_HandleTableSize(); i++) {
 		if ( FS_HandleIsOpen( fsh[i] ) ) {
 			if ( !keepModuleFiles ) FS_FCloseFile(i);
 			else if ( fsh[i].zipFile ) Com_Error(ERR_FATAL, "FS_Shutdown: tried to keep module files when at least one module file is inside of a pak");
 		}
 	}
+
+	// LOAD-08: Wait for any in-flight map preload job BEFORE acquiring locateLock.
+	FS_PreloadClear();
 
 	// Wait for any worker threads inside FS_FetchLocated and invalidate old
 	// locations BEFORE freeing pack_t objects (FND-124).
@@ -4037,7 +4095,7 @@ void FS_Startup( const char *gameId ) {
 		homePath = fs_basepath->string;
 	}
 	fs_homepath = Cvar_Get ("fs_homepath", homePath, CVAR_INIT|CVAR_PROTECTED );
-	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO,
+	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT,
 		"which mod folder to load on top of the game data" );
 
 	// LOAD-06. CVAR_INIT because it decides what happens at FS_AddGameDirectory
@@ -4047,6 +4105,8 @@ void FS_Startup( const char *gameId ) {
 		"is not there costs a hash instead of a failing open" );
 	fs_dirbeforepak = Cvar_Get("fs_dirbeforepak", "0", CVAR_INIT|CVAR_PROTECTED,
 		"search loose files before archives, so a file on disk wins over the same name in a pk3" );
+	fs_embeddedAssets = Cvar_Get("fs_embeddedAssets", "1", CVAR_INIT,
+		"mount built-in embedded assets.zip at lowest search priority (loose assets/ overrides it)" );
 
 	// FMT-10 (DF-Shared-Formats section 6): portable user root must be writable at startup.
 	if ( fs_homepath->string[0] ) {
@@ -4081,11 +4141,31 @@ void FS_Startup( const char *gameId ) {
 	}
 
 	// Add search path elements in reverse priority order (last added wins):
-	//   1. Platform assets (<fs_basepath>/assets)
+	//   0. Embedded platform assets (<embedded>:assets.zip, lowest priority, PKG-01)
+	//   1. Platform assets (<fs_basepath>/assets, loose disk overrides embedded)
 	//   2. Shared game data (<dataRoot>/shared)
 	//   3. Selected game data (<dataRoot>/<id>)
 	//   4. Portable player writes (<fs_homepath>/<id>)
 	//   5. Optional mod layers (fs_basegame, fs_game)
+	if ( fs_embeddedAssets && fs_embeddedAssets->integer && df3_embedded_assets_zip_size >= 22 ) {
+		auto zp = std::make_unique<df3::ZipPack>();
+		std::string err;
+		if ( zp->OpenMemory( df3_embedded_assets_zip, df3_embedded_assets_zip_size, err ) ) {
+			pack_t *embPak = FS_LoadZipPack( std::move( zp ), "<embedded>/assets.zip", "embedded_assets.zip" );
+			if ( embPak ) {
+				Q_strncpyz( embPak->pakPathname, "<embedded>", sizeof( embPak->pakPathname ) );
+				Q_strncpyz( embPak->pakGamename, "assets", sizeof( embPak->pakGamename ) );
+				fs_packFiles += embPak->numfiles;
+				searchpath_t *embSearch = (searchpath_t *)Z_Malloc( sizeof( searchpath_t ), TAG_FILESYS, qtrue );
+				embSearch->pack = embPak;
+				embSearch->next = fs_searchpaths;
+				fs_searchpaths = embSearch;
+			}
+		} else {
+			Com_Printf( S_COLOR_YELLOW "WARNING: embedded assets.zip failed to mount: %s\n", err.c_str() );
+		}
+	}
+
 	if ( fs_basepath->string[0] ) {
 		FS_AddGameDirectory( fs_basepath->string, "assets" );
 	}
@@ -4353,7 +4433,11 @@ int		FS_FOpenFileByMode( const char *qpath, fileHandle_t *f, fsMode_t mode ) {
 int		FS_FTell( fileHandle_t f ) {
 	int pos;
 	if (fsh[f].zipFile == qtrue) {
-		pos = unztell(fsh[f].handleFiles.file.z);
+		if ( fsh[f].zipCursor ) {
+			pos = (int)fsh[f].zipCursor->pos;
+		} else {
+			pos = unztell(fsh[f].handleFiles.file.z);
+		}
 	} else {
 		pos = ftell(fsh[f].handleFiles.file.o);
 	}

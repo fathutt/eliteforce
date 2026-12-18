@@ -176,6 +176,9 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/cvar.cpp"
 
 		"${SrcDir}/core/files.cpp"
+		"${SrcDir}/core/zip_pack.h"
+		"${SrcDir}/core/zip_pack.cpp"
+		"${SrcDir}/core/preload_cache.h"
 		"${SrcDir}/core/file_watcher.h"
 		"${SrcDir}/core/file_watcher.cpp"
 
@@ -390,6 +393,12 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		source_group("cgame" FILES ${EngineCGameFiles})
 		set(EngineFiles ${EngineFiles} ${EngineCGameFiles})
 
+		# PKG-01: Embed 4096-aligned assets.zip into the engine binary (lowest VFS priority).
+		if(DF3_EMBEDDED_ASSETS_CPP)
+			set_source_files_properties("${DF3_EMBEDDED_ASSETS_CPP}" PROPERTIES GENERATED TRUE)
+			list(APPEND EngineFiles "${DF3_EMBEDDED_ASSETS_CPP}")
+		endif()
+
 		if(WIN32)
 			set(EngineWin32Files
 				"${CMAKE_SOURCE_DIR}/packaging/windows/resource.h"
@@ -484,6 +493,9 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		endif(MakeApplicationBundles)
 
 		set_target_properties(${ProjectName} PROPERTIES COMPILE_DEFINITIONS "${EngineDefines}")
+		if(TARGET manifest)
+			add_dependencies(${ProjectName} manifest)
+		endif()
 
 		# Hide symbols not explicitly marked public.
 		set_property(TARGET ${ProjectName} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK_VISIBILITY_FLAGS})

@@ -340,7 +340,7 @@ void SV_GetServerinfo( char *buffer, int bufferSize ) {
 	if ( bufferSize < 1 ) {
 		Com_Error( ERR_DROP, "SV_GetServerinfo: bufferSize == %i", bufferSize );
 	}
-	Q_strncpyz( buffer, Cvar_InfoString( CVAR_SERVERINFO ), bufferSize );
+	SV_BuildServerInfo( buffer, (size_t)bufferSize );
 }
 
 qboolean SV_GetEntityToken( char *buffer, int bufferSize )

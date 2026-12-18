@@ -49,6 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../core/roq_check.h"
 #include "asset/video_source.h"
 #include "asset/video_source_webm.h"
+#include "../core/preload_cache.h"
 
 #define MAXSIZE				8
 #define MINSIZE				4
@@ -2165,6 +2166,15 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 			if (qbInGame)
 			{
 				Cvar_SetValue( "cl_paused", 1);	// remove-menu call will have unpaused us, so we sometimes need to re-pause
+			}
+			else
+			{
+				// LOAD-08: warm the next level's core files while a transition cinematic plays.
+				const std::string nextMap = df3::ParseNextMapCommand( Cvar_VariableString( "nextmap" ) );
+				if ( !nextMap.empty() )
+				{
+					FS_PreloadMap( nextMap.c_str() );
+				}
 			}
 
 			CL_iPlaybackStartTime = cls.realtime;	// special use to avoid accidentally skipping ingame videos via fast-firing

@@ -884,6 +884,9 @@ void CL_InitCGame( void ) {
 	// on the card even if the driver does deferred loading
 	re.EndRegistration();
 
+	// LOAD-08: level load is complete; release any retained preload buffers.
+	FS_PreloadClear();
+
 	// make sure everything is paged in
 //	if (!Sys_LowPhysicalMemory())
 	{

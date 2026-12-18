@@ -27,6 +27,8 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 function(df3_add_manifest TARGET_NAME)
     set(MANIFEST "${DF3_ASSETS_DIR}/manifest.def")
+    set(EMBEDDED_CPP "${CMAKE_BINARY_DIR}/generated/embedded_assets.cpp")
+    set(DF3_EMBEDDED_ASSETS_CPP "${EMBEDDED_CPP}" CACHE INTERNAL "Generated embedded assets.zip C++ source")
 
     set(DATA_TARGETS "")
     foreach(DEP fonts rml materials textures icons text shaders)
@@ -38,7 +40,10 @@ function(df3_add_manifest TARGET_NAME)
     add_custom_target(${TARGET_NAME} ALL
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/package/manifest.py"
                 --require-all "${DF3_ASSETS_DIR}"
-        COMMENT "manifest of what this build ships under assets/"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/package/pack_zip.py"
+                embed-cpp "${DF3_ASSETS_DIR}" "${EMBEDDED_CPP}"
+        BYPRODUCTS "${EMBEDDED_CPP}"
+        COMMENT "manifest and embedded assets.zip under assets/"
         VERBATIM)
 
     if(DATA_TARGETS)

@@ -248,10 +248,6 @@ void 	Cvar_WriteVariables( fileHandle_t f );
 
 void	Cvar_Init( void );
 
-char	*Cvar_InfoString( int bit );
-// returns an info string containing all the cvars that have the given bit set
-// in their flags ( CVAR_USERINFO, CVAR_SERVERINFO, CVAR_SYSTEMINFO, etc )
-void	Cvar_InfoStringBuffer( int bit, char *buff, int buffsize );
 void Cvar_CheckRange( cvar_t *cv, float minVal, float maxVal, qboolean shouldBeIntegral );
 
 void	Cvar_Restart(qboolean unsetVM);
@@ -260,10 +256,8 @@ void	Cvar_Restart_f( void );
 void Cvar_CompleteCvarName( char *args, int argNum );
 
 extern	int			cvar_modifiedFlags;
-// whenever a cvar is modifed, its flags will be OR'd into this, so
-// a single check can determine if any CVAR_USERINFO, CVAR_SERVERINFO,
-// etc, variables have been modified since the last check.  The bit
-// can then be cleared to allow another change detection.
+// whenever a cvar is modified, its flags are OR'd into cvar_modifiedFlags
+// (e.g. CVAR_ARCHIVE) so callers can detect changes cleanly.
 
 /*
 ==============================================================
@@ -275,8 +269,6 @@ we need to deal with all sorts of directory and seperator char
 issues.
 ==============================================================
 */
-
-#define	MAX_FILE_HANDLES	64
 
 qboolean FS_Initialized();
 
@@ -312,7 +304,6 @@ qboolean FS_FileExists( const char *file );
 char   *FS_BuildOSPath( const char *base, const char *game, const char *qpath );
 
 int	FS_GetFileList(  const char *path, const char *extension, char *listbuf, int bufsize );
-int		FS_GetModList(  char *listbuf, int bufsize );
 
 // will properly create any needed paths and deal with seperater character issues
 fileHandle_t FS_FOpenFileWrite( const char *qpath, qboolean safe = qtrue );
@@ -374,6 +365,11 @@ struct df3ReadRequest_t {
 
 // Locate and read a batch of files in parallel over df3Jobs::Dispatch/Wait.
 void		FS_ReadBytesBatch( df3ReadRequest_t *requests, unsigned count );
+
+// LOAD-08: Background preload of next map's files (level/<map>.dfw, light/<map>.dfl,
+// level/<map>.dfnav, level/<map>.dfmap) into a bounded VFS preload cache.
+void		FS_PreloadMap( const char *mapName );
+void		FS_PreloadClear( void );
 #endif
 
 // Where the time in a file read goes - LOAD-01. Measured: 2810 of the 3542 ms

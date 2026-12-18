@@ -75,30 +75,14 @@ df3LevelState_t cl_levelState;
 int cl_connectedToCheatServer;
 
 void CL_SystemInfoChanged( void ) {
-	const char		*systemInfo;
-	const char		*s;
-	char			key[MAX_INFO_KEY];
-	char			value[MAX_INFO_VALUE];
+	const char *systemInfo = cl_levelState.systemInfo.c_str();
+	const char *sid = Info_ValueForKey( systemInfo, "sv_serverid" );
+	cl.serverId = ( sid && sid[0] ) ? atoi( sid ) : Cvar_VariableIntegerValue( "sv_serverid" );
 
-	systemInfo = cl_levelState.systemInfo.c_str();
-	cl.serverId = atoi( Info_ValueForKey( systemInfo, "sv_serverid" ) );
-
-	s = Info_ValueForKey( systemInfo, "devMode" );
-	cl_connectedToCheatServer = atoi( s );
-	if ( !cl_connectedToCheatServer )
-	{
+	const char *dev = Info_ValueForKey( systemInfo, "devMode" );
+	cl_connectedToCheatServer = ( dev && dev[0] ) ? atoi( dev ) : Cvar_VariableIntegerValue( "devMode" );
+	if ( !cl_connectedToCheatServer ) {
 		Cvar_SetCheatState();
-	}
-
-	// scan through all the variables in the systeminfo and locally set cvars to match
-	s = systemInfo;
-	while ( s ) {
-		Info_NextPair( &s, key, value );
-		if ( !key[0] ) {
-			break;
-		}
-
-		Cvar_Set( key, value );
 	}
 }
 

@@ -162,6 +162,8 @@ void SV_SetLevelState( df3StateSlot slot, int index, const char *val );
 void SV_GetLevelState( df3StateSlot slot, int index, char *buffer, int bufferSize );
 const char *SV_GetLevelStateStr( df3StateSlot slot, int index = 0 );
 
+void SV_BuildServerInfo( char *out, size_t outSize );
+void SV_BuildSystemInfo( char *out, size_t outSize );
 void SV_SetUserinfo( int index, const char *val );
 void SV_GetUserinfo( int index, char *buffer, int bufferSize );
 

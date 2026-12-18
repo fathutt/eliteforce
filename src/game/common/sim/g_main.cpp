@@ -660,7 +660,7 @@ void G_InitCvars( void ) {
 		"developer only: trigger ERR_DROP mid-G_RunFrame on next tick (auto-resets to 0)" );
 
 	// noset vars
-	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM, nullptr );
+	gi.cvar( "gamename", JK_VERSION , CVAR_ROM, nullptr );
 	gi.cvar( "gamedate", SOURCE_DATE , CVAR_ROM, nullptr );
 	g_skippingcin = gi.cvar ("skippingCinematic", "0", CVAR_ROM, nullptr );
 	// Registered by the client too, under this one name, because it is one

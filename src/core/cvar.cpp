@@ -28,13 +28,18 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon.h"
 
 #include <cmath>
+#include <deque>
+#include <unordered_map>
+#include <vector>
 
 cvar_t		*cvar_vars = nullptr;
 cvar_t		*cvar_cheats;
 int			cvar_modifiedFlags;
 
-#define	MAX_CVARS	8192
-cvar_t		cvar_indexes[MAX_CVARS];
+// ENG-16: Pointer-stable dynamic cvar pool replacing fixed cvar_indexes[8192].
+static std::deque<cvar_t>					cvar_pool;
+static std::unordered_map<const cvar_t *, int>	cvar_handleMap;
+static std::vector<int>						cvar_freeIndices;
 int			cvar_numIndexes;
 
 #define FILE_HASH_SIZE		512
@@ -439,25 +444,23 @@ cvar_t *Cvar_Get( const char *var_name, const char *var_value, int flags, const 
 	// allocate a new cvar
 	//
 
-	// find a free cvar
-	for(index = 0; index < MAX_CVARS; index++)
+	// allocate a new cvar from the dynamic pool (reusing unset slots first)
+	if ( !cvar_freeIndices.empty() )
 	{
-		if(!cvar_indexes[index].name)
-			break;
+		index = cvar_freeIndices.back();
+		cvar_freeIndices.pop_back();
+		var = &cvar_pool[(size_t)index];
+		memset( var, 0, sizeof( *var ) );
 	}
-
-	if(index >= MAX_CVARS)
+	else
 	{
-		if(!com_errorEntered)
-			Com_Error(ERR_FATAL, "Error: Too many cvars, cannot create a new one!");
-
-		return nullptr;
+		index = (int)cvar_pool.size();
+		cvar_pool.emplace_back();
+		var = &cvar_pool.back();
+		memset( var, 0, sizeof( *var ) );
+		cvar_handleMap[var] = index;
+		cvar_numIndexes = (int)cvar_pool.size();
 	}
-
-	var = &cvar_indexes[index];
-
-	if(index >= cvar_numIndexes)
-		cvar_numIndexes = index + 1;
 
 	var->name = CopyString (var_name);
 	var->string = CopyString (var_value);
@@ -528,29 +531,29 @@ static void Cvar_QSortByName( cvar_t **a, int n )
 
 static void Cvar_Sort( void )
 {
-	cvar_t *list[ MAX_CVARS ], *var;
-	int count;
-	int i;
+	std::vector<cvar_t *> list;
+	cvar_t *var;
 
-	for ( count = 0, var = cvar_vars; var; var = var->next ) {
+	for ( var = cvar_vars; var; var = var->next ) {
 		if ( var->name ) {
-			list[ count++ ] = var;
+			list.push_back( var );
 		} else {
 			Com_Error( ERR_FATAL, "Cvar_Sort: NULL cvar name" );
 		}
 	}
 
+	const int count = (int)list.size();
 	if ( count < 2 ) {
 		return; // nothing to sort
 	}
 
-	Cvar_QSortByName( &list[0], count-1 );
+	Cvar_QSortByName( list.data(), count-1 );
 
 	cvar_vars = nullptr;
 
 	// relink cvars
-	for ( i = 0; i < count; i++ ) {
-		var = list[ i ];
+	for ( int i = 0; i < count; i++ ) {
+		var = list[ (size_t)i ];
 		// link the variable in
 		var->next = cvar_vars;
 		if ( cvar_vars )
@@ -723,7 +726,7 @@ qboolean Cvar_SetSavegame( const char *var_name, const char *value ) {
 		return qfalse;
 	}
 	cvar_t *var = Cvar_FindVar( var_name );
-	if ( !var || !( var->flags & ( CVAR_SAVEGAME | CVAR_USERINFO ) ) ) {
+	if ( !var || !( var->flags & CVAR_SAVEGAME ) ) {
 		Com_Printf( "WARNING: SG_ReadCvars: ignoring non-savegame cvar '%s'\n", var_name );
 		return qfalse;
 	}
@@ -952,25 +955,11 @@ void Cvar_Set_f( void ) {
 	if( !v ) {
 		return;
 	}
-	switch( cmd[3] ) {
-		case 'a':
-			if( !( v->flags & CVAR_ARCHIVE ) ) {
-				v->flags |= CVAR_ARCHIVE;
-				cvar_modifiedFlags |= CVAR_ARCHIVE;
-			}
-			break;
-		case 'u':
-			if( !( v->flags & CVAR_USERINFO ) ) {
-				v->flags |= CVAR_USERINFO;
-				cvar_modifiedFlags |= CVAR_USERINFO;
-			}
-			break;
-		case 's':
-			if( !( v->flags & CVAR_SERVERINFO ) ) {
-				v->flags |= CVAR_SERVERINFO;
-				cvar_modifiedFlags |= CVAR_SERVERINFO;
-			}
-			break;
+	if ( cmd[3] == 'a' ) {
+		if ( !( v->flags & CVAR_ARCHIVE ) ) {
+			v->flags |= CVAR_ARCHIVE;
+			cvar_modifiedFlags |= CVAR_ARCHIVE;
+		}
 	}
 }
 
@@ -1061,9 +1050,6 @@ void Cvar_List_f( void ) {
 		if ( !var->name || (match && !Com_Filter( match, var->name, qfalse )) )
 			continue;
 
-		if (var->flags & CVAR_SERVERINFO)	Com_Printf( "S" );	else Com_Printf( " " );
-		if (var->flags & CVAR_SYSTEMINFO)	Com_Printf( "s" );	else Com_Printf( " " );
-		if (var->flags & CVAR_USERINFO)		Com_Printf( "U" );	else Com_Printf( " " );
 		if (var->flags & CVAR_ROM)			Com_Printf( "R" );	else Com_Printf( " " );
 		if (var->flags & CVAR_INIT)			Com_Printf( "I" );	else Com_Printf( " " );
 		if (var->flags & CVAR_ARCHIVE)		Com_Printf( "A" );	else Com_Printf( " " );
@@ -1138,7 +1124,7 @@ cvar_t *Cvar_Unset(cvar_t *cv)
 {
 	cvar_t *next = cv->next;
 
-	// note what types of cvars have been modified (userinfo, archive, serverinfo, systeminfo)
+	// note what types of cvars have been modified (archive, etc.)
 	cvar_modifiedFlags |= cv->flags;
 
 	if(cv->name)
@@ -1165,6 +1151,10 @@ cvar_t *Cvar_Unset(cvar_t *cv)
 		cv->hashNext->hashPrev = cv->hashPrev;
 
 	memset(cv, 0, sizeof(*cv));
+	auto it = cvar_handleMap.find( cv );
+	if ( it != cvar_handleMap.end() ) {
+		cvar_freeIndices.push_back( it->second );
+	}
 
 	return next;
 }
@@ -1269,34 +1259,6 @@ void Cvar_Restart_f( void ) {
 
 /*
 =====================
-Cvar_InfoString
-=====================
-*/
-char	*Cvar_InfoString( int bit ) {
-	static char	info[MAX_INFO_STRING];
-	cvar_t	*var;
-
-	info[0] = 0;
-
-	for (var = cvar_vars ; var ; var = var->next) {
-		if (var->name && (var->flags & bit)) {
-			Info_SetValueForKey (info, var->name, var->string);
-		}
-	}
-	return info;
-}
-
-/*
-=====================
-Cvar_InfoStringBuffer
-=====================
-*/
-void Cvar_InfoStringBuffer( int bit, char* buff, int buffsize ) {
-	Q_strncpyz(buff,Cvar_InfoString(bit),buffsize);
-}
-
-/*
-=====================
 Cvar_CheckRange
 =====================
 */
@@ -1336,7 +1298,11 @@ void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultVa
 	if ( !vmCvar ) {
 		return;
 	}
-	vmCvar->handle = cv - cvar_indexes;
+	auto it = cvar_handleMap.find( cv );
+	if ( it == cvar_handleMap.end() ) {
+		Com_Error( ERR_FATAL, "Cvar_Register: cvar '%s' missing from handle table", varName );
+	}
+	vmCvar->handle = it->second;
 	vmCvar->modificationCount = -1;
 	Cvar_Update( vmCvar );
 }
@@ -1353,11 +1319,11 @@ void	Cvar_Update( vmCvar_t *vmCvar ) {
 	cvar_t	*cv = nullptr;
 	assert(vmCvar);
 
-	if ( (unsigned)vmCvar->handle >= (unsigned)cvar_numIndexes ) {
+	if ( (unsigned)vmCvar->handle >= (unsigned)cvar_pool.size() ) {
 		Com_Error( ERR_DROP, "Cvar_Update: handle %u out of range", (unsigned)vmCvar->handle );
 	}
 
-	cv = cvar_indexes + vmCvar->handle;
+	cv = &cvar_pool[(size_t)vmCvar->handle];
 
 	if ( cv->modificationCount == vmCvar->modificationCount ) {
 		return;
@@ -1400,10 +1366,14 @@ Reads in all archived cvars
 ============
 */
 void Cvar_Init (void) {
-	memset( cvar_indexes, 0, sizeof( cvar_indexes ) );
+	cvar_pool.clear();
+	cvar_handleMap.clear();
+	cvar_freeIndices.clear();
+	cvar_numIndexes = 0;
+	cvar_vars = nullptr;
 	memset( hashTable, 0, sizeof( hashTable ) );
 
-	cvar_cheats = Cvar_Get("devMode", "0", CVAR_SYSTEMINFO );
+	cvar_cheats = Cvar_Get("devMode", "0", 0 );
 
 	Cmd_AddCommand( "print", Cvar_Print_f );
 	Cmd_SetCommandCompletionFunc( "print", Cvar_CompleteCvarName );
@@ -1411,10 +1381,6 @@ void Cvar_Init (void) {
 	Cmd_SetCommandCompletionFunc( "toggle", Cvar_CompleteCvarName );
 	Cmd_AddCommand( "set", Cvar_Set_f );
 	Cmd_SetCommandCompletionFunc( "set", Cvar_CompleteCvarName );
-	Cmd_AddCommand( "sets", Cvar_Set_f );
-	Cmd_SetCommandCompletionFunc( "sets", Cvar_CompleteCvarName );
-	Cmd_AddCommand( "setu", Cvar_Set_f );
-	Cmd_SetCommandCompletionFunc( "setu", Cvar_CompleteCvarName );
 	Cmd_AddCommand( "seta", Cvar_Set_f );
 	Cmd_SetCommandCompletionFunc( "seta", Cvar_CompleteCvarName );
 	Cmd_AddCommand( "reset", Cvar_Reset_f );
