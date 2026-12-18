@@ -48,8 +48,8 @@ along with this program; if not, see <https://www.gnu.org/licenses/>.
 //      (g_saberFlash*, g_saberNoEffects, g_noClashFlare, victim scratch),
 //      bg_pmove (Flying, pm, c_pmove, waterForceJump, LastMatrixJumpTime),
 //      bg_panimate (s_lastAnimWarningNum), g_client (s_whichAxes),
-//      Q3_Interface (player_locked, cinematicSkipScript, textcolor_*),
-//      Q3_Registers (JO Q3_InitVariables), NPC/NPC_reactions/NPC_spawn/
+//      df3_script_iface (player_locked, cinematicSkipScript, textcolor_*),
+//      DF3_Registers (JO DF3_InitVariables), NPC/NPC_reactions/NPC_spawn/
 //      NPC_stats (JA modelsAlreadyDone, s_lastSaid)/NPC_utils,
 //      AI_Jedi/AI_Stormtrooper/AI_Animal/AI_BobaFett (plus existing
 //      Rail_Reset/Troop_Reset/Pilot_Reset), g_navigator/g_nav

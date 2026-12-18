@@ -34,7 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 
 #define TURN_OFF			0x00000100
 
@@ -7084,7 +7084,7 @@ void G_RadiusDamage ( const vec3_t origin, gentity_t *attacker, float damage, fl
 }
 
 // =========================================================================
-// ARC-88: Script-facing combat handlers (moved out of Q3_Interface)
+// ARC-88: Script-facing combat handlers (moved out of df3_script_iface)
 // =========================================================================
 
 stringID_table_t HLTable[] =

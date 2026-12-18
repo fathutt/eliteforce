@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_utils.c -- misc utility functions for game module
 
 #include "cgame/cg_local.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/g_local.h"
 #include "sim/g_physics_props.h"
 #include "sim/g_functions.h"

@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //added by MCG
 
 #include "cgame/cg_local.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "script/game_script.h"
 #include "sim/b_local.h"
 #include "sim/anims.h"

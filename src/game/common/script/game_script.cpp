@@ -15,7 +15,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <memory>
 
 #include "core/saved_game_helper.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/g_local.h"
 #include "sim/g_roff.h"
 

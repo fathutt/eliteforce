@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // nothing, or worse, one game's copy.
 #include "sim/g_local.h"
 #include "sim/g_game_hooks.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/g_functions.h"
 #include "sim/wp_saber.h"
 #include "cgame/cg_local.h"

@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anims.h"
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "script/game_script.h"
 #include "sim/g_vehicles.h"
 

@@ -12,7 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "sim/b_local.h"
 #include "sim/g_nav.h"
 #include "sim/g_nav_detour.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 
 #include <cmath>
 #include <cstring>

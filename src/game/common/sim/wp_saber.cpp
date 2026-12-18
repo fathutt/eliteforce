@@ -7967,7 +7967,7 @@ void WP_DeactivateSaber( gentity_t *self, qboolean clearLength )
 
 
 // =========================================================================
-// ARC-88: Script-facing Saber and Force handlers (moved out of Q3_Interface)
+// ARC-88: Script-facing Saber and Force handlers (moved out of df3_script_iface)
 // =========================================================================
 
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );

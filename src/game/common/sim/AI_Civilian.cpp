@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_local.h"
 #include "sim/b_local.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 
 extern qboolean NPC_CheckSurrender( void );
 extern void NPC_BehaviorSet_Default( int bState );

@@ -1634,13 +1634,6 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 		return -1;
 	}
 
-	// make sure the q3key file is only readable by the quake3.exe at initialization
-	// any other time the key should only be accessed in memory using the provided functions
-	if( com_fullyInitialized && strstr( filename, "q3key" ) ) {
-		*file = 0;
-		return -1;
-	}
-
 	isUserConfig = !Q_stricmp( filename, "autoexec.cfg" ) || !Q_stricmp( filename, DF3_CONFIG_NAME );
 
 	//
@@ -2444,12 +2437,9 @@ qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 		qpath++;
 	}
 
-	// The same three refusals FS_FOpenFileRead makes, and for the same reasons.
+	// The same two refusals FS_FOpenFileRead makes, and for the same reasons.
 	// Declining is always safe here: the caller falls back to FS_ReadFile.
 	if ( strstr( qpath, ".." ) || strstr( qpath, "::" ) ) {
-		return qfalse;
-	}
-	if ( com_fullyInitialized && strstr( qpath, "q3key" ) ) {
 		return qfalse;
 	}
 	if ( !Q_stricmp( qpath, "autoexec.cfg" ) || !Q_stricmp( qpath, DF3_CONFIG_NAME ) ) {

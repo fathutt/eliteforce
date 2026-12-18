@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "sim/b_local.h"
 #include "sim/g_nav.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/g_functions.h"
 
 extern int g_crosshairEntNum;

@@ -556,7 +556,9 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/sim/g_missile.cpp"
 	"${GameCommonDir}/sim/wp_melee.cpp"
 	"${GameCommonDir}/sim/g_weaponLoad.cpp"
-	"${GameCommonDir}/sim/Q3_Interface.cpp"
+	"${GameCommonDir}/sim/df3_script_entity.cpp"
+	"${GameCommonDir}/sim/df3_script_camera.cpp"
+	"${GameCommonDir}/sim/df3_script_query.cpp"
 	"${GameCommonDir}/sim/AI_Animal.cpp"
 	"${GameCommonDir}/sim/AI_AssassinDroid.cpp"
 	"${GameCommonDir}/sim/AI_BobaFett.cpp"
@@ -582,7 +584,9 @@ set(GameSharedGameFiles
 	)
 
 set(GameSharedGameHeaders
-	"${GameCommonDir}/sim/Q3_Interface.h"
+	"${GameCommonDir}/sim/df3_script_iface.h"
+	"${GameCommonDir}/sim/df3_script_helpers.h"
+	"${GameCommonDir}/sim/df3_script_internal.h"
 	"${GameCommonDir}/sim/anims.h"
 	"${GameCommonDir}/sim/g_vehicles.h"
 	"${GameCommonDir}/sim/ai.h"

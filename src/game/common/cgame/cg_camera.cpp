@@ -656,11 +656,11 @@ void CGCam_Follow( const char *cameraGroup, float speed, float initLerp )
 
 /*
 -------------------------
-Q3_CameraAutoAim
+DF3_CameraAutoAim
 
   Keeps camera pointed at an entity, usually will be a misc_camera_focus
   misc_camera_focus can be on a track that stays closest to it's subjects on that
-  path (like Q3_CameraAutoTrack) or is can simply always put itself between it's subjects.
+  path (like DF3_CameraAutoTrack) or is can simply always put itself between it's subjects.
   misc_camera_focus can also set FOV/camera dist needed to keep the subjects in frame
 -------------------------
 */
@@ -766,7 +766,7 @@ void CGCam_Track( const char *trackName, float speed, float initLerp )
 
 /*
 -------------------------
-Q3_CameraAutoTrack
+DF3_CameraAutoTrack
 
   Keeps camera a certain distance from target entity but on the specified CameraPath
   The distance can be set in a script or derived from a misc_camera_focus.

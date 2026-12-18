@@ -18,7 +18,7 @@ published by the Free Software Foundation.
 // for src/game/common/sim/g_client.cpp (ARC-83).
 
 #include "cgame/cg_local.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "script/game_script.h"
 #include "sim/g_local.h"
 #include "sim/g_functions.h"

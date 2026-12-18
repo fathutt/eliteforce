@@ -14,7 +14,7 @@ This file is part of DF3 (GPLv2-only).
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_anims.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/objectives.h"
 #include "sim/g_nav.h"
 #include "sim/wp_saber.h"

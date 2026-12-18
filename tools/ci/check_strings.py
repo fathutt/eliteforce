@@ -33,7 +33,7 @@ decoder we did not write.
 COMMENTS AND LITERALS ARE BLANKED BEFORE ANYTHING IS COUNTED. Without that, a
 comment quoting the code it replaced counts as the code it replaced - which is
 not a hypothetical: four positions in the baseline were a commented-out
-Q3_GetEntityByName in the two Q3_Interface.cpp, and writing down the shipped
+DF3_GetEntityByName in the two df3_script_entity.cpp, and writing down the shipped
 form of a defect in the header that fixes it was refused by this gate.
 
 Usage:

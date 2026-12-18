@@ -12,7 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_GAME_COMMON_SCRIPT_GAME_SCRIPT_H
 
 // Bridge connecting the engine-independent dfscript VM (script_vm.h) to
-// DF3's game simulation and Q3_Interface (ICA-11 / ICA-09).
+// DF3's game simulation and df3_script_iface (ICA-11 / ICA-09).
 
 #include "script/script_vm.h"
 

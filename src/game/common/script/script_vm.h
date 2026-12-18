@@ -217,7 +217,7 @@ bool CompileProgramFromText(const char* pText, size_t len, const std::string& pa
                             Program& out, std::string& err);
 
 // Engine/game callback boundary. Unit tests supply a lightweight fake host;
-// game_script.cpp bridges this to CDf3GameInterface (Q3_Interface).
+// game_script.cpp bridges this to CDf3GameInterface (df3_script_iface).
 class ScriptHost
 {
 public:

@@ -30,7 +30,7 @@ we need it...
 
 #include "core/q_shared.h"
 #include "cgame/cg_local.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_game_hooks.h"

@@ -72,8 +72,6 @@ src/game/common/sim/AI_Tusken.cpp
 src/game/common/sim/AI_Wampa.cpp
 src/game/common/sim/AnimalNPC.cpp
 src/game/common/sim/FighterNPC.cpp
-src/game/common/sim/Q3_Interface.cpp
-src/game/common/sim/Q3_Interface.h
 src/game/common/sim/SpeederNPC.cpp
 src/game/common/sim/WalkerNPC.cpp
 src/game/common/sim/bg_vehicleLoad.cpp

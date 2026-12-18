@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_game_hooks.h"
 #include "sim/bg_local.h"
 #include "sim/anims.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "sim/g_local.h"
 #include "sim/g_rpg.h"
 #include "sim/wp_saber.h"

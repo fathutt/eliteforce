@@ -19,7 +19,7 @@ published by the Free Software Foundation.
 
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 #include "script/game_script.h"
 #include "sim/g_nav.h"
 #include "sim/b_local.h"

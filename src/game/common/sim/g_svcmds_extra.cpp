@@ -17,7 +17,7 @@ published by the Free Software Foundation.
 // Extended server commands for unified df3game (ARC-83).
 
 #include "cgame/cg_local.h"
-#include "sim/Q3_Interface.h"
+#include "sim/df3_script_iface.h"
 
 #include "sim/g_local.h"
 #include "sim/wp_saber.h"

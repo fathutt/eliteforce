@@ -392,6 +392,11 @@ df3_add_cxx_test(game_desc_test        ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 	ARGS "${CMAKE_SOURCE_DIR}/games"
 )
+df3_add_cxx_test(df3_script_iface_test ASAN CXX_STD 20
+	SOURCES df3_script_iface_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_SOURCE_DIR}/src/game/common/sim"
+)
 df3_add_cxx_test(dfscript_code_test    ASAN CXX_STD 20
 	SOURCES
 		dfscript_code_test.cpp

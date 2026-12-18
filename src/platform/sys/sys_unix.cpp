@@ -592,7 +592,7 @@ void Sys_AnsiColorPrint( const char *msg )
 {
 	static char buffer[MAXPRINTMSG];
 	int         length = 0;
-	static int  q3ToAnsi[Q_COLOR_BITS+1] =
+	static int  df3ColorToAnsi[Q_COLOR_BITS+1] =
 	{
 		30, // COLOR_BLACK
 		31, // COLOR_RED
@@ -628,7 +628,7 @@ void Sys_AnsiColorPrint( const char *msg )
 			{
 				// Print the color code
 				Com_sprintf( buffer, sizeof( buffer ), "\033[%dm",
-					q3ToAnsi[ColorIndex( *(msg + 1) )] );
+					df3ColorToAnsi[ColorIndex( *(msg + 1) )] );
 				fputs( buffer, stderr );
 				msg += 2;
 			}
