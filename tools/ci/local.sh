@@ -728,6 +728,9 @@ stage_tests() {
     python3 "$ROOT/tools/verify/tga_colour_where.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_roughness.py" --selftest &&
     python3 "$ROOT/tools/texgen/packmaps.py" --selftest &&
+    python3 "$ROOT/tools/texgen/check_albedo.py" --selftest &&
+    python3 "$ROOT/tools/texgen/coverage_80_20.py" --selftest &&
+    python3 "$ROOT/tools/lipsync/voice_pipeline.py" --selftest &&
     python3 "$ROOT/tools/watergen/oceanfft.py" --selftest &&
     python3 "$ROOT/tools/watergen/build_water.py" --check &&
     python3 "$ROOT/tools/verify/tga_fade_sequence.py" --selftest &&
