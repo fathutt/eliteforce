@@ -70,6 +70,7 @@ static void testFilenameFilter() {
 	CHECK(!df3::FileWatcher::isIgnoredFilename("wall.dfm"), ".dfm accepted");
 	CHECK(!df3::FileWatcher::isIgnoredFilename("texture/yavin/wall.png"), ".png accepted");
 	CHECK(!df3::FileWatcher::isIgnoredFilename("shaders.pak"), "shaders.pak accepted");
+	CHECK(!df3::FileWatcher::isIgnoredFilename("shaders/spv/bloom_frag_spv.spv"), ".spv accepted");
 	CHECK(!df3::FileWatcher::isIgnoredFilename("rml/df3.rcss"), ".rcss accepted");
 }
 
@@ -77,6 +78,7 @@ static void testRealDirectoryWatching(const fs::path& baseDir) {
 	std::error_code ec;
 	fs::remove_all(baseDir, ec);
 	fs::create_directories(baseDir / "sub" / "nested", ec);
+	fs::create_directories(baseDir / "shaders" / "spv", ec);
 	CHECK(!ec, "create temp watch dir");
 
 	df3::FileWatcher watcher(75);
@@ -164,6 +166,31 @@ static void testRealDirectoryWatching(const fs::path& baseDir) {
 			CHECK(evs[0].relativePath == "sub/nested/tile.png", "delete relativePath matches");
 			CHECK(evs[0].action == df3::FileAction::Deleted, "delete action == Deleted");
 		}
+	}
+
+	// 5b. SHD-18: loose .spv shader atomic write in shaders/spv/
+	const fs::path spvTmp = baseDir / "shaders" / "spv" / "bloom_frag_spv.spv.tmp";
+	const fs::path spvFinal = baseDir / "shaders" / "spv" / "bloom_frag_spv.spv";
+	const char spvBytes[20] = {
+		0x03, 0x02, 0x23, 0x07,
+		0x00, 0x06, 0x01, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+		0x10, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00
+	};
+	writeText(spvTmp, std::string(spvBytes, sizeof(spvBytes)));
+	fs::rename(spvTmp, spvFinal, ec);
+	CHECK(!ec, "atomic .spv rename succeeded");
+	{
+		auto evs = waitForEvents(watcher, 1500);
+		bool sawSpv = false;
+		for (const auto& ev : evs) {
+			if (ev.relativePath == "shaders/spv/bloom_frag_spv.spv" &&
+			    ev.action != df3::FileAction::Deleted) {
+				sawSpv = true;
+			}
+		}
+		CHECK(sawSpv, "loose .spv shader change detected by FileWatcher");
 	}
 
 	// 6. Clean idempotent teardown

@@ -2931,4 +2931,6 @@ qboolean RE_ReloadMaterialByPath( const char *vfsPath );
 int      RE_ReloadDflLighting( const char *vfsPath );
 qboolean R_DfwReloadIblProbeKtx2( const char *vfsPath );
 qboolean RE_ReloadShaderPak( void );
+qboolean RE_ReloadShaderSpv( const char *pathOrVariant );
+int      RE_ReloadShaderSpvBatch( const char *const *paths, int count );
 #endif

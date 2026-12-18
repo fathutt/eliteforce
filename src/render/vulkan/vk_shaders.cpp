@@ -23,6 +23,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_shader_pak.h"
+#include "vk_spv_validate.h"
+#include "client/cl_hotreload.h"
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
 
 // SPIR-V comes from assets/shaders.pak, built by tools/shadergen/shadergen.py.
 // The slot table shader_slots.inl maps each vk.shaders slot to a variant name;
@@ -76,6 +83,17 @@ static bool vk_try_create_module( const ShaderPak &pak, const char *name, bool f
 		return false;
 	}
 
+	char valErr[160];
+	if ( !df3::ValidateSpirvBinary( code, size, valErr, sizeof( valErr ) ) ) {
+		if ( fatalOnError ) {
+			Com_Error( ERR_FATAL, "Vulkan: invalid SPIR-V for '%s': %s", name, valErr );
+		} else {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: invalid SPIR-V for '%s' (%s)\n", name, valErr );
+		}
+		*outModule = VK_NULL_HANDLE;
+		return false;
+	}
+
 	VkShaderModuleCreateInfo desc;
 	desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 	desc.pNext = nullptr;
@@ -101,31 +119,16 @@ static bool vk_try_create_module( const ShaderPak &pak, const char *name, bool f
 	return true;
 }
 
-static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError )
+// SHD-18: Single source of truth for all shader slots (shader_slots.inl + named slots).
+// Keeps the LOAD_NAMED invocations verbatim for shadergen.py verify --strict.
+template <typename VisitFn>
+static void vk_visit_shader_slots( VisitFn &&visit )
 {
-	bool ok = true;
-
-#define DF3_SHADER_SLOT( slot, name ) \
-	do { \
-		if ( ok ) { \
-			if ( !vk_try_create_module( pak, name, fatalOnError, &(slot) ) ) { \
-				ok = false; \
-			} \
-		} \
-	} while ( 0 );
+#define DF3_SHADER_SLOT( slot, name ) visit( &(slot), (name), nullptr );
 #include "shader_slots.inl"
 #undef DF3_SHADER_SLOT
 
-#define LOAD_NAMED( slot, variantName, debugLabel ) \
-	do { \
-		if ( ok ) { \
-			if ( !vk_try_create_module( pak, #variantName, fatalOnError, &(slot) ) ) { \
-				ok = false; \
-			} else if ( debugLabel ) { \
-				VK_SET_OBJECT_NAME( (slot), (debugLabel), VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT ); \
-			} \
-		} \
-	} while ( 0 )
+#define LOAD_NAMED( slot, variantName, debugLabel ) visit( &(slot), #variantName, (debugLabel) )
 
 #ifdef USE_VBO_SS
 	LOAD_NAMED( vk.shaders.surface_sprite_fs[0], frag_surface_sprites, "surface sprite fragment module" );
@@ -191,7 +194,38 @@ static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError 
 	LOAD_NAMED( vk.shaders.irradiancecube_fs, irradiancecube_frag_spv, "irradiance cube fragment module" );
 
 #undef LOAD_NAMED
+}
+
+static bool vk_load_all_shader_modules( const ShaderPak &pak, bool fatalOnError )
+{
+	bool ok = true;
+	vk_visit_shader_slots( [&]( VkShaderModule *slot, const char *variantName, const char *debugLabel ) {
+		if ( !ok ) {
+			return;
+		}
+		if ( !vk_try_create_module( pak, variantName, fatalOnError, slot ) ) {
+			ok = false;
+		} else if ( debugLabel ) {
+			VK_SET_OBJECT_NAME( *slot, debugLabel, VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT );
+		}
+	} );
 	return ok;
+}
+
+static VkShaderModule *vk_find_shader_slot( const char *variantName, const char **outDebugLabel )
+{
+	VkShaderModule *found = nullptr;
+	const char *foundLabel = nullptr;
+	vk_visit_shader_slots( [&]( VkShaderModule *slot, const char *name, const char *debugLabel ) {
+		if ( !found && Q_stricmp( name, variantName ) == 0 ) {
+			found = slot;
+			foundLabel = debugLabel;
+		}
+	} );
+	if ( outDebugLabel ) {
+		*outDebugLabel = foundLabel;
+	}
+	return found;
 }
 
 static void destroy_if_valid( VkShaderModule &m )
@@ -326,6 +360,99 @@ void vk_destroy_shader_modules( void )
 	vk_destroy_shader_module_set( vk.shaders );
 }
 
+template <typename SwapFn>
+static void vk_rebuild_pipelines_after_shader_swap( SwapFn &&swapModules )
+{
+	R_ImagePipeDrain();
+	vk_flush_staging_buffer( qfalse );
+	vk_wait_idle();
+
+	vk_destroy_pipelines( qfalse );
+	if ( vk.cubemapActive ) {
+		vk_destroy_cubemap_prefilter();
+	}
+
+	swapModules();
+
+	vk_reset_pipeline_cache();
+
+	for ( int i = 0; i < NUM_COMMAND_BUFFERS; ++i ) {
+		vk.tess[i].last_pipeline = VK_NULL_HANDLE;
+		vk.tess[i].dyn_state_valid = qfalse;
+	}
+
+	vk_update_post_process_pipelines();
+	if ( vk.cubemapActive ) {
+		vk_create_cubemap_prefilter();
+	}
+}
+
+static bool vk_read_os_file_bytes( const char *osPath, std::vector<uint8_t> &outBytes )
+{
+	constexpr size_t kMaxSpvBytes = 16u * 1024u * 1024u;
+	outBytes.clear();
+	if ( !osPath || !osPath[0] ) {
+		return false;
+	}
+	std::FILE *f = std::fopen( osPath, "rb" );
+	if ( !f ) {
+		return false;
+	}
+	if ( std::fseek( f, 0, SEEK_END ) != 0 ) {
+		std::fclose( f );
+		return false;
+	}
+	const long len = std::ftell( f );
+	if ( len <= 0 || static_cast<size_t>( len ) > kMaxSpvBytes ) {
+		std::fclose( f );
+		return false;
+	}
+	std::rewind( f );
+	outBytes.resize( static_cast<size_t>( len ) );
+	const size_t got = std::fread( outBytes.data(), 1, outBytes.size(), f );
+	std::fclose( f );
+	if ( got != outBytes.size() ) {
+		outBytes.clear();
+		return false;
+	}
+	return true;
+}
+
+static bool vk_read_spv_bytes( const char *pathOrVariant, const char *variantName, std::vector<uint8_t> &outBytes )
+{
+	if ( vk_read_os_file_bytes( pathOrVariant, outBytes ) ) {
+		return true;
+	}
+
+	auto tryVfs = [&]( const char *vfsPath ) -> bool {
+		if ( !vfsPath || !vfsPath[0] ) {
+			return false;
+		}
+		void *raw = nullptr;
+		const long len = FS_ReadFile( vfsPath, &raw );
+		if ( !raw || len <= 0 ) {
+			if ( raw ) {
+				FS_FreeFile( raw );
+			}
+			return false;
+		}
+		outBytes.resize( static_cast<size_t>( len ) );
+		std::memcpy( outBytes.data(), raw, static_cast<size_t>( len ) );
+		FS_FreeFile( raw );
+		return true;
+	};
+
+	if ( tryVfs( pathOrVariant ) ) {
+		return true;
+	}
+	if ( variantName && variantName[0] ) {
+		if ( tryVfs( va( "shaders/spv/%s.spv", variantName ) ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
 qboolean RE_ReloadShaderPak( void )
 {
 	if ( !tr.inited ) {
@@ -375,27 +502,135 @@ qboolean RE_ReloadShaderPak( void )
 		return qfalse;
 	}
 
-	R_ImagePipeDrain();
-	vk_flush_staging_buffer( qfalse );
-	vk_wait_idle();
-
-	vk_destroy_shader_module_set( oldShaders );
-	vk_destroy_pipelines( qfalse );
-	if ( vk.cubemapActive ) {
-		vk_destroy_cubemap_prefilter();
-	}
-	vk_reset_pipeline_cache();
-
-	for ( int i = 0; i < NUM_COMMAND_BUFFERS; ++i ) {
-		vk.tess[i].last_pipeline = VK_NULL_HANDLE;
-		vk.tess[i].dyn_state_valid = qfalse;
-	}
-
-	vk_update_post_process_pipelines();
-	if ( vk.cubemapActive ) {
-		vk_create_cubemap_prefilter();
-	}
+	vk_rebuild_pipelines_after_shader_swap( [&]() {
+		vk_destroy_shader_module_set( oldShaders );
+	} );
 
 	CL_RefPrintf( PRINT_ALL, "HotReload: reloaded shaders.pak and invalidated Vulkan pipelines\n" );
 	return qtrue;
+}
+
+int RE_ReloadShaderSpvBatch( const char *const *paths, int count )
+{
+	if ( !tr.inited || !paths || count <= 0 ) {
+		return 0;
+	}
+
+	struct PendingSpv {
+		VkShaderModule *slot = nullptr;
+		VkShaderModule newModule = VK_NULL_HANDLE;
+		std::string variantName;
+		const char *debugLabel = nullptr;
+	};
+
+	std::vector<PendingSpv> pending;
+	pending.reserve( static_cast<size_t>( count ) );
+	int validatedNullGpu = 0;
+
+	for ( int i = 0; i < count; ++i ) {
+		const char *path = paths[i];
+		if ( !path || !path[0] ) {
+			continue;
+		}
+		const std::string variant = df3::ExtractShaderVariantName( path );
+		if ( variant.empty() ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: ignoring invalid .spv name '%s'\n", path );
+			continue;
+		}
+
+		const char *debugLabel = nullptr;
+		VkShaderModule *slot = vk_find_shader_slot( variant.c_str(), &debugLabel );
+		if ( !slot ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: unknown .spv shader variant '%s' (%s)\n",
+				variant.c_str(), path );
+			continue;
+		}
+
+		std::vector<uint8_t> bytes;
+		if ( !vk_read_spv_bytes( path, variant.c_str(), bytes ) ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: unreadable .spv '%s' - keeping existing shader\n", path );
+			continue;
+		}
+
+		char valErr[160];
+		if ( !df3::ValidateSpirvBinary( bytes.data(), bytes.size(), valErr, sizeof( valErr ) ) ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: invalid .spv '%s' (%s) - keeping existing shader\n",
+				variant.c_str(), valErr );
+			continue;
+		}
+
+		if ( vk.device == VK_NULL_HANDLE ) {
+			++validatedNullGpu;
+			continue;
+		}
+
+		// Copy into uint32_t storage to guarantee 4-byte alignment for vkCreateShaderModule.
+		std::vector<uint32_t> words( bytes.size() / sizeof( uint32_t ) );
+		std::memcpy( words.data(), bytes.data(), bytes.size() );
+
+		VkShaderModuleCreateInfo desc{};
+		desc.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		desc.codeSize = bytes.size();
+		desc.pCode = words.data();
+
+		VkShaderModule mod = VK_NULL_HANDLE;
+		const VkResult res = vkCreateShaderModule( vk.device, &desc, nullptr, &mod );
+		if ( res != VK_SUCCESS ) {
+			CL_RefPrintf( PRINT_WARNING, "HotReload: vkCreateShaderModule failed for '%s' (%s) - keeping existing shader\n",
+				variant.c_str(), vk_result_string( res ) );
+			continue;
+		}
+		VK_SET_OBJECT_NAME( mod, debugLabel ? debugLabel : variant.c_str(),
+			VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT );
+
+		// Deduplicate multiple writes to the same slot within a single batch.
+		bool replaced = false;
+		for ( PendingSpv &p : pending ) {
+			if ( p.slot == slot ) {
+				destroy_if_valid( p.newModule );
+				p.newModule = mod;
+				replaced = true;
+				break;
+			}
+		}
+		if ( !replaced ) {
+			pending.push_back( PendingSpv{ slot, mod, variant, debugLabel } );
+		}
+	}
+
+	if ( vk.device == VK_NULL_HANDLE ) {
+		if ( validatedNullGpu > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "HotReload: validated %d loose .spv shader(s) (null-gpu)\n", validatedNullGpu );
+		}
+		return validatedNullGpu;
+	}
+
+	if ( pending.empty() ) {
+		return 0;
+	}
+
+	vk_rebuild_pipelines_after_shader_swap( [&]() {
+		for ( PendingSpv &p : pending ) {
+			destroy_if_valid( *p.slot );
+			*p.slot = p.newModule;
+			p.newModule = VK_NULL_HANDLE;
+		}
+	} );
+
+	if ( pending.size() == 1 ) {
+		CL_RefPrintf( PRINT_ALL, "HotReload: reloaded .spv '%s' and invalidated Vulkan pipelines\n",
+			pending[0].variantName.c_str() );
+	} else {
+		CL_RefPrintf( PRINT_ALL, "HotReload: reloaded %zu loose .spv shaders and invalidated Vulkan pipelines\n",
+			pending.size() );
+	}
+	return static_cast<int>( pending.size() );
+}
+
+qboolean RE_ReloadShaderSpv( const char *pathOrVariant )
+{
+	if ( !pathOrVariant || !pathOrVariant[0] ) {
+		return qfalse;
+	}
+	return RE_ReloadShaderSpvBatch( &pathOrVariant, 1 ) > 0 ? qtrue : qfalse;
 }

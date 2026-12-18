@@ -62,6 +62,8 @@ typedef struct {
 	// -1 = structural change (page count or hasDeluxe changed; caller should reload map).
 	int      (*ReloadDflLighting)( const char *vfsPath );
 	qboolean (*ReloadShaderPak)( void );
+	// SHD-18: hot-reload one or more loose .spv files by OS or VFS path; returns count swapped.
+	int      (*ReloadShaderSpvBatch)( const char *const *paths, int count );
 
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,

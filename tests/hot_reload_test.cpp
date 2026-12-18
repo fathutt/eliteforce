@@ -9,6 +9,7 @@
 #include "asset/dfm.h"
 #include "core/dfm_load.h"
 #include "client/cl_hotreload.h"
+#include "render/vulkan/vk_spv_validate.h"
 
 #ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
@@ -41,6 +42,10 @@ static void testPathClassification() {
 
 	CHECK(ClassifyHotReloadPath("shaders.pak") == HotReloadKind::ShaderPak, "shaders.pak");
 	CHECK(ClassifyHotReloadPath("assets/SHADERS.PAK") == HotReloadKind::ShaderPak, "assets/SHADERS.PAK");
+	CHECK(ClassifyHotReloadPath("shaders/spv/bloom_frag_spv.spv") == HotReloadKind::ShaderSpv, "shaders/spv/*.spv");
+	CHECK(ClassifyHotReloadPath("assets/shaders/spv/VERT_FOG_ONLY_LINEAR.SPV") == HotReloadKind::ShaderSpv, "uppercase .SPV");
+	CHECK(ClassifyHotReloadPath("bloom_frag_spv.spv") == HotReloadKind::ShaderSpv, "bare .spv");
+	CHECK(ClassifyHotReloadPath("spirv/bloom_frag_spv.spv.d") == HotReloadKind::None, ".spv.d depfile ignored");
 	CHECK(ClassifyHotReloadPath("rml/df3.rcss") == HotReloadKind::RmlStyle, ".rcss");
 	CHECK(ClassifyHotReloadPath("rml/settings.rml") == HotReloadKind::RmlDocument, ".rml");
 	CHECK(ClassifyHotReloadPath("texture/yavin/wall.dfm") == HotReloadKind::Material, ".dfm");
@@ -63,6 +68,48 @@ static void testPathClassification() {
 	CHECK(ExtractLevelBaseName("level/yavin1b.dfw") == "yavin1b", "extract .dfw base");
 	CHECK(ExtractLevelBaseName("LIGHT\\Yavin1B.DFL") == "yavin1b", "extract .dfl base");
 	CHECK(ExtractLevelBaseName("maps/kejim_post.bsp") == "kejim_post", "extract .bsp base");
+
+	CHECK(df3::ExtractShaderVariantName("shaders/spv/bloom_frag_spv.spv") == "bloom_frag_spv", "extract .spv stem");
+	CHECK(df3::ExtractShaderVariantName("spirv\\Vert_Tx0_Ident.SPV") == "vert_tx0_ident", "extract backslash .SPV stem");
+	CHECK(df3::ExtractShaderVariantName("bloom_frag_spv") == "bloom_frag_spv", "extract bare variant");
+	CHECK(df3::ExtractShaderVariantName("") == "", "empty variant rejected");
+	CHECK(df3::ExtractShaderVariantName(".spv") == "", "dot-only .spv rejected");
+	CHECK(df3::ExtractShaderVariantName("dir/.spv") == "", "dir/.spv rejected");
+	CHECK(df3::ExtractShaderVariantName("foo.bar.spv") == "", "extra dot rejected");
+}
+
+static void testSpirvValidation() {
+	char err[160] = {};
+	df3::SpirvValidateInfo info{};
+
+	// Valid minimal SPIR-V 1.6 header (5 words)
+	const uint32_t validWords[6] = { 0x07230203u, 0x00010600u, 0x000D000Bu, 16u, 0u, 0x00020011u };
+	CHECK(df3::ValidateSpirvBinary(validWords, sizeof(validWords), err, sizeof(err), &info), "valid SPIR-V accepted");
+	CHECK(info.ok && info.versionMajor == 1 && info.versionMinor == 6 && info.bound == 16, "SPIR-V version & bound decoded");
+
+	// Empty / null / truncated / unaligned size
+	CHECK(!df3::ValidateSpirvBinary(nullptr, 0, err, sizeof(err)), "null rejected");
+	CHECK(!df3::ValidateSpirvBinary(validWords, 0, err, sizeof(err)), "zero length rejected");
+	CHECK(!df3::ValidateSpirvBinary(validWords, 16, err, sizeof(err)), "short <20B rejected");
+	CHECK(!df3::ValidateSpirvBinary(validWords, 22, err, sizeof(err)), "non-4B-aligned rejected");
+
+	// Wrong magic (big-endian or garbage)
+	uint32_t badMagic[5] = { 0x03022307u, 0x00010600u, 0u, 10u, 0u };
+	CHECK(!df3::ValidateSpirvBinary(badMagic, sizeof(badMagic), err, sizeof(err)), "wrong magic rejected");
+
+	// Malformed version word
+	uint32_t badVer1[5] = { 0x07230203u, 0x00000000u, 0u, 10u, 0u };
+	CHECK(!df3::ValidateSpirvBinary(badVer1, sizeof(badVer1), err, sizeof(err)), "version 0.0 rejected");
+	uint32_t badVer2[5] = { 0x07230203u, 0xFF010600u, 0u, 10u, 0u };
+	CHECK(!df3::ValidateSpirvBinary(badVer2, sizeof(badVer2), err, sizeof(err)), "non-zero reserved version bits rejected");
+
+	// Zero ID bound
+	uint32_t zeroBound[5] = { 0x07230203u, 0x00010500u, 0u, 0u, 0u };
+	CHECK(!df3::ValidateSpirvBinary(zeroBound, sizeof(zeroBound), err, sizeof(err)), "zero ID bound rejected");
+
+	// Non-zero schema
+	uint32_t badSchema[5] = { 0x07230203u, 0x00010500u, 0u, 10u, 1u };
+	CHECK(!df3::ValidateSpirvBinary(badSchema, sizeof(badSchema), err, sizeof(err)), "non-zero schema rejected");
 }
 
 static void testImageAliasMatching() {
@@ -366,6 +413,7 @@ static void testRmlUiHotReload(const fs::path& baseDir) {
 
 int main(int argc, char** argv) {
 	testPathClassification();
+	testSpirvValidation();
 	testImageAliasMatching();
 	testDfmAndDflValidation();
 

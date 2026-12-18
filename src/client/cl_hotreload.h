@@ -11,6 +11,7 @@ namespace df3 {
 enum class HotReloadKind : uint8_t {
 	None = 0,
 	ShaderPak,
+	ShaderSpv,
 	RmlStyle,
 	RmlDocument,
 	Material,
@@ -53,6 +54,9 @@ inline HotReloadKind ClassifyHotReloadPath(std::string_view relativePath) {
 	if (p == "shaders.pak" || PathEndsWith(p, "/shaders.pak")) {
 		return HotReloadKind::ShaderPak;
 	}
+	if (PathEndsWith(p, ".spv")) {
+		return HotReloadKind::ShaderSpv;
+	}
 	if (PathEndsWith(p, ".rcss")) {
 		return HotReloadKind::RmlStyle;
 	}
@@ -94,6 +98,24 @@ inline std::string ExtractLevelBaseName(std::string_view relativePath) {
 	const size_t slash = p.find_last_of('/');
 	if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) {
 		p.erase(dot);
+	}
+	return p;
+}
+
+// SHD-18: Extracts lowercase SPIR-V shader variant name from a file path or bare
+// variant name (e.g. "assets/shaders/spv/bloom_frag_spv.spv" -> "bloom_frag_spv").
+// Returns empty string for empty stems or names containing extra dots/slashes.
+inline std::string ExtractShaderVariantName(std::string_view path) {
+	std::string p = ToLowerNormalizedPath(path);
+	const size_t slash = p.find_last_of('/');
+	if (slash != std::string::npos) {
+		p.erase(0, slash + 1);
+	}
+	if (PathEndsWith(p, ".spv")) {
+		p.erase(p.size() - 4);
+	}
+	if (p.empty() || p.find('.') != std::string::npos) {
+		return {};
 	}
 	return p;
 }

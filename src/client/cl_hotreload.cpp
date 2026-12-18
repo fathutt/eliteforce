@@ -218,7 +218,7 @@ void TryRestorePendingViewpos() {
 
 void CL_HotReloadInit( void ) {
 	r_hotReload = Cvar_Get( "r_hotReload", "0", 0,
-		"enable dev hot reload for textures, .dfm materials, RmlUi, .dfl lighting, .dfw levels, and shaders.pak" );
+		"enable dev hot reload for textures, .dfm materials, RmlUi, .dfl lighting, .dfw levels, shaders.pak, and .spv shaders" );
 	Cmd_AddCommand( "__dev_cmd_done", Cmd_DevCmdDone_f );
 	if ( HotReloadAllowed() ) {
 		StartOrSyncWatcher();
@@ -272,6 +272,7 @@ void CL_HotReloadFrame( void ) {
 	bool wantRmlStyle = false;
 	std::string rmlStyleSample;
 	bool wantRmlReleaseTextures = false;
+	std::vector<std::string> spvFiles;
 	std::vector<std::string> rmlDocs;
 	std::vector<std::string> images;
 	std::vector<std::string> materials;
@@ -298,6 +299,9 @@ void CL_HotReloadFrame( void ) {
 		switch ( kind ) {
 			case df3::HotReloadKind::ShaderPak:
 				wantShaderPak = true;
+				break;
+			case df3::HotReloadKind::ShaderSpv:
+				spvFiles.push_back( ev.originalPath );
 				break;
 			case df3::HotReloadKind::RmlStyle:
 				wantRmlStyle = true;
@@ -326,9 +330,17 @@ void CL_HotReloadFrame( void ) {
 		}
 	}
 
-	// 1. Shaders pack (Vulkan shader modules + pipeline cache reset).
+	// 1. Shaders pack / loose .spv modules (Vulkan shader modules + pipeline cache reset).
+	// If shaders.pak changed in the same batch, prefer full pak reload to avoid double teardown.
 	if ( wantShaderPak && cls.rendererStarted && re.ReloadShaderPak ) {
 		re.ReloadShaderPak();
+	} else if ( !spvFiles.empty() && cls.rendererStarted && re.ReloadShaderSpvBatch ) {
+		std::vector<const char *> ptrs;
+		ptrs.reserve( spvFiles.size() );
+		for ( const std::string &p : spvFiles ) {
+			ptrs.push_back( p.c_str() );
+		}
+		re.ReloadShaderSpvBatch( ptrs.data(), static_cast<int>( ptrs.size() ) );
 	}
 
 	// 2. Textures (in-place image_t* reload + missing-image cache reset).

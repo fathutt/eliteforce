@@ -730,6 +730,11 @@ int FS_GetWatchDirs( char outDirs[][MAX_OSPATH], int maxDirs )
 		char assetsDir[MAX_OSPATH];
 		Com_sprintf( assetsDir, sizeof( assetsDir ), "%s%cassets", fs_basepath->string, PATH_SEP );
 		addIfDir( assetsDir );
+
+		// SHD-18: watch build-tree spirv/ alongside assets/ for live loose .spv hot reload.
+		char spirvDir[MAX_OSPATH];
+		Com_sprintf( spirvDir, sizeof( spirvDir ), "%s%cspirv", fs_basepath->string, PATH_SEP );
+		addIfDir( spirvDir );
 	}
 
 	char dataRoot[MAX_OSPATH];

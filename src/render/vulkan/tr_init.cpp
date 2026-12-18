@@ -742,6 +742,17 @@ static void R_Dissolve_f( void )
 	}
 }
 
+// SHD-18: Manual shader hot-reload console command.
+// Usage: r_reloadShaders [variant_or_path.spv]
+static void R_ReloadShaders_f( void )
+{
+	if ( Cmd_Argc() >= 2 ) {
+		RE_ReloadShaderSpv( Cmd_Argv( 1 ) );
+	} else {
+		RE_ReloadShaderPak();
+	}
+}
+
 typedef struct consoleCommand_s {
 	const char	*cmd;
 	xcommand_t	func;
@@ -769,6 +780,7 @@ static consoleCommand_t	commands[] = {
 	{ "tris_count",			R_TrisCount_f },
 	{ "hdrstats",			vk_hdr_stats_request_f },
 	{ "r_clusterstats",		R_ClusterStats_f },
+	{ "r_reloadShaders",	R_ReloadShaders_f },
 	{ "r_testCinematicUpload", R_TestCinematicUpload_f }
 };
 
@@ -2204,6 +2216,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.ReloadModelByPath                      = RE_ReloadModelByPath;
 	re.ReloadDflLighting                      = RE_ReloadDflLighting;
 	re.ReloadShaderPak                        = RE_ReloadShaderPak;
+	re.ReloadShaderSpvBatch                   = RE_ReloadShaderSpvBatch;
 
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,

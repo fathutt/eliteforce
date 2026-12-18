@@ -117,6 +117,7 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/vk_shade_geometry.cpp"
 	"${SrcDir}/render/vulkan/vk_shader_pak.cpp"
 	"${SrcDir}/render/vulkan/vk_shader_pak.h"
+	"${SrcDir}/render/vulkan/vk_spv_validate.h"
 	"${SrcDir}/render/vulkan/vk_swapchain.cpp"
 	"${SrcDir}/render/vulkan/vk_vbo.cpp"
 	"${SrcDir}/render/vulkan/vk_vbo_surfacesprites.cpp"
