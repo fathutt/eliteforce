@@ -1,10 +1,11 @@
 ---
 id: "FRC-11"
 title: "RPG-слой Этап 2: перки (3->4 слота) на g_* cvar, NG+ Чистота клинка и Workbench в JO"
-status: pending
+status: completed
 effort: m
 tags: ["frc"]
 phase: "m10-remaster-ja"
+completed_at: 2026-12-18
 ---
 
 ## Задача
@@ -14,3 +15,4 @@ phase: "m10-remaster-ja"
 
 ## Заметки
 - 17.12: FRC-05/FRC-06 (5 сил JA в JO + JKX_ForceSideOf) и UI-64 (выбор рукояти/цвета в JO/JA) уже закрыты.
+- 18.12: 3a70702b - 10 сбалансированных боевых перков класса A (3->4 слота на мидпойнте или за 5 секретов) поверх игровых механик без порчи cvar карт; NG+ модификаторы Чистота клинка и Тёмное отражение (разблокировка g_campaignCleared в SET_CLOSINGCREDITS); живая вкладка Workbench в datapad.rml (рукоять + цвет клинка в JO после Долины Джедаев и в JA, WP_SaberLoadParms + живой WP_SetSaber).
