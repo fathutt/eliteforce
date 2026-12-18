@@ -1052,7 +1052,7 @@ df3_add_cxx_test(zip_pack_test         ASAN CXX_STD 20
 		zip_pack_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/core/zip_pack.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/jobs.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" ${ZLIB_INCLUDE_DIRS}
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" ${ZLIB_INCLUDE_DIR}
 	LIBS ${ZLIB_LIBRARIES} Threads::Threads
 )
 
