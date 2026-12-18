@@ -2684,12 +2684,25 @@ static df3::PreloadCache	fs_preloadCache;
 static df3Jobs::Counter		fs_preloadCounter;
 static std::mutex			fs_preloadJobMutex;
 static fsPreloadJob_t		fs_preloadJobs[4];
+static std::string			fs_preloadMapName;
+static int					fs_preloadMapGen = -1;
 
 void FS_PreloadClear( void )
 {
 	std::lock_guard<std::mutex> lock( fs_preloadJobMutex );
 	df3Jobs::Wait( &fs_preloadCounter );
+	fs_preloadMapName.clear();
+	fs_preloadMapGen = -1;
 	fs_preloadCache.Clear();
+}
+
+void FS_PreloadClearRetained( void )
+{
+	std::lock_guard<std::mutex> lock( fs_preloadJobMutex );
+	df3Jobs::Wait( &fs_preloadCounter );
+	fs_preloadMapName.clear();
+	fs_preloadMapGen = -1;
+	fs_preloadCache.ClearRetained();
 }
 
 void FS_PreloadMap( const char *mapName )
@@ -2699,10 +2712,20 @@ void FS_PreloadMap( const char *mapName )
 	}
 
 	std::lock_guard<std::mutex> lock( fs_preloadJobMutex );
+	const int gen = fs_locateGeneration.load( std::memory_order_acquire );
+	// Avoid discarding an in-flight or completed preload for the exact same map
+	// (e.g. cl_cin.cpp preloaded during transition cinematic before SV_SpawnServer).
+	if ( !fs_preloadMapName.empty()
+		 && !Q_stricmp( fs_preloadMapName.c_str(), mapName )
+		 && fs_preloadMapGen == gen ) {
+		return;
+	}
+
 	df3Jobs::Wait( &fs_preloadCounter );
 	fs_preloadCache.Clear();
+	fs_preloadMapName = mapName;
+	fs_preloadMapGen = gen;
 
-	const int gen = fs_locateGeneration.load( std::memory_order_acquire );
 	const std::string name( mapName );
 	fs_preloadJobs[0] = { "level/" + name + ".dfw", gen, true };
 	fs_preloadJobs[1] = { "light/" + name + ".dfl", gen, false };

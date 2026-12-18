@@ -1848,18 +1848,22 @@ void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 
 	// AMG-11: linear 3-act campaign bypasses legacy tier/briefing menu triggers
 	// ('+ingameMissionSelect*', '+ingameGotoTier', '+ingameWpnSelect', '+saber*')
-	// and resolves the next authored map directly from campaign.dfscript.
+	// AND overrides direct map targets on repeated hubs (e.g. academy1 step s08
+	// whose compiled target_level_change points to yavin2 instead of t1_rail).
 	const df3GameDesc_t *gd = gi.GameDesc ? gi.GameDesc() : nullptr;
-	if ( gd && DF3_CampaignIsLinear( &gd->campaign ) && mapname && mapname[0] == '+' )
+	if ( gd && DF3_CampaignIsLinear( &gd->campaign ) && mapname )
 	{
 		char completed[2048];
 		gi.Cvar_VariableStringBuffer( "tiers_complete", completed, sizeof( completed ) );
 		const char *nextMap = DF3_CampaignNextMap( &gd->campaign, level.mapname, completed, G_CampaignMapExists );
 		if ( nextMap && nextMap[0] )
 		{
-			mapname = nextMap;
-			spawntarget = "";
-			hub = qfalse;
+			if ( mapname[0] == '+' || Q_stricmp( mapname, nextMap ) != 0 )
+			{
+				mapname = nextMap;
+				spawntarget = "";
+				hub = qfalse;
+			}
 		}
 	}
 

@@ -84,6 +84,16 @@ void TestPreloadCache()
 	CHECK( cache.EntryCount() == 1 && cache.UsedBytes() == 128 );
 	CHECK( cache.HitCount() == 4 );
 
+	// ClearRetained drops retained .dfw while preserving single-use .dfmap.
+	const std::vector<uint8_t> dfmap( 96, 0x55 );
+	CHECK( cache.Put( "level/coruscant.dfmap", 2, dfmap, false ) );
+	CHECK( cache.EntryCount() == 2 && cache.UsedBytes() == 224 );
+	cache.ClearRetained();
+	CHECK( cache.EntryCount() == 1 && cache.UsedBytes() == 96 );
+	CHECK( !cache.Take( "level/coruscant.dfw", 2, out ) );
+	CHECK( cache.Take( "level/coruscant.dfmap", 2, out ) && out == dfmap );
+	CHECK( cache.EntryCount() == 0 && cache.UsedBytes() == 0 );
+
 	cache.Clear();
 	CHECK( cache.EntryCount() == 0 && cache.UsedBytes() == 0 );
 }

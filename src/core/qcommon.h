@@ -370,6 +370,7 @@ void		FS_ReadBytesBatch( df3ReadRequest_t *requests, unsigned count );
 // level/<map>.dfnav, level/<map>.dfmap) into a bounded VFS preload cache.
 void		FS_PreloadMap( const char *mapName );
 void		FS_PreloadClear( void );
+void		FS_PreloadClearRetained( void );
 #endif
 
 // Where the time in a file read goes - LOAD-01. Measured: 2810 of the 3542 ms

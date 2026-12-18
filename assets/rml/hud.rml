@@ -54,22 +54,22 @@
 			color: #d8d8d8;
 		}
 
-		/* The two corners. Positioned against the 16:9 design box from
-		 * df3.rcss, not against the window, so they sit the same distance from
-		 * the same corner on 4:3 and on 21:9. */
+		/* The two corners. Positioned against the full viewport with 5% action-safe
+		 * margins (DF-Shared-UI-Layout section 1) so HUD elements stay anchored to
+		 * the corners on ultrawide (21:9 / 32:9) instead of floating mid-screen. */
 		div#hud-left
 		{
 			position: absolute;
-			left: 24dp;
-			bottom: 24dp;
+			left: 5%;
+			bottom: 5%;
 			width: 240dp;
 		}
 
 		div#hud-right
 		{
 			position: absolute;
-			right: 24dp;
-			bottom: 24dp;
+			right: 5%;
+			bottom: 5%;
 			width: 240dp;
 			text-align: right;
 		}
@@ -168,7 +168,7 @@
 			display: none;
 			position: absolute;
 			left: 50%;
-			top: 20dp;
+			top: 5%;
 			width: 340dp;
 			margin-left: -170dp;
 			padding: 6dp 10dp;
@@ -228,8 +228,6 @@
 	</style>
 </head>
 <body class="mode-foot">
-<div id="stage">
-<div id="page">
 
 	<div id="hud-boss">
 		<div id="hud-boss-header">
@@ -291,7 +289,5 @@
 		</div>
 	</div>
 
-</div>
-</div>
 </body>
 </rml>

@@ -101,14 +101,20 @@
 		div.wslot
 		{
 			position: absolute;
-			width: 78dp;
-			height: 38dp;
-			margin-left: -39dp;
-			margin-top: -19dp;
+			width: 82dp;
+			height: 48dp;
+			margin-left: -41dp;
+			margin-top: -24dp;
 			padding: 3dp 4dp;
 			text-align: center;
 			background-color: rgba(18, 28, 40, 200);
 			border: 1dp rgba(96, 134, 164, 140);
+		}
+
+		img.wicon
+		{
+			display: block;
+			margin: 0 auto 2dp auto;
 		}
 
 		div.wslot.current

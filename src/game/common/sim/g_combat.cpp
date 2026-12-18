@@ -5687,12 +5687,20 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 	G_RpgNoteCombatEvent( targ, attacker );
 	if ( damage > 0 )
 	{
+		if ( targ && !targ->s.number && targ->client && attacker != targ )
+		{
+			const float defScale = G_RpgSoresuIncomingDamageScale( targ );
+			if ( defScale != 1.0f )
+			{
+				damage = static_cast<int>( damage * defScale + 0.5f );
+				if ( damage < 1 ) { damage = 1; }
+			}
+		}
 		if ( mod == MOD_SABER )
 		{
 			if ( attacker && !attacker->s.number && attacker->client )
 			{
-				const qboolean isCounter = ( attacker->client->ps.saberBlocked != BLOCKED_NONE
-					|| ( level.time - attacker->client->ps.saberEventFlags ) < 0 ) ? qtrue : qfalse;
+				const qboolean isCounter = G_RpgIsCounterWindow( attacker );
 				const float scale = G_RpgSaberDamageScale( attacker, isCounter );
 				if ( scale != 1.0f )
 				{

@@ -547,6 +547,7 @@ int Pickup_Health (gentity_t *ent, gentity_t *other) {
 		quantity = ent->item->quantity;
 	}
 
+	quantity = G_RpgFieldMedicHeal( other, quantity );
 	other->health += quantity;
 
 	if (other->health > max ) {

@@ -389,6 +389,15 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		}
 		CHECK( walked == 35 );
 		CHECK( cur == "kor2" );
+		// Verify repeat-hub disambiguation (prevents academy1 -> yavin2 softlock at s08).
+		const char* a1First = DF3_CampaignNextMap( &ja.campaign, "academy1", "yavin1 yavin1b", noFutureMaps );
+		const char* a1Second = DF3_CampaignNextMap( &ja.campaign, "academy1", "yavin1 yavin1b academy1 yavin2 t1_surprise t1_danger t1_sour", noFutureMaps );
+		const char* a6First = DF3_CampaignNextMap( &ja.campaign, "academy6", "t3_bounty t3_stamp", noFutureMaps );
+		const char* a6Second = DF3_CampaignNextMap( &ja.campaign, "academy6", "t3_bounty t3_stamp academy6 t3_hevil t3_rift t3_byss", noFutureMaps );
+		CHECK( a1First && strcmp( a1First, "yavin2" ) == 0 );
+		CHECK( a1Second && strcmp( a1Second, "t1_rail" ) == 0 );
+		CHECK( a6First && strcmp( a6First, "t3_hevil" ) == 0 );
+		CHECK( a6Second && strcmp( a6Second, "taspir1" ) == 0 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "yavin1", "" ) == 1 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "vjun1", "academy4" ) == 2 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "kor2", "kor1" ) == 3 );

@@ -1243,7 +1243,7 @@ qboolean WP_SaberApplyDamage( gentity_t *ent, float baseDamage, int baseDFlags,
 					{
 						if ( victim->client
 							&& (victim->s.weapon == WP_SABER || (victim->client->NPC_class==CLASS_REBORN) || (victim->client->NPC_class==CLASS_WAMPA))
-							&& !g_saberRealisticCombat->integer )
+							&& !g_saberRealisticCombat->integer && !G_RpgPureBladeActive() )
 						{//dmg vs other saber fighters is modded by hitloc and capped
 							totalDmg[i] *= damageModifier[hitLoc[i]];
 							if ( hitLoc[i] == HL_NONE )
@@ -1419,7 +1419,7 @@ qboolean WP_SaberApplyDamage( gentity_t *ent, float baseDamage, int baseDFlags,
 
 						dFlags |= DAMAGE_NO_KNOCKBACK;//okay, let's try no knockback whatsoever...
 						dFlags &= ~DAMAGE_DEATH_KNOCKBACK;
-						if ( g_saberRealisticCombat->integer )
+						if ( g_saberRealisticCombat->integer || G_RpgPureBladeActive() )
 						{
 							dFlags |= DAMAGE_NO_KNOCKBACK;
 							dFlags &= ~DAMAGE_DEATH_KNOCKBACK;
@@ -2438,7 +2438,7 @@ qboolean WP_SaberDamageForTrace( int ignore, vec3_t start, vec3_t end, float dmg
 		qboolean sabersIntersect = WP_SabersIntersect( attacker, saberNum, bladeNum, owner, qfalse );//qtrue );
 		float sabersDist;
 		if ( attacker && attacker->client && attacker->client->ps.saberInFlight
-			&& owner && owner->s.number == 0 && (g_saberAutoBlocking->integer||attacker->client->ps.saberBlockingTime>level.time) )//NPC flying saber hit player's saber bounding box
+			&& owner && owner->s.number == 0 && (g_saberAutoBlocking->integer||G_RpgAutoBlockEnabled(owner)||attacker->client->ps.saberBlockingTime>level.time) )//NPC flying saber hit player's saber bounding box
 		{//players have g_saberAutoBlocking, do the more generous check against flying sabers
 			//FIXME: instead of hitting the player's saber bounding box
 			//and picking an anim afterwards, have him use AI similar
@@ -3902,7 +3902,7 @@ qboolean WP_SaberParry( gentity_t *victim, gentity_t *attacker, int saberNum, in
 	{
 		return qfalse;
 	}
-	if ( victim->s.number || g_saberAutoBlocking->integer || victim->client->ps.saberBlockingTime > level.time )
+	if ( victim->s.number || g_saberAutoBlocking->integer || G_RpgAutoBlockEnabled(victim) || victim->client->ps.saberBlockingTime > level.time )
 	{//either an NPC or a player who is blocking
 		if ( !PM_SaberInTransitionAny( victim->client->ps.saberMove )
 			&& !PM_SaberInBounce( victim->client->ps.saberMove )
@@ -4579,7 +4579,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				//FIXME: more damage for higher attack power levels?
 				//		More damage based on length/color of saber?
 				//FIXME: Desann does double damage?
-				if ( g_saberRealisticCombat->integer )
+				if ( g_saberRealisticCombat->integer || G_RpgPureBladeActive() )
 				{
 					switch ( entPowerLevel )
 					{
@@ -4618,7 +4618,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				//FIXME: strong attacks and returns should do damage and be unblockable
 				if ( g_timescale->value < 1.0 )
 				{//in slow mo or force speed, we need to do damage during the transitions
-					if ( g_saberRealisticCombat->integer )
+					if ( g_saberRealisticCombat->integer || G_RpgPureBladeActive() )
 					{
 						switch ( entPowerLevel )
 						{
@@ -5159,6 +5159,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 							deflected = WP_GetSaberDeflectionAngle( ent, hitOwner );
 							//just so Jedi knows that he was blocked
 							ent->client->ps.saberEventFlags |= SEF_BLOCKED;
+							G_RpgNotePlayerBlock( hitOwner );
 						}
 						//base parry breaks on animation (saber attack level), not FP_SABER_OFFENSE
 						if ( entPowerLevel < FORCE_LEVEL_3
@@ -6437,6 +6438,14 @@ qboolean WP_SaberLaunch( gentity_t *self, gentity_t *saber, qboolean thrown, qbo
 	vec3_t	saberMaxs={3.0f,3.0f,3.0f};
 	trace_t	trace;
 
+	if ( !self || !self->client || !saber )
+	{
+		return qfalse;
+	}
+	if ( thrown && self->client->ps.saber[0].numBlades <= 0 )
+	{
+		return qfalse;
+	}
 	if ( self->client->NPC_class == CLASS_SABER_DROID )
 	{//saber droids can't drop their saber
 		return qfalse;
@@ -12767,6 +12776,12 @@ qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, int ove
 		return qfalse;
 	}
 
+	// FRC-11: Pure Duelist Force restriction applies regardless of saberstaff blade state.
+	if ( G_RpgIsForcePowerBlockedByPerk( self, forcePower ) )
+	{
+		return qfalse;
+	}
+
 	if ( (self->client->ps.saber[0].saberFlags&SFL_SINGLE_BLADE_THROWABLE)//SaberStaff() //using staff
 		&& !self->client->ps.dualSabers //only 1, in right hand
 		&& !self->client->ps.saber[0].blade[1].active )//only first blade is on
@@ -12775,10 +12790,6 @@ qboolean WP_ForcePowerUsable( gentity_t *self, forcePowers_t forcePower, int ove
 	}
 	else
 	{
-		if ( G_RpgIsForcePowerBlockedByPerk( self, forcePower ) )
-		{
-			return qfalse;
-		}
 		if ( forcePower == FP_SABERTHROW && (self->client->ps.saber[0].saberFlags&SFL_NOT_THROWABLE) )
 		{//cannot throw this kind of saber
 			return qfalse;

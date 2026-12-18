@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
 #include "sim/g_game_hooks.h"
+#include "sim/g_rpg.h"
 #include <float.h>
 
 // bg_pmove.c -- both games player movement code
@@ -9143,6 +9144,10 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 	{//continuing with a kata, increment attack counter
 		//FIXME: maybe some contextual/style-specific logic in here
 		pm->ps->saberAttackChainCount++;
+		if ( pm->gent && !pm->gent->s.number )
+		{
+			G_RpgOnSaberSwing( pm->gent );
+		}
 	}
 
 	if ( newMove == LS_READY )
@@ -12781,9 +12786,18 @@ void PM_WeaponLightsaber(void)
 	}
 	else */{
 		PM_AddEvent( EV_FIRE_WEAPON );
+		if ( pm->gent && pm->gent->s.number == 0 )
+		{
+			G_RpgNotePlayerAttack();
+		}
 		if ( !addTime )
 		{
 			addTime = weaponData[pm->ps->weapon].fireTime;
+			if ( pm->gent && pm->gent->s.number == 0 && pm->ps->weapon != WP_SABER )
+			{
+				addTime = static_cast<int>( addTime * G_RpgBlasterFireTimeScale( pm->gent ) + 0.5f );
+				if ( addTime < 50 ) { addTime = 50; }
+			}
 			if ( g_timescale != nullptr )
 			{
 				if ( g_timescale->value < 1.0f )

@@ -25,9 +25,12 @@ cvar_t *g_campaignCleared = nullptr;
 static int64_t  g_rpgLastCombatTime = 0;
 static int64_t  g_rpgLastAttackTime = 0;
 static int64_t  g_rpgLastShotTime = 0;
+static int64_t  g_rpgLastBlockTime = 0;
 static qboolean g_rpgLastStandUsed = qfalse;
 static int64_t  g_rpgCachedCombatFrameTime = -1;
 static qboolean g_rpgCachedInCombat = qfalse;
+static qboolean g_rpgDarkReflectionApplied = qfalse;
+static saber_colors_t g_rpgSavedSaberColors[MAX_SABERS][MAX_BLADES];
 
 extern void G_RadiusDamage( vec3_t origin, gentity_t *attacker, float damage, float radius,
 	gentity_t *ignore, int mod );
@@ -42,9 +45,11 @@ void G_RpgResetLevelTimers( void )
 	g_rpgLastCombatTime = 0;
 	g_rpgLastAttackTime = 0;
 	g_rpgLastShotTime = 0;
+	g_rpgLastBlockTime = 0;
 	g_rpgLastStandUsed = qfalse;
 	g_rpgCachedCombatFrameTime = -1;
 	g_rpgCachedInCombat = qfalse;
+	g_rpgDarkReflectionApplied = qfalse;
 }
 
 void G_RpgSyncPointsToCvar( const df3RpgState_t *rpg )
@@ -222,6 +227,40 @@ void G_RpgNoteCombatEvent( gentity_t *targ, gentity_t *attacker )
 void G_RpgNotePlayerAttack( void )
 {
 	g_rpgLastAttackTime = level.time;
+}
+
+void G_RpgNotePlayerBlock( const gentity_t *ent )
+{
+	if ( G_RpgIsPlayerEnt( ent ) ) {
+		g_rpgLastBlockTime = level.time;
+	}
+}
+
+qboolean G_RpgIsCounterWindow( const gentity_t *ent )
+{
+	if ( !G_RpgIsPlayerEnt( ent ) ) {
+		return qfalse;
+	}
+	if ( ent->client->ps.saberBlocked != BLOCKED_NONE ) {
+		return qtrue;
+	}
+	if ( g_rpgLastBlockTime <= 0 ) {
+		return qfalse;
+	}
+	const int64_t windowUs = G_RpgHasNode( ent, DF3_NODE_PERFECT_PARRY )
+		? DF3_MsToUs( 500 ) : DF3_MsToUs( 220 );
+	return ( ( level.time - g_rpgLastBlockTime ) <= windowUs ) ? qtrue : qfalse;
+}
+
+void G_RpgOnSaberSwing( gentity_t *ent )
+{
+	if ( !G_RpgIsPlayerEnt( ent ) ) {
+		return;
+	}
+	g_rpgLastAttackTime = level.time;
+	if ( G_RpgHasPerk( ent, DF3_PERK_ATARU_WHIRLWIND ) && ent->client->ps.forcePower >= 2 ) {
+		ent->client->ps.forcePower -= 2;
+	}
 }
 
 void G_RpgAwardXp( uint32_t xpDelta, const char *reason )
@@ -447,8 +486,13 @@ void G_RpgApplyPassiveBonuses( gentity_t *player )
 		player->client->ps.forcePowerRegenRate = wantRegen;
 	}
 
-	// Dark Reflection (NG+): shift player saber blade crimson when leaning dark.
-	if ( G_RpgDarkReflectionActive() && ( player->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) {
+	// Dark Reflection (NG+, JA only since JO blocks dark powers via FRC-09):
+	// shift all player saber blades crimson when leaning dark, and restore saved
+	// colors cleanly when toggled off or leaning back to light.
+	const qboolean canTint = ( !G_IsOutcastGame() && G_RpgDarkReflectionActive()
+		&& ( player->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) ? qtrue : qfalse;
+	bool shouldBeRed = false;
+	if ( canTint ) {
 		int lightSum = 0, darkSum = 0;
 		for ( int i = 0; i < NUM_FORCE_POWERS; i++ ) {
 			const int lvl = player->client->ps.forcePowerLevel[i];
@@ -462,12 +506,32 @@ void G_RpgApplyPassiveBonuses( gentity_t *player )
 				darkSum += lvl;
 			}
 		}
-		if ( darkSum > lightSum ) {
-			player->client->ps.saber[0].blade[0].color = SABER_RED;
-			if ( player->client->ps.dualSabers ) {
-				player->client->ps.saber[1].blade[0].color = SABER_RED;
+		shouldBeRed = ( darkSum > lightSum );
+	}
+	if ( shouldBeRed ) {
+		if ( !g_rpgDarkReflectionApplied ) {
+			for ( int s = 0; s < MAX_SABERS; s++ ) {
+				for ( int b = 0; b < MAX_BLADES; b++ ) {
+					g_rpgSavedSaberColors[s][b] = player->client->ps.saber[s].blade[b].color;
+				}
+			}
+			g_rpgDarkReflectionApplied = qtrue;
+		}
+		for ( int s = 0; s < MAX_SABERS; s++ ) {
+			if ( s > 0 && !player->client->ps.dualSabers ) {
+				break;
+			}
+			for ( int b = 0; b < player->client->ps.saber[s].numBlades && b < MAX_BLADES; b++ ) {
+				player->client->ps.saber[s].blade[b].color = SABER_RED;
 			}
 		}
+	} else if ( g_rpgDarkReflectionApplied ) {
+		for ( int s = 0; s < MAX_SABERS; s++ ) {
+			for ( int b = 0; b < MAX_BLADES; b++ ) {
+				player->client->ps.saber[s].blade[b].color = g_rpgSavedSaberColors[s][b];
+			}
+		}
+		g_rpgDarkReflectionApplied = qfalse;
 	}
 }
 
@@ -540,6 +604,37 @@ float G_RpgBlasterDamageScale( gentity_t *attacker )
 	return 1.0f;
 }
 
+float G_RpgBlasterSpreadScale( const gentity_t *ent )
+{
+	if ( G_RpgHasNode( ent, DF3_NODE_MERC_FOCUS ) ) {
+		return 0.75f;
+	}
+	return 1.0f;
+}
+
+float G_RpgBlasterFireTimeScale( const gentity_t *ent )
+{
+	if ( G_RpgHasNode( ent, DF3_NODE_MERC_FOCUS ) ) {
+		return 0.85f;
+	}
+	return 1.0f;
+}
+
+float G_RpgSoresuIncomingDamageScale( gentity_t *targ )
+{
+	if ( !G_RpgIsPlayerEnt( targ ) || !G_RpgHasPerk( targ, DF3_PERK_SORESU_WALL ) ) {
+		return 1.0f;
+	}
+	if ( targ->client->ps.weapon != WP_SABER || !targ->client->ps.SaberActive() ) {
+		return 1.0f;
+	}
+	if ( targ->client->ps.forcePower < 3 ) {
+		return 1.0f;
+	}
+	targ->client->ps.forcePower -= 3;
+	return 0.65f;
+}
+
 float G_RpgSaberDamageScale( const gentity_t *attacker, qboolean isCounter )
 {
 	if ( !G_RpgIsPlayerEnt( attacker ) ) {
@@ -564,8 +659,8 @@ float G_RpgKnockbackScale( const gentity_t *targ, const gentity_t *attacker )
 	if ( G_RpgHasPerk( attacker, DF3_PERK_HEAVY_IMPULSE ) ) {
 		scale *= 1.40f;
 	}
-	if ( G_RpgHasNode( attacker, DF3_NODE_GUARD_BREAK ) && targ && targ->client
-		&& ( targ->client->ps.saberBlocked != BLOCKED_NONE ) ) {
+	if ( ( G_RpgHasNode( attacker, DF3_NODE_GUARD_BREAK ) || G_RpgHasPerk( attacker, DF3_PERK_PURE_DUELIST ) )
+		&& targ && targ->client && ( targ->client->ps.saberBlocked != BLOCKED_NONE ) ) {
 		scale *= 1.25f;
 	}
 	if ( G_RpgHasPerk( targ, DF3_PERK_HEAVY_IMPULSE ) ) {

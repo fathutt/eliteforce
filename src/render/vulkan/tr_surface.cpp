@@ -823,6 +823,119 @@ static void RB_SurfaceCylinder( void )
 	}
 }
 
+/*
+==============
+RB_SurfaceLathe
+
+Revolves a 2D cubic Bezier profile (radius, z) around the Z axis centered at
+e->origin. Used by Galak Mech's shield bubble (PW_GALAK_SHIELD in cg_players.cpp):
+  e->axis[0][0..1]   = P0 (start r, z)
+  e->axis[1][0..1]   = P1 (control 1 r, z)
+  e->axis[2][0..1]   = P2 (control 2 r, z)
+  e->oldorigin[0..1] = P3 (end r, z)
+  e->endTime         = build-up completion timestamp in ms (1000ms sweep)
+  e->lightingOrigin / e->frame = optional impact ripple position & timestamp (ms)
+==============
+*/
+static void RB_SurfaceLathe( void )
+{
+	const refEntity_t *e = &backEnd.currentEntity->e;
+
+	float maxT = 1.0f;
+	if ( e->endTime > 0 ) {
+		maxT = 1.0f - ( (float)( e->endTime - backEnd.refdef.time ) / 1000.0f );
+		if ( maxT <= 0.001f ) {
+			return;
+		}
+		if ( maxT > 1.0f ) {
+			maxT = 1.0f;
+		}
+	}
+
+	constexpr int kLatheSteps = 12;
+	constexpr int kLatheSegs  = 20;
+
+	const float p0r = e->axis[0][0],   p0z = e->axis[0][1];
+	const float p1r = e->axis[1][0],   p1z = e->axis[1][1];
+	const float p2r = e->axis[2][0],   p2z = e->axis[2][1];
+	const float p3r = e->oldorigin[0], p3z = e->oldorigin[1];
+
+	byte baseColor[4] = {
+		e->shaderRGBA[0], e->shaderRGBA[1], e->shaderRGBA[2], e->shaderRGBA[3]
+	};
+	if ( ( baseColor[0] | baseColor[1] | baseColor[2] | baseColor[3] ) == 0 ) {
+		baseColor[0] = 255;
+		baseColor[1] = 255;
+		baseColor[2] = 255;
+		baseColor[3] = 255;
+	}
+
+	float hitFade = 0.0f;
+	if ( e->frame > 0 ) {
+		const int dt = backEnd.refdef.time - e->frame;
+		if ( dt >= 0 && dt < 1000 ) {
+			hitFade = 1.0f - (float)dt / 1000.0f;
+		}
+	}
+
+	float cosA[kLatheSegs + 1];
+	float sinA[kLatheSegs + 1];
+	for ( int j = 0; j <= kLatheSegs; ++j ) {
+		const float ang = ( (float)j / (float)kLatheSegs ) * ( 2.0f * (float)M_PI );
+		cosA[j] = cosf( ang );
+		sinA[j] = sinf( ang );
+	}
+
+	float ringR[kLatheSteps + 1];
+	float ringZ[kLatheSteps + 1];
+	for ( int i = 0; i <= kLatheSteps; ++i ) {
+		const float t = ( (float)i / (float)kLatheSteps ) * maxT;
+		const float u = 1.0f - t;
+		const float b0 = u * u * u;
+		const float b1 = 3.0f * u * u * t;
+		const float b2 = 3.0f * u * t * t;
+		const float b3 = t * t * t;
+		ringR[i] = b0 * p0r + b1 * p1r + b2 * p2r + b3 * p3r;
+		ringZ[i] = b0 * p0z + b1 * p1z + b2 * p2z + b3 * p3z;
+	}
+
+	auto fillVert = [&]( polyVert_t &v, int ring, int seg ) {
+		const float r = ringR[ring];
+		const float z = ringZ[ring];
+		v.xyz[0] = e->origin[0] + r * cosA[seg];
+		v.xyz[1] = e->origin[1] + r * sinA[seg];
+		v.xyz[2] = e->origin[2] + z;
+		v.st[0] = (float)seg / (float)kLatheSegs;
+		v.st[1] = (float)ring / (float)kLatheSteps;
+		v.modulate[0] = baseColor[0];
+		v.modulate[1] = baseColor[1];
+		v.modulate[2] = baseColor[2];
+		v.modulate[3] = baseColor[3];
+		if ( hitFade > 0.0f ) {
+			vec3_t delta;
+			VectorSubtract( v.xyz, e->lightingOrigin, delta );
+			const float dist = VectorLength( delta );
+			if ( dist < 64.0f ) {
+				const float boost = hitFade * ( 1.0f - dist / 64.0f );
+				v.modulate[0] = (byte)MIN( 255, (int)v.modulate[0] + (int)( 120.0f * boost ) );
+				v.modulate[1] = (byte)MIN( 255, (int)v.modulate[1] + (int)( 200.0f * boost ) );
+				v.modulate[2] = 255;
+			}
+		}
+	};
+
+	polyVert_t verts[4];
+	for ( int i = 0; i < kLatheSteps; ++i ) {
+		for ( int j = 0; j < kLatheSegs; ++j ) {
+			fillVert( verts[0], i,     j );
+			fillVert( verts[1], i + 1, j );
+			fillVert( verts[2], i + 1, j + 1 );
+			fillVert( verts[3], i,     j + 1 );
+			DoCylinderPart( verts );
+		}
+	}
+}
+
 static vec3_t sh1, sh2;
 static float f_count;
 
@@ -1158,6 +1271,9 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 		break;
 	case RT_CYLINDER:
 		RB_SurfaceCylinder();
+		break;
+	case RT_LATHE:
+		RB_SurfaceLathe();
 		break;
 
 	// NOT the debug axis, and this is the whole point of the change.

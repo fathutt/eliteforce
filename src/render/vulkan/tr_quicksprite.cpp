@@ -157,14 +157,12 @@ void CQuickSpriteSystem::Add( float *pointdata, color4ub_t color, vec2_t fog )
 		memcpy(tess.svars.colors[0][tess.numVertexes + i], color, sizeof(color4ub_t));
 	}
 
-	for (i = 0; i < 6; i++) {
-		tess.indexes[tess.numIndexes] = tess.numVertexes;
-		tess.indexes[tess.numIndexes + 1] = tess.numVertexes + 1;
-		tess.indexes[tess.numIndexes + 2] = tess.numVertexes + 3;
-		tess.indexes[tess.numIndexes + 3] = tess.numVertexes + 3;
-		tess.indexes[tess.numIndexes + 4] = tess.numVertexes + 1;
-		tess.indexes[tess.numIndexes + 5] = tess.numVertexes + 2;
-	}
+	tess.indexes[tess.numIndexes] = tess.numVertexes;
+	tess.indexes[tess.numIndexes + 1] = tess.numVertexes + 1;
+	tess.indexes[tess.numIndexes + 2] = tess.numVertexes + 3;
+	tess.indexes[tess.numIndexes + 3] = tess.numVertexes + 3;
+	tess.indexes[tess.numIndexes + 4] = tess.numVertexes + 1;
+	tess.indexes[tess.numIndexes + 5] = tess.numVertexes + 2;
 
 	if (fog)
 	{

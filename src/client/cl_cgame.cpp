@@ -884,8 +884,9 @@ void CL_InitCGame( void ) {
 	// on the card even if the driver does deferred loading
 	re.EndRegistration();
 
-	// LOAD-08: level load is complete; release any retained preload buffers.
-	FS_PreloadClear();
+	// LOAD-08: level load is complete; release retained .dfw buffers while keeping
+	// single-use .dfmap alive until CL_RmlMapUpdateFog consumes it on CA_ACTIVE.
+	FS_PreloadClearRetained();
 
 	// make sure everything is paged in
 //	if (!Sys_LowPhysicalMemory())

@@ -186,6 +186,28 @@ public:
 		ClearLocked();
 	}
 
+	// Evict only retained entries (e.g. .dfw after level load), keeping
+	// single-use entries (e.g. .dfmap consumed on first CA_ACTIVE frame).
+	void ClearRetained()
+	{
+		std::lock_guard<std::mutex> lock( m_mutex );
+		for ( auto it = m_entries.begin(); it != m_entries.end(); ) {
+			if ( it->second.retain ) {
+				m_usedBytes -= it->second.bytes.size();
+				it = m_entries.erase( it );
+			} else {
+				++it;
+			}
+		}
+		std::deque<std::string> remaining;
+		for ( const auto &k : m_order ) {
+			if ( m_entries.find( k ) != m_entries.end() ) {
+				remaining.push_back( k );
+			}
+		}
+		m_order.swap( remaining );
+	}
+
 	size_t UsedBytes() const
 	{
 		std::lock_guard<std::mutex> lock( m_mutex );

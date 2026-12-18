@@ -1470,9 +1470,13 @@ CIN_StopCinematic
 static void CIN_SourceAudioCallback( const int16_t *samples, int numFrames,
 	int sampleRate, int channels, void *user )
 {
-	(void)user;
+	const cin_cache *cin = static_cast<const cin_cache *>( user );
+	if ( cin && cin->silent ) {
+		return;
+	}
 	if ( samples && numFrames > 0 && sampleRate > 0 && channels > 0 ) {
-		S_RawSamples( numFrames, sampleRate, 2, channels, (const byte *)samples, 1.0f, qfalse );
+		const float vol = s_volume ? s_volume->value : 1.0f;
+		S_RawSamples( numFrames, sampleRate, 2, channels, (const byte *)samples, vol, qfalse );
 	}
 }
 
@@ -1612,7 +1616,7 @@ e_status CIN_RunCinematic (int handle)
 		const df3::video::StepResult st = c.source->Step(
 			movieTimeUs,
 			c.silent ? nullptr : CIN_SourceAudioCallback,
-			nullptr,
+			&c,
 			&updated );
 
 		if ( updated ) {

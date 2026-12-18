@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. Enforced by tools/ci/check_game_shared.py.
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
 #include "sim/wp_saber.h"
@@ -176,8 +177,9 @@ void WP_FireRepeater( gentity_t *ent, qboolean alt_fire )
 			else
 			{
 				// add some slop to the alt-fire direction
-				angs[PITCH] += Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
-				angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
+				const float spreadScale = G_RpgBlasterSpreadScale( ent );
+				angs[PITCH] += Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD * spreadScale;
+				angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD * spreadScale;
 			}
 		}
 

@@ -248,6 +248,22 @@ void CL_RmlWheelFrame( void )
 		}
 
 		if ( Rml::Element *host = rml_wheel->GetElementById( "wheel-slots" ) ) {
+			// Measure available weapon icons once and apply a single common
+			// shrink-only scale across all slots (Shared-Weapon-Wheel section 4).
+			int iconW[DF3_WHEEL_MAX_SLOTS] = {};
+			int iconH[DF3_WHEEL_MAX_SLOTS] = {};
+			for ( int i = 0; i < s_wheelSlotCount; ++i ) {
+				if ( s_wheelSlots[i].icon[0] ) {
+					const qhandle_t sh = re.RegisterShaderNoMip( s_wheelSlots[i].icon );
+					int w = 0, h = 0;
+					if ( sh && re.GetShaderImageSize( sh, &w, &h ) && w > 0 && h > 0 ) {
+						iconW[i] = w;
+						iconH[i] = h;
+					}
+				}
+			}
+			const float iconScale = DF3_WheelCommonIconScale( iconW, iconH, s_wheelSlotCount, 36.0f );
+
 			Rml::String html;
 			const float iconRadiusDp = DF3_WHEEL_ICON_RADIUS * kWheelScale;
 			for ( int i = 0; i < s_wheelSlotCount; ++i ) {
@@ -260,8 +276,23 @@ void CL_RmlWheelFrame( void )
 				DF3_WheelFormatAmmo( s_wheelSlots[i].primaryAmmo,
 					s_wheelSlots[i].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
 
+				Rml::String iconHtml;
+				if ( iconW[i] > 0 && iconH[i] > 0 ) {
+					float drawW = (float)iconW[i] * iconScale;
+					float drawH = (float)iconH[i] * iconScale;
+					if ( drawH > 22.0f ) {
+						const float clampScale = 22.0f / drawH;
+						drawW *= clampScale;
+						drawH *= clampScale;
+					}
+					iconHtml = Rml::CreateString(
+						"<img class=\"wicon\" src=\"/%s\" style=\"width: %.1fdp; height: %.1fdp;\"/>",
+						CL_RmlEsc( s_wheelSlots[i].icon ).c_str(), drawW, drawH );
+				}
+
 				html += Rml::CreateString(
 					"<div class=\"wslot%s%s%s\" style=\"left: %.1fdp; top: %.1fdp;\">"
+					"%s"
 					"<div class=\"wname\">%s</div>"
 					"<div class=\"wammo\">%s</div>"
 					"</div>",
@@ -269,6 +300,7 @@ void CL_RmlWheelFrame( void )
 					s_wheelSlots[i].current ? " current" : "",
 					s_wheelSlots[i].enabled ? "" : " disabled",
 					sx, sy,
+					iconHtml.c_str(),
 					CL_RmlEsc( s_wheelSlots[i].label ).c_str(),
 					CL_RmlEsc( ammoBuf ).c_str() );
 			}
