@@ -967,6 +967,59 @@ qboolean WIN_VK_CreateSurface( VkInstance instance, VkSurfaceKHR *surface )
 
 /*
 ===============
+WIN_VK_ExitBorderlessForDeviceReset
+
+FIX-33: NVIDIA driver workaround before vkDestroyDevice on the rare
+VK_SHUTDOWN_DEVICE path. Windows DWM/NVIDIA independent page-flip can fault
+inside vkDestroyDevice when a borderless/fullscreen window covers the exact
+display bounds (e.g. 5120x1440 MAILBOX/IMMEDIATE). Leaving fullscreen and
+shrinking the window by 1 px forces DWM back out of independent flip first.
+===============
+*/
+qboolean WIN_VK_ExitBorderlessForDeviceReset( void )
+{
+	if ( screen == nullptr ) {
+		return qfalse;
+	}
+
+	const SDL_WindowFlags flags = SDL_GetWindowFlags( screen );
+	const bool isFullscreen = ( flags & SDL_WINDOW_FULLSCREEN ) != 0;
+	const bool isBorderless = ( flags & SDL_WINDOW_BORDERLESS ) != 0;
+
+	int winW = 0, winH = 0;
+	SDL_GetWindowSize( screen, &winW, &winH );
+
+	SDL_DisplayID display = SDL_GetDisplayForWindow( screen );
+	if ( !display ) {
+		display = SDL_GetPrimaryDisplay();
+	}
+	const SDL_DisplayMode *dm = display ? SDL_GetDesktopDisplayMode( display ) : nullptr;
+	const bool coversDisplay = ( dm && dm->w > 0 && dm->h > 0 && winW >= dm->w && winH >= dm->h );
+
+	if ( !isFullscreen && !( isBorderless && coversDisplay ) ) {
+		return qfalse;
+	}
+
+	if ( isFullscreen ) {
+		SDL_SetWindowFullscreen( screen, false );
+	}
+
+	if ( dm && dm->w > 640 && dm->h > 0 ) {
+		const int safeW = ( winW >= dm->w ) ? ( dm->w - 1 ) : winW;
+		const int safeH = ( winH > 0 ) ? winH : dm->h;
+		SDL_SetWindowSize( screen, safeW, safeH );
+	}
+
+	SDL_SyncWindow( screen );
+	SDL_PumpEvents();
+
+	Com_Printf( "FIX-33: exited fullscreen/borderless (%dx%d) before vkDestroyDevice\n",
+		winW, winH );
+	return qtrue;
+}
+
+/*
+===============
 WIN_VK_DestroyWindow
 
 The Vulkan renderer never calls WIN_Shutdown, so this is where the window goes

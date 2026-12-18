@@ -1,10 +1,11 @@
 ---
 id: "FIX-33"
 title: "Добавить обход NVIDIA (выход из borderless) перед vkDestroyDevice"
-status: pending
+status: completed
 effort: s
 tags: ["fix", "движок"]
 phase: "m09-dist-release"
+completed_at: 2026-12-18
 ---
 
 ## Задача
@@ -21,3 +22,4 @@ phase: "m09-dist-release"
 - ПЕРЕФОРМУЛИРОВАНА 24.09 по ревью 23.09, прежняя формулировка: «vkDestroyDevice падает в драйвере NVIDIA после показа переворотом»
 - ФАЙЛ 24.09 по ревью 23.09: было «code/rd-vulkan/vk_init.cpp»
 - 08.12 (СЛОВО ВЛАДЕЛЬЦА 08.12: «6. оставить S»): VK_SHUTDOWN_RESTART уже не сносит VkDevice; оставлен S-обход только для VK_SHUTDOWN_DEVICE.
+- 18.12: добавлен обход NVIDIA (WIN_VK_ExitBorderlessForDeviceReset в sdl_window.cpp + вызов перед vkDestroyDevice при vendorID == 0x10DE в vk_init.cpp: выход из fullscreen/borderless + уменьшение ширины на 1px + SDL_SyncWindow/SDL_PumpEvents, восстановление fullscreen на пересоздании устройства). Проверена полоса smokevidrestart (Vulkan validation clean).

@@ -12,6 +12,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_options.h"
+#include "../core/aa_budget.h"
 #include "../core/stringed_ingame.h"
 #include <cmath>
 #include <cstdlib>
@@ -257,6 +258,32 @@ static void UI_MarkIfLatched( const uiOption_t *opt )
 	}
 	if ( opt->latched || ( Cvar_Flags( opt->cvar ) & CVAR_LATCH ) ) {
 		ui_latchedDirty = qtrue;
+	}
+}
+
+// PRF-01: prevent accidentally stacking 2x2 supersampling + 4x/8x MSAA (16x/32x).
+static void UI_EnforceAaBudget( const uiOption_t *opt, const char *newValue )
+{
+	if ( !opt || !opt->cvar || !newValue ) {
+		return;
+	}
+	const int val = atoi( newValue );
+	if ( !strcmp( opt->cvar, "r_ext_supersample" ) ) {
+		const int msaa = Cvar_VariableIntegerValue( "r_ext_multisample" );
+		const int resetTo = DF3_AA_UiConflictResetValue( opt->cvar, val, msaa );
+		if ( resetTo >= 0 ) {
+			Cvar_Set( "r_ext_multisample", va( "%i", resetTo ) );
+			Com_Printf( "settings: r_ext_multisample %i -> %i (PRF-01: avoid stacking >8x SSAA+MSAA)\n",
+				msaa, resetTo );
+		}
+	} else if ( !strcmp( opt->cvar, "r_ext_multisample" ) ) {
+		const int ssaa = Cvar_VariableIntegerValue( "r_ext_supersample" );
+		const int resetTo = DF3_AA_UiConflictResetValue( opt->cvar, val, ssaa );
+		if ( resetTo >= 0 ) {
+			Cvar_Set( "r_ext_supersample", va( "%i", resetTo ) );
+			Com_Printf( "settings: r_ext_supersample %i -> %i (PRF-01: avoid stacking >8x SSAA+MSAA)\n",
+				ssaa, resetTo );
+		}
 	}
 }
 
@@ -742,6 +769,7 @@ qboolean UI_OptionStep( const uiOption_t *opt, int direction )
 	Q_strncpyz( current, Cvar_VariableString( opt->cvar ), sizeof( current ) );
 
 	Cvar_Set( opt->cvar, word );
+	UI_EnforceAaBudget( opt, word );
 	UI_MarkIfLatched( opt );
 
 	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, word,
@@ -768,6 +796,7 @@ qboolean UI_OptionSetIndex( const uiOption_t *opt, int index )
 	}
 
 	Cvar_Set( opt->cvar, word );
+	UI_EnforceAaBudget( opt, word );
 	UI_MarkIfLatched( opt );
 
 	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, word,
@@ -811,6 +840,7 @@ void UI_OptionCycle( const uiOption_t *opt )
 	}
 
 	Cvar_Set( opt->cvar, next );
+	UI_EnforceAaBudget( opt, next );
 	UI_MarkIfLatched( opt );
 
 	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, next,

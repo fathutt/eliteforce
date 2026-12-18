@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_common.h"
 #include "tr_WorldEffects.h"
 #include "core/MiniHeap.h"
+#include "core/aa_budget.h"
 
 int vkSamples = VK_SAMPLE_COUNT_1_BIT;
 int vkMaxSamples = VK_SAMPLE_COUNT_1_BIT;
@@ -34,20 +35,19 @@ int vkMaxSamples = VK_SAMPLE_COUNT_1_BIT;
 // vk_set_multisample
 void vk_set_multisample( void )
 {
-	vk.msaaActive = r_ext_multisample->integer ? qtrue : qfalse;
+	const int requested = r_ext_multisample ? r_ext_multisample->integer : 0;
+	const int supersample = ( r_ext_supersample && r_ext_supersample->integer != 0 ) ? 1 : 0;
+	int capped = 0;
 
-	if ( vk.msaaActive ) {
-		// A SAMPLE COUNT IS A POWER OF TWO, and asking for anything else asks
-		// for the next one up: 3 is 4, 5 is 8, 15 is 16.
-		vkSamples = MAX( log2pad( r_ext_multisample->integer, 1 ), VK_SAMPLE_COUNT_2_BIT );
+	// PRF-01: cap MSAA to <= 2x when 2x2 supersampling is enabled so the
+	// renderer never stacks 4x pixels * 8x MSAA into a 32x sample budget.
+	vkSamples = DF3_AA_ClampMsaaSamples( requested, supersample, vkMaxSamples, &capped );
+	vk.msaaActive = ( vkSamples > VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
 
-		// AND THE DEVICE ANSWERS WITH A SET, NOT WITH A MAXIMUM.
-		while ( vkSamples > VK_SAMPLE_COUNT_1_BIT && !( vkSamples & vkMaxSamples ) ) {
-			vkSamples >>= 1;
-		}
-	}
-	else {
-		vkSamples = VK_SAMPLE_COUNT_1_BIT;
+	if ( capped ) {
+		CL_RefPrintf( PRINT_ALL,
+			"MSAA: requested %dx capped to %dx while r_ext_supersample 1 is active (max %dx effective samples)\n",
+			requested, vkSamples, DF3_AA_MAX_EFFECTIVE_SAMPLES );
 	}
 
 	// SAID AS THE SET IT IS, and it used to be printed as a number.
@@ -1417,9 +1417,9 @@ __cleanup:
 	// leak of ours would still be named. What is skipped is three calls into a
 	// driver that is about to be unmapped anyway.
 	//
-	// This is NOT a fix for vid_restart, which comes back and therefore has to
-	// destroy for real. The answer there is to stop destroying the device for a
-	// setting change at all - backlog VID-02.
+	// Normal vid_restart uses VK_SHUTDOWN_RESTART and keeps VkDevice alive.
+	// The rare VK_SHUTDOWN_DEVICE path (r_device/r_hdr/r_uploadQueue/r_presentBits)
+	// exits fullscreen/borderless before vkDestroyDevice via FIX-33 below.
 	if ( how == VK_SHUTDOWN_QUIT ) {
 #ifdef USE_VK_CENSUS
 		if ( vk.device != VK_NULL_HANDLE ) {
@@ -1452,6 +1452,18 @@ void vk_destroy_device( qboolean deinit )
 		vk_census_report();
 #endif
 		vk_shutdown_step( "destroying the device" );
+		// FIX-33: NVIDIA independent-flip teardown workaround on VK_SHUTDOWN_DEVICE.
+		if ( vk.physical_device != VK_NULL_HANDLE ) {
+			VkPhysicalDeviceProperties devProps;
+			Com_Memset( &devProps, 0, sizeof( devProps ) );
+			vkGetPhysicalDeviceProperties( vk.physical_device, &devProps );
+			if ( devProps.vendorID == 0x10DE ) {
+				if ( WIN_VK_ExitBorderlessForDeviceReset() && !deinit &&
+					r_fullscreenRenderer && r_fullscreenRenderer->integer != 0 ) {
+					r_fullscreenRenderer->modified = qtrue;
+				}
+			}
+		}
 		vkDestroyDevice(vk.device, nullptr);
 		// Cleared as it is destroyed, and so is everything below. A handle left
 		// in place after the object behind it is gone is a handle something can

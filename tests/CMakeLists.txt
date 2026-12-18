@@ -1070,6 +1070,13 @@ df3_add_cxx_test(rpg_layer_test        ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
 
+# PRF-01: anti-aliasing sample budget guard (prevent 32x SSAA+MSAA stack).
+df3_add_cxx_test(aa_budget_test        ASAN CXX_STD 20
+	SOURCES
+		aa_budget_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 
 # Optional legacy Boost.Test suite (kept if Boost is installed).

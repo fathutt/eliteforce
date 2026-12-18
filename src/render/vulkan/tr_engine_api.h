@@ -135,6 +135,7 @@ void		WIN_Shutdown( void );
 qboolean	WIN_VK_IsMinimized( void );
 void		*WIN_VK_GetInstanceProcAddress( void );
 qboolean	WIN_VK_CreateSurface( VkInstance instance, VkSurfaceKHR *surface );
+qboolean	WIN_VK_ExitBorderlessForDeviceReset( void );
 void		WIN_VK_DestroyWindow( void );
 
 // --- the rest --------------------------------------------------------------

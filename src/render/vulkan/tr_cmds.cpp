@@ -583,11 +583,16 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// worst starting position of the five.
 	if ( r_ext_supersample->modified || r_renderScale->modified
 		|| r_renderWidth->modified || r_renderHeight->modified ) {
+		const qboolean ssChanged = r_ext_supersample->modified;
 		r_ext_supersample->modified = qfalse;
 		r_renderScale->modified = qfalse;
 		r_renderWidth->modified = qfalse;
 		r_renderHeight->modified = qfalse;
 
+		// PRF-01: re-evaluate MSAA cap whenever supersampling toggles live.
+		if ( ssChanged ) {
+			vk_set_multisample();
+		}
 		vk_set_render_size();
 		vk_set_blit();
 		vk_restart_swapchain( __func__ );
