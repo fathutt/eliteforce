@@ -24,16 +24,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_local.h"
 #include "sim/g_functions.h"
 #include "sim/g_timer_reclaim.h"
-#include "core/rufl/hstring.h"
 #include "core/saved_game_helper.h"
 
 #include <memory>
+#include <string>
 
 #define MAX_GTIMERS	16384
 
 typedef struct gtimer_s
 {
-	hstring id;				// Use handle strings, so that things work after loading
+	std::string id;			// Timer name, preserved across save/load
 	int64_t time;
 	struct gtimer_s *next;	// In either free list or current list
 } gtimer_t;
@@ -113,8 +113,10 @@ void TIMER_Clear( void )
 
 	for (i = 0; i < MAX_GTIMERS - 1; i++)
 	{
+		g_timerPool[i].id.clear();
 		g_timerPool[i].next = &g_timerPool[i+1];
 	}
+	g_timerPool[MAX_GTIMERS-1].id.clear();
 	g_timerPool[MAX_GTIMERS-1].next = nullptr;
 	g_timerFreeList = &g_timerPool[0];
 }
@@ -297,12 +299,13 @@ static int TIMER_ReclaimExpired( void )
 static gtimer_t *TIMER_GetNew(int num, const char *identifier)
 {
 	assert(num < ENTITYNUM_MAX_NORMAL);//don't want timers on NONE or the WORLD
+	const char *safeId = identifier ? identifier : "";
 	gtimer_t *p = g_timers[num];
 
 	// Search for an existing timer with this name
 	while (p)
 	{
-		if (p->id == identifier)
+		if (p->id == safeId)
 		{ // Found it
 			return p;
 		}
@@ -336,11 +339,12 @@ static gtimer_t *TIMER_GetNew(int num, const char *identifier)
 
 gtimer_t *TIMER_GetExisting(int num, const char *identifier)
 {
+	const char *safeId = identifier ? identifier : "";
 	gtimer_t *p = g_timers[num];
 
 	while (p)
 	{
-		if (p->id == identifier)
+		if (p->id == safeId)
 		{ // Found it
 			return p;
 		}
@@ -366,7 +370,7 @@ void TIMER_Set( gentity_t *ent, const char *identifier, int64_t duration )
 
 	if (timer)
 	{
-		timer->id	= identifier;
+		timer->id	= identifier ? identifier : "";
 		timer->time = level.time + duration;
 	}
 }

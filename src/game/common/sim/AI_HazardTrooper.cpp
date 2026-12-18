@@ -29,21 +29,19 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ////////////////////////////////////////////////////////////////////////////////////////
 #include "sim/b_local.h"
 #include "sim/g_game_hooks.h"
-#if !defined(RAVL_VEC_INC)
-	#include "core/ravl/CVec.h"
-#endif
-#if !defined(RATL_ARRAY_VS_INC)
-	#include "core/ratl/array_vs.h"
-#endif
-#if !defined(RATL_VECTOR_VS_INC)
-	#include "core/ratl/vector_vs.h"
-#endif
-#if !defined(RATL_HANDLE_POOL_VS_INC)
-	#include "core/ratl/handle_pool_vs.h"
-#endif
-#if !defined(RUFL_HSTRING_INC)
-	#include "core/rufl/hstring.h"
-#endif
+#include "core/vec3.h"
+
+#include <array>
+#include <utility>
+#include <vector>
+
+namespace
+{
+inline Vec3 HTVec3( const vec3_t v )
+{
+	return Vec3{ v[0], v[1], v[2] };
+}
+} // namespace
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -228,7 +226,7 @@ private:
 	// Actors are all the troopers who belong to the group, their positions in this
 	// vector affect their positions in the troop, whith the first actor as the leader
 	////////////////////////////////////////////////////////////////////////////////////
-	ratl::vector_vs<gentity_t*, MAX_ENTS_PER_TROOP>	mActors;
+	std::vector<gentity_t*>	mActors;
 
 	////////////////////////////////////////////////////////////////////////////////////
 	// MakeActorLeader - Move A Given Index To A Leader Position
@@ -238,7 +236,7 @@ private:
 		if (index!=0)
 		{
 			mActors[0]->client->leader = nullptr;
-			mActors.swap(index, 0);
+			std::swap(mActors[index], mActors[0]);
 		}
 		mActors[0]->client->leader = mActors[0];
 		if (mActors[0])
@@ -262,7 +260,7 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	void	AddActor(gentity_t* actor)
 	{
-		if (!actor || !actor->NPC || actor->NPC->troop != 0 || mActors.full())
+		if (!actor || !actor->NPC || actor->NPC->troop != 0 || mActors.size() >= MAX_ENTS_PER_TROOP)
 		{
 			assert(!"CTroop::AddActor: actor already in troop or troop full");
 			return;
@@ -272,7 +270,7 @@ public:
 		mTroopReform = true;
 		if ((mActors.size()==1) || (actor->NPC->rank > mActors[0]->NPC->rank))
 		{
-			MakeActorLeader(mActors.size()-1);
+			MakeActorLeader(static_cast<int>(mActors.size())-1);
 		}
 		if (!mTroopTeam)
 		{
@@ -287,7 +285,7 @@ public:
 	{
 		assert(actor->NPC->troop==mTroopHandle);
 		int		bestNewLeader=-1;
-		int		numEnts = mActors.size();
+		int		numEnts = static_cast<int>(mActors.size());
 		//bool	found = false;
 		mTroopReform = true;
 
@@ -298,7 +296,8 @@ public:
 			if (mActors[i]==actor)
 			{
 				//found = true;
-				mActors.erase_swap(i);
+				mActors[i] = mActors.back();
+				mActors.pop_back();
 				numEnts --;
 				if (i==0 && !mActors.empty())
 				{
@@ -306,7 +305,7 @@ public:
 				}
 			}
 
-			if (bestNewLeader>=0 && (mActors[i]->NPC->rank > mActors[bestNewLeader]->NPC->rank))
+			if (i<numEnts && bestNewLeader>=0 && (mActors[i]->NPC->rank > mActors[bestNewLeader]->NPC->rank))
 			{
 				bestNewLeader = i;
 			}
@@ -331,10 +330,10 @@ private:
 	bool			mTargetVisable;
 	int64_t		mTargetVisableStartTime;
 	int64_t		mTargetVisableStopTime;
-	CVec3			mTargetVisablePosition;
+	Vec3			mTargetVisablePosition{};
 	int				mTargetIndex;
 	int64_t		mTargetLastKnownTime;
-	CVec3			mTargetLastKnownPosition;
+	Vec3			mTargetLastKnownPosition{};
 	bool			mTargetLastKnownPositionVisited;
 
 	////////////////////////////////////////////////////////////////////////////////////
@@ -359,7 +358,7 @@ private:
 				mTargetVisableStartTime = level.time;
 			}
 
- 			CalcEntitySpot(target, SPOT_HEAD, mTargetVisablePosition.v);
+ 			CalcEntitySpot(target, SPOT_HEAD, mTargetVisablePosition.data());
 			mTargetVisablePosition[2] -= 10.0f;
 		}
 
@@ -367,7 +366,7 @@ private:
 		mTargetVisable					= visable;
 		mTargetIndex					= index;
 		mTargetLastKnownTime			= level.time;
-		mTargetLastKnownPosition		= target->currentOrigin;
+		mTargetLastKnownPosition		= HTVec3(target->currentOrigin);
 		mTargetLastKnownPositionVisited = false;
 	}
 
@@ -378,7 +377,7 @@ private:
 	{
 		if (!mTargetLastKnownPositionVisited)
 		{
-			float dist = DistanceSquared(mTargetLastKnownPosition.v, mActors[0]->currentOrigin);
+			float dist = DistanceSquared(mTargetLastKnownPosition.data(), mActors[0]->currentOrigin);
 			mTargetLastKnownPositionVisited = (dist<TARGET_POS_VISITED);
 		}
 		return mTargetLastKnownPositionVisited;
@@ -434,8 +433,8 @@ private:
 		gentity_t*		target;
 		int				targetIndex=0;
 		int				targetStop=ENTITYNUM_WORLD;
-		CVec3			targetPos;
-		CVec3			targetDirection;
+		Vec3			targetPos{};
+		Vec3			targetDirection{};
 		float			targetDistance;
 		float			targetVisibility;
 		float			targetNoiseLevel;
@@ -446,9 +445,9 @@ private:
 		float			scannerMinVisability	= 0.1f;//1.0f - scannerStats->vigilance;
 		float			scannerMaxHearDist		= scannerStats->earshot;
 		float			scannerMinNoiseLevel	= 0.3f;//1.0f - scannerStats->vigilance;
-		CVec3			scannerPos(scanner->currentOrigin);
-		CVec3			scannerFwd(scanner->currentAngles);
-		scannerFwd.AngToVec();
+		Vec3			scannerPos				= HTVec3(scanner->currentOrigin);
+		Vec3			scannerFwd{};
+		AngleVectors(scanner->currentAngles, scannerFwd.data(), nullptr, nullptr);
 
 		// If Existing Target, Only Check It
 		//-----------------------------------
@@ -470,24 +469,24 @@ private:
 				continue;
 			}
 
-			targetPos			= target->currentOrigin;
+			targetPos			= HTVec3(target->currentOrigin);
 			if (target->client && target->client->ps.leanofs)
 			{
-				targetPos		= target->client->renderInfo.eyePoint;
+				targetPos		= HTVec3(target->client->renderInfo.eyePoint);
 			}
 
 			targetDirection		= (targetPos - scannerPos);
-			targetDistance		= targetDirection.SafeNorm();
+			targetDistance		= VectorNormalize(targetDirection.data());
 
 			// Can The Scanner SEE The Target?
 			//---------------------------------
 			if (targetDistance<scannerMaxViewDist)
 			{
 				targetVisibility	= TargetVisibility(target);
-				targetVisibility	*= targetDirection.Dot(scannerFwd);
+				targetVisibility	*= Dot(targetDirection, scannerFwd);
 				if (targetVisibility>scannerMinVisability)
 				{
-					if (NPC_ClearLOS(targetPos.v))
+					if (NPC_ClearLOS(targetPos.data()))
 					{
 						RegisterTarget(target, targetIndex, true);
 						RestoreNPCGlobals();
@@ -546,9 +545,9 @@ private:
 	};
 	ETroopState		mState;
 
-	CVec3			mFormHead;
-	CVec3			mFormFwd;
-	CVec3			mFormRight;
+	Vec3			mFormHead{};
+	Vec3			mFormFwd{};
+	Vec3			mFormRight{};
 
 
 	////////////////////////////////////////////////////////////////////////////////////
@@ -556,9 +555,9 @@ private:
 	////////////////////////////////////////////////////////////////////////////////////
 	bool	TroopInFormation()
 	{
-		float	maxActorRangeSq = ((mActors.size()/2) + 2) * mFormSpacingFwd;
+		float	maxActorRangeSq = ((static_cast<int>(mActors.size())/2) + 2) * mFormSpacingFwd;
 		maxActorRangeSq *= maxActorRangeSq;
-		for (int actorIndex=1; actorIndex<mActors.size(); actorIndex++)
+		for (size_t actorIndex=1; actorIndex<mActors.size(); actorIndex++)
 		{
 			if (DistanceSq(mActors[actorIndex])>maxActorRangeSq)
 			{
@@ -573,11 +572,11 @@ private:
 	////////////////////////////////////////////////////////////////////////////////////
 	struct	SActorOrder
 	{
-		CVec3	mPosition;
+		Vec3	mPosition{};
 		int		mCombatPoint;
 		bool	mKneelAndShoot;
 	};
-	ratl::array_vs<SActorOrder, MAX_ENTS_PER_TROOP>		mOrders;
+	std::array<SActorOrder, MAX_ENTS_PER_TROOP>		mOrders;
 
 
 	////////////////////////////////////////////////////////////////////////////////////
@@ -586,7 +585,7 @@ private:
 	void	LeaderIssueAndUpdateOrders(ETroopState NextState)
 	{
 		int		actorIndex;
-		int		actorCount = mActors.size();
+		int		actorCount = static_cast<int>(mActors.size());
 
 		// Always Put Guys Closest To The Order Locations In Those Locations
 		//-------------------------------------------------------------------
@@ -597,11 +596,11 @@ private:
 			if (mOrders[orderIndex].mCombatPoint==-1)
 			{
 				int		closestActorIndex		= orderIndex;
-				float	closestActorDistance	= DistanceSquared(mOrders[orderIndex].mPosition.v, mActors[orderIndex]->currentOrigin);
+				float	closestActorDistance	= DistanceSquared(mOrders[orderIndex].mPosition.data(), mActors[orderIndex]->currentOrigin);
 				float	currentDistance			= closestActorDistance;
 				for (actorIndex=orderIndex+1; actorIndex<actorCount; actorIndex++)
 				{
-					currentDistance = DistanceSquared(mOrders[orderIndex].mPosition.v, mActors[actorIndex]->currentOrigin);
+					currentDistance = DistanceSquared(mOrders[orderIndex].mPosition.data(), mActors[actorIndex]->currentOrigin);
 					if (currentDistance<closestActorDistance)
 					{
 						closestActorDistance = currentDistance;
@@ -610,7 +609,7 @@ private:
 				}
 				if (orderIndex!=closestActorIndex)
 				{
-					mActors.swap(orderIndex, closestActorIndex);
+					std::swap(mActors[orderIndex], mActors[closestActorIndex]);
 				}
 			}
 		}
@@ -619,7 +618,7 @@ private:
 		//---------------------------------------
 		for (actorIndex=1; actorIndex<actorCount; actorIndex++)
 		{
-			VectorCopy(mOrders[actorIndex].mPosition.v, mActors[actorIndex]->pos1);
+			VectorCopy(mOrders[actorIndex].mPosition.data(), mActors[actorIndex]->pos1);
 		}
 
 // PHASE I - VOICE COMMANDS & ANIMATIONS
@@ -694,17 +693,15 @@ private:
 
 // PHASE II - COMPUTE THE NEW FORMATION HEAD, FORWARD, AND RIGHT VECTORS
 //=======================================================================
-		mFormHead	= leader->currentOrigin;
+		mFormHead	= HTVec3(leader->currentOrigin);
 		vec3_t nextFormPos;
-		Game_NavNextPosition( leader, mTargetLastKnownPosition.v, nextFormPos );
-		mFormFwd	= nextFormPos;
-		mFormFwd	-= mFormHead;
+		Game_NavNextPosition( leader, mTargetLastKnownPosition.data(), nextFormPos );
+		mFormFwd	= HTVec3(nextFormPos) - mFormHead;
 		mFormFwd[2] = 0;
 		mFormFwd	*= -1.0f;				// Form Forward Goes Behind The Leader
-		mFormFwd.Norm();
+		VectorNormalize(mFormFwd.data());
 
-		mFormRight	= mFormFwd;
-		mFormRight.Cross(CVec3::mZ);
+		mFormRight	= Cross(mFormFwd, Vec3{ 0.0f, 0.0f, 1.0f });
 
 
 		// Scale Vectors By Spacing Distances
@@ -732,7 +729,7 @@ private:
 					mActors[0]->currentOrigin,
 					mActors[0]->mins,
 					mActors[0]->maxs,
-					mOrders[0].mPosition.v,
+					mOrders[0].mPosition.data(),
 					mActors[0]->s.number,
 					mActors[0]->clipmask,
 					(EG2_Collision)0,
@@ -741,7 +738,7 @@ private:
 
 			if (trace.fraction<1.0f)
 			{
-				mOrders[0].mPosition = trace.endpos;
+				mOrders[0].mPosition = HTVec3(trace.endpos);
 			}
 		}
 		else
@@ -749,18 +746,7 @@ private:
 			mOrders[0].mPosition = mTargetLastKnownPosition;
 		}
 
-		VectorCopy(mOrders[0].mPosition.v, mActors[0]->pos1);
-
-		CVec3		FormTgtToHead(mFormHead);
-					FormTgtToHead -= mTargetLastKnownPosition;
-		/*float		FormTgtToHeadDist = */FormTgtToHead.SafeNorm();
-
-		CVec3		BaseAngleToHead(FormTgtToHead);
-					BaseAngleToHead.VecToAng();
-
-//		int			NumPerSide = mActors.size()/2;
-//		float		WidestAngle = FORMATION_SURROUND_FAN * (NumPerSide+1);
-
+		VectorCopy(mOrders[0].mPosition.data(), mActors[0]->pos1);
 
 
 // PHASE III - USE FORMATION VECTORS TO COMPUTE ORDERS FOR ALL ACTORS
@@ -792,14 +778,14 @@ private:
 			{
 				if ((NextState==TS_ADVANCE_REGROUP) ||	(NextState==TS_ADVANCE_SEARCH) || (NextState==TS_ADVANCE_FORMATION))
 				{
-					Order.mPosition.ScaleAdd(mFormFwd,		FwdScale);
-					Order.mPosition.ScaleAdd(mFormRight,	SideScale);
+					Order.mPosition += mFormFwd * FwdScale;
+					Order.mPosition += mFormRight * SideScale;
 				}
 				else if (NextState==TS_ADVANCE_COVER)
 				{
 					// TODO: Take Turns Switching Who Is In Front
-					Order.mPosition.ScaleAdd(mFormFwd,		FwdScale);
-					Order.mPosition.ScaleAdd(mFormRight,	SideScale);
+					Order.mPosition += mFormFwd * FwdScale;
+					Order.mPosition += mFormRight * SideScale;
 				}
 			}
 
@@ -809,8 +795,8 @@ private:
 			{
 				if (NextState==TS_ATTACK_LINE || (NextState==TS_ATTACK_FLANK && actorIndex<4))
 				{
-					Order.mPosition.ScaleAdd(mFormFwd,		FwdScale);
-					Order.mPosition.ScaleAdd(mFormRight,		SideScale);
+					Order.mPosition += mFormFwd * FwdScale;
+					Order.mPosition += mFormRight * SideScale;
 				}
 				else if (NextState==TS_ATTACK_FLANK && actorIndex>=4)
 				{
@@ -827,46 +813,38 @@ private:
 
 					if (Order.mCombatPoint!=-1 && (cpFlags&CP_CLEAR))
 					{
-						Order.mPosition = level.combatPoints[Order.mCombatPoint].origin;
+						Order.mPosition = HTVec3(level.combatPoints[Order.mCombatPoint].origin);
 						NPC_SetCombatPoint(Order.mCombatPoint);
 					}
 					else
 					{
-						Order.mPosition.ScaleAdd(mFormFwd,		FwdScale);
-						Order.mPosition.ScaleAdd(mFormRight,		SideScale);
+						Order.mPosition += mFormFwd * FwdScale;
+						Order.mPosition += mFormRight * SideScale;
 					}
 				}
 				else if (NextState==TS_ATTACK_SURROUND)
 				{
-					Order.mPosition.ScaleAdd(mFormFwd,		FwdScale);
-					Order.mPosition.ScaleAdd(mFormRight,		SideScale);
-
-/*					CVec3	FanAngles = BaseAngleToHead;
-					FanAngles[YAW] += (SideScale * (WidestAngle-(FwdScale*FORMATION_SURROUND_FAN)));
-					FanAngles.AngToVec();
-
-					Order.mPosition = mTargetLastKnownPosition;
-					Order.mPosition.ScaleAdd(FanAngles,		FormTgtToHeadDist);
-*/
+					Order.mPosition += mFormFwd * FwdScale;
+					Order.mPosition += mFormRight * SideScale;
 				}
 				else if (NextState==TS_ATTACK_COVER)
 				{
-					Order.mPosition.ScaleAdd(mFormFwd,		FwdScale);
-					Order.mPosition.ScaleAdd(mFormRight,		SideScale);
+					Order.mPosition += mFormFwd * FwdScale;
+					Order.mPosition += mFormRight * SideScale;
 				}
 			}
 
 			if (NextState>=TS_ATTACK)
 			{
 				trace_t	trace;
-				CVec3	OrderUp(Order.mPosition);
+				Vec3	OrderUp = Order.mPosition;
 				OrderUp[2] += 10.0f;
 
 				gi.trace(&trace,
-					Order.mPosition.v,
+					Order.mPosition.data(),
 					mActors[actorIndex]->mins,
 					mActors[actorIndex]->maxs,
-					OrderUp.v,
+					OrderUp.data(),
 					mActors[actorIndex]->s.number,
 					CONTENTS_SOLID|CONTENTS_TERRAIN|CONTENTS_MONSTERCLIP|CONTENTS_BOTCLIP,
 					(EG2_Collision)0,
@@ -887,7 +865,7 @@ private:
 
 					if (Order.mCombatPoint!=-1)
 					{
-						Order.mPosition = level.combatPoints[Order.mCombatPoint].origin;
+						Order.mPosition = HTVec3(level.combatPoints[Order.mCombatPoint].origin);
 						NPC_SetCombatPoint(Order.mCombatPoint);
 					}
 					else
@@ -981,8 +959,8 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	void	MergeInto(CTroop& Other)
 	{
-		int	numEnts = mActors.size();
-		for (int i=0; i<numEnts; i++)
+		size_t	numEnts = mActors.size();
+		for (size_t i=0; i<numEnts; i++)
 		{
 			mActors[i]->client->leader = nullptr;
 			mActors[i]->NPC->troop = 0;
@@ -1032,7 +1010,7 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	//
 	////////////////////////////////////////////////////////////////////////////////////
-	CVec3&		TargetVisablePosition()
+	Vec3&		TargetVisablePosition()
 	{
 		return mTargetVisablePosition;
 	}
@@ -1051,7 +1029,7 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	gentity_t*	TooCloseToTroopMember(gentity_t* actor)
 	{
-		for (int i=0; i<mActors.size(); i++)
+		for (size_t i=0; i<mActors.size(); i++)
 		{
 			// Only avoid guys ahead of us in the formation
 			//----------------------------------------------
@@ -1083,8 +1061,81 @@ public:
 		return nullptr;
 	}
 };
-using TTroopPool = ratl::handle_pool_vs<CTroop, 100>;
-TTroopPool	mTroops;
+
+class CTroopPool
+{
+	struct Slot
+	{
+		CTroop	troop;
+		bool	used = false;
+	};
+	std::array<Slot, MAX_TROOPS>	mSlots{};
+	int								mCount = 0;
+
+public:
+	void clear()
+	{
+		for (auto &slot : mSlots)
+		{
+			slot.used = false;
+			slot.troop.Initialize(0);
+		}
+		mCount = 0;
+	}
+
+	bool full() const
+	{
+		return mCount >= MAX_TROOPS;
+	}
+
+	int alloc()
+	{
+		for (int i = 0; i < MAX_TROOPS; ++i)
+		{
+			if (!mSlots[i].used)
+			{
+				mSlots[i].used = true;
+				++mCount;
+				return i + 1; // 1-based handle so 0 means "no troop"
+			}
+		}
+		assert(!"CTroopPool::alloc: pool full");
+		return 0;
+	}
+
+	void free(int handle)
+	{
+		const int idx = handle - 1;
+		assert(idx >= 0 && idx < MAX_TROOPS && mSlots[idx].used);
+		mSlots[idx].used = false;
+		mSlots[idx].troop.Initialize(0);
+		--mCount;
+	}
+
+	CTroop &operator[](int handle)
+	{
+		const int idx = handle - 1;
+		assert(idx >= 0 && idx < MAX_TROOPS && mSlots[idx].used);
+		return mSlots[idx].troop;
+	}
+
+	bool Active(int idx) const
+	{
+		return idx >= 0 && idx < MAX_TROOPS && mSlots[idx].used;
+	}
+
+	int HandleAt(int idx) const
+	{
+		return idx + 1;
+	}
+
+	CTroop &AtIndex(int idx)
+	{
+		assert(Active(idx));
+		return mSlots[idx].troop;
+	}
+};
+static CTroopPool	mTroops;
 
 
 
@@ -1111,9 +1162,12 @@ void		Troop_Initialize()
 ////////////////////////////////////////////////////////////////////////////////////////
 void		Troop_Update()
 {
-	for (TTroopPool::iterator i=mTroops.begin(); i!=mTroops.end(); ++i)
+	for (int idx = 0; idx < MAX_TROOPS; ++idx)
 	{
-		i->Update();
+		if (mTroops.Active(idx))
+		{
+			mTroops.AtIndex(idx).Update();
+		}
 	}
 }
 
@@ -1127,16 +1181,21 @@ void		Trooper_UpdateTroop(gentity_t* actor)
 	//---------------------
 	if (!actor->NPC->troop)
 	{
-		float					curDist = 0;
-		float					closestDist = 0;
-		TTroopPool::iterator	closestTroop = mTroops.end();
-		trace_t					trace;
+		float		curDist = 0;
+		float		closestDist = 0;
+		int			closestHandle = 0;
+		trace_t		trace;
 
-		for (TTroopPool::iterator iTroop=mTroops.begin(); iTroop!=mTroops.end(); ++iTroop)
+		for (int idx = 0; idx < MAX_TROOPS; ++idx)
 		{
-			if (iTroop->Team()==actor->client->playerTeam)
+			if (!mTroops.Active(idx))
 			{
-				curDist = iTroop->DistanceSq(actor);
+				continue;
+			}
+			CTroop &troop = mTroops.AtIndex(idx);
+			if (troop.Team()==actor->client->playerTeam)
+			{
+				curDist = troop.DistanceSq(actor);
 				if (curDist<MAX_TROOP_JOIN_DIST2 && (!closestDist || curDist<closestDist))
 				{
 					// Only Join A Troop If You Can See The Leader
@@ -1145,7 +1204,7 @@ void		Trooper_UpdateTroop(gentity_t* actor)
 						actor->currentOrigin,
 						actor->mins,
 						actor->maxs,
-						iTroop->TroopLeader()->currentOrigin,
+						troop.TroopLeader()->currentOrigin,
 						actor->s.number,
 						CONTENTS_SOLID|CONTENTS_TERRAIN|CONTENTS_MONSTERCLIP|CONTENTS_BOTCLIP,
 						(EG2_Collision)0,
@@ -1153,10 +1212,10 @@ void		Trooper_UpdateTroop(gentity_t* actor)
 
 					if (!trace.allsolid &&
 						!trace.startsolid &&
-						(trace.fraction>=1.0f || trace.entityNum==iTroop->TroopLeader()->s.number))
+						(trace.fraction>=1.0f || trace.entityNum==troop.TroopLeader()->s.number))
 					{
 						closestDist = curDist;
-						closestTroop = iTroop;
+						closestHandle = mTroops.HandleAt(idx);
 					}
 				}
 			}
@@ -1164,9 +1223,9 @@ void		Trooper_UpdateTroop(gentity_t* actor)
 
 		// If Found, Add The Actor To It
 		//--------------------------------
-		if (closestTroop!=mTroops.end())
+		if (closestHandle != 0)
 		{
-			closestTroop->AddActor(actor);
+			mTroops[closestHandle].AddActor(actor);
 		}
 
 		// If We Couldn't Find One, Create A New Troop
@@ -1183,26 +1242,34 @@ void		Trooper_UpdateTroop(gentity_t* actor)
 	//----------------------------------------------------------------
 	else if (actor->client->leader==actor)
 	{
-		float					curDist = 0;
-		float					closestDist = 0;
-		TTroopPool::iterator	closestTroop = mTroops.end();
+		float		curDist = 0;
+		float		closestDist = 0;
+		int			closestHandle = 0;
 
-		for (TTroopPool::iterator iTroop=mTroops.begin(); iTroop!=mTroops.end(); ++iTroop)
+		for (int idx = 0; idx < MAX_TROOPS; ++idx)
 		{
-			curDist = iTroop->DistanceSq(actor);
+			if (!mTroops.Active(idx))
+			{
+				continue;
+			}
+			const int handle = mTroops.HandleAt(idx);
+			if (handle == actor->NPC->troop)
+			{
+				continue;
+			}
+			curDist = mTroops.AtIndex(idx).DistanceSq(actor);
 			if ((curDist<MAX_TROOP_MERGE_DIST2) &&
-				(!closestDist || curDist<closestDist) &&
-				(mTroops.index_to_handle(iTroop.index())!=actor->NPC->troop))
+				(!closestDist || curDist<closestDist))
 			{
 				closestDist = curDist;
-				closestTroop = iTroop;
+				closestHandle = handle;
 			}
 		}
 
-		if (closestTroop!=mTroops.end())
+		if (closestHandle != 0)
 		{
 			int		oldTroopNum = actor->NPC->troop;
-			mTroops[oldTroopNum].MergeInto(*closestTroop);
+			mTroops[oldTroopNum].MergeInto(mTroops[closestHandle]);
 			mTroops.free(oldTroopNum);
 		}
 	}
@@ -1217,14 +1284,12 @@ bool		Trooper_UpdateSmackAway(gentity_t* actor, gentity_t* target)
 	{
 		if (TIMER_Done(actor, "Trooper_SmackAway"))
 		{
-			CVec3	ActorPos(actor->currentOrigin);
-			CVec3	ActorToTgt(target->currentOrigin);
-					ActorToTgt -= ActorPos;
-			float	ActorToTgtDist = ActorToTgt.SafeNorm();
+			Vec3	ActorToTgt = HTVec3(target->currentOrigin) - HTVec3(actor->currentOrigin);
+			float	ActorToTgtDist = VectorNormalize(ActorToTgt.data());
 
 			if (ActorToTgtDist<100.0f)
 			{
-				G_Throw(target, ActorToTgt.v, 200.0f);
+				G_Throw(target, ActorToTgt.data(), 200.0f);
 			}
 		}
 		return true;
@@ -1286,27 +1351,26 @@ void		Trooper_StandUp(gentity_t* actor, bool always=false)
 ////////////////////////////////////////////////////////////////////////////////////////
 //
 ////////////////////////////////////////////////////////////////////////////////////////
-int			Trooper_CanHitTarget(gentity_t* actor, gentity_t* target, CTroop& troop, float& MuzzleToTargetDistance, CVec3& MuzzleToTarget)
+int			Trooper_CanHitTarget(gentity_t* actor, gentity_t* target, CTroop& troop, float& MuzzleToTargetDistance, Vec3& MuzzleToTarget)
 {
 	trace_t	tr;
-	CVec3	MuzzlePoint(actor->currentOrigin);
-	 		CalcEntitySpot(actor, SPOT_WEAPON, MuzzlePoint.v);
+	Vec3	MuzzlePoint = HTVec3(actor->currentOrigin);
+	 		CalcEntitySpot(actor, SPOT_WEAPON, MuzzlePoint.data());
 
-			MuzzleToTarget = troop.TargetVisablePosition();
-			MuzzleToTarget			-= MuzzlePoint;
-			MuzzleToTargetDistance	= MuzzleToTarget.SafeNorm();
+			MuzzleToTarget = troop.TargetVisablePosition() - MuzzlePoint;
+			MuzzleToTargetDistance	= VectorNormalize(MuzzleToTarget.data());
 
 
-	CVec3	MuzzleDirection(actor->currentAngles);
-			MuzzleDirection.AngToVec();
+	Vec3	MuzzleDirection{};
+			AngleVectors(actor->currentAngles, MuzzleDirection.data(), nullptr, nullptr);
 
 	// Aiming In The Right Direction?
 	//--------------------------------
-	if (MuzzleDirection.Dot(MuzzleToTarget)>0.95)
+	if (Dot(MuzzleDirection, MuzzleToTarget)>0.95f)
 	{
 		// Clear Line Of Sight To Target?
 		//--------------------------------
-		gi.trace(&tr, MuzzlePoint.v, nullptr, nullptr, troop.TargetVisablePosition().v, actor->s.number, MASK_SHOT, (EG2_Collision)0, 0);
+		gi.trace(&tr, MuzzlePoint.data(), nullptr, nullptr, troop.TargetVisablePosition().data(), actor->s.number, MASK_SHOT, (EG2_Collision)0, 0);
 		if (tr.startsolid || tr.allsolid)
 		{
 			return ENTITYNUM_NONE;
@@ -1338,7 +1402,7 @@ void		Trooper_Think(gentity_t* actor)
 		bool		inSmackAway	= false;
 
 		float		MuzzleToTargetDistance = 0.0f;
-		CVec3		MuzzleToTarget;
+		Vec3		MuzzleToTarget{};
 
 		if (actor->NPC->combatPoint!=-1)
 		{
@@ -1437,21 +1501,23 @@ void		Trooper_Think(gentity_t* actor)
 			//--------------------------------------------------------------
  			if (MuzzleToTargetDistance>100)
 			{
- 				MuzzleToTarget.VecToAng();
+				vec3_t aimAngles;
+				vectoangles(MuzzleToTarget.data(), aimAngles);
 
-				NPCInfo->desiredYaw		= MuzzleToTarget[YAW];
-				NPCInfo->desiredPitch	= MuzzleToTarget[PITCH];
+				NPCInfo->desiredYaw		= aimAngles[YAW];
+				NPCInfo->desiredPitch	= aimAngles[PITCH];
 			}
 			else
 			{
 				MuzzleToTarget  = troop.TargetVisablePosition();
-				MuzzleToTarget.v[2] -= 20.0f;					// Aim Lower
-				MuzzleToTarget	-= actor->currentOrigin;
-				MuzzleToTarget.SafeNorm();
- 				MuzzleToTarget.VecToAng();
+				MuzzleToTarget[2] -= 20.0f;					// Aim Lower
+				MuzzleToTarget	-= HTVec3(actor->currentOrigin);
+				VectorNormalize(MuzzleToTarget.data());
+				vec3_t aimAngles;
+				vectoangles(MuzzleToTarget.data(), aimAngles);
 
-				NPCInfo->desiredYaw		= MuzzleToTarget[YAW];
-				NPCInfo->desiredPitch	= MuzzleToTarget[PITCH];
+				NPCInfo->desiredYaw		= aimAngles[YAW];
+				NPCInfo->desiredPitch	= aimAngles[PITCH];
 			}
 		}
 

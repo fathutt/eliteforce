@@ -33,7 +33,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/anims.h"
 #include "sim/wp_saber.h"
 #include "sim/g_vehicles.h"
-#include "core/rufl/hstring.h"
 
 #define	LOOK_SWING_SCALE	0.5f
 #define	CG_SWINGSPEED		0.3f
@@ -1295,7 +1294,7 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 	const char *renderModelName = eventEnt.client ? eventEnt.client->renderInfo.modelName : nullptr;
 	DF3_ResolveAnimEventModelDir( g2FileName, renderModelName, eventEnt.NPC_type,
 								  resolvedModelDir, sizeof( resolvedModelDir ) );
-	hstring myModel( resolvedModelDir );
+	const int myModelId = DF3_AnimEventModelId( resolvedModelDir );
 
 	// Check for anim event
 	for ( i=0; i < MAX_ANIM_EVENTS; ++i )
@@ -1312,7 +1311,7 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 
 		doEvent = qfalse;
 		match = qfalse;
-		if (animEvents[i].modelOnly==0 || animEvents[i].modelOnly==myModel.handle())
+		if (animEvents[i].modelOnly==0 || animEvents[i].modelOnly==myModelId)
 		{
 			if ( animEvents[i].keyFrame == frame )
 			{//exact match

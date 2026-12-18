@@ -7,7 +7,7 @@
 | Файл | Зачем |
 |---|---|
 | `base/default.cfg` | без него движок не стартует вовсе |
-| `base/shaders/df3_smoke.shader` | рендерер не заканчивает `R_Init` без хотя бы одного `.shader` |
+| `game/df3/smoke.dfm` (+ `.dfm` материалы) | базовые `.dfm`-материалы фикстур для `R_Init` и комнат смоука |
 | `base/ui/menus.txt` | без него `Com_Error(ERR_FATAL)` в `UI_LoadMenus` |
 | `base/ui/df3_smoke.menu` | меню обязано называться `mainMenu`, иначе движок бесконечно перезагружает список |
 

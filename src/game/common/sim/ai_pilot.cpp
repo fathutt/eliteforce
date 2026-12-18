@@ -37,10 +37,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_game_hooks.h"
 #include "sim/g_vehicles.h"
 #include "sim/g_functions.h"
-#include "core/ravl/CVec.h"
-#if !defined(RATL_VECTOR_VS_INC)
-	#include "core/ratl/vector_vs.h"
-#endif
+#include "core/vec3.h"
+
+#include <vector>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -68,10 +67,42 @@ extern void CG_DrawEdge( vec3_t start, vec3_t end, int type );
 
 
 
-trace_t													mPilotViewTrace;
-int														mPilotViewTraceCount;
-int														mActivePilotCount;
-ratl::vector_vs<gentity_t *, MAX_VEHICLES_REGISTERED>	mRegistered;
+trace_t					mPilotViewTrace;
+int						mPilotViewTraceCount;
+int						mActivePilotCount;
+std::vector<gentity_t *> mRegistered;
+
+namespace
+{
+enum PilotSide
+{
+	PilotSide_None = 0,
+	PilotSide_Left,
+	PilotSide_Right
+};
+
+inline Vec3 PilotVec3( const vec3_t v )
+{
+	return Vec3{ v[0], v[1], v[2] };
+}
+
+inline PilotSide PilotLRTest( const Vec3 &pt, const Vec3 &start, const Vec3 &end )
+{
+	const float area =
+		( start[0] * end[1] - start[1] * end[0] ) +
+		( end[0] * pt[1] - pt[0] * end[1] ) +
+		( pt[0] * start[1] - start[0] * pt[1] );
+	if ( area > 0.0f )
+	{
+		return PilotSide_Left;
+	}
+	if ( area < 0.0f )
+	{
+		return PilotSide_Right;
+	}
+	return PilotSide_None;
+}
+} // namespace
 
 
 
@@ -117,7 +148,7 @@ void	Pilot_Update(void)
 			!g_entities[i].owner &&
 			 g_entities[i].health>0 &&
 			 g_entities[i].m_pVehicle->m_pVehicleInfo->type==VH_SPEEDER &&
-			!mRegistered.full())
+			 mRegistered.size() < MAX_VEHICLES_REGISTERED)
 		{
 			mRegistered.push_back(&g_entities[i]);
 		}
@@ -227,7 +258,7 @@ gentity_t*	Vehicle_Find(gentity_t *ent)
 	float			curDist = 0;
 
 
-	for (int i=0; i<mRegistered.size(); i++)
+	for (size_t i=0; i<mRegistered.size(); i++)
 	{
 		if (!mRegistered[i]->owner)
 		{
@@ -448,8 +479,8 @@ void	Pilot_Steer_Vehicle()
 //=======
 	// Setup Actor Data
 	//------------------
-	CVec3		ActorPos(NPC->currentOrigin);
-	CVec3		ActorAngles(NPC->currentAngles);
+	Vec3		ActorPos = PilotVec3(NPC->currentOrigin);
+	Vec3		ActorAngles = PilotVec3(NPC->currentAngles);
 				ActorAngles[2]	= 0;
 	Vehicle_t*	ActorVeh		= NPCInfo->greetEnt->m_pVehicle;
 	bool		ActorInTurbo	= (ActorVeh->m_iTurboTime>level.time);
@@ -469,11 +500,8 @@ void	Pilot_Steer_Vehicle()
 		return;
 	}
 
-	CVec3		ActorDirection;
-				AngleVectors(ActorAngles.v, ActorDirection.v, nullptr, nullptr);
-
-	CVec3		ActorFuturePos(ActorPos);
-				ActorFuturePos.ScaleAdd(ActorDirection, FUTURE_PRED_DIST);
+	Vec3		ActorDirection{};
+				AngleVectors(ActorAngles.data(), ActorDirection.data(), nullptr, nullptr);
 
 	bool		ActorDoTurbo	= false;
 	bool		ActorAccelerate	= false;
@@ -483,8 +511,8 @@ void	Pilot_Steer_Vehicle()
 
 	// Setup Enemy Data
 	//------------------
-	CVec3		EnemyPos(NPC->enemy->currentOrigin);
-	CVec3		EnemyAngles(NPC->enemy->currentAngles);
+	Vec3		EnemyPos = PilotVec3(NPC->enemy->currentOrigin);
+	Vec3		EnemyAngles = PilotVec3(NPC->enemy->currentAngles);
 				EnemyAngles[2]	= 0;
 	Vehicle_t*	EnemyVeh		= (NPC->enemy->s.m_iVehicleNum)?(g_entities[NPC->enemy->s.m_iVehicleNum].m_pVehicle):(nullptr);
 	bool		EnemyInTurbo	= (EnemyVeh && EnemyVeh->m_iTurboTime>level.time);
@@ -494,37 +522,33 @@ void	Pilot_Steer_Vehicle()
 
 	bool		ActorFlank		= (NPCInfo->lastAvoidSteerSideDebouncer>level.time && EnemyVeh && EnemySpeed>10.0f);
 
-	CVec3		EnemyDirection;
-	CVec3		EnemyRight;
-				AngleVectors(EnemyAngles.v, EnemyDirection.v, EnemyRight.v, nullptr);
+	Vec3		EnemyDirection{};
+	Vec3		EnemyRight{};
+				AngleVectors(EnemyAngles.data(), EnemyDirection.data(), EnemyRight.data(), nullptr);
 
-	CVec3		EnemyFuturePos(EnemyPos);
-				EnemyFuturePos.ScaleAdd(EnemyDirection, FUTURE_PRED_DIST);
+	Vec3		EnemyFuturePos = EnemyPos + EnemyDirection * FUTURE_PRED_DIST;
 
-	ESide		EnemySide		= ActorPos.LRTest(EnemyPos, EnemyFuturePos);
-	CVec3		EnemyFlankPos(EnemyFuturePos);
-				EnemyFlankPos.ScaleAdd(EnemyRight, (EnemySide==Side_Right)?(FUTURE_SIDE_DIST):(-FUTURE_SIDE_DIST));
+	PilotSide	EnemySide		= PilotLRTest(ActorPos, EnemyPos, EnemyFuturePos);
+	Vec3		EnemyFlankPos	= EnemyFuturePos + EnemyRight * ((EnemySide==PilotSide_Right)?(FUTURE_SIDE_DIST):(-FUTURE_SIDE_DIST));
 
 	// Debug Draw Enemy Data
 	//-----------------------
 	if (false)
 	{
-		CG_DrawEdge(EnemyPos.v,			EnemyFuturePos.v, EDGE_IMPACT_SAFE);
-		CG_DrawEdge(EnemyFuturePos.v,	EnemyFlankPos.v, EDGE_IMPACT_SAFE);
+		CG_DrawEdge(EnemyPos.data(),		EnemyFuturePos.data(), EDGE_IMPACT_SAFE);
+		CG_DrawEdge(EnemyFuturePos.data(),	EnemyFlankPos.data(), EDGE_IMPACT_SAFE);
 	}
 
 
 	// Setup Move And Aim Directions
 	//-------------------------------
-	CVec3		MoveDirection((ActorFlank)?(EnemyFlankPos):(EnemyFuturePos));
-				MoveDirection	-= ActorPos;
-	float		MoveDistance	= MoveDirection.SafeNorm();
-	float		MoveAccuracy	= MoveDirection.Dot(ActorDirection);
+	Vec3		MoveDirection	= ((ActorFlank)?(EnemyFlankPos):(EnemyFuturePos)) - ActorPos;
+	float		MoveDistance	= VectorNormalize(MoveDirection.data());
+	float		MoveAccuracy	= Dot(MoveDirection, ActorDirection);
 
-	CVec3		AimDirection(EnemyPos);
-				AimDirection	-= ActorPos;
-	float		AimDistance		= AimDirection.SafeNorm();
-	float		AimAccuracy		= AimDirection.Dot(ActorDirection);
+	Vec3		AimDirection	= EnemyPos - ActorPos;
+	float		AimDistance		= VectorNormalize(AimDirection.data());
+	float		AimAccuracy		= Dot(AimDirection, ActorDirection);
 
 
 
@@ -548,7 +572,7 @@ void	Pilot_Steer_Vehicle()
 		TIMER_Done(NPC, "FlybySoundDebouncer")
 		)
 	{
-		if (EnemySpeed<100.0f || (ActorDirection.Dot(EnemyDirection)*(MoveDistance/800.0f))<-0.5f)
+		if (EnemySpeed<100.0f || (Dot(ActorDirection, EnemyDirection)*(MoveDistance/800.0f))<-0.5f)
 		{
 			TIMER_Set(NPC, "FlybySoundDebouncer", DF3_MsToUs( 2000 ));
 			int soundFlyBy = ActorVeh->m_pVehicleInfo->soundFlyBy;
@@ -621,7 +645,7 @@ void	Pilot_Steer_Vehicle()
 				TIMER_Set(NPC, "RamCheck", DF3_MsToUs( Q_irand(1000, 3000) ));
 				if (MoveDistance<RAM_DIST && Q_irand(0, 2)==0)
 				{
-					VEH_StartStrafeRam(ActorVeh, (EnemySide==Side_Left));
+					VEH_StartStrafeRam(ActorVeh, (EnemySide==PilotSide_Left));
 				}
 			}
 		}
@@ -719,7 +743,7 @@ void	Pilot_Steer_Vehicle()
 				//}
 				WeaponThink(qtrue);
 			}
-			ucmd.rightmove = (EnemySide==Side_Left)?( 127):(-127);
+			ucmd.rightmove = (EnemySide==PilotSide_Left)?( 127):(-127);
 		}
 		else
 		{
@@ -742,9 +766,10 @@ void	Pilot_Steer_Vehicle()
 	//---------------
 	if (ActorAimAtTarget)
 	{
-		MoveDirection.VecToAng();
-		NPCInfo->desiredPitch	= AngleNormalize360(MoveDirection[PITCH]);
-		NPCInfo->desiredYaw		= AngleNormalize360(MoveDirection[YAW] + ActorYawOffset);
+		vec3_t moveAngles;
+		vectoangles(MoveDirection.data(), moveAngles);
+		NPCInfo->desiredPitch	= AngleNormalize360(moveAngles[PITCH]);
+		NPCInfo->desiredYaw		= AngleNormalize360(moveAngles[YAW] + ActorYawOffset);
 	}
 	NPC_UpdateAngles(qtrue, qtrue);
 }

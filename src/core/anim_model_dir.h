@@ -12,7 +12,27 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+
+// Deterministic non-zero 15-bit model ID for animevent_t::modelOnly matching.
+// Returns 0 for null/empty strings; otherwise returns a value in [1..32767].
+inline int16_t DF3_AnimEventModelId( const char *modelDir )
+{
+	if ( !modelDir || !modelDir[0] ) {
+		return 0;
+	}
+	uint32_t h = 2166136261u;
+	for ( const unsigned char *p = reinterpret_cast<const unsigned char *>( modelDir ); *p; ++p ) {
+		h ^= static_cast<uint32_t>( std::tolower( *p ) );
+		h *= 16777619u;
+	}
+	uint32_t folded = ( h ^ ( h >> 15 ) ) & 0x7FFFu;
+	if ( folded == 0 ) {
+		folded = 1;
+	}
+	return static_cast<int16_t>( folded );
+}
 
 // ANI-05: Resolve the model directory name used to stamp modelOnly anim events
 // in G_ParseAnimFileSet / G_ParseAnimationEvtFile.

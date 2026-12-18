@@ -49,41 +49,6 @@ set(DF3GameCommonFiles
 source_group("common" FILES ${DF3GameCommonFiles})
 set(DF3GameFiles ${DF3GameFiles} ${DF3GameCommonFiles})
 
-set(DF3GameRatlFiles
-	"${SrcDir}/core/ratl/ratl.cpp"
-	"${SrcDir}/core/ratl/array_vs.h"
-	"${SrcDir}/core/ratl/bits_vs.h"
-	"${SrcDir}/core/ratl/grid_vs.h"
-	"${SrcDir}/core/ratl/handle_pool_vs.h"
-	"${SrcDir}/core/ratl/hash_pool_vs.h"
-	"${SrcDir}/core/ratl/map_vs.h"
-	"${SrcDir}/core/ratl/pool_vs.h"
-	"${SrcDir}/core/ratl/queue_vs.h"
-	"${SrcDir}/core/ratl/ratl_common.h"
-	"${SrcDir}/core/ratl/stack_vs.h"
-	"${SrcDir}/core/ratl/string_vs.h"
-	"${SrcDir}/core/ratl/vector_vs.h"
-	)
-source_group("ratl" FILES ${DF3GameRatlFiles})
-set(DF3GameFiles ${DF3GameFiles} ${DF3GameRatlFiles})
-
-set(DF3GameRavlFiles
-	"${SrcDir}/core/ravl/CBounds.cpp"
-	"${SrcDir}/core/ravl/CVec.cpp"
-	"${SrcDir}/core/ravl/CBounds.h"
-	"${SrcDir}/core/ravl/CMatrix.h"
-	"${SrcDir}/core/ravl/CVec.h"
-	)
-source_group("ravl" FILES ${DF3GameRavlFiles})
-set(DF3GameFiles ${DF3GameFiles} ${DF3GameRavlFiles})
-
-set(DF3GameRuflFiles
-	"${SrcDir}/core/rufl/hstring.cpp"
-	"${SrcDir}/core/rufl/hstring.h"
-	)
-source_group("rufl" FILES ${DF3GameRuflFiles})
-set(DF3GameFiles ${DF3GameFiles} ${DF3GameRuflFiles})
-
 set(DF3GameRendererFiles
 	"${SrcDir}/core/dfo_g2_types.h"
 	"${SrcDir}/render/common/tr_types.h"

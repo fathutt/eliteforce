@@ -541,31 +541,22 @@ fi
 
 # A SURFACE SHADED BY THE DIRECTION THE EYE IS LOOKING - SKY-07.
 if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
-    mkdir -p "$RUN_DATA/shaders" "$RUN_DATA/maps"
+    mkdir -p "$RUN_DATA/texture/df3" "$RUN_DATA/maps"
 
-    cat > "$RUN_DATA/shaders/df3_backdroptest.shader" <<'SHADER'
-textures/df3/backdrop
-{
-	qer_editorimage	textures/df3/sky_rt
-	q3map_nolightmap
-	surfaceparm	nolightmap
-	// cull none, because this fixture's sky walls are wound the way that reads
-	// right on paper and that is a BACK face for this engine - see the long
-	// note in make_test_bsp.py's drawindexes(). Everything else here that is
-	// visible says the same thing for the same reason. The map this key is
-	// really for winds its star box the ordinary way and needs nothing.
-	cull	none
-	df3BackdropCube	textures/df3/sky
-	// A stage, because a shader with none never reaches a draw surface - see the
-	// note in FinishShader. It is never sampled while the cube is there; it is
-	// what would draw if the cube were missing, which is the same shape the
-	// shipped material has.
-	{
-		map	textures/df3/sky_rt
-		blendFunc	GL_ONE GL_ZERO
-	}
+    cat > "$RUN_DATA/texture/df3/backdrop.dfm" <<'DFM'
+@version 2
+@kind dfm
+material {
+  surface: nolightmap
+  bake: nolightmap
+  cull: none
+  backdrop_cube: textures/df3/sky
+  stage0 {
+    map: textures/df3/sky_rt
+    blend: one zero
+  }
 }
-SHADER
+DFM
 
     python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_backdrop.dfw" \
         --shader textures/df3/wide --sky textures/df3/backdrop >/dev/null
@@ -573,35 +564,22 @@ fi
 
 # A MAP WITH A SUN IN IT, which this fixture has never had - PBR-37.
 if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
-    mkdir -p "$RUN_DATA/shaders" "$RUN_DATA/maps" "$RUN_DATA/models/df3"
+    mkdir -p "$RUN_DATA/texture/df3" "$RUN_DATA/maps" "$RUN_DATA/models/df3"
 
     # 1 0.8 0.6 at intensity 100 from due east, 40 degrees up. Warm, off-axis and
     # not too bright: a white sun straight overhead would light both halves of a
     # model equally and the check below would not be able to tell a direction
     # from a brightness.
-    cat > "$RUN_DATA/shaders/df3_sun.shader" <<'SHADER'
-// A sky that carries a sun the renderer can parse - and that is A REAL SKY.
-//
-// It was surfaceparm sky and a flat stage, which is not a sky: that keyword is
-// a hint to the compiler about contents, and what makes the renderer treat a
-// surface as sky is skyParms. Without it RB_StageIteratorSky never runs, so
-// backEnd.skyRenderedThisView is never set - and RB_DrawSun refuses to draw a
-// sun where no sky was drawn, which is the correct rule and meant the disc
-// could not be photographed on this map at all.
-//
-// The box is the shared one the other sky lanes use, so the images already
-// exist and this adds no art. 512 is the cloud height vanilla uses; "-" says
-// there is no inner box.
-textures/df3/sunsky
-{
-	q3map_sun 1 0.8 0.6 100 0 40
-	surfaceparm sky
-	surfaceparm noimpact
-	surfaceparm nolightmap
-	q3map_surfacelight 100
-	skyParms textures/df3/sky 512 -
+    cat > "$RUN_DATA/texture/df3/sunsky.dfm" <<'DFM'
+@version 2
+@kind dfm
+material {
+  sun: 1 0.8 0.6 100 0 40
+  surface: sky, noimpact, nolightmap
+  surfacelight: 100
+  sky: textures/df3/sky 512 -
 }
-SHADER
+DFM
 
     # A FLOOR THAT CAN BE LIT AT ALL, which the shared room's is not: it is
     # "map $whiteimage", FindLightingStage skips it, and a surface with no
@@ -643,46 +621,53 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
         --lit-strip --size 24 --shader textures/df3/lit --no-seam --frames 1 >/dev/null
 fi
 
-# WHICH DEFINITION OF A MATERIAL WINS WHEN TWO FILES DECLARE THE SAME NAME.
+# WHICH DEFINITION OF A MATERIAL WINS WHEN TWO LAYERS DECLARE THE SAME .dfm.
 if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
-    mkdir -p "$RUN/pk3src/shaders" "$RUN_DATA/shaders"
+    mkdir -p "$RUN/pk3red/texture/df3" "$RUN/pk3blue/texture/df3" "$RUN_DATA/texture/df3"
 
-    # The first definition: red. In the archive, or loose, depending on the case.
-    cat > "$RUN/pk3src/shaders/mm_inpak.shader" <<'EOS'
-textures/df3/override
-{
-	{
-		map $whiteimage
-		rgbGen const ( 1 0 0 )
-	}
+    # First definition: red.
+    cat > "$RUN/pk3red/texture/df3/override.dfm" <<'DFM'
+@version 2
+@kind dfm
+material {
+  stage0 {
+    map: $whiteimage
+    rgb: const, (1, 0, 0)
+  }
 }
-EOS
-    if [ "$DF3_SMOKE_OVERRIDE" = "loose" ]; then
-        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN_DATA/shaders/mm_first.shader"
-    elif [ "$DF3_SMOKE_OVERRIDE" = "swapped" ]; then
-        # The control for the case above: the same two files, the names
-        # exchanged. Without it "the later name wins" is indistinguishable from
-        # "whichever one I happened to write first wins".
-        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN_DATA/shaders/zz_first.shader"
-    else
-        python3 "$HERE/make_pk3.py" "$RUN/pk3src" "$RUN/pk3src/df3_override.pk3" >/dev/null
-        mv "$RUN/pk3src/df3_override.pk3" "$RUN_DATA/df3_override.pk3"
-    fi
+DFM
+    # Second definition: blue.
+    cat > "$RUN/pk3blue/texture/df3/override.dfm" <<'DFM'
+@version 2
+@kind dfm
+material {
+  stage0 {
+    map: $whiteimage
+    rgb: const, (0, 0, 1)
+  }
+}
+DFM
 
-    # The second definition: blue. Its name is the variable being tested.
     case "$DF3_SMOKE_OVERRIDE" in
-        early|swapped) OVERRIDE_LOOSE=aa_override ;;
-        *)             OVERRIDE_LOOSE=zz_override ;;
+        late)
+            mkdir -p "$RUN/data/shared"
+            python3 "$HERE/make_pk3.py" "$RUN/pk3red" "$RUN/data/shared/df3_override.pk3" >/dev/null
+            cp "$RUN/pk3blue/texture/df3/override.dfm" "$RUN_DATA/texture/df3/override.dfm"
+            ;;
+        early)
+            mkdir -p "$RUN_USER/$HOME_DATA_NAME/texture/df3"
+            python3 "$HERE/make_pk3.py" "$RUN/pk3red" "$RUN_DATA/zz_override.pk3" >/dev/null
+            cp "$RUN/pk3blue/texture/df3/override.dfm" "$RUN_USER/$HOME_DATA_NAME/texture/df3/override.dfm"
+            ;;
+        loose)
+            python3 "$HERE/make_pk3.py" "$RUN/pk3red" "$RUN_DATA/mm_first.pk3" >/dev/null
+            python3 "$HERE/make_pk3.py" "$RUN/pk3blue" "$RUN_DATA/zz_override.pk3" >/dev/null
+            ;;
+        swapped)
+            python3 "$HERE/make_pk3.py" "$RUN/pk3red" "$RUN_DATA/zz_first.pk3" >/dev/null
+            python3 "$HERE/make_pk3.py" "$RUN/pk3blue" "$RUN_DATA/aa_override.pk3" >/dev/null
+            ;;
     esac
-    cat > "$RUN_DATA/shaders/$OVERRIDE_LOOSE.shader" <<'EOS'
-textures/df3/override
-{
-	{
-		map $whiteimage
-		rgbGen const ( 0 0 1 )
-	}
-}
-EOS
 
     python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_override.dfw" \
         --shader textures/df3/override >/dev/null
@@ -788,9 +773,9 @@ if [ "$SHIP_BUILD_DATA" = "1" ]; then
     fi
 fi
 
-# DF3_SMOKE_NO_SHADERS removes the material definitions across every layer.
+# DF3_SMOKE_NO_SHADERS removes the .dfm material definitions across every layer.
 if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
-    rm -f "$RUN_ASSETS"/shaders/*.shader "$RUN"/data/shared/shaders/*.shader "$RUN_DATA"/shaders/*.shader
+    find "$RUN_ASSETS" "$RUN/data/shared" "$RUN_DATA" -name '*.dfm' -delete 2>/dev/null || true
     DF3_SMOKE_PLAIN=1
     export DF3_SMOKE_PLAIN
 fi
@@ -2894,6 +2879,8 @@ python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/seam1.dfo" \
 # The screen wipe used to need a mask picture here, and without it the engine
 # printed "no screen wipe" and skipped the whole dissolve path - which is how a
 python3 "$HERE/make_test_sky.py" --wide "$RUN_DATA/textures/df3/wide.tga" >/dev/null
+mkdir -p "$RUN_DATA/texture/df3"
+cp "$RUN_DATA/textures/df3/wide.tga" "$RUN_DATA/texture/df3/wide.tga"
 
 # The cloud layer, written for every run because it is one small file and a lane
 # that has to remember to generate its own textures is a lane that one day does
@@ -3138,6 +3125,15 @@ if [ "${DF3_SMOKE_FOG:-0}" = "1" ]; then
     # of the world is dim and the upper half is bright, so volumetric fog has
     # something to be volumetric about.
     FOG_ARGS=( --fog textures/df3/fog --gridsplit )
+fi
+if [ "${DF3_SMOKE_PICMIP:-0}" = "1" ]; then
+    # SKY-09 moved sky faces onto *skycube_textures/df3/sky, so add a small
+    # behind-the-player prop using raw textures/df3/sky_ft (IMGFLAG_PICMIP)
+    # without touching any camera pixels while wide stays nopicmip control.
+    mkdir -p "$RUN_DATA/models/df3"
+    python3 "$HERE/make_test_dfo.py" prop "$RUN_DATA/models/df3/picmip_probe.dfo" \
+        --flat --size 8 --shader textures/df3/sky_ft --frames 1 >/dev/null
+    FOG_ARGS+=( --prop models/df3/picmip_probe.dfo:-180:-32 )
 fi
 python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_room2.dfw" \
     --shader textures/df3/wide --sky textures/df3/sky \
@@ -6538,7 +6534,7 @@ require 'selected presentation mode'
 fi
 require 'Common Initialization Complete'
 if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
-    require 'no .shader files found'
+    require 'no .dfm material files found'
 fi
 if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
     # The device opened. S_Init prints this only after OpenAL initialized the
@@ -7776,8 +7772,8 @@ if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
     fi
 
     # DID THE ITERATOR RUN AT ALL - asked before the picture is looked at.
-    require 'backdrop textures/df3/backdrop: '
-    forbid 'backdrop textures/df3/backdrop: 0 vertex'
+    require 'backdrop texture/df3/backdrop: '
+    forbid 'backdrop texture/df3/backdrop: 0 vertex'
 
     if [ ! -f "$SHOT_DIR/df3_bd_a.tga" ] || [ ! -f "$SHOT_DIR/df3_bd_b.tga" ]; then
         report "the backdrop was not photographed twice, so nothing here was checked"
@@ -10417,7 +10413,7 @@ fi
 if [ "$NULL_GPU" != "1" ] &&
    [ -f "$RUN_USER/$HOME_DATA_NAME/screenshots/df3_sky.tga" ] &&
    grep -q 'total images' "$RUN/run.log" &&
-   ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures/df3/wide" "$RUN/run.log"; then
+   ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures?/df3/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
     grep -E "textures/df3/wide" "$RUN/run.log" | tail -2
 fi

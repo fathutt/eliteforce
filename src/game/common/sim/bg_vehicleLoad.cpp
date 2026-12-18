@@ -28,10 +28,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 
-#include "core/ratl/string_vs.h"
 #include "sim/dfscript_tables.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifdef QAGAME
@@ -874,13 +874,24 @@ int VEH_LoadVehicle( const char *vehicleName )
 	if ( vehicle->skin
 		&& vehicle->skin[0] )
 	{
-		ratl::string_vs<256>			skins(vehicle->skin);
-		for (ratl::string_vs<256>::tokenizer i = skins.begin("|"); i!=skins.end(); i++)
+		std::string_view remaining( vehicle->skin );
+		while ( !remaining.empty() )
 		{
-			//this will just turn off surfs if there is a *off shader on a surf, the skin will actually get thrown away when cgame starts
-			gi.RE_RegisterSkin( va( "models/players/%s/model_%s.skin", vehicle->model, *i) );
-			//this is for the server-side call, it will propgate down to cgame with configstrings and register it at the same time as all the other skins for ghoul2 models
-			G_SkinIndex( va( "models/players/%s/model_%s.skin", vehicle->model, *i) );
+			size_t sep = remaining.find( '|' );
+			std::string_view token = ( sep == std::string_view::npos ) ? remaining : remaining.substr( 0, sep );
+			if ( !token.empty() )
+			{
+				std::string skinName( token );
+				//this will just turn off surfs if there is a *off shader on a surf, the skin will actually get thrown away when cgame starts
+				gi.RE_RegisterSkin( va( "models/players/%s/model_%s.skin", vehicle->model, skinName.c_str() ) );
+				//this is for the server-side call, it will propgate down to cgame with configstrings and register it at the same time as all the other skins for ghoul2 models
+				G_SkinIndex( va( "models/players/%s/model_%s.skin", vehicle->model, skinName.c_str() ) );
+			}
+			if ( sep == std::string_view::npos )
+			{
+				break;
+			}
+			remaining.remove_prefix( sep + 1 );
 		}
 	}
 	else

@@ -24,7 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // RAVEN SOFTWARE - STAR WARS: JK II
 //  (c) 2002 Activision
 #include "sim/b_local.h"
-#include "core/ravl/CVec.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -470,16 +469,12 @@ void Boba_FireFlameThrower( gentity_t *self )
 {
 	trace_t		tr;
 	vec3_t		start, end, dir;
-	CVec3		traceMins(self->mins);
-	CVec3		traceMaxs(self->maxs);
 	gentity_t*	traceEnt	= nullptr;
 	int			damage		= Q_irand( BOBA_FLAMETHROWDAMAGEMIN, BOBA_FLAMETHROWDAMAGEMAX );
 
   	AngleVectors(self->currentAngles, dir, nullptr, nullptr);
 	dir[2] = 0.0f;
 	VectorCopy(self->currentOrigin, start);
-	traceMins *= 0.5f;
-	traceMaxs *= 0.5f;
 	start[2] += 40.0f;
 
 	VectorMA( start, 150.0f, dir, end );

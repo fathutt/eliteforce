@@ -42,24 +42,20 @@ class	CRailMover;
 // Includes
 ////////////////////////////////////////////////////////////////////////////////////////
 #include "sim/b_local.h"
-#if !defined(RATL_ARRAY_VS_INC)
-	#include "core/ratl/array_vs.h"
-#endif
-#if !defined(RATL_VECTOR_VS_INC)
-	#include "core/ratl/vector_vs.h"
-#endif
-#if !defined(RAVL_VEC_INC)
-	#include "core/ravl/CVec.h"
-#endif
-#if !defined(RUFL_HSTRING_INC)
-	#include "core/rufl/hstring.h"
-#endif
-#if !defined(RATL_GRID_VS_INC)
-	#include "core/ratl/grid_vs.h"
-#endif
-#if !defined(RATL_POOL_VS_INC)
-	#include "core/ratl/pool_vs.h"
-#endif
+#include "core/vec3.h"
+
+#include <array>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace
+{
+inline Vec3 RailVec3( const vec3_t v )
+{
+	return Vec3{ v[0], v[1], v[2] };
+}
+} // namespace
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Constants
@@ -94,11 +90,11 @@ class	CRailTrack
 public:
 	void	Setup(gentity_t *ent)
 	{
-		mName						= ent->targetname;
+		mName						= ent->targetname ? ent->targetname : "";
 		mSpeedGridCellsPerSecond	= ent->speed;
 		mNumMoversPerRow			= ent->count;
-		mMins						= ent->mins;
-		mMaxs						= ent->maxs;
+		mMins						= RailVec3(ent->mins);
+		mMaxs						= RailVec3(ent->maxs);
 		mStartTime					= ent->delay + level.time;
 		mGridCellSize				= (ent->radius!=0.0f)?(ent->radius):(1.0f);
 		mVertical					= (ent->s.angles[1]==90.0f || ent->s.angles[1]==270.0f);
@@ -117,8 +113,8 @@ public:
 
 		// Calculate Number Of Rows And Columns
 		//--------------------------------------
-		mRows						= ((mMaxs[mHAxis] - mMins[mHAxis]) / mGridCellSize);
-		mCols						= ((mMaxs[mWAxis] - mMins[mWAxis]) / mGridCellSize);
+		mRows						= static_cast<int>((mMaxs[mHAxis] - mMins[mHAxis]) / mGridCellSize);
+		mCols						= static_cast<int>((mMaxs[mWAxis] - mMins[mWAxis]) / mGridCellSize);
 
 		// Calculate Grid Center
 		//-----------------------
@@ -128,10 +124,10 @@ public:
 		// Calculate Speed & Velocity
 		//----------------------------
 		mSpeedUnitsPerMillisecond	= mSpeedGridCellsPerSecond * mGridCellSize / 1000.0f;
-		mTravelTimeMilliseconds		= mTravelDistanceUnits / mSpeedUnitsPerMillisecond;
+		mTravelTimeMilliseconds		= static_cast<int>(mTravelDistanceUnits / mSpeedUnitsPerMillisecond);
 
-		AngleVectors(ent->s.angles, mDirection.v, nullptr, nullptr);
-		mDirection.SafeNorm();
+		AngleVectors(ent->s.angles, mDirection.data(), nullptr, nullptr);
+		VectorNormalize(mDirection.data());
 		mVelocity					= mDirection;
 		mVelocity					*= (mSpeedGridCellsPerSecond * mGridCellSize);
 
@@ -140,7 +136,7 @@ public:
 
 		// Calculate Bottom Left Corner
 		//------------------------------
-		mGridBottomLeftCorner = ent->mins;
+		mGridBottomLeftCorner = RailVec3(ent->mins);
 		if (ent->s.angles[1]==180.0f)
 		{
 			mGridBottomLeftCorner[0] = mMaxs[0];
@@ -152,8 +148,10 @@ public:
 		SnapVectorToGrid(mGridBottomLeftCorner);
 
 
-		mCells.set_size(mCols/*xSize*/, mRows/*ySize*/);
-		mCells.init(0);
+		for (auto &col : mCells)
+		{
+			col.fill(nullptr);
+		}
 
 		mMovers.clear();
 
@@ -177,7 +175,7 @@ public:
 		}
 	}
 
-	void	SnapVectorToGrid(CVec3&	Vec)
+	void	SnapVectorToGrid(Vec3&	Vec)
 	{
 		SnapFloatToGrid(Vec[0]);
 		SnapFloatToGrid(Vec[1]);
@@ -227,8 +225,14 @@ public:
 
 
 
+	CRailMover *&CellAt(int col, int row)
+	{
+		assert(col >= 0 && col < MAX_COLS && row >= 0 && row < MAX_ROWS);
+		return mCells[col][row];
+	}
+
 public:
-	hstring		mName;
+	std::string	mName;
 
 	int			mRow;
 	int			mNumMoversPerRow;
@@ -249,23 +253,24 @@ public:
 	float		mSpeedUnitsPerMillisecond;
 	int			mTravelTimeMilliseconds;
 	float		mTravelDistanceUnits;
-	CVec3		mDirection;
-	CVec3		mVelocity;
+	Vec3		mDirection{};
+	Vec3		mVelocity{};
 
-	CVec3		mMins;
-	CVec3		mMaxs;
+	Vec3		mMins{};
+	Vec3		mMaxs{};
 
-	CVec3		mGridBottomLeftCorner;
-	CVec3		mGridCenter;
+	Vec3		mGridBottomLeftCorner{};
+	Vec3		mGridCenter{};
 	float		mGridCellSize;
 
 	bool		mCenterLocked;
 
-	ratl::grid2_vs<CRailMover*, MAX_COLS, MAX_ROWS>	mCells;
-	ratl::vector_vs<CRailMover*, MAX_MOVERS_TRACK>	mMovers;
-	ratl::vector_vs<int, MAX_ROWS>					mTestCols;
+	std::array<std::array<CRailMover*, MAX_ROWS>, MAX_COLS>	mCells{};
+	std::vector<CRailMover*>								mMovers;
+	std::vector<int>										mTestCols;
 };
-ratl::vector_vs<CRailTrack, MAX_TRACKS>				mRailTracks;
+// Reserved to MAX_TRACKS before push_back so pointers into elements stay stable.
+static std::vector<CRailTrack>								mRailTracks;
 
 ////////////////////////////////////////////////////////////////////////////////////////
 /*QUAKED rail_track (0 .5 .8) ? x x x x x x x x
@@ -284,7 +289,15 @@ void SP_rail_track(gentity_t *ent)
 	int delayMs = 0;
 	G_SpawnInt("delay", "0", &delayMs);
 	ent->delay = DF3_MsToUs( delayMs );
-	mRailTracks.push_back().Setup(ent);
+	if (mRailTracks.capacity() < MAX_TRACKS)
+	{
+		mRailTracks.reserve(MAX_TRACKS);
+	}
+	assert(mRailTracks.size() < MAX_TRACKS);
+	if (mRailTracks.size() < MAX_TRACKS)
+	{
+		mRailTracks.emplace_back().Setup(ent);
+	}
 	G_FreeEntity(ent);
 	mRailSystemActive = true;
 }
@@ -307,17 +320,17 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	void		Setup(gentity_t* ent)
 	{
-		mName		= ent->targetname;
-		mNameTrack	= ent->target;
-		mMins		= ent->mins;
-		mMaxs		= ent->maxs;
+		mName		= ent->targetname ? ent->targetname : "";
+		mNameTrack	= ent->target ? ent->target : "";
+		mMins		= RailVec3(ent->mins);
+		mMaxs		= RailVec3(ent->maxs);
 		mStartTime	= ent->delay + level.time;
 	}
 
-	hstring		mName;
-	hstring		mNameTrack;
-	CVec3		mMins;
-	CVec3		mMaxs;
+	std::string	mName;
+	std::string	mNameTrack;
+	Vec3		mMins{};
+	Vec3		mMaxs{};
 	int64_t	mStartTime;
 
 public:
@@ -334,7 +347,7 @@ public:
 		mMaxCol		= 0;
 
 //		int		dummy;
-		for (int i=0; i<mRailTracks.size(); i++)
+		for (size_t i=0; i<mRailTracks.size(); i++)
 		{
 			if (mRailTracks[i].mName==mNameTrack)
 			{
@@ -345,15 +358,6 @@ public:
 				mMinCol = (int)((mMins[mTrack->mWAxis] - mTrack->mMins[mTrack->mWAxis])/mTrack->mGridCellSize);
 				mMaxCol = (int)((mMaxs[mTrack->mWAxis] - mTrack->mMins[mTrack->mWAxis] - (mTrack->mGridCellSize/2.0f))/mTrack->mGridCellSize);
 
-				//if (mTrack->mNegative)
-				//{
-				//	mMinCol = (mTrack->mCols - mMinCol - 1);
-				//	mMaxCol = (mTrack->mCols - mMaxCol - 1);
-				//}
-
-
-//				mTrack->mCells.get_cell_coords(mMins[mTrack->mWAxis], 0, mMinCol, dummy);
-//				mTrack->mCells.get_cell_coords((mMaxs[mTrack->mWAxis]-10.0f), 0, mMaxCol, dummy);
 				break;
 			}
 		}
@@ -364,7 +368,8 @@ public:
 	int			mMinCol;
 	int			mMaxCol;
 };
-ratl::vector_vs<CRailLane, MAX_LANES>		mRailLanes;
+// Reserved to MAX_LANES before push_back so pointers into elements stay stable.
+static std::vector<CRailLane>				mRailLanes;
 
 ////////////////////////////////////////////////////////////////////////////////////////
 /*QUAKED rail_lane (0 .5 .8) ? x x x x x x x x
@@ -379,7 +384,15 @@ void SP_rail_lane(gentity_t *ent)
 	int delayMs = 0;
 	G_SpawnInt("delay", "0", &delayMs);
 	ent->delay = DF3_MsToUs( delayMs );
-	mRailLanes.push_back().Setup(ent);
+	if (mRailLanes.capacity() < MAX_LANES)
+	{
+		mRailLanes.reserve(MAX_LANES);
+	}
+	assert(mRailLanes.size() < MAX_LANES);
+	if (mRailLanes.size() < MAX_LANES)
+	{
+		mRailLanes.emplace_back().Setup(ent);
+	}
 	G_FreeEntity(ent);
 }
 
@@ -401,8 +414,8 @@ public:
 		mEnt					= ent;
 		mCenter					= (ent->spawnflags&1);
 		mSoundPlayed			= false;
-		mOriginOffset			= ent->mins;
-		mOriginOffset			+= ent->maxs;
+		mOriginOffset			= RailVec3(ent->mins);
+		mOriginOffset			+= RailVec3(ent->maxs);
 		mOriginOffset			*= 0.5f;
 		mOriginOffset[2]		= 0;//((ent->maxs[2] - ent->mins[2]) * 0.5);
 
@@ -426,7 +439,7 @@ public:
 	}
 	gentity_t*	mEnt;
 	bool		mCenter;
-	CVec3		mOriginOffset;
+	Vec3		mOriginOffset{};
 	bool		mSoundPlayed;
 
 
@@ -451,8 +464,8 @@ public:
 		mCols	= 0;
 		mRows	= 0;
 
-		hstring	target = mEnt->target;
-		for (int track=0; track<mRailTracks.size(); track++)
+		std::string	target = mEnt->target ? mEnt->target : "";
+		for (size_t track=0; track<mRailTracks.size(); track++)
 		{
 			if (mRailTracks[track].mName==target)
 			{
@@ -462,7 +475,7 @@ public:
 		}
 		if (mTrack==nullptr)
 		{
-			for (int lane=0; lane<mRailLanes.size(); lane++)
+			for (size_t lane=0; lane<mRailLanes.size(); lane++)
 			{
 				if (mRailLanes[lane].mName==target)
 				{
@@ -504,7 +517,8 @@ public:
 	int			mCols;
 	int			mRows;
 };
-ratl::vector_vs<CRailMover, MAX_MOVERS>		mRailMovers;
+// Reserved to MAX_MOVERS before push_back so CRailTrack::mMovers pointers stay stable.
+static std::vector<CRailMover>				mRailMovers;
 
 ////////////////////////////////////////////////////////////////////////////////////////
 /*QUAKED rail_mover (0 .5 .8) ? CENTER x x x x x x x
@@ -520,15 +534,23 @@ CENTER       Will force this mover to attempt to center in the track or lane
 void SP_rail_mover(gentity_t *ent)
 {
 	gi.SetBrushModel(ent, ent->model);
-	mRailMovers.push_back().Setup(ent);
+	if (mRailMovers.capacity() < MAX_MOVERS)
+	{
+		mRailMovers.reserve(MAX_MOVERS);
+	}
+	assert(mRailMovers.size() < MAX_MOVERS);
+	if (mRailMovers.size() < MAX_MOVERS)
+	{
+		mRailMovers.emplace_back().Setup(ent);
+	}
 }
 
 
-ratl::vector_vs<int, 20>				mWooshSml;	// Small Building
-ratl::vector_vs<int, 20>				mWooshMed;	// Medium Building
-ratl::vector_vs<int, 10>				mWooshLar;	// Large Building
-ratl::vector_vs<int, 10>				mWooshSup;	// Track Support
-ratl::vector_vs<int, 3>					mWooshTun;	// Tunnel
+static std::vector<int>						mWooshSml;	// Small Building
+static std::vector<int>						mWooshMed;	// Medium Building
+static std::vector<int>						mWooshLar;	// Large Building
+static std::vector<int>						mWooshSup;	// Track Support
+static std::vector<int>						mWooshTun;	// Tunnel
 
 
 
@@ -555,12 +577,12 @@ void	Rail_Reset()
 ////////////////////////////////////////////////////////////////////////////////////////
 void	Rail_Initialize()
 {
-	for (int lane=0; lane<mRailLanes.size(); lane++)
+	for (size_t lane=0; lane<mRailLanes.size(); lane++)
 	{
 		mRailLanes[lane].Initialize();
 	}
 
-	for (int mover=0; mover<mRailMovers.size(); mover++)
+	for (size_t mover=0; mover<mRailMovers.size(); mover++)
 	{
 		mRailMovers[mover].Initialize();
 	}
@@ -609,7 +631,7 @@ void	Rail_Update()
 {
 	if (mRailSystemActive)// && false)
 	{
-		for (int track=0; track<mRailTracks.size(); track++)
+		for (size_t track=0; track<mRailTracks.size(); track++)
 		{
 			if (level.time>mRailTracks[track].mNextUpdateTime && !mRailTracks[track].mMovers.empty())
 			{
@@ -630,7 +652,7 @@ void	Rail_Update()
 
 			// Iterate Over All The Movers
 			//-----------------------------
- 			for (int moverIndex=0; moverIndex<mRailMovers.size(); moverIndex++)
+ 			for (size_t moverIndex=0; moverIndex<mRailMovers.size(); moverIndex++)
 			{
  				CRailMover&	mover = mRailMovers[moverIndex];
 
@@ -638,7 +660,7 @@ void	Rail_Update()
 				//--------------------------------------------------------
    			 	if (mover.Active() && !mover.mSoundPlayed)
 				{
- 					VectorAdd(mover.mEnt->currentOrigin, mover.mOriginOffset.v, moverOrigin);
+ 					VectorAdd(mover.mEnt->currentOrigin, mover.mOriginOffset.data(), moverOrigin);
  					VectorSubtract(moverOrigin, player->currentOrigin, playerToMover);
 					playerToMover[2]		= 0.0f;
  					playerToMoverDistance	= VectorNormalize(playerToMover);
@@ -648,7 +670,7 @@ void	Rail_Update()
 					//---------------------
 					if ((( mover.mLane || !mover.mCenter) &&								// Not Center Track
 						 (playerToMoverDistance<WOOSH_ALL_RANGE) && 						//  And Close Enough
-						 (DotProduct(playerToMover, mover.mTrack->mDirection.v)>-0.45f))	//  And On The Side
+						 (DotProduct(playerToMover, mover.mTrack->mDirection.data())>-0.45f))	//  And On The Side
 						||																	//OR
 						((!mover.mLane &&  mover.mCenter) &&								// Is Center Track
 						  (playerToMoverDistance<WOOSH_SUPPORT_RANGE ||						//  And Close Enough for Support
@@ -669,14 +691,14 @@ void	Rail_Update()
 							//-------------------------------------------
 							if (mover.mRows>10)
 							{
-								wooshSound = mWooshTun[Q_irand(0, mWooshTun.size()-1)];
+								wooshSound = mWooshTun[Q_irand(0, static_cast<int>(mWooshTun.size())-1)];
 							}
 
 							// Otherwise It Is A Support
 							//---------------------------
 							else
 							{
-								wooshSound = mWooshSup[Q_irand(0, mWooshSup.size()-1)];
+								wooshSound = mWooshSup[Q_irand(0, static_cast<int>(mWooshSup.size())-1)];
 							}
 						}
 
@@ -696,21 +718,21 @@ void	Rail_Update()
 							//----------------
 							if (mover.mRows>4)
 							{
-								wooshSound = mWooshLar[Q_irand(0, mWooshLar.size()-1)];
+								wooshSound = mWooshLar[Q_irand(0, static_cast<int>(mWooshLar.size())-1)];
 							}
 
 							// Medium Building
 							//-----------------
 							else if (mover.mRows>2)
 							{
-								wooshSound = mWooshMed[Q_irand(0, mWooshMed.size()-1)];
+								wooshSound = mWooshMed[Q_irand(0, static_cast<int>(mWooshMed.size())-1)];
 							}
 
 							// Small Building
 							//----------------
 							else
 							{
-								wooshSound = mWooshSml[Q_irand(0, mWooshSml.size()-1)];
+								wooshSound = mWooshSml[Q_irand(0, static_cast<int>(mWooshSml.size())-1)];
 							}
 						}
 
@@ -736,8 +758,8 @@ void	Rail_Update()
 ////////////////////////////////////////////////////////////////////////////////////////
 void	Rail_LockCenterOfTrack(const char* trackName)
 {
-	hstring	name = trackName;
-	for (int track=0; track<mRailTracks.size(); track++)
+	std::string	name = trackName ? trackName : "";
+	for (size_t track=0; track<mRailTracks.size(); track++)
 	{
 		if (mRailTracks[track].mName==name)
 		{
@@ -753,8 +775,8 @@ void	Rail_LockCenterOfTrack(const char* trackName)
 ////////////////////////////////////////////////////////////////////////////////////////
 void	Rail_UnLockCenterOfTrack(const char* trackName)
 {
-	hstring	name = trackName;
-	for (int track=0; track<mRailTracks.size(); track++)
+	std::string	name = trackName ? trackName : "";
+	for (size_t track=0; track<mRailTracks.size(); track++)
 	{
 		if (mRailTracks[track].mName==name)
 		{
@@ -785,7 +807,7 @@ void	CRailTrack::Update()
 	{
 		// Randomly Select A Mover And Test To See If It Is Active
 		//---------------------------------------------------------
-		CRailMover*	mover = mMovers[Q_irand(0, mMovers.size()-1)];
+		CRailMover*	mover = mMovers[Q_irand(0, static_cast<int>(mMovers.size())-1)];
 		if (mover->Active())
 		{
 			continue;
@@ -855,9 +877,10 @@ void	CRailTrack::Update()
 		{
 			// Randomly Pick A Column, Then Remove It From The Vector
 			//--------------------------------------------------------
-			testColIndex = Q_irand(0, mTestCols.size()-1);
+			testColIndex = Q_irand(0, static_cast<int>(mTestCols.size())-1);
 			atCol = mTestCols[testColIndex];
-			mTestCols.erase_swap(testColIndex);
+			mTestCols[testColIndex] = mTestCols.back();
+			mTestCols.pop_back();
 
 			if (TestMoverInCells(mover, atCol))
 			{
@@ -867,7 +890,7 @@ void	CRailTrack::Update()
 
 				// Now Transport The Actual Mover Entity Into Position, Link It & Send It Off
 				//----------------------------------------------------------------------------
-				CVec3	StartPos(mGridBottomLeftCorner);
+				Vec3	StartPos = mGridBottomLeftCorner;
 				StartPos[mWAxis] += ((atCol * mGridCellSize) + ((mover->mCols/2.0f) * mGridCellSize));
 				StartPos[mHAxis] += (((mover->mRows/2.0f) * mGridCellSize) * ((mNegative)?(1):(-1)));
 				StartPos[2] = 0;
@@ -885,12 +908,12 @@ void	CRailTrack::Update()
 				}
 
 				StartPos -= mover->mOriginOffset;
-				G_SetOrigin(mover->mEnt, StartPos.v);
+				G_SetOrigin(mover->mEnt, StartPos.data());
 
 				// Start It Moving
 				//-----------------
-				VectorCopy(StartPos.v, mover->mEnt->s.pos.trBase);
-				VectorCopy(mVelocity.v, mover->mEnt->s.pos.trDelta);
+				VectorCopy(StartPos.data(), mover->mEnt->s.pos.trBase);
+				VectorCopy(mVelocity.data(), mover->mEnt->s.pos.trDelta);
 				mover->mEnt->s.pos.trTime		= level.time;
 				mover->mEnt->s.pos.trDuration	= DF3_MsToUs( mTravelTimeMilliseconds ) + (mNextUpdateDelay*mover->mRows);
 				mover->mEnt->s.pos.trType		= TR_LINEAR_STOP;
@@ -923,7 +946,7 @@ void	CRailTrack::Update()
 	}
 	for (int col=0; col<mCols; col++)
 	{
-		mCells.get(col, EraseRow) = 0;
+		CellAt(col, EraseRow) = nullptr;
 	}
 }
 
@@ -944,7 +967,7 @@ void	CRailTrack::RandomizeTestCols(int startCol, int stopCol)
 		swapB = Q_irand(0, numCols-1);
 		if (swapA!=swapB)
 		{
-			mTestCols.swap(swapA, swapB);
+			std::swap(mTestCols[swapA], mTestCols[swapB]);
 		}
 	}
 }
@@ -958,7 +981,7 @@ bool	CRailTrack::TestMoverInCells(CRailMover* mover, int atCol)
 	//{
 		for (int moverCol=0; (moverCol<mover->mCols); moverCol++)
 		{
-			if (mCells.get(atCol+moverCol, mRow/*+moverRow*/)!=0)
+			if (CellAt(atCol+moverCol, mRow/*+moverRow*/)!=nullptr)
 			{
 				return false;
 			}
@@ -982,8 +1005,8 @@ void	CRailTrack::InsertMoverInCells(CRailMover* mover, int atCol)
 			{
 				row -= mRows;
 			}
-			assert(mCells.get(col, row)==0);
-			mCells.get(col, row) = mover;
+			assert(CellAt(col, row)==nullptr);
+			CellAt(col, row) = mover;
 		}
 	}
 }

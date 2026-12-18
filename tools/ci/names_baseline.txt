@@ -4,11 +4,6 @@
 # Raven's names - the open question of REPO-LAYOUT section 3. Not renamed until
 # the owner decides: the name is the key for comparing with the original.
 src/core/MiniHeap.h
-src/core/ravl/CBounds.cpp
-src/core/ravl/CBounds.h
-src/core/ravl/CMatrix.h
-src/core/ravl/CVec.cpp
-src/core/ravl/CVec.h
 src/game/common/cgame/FX_ATSTMain.cpp
 src/game/common/cgame/FX_Blaster.cpp
 src/game/common/cgame/FX_Bowcaster.cpp

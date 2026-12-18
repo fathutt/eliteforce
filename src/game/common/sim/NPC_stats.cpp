@@ -31,15 +31,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_vehicles.h"
 #include "cgame/cg_local.h"
 
+#include "core/anim_model_dir.h"
+
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
-#if !defined(RUFL_HSTRING_INC)
-	#include "core/rufl/hstring.h"
-#endif
-	#include "core/ratl/string_vs.h"
-	#include "core/rufl/hstring.h"
-	#include "core/ratl/vector_vs.h"
 
 extern void WP_RemoveSaber( gentity_t *ent, int saberNum );
 extern qboolean NPCsPrecached;
@@ -49,14 +46,14 @@ extern stringID_table_t WPTable[];
 
 #define		MAX_MODELS_PER_LEVEL	60
 
-hstring		modelsAlreadyDone[MAX_MODELS_PER_LEVEL];
+std::string	modelsAlreadyDone[MAX_MODELS_PER_LEVEL];
 static char	s_npcPrecacheLastSaid[MAX_QPATH] = { 0 };
 
 void NPC_ResetStatsState( void )
 {
 	for ( int i = 0; i < MAX_MODELS_PER_LEVEL; i++ )
 	{
-		modelsAlreadyDone[i] = hstring();
+		modelsAlreadyDone[i].clear();
 	}
 	s_npcPrecacheLastSaid[0] = '\0';
 }
@@ -886,8 +883,7 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 
 	if (modelSpecific)
 	{
-		hstring		modelName(eventsDirectory);
-		modelIndex = modelName.handle();
+		modelIndex = DF3_AnimEventModelId(eventsDirectory);
 	}
 
 
@@ -1236,8 +1232,8 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName)
 
 		// Quick Search To See If We've Already Loaded This Model
 		//--------------------------------------------------------
-		int			curModel=0;
-		hstring		curModelName(modelDir);
+		int				curModel=0;
+		std::string		curModelName(modelDir);
 		while (curModel<MAX_MODELS_PER_LEVEL && !modelsAlreadyDone[curModel].empty())
 		{
 			if (modelsAlreadyDone[curModel]==curModelName)
@@ -3614,15 +3610,26 @@ Ghoul2 Insert Start
 
 					// Iterate Over All Possible Skins
 					//---------------------------------
-					ratl::vector_vs<hstring, 15>	skinarray;
-					ratl::string_vs<256>			skins(g_vehicleInfo[iVehIndex].skin);
-					for (ratl::string_vs<256>::tokenizer i = skins.begin("|"); i!=skins.end(); i++)
+					std::vector<std::string>	skinarray;
+					std::string_view			remaining(g_vehicleInfo[iVehIndex].skin);
+					while (!remaining.empty())
 					{
-						if (NPC->soundSet && NPC->soundSet[0] && Q_stricmp(*i, NPC->soundSet)==0)
+						size_t sep = remaining.find('|');
+						std::string_view token = (sep == std::string_view::npos) ? remaining : remaining.substr(0, sep);
+						if (!token.empty())
 						{
-							forceSkin = true;
+							std::string skinName(token);
+							if (NPC->soundSet && NPC->soundSet[0] && Q_stricmp(skinName.c_str(), NPC->soundSet)==0)
+							{
+								forceSkin = true;
+							}
+							skinarray.push_back(std::move(skinName));
 						}
-						skinarray.push_back(*i);
+						if (sep == std::string_view::npos)
+						{
+							break;
+						}
+						remaining.remove_prefix(sep + 1);
 					}
 
 					// Soundset Is The Designer Set Way To Supply A Skin
@@ -3634,13 +3641,13 @@ Ghoul2 Insert Start
 
 					// Otherwise Choose A Random Skin
 					//--------------------------------
-					else
+					else if (!skinarray.empty())
 					{
 						if (NPC->soundSet && NPC->soundSet[0])
 						{
 							gi.Printf(S_COLOR_RED"WARNING: Unable to use skin (%s)", NPC->soundSet);
 						}
-						Q_strncpyz( customSkin, *skinarray[Q_irand(0, skinarray.size()-1)], sizeof(customSkin));
+						Q_strncpyz( customSkin, skinarray[Q_irand(0, static_cast<int>(skinarray.size())-1)].c_str(), sizeof(customSkin));
 					}
 					if (NPC->soundSet && gi.bIsFromZone(NPC->soundSet, TAG_G_ALLOC)) {
 						gi.Free(NPC->soundSet);

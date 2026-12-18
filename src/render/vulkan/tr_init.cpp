@@ -1914,8 +1914,6 @@ void RE_HunkClearBegin( void )
 
 void RE_HunkClear( void )
 {
-	extern void KillTheShaderHashTable( void );
-
 	// The images do not die with the hunk.
 	const image_pool_t images = tr.images;
 
@@ -1923,13 +1921,8 @@ void RE_HunkClear( void )
 
 	tr.images = images;
 
-	// Four more point into the hunk from outside tr, so the wipe cannot reach
-	// them either and each has to be told separately: the shader hash table,
-	// the shader text, the index into that text, and the back end's own data
-	// block. Two of the first three were crashes on real hardware, in that
-	// order - clearing one only moved the fault along to the next.
+	// Clear renderer-side tables that point into the hunk outside tr.
 	R_InitShaders( qtrue );
-	KillTheShaderHashTable();
 	R_DfoClearForHunk();
 	RE_ClearDecals();
 	RE_ClearWaterRipples();

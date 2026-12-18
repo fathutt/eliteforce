@@ -33,10 +33,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_dfw.h"
 #include "tr_weather_roof.h"
 #include "vk_fx.h"
+#include "core/vec3.h"
 
-#include "core/ravl/CVec.h"
-#include "core/ratl/vector_vs.h"
-#include "core/ratl/bits_vs.h"
+#include <cstddef>
 #include <vector>
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -58,10 +57,23 @@ float		mMillisecondsElapsed = 0;
 float		mSecondsElapsed = 0;
 bool		mFrozen = false;
 
-CVec3		mGlobalWindVelocity;
-CVec3		mGlobalWindDirection;
+Vec3		mGlobalWindVelocity{};
+Vec3		mGlobalWindDirection{};
 float		mGlobalWindSpeed;
 int			mParticlesRendered;
+
+namespace
+{
+inline Vec3 WEVec3( float s )
+{
+	return Vec3{ s, s, s };
+}
+
+inline Vec3 WEVec3( const float *v )
+{
+	return Vec3{ v[0], v[1], v[2] };
+}
+} // namespace
 
 
 
@@ -93,105 +105,32 @@ inline float	FloatRand(void)
 	return Q_flrand( 0.0f, 1.0f );
 }
 
-inline	void	SnapFloatToGrid(float& f, int GridSize)
-{
-	f = (int)(f);
-
-	bool	fNeg		= (f<0);
-	if (fNeg)
-	{
-		f *= -1;		// Temporarly make it positive
-	}
-
-	int		Offset		= ((int)(f) % (int)(GridSize));
-	int		OffsetAbs	= abs(Offset);
-	if (OffsetAbs>(GridSize/2))
-	{
-		Offset = (GridSize - OffsetAbs) * -1;
-	}
-
-	f -= Offset;
-
-	if (fNeg)
-	{
-		f *= -1;		// Put It Back To Negative
-	}
-
-	f = (int)(f);
-
-	assert(((int)(f)%(int)(GridSize)) == 0);
-}
-
-inline	void	SnapVectorToGrid(CVec3& Vec, int GridSize)
-{
-	SnapFloatToGrid(Vec[0], GridSize);
-	SnapFloatToGrid(Vec[1], GridSize);
-	SnapFloatToGrid(Vec[2], GridSize);
-}
-
-
-
-
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Range Structures
 ////////////////////////////////////////////////////////////////////////////////////////
 struct	SVecRange
 {
-	CVec3	mMins;
-	CVec3	mMaxs;
+	Vec3	mMins{};
+	Vec3	mMaxs{};
 
 	inline void	Clear()
 	{
-		mMins.Clear();
-		mMaxs.Clear();
+		mMins = Vec3{ 0.0f, 0.0f, 0.0f };
+		mMaxs = Vec3{ 0.0f, 0.0f, 0.0f };
 	}
 
-	inline void Pick(CVec3& V)
+	inline void Pick(Vec3& V)
 	{
 		V[0] = WE_flrand(mMins[0], mMaxs[0]);
 		V[1] = WE_flrand(mMins[1], mMaxs[1]);
 		V[2] = WE_flrand(mMins[2], mMaxs[2]);
 	}
-	inline void Wrap(CVec3& V, SVecRange &spawnRange)
+
+	inline bool In(const float *V) const
 	{
-		if (V[0]<mMins[0])
-		{
-			const float d = mMins[0]-V[0];
-			V[0] = mMaxs[0]-fmod(d, mMaxs[0]-mMins[0]);
-		}
-		if (V[0]>mMaxs[0])
-		{
-			const float d = V[0]-mMaxs[0];
-			V[0] = mMins[0]+fmod(d, mMaxs[0]-mMins[0]);
-		}
-
-		if (V[1]<mMins[1])
-		{
-			const float d = mMins[1]-V[1];
-			V[1] = mMaxs[1]-fmod(d, mMaxs[1]-mMins[1]);
-		}
-		if (V[1]>mMaxs[1])
-		{
-			const float d = V[1]-mMaxs[1];
-			V[1] = mMins[1]+fmod(d, mMaxs[1]-mMins[1]);
-		}
-
-		if (V[2]<mMins[2])
-		{
-			const float d = mMins[2]-V[2];
-			V[2] = mMaxs[2]-fmod(d, mMaxs[2]-mMins[2]);
-		}
-		if (V[2]>mMaxs[2])
-		{
-			const float d = V[2]-mMaxs[2];
-			V[2] = mMins[2]+fmod(d, mMaxs[2]-mMins[2]);
-		}
-	}
-
-	inline bool In(const CVec3& V)
-	{
-		return (V>mMins && V<mMaxs);
+		return (V[0] > mMins[0] && V[1] > mMins[1] && V[2] > mMins[2] &&
+				V[0] < mMaxs[0] && V[1] < mMaxs[1] && V[2] < mMaxs[2]);
 	}
 };
 
@@ -240,35 +179,6 @@ struct	SIntRange
 
 
 ////////////////////////////////////////////////////////////////////////////////////////
-// The Particle Class
-////////////////////////////////////////////////////////////////////////////////////////
-class	CWeatherParticle
-{
-public:
-	enum
-	{
-		FLAG_RENDER = 0,
-
-		FLAG_FADEIN,
-		FLAG_FADEOUT,
-		FLAG_RESPAWN,
-
-		FLAG_MAX
-	};
-	using TFlags = ratl::bits_vs<FLAG_MAX>;
-
-	float	mAlpha;
-	TFlags	mFlags;
-	CVec3	mPosition;
-	CVec3	mVelocity;
-	float	mMass;			// A higher number will more greatly resist force and result in greater gravity
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////////////
 // The Wind
 ////////////////////////////////////////////////////////////////////////////////////////
 class	CWindZone
@@ -282,8 +192,8 @@ public:
 	float		mMaxDeltaVelocityPerUpdate;
 	float		mChanceOfDeadTime;
 
-	CVec3		mCurrentVelocity;
-	CVec3		mTargetVelocity;
+	Vec3		mCurrentVelocity{};
+	Vec3		mTargetVelocity{};
 	int			mTargetVelocityTimeRemaining;
 
 
@@ -296,9 +206,9 @@ public:
 		mRBounds.Clear();
 		mGlobal						= true;
 
-		mRVelocity.mMins			= -1500.0f;
+		mRVelocity.mMins			= WEVec3(-1500.0f);
 		mRVelocity.mMins[2]			= -10.0f;
-		mRVelocity.mMaxs			= 1500.0f;
+		mRVelocity.mMaxs			= WEVec3(1500.0f);
 		mRVelocity.mMaxs[2]			= 10.0f;
 
 		mMaxDeltaVelocityPerUpdate	= 10.0f;
@@ -310,8 +220,8 @@ public:
 		mRDeadTime.mMin				= 1000;
 		mRDeadTime.mMax				= 3000;
 
-		mCurrentVelocity.Clear();
-		mTargetVelocity.Clear();
+		mCurrentVelocity			= Vec3{ 0.0f, 0.0f, 0.0f };
+		mTargetVelocity				= Vec3{ 0.0f, 0.0f, 0.0f };
 		mTargetVelocityTimeRemaining = 0;
 	}
 
@@ -325,7 +235,7 @@ public:
 			if (FloatRand()<mChanceOfDeadTime)
 			{
 				mRDeadTime.Pick(mTargetVelocityTimeRemaining);
-				mTargetVelocity.Clear();
+				mTargetVelocity = Vec3{ 0.0f, 0.0f, 0.0f };
 			}
 			else
 			{
@@ -337,8 +247,8 @@ public:
 		{
 			mTargetVelocityTimeRemaining--;
 
-			CVec3	DeltaVelocity(mTargetVelocity - mCurrentVelocity);
-			float	DeltaVelocityLen = VectorNormalize(DeltaVelocity.v);
+			Vec3	DeltaVelocity = mTargetVelocity - mCurrentVelocity;
+			float	DeltaVelocityLen = VectorNormalize(DeltaVelocity.data());
 			if (DeltaVelocityLen > mMaxDeltaVelocityPerUpdate)
 			{
 				DeltaVelocityLen = mMaxDeltaVelocityPerUpdate;
@@ -348,24 +258,21 @@ public:
 		}
 	}
 };
-ratl::vector_vs<CWindZone, MAX_WIND_ZONES>		mWindZones;
-// The subset with bounds: wind that applies at a place rather than
-// everywhere. Pointers into mWindZones, which is fixed storage, so they
-// stay put. Single-player's weather is asked about a point and answers per
-// zone; this is the list that makes that answer possible.
-ratl::vector_vs<CWindZone*, MAX_WIND_ZONES>		mLocalWindZones;
+static std::vector<CWindZone>	mWindZones;
+// The subset with bounds: indices into mWindZones, immune to vector reallocation.
+static std::vector<size_t>		mLocalWindZones;
 
 // Wind where the caller is standing, not wind in general.
 bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
 {
-	VectorCopy(mGlobalWindDirection.v, windVector);
-	if (atpoint && mLocalWindZones.size())
+	VectorCopy(mGlobalWindDirection.data(), windVector);
+	if (atpoint && !mLocalWindZones.empty())
 	{
-		for (int curLocalWindZone=0; curLocalWindZone<mLocalWindZones.size(); curLocalWindZone++)
+		for (size_t idx : mLocalWindZones)
 		{
-			if (mLocalWindZones[curLocalWindZone]->mRBounds.In(atpoint))
+			if (idx < mWindZones.size() && mWindZones[idx].mRBounds.In(atpoint))
 			{
-				VectorAdd(windVector, mLocalWindZones[curLocalWindZone]->mCurrentVelocity.v, windVector);
+				VectorAdd(windVector, mWindZones[idx].mCurrentVelocity.data(), windVector);
 			}
 		}
 		VectorNormalize(windVector);
@@ -376,13 +283,13 @@ bool R_GetWindVector(vec3_t windVector, vec3_t atpoint)
 bool R_GetWindSpeed(float &windSpeed, vec3_t atpoint)
 {
 	windSpeed = mGlobalWindSpeed;
-	if (atpoint && mLocalWindZones.size())
+	if (atpoint && !mLocalWindZones.empty())
 	{
-		for (int curLocalWindZone=0; curLocalWindZone<mLocalWindZones.size(); curLocalWindZone++)
+		for (size_t idx : mLocalWindZones)
 		{
-			if (mLocalWindZones[curLocalWindZone]->mRBounds.In(atpoint))
+			if (idx < mWindZones.size() && mWindZones[idx].mRBounds.In(atpoint))
 			{
-				windSpeed += VectorLength(mLocalWindZones[curLocalWindZone]->mCurrentVelocity.v);
+				windSpeed += VectorLength(mWindZones[idx].mCurrentVelocity.data());
 			}
 		}
 	}
@@ -409,21 +316,21 @@ public:
 
 	// Where the map's own global fog colour is kept while a script has
 	// temporarily replaced it.
-	CVec3			mFogColor;
+	Vec3			mFogColor{};
 	int				mFogColorInt;
 	bool			mFogColorTempActive;
 
 private:
-	bool						mCacheInit;
+	bool							mCacheInit;
 	df3::weather::RoofDepthSampler	mRoofSampler;
-	ratl::vector_vs<SVecRange, MAX_WEATHER_ZONES>	mWeatherZones;
+	std::vector<SVecRange>			mWeatherZones;
 
 public:
 	void Reset()
 	{
 		mOutsideShake = false;
 		mOutsidePain = 0.0f;
-		mFogColor.Clear();
+		mFogColor = Vec3{ 0.0f, 0.0f, 0.0f };
 		mFogColorInt = 0;
 		mFogColorTempActive = false;
 		mCacheInit = false;
@@ -452,11 +359,11 @@ public:
 
 	void AddWeatherZone(vec3_t mins, vec3_t maxs)
 	{
-		if (!mWeatherZones.full())
+		if (mWeatherZones.size() < MAX_WEATHER_ZONES)
 		{
-			SVecRange &wz = mWeatherZones.push_back();
-			wz.mMins = mins;
-			wz.mMaxs = maxs;
+			SVecRange &wz = mWeatherZones.emplace_back();
+			wz.mMins = WEVec3(mins);
+			wz.mMaxs = WEVec3(maxs);
 		}
 	}
 
@@ -470,7 +377,7 @@ public:
 		mCacheInit = true;
 	}
 
-	inline bool PointOutside(const CVec3& pos)
+	inline bool PointOutside(const float *pos)
 	{
 		if (!mCacheInit && tr.world)
 		{
@@ -480,11 +387,11 @@ public:
 		{
 			return false;
 		}
-		if (mWeatherZones.size() > 0)
+		if (!mWeatherZones.empty())
 		{
-			for (int zone = 0; zone < mWeatherZones.size(); ++zone)
+			for (const SVecRange &zone : mWeatherZones)
 			{
-				if (mWeatherZones[zone].In(pos))
+				if (zone.In(pos))
 				{
 					return true;
 				}
@@ -540,7 +447,7 @@ public:
 	SVecRange	mSpawnRange;
 
 	float		mGravity;
-	CVec4		mColor;
+	vec4_t		mColor;
 	int			mVertexCount;
 
 	float		mWidth;
@@ -597,11 +504,11 @@ public:
 
 		mSpawnPlaneDistance	= 500;
 		mSpawnPlaneSize		= 500;
-		mSpawnRange.mMins	= -(mSpawnPlaneDistance*1.25f);
-		mSpawnRange.mMaxs	=  (mSpawnPlaneDistance*1.25f);
+		mSpawnRange.mMins	= WEVec3(-(mSpawnPlaneDistance*1.25f));
+		mSpawnRange.mMaxs	= WEVec3( (mSpawnPlaneDistance*1.25f));
 
 		mGravity			= 300.0f;
-		mColor				= 1.0f;
+		Vector4Set(mColor, 1.0f, 1.0f, 1.0f, 1.0f);
 		mVertexCount		= 4;
 		mWidth				= 1.0f;
 		mHeight				= 1.0f;
@@ -700,7 +607,7 @@ public:
 			mSecondsElapsed,
 			backEnd.viewParms.ori.origin,
 			backEnd.viewParms.ori.axis[0],
-			mGlobalWindVelocity.v,
+			mGlobalWindVelocity.data(),
 			localZones,
 			localZoneCount,
 			roof,
@@ -719,7 +626,7 @@ public:
 		}
 	}
 };
-ratl::vector_vs<CWeatherParticleCloud, MAX_PARTICLE_CLOUDS>	mParticleClouds;
+static std::vector<CWeatherParticleCloud>	mParticleClouds;
 
 
 
@@ -732,9 +639,9 @@ ratl::vector_vs<CWeatherParticleCloud, MAX_PARTICLE_CLOUDS>	mParticleClouds;
 // is seeded once, in Com_Init, from com_randomSeed. DET-01.
 void R_InitWorldEffects(void)
 {
-	for (int i=0; i<mParticleClouds.size(); i++)
+	for (auto &cloud : mParticleClouds)
 	{
-		mParticleClouds[i].Reset();
+		cloud.Reset();
 	}
 	mParticleClouds.clear();
 	mWindZones.clear();
@@ -803,40 +710,40 @@ void RB_RenderWorldEffects(void)
 	//----------------------------------------
 	if (!mFrozen)
 	{
-		mGlobalWindVelocity.Clear();
-		for (int wz=0; wz<mWindZones.size(); wz++)
+		mGlobalWindVelocity = Vec3{ 0.0f, 0.0f, 0.0f };
+		for (auto &wz : mWindZones)
 		{
-			mWindZones[wz].Update();
-			if (mWindZones[wz].mGlobal)
+			wz.Update();
+			if (wz.mGlobal)
 			{
-				mGlobalWindVelocity += mWindZones[wz].mCurrentVelocity;
+				mGlobalWindVelocity += wz.mCurrentVelocity;
 			}
 		}
 		mGlobalWindDirection	= mGlobalWindVelocity;
-		mGlobalWindSpeed		= VectorNormalize(mGlobalWindDirection.v);
+		mGlobalWindSpeed		= VectorNormalize(mGlobalWindDirection.data());
 	}
 
 	df3::weather::LocalWindZone localZones[MAX_WIND_ZONES];
 	uint32_t localZoneCount = 0;
-	for (int lz = 0; lz < mLocalWindZones.size() && localZoneCount < MAX_WIND_ZONES; ++lz)
+	for (size_t idx : mLocalWindZones)
 	{
-		const CWindZone *z = mLocalWindZones[lz];
-		if (!z)
+		if (localZoneCount >= MAX_WIND_ZONES || idx >= mWindZones.size())
 		{
 			continue;
 		}
+		const CWindZone &z = mWindZones[idx];
 		df3::weather::LocalWindZone &dst = localZones[localZoneCount++];
-		VectorCopy(z->mRBounds.mMins.v, dst.mins);
-		VectorCopy(z->mRBounds.mMaxs.v, dst.maxs);
-		VectorCopy(z->mCurrentVelocity.v, dst.velocity);
+		VectorCopy(z.mRBounds.mMins.data(), dst.mins);
+		VectorCopy(z.mRBounds.mMaxs.data(), dst.maxs);
+		VectorCopy(z.mCurrentVelocity.data(), dst.velocity);
 	}
 
 	// Update & 1-Draw Instanced Render For All Particle Clouds
 	//----------------------------------------------------------
 	mParticlesRendered = 0;
-	for (int i=0; i<mParticleClouds.size(); i++)
+	for (auto &cloud : mParticleClouds)
 	{
-		mParticleClouds[i].UpdateAndRender(localZones, localZoneCount, mOutside.RoofSampler());
+		cloud.UpdateAndRender(localZones, localZoneCount, mOutside.RoofSampler());
 	}
 
 	Com_Memcpy(vk_world.modelview_transform, tmp, 64);
@@ -914,9 +821,9 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	{
 		int alive = 0;
 
-		for (int p = 0; p < mParticleClouds.size(); p++)
+		for (const auto &cloud : mParticleClouds)
 		{
-			alive += mParticleClouds[p].mParticleCount;
+			alive += cloud.mParticleCount;
 		}
 
 		CL_RefPrintf( PRINT_ALL, "weather: %d cloud(s), %d particle(s) alive, "
@@ -930,9 +837,9 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//----------------------------------------------------
 	else if (Q_stricmp(token, "clear") == 0)
 	{
-		for (int p=0; p<mParticleClouds.size(); p++)
+		for (auto &cloud : mParticleClouds)
 		{
-			mParticleClouds[p].Reset();
+			cloud.Reset();
 		}
 		mParticleClouds.clear();
 		mWindZones.clear();
@@ -963,11 +870,11 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//------------
 	else if (Q_stricmp(token, "wind") == 0)
 	{
-		if (mWindZones.full())
+		if (mWindZones.size() >= MAX_WIND_ZONES)
 		{
 			return;
 		}
-		CWindZone& nWind = mWindZones.push_back();
+		CWindZone& nWind = mWindZones.emplace_back();
 		nWind.Initialize();
 	}
 
@@ -975,16 +882,15 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//---------------
 	else if (Q_stricmp(token, "constantwind") == 0)
 	{
-		if (mWindZones.full())
+		if (mWindZones.size() >= MAX_WIND_ZONES)
 		{
 			return;
 		}
-		CWindZone& nWind = mWindZones.push_back();
+		CWindZone& nWind = mWindZones.emplace_back();
 		nWind.Initialize();
-		if (!WE_ParseVector(&command, 3, nWind.mCurrentVelocity.v))
+		if (!WE_ParseVector(&command, 3, nWind.mCurrentVelocity.data()))
 		{
-			nWind.mCurrentVelocity.Clear();
-			nWind.mCurrentVelocity[1] = 800.0f;
+			nWind.mCurrentVelocity = Vec3{ 0.0f, 800.0f, 0.0f };
 		}
 		nWind.mTargetVelocityTimeRemaining = -1;
 	}
@@ -993,15 +899,15 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//--------------
 	else if (Q_stricmp(token, "gustingwind") == 0)
 	{
-		if (mWindZones.full())
+		if (mWindZones.size() >= MAX_WIND_ZONES)
 		{
 			return;
 		}
-		CWindZone& nWind = mWindZones.push_back();
+		CWindZone& nWind = mWindZones.emplace_back();
 		nWind.Initialize();
-		nWind.mRVelocity.mMins				= -3000.0f;
+		nWind.mRVelocity.mMins				= WEVec3(-3000.0f);
 		nWind.mRVelocity.mMins[2]			= -100.0f;
-		nWind.mRVelocity.mMaxs				=  3000.0f;
+		nWind.mRVelocity.mMaxs				= WEVec3( 3000.0f);
 		nWind.mRVelocity.mMaxs[2]			=  100.0f;
 
 		nWind.mMaxDeltaVelocityPerUpdate	=  10.0f;
@@ -1043,7 +949,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			"gusting %d outside %d, %d local zone(s) of %d\n",
 			at[0], at[1], at[2], speed, dir[0], dir[1], dir[2],
 			(int)R_GetWindGusting( at ), (int)R_IsOutside( at ),
-			mLocalWindZones.size(), mWindZones.size() );
+			(int)mLocalWindZones.size(), (int)mWindZones.size() );
 	}
 
 	// Local Wind Zone
@@ -1055,17 +961,17 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	// R_GetWindVector and friends are given mean anything.
 	else if (Q_stricmp(token, "windzone") == 0)
 	{
-		if (mWindZones.full())
+		if (mWindZones.size() >= MAX_WIND_ZONES)
 		{
 			return;
 		}
-		CWindZone& nWind = mWindZones.push_back();
+		CWindZone& nWind = mWindZones.emplace_back();
 		nWind.Initialize();
 
 		nWind.mGlobal = false;
 
 		// Read Mins
-		if (!WE_ParseVector(&command, 3, nWind.mRBounds.mMins.v))
+		if (!WE_ParseVector(&command, 3, nWind.mRBounds.mMins.data()))
 		{
 			CL_RefPrintf( PRINT_WARNING, "windzone: could not read the mins vector\n" );
 			mWindZones.pop_back();
@@ -1073,7 +979,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		}
 
 		// Read Maxs
-		if (!WE_ParseVector(&command, 3, nWind.mRBounds.mMaxs.v))
+		if (!WE_ParseVector(&command, 3, nWind.mRBounds.mMaxs.data()))
 		{
 			CL_RefPrintf( PRINT_WARNING, "windzone: could not read the maxs vector\n" );
 			mWindZones.pop_back();
@@ -1081,25 +987,24 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		}
 
 		// Read Velocity
-		if (!WE_ParseVector(&command, 3, nWind.mCurrentVelocity.v))
+		if (!WE_ParseVector(&command, 3, nWind.mCurrentVelocity.data()))
 		{
-			nWind.mCurrentVelocity.Clear();
-			nWind.mCurrentVelocity[1] = 800.0f;
+			nWind.mCurrentVelocity = Vec3{ 0.0f, 800.0f, 0.0f };
 		}
 		nWind.mTargetVelocityTimeRemaining = -1;
 
-		mLocalWindZones.push_back(&nWind);
+		mLocalWindZones.push_back(mWindZones.size() - 1);
 	}
 
 	// Create A Rain Storm
 	//---------------------
 	else if (Q_stricmp(token, "lightrain") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(2048, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 1.2f;
@@ -1107,7 +1012,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		nCloud.mFilterMode	= 1;
 		nCloud.mBlendMode	= 1;
 		nCloud.mFade		= 100.0f;
-		nCloud.mColor		= 0.5f;
+		Vector4Set(nCloud.mColor, 0.5f, 0.5f, 0.5f, 0.5f);
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
 	}
@@ -1116,11 +1021,11 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//---------------------
 	else if (Q_stricmp(token, "rain") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 1.2f;
@@ -1128,7 +1033,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		nCloud.mFilterMode	= 1;
 		nCloud.mBlendMode	= 1;
 		nCloud.mFade		= 100.0f;
-		nCloud.mColor		= 0.5f;
+		Vector4Set(nCloud.mColor, 0.5f, 0.5f, 0.5f, 0.5f);
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
 	}
@@ -1137,11 +1042,11 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//---------------------
 	else if (Q_stricmp(token, "acidrain") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 2.0f;
@@ -1165,11 +1070,11 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//---------------------
 	else if (Q_stricmp(token, "heavyrain") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(8192, "gfx/world/rain.jpg", 3);
 		nCloud.mHeight		= 80.0f;
 		nCloud.mWidth		= 1.2f;
@@ -1177,7 +1082,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		nCloud.mFilterMode	= 1;
 		nCloud.mBlendMode	= 1;
 		nCloud.mFade		= 15.0f;
-		nCloud.mColor		= 0.5f;
+		Vector4Set(nCloud.mColor, 0.5f, 0.5f, 0.5f, 0.5f);
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
 	}
@@ -1186,15 +1091,15 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//---------------------
 	else if (Q_stricmp(token, "snow") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(4096, "gfx/effects/snowflake1.bmp");
 		nCloud.mBlendMode			= 1;
 		nCloud.mRotationChangeNext	= 0;
-		nCloud.mColor		= 0.75f;
+		Vector4Set(nCloud.mColor, 0.75f, 0.75f, 0.75f, 0.75f);
 		nCloud.mWaterParticles = true;
 	}
 
@@ -1203,21 +1108,21 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	else if (Q_stricmp(token, "spacedust") == 0)
 	{
 		int count;
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
 		token = COM_ParseExt(&command, qfalse);
 		count = atoi(token);
 
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(count, "gfx/effects/snowpuff1.tga");
 		nCloud.mHeight		= 1.2f;
 		nCloud.mWidth		= 1.2f;
 		nCloud.mGravity		= 0.0f;
 		nCloud.mBlendMode			= 1;
 		nCloud.mRotationChangeNext	= 0;
-		nCloud.mColor		= 0.75f;
+		Vector4Set(nCloud.mColor, 0.75f, 0.75f, 0.75f, 0.75f);
 		nCloud.mWaterParticles = true;
 		nCloud.mMass.mMax	= 30.0f;
 		nCloud.mMass.mMin	= 10.0f;
@@ -1233,11 +1138,11 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//---------------------
 	else if (Q_stricmp(token, "sand") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(400, "gfx/effects/alpha_smoke2b.tga");
 
 		nCloud.mGravity		= 0;
@@ -1260,17 +1165,17 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//------------------------------
 	else if (Q_stricmp(token, "fog") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(60, "gfx/effects/alpha_smoke2b.tga");
 		nCloud.mBlendMode	= 1;
 		nCloud.mGravity		= 0;
  		nCloud.mWidth		= 70;
 		nCloud.mHeight		= 70;
-		nCloud.mColor		= 0.2f;
+		Vector4Set(nCloud.mColor, 0.2f, 0.2f, 0.2f, 0.2f);
 		nCloud.mFade		= 5.0f;
 		nCloud.mMass.mMax	= 30.0f;
 		nCloud.mMass.mMin	= 10.0f;
@@ -1284,23 +1189,23 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//-----------------------------------
 	else if (Q_stricmp(token, "heavyrainfog") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
  		nCloud.Initialize(70, "gfx/effects/alpha_smoke2b.tga");
 		nCloud.mBlendMode	= 1;
 		nCloud.mGravity		= 0;
  		nCloud.mWidth		= 100;
 		nCloud.mHeight		= 100;
-		nCloud.mColor		= 0.3f;
+		Vector4Set(nCloud.mColor, 0.3f, 0.3f, 0.3f, 0.3f);
 		nCloud.mFade		= 1.0f;
 		nCloud.mMass.mMax	= 10.0f;
 		nCloud.mMass.mMin	= 5.0f;
 
-		nCloud.mSpawnRange.mMins	= -(nCloud.mSpawnPlaneDistance*1.25f);
-		nCloud.mSpawnRange.mMaxs	=  (nCloud.mSpawnPlaneDistance*1.25f);
+		nCloud.mSpawnRange.mMins	= WEVec3(-(nCloud.mSpawnPlaneDistance*1.25f));
+		nCloud.mSpawnRange.mMaxs	= WEVec3( (nCloud.mSpawnPlaneDistance*1.25f));
 		nCloud.mSpawnRange.mMins[2]	= -150;
 		nCloud.mSpawnRange.mMaxs[2]	=  150;
 
@@ -1311,11 +1216,11 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 	//------------------------------
 	else if (Q_stricmp(token, "light_fog") == 0)
 	{
-		if (mParticleClouds.full())
+		if (mParticleClouds.size() >= MAX_PARTICLE_CLOUDS)
 		{
 			return;
 		}
-		CWeatherParticleCloud& nCloud = mParticleClouds.push_back();
+		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
 		nCloud.Initialize(40, "gfx/effects/alpha_smoke2b.tga");
 		nCloud.mBlendMode	= 1;
 		nCloud.mGravity		= 0;
@@ -1390,11 +1295,11 @@ float R_GetChanceOfSaberFizz()
 {
  	float	chance = 0.0f;
 	int		numWater = 0;
-	for (int i=0; i<mParticleClouds.size(); i++)
+	for (const auto &cloud : mParticleClouds)
 	{
-		if (mParticleClouds[i].mWaterParticles)
+		if (cloud.mWaterParticles)
 		{
-			chance += (mParticleClouds[i].mGravity/20000.0f);
+			chance += (cloud.mGravity/20000.0f);
 			numWater ++;
 		}
 	}
@@ -1436,7 +1341,7 @@ bool R_SetTempGlobalFogColor( vec3_t color )
 	{
 		if ( !mOutside.mFogColorTempActive )
 		{
-			mOutside.mFogColor = tr.world->fogs[tr.world->globalFog].parms.color;
+			mOutside.mFogColor = WEVec3(tr.world->fogs[tr.world->globalFog].parms.color);
 			mOutside.mFogColorInt = tr.world->fogs[tr.world->globalFog].colorInt;
 			mOutside.mFogColorTempActive = true;
 		}

@@ -23,10 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/b_local.h"
 #include "sim/g_game_hooks.h"
 
-#if !defined(RAVL_VEC_INC)
-#include "core/ravl/CVec.h"
-#endif
-#include "core/ratl/vector_vs.h"
+#include <vector>
 
 #define MAX_PACKS			10
 
@@ -37,7 +34,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern qboolean G_PlayerSpawned( void );
 
-ratl::vector_vs<gentity_t*, MAX_PACKS>	mPacks;
+static std::vector<gentity_t *> mPacks;
+
+static void AnimalEraseSwap( std::vector<gentity_t *> &v, size_t idx )
+{
+	v[idx] = v.back();
+	v.pop_back();
+}
 
 void AI_ResetAnimalState( void )
 {
@@ -56,7 +59,7 @@ gentity_t* NPC_AnimalUpdateLeader(void)
 	float		closestDist = 0;
 	int			myLeaderNum = 0;
 
-	for (int i=0; i<mPacks.size(); i++)
+	for (size_t i=0; i<mPacks.size(); i++)
 	{
 		// Dump Dead Leaders
 		//-------------------
@@ -67,7 +70,7 @@ gentity_t* NPC_AnimalUpdateLeader(void)
 				NPC->client->leader = nullptr;
 			}
 
-			mPacks.erase_swap(i);
+			AnimalEraseSwap(mPacks, i);
 
 			if (i>=mPacks.size())
 			{
@@ -80,7 +83,7 @@ gentity_t* NPC_AnimalUpdateLeader(void)
 		//------------------
 		if (mPacks[i]==NPC)
 		{
-			myLeaderNum = i;
+			myLeaderNum = static_cast<int>(i);
 			continue;
 		}
 
@@ -100,7 +103,7 @@ gentity_t* NPC_AnimalUpdateLeader(void)
 		//------------------------
 		if (NPC->client->leader==NPC)
 		{
-			mPacks.erase_swap(myLeaderNum);		// Erase Myself From The Leader List
+			AnimalEraseSwap(mPacks, static_cast<size_t>(myLeaderNum));		// Erase Myself From The Leader List
 		}
 
 		// Join The Pack!
@@ -144,7 +147,7 @@ gentity_t* NPC_AnimalUpdateLeader(void)
 
 	// If We Couldn't Find A Leader, Then Become One
 	//-----------------------------------------------
-	else if (!mPacks.full())
+	else if (mPacks.size() < MAX_PACKS)
 	{
 		NPC->client->leader = NPC;
 		mPacks.push_back(NPC);
@@ -167,40 +170,12 @@ void NPC_BSAnimal_Default( void )
 		return;
 	}
 
-	// Update Some Positions
-	//-----------------------
-	CVec3	CurrentLocation(NPC->currentOrigin);
-
-
 	// Update The Leader
 	//-------------------
 	gentity_t*	leader = NPC_AnimalUpdateLeader();
 
-
-	// Select Closest Threat Location
-	//--------------------------------
-	CVec3	ThreatLocation(0,0,0);
-	qboolean PlayerSpawned = G_PlayerSpawned();
-	if ( PlayerSpawned )
-	{//player is actually in the level now
-		ThreatLocation = player->currentOrigin;
-	}
-	int	alertEvent = NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_MINOR, qfalse);
-	if ( alertEvent >= 0 )
-	{
-		alertEvent_t *event = &level.alertEvents[alertEvent];
-		if (event->owner!=NPC  &&  Distance(event->position, CurrentLocation.v)<event->radius)
-		{
-			ThreatLocation = event->position;
-		}
-	}
-
-
-
-//	float	DistToThreat	= CurrentLocation.Dist(ThreatLocation);
-//	float	DistFromHome	= CurrentLocation.Dist(mHome);
-
-
+	// Poll alert events for side effects on alert tracking.
+	(void)NPC_CheckAlertEvents(qtrue, qtrue, -1, qfalse, AEL_MINOR, qfalse);
 
 	bool	EvadeThreat		= (level.time<NPCInfo->investigateSoundDebounceTime);
 	bool	CharmedDocile	= (level.time<NPCInfo->confusionTime);

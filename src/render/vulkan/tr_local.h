@@ -2818,8 +2818,6 @@ Ghoul2 Insert Start
 void			Multiply_3x4Matrix( mdxaBone_t *out, mdxaBone_t *in2, mdxaBone_t *in );
 void R_BindAnimatedImage(const textureBundle_t *bundle);
 
-qboolean ShaderHashTableExists(void);
-
 // Vulkan
 void		RB_AddDrawItem( Pass *pass, const DrawItem& drawItem );
 void		RB_AddDrawItemUniformBinding( DrawItem &item, const trRefEntity_t *refEntity );

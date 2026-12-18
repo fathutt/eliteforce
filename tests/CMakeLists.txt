@@ -49,8 +49,6 @@ set(DF3_UNIT_TEST_TARGETS "")
 # Helper: register a standalone C++ unit test target and its CTest entry.
 # Modes:
 #   ASAN       -O1 -g -UNDEBUG -Wall -Wextra -Werror + ASan/UBSan
-#   ASAN_RATL  ASAN + -Wno-unused-parameter -Wno-reorder (for Raven RATL headers)
-#   ASAN_NDEBUG -O1 -g -DNDEBUG -Wall -Wextra -Werror -Wno-unused-parameter -Wno-reorder + ASan/UBSan
 #   ASAN_NOWERROR -O1 -g -UNDEBUG -Wall -Wextra + ASan/UBSan
 #   ASAN_O2    -O2 -UNDEBUG -Wall -Werror + ASan/UBSan
 #   TSAN       -O1 -g -UNDEBUG -Wall -Wextra -Werror + TSan
@@ -72,10 +70,6 @@ function(df3_add_cxx_test name mode)
 	if(NOT MSVC)
 		if(mode STREQUAL "ASAN")
 			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra -Werror)
-		elseif(mode STREQUAL "ASAN_RATL")
-			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra -Werror -Wno-unused-parameter -Wno-reorder)
-		elseif(mode STREQUAL "ASAN_NDEBUG")
-			target_compile_options(${name} PRIVATE -O1 -g -DNDEBUG -Wall -Wextra -Werror -Wno-unused-parameter -Wno-reorder)
 		elseif(mode STREQUAL "ASAN_NOWERROR")
 			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra)
 		elseif(mode STREQUAL "ASAN_O2")
@@ -92,8 +86,7 @@ function(df3_add_cxx_test name mode)
 			message(FATAL_ERROR "df3_add_cxx_test: unknown mode '${mode}'")
 		endif()
 
-		if(_df3_can_asan AND (mode STREQUAL "ASAN" OR mode STREQUAL "ASAN_RATL"
-		   OR mode STREQUAL "ASAN_NDEBUG" OR mode STREQUAL "ASAN_NOWERROR"
+		if(_df3_can_asan AND (mode STREQUAL "ASAN" OR mode STREQUAL "ASAN_NOWERROR"
 		   OR mode STREQUAL "ASAN_O2"))
 			target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 			target_link_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
@@ -108,11 +101,7 @@ function(df3_add_cxx_test name mode)
 			target_link_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
 		endif()
 	else()
-		if(mode STREQUAL "ASAN_NDEBUG")
-			target_compile_definitions(${name} PRIVATE NDEBUG)
-		else()
-			target_compile_options(${name} PRIVATE /UNDEBUG)
-		endif()
+		target_compile_options(${name} PRIVATE /UNDEBUG)
 	endif()
 
 	if(ARG_INCLUDES)
@@ -157,12 +146,6 @@ endif()
 # All standalone C++ unit tests (previously compiled serially in local.sh)
 # ---------------------------------------------------------------------------
 df3_add_cxx_test(sky_projection_test     OPT          SOURCES sky_projection_test.cpp)
-df3_add_cxx_test(ratl_containers_test    ASAN_RATL    CXX_STD 20 SOURCES ratl_containers_test.cpp)
-df3_add_cxx_test(ratl_bounds_test        ASAN_NDEBUG  CXX_STD 20 SOURCES ratl_bounds_test.cpp)
-df3_add_cxx_test(hstring_handle_test     ASAN_RATL    CXX_STD 20 SOURCES hstring_handle_test.cpp)
-df3_add_cxx_test(handle_pool_bounds_test ASAN_RATL    CXX_STD 20 SOURCES handle_pool_bounds_test.cpp)
-df3_add_cxx_test(grid_bounds_test        ASAN_RATL    CXX_STD 20 SOURCES grid_bounds_test.cpp)
-df3_add_cxx_test(map_duplicate_slot_test ASAN_NDEBUG  CXX_STD 20 SOURCES map_duplicate_slot_test.cpp)
 df3_add_cxx_test(sun_shadow_test         OPT          SOURCES sun_shadow_test.cpp)
 df3_add_cxx_test(cluster_test            ASAN_O2      SOURCES cluster_test.cpp)
 
