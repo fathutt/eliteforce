@@ -11,10 +11,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifndef DF3_RENDER_VULKAN_TR_DECAL_POOL_H
 #define DF3_RENDER_VULKAN_TR_DECAL_POOL_H
 
-// MIG-02: Renderer-side ring pool for up to 2048 projected world mesh decals.
-// Replaces the legacy 256-mark CPU polygon list in cg_marks.cpp and stays
-// independent of DEFAULT_MAX_POLYS (600). Pure C++ with zero Vulkan/engine
-// dependencies so it is unit-tested directly under ASan/UBSan.
+// MIG-02 / FX-21: Renderer-side ring pools for projected world mesh decals.
+// Supports both persistent level-lifetime marks (durationMs == kPersistentDecalDuration,
+// evicted only FIFO at capacity) and short-lived transient overlays (saber glow, footsteps)
+// in separate pools so short-lived overlays never pin slots behind persistent marks.
 
 #include <algorithm>
 #include <cstdint>
@@ -24,9 +24,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 namespace df3::decals
 {
 
-constexpr uint32_t kMaxRenderDecals = 2048;
-constexpr uint32_t kMaxDecalVerts = 65536;
-constexpr uint32_t kMaxDecalIndices = 131072;
+constexpr int32_t  kPersistentDecalDuration = -1;
+constexpr uint32_t kMaxRenderDecals         = 4096;
+constexpr uint32_t kMaxDecalVerts           = 131072;
+constexpr uint32_t kMaxDecalIndices         = 262144;
+constexpr uint32_t kMaxTransientDecals      = 512;
+constexpr uint32_t kMaxTransientVerts       = 16384;
+constexpr uint32_t kMaxTransientIndices     = 32768;
 
 struct DecalVert
 {
@@ -62,10 +66,15 @@ struct DecalSlot
 class DecalPool
 {
 public:
-	DecalPool()
-		: m_slots(kMaxRenderDecals)
-		, m_verts(kMaxDecalVerts)
-		, m_indices(kMaxDecalIndices)
+	explicit DecalPool(uint32_t maxSlots = kMaxRenderDecals,
+					   uint32_t maxVerts = kMaxDecalVerts,
+					   uint32_t maxIndices = kMaxDecalIndices)
+		: m_maxSlots(maxSlots > 0u ? maxSlots : 1u)
+		, m_maxVerts(maxVerts > 0u ? maxVerts : 3u)
+		, m_maxIndices(maxIndices > 0u ? maxIndices : 3u)
+		, m_slots(m_maxSlots)
+		, m_verts(m_maxVerts)
+		, m_indices(m_maxIndices)
 	{
 	}
 
@@ -99,21 +108,21 @@ public:
 					  const uint32_t* indices,
 					  uint32_t numIndices)
 	{
-		if (!verts || !indices || numVerts < 3 || numIndices < 3 || meta.durationMs <= 0)
+		if (!verts || !indices || numVerts < 3 || numIndices < 3 || meta.durationMs == 0)
 			return UINT32_MAX;
-		if (numVerts > kMaxDecalVerts || numIndices > kMaxDecalIndices)
+		if (numVerts > m_maxVerts || numIndices > m_maxIndices)
 			return UINT32_MAX;
 
 		// Evict oldest FIFO slots until slot, vertex, and index headroom exist.
 		for (;;)
 		{
-			const uint32_t vertGap = (m_vertHead + numVerts > kMaxDecalVerts) ? (kMaxDecalVerts - m_vertHead) : 0u;
-			const uint32_t idxGap = (m_idxHead + numIndices > kMaxDecalIndices) ? (kMaxDecalIndices - m_idxHead) : 0u;
+			const uint32_t vertGap = (m_vertHead + numVerts > m_maxVerts) ? (m_maxVerts - m_vertHead) : 0u;
+			const uint32_t idxGap = (m_idxHead + numIndices > m_maxIndices) ? (m_maxIndices - m_idxHead) : 0u;
 			const uint32_t vertNeed = vertGap + numVerts;
 			const uint32_t idxNeed = idxGap + numIndices;
 
-			const bool needEvict = (m_count >= kMaxRenderDecals) || (m_vertUsed + vertNeed > kMaxDecalVerts) ||
-								   (m_idxUsed + idxNeed > kMaxDecalIndices);
+			const bool needEvict = (m_count >= m_maxSlots) || (m_vertUsed + vertNeed > m_maxVerts) ||
+								   (m_idxUsed + idxNeed > m_maxIndices);
 			if (!needEvict)
 			{
 				const uint32_t vertStart = (vertGap > 0u) ? 0u : m_vertHead;
@@ -134,11 +143,11 @@ public:
 				s.active = true;
 				s.expired = false;
 
-				m_head = (m_head + 1u) % kMaxRenderDecals;
+				m_head = (m_head + 1u) % m_maxSlots;
 				++m_count;
-				m_vertHead = (vertStart + numVerts) % kMaxDecalVerts;
+				m_vertHead = (vertStart + numVerts) % m_maxVerts;
 				m_vertUsed += vertNeed;
-				m_idxHead = (idxStart + numIndices) % kMaxDecalIndices;
+				m_idxHead = (idxStart + numIndices) % m_maxIndices;
 				m_idxUsed += idxNeed;
 				return slotIdx;
 			}
@@ -151,11 +160,13 @@ public:
 
 	// Marks expired decals (handling out-of-order short lifetimes such as saber
 	// glow overlays) and reclaims all contiguous expired slots at the FIFO tail.
+	// Persistent decals (durationMs < 0) never expire by age; they are evicted only
+	// FIFO at pool capacity or on backward time jump across map/save reloads.
 	void Expire(int32_t nowMs)
 	{
 		for (uint32_t i = 0; i < m_count; ++i)
 		{
-			DecalSlot& s = m_slots[(m_tail + i) % kMaxRenderDecals];
+			DecalSlot& s = m_slots[(m_tail + i) % m_maxSlots];
 			if (!s.active || s.expired)
 				continue;
 			// Handle time jumping backwards across map/save reloads cleanly.
@@ -164,6 +175,8 @@ public:
 				s.expired = true;
 				continue;
 			}
+			if (s.meta.durationMs < 0)
+				continue;
 			const int32_t age = nowMs - s.meta.spawnTimeMs;
 			if (age >= s.meta.durationMs)
 				s.expired = true;
@@ -177,8 +190,13 @@ public:
 	// Returns false if the decal is inactive or expired.
 	static bool ComputeModulate(const DecalSlot& s, int32_t nowMs, uint8_t outRgba[4])
 	{
-		if (!s.active || s.expired || s.meta.durationMs <= 0)
+		if (!s.active || s.expired || s.meta.durationMs == 0)
 			return false;
+		if (s.meta.durationMs < 0)
+		{
+			std::memcpy(outRgba, s.meta.baseColor, 4);
+			return true;
+		}
 		const int32_t age = std::max<int32_t>(0, nowMs - s.meta.spawnTimeMs);
 		if (age >= s.meta.durationMs)
 			return false;
@@ -202,13 +220,14 @@ public:
 		return true;
 	}
 
+	uint32_t Capacity() const { return m_maxSlots; }
 	uint32_t ActiveCount() const { return m_count; }
 	uint32_t LiveCount() const
 	{
 		uint32_t n = 0;
 		for (uint32_t i = 0; i < m_count; ++i)
 		{
-			const DecalSlot& s = m_slots[(m_tail + i) % kMaxRenderDecals];
+			const DecalSlot& s = m_slots[(m_tail + i) % m_maxSlots];
 			if (s.active && !s.expired)
 				++n;
 		}
@@ -236,7 +255,7 @@ private:
 		s.numIndices = 0;
 		s.vertConsumed = 0;
 		s.indexConsumed = 0;
-		m_tail = (m_tail + 1u) % kMaxRenderDecals;
+		m_tail = (m_tail + 1u) % m_maxSlots;
 		--m_count;
 		if (m_count == 0)
 		{
@@ -247,6 +266,9 @@ private:
 		}
 	}
 
+	uint32_t m_maxSlots = kMaxRenderDecals;
+	uint32_t m_maxVerts = kMaxDecalVerts;
+	uint32_t m_maxIndices = kMaxDecalIndices;
 	std::vector<DecalSlot> m_slots;
 	std::vector<DecalVert> m_verts;
 	std::vector<uint32_t> m_indices;

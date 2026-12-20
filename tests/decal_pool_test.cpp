@@ -127,8 +127,8 @@ void TestArenaWrapAroundPressure()
 	for (uint32_t i = 0; i < 600; ++i)
 		bigI[i] = i % 200;
 
-	// Push 500 x 200 = 100,000 verts (> 65536 arena) to force arena wraparound eviction.
-	for (uint32_t k = 0; k < 500; ++k)
+	// Push 800 x 200 = 160,000 verts (> 131,072 arena) to force arena wraparound eviction.
+	for (uint32_t k = 0; k < 800; ++k)
 	{
 		df3::decals::DecalMeta m;
 		m.shaderHandle = (int32_t)(k + 1);
@@ -139,7 +139,60 @@ void TestArenaWrapAroundPressure()
 	}
 	Check(pool.VertUsed() <= df3::decals::kMaxDecalVerts, "vertex arena never overflows");
 	Check(pool.IndexUsed() <= df3::decals::kMaxDecalIndices, "index arena never overflows");
-	Check(pool.ActiveCount() > 150 && pool.ActiveCount() < 500, "arena eviction kept newest subset");
+	Check(pool.ActiveCount() > 300 && pool.ActiveCount() < 800, "arena eviction kept newest subset");
+}
+
+void TestPersistentDecalsAndTransientPool()
+{
+	df3::decals::DecalPool persistent(
+		df3::decals::kMaxRenderDecals,
+		df3::decals::kMaxDecalVerts,
+		df3::decals::kMaxDecalIndices);
+	df3::decals::DecalPool transient(
+		df3::decals::kMaxTransientDecals,
+		df3::decals::kMaxTransientVerts,
+		df3::decals::kMaxTransientIndices);
+
+	df3::decals::DecalVert v[4];
+	uint32_t idx[6];
+	MakeQuad(v, idx, 0.0f);
+
+	df3::decals::DecalMeta burn;
+	burn.shaderHandle = 7;
+	burn.spawnTimeMs = 1000;
+	burn.durationMs = df3::decals::kPersistentDecalDuration;
+	burn.fadeMs = 0;
+	burn.baseColor[0] = 255; burn.baseColor[1] = 240; burn.baseColor[2] = 220; burn.baseColor[3] = 255;
+
+	df3::decals::DecalMeta glow;
+	glow.shaderHandle = 8;
+	glow.spawnTimeMs = 1000;
+	glow.durationMs = 2200;
+	glow.fadeMs = 1800;
+	glow.alphaFade = false;
+
+	const uint32_t sBurn = persistent.Allocate(burn, v, 4, idx, 6);
+	const uint32_t sGlow = transient.Allocate(glow, v, 4, idx, 6);
+	Check(sBurn != UINT32_MAX && sGlow != UINT32_MAX, "persistent and transient pools allocate independently");
+
+	// Even 10 hours later (36,000,000 ms), persistent burn stays alive at full color,
+	// while transient glow expired and reclaimed cleanly at t=4000ms.
+	transient.Expire(4000);
+	Check(transient.ActiveCount() == 0, "transient saber glow reclaimed immediately on expiry");
+
+	persistent.Expire(36000000);
+	Check(persistent.ActiveCount() == 1 && persistent.LiveCount() == 1, "persistent scar never expires by age");
+	uint8_t rgba[4] = {};
+	Check(df3::decals::DecalPool::ComputeModulate(persistent.Slot(sBurn), 36000000, rgba), "persistent scar still renders");
+	Check(rgba[0] == 255 && rgba[1] == 240 && rgba[2] == 220 && rgba[3] == 255, "persistent scar keeps full color");
+
+	// Backward time jump (level reload) still clears persistent marks safely.
+	persistent.Expire(0);
+	// spawnTimeMs=1000, nowMs+1000=1000 is not < 1000; test a real reload jump (spawn=50000 -> now=100).
+	burn.spawnTimeMs = 50000;
+	persistent.Allocate(burn, v, 4, idx, 6);
+	persistent.Expire(100);
+	Check(persistent.LiveCount() == 1, "backward reload jump expires future-timestamped scar safely");
 }
 
 } // namespace
@@ -149,6 +202,7 @@ int main()
 	TestCapacityAndFifoEviction();
 	TestFadeAndOutOfOrderExpiry();
 	TestArenaWrapAroundPressure();
+	TestPersistentDecalsAndTransientPool();
 	if (gFailures == 0)
 	{
 		std::printf("decal_pool_test: all checks passed\n");

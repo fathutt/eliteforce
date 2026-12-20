@@ -3730,8 +3730,10 @@ static void _PlayerFootStep( const vec3_t origin,
 		projNormal[1]=0.0f;
 		projNormal[2]=1.0f;
 	}
-	CG_ImpactMark( footMarkShader, trace.endpos,projNormal,
-		orientation, 1,1,1, 1.0f, qfalse, radius, qfalse );
+	// FX-21: Footsteps stay transient (20s lifetime, 3s fade -> 512-slot transient pool)
+	// so snow/mud tracks never crowd out persistent saber scars and blaster marks.
+	CG_ImpactMarkTimed( footMarkShader, trace.endpos, projNormal,
+		orientation, 1, 1, 1, 1.0f, qtrue, radius, 20000, 3000 );
 }
 
 extern vmCvar_t	cg_footsteps;
@@ -5758,7 +5760,8 @@ static void CG_CreateSaberMarks( vec3_t start, vec3_t end, vec3_t normal )
 	const float uvU = 0.05f + Q_flrand( 0.0f, 1.0f ) * 0.03f;
 	const float uvV = 0.15f + Q_flrand( 0.0f, 1.0f ) * 0.05f;
 
-	// MIG-02: Submit burn + short-lived glow straight to the renderer decal ring pool.
+	// MIG-02 / FX-21: Submit level-persistent burn scar to the 4096-slot persistent pool,
+	// and short-lived cooling glow to the 512-slot transient pool so glow reclaims cleanly.
 	refDecal_t burn;
 	memset( &burn, 0, sizeof( burn ) );
 	burn.hShader = cgs.media.rivetMarkShader;
@@ -5769,8 +5772,8 @@ static void CG_CreateSaberMarks( vec3_t start, vec3_t end, vec3_t normal )
 	burn.rgba[0] = burn.rgba[1] = burn.rgba[2] = burn.rgba[3] = 1.0f;
 	burn.alphaFade = qtrue;
 	burn.spawnTimeMs = nowMs;
-	burn.durationMs = 10000;
-	burn.fadeMs = 1000;
+	burn.durationMs = cg_persistentMarks.integer ? -1 : 10000;
+	burn.fadeMs = cg_persistentMarks.integer ? 0 : 1000;
 	burn.ageOffsetMs = 0;
 	burn.useSegment = qtrue;
 	burn.uvScale[0] = uvU;
@@ -5780,7 +5783,9 @@ static void CG_CreateSaberMarks( vec3_t start, vec3_t end, vec3_t normal )
 	refDecal_t glow = burn;
 	glow.hShader = cgi_R_RegisterShader( "gfx/effects/saberDamageGlow" );
 	glow.alphaFade = qfalse;
-	glow.ageOffsetMs = 8500; // fades out over 1.5s while burn persists for 10s
+	glow.durationMs = 2200; // cools out over 2.2s in the transient pool while burn stays
+	glow.fadeMs = 1800;
+	glow.ageOffsetMs = 0;
 	glow.rgba[0] = ( 215.0f + Q_flrand( 0.0f, 1.0f ) * 40.0f ) / 255.0f;
 	glow.rgba[1] = ( 96.0f + Q_flrand( 0.0f, 1.0f ) * 32.0f ) / 255.0f;
 	glow.rgba[2] = ( Q_flrand( 0.0f, 1.0f ) * 15.0f ) / 255.0f;

@@ -305,7 +305,9 @@ int R_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projectio
 
 /*
 ===============================================================================
-MIG-02: Renderer-owned 2048-decal ring pool
+MIG-02 / FX-21: Renderer-owned split decal ring pools
+  - g_persistentDecals (4096): level-lifetime saber burns, blaster marks, blast scorches
+  - g_transientDecals  (512):  short-lived saber cooling glow & footsteps
 ===============================================================================
 */
 
@@ -317,10 +319,19 @@ struct srfDecal_t
 	surfaceType_t surfaceType; // SF_DECAL
 	uint32_t slotIndex;
 	byte rgba[4];
+	byte isTransient;
 };
 
-df3::decals::DecalPool g_decalPool;
-srfDecal_t g_decalSurfs[df3::decals::kMaxRenderDecals];
+df3::decals::DecalPool g_persistentDecals(
+	df3::decals::kMaxRenderDecals,
+	df3::decals::kMaxDecalVerts,
+	df3::decals::kMaxDecalIndices );
+df3::decals::DecalPool g_transientDecals(
+	df3::decals::kMaxTransientDecals,
+	df3::decals::kMaxTransientVerts,
+	df3::decals::kMaxTransientIndices );
+srfDecal_t g_persistentDecalSurfs[df3::decals::kMaxRenderDecals];
+srfDecal_t g_transientDecalSurfs[df3::decals::kMaxTransientDecals];
 
 int FindDecalFogIndex( const vec3_t bounds[2] )
 {
@@ -342,7 +353,8 @@ int FindDecalFogIndex( const vec3_t bounds[2] )
 
 void RE_ClearDecals( void )
 {
-	g_decalPool.Clear();
+	g_persistentDecals.Clear();
+	g_transientDecals.Clear();
 }
 
 void RE_AddDecal( const refDecal_t *d )
@@ -449,12 +461,14 @@ void RE_AddDecal( const refDecal_t *d )
 		return;
 	}
 
+	const bool isPersistent = ( d->durationMs < 0 );
 	df3::decals::DecalMeta meta;
 	meta.shaderHandle = d->hShader;
 	meta.fogIndex = FindDecalFogIndex( bounds );
 	meta.spawnTimeMs = ( d->spawnTimeMs > 0 ? d->spawnTimeMs : tr.refdef.time ) - d->ageOffsetMs;
-	meta.durationMs = ( d->durationMs > 0 ) ? d->durationMs : 10000;
-	meta.fadeMs = ( d->fadeMs >= 0 ) ? d->fadeMs : 1000;
+	meta.durationMs = isPersistent ? df3::decals::kPersistentDecalDuration
+		: ( ( d->durationMs > 0 ) ? d->durationMs : 10000 );
+	meta.fadeMs = isPersistent ? 0 : ( ( d->fadeMs >= 0 ) ? d->fadeMs : 1000 );
 	meta.alphaFade = ( d->alphaFade != qfalse );
 	for ( int c = 0; c < 4; ++c ) {
 		const float clamped = std::clamp( d->rgba[c], 0.0f, 1.0f );
@@ -463,25 +477,30 @@ void RE_AddDecal( const refDecal_t *d )
 	VectorCopy( bounds[0], meta.bounds[0] );
 	VectorCopy( bounds[1], meta.bounds[1] );
 
-	g_decalPool.Allocate( meta, verts, vertCount, indices, idxCount );
+	if ( isPersistent ) {
+		g_persistentDecals.Allocate( meta, verts, vertCount, indices, idxCount );
+	} else {
+		g_transientDecals.Allocate( meta, verts, vertCount, indices, idxCount );
+	}
 }
 
-void R_AddDecalSurfaces( const trRefdef_t *refdef )
+static void R_SubmitDecalPool(
+	df3::decals::DecalPool &pool,
+	srfDecal_t *surfs,
+	bool isTransient,
+	const trRefdef_t *refdef )
 {
-	if ( !refdef || ( refdef->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ) {
-		return;
-	}
-
-	g_decalPool.Expire( refdef->time );
-	const uint32_t activeCount = g_decalPool.ActiveCount();
+	pool.Expire( refdef->time );
+	const uint32_t activeCount = pool.ActiveCount();
 	if ( activeCount == 0u ) {
 		return;
 	}
 
-	const uint32_t tail = g_decalPool.Tail();
+	const uint32_t cap = pool.Capacity();
+	const uint32_t tail = pool.Tail();
 	for ( uint32_t i = 0; i < activeCount; ++i ) {
-		const uint32_t slotIdx = ( tail + i ) % df3::decals::kMaxRenderDecals;
-		const df3::decals::DecalSlot &slot = g_decalPool.Slot( slotIdx );
+		const uint32_t slotIdx = ( tail + i ) % cap;
+		const df3::decals::DecalSlot &slot = pool.Slot( slotIdx );
 		byte rgba[4];
 		if ( !df3::decals::DecalPool::ComputeModulate( slot, refdef->time, rgba ) ) {
 			continue;
@@ -494,22 +513,38 @@ void R_AddDecalSurfaces( const trRefdef_t *refdef )
 			continue;
 		}
 
-		srfDecal_t &surf = g_decalSurfs[slotIdx];
+		srfDecal_t &surf = surfs[slotIdx];
 		surf.surfaceType = SF_DECAL;
 		surf.slotIndex = slotIdx;
+		surf.isTransient = isTransient ? 1 : 0;
 		Com_Memcpy( surf.rgba, rgba, 4 );
 
 		R_AddDrawSurf( (surfaceType_t *)&surf, REFENTITYNUM_WORLD, sh, slot.meta.fogIndex, 0 );
 	}
 }
 
+void R_AddDecalSurfaces( const trRefdef_t *refdef )
+{
+	if ( !refdef || ( refdef->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ) {
+		return;
+	}
+
+	// Submit persistent burns/scars first so transient cooling glow renders on top.
+	R_SubmitDecalPool( g_persistentDecals, g_persistentDecalSurfs, false, refdef );
+	R_SubmitDecalPool( g_transientDecals, g_transientDecalSurfs, true, refdef );
+}
+
 void RB_SurfaceDecal( const void *surfPtr )
 {
 	const srfDecal_t *srf = (const srfDecal_t *)surfPtr;
-	if ( !srf || srf->slotIndex >= df3::decals::kMaxRenderDecals ) {
+	if ( !srf ) {
 		return;
 	}
-	const df3::decals::DecalSlot &slot = g_decalPool.Slot( srf->slotIndex );
+	const df3::decals::DecalPool &pool = srf->isTransient ? g_transientDecals : g_persistentDecals;
+	if ( srf->slotIndex >= pool.Capacity() ) {
+		return;
+	}
+	const df3::decals::DecalSlot &slot = pool.Slot( srf->slotIndex );
 	if ( !slot.active || slot.expired || slot.numVerts < 3u || slot.numIndices < 3u ) {
 		return;
 	}
@@ -528,8 +563,8 @@ void RB_SurfaceDecal( const void *surfPtr )
 	tess.surfType = SF_DECAL;
 #endif
 
-	const df3::decals::DecalVert *srcVerts = g_decalPool.Verts() + slot.firstVert;
-	const uint32_t *srcIdx = g_decalPool.Indices() + slot.firstIndex;
+	const df3::decals::DecalVert *srcVerts = pool.Verts() + slot.firstVert;
+	const uint32_t *srcIdx = pool.Indices() + slot.firstIndex;
 
 	const uint32_t baseVert = (uint32_t)tess.numVertexes;
 	byteAlias_t colorAlias;

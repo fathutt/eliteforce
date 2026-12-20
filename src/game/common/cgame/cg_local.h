@@ -602,6 +602,7 @@ extern	vmCvar_t		cg_errorDecay;
 extern	vmCvar_t		cg_noPlayerAnims;
 extern	vmCvar_t		cg_footsteps;
 extern	vmCvar_t		cg_addMarks;
+extern	vmCvar_t		cg_persistentMarks;
 extern	vmCvar_t		cg_g2Marks;
 extern	vmCvar_t		cg_drawGun;
 extern	vmCvar_t		cg_autoswitch;
@@ -852,6 +853,12 @@ void	CG_ImpactMark( qhandle_t markShader,
 				    float r, float g, float b, float a,
 					qboolean alphaFade,
 					float radius, qboolean temporary );
+void	CG_ImpactMarkTimed( qhandle_t markShader,
+					const vec3_t origin, const vec3_t dir,
+					float orientation,
+					float r, float g, float b, float a,
+					qboolean alphaFade,
+					float radius, int durationMs, int fadeMs );
 
 //
 // cg_localents.c

@@ -284,6 +284,7 @@ vmCvar_t	cg_debugSaber;
 vmCvar_t	cg_debugEvents;
 vmCvar_t	cg_errorDecay;
 vmCvar_t	cg_addMarks;
+vmCvar_t	cg_persistentMarks;
 vmCvar_t	cg_drawGun;
 vmCvar_t	cg_autoswitch;
 vmCvar_t	cg_simpleItems;
@@ -433,6 +434,8 @@ static cvarTable_t cvarTable[] = {
 	// NOTE : I also create this in UI_Init()
 	{ &cg_addMarks, "cg_marks", "1", CVAR_ARCHIVE,
 		"leave impact marks on surfaces" },
+	{ &cg_persistentMarks, "cg_persistentMarks", "1", CVAR_ARCHIVE,
+		"keep saber scars and weapon impact marks for the duration of the level" },
 	// NOTE : I also create these weapon sway cvars in UI_Init()
 	{ &cg_runpitch, "cg_runpitch", "0.002", CVAR_ARCHIVE},
 	{ &cg_runroll, "cg_runroll", "0.005", CVAR_ARCHIVE,

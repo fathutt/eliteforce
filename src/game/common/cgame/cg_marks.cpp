@@ -48,6 +48,46 @@ void CG_InitMarkPolys( void ) {
 #define	MAX_MARK_FRAGMENTS	128
 #define	MAX_MARK_POINTS		384
 
+static void CG_SubmitDecalToPool( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
+	float orientation, float red, float green, float blue, float alpha,
+	qboolean alphaFade, float radius, int durationMs, int fadeMs )
+{
+	vec3_t norm;
+	if ( VectorNormalize2( dir, norm ) == 0.0f ) {
+		return;
+	}
+	refDecal_t d;
+	memset( &d, 0, sizeof( d ) );
+	d.hShader = markShader;
+	VectorCopy( origin, d.origin );
+	VectorCopy( norm, d.dir );
+	d.orientation = orientation;
+	d.radius = radius;
+	d.rgba[0] = red;
+	d.rgba[1] = green;
+	d.rgba[2] = blue;
+	d.rgba[3] = alpha;
+	d.alphaFade = alphaFade;
+	d.spawnTimeMs = DF3_UsToMs( cg.time );
+	d.durationMs = durationMs;
+	d.fadeMs = fadeMs;
+	cgi_R_AddDecal( &d );
+}
+
+void CG_ImpactMarkTimed( qhandle_t markShader, const vec3_t origin, const vec3_t dir, float orientation,
+	float red, float green, float blue, float alpha, qboolean alphaFade,
+	float radius, int durationMs, int fadeMs )
+{
+	if ( !cg_addMarks.integer ) {
+		return;
+	}
+	if ( radius <= 0 ) {
+		CG_Error( "CG_ImpactMarkTimed called with <= 0 radius" );
+	}
+	CG_SubmitDecalToPool( markShader, origin, dir, orientation, red, green, blue, alpha,
+		alphaFade, radius, ( durationMs > 0 ) ? durationMs : 10000, ( fadeMs >= 0 ) ? fadeMs : 1000 );
+}
+
 void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir, float orientation, float red,
 	float green, float blue, float alpha, qboolean alphaFade, float radius, qboolean temporary )
 {
@@ -59,28 +99,13 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 		CG_Error( "CG_ImpactMark called with <= 0 radius" );
 	}
 
-	// Persistent decals go straight into the renderer's ring pool (MIG-02).
+	// FX-21 / MIG-02: Weapon & blast impact decals stay for the entire level when
+	// cg_persistentMarks is enabled (durationMs = -1 -> 4096-slot persistent pool).
 	if ( !temporary ) {
-		vec3_t norm;
-		if ( VectorNormalize2( dir, norm ) == 0.0f ) {
-			return;
-		}
-		refDecal_t d;
-		memset( &d, 0, sizeof( d ) );
-		d.hShader = markShader;
-		VectorCopy( origin, d.origin );
-		VectorCopy( norm, d.dir );
-		d.orientation = orientation;
-		d.radius = radius;
-		d.rgba[0] = red;
-		d.rgba[1] = green;
-		d.rgba[2] = blue;
-		d.rgba[3] = alpha;
-		d.alphaFade = alphaFade;
-		d.spawnTimeMs = DF3_UsToMs( cg.time );
-		d.durationMs = 10000;
-		d.fadeMs = 1000;
-		cgi_R_AddDecal( &d );
+		const int durationMs = cg_persistentMarks.integer ? -1 : 10000;
+		const int fadeMs = cg_persistentMarks.integer ? 0 : 1000;
+		CG_SubmitDecalToPool( markShader, origin, dir, orientation, red, green, blue, alpha,
+			alphaFade, radius, durationMs, fadeMs );
 		return;
 	}
 
