@@ -501,6 +501,7 @@ void PM_StepSlideMove( float gravMod )
 			}
 			else if ( pm->ps->clientNum
 				&& isGiant
+				&& pm->gent && pm->gent->client
 				&& g_entities[trace.entityNum].client
 				&& g_entities[trace.entityNum].client->playerTeam == pm->gent->client->playerTeam )
 			{//AT-ST's don't step up on allies

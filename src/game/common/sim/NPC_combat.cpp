@@ -151,6 +151,7 @@ qboolean G_CheckSaberAllyAttackDelay( gentity_t *self, gentity_t *enemy )
 		return qfalse;
 	}
 	if ( self->NPC
+		&& self->client
 		&& self->client->leader == player
 		&& self->enemy
 		&& self->enemy->s.weapon != WP_SABER
@@ -637,50 +638,6 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 }
 
 
-/*
-int ChooseBestWeapon( void )
-{
-	int		n;
-	int		weapon;
-
-	// check weapons in the NPC's weapon preference order
-	for ( n = 0; n < MAX_WEAPONS; n++ )
-	{
-		weapon = NPCInfo->weaponOrder[n];
-
-		if ( weapon == WP_NONE )
-		{
-			break;
-		}
-
-		if ( !HaveWeapon( weapon ) )
-		{
-			continue;
-		}
-
-		if ( client->ps.ammo[weaponData[weapon].ammoIndex] )
-		{
-			return weapon;
-		}
-	}
-
-	// check weapons serially (mainly in case a weapon is not on the NPC's list)
-	for ( weapon = 1; weapon < WP_NUM_WEAPONS; weapon++ )
-	{
-		if ( !HaveWeapon( weapon ) )
-		{
-			continue;
-		}
-
-		if ( client->ps.ammo[weaponData[weapon].ammoIndex] )
-		{
-			return weapon;
-		}
-	}
-
-	return client->ps.weapon;
-}
-*/
 
 void ChangeWeapon( gentity_t *ent, int newWeapon )
 {

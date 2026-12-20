@@ -2150,6 +2150,7 @@ void WP_SaberKnockaway( gentity_t *attacker, trace_t *tr )
 qboolean G_InCinematicSaberAnim( gentity_t *self )
 {
 	if ( self->NPC
+		&& self->client
 		&& self->NPC->behaviorState == BS_CINEMATIC
 		&& (self->client->ps.torsoAnim == BOTH_CIN_16 ||self->client->ps.torsoAnim == BOTH_CIN_17) )
 	{
@@ -2636,9 +2637,9 @@ qboolean WP_SaberDamageForTrace( int ignore, vec3_t start, vec3_t end, float dmg
 			}
 			else
 			{//we were doing a ghoul trace
-				if ( !attacker
-					|| !attacker->client
-					|| attacker->client->ps.saberLockTime < level.time )
+				if ( attacker
+					&& attacker->client
+					&& attacker->client->ps.saberLockTime < level.time )
 				{
 					if ( !WP_SaberDamageEffects( &tr, start, len, dmg, dir, bladeVec, attacker->client->enemyTeam, saberType, &attacker->client->ps.saber[saberNum], bladeNum ) )
 					{//didn't hit a ghoul ent
@@ -5142,47 +5143,6 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 						collisionResolved = qtrue;
 					}
 				}
-				/*
-				else if ( entDefending && hitOwnerAttacking )
-				{//I'm parrying, they're attacking
-					if ( hitOwnerPowerLevel < FORCE_LEVEL_3 )
-					{//strong attacks cannot be deflected
-						//based on angle of attack & angle of defensive saber, see if I should deflect off in another dir rather than bounce back
-						deflected = WP_GetSaberDeflectionAngle( hitOwner, ent );
-						//just so Jedi knows that he was blocked
-						hitOwner->client->ps.saberEventFlags |= SEF_BLOCKED;
-					}
-					//FIXME: base parry breaks on animation (saber attack level), not FP_SABER_OFFENSE
-					if ( hitOwnerPowerLevel > FORCE_LEVEL_2 || (!deflected && Q_irand( 0, Q_max( 0, PM_PowerLevelForSaberAnim( &hitOwner->client->ps ) - ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] ) ) > 0 ) )
-					{//broke my parry altogether
-						if ( hitOwnerPowerLevel > FORCE_LEVEL_2 || Q_irand( 0, Q_max( 0, hitOwner->client->ps.forcePowerLevel[FP_SABER_OFFENSE] - ent->client->ps.forcePowerLevel[FP_SABER_DEFENSE] ) ) )
-						{//chance of continuing with the attack (not bouncing back)
-							hitOwner->client->ps.saberEventFlags &= ~SEF_BLOCKED;
-							hitOwner->client->ps.saberBounceMove = LS_NONE;
-						}
-						//do some time-consuming saber-knocked-aside broken parry anim
-						ent->client->ps.saberBlocked = BLOCKED_PARRY_BROKEN;
-#ifndef FINAL_BUILD
-						if ( d_saberCombat->integer )
-						{
-							if ( hitOwner->client->ps.saberEventFlags&SEF_BLOCKED )
-							{
-								gi.Printf( S_COLOR_RED"%s parry broken (bounce/deflect)!\n", ent->targetname );
-							}
-							else
-							{
-								gi.Printf( S_COLOR_RED"%s parry broken (follow-through)!\n", ent->targetname );
-							}
-						}
-#endif
-					}
-					else
-					{
-						WP_SaberParry( ent, hitOwner, saberNum, bladeNum );
-					}
-					collisionResolved = qtrue;
-				}
-				*/
 				else
 				{//some other kind of in-hand saber collision
 				}
@@ -7808,62 +7768,6 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *userCmd )
 				G_SetOrigin( saberent, saberOrg );
 			}
 		}
-		/*
-		else if (self->client->ps.saberBlocking == BLK_WIDE)
-		{	// Assuming that we are not swinging, the saber's bounding box should be around the player.
-			vec3_t saberang={0,0,0}, fwd;
-
-			saberang[YAW] = self->client->ps.viewangles[YAW];
-			AngleVectors( saberang, fwd, NULL, NULL );
-
-			VectorMA(self->currentOrigin, 12, fwd, saberloc);
-
-			VectorAdd(self->mins, sabermins, saberent->mins);
-			VectorAdd(self->maxs, sabermaxs, saberent->maxs);
-
-			saberent->contents = CONTENTS_LIGHTSABER;
-
-			G_SetOrigin( saberent, saberloc);
-		}
-		else if (self->client->ps.saberBlocking == BLK_TIGHT)
-		{	// If the player is swinging, the bbox is around just the saber
-			VectorCopy(self->client->renderInfo.muzzlePoint, sabermins);
-			// Put the limits of the bbox around the saber size.
-			VectorMA(sabermins, self->client->ps.saberLength, self->client->renderInfo.muzzleDir, sabermaxs);
-
-			// Now make the mins into mins and the maxs into maxs
-			if (sabermins[0] > sabermaxs[0])
-			{
-				swap = sabermins[0];
-				sabermins[0] = sabermaxs[0];
-				sabermaxs[0] = swap;
-			}
-			if (sabermins[1] > sabermaxs[1])
-			{
-				swap = sabermins[1];
-				sabermins[1] = sabermaxs[1];
-				sabermaxs[1] = swap;
-			}
-			if (sabermins[2] > sabermaxs[2])
-			{
-				swap = sabermins[2];
-				sabermins[2] = sabermaxs[2];
-				sabermaxs[2] = swap;
-			}
-
-			// Now the loc is halfway between the (absolute) mins and maxs
-			VectorAdd(sabermins, sabermaxs, saberloc);
-			VectorScale(saberloc, 0.5, saberloc);
-
-			// Finally, turn the mins and maxs, which are absolute, into relative mins and maxs.
-			VectorSubtract(sabermins, saberloc, saberent->mins);
-			VectorSubtract(sabermaxs, saberloc, saberent->maxs);
-
-			saberent->contents = CONTENTS_LIGHTSABER;// | CONTENTS_SHOTCLIP;
-
-			G_SetOrigin( saberent, saberloc);
-		}
-		*/
 		else
 		{	// Otherwise there is no blocking possible.
 			//VectorClear(saberent->mins);

@@ -4729,7 +4729,6 @@ static bool DF3_HandleSet_ANIM_HOLDTIME_LOWER( CDf3GameInterface *self, int task
 		G_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the bottom
 		DF3_TaskIDSet( ent, TID_ANIM_LOWER, taskID );
 		return true;	//Don't call it back
-		return false;
 }
 
 static bool DF3_HandleSet_ANIM_HOLDTIME_UPPER( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4743,7 +4742,6 @@ static bool DF3_HandleSet_ANIM_HOLDTIME_UPPER( CDf3GameInterface *self, int task
 		G_TaskIDClear( &ent->taskID[TID_ANIM_BOTH] );//We only want to wait for the top
 		DF3_TaskIDSet( ent, TID_ANIM_UPPER, taskID );
 		return true;	//Don't call it back
-		return false;
 }
 
 static bool DF3_HandleSet_ANIM_HOLDTIME_BOTH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4759,7 +4757,6 @@ static bool DF3_HandleSet_ANIM_HOLDTIME_BOTH( CDf3GameInterface *self, int taskI
 		DF3_TaskIDSet( ent, TID_ANIM_UPPER, taskID );
 		DF3_TaskIDSet( ent, TID_ANIM_LOWER, taskID );
 		return true;	//Don't call it back
-		return false;
 }
 
 static bool DF3_HandleSet_PLAYER_TEAM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6330,8 +6327,6 @@ static bool DF3_HandleSet_HOLOGRAM( CDf3GameInterface *self, int taskID, int ent
 		}
 		return false;
 	}
-
-	return false;
 }
 
 static bool DF3_HandleSet_SPAWN_NPC( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6381,8 +6376,6 @@ static bool DF3_HandleSet_SPAWN_NPC( CDf3GameInterface *self, int taskID, int en
 		}
 		return false;
 	}
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABER1( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )

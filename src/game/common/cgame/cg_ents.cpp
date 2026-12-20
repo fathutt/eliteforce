@@ -2616,11 +2616,11 @@ void CG_AddPacketEntities( qboolean isPortal ) {
 void CG_ROFF_NotetrackCallback( centity_t *cent, const char *notetrack)
 {
 	int i = 0, r = 0, objectID = 0, anglesGathered = 0, posoffsetGathered = 0;
-	char type[256];
-	char argument[512];
-	char addlArg[512];
-	char errMsg[256];
-	char t[64];
+	char type[256] = {};
+	char argument[512] = {};
+	char addlArg[512] = {};
+	char errMsg[256] = {};
+	char t[64] = {};
 	int addlArgs = 0;
 	vec3_t parsedAngles, parsedOffset, useAngles, useOrigin, forward, right, up;
 

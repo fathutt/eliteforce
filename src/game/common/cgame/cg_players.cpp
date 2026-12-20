@@ -865,7 +865,7 @@ static qboolean CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnima
 		{//Reached the end of the anim
 			//FIXME: Need to set a flag here to TASK_COMPLETE
 			f -= anim->numFrames;
-			if ( anim->loopFrames != -1 ) //Before 0 meant no loop
+			if ( anim->loopFrames != -1 && anim->numFrames > 0 ) //Before 0 meant no loop
 			{
 				if(anim->numFrames - anim->loopFrames == 0)
 				{
@@ -2395,47 +2395,6 @@ static void CG_G2ClientNeckAngles( centity_t *cent, const vec3_t lookAngles, vec
 			thoracicAngles[PITCH] = 0;
 		}
 
-		/* ABORTED ATTEMPT AT AIMING GUN WITH SHOULDER WHEN ON BIKE...  POSSIBLY RETURN TO THIS LATER
-		if ( cent->gent &&
-			 cent->gent->client &&
-			 cent->gent->enemy &&
-			 cent->gent->humerusRBone!=-1 &&
-			(cent->gent->client->ps.torsoAnim==BOTH_VS_ATR_G || cent->gent->client->ps.torsoAnim==BOTH_VS_ATF_G))
-		{
-			vec3_t		toEnemy;
-			vec3_t		toEnemyAngles;
-			float		toEnemyDistance;
-			gentity_t*	actor = cent->gent;
-			vec3_t		actorPos;
-			vec3_t		actorAim;
-			vec3_t		actorAngles;
-			float		actorAimDot;
-
-			mdxaBone_t	boltMatrix;
-			vec3_t		boltAngles;
-
-			gi.G2API_GetBoltMatrix( actor->ghoul2, actor->playerModel, actor->humerusRBone, &boltMatrix, vec3_origin, cent->lerpOrigin, cg.time, cgs.model_draw, cent->currentState.modelScale );
-			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, actorPos );
-
-			VectorSubtract(actorPos, actor->enemy->currentOrigin, toEnemy);
-			toEnemyDistance = VectorNormalize(toEnemy);
-
-			AngleVectors(actor->currentAngles, actorAim, 0, 0);
-			actorAimDot = DotProduct(toEnemy, actorAim);
-
-			if (actorAimDot>0.9f || (actorAimDot<0.1f && actorAimDot>-0.1f))
-			{
-				gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, actorAim );
-				vectoangles( actorAim, actorAngles );
-				vectoangles( toEnemy, toEnemyAngles );
-
-				boltAngles[0] = AngleDelta(actorAngles[0], toEnemyAngles[0]);
-				boltAngles[1] = AngleDelta(actorAngles[1], toEnemyAngles[1]);
-				boltAngles[2] = AngleDelta(actorAngles[2], toEnemyAngles[2]);
-
-				BG_G2SetBoneAngles( cent, actor, actor->humerusRBone, boltAngles, BONE_ANGLES_POSTMULT, POSITIVE_X, NEGATIVE_Y, NEGATIVE_Z, cgs.model_draw);
-			}
-		}*/
 	}
 	if ( G_ClassHasBadBones( cent->gent->client->NPC_class ) )
 	{
@@ -2805,7 +2764,7 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 			CG_G2ClientSpineAngles( cent, viewAngles, angles, thoracicAngles, ulAngles, llAngles );
 		}
 
-		vec3_t	trailingLegsAngles;
+		vec3_t	trailingLegsAngles = {};
 		if ( cent->gent->client && cent->gent->client->NPC_class == CLASS_ATST )
 		{
 			CG_ATSTLegsYaw( cent, trailingLegsAngles );
@@ -2880,7 +2839,8 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 			{
 				cent->gent->client->renderInfo.legsYaw = angles[YAW];
 			}
-			if ( ((cent->gent->client->ps.eFlags&EF_FORCE_GRIPPED)||((cent->gent->client->NPC_class == CLASS_BOBAFETT||cent->gent->client->NPC_class == CLASS_ROCKETTROOPER)&&cent->gent->client->moveType==MT_FLYSWIM))
+			if ( cent->gent->client
+				&& ((cent->gent->client->ps.eFlags&EF_FORCE_GRIPPED)||((cent->gent->client->NPC_class == CLASS_BOBAFETT||cent->gent->client->NPC_class == CLASS_ROCKETTROOPER)&&cent->gent->client->moveType==MT_FLYSWIM))
 				&& cent->gent->client->ps.groundEntityNum == ENTITYNUM_NONE )
 			{
 				vec3_t	centFwd, centRt;
@@ -3022,7 +2982,7 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 
 			VectorCopy( viewAngles, lookAngles );
 
-			vec3_t	trailingLegsAngles;
+			vec3_t	trailingLegsAngles = {};
 			if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_ATST )
 			{
 				CG_ATSTLegsYaw( cent, trailingLegsAngles );
@@ -5395,156 +5355,6 @@ static qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 CG_PlayerHeadExtension
 -------------------------
 */
-/*
-int CG_PlayerHeadExtension( centity_t *cent, refEntity_t *head )
-{
-	clientInfo_t	*ci = &cent->gent->client->clientInfo;;
-
-	// if we have facial texture extensions, go get the sound override and add it to the face skin
-	// if we aren't talking, then it will be 0
-	if (ci->extensions && (CG_VoiceRung( cent->gent->s.clientNum ) > 0))
-	{//FIXME: When talking, look at talkTarget, if any
-		//ALSO: When talking, add a head bob/movement on syllables - when gi.VoiceVolume[] changes drastically
-
-		if ( cent->gent->health <= 0 )
-		{//Dead people close their eyes and don't make faces!  They also tell no tales...  BUM BUM BAHHHHHHH!
-			//Make them always blink and frown
-			head->customSkin = ci->headSkin + 3;
-			return qtrue;
-		}
-
-		head->customSkin = ci->headSkin + 4+CG_VoiceRung( cent->gent->s.clientNum );
-		//reset the frown and blink timers
-	}
-	else
-	// ok, we have facial extensions, but we aren't speaking. Lets decide if we need to frown or blink
-	if (ci->extensions)
-	{
-		int	add_in = 0;
-
-		// deal with blink first
-
-		//Dead people close their eyes and don't make faces!  They also tell no tales...  BUM BUM BAHHHHHHH!
-		if ( cent->gent->health <= 0 )
-		{
-			//Make them always blink and frown
-			head->customSkin = ci->headSkin + 3;
-			return qtrue;
-		}
-
-		if (!cent->gent->client->facial_blink)
-		{	// reset blink timer
-			cent->gent->client->facial_blink = cg.time + Q_flrand(3000.0, 5000.0);
-			cent->gent->client->facial_frown = cg.time + Q_flrand(6000.0, 10000.0);
-			cent->gent->client->facial_aux = cg.time + Q_flrand(6000.0, 10000.0);
-		}
-
-
-		// now deal with auxing
-		// are we frowning ?
-		if (cent->gent->client->facial_aux < 0)
-		{
-			// are we done frowning ?
-			if (-(cent->gent->client->facial_aux) < cg.time)
-			{
-				// reset frown timer
-				cent->gent->client->facial_aux = cg.time + Q_flrand(6000.0, 10000.0);
-			}
-			else
-			{
-				// yes so set offset to frown
-				add_in = 4;
-			}
-		}
-		// no we aren't frowning
-		else
-		{
-			// but should we start ?
-			if (cent->gent->client->facial_aux < cg.time)
-			{
-				add_in = 4;
-				// set blink timer
-				cent->gent->client->facial_aux = -(cg.time + 3000.0);
-			}
-		}
-
-		// now, if we aren't auxing - lets see if we should be blinking or frowning
-		if (!add_in)
-		{
-			if( CG_VoiceRung( cent->gent->s.clientNum ) == -1 )
-			{//then we're talking and don't want to use blinking normal frames, force open eyes.
-				add_in = 0;
-				// reset blink timer
-				cent->gent->client->facial_blink = cg.time + Q_flrand(3000.0, 5000.0);
-			}
-			// are we blinking ?
-			else if (cent->gent->client->facial_blink < 0)
-			{
-
-				// yes so set offset to blink
-				add_in = 1;
-
-				// are we done blinking ?
-				if (-(cent->gent->client->facial_blink) < cg.time)
-				{
-					add_in = 0;
-					// reset blink timer
-					cent->gent->client->facial_blink = cg.time + Q_flrand(3000.0, 5000.0);
-				}
-			}
-			// no we aren't blinking
-			else
-			{
-				// but should we start ?
-				if (cent->gent->client->facial_blink < cg.time)
-				{
-					add_in = 1;
-					// set blink timer
-					cent->gent->client->facial_blink = -(cg.time + 200.0);
-				}
-			}
-
-			// now deal with frowning
-			// are we frowning ?
-			if (cent->gent->client->facial_frown < 0)
-			{
-
-				// yes so set offset to frown
-				add_in += 2;
-
-				// are we done frowning ?
-				if (-(cent->gent->client->facial_frown) < cg.time)
-				{
-					add_in -= 2;
-					// reset frown timer
-					cent->gent->client->facial_frown = cg.time + Q_flrand(6000.0, 10000.0);
-				}
-			}
-			// no we aren't frowning
-			else
-			{
-				// but should we start ?
-				if (cent->gent->client->facial_frown < cg.time)
-				{
-					add_in += 2;
-					// set blink timer
-				 	cent->gent->client->facial_frown = -(cg.time + 3000.0);
-				}
-			}
-		}
-
-		// add in whatever we should
-		head->customSkin = ci->headSkin + add_in;
-	}
-	// at this point, we don't have any facial extensions, so who cares ?
-	else
-	{
-		head->customSkin = ci->headSkin;
-	}
-
-	return qtrue;
-}
-*/
 
 //--------------------------------------------------------------
 // CG_GetTagWorldPosition
@@ -6052,45 +5862,6 @@ Ghoul2 Insert Start
 			return;
 		}
 
-		/*
-		if ( cent->gent->client->ps.saber[saberNum].type == SABER_CLAW )
-		{//hack - come off the forearm
-			int	fwdAxis = POSITIVE_Y;
-			int	rtAxis = POSITIVE_X;
-			int	upAxis = POSITIVE_Z;
-			if ( saberNum == 0 )
-			{
-				bolt = gi.G2API_AddBolt( &cent->gent->ghoul2[cent->gent->playerModel], "*r_hand_cap_r_arm" );
-				if ( bolt == -1 )
-				{
-					bolt = cent->gent->handRBolt;
-					fwdAxis = NEGATIVE_Y;
-					rtAxis = POSITIVE_Z;
-					upAxis = NEGATIVE_X;
-				}
-			}
-			else
-			{
-				bolt = gi.G2API_AddBolt( &cent->gent->ghoul2[cent->gent->playerModel], "*l_hand_cap_l_arm" );
-				if ( bolt == -1 )
-				{
-					bolt = cent->gent->handLBolt;
-					fwdAxis = NEGATIVE_Y;
-					rtAxis = POSITIVE_Z;
-					upAxis = POSITIVE_X;
-				}
-			}
-			tagHack = qtrue;//use the hacked switch statement below to position and orient the blades
-			// figure out where the actual model muzzle is
-			gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->playerModel, bolt, &boltMatrix, angles, origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
-			// work the matrix axis stuff into the original axis and origins used.
-			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org_);
-			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, (Eorientations)fwdAxis, axis_[0]);
-			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, (Eorientations)rtAxis, axis_[1]);//right
-			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, (Eorientations)upAxis, axis_[2]);//up
-		}
-		else
-		*/
 		{
 			// figure out where the actual model muzzle is
 
@@ -6134,36 +5905,6 @@ Ghoul2 Insert Start
 		}
 
 		//Now figure out where this info will be next frame
-		/*
-		{
-			vec3_t	futureOrigin, futureAngles, orgDiff, angDiff;
-			int futuretime;
-
-			//futuretime = (int)((cg.time + 99)/50) * 50;
-			futuretime = cg.time+DF3_MsToUs( 100 );
-
-			VectorCopy( angles, futureAngles );
-			VectorCopy( origin, futureOrigin );
-
-			//note: for a thrown saber, this does nothing, really
-			if ( cent->gent )
-			{
-				VectorSubtract( cent->lerpOrigin, cent->gent->lastOrigin, orgDiff );
-				VectorSubtract( cent->lerpAngles, cent->gent->lastAngles, angDiff );
-				VectorAdd( futureOrigin, orgDiff, futureOrigin );
-				for ( int i = 0; i < 3; i++ )
-				{
-					futureAngles[i] = AngleNormalize360( futureAngles[i]+angDiff[i] );
-				}
-			}
-
-			// figure out where the actual model muzzle will be after next server frame.
-			gi.G2API_GetBoltMatrix(scent->gent->ghoul2, modelIndex, 0, &boltMatrix, futureAngles, futureOrigin, futuretime, cgs.model_draw, scent->currentState.modelScale);
-			// work the matrix axis stuff into the original axis and origins used.
-			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, ORIGIN, org_future);
-			gi.G2API_GiveMeVectorFromMatrix(boltMatrix, NEGATIVE_X, axis_future[0]);//was NEGATIVE_Y, but the md3->glm exporter screws up this tag somethin' awful
-		}
-		*/
 	}
 	else
 	{
@@ -8158,81 +7899,6 @@ Ghoul2 Insert End
 			CG_PositionEntityOnTag( &gun, &torso, torso.hModel, "tag_weapon");
 
 //--------------------- start saber hacks
-/*
-			if ( cent->gent && cent->gent->client && ( cent->currentState.weapon == WP_SABER || cent->gent->client->ps.saberInFlight ) )
-			{
-				int numSabers = 1;
-				if ( cent->gent->client->ps.dualSabers )
-				{
-					numSabers = 2;
-				}
-				for ( int saberNum = 0; saberNum < numSabers; saberNum++ )
-				{
-					if ( !cent->gent->client->ps.saber[saberNum].active )//!cent->gent->client->ps.saberActive )
-					{//saber is off
-						if ( cent->gent->client->ps.saber[saberNum].length > 0 )
-						{
-							if ( cent->gent->client->ps.stats[STAT_HEALTH] <= 0 )
-							{//dead, didn't actively turn it off
-								cent->gent->client->ps.saber[saberNum].length -= cent->gent->client->ps.saber[saberNum].lengthMax/10 * cg.frametime/100;
-							}
-							else
-							{//actively turned it off, shrink faster
-								cent->gent->client->ps.saber[saberNum].length -= cent->gent->client->ps.saber[saberNum].lengthMax/3 * cg.frametime/100;
-							}
-						}
-						if ( cent->gent->client->ps.saber[saberNum].length < 0 )
-						{
-							cent->gent->client->ps.saber[saberNum].length = 0;
-						}
-					}
-					else if ( cent->gent->client->ps.saber[saberNum].length < cent->gent->client->ps.saber[saberNum].lengthMax )
-					{//saber is on
-						if ( !cent->gent->client->ps.saber[saberNum].length )
-						{
-							if ( cent->gent->client->ps.saberInFlight )
-							{//play it on the saber
-								cgi_S_UpdateEntityPosition( cent->gent->client->ps.saberEntityNum, g_entities[cent->gent->client->ps.saberEntityNum].currentOrigin );
-								cgi_S_StartSound (NULL, cent->gent->client->ps.saberEntityNum, CHAN_AUTO, cgs.sound_precache[cent->gent->client->ps.saber[0].soundOn] );
-							}
-							else
-							{
-								cgi_S_StartSound (NULL, cent->currentState.number, CHAN_AUTO, cgs.sound_precache[cent->gent->client->ps.saber[0].soundOn] );
-#ifdef _IMMERSION
-								cgi_FF_Start( cgi_FF_Register( "fffx/weapons/saber/saberon", FF_CHANNEL_WEAPON ), cent->currentState.number );
-#endif // _IMMERSION
-							}
-						}
-						cent->gent->client->ps.saber[saberNum].length += cent->gent->client->ps.saber[saberNum].lengthMax/6 * cg.frametime/100;//= saber[saberNum].lengthMax;
-						if ( cent->gent->client->ps.saber[saberNum].length > cent->gent->client->ps.saber[saberNum].lengthMax )
-						{
-							cent->gent->client->ps.saber[saberNum].length = cent->gent->client->ps.saber[saberNum].lengthMax;
-						}
-					}
-
-					if ( cent->gent->client->ps.saberInFlight )
-					{//not holding the saber in-hand
-						drawGun = qfalse;
-					}
-					if ( cent->gent->client->ps.saber[saberNum].length > 0 )
-					{
-						if ( !cent->gent->client->ps.saberInFlight )
-						{//holding the saber in-hand
-							CG_AddSaberBlade( cent, cent, &gun, renderfx, 0, NULL, NULL );
-							calcedMp = qtrue;
-						}
-					}
-					else
-					{
-						//if ( cent->gent->client->ps.saberEventFlags&SEF_INWATER )
-						{
-							CG_CheckSaberInWater( cent, cent, 0, 0, NULL, NULL );
-						}
-					}
-				}
-			}
-
-*/
 //--------------------- end saber hacks
 
 			gun.renderfx = renderfx;

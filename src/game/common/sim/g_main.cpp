@@ -1348,58 +1348,6 @@ void ResetTeamCounters( void )
 UpdateTeamCounters
 -------------------------
 */
-/*
-void UpdateTeamCounters( gentity_t *ent )
-{
-	if ( !ent->NPC )
-	{
-		return;
-	}
-	if ( !ent->client )
-	{
-		return;
-	}
-	if ( ent->health <= 0 )
-	{
-		return;
-	}
-	if ( (ent->s.eFlags&EF_NODRAW) )
-	{
-		return;
-	}
-	if ( ent->client->playerTeam == TEAM_FREE )
-	{
-		return;
-	}
-	//this is an NPC who is alive and visible and is on a specific team
-
-	teamCount[ent->client->playerTeam]++;
-	if ( !ent->enemy )
-	{
-		return;
-	}
-
-	//ent has an enemy
-	if ( !ent->enemy->client )
-	{//enemy is a normal ent
-		if ( ent->noDamageTeam == ent->client->playerTeam )
-		{//it's on my team, don't count it as an enemy
-			return;
-		}
-	}
-	else
-	{//enemy is another NPC/player
-		if ( ent->enemy->client->playerTeam == ent->client->playerTeam)
-		{//enemy is on the same team, don't count it as an enemy
-			return;
-		}
-	}
-
-	//ent's enemy is not on the same team
-	teamLastEnemyTime[ent->client->playerTeam] = level.time;
-	teamEnemyCount[ent->client->playerTeam]++;
-}
-*/
 void G_PlayerGuiltDeath( void )
 {
 	if ( player && player->client )
@@ -2164,7 +2112,7 @@ void G_RunFrame( int64_t levelTime ) {
 		}
 
 		//The player
-		if ( i == 0 )
+		if ( i == 0 && ent->client )
 		{
 			// ITM-02: DF2 self-recharging optics (30s day / 15s night / 4s pause / 20s recharge).
 			const int64_t dtUs = level.time - level.previousTime;

@@ -603,44 +603,6 @@ void DeathFX( gentity_t *ent )
 {
 	if ( !ent || !ent->client )
 		return;
-/*
-	switch( ent->client->playerTeam )
-	{
-	case TEAM_BOTS:
-		if (!Q_stricmp( ent->NPC_type, "mouse" ))
-		{
-			vec3_t		effectPos;
-			VectorCopy( ent->currentOrigin, effectPos );
-			effectPos[2] -= 20;
-
-			G_PlayEffect( "mouseexplosion1", effectPos );
-			G_PlayEffect( "smaller_chunks", effectPos );
-
-		}
-		else if (!Q_stricmp( ent->NPC_type, "probe" ))
-		{
-			vec3_t		effectPos;
-			VectorCopy( ent->currentOrigin, effectPos );
-			effectPos[2] += 50;
-
-			G_PlayEffect( "probeexplosion1", effectPos );
-			G_PlayEffect( "small_chunks", effectPos );
-		}
-		else
-		{
-			vec3_t		effectPos;
-			VectorCopy( ent->currentOrigin, effectPos );
-			effectPos[2] -= 15;
-			G_PlayEffect( "droidexplosion1", effectPos );
-			G_PlayEffect( "small_chunks", effectPos );
-		}
-
-		break;
-
-	default:
-		break;
-	}
-*/
 	// team no longer indicates species/race.  NPC_class should be used to identify certain npc types
 	vec3_t		effectPos, right;
 	switch(ent->client->NPC_class)
@@ -1236,7 +1198,7 @@ qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hit
 	{
 		dismember = qtrue;
 	}
-	else if ( debug_subdivision->integer || !ent->client->dismembered )
+	else if ( debug_subdivision->integer || ( ent->client && !ent->client->dismembered ) )
 	{
 		if ( dir && (dir[0] || dir[1] || dir[2]) &&
 			bladeDir && (bladeDir[0] || bladeDir[1] || bladeDir[2]) )
@@ -4851,7 +4813,7 @@ void PlayerPain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const 
 		}
 		if ( damage != -1 && (mod==MOD_MELEE || damage==0/*fake damage*/ || (Q_irand( 0, 10 ) <= damage && self->client->damage_blood)) )
 		{//-1 == don't play pain anim
-			if ( ( ((mod==MOD_SABER||mod==MOD_MELEE)&&self->client->damage_blood) || mod == MOD_CRUSH ) && (self->s.weapon == WP_SABER||self->s.weapon==WP_MELEE||cg.renderingThirdPerson) )//FIXME: not only if using saber, but if in third person at all?  But then 1st/third person functionality is different...
+			if ( ( ((mod==MOD_SABER||mod==MOD_MELEE)&&self->client->damage_blood) || mod == MOD_CRUSH ) && (self->s.weapon == WP_SABER||self->s.weapon==WP_MELEE) )
 			{//FIXME: only strong-level saber attacks should make me play pain anim?
 				if ( !G_CheckForStrongAttackMomentum( self ) && !PM_SpinningSaberAnim( self->client->ps.legsAnim )
 					&& !PM_SaberInSpecialAttack( self->client->ps.torsoAnim )
@@ -5189,10 +5151,6 @@ void G_CheckKnockdown( gentity_t *targ, gentity_t *attacker, vec3_t newDir, int 
 	{//player less likely to be knocked down
 		if ( !g_spskill->integer )
 		{//never in easy
-			return;
-		}
-		if ( !cg.renderingThirdPerson || cg.zoomMode )
-		{//never if not in chase camera view (so more likely with saber out)
 			return;
 		}
 		if ( g_spskill->integer == 1 )
@@ -5887,71 +5845,6 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		//protect
 		if ( (targ->client->ps.forcePowersActive & (1 << FP_PROTECT)) )
 		{
-			/*
-			qboolean doSound = qfalse;
-			switch ( targ->client->ps.forcePowerLevel[FP_PROTECT] )
-			{
-			case FORCE_LEVEL_3:
-				//NOTE: purposely falls through
-				switch ( mod )
-				{
-				case MOD_REPEATER_ALT:
-				case MOD_FLECHETTE_ALT:
-				case MOD_ROCKET:
-				case MOD_ROCKET_ALT:
-				case MOD_CONC:
-				case MOD_THERMAL:
-				case MOD_THERMAL_ALT:
-				case MOD_DETPACK:
-				case MOD_LASERTRIP:
-				case MOD_LASERTRIP_ALT:
-				case MOD_EMPLACED:
-				case MOD_EXPLOSIVE:
-				case MOD_EXPLOSIVE_SPLASH:
-				case MOD_CRUSH:
-					doSound = (Q_irand(0,4)==0);
-					damage = floor((float)damage/(float)(targ->client->ps.forcePowerLevel[FP_PROTECT]-1));
-					break;
-				}
-			case FORCE_LEVEL_2:
-				//NOTE: purposely falls through
-				switch ( mod )
-				{
-				case MOD_SABER:
-				case MOD_DISRUPTOR:
-				case MOD_SNIPER:
-				case MOD_CONC_ALT:
-				case MOD_BOWCASTER:
-				case MOD_BOWCASTER_ALT:
-				case MOD_DEMP2:
-				case MOD_DEMP2_ALT:
-				case MOD_ENERGY:
-				case MOD_ENERGY_SPLASH:
-				case MOD_ELECTROCUTE:
-					doSound = (Q_irand(0,4)==0);
-					damage = floor((float)damage/(float)(targ->client->ps.forcePowerLevel[FP_PROTECT]));
-					break;
-				}
-			case FORCE_LEVEL_1:
-				switch ( mod )
-				{
-				case MOD_BRYAR:
-				case MOD_BRYAR_ALT:
-				case MOD_BLASTER:
-				case MOD_BLASTER_ALT:
-				case MOD_REPEATER:
-				case MOD_FLECHETTE:
-				case MOD_WATER:
-				case MOD_SLIME:
-				case MOD_LAVA:
-				case MOD_FALLING:
-					doSound = (Q_irand(0,4)==0);
-					damage = floor((float)damage/(float)(targ->client->ps.forcePowerLevel[FP_PROTECT]+1));
-					break;
-				}
-				break;
-			}
-			*/
 			//New way: just cut all physical damage by force level
 			if ( mod == MOD_FALLING
 				&& targ->NPC

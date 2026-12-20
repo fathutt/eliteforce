@@ -1603,14 +1603,10 @@ void ForceThrow( gentity_t *self, qboolean pull, qboolean fake )
 
 					if ( push_list[x]->health > 0 )
 					{//target is still alive
-						if ( (push_list[x]->s.number||(cg.renderingThirdPerson&&!cg.zoomMode)) //NPC or 3rd person player
-							&& ((!pull&&self->client->ps.forcePowerLevel[FP_PUSH] < FORCE_LEVEL_2 && push_list[x]->client->ps.forcePowerLevel[FP_PUSH] < FORCE_LEVEL_1) //level 1 push
+						if ( !push_list[x]->s.number
+							|| ((!pull&&self->client->ps.forcePowerLevel[FP_PUSH] < FORCE_LEVEL_2 && push_list[x]->client->ps.forcePowerLevel[FP_PUSH] < FORCE_LEVEL_1) //level 1 push
 								|| (pull && self->client->ps.forcePowerLevel[FP_PULL] < FORCE_LEVEL_2 && push_list[x]->client->ps.forcePowerLevel[FP_PULL] < FORCE_LEVEL_1)) )//level 1 pull
-						{//NPC or third person player (without force push/pull skill), and force push/pull level is at 1
-							WP_ForceKnockdown( push_list[x], self, pull, (qboolean)(!pull&&knockback>150), qfalse );
-						}
-						else if ( !push_list[x]->s.number )
-						{//player, have to force an anim on him
+						{//player or NPC (without force push/pull skill) hit by level 1 push/pull
 							WP_ForceKnockdown( push_list[x], self, pull, (qboolean)(!pull&&knockback>150), qfalse );
 						}
 						else
@@ -2140,40 +2136,6 @@ void WP_StartForceHealEffects( gentity_t *self )
 		{
 			G_PlayEffect( G_EffectIndex( "force/heal2" ), self->playerModel, self->chestBolt, self->s.number, self->currentOrigin, DF3_MsToUs( 3000 ), qtrue );
 		}
-		/*
-		if ( self->headBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->headBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->cervicalBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->cervicalBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->chestBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->chestBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->gutBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->gutBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->kneeLBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->kneeLBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->kneeRBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->kneeRBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->elbowLBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->elbowLBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		if ( self->elbowRBolt != -1 )
-		{
-			G_PlayEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->elbowRBolt, self->s.number, self->currentOrigin, 3000, qtrue );
-		}
-		*/
 	}
 }
 
@@ -2185,40 +2147,6 @@ void WP_StopForceHealEffects( gentity_t *self )
 		{
 			G_StopEffect( G_EffectIndex( "force/heal2" ), self->playerModel, self->chestBolt, self->s.number );
 		}
-		/*
-		if ( self->headBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->headBolt, self->s.number );
-		}
-		if ( self->cervicalBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->cervicalBolt, self->s.number );
-		}
-		if ( self->chestBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->chestBolt, self->s.number );
-		}
-		if ( self->gutBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->gutBolt, self->s.number );
-		}
-		if ( self->kneeLBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->kneeLBolt, self->s.number );
-		}
-		if ( self->kneeRBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->kneeRBolt, self->s.number );
-		}
-		if ( self->elbowLBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->elbowLBolt, self->s.number );
-		}
-		if ( self->elbowRBolt != -1 )
-		{
-			G_StopEffect( G_EffectIndex( "force/heal_joint" ), self->playerModel, self->elbowRBolt, self->s.number );
-		}
-		*/
 	}
 }
 
@@ -2496,7 +2424,10 @@ void ForceTelepathy( gentity_t *self )
 					traceEnt->client->enemyTeam = traceEnt->client->playerTeam;
 					traceEnt->client->playerTeam = saveTeam;
 					//FIXME: need a *charmed* timer on this...?  Or do TEAM_PLAYERS assume that "confusion" means they should switch to team_enemy when done?
-					traceEnt->NPC->charmedTime = level.time + DF3_MsToUs( mindTrickTime[self->client->ps.forcePowerLevel[FP_TELEPATHY]] );
+					if ( traceEnt->NPC )
+					{
+						traceEnt->NPC->charmedTime = level.time + DF3_MsToUs( mindTrickTime[self->client->ps.forcePowerLevel[FP_TELEPATHY]] );
+					}
 					if ( traceEnt->ghoul2.size() && traceEnt->headBolt != -1 )
 					{//FIXME: what if already playing effect?
 						G_PlayEffect( G_EffectIndex( "force/confusion" ), traceEnt->playerModel, traceEnt->headBolt, traceEnt->s.number, traceEnt->currentOrigin, DF3_MsToUs( mindTrickTime[self->client->ps.forcePowerLevel[FP_TELEPATHY]] ), qtrue );

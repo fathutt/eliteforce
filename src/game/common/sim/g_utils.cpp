@@ -921,23 +921,25 @@ void G_FreeEntity( gentity_t *ed ) {
 	{
 		gi.Free(ed->NPC);
 
-		if(ed->client->clientInfo.customBasicSoundDir && gi.bIsFromZone(ed->client->clientInfo.customBasicSoundDir, TAG_G_ALLOC)) {
-			gi.Free(ed->client->clientInfo.customBasicSoundDir);
-		}
-		if(ed->client->clientInfo.customCombatSoundDir) {
-			gi.Free(ed->client->clientInfo.customCombatSoundDir);
-		}
-		if(ed->client->clientInfo.customExtraSoundDir) {
-			gi.Free(ed->client->clientInfo.customExtraSoundDir);
-		}
-		if(ed->client->clientInfo.customJediSoundDir) {
-			gi.Free(ed->client->clientInfo.customJediSoundDir);
-		}
-		if(ed->client->ps.saber[0].name && gi.bIsFromZone(ed->client->ps.saber[0].name, TAG_G_ALLOC) ) {
-			gi.Free(ed->client->ps.saber[0].name);
-		}
-		if(ed->client->ps.saber[0].model && gi.bIsFromZone(ed->client->ps.saber[0].model, TAG_G_ALLOC) ) {
-			gi.Free(ed->client->ps.saber[0].model);
+		if (ed->client) {
+			if(ed->client->clientInfo.customBasicSoundDir && gi.bIsFromZone(ed->client->clientInfo.customBasicSoundDir, TAG_G_ALLOC)) {
+				gi.Free(ed->client->clientInfo.customBasicSoundDir);
+			}
+			if(ed->client->clientInfo.customCombatSoundDir) {
+				gi.Free(ed->client->clientInfo.customCombatSoundDir);
+			}
+			if(ed->client->clientInfo.customExtraSoundDir) {
+				gi.Free(ed->client->clientInfo.customExtraSoundDir);
+			}
+			if(ed->client->clientInfo.customJediSoundDir) {
+				gi.Free(ed->client->clientInfo.customJediSoundDir);
+			}
+			if(ed->client->ps.saber[0].name && gi.bIsFromZone(ed->client->ps.saber[0].name, TAG_G_ALLOC) ) {
+				gi.Free(ed->client->ps.saber[0].name);
+			}
+			if(ed->client->ps.saber[0].model && gi.bIsFromZone(ed->client->ps.saber[0].model, TAG_G_ALLOC) ) {
+				gi.Free(ed->client->ps.saber[0].model);
+			}
 		}
 		if(ed->client->ps.saber[1].name && gi.bIsFromZone(ed->client->ps.saber[1].name, TAG_G_ALLOC) ) {
 			gi.Free(ed->client->ps.saber[1].name);
@@ -1884,6 +1886,11 @@ void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 				hub = qfalse;
 			}
 		}
+	}
+
+	if (!mapname)
+	{
+		return;
 	}
 
 	if (mapname[0] == '+')	//fire up the menu instead

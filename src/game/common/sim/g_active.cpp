@@ -5271,7 +5271,7 @@ extern cvar_t	*g_skippingcin;
 					else if ( forceKnockdown //forced
 						|| ent->client->NPC_class == CLASS_DESANN //desann always knocks people down
 						|| ( ( (groundEnt->s.number&&(groundEnt->s.weapon!=WP_SABER||!groundEnt->NPC||groundEnt->NPC->rank<Q_irand(RANK_CIVILIAN,RANK_CAPTAIN+1)))  //an NPC who is either not a saber user or passed the rank-based probability test
-								|| ((!ent->s.number||G_ControlledByPlayer(groundEnt)) && !Q_irand( 0, 3 )&&cg.renderingThirdPerson&&!cg.zoomMode) )//or a player in third person, 25% of the time
+								|| ((!ent->s.number||G_ControlledByPlayer(groundEnt)) && !Q_irand( 0, 3 )) )//or a player, 25% of the time
 							&& groundEnt->client->playerTeam != ent->client->playerTeam//and not on the same team
 							&& ent->client->ps.legsAnim != BOTH_JUMPATTACK6 ) )//not in the sideways-spinning jump attack
 					{

@@ -878,13 +878,8 @@ static int DF3_HandleGetFloat_SHADER_ANIM( CDf3GameInterface *self, int entID, g
 static int DF3_HandleGetFloat_OBJECTIVE_LIGHTSIDE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
 {
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
-	{
-		if ( !Game_GetObjectiveLightside( value ) )
-			return false;
-		return true;
-	}
-
-	// kef 4/16/03 -- just trying to put together some scripted meta-AI for swoop riders
+	if ( !Game_GetObjectiveLightside( value ) )
+		return false;
 	return true;
 }
 

@@ -216,44 +216,6 @@ void Rancor_Move( qboolean visible )
 			{//all else fails, look at him
 			//	gi.Printf("Fail\n");
 				NPCInfo->lockedDesiredYaw = NPCInfo->desiredYaw = savYaw;
-			/*	if ( !NPCInfo->blockedEntity )
-				{//not already trying to break a breakable somewhere
-					if ( NPC->enemy && NPC->enemy->client && NPC->enemy->client->ps.groundEntityNum < ENTITYNUM_WORLD )
-					{//hmm, maybe he's on a breakable brush?
-						if ( G_EntIsBreakable( NPC->enemy->client->ps.groundEntityNum, NPC ) )
-						{//break it!
-							gentity_t *breakable = &g_entities[NPC->enemy->client->ps.groundEntityNum];
-							int		sanityCheck = 0;
-							//FiXME: and if he's on a stack of 3 breakables?
-							//FIXME: See if the breakable has a targetname, if so see if the thing targeting it is a breakable, if so, etc...
-							while ( sanityCheck < 20 && breakable && breakable->targetname )
-							{
-								gentity_t *breakableNext = NULL;
-								while ( sanityCheck < 20 && (breakableNext = G_Find( breakableNext, FOFS(target), breakable->targetname )) != NULL )
-								{
-									if ( breakableNext && G_EntIsBreakable( breakableNext->s.number, NPC ) )
-									{
-										breakable = breakableNext;
-										break;
-									}
-									else
-									{
-										sanityCheck++;
-									}
-								}
-								if ( !breakableNext )
-								{//not targetted by another breakable that we can break
-									break;
-								}
-								else
-								{
-									sanityCheck++;
-								}
-							}
-							NPCInfo->blockedEntity = breakable;
-						}
-					}
-				}*/
 				if ( !NPCInfo->blockedEntity && NPC->enemy && gi.inPVS(NPC->currentOrigin, NPC->enemy->currentOrigin))
 				{//nothing to destroy?  just go straight at goal dest
 					qboolean horzClose = qfalse;

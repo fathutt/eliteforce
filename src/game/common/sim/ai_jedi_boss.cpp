@@ -870,19 +870,19 @@ qboolean Jedi_InSpecialMove( void )
 				if ( NPC->client->leader->client )
 				{
 					NPC->client->leader->client->ps.forcePowersKnown |= FORCE_POWERS_ROSH_FROM_TWINS;
-				}
-				if ( NPC->client->leader->client->ps.legsAnim == BOTH_FORCEHEAL_START
-					&& TIMER_Done( NPC, "healRoshDebounce" ) )
-				{
-					if ( Kothos_HealRosh() )
+					if ( NPC->client->leader->client->ps.legsAnim == BOTH_FORCEHEAL_START
+						&& TIMER_Done( NPC, "healRoshDebounce" ) )
 					{
-						helpingRosh = qtrue;
-					}
-					else
-					{//can't get to him!
-						NPC_BSJedi_FollowLeader();
-						NPC_UpdateAngles( qtrue, qtrue );
-						return qtrue;
+						if ( Kothos_HealRosh() )
+						{
+							helpingRosh = qtrue;
+						}
+						else
+						{//can't get to him!
+							NPC_BSJedi_FollowLeader();
+							NPC_UpdateAngles( qtrue, qtrue );
+							return qtrue;
+						}
 					}
 				}
 

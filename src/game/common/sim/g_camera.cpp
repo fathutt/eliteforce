@@ -104,85 +104,6 @@ void SP_misc_camera_focus (gentity_t *self)
 //	self->e_UseFunc = useF_misc_camera_focus_use;
 }
 
-/*
-void misc_camera_track_think (gentity_t *self)
-{
-	vec3_t		vec;
-	float		dist;
-	//Check to see if I should stop?
-
-	gi.linkentity(self);
-
-	if(self->enemy)
-	{//We're already heading to a path_corner
-		VectorSubtract(self->currentOrigin, self->s.origin2, vec);
-		dist = VectorLengthSquared(vec);
-		if(dist < 256)//16 squared
-		{
-			G_UseTargets(self, self);
-			self->target = self->enemy->target;
-			self->enemy = NULL;
-		}
-	}
-
-	if( !self->enemy)
-	{
-		if( self->target && self->target[0] )
-		{//Find out next path_corner
-			self->enemy = G_Find(NULL, FOFS(targetname), self->target);
-			if(self->enemy)
-			{
-				if(self->enemy->radius < 0)
-				{//Don't bother trying to maintain a radius
-					self->radius = 0;
-					self->moveInfo.speed = self->speed/10.0f;
-				}
-				else if(self->enemy->radius > 0)
-				{
-					self->radius = self->enemy->radius;
-				}
-
-				if(self->enemy->speed < 0)
-				{//go back to our default speed
-					self->moveInfo.speed = self->speed/10.0f;
-				}
-				else if(self->enemy->speed > 0)
-				{
-					self->moveInfo.speed = self->enemy->speed/10.0f;
-				}
-			}
-		}
-		else
-		{//stop thinking if this is the last one
-			self->e_ThinkFunc = thinkF_NULL;
-			self->e_clThinkFunc = clThinkF_NULL;
-			self->s.eType = ET_GENERAL;
-			self->nextthink = DF3_MsToUs( -1 );
-		}
-	}
-
-	if(self->enemy)
-	{//clThink will lerp this
-		VectorCopy(self->enemy->currentOrigin, self->s.origin2);
-	}
-
-	self->nextthink = level.time + FRAMETIME;
-}
-
-void misc_camera_track_use (gentity_t *self, gentity_t *other, gentity_t *activator)
-{
-
-	G_ActivateBehavior(self,BSET_USE);
-
-	//Start thinking
-
-	self->e_ThinkFunc = thinkF_misc_camera_track_think;
-	misc_camera_track_think(self);
-
-	self->e_clThinkFunc = clThinkF_CG_MiscCameraTrackThink;
-	self->s.eType = ET_THINKER;
-}
-*/
 /*QUAK-ED misc_camera_track (0 0 1) (-4 -4 -4) (4 4 4)
 
 The track for a camera to stay on
@@ -223,39 +144,6 @@ void cam_point_link( gentity_t *ent )
 
 void cam_ctrl_point_link( gentity_t *ent )
 {
-/*	gentity_t	*target2 = NULL;
-
-	target2 = G_Find( NULL, FOFS(targetname), ent->target2 );
-
-	if ( !target2 )
-	{
-		// Bah, you fool!  Target2 not found
-		Com_Printf( "cam_point_link: target2 specified but not found: %s\n", ent->target2 );
-		G_FreeEntity( ent );
-		return;
-	}
-
-	// Store the control point here
-	VectorCopy( target2->s.origin, ent->pos1 );
-
-	//---------------------
-	if ( ent->target )
-	{
-		gentity_t	*target = NULL;
-
-		target = G_Find( NULL, FOFS(targetname), ent->target );
-
-		if ( !target )
-		{
-			// Bah, you fool!  Target not found
-			Com_Printf( "cam_point_link: target specified but not found: %s\n", ent->target );
-			G_FreeEntity( ent );
-			return;
-		}
-
-		ent->nextTrain = target;
-	}
-*/
 }
 
 /*QUAK-ED cam_point (0.25 0 0.5) (-2 -2 -2) (2 2 2)

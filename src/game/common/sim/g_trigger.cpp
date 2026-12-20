@@ -671,8 +671,13 @@ void trigger_push_touch (gentity_t *self, gentity_t *other, trace_t *trace ) {
 		}
 	}
 
+	if ( !other )
+	{
+		return;
+	}
+
 	// if the player has already activated this trigger this frame
-	if( other && !other->s.number && self->aimDebounceTime == level.time )
+	if( !other->s.number && self->aimDebounceTime == level.time )
 	{
 		return;
 	}
@@ -1174,8 +1179,13 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 		}
 	}
 
+	if ( !other )
+	{
+		return;
+	}
+
 	// if the player has already activated this trigger this frame
-	if( other && !other->s.number && self->aimDebounceTime == level.time )
+	if( !other->s.number && self->aimDebounceTime == level.time )
 	{
 		return;
 	}

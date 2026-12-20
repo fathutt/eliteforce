@@ -2013,6 +2013,7 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 		}
 	}
 	else if ( self->client->NPC_class != CLASS_DESANN //desann doesn't do these kind of frilly acrobatics
+		&& self->NPC
 		&& (self->NPC->rank == RANK_CREWMAN || self->NPC->rank >= RANK_LT)
 		&& Q_irand( 0, 1 )
 		&& !PM_InRoll( &self->client->ps )
@@ -3495,48 +3496,6 @@ static qboolean Jedi_SaberBlock( void )
 	{//don't keep blocking him once he's dead (or if not a client)
 		return qfalse;
 	}
-	/*
-	//VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
-	//VectorMA( NPC->enemy->client->renderInfo.muzzlePointNext, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirNext, saberTipNext );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePointOld, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirOld, saberTipOld );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
-
-	VectorSubtract( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->renderInfo.muzzlePointOld, dir );//get the dir
-	VectorAdd( dir, NPC->enemy->client->renderInfo.muzzlePoint, saberBase );//extrapolate
-
-	VectorSubtract( saberTip, saberTipOld, dir );//get the dir
-	VectorAdd( dir, saberTip, saberTipOld );//extrapolate
-
-	VectorCopy( NPC->currentOrigin, top );
-	top[2] = NPC->absmax[2];
-	VectorCopy( NPC->currentOrigin, bottom );
-	bottom[2] = NPC->absmin[2];
-
-	float dist = ShortestLineSegBewteen2LineSegs( saberBase, saberTipOld, bottom, top, saberPoint, axisPoint );
-	if ( 0 )//dist > NPC->maxs[0]*4 )//was *3
-	{//FIXME: sometimes he reacts when you're too far away to actually hit him
-		if ( d_JediAI->integer )
-		{
-			gi.Printf( "enemy saber dist: %4.2f\n", dist );
-		}
-		TIMER_Set( NPC, "parryTime", DF3_MsToUs( -1 ) );
-		return qfalse;
-	}
-
-	//get the actual point of impact
-	trace_t	tr;
-	gi.trace( &tr, saberPoint, vec3_origin, vec3_origin, axisPoint, NPC->enemy->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
-	if ( tr.allsolid || tr.startsolid )
-	{//estimate
-		VectorSubtract( saberPoint, axisPoint, dir );
-		VectorNormalize( dir );
-		VectorMA( axisPoint, NPC->maxs[0]*1.22, dir, hitloc );
-	}
-	else
-	{
-		VectorCopy( tr.endpos, hitloc );
-	}
-	*/
 
 	//FIXME: need to check against both sabers/blades now!...?
 
@@ -4246,8 +4205,12 @@ void NPC_EvasionSaber( void )
 	if ( ucmd.upmove <= 0//not jumping
 		&& (!ucmd.upmove || !ucmd.rightmove) )//either just ducking or just strafing (i.e.: not rolling
 	{//see if we need to avoid their saber
-		vec3_t	enemy_dir, enemy_movedir, enemy_dest;
-		float	enemy_dist, enemy_movespeed;
+		vec3_t	enemy_dir = {}, enemy_movedir = {}, enemy_dest = {};
+		float	enemy_dist = 0.0f, enemy_movespeed = 0.0f;
+		if ( !NPC || !NPC->enemy )
+		{
+			return;
+		}
 		//set enemy
 		Jedi_SetEnemyInfo( enemy_dest, enemy_dir, &enemy_dist, enemy_movedir, &enemy_movespeed, 300 );
 		Jedi_EvasionSaber( enemy_movedir, enemy_dist, enemy_dir );
@@ -5420,9 +5383,14 @@ void RT_CheckJump( void )
 ////////////////////////////////////////////////////////////////////////////////////////
 static void Jedi_Combat( void )
 {
-	vec3_t	enemy_dir, enemy_movedir, enemy_dest;
-	float	enemy_dist, enemy_movespeed;
+	vec3_t	enemy_dir = {}, enemy_movedir = {}, enemy_dest = {};
+	float	enemy_dist = 0.0f, enemy_movespeed = 0.0f;
 	trace_t	trace;
+
+	if ( !NPC || !NPC->enemy )
+	{
+		return;
+	}
 
 	//See where enemy will be 300 ms from now
 	Jedi_SetEnemyInfo( enemy_dest, enemy_dir, &enemy_dist, enemy_movedir, &enemy_movespeed, 300 );
@@ -6427,7 +6395,7 @@ static void Jedi_Attack( void )
 	}
 
 	//If we don't have an enemy, just idle
-	if ( NPC->enemy->s.weapon == WP_TURRET && !Q_stricmp( "PAS", NPC->enemy->classname ) )
+	if ( NPC->enemy && NPC->enemy->s.weapon == WP_TURRET && !Q_stricmp( "PAS", NPC->enemy->classname ) )
 	{
 		if ( NPC->enemy->count <= 0 )
 		{//it's out of ammo

@@ -1292,49 +1292,6 @@ void NPC_Begin (gentity_t *ent)
 NPC_StasisSpawn_Go
 -------------------------
 */
-/*
-qboolean NPC_StasisSpawn_Go( gentity_t *ent )
-{
-	//Setup an owner pointer if we need it
-	if VALIDSTRING( ent->ownername )
-	{
-		ent->owner = G_Find( NULL, FOFS( targetname ), ent->ownername );
-
-		if ( ( ent->owner ) && ( ent->owner->health <= 0 ) )
-		{//our spawner thing is broken
-			if ( ent->target2 && ent->target2[0] )
-			{
-				//Fire off our target2
-				G_UseTargets2( ent, ent, ent->target2 );
-
-				//Kill us
-				ent->e_ThinkFunc = thinkF_G_FreeEntity;
-				ent->nextthink = level.time + DF3_MsToUs( 100 );
-			}
-			else
-			{
-				//Try to spawn again in one second
-				ent->e_ThinkFunc = thinkF_NPC_Spawn_Go;
-				ent->nextthink = level.time + DF3_MsToUs( 1000 );
-			}
-			return qfalse;
-		}
-	}
-
-	//Test for an entity blocking the spawn
-	trace_t	tr;
-	gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, ent->currentOrigin, ent->s.number, MASK_NPCSOLID );
-
-	//Can't have anything in the way
-	if ( tr.allsolid || tr.startsolid )
-	{
-		ent->nextthink = level.time + DF3_MsToUs( 1000 );
-		return qfalse;
-	}
-
-	return qtrue;
-}
-*/
 void NPC_DefaultScriptFlags( gentity_t *ent )
 {
 	if ( !ent || !ent->NPC )

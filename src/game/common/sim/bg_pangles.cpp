@@ -1760,40 +1760,6 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 		}
 		*/
 		//FIXME: Are we losing precision here?  Is this why it jitters?
-		/*
-		if ( i == YAW && lockedYaw )
-		{
-			float multiplier = 1.0f;
-			float newYaw = SHORT2ANGLE(temp);
-			lockedYawValue = AngleNormalize180( lockedYawValue );
-			float yawDiff = AngleNormalize180( newYaw ) - lockedYawValue;
-			if ( yawDiff > 180 )
-			{
-				multiplier = -1.0f;
-				yawDiff = 360 - yawDiff;
-			}
-			else if ( yawDiff < -180 )
-			{
-				//multiplier = -1.0f;
-				yawDiff = 360 + yawDiff;
-			}
-			// don't let the player look left or right more than the clamp, if any
-			if ( yawDiff > yawMax )
-			{
-				//clamped = qtrue;
-				ps->viewangles[i] = AngleNormalize180( lockedYawValue+((yawMax-2)*multiplier) );
-			}
-			else if ( yawDiff < yawMin )
-			{
-				//clamped = qtrue;
-				ps->viewangles[i] = AngleNormalize180( lockedYawValue+((yawMin+2)*multiplier) );
-			}
-			else
-			{
-				ps->viewangles[i] = newYaw;
-			}
-		}
-		*/
 		if ( i == YAW && lockedYaw )
 		{
 			//FIXME get this limit from the NPCs stats?

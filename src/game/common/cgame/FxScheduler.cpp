@@ -857,14 +857,24 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 
 		count = prim->mSpawnCount.GetRoundedVal();
 
-		if ( prim->mCopy )
+		if ( count <= 0 )
 		{
-			// If we are a copy, we need to store a "how many references count" so that we
-			//	can keep the primitive template around for the correct amount of time.
-			prim->mRefCount = count;
+			if ( prim->mCopy )
+			{
+				delete prim;
+			}
+			continue;
 		}
 
-		if ( prim->mSpawnFlags & FX_EVEN_DISTRIBUTION )
+		if ( prim->mCopy )
+		{
+			// Keep an extra reference for this scheduling loop so immediate CreateEffect
+			// calls cannot delete `prim` before the loop finishes reading it.
+			prim->mRefCount = count + 1;
+		}
+
+		const bool evenDist = ( prim->mSpawnFlags & FX_EVEN_DISTRIBUTION ) != 0;
+		if ( evenDist )
 		{
 			factor = abs(prim->mSpawnDelay.GetMax() - prim->mSpawnDelay.GetMin()) / (float)count;
 		}
@@ -872,7 +882,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 		// Schedule the random number of bits
 		for ( int t = 0; t < count; t++ )
 		{
-			if ( prim->mSpawnFlags & FX_EVEN_DISTRIBUTION )
+			if ( evenDist )
 			{
 				delay = t * factor;
 			}
@@ -907,6 +917,15 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 				sfx->mPortalEffect = isPortal;
 
 				mFxSchedule.push_front( sfx );
+			}
+		}
+
+		if ( prim->mCopy )
+		{
+			prim->mRefCount--;
+			if ( prim->mRefCount <= 0 )
+			{
+				delete prim;
 			}
 		}
 	}

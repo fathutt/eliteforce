@@ -762,7 +762,9 @@ static void CG_OffsetThirdPersonView( void )
 		centity_t	*monster = &cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number];
 		VectorSet( cameraFocusAngles, 0, AngleNormalize180(monster->lerpAngles[YAW]+180), 0 );
 	}
-	else if ( cg.snap && (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE) )
+	else if ( cg.snap && (cg.snap->ps.eFlags&EF_HELD_BY_SAND_CREATURE)
+		&& cg_entities[cg.snap->ps.clientNum].gent
+		&& cg_entities[cg.snap->ps.clientNum].gent->activator )
 	{
 		centity_t	*monster = &cg_entities[cg_entities[cg.snap->ps.clientNum].gent->activator->s.number];
 		VectorSet( cameraFocusAngles, 0, AngleNormalize180(monster->lerpAngles[YAW]+180), 0 );
@@ -939,138 +941,6 @@ static void CG_OffsetThirdPersonView( void )
 CG_OffsetThirdPersonView
 
 ===============
-*/
-/*
-#define	FOCUS_DISTANCE	512
-static void CG_OffsetThirdPersonView( void ) {
-	vec3_t		forward, right, up;
-	vec3_t		view;
-	vec3_t		focusAngles;
-	trace_t		trace;
-	static vec3_t	mins = { -4, -4, -4 };
-	static vec3_t	maxs = { 4, 4, 4 };
-	vec3_t		focusPoint;
-	float		focusDist;
-	float		forwardScale, sideScale;
-
-	cg.refdef.vieworg[2] += cg.predicted_player_state.viewheight;
-
-	VectorCopy( cg.refdefViewAngles, focusAngles );
-
-	// if dead, look at killer
-	if ( cg.predicted_player_state.stats[STAT_HEALTH] <= 0 ) {
-		focusAngles[YAW] = cg.predicted_player_state.stats[STAT_DEAD_YAW];
-		cg.refdefViewAngles[YAW] = cg.predicted_player_state.stats[STAT_DEAD_YAW];
-	}
-
-	if ( focusAngles[PITCH] > 45 ) {
-		focusAngles[PITCH] = 45;		// don't go too far overhead
-	}
-	AngleVectors( focusAngles, forward, NULL, NULL );
-
-	VectorMA( cg.refdef.vieworg, FOCUS_DISTANCE, forward, focusPoint );
-
-	VectorCopy( cg.refdef.vieworg, view );
-
-	view[2] += 8;
-
-	cg.refdefViewAngles[PITCH] *= 0.5;
-
-	AngleVectors( cg.refdefViewAngles, forward, right, up );
-
-	float tpAngle = cg.overrides.thirdPersonAngle ? cg.overrides.thirdPersonAngle : cg_thirdPersonAngle.value;
-	forwardScale = cos( tpAngle / 180 * M_PI );
-	sideScale = sin( tpAngle / 180 * M_PI );
-	VectorMA( view, -tpAngle * forwardScale, forward, view );
-	VectorMA( view, -tpAngle * sideScale, right, view );
-
-	// trace a ray from the origin to the viewpoint to make sure the view isn't
-	// in a solid block.  Use an 8 by 8 block to prevent the view from near clipping anything
-
-	CG_Trace( &trace, cg.refdef.vieworg, mins, maxs, view, cg.predicted_player_state.clientNum, MASK_CAMERACLIP );
-
-	if ( trace.fraction != 1.0 ) {
-		VectorCopy( trace.endpos, view );
-		view[2] += (1.0 - trace.fraction) * 32;
-		// try another trace to this position, because a tunnel may have the ceiling
-		// close enogh that this is poking out
-
-		CG_Trace( &trace, cg.refdef.vieworg, mins, maxs, view, cg.predicted_player_state.clientNum, MASK_CAMERACLIP );
-		VectorCopy( trace.endpos, view );
-	}
-
-
-	VectorCopy( view, cg.refdef.vieworg );
-
-	// select pitch to look at focus point from vieword
-	VectorSubtract( focusPoint, cg.refdef.vieworg, focusPoint );
-	focusDist = sqrt( focusPoint[0] * focusPoint[0] + focusPoint[1] * focusPoint[1] );
-	if ( focusDist < 1 ) {
-		focusDist = 1;	// should never happen
-	}
-	cg.refdefViewAngles[PITCH] = -180 / M_PI * atan2( focusPoint[2], focusDist );
-	cg.refdefViewAngles[YAW] -= tpAngle;
-}
-
-
-#define MIN_CAMERA_HEIGHT	75
-#define MIN_CAMERA_PITCH	40
-#define MAX_CAMERA_PITCH	90
-
-//----------------------------------------------
-static void CG_OffsetThirdPersonOverheadView( void ) {
-	vec3_t		view, angs;
-	trace_t		trace;
-	static vec3_t	mins = { -4, -4, -4 };
-	static vec3_t	maxs = { 4, 4, 4 };
-
-	VectorCopy( cg.refdef.vieworg, view );
-
-	// Move straight up from the player, making sure to always go at least the min camera height,
-	//	otherwise, the camera will clip into the head of the player.
-	float tpRange = cg.overrides.thirdPersonRange ? cg.overrides.thirdPersonRange : cg_thirdPersonRange.value;
-	if ( tpRange < MIN_CAMERA_HEIGHT )
-	{
-		view[2] += MIN_CAMERA_HEIGHT;
-	}
-	else
-	{
-		view[2] += tpRange;
-	}
-
-	// Now adjust the camera angles, but we shouldn't adjust the viewAngles...only the viewAxis
-	VectorCopy( cg.refdefViewAngles, angs );
-	angs[PITCH] = cg.overrides.thirdPersonAngle ? cg.overrides.thirdPersonAngle : cg_thirdPersonAngle.value;
-
-	// Simple clamp to weed out any really obviously nasty angles
-	if ( angs[PITCH] < MIN_CAMERA_PITCH )
-	{
-		angs[PITCH] = MIN_CAMERA_PITCH;
-	}
-	else if ( angs[PITCH] > MAX_CAMERA_PITCH )
-	{
-		angs[PITCH] = MAX_CAMERA_PITCH;
-	}
-
-	// Convert our new desired camera angles and store them where they will get used by the engine
-	//	when setting up the actual camera view.
-	AnglesToAxis( angs, cg.refdef.viewaxis );
-	cg.refdefViewAngles[PITCH] = 0;
-	g_entities[0].client->ps.delta_angles[PITCH] = 0;
-
-	// Trace a ray from the origin to the viewpoint to make sure the view isn't
-	//	in a solid block.
-	CG_Trace( &trace, cg.refdef.vieworg, mins, maxs, view, cg.predicted_player_state.clientNum, MASK_CAMERACLIP);
-
-	if ( trace.fraction != 1.0 )
-	{
-		VectorCopy( trace.endpos, cg.refdef.vieworg );
-	}
-	else
-	{
-		VectorCopy( view, cg.refdef.vieworg );
-	}
-}
 */
 // this causes a compiler bug on mac MrC compiler
 static void CG_StepOffset( void ) {
@@ -1902,60 +1772,6 @@ static void CG_DrawSkyBoxPortal(void)
 	}
 
 	COM_EndParseSession();
-/*
-	static float lastfov = cg_zoomFov;	// for transitions back from zoomed in modes
-	float fov_x;
-	float fov_y;
-	float x;
-	float f = 0;
-
-	{
-		if (cg.zoomMode)
-		{
-			fov_x = cg_zoomFov;
-		}
-		else
-		{
-			fov_x = (cg.overrides.active&CG_OVERRIDE_FOV) ? cg.overrides.fov : cg_fov.value;
-			if ( fov_x < 1 )
-			{
-				fov_x = 1;
-			}
-			else if ( fov_x > 160 )
-			{
-				fov_x = 160;
-			}
-		}
-
-		// do smooth transitions for zooming
-		if (cg.zoomMode)
-		{ //zoomed/zooming in
-			f = ( cg.time - cg.zoomTime ) / (float)ZOOM_OUT_TIME;
-			if ( f > 1.0 ) {
-				fov_x = cg_zoomFov;
-			} else {
-				fov_x = fov_x + f * ( cg_zoomFov - fov_x );
-			}
-			lastfov = fov_x;
-		}
-		else
-		{ //zooming out
-			f = ( cg.time - cg.zoomTime ) / (float)ZOOM_OUT_TIME;
-			if ( f > 1.0 ) {
-				fov_x = fov_x;
-			} else {
-				fov_x = cg_zoomFov + f * ( fov_x - cg_zoomFov);
-			}
-		}
-	}
-
-	x = cg.refdef.width / tan( fov_x / 360 * M_PI );
-	fov_y = atan2( cg.refdef.height, x );
-	fov_y = fov_y * 360 / M_PI;
-
-	cg.refdef.fov_x = fov_x;
-	cg.refdef.fov_y = fov_y;
-*/
 	//inherit fov and axis from whatever the player is doing (regular, camera overrides or zoomed, whatever)
 	if ( !cg.hyperspace )
 	{

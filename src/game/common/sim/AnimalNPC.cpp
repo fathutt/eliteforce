@@ -69,41 +69,6 @@ static void DeathUpdate( Vehicle_t *pVeh )
 		}
 
 		// Die now...
-/*		else
-		{
-			vec3_t	mins, maxs, bottom;
-			trace_t	trace;
-
-			if ( pVeh->m_pVehicleInfo->explodeFX )
-			{
-				G_PlayEffect( pVeh->m_pVehicleInfo->explodeFX, parent->currentOrigin );
-				//trace down and place mark
-				VectorCopy( parent->currentOrigin, bottom );
-				bottom[2] -= 80;
-				gi.trace( &trace, parent->currentOrigin, vec3_origin, vec3_origin, bottom, parent->s.number, CONTENTS_SOLID );
-				if ( trace.fraction < 1.0f )
-				{
-					VectorCopy( trace.endpos, bottom );
-					bottom[2] += 2;
-					G_PlayEffect( "ships/ship_explosion_mark", trace.endpos );
-				}
-			}
-
-			parent->takedamage = qfalse;//so we don't recursively damage ourselves
-			if ( pVeh->m_pVehicleInfo->explosionRadius > 0 && pVeh->m_pVehicleInfo->explosionDamage > 0 )
-			{
-				VectorCopy( parent->mins, mins );
-				mins[2] = -4;//to keep it off the ground a *little*
-				VectorCopy( parent->maxs, maxs );
-				VectorCopy( parent->currentOrigin, bottom );
-				bottom[2] += parent->mins[2] - 32;
-				gi.trace( &trace, parent->currentOrigin, mins, maxs, bottom, parent->s.number, CONTENTS_SOLID );
-				G_RadiusDamage( trace.endpos, NULL, pVeh->m_pVehicleInfo->explosionDamage, pVeh->m_pVehicleInfo->explosionRadius, NULL, MOD_EXPLOSIVE );//FIXME: extern damage and radius or base on fuel
-			}
-
-			parent->e_ThinkFunc = thinkF_G_FreeEntity;
-			parent->nextthink = level.time + FRAMETIME;
-		}*/
 	}
 }
 
@@ -312,46 +277,6 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 	}
 
 
-/*	speed = VectorLength( parentPS->velocity );
-
-	// If the player is the rider...
-	if ( rider->s.number < MAX_CLIENTS )
-	{//FIXME: use the vehicle's turning stat in this calc
-		pVeh->m_vOrientation[YAW] = riderPS->viewangles[YAW];
-	}
-	else
-	{
-		float turnSpeed = pVeh->m_pVehicleInfo->turningSpeed;
-		if ( !pVeh->m_pVehicleInfo->turnWhenStopped
-			&& !parentPS->speed )//FIXME: or !pVeh->m_ucmd.forwardmove?
-		{//can't turn when not moving
-			//FIXME: or ramp up to max turnSpeed?
-			turnSpeed = 0.0f;
-		}
-		if ( !rider || rider->NPC )
-		{//help NPCs out some
-			turnSpeed *= 2.0f;
-			if ( parent->client->ps.speed > 200.0f )
-			{
-				turnSpeed += turnSpeed * parentPS->speed/200.0f*0.05f;
-			}
-		}
-		turnSpeed *= pVeh->m_fTimeModifier;
-
-		//default control scheme: strafing turns, mouselook aims
-		if ( pVeh->m_ucmd.rightmove < 0 )
-		{
-			pVeh->m_vOrientation[YAW] += turnSpeed;
-		}
-		else if ( pVeh->m_ucmd.rightmove > 0 )
-		{
-			pVeh->m_vOrientation[YAW] -= turnSpeed;
-		}
-
-		if ( pVeh->m_pVehicleInfo->malfunctionArmorLevel && pVeh->m_iArmor <= pVeh->m_pVehicleInfo->malfunctionArmorLevel )
-		{//damaged badly
-		}
-	}*/
 
 	/********************************************************************************/
 	/*	END	Here is where make sure the vehicle is properly oriented.	END			*/
@@ -360,70 +285,6 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 
 
 // This function makes sure that the vehicle is properly animated.
-/*
-static void AnimalTailSwipe(Vehicle_t* pVeh, gentity_t *parent, gentity_t *pilot)
-{
-	trace_t	trace;
-	vec3_t angles;
-	vec3_t vRoot, vTail;
-	vec3_t	lMins, lMaxs;
-	mdxaBone_t	boltMatrix;
-	int iRootBone;
-	int iRootTail;
-
-	VectorSet(angles, 0, parent->currentAngles[YAW], 0);
-	VectorSet(lMins, parent->mins[0]-1, parent->mins[1]-1, 0);
-	VectorSet(lMaxs, parent->maxs[0]+1, parent->maxs[1]+1, 1);
-	iRootBone = gi.G2API_GetBoneIndex( &parent->ghoul2[parent->playerModel], "tail_01", qtrue );
-	iRootTail = gi.G2API_GetBoneIndex( &parent->ghoul2[parent->playerModel], "tail_04", qtrue );
-
-	// Get the positions of the root of the tail and the tail end of it.
-	gi.G2API_GetBoltMatrix( parent->ghoul2, parent->playerModel, iRootBone,
-				&boltMatrix, angles, parent->currentOrigin, (cg.time?cg.time:level.time),
-				NULL, parent->s.modelScale );
-	gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, vRoot );
-
-	gi.G2API_GetBoltMatrix( parent->ghoul2, parent->playerModel, iRootTail,
-				&boltMatrix, angles, parent->currentOrigin, (cg.time?cg.time:level.time),
-				NULL, parent->s.modelScale );
-	gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, vTail );
-
-	// Trace from the root of the tail to the very end.
-	G_VehicleTrace( &trace, vRoot, lMins, lMaxs, vTail, parent->s.number, MASK_NPCSOLID );
-	if ( trace.fraction < 1.0f )
-	{
-		if ( ENTITYNUM_NONE != trace.entityNum && g_entities[trace.entityNum].client &&
-			g_entities[trace.entityNum].client->NPC_class != CLASS_RANCOR &&
-			g_entities[trace.entityNum].client->NPC_class != CLASS_VEHICLE )
-		{
-			vec3_t pushDir;
-			vec3_t angs;
-			int iDamage = 10;
-			// Get the direction we're facing.
-			VectorCopy( parent->client->ps.viewangles, angs );
-			// Add some fudge.
-			angs[YAW] += Q_flrand( 5, 15 );
-			angs[PITCH] = Q_flrand( -20, -10 );
-			AngleVectors( angs, pushDir, NULL, NULL );
-			// Reverse direction.
-			pushDir[YAW] = -pushDir[YAW];
-
-			// Smack this ho down.
-			G_Sound( &g_entities[trace.entityNum], G_SoundIndex( "sound/chars/rancor/swipehit.wav" ) );
-			G_Throw( &g_entities[trace.entityNum], pushDir, 50 );
-
-			if ( g_entities[trace.entityNum].health > 0 )
-			{
-				// Knock down and dish out some hurt.
-				gentity_t *hit = &g_entities[trace.entityNum];
-				G_Knockdown( hit, parent, pushDir, 300, qtrue );
-				G_Damage( hit, parent, parent, NULL, NULL, iDamage, DAMAGE_NO_KNOCKBACK | DAMAGE_IGNORE_TEAM, MOD_MELEE );
-				//G_PlayEffect( pVeh->m_pVehicleInfo->explodeFX, parent->currentOrigin );
-			}// Not Dead
-		}// Not Rancor & In USe
-	}// Trace Hit Anything?
-}
-*/
 static void AnimateVehicle( Vehicle_t *pVeh )
 {
 	animNumber_t	Anim = BOTH_VT_IDLE;

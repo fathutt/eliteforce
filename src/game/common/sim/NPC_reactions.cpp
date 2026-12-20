@@ -654,7 +654,7 @@ void NPC_Touch(gentity_t *self, gentity_t *other, trace_t *trace)
 		}
 	}
 
-	if ( other->client )
+	if ( other && other->client )
 	{//FIXME:  if pushing against another bot, both ucmd.rightmove = 127???
 		//Except if not facing one another...
 		if ( other->health > 0 )
@@ -1030,7 +1030,7 @@ void NPC_UseResponse( gentity_t *self, gentity_t *user, qboolean useWhenDone )
 		return;
 	}
 
-	if ( user->s.number != 0 )
+	if ( user && user->s.number != 0 )
 	{//not used by the player
 		if ( useWhenDone )
 		{

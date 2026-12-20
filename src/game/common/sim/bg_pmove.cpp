@@ -2145,100 +2145,6 @@ static qboolean PM_CheckJump( void )
 				WP_ForcePowerDrain( pm->gent, FP_LEVITATION, 0 );
 			}
 			*/
-			/*
-			else if ( pm->cmd.forwardmove > 0 //pushing forward
-				&& pm->ps->forceRageRecoveryTime < pm->cmd.serverTime	//not in a force Rage recovery period
-				&& pm->ps->forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_1 //have force jump 2 or higher
-				&& (level.time - pm->ps->lastOnGround) <= DF3_MsToUs( 250 )//just jumped
-				&& (pm->ps->legsAnim == BOTH_JUMP1 || pm->ps->legsAnim == BOTH_INAIR1 )//not in a flip or spin or anything
-			{//run up wall, flip backwards
-				//FIXME: have to be moving... make sure it's opposite the wall... or at least forward?
-				int wallWalkAnim = BOTH_WALL_FLIP_BACK1;
-				int parts = SETANIM_LEGS;
-				int contents = CONTENTS_SOLID;
-				qboolean kick = qtrue;
-				if ( pm->ps->forcePowerLevel[FP_LEVITATION] > FORCE_LEVEL_2 )
-				{
-					wallWalkAnim = BOTH_FORCEWALLRUNFLIP_START;
-					parts = SETANIM_BOTH;
-					kick = qfalse;
-				}
-				else
-				{
-					contents |= CONTENTS_BODY;
-					if ( !pm->ps->weaponTime )
-					{
-						parts = SETANIM_BOTH;
-					}
-				}
-				if ( wallWalkAnim != -1 )
-				{
-					vec3_t fwd, traceto, mins = {pm->mins[0],pm->mins[1],0}, maxs = {pm->maxs[0],pm->maxs[1],24}, fwdAngles = {0, pm->ps->viewangles[YAW], 0};
-					trace_t	trace;
-					vec3_t	idealNormal;
-
-					AngleVectors( fwdAngles, fwd, NULL, NULL );
-					VectorMA( pm->ps->origin, 32, fwd, traceto );
-
-					pm->trace( &trace, pm->ps->origin, mins, maxs, traceto, pm->ps->clientNum, contents );//FIXME: clip brushes too?
-					VectorSubtract( pm->ps->origin, traceto, idealNormal );
-					VectorNormalize( idealNormal );
-					gentity_t *traceEnt = &g_entities[trace.entityNum];
-
-					if ( trace.fraction < 1.0f
-						&&((trace.entityNum<ENTITYNUM_WORLD&&traceEnt&&traceEnt->s.solid!=SOLID_BMODEL)||DotProduct(trace.plane.normal,idealNormal)>0.7) )
-					{//there is a wall there
-						pm->ps->velocity[0] = pm->ps->velocity[1] = 0;
-						if ( wallWalkAnim == BOTH_FORCEWALLRUNFLIP_START )
-						{
-							pm->ps->velocity[2] = forceJumpStrength[FORCE_LEVEL_3]/2.0f;
-						}
-						else
-						{
-							VectorMA( pm->ps->velocity, -150, fwd, pm->ps->velocity );
-						}
-						//animate me
-						PM_SetAnim( pm, parts, wallWalkAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD, 0 );
-						pm->ps->forceJumpZStart = pm->ps->origin[2];//so we don't take damage if we land at same height
-						pm->ps->pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
-						pm->cmd.upmove = 0;
-						G_SoundOnEnt( pm->gent, CHAN_BODY, "sound/weapons/force/jump.wav" );
-						WP_ForcePowerDrain( pm->gent, FP_LEVITATION, 0 );
-						//kick if jumping off an ent
-						if ( kick && pm->gent && trace.entityNum < ENTITYNUM_WORLD )
-						{
-							if ( traceEnt
-								&& traceEnt->client
-								&& traceEnt->health > 0
-								&& traceEnt->takedamage
-								&& traceEnt->client->NPC_class != CLASS_GALAKMECH
-								&& traceEnt->client->NPC_class != CLASS_DESANN
-								&& !(traceEnt->flags&FL_NO_KNOCKBACK) )
-							{//push them away and do pain
-								vec3_t oppDir;
-								float strength = VectorNormalize2( pm->ps->velocity, oppDir );
-								VectorScale( oppDir, -1, oppDir );
-								//FIXME: need knockdown anim
-								G_Damage( traceEnt, pm->gent, pm->gent, oppDir, traceEnt->currentOrigin, 10, DAMAGE_NO_ARMOR|DAMAGE_NO_HIT_LOC|DAMAGE_NO_KNOCKBACK, MOD_MELEE );
-								G_Sound( traceEnt, G_SoundIndex( va("sound/weapons/melee/punch%d", Q_irand(1, 4)) ) );
-								if ( trace.fraction <= 0.5f )
-								{//close to him
-									if ( traceEnt->health > 0 )
-									{//didn't kill him
-										if ( (traceEnt->s.number==0&&!Q_irand(0,g_spskill->integer))
-											|| (traceEnt->NPC!=NULL&&Q_irand(RANK_CIVILIAN,traceEnt->NPC->rank)+Q_irand(-2,2)<RANK_ENSIGN) )
-										{
-											NPC_SetAnim( traceEnt, SETANIM_BOTH, BOTH_KNOCKDOWN2, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-											G_Throw( traceEnt, oppDir, strength );
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			*/
 			else if ( (pm->ps->legsAnimTimer<=DF3_MsToUs( 100 )
 						||!PM_InSpecialJump( legsAnim )//not in a special jump anim
 						||PM_InReboundJump( legsAnim )//we're already in a rebound
@@ -3538,52 +3444,6 @@ static void PM_CrashLandDamage( int damage )
 	}
 }
 
-/*
-static float PM_CrashLandDelta( vec3_t org, vec3_t prevOrg, vec3_t prev_vel, float grav, int waterlevel )
-{
-	float		delta;
-	float		dist;
-	float		vel, acc;
-	float		t;
-	float		a, b, c, den;
-
-	// calculate the exact velocity on landing
-	dist = org[2] - prevOrg[2];
-	vel = prev_vel[2];
-	acc = -grav;
-
-	a = acc / 2;
-	b = vel;
-	c = -dist;
-
-	den =  b * b - 4 * a * c;
-	if ( den < 0 )
-	{
-		return 0;
-	}
-	t = (-b - sqrt( den ) ) / ( 2 * a );
-
-	delta = vel + t * acc;
-	delta = delta*delta * 0.0001;
-
-	// never take falling damage if completely underwater
-	if ( waterlevel == 3 )
-	{
-		return 0;
-	}
-	// reduce falling damage if there is standing water
-	if ( waterlevel == 2 )
-	{
-		delta *= 0.25;
-	}
-	if ( waterlevel == 1 )
-	{
-		delta *= 0.5;
-	}
-
-	return delta;
-}
-*/
 
 static float PM_CrashLandDelta( vec3_t prev_vel, int waterlevel )
 {
@@ -7853,41 +7713,6 @@ void PM_JetPackAnim( void )
 
 		PM_SetAnim( pm, parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 	}
-	/*
-	else
-	{
-		if ( !pm->ps->legsAnimTimer )
-		{//not in the middle of a legsAnim
-			int anim = pm->ps->legsAnim;
-			int newAnim = -1;
-			switch ( anim )
-			{
-			case BOTH_FORCEJUMP1:
-				newAnim = BOTH_FORCELAND1;//BOTH_FORCEINAIR1;
-				break;
-			case BOTH_FORCEJUMPBACK1:
-				newAnim = BOTH_FORCELANDBACK1;//BOTH_FORCEINAIRBACK1;
-				break;
-			case BOTH_FORCEJUMPLEFT1:
-				newAnim = BOTH_FORCELANDLEFT1;//BOTH_FORCEINAIRLEFT1;
-				break;
-			case BOTH_FORCEJUMPRIGHT1:
-				newAnim = BOTH_FORCELANDRIGHT1;//BOTH_FORCEINAIRRIGHT1;
-				break;
-			}
-			if ( newAnim != -1 )
-			{
-				int parts = SETANIM_BOTH;
-				if ( pm->ps->weaponTime )
-				{//FIXME: really only care if we're in a saber attack anim...
-					parts = SETANIM_LEGS;
-				}
-
-				PM_SetAnim( pm, parts, newAnim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-			}
-		}
-	}
-	*/
 }
 void PM_SwimFloatAnim( void )
 {
@@ -11012,9 +10837,9 @@ saberMoveName_t G_PickAutoMultiKick( gentity_t *self, qboolean allowSingles, qbo
 			continue;
 		kickMove = G_PickAutoKick( self, ent, qfalse );
 		if ( kickMove == LS_KICK_F_AIR
-			&& kickMove == LS_KICK_B_AIR
-			&& kickMove == LS_KICK_R_AIR
-			&& kickMove == LS_KICK_L_AIR )
+			|| kickMove == LS_KICK_B_AIR
+			|| kickMove == LS_KICK_R_AIR
+			|| kickMove == LS_KICK_L_AIR )
 		{//in air?  Can't do multikicks
 		}
 		else

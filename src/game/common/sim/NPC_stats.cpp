@@ -222,39 +222,6 @@ saber_colors_t TranslateSaberColor( const char *name )
 	return SABER_BLUE;
 }
 
-/* static int MethodNameToNumber( const char *name ) {
-	if ( !Q_stricmp( name, "EXPONENTIAL" ) ) {
-		return METHOD_EXPONENTIAL;
-	}
-	if ( !Q_stricmp( name, "LINEAR" ) ) {
-		return METHOD_LINEAR;
-	}
-	if ( !Q_stricmp( name, "LOGRITHMIC" ) ) {
-		return METHOD_LOGRITHMIC;
-	}
-	if ( !Q_stricmp( name, "ALWAYS" ) ) {
-		return METHOD_ALWAYS;
-	}
-	if ( !Q_stricmp( name, "NEVER" ) ) {
-		return METHOD_NEVER;
-	}
-	return -1;
-}
-
-static int ItemNameToNumber( const char *name, int itemType ) {
-//	int		n;
-
-	for ( n = 0; n < bg_numItems; n++ ) {
-		if ( bg_itemlist[n].type != itemType ) {
-			continue;
-		}
-		if ( Q_stricmp( bg_itemlist[n].classname, name ) == 0 ) {
-			return bg_itemlist[n].tag;
-		}
-	}
-	return -1;
-}
-*/
 
 static int MoveTypeNameToEnum( const char *name )
 {

@@ -894,9 +894,13 @@ void G_UpdateEmplacedWeaponData( gentity_t *ent )
 
 void ExitEmplacedWeapon( gentity_t *ent )
 {
+	if ( !ent || !ent->client )
+	{
+		return;
+	}
 	// requesting to unlock from the weapon
 	// We'll leave the gun pointed in the direction it was last facing, though we'll cut out the pitch
-	if ( ent->client )
+	if ( ent->owner )
 	{
 		// if we are the player we will have put down a brush that blocks NPCs so that we have a clear spot to get back out.
 		//gentity_t *place = G_Find( NULL, FOFS(classname), "emp_placeholder" );

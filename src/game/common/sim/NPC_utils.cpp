@@ -390,44 +390,6 @@ qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 		error = AngleDelta ( NPC->client->ps.viewangles[YAW], targetYaw );
 		if( fabs(error) > MIN_ANGLE_ERROR )
 		{
-			/*
-			if(NPC->client->playerTeam == TEAM_BORG&&
-				NPCInfo->behaviorState != BS_FACE&&NPCInfo->tempBehavior!= BS_FACE)
-			{//HACK - borg turn more jittery
-				if ( error )
-				{
-					exact = qfalse;
-
-					decay = 60.0 + yawSpeed * 3;
-					decay *= 50.0 / 1000.0;//msec
-					//Snap to
-					if(fabs(error) > 10)
-					{
-						if(Q_flrand(0.0f, 1.0f) > 0.6)
-						{
-							doSound = qtrue;
-						}
-					}
-
-					if ( error < 0.0)//-10.0 )
-					{
-						error += decay;
-						if ( error > 0.0 )
-						{
-							error = 0.0;
-						}
-					}
-					else if ( error > 0.0)//10.0 )
-					{
-						error -= decay;
-						if ( error < 0.0 )
-						{
-							error = 0.0;
-						}
-					}
-				}
-			}
-			else*/
 
 			if ( error )
 			{
@@ -464,44 +426,6 @@ qboolean NPC_UpdateAngles ( qboolean doPitch, qboolean doYaw )
 		error = AngleDelta ( NPC->client->ps.viewangles[PITCH], targetPitch );
 		if ( fabs(error) > MIN_ANGLE_ERROR )
 		{
-			/*
-			if(NPC->client->playerTeam == TEAM_BORG&&
-				NPCInfo->behaviorState != BS_FACE&&NPCInfo->tempBehavior!= BS_FACE)
-			{//HACK - borg turn more jittery
-				if ( error )
-				{
-					exact = qfalse;
-
-					decay = 60.0 + yawSpeed * 3;
-					decay *= 50.0 / 1000.0;//msec
-					//Snap to
-					if(fabs(error) > 10)
-					{
-						if(Q_flrand(0.0f, 1.0f) > 0.6)
-						{
-							doSound = qtrue;
-						}
-					}
-
-					if ( error < 0.0)//-10.0 )
-					{
-						error += decay;
-						if ( error > 0.0 )
-						{
-							error = 0.0;
-						}
-					}
-					else if ( error > 0.0)//10.0 )
-					{
-						error -= decay;
-						if ( error < 0.0 )
-						{
-							error = 0.0;
-						}
-					}
-				}
-			}
-			else*/
 
 			if ( error )
 			{
