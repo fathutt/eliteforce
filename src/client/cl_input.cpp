@@ -31,9 +31,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 
-#ifndef _WIN32
+#include <algorithm>
 #include <cmath>
-#endif
 
 int64_t		frame_usec;
 int64_t		old_com_frameTime;
