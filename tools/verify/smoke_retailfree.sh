@@ -26,9 +26,9 @@ BUILD="${1:?usage: smoke_retailfree.sh <build dir> [--yavin1b <data dir>]}"
 shift
 MODE="fixture"
 DATA_DIR=""
-if [ "${1:-}" = "--yavin1b" ]; then
-    MODE="yavin1b"
-    DATA_DIR="${2:?usage: smoke_retailfree.sh <build dir> --yavin1b <data dir>}"
+if [ "${1:-}" = "--yavin1b" ] || [ "${1:-}" = "--yavin" ]; then
+    MODE="yavin"
+    DATA_DIR="${2:?usage: smoke_retailfree.sh <build dir> --yavin <data dir>}"
 fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -369,11 +369,11 @@ CFG
 fi
 
 # =========================================================================
-# Mode 2: live yavin1b against data/ (0 .pk3, null-gpu or lavapipe+validation)
+# Mode 2: live yavin against data/ (0 .pk3, null-gpu or lavapipe+validation)
 # =========================================================================
-[ -f "$DATA_DIR/ja/level/yavin1b.dfw" ]   || { echo "FAIL: missing $DATA_DIR/ja/level/yavin1b.dfw" >&2; exit 2; }
-[ -f "$DATA_DIR/ja/level/yavin1b.dfnav" ] || { echo "FAIL: missing $DATA_DIR/ja/level/yavin1b.dfnav" >&2; exit 2; }
-[ -f "$DATA_DIR/ja/light/yavin1b.dfl" ]   || { echo "FAIL: missing $DATA_DIR/ja/light/yavin1b.dfl" >&2; exit 2; }
+[ -f "$DATA_DIR/ja/level/yavin.dfw" ]   || { echo "FAIL: missing $DATA_DIR/ja/level/yavin.dfw" >&2; exit 2; }
+[ -f "$DATA_DIR/ja/level/yavin.dfnav" ] || { echo "FAIL: missing $DATA_DIR/ja/level/yavin.dfnav" >&2; exit 2; }
+[ -f "$DATA_DIR/ja/light/yavin.dfl" ]   || { echo "FAIL: missing $DATA_DIR/ja/light/yavin.dfl" >&2; exit 2; }
 
 ln -s "$(cd "$DATA_DIR" && pwd)" "$RUN/data"
 
@@ -442,7 +442,7 @@ set +e
         +set fs_basepath "$RUN" +set fs_homepath "$RUN/user" \
         +set s_initsound 1 +set com_errorDialog 0 +set con_notifytime 0 \
         +set com_game academy +set devMode 1 +set com_maxfps -1 \
-        +devmap yavin1b +exec yavin1b_rf.cfg ) > "$LOG" 2>&1
+        +maptransition yavin yavin_jungle +exec yavin1b_rf.cfg ) > "$LOG" 2>&1
 RC=$?
 set -e
 
@@ -452,17 +452,17 @@ if [ -n "$SHOTS_DIR" ] && [ -d "$RUN/user/ja/screenshots" ]; then
 fi
 
 if [ "$RC" -ne 0 ]; then
-    echo "FAIL: retail-free yavin1b exited $RC (null_gpu=$USE_NULL_GPU)" >&2
+    echo "FAIL: retail-free yavin exited $RC (null_gpu=$USE_NULL_GPU)" >&2
     tail -n 50 "$LOG" >&2
     exit 1
 fi
 
-forbid_log "\.pk3" "expected 0 .pk3 retail packs on yavin1b" "$LOG"
-assert_log "paths[[:space:]]+[01] pack\(s\)" "expected at most embedded assets.zip pack on yavin1b" "$LOG"
-assert_log "CM_LoadMap: loaded level/yavin1b\.dfw" "expected yavin1b.dfw in CM_LoadMap" "$LOG"
-assert_log "R_LoadWorldMap: loaded level/yavin1b\.dfw" "expected yavin1b.dfw in R_LoadWorldMap" "$LOG"
-assert_log "Nav: loaded level/yavin1b\.dfnav \([1-9][0-9]* tiles, [1-9][0-9]* polys\)" "expected yavin1b.dfnav load" "$LOG"
-NAV_COUNT="$(grep -c "Nav: loaded level/yavin1b.dfnav" "$LOG" || true)"
+forbid_log "\.pk3" "expected 0 .pk3 retail packs on yavin" "$LOG"
+assert_log "paths[[:space:]]+[01] pack\(s\)" "expected at most embedded assets.zip pack on yavin" "$LOG"
+assert_log "CM_LoadMap: loaded level/yavin\.dfw" "expected yavin.dfw in CM_LoadMap" "$LOG"
+assert_log "R_LoadWorldMap: loaded level/yavin\.dfw" "expected yavin.dfw in R_LoadWorldMap" "$LOG"
+assert_log "Nav: loaded level/yavin\.dfnav \([1-9][0-9]* tiles, [1-9][0-9]* polys\)" "expected yavin.dfnav load" "$LOG"
+NAV_COUNT="$(grep -c "Nav: loaded level/yavin.dfnav" "$LOG" || true)"
 if [ "$NAV_COUNT" -lt 2 ]; then
     echo "FAIL: expected >=2 yavin1b.dfnav loads (initial + save/load round-trip), got $NAV_COUNT" >&2
     tail -n 40 "$LOG" >&2

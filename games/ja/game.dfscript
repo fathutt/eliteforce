@@ -12,7 +12,7 @@ game {
 	title: Dark Forces III: Jedi Academy
 	difficulty: easy, normal, hard
 	death_music: death_music
-	default_map: yavin1b
+	default_map: yavin
 	aliases: academy
 	opening_movies: openinglogos
 	default_name: Jaden
@@ -30,8 +30,9 @@ game {
 	script_cvars: ui_prisonerobj_currtotal, ui_prisonerobj_maxtotal
 
 	maps {
-		yavin1b {
-			strip_extras: YAVIN1
+		yavin {
+			strip_fallback: YAVIN1
+			strip_extras: YAVIN1B, ACADEMY1, YAVIN2
 			force_points: 1
 		}
 		hoth {

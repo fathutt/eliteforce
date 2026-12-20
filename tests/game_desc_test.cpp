@@ -342,7 +342,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( ok );
 		CHECK( ja.id == 0 && strcmp( ja.dir, "ja" ) == 0 );
 		CHECK( strcmp( ja.deathMusic, "death_music" ) == 0 );
-		CHECK( strcmp( ja.defaultMap, "yavin1b" ) == 0 );
+		CHECK( strcmp( ja.defaultMap, "yavin" ) == 0 );
 		CHECK( ja.movieCount == 17 );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &ja, "VIDEO/JK0101_SW" );
@@ -373,7 +373,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 
 		// AMG-11: linear 3-act campaign sequence with repeat Academy returns, stitched planets, and optional flight maps.
 		CHECK( DF3_CampaignIsLinear( &ja.campaign ) == 1 );
-		CHECK( ja.campaign.stepCount == 34 );
+		CHECK( ja.campaign.stepCount == 31 );
 		auto noFutureMaps = []( const char* map ) -> int {
 			return ( strncmp( map, "ja_flight_", 10 ) != 0 && strcmp( map, "ja_narkreeta_broker" ) != 0 ) ? 1 : 0;
 		};
@@ -391,18 +391,20 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 				break;
 			}
 		}
-		CHECK( walked == 30 );
+		CHECK( walked == 27 );
 		CHECK( cur == "korriban" );
-		// Verify repeat-hub disambiguation (prevents academy1 -> yavin2 softlock at s08).
-		const char* a1First = DF3_CampaignNextMap( &ja.campaign, "academy1", "yavin1 yavin1b", noFutureMaps );
-		const char* a1Second = DF3_CampaignNextMap( &ja.campaign, "academy1", "yavin1 yavin1b academy1 yavin2 t1_surprise t1_danger t1_sour", noFutureMaps );
+		// Verify repeat-hub disambiguation & optional spawntarget forwarding (yavin prologue vs s05 academy_hall return).
+		const df3CampaignStep_t* yavinFirst = DF3_CampaignNextStep( &ja.campaign, "yavin", "", noFutureMaps );
+		const df3CampaignStep_t* toYavinReturn = DF3_CampaignNextStep( &ja.campaign, "t1_sour", "yavin t1_surprise t1_danger", noFutureMaps );
+		const df3CampaignStep_t* yavinSecond = DF3_CampaignNextStep( &ja.campaign, "yavin", "yavin t1_surprise t1_danger t1_sour", noFutureMaps );
 		const char* a6First = DF3_CampaignNextMap( &ja.campaign, "academy6", "t3_bounty t3_stamp", noFutureMaps );
 		const char* a6Second = DF3_CampaignNextMap( &ja.campaign, "academy6", "t3_bounty t3_stamp academy6 t3_hevil t3_rift t3_byss", noFutureMaps );
-		CHECK( a1First && strcmp( a1First, "yavin2" ) == 0 );
-		CHECK( a1Second && strcmp( a1Second, "t1_rail" ) == 0 );
+		CHECK( yavinFirst && strcmp( yavinFirst->map, "t1_surprise" ) == 0 && yavinFirst->spawn[0] == '\0' );
+		CHECK( toYavinReturn && strcmp( toYavinReturn->map, "yavin" ) == 0 && strcmp( toYavinReturn->spawn, "academy_hall" ) == 0 );
+		CHECK( yavinSecond && strcmp( yavinSecond->map, "t1_rail" ) == 0 );
 		CHECK( a6First && strcmp( a6First, "t3_hevil" ) == 0 );
 		CHECK( a6Second && strcmp( a6Second, "taspir" ) == 0 );
-		CHECK( DF3_CampaignActOf( &ja.campaign, "yavin1", "" ) == 1 );
+		CHECK( DF3_CampaignActOf( &ja.campaign, "yavin", "" ) == 1 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "vjun", "academy4" ) == 2 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "korriban", "taspir" ) == 3 );
 
@@ -415,10 +417,12 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 			   hoth->forcePoints == 2 && strcmp( hoth->forceAct, "hoth" ) == 0 );
 		const df3MapDesc_t* wedge = DF3_FindMapDesc( &ja, "t2_wedge" );
 		CHECK( wedge != nullptr && wedge->noWindAnim && wedge->overrideTorso[0] == '\0' );
-		const df3MapDesc_t* yavin1b = DF3_FindMapDesc( &ja, "yavin1b" );
-		CHECK( yavin1b != nullptr && yavin1b->stripExtraCount == 1 &&
-			   strcmp( yavin1b->stripExtras[0], "YAVIN1" ) == 0 && yavin1b->forcePoints == 1 );
-		CHECK( DF3_FindMapDesc( &ja, "academy1" ) == nullptr );
+		const df3MapDesc_t* yavin = DF3_FindMapDesc( &ja, "yavin" );
+		CHECK( yavin != nullptr && strcmp( yavin->stripFallback, "YAVIN1" ) == 0 &&
+			   yavin->stripExtraCount == 3 && strcmp( yavin->stripExtras[0], "YAVIN1B" ) == 0 &&
+			   strcmp( yavin->stripExtras[1], "ACADEMY1" ) == 0 &&
+			   strcmp( yavin->stripExtras[2], "YAVIN2" ) == 0 && yavin->forcePoints == 1 );
+		CHECK( DF3_FindMapDesc( &ja, "academy2" ) == nullptr );
 		CHECK( ja.tierForcePoints == 1 && ja.workbenchStartUnlocked );
 		CHECK( DF3_GameDescIsMidpointAct( &ja, "vjun" ) && DF3_GameDescIsMidpointAct( &ja, "VJUN" ) );
 		CHECK( !DF3_GameDescIsMidpointAct( &ja, "jo_bespin" ) );

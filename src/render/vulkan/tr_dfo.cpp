@@ -1138,6 +1138,16 @@ int SynthesizeAnimCfgFromDfoClips(const char* psCFGFilename, char* psDest, int i
 		const size_t sl = animName.find_last_of('/');
 		if (sl != std::string::npos && sl + 1 < animName.size())
 			animName = animName.substr(sl + 1);
+		// Stitched planets merge per-segment _humanoid_<part> clips into one
+		// _humanoid_<planet>.clips/ and remap colliding BOTH_CIN_* slots by filename.
+		if (skelStem.rfind("_humanoid_", 0) == 0)
+		{
+			std::string fileStem = StripExtension(fname);
+			for (char& ch : fileStem)
+				ch = (char)std::toupper((unsigned char)ch);
+			if (!fileStem.empty())
+				animName = fileStem;
+		}
 
 		const int firstFrame = gNextVirtualFrame;
 		const int numFrames = std::max<int>(1, (int)clip.frames);

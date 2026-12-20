@@ -123,6 +123,7 @@ const Keys kCampaignStepKeys = {
 	"map",
 	"act",
 	"optional",
+	"spawn",
 };
 
 // KEYS(weapons.*)
@@ -819,6 +820,7 @@ bool ParseCampaign( const dfscript::Node& campNode, df3Campaign_t& out, std::str
 				return false;
 			}
 			std::string mapName;
+			std::string spawnName;
 			int act = 0;
 			bool opt = false;
 			if ( !dfscript::Word( *s.Kid( "map" ), mapName, err ) ||
@@ -834,12 +836,18 @@ bool ParseCampaign( const dfscript::Node& campNode, df3Campaign_t& out, std::str
 					return false;
 				}
 			}
+			if ( const dfscript::Node* pSpawn = s.Kid( "spawn" ) ) {
+				if ( !dfscript::Word( *pSpawn, spawnName, err ) ) {
+					return false;
+				}
+			}
 			if ( out.stepCount >= DF3_CAMPAIGN_MAX_STEPS ) {
 				err = s.Where() + ": too many campaign steps (max " + std::to_string( DF3_CAMPAIGN_MAX_STEPS ) + ")";
 				return false;
 			}
 			df3CampaignStep_t& step = out.steps[out.stepCount++];
 			CopyStr( step.map, sizeof( step.map ), mapName );
+			CopyStr( step.spawn, sizeof( step.spawn ), spawnName );
 			step.act = act;
 			step.optional = opt ? 1 : 0;
 		}

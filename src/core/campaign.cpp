@@ -486,7 +486,7 @@ int DF3_CampaignActOf( const df3Campaign_t *campaign, const char *map, const cha
 	return campaign->steps[idx].act;
 }
 
-const char *DF3_CampaignNextMap( const df3Campaign_t *campaign, const char *currentMap,
+const df3CampaignStep_t *DF3_CampaignNextStep( const df3Campaign_t *campaign, const char *currentMap,
 	const char *completed, int (*mapExists)( const char *map ) )
 {
 	if ( !DF3_CampaignIsLinear( campaign ) ) {
@@ -506,8 +506,15 @@ const char *DF3_CampaignNextMap( const df3Campaign_t *campaign, const char *curr
 		if ( step->optional && mapExists && !mapExists( step->map ) ) {
 			continue;
 		}
-		return step->map;
+		return step;
 	}
 
 	return nullptr;
+}
+
+const char *DF3_CampaignNextMap( const df3Campaign_t *campaign, const char *currentMap,
+	const char *completed, int (*mapExists)( const char *map ) )
+{
+	const df3CampaignStep_t *step = DF3_CampaignNextStep( campaign, currentMap, completed, mapExists );
+	return step ? step->map : nullptr;
 }

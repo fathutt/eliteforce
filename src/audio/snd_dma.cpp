@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "asset/cin_timeline.h"
 #include "asset/dfls.h"
 #include "audio/dfmusic.h"
+#include "core/game_desc.h"
 #include "snd_ambient.h"
 #include "snd_local.h"
 #include "snd_codec.h"
@@ -2106,6 +2107,11 @@ static bool S_FindMusicManifest( const char *introLabel, std::string &outPath )
 	};
 	if ( tryLabel( introLabel ) ) return true;
 	if ( tryLabel( s_musicLevelName ) ) return true;
+	if ( const df3GameDesc_t *gd = DF3_GameDesc() ) {
+		if ( const df3MapDesc_t *md = DF3_FindMapDesc( gd, s_musicLevelName ) ) {
+			if ( md->stripFallback[0] && tryLabel( md->stripFallback ) ) return true;
+		}
+	}
 	return false;
 }
 

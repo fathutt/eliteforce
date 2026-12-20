@@ -1844,20 +1844,22 @@ void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 
 	// AMG-11: linear 3-act campaign bypasses legacy tier/briefing menu triggers
 	// ('+ingameMissionSelect*', '+ingameGotoTier', '+ingameWpnSelect', '+saber*')
-	// AND overrides direct map targets on repeated hubs (e.g. academy1 step s08
-	// whose compiled target_level_change points to yavin2 instead of t1_rail).
+	// AND overrides direct map targets on repeated hubs (forwarding optional
+	// step `spawn` as `spawntarget`, e.g. returning to `yavin` at `academy_hall`).
 	const df3GameDesc_t *gd = gi.GameDesc ? gi.GameDesc() : nullptr;
 	if ( gd && DF3_CampaignIsLinear( &gd->campaign ) && mapname )
 	{
 		char completed[2048];
 		gi.Cvar_VariableStringBuffer( "tiers_complete", completed, sizeof( completed ) );
-		const char *nextMap = DF3_CampaignNextMap( &gd->campaign, level.mapname, completed, G_CampaignMapExists );
-		if ( nextMap && nextMap[0] )
+		const df3CampaignStep_t *nextStep = DF3_CampaignNextStep( &gd->campaign, level.mapname, completed, G_CampaignMapExists );
+		if ( nextStep && nextStep->map[0] )
 		{
-			if ( mapname[0] == '+' || Q_stricmp( mapname, nextMap ) != 0 )
+			const bool wantSpawn = nextStep->spawn[0] != '\0';
+			const bool diffSpawn = wantSpawn && ( !spawntarget || Q_stricmp( spawntarget, nextStep->spawn ) != 0 );
+			if ( mapname[0] == '+' || Q_stricmp( mapname, nextStep->map ) != 0 || diffSpawn )
 			{
-				mapname = nextMap;
-				spawntarget = "";
+				mapname = nextStep->map;
+				spawntarget = nextStep->spawn;
 				hub = qfalse;
 			}
 		}

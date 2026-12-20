@@ -30,6 +30,7 @@ typedef struct {
 
 typedef struct {
 	char	map[DF3_CAMPAIGN_MAP_LEN];
+	char	spawn[DF3_CAMPAIGN_MAP_LEN];	// optional spawntarget for maptransition
 	int		act;		// 1..3
 	int		optional;	// 1 if authored later (skip when absent on disk)
 } df3CampaignStep_t;
@@ -109,5 +110,7 @@ const char	*DF3_CampaignName( const df3Campaign_t *campaign, const char *map );
 // if `mapExists(step.map)` returns 0 (e.g. maps scheduled for later art waves).
 int			DF3_CampaignIsLinear( const df3Campaign_t *campaign );
 int			DF3_CampaignActOf( const df3Campaign_t *campaign, const char *map, const char *completed );
+const df3CampaignStep_t	*DF3_CampaignNextStep( const df3Campaign_t *campaign, const char *currentMap,
+				const char *completed, int (*mapExists)( const char *map ) );
 const char	*DF3_CampaignNextMap( const df3Campaign_t *campaign, const char *currentMap,
 				const char *completed, int (*mapExists)( const char *map ) );
