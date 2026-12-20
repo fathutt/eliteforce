@@ -379,13 +379,24 @@ bool ConvertEfxToDfscript(
 			}
 			const std::string key = ToLower( tok );
 
-			if ( key == "size" || key == "size2" || key == "length" || key == "alpha" || key == "rgb" ) {
+			if ( key == "size" || key == "size2" || key == "length" || key == "alpha" || key == "rgb" || key == "width" ) {
 				if ( lex.PeekNextChar() == '{' ) {
-					if ( !EmitCurveBlock( lex, key, key == "rgb", out, sourceName, outError ) ) {
+					const std::string dstBlock = ( key == "width" ) ? "size" : key;
+					if ( !EmitCurveBlock( lex, dstBlock, key == "rgb", out, sourceName, outError ) ) {
 						return false;
 					}
 					continue;
 				}
+			}
+
+			// Safely skip any unrecognised nested { ... } block so its closing '}'
+			// never terminates the parent primitive prematurely.
+			if ( lex.PeekNextChar() == '{' ) {
+				std::string brace;
+				int bl = 0;
+				lex.NextToken( brace, bl );
+				SkipBraceBlock( lex );
+				continue;
 			}
 
 			if ( key == "shader" || key == "shaders" ||

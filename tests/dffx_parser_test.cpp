@@ -187,7 +187,92 @@ effect {
 		}
 	}
 
-	// 3. Loud refusal on bad header, missing effect block, or unknown key.
+	// 3. Retail Line primitive with width { ... } block must preserve width->size,
+	//    alpha, rgb, and shader (and unknown nested { ... } blocks must not close prim).
+	{
+		const char *blasterShotEfx = R"(
+Line
+{
+	origin	8 0 0
+	origin2	-80 0 0
+	flags	useAlpha
+
+	width
+	{
+		start	1.4	1.6
+	}
+
+	alpha
+	{
+		start	0.6	0.7
+	}
+
+	shader
+	[
+		gfx/effects/blaster_blob
+	]
+}
+
+Line
+{
+	origin	16 0 0
+	origin2	-90 0 0
+
+	width
+	{
+		start	4.0	5.0
+	}
+
+	alpha
+	{
+		start	0.8	1.0
+	}
+
+	rgb
+	{
+		start	0.7 0.0 0.0	0.8 0.2 0.2
+	}
+
+	shader
+	[
+		gfx/effects/whiteGlow
+	]
+}
+)";
+		std::string dfscriptText, err;
+		CHECK( df3migrate::ConvertEfxToDfscript( blasterShotEfx, "blaster/shot.efx", dfscriptText, err ) );
+
+		std::vector<std::string> mats;
+		dffx::ParseCallbacks cb;
+		cb.registerMaterial = [&]( std::string_view n ) {
+			mats.emplace_back( n );
+			return static_cast<dffx::MaterialHandle>( mats.size() );
+		};
+
+		dffx::EffectDesc fx;
+		CHECK( dffx::ParseEffectDfscript( dfscriptText, "blaster/shot.dfscript", cb, fx, err ) );
+		CHECK( fx.primitives.size() == 2 );
+		if ( fx.primitives.size() == 2 ) {
+			CHECK( fx.primitives[0].type == dffx::PrimType::Line );
+			CHECK( std::fabs( fx.primitives[0].sizeStart.minVal - 1.4f ) < 1e-4f );
+			CHECK( std::fabs( fx.primitives[0].sizeStart.maxVal - 1.6f ) < 1e-4f );
+			CHECK( std::fabs( fx.primitives[0].alphaStart.minVal - 0.6f ) < 1e-4f );
+			CHECK( fx.primitives[0].materials.Size() == 1 );
+
+			CHECK( fx.primitives[1].type == dffx::PrimType::Line );
+			CHECK( std::fabs( fx.primitives[1].sizeStart.minVal - 4.0f ) < 1e-4f );
+			CHECK( std::fabs( fx.primitives[1].sizeStart.maxVal - 5.0f ) < 1e-4f );
+			CHECK( std::fabs( fx.primitives[1].rgbStart.minVal.x - 0.7f ) < 1e-4f );
+			CHECK( fx.primitives[1].materials.Size() == 1 );
+		}
+		CHECK( mats.size() == 2 );
+		if ( mats.size() == 2 ) {
+			CHECK( mats[0] == "gfx/effects/blaster_blob" );
+			CHECK( mats[1] == "gfx/effects/whiteGlow" );
+		}
+	}
+
+	// 4. Loud refusal on bad header, missing effect block, or unknown key.
 	{
 		dffx::EffectDesc fx;
 		std::string err;

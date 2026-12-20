@@ -88,14 +88,19 @@ void main() {
 	vec3 rayDir = rayVec / rayLen;
 	float marchDist = min( linearDepth, push.sunColorMaxDist.w );
 
-	// Henyey-Greenstein phase + visible side-angle floor so shafts through windows
-	// and canopies read clearly rather than vanishing away from the sun disc.
+	// Henyey-Greenstein Mie forward scattering gated by a smooth directional cone
+	// so looking away from the sun into shadows never produces a white haze.
 	float cosTheta = dot( rayDir, push.sunDirScatter.xyz );
+	float cone = smoothstep( -0.10, 0.65, cosTheta );
+	if ( cone <= 0.001 ) {
+		out_godrays = vec4( 0.0, 0.0, 0.0, linearDepth );
+		return;
+	}
 	float g = push.sunDirScatter.w;
 	float g2 = g * g;
 	float phaseDenom = max( 1.0 + g2 - 2.0 * g * cosTheta, 0.05 );
 	float hg = ( 1.0 - g2 ) / ( 12.5663706 * phaseDenom * sqrt( phaseDenom ) );
-	float phase = clamp( push.depthStepParams.w + hg * 1.15, 0.0, 3.5 );
+	float phase = clamp( ( push.depthStepParams.w + hg * 1.05 ) * cone, 0.0, 2.2 );
 
 	// Deterministic spatial 64x64 blue-noise jitter eliminates step banding without temporal flicker.
 	ivec2 noisePx = ivec2( gl_FragCoord.xy ) & 63;
@@ -116,8 +121,13 @@ void main() {
 		weightTotal += 1.0;
 	}
 
-	float shaft = ( accumLit / max( weightTotal, 1.0 ) ) * clamp( marchDist / 640.0, 0.0, 1.45 );
-	vec3 scattered = push.sunColorMaxDist.rgb * ( shaft * phase * push.camOrgIntensity.w * 0.42 );
+	// Suppress near-camera fogging and prevent sky pixels from whitening out.
+	float distFactor = smoothstep( 64.0, 1024.0, marchDist );
+	if ( depth <= 0.00001 ) {
+		distFactor *= 0.35;
+	}
+	float shaft = ( accumLit / max( weightTotal, 1.0 ) ) * distFactor;
+	vec3 scattered = push.sunColorMaxDist.rgb * ( shaft * phase * push.camOrgIntensity.w * 0.16 );
 
 	out_godrays = vec4( scattered, linearDepth );
 }

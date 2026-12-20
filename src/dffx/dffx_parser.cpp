@@ -319,7 +319,7 @@ bool ParsePrimitiveBlock(
 	for ( const dfscript::Node &child : blk.kids ) {
 		const std::string key = ToLower( child.name );
 		if ( child.bBlock ) {
-			if ( key == "size" ) {
+			if ( key == "size" || key == "width" ) {
 				if ( !ParseScalarCurveBlock( child, path, out.sizeStart, out.sizeEnd, out.sizeParm, out.sizeFlags, outError ) )
 					return false;
 			} else if ( key == "size2" ) {

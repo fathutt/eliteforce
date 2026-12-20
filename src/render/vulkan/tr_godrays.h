@@ -39,14 +39,16 @@ struct PushData {
 
 static_assert( sizeof( PushData ) == 128, "Godrays PushData must be 128 bytes" );
 
-// Henyey-Greenstein phase function blended with a visible isotropic floor so
-// crepuscular shafts through windows/canopies remain clearly legible at side
-// angles as well as looking towards the sun.
+// Henyey-Greenstein Mie forward-scattering phase with a smooth directional cone
+// so sunbeams read cleanly toward the sun and through sunlit openings while
+// looking away from the sun into shadowed geometry never washes shadows white.
 inline float EvalPhase( float cosTheta, float g, float ambientFloor ) noexcept {
+	const float t = std::clamp( ( cosTheta - ( -0.10f ) ) / ( 0.65f - ( -0.10f ) ), 0.0f, 1.0f );
+	const float cone = t * t * ( 3.0f - 2.0f * t );
 	const float g2 = g * g;
 	const float denom = std::max( 1.0f + g2 - 2.0f * g * cosTheta, 0.05f );
 	const float hg = ( 1.0f - g2 ) / ( 4.0f * 3.14159265f * denom * std::sqrt( denom ) );
-	return std::clamp( ambientFloor + hg * 1.15f, 0.0f, 3.5f );
+	return std::clamp( ( ambientFloor + hg * 1.05f ) * cone, 0.0f, 2.2f );
 }
 
 // Deterministic 64x64 high-frequency tiled dithering noise (R2-scrambled
@@ -134,7 +136,7 @@ inline bool BuildPushData(
 	out.sunDirScatter[0] = sunDirIn[0] / sLen;
 	out.sunDirScatter[1] = sunDirIn[1] / sLen;
 	out.sunDirScatter[2] = sunDirIn[2] / sLen;
-	out.sunDirScatter[3] = 0.72f; // Henyey-Greenstein forward anisotropy
+	out.sunDirScatter[3] = 0.78f; // Henyey-Greenstein forward anisotropy
 
 	// Normalize sun light color to linear HDR with slight warm boost so shafts read clearly.
 	const float scale = 1.0f / 255.0f;
@@ -146,7 +148,7 @@ inline bool BuildPushData(
 	out.depthStepParams[0] = -projMatrix[10] / projMatrix[11];
 	out.depthStepParams[1] = -projMatrix[14] / projMatrix[11];
 	out.depthStepParams[2] = 24.0f; // raymarch step count
-	out.depthStepParams[3] = 0.25f; // visible side-angle scattering floor
+	out.depthStepParams[3] = 0.02f; // low isotropic trace (cone zeroes back-scatter)
 	return true;
 }
 

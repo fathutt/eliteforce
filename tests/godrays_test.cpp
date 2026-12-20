@@ -31,14 +31,16 @@ static int g_failures = 0;
 int main() {
 	using namespace df3::godrays;
 
-	// 1. Phase function: strong forward scatter towards sun AND visible side-angle floor.
+	// 1. Phase function: strong Mie forward scatter towards sun, zero milky
+	//    washout when facing away from the sun into shadowed geometry.
 	{
-		const float forward = EvalPhase( 0.95f, 0.72f, 0.25f );
-		const float side    = EvalPhase( 0.00f, 0.72f, 0.25f );
-		const float back    = EvalPhase( -0.90f, 0.72f, 0.25f );
-		CHECK( forward > side * 3.0f );
-		CHECK( side >= 0.25f );
-		CHECK( back >= 0.20f );
+		const float forward = EvalPhase( 0.95f, 0.78f, 0.02f );
+		const float side    = EvalPhase( 0.00f, 0.78f, 0.02f );
+		const float back    = EvalPhase( -0.90f, 0.78f, 0.02f );
+		CHECK( forward > 0.60f );
+		CHECK( forward > side * 20.0f );
+		CHECK( side < 0.02f );
+		CHECK( back <= 0.001f );
 	}
 
 	// 2. 64x64 blue-noise LUT covers [0..255] uniformly with mean ~127.5 and opaque alpha.

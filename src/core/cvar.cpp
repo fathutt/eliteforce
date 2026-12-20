@@ -1003,6 +1003,18 @@ void Cvar_WriteVariables( fileHandle_t f ) {
 			continue;
 
 		if ( var->flags & CVAR_ARCHIVE ) {
+			const char *writeVal = var->latchedString ? var->latchedString : var->string;
+			// Bench no-sleep mode (com_maxfps < 0) forces a 33 ms step per rendered
+			// frame; never persist a negative value into user config.cfg.
+			if ( !Q_stricmp( var->name, "com_maxfps" ) && writeVal ) {
+				const char *p = writeVal;
+				while ( *p == ' ' || *p == '\t' ) {
+					++p;
+				}
+				if ( *p == '-' ) {
+					continue;
+				}
+			}
 			// write the latched value, even if it hasn't taken effect yet
 			if ( var->latchedString ) {
 				if( strlen( var->name ) + strlen( var->latchedString ) + 10 > sizeof( buffer ) ) {
