@@ -259,13 +259,6 @@ static const char *CL_RmlBladeSwatch( int index, int part )
 #define UI_FORCE_MAX_LEVEL	3
 static void CL_RmlBuildForce( Rml::ElementDocument *doc );
 
-// And the moves screen, for the same reason: its rows are answered above its
-// own definition. Its two numbers are the screen's cursor and not a setting -
-// see the note by the builder.
-static void CL_RmlBuildMoves( Rml::ElementDocument *doc );
-static int	rml_moveGroup;
-static int	rml_move;
-
 // UI-55: per-visit undo stack of Force powers upgraded with act-end points.
 static int	rml_force_undo[64];
 static int	rml_force_undo_count = 0;
@@ -362,7 +355,6 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 }
 
 static void CL_RmlBuildForce( Rml::ElementDocument *doc );
-static void CL_RmlBuildMoves( Rml::ElementDocument *doc );
 static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
 static void CL_RmlBuildBinds( Rml::ElementDocument *doc );
 static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting );
@@ -399,9 +391,6 @@ void CL_RmlFlushDirty( void )
 	}
 	if ( dirty & RML_DIRTY_FORCE ) {
 		CL_RmlBuildForce( rml_menu );
-	}
-	if ( dirty & RML_DIRTY_MOVES ) {
-		CL_RmlBuildMoves( rml_menu );
 	}
 	if ( dirty & RML_DIRTY_DATAPAD ) {
 		Rml::Element *host = rml_menu->GetElementById( "datapad" );
@@ -571,45 +560,6 @@ qboolean CL_RmlActivate( const char *id )
 			loadout.powerLevel[power] );
 
 		CL_RmlScheduleRebuild( RML_DIRTY_FORCE, id );
-		return qtrue;
-	}
-
-	// A MOVE GROUP, or a move inside it. Both rebuild the screen, because both
-	// change what the preview is doing.
-	if ( !strncmp( id, "movegroup_", 10 ) ) {
-		const int group = atoi( id + 10 );
-
-		if ( group >= 0 && group < CL_MoveGroupCount() ) {
-			rml_moveGroup = group;
-
-			// Back to the first move, because move three of the group you just
-			// left is not move three of this one.
-			rml_move = 0;
-
-			CL_RmlScheduleRebuild( RML_DIRTY_MOVES, id );
-		}
-		return qtrue;
-	}
-
-	if ( !strncmp( id, "move_", 5 ) && isdigit( (unsigned char)id[5] ) ) {
-		const int move = atoi( id + 5 );
-
-		if ( move >= 0 && move < CL_MoveCount( rml_moveGroup ) ) {
-			rml_move = move;
-
-			CL_RmlScheduleRebuild( RML_DIRTY_MOVES, id );
-
-			// AND ITS SOUND (UI-52): the jump, the roll or one of the sabre's
-			// six, as the old screen played them - on the click, not on the
-			// rebuild, so a group change is silent the way it always was.
-			// Said in the log, because the bench runs with no sound device and
-			// the line is what it can check.
-			const char *sound = CL_MoveSound( rml_moveGroup, move );
-			if ( sound[0] ) {
-				Com_Printf( "moves: sound %s\n", sound );
-				S_StartLocalSound( S_RegisterSound( sound ), CHAN_LOCAL );
-			}
-		}
 		return qtrue;
 	}
 
@@ -1384,6 +1334,30 @@ static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
 			( keys[0] ? CL_RmlEsc( keys ) : Rml::String( "-" ) ) + "</span></div>";
 	}
 
+	// Compact read-only saber moves cheat-sheet in Controls (JA only;
+	// interactive practice lives in the Academy hub sparring ring).
+	const df3GameDesc_t *desc = DF3_GameDesc();
+	if ( desc && desc->loaded && desc->workbenchStartUnlocked ) {
+		for ( int g = 0; g < CL_MoveGroupCount(); g++ ) {
+			html += Rml::String( "<div class=\"group\" id=\"move_group_ref_" ) +
+				va( "%i", g ) + "\">" +
+				CL_RmlEsc( CL_RmlText( CL_MoveGroupTitle( g ) ) ) + "</div>";
+			const int count = CL_MoveCount( g );
+			for ( int m = 0; m < count; m++ ) {
+				const char *descText = CL_RmlText( CL_MoveDesc( g, m ) );
+				html += Rml::String( "<div class=\"move-ref\" id=\"move_ref_" ) +
+					va( "%i_%i", g, m ) + "\"><span class=\"move-title\" id=\"move_title_" +
+					va( "%i_%i", g, m ) + "\">" +
+					CL_RmlEsc( CL_RmlText( CL_MoveTitle( g, m ) ) ) + "</span>";
+				if ( descText[0] ) {
+					html += Rml::String( "<div class=\"move-desc\">" ) +
+						CL_RmlEsc( descText ) + "</div>";
+				}
+				html += "</div>";
+			}
+		}
+	}
+
 	host->SetInnerRML( html );
 }
 
@@ -1746,84 +1720,6 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 	Com_Printf( "missions: tier %i, %i mission(s), %i finished\n",
 		tier, shown, done );
-}
-
-// CL_RmlBuildMoves
-static void CL_RmlBuildMoves( Rml::ElementDocument *doc )
-{
-	Rml::Element *groups = doc->GetElementById( "movegroups" );
-
-	if ( !groups ) {
-		return;
-	}
-
-	// The groups.
-	Rml::String html;
-
-	for ( int i = 0; i < CL_MoveGroupCount(); i++ ) {
-		html += Rml::String( "<div class=\"opt" ) +
-			( i == rml_moveGroup ? " current" : "" ) +
-			"\" id=\"movegroup_" + std::to_string( i ) + "\">" +
-			CL_RmlEsc( CL_RmlText( CL_MoveGroupTitle( i ) ) ) + "</div>";
-	}
-
-	groups->SetInnerRML( html );
-
-	// And the moves in the one that is current.
-	Rml::Element *host = doc->GetElementById( "moves" );
-
-	if ( host ) {
-		const int count = CL_MoveCount( rml_moveGroup );
-
-		html.clear();
-
-		for ( int i = 0; i < count; i++ ) {
-			html += Rml::String( "<div class=\"opt" ) +
-				( i == rml_move ? " current" : "" ) +
-				"\" id=\"move_" + std::to_string( i ) + "\">" +
-				CL_RmlEsc( CL_RmlText( CL_MoveTitle( rml_moveGroup, i ) ) ) + "</div>";
-		}
-
-		if ( !count ) {
-			// A group with nothing in it. Said, because an empty list and a
-			// list that failed to build look the same.
-			html = "<div id=\"nomoves\">no moves in this group</div>";
-		}
-
-		host->SetInnerRML( html );
-	}
-
-	CL_RmlSetText( doc, "move_desc",
-		CL_RmlText( CL_MoveDesc( rml_moveGroup, rml_move ) ) );
-
-	// THE PREVIEW, told what to wear and what to do.
-	//
-	// The character is the player's own - the same four settings the character
-	// screen writes - because the whole point of the screen is seeing YOUR
-	// character do it. The animation is the move's, or the group's stance when
-	// there is no move.
-	Rml::Element *preview = doc->GetElementById( "preview" );
-
-	if ( preview ) {
-		const char *model = Cvar_VariableString( "g_char_model" );
-
-		preview->SetAttribute( "model",
-			va( "models/players/%s/model.glm", model ) );
-		preview->SetAttribute( "skin",
-			va( "models/players/%s/|%s|%s|%s", model,
-				Cvar_VariableString( "g_char_skin_head" ),
-				Cvar_VariableString( "g_char_skin_torso" ),
-				Cvar_VariableString( "g_char_skin_legs" ) ) );
-
-		const char *anim = CL_MoveAnim( rml_moveGroup, rml_move );
-
-		preview->SetAttribute( "anim",
-			anim[0] ? anim : CL_MoveGroupAnim( rml_moveGroup ) );
-	}
-
-	Com_Printf( "moves: group %i \"%s\", %i move(s), showing %i\n",
-		rml_moveGroup, CL_MoveGroupTitle( rml_moveGroup ),
-		CL_MoveCount( rml_moveGroup ), rml_move );
 }
 
 // CL_RmlBuildSaves
@@ -2232,7 +2128,6 @@ void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
 	}
 	CL_RmlBuildForce( doc );
 	CL_RmlBuildMissions( doc );
-	CL_RmlBuildMoves( doc );
 
 	if ( doc->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( doc, "groups", UI_SET_SETTINGS, qtrue, -1 );

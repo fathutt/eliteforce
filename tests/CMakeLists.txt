@@ -1112,6 +1112,11 @@ df3_add_cxx_test(cin_timeline_test     ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(sparring_rules_test   ASAN CXX_STD 20
+	SOURCES
+		sparring_rules_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

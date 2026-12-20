@@ -224,17 +224,6 @@
 			<!-- Force powers screen (per-game; hidden automatically where rml/force.rml is absent). -->
 			<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 
-			<!-- MOVES, which is a page of the datapad in the shipped game and a
-			     document of its own here. The retail arrangement is the same
-			     shape - ui/datapadmoves.menu is its own file - and the reason
-			     is what the page holds: two lists and a character doing what
-			     the second one names, which is not the row-and-value layout
-			     every tab above shares.
-
-			     Outcast has no such page, and nothing here says so: the row
-			     goes away with every other goto_ whose document is missing. -->
-			<div class="opt" id="goto_moves" data-l10n="ENGINE_UI_MOVES">ENGINE_UI_MOVES</div>
-
 			<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
 		</div>
 </div>

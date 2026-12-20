@@ -3678,31 +3678,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set g_char_model df3"
         echo "wait 5"
 
-        # THE MOVES PAGE, which is the last screen the old interface still owned.
-        echo "set cl_rmlMenu rml/moves.rml"
-        echo "wait 40"
-        echo "inspector_rect preview"
-        echo "inspector_text movegroup_0"
-        echo "inspector_text move_0"
-        echo "wait 20"
-
-        # The move that is not there, then the one that loops. In this order,
-        # because the miss must not leave the previous animation showing as the
-        # one that was asked for.
-        echo "inspector_click move_1"
-        echo "wait 30"
-        echo "inspector_click move_2"
-        echo "wait 30"
-
-        # AND THE OTHER GROUP, which is the second list and a different count.
-        # Clicking a group has to put the move cursor back to the top: leaving
-        # it where it was would ask for move eleven of a group with seven.
-        echo "inspector_click movegroup_1"
-        echo "wait 30"
-        echo "inspector_text move_desc"
-        echo "wait 20"
-        echo "inspector_key escape"
-        echo "wait 20"
+        # Saber moves live in the Academy hub sparring ring + compact text cheat-sheet in Controls.
         fi
 
         # WHAT THE CHARACTER SCREEN WOULD OFFER, as text. The screen itself is
@@ -3766,6 +3742,8 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 40"
         echo "inspector_rect binds"
         echo "inspector_text bind_0"
+        echo "inspector_text move_group_ref_0"
+        echo "inspector_text move_title_0_0"
 
         # A KEY BOUND BY PRESSING IT. F5 on purpose: no screen here navigates
         # with it, so a key the screen already has a meaning for would prove
@@ -5077,20 +5055,10 @@ if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then
         echo "screenshot_tga df3_datapad_inv"
         echo "wait 20"
 
-        # AND THE DOOR TO THE MOVES PAGE, which is a document of its own.
-        #
-        # The page is walked in the settings lane, where it needs no game; what
-        # is checked here is the ROW - that the datapad offers it, and that the
-        # row leads somewhere. A screen that exists and nothing opens is a
-        # screen nobody has, and until this row there was nothing on any
-        # document that named it.
-        echo "inspector_click goto_moves"
-        echo "wait 40"
-        echo "inspector_rect preview"
-        echo "wait 20"
+        # Datapad no longer exposes the legacy 3D Moves page (replaced by Academy hub sparring + Controls reference).
+        echo "inspector_rect goto_moves"
+        echo "wait 10"
 
-        echo "inspector_key escape"
-        echo "wait 30"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN_DATA/df3_datapad.cfg"
@@ -7363,42 +7331,9 @@ facing away from the view, or it is being clipped to almost nothing"
     require 'character: hilt is df3_plain'
     require 'character: blade is green'
 
-    # THE MOVES PAGE, and the three things a named animation can be.
-    #
-    # The counts are the table's own - twelve acrobatics and seven fast-style
-    # moves - and they are written out rather than matched loosely, because the
-    # table was MOVED from ui_main.cpp and moving a table is exactly the change
-    # that loses a row without anybody noticing.
-    require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 0'
-    require 'inspector_rect: preview at'
-
-    # The keys, not the words. This fixture has no MENUS strings, so what
-    # reaches the screen is the key - which is the state a half-translated
-    # install is in, and the state that has to be readable rather than empty.
-    require 'inspector_text: movegroup_0 says "@MENUS_ACROBATICS"'
-    require 'inspector_text: move_0 says "@MENUS_FORCE_JUMP1"'
-
-    # AND THE SOUND EACH MOVE WAS SHOWN WITH (UI-52). Move 1 is the flip and
-    # move 2 the roll - a jump and a roll in the old table - and the fixture
-    # plays no sound at all, so the line the click prints is the evidence.
-    require 'moves: sound sound/weapons/force/jump'
-    require 'moves: sound sound/player/roll1'
-
-    # AND THE ANIMATION, THREE WAYS, WITH ONE MODEL AND THREE CLICKS.
-    require 'model: models/players/df3/model\.glm does BOTH_FORCEJUMP1, frames [0-9][0-9]*\.\.[0-9][0-9]*'
-
-    require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 1'
-    require 'model: models/players/df3/model.glm has no animation called BOTH_FLIP_F'
-
-    require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 2'
-    require 'model: models/players/df3/model\.glm does BOTH_ROLL_F, frames [0-9][0-9]*\.\.[0-9][0-9]*'
-
-    # THE SECOND GROUP, WITH THE CURSOR BACK AT THE TOP. Showing nought is the
-    # check: the click before this one left it at two, and two is not a move
-    # every group has - a cursor carried across would ask this group for a row
-    # that is not there.
-    require 'moves: group 1 "@MENUS_SINGLE_FAST", 7 move(s), showing 0'
-    require 'inspector_text: move_desc says "@MENUS_STAB_BACK_DESC"'
+    # Compact read-only Saber Moves cheat-sheet inside Controls (JA only).
+    require 'inspector_text: move_group_ref_0 says "@MENUS_ACROBATICS"'
+    require 'inspector_text: move_title_0_0 says "@MENUS_FORCE_JUMP1"'
 
     fi
 
@@ -9767,14 +9702,8 @@ items did not arrive or the page that shows them is not being built"
     require 'inspector_rect: datapad at'
     require 'inspector_rect: datapad_status at'
 
-    # AND THE DOOR TO THE MOVES PAGE OPENED. The row is the only thing on any
-    # document that names that screen, so this is what stands between a page
-    # that works and a page nobody can reach - and the rect is the proof it
-    # arrived, because a goto_ row whose document is missing is taken out
-    # silently and a walk that clicked nothing would look the same.
-    forbid 'goto_moves leads to'
-    require 'RmlUi: showing rml/moves.rml'
-    require 'inspector_rect: preview at'
+    # Legacy 3D Moves page removed from datapad (replaced by Academy hub sparring + Controls cheat-sheet).
+    require 'inspector_rect: no element "goto_moves"'
 
     # AND A ROW CARRIES THE NAME THE CLIENT GAME GAVE IT.
     #

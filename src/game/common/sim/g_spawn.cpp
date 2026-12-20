@@ -423,6 +423,7 @@ void SP_target_deactivate (gentity_t *self);
 void SP_target_gravity_change( gentity_t *self );
 void SP_target_friction_change( gentity_t *self );
 void SP_target_level_change( gentity_t *self );
+void SP_target_sparring( gentity_t *self );
 void SP_target_change_parm( gentity_t *self );
 void SP_target_play_music( gentity_t *self );
 void SP_target_autosave( gentity_t *self );
@@ -574,6 +575,7 @@ spawn_t	spawns[] = {
 	{"target_gravity_change", SP_target_gravity_change},
 	{"target_friction_change", SP_target_friction_change},
 	{"target_level_change", SP_target_level_change},
+	{"target_sparring", SP_target_sparring},
 	{"target_change_parm", SP_target_change_parm},
 	{"target_play_music", SP_target_play_music},
 	{"target_autosave", SP_target_autosave},

@@ -112,6 +112,23 @@
 			font-size: 12dp;
 			color: #6b7684;
 		}
+
+		div.move-ref
+		{
+			padding: 2dp 4dp 3dp 4dp;
+		}
+
+		span.move-title
+		{
+			color: #c8d6e5;
+		}
+
+		div.move-desc
+		{
+			font-size: 12dp;
+			color: #7f8c99;
+			padding-left: 8dp;
+		}
 	</style>
 </head>
 <body fullscreen="1">

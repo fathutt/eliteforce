@@ -25,6 +25,7 @@ published by the Free Software Foundation.
 #include "sim/b_local.h"
 #include "sim/wp_saber.h"
 #include "sim/g_rpg.h"
+#include "sim/g_sparring.h"
 #include "sim/game_defs.h"
 #include "core/game_desc.h"
 
@@ -116,6 +117,7 @@ void G_ResetGameLevelState( void )
 	g_saber_seen = 0;
 	g_saber_color_seen = 0;
 	G_RpgResetLevelTimers();
+	G_Sparring_Reset();
 	navCalculatePaths = false;
 	Df3Game()->InitVariables();
 }

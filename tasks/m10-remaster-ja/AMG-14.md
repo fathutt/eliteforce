@@ -13,3 +13,4 @@ phase: "m10-remaster-ja"
 
 ## Заметки
 - 20.12: инженерная часть готова (rml/workbench.rml + uimenu workbench, вырезано из JO/датапада/стартового меню); в зале Академии стоит временный рабочий верстак.
+- 20.12 (спарринг): в зале Академии (yavin/academy_hall и academy4) также поставлена временная нелетальная спарринг-площадка (ja_sparring_duel_console -> jeditrainer, ja_sparring_remotes_console -> 2x remote_sp, ja_sparring_stop_console -> stop; target_sparring). В арт-сессии оформить тренировочный круг/стойки и заменить временные консоли на финальные пропы/триггеры.

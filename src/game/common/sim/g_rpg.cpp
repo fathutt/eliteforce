@@ -13,6 +13,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // and FRC-11 (3->4 combat perks, NG+ Pure Blade / Dark Reflection, Workbench unlock).
 
 #include "sim/g_rpg.h"
+#include "sim/g_sparring.h"
 #include "sim/g_functions.h"
 #include "sim/g_force_progression.h"
 #include "sim/game_defs.h"
@@ -360,6 +361,9 @@ static uint32_t G_RpgXpForVictim( const gentity_t *victim )
 
 void G_RpgOnEnemyKilled( gentity_t *victim )
 {
+	if ( G_Sparring_IsOpponent( victim ) ) {
+		return;
+	}
 	const uint32_t xp = G_RpgXpForVictim( victim );
 	if ( xp == 0 ) {
 		return;

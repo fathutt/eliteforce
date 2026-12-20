@@ -62,9 +62,8 @@ const char		*CL_SaberColorName( saber_colors_t color );
 enum {
 	RML_DIRTY_CHARACTER	= ( 1u << 0 ),
 	RML_DIRTY_FORCE		= ( 1u << 1 ),
-	RML_DIRTY_MOVES		= ( 1u << 2 ),
-	RML_DIRTY_DATAPAD	= ( 1u << 3 ),
-	RML_DIRTY_BINDS		= ( 1u << 4 ),
+	RML_DIRTY_DATAPAD	= ( 1u << 2 ),
+	RML_DIRTY_BINDS		= ( 1u << 3 ),
 };
 
 // Shared RmlUi state (defined in cl_rml.cpp).

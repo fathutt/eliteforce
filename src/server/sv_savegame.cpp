@@ -692,7 +692,7 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // SAV-22: Version 46 appends optional trailing extension chunks (FOWM automap
 // fog-of-war) after DONE while remaining backwards-compatible with v45 saves.
 static const uint32_t DF3_SAVE_FORMAT_MIN_COMPAT_VERSION = 45;
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 46;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 47;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

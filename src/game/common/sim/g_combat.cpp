@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "sim/g_local.h"
 #include "sim/g_rpg.h"
+#include "sim/g_sparring.h"
 #include "sim/g_physics_props.h"
 #include "sim/b_local.h"
 #include "sim/g_functions.h"
@@ -2404,6 +2405,10 @@ qboolean G_KeepsHisLimbs( gentity_t *self )
 
 qboolean G_DoDismemberment( gentity_t *self, vec3_t point, int mod, int damage, int hitLoc, qboolean force = qfalse )
 {
+	if ( G_Sparring_ShouldBlockDismember( self ) )
+	{//never dismember during non-lethal Academy sparring
+		return qfalse;
+	}
 	if ( !force && G_KeepsHisLimbs( self ) )
 	{//the story will want this one whole again
 		return qfalse;
@@ -4021,9 +4026,16 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 					|| self->client->playerTeam == TEAM_FREE
 					|| (self->NPC && self->NPC->charmedTime > level.time) )
 				{//killed an enemy
-					attacker->client->sess.missionStats.enemiesKilled++;
-					G_RpgOnEnemyKilled( self );
+					if ( !G_Sparring_IsOpponent( self ) )
+					{
+						attacker->client->sess.missionStats.enemiesKilled++;
+						G_RpgOnEnemyKilled( self );
+					}
 				}
+			}
+			if ( G_Sparring_IsOpponent( self ) )
+			{
+				G_Sparring_OnOpponentDefeated( self );
 			}
 			if ( attacker != self )
 			{
@@ -6600,6 +6612,11 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 				G_TrackWeaponUsage( attacker, inflictor, add, mod );
 			}
 		}
+	}
+
+	if ( take > 0 && G_Sparring_InterceptLethal( targ, take ) )
+	{
+		return;
 	}
 
 	if ( take || (dflags&DAMAGE_NO_DAMAGE) )

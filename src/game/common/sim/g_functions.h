@@ -446,6 +446,7 @@ typedef enum
 	useF_misc_weapon_shooter_use,
 	useF_eweb_use,
 	useF_TieFighterUse,
+	useF_target_sparring_use,
 } useFunc_t;
 
 // USE functions...
@@ -488,6 +489,7 @@ extern void health_use				( gentity_t *self, gentity_t *other, gentity_t *activa
 extern void ammo_use				( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void mega_ammo_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void target_level_change_use	( gentity_t *self, gentity_t *other, gentity_t *activator );
+extern void target_sparring_use		( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void target_change_parm_use	( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void turret_base_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void laser_arm_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
