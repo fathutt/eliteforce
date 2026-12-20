@@ -158,6 +158,44 @@ void PhysicsWorld::SetGravity(float gx, float gy, float gz) {
 		gx * kMetresPerUnit, gy * kMetresPerUnit, gz * kMetresPerUnit));
 }
 
+float PhysicsWorld::GetGravityZ() const {
+	if (!IsInitialized()) {
+		return kDefaultGravityUnits;
+	}
+	return m_impl->physicsSystem->GetGravity().GetZ() * kUnitsPerMetre;
+}
+
+void PhysicsWorld::WakeDynamicBodies(float liftVelUnitsZ, float tumbleRadPerSec) {
+	if (!IsInitialized() || m_impl->dynamicBodies.empty()) {
+		return;
+	}
+	JPH::BodyInterface& bi = m_impl->physicsSystem->GetBodyInterface();
+	const bool addImpulse = (std::fabs(liftVelUnitsZ) > 1e-4f) || (std::fabs(tumbleRadPerSec) > 1e-4f);
+	for (size_t i = 0; i < m_impl->dynamicBodies.size(); ++i) {
+		const JPH::BodyID jid = m_impl->dynamicBodies[i];
+		if (!bi.IsAdded(jid)) {
+			continue;
+		}
+		bi.ActivateBody(jid);
+		if (addImpulse) {
+			// Deterministic per-body variation so bodies lift off organically.
+			const uint32_t h = static_cast<uint32_t>(jid.GetIndexAndSequenceNumber()) * 2654435761u;
+			const float u0 = static_cast<float>(h & 0xFFu) / 255.0f;         // [0, 1]
+			const float u1 = static_cast<float>((h >> 8) & 0xFFu) / 127.5f - 1.0f;  // [-1, 1]
+			const float u2 = static_cast<float>((h >> 16) & 0xFFu) / 127.5f - 1.0f; // [-1, 1]
+			const float u3 = static_cast<float>((h >> 24) & 0xFFu) / 127.5f - 1.0f; // [-1, 1]
+			JPH::Vec3 vel = bi.GetLinearVelocity(jid);
+			vel.SetZ(vel.GetZ() + (liftVelUnitsZ * (0.7f + 0.6f * u0)) * kMetresPerUnit);
+			bi.SetLinearVelocity(jid, vel);
+			if (tumbleRadPerSec > 1e-4f) {
+				JPH::Vec3 ang = bi.GetAngularVelocity(jid);
+				ang += JPH::Vec3(u1 * tumbleRadPerSec, u2 * tumbleRadPerSec, u3 * tumbleRadPerSec);
+				bi.SetAngularVelocity(jid, ang);
+			}
+		}
+	}
+}
+
 void PhysicsWorld::Step(float dtSeconds) {
 	if (!IsInitialized() || dtSeconds <= 0.0f) {
 		return;

@@ -99,6 +99,10 @@ public:
 	bool IsInitialized() const;
 
 	void SetGravity(float gx, float gy, float gz); // DF3 units/s^2
+	float GetGravityZ() const; // DF3 units/s^2 (negative = downward)
+	// Wakes all dynamic bodies (props, ragdolls, debris), optionally adding a
+	// gentle upward drift and tumble when entering zero-G.
+	void WakeDynamicBodies(float liftVelUnitsZ = 0.0f, float tumbleRadPerSec = 0.0f);
 	void Step(float dtSeconds);
 
 	// Static primitives (Layer::StaticWorld).

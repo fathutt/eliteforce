@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_vehicles.h"
 #include "sim/bg_local.h"
 #include "sim/bg_thirdperson_orbit.h"
+#include "core/zero_g_rules.h"
 
 #define MASK_CAMERACLIP (MASK_SOLID)
 #define CAMERA_SIZE	4
@@ -1760,6 +1761,32 @@ static qboolean CG_CalcViewValues( void ) {
 
 		cg.refdefViewAngles[ROLL] += ( sin( DF3_UsToMsD( cg.time ) * 0.0004 )  * 7.0f * perc );
 		cg.refdefViewAngles[PITCH] += ( 26.0f * perc + sin( DF3_UsToMsD( cg.time ) * 0.0011 ) * 3.0f * perc );
+	}
+
+	// Subtle smooth camera bank and slow float sway in zero-G (e.g. Doomgiver).
+	{
+		static float s_zeroGRoll = 0.0f;
+		float targetRoll = 0.0f;
+		if ( cg.snap && DF3_ZeroGIsActive( static_cast<float>( cg.snap->ps.gravity ) )
+			&& !in_camera && cg.snap->ps.pm_type == PM_NORMAL )
+		{
+			vec3_t right;
+			AngleVectors( cg.refdefViewAngles, nullptr, right, nullptr );
+			targetRoll = DF3_ZeroGComputeCameraRoll(
+				cg.predicted_player_state.velocity, right,
+				DF3_UsToMsD( cg.time ) * 0.001, 220.0f );
+		}
+		const float dt = std::clamp( DF3_UsToSecF( cg.frametime ), 0.0f, 0.1f );
+		const float alpha = 1.0f - std::exp( -6.0f * dt );
+		s_zeroGRoll += ( targetRoll - s_zeroGRoll ) * alpha;
+		if ( std::fabs( s_zeroGRoll ) > 0.005f )
+		{
+			cg.refdefViewAngles[ROLL] += s_zeroGRoll;
+		}
+		else if ( targetRoll == 0.0f )
+		{
+			s_zeroGRoll = 0.0f;
+		}
 	}
 
 	AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );

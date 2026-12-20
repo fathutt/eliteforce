@@ -4,10 +4,12 @@
 #include "server/server.h"
 #include "server/sv_physics.h"
 #include "asset/dfw.h"
+#include "core/zero_g_rules.h"
 #include "physics/physics_colmesh.h"
 #include "physics/physics_world.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -16,6 +18,7 @@ namespace {
 df3::physics::PhysicsWorld g_sharedPhysicsWorld;
 std::string g_physicsMapStem;
 bool g_physicsCollisionLoaded = false;
+float g_physicsLastGravity = 800.0f;
 
 std::string ExtractMapStem( const char *mapname ) {
 	if ( !mapname || !mapname[0] ) {
@@ -64,8 +67,10 @@ void DF3_Physics_SetMap( const char *mapname, bool forceReload ) {
 	}
 	g_physicsMapStem = stem;
 	g_physicsCollisionLoaded = false;
+	g_physicsLastGravity = 800.0f;
 	if ( g_sharedPhysicsWorld.IsInitialized() ) {
 		g_sharedPhysicsWorld.ClearStaticBodies();
+		g_sharedPhysicsWorld.SetGravity( 0.0f, 0.0f, df3::physics::kDefaultGravityUnits );
 	}
 }
 
@@ -103,6 +108,18 @@ df3::physics::PhysicsWorld *DF3_Physics_GetWorld( void ) {
 bool DF3_Physics_Step( float dtSeconds ) {
 	if ( !g_sharedPhysicsWorld.IsInitialized() || dtSeconds <= 0.0f ) {
 		return false;
+	}
+	// Sync Jolt gravity with g_gravity cvar (e.g. Doomgiver zero-G episode).
+	const float curGravity = Cvar_VariableValue( "g_gravity" );
+	if ( std::fabs( curGravity - g_physicsLastGravity ) > 0.5f ) {
+		const float prevGravity = g_physicsLastGravity;
+		g_physicsLastGravity = curGravity;
+		g_sharedPhysicsWorld.SetGravity( 0.0f, 0.0f, DF3_ZeroGJoltGravityZ( curGravity ) );
+		if ( prevGravity > 10.0f && curGravity <= 10.0f ) {
+			g_sharedPhysicsWorld.WakeDynamicBodies( DF3_ZEROG_JOLT_LIFT_Z, DF3_ZEROG_JOLT_TUMBLE_RAD );
+		} else if ( prevGravity <= 10.0f && curGravity > 10.0f ) {
+			g_sharedPhysicsWorld.WakeDynamicBodies( 0.0f, 0.0f );
+		}
 	}
 	if ( g_sharedPhysicsWorld.GetStats().activeDynamicBodies == 0 ) {
 		return false;

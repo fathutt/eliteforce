@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_vehicles.h"
 #include "sim/g_game_hooks.h"
 #include "sim/g_rpg.h"
+#include "core/zero_g_rules.h"
 #include <float.h>
 
 // bg_pmove.c -- both games player movement code
@@ -2732,6 +2733,68 @@ PM_FlyMove
 Only with the flight powerup
 ===================
 */
+static void PM_ZeroGCheckPushOff( void )
+{
+	if ( pm->cmd.upmove < 10 )
+	{
+		pm->ps->pm_flags &= ~PMF_JUMP_HELD;
+		return;
+	}
+	if ( pm->ps->pm_flags & PMF_JUMP_HELD )
+	{
+		return;
+	}
+
+	vec3_t forward;
+	AngleVectors( pm->ps->viewangles, forward, nullptr, nullptr );
+
+	// Probe behind the player and along all 6 cardinal directions for a nearby
+	// bulkhead, floor, or ceiling to kick off from.
+	const vec3_t probes[7] = {
+		{ -forward[0], -forward[1], -forward[2] },
+		{  0.0f,  0.0f, -1.0f },
+		{  0.0f,  0.0f,  1.0f },
+		{  1.0f,  0.0f,  0.0f },
+		{ -1.0f,  0.0f,  0.0f },
+		{  0.0f,  1.0f,  0.0f },
+		{  0.0f, -1.0f,  0.0f },
+	};
+
+	const int mask = pm->tracemask & ~( CONTENTS_PLAYERCLIP | CONTENTS_MONSTERCLIP );
+	float bestFrac = 1.0f;
+	vec3_t bestNormal = { 0.0f, 0.0f, 1.0f };
+
+	for ( int i = 0; i < 7; ++i )
+	{
+		vec3_t end;
+		trace_t tr;
+		VectorMA( pm->ps->origin, DF3_ZEROG_PUSHOFF_DIST, probes[i], end );
+		pm->trace( &tr, pm->ps->origin, pm->mins, pm->maxs, end, pm->ps->clientNum, mask, (EG2_Collision)0, 0 );
+		if ( tr.fraction < bestFrac )
+		{
+			bestFrac = tr.fraction;
+			VectorCopy( tr.plane.normal, bestNormal );
+		}
+	}
+
+	if ( bestFrac < 1.0f )
+	{
+		vec3_t pushDir;
+		DF3_ZeroGComputePushOffDir( forward, bestNormal, pushDir );
+		VectorMA( pm->ps->velocity, DF3_ZEROG_PUSHOFF_SPEED, pushDir, pm->ps->velocity );
+		pm->ps->forceJumpZStart = 0;
+		pml.groundPlane = qfalse;
+		pml.walking = qfalse;
+		pm->ps->groundEntityNum = ENTITYNUM_NONE;
+		pm->ps->jumpZStart = pm->ps->origin[2];
+		pm->ps->pm_flags |= ( PMF_JUMPING | PMF_JUMP_HELD );
+		if ( !pm->gent || !G_TaskIDPending( pm->gent, TID_CHAN_VOICE ) )
+		{
+			PM_AddEvent( EV_JUMP );
+		}
+	}
+}
+
 static void PM_FlyMove( void )
 {
 	int		i;
@@ -2743,28 +2806,29 @@ static void PM_FlyMove( void )
 	qboolean	lowGravMove = qfalse;
 	qboolean	jetPackMove = qfalse;
 
-	// normal slowdown
-	PM_Friction ();
-
 	if ( (pm->ps->clientNum < MAX_CLIENTS||PM_ControlledByPlayer())
 		&& pm->gent
 		&& pm->gent->client
 		&& (pm->gent->client->NPC_class == CLASS_BOBAFETT||pm->gent->client->NPC_class == CLASS_ROCKETTROOPER) && pm->gent->client->moveType == MT_FLYSWIM )
 	{//jetpack accel
+		PM_Friction ();
 		accel = pm_flyaccelerate;
 		jetPackMove = qtrue;
 	}
 	else if ( pm->ps->gravity <= 0
 		&& ((pm->ps->clientNum < MAX_CLIENTS||PM_ControlledByPlayer()) || (pm->gent&&pm->gent->client&&pm->gent->client->moveType == MT_RUNJUMP)) )
 	{
-		PM_CheckJump();
-		accel = 1.0f;
+		// Soft inertial drag + 6-direction surface push-off without wiping upmove.
+		DF3_ZeroGApplyDrag( pm->ps->velocity, pml.frametime );
+		PM_ZeroGCheckPushOff();
+		accel = DF3_ZEROG_ACCEL;
 		pm->ps->velocity[2] -= pm->ps->gravity * pml.frametime;
 		pm->ps->jumpZStart = pm->ps->origin[2];//so we don't take a lot of damage when the gravity comes back on
 		lowGravMove = qtrue;
 	}
 	else
 	{
+		PM_Friction ();
 		accel = pm_flyaccelerate;
 	}
 
@@ -2772,7 +2836,15 @@ static void PM_FlyMove( void )
 	//
 	// user intentions
 	//
-	if ( !scale )
+	if ( lowGravMove )
+	{
+		DF3_ZeroGComputeWishVel( pml.forward, pml.right,
+			static_cast<float>( pm->cmd.forwardmove ),
+			static_cast<float>( pm->cmd.rightmove ),
+			static_cast<float>( pm->cmd.upmove ),
+			scale, wishvel );
+	}
+	else if ( !scale )
 	{
 		wishvel[0] = 0;
 		wishvel[1] = 0;
@@ -2787,11 +2859,6 @@ static void PM_FlyMove( void )
 		if ( jetPackMove )
 		{
 			wishvel[2] += pm->cmd.upmove;
-		}
-		else if ( lowGravMove )
-		{
-			wishvel[2] += scale * pm->cmd.upmove;
-			VectorScale( wishvel, 0.5f, wishvel );
 		}
 	}
 
@@ -7836,6 +7903,15 @@ void PM_JetPackAnim( void )
 void PM_SwimFloatAnim( void )
 {
 	int legsAnim = pm->ps->legsAnim;
+	// Dry zero-G: hold a calm floating idle instead of swimming breaststroke in vacuum.
+	if ( pm->waterlevel < 2 && pm->ps->gravity <= 0 )
+	{
+		if ( !(pm->ps->pm_flags & PMF_DUCKED) )
+		{
+			PM_SetAnim( pm, SETANIM_LEGS, BOTH_SWIM_IDLE1, SETANIM_FLAG_NORMAL );
+		}
+		return;
+	}
 	//FIXME: no start or stop anims
 	if ( pm->cmd.forwardmove || pm->cmd.rightmove || pm->cmd.upmove )
 	{
@@ -14872,7 +14948,7 @@ static void PmoveSingle( pmove_t *pmove )
 
 		PM_AirMove();
 	}
-	else if ( pml.walking )
+	else if ( pml.walking && pm->ps->gravity > 0 )
 	{// walking on ground
 		vec3_t	oldOrg;
 
@@ -14896,6 +14972,17 @@ static void PmoveSingle( pmove_t *pmove )
 	{
 		if ( pm->ps->gravity <= 0 )
 		{
+			if ( pml.walking )
+			{
+				// Detach cleanly from deck when gravity drops to zero.
+				pml.walking = qfalse;
+				pml.groundPlane = qfalse;
+				pm->ps->groundEntityNum = ENTITYNUM_NONE;
+				if ( pm->ps->velocity[2] < DF3_ZEROG_LIFTOFF_Z )
+				{
+					pm->ps->velocity[2] = DF3_ZEROG_LIFTOFF_Z;
+				}
+			}
 			PM_FlyMove();
 		}
 		else

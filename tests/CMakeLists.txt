@@ -1117,6 +1117,12 @@ df3_add_cxx_test(sparring_rules_test   ASAN CXX_STD 20
 		sparring_rules_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(zero_g_test           ASAN CXX_STD 20
+	SOURCES
+		zero_g_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+	LIBS df3physics
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

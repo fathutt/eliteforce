@@ -969,9 +969,10 @@ void DebrisPool::PostStep(float dtSeconds,
 
 				// Detect collision impulse by comparing velocity jump against pure gravity change.
 				if (physicsStepDt > 0.0f && st.active) {
+					const float curGravZ = m_world->GetGravityZ();
 					const float dvx = p.linearVelocity[0] - p.prevVelocity[0];
 					const float dvy = p.linearVelocity[1] - p.prevVelocity[1];
-					const float dvz = (p.linearVelocity[2] - p.prevVelocity[2]) - (kDefaultGravityUnits * physicsStepDt);
+					const float dvz = (p.linearVelocity[2] - p.prevVelocity[2]) - (curGravZ * physicsStepDt);
 					const float deltaV = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
 					if (deltaV > 85.0f && p.bounceCount < 4) {
 						++p.bounceCount;
@@ -1047,6 +1048,7 @@ void DebrisPool::PostStep(float dtSeconds,
 	}
 
 	// 4. Advance secondary FX-17 particles (sparks, smoke, dust, glass glints).
+	const float particleGravZ = m_world ? m_world->GetGravityZ() : kDefaultGravityUnits;
 	for (size_t i = 0; i < m_particles.size(); ) {
 		DebrisParticle& pt = m_particles[i];
 		pt.ageSec += dt;
@@ -1059,7 +1061,7 @@ void DebrisPool::PostStep(float dtSeconds,
 		const float damp = std::max(0.0f, 1.0f - pt.drag * dt);
 		pt.velocity[0] *= damp;
 		pt.velocity[1] *= damp;
-		pt.velocity[2] = pt.velocity[2] * damp + (kDefaultGravityUnits * pt.gravityScale) * dt;
+		pt.velocity[2] = pt.velocity[2] * damp + (particleGravZ * pt.gravityScale) * dt;
 		pt.position[0] += pt.velocity[0] * dt;
 		pt.position[1] += pt.velocity[1] * dt;
 		pt.position[2] += pt.velocity[2] * dt;
