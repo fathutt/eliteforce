@@ -2826,6 +2826,7 @@ void		RB_ShowImages( image_t** const pImg, uint32_t numImages );
 
 // ...
 void		R_IssueRenderCommands( qboolean runPerformanceCounters );
+void		R_GetLastBackEndCounters( backEndCounters_t *out );
 void		WIN_Shutdown( void );
 
 // screenshot

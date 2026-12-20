@@ -276,6 +276,13 @@ void SV_LoadGame_f(void);
 void SV_LoadTransition_f(void);
 void SV_SaveGame_f(void);
 void SV_WipeGame_f(void);
+
+// CIN-18: Dev-only cinematic transport & storyboard commands.
+void SV_CinTransportReset(void);
+void SV_CinPause_f(void);
+void SV_CinStep_f(void);
+void SV_CinSeek_f(void);
+void SV_CinStoryboard_f(void);
 qboolean SV_TryLoadTransition( const char *mapname );
 qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave);
 qboolean SG_ReadSavegame(const char *psPathlessBaseName);

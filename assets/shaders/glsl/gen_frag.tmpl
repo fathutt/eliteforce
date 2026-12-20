@@ -616,6 +616,12 @@ void main() {
 				case 20: out_color.rgb = vec3( NH ); break;
 				case 21: out_color.rgb = vec3( VH ); break;
 				case 22: out_color.rgb = iblSpec; break;
+				case 23: {
+					vec3 clayFd = CalcDiffuse( vec3( 0.5 ), NE, NL, LH, roughness );
+					out_color.rgb = lightColor * ( clayFd + Fs ) * ( attenuation * NL )
+						+ ambientColor * vec3( 0.5 ) + iblSpec * 0.5;
+					break;
+				}
 			}
 			out_color.a = 1.0;
 		}

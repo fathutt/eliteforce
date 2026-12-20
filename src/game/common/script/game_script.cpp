@@ -18,6 +18,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "sim/df3_script_iface.h"
 #include "sim/g_local.h"
 #include "sim/g_roff.h"
+#include "cgame/cg_camera.h"
 
 extern cvar_t *com_buildScript;
 extern qboolean player_locked;
@@ -38,6 +39,7 @@ std::string g_lastScriptName;
 int g_lastScriptEnt = -1;
 std::string g_lastCinematicScript;
 int g_lastCinematicEnt = -1;
+int64_t g_cinematicStartTimeUs = -1;
 
 bool EntityHoldsTaskId(int entityId, int32_t taskId)
 {
@@ -291,6 +293,7 @@ void GameScriptHost::FreeVar(const std::string& name)
 
 void GameScriptHost::CameraEnable()
 {
+	MarkCinematicStartNow();
 	Df3Game()->CameraEnable();
 }
 
@@ -357,6 +360,12 @@ void GameScriptHost::CameraDof(float focusDist, float focusRange, float aperture
 	Df3Game()->CameraDof(focusDist, focusRange, aperture, maxBlur, durationMs);
 }
 
+void GameScriptHost::CameraFocusEnt(const std::string& targetName, const std::string& boneName,
+                                    float focusRange, float aperture, float maxBlur, float lerpMs)
+{
+	Df3Game()->CameraFocusEnt(targetName.c_str(), boneName.c_str(), focusRange, aperture, maxBlur, lerpMs);
+}
+
 void GameScriptHost::DevScreenshot(const std::string& name)
 {
 	Df3Game()->DevScreenshot(name.c_str());
@@ -411,6 +420,57 @@ void ResetVm()
 	g_lastScriptEnt = -1;
 	g_lastCinematicScript.clear();
 	g_lastCinematicEnt = -1;
+	g_cinematicStartTimeUs = -1;
+}
+
+void MarkCinematicStartNow()
+{
+	g_cinematicStartTimeUs = level.time;
+	gi.cvar_set("sv_cinStartMs", va("%lld", static_cast<long long>(DF3_UsToMs(level.time))));
+	const std::string active = !g_lastCinematicScript.empty() ? g_lastCinematicScript : g_lastScriptName;
+	if (!active.empty())
+	{
+		gi.cvar_set("sv_cinScript", active.c_str());
+	}
+}
+
+void GetCinematicStatus(std::string& outScriptName, int64_t& outElapsedMs)
+{
+	outScriptName = !g_lastCinematicScript.empty() ? g_lastCinematicScript : g_lastScriptName;
+	if (g_cinematicStartTimeUs >= 0 && level.time >= g_cinematicStartTimeUs)
+	{
+		outElapsedMs = DF3_UsToMs(level.time - g_cinematicStartTimeUs);
+	}
+	else
+	{
+		outElapsedMs = 0;
+	}
+}
+
+bool DevHotReloadScript(const char* scriptPath)
+{
+	if (!scriptPath || !scriptPath[0])
+		return false;
+
+	const std::string stem = NormalizeScriptName(scriptPath);
+	if (stem.empty())
+		return false;
+
+	Vm* vm = GetVm(true);
+	if (!vm)
+		return false;
+
+	vm->ClearProgramCache();
+
+	const std::string activeScript = !g_lastCinematicScript.empty() ? g_lastCinematicScript : g_lastScriptName;
+	if (in_camera && !activeScript.empty() && activeScript == stem)
+	{
+		Com_Printf("HotReload: .dfscript '%s' changed -> restarting active cinematic\n", stem.c_str());
+		return RestartLastCinematic();
+	}
+
+	Com_Printf("HotReload: .dfscript '%s' cache invalidated\n", stem.c_str());
+	return true;
 }
 
 void ShutdownVm()
@@ -421,6 +481,7 @@ void ShutdownVm()
 	g_lastScriptEnt = -1;
 	g_lastCinematicScript.clear();
 	g_lastCinematicEnt = -1;
+	g_cinematicStartTimeUs = -1;
 }
 
 bool DevRunScript(const char* scriptName, const char* targetName)
@@ -469,6 +530,7 @@ bool DevRunScript(const char* scriptName, const char* targetName)
 	{
 		g_lastCinematicScript = stem;
 		g_lastCinematicEnt = target->s.number;
+		MarkCinematicStartNow();
 	}
 	Com_Printf("dev_runscript: reloaded and started '%s' on ent %d (%s)\n",
 		stem.c_str(), target->s.number, target->classname ? target->classname : "?");
@@ -511,6 +573,7 @@ bool RestartLastCinematic()
 		return false;
 	}
 
+	MarkCinematicStartNow();
 	Com_Printf("restart_cinematic: reloaded and restarted '%s' on ent %d\n", script.c_str(), target->s.number);
 	return true;
 }

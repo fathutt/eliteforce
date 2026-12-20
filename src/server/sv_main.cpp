@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "server.h"
+#include "core/cin_storyboard.h"
 #include "core/journal_tape.h"
 #include "core/local_link.h"
 #include "platform/sys/sys_util.h"
@@ -43,6 +44,171 @@ cvar_t	*sv_spawntarget;
 cvar_t	*sv_mapChecksum;
 cvar_t	*sv_serverid;
 cvar_t	*sv_testsave;			// Run the savegame enumeration every game frame
+
+// CIN-18: Dev-only cinematic transport & storyboard state (non-serialized).
+namespace {
+
+struct CinTransportRuntime {
+	bool paused = false;
+	int64_t pendingStepUs = 0;
+	bool seekActive = false;
+	int64_t seekTargetTimeUs = 0;
+	int64_t originTimeUs = 0;
+};
+
+CinTransportRuntime s_cinTransport;
+df3::CinStoryboardState s_cinStoryboard;
+
+bool SV_CinRequireDevMode( const char *cmdName ) {
+	if ( !com_sv_running || !com_sv_running->integer || sv.state != SS_GAME ) {
+		Com_Printf( "%s requires an active game.\n", cmdName );
+		return false;
+	}
+	if ( Cvar_VariableIntegerValue( "devMode" ) == 0 ) {
+		Com_Printf( "%s requires devMode 1.\n", cmdName );
+		return false;
+	}
+	return true;
+}
+
+int64_t SV_CinCurrentOriginUs( void ) {
+	const int startMs = Cvar_VariableIntegerValue( "sv_cinStartMs" );
+	if ( startMs > 0 ) {
+		const int64_t startUs = static_cast<int64_t>( startMs ) * DF3_USEC_PER_MSEC;
+		if ( startUs <= sv.time ) {
+			return startUs;
+		}
+	}
+	return s_cinTransport.originTimeUs;
+}
+
+void SV_CinSyncPausedCvar( void ) {
+	Cvar_Get( "sv_cinPaused", "0", CVAR_TEMP, "1 when dev cinematic transport is paused" );
+	Cvar_Set( "sv_cinPaused", s_cinTransport.paused ? "1" : "0" );
+}
+
+void SV_CinStartSeekToMs( int64_t targetMs, bool allowBackwardRestart ) {
+	int64_t originUs = SV_CinCurrentOriginUs();
+	const int64_t curElapsedMs = ( sv.time >= originUs ) ? DF3_UsToMs( sv.time - originUs ) : 0;
+
+	if ( allowBackwardRestart && targetMs < curElapsedMs ) {
+		Cmd_ExecuteString( "restart_cinematic" );
+		originUs = sv.time;
+		s_cinTransport.originTimeUs = originUs;
+	} else {
+		s_cinTransport.originTimeUs = originUs;
+	}
+
+	s_cinTransport.seekTargetTimeUs = originUs + targetMs * DF3_USEC_PER_MSEC;
+	s_cinTransport.seekActive = true;
+	s_cinTransport.pendingStepUs = 0;
+	s_cinTransport.paused = true;
+	SV_CinSyncPausedCvar();
+}
+
+} // namespace
+
+void SV_CinTransportReset( void ) {
+	s_cinTransport = CinTransportRuntime{};
+	s_cinStoryboard.Reset();
+	SV_CinSyncPausedCvar();
+}
+
+void SV_CinPause_f( void ) {
+	if ( !SV_CinRequireDevMode( "cin_pause" ) ) {
+		return;
+	}
+	if ( Cmd_Argc() >= 2 ) {
+		s_cinTransport.paused = ( atoi( Cmd_Argv( 1 ) ) != 0 );
+	} else {
+		s_cinTransport.paused = !s_cinTransport.paused;
+	}
+	if ( !s_cinTransport.paused ) {
+		s_cinTransport.seekActive = false;
+		s_cinTransport.pendingStepUs = 0;
+		s_cinStoryboard.Reset();
+	}
+	SV_CinSyncPausedCvar();
+	const int64_t originUs = SV_CinCurrentOriginUs();
+	const int64_t elapsedMs = ( sv.time >= originUs ) ? DF3_UsToMs( sv.time - originUs ) : 0;
+	Com_Printf( "cin_pause: %s (elapsed=%lldms)\n",
+		s_cinTransport.paused ? "paused" : "running",
+		static_cast<long long>( elapsedMs ) );
+}
+
+void SV_CinStep_f( void ) {
+	if ( !SV_CinRequireDevMode( "cin_step" ) ) {
+		return;
+	}
+	int stepMs = 20;
+	if ( Cmd_Argc() >= 2 ) {
+		stepMs = atoi( Cmd_Argv( 1 ) );
+	}
+	if ( stepMs < 1 ) {
+		stepMs = 1;
+	} else if ( stepMs > 60000 ) {
+		stepMs = 60000;
+	}
+	s_cinTransport.paused = true;
+	s_cinTransport.seekActive = false;
+	s_cinTransport.pendingStepUs += static_cast<int64_t>( stepMs ) * DF3_USEC_PER_MSEC;
+	SV_CinSyncPausedCvar();
+	Com_Printf( "cin_step: queued %dms\n", stepMs );
+}
+
+void SV_CinSeek_f( void ) {
+	if ( !SV_CinRequireDevMode( "cin_seek" ) ) {
+		return;
+	}
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "Usage: cin_seek <ms>\n" );
+		return;
+	}
+	int64_t targetMs = static_cast<int64_t>( std::strtoll( Cmd_Argv( 1 ), nullptr, 10 ) );
+	if ( targetMs < 0 ) {
+		targetMs = 0;
+	} else if ( targetMs > df3::kMaxStoryboardTimestampMs ) {
+		targetMs = df3::kMaxStoryboardTimestampMs;
+	}
+	s_cinStoryboard.Reset();
+	SV_CinStartSeekToMs( targetMs, true );
+	Com_Printf( "cin_seek: seeking to %lldms\n", static_cast<long long>( targetMs ) );
+}
+
+void SV_CinStoryboard_f( void ) {
+	if ( !SV_CinRequireDevMode( "cin_storyboard" ) ) {
+		return;
+	}
+	if ( Cmd_Argc() < 3 ) {
+		Com_Printf( "Usage: cin_storyboard <prefix> <t1,t2,...>\n" );
+		return;
+	}
+	std::string cleanPrefix;
+	if ( !df3::SanitizeStoryboardPrefix( Cmd_Argv( 1 ), cleanPrefix ) ) {
+		Com_Printf( S_COLOR_RED "cin_storyboard: invalid prefix '%s' (alnum/_/- only)\n", Cmd_Argv( 1 ) );
+		return;
+	}
+	std::string timeSpec;
+	for ( int i = 2; i < Cmd_Argc(); ++i ) {
+		if ( !timeSpec.empty() ) {
+			timeSpec.push_back( ',' );
+		}
+		timeSpec += Cmd_Argv( i );
+	}
+	std::vector<int64_t> timesMs;
+	if ( !df3::ParseStoryboardTimestampsMs( timeSpec, timesMs ) ) {
+		Com_Printf( S_COLOR_RED "cin_storyboard: invalid timestamp list '%s'\n", timeSpec.c_str() );
+		return;
+	}
+
+	Cmd_ExecuteString( "restart_cinematic" );
+	s_cinTransport.originTimeUs = sv.time;
+	const char *scriptName = Cvar_VariableString( "sv_cinScript" );
+	s_cinStoryboard.Start( cleanPrefix, scriptName ? scriptName : "", std::move( timesMs ) );
+	SV_CinStartSeekToMs( s_cinStoryboard.CurrentTargetMs(), false );
+	Com_Printf( "cin_storyboard: capturing %zu shots with prefix '%s'\n",
+		s_cinStoryboard.targetsMs.size(), cleanPrefix.c_str() );
+}
 cvar_t	*sv_compress_saved_games;	// compress the saved games on the way out (only affect saver, loader can read both)
 
 /*
@@ -423,6 +589,69 @@ void SV_Frame( int64_t usec ) {
 			frameMsec = 1;
 		}
 		frameUsec = (int64_t)frameMsec * DF3_USEC_PER_MSEC;
+	}
+
+	// CIN-18: Dev-only cinematic transport (pause / step / seek / storyboard).
+	const bool cinDevTransport = ( Cvar_VariableIntegerValue( "devMode" ) != 0 ) &&
+		( s_cinTransport.paused || s_cinTransport.seekActive || s_cinStoryboard.active );
+
+	if ( cinDevTransport ) {
+		auto runOneSimTick = [&]() {
+			sv.time += frameUsec;
+			re.G2API_SetTime( sv.time, G2T_SV_TIME );
+			ge->RunFrame( sv.time );
+			sv.journalTick++;
+		};
+
+		if ( s_cinTransport.seekActive ) {
+			constexpr int kMaxSeekStepsPerFrame = 250;
+			int steps = 0;
+			while ( sv.time < s_cinTransport.seekTargetTimeUs && steps < kMaxSeekStepsPerFrame ) {
+				runOneSimTick();
+				++steps;
+			}
+			if ( sv.time >= s_cinTransport.seekTargetTimeUs ) {
+				s_cinTransport.seekActive = false;
+				sv.timeResidual = 0;
+			}
+		} else if ( s_cinStoryboard.active ) {
+			if ( !s_cinStoryboard.waitingRenderFrame ) {
+				s_cinStoryboard.waitingRenderFrame = true;
+			} else if ( s_cinStoryboard.HasNextTarget() ) {
+				const df3::StoryboardShotRecord rec = s_cinStoryboard.MakeCurrentRecord();
+				Cbuf_AddText( va( "screenshot_png %s\ndev_dump_frame screenshots/%s\n",
+					rec.pngName.c_str(), rec.jsonName.c_str() ) );
+				s_cinStoryboard.CommitCurrentShot();
+				if ( s_cinStoryboard.HasNextTarget() ) {
+					SV_CinStartSeekToMs( s_cinStoryboard.CurrentTargetMs(), false );
+				} else {
+					const std::string manifest = df3::FormatStoryboardManifestJson(
+						s_cinStoryboard.prefix, s_cinStoryboard.scriptName, s_cinStoryboard.captured );
+					const std::string manifestPath = "screenshots/" + s_cinStoryboard.prefix + "_manifest.json";
+					FS_WriteFile( manifestPath.c_str(), manifest.data(), static_cast<int>( manifest.size() ) );
+					Com_Printf( "cin_storyboard: captured %zu shots -> %s\n",
+						s_cinStoryboard.captured.size(), manifestPath.c_str() );
+					s_cinStoryboard.Reset();
+				}
+			}
+			sv.timeResidual = 0;
+		} else if ( s_cinTransport.paused ) {
+			if ( s_cinTransport.pendingStepUs > 0 ) {
+				int steps = 0;
+				while ( s_cinTransport.pendingStepUs > 0 && steps < 25 ) {
+					const int64_t take = ( s_cinTransport.pendingStepUs >= frameUsec )
+						? frameUsec : s_cinTransport.pendingStepUs;
+					s_cinTransport.pendingStepUs -= take;
+					runOneSimTick();
+					++steps;
+				}
+			}
+			sv.timeResidual = 0;
+		}
+
+		SV_CheckTimeouts();
+		SV_SendClientMessages();
+		return;
 	}
 
 	sv.timeResidual += usec;

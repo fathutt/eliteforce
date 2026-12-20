@@ -81,6 +81,21 @@ void	CDf3GameInterface::CameraDof( float focusDist, float focusRange, float aper
 	}
 }
 
+void	CDf3GameInterface::CameraFocusEnt( const char *targetName, const char *boneName,
+										   float focusRange, float aperture, float maxBlur, float lerpMs )
+{
+	if ( !targetName || !targetName[0] ||
+		 !Q_stricmp( targetName, "off" ) || !Q_stricmp( targetName, "none" ) ||
+		 maxBlur <= 0.0f )
+	{
+		CGCam_ClearFocusDoF();
+	}
+	else
+	{
+		CGCam_FocusDoF( targetName, boneName, focusRange, aperture, maxBlur, lerpMs );
+	}
+}
+
 void	CDf3GameInterface::DevScreenshot( const char *name )
 {
 	if ( !name || !name[0] )

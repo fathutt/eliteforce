@@ -652,7 +652,7 @@ static const char *debugViewNames[] = {
 	"lightcolor", "ambient", "reflectance", "attenuation",
 	"halfangle", "fd", "fs",
 	"ne", "nl", "lh", "nh", "vh",
-	"ibl"
+	"ibl", "clay"
 };
 
 const char *R_DebugViewName( int mode ) {
@@ -2141,6 +2141,37 @@ GetRefAPI
 @@@@@@@@@@@@@@@@@@@@@
 */
 extern "C" {
+static void RE_GetFrameTelemetry( df3FrameTelemetry_t *out ) {
+	if ( !out ) {
+		return;
+	}
+	memset( out, 0, sizeof( *out ) );
+
+	backEndCounters_t lastPc;
+	R_GetLastBackEndCounters( &lastPc );
+
+	out->exposure      = vk.tonemap.exposure_known ? vk.tonemap.exposure : 1.0f;
+	out->exposureKnown = vk.tonemap.exposure_known;
+	out->drawShaders   = lastPc.c_shaders;
+	out->drawSurfaces  = lastPc.c_surfaces;
+	out->drawVertices  = lastPc.c_vertexes;
+	out->drawTriangles = lastPc.c_indexes / 3;
+	out->debugViewMode = r_debugView ? r_debugView->integer : 0;
+	Q_strncpyz( out->debugViewName, R_DebugViewName( out->debugViewMode ), sizeof( out->debugViewName ) );
+	out->frameCount    = static_cast<uint32_t>( tr.frameCount > 0 ? tr.frameCount : 0 );
+#ifdef VK_CUBEMAP
+	out->iblActive     = ( vk.cubemapActive && tr.numCubemaps > 0 ) ? qtrue : qfalse;
+#else
+	out->iblActive     = qfalse;
+#endif
+	if ( vk.active && vk.device != VK_NULL_HANDLE ) {
+		VkDeviceSize usage = 0, budget = 0, alloc = 0;
+		vk_get_vram_budget( &usage, &budget, &alloc );
+		out->vramUsageBytes  = static_cast<uint64_t>( usage );
+		out->vramBudgetBytes = static_cast<uint64_t>( budget );
+	}
+}
+
 Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	static refexport_t re;
 
@@ -2227,6 +2258,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 
 	// if the pointers are not NULL, timing info will be returned
 	re.EndFrame                               = RE_EndFrame;
+	re.GetFrameTelemetry                      = RE_GetFrameTelemetry;
 
 	re.ProcessDissolve                        = RE_ProcessDissolve;
 	re.DrawBackdropBlur                       = RE_DrawBackdropBlur;

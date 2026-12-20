@@ -176,7 +176,10 @@ void CGCam_StartRoff( char *roff );
 void CGCam_Smooth( float intensity, int64_t duration );
 void CGCam_UpdateSmooth( vec3_t origin, vec3_t angles );
 
-// CAM-01: smooth cinematic Depth-of-Field control (restores user cvars on CGCam_Disable).
+// CAM-01 / CAM-05: smooth cinematic Depth-of-Field control + entity/bone auto-focus rack-focus
+// (kept in non-serialized runtime state; cleared on CGCam_Disable).
 void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxBlur, int64_t duration );
+void CGCam_FocusDoF( const char *targetName, const char *boneName, float focusRange, float aperture, float maxBlur, float lerpMs );
+void CGCam_ClearFocusDoF( void );
 void CGCam_ClearDoF( void );
 void CGCam_ResetRuntime( void );

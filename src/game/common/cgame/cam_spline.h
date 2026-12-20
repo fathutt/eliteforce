@@ -19,6 +19,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "asset/dfo_anim.h"
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -136,6 +137,26 @@ inline float EvalOpticalCoC( float dist, float focusDist, float focusRange, floa
 	float cocMag = ( excess / ( ( denom > 1.0f ) ? denom : 1.0f ) ) * invAperture * 2.2f;
 	if ( cocMag > 1.0f ) cocMag = 1.0f;
 	return signDir * cocMag;
+}
+
+// CAM-05: dt-independent exponentially damped rack-focus distance step.
+// Reaches ~95% of targetDist over lerpMs (lerpMs <= 0 snaps immediately).
+inline float EvalFocusDistanceDamped( float curDist, float targetDist, float lerpMs, float dtSec )
+{
+	const float clampedTarget = ( targetDist > 1.0f ) ? targetDist : 1.0f;
+	if ( lerpMs <= 0.0f || dtSec <= 0.0f || curDist <= 0.0f )
+	{
+		return clampedTarget;
+	}
+	const float tauSec = ( lerpMs * 0.001f ) * 0.3333333f;
+	if ( tauSec <= 1e-5f )
+	{
+		return clampedTarget;
+	}
+	const float ratio = dtSec / tauSec;
+	const float alpha = ( ratio >= 20.0f ) ? 1.0f : ( 1.0f - std::exp( -ratio ) );
+	const float nextDist = curDist + ( clampedTarget - curDist ) * alpha;
+	return ( nextDist > 1.0f ) ? nextDist : 1.0f;
 }
 
 } // namespace df3_cam

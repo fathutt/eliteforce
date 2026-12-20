@@ -2139,8 +2139,8 @@ if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
     INMAP_STEP+=( +exec df3_itemname.cfg +wait 40 )
 fi
 
-# All twenty-two of them, in their own lane.
-DF3_DEBUG_VIEWS="diffuse specular roughness ao normals normalmap lightdir viewdir tangents lightcolor ambient reflectance attenuation halfangle fd fs ne nl lh nh vh ibl"
+# All twenty-three of them, in their own lane.
+DF3_DEBUG_VIEWS="diffuse specular roughness ao normals normalmap lightdir viewdir tangents lightcolor ambient reflectance attenuation halfangle fd fs ne nl lh nh vh ibl clay"
 if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
     {
         # Back to where the in-map shot was taken from, because this runs last
@@ -6648,9 +6648,9 @@ if [ "${DF3_SMOKE_WEATHER:-1}" = "1" ]; then
     require 'windat 5000 5000 5000: speed 0.0'
 fi
 
-# All twenty-two lighting debug views, photographed.
+# All twenty-three lighting debug views, photographed.
 if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
-    require 'debugview: 22 view(s) besides off'
+    require 'debugview: 23 view(s) besides off'
 
     DV_SHOTS=()
     dv_idx=0
@@ -6670,8 +6670,8 @@ if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
         fi
     done
 
-    if [ "${#DV_SHOTS[@]}" -ne 22 ]; then
-        report "wanted 22 debug view screenshots, got ${#DV_SHOTS[@]}"
+    if [ "${#DV_SHOTS[@]}" -ne 23 ]; then
+        report "wanted 23 debug view screenshots, got ${#DV_SHOTS[@]}"
     fi
 fi
 

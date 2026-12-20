@@ -52,12 +52,14 @@ void	CG_Weapon_f( void );
 void	CG_PrevWeapon_f( void );
 void	CG_WriteCam_f( void );
 void	CG_ToggleBinoculars( void );
+void	CG_DevDumpFrame_f( void );
 void	FX_Census_f( void );
 
 /* This array MUST be sorted correctly by alphabetical name field */
 static const consoleCommand_t DF3_CG_COMMANDS[] = {
 	{ "cam_disable",		CMD_CGCam_Disable },
 	{ "cam_enable",			CGCam_Enable },
+	{ "dev_dump_frame",		CG_DevDumpFrame_f },
 	{ "dpforcenext",		CG_DPNextForcePower_f },
 	{ "dpforceprev",		CG_DPPrevForcePower_f },
 	{ "dpinvnext",			CG_DPNextInventory_f },

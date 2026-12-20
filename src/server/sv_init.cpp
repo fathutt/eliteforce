@@ -219,6 +219,7 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 
 	// shut down the existing game if it is running
 	SV_ShutdownGameProgs(qtrue);
+	SV_CinTransportReset();
 
 	Com_Printf ("------ Server Initialization ------\n%s\n", com_version->string);
 	Com_Printf ("Server: %s\n",server);
@@ -467,6 +468,7 @@ before Sys_Quit or Sys_Error
 void SV_Shutdown( const char *finalmsg ) {
 	if ( !com_sv_running || !com_sv_running->integer ) {
 		SV_ShutdownGameProgs(qfalse);
+	SV_CinTransportReset();
 		return;
 	}
 
@@ -477,6 +479,7 @@ void SV_Shutdown( const char *finalmsg ) {
 	}
 
 	SV_ShutdownGameProgs(qfalse);
+	SV_CinTransportReset();
 
 	sv_levelState.Clear();
 

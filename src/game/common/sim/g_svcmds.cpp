@@ -758,6 +758,22 @@ qboolean	ConsoleCommand( void ) {
 		df3::script::DevRunScript( scriptName, targetName );
 		return qtrue;
 	}
+	if ( !Q_stricmp( cmd, "dev_reloadscript" ) )
+	{
+		if ( !g_cheats->integer )
+		{
+			gi.Printf( "dev_reloadscript requires devMode 1.\n" );
+			return qtrue;
+		}
+		const char *scriptPath = gi.argv( 1 );
+		if ( !scriptPath || !scriptPath[0] )
+		{
+			gi.Printf( "Usage: dev_reloadscript <script_path>\n" );
+			return qtrue;
+		}
+		df3::script::DevHotReloadScript( scriptPath );
+		return qtrue;
+	}
 	if ( !Q_stricmp( cmd, "restart_cinematic" ) )
 	{
 		if ( !g_cheats->integer )

@@ -379,6 +379,10 @@ void SV_AddOperatorCommands( void ) {
 	Cmd_AddCommand ("loadtransition", SV_LoadTransition_f);
 	Cmd_AddCommand ("save", SV_SaveGame_f);
 	Cmd_AddCommand ("wipe", SV_WipeGame_f);
+	Cmd_AddCommand ("cin_pause", SV_CinPause_f);
+	Cmd_AddCommand ("cin_step", SV_CinStep_f);
+	Cmd_AddCommand ("cin_seek", SV_CinSeek_f);
+	Cmd_AddCommand ("cin_storyboard", SV_CinStoryboard_f);
 
 //#ifdef _DEBUG
 //	extern void UI_Dump_f(void);

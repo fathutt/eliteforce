@@ -324,4 +324,20 @@ typedef struct glconfig_s {
 	qboolean				stereoEnabled;
 } glconfig_t;
 
+// ENG-22: Renderer telemetry snapshot exported for dev_dump_frame.
+typedef struct df3FrameTelemetry_s {
+	float		exposure;
+	qboolean	exposureKnown;
+	int			drawShaders;
+	int			drawSurfaces;
+	int			drawVertices;
+	int			drawTriangles;
+	uint64_t	vramUsageBytes;
+	uint64_t	vramBudgetBytes;
+	int			debugViewMode;
+	char		debugViewName[32];
+	uint32_t	frameCount;
+	qboolean	iblActive;
+} df3FrameTelemetry_t;
+
 #endif	// __TR_TYPES_H

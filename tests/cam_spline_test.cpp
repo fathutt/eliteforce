@@ -267,6 +267,26 @@ void TestOpticalDofCoC()
 	CHECK(midF56 > 0.0f && midF56 < mid * 0.6f, "Larger f-stop narrows CoC");
 }
 
+void TestAutoFocusRackFocus()
+{
+	// Zero lerp snaps immediately and clamps minimum focus distance to 1.0
+	CHECK(Near(df3_cam::EvalFocusDistanceDamped(50.0f, 240.0f, 0.0f, 0.016f), 240.0f), "Zero lerp snaps to target");
+	CHECK(Near(df3_cam::EvalFocusDistanceDamped(50.0f, -10.0f, 0.0f, 0.016f), 1.0f), "Negative target clamped to 1.0");
+
+	// Frame-rate invariance: 10 steps of 30ms == 30 steps of 10ms over 300ms rack-focus
+	float dist30 = 80.0f;
+	for (int i = 0; i < 10; ++i)
+		dist30 = df3_cam::EvalFocusDistanceDamped(dist30, 280.0f, 300.0f, 0.030f);
+
+	float dist100 = 80.0f;
+	for (int i = 0; i < 30; ++i)
+		dist100 = df3_cam::EvalFocusDistanceDamped(dist100, 280.0f, 300.0f, 0.010f);
+
+	CHECK(Near(dist30, dist100, 1e-2f), "Rack-focus damping is frame-rate invariant");
+	// After 1 * lerpMs (3 tau), should have covered ~95% of the 200u jump (80 + 190 = 270)
+	CHECK(dist30 > 268.0f && dist30 < 273.0f, "Rack-focus covers ~95% of distance within lerpMs");
+}
+
 } // namespace
 
 int main()
@@ -277,6 +297,7 @@ int main()
 	TestLetterboxViewport();
 	TestSubtitles();
 	TestOpticalDofCoC();
+	TestAutoFocusRackFocus();
 
 	if (g_failures > 0)
 	{

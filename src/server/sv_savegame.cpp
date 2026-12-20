@@ -40,6 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/saved_game_helper.h"
 #include "core/saved_game_cstring.h"
 #include "core/saved_game_migration.h"
+#include "core/quicksave_rotation.h"
 #include "ui/rml/cl_rml.h"
 
 
@@ -902,6 +903,50 @@ qboolean SG_GameAllowedToSaveHere(qboolean inCamera)
 	return ge->GameAllowedToSaveHere();
 }
 
+static void SG_RotateQuicksaves(const char *psPathlessBaseName)
+{
+	if (!psPathlessBaseName || !df3::IsQuicksaveName(psPathlessBaseName))
+	{
+		return;
+	}
+
+	static cvar_t *sv_quicksaveSlots = nullptr;
+	if (!sv_quicksaveSlots)
+	{
+		sv_quicksaveSlots = Cvar_Get(
+			"sv_quicksaveSlots",
+			"3",
+			CVAR_ARCHIVE,
+			"number of rotating quicksave backups (quick_1..quick_N; 0 disables rotation)");
+	}
+
+	const int backups = df3::ClampQuicksaveBackups(sv_quicksaveSlots ? sv_quicksaveSlots->integer : df3::kDefaultQuicksaveBackups);
+	if (backups <= 0)
+	{
+		return;
+	}
+
+	auto saveExists = [](const std::string &slot) -> bool {
+		return FS_FileExists(va("saves/%s.sav", slot.c_str())) != qfalse;
+	};
+
+	const std::vector<df3::QuicksaveRotateOp> ops =
+		df3::PlanQuicksaveRotation(psPathlessBaseName, backups, saveExists);
+
+	for (const df3::QuicksaveRotateOp &op : ops)
+	{
+		if (saveExists(op.to))
+		{
+			df3::SavedGame::remove(op.to);
+		}
+		if (!df3::SavedGame::rename(op.from, op.to))
+		{
+			Com_Printf(S_COLOR_YELLOW "Quicksave rotation: failed to move '%s' -> '%s'\n",
+				op.from.c_str(), op.to.c_str());
+		}
+	}
+}
+
 qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 {
 	if (!qbAutosave && !SG_GameAllowedToSaveHere(qfalse))	//full check
@@ -1000,6 +1045,11 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 		SG_WipeSavegame( "current" );
 		sv_testsave->integer = iPrevTestSave;
 		return qfalse;
+	}
+
+	if (!qbAutosave && df3::IsQuicksaveName(psPathlessBaseName))
+	{
+		SG_RotateQuicksaves(psPathlessBaseName);
 	}
 
 	if (!df3::SavedGame::rename(

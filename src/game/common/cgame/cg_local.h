@@ -1043,6 +1043,7 @@ void	cgi_R_AddDecal( const refDecal_t *decal );
 void	cgi_R_ClearDecals( void );
 void	cgi_R_AddWaterRipple( const vec3_t origin );
 void	cgi_R_AddFxInstances( qhandle_t hShader, const refFxInstance_t *instances, int count, int flags );
+void	cgi_R_GetFrameTelemetry( df3FrameTelemetry_t *out );
 void	cgi_R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
 void	cgi_R_RenderScene( const refdef_t *fd );
 void	cgi_R_SetColor( const float *rgba );	// NULL = 1,1,1,1

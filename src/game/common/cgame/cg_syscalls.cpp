@@ -346,6 +346,10 @@ void	cgi_R_AddFxInstances( qhandle_t hShader, const refFxInstance_t *instances, 
 	Q_syscall( CG_R_ADDFXINSTANCES, hShader, instances, count, flags );
 }
 
+void	cgi_R_GetFrameTelemetry( df3FrameTelemetry_t *out ) {
+	Q_syscall( CG_R_GETFRAMETELEMETRY, out );
+}
+
 void	cgi_R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b ) {
 	Q_syscall( CG_R_ADDLIGHTTOSCENE, org, PASSFLOAT(intensity), PASSFLOAT(r), PASSFLOAT(g), PASSFLOAT(b) );
 }

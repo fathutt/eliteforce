@@ -227,6 +227,16 @@ struct FakeHost final : public df3::script::ScriptHost
 
 	void FreeVar(const std::string& name) override { events.push_back("free:" + name); }
 
+	void CameraFocusEnt(const std::string& targetName, const std::string& boneName,
+	                    float focusRange, float aperture, float maxBlur, float lerpMs) override
+	{
+		char buf[192];
+		std::snprintf(buf, sizeof(buf), "cam_focus:%s:%s:%.1f:%.1f:%.1f:%.0f",
+		              targetName.c_str(), boneName.c_str(),
+		              static_cast<double>(focusRange), static_cast<double>(aperture),
+		              static_cast<double>(maxBlur), static_cast<double>(lerpMs));
+		events.push_back(buf);
+	}
 	void DevScreenshot(const std::string& name) override { events.push_back("dev_shot:" + name); }
 	void CameraEnable() override
 	{
@@ -772,6 +782,31 @@ void TestDevScreenshotBuiltin()
 	CHECK(!vm.IsRunning(id));
 }
 
+void TestCameraFocusEntBuiltin()
+{
+	FakeHost host;
+	df3::script::Vm vm(&host);
+	host.vm = &vm;
+	host.scripts["focus_test"] =
+		"@version 1\n"
+		"@kind script\n"
+		"focus_test {\n"
+		"    on start {\n"
+		"        camera_focus_ent(\"npc_kyle\", \"head\", 30.0, 2.0, 7.5, 0.4);\n"
+		"        camera_focus_ent(\"off\");\n"
+		"    }\n"
+		"}\n";
+
+	const df3::script::VmId id = vm.CreateEntity(8);
+	CHECK(vm.RunScript(id, "focus_test"));
+	host.nowUs = 1000000;
+	vm.UpdateEntity(id);
+	CHECK(host.events.size() == 2);
+	CHECK(host.events[0] == "cam_focus:npc_kyle:head:30.0:2.0:7.5:400");
+	CHECK(host.events[1] == "cam_focus:off::24.0:2.8:6.0:350");
+	CHECK(!vm.IsRunning(id));
+}
+
 } // namespace
 
 int main()
@@ -786,6 +821,7 @@ int main()
 	TestSaveLoadDeterminismAndValidation();
 	TestPrecacheCycleSafe();
 	TestDevScreenshotBuiltin();
+	TestCameraFocusEntBuiltin();
 
 	std::printf("dfscript_vm_test: %d passed, %d failed\n", g_passed, g_failed);
 	return (g_failed == 0) ? 0 : 1;

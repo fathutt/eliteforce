@@ -29,7 +29,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 R_PerformanceCounters
 =====================
 */
+static backEndCounters_t s_lastBackEndPc;
+
+void R_GetLastBackEndCounters( backEndCounters_t *out ) {
+	if ( out ) {
+		*out = s_lastBackEndPc;
+	}
+}
+
 void R_PerformanceCounters( void ) {
+	s_lastBackEndPc = backEnd.pc;
 	if ( !r_speeds->integer ) {
 		// clear the counters even if we aren't printing
 		memset( &tr.pc, 0, sizeof( tr.pc ) );

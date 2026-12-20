@@ -573,6 +573,7 @@ public:
 	void	CameraDisable( void );
 	void	CameraShake( float intensity, int duration );
 	void	CameraDof( float focusDist, float focusRange, float aperture, float maxBlur, float duration );
+	void	CameraFocusEnt( const char *targetName, const char *boneName, float focusRange, float aperture, float maxBlur, float lerpMs );
 	void	DevScreenshot( const char *name );
 
 	int		GetFloat( int entID, const char *name, float *value );

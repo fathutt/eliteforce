@@ -161,6 +161,7 @@ constexpr BuiltinSpec kBuiltins[] = {
 	{"camera_path", BuiltinId::CameraPath, 1, 1, 1},
 	{"camera_shake", BuiltinId::CameraShake, 2, 2, 0},
 	{"camera_dof", BuiltinId::CameraDof, 0, 5, 0},
+	{"camera_focus_ent", BuiltinId::CameraFocusEnt, 1, 6, 3},
 	{"dev_screenshot", BuiltinId::DevScreenshot, 1, 1, 0},
 };
 
@@ -2396,6 +2397,19 @@ bool Vm::ExecuteBuiltin(EntityState& ent, Frame& frame, const Program& prog, con
 				                  static_cast<float>(args[3].AsFloat()),
 				                  durMs);
 			}
+			pushRet(Value::MakeNone());
+			return true;
+		}
+
+		case BuiltinId::CameraFocusEnt:
+		{
+			const std::string targetName = args[0].AsString();
+			const std::string boneName = (args.size() >= 2) ? args[1].AsString() : std::string();
+			const float focusRange = (args.size() >= 3) ? static_cast<float>(args[2].AsFloat()) : 24.0f;
+			const float aperture   = (args.size() >= 4) ? static_cast<float>(args[3].AsFloat()) : 2.8f;
+			const float maxBlur    = (args.size() >= 5) ? static_cast<float>(args[4].AsFloat()) : 6.0f;
+			const float lerpMs     = (args.size() >= 6) ? static_cast<float>(args[5].AsFloat() * 1000.0) : 350.0f;
+			m_host->CameraFocusEnt(targetName, boneName, focusRange, aperture, maxBlur, lerpMs);
 			pushRet(Value::MakeNone());
 			return true;
 		}

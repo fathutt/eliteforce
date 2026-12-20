@@ -66,6 +66,8 @@ public:
 	void CameraPath(const std::string& name) override;
 	void CameraShake(float intensity, int durationMs) override;
 	void CameraDof(float focusDist, float focusRange, float aperture, float maxBlur, float durationMs) override;
+	void CameraFocusEnt(const std::string& targetName, const std::string& boneName,
+	                    float focusRange, float aperture, float maxBlur, float lerpMs) override;
 	void DevScreenshot(const std::string& name) override;
 
 	void PrecacheRoff(const std::string& name) override;
@@ -82,9 +84,14 @@ Vm* GetVm(bool constructIfNecessary = true);
 void ResetVm();
 void ShutdownVm();
 
-// Dev-only manual script reload & cinematic restart (ENG-20, devMode 1).
+// Dev-only manual script reload & cinematic restart (ENG-20 / ENG-21, devMode 1).
 bool DevRunScript(const char* scriptName, const char* targetName = nullptr);
+bool DevHotReloadScript(const char* scriptPath);
 bool RestartLastCinematic();
+
+// Telemetry for frame inspector & cinematic transport (ENG-22 / CIN-18).
+void GetCinematicStatus(std::string& outScriptName, int64_t& outElapsedMs);
+void MarkCinematicStartNow();
 
 // Save/load VM state into the game save stream (DFSV chunk).
 bool SaveVmState(ISavedGame* savedGame);

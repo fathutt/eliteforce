@@ -66,6 +66,13 @@ struct camRuntime_t
 	float	dofStart[4]; // dist, range, aperture, maxBlur
 	float	dofDest[4];
 	float	dofCur[4];
+
+	// CAM-05: Entity/bone auto-focus DoF rack-focus state (runtime only).
+	bool	dofFocusActive;
+	char	dofFocusTarget[MAX_QPATH];
+	char	dofFocusBone[MAX_QPATH];
+	float	dofFocusLerpMs;
+	int64_t	dofFocusLastUs;
 };
 
 static camRuntime_t s_camRuntime = {};
@@ -77,6 +84,7 @@ void CGCam_ResetRuntime( void )
 
 void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxBlur, int64_t duration )
 {
+	s_camRuntime.dofFocusActive = false;
 	if ( !s_camRuntime.dofManaged )
 	{
 		s_camRuntime.dofCur[0] = focusDist;
@@ -104,8 +112,128 @@ void CGCam_SetDoF( float focusDist, float focusRange, float aperture, float maxB
 	s_camRuntime.dofDurationUs = duration;
 }
 
+static gentity_t *CGCam_FindFocusEntity( const char *name )
+{
+	if ( !name || !name[0] )
+		return nullptr;
+	if ( !Q_stricmp( name, "player" ) || !Q_stricmp( name, "kyle" ) )
+	{
+		gentity_t *byName = G_Find( nullptr, FOFS( script_targetname ), name );
+		if ( byName )
+			return byName;
+		byName = G_Find( nullptr, FOFS( targetname ), name );
+		if ( byName )
+			return byName;
+		if ( g_entities[0].inuse )
+			return &g_entities[0];
+		return nullptr;
+	}
+	gentity_t *ent = G_Find( nullptr, FOFS( script_targetname ), name );
+	if ( !ent )
+		ent = G_Find( nullptr, FOFS( targetname ), name );
+	if ( !ent )
+		ent = G_Find( nullptr, FOFS( NPC_targetname ), name );
+	return ent;
+}
+
+static bool CGCam_ResolveFocusWorldPos( const char *targetName, const char *boneName, vec3_t outPos )
+{
+	gentity_t *ent = CGCam_FindFocusEntity( targetName );
+	if ( !ent || !ent->inuse )
+		return false;
+
+	centity_t *cent = &cg_entities[ent->s.number];
+	if ( boneName && boneName[0] && cent && cent->gent && cent->gent->ghoul2.size() )
+	{
+		const int modelIdx = ( ent->client && ent->playerModel >= 0 && ent->playerModel < (int)cent->gent->ghoul2.size() )
+			? ent->playerModel : 0;
+		const int boltIdx = gi.G2API_AddBolt( &cent->gent->ghoul2[modelIdx], boneName );
+		if ( boltIdx != -1 )
+		{
+			mdxaBone_t boltMatrix;
+			vec3_t entAngles = { 0.0f, ent->client ? ent->client->ps.legsYaw : ent->currentAngles[YAW], 0.0f };
+			const vec3_t &baseOrg = !VectorCompare( vec3_origin, cent->lerpOrigin )
+				? cent->lerpOrigin : ent->currentOrigin;
+			if ( gi.G2API_GetBoltMatrix( cent->gent->ghoul2, modelIdx, boltIdx, &boltMatrix,
+										 entAngles, baseOrg, cg.time, cgs.model_draw,
+										 cent->currentState.modelScale ) )
+			{
+				vec3_t boltPos;
+				gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, boltPos );
+				VectorCopy( boltPos, outPos );
+				return true;
+			}
+		}
+	}
+
+	if ( cent && !VectorCompare( vec3_origin, cent->lerpOrigin ) )
+	{
+		VectorCopy( cent->lerpOrigin, outPos );
+	}
+	else
+	{
+		VectorCopy( ent->currentOrigin, outPos );
+	}
+
+	if ( ent->client )
+	{
+		outPos[2] += static_cast<float>( ent->client->ps.viewheight );
+	}
+	else
+	{
+		outPos[2] = 0.5f * ( ent->absmin[2] + ent->absmax[2] );
+	}
+	return true;
+}
+
+void CGCam_FocusDoF( const char *targetName, const char *boneName, float focusRange, float aperture, float maxBlur, float lerpMs )
+{
+	if ( !targetName || !targetName[0] || maxBlur <= 0.0f )
+	{
+		CGCam_ClearFocusDoF();
+		return;
+	}
+
+	Q_strncpyz( s_camRuntime.dofFocusTarget, targetName, sizeof( s_camRuntime.dofFocusTarget ) );
+	if ( boneName && boneName[0] )
+		Q_strncpyz( s_camRuntime.dofFocusBone, boneName, sizeof( s_camRuntime.dofFocusBone ) );
+	else
+		s_camRuntime.dofFocusBone[0] = '\0';
+
+	s_camRuntime.dofFocusLerpMs = ( lerpMs > 0.0f ) ? lerpMs : 0.0f;
+	s_camRuntime.dofFocusActive = true;
+	s_camRuntime.dofFocusLastUs = cg.time;
+	s_camRuntime.dofDurationUs = 0;
+
+	vec3_t targetPos = { 0.0f, 0.0f, 0.0f };
+	float initialDist = s_camRuntime.dofManaged ? s_camRuntime.dofCur[0] : 128.0f;
+	if ( CGCam_ResolveFocusWorldPos( s_camRuntime.dofFocusTarget, s_camRuntime.dofFocusBone, targetPos ) )
+	{
+		const vec3_t &camOrg = in_camera ? client_camera.origin : cg.refdef.vieworg;
+		const float d = Distance( camOrg, targetPos );
+		if ( !s_camRuntime.dofManaged || lerpMs <= 0.0f )
+		{
+			initialDist = ( d > 1.0f ) ? d : 1.0f;
+		}
+	}
+
+	s_camRuntime.dofManaged = true;
+	s_camRuntime.dofCur[0] = s_camRuntime.dofDest[0] = initialDist;
+	s_camRuntime.dofCur[1] = s_camRuntime.dofDest[1] = ( focusRange > 1.0f ) ? focusRange : 24.0f;
+	s_camRuntime.dofCur[2] = s_camRuntime.dofDest[2] = ( aperture > 0.5f ) ? aperture : 2.8f;
+	s_camRuntime.dofCur[3] = s_camRuntime.dofDest[3] = maxBlur;
+}
+
+void CGCam_ClearFocusDoF( void )
+{
+	s_camRuntime.dofFocusActive = false;
+	s_camRuntime.dofFocusTarget[0] = '\0';
+	s_camRuntime.dofFocusBone[0] = '\0';
+}
+
 void CGCam_ClearDoF( void )
 {
+	CGCam_ClearFocusDoF();
 	s_camRuntime.dofManaged = false;
 	s_camRuntime.dofDurationUs = 0;
 	s_camRuntime.dofCur[3] = 0.0f;
@@ -124,7 +252,23 @@ static void CGCam_UpdateDoF( void )
 	if ( !s_camRuntime.dofManaged )
 		return;
 
-	if ( s_camRuntime.dofDurationUs > 0 )
+	if ( s_camRuntime.dofFocusActive )
+	{
+		vec3_t targetPos = { 0.0f, 0.0f, 0.0f };
+		if ( CGCam_ResolveFocusWorldPos( s_camRuntime.dofFocusTarget, s_camRuntime.dofFocusBone, targetPos ) )
+		{
+			const vec3_t &camOrg = in_camera ? client_camera.origin : cg.refdef.vieworg;
+			const float targetDist = Distance( camOrg, targetPos );
+			const int64_t dtUs = ( cg.time >= s_camRuntime.dofFocusLastUs )
+				? ( cg.time - s_camRuntime.dofFocusLastUs ) : 0;
+			const float dtSec = DF3_UsToSecF( dtUs );
+			s_camRuntime.dofCur[0] = df3_cam::EvalFocusDistanceDamped(
+				s_camRuntime.dofCur[0], targetDist, s_camRuntime.dofFocusLerpMs, dtSec );
+			s_camRuntime.dofDest[0] = targetDist;
+		}
+		s_camRuntime.dofFocusLastUs = cg.time;
+	}
+	else if ( s_camRuntime.dofDurationUs > 0 )
 	{
 		const float raw = DF3_UsRatio( cg.time - s_camRuntime.dofStartUs, s_camRuntime.dofDurationUs );
 		if ( raw >= 1.0f )

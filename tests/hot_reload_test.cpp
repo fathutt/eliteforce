@@ -59,9 +59,11 @@ static void testPathClassification() {
 	CHECK(ClassifyHotReloadPath("light/yavin1b.dfl") == HotReloadKind::LightingDfl, ".dfl");
 	CHECK(ClassifyHotReloadPath("level/yavin1b.dfw") == HotReloadKind::LevelDfw, ".dfw");
 
-	// ICA-05: scripts never hot-reload
+	// ENG-21: sequence scripts under script(s)/ hot-reload; data manifests and legacy .ibi stay excluded
 	CHECK(ClassifyHotReloadPath("game.dfscript") == HotReloadKind::None, "game.dfscript ignored");
-	CHECK(ClassifyHotReloadPath("script/yavin1b/intro.dfscript") == HotReloadKind::None, ".dfscript ignored");
+	CHECK(ClassifyHotReloadPath("fx/explosions.dfscript") == HotReloadKind::None, "data .dfscript ignored");
+	CHECK(ClassifyHotReloadPath("script/yavin1b/intro.dfscript") == HotReloadKind::ScriptDfscript, "script/*.dfscript");
+	CHECK(ClassifyHotReloadPath("SCRIPTS\\Coruscant\\Intro.DFSCRIPT") == HotReloadKind::ScriptDfscript, "SCRIPTS/*.DFSCRIPT");
 	CHECK(ClassifyHotReloadPath("scripts/yavin1b/intro.ibi") == HotReloadKind::None, ".ibi ignored");
 	CHECK(ClassifyHotReloadPath("text/en/engine.def") == HotReloadKind::None, ".def ignored");
 

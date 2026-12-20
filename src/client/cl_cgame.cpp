@@ -624,6 +624,11 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 			re.AddFxInstances( args[1], (const refFxInstance_t *) VMA(2), args[3], args[4] );
 		}
 		return 0;
+	case CG_R_GETFRAMETELEMETRY:
+		if ( re.GetFrameTelemetry ) {
+			re.GetFrameTelemetry( (df3FrameTelemetry_t *) VMA(1) );
+		}
+		return 0;
 	case CG_R_ADDLIGHTTOSCENE:
 		re.AddLightToScene( (const float *) VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;

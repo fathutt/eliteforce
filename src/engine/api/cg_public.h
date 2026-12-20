@@ -201,6 +201,7 @@ Ghoul2 Insert End
 	CG_R_CLEARDECALS,
 	CG_R_ADDWATERRIPPLE,
 	CG_R_ADDFXINSTANCES,
+	CG_R_GETFRAMETELEMETRY,
 } cgameImport_t;
 
 // There used to be a second copy of the whole list here, every entry suffixed

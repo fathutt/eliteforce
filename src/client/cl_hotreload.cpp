@@ -218,7 +218,7 @@ void TryRestorePendingViewpos() {
 
 void CL_HotReloadInit( void ) {
 	r_hotReload = Cvar_Get( "r_hotReload", "0", 0,
-		"enable dev hot reload for textures, .dfm materials, RmlUi, .dfl lighting, .dfw levels, shaders.pak, and .spv shaders" );
+		"enable dev hot reload for textures, .dfm materials, .dfo models, .dfscript scripts, RmlUi, .dfl lighting, .dfw levels, shaders.pak, and .spv shaders" );
 	Cmd_AddCommand( "__dev_cmd_done", Cmd_DevCmdDone_f );
 	if ( HotReloadAllowed() ) {
 		StartOrSyncWatcher();
@@ -279,6 +279,7 @@ void CL_HotReloadFrame( void ) {
 	std::vector<std::string> dfoFiles;
 	std::vector<std::string> dflFiles;
 	std::vector<std::string> dfwFiles;
+	std::vector<std::string> dfscriptFiles;
 
 	for ( const df3::FileChangeEvent &ev : events ) {
 		const std::string normRel = df3::ToLowerNormalizedPath( ev.relativePath );
@@ -324,6 +325,9 @@ void CL_HotReloadFrame( void ) {
 				break;
 			case df3::HotReloadKind::LevelDfw:
 				dfwFiles.push_back( normRel );
+				break;
+			case df3::HotReloadKind::ScriptDfscript:
+				dfscriptFiles.push_back( normRel );
 				break;
 			case df3::HotReloadKind::None:
 				break;
@@ -409,6 +413,16 @@ void CL_HotReloadFrame( void ) {
 					break;
 				}
 			}
+		}
+	}
+
+	// 7. Sequence scripts (.dfscript, ENG-21): invalidate VM program cache and
+	// restart the active dev cinematic if its script changed.
+	if ( !queuedLevelReload && !dfscriptFiles.empty() &&
+	     com_sv_running && com_sv_running->integer &&
+	     Cvar_VariableIntegerValue( "devMode" ) != 0 ) {
+		for ( const std::string &path : dfscriptFiles ) {
+			Cbuf_AddText( va( "dev_reloadscript \"%s\"\n", path.c_str() ) );
 		}
 	}
 }

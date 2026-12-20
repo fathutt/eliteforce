@@ -32,6 +32,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/FxScheduler.h"
 #include "cgame/FxUtil.h"
 #include "cgame/cg_commands.h"
+#include "cgame/cg_camera.h"
+#include "core/frame_inspector.h"
+#include "script/game_script.h"
 
 extern qboolean	player_locked;
 extern void CMD_CGCam_Disable( void );
@@ -299,6 +302,178 @@ void FX_Census_f( void )
 		CG_Printf( "fx_census: %s is not a registered effect\n", only );
 	}
 	CG_Printf( "fx_census: total %d, %d of no known effect\n", total, counts[0] );
+}
+
+/*
+=================
+CG_DevDumpFrame_f (ENG-22)
+
+Exports a structured JSON frame snapshot (camera, DoF, exposure/EV,
+renderer counters/VRAM, active cinematic, and 2D projected actor bboxes).
+=================
+*/
+void CG_DevDumpFrame_f( void )
+{
+	if ( !gi.Cvar_VariableIntegerValue( "devMode" ) )
+	{
+		CG_Printf( "dev_dump_frame requires devMode 1.\n" );
+		return;
+	}
+
+	std::string outPath = "screenshots/frame_dump.json";
+	if ( cgi_Argc() >= 2 )
+	{
+		const char *arg = CG_Argv( 1 );
+		if ( arg && arg[0] )
+		{
+			if ( strstr( arg, ".." ) || arg[0] == '/' || arg[0] == '\\' || strchr( arg, ':' ) )
+			{
+				CG_Printf( S_COLOR_RED "dev_dump_frame: invalid relative path '%s'\n", arg );
+				return;
+			}
+			outPath = arg;
+			for ( char &c : outPath )
+			{
+				if ( c == '\\' )
+					c = '/';
+			}
+		}
+	}
+
+	df3::FrameDump dump;
+	dump.mapName = cgs.mapname;
+	dump.timeMs  = DF3_UsToMs( cg.time );
+
+	dump.camera.origin[0] = cg.refdef.vieworg[0];
+	dump.camera.origin[1] = cg.refdef.vieworg[1];
+	dump.camera.origin[2] = cg.refdef.vieworg[2];
+
+	vec3_t viewAngles = { 0.0f, 0.0f, 0.0f };
+	if ( in_camera )
+	{
+		VectorCopy( client_camera.angles, viewAngles );
+	}
+	else
+	{
+		VectorCopy( cg.refdefViewAngles, viewAngles );
+	}
+	dump.camera.angles[0] = viewAngles[0];
+	dump.camera.angles[1] = viewAngles[1];
+	dump.camera.angles[2] = viewAngles[2];
+
+	for ( int r = 0; r < 3; ++r )
+	{
+		for ( int c = 0; c < 3; ++c )
+		{
+			dump.camera.axis[r][c] = cg.refdef.viewaxis[r][c];
+		}
+	}
+	// Fallback if viewaxis was not initialized yet (e.g. before first RenderScene).
+	if ( VectorLengthSquared( cg.refdef.viewaxis[0] ) < 0.01f )
+	{
+		df3::ComputeBasisFromQuakeAngles( dump.camera.angles, dump.camera.axis );
+	}
+
+	dump.camera.fovX          = cg.refdef.fov_x > 0.1f ? cg.refdef.fov_x : 80.0f;
+	dump.camera.fovY          = cg.refdef.fov_y > 0.1f ? cg.refdef.fov_y : 50.0f;
+	dump.camera.viewWidth     = cg.refdef.width > 0 ? cg.refdef.width : cgs.glconfig.vidWidth;
+	dump.camera.viewHeight    = cg.refdef.height > 0 ? cg.refdef.height : cgs.glconfig.vidHeight;
+	dump.camera.inCinematic   = in_camera;
+	dump.camera.dofEnable     = ( cg.refdef.dofEnable != qfalse );
+	dump.camera.dofFocusDist  = cg.refdef.dofFocusDist;
+	dump.camera.dofFocusRange = cg.refdef.dofFocusRange;
+	dump.camera.dofAperture   = cg.refdef.dofAperture;
+	dump.camera.dofMaxBlur    = cg.refdef.dofMaxBlur;
+
+	df3FrameTelemetry_t rtel = {};
+	cgi_R_GetFrameTelemetry( &rtel );
+	dump.renderer.exposure        = rtel.exposure;
+	dump.renderer.exposureEV      = df3::ComputeExposureEV( rtel.exposure );
+	dump.renderer.exposureKnown   = ( rtel.exposureKnown != qfalse );
+	dump.renderer.drawShaders     = rtel.drawShaders;
+	dump.renderer.drawSurfaces    = rtel.drawSurfaces;
+	dump.renderer.drawVertices    = rtel.drawVertices;
+	dump.renderer.drawTriangles   = rtel.drawTriangles;
+	dump.renderer.vramUsageBytes  = rtel.vramUsageBytes;
+	dump.renderer.vramBudgetBytes = rtel.vramBudgetBytes;
+	dump.renderer.debugViewMode   = rtel.debugViewMode;
+	dump.renderer.debugViewName   = rtel.debugViewName[0] ? rtel.debugViewName : "off";
+	dump.renderer.frameCount      = rtel.frameCount;
+	dump.renderer.iblActive       = ( rtel.iblActive != qfalse );
+
+	dump.cinematic.active = in_camera;
+	df3::script::GetCinematicStatus( dump.cinematic.scriptName, dump.cinematic.elapsedMs );
+	dump.cinematic.paused = ( gi.Cvar_VariableIntegerValue( "sv_cinPaused" ) != 0 );
+
+	for ( int i = 0; i < MAX_GENTITIES; ++i )
+	{
+		const gentity_t &ent = g_entities[i];
+		if ( !ent.inuse )
+		{
+			continue;
+		}
+		const bool isActor = ( i == 0 ) || ( ent.client != nullptr ) || ( ent.NPC != nullptr );
+		const bool isNamedScriptEnt = ( ent.script_targetname && ent.script_targetname[0] &&
+			( ent.s.modelindex != 0 || ent.ghoul2.size() > 0 ) );
+		if ( !isActor && !isNamedScriptEnt )
+		{
+			continue;
+		}
+
+		df3::FrameActorBox box;
+		box.entNum    = i;
+		box.isPlayer  = ( i == 0 );
+		box.health    = ent.health;
+		box.classname = ent.classname ? ent.classname : "";
+		if ( ent.script_targetname && ent.script_targetname[0] )
+			box.name = ent.script_targetname;
+		else if ( ent.targetname && ent.targetname[0] )
+			box.name = ent.targetname;
+		else if ( ent.NPC_type && ent.NPC_type[0] )
+			box.name = ent.NPC_type;
+		else
+			box.name = ( i == 0 ) ? "player" : box.classname;
+
+		const centity_t &cent = cg_entities[i];
+		const vec3_t &org = !VectorCompare( vec3_origin, cent.lerpOrigin )
+			? cent.lerpOrigin : ent.currentOrigin;
+		box.origin[0] = org[0];
+		box.origin[1] = org[1];
+		box.origin[2] = org[2];
+		box.distance  = Distance( cg.refdef.vieworg, org );
+
+		float mins[3], maxs[3];
+		if ( VectorCompare( ent.absmin, ent.absmax ) )
+		{
+			mins[0] = org[0] - 16.0f; mins[1] = org[1] - 16.0f; mins[2] = org[2] - 24.0f;
+			maxs[0] = org[0] + 16.0f; maxs[1] = org[1] + 16.0f; maxs[2] = org[2] + 40.0f;
+		}
+		else
+		{
+			for ( int k = 0; k < 3; ++k )
+			{
+				const float delta = org[k] - ent.currentOrigin[k];
+				mins[k] = ent.absmin[k] + delta;
+				maxs[k] = ent.absmax[k] + delta;
+			}
+		}
+
+		df3::ProjectAabbToScreen( dump.camera, mins, maxs, box );
+		dump.actors.push_back( std::move( box ) );
+	}
+
+	const std::string json = df3::FormatFrameDumpJson( dump );
+	fileHandle_t fh = 0;
+	cgi_FS_FOpenFile( outPath.c_str(), &fh, FS_WRITE );
+	if ( !fh )
+	{
+		CG_Printf( S_COLOR_RED "dev_dump_frame: failed to open '%s' for writing\n", outPath.c_str() );
+		return;
+	}
+	cgi_FS_Write( json.data(), static_cast<int>( json.size() ), fh );
+	cgi_FS_FCloseFile( fh );
+	CG_Printf( "dev_dump_frame: wrote %s (%zu bytes, %zu actors)\n",
+		outPath.c_str(), json.size(), dump.actors.size() );
 }
 
 int cmdcmp( const void *a, const void *b ) {

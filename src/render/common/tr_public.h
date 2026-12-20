@@ -147,6 +147,7 @@ typedef struct {
 
 	// if the pointers are not NULL, timing info will be returned
 	void	(*EndFrame)( int *frontEndMsec, int *backEndMsec );
+	void	(*GetFrameTelemetry)( df3FrameTelemetry_t *out );
 
 	qboolean (*ProcessDissolve)(void);
 	qboolean (*InitDissolve)(qboolean bForceCircularExtroWipe);

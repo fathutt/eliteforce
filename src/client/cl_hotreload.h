@@ -19,6 +19,7 @@ enum class HotReloadKind : uint8_t {
 	ModelDfo,
 	LightingDfl,
 	LevelDfw,
+	ScriptDfscript,
 };
 
 inline std::string ToLowerNormalizedPath(std::string_view path) {
@@ -47,8 +48,16 @@ inline HotReloadKind ClassifyHotReloadPath(std::string_view relativePath) {
 	if (p.empty()) {
 		return HotReloadKind::None;
 	}
-	// Scripts never hot-reload (ICA-05).
-	if (PathEndsWith(p, ".dfscript") || PathEndsWith(p, ".ibi")) {
+	// Legacy compiled ICARUS scripts never hot-reload.
+	if (PathEndsWith(p, ".ibi")) {
+		return HotReloadKind::None;
+	}
+	// ENG-21: Sequence scripts under script/ or scripts/ hot-reload in devMode.
+	// Data manifests like game.dfscript stay excluded.
+	if (PathEndsWith(p, ".dfscript")) {
+		if (p.rfind("script/", 0) == 0 || p.rfind("scripts/", 0) == 0) {
+			return HotReloadKind::ScriptDfscript;
+		}
 		return HotReloadKind::None;
 	}
 	if (p == "shaders.pak" || PathEndsWith(p, "/shaders.pak")) {
