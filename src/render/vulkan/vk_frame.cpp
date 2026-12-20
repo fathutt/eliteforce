@@ -1810,20 +1810,6 @@ void vk_present_frame( void )
 	vk.cmd = &vk.tess[ vk.cmd_index ];
 }
 
-static qboolean is_bgr( VkFormat format ) {
-    switch (format) {
-    case VK_FORMAT_B8G8R8A8_UNORM:
-    case VK_FORMAT_B8G8R8A8_SNORM:
-    case VK_FORMAT_B8G8R8A8_UINT:
-    case VK_FORMAT_B8G8R8A8_SINT:
-    case VK_FORMAT_B8G8R8A8_SRGB:
-    case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
-        return qtrue;
-    default:
-        return qfalse;
-    }
-}
-
 void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
 {
     VkCommandBuffer command_buffer;
@@ -1838,10 +1824,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     VkImage srcImage;
     VkImageLayout srcImageLayout;
     VkImage dstImage;
-    byte *buffer_ptr;
     byte *data;
-    uint32_t pixel_width;
-    uint32_t i, n;
     qboolean invalidate_ptr;
 
     if ( vk.device == VK_NULL_HANDLE || !vk.cmd ) {
@@ -2002,55 +1985,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
 
     data += layout.offset;
 
-    switch (vk.capture_format) {
-        case VK_FORMAT_B4G4R4A4_UNORM_PACK16: pixel_width = 2; break;
-        case VK_FORMAT_R16G16B16A16_UNORM: pixel_width = 8; break;
-        default: pixel_width = 4; break;
-    }
-
-    buffer_ptr = buffer + width * (height - 1) * 3;
-    for (i = 0; i < height; i++) {
-        switch (pixel_width) {
-        case 2: {
-            uint16_t* src = (uint16_t*)data;
-            for (n = 0; n < width; n++) {
-                buffer_ptr[n * 3 + 0] = ((src[n] >> 12) & 0xF) << 4;
-                buffer_ptr[n * 3 + 1] = ((src[n] >> 8) & 0xF) << 4;
-                buffer_ptr[n * 3 + 2] = ((src[n] >> 4) & 0xF) << 4;
-            }
-        } break;
-
-        case 4: {
-            for (n = 0; n < width; n++) {
-                Com_Memcpy(&buffer_ptr[n * 3], &data[n * 4], 3);
-                //buffer_ptr[n*3+0] = data[n*4+0];
-                //buffer_ptr[n*3+1] = data[n*4+1];
-                //buffer_ptr[n*3+2] = data[n*4+2];
-            }
-        } break;
-
-        case 8: {
-            const uint16_t* src = (uint16_t*)data;
-            for (n = 0; n < width; n++) {
-                buffer_ptr[n * 3 + 0] = src[n * 4 + 0] >> 8;
-                buffer_ptr[n * 3 + 1] = src[n * 4 + 1] >> 8;
-                buffer_ptr[n * 3 + 2] = src[n * 4 + 2] >> 8;
-            }
-        } break;
-        }
-        buffer_ptr -= width * 3;
-        data += layout.rowPitch;
-    }
-
-    if (is_bgr(vk.capture_format)) {
-        buffer_ptr = buffer;
-        for (i = 0; i < width * height; i++) {
-            byte tmp = buffer_ptr[0];
-            buffer_ptr[0] = buffer_ptr[2];
-            buffer_ptr[2] = tmp;
-            buffer_ptr += 3;
-        }
-    }
+    vk_unpack_capture_rgb24( vk.capture_format, data, (size_t)layout.rowPitch, width, height, buffer );
 
     vkDestroyImage( vk.device, dstImage, VK_NULL_HANDLE );
     VK_FREE_MEMORY( vk.device, memory );

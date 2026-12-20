@@ -445,7 +445,7 @@ void R_TakeScreenshotPNG( int x, int y, int width, int height, char *fileName ) 
 	int padlen=0;
 
 	buffer = RB_ReadPixels( x, y, width, height, &offset, &padlen, 0);
-	RE_SavePNG( fileName, buffer, width, height, 3 );
+	RE_SavePNG( fileName, buffer + offset, width, height, 3 );
 	R_Hunk_FreeTempMemory( buffer );
 }
 

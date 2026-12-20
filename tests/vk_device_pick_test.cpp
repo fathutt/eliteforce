@@ -201,6 +201,103 @@ void testAcquireResultClassification()
           "out-of-range swapchain index -> FATAL");
 }
 
+void testCaptureUnpackRgb24()
+{
+    std::printf("capture unpack rgb24: RGBA8, BGRA8, B4G4R4A4, 10-bit packed, UNORM16, FP16\n");
+
+    // 1. RGBA8_UNORM (2x2 with padded rowPitch=16) + vertical flip check
+    {
+        uint8_t src[2 * 16] = {};
+        // Top row (y=0): pixel(0,0)=(10,20,30,255), pixel(1,0)=(40,50,60,255)
+        src[0] = 10; src[1] = 20; src[2] = 30; src[3] = 255;
+        src[4] = 40; src[5] = 50; src[6] = 60; src[7] = 255;
+        // Bottom row (y=1): pixel(0,1)=(70,80,90,255), pixel(1,1)=(100,110,120,255)
+        src[16] = 70;  src[17] = 80;  src[18] = 90;  src[19] = 255;
+        src[20] = 100; src[21] = 110; src[22] = 120; src[23] = 255;
+
+        uint8_t dst[2 * 2 * 3] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_R8G8B8A8_UNORM, src, 16, 2, 2, dst), "RGBA8 unpack ok");
+        // Bottom-up output: row 0 in dst is src y=1; row 1 in dst is src y=0
+        check(dst[0] == 70 && dst[1] == 80 && dst[2] == 90, "RGBA8 bottom row pixel 0");
+        check(dst[3] == 100 && dst[4] == 110 && dst[5] == 120, "RGBA8 bottom row pixel 1");
+        check(dst[6] == 10 && dst[7] == 20 && dst[8] == 30, "RGBA8 top row pixel 0");
+        check(dst[9] == 40 && dst[10] == 50 && dst[11] == 60, "RGBA8 top row pixel 1");
+    }
+
+    // 2. BGRA8_UNORM swaps B and R into RGB
+    {
+        uint8_t src[4] = {197, 174, 152, 255};  // B=197, G=174, R=152 (sky blue)
+        uint8_t dst[3] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_B8G8R8A8_UNORM, src, 4, 1, 1, dst), "BGRA8 unpack ok");
+        check(dst[0] == 152 && dst[1] == 174 && dst[2] == 197, "BGRA8 sky blue -> RGB(152,174,197)");
+    }
+
+    // 3. B4G4R4A4_UNORM_PACK16: [15:12]=B, [11:8]=G, [7:4]=R, [3:0]=A
+    {
+        const uint16_t p = (uint16_t)((0xFu << 12) | (0x8u << 8) | (0x2u << 4) | 0xFu);
+        uint8_t src[2] = {};
+        std::memcpy(src, &p, sizeof(p));
+        uint8_t dst[3] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_B4G4R4A4_UNORM_PACK16, src, 2, 1, 1, dst), "B4G4R4A4 unpack ok");
+        check(dst[0] == 34 && dst[1] == 136 && dst[2] == 255, "B4G4R4A4 full-range RGB(34,136,255)");
+    }
+
+    // 4. A2B10G10R10_UNORM_PACK32: [29:20]=B, [19:10]=G, [9:0]=R
+    {
+        const uint32_t sky = (3u << 30) | (790u << 20) | (698u << 10) | 610u;
+        const uint32_t amber = (3u << 30) | (317u << 20) | (642u << 10) | 810u;
+        const uint32_t pure_white = 0xFFFFFFFFu;
+        uint32_t row[3] = {sky, amber, pure_white};
+        uint8_t dst[9] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+                  reinterpret_cast<const uint8_t*>(row), sizeof(row), 3, 1, dst),
+              "A2B10G10R10 unpack ok");
+        check(dst[0] == 152 && dst[1] == 174 && dst[2] == 197, "A2B10G10R10 sky blue");
+        check(dst[3] == 202 && dst[4] == 160 && dst[5] == 79, "A2B10G10R10 amber gold");
+        check(dst[6] == 255 && dst[7] == 255 && dst[8] == 255, "A2B10G10R10 white -> 255");
+    }
+
+    // 5. A2R10G10B10_UNORM_PACK32: [29:20]=R, [19:10]=G, [9:0]=B
+    {
+        const uint32_t sky = (3u << 30) | (610u << 20) | (698u << 10) | 790u;
+        uint8_t dst[3] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+                  reinterpret_cast<const uint8_t*>(&sky), 4, 1, 1, dst),
+              "A2R10G10B10 unpack ok");
+        check(dst[0] == 152 && dst[1] == 174 && dst[2] == 197, "A2R10G10B10 sky blue");
+    }
+
+    // 6. R16G16B16A16_UNORM
+    {
+        const uint16_t u[4] = {65535u, 32768u, 0u, 65535u};
+        uint8_t dst[3] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_R16G16B16A16_UNORM,
+                  reinterpret_cast<const uint8_t*>(u), 8, 1, 1, dst),
+              "R16G16B16A16_UNORM unpack ok");
+        check(dst[0] == 255 && dst[1] == 128 && dst[2] == 0, "R16G16B16A16_UNORM RGB(255,128,0)");
+    }
+
+    // 7. R16G16B16A16_SFLOAT (in-range, >1.0 HDR clamp, negative, NaN)
+    {
+        // 1.0=0x3C00, 0.5=0x3800, 0.25=0x3400; 2.0=0x4000, -1.0=0xBC00, NaN=0x7E00
+        const uint16_t fp16[8] = {0x3C00u, 0x3800u, 0x3400u, 0x3C00u,
+                                  0x4000u, 0xBC00u, 0x7E00u, 0x3C00u};
+        uint8_t dst[6] = {};
+        check(vk_unpack_capture_rgb24(VK_FORMAT_R16G16B16A16_SFLOAT,
+                  reinterpret_cast<const uint8_t*>(fp16), sizeof(fp16), 2, 1, dst),
+              "R16G16B16A16_SFLOAT unpack ok");
+        check(dst[0] == 255 && dst[1] == 128 && dst[2] == 64, "FP16 (1.0, 0.5, 0.25) -> (255, 128, 64)");
+        check(dst[3] == 255 && dst[4] == 0 && dst[5] == 0, "FP16 (2.0, -1.0, NaN) clamps to (255, 0, 0)");
+    }
+
+    // 8. Unknown format returns false cleanly
+    {
+        uint8_t src[4] = {1, 2, 3, 4};
+        uint8_t dst[3] = {};
+        check(!vk_unpack_capture_rgb24(VK_FORMAT_UNDEFINED, src, 4, 1, 1, dst), "unknown format returns false");
+    }
+}
+
 }  // namespace
 
 int main()
@@ -210,6 +307,7 @@ int main()
     testBlurMipExtentNeverZero();
     testLuminanceDecodeAllFormats();
     testAcquireResultClassification();
+    testCaptureUnpackRgb24();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

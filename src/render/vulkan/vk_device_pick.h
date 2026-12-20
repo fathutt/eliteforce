@@ -117,7 +117,7 @@ static inline float vk_half_to_float( uint16_t h )
 	if ( exp == 0 ) {
 		bits = sign;
 	} else if ( exp == 31 ) {
-		bits = sign | 0x7f800000u;
+		bits = ( mant != 0 ) ? ( sign | 0x7fc00000u | ( mant << 13 ) ) : ( sign | 0x7f800000u );
 	} else {
 		bits = sign | ( ( exp + 112u ) << 23 ) | ( mant << 13 );
 	}
@@ -219,6 +219,133 @@ static inline bool vk_decode_rgb_pixel( VkFormat format, const uint8_t *slot,
 	*out_g = g;
 	*out_b = b;
 	return true;
+}
+
+static inline uint8_t vk_float_to_unorm8( float v )
+{
+	if ( !( v > 0.0f ) ) {
+		return 0u;
+	}
+	if ( v >= 1.0f ) {
+		return 255u;
+	}
+	return (uint8_t)( v * 255.0f + 0.5f );
+}
+
+// Unpacks a top-down linear Vulkan capture/staging image into a bottom-up
+// tightly-packed 24-bit RGB buffer (3 bytes/pixel, bottom row first, matching
+// vk_read_pixels and screenshot callers). Returns true for explicitly handled
+// formats; unknown formats fall back to copying the first 3 bytes per 4-byte
+// pixel and return false.
+static inline bool vk_unpack_capture_rgb24( VkFormat format,
+	const uint8_t *src, size_t row_pitch,
+	uint32_t width, uint32_t height, uint8_t *dst_bottom_up )
+{
+	if ( !src || !dst_bottom_up || width == 0u || height == 0u ) {
+		return false;
+	}
+
+	const size_t dst_stride = (size_t)width * 3u;
+	uint8_t *dst_row = dst_bottom_up + dst_stride * (size_t)( height - 1u );
+	const uint8_t *src_row = src;
+	bool known = true;
+
+	for ( uint32_t y = 0u; y < height; ++y ) {
+		switch ( format ) {
+			case VK_FORMAT_R8G8B8A8_UNORM:
+			case VK_FORMAT_R8G8B8A8_SRGB:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					dst_row[x * 3u + 0u] = src_row[x * 4u + 0u];
+					dst_row[x * 3u + 1u] = src_row[x * 4u + 1u];
+					dst_row[x * 3u + 2u] = src_row[x * 4u + 2u];
+				}
+				break;
+
+			case VK_FORMAT_B8G8R8A8_UNORM:
+			case VK_FORMAT_B8G8R8A8_SNORM:
+			case VK_FORMAT_B8G8R8A8_UINT:
+			case VK_FORMAT_B8G8R8A8_SINT:
+			case VK_FORMAT_B8G8R8A8_SRGB:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					dst_row[x * 3u + 0u] = src_row[x * 4u + 2u];
+					dst_row[x * 3u + 1u] = src_row[x * 4u + 1u];
+					dst_row[x * 3u + 2u] = src_row[x * 4u + 0u];
+				}
+				break;
+
+			case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					uint16_t p;
+					std::memcpy( &p, src_row + (size_t)x * 2u, sizeof( p ) );
+					dst_row[x * 3u + 0u] = (uint8_t)( ( ( p >> 4 ) & 0xFu ) * 17u );
+					dst_row[x * 3u + 1u] = (uint8_t)( ( ( p >> 8 ) & 0xFu ) * 17u );
+					dst_row[x * 3u + 2u] = (uint8_t)( ( ( p >> 12 ) & 0xFu ) * 17u );
+				}
+				break;
+
+			case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					uint32_t p;
+					std::memcpy( &p, src_row + (size_t)x * 4u, sizeof( p ) );
+					const uint32_t r10 = p & 0x3FFu;
+					const uint32_t g10 = ( p >> 10 ) & 0x3FFu;
+					const uint32_t b10 = ( p >> 20 ) & 0x3FFu;
+					dst_row[x * 3u + 0u] = (uint8_t)( ( r10 * 255u + 511u ) / 1023u );
+					dst_row[x * 3u + 1u] = (uint8_t)( ( g10 * 255u + 511u ) / 1023u );
+					dst_row[x * 3u + 2u] = (uint8_t)( ( b10 * 255u + 511u ) / 1023u );
+				}
+				break;
+
+			case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					uint32_t p;
+					std::memcpy( &p, src_row + (size_t)x * 4u, sizeof( p ) );
+					const uint32_t b10 = p & 0x3FFu;
+					const uint32_t g10 = ( p >> 10 ) & 0x3FFu;
+					const uint32_t r10 = ( p >> 20 ) & 0x3FFu;
+					dst_row[x * 3u + 0u] = (uint8_t)( ( r10 * 255u + 511u ) / 1023u );
+					dst_row[x * 3u + 1u] = (uint8_t)( ( g10 * 255u + 511u ) / 1023u );
+					dst_row[x * 3u + 2u] = (uint8_t)( ( b10 * 255u + 511u ) / 1023u );
+				}
+				break;
+
+			case VK_FORMAT_R16G16B16A16_UNORM:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					uint16_t u[4];
+					std::memcpy( u, src_row + (size_t)x * 8u, sizeof( u ) );
+					dst_row[x * 3u + 0u] = (uint8_t)( ( (uint32_t)u[0] * 255u + 32767u ) / 65535u );
+					dst_row[x * 3u + 1u] = (uint8_t)( ( (uint32_t)u[1] * 255u + 32767u ) / 65535u );
+					dst_row[x * 3u + 2u] = (uint8_t)( ( (uint32_t)u[2] * 255u + 32767u ) / 65535u );
+				}
+				break;
+
+			case VK_FORMAT_R16G16B16A16_SFLOAT:
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					uint16_t h[4];
+					std::memcpy( h, src_row + (size_t)x * 8u, sizeof( h ) );
+					dst_row[x * 3u + 0u] = vk_float_to_unorm8( vk_half_to_float( h[0] ) );
+					dst_row[x * 3u + 1u] = vk_float_to_unorm8( vk_half_to_float( h[1] ) );
+					dst_row[x * 3u + 2u] = vk_float_to_unorm8( vk_half_to_float( h[2] ) );
+				}
+				break;
+
+			default:
+				known = false;
+				for ( uint32_t x = 0u; x < width; ++x ) {
+					dst_row[x * 3u + 0u] = src_row[x * 4u + 0u];
+					dst_row[x * 3u + 1u] = src_row[x * 4u + 1u];
+					dst_row[x * 3u + 2u] = src_row[x * 4u + 2u];
+				}
+				break;
+		}
+
+		if ( y + 1u < height ) {
+			dst_row -= dst_stride;
+		}
+		src_row += row_pitch;
+	}
+
+	return known;
 }
 
 // Decodes one colour-buffer readback pixel into Rec. 709 linear luminance.
