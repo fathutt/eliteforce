@@ -315,6 +315,9 @@ protected:
 	float		mDistortion;
 	float		mEmissive;
 	float		mSoftDistance;
+	float		mBlackbody;
+	float		mInnerGlowStart;
+	float		mInnerGlowEnd;
 
 	bool		UpdateOrigin();
 	void		UpdateVelocity() {VectorMA( mVel, theFxHelper.mFloatFrameTime, mAccel, mVel ); }
@@ -344,13 +347,17 @@ public:
 		mDistortion = 0.0f;
 		mEmissive = 1.0f;
 		mSoftDistance = 0.0f;
+		mBlackbody = 0.0f;
+		mInnerGlowStart = 0.0f;
+		mInnerGlowEnd = 0.0f;
 	}
 	virtual ~CParticle() {}
 
 	inline void SetFireParams(
 		uint16_t cols, uint16_t rows, float fps,
 		float erosionStart, float erosionEnd,
-		float distortion, float emissive, float softDistance )
+		float distortion, float emissive, float softDistance,
+		float blackbody = 0.0f, float innerGlowStart = 0.0f, float innerGlowEnd = 0.0f )
 	{
 		mFlipbookCols = ( cols > 0u ) ? cols : 1u;
 		mFlipbookRows = ( rows > 0u ) ? rows : 1u;
@@ -360,6 +367,9 @@ public:
 		mDistortion = distortion;
 		mEmissive = ( emissive > 0.0f ) ? emissive : 1.0f;
 		mSoftDistance = softDistance;
+		mBlackbody = ( blackbody > 0.0f ) ? blackbody : 0.0f;
+		mInnerGlowStart = ( innerGlowStart > 0.0f ) ? innerGlowStart : 0.0f;
+		mInnerGlowEnd = ( innerGlowEnd > 0.0f ) ? innerGlowEnd : 0.0f;
 	}
 
 	virtual void Die();

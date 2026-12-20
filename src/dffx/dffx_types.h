@@ -119,7 +119,25 @@ enum class PrimType : uint8_t {
 	FxRunner,
 	Light,
 	CameraShake,
-	ScreenFlash
+	ScreenFlash,
+	Debris
+};
+
+// FX-19: Game-generation profile tier for shared dffx assets (DF1/DF2/DF3/DF4).
+enum class Profile : uint8_t {
+	Unspecified = 0,
+	DF1 = 1,
+	DF2 = 2,
+	DF3 = 3,
+	DF4 = 4
+};
+
+enum class DebrisMaterial : uint8_t {
+	Rock = 0,
+	Metal,
+	Wood,
+	Concrete,
+	Glass
 };
 
 // Curve evaluation mode bits (aligned with FxPrimitives.h for exact parity).

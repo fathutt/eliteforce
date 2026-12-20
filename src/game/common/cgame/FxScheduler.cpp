@@ -33,12 +33,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 
 #include "cgame/cg_media.h"
+#include "cgame/cg_physics_debris.h"
 
 #include "core/safe/string.h"
 #include <cmath>
 #include "core/saved_game_helper.h"
 #include "core/saved_game_cstring.h"
 #include "dffx/dffx_parser.h"
+#include "dffx/dffx_profile.h"
 
 CFxScheduler	theFxScheduler;
 
@@ -498,6 +500,7 @@ static EPrimType MapDffxPrimType( dffx::PrimType t )
 	case dffx::PrimType::Light:            return Light;
 	case dffx::PrimType::CameraShake:      return CameraShake;
 	case dffx::PrimType::ScreenFlash:      return ScreenFlash;
+	case dffx::PrimType::Debris:           return Debris;
 	default:                               return None;
 	}
 }
@@ -550,6 +553,9 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 		mEffectIDs.erase( nameNoExt );
 		return 0;
 	}
+
+	// FX-19: Adapt shared dffx effects to DF3's profile tier (caps HDR, flipbook dim, etc.).
+	dffx::ApplyProfileToEffect( parsed, dffx::Profile::DF3 );
 
 	mEffectTemplates[handle].mRepeatDelay = parsed.repeatDelayUs;
 
@@ -616,6 +622,13 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 		prim->mDistortion = src.distortion;
 		prim->mEmissive = src.emissive;
 		prim->mSoftDistance = src.softDistance;
+		prim->mBlackbody = src.blackbody;
+		prim->mInnerGlowStart = src.innerGlowStart;
+		prim->mInnerGlowEnd = src.innerGlowEnd;
+		prim->mDebrisMaterial = static_cast<int>( src.debrisMaterial );
+		prim->mDebrisRadius = src.debrisRadius;
+		prim->mDebrisIntensity = src.debrisIntensity;
+		prim->mDebrisHotEmbers = src.debrisHotEmbers;
 
 		for ( int32_t h : src.materials.handles ) prim->mMediaHandles.AddHandle( h );
 		for ( int32_t h : src.models.handles )    prim->mMediaHandles.AddHandle( h );
@@ -855,7 +868,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 	{
 		prim = fx->mPrimitives[i];
 
-		count = prim->mSpawnCount.GetRoundedVal();
+		count = ( prim->mType == Debris ) ? 1 : prim->mSpawnCount.GetRoundedVal();
 
 		if ( count <= 0 )
 		{
@@ -1000,7 +1013,8 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int64_t d
 					DF3_MsFToUs( fx->mLife.GetVal() ), fx->mMediaHandles.GetHandle(), flags ) )
 		{
 			p->SetFireParams( fx->mFlipbookCols, fx->mFlipbookRows, fx->mFlipbookFps,
-				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance );
+				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance,
+				fx->mBlackbody, fx->mInnerGlowStart, fx->mInnerGlowEnd );
 		}
 		break;
 
@@ -1170,7 +1184,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 			}
 		}
 
-		count = prim->mSpawnCount.GetRoundedVal();
+		count = ( prim->mType == Debris ) ? 1 : prim->mSpawnCount.GetRoundedVal();
 
 		if ( prim->mCopy )
 		{
@@ -1686,7 +1700,8 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum ) )
 		{
 			p->SetFireParams( fx->mFlipbookCols, fx->mFlipbookRows, fx->mFlipbookFps,
-				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance );
+				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance,
+				fx->mBlackbody, fx->mInnerGlowStart, fx->mInnerGlowEnd );
 		}
 		break;
 
@@ -1853,7 +1868,8 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 					life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum ) )
 		{
 			op->SetFireParams( fx->mFlipbookCols, fx->mFlipbookRows, fx->mFlipbookFps,
-				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance );
+				fx->mErosionStart, fx->mErosionEnd, fx->mDistortion, fx->mEmissive, fx->mSoftDistance,
+				fx->mBlackbody, fx->mInnerGlowStart, fx->mInnerGlowEnd );
 		}
 		break;
 
@@ -1915,6 +1931,32 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 					sRGB, eRGB, fx->mRGBParm.GetVal(),
 					life, fx->mMediaHandles.GetHandle(), fx->mFlags );
 		break;
+
+	//---------
+	case Debris:
+	//---------
+	{
+		material_t matType = MAT_DRK_STONE;
+		switch ( static_cast<dffx::DebrisMaterial>( fx->mDebrisMaterial ) )
+		{
+		case dffx::DebrisMaterial::Metal:    matType = MAT_METAL; break;
+		case dffx::DebrisMaterial::Wood:     matType = MAT_CRATE1; break;
+		case dffx::DebrisMaterial::Concrete: matType = MAT_GREY_STONE; break;
+		case dffx::DebrisMaterial::Glass:    matType = MAT_GLASS; break;
+		case dffx::DebrisMaterial::Rock:
+		default:                             matType = MAT_DRK_STONE; break;
+		}
+		vec3_t debrisNormal = { 0.0f, 0.0f, 1.0f };
+		if ( VectorLengthSquared( ax[0] ) > 0.01f )
+		{
+			VectorCopy( ax[0], debrisNormal );
+		}
+		const int pieceCount = std::max( 1, fx->mSpawnCount.GetRoundedVal() );
+		CG_PhysicsDebris_SpawnExplosion(
+			org, debrisNormal, fx->mDebrisRadius, fx->mDebrisIntensity,
+			matType, fx->mDebrisHotEmbers, pieceCount );
+		break;
+	}
 
 	default:
 		break;

@@ -143,7 +143,8 @@ enum EPrimType
 	FxRunner,
 	Light,
 	CameraShake,
-	ScreenFlash
+	ScreenFlash,
+	Debris
 };
 
 
@@ -256,6 +257,15 @@ public:
 	float			mDistortion = 0.0f;
 	float			mEmissive = 1.0f;
 	float			mSoftDistance = 0.0f;
+
+	// FX-19: Explosion shading (blackbody cooling, smoke inner glow) & Jolt debris burst.
+	float			mBlackbody = 0.0f;
+	float			mInnerGlowStart = 0.0f;
+	float			mInnerGlowEnd = 0.0f;
+	int				mDebrisMaterial = 0; // dffx::DebrisMaterial
+	float			mDebrisRadius = 48.0f;
+	float			mDebrisIntensity = 1.0f;
+	bool			mDebrisHotEmbers = true;
 
 private:
 

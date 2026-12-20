@@ -62,7 +62,8 @@ void main() {
 	vec2 uv = kQuadUv[vid];
 
 	GpuFxInstance inst = u_fxInstances[gl_InstanceIndex];
-	int mode = int( inst.fxParams.x + 0.5 );
+	int modeRaw = int( inst.fxParams.x + 0.5 );
+	int mode = modeRaw & 7;
 
 	vec3 worldPos = inst.posRadius.xyz;
 

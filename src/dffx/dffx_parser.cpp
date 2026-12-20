@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "dffx/dffx_parser.h"
+#include "dffx/dffx_profile.h"
 #include "core/dfscript.h"
 
 #include <algorithm>
@@ -144,7 +145,18 @@ PrimType ParsePrimType( std::string_view sv ) {
 	if ( t == "light" )            return PrimType::Light;
 	if ( t == "camerashake" || t == "camera_shake" )           return PrimType::CameraShake;
 	if ( t == "flash" || t == "screenflash" || t == "screen_flash" ) return PrimType::ScreenFlash;
+	if ( t == "debris" )           return PrimType::Debris;
 	return PrimType::None;
+}
+
+bool ParseDebrisMaterial( std::string_view sv, DebrisMaterial &out ) {
+	const std::string k = ToLower( sv );
+	if ( k == "rock" || k == "stone" )   { out = DebrisMaterial::Rock; return true; }
+	if ( k == "metal" )                  { out = DebrisMaterial::Metal; return true; }
+	if ( k == "wood" || k == "crate" )   { out = DebrisMaterial::Wood; return true; }
+	if ( k == "concrete" || k == "rubble" ) { out = DebrisMaterial::Concrete; return true; }
+	if ( k == "glass" )                  { out = DebrisMaterial::Glass; return true; }
+	return false;
 }
 
 bool ParseCurveFlagToken( std::string_view sv, uint32_t &bits ) {
@@ -543,14 +555,25 @@ bool ParsePrimitiveBlock(
 			out.flipbookRows = static_cast<uint16_t>( std::clamp( static_cast<int>( fb.y ), 1, 64 ) );
 			out.flipbookFps = std::max( fb.z, 0.0f );
 		} else if ( key == "erosion" ) {
-			// VOL-12: erosion: start [, end]
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
+			// VOL-12: erosion: start [, end] (preserves direction, e.g. 0.0 -> 0.85 or 0.5 -> 0.0)
+			if ( child.items.empty() || child.items.size() > 2 || child.items[0].bVector ) {
 				outError = ErrAt( path, child.line, "invalid erosion" );
 				return false;
 			}
-			out.erosionStart = r.minVal;
-			out.erosionEnd = r.maxVal;
+			float a = 0.0f, b = 0.0f;
+			if ( !ParseFloatToken( child.items[0].text, a ) ) {
+				outError = ErrAt( path, child.line, "invalid erosion" );
+				return false;
+			}
+			b = a;
+			if ( child.items.size() == 2 ) {
+				if ( child.items[1].bVector || !ParseFloatToken( child.items[1].text, b ) ) {
+					outError = ErrAt( path, child.line, "invalid erosion" );
+					return false;
+				}
+			}
+			out.erosionStart = a;
+			out.erosionEnd = b;
 		} else if ( key == "distortion" ) {
 			RangeF r{};
 			if ( !ParseRangeF( child, r ) ) {
@@ -572,6 +595,82 @@ bool ParsePrimitiveBlock(
 				return false;
 			}
 			out.softDistance = r.minVal;
+		} else if ( key == "min_profile" ) {
+			if ( child.items.size() != 1 || child.items[0].bVector ) {
+				outError = ErrAt( path, child.line, "min_profile expects df1|df2|df3|df4" );
+				return false;
+			}
+			const Profile p = ParseProfile( child.items[0].text );
+			if ( p == Profile::Unspecified ) {
+				outError = ErrAt( path, child.line, "unknown min_profile '" + child.items[0].text + "'" );
+				return false;
+			}
+			out.minProfile = p;
+		} else if ( key == "max_profile" ) {
+			if ( child.items.size() != 1 || child.items[0].bVector ) {
+				outError = ErrAt( path, child.line, "max_profile expects df1|df2|df3|df4" );
+				return false;
+			}
+			const Profile p = ParseProfile( child.items[0].text );
+			if ( p == Profile::Unspecified ) {
+				outError = ErrAt( path, child.line, "unknown max_profile '" + child.items[0].text + "'" );
+				return false;
+			}
+			out.maxProfile = p;
+		} else if ( key == "blackbody" ) {
+			RangeF r{};
+			if ( !ParseRangeF( child, r ) ) {
+				outError = ErrAt( path, child.line, "invalid blackbody" );
+				return false;
+			}
+			out.blackbody = std::clamp( r.minVal, 0.0f, 1.0f );
+		} else if ( key == "inner_glow" ) {
+			// FX-19: inner_glow: start [, end] (preserves decay direction, e.g. 1.2, 0.0)
+			if ( child.items.empty() || child.items.size() > 2 || child.items[0].bVector ) {
+				outError = ErrAt( path, child.line, "invalid inner_glow" );
+				return false;
+			}
+			float a = 0.0f, b = 0.0f;
+			if ( !ParseFloatToken( child.items[0].text, a ) ) {
+				outError = ErrAt( path, child.line, "invalid inner_glow" );
+				return false;
+			}
+			b = a;
+			if ( child.items.size() == 2 ) {
+				if ( child.items[1].bVector || !ParseFloatToken( child.items[1].text, b ) ) {
+					outError = ErrAt( path, child.line, "invalid inner_glow" );
+					return false;
+				}
+			}
+			out.innerGlowStart = std::max( a, 0.0f );
+			out.innerGlowEnd = std::max( b, 0.0f );
+		} else if ( key == "debris_material" ) {
+			if ( child.items.size() != 1 || child.items[0].bVector ||
+			     !ParseDebrisMaterial( child.items[0].text, out.debrisMaterial ) ) {
+				outError = ErrAt( path, child.line, "invalid debris_material (metal|rock|wood|concrete|glass)" );
+				return false;
+			}
+		} else if ( key == "debris_radius" ) {
+			RangeF r{};
+			if ( !ParseRangeF( child, r ) ) {
+				outError = ErrAt( path, child.line, "invalid debris_radius" );
+				return false;
+			}
+			out.debrisRadius = std::max( r.minVal, 4.0f );
+		} else if ( key == "debris_intensity" ) {
+			RangeF r{};
+			if ( !ParseRangeF( child, r ) ) {
+				outError = ErrAt( path, child.line, "invalid debris_intensity" );
+				return false;
+			}
+			out.debrisIntensity = std::clamp( r.minVal, 0.1f, 4.0f );
+		} else if ( key == "debris_hot_embers" ) {
+			int32_t v = 1;
+			if ( child.items.size() != 1 || !ParseIntToken( child.items[0].text, v ) ) {
+				outError = ErrAt( path, child.line, "invalid debris_hot_embers" );
+				return false;
+			}
+			out.debrisHotEmbers = ( v != 0 );
 		} else {
 			outError = ErrAt( path, child.line, "unknown primitive key '" + child.name + "'" );
 			return false;
@@ -647,6 +746,17 @@ bool ParseEffectDfscript(
 					return false;
 				}
 				outEffect.repeatDelayUs = static_cast<int64_t>( ms ) * 1000;
+			} else if ( key == "profile" ) {
+				if ( child.items.size() != 1 || child.items[0].bVector ) {
+					outError = ErrAt( path, child.line, "profile expects df1|df2|df3|df4" );
+					return false;
+				}
+				const Profile p = ParseProfile( child.items[0].text );
+				if ( p == Profile::Unspecified ) {
+					outError = ErrAt( path, child.line, "unknown profile '" + child.items[0].text + "'" );
+					return false;
+				}
+				outEffect.targetProfile = p;
 			} else {
 				outError = ErrAt( path, child.line, "unknown effect key '" + child.name + "'" );
 				return false;

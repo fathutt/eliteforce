@@ -104,7 +104,9 @@ struct PrimitiveDesc {
 	float shakeRadius = 0.0f;
 	float shakeIntensity = 0.0f;
 
-	// VOL-12: sprite HDR fire / flipbook parameters (parsed by FX-15, rendered by FX-17/VOL-12).
+	// VOL-12 / FX-19: sprite HDR fire / flipbook / profile parameters.
+	Profile minProfile = Profile::Unspecified;
+	Profile maxProfile = Profile::Unspecified;
 	uint16_t flipbookCols = 1;
 	uint16_t flipbookRows = 1;
 	float flipbookFps = 0.0f;
@@ -113,6 +115,15 @@ struct PrimitiveDesc {
 	float distortion = 0.0f;
 	float emissive = 1.0f;
 	float softDistance = 0.0f;
+	float blackbody = 0.0f;
+	float innerGlowStart = 0.0f;
+	float innerGlowEnd = 0.0f;
+
+	// FX-19: Jolt 3D debris burst parameters for PrimType::Debris (DF3+ profile).
+	DebrisMaterial debrisMaterial = DebrisMaterial::Rock;
+	float debrisRadius = 48.0f;
+	float debrisIntensity = 1.0f;
+	bool debrisHotEmbers = true;
 
 	// Media handles (unlimited per primitive)
 	MediaList materials;
@@ -129,6 +140,8 @@ struct EffectDesc {
 	bool isCopy = false;
 	std::string name;
 	int64_t repeatDelayUs = 300000;
+	Profile targetProfile = Profile::Unspecified;
+	Profile appliedProfile = Profile::Unspecified;
 	std::vector<PrimitiveDesc> primitives;
 };
 

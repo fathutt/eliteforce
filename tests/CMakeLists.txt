@@ -1143,6 +1143,14 @@ df3_add_cxx_test(cin_storyboard_test   ASAN CXX_STD 20
 		cin_storyboard_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(dffx_profile_test     ASAN CXX_STD 20
+	SOURCES
+		dffx_profile_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_parser.cpp"
+		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_registry.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

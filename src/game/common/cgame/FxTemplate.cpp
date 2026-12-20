@@ -170,4 +170,12 @@ void CPrimitiveTemplate::operator=(const CPrimitiveTemplate &that)
 	mDistortion			= that.mDistortion;
 	mEmissive			= that.mEmissive;
 	mSoftDistance		= that.mSoftDistance;
+
+	mBlackbody			= that.mBlackbody;
+	mInnerGlowStart		= that.mInnerGlowStart;
+	mInnerGlowEnd		= that.mInnerGlowEnd;
+	mDebrisMaterial		= that.mDebrisMaterial;
+	mDebrisRadius		= that.mDebrisRadius;
+	mDebrisIntensity	= that.mDebrisIntensity;
+	mDebrisHotEmbers	= that.mDebrisHotEmbers;
 }

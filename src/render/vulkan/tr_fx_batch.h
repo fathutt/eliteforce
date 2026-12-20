@@ -30,6 +30,22 @@ enum class FxMode : uint8_t {
 	VelocityStreak = 3
 };
 
+// FX-19: Optional shader flags packed in upper bits of fxParams[0] (bits 3..4)
+// so GpuFxInstance remains strictly 80 bytes (zero SSBO layout break).
+inline constexpr uint32_t kFxModeMask      = 7u;
+inline constexpr uint32_t kFxFlagBlackbody = 8u;  // bit 3: blackbody fire cooling ramp
+inline constexpr uint32_t kFxFlagInnerGlow = 16u; // bit 4: warm core scatter inside smoke
+
+inline float PackFxModeAndFlags( FxMode mode, uint32_t flags ) noexcept {
+	return static_cast<float>( ( static_cast<uint32_t>( mode ) & kFxModeMask ) | ( flags & ~kFxModeMask ) );
+}
+
+inline void UnpackFxModeAndFlags( float packed, FxMode &outMode, uint32_t &outFlags ) noexcept {
+	const uint32_t raw = ( packed > 0.0f ) ? static_cast<uint32_t>( packed + 0.5f ) : 0u;
+	outMode  = static_cast<FxMode>( raw & kFxModeMask );
+	outFlags = raw & ~kFxModeMask;
+}
+
 enum class FxBlend : uint8_t {
 	Alpha         = 0, // SRC_ALPHA / ONE_MINUS_SRC_ALPHA
 	Additive      = 1, // ONE / ONE

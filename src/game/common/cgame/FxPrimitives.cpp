@@ -195,6 +195,20 @@ void CParticle::FillFireInstance( refFxInstance_t &inst ) const
 	const float erosion = mErosionStart + ( mErosionEnd - mErosionStart ) * lifeFrac;
 	inst.fireParams[2] = std::max( 0.0f, std::min( 1.0f, erosion ) );
 	inst.fireParams[3] = ( mDistortion > 0.0f ) ? mDistortion : 0.0f;
+
+	// FX-19: Pack blackbody / smoke inner-glow bits into upper bits of fxParams[0] (mode stays in bits 0..2).
+	uint32_t modeRaw = static_cast<uint32_t>( inst.fxParams[0] + 0.5f ) & 7u;
+	if ( mBlackbody > 0.0f )
+	{
+		modeRaw |= 8u;
+	}
+	else if ( mInnerGlowStart > 0.0f || mInnerGlowEnd > 0.0f )
+	{
+		modeRaw |= 16u;
+		const float glow = mInnerGlowStart + ( mInnerGlowEnd - mInnerGlowStart ) * lifeFrac;
+		inst.fireParams[2] = std::max( 0.0f, glow );
+	}
+	inst.fxParams[0] = static_cast<float>( modeRaw );
 }
 
 //----------------------------
