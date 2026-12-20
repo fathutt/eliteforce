@@ -457,7 +457,8 @@ void ClientUserinfoChanged( int clientNum ) {
 
 	// set max health
 	maxHealth = 100;
-	health = Com_Clampi( 1, 100, atoi( Info_ValueForKey( userinfo, "handicap" ) ) );
+	const char *hcStr = Info_ValueForKey( userinfo, "handicap" );
+	health = ( hcStr && hcStr[0] ) ? Com_Clampi( 1, 100, atoi( hcStr ) ) : 100;
 	client->pers.maxHealth = health;
 	if ( client->pers.maxHealth < 1 || client->pers.maxHealth > maxHealth )
 		client->pers.maxHealth = 100;
@@ -509,9 +510,13 @@ char *ClientConnect( int clientNum, qboolean firstTime, SavedGameJustLoaded_e eS
 
 	if (eSavedGameJustLoaded == eFULL)//qbFromSavedGame)
 	{
-		// G_WriteClientSessionData( client ); // forget it, this is DM stuff anyway
-		// get and distribute relevent paramters
+		// Preserve saved STAT_MAX_HEALTH (including RPG Conditioning bonuses) so
+		// ClientUserinfoChanged does not reset max HP and trigger a free heal on load.
+		const int savedMaxHealth = client->ps.stats[STAT_MAX_HEALTH];
 		ClientUserinfoChanged( clientNum );
+		if ( savedMaxHealth > client->ps.stats[STAT_MAX_HEALTH] ) {
+			client->ps.stats[STAT_MAX_HEALTH] = savedMaxHealth;
+		}
 	}
 	else
 	{

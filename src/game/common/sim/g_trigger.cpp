@@ -449,7 +449,7 @@ void SP_trigger_multiple( gentity_t *ent )
 
 
 	if ( (ent->wait > 0) && (ent->random >= ent->wait) ) {
-		ent->random = ent->wait - DF3_UsToMsF( FRAMETIME );
+		ent->random = std::max( 0.0f, ent->wait - DF3_UsToSecF( FRAMETIME ) );
 		gi.Printf(S_COLOR_YELLOW"trigger_multiple has random >= wait\n");
 	}
 
@@ -852,6 +852,10 @@ void trigger_push_checkclear( gentity_t *self )
 	VectorScale( center, 0.5, center );
 
 	gentity_t *target = G_Find( nullptr, FOFS(targetname), self->target );
+	if ( !target )
+	{
+		return;
+	}
 	gi.trace( &trace, center, vec3_origin, vec3_origin, target->currentOrigin, ENTITYNUM_NONE, CONTENTS_SOLID, (EG2_Collision)0, 0 );
 
 	if ( trace.fraction >= 1.0f )
@@ -898,8 +902,8 @@ void SP_trigger_push( gentity_t *self ) {
 	{//start on
 		self->e_TouchFunc = touchF_trigger_push_touch;
 	}
-	if ( self->spawnflags & 4 )
-	{//linear
+	if ( ( self->spawnflags & 4 ) && !self->speed )
+	{//linear default speed
 		self->speed = 1000;
 	}
 	self->e_ThinkFunc = thinkF_AimAtTarget;
@@ -1224,7 +1228,8 @@ void hurt_touch( gentity_t *self, gentity_t *other, trace_t *trace )
 		self->attackDebounceTime += FRAMETIME;
 
 		self->e_ThinkFunc = thinkF_trigger_hurt_reset;
-		self->nextthink = level.time + FRAMETIME*2;
+		const int64_t waitUs = ( self->wait > 0.0f ) ? DF3_MsFToUs( self->wait * 1000.0f ) : FRAMETIME;
+		self->nextthink = level.time + std::max( FRAMETIME * 2, waitUs + FRAMETIME );
 	}
 
 	if ( actualDmg )
@@ -1582,7 +1587,7 @@ void trigger_entdist_use( gentity_t *self, gentity_t *other, gentity_t *activato
 				break;
 			}
 
-			found = G_Find(found, FOFS(targetname), token);	// Look for the specified NPC
+			found = G_Find( nullptr, FOFS(targetname), token );	// Look for the specified NPC
 			if (found)	//Found???
 			{
 				VectorSubtract(owner->currentOrigin, found->currentOrigin, diff);

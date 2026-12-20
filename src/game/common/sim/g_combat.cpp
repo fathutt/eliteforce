@@ -5029,15 +5029,6 @@ int CheckArmor (gentity_t *ent, int damage, int dflags, int mod)
 			}
 		}
 
-		//Always round up
-		if (damage == 1)
-		{
-			if ( client->ps.stats[STAT_ARMOR] > 0 )
-				client->ps.stats[STAT_ARMOR] -= save;
-			//WTF? returns false 0 if armor absorbs only 1 point of damage
-			return 0;
-		}
-
 		if (save >= count)
 			save = count;
 

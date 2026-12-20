@@ -112,7 +112,7 @@ static void G_RoffNotetrackCallback( gentity_t *ent, const char *notetrack)
 	//
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-	while (notetrack[i] && notetrack[i] != ' ')
+	while (notetrack[i] && notetrack[i] != ' ' && i < (int)sizeof(type) - 1)
 	{
 		type[i] = notetrack[i];
 		i++;
@@ -129,7 +129,7 @@ static void G_RoffNotetrackCallback( gentity_t *ent, const char *notetrack)
 
 	while (notetrack[i] && notetrack[i] != ' ')
 	{
-		if (notetrack[i] != '\n' && notetrack[i] != '\r')
+		if (notetrack[i] != '\n' && notetrack[i] != '\r' && r < (int)sizeof(argument) - 1)
 		{ //don't read line ends for an argument
 			argument[r] = notetrack[i];
 			r++;
@@ -149,7 +149,7 @@ static void G_RoffNotetrackCallback( gentity_t *ent, const char *notetrack)
 
 		i++;
 		r = 0;
-		while (notetrack[i])
+		while (notetrack[i] && r < (int)sizeof(addlArg) - 1)
 		{
 			addlArg[r] = notetrack[i];
 			r++;
@@ -173,12 +173,18 @@ static void G_RoffNotetrackCallback( gentity_t *ent, const char *notetrack)
 			r = 0;
 			while (addlArg[i] && addlArg[i] != '+' && addlArg[i] != ' ')
 			{
-				t[r] = addlArg[i];
-				r++;
+				if (r < (int)sizeof(t) - 1)
+				{
+					t[r] = addlArg[i];
+					r++;
+				}
 				i++;
 			}
 			t[r] = '\0';
-			i++;
+			if (addlArg[i])
+			{
+				i++;
+			}
 			if (!r)
 			{ //failure...
 				VectorClear(parsedOffset);
@@ -195,7 +201,10 @@ static void G_RoffNotetrackCallback( gentity_t *ent, const char *notetrack)
 			goto functionend;
 		}
 
-		i--;
+		if (i > 0)
+		{
+			i--;
+		}
 
 		if (addlArg[i] != ' ')
 		{
@@ -211,18 +220,24 @@ defaultoffsetposition:
 		}
 		while (argument[r] && argument[r] != '/')
 		{
-			teststr[r2] = argument[r];
-			r2++;
+			if (r2 < (int)sizeof(teststr) - 1)
+			{
+				teststr[r2] = argument[r];
+				r2++;
+			}
 			r++;
 		}
 		teststr[r2] = '\0';
 
 		if (r2 && strstr(teststr, "effects"))
 		{ //get rid of the leading "effects" since it's auto-inserted
-			r++;
+			if (argument[r])
+			{
+				r++;
+			}
 			r2 = 0;
 
-			while (argument[r])
+			while (argument[r] && r2 < (int)sizeof(teststr) - 1)
 			{
 				teststr[r2] = argument[r];
 				r2++;
@@ -240,18 +255,27 @@ defaultoffsetposition:
 		{
 			if (addlArgs)
 			{ //if there is an additional argument for an effect it is expected to be XANGLE-YANGLE-ZANGLE
-				i++;
+				if (addlArg[i])
+				{
+					i++;
+				}
 				while (anglesGathered < 3)
 				{
 					r = 0;
 					while (addlArg[i] && addlArg[i] != '-')
 					{
-						t[r] = addlArg[i];
-						r++;
+						if (r < (int)sizeof(t) - 1)
+						{
+							t[r] = addlArg[i];
+							r++;
+						}
 						i++;
 					}
 					t[r] = '\0';
-					i++;
+					if (addlArg[i])
+					{
+						i++;
+					}
 
 					if (!r)
 					{ //failed to get a new part of the vector
@@ -685,10 +709,24 @@ void G_Roff( gentity_t *ent )
 		}
 		else
 		{
-			// Resumed from a saved game mid-clip: reconstruct continuous start time.
-			st.startTimeUs = level.time - (int64_t)ent->roff_ctr * roff->mFrameTime;
-			VectorCopy( ent->currentOrigin, st.startOrigin );
-			VectorCopy( ent->currentAngles, st.startAngles );
+			// Resumed from a saved game mid-clip: reconstruct start origin/angles by
+			// subtracting the already-accumulated clip delta and advance lastSampleSec
+			// so past notetracks are not replayed.
+			const int64_t resumeElapsedUs = (int64_t)ent->roff_ctr * roff->mFrameTime;
+			const float resumeSec = std::max( 0.0f, (float)DF3_UsToSec( resumeElapsedUs ) );
+			st.startTimeUs = level.time - resumeElapsedUs;
+			st.lastSampleSec = resumeSec;
+			df3_cam::RoffSample resumeSample{};
+			if ( df3_cam::SampleRoffClip( *roff->clip, resumeSec, resumeSample ) )
+			{
+				VectorSubtract( ent->currentOrigin, resumeSample.posDelta, st.startOrigin );
+				VectorSubtract( ent->currentAngles, resumeSample.rotDelta, st.startAngles );
+			}
+			else
+			{
+				VectorCopy( ent->currentOrigin, st.startOrigin );
+				VectorCopy( ent->currentAngles, st.startAngles );
+			}
 		}
 	}
 

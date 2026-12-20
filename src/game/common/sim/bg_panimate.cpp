@@ -4817,7 +4817,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 					}
 					else
 					{
-						moveSpeedOfAnim = 150.0f;
+						moveSpeedOfAnim = ( g_noFootSlideRunScale->value > 1.0f ) ? g_noFootSlideRunScale->value : 150.0f;
 					}
 				}
 			}

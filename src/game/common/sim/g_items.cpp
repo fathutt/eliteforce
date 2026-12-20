@@ -725,14 +725,8 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		return;
 	}
 
-	// NPCs can pick it up
-	if ((ent->spawnflags &  ITMSF_ALLOWNPC) && (!other->s.number))
-	{
-		return;
-	}
-
-	// Players cannot pick it up
-	if ( (ent->spawnflags &  ITMSF_NOPLAYER) && (other->s.number) )
+	// Players cannot pick it up (NPC eligibility is checked via ITMSF_ALLOWNPC below)
+	if ( (ent->spawnflags & ITMSF_NOPLAYER) && (!other->s.number) )
 	{
 		return;
 	}
@@ -1436,13 +1430,14 @@ void G_BounceItem( gentity_t *ent, trace_t *trace ) {
 			if ( ent->NPC_type
 				&& ent->NPC_type[0] )
 			{//we have a valid saber for this
-				saberInfo_t saber;
+				saberInfo_t saber{};
 				if ( WP_SaberParseParms( ent->NPC_type, &saber ) )
 				{
 					if ( (saber.saberFlags&SFL_BOLT_TO_WRIST) )
 					{
 						ent->currentAngles[PITCH] = 0;
 					}
+					WP_SaberFreeStrings( saber );
 				}
 			}
 			pitch_roll_for_slope( ent, trace->plane.normal, ent->currentAngles, qtrue );

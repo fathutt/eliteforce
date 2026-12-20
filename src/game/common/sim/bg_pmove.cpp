@@ -1143,10 +1143,11 @@ static qboolean PM_CheckJump( void )
 					}
 					if ( pm->ps->groundEntityNum == ENTITYNUM_NONE//still in air
 						&& pm->ps->origin[2] < pm->ps->jumpZStart )//dropped below original jump start
-					{//slow down
-						pm->ps->velocity[0] *= 0.75f;
-						pm->ps->velocity[1] *= 0.75f;
-						if ( (pm->ps->velocity[0]+pm->ps->velocity[1])*0.5f<=10.0f )
+					{//slow down (framerate-independent drag and direction-independent speed check)
+						const float drag = std::exp( -5.75f * pml.frametime );
+						pm->ps->velocity[0] *= drag;
+						pm->ps->velocity[1] *= drag;
+						if ( std::hypot( pm->ps->velocity[0], pm->ps->velocity[1] ) <= 14.0f )
 						{//falling straight down
 							PM_SetAnim( pm, SETANIM_BOTH, BOTH_FORCEINAIR1, SETANIM_FLAG_OVERRIDE );
 						}
@@ -3508,12 +3509,9 @@ static float PM_DamageForDelta( int delta )
 	}
 	else if ( pm->ps->clientNum < MAX_CLIENTS )
 	{
-		if ( damage < 50 )
+		if ( damage < 50.0f )
 		{
-			if ( damage > 24 )
-			{
-				damage = damage - 25;
-			}
+			damage = ( damage > 25.0f ) ? ( damage - 25.0f ) : 0.0f;
 		}
 		else
 		{
@@ -3544,7 +3542,8 @@ static void PM_CrashLandDamage( int damage )
 		if ( damage )
 		{
 			pm->gent->painDebounceTime = level.time + DF3_MsToUs( 200 );	// no normal pain sound
-			G_Damage( pm->gent, nullptr, player, nullptr, nullptr, damage, dflags, MOD_FALLING );
+			gentity_t *fallAttacker = ( pm->gent->s.number == 0 ) ? player : nullptr;
+			G_Damage( pm->gent, nullptr, fallAttacker, nullptr, nullptr, damage, dflags, MOD_FALLING );
 		}
 	}
 }
@@ -10534,15 +10533,29 @@ qboolean PM_SaberLocked( void )
 	{
 		return qfalse;
 	}
+	if ( pm->ps->saberLockEnemy < 0 || pm->ps->saberLockEnemy >= ENTITYNUM_WORLD )
+	{
+		if ( pm->ps->saberLockTime < level.time )
+		{
+			if ( PM_InSaberLock( pm->ps->torsoAnim ) && pm->ps->torsoAnimTimer > 0 )
+			{
+				pm->ps->torsoAnimTimer = 0;
+			}
+			if ( PM_InSaberLock( pm->ps->legsAnim ) && pm->ps->legsAnimTimer > 0 )
+			{
+				pm->ps->legsAnimTimer = 0;
+			}
+		}
+		return qfalse;
+	}
 	gentity_t *genemy = &g_entities[pm->ps->saberLockEnemy];
-	if ( !genemy )
+	if ( !genemy->inuse || !genemy->client )
 	{
 		return qfalse;
 	}
 	if ( PM_InSaberLock( pm->ps->torsoAnim ) && PM_InSaberLock( genemy->client->ps.torsoAnim ) )
 	{
-		if ( pm->ps->saberLockTime <= level.time + DF3_MsToUs( 500 )
-			&& pm->ps->saberLockEnemy != ENTITYNUM_NONE )
+		if ( pm->ps->saberLockTime <= level.time + DF3_MsToUs( 500 ) )
 		{//lock just ended
 			int strength = G_SaberLockStrength( gent );
 			int eStrength = G_SaberLockStrength( genemy );
@@ -10556,18 +10569,6 @@ qboolean PM_SaberLocked( void )
 			}
 			return qtrue;
 		}
-		else if ( pm->ps->saberLockTime < level.time )
-		{//done... tie breaker above should have handled this, but...?
-			if ( PM_InSaberLock( pm->ps->torsoAnim ) && pm->ps->torsoAnimTimer > 0 )
-			{
-				pm->ps->torsoAnimTimer = 0;
-			}
-			if ( PM_InSaberLock( pm->ps->legsAnim ) && pm->ps->legsAnimTimer > 0 )
-			{
-				pm->ps->legsAnimTimer = 0;
-			}
-			return qfalse;
-		}
 		else if ( pm->cmd.buttons & BUTTON_ATTACK )
 		{//holding attack
 			if ( !(pm->ps->pm_flags&PMF_ATTACK_HELD) )
@@ -10576,19 +10577,17 @@ qboolean PM_SaberLocked( void )
 				if( ValidAnimFileIndex( gent->client->clientInfo.animFileIndex ) )
 				{
 					animation_t *anim;
-					float		currentFrame, junk2;
-					int			curFrame, junk;
+					float		currentFrame = 0.0f, junk2 = 0.0f;
+					int			curFrame, junk = 0;
 					int			strength = 1;
 					anim = &level.knownAnimFileSets[gent->client->clientInfo.animFileIndex].animations[pm->ps->torsoAnim];
 
-#ifdef _DEBUG
-					qboolean ret =
-#endif
-						gi.G2API_GetBoneAnimIndex( &gent->ghoul2[gent->playerModel], gent->lowerLumbarBone,
+					const qboolean ret = gi.G2API_GetBoneAnimIndex( &gent->ghoul2[gent->playerModel], gent->lowerLumbarBone,
 						(cg.time?cg.time:level.time), &currentFrame, &junk, &junk, &junk, &junk2, nullptr );
-#ifdef _DEBUG
-					assert( ret ); // this would be pretty bad, the below code seems to assume the call succeeds. -gil
-#endif
+					if ( !ret )
+					{
+						currentFrame = static_cast<float>( anim->firstFrame );
+					}
 					strength = G_SaberLockStrength( gent );
 					if ( PM_InSaberLockOld( pm->ps->torsoAnim ) )
 					{//old locks
@@ -14870,6 +14869,16 @@ static void PmoveSingle( pmove_t *pmove )
 
 	PM_SetWaterHeight();
 
+	// Preserve 3D camera pitch in CAM-02 orbit mode for Zero-G, underwater swimming, and ladders.
+	if ( orbitMove && ( pm->ps->gravity <= 0 || pm->waterlevel > 1 || ( pm->watertype & CONTENTS_LADDER ) ) ) {
+		vec3_t moveAngles3D = {
+			BG_ThirdPersonOrbit_State().cameraAngles[PITCH],
+			BG_ThirdPersonOrbit_State().cameraAngles[YAW],
+			0.0f
+		};
+		AngleVectors( moveAngles3D, pml.forward, pml.right, pml.up );
+	}
+
 	if ( !(pm->watertype & CONTENTS_LADDER) )
 	{//Don't want to remember this for ladders, is only for waterlevel change events (sounds)
 		pml.previous_waterlevel = pmove->waterlevel;
@@ -14889,9 +14898,13 @@ static void PmoveSingle( pmove_t *pmove )
 	// set mins, maxs, and viewheight
 	PM_SetBounds();
 
-	if ( !Flying && !(pm->watertype & CONTENTS_LADDER) && pm->ps->pm_type != PM_DEAD )
-	{//NOTE: noclippers shouldn't jump or duck either, no?
+	if ( !Flying && pm->ps->gravity > 0 && !(pm->watertype & CONTENTS_LADDER) && pm->ps->pm_type != PM_DEAD )
+	{//NOTE: noclippers and zero-G flyers shouldn't crouch-snap on Ctrl descend
 		PM_CheckDuck();
+	}
+	else if ( pm->ps->gravity <= 0 )
+	{
+		pm->ps->pm_flags &= ~PMF_DUCKED;
 	}
 
 	// set groundentity

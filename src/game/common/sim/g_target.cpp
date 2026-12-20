@@ -294,7 +294,7 @@ void target_laser_think (gentity_t *self) {
 
 	gi.trace( &tr, self->s.origin, nullptr, nullptr, end, self->s.number, CONTENTS_SOLID|CONTENTS_BODY|CONTENTS_CORPSE, G2_NOCOLLIDE, 0);
 
-	if ( tr.entityNum ) {
+	if ( tr.entityNum < ENTITYNUM_WORLD ) {
 		// hurt it if we can
 		G_Damage ( &g_entities[tr.entityNum], self, self->activator, self->movedir,
 			tr.endpos, self->damage, DAMAGE_NO_KNOCKBACK, MOD_ENERGY );
@@ -773,7 +773,7 @@ void scriptrunner_run (gentity_t *self)
 				if ( !self->activator->script_targetname || !self->activator->script_targetname[0] )
 				{
 					//We don't have a script_targetname, so create a new one
-					self->activator->script_targetname = va( "newICARUSEnt%d", numNewICARUSEnts++ );
+					self->activator->script_targetname = G_NewString( va( "newICARUSEnt%d", numNewICARUSEnts++ ) );
 				}
 
 				if ( Df3Game()->ValidEntity( self->activator ) )
@@ -801,6 +801,7 @@ void scriptrunner_run (gentity_t *self)
 		}
 	}
 
+	self->e_ThinkFunc = thinkF_NULL;
 	if ( self->wait )
 	{
 		self->nextthink = level.time + DF3_MsFToUs( self->wait );
@@ -929,6 +930,7 @@ void target_friction_change_use(gentity_t *self, gentity_t *other, gentity_t *ac
 void SP_target_friction_change( gentity_t *self )
 {
 	G_SetOrigin( self, self->s.origin );
+	G_SpawnInt( "friction", "6", &self->health );
 	self->e_UseFunc = useF_target_friction_change_use;
 }
 

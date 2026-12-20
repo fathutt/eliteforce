@@ -1442,7 +1442,8 @@ void	G_TouchTriggersLerped( gentity_t *ent ) {
 				continue;
 			}
 
-			if ( touched[i] == qtrue ) {
+			const int hitNum = hit->s.number;
+			if ( hitNum >= 0 && hitNum < MAX_GENTITIES && touched[hitNum] == qtrue ) {
 				continue;//already touched this move
 			}
 			if ( ent->client->ps.stats[STAT_HEALTH] <= 0 )
@@ -1466,7 +1467,9 @@ void	G_TouchTriggersLerped( gentity_t *ent ) {
 				}
 			}
 
-			touched[i] = qtrue;
+			if ( hitNum >= 0 && hitNum < MAX_GENTITIES ) {
+				touched[hitNum] = qtrue;
+			}
 
 			memset( &trace, 0, sizeof(trace) );
 
@@ -1588,7 +1591,7 @@ void G_MoverTouchPushTriggers( gentity_t *ent, vec3_t oldOrg )
 	dist = VectorNormalize( dir );
 	for ( step = 0; step <= dist; step += stepSize )
 	{
-		VectorMA( ent->currentOrigin, step, dir, checkSpot );
+		VectorMA( oldOrg, step, dir, checkSpot );
 		VectorSubtract( checkSpot, range, mins );
 		VectorAdd( checkSpot, range, maxs );
 
@@ -5752,7 +5755,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 		memcpy( &ent->client->usercmd, &sav_ucmd, sizeof( usercmd_t ) );
 	}
 
-	if ( ent->s.number )
+	if ( ent->s.number && ent->inuse && ent->client )
 	{//NPCs drown, burn from lava, etc, also
 		P_WorldEffects( ent );
 	}

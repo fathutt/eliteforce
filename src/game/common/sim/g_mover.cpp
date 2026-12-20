@@ -183,8 +183,8 @@ qboolean	G_TryPushingEntity( gentity_t *check, gentity_t *pusher, vec3_t move, v
 	*/
 
 	// save off the old position
-	if (pushed_p > &pushed[MAX_GENTITIES]) {
-		G_Error( "pushed_p > &pushed[MAX_GENTITIES]" );
+	if (pushed_p >= &pushed[MAX_GENTITIES]) {
+		G_Error( "pushed_p >= &pushed[MAX_GENTITIES]" );
 	}
 	pushed_p->ent = check;
 	VectorCopy (check->s.pos.trBase, pushed_p->origin);
@@ -266,6 +266,8 @@ qboolean	G_TryPushingEntity( gentity_t *check, gentity_t *pusher, vec3_t move, v
 			&& G_OkayToRemoveCorpse( check ) )//okay to remove him
 		{//crusher stuck on a non-player corpse that does not have a key and is not running a script
 			G_FreeEntity( check );
+			pushed_p--;
+			return qtrue;
 		}
 		else
 		{
@@ -486,6 +488,9 @@ qboolean G_MoverPush( gentity_t *pusher, vec3_t move, vec3_t amove, gentity_t **
 		// go backwards, so if the same entity was pushed
 		// twice, it goes back to the original position
 		for ( p=pushed_p-1 ; p>=pushed ; p-- ) {
+			if ( !p->ent || !p->ent->inuse ) {
+				continue;
+			}
 			VectorCopy (p->origin, p->ent->s.pos.trBase);
 			VectorCopy (p->angles, p->ent->s.apos.trBase);
 			if ( p->ent->client ) {
@@ -874,14 +879,21 @@ void Use_BinaryMover_Go( gentity_t *ent )
 		{
 			vec3_t curDelta;
 			VectorSubtract( ent->currentOrigin, ent->pos1, curDelta );
-			float fPartial = VectorLength( curDelta )/VectorLength( ent->s.pos.trDelta );
-			VectorScale( ent->s.pos.trDelta, fPartial, curDelta );
-			fPartial /= DF3_UsToMsF( ent->s.pos.trDuration );
-			fPartial /= 0.001f;
-			fPartial = acos( fPartial );
-			fPartial = RAD2DEG( fPartial );
-			fPartial = (90.0f - fPartial)/90.0f * DF3_UsToMsF( ent->s.pos.trDuration );
-			partial = total - DF3_MsToUs( (int64_t)floor( fPartial ) );
+			const float deltaLen = VectorLength( ent->s.pos.trDelta );
+			const float durMs = DF3_UsToMsF( ent->s.pos.trDuration );
+			if ( deltaLen > 1e-4f && durMs > 1e-4f )
+			{
+				float fPartial = ( VectorLength( curDelta ) / deltaLen ) / ( durMs * 0.001f );
+				fPartial = std::clamp( fPartial, -1.0f, 1.0f );
+				fPartial = acos( fPartial );
+				fPartial = RAD2DEG( fPartial );
+				fPartial = (90.0f - fPartial)/90.0f * durMs;
+				partial = total - DF3_MsToUs( (int64_t)floor( fPartial ) );
+			}
+			else
+			{
+				partial = level.time - ent->s.pos.trTime;
+			}
 		}
 		else
 		{
@@ -908,14 +920,21 @@ void Use_BinaryMover_Go( gentity_t *ent )
 		{
 			vec3_t curDelta;
 			VectorSubtract( ent->currentOrigin, ent->pos2, curDelta );
-			float fPartial = VectorLength( curDelta )/VectorLength( ent->s.pos.trDelta );
-			VectorScale( ent->s.pos.trDelta, fPartial, curDelta );
-			fPartial /= DF3_UsToMsF( ent->s.pos.trDuration );
-			fPartial /= 0.001f;
-			fPartial = acos( fPartial );
-			fPartial = RAD2DEG( fPartial );
-			fPartial = (90.0f - fPartial)/90.0f * DF3_UsToMsF( ent->s.pos.trDuration );
-			partial = total - DF3_MsToUs( (int64_t)floor( fPartial ) );
+			const float deltaLen = VectorLength( ent->s.pos.trDelta );
+			const float durMs = DF3_UsToMsF( ent->s.pos.trDuration );
+			if ( deltaLen > 1e-4f && durMs > 1e-4f )
+			{
+				float fPartial = ( VectorLength( curDelta ) / deltaLen ) / ( durMs * 0.001f );
+				fPartial = std::clamp( fPartial, -1.0f, 1.0f );
+				fPartial = acos( fPartial );
+				fPartial = RAD2DEG( fPartial );
+				fPartial = (90.0f - fPartial)/90.0f * durMs;
+				partial = total - DF3_MsToUs( (int64_t)floor( fPartial ) );
+			}
+			else
+			{
+				partial = level.time - ent->s.pos.trTime;
+			}
 		}
 		else
 		{
@@ -1180,21 +1199,7 @@ void Blocked_Door( gentity_t *ent, gentity_t *other ) {
 		}
 	}
 
-	if ( ent->damage )
-	{
-		if ( (ent->spawnflags&MOVER_CRUSHER)//a crusher
- 			&& other->s.clientNum >= MAX_CLIENTS//not the player
-			&& other->client //NPC
-			&& other->health <= 0 //dead
-			&& G_OkayToRemoveCorpse( other ) )//okay to remove him
-		{//crusher stuck on a non-player corpse that does not have a key and is not running a script
-			G_FreeEntity( other );
-		}
-		else
-		{
-			G_Damage( other, ent, ent, nullptr, nullptr, ent->damage, 0, MOD_CRUSH );
-		}
-	}
+	// Crush damage was already applied by G_TryPushingEntity on this blocked tick.
 	if ( ent->spawnflags & MOVER_CRUSHER ) {
 		return;		// crushers don't reverse
 	}
@@ -2249,7 +2254,7 @@ void func_static_use ( gentity_t *self, gentity_t *other, gentity_t *activator )
 {
 	G_ActivateBehavior( self, BSET_USE );
 
-	if ( self->spawnflags & 4/*SWITCH_SHADER*/ )
+	if ( self->s.eFlags & EF_SHADER_ANIM )
 	{
 		self->s.frame = self->s.frame ? 0 : 1;//toggle frame
 	}
@@ -2289,6 +2294,8 @@ void func_rotating_use( gentity_t *self, gentity_t *other, gentity_t *activator 
 {
 	if(	self->s.apos.trType == TR_LINEAR )
 	{
+		EvaluateTrajectory( &self->s.apos, level.time, self->s.apos.trBase );
+		VectorCopy( self->s.apos.trBase, self->currentAngles );
 		self->s.apos.trType = TR_STATIONARY;
 		// stop the sound if it stops moving
 		self->s.loopSound = 0;
@@ -2309,6 +2316,7 @@ void func_rotating_use( gentity_t *self, gentity_t *other, gentity_t *activator 
 				self->s.loopSound = 0;
 			}
 		}
+		self->s.apos.trTime = level.time;
 		self->s.apos.trType = TR_LINEAR;
 	}
 }
@@ -2457,15 +2465,15 @@ void SP_func_bobbing (gentity_t *ent) {
 		ent->radius = phase;
 		phase = (float)sin( phase * M_PI * 2 );
 		VectorMA( ent->s.pos.trBase, phase, ent->s.pos.trDelta, ent->s.pos.trBase );
-
-		if ( ent->targetname )
-		{
-			ent->e_UseFunc = useF_func_bobbing_use;
-		}
 	}
 	else
 	{
 		ent->s.pos.trType = TR_SINE;
+	}
+
+	if ( ent->targetname )
+	{
+		ent->e_UseFunc = useF_func_bobbing_use;
 	}
 }
 

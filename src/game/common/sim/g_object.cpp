@@ -46,7 +46,7 @@ void G_BounceObject( gentity_t *ent, trace_t *trace )
 	hitTime = level.previousTime + ( (int64_t)( (double)( level.time - level.previousTime ) * trace->fraction ) );
 	EvaluateTrajectoryDelta( &ent->s.pos, hitTime, velocity );
 	dot = DotProduct( velocity, trace->plane.normal );
-	float bounceFactor = 60/ent->mass;
+	float bounceFactor = ( ent->mass > 0 ) ? ( 60.0f / static_cast<float>( ent->mass ) ) : 1.0f;
 	if ( bounceFactor > 1.0f )
 	{
 		bounceFactor = 1.0f;

@@ -1359,7 +1359,7 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 		{//never turn all the way around
 			continue;
 		}
-		if ( dot > bestDot || ((bestDot-dot<0.25f)&&distToEnt-bestDist>8.0f) )
+		if ( dot > bestDot || ((bestDot - dot < 0.25f) && (bestDist - distToEnt > 8.0f)) )
 		{//more in front... OR: still relatively close to in front and significantly closer
 			bestDot = dot;
 			bestDist = distToEnt;
@@ -1368,21 +1368,22 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 	}
 	if ( bestYaw != DF3_INFINITE && bestYaw != fwdAngs[YAW] )
 	{//aim us at them
-		AngleNormalize180( bestYaw );
-		AngleNormalize180( fwdAngs[YAW] );
-		float angDiff = AngleSubtract( bestYaw, fwdAngs[YAW] );
-		AngleNormalize180( angDiff );
-		if ( fabs(angDiff) <= 3.0f )
+		bestYaw = AngleNormalize180( bestYaw );
+		fwdAngs[YAW] = AngleNormalize180( fwdAngs[YAW] );
+		const float angDiff = AngleNormalize180( AngleSubtract( bestYaw, fwdAngs[YAW] ) );
+		const float dt = DF3_UsToSecF( level.time - level.previousTime );
+		const float maxStep = ( dt > 0.0f ) ? std::clamp( 60.0f * dt, 0.5f, 12.0f ) : 3.0f;
+		if ( fabs(angDiff) <= maxStep )
 		{
 			self->client->ps.viewangles[YAW] = bestYaw;
 		}
 		else if ( angDiff > 0.0f )
-		{//more than 3 degrees higher
-			self->client->ps.viewangles[YAW] += 3.0f;
+		{
+			self->client->ps.viewangles[YAW] += maxStep;
 		}
 		else
-		{//must be more than 3 less than
-			self->client->ps.viewangles[YAW] -= 3.0f;
+		{
+			self->client->ps.viewangles[YAW] -= maxStep;
 		}
 		if ( self->client->ps.viewEntity <= 0 || self->client->ps.viewEntity >= ENTITYNUM_WORLD )
 		{//don't clamp angles when looking through a viewEntity

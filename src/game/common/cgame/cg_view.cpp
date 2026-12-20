@@ -43,6 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 float cg_zoomFov;
 static int64_t s_zoomSoundTime = 0;
 static bool s_wasForceSpeed = false;
+static float s_zeroGRoll = 0.0f;
 
 //#define CG_CAM_ABOVE	2
 extern qboolean CG_OnMovingPlat( playerState_t *ps );
@@ -1765,7 +1766,6 @@ static qboolean CG_CalcViewValues( void ) {
 
 	// Subtle smooth camera bank and slow float sway in zero-G (e.g. Doomgiver).
 	{
-		static float s_zeroGRoll = 0.0f;
 		float targetRoll = 0.0f;
 		if ( cg.snap && DF3_ZeroGIsActive( static_cast<float>( cg.snap->ps.gravity ) )
 			&& !in_camera && cg.snap->ps.pm_type == PM_NORMAL )
@@ -2312,6 +2312,7 @@ void CG_ResetViewState( void )
 {
 	s_zoomSoundTime = 0;
 	s_wasForceSpeed = false;
+	s_zeroGRoll = 0.0f;
 	cg_rangedFogging = qfalse;
 	cg_zoomFov = 0.0f;
 	camWaterAdjust = 0;

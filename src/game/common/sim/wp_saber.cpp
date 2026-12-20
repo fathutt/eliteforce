@@ -4604,7 +4604,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 	else if ( ((!ent->s.number&&ent->client->ps.forcePowersActive&(1<<FP_SPEED))||ent->client->ps.forcePowersActive&(1<<FP_RAGE))
 		&& g_timescale->value < 1.0f )
 	{
-		baseDamage *= (1.0f-g_timescale->value);
+		baseDamage *= ( g_timescale->value > 0.25f ) ? g_timescale->value : 0.25f;
 	}
 	if ( baseDamage > 0.1f )
 	{
@@ -4612,7 +4612,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 		{//add some damage if raged
 			baseDamage += ent->client->ps.forcePowerLevel[FP_RAGE] * 5.0f;
 		}
-		else if ( ent->client->ps.forceRageRecoveryTime )
+		else if ( ent->client->ps.forceRageRecoveryTime > level.time )
 		{//halve it if recovering
 			baseDamage *= 0.5f;
 		}
