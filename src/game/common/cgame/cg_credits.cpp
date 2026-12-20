@@ -550,14 +550,16 @@ qboolean CG_Credits_Draw( void )
 			//
 			// how many lines is it?
 			//
+			const int screenW = (int)CG_ScreenWidth();
+			const int screenH = (int)CG_ScreenHeight();
 			int iLines = CreditCard.vstrText.size() + 2;	// +2 for title itself & one seperator line
 			//
-			int iYpos = (SCREEN_HEIGHT - (iLines * iFontHeight))/2;
+			int iYpos = (screenH - (iLines * iFontHeight))/2;
 			//
 			// draw it, title first...
 			//
 			int iWidth = CreditCard.strTitle.GetPixelLength();
-			int iXpos  = (SCREEN_WIDTH - iWidth)/2;
+			int iXpos  = (screenW - iWidth)/2;
 			cgi_R_Font_DrawString(iXpos, iYpos, CreditCard.strTitle.c_str(), gv4Color, ghFontHandle, -1, gfFontScale);
 			//
 			iYpos += iFontHeight*2;	// skip blank line then move to main pos
@@ -566,7 +568,7 @@ qboolean CG_Credits_Draw( void )
 			{
 				StringAndSize_t &StringAndSize = CreditCard.vstrText[i];
 				iWidth = StringAndSize.GetPixelLength();
-				iXpos  = (SCREEN_WIDTH - iWidth)/2;
+				iXpos  = (screenW - iWidth)/2;
 				cgi_R_Font_DrawString(iXpos, iYpos, StringAndSize.c_str(), gv4Color, ghFontHandle, -1, gfFontScale);
 				iYpos += iFontHeight;
 			}
@@ -605,9 +607,14 @@ qboolean CG_Credits_Draw( void )
 					CreditLine_t &CreditLine = (*it);
 					bEraseOccured = false;
 
-					static const float fPixelsPerSecond = ((float)SCREEN_HEIGHT / fLINE_SECONDTOSCROLLUP);
+					const int screenW = (int)CG_ScreenWidth();
+					const int screenH = (int)CG_ScreenHeight();
+					const int leftMargin = ( screenW - SCREEN_WIDTH ) / 2 + 4;
+					const int rightMargin = ( screenW + SCREEN_WIDTH ) / 2 - 4;
 
-					int iYpos = SCREEN_HEIGHT + (CreditLine.iLine * iFontHeight);
+					const float fPixelsPerSecond = ((float)screenH / fLINE_SECONDTOSCROLLUP);
+
+					int iYpos = screenH + (CreditLine.iLine * iFontHeight);
 						iYpos-= (int) (fPixelsPerSecond * fSecondsElapsed);
 
 					int iTextLinesThisItem = Q_max( (int)CreditLine.vstrText.size(), 1);
@@ -619,14 +626,14 @@ qboolean CG_Credits_Draw( void )
 						bEraseOccured = true;
 					}
 					else
-					if (iYpos < SCREEN_HEIGHT)
+					if (iYpos < screenH)
 					{
 						// onscreen, so print it...
 						//
 						bool bIsDotted = !!CreditLine.vstrText.size();	// eg "STUNTS ...................... MR ED"
 
 						int iWidth = CreditLine.strText.GetPixelLength();
-						int iXpos  = bIsDotted ? 4 : (SCREEN_WIDTH - iWidth)/2;
+						int iXpos  = bIsDotted ? leftMargin : (screenW - iWidth)/2;
 
 						gv4Color[3] = 1.0f;
 
@@ -638,7 +645,7 @@ qboolean CG_Credits_Draw( void )
 						{
 							StringAndSize_t &StringAndSize = CreditLine.vstrText[i];
 							iWidth = StringAndSize.GetPixelLength();
-							iXpos  = (SCREEN_WIDTH-4 - iWidth);
+							iXpos  = (rightMargin - iWidth);
 							cgi_R_Font_DrawString(iXpos, iYpos, StringAndSize.c_str(), gv4Color, ghFontHandle, -1, gfFontScale);
 							iYpos += iFontHeight;
 						}

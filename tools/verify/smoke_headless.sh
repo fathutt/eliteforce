@@ -6877,8 +6877,8 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # 34 settings (PRF-04 added r_upscale, r_upscaleScale, r_fsrSharpness) + apply, Controls, Back = 37 rows.
-    require 'RmlUi: showing rml/settings.rml, 37 row(s), 34 setting(s)'
+    # 33 settings (PRF-05 removed dead r_subdivisions) + apply, Controls, Back = 36 rows.
+    require 'RmlUi: showing rml/settings.rml, 36 row(s), 33 setting(s)'
     # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
     # could not do until now.
     #

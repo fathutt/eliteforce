@@ -934,7 +934,8 @@ void CGCam_FollowUpdate ( void )
 	//the subject- fixme: only do this if have a distance
 	//set
 	VectorSubtract( client_camera.subjectPos, center, vec );
-	client_camera.subjectSpeed = VectorLengthSquared( vec ) * 100.0f / DF3_UsToMsF( cg.frametime );
+	const float dtMs = std::max( DF3_UsToMsF( cg.frametime ), 0.1f );
+	client_camera.subjectSpeed = VectorLength( vec ) * 100.0f / dtMs;
 
 	/*
 	if ( !cg_skippingcin.integer )
@@ -1147,9 +1148,11 @@ void CGCam_TrackUpdate ( void )
 	}
 
 
-	//FIXME: this probably isn't right, round it out more
-	VectorScale( goalVec, DF3_UsToMsF( cg.frametime )/100.0f, goalVec );
-	VectorScale( client_camera.moveDir, (100.0f - DF3_UsToMsF( cg.frametime ))/100.0f, curVec );
+	// FPS-independent exponential blend of camera move direction.
+	const float dtSec = std::max( DF3_UsToSecF( cg.frametime ), 0.0f );
+	const float blend = 1.0f - std::exp( -dtSec * 10.0f );
+	VectorScale( goalVec, blend, goalVec );
+	VectorScale( client_camera.moveDir, 1.0f - blend, curVec );
 	VectorAdd( goalVec, curVec, client_camera.moveDir );
 	VectorNormalize( client_camera.moveDir );
 	/*if(slowDown)
@@ -1600,6 +1603,32 @@ void CGCam_Shake( float intensity, int64_t duration )
 	client_camera.shake_intensity = intensity;
 	client_camera.shake_duration = duration;
 	client_camera.shake_start = cg.time;
+}
+
+// PRF-05: Sustain continuous shake (e.g. weapon charge) without resetting shake_start
+// every frame, so CAM-03 EvalShakeOffset advances smoothly across 60/144/240 FPS.
+void CGCam_SustainShake( float intensity, int64_t duration )
+{
+	if ( intensity > MAX_SHAKE_INTENSITY )
+		intensity = MAX_SHAKE_INTENSITY;
+
+	if ( client_camera.shake_duration > 0
+		&& cg.time >= client_camera.shake_start
+		&& cg.time <= ( client_camera.shake_start + client_camera.shake_duration ) )
+	{
+		if ( intensity > client_camera.shake_intensity )
+		{
+			client_camera.shake_intensity = intensity;
+		}
+		const int64_t minDuration = ( cg.time - client_camera.shake_start ) + duration;
+		if ( minDuration > client_camera.shake_duration )
+		{
+			client_camera.shake_duration = minDuration;
+		}
+		return;
+	}
+
+	CGCam_Shake( intensity, duration );
 }
 
 /*

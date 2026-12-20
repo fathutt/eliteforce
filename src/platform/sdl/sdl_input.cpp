@@ -20,6 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include <SDL3/SDL.h>
+#include <cmath>
 #include "core/qcommon.h"
 #include "core/q_shared.h"
 #include "client/client.h"
@@ -30,6 +31,8 @@ static cvar_t *in_keyboardDebug     = nullptr;
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
+static float s_mouseFracX = 0.0f;
+static float s_mouseFracY = 0.0f;
 
 static cvar_t *in_mouse             = nullptr;
 static cvar_t *in_nograb;
@@ -512,6 +515,8 @@ static void IN_DeactivateMouse( void )
 			SDL_WarpMouseInWindow( SDL_window, cls.glconfig.vidWidth / 2, cls.glconfig.vidHeight / 2 );
 
 		mouseActive = qfalse;
+		s_mouseFracX = 0.0f;
+		s_mouseFracY = 0.0f;
 	}
 }
 
@@ -712,7 +717,7 @@ static void IN_ProcessEvents( void )
 
 				if ( key == A_BACKSPACE )
 					Sys_QueEvent( 0, SE_CHAR, CTRL('h'), qfalse, 0, nullptr);
-				else if ( kg.keys[A_CTRL].down && key >= A_CAP_A && key <= A_CAP_Z )
+				else if ( ( ( e.key.mod & SDL_KMOD_CTRL ) != 0 || kg.keys[A_CTRL].down ) && key >= A_CAP_A && key <= A_CAP_Z )
 					Sys_QueEvent( 0, SE_CHAR, CTRL(tolower(key)), qfalse, 0, nullptr );
 
 				lastKeyDown = key;
@@ -767,9 +772,15 @@ static void IN_ProcessEvents( void )
 			case SDL_EVENT_MOUSE_MOTION:
 				if ( mouseActive )
 				{
-					if ( !e.motion.xrel && !e.motion.yrel )
+					s_mouseFracX += e.motion.xrel;
+					s_mouseFracY += e.motion.yrel;
+					const int dx = (int)std::trunc( s_mouseFracX );
+					const int dy = (int)std::trunc( s_mouseFracY );
+					s_mouseFracX -= (float)dx;
+					s_mouseFracY -= (float)dy;
+					if ( !dx && !dy )
 						break;
-					Sys_QueEvent( 0, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, nullptr );
+					Sys_QueEvent( 0, SE_MOUSE, dx, dy, 0, nullptr );
 				}
 				break;
 
@@ -831,6 +842,9 @@ static void IN_ProcessEvents( void )
 			case SDL_EVENT_WINDOW_FOCUS_LOST:
 				Cvar_SetValue( "com_unfocused", 1 );
 				df3::al::SetActive( false );
+				Key_ClearStates();
+				s_mouseFracX = 0.0f;
+				s_mouseFracY = 0.0f;
 				break;
 
 			case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -889,5 +903,9 @@ IN_Restart
 */
 void IN_Restart( void )
 {
-	IN_Init( SDL_window );
+	SDL_Window *win = SDL_window;
+	if ( win ) {
+		IN_Shutdown();
+	}
+	IN_Init( win );
 }

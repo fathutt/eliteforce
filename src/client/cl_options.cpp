@@ -54,8 +54,6 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on adaptive mailbox",
 		"Display",		qfalse },
-	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	nullptr,
-		"Display",		qfalse },
 	// RENDER AT A DIFFERENT SIZE FROM THE WINDOW, in both directions: the two
 	// rows below are the same knob turned the two ways somebody wants it
 	// turned.
@@ -159,8 +157,6 @@ static const uiOption_t ui_debugOptions[] = {
 	{ "r_drawworld",		"world",			"0 1",			"off on",
 		"World",		qfalse },
 	{ "r_drawentities",		"entities",			"0 1",			"off on",
-		"World",		qfalse },
-	{ "r_nocurves",			"patches",			"1 0",			"off on",
 		"World",		qfalse },
 	// Both halves of the sky, and they answer opposite questions. fastsky stops
 	// drawing it; showsky draws it in FRONT of everything, which is how you find

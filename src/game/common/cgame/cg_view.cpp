@@ -578,15 +578,10 @@ static void CG_UpdateThirdPersonTargetDamp(void)
 
 		// Now we calculate how much of the difference we cover in the time allotted.
 		// The equation is (Damp)^(time)
-		dampfactor = 1.0-cg_thirdPersonTargetDamp.value;	// We must exponent the amount LEFT rather than the amount bled off
-		dtime = DF3_UsToMsF(cg.time-cameraLastFrame) * (1.0/cg_timescale.value) * (1.0/(float)CAMERA_DAMP_INTERVAL);	// Our dampfactor is geared towards a time interval equal to "1".
-
-		// Note that since there are a finite number of "practical" delta millisecond values possible,
-		// the ratio should be initialized into a chart ultimately.
-		if ( cg_smoothCamera.integer )
-			ratio = powf( dampfactor, dtime );
-		else
-			ratio = Q_powf( dampfactor, dtime );
+		dampfactor = 1.0f - cg_thirdPersonTargetDamp.value;	// We must exponent the amount LEFT rather than the amount bled off
+		const float ts = ( cg_timescale.value > 0.001f ) ? cg_timescale.value : 1.0f;
+		dtime = std::max( DF3_UsToMsF( cg.time - cameraLastFrame ), 0.0f ) * ( 1.0f / ts ) * ( 1.0f / (float)CAMERA_DAMP_INTERVAL );
+		ratio = powf( dampfactor, dtime );
 
 		// This value is how much distance is "left" from the ideal.
 		VectorMA(cameraIdealTarget, -ratio, targetdiff, cameraCurTarget);
@@ -682,15 +677,10 @@ static void CG_UpdateThirdPersonCameraDamp(void)
 
 		// Now we calculate how much of the difference we cover in the time allotted.
 		// The equation is (Damp)^(time)
-		dampfactor = 1.0-dampfactor;	// We must exponent the amount LEFT rather than the amount bled off
-		dtime = DF3_UsToMsF(cg.time-cameraLastFrame) * (1.0/cg_timescale.value) * (1.0/(float)CAMERA_DAMP_INTERVAL);	// Our dampfactor is geared towards a time interval equal to "1".
-
-		// Note that since there are a finite number of "practical" delta millisecond values possible,
-		// the ratio should be initialized into a chart ultimately.
-		if ( cg_smoothCamera.integer )
-			ratio = powf( dampfactor, dtime );
-		else
-			ratio = Q_powf( dampfactor, dtime );
+		dampfactor = 1.0f - dampfactor;	// We must exponent the amount LEFT rather than the amount bled off
+		const float ts = ( cg_timescale.value > 0.001f ) ? cg_timescale.value : 1.0f;
+		dtime = std::max( DF3_UsToMsF( cg.time - cameraLastFrame ), 0.0f ) * ( 1.0f / ts ) * ( 1.0f / (float)CAMERA_DAMP_INTERVAL );
+		ratio = powf( dampfactor, dtime );
 
 		// This value is how much distance is "left" from the ideal.
 		VectorMA(cameraIdealLoc, -ratio, locdiff, cameraCurLoc);
@@ -884,7 +874,8 @@ static void CG_OffsetThirdPersonView( void )
 		{ // Normalize this angle so that it is between 0 and 180.
 			deltayaw = fabs(deltayaw - 360.0f);
 		}
-		cameraStiffFactor = deltayaw / DF3_UsToMsF(cg.time-cameraLastFrame);
+		const float camDtMs = std::max( DF3_UsToMsF( cg.time - cameraLastFrame ), 0.1f );
+		cameraStiffFactor = deltayaw / camDtMs;
 		if (cameraStiffFactor < 1.0)
 		{
 			cameraStiffFactor = 0.0;
@@ -917,12 +908,17 @@ static void CG_OffsetThirdPersonView( void )
 	}
 	vectoangles(diff, cg.refdefViewAngles);
 
-	// Temp: just move the camera to the side a bit
+	// Horizontal camera offset with collision trace so it never clips into walls.
 	extern vmCvar_t cg_thirdPersonHorzOffset;
 	if ( cg_thirdPersonHorzOffset.value != 0.0f )
 	{
+		vec3_t shiftedLoc;
+		trace_t horzTrace;
 		AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
-		VectorMA( cameraCurLoc, cg_thirdPersonHorzOffset.value, cg.refdef.viewaxis[1], cameraCurLoc );
+		VectorMA( cameraCurLoc, cg_thirdPersonHorzOffset.value, cg.refdef.viewaxis[1], shiftedLoc );
+		CG_Trace( &horzTrace, cameraCurLoc, cameramins, cameramaxs, shiftedLoc,
+			cg.predicted_player_state.clientNum, MASK_CAMERACLIP );
+		VectorCopy( horzTrace.endpos, cameraCurLoc );
 	}
 
 	// ...and of course we should copy the new view location to the proper spot too.

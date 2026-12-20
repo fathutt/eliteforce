@@ -3008,7 +3008,9 @@ static void PM_AirMove( void ) {
 		}
  		if (pVeh->m_ulFlags & VEH_SLIDEBREAKING)
 		{
-			VectorScale(pm->ps->velocity, 0.80f, pm->ps->velocity);
+			// PRF-05: 0.80 per 50 ms tick (20 Hz) -> framerate-independent exponential decay.
+			const float slideDecay = std::exp( -4.46287f * pml.frametime );
+			VectorScale( pm->ps->velocity, slideDecay, pm->ps->velocity );
 		}
 		if (pm->ps->velocity[2]>1000.0f)
 		{

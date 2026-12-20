@@ -1400,7 +1400,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if (!cg.renderingThirdPerson)
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 
 		cgRageFadeTime = 0;
@@ -1414,9 +1414,9 @@ static void CG_Draw2DScreenTints( void )
 			cgRageFadeVal = 0.15f;
 		}
 
+		// PRF-05: linear dt-based fade (~0.8s) instead of quadratic per-frame subtraction.
+		cgRageFadeVal = 0.15f * ( 1.0f - DF3_UsToSecF( cg.time - cgRageFadeTime ) / 0.8f );
 		rageTime = cgRageFadeVal;
-
-		cgRageFadeVal -= DF3_UsToMsF( cg.time - cgRageFadeTime )*0.000005;
 
 		if (rageTime < 0)
 		{
@@ -1455,7 +1455,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if (!cg.renderingThirdPerson && rageTime)
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 		else
 		{
@@ -1465,7 +1465,7 @@ static void CG_Draw2DScreenTints( void )
 				hcolor[0] = 0.2f;
 				hcolor[1] = 0.2f;
 				hcolor[2] = 0.2f;
-				CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+				CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 			}
 			cgRageTime = 0;
 		}
@@ -1497,7 +1497,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if ( !cg.renderingThirdPerson )
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 
 		cgRageRecFadeTime = 0;
@@ -1511,9 +1511,8 @@ static void CG_Draw2DScreenTints( void )
 			cgRageRecFadeVal = 0.15f;
 		}
 
+		cgRageRecFadeVal = 0.15f * ( 1.0f - DF3_UsToSecF( cg.time - cgRageRecFadeTime ) / 0.8f );
 		rageRecTime = cgRageRecFadeVal;
-
-		cgRageRecFadeVal -= DF3_UsToMsF( cg.time - cgRageRecFadeTime )*0.000005;
 
 		if (rageRecTime < 0)
 		{
@@ -1531,7 +1530,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if (!cg.renderingThirdPerson && rageRecTime)
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 		else
 		{
@@ -1566,7 +1565,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if ( !cg.renderingThirdPerson )
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 
 		cgAbsorbFadeTime = 0;
@@ -1580,9 +1579,8 @@ static void CG_Draw2DScreenTints( void )
 			cgAbsorbFadeVal = 0.15f;
 		}
 
+		cgAbsorbFadeVal = 0.15f * ( 1.0f - DF3_UsToSecF( cg.time - cgAbsorbFadeTime ) / 0.8f );
 		absorbTime = cgAbsorbFadeVal;
-
-		cgAbsorbFadeVal -= DF3_UsToMsF( cg.time - cgAbsorbFadeTime )*0.000005;
 
 		if ( absorbTime < 0 )
 		{
@@ -1600,7 +1598,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if ( !cg.renderingThirdPerson && absorbTime )
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 		else
 		{
@@ -1635,7 +1633,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if ( !cg.renderingThirdPerson )
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 
 		cgProtectFadeTime = 0;
@@ -1649,9 +1647,8 @@ static void CG_Draw2DScreenTints( void )
 			cgProtectFadeVal = 0.15f;
 		}
 
+		cgProtectFadeVal = 0.15f * ( 1.0f - DF3_UsToSecF( cg.time - cgProtectFadeTime ) / 0.8f );
 		protectTime = cgProtectFadeVal;
-
-		cgProtectFadeVal -= DF3_UsToMsF( cg.time - cgProtectFadeTime )*0.000005;
 
 		if (protectTime < 0)
 		{
@@ -1669,7 +1666,7 @@ static void CG_Draw2DScreenTints( void )
 
 		if ( !cg.renderingThirdPerson && protectTime )
 		{
-			CG_FillRect( 0, 0, CG_ScreenWidth(), SCREEN_HEIGHT, hcolor  );
+			CG_FillRect( 0, 0, CG_ScreenWidth(), CG_ScreenHeight(), hcolor  );
 		}
 		else
 		{

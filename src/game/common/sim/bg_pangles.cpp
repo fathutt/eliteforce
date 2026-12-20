@@ -1980,46 +1980,22 @@ thirdperson_lean_check:
 			}
 			else if ( (!cg.renderingThirdPerson||cg.zoomMode) && cmd->rightmove != 0 && !cmd->forwardmove && cmd->upmove <= 0 )
 			{//Only lean if holding use button, strafing and not moving forward or back and not jumping
-				int leanofs = 0;
+				static float s_leanAccum = 0.0f;
+				const float dtLean = std::clamp( pml.frametime, 0.0f, 0.1f );
+				s_leanAccum += 80.0f * dtLean;
+				const int leanStep = (int)s_leanAccum;
+				s_leanAccum -= (float)leanStep;
+
+				int leanofs = ps->leanofs;
 				vec3_t	viewangles;
 
 				if ( cmd->rightmove > 0 )
 				{
-					/*
-					if( pm->ps->legsAnim != LEGS_LEAN_RIGHT1)
-					{
-					PM_SetAnim(pm, SETANIM_LEGS, LEGS_LEAN_RIGHT1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
-					}
-					pm->ps->legsAnimTimer = DF3_MsToUs( 500 );//Force it to hold the anim for at least half a sec
-					*/
-
-					if ( ps->leanofs <= 28 )
-					{
-						leanofs = ps->leanofs + 4;
-					}
-					else
-					{
-						leanofs = 32;
-					}
+					leanofs = std::min( ps->leanofs + leanStep, 32 );
 				}
 				else
 				{
-					/*
-					if ( pm->ps->legsAnim != LEGS_LEAN_LEFT1 )
-					{
-					PM_SetAnim(pm, SETANIM_LEGS, LEGS_LEAN_LEFT1, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);
-					}
-					pm->ps->legsAnimTimer = DF3_MsToUs( 500 );//Force it to hold the anim for at least half a sec
-					*/
-
-					if ( ps->leanofs >= -28 )
-					{
-						leanofs = ps->leanofs - 4;
-					}
-					else
-					{
-						leanofs = -32;
-					}
+					leanofs = std::max( ps->leanofs - leanStep, -32 );
 				}
 
 				VectorCopy( ps->origin, start );
@@ -2036,7 +2012,7 @@ thirdperson_lean_check:
 				//end up leaning into solid architecture (sigh)
 				gi.trace( &trace, start, tmins, tmaxs, end, gent->s.number, MASK_PLAYERSOLID, (EG2_Collision)0, 0 );
 
-				ps->leanofs = floor((float)leanofs * trace.fraction);
+				ps->leanofs = (int)floorf((float)leanofs * trace.fraction);
 
 				ps->leanStopDebounceTime = 20;
 			}
@@ -2050,21 +2026,17 @@ thirdperson_lean_check:
 						pm->ps->legsAnimTimer = 0;//Force it to stop the anim
 					}
 
+					static float s_leanReturnAccum = 0.0f;
+					s_leanReturnAccum += 80.0f * std::clamp( pml.frametime, 0.0f, 0.1f );
+					const int retStep = (int)s_leanReturnAccum;
+					s_leanReturnAccum -= (float)retStep;
 					if ( ps->leanofs > 0 )
 					{
-						ps->leanofs-=4;
-						if ( ps->leanofs < 0 )
-						{
-							ps->leanofs = 0;
-						}
+						ps->leanofs = std::max( 0, ps->leanofs - retStep );
 					}
 					else if ( ps->leanofs < 0 )
 					{
-						ps->leanofs+=4;
-						if ( ps->leanofs > 0 )
-						{
-							ps->leanofs = 0;
-						}
+						ps->leanofs = std::min( 0, ps->leanofs + retStep );
 					}
 				}
 
@@ -2072,28 +2044,28 @@ thirdperson_lean_check:
 		}
 		else//BUTTON_USE
 		{
+			static float s_leanReleaseAccum = 0.0f;
+			s_leanReleaseAccum += 80.0f * std::clamp( pml.frametime, 0.0f, 0.1f );
+			const int relStep = (int)s_leanReleaseAccum;
+			s_leanReleaseAccum -= (float)relStep;
 			if ( ps->leanofs > 0 )
 			{
-				ps->leanofs-=4;
-				if ( ps->leanofs < 0 )
-				{
-					ps->leanofs = 0;
-				}
+				ps->leanofs = std::max( 0, ps->leanofs - relStep );
 			}
 			else if ( ps->leanofs < 0 )
 			{
-				ps->leanofs+=4;
-				if ( ps->leanofs > 0 )
-				{
-					ps->leanofs = 0;
-				}
+				ps->leanofs = std::min( 0, ps->leanofs + relStep );
 			}
 		}
 	}
 
 	if ( ps->leanStopDebounceTime )
 	{
-		ps->leanStopDebounceTime -= 1;
+		static float s_leanDebounceAccum = 0.0f;
+		s_leanDebounceAccum += 20.0f * std::clamp( pml.frametime, 0.0f, 0.1f );
+		const int dec = (int)s_leanDebounceAccum;
+		s_leanDebounceAccum -= (float)dec;
+		ps->leanStopDebounceTime = std::max( 0, ps->leanStopDebounceTime - dec );
 		cmd->rightmove = 0;
 		cmd->buttons &= ~BUTTON_USE;
 	}

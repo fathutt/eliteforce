@@ -537,7 +537,7 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 	}
 
 	cg.scrollTextTime = cg.time;
-	cg.printTextY = SCREEN_HEIGHT;
+	cg.printTextY = (int)CG_ScreenHeight();
 	cg.scrollTextLines = 1;
 
 	s = psText;
@@ -612,6 +612,10 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 			bestBreakOutLen = 0;
 			i++;
 			assert( i < (int)ARRAY_LEN( cg.printText ) );
+			if ( i >= (int)ARRAY_LEN( cg.printText ) )
+			{
+				break;
+			}
 			cg.scrollTextLines++;
 		}
 	}
@@ -658,7 +662,7 @@ void CG_DrawScrollText(void)
 			continue;
 		}
 		// or past bottom of screen?
-		else if (y > SCREEN_HEIGHT)
+		else if (y > (int)CG_ScreenHeight())
 		{
 			break;
 		}
@@ -666,7 +670,7 @@ void CG_DrawScrollText(void)
 //		w = cgi_R_Font_StrLenPixels(cg.printText[i], cgs.media.qhFontMedium, 1.0f);
 //		if (w)
 		{
-			x = (SCREEN_WIDTH - giScrollTextPixelWidth) / 2;
+			x = (int)( ( CG_ScreenWidth() - (float)giScrollTextPixelWidth ) * 0.5f );
 			cgi_R_Font_DrawString(x,y, cg.printText[i], textcolor_scroll, cgs.media.qhFontMedium, -1, 1.0f);
 			y += fontHeight;
 		}
@@ -808,9 +812,12 @@ void CG_DrawCenterString( void )
 
 		w = cgi_R_Font_StrLenPixels(linebuffer, cgs.media.qhFontMedium, 1.0f);
 
-		x = ( SCREEN_WIDTH - w ) / 2;
+		x = ( (int)CG_ScreenWidth() - w ) / 2;
 
-		cgi_R_Font_DrawString(x,y,linebuffer, textcolor_center, cgs.media.qhFontMedium, -1, 1.0f);
+		vec4_t drawColor;
+		VectorCopy4( textcolor_center, drawColor );
+		drawColor[3] *= color[3];
+		cgi_R_Font_DrawString(x,y,linebuffer, drawColor, cgs.media.qhFontMedium, -1, 1.0f);
 
 		y += fontHeight;
 

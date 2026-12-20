@@ -1961,6 +1961,9 @@ static qboolean CG_PlayerLegsYawFromMovement( centity_t *cent, const vec3_t velo
 		//scale up the turning speed
 		turnRate /= cg_timescale.value;
 	}
+	// PRF-05: scale turnRate by frame delta (20 Hz reference tick = 50 ms)
+	const float dtScale = std::clamp( DF3_UsToMsF( cg.frametime ) / 50.0f, 0.05f, 4.0f );
+	turnRate *= dtScale;
 	//lerp the legs angle to the new angle
 	angleDiff = AngleDelta( cent->pe.legs.yawAngle, (*yaw+addAngle) );
 	newAddAngle = angleDiff*CG_SmoothFactor( cg_smoothLookTime.value )*-1;
@@ -2038,22 +2041,22 @@ static void CG_ATSTLegsYaw( centity_t *cent, vec3_t trailingLegsAngles )
 		else
 		{//moving
 			legAngleDiff = AngleSubtract( ATSTLegsYaw, cent->pe.legs.yawAngle );
-			//FIXME: framerate dependant!!!
+			const float maxStep = 5.0f * std::clamp( DF3_UsToMsF( cg.frametime ) / 50.0f, 0.05f, 4.0f );
 			if ( legAngleDiff > 50 )
 			{
 				legAngleDiff -= 50;
 			}
-			else if ( legAngleDiff > 5 )
+			else if ( legAngleDiff > maxStep )
 			{
-				legAngleDiff = 5;
+				legAngleDiff = maxStep;
 			}
 			else if ( legAngleDiff < -50 )
 			{
 				legAngleDiff += 50;
 			}
-			else if ( legAngleDiff < -5 )
+			else if ( legAngleDiff < -maxStep )
 			{
-				legAngleDiff = -5;
+				legAngleDiff = -maxStep;
 			}
 			legAngleDiff *= CG_SmoothFactor( cg_smoothLookTime.value );
 			VectorSet( trailingLegsAngles, 0, AngleNormalize180(cent->pe.legs.yawAngle + legAngleDiff), 0 );
@@ -4597,8 +4600,13 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		ent->customShader = 0;
 		cgi_R_AddRefEntityToScene( ent );
 
-		if ( cg.time - gent->fx_time < DF3_MsToUs( 1000 ) && (cg_timescale.value * cg_timescale.value * Q_flrand(0.0f, 1.0f)) > 0.05f )
+		static int64_t s_disruptSmokeTime[MAX_GENTITIES];
+		const int disruptIdx = gent->s.number;
+		const bool disruptReady = ( disruptIdx >= 0 && disruptIdx < MAX_GENTITIES )
+			&& ( cg.time < s_disruptSmokeTime[disruptIdx] || cg.time - s_disruptSmokeTime[disruptIdx] >= DF3_MsToUs( 50 ) );
+		if ( disruptReady && cg.time - gent->fx_time < DF3_MsToUs( 1000 ) && (cg_timescale.value * cg_timescale.value * Q_flrand(0.0f, 1.0f)) > 0.05f )
 		{
+			s_disruptSmokeTime[disruptIdx] = cg.time;
 			vec3_t fxOrg;
 			mdxaBone_t	boltMatrix;
 
@@ -4698,7 +4706,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 
 			if ( dif < DF3_MsToUs( 500 ) )
 			{
-				brightness = floor((DF3_UsToMsF( dif ) - 500.0f) / 500.0f * 255.0f );
+				brightness = std::clamp( (int)floorf( ( DF3_UsToMsF( dif ) / 500.0f ) * 255.0f ), 0, 255 );
 			}
 
 			ent->renderfx |= RF_RGB_TINT;
@@ -4716,8 +4724,15 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 
 			cgi_R_AddRefEntityToScene( ent );
 
-			if ( Q_flrand(0.0f, 1.0f) > 0.9f )
+			static int64_t s_shockCrackleTime[MAX_GENTITIES];
+			const int shockIdx = gent->s.number;
+			if ( shockIdx >= 0 && shockIdx < MAX_GENTITIES
+				&& ( cg.time < s_shockCrackleTime[shockIdx] || cg.time - s_shockCrackleTime[shockIdx] >= DF3_MsToUs( 120 ) )
+				&& Q_flrand( 0.0f, 1.0f ) > 0.5f )
+			{
+				s_shockCrackleTime[shockIdx] = cg.time;
 				cgi_S_StartSound ( ent->origin, gent->s.number, CHAN_AUTO, cgi_S_RegisterSound( "sound/effects/energy_crackle.wav" ) );
+			}
 		}
 	}
 
@@ -4729,33 +4744,39 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		|| cent->gent->client->ps.legsAnim == BOTH_FORCELONGLEAP_ATTACK )//or force long jump attack
 		&& (gent->s.number || cg.renderingThirdPerson) ) // looks dumb doing this with first peron mode on
 	{
-		//FIXME: debounce this
-		localEntity_t	*ex;
-
-		ex = CG_AllocLocalEntity();
-		ex->leType = LE_FADE_MODEL;
-		memcpy( &ex->refEntity, ent, sizeof( refEntity_t ));
-
-		ex->refEntity.renderfx |= (RF_ALPHA_FADE | RF_NOSHADOW | RF_G2MINLOD ) ;
-		//ex->refEntity.renderfx |= RF_ALPHA_FADE;
-		ex->startTime = cg.time;
-		ex->endTime = ex->startTime + DF3_MsToUs( 75 );
-		VectorCopy( ex->refEntity.origin, ex->pos.trBase );
-		VectorClear( ex->pos.trDelta );
-
-		if ( gent->client->renderInfo.customRGBA[0]
-			|| gent->client->renderInfo.customRGBA[1]
-			|| gent->client->renderInfo.customRGBA[2] )
+		// PRF-05: debounce Force Speed trail allocation (~30 Hz) so 120-240 FPS doesn't exhaust 512 localEntity slots.
+		static int64_t s_speedTrailTime[MAX_GENTITIES];
+		const int trailIdx = gent->s.number;
+		if ( trailIdx >= 0 && trailIdx < MAX_GENTITIES
+			&& ( cg.time < s_speedTrailTime[trailIdx] || cg.time - s_speedTrailTime[trailIdx] >= DF3_MsToUs( 33 ) ) )
 		{
-			ex->color[0] = gent->client->renderInfo.customRGBA[0];
-			ex->color[1] = gent->client->renderInfo.customRGBA[1];
-			ex->color[2] = gent->client->renderInfo.customRGBA[2];
+			s_speedTrailTime[trailIdx] = cg.time;
+			localEntity_t	*ex;
+
+			ex = CG_AllocLocalEntity();
+			ex->leType = LE_FADE_MODEL;
+			memcpy( &ex->refEntity, ent, sizeof( refEntity_t ));
+
+			ex->refEntity.renderfx |= (RF_ALPHA_FADE | RF_NOSHADOW | RF_G2MINLOD ) ;
+			ex->startTime = cg.time;
+			ex->endTime = ex->startTime + DF3_MsToUs( 75 );
+			VectorCopy( ex->refEntity.origin, ex->pos.trBase );
+			VectorClear( ex->pos.trDelta );
+
+			if ( gent->client->renderInfo.customRGBA[0]
+				|| gent->client->renderInfo.customRGBA[1]
+				|| gent->client->renderInfo.customRGBA[2] )
+			{
+				ex->color[0] = gent->client->renderInfo.customRGBA[0];
+				ex->color[1] = gent->client->renderInfo.customRGBA[1];
+				ex->color[2] = gent->client->renderInfo.customRGBA[2];
+			}
+			else
+			{
+				ex->color[0] = ex->color[1] = ex->color[2] = 255.0f;
+			}
+			ex->color[3] = 50.0f;
 		}
-		else
-		{
-			ex->color[0] = ex->color[1] = ex->color[2] = 255.0f;
-		}
-		ex->color[3] = 50.0f;
 	}
 
 	// Personal Shields
@@ -6473,8 +6494,12 @@ Ghoul2 Insert End
 						{
 						}
 						*/
-						if ( !Q_irand( 0, 10 ) )
-						{//FIXME: don't do this this way.... :)
+						static int64_t s_saberBoilTime[MAX_GENTITIES];
+						const int boilIdx = cent->currentState.number;
+						if ( boilIdx >= 0 && boilIdx < MAX_GENTITIES
+							&& ( cg.time < s_saberBoilTime[boilIdx] || cg.time - s_saberBoilTime[boilIdx] >= DF3_MsToUs( 90 ) ) )
+						{
+							s_saberBoilTime[boilIdx] = cg.time;
 							vec3_t	spot;
 							VectorCopy( trace.endpos, spot );
 							spot[2] += 4;
@@ -6496,10 +6521,15 @@ Ghoul2 Insert End
 						if ( ( !WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS) )
 							|| ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2) ) )
 						{
+							static int64_t s_saberSparkTime[MAX_GENTITIES];
+							const int sparkIdx = cent->currentState.number;
 							if ( !(trace.surfaceFlags & SURF_NOIMPACT) // never spark on sky
 								&& (trace.entityNum == ENTITYNUM_WORLD || cg_entities[trace.entityNum].currentState.solid == SOLID_BMODEL)
+								&& sparkIdx >= 0 && sparkIdx < MAX_GENTITIES
+								&& ( cg.time < s_saberSparkTime[sparkIdx] || cg.time - s_saberSparkTime[sparkIdx] >= DF3_MsToUs( 50 ) )
 								&& Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
 							{
+								s_saberSparkTime[sparkIdx] = cg.time;
 								//was "sparks/spark"
 								theFxScheduler.PlayEffect( DF3_SABER_SPARK_FX, trace.endpos, trace.plane.normal );
 							}
@@ -7772,31 +7802,38 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 
 			if ( cent->gent->client->ps.forcePowersActive&(1<<FP_LIGHTNING) )
 			{//doing the electrocuting
-				//FIXME: if the target is absorbing or blocking lightning w/saber, draw a beam from my hand to his (hand?chest?saber?)
-				vec3_t tAng, fxDir;
-				VectorCopy( cent->lerpAngles, tAng );
-				if ( cent->gent->client->ps.forcePowerLevel[FP_LIGHTNING] > FORCE_LEVEL_2 )
-				{//arc
-					vec3_t	fxAxis[3];
-					AnglesToAxis( tAng, fxAxis );
-					theFxScheduler.PlayEffect( cgs.effects.forceLightningWide, cent->gent->client->renderInfo.handLPoint, fxAxis );
-					if ( cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING
-						|| cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START
-						|| cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
-						|| cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE )
-					{//jackin' 'em up, Palpatine-style
-						theFxScheduler.PlayEffect( cgs.effects.forceLightningWide, cent->gent->client->renderInfo.handRPoint, fxAxis );
+				static int64_t s_lightningFxTime[MAX_GENTITIES];
+				const int lIdx = cent->currentState.number;
+				if ( lIdx >= 0 && lIdx < MAX_GENTITIES
+					&& ( cg.time < s_lightningFxTime[lIdx] || cg.time - s_lightningFxTime[lIdx] >= DF3_MsToUs( 33 ) ) )
+				{
+					s_lightningFxTime[lIdx] = cg.time;
+					vec3_t tAng, fxDir;
+					VectorCopy( cent->lerpAngles, tAng );
+					if ( cent->gent->client->ps.forcePowerLevel[FP_LIGHTNING] > FORCE_LEVEL_2 )
+					{//arc
+						vec3_t	fxAxis[3];
+						AnglesToAxis( tAng, fxAxis );
+						theFxScheduler.PlayEffect( cgs.effects.forceLightningWide, cent->gent->client->renderInfo.handLPoint, fxAxis );
+						if ( cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING
+							|| cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_START
+							|| cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_HOLD
+							|| cent->gent->client->ps.torsoAnim == BOTH_FORCE_2HANDEDLIGHTNING_RELEASE )
+						{//jackin' 'em up, Palpatine-style
+							theFxScheduler.PlayEffect( cgs.effects.forceLightningWide, cent->gent->client->renderInfo.handRPoint, fxAxis );
+						}
 					}
-				}
-				else
-				{//line
-					AngleVectors( tAng, fxDir, nullptr, nullptr );
-					theFxScheduler.PlayEffect( cgs.effects.forceLightning, cent->gent->client->renderInfo.handLPoint, fxDir );
+					else
+					{//line
+						AngleVectors( tAng, fxDir, nullptr, nullptr );
+						theFxScheduler.PlayEffect( cgs.effects.forceLightning, cent->gent->client->renderInfo.handLPoint, fxDir );
+					}
 				}
 			}
 
 			if ( (cent->gent->client->ps.eFlags&EF_POWERING_ROSH) )
 			{
+				const CFxOneFrame oneFrame;
 				vec3_t tAng, fxDir;
 				VectorCopy( cent->lerpAngles, tAng );
 				AngleVectors( tAng, fxDir, nullptr, nullptr );
@@ -7806,24 +7843,32 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 			if ( cent->gent->client->ps.forcePowersActive&(1<<FP_DRAIN)
 				&& cent->gent->client->ps.forceDrainEntityNum >= ENTITYNUM_WORLD )
 			{//doing the draining and not on a single person
-				vec3_t tAng, fxDir;
-				VectorCopy( cent->lerpAngles, tAng );
-				if ( cent->gent->client->ps.forcePowerLevel[FP_DRAIN] > FORCE_LEVEL_2 )
-				{//arc
-					vec3_t	fxAxis[3];
-					AnglesToAxis( tAng, fxAxis );
-					theFxScheduler.PlayEffect( cgs.effects.forceDrainWide, cent->gent->client->renderInfo.handLPoint, fxAxis );
-				}
-				else
-				{//line
-					AngleVectors( tAng, fxDir, nullptr, nullptr );
-					theFxScheduler.PlayEffect( cgs.effects.forceDrain, cent->gent->client->renderInfo.handLPoint, fxDir );
+				static int64_t s_drainFxTime[MAX_GENTITIES];
+				const int dIdx = cent->currentState.number;
+				if ( dIdx >= 0 && dIdx < MAX_GENTITIES
+					&& ( cg.time < s_drainFxTime[dIdx] || cg.time - s_drainFxTime[dIdx] >= DF3_MsToUs( 33 ) ) )
+				{
+					s_drainFxTime[dIdx] = cg.time;
+					vec3_t tAng, fxDir;
+					VectorCopy( cent->lerpAngles, tAng );
+					if ( cent->gent->client->ps.forcePowerLevel[FP_DRAIN] > FORCE_LEVEL_2 )
+					{//arc
+						vec3_t	fxAxis[3];
+						AnglesToAxis( tAng, fxAxis );
+						theFxScheduler.PlayEffect( cgs.effects.forceDrainWide, cent->gent->client->renderInfo.handLPoint, fxAxis );
+					}
+					else
+					{//line
+						AngleVectors( tAng, fxDir, nullptr, nullptr );
+						theFxScheduler.PlayEffect( cgs.effects.forceDrain, cent->gent->client->renderInfo.handLPoint, fxDir );
+					}
 				}
 			}
 			//spotlight?
 			if ( (cent->currentState.eFlags&EF_SPOTLIGHT) )
 			{//FIXME: player's view should glare/flare if look at this... maybe build into the effect?
 				// hack for the spotlight
+				const CFxOneFrame oneFrame;
 				vec3_t	org, eyeFwd;
 
 				AngleVectors( cent->gent->client->renderInfo.eyeAngles, eyeFwd, nullptr, nullptr );

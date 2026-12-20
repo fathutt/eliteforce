@@ -19,6 +19,9 @@ df3::physics::PhysicsWorld g_sharedPhysicsWorld;
 std::string g_physicsMapStem;
 bool g_physicsCollisionLoaded = false;
 float g_physicsLastGravity = 800.0f;
+float g_physicsAccum = 0.0f;
+constexpr float kPhysicsFixedDt = 1.0f / 60.0f;
+constexpr int kPhysicsMaxSubSteps = 4;
 
 std::string ExtractMapStem( const char *mapname ) {
 	if ( !mapname || !mapname[0] ) {
@@ -68,6 +71,7 @@ void DF3_Physics_SetMap( const char *mapname, bool forceReload ) {
 	g_physicsMapStem = stem;
 	g_physicsCollisionLoaded = false;
 	g_physicsLastGravity = 800.0f;
+	g_physicsAccum = 0.0f;
 	if ( g_sharedPhysicsWorld.IsInitialized() ) {
 		g_sharedPhysicsWorld.ClearStaticBodies();
 		g_sharedPhysicsWorld.SetGravity( 0.0f, 0.0f, df3::physics::kDefaultGravityUnits );
@@ -122,10 +126,21 @@ bool DF3_Physics_Step( float dtSeconds ) {
 		}
 	}
 	if ( g_sharedPhysicsWorld.GetStats().activeDynamicBodies == 0 ) {
+		g_physicsAccum = 0.0f;
 		return false;
 	}
-	g_sharedPhysicsWorld.Step( std::min( dtSeconds, 0.05f ) );
-	return true;
+	// PRF-05: fixed-timestep 60 Hz accumulator for deterministic physics across 30/60/144/240 FPS.
+	g_physicsAccum += std::min( dtSeconds, 0.05f );
+	int steps = 0;
+	while ( g_physicsAccum >= kPhysicsFixedDt && steps < kPhysicsMaxSubSteps ) {
+		g_sharedPhysicsWorld.Step( kPhysicsFixedDt );
+		g_physicsAccum -= kPhysicsFixedDt;
+		++steps;
+	}
+	if ( steps == kPhysicsMaxSubSteps && g_physicsAccum > kPhysicsFixedDt ) {
+		g_physicsAccum = 0.0f;
+	}
+	return steps > 0;
 }
 
 bool DF3_Physics_ShouldServerStep( void ) {
@@ -142,4 +157,5 @@ void DF3_Physics_Shutdown( void ) {
 	g_sharedPhysicsWorld.Shutdown();
 	g_physicsMapStem.clear();
 	g_physicsCollisionLoaded = false;
+	g_physicsAccum = 0.0f;
 }

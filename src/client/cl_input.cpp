@@ -526,11 +526,23 @@ void CL_MouseMove( usercmd_t *cmd ) {
 	const float	speed = static_cast<float>(frame_usec) * 0.001f;
 	const float pitch = m_pitch->value;
 
-	// allow mouse smoothing
+	// allow mouse smoothing (PRF-05: dt-independent exponential accumulator preserving 100% total delta)
+	static float s_mouseFilterX = 0.0f;
+	static float s_mouseFilterY = 0.0f;
 	if ( m_filter->integer ) {
-		mx = ( cl.mouseDx[0] + cl.mouseDx[1] ) * 0.5;
-		my = ( cl.mouseDy[0] + cl.mouseDy[1] ) * 0.5;
+		const float dtSec = std::clamp( DF3_UsToSecF( frame_usec ), 0.0005f, 0.2f );
+		const float alpha = 1.0f - std::exp( -dtSec / 0.008f );
+		s_mouseFilterX += (float)cl.mouseDx[cl.mouseIndex];
+		s_mouseFilterY += (float)cl.mouseDy[cl.mouseIndex];
+		mx = s_mouseFilterX * alpha;
+		my = s_mouseFilterY * alpha;
+		s_mouseFilterX -= mx;
+		s_mouseFilterY -= my;
+		if ( std::fabs( s_mouseFilterX ) < 1e-4f ) s_mouseFilterX = 0.0f;
+		if ( std::fabs( s_mouseFilterY ) < 1e-4f ) s_mouseFilterY = 0.0f;
 	} else {
+		s_mouseFilterX = 0.0f;
+		s_mouseFilterY = 0.0f;
 		mx = cl.mouseDx[cl.mouseIndex];
 		my = cl.mouseDy[cl.mouseIndex];
 	}
@@ -695,10 +707,10 @@ usercmd_t CL_CreateCmd( void ) {
 	// draw debug graphs of turning for mouse testing
 	if ( cl_debugMove->integer ) {
 		if ( cl_debugMove->integer == 1 ) {
-			SCR_DebugGraph( abs(cl.viewangles[YAW] - oldAngles[YAW]), 0 );
+			SCR_DebugGraph( std::fabs( cl.viewangles[YAW] - oldAngles[YAW] ), 0 );
 		}
 		if ( cl_debugMove->integer == 2 ) {
-			SCR_DebugGraph( abs(cl.viewangles[PITCH] - oldAngles[PITCH]), 0 );
+			SCR_DebugGraph( std::fabs( cl.viewangles[PITCH] - oldAngles[PITCH] ), 0 );
 		}
 	}
 
@@ -839,6 +851,10 @@ void CL_SendCmd( void ) {
 
 	// don't send a packet if the last packet was sent too recently
 	if ( !CL_ReadyToSendPacket() ) {
+		if ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() ) {
+			// Discard stale usercmds created while a cinematic plays so we don't burst them on exit.
+			clc.lastSentCmdNum = cl.cmdNumber;
+		}
 		return;
 	}
 

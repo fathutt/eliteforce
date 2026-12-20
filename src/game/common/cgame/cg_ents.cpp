@@ -842,13 +842,17 @@ Ghoul2 Insert End
 					prim->mOrigin2Y.SetRange( cent->gent->pos4[1], cent->gent->pos4[1] );
 					prim->mOrigin2Z.SetRange( cent->gent->pos4[2], cent->gent->pos4[2] );
 
-					// play the modified effect
+					// play the modified effect (one frame only so high FPS doesn't stack beams)
+					const CFxOneFrame oneFrame;
 					theFxScheduler.PlayEffect( handle, beamOrg, ent.axis[0] );
 				}
 			}
 		}
 
-		theFxScheduler.PlayEffect( "tripmine/laserimpactglow", cent->gent->pos4, ent.axis[0] );
+		{
+			const CFxOneFrame oneFrame;
+			theFxScheduler.PlayEffect( "tripmine/laserimpactglow", cent->gent->pos4, ent.axis[0] );
+		}
 	}
 
 
@@ -858,6 +862,7 @@ Ghoul2 Insert End
 		vec3_t	beamOrg;
 
 		VectorMA( ent.origin, 6.6f, ent.axis[0], beamOrg );// forward
+		const CFxOneFrame oneFrame;
 		theFxScheduler.PlayEffect( "tripmine/glowbit", beamOrg, ent.axis[0] );
 	}
 
@@ -870,7 +875,10 @@ Ghoul2 Insert End
 
 		CG_GetTagWorldPosition( &ent, "tag_flash", org, axis );
 
-		theFxScheduler.PlayEffect( "env/light_cone", org, axis[0] );
+		{
+			const CFxOneFrame oneFrame;
+			theFxScheduler.PlayEffect( "env/light_cone", org, axis[0] );
+		}
 
 		VectorMA( cent->lerpOrigin, cent->gent->radius - 5, dir, org ); // stay a bit back from the impact point...this may not be enough?
 

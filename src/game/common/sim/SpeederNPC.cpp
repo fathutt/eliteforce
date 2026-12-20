@@ -452,15 +452,19 @@ void ProcessOrientCommands( Vehicle_t *pVeh )
 		(pVeh->m_ulFlags & VEH_STRAFERAM)			// No Angles Control While Strafe Ramming
 		)
 	{
+		// PRF-05: STRAFERAM_DURATION=8 was tuned for 20 Hz ticks (m_fTimeModifier=1 at 60 Hz).
+		const float step20Hz = std::clamp( pVeh->m_fTimeModifier * ( 20.0f / 60.0f ), 0.01f, 2.0f );
 		if (pVeh->m_fStrafeTime>0)
 		{
-			pVeh->m_fStrafeTime -= 1;
-			pVeh->m_vOrientation[ROLL] += (pVeh->m_fStrafeTime < ( STRAFERAM_DURATION/2 ))?(-STRAFERAM_ANGLE):( STRAFERAM_ANGLE);
+			const float delta = std::min( (float)pVeh->m_fStrafeTime, step20Hz );
+			pVeh->m_fStrafeTime -= delta;
+			pVeh->m_vOrientation[ROLL] += ((pVeh->m_fStrafeTime < ( STRAFERAM_DURATION/2 ))?(-STRAFERAM_ANGLE):( STRAFERAM_ANGLE)) * delta;
 		}
 		else if (pVeh->m_fStrafeTime<0)
 		{
-			pVeh->m_fStrafeTime += 1;
-			pVeh->m_vOrientation[ROLL] += (pVeh->m_fStrafeTime > ( -STRAFERAM_DURATION/2 ))?( STRAFERAM_ANGLE):(-STRAFERAM_ANGLE);
+			const float delta = std::min( (float)-pVeh->m_fStrafeTime, step20Hz );
+			pVeh->m_fStrafeTime += delta;
+			pVeh->m_vOrientation[ROLL] += ((pVeh->m_fStrafeTime > ( -STRAFERAM_DURATION/2 ))?( STRAFERAM_ANGLE):(-STRAFERAM_ANGLE)) * delta;
 		}
 	}
 	else

@@ -615,7 +615,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 				{
 					VectorMA( parentPS->velocity, strafeSpeed*pVeh->m_fTimeModifier, vRight, parentPS->velocity );
 				}
-				pVeh->m_fStrafeTime -= DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
+				pVeh->m_fStrafeTime -= DF3_MsFToUs( ( 1000.0f / 60.0f ) * pVeh->m_fTimeModifier );
 			}
 		}
 		else
@@ -631,7 +631,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 				{
 					VectorMA( parentPS->velocity, -strafeSpeed*pVeh->m_fTimeModifier, vRight, parentPS->velocity );
 				}
-				pVeh->m_fStrafeTime += DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
+				pVeh->m_fStrafeTime += DF3_MsFToUs( ( 1000.0f / 60.0f ) * pVeh->m_fTimeModifier );
 			}
 		}
 		//strafing takes away from forward speed?  If so, strafePerc above should use speedMax
@@ -641,7 +641,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	{
 		if ( pVeh->m_fStrafeTime > 0 )
 		{
-			pVeh->m_fStrafeTime -= DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
+			pVeh->m_fStrafeTime -= DF3_MsFToUs( ( 1000.0f / 60.0f ) * pVeh->m_fTimeModifier );
 			if ( pVeh->m_fStrafeTime < 0 )
 			{
 				pVeh->m_fStrafeTime = 0;
@@ -649,7 +649,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		}
 		else if ( pVeh->m_fStrafeTime < 0 )
 		{
-			pVeh->m_fStrafeTime += DF3_MsFToUs( 50.0f * pVeh->m_fTimeModifier );
+			pVeh->m_fStrafeTime += DF3_MsFToUs( ( 1000.0f / 60.0f ) * pVeh->m_fTimeModifier );
 			if ( pVeh->m_fStrafeTime > 0 )
 			{
 				pVeh->m_fStrafeTime = 0;
@@ -669,7 +669,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	}
 
 #ifdef QAGAME//FIXME: get working in GAME and CGAME
-	if ((pVeh->m_vOrientation[PITCH]*0.1f) > 10.0f)
+	if ( pVeh->m_vOrientation[PITCH] > 10.0f )
 	{ //pitched downward, increase speed more and more based on our tilt
 		if ( FighterIsInSpace( (gentity_t *)parent ) )
 		{//in space, do nothing with speed base on pitch...
@@ -677,12 +677,8 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		else
 		{
 			//really should only do this when on a planet
-			float mult = pVeh->m_vOrientation[PITCH]*0.1f;
-			if (mult < 1.0f)
-			{
-				mult = 1.0f;
-			}
-			parentPS->speed = PredictedAngularDecrement(mult, pVeh->m_fTimeModifier*10.0f, parentPS->speed);
+			const float diveAccel = ( pVeh->m_vOrientation[PITCH] - 10.0f ) * 0.25f * pVeh->m_fTimeModifier;
+			parentPS->speed = std::min( parentPS->speed + diveAccel, speedMax );
 		}
 	}
 

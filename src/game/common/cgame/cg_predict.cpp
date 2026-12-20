@@ -457,10 +457,12 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 		!onPlat
 		)
 	{
-		// 0 = no smoothing, 1 = no movement
+		// 0 = no smoothing, 1 = no movement (normalized to 20 Hz reference tick)
+		const float dtMs = std::max( DF3_UsToMsF( cg.frametime ), 0.0f );
+		const float smoothWeight = powf( cg_smoothPlayerPos.value, dtMs / 50.0f );
 		for (i=0;i<3;i++)
 		{
-			out->origin[i]=cg_smoothPlayerPos.value*(oldOrg[i]-out->origin[i])+out->origin[i];
+			out->origin[i]=smoothWeight*(oldOrg[i]-out->origin[i])+out->origin[i];
 		}
 	}
 	else if (onPlat&&cg_smoothPlayerPlat.value>0.0f&&cg_smoothPlayerPlat.value<1.0f)
@@ -503,10 +505,12 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 			cg_smoothPlayerPlat.value<1.0f
 			)
 		{
-			// 0 = no smoothing, 1 = no movement
+			// 0 = no smoothing, 1 = no movement (normalized to 20 Hz reference tick)
+			const float dtMs = std::max( DF3_UsToMsF( cg.frametime ), 0.0f );
+			const float smoothWeight = powf( cg_smoothPlayerPlat.value, dtMs / 50.0f );
 			for (i=0;i<3;i++)
 			{
-				out->origin[i]=cg_smoothPlayerPlat.value*(oldOrg[i]-out->origin[i])+out->origin[i];
+				out->origin[i]=smoothWeight*(oldOrg[i]-out->origin[i])+out->origin[i];
 			}
 		}
 //		}

@@ -222,8 +222,15 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 
 	SDL_SetWindowSize( screen, width, height );
 
-	glConfig->vidWidth = width;
-	glConfig->vidHeight = height;
+	int pxWidth = width;
+	int pxHeight = height;
+	if ( SDL_GetWindowSizeInPixels( screen, &pxWidth, &pxHeight ) && pxWidth > 0 && pxHeight > 0 ) {
+		glConfig->vidWidth = pxWidth;
+		glConfig->vidHeight = pxHeight;
+	} else {
+		glConfig->vidWidth = width;
+		glConfig->vidHeight = height;
+	}
 
 	return qtrue;
 }

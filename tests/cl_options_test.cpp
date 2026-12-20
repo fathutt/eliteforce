@@ -184,10 +184,12 @@ int main() {
 	const uiOption_t *optSkill = FindOpt( "g_spskill" );
 	const uiOption_t *optSaber = FindOpt( "g_saber_color" );
 	const uiOption_t *optCube = FindOpt( "r_cubeMapping" );
-	const uiOption_t *optSubdiv = FindOpt( "r_subdivisions" );
+	const uiOption_t *optFovEarly = FindOpt( "cg_fov" );
 
 	CHECK( optMode && optFull && optGamma && optVol && optMusic && optVoice );
-	CHECK( optSens && optSub && optSkill && optSaber && optCube && optSubdiv );
+	CHECK( optSens && optSub && optSkill && optSaber && optCube && optFovEarly );
+	CHECK( FindOpt( "r_subdivisions" ) == nullptr );
+	CHECK( FindOpt( "r_nocurves" ) == nullptr );
 	CHECK( FindOpt( "m_pitch" ) == nullptr );
 
 	CHECK( UI_OptionControl( optMode ) == UI_CONTROL_LIST );
@@ -227,9 +229,9 @@ int main() {
 	UI_OptionClearRestart();
 	CHECK( UI_OptionNeedsRestart() == qfalse );
 
-	SetFakeCvar( "r_subdivisions", "4", CVAR_ARCHIVE );
-	CHECK( optSubdiv->latched == qfalse );
-	CHECK( UI_OptionStep( optSubdiv, 1 ) == qtrue );
+	SetFakeCvar( "cg_fov", "80", CVAR_ARCHIVE );
+	CHECK( optFovEarly->latched == qfalse );
+	CHECK( UI_OptionStep( optFovEarly, 1 ) == qtrue );
 	CHECK( UI_OptionNeedsRestart() == qfalse );
 
 	SetFakeCvar( "r_fullscreen", "0", CVAR_ARCHIVE );

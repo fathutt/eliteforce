@@ -194,7 +194,7 @@ public:
 
 	Vec3		mCurrentVelocity{};
 	Vec3		mTargetVelocity{};
-	int			mTargetVelocityTimeRemaining;
+	float		mTargetVelocityTimeRemaining;
 
 
 public:
@@ -222,36 +222,40 @@ public:
 
 		mCurrentVelocity			= Vec3{ 0.0f, 0.0f, 0.0f };
 		mTargetVelocity				= Vec3{ 0.0f, 0.0f, 0.0f };
-		mTargetVelocityTimeRemaining = 0;
+		mTargetVelocityTimeRemaining = 0.0f;
 	}
 
 	////////////////////////////////////////////////////////////////////////////////////
-	// Update - Changes wind when current target velocity expires
+	// Update - Changes wind when current target velocity expires (PRF-05: dt-scaled to 30 Hz ref)
 	////////////////////////////////////////////////////////////////////////////////////
-	void		Update()
+	void		Update( float dtSeconds )
 	{
-		if (mTargetVelocityTimeRemaining==0)
+		if (mTargetVelocityTimeRemaining == 0.0f)
 		{
+			int picked = 0;
 			if (FloatRand()<mChanceOfDeadTime)
 			{
-				mRDeadTime.Pick(mTargetVelocityTimeRemaining);
+				mRDeadTime.Pick(picked);
 				mTargetVelocity = Vec3{ 0.0f, 0.0f, 0.0f };
 			}
 			else
 			{
-				mRDuration.Pick(mTargetVelocityTimeRemaining);
+				mRDuration.Pick(picked);
 				mRVelocity.Pick(mTargetVelocity);
 			}
+			mTargetVelocityTimeRemaining = (float)picked;
 		}
-		else if (mTargetVelocityTimeRemaining!=-1)
+		else if (mTargetVelocityTimeRemaining != -1.0f)
 		{
-			mTargetVelocityTimeRemaining--;
+			const float step30Hz = std::clamp( dtSeconds * 30.0f, 0.0f, 4.0f );
+			mTargetVelocityTimeRemaining = std::max( 0.0f, mTargetVelocityTimeRemaining - step30Hz );
 
 			Vec3	DeltaVelocity = mTargetVelocity - mCurrentVelocity;
 			float	DeltaVelocityLen = VectorNormalize(DeltaVelocity.data());
-			if (DeltaVelocityLen > mMaxDeltaVelocityPerUpdate)
+			const float maxDelta = mMaxDeltaVelocityPerUpdate * step30Hz;
+			if (DeltaVelocityLen > maxDelta)
 			{
-				DeltaVelocityLen = mMaxDeltaVelocityPerUpdate;
+				DeltaVelocityLen = maxDelta;
 			}
 			DeltaVelocity *= (DeltaVelocityLen);
 			mCurrentVelocity += DeltaVelocity;
@@ -713,7 +717,7 @@ void RB_RenderWorldEffects(void)
 		mGlobalWindVelocity = Vec3{ 0.0f, 0.0f, 0.0f };
 		for (auto &wz : mWindZones)
 		{
-			wz.Update();
+			wz.Update( mSecondsElapsed );
 			if (wz.mGlobal)
 			{
 				mGlobalWindVelocity += wz.mCurrentVelocity;

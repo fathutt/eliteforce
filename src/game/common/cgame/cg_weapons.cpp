@@ -1273,11 +1273,11 @@ void CG_AddViewWeapon( playerState_t *ps )
 		else if ( val > 1.0f )
 		{
 			val = 1.0f;
-			CGCam_Shake( 0.1f, DF3_MsToUs( 100 ) );
+			CGCam_SustainShake( 0.1f, DF3_MsToUs( 100 ) );
 		}
 		else
 		{
-			CGCam_Shake( val * val * 0.3f, DF3_MsToUs( 100 ) );
+			CGCam_SustainShake( val * val * 0.3f, DF3_MsToUs( 100 ) );
 		}
 
 		val += Q_flrand(0.0f, 1.0f) * 0.5f;
@@ -1622,12 +1622,13 @@ void CG_NextWeapon_f( void ) {
 		return;
 	}
 
-	if ( cg.snap->ps.viewEntity )
+	const int viewEnt = cg.snap->ps.viewEntity;
+	if ( viewEnt > 0 && viewEnt < MAX_GENTITIES )
 	{
 		// yeah, probably need a better check here
-		if ( g_entities[cg.snap->ps.viewEntity].client && ( g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_R5D2
-				|| g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_R2D2
-				|| g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_MOUSE ))
+		if ( g_entities[viewEnt].client && ( g_entities[viewEnt].client->NPC_class == CLASS_R5D2
+				|| g_entities[viewEnt].client->NPC_class == CLASS_R2D2
+				|| g_entities[viewEnt].client->NPC_class == CLASS_MOUSE ))
 		{
 			return;
 		}
@@ -1636,7 +1637,7 @@ void CG_NextWeapon_f( void ) {
 	original = cg.weaponSelect;
 
 	int firstWeapon = FIRST_WEAPON;
-	if (G_IsRidingVehicle(&g_entities[cg.snap->ps.viewEntity]))
+	if ( viewEnt >= 0 && viewEnt < MAX_GENTITIES && G_IsRidingVehicle( &g_entities[viewEnt] ) )
 	{
 		firstWeapon = 0;	// include WP_NONE here
 	}
@@ -1744,12 +1745,13 @@ void CG_PrevWeapon_f( void ) {
 		return;
 	}
 
-	if ( cg.snap->ps.viewEntity )
+	const int viewEnt = cg.snap->ps.viewEntity;
+	if ( viewEnt > 0 && viewEnt < MAX_GENTITIES )
 	{
 		// yeah, probably need a better check here
-		if ( g_entities[cg.snap->ps.viewEntity].client && ( g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_R5D2
-				|| g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_R2D2
-				|| g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_MOUSE ))
+		if ( g_entities[viewEnt].client && ( g_entities[viewEnt].client->NPC_class == CLASS_R5D2
+				|| g_entities[viewEnt].client->NPC_class == CLASS_R2D2
+				|| g_entities[viewEnt].client->NPC_class == CLASS_MOUSE ))
 		{
 			return;
 		}
@@ -1758,7 +1760,7 @@ void CG_PrevWeapon_f( void ) {
 	original = cg.weaponSelect;
 
 	int firstWeapon = FIRST_WEAPON;
-	if (G_IsRidingVehicle(&g_entities[cg.snap->ps.viewEntity]))
+	if ( viewEnt >= 0 && viewEnt < MAX_GENTITIES && G_IsRidingVehicle( &g_entities[viewEnt] ) )
 	{
 		firstWeapon = 0;	// include WP_NONE here
 	}
@@ -1866,12 +1868,13 @@ void CG_Weapon_f( void )
 		return;
 	}
 
-	if ( cg.snap->ps.viewEntity )
+	const int viewEnt = cg.snap->ps.viewEntity;
+	if ( viewEnt > 0 && viewEnt < MAX_GENTITIES )
 	{
 		// yeah, probably need a better check here
-		if ( g_entities[cg.snap->ps.viewEntity].client && ( g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_R5D2
-				|| g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_R2D2
-				|| g_entities[cg.snap->ps.viewEntity].client->NPC_class == CLASS_MOUSE ))
+		if ( g_entities[viewEnt].client && ( g_entities[viewEnt].client->NPC_class == CLASS_R5D2
+				|| g_entities[viewEnt].client->NPC_class == CLASS_R2D2
+				|| g_entities[viewEnt].client->NPC_class == CLASS_MOUSE ))
 		{
 			return;
 		}
