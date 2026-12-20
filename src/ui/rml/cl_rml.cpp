@@ -251,6 +251,7 @@ static int CL_RmlFadeMs( void )
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
 Rml::RenderInterface *CL_RmlRenderInterface( void );
+void CL_RmlRenderReset( void );
 Rml::FontEngineInterface *CL_RmlFontEngine( void );
 Rml::FileInterface *CL_RmlFileInterface( void );
 
@@ -420,6 +421,7 @@ void CL_RmlShutdown( void )
 	CL_RmlForgetLaterDocuments();
 	CL_RmlWheelForget();
 	Rml::Shutdown();
+	CL_RmlRenderReset();
 
 	// The interface outlives Shutdown deliberately: it is a file static, and
 	// RmlUi keeps the pointer it was given until something replaces it. An

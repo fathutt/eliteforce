@@ -24,7 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 	#include "sim/g_local.h"
-	#define QAGAME
 
 
 
@@ -34,27 +33,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <string_view>
 #include <vector>
 
-#ifdef QAGAME
 extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
 extern int G_ModelIndex( const char *name );
 extern int G_SoundIndex( const char *name );
-#elif defined CGAME
-// Multiplayer's cgame and ui wrapped these in namespace_begin.h and
-// namespace_end.h, which no tree here has. Single player always takes the
-// QAGAME branch above.
-extern qhandle_t	trap_R_RegisterModel( const char *name );			// returns rgb axis if not found
-extern qhandle_t	trap_R_RegisterSkin( const char *name );			// returns all white if not found
-extern qhandle_t	trap_R_RegisterShader( const char *name );
-extern qhandle_t	trap_R_RegisterShaderNoMip( const char *name );
-extern int			trap_FX_RegisterEffect(const char *file);
-extern sfxHandle_t	trap_S_RegisterSound( const char *sample);		// returns buzz if not found
-#else//UI
-extern qhandle_t	trap_R_RegisterModel( const char *name );			// returns rgb axis if not found
-extern qhandle_t	trap_R_RegisterSkin( const char *name );			// returns all white if not found
-extern qhandle_t	trap_R_RegisterShader( const char *name );			// returns all white if not found
-extern qhandle_t	trap_R_RegisterShaderNoMip( const char *name );			// returns all white if not found
-extern sfxHandle_t	trap_S_RegisterSound( const char *sample);		// returns buzz if not found
-#endif
 
 extern stringID_table_t animTableAcademy [MAX_ANIMATIONS+1];
 
@@ -70,13 +51,11 @@ void BG_ClearVehicleParseParms(void)
 }
 
 
-#ifndef WE_ARE_IN_THE_UI
 //These funcs are actually shared in both projects
 extern void G_SetAnimalVehicleFunctions( vehicleInfo_t *pVehInfo );
 extern void G_SetSpeederVehicleFunctions( vehicleInfo_t *pVehInfo );
 extern void G_SetWalkerVehicleFunctions( vehicleInfo_t *pVehInfo );
 extern void G_SetFighterVehicleFunctions( vehicleInfo_t *pVehInfo );
-#endif
 
 vehWeaponInfo_t g_vehWeaponInfo[MAX_VEH_WEAPONS];
 int		numVehicleWeapons = 1;//first one is null/default
@@ -217,43 +196,23 @@ static qboolean BG_ParseVehWeaponParm( vehWeaponInfo_t *vehWeapon, const char *p
 		//*(int *)(b+vehWeaponField->ofs) = VEH_VehWeaponIndexForName( value );
 		break;
 	case VF_MODEL:// take the string, get the G_ModelIndex
-#ifdef QAGAME
 		*(int *)(b+vehWeaponField->ofs) = G_ModelIndex( value );
-#else
-		*(int *)(b+vehWeaponField->ofs) = trap_R_RegisterModel( value );
-#endif
 		break;
 	case VF_MODEL_CLIENT:	// (MP cgame only) take the string, get the G_ModelIndex
 		*(int *)(b+vehWeaponField->ofs) = G_ModelIndex( value );
 		break;
 	case VF_EFFECT:	// take the string, get the G_EffectIndex
-#ifdef QAGAME
 		*(int *)(b+vehWeaponField->ofs) = G_EffectIndex( value );
-#elif defined CGAME
-		*(int *)(b+vehWeaponField->ofs) = trap_FX_RegisterEffect( value );
-#endif
 		break;
 	case VF_EFFECT_CLIENT:	// (MP cgame only) take the string, get the index
 		*(int *)(b+vehWeaponField->ofs) = G_EffectIndex( value );
 		break;
-	case VF_SHADER:	// (cgame only) take the string, call trap_R_RegisterShader
-#ifdef WE_ARE_IN_THE_UI
-		*(int *)(b+vehWeaponField->ofs) = trap_R_RegisterShaderNoMip( value );
-#elif defined CGAME
-		*(int *)(b+vehWeaponField->ofs) = trap_R_RegisterShader( value );
-#endif
+	case VF_SHADER:	// (cgame only) unused in SP
 		break;
-	case VF_SHADER_NOMIP:// (cgame only) take the string, call trap_R_RegisterShaderNoMip
-#ifndef QAGAME
-		*(int *)(b+vehWeaponField->ofs) = trap_R_RegisterShaderNoMip( value );
-#endif
+	case VF_SHADER_NOMIP:// (cgame only) unused in SP
 		break;
 	case VF_SOUND:	// take the string, get the G_SoundIndex
-#ifdef QAGAME
 		*(int *)(b+vehWeaponField->ofs) = G_SoundIndex( value );
-#else
-		*(int *)(b+vehWeaponField->ofs) = trap_S_RegisterSound( value );
-#endif
 		break;
 	case VF_SOUND_CLIENT:	// (MP cgame only) take the string, get the index
 		*(int *)(b+vehWeaponField->ofs) = G_SoundIndex( value );
@@ -289,23 +248,9 @@ int VEH_LoadVehWeapon( const char *vehWeaponName )
 	}
 	if ( vehWeapon->fHoming )
 	{//all lock-on weapons use these 2 sounds
-#ifdef QAGAME
 		//Hmm, no need fo have server register this, is there?
 		//G_SoundIndex( "sound/weapons/torpedo/tick.wav" );
 		//G_SoundIndex( "sound/weapons/torpedo/lock.wav" );
-#elif defined CGAME
-		trap_S_RegisterSound( "sound/vehicles/weapons/common/tick.wav" );
-		trap_S_RegisterSound( "sound/vehicles/weapons/common/lock.wav" );
-		trap_S_RegisterSound( "sound/vehicles/common/lockalarm1.wav" );
-		trap_S_RegisterSound( "sound/vehicles/common/lockalarm2.wav" );
-		trap_S_RegisterSound( "sound/vehicles/common/lockalarm3.wav" );
-#else
-		trap_S_RegisterSound( "sound/vehicles/weapons/common/tick.wav" );
-		trap_S_RegisterSound( "sound/vehicles/weapons/common/lock.wav" );
-		trap_S_RegisterSound( "sound/vehicles/common/lockalarm1.wav" );
-		trap_S_RegisterSound( "sound/vehicles/common/lockalarm2.wav" );
-		trap_S_RegisterSound( "sound/vehicles/common/lockalarm3.wav" );
-#endif
 	}
 	return (numVehicleWeapons++);
 }
@@ -556,10 +501,8 @@ stringID_table_t VehicleTable[VH_NUM_VEHICLES+1] =
 // Setup the shared functions (one's that all vehicles would generally use).
 void BG_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo )
 {
-#ifdef QAGAME
 	//only do the whole thing if we're on game
 	G_SetSharedVehicleFunctions(pVehInfo);
-#endif
 
 #ifndef WE_ARE_IN_THE_UI
 	switch( pVehInfo->type )
@@ -779,43 +722,23 @@ static qboolean BG_ParseVehicleParm( vehicleInfo_t *vehicle, const char *parmNam
 		*(int *)(b+vehField->ofs) = VEH_VehWeaponIndexForName( value );
 		break;
 	case VF_MODEL:	// take the string, get the G_ModelIndex
-#ifdef QAGAME
 		*(int *)(b+vehField->ofs) = G_ModelIndex( value );
-#else
-		*(int *)(b+vehField->ofs) = trap_R_RegisterModel( value );
-#endif
 		break;
 	case VF_MODEL_CLIENT:	// (MP cgame only) take the string, get the G_ModelIndex
 		*(int *)(b+vehField->ofs) = G_ModelIndex( value );
 		break;
 	case VF_EFFECT:	// take the string, get the G_EffectIndex
-#ifdef QAGAME
 		*(int *)(b+vehField->ofs) = G_EffectIndex( value );
-#elif defined CGAME
-		*(int *)(b+vehField->ofs) = trap_FX_RegisterEffect( value );
-#endif
 		break;
 	case VF_EFFECT_CLIENT:	// (MP cgame only) take the string, get the G_EffectIndex
 		*(int *)(b+vehField->ofs) = G_EffectIndex( value );
 		break;
-	case VF_SHADER:	// (cgame only) take the string, call trap_R_RegisterShader
-#ifdef WE_ARE_IN_THE_UI
-		*(int *)(b+vehField->ofs) = trap_R_RegisterShaderNoMip( value );
-#elif defined CGAME
-		*(int *)(b+vehField->ofs) = trap_R_RegisterShader( value );
-#endif
+	case VF_SHADER:	// (cgame only) unused in SP
 		break;
-	case VF_SHADER_NOMIP:// (cgame only) take the string, call trap_R_RegisterShaderNoMip
-#ifndef QAGAME
-		*(int *)(b+vehField->ofs) = trap_R_RegisterShaderNoMip( value );
-#endif
+	case VF_SHADER_NOMIP:// (cgame only) unused in SP
 		break;
 	case VF_SOUND:	// take the string, get the G_SoundIndex
-#ifdef QAGAME
 		*(int *)(b+vehField->ofs) = G_SoundIndex( value );
-#else
-		*(int *)(b+vehField->ofs) = trap_S_RegisterSound( value );
-#endif
 		break;
 	case VF_SOUND_CLIENT:	// (MP cgame only) take the string, get the G_SoundIndex
 		*(int *)(b+vehField->ofs) = G_SoundIndex( value );
@@ -863,11 +786,7 @@ int VEH_LoadVehicle( const char *vehicleName )
 
 	if ( vehicle->model )
 	{
-#ifdef QAGAME
 		vehicle->modelIndex = G_ModelIndex( va( "models/players/%s/model.glm", vehicle->model ) );
-#else
-		vehicle->modelIndex = trap_R_RegisterModel( va( "models/players/%s/model.glm", vehicle->model ) );
-#endif
 	}
 
 	//SP
@@ -908,21 +827,11 @@ int VEH_LoadVehicle( const char *vehicleName )
 	//misc effects... FIXME: not even used in MP, are they?
 	if ( vehicle->explosionDamage )
 	{
-#ifdef QAGAME
 		G_EffectIndex( "ships/ship_explosion_mark" );
-#elif defined CGAME
-		trap_FX_RegisterEffect( "ships/ship_explosion_mark" );
-#endif
 	}
 	if ( vehicle->flammable )
 	{
-#ifdef QAGAME
 		G_SoundIndex( "sound/vehicles/common/fire_lp.wav" );
-#elif defined CGAME
-		trap_S_RegisterSound( "sound/vehicles/common/fire_lp.wav" );
-#else
-		trap_S_RegisterSound( "sound/vehicles/common/fire_lp.wav" );
-#endif
 	}
 
 	if ( vehicle->hoverHeight > 0 )
@@ -930,30 +839,9 @@ int VEH_LoadVehicle( const char *vehicleName )
 		G_EffectIndex( "ships/swoop_dust" );
 	}
 
-#ifdef QAGAME
 	G_EffectIndex( "volumetric/black_smoke" );
 	G_EffectIndex( "ships/fire" );
 	G_SoundIndex( "sound/vehicles/common/release.wav" );
-#elif defined CGAME
-	trap_R_RegisterShader( "gfx/menus/radar/bracket" );
-	trap_R_RegisterShader( "gfx/menus/radar/lead" );
-	trap_R_RegisterShaderNoMip( "gfx/menus/radar/asteroid" );
-	trap_S_RegisterSound( "sound/vehicles/common/impactalarm.wav" );
-	trap_S_RegisterSound( "sound/vehicles/common/linkweaps.wav" );
-	trap_S_RegisterSound( "sound/vehicles/common/release.wav" );
-	trap_FX_RegisterEffect("effects/ships/dest_burning.efx");
-	trap_FX_RegisterEffect("effects/ships/dest_destroyed.efx");
-	trap_FX_RegisterEffect( "volumetric/black_smoke" );
-	trap_FX_RegisterEffect( "ships/fire" );
-	trap_FX_RegisterEffect("ships/hyperspace_stars");
-
-	if ( vehicle->hideRider )
-	{
-		trap_R_RegisterShaderNoMip( "gfx/menus/radar/circle_base" );
-		trap_R_RegisterShaderNoMip( "gfx/menus/radar/circle_base_frame" );
-		trap_R_RegisterShaderNoMip( "gfx/menus/radar/circle_base_shield" );
-	}
-#endif
 
 	return (numVehicles++);
 }

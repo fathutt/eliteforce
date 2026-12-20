@@ -333,21 +333,22 @@ Fix things up differently for win/unix/mac
 ====================
 */
 void FS_ReplaceSeparators( char *path ) {
-	char	*s;
+	char	*src = path;
+	char	*dst = path;
 	qboolean lastCharWasSep = qfalse;
 
-	for ( s = path ; *s ; s++ ) {
-		if ( *s == '/' || *s == '\\' ) {
+	for ( ; *src ; src++ ) {
+		if ( *src == '/' || *src == '\\' ) {
 			if ( !lastCharWasSep ) {
-				*s = PATH_SEP;
+				*dst++ = PATH_SEP;
 				lastCharWasSep = qtrue;
-			} else {
-				memmove (s, s + 1, strlen (s));
 			}
 		} else {
+			*dst++ = *src;
 			lastCharWasSep = qfalse;
 		}
 	}
+	*dst = '\0';
 }
 
 /*

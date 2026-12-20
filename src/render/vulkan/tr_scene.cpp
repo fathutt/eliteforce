@@ -27,7 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_dfo.h"
 #include "tr_saber.h"
-#include "core/matcomp.h"
 
 static	int			r_firstSceneDrawSurf;
 static	int			r_firstSceneLitSurf;

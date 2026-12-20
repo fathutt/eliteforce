@@ -62,14 +62,15 @@ vec3_t playerMins = {DEFAULT_MINS_0, DEFAULT_MINS_1, DEFAULT_MINS_2};
 vec3_t playerMinsStep = {DEFAULT_MINS_0, DEFAULT_MINS_1, DEFAULT_MINS_2+STEPSIZE};
 vec3_t playerMaxs = {DEFAULT_MAXS_0, DEFAULT_MAXS_1, DEFAULT_MAXS_2};
 
-void SP_misc_teleporter_dest (gentity_t *ent);
-
 /*QUAK-ED info_player_deathmatch (1 0 1) (-16 -16 -24) (16 16 32) KEEP_PREV DROPTOFLOOR x x x STUN_BATON NOWEAPON x
 potential spawning position for deathmatch games.
 Targets will be fired when someone spawns in on them.
 */
 void SP_info_player_deathmatch(gentity_t *ent) {
-	SP_misc_teleporter_dest (ent);
+	if ( !(ent->spawnflags & 4) ) {
+		G_SetOrigin( ent, ent->s.origin );
+		gi.linkentity( ent );
+	}
 
 	G_ClientPrecachePlayerDeathmatch( ent );
 }

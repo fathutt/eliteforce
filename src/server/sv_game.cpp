@@ -444,7 +444,7 @@ static void SV_G2API_CleanGhoul2Models( CGhoul2Info_v &ghoul2 )
 
 static void SV_G2API_CollisionDetect(
 	CCollisionRecord *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
-	int64_t AframeNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, CMiniHeap *miniHeap,
+	int64_t AframeNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, void *miniHeap,
 	EG2_Collision eG2TraceType, int useLod, float fRadius )
 {
 	re.G2API_CollisionDetect( collRecMap, ghoul2, angles, position, AframeNumber,

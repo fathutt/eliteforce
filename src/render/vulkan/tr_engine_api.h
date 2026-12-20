@@ -18,8 +18,6 @@ Foundation.
 // it names are already there. A header that drags in the engine's world is how
 // the module boundary got blurry the first time.
 
-class CMiniHeap;
-
 // --- diagnostics -----------------------------------------------------------
 
 // Was ri.Printf. The level is printParm_t; the engine routes PRINT_DEVELOPER
@@ -126,7 +124,6 @@ void		CIN_UploadCinematic( int handle );
 // --- window and Vulkan -----------------------------------------------------
 
 window_t	WIN_Init( const windowDesc_t *desc, glconfig_t *glConfig );
-void		WIN_Present( window_t *window );
 qboolean	WIN_Resize( glconfig_t *glConfig );
 qboolean	WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen );
 void		WIN_Shutdown( void );
@@ -139,9 +136,6 @@ qboolean	WIN_VK_ExitBorderlessForDeviceReset( void );
 void		WIN_VK_DestroyWindow( void );
 
 // --- the rest --------------------------------------------------------------
-
-// Was ri.GetG2VertSpaceServer. The arena Ghoul2 transforms vertices in.
-CMiniHeap	*GetG2VertSpaceServer( void );
 
 bool		PD_Store( const char *name, const void *data, size_t size );
 const void	*PD_Load( const char *name, size_t *size );

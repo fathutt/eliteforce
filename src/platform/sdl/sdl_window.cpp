@@ -326,48 +326,6 @@ void WIN_UpdateWindowIdentity( const char *title )
 	}
 }
 
-void WIN_Present( window_t *window )
-{
-	(void)window;
-	if ( r_fullscreen->modified )
-	{
-		bool	fullscreen;
-		bool	needToToggle;
-		bool	sdlToggled = qfalse;
-
-		// Find out the current state
-		fullscreen = (SDL_GetWindowFlags( screen ) & SDL_WINDOW_FULLSCREEN) != 0;
-
-		if ( r_fullscreen->integer && Cvar_VariableIntegerValue( "in_nograb" ) )
-		{
-			Com_Printf( "Fullscreen not allowed with in_nograb 1\n" );
-			Cvar_Set( "r_fullscreen", "0" );
-			r_fullscreen->modified = qfalse;
-		}
-
-		// Is the state we want different from the current state?
-		needToToggle = !!r_fullscreen->integer != fullscreen;
-
-		if ( needToToggle )
-		{
-			// TRUE OR FALSE, and the flag is a bool rather than a set of
-			// window flags: SDL3 decides between exclusive and borderless from
-			// the fullscreen MODE set on the window - see
-			// SDL_SetWindowFullscreenMode above - so this only says whether it
-			// is fullscreen at all.
-			sdlToggled = SDL_SetWindowFullscreen( screen, r_fullscreen->integer != 0 );
-
-			// SDL_WM_ToggleFullScreen didn't work, so do it the slow way
-			if ( !sdlToggled )
-				Cbuf_AddText( "vid_restart\n" );
-
-			IN_Restart();
-		}
-
-		r_fullscreen->modified = qfalse;
-	}
-}
-
 /*
 ===============
 GLimp_CompareModes

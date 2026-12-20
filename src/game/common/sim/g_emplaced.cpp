@@ -320,15 +320,17 @@ qboolean eweb_can_be_used( gentity_t *self, gentity_t *other, gentity_t *activat
 		// Let's get some direction vectors for the users
 		AngleVectors( activator->client->ps.viewangles, fwd1, nullptr, nullptr );
 		fwd1[2] = 0;
+		VectorNormalize( fwd1 );
 
 		// Get the gun's direction vector
 		AngleVectors( facingAngles, fwd2, nullptr, nullptr );
 		fwd2[2] = 0;
+		VectorNormalize( fwd2 );
 
 		float dot = DotProduct( fwd1, fwd2 );
 
-		// Must be reasonably facing the way the gun points ( 90 degrees or so ), otherwise we don't allow to use it.
-		if ( dot < 0.75f )
+		// Must be reasonably facing the way the gun points (~60 degrees), otherwise we don't allow to use it.
+		if ( dot < 0.5f )
 		{
 			return qfalse;
 		}
@@ -910,6 +912,7 @@ void ExitEmplacedWeapon( gentity_t *ent )
 				VectorCopy( ent->owner->nextTrain->maxs, ent->maxs );
 				//free the placeholder
 				G_FreeEntity( ent->owner->nextTrain );
+				ent->owner->nextTrain = nullptr;
 				//re-link the ent
 				gi.linkentity( ent );
 			}
@@ -965,6 +968,12 @@ void ExitEmplacedWeapon( gentity_t *ent )
 		}
 		else if ( ent->health <= 0 )
 		{
+			// Free reserved solid placeholder so dying on a turret does not leave an invisible wall.
+			if ( ent->owner->nextTrain )
+			{
+				G_FreeEntity( ent->owner->nextTrain );
+				ent->owner->nextTrain = nullptr;
+			}
 			// dead, so give 'em a push out of the chair
 			vec3_t dir;
 			AngleVectors( ent->owner->s.angles, nullptr, dir, nullptr );
@@ -1088,7 +1097,8 @@ extern void CG_ChangeWeapon( int num );
 
 void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
 {
-	if (( (*ucmd)->buttons & BUTTON_USE || (*ucmd)->forwardmove < 0 || (*ucmd)->upmove > 0 ) && ent->owner && ent->owner->delay + DF3_MsToUs( 500 ) < level.time )
+	// Dismount only on explicit USE press so S/Space in combat does not accidentally eject the gunner.
+	if ( ( (*ucmd)->buttons & BUTTON_USE ) && ent->owner && ent->owner->delay + DF3_MsToUs( 500 ) < level.time )
 	{
 		ent->owner->s.loopSound = 0;
 

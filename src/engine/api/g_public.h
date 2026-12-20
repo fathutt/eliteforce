@@ -143,13 +143,6 @@ Ghoul2 Insert End
 //
 // functions provided by the main engine
 //
-/*
-Ghoul2 Insert Start
-*/
-class CMiniHeap;
-/*
-Ghoul2 Insert End
-*/
 typedef struct {
 	//============== general Quake services ==================
 
@@ -309,7 +302,7 @@ Ghoul2 Insert Start
 	qboolean	(*G2API_HaveWeGhoul2Models)(CGhoul2Info_v &ghoul2);
 
 	void		(*G2API_CollisionDetect)(CCollisionRecord *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
-									int64_t frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, CMiniHeap *G2VertSpace,
+									int64_t frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, void *G2VertSpace,
 									EG2_Collision eG2TraceType, int useLod, float fRadius);
 	void		(*G2API_GiveMeVectorFromMatrix)(mdxaBone_t &boltMatrix, Eorientations flags, vec3_t &vec);
 	void		(*G2API_CleanGhoul2Models)(CGhoul2Info_v &ghoul2);

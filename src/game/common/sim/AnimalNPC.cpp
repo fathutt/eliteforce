@@ -25,13 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //this fixes that. -rww
 
 
-#ifndef QAGAME //I don't think we have a QAGAME define
-#define QAGAME //but define it cause in sp we're always in the game
-#endif
 
-#ifdef QAGAME //including game headers on cgame is FORBIDDEN ^_^
 #include "sim/g_local.h"
-#endif
 
 #include "sim/g_functions.h"
 #include "sim/g_vehicles.h"
@@ -42,7 +37,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/cg_local.h"
 
-#ifdef QAGAME //we only want a few of these functions for BG
 
 extern float DotToSpot( vec3_t spot, vec3_t from, vec3_t fromAngles );
 extern vmCvar_t	cg_thirdPersonAlpha;
@@ -118,7 +112,6 @@ static bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
 {
 	return g_vehicleInfo[VEHICLE_BASE].Update( pVeh, pUcmd );
 }
-#endif //QAGAME
 
 
 //MP RULE - ALL PROCESSMOVECOMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
@@ -366,7 +359,6 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 }
 
 
-#ifdef QAGAME //back to our game-only functions
 // This function makes sure that the vehicle is properly animated.
 /*
 static void AnimalTailSwipe(Vehicle_t* pVeh, gentity_t *parent, gentity_t *pilot)
@@ -791,16 +783,11 @@ static void AnimateRiders( Vehicle_t *pVeh )
 
 	Vehicle_SetAnim( pilot, SETANIM_BOTH, Anim, iFlags, iBlend );
 }
-#endif //QAGAME
 
-#ifndef QAGAME
-void AttachRidersGeneric( Vehicle_t *pVeh );
-#endif
 
 //on the client this function will only set up the process command funcs
 void G_SetAnimalVehicleFunctions( vehicleInfo_t *pVehInfo )
 {
-#ifdef QAGAME
 	pVehInfo->AnimateVehicle			=		AnimateVehicle;
 	pVehInfo->AnimateRiders				=		AnimateRiders;
 //	pVehInfo->ValidateBoard				=		ValidateBoard;
@@ -817,13 +804,9 @@ void G_SetAnimalVehicleFunctions( vehicleInfo_t *pVehInfo )
 //	pVehInfo->Initialize				=		Initialize;
 	pVehInfo->Update					=		Update;
 //	pVehInfo->UpdateRider				=		UpdateRider;
-#endif //QAGAME
 	pVehInfo->ProcessMoveCommands		=		ProcessMoveCommands;
 	pVehInfo->ProcessOrientCommands		=		ProcessOrientCommands;
 
-#ifndef QAGAME //cgame prediction attachment func
-	pVehInfo->AttachRiders				=		AttachRidersGeneric;
-#endif
 //	pVehInfo->AttachRiders				=		AttachRiders;
 //	pVehInfo->Ghost						=		Ghost;
 //	pVehInfo->UnGhost					=		UnGhost;
@@ -832,9 +815,7 @@ void G_SetAnimalVehicleFunctions( vehicleInfo_t *pVehInfo )
 
 // Following is only in game, not in namespace
 
-#ifdef QAGAME
 extern void G_AllocateVehicleObject(Vehicle_t **pVeh);
-#endif
 
 
 // Create/Allocate a new Animal Vehicle (initializing it as well).

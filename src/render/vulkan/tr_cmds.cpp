@@ -602,11 +602,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		R_Set2DRatio();
 	}
 
-	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
-	if ( r_subdivisions->modified ) {
-		r_subdivisions->modified = qfalse;
-	}
-
 	// THE SAMPLERS RUNG, and it is the cheapest one on this ladder that is not
 	// free.
 	if ( r_ext_texture_filter_anisotropic->modified

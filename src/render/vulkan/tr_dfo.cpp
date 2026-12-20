@@ -3587,7 +3587,7 @@ void G2API_GiveMeVectorFromMatrix(mdxaBone_t& boltMatrix, Eorientations flags, v
 
 void G2API_CollisionDetect(CCollisionRecord* collRecMap, CGhoul2Info_v& ghoul2, const vec3_t angles,
 						   const vec3_t position, int64_t frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd,
-						   vec3_t scale, CMiniHeap*, EG2_Collision eG2TraceType, int useLod, float fRadius)
+						   vec3_t scale, void*, EG2_Collision eG2TraceType, int useLod, float fRadius)
 {
 	if (!collRecMap || !ghoul2.IsValid() || eG2TraceType == G2_NOCOLLIDE)
 		return;

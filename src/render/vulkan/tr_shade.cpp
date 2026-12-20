@@ -24,7 +24,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_shade.c
 
 #include "tr_local.h"
-#include "tr_quicksprite.h"
 
 shaderCommands_t	tess;
 color4ub_t			styleColors[MAX_LIGHT_STYLES];

@@ -27,15 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/journal_tape.h"
 #include "core/local_link.h"
 #include "platform/sys/sys_util.h"
-/*
-Ghoul2 Insert Start
-*/
-#if !defined (MINIHEAP_H_INC)
-	#include "../core/MiniHeap.h"
-#endif
-/*
-Ghoul2 Insert End
-*/
 
 serverStatic_t	svs;				// persistant server info
 server_t		sv;					// local server

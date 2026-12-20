@@ -743,25 +743,10 @@ Ghoul2 Insert End
 
 void CG_DrawRect( float x, float y, float width, float height, float size, const float *color );
 void CG_FillRect( float x, float y, float width, float height, const float *color );
-void CG_DrawSides( float x, float y, float w, float h, float size );
-void CG_DrawTopBottom( float x, float y, float w, float h, float size );
 void	CG_DrawCrosshairDot( float x, float y, float size, const vec4_t colour );
-void CG_Scissor( float x, float y, float width, float height);
 void CG_DrawPic( float x, float y, float width, float height, qhandle_t hShader );
-void CG_DrawPic2( float x, float y, float width, float height, float s1, float t1, float s2, float t2, qhandle_t hShader );
 void CG_DrawRotatePic( float x, float y, float width, float height,float angle, qhandle_t hShader );
-void CG_DrawString( float x, float y, const char *string,
-				   float charWidth, float charHeight, const float *modulate );
-void CG_PrintInterfaceGraphics(int min,int max);
-void CG_DrawNumField (int x, int y, int width, int value,int charWidth,int charHeight,int style,qboolean zeroFill);
 void CG_DrawProportionalString( int x, int y, const char* str, int style, vec4_t color );
-
-
-void CG_DrawStringExt( int x, int y, const char *string, const float *setColor,
-		qboolean forceColor, qboolean shadow, int charWidth, int charHeight );
-void CG_DrawSmallStringColor( int x, int y, const char *s, vec4_t color );
-
-int CG_DrawStrlen( const char *str );
 
 float	*CG_FadeColor( int64_t startTime, int64_t totalTime );
 void CG_TileClear( void );

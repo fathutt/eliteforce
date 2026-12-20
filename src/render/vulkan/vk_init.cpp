@@ -27,7 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <algorithm>
 #include "tr_common.h"
 #include "tr_WorldEffects.h"
-#include "core/MiniHeap.h"
 #include "core/aa_budget.h"
 
 int vkSamples = VK_SAMPLE_COUNT_1_BIT;

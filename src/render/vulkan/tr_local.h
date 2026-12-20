@@ -1847,7 +1847,6 @@ extern Vk_World		vk_world;			// this data is cleared during ref re-init
 //
 // cvars
 //
-extern cvar_t	*r_verbose;				// used for verbose debug spew
 
 extern cvar_t	*r_znear;				// near Z clip plane
 extern cvar_t	*r_zproj;				// z distance of projection plane
@@ -1863,7 +1862,6 @@ extern cvar_t	*r_texturebits;			// number of desired texture bits
 
 
 extern cvar_t	*r_lodbias;				// push/pull LOD transitions
-extern cvar_t	*r_lodscale;
 extern cvar_t	*r_worldLodDist;		// WLD-05: distance in units for world cluster LOD 1 (0 disables)
 
 										// "1" = glDrawElemet tristrips
@@ -1897,20 +1895,11 @@ extern	cvar_t	*r_speeds;				// various levels of information display
 extern  cvar_t	*r_detailTextures;		// enables/disables detail texturing stages
 extern	cvar_t	*r_novis;				// disable/enable usage of PVS
 extern	cvar_t	*r_nocull;
-extern	cvar_t	*r_facePlaneCull;		// enables culling of planar surfaces with back side test
-extern	cvar_t	*r_nocurves;
 extern	cvar_t	*r_showcluster;
 
 extern cvar_t	*r_surfaceSprites;
 extern cvar_t	*r_surfaceWeather;
 
-extern cvar_t	*r_windSpeed;
-extern cvar_t	*r_windAngle;
-extern cvar_t	*r_windGust;
-extern cvar_t	*r_windDampFactor;
-extern cvar_t	*r_windPointForce;
-extern cvar_t	*r_windPointX;
-extern cvar_t	*r_windPointY;
 
 extern cvar_t	*r_mode;				// video mode
 extern cvar_t	*r_fullscreen;
@@ -1938,12 +1927,10 @@ extern cvar_t	*r_imagePipe;
 extern cvar_t	*r_imageThreads;
 extern cvar_t	*r_lazyPipelines;
 
-extern	cvar_t	*r_singleShader;		// make most world faces use default shader
 extern	cvar_t	*r_colorMipLevels;		// development aid to see texture mip usage
 extern	cvar_t	*r_picmip;				// controls picmip values
 extern	cvar_t	*r_finish;
 extern	cvar_t	*r_swapInterval;
-extern	cvar_t	*r_markcount;
 extern	cvar_t	*r_textureMode;
 extern	cvar_t	*r_swapIntervalRenderer;
 extern	cvar_t	*r_modeRenderer;
@@ -1955,7 +1942,6 @@ extern	cvar_t	*r_offsetUnits;
 
 extern	cvar_t	*r_fullbright;			// avoid lightmap pass
 extern	cvar_t	*r_lightmap;			// render lightmaps only
-extern	cvar_t	*r_distanceCull;		// render lightmaps only
 extern	cvar_t	*r_vertexLight;			// vertex lighting mode for better performance
 extern	cvar_t	*r_uiFullScreen;		// ui is running fullscreen
 
@@ -1996,7 +1982,6 @@ extern	cvar_t	*r_lockpvs;
 extern	cvar_t	*r_noportals;
 extern	cvar_t	*r_portalOnly;
 
-extern	cvar_t	*r_subdivisions;
 extern	cvar_t	*r_lodCurveError;
 extern	cvar_t	*r_skipBackEnd;
 
@@ -2019,7 +2004,6 @@ extern	cvar_t	*r_debugSort;
 extern	cvar_t	*r_marksOnTriangleMeshes;
 
 extern	cvar_t	*cl_ratioFix;
-extern cvar_t	*r_patchStitching;
 
 // Vulkan
 extern cvar_t	*r_defaultImage;
@@ -2049,7 +2033,6 @@ extern cvar_t	*r_deluxeMapping;
 extern cvar_t	*r_deluxeSpecular;
 #endif
 extern cvar_t	*r_debugView;			// draw one term of the lighting; "debugview" lists them
-extern cvar_t	*r_skyCubemap;			// gather the sky faces into a cubemap
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
 extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
@@ -2121,7 +2104,6 @@ Ghoul2 Insert Start
 #ifdef _DEBUG
 #endif
 
-extern	cvar_t	*r_noServerGhoul2;
 /*
 Ghoul2 Insert End
 */

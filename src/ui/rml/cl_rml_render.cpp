@@ -169,25 +169,46 @@ public:
 	Rml::TextureHandle GenerateTexture( Rml::Span<const Rml::byte> source,
 		Rml::Vector2i dimensions ) override
 	{
-		// A name, because the renderer keys images by one and two textures with
-		// the same name are one texture. The counter is what keeps them apart;
-		// it is not a leak counter, but it would make a good one - see UI-16.
-		static int serial = 0;
-		const char *name = va( "*rml%i", serial++ );
+		// Reuse a released slot of matching dimensions in-place via UpdateRawImage
+		// so repeated GenerateTexture/ReleaseTexture cycles do not leak image handles.
+		for ( size_t i = 0; i < genTextures.size(); ++i ) {
+			GenTexSlot &slot = genTextures[i];
+			if ( slot.free && slot.width == dimensions.x && slot.height == dimensions.y ) {
+				if ( re.UpdateRawImage( slot.shader, source.data(), dimensions.x, dimensions.y ) ) {
+					slot.free = false;
+					return (Rml::TextureHandle)( slot.shader + 1 );
+				}
+			}
+		}
 
+		const char *name = va( "*rml%i", genSerial++ );
 		const qhandle_t shader = re.CreateRawImage( name, source.data(),
 			dimensions.x, dimensions.y );
-
-		return shader ? (Rml::TextureHandle)( shader + 1 ) : 0;
+		if ( !shader ) {
+			return 0;
+		}
+		genTextures.push_back( GenTexSlot{ shader, dimensions.x, dimensions.y, false } );
+		return (Rml::TextureHandle)( shader + 1 );
 	}
 
-	void ReleaseTexture( Rml::TextureHandle ) override
+	void ReleaseTexture( Rml::TextureHandle texture ) override
 	{
-		// Nothing, and the reason is worth writing down rather than leaving as
-		// an empty body: images in this renderer live in tr.images until a map
-		// change or shutdown drops the lot. There is no single-image free, and
-		// inventing one that unhooks an image the shader still points at is a
-		// dangling texture rather than a saving. UI-16.
+		if ( !texture ) {
+			return;
+		}
+		const qhandle_t shader = (qhandle_t)( texture - 1 );
+		for ( size_t i = 0; i < genTextures.size(); ++i ) {
+			if ( genTextures[i].shader == shader ) {
+				genTextures[i].free = true;
+				return;
+			}
+		}
+	}
+
+	void ResetGeneratedTextures( void )
+	{
+		genTextures.clear();
+		genSerial = 0;
 	}
 
 	void EnableScissorRegion( bool enable ) override
@@ -223,10 +244,18 @@ public:
 	}
 
 private:
+	struct GenTexSlot {
+		qhandle_t	shader;
+		int			width;
+		int			height;
+		bool		free;
+	};
 	bool						scissorEnabled = false;
 	bool						transformEnabled = false;
 	Rml::Matrix4f				transformMatrix = Rml::Matrix4f::Identity();
 	Rml::Vector<r2dVertex_t>	transformedVerts;
+	Rml::Vector<GenTexSlot>		genTextures;
+	int							genSerial = 0;
 };
 
 static Df3RmlRenderInterface rml_render;
@@ -234,6 +263,11 @@ static Df3RmlRenderInterface rml_render;
 Rml::RenderInterface *CL_RmlRenderInterface( void )
 {
 	return &rml_render;
+}
+
+void CL_RmlRenderReset( void )
+{
+	rml_render.ResetGeneratedTextures();
 }
 
 #endif // DF3_RMLUI

@@ -27,17 +27,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "sv_physics.h"
 
-#if !defined (MINIHEAP_H_INC)
-	#include "../core/MiniHeap.h"
-#endif
-
 void CM_CleanLeafCache(void);
 extern void SV_FreeClient(client_t*);
-
-CMiniHeap *G2VertSpaceServer = nullptr;
-/*
-Ghoul2 Insert End
-*/
 
 
 /*
@@ -245,9 +236,6 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 		CM_ClearMap();
 	}
 
-	// Miniheap never changes sizes, so I just put it really early in mem.
-	G2VertSpaceServer->ResetHeap();
-
 	Hunk_Clear();
 
 	// wipe the per-level state
@@ -443,13 +431,6 @@ void SV_Init (void) {
 		"read every savegame back immediately after writing it and complain if it does not match" );
 	sv_compress_saved_games = Cvar_Get ("sv_compress_saved_games", "1", 0,
 		"compress savegames as they are written" );
-
-	// Only allocated once, no point in moving it around and fragmenting
-	// create a heap for Ghoul2 to use for game side model vertex transforms used in collision detection
-	{
-		static CMiniHeap singleton(G2_MINIHEAP_SIZE);
-		G2VertSpaceServer = &singleton;
-	}
 }
 
 

@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_local.h"
 #include "sim/df3_script_iface.h"
 #include "sim/g_local.h"
+#include "sim/bg_thirdperson_orbit.h"
 #include "sim/g_physics_props.h"
 #include "sim/g_functions.h"
 #include "sim/b_local.h"
@@ -1649,11 +1650,19 @@ qboolean CanUseInfrontOf(gentity_t *ent)
 	}
 
 
-	//FIXME: this does not match where the new accurate crosshair aims...
-	//cg.refdef.vieworg, basically
+	// Use orbital camera aim direction in CAM-02 third-person so Use matches crosshair.
 	VectorCopy( ent->client->renderInfo.eyePoint, src );
 
-	AngleVectors( ent->client->ps.viewangles, vf, nullptr, nullptr );
+	vec3_t useAngles;
+	if ( ent->s.number == 0 && BG_ThirdPersonOrbit_HasCamera() )
+	{
+		BG_ThirdPersonOrbit_GetCamera( useAngles );
+	}
+	else
+	{
+		VectorCopy( ent->client->ps.viewangles, useAngles );
+	}
+	AngleVectors( useAngles, vf, nullptr, nullptr );
 	//extend to find end of use trace
 	VectorMA( src, USE_DISTANCE, vf, dest );
 
@@ -1752,11 +1761,19 @@ void TryUse( gentity_t *ent )
 		return;
 	}*/
 
-	//FIXME: this does not match where the new accurate crosshair aims...
-	//cg.refdef.vieworg, basically
+	// Use orbital camera aim direction in CAM-02 third-person so TryUse matches crosshair.
 	VectorCopy( ent->client->renderInfo.eyePoint, src );
 
-	AngleVectors( ent->client->ps.viewangles, vf, nullptr, nullptr );//ent->client->renderInfo.eyeAngles was cg.refdef.viewangles, basically
+	vec3_t useAngles;
+	if ( ent->s.number == 0 && BG_ThirdPersonOrbit_HasCamera() )
+	{
+		BG_ThirdPersonOrbit_GetCamera( useAngles );
+	}
+	else
+	{
+		VectorCopy( ent->client->ps.viewangles, useAngles );
+	}
+	AngleVectors( useAngles, vf, nullptr, nullptr );
 	//extend to find end of use trace
 	VectorMA( src, USE_DISTANCE, vf, dest );
 

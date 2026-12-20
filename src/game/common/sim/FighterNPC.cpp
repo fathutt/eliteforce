@@ -25,13 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //this fixes that. -rww
 
 
-#ifndef QAGAME //I don't think we have a QAGAME define
-#define QAGAME //but define it cause in sp we're always in the game
-#endif
 
-#ifdef QAGAME //including game headers on cgame is FORBIDDEN ^_^
 #include "sim/g_local.h"
-#endif
 
 #include "sim/g_functions.h"
 #include "sim/g_vehicles.h"
@@ -39,7 +34,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define bgEntity_t gentity_t
 
 extern float DotToSpot( vec3_t spot, vec3_t from, vec3_t fromAngles );
-#ifdef QAGAME //SP or gameside MP
 extern vmCvar_t	cg_thirdPersonAlpha;
 extern vec3_t playerMins;
 extern vec3_t playerMaxs;
@@ -48,7 +42,6 @@ extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
 extern void G_VehicleTrace( trace_t *results, const vec3_t start, const vec3_t tMins, const vec3_t tMaxs, const vec3_t end, int passEntityNum, int contentmask );
-#endif
 
 extern qboolean BG_UnrestrainedPitchRoll( playerState_t *ps, Vehicle_t *pVeh );
 
@@ -63,10 +56,8 @@ bool BG_FighterUpdate(Vehicle_t *pVeh, const usercmd_t *pUcmd, vec3_t trMins, ve
 	vec3_t		bottom;
 	playerState_t *parentPS;
 	//qboolean	isDead = qfalse;
-#ifdef QAGAME //don't do this on client
 	// Make sure the riders are not visible or collidable.
 	pVeh->m_pVehicleInfo->Ghost( pVeh, pVeh->m_pPilot );
-#endif
 
 
 	parentPS = &pVeh->m_pParentEntity->client->ps;
@@ -116,7 +107,6 @@ bool BG_FighterUpdate(Vehicle_t *pVeh, const usercmd_t *pUcmd, vec3_t trMins, ve
 	return true;
 }
 
-#ifdef QAGAME //ONLY in SP or on server, not cgame
 
 // Like a think or move command, this updates various vehicle properties.
 static bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
@@ -161,7 +151,6 @@ static bool Eject( Vehicle_t *pVeh, bgEntity_t *pEnt, qboolean forceEject )
 	return false;
 }
 
-#endif //end game-side only
 
 //method of decrementing the given angle based on the given taking variable frame times into account
 static float PredictedAngularDecrement(float scale, float timeMod, float originalAngle)
@@ -202,7 +191,6 @@ static float PredictedAngularDecrement(float scale, float timeMod, float origina
 	return r;
 }
 
-#ifdef QAGAME//only do this check on GAME side, because if it's CGAME, it's being predicted, and it's only predicted if the local client is the driver
 qboolean FighterIsInSpace( gentity_t *gParent )
 {
 	if ( gParent
@@ -214,7 +202,6 @@ qboolean FighterIsInSpace( gentity_t *gParent )
 	}
 	return qfalse;
 }
-#endif
 
 qboolean FighterOverValidLandingSurface( Vehicle_t *pVeh )
 {
@@ -241,9 +228,7 @@ qboolean FighterIsLanding( Vehicle_t *pVeh, playerState_t *parentPS )
 {
 
 	if ( FighterOverValidLandingSurface( pVeh )
-#ifdef QAGAME//only do this check on GAME side, because if it's CGAME, it's being predicted, and it's only predicted if the local client is the driver
 		&& pVeh->m_pVehicleInfo->Inhabited( pVeh )//has to have a driver in order to be capable of landing
-#endif
 		&& (pVeh->m_ucmd.forwardmove < 0||pVeh->m_ucmd.upmove<0) //decelerating or holding crouch button
 		&& parentPS->speed <= MIN_LANDING_SPEED )//going slow enough to start landing - was using pVeh->m_pVehicleInfo->speedIdle, but that's still too fast
 	{
@@ -256,9 +241,7 @@ qboolean FighterIsLaunching( Vehicle_t *pVeh, playerState_t *parentPS )
 {
 
 	if ( FighterOverValidLandingSurface( pVeh )
-#ifdef QAGAME//only do this check on GAME side, because if it's CGAME, it's being predicted, and it's only predicted if the local client is the driver
 		&& pVeh->m_pVehicleInfo->Inhabited( pVeh )//has to have a driver in order to be capable of landing
-#endif
 		&& pVeh->m_ucmd.upmove > 0 //trying to take off
 		&& parentPS->speed <= 200.0f )//going slow enough to start landing - was using pVeh->m_pVehicleInfo->speedIdle, but that's still too fast
 	{
@@ -269,7 +252,6 @@ qboolean FighterIsLaunching( Vehicle_t *pVeh, playerState_t *parentPS )
 
 qboolean FighterSuspended( Vehicle_t *pVeh, playerState_t *parentPS )
 {
-#ifdef QAGAME//only do this check on GAME side, because if it's CGAME, it's being predicted, and it's only predicted if the local client is the driver
 	if (!pVeh->m_pPilot//empty
 		&& !parentPS->speed//not moving
 		&& pVeh->m_ucmd.forwardmove <= 0//not trying to go forward for whatever reason
@@ -279,15 +261,7 @@ qboolean FighterSuspended( Vehicle_t *pVeh, playerState_t *parentPS )
 		return qtrue;
 	}
 	return qfalse;
-#elif defined CGAME
-	return qfalse;
-#endif
 }
-
-#ifdef CGAME
-extern void trap_S_StartSound( vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx ); //cg_syscalls.c
-extern sfxHandle_t trap_S_RegisterSound( const char *sample); //cg_syscalls.c
-#endif
 
 //MP RULE - ALL PROCESSMOVECOMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
 //If you really need to violate this rule for SP, then use ifdefs.
@@ -429,7 +403,6 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		//Why set forwardmove?  PMove code doesn't use it... does it?
 		pVeh->m_ucmd.forwardmove = 127;
 	}
-#ifdef QAGAME //well, the thing is always going to be inhabited if it's being predicted!
 	else if ( FighterSuspended( pVeh, parentPS ) )
 	{
 		parentPS->speed = 0;
@@ -441,7 +414,6 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		//Why set forwardmove?  PMove code doesn't use it... does it?
 		pVeh->m_ucmd.forwardmove = 127;
 	}
-#endif
 	else if ( ( parentPS->speed || parentPS->groundEntityNum == ENTITYNUM_NONE  ||
 		 pVeh->m_ucmd.forwardmove || pVeh->m_ucmd.upmove > 0 ) && pVeh->m_LandTrace.fraction >= 0.05f )
 	{
@@ -584,9 +556,7 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 #if 1//This is working now, but there are some transitional jitters... Rich?
 //STRAFING==============================================================================
 	if ( pVeh->m_pVehicleInfo->strafePerc
-#ifdef QAGAME//only do this check on GAME side, because if it's CGAME, it's being predicted, and it's only predicted if the local client is the driver
 		&& pVeh->m_pVehicleInfo->Inhabited( pVeh )//has to have a driver in order to be capable of landing
-#endif
 		&& !pVeh->m_iRemovedSurfaces
 		&& parentPS->electrifyTime<curTime
 		&& (pVeh->m_LandTrace.fraction >= 1.0f//no grounf
@@ -668,7 +638,6 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 		parentPS->speed = speedMin;
 	}
 
-#ifdef QAGAME//FIXME: get working in GAME and CGAME
 	if ( pVeh->m_vOrientation[PITCH] > 10.0f )
 	{ //pitched downward, increase speed more and more based on our tilt
 		if ( FighterIsInSpace( (gentity_t *)parent ) )
@@ -731,9 +700,6 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	{
 		parentPS->gravity = 0;
 	}
-#else//FIXME: get above checks working in GAME and CGAME
-	parentPS->gravity = 0;
-#endif
 
 	/********************************************************************************/
 	/*	END Here is where we move the vehicle (forward or back or whatever). END	*/
@@ -872,14 +838,12 @@ static void FighterDamageRoutine( Vehicle_t *pVeh, bgEntity_t *parent, playerSta
 			//else: just keep going forward
 		}
 	}
-#ifdef QAGAME
 	if ( pVeh->m_LandTrace.fraction < 1.0f )
 	{ //if you land at all when pieces of your ship are missing, then die
 		gentity_t *parent = (gentity_t *)pVeh->m_pParentEntity;
 		gentity_t *killer = parent;
 		G_Damage(parent, killer, killer, vec3_origin, parent->client->ps.origin, 99999, DAMAGE_NO_ARMOR, MOD_SUICIDE);
 	}
-#endif
 
 	if ( ((pVeh->m_iRemovedSurfaces & SHIPSURF_BROKEN_C) ||
 		(pVeh->m_iRemovedSurfaces & SHIPSURF_BROKEN_D)) &&
@@ -955,9 +919,7 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 	bgEntity_t *parent = pVeh->m_pParentEntity;
 	playerState_t *parentPS, *riderPS;
 	float angleTimeMod;
-#ifdef QAGAME
 	const float groundFraction = 0.1f;
-#endif
 	float	curRoll = 0.0f;
 	qboolean isDead = qfalse;
 	qboolean isLandingOrLanded = qfalse;
@@ -1202,7 +1164,6 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 	}
 */
 	// If no one is in this vehicle and it's up in the sky, pitch it forward as it comes tumbling down.
-#ifdef QAGAME //never gonna happen on client anyway, we can't be getting predicted unless the predicting client is boarded
  	if ( !pVeh->m_pVehicleInfo->Inhabited( pVeh )
 		&& pVeh->m_LandTrace.fraction >= groundFraction
 		&& !FighterIsInSpace( (gentity_t *)parent )
@@ -1219,7 +1180,6 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 			}
 		}
 	}
-#endif
 
 	if ( !pVeh->m_fStrafeTime )
 	{//use that roll
@@ -1273,7 +1233,6 @@ static void ProcessOrientCommands( Vehicle_t *pVeh )
 	/********************************************************************************/
 }
 
-#ifdef QAGAME //ONLY in SP or on server, not cgame
 
 extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
 
@@ -1347,15 +1306,10 @@ static void AnimateRiders( Vehicle_t *pVeh )
 {
 }
 
-#endif //game-only
 
-#ifndef QAGAME
-void AttachRidersGeneric( Vehicle_t *pVeh );
-#endif
 
 void G_SetFighterVehicleFunctions( vehicleInfo_t *pVehInfo )
 {
-#ifdef QAGAME //ONLY in SP or on server, not cgame
 	pVehInfo->AnimateVehicle			=		AnimateVehicle;
 	pVehInfo->AnimateRiders				=		AnimateRiders;
 //	pVehInfo->ValidateBoard				=		ValidateBoard;
@@ -1372,13 +1326,9 @@ void G_SetFighterVehicleFunctions( vehicleInfo_t *pVehInfo )
 //	pVehInfo->Initialize				=		Initialize;
 	pVehInfo->Update					=		Update;
 //	pVehInfo->UpdateRider				=		UpdateRider;
-#endif //game-only
 	pVehInfo->ProcessMoveCommands		=		ProcessMoveCommands;
 	pVehInfo->ProcessOrientCommands		=		ProcessOrientCommands;
 
-#ifndef QAGAME //cgame prediction attachment func
-	pVehInfo->AttachRiders				=		AttachRidersGeneric;
-#endif
 //	pVehInfo->AttachRiders				=		AttachRiders;
 //	pVehInfo->Ghost						=		Ghost;
 //	pVehInfo->UnGhost					=		UnGhost;
@@ -1387,9 +1337,7 @@ void G_SetFighterVehicleFunctions( vehicleInfo_t *pVehInfo )
 
 // Following is only in game, not in namespace
 
-#ifdef QAGAME
 extern void G_AllocateVehicleObject(Vehicle_t **pVeh);
-#endif
 
 
 // Create/Allocate a new Animal Vehicle (initializing it as well).

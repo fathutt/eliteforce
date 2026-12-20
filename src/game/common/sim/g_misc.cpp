@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_misc.c
 
 #include "sim/g_local.h"
+#include "sim/g_rpg.h"
 #include "sim/g_functions.h"
 #include "sim/g_nav.h"
 #include "sim/g_items.h"
@@ -307,72 +308,6 @@ void TeleportMover( gentity_t *mover, vec3_t origin, vec3_t diffAngles, qboolean
 	gi.linkentity (mover);
 }
 
-void teleporter_touch (gentity_t *self, gentity_t *other, trace_t *trace)
-{
-	gentity_t		*dest;
-
-	if (!other->client)
-		return;
-	dest = 	G_PickTarget( self->target );
-	if (!dest) {
-		gi.Printf ("Couldn't find teleporter destination\n");
-		return;
-	}
-
-	TeleportPlayer( other, dest->s.origin, dest->s.angles );
-}
-
-/*QUAK-D misc_teleporter (1 0 0) (-32 -32 -24) (32 32 -16)
-Stepping onto this disc will teleport players to the targeted misc_teleporter_dest object.
-*/
-void SP_misc_teleporter (gentity_t *ent)
-{
-	gentity_t		*trig;
-
-	if (!ent->target)
-	{
-		gi.Printf ("teleporter without a target.\n");
-		G_FreeEntity( ent );
-		return;
-	}
-
-	ent->s.modelindex = G_ModelIndex( "models/objects/dmspot.md3" );
-	ent->s.clientNum = 1;
-//	ent->s.loopSound = G_SoundIndex("sound/world/amb10.wav");
-	ent->contents = CONTENTS_SOLID;
-
-	G_SetOrigin( ent, ent->s.origin );
-
-	VectorSet (ent->mins, -32, -32, -24);
-	VectorSet (ent->maxs, 32, 32, -16);
-	gi.linkentity (ent);
-
-	trig = G_Spawn ();
-	trig->e_TouchFunc = touchF_teleporter_touch;
-	trig->contents = CONTENTS_TRIGGER;
-	trig->target = ent->target;
-	trig->owner = ent;
-	G_SetOrigin( trig, ent->s.origin );
-	VectorSet (trig->mins, -8, -8, 8);
-	VectorSet (trig->maxs, 8, 8, 24);
-	gi.linkentity (trig);
-
-}
-
-/*QUAK-D misc_teleporter_dest (1 0 0) (-32 -32 -24) (32 32 -16) - - NODRAW
-Point teleporters at these.
-*/
-void SP_misc_teleporter_dest( gentity_t *ent ) {
-	if ( ent->spawnflags & 4 ){
-		return;
-	}
-
-	G_SetOrigin( ent, ent->s.origin );
-
-	gi.linkentity (ent);
-}
-
-
 //===========================================================
 
 /*QUAKED misc_model (1 0 0) (-16 -16 -16) (16 16 16) RMG SOLID
@@ -582,68 +517,6 @@ void SP_misc_portal_camera(gentity_t *ent) {
 
 	ent->s.clientNum = roll/360.0 * 256;
 	ent->wait *= 1000;
-}
-
-void G_SubBSPSpawnEntitiesFromString(const char *entityString, vec3_t posOffset, vec3_t angOffset);
-
-/*QUAKED misc_bsp (1 0 0) (-16 -16 -16) (16 16 16)
-"bspmodel"		arbitrary .bsp file to display
-*/
-void SP_misc_bsp(gentity_t *ent)
-{
-	char	temp[MAX_QPATH];
-	char	*out;
-	float	newAngle;
-	int		tempint;
-
-	G_SpawnFloat( "angle", "0", &newAngle );
-	if (newAngle != 0.0)
-	{
-		ent->s.angles[1] = newAngle;
-	}
-	// don't support rotation any other way
-	ent->s.angles[0] = 0.0;
-	ent->s.angles[2] = 0.0;
-
-	G_SpawnString("bspmodel", "", &out);
-
-	ent->s.eFlags = EF_PERMANENT;
-
-	// Mainly for debugging
-	G_SpawnInt( "spacing", "0", &tempint);
-	ent->s.time2 = tempint;
-	G_SpawnInt( "flatten", "0", &tempint);
-	ent->s.time = tempint;
-
-	Com_sprintf(temp, MAX_QPATH, "#%s", out);
-	gi.SetBrushModel( ent, temp );  // SV_SetBrushModel -- sets mins and maxs
-	G_BSPIndex(temp);
-
-	level.mNumBSPInstances++;
-	Com_sprintf(temp, MAX_QPATH, "%d-", level.mNumBSPInstances);
-	VectorCopy(ent->s.origin, level.mOriginAdjust);
-	level.mRotationAdjust = ent->s.angles[1];
-	level.mTargetAdjust = temp;
-	level.hasBspInstances = qtrue;
-	level.mBSPInstanceDepth++;
-
-	VectorCopy( ent->s.origin, ent->s.pos.trBase );
-	VectorCopy( ent->s.origin, ent->currentOrigin );
-	VectorCopy( ent->s.angles, ent->s.apos.trBase );
-	VectorCopy( ent->s.angles, ent->currentAngles );
-
-	ent->s.eType = ET_MOVER;
-
-	gi.linkentity (ent);
-
-	const char *ents = gi.SetActiveSubBSP(ent->s.modelindex);
-	if (ents)
-	{
-		G_SubBSPSpawnEntitiesFromString(ents, ent->s.origin, ent->s.angles);
-	}
-	gi.SetActiveSubBSP(-1);
-
-	level.mBSPInstanceDepth--;
 }
 
 #define MAX_INSTANCE_TYPES		16
@@ -943,243 +816,6 @@ void SP_misc_camera( gentity_t *self )
 
 ======================================================================
 */
-
-void Use_Shooter( gentity_t *ent, gentity_t *other, gentity_t *activator )
-{
-	G_ActivateBehavior(ent,BSET_USE);
-}
-
-void InitShooter( gentity_t *ent, int weapon ) {
-	ent->e_UseFunc = useF_Use_Shooter;
-	ent->s.weapon = weapon;
-
-	RegisterItem( FindItemForWeapon( (weapon_t) weapon ) );
-
-	G_SetMovedir( ent->s.angles, ent->movedir );
-
-	if ( !ent->random ) {
-		ent->random = 1.0;
-	}
-	ent->random = sin( M_PI * ent->random / 180 );
-	// target might be a moving object, so we can't set movedir for it
-	if ( ent->target ) {
-		G_SetEnemy(ent, G_PickTarget( ent->target ));
-	}
-	gi.linkentity( ent );
-}
-
-/*QUAK-ED shooter_rocket (1 0 0) (-16 -16 -16) (16 16 16)
-Fires at either the target or the current direction.
-"random" the number of degrees of deviance from the taget. (1.0 default)
-*/
-void SP_shooter_rocket( gentity_t *ent )
-{
-//	InitShooter( ent, WP_TETRION_DISRUPTOR );
-}
-
-/*QUAK-ED shooter_plasma (1 0 0) (-16 -16 -16) (16 16 16)
-Fires at either the target or the current direction.
-"random" is the number of degrees of deviance from the taget. (1.0 default)
-*/
-void SP_shooter_plasma( gentity_t *ent )
-{
-	InitShooter( ent, WP_BRYAR_PISTOL);
-}
-
-/*QUAK-ED shooter_grenade (1 0 0) (-16 -16 -16) (16 16 16)
-Fires at either the target or the current direction.
-"random" is the number of degrees of deviance from the taget. (1.0 default)
-*/
-void SP_shooter_grenade( gentity_t *ent )
-{
-//	InitShooter( ent, WP_GRENADE_LAUNCHER);
-}
-
-
-/*QUAKED object_cargo_barrel1 (1 0 0) (-16 -16 -16) (16 16 29) SMALLER KLINGON NO_SMOKE POWDERKEG
-Cargo Barrel
-if given a targetname, using it makes it explode
-
-SMALLER - (-8, -8, -16) (8, 8, 8)
-KLINGON - klingon style barrel
-NO_SMOKE - will not leave lingering smoke cloud when killed
-POWDERKEG - wooden explosive barrel
-
-health		 default = 20
-splashDamage default = 100
-splashRadius default = 200
-*/
-void SP_object_cargo_barrel1(gentity_t *ent)
-{
-	if(ent->spawnflags & 8)
-	{
-		ent->s.modelindex = G_ModelIndex( "/models/mapobjects/cargo/barrel_wood2.md3" );
-//		ent->sounds = G_SoundIndex("sound/weapons/explosions/explode3.wav");
-	}
-	else if(ent->spawnflags & 2)
-	{
-		ent->s.modelindex = G_ModelIndex( "/models/mapobjects/scavenger/k_barrel.md3" );
-//		ent->sounds = G_SoundIndex("sound/weapons/explosions/explode4.wav");
-	}
-	else
-	{
-		ent->s.modelindex = G_ModelIndex( va("/models/mapobjects/cargo/barrel%i.md3", Q_irand( 0, 2 )) );
-//		ent->sounds = G_SoundIndex("sound/weapons/explosions/explode1.wav");
-	}
-
-	ent->contents = CONTENTS_SOLID|CONTENTS_OPAQUE;
-
-	if ( ent->spawnflags & 1 )
-	{
-		VectorSet (ent->mins, -8, -8, -16);
-		VectorSet (ent->maxs, 8, 8, 8);
-	}
-	else
-	{
-		VectorSet (ent->mins, -16, -16, -16);
-		VectorSet (ent->maxs, 16, 16, 29);
-	}
-
-	G_SetOrigin( ent, ent->s.origin );
-	VectorCopy( ent->s.angles, ent->s.apos.trBase );
-
-	if(!ent->health)
-		ent->health = 20;
-
-	if(!ent->splashDamage)
-		ent->splashDamage = 100;
-
-	if(!ent->splashRadius)
-		ent->splashRadius = 200;
-
-	ent->takedamage = qtrue;
-
-	ent->e_DieFunc = dieF_ExplodeDeath_Wait;
-
-	if(ent->targetname)
-		ent->e_UseFunc = useF_GoExplodeDeath;
-
-	gi.linkentity (ent);
-}
-
-
-/*QUAKED misc_dlight (0.2 0.8 0.2) (-4 -4 -4) (4 4 4) STARTOFF FADEON FADEOFF PULSE
-Dynamic light, toggles on and off when used
-
-STARTOFF - Starts off
-FADEON - Fades from 0 Radius to start Radius
-FADEOFF - Fades from current Radius to 0 Radius before turning off
-PULSE - This flag must be checked if you want it to fade/switch between start and final RGBA, otherwise it will just sit at startRGBA
-
-ownername - Will display the light at the origin of the entity with this targetname
-
-startRGBA - Red Green Blue Radius to start with - This MUST be set or your light won't do anything
-
-These next values are used only if you want to fade/switch between 2 values (PULSE flag on)
-finalRGBA - Red Green Blue Radius to end with
-speed - how long to take to fade from start to final and final to start.  Also how long to fade on and off if appropriate flags are checked (seconds)
-finaltime - how long to hold at final (seconds)
-starttime - how long to hold at start (seconds)
-
-TODO: Add random to speed/radius?
-*/
-void SP_misc_dlight(gentity_t *ent)
-{
-	G_SetOrigin( ent, ent->s.origin );
-	gi.linkentity( ent );
-
-	ent->speed *= 1000;
-	ent->wait *= 1000;
-	ent->radius *= 1000;
-
-	//FIXME: attach self to a train or something?
-	ent->e_UseFunc = useF_misc_dlight_use;
-
-	ent->misc_dlight_active = qfalse;
-	ent->e_clThinkFunc = clThinkF_NULL;
-
-	ent->s.eType = ET_GENERAL;
-	//Delay first think so we can find owner
-	if ( ent->ownername )
-	{
-		ent->e_ThinkFunc = thinkF_misc_dlight_think;
-		ent->nextthink = level.time + START_TIME_LINK_ENTS;
-	}
-
-	if ( !(ent->spawnflags & 1) )
-	{//Turn myself on now
-		GEntity_UseFunc( ent, ent, ent );
-	}
-}
-
-void misc_dlight_use_old ( gentity_t *ent, gentity_t *other, gentity_t *activator )
-{
-	G_ActivateBehavior(ent,BSET_USE);
-
-	if ( ent->misc_dlight_active )
-	{//We're on, turn off
-		if ( ent->spawnflags & 4 )
-		{//fade off
-			ent->pushDebounceTime = DF3_MsToUs( 3 );
-		}
-		else
-		{
-			ent->misc_dlight_active = qfalse;
-			ent->e_clThinkFunc = clThinkF_NULL;
-
-			ent->s.eType = ET_GENERAL;
-			ent->svFlags &= ~SVF_BROADCAST;
-			if ( ent->linked )
-			{
-				gi.linkentity( ent );
-			}
-		}
-	}
-	else
-	{
-		//Start at start regardless of when we were turned off
-		if ( ent->spawnflags & 4 )
-		{//fade on
-			ent->pushDebounceTime = DF3_MsToUs( 2 );
-		}
-		else
-		{//Just start on
-			ent->pushDebounceTime = 0;
-		}
-		ent->painDebounceTime = level.time;
-
-		ent->misc_dlight_active = qtrue;
-
-		ent->e_ThinkFunc = thinkF_misc_dlight_think;
-		ent->nextthink = level.time + FRAMETIME;
-
-		ent->e_clThinkFunc = clThinkF_CG_DLightThink;
-
-		ent->s.eType = ET_THINKER;
-		ent->svFlags |= SVF_BROADCAST;// Broadcast to all clients
-		if ( ent->linked )
-		{
-			gi.linkentity( ent );
-		}
-	}
-}
-
-void misc_dlight_think ( gentity_t *ent )
-{
-	//Stay Attached to owner
-	if ( ent->owner )
-	{
-		G_SetOrigin( ent, ent->owner->currentOrigin );
-		gi.linkentity( ent );
-	}
-	else if ( ent->ownername )
-	{
-		ent->owner = G_Find( nullptr, FOFS(targetname), ent->ownername );
-		ent->ownername = nullptr;
-	}
-	ent->nextthink = level.time + FRAMETIME;
-}
-
 
 void station_pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
@@ -1675,109 +1311,6 @@ void spawn_ammo_crystal_trigger( gentity_t *ent )
 	gi.linkentity( other );
 }
 
-void misc_replicator_item_remove ( gentity_t *self, gentity_t *other, gentity_t *activator )
-{
-	self->s.eFlags |= EF_NODRAW;
-	//self->contents = 0;
-	self->s.modelindex = 0;
-	self->e_UseFunc = useF_misc_replicator_item_spawn;
-	//FIXME: pickup sound?
-	if ( activator->client )
-	{
-		activator->health += 5;
-		if ( activator->health > activator->client->ps.stats[STAT_MAX_HEALTH] )	// Past max health
-		{
-			activator->health = activator->client->ps.stats[STAT_MAX_HEALTH];
-		}
-	}
-}
-
-void misc_replicator_item_finish_spawn( gentity_t *self )
-{
-	//self->contents = CONTENTS_ITEM;
-	//FIXME: blinks out for a couple frames when transporter effect is done?
-	self->e_UseFunc = useF_misc_replicator_item_remove;
-}
-
-void misc_replicator_item_spawn ( gentity_t *self, gentity_t *other, gentity_t *activator )
-{
-	switch ( Q_irand( 1, self->count ) )
-	{
-	case 1:
-		self->s.modelindex = self->bounceCount;
-		break;
-	case 2:
-		self->s.modelindex = (int)self->fly_sound_debounce_time;
-		break;
-	case 3:
-		self->s.modelindex = (int)self->painDebounceTime;
-		break;
-	case 4:
-		self->s.modelindex = (int)self->disconnectDebounceTime;
-		break;
-	case 5:
-		self->s.modelindex = (int)self->attackDebounceTime;
-		break;
-	case 6://max
-		self->s.modelindex = (int)self->pushDebounceTime;
-		break;
-	}
-	self->s.eFlags &= ~EF_NODRAW;
-	self->e_ThinkFunc = thinkF_misc_replicator_item_finish_spawn;
-	self->nextthink = level.time + DF3_MsToUs( 4000 );//shorter?
-	self->e_UseFunc = useF_NULL;
-
-	gentity_t *tent = G_TempEntity( self->currentOrigin, EV_REPLICATOR );
-	tent->owner = self;
-}
-
-// When used. this will "spawn" an entity with a random model from the ones provided below...
-void SP_misc_replicator_item ( gentity_t *self )
-{
-	if ( self->model )
-	{
-		self->bounceCount = G_ModelIndex( self->model );
-		self->count++;
-		if ( self->model2 )
-		{
-			self->fly_sound_debounce_time = ( G_ModelIndex( self->model2 ) );
-			self->count++;
-			if ( self->target )
-			{
-				self->painDebounceTime = ( G_ModelIndex( self->target ) );
-				self->count++;
-				if ( self->target2 )
-				{
-					self->disconnectDebounceTime = ( G_ModelIndex( self->target2 ) );
-					self->count++;
-					if ( self->target3 )
-					{
-						self->attackDebounceTime = ( G_ModelIndex( self->target3 ) );
-						self->count++;
-						if ( self->target4 )
-						{
-							self->pushDebounceTime = ( G_ModelIndex( self->target4 ) );
-							self->count++;
-						}
-					}
-				}
-			}
-		}
-	}
-//	G_SoundIndex( "sound/movers/switches/replicator.wav" );
-	self->e_UseFunc = useF_misc_replicator_item_spawn;
-
-	self->s.eFlags |= EF_NODRAW;
-	//self->contents = 0;
-
-	VectorSet( self->mins, -4, -4, 0 );
-	VectorSet( self->maxs, 4, 4, 8 );
-	G_SetOrigin( self, self->s.origin );
-	G_SetAngles( self, self->s.angles );
-
-	gi.linkentity( self );
-}
-
 /*QUAKED misc_trip_mine (0.2 0.8 0.2) (-4 -4 -4) (4 4 4) START_ON BROADCAST START_OFF
 Place in a map and point the angles at whatever surface you want it to attach to.
 
@@ -2032,7 +1565,8 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 	{
 		self->setTime = level.time + DF3_MsToUs( 100 );
 
-		dif = 100 - activator->client->ps.stats[STAT_ARMOR]; // FIXME: define for max armor?
+		const int maxArmor = G_RpgPlayerMaxArmor( activator );
+		dif = maxArmor - activator->client->ps.stats[STAT_ARMOR];
 
 		if ( dif > 0 && self->count )	// Already at full armor?..and do I even have anything to give
 		{
@@ -2069,7 +1603,7 @@ void shield_power_converter_use( gentity_t *self, gentity_t *other, gentity_t *a
 	 			self->s.frame = 1;
 			}
 		}
-		else if ( activator->client->ps.stats[STAT_ARMOR] >= 100 ) // FIXME: define for max
+		else if ( activator->client->ps.stats[STAT_ARMOR] >= maxArmor )
 		{
 			// play full sound
 			G_Sound( self, G_SoundIndex( "sound/interface/shieldcon_done.mp3" ));

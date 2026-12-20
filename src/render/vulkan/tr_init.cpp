@@ -31,7 +31,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <algorithm>
 #include "tr_common.h"
 #include "tr_WorldEffects.h"
-#include "core/MiniHeap.h"
 #include "tr_cache.h"
 
 glconfig_t	glConfig;
@@ -40,7 +39,6 @@ glstate_t	glState;
 window_t	vidWindow;
 glstatic_t	gls;
 
-cvar_t	*r_verbose;
 
 cvar_t	*r_detailTextures;
 
@@ -66,7 +64,6 @@ cvar_t	*r_dynamiclight;
 // rjr - removed for hacking
 
 cvar_t	*r_lodbias;
-cvar_t	*r_lodscale;
 cvar_t	*r_worldLodDist;
 
 cvar_t	*r_norefresh;
@@ -80,20 +77,11 @@ cvar_t	*r_speeds;
 cvar_t	*r_fullbright;
 cvar_t	*r_novis;
 cvar_t	*r_nocull;
-cvar_t	*r_facePlaneCull;
 cvar_t	*r_showcluster;
-cvar_t	*r_nocurves;
 
 cvar_t	*r_surfaceSprites;
 cvar_t	*r_surfaceWeather;
 
-cvar_t	*r_windSpeed;
-cvar_t	*r_windAngle;
-cvar_t	*r_windGust;
-cvar_t	*r_windDampFactor;
-cvar_t	*r_windPointForce;
-cvar_t	*r_windPointX;
-cvar_t	*r_windPointY;
 
 
 cvar_t	*r_ext_multitexture;
@@ -110,7 +98,6 @@ cvar_t	*r_lazyPipelines;
 cvar_t	*r_texturebits;
 
 cvar_t	*r_lightmap;
-cvar_t	*r_distanceCull;
 cvar_t	*r_vertexLight;
 cvar_t	*r_uiFullScreen;
 
@@ -120,7 +107,6 @@ cvar_t	*r_flares;
 //cvar_t	*r_flareFade;
 //cvar_t	*r_flareCoeff;
 
-cvar_t	*r_singleShader;
 cvar_t	*r_colorMipLevels;
 cvar_t	*r_picmip;
 cvar_t	*r_showtris;
@@ -154,7 +140,6 @@ cvar_t	*r_weldModelNormalsAngle;
 cvar_t	*r_shownormals;
 cvar_t	*r_finish;
 cvar_t	*r_clear;
-cvar_t	*r_markcount;
 cvar_t	*r_textureMode;
 
 // The vertical sync setting, held here so the renderer can notice it change.
@@ -180,7 +165,6 @@ cvar_t	*r_lockpvs;
 cvar_t	*r_noportals;
 cvar_t	*r_portalOnly;
 
-cvar_t	*r_subdivisions;
 cvar_t	*r_lodCurveError;
 
 
@@ -206,13 +190,11 @@ cvar_t	*r_sunLight;
 cvar_t	*r_sunLightWorld;
 cvar_t	*r_debugLight;
 cvar_t	*r_debugView;
-cvar_t	*r_skyCubemap;
 cvar_t	*r_debugSort;
 
 cvar_t	*r_marksOnTriangleMeshes;
 
 cvar_t	*cl_ratioFix;
-cvar_t	*r_patchStitching;
 
 // Vulkan
 cvar_t	*r_defaultImage;
@@ -328,29 +310,10 @@ Ghoul2 Insert Start
 #ifdef _DEBUG
 #endif
 
-cvar_t	*r_noServerGhoul2;
-cvar_t	*r_Ghoul2AnimSmooth=nullptr;
-cvar_t	*r_Ghoul2UnSqashAfterSmooth=nullptr;
 cvar_t	*r_uiScale=nullptr;
-cvar_t	*r_Ghoul2UnSqash=nullptr;
-cvar_t	*r_Ghoul2NoLerp=nullptr;
-cvar_t	*r_Ghoul2NoBlend=nullptr;
-cvar_t	*r_Ghoul2TimeBase=nullptr;
-cvar_t	*r_Ghoul2BlendMultiplier=nullptr;
 
 cvar_t	*broadsword=nullptr;
-cvar_t	*broadsword_kickbones=nullptr;
-cvar_t	*broadsword_kickorigin=nullptr;
-cvar_t	*broadsword_playflop=nullptr;
-cvar_t	*broadsword_dontstopanim=nullptr;
-cvar_t	*broadsword_waitforshot=nullptr;
-cvar_t	*broadsword_smallbbox=nullptr;
-cvar_t	*broadsword_extra1=nullptr;
-cvar_t	*broadsword_extra2=nullptr;
 
-cvar_t	*broadsword_effcorr=nullptr;
-cvar_t	*broadsword_ragtobase=nullptr;
-cvar_t	*broadsword_dircap=nullptr;
 
 /*
 Ghoul2 Insert End
@@ -1156,10 +1119,8 @@ void R_Register( void )
 		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND, "1 builds mip levels with a 2x2 box filter, 0 with a wider one" },
 		{ &r_vertexLight, "r_vertexLight", "0", CVAR_ARCHIVE|CVAR_LATCH, "1 lights the world from vertex colours instead of lightmaps, and drops dlights" },
 		{ &r_uiFullScreen, "r_uifullscreen", "0", CVAR_NONE, "1 keeps a material's lightmap stages even with r_vertexLight on" },
-		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND, "how flat a curved surface may be before it is subdivided, in world units", 0, 80, qfalse },
 
 		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "lightmaps white and the light grid full, so everything is evenly lit" },
-		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "draw the whole world with one material, so a frame shows geometry rather than art; needs a map reload" },
 		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "how much error a curved surface may have before it is subdivided further" },
 		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "added to the model detail level chosen; higher means coarser models" },
 		{ &r_worldLodDist, "r_worldLodDist", "4000", CVAR_ARCHIVE_ND, "distance in units where distant world clusters switch to coarser LOD (0 disables)" },
@@ -1188,9 +1149,7 @@ void R_Register( void )
 		{ &r_fullscreenRenderer, "r_fullscreen", "0", CVAR_ARCHIVE, "0 windowed, non-zero fullscreen" },
 		{ &r_customwidthRenderer, "r_customwidth", "1600", CVAR_ARCHIVE, "window width in pixels, used when r_mode is -1" },
 		{ &r_customheightRenderer, "r_customheight", "1024", CVAR_ARCHIVE, "window height in pixels, used when r_mode is -1" },
-		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "how many decals of one kind are kept, up to 500; 0 or less turns marks off" },
 		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "display gamma, 0.5 to 3" },
-		{ &r_facePlaneCull, "r_facePlaneCull", "1", CVAR_ARCHIVE_ND, "0 stops world faces being culled by their own plane" },
 		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "scales entity ambient light from the light grid; -1 forces fullbright instead" },
 		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "scales the directed light on entities; 1 leaves the grid's own value" },
 
@@ -1226,8 +1185,6 @@ void R_Register( void )
 		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
-		{ &r_skyCubemap, "r_skyCubemap", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
-			"gather the six sky faces into one cubemap; 0 keeps the six-quad box" },
 		{ &r_skyClouds, "r_skyClouds", "1", CVAR_ARCHIVE_ND,
 			"2.5D procedural drifting sky clouds: 0 off, 1 DFW skies, 2 force on all skies", 0, 2, qtrue },
 		{ &r_skySun, "r_skySun", "1", CVAR_ARCHIVE_ND,
@@ -1254,14 +1211,6 @@ void R_Register( void )
 		// video restart for a value that is re-read fifty times a second.
 		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND, "grass and foliage: 0 off, 1 on, 2 also merges the draw commands", 0, 2, qtrue },
 		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "how dense the weather layer on surface sprites is; zero switches it off" },
-		{ &r_windSpeed, "r_windSpeed", "0", CVAR_NONE, "how hard the wind pushes surface sprites" },
-		{ &r_windAngle, "r_windAngle", "0", CVAR_NONE, "which way the wind blows surface sprites, in degrees" },
-		{ &r_windGust, "r_windGust", "0", CVAR_NONE, "how much the wind's strength varies over time" },
-		{ &r_windDampFactor, "r_windDampFactor", "0.1", CVAR_NONE, "how quickly the wind's push on surface sprites dies away" },
-		{ &r_windPointForce, "r_windPointForce", "0", CVAR_NONE, "how hard the local gust at r_windPoint blows" },
-		{ &r_windPointX, "r_windPointX", "0", CVAR_NONE, "the x coordinate of a point the wind blows away from, for a local gust" },
-		{ &r_windPointY, "r_windPointY", "0", CVAR_NONE, "the y coordinate of the point the local gust blows away from" },
-		{ &r_nocurves, "r_nocurves", "0", CVAR_CHEAT, "leave curved surfaces out of the world entirely, which is how you find out what a patch was hiding" },
 		{ &r_drawworld, "r_drawworld", "1", CVAR_CHEAT, "draw the world surfaces, or leave everything but the entities out" },
 		{ &r_drawfog, "r_drawfog", "2", CVAR_ARCHIVE_ND,
 			"Fog mode\n"
@@ -1283,17 +1232,14 @@ void R_Register( void )
 			"Brightness of the light the fog picks up; 1 means a fully lit cell reproduces the old colour",
 			0.1f, 8, qfalse },
 		{ &r_lightmap, "r_lightmap", "0", CVAR_ARCHIVE_ND, "1 shows lightmaps alone, 2 also colour-codes them by brightness" },
-		{ &r_distanceCull, "r_distanceCull", "0", CVAR_ARCHIVE_ND, "overrides the map's own far limit in world units; 0 keeps the map's" },
 		{ &r_portalOnly, "r_portalOnly", "0", CVAR_CHEAT, "draw only what is seen through a portal, and nothing of the room you are standing in" },
 		{ &r_skipBackEnd, "r_skipBackEnd", "0", CVAR_CHEAT, "build the frame and never submit it, which separates what the front end costs from what the back end does" },
-		{ &r_lodscale, "r_lodscale", "5", CVAR_ARCHIVE_ND, "scales the size a model looks before its detail level drops, 0 to 20" },
 		{ &r_norefresh, "r_norefresh", "0", CVAR_CHEAT, "run the frame without drawing it, which separates what the renderer costs from what everything else does" },
 		{ &r_drawentities, "r_drawentities", "1", CVAR_CHEAT, "draw entities - models, effects, the player - or leave the world bare" },
 		{ &r_nocull, "r_nocull", "0", CVAR_CHEAT, "skip frustum culling and draw everything, which is the control for every question about culling" },
 		{ &r_novis, "r_novis", "0", CVAR_CHEAT, "ignore the map's visibility data and let culling do the work alone" },
 		{ &r_showcluster, "r_showcluster", "0", CVAR_CHEAT, "print which PVS cluster the camera is in as it changes" },
 		{ &r_speeds, "r_speeds", "0", CVAR_CHEAT, "print per-frame counts - surfaces, vertices, culling - instead of drawing quietly" },
-		{ &r_verbose, "r_verbose", "0", CVAR_CHEAT, "print what the renderer is doing as it loads and draws" },
 		{ &r_debugSurface, "r_debugSurface", "0", CVAR_CHEAT, "draw the collision hull of the surface under the crosshair" },
 		{ &r_showtris, "r_showtris", "0", CVAR_NONE, "draw the wireframe over the scene" },
 		{ &r_debugEntities, "r_debugEntities", "0", CVAR_NONE, "print what the game hands the renderer for each model, once per distinct shape" },
@@ -1412,8 +1358,6 @@ void R_Register( void )
 		{ &r_noportals, "r_noportals", "0", CVAR_NONE, "stop drawing through portals and mirrors, leaving them flat" },
 		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "1", CVAR_ARCHIVE_ND, "1 puts decals on triangle mesh surfaces (required for .dfw maps)" },
 		{ &cl_ratioFix, "cl_ratioFix", "1", CVAR_ARCHIVE, "" },
-		{ &r_patchStitching, "r_patchStitching", "1", CVAR_ARCHIVE,
-			"Enable stitching of neighbouring patch surfaces" },
 		{ &r_maxpolys, "r_maxpolys", XSTRING( DEFAULT_MAX_POLYS ), CVAR_NONE, "" },
 		{ &r_maxpolyverts, "r_maxpolyverts", XSTRING( DEFAULT_MAX_POLYVERTS ), CVAR_NONE, "" },
 
@@ -1553,37 +1497,16 @@ void R_Register( void )
 	*/
 #ifdef _DEBUG
 #endif
-		{ &r_noServerGhoul2, "r_noserverghoul2", "0", CVAR_CHEAT, "keep the server from building its own Ghoul2 model instances" },
-		{ &r_Ghoul2AnimSmooth, "r_ghoul2animsmooth", "0.3", CVAR_NONE, "how much character bone motion is smoothed; only above 0 and below 1 does anything" },
 		// Ghoul2's own knobs, back from the single-player renderer this one
 		// replaced.
 		{ &r_uiScale, "r_uiScale", "1", CVAR_ARCHIVE, "Size of the head-up display, 0.5 to 2", 0.5f, 2.0f, qfalse },
 
-		{ &r_Ghoul2UnSqashAfterSmooth, "r_ghoul2unsquashaftersmooth", "1", CVAR_NONE,
-			"Remove non-uniform scale from bones after animation smoothing" },
-		{ nullptr, "r_ghoul2unsqashaftersmooth", "1", CVAR_NONE, "Old spelling of r_ghoul2unsquashaftersmooth" },
 
-		{ &r_Ghoul2UnSqash, "r_ghoul2unsquash", "1", CVAR_NONE,
-			"Remove non-uniform scale from bone matrices. Off is what this renderer did before it was asked" },
-		{ &r_Ghoul2NoLerp, "r_ghoul2nolerp", "0", CVAR_NONE, "Never interpolate between animation frames" },
-		{ &r_Ghoul2NoBlend, "r_ghoul2noblend", "0", CVAR_NONE, "Never blend between animations" },
 		// The last of the five Ghoul2 knobs, and the one that lets section 3 ask
 		// "is the jitter in the animation or in the clock feeding it" without a code
 		// change. Default 2 is exactly what this renderer did before the cvar
 		// existed, so nothing moves until somebody turns it.
-		{ &r_Ghoul2TimeBase, "r_ghoul2timebase", "2", CVAR_NONE,
-			"which clock drives Ghoul2 animation: 0 the time the caller passed in, "
-											"1 the client clock only, 2 the client clock falling back to the server one" },
-		{ &r_Ghoul2BlendMultiplier, "r_ghoul2blendmultiplier", "1", CVAR_NONE,
-			"Scale every animation blend time. 0 disables blending" },
 		{ &broadsword, "broadsword", "0", CVAR_ARCHIVE_ND, "the ragdoll system (disabled until PHY-04 Jolt ragdoll is implemented)" },
-		{ &broadsword_kickbones, "broadsword_kickbones", "1", CVAR_NONE, "let a shot push individual bones about when a ragdoll is hit" },
-		{ &broadsword_kickorigin, "broadsword_kickorigin", "1", CVAR_NONE, "let a shot move a ragdoll's origin and not only its bones" },
-		{ &broadsword_dontstopanim, "broadsword_dontstopanim", "0", CVAR_NONE, "keep the animation running while a ragdoll settles instead of freezing it" },
-		{ &broadsword_waitforshot, "broadsword_waitforshot", "0", CVAR_NONE, "holds a corpse's ragdoll until it is shot; 2 only when the death animation hit nothing" },
-		{ &broadsword_effcorr, "broadsword_effcorr", "1", CVAR_NONE, "correct a ragdoll's effector positions after each settle" },
-		{ &broadsword_ragtobase, "broadsword_ragtobase", "2", CVAR_NONE, "pull a ragdoll back toward its animation's pose as it settles" },
-		{ &broadsword_dircap, "broadsword_dircap", "64", CVAR_NONE, "how far a ragdoll bone may be turned in one step" },
 	/*
 	Ghoul2 Insert End
 	*/

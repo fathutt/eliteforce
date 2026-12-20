@@ -41,7 +41,6 @@ cvar_t *com_unfocused;
 cvar_t *com_maxfps;
 cvar_t *com_maxfpsMinimized;
 cvar_t *com_maxfpsUnfocused;
-cvar_t *com_unpackLibraries;
 
 /*
 =================
@@ -188,9 +187,6 @@ void Sys_Init( void ) {
 		"frame rate cap while another window has focus; 0 uses com_maxfps" );
 	com_maxfpsMinimized = Cvar_Get( "com_maxfpsMinimized", "50", CVAR_ARCHIVE_ND,
 		"frame rate cap while the window is minimised" );
-
-	com_unpackLibraries = Cvar_Get( "com_unpackLibraries", "0", CVAR_INIT|CVAR_PROTECTED,
-		"write the game modules out of the archive to disk before loading them" );
 }
 
 static void NORETURN Sys_Exit( int ex ) {

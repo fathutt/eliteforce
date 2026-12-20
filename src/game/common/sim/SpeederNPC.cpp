@@ -25,13 +25,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //this fixes that. -rww
 
 
-#ifndef QAGAME //I don't think we have a QAGAME define
-#define QAGAME //but define it cause in sp we're always in the game
-#endif
 
-#ifdef QAGAME //including game headers on cgame is FORBIDDEN ^_^
 #include "sim/g_local.h"
-#endif
 
 #include "sim/g_functions.h"
 #include "sim/g_vehicles.h"
@@ -43,7 +38,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int64_t iBlend);
 
 extern float DotToSpot( vec3_t spot, vec3_t from, vec3_t fromAngles );
-#ifdef QAGAME //SP or gameside MP
 extern vmCvar_t	cg_thirdPersonAlpha;
 extern vec3_t playerMins;
 extern vec3_t playerMaxs;
@@ -51,7 +45,6 @@ extern cvar_t	*g_speederControlScheme;
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
-#endif
 
 
 //Alright, actually, most of this file is shared between game and cgame for MP.
@@ -101,7 +94,6 @@ bool	VEH_StartStrafeRam(Vehicle_t *pVeh, bool Right)
 }
 
 
-#ifdef QAGAME //game-only.. for now
 // Like a think or move command, this updates various vehicle properties.
 bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
 {
@@ -222,7 +214,6 @@ bool Update( Vehicle_t *pVeh, const usercmd_t *pUcmd )
 
 	return true;
 }
-#endif //QAGAME
 
 //MP RULE - ALL PROCESSMOVECOMMANDS FUNCTIONS MUST BE BG-COMPATIBLE!!!
 //If you really need to violate this rule for SP, then use ifdefs.
@@ -485,7 +476,6 @@ void ProcessOrientCommands( Vehicle_t *pVeh )
 	/********************************************************************************/
 }
 
-#ifdef QAGAME
 
 extern void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime);
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
@@ -495,7 +485,6 @@ void AnimateVehicle( Vehicle_t *pVeh )
 {
 }
 
-#endif //QAGAME
 
 //rest of file is shared
 
@@ -873,13 +862,9 @@ void AnimateRiders( Vehicle_t *pVeh )
 	NPC_SetAnim( pVeh->m_pPilot, SETANIM_BOTH, Anim, iFlags, DF3_MsToUs( iBlend ) );
 }
 
-#ifndef QAGAME
-void AttachRidersGeneric( Vehicle_t *pVeh );
-#endif
 
 void G_SetSpeederVehicleFunctions( vehicleInfo_t *pVehInfo )
 {
-#ifdef QAGAME
 	pVehInfo->AnimateVehicle			=		AnimateVehicle;
 	pVehInfo->AnimateRiders				=		AnimateRiders;
 //	pVehInfo->ValidateBoard				=		ValidateBoard;
@@ -896,15 +881,11 @@ void G_SetSpeederVehicleFunctions( vehicleInfo_t *pVehInfo )
 //	pVehInfo->Initialize				=		Initialize;
 	pVehInfo->Update					=		Update;
 //	pVehInfo->UpdateRider				=		UpdateRider;
-#endif
 
 	//shared
 	pVehInfo->ProcessMoveCommands		=		ProcessMoveCommands;
 	pVehInfo->ProcessOrientCommands		=		ProcessOrientCommands;
 
-#ifndef QAGAME //cgame prediction attachment func
-	pVehInfo->AttachRiders				=		AttachRidersGeneric;
-#endif
 //	pVehInfo->AttachRiders				=		AttachRiders;
 //	pVehInfo->Ghost						=		Ghost;
 //	pVehInfo->UnGhost					=		UnGhost;
@@ -913,9 +894,7 @@ void G_SetSpeederVehicleFunctions( vehicleInfo_t *pVehInfo )
 
 // Following is only in game, not in namespace
 
-#ifdef QAGAME
 extern void G_AllocateVehicleObject(Vehicle_t **pVeh);
-#endif
 
 
 // Create/Allocate a new Animal Vehicle (initializing it as well).

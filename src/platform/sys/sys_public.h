@@ -146,7 +146,6 @@ typedef struct windowDesc_s
 
 using glconfig_t = struct glconfig_s;
 window_t	WIN_Init( const windowDesc_t *desc, glconfig_t *glConfig );
-void		WIN_Present( window_t *window );
 qboolean	WIN_Resize( glconfig_t *glConfig );
 qboolean	WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen );
 void		WIN_UpdateWindowIdentity( const char *title );

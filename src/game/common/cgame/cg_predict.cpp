@@ -33,14 +33,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/bg_local.h"
 #include "sim/bg_thirdperson_orbit.h"
 
-static	pmove_t		cg_pmove;
-
 static	int			cg_numSolidEntities;
 static	centity_t	*cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
 
 void CG_ResetPredictState( void )
 {
-	memset( &cg_pmove, 0, sizeof( cg_pmove ) );
 	cg_numSolidEntities = 0;
 	memset( cg_solidEntities, 0, sizeof( cg_solidEntities ) );
 }
@@ -517,118 +514,8 @@ void CG_InterpolatePlayerState( qboolean grabAngles ) {
 	}
 }
 
-/*
-===================
-CG_TouchItem
-===================
-*/
-void CG_TouchItem( centity_t *cent ) {
-	gitem_t		*item;
-
-	// never pick an item up twice in a prediction
-	if ( cent->miscTime == cg.time ) {
-		return;
-	}
-
-	if ( !BG_PlayerTouchesItem( &cg.predicted_player_state, &cent->currentState, cg.time ) ) {
-		return;
-	}
-
-	if ( !BG_CanItemBeGrabbed( &cent->currentState, &cg.predicted_player_state ) ) {
-		return;		// can't hold it
-	}
-
-	item = &bg_itemlist[ cent->currentState.modelindex ];
-
-	// grab it
-	AddEventToPlayerstate( EV_ITEM_PICKUP, cent->currentState.modelindex , &cg.predicted_player_state);
-
-	// remove it from the frame so it won't be drawn
-	cent->currentState.eFlags |= EF_NODRAW;
-
-	// don't touch it again this prediction
-	cent->miscTime = cg.time;
-
-	// if its a weapon, give them some predicted ammo so the autoswitch will work
-	if ( item->giType == IT_WEAPON ) {
-		int ammotype = weaponData[item->giTag].ammoIndex;
-		cg.predicted_player_state.stats[ STAT_WEAPONS ] |= 1 << item->giTag;
-		if ( !cg.predicted_player_state.ammo[ ammotype] ) {
-			cg.predicted_player_state.ammo[ ammotype ] = 1;
-		}
-	}
-}
-
-
-/*
-=========================
-CG_TouchTriggerPrediction
-
-Predict push triggers and items
-Only called for the last command
-=========================
-*/
-void CG_TouchTriggerPrediction( void ) {
-	int			i;
-	trace_t		trace;
-	entityState_t	*ent;
-	clipHandle_t cmodel;
-	centity_t	*cent;
-
-	// dead clients don't activate triggers
-	if ( cg.predicted_player_state.stats[STAT_HEALTH] <= 0 ) {
-		return;
-	}
-
-	if ( cg.predicted_player_state.pm_type != PM_NORMAL ) {
-		return;
-	}
-
-	for ( i = 0 ; i < cg.snap->numEntities ; i++ ) {
-		cent = &cg_entities[ cg.snap->entities[ i ].number ];
-		ent = &cent->currentState;
-
-		if ( ent->eType == ET_ITEM ) {
-			CG_TouchItem( cent );
-			continue;
-		}
-
-		if ( ent->eType != ET_PUSH_TRIGGER && ent->eType != ET_TELEPORT_TRIGGER ) {
-			continue;
-		}
-
-		if ( ent->solid != SOLID_BMODEL ) {
-			continue;
-		}
-
-		cmodel = cgi_CM_InlineModel( ent->modelindex );
-		if ( !cmodel ) {
-			continue;
-		}
-
-		cgi_CM_BoxTrace( &trace, cg.predicted_player_state.origin, cg.predicted_player_state.origin,
-			cg_pmove.mins, cg_pmove.maxs, cmodel, -1 );
-
-		if ( !trace.startsolid ) {
-			continue;
-		}
-
-		if ( ent->eType == ET_TELEPORT_TRIGGER ) {
-			cg.hyperspace = qtrue;
-		} else {
-			// we hit this push trigger
-			VectorCopy( ent->origin2, cg.predicted_player_state.velocity );
-		}
-	}
-}
-
-
 // CG_PredictPlayerState
-extern	qboolean	player_locked;
 void CG_PredictPlayerState( void ) {
-	int			cmdNum, current;
-	playerState_t	oldPlayerState;
-
 	cg.hyperspace = qfalse;	// will be set if touching a trigger_teleport
 
 	// if this is the first frame we must guarantee
@@ -639,130 +526,8 @@ void CG_PredictPlayerState( void ) {
 		cg.predicted_player_state = cg.snap->ps;
 	}
 
-
-	if ( 1 )//cg_timescale.value >= 1.0f )
-	{
-		// demo playback just copies the moves
-		/*
-		if ( (cg.snap->ps.pm_flags & PMF_FOLLOW) ) {
-			CG_InterpolatePlayerState( qfalse );
-			return;
-		}
-		*/
-
-		// non-predicting local movement will grab the latest angles
-		CG_InterpolatePlayerState( qtrue );
-		return;
-	}
-
-	// prepare for pmove
-	//FIXME: is this bad???
-	cg_pmove.gent = nullptr;
-	cg_pmove.ps = &cg.predicted_player_state;
-	cg_pmove.trace = CG_Trace;
-	cg_pmove.pointcontents = CG_PointContents;
-	cg_pmove.tracemask = MASK_PLAYERSOLID;
-	cg_pmove.noFootsteps = qfalse;//( cgs.dmflags & DF_NO_FOOTSTEPS ) > 0;
-	G_ConfigurePmoveFixed( &cg_pmove );
-
-	// save the state before the pmove so we can detect transitions
-	oldPlayerState = cg.predicted_player_state;
-
-	// if we are too far out of date, just freeze
-	cmdNum = cg.snap->cmdNum;
-	current = cgi_GetCurrentCmdNumber();
-
-	if ( current - cmdNum >= CMD_BACKUP ) {
-		return;
-	}
-
-	// get the most recent information we have
-	cg.predicted_player_state = cg.snap->ps;
-
-	// we should always be predicting at least one frame
-	if ( cmdNum >= current )	{
-		return;
-	}
-
-	// run cmds
-	do {
-		// check for a prediction error from last frame
-		// on a lan, this will often be the exact value
-		// from the snapshot, but on a wan we will have
-		// to predict several commands to get to the point
-		// we want to compare
-		if ( cmdNum == current - 1 ) {
-			vec3_t	delta;
-			float	len;
-
-			if ( cg.thisFrameTeleport ) {
-				// a teleport will not cause an error decay
-				VectorClear( cg.predictedError );
-				cg.thisFrameTeleport = qfalse;
-			} else {
-				vec3_t	adjusted;
-				CG_AdjustPositionForMover( cg.predicted_player_state.origin,
-					cg.predicted_player_state.groundEntityNum, cg.oldTime, adjusted );
-
-				VectorSubtract( oldPlayerState.origin, adjusted, delta );
-				len = VectorLength( delta );
-				if ( len > 0.1 ) {
-					if ( cg_errorDecay.integer ) {
-						int64_t	t;
-						float		f;
-
-						t = cg.time - cg.predictedErrorTime;
-						f = ( cg_errorDecay.value - DF3_UsToMsF( t ) ) / cg_errorDecay.value;
-						if ( f < 0 ) {
-							f = 0;
-						}
-						VectorScale( cg.predictedError, f, cg.predictedError );
-					} else {
-						VectorClear( cg.predictedError );
-					}
-					VectorAdd( delta, cg.predictedError, cg.predictedError );
-					cg.predictedErrorTime = cg.oldTime;
-				}
-			}
-		}
-
-		// if the command can't be gotten because it is
-		// too far out of date, the frame is invalid
-		// this should never happen, because we check ranges at
-		// the top of the function
-		cmdNum++;
-		if ( !cgi_GetUserCmd( cmdNum, &cg_pmove.cmd ) ) {
-			break;
-		}
-
-		gentity_t *ent = &g_entities[0];//cheating and dirty, I know, but this is a SP game so prediction can cheat
-		if ( player_locked ||
-			(ent && !ent->s.number&&ent->aimDebounceTime>level.time) ||
-			(ent && ent->client && ent->client->ps.pm_time && (ent->client->ps.pm_flags&PMF_TIME_KNOCKBACK)) ||
-			(ent && ent->forcePushTime > level.time) )
-		{//lock out player control unless dead
-			//VectorClear( cg_pmove.cmd.angles );
-			cg_pmove.cmd.forwardmove = 0;
-			cg_pmove.cmd.rightmove = 0;
-			cg_pmove.cmd.buttons = 0;
-			cg_pmove.cmd.upmove = 0;
-		}
-		CG_CheckModifyUCmd( &cg_pmove.cmd, nullptr );
-		//FIXME: prediction on clients in timescale results in jerky positional translation
-		Pmove( &cg_pmove );
-
-		// add push trigger movement effects
-		CG_TouchTriggerPrediction();
-
-	} while ( cmdNum < current );
-
-	// adjust for the movement of the groundentity
-	CG_AdjustPositionForMover( cg.predicted_player_state.origin,
-		cg.predicted_player_state.groundEntityNum,
-		cg.time, cg.predicted_player_state.origin );
-
-	// fire events and other transition triggered things
-	CG_TransitionPlayerState( &cg.predicted_player_state, &oldPlayerState );
+	// Local single-player movement interpolates the authoritative server state.
+	CG_InterpolatePlayerState( qtrue );
 }
 
 

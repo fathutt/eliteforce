@@ -192,7 +192,6 @@ extern void RemoveOwner			( gentity_t *ent );
 extern void MakeOwnerInvis		( gentity_t *ent );
 extern void MakeOwnerEnergy		( gentity_t *ent );
 extern void func_usable_think	( gentity_t *self );
-extern void misc_dlight_think	( gentity_t *ent );
 extern void laser_link				( gentity_t *ent );
 extern void blow_chunks_link		( gentity_t *ent );
 extern void health_think			( gentity_t *ent );
@@ -216,7 +215,6 @@ extern void NPC_ShySpawn			( gentity_t *ent );
 extern void func_wait_return_solid	( gentity_t *self );
 extern void InflateOwner			( gentity_t *self );
 extern void mega_ammo_think			( gentity_t *self );
-extern void misc_replicator_item_finish_spawn( gentity_t *self );
 extern void fx_runner_link			( gentity_t *self );
 extern void fx_runner_think			( gentity_t *self );
 extern void fx_rain_think			( gentity_t *self );
@@ -343,7 +341,6 @@ typedef enum
 // TOUCH functions...
 //
 extern void Touch_Item				(gentity_t *self, gentity_t *other, trace_t *trace);
-extern void teleporter_touch		(gentity_t *self, gentity_t *other, trace_t *trace);
 extern void charge_stick			(gentity_t *self, gentity_t *other, trace_t *trace);
 extern void Touch_DoorTrigger		(gentity_t *self, gentity_t *other, trace_t *trace);
 extern void Touch_PlatCenterTrigger	(gentity_t *self, gentity_t *other, trace_t *trace);
@@ -454,7 +451,6 @@ typedef enum
 extern void funcBBrushUse			( gentity_t *self, gentity_t *other, gentity_t *activator);
 extern void misc_model_use			( gentity_t *self, gentity_t *other, gentity_t *activator);
 extern void Use_Item				( gentity_t *self, gentity_t *other, gentity_t *activator);
-extern void Use_Shooter				( gentity_t *self, gentity_t *other, gentity_t *activator);
 extern void GoExplodeDeath			( gentity_t *self, gentity_t *other, gentity_t *activator);
 extern void Use_BinaryMover			( gentity_t *self, gentity_t *other, gentity_t *activator);
 extern void use_wall				( gentity_t *self, gentity_t *other, gentity_t *activator);
@@ -499,8 +495,6 @@ extern void misc_model_useup		( gentity_t *self, gentity_t *other, gentity_t *ac
 extern void misc_portal_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void target_autosave_use 	( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void switch_models			( gentity_t *self, gentity_t *other, gentity_t *activator );
-extern void misc_replicator_item_spawn ( gentity_t *self, gentity_t *other, gentity_t *activator );
-extern void misc_replicator_item_remove ( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void target_secret_use		( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void func_bobbing_use		( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void func_rotating_use		( gentity_t *self, gentity_t *other, gentity_t *activator );

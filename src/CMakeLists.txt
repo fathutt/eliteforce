@@ -202,7 +202,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/qfiles.h"
 		"${SrcDir}/core/qcommon.h"
 		"${SrcDir}/core/game_version.h"
-		"${SrcDir}/core/MiniHeap.h"
 
 		"${SrcDir}/core/i_saved_game.h"
 		"${SrcDir}/core/saved_game.h"
@@ -339,7 +338,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/platform/sys/sys_loadlib.h"
 		"${SrcDir}/platform/sys/con_local.h"
 		"${SrcDir}/platform/sys/con_log.cpp"
-		"${SrcDir}/platform/sdl/sdl_qgl.h"
 		"${SrcDir}/platform/openal/al_efx.h"
 		"${SrcDir}/platform/openal/al_sound.cpp"
 		"${SrcDir}/platform/openal/al_sound.h"

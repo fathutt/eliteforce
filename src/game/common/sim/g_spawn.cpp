@@ -434,8 +434,6 @@ void SP_info_null (gentity_t *self);
 void SP_info_notnull (gentity_t *self);
 void SP_path_corner (gentity_t *self);
 
-void SP_misc_teleporter (gentity_t *self);
-void SP_misc_teleporter_dest (gentity_t *self);
 void SP_misc_model(gentity_t *ent);
 void SP_misc_model_static(gentity_t *ent);
 void SP_misc_turret (gentity_t *base);
@@ -468,22 +466,16 @@ void SP_misc_model_breakable(gentity_t *ent);//stays as an ent
 void SP_misc_model_ghoul(gentity_t *ent);//stays as an ent
 void SP_misc_portal_camera(gentity_t *ent);
 
-void SP_misc_bsp(gentity_t *ent);
 void SP_terrain(gentity_t *ent);
 void SP_misc_skyportal (gentity_t *ent);
 
 void SP_misc_portal_surface(gentity_t *ent);
 void SP_misc_camera_focus (gentity_t *self);
 void SP_misc_camera_track (gentity_t *self);
-void SP_misc_dlight (gentity_t *ent);
 void SP_misc_security_panel (gentity_t *ent);
 void SP_misc_camera( gentity_t *ent );
 void SP_misc_spotlight( gentity_t *ent );
 
-void SP_shooter_rocket( gentity_t *ent );
-void SP_shooter_plasma( gentity_t *ent );
-void SP_shooter_grenade( gentity_t *ent );
-void SP_misc_replicator_item( gentity_t *ent );
 void SP_misc_trip_mine( gentity_t *self );
 void SP_PAS( gentity_t *ent );
 void SP_misc_weapon_shooter( gentity_t *self );
@@ -514,7 +506,6 @@ void SP_CreateWindZone( gentity_t *ent );
 // Added 10/20/02 by Aurelio Reis
 void SP_CreatePuffSystem( gentity_t *ent );
 
-void SP_object_cargo_barrel1( gentity_t *ent );
 
 void SP_point_combat (gentity_t *self);
 
@@ -587,8 +578,6 @@ spawn_t	spawns[] = {
 	{"info_notnull", SP_info_notnull},		// use target_position instead
 	{"path_corner", SP_path_corner},
 
-	{"misc_teleporter", SP_misc_teleporter},
-	{"misc_teleporter_dest", SP_misc_teleporter_dest},
 	{"misc_model", SP_misc_model},
 	{"misc_turret", SP_misc_turret},
 	{"misc_ns_turret", SP_misc_ns_turret},
@@ -606,8 +595,6 @@ spawn_t	spawns[] = {
 
 	{"misc_camera_focus", SP_misc_camera_focus},
 	{"misc_camera_track", SP_misc_camera_track},
-	{"misc_dlight", SP_misc_dlight},
-	{"misc_replicator_item", SP_misc_replicator_item},
 	{"misc_trip_mine", SP_misc_trip_mine},
 	{"misc_security_panel", SP_misc_security_panel},
 	{"misc_camera", SP_misc_camera},
@@ -631,9 +618,6 @@ spawn_t	spawns[] = {
 
 	{"misc_cubemap", SP_misc_cubemap},
 
-	{"shooter_rocket", SP_shooter_rocket},
-	{"shooter_grenade", SP_shooter_grenade},
-	{"shooter_plasma", SP_shooter_plasma},
 
 	{"ref_tag",	SP_reference_tag},
 
@@ -652,7 +636,6 @@ spawn_t	spawns[] = {
 	{"fx_rain", SP_CreateRain},
 	{"fx_snow", SP_CreateSnow},
 
-	{"object_cargo_barrel1", SP_object_cargo_barrel1},
 	{"point_combat", SP_point_combat},
 
 	{"emplaced_gun", SP_emplaced_gun},
@@ -666,7 +649,6 @@ spawn_t	spawns[] = {
 	{"misc_model_static", SP_misc_model_static},
 	{"misc_weapon_shooter", SP_misc_weapon_shooter},
 	{"misc_weather_zone", SP_misc_weather_zone},
-	{"misc_bsp", SP_misc_bsp},
 	{"terrain", SP_terrain},
 	{"misc_model_bomb_planted", SP_misc_model_bomb_planted},
 	{"misc_model_beacon", SP_misc_model_beacon},
@@ -951,56 +933,6 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 		}
 	}
 }
-
-void G_SpawnSubBSPGEntityFromSpawnVars( vec3_t posOffset, vec3_t angOffset ) {
-	int			i;
-	gentity_t	*ent;
-
-	// get the next free entity
-	ent = G_Spawn();
-
-	for ( i = 0 ; i < numSpawnVars ; i++ ) {
-		G_ParseField( spawnVars[i][0], spawnVars[i][1], ent );
-	}
-
-	G_SpawnInt( "notsingle", "0", &i );
-	if ( i || !SpawnForCurrentDifficultySetting( ent ) ) {
-		G_FreeEntity( ent );
-		return;
-	}
-
-	VectorAdd(ent->s.origin, posOffset, ent->s.origin);
-	VectorAdd(ent->s.angles, angOffset, ent->s.angles);
-
-	VectorCopy(ent->s.angles, ent->s.apos.trBase);
-	VectorCopy(ent->s.angles, ent->currentAngles);
-
-	// move editor origin to pos
-	VectorCopy( ent->s.origin, ent->s.pos.trBase );
-	VectorCopy( ent->s.origin, ent->currentOrigin );
-
-	// if we didn't get a classname, don't bother spawning anything
-	if ( !G_CallSpawn( ent ) ) {
-		G_FreeEntity( ent );
-		return;
-	}
-
-	//Tag on the ICARUS scripting information only to valid recipients
-	if ( Df3Game()->ValidEntity( ent ) )
-	{
-
-		Df3Game()->InitEntity( ent ); // ICARUS_InitEnt( ent );
-
-		if ( ent->classname && ent->classname[0] )
-		{
-			if ( Q_strncmp( "NPC_", ent->classname, 4 ) != 0 )
-			{//Not an NPC_spawner
-				G_ActivateBehavior( ent, BSET_SPAWN );
-			}
-		}
-	}
-}
-
 
 /*
 ====================
@@ -1428,11 +1360,6 @@ extern int num_waypoints;
 extern void	RG_RouteGen(void);
 extern qboolean NPCsPrecached;
 
-qboolean SP_bsp_worldspawn ( void )
-{
-	return qtrue;
-}
-
 static void G_LoadSpawnVarsFromDfwEntity( const dfw::Entity &ent )
 {
 	numSpawnVars = 0;
@@ -1462,35 +1389,6 @@ static void G_LoadSpawnVarsFromDfwEntity( const dfw::Entity &ent )
 	{
 		const std::string val = dfw::FormatEntityPropValue( p );
 		pushVar( p.key.c_str(), val.c_str() );
-	}
-}
-
-void G_SubBSPSpawnEntitiesFromString(const char *entityString, vec3_t posOffset, vec3_t angOffset)
-{
-	std::vector<dfw::Entity> ents;
-	if ( !entityString || !dfw::ParseLegacyEntitiesText( entityString, ents ) || ents.empty() )
-	{
-		G_Error( "SpawnEntities: no entities" );
-	}
-
-	// allow calls to G_Spawn*()
-	spawning = qtrue;
-	NPCsPrecached = qfalse;
-	numSpawnVars = 0;
-
-	G_LoadSpawnVarsFromDfwEntity( ents[0] );
-
-	// Skip this guy if its worldspawn fails
-	if ( !SP_bsp_worldspawn() )
-	{
-		return;
-	}
-
-	// parse ents
-	for ( size_t i = 1; i < ents.size(); ++i )
-	{
-		G_LoadSpawnVarsFromDfwEntity( ents[i] );
-		G_SpawnSubBSPGEntityFromSpawnVars( posOffset, angOffset );
 	}
 }
 

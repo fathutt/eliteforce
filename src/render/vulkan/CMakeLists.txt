@@ -75,8 +75,6 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_marks.cpp"
 	"${SrcDir}/render/vulkan/vk_fx.h"
 	"${SrcDir}/render/vulkan/vk_fx.cpp"
-	"${SrcDir}/render/vulkan/tr_quicksprite.cpp"
-	"${SrcDir}/render/vulkan/tr_quicksprite.h"
 	"${SrcDir}/render/vulkan/tr_scene.cpp"
 	"${SrcDir}/render/vulkan/tr_shade.cpp"
 	"${SrcDir}/render/vulkan/tr_shader.cpp"
@@ -158,7 +156,6 @@ source_group("rd-common" FILES ${RDVulkanRdCommonFiles})
 list(APPEND RDVulkanFiles ${RDVulkanRdCommonFiles})
 
 set(RDVulkanCommonFiles
-	"${SrcDir}/core/matcomp.cpp"
 	"${SrcDir}/core/q_shared.cpp"
 	${SharedCommonFiles})
 source_group("common" FILES ${RDVulkanCommonFiles})

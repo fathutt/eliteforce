@@ -2439,8 +2439,8 @@ void panel_turret_think( gentity_t *self )
 //			self->s.eFlags |= EF_NODRAW;
 //			self->s.modelindex = 0;
 
-			// we only need to think when we are being used
-			self->nextthink = level.time + DF3_MsToUs( 50 );
+			// Update turret aim every server tick instead of 20 Hz so high-FPS aiming is smooth.
+			self->nextthink = level.time + 1;
 
 			cg.overrides.active |= CG_OVERRIDE_FOV;
 			cg.overrides.fov = DF3_PANEL_TURRET_FOV;

@@ -224,7 +224,7 @@ typedef struct {
 	qboolean	(*G2API_AttachG2Model)(CGhoul2Info *ghlInfo, CGhoul2Info *ghlInfoTo, int toBoltIndex, int toModel);
 	void		(*G2API_CollisionDetect)(CCollisionRecord *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles,
 					const vec3_t position, int64_t AframeNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale,
-					CMiniHeap *, EG2_Collision eG2TraceType, int useLod, float fRadius);
+					void *, EG2_Collision eG2TraceType, int useLod, float fRadius);
 	void		(*G2API_CleanGhoul2Models)(CGhoul2Info_v &ghoul2);
 	void		(*G2API_CopyGhoul2Instance)(CGhoul2Info_v &ghoul2From, CGhoul2Info_v &ghoul2To, int modelIndex);
 	qboolean	(*G2API_DetachG2Model)(CGhoul2Info *ghlInfo);

@@ -262,7 +262,6 @@ cvar_t *s_lip_threshold_1   = nullptr;
 cvar_t *s_lip_threshold_2   = nullptr;
 cvar_t *s_lip_threshold_3   = nullptr;
 cvar_t *s_lip_threshold_4   = nullptr;
-cvar_t *s_lipSyncRate       = nullptr;
 cvar_t *s_musicVolume       = nullptr;
 cvar_t *s_reverb            = nullptr;
 cvar_t *s_reverbGain        = nullptr;
@@ -480,8 +479,6 @@ void S_Init( void )
 		"lip sync cut between mouth levels 2 and 3, times the sound peak volume" );
 	s_lip_threshold_4   = Cvar_Get( "s_threshold4",        "8",       0,
 		"lip sync cut between mouth levels 3 and 4, times the sound peak volume" );
-	s_lipSyncRate       = Cvar_Get( "s_lipSyncRate",       "50",      CVAR_ARCHIVE_ND,
-		"interval in ms between mouth-amplitude samples for lip sync" );
 	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE,
 		"background music stream volume, 0 to 1, also the target for fades" );
 	s_reverb            = Cvar_Get( "s_reverb",            "1",       CVAR_ARCHIVE,
