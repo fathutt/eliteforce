@@ -864,7 +864,7 @@ void NPC_BSSearch (void)
 		NPCInfo->goalEntity = NPCInfo->tempGoal;
 
 		VectorSubtract ( NPCInfo->tempGoal->currentOrigin, NPC->currentOrigin, vec);
-		if ( vec[2] < 24 )
+		if ( fabs( vec[2] ) < 24 )
 		{
 			vec[2] = 0;
 		}
@@ -963,9 +963,20 @@ void NPC_BSSearch (void)
 
 			if ( NPC->waypoint == NPCInfo->homeWp )
 			{
-				// NAV_TODO: What if there are no neighbors?
-
-				int nextWp = Game_NavChooseRandomNeighbor( NPCInfo->tempGoal->waypoint );
+				// Walk 2-3 Detour polygon hops so search covers an actual area, not one adjacent poly.
+				int curWp = ( NPCInfo->tempGoal->waypoint != WAYPOINT_NONE ) ? NPCInfo->tempGoal->waypoint : NPCInfo->homeWp;
+				int nextWp = WAYPOINT_NONE;
+				const int hops = Q_irand( 2, 3 );
+				for ( int h = 0; h < hops; ++h )
+				{
+					const int cand = Game_NavChooseRandomNeighbor( curWp );
+					if ( cand == WAYPOINT_NONE )
+					{
+						break;
+					}
+					nextWp = cand;
+					curWp = cand;
+				}
 				if ( nextWp != WAYPOINT_NONE )
 				{
 					Game_NavGetNodePosition( nextWp, NPCInfo->tempGoal->currentOrigin );

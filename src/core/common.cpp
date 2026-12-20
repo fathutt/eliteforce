@@ -2426,7 +2426,7 @@ void Com_Frame( void ) {
 					{
 						// force it to not buffer so we get valid
 						// data even if we are crashing
-						FS_ForceFlush(logfile);
+						FS_ForceFlush(speedslog);
 					}
 				}
 				if (speedslog)

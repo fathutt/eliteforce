@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "core/cinematic_skip.h"
+#include "core/saber_water_rules.h"
 #include "sim/g_local.h"
 #include "sim/g_rpg.h"
 #include "sim/bg_local.h"
@@ -5515,6 +5516,53 @@ extern cvar_t	*g_skippingcin;
 
 	ent->waterlevel = pm.waterlevel;
 	ent->watertype = pm.watertype;
+
+	// Auto-deactivate equipped lightsaber on submerging in water (waterlevel >= 2)
+	// and auto-reactivate it upon returning to shore / shallow water.
+	if ( ent->s.number >= 0 && ent->s.number < MAX_GENTITIES )
+	{
+		static df3::SaberWaterState s_saberWaterState[MAX_GENTITIES];
+		static int64_t s_saberWaterLastTime = 0;
+		if ( level.time < s_saberWaterLastTime )
+		{
+			for ( auto &st : s_saberWaterState )
+			{
+				st = {};
+			}
+		}
+		s_saberWaterLastTime = level.time;
+
+		const bool worksUnderwater =
+			( ( client->ps.saber[0].saberFlags & SFL_ON_IN_WATER ) != 0 )
+			&& ( !client->ps.dualSabers || ( client->ps.saber[1].saberFlags & SFL_ON_IN_WATER ) != 0 );
+
+		df3::SaberWaterInput swIn;
+		swIn.holdingSaber = ( client->ps.weapon == WP_SABER && !client->ps.saberInFlight );
+		swIn.alive = ( client->ps.stats[STAT_HEALTH] > 0 );
+		swIn.submergedInWater = df3::SaberBlockedByWater(
+			ent->waterlevel, ent->watertype, CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA, worksUnderwater );
+		swIn.worksUnderwater = worksUnderwater;
+		swIn.saberActive = ( client->ps.SaberActive() != qfalse );
+		swIn.allowAutoReignite = ( !in_camera && !( client->ps.eFlags & EF_LOCKED_TO_WEAPON ) && !G_IsRidingVehicle( ent ) );
+
+		const df3::SaberWaterAction swAct = df3::EvalSaberWaterTransition( s_saberWaterState[ent->s.number], swIn );
+		if ( swAct == df3::SaberWaterAction::Deactivate )
+		{
+			if ( client->ps.saber[1].Active() && client->ps.saber[1].soundOff )
+			{
+				G_Sound( ent, client->ps.saber[1].soundOff );
+			}
+			else if ( client->ps.saber[0].Active() && client->ps.saber[0].soundOff )
+			{
+				G_Sound( ent, client->ps.saber[0].soundOff );
+			}
+			client->ps.SaberDeactivate();
+		}
+		else if ( swAct == df3::SaberWaterAction::Activate )
+		{
+			client->ps.SaberActivate();
+		}
+	}
 
 	VectorCopyM( ucmd->angles, client->pers.cmd_angles );
 

@@ -127,7 +127,8 @@ qboolean SV_PlayerCanSeeEnt( gentity_t *ent, int sightLevel )
 		if ( VM_Call( CG_CAMERA_ANG, viewAngles))
 		{
 			float dot = 0.25f;//1.0f;
-			float range = sv_sightRangeForLevel[sightLevel];
+			const int clampedLevel = ( sightLevel < 0 ) ? 0 : ( ( sightLevel > 5 ) ? 5 : sightLevel );
+			float range = sv_sightRangeForLevel[clampedLevel];
 
 			VectorSubtract( ent->currentOrigin, viewOrg, dir2Ent );
 			float entDist = VectorNormalize( dir2Ent );
@@ -142,13 +143,16 @@ qboolean SV_PlayerCanSeeEnt( gentity_t *ent, int sightLevel )
 					return qtrue;
 				}
 
-				if ( entDist > range )
+				if ( range <= 0.0f || entDist > range )
 				{//too far away to see them
 					return qfalse;
 				}
 			}
 
-			dot += (0.99f-dot)*entDist/range;//the farther away they are, the more in front they have to be
+			if ( range > 0.0f )
+			{
+				dot += (0.99f-dot)*entDist/range;//the farther away they are, the more in front they have to be
+			}
 
 			AngleVectors( viewAngles, viewFwd, nullptr, nullptr );
 			if ( DotProduct( viewFwd, dir2Ent ) < dot )
@@ -276,7 +280,7 @@ static void SV_AddEntitiesVisibleFromPoint( vec3_t origin, df3LocalSnapshot_t *f
 						break;
 					}
 				}
-				if ( clIdx == curSvEnt->lastCluster ) {
+				if ( clIdx > curSvEnt->lastCluster ) {
 					return;		// not visible
 				}
 			} else {

@@ -853,10 +853,7 @@ extern gNPC_t *NPCInfo;
 extern gclient_t *client;
 extern usercmd_t ucmd;
 extern visibility_t enemyVisibility;
-extern gentity_t *_saved_NPC;
-extern gNPC_t *_saved_NPCInfo;
-extern gclient_t *_saved_client;
-extern usercmd_t _saved_ucmd;
+extern void ResetSavedNPCGlobals( void );
 extern float g_crosshairEntDist;
 extern int g_crosshairSameEntTime;
 extern int g_crosshairEntNum;
@@ -892,10 +889,7 @@ void Game_ResetLevelState( void )
 	client = nullptr;
 	memset( &ucmd, 0, sizeof( ucmd ) );
 	enemyVisibility = VIS_NOT;
-	_saved_NPC = nullptr;
-	_saved_NPCInfo = nullptr;
-	_saved_client = nullptr;
-	memset( &_saved_ucmd, 0, sizeof( _saved_ucmd ) );
+	ResetSavedNPCGlobals();
 
 	g_crosshairEntDist = DF3_INFINITE;
 	g_crosshairSameEntTime = 0;

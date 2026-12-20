@@ -147,8 +147,8 @@ static void NPC_CheckAttacker( gentity_t *other, int mod )
 		//Randomly pick up the target
 		if ( Q_flrand(0.0f, 1.0f) > luckThreshold )
 		{
-			G_ClearEnemy( other );
-			other->enemy = NPC;
+			G_ClearEnemy( NPC );
+			G_SetEnemy( NPC, other );
 		}
 
 		return;
@@ -279,7 +279,11 @@ void NPC_ChoosePainAnimation( gentity_t *self, gentity_t *other, const vec3_t po
 		}
 		else if ( mod == MOD_MELEE )
 		{//higher in rank (skill) we are, less likely we are to be fazed by a punch
-			pain_chance = 1.0f - ((RANK_CAPTAIN-self->NPC->rank)/(float)RANK_CAPTAIN);
+			pain_chance = ( RANK_CAPTAIN - self->NPC->rank ) / (float)RANK_CAPTAIN;
+			if ( pain_chance < 0.1f )
+			{
+				pain_chance = 0.1f;
+			}
 		}
 		else if ( self->client->NPC_class == CLASS_PROTOCOL )
 		{

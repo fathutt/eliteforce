@@ -150,12 +150,25 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
         image_extent.height = MIN( surface_caps.maxImageExtent.height, MAX( surface_caps.minImageExtent.height, (uint32_t)glConfig.vidHeight ) );
     }
 
-    // Minimization can set the window size to 0 when a swapchain restart is triggered, which results in a GPU crash later.
-	// Window resizing below the gls window size also results in the same issue, though of course that's not normally possible.
-	// With this clamping, new frames still aren't displayed while the window is too small, but that shouldn't matter while
-	// minimized. If windowed mode resizing is ever implemented later then something more dynamic needs to be setup anyway.
-	if ( image_extent.width < gls.windowWidth) image_extent.width = gls.windowWidth;
-	if ( image_extent.height < gls.windowHeight) image_extent.height = gls.windowHeight;
+    // Clamp strictly within [minImageExtent, maxImageExtent] per Vulkan spec.
+    // On minimization currentExtent can be 0x0; keep non-zero fallback clamped to caps.
+    if ( image_extent.width == 0 ) {
+        image_extent.width = MAX( 1u, gls.windowWidth );
+    }
+    if ( image_extent.height == 0 ) {
+        image_extent.height = MAX( 1u, gls.windowHeight );
+    }
+    if ( surface_caps.maxImageExtent.width > 0 ) {
+        image_extent.width = MIN( surface_caps.maxImageExtent.width, MAX( surface_caps.minImageExtent.width, image_extent.width ) );
+    }
+    if ( surface_caps.maxImageExtent.height > 0 ) {
+        image_extent.height = MIN( surface_caps.maxImageExtent.height, MAX( surface_caps.minImageExtent.height, image_extent.height ) );
+    }
+    // Sync gls and glConfig with the actual swapchain extent after resize / OUT_OF_DATE.
+    gls.windowWidth = image_extent.width;
+    gls.windowHeight = image_extent.height;
+    glConfig.vidWidth = (int)image_extent.width;
+    glConfig.vidHeight = (int)image_extent.height;
 
     vk.clearAttachment = qtrue;
 

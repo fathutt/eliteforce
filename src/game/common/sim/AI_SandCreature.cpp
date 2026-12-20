@@ -315,7 +315,7 @@ void SandCreature_Attack( qboolean miss )
 				G_AddEvent( NPC->activator, Q_irand(EV_DEATH1, EV_DEATH3), 0 );
 				NPC_SetAnim( NPC->activator, SETANIM_LEGS, BOTH_SWIM_IDLE1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
 				NPC_SetAnim( NPC->activator, SETANIM_TORSO, BOTH_FALLDEATH1, SETANIM_FLAG_OVERRIDE | SETANIM_FLAG_HOLD );
-				TossClientItems( NPC );
+				TossClientItems( NPC->activator );
 				if ( NPC->activator->NPC )
 				{//no more thinking for you
 					NPC->activator->NPC->nextBStateThink = TIME_INFINITE;
@@ -802,7 +802,10 @@ void NPC_BSSandCreature_Default( void )
 			}
 			else
 			{//can't remove the player, just make him invisible
-				NPC->client->ps.eFlags |= EF_NODRAW;
+				if ( NPC->activator->client )
+				{
+					NPC->activator->client->ps.eFlags |= EF_NODRAW;
+				}
 			}
 			NPC->activator = NPC->enemy = NPCInfo->goalEntity = nullptr;
 		}

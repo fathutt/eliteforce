@@ -1484,7 +1484,7 @@ void ST_ResolveBlockedShot( int hit )
 	TIMER_Set( NPC, "roamTime", DF3_MsToUs( -1 ) );
 	TIMER_Set( NPC, "stick", DF3_MsToUs( -1 ) );
 	TIMER_Set( NPC, "duck", DF3_MsToUs( -1 ) );
-	TIMER_Set( NPC, "attakDelay", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
+	TIMER_Set( NPC, "attackDelay", DF3_MsToUs( Q_irand( 1000, 3000 ) ) );
 }
 
 /*

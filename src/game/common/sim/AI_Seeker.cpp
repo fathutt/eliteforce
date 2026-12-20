@@ -132,7 +132,7 @@ void Seeker_MaintainHeight( void )
 
 			if ( fabs( dif ) > 24 )
 			{
-				ucmd.upmove = ( ucmd.upmove < 0 ? -4 : 4 );
+				ucmd.upmove = ( dif < 0 ? -4 : 4 );
 			}
 			else
 			{
@@ -399,6 +399,8 @@ void Seeker_FindEnemy( void )
 
 	VectorSet( maxs, SEEKER_SEEK_RADIUS, SEEKER_SEEK_RADIUS, SEEKER_SEEK_RADIUS );
 	VectorScale( maxs, -1, mins );
+	VectorAdd( NPC->currentOrigin, maxs, maxs );
+	VectorAdd( NPC->currentOrigin, mins, mins );
 
 	numFound = gi.EntitiesInBox( mins, maxs, entityList, MAX_GENTITIES );
 

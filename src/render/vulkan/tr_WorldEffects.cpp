@@ -428,7 +428,7 @@ bool R_IsShaking(vec3_t pos)
 
 float R_IsOutsideCausingPain(vec3_t pos)
 {
-	return (mOutside.mOutsidePain && mOutside.PointOutside(pos));
+	return mOutside.PointOutside(pos) ? mOutside.mOutsidePain : 0.0f;
 }
 
 

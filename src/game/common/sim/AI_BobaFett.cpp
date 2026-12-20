@@ -317,7 +317,7 @@ qboolean Boba_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 
 	if ( Q_irand( 0, 2 ) )
 	{//flip or roll with it
-		usercmd_t	tempCmd;
+		usercmd_t	tempCmd{};
 		if ( fDot >= 0.4f )
 		{
 			tempCmd.forwardmove = 127;
@@ -394,7 +394,8 @@ void	Boba_Pain( gentity_t *self, gentity_t *inflictor, int damage, int mod)
 	if (self->NPC->aiFlags&NPCAI_FLAMETHROW)
 	{
 		NPC_SetAnim( self, SETANIM_TORSO, BOTH_FORCELIGHTNING_HOLD, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-	 	self->client->ps.torsoAnimTimer  =	level.time - TIMER_Get(self, "falmeTime");
+		const int64_t flameRemaining = TIMER_Get( self, "flameTime" ) - level.time;
+		self->client->ps.torsoAnimTimer = ( flameRemaining > 0 ) ? flameRemaining : 0;
 	}
 }
 
@@ -603,7 +604,8 @@ void		Boba_DoSniper( gentity_t *self)
 		}
 	}
 
-    if (Distance(NPC->currentOrigin, level.combatPoints[NPCInfo->combatPoint].origin)<50.0f)
+    if ( NPCInfo->combatPoint >= 0 && NPCInfo->combatPoint < level.numCombatPoints
+		&& Distance( NPC->currentOrigin, level.combatPoints[NPCInfo->combatPoint].origin ) < 50.0f )
 	{
 		Boba_FireDecide();
 	}
@@ -985,7 +987,6 @@ bool	Boba_Respawn()
 		return true;
 	}
 
-	assert(0);	// Yea, that's bad...
 	Boba_Printf("FAILED TO FIND SPAWN POINT");
 	return false;
 }
@@ -1061,7 +1062,7 @@ void	Boba_Update()
 
 	// Make Sure He Always Appears In The Last Area With Full Health When His Death Script Is Turned On
 	//--------------------------------------------------------------------------------------------------
-	if (!BobaHadDeathScript && NPC->behaviorSet[BSET_DEATH]!=nullptr)
+	if (!BobaHadDeathScript && NPC->behaviorSet[BSET_DEATH]!=nullptr && NPC->enemy)
 	{
 		if (!gi.inPVS(NPC->enemy->currentOrigin, NPC->currentOrigin))
 		{
@@ -1135,7 +1136,8 @@ void	Boba_Update()
 bool	Boba_Flee()
 {
 	bool	EnemyRecentlySeen	= ((level.time - NPCInfo->enemyLastSeenTime)<DF3_MsToUs( 10000 ));
-	bool	ReachedEscapePoint	= (Distance(level.combatPoints[NPCInfo->combatPoint].origin, NPC->currentOrigin)<50.0f);
+	const bool hasCombatPoint	= ( NPCInfo->combatPoint >= 0 && NPCInfo->combatPoint < level.numCombatPoints );
+	bool	ReachedEscapePoint	= ( hasCombatPoint && Distance(level.combatPoints[NPCInfo->combatPoint].origin, NPC->currentOrigin)<50.0f );
 	bool	HasBeenGoneEnough	= (level.time>NPCInfo->surrenderTime || (level.time - NPCInfo->enemyLastSeenTime)>DF3_MsToUs( 400000 ));
 
 
@@ -1156,7 +1158,7 @@ bool	Boba_Flee()
 				return true;
 			}
 		}
-	  	else if (ReachedEscapePoint && (NPCInfo->surrenderTime - level.time) > DF3_MsToUs( 3000 ))
+	  	else if (ReachedEscapePoint && NPC->enemy && (NPCInfo->surrenderTime - level.time) > DF3_MsToUs( 3000 ))
 		{
  			if (TIMER_Done(NPC, "SpookPlayerTimer"))
 			{
@@ -1190,7 +1192,7 @@ bool	Boba_Flee()
 				G_SoundAtSpot(BobaFootStepLoc, G_SoundIndex(va("sound/player/footsteps/boot%d", Q_irand(1,4))), qtrue);
 			}
 
-		 	if (TIMER_Done(NPC, "ResampleEnemyDirection") && NPC->enemy->resultspeed>10.0f)
+		 	if (TIMER_Done(NPC, "ResampleEnemyDirection") && NPC->enemy->client && NPC->enemy->resultspeed>10.0f)
 			{
 				TIMER_Set(NPC, "ResampleEnemyDirection", DF3_MsToUs( Q_irand(500, 1000) ));
 				AverageEnemyDirectionSamples ++;
@@ -1220,7 +1222,10 @@ bool	Boba_Flee()
 	if (NPCInfo->aiFlags&NPCAI_FLAMETHROW)
 	{
 		Boba_DoFlameThrower( NPC );
-		NPC_FacePosition( NPC->enemy->currentOrigin, qtrue);
+		if ( NPC->enemy )
+		{
+			NPC_FacePosition( NPC->enemy->currentOrigin, qtrue);
+		}
 		NPC_UpdateAngles(qtrue, qtrue);
 		return true;
 	}
@@ -1232,7 +1237,7 @@ bool	Boba_Flee()
 		((level.time - NPCInfo->blockedDebounceTime)>DF3_MsToUs( 1000 ))
 		)
 	{
-		if (!Boba_CanSeeEnemy(NPC) && Distance(NPC->currentOrigin, level.combatPoints[NPCInfo->combatPoint].origin)<200)
+		if (hasCombatPoint && !Boba_CanSeeEnemy(NPC) && Distance(NPC->currentOrigin, level.combatPoints[NPCInfo->combatPoint].origin)<200)
 		{
 			Boba_Printf("BLOCKED: Just Teleporting There");
 			G_SetOrigin(NPC, level.combatPoints[NPCInfo->combatPoint].origin);

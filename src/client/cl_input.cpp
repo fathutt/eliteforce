@@ -109,7 +109,7 @@ static void IN_UseGivenForce(void)
 		genCmdNum = GENCMD_FORCE_HEAL;
 		break;
 	default:
-		assert(0);
+		Com_Printf( "useGivenForce: invalid force power %i\n", forceNum );
 		break;
 	}
 

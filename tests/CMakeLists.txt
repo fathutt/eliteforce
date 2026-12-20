@@ -1123,6 +1123,11 @@ df3_add_cxx_test(zero_g_test           ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
+df3_add_cxx_test(saber_water_test      ASAN CXX_STD 20
+	SOURCES
+		saber_water_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

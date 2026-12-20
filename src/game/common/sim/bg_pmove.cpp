@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_game_hooks.h"
 #include "sim/g_rpg.h"
 #include "core/zero_g_rules.h"
+#include "core/saber_water_rules.h"
 #include <float.h>
 
 // bg_pmove.c -- both games player movement code
@@ -9024,14 +9025,18 @@ static void PM_FinishWeaponChange( void ) {
 			//FIXME: AddSound/Sight Event
 			//FIXME: don't do this if just loaded a game
 			if ( trueSwitch )
-			{//actually did switch weapons, turn it on
-				if ( PM_RidingVehicle() )
-				{//only turn on the first saber's first blade...?
-					pm->ps->SaberBladeActivate( 0, 0 );
-				}
-				else
+			{//actually did switch weapons, turn it on (unless submerged in water)
+				const bool worksUnderwater = ( ( pm->ps->saber[0].saberFlags & SFL_ON_IN_WATER ) != 0 );
+				if ( !df3::SaberBlockedByWater( pm->waterlevel, pm->watertype, CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA, worksUnderwater ) )
 				{
-					pm->ps->SaberActivate();
+					if ( PM_RidingVehicle() )
+					{//only turn on the first saber's first blade...?
+						pm->ps->SaberBladeActivate( 0, 0 );
+					}
+					else
+					{
+						pm->ps->SaberActivate();
+					}
 				}
 				pm->ps->SetSaberLength( 0.0f );
 			}
@@ -12792,8 +12797,12 @@ void PM_WeaponLightsaber(void)
 			}
 
 			if ( !pm->ps->SaberActive() )
-			{//turn on the saber if it's not on
-				pm->ps->SaberActivate();
+			{//turn on the saber if it's not on (unless submerged in water)
+				const bool worksUnderwater = ( ( pm->ps->saber[0].saberFlags & SFL_ON_IN_WATER ) != 0 );
+				if ( !df3::SaberBlockedByWater( pm->waterlevel, pm->watertype, CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA, worksUnderwater ) )
+				{
+					pm->ps->SaberActivate();
+				}
 			}
 
 			PM_SetSaberMove( (saberMoveName_t)newmove );

@@ -781,7 +781,7 @@ qboolean NPC_MoveToGoal( qboolean tryStraight ) //FIXME: tryStraight not even us
 		return qtrue;
 	}
 
-	if ( NPC->watertype & CONTENTS_LADDER )
+	if ( ( NPC->watertype & CONTENTS_LADDER ) && NPCInfo->goalEntity )
 	{//Do we still want to do this?
 		vec3_t	dir;
 		VectorSubtract( NPCInfo->goalEntity->currentOrigin, NPC->currentOrigin, dir );

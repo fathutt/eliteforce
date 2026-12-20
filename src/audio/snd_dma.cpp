@@ -680,6 +680,20 @@ sfx_t *S_FindName( const char *name )
 	}
 
 	sfx_t *sfx = &s_knownSfx[i];
+	if ( s_numSfx == MAX_SFX && sfx->sSoundName[0] )
+	{
+		// Unlink recycled slot from its old hash bucket before zeroing to prevent cycles.
+		const long oldHash = S_HashSFXName( sfx->sSoundName );
+		for ( sfx_t **pp = &sfxHash[oldHash]; *pp; pp = &(*pp)->next )
+		{
+			if ( *pp == sfx )
+			{
+				*pp = sfx->next;
+				break;
+			}
+		}
+		SND_FreeSFXMem( sfx );
+	}
 	memset( sfx, 0, sizeof( *sfx ) );
 	Q_strncpyz( sfx->sSoundName, sSoundNameNoExt, sizeof( sfx->sSoundName ) );
 	Q_strlwr( sfx->sSoundName );
@@ -2371,7 +2385,7 @@ qboolean SND_RegisterAudio_LevelLoadEnd( qboolean bDeleteEverythingNotUsedThisLe
 
 	if ( !gbInsideLoadSound )
 	{
-		const int     iPoolMegs      = s_soundpoolmegs ? s_soundpoolmegs->integer : 25;
+		const int     iPoolMegs      = ( s_soundpoolmegs && s_soundpoolmegs->integer > 0 ) ? s_soundpoolmegs->integer : 25;
 		const int64_t iMaxAudioBytes = (int64_t)iPoolMegs * 1024 * 1024;
 
 		for ( int i = 1; i < s_numSfx && ( s_alTotalBufferBytes > iMaxAudioBytes || bDeleteEverythingNotUsedThisLevel ); i++ )

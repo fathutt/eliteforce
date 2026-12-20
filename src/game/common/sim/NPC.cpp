@@ -971,25 +971,48 @@ void SetNPCGlobals( gentity_t *ent )
 	memset( &ucmd, 0, sizeof( usercmd_t ) );
 }
 
-gentity_t	*_saved_NPC;
-gNPC_t		*_saved_NPCInfo;
-gclient_t	*_saved_client;
-usercmd_t	_saved_ucmd;
+struct SavedNpcGlobalsFrame {
+	gentity_t	*npc;
+	gNPC_t		*npcInfo;
+	gclient_t	*client;
+	usercmd_t	ucmd;
+};
+static constexpr int kMaxSavedNpcGlobalsDepth = 8;
+static SavedNpcGlobalsFrame s_savedNpcStack[kMaxSavedNpcGlobalsDepth];
+static int s_savedNpcStackDepth = 0;
+
+void ResetSavedNPCGlobals()
+{
+	memset( s_savedNpcStack, 0, sizeof( s_savedNpcStack ) );
+	s_savedNpcStackDepth = 0;
+}
 
 void SaveNPCGlobals()
 {
-	_saved_NPC = NPC;
-	_saved_NPCInfo = NPCInfo;
-	_saved_client = client;
-	memcpy( &_saved_ucmd, &ucmd, sizeof( usercmd_t ) );
+	assert( s_savedNpcStackDepth < kMaxSavedNpcGlobalsDepth );
+	if ( s_savedNpcStackDepth >= kMaxSavedNpcGlobalsDepth )
+	{
+		return;
+	}
+	SavedNpcGlobalsFrame &frame = s_savedNpcStack[s_savedNpcStackDepth++];
+	frame.npc = NPC;
+	frame.npcInfo = NPCInfo;
+	frame.client = client;
+	memcpy( &frame.ucmd, &ucmd, sizeof( usercmd_t ) );
 }
 
 void RestoreNPCGlobals()
 {
-	NPC = _saved_NPC;
-	NPCInfo = _saved_NPCInfo;
-	client = _saved_client;
-	memcpy( &ucmd, &_saved_ucmd, sizeof( usercmd_t ) );
+	assert( s_savedNpcStackDepth > 0 );
+	if ( s_savedNpcStackDepth <= 0 )
+	{
+		return;
+	}
+	const SavedNpcGlobalsFrame &frame = s_savedNpcStack[--s_savedNpcStackDepth];
+	NPC = frame.npc;
+	NPCInfo = frame.npcInfo;
+	client = frame.client;
+	memcpy( &ucmd, &frame.ucmd, sizeof( usercmd_t ) );
 }
 
 //We MUST do this, other funcs were using NPC illegally when "self" wasn't the global NPC
@@ -1958,6 +1981,11 @@ void NPC_Think ( gentity_t *self)//, int msec )
 {
 	vec3_t	oldMoveDir;
 
+	if ( !self || !self->NPC || !self->client )
+	{
+		return;
+	}
+
 	self->nextthink = level.time + FRAMETIME/2;
 
 	SetNPCGlobals( self );
@@ -1972,11 +2000,6 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		NPC_UpdateAngles( qtrue, qtrue );
 		ClientThink(self->s.number, &ucmd);
 		VectorCopy(self->s.origin, self->s.origin2 );
-		return;
-	}
-
-	if(!self || !self->NPC || !self->client)
-	{
 		return;
 	}
 
@@ -2012,7 +2035,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 
 			if ( VectorLengthSquared( dir2owner ) > 128*128
 				|| !(self->clipmask&oldOwner->clipmask)
-				|| (DotProduct( self->client->ps.velocity, oldOwner->client->ps.velocity ) < -200.0f &&!G_BoundsOverlap( self->absmin, self->absmin, oldOwner->absmin, oldOwner->absmax )) )
+				|| (oldOwner->client && DotProduct( self->client->ps.velocity, oldOwner->client->ps.velocity ) < -200.0f && !G_BoundsOverlap( self->absmin, self->absmax, oldOwner->absmin, oldOwner->absmax )) )
 			{//all clear, become solid to our owner now
 				gi.linkentity( self );
 			}
@@ -2022,7 +2045,7 @@ void NPC_Think ( gentity_t *self)//, int msec )
 			}
 		}
 	}
-	if ( player->client->ps.viewEntity == self->s.number )
+	if ( player && player->client && player->client->ps.viewEntity == self->s.number )
 	{//being controlled by player
 		if ( self->client )
 		{//make the noises
@@ -2106,9 +2129,9 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		NPCInfo->last_ucmd.serverTime = level.time - DF3_MsToUs( 50 );
 		if ( !NPC->next_roff_time || NPC->next_roff_time < level.time )
 		{//If we were following a roff, we don't do normal pmoves.
-			//FIXME: firing angles (no aim offset) or regular angles?
-			NPC_UpdateAngles(qtrue, qtrue);
+			// Restore movement buttons/inputs first, then apply updated angles.
 			memcpy( &ucmd, &NPCInfo->last_ucmd, sizeof( usercmd_t ) );
+			NPC_UpdateAngles(qtrue, qtrue);
 			ClientThink(NPC->s.number, &ucmd);
 		}
 		else

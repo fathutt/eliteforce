@@ -355,7 +355,10 @@ void Rancor_DropVictim( gentity_t *self )
 				self->activator->NPC->nextBStateThink = level.time;
 			}
 			//clear their anim and let them fall
-			self->activator->client->ps.legsAnimTimer = self->activator->client->ps.torsoAnimTimer = 0;
+			if ( self->activator->client )
+			{
+				self->activator->client->ps.legsAnimTimer = self->activator->client->ps.torsoAnimTimer = 0;
+			}
 		}
 		if ( self->enemy == self->activator )
 		{

@@ -840,7 +840,7 @@ void AddSightEvent( gentity_t *owner, vec3_t position, float radius, alertEventL
 	level.alertEvents[ level.numAlertEvents ].type		= AET_SIGHT;
 	level.alertEvents[ level.numAlertEvents ].owner		= owner;
 	level.alertEvents[ level.numAlertEvents ].addLight	= addLight;	//will get added to actual light at that point when it's checked
-	level.alertEvents[ level.numAlertEvents ].ID		= level.curAlertID++;
+	level.alertEvents[ level.numAlertEvents ].ID		= ++level.curAlertID;
 	level.alertEvents[ level.numAlertEvents ].timestamp	= level.time;
 
 	level.numAlertEvents++;
@@ -854,30 +854,24 @@ ClearPlayerAlertEvents
 
 void ClearPlayerAlertEvents( void )
 {
-	int curNumAlerts = level.numAlertEvents;
-	//loop through them all (max 32)
-	for ( int i = 0; i < curNumAlerts; i++ )
+	int writeIdx = 0;
+	for ( int i = 0; i < level.numAlertEvents; i++ )
 	{
-		//see if the event is old enough to delete
 		if ( level.alertEvents[i].timestamp && level.alertEvents[i].timestamp + DF3_MsToUs( ALERT_CLEAR_TIME ) < level.time )
-		{//this event has timed out
-			//drop the count
-			level.numAlertEvents--;
-			//shift the rest down
-			if ( level.numAlertEvents > 0 )
-			{//still have more in the array
-				if ( (i+1) < MAX_ALERT_EVENTS )
-				{
-					memmove( &level.alertEvents[i], &level.alertEvents[i+1], sizeof(alertEvent_t)*(MAX_ALERT_EVENTS-(i+1) ) );
-				}
-			}
-			else
-			{//just clear this one... or should we clear the whole array?
-				memset( &level.alertEvents[i], 0, sizeof( alertEvent_t ) );
-			}
+		{
+			continue;
 		}
+		if ( writeIdx != i )
+		{
+			level.alertEvents[writeIdx] = level.alertEvents[i];
+		}
+		writeIdx++;
 	}
-	//make sure this never drops below zero... if it does, something very very bad happened
+	if ( writeIdx < level.numAlertEvents )
+	{
+		memset( &level.alertEvents[writeIdx], 0, sizeof( alertEvent_t ) * ( level.numAlertEvents - writeIdx ) );
+		level.numAlertEvents = writeIdx;
+	}
 	assert( level.numAlertEvents >= 0 );
 
 	if ( eventClearTime < level.time )

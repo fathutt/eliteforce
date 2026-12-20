@@ -541,8 +541,11 @@ void Wampa_DropVictim( gentity_t *self )
 		}
 		self->activator->activator = nullptr;
 		NPC_SetAnim( self->activator, SETANIM_BOTH, BOTH_RELEASED, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
-		self->activator->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
-		self->activator->client->ps.weaponTime = self->activator->client->ps.torsoAnimTimer = self->activator->client->ps.legsAnimTimer;
+		if ( self->activator->client )
+		{
+			self->activator->client->ps.legsAnimTimer += DF3_MsToUs( 500 );
+			self->activator->client->ps.weaponTime = self->activator->client->ps.torsoAnimTimer = self->activator->client->ps.legsAnimTimer;
+		}
 		if ( self->activator->health > 0 )
 		{
 			if ( self->activator->NPC )

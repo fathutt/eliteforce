@@ -241,7 +241,7 @@ qboolean Jedi_StopKnockdown( gentity_t *self, gentity_t *pusher, const vec3_t pu
 	rDot = DotProduct( pDir, right );
 
 	//flip or roll with it
-	usercmd_t	tempCmd;
+	usercmd_t	tempCmd{};
 	if ( fDot >= 0.4f )
 	{
 		tempCmd.forwardmove = 127;
@@ -829,16 +829,19 @@ static void Jedi_AdjustSaberAnimLevel( gentity_t *self, int newLevel )
 				|| !Q_stricmp( "cultist_saber_throw", self->NPC_type ) )
 		{//fast only
 			self->client->ps.saberAnimLevel = SS_FAST;
+			return;
 		}
 		else if ( !Q_stricmp( "cultist_saber_med", self->NPC_type )
 					|| !Q_stricmp( "cultist_saber_med_throw", self->NPC_type ) )
 		{//med only
 			self->client->ps.saberAnimLevel = SS_MEDIUM;
+			return;
 		}
 		else if ( !Q_stricmp( "cultist_saber_strong", self->NPC_type )
 				|| !Q_stricmp( "cultist_saber_strong_throw", self->NPC_type ) )
 		{//strong only
 			self->client->ps.saberAnimLevel = SS_STRONG;
+			return;
 		}
 		else
 		{//regular reborn
@@ -4287,7 +4290,7 @@ static void Jedi_FaceEnemy( qboolean doPitch )
 		if ( NPC->health < NPC->max_health*0.5f )
 		{//lead
 			float missileSpeed = WP_SpeedOfMissileForWeapon( NPC->s.weapon, ((qboolean)(NPCInfo->scriptFlags&SCF_ALT_FIRE)) );
-			if ( missileSpeed )
+			if ( missileSpeed && NPC->enemy->client )
 			{
 				float eDist = Distance( eyes, enemy_eyes );
 				eDist /= missileSpeed;//How many seconds it will take to get to the enemy
@@ -4297,6 +4300,7 @@ static void Jedi_FaceEnemy( qboolean doPitch )
 	}
 
 	//Find the desired angles
+	VectorCopy( NPC->currentAngles, angles );
 	if ( !NPC->client->ps.saberInFlight
 		&& (NPC->client->ps.legsAnim == BOTH_A2_STABBACK1
 			|| NPC->client->ps.legsAnim == BOTH_CROUCHATTACKBACK1
@@ -4308,14 +4312,18 @@ static void Jedi_FaceEnemy( qboolean doPitch )
 	}
 	else if ( NPC->client->ps.legsAnim == BOTH_A7_KICK_R )
 	{//keep enemy to right
+		GetAnglesForDirection( eyes, enemy_eyes, angles );
+		angles[YAW] = AngleNormalize360( angles[YAW] + 90.0f );
 	}
 	else if ( NPC->client->ps.legsAnim == BOTH_A7_KICK_L )
 	{//keep enemy to left
+		GetAnglesForDirection( eyes, enemy_eyes, angles );
+		angles[YAW] = AngleNormalize360( angles[YAW] - 90.0f );
 	}
 	else if ( NPC->client->ps.legsAnim == BOTH_A7_KICK_RL
 		|| NPC->client->ps.legsAnim == BOTH_A7_KICK_BF
 		|| NPC->client->ps.legsAnim == BOTH_A7_KICK_S )
-	{//???
+	{//keep current facing during multi-direction kick
 	}
 	else
 	{//point towards him
@@ -5381,7 +5389,7 @@ void RT_CheckJump( void )
 	//If we can't get straight at him
 	if ( !Jedi_ClearPathToSpot( jumpPos, jumpEntNum ) )
 	{//hunt him down
-		if ( (NPC_ClearLOS( NPC->enemy )||NPCInfo->enemyLastSeenTime>level.time-DF3_MsToUs( 500 ))
+		if ( ((NPC->enemy && NPC_ClearLOS( NPC->enemy ))||NPCInfo->enemyLastSeenTime>level.time-DF3_MsToUs( 500 ))
 			&& InFOV( jumpPos, NPC->currentOrigin, NPC->client->ps.viewangles, 20, 60 ) )
 		{
 			if ( NPC_TryJump( jumpPos ) )	// Rocket Trooper

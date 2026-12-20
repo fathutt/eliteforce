@@ -1117,7 +1117,10 @@ qboolean CM_DfwBoxAreaClusters( const DfwClipWorld &cm,
 					continue;
 
 				anyOverlap = true;
-				lastClusterSeen = cell.cluster;
+				if ( cell.cluster > lastClusterSeen )
+				{
+					lastClusterSeen = cell.cluster;
+				}
 
 				if ( cell.area != -1 )
 				{
@@ -1150,7 +1153,13 @@ qboolean CM_DfwBoxAreaClusters( const DfwClipWorld &cm,
 	}
 
 	if ( clusterOverflow )
+	{
+		if ( out->numClusters > 1 )
+		{
+			std::sort( out->clusternums, out->clusternums + out->numClusters );
+		}
 		out->lastCluster = lastClusterSeen;
+	}
 
 	return anyOverlap ? qtrue : qfalse;
 }

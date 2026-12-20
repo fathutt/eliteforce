@@ -103,6 +103,10 @@ void AI_SetClosestBuddy( AIGroupInfo_t *group )
 		bestDist = DF3_INFINITE;
 		for ( j = 0; j < group->numGroup; j++ )
 		{
+			if ( i == j )
+			{
+				continue;
+			}
 			dist = DistanceSquared( g_entities[group->member[i].number].currentOrigin, g_entities[group->member[j].number].currentOrigin );
 			if ( dist < bestDist )
 			{
@@ -599,16 +603,16 @@ void AI_GroupMemberKilled( gentity_t *self )
 {
 	// Owner decision 2026-12-02 (#1): keep Outcast's live squad panic and aim
 	// degradation when a group officer/commander is killed.
+	if ( !self || !self->NPC || self->NPC->rank < RANK_ENSIGN )
+	{//I'm not an officer, let's not really care for now
+		return;
+	}
 	AIGroupInfo_t *group = self->NPC->group;
 	gentity_t	*member;
 	qboolean	noflee = qfalse;
 
 	if ( !group )
 	{//what group?
-		return;
-	}
-	if ( !self || !self->NPC || self->NPC->rank < RANK_ENSIGN )
-	{//I'm not an officer, let's not really care for now
 		return;
 	}
 	//temporarily drop group morale for a few seconds
@@ -1121,7 +1125,7 @@ void NPC_RunStealthAlertPatrol( const NpcPatrolPreset &preset )
 				{
 					if ( level.alertEvents[alertEvent].owner &&
 						level.alertEvents[alertEvent].owner->client &&
-						level.alertEvents[alertEvent].owner->health >= 0 &&
+						level.alertEvents[alertEvent].owner->health > 0 &&
 						level.alertEvents[alertEvent].owner->client->playerTeam == NPC->client->enemyTeam )
 					{
 						G_SetEnemy( NPC, level.alertEvents[alertEvent].owner );

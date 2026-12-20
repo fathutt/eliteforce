@@ -2633,7 +2633,7 @@ static int NPC_CollectCombatPoints( const vec3_t origin, const float radius, com
 			continue;
 
 		///Make sure this is an investigate combat point
-		if ( ( flags & CP_INVESTIGATE ) && ( level.combatPoints[i].flags & CPF_INVESTIGATE ) )
+		if ( ( flags & CP_INVESTIGATE ) && !( level.combatPoints[i].flags & CPF_INVESTIGATE ) )
 			continue;
 
 		//Squad points are only valid if we're looking for them
@@ -3102,6 +3102,7 @@ qboolean NPC_SetCombatPoint( int combatPointID )
 	if ( NPCInfo->combatPoint != -1 )
 	{
 		NPC_FreeCombatPoint( NPCInfo->combatPoint );
+		NPCInfo->combatPoint = -1;
 	}
 
 	if ( NPC_ReserveCombatPoint( combatPointID ) == qfalse )

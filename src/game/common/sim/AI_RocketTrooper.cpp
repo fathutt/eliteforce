@@ -565,7 +565,7 @@ void RT_Flying_MaintainHeight( void )
 					{
 						NPC->client->ps.velocity[2] *= VELOCITY_DECAY;
 
-						if ( fabs( NPC->client->ps.velocity[2] ) > -2 )
+						if ( fabs( NPC->client->ps.velocity[2] ) < 2 )
 						{
 							NPC->client->ps.velocity[2] = 0;
 						}
@@ -594,14 +594,14 @@ void RT_Flying_MaintainHeight( void )
 		{
 			dif = goal->currentOrigin[2] - NPC->currentOrigin[2];
 		}
-		else if ( VectorCompare( NPC->pos1, vec3_origin ) )
+		else if ( !VectorCompare( NPC->pos1, vec3_origin ) )
 		{//have a starting position as a reference point
 			dif = NPC->pos1[2] - NPC->currentOrigin[2];
 		}
 
 		if ( fabs( dif ) > 24 )
 		{
-			ucmd.upmove = ( ucmd.upmove < 0 ? -4 : 4 );
+			ucmd.upmove = ( dif < 0 ? -4 : 4 );
 		}
 		else
 		{

@@ -273,7 +273,7 @@ void Sentry_MaintainHeight( void )
 
 			if ( fabs( dif ) > SENTRY_HOVER_HEIGHT )
 			{
-				ucmd.upmove = ( ucmd.upmove < 0 ? -4 : 4 );
+				ucmd.upmove = ( dif < 0 ? -4 : 4 );
 			}
 			else
 			{

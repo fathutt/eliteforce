@@ -137,6 +137,9 @@ void SCR_DrawDebugGraph (void)
 	// draw the graph
 	//
 	w = cls.glconfig.vidWidth;
+	if ( !cl_graphheight || cl_graphheight->integer <= 0 ) {
+		return;
+	}
 	x = 0;
 	y = cls.glconfig.vidHeight;
 	re.SetColor( g_color_table[0] );
