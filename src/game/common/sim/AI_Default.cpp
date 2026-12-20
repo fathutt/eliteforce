@@ -54,7 +54,7 @@ void NPC_LostEnemyDecideChase(void)
 	}
 	G_ClearEnemy( NPC );
 }
-qboolean NPC_StandTrackAndShoot (gentity_t *NPC, qboolean canDuck)
+qboolean NPC_StandTrackAndShoot (gentity_t *npcEnt, qboolean canDuck)
 {
 	qboolean	attack_ok = qfalse;
 	qboolean	duck_ok = qfalse;
@@ -66,7 +66,7 @@ qboolean NPC_StandTrackAndShoot (gentity_t *NPC, qboolean canDuck)
 	//Maybe is can be shot even when ducked, we should run away to the nearest cover?
 	if ( canDuck )
 	{
-		if ( NPC->health < 20 )
+		if ( npcEnt->health < 20 )
 		{
 		//	if( NPC->svFlags&SVF_HEALING || Q_flrand(0.0f, 1.0f) )
 			if( Q_flrand(0.0f, 1.0f) )
@@ -74,7 +74,7 @@ qboolean NPC_StandTrackAndShoot (gentity_t *NPC, qboolean canDuck)
 				duck_ok = qtrue;
 			}
 		}
-		else if ( NPC->health < 40 )
+		else if ( npcEnt->health < 40 )
 		{
 //			if ( NPC->svFlags&SVF_HEALING )
 //			{//Medic is on the way, get down!
@@ -95,11 +95,11 @@ qboolean NPC_StandTrackAndShoot (gentity_t *NPC, qboolean canDuck)
 	{//if we didn't attack check to duck if we're not already
 		if( !duck_ok )
 		{
-			if ( NPC->enemy->client )
+			if ( npcEnt->enemy->client )
 			{
-				if ( NPC->enemy->enemy == NPC )
+				if ( npcEnt->enemy->enemy == npcEnt )
 				{
-					if ( NPC->enemy->client->buttons & BUTTON_ATTACK )
+					if ( npcEnt->enemy->client->buttons & BUTTON_ATTACK )
 					{//FIXME: determine if enemy fire angles would hit me or get close
 						if ( NPC_CheckDefend( 1.0 ) )//FIXME: Check self-preservation?  Health?
 						{

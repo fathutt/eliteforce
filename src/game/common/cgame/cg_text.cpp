@@ -287,7 +287,7 @@ void CG_CaptionText( const char *str, int sound )
 	holds = s;
 
 	int iPlayingTimeMS	= cgi_S_GetSampleLength(sound);
-	int iLengthInChars	= strlen(s);//cgi_R_Font_StrLenChars(s);	// strlen is also good for MBCS in this instance, since it's for timing
+	int iLengthInChars	= (int)strlen(s);//cgi_R_Font_StrLenChars(s);	// strlen is also good for MBCS in this instance, since it's for timing
 	if (iLengthInChars == 0)
 	{
 		iLengthInChars = 1;
@@ -372,10 +372,10 @@ void CG_CaptionText( const char *str, int sound )
 
 	// calc the length of time to hold each 2 lines of text on the screen.... presumably this works?
 	//
-	holdTime = strlen(cg.captionText[0]);
+	holdTime = (int)strlen(cg.captionText[0]);
 	if (cg.scrollTextLines > 1)
 	{
-		holdTime += strlen(cg.captionText[1]);	// strlen is also good for MBCS in this instance, since it's for timing
+		holdTime += (int)strlen(cg.captionText[1]);	// strlen is also good for MBCS in this instance, since it's for timing
 	}
 	cg.captionNextTextTime = cg.time + (holdTime * cg.captionLetterTime);
 
@@ -443,12 +443,12 @@ void CG_DrawCaptionText(void)
 		}
 		else
 		{
-			holdTime = strlen(cg.captionText[cg.captionTextCurrentLine]);
+			holdTime = (int)strlen(cg.captionText[cg.captionTextCurrentLine]);
 			if (cg.scrollTextLines >= cg.captionTextCurrentLine)
 			{
 				// ( strlen is also good for MBCS in this instance, since it's for timing -ste)
 				//
-				holdTime += strlen(cg.captionText[cg.captionTextCurrentLine + 1]);
+				holdTime += (int)strlen(cg.captionText[cg.captionTextCurrentLine + 1]);
 			}
 
 			cg.captionNextTextTime = cg.time + (holdTime * cg.captionLetterTime);//50);

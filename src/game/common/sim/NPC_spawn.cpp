@@ -949,11 +949,11 @@ extern qboolean	stop_icarus;
 void NPC_Begin (gentity_t *ent)
 {
 	vec3_t	spawn_origin, spawn_angles;
-	gclient_t	*client;
-	usercmd_t	ucmd;
+	gclient_t	*entClient;
+	usercmd_t	spawnCmd;
 	gentity_t	*spawnPoint = nullptr;
 
-	memset( &ucmd, 0, sizeof( ucmd ) );
+	memset( &spawnCmd, 0, sizeof( spawnCmd ) );
 
 	if ( !(ent->spawnflags & SFB_NOTSOLID) )
 	{//No NPCs should telefrag
@@ -989,19 +989,19 @@ void NPC_Begin (gentity_t *ent)
 	VectorCopy( ent->s.angles, spawn_angles);
 	spawn_angles[YAW] = ent->NPC->desiredYaw;
 
-	client = ent->client;
+	entClient = ent->client;
 
 	// increment the spawncount so the client will detect the respawn
-	client->ps.persistant[PERS_SPAWN_COUNT]++;
+	entClient->ps.persistant[PERS_SPAWN_COUNT]++;
 
-	client->airOutTime = level.time + DF3_MsToUs( 12000 );
+	entClient->airOutTime = level.time + DF3_MsToUs( 12000 );
 
-	client->ps.clientNum = ent->s.number;
+	entClient->ps.clientNum = ent->s.number;
 	// clear entity values
 
 	if ( ent->health )	// Was health supplied in map
 	{
-		ent->max_health = client->pers.maxHealth = client->ps.stats[STAT_MAX_HEALTH] = ent->health;
+		ent->max_health = entClient->pers.maxHealth = entClient->ps.stats[STAT_MAX_HEALTH] = ent->health;
 	}
 	else if ( ent->NPC->stats.health )	// Was health supplied in NPC.cfg?
 	{
@@ -1026,11 +1026,11 @@ void NPC_Begin (gentity_t *ent)
 			}
 		}
 
-		ent->max_health = client->pers.maxHealth = client->ps.stats[STAT_MAX_HEALTH] = ent->NPC->stats.health;
+		ent->max_health = entClient->pers.maxHealth = entClient->ps.stats[STAT_MAX_HEALTH] = ent->NPC->stats.health;
 	}
 	else
 	{
-		ent->max_health = client->pers.maxHealth = client->ps.stats[STAT_MAX_HEALTH] = 100;
+		ent->max_health = entClient->pers.maxHealth = entClient->ps.stats[STAT_MAX_HEALTH] = 100;
 	}
 
 	if ( !Q_stricmp( "rodian", ent->NPC_type ) )
@@ -1144,7 +1144,7 @@ void NPC_Begin (gentity_t *ent)
 
 	NPC_SetFX_SpawnStates( ent );
 
-	client->ps.friction = 6;
+	entClient->ps.friction = 6;
 
 	if ( ent->client->ps.weapon == WP_NONE )
 	{//not set by the NPCs.cfg
@@ -1155,10 +1155,10 @@ void NPC_Begin (gentity_t *ent)
 	ent->client->ps.weaponstate = WEAPON_IDLE;
 	ChangeWeapon( ent, ent->client->ps.weapon );
 
-	VectorCopy( spawn_origin, client->ps.origin );
+	VectorCopy( spawn_origin, entClient->ps.origin );
 
 	// the respawned flag will be cleared after the attack and jump keys come up
-	client->ps.pm_flags |= PMF_RESPAWNED;
+	entClient->ps.pm_flags |= PMF_RESPAWNED;
 
 	// clear entity state values
 	ent->s.eType = ET_PLAYER;
@@ -1168,9 +1168,9 @@ void NPC_Begin (gentity_t *ent)
 //	ent->s.origin[2] += 1;	// make sure off ground
 
 	SetClientViewAngle( ent, spawn_angles );
-	client->renderInfo.lookTarget = ENTITYNUM_NONE;
+	entClient->renderInfo.lookTarget = ENTITYNUM_NONE;
 	//clear IK grabbing stuff
-	client->ps.heldClient = client->ps.heldByClient = ENTITYNUM_NONE;
+	entClient->ps.heldClient = entClient->ps.heldByClient = ENTITYNUM_NONE;
 
 	if(!(ent->spawnflags & 64))
 	{
@@ -1185,11 +1185,11 @@ void NPC_Begin (gentity_t *ent)
 	}
 
 	// don't allow full run speed for a bit
-	client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-	client->ps.pm_time = DF3_MsToUs( 100 );
+	entClient->ps.pm_flags |= PMF_TIME_KNOCKBACK;
+	entClient->ps.pm_time = DF3_MsToUs( 100 );
 
-	client->respawnTime = level.time;
-	client->latched_buttons = 0;
+	entClient->respawnTime = level.time;
+	entClient->latched_buttons = 0;
 
 	if ( ent->client->NPC_class != CLASS_VEHICLE )
 	{
@@ -1234,11 +1234,11 @@ void NPC_Begin (gentity_t *ent)
 	if ( ent->health <= 0 )
 	{
 		//ORIGINAL ID: health will count down towards max_health
-		ent->health = client->ps.stats[STAT_HEALTH] = ent->max_health;
+		ent->health = entClient->ps.stats[STAT_HEALTH] = ent->max_health;
 	}
 	else
 	{
-		client->ps.stats[STAT_HEALTH] = ent->max_health = ent->health;
+		entClient->ps.stats[STAT_HEALTH] = ent->max_health = ent->health;
 	}
 	ChangeWeapon( ent, ent->client->ps.weapon );//yes, again... sigh
 
@@ -1261,8 +1261,8 @@ void NPC_Begin (gentity_t *ent)
 
 	// run a client frame to drop exactly to the floor,
 	// initialize animations and other things
-	memset( &ucmd, 0, sizeof( ucmd ) );
-	VectorCopyM( client->pers.cmd_angles, ucmd.angles );
+	memset( &spawnCmd, 0, sizeof( spawnCmd ) );
+	VectorCopyM( entClient->pers.cmd_angles, spawnCmd.angles );
 
 	ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
 
@@ -1271,7 +1271,7 @@ void NPC_Begin (gentity_t *ent)
 		G_MatchPlayerWeapon( ent );
 	}
 
-	ClientThink( ent->s.number, &ucmd );
+	ClientThink( ent->s.number, &spawnCmd );
 
 	gi.linkentity( ent );
 
@@ -1683,7 +1683,7 @@ gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 	{
 		for ( int parmNum = 0; parmNum < MAX_PARMS; parmNum++ )
 		{
-			if ( ent->parms->parm[parmNum] && ent->parms->parm[parmNum][0] )
+			if ( ent->parms->parm[parmNum][0] )
 			{
 				G_SetParm( newent->s.number, parmNum, ent->parms->parm[parmNum] );
 			}
@@ -2349,7 +2349,7 @@ NPC_Kill_f
 void NPC_Kill_f( void )
 {
 	int			n;
-	gentity_t	*player;
+	gentity_t	*playerEnt;
 	char		*name;
 	team_t		killTeam = TEAM_FREE;
 	qboolean	killNonSF = qfalse;
@@ -2408,19 +2408,19 @@ void NPC_Kill_f( void )
 
 	for ( n = 1; n < ENTITYNUM_MAX_NORMAL; n++)
 	{
-		player = &g_entities[n];
-		if (!player->inuse) {
+		playerEnt = &g_entities[n];
+		if (!playerEnt->inuse) {
 			continue;
 		}
 		if ( killNonSF )
 		{
-			if ( player )
+			if ( playerEnt )
 			{
-				if ( player->client )
+				if ( playerEnt->client )
 				{
-					if ( player->client->playerTeam != TEAM_PLAYER )
+					if ( playerEnt->client->playerTeam != TEAM_PLAYER )
 					{
-						gi.Printf( S_COLOR_GREEN"Killing NPC %s named %s\n", player->NPC_type, player->targetname );
+						gi.Printf( S_COLOR_GREEN"Killing NPC %s named %s\n", playerEnt->NPC_type, playerEnt->targetname );
 						/*
 						if ( (player->flags&FL_UNDYING) )
 						{
@@ -2429,26 +2429,26 @@ void NPC_Kill_f( void )
 						else
 						*/
 						{
-							player->health = 0;
-							GEntity_DieFunc(player, player, player, player->max_health, MOD_UNKNOWN);
+							playerEnt->health = 0;
+							GEntity_DieFunc(playerEnt, playerEnt, playerEnt, playerEnt->max_health, MOD_UNKNOWN);
 						}
 					}
 				}
-				else if ( player->NPC_type && player->classname && player->classname[0] && Q_stricmp( "NPC_starfleet", player->classname ) != 0 )
+				else if ( playerEnt->NPC_type && playerEnt->classname && playerEnt->classname[0] && Q_stricmp( "NPC_starfleet", playerEnt->classname ) != 0 )
 				{//A spawner, remove it
-					gi.Printf( S_COLOR_GREEN"Removing NPC spawner %s with NPC named %s\n", player->NPC_type, player->NPC_targetname );
-					G_FreeEntity( player );
+					gi.Printf( S_COLOR_GREEN"Removing NPC spawner %s with NPC named %s\n", playerEnt->NPC_type, playerEnt->NPC_targetname );
+					G_FreeEntity( playerEnt );
 					//FIXME: G_UseTargets2(player, player, player->NPC_target & player->target);?
 				}
 			}
 		}
-		else if ( player && player->NPC && player->client )
+		else if ( playerEnt && playerEnt->NPC && playerEnt->client )
 		{
 			if ( killTeam != TEAM_FREE )
 			{
-				if ( player->client->playerTeam == killTeam )
+				if ( playerEnt->client->playerTeam == killTeam )
 				{
-					gi.Printf( S_COLOR_GREEN"Killing NPC %s named %s\n", player->NPC_type, player->targetname );
+					gi.Printf( S_COLOR_GREEN"Killing NPC %s named %s\n", playerEnt->NPC_type, playerEnt->targetname );
 					/*
 					if ( (player->flags&FL_UNDYING) )
 					{
@@ -2457,16 +2457,16 @@ void NPC_Kill_f( void )
 					else
 					*/
 					{
-						player->health = 0;
-						GEntity_DieFunc(player, player, player, player->max_health, MOD_UNKNOWN);
+						playerEnt->health = 0;
+						GEntity_DieFunc(playerEnt, playerEnt, playerEnt, playerEnt->max_health, MOD_UNKNOWN);
 					}
 				}
 			}
-			else if( (player->targetname && Q_stricmp( name, player->targetname ) == 0)
+			else if( (playerEnt->targetname && Q_stricmp( name, playerEnt->targetname ) == 0)
 				|| Q_stricmp( name, "all" ) == 0 )
 			{
-				gi.Printf( S_COLOR_GREEN"Killing NPC %s named %s\n", player->NPC_type, player->targetname );
-				player->client->ps.stats[STAT_HEALTH] = 0;
+				gi.Printf( S_COLOR_GREEN"Killing NPC %s named %s\n", playerEnt->NPC_type, playerEnt->targetname );
+				playerEnt->client->ps.stats[STAT_HEALTH] = 0;
 				/*
 				if ( (player->flags&FL_UNDYING) )
 				{
@@ -2475,18 +2475,18 @@ void NPC_Kill_f( void )
 				else
 				*/
 				{
-					player->health = 0;
-					GEntity_DieFunc(player, player, player, 100, MOD_UNKNOWN);
+					playerEnt->health = 0;
+					GEntity_DieFunc(playerEnt, playerEnt, playerEnt, 100, MOD_UNKNOWN);
 				}
 			}
 		}
-		else if ( player && (player->svFlags&SVF_NPC_PRECACHE) )
+		else if ( playerEnt && (playerEnt->svFlags&SVF_NPC_PRECACHE) )
 		{//a spawner
-			if( (player->targetname && Q_stricmp( name, player->targetname ) == 0)
+			if( (playerEnt->targetname && Q_stricmp( name, playerEnt->targetname ) == 0)
 				|| Q_stricmp( name, "all" ) == 0 )
 			{
-				gi.Printf( S_COLOR_GREEN"Removing NPC spawner %s named %s\n", player->NPC_type, player->targetname );
-				G_FreeEntity( player );
+				gi.Printf( S_COLOR_GREEN"Removing NPC spawner %s named %s\n", playerEnt->NPC_type, playerEnt->targetname );
+				G_FreeEntity( playerEnt );
 			}
 		}
 	}

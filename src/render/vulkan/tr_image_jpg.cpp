@@ -87,7 +87,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 		return;
 	}
 
-	const char * const label = ( name != nullptr ) ? name : "an image already in memory";
+	const char * volatile label = ( name != nullptr ) ? name : "an image already in memory";
 
 	/* Step 1: allocate and initialize JPEG decompression object */
 
@@ -119,7 +119,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 
 	/* Step 2: specify data source (eg, a file) */
 
-	jpeg_mem_src(&cinfo, inputBuffer, len);
+	jpeg_mem_src(&cinfo, inputBuffer, (unsigned long)len);
 
 	/* Step 3: read file parameters with jpeg_read_header() */
 
@@ -391,7 +391,7 @@ size_t RE_SaveJPGToBuffer(byte *buffer, size_t bufSize, int quality,
 	/* Step 2: specify data destination (eg, a file) */
 	/* Note: steps 2 and 3 can be done in either order. */
 
-	jpegDest(&cinfo, buffer, bufSize);
+	jpegDest(&cinfo, buffer, (int)bufSize);
 
 	/* Step 3: set parameters for compression */
 	cinfo.image_width = image_width; 	/* image width and height, in pixels */

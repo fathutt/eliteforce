@@ -209,41 +209,41 @@ TELEPORTERS
 =================================================================================
 */
 
-void TeleportPlayer( gentity_t *player, vec3_t origin, vec3_t angles )
+void TeleportPlayer( gentity_t *playerEnt, vec3_t origin, vec3_t angles )
 {
-	if ( player->NPC && ( player->NPC->aiFlags&NPCAI_FORM_TELE_NAV ) )
+	if ( playerEnt->NPC && ( playerEnt->NPC->aiFlags&NPCAI_FORM_TELE_NAV ) )
 	{
 		//My leader teleported, I was trying to catch up, take this off
-		player->NPC->aiFlags &= ~NPCAI_FORM_TELE_NAV;
+		playerEnt->NPC->aiFlags &= ~NPCAI_FORM_TELE_NAV;
 
 	}
 
 	// unlink to make sure it can't possibly interfere with G_KillBox
-	gi.unlinkentity (player);
+	gi.unlinkentity (playerEnt);
 
-	VectorCopy ( origin, player->client->ps.origin );
-	player->client->ps.origin[2] += 1;
-	VectorCopy ( player->client->ps.origin, player->currentOrigin );
+	VectorCopy ( origin, playerEnt->client->ps.origin );
+	playerEnt->client->ps.origin[2] += 1;
+	VectorCopy ( playerEnt->client->ps.origin, playerEnt->currentOrigin );
 
 	// spit the player out
-	AngleVectors( angles, player->client->ps.velocity, nullptr, nullptr );
-	VectorScale( player->client->ps.velocity, 0, player->client->ps.velocity );
+	AngleVectors( angles, playerEnt->client->ps.velocity, nullptr, nullptr );
+	VectorScale( playerEnt->client->ps.velocity, 0, playerEnt->client->ps.velocity );
 	//player->client->ps.pm_time = 160;		// hold time
 	//player->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 
 	// toggle the teleport bit so the client knows to not lerp
-	player->client->ps.eFlags ^= EF_TELEPORT_BIT;
+	playerEnt->client->ps.eFlags ^= EF_TELEPORT_BIT;
 
 	// set angles
-	SetClientViewAngle( player, angles );
+	SetClientViewAngle( playerEnt, angles );
 
 	// kill anything at the destination
-	G_KillBox (player);
+	G_KillBox (playerEnt);
 
 	// save results of pmove
-	PlayerStateToEntityState( &player->client->ps, &player->s );
+	PlayerStateToEntityState( &playerEnt->client->ps, &playerEnt->s );
 
-	gi.linkentity (player);
+	gi.linkentity (playerEnt);
 }
 
 void TeleportMover( gentity_t *mover, vec3_t origin, vec3_t diffAngles, qboolean snapAngle )
@@ -1360,14 +1360,10 @@ void SP_misc_trip_mine( gentity_t *self )
 	if ( trace.allsolid || trace.startsolid )
 	{
 		Com_Error( ERR_DROP,"misc_trip_mine at %s in solid\n", vtos(self->s.origin) );
-		G_FreeEntity( self );
-		return;
 	}
 	if ( trace.fraction == 1.0 )
 	{
 		Com_Error( ERR_DROP,"misc_trip_mine at %s pointed at no surface\n", vtos(self->s.origin) );
-		G_FreeEntity( self );
-		return;
 	}
 
 	RegisterItem( FindItemForWeapon( WP_TRIP_MINE ));	//precache the weapon
@@ -1462,8 +1458,6 @@ void maglock_link( gentity_t *self )
 	if ( trace.allsolid || trace.startsolid )
 	{
 		Com_Error( ERR_DROP,"misc_maglock at %s in solid\n", vtos(self->s.origin) );
-		G_FreeEntity( self );
-		return;
 	}
 	if ( trace.fraction == 1.0 )
 	{

@@ -2080,11 +2080,11 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 			//FIXME: check for drops?
 			NPC_SetAnim( self, parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 			self->client->ps.weaponTime = self->client->ps.legsAnimTimer;//don't attack again until this anim is done
-			vec3_t fwdAngles, jumpRt;
-			VectorCopy( self->client->ps.viewangles, fwdAngles );
-			fwdAngles[PITCH] = fwdAngles[ROLL] = 0;
+			vec3_t jumpAngles, jumpRt;
+			VectorCopy( self->client->ps.viewangles, jumpAngles );
+			jumpAngles[PITCH] = jumpAngles[ROLL] = 0;
 			//do the flip
-			AngleVectors( fwdAngles, nullptr, jumpRt, nullptr );
+			AngleVectors( jumpAngles, nullptr, jumpRt, nullptr );
 			VectorScale( jumpRt, speed, self->client->ps.velocity );
 			self->client->ps.forceJumpCharge = 0;//so we don't play the force flip anim
 			self->client->ps.velocity[2] = 200;
@@ -2157,12 +2157,12 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 								}
 								self->client->ps.velocity[2] = forceJumpStrength[FORCE_LEVEL_2]/2.25f;
 								//animate me
-								int parts = SETANIM_LEGS;
+								int jumpParts = SETANIM_LEGS;
 								if ( !self->client->ps.weaponTime )
 								{
-									parts = SETANIM_BOTH;
+									jumpParts = SETANIM_BOTH;
 								}
-								NPC_SetAnim( self, parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+								NPC_SetAnim( self, jumpParts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 								self->client->ps.forceJumpZStart = self->currentOrigin[2];//so we don't take damage if we land at same height
 								self->client->ps.pm_flags |= (PMF_JUMPING|PMF_SLOW_MO_FALL);
 								if ( self->client->NPC_class == CLASS_BOBAFETT
@@ -2234,12 +2234,12 @@ evasionType_t Jedi_CheckFlipEvasions( gentity_t *self, float rightdot, float zdi
 						}
 						self->client->ps.velocity[2] = forceJumpStrength[FORCE_LEVEL_2]/2.25f;
 						//animate me
-						int parts = SETANIM_LEGS;
+						int jumpParts = SETANIM_LEGS;
 						if ( !self->client->ps.weaponTime )
 						{
-							parts = SETANIM_BOTH;
+							jumpParts = SETANIM_BOTH;
 						}
-						NPC_SetAnim( self, parts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
+						NPC_SetAnim( self, jumpParts, anim, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 						self->client->ps.forceJumpZStart = self->currentOrigin[2];//so we don't take damage if we land at same height
 						self->client->ps.pm_flags |= (PMF_JUMPING|PMF_SLOW_MO_FALL);
 						if ( self->client->NPC_class == CLASS_BOBAFETT

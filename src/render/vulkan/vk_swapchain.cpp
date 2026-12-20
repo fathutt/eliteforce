@@ -153,10 +153,10 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
     // Clamp strictly within [minImageExtent, maxImageExtent] per Vulkan spec.
     // On minimization currentExtent can be 0x0; keep non-zero fallback clamped to caps.
     if ( image_extent.width == 0 ) {
-        image_extent.width = MAX( 1u, gls.windowWidth );
+        image_extent.width = (uint32_t)MAX( 1, gls.windowWidth );
     }
     if ( image_extent.height == 0 ) {
-        image_extent.height = MAX( 1u, gls.windowHeight );
+        image_extent.height = (uint32_t)MAX( 1, gls.windowHeight );
     }
     if ( surface_caps.maxImageExtent.width > 0 ) {
         image_extent.width = MIN( surface_caps.maxImageExtent.width, MAX( surface_caps.minImageExtent.width, image_extent.width ) );

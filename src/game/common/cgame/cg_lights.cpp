@@ -105,7 +105,7 @@ void CG_SetLightstyle (int i)
 	int			j, k;
 
 	s = CG_LevelState( df3StateSlot::LightStyles, i );
-	j = strlen (s);
+	j = (int)strlen (s);
 	if (j >= MAX_QPATH)
 	{
 		Com_Error (ERR_DROP, "svc_lightstyle length=%i", j);

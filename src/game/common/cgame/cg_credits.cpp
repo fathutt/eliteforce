@@ -434,7 +434,7 @@ void CG_Credits_Init( const char *psStripReference, vec4_t *pv4Color)
 						std::sort( CreditLine.vstrText.begin(), CreditLine.vstrText.end(), SortBySurname );
 
 						CreditData.CreditLines.push_back( CreditLine );
-						iLineNumber += CreditLine.vstrText.size();
+						iLineNumber += (int)CreditLine.vstrText.size();
 					}
 				}
 				break;
@@ -552,7 +552,7 @@ qboolean CG_Credits_Draw( void )
 			//
 			const int screenW = (int)CG_ScreenWidth();
 			const int screenH = (int)CG_ScreenHeight();
-			int iLines = CreditCard.vstrText.size() + 2;	// +2 for title itself & one seperator line
+			int iLines = (int)CreditCard.vstrText.size() + 2;	// +2 for title itself & one seperator line
 			//
 			int iYpos = (screenH - (iLines * iFontHeight))/2;
 			//

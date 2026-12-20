@@ -48,62 +48,6 @@ char *GenerateImageMappingName( const char *name )
 	return &sName[0];
 }
 
-static float R_BytesPerTex (int format)
-{
-	switch ( format ) {
-	case 1:
-		//"I    "
-		return 1;
-		break;
-	case 2:
-		//"IA   "
-		return 2;
-		break;
-	case 3:
-		//"RGB  "
-		return glConfig.colorBits/8.0f;
-		break;
-	case 4:
-		//"RGBA "
-		return glConfig.colorBits/8.0f;
-		break;
-
-	case GL_RGBA4:
-		//"RGBA4"
-		return 2;
-		break;
-	case GL_RGB5:
-		//"RGB5 "
-		return 2;
-		break;
-
-	case GL_RGBA8:
-		//"RGBA8"
-		return 4;
-		break;
-	case GL_RGB8:
-		//"RGB8"
-		return 4;
-		break;
-
-	case GL_RGB4_S3TC:
-		//"S3TC "
-		return 0.33333f;
-		break;
-	case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
-		//"DXT1 "
-		return 0.33333f;
-		break;
-	case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
-		//"DXT5 "
-		return 1;
-		break;
-	default:
-		//"???? "
-		return 4;
-	}
-}
-
 /*
 ===============
 R_SumOfUsedImages
@@ -112,7 +56,6 @@ R_SumOfUsedImages
 float R_SumOfUsedImages( qboolean bUseFormat )
 {
 	int	total = 0;
-	image_t *pImage;
 	return total;
 }
 
@@ -127,7 +70,7 @@ void R_ImageList_f( void ) {
 
 	CL_RefPrintf( PRINT_ALL, "\n -n- --w-- --h-- type  -size- mipmap --name-------\n" );
 
-	for ( i = 0; i < tr.images.count; i++ )
+	for ( i = 0; i < (int)tr.images.count; i++ )
 	{
 		const char *yesno[] = {"no ", "yes"};
 		const char *format = "???? ";

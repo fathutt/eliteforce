@@ -1786,20 +1786,20 @@ void CG_ChangeWeapon( int num )
 */
 void CG_ChangeWeapon( int num )
 {
-	gentity_t	*player = &g_entities[0];
+	gentity_t	*playerEnt = &g_entities[0];
 
 	if ( num < WP_NONE || num >= WP_NUM_WEAPONS )
 	{
 		return;
 	}
 
-	if( player->flags & FL_LOCK_PLAYER_WEAPONS )
+	if( playerEnt->flags & FL_LOCK_PLAYER_WEAPONS )
 	{
 		CG_PlayerLockedWeaponSpeech( qfalse );
 		return;
 	}
 
-	if ( player->client != nullptr && !(player->client->ps.stats[STAT_WEAPONS] & ( 1 << num )) )
+	if ( playerEnt->client != nullptr && !(playerEnt->client->ps.stats[STAT_WEAPONS] & ( 1 << num )) )
 	{
 		return;		// don't have the weapon
 	}
@@ -1904,7 +1904,8 @@ void CG_Weapon_f( void )
 			if ( !in_camera )
 			{//player can't activate/deactivate saber when in a cinematic
 				//can't toggle it if not holding it and not controlling it or dead
-				if ( cg.predicted_player_state.stats[STAT_HEALTH] > 0 && (!cg_entities[0].gent->client->ps.saberInFlight || (&g_entities[cg_entities[0].gent->client->ps.saberEntityNum] != nullptr && g_entities[cg_entities[0].gent->client->ps.saberEntityNum].s.pos.trType == TR_LINEAR) ) )
+				const int saberEntNum = cg_entities[0].gent->client->ps.saberEntityNum;
+				if ( cg.predicted_player_state.stats[STAT_HEALTH] > 0 && (!cg_entities[0].gent->client->ps.saberInFlight || (saberEntNum >= 0 && saberEntNum < ENTITYNUM_WORLD && g_entities[saberEntNum].inuse && g_entities[saberEntNum].s.pos.trType == TR_LINEAR) ) )
 				{//it's either in-hand or it's under telekinetic control
 					if ( cg_entities[0].gent->client->ps.SaberActive() )
 					{//a saber is on

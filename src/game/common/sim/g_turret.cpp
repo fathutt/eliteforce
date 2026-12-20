@@ -2367,13 +2367,13 @@ void panel_turret_think( gentity_t *self )
 	// Ensure that I am the viewEntity
 	if ( player && player->client && player->client->ps.viewEntity == self->s.number )
 	{
-		usercmd_t *ucmd = &player->client->usercmd;
+		usercmd_t *userCmd = &player->client->usercmd;
 
 		// We are the viewEnt so update our new viewangles based on the sum of our start angles and the ucmd angles
 		for ( int i = 0; i < 3; i++ )
 		{
 			// convert our base angle to a short, add with the usercmd.angle ( a short ), then switch use back to a real angle
-			self->s.apos.trBase[i] = AngleNormalize180( SHORT2ANGLE( ucmd->angles[i] + ANGLE2SHORT( self->s.angles[i] ) + self->pos3[i] ));
+			self->s.apos.trBase[i] = AngleNormalize180( SHORT2ANGLE( userCmd->angles[i] + ANGLE2SHORT( self->s.angles[i] ) + self->pos3[i] ));
 		}
 
 		// Only clamp if we have a PITCH clamp
@@ -2415,7 +2415,7 @@ void panel_turret_think( gentity_t *self )
 		self->s.pos.trType	= TR_INTERPOLATE; // not really moving, but this fixes an interpolation bug in cg_ents.
 
 		// Check for backing out of turret
-		if ( ( self->useDebounceTime < level.time ) && ((ucmd->buttons & (BUTTON_USE | BUTTON_BLOCKING)) || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove) )
+		if ( ( self->useDebounceTime < level.time ) && ((userCmd->buttons & (BUTTON_USE | BUTTON_BLOCKING)) || userCmd->forwardmove || userCmd->rightmove || userCmd->upmove) )
 		{
 			self->useDebounceTime = level.time + DF3_MsToUs( 200 );
 
@@ -2425,7 +2425,7 @@ void panel_turret_think( gentity_t *self )
 
 			cg.overrides.active &= ~CG_OVERRIDE_FOV;
 			cg.overrides.fov = 0;
-			if ( ucmd->upmove > 0 )
+			if ( userCmd->upmove > 0 )
 			{//stop player from doing anything for a half second after
 				player->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 			}
@@ -2446,7 +2446,7 @@ void panel_turret_think( gentity_t *self )
 			cg.overrides.fov = DF3_PANEL_TURRET_FOV;
 		}
 
-		if ( ucmd->buttons & BUTTON_ATTACK || ucmd->buttons & BUTTON_ALT_ATTACK )
+		if ( userCmd->buttons & BUTTON_ATTACK || userCmd->buttons & BUTTON_ALT_ATTACK )
 		{
 			if ( self->attackDebounceTime < level.time )
 			{

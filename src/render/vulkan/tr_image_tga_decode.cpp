@@ -205,7 +205,7 @@ static const char *TGA_DecodePlain( tgaCursor_t *cur, const tgaImage_t *info )
 
 		for ( x = xStart, xCount = 0; xCount < info->width; x += xStep, xCount++ )
 		{
-			unsigned char	texel[4];
+			unsigned char	texel[4] = {};
 			const size_t	at = ( (size_t)y * (size_t)info->width + (size_t)x ) * TGA_OUT_BPP;
 
 			if ( !TGA_Take( cur, texel, (size_t)bytesPerPixel ) ) {

@@ -196,6 +196,7 @@ static void mdfour( byte *out, byte *in, int n )
 	mdfour_begin( &md );
 	mdfour_update( &md, in, n );
 	mdfour_result( &md, out );
+	m = nullptr;
 }
 
 //===================================================================

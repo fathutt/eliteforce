@@ -458,7 +458,7 @@ static qboolean R_DissolveCaptureScreen( void )
 
 		// uploadWidth, not width. They are not the same thing and the
 		// difference was a dead graphics card.
-		if ( dissolve.screen->uploadWidth != width || dissolve.screen->uploadHeight != height )
+		if ( (int)dissolve.screen->uploadWidth != width || (int)dissolve.screen->uploadHeight != height )
 		{
 			// Finish the uploads already recorded against the old image before
 			// throwing it away. vk_create_image destroys the existing VkImage,

@@ -124,8 +124,8 @@ qboolean BG_ThirdPersonOrbit_IsActive( const playerState_t *ps, const gentity_t 
 
 void BG_ThirdPersonOrbit_ComputeCameraFromCmd( playerState_t *ps, const usercmd_t *cmd, vec3_t outCam, qboolean updateDelta )
 {
-	const short pitchMin = ANGLE2SHORT( -75.0f );
-	const short pitchMax = ANGLE2SHORT( 75.0f );
+	const short pitchMin = static_cast<short>( ANGLE2SHORT( -75.0f ) );
+	const short pitchMax = static_cast<short>( ANGLE2SHORT( 75.0f ) );
 	short pitch = (short)( cmd->angles[PITCH] + ps->delta_angles[PITCH] );
 	if ( pitch > pitchMax ) {
 		if ( updateDelta ) {
@@ -165,9 +165,9 @@ static ThirdPersonActionInput BG_BuildOrbitActionInput( playerState_t *ps, const
 	return act;
 }
 
-void BG_ThirdPersonOrbit_PreAction( gentity_t *ent, const usercmd_t *ucmd )
+void BG_ThirdPersonOrbit_PreAction( gentity_t *ent, const usercmd_t *userCmd )
 {
-	if ( !ent || !ent->client || ent->s.number != 0 || !ucmd ) {
+	if ( !ent || !ent->client || ent->s.number != 0 || !userCmd ) {
 		return;
 	}
 	if ( G_IsRidingVehicle( ent ) ) {
@@ -180,14 +180,14 @@ void BG_ThirdPersonOrbit_PreAction( gentity_t *ent, const usercmd_t *ucmd )
 	}
 
 	vec3_t camAngles;
-	BG_ThirdPersonOrbit_ComputeCameraFromCmd( ps, ucmd, camAngles, qtrue );
+	BG_ThirdPersonOrbit_ComputeCameraFromCmd( ps, userCmd, camAngles, qtrue );
 	ThirdPersonOrbitState &st = BG_ThirdPersonOrbit_State();
 	st.cameraAngles[0] = camAngles[0];
 	st.cameraAngles[1] = BG_ThirdPersonOrbit_Normalize180( camAngles[1] );
 	st.cameraAngles[2] = 0.0f;
 	st.valid = true;
 
-	const ThirdPersonActionInput act = BG_BuildOrbitActionInput( ps, ucmd, qtrue );
+	const ThirdPersonActionInput act = BG_BuildOrbitActionInput( ps, userCmd, qtrue );
 	const bool prevUseDown = ( st.prevButtons & BUTTON_USE ) != 0;
 	if ( BG_ThirdPersonOrbit_ShouldSnapAction( act, prevUseDown ) ) {
 		VectorCopy( st.cameraAngles, ps->viewangles );
@@ -196,17 +196,17 @@ void BG_ThirdPersonOrbit_PreAction( gentity_t *ent, const usercmd_t *ucmd )
 	}
 }
 
-void BG_ThirdPersonOrbit_FinishThink( gentity_t *ent, const usercmd_t *ucmd )
+void BG_ThirdPersonOrbit_FinishThink( gentity_t *ent, const usercmd_t *userCmd )
 {
-	if ( !ent || !ent->client || ent->s.number != 0 || !ucmd ) {
+	if ( !ent || !ent->client || ent->s.number != 0 || !userCmd ) {
 		return;
 	}
-	BG_ThirdPersonOrbit_State().prevButtons = ucmd->buttons;
+	BG_ThirdPersonOrbit_State().prevButtons = userCmd->buttons;
 }
 
-void BG_ThirdPersonOrbit_UpdateVehicleInput( gentity_t *rider, Vehicle_t *pVeh, const usercmd_t *ucmd )
+void BG_ThirdPersonOrbit_UpdateVehicleInput( gentity_t *rider, Vehicle_t *pVeh, const usercmd_t *userCmd )
 {
-	if ( !rider || !rider->client || rider->s.number != 0 || !pVeh || !pVeh->m_pParentEntity || !pVeh->m_pParentEntity->client || !ucmd ) {
+	if ( !rider || !rider->client || rider->s.number != 0 || !pVeh || !pVeh->m_pParentEntity || !pVeh->m_pParentEntity->client || !userCmd ) {
 		return;
 	}
 	playerState_t *riderPS = &rider->client->ps;
@@ -220,7 +220,7 @@ void BG_ThirdPersonOrbit_UpdateVehicleInput( gentity_t *rider, Vehicle_t *pVeh, 
 	}
 
 	vec3_t camAngles;
-	BG_ThirdPersonOrbit_ComputeCameraFromCmd( riderPS, ucmd, camAngles, qtrue );
+	BG_ThirdPersonOrbit_ComputeCameraFromCmd( riderPS, userCmd, camAngles, qtrue );
 	st.cameraAngles[0] = camAngles[0];
 	st.cameraAngles[1] = BG_ThirdPersonOrbit_Normalize180( camAngles[1] );
 	st.cameraAngles[2] = 0.0f;
@@ -230,8 +230,8 @@ void BG_ThirdPersonOrbit_UpdateVehicleInput( gentity_t *rider, Vehicle_t *pVeh, 
 		( ( pVeh->m_ulFlags & ( VEH_FLYING | VEH_CRASHING | VEH_OUTOFCONTROL | VEH_SLIDEBREAKING | VEH_BUCKING | VEH_STRAFERAM ) ) != 0 );
 	const bool stationary = BG_ThirdPersonOrbit_IsVehicleStationary(
 		parentPS->speed, parentPS->velocity,
-		ucmd->forwardmove, ucmd->rightmove, ucmd->upmove, dynamicMotion );
-	const bool firing = ( ucmd->buttons & ( BUTTON_ATTACK | BUTTON_ALT_ATTACK ) ) != 0;
+		userCmd->forwardmove, userCmd->rightmove, userCmd->upmove, dynamicMotion );
+	const bool firing = ( userCmd->buttons & ( BUTTON_ATTACK | BUTTON_ALT_ATTACK ) ) != 0;
 
 	if ( stationary && !firing ) {
 		st.vehicleOrbiting = true;
@@ -607,18 +607,18 @@ void PM_ScaleUcmd( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 }
 
 extern void SetClientViewAngle( gentity_t *ent, vec3_t angle );
-qboolean PM_LockAngles( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_LockAngles( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.viewEntity <= 0 || ent->client->ps.viewEntity >= ENTITYNUM_WORLD )
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, ent->client->ps.viewangles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 
-qboolean PM_AdjustAnglesToGripper( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesToGripper( gentity_t *ent, usercmd_t *userCmd )
 {//FIXME: make this more generic and have it actually *tell* the client what cmd angles it should be locked at?
 	if ( ((ent->client->ps.eFlags&EF_FORCE_GRIPPED)||(ent->client->ps.eFlags&EF_FORCE_DRAINED)) && ent->enemy )
 	{
@@ -632,14 +632,14 @@ qboolean PM_AdjustAnglesToGripper( gentity_t *ent, usercmd_t *ucmd )
 		{//don't clamp angles when looking through a viewEntity
 			SetClientViewAngle( ent, angles );
 		}
-		ucmd->angles[PITCH] = ANGLE2SHORT(angles[PITCH]) - ent->client->ps.delta_angles[PITCH];
-		ucmd->angles[YAW] = ANGLE2SHORT(angles[YAW]) - ent->client->ps.delta_angles[YAW];
+		userCmd->angles[PITCH] = ANGLE2SHORT(angles[PITCH]) - ent->client->ps.delta_angles[PITCH];
+		userCmd->angles[YAW] = ANGLE2SHORT(angles[YAW]) - ent->client->ps.delta_angles[YAW];
 		return qtrue;
 	}
 	return qfalse;
 }
 
-qboolean PM_AdjustAnglesToPuller( gentity_t *ent, gentity_t *puller, usercmd_t *ucmd, qboolean faceAway )
+qboolean PM_AdjustAnglesToPuller( gentity_t *ent, gentity_t *puller, usercmd_t *userCmd, qboolean faceAway )
 {//FIXME: make this more generic and have it actually *tell* the client what cmd angles it should be locked at?
 	vec3_t dir, angles;
 
@@ -655,12 +655,12 @@ qboolean PM_AdjustAnglesToPuller( gentity_t *ent, gentity_t *puller, usercmd_t *
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, angles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT(angles[PITCH]) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT(angles[YAW]) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT(angles[PITCH]) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT(angles[YAW]) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 
-qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doMove )
+qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *userCmd, qboolean doMove )
 {
 	if (( ent->client->ps.legsAnim == BOTH_WALL_RUN_RIGHT || ent->client->ps.legsAnim == BOTH_WALL_RUN_LEFT ) && ent->client->ps.legsAnimTimer > DF3_MsToUs( 500 ) )
 	{//wall-running and not at end of anim
@@ -709,16 +709,16 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 			{
 				if ( ent->client->ps.legsAnim == BOTH_WALL_RUN_RIGHT )
 				{
-					ucmd->rightmove = 127;
+					userCmd->rightmove = 127;
 				}
 				else
 				{
-					ucmd->rightmove = -127;
+					userCmd->rightmove = -127;
 				}
 			}
-			if ( ucmd->upmove < 0 )
+			if ( userCmd->upmove < 0 )
 			{
-				ucmd->upmove = 0;
+				userCmd->upmove = 0;
 			}
 			if ( ent->NPC )
 			{//invalid now
@@ -730,7 +730,7 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 			{//don't clamp angles when looking through a viewEntity
 				SetClientViewAngle( ent, ent->client->ps.viewangles );
 			}
-			ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 			if ( (ent->s.number&&!G_ControlledByPlayer(ent)) || !player_locked )
 			{
 				if ( doMove )
@@ -747,11 +747,11 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 					{//not at end of anim yet, pushing forward
 						//FIXME: or MA?
 						float speed = 175;
-						if ( ucmd->forwardmove < 0 )
+						if ( userCmd->forwardmove < 0 )
 						{//slower
 							speed = 100;
 						}
-						else if ( ucmd->forwardmove > 0 )
+						else if ( userCmd->forwardmove > 0 )
 						{
 							speed = 250;//running speed
 						}
@@ -763,7 +763,7 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 					//VectorMA( ent->client->ps.velocity, dist, rt, ent->client->ps.velocity );
 				}
 			}
-			ucmd->forwardmove = 0;
+			userCmd->forwardmove = 0;
 			return qtrue;
 		}
 		else if ( doMove )
@@ -782,7 +782,7 @@ qboolean PM_AdjustAngleForWallRun( gentity_t *ent, usercmd_t *ucmd, qboolean doM
 }
 
 extern int64_t PM_AnimLength( int index, animNumber_t anim );
-qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboolean anglesOnly )
+qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *userCmd, qboolean anglesOnly )
 {
 	vec3_t	newAngles;
 	float	spinStart, spinEnd, spinAmt, spinLength;
@@ -827,8 +827,8 @@ qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboole
 		{//don't clamp angles when looking through a viewEntity
 			SetClientViewAngle( ent, newAngles );
 		}
-		ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-		ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+		userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+		userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 		if ( anglesOnly )
 		{
 			return qtrue;
@@ -870,7 +870,7 @@ qboolean PM_AdjustAnglesForSpinningFlip( gentity_t *ent, usercmd_t *ucmd, qboole
 	return qtrue;
 }
 
-qboolean PM_AdjustAnglesForBackAttack( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForBackAttack( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( (ent->s.number>=MAX_CLIENTS&&!G_ControlledByPlayer(ent)) )
 	{
@@ -885,8 +885,8 @@ qboolean PM_AdjustAnglesForBackAttack( gentity_t *ent, usercmd_t *ucmd )
 			{//don't clamp angles when looking through a viewEntity
 				SetClientViewAngle( ent, ent->client->ps.viewangles );
 			}
-			ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-			ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+			userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 		}
 		else
 		{//keep player facing away from their enemy
@@ -902,15 +902,15 @@ qboolean PM_AdjustAnglesForBackAttack( gentity_t *ent, usercmd_t *ucmd )
 			{
 				yawError = -1;
 			}
-			ucmd->angles[YAW] = ANGLE2SHORT( AngleNormalize180( ent->client->ps.viewangles[YAW] + yawError ) ) - ent->client->ps.delta_angles[YAW];
-			ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+			userCmd->angles[YAW] = ANGLE2SHORT( AngleNormalize180( ent->client->ps.viewangles[YAW] + yawError ) ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
 		}
 		return qtrue;
 	}
 	return qfalse;
 }
 
-qboolean PM_AdjustAnglesForSaberLock( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForSaberLock( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.saberLockTime > level.time )
 	{
@@ -918,8 +918,8 @@ qboolean PM_AdjustAnglesForSaberLock( gentity_t *ent, usercmd_t *ucmd )
 		{//don't clamp angles when looking through a viewEntity
 			SetClientViewAngle( ent, ent->client->ps.viewangles );
 		}
-		ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-		ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+		userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+		userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 		return qtrue;
 	}
 	return qfalse;
@@ -962,7 +962,7 @@ int64_t G_MinGetUpTime( gentity_t *ent )
 	return DF3_MsToUs( 200 );
 }
 
-qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean angleClampOnly )
+qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *userCmd, qboolean angleClampOnly )
 {
 	if ( PM_InKnockDown( &ent->client->ps ) )
 	{//being knocked down or getting up, can't do anything!
@@ -971,8 +971,8 @@ qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean 
 			if ( ent->client->ps.legsAnimTimer > G_MinGetUpTime( ent )
 				|| (ent->s.number >= MAX_CLIENTS&&!G_ControlledByPlayer(ent)) )
 			{//can't get up yet
-				ucmd->forwardmove = 0;
-				ucmd->rightmove = 0;
+				userCmd->forwardmove = 0;
+				userCmd->rightmove = 0;
 			}
 			if ( ent->NPC )
 			{
@@ -983,7 +983,7 @@ qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean 
 			//if ( !PM_InForceGetUp( &ent->client->ps ) || ent->client->ps.torsoAnimTimer > 800 || ent->s.weapon != WP_SABER )
 			if ( ent->health > 0 )
 			{//can only attack if you've started a force-getup and are using the saber
-				ucmd->buttons = 0;
+				userCmd->buttons = 0;
 			}
 		}
 		if ( !PM_InForceGetUp( &ent->client->ps ) )
@@ -992,48 +992,48 @@ qboolean PM_AdjustAnglesForKnockdown( gentity_t *ent, usercmd_t *ucmd, qboolean 
 			{//don't clamp angles when looking through a viewEntity
 				SetClientViewAngle( ent, ent->client->ps.viewangles );
 			}
-			ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-			ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+			userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 			return qtrue;
 		}
 	}
 	return qfalse;
 }
 
-qboolean PM_AdjustAnglesForDualJumpAttack( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForDualJumpAttack( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.viewEntity <= 0 || ent->client->ps.viewEntity >= ENTITYNUM_WORLD )
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, ent->client->ps.viewangles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 
-qboolean PM_AdjustAnglesForLongJump( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForLongJump( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.viewEntity <= 0 || ent->client->ps.viewEntity >= ENTITYNUM_WORLD )
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, ent->client->ps.viewangles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 
-qboolean PM_AdjustAnglesForGrapple( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForGrapple( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.viewEntity <= 0 || ent->client->ps.viewEntity >= ENTITYNUM_WORLD )
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, ent->client->ps.viewangles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 
-qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean doMove )
+qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *userCmd, qboolean doMove )
 {
 	if ( ent->client->ps.legsAnim == BOTH_FORCEWALLRUNFLIP_START )
 	{//wall-running up
@@ -1066,13 +1066,13 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 				ent->client->ps.pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
 				ent->client->ps.forcePowersActive |= (1<<FP_LEVITATION);
 				G_AddEvent( ent, EV_JUMP, 0 );
-				ucmd->upmove = 0;
+				userCmd->upmove = 0;
 				return qfalse;
 			}
 		}
 		if ( //ucmd->upmove <= 0 &&
 			ent->client->ps.legsAnimTimer > 0
-			&& ucmd->forwardmove > 0
+			&& userCmd->forwardmove > 0
 			&& trace.fraction < 1.0f
 			&& (trace.plane.normal[2] >= 0.0f && trace.plane.normal[2] <= MAX_WALL_RUN_Z_NORMAL) )
 		{//still a vertical wall there
@@ -1091,11 +1091,11 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 				//FIXME: simulate stepping up steps here, somehow?
 				if ( (ent->s.number>=MAX_CLIENTS&&!G_ControlledByPlayer(ent)) || !player_locked )
 				{
-					ucmd->forwardmove = 127;
+					userCmd->forwardmove = 127;
 				}
-				if ( ucmd->upmove < 0 )
+				if ( userCmd->upmove < 0 )
 				{
-					ucmd->upmove = 0;
+					userCmd->upmove = 0;
 				}
 				if ( ent->NPC )
 				{//invalid now
@@ -1107,7 +1107,7 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 				{//don't clamp angles when looking through a viewEntity
 					SetClientViewAngle( ent, ent->client->ps.viewangles );
 				}
-				ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+				userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 				if ( (ent->s.number>=MAX_CLIENTS&&!G_ControlledByPlayer(ent)) || !player_locked )
 				{
 					if ( doMove )
@@ -1134,7 +1134,7 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 						//VectorMA( ent->client->ps.velocity, -128, trace.plane.normal, ent->client->ps.velocity );
 					}
 				}
-				ucmd->forwardmove = 0;
+				userCmd->forwardmove = 0;
 				return qtrue;
 			}
 		}
@@ -1148,7 +1148,7 @@ qboolean PM_AdjustAngleForWallRunUp( gentity_t *ent, usercmd_t *ucmd, qboolean d
 			ent->client->ps.pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
 			ent->client->ps.forcePowersActive |= (1<<FP_LEVITATION);
 			G_AddEvent( ent, EV_JUMP, 0 );
-			ucmd->upmove = 0;
+			userCmd->upmove = 0;
 			//return qtrue;
 		}
 	}
@@ -1160,7 +1160,7 @@ float G_ForceWallJumpStrength( void )
 	return (forceJumpStrength[FORCE_LEVEL_3]/2.5f);
 }
 
-qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean doMove )
+qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *userCmd, qboolean doMove )
 {
 	if ( PM_InReboundJump( ent->client->ps.legsAnim )
 		|| PM_InReboundHold( ent->client->ps.legsAnim ) )
@@ -1200,7 +1200,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 		}
 		if ( g_debugMelee && g_debugMelee->integer )
 		{//uber-skillz
-			if ( ucmd->upmove > 0 )
+			if ( userCmd->upmove > 0 )
 			{//hold on until you let go manually
 				if ( PM_InReboundHold( ent->client->ps.legsAnim ) )
 				{//keep holding
@@ -1233,9 +1233,9 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 				ucmd->forwardmove = 127;
 			}
 			*/
-			if ( ucmd->upmove < 0 )
+			if ( userCmd->upmove < 0 )
 			{
-				ucmd->upmove = 0;
+				userCmd->upmove = 0;
 			}
 			if ( ent->NPC )
 			{//invalid now
@@ -1247,7 +1247,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 			{//don't clamp angles when looking through a viewEntity
 				SetClientViewAngle( ent, ent->client->ps.viewangles );
 			}
-			ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 			if ( (ent->s.number>=MAX_CLIENTS&&!G_ControlledByPlayer(ent)) || !player_locked )
 			{
 				if ( doMove )
@@ -1256,7 +1256,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 					VectorScale( trace.plane.normal, -128, ent->client->ps.velocity );
 				}
 			}
-			ucmd->upmove = 0;
+			userCmd->upmove = 0;
 			ent->client->ps.pm_flags |= PMF_STUCK_TO_WALL;
 			return qtrue;
 		}
@@ -1279,9 +1279,9 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 			//no control for half a second
 			ent->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 			ent->client->ps.pm_time = DF3_MsToUs( 500 );
-			ucmd->forwardmove = 0;
-			ucmd->rightmove = 0;
-			ucmd->upmove = 0;
+			userCmd->forwardmove = 0;
+			userCmd->rightmove = 0;
+			userCmd->upmove = 0;
 			//return qtrue;
 		}
 	}
@@ -1289,7 +1289,7 @@ qboolean PM_AdjustAngleForWallJump( gentity_t *ent, usercmd_t *ucmd, qboolean do
 	return qfalse;
 }
 
-qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdAngs, qboolean aimFront )
+qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *userCmd, vec3_t fwdAngs, qboolean aimFront )
 {
 	//Auto-aim the player at the ent in front/back of them
 	//FIXME: camera angle should always be in front/behind me for the 2 kicks
@@ -1389,7 +1389,7 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 		{//don't clamp angles when looking through a viewEntity
 			SetClientViewAngle( self, self->client->ps.viewangles );
 		}
-		ucmd->angles[YAW] = ANGLE2SHORT( self->client->ps.viewangles[YAW] ) - self->client->ps.delta_angles[YAW];
+		userCmd->angles[YAW] = ANGLE2SHORT( self->client->ps.viewangles[YAW] ) - self->client->ps.delta_angles[YAW];
 		return qtrue;
 	}
 	else
@@ -1398,17 +1398,17 @@ qboolean PM_AdjustAnglesForBFKick( gentity_t *self, usercmd_t *ucmd, vec3_t fwdA
 		{//don't clamp angles when looking through a viewEntity
 			SetClientViewAngle( self, self->client->ps.viewangles );
 		}
-		ucmd->angles[YAW] = ANGLE2SHORT( self->client->ps.viewangles[YAW] ) - self->client->ps.delta_angles[YAW];
+		userCmd->angles[YAW] = ANGLE2SHORT( self->client->ps.viewangles[YAW] ) - self->client->ps.delta_angles[YAW];
 	}
 	return qtrue;
 }
 
-qboolean PM_AdjustAnglesForStabDown( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForStabDown( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( PM_StabDownAnim( ent->client->ps.torsoAnim )
 		&& ent->client->ps.torsoAnimTimer )
 	{//lock our angles
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		float elapsedTime = DF3_UsToMsF( PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim ) - ent->client->ps.torsoAnimTimer );
 		//FIXME: scale forwardmove by dist from enemy - none if right next to him (so we don't slide off!)
 		if ( ent->enemy )
@@ -1433,21 +1433,21 @@ qboolean PM_AdjustAnglesForStabDown( gentity_t *ent, usercmd_t *ucmd )
 			if ( elapsedTime >= 300 && elapsedTime < 900 )
 			{//push forward?
 				//FIXME: speed!
-				ucmd->forwardmove = 127;
+				userCmd->forwardmove = 127;
 			}
 			break;
 		case BOTH_STABDOWN_STAFF:
 			if ( elapsedTime > 400 && elapsedTime < 950 )
 			{//push forward?
 				//FIXME: speed!
-				ucmd->forwardmove = 127;
+				userCmd->forwardmove = 127;
 			}
 			break;
 		case BOTH_STABDOWN_DUAL:
 			if ( elapsedTime >= 300 && elapsedTime < 900 )
 			{//push forward?
 				//FIXME: speed!
-				ucmd->forwardmove = 127;
+				userCmd->forwardmove = 127;
 			}
 			break;
 		}
@@ -1470,8 +1470,8 @@ qboolean PM_AdjustAnglesForStabDown( gentity_t *ent, usercmd_t *ucmd )
 			{
 				yawError = -1;
 			}
-			ucmd->angles[YAW] = ANGLE2SHORT( AngleNormalize180( ent->client->ps.viewangles[YAW] + yawError ) ) - ent->client->ps.delta_angles[YAW];
-			ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+			userCmd->angles[YAW] = ANGLE2SHORT( AngleNormalize180( ent->client->ps.viewangles[YAW] + yawError ) ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
 		}
 		else
 		{//can't turn
@@ -1479,15 +1479,15 @@ qboolean PM_AdjustAnglesForStabDown( gentity_t *ent, usercmd_t *ucmd )
 			{//don't clamp angles when looking through a viewEntity
 				SetClientViewAngle( ent, ent->client->ps.viewangles );
 			}
-			ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-			ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+			userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 		}
 		return qtrue;
 	}
 	return qfalse;
 }
 
-qboolean PM_AdjustAnglesForSpinProtect( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForSpinProtect( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.torsoAnim == BOTH_A6_SABERPROTECT )
 	{//in the dual spin thing
@@ -1499,26 +1499,26 @@ qboolean PM_AdjustAnglesForSpinProtect( gentity_t *ent, usercmd_t *ucmd )
 			{//don't clamp angles when looking through a viewEntity
 				SetClientViewAngle( ent, ent->client->ps.viewangles );
 			}
-			ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-			ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+			userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+			userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 			return qtrue;
 		}
 	}
 	return qfalse;
 }
 
-qboolean PM_AdjustAnglesForWallRunUpFlipAlt( gentity_t *ent, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForWallRunUpFlipAlt( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client->ps.viewEntity <= 0 || ent->client->ps.viewEntity >= ENTITYNUM_WORLD )
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, ent->client->ps.viewangles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 
-qboolean PM_AdjustAnglesForHeldByMonster( gentity_t *ent, gentity_t *monster, usercmd_t *ucmd )
+qboolean PM_AdjustAnglesForHeldByMonster( gentity_t *ent, gentity_t *monster, usercmd_t *userCmd )
 {
 	vec3_t	newViewAngles;
 	if ( !monster || !monster->client )
@@ -1530,8 +1530,8 @@ qboolean PM_AdjustAnglesForHeldByMonster( gentity_t *ent, gentity_t *monster, us
 	{//don't clamp angles when looking through a viewEntity
 		SetClientViewAngle( ent, newViewAngles );
 	}
-	ucmd->angles[PITCH] = ANGLE2SHORT( newViewAngles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-	ucmd->angles[YAW] = ANGLE2SHORT( newViewAngles[YAW] ) - ent->client->ps.delta_angles[YAW];
+	userCmd->angles[PITCH] = ANGLE2SHORT( newViewAngles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+	userCmd->angles[YAW] = ANGLE2SHORT( newViewAngles[YAW] ) - ent->client->ps.delta_angles[YAW];
 	return qtrue;
 }
 

@@ -140,7 +140,7 @@ static void* R_GetCommandBufferReserved( int bytes, int reservedBytes ) {
 
 	// always leave room for the end of list command
 	if (cmdList->used + bytes + sizeof(int) + reservedBytes > MAX_RENDER_COMMANDS) {
-		if (bytes > MAX_RENDER_COMMANDS - sizeof(int)) {
+		if (bytes > (int)(MAX_RENDER_COMMANDS - sizeof(int))) {
 			Com_Error(ERR_FATAL, "R_GetCommandBuffer: bad size %i", bytes);
 		}
 		// if we run out of room, just start dropping commands
@@ -232,9 +232,9 @@ void RE_SetColor( const float *rgba ) {
 	}
 	cmd->commandId = RC_SET_COLOR;
 	if ( !rgba ) {
-		static float colorWhite[4] = { 1, 1, 1, 1 };
+		static const float defaultWhite[4] = { 1, 1, 1, 1 };
 
-		rgba = colorWhite;
+		rgba = defaultWhite;
 	}
 
 	cmd->color[0] = rgba[0];

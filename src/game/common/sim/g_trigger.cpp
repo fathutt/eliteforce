@@ -1636,9 +1636,9 @@ void trigger_visible_check_player_visibility( gentity_t *self )
 
 	vec3_t	dir;
 	float	dist;
-	gentity_t	*player = &g_entities[0];
+	gentity_t	*playerEnt = &g_entities[0];
 
-	if (!player || !player->client )
+	if (!playerEnt || !playerEnt->client )
 	{
 		return;
 	}
@@ -1648,34 +1648,34 @@ void trigger_visible_check_player_visibility( gentity_t *self )
 	if ( self->spawnflags & TRIGGERVISIBLE_FORCESIGHT )
 	{
 		// If their force sight is not on, leave...
-		if ( !( player->client->ps.forcePowersActive & (1 << FP_SEE) ) )
+		if ( !( playerEnt->client->ps.forcePowersActive & (1 << FP_SEE) ) )
 		{
 			return;
 		}
 	}
 
 	//1: see if player is within 512*512 range
-	VectorSubtract( self->currentOrigin, player->client->renderInfo.eyePoint, dir );
+	VectorSubtract( self->currentOrigin, playerEnt->client->renderInfo.eyePoint, dir );
 	dist = VectorNormalize( dir );
 	if ( dist < self->radius )
 	{//Within range
 		vec3_t	forward;
 		float	dot;
 		//2: see if dot to us and player viewangles is > 0.7
-		AngleVectors( player->client->renderInfo.eyeAngles, forward, nullptr, nullptr );
+		AngleVectors( playerEnt->client->renderInfo.eyeAngles, forward, nullptr, nullptr );
 		dot = DotProduct( forward, dir );
 		if ( dot > self->random )
 		{//Within the desired FOV
 			//3: see if player is in PVS
-			if ( gi.inPVS( self->currentOrigin, player->client->renderInfo.eyePoint ) )
+			if ( gi.inPVS( self->currentOrigin, playerEnt->client->renderInfo.eyePoint ) )
 			{
 				vec3_t	mins = {-1, -1, -1};
 				vec3_t	maxs = {1, 1, 1};
 				//4: If needbe, trace to see if there is clear LOS from player viewpos
-				if ( (self->spawnflags&1) || G_ClearTrace( player->client->renderInfo.eyePoint, mins, maxs, self->currentOrigin, 0, MASK_OPAQUE ) )
+				if ( (self->spawnflags&1) || G_ClearTrace( playerEnt->client->renderInfo.eyePoint, mins, maxs, self->currentOrigin, 0, MASK_OPAQUE ) )
 				{
 					//5: Fire!
-					G_UseTargets( self, player );
+					G_UseTargets( self, playerEnt );
 					//6: Remove yourself
 					G_FreeEntity( self );
 				}

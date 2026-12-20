@@ -37,7 +37,7 @@ static void* R_LocalMalloc(size_t size)
 	return R_ImageAllocPixels(size);
 }
 
-static void* R_LocalReallocSized(void* ptr, size_t old_size, size_t new_size)
+[[maybe_unused]] static void* R_LocalReallocSized(void* ptr, size_t old_size, size_t new_size)
 {
 	void* mem = R_ImageAllocPixels(new_size);
 	if (mem && ptr)
@@ -467,7 +467,6 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	}
 	else {
 		Com_Error(ERR_FATAL, "vk_find_sampler: invalid gl_mag_filter");
-		return VK_NULL_HANDLE;
 	}
 
 	maxLod = vk.maxLod;
@@ -500,7 +499,6 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	}
 	else {
 		Com_Error(ERR_FATAL, "vk_find_sampler: invalid gl_min_filter");
-		return VK_NULL_HANDLE;
 	}
 
 	if (def->max_lod_1_0) {
@@ -585,7 +583,6 @@ uint32_t vk_find_memory_type( uint32_t memory_type_bits, VkMemoryPropertyFlags p
         }
     }
     Com_Error(ERR_FATAL, "Vulkan: failed to find matching memory type with requested properties");
-    return ~0U;
 }
 
 static qboolean RawImage_HasAlpha( const byte *scan, const int numPixels )
@@ -718,9 +715,6 @@ void vk_record_image_layout_transition( VkCommandBuffer cmdBuf, VkImage image,
 			break;
 		default:
 			Com_Error( ERR_DROP, "unsupported old layout %i", old_layout );
-			src_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
-			barrier.srcAccessMask = VK_ACCESS_NONE;
-			break;
 	}
 
 	switch ( new_layout ) {
@@ -759,9 +753,6 @@ void vk_record_image_layout_transition( VkCommandBuffer cmdBuf, VkImage image,
 			break;
 		default:
 			Com_Error( ERR_DROP, "unsupported new layout %i", new_layout);
-			dst_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
-			barrier.dstAccessMask = VK_ACCESS_NONE;
-			break;
 	}
 
 	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
@@ -1536,14 +1527,11 @@ qboolean vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size )
 void vk_alloc_staging_buffer( VkDeviceSize size )
 {
 	VkBufferCreateInfo buffer_desc;
-	VkMemoryRequirements memory_requirements;
-	VkMemoryAllocateInfo alloc_info;
-	uint32_t memory_type;
 	void *data;
 
 	vk_clean_staging_buffer();
 
-	vk.staging_buffer.size = MAX( size, STAGING_BUFFER_SIZE  );
+	vk.staging_buffer.size = MAX( size, (VkDeviceSize)STAGING_BUFFER_SIZE );
 	vk.staging_buffer.size = PAD( vk.staging_buffer.size, 1024 * 1024 );
 
 	buffer_desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -1637,7 +1625,7 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 	VkBufferImageCopy region;
 
 	byte *buf;
-	int n, mip_level_size;
+	int n = 0, mip_level_size;
 	qboolean compressed = qfalse;
 
 	int num_regions = 0;
@@ -1696,7 +1684,7 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 
 		buffer_size += mip_level_size;
 
-		if ( num_regions >= mipmaps || (width == 1 && height == 1) || num_regions >= ARRAY_LEN( regions ) )
+		if ( num_regions >= mipmaps || (width == 1 && height == 1) || num_regions >= (int)ARRAY_LEN( regions ) )
 			break;
 
 		x >>= 1;
@@ -1721,12 +1709,12 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 		// 16-byte block-compressed formats alike.
 		vk.staging_buffer.offset = PAD( vk.staging_buffer.offset, 16 );
 
-		if ( vk.staging_buffer.size - vk.staging_buffer.offset < buffer_size ) {
+		if ( vk.staging_buffer.size - vk.staging_buffer.offset < (VkDeviceSize)buffer_size ) {
 			// try to flush staging buffer and reset offset
 			vk_flush_staging_buffer( qfalse );
 		}
 
-		if ( vk.staging_buffer.size /* - vk_world.staging_buffer_offset */ < buffer_size ) {
+		if ( vk.staging_buffer.size /* - vk_world.staging_buffer_offset */ < (VkDeviceSize)buffer_size ) {
 			// if still not enough - reallocate staging buffer
 			vk_alloc_staging_buffer( buffer_size );
 		}
@@ -1771,7 +1759,7 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 		// vk_world.staging_buffer_size / vk_world.staging_buffer_ptr and to call
 		// begin_command_buffer / record_image_layout_transition / end_command_buffer,
 		// none of which have existed for a long time, because nothing built it.
-		if ( vk.staging_buffer.size < buffer_size ) {
+		if ( vk.staging_buffer.size < (VkDeviceSize)buffer_size ) {
 			vk_alloc_staging_buffer( buffer_size );
 		}
 
@@ -2346,7 +2334,7 @@ void vk_delete_textures( void ) {
 		return;
 	}
 
-	for (i = 0; i < tr.images.count; i++) {
+	for (i = 0; i < (int)tr.images.count; i++) {
 		image_t *img = tr.images.items[i];
 
 		// A hole left by a map change that kept its pictures.
@@ -2389,7 +2377,7 @@ void R_ReloadImages( void )
 
 	vk_bulk_reload = qtrue;
 
-	for ( i = 0; i < tr.images.count; i++ ) {
+	for ( i = 0; i < (int)tr.images.count; i++ ) {
 		image_t	*image = tr.images.items[i];
 		byte	*pic;
 		int		width, height;
@@ -2526,7 +2514,7 @@ image_t *R_AllocImage( const char *name, int width, int height, imgFlags_t flags
     else
         image->wrapClampMode = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 
-	image->handle = VK_NULL_HANDLE;
+    image->handle = VK_NULL_HANDLE;
 	image->view = VK_NULL_HANDLE;
 	image->descriptor_set = VK_NULL_HANDLE;
 	image->descriptor_pool = VK_NULL_HANDLE;
@@ -2922,7 +2910,7 @@ qboolean RE_ReloadImageByPath( const char *vfsPath )
 		df3::dfm::ImageAliasKind kind;
 	};
 	std::vector<MatchedImage> matches;
-	for ( int i = 0; i < tr.images.count; ++i ) {
+	for ( uint32_t i = 0; i < tr.images.count; ++i ) {
 		image_t *img = tr.images.items[i];
 		if ( !img || !img->imgName ) {
 			continue;

@@ -25,7 +25,9 @@ Foundation.
 #pragma GCC diagnostic ignored "-Wunused-variable"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#ifdef __clang__
 #pragma GCC diagnostic ignored "-Wnullability-completeness"
+#endif
 #endif
 #include "vk_mem_alloc.h"
 #if defined(__GNUC__) || defined(__clang__)
@@ -112,7 +114,6 @@ qboolean vk_create_image_memory(const VkImageCreateInfo* desc, VkImage* image, V
     // order mistake cost a full round of hardware testing.
     if (vk.allocator == VK_NULL_HANDLE) {
         Com_Error(ERR_FATAL, "Vulkan: %s called before vk_create_allocator()", __func__);
-        return qfalse;
     }
 
     VmaAllocationCreateInfo alloc = {};
@@ -259,7 +260,6 @@ qboolean vk_alloc_image_memory(VkImage image, qboolean transient, VmaAllocation*
     // order mistake cost a full round of hardware testing.
     if (vk.allocator == VK_NULL_HANDLE) {
         Com_Error(ERR_FATAL, "Vulkan: %s called before vk_create_allocator()", __func__);
-        return qfalse;
     }
 
     // Not VMA_MEMORY_USAGE_AUTO. AUTO decides the memory type by reading the
@@ -311,7 +311,6 @@ qboolean vk_alloc_aliased_image_memory(const VkImage* images, uint32_t count, co
 {
     if (vk.allocator == VK_NULL_HANDLE) {
         Com_Error(ERR_FATAL, "Vulkan: %s called before vk_create_allocator()", __func__);
-        return qfalse;
     }
 
     VmaAllocationCreateInfo alloc = {};
@@ -393,7 +392,6 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
     // order mistake cost a full round of hardware testing.
     if (vk.allocator == VK_NULL_HANDLE) {
         Com_Error(ERR_FATAL, "Vulkan: %s called before vk_create_allocator()", __func__);
-        return qfalse;
     }
 
     VmaAllocationCreateInfo alloc = {};

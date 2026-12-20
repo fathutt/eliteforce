@@ -620,8 +620,8 @@ qboolean Wampa_TryGrab( void )
 		return qfalse;
 	}
 
-	float enemyDist = NPC_EnemyRangeFromBolt( NPC->handRBolt );
-	if ( enemyDist <= radius
+	float handEnemyDist = NPC_EnemyRangeFromBolt( NPC->handRBolt );
+	if ( handEnemyDist <= radius
 		&& !NPC->count //don't have one in hand already
 		&& NPC->enemy->client->NPC_class != CLASS_RANCOR
 		&& NPC->enemy->client->NPC_class != CLASS_GALAKMECH
@@ -652,7 +652,7 @@ qboolean Wampa_TryGrab( void )
 		TIMER_Set( NPC, "takingPain", -level.time );
 		return qtrue;
 	}
-	else if ( enemyDist < radius*2.0f )
+	else if ( handEnemyDist < radius*2.0f )
 	{//smack
 		G_Sound( NPC->enemy, G_SoundIndex( "sound/chars/rancor/swipehit.wav" ) );
 		//actually push the enemy

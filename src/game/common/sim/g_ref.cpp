@@ -236,16 +236,16 @@ reference_tag_t	*TAG_Add( const char *name, const char *owner, vec3_t origin, ve
 	else
 	{
 		//Create a new owner list
-		tagOwner_t	*tagOwner = new	tagOwner_t;
+		tagOwner_t	*newTagOwner = new	tagOwner_t;
 
-		VALIDATEP( tagOwner );
+		VALIDATEP( newTagOwner );
 
 		//Insert the information
-		tagOwner->tags.insert( tagOwner->tags.end(), tag );
-		tagOwner->tagMap[ (char *) tag->name ] = tag;
+		newTagOwner->tags.insert( newTagOwner->tags.end(), tag );
+		newTagOwner->tagMap[ (char *) tag->name ] = tag;
 
 		//Map it
-		refTagOwnerMap[ owner ] = tagOwner;
+		refTagOwnerMap[ owner ] = newTagOwner;
 	}
 
 	return tag;

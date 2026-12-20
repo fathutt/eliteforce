@@ -37,7 +37,7 @@ void rocketThink( gentity_t *ent )
 //---------------------------------------------------------
 {
 	vec3_t newdir, targetdir,
-			up={0,0,1}, right;
+			upVec={0,0,1}, right;
 	vec3_t	org;
 	float dot, dot2;
 
@@ -105,7 +105,7 @@ void rocketThink( gentity_t *ent )
 		if ( dot < 0.0f )
 		{
 			// Go in the direction opposite, start a 180.
-			CrossProduct( ent->movedir, up, right );
+			CrossProduct( ent->movedir, upVec, right );
 			dot2 = DotProduct( targetdir, right );
 
 			if ( dot2 > 0 )

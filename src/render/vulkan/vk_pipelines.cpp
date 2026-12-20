@@ -1455,7 +1455,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     vk_compile_pipeline_raw( def, renderPassIndex, &pipeline, &res, &err );
     if ( err ) {
         Com_Error( ERR_DROP, "%s (shader_type=%i, face_culling=%i)", err, def->shader_type, def->face_culling );
-        return VK_NULL_HANDLE;
     }
     VK_CHECK( res );
     char nameBuf[64];
@@ -2101,13 +2100,6 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     VkGraphicsPipelineCreateInfo create_info;
     VkViewport viewport;
     VkRect2D scissor;
-    struct FragSpecData {
-        float   texoffset_x;
-        float   texoffset_y;
-        float   correction;
-    } frag_spec_data; 
-    VkSpecializationMapEntry frag_spec_entries[3];
-    VkSpecializationInfo frag_spec_info;
     VkPipeline *pipeline;
     VkFormat dynamic_format = VK_FORMAT_UNDEFINED;	// see the post-process pipelines
 
@@ -2116,7 +2108,6 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
             pipeline = &vk.bloom_blur_pipeline[index];
             // dynamic rendering, see vk_bloom.cpp
             dynamic_format = vk.bloom_format;
-            frag_spec_data.correction = 0.0; // intensity?
             break;
         default:
             return;	// only the bloom (1) blur
@@ -2154,26 +2145,6 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     shader_stages[1].pName = "main";
     shader_stages[1].pNext = nullptr;
     shader_stages[1].flags = 0;
-
-    frag_spec_data.texoffset_x = 1.2 / (float)width; 
-    frag_spec_data.texoffset_y = 1.2 / (float)height;
-
-    if ( horizontal_pass ) {
-        frag_spec_data.texoffset_y = 0.0;
-    }
-    else {
-        frag_spec_data.texoffset_x = 0.0;
-    }
-
-    INIT_SPEC_ENTRY_FRAG( 0,    texoffset_x )
-    INIT_SPEC_ENTRY_FRAG( 1,    texoffset_y )
-    INIT_SPEC_ENTRY_FRAG( 2,    correction )
-
-    frag_spec_info.mapEntryCount = ARRAY_LEN( frag_spec_entries );
-    frag_spec_info.pMapEntries = frag_spec_entries;
-    frag_spec_info.dataSize = sizeof(frag_spec_data);
-    frag_spec_info.pData = &frag_spec_data;
-
     shader_stages[1].pSpecializationInfo = nullptr;
 
     //
@@ -2340,7 +2311,6 @@ static uint32_t vk_alloc_pipeline( const Vk_Pipeline_Def *def ) {
 
     if (vk.pipelines_count >= MAX_VK_PIPELINES) {
         Com_Error(ERR_DROP, "alloc_pipeline: MAX_VK_PIPELINES reached");
-        return 0;
     }
     else {
         int j;

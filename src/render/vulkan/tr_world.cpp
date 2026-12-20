@@ -334,7 +334,7 @@ void R_AddBrushModelSurfaces( trRefEntity_t *ent, int entityNum )
 
 	R_TransformDlights( tr.viewParms.num_dlights, tr.viewParms.dlights, &tr.ori );
 
-	for ( int i = 0; i < tr.viewParms.num_dlights; i++ )
+	for ( uint32_t i = 0; i < tr.viewParms.num_dlights; i++ )
 	{
 		dlight_t *dl = &tr.viewParms.dlights[i];
 
@@ -485,7 +485,7 @@ void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef )
 		return;
 
 	R_TransformDlights( tr.viewParms.num_dlights, tr.viewParms.dlights, &tr.viewParms.world );
-	for ( int i = 0; i < tr.viewParms.num_dlights; i++ )
+	for ( uint32_t i = 0; i < tr.viewParms.num_dlights; i++ )
 	{
 		dlight_t *dl = &tr.viewParms.dlights[i];
 		dl->shadowHead = dl->shadowTail = nullptr;

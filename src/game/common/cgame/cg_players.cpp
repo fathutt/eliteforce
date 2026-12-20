@@ -1029,6 +1029,7 @@ static void CG_PlayerAnimEventDo( centity_t *cent, animevent_t *animEvent )
 	{
 	case AEV_SOUNDCHAN:
 		channel = (soundChannel_t)animEvent->eventData[AED_SOUNDCHANNEL];
+		[[fallthrough]];
 	case AEV_SOUND:
 		// are there variations on the sound?
 		{
@@ -1708,18 +1709,18 @@ Added 11/06/02 by Aurelio Reis.
 extern vmCvar_t	cg_drawBreath;
 static void CG_BreathPuffs( centity_t *cent, vec3_t angles, vec3_t origin )
 {
-	gclient_t *client = cent->gent->client;
+	gclient_t *entClient = cent->gent->client;
 
 	/*	cg_drawBreath.integer	== 0 - Don't draw at all.
 								== 1 - Draw both (but bubbles only when under water).
 								== 2 - Draw only cold breath.
 								== 3 - Draw only under water bubbles (when under water)	*/
 
-	if ( !client
+	if ( !entClient
 		|| cg_drawBreath.integer == 0
 		|| !cg.renderingThirdPerson
-		|| client->ps.pm_type == PM_DEAD
-		|| client->breathPuffTime > cg.time )
+		|| entClient->ps.pm_type == PM_DEAD
+		|| entClient->breathPuffTime > cg.time )
 	{
 		return;
 	}
@@ -1756,11 +1757,11 @@ static void CG_BreathPuffs( centity_t *cent, vec3_t angles, vec3_t origin )
 	// TODO: It'd be nice if they breath faster when they're more damaged or when running...
 	if ( CG_VoiceRung( cent->currentState.number ) > 0 )
 	{//make breath when talking
-		client->breathPuffTime = cg.time + DF3_MsToUs( 300 ); // every 200 ms
+		entClient->breathPuffTime = cg.time + DF3_MsToUs( 300 ); // every 200 ms
 	}
 	else
 	{
-		client->breathPuffTime = cg.time + DF3_MsToUs( 3000 ); // every 3 seconds.
+		entClient->breathPuffTime = cg.time + DF3_MsToUs( 3000 ); // every 3 seconds.
 	}
 }
 
@@ -5095,9 +5096,9 @@ static void CG_G2SetHeadAnim( centity_t *cent, int anim )
 static void CG_G2PlayerEyes( centity_t *cent )
 {
 	gentity_t	*gent = cent->gent;
-	const int	client = cent->currentState.clientNum;
+	const int	clientIdx = cent->currentState.clientNum;
 
-	if ( !cg_eyeMovement.integer || client >= MAX_CLIENTS || !gent || !gent->client ) {
+	if ( !cg_eyeMovement.integer || clientIdx >= MAX_CLIENTS || !gent || !gent->client ) {
 		return;
 	}
 	if ( gent->health <= 0 ) {
@@ -5112,14 +5113,14 @@ static void CG_G2PlayerEyes( centity_t *cent )
 	// Resolved once per model, not once per frame.
 	const int	model = gent->ghoul2[gent->playerModel].mModel + 1;
 
-	if ( cg_eyeBoneModel[client] != model ) {
-		cg_eyeBoneModel[client] = model;
-		cg_eyeBone[client][0] = gi.G2API_GetBoneIndex( &gent->ghoul2[gent->playerModel], "leye", qtrue );
-		cg_eyeBone[client][1] = gi.G2API_GetBoneIndex( &gent->ghoul2[gent->playerModel], "reye", qtrue );
+	if ( cg_eyeBoneModel[clientIdx] != model ) {
+		cg_eyeBoneModel[clientIdx] = model;
+		cg_eyeBone[clientIdx][0] = gi.G2API_GetBoneIndex( &gent->ghoul2[gent->playerModel], "leye", qtrue );
+		cg_eyeBone[clientIdx][1] = gi.G2API_GetBoneIndex( &gent->ghoul2[gent->playerModel], "reye", qtrue );
 	}
 
-	const int	leye = cg_eyeBone[client][0];
-	const int	reye = cg_eyeBone[client][1];
+	const int	leye = cg_eyeBone[clientIdx][0];
+	const int	reye = cg_eyeBone[clientIdx][1];
 
 	if ( leye < 0 || reye < 0 ) {
 		// A model without eye bones - a droid, a creature, the bench's own
@@ -5129,21 +5130,21 @@ static void CG_G2PlayerEyes( centity_t *cent )
 
 	// What the head has not caught up with yet.
 	vec3_t	lead;
-	VectorSubtract( cg_eyeWanted[client], gent->client->renderInfo.lastHeadAngles, lead );
+	VectorSubtract( cg_eyeWanted[clientIdx], gent->client->renderInfo.lastHeadAngles, lead );
 	lead[PITCH] = AngleNormalize180( lead[PITCH] ) * cg_eyeLead.value;
 	lead[YAW] = AngleNormalize180( lead[YAW] ) * cg_eyeLead.value;
 	lead[ROLL] = 0.0f;
 
 	// A flick, on this character's own clock.
-	if ( cg_eyeSaccadeTime[client] < cg.time ) {
-		cg_eyeSaccadeTime[client] = cg.time + DF3_MsToUs( Q_irand( 250, 1600 ) );
-		cg_eyeSaccade[client][PITCH] = Q_flrand( -1.0f, 1.0f ) * cg_eyeSaccadeSize.value * 0.5f;
-		cg_eyeSaccade[client][YAW] = Q_flrand( -1.0f, 1.0f ) * cg_eyeSaccadeSize.value;
-		cg_eyeSaccade[client][ROLL] = 0.0f;
+	if ( cg_eyeSaccadeTime[clientIdx] < cg.time ) {
+		cg_eyeSaccadeTime[clientIdx] = cg.time + DF3_MsToUs( Q_irand( 250, 1600 ) );
+		cg_eyeSaccade[clientIdx][PITCH] = Q_flrand( -1.0f, 1.0f ) * cg_eyeSaccadeSize.value * 0.5f;
+		cg_eyeSaccade[clientIdx][YAW] = Q_flrand( -1.0f, 1.0f ) * cg_eyeSaccadeSize.value;
+		cg_eyeSaccade[clientIdx][ROLL] = 0.0f;
 	}
 
 	vec3_t	want;
-	VectorAdd( lead, cg_eyeSaccade[client], want );
+	VectorAdd( lead, cg_eyeSaccade[clientIdx], want );
 
 	// An eye cannot look round the side of its own head.
 	const float	limit = cg_eyeLimit.value;
@@ -5162,17 +5163,17 @@ static void CG_G2PlayerEyes( centity_t *cent )
 	const float	f = CG_SmoothFactor( cg_eyeSmoothTime.value );
 
 	for ( int ang = 0; ang < 3; ang++ ) {
-		cg_eyeCurrent[client][ang] += ( want[ang] - cg_eyeCurrent[client][ang] ) * f;
+		cg_eyeCurrent[clientIdx][ang] += ( want[ang] - cg_eyeCurrent[clientIdx][ang] ) * f;
 	}
 
 	// Derived from the base pose; see the comment above. POSTMULT so this
 	// composes with whatever the face animation is doing rather than replacing
 	// it - though as established, what it is doing to the eyes is nothing.
 	gi.G2API_SetBoneAnglesIndex( &gent->ghoul2[gent->playerModel], leye,
-		cg_eyeCurrent[client], BONE_ANGLES_POSTMULT,
+		cg_eyeCurrent[clientIdx], BONE_ANGLES_POSTMULT,
 		NEGATIVE_Z, POSITIVE_Y, POSITIVE_X, nullptr, 0, cg.time );
 	gi.G2API_SetBoneAnglesIndex( &gent->ghoul2[gent->playerModel], reye,
-		cg_eyeCurrent[client], BONE_ANGLES_POSTMULT,
+		cg_eyeCurrent[clientIdx], BONE_ANGLES_POSTMULT,
 		NEGATIVE_Z, POSITIVE_Y, POSITIVE_X, nullptr, 0, cg.time );
 }
 
@@ -5675,9 +5676,9 @@ static void CG_StopWeaponSounds( centity_t *cent )
 
 //--------------- SABER STUFF --------
 extern void CG_Smoke( vec3_t origin, vec3_t dir, float radius, float speed, qhandle_t shader, int flags);
-void CG_SaberDoWeaponHitMarks( gclient_t *client, gentity_t *saberEnt, gentity_t *hitEnt, int saberNum, int bladeNum, vec3_t hitPos, vec3_t hitDir, vec3_t uaxis, vec3_t splashBackDir, float sizeTimeScale )
+void CG_SaberDoWeaponHitMarks( gclient_t *entClient, gentity_t *saberEnt, gentity_t *hitEnt, int saberNum, int bladeNum, vec3_t hitPos, vec3_t hitDir, vec3_t uaxis, vec3_t splashBackDir, float sizeTimeScale )
 {
-	if ( client
+	if ( entClient
 		&& sizeTimeScale > 0.0f
 		&& hitEnt
 		&& hitEnt->client
@@ -5690,19 +5691,19 @@ void CG_SaberDoWeaponHitMarks( gclient_t *client, gentity_t *saberEnt, gentity_t
 		int weaponMarkShader = 0, markShader = cgs.media.bdecal_saberglowmark;
 
 		//First: do mark decal on hitEnt
-		if ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) )
+		if ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) )
 		{
-			if ( client->ps.saber[saberNum].g2MarksShader2[0] )
+			if ( entClient->ps.saber[saberNum].g2MarksShader2[0] )
 			{//we have a shader to use instead of the standard mark shader
-				markShader = cgi_R_RegisterShader( client->ps.saber[saberNum].g2MarksShader2 );
+				markShader = cgi_R_RegisterShader( entClient->ps.saber[saberNum].g2MarksShader2 );
 				lifeTime = Q_irand( 20000, 30000 );//last longer if overridden
 			}
 		}
 		else
 		{
-			if ( client->ps.saber[saberNum].g2MarksShader[0] )
+			if ( entClient->ps.saber[saberNum].g2MarksShader[0] )
 			{//we have a shader to use instead of the standard mark shader
-				markShader = cgi_R_RegisterShader( client->ps.saber[saberNum].g2MarksShader );
+				markShader = cgi_R_RegisterShader( entClient->ps.saber[saberNum].g2MarksShader );
 				lifeTime = Q_irand( 20000, 30000 );//last longer if overridden
 			}
 		}
@@ -5717,26 +5718,26 @@ void CG_SaberDoWeaponHitMarks( gclient_t *client, gentity_t *saberEnt, gentity_t
 		}
 
 		//now do weaponMarkShader - splashback decal on weapon
-		if ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) )
+		if ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) )
 		{
-			if ( client->ps.saber[saberNum].g2WeaponMarkShader2[0] )
+			if ( entClient->ps.saber[saberNum].g2WeaponMarkShader2[0] )
 			{//we have a shader to use instead of the standard mark shader
-				weaponMarkShader = cgi_R_RegisterShader( client->ps.saber[saberNum].g2WeaponMarkShader2 );
+				weaponMarkShader = cgi_R_RegisterShader( entClient->ps.saber[saberNum].g2WeaponMarkShader2 );
 				lifeTime = Q_irand( 7000, 12000 );//last longer if overridden
 			}
 		}
 		else
 		{
-			if ( client->ps.saber[saberNum].g2WeaponMarkShader[0] )
+			if ( entClient->ps.saber[saberNum].g2WeaponMarkShader[0] )
 			{//we have a shader to use instead of the standard mark shader
-				weaponMarkShader = cgi_R_RegisterShader( client->ps.saber[saberNum].g2WeaponMarkShader );
+				weaponMarkShader = cgi_R_RegisterShader( entClient->ps.saber[saberNum].g2WeaponMarkShader );
 				lifeTime = Q_irand( 7000, 12000 );//last longer if overridden
 			}
 		}
 
 		if ( weaponMarkShader )
 		{
-			centity_t *splatterOnCent = (saberEnt&&client->ps.saberInFlight?&cg_entities[saberEnt->s.number]:&cg_entities[client->ps.clientNum]);
+			centity_t *splatterOnCent = (saberEnt&&entClient->ps.saberInFlight?&cg_entities[saberEnt->s.number]:&cg_entities[entClient->ps.clientNum]);
 			float yawAngle = 0;
 			vec3_t backDir;
 			VectorScale( hitDir, -1, backDir );
@@ -5981,8 +5982,8 @@ extern void FX_AddPrimitive( CEffect *effect, int64_t killTime );
 //-------------------------------------------------------
 void CG_CheckSaberInWater( centity_t *cent, centity_t *scent, int saberNum, int modelIndex, vec3_t origin, vec3_t angles )
 {
-	gclient_t *client = cent->gent->client;
-	if ( !client )
+	gclient_t *entClient = cent->gent->client;
+	if ( !entClient )
 	{
 		return;
 	}
@@ -6012,12 +6013,12 @@ void CG_CheckSaberInWater( centity_t *cent, centity_t *scent, int saberNum, int 
 		const int contents = gi.pointcontents( saberOrg, cent->currentState.clientNum );
 		if ( contents & (CONTENTS_WATER|CONTENTS_SLIME) )
 		{//still in water
-			client->ps.saberEventFlags |= SEF_INWATER;
+			entClient->ps.saberEventFlags |= SEF_INWATER;
 			return;
 		}
 	}
 	//not in water
-	client->ps.saberEventFlags &= ~SEF_INWATER;
+	entClient->ps.saberEventFlags &= ~SEF_INWATER;
 }
 
 static void CG_AddSaberBladeGo( centity_t *cent, centity_t *scent, refEntity_t *saber, int renderfx, int modelIndex, vec3_t origin, vec3_t angles, int saberNum, int bladeNum )
@@ -6030,9 +6031,9 @@ static void CG_AddSaberBladeGo( centity_t *cent, centity_t *scent, refEntity_t *
 	mdxaBone_t	boltMatrix;
 	qboolean tagHack = qfalse;
 
-	gclient_t *client = cent->gent->client;
+	gclient_t *entClient = cent->gent->client;
 
-	if ( !client )
+	if ( !entClient )
 	{
 		return;
 	}
@@ -6422,11 +6423,11 @@ Ghoul2 Insert End
 		vec3_t rootOrigin;
 		if (cent->gent->rootBone>=0 && cent->gent->ghoul2.IsValid() && cent->gent->ghoul2[0].animModelIndexOffset)//If it has an animOffset it's a cinematic anim
 		{	//i might be running out of my bounding box, so get my root origin
-			mdxaBone_t	boltMatrix;
+			mdxaBone_t	rootBoltMatrix;
 			gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->playerModel, cent->gent->rootBone,
-					&boltMatrix, angles, cent->lerpOrigin,
+					&rootBoltMatrix, angles, cent->lerpOrigin,
 					cg.time, cgs.model_draw, cent->currentState.modelScale);
-			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, rootOrigin );
+			gi.G2API_GiveMeVectorFromMatrix( rootBoltMatrix, ORIGIN, rootOrigin );
 		}
 		else
 		{
@@ -6503,7 +6504,7 @@ Ghoul2 Insert End
 							vec3_t	spot;
 							VectorCopy( trace.endpos, spot );
 							spot[2] += 4;
-							if ( Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
+							if ( Q_irand( 1, entClient->ps.saber[saberNum].numBlades ) == 1 )
 							{
 								theFxScheduler.PlayEffect( "saber/boil", spot );
 								cgi_S_StartSound ( spot, -1, CHAN_AUTO, cgi_S_RegisterSound( "sound/weapons/saber/hitwater.wav" ) );
@@ -6518,8 +6519,8 @@ Ghoul2 Insert End
 				{
 					if ( !noMarks )
 					{
-						if ( ( !WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS) )
-							|| ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2) ) )
+						if ( ( !WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && !(entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS) )
+							|| ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && !(entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2) ) )
 						{
 							static int64_t s_saberSparkTime[MAX_GENTITIES];
 							const int sparkIdx = cent->currentState.number;
@@ -6527,7 +6528,7 @@ Ghoul2 Insert End
 								&& (trace.entityNum == ENTITYNUM_WORLD || cg_entities[trace.entityNum].currentState.solid == SOLID_BMODEL)
 								&& sparkIdx >= 0 && sparkIdx < MAX_GENTITIES
 								&& ( cg.time < s_saberSparkTime[sparkIdx] || cg.time - s_saberSparkTime[sparkIdx] >= DF3_MsToUs( 50 ) )
-								&& Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
+								&& Q_irand( 1, entClient->ps.saber[saberNum].numBlades ) == 1 )
 							{
 								s_saberSparkTime[sparkIdx] = cg.time;
 								//was "sparks/spark"
@@ -6540,13 +6541,13 @@ Ghoul2 Insert End
 						{
 							if ( trace.entityNum == ENTITYNUM_WORLD || (cg_entities[trace.entityNum].currentState.eFlags & EF_PERMANENT) || cg_entities[trace.entityNum].currentState.eType == ET_TERRAIN )
 							{//only put marks on architecture
-								if ( (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS))
-									|| (WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && !(client->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2)) )
+								if ( (!WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && !(entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS))
+									|| (WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && !(entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_WALL_MARKS2)) )
 								{
 									// Let's do some cool burn/glowing mark bits!!!
 									CG_CreateSaberMarks( trailRing.oldPos[i], trace.endpos, trace.plane.normal );
 
-									if ( Q_irand( 1, client->ps.saber[saberNum].numBlades ) == 1 )
+									if ( Q_irand( 1, entClient->ps.saber[saberNum].numBlades ) == 1 )
 									{
 										//make a sound
 										if ( cg.time - cent->gent->client->ps.saberHitWallSoundDebounceTime >= DF3_MsToUs( 100 ) )
@@ -6564,7 +6565,7 @@ Ghoul2 Insert End
 								VectorSubtract( trailRing.oldPos[i], trace.endpos, uaxis );
 								VectorScale( axis_[0], -1, splashBackDir );
 								//FIXME: if not hitting the first model on the enemy, don't do this!
-								CG_SaberDoWeaponHitMarks( client, (scent!=nullptr?scent->gent:nullptr), hitEnt, saberNum, bladeNum, trace.endpos, axis_[0], uaxis, splashBackDir, 0.25f );
+								CG_SaberDoWeaponHitMarks( entClient, (scent!=nullptr?scent->gent:nullptr), hitEnt, saberNum, bladeNum, trace.endpos, axis_[0], uaxis, splashBackDir, 0.25f );
 							}
 						}
 						else
@@ -6609,21 +6610,21 @@ Ghoul2 Insert End
 		return;
 	}
 */
-	if ( !client->ps.saber[saberNum].blade[bladeNum].active && client->ps.saber[saberNum].blade[bladeNum].length <= 0 )
+	if ( !entClient->ps.saber[saberNum].blade[bladeNum].active && entClient->ps.saber[saberNum].blade[bladeNum].length <= 0 )
 	{
 		return;
 	}
 
-	if ( (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle < 2 )
-		 || ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle2 < 2 ) )
+	if ( (!WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && entClient->ps.saber[saberNum].trailStyle < 2 )
+		 || ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && entClient->ps.saber[saberNum].trailStyle2 < 2 ) )
 	{//MIG-04: client-side ring-buffer trail (zero per-frame heap allocations)
-		const bladeInfo_t &blade = client->ps.saber[saberNum].blade[bladeNum];
+		const bladeInfo_t &blade = entClient->ps.saber[saberNum].blade[bladeNum];
 		df3::SaberTrailRing &trailRing = s_saberTrails.Get( cent->currentState.number, saberNum, bladeNum );
 
 		vec3_t rgb1 = { 255.0f, 255.0f, 255.0f };
 		const bool isSwordTrail = ( cent->gent->client->ps.saber[saberNum].type == SABER_SITH_SWORD
-			|| ( !WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle == 1 )
-			|| ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && client->ps.saber[saberNum].trailStyle2 == 1 ) );
+			|| ( !WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && entClient->ps.saber[saberNum].trailStyle == 1 )
+			|| ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && entClient->ps.saber[saberNum].trailStyle2 == 1 ) );
 
 		qhandle_t trailShader = cgs.media.saberBlurShader;
 		float durationMs = DF3_UsToMsF( blade.trailDuration ) / 5.0f;
@@ -6684,20 +6685,20 @@ Ghoul2 Insert End
 	}
 
 	qboolean noDlight = qfalse;
-	if ( client->ps.saber[saberNum].numBlades >= 3
-		|| (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && (client->ps.saber[saberNum].saberFlags2&SFL2_NO_DLIGHT) )
-		|| ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && (client->ps.saber[saberNum].saberFlags2&SFL2_NO_DLIGHT2) )
+	if ( entClient->ps.saber[saberNum].numBlades >= 3
+		|| (!WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && (entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_DLIGHT) )
+		|| ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && (entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_DLIGHT2) )
 		)
 	{
 		noDlight = qtrue;
 	}
 
-	if ( (!WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && (client->ps.saber[saberNum].saberFlags2&SFL2_NO_BLADE) )
-		 || ( WP_SaberBladeUseSecondBladeStyle( &client->ps.saber[saberNum], bladeNum ) && (client->ps.saber[saberNum].saberFlags2&SFL2_NO_BLADE2) ) )
+	if ( (!WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && (entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_BLADE) )
+		 || ( WP_SaberBladeUseSecondBladeStyle( &entClient->ps.saber[saberNum], bladeNum ) && (entClient->ps.saber[saberNum].saberFlags2&SFL2_NO_BLADE2) ) )
 	{//don't draw a blade
 		if ( !noDlight )
 		{//but still do dlight
-			CG_DoSaberLight( &client->ps.saber[saberNum] );
+			CG_DoSaberLight( &entClient->ps.saber[saberNum] );
 		}
 		return;
 	}
@@ -6705,9 +6706,9 @@ Ghoul2 Insert End
 	//	will get rendered properly in a mirror...not sure if this is necessary??
 	CG_DoSaber(
 		org_, axis_[0], length,
-		client->ps.saber[saberNum].blade[bladeNum].lengthMax,
-		client->ps.saber[saberNum].blade[bladeNum].radius,
-		client->ps.saber[saberNum].blade[bladeNum].color,
+		entClient->ps.saber[saberNum].blade[bladeNum].lengthMax,
+		entClient->ps.saber[saberNum].blade[bladeNum].radius,
+		entClient->ps.saber[saberNum].blade[bladeNum].color,
 		renderfx, (qboolean)!noDlight );
 }
 
@@ -7538,7 +7539,6 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 			{
 				if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_ATST)
 				{//FIXME: different for the three different weapon positions
-					mdxaBone_t		boltMatrix;
 					int				bolt;
 					entityState_t	*es;
 
@@ -7624,7 +7624,6 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 				else if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_VEHICLE )
 				{
 					// Get the Position and Direction of the Tag and use that as our Muzzles Properties.
-					mdxaBone_t	boltMatrix;
 					vec3_t		velocity;
 					VectorCopy(cent->gent->client->ps.velocity, velocity);
 					velocity[2] = 0;
@@ -7662,7 +7661,6 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 						&& ( cent->gent->ghoul2.size() > cent->gent->weaponModel[cent->gent->count] )
 						&& ( cent->gent->ghoul2[cent->gent->weaponModel[cent->gent->count]].mModelindex != -1) )
 					{//get whichever one we're using now
-						mdxaBone_t	boltMatrix;
 						// figure out where the actual model muzzle is
 						gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->weaponModel[cent->gent->count], 0, &boltMatrix, tempAngles, ent.origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
 						// work the matrix axis stuff into the original axis and origins used.
@@ -7675,7 +7673,6 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 						&& ( cent->gent->ghoul2.size() > cent->gent->weaponModel[oldOne] ) //have a valid ghoul model index
 						&& ( cent->gent->ghoul2[cent->gent->weaponModel[oldOne]].mModelindex != -1) )//model exists and was loaded
 					{//saboteur commando, toggle the muzzle point back and forth between the two pistols each time he fires
-						mdxaBone_t	boltMatrix;
 						// figure out where the actual model muzzle is
 						gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->weaponModel[oldOne], 0, &boltMatrix, tempAngles, ent.origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
 						// work the matrix axis stuff into the original axis and origins used.
@@ -7687,7 +7684,6 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 					( cent->gent->ghoul2.size() > cent->gent->weaponModel[0] ) &&
 					( cent->gent->ghoul2[cent->gent->weaponModel[0]].mModelindex != -1))
 				{
-					mdxaBone_t	boltMatrix;
 					// figure out where the actual model muzzle is
 					gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->weaponModel[0], 0, &boltMatrix, tempAngles, ent.origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
 					// work the matrix axis stuff into the original axis and origins used.

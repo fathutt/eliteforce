@@ -2223,7 +2223,7 @@ shader_t *R_CreateShaderFromTextureBundle( const char *name, const textureBundle
 	shader_t *result = R_FindShaderByName(name);
 	if ( result == tr.defaultShader )
 	{
-		Com_Memset(&shader, 0, sizeof(shader));
+		Com_Memset( static_cast<void *>( &shader ), 0, sizeof(shader) );
 		Com_Memset(&stages, 0, sizeof(stages));
 
 		Q_strncpyz(shader.name, name, sizeof(shader.name));
@@ -2245,7 +2245,7 @@ static void InitShader( const char *name, const int *lightmapIndex, const byte *
 	int i;
 
 	// clear the global shader
-	Com_Memset(&shader, 0, sizeof(shader));
+	Com_Memset( static_cast<void *>( &shader ), 0, sizeof(shader) );
 	Com_Memset(&stages, 0, sizeof(stages));
 
 	Q_strncpyz(shader.name, name, sizeof(shader.name));
@@ -3040,7 +3040,7 @@ static void FindLightingBundle( void )
 
 	shader.lightingStage = -1;
 
-	if ( /*shader.isSky || (shader.surfaceFlags & (SURF_SKY)) || */ shader.sort == SS_ENVIRONMENT || shader.sort >= SS_FOG ) {
+	if ( /*shader.isSky || (shader.surfaceFlags & (SURF_SKY)) || */ shader.sort == (float)SS_ENVIRONMENT || shader.sort >= (float)SS_FOG ) {
 		return;
 	}
 
@@ -3049,7 +3049,7 @@ static void FindLightingBundle( void )
 		if ( !st->active ) {
 			break;
 		}
-		for ( n = 0; n < st->numTexBundles; n++ ) {
+		for ( n = 0; n < (int)st->numTexBundles; n++ ) {
 			if ( st->bundle[n].dlight ) {
 				shader.lightingStage = i;
 				shader.lightingBundle = n;
@@ -3250,7 +3250,7 @@ static void ComputeDepthPrepass( void )
 	// only has to ask.
 	// Include SS_OPAQUE and alpha-tested opaque surfaces placed at SS_OPAQUE + 0.01f
 	// (FX-12: foliage/grates write depth in pre-pass so GTAO sees them).
-	if ( shader.sort < SS_OPAQUE || shader.sort > SS_OPAQUE + 0.02f ) {
+	if ( shader.sort < (float)SS_OPAQUE || shader.sort > (float)SS_OPAQUE + 0.02f ) {
 		shader.depthPrepass = DEPTHPREPASS_SKIP;
 		return;
 	}
@@ -3417,7 +3417,7 @@ static void SetShaderSurfaceClass( void )
 	//
 	// set polygon offset
 	//
-	if (shader.polygonOffset && shader.sort == SS_BAD) {
+	if (shader.polygonOffset && shader.sort == (float)SS_BAD) {
 		shader.sort = SS_DECAL;
 	}
 }
@@ -3730,9 +3730,7 @@ static void SetSortAndFogPass( int stage )
 		shader.sort = SS_FOG;
 	}
 
-	if (shader.sort <= 
-
-/*SS_OPAQUE*/ SS_SEE_THROUGH) {
+	if (shader.sort <= (float)SS_SEE_THROUGH) {
 		shader.fogPass = FP_EQUAL;
 	}
 	else if (shader.contentFlags & CONTENTS_FOG) {
@@ -4033,7 +4031,7 @@ static void FixZeroStretchAmplitude( void )
 		if (!stages[i].active) {
 			continue;
 		}
-		for (n = 0; n < stages[i].numTexBundles; n++) {
+		for (n = 0; n < (int)stages[i].numTexBundles; n++) {
 			for (m = 0; m < stages[i].bundle[n].numTexMods; m++) {
 				if (stages[i].bundle[n].texMods[m].type == TMOD_STRETCH) {
 					if (fabsf(stages[i].bundle[n].texMods[m].wave.amplitude) < EPSILON) {
@@ -4289,17 +4287,17 @@ static void FixRenderCommandList( int newShader ) {
 			{
 				int i;
 				drawSurf_t	*drawSurf;
-				shader_t	*shader;
+				shader_t	*surfShader;
 				int			entityNum;
 				int			sortedIndex;
 				int			cubemap;
 				const drawSurfsCommand_t* ds_cmd = (const drawSurfsCommand_t*)curCmd;
 
 				for ( i = 0, drawSurf = ds_cmd->drawSurfs; i < ds_cmd->numDrawSurfs; i++, drawSurf++ ) {
-					R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &cubemap );
+					R_DecomposeSort( drawSurf->sort, &entityNum, &surfShader, &cubemap );
 					sortedIndex = (( drawSurf->sort >> QSORT_SHADERNUM_SHIFT ) & SHADERNUM_MASK);
 					if ( sortedIndex >= newShader ) {
-						sortedIndex = shader->sortedIndex;
+						sortedIndex = surfShader->sortedIndex;
 						// Rebuilt from parts, so the post-render bit has to be
 						// carried over explicitly or a remapped shader would
 						// quietly lose its draw order.
@@ -4691,20 +4689,20 @@ shader_t *R_GetShaderByHandle( qhandle_t hShader )
 // R_GetShaderImageSize
 qboolean R_GetShaderImageSize( qhandle_t hShader, int *width, int *height )
 {
-	const shader_t	*shader;
+	const shader_t	*sh;
 	const image_t	*image;
 
 	if ( hShader <= 0 || hShader >= tr.numShaders ) {
 		return qfalse;
 	}
 
-	shader = tr.shaders[hShader];
+	sh = tr.shaders[hShader];
 
-	if ( !shader->stages[0] || !shader->stages[0]->active ) {
+	if ( !sh->stages[0] || !sh->stages[0]->active ) {
 		return qfalse;
 	}
 
-	image = shader->stages[0]->bundle[0].image[0];
+	image = sh->stages[0]->bundle[0].image[0];
 
 	if ( !image ) {
 		return qfalse;

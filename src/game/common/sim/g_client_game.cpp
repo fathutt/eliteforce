@@ -496,50 +496,50 @@ void G_ClientSpawnFullSaveRestore( gentity_t *ent )
 
 void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, SavedGameJustLoaded_e eSavedGameJustLoaded )
 {
-	gclient_t *client = ent->client;
+	gclient_t *entClient = ent->client;
 
 	if ( G_IsOutcastGame() )
 	{
 		ent->classname = "player";
-		client->squadname = ent->targetname = ent->script_targetname = ent->NPC_type = "kyle";
+		entClient->squadname = ent->targetname = ent->script_targetname = ent->NPC_type = "kyle";
 		if ( ent->client->NPC_class == CLASS_NONE )
 		{
 			ent->client->NPC_class = CLASS_KYLE;
 		}
 
-		client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
-		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BLASTER_PISTOL );
-		client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
-		client->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
+		entClient->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
+		entClient->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BLASTER_PISTOL );
+		entClient->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+		entClient->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
 
 		if ( spawnPoint->spawnflags & 32 ) // STUN_BATON
 		{
-			client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_STUN_BATON );
+			entClient->ps.stats[STAT_WEAPONS] |= ( 1 << WP_STUN_BATON );
 		}
 		else
 		{
-			client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_SABER );
+			entClient->ps.stats[STAT_WEAPONS] |= ( 1 << WP_SABER );
 		}
 
 		for ( int i = 0; i < AMMO_THERMAL; i++ )
 		{
-			client->ps.ammo[i] = ammoData[i].max;
+			entClient->ps.ammo[i] = ammoData[i].max;
 		}
 
 		const char *hilt = ( g_saber && g_saber->string && g_saber->string[0] ) ? g_saber->string : "kyle";
-		if ( !WP_SaberParseParms( hilt, &client->ps.saber[0] ) )
+		if ( !WP_SaberParseParms( hilt, &entClient->ps.saber[0] ) )
 		{
-			WP_SaberParseParms( "kyle", &client->ps.saber[0] );
+			WP_SaberParseParms( "kyle", &entClient->ps.saber[0] );
 		}
-		client->ps.saber[0].blade[0].color = TranslateSaberColor( g_saber_color->string );
+		entClient->ps.saber[0].blade[0].color = TranslateSaberColor( g_saber_color->string );
 		Com_Printf( "saber: blade colour %i from \"%s\"\n",
-			(int)client->ps.saber[0].blade[0].color, g_saber_color->string );
-		client->ps.SaberDeactivate();
-		client->ps.SetSaberLength( 0 );
+			(int)entClient->ps.saber[0].blade[0].color, g_saber_color->string );
+		entClient->ps.SaberDeactivate();
+		entClient->ps.SetSaberLength( 0 );
 		WP_InitForcePowers( ent );
 
-		client->ps.weapon = WP_BLASTER_PISTOL;
-		client->ps.weaponstate = WEAPON_READY;
+		entClient->ps.weapon = WP_BLASTER_PISTOL;
+		entClient->ps.weaponstate = WEAPON_READY;
 		return;
 	}
 
@@ -555,37 +555,37 @@ void G_ClientSpawnIdentityAndLoadout( gentity_t *ent, gentity_t *spawnPoint, Sav
 		ent->client->NPC_class = CLASS_PLAYER;
 	}
 
-	client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
+	entClient->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
 
 	// ITM-02: unified binoculars/night-vision device available from start in both games.
-	client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
-	client->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
+	entClient->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+	entClient->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
 
 	if ( spawnPoint->spawnflags & 32 ) // STUN_BATON
 	{
-		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_STUN_BATON );
-		client->ps.weapon = WP_STUN_BATON;
+		entClient->ps.stats[STAT_WEAPONS] |= ( 1 << WP_STUN_BATON );
+		entClient->ps.weapon = WP_STUN_BATON;
 	}
 	else
 	{
-		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_SABER );
-		client->ps.weapon = WP_SABER;
+		entClient->ps.stats[STAT_WEAPONS] |= ( 1 << WP_SABER );
+		entClient->ps.weapon = WP_SABER;
 	}
-	client->ps.weaponstate = WEAPON_READY;
+	entClient->ps.weaponstate = WEAPON_READY;
 
 	for ( int i = FIRST_WEAPON; i < MAX_PLAYER_WEAPONS; i++ )
 	{
-		if ( (client->ps.stats[STAT_WEAPONS] & ( 1 << i )) )
+		if ( (entClient->ps.stats[STAT_WEAPONS] & ( 1 << i )) )
 		{
-			client->ps.ammo[weaponData[i].ammoIndex] = ammoData[weaponData[i].ammoIndex].max;
+			entClient->ps.ammo[weaponData[i].ammoIndex] = ammoData[weaponData[i].ammoIndex].max;
 		}
 	}
 
 	if ( eSavedGameJustLoaded == eNO )
 	{
-		client->ps.dualSabers = qfalse;
-		WP_SaberParseParms( g_saber->string, &client->ps.saber[0] );
-		client->ps.saberStylesKnown |= ( 1 << gi.Cvar_VariableIntegerValue( "g_fighting_style" ) );
+		entClient->ps.dualSabers = qfalse;
+		WP_SaberParseParms( g_saber->string, &entClient->ps.saber[0] );
+		entClient->ps.saberStylesKnown |= ( 1 << gi.Cvar_VariableIntegerValue( "g_fighting_style" ) );
 		WP_InitForcePowers( ent );
 	}
 }
@@ -613,7 +613,7 @@ void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedG
 		return;
 	}
 
-	gclient_t *client = ent->client;
+	gclient_t *entClient = ent->client;
 
 	G_RestorePlayerFromPrevLevel( ent );
 
@@ -621,7 +621,7 @@ void G_ClientSpawnRestoreAndModel( gentity_t *ent, gentity_t *spawnPoint, SavedG
 	{
 		if ( !(spawnPoint->spawnflags & 1) ) // not KEEP_PREV
 		{
-			ent->health = client->ps.stats[STAT_ARMOR] = client->ps.stats[STAT_HEALTH] = client->ps.stats[STAT_MAX_HEALTH];
+			ent->health = entClient->ps.stats[STAT_ARMOR] = entClient->ps.stats[STAT_HEALTH] = entClient->ps.stats[STAT_MAX_HEALTH];
 			ent->client->ps.forcePower = ent->client->ps.forcePowerMax;
 		}
 		G_InitPlayerFromCvars( ent );

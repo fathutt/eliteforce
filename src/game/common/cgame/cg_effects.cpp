@@ -611,15 +611,15 @@ void CG_DrawTargetBeam( vec3_t start, vec3_t end, vec3_t norm, const char *beamF
 			prim->mOrigin2Z.SetRange( end[2], end[2] );
 
 			// have a copy, so get the line element out of there
-			CPrimitiveTemplate *prim = theFxScheduler.GetPrimitiveCopy( temp, "glow" );
+			CPrimitiveTemplate *glowPrim = theFxScheduler.GetPrimitiveCopy( temp, "glow" );
 
 			// glow is not required
-			if ( prim )
+			if ( glowPrim )
 			{
 				// we have the primitive, so modify the endpoint
-				prim->mOrigin2X.SetRange( end[0], end[0] );
-				prim->mOrigin2Y.SetRange( end[1], end[1] );
-				prim->mOrigin2Z.SetRange( end[2], end[2] );
+				glowPrim->mOrigin2X.SetRange( end[0], end[0] );
+				glowPrim->mOrigin2Y.SetRange( end[1], end[1] );
+				glowPrim->mOrigin2Z.SetRange( end[2], end[2] );
 			}
 
 			// play the modified effect

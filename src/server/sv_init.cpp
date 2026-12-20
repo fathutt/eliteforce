@@ -445,13 +445,13 @@ to totally exit after returning from this function.
 ==================
 */
 void SV_FinalMessage( const char *message ) {
-	client_t *cl = svs.clients;
+	client_t *svCl = svs.clients;
 
 	SV_SendServerCommand( nullptr, "print \"%s\"", message );
 	SV_SendServerCommand( nullptr, "disconnect" );
 
-	if ( cl->state >= CS_CONNECTED ) {
-		SV_SendClientSnapshot( cl );
+	if ( svCl->state >= CS_CONNECTED ) {
+		SV_SendClientSnapshot( svCl );
 	}
 }
 
@@ -465,8 +465,6 @@ before Sys_Quit or Sys_Error
 ================
 */
 void SV_Shutdown( const char *finalmsg ) {
-	int i;
-
 	if ( !com_sv_running || !com_sv_running->integer ) {
 		SV_ShutdownGameProgs(qfalse);
 		return;

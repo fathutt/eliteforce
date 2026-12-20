@@ -605,10 +605,7 @@ void vk_update_uniform_descriptor( VkDescriptorSet descriptor, VkBuffer buffer, 
 void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const char *name )
 {
 	VkMemoryRequirements memory_requirements;
-	VkMemoryAllocateInfo alloc_info;
 	VkBufferCreateInfo desc;
-	uint32_t memory_type_bits;
-	uint32_t memory_type;
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.pNext = nullptr;
@@ -1452,10 +1449,11 @@ void vk_update_descriptor( int tmu, VkDescriptorSet curDesSet )
 	}
 
 	if (vk.cmd->descriptor_set.current[tmu] != curDesSet) {
-		vk.cmd->descriptor_set.start = 
-			(tmu < vk.cmd->descriptor_set.start) ? tmu : vk.cmd->descriptor_set.start;
-		vk.cmd->descriptor_set.end = 
-			(tmu > vk.cmd->descriptor_set.end) ? tmu : vk.cmd->descriptor_set.end;
+		const uint32_t utmu = (uint32_t)tmu;
+		vk.cmd->descriptor_set.start =
+			(utmu < vk.cmd->descriptor_set.start) ? utmu : vk.cmd->descriptor_set.start;
+		vk.cmd->descriptor_set.end =
+			(utmu > vk.cmd->descriptor_set.end) ? utmu : vk.cmd->descriptor_set.end;
 	}
 
 	vk.cmd->descriptor_set.current[tmu] = curDesSet;
@@ -1876,7 +1874,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 	// But that would entail adding new shader commands....which is too much work for one thing
 	if (backEnd.currentEntity->e.renderfx & RF_VOLUMETRIC) 
 	{
-		int			i;
+		int			vIdx;
 		float* normal, dot;
 		unsigned char* color;
 		int			numVertexes;
@@ -1886,7 +1884,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 
 		numVertexes = tess.numVertexes;
 
-		for (i = 0; i < numVertexes; i++, normal += 4, color += 4)
+		for (vIdx = 0; vIdx < numVertexes; vIdx++, normal += 4, color += 4)
 		{
 			dot = DotProduct(normal, backEnd.refdef.viewaxis[0]);
 
@@ -3091,7 +3089,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 
 	int current_ent = -1;
 	uint32_t i, j;
-	float push_constants[16] = { 0 };
+	float mvpMatrix[16] = { 0 };
 
 	for ( i = 0; i < tr.ss.groups_count; i++ )
 	{
@@ -3133,7 +3131,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 
 			if ( entity_num == REFENTITYNUM_WORLD )
 			{
-				get_mvp_transform( push_constants );
+				get_mvp_transform( mvpMatrix );
 			}
 			else 
 			{
@@ -3147,10 +3145,10 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 				Com_Memcpy(proj, p, 64);
 				proj[5] = -p[5];
 
-				myGlMultMatrix( ori.modelViewMatrix, proj, push_constants );
+				myGlMultMatrix( ori.modelViewMatrix, proj, mvpMatrix );
 			}
 		}
-		Com_Memcpy( item.mvp, push_constants, sizeof(float)*16);
+		Com_Memcpy( item.mvp, mvpMatrix, sizeof(float)*16);
 
 		item.depthRange = DEPTH_RANGE_NORMAL;
 		item.polygonOffset = qfalse;
@@ -3188,7 +3186,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 		if ( !cmd )
 			break;
 
-		for ( j = 0; j < group->num_commands; j++ )
+		for ( j = 0; (int)j < group->num_commands; j++ )
 		{
 			const vk_ss_group_cmd_t* group_cmd = &group->cmd[j];
 
@@ -3497,7 +3495,7 @@ void RB_StageIteratorGeneric( void )
 
 		// A LIQUID IS ONE PASS, and every other stage of the material is
 		// dropped rather than drawn over it.
-		if ( liquidPass && stage != tess.shader->liquidStage ) {
+		if ( liquidPass && (int)stage != tess.shader->liquidStage ) {
 			continue;
 		}
 
@@ -3544,7 +3542,7 @@ void RB_StageIteratorGeneric( void )
 				tr.waterRippleImage->descriptor_set );
 		}
 
-		for ( i = 0; i < pStage->numTexBundles; i++ ) {
+		for ( i = 0; i < (int)pStage->numTexBundles; i++ ) {
 			if ( pStage->bundle[i].image[0] != nullptr )  {
 				vk_select_texture( i );
 

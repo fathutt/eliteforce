@@ -668,7 +668,6 @@ static qboolean GLimp_StartDriverAndSetMode(glconfig_t *glConfig, const windowDe
 		if (!driverName)
 		{
 			Com_Error( ERR_FATAL, "No video driver initialized" );
-			return qfalse;
 		}
 
 		Com_Printf( "SDL using driver \"%s\"\n", driverName );

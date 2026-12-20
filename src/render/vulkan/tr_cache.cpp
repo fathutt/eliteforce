@@ -10,7 +10,7 @@ namespace
 void NormalizePath( char *out, const char *path, size_t outSize )
 {
 	assert(outSize == MAX_QPATH);
-	Q_strncpyz(out, path, outSize);
+	Q_strncpyz(out, path, (int)outSize);
 	Q_strlwr(out);
 }
 

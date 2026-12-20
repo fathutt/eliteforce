@@ -41,13 +41,13 @@ void CG_GetLoadout( loadout_t *out )
 	// not carry them - so a snapshot's copy is whatever it was when the client
 	// last built one from nothing. The game's own player is the only place the
 	// numbers are true. FIX-21.
-	const gentity_t *player = &g_entities[0];
+	const gentity_t *playerEnt = &g_entities[0];
 
-	if ( !player->client ) {
+	if ( !playerEnt->client ) {
 		return;
 	}
 
-	const playerState_t *ps = &player->client->ps;
+	const playerState_t *ps = &playerEnt->client->ps;
 
 	out->powersKnown = ps->forcePowersKnown;
 	out->powersAllowed = 0;
@@ -103,9 +103,9 @@ void CG_SetLoadout( const loadout_t *in )
 		return;
 	}
 
-	gentity_t *player = &g_entities[0];
+	gentity_t *playerEnt = &g_entities[0];
 
-	if ( !player->client ) {
+	if ( !playerEnt->client ) {
 		return;
 	}
 
@@ -114,7 +114,7 @@ void CG_SetLoadout( const loadout_t *in )
 		return;
 	}
 
-	playerState_t *ps = &player->client->ps;
+	playerState_t *ps = &playerEnt->client->ps;
 
 	ps->forcePowersKnown = in->powersKnown;
 	ps->forcePowerMax = in->powerMax;

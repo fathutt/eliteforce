@@ -52,9 +52,9 @@ bool EntityHoldsTaskId(int entityId, int32_t taskId)
 	return false;
 }
 
-IGameInterface::e_DebugPrintLevel ToDebugLevel(LogLevel level)
+IGameInterface::e_DebugPrintLevel ToDebugLevel(LogLevel logLevel)
 {
-	switch (level)
+	switch (logLevel)
 	{
 		case LogLevel::Error: return IGameInterface::WL_ERROR;
 		case LogLevel::Warning: return IGameInterface::WL_WARNING;
@@ -144,12 +144,12 @@ int64_t GameScriptHost::GetTimeUs()
 	return level.time;
 }
 
-void GameScriptHost::Log(LogLevel level, int entityId, const std::string& msg)
+void GameScriptHost::Log(LogLevel logLevel, int entityId, const std::string& msg)
 {
-	if (level == LogLevel::Debug)
+	if (logLevel == LogLevel::Debug)
 		Df3Game()->DebugPrint(IGameInterface::WL_DEBUG, "%4d %s", entityId, msg.c_str());
 	else
-		Df3Game()->DebugPrint(ToDebugLevel(level), "%s\n", msg.c_str());
+		Df3Game()->DebugPrint(ToDebugLevel(logLevel), "%s\n", msg.c_str());
 }
 
 void GameScriptHost::CenterPrint(const std::string& text)
@@ -815,7 +815,7 @@ int CDf3GameInterface::GetEntFilter( void ) const
 char *CDf3GameInterface::CopyCvarValue( const char *cvar_name )
 {
 	std::array<char, MAX_STRING_CHARS> &buf = m_cvars[cvar_name];
-	gi.Cvar_VariableStringBuffer( cvar_name, buf.data(), buf.size() );
+	gi.Cvar_VariableStringBuffer( cvar_name, buf.data(), (int)buf.size() );
 	return buf.data();
 }
 

@@ -1009,7 +1009,7 @@ void G_RollMissile( gentity_t *ent )
 	float		bounceAmt = BUMPCLIP;
 	gentity_t	*hitEnt = nullptr;
 
-	memset( &objPML, 0, sizeof( objPML ) );
+	objPML = {};
 
 	G_GroundTrace( ent, &objPML );
 

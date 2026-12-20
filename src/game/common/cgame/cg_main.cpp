@@ -2364,7 +2364,7 @@ ForcePower_Valid
 */
 qboolean ForcePower_Valid(int index)
 {
-	gentity_t	*player = &g_entities[0];
+	gentity_t	*playerEnt = &g_entities[0];
 
 	static_assert( DF3_MAX_SHOWPOWERS_JA == ARRAY_LEN( showPowers_ja ), "showPowers_ja size mismatch" );
 	static_assert( DF3_MAX_SHOWPOWERS_JO == ARRAY_LEN( showPowers_jo ), "showPowers_jo size mismatch" );
@@ -2372,8 +2372,8 @@ qboolean ForcePower_Valid(int index)
 	{
 		return qfalse;
 	}
-	if (player->client->ps.forcePowersKnown & (1 << showPowers[index]) &&
-		player->client->ps.forcePowerLevel[showPowers[index]])	// Does he have the force power?
+	if (playerEnt->client->ps.forcePowersKnown & (1 << showPowers[index]) &&
+		playerEnt->client->ps.forcePowerLevel[showPowers[index]])	// Does he have the force power?
 	{
 		return qtrue;
 	}
@@ -2474,11 +2474,11 @@ ForcePowerDataPad_Valid
 */
 qboolean ForcePowerDataPad_Valid(int index)
 {
-	gentity_t	*player = &g_entities[0];
+	gentity_t	*playerEnt = &g_entities[0];
 
 	assert (index < MAX_DPSHOWPOWERS);
-	if (player->client->ps.forcePowersKnown & (1 << showDataPadPowers[index]) &&
-		player->client->ps.forcePowerLevel[showDataPadPowers[index]])	// Does he have the force power?
+	if (playerEnt->client->ps.forcePowersKnown & (1 << showDataPadPowers[index]) &&
+		playerEnt->client->ps.forcePowerLevel[showDataPadPowers[index]])	// Does he have the force power?
 	{
 		return qtrue;
 	}

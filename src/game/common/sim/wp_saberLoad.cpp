@@ -210,19 +210,19 @@ qboolean WP_SaberBladeDoTransitionDamage( saberInfo_t *saber, int bladeNum ) {
 // because the two games answer "how do you come to know a style" differently.
 int WP_SaberStylesFromSaberOffense( const playerState_t *ps )
 {
-	const int level = ps->forcePowerLevel[FP_SABER_OFFENSE];
+	const int offenseLevel = ps->forcePowerLevel[FP_SABER_OFFENSE];
 
-	if ( level <= FORCE_LEVEL_0 )
+	if ( offenseLevel <= FORCE_LEVEL_0 )
 	{
 		return (1<<SS_FAST);
 	}
-	if ( level == FORCE_LEVEL_1 )
+	if ( offenseLevel == FORCE_LEVEL_1 )
 	{
 		return (1<<SS_MEDIUM);
 	}
 
 	int styles = 0;
-	for ( int style = SS_FAST; style <= level && style <= SS_TAVION; style++ )
+	for ( int style = SS_FAST; style <= offenseLevel && style <= SS_TAVION; style++ )
 	{
 		styles |= (1<<style);
 	}

@@ -378,7 +378,7 @@ qboolean G_ValidateLookEnemy( gentity_t *self, gentity_t *enemy )
 	return qtrue;
 }
 
-void G_ChooseLookEnemy( gentity_t *self, usercmd_t *ucmd )
+void G_ChooseLookEnemy( gentity_t *self, usercmd_t *userCmd )
 {
 //FIXME: should be a more intelligent way of doing this, like auto aim?
 //closest, most in front... did damage to... took damage from?  How do we know who the player is focusing on?
@@ -434,9 +434,9 @@ void G_ChooseLookEnemy( gentity_t *self, usercmd_t *ucmd )
 		rating *= DotProduct( forward, dir )+1.0f;
 		if ( ent->health <= 0 )
 		{
-			if ( (ucmd->buttons&BUTTON_ATTACK)
-				|| (ucmd->buttons&BUTTON_ALT_ATTACK)
-				|| (ucmd->buttons&BUTTON_FORCE_FOCUS) )
+			if ( (userCmd->buttons&BUTTON_ATTACK)
+				|| (userCmd->buttons&BUTTON_ALT_ATTACK)
+				|| (userCmd->buttons&BUTTON_FORCE_FOCUS) )
 			{//if attacking, don't consider dead enemies
 				continue;
 			}
@@ -496,18 +496,18 @@ damage values to that client for pain blends and kicks, and
 global pain sound events for all clients.
 ===============
 */
-void P_DamageFeedback( gentity_t *player ) {
-	gclient_t	*client;
+void P_DamageFeedback( gentity_t *playerEnt ) {
+	gclient_t	*entClient;
 	float	count;
 	vec3_t	angles;
 
-	client = player->client;
-	if ( client->ps.pm_type == PM_DEAD ) {
+	entClient = playerEnt->client;
+	if ( entClient->ps.pm_type == PM_DEAD ) {
 		return;
 	}
 
 	// total points of damage shot at the player this frame
-	count = client->damage_blood + client->damage_armor;
+	count = entClient->damage_blood + entClient->damage_armor;
 	if ( count == 0 ) {
 		return;		// didn't take any damage
 	}
@@ -520,27 +520,27 @@ void P_DamageFeedback( gentity_t *player ) {
 
 	// world damage (falling, slime, etc) uses a special code
 	// to make the blend blob centered instead of positional
-	if ( client->damage_fromWorld )
+	if ( entClient->damage_fromWorld )
 	{
-		client->ps.damagePitch = 255;
-		client->ps.damageYaw = 255;
+		entClient->ps.damagePitch = 255;
+		entClient->ps.damageYaw = 255;
 
-		client->damage_fromWorld = false;
+		entClient->damage_fromWorld = false;
 	}
 	else
 	{
-		vectoangles( client->damage_from, angles );
-		client->ps.damagePitch = angles[PITCH]/360.0 * 256;
-		client->ps.damageYaw = angles[YAW]/360.0 * 256;
+		vectoangles( entClient->damage_from, angles );
+		entClient->ps.damagePitch = angles[PITCH]/360.0 * 256;
+		entClient->ps.damageYaw = angles[YAW]/360.0 * 256;
 	}
 
-	client->ps.damageCount = count;
+	entClient->ps.damageCount = count;
 
 	//
 	// clear totals
 	//
-	client->damage_blood = 0;
-	client->damage_armor = 0;
+	entClient->damage_blood = 0;
+	entClient->damage_armor = 0;
 }
 
 
@@ -876,19 +876,19 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 			{
 				thrown = true;
 
-				vec3_t	victimRight;
+				vec3_t	throwRight;
 				vec3_t	victimAngles;
 				VectorCopy(victim->currentAngles, victimAngles);
 				victimAngles[2] = 0;
-				AngleVectors(victimAngles, nullptr, victimRight, nullptr);
+				AngleVectors(victimAngles, nullptr, throwRight, nullptr);
 
 				if (attackerVeh->m_fStrafeTime<0)
 				{
-					VectorScale(victimRight, -1.0f, victimRight);
+					VectorScale(throwRight, -1.0f, throwRight);
 				}
 				if ( !(victim->flags&FL_NO_KNOCKBACK) )
 				{
-					G_Throw(victim, victimRight, 250);
+					G_Throw(victim, throwRight, 250);
 				}
 //				if (false)
 //				{
@@ -1332,22 +1332,22 @@ void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *
 ClientImpacts
 ==============
 */
-void ClientImpacts( gentity_t *ent, pmove_t *pm ) {
+void ClientImpacts( gentity_t *ent, pmove_t *pmove ) {
 	int		i, j;
 	trace_t	trace;
 	gentity_t	*other;
 
-	memset( &trace, 0, sizeof( trace ) );
-	for (i=0 ; i<pm->numtouch ; i++) {
+	trace = {};
+	for (i=0 ; i<pmove->numtouch ; i++) {
 		for (j=0 ; j<i ; j++) {
-			if (pm->touchents[j] == pm->touchents[i] ) {
+			if (pmove->touchents[j] == pmove->touchents[i] ) {
 				break;
 			}
 		}
 		if (j != i) {
 			continue;	// duplicated
 		}
-		other = &g_entities[ pm->touchents[i] ];
+		other = &g_entities[ pmove->touchents[i] ];
 
 		if ( ( ent->NPC != nullptr ) && ( ent->e_TouchFunc != touchF_NULL ) ) {	// last check unneccessary
 			GEntity_TouchFunc( ent, other, &trace );
@@ -1472,7 +1472,7 @@ void	G_TouchTriggersLerped( gentity_t *ent ) {
 				touched[hitNum] = qtrue;
 			}
 
-			memset( &trace, 0, sizeof(trace) );
+			trace = {};
 
 			if ( hit->e_TouchFunc != touchF_NULL ) {
 				GEntity_TouchFunc(hit, ent, &trace);
@@ -1545,7 +1545,7 @@ void	G_TouchTriggers( gentity_t *ent ) {
 			}
 		}
 
-		memset( &trace, 0, sizeof(trace) );
+		trace = {};
 
 		if ( hit->e_TouchFunc != touchF_NULL ) {
 			GEntity_TouchFunc(hit, ent, &trace);
@@ -1627,7 +1627,7 @@ void G_MoverTouchPushTriggers( gentity_t *ent, vec3_t oldOrg )
 				continue;
 			}
 
-			memset( &trace, 0, sizeof(trace) );
+			trace = {};
 
 			if ( hit->e_TouchFunc != touchF_NULL )
 			{
@@ -1704,14 +1704,14 @@ Actions that happen once a second
 ==================
 */
 void ClientTimerActions( gentity_t *ent, int64_t usec ) {
-	gclient_t *client;
+	gclient_t *entClient;
 
-	client = ent->client;
-	client->timeResidual += usec;
+	entClient = ent->client;
+	entClient->timeResidual += usec;
 
-	while ( client->timeResidual >= DF3_MsToUs( 1000 ) )
+	while ( entClient->timeResidual >= DF3_MsToUs( 1000 ) )
 	{
-		client->timeResidual -= DF3_MsToUs( 1000 );
+		entClient->timeResidual -= DF3_MsToUs( 1000 );
 
 		if ( ent->s.weapon != WP_NONE )
 		{
@@ -1762,14 +1762,14 @@ void G_ResetActiveState( void )
 	s_cinematicSkipClearTicks = 0;
 }
 
-static qboolean ClientCinematicThink( gclient_t *client ) {
-	client->ps.eFlags &= ~EF_FIRING;
+static qboolean ClientCinematicThink( gclient_t *entClient ) {
+	entClient->ps.eFlags &= ~EF_FIRING;
 
 	// swap button actions
-	client->oldbuttons = client->buttons;
-	client->buttons = client->usercmd.buttons;
+	entClient->oldbuttons = entClient->buttons;
+	entClient->buttons = entClient->usercmd.buttons;
 
-	if ( client->usercmd.upmove <= 0 )
+	if ( entClient->usercmd.upmove <= 0 )
 	{//let go: forget how long it was held, and allow the next hold to count
 		cinematicHoldStart = 0;
 		cinematicHoldArmed = qtrue;
@@ -1850,16 +1850,16 @@ extern void WP_SaberUpdateOldBladeData( gentity_t *ent );
 void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 	int		i;
 	int		event;
-	gclient_t *client;
+	gclient_t *entClient;
 	//int		damage;
 #ifndef FINAL_BUILD
 	qboolean	fired = qfalse;
 #endif
 
-	client = ent->client;
+	entClient = ent->client;
 
-	for ( i = oldEventSequence ; i < client->ps.eventSequence ; i++ ) {
-		event = client->ps.events[ i & (MAX_PS_EVENTS-1) ];
+	for ( i = oldEventSequence ; i < entClient->ps.eventSequence ; i++ ) {
+		event = entClient->ps.events[ i & (MAX_PS_EVENTS-1) ];
 
 		switch ( event ) {
 		case EV_FALL_MEDIUM:
@@ -1907,17 +1907,17 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 		}
 	}
 	//by the way, if you have your saber in hand and it's on, do the damage trace
-	if ( client->ps.weapon == WP_SABER )
+	if ( entClient->ps.weapon == WP_SABER )
 	{
-		if ( g_timescale->value >= 1.0f || !(client->ps.forcePowersActive&(1<<FP_SPEED)) )
+		if ( g_timescale->value >= 1.0f || !(entClient->ps.forcePowersActive&(1<<FP_SPEED)) )
 		{
 			int64_t wait = FRAMETIME/2;
 			//sanity check
-			if ( client->ps.saberDamageDebounceTime - level.time > wait )
+			if ( entClient->ps.saberDamageDebounceTime - level.time > wait )
 			{//when you unpause the game with force speed on, the time gets *really* wiggy...
-				client->ps.saberDamageDebounceTime = level.time + wait;
+				entClient->ps.saberDamageDebounceTime = level.time + wait;
 			}
-			if ( client->ps.saberDamageDebounceTime <= level.time )
+			if ( entClient->ps.saberDamageDebounceTime <= level.time )
 			{
 				WP_SabersDamageTrace( ent );
 				WP_SaberUpdateOldBladeData( ent );
@@ -1927,7 +1927,7 @@ void ClientEvents( gentity_t *ent, int oldEventSequence ) {
 					wait = floor( (float)wait*g_timescale->value );
 				}
 				*/
-				client->ps.saberDamageDebounceTime = level.time + wait;
+				entClient->ps.saberDamageDebounceTime = level.time + wait;
 			}
 		}
 	}
@@ -2319,7 +2319,7 @@ void G_CamCircleForLegsAnim( gentity_t *ent )
 	}
 }
 
-qboolean G_GrabClient( gentity_t *ent, usercmd_t *ucmd )
+qboolean G_GrabClient( gentity_t *ent, usercmd_t *userCmd )
 {
 	gentity_t	*bestEnt = nullptr, *radiusEnts[ 128 ];
 	int			numEnts;
@@ -2396,11 +2396,11 @@ qboolean G_GrabClient( gentity_t *ent, usercmd_t *ucmd )
 	if ( bestEnt != nullptr )
 	{
 		int lockType = LOCK_KYLE_GRAB1;
-		if ( ucmd->forwardmove > 0 )
+		if ( userCmd->forwardmove > 0 )
 		{
 			lockType = LOCK_KYLE_GRAB3;
 		}
-		else if ( ucmd->forwardmove < 0 )
+		else if ( userCmd->forwardmove < 0 )
 		{
 			lockType = LOCK_KYLE_GRAB2;
 		}
@@ -2410,7 +2410,7 @@ qboolean G_GrabClient( gentity_t *ent, usercmd_t *ucmd )
 	return qfalse;
 }
 
-qboolean G_PullAttack( gentity_t *ent, usercmd_t *ucmd )
+qboolean G_PullAttack( gentity_t *ent, usercmd_t *userCmd )
 {
 	qboolean overridAngles = qfalse;
 	if ( ent->client->ps.torsoAnim == BOTH_PULL_IMPALE_STAB
@@ -2420,8 +2420,8 @@ qboolean G_PullAttack( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 	}
 	else if ( ent->client->ps.torsoAnim == BOTH_PULLED_INAIR_B
 		|| ent->client->ps.torsoAnim == BOTH_PULLED_INAIR_F )
@@ -2465,14 +2465,14 @@ qboolean G_PullAttack( gentity_t *ent, usercmd_t *ucmd )
 			ent->forcePuller = puller->s.number;
 			ent->forcePushTime = level.time + DF3_MsToUs( 100 ); // let the push effect last for 100 more ms
 			//look at him
-			PM_AdjustAnglesToPuller( ent, puller, ucmd, qboolean(ent->client->ps.legsAnim==BOTH_PULLED_INAIR_B) );
+			PM_AdjustAnglesToPuller( ent, puller, userCmd, qboolean(ent->client->ps.legsAnim==BOTH_PULLED_INAIR_B) );
 			overridAngles = qtrue;
 			//don't move
 			if ( ent->NPC )
 			{
 				VectorClear( ent->client->ps.moveDir );
 			}
-			ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+			userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		}
 	}
 	return overridAngles;
@@ -2543,7 +2543,7 @@ void G_FixMins( gentity_t *ent )
 }
 
 
-qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
+qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *userCmd )
 {
 	qboolean overridAngles = qfalse;
 
@@ -2553,10 +2553,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		|| ent->client->NPC_class == CLASS_GONK
 		|| ent->client->NPC_class == CLASS_MOUSE )
 	{//these droids *cannot* strafe (looks bad)
-		if ( ucmd->rightmove )
+		if ( userCmd->rightmove )
 		{
 			//clear the strafe
-			ucmd->rightmove = 0;
+			userCmd->rightmove = 0;
 			//movedir is invalid now, but PM_WalkMove will rebuild it from the ucmds, with the appropriate speed
 			VectorClear( ent->client->ps.moveDir );
 		}
@@ -2565,7 +2565,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	if ( ent->client->ps.pullAttackEntNum < ENTITYNUM_WORLD
 		&& ent->client->ps.pullAttackTime > level.time )
 	{
-		return G_PullAttack( ent, ucmd );
+		return G_PullAttack( ent, userCmd );
 	}
 
 	if ( (ent->s.number < MAX_CLIENTS||G_ControlledByPlayer(ent))
@@ -2574,7 +2574,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{//see if we grabbed enemy
 		if ( ent->client->ps.torsoAnimTimer <= DF3_MsToUs( 200 ) )
 		{//close to end of anim
-			if ( G_GrabClient( ent, ucmd ) )
+			if ( G_GrabClient( ent, userCmd ) )
 			{//grabbed someone!
 			}
 			else
@@ -2583,42 +2583,42 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				ent->client->ps.weaponTime = ent->client->ps.torsoAnimTimer;
 			}
 		}
-		ucmd->rightmove = ucmd->forwardmove = ucmd->upmove = 0;
+		userCmd->rightmove = userCmd->forwardmove = userCmd->upmove = 0;
 	}
 
 	if ( (!ent->s.number&&ent->aimDebounceTime>level.time)
 		|| (ent->client->ps.pm_time && (ent->client->ps.pm_flags&PMF_TIME_KNOCKBACK))
 		|| ent->forcePushTime > level.time )
 	{//being knocked back, can't do anything!
-		ucmd->buttons = 0;
-		ucmd->forwardmove = 0;
-		ucmd->rightmove = 0;
-		ucmd->upmove = 0;
+		userCmd->buttons = 0;
+		userCmd->forwardmove = 0;
+		userCmd->rightmove = 0;
+		userCmd->upmove = 0;
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
 	}
 
-	overridAngles = (PM_AdjustAnglesForKnockdown( ent, ucmd, qfalse )?qtrue:overridAngles);
+	overridAngles = (PM_AdjustAnglesForKnockdown( ent, userCmd, qfalse )?qtrue:overridAngles);
 	if ( PM_GetupAnimNoMove( ent->client->ps.legsAnim ) )
 	{
-		ucmd->forwardmove = ucmd->rightmove = 0;//ucmd->upmove = ?
+		userCmd->forwardmove = userCmd->rightmove = 0;//ucmd->upmove = ?
 	}
 	//check saberlock
 	if ( ent->client->ps.saberLockTime > level.time )
 	{//in saberlock
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->client->ps.saberLockTime - level.time > SABER_LOCK_DELAYED_TIME )
 		{//2 second delay before either can push
 			//FIXME: base on difficulty
-			ucmd->buttons = 0;
+			userCmd->buttons = 0;
 		}
 		else
 		{
-			ucmd->buttons &= ~(ucmd->buttons&~BUTTON_ATTACK);
+			userCmd->buttons &= ~(userCmd->buttons&~BUTTON_ATTACK);
 		}
-		overridAngles = (PM_AdjustAnglesForSaberLock( ent, ucmd )?qtrue:overridAngles);
+		overridAngles = (PM_AdjustAnglesForSaberLock( ent, userCmd )?qtrue:overridAngles);
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
@@ -2627,8 +2627,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	//check force drain
 	if ( (ent->client->ps.forcePowersActive&(1<<FP_DRAIN)) )
 	{//draining
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
-		ucmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS);
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
+		userCmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS);
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
@@ -2637,14 +2637,14 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 
 	if ( ent->client->ps.saberMove == LS_A_LUNGE )
 	{//can't move during lunge
-		ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 500 ) && (ent->s.number || !player_locked) )
 		{
-			ucmd->forwardmove = 127;
+			userCmd->forwardmove = 127;
 		}
 		else
 		{
-			ucmd->forwardmove = 0;
+			userCmd->forwardmove = 0;
 		}
 		if ( ent->NPC )
 		{//invalid now
@@ -2663,17 +2663,17 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			VectorScale( vFwd, 100, ent->client->ps.velocity );
 			ent->client->ps.velocity[2] = savZ;
 		}
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
-		overridAngles = (PM_AdjustAnglesForWallRunUpFlipAlt( ent, ucmd )?qtrue:overridAngles);
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
+		overridAngles = (PM_AdjustAnglesForWallRunUpFlipAlt( ent, userCmd )?qtrue:overridAngles);
 	}
 
 	if ( ent->client->ps.saberMove == LS_A_JUMP_T__B_ )
 	{//can't move during leap
 		if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE || (!ent->s.number && player_locked) )
 		{//hit the ground
-			ucmd->forwardmove = 0;
+			userCmd->forwardmove = 0;
 		}
-		ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->NPC )
 		{//invalid now
 			VectorClear( ent->client->ps.moveDir );
@@ -2703,10 +2703,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				//FIXME: NPCs yell?
 				G_AddEvent( ent, EV_JUMP, 0 );
 				G_SoundOnEnt( ent, CHAN_BODY, "sound/weapons/force/jump.wav" );
-				ucmd->upmove = 0;//clear any actual jump command
+				userCmd->upmove = 0;//clear any actual jump command
 			}
 		}
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->NPC )
 		{//invalid now
 			VectorClear( ent->client->ps.moveDir );
@@ -2717,13 +2717,13 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	if ( ent->client->ps.legsAnim == BOTH_JUMPATTACK6
 		&& ent->client->ps.legsAnimTimer > 0 )
 	{
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		//FIXME: don't slide off people/obstacles?
 		if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 100 ) //not at end
 			&& PM_AnimLength( ent->client->clientInfo.animFileIndex, BOTH_JUMPATTACK6 ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 250 ) )//not in beginning
 		{//middle of anim
 			//push forward
-			ucmd->forwardmove = 127;
+			userCmd->forwardmove = 127;
 		}
 
 		if ( (ent->client->ps.legsAnimTimer >= DF3_MsToUs( 900 ) //not at end
@@ -2782,7 +2782,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		|| ( ent->client->ps.legsAnim == BOTH_BUTTERFLY_LEFT
 			&& ent->client->ps.saberMove == LS_BUTTERFLY_LEFT ) )
 	{//forward flip/spin attack
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 
 		/*if ( ent->client->ps.legsAnim == BOTH_BUTTERFLY_FL1
 			|| ent->client->ps.legsAnim == BOTH_BUTTERFLY_FR1
@@ -2797,7 +2797,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 					&& PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.legsAnim ) - ent->client->ps.legsAnimTimer >= DF3_MsToUs( 250 ) )//not in beginning
 				{//middle of anim
 					//push forward
-					ucmd->forwardmove = 127;
+					userCmd->forwardmove = 127;
 				}
 			}
 
@@ -2831,24 +2831,24 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	if ( ent->client->ps.legsAnim == BOTH_A7_SOULCAL
 		&& ent->client->ps.saberMove == LS_STAFF_SOULCAL )
 	{//forward spinning staff attack
-		ucmd->upmove = 0;
+		userCmd->upmove = 0;
 
 		if ( PM_CanRollFromSoulCal( &ent->client->ps ) )
 		{
-			ucmd->upmove = -127;
+			userCmd->upmove = -127;
 		}
 		else
 		{
-			ucmd->rightmove = 0;
+			userCmd->rightmove = 0;
 			//FIXME: don't slide off people/obstacles?
 			if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 2750 ) )
 			{//not at end
 				//push forward
-				ucmd->forwardmove = 64;
+				userCmd->forwardmove = 64;
 			}
 			else
 			{
-				ucmd->forwardmove = 0;
+				userCmd->forwardmove = 0;
 			}
 		}
 		if ( ent->client->ps.legsAnimTimer >= DF3_MsToUs( 2650 )
@@ -2884,8 +2884,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 	}
 	else if ( ent->client->ps.legsAnim == BOTH_ROLL_STAB )
 	{
@@ -2893,11 +2893,11 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->client->ps.legsAnimTimer )
 		{
-			ucmd->upmove = -127;
+			userCmd->upmove = -127;
 		}
 		if ( ent->client->ps.dualSabers && ent->client->ps.saber[1].Active() )
 		{
@@ -2910,11 +2910,11 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->client->ps.legsAnim == BOTH_LK_DL_ST_T_SB_1_L )
 		{
-			PM_CmdForRoll( &ent->client->ps, ucmd );
+			PM_CmdForRoll( &ent->client->ps, userCmd );
 			if ( ent->NPC )
 			{//invalid now
 				VectorClear( ent->client->ps.moveDir );
@@ -2960,8 +2960,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
-		overridAngles = PM_LockAngles( ent, ucmd )?qtrue:overridAngles;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
+		overridAngles = PM_LockAngles( ent, userCmd )?qtrue:overridAngles;
 	}
 	else if ( ent->client->ps.legsAnim==BOTH_PLAYER_PA_1
 		|| ent->client->ps.legsAnim==BOTH_PLAYER_PA_2
@@ -2975,7 +2975,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		overridAngles = PM_AdjustAnglesForGrapple( ent, ucmd )?qtrue:overridAngles;
+		overridAngles = PM_AdjustAnglesForGrapple( ent, userCmd )?qtrue:overridAngles;
 		//if ( g_debugMelee->integer )
 		{//actually do some damage during sequence
 			int damage = 0;
@@ -3160,7 +3160,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		}
 		if ( clearMove )
 		{
-			ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+			userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		}
 
 		if ( ent->client->ps.legsAnimTimer <= endOfAnimTime )
@@ -3230,7 +3230,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		overridAngles = PM_AdjustAnglesForLongJump( ent, ucmd )?qtrue:overridAngles;
+		overridAngles = PM_AdjustAnglesForLongJump( ent, userCmd )?qtrue:overridAngles;
 	}
 	else if ( PM_KickingAnim( ent->client->ps.legsAnim )
 		|| ent->client->ps.legsAnim == BOTH_ARIAL_F1
@@ -3247,7 +3247,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{//can't move, check for damage frame
 		if ( PM_KickingAnim( ent->client->ps.legsAnim ) )
 		{
-			ucmd->forwardmove = ucmd->rightmove = 0;
+			userCmd->forwardmove = userCmd->rightmove = 0;
 			if ( ent->NPC )
 			{
 				VectorClear( ent->client->ps.moveDir );
@@ -3766,7 +3766,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				kickPush = Q_flrand( 150.0f, 250.0f );//Q_flrand( 75.0f, 125.0f );
 				if ( elapsedTime < 1500 )
 				{//auto-aim!
-					overridAngles = PM_AdjustAnglesForBFKick( ent, ucmd, fwdAngs, qboolean(elapsedTime<850) )?qtrue:overridAngles;
+					overridAngles = PM_AdjustAnglesForBFKick( ent, userCmd, fwdAngs, qboolean(elapsedTime<850) )?qtrue:overridAngles;
 					//FIXME: if we haven't done the back kick yet and there's no-one there to
 					//			kick anymore, go into some anim that returns us to our base stance
 				}
@@ -3859,12 +3859,12 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	else if ( ent->client->ps.saberMove == LS_A_BACK || ent->client->ps.saberMove == LS_A_BACK_CR
 		|| ent->client->ps.saberMove == LS_A_BACKSTAB )
 	{//can't move or turn during back attacks
-		ucmd->forwardmove = ucmd->rightmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = 0;
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
 		}
-		if ( (overridAngles = (PM_AdjustAnglesForBackAttack( ent, ucmd )?qtrue:overridAngles)) == qtrue )
+		if ( (overridAngles = (PM_AdjustAnglesForBackAttack( ent, userCmd )?qtrue:overridAngles)) == qtrue )
 		{
 			//pull back the view
 			G_CamPullBackForLegsAnim( ent );
@@ -3880,7 +3880,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	}
 	else if ( ent->client->ps.torsoAnim == BOTH_A6_SABERPROTECT )
 	{
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
@@ -3908,25 +3908,25 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			cg.overrides.thirdPersonRange = cg_thirdPersonRange.value+backDist;
 			cg.overrides.thirdPersonPitchOffset = cg_thirdPersonPitchOffset.value+(backDist/2.0f);
 		}
-		overridAngles = (PM_AdjustAnglesForSpinProtect( ent, ucmd )?qtrue:overridAngles);
+		overridAngles = (PM_AdjustAnglesForSpinProtect( ent, userCmd )?qtrue:overridAngles);
 	}
 	else if ( ent->client->ps.legsAnim == BOTH_A3_SPECIAL )
 	{//push forward
 		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
 		float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.torsoAnimTimer );
-		ucmd->upmove = ucmd->rightmove = 0;
-		ucmd->forwardmove = 0;
+		userCmd->upmove = userCmd->rightmove = 0;
+		userCmd->forwardmove = 0;
 		if ( elapsedTime >= 350 && elapsedTime < 1500 )
 		{//push forward
-			ucmd->forwardmove = 64;
+			userCmd->forwardmove = 64;
 			ent->client->ps.speed = 200.0f;
 		}
 		//FIXME: pull back camera?
 	}
 	else if ( ent->client->ps.legsAnim == BOTH_A2_SPECIAL )
 	{//push forward
-		ucmd->upmove = ucmd->rightmove = 0;
-		ucmd->forwardmove = 0;
+		userCmd->upmove = userCmd->rightmove = 0;
+		userCmd->forwardmove = 0;
 		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 200 ) )
 		{
 			int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
@@ -3934,14 +3934,14 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			if ( elapsedTime < 750
 				|| (elapsedTime >= 1650 && elapsedTime < 2400) )
 			{//push forward
-				ucmd->forwardmove = 64;
+				userCmd->forwardmove = 64;
 				ent->client->ps.speed = 200.0f;
 			}
 		}
 		//FIXME: pull back camera?
 	}//FIXME: fast special?
 	else if ( ent->client->ps.legsAnim == BOTH_A1_SPECIAL
-		&& (ucmd->forwardmove || ucmd->rightmove || (VectorCompare( ent->client->ps.moveDir, vec3_origin )&&ent->client->ps.speed>0)) )
+		&& (userCmd->forwardmove || userCmd->rightmove || (VectorCompare( ent->client->ps.moveDir, vec3_origin )&&ent->client->ps.speed>0)) )
 	{//moving during full-body fast special
 		ent->client->ps.legsAnimTimer = 0;//don't hold this legsAnim, allow them to run
 		//FIXME: just add this to the list of overridable special moves in PM_Footsteps?
@@ -3950,7 +3950,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{//moving during full-body fast special
 		int64_t animLengthUs = PM_AnimLength( ent->client->clientInfo.animFileIndex, (animNumber_t)ent->client->ps.torsoAnim );
 		float elapsedTime = DF3_UsToMsF( animLengthUs - ent->client->ps.torsoAnimTimer );
-		ucmd->upmove = ucmd->rightmove = ucmd->forwardmove = 0;
+		userCmd->upmove = userCmd->rightmove = userCmd->forwardmove = 0;
 		if ( elapsedTime > 600 && elapsedTime < 800
 			&& ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 		{//jump - FIXME: how do we stop double-jumps?
@@ -3965,24 +3965,24 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			    || PM_SuperBreakLoseAnim( ent->client->ps.torsoAnim ) )
 			 && ent->client->ps.torsoAnimTimer )
 	{//can't move or turn
-		ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+		userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
 			ent->client->ps.forceJumpCharge = 0;
 		}
-		overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
+		overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
 	}
 	else if ( BG_FullBodyTauntAnim( ent->client->ps.legsAnim )
 		&& BG_FullBodyTauntAnim( ent->client->ps.torsoAnim ) )
 	{
-		if ( (ucmd->buttons&BUTTON_ATTACK)
-			|| (ucmd->buttons&BUTTON_ALT_ATTACK)
-			|| (ucmd->buttons&BUTTON_USE_FORCE)
-			|| (ucmd->buttons&BUTTON_FORCEGRIP)
-			|| (ucmd->buttons&BUTTON_FORCE_LIGHTNING)
-			|| (ucmd->buttons&BUTTON_FORCE_DRAIN)
-			|| ucmd->upmove )
+		if ( (userCmd->buttons&BUTTON_ATTACK)
+			|| (userCmd->buttons&BUTTON_ALT_ATTACK)
+			|| (userCmd->buttons&BUTTON_USE_FORCE)
+			|| (userCmd->buttons&BUTTON_FORCEGRIP)
+			|| (userCmd->buttons&BUTTON_FORCE_LIGHTNING)
+			|| (userCmd->buttons&BUTTON_FORCE_DRAIN)
+			|| userCmd->upmove )
 		{//stop the anim
 			if ( ent->client->ps.legsAnim == BOTH_MEDITATE
 				&& ent->client->ps.torsoAnim == BOTH_MEDITATE )
@@ -4012,32 +4012,32 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 			}
 			if ( ent->client->ps.legsAnimTimer > 0 || ent->client->ps.torsoAnimTimer > 0 )
 			{
-				ucmd->rightmove = 0;
-				ucmd->upmove = 0;
-				ucmd->forwardmove = 0;
-				ucmd->buttons = 0;
+				userCmd->rightmove = 0;
+				userCmd->upmove = 0;
+				userCmd->forwardmove = 0;
+				userCmd->buttons = 0;
 				if ( ent->NPC )
 				{
 					VectorClear( ent->client->ps.moveDir );
 					ent->client->ps.forceJumpCharge = 0;
 				}
-				overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
+				overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
 			}
 		}
 	}
 	else if ( ent->client->ps.legsAnim == BOTH_MEDITATE_END
 		&& ent->client->ps.legsAnimTimer > 0 )
 	{
-        ucmd->rightmove = 0;
-		ucmd->upmove = 0;
-		ucmd->forwardmove = 0;
-		ucmd->buttons = 0;
+        userCmd->rightmove = 0;
+		userCmd->upmove = 0;
+		userCmd->forwardmove = 0;
+		userCmd->buttons = 0;
 		if ( ent->NPC )
 		{
 			VectorClear( ent->client->ps.moveDir );
 			ent->client->ps.forceJumpCharge = 0;
 		}
-		overridAngles = (PM_LockAngles( ent, ucmd )?qtrue:overridAngles);
+		overridAngles = (PM_LockAngles( ent, userCmd )?qtrue:overridAngles);
 	}
 	else if ( !ent->s.number )
 	{
@@ -4061,12 +4061,12 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		if ( ent->s.number >= MAX_CLIENTS || !player_locked )
 		{
 			//FIXME: NPCs should try to face us during this roll, so they roll around us...?
-			PM_CmdForRoll( &ent->client->ps, ucmd );
+			PM_CmdForRoll( &ent->client->ps, userCmd );
 			if ( ent->s.number >= MAX_CLIENTS )
 			{//make sure it doesn't roll me off a ledge
 				if ( !G_CheckRollSafety( ent, ent->client->ps.legsAnim, 24 ) )
 				{//crap!  I guess all we can do is stop...  UGH
-					ucmd->rightmove = ucmd->forwardmove = 0;
+					userCmd->rightmove = userCmd->forwardmove = 0;
 				}
 			}
 		}
@@ -4081,7 +4081,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{//can't keep moving in cartwheel
 		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 		{//still have time left in the anim
-			ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+			userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 			if ( ent->NPC )
 			{//invalid now
 				VectorClear( ent->client->ps.moveDir );
@@ -4092,14 +4092,14 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 				{
 				case BOTH_ARIAL_LEFT:
 				case BOTH_CARTWHEEL_LEFT:
-					ucmd->rightmove = -127;
+					userCmd->rightmove = -127;
 					break;
 				case BOTH_ARIAL_RIGHT:
 				case BOTH_CARTWHEEL_RIGHT:
-					ucmd->rightmove = 127;
+					userCmd->rightmove = 127;
 					break;
 				case BOTH_ARIAL_F1:
-					ucmd->forwardmove = 127;
+					userCmd->forwardmove = 127;
 					break;
 				default:
 					break;
@@ -4113,7 +4113,7 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	{
 		if ( ent->client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 		{//still have time left in the anim
-			ucmd->forwardmove = ucmd->rightmove = ucmd->upmove = 0;
+			userCmd->forwardmove = userCmd->rightmove = userCmd->upmove = 0;
 			if ( ent->NPC )
 			{//invalid now
 				VectorClear( ent->client->ps.moveDir );
@@ -4125,10 +4125,10 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 					switch ( ent->client->ps.legsAnim )
 					{
 						case BOTH_BUTTERFLY_LEFT:
-							ucmd->rightmove = -127;
+							userCmd->rightmove = -127;
 							break;
 						case BOTH_BUTTERFLY_RIGHT:
-							ucmd->rightmove = 127;
+							userCmd->rightmove = 127;
 							break;
 						default:
 							break;
@@ -4138,15 +4138,15 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 		}
 	}
 
-	overridAngles = (PM_AdjustAnglesForStabDown( ent, ucmd )?qtrue:overridAngles);
-	overridAngles = (PM_AdjustAngleForWallJump( ent, ucmd, qtrue )?qtrue:overridAngles);
-	overridAngles = (PM_AdjustAngleForWallRunUp( ent, ucmd, qtrue )?qtrue:overridAngles);
-	overridAngles = (PM_AdjustAngleForWallRun( ent, ucmd, qtrue )?qtrue:overridAngles);
+	overridAngles = (PM_AdjustAnglesForStabDown( ent, userCmd )?qtrue:overridAngles);
+	overridAngles = (PM_AdjustAngleForWallJump( ent, userCmd, qtrue )?qtrue:overridAngles);
+	overridAngles = (PM_AdjustAngleForWallRunUp( ent, userCmd, qtrue )?qtrue:overridAngles);
+	overridAngles = (PM_AdjustAngleForWallRun( ent, userCmd, qtrue )?qtrue:overridAngles);
 
 	return overridAngles;
 }
 
-void BG_AddPushVecToUcmd( gentity_t *self, usercmd_t *ucmd )
+void BG_AddPushVecToUcmd( gentity_t *self, usercmd_t *userCmd )
 {
 	vec3_t	forward, right, moveDir;
 	float	pushSpeed, fMove, rMove;
@@ -4162,8 +4162,8 @@ void BG_AddPushVecToUcmd( gentity_t *self, usercmd_t *ucmd )
 	}
 
 	AngleVectors(self->client->ps.viewangles, forward, right, nullptr);
-	VectorScale(forward, ucmd->forwardmove/127.0f * self->client->ps.speed, moveDir);
-	VectorMA(moveDir, ucmd->rightmove/127.0f * self->client->ps.speed, right, moveDir);
+	VectorScale(forward, userCmd->forwardmove/127.0f * self->client->ps.speed, moveDir);
+	VectorMA(moveDir, userCmd->rightmove/127.0f * self->client->ps.speed, right, moveDir);
 	//moveDir is now our intended move velocity
 
 	VectorAdd(moveDir, self->client->pushVec, moveDir);
@@ -4172,8 +4172,8 @@ void BG_AddPushVecToUcmd( gentity_t *self, usercmd_t *ucmd )
 
 	fMove = 127.0 * DotProduct(forward, moveDir);
 	rMove = 127.0 * DotProduct(right, moveDir);
-	ucmd->forwardmove = floor(fMove);//If in the same dir , will be positive
-	ucmd->rightmove = floor(rMove);//If in the same dir , will be positive
+	userCmd->forwardmove = floor(fMove);//If in the same dir , will be positive
+	userCmd->rightmove = floor(rMove);//If in the same dir , will be positive
 
 	if ( self->client->pushVecTime < level.time )
 	{
@@ -4303,7 +4303,7 @@ static int NPC_GetRunSpeed( gentity_t *ent )
 	return runSpeed;
 }
 
-void G_HeldByMonster( gentity_t *ent, usercmd_t **ucmd )
+void G_HeldByMonster( gentity_t *ent, usercmd_t **userCmd )
 {
 	if ( ent && ent->activator && ent->activator->inuse && ent->activator->health > 0 )
 	{
@@ -4329,10 +4329,10 @@ void G_HeldByMonster( gentity_t *ent, usercmd_t **ucmd )
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, ent->client->ps.origin );
 		gi.linkentity( ent );
 		//lock view angles
-		PM_AdjustAnglesForHeldByMonster( ent, monster, *ucmd );
+		PM_AdjustAnglesForHeldByMonster( ent, monster, *userCmd );
 		if ( monster->client && monster->client->NPC_class == CLASS_WAMPA )
 		{//can only hit attack button
-			(*ucmd)->buttons &= ~((*ucmd)->buttons&~BUTTON_ATTACK);
+			(*userCmd)->buttons &= ~((*userCmd)->buttons&~BUTTON_ATTACK);
 		}
 	}
 	else if (ent)
@@ -4344,9 +4344,9 @@ void G_HeldByMonster( gentity_t *ent, usercmd_t **ucmd )
 		}
 	}
 	// don't allow movement, weapon switching, and most kinds of button presses
-	(*ucmd)->forwardmove = 0;
-	(*ucmd)->rightmove = 0;
-	(*ucmd)->upmove = 0;
+	(*userCmd)->forwardmove = 0;
+	(*userCmd)->rightmove = 0;
+	(*userCmd)->upmove = 0;
 }
 
 // yes...   so stop skipping...
@@ -4377,7 +4377,7 @@ void G_StartCinematicSkip( void )
 	}
 }
 
-void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
+void G_CheckClientIdle( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( !ent || !ent->client || ent->health <= 0 )
 	{
@@ -4392,14 +4392,14 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 		return;
 	}
 	if ( !VectorCompare( vec3_origin, ent->client->ps.velocity )
-		|| ucmd->buttons || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove
+		|| userCmd->buttons || userCmd->forwardmove || userCmd->rightmove || userCmd->upmove
 		|| !PM_StandingAnim( ent->client->ps.legsAnim )
 		|| ent->enemy
 		|| ent->client->ps.legsAnimTimer
 		|| ent->client->ps.torsoAnimTimer )
 	{//FIXME: also check for turning?
 		if ( !VectorCompare( vec3_origin, ent->client->ps.velocity )
-			|| ucmd->buttons || ucmd->forwardmove || ucmd->rightmove || ucmd->upmove
+			|| userCmd->buttons || userCmd->forwardmove || userCmd->rightmove || userCmd->upmove
 			|| ent->enemy )
 		{
 			//if in an idle, break out
@@ -4462,13 +4462,13 @@ void G_CheckClientIdle( gentity_t *ent, usercmd_t *ucmd )
 	}
 }
 
-void G_CheckMovingLoopingSounds( gentity_t *ent, usercmd_t *ucmd )
+void G_CheckMovingLoopingSounds( gentity_t *ent, usercmd_t *userCmd )
 {
 	if ( ent->client )
 	{
 		if ( (ent->NPC&&!VectorCompare( vec3_origin, ent->client->ps.moveDir ))//moving using moveDir
-			|| ucmd->forwardmove || ucmd->rightmove//moving using ucmds
-			|| (ucmd->upmove&&FlyingCreature( ent ))//flier using ucmds to move
+			|| userCmd->forwardmove || userCmd->rightmove//moving using ucmds
+			|| (userCmd->upmove&&FlyingCreature( ent ))//flier using ucmds to move
 			|| (FlyingCreature( ent )&&!VectorCompare( vec3_origin, ent->client->ps.velocity )&&ent->health>0))//flier using velocity to move
 		{
 			switch( ent->client->NPC_class )
@@ -4512,9 +4512,9 @@ ClientAlterSpeed
 This function is called ONLY from ClientThinkReal, and is responsible for setting client ps.speed
 ==============
 */
-void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlayer, qboolean vehicleSetSpeed)
+void	ClientAlterSpeed(gentity_t *ent, usercmd_t *userCmd, qboolean	controlledByPlayer, qboolean vehicleSetSpeed)
 {
-	gclient_t	*client = ent->client;
+	gclient_t	*entClient = ent->client;
 	Vehicle_t *pVeh = nullptr;
 
 	if ( ent->client && ent->client->NPC_class == CLASS_VEHICLE )
@@ -4533,18 +4533,18 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 		//FIXME: swoop should keep turning (and moving forward?) for a little bit?
 		if ( ent->NPC->combatMove == qfalse )
 		{
-			if ( !(ucmd->buttons & BUTTON_USE) )
+			if ( !(userCmd->buttons & BUTTON_USE) )
 			{//Not leaning
-				qboolean Flying = (qboolean)(ucmd->upmove && ent->client->moveType == MT_FLYSWIM);
-				qboolean Climbing = (qboolean)(ucmd->upmove && ent->watertype&CONTENTS_LADDER );
+				qboolean Flying = (qboolean)(userCmd->upmove && ent->client->moveType == MT_FLYSWIM);
+				qboolean Climbing = (qboolean)(userCmd->upmove && ent->watertype&CONTENTS_LADDER );
 
-				client->ps.friction = 6;
+				entClient->ps.friction = 6;
 
-				if ( ucmd->forwardmove || ucmd->rightmove || Flying )
+				if ( userCmd->forwardmove || userCmd->rightmove || Flying )
 				{
 					//if ( ent->NPC->behaviorState != BS_FORMATION )
 					{//In - Formation NPCs set thier desiredSpeed themselves
-						if ( ucmd->buttons & BUTTON_WALKING )
+						if ( userCmd->buttons & BUTTON_WALKING )
 						{
 							ent->NPC->desiredSpeed = NPC_GetWalkSpeed( ent );//ent->NPC->stats.walkSpeed;
 						}
@@ -4585,38 +4585,38 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 
 				if ( ent->NPC->currentSpeed <= 24 && ent->NPC->desiredSpeed < ent->NPC->currentSpeed )
 				{//No-one walks this slow
-					client->ps.speed = ent->NPC->currentSpeed = 0;//Full stop
-					ucmd->forwardmove = 0;
-					ucmd->rightmove = 0;
+					entClient->ps.speed = ent->NPC->currentSpeed = 0;//Full stop
+					userCmd->forwardmove = 0;
+					userCmd->rightmove = 0;
 				}
 				else
 				{
 					if ( ent->NPC->currentSpeed <= ent->NPC->stats.walkSpeed )
 					{//Play the walkanim
-						ucmd->buttons |= BUTTON_WALKING;
+						userCmd->buttons |= BUTTON_WALKING;
 					}
 					else
 					{
-						ucmd->buttons &= ~BUTTON_WALKING;
+						userCmd->buttons &= ~BUTTON_WALKING;
 					}
 
 					if ( ent->NPC->currentSpeed > 0 )
 					{//We should be moving
 						if ( Climbing || Flying )
 						{
-							if ( !ucmd->upmove )
+							if ( !userCmd->upmove )
 							{//We need to force them to take a couple more steps until stopped
-								ucmd->upmove = ent->NPC->last_ucmd.upmove;//was last_upmove;
+								userCmd->upmove = ent->NPC->last_ucmd.upmove;//was last_upmove;
 							}
 						}
-						else if ( !ucmd->forwardmove && !ucmd->rightmove )
+						else if ( !userCmd->forwardmove && !userCmd->rightmove )
 						{//We need to force them to take a couple more steps until stopped
-							ucmd->forwardmove = ent->NPC->last_ucmd.forwardmove;//was last_forwardmove;
-							ucmd->rightmove = ent->NPC->last_ucmd.rightmove;//was last_rightmove;
+							userCmd->forwardmove = ent->NPC->last_ucmd.forwardmove;//was last_forwardmove;
+							userCmd->rightmove = ent->NPC->last_ucmd.rightmove;//was last_rightmove;
 						}
 					}
 
-					client->ps.speed = ent->NPC->currentSpeed;
+					entClient->ps.speed = ent->NPC->currentSpeed;
 					if ( player && player->client && player->client->ps.viewEntity == ent->s.number )
 					{
 					}
@@ -4625,7 +4625,7 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 						//Slow down on turns - don't orbit!!!
 						float turndelta = 0;
 						// if the NPC is locked into a Yaw, we want to check the lockedDesiredYaw...otherwise the NPC can't walk backwards, because it always thinks it trying to turn according to desiredYaw
-						if( client->renderInfo.renderFlags & RF_LOCKEDANGLE ) // yeah I know the RF_ flag is a pretty ugly hack...
+						if( entClient->renderInfo.renderFlags & RF_LOCKEDANGLE ) // yeah I know the RF_ flag is a pretty ugly hack...
 						{
 							turndelta = (180 - fabs( AngleDelta( ent->currentAngles[YAW], ent->NPC->lockedDesiredYaw ) ))/180;
 						}
@@ -4636,11 +4636,11 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 
 						if ( turndelta < 0.75f )
 						{
-							client->ps.speed = 0;
+							entClient->ps.speed = 0;
 						}
 						else if ( ent->NPC->distToGoal < 100 && turndelta < 1.0 )
 						{//Turn is greater than 45 degrees or closer than 100 to goal
-							client->ps.speed = floor(((float)(client->ps.speed))*turndelta);
+							entClient->ps.speed = floor(((float)(entClient->ps.speed))*turndelta);
 						}
 					}
 				}
@@ -4648,147 +4648,147 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *ucmd, qboolean	controlledByPlay
 		}
 		else
 		{
-			ent->NPC->desiredSpeed = ( ucmd->buttons & BUTTON_WALKING ) ? NPC_GetWalkSpeed( ent ) : NPC_GetRunSpeed( ent );
+			ent->NPC->desiredSpeed = ( userCmd->buttons & BUTTON_WALKING ) ? NPC_GetWalkSpeed( ent ) : NPC_GetRunSpeed( ent );
 
-			client->ps.speed = ent->NPC->desiredSpeed;
+			entClient->ps.speed = ent->NPC->desiredSpeed;
 		}
 	}
 	else
 	{//Client sets ucmds and such for speed alterations
 		{
-			client->ps.speed = g_speed->value;//default is 320
+			entClient->ps.speed = g_speed->value;//default is 320
 			/*if ( !ent->s.number && ent->painDebounceTime>level.time )
 			{
 				client->ps.speed *= 0.25f;
 			}
 			else */if (ent->client->ps.heldClient < ENTITYNUM_WORLD)
 			{
-				client->ps.speed *= 0.3f;
+				entClient->ps.speed *= 0.3f;
 			}
-			else if ( PM_SaberInAttack( ent->client->ps.saberMove ) && ucmd->forwardmove < 0 )
+			else if ( PM_SaberInAttack( ent->client->ps.saberMove ) && userCmd->forwardmove < 0 )
 			{//if running backwards while attacking, don't run as fast.
-				switch( client->ps.saberAnimLevel )
+				switch( entClient->ps.saberAnimLevel )
 				{
 				case SS_FAST:
-					client->ps.speed *= 0.75f;
+					entClient->ps.speed *= 0.75f;
 					break;
 				case SS_MEDIUM:
 				case SS_DUAL:
 				case SS_STAFF:
-					client->ps.speed *= 0.60f;
+					entClient->ps.speed *= 0.60f;
 					break;
 				case SS_STRONG:
-					client->ps.speed *= 0.45f;
+					entClient->ps.speed *= 0.45f;
 					break;
 				}
 				if ( g_saberMoveSpeed->value != 1.0f )
 				{
-					client->ps.speed *= g_saberMoveSpeed->value;
+					entClient->ps.speed *= g_saberMoveSpeed->value;
 				}
 			}
-			else if ( PM_LeapingSaberAnim( client->ps.legsAnim ) )
+			else if ( PM_LeapingSaberAnim( entClient->ps.legsAnim ) )
 			{//no mod on speed when leaping
 				//FIXME: maybe jump?
 			}
-			else if ( PM_SpinningSaberAnim( client->ps.legsAnim ) )
+			else if ( PM_SpinningSaberAnim( entClient->ps.legsAnim ) )
 			{
-				client->ps.speed *= 0.5f;
+				entClient->ps.speed *= 0.5f;
 				if ( g_saberMoveSpeed->value != 1.0f )
 				{
-					client->ps.speed *= g_saberMoveSpeed->value;
+					entClient->ps.speed *= g_saberMoveSpeed->value;
 				}
 			}
-			else if ( client->ps.weapon == WP_SABER && ( ucmd->buttons & BUTTON_ATTACK ) )
+			else if ( entClient->ps.weapon == WP_SABER && ( userCmd->buttons & BUTTON_ATTACK ) )
 			{//if attacking with saber while running, drop your speed
 				//FIXME: should be weaponTime?  Or in certain anims?
-				switch( client->ps.saberAnimLevel )
+				switch( entClient->ps.saberAnimLevel )
 				{
 				case SS_MEDIUM:
 				case SS_DUAL:
 				case SS_STAFF:
-					client->ps.speed *= 0.85f;
+					entClient->ps.speed *= 0.85f;
 					break;
 				case SS_STRONG:
-					client->ps.speed *= 0.70f;
+					entClient->ps.speed *= 0.70f;
 					break;
 				}
 				if ( g_saberMoveSpeed->value != 1.0f )
 				{
-					client->ps.speed *= g_saberMoveSpeed->value;
+					entClient->ps.speed *= g_saberMoveSpeed->value;
 				}
 			}
 		}
 		// FRC-11: Light Step (+12% speed) & Ataru Whirlwind (+15% saber combat stride).
-		const qboolean swingingSaber = ( client->ps.weapon == WP_SABER
-			&& ( PM_SaberInAttack( client->ps.saberMove ) || ( ucmd->buttons & BUTTON_ATTACK ) ) )
+		const qboolean swingingSaber = ( entClient->ps.weapon == WP_SABER
+			&& ( PM_SaberInAttack( entClient->ps.saberMove ) || ( userCmd->buttons & BUTTON_ATTACK ) ) )
 			? qtrue : qfalse;
-		client->ps.speed *= G_RpgSpeedScale( ent, swingingSaber );
+		entClient->ps.speed *= G_RpgSpeedScale( ent, swingingSaber );
 	}
-	if ( client->NPC_class == CLASS_ATST && client->ps.legsAnim == BOTH_RUN1START )
+	if ( entClient->NPC_class == CLASS_ATST && entClient->ps.legsAnim == BOTH_RUN1START )
 	{//HACK: when starting to move as atst, ramp up speed
 		//float animLength = PM_AnimLength( client->clientInfo.animFileIndex, (animNumber_t)client->ps.legsAnim);
 		//client->ps.speed *= ( animLength - client->ps.legsAnimTimer)/animLength;
-		if ( client->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
+		if ( entClient->ps.legsAnimTimer > DF3_MsToUs( 100 ) )
 		{
-			client->ps.speed = 0;
+			entClient->ps.speed = 0;
 		}
 	}
 
 	//Apply forced movement
-	if ( client->forced_forwardmove )
+	if ( entClient->forced_forwardmove )
 	{
-		ucmd->forwardmove = client->forced_forwardmove;
-		if ( !client->ps.speed )
+		userCmd->forwardmove = entClient->forced_forwardmove;
+		if ( !entClient->ps.speed )
 		{
 			if ( ent->NPC != nullptr )
 			{
-				client->ps.speed = ent->NPC->stats.runSpeed;
+				entClient->ps.speed = ent->NPC->stats.runSpeed;
 			}
 			else
 			{
-				client->ps.speed = g_speed->value;//default is 320
+				entClient->ps.speed = g_speed->value;//default is 320
 			}
 		}
 	}
 
-	if ( client->forced_rightmove )
+	if ( entClient->forced_rightmove )
 	{
-		ucmd->rightmove = client->forced_rightmove;
-		if ( !client->ps.speed )
+		userCmd->rightmove = entClient->forced_rightmove;
+		if ( !entClient->ps.speed )
 		{
 			if ( ent->NPC != nullptr  )
 			{
-				client->ps.speed = ent->NPC->stats.runSpeed;
+				entClient->ps.speed = ent->NPC->stats.runSpeed;
 			}
 			else
 			{
-				client->ps.speed = g_speed->value;//default is 320
+				entClient->ps.speed = g_speed->value;//default is 320
 			}
 		}
 	}
 
 	if ( !pVeh )
 	{
-		if ( ucmd->forwardmove < 0 && !(ucmd->buttons&BUTTON_WALKING) && client->ps.groundEntityNum != ENTITYNUM_NONE )
+		if ( userCmd->forwardmove < 0 && !(userCmd->buttons&BUTTON_WALKING) && entClient->ps.groundEntityNum != ENTITYNUM_NONE )
 		{//running backwards is slower than running forwards
-			client->ps.speed *= 0.75;
+			entClient->ps.speed *= 0.75;
 		}
 
-		if (client->ps.forceRageRecoveryTime > level.time )
+		if (entClient->ps.forceRageRecoveryTime > level.time )
 		{
-			client->ps.speed *= 0.75;
+			entClient->ps.speed *= 0.75;
 		}
 
-		if ( client->ps.weapon == WP_SABER )
+		if ( entClient->ps.weapon == WP_SABER )
 		{
-			if ( client->ps.saber[0].moveSpeedScale != 1.0f )
+			if ( entClient->ps.saber[0].moveSpeedScale != 1.0f )
 			{
-				client->ps.speed *= client->ps.saber[0].moveSpeedScale;
+				entClient->ps.speed *= entClient->ps.saber[0].moveSpeedScale;
 			}
-			if ( client->ps.dualSabers
-				&& client->ps.saber[1].moveSpeedScale != 1.0f )
+			if ( entClient->ps.dualSabers
+				&& entClient->ps.saber[1].moveSpeedScale != 1.0f )
 			{
-				client->ps.speed *= client->ps.saber[1].moveSpeedScale;
+				entClient->ps.speed *= entClient->ps.saber[1].moveSpeedScale;
 			}
 		}
 
@@ -4863,14 +4863,14 @@ usually be a couple times for each server frame on fast clients.
 extern int		G_FindLocalInterestPoint( gentity_t *self );
 extern float	G_CanJumpToEnemyVeh(Vehicle_t *pVeh, const usercmd_t *pUmcd );
 
-void ClientThink_real( gentity_t *ent, usercmd_t *ucmd )
+void ClientThink_real( gentity_t *ent, usercmd_t *userCmd )
 {
-	gclient_t	*client;
-	pmove_t		pm;
+	gclient_t	*entClient;
+	pmove_t		pmove;
 	vec3_t		oldOrigin;
 	int			oldEventSequence;
 	int64_t	usec;
-	qboolean	inSpinFlipAttack = PM_AdjustAnglesForSpinningFlip( ent, ucmd, qfalse );
+	qboolean	inSpinFlipAttack = PM_AdjustAnglesForSpinningFlip( ent, userCmd, qfalse );
 	qboolean	controlledByPlayer = qfalse;
 
 	Vehicle_t *pVeh = nullptr;
@@ -4884,7 +4884,7 @@ void ClientThink_real( gentity_t *ent, usercmd_t *ucmd )
 	if ( (ent->s.eFlags&EF_HELD_BY_RANCOR)
 		|| (ent->s.eFlags&EF_HELD_BY_WAMPA) )
 	{
-		G_HeldByMonster( ent, &ucmd );
+		G_HeldByMonster( ent, &userCmd );
 	}
 
 	if ( ent->s.number == 0 )
@@ -4894,7 +4894,7 @@ extern cvar_t	*g_skippingcin;
 		if ( ent->s.eFlags & EF_LOCKED_TO_WEAPON )
 		{
 			G_UpdateEmplacedWeaponData( ent );
-			RunEmplacedWeapon( ent, &ucmd );
+			RunEmplacedWeapon( ent, &userCmd );
 		}
 		if ( ent->client->ps.saberLockTime > level.time && ent->client->ps.saberLockEnemy != ENTITYNUM_NONE )
 		{
@@ -4910,7 +4910,7 @@ extern cvar_t	*g_skippingcin;
 				ent->enemy = nullptr;
 			}
 			//FIXME: make this a little prescient?
-			G_ChooseLookEnemy( ent, ucmd );
+			G_ChooseLookEnemy( ent, userCmd );
 			if ( ent->enemy )
 			{//target
 				newLookTarget = ent->enemy->s.number;
@@ -4998,11 +4998,11 @@ extern cvar_t	*g_skippingcin;
 		if ( cg.zoomMode == 2 )
 		{
 			// Any kind of movement when the player is NOT ducked when the disruptor gun is zoomed will cause us to auto-magically un-zoom
-			if ( ( (ucmd->forwardmove||ucmd->rightmove)
-				   && ucmd->upmove >= 0 //crouching-moving is ok
-				   && !(ucmd->buttons&BUTTON_USE)/*leaning is ok*/
+			if ( ( (userCmd->forwardmove||userCmd->rightmove)
+				   && userCmd->upmove >= 0 //crouching-moving is ok
+				   && !(userCmd->buttons&BUTTON_USE)/*leaning is ok*/
 				 )
-				 || ucmd->upmove > 0 //jumping not allowed
+				 || userCmd->upmove > 0 //jumping not allowed
 			   )
 			{
 				// already zooming, so must be wanting to turn it off
@@ -5023,20 +5023,20 @@ extern cvar_t	*g_skippingcin;
 		{//lock out player control
 			if ( !player_locked )
 			{
-				VectorClearM( ucmd->angles );
+				VectorClearM( userCmd->angles );
 			}
-			ucmd->forwardmove = 0;
-			ucmd->rightmove = 0;
-			ucmd->buttons = 0;
-			ucmd->upmove = 0;
-			PM_AdjustAnglesToGripper( ent, ucmd );
+			userCmd->forwardmove = 0;
+			userCmd->rightmove = 0;
+			userCmd->buttons = 0;
+			userCmd->upmove = 0;
+			PM_AdjustAnglesToGripper( ent, userCmd );
 		}
 		if ( ent->client->ps.leanofs )
 		{//no shooting while leaning
-			ucmd->buttons &= ~BUTTON_ATTACK;
+			userCmd->buttons &= ~BUTTON_ATTACK;
 			if ( ent->client->ps.weapon != WP_DISRUPTOR )
 			{//can still zoom around corners
-				ucmd->buttons &= ~BUTTON_ALT_ATTACK;
+				userCmd->buttons &= ~BUTTON_ALT_ATTACK;
 			}
 		}
 	}
@@ -5049,19 +5049,19 @@ extern cvar_t	*g_skippingcin;
 		if ( player && player->client && player->client->ps.viewEntity == ent->s.number )
 		{
 			controlledByPlayer = qtrue;
-			int sav_weapon = ucmd->weapon;
-			memcpy( ucmd, &player->client->usercmd, sizeof( usercmd_t ) );
-			ucmd->weapon = sav_weapon;
-			ent->client->usercmd = *ucmd;
+			int sav_weapon = userCmd->weapon;
+			memcpy( userCmd, &player->client->usercmd, sizeof( usercmd_t ) );
+			userCmd->weapon = sav_weapon;
+			ent->client->usercmd = *userCmd;
 		}
 
 		// Transfer over our driver's commands to us (the vehicle).
 		if ( ent->owner && ent->client && ent->client->NPC_class == CLASS_VEHICLE )
 		{
-			memcpy( ucmd, &ent->owner->client->usercmd, sizeof( usercmd_t ) );
-			ucmd->buttons &= ~BUTTON_USE;//Vehicles NEVER try to use ANYTHING!!!
+			memcpy( userCmd, &ent->owner->client->usercmd, sizeof( usercmd_t ) );
+			userCmd->buttons &= ~BUTTON_USE;//Vehicles NEVER try to use ANYTHING!!!
 			//ucmd->weapon = ent->client->ps.weapon;	// but keep our weapon.
-			ent->client->usercmd = *ucmd;
+			ent->client->usercmd = *userCmd;
 		}
 
 		G_NPCMunroMatchPlayerWeapon( ent );
@@ -5074,7 +5074,7 @@ extern cvar_t	*g_skippingcin;
 			|| pVeh->m_iBoarding!=0
 			|| pVeh->m_pVehicleInfo->type!=VH_ANIMAL) )
 	{
-		pVeh->m_pVehicleInfo->Update( pVeh, ucmd );
+		pVeh->m_pVehicleInfo->Update( pVeh, userCmd );
 		vehicleSetSpeed = qtrue;
 	}
 	else if ( ent->client )
@@ -5084,13 +5084,13 @@ extern cvar_t	*g_skippingcin;
 			ent->client->NPC_class == CLASS_R2D2 ||
 			ent->client->NPC_class == CLASS_R5D2 )
 		{//no jumping or strafing in these guys
-			ucmd->upmove = ucmd->rightmove = 0;
+			userCmd->upmove = userCmd->rightmove = 0;
 		}
 		else if ( ent->client->NPC_class == CLASS_ATST || ent->client->NPC_class == CLASS_RANCOR )
 		{//no jumping in atst
 			if (ent->client->ps.pm_type != PM_NOCLIP)
 			{
-				ucmd->upmove = 0;
+				userCmd->upmove = 0;
 			}
 			if ( ent->client->ps.groundEntityNum != ENTITYNUM_NONE )
 			{//ATST crushes anything underneath it
@@ -5205,46 +5205,46 @@ extern cvar_t	*g_skippingcin;
 							{
 								ent->client->ps.forceJumpCharge = 320;//FIXME: calc this intelligently?
 							}
-							else if ( !ucmd->upmove )
+							else if ( !userCmd->upmove )
 							{//if not ducking (which should cause a roll), then jump
-								ucmd->upmove = 127;
+								userCmd->upmove = 127;
 							}
-							if ( !ucmd->forwardmove && !ucmd->rightmove )
+							if ( !userCmd->forwardmove && !userCmd->rightmove )
 							{//  If not moving, don't want to jump straight up
 								//FIXME: trace for clear di?
 								if ( !Q_irand( 0, 3 ) )
 								{
-									ucmd->forwardmove = 127;
+									userCmd->forwardmove = 127;
 								}
 								else if ( !Q_irand( 0, 3 ) )
 								{
-									ucmd->forwardmove = -127;
+									userCmd->forwardmove = -127;
 								}
 								else if ( !Q_irand( 0, 1 ) )
 								{
-									ucmd->rightmove = 127;
+									userCmd->rightmove = 127;
 								}
 								else
 								{
-									ucmd->rightmove = -127;
+									userCmd->rightmove = -127;
 								}
 							}
-							if ( !ent->s.number && ucmd->upmove < 0 )
+							if ( !ent->s.number && userCmd->upmove < 0 )
 							{//player who should roll- force it
 								int	rollAnim = BOTH_ROLL_F;
-								if ( ucmd->forwardmove >= 0 )
+								if ( userCmd->forwardmove >= 0 )
 								{
 									rollAnim = BOTH_ROLL_F;
 								}
-								else if ( ucmd->forwardmove < 0 )
+								else if ( userCmd->forwardmove < 0 )
 								{
 									rollAnim = BOTH_ROLL_B;
 								}
-								else if ( ucmd->rightmove > 0 )
+								else if ( userCmd->rightmove > 0 )
 								{
 									rollAnim = BOTH_ROLL_R;
 								}
-								else if ( ucmd->rightmove < 0 )
+								else if ( userCmd->rightmove < 0 )
 								{
 									rollAnim = BOTH_ROLL_L;
 								}
@@ -5297,21 +5297,21 @@ extern cvar_t	*g_skippingcin;
 	}
 
 
-	client = ent->client;
+	entClient = ent->client;
 
-	client->pers.lastCommand = *ucmd;
+	entClient->pers.lastCommand = *userCmd;
 
 	// sanity check the command time to prevent speedup cheating
-	if ( ucmd->serverTime > level.time + DF3_MsToUs( 200 ) )
+	if ( userCmd->serverTime > level.time + DF3_MsToUs( 200 ) )
 	{
-		ucmd->serverTime = level.time + DF3_MsToUs( 200 );
+		userCmd->serverTime = level.time + DF3_MsToUs( 200 );
 	}
-	if ( ucmd->serverTime < level.time - DF3_MsToUs( 1000 ) )
+	if ( userCmd->serverTime < level.time - DF3_MsToUs( 1000 ) )
 	{
-		ucmd->serverTime = level.time - DF3_MsToUs( 1000 );
+		userCmd->serverTime = level.time - DF3_MsToUs( 1000 );
 	}
 
-	usec = ucmd->serverTime - client->ps.commandTime;
+	usec = userCmd->serverTime - entClient->ps.commandTime;
 	if ( usec < 1 )
 	{
 		usec = 1;
@@ -5321,17 +5321,17 @@ extern cvar_t	*g_skippingcin;
 		usec = DF3_MsToUs( 200 );
 	}
 
-	if ( client->noclip )
+	if ( entClient->noclip )
 	{
-		client->ps.pm_type = PM_NOCLIP;
+		entClient->ps.pm_type = PM_NOCLIP;
 	}
-	else if ( client->ps.stats[STAT_HEALTH] <= 0 )
+	else if ( entClient->ps.stats[STAT_HEALTH] <= 0 )
 	{
-		client->ps.pm_type = PM_DEAD;
+		entClient->ps.pm_type = PM_DEAD;
 	}
 	else
 	{
-		client->ps.pm_type = PM_NORMAL;
+		entClient->ps.pm_type = PM_NORMAL;
 	}
 
 	//FIXME: if global gravity changes this should update everyone's personal gravity...
@@ -5339,11 +5339,11 @@ extern cvar_t	*g_skippingcin;
 	{
 		if (ent->client->inSpaceIndex)
 		{ //in space, so no gravity...
-			client->ps.gravity = 0.0f;
+			entClient->ps.gravity = 0.0f;
 		}
 		else
 		{
-			client->ps.gravity = g_gravity->value * G_RpgGravityScale( ent );
+			entClient->ps.gravity = g_gravity->value * G_RpgGravityScale( ent );
 		}
 	}
 
@@ -5354,26 +5354,26 @@ extern cvar_t	*g_skippingcin;
 
 	if ( !Game_NavUsesNewNavSystem() || ent->s.number == 0 )
 	{
-		ClientAlterSpeed( ent, ucmd, controlledByPlayer, vehicleSetSpeed );
+		ClientAlterSpeed( ent, userCmd, controlledByPlayer, vehicleSetSpeed );
 	}
 
 
 	//FIXME: need to do this before check to avoid walls and cliffs (or just cliffs?)
-	BG_AddPushVecToUcmd( ent, ucmd );
+	BG_AddPushVecToUcmd( ent, userCmd );
 
-	G_CheckClampUcmd( ent, ucmd );
+	G_CheckClampUcmd( ent, userCmd );
 
-	WP_ForcePowersUpdate( ent, ucmd );
+	WP_ForcePowersUpdate( ent, userCmd );
 
 	//if we have the saber in hand, check for starting a block to reflect shots
 	if ( ent->s.number < MAX_CLIENTS//player
 		|| ( ent->NPC && G_JediInNormalAI( ent ) ) )//NPC jedi not in a special AI mode
 	{
-		WP_SaberStartMissileBlockCheck( ent, ucmd  );
+		WP_SaberStartMissileBlockCheck( ent, userCmd  );
 	}
 
 	// Update the position of the saber, and check to see if we're throwing it
-	if ( client->ps.saberEntityNum != ENTITYNUM_NONE )
+	if ( entClient->ps.saberEntityNum != ENTITYNUM_NONE )
 	{
 		int updates = 1;
 		if ( ent->NPC )
@@ -5382,7 +5382,7 @@ extern cvar_t	*g_skippingcin;
 		}
 		for ( int update = 0; update < updates; update++ )
 		{
-			WP_SaberUpdate( ent, ucmd );
+			WP_SaberUpdate( ent, userCmd );
 		}
 	}
 
@@ -5445,38 +5445,38 @@ extern cvar_t	*g_skippingcin;
 		}
 	}
 	//play/stop any looping sounds tied to controlled movement
-	G_CheckMovingLoopingSounds( ent, ucmd );
+	G_CheckMovingLoopingSounds( ent, userCmd );
 
 	//remember your last angles
 	VectorCopy ( ent->client->ps.viewangles, ent->lastAngles );
 	// set up for pmove
-	oldEventSequence = client->ps.eventSequence;
+	oldEventSequence = entClient->ps.eventSequence;
 
-	memset( &pm, 0, sizeof(pm) );
+	memset( &pmove, 0, sizeof(pmove) );
 
-	pm.gent = ent;
-	pm.ps = &client->ps;
-	pm.cmd = *ucmd;
+	pmove.gent = ent;
+	pmove.ps = &entClient->ps;
+	pmove.cmd = *userCmd;
 //	pm.tracemask = MASK_PLAYERSOLID;	// used differently for navgen
-	pm.tracemask = ent->clipmask;
-	pm.trace = gi.trace;
-	pm.pointcontents = gi.pointcontents;
-	pm.debugLevel = g_debugMove->integer;
-	pm.noFootsteps = qfalse;//( g_dmflags->integer & DF_NO_FOOTSTEPS ) > 0;
-	G_ConfigurePmoveFixed( &pm );
+	pmove.tracemask = ent->clipmask;
+	pmove.trace = gi.trace;
+	pmove.pointcontents = gi.pointcontents;
+	pmove.debugLevel = g_debugMove->integer;
+	pmove.noFootsteps = qfalse;//( g_dmflags->integer & DF_NO_FOOTSTEPS ) > 0;
+	G_ConfigurePmoveFixed( &pmove );
 
 	if ( ent->client && ent->NPC )
 	{
-		pm.cmd.weapon = ent->client->ps.weapon;
+		pmove.cmd.weapon = ent->client->ps.weapon;
 	}
 
-	VectorCopy( client->ps.origin, oldOrigin );
+	VectorCopy( entClient->ps.origin, oldOrigin );
 
 	// perform a pmove
-	Pmove( &pm );
-	pm.gent = nullptr;
+	Pmove( &pmove );
+	pmove.gent = nullptr;
 
-	ProcessGenericCmd(ent, pm.cmd.generic_cmd);
+	ProcessGenericCmd(ent, pmove.cmd.generic_cmd);
 
 	// save results of pmove
 	if ( ent->client->ps.eventSequence != oldEventSequence )
@@ -5511,11 +5511,11 @@ extern cvar_t	*g_skippingcin;
 //		gi.Printf("%d\n", ucmd->angles[2]);
 //	}
 
-	VectorCopy( pm.mins, ent->mins );
-	VectorCopy( pm.maxs, ent->maxs );
+	VectorCopy( pmove.mins, ent->mins );
+	VectorCopy( pmove.maxs, ent->maxs );
 
-	ent->waterlevel = pm.waterlevel;
-	ent->watertype = pm.watertype;
+	ent->waterlevel = pmove.waterlevel;
+	ent->watertype = pmove.watertype;
 
 	// Auto-deactivate equipped lightsaber on submerging in water (waterlevel >= 2)
 	// and auto-reactivate it upon returning to shore / shallow water.
@@ -5533,49 +5533,49 @@ extern cvar_t	*g_skippingcin;
 		s_saberWaterLastTime = level.time;
 
 		const bool worksUnderwater =
-			( ( client->ps.saber[0].saberFlags & SFL_ON_IN_WATER ) != 0 )
-			&& ( !client->ps.dualSabers || ( client->ps.saber[1].saberFlags & SFL_ON_IN_WATER ) != 0 );
+			( ( entClient->ps.saber[0].saberFlags & SFL_ON_IN_WATER ) != 0 )
+			&& ( !entClient->ps.dualSabers || ( entClient->ps.saber[1].saberFlags & SFL_ON_IN_WATER ) != 0 );
 
 		df3::SaberWaterInput swIn;
-		swIn.holdingSaber = ( client->ps.weapon == WP_SABER && !client->ps.saberInFlight );
-		swIn.alive = ( client->ps.stats[STAT_HEALTH] > 0 );
+		swIn.holdingSaber = ( entClient->ps.weapon == WP_SABER && !entClient->ps.saberInFlight );
+		swIn.alive = ( entClient->ps.stats[STAT_HEALTH] > 0 );
 		swIn.submergedInWater = df3::SaberBlockedByWater(
 			ent->waterlevel, ent->watertype, CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA, worksUnderwater );
 		swIn.worksUnderwater = worksUnderwater;
-		swIn.saberActive = ( client->ps.SaberActive() != qfalse );
-		swIn.allowAutoReignite = ( !in_camera && !( client->ps.eFlags & EF_LOCKED_TO_WEAPON ) && !G_IsRidingVehicle( ent ) );
+		swIn.saberActive = ( entClient->ps.SaberActive() != qfalse );
+		swIn.allowAutoReignite = ( !in_camera && !( entClient->ps.eFlags & EF_LOCKED_TO_WEAPON ) && !G_IsRidingVehicle( ent ) );
 
 		const df3::SaberWaterAction swAct = df3::EvalSaberWaterTransition( s_saberWaterState[ent->s.number], swIn );
 		if ( swAct == df3::SaberWaterAction::Deactivate )
 		{
-			if ( client->ps.saber[1].Active() && client->ps.saber[1].soundOff )
+			if ( entClient->ps.saber[1].Active() && entClient->ps.saber[1].soundOff )
 			{
-				G_Sound( ent, client->ps.saber[1].soundOff );
+				G_Sound( ent, entClient->ps.saber[1].soundOff );
 			}
-			else if ( client->ps.saber[0].Active() && client->ps.saber[0].soundOff )
+			else if ( entClient->ps.saber[0].Active() && entClient->ps.saber[0].soundOff )
 			{
-				G_Sound( ent, client->ps.saber[0].soundOff );
+				G_Sound( ent, entClient->ps.saber[0].soundOff );
 			}
-			client->ps.SaberDeactivate();
+			entClient->ps.SaberDeactivate();
 		}
 		else if ( swAct == df3::SaberWaterAction::Activate )
 		{
-			client->ps.SaberActivate();
+			entClient->ps.SaberActivate();
 		}
 	}
 
-	VectorCopyM( ucmd->angles, client->pers.cmd_angles );
+	VectorCopyM( userCmd->angles, entClient->pers.cmd_angles );
 
 	// execute client events
 	ClientEvents( ent, oldEventSequence );
 
-	if ( pm.useEvent )
+	if ( pmove.useEvent )
 	{
 		//TODO: Use
 		TryUse( ent );
 	}
 
-	BG_ThirdPersonOrbit_FinishThink( ent, ucmd );
+	BG_ThirdPersonOrbit_FinishThink( ent, userCmd );
 
 	// link entity now, after any personal teleporters have been used
 	gi.linkentity( ent );
@@ -5586,18 +5586,18 @@ extern cvar_t	*g_skippingcin;
 	}
 
 	// touch other objects
-	ClientImpacts( ent, &pm );
+	ClientImpacts( ent, &pmove );
 
 	// swap and latch button actions
-	client->oldbuttons = client->buttons;
-	client->buttons = ucmd->buttons;
-	client->latched_buttons |= client->buttons & ~client->oldbuttons;
+	entClient->oldbuttons = entClient->buttons;
+	entClient->buttons = userCmd->buttons;
+	entClient->latched_buttons |= entClient->buttons & ~entClient->oldbuttons;
 
 	// check for respawning
-	if ( client->ps.stats[STAT_HEALTH] <= 0 )
+	if ( entClient->ps.stats[STAT_HEALTH] <= 0 )
 	{
 		// wait for the attack button to be pressed
-		if ( ent->NPC == nullptr && level.time > client->respawnTime )
+		if ( ent->NPC == nullptr && level.time > entClient->respawnTime )
 		{
 			// don't allow respawn if they are still flying through the
 			// air, unless 10 extra seconds have passed, meaning something
@@ -5613,7 +5613,7 @@ extern cvar_t	*g_skippingcin;
 			*/
 
 			// pressing attack or use is the normal respawn method
-			if ( ucmd->buttons & ( BUTTON_ATTACK ) )
+			if ( userCmd->buttons & ( BUTTON_ATTACK ) )
 			{
 				respawn( ent );
 			}
@@ -5651,7 +5651,7 @@ extern cvar_t	*g_skippingcin;
 
 	ClientEndPowerUps( ent );
 	//try some idle anims on ent if getting no input and not moving for some time
-	G_CheckClientIdle( ent, ucmd );
+	G_CheckClientIdle( ent, userCmd );
 }
 
 /*
@@ -5663,7 +5663,7 @@ A new command has arrived from the client
 */
 extern void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  );
 extern qboolean PM_GentCantJump( gentity_t *gent );
-void ClientThink( int clientNum, usercmd_t *ucmd ) {
+void ClientThink( int clientNum, usercmd_t *userCmd ) {
 	gentity_t *ent;
 	qboolean restore_ucmd = qfalse;
 	usercmd_t sav_ucmd = {0};
@@ -5685,10 +5685,10 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 					G_ClearViewEntity( ent );
 					freed = qtrue;
 				}
-				else if ( ucmd->upmove > 0 )
+				else if ( userCmd->upmove > 0 )
 				{//jumping gets you out of it FIXME: check some other button instead... like ESCAPE... so you could even have total control over an NPC?
 					G_ClearViewEntity( ent );
-					ucmd->upmove = 0;//ucmd->buttons = 0;
+					userCmd->upmove = 0;//ucmd->buttons = 0;
 					//stop player from doing anything for a half second after
 					ent->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 					freed = qtrue;
@@ -5698,10 +5698,10 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 				&& PM_GentCantJump( controlled ) //that cannot jump
 				&& controlled->client->moveType != MT_FLYSWIM ) //and does not use upmove to fly
 			{//these types use jump to get out
-				if ( ucmd->upmove > 0 )
+				if ( userCmd->upmove > 0 )
 				{//jumping gets you out of it FIXME: check some other button instead... like ESCAPE... so you could even have total control over an NPC?
 					G_ClearViewEntity( ent );
-					ucmd->upmove = 0;//ucmd->buttons = 0;
+					userCmd->upmove = 0;//ucmd->buttons = 0;
 					//stop player from doing anything for a half second after
 					ent->aimDebounceTime = level.time + DF3_MsToUs( 500 );
 					freed = qtrue;
@@ -5711,12 +5711,12 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 			if ( !freed )
 			{//still controlling, save off my ucmd and clear it for my actual run through pmove
 				restore_ucmd = qtrue;
-				memcpy( &sav_ucmd, ucmd, sizeof( usercmd_t ) );
-				memset( ucmd, 0, sizeof( usercmd_t ) );
+				memcpy( &sav_ucmd, userCmd, sizeof( usercmd_t ) );
+				memset( userCmd, 0, sizeof( usercmd_t ) );
 				//to keep pointing in same dir, need to set ucmd->angles
-				ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-				ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
-				ucmd->angles[ROLL] = 0;
+				userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+				userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+				userCmd->angles[ROLL] = 0;
 				if ( controlled->NPC )
 				{
 					VectorClear( controlled->client->ps.moveDir );
@@ -5725,24 +5725,24 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 			}
 			else
 			{
-				ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
-				ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
-				ucmd->angles[ROLL] = 0;
+				userCmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
+				userCmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
+				userCmd->angles[ROLL] = 0;
 			}
 		}
 		else if ( ent->client->NPC_class == CLASS_ATST )
 		{
-			if ( ucmd->upmove > 0 )
+			if ( userCmd->upmove > 0 )
 			{//get out of ATST
 				GEntity_UseFunc( ent->activator, ent, ent );
-				ucmd->upmove = 0;//ucmd->buttons = 0;
+				userCmd->upmove = 0;//ucmd->buttons = 0;
 			}
 		}
 
 
-		BG_ThirdPersonOrbit_PreAction( ent, ucmd );
+		BG_ThirdPersonOrbit_PreAction( ent, userCmd );
 
-		PM_CheckForceUseButton( ent, ucmd );
+		PM_CheckForceUseButton( ent, userCmd );
 	}
 
 	Vehicle_t *pVeh = nullptr;
@@ -5751,23 +5751,23 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 	// NOTE: Maybe this should be extracted into a RiderUpdate() within the vehicle.
 	if ( ( pVeh = G_IsRidingVehicle( ent ) ) != nullptr  )
 	{
-		BG_ThirdPersonOrbit_UpdateVehicleInput( ent, pVeh, ucmd );
+		BG_ThirdPersonOrbit_UpdateVehicleInput( ent, pVeh, userCmd );
 		// If we're still in the vehicle...
-		if ( pVeh->m_pVehicleInfo->UpdateRider( pVeh, ent, ucmd ) )
+		if ( pVeh->m_pVehicleInfo->UpdateRider( pVeh, ent, userCmd ) )
 		{
 			restore_ucmd = qtrue;
-			memcpy( &sav_ucmd, ucmd, sizeof( usercmd_t ) );
-			memset( ucmd, 0, sizeof( usercmd_t ) );
+			memcpy( &sav_ucmd, userCmd, sizeof( usercmd_t ) );
+			memset( userCmd, 0, sizeof( usercmd_t ) );
 			//to keep pointing in same dir, need to set ucmd->angles
 			//ucmd->angles[PITCH] = ANGLE2SHORT( ent->client->ps.viewangles[PITCH] ) - ent->client->ps.delta_angles[PITCH];
 			//ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 			//ucmd->angles[ROLL] = 0;
-			ucmd->angles[PITCH] = sav_ucmd.angles[PITCH];
-			ucmd->angles[YAW] = sav_ucmd.angles[YAW];
-			ucmd->angles[ROLL] = sav_ucmd.angles[ROLL];
+			userCmd->angles[PITCH] = sav_ucmd.angles[PITCH];
+			userCmd->angles[YAW] = sav_ucmd.angles[YAW];
+			userCmd->angles[ROLL] = sav_ucmd.angles[ROLL];
 			//if ( sav_ucmd.weapon != ent->client->ps.weapon && PM_WeaponOkOnVehicle( sav_ucmd.weapon ) )
 			{//trying to change weapons to a valid weapon for this vehicle, to preserve this weapon change command
-				ucmd->weapon = sav_ucmd.weapon;
+				userCmd->weapon = sav_ucmd.weapon;
 			}
 			//else
 			{//keep our current weapon
@@ -5775,18 +5775,18 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 			//	if ( ent->client->ps.weapon != WP_NONE )
 				{//not changing weapons and we are using one of our weapons, not using vehicle weapon
 					//so we actually want to do our fire weapon on us, not the vehicle
-					ucmd->buttons = (sav_ucmd.buttons&(BUTTON_ATTACK|BUTTON_ALT_ATTACK));
+					userCmd->buttons = (sav_ucmd.buttons&(BUTTON_ATTACK|BUTTON_ALT_ATTACK));
 			//		sav_ucmd.buttons &= ~ucmd->buttons;
 				}
 			}
 		}
 	}
 
-	ent->client->usercmd = *ucmd;
+	ent->client->usercmd = *userCmd;
 
 //	if ( !g_syncronousClients->integer )
 	{
-		ClientThink_real( ent, ucmd );
+		ClientThink_real( ent, userCmd );
 	}
 
 	// If a vehicle, make sure to attach our driver and passengers here (after we pmove, which is done in Think_Real))

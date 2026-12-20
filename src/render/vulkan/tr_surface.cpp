@@ -412,33 +412,6 @@ static void RB_SurfaceBeam(void)
 }
 
 //------------------
-// DoSprite
-//------------------
-static void DoSprite( vec3_t origin, float radius, float rotation )
-{
-	float	s, c;
-	float	ang;
-	vec3_t	left, up;
-
-	ang = M_PI * rotation / 180.0f;
-	s = sin( ang );
-	c = cos( ang );
-
-	VectorScale( backEnd.viewParms.ori.axis[1], c * radius, left );
-	VectorMA( left, -s * radius, backEnd.viewParms.ori.axis[2], left );
-
-	VectorScale( backEnd.viewParms.ori.axis[2], c * radius, up );
-	VectorMA( up, s * radius, backEnd.viewParms.ori.axis[1], up );
-
-	if ( backEnd.viewParms.portalView == PV_MIRROR)
-	{
-		VectorSubtract( vec3_origin, left, left );
-	}
-
-	RB_AddQuadStamp( origin, left, up, backEnd.currentEntity->e.shaderRGBA );
-}
-
-//------------------
 // RB_SurfaceSaber (MIG-19 + FX-14)
 // Procedural HDR capsule lightsaber blade (white-hot core + saturated plasma
 // sheath + HDR bloom halo + hilt ignition flare) using one deterministic flicker

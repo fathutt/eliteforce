@@ -909,27 +909,27 @@ qboolean WP_ForceThrowable( gentity_t *ent, gentity_t *forwardEnt, gentity_t *se
 	return qtrue;
 }
 
-static qboolean ShouldPlayerResistForceThrow( gentity_t *player, gentity_t *attacker, qboolean pull )
+static qboolean ShouldPlayerResistForceThrow( gentity_t *playerEnt, gentity_t *attacker, qboolean pull )
 {
-	if ( player->health <= 0 )
+	if ( playerEnt->health <= 0 )
 	{
 		return qfalse;
 	}
 
-	if ( !player->client )
+	if ( !playerEnt->client )
 	{
 		return qfalse;
 	}
 
-	if ( player->client->ps.forceRageRecoveryTime >= level.time )
+	if ( playerEnt->client->ps.forceRageRecoveryTime >= level.time )
 	{
 		return qfalse;
 	}
 
 	//wasn't trying to grip/drain anyone
-	if ( player->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD ||
-			player->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_START ||
-			player->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_HOLD )
+	if ( playerEnt->client->ps.torsoAnim == BOTH_FORCEGRIP_HOLD ||
+			playerEnt->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_START ||
+			playerEnt->client->ps.torsoAnim == BOTH_FORCE_DRAIN_GRAB_HOLD )
 	{
 		return qfalse;
 	}
@@ -941,44 +941,44 @@ static qboolean ShouldPlayerResistForceThrow( gentity_t *player, gentity_t *atta
 	}
 
 	//on the ground
-	if ( player->client->ps.groundEntityNum == ENTITYNUM_NONE )
+	if ( playerEnt->client->ps.groundEntityNum == ENTITYNUM_NONE )
 	{
 		return qfalse;
 	}
 
 	//not knocked down already
-	if ( PM_InKnockDown( &player->client->ps ) )
+	if ( PM_InKnockDown( &playerEnt->client->ps ) )
 	{
 		return qfalse;
 	}
 
 	//not involved in a saberLock
-	if ( player->client->ps.saberLockTime >= level.time )
+	if ( playerEnt->client->ps.saberLockTime >= level.time )
 	{
 		return qfalse;
 	}
 
 	//not attacking or otherwise busy
-	if ( player->client->ps.weaponTime >= level.time )
+	if ( playerEnt->client->ps.weaponTime >= level.time )
 	{
 		return qfalse;
 	}
 
 	//using saber or fists
-	if ( player->client->ps.weapon != WP_SABER && player->client->ps.weapon != WP_MELEE )
+	if ( playerEnt->client->ps.weapon != WP_SABER && playerEnt->client->ps.weapon != WP_MELEE )
 	{
 		return qfalse;
 	}
 
 	forcePowers_t forcePower = (pull ? FP_PULL : FP_PUSH);
 	int attackingForceLevel = attacker->client->ps.forcePowerLevel[forcePower];
-	int defendingForceLevel = player->client->ps.forcePowerLevel[forcePower];
+	int defendingForceLevel = playerEnt->client->ps.forcePowerLevel[forcePower];
 
-	if ( player->client->ps.powerups[PW_FORCE_PUSH] > level.time ||
+	if ( playerEnt->client->ps.powerups[PW_FORCE_PUSH] > level.time ||
 		Q_irand( 0, Q_max(0, defendingForceLevel - attackingForceLevel)*2 + 1 ) > 0 )
 	{
 		// player was pushing, or player's force push/pull is high enough to try to stop me
-		if ( InFront( attacker->currentOrigin, player->client->renderInfo.eyePoint, player->client->ps.viewangles, 0.3f ) )
+		if ( InFront( attacker->currentOrigin, playerEnt->client->renderInfo.eyePoint, playerEnt->client->ps.viewangles, 0.3f ) )
 		{
 			//I'm in front of player
 			return qtrue;
@@ -1694,26 +1694,26 @@ void ForceThrow( gentity_t *self, qboolean pull, qboolean fake )
 				}
 				else if ( push_list[x]->svFlags & SVF_GLASS_BRUSH )
 				{//break the glass
-					trace_t tr;
+					trace_t glassTr;
 					vec3_t	pushDir;
 					float	damage = 800;
 
 					AngleVectors( self->client->ps.viewangles, forward, nullptr, nullptr );
 					VectorNormalize( forward );
 					VectorMA( self->client->renderInfo.eyePoint, radius, forward, end );
-					gi.trace( &tr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
-					if ( tr.entityNum != push_list[x]->s.number || tr.fraction == 1.0 || tr.allsolid || tr.startsolid )
+					gi.trace( &glassTr, self->client->renderInfo.eyePoint, vec3_origin, vec3_origin, end, self->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
+					if ( glassTr.entityNum != push_list[x]->s.number || glassTr.fraction == 1.0 || glassTr.allsolid || glassTr.startsolid )
 					{//must be pointing right at it
 						continue;
 					}
 
 					if ( pull )
 					{
-						VectorSubtract( self->client->renderInfo.eyePoint, tr.endpos, pushDir );
+						VectorSubtract( self->client->renderInfo.eyePoint, glassTr.endpos, pushDir );
 					}
 					else
 					{
-						VectorSubtract( tr.endpos, self->client->renderInfo.eyePoint, pushDir );
+						VectorSubtract( glassTr.endpos, self->client->renderInfo.eyePoint, pushDir );
 					}
 					/*
 					VectorSubtract( push_list[x]->absmax, push_list[x]->absmin, size );
@@ -4355,7 +4355,7 @@ void ForceRage( gentity_t *self )
 	}
 }
 
-void ForceJumpCharge( gentity_t *self, usercmd_t *ucmd )
+void ForceJumpCharge( gentity_t *self, usercmd_t *userCmd )
 {
 	float forceJumpChargeInterval = forceJumpStrength[0] / (FORCE_JUMP_CHARGE_TIME/DF3_UsToMsF( FRAMETIME ));
 
@@ -4390,16 +4390,16 @@ void ForceJumpCharge( gentity_t *self, usercmd_t *ucmd )
 	//FIXME: a simple tap should always do at least a normal height's jump?
 }
 
-int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd )
+int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *userCmd )
 {
 	float pushFwd = 0, pushRt = 0;
 	vec3_t	view, forward, right;
 	VectorCopy( self->client->ps.viewangles, view );
 	view[0] = 0;
 	AngleVectors( view, forward, right, nullptr );
-	if ( ucmd->forwardmove && ucmd->rightmove )
+	if ( userCmd->forwardmove && userCmd->rightmove )
 	{
-		if ( ucmd->forwardmove > 0 )
+		if ( userCmd->forwardmove > 0 )
 		{
 			pushFwd = 50;
 		}
@@ -4407,7 +4407,7 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 		{
 			pushFwd = -50;
 		}
-		if ( ucmd->rightmove > 0 )
+		if ( userCmd->rightmove > 0 )
 		{
 			pushRt = 50;
 		}
@@ -4416,21 +4416,21 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 			pushRt = -50;
 		}
 	}
-	else if ( ucmd->forwardmove || ucmd->rightmove )
+	else if ( userCmd->forwardmove || userCmd->rightmove )
 	{
-		if ( ucmd->forwardmove > 0 )
+		if ( userCmd->forwardmove > 0 )
 		{
 			pushFwd = 100;
 		}
-		else if ( ucmd->forwardmove < 0 )
+		else if ( userCmd->forwardmove < 0 )
 		{
 			pushFwd = -100;
 		}
-		else if ( ucmd->rightmove > 0 )
+		else if ( userCmd->rightmove > 0 )
 		{
 			pushRt = 100;
 		}
-		else if ( ucmd->rightmove < 0 )
+		else if ( userCmd->rightmove < 0 )
 		{
 			pushRt = -100;
 		}
@@ -4460,7 +4460,7 @@ int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_t *ucmd
 	}
 }
 
-void ForceJump( gentity_t *self, usercmd_t *ucmd )
+void ForceJump( gentity_t *self, usercmd_t *userCmd )
 {
 	if ( self->client->ps.forcePowerDuration[FP_LEVITATION] > level.time )
 	{
@@ -4513,7 +4513,7 @@ void ForceJump( gentity_t *self, usercmd_t *ucmd )
 	int anim;
 	vec3_t	jumpVel;
 
-	switch( WP_GetVelocityForForceJump( self, jumpVel, ucmd ) )
+	switch( WP_GetVelocityForForceJump( self, jumpVel, userCmd ) )
 	{
 	case FJ_FORWARD:
 		if ( ((self->client->NPC_class == CLASS_BOBAFETT||self->client->NPC_class == CLASS_ROCKETTROOPER) && self->client->ps.forceJumpCharge > 300 )
@@ -6218,7 +6218,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 	}
 }
 
-void WP_CheckForcedPowers( gentity_t *self, usercmd_t *ucmd )
+void WP_CheckForcedPowers( gentity_t *self, usercmd_t *userCmd )
 {
 	for ( int forcePower = FP_FIRST; forcePower < NUM_FORCE_POWERS; forcePower++ )
 	{
@@ -6256,18 +6256,18 @@ void WP_CheckForcedPowers( gentity_t *self, usercmd_t *ucmd )
 				self->client->ps.forcePowersForced &= ~(1<<forcePower);
 				break;
 			case FP_GRIP:
-				ucmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCE_DRAIN|BUTTON_FORCE_LIGHTNING);
-				ucmd->buttons |= BUTTON_FORCEGRIP;
+				userCmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCE_DRAIN|BUTTON_FORCE_LIGHTNING);
+				userCmd->buttons |= BUTTON_FORCEGRIP;
 				//holds until cleared
 				break;
 			case FP_LIGHTNING:
-				ucmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCEGRIP|BUTTON_FORCE_DRAIN);
-				ucmd->buttons |= BUTTON_FORCE_LIGHTNING;
+				userCmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCEGRIP|BUTTON_FORCE_DRAIN);
+				userCmd->buttons |= BUTTON_FORCE_LIGHTNING;
 				//holds until cleared
 				break;
 			case FP_SABERTHROW:
-				ucmd->buttons &= ~(BUTTON_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCEGRIP|BUTTON_FORCE_DRAIN|BUTTON_FORCE_LIGHTNING);
-				ucmd->buttons |= BUTTON_ALT_ATTACK;
+				userCmd->buttons &= ~(BUTTON_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCEGRIP|BUTTON_FORCE_DRAIN|BUTTON_FORCE_LIGHTNING);
+				userCmd->buttons |= BUTTON_ALT_ATTACK;
 				//holds until cleared?
 				break;
 			case FP_SABER_DEFENSE:
@@ -6292,8 +6292,8 @@ void WP_CheckForcedPowers( gentity_t *self, usercmd_t *ucmd )
 				self->client->ps.forcePowersForced &= ~(1<<forcePower);
 				break;
 			case FP_DRAIN:
-				ucmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCEGRIP|BUTTON_FORCE_LIGHTNING);
-				ucmd->buttons |= BUTTON_FORCE_DRAIN;
+				userCmd->buttons &= ~(BUTTON_ATTACK|BUTTON_ALT_ATTACK|BUTTON_FORCE_FOCUS|BUTTON_FORCEGRIP|BUTTON_FORCE_LIGHTNING);
+				userCmd->buttons |= BUTTON_FORCE_DRAIN;
 				//holds until cleared
 				break;
 			case FP_SEE:
@@ -6304,7 +6304,7 @@ void WP_CheckForcedPowers( gentity_t *self, usercmd_t *ucmd )
 	}
 }
 
-void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
+void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *userCmd )
 {
 	qboolean	usingForce = qfalse;
 	int			i;
@@ -6331,7 +6331,7 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 		return;
 	}
 
-	WP_CheckForcedPowers( self, ucmd );
+	WP_CheckForcedPowers( self, userCmd );
 
 	if ( !self->s.number )
 	{//player uses different kind of force-jump
@@ -6355,13 +6355,13 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 			}
 			else
 			{//still on ground, so jump
-				ForceJump( self, ucmd );
+				ForceJump( self, userCmd );
 				return;
 			}
 		}
 	}
 
-	if ( ucmd->buttons & BUTTON_FORCEGRIP )
+	if ( userCmd->buttons & BUTTON_FORCEGRIP )
 	{
 		ForceGrip( self );
 	}
@@ -6369,7 +6369,7 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 	if ( !self->s.number
 		&& self->client->NPC_class == CLASS_BOBAFETT )
 	{//Boba Fett
-		if ( ucmd->buttons & BUTTON_FORCE_LIGHTNING )
+		if ( userCmd->buttons & BUTTON_FORCE_LIGHTNING )
 		{//start flamethrower
 			Boba_DoFlameThrower( self );
 			return;
@@ -6381,12 +6381,12 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 			return;
 		}
 	}
-	else if ( ucmd->buttons & BUTTON_FORCE_LIGHTNING )
+	else if ( userCmd->buttons & BUTTON_FORCE_LIGHTNING )
 	{
 		ForceLightning( self );
 	}
 
-	if ( ucmd->buttons & BUTTON_FORCE_DRAIN )
+	if ( userCmd->buttons & BUTTON_FORCE_DRAIN )
 	{
 		if ( !ForceDrain2( self ) )
 		{//can't drain-grip someone right in front
@@ -6413,7 +6413,7 @@ void WP_ForcePowersUpdate( gentity_t *self, usercmd_t *ucmd )
 		if ( (self->client->ps.forcePowersActive&( 1 << i )) )
 		{
 			usingForce = qtrue;
-			WP_ForcePowerRun( self, (forcePowers_t)i, ucmd );
+			WP_ForcePowerRun( self, (forcePowers_t)i, userCmd );
 		}
 	}
 	if ( self->client->ps.saberInFlight )

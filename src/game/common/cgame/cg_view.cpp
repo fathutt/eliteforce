@@ -1978,14 +1978,14 @@ static void CG_DrawSkyBoxPortal(void)
 //----------------------------
 void CG_RunEmplacedWeapon()
 {
-	gentity_t	*player = &g_entities[0],
-				*gun = player->owner;
+	gentity_t	*playerEnt = &g_entities[0],
+				*gun = playerEnt->owner;
 
 	// Override the camera when we are locked onto the gun.
-	if ( player
+	if ( playerEnt
 		&& gun
 		&& !gun->bounceCount//not an eweb
-		&& ( player->s.eFlags & EF_LOCKED_TO_WEAPON ))
+		&& ( playerEnt->s.eFlags & EF_LOCKED_TO_WEAPON ))
 	{
 //		float dist = -1; // default distance behind gun
 

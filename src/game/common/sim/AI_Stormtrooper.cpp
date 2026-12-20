@@ -2018,10 +2018,10 @@ void ST_Commander( void )
 
 			gentity_t	*entityList[MAX_GENTITIES];
 
-			for (int i = 0 ; i < 3 ; i++ )
+			for (int axis = 0 ; axis < 3 ; axis++ )
 			{
-				mins[i] = NPC->currentOrigin[i] - 200;
-				maxs[i] = NPC->currentOrigin[i] + 200;
+				mins[axis] = NPC->currentOrigin[axis] - 200;
+				maxs[axis] = NPC->currentOrigin[axis] + 200;
 			}
 
 			int	numListedEntities = gi.EntitiesInBox( mins, maxs, entityList, MAX_GENTITIES );

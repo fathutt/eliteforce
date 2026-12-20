@@ -1571,7 +1571,7 @@ qboolean FS_IsExt(const char *filename, const char *ext, int namelen)
 {
 	int extlen;
 
-	extlen = strlen(ext);
+	extlen = (int)strlen(ext);
 
 	if(extlen > namelen)
 		return qfalse;
@@ -1810,7 +1810,7 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 		tries = 0;
 		while (remaining) {
 			block = remaining;
-			read = fread (buf, 1, block, fsh[f].handleFiles.file.o);
+			read = (int)fread (buf, 1, block, fsh[f].handleFiles.file.o);
 			if (read == 0) {
 				// we might have been trying to read from a CD, which
 				// sometimes returns a 0 read on windows
@@ -1924,7 +1924,7 @@ void QDECL FS_Printf( fileHandle_t h, const char *fmt, ... ) {
 	Q_vsnprintf (msg, sizeof(msg), fmt, argptr);
 	va_end (argptr);
 
-	FS_Write(msg, strlen(msg), h);
+	FS_Write(msg, (int)strlen(msg), h);
 }
 
 #define PK3_SEEK_BUFFER_SIZE 65536
@@ -2985,7 +2985,7 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 		if (err != UNZ_OK) {
 			break;
 		}
-		len += strlen(filename_inzip) + 1;
+		len += (int)strlen(filename_inzip) + 1;
 		unzGoToNextFile(uf);
 	}
 
@@ -3002,7 +3002,7 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 	}
 
 	pack = (pack_t *)Z_Malloc( sizeof( pack_t ) + i * sizeof(fileInPack_t *), TAG_FILESYS, qtrue );
-	pack->hashSize = i;
+	pack->hashSize = (int)i;
 	pack->hashTable = (fileInPack_t **) (((char *) pack) + sizeof( pack_t ));
 	for(int j = 0; j < pack->hashSize; j++) {
 		pack->hashTable[j] = nullptr;
@@ -3035,9 +3035,9 @@ static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
 		// namePtr is a bump pointer into one allocation sized by a prior pass;
 		// the length below is what advances it, so it is also the size.
 		{
-			const size_t len = strlen(filename_inzip) + 1;
-			memcpy( buildBuffer[i].name, filename_inzip, len );
-			namePtr += len;
+			const size_t nameLen = strlen(filename_inzip) + 1;
+			memcpy( buildBuffer[i].name, filename_inzip, nameLen );
+			namePtr += nameLen;
 		}
 		// store the file position in the zip
 		buildBuffer[i].pos = unzGetOffset(uf);
@@ -3169,7 +3169,7 @@ static int FS_ReturnPath( const char *zname, char *zpath, size_t zpathSize, int 
 		at++;
 	}
 	const size_t copyLen = ( (size_t)len < zpathSize ) ? (size_t)len : ( zpathSize - 1 );
-	Q_strncpyz(zpath, zname, copyLen + 1);
+	Q_strncpyz(zpath, zname, (int)(copyLen + 1));
 	zpath[copyLen] = 0;
 	*depth = newdep;
 
@@ -3298,7 +3298,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 					}
 
 					// check for extension match
-					length = strlen( name );
+					length = (int)strlen( name );
 					if ( length < extensionLength ) {
 						continue;
 					}
@@ -3567,7 +3567,7 @@ int	FS_GetFileList(  const char *path, const char *extension, char *listbuf, int
 	pFiles = FS_ListFiles(path, extension, &nFiles);
 
 	for (i =0; i < nFiles; i++) {
-		nLen = strlen(pFiles[i]) + 1;
+		nLen = (int)strlen(pFiles[i]) + 1;
 		if (nTotal + nLen + 1 < bufsize) {
 			memcpy(listbuf, pFiles[i], nLen);
 			listbuf += nLen;
@@ -4425,6 +4425,7 @@ int		FS_FOpenFileByMode( const char *qpath, fileHandle_t *f, fsMode_t mode ) {
 		break;
 	case FS_APPEND_SYNC:
 		sync = qtrue;
+		[[fallthrough]];
 	case FS_APPEND:
 		*f = FS_FOpenFileAppend( qpath );
 		r = 0;

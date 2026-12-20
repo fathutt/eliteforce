@@ -65,7 +65,6 @@ bool BG_FighterUpdate(Vehicle_t *pVeh, const usercmd_t *pUcmd, vec3_t trMins, ve
 	if (!parentPS)
 	{
 		Com_Error(ERR_DROP, "NULL PS in BG_FighterUpdate (%s)", pVeh->m_pVehicleInfo->name);
-		return false;
 	}
 
 	// If we have a pilot, take out gravity (it's a flying craft...).
@@ -840,9 +839,9 @@ static void FighterDamageRoutine( Vehicle_t *pVeh, bgEntity_t *parent, playerSta
 	}
 	if ( pVeh->m_LandTrace.fraction < 1.0f )
 	{ //if you land at all when pieces of your ship are missing, then die
-		gentity_t *parent = (gentity_t *)pVeh->m_pParentEntity;
-		gentity_t *killer = parent;
-		G_Damage(parent, killer, killer, vec3_origin, parent->client->ps.origin, 99999, DAMAGE_NO_ARMOR, MOD_SUICIDE);
+		gentity_t *shipEnt = (gentity_t *)pVeh->m_pParentEntity;
+		gentity_t *killer = shipEnt;
+		G_Damage(shipEnt, killer, killer, vec3_origin, shipEnt->client->ps.origin, 99999, DAMAGE_NO_ARMOR, MOD_SUICIDE);
 	}
 
 	if ( ((pVeh->m_iRemovedSurfaces & SHIPSURF_BROKEN_C) ||

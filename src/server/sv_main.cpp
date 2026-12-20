@@ -114,7 +114,7 @@ the client game module: "cp", "print", "chat", etc
 A NULL client will broadcast to all clients
 =================
 */
-void SV_SendServerCommand(client_t *cl, const char *fmt, ...) {
+void SV_SendServerCommand(client_t *svCl, const char *fmt, ...) {
 	va_list		argptr;
 	char		message[MAX_STRING_CHARS];
 	client_t	*client;
@@ -128,8 +128,8 @@ void SV_SendServerCommand(client_t *cl, const char *fmt, ...) {
 		return;
 	}
 
-	if ( cl != nullptr ) {
-		SV_AddServerCommand( cl, message );
+	if ( svCl != nullptr ) {
+		SV_AddServerCommand( svCl, message );
 		return;
 	}
 
@@ -148,22 +148,22 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg ) {
 		return;
 	}
 
-	client_t *cl = svs.clients;
-	if ( !cl || cl->state == CS_FREE ) {
+	client_t *svCl = svs.clients;
+	if ( !svCl || svCl->state == CS_FREE ) {
 		df3SvToClMsg_t disc;
 		disc.kind = df3SvToClKind::Disconnect;
 		LocalLink_SendToClient( std::move( disc ) );
 		return;
 	}
-	if ( cl->state == CS_ZOMBIE ) {
+	if ( svCl->state == CS_ZOMBIE ) {
 		return;
 	}
 
-	cl->lastPacketTime = sv.time;
+	svCl->lastPacketTime = sv.time;
 	if ( msg.kind == df3ClToSvKind::ClientCommand ) {
-		SV_HandleLocalClientCommand( cl, msg.clientCommand.seq, msg.clientCommand.text.c_str() );
+		SV_HandleLocalClientCommand( svCl, msg.clientCommand.seq, msg.clientCommand.text.c_str() );
 	} else if ( msg.kind == df3ClToSvKind::UserMove ) {
-		SV_HandleLocalUserMove( cl, msg.userMove );
+		SV_HandleLocalUserMove( svCl, msg.userMove );
 	}
 }
 
@@ -172,29 +172,29 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg ) {
 // When a client is normally dropped, the client_t goes into a zombie state for a few seconds to make sure any final
 //	reliable message gets resent if necessary
 void SV_CheckTimeouts( void ) {
-	client_t *cl = svs.clients;
+	client_t *svCl = svs.clients;
 
 	int64_t droppoint = sv.time - DF3_USEC_PER_SEC * sv_timeout->integer;
 	int64_t zombiepoint = sv.time - DF3_USEC_PER_SEC * sv_zombietime->integer;
 
 	// message times may be wrong across a changelevel
-	if ( cl->lastPacketTime > sv.time )
-		cl->lastPacketTime = sv.time;
+	if ( svCl->lastPacketTime > sv.time )
+		svCl->lastPacketTime = sv.time;
 
-	if ( cl->state == CS_ZOMBIE && cl->lastPacketTime < zombiepoint ) {
-		cl->state = CS_FREE;	// can now be reused
+	if ( svCl->state == CS_ZOMBIE && svCl->lastPacketTime < zombiepoint ) {
+		svCl->state = CS_FREE;	// can now be reused
 		return;
 	}
 
-	if ( cl->state >= CS_CONNECTED && cl->lastPacketTime < droppoint ) {
+	if ( svCl->state >= CS_CONNECTED && svCl->lastPacketTime < droppoint ) {
 		// wait several frames so a debugger session doesn't cause a timeout
-		if ( ++cl->timeoutCount > 5 ) {
-			SV_DropClient( cl, "timed out" );
-			cl->state = CS_FREE; // don't bother with zombie state
+		if ( ++svCl->timeoutCount > 5 ) {
+			SV_DropClient( svCl, "timed out" );
+			svCl->state = CS_FREE; // don't bother with zombie state
 		}
 	}
 	else
-		cl->timeoutCount = 0;
+		svCl->timeoutCount = 0;
 }
 
 /*

@@ -265,7 +265,7 @@ inline void BuildHdrLightGrid( const dfl::LightGrid &src, std::vector<HdrGridCel
 // exact unclipped linear HDR radiance to the shader.
 inline void SampleHdrLightGrid( const float origin[3], const float invSize[3], const int bounds[3],
 								const HdrGridCell *palette, uint32_t paletteCount, const uint32_t *indices,
-								uint32_t indexCount, const float point[3], const uint8_t styleColors[64][4],
+								uint32_t indexCount, const float point[3], const uint8_t lightStyleColors[64][4],
 								float ambientScale, float directedScale, float outAmbient255[3],
 								float outDirected255[3], float outDir[3] )
 {
@@ -364,7 +364,7 @@ inline void SampleHdrLightGrid( const float origin[3], const float invSize[3], c
 				// product is directly in renderer 0..255+ scale without intermediate clamp.
 				for ( int c = 0; c < 3; ++c )
 				{
-					const float styleScale = static_cast<float>( styleColors[style][c] );
+					const float styleScale = static_cast<float>( lightStyleColors[style][c] );
 					amb[c] += factor * cell.ambientLight[s][c] * styleScale;
 					dir[c] += factor * cell.directLight[s][c] * styleScale;
 				}

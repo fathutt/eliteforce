@@ -219,12 +219,12 @@ void SV_LinkEntity( gentity_t *gEnt ) {
 	if ( gEnt->bmodel && (angles[0] || angles[1] || angles[2]) )
 	{	// expand for rotation
 		float		max;
-		int			i;
+		int			axis;
 
 		max = RadiusFromBounds( gEnt->mins, gEnt->maxs );
-		for (i=0 ; i<3 ; i++) {
-			gEnt->absmin[i] = origin[i] - max;
-			gEnt->absmax[i] = origin[i] + max;
+		for (axis=0 ; axis<3 ; axis++) {
+			gEnt->absmin[axis] = origin[axis] - max;
+			gEnt->absmax[axis] = origin[axis] + max;
 		}
 	} else {
 		// normal
@@ -580,7 +580,7 @@ Ghoul2 Insert End
 		maxs = vec3_origin;
 	}
 
-	memset ( &clip, 0, sizeof ( moveclip_t ) - sizeof(clip.trace.G2CollisionMap ));
+	memset( static_cast<void *>( &clip ), 0, sizeof ( moveclip_t ) - sizeof(clip.trace.G2CollisionMap ) );
 
 	// clip to world
 	//NOTE: this will stop not only on static architecture but also entity brushes such as

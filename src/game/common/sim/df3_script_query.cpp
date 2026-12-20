@@ -95,12 +95,10 @@ int		CDf3GameInterface::GetTag( int entID, const char *name, int lookup, vec3_t 
 	case TYPE_ORIGIN:
 		//return TAG_GetOrigin( ent->targetname, name, info );
 		return TAG_GetOrigin( ent->ownername, name, info );
-		break;
 
 	case TYPE_ANGLES:
 		//return TAG_GetAngles( ent->targetname, name, info );
 		return TAG_GetAngles( ent->ownername, name, info );
-		break;
 	}
 
 	return false;
@@ -125,8 +123,6 @@ static int DF3_HandleGetFloat_PARM1( CDf3GameInterface *self, int entID, gentity
 		}
 		*value = Q_atof( ent->parms->parm[toGet - SET_PARM1] );
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_COUNT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -134,8 +130,6 @@ static int DF3_HandleGetFloat_COUNT( CDf3GameInterface *self, int entID, gentity
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->count;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_HEALTH( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -143,8 +137,6 @@ static int DF3_HandleGetFloat_HEALTH( CDf3GameInterface *self, int entID, gentit
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->health;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_SKILL( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -152,8 +144,6 @@ static int DF3_HandleGetFloat_SKILL( CDf3GameInterface *self, int entID, gentity
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = g_spskill->integer;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_XVELOCITY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -166,8 +156,6 @@ static int DF3_HandleGetFloat_XVELOCITY( CDf3GameInterface *self, int entID, gen
 		}
 		*value = ent->client->ps.velocity[0];
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_ZVELOCITY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -180,8 +168,6 @@ static int DF3_HandleGetFloat_ZVELOCITY( CDf3GameInterface *self, int entID, gen
 		}
 		*value = ent->client->ps.velocity[2];
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_Z_OFFSET( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -189,8 +175,6 @@ static int DF3_HandleGetFloat_Z_OFFSET( CDf3GameInterface *self, int entID, gent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->currentOrigin[2] - ent->s.origin[2];
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_DPITCH( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -203,8 +187,6 @@ static int DF3_HandleGetFloat_DPITCH( CDf3GameInterface *self, int entID, gentit
 		}
 		*value = ent->NPC->desiredPitch;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_DYAW( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -217,8 +199,6 @@ static int DF3_HandleGetFloat_DYAW( CDf3GameInterface *self, int entID, gentity_
 		}
 		*value = ent->NPC->desiredPitch;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_WIDTH( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -231,7 +211,6 @@ static int DF3_HandleGetFloat_WIDTH( CDf3GameInterface *self, int entID, gentity
 		}
 		*value = ent->mins[0];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_TIMESCALE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -239,16 +218,12 @@ static int DF3_HandleGetFloat_TIMESCALE( CDf3GameInterface *self, int entID, gen
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = g_timescale->value;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_CAMERA_GROUP_Z_OFS( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
 {
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		return false;
-		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_VISRANGE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -261,8 +236,6 @@ static int DF3_HandleGetFloat_VISRANGE( CDf3GameInterface *self, int entID, gent
 		}
 		*value = ent->NPC->stats.visrange;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_EARSHOT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -275,8 +248,6 @@ static int DF3_HandleGetFloat_EARSHOT( CDf3GameInterface *self, int entID, genti
 		}
 		*value = ent->NPC->stats.earshot;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_GRAVITY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -291,8 +262,6 @@ static int DF3_HandleGetFloat_GRAVITY( CDf3GameInterface *self, int entID, genti
 			*value = g_gravity->value;
 		}
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_FACEEYESCLOSED( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -300,8 +269,6 @@ static int DF3_HandleGetFloat_FACEEYESCLOSED( CDf3GameInterface *self, int entID
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetFloat: SET_FACE___ not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_WAIT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -309,7 +276,6 @@ static int DF3_HandleGetFloat_WAIT( CDf3GameInterface *self, int entID, gentity_
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->wait;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_FOLLOWDIST( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -322,8 +288,6 @@ static int DF3_HandleGetFloat_FOLLOWDIST( CDf3GameInterface *self, int entID, ge
 		}
 		*value = ent->NPC->followDist;
 		return true;
-	//# #sep ints
-	return true;
 }
 
 static int DF3_HandleGetFloat_ANIM_HOLDTIME_LOWER( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -336,7 +300,6 @@ static int DF3_HandleGetFloat_ANIM_HOLDTIME_LOWER( CDf3GameInterface *self, int 
 		}
 		*value = (float)DF3_UsToMs( ent->client->ps.legsAnimTimer );
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_ANIM_HOLDTIME_UPPER( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -349,7 +312,6 @@ static int DF3_HandleGetFloat_ANIM_HOLDTIME_UPPER( CDf3GameInterface *self, int 
 		}
 		*value = (float)DF3_UsToMs( ent->client->ps.torsoAnimTimer );
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_ANIM_HOLDTIME_BOTH( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -357,8 +319,6 @@ static int DF3_HandleGetFloat_ANIM_HOLDTIME_BOTH( CDf3GameInterface *self, int e
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetFloat: SET_ANIM_HOLDTIME_BOTH not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_ARMOR( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -371,7 +331,6 @@ static int DF3_HandleGetFloat_ARMOR( CDf3GameInterface *self, int entID, gentity
 		}
 		*value = ent->client->ps.stats[STAT_ARMOR];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_WALKSPEED( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -384,7 +343,6 @@ static int DF3_HandleGetFloat_WALKSPEED( CDf3GameInterface *self, int entID, gen
 		}
 		*value = ent->NPC->stats.walkSpeed;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_RUNSPEED( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -397,7 +355,6 @@ static int DF3_HandleGetFloat_RUNSPEED( CDf3GameInterface *self, int entID, gent
 		}
 		*value = ent->NPC->stats.runSpeed;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_YAWSPEED( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -410,7 +367,6 @@ static int DF3_HandleGetFloat_YAWSPEED( CDf3GameInterface *self, int entID, gent
 		}
 		*value = ent->NPC->stats.yawSpeed;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_AGGRESSION( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -423,7 +379,6 @@ static int DF3_HandleGetFloat_AGGRESSION( CDf3GameInterface *self, int entID, ge
 		}
 		*value = ent->NPC->stats.aggression;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_AIM( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -436,7 +391,6 @@ static int DF3_HandleGetFloat_AIM( CDf3GameInterface *self, int entID, gentity_t
 		}
 		*value = ent->NPC->stats.aim;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_SHOOTDIST( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -449,7 +403,6 @@ static int DF3_HandleGetFloat_SHOOTDIST( CDf3GameInterface *self, int entID, gen
 		}
 		*value = ent->NPC->stats.shootDistance;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_DELAYSCRIPTTIME( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -457,7 +410,6 @@ static int DF3_HandleGetFloat_DELAYSCRIPTTIME( CDf3GameInterface *self, int entI
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (float)DF3_UsToMs( ent->delayScriptTime - level.time );
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_FORWARDMOVE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -470,7 +422,6 @@ static int DF3_HandleGetFloat_FORWARDMOVE( CDf3GameInterface *self, int entID, g
 		}
 		*value = ent->client->forced_forwardmove;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_STARTFRAME( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -478,7 +429,6 @@ static int DF3_HandleGetFloat_STARTFRAME( CDf3GameInterface *self, int entID, ge
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->startFrame;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_ENDFRAME( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -486,7 +436,6 @@ static int DF3_HandleGetFloat_ENDFRAME( CDf3GameInterface *self, int entID, gent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->endFrame;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_ANIMFRAME( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -494,8 +443,6 @@ static int DF3_HandleGetFloat_ANIMFRAME( CDf3GameInterface *self, int entID, gen
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->s.frame;
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_SHOT_SPACING( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -508,7 +455,6 @@ static int DF3_HandleGetFloat_SHOT_SPACING( CDf3GameInterface *self, int entID, 
 		}
 		*value = (float)DF3_UsToMs( ent->NPC->burstSpacing );
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_IGNOREPAIN( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -521,7 +467,6 @@ static int DF3_HandleGetFloat_IGNOREPAIN( CDf3GameInterface *self, int entID, ge
 		}
 		*value = ent->NPC->ignorePain;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_IGNOREENEMIES( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -529,7 +474,6 @@ static int DF3_HandleGetFloat_IGNOREENEMIES( CDf3GameInterface *self, int entID,
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->svFlags&SVF_IGNORE_ENEMIES);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_IGNOREALERTS( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -542,8 +486,6 @@ static int DF3_HandleGetFloat_IGNOREALERTS( CDf3GameInterface *self, int entID, 
 		}
 		*value = (ent->NPC->scriptFlags&SCF_IGNORE_ALERTS);
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_DONTSHOOT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -551,7 +493,6 @@ static int DF3_HandleGetFloat_DONTSHOOT( CDf3GameInterface *self, int entID, gen
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_DONT_SHOOT);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NOTARGET( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -559,7 +500,6 @@ static int DF3_HandleGetFloat_NOTARGET( CDf3GameInterface *self, int entID, gent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_NOTARGET);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_DONTFIRE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -572,8 +512,6 @@ static int DF3_HandleGetFloat_DONTFIRE( CDf3GameInterface *self, int entID, gent
 		}
 		*value = (ent->NPC->scriptFlags&SCF_DONT_FIRE);
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_LOCKED_ENEMY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -581,7 +519,6 @@ static int DF3_HandleGetFloat_LOCKED_ENEMY( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->svFlags&SVF_LOCKEDENEMY);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_CROUCHED( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -594,7 +531,6 @@ static int DF3_HandleGetFloat_CROUCHED( CDf3GameInterface *self, int entID, gent
 		}
 		*value = (ent->NPC->scriptFlags&SCF_CROUCHED);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_WALKING( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -607,7 +543,6 @@ static int DF3_HandleGetFloat_WALKING( CDf3GameInterface *self, int entID, genti
 		}
 		*value = (ent->NPC->scriptFlags&SCF_WALKING);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_RUNNING( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -620,7 +555,6 @@ static int DF3_HandleGetFloat_RUNNING( CDf3GameInterface *self, int entID, genti
 		}
 		*value = (ent->NPC->scriptFlags&SCF_RUNNING);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_CHASE_ENEMIES( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -633,7 +567,6 @@ static int DF3_HandleGetFloat_CHASE_ENEMIES( CDf3GameInterface *self, int entID,
 		}
 		*value = (ent->NPC->scriptFlags&SCF_CHASE_ENEMIES);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_LOOK_FOR_ENEMIES( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -646,7 +579,6 @@ static int DF3_HandleGetFloat_LOOK_FOR_ENEMIES( CDf3GameInterface *self, int ent
 		}
 		*value = (ent->NPC->scriptFlags&SCF_LOOK_FOR_ENEMIES);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_FACE_MOVE_DIR( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -659,7 +591,6 @@ static int DF3_HandleGetFloat_FACE_MOVE_DIR( CDf3GameInterface *self, int entID,
 		}
 		*value = (ent->NPC->scriptFlags&SCF_FACE_MOVE_DIR);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_FORCED_MARCH( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -672,7 +603,6 @@ static int DF3_HandleGetFloat_FORCED_MARCH( CDf3GameInterface *self, int entID, 
 		}
 		*value = (ent->NPC->scriptFlags&SET_FORCED_MARCH);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_UNDYING( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -680,7 +610,6 @@ static int DF3_HandleGetFloat_UNDYING( CDf3GameInterface *self, int entID, genti
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_UNDYING);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NOAVOID( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -693,8 +622,6 @@ static int DF3_HandleGetFloat_NOAVOID( CDf3GameInterface *self, int entID, genti
 		}
 		*value = (ent->NPC->aiFlags&NPCAI_NO_COLL_AVOID);
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_SOLID( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -702,7 +629,6 @@ static int DF3_HandleGetFloat_SOLID( CDf3GameInterface *self, int entID, gentity
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->contents;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_PLAYER_USABLE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -710,7 +636,6 @@ static int DF3_HandleGetFloat_PLAYER_USABLE( CDf3GameInterface *self, int entID,
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->svFlags&SVF_PLAYER_USABLE);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_LOOP_ANIM( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -718,7 +643,6 @@ static int DF3_HandleGetFloat_LOOP_ANIM( CDf3GameInterface *self, int entID, gen
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->loopAnim;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_SABERACTIVE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -731,7 +655,6 @@ static int DF3_HandleGetFloat_SABERACTIVE( CDf3GameInterface *self, int entID, g
 		}
 		*value = (ent->client->ps.SaberActive());
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_INVISIBLE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -739,7 +662,6 @@ static int DF3_HandleGetFloat_INVISIBLE( CDf3GameInterface *self, int entID, gen
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->s.eFlags&EF_NODRAW);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_VAMPIRE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -754,7 +676,6 @@ static int DF3_HandleGetFloat_VAMPIRE( CDf3GameInterface *self, int entID, genti
 			*value = (ent->client->ps.powerups[PW_DISINT_2]>level.time);
 		}
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_FORCE_INVINCIBLE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -769,7 +690,6 @@ static int DF3_HandleGetFloat_FORCE_INVINCIBLE( CDf3GameInterface *self, int ent
 			*value = (ent->client->ps.powerups[PW_INVINCIBLE]>level.time);
 		}
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_VIDEO_FADE_IN( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -777,8 +697,6 @@ static int DF3_HandleGetFloat_VIDEO_FADE_IN( CDf3GameInterface *self, int entID,
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetFloat: SET_VIDEO_FADE_IN not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_VIDEO_FADE_OUT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -786,8 +704,6 @@ static int DF3_HandleGetFloat_VIDEO_FADE_OUT( CDf3GameInterface *self, int entID
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetFloat: SET_VIDEO_FADE_OUT not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_PLAYER_LOCKED( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -795,7 +711,6 @@ static int DF3_HandleGetFloat_PLAYER_LOCKED( CDf3GameInterface *self, int entID,
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = player_locked;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_LOCK_PLAYER_WEAPONS( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -803,7 +718,6 @@ static int DF3_HandleGetFloat_LOCK_PLAYER_WEAPONS( CDf3GameInterface *self, int 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_LOCK_PLAYER_WEAPONS);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_IMPACT_DAMAGE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -811,7 +725,6 @@ static int DF3_HandleGetFloat_NO_IMPACT_DAMAGE( CDf3GameInterface *self, int ent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_NO_IMPACT_DMG);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_KNOCKBACK( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -819,7 +732,6 @@ static int DF3_HandleGetFloat_NO_KNOCKBACK( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_NO_KNOCKBACK);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_ALT_FIRE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -832,7 +744,6 @@ static int DF3_HandleGetFloat_ALT_FIRE( CDf3GameInterface *self, int entID, gent
 		}
 		*value = (ent->NPC->scriptFlags&SCF_ALT_FIRE);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_INVINCIBLE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -840,7 +751,6 @@ static int DF3_HandleGetFloat_INVINCIBLE( CDf3GameInterface *self, int entID, ge
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->flags&FL_GODMODE);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_COMBAT_TALK( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -853,7 +763,6 @@ static int DF3_HandleGetFloat_NO_COMBAT_TALK( CDf3GameInterface *self, int entID
 		}
 		*value = (ent->NPC->scriptFlags&SCF_NO_COMBAT_TALK);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_ALERT_TALK( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -866,7 +775,6 @@ static int DF3_HandleGetFloat_NO_ALERT_TALK( CDf3GameInterface *self, int entID,
 		}
 		*value = (ent->NPC->scriptFlags&SCF_NO_ALERT_TALK);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_USE_CP_NEAREST( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -879,7 +787,6 @@ static int DF3_HandleGetFloat_USE_CP_NEAREST( CDf3GameInterface *self, int entID
 		}
 		*value = (ent->NPC->scriptFlags&SCF_USE_CP_NEAREST);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_DISMEMBERABLE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -892,7 +799,6 @@ static int DF3_HandleGetFloat_DISMEMBERABLE( CDf3GameInterface *self, int entID,
 		}
 		*value = !(ent->client->noDismember);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_FORCE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -905,7 +811,6 @@ static int DF3_HandleGetFloat_NO_FORCE( CDf3GameInterface *self, int entID, gent
 		}
 		*value = (ent->NPC->scriptFlags&SCF_NO_FORCE);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_ACROBATICS( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -918,7 +823,6 @@ static int DF3_HandleGetFloat_NO_ACROBATICS( CDf3GameInterface *self, int entID,
 		}
 		*value = (ent->NPC->scriptFlags&SCF_NO_ACROBATICS);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_USE_SUBTITLES( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -931,7 +835,6 @@ static int DF3_HandleGetFloat_USE_SUBTITLES( CDf3GameInterface *self, int entID,
 		}
 		*value = (ent->NPC->scriptFlags&SCF_USE_SUBTITLES);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_NO_FALLTODEATH( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -944,7 +847,6 @@ static int DF3_HandleGetFloat_NO_FALLTODEATH( CDf3GameInterface *self, int entID
 		}
 		*value = (ent->NPC->scriptFlags&SCF_NO_FALLTODEATH);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_MORELIGHT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -957,7 +859,6 @@ static int DF3_HandleGetFloat_MORELIGHT( CDf3GameInterface *self, int entID, gen
 		}
 		*value = (ent->NPC->scriptFlags&SCF_MORELIGHT);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_DISABLE_SHADER_ANIM( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -965,7 +866,6 @@ static int DF3_HandleGetFloat_DISABLE_SHADER_ANIM( CDf3GameInterface *self, int 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->s.eFlags & EF_DISABLE_SHADER_ANIM);
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetFloat_SHADER_ANIM( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -973,8 +873,6 @@ static int DF3_HandleGetFloat_SHADER_ANIM( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (ent->s.eFlags & EF_SHADER_ANIM);
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetFloat_OBJECTIVE_LIGHTSIDE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, float * value )
@@ -1137,8 +1035,6 @@ static int DF3_HandleGetVector_PARM1( CDf3GameInterface *self, int entID, gentit
 		VectorClear( value );
 		sscanf( ent->parms->parm[toGet - SET_PARM1], "%f %f %f", &value[0], &value[1], &value[2] );
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetVector_ORIGIN( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, vec3_t value )
@@ -1146,8 +1042,6 @@ static int DF3_HandleGetVector_ORIGIN( CDf3GameInterface *self, int entID, genti
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		VectorCopy(ent->currentOrigin, value);
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetVector_ANGLES( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, vec3_t value )
@@ -1155,8 +1049,6 @@ static int DF3_HandleGetVector_ANGLES( CDf3GameInterface *self, int entID, genti
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		VectorCopy(ent->currentAngles, value);
 		return true;
-
-	return true;
 }
 
 
@@ -1228,8 +1120,6 @@ static int DF3_HandleGetString_ANIM_BOTH( CDf3GameInterface *self, int entID, ge
 			return false;
 
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetString_PARM1( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1245,8 +1135,6 @@ static int DF3_HandleGetString_PARM1( CDf3GameInterface *self, int entID, gentit
 			return false;
 		}
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetString_LOCATION( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1258,9 +1146,6 @@ static int DF3_HandleGetString_LOCATION( CDf3GameInterface *self, int entID, gen
 			return false;
 		}
 		return true;
-
-	//# #sep Scripts and other file paths
-	return true;
 }
 
 static int DF3_HandleGetString_SPAWNSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1268,7 +1153,6 @@ static int DF3_HandleGetString_SPAWNSCRIPT( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_SPAWN];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_USESCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1276,7 +1160,6 @@ static int DF3_HandleGetString_USESCRIPT( CDf3GameInterface *self, int entID, ge
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_USE];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_AWAKESCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1284,7 +1167,6 @@ static int DF3_HandleGetString_AWAKESCRIPT( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_AWAKE];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_ANGERSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1292,7 +1174,6 @@ static int DF3_HandleGetString_ANGERSCRIPT( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_ANGER];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_ATTACKSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1300,7 +1181,6 @@ static int DF3_HandleGetString_ATTACKSCRIPT( CDf3GameInterface *self, int entID,
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_ATTACK];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_VICTORYSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1308,7 +1188,6 @@ static int DF3_HandleGetString_VICTORYSCRIPT( CDf3GameInterface *self, int entID
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_VICTORY];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_LOSTENEMYSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1316,7 +1195,6 @@ static int DF3_HandleGetString_LOSTENEMYSCRIPT( CDf3GameInterface *self, int ent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_LOSTENEMY];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_PAINSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1324,7 +1202,6 @@ static int DF3_HandleGetString_PAINSCRIPT( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_PAIN];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_FLEESCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1332,7 +1209,6 @@ static int DF3_HandleGetString_FLEESCRIPT( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_FLEE];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_DEATHSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1340,7 +1216,6 @@ static int DF3_HandleGetString_DEATHSCRIPT( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_DEATH];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_DELAYEDSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1348,7 +1223,6 @@ static int DF3_HandleGetString_DELAYEDSCRIPT( CDf3GameInterface *self, int entID
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_DELAYED];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_BLOCKEDSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1356,7 +1230,6 @@ static int DF3_HandleGetString_BLOCKEDSCRIPT( CDf3GameInterface *self, int entID
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_BLOCKED];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_FFIRESCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1364,7 +1237,6 @@ static int DF3_HandleGetString_FFIRESCRIPT( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_FFIRE];
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_FFDEATHSCRIPT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1372,9 +1244,6 @@ static int DF3_HandleGetString_FFDEATHSCRIPT( CDf3GameInterface *self, int entID
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->behaviorSet[BSET_FFDEATH];
 		return true;
-
-	//# #sep Standard strings
-	return true;
 }
 
 static int DF3_HandleGetString_ENEMY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1386,7 +1255,6 @@ static int DF3_HandleGetString_ENEMY( CDf3GameInterface *self, int entID, gentit
 		}
 		else return false;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_LEADER( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1403,7 +1271,6 @@ static int DF3_HandleGetString_LEADER( CDf3GameInterface *self, int entID, genti
 		}
 		else return false;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_TARGETNAME( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1411,7 +1278,6 @@ static int DF3_HandleGetString_TARGETNAME( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->targetname;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_PAINTARGET( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1419,7 +1285,6 @@ static int DF3_HandleGetString_PAINTARGET( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->paintarget;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_CAMERA_GROUP( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1427,7 +1292,6 @@ static int DF3_HandleGetString_CAMERA_GROUP( CDf3GameInterface *self, int entID,
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = ent->cameraGroup;
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_LOOK_TARGET( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1448,7 +1312,6 @@ static int DF3_HandleGetString_LOOK_TARGET( CDf3GameInterface *self, int entID, 
 			else return false;
 		}
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_WEAPON( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1464,8 +1327,6 @@ static int DF3_HandleGetString_WEAPON( CDf3GameInterface *self, int entID, genti
 			*value = (char *)GetStringForID( WPTable, ent->client->ps.weapon );
 		}
 		return true;
-
-	return true;
 }
 
 static int DF3_HandleGetString_ITEM( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1481,7 +1342,6 @@ static int DF3_HandleGetString_ITEM( CDf3GameInterface *self, int entID, gentity
 		//	*value = (char *)GetStringForID( WPTable, ent->client->ps.weapon );
 		}
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_MUSIC_STATE( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1489,8 +1349,6 @@ static int DF3_HandleGetString_MUSIC_STATE( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		*value = (char *)GetStringForID( DMSTable, level.dmState );
 		return true;
-	//The below cannot be gotten
-	return true;
 }
 
 static int DF3_HandleGetString_NAVGOAL( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1498,8 +1356,6 @@ static int DF3_HandleGetString_NAVGOAL( CDf3GameInterface *self, int entID, gent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_NAVGOAL not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_VIEWTARGET( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1507,8 +1363,6 @@ static int DF3_HandleGetString_VIEWTARGET( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_VIEWTARGET not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_WATCHTARGET( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1524,7 +1378,6 @@ static int DF3_HandleGetString_WATCHTARGET( CDf3GameInterface *self, int entID, 
 			return false;
 		}
 		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_VIEWENTITY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1532,8 +1385,6 @@ static int DF3_HandleGetString_VIEWENTITY( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_VIEWENTITY not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_CENTERTEXTCOLOR( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1541,8 +1392,6 @@ static int DF3_HandleGetString_CENTERTEXTCOLOR( CDf3GameInterface *self, int ent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_CENTERTEXTCOLOR not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_COPY_ORIGIN( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1550,8 +1399,6 @@ static int DF3_HandleGetString_COPY_ORIGIN( CDf3GameInterface *self, int entID, 
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_COPY_ORIGIN not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_VIDEO_PLAY( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1559,8 +1406,6 @@ static int DF3_HandleGetString_VIDEO_PLAY( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_VIDEO_PLAY not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_LOCKYAW( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1568,8 +1413,6 @@ static int DF3_HandleGetString_LOCKYAW( CDf3GameInterface *self, int entID, gent
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_LOCKYAW not implemented\n" );
 		return false;
-		return true;
-	return true;
 }
 
 static int DF3_HandleGetString_CENTERTEXT( CDf3GameInterface *self, int entID, gentity_t *ent, int toGet, char ** value )
@@ -1577,9 +1420,6 @@ static int DF3_HandleGetString_CENTERTEXT( CDf3GameInterface *self, int entID, g
 	(void)self; (void)entID; (void)ent; (void)toGet; (void)value;
 		self->DebugPrint( IGameInterface::WL_WARNING, "GetString: SET_CENTERTEXT not implemented\n" );
 		return false;
-		return true;
-
-	return true;
 }
 
 

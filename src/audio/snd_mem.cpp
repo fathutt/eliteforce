@@ -277,7 +277,7 @@ int S_VoiceLengthMs( sfx_t *sfx )
 
 	byte *data = nullptr;
 	int size = 0;
-	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ) ) ) {
+	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, (int)strlen( sLoadName ) ) ) {
 		return 0;
 	}
 
@@ -320,7 +320,7 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 
 	byte *data = nullptr;
 	int size = 0;
-	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ) ) ) {
+	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, (int)strlen( sLoadName ) ) ) {
 		return qfalse;
 	}
 
@@ -409,7 +409,7 @@ qboolean S_SoundFileFound( sfx_t *sfx )
 
 	byte *data = nullptr;
 	int size = 0;
-	return S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ), qtrue );
+	return S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, (int)strlen( sLoadName ), qtrue );
 }
 
 /*
@@ -429,7 +429,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	char	*psExt;
 	char	sLoadName[MAX_QPATH];
 
-	int		len = strlen(sfx->sSoundName);
+	int		len = (int)strlen(sfx->sSoundName);
 	if (len<5)
 	{
 		return qfalse;
@@ -452,7 +452,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	{
 		COM_DefaultExtension(sLoadName,sizeof(sLoadName),".wav");
 		psExt = &sLoadName[strlen(sLoadName)-4];
-		len = strlen(sLoadName);
+		len = (int)strlen(sLoadName);
 	}
 
 	if (!S_LoadSound_FileLoadAndNameAdjuster(sLoadName, &data, &size, len))

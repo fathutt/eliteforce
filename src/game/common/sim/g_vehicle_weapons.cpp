@@ -70,16 +70,16 @@ void WP_RocketLock( gentity_t *ent, float lockDist )
 	vec3_t		ang;
 	trace_t		tr;
 
-	vec3_t muzzleOffPoint, muzzlePoint, forwardVec, right, up;
+	vec3_t muzzleOffPoint, muzzlePoint, fwdVec, right, upVec;
 
-	AngleVectors( ent->client->ps.viewangles, forwardVec, right, up );
+	AngleVectors( ent->client->ps.viewangles, fwdVec, right, upVec );
 
 	AngleVectors(ent->client->ps.viewangles, ang, nullptr, nullptr);
 
 	VectorCopy( ent->client->ps.origin, muzzlePoint );
 	VectorCopy(WP_MuzzlePoint[WP_ROCKET_LAUNCHER], muzzleOffPoint);
 
-	VectorMA(muzzlePoint, muzzleOffPoint[0], forwardVec, muzzlePoint);
+	VectorMA(muzzlePoint, muzzleOffPoint[0], fwdVec, muzzlePoint);
 	VectorMA(muzzlePoint, muzzleOffPoint[1], right, muzzlePoint);
 	muzzlePoint[2] += ent->client->ps.viewheight + muzzleOffPoint[2];
 

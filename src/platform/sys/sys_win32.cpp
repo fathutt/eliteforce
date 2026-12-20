@@ -360,8 +360,8 @@ void Sys_ListFilteredFiles( const char *basedir, const char *subdirs, const char
 static qboolean strgtr(const char *s0, const char *s1) {
 	int l0, l1, i;
 
-	l0 = strlen(s0);
-	l1 = strlen(s1);
+	l0 = (int)strlen(s0);
+	l1 = (int)strlen(s1);
 
 	if (l1<l0) {
 		l0 = l1;
@@ -421,7 +421,7 @@ char **Sys_ListFiles( const char *directory, const char *extension, char *filter
 		flag = _A_SUBDIR;
 	}
 
-	extLen = strlen( extension );
+	extLen = (int)strlen( extension );
 
 	Com_sprintf( search, sizeof(search), "%s\\*%s", directory, extension );
 

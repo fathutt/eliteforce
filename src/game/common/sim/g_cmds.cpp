@@ -73,7 +73,7 @@ char	*ConcatArgs( int start ) {
 	c = gi.argc();
 	for ( i = start ; i < c ; i++ ) {
 		arg = gi.argv( i );
-		tlen = strlen( arg );
+		tlen = (int)strlen( arg );
 		if ( len + tlen >= MAX_STRING_CHARS - 1 ) {
 			break;
 		}
@@ -242,7 +242,7 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 		it_ent->classname = G_NewString(it->classname);
 		G_SpawnItem (it_ent, it);
 		FinishSpawningItem(it_ent );
-		memset( &trace, 0, sizeof( trace ) );
+		trace = {};
 		Touch_Item (it_ent, ent, &trace);
 		if (it_ent->inuse) {
 			G_FreeEntity( it_ent );
@@ -622,7 +622,7 @@ Cmd_Where_f
 */
 void Cmd_Where_f( gentity_t *ent ) {
 	const char *s = gi.argv(1);
-	const int len = strlen(s);
+	const int len = (int)strlen(s);
 	gentity_t	*check;
 
 	if ( gi.argc () < 2 ) {

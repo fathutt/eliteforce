@@ -43,19 +43,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // bg_pmove.c -- both games player movement code
 // takes a playerstate and a usercmd as input and returns a modifed playerstate
 
-static int PM_FootstepForSurface( void )
-{
-	if ( pml.groundTrace.surfaceFlags & SURF_NOSTEPS )
-	{
-		return 0;
-	}
-	if ( pml.groundTrace.surfaceFlags & SURF_METALSTEPS )
-	{
-		return EV_FOOTSTEP_METAL;
-	}
-	return EV_FOOTSTEP;
-}
-
 extern qboolean G_DoDismemberment( gentity_t *self, vec3_t point, int mod, int damage, int hitLoc, qboolean force = qfalse );
 extern qboolean G_EntIsUnlockedDoor( int entityNum );
 extern qboolean G_EntIsDoor( int entityNum );
@@ -1747,7 +1734,7 @@ static qboolean PM_CheckJump( void )
 					{
 						contents |= CONTENTS_BODY;
 					}
-					//NOTE: purposely falls through to next case!
+					[[fallthrough]];
 				case BOTH_WALL_RUN_LEFT:
 					doTrace = qtrue;
 					VectorMA( pm->ps->origin, -16, right, traceto );
@@ -1758,7 +1745,7 @@ static qboolean PM_CheckJump( void )
 					{
 						contents |= CONTENTS_BODY;
 					}
-					//NOTE: purposely falls through to next case!
+					[[fallthrough]];
 				case BOTH_WALL_RUN_RIGHT:
 					doTrace = qtrue;
 					VectorMA( pm->ps->origin, 16, right, traceto );
@@ -3787,7 +3774,7 @@ int PM_GetLandingAnim( void )
 		{//only land at end of anim
 			return -1;
 		}
-		//NOTE: falls through on purpose!
+		[[fallthrough]];
 	default:
 		if ( pm->ps->pm_flags & PMF_BACKWARDS_JUMP )
 		{
@@ -9862,15 +9849,15 @@ saberMoveName_t PM_NPCSaberAttackFromQuad( int quad )
 	}
 }
 
-int PM_SaberMoveQuadrantForMovement( usercmd_t *ucmd )
+int PM_SaberMoveQuadrantForMovement( usercmd_t *userCmd )
 {
-	if ( ucmd->rightmove > 0 )
+	if ( userCmd->rightmove > 0 )
 	{//moving right
-		if ( ucmd->forwardmove > 0 )
+		if ( userCmd->forwardmove > 0 )
 		{//forward right = TL2BR slash
 			return Q_TL;
 		}
-		else if ( ucmd->forwardmove < 0 )
+		else if ( userCmd->forwardmove < 0 )
 		{//backward right = BL2TR uppercut
 			return Q_BL;
 		}
@@ -9879,13 +9866,13 @@ int PM_SaberMoveQuadrantForMovement( usercmd_t *ucmd )
 			return Q_L;
 		}
 	}
-	else if ( ucmd->rightmove < 0 )
+	else if ( userCmd->rightmove < 0 )
 	{//moving left
-		if ( ucmd->forwardmove > 0 )
+		if ( userCmd->forwardmove > 0 )
 		{//forward left = TR2BL slash
 			return Q_TR;
 		}
-		else if ( ucmd->forwardmove < 0 )
+		else if ( userCmd->forwardmove < 0 )
 		{//backward left = BR2TL uppercut
 			return Q_BR;
 		}
@@ -9896,11 +9883,11 @@ int PM_SaberMoveQuadrantForMovement( usercmd_t *ucmd )
 	}
 	else
 	{//not moving left or right
-		if ( ucmd->forwardmove > 0 )
+		if ( userCmd->forwardmove > 0 )
 		{//forward= T2B slash
 			return Q_T;
 		}
-		else if ( ucmd->forwardmove < 0 )
+		else if ( userCmd->forwardmove < 0 )
 		{//backward= T2B slash	//or B2T uppercut?
 			return Q_T;
 		}
@@ -11217,7 +11204,7 @@ qboolean PM_CheckUpsideDownAttack( void )
 				return qfalse;
 			}
 		}
-		//NOTE: falls through on purpose
+		[[fallthrough]];
 	case BOTH_FLIP_HOLD7:
 		pm->ps->pm_flags |= PMF_SLOW_MO_FALL;
 		PM_SetSaberMove( LS_UPSIDE_DOWN_ATTACK );
@@ -12342,17 +12329,19 @@ void PM_WeaponLightsaber(void)
 				PM_SetAnim(pm,SETANIM_TORSO,pm->ps->legsAnim,SETANIM_FLAG_NORMAL);
 				break;
 			default:
-				int anim = PM_ReadyPoseForSaberAnimLevel();
-				if (anim!=-1)
 				{
-					PM_SetAnim(pm,SETANIM_TORSO,anim,SETANIM_FLAG_NORMAL);
+					int readyAnim = PM_ReadyPoseForSaberAnimLevel();
+					if (readyAnim!=-1)
+					{
+						PM_SetAnim(pm,SETANIM_TORSO,readyAnim,SETANIM_FLAG_NORMAL);
+					}
 				}
 				break;
 			}
 		}
 		else
 		{
-			qboolean saberInAir = qtrue;
+			saberInAir = qtrue;
 			if ( pm->ps->saberInFlight )
 			{//guiding saber
 				if ( PM_SaberInBrokenParry( pm->ps->saberMove ) || pm->ps->saberBlocked == BLOCKED_PARRY_BROKEN || PM_DodgeAnim( pm->ps->torsoAnim ) )
@@ -12579,7 +12568,7 @@ void PM_WeaponLightsaber(void)
 
 		// ***************************************************
 		// Pressing attack, so we must look up the proper attack move.
-		qboolean saberInAir = qtrue;
+		saberInAir = qtrue;
 		if ( pm->ps->saberInFlight )
 		{//guiding saber
 			if ( PM_SaberInBrokenParry( pm->ps->saberMove ) || pm->ps->saberBlocked == BLOCKED_PARRY_BROKEN || PM_DodgeAnim( pm->ps->torsoAnim ) )
@@ -14252,7 +14241,7 @@ extern void ForceRage( gentity_t *self );
 extern void ForceProtect( gentity_t *self );
 extern void ForceAbsorb( gentity_t *self );
 extern void ForceSeeing( gentity_t *self );
-void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  )
+void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *userCmd  )
 {
 	if ( !ent )
 	{
@@ -14262,7 +14251,7 @@ void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  )
 	{
 		return;
 	}
-	if ( ucmd->buttons & BUTTON_USE_FORCE )
+	if ( userCmd->buttons & BUTTON_USE_FORCE )
 	{
 		if (!(ent->client->ps.pm_flags & PMF_USEFORCE_HELD))
 		{
@@ -14304,17 +14293,17 @@ void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  )
 		switch ( showPowers[cg.forcepowerSelect] )
 		{
 		case FP_LEVITATION:
-			ucmd->upmove = 127;
+			userCmd->upmove = 127;
 			break;
 		case FP_GRIP:
-			ucmd->buttons |= BUTTON_FORCEGRIP;
+			userCmd->buttons |= BUTTON_FORCEGRIP;
 			break;
 		case FP_LIGHTNING:
-			ucmd->buttons |= BUTTON_FORCE_LIGHTNING;
+			userCmd->buttons |= BUTTON_FORCE_LIGHTNING;
 			break;
 		case FP_DRAIN:
 			// FIXME! Failing at WP_ForcePowerUsable(). -AReis
-			ucmd->buttons |= BUTTON_FORCE_DRAIN;
+			userCmd->buttons |= BUTTON_FORCE_DRAIN;
 			break;
 //		default:
 //			Com_Printf( "Use Force: Unhandled force: %d\n", showPowers[cg.forcepowerSelect]);
@@ -14448,43 +14437,43 @@ void PM_SetSpecialMoveValues (void )
 extern float cg_zoomFov;	//from cg_view.cpp
 
 //-------------------------------------------
-void PM_AdjustAttackStates( pmove_t *pm )
+void PM_AdjustAttackStates( pmove_t *pmove )
 //-------------------------------------------
 {
 	int amount;
 
 	if ( !g_saberAutoBlocking->integer
 		&& !g_saberNewControlScheme->integer
-		&& (pm->cmd.buttons&BUTTON_FORCE_FOCUS) )
+		&& (pmove->cmd.buttons&BUTTON_FORCE_FOCUS) )
 	{
-		pm->ps->saberBlockingTime = pm->cmd.serverTime + DF3_MsToUs( 100 );
-		pm->cmd.buttons &= ~BUTTON_ATTACK;
-		pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
+		pmove->ps->saberBlockingTime = pmove->cmd.serverTime + DF3_MsToUs( 100 );
+		pmove->cmd.buttons &= ~BUTTON_ATTACK;
+		pmove->cmd.buttons &= ~BUTTON_ALT_ATTACK;
 	}
 	// get ammo usage
-	if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
+	if ( pmove->cmd.buttons & BUTTON_ALT_ATTACK )
 	{
-		amount = pm->ps->ammo[weaponData[ pm->ps->weapon ].ammoIndex] - weaponData[pm->ps->weapon].altEnergyPerShot;
+		amount = pmove->ps->ammo[weaponData[ pmove->ps->weapon ].ammoIndex] - weaponData[pmove->ps->weapon].altEnergyPerShot;
 	}
 	else
 	{
-		amount = pm->ps->ammo[weaponData[ pm->ps->weapon ].ammoIndex] - weaponData[pm->ps->weapon].energyPerShot;
+		amount = pmove->ps->ammo[weaponData[ pmove->ps->weapon ].ammoIndex] - weaponData[pmove->ps->weapon].energyPerShot;
 	}
 
-	if ( pm->ps->weapon == WP_SABER && (!cg.zoomMode||cg.zoomMode>=3||pm->ps->clientNum) )
+	if ( pmove->ps->weapon == WP_SABER && (!cg.zoomMode||cg.zoomMode>=3||pmove->ps->clientNum) )
 	{//don't let the alt-attack be interpreted as an actual attack command
-		if ( pm->ps->saberInFlight )
+		if ( pmove->ps->saberInFlight )
 		{
-			pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
+			pmove->cmd.buttons &= ~BUTTON_ALT_ATTACK;
 			//FIXME: what about alt-attack modifier button?
-			if ( (!pm->ps->dualSabers || !pm->ps->saber[1].Active()) )
+			if ( (!pmove->ps->dualSabers || !pmove->ps->saber[1].Active()) )
 			{//saber not in hand, can't swing it
-				pm->cmd.buttons &= ~BUTTON_ATTACK;
+				pmove->cmd.buttons &= ~BUTTON_ATTACK;
 			}
 		}
 		//saber staff alt-attack does a special attack anim, non-throwable sabers do kicks
-		if ( pm->ps->saberAnimLevel != SS_STAFF
-			&& !(pm->ps->saber[0].saberFlags&SFL_NOT_THROWABLE) )
+		if ( pmove->ps->saberAnimLevel != SS_STAFF
+			&& !(pmove->ps->saber[0].saberFlags&SFL_NOT_THROWABLE) )
 		{//using a throwable saber, so remove the saber throw button
 			if ( !g_saberNewControlScheme->integer
 				&& PM_CanDoKata() )
@@ -14492,23 +14481,23 @@ void PM_AdjustAttackStates( pmove_t *pm )
 			}
 			else
 			{//new control scheme - alt-attack doesn't have anything to do with katas, safe to clear it here
-				pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
+				pmove->cmd.buttons &= ~BUTTON_ALT_ATTACK;
 			}
 		}
 	}
 
 	// disruptor alt-fire should toggle the zoom mode, but only bother doing this for the player?
-	if ( pm->ps->weapon == WP_DISRUPTOR && pm->gent && (pm->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pm->gent)) && pm->ps->weaponstate != WEAPON_DROPPING )
+	if ( pmove->ps->weapon == WP_DISRUPTOR && pmove->gent && (pmove->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pmove->gent)) && pmove->ps->weaponstate != WEAPON_DROPPING )
 	{
 		// we are not alt-firing yet, but the alt-attack button was just pressed and
 		//	we either are ducking ( in which case we don't care if they are moving )...or they are not ducking...and also not moving right/forward.
-		if ( !(pm->ps->eFlags & EF_ALT_FIRING) && (pm->cmd.buttons & BUTTON_ALT_ATTACK)
-				&& ( pm->cmd.upmove < 0 || ( !pm->cmd.forwardmove && !pm->cmd.rightmove )))
+		if ( !(pmove->ps->eFlags & EF_ALT_FIRING) && (pmove->cmd.buttons & BUTTON_ALT_ATTACK)
+				&& ( pmove->cmd.upmove < 0 || ( !pmove->cmd.forwardmove && !pmove->cmd.rightmove )))
 		{
 			// We just pressed the alt-fire key
 			if ( cg.zoomMode == 0 || cg.zoomMode >= 3 )
 			{
-				G_SoundOnEnt( pm->gent, CHAN_AUTO, "sound/weapons/disruptor/zoomstart.wav" );
+				G_SoundOnEnt( pmove->gent, CHAN_AUTO, "sound/weapons/disruptor/zoomstart.wav" );
 				// not already zooming, so do it now
 				cg.zoomMode = 2;
 				cg.zoomLocked = qfalse;
@@ -14516,14 +14505,14 @@ void PM_AdjustAttackStates( pmove_t *pm )
 			}
 			else if ( cg.zoomMode == 2 )
 			{
-				G_SoundOnEnt( pm->gent, CHAN_AUTO, "sound/weapons/disruptor/zoomend.wav" );
+				G_SoundOnEnt( pmove->gent, CHAN_AUTO, "sound/weapons/disruptor/zoomend.wav" );
 				// already zooming, so must be wanting to turn it off
 				cg.zoomMode = 0;
 				cg.zoomTime = cg.time;
 				cg.zoomLocked = qfalse;
 			}
 		}
-		else if ( !(pm->cmd.buttons & BUTTON_ALT_ATTACK ))
+		else if ( !(pmove->cmd.buttons & BUTTON_ALT_ATTACK ))
 		{
 			// Not pressing zoom any more
 			if ( cg.zoomMode == 2 )
@@ -14533,14 +14522,14 @@ void PM_AdjustAttackStates( pmove_t *pm )
 			}
 		}
 
-		if ( pm->cmd.buttons & BUTTON_ATTACK )
+		if ( pmove->cmd.buttons & BUTTON_ATTACK )
 		{
 			// If we are zoomed, we should switch the ammo usage to the alt-fire, otherwise, we'll
 			//	just use whatever ammo was selected from above
 			if ( cg.zoomMode == 2 )
 			{
-				amount = pm->ps->ammo[weaponData[ pm->ps->weapon ].ammoIndex] -
-							weaponData[pm->ps->weapon].altEnergyPerShot;
+				amount = pmove->ps->ammo[weaponData[ pmove->ps->weapon ].ammoIndex] -
+							weaponData[pmove->ps->weapon].altEnergyPerShot;
 			}
 		}
 		else
@@ -14552,15 +14541,15 @@ void PM_AdjustAttackStates( pmove_t *pm )
 	}
 
 	// Check for binocular specific mode
-	if ( cg.zoomMode == 1 && pm->gent && (pm->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pm->gent)) ) //
+	if ( cg.zoomMode == 1 && pmove->gent && (pmove->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pmove->gent)) ) //
 	{
-		if ( pm->cmd.buttons & BUTTON_ALT_ATTACK && pm->ps->batteryCharge )
+		if ( pmove->cmd.buttons & BUTTON_ALT_ATTACK && pmove->ps->batteryCharge )
 		{
 			// zooming out
 			cg.zoomLocked = qfalse;
 			cg.zoomDir = 1;
 		}
-		else if ( pm->cmd.buttons & BUTTON_ATTACK && pm->ps->batteryCharge )
+		else if ( pmove->cmd.buttons & BUTTON_ATTACK && pmove->ps->batteryCharge )
 		{
 			// zooming in
 			cg.zoomLocked = qfalse;
@@ -14573,33 +14562,33 @@ void PM_AdjustAttackStates( pmove_t *pm )
 		}
 
 		// kill buttons and associated firing flags so we can't fire
-		pm->ps->eFlags &= ~EF_FIRING;
-		pm->ps->eFlags &= ~EF_ALT_FIRING;
-		pm->cmd.buttons &= ~(BUTTON_ALT_ATTACK|BUTTON_ATTACK);
+		pmove->ps->eFlags &= ~EF_FIRING;
+		pmove->ps->eFlags &= ~EF_ALT_FIRING;
+		pmove->cmd.buttons &= ~(BUTTON_ALT_ATTACK|BUTTON_ATTACK);
 	}
 
 	// set the firing flag for continuous beam weapons, phaser will fire even if out of ammo
-	if ( (( pm->cmd.buttons & BUTTON_ATTACK || pm->cmd.buttons & BUTTON_ALT_ATTACK ) && ( amount >= 0 || pm->ps->weapon == WP_SABER )) )
+	if ( (( pmove->cmd.buttons & BUTTON_ATTACK || pmove->cmd.buttons & BUTTON_ALT_ATTACK ) && ( amount >= 0 || pmove->ps->weapon == WP_SABER )) )
 	{
-		if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
+		if ( pmove->cmd.buttons & BUTTON_ALT_ATTACK )
 		{
-			pm->ps->eFlags |= EF_ALT_FIRING;
+			pmove->ps->eFlags |= EF_ALT_FIRING;
 		}
 		else
 		{
-			pm->ps->eFlags &= ~EF_ALT_FIRING;
+			pmove->ps->eFlags &= ~EF_ALT_FIRING;
 		}
 
 		// This flag should always get set, even when alt-firing
-		pm->ps->eFlags |= EF_FIRING;
+		pmove->ps->eFlags |= EF_FIRING;
 	}
 	else
 	{
 //		int iFlags = pm->ps->eFlags;
 
 		// Clear 'em out
-		pm->ps->eFlags &= ~EF_FIRING;
-		pm->ps->eFlags &= ~EF_ALT_FIRING;
+		pmove->ps->eFlags &= ~EF_FIRING;
+		pmove->ps->eFlags &= ~EF_ALT_FIRING;
 
 		// if I don't check the flags before stopping FX then it switches them off too often, which tones down
 		//	the stronger FFFX so you can hardly feel them. However, if you only do iton these flags then the
@@ -14614,18 +14603,18 @@ void PM_AdjustAttackStates( pmove_t *pm )
 	}
 
 	// disruptor should convert a main fire to an alt-fire if the gun is currently zoomed
-	if ( pm->ps->weapon == WP_DISRUPTOR && pm->gent && (pm->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pm->gent)) )
+	if ( pmove->ps->weapon == WP_DISRUPTOR && pmove->gent && (pmove->gent->s.number<MAX_CLIENTS||G_ControlledByPlayer(pmove->gent)) )
 	{
-		if ( pm->cmd.buttons & BUTTON_ATTACK && cg.zoomMode == 2 )
+		if ( pmove->cmd.buttons & BUTTON_ATTACK && cg.zoomMode == 2 )
 		{
 			// converting the main fire to an alt-fire
-			pm->cmd.buttons |= BUTTON_ALT_ATTACK;
-			pm->ps->eFlags |= EF_ALT_FIRING;
+			pmove->cmd.buttons |= BUTTON_ALT_ATTACK;
+			pmove->ps->eFlags |= EF_ALT_FIRING;
 		}
 		else
 		{
 			// don't let an alt-fire through
-			pm->cmd.buttons &= ~BUTTON_ALT_ATTACK;
+			pmove->cmd.buttons &= ~BUTTON_ALT_ATTACK;
 		}
 	}
 }
@@ -14781,7 +14770,7 @@ static void PmoveSingle( pmove_t *pmove )
 	}
 
 	// clear all pmove local vars
-	memset (&pml, 0, sizeof(pml));
+	pml = {};
 
 	// determine the time
 	pml.usec = pmove->cmd.serverTime - pm->ps->commandTime;

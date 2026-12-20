@@ -367,7 +367,7 @@ byte *RB_ReadPixels( int x, int y, int width, int height, size_t *offset, int *p
 
 	// Allocate a few more bytes so that we can choose an alignment we like
 	//buffer = R_Hunk_AllocateTempMemory(padwidth * height + *offset + bufAlign - 1);
-	buffer = (byte*)R_Hunk_AllocateTempMemory(width * height * 4 + *offset + bufAlign - 1);
+	buffer = (byte*)R_Hunk_AllocateTempMemory((int)(width * height * 4 + *offset + bufAlign - 1));
 	bufstart = (byte*)PADP((intptr_t)buffer + *offset, bufAlign);
 
 	vk_read_pixels(bufstart, width, height);
@@ -429,7 +429,7 @@ void R_TakeScreenshot( int x, int y, int width, int height, char *fileName ) {
 
 	memcount = linelen * height;
 
-	FS_WriteFile(fileName, buffer, memcount + 18);
+	FS_WriteFile(fileName, buffer, (int)(memcount + 18));
 
 	R_Hunk_FreeTempMemory(allbuf);
 }
@@ -456,11 +456,10 @@ R_TakeScreenshotJPEG
 */
 void R_TakeScreenshotJPEG( int x, int y, int width, int height, char *fileName ) {
 	byte *buffer;
-	size_t offset = 0, memcount;
+	size_t offset = 0;
 	int padlen;
 
 	buffer = RB_ReadPixels(x, y, width, height, &offset, &padlen, 0);
-	memcount = (width * 3 + padlen) * height;
 
 	RE_SaveJPG(fileName, r_screenshotJpegQuality->integer, width, height, buffer + offset, padlen);
 	R_Hunk_FreeTempMemory(buffer);
@@ -2064,13 +2063,6 @@ static void SetRangedFog( float range ) { tr.rangedFog = range; }
 // once and cleared; single-player exports neither and calls neither, and the
 // behaviour they selected is now simply what the function does. See the note
 // there.
-
-static float GetDistanceCull( void ) { return tr.distanceCull; }
-
-static void GetRealRes( int *w, int *h ) {
-	*w = glConfig.vidWidth;
-	*h = glConfig.vidHeight;
-}
 
 static void RE_GetGlconfig( glconfig_t *config ) {
 	if ( config ) {

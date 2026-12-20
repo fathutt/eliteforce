@@ -1144,7 +1144,7 @@ static qboolean R_MirrorViewBySurface( const drawSurf_t *drawSurf, int entityNum
 		newParms.dlights = oldParms.dlights + oldParms.num_dlights;
 		newParms.num_dlights = oldParms.num_dlights;
 		r_numdlights += oldParms.num_dlights;
-		for (i = 0; i < oldParms.num_dlights; i++)
+		for (i = 0; i < (int)oldParms.num_dlights; i++)
 			newParms.dlights[i] = oldParms.dlights[i];
 	}
 
@@ -1269,7 +1269,7 @@ static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t
 {
 	litSurf_t *litsurf;
 
-	if (tr.refdef.numLitSurfs >= ARRAY_LEN(backEndData->litSurfs))
+	if (tr.refdef.numLitSurfs >= (int)ARRAY_LEN(backEndData->litSurfs))
 		return nullptr;
 
 	litsurf = &tr.refdef.litSurfs[tr.refdef.numLitSurfs++];
@@ -1295,7 +1295,7 @@ void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, i
 	if ( faceMask == 0 )
 		return;
 
-	if ( shader->isSky || shader->sort == SS_ENVIRONMENT
+	if ( shader->isSky || shader->sort == (float)SS_ENVIRONMENT
 		|| ( shader->surfaceFlags & ( SURF_NODRAW | SURF_SKY ) ) )
 		return;
 
@@ -1454,12 +1454,12 @@ void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	for (i = 0; i < numDrawSurfs; i++) {
 		R_DecomposeSort((drawSurfs + i)->sort, &entityNum, &shader, &cubemapIndex);
 
-		if (shader->sort > SS_PORTAL) {
+		if (shader->sort > (float)SS_PORTAL) {
 			break;
 		}
 
 		// no shader should ever have this sort type
-		if (shader->sort == SS_BAD) {
+		if (shader->sort == (float)SS_BAD) {
 			Com_Error(ERR_DROP, "Shader '%s'with sort == SS_BAD", shader->name);
 		}
 

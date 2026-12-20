@@ -1025,7 +1025,7 @@ void Cvar_WriteVariables( fileHandle_t f ) {
 				}
 				Com_sprintf (buffer, sizeof(buffer), "seta %s \"%s\"\n", var->name, var->string);
 			}
-			FS_Write( buffer, strlen( buffer ), f );
+			FS_Write( buffer, (int)strlen( buffer ), f );
 		}
 	}
 }
@@ -1406,7 +1406,7 @@ static void Cvar_Realloc(char **string, char *memPool, int &memPoolUsed)
 		// impossible to disagree, and costs one strlen instead of two.
 		const size_t len = strlen(*string) + 1;
 		memcpy(temp, *string, len);
-		memPoolUsed += len;
+		memPoolUsed += (int)len;
 		Cvar_FreeString(*string);
 		*string = temp;
 	}
@@ -1423,16 +1423,16 @@ void Cvar_Defrag(void)
 	for (var = cvar_vars; var; var = var->next)
 	{
 		if (var->name) {
-			totalMem += strlen(var->name) + 1;
+			totalMem += (int)strlen(var->name) + 1;
 		}
 		if (var->string) {
-			totalMem += strlen(var->string) + 1;
+			totalMem += (int)strlen(var->string) + 1;
 		}
 		if (var->resetString) {
-			totalMem += strlen(var->resetString) + 1;
+			totalMem += (int)strlen(var->resetString) + 1;
 		}
 		if (var->latchedString) {
-			totalMem += strlen(var->latchedString) + 1;
+			totalMem += (int)strlen(var->latchedString) + 1;
 		}
 	}
 

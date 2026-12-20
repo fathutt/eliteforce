@@ -1804,7 +1804,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		{
 			return qtrue;
 		}
-		//NOTE: falls through
+		[[fallthrough]];
 	case HL_LEG_RT:
 		//NOTE: feet fall through
 		if ( ent->locationDamage[HL_LEG_RT] >= DF3_INFINITE )
@@ -1819,7 +1819,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		{
 			return qtrue;
 		}
-		//NOTE: falls through
+		[[fallthrough]];
 	case HL_LEG_LT:
 		//NOTE: feet fall through
 		if ( ent->locationDamage[HL_LEG_LT] >= DF3_INFINITE )
@@ -1834,7 +1834,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		{
 			return qtrue;
 		}
-		//NOTE: falls through
+		[[fallthrough]];
 	case HL_ARM_LT:
 	case HL_CHEST_LT:
 	case HL_BACK_RT:
@@ -1854,7 +1854,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		{
 			return qtrue;
 		}
-		//NOTE: falls through
+		[[fallthrough]];
 	case HL_ARM_RT:
 	case HL_CHEST_RT:
 	case HL_BACK_LT:
@@ -1874,7 +1874,7 @@ qboolean G_LimbLost( gentity_t *ent, int hitLoc )
 		{
 			return qtrue;
 		}
-		//NOTE: falls through
+		[[fallthrough]];
 	case HL_WAIST:
 		//NOTE: head falls through
 		if ( ent->locationDamage[HL_WAIST] >= DF3_INFINITE )
@@ -2061,15 +2061,15 @@ static qboolean G_Dismember( gentity_t *ent, vec3_t point,
  		gi.G2API_SetNewOrigin( &limb->ghoul2[0], gi.G2API_AddBolt( &limb->ghoul2[0], rotateBone ) );
 
 		//now let's try to position the limb at the *exact* right spot
-		int newBolt = gi.G2API_AddBolt( &ent->ghoul2[0], rotateBone );
-		if ( newBolt != -1 )
+		int limbBolt = gi.G2API_AddBolt( &ent->ghoul2[0], rotateBone );
+		if ( limbBolt != -1 )
 		{
 			int64_t	actualTime = (cg.time?cg.time:level.time);
 			mdxaBone_t	boltMatrix;
 			vec3_t	angles;
 
 			VectorSet( angles, 0, ent->currentAngles[YAW], 0 );
-			gi.G2API_GetBoltMatrix( ent->ghoul2, ent->playerModel, newBolt,
+			gi.G2API_GetBoltMatrix( ent->ghoul2, ent->playerModel, limbBolt,
 							&boltMatrix, angles, ent->currentOrigin,
 							actualTime, nullptr, ent->s.modelScale );
 			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, limb->s.origin );
@@ -4908,28 +4908,28 @@ CheckArmor
 */
 int CheckArmor (gentity_t *ent, int damage, int dflags, int mod)
 {
-	gclient_t	*client;
+	gclient_t	*entClient;
 	int			save;
 	int			count;
 
 	if (!damage)
 		return 0;
 
-	client = ent->client;
+	entClient = ent->client;
 
-	if (!client)
+	if (!entClient)
 		return 0;
 
 	if ( (dflags&DAMAGE_NO_ARMOR) )
 	{
 		// If this isn't a vehicle, leave.
-		if ( client->NPC_class != CLASS_VEHICLE )
+		if ( entClient->NPC_class != CLASS_VEHICLE )
 		{
 			return 0;
 		}
 	}
 
-	if (client->NPC_class==CLASS_ASSASSIN_DROID)
+	if (entClient->NPC_class==CLASS_ASSASSIN_DROID)
 	{
 		// The Assassin Always Completely Ignores These Damage Types
 		//-----------------------------------------------------------
@@ -4972,37 +4972,37 @@ int CheckArmor (gentity_t *ent, int damage, int dflags, int mod)
 		//-----------------------------------------
 		if (mod==MOD_DEMP2 || mod==MOD_DEMP2_ALT)
 		{
-			client->ps.stats[STAT_ARMOR] = 0;
+			entClient->ps.stats[STAT_ARMOR] = 0;
 			return 0;
 		}
 
 		// Otherwise, The Shield Absorbs As Much Damage As Possible
 		//----------------------------------------------------------
-		int	previousArmor			  = client->ps.stats[STAT_ARMOR];
-		client->ps.stats[STAT_ARMOR] -= damage;
-		if (client->ps.stats[STAT_ARMOR]<0)
+		int	previousArmor			  = entClient->ps.stats[STAT_ARMOR];
+		entClient->ps.stats[STAT_ARMOR] -= damage;
+		if (entClient->ps.stats[STAT_ARMOR]<0)
 		{
-			client->ps.stats[STAT_ARMOR] = 0;
+			entClient->ps.stats[STAT_ARMOR] = 0;
 		}
-		return (previousArmor - client->ps.stats[STAT_ARMOR]);
+		return (previousArmor - entClient->ps.stats[STAT_ARMOR]);
 	}
 
 
 
-	if ( client->NPC_class == CLASS_GALAKMECH)
+	if ( entClient->NPC_class == CLASS_GALAKMECH)
 	{//special case
-		if ( client->ps.stats[STAT_ARMOR] <= 0 )
+		if ( entClient->ps.stats[STAT_ARMOR] <= 0 )
 		{//no shields
-			client->ps.powerups[PW_GALAK_SHIELD] = 0;
+			entClient->ps.powerups[PW_GALAK_SHIELD] = 0;
 			return 0;
 		}
 		else
 		{//shields take all the damage
-			client->ps.stats[STAT_ARMOR] -= damage;
-			if ( client->ps.stats[STAT_ARMOR] <= 0 )
+			entClient->ps.stats[STAT_ARMOR] -= damage;
+			if ( entClient->ps.stats[STAT_ARMOR] <= 0 )
 			{
-				client->ps.powerups[PW_GALAK_SHIELD] = 0;
-				client->ps.stats[STAT_ARMOR] = 0;
+				entClient->ps.powerups[PW_GALAK_SHIELD] = 0;
+				entClient->ps.stats[STAT_ARMOR] = 0;
 			}
 			return damage;
 		}
@@ -5010,16 +5010,16 @@ int CheckArmor (gentity_t *ent, int damage, int dflags, int mod)
 	else
 	{
 		// armor
-		count = client->ps.stats[STAT_ARMOR];
+		count = entClient->ps.stats[STAT_ARMOR];
 
 		// No damage to entity until armor is at less than 50% strength
-		if (count > (client->ps.stats[STAT_MAX_HEALTH]/2)) // MAX_HEALTH is considered max armor. Or so I'm told.
+		if (count > (entClient->ps.stats[STAT_MAX_HEALTH]/2)) // MAX_HEALTH is considered max armor. Or so I'm told.
 		{
 			save = damage;
 		}
 		else
 		{
-			if ( !ent->s.number && client->NPC_class == CLASS_ATST )
+			if ( !ent->s.number && entClient->NPC_class == CLASS_ATST )
 			{//player in ATST... armor takes *all* the damage
 				save = damage;
 			}
@@ -5035,7 +5035,7 @@ int CheckArmor (gentity_t *ent, int damage, int dflags, int mod)
 		if (!save)
 			return 0;
 
-		client->ps.stats[STAT_ARMOR] -= save;
+		entClient->ps.stats[STAT_ARMOR] -= save;
 
 		return save;
 	}
@@ -5528,7 +5528,7 @@ extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 // T_Damage
 void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const vec3_t dir, const vec3_t point, int damage, int dflags, int mod, int hitLoc )
 {
-	gclient_t	*client;
+	gclient_t	*entClient;
 	int			take;
 	int			asave = 0;
 	int			knockback;
@@ -5668,10 +5668,10 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 //		damage = ceil((float)damage/2.0f);
 //	}
 
-	client = targ->client;
+	entClient = targ->client;
 
-	if ( client ) {
-		if ( client->noclip && !targ->s.number ) {
+	if ( entClient ) {
+		if ( entClient->noclip && !targ->s.number ) {
 			return;
 		}
 	}
@@ -5765,7 +5765,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		}
 	}
 
-	if ( client && PM_InOnGroundAnim( &client->ps ))
+	if ( entClient && PM_InOnGroundAnim( &entClient->ps ))
 	{
 		dflags |= DAMAGE_NO_KNOCKBACK;
 	}
@@ -5779,26 +5779,26 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		TIMER_Set(targ, "DEMP2_StunTime", DF3_MsToUs( Q_irand(1000, 2000) ));
 	}
 
-	if ((client) &&
+	if ((entClient) &&
 		(mod==MOD_DEMP2 || mod==MOD_DEMP2_ALT) &&
 		(
-			client->NPC_class == CLASS_SABER_DROID ||
-			client->NPC_class == CLASS_ASSASSIN_DROID ||
-			client->NPC_class == CLASS_GONK ||
-			client->NPC_class == CLASS_MOUSE ||
-			client->NPC_class == CLASS_PROBE ||
-			client->NPC_class == CLASS_PROTOCOL ||
-			client->NPC_class == CLASS_R2D2 ||
-			client->NPC_class == CLASS_R5D2 ||
-			client->NPC_class == CLASS_SEEKER ||
-			client->NPC_class == CLASS_INTERROGATOR
+			entClient->NPC_class == CLASS_SABER_DROID ||
+			entClient->NPC_class == CLASS_ASSASSIN_DROID ||
+			entClient->NPC_class == CLASS_GONK ||
+			entClient->NPC_class == CLASS_MOUSE ||
+			entClient->NPC_class == CLASS_PROBE ||
+			entClient->NPC_class == CLASS_PROTOCOL ||
+			entClient->NPC_class == CLASS_R2D2 ||
+			entClient->NPC_class == CLASS_R5D2 ||
+			entClient->NPC_class == CLASS_SEEKER ||
+			entClient->NPC_class == CLASS_INTERROGATOR
 		)
 	   )
 	{
 		damage *= 7;
 	}
 
-	if ( client && client->NPC_class == CLASS_HAZARD_TROOPER )
+	if ( entClient && entClient->NPC_class == CLASS_HAZARD_TROOPER )
 	{
 		if ( mod == MOD_SABER
 			&& damage>0
@@ -5808,11 +5808,11 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		}
 	}
 
-	if ( client
-		&& client->NPC_class == CLASS_GALAKMECH
+	if ( entClient
+		&& entClient->NPC_class == CLASS_GALAKMECH
 		&& !(dflags&DAMAGE_NO_PROTECTION) )
 	{//hit Galak
-		if ( client->ps.stats[STAT_ARMOR] > 0 )
+		if ( entClient->ps.stats[STAT_ARMOR] > 0 )
 		{//shields are up
 			dflags &= ~DAMAGE_NO_ARMOR;//always affect armor
 			if ( mod == MOD_ELECTROCUTE
@@ -5851,18 +5851,18 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 
 	if ( mod == MOD_DEMP2 || mod == MOD_DEMP2_ALT )
 	{
-		if ( client )
+		if ( entClient )
 		{
-			if ( client->NPC_class == CLASS_PROTOCOL || client->NPC_class == CLASS_SEEKER ||
-				client->NPC_class == CLASS_R2D2 || client->NPC_class == CLASS_R5D2 ||
-				client->NPC_class == CLASS_MOUSE || client->NPC_class == CLASS_GONK )
+			if ( entClient->NPC_class == CLASS_PROTOCOL || entClient->NPC_class == CLASS_SEEKER ||
+				entClient->NPC_class == CLASS_R2D2 || entClient->NPC_class == CLASS_R5D2 ||
+				entClient->NPC_class == CLASS_MOUSE || entClient->NPC_class == CLASS_GONK )
 			{
 				// DEMP2 does more damage to these guys.
 				damage *= 2;
 			}
-			else if ( client->NPC_class == CLASS_PROBE || client->NPC_class == CLASS_INTERROGATOR ||
-						client->NPC_class == CLASS_MARK1 || client->NPC_class == CLASS_MARK2 || client->NPC_class == CLASS_SENTRY ||
-						client->NPC_class == CLASS_ATST )
+			else if ( entClient->NPC_class == CLASS_PROBE || entClient->NPC_class == CLASS_INTERROGATOR ||
+						entClient->NPC_class == CLASS_MARK1 || entClient->NPC_class == CLASS_MARK2 || entClient->NPC_class == CLASS_SENTRY ||
+						entClient->NPC_class == CLASS_ATST )
 			{
 				// DEMP2 does way more damage to these guys.
 				damage *= 5;
@@ -5968,6 +5968,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 					{//need to still be crushed by AT-ST
 						break;
 					}
+					[[fallthrough]];
 				case MOD_REPEATER_ALT:
 				case MOD_FLECHETTE_ALT:
 				case MOD_ROCKET:
@@ -6233,7 +6234,7 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 		take = 1;
 	}
 	*/
-	if ( client )
+	if ( entClient )
 	{
 		//don't lose armor if on same team
 		// save some from armor
@@ -6526,15 +6527,15 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, const
 	// add to the damage inflicted on a player this frame
 	// the total will be turned into screen blends and view angle kicks
 	// at the end of the frame
-	if ( client ) {
-		client->damage_armor += asave;
-		client->damage_blood += take;
+	if ( entClient ) {
+		entClient->damage_armor += asave;
+		entClient->damage_blood += take;
 		if ( dir ) {	//can't check newdir since it's local, newdir is dir normalized
-			VectorCopy ( newDir, client->damage_from );
-			client->damage_fromWorld = false;
+			VectorCopy ( newDir, entClient->damage_from );
+			entClient->damage_fromWorld = false;
 		} else {
-			VectorCopy ( targ->currentOrigin, client->damage_from );
-			client->damage_fromWorld = true;
+			VectorCopy ( targ->currentOrigin, entClient->damage_from );
+			entClient->damage_fromWorld = true;
 		}
 	}
 
@@ -7208,16 +7209,16 @@ void G_CleanDamagingEnts( void )
 
 extern void G_GetBoltPosition( gentity_t *self, int boltIndex, vec3_t pos, int modelIndex = 0 );
 
-void G_DismemberLimbByName( gentity_t *self, const char *hitLocName )
+void G_DismemberLimbByName( gentity_t *self, const char *limbLocName )
 {
-	if ( !self || !self->client || !self->ghoul2.size() || !hitLocName )
+	if ( !self || !self->client || !self->ghoul2.size() || !limbLocName )
 	{
 		return;
 	}
-	const int hitLoc = GetIDForString( HLTable, hitLocName );
+	const int hitLoc = GetIDForString( HLTable, limbLocName );
 	if ( hitLoc <= HL_NONE || hitLoc >= HL_MAX )
 	{
-		gi.Printf( S_COLOR_RED "G_DismemberLimbByName: '%s' is not a valid hit location\n", hitLocName );
+		gi.Printf( S_COLOR_RED "G_DismemberLimbByName: '%s' is not a valid hit location\n", limbLocName );
 		return;
 	}
 

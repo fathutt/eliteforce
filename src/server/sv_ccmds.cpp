@@ -226,7 +226,7 @@ SV_Status_f
 ================
 */
 static void SV_Status_f( void ) {
-	client_t	*cl;
+	client_t	*svCl;
 
 	// make sure server is running
 	if ( !com_sv_running->integer ) {
@@ -234,9 +234,9 @@ static void SV_Status_f( void ) {
 		return;
 	}
 
-	cl = &svs.clients[0];
+	svCl = &svs.clients[0];
 
-	if ( !cl ) {
+	if ( !svCl ) {
 		Com_Printf("Server is not running.\n");
 		return;
 	}
@@ -251,12 +251,12 @@ static void SV_Status_f( void ) {
 #define STATUS_OS "Unknown"
 #endif
 
-	Com_Printf( "name    : %s^7\n", cl->name );
-	Com_Printf( "score   : %i\n", cl->gentity->client->persistant[PERS_SCORE] );
+	Com_Printf( "name    : %s^7\n", svCl->name );
+	Com_Printf( "score   : %i\n", svCl->gentity->client->persistant[PERS_SCORE] );
 	Com_Printf( "version : %s %s %i\n", STATUS_OS, JK_VERSION, PROTOCOL_VERSION );
 	Com_Printf( "game    : %s %s\n",
 		Com_WindowTitle(), FS_GetCurrentGameDir() );
-	Com_Printf( "map     : %s at %s\n", sv_mapname->string, ivtos( cl->gentity->client->origin ) );
+	Com_Printf( "map     : %s at %s\n", sv_mapname->string, ivtos( svCl->gentity->client->origin ) );
 }
 
 /*
@@ -297,7 +297,7 @@ Examine all a users info strings FIXME: move to game
 ===========
 */
 static void SV_DumpUser_f( void ) {
-	client_t	*cl;
+	client_t	*svCl;
 
 	// make sure server is running
 	if ( !com_sv_running->integer ) {
@@ -310,15 +310,15 @@ static void SV_DumpUser_f( void ) {
 		return;
 	}
 
-	cl = &svs.clients[0];
-	if ( !cl->state ) {
+	svCl = &svs.clients[0];
+	if ( !svCl->state ) {
 		Com_Printf("Client is not active\n");
 		return;
 	}
 
 	Com_Printf( "userinfo\n" );
 	Com_Printf( "--------\n" );
-	Info_Print( cl->userinfo );
+	Info_Print( svCl->userinfo );
 }
 
 //===========================================================

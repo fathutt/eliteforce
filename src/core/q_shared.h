@@ -363,7 +363,7 @@ void	 COM_BeginParseSession( void );
 void	 COM_EndParseSession( void );
 
 // For compatibility with shared code
-QINLINE void COM_BeginParseSession( const char *sessionName )
+QINLINE void COM_BeginParseSession( const char * /*sessionName*/ )
 {
 	COM_BeginParseSession();
 }

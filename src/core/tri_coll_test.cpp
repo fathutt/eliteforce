@@ -57,10 +57,10 @@
 #define SORT(a,b)       \
              if(a>b)    \
              {          \
-               float c; \
-               c=a;     \
+               float sortTmp; \
+               sortTmp=a;     \
                a=b;     \
-               b=c;     \
+               b=sortTmp;     \
              }
 
 #define ISECT(VV0,VV1,VV2,D0,D1,D2,isect0,isect1) \

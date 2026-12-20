@@ -5077,31 +5077,31 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 
 
 
-void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime)
+void PM_SetAnim(pmove_t	*pmove,int setAnimParts,int anim,int setAnimFlags, int64_t blendTime)
 {	// FIXME : once torsoAnim and legsAnim are in the same structure for NPC and Players
 	// rename PM_SetAnimFinal to PM_SetAnim and have both NPC and Players call PM_SetAnim
 
-	if ( pm->ps->pm_type >= PM_DEAD )
+	if ( pmove->ps->pm_type >= PM_DEAD )
 	{//FIXME: sometimes we'll want to set anims when your dead... twitches, impacts, etc.
 		return;
 	}
 
-	if ( pm->gent == nullptr )
+	if ( pmove->gent == nullptr )
 	{
 		return;
 	}
 
-	if ( !pm->gent || pm->gent->health > 0 )
+	if ( !pmove->gent || pmove->gent->health > 0 )
 	{//don't lock anims if the guy is dead
-		if ( pm->ps->torsoAnimTimer
-			&& PM_LockedAnim( pm->ps->torsoAnim )
+		if ( pmove->ps->torsoAnimTimer
+			&& PM_LockedAnim( pmove->ps->torsoAnim )
 			&& !PM_LockedAnim( anim ) )
 		{//nothing can override these special anims
 			setAnimParts &= ~SETANIM_TORSO;
 		}
 
-		if ( pm->ps->legsAnimTimer
-			&& PM_LockedAnim( pm->ps->legsAnim )
+		if ( pmove->ps->legsAnimTimer
+			&& PM_LockedAnim( pmove->ps->legsAnim )
 			&& !PM_LockedAnim( anim ) )
 		{//nothing can override these special anims
 			setAnimParts &= ~SETANIM_LEGS;
@@ -5119,21 +5119,21 @@ void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int64_t 
 
 		if (setAnimParts & SETANIM_TORSO)
 		{
-			if( (setAnimFlags & SETANIM_FLAG_RESTART) || pm->ps->torsoAnim != anim )
+			if( (setAnimFlags & SETANIM_FLAG_RESTART) || pmove->ps->torsoAnim != anim )
 			{
-				PM_SetTorsoAnimTimer( pm->gent, &pm->ps->torsoAnimTimer, 0 );
+				PM_SetTorsoAnimTimer( pmove->gent, &pmove->ps->torsoAnimTimer, 0 );
 			}
 		}
 		if (setAnimParts & SETANIM_LEGS)
 		{
-			if( (setAnimFlags & SETANIM_FLAG_RESTART) || pm->ps->legsAnim != anim )
+			if( (setAnimFlags & SETANIM_FLAG_RESTART) || pmove->ps->legsAnim != anim )
 			{
-				PM_SetLegsAnimTimer( pm->gent, &pm->ps->legsAnimTimer, 0 );
+				PM_SetLegsAnimTimer( pmove->gent, &pmove->ps->legsAnimTimer, 0 );
 			}
 		}
 	}
 
-	PM_SetAnimFinal(&pm->ps->torsoAnim,&pm->ps->legsAnim,setAnimParts,anim,setAnimFlags,&pm->ps->torsoAnimTimer,&pm->ps->legsAnimTimer,&g_entities[pm->ps->clientNum],blendTime);//was pm->gent
+	PM_SetAnimFinal(&pmove->ps->torsoAnim,&pmove->ps->legsAnim,setAnimParts,anim,setAnimFlags,&pmove->ps->torsoAnimTimer,&pmove->ps->legsAnimTimer,&g_entities[pmove->ps->clientNum],blendTime);//was pm->gent
 }
 
 bool TorsoAgainstWindTest( gentity_t* ent )

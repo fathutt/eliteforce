@@ -807,7 +807,7 @@ void misc_model_breakable_init( gentity_t *ent )
 
 void TieFighterThink ( gentity_t *self )
 {
-	gentity_t *player = &g_entities[0];
+	gentity_t *playerEnt = &g_entities[0];
 
 	if ( self->health <= 0 )
 	{
@@ -815,13 +815,13 @@ void TieFighterThink ( gentity_t *self )
 	}
 
 	self->nextthink = level.time + FRAMETIME;
-	if ( player )
+	if ( playerEnt )
 	{
 		vec3_t	playerDir, fighterDir, fwd, rt;
 		float	playerDist, fighterSpeed;
 
 		//use player eyepoint
-		VectorSubtract( player->currentOrigin, self->currentOrigin, playerDir );
+		VectorSubtract( playerEnt->currentOrigin, self->currentOrigin, playerDir );
 		playerDist = VectorNormalize( playerDir );
 		VectorSubtract( self->currentOrigin, self->lastOrigin, fighterDir );
 		VectorCopy( self->currentOrigin, self->lastOrigin );
@@ -998,16 +998,16 @@ void TieBomberThink( gentity_t *self )
 	// Needed every think...
 	self->nextthink = level.time + FRAMETIME;
 
-	gentity_t *player = &g_entities[0];
+	gentity_t *playerEnt = &g_entities[0];
 	vec3_t	playerDir;
 	float	playerDist;
 
 	//use player eyepoint
-	VectorSubtract( player->currentOrigin, self->currentOrigin, playerDir );
+	VectorSubtract( playerEnt->currentOrigin, self->currentOrigin, playerDir );
 	playerDist = VectorNormalize( playerDir );
 
 	// Time to attack?
-	if ( player->health > 0 && playerDist < MIN_PLAYER_DIST && self->attackDebounceTime < level.time )
+	if ( playerEnt->health > 0 && playerDist < MIN_PLAYER_DIST && self->attackDebounceTime < level.time )
 	{
 		// Doesn't matter what model gets loaded here, as long as it exists.
 		// It's only used as a point on to which the falling effect for the bomb

@@ -556,14 +556,14 @@ Alters lastTime to reflect the time updates.
 -------------------------
 */
 
-static void AS_PlayLocalSet( vec3_t listener_origin, vec3_t origin, const ambientSet_t *set, int entID, int64_t *lastTime ) {
+static void AS_PlayLocalSet( vec3_t listenerOrigin, vec3_t origin, const ambientSet_t *set, int entID, int64_t *lastTime ) {
 	//Make sure it's valid
 	if ( !set ) {
 		return;
 	}
 
 	vec3_t dir;
-	VectorSubtract( origin, listener_origin, dir );
+	VectorSubtract( origin, listenerOrigin, dir );
 	float dist = VectorLength( dir );
 
 	//Determine the volume based on distance (NOTE: This sits on top of what SpatializeOrigin does)
@@ -683,7 +683,7 @@ S_AddLocalSet
 -------------------------
 */
 
-int64_t S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time ) {
+int64_t S_AddLocalSet( const char *name, vec3_t listenerOrigin, vec3_t origin, int entID, int64_t time ) {
 	if ( !aSets ) {
 		return cl.serverTime;
 	}
@@ -694,7 +694,7 @@ int64_t S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, 
 	}
 
 	int64_t currentTime = time;
-	AS_PlayLocalSet( listener_origin, origin, set, entID, &currentTime );
+	AS_PlayLocalSet( listenerOrigin, origin, set, entID, &currentTime );
 	return currentTime;
 }
 

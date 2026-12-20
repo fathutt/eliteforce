@@ -240,7 +240,6 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 
 	shader_t	*oldShader = nullptr;
 	int			oldEntityNum = -1;
-	uint32_t	oldSort = MAX_UINT;
 	float		oldShaderSort = -1;
 	int			oldFogNum = -1;
 	int			oldReType = -1;
@@ -248,7 +247,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 
 	qboolean	push_constant;
 
-	for ( i = 0, drawSurf = drawSurfs; i < numDrawSurfs; i++, drawSurf++ )
+	for ( i = 0, drawSurf = drawSurfs; (int)i < numDrawSurfs; i++, drawSurf++ )
 	{
 		R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &cubemapIndex );
 		fogNum = drawSurf->fogIndex;
@@ -626,7 +625,7 @@ static void vk_update_entity_constants( const trRefdef_t *refdef ) {
 	uint32_t i;
 	Com_Memset( vk.cmd->entity_ubo_offset, 0, sizeof(vk.cmd->entity_ubo_offset) );
 
-	for ( i = 0; i < refdef->num_entities; i++ ) {
+	for ( i = 0; (int)i < refdef->num_entities; i++ ) {
 		trRefEntity_t *ent = &refdef->entities[i];
 
 		R_SetupEntityLighting( refdef, ent );
@@ -670,7 +669,7 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 	// caller left behind.
 	size = sizeof(vec4_t) * 3;
 
-	for ( i = 0; i < MIN(uniform.num_fogs, 16); ++i )
+	for ( i = 0; (int32_t)i < MIN(uniform.num_fogs, 16); ++i )
 	{
 		const fog_t *fog = tr.world->fogs + i + 1;
 		vkUniformFogEntry_t *fogData = uniform.fogs + i;
@@ -1435,7 +1434,7 @@ void RB_ShadowMapFill( void )
 	// two that matter.
 	count = 0;
 
-	for ( i = 0; i < backEnd.viewParms.num_dlights; i++ ) {
+	for ( i = 0; i < (int)backEnd.viewParms.num_dlights; i++ ) {
 		dlight_t	*dl = &backEnd.viewParms.dlights[i];
 		float		r;
 		int			at;

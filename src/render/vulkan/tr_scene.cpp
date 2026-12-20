@@ -109,7 +109,7 @@ void R_AddPolygonSurfaces( const trRefdef_t *refdef ) {
 	shader_t	*sh;
 	srfPoly_t	*poly;
 
-	for ( i = 0, poly = tr.refdef.polys; i < tr.refdef.numPolys ; i++, poly++ ) {
+	for ( i = 0, poly = tr.refdef.polys; (int)i < tr.refdef.numPolys ; i++, poly++ ) {
 		sh = R_GetShaderByHandle( poly->hShader );
 		R_AddDrawSurf( (surfaceType_t *)poly, REFENTITYNUM_WORLD, sh, poly->fogIndex, 0 );
 	}
@@ -537,7 +537,7 @@ void RE_BeginScene( const refdef_t *fd ) {
 
 		// compare the area bits
 		areaDiff = 0;
-		for (i = 0; i < MAX_MAP_AREA_BYTES / sizeof(int); i++) {
+		for (i = 0; i < (int)(MAX_MAP_AREA_BYTES / sizeof(int)); i++) {
 			areaDiff |= ((int*)tr.refdef.areamask)[i] ^ ((int*)fd->areamask)[i];
 			((int*)tr.refdef.areamask)[i] = ((int*)fd->areamask)[i];
 		}

@@ -833,14 +833,14 @@ Ghoul2 Insert End
 				prim->mOrigin2Z.SetRange( cent->gent->pos4[2], cent->gent->pos4[2] );
 
 				// have a copy, so get the line element out of there
-				CPrimitiveTemplate *prim = theFxScheduler.GetPrimitiveCopy( temp, "line2" );
+				CPrimitiveTemplate *line2Prim = theFxScheduler.GetPrimitiveCopy( temp, "line2" );
 
-				if ( prim )
+				if ( line2Prim )
 				{
 					// we have the primitive, so modify the cent->gent->pos3point
-					prim->mOrigin2X.SetRange( cent->gent->pos4[0], cent->gent->pos4[0] );
-					prim->mOrigin2Y.SetRange( cent->gent->pos4[1], cent->gent->pos4[1] );
-					prim->mOrigin2Z.SetRange( cent->gent->pos4[2], cent->gent->pos4[2] );
+					line2Prim->mOrigin2X.SetRange( cent->gent->pos4[0], cent->gent->pos4[0] );
+					line2Prim->mOrigin2Y.SetRange( cent->gent->pos4[1], cent->gent->pos4[1] );
+					line2Prim->mOrigin2Z.SetRange( cent->gent->pos4[2], cent->gent->pos4[2] );
 
 					// play the modified effect (one frame only so high FPS doesn't stack beams)
 					const CFxOneFrame oneFrame;

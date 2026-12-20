@@ -75,7 +75,7 @@ void G_RpgSyncPointsFromCvar( df3RpgState_t *rpg )
 	rpg->spAvail = clamped;
 }
 
-static void G_RpgUpdateUnlocks( df3RpgState_t *rpg, const gentity_t *player )
+static void G_RpgUpdateUnlocks( df3RpgState_t *rpg, const gentity_t *playerEnt )
 {
 	if ( !rpg ) {
 		return;
@@ -96,8 +96,8 @@ static void G_RpgUpdateUnlocks( df3RpgState_t *rpg, const gentity_t *player )
 			gi.Cvar_VariableStringBuffer( "ui_force_acts", acts, sizeof( acts ) );
 		}
 		if ( !rpg->workbenchUnlocked ) {
-			const qboolean hasSaber = ( player && player->client
-				&& ( player->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) ? qtrue : qfalse;
+			const qboolean hasSaber = ( playerEnt && playerEnt->client
+				&& ( playerEnt->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) ? qtrue : qfalse;
 			if ( hasSaber ) {
 				rpg->workbenchUnlocked = 1;
 			} else {
@@ -128,19 +128,19 @@ static void G_RpgUpdateUnlocks( df3RpgState_t *rpg, const gentity_t *player )
 
 df3RpgState_t *G_RpgGetPlayerState( void )
 {
-	gentity_t *player = &g_entities[0];
-	if ( !player->inuse || !player->client ) {
+	gentity_t *playerEnt = &g_entities[0];
+	if ( !playerEnt->inuse || !playerEnt->client ) {
 		return nullptr;
 	}
-	df3RpgState_t *rpg = &player->client->sess.rpg;
+	df3RpgState_t *rpg = &playerEnt->client->sess.rpg;
 	G_RpgSyncPointsFromCvar( rpg );
-	G_RpgUpdateUnlocks( rpg, player );
+	G_RpgUpdateUnlocks( rpg, playerEnt );
 	return rpg;
 }
 
-static qboolean G_RpgHasActiveHostile( const gentity_t *player )
+static qboolean G_RpgHasActiveHostile( const gentity_t *playerEnt )
 {
-	if ( !player || !player->inuse || !player->client || player->health <= 0 ) {
+	if ( !playerEnt || !playerEnt->inuse || !playerEnt->client || playerEnt->health <= 0 ) {
 		return qfalse;
 	}
 
@@ -148,18 +148,18 @@ static qboolean G_RpgHasActiveHostile( const gentity_t *player )
 	vec3_t mins, maxs;
 	const float radius = 1536.0f;
 	for ( int i = 0; i < 3; i++ ) {
-		mins[i] = player->currentOrigin[i] - radius;
-		maxs[i] = player->currentOrigin[i] + radius;
+		mins[i] = playerEnt->currentOrigin[i] - radius;
+		maxs[i] = playerEnt->currentOrigin[i] + radius;
 	}
 
 	const int count = gi.EntitiesInBox( mins, maxs, entList, MAX_GENTITIES );
 	for ( int i = 0; i < count; i++ ) {
 		const gentity_t *ent = entList[i];
-		if ( !ent || !ent->inuse || ent == player || ent->health <= 0 ) {
+		if ( !ent || !ent->inuse || ent == playerEnt || ent->health <= 0 ) {
 			continue;
 		}
 		if ( ent->client ) {
-			if ( ent->client->playerTeam == player->client->playerTeam
+			if ( ent->client->playerTeam == playerEnt->client->playerTeam
 				|| ent->client->playerTeam == TEAM_NEUTRAL ) {
 				continue;
 			}
@@ -169,17 +169,17 @@ static qboolean G_RpgHasActiveHostile( const gentity_t *player )
 					continue;
 				}
 			}
-			if ( ent->enemy == player ) {
-				const float distSq = DistanceSquared( ent->currentOrigin, player->currentOrigin );
+			if ( ent->enemy == playerEnt ) {
+				const float distSq = DistanceSquared( ent->currentOrigin, playerEnt->currentOrigin );
 				if ( distSq <= ( 1024.0f * 1024.0f )
-					|| gi.inPVS( ent->currentOrigin, player->currentOrigin ) ) {
+					|| gi.inPVS( ent->currentOrigin, playerEnt->currentOrigin ) ) {
 					return qtrue;
 				}
 			}
-		} else if ( ent->enemy == player && ent->e_ThinkFunc != thinkF_NULL
+		} else if ( ent->enemy == playerEnt && ent->e_ThinkFunc != thinkF_NULL
 			&& ent->attackDebounceTime > level.time ) {
 			// Active hostile turret/emplacement targeting the player.
-			if ( gi.inPVS( ent->currentOrigin, player->currentOrigin ) ) {
+			if ( gi.inPVS( ent->currentOrigin, playerEnt->currentOrigin ) ) {
 				return qtrue;
 			}
 		}
@@ -194,15 +194,15 @@ qboolean G_RpgIsPlayerInCombat( void )
 		return g_rpgCachedInCombat;
 	}
 
-	const gentity_t *player = &g_entities[0];
-	if ( !player->inuse || !player->client ) {
+	const gentity_t *playerEnt = &g_entities[0];
+	if ( !playerEnt->inuse || !playerEnt->client ) {
 		g_rpgCachedCombatFrameTime = level.time;
 		g_rpgCachedInCombat = qfalse;
 		return qfalse;
 	}
 
-	const bool hostile = G_RpgHasActiveHostile( player ) != qfalse;
-	const bool inLock = ( player->client->ps.saberLockTime > level.time );
+	const bool hostile = G_RpgHasActiveHostile( playerEnt ) != qfalse;
+	const bool inLock = ( playerEnt->client->ps.saberLockTime > level.time );
 	const bool combat = DF3_RpgIsInCombat( hostile, inLock, level.time, g_rpgLastCombatTime );
 
 	if ( !combat ) {
@@ -438,25 +438,25 @@ qboolean G_RpgHasPerk( const gentity_t *ent, int perkId )
 
 qboolean G_RpgPureBladeActive( void )
 {
-	const gentity_t *player = &g_entities[0];
-	if ( !player->inuse || !player->client ) {
+	const gentity_t *playerEnt = &g_entities[0];
+	if ( !playerEnt->inuse || !playerEnt->client ) {
 		return qfalse;
 	}
-	return ( ( player->client->sess.rpg.ngFlags & DF3_NG_PURE_BLADE ) != 0 ) ? qtrue : qfalse;
+	return ( ( playerEnt->client->sess.rpg.ngFlags & DF3_NG_PURE_BLADE ) != 0 ) ? qtrue : qfalse;
 }
 
 qboolean G_RpgDarkReflectionActive( void )
 {
-	const gentity_t *player = &g_entities[0];
-	if ( !player->inuse || !player->client ) {
+	const gentity_t *playerEnt = &g_entities[0];
+	if ( !playerEnt->inuse || !playerEnt->client ) {
 		return qfalse;
 	}
-	return ( ( player->client->sess.rpg.ngFlags & DF3_NG_DARK_REFLECTION ) != 0 ) ? qtrue : qfalse;
+	return ( ( playerEnt->client->sess.rpg.ngFlags & DF3_NG_DARK_REFLECTION ) != 0 ) ? qtrue : qfalse;
 }
 
-void G_RpgApplyPassiveBonuses( gentity_t *player )
+void G_RpgApplyPassiveBonuses( gentity_t *playerEnt )
 {
-	if ( !G_RpgIsPlayerEnt( player ) ) {
+	if ( !G_RpgIsPlayerEnt( playerEnt ) ) {
 		return;
 	}
 	df3RpgState_t *rpg = G_RpgGetPlayerState();
@@ -466,24 +466,24 @@ void G_RpgApplyPassiveBonuses( gentity_t *player )
 
 	// Conditioning I/II: raise max health cleanly without shrinking scripted high-HP overrides.
 	const int wantMaxHp = 100 + DF3_RpgBonusMaxHealth( rpg );
-	if ( player->client->ps.stats[STAT_MAX_HEALTH] < wantMaxHp ) {
-		const int delta = wantMaxHp - player->client->ps.stats[STAT_MAX_HEALTH];
-		player->client->ps.stats[STAT_MAX_HEALTH] = wantMaxHp;
-		player->client->pers.maxHealth = wantMaxHp;
-		player->max_health = wantMaxHp;
-		if ( player->health > 0 ) {
-			player->health = ( player->health + delta > wantMaxHp ) ? wantMaxHp : ( player->health + delta );
-			player->client->ps.stats[STAT_HEALTH] = player->health;
+	if ( playerEnt->client->ps.stats[STAT_MAX_HEALTH] < wantMaxHp ) {
+		const int delta = wantMaxHp - playerEnt->client->ps.stats[STAT_MAX_HEALTH];
+		playerEnt->client->ps.stats[STAT_MAX_HEALTH] = wantMaxHp;
+		playerEnt->client->pers.maxHealth = wantMaxHp;
+		playerEnt->max_health = wantMaxHp;
+		if ( playerEnt->health > 0 ) {
+			playerEnt->health = ( playerEnt->health + delta > wantMaxHp ) ? wantMaxHp : ( playerEnt->health + delta );
+			playerEnt->client->ps.stats[STAT_HEALTH] = playerEnt->health;
 		}
-	} else if ( player->client->ps.stats[STAT_MAX_HEALTH] > wantMaxHp
-		&& player->client->ps.stats[STAT_MAX_HEALTH] <= 130 ) {
+	} else if ( playerEnt->client->ps.stats[STAT_MAX_HEALTH] > wantMaxHp
+		&& playerEnt->client->ps.stats[STAT_MAX_HEALTH] <= 130 ) {
 		// Node reset lowered max health back toward 100.
-		player->client->ps.stats[STAT_MAX_HEALTH] = wantMaxHp;
-		player->client->pers.maxHealth = wantMaxHp;
-		player->max_health = wantMaxHp;
-		if ( player->health > wantMaxHp ) {
-			player->health = wantMaxHp;
-			player->client->ps.stats[STAT_HEALTH] = wantMaxHp;
+		playerEnt->client->ps.stats[STAT_MAX_HEALTH] = wantMaxHp;
+		playerEnt->client->pers.maxHealth = wantMaxHp;
+		playerEnt->max_health = wantMaxHp;
+		if ( playerEnt->health > wantMaxHp ) {
+			playerEnt->health = wantMaxHp;
+			playerEnt->client->ps.stats[STAT_HEALTH] = wantMaxHp;
 		}
 	}
 
@@ -491,21 +491,21 @@ void G_RpgApplyPassiveBonuses( gentity_t *player )
 	const int64_t baseRegen = DF3_MsToUs( 100 );
 	const int64_t wantRegen = DF3_RpgHasNode( rpg, DF3_NODE_FORCE_FLOW )
 		? DF3_MsToUs( 80 ) : baseRegen;
-	if ( player->client->ps.forcePowerRegenRate == baseRegen
-		|| player->client->ps.forcePowerRegenRate == DF3_MsToUs( 80 ) ) {
-		player->client->ps.forcePowerRegenRate = wantRegen;
+	if ( playerEnt->client->ps.forcePowerRegenRate == baseRegen
+		|| playerEnt->client->ps.forcePowerRegenRate == DF3_MsToUs( 80 ) ) {
+		playerEnt->client->ps.forcePowerRegenRate = wantRegen;
 	}
 
 	// Dark Reflection (NG+, JA only since JO blocks dark powers via FRC-09):
 	// shift all player saber blades crimson when leaning dark, and restore saved
 	// colors cleanly when toggled off or leaning back to light.
 	const qboolean canTint = ( !G_IsOutcastGame() && G_RpgDarkReflectionActive()
-		&& ( player->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) ? qtrue : qfalse;
+		&& ( playerEnt->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) ) ) ? qtrue : qfalse;
 	bool shouldBeRed = false;
 	if ( canTint ) {
 		int lightSum = 0, darkSum = 0;
 		for ( int i = 0; i < NUM_FORCE_POWERS; i++ ) {
-			const int lvl = player->client->ps.forcePowerLevel[i];
+			const int lvl = playerEnt->client->ps.forcePowerLevel[i];
 			if ( lvl <= 0 ) {
 				continue;
 			}
@@ -522,23 +522,23 @@ void G_RpgApplyPassiveBonuses( gentity_t *player )
 		if ( !g_rpgDarkReflectionApplied ) {
 			for ( int s = 0; s < MAX_SABERS; s++ ) {
 				for ( int b = 0; b < MAX_BLADES; b++ ) {
-					g_rpgSavedSaberColors[s][b] = player->client->ps.saber[s].blade[b].color;
+					g_rpgSavedSaberColors[s][b] = playerEnt->client->ps.saber[s].blade[b].color;
 				}
 			}
 			g_rpgDarkReflectionApplied = qtrue;
 		}
 		for ( int s = 0; s < MAX_SABERS; s++ ) {
-			if ( s > 0 && !player->client->ps.dualSabers ) {
+			if ( s > 0 && !playerEnt->client->ps.dualSabers ) {
 				break;
 			}
-			for ( int b = 0; b < player->client->ps.saber[s].numBlades && b < MAX_BLADES; b++ ) {
-				player->client->ps.saber[s].blade[b].color = SABER_RED;
+			for ( int b = 0; b < playerEnt->client->ps.saber[s].numBlades && b < MAX_BLADES; b++ ) {
+				playerEnt->client->ps.saber[s].blade[b].color = SABER_RED;
 			}
 		}
 	} else if ( g_rpgDarkReflectionApplied ) {
 		for ( int s = 0; s < MAX_SABERS; s++ ) {
 			for ( int b = 0; b < MAX_BLADES; b++ ) {
-				player->client->ps.saber[s].blade[b].color = g_rpgSavedSaberColors[s][b];
+				playerEnt->client->ps.saber[s].blade[b].color = g_rpgSavedSaberColors[s][b];
 			}
 		}
 		g_rpgDarkReflectionApplied = qfalse;
@@ -561,34 +561,34 @@ int G_RpgFieldMedicHeal( const gentity_t *ent, int baseHeal )
 	return ( baseHeal * 135 + 50 ) / 100;
 }
 
-qboolean G_RpgTryLastStand( gentity_t *player )
+qboolean G_RpgTryLastStand( gentity_t *playerEnt )
 {
-	if ( !G_RpgHasPerk( player, DF3_PERK_LAST_STAND ) || g_rpgLastStandUsed ) {
+	if ( !G_RpgHasPerk( playerEnt, DF3_PERK_LAST_STAND ) || g_rpgLastStandUsed ) {
 		return qfalse;
 	}
 	g_rpgLastStandUsed = qtrue;
-	player->health = 1;
-	player->client->ps.stats[STAT_HEALTH] = 1;
+	playerEnt->health = 1;
+	playerEnt->client->ps.stats[STAT_HEALTH] = 1;
 
 	// Short shockwave knockback around the player so they have room to recover.
 	gentity_t *entList[MAX_GENTITIES];
 	vec3_t mins, maxs;
 	const float radius = 220.0f;
 	for ( int i = 0; i < 3; i++ ) {
-		mins[i] = player->currentOrigin[i] - radius;
-		maxs[i] = player->currentOrigin[i] + radius;
+		mins[i] = playerEnt->currentOrigin[i] - radius;
+		maxs[i] = playerEnt->currentOrigin[i] + radius;
 	}
 	const int count = gi.EntitiesInBox( mins, maxs, entList, MAX_GENTITIES );
 	for ( int i = 0; i < count; i++ ) {
 		gentity_t *other = entList[i];
-		if ( !other || !other->inuse || other == player || !other->client || other->health <= 0 ) {
+		if ( !other || !other->inuse || other == playerEnt || !other->client || other->health <= 0 ) {
 			continue;
 		}
 		if ( other->client->playerTeam == TEAM_PLAYER || other->client->playerTeam == TEAM_NEUTRAL ) {
 			continue;
 		}
 		vec3_t dir;
-		VectorSubtract( other->currentOrigin, player->currentOrigin, dir );
+		VectorSubtract( other->currentOrigin, playerEnt->currentOrigin, dir );
 		dir[2] = 0.35f;
 		VectorNormalize( dir );
 		VectorMA( other->client->ps.velocity, 360.0f, dir, other->client->ps.velocity );

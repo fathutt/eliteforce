@@ -1095,10 +1095,10 @@ extern void CG_ChangeWeapon( int num );
 	}
 }
 
-void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
+void RunEmplacedWeapon( gentity_t *ent, usercmd_t **userCmd )
 {
 	// Dismount only on explicit USE press so S/Space in combat does not accidentally eject the gunner.
-	if ( ( (*ucmd)->buttons & BUTTON_USE ) && ent->owner && ent->owner->delay + DF3_MsToUs( 500 ) < level.time )
+	if ( ( (*userCmd)->buttons & BUTTON_USE ) && ent->owner && ent->owner->delay + DF3_MsToUs( 500 ) < level.time )
 	{
 		ent->owner->s.loopSound = 0;
 
@@ -1113,10 +1113,10 @@ void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
 		}
 
 		ExitEmplacedWeapon( ent );
-		(*ucmd)->buttons &= ~BUTTON_USE;
-		if ( (*ucmd)->upmove > 0 )
+		(*userCmd)->buttons &= ~BUTTON_USE;
+		if ( (*userCmd)->upmove > 0 )
 		{//don't actually jump
-			(*ucmd)->upmove = 0;
+			(*userCmd)->upmove = 0;
 		}
 	}
 	else
@@ -1142,12 +1142,12 @@ void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd )
 		}
 
 		// don't allow movement, weapon switching, and most kinds of button presses
-		(*ucmd)->forwardmove = 0;
-		(*ucmd)->rightmove = 0;
-		(*ucmd)->upmove = 0;
-		(*ucmd)->buttons &= (BUTTON_ATTACK|BUTTON_ALT_ATTACK);
+		(*userCmd)->forwardmove = 0;
+		(*userCmd)->rightmove = 0;
+		(*userCmd)->upmove = 0;
+		(*userCmd)->buttons &= (BUTTON_ATTACK|BUTTON_ALT_ATTACK);
 
-		(*ucmd)->weapon = ent->client->ps.weapon; //WP_EMPLACED_GUN;
+		(*userCmd)->weapon = ent->client->ps.weapon; //WP_EMPLACED_GUN;
 
 		if ( ent->health <= 0 )
 		{

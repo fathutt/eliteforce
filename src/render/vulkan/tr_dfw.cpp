@@ -999,7 +999,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	{
 		worldData.numClusters = (int)w.vis.numClusters;
 		worldData.clusterBytes = (int)w.vis.rowBytes;
-		byte *visCopy = (byte *)R_Hunk_Alloc( w.vis.bits.size(), h_low );
+		byte *visCopy = (byte *)R_Hunk_Alloc( (int)w.vis.bits.size(), h_low );
 		std::memcpy( visCopy, w.vis.bits.data(), w.vis.bits.size() );
 		worldData.vis = visCopy;
 	}
@@ -1015,7 +1015,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	// 7. Entities & worldspawn distanceCull/ambient
 	if ( !index )
 	{
-		worldData.entityString = (char *)R_Hunk_Alloc( w.entities.size() + 1, h_low );
+		worldData.entityString = (char *)R_Hunk_Alloc( (int)(w.entities.size() + 1), h_low );
 		if ( !w.entities.empty() )
 			std::memcpy( worldData.entityString, w.entities.data(), w.entities.size() );
 		worldData.entityString[w.entities.size()] = '\0';

@@ -118,7 +118,6 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &tr.ibos[tr.numIBOs]->buffer,
 			&tr.ibos[tr.numIBOs]->allocation, nullptr, "static IBO" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a static IBO" );
-		return nullptr;
 	}
 
 	vk_staging_note( va( "IBO %s", name ), vbo_size );
@@ -130,7 +129,6 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
 				&staging_allocation, &data, "ibo staging vertex" ) ) {
 			Com_Error( ERR_DROP, "Vulkan: could not allocate a staging buffer" );
-			return nullptr;
 		}
 
 		memcpy( data, vbo_data, vbo_size );
@@ -191,7 +189,6 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &tr.vbos[tr.numVBOs]->buffer,
 			&tr.vbos[tr.numVBOs]->allocation, nullptr, "static VBO" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a static VBO" );
-		return nullptr;
 	}
 
 	vk_staging_note( va( "VBO %s", name ), vbo_size );
@@ -203,7 +200,6 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
 				&staging_allocation, &data, "vbo staging vertex" ) ) {
 			Com_Error( ERR_DROP, "Vulkan: could not allocate a staging buffer" );
-			return nullptr;
 		}
 
 		memcpy( data, vbo_data, vbo_size );
@@ -250,14 +246,12 @@ VBO_t *R_CreateDynamicVBO( const char *name, int size )
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &vbo->buffer,
 			&vbo->allocation, nullptr, "dynamic VBO" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a dynamic VBO" );
-		return nullptr;
 	}
 
 	desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &vbo->staging.buffer,
 			&vbo->staging.allocation, &mapped, "dynamic VBO staging" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate dynamic VBO staging" );
-		return nullptr;
 	}
 
 	vbo->mapped = mapped;
@@ -295,14 +289,12 @@ IBO_t *R_CreateDynamicIBO( const char *name, int size )
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_DEVICE, &ibo->buffer,
 			&ibo->allocation, nullptr, "dynamic IBO" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate a dynamic IBO" );
-		return nullptr;
 	}
 
 	desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &ibo->staging.buffer,
 			&ibo->staging.allocation, &mapped, "dynamic IBO staging" ) ) {
 		Com_Error( ERR_DROP, "Vulkan: could not allocate dynamic IBO staging" );
-		return nullptr;
 	}
 
 	ibo->mapped = mapped;

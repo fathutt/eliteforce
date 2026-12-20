@@ -129,7 +129,7 @@ char *Sys_GetClipboardData( void ) {
 	size_t len = strlen( cbText ) + 1;
 
 	char *buf = (char *)Z_Malloc( len, TAG_CLIPBOARD );
-	Q_strncpyz( buf, cbText, len );
+	Q_strncpyz( buf, cbText, (int)len );
 
 	SDL_free( cbText );
 	return buf;

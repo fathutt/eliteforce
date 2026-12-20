@@ -526,15 +526,15 @@ void G_TaskIDComplete( gentity_t *ent, taskID_t taskType )
 static void DF3_SetObjective(const char *ObjEnum, int status)
 {
 	int objectiveID;
-	gclient_t	*client;
+	gclient_t	*entClient;
 	objectives_t	*objective;
 	int				*objectivesShown;
 
-	client = &level.clients[0];
+	entClient = &level.clients[0];
 
 	objectiveID = GetIDForString( objectiveTable, ObjEnum );
-	objective = &client->sess.mission_objectives[objectiveID];
-	objectivesShown = &client->sess.missionObjectivesShown;
+	objective = &entClient->sess.mission_objectives[objectiveID];
+	objectivesShown = &entClient->sess.missionObjectivesShown;
 
 
 	switch (status)
@@ -4011,10 +4011,10 @@ void	CDf3GameInterface::CenterPrint( const char *format, ... )
 }
 
 // Print a debug message.
-void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format, ... )
+void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel debugLevel, const char *format, ... )
 {
 	//Don't print messages they don't want to see
-	if ( g_ICARUSDebug->integer < level )
+	if ( g_ICARUSDebug->integer < debugLevel )
 		return;
 
 	va_list		argptr;
@@ -4025,7 +4025,7 @@ void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format,
 	va_end (argptr);
 
 	//Add the color formatting
-	switch ( level )
+	switch ( debugLevel )
 	{
 		case WL_ERROR:
 			Com_Printf ( S_COLOR_RED"ERROR: %s", text );
@@ -4559,8 +4559,6 @@ static bool DF3_HandleSet_ORIGIN( CDf3GameInterface *self, int taskID, int entID
 		}
 		gi.linkentity( ent );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_COPY_ORIGIN( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4571,8 +4569,6 @@ static bool DF3_HandleSet_COPY_ORIGIN( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetCopyOrigin( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANGLES( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4585,8 +4581,6 @@ static bool DF3_HandleSet_ANGLES( CDf3GameInterface *self, int taskID, int entID
 		sscanf( data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2] );
 		DF3_SetAngles( entID, vector_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_XVELOCITY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4598,8 +4592,6 @@ static bool DF3_HandleSet_XVELOCITY( CDf3GameInterface *self, int taskID, int en
 		float_data = Q_atof((char *) data);
 		DF3_SetVelocity( entID, 0, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ZVELOCITY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4611,8 +4603,6 @@ static bool DF3_HandleSet_ZVELOCITY( CDf3GameInterface *self, int taskID, int en
 		float_data = Q_atof((char *) data);
 		DF3_SetVelocity( entID, 2, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_Z_OFFSET( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4624,8 +4614,6 @@ static bool DF3_HandleSet_Z_OFFSET( CDf3GameInterface *self, int taskID, int ent
 		float_data = Q_atof((char *) data);
 		DF3_SetOriginOffset( entID, 2, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ENEMY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4636,8 +4624,6 @@ static bool DF3_HandleSet_ENEMY( CDf3GameInterface *self, int taskID, int entID,
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetEnemy( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LEADER( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4648,8 +4634,6 @@ static bool DF3_HandleSet_LEADER( CDf3GameInterface *self, int taskID, int entID
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetLeader( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NAVGOAL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4664,8 +4648,6 @@ static bool DF3_HandleSet_NAVGOAL( CDf3GameInterface *self, int taskID, int entI
 			return true;	//Don't call it back
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIM_UPPER( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4681,8 +4663,6 @@ static bool DF3_HandleSet_ANIM_UPPER( CDf3GameInterface *self, int taskID, int e
 			return true;	//Don't call it back
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIM_LOWER( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4698,8 +4678,6 @@ static bool DF3_HandleSet_ANIM_LOWER( CDf3GameInterface *self, int taskID, int e
 			return true;	//Don't call it back
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIM_BOTH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4738,8 +4716,6 @@ static bool DF3_HandleSet_ANIM_BOTH( CDf3GameInterface *self, int taskID, int en
 			}
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIM_HOLDTIME_LOWER( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4754,8 +4730,6 @@ static bool DF3_HandleSet_ANIM_HOLDTIME_LOWER( CDf3GameInterface *self, int task
 		DF3_TaskIDSet( ent, TID_ANIM_LOWER, taskID );
 		return true;	//Don't call it back
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIM_HOLDTIME_UPPER( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4770,8 +4744,6 @@ static bool DF3_HandleSet_ANIM_HOLDTIME_UPPER( CDf3GameInterface *self, int task
 		DF3_TaskIDSet( ent, TID_ANIM_UPPER, taskID );
 		return true;	//Don't call it back
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIM_HOLDTIME_BOTH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4788,8 +4760,6 @@ static bool DF3_HandleSet_ANIM_HOLDTIME_BOTH( CDf3GameInterface *self, int taskI
 		DF3_TaskIDSet( ent, TID_ANIM_LOWER, taskID );
 		return true;	//Don't call it back
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_PLAYER_TEAM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4800,8 +4770,6 @@ static bool DF3_HandleSet_PLAYER_TEAM( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetPlayerTeam( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ENEMY_TEAM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4812,8 +4780,6 @@ static bool DF3_HandleSet_ENEMY_TEAM( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetEnemyTeam( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_HEALTH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4825,8 +4791,6 @@ static bool DF3_HandleSet_HEALTH( CDf3GameInterface *self, int taskID, int entID
 		int_data = atoi((char *) data);
 		DF3_SetHealth( entID, int_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ARMOR( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4838,8 +4802,6 @@ static bool DF3_HandleSet_ARMOR( CDf3GameInterface *self, int taskID, int entID,
 		int_data = atoi((char *) data);
 		DF3_SetArmor( entID, int_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_BEHAVIOR_STATE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4854,8 +4816,6 @@ static bool DF3_HandleSet_BEHAVIOR_STATE( CDf3GameInterface *self, int taskID, i
 			return true;//don't complete
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DEFAULT_BSTATE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4866,8 +4826,6 @@ static bool DF3_HandleSet_DEFAULT_BSTATE( CDf3GameInterface *self, int taskID, i
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetDefaultBState( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DPITCH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4880,9 +4838,6 @@ static bool DF3_HandleSet_DPITCH( CDf3GameInterface *self, int taskID, int entID
 		DF3_SetDPitch( entID, float_data );
 		DF3_TaskIDSet( ent, TID_ANGLE_FACE, taskID );
 		return true;
-		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DYAW( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4895,9 +4850,6 @@ static bool DF3_HandleSet_DYAW( CDf3GameInterface *self, int taskID, int entID, 
 		DF3_SetDYaw( entID, float_data );
 		DF3_TaskIDSet( ent, TID_ANGLE_FACE, taskID );
 		return true;
-		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VIEWTARGET( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4909,9 +4861,6 @@ static bool DF3_HandleSet_VIEWTARGET( CDf3GameInterface *self, int taskID, int e
 		DF3_SetViewTarget( entID, (char *) data );
 		DF3_TaskIDSet( ent, TID_ANGLE_FACE, taskID );
 		return true;
-		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_WATCHTARGET( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4922,8 +4871,6 @@ static bool DF3_HandleSet_WATCHTARGET( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetWatchTarget( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VIEWENTITY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4934,8 +4881,6 @@ static bool DF3_HandleSet_VIEWENTITY( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_SetViewEntity( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOOPSOUND( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4946,8 +4891,6 @@ static bool DF3_HandleSet_LOOPSOUND( CDf3GameInterface *self, int taskID, int en
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetLoopSound( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_WEAPON( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4958,8 +4901,6 @@ static bool DF3_HandleSet_WEAPON( CDf3GameInterface *self, int taskID, int entID
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetWeapon ( entID, (char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ITEM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4970,8 +4911,6 @@ static bool DF3_HandleSet_ITEM( CDf3GameInterface *self, int taskID, int entID, 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetItem ( entID, (char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_WALKSPEED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4983,8 +4922,6 @@ static bool DF3_HandleSet_WALKSPEED( CDf3GameInterface *self, int taskID, int en
 		int_data = atoi((char *) data);
 		DF3_SetWalkSpeed ( entID, int_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_RUNSPEED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -4996,8 +4933,6 @@ static bool DF3_HandleSet_RUNSPEED( CDf3GameInterface *self, int taskID, int ent
 		int_data = atoi((char *) data);
 		DF3_SetRunSpeed ( entID, int_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_WIDTH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5009,9 +4944,6 @@ static bool DF3_HandleSet_WIDTH( CDf3GameInterface *self, int taskID, int entID,
 		int_data = atoi((char *) data);
 		DF3_SetWidth( entID, int_data );
 		return true;
-		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_YAWSPEED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5023,8 +4955,6 @@ static bool DF3_HandleSet_YAWSPEED( CDf3GameInterface *self, int taskID, int ent
 		float_data = Q_atof((char *) data);
 		DF3_SetYawSpeed ( entID, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_AGGRESSION( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5036,8 +4966,6 @@ static bool DF3_HandleSet_AGGRESSION( CDf3GameInterface *self, int taskID, int e
 		int_data = atoi((char *) data);
 		DF3_SetAggression ( entID, int_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_AIM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5049,8 +4977,6 @@ static bool DF3_HandleSet_AIM( CDf3GameInterface *self, int taskID, int entID, g
 		int_data = atoi((char *) data);
 		DF3_SetAim ( entID, int_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_GRAVITY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5062,8 +4988,6 @@ static bool DF3_HandleSet_GRAVITY( CDf3GameInterface *self, int taskID, int entI
 		float_data = Q_atof((char *) data);
 		DF3_SetGravity ( entID, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_WAIT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5075,8 +4999,6 @@ static bool DF3_HandleSet_WAIT( CDf3GameInterface *self, int taskID, int entID, 
 		float_data = Q_atof((char *) data);
 		DF3_SetWait( entID, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FOLLOWDIST( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5088,8 +5010,6 @@ static bool DF3_HandleSet_FOLLOWDIST( CDf3GameInterface *self, int taskID, int e
 		float_data = Q_atof((char *) data);
 		DF3_SetFollowDist( entID, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SCALE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5101,8 +5021,6 @@ static bool DF3_HandleSet_SCALE( CDf3GameInterface *self, int taskID, int entID,
 		float_data = Q_atof((char *) data);
 		DF3_SetScale( entID, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_RENDER_CULL_RADIUS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5114,8 +5032,6 @@ static bool DF3_HandleSet_RENDER_CULL_RADIUS( CDf3GameInterface *self, int taskI
 		float_data = Q_atof((char *) data);
 		DF3_SetRenderCullRadius(entID, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_COUNT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5126,8 +5042,6 @@ static bool DF3_HandleSet_COUNT( CDf3GameInterface *self, int taskID, int entID,
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetCount( entID, (char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SHOT_SPACING( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5139,8 +5053,6 @@ static bool DF3_HandleSet_SHOT_SPACING( CDf3GameInterface *self, int taskID, int
 		int_data = atoi((char *) data);
 		DF3_SetShotSpacing( entID, int_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_IGNOREPAIN( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5154,8 +5066,6 @@ static bool DF3_HandleSet_IGNOREPAIN( CDf3GameInterface *self, int taskID, int e
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetIgnorePain( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_IGNOREENEMIES( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5169,8 +5079,6 @@ static bool DF3_HandleSet_IGNOREENEMIES( CDf3GameInterface *self, int taskID, in
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetIgnoreEnemies( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_IGNOREALERTS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5184,8 +5092,6 @@ static bool DF3_HandleSet_IGNOREALERTS( CDf3GameInterface *self, int taskID, int
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetIgnoreAlerts( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DONTSHOOT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5199,8 +5105,6 @@ static bool DF3_HandleSet_DONTSHOOT( CDf3GameInterface *self, int taskID, int en
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetDontShoot( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DONTFIRE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5214,8 +5118,6 @@ static bool DF3_HandleSet_DONTFIRE( CDf3GameInterface *self, int taskID, int ent
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetDontFire( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOCKED_ENEMY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5229,8 +5131,6 @@ static bool DF3_HandleSet_LOCKED_ENEMY( CDf3GameInterface *self, int taskID, int
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetLockedEnemy( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NOTARGET( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5244,8 +5144,6 @@ static bool DF3_HandleSet_NOTARGET( CDf3GameInterface *self, int taskID, int ent
 		else if(!Q_stricmp("false", ((char *)data)))
 			DF3_SetNoTarget( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SHOOTDIST( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5257,8 +5155,6 @@ static bool DF3_HandleSet_SHOOTDIST( CDf3GameInterface *self, int taskID, int en
 		float_data = Q_atof((char *) data);
 		DF3_SetShootDist( entID, float_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_TIMESCALE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5269,8 +5165,6 @@ static bool DF3_HandleSet_TIMESCALE( CDf3GameInterface *self, int taskID, int en
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetTimeScale( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VISRANGE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5282,8 +5176,6 @@ static bool DF3_HandleSet_VISRANGE( CDf3GameInterface *self, int taskID, int ent
 		float_data = Q_atof((char *) data);
 		DF3_SetVisrange( entID, float_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_EARSHOT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5295,8 +5187,6 @@ static bool DF3_HandleSet_EARSHOT( CDf3GameInterface *self, int taskID, int entI
 		float_data = Q_atof((char *) data);
 		DF3_SetEarshot( entID, float_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_TARGETNAME( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5307,8 +5197,6 @@ static bool DF3_HandleSet_TARGETNAME( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetTargetName( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOCATION( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5323,8 +5211,6 @@ static bool DF3_HandleSet_LOCATION( CDf3GameInterface *self, int taskID, int ent
 			return true;
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_PAINTARGET( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5335,8 +5221,6 @@ static bool DF3_HandleSet_PAINTARGET( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetPainTarget( entID, (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_PARM1( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5347,8 +5231,6 @@ static bool DF3_HandleSet_PARM1( CDf3GameInterface *self, int taskID, int entID,
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_SetParm( entID, (toSet-SET_PARM1), (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SPAWNSCRIPT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5360,8 +5242,6 @@ static bool DF3_HandleSet_SPAWNSCRIPT( CDf3GameInterface *self, int taskID, int 
 		if( !DF3_SetBehaviorSet(entID, toSet, (char *) data) )
 			self->DebugPrint( IGameInterface::WL_ERROR, "SetBehaviorSet: Invalid bSet %s\n", GetStringForID( setTable, toSet ) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_MINDTRICK( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5375,8 +5255,6 @@ static bool DF3_HandleSet_NO_MINDTRICK( CDf3GameInterface *self, int taskID, int
 		else
 			DF3_SetNoMindTrick( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CINEMATIC_SKIPSCRIPT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5387,8 +5265,6 @@ static bool DF3_HandleSet_CINEMATIC_SKIPSCRIPT( CDf3GameInterface *self, int tas
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetCinematicSkipScript((char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_RAILCENTERTRACKLOCKED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5399,8 +5275,6 @@ static bool DF3_HandleSet_RAILCENTERTRACKLOCKED( CDf3GameInterface *self, int ta
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		Rail_LockCenterOfTrack((char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_RAILCENTERTRACKUNLOCKED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5411,8 +5285,6 @@ static bool DF3_HandleSet_RAILCENTERTRACKUNLOCKED( CDf3GameInterface *self, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		Rail_UnLockCenterOfTrack((char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DELAYSCRIPTTIME( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5424,8 +5296,6 @@ static bool DF3_HandleSet_DELAYSCRIPTTIME( CDf3GameInterface *self, int taskID, 
 		int_data = atoi((char *) data);
 		DF3_SetDelayScriptTime( entID, int_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CROUCHED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5439,8 +5309,6 @@ static bool DF3_HandleSet_CROUCHED( CDf3GameInterface *self, int taskID, int ent
 		else
 			DF3_SetCrouched( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_WALKING( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5454,8 +5322,6 @@ static bool DF3_HandleSet_WALKING( CDf3GameInterface *self, int taskID, int entI
 		else
 			DF3_SetWalking( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_RUNNING( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5469,8 +5335,6 @@ static bool DF3_HandleSet_RUNNING( CDf3GameInterface *self, int taskID, int entI
 		else
 			DF3_SetRunning( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CHASE_ENEMIES( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5484,8 +5348,6 @@ static bool DF3_HandleSet_CHASE_ENEMIES( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetChaseEnemies( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOOK_FOR_ENEMIES( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5499,8 +5361,6 @@ static bool DF3_HandleSet_LOOK_FOR_ENEMIES( CDf3GameInterface *self, int taskID,
 		else
 			DF3_SetLookForEnemies( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FACE_MOVE_DIR( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5514,8 +5374,6 @@ static bool DF3_HandleSet_FACE_MOVE_DIR( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetFaceMoveDir( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ALT_FIRE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5529,8 +5387,6 @@ static bool DF3_HandleSet_ALT_FIRE( CDf3GameInterface *self, int taskID, int ent
 		else
 			DF3_SetAltFire( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DONT_FLEE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5544,8 +5400,6 @@ static bool DF3_HandleSet_DONT_FLEE( CDf3GameInterface *self, int taskID, int en
 		else
 			DF3_SetDontFlee( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FORCED_MARCH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5559,8 +5413,6 @@ static bool DF3_HandleSet_FORCED_MARCH( CDf3GameInterface *self, int taskID, int
 		else
 			DF3_SetForcedMarch( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_COMBAT_TALK( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5574,8 +5426,6 @@ static bool DF3_HandleSet_NO_COMBAT_TALK( CDf3GameInterface *self, int taskID, i
 		else
 			DF3_SetCombatTalk( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_ALERT_TALK( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5589,8 +5439,6 @@ static bool DF3_HandleSet_NO_ALERT_TALK( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetAlertTalk( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_USE_CP_NEAREST( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5604,8 +5452,6 @@ static bool DF3_HandleSet_USE_CP_NEAREST( CDf3GameInterface *self, int taskID, i
 		else
 			DF3_SetUseCpNearest( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_FORCE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5619,8 +5465,6 @@ static bool DF3_HandleSet_NO_FORCE( CDf3GameInterface *self, int taskID, int ent
 		else
 			DF3_SetNoForce( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_ACROBATICS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5634,8 +5478,6 @@ static bool DF3_HandleSet_NO_ACROBATICS( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetNoAcrobatics( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_USE_SUBTITLES( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5649,8 +5491,6 @@ static bool DF3_HandleSet_USE_SUBTITLES( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetUseSubtitles( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_FALLTODEATH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5664,8 +5504,6 @@ static bool DF3_HandleSet_NO_FALLTODEATH( CDf3GameInterface *self, int taskID, i
 		else
 			DF3_SetNoFallToDeath( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DISMEMBERABLE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5679,8 +5517,6 @@ static bool DF3_HandleSet_DISMEMBERABLE( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetDismemberable( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_MORELIGHT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5694,9 +5530,6 @@ static bool DF3_HandleSet_MORELIGHT( CDf3GameInterface *self, int taskID, int en
 		else
 			DF3_SetMoreLight( entID, qfalse);
 		return false;
-
-
-	return false;
 }
 
 static bool DF3_HandleSet_UNDYING( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5710,8 +5543,6 @@ static bool DF3_HandleSet_UNDYING( CDf3GameInterface *self, int taskID, int entI
 		else
 			DF3_SetUndying( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_INVINCIBLE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5725,8 +5556,6 @@ static bool DF3_HandleSet_INVINCIBLE( CDf3GameInterface *self, int taskID, int e
 		else
 			DF3_SetInvincible( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NOAVOID( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5740,8 +5569,6 @@ static bool DF3_HandleSet_NOAVOID( CDf3GameInterface *self, int taskID, int entI
 		else
 			DF3_SetNoAvoid( entID, qfalse);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SOLID( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5763,8 +5590,6 @@ static bool DF3_HandleSet_SOLID( CDf3GameInterface *self, int taskID, int entID,
 			DF3_SetSolid( entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_INVISIBLE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5778,8 +5603,6 @@ static bool DF3_HandleSet_INVISIBLE( CDf3GameInterface *self, int taskID, int en
 		else
 			DF3_SetInvisible( entID, qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VAMPIRE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5793,8 +5616,6 @@ static bool DF3_HandleSet_VAMPIRE( CDf3GameInterface *self, int taskID, int entI
 		else
 			DF3_SetVampire( entID, qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_INVINCIBLE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5805,8 +5626,6 @@ static bool DF3_HandleSet_FORCE_INVINCIBLE( CDf3GameInterface *self, int taskID,
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForceInvincible( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_PLAYER_LOCKED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5820,8 +5639,6 @@ static bool DF3_HandleSet_PLAYER_LOCKED( CDf3GameInterface *self, int taskID, in
 		else
 			DF3_SetPlayerLocked( entID, qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOCK_PLAYER_WEAPONS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5835,8 +5652,6 @@ static bool DF3_HandleSet_LOCK_PLAYER_WEAPONS( CDf3GameInterface *self, int task
 		else
 			DF3_SetLockPlayerWeapons( entID, qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_IMPACT_DAMAGE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5850,8 +5665,6 @@ static bool DF3_HandleSet_NO_IMPACT_DAMAGE( CDf3GameInterface *self, int taskID,
 		else
 			DF3_SetNoImpactDamage( entID, qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FORWARDMOVE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5863,8 +5676,6 @@ static bool DF3_HandleSet_FORWARDMOVE( CDf3GameInterface *self, int taskID, int 
 		int_data = atoi((char *) data);
 		DF3_SetForwardMove( entID, int_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOCKYAW( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5875,8 +5686,6 @@ static bool DF3_HandleSet_LOCKYAW( CDf3GameInterface *self, int taskID, int entI
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetLockAngle( entID, data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CAMERA_GROUP( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5887,7 +5696,6 @@ static bool DF3_HandleSet_CAMERA_GROUP( CDf3GameInterface *self, int taskID, int
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_CameraGroup(entID, (char *)data);
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_CAMERA_GROUP_Z_OFS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5899,7 +5707,6 @@ static bool DF3_HandleSet_CAMERA_GROUP_Z_OFS( CDf3GameInterface *self, int taskI
 		float_data = Q_atof((char *) data);
 		DF3_CameraGroupZOfs( float_data );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_LOOK_TARGET( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5910,8 +5717,6 @@ static bool DF3_HandleSet_LOOK_TARGET( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_LookTarget(entID, (char *)data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ADDRHANDBOLT_MODEL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5922,8 +5727,6 @@ static bool DF3_HandleSet_ADDRHANDBOLT_MODEL( CDf3GameInterface *self, int taskI
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_AddRHandModel(entID, (char *)data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_REMOVERHANDBOLT_MODEL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5934,8 +5737,6 @@ static bool DF3_HandleSet_REMOVERHANDBOLT_MODEL( CDf3GameInterface *self, int ta
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_RemoveRHandModel(entID, (char *)data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ADDLHANDBOLT_MODEL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5946,8 +5747,6 @@ static bool DF3_HandleSet_ADDLHANDBOLT_MODEL( CDf3GameInterface *self, int taskI
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_AddLHandModel(entID, (char *)data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_REMOVELHANDBOLT_MODEL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5958,8 +5757,6 @@ static bool DF3_HandleSet_REMOVELHANDBOLT_MODEL( CDf3GameInterface *self, int ta
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_RemoveLHandModel(entID, (char *)data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FACEEYESCLOSED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5971,8 +5768,6 @@ static bool DF3_HandleSet_FACEEYESCLOSED( CDf3GameInterface *self, int taskID, i
 		float_data = Q_atof((char *) data);
 		DF3_Face(entID, toSet, float_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CENTERTEXT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5983,8 +5778,6 @@ static bool DF3_HandleSet_CENTERTEXT( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		self->CenterPrint( (char *)data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CENTERTEXTCOLOR( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -5995,7 +5788,6 @@ static bool DF3_HandleSet_CENTERTEXTCOLOR( CDf3GameInterface *self, int taskID, 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetCenterTextColor ( (char *)data );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_PLAYER_USABLE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6013,8 +5805,6 @@ static bool DF3_HandleSet_PLAYER_USABLE( CDf3GameInterface *self, int taskID, in
 			DF3_SetPlayerUsable(entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_STARTFRAME( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6026,8 +5816,6 @@ static bool DF3_HandleSet_STARTFRAME( CDf3GameInterface *self, int taskID, int e
 		int_data = atoi((char *) data);
 		DF3_SetStartFrame(entID, int_data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ENDFRAME( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6041,9 +5829,6 @@ static bool DF3_HandleSet_ENDFRAME( CDf3GameInterface *self, int taskID, int ent
 
 		DF3_TaskIDSet( ent, TID_ANIM_BOTH, taskID );
 		return true;
-		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_ANIMFRAME( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6055,9 +5840,6 @@ static bool DF3_HandleSet_ANIMFRAME( CDf3GameInterface *self, int taskID, int en
 		int_data = atoi((char *) data);
 		DF3_SetAnimFrame(entID, int_data);
 		return true;
-		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_LOOP_ANIM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6075,8 +5857,6 @@ static bool DF3_HandleSet_LOOP_ANIM( CDf3GameInterface *self, int taskID, int en
 			DF3_SetLoopAnim(entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABERACTIVE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6087,8 +5867,6 @@ static bool DF3_HandleSet_SABERACTIVE( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetSaberActive( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABER1BLADEON( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6099,8 +5877,6 @@ static bool DF3_HandleSet_SABER1BLADEON( CDf3GameInterface *self, int taskID, in
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetSaberBladeActive( ent, 0, atoi((const char *)data), qtrue );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABER1BLADEOFF( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6111,8 +5887,6 @@ static bool DF3_HandleSet_SABER1BLADEOFF( CDf3GameInterface *self, int taskID, i
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetSaberBladeActive( ent, 0, atoi((const char *)data), qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABER2BLADEON( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6123,8 +5897,6 @@ static bool DF3_HandleSet_SABER2BLADEON( CDf3GameInterface *self, int taskID, in
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetSaberBladeActive( ent, 1, atoi((const char *)data), qtrue );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABER2BLADEOFF( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6135,8 +5907,6 @@ static bool DF3_HandleSet_SABER2BLADEOFF( CDf3GameInterface *self, int taskID, i
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetSaberBladeActive( ent, 1, atoi((const char *)data), qfalse );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DAMAGEENTITY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6147,8 +5917,6 @@ static bool DF3_HandleSet_DAMAGEENTITY( CDf3GameInterface *self, int taskID, int
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_ScriptDamageEntity( ent, atoi((const char *)data) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SABER_ORIGIN( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6160,8 +5928,6 @@ static bool DF3_HandleSet_SABER_ORIGIN( CDf3GameInterface *self, int taskID, int
 		sscanf( data, "%f %f %f", &vector_data[0], &vector_data[1], &vector_data[2] );
 		WP_SetSaberOrigin( ent, vector_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DMG_BY_HEAVY_WEAP_ONLY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6172,8 +5938,6 @@ static bool DF3_HandleSet_DMG_BY_HEAVY_WEAP_ONLY( CDf3GameInterface *self, int t
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_SetDmgByHeavyWeapOnly( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SHIELDED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6184,8 +5948,6 @@ static bool DF3_HandleSet_SHIELDED( CDf3GameInterface *self, int taskID, int ent
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_SetShielded( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_GROUPS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6203,8 +5965,6 @@ static bool DF3_HandleSet_NO_GROUPS( CDf3GameInterface *self, int taskID, int en
 			DF3_SetNoGroups( entID, qfalse );
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FIRE_WEAPON( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6222,8 +5982,6 @@ static bool DF3_HandleSet_FIRE_WEAPON( CDf3GameInterface *self, int taskID, int 
 			DF3_SetFireWeapon( entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SAFE_REMOVE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6241,8 +5999,6 @@ static bool DF3_HandleSet_SAFE_REMOVE( CDf3GameInterface *self, int taskID, int 
 			DF3_SetSafeRemove( entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_INACTIVE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6270,8 +6026,6 @@ extern void LockDoors(gentity_t *const ent);
 			LockDoors(&g_entities[entID]);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_END_SCREENDISSOLVE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6282,8 +6036,6 @@ static bool DF3_HandleSet_END_SCREENDISSOLVE( CDf3GameInterface *self, int taskI
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		gi.SendConsoleCommand( "endscreendissolve\n");
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FUNC_USABLE_VISIBLE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6301,8 +6053,6 @@ static bool DF3_HandleSet_FUNC_USABLE_VISIBLE( CDf3GameInterface *self, int task
 			DF3_SetFuncUsableVisible( entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_NO_KNOCKBACK( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6313,8 +6063,6 @@ static bool DF3_HandleSet_NO_KNOCKBACK( CDf3GameInterface *self, int taskID, int
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_SetNoKnockback( ent, (qboolean)(Q_stricmp("true", (const char *)data) == 0) );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VIDEO_PLAY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6329,8 +6077,6 @@ static bool DF3_HandleSet_VIDEO_PLAY( CDf3GameInterface *self, int taskID, int e
 			gi.SendConsoleCommand( va("inGameCinematic %s\n", (char *)data) );
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VIDEO_FADE_IN( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6348,8 +6094,6 @@ static bool DF3_HandleSet_VIDEO_FADE_IN( CDf3GameInterface *self, int taskID, in
 			gi.cvar_set("cl_VidFadeUp", "0");
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_VIDEO_FADE_OUT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6367,7 +6111,6 @@ static bool DF3_HandleSet_VIDEO_FADE_OUT( CDf3GameInterface *self, int taskID, i
 			gi.cvar_set("cl_VidFadeDown", "0");
 		}
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_OBJECTIVE_SHOW( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6382,7 +6125,6 @@ static bool DF3_HandleSet_OBJECTIVE_SHOW( CDf3GameInterface *self, int taskID, i
 		DF3_SetObjective((const char *) data ,SET_OBJ_SHOW);
 		DF3_SetObjective((const char *) data ,SET_OBJ_PENDING);
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_OBJECTIVE_HIDE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6393,7 +6135,6 @@ static bool DF3_HandleSet_OBJECTIVE_HIDE( CDf3GameInterface *self, int taskID, i
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetObjective((const char *) data ,SET_OBJ_HIDE);
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_OBJECTIVE_SUCCEEDED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6406,7 +6147,6 @@ static bool DF3_HandleSet_OBJECTIVE_SUCCEEDED( CDf3GameInterface *self, int task
 		gi.cvar_set("cg_updatedDataPadObjective", "1");
 		DF3_SetObjective((const char *) data ,SET_OBJ_SUCCEEDED);
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_OBJECTIVE_SUCCEEDED_NO_UPDATE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6417,7 +6157,6 @@ static bool DF3_HandleSet_OBJECTIVE_SUCCEEDED_NO_UPDATE( CDf3GameInterface *self
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetObjective((const char *) data ,SET_OBJ_SUCCEEDED);
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_OBJECTIVE_FAILED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6428,8 +6167,6 @@ static bool DF3_HandleSet_OBJECTIVE_FAILED( CDf3GameInterface *self, int taskID,
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetObjective((const char *) data ,SET_OBJ_FAILED);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_MISSIONFAILED( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6440,8 +6177,6 @@ static bool DF3_HandleSet_MISSIONFAILED( CDf3GameInterface *self, int taskID, in
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetMissionFailed((const char *) data);
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CLOSINGCREDITS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6453,8 +6188,6 @@ static bool DF3_HandleSet_CLOSINGCREDITS( CDf3GameInterface *self, int taskID, i
 		gi.cvar_set("cg_endcredits", "1");
 		G_RpgOnCampaignCleared();
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SKILL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6465,8 +6198,6 @@ static bool DF3_HandleSet_SKILL( CDf3GameInterface *self, int taskID, int entID,
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 //		//can never be set
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DISABLE_SHADER_ANIM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6484,8 +6215,6 @@ static bool DF3_HandleSet_DISABLE_SHADER_ANIM( CDf3GameInterface *self, int task
 			DF3_SetDisableShaderAnims( entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SHADER_ANIM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6503,8 +6232,6 @@ static bool DF3_HandleSet_SHADER_ANIM( CDf3GameInterface *self, int taskID, int 
 			DF3_SetShaderAnim( entID, qfalse);
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_MUSIC_STATE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6515,8 +6242,6 @@ static bool DF3_HandleSet_MUSIC_STATE( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetMusicState( (char *) data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_CLEAN_DAMAGING_ENTS( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6527,8 +6252,6 @@ static bool DF3_HandleSet_CLEAN_DAMAGING_ENTS( CDf3GameInterface *self, int task
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_CleanDamagingEnts();
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_HUD( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6546,8 +6269,6 @@ static bool DF3_HandleSet_HUD( CDf3GameInterface *self, int taskID, int entID, g
 			gi.cvar_set("cg_drawHUD", "0");
 		}
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_HEAL_LEVEL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6589,8 +6310,6 @@ static bool DF3_HandleSet_FORCE_HEAL_LEVEL( CDf3GameInterface *self, int taskID,
 		int_data = atoi((char *) data);
 		WP_SetForcePowerLevel( ent, (toSet-SET_FORCE_HEAL_LEVEL), int_data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_HOLOGRAM( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6674,8 +6393,6 @@ static bool DF3_HandleSet_SABER1( CDf3GameInterface *self, int taskID, int entID
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetSaber( &g_entities[entID], toSet-SET_SABER1, (char *)data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_SECURITY_KEY( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6686,8 +6403,6 @@ static bool DF3_HandleSet_SECURITY_KEY( CDf3GameInterface *self, int taskID, int
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_GiveSecurityKey( entID, (char *)data );
 		return false;
-
-	return false;
 }
 
 static bool DF3_HandleSet_DISMEMBER_LIMB( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6698,7 +6413,6 @@ static bool DF3_HandleSet_DISMEMBER_LIMB( CDf3GameInterface *self, int taskID, i
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		G_DismemberLimbByName( ent, (const char *)data );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_NO_PVS_CULL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6709,8 +6423,6 @@ static bool DF3_HandleSet_NO_PVS_CULL( CDf3GameInterface *self, int taskID, int 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		DF3_SetBroadcast( entID, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	// Set a Saboteur to cloak (true) or un-cloak (false).
-	return false;
 }
 
 static bool DF3_HandleSet_CLOAK( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6729,7 +6441,6 @@ extern void Saboteur_Cloak( gentity_t *self );
 			Saboteur_Decloak( &g_entities[entID] );
 		}
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_HEAL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6740,7 +6451,6 @@ static bool DF3_HandleSet_FORCE_HEAL( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForcePowerForced( ent, FP_HEAL, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_PUSH( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6751,7 +6461,6 @@ static bool DF3_HandleSet_FORCE_PUSH( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForcePowerForced( ent, FP_PUSH, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_PUSH_FAKE( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6762,7 +6471,6 @@ static bool DF3_HandleSet_FORCE_PUSH_FAKE( CDf3GameInterface *self, int taskID, 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		ForceThrow( ent, qfalse, qtrue );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_PULL( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6773,7 +6481,6 @@ static bool DF3_HandleSet_FORCE_PULL( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForcePowerForced( ent, FP_PULL, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_GRIP( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6784,7 +6491,6 @@ static bool DF3_HandleSet_FORCE_GRIP( CDf3GameInterface *self, int taskID, int e
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForcePowerForced( ent, FP_GRIP, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_LIGHTNING( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6795,7 +6501,6 @@ static bool DF3_HandleSet_FORCE_LIGHTNING( CDf3GameInterface *self, int taskID, 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForcePowerForced( ent, FP_LIGHTNING, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_FORCE_PROTECT( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6806,7 +6511,6 @@ static bool DF3_HandleSet_FORCE_PROTECT( CDf3GameInterface *self, int taskID, in
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		WP_SetForcePowerForced( ent, FP_PROTECT, (qboolean)(Q_stricmp("true",(char*)data)==0) );
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_WINTER_GEAR( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6840,7 +6544,6 @@ static bool DF3_HandleSet_NO_ANGLES( CDf3GameInterface *self, int taskID, int en
 			}
 		}
 		return false;
-	return false;
 }
 
 static bool DF3_HandleSet_SKIN( CDf3GameInterface *self, int taskID, int entID, gentity_t *ent, int toSet, const char *data )
@@ -6851,19 +6554,17 @@ static bool DF3_HandleSet_SKIN( CDf3GameInterface *self, int taskID, int entID, 
 	vec3_t vector_data = { 0.0f, 0.0f, 0.0f }; (void)vector_data;
 		// If this is a (fake) Player NPC or this IS the Player...
 		{//just blindly sets whatever skin you set!  include full path after "base/"... eg: "models/players/tavion_new/model_possessed.skin"
-			gentity_t *ent = &g_entities[entID];
-			if ( ent && ent->inuse && ent->ghoul2.size() )
+			gentity_t *skinEnt = &g_entities[entID];
+			if ( skinEnt && skinEnt->inuse && skinEnt->ghoul2.size() )
 			{
 				int iSkinID = gi.RE_RegisterSkin( (char *)data );
 				if ( iSkinID )
 				{
-					gi.G2API_SetSkin( &ent->ghoul2[ent->playerModel], G_SkinIndex( (char *)data ), iSkinID );
+					gi.G2API_SetSkin( &skinEnt->ghoul2[skinEnt->playerModel], G_SkinIndex( (char *)data ), iSkinID );
 				}
 			}
 		}
 		return false;
-
-	return false;
 }
 
 

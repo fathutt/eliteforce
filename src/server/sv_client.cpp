@@ -149,7 +149,7 @@ void SV_SendClientGameState( client_t *client ) {
 SV_ClientEnterWorld
 ==================
 */
-void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGameJustLoaded ) {
+void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd, SavedGameJustLoaded_e savedGameJustLoaded ) {
 	int		clientNum;
 	gentity_t	*ent;
 
@@ -157,7 +157,7 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd, SavedGameJustLoaded_
 	client->state = CS_ACTIVE;
 
 	// set up the entity for the client
-	clientNum = client - svs.clients;
+	clientNum = (int)(client - svs.clients);
 	ent = SV_GentityNum( clientNum );
 	ent->s.number = clientNum;
 	client->gentity = ent;
@@ -165,7 +165,7 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd, SavedGameJustLoaded_
 	client->cmdNum = 0;
 
 	// call the game begin function
-	ge->ClientBegin( client - svs.clients, cmd, eSavedGameJustLoaded );
+	ge->ClientBegin( (int)(client - svs.clients), cmd, savedGameJustLoaded );
 }
 
 /*
@@ -184,8 +184,8 @@ SV_Disconnect_f
 The client is going to disconnect, so remove the connection immediately  FIXME: move to game?
 =================
 */
-static void SV_Disconnect_f( client_t *cl ) {
-	SV_DropClient( cl, "disconnected" );
+static void SV_Disconnect_f( client_t *svCl ) {
+	SV_DropClient( svCl, "disconnected" );
 }
 
 
@@ -197,8 +197,8 @@ SV_UserinfoChanged
 Pull specific info from a newly changed userinfo string into a more C friendly form.
 =================
 */
-void SV_UserinfoChanged( client_t *cl ) {
-	Q_strncpyz( cl->name, Info_ValueForKey( cl->userinfo, "name" ), sizeof( cl->name ) );
+void SV_UserinfoChanged( client_t *svCl ) {
+	Q_strncpyz( svCl->name, Info_ValueForKey( svCl->userinfo, "name" ), sizeof( svCl->name ) );
 }
 
 
@@ -207,17 +207,17 @@ void SV_UserinfoChanged( client_t *cl ) {
 SV_UpdateUserinfo_f
 ==================
 */
-static void SV_UpdateUserinfo_f( client_t *cl ) {
-	Q_strncpyz( cl->userinfo, Cmd_Argv(1), sizeof(cl->userinfo) );
+static void SV_UpdateUserinfo_f( client_t *svCl ) {
+	Q_strncpyz( svCl->userinfo, Cmd_Argv(1), sizeof(svCl->userinfo) );
 
-	SV_UserinfoChanged( cl );
+	SV_UserinfoChanged( svCl );
 	// call prog code to allow overrides
-	ge->ClientUserinfoChanged( cl - svs.clients );
+	ge->ClientUserinfoChanged( (int)(svCl - svs.clients) );
 }
 
 typedef struct {
 	const char	*name;
-	void	(*func)( client_t *cl );
+	void	(*func)( client_t *svCl );
 } ucmd_t;
 
 static ucmd_t ucmds[] = {
@@ -232,7 +232,7 @@ static ucmd_t ucmds[] = {
 SV_ExecuteClientCommand
 ==================
 */
-void SV_ExecuteClientCommand( client_t *cl, const char *s ) {
+void SV_ExecuteClientCommand( client_t *svCl, const char *s ) {
 	ucmd_t	*u;
 
 	Cmd_TokenizeString( s );
@@ -240,14 +240,14 @@ void SV_ExecuteClientCommand( client_t *cl, const char *s ) {
 	// see if it is a server level command
 	for (u=ucmds ; u->name ; u++) {
 		if (!strcmp (Cmd_Argv(0), u->name) ) {
-			u->func( cl );
+			u->func( svCl );
 			break;
 		}
 	}
 
 	// pass unknown strings to the game
 	if (!u->name && sv.state == SS_GAME) {
-		ge->ClientCommand( cl - svs.clients );
+		ge->ClientCommand( (int)(svCl - svs.clients) );
 	}
 }
 
@@ -258,20 +258,20 @@ void SV_ExecuteClientCommand( client_t *cl, const char *s ) {
 SV_ClientCommand
 ===============
 */
-void SV_HandleLocalClientCommand( client_t *cl, int seq, const char *s ) {
-	if ( cl->lastClientCommand >= seq ) {
+void SV_HandleLocalClientCommand( client_t *svCl, int seq, const char *s ) {
+	if ( svCl->lastClientCommand >= seq ) {
 		return;
 	}
 
-	Com_DPrintf( "clientCommand: %s : %i : %s\n", cl->name, seq, s );
+	Com_DPrintf( "clientCommand: %s : %i : %s\n", svCl->name, seq, s );
 
-	if ( seq > cl->lastClientCommand + 1 ) {
-		Com_Printf( "Client %s lost %i clientCommands\n", cl->name,
-			seq - cl->lastClientCommand + 1 );
+	if ( seq > svCl->lastClientCommand + 1 ) {
+		Com_Printf( "Client %s lost %i clientCommands\n", svCl->name,
+			seq - svCl->lastClientCommand + 1 );
 	}
 
-	SV_ExecuteClientCommand( cl, s );
-	cl->lastClientCommand = seq;
+	SV_ExecuteClientCommand( svCl, s );
+	svCl->lastClientCommand = seq;
 }
 
 
@@ -283,14 +283,14 @@ void SV_HandleLocalClientCommand( client_t *cl, int seq, const char *s ) {
 SV_ClientThink
 ==================
 */
-void SV_ClientThink (client_t *cl, usercmd_t *cmd) {
-	cl->lastUsercmd = *cmd;
+void SV_ClientThink (client_t *svCl, usercmd_t *cmd) {
+	svCl->lastUsercmd = *cmd;
 
-	if ( cl->state != CS_ACTIVE ) {
+	if ( svCl->state != CS_ACTIVE ) {
 		return;		// may have been kicked during the last usercmd
 	}
 
-	ge->ClientThink( cl - svs.clients, cmd );
+	ge->ClientThink( (int)(svCl - svs.clients), cmd );
 }
 
 /*
@@ -305,7 +305,7 @@ On very fast clients, there may be multiple usercmd packed into
 each of the backup packets.
 ==================
 */
-void SV_HandleLocalUserMove( client_t *cl, const df3LocalUserMove_t &move ) {
+void SV_HandleLocalUserMove( client_t *svCl, const df3LocalUserMove_t &move ) {
 	int			i, start;
 	int			firstNum;
 	const int	cmdNum = move.cmdNum;
@@ -329,17 +329,17 @@ void SV_HandleLocalUserMove( client_t *cl, const df3LocalUserMove_t &move ) {
 
 	// If this move belongs to a previous gamestate, send the current gamestate once.
 	if ( serverId != sv.serverId ) {
-		if ( !cl->gamestateSent ) {
-			SV_SendClientGameState( cl );
+		if ( !svCl->gamestateSent ) {
+			SV_SendClientGameState( svCl );
 		}
 		return;
 	}
 
 	// if this is the first usercmd we have received
 	// this gamestate, put the client into the world
-	if ( cl->state == CS_PRIMED ) {
+	if ( svCl->state == CS_PRIMED ) {
 
-		SV_ClientEnterWorld( cl, &cmds[0], eSavedGameJustLoaded );
+		SV_ClientEnterWorld( svCl, &cmds[0], eSavedGameJustLoaded );
 		if ( sv_mapname->string[0]!='_' )
 		{
 			char savename[MAX_QPATH];
@@ -366,7 +366,7 @@ void SV_HandleLocalUserMove( client_t *cl, const df3LocalUserMove_t &move ) {
 		// the moves can be processed normaly
 	}
 
-	if ( cl->state != CS_ACTIVE ) {
+	if ( svCl->state != CS_ACTIVE ) {
 		return;
 	}
 
@@ -376,26 +376,26 @@ void SV_HandleLocalUserMove( client_t *cl, const df3LocalUserMove_t &move ) {
 
 	// with a packetdup of 0, firstNum == cmdNum
 	firstNum = cmdNum - ( cmdCount - 1 );
-	if ( cl->cmdNum < firstNum - 1 ) {
-		cl->droppedCommands = qtrue;
+	if ( svCl->cmdNum < firstNum - 1 ) {
+		svCl->droppedCommands = qtrue;
 		if ( sv_showloss->integer ) {
-			Com_Printf("Lost %i usercmds from %s\n", firstNum - 1 - cl->cmdNum,
-				cl->name);
+			Com_Printf("Lost %i usercmds from %s\n", firstNum - 1 - svCl->cmdNum,
+				svCl->name);
 		}
-		if ( cl->cmdNum < firstNum - 6 ) {
-			cl->cmdNum = firstNum - 6;		// don't generate too many
+		if ( svCl->cmdNum < firstNum - 6 ) {
+			svCl->cmdNum = firstNum - 6;		// don't generate too many
 		}
-		while ( cl->cmdNum < firstNum - 1 ) {
-			cl->cmdNum++;
-			SV_ClientThink( cl, &cmds[0] );
+		while ( svCl->cmdNum < firstNum - 1 ) {
+			svCl->cmdNum++;
+			SV_ClientThink( svCl, &cmds[0] );
 		}
 	}
 	// skip over any usercmd_t we have already executed
-	start = cl->cmdNum - ( firstNum - 1 );
+	start = svCl->cmdNum - ( firstNum - 1 );
 	for ( i =  start ; i < cmdCount ; i++ ) {
-		SV_ClientThink (cl, &cmds[ i ]);
+		SV_ClientThink (svCl, &cmds[ i ]);
 	}
-	cl->cmdNum = cmdNum;
+	svCl->cmdNum = cmdNum;
 }
 
 

@@ -284,7 +284,6 @@ gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, team_t team, vec3_t origin, vec
 		if ( (nearestSpot = spot = G_Find( nullptr, FOFS(targetname), level.spawntarget )) == nullptr )
 		{//you HAVE to be able to find the desired spot
 			G_Error( "Couldn't find spawntarget %s\n", level.spawntarget );
-			return nullptr;
 		}
 	}
 	else
@@ -438,7 +437,7 @@ if desired.
 */
 void ClientUserinfoChanged( int clientNum ) {
 	gentity_t	*ent = g_entities + clientNum;
-	gclient_t	*client = ent->client;
+	gclient_t	*entClient = ent->client;
 	int			health=100, maxHealth=100;
 	const char	*s=nullptr;
 	char		userinfo[MAX_INFO_STRING]={0},	buf[MAX_INFO_STRING]={0},
@@ -452,18 +451,18 @@ void ClientUserinfoChanged( int clientNum ) {
 	}*/
 
 	// set name
-	Q_strncpyz ( oldname, client->pers.netname, sizeof( oldname ) );
+	Q_strncpyz ( oldname, entClient->pers.netname, sizeof( oldname ) );
 	s = Info_ValueForKey (userinfo, "name");
-	ClientCleanName( s, client->pers.netname, sizeof( client->pers.netname ) );
+	ClientCleanName( s, entClient->pers.netname, sizeof( entClient->pers.netname ) );
 
 	// set max health
 	maxHealth = 100;
 	const char *hcStr = Info_ValueForKey( userinfo, "handicap" );
 	health = ( hcStr && hcStr[0] ) ? Com_Clampi( 1, 100, atoi( hcStr ) ) : 100;
-	client->pers.maxHealth = health;
-	if ( client->pers.maxHealth < 1 || client->pers.maxHealth > maxHealth )
-		client->pers.maxHealth = 100;
-	client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
+	entClient->pers.maxHealth = health;
+	if ( entClient->pers.maxHealth < 1 || entClient->pers.maxHealth > maxHealth )
+		entClient->pers.maxHealth = 100;
+	entClient->ps.stats[STAT_MAX_HEALTH] = entClient->pers.maxHealth;
 
 	// sounds
 	Q_strncpyz( sound, Info_ValueForKey (userinfo, "snd"), sizeof( sound ) );
@@ -471,12 +470,12 @@ void ClientUserinfoChanged( int clientNum ) {
 	// send over a subset of the userinfo keys so other clients can
 	// print scoreboards, display models, and play custom sounds
 	buf[0] = '\0';
-	Q_strcat( buf, sizeof( buf ), va( "n\\%s\\", client->pers.netname ) );
-	Q_strcat( buf, sizeof( buf ), va( "t\\%i\\", client->sess.sessionTeam ) );
+	Q_strcat( buf, sizeof( buf ), va( "n\\%s\\", entClient->pers.netname ) );
+	Q_strcat( buf, sizeof( buf ), va( "t\\%i\\", entClient->sess.sessionTeam ) );
 	Q_strcat( buf, sizeof( buf ),	  "headModel\\\\" );
 	Q_strcat( buf, sizeof( buf ),	  "torsoModel\\\\" );
 	Q_strcat( buf, sizeof( buf ),	  "legsModel\\\\" );
-	Q_strcat( buf, sizeof( buf ), va( "hc\\%i\\", client->pers.maxHealth ) );
+	Q_strcat( buf, sizeof( buf ), va( "hc\\%i\\", entClient->pers.maxHealth ) );
 	Q_strcat( buf, sizeof( buf ), va( "snd\\%s\\", sound ) );
 
 	gi.SetLevelState( df3StateSlot::Players, clientNum, buf );
@@ -493,46 +492,46 @@ char *ClientConnect( int clientNum, qboolean firstTime, SavedGameJustLoaded_e eS
 
 	// they can connect
 	ent->client = level.clients + clientNum;
-	gclient_t *client = ent->client;
+	gclient_t *entClient = ent->client;
 
 //	if (!qbFromSavedGame)
 	if (eSavedGameJustLoaded != eFULL)
 	{
-		clientSession_t savedSess = client->sess;	//
-		memset( client, 0, sizeof(*client) );
-		client->sess = savedSess;
+		clientSession_t savedSess = entClient->sess;	//
+		memset( entClient, 0, sizeof(*entClient) );
+		entClient->sess = savedSess;
 		if ( firstTime ) {	//not loading full, and directconnect
-			client->playerTeam = TEAM_PLAYER;	//set these now because after an auto_load kyle can see your team for a bit before you really join.
-			client->enemyTeam = TEAM_ENEMY;
+			entClient->playerTeam = TEAM_PLAYER;	//set these now because after an auto_load kyle can see your team for a bit before you really join.
+			entClient->enemyTeam = TEAM_ENEMY;
 		}
 	}
 
-	client->pers.connected = CON_CONNECTING;
+	entClient->pers.connected = CON_CONNECTING;
 
 	if (eSavedGameJustLoaded == eFULL)//qbFromSavedGame)
 	{
 		// Preserve saved STAT_MAX_HEALTH (including RPG Conditioning bonuses) so
 		// ClientUserinfoChanged does not reset max HP and trigger a free heal on load.
-		const int savedMaxHealth = client->ps.stats[STAT_MAX_HEALTH];
+		const int savedMaxHealth = entClient->ps.stats[STAT_MAX_HEALTH];
 		ClientUserinfoChanged( clientNum );
-		if ( savedMaxHealth > client->ps.stats[STAT_MAX_HEALTH] ) {
-			client->ps.stats[STAT_MAX_HEALTH] = savedMaxHealth;
+		if ( savedMaxHealth > entClient->ps.stats[STAT_MAX_HEALTH] ) {
+			entClient->ps.stats[STAT_MAX_HEALTH] = savedMaxHealth;
 		}
 	}
 	else
 	{
 		// read or initialize the session data
 		if ( firstTime ) {
-			G_InitSessionData( client, userinfo );
+			G_InitSessionData( entClient, userinfo );
 		}
-		G_ReadSessionData( client );
+		G_ReadSessionData( entClient );
 
 		// get and distribute relevent paramters
 		ClientUserinfoChanged( clientNum );
 
 		// don't do the "xxx connected" messages if they were caried over from previous level
 		if ( firstTime ) {
-			gi.SendServerCommand( -1, "print \"%s connected\n\"", client->pers.netname);
+			gi.SendServerCommand( -1, "print \"%s connected\n\"", entClient->pers.netname);
 		}
 	}
 
@@ -552,15 +551,15 @@ void ClientBegin( int clientNum, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGam
 //												qboolean qbFromSavedGame
 {
 	gentity_t	*ent;
-	gclient_t	*client;
+	gclient_t	*entClient;
 
 	ent = g_entities + clientNum;
-	client = level.clients + clientNum;
+	entClient = level.clients + clientNum;
 
 	if (eSavedGameJustLoaded == eFULL)//qbFromSavedGame)
 	{
-		client->pers.connected = CON_CONNECTED;
-		ent->client = client;
+		entClient->pers.connected = CON_CONNECTED;
+		ent->client = entClient;
 		ClientSpawn( ent, eSavedGameJustLoaded );
 	}
 	else
@@ -571,17 +570,17 @@ void ClientBegin( int clientNum, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGam
 		G_InitGentity( ent, qfalse );
 		ent->e_TouchFunc = touchF_NULL;
 		ent->e_PainFunc  = painF_PlayerPain;//painF_NULL;
-		ent->client = client;
+		ent->client = entClient;
 
-		client->pers.connected = CON_CONNECTED;
-		client->pers.teamState = TEAM_BEGIN;
-		VectorCopyM( cmd->angles, client->pers.cmd_angles );
+		entClient->pers.connected = CON_CONNECTED;
+		entClient->pers.teamState = TEAM_BEGIN;
+		VectorCopyM( cmd->angles, entClient->pers.cmd_angles );
 
-		memset( &client->ps, 0, sizeof( client->ps ) );
+		memset( &entClient->ps, 0, sizeof( entClient->ps ) );
 		if( gi.Cvar_VariableIntegerValue( "g_clearstats" ) )
 		{
-			memset( &client->sess.missionStats, 0, sizeof( client->sess.missionStats ) );
-			client->sess.missionStats.totalSecrets = gi.Cvar_VariableIntegerValue("newTotalSecrets");
+			memset( &entClient->sess.missionStats, 0, sizeof( entClient->sess.missionStats ) );
+			entClient->sess.missionStats.totalSecrets = gi.Cvar_VariableIntegerValue("newTotalSecrets");
 		}
 
 		// locate ent at a spawn point
@@ -589,8 +588,8 @@ void ClientBegin( int clientNum, usercmd_t *cmd, SavedGameJustLoaded_e eSavedGam
 		{
 			// send teleport event
 		}
-		client->ps.inventory[INV_GOODIE_KEY] = 0;
-		client->ps.inventory[INV_SECURITY_KEY] = 0;
+		entClient->ps.inventory[INV_GOODIE_KEY] = 0;
+		entClient->ps.inventory[INV_SECURITY_KEY] = 0;
 	}
 }
 
@@ -644,88 +643,88 @@ void G_RestorePlayerFromPrevLevel( gentity_t *ent )
 		return;
 	}
 
-	gclient_t *client = ent->client;
+	gclient_t *entClient = ent->client;
 
-	client->ps.stats[STAT_HEALTH] = state.health;
-	client->ps.stats[STAT_ARMOR] = state.armor;
-	client->ps.stats[STAT_WEAPONS] = state.weapons;
-	client->ps.stats[STAT_ITEMS] = state.items;
-	client->ps.weapon = state.weapon;
-	client->ps.weaponstate = state.weaponstate;
-	client->ps.batteryCharge = state.batteryCharge;
-	client->ps.batteryChargeSub = state.batteryChargeSub;
-	client->ps.batteryRechargeTime = 0;
-	VectorCopy( state.viewangles, client->ps.viewangles );
+	entClient->ps.stats[STAT_HEALTH] = state.health;
+	entClient->ps.stats[STAT_ARMOR] = state.armor;
+	entClient->ps.stats[STAT_WEAPONS] = state.weapons;
+	entClient->ps.stats[STAT_ITEMS] = state.items;
+	entClient->ps.weapon = state.weapon;
+	entClient->ps.weaponstate = state.weaponstate;
+	entClient->ps.batteryCharge = state.batteryCharge;
+	entClient->ps.batteryChargeSub = state.batteryChargeSub;
+	entClient->ps.batteryRechargeTime = 0;
+	VectorCopy( state.viewangles, entClient->ps.viewangles );
 
-	client->ps.forcePowersKnown = state.forcePowersKnown;
-	client->ps.forcePower = state.forcePower;
-	client->ps.forcePowerMax = ( state.forcePowerMax > 0 ) ? state.forcePowerMax : FORCE_POWER_MAX;
+	entClient->ps.forcePowersKnown = state.forcePowersKnown;
+	entClient->ps.forcePower = state.forcePower;
+	entClient->ps.forcePowerMax = ( state.forcePowerMax > 0 ) ? state.forcePowerMax : FORCE_POWER_MAX;
 	if ( state.forcePowerRegenRate > 0 )
 	{
-		client->ps.forcePowerRegenRate = state.forcePowerRegenRate;
-		client->ps.forcePowerRegenAmount = state.forcePowerRegenAmount;
+		entClient->ps.forcePowerRegenRate = state.forcePowerRegenRate;
+		entClient->ps.forcePowerRegenAmount = state.forcePowerRegenAmount;
 	}
 
 	for ( int s = 0; s < MAX_SABERS; s++ )
 	{
 		for ( int j = 0; j < MAX_BLADES; j++ )
 		{
-			client->ps.saber[s].blade[j].active = state.saberBladeActive[s][j] ? qtrue : qfalse;
-			client->ps.saber[s].blade[j].color = (saber_colors_t)state.saberBladeColor[s][j];
+			entClient->ps.saber[s].blade[j].active = state.saberBladeActive[s][j] ? qtrue : qfalse;
+			entClient->ps.saber[s].blade[j].color = (saber_colors_t)state.saberBladeColor[s][j];
 		}
 	}
 
-	client->ps.saberStylesKnown = state.saberStylesKnown;
-	client->ps.saberAnimLevel = state.saberAnimLevel;
-	client->ps.saberLockEnemy = state.saberLockEnemy;
-	client->ps.saberLockTime = state.saberLockTime;
+	entClient->ps.saberStylesKnown = state.saberStylesKnown;
+	entClient->ps.saberAnimLevel = state.saberAnimLevel;
+	entClient->ps.saberLockEnemy = state.saberLockEnemy;
+	entClient->ps.saberLockTime = state.saberLockTime;
 
-	ent->health = client->ps.stats[STAT_HEALTH];
+	ent->health = entClient->ps.stats[STAT_HEALTH];
 
 	for ( int s = 0; s < MAX_SABERS; s++ )
 	{
 		if ( state.saberName[s][0] )
 		{
-			if ( client->ps.saber[s].name && gi.bIsFromZone( client->ps.saber[s].name, TAG_G_ALLOC ) )
+			if ( entClient->ps.saber[s].name && gi.bIsFromZone( entClient->ps.saber[s].name, TAG_G_ALLOC ) )
 			{
-				gi.Free( client->ps.saber[s].name );
+				gi.Free( entClient->ps.saber[s].name );
 			}
-			client->ps.saber[s].name = G_NewString( state.saberName[s] );
+			entClient->ps.saber[s].name = G_NewString( state.saberName[s] );
 		}
 		else if ( s == 1 )
 		{
-			if ( client->ps.saber[s].name && gi.bIsFromZone( client->ps.saber[s].name, TAG_G_ALLOC ) )
+			if ( entClient->ps.saber[s].name && gi.bIsFromZone( entClient->ps.saber[s].name, TAG_G_ALLOC ) )
 			{
-				gi.Free( client->ps.saber[s].name );
+				gi.Free( entClient->ps.saber[s].name );
 			}
-			client->ps.saber[s].name = nullptr;
+			entClient->ps.saber[s].name = nullptr;
 		}
 	}
-	client->ps.dualSabers = ( state.saberName[1][0] != '\0' ) ? qtrue : qfalse;
+	entClient->ps.dualSabers = ( state.saberName[1][0] != '\0' ) ? qtrue : qfalse;
 
 	for ( int i = 0; i < AMMO_MAX; i++ )
 	{
-		client->ps.ammo[i] = state.ammo[i];
+		entClient->ps.ammo[i] = state.ammo[i];
 	}
 	for ( int i = 0; i < INV_MAX; i++ )
 	{
-		client->ps.inventory[i] = state.inventory[i];
+		entClient->ps.inventory[i] = state.inventory[i];
 	}
 	// ITM-02: unified binoculars/night-vision device always owned; no separate goggles slot.
-	client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
-	client->ps.inventory[INV_LIGHTAMP_GOGGLES] = 0;
-	client->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
-	client->ps.stats[STAT_ITEMS] &= ~( 1 << INV_LIGHTAMP_GOGGLES );
+	entClient->ps.inventory[INV_ELECTROBINOCULARS] = 1;
+	entClient->ps.inventory[INV_LIGHTAMP_GOGGLES] = 0;
+	entClient->ps.stats[STAT_ITEMS] |= ( 1 << INV_ELECTROBINOCULARS );
+	entClient->ps.stats[STAT_ITEMS] &= ~( 1 << INV_LIGHTAMP_GOGGLES );
 	for ( int i = 0; i < NUM_FORCE_POWERS; i++ )
 	{
-		client->ps.forcePowerLevel[i] = state.forcePowerLevel[i];
+		entClient->ps.forcePowerLevel[i] = state.forcePowerLevel[i];
 	}
 
-	client->ps.forceGripEntityNum = client->ps.forceDrainEntityNum = ENTITYNUM_NONE;
-	client->sess.rpg = state.rpg;
-	DF3_RpgRefreshSlotCap( &client->sess.rpg );
+	entClient->ps.forceGripEntityNum = entClient->ps.forceDrainEntityNum = ENTITYNUM_NONE;
+	entClient->sess.rpg = state.rpg;
+	DF3_RpgRefreshSlotCap( &entClient->sess.rpg );
 	G_RpgApplyPassiveBonuses( ent );
-	Game_SanitizePlayerForcePowers( &client->ps );
+	Game_SanitizePlayerForcePowers( &entClient->ps );
 }
 
 /*
@@ -1683,29 +1682,29 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 {
 	int		index;
 	vec3_t	spawn_origin, spawn_angles;
-	gclient_t	*client;
+	gclient_t	*entClient;
 	int		i;
 	clientPersistant_t	saved;
 	clientSession_t		savedSess;
 	clientInfo_t		savedCi;
 	int		persistant[MAX_PERSISTANT];
-	usercmd_t	ucmd;
+	usercmd_t	spawnCmd;
 	gentity_t	*spawnPoint;
 	qboolean	beamInEffect = qfalse;
 	extern qboolean g_qbLoadTransition;
 
 	index = ent - g_entities;
-	client = ent->client;
+	entClient = ent->client;
 
 	if ( eSavedGameJustLoaded == eFULL && g_qbLoadTransition == qfalse )
 	{//loading up a full save game
 		ent->client->pers.teamState = TEAM_ACTIVE;
 
 		// increment the spawncount so the client will detect the respawn
-		client->ps.persistant[PERS_SPAWN_COUNT]++;
-		client->ps.persistant[PERS_TEAM] = client->sess.sessionTeam;
+		entClient->ps.persistant[PERS_SPAWN_COUNT]++;
+		entClient->ps.persistant[PERS_TEAM] = entClient->sess.sessionTeam;
 
-		client->airOutTime = level.time + DF3_MsToUs( 12000 );
+		entClient->airOutTime = level.time + DF3_MsToUs( 12000 );
 
 		for (i=0; i<3; i++)
 		{
@@ -1720,7 +1719,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		ClientEndFrame( ent );
 
 		// clear entity state values
-		PlayerStateToEntityState( &client->ps, &ent->s );
+		PlayerStateToEntityState( &entClient->ps, &ent->s );
 
 		G_ClientSpawnFullSaveRestore( ent );
 	}
@@ -1732,64 +1731,64 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		ent->client->pers.teamState = TEAM_ACTIVE;
 
 		// clear everything but the persistant data
-		saved = client->pers;
-		savedSess = client->sess;
+		saved = entClient->pers;
+		savedSess = entClient->sess;
 		for ( i = 0 ; i < MAX_PERSISTANT ; i++ )
 		{
-			persistant[i] = client->ps.persistant[i];
+			persistant[i] = entClient->ps.persistant[i];
 		}
 		//Preserve clientInfo
-		memcpy (&savedCi, &client->clientInfo, sizeof(clientInfo_t));
+		memcpy (&savedCi, &entClient->clientInfo, sizeof(clientInfo_t));
 
-		memset (client, 0, sizeof(*client));
+		memset (entClient, 0, sizeof(*entClient));
 
-		memcpy (&client->clientInfo, &savedCi, sizeof(clientInfo_t));
+		memcpy (&entClient->clientInfo, &savedCi, sizeof(clientInfo_t));
 
-		client->pers = saved;
-		client->sess = savedSess;
+		entClient->pers = saved;
+		entClient->sess = savedSess;
 		for ( i = 0 ; i < MAX_PERSISTANT ; i++ )
 		{
-			client->ps.persistant[i] = persistant[i];
+			entClient->ps.persistant[i] = persistant[i];
 		}
 
 		// increment the spawncount so the client will detect the respawn
-		client->ps.persistant[PERS_SPAWN_COUNT]++;
-		client->ps.persistant[PERS_TEAM] = client->sess.sessionTeam;
+		entClient->ps.persistant[PERS_SPAWN_COUNT]++;
+		entClient->ps.persistant[PERS_TEAM] = entClient->sess.sessionTeam;
 
-		client->airOutTime = level.time + DF3_MsToUs( 12000 );
+		entClient->airOutTime = level.time + DF3_MsToUs( 12000 );
 
 		// clear entity values
-		client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
+		entClient->ps.stats[STAT_MAX_HEALTH] = entClient->pers.maxHealth;
 		ent->s.groundEntityNum = ENTITYNUM_NONE;
 		ent->client = &level.clients[index];
 		ent->mass = 10;
 		ent->takedamage = qtrue;
 		ent->inuse = qtrue;
 		SetInUse(ent);
-		client->playerTeam = TEAM_PLAYER;
-		client->enemyTeam = TEAM_ENEMY;
+		entClient->playerTeam = TEAM_PLAYER;
+		entClient->enemyTeam = TEAM_ENEMY;
 		ent->contents = CONTENTS_BODY;
 		ent->clipmask = MASK_PLAYERSOLID;
 		ent->e_DieFunc = dieF_player_die;
 		ent->waterlevel = 0;
 		ent->watertype = 0;
-		client->ps.friction = 6;
-		client->ps.gravity = g_gravity->value;
+		entClient->ps.friction = 6;
+		entClient->ps.gravity = g_gravity->value;
 		ent->flags &= ~FL_NO_KNOCKBACK;
-		client->renderInfo.lookTarget = ENTITYNUM_NONE;
-		client->renderInfo.lookTargetClearTime = 0;
-		client->renderInfo.lookMode = LM_ENT;
+		entClient->renderInfo.lookTarget = ENTITYNUM_NONE;
+		entClient->renderInfo.lookTargetClearTime = 0;
+		entClient->renderInfo.lookMode = LM_ENT;
 
 		VectorCopy (playerMins, ent->mins);
 		VectorCopy (playerMaxs, ent->maxs);
-		client->crouchheight = CROUCH_MAXS_2;
-		client->standheight = DEFAULT_MAXS_2;
+		entClient->crouchheight = CROUCH_MAXS_2;
+		entClient->standheight = DEFAULT_MAXS_2;
 
-		client->ps.clientNum = index;
+		entClient->ps.clientNum = index;
 
 		G_ClientSpawnIdentityAndLoadout( ent, spawnPoint, eSavedGameJustLoaded );
 
-		ent->health = client->ps.stats[STAT_HEALTH] = client->ps.stats[STAT_MAX_HEALTH];
+		ent->health = entClient->ps.stats[STAT_HEALTH] = entClient->ps.stats[STAT_MAX_HEALTH];
 		ent->client->dismemberProbHead = 0;
 		ent->client->dismemberProbArms = 5;
 		ent->client->dismemberProbHands = 20;
@@ -1800,11 +1799,11 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		ent->client->ps.batteryChargeSub = 0;
 		ent->client->ps.batteryRechargeTime = 0;
 
-		VectorCopy( spawn_origin, client->ps.origin );
+		VectorCopy( spawn_origin, entClient->ps.origin );
 		VectorCopy( spawn_origin, ent->currentOrigin );
 
 		// the respawned flag will be cleared after the attack and jump keys come up
-		client->ps.pm_flags |= PMF_RESPAWNED;
+		entClient->ps.pm_flags |= PMF_RESPAWNED;
 
 		SetClientViewAngle( ent, spawn_angles );
 
@@ -1812,37 +1811,37 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		gi.linkentity (ent);
 
 		// don't allow full run speed for a bit
-		client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
-		client->ps.pm_time = DF3_MsToUs( 100 );
+		entClient->ps.pm_flags |= PMF_TIME_KNOCKBACK;
+		entClient->ps.pm_time = DF3_MsToUs( 100 );
 
-		client->respawnTime = level.time;
-		client->latched_buttons = 0;
+		entClient->respawnTime = level.time;
+		entClient->latched_buttons = 0;
 
 		// set default animations
-		client->ps.torsoAnim = BOTH_STAND2;
-		client->ps.legsAnim = BOTH_STAND2;
+		entClient->ps.torsoAnim = BOTH_STAND2;
+		entClient->ps.legsAnim = BOTH_STAND2;
 
 		//clear IK grabbing stuff
-		client->ps.heldClient = client->ps.heldByClient = ENTITYNUM_NONE;
-		client->ps.saberLockEnemy = ENTITYNUM_NONE;
+		entClient->ps.heldClient = entClient->ps.heldByClient = ENTITYNUM_NONE;
+		entClient->ps.saberLockEnemy = ENTITYNUM_NONE;
 
 		G_ClientSpawnRestoreAndModel( ent, spawnPoint, eSavedGameJustLoaded, g_qbLoadTransition );
 
 		// run a client frame to drop exactly to the floor,
 		// initialize animations and other things
-		client->ps.commandTime = level.time - DF3_MsToUs( 100 );
-		ucmd = client->pers.lastCommand;
-		ucmd.serverTime = level.time;
-		VectorCopyM( client->pers.cmd_angles, ucmd.angles );
-		ucmd.weapon = client->ps.weapon;
+		entClient->ps.commandTime = level.time - DF3_MsToUs( 100 );
+		spawnCmd = entClient->pers.lastCommand;
+		spawnCmd.serverTime = level.time;
+		VectorCopyM( entClient->pers.cmd_angles, spawnCmd.angles );
+		spawnCmd.weapon = entClient->ps.weapon;
 		ent->client->ps.groundEntityNum = ENTITYNUM_NONE;
-		ClientThink( ent-g_entities, &ucmd );
+		ClientThink( ent-g_entities, &spawnCmd );
 
 		// run the presend to set anything else
 		ClientEndFrame( ent );
 
 		// clear entity state values
-		PlayerStateToEntityState( &client->ps, &ent->s );
+		PlayerStateToEntityState( &entClient->ps, &ent->s );
 
 		G_ClientSpawnIcarus( ent );
 
@@ -1874,8 +1873,8 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		G_UseTargets2( spawnPoint, ent, spawnPoint->target2 );
 	}
 
-	client->pers.enterTime = level.time;
-	ent->max_health = client->ps.stats[STAT_MAX_HEALTH];
+	entClient->pers.enterTime = level.time;
+	ent->max_health = entClient->ps.stats[STAT_MAX_HEALTH];
 
 	if ( eSavedGameJustLoaded == eNO )
 	{

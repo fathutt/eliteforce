@@ -986,7 +986,7 @@ CG_DrawCrosshairNames
 static void CG_DrawCrosshairNames( void )
 {
 	qboolean	scanAll = qfalse;
-	centity_t	*player = &cg_entities[0];
+	centity_t	*playerEnt = &cg_entities[0];
 
 	if ( cg_dynamicCrosshair.integer )
 	{
@@ -995,12 +995,12 @@ static void CG_DrawCrosshairNames( void )
 		return;
 	}
 
-	if ( !player->gent )
+	if ( !playerEnt->gent )
 	{
 		return;
 	}
 
-	if ( !player->gent->client )
+	if ( !playerEnt->gent->client )
 	{
 		return;
 	}
@@ -1170,12 +1170,12 @@ static void CG_DrawRocketLocking( int lockEntNum, int64_t lockTime )
 static void CG_RunRocketLocking( void )
 //------------------------------------
 {
-	centity_t	*player = &cg_entities[0];
+	centity_t	*playerEnt = &cg_entities[0];
 
 	// Only bother with this when the player is holding down the alt-fire button of the rocket launcher
-	if ( player->currentState.weapon == WP_ROCKET_LAUNCHER )
+	if ( playerEnt->currentState.weapon == WP_ROCKET_LAUNCHER )
 	{
-		if ( player->currentState.eFlags & EF_ALT_FIRING )
+		if ( playerEnt->currentState.eFlags & EF_ALT_FIRING )
 		{
 			CG_ScanForRocketLock();
 

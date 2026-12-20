@@ -193,7 +193,7 @@ void WP_Explode( gentity_t *self )
 //-----------------------------------------------------------------------------
 {
 	gentity_t	*attacker = self;
-	vec3_t		forwardVec={0,0,1};
+	vec3_t		fwdVec={0,0,1};
 
 	// stop chain reaction runaway loops
 	self->takedamage = qfalse;
@@ -203,12 +203,12 @@ void WP_Explode( gentity_t *self )
 //	VectorCopy( self->currentOrigin, self->s.pos.trBase );
 	if ( !self->client )
 	{
-	AngleVectors( self->s.angles, forwardVec, nullptr, nullptr );
+	AngleVectors( self->s.angles, fwdVec, nullptr, nullptr );
 	}
 
 	if ( self->fxID > 0 )
 	{
-		G_PlayEffect( self->fxID, self->currentOrigin, forwardVec );
+		G_PlayEffect( self->fxID, self->currentOrigin, fwdVec );
 	}
 
 	if ( self->owner )
@@ -448,7 +448,7 @@ qboolean LogAccuracyHit( gentity_t *target, gentity_t *attacker ) {
 }
 
 //---------------------------------------------------------
-void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec3_t up, vec3_t muzzlePoint, float lead_in )
+void CalcMuzzlePoint( gentity_t *const ent, vec3_t fwdVec, vec3_t right, vec3_t upVec, vec3_t muzzlePoint, float lead_in )
 //---------------------------------------------------------
 {
 	vec3_t		org;
@@ -475,7 +475,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 		ViewHeightFix(ent);
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
 		muzzlePoint[2] -= 16;
-		VectorMA( muzzlePoint, 28, forwardVec, muzzlePoint );
+		VectorMA( muzzlePoint, 28, fwdVec, muzzlePoint );
 		VectorMA( muzzlePoint, 6, vrightVec, muzzlePoint );
 		break;
 
@@ -492,9 +492,9 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
 		muzzlePoint[2] -= 1;
 		if ( ent->s.number == 0 )
-			VectorMA( muzzlePoint, 12, forwardVec, muzzlePoint ); // player, don't set this any lower otherwise the projectile will impact immediately when your back is to a wall
+			VectorMA( muzzlePoint, 12, fwdVec, muzzlePoint ); // player, don't set this any lower otherwise the projectile will impact immediately when your back is to a wall
 		else
-			VectorMA( muzzlePoint, 2, forwardVec, muzzlePoint ); // NPC, don't set too far forwardVec otherwise the projectile can go through doors
+			VectorMA( muzzlePoint, 2, fwdVec, muzzlePoint ); // NPC, don't set too far forwardVec otherwise the projectile can go through doors
 
 		VectorMA( muzzlePoint, 1, vrightVec, muzzlePoint );
 		break;
@@ -511,7 +511,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 		{
 			muzzlePoint[2] += 16;
 		}
-		VectorMA( muzzlePoint, 8, forwardVec, muzzlePoint );
+		VectorMA( muzzlePoint, 8, fwdVec, muzzlePoint );
 		VectorMA( muzzlePoint, 16, vrightVec, muzzlePoint );
 		break;
 

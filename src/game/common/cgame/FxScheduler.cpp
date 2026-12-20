@@ -1765,17 +1765,17 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 		if (fx->mFlags & FX_GHOUL2_DECALS)
 		{
-			trace_t	tr;
+			trace_t	decalTr;
 			vec3_t	end;
 
 			VectorMA(org, 64, ax[0], end);
 
-			theFxHelper.G2Trace(&tr, org, nullptr, nullptr, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+			theFxHelper.G2Trace(&decalTr, org, nullptr, nullptr, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
 
-			if (tr.entityNum < ENTITYNUM_WORLD &&
-				g_entities[tr.entityNum].ghoul2.size())
+			if (decalTr.entityNum < ENTITYNUM_WORLD &&
+				g_entities[decalTr.entityNum].ghoul2.size())
 			{
-				gentity_t *ent = &g_entities[tr.entityNum];
+				gentity_t *ent = &g_entities[decalTr.entityNum];
 
 				if ( ent != nullptr )
 				{
@@ -1811,8 +1811,8 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						}
 						*/
 
-						CG_AddGhoul2Mark(fx->mMediaHandles.GetHandle(), fx->mSizeStart.GetVal(), tr.endpos, tr.plane.normal,
-							tr.entityNum, entOrg, entYaw,
+						CG_AddGhoul2Mark(fx->mMediaHandles.GetHandle(), fx->mSizeStart.GetVal(), decalTr.endpos, decalTr.plane.normal,
+							decalTr.entityNum, entOrg, entYaw,
 							ent->ghoul2, ent->s.modelScale, DF3_MsToUs( Q_irand(40000, 60000) ), firstModel);
 					}
 				}

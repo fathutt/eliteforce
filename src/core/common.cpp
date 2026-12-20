@@ -470,7 +470,7 @@ void QDECL Com_Printf( const char *fmt, ... ) {
 				opening = qfalse;
 			}
 			if ( logfile ) {
-				FS_Write(line, strlen(line), logfile);
+				FS_Write(line, (int)strlen(line), logfile);
 			}
 		}
 	}
@@ -828,7 +828,7 @@ Com_StringContains
 const char *Com_StringContains(const char *str1, const char *str2, int casesensitive) {
 	int len, i, j;
 
-	len = strlen(str1) - strlen(str2);
+	len = (int)(strlen(str1) - strlen(str2));
 	for (i = 0; i <= len; i++, str1++) {
 		for (j = 0; str2[j]; j++) {
 			if (casesensitive) {
@@ -1635,8 +1635,6 @@ Com_Init
 =================
 */
 void Com_Init( char *commandLine ) {
-	char	*s;
-
 	com_mainThreadId = std::this_thread::get_id();
 	COM_ParseInit();
 	DF3_InstallTerminateHandler();
@@ -2420,7 +2418,7 @@ void Com_Frame( void ) {
 				if(!speedslog)
 				{
 					speedslog = FS_FOpenFileWrite("speeds.log");
-					FS_Write("data={\n", strlen("data={\n"), speedslog);
+					FS_Write("data={\n", (int)strlen("data={\n"), speedslog);
 					bComma=false;
 					if ( com_speedslog->integer > 1 )
 					{
@@ -2435,17 +2433,17 @@ void Com_Frame( void ) {
 
 					if(bComma)
 					{
-						FS_Write(",\n", strlen(",\n"), speedslog);
+						FS_Write(",\n", (int)strlen(",\n"), speedslog);
 						bComma=false;
 					}
-					FS_Write("{", strlen("{"), speedslog);
+					FS_Write("{", (int)strlen("{"), speedslog);
 					Com_sprintf(msg,sizeof(msg),
 								"%8.4f,%8.4f,%8.4f,%8.4f,%8.4f,%8.4f,",corg[0],corg[1],corg[2],cangles[0],cangles[1],cangles[2]);
-					FS_Write(msg, strlen(msg), speedslog);
+					FS_Write(msg, (int)strlen(msg), speedslog);
 					Com_sprintf(msg,sizeof(msg),
 						"%i,%3i,%3i,%3i,%3i,%3i,%3i,%3i,%3i,%3i}",
 						com_frameNumber, all, sv, ev, cl, time_game, timeInTrace, timeInPVSCheck, time_frontend, time_backend);
-					FS_Write(msg, strlen(msg), speedslog);
+					FS_Write(msg, (int)strlen(msg), speedslog);
 					bComma=true;
 				}
 			}
@@ -2539,7 +2537,7 @@ void Com_Shutdown (void) {
 	}
 
 	if (speedslog) {
-		FS_Write("\n};", strlen("\n};"), speedslog);
+		FS_Write("\n};", (int)strlen("\n};"), speedslog);
 		FS_FCloseFile (speedslog);
 		speedslog = 0;
 	}
@@ -2598,7 +2596,7 @@ FindMatches
 static void FindMatches( const char *s ) {
 	int		i;
 
-	if ( Q_stricmpn( s, completionString, strlen( completionString ) ) ) {
+	if ( Q_stricmpn( s, completionString, (int)strlen( completionString ) ) ) {
 		return;
 	}
 	matchCount++;
@@ -2627,7 +2625,7 @@ PrintMatches
 ===============
 */
 static void PrintMatches( const char *s ) {
-	if ( !Q_stricmpn( s, shortestMatch, strlen( shortestMatch ) ) ) {
+	if ( !Q_stricmpn( s, shortestMatch, (int)strlen( shortestMatch ) ) ) {
 		Com_Printf( S_COLOR_GREY "Cmd  " S_COLOR_WHITE "%s\n", s );
 	}
 }
@@ -2646,7 +2644,7 @@ PrintKeyMatches
 ===============
 */
 static void PrintKeyMatches( const char *s ) {
-	if ( !Q_stricmpn( s, shortestMatch, strlen( shortestMatch ) ) ) {
+	if ( !Q_stricmpn( s, shortestMatch, (int)strlen( shortestMatch ) ) ) {
 		Com_Printf( S_COLOR_GREY "Key  " S_COLOR_WHITE "%s\n", s );
 	}
 }
@@ -2658,7 +2656,7 @@ PrintFileMatches
 ===============
 */
 static void PrintFileMatches( const char *s ) {
-	if ( !Q_stricmpn( s, shortestMatch, strlen( shortestMatch ) ) ) {
+	if ( !Q_stricmpn( s, shortestMatch, (int)strlen( shortestMatch ) ) ) {
 		Com_Printf( S_COLOR_GREY "File " S_COLOR_WHITE "%s\n", s );
 	}
 }
@@ -2703,11 +2701,11 @@ static qboolean Field_Complete( void ) {
 	if ( matchCount == 0 )
 		return qtrue;
 
-	completionOffset = strlen( completionField->buffer ) - strlen( completionString );
+	completionOffset = (int)(strlen( completionField->buffer ) - strlen( completionString ));
 
-	Q_strncpyz( &completionField->buffer[completionOffset], shortestMatch, sizeof( completionField->buffer ) - completionOffset );
+	Q_strncpyz( &completionField->buffer[completionOffset], shortestMatch, (int)(sizeof( completionField->buffer ) - completionOffset) );
 
-	completionField->cursor = strlen( completionField->buffer );
+	completionField->cursor = (int)strlen( completionField->buffer );
 
 	if ( matchCount == 1 ) {
 		Q_strcat( completionField->buffer, sizeof( completionField->buffer ), " " );

@@ -216,7 +216,6 @@ qboolean vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( 
 	}
 	Com_Error( ERR_FATAL, "Vulkan: vkWaitSemaphores returned %s after %i second(s) at %s",
 		vk_result_string( res ), waited * 10, where );
-	return qfalse;
 }
 
 
@@ -269,7 +268,6 @@ static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
     const VkAttachmentLoadOp  load = VK_ATTACHMENT_LOAD_OP_LOAD;
     const VkAttachmentLoadOp  clear = VK_ATTACHMENT_LOAD_OP_CLEAR;
     const VkAttachmentStoreOp store = VK_ATTACHMENT_STORE_OP_STORE;
-    const VkAttachmentStoreOp drop = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 
     //       name, colour load, depth load/store, stencil load/store, msaa load/store
     switch ( id ) {
@@ -1393,7 +1391,7 @@ void vk_queue_wait_idle( void )
 
 // keepPipelines IS THE MAP CHANGE - LOAD-07.
 void vk_release_resources_ex( qboolean keepPipelines ) {
-    uint32_t i, j;
+    uint32_t i;
 
     vk_wait_idle();
 
@@ -1899,7 +1897,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     // host_cached bit is desirable for fast reads
     memory_reqs = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     alloc_info.memoryTypeIndex = vk_find_memory_type_lazy(memory_requirements.memoryTypeBits, memory_reqs, &memory_flags);
-    if (alloc_info.memoryTypeIndex == ~0) {
+    if (alloc_info.memoryTypeIndex == ~0U) {
         // try less explicit flags, without host_coherent
         memory_reqs = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
         alloc_info.memoryTypeIndex = vk_find_memory_type_lazy(memory_requirements.memoryTypeBits, memory_reqs, &memory_flags);

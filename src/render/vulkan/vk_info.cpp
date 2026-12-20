@@ -250,7 +250,7 @@ void R_PrintLongString( const char *string )
 {
     char buffer[1024];
     const char *p = string;
-    int remainingLength = strlen( string );
+    int remainingLength = (int)strlen( string );
 
     while ( remainingLength > 0 )
     {
@@ -389,8 +389,8 @@ static void VarInfo( void )
     if ( r_vertexLight->integer )
         CL_RefPrintf( PRINT_ALL, "HACK: using vertex lightmap approximation\n" );
 
-	if ( r_finish->integer )
-		CL_RefPrintf( PRINT_ALL, "Forcing glFinish\n" );
+    if ( r_finish->integer )
+        CL_RefPrintf( PRINT_ALL, "Forcing glFinish\n" );
 }
 
 /*

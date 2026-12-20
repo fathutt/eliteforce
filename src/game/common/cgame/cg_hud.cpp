@@ -198,9 +198,9 @@ static void CG_FillHudSelect( hudState_t *out )
 	out->selectItem = item;
 }
 
-static void CG_FillHudBoss( const gentity_t *player, hudState_t *out )
+static void CG_FillHudBoss( const gentity_t *playerEnt, hudState_t *out )
 {
-	if ( !player || !player->client || in_camera || player->health <= 0 ) {
+	if ( !playerEnt || !playerEnt->client || in_camera || playerEnt->health <= 0 ) {
 		return;
 	}
 
@@ -218,13 +218,13 @@ static void CG_FillHudBoss( const gentity_t *player, hudState_t *out )
 			continue;
 		}
 		const team_t team = ent->client->playerTeam;
-		const bool isHostile = ( team != player->client->playerTeam && team != TEAM_NEUTRAL && team != TEAM_FREE );
+		const bool isHostile = ( team != playerEnt->client->playerTeam && team != TEAM_NEUTRAL && team != TEAM_FREE );
 		const bool inCombat = ( ent->enemy != nullptr ) || ( ent->max_health > 0 && ent->health < ent->max_health );
 		const bool invuln = ( ( ent->flags & ( FL_GODMODE | FL_SHIELDED ) ) != 0 )
 			|| ( ent->client->ps.powerups[PW_INVINCIBLE] > level.time );
 
 		vec3_t delta;
-		VectorSubtract( ent->currentOrigin, player->currentOrigin, delta );
+		VectorSubtract( ent->currentOrigin, playerEnt->currentOrigin, delta );
 
 		df3BossCandidate_t &c = candidates[count++];
 		c.entNum = i;
@@ -268,15 +268,15 @@ void CG_GetHudState( hudState_t *out )
 	out->vehAmmo0 = -1;
 	out->vehAmmo1 = -1;
 
-	const gentity_t *player = &g_entities[0];
-	if ( !player->client ) {
+	const gentity_t *playerEnt = &g_entities[0];
+	if ( !playerEnt->client ) {
 		return;
 	}
 
-	const playerState_t *ps = &player->client->ps;
+	const playerState_t *ps = &playerEnt->client->ps;
 
-	CG_FillHudMode( player, ps, out );
-	out->health = player->health;
+	CG_FillHudMode( playerEnt, ps, out );
+	out->health = playerEnt->health;
 	out->maxHealth = ps->stats[STAT_MAX_HEALTH];
 	out->armor = ps->stats[STAT_ARMOR];
 	out->ammo = CG_FillHudAmmo( ps );

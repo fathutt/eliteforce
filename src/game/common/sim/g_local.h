@@ -484,17 +484,17 @@ extern	cvar_t	*pmove_msec;
 // Populate pmove_t fixed-step fields identically for both server Pmove and
 // cgame prediction so the two stay in lockstep (DET-09). The lower bound of
 // 1 ms guarantees the loop in Pmove always advances toward finalTime.
-static inline void G_ConfigurePmoveFixed( pmove_t *pm )
+static inline void G_ConfigurePmoveFixed( pmove_t *pmove )
 {
-	const qboolean isPlayer = ( pm->ps && pm->ps->clientNum < MAX_CLIENTS ) ? qtrue : qfalse;
-	pm->pmove_fixed = ( isPlayer && pmove_fixed && pmove_fixed->integer ) ? qtrue : qfalse;
+	const qboolean isPlayer = ( pmove->ps && pmove->ps->clientNum < MAX_CLIENTS ) ? qtrue : qfalse;
+	pmove->pmove_fixed = ( isPlayer && pmove_fixed && pmove_fixed->integer ) ? qtrue : qfalse;
 	int stepMsec = ( pmove_msec ) ? pmove_msec->integer : 8;
 	if ( stepMsec < 1 ) {
 		stepMsec = 1;
 	} else if ( stepMsec > 33 ) {
 		stepMsec = 33;
 	}
-	pm->pmove_usec = DF3_MsToUs( stepMsec );
+	pmove->pmove_usec = DF3_MsToUs( stepMsec );
 }
 extern	cvar_t	*g_subtitles;
 extern	cvar_t	*g_removeDoors;

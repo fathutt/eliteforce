@@ -51,7 +51,6 @@ static uint32_t vk_alloc_ss_group( const vk_ss_group_def_t *def ) {
 
     if ( tr.ss.groups_count >= SS_MAX_GROUP ) {
         Com_Error(ERR_DROP, "alloc_pipeline: MAX_VK_PIPELINES reached");
-        return 0;
     }
 	Com_Memset( &tr.ss.groups[tr.ss.groups_count], 0, sizeof(vk_ss_group_t) );
 
@@ -201,7 +200,7 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 	if ( vk.device == VK_NULL_HANDLE )
 		return qfalse;
 
-	for ( i = 0; i < tr.numShaders; ++i ) 
+	for ( i = 0; (int)i < tr.numShaders; ++i ) 
 	{
 		const shader_t *shader = tr.shaders[i];
 		
@@ -222,7 +221,7 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 	vk_create_surface_sprites_ssbo_descriptor( buffer, index );
 
 	size_t stage_offset = 0;
-	for ( i = 0; i < tr.numShaders; i++ )
+	for ( i = 0; (int)i < tr.numShaders; i++ )
 	{
 		shader_t *shader = tr.shaders[i];
 
@@ -234,7 +233,7 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 
 		shader->surface_sprites.ssbo_index = index;
 
-		for ( j = 0; j < shader->numUnfoggedPasses; j++ )
+		for ( j = 0; (int)j < shader->numUnfoggedPasses; j++ )
 		{
 			const shaderStage_t *stage = shader->stages[j];
 
@@ -591,8 +590,6 @@ static float vk_adjust_surface_sprites_stage_for_weather( int type, float densit
 
 	// ~sunny, lets worry about this later :)
 	return 0.0f;
-
-	return density /= ( r_surfaceWeather->value / 2 );
 }
 
 static void vk_estimate_surface_sprite_count( const world_t &worldData, uint32_t *num_instances, uint32_t *num_surfs  )
@@ -717,18 +714,18 @@ static spriteStage_t* vk_build_surface_sprite_stage( const int index, dfwCluster
 	// single-stage, combined fog pipelines
 	//if ( tr.numFogs > 0 ) {
 	if ( tr.world->numfogs > 0 ) {
-		Vk_Pipeline_Def def;
+		Vk_Pipeline_Def fogDef;
 		Vk_Pipeline_Def def_mirror;
 
-		vk_get_pipeline_def( firstStage->vk_pipeline[0], &def );
+		vk_get_pipeline_def( firstStage->vk_pipeline[0], &fogDef );
 		vk_get_pipeline_def( firstStage->vk_mirror_pipeline[0], &def_mirror );
 
-		def.fog_stage = 1;
+		fogDef.fog_stage = 1;
 		def_mirror.fog_stage = 1;
 		//def.acff = firstStage->bundle[0].adjustColorsForFog;
 		//def_mirror.acff = firstStage->bundle[0].adjustColorsForFog;
 
-		firstStage->vk_pipeline[1] = vk_find_pipeline_ext( 0, &def, qfalse );
+		firstStage->vk_pipeline[1] = vk_find_pipeline_ext( 0, &fogDef, qfalse );
 		firstStage->vk_mirror_pipeline[1] = vk_find_pipeline_ext( 0, &def_mirror, qfalse );
 	}
 

@@ -124,7 +124,7 @@ static const char *GetString_FailedToOpenSaveGame(const char *psFilename, qboole
 	}
 	// sizeof(sTemp) MINUS WHAT IS ALREADY IN IT.
 	Q_strncpyz(sTemp + strlen(sTemp), va( psFmt, psFilename),
-	           sizeof(sTemp) - strlen(sTemp));
+	           (int)(sizeof(sTemp) - strlen(sTemp)));
 	Q_strcat(sTemp,"\n");
 	return sTemp;
 }

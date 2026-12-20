@@ -123,25 +123,6 @@ dfo_anim::Mat3x4 EntityTransform3x4(const float origin[3], const float axis[9]) 
 	return m;
 }
 
-JPH::RMat44 Mat3x4ToJoltMetres(const dfo_anim::Mat3x4& m) {
-	// Jolt Mat44 columns are basis vectors X, Y, Z and translation.
-	JPH::Vec3 cx(m.m[0], m.m[4], m.m[8]);
-	JPH::Vec3 cy(m.m[1], m.m[5], m.m[9]);
-	JPH::Vec3 cz(m.m[2], m.m[6], m.m[10]);
-	cx = cx.NormalizedOr(JPH::Vec3::sAxisX());
-	cy = (cy - cx * cy.Dot(cx)).NormalizedOr(JPH::Vec3::sAxisY());
-	cz = cx.Cross(cy);
-	const JPH::RVec3 t(
-		m.m[3] * kMetresPerUnit,
-		m.m[7] * kMetresPerUnit,
-		m.m[11] * kMetresPerUnit);
-	return JPH::RMat44(
-		JPH::Vec4(cx, 0.0f),
-		JPH::Vec4(cy, 0.0f),
-		JPH::Vec4(cz, 0.0f),
-		t);
-}
-
 dfo_anim::Mat3x4 JoltMetresToMat3x4(const JPH::RMat44& jm) {
 	dfo_anim::Mat3x4 m{};
 	const JPH::Vec3 cx = jm.GetAxisX();

@@ -40,11 +40,11 @@ One row of one grid. Written once rather than three times because the three
 grids differ in where their numbers come from and in nothing else.
 =================
 */
-static void CG_DatapadEntry( datapadEntry_t *entry, int index, int level, int ammo,
+static void CG_DatapadEntry( datapadEntry_t *entry, int index, int entryLevel, int ammo,
 	qboolean enabled, const char *icon, const char *key, const char *keyLevel )
 {
 	entry->index = index;
-	entry->level = level;
+	entry->level = entryLevel;
 	entry->ammo = ammo;
 	entry->enabled = enabled;
 
@@ -68,7 +68,7 @@ void CG_GetDatapadState( datapadState_t *out )
 {
 	int				i;
 	const centity_t	*cent;
-	const gentity_t	*player;
+	const gentity_t	*playerEnt;
 
 	if ( !out ) {
 		return;
@@ -89,11 +89,11 @@ void CG_GetDatapadState( datapadState_t *out )
 
 	// THE FORCE POOL COMES OUT OF THE GAME MODULE, not out of the snapshot, and
 	// that is a defect being worked around rather than a design.
-	player = &g_entities[0];
+	playerEnt = &g_entities[0];
 
-	if ( player->client ) {
-		out->force = player->client->ps.forcePower;
-		out->maxForce = player->client->ps.forcePowerMax;
+	if ( playerEnt->client ) {
+		out->force = playerEnt->client->ps.forcePower;
+		out->maxForce = playerEnt->client->ps.forcePowerMax;
 	}
 
 	// The objectives, as words. See the note in datapad.h about why these are
@@ -154,20 +154,20 @@ void CG_GetDatapadState( datapadState_t *out )
 
 	// The Force powers, in the order the datapad groups them - light side, core,
 	// dark side - which is not the order the enum has them in.
-	if ( player->client ) {
+	if ( playerEnt->client ) {
 		for ( i = 0; i < MAX_DPSHOWPOWERS; i++ ) {
 			const int power = showDataPadPowers[i];
 
 			if ( power < 0 || power >= NUM_FORCE_POWERS ) {
 				continue;
 			}
-			if ( !( player->client->ps.forcePowersKnown & ( 1 << power ) ) ) {
+			if ( !( playerEnt->client->ps.forcePowersKnown & ( 1 << power ) ) ) {
 				continue;
 			}
 
-			const int level = player->client->ps.forcePowerLevel[power];
+			const int powerLevel = playerEnt->client->ps.forcePowerLevel[power];
 
-			if ( level < 1 ) {
+			if ( powerLevel < 1 ) {
 				continue;
 			}
 			if ( out->forceCount >= DATAPAD_MAX_FORCE ) {
@@ -175,14 +175,14 @@ void CG_GetDatapadState( datapadState_t *out )
 			}
 
 			const char *desc = forcepowerDesc[power];
-			const char *lvl = ( level >= 3 ) ? forcepowerLvl3Desc[power]
-				: ( ( level == 2 ) ? forcepowerLvl2Desc[power] : forcepowerLvl1Desc[power] );
+			const char *lvl = ( powerLevel >= 3 ) ? forcepowerLvl3Desc[power]
+				: ( ( powerLevel == 2 ) ? forcepowerLvl2Desc[power] : forcepowerLvl1Desc[power] );
 			const char *descKey = !desc ? nullptr
 				: ( strncmp( desc, "UI_", 3 ) == 0 ? desc : va( "%s%s", DF3_SP_PREFIX, desc ) );
 			const char *lvlKey = !lvl ? nullptr
 				: ( strncmp( lvl, "UI_", 3 ) == 0 ? lvl : va( "%s%s", DF3_SP_PREFIX, lvl ) );
 
-			CG_DatapadEntry( &out->force_powers[out->forceCount++], power, level, -1,
+			CG_DatapadEntry( &out->force_powers[out->forceCount++], power, powerLevel, -1,
 				qtrue, CG_ForcePowerIcon( power ), descKey, lvlKey );
 		}
 	}

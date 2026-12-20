@@ -299,27 +299,27 @@ void G_Throw( gentity_t *targ, const vec3_t newDir, float push )
 	}
 }
 
-int WP_SetSaberModel( gclient_t *client, class_t npcClass )
+int WP_SetSaberModel( gclient_t *entClient, class_t npcClass )
 {//FIXME: read from NPCs.cfg
-	if ( client )
+	if ( entClient )
 	{
 		switch ( npcClass )
 		{
 		case CLASS_DESANN://Desann
-			client->ps.saber[0].model = "models/weapons2/saber_desann/saber_w.glm";
+			entClient->ps.saber[0].model = "models/weapons2/saber_desann/saber_w.glm";
 			break;
 		case CLASS_LUKE://Luke
-			client->ps.saber[0].model = "models/weapons2/saber_luke/saber_w.glm";
+			entClient->ps.saber[0].model = "models/weapons2/saber_luke/saber_w.glm";
 			break;
 		case CLASS_PLAYER://Kyle NPC and player
 		case CLASS_KYLE://Kyle NPC and player
-			client->ps.saber[0].model = "models/weapons2/saber/saber_w.glm";
+			entClient->ps.saber[0].model = "models/weapons2/saber/saber_w.glm";
 			break;
 		default://reborn and tavion and everyone else
-			client->ps.saber[0].model = "models/weapons2/saber_reborn/saber_w.glm";
+			entClient->ps.saber[0].model = "models/weapons2/saber_reborn/saber_w.glm";
 			break;
 		}
-		return ( G_ModelIndex( client->ps.saber[0].model ) );
+		return ( G_ModelIndex( entClient->ps.saber[0].model ) );
 	}
 	else
 	{
@@ -1231,20 +1231,20 @@ qboolean WP_SaberApplyDamage( gentity_t *ent, float baseDamage, int baseDFlags,
 								if ( victim->client->NPC_class == CLASS_SHADOWTROOPER
 									|| ( victim->NPC && (victim->NPC->aiFlags&NPCAI_BOSS_CHARACTER) ) )
 								{//hit a boss character
-									int maxDmg = ((3-g_spskill->integer)*5)+10;
-									if ( totalDmg[i] > maxDmg )
+									int capDmg = ((3-g_spskill->integer)*5)+10;
+									if ( totalDmg[i] > capDmg )
 									{
-										totalDmg[i] = maxDmg;
+										totalDmg[i] = capDmg;
 									}
 								}
 								else if ( victim->client->ps.weapon == WP_SABER
 									|| victim->client->NPC_class == CLASS_REBORN
 									|| victim->client->NPC_class == CLASS_JEDI )
 								{//hit a non-boss saber-user
-									int maxDmg = ((3-g_spskill->integer)*15)+30;
-									if ( totalDmg[i] > maxDmg )
+									int capDmg = ((3-g_spskill->integer)*15)+30;
+									if ( totalDmg[i] > capDmg )
 									{
-										totalDmg[i] = maxDmg;
+										totalDmg[i] = capDmg;
 									}
 								}
 							}
@@ -1255,18 +1255,18 @@ qboolean WP_SaberApplyDamage( gentity_t *ent, float baseDamage, int baseDFlags,
 									|| (ent->NPC->aiFlags&NPCAI_SUBBOSS_CHARACTER)
 									|| ent->client->NPC_class == CLASS_SHADOWTROOPER )
 								{//player hit by a boss character
-									int maxDmg = ((g_spskill->integer+1)*4)+3;
-									if ( totalDmg[i] > maxDmg )
+									int capDmg = ((g_spskill->integer+1)*4)+3;
+									if ( totalDmg[i] > capDmg )
 									{
-										totalDmg[i] = maxDmg;
+										totalDmg[i] = capDmg;
 									}
 								}
 								else
 								{//player hit by any enemy (g_spskill is clamped to [0, 2])
-									int maxDmg = ((g_spskill->integer+1)*10)+20;
-									if ( totalDmg[i] > maxDmg )
+									int capDmg = ((g_spskill->integer+1)*10)+20;
+									if ( totalDmg[i] > capDmg )
 									{
-										totalDmg[i] = maxDmg;
+										totalDmg[i] = capDmg;
 									}
 								}
 							}
@@ -1785,7 +1785,7 @@ qboolean WP_SabersIntersection( gentity_t *ent1, gentity_t *ent2, vec3_t interse
 const char *hit_blood_sparks = "sparks/blood_sparks2";
 const char *hit_sparks = "saber/saber_cut";
 
-qboolean WP_SaberDamageEffects( trace_t *tr, const vec3_t start, float length, float dmg, vec3_t dmgDir, vec3_t bladeVec, int enemyTeam, saberType_t saberType, saberInfo_t *saber, int bladeNum )
+qboolean WP_SaberDamageEffects( trace_t *tr, const vec3_t start, float length, float dmg, vec3_t impactDir, vec3_t bladeVec, int enemyTeam, saberType_t saberType, saberInfo_t *saber, int bladeNum )
 {
 
 	int			hitEntNum[MAX_G2_COLLISIONS];
@@ -1997,7 +1997,7 @@ qboolean WP_SaberDamageEffects( trace_t *tr, const vec3_t start, float length, f
 				//FIXME: find closest impact surf *first* (per ent), then call G_GetHitLocFromSurfName?
 				//FIXED: if hit multiple ents in this collision record, these trSurfName, trDismember and trDismemberLoc will get stomped/confused over the multiple ents I hit
 				trSurfName = gi.G2API_GetSurfaceName( &g_entities[coll.mEntityNum].ghoul2[coll.mModelIndex], coll.mSurfaceIndex );
-				trDismember[numHitEnts] = G_GetHitLocFromSurfName( &g_entities[coll.mEntityNum], trSurfName, &trHitLoc[numHitEnts], coll.mCollisionPosition, dmgDir, bladeDir, MOD_SABER, saberType );
+				trDismember[numHitEnts] = G_GetHitLocFromSurfName( &g_entities[coll.mEntityNum], trSurfName, &trHitLoc[numHitEnts], coll.mCollisionPosition, impactDir, bladeDir, MOD_SABER, saberType );
 				if ( trDismember[numHitEnts] )
 				{
 					trDismemberLoc[numHitEnts] = trHitLoc[numHitEnts];
@@ -2054,7 +2054,7 @@ qboolean WP_SaberDamageEffects( trace_t *tr, const vec3_t start, float length, f
 			}
 			if ( doDmg > 0 )
 			{
-				WP_SaberDamageAdd( 1.0, hitEntNum[i], dmgDir, bladeVec, hitEntNormal[i], hitEntPoint[i], ceil(doDmg), hitEntStartFrac[i], trHitLoc[i], trDismember[i], trDismemberLoc[i] );
+				WP_SaberDamageAdd( 1.0, hitEntNum[i], impactDir, bladeVec, hitEntNormal[i], hitEntPoint[i], ceil(doDmg), hitEntStartFrac[i], trHitLoc[i], trDismember[i], trDismemberLoc[i] );
 			}
 		}
 	}
@@ -4645,12 +4645,12 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 		if ( saberHitFraction < 1.0 )
 		{
 			//adjust muzzleDir...
-			vec3_t ma1, ma2;
-			vectoangles( md1, ma1 );
-			vectoangles( md2, ma2 );
+			vec3_t hitMa1, hitMa2;
+			vectoangles( md1, hitMa1 );
+			vectoangles( md2, hitMa2 );
 			for ( xx = 0; xx < 3; xx++ )
 			{
-				md2ang[xx] = LerpAngle( ma1[xx], ma2[xx], saberHitFraction );
+				md2ang[xx] = LerpAngle( hitMa1[xx], hitMa2[xx], saberHitFraction );
 			}
 			AngleVectors( md2ang, md2, nullptr, nullptr );
 			//shorten the base pos
@@ -5777,7 +5777,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 }
 
 extern float G_PointDistFromLineSegment( const vec3_t start, const vec3_t end, const vec3_t from );
-void WP_SaberInFlightReflectCheck( gentity_t *self, usercmd_t *ucmd  )
+void WP_SaberInFlightReflectCheck( gentity_t *self, usercmd_t *userCmd  )
 {
 	gentity_t	*ent;
 	gentity_t	*entityList[MAX_GENTITIES];
@@ -6699,7 +6699,7 @@ void WP_SaberPull( gentity_t *self, gentity_t *saber )
 // saberColorStringForColor now lives in src/game/common/game/wp_saberLoad.cpp.
 
 // Check if we are throwing it, launch it if needed, update position if needed.
-void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
+void WP_SaberThrow( gentity_t *self, usercmd_t *userCmd )
 {
 	vec3_t			saberDiff;
 	trace_t			tr;
@@ -6723,8 +6723,8 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		{//don't throw saber when in special attack (alt+attack)
 			return;
 		}
-		if ( (ucmd->buttons&BUTTON_ATTACK)
-			&& (ucmd->buttons&BUTTON_ALT_ATTACK)
+		if ( (userCmd->buttons&BUTTON_ATTACK)
+			&& (userCmd->buttons&BUTTON_ALT_ATTACK)
 			&& !self->client->ps.saberInFlight )
 		{//trying to do special attack, don't throw it
 			return;
@@ -6747,7 +6747,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		{//don't even have it out
 			return;
 		}
-		else if ( (ucmd->buttons&BUTTON_ALT_ATTACK) && !(self->client->ps.pm_flags&PMF_ALT_ATTACK_HELD) )
+		else if ( (userCmd->buttons&BUTTON_ALT_ATTACK) && !(self->client->ps.pm_flags&PMF_ALT_ATTACK_HELD) )
 		{//still holding it, not still holding attack from a previous throw, so throw it.
 			if ( !(self->client->ps.saberEventFlags&SEF_INWATER) && WP_SaberLaunch( self, saberent, qtrue ) )
 			{
@@ -6853,7 +6853,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 	{//weapon is saber and not flying
 		if ( self->client->ps.saberInFlight )
 		{//we dropped it
-			if ( ucmd->buttons & BUTTON_ATTACK )//|| self->client->ps.weaponstate == WEAPON_RAISING )//ucmd->buttons & BUTTON_ALT_ATTACK ||
+			if ( userCmd->buttons & BUTTON_ATTACK )//|| self->client->ps.weaponstate == WEAPON_RAISING )//ucmd->buttons & BUTTON_ALT_ATTACK ||
 			{//we actively want to pick it up or we just switched to it, so pull it back
 				gi.trace( &tr, saberent->currentOrigin, saberent->mins, saberent->maxs, self->client->renderInfo.handRPoint, self->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
 
@@ -6896,7 +6896,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 	{//saber still flying forward
 		if ( self->client->ps.forcePowerLevel[FP_SABERTHROW] > FORCE_LEVEL_2 )
 		{//still holding it out
-			if ( !(ucmd->buttons&BUTTON_ALT_ATTACK) && self->client->ps.forcePowerDebounce[FP_SABERTHROW] < level.time )
+			if ( !(userCmd->buttons&BUTTON_ALT_ATTACK) && self->client->ps.forcePowerDebounce[FP_SABERTHROW] < level.time )
 			{//done throwing, return to me
 				if ( self->client->ps.saber[0].Active() )
 				{//still on
@@ -6918,7 +6918,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		}
 		else
 		{
-			if ( !(ucmd->buttons&BUTTON_ALT_ATTACK) && self->client->ps.forcePowerDebounce[FP_SABERTHROW] < level.time )
+			if ( !(userCmd->buttons&BUTTON_ALT_ATTACK) && self->client->ps.forcePowerDebounce[FP_SABERTHROW] < level.time )
 			{//not holding button and has been out at least 1 second, return to me
 				if ( self->client->ps.saber[0].Active() )
 				{//still on
@@ -7106,7 +7106,7 @@ void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlo
 	}
 }
 
-void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
+void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *userCmd  )
 {
 	float		dist;
 	gentity_t	*ent, *incoming = nullptr;
@@ -7183,9 +7183,9 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 		)
 	{
 		if ( g_debugMelee->integer
-			&& (ucmd->buttons & BUTTON_USE)
+			&& (userCmd->buttons & BUTTON_USE)
 			&& cg.renderingThirdPerson
-			&& G_OkayToLean( &self->client->ps, ucmd, qfalse )
+			&& G_OkayToLean( &self->client->ps, userCmd, qfalse )
 			&& (self->client->ps.forcePowersActive&(1<<FP_SPEED)) )
 		{
 		}
@@ -7222,7 +7222,7 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 
 		if ( !self->s.number )
 		{//don't do this if already attacking!
-			if ( ucmd->buttons & BUTTON_ATTACK
+			if ( userCmd->buttons & BUTTON_ATTACK
 				|| PM_SaberInAttack( self->client->ps.saberMove )
 				|| PM_SaberInSpecialAttack( self->client->ps.torsoAnim )
 				|| PM_SaberInTransitionAny( self->client->ps.saberMove ))
@@ -7532,18 +7532,18 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 		}
 		else//player
 		{
-			if ( !(ucmd->buttons & BUTTON_USE) )//self->s.weapon == WP_SABER && self->client->ps.SaberActive() )
+			if ( !(userCmd->buttons & BUTTON_USE) )//self->s.weapon == WP_SABER && self->client->ps.SaberActive() )
 			{
 				WP_SaberBlockNonRandom( self, incoming->currentOrigin, qtrue );
 			}
 			else
 			{
 				vec3_t diff, start, end;
-				float dist;
+				float incomingDist;
 				VectorSubtract( incoming->currentOrigin, self->currentOrigin, diff );
-				dist = VectorLength( diff );
+				incomingDist = VectorLength( diff );
 				VectorNormalize2( incoming->s.pos.trDelta, entDir );
-				VectorMA( incoming->currentOrigin, dist, entDir, start );
+				VectorMA( incoming->currentOrigin, incomingDist, entDir, start );
 				VectorCopy( self->currentOrigin, end );
 				end[2] += self->maxs[2]*0.75f;
 				gi.trace( &trace, start, incoming->mins, incoming->maxs, end, incoming->s.number, MASK_SHOT, G2_COLLIDE, 10 );
@@ -7572,7 +7572,7 @@ void WP_SetSaberMove(gentity_t *self, short blocked)
 }
 
 extern void CG_CubeOutline( vec3_t mins, vec3_t maxs, int time, unsigned int color, float alpha );
-void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
+void WP_SaberUpdate( gentity_t *self, usercmd_t *userCmd )
 {
 	//float	swap;
 	float	minsize = 16;
@@ -7593,7 +7593,7 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
 	}
 
 	// Check if we are throwing it, launch it if needed, update position if needed.
-	WP_SaberThrow(self, ucmd);
+	WP_SaberThrow(self, userCmd);
 
 
 	//vec3_t saberloc;
@@ -7875,7 +7875,7 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
 	}
 	else
 	{
-		WP_SaberInFlightReflectCheck( self, ucmd );
+		WP_SaberInFlightReflectCheck( self, userCmd );
 	}
 #ifndef FINAL_BUILD
 	if ( d_saberCombat->integer > 2 )

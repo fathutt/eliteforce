@@ -74,8 +74,8 @@ static qboolean vk_used_instance_extension( const char *ext )
     if (u && Q_stricmp(u + 1, "surface") == 0)
         return qtrue;
 
-	if ( Q_stricmp( ext, VK_KHR_DISPLAY_EXTENSION_NAME ) == 0 )
-		return qtrue; // needed for KMSDRM instances/devices?
+    if ( Q_stricmp( ext, VK_KHR_DISPLAY_EXTENSION_NAME ) == 0 )
+        return qtrue; // needed for KMSDRM instances/devices?
 
     if (Q_stricmp(ext, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0)
         return qtrue;
@@ -94,11 +94,11 @@ static qboolean vk_used_instance_extension( const char *ext )
     if (Q_stricmp(ext, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) == 0)
         return qtrue;
 
-	if ( Q_stricmp( ext, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME ) == 0 )
-		return qtrue;
+    if ( Q_stricmp( ext, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME ) == 0 )
+        return qtrue;
 
-	if ( Q_stricmp( ext, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME ) == 0 )
-		return qtrue;
+    if ( Q_stricmp( ext, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME ) == 0 )
+        return qtrue;
 
     return qfalse;
 
@@ -359,7 +359,6 @@ static VkFormat get_depth_format( VkPhysicalDevice physical_device ) {
     }
 
     Com_Error(ERR_FATAL, "get_depth_format: failed to find depth attachment format");
-    return VK_FORMAT_UNDEFINED; // never get here
 }
 
 // The shadow map's format, which is not the scene's.
@@ -423,7 +422,7 @@ static void get_present_format( int present_bits, VkFormat *bgr, VkFormat *rgb )
 
 	sel = nullptr;
 	pf = present_formats;
-	for (i = 0; i < ARRAY_LEN(present_formats); i++, pf++) {
+	for (i = 0; i < (int)ARRAY_LEN(present_formats); i++, pf++) {
 		if (pf->bits <= present_bits) {
 			sel = pf;
 		}
@@ -984,7 +983,7 @@ __initStart:
 	uint32_t *device_order = (uint32_t*)malloc(device_count * sizeof(uint32_t));
 
 	CL_RefPrintf(PRINT_ALL, "\n\n----- Available physical devices -----\n");
-	for (i = 0; i < device_count; i++) {
+	for (i = 0; i < (int)device_count; i++) {
 		vkGetPhysicalDeviceProperties(physical_devices[i], &props);
 		device_types[i] = props.deviceType;
 		CL_RefPrintf(PRINT_ALL, " %i: %s\n", i, renderer_name(&props));
@@ -995,7 +994,7 @@ __initStart:
 	vk_order_physical_devices(device_types, device_count, r_device->integer, device_order);
 
 	vk.physical_device = VK_NULL_HANDLE;
-	for (i = 0; i < device_count; i++) {
+	for (i = 0; i < (int)device_count; i++) {
 		device_index = (int)device_order[i];
 		if (vk_create_device(physical_devices[device_index], device_index)) {
 			vk.physical_device = physical_devices[device_index];
