@@ -119,16 +119,6 @@ static int CL_RmlCharacterPresetIndex( void )
 	return 0;
 }
 
-static const char *CL_RmlPresetLabel( int index, int part )
-{
-	(void)part;
-	const df3GameDesc_t *desc = DF3_GameDesc();
-	if ( !desc || index < 0 || index >= desc->characterCount ) {
-		return "";
-	}
-	return desc->characters[index].label;
-}
-
 // Fallback when game.dfscript declares no presets (minimal fixtures).
 static int CL_RmlCharacterSpecies( void )
 {
@@ -210,13 +200,6 @@ static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 	element->SetInnerRML( html );
 }
 
-static const char *CL_RmlSpeciesName( int index, int part )
-{
-	(void)part;
-
-	return UI_SpeciesName( index );
-}
-
 static int rml_charSpecies = -1;
 
 // An element's attribute, or a default. RmlUi's own is a template on the
@@ -287,13 +270,10 @@ static int	rml_move;
 static int	rml_force_undo[64];
 static int	rml_force_undo_count = 0;
 
-// CL_RmlBuildCharacter
+// CL_RmlBuildCharacter (Academy hub lightsaber workbench: hilts, blades, 3D preview)
 static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 {
-	// ANY of the hosts. A document with none of them is not one of these
-	// screens and is left alone.
-	if ( !doc->GetElementById( "species" ) && !doc->GetElementById( "hilts" )
-			&& !doc->GetElementById( "blades" ) ) {
+	if ( !doc->GetElementById( "hilts" ) && !doc->GetElementById( "blades" ) ) {
 		return;
 	}
 
@@ -316,13 +296,7 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 			if ( ch.snd[0] ) {
 				Cvar_Set( "snd", ch.snd );
 			}
-		} else {
-			CL_RmlFillColumn( doc, "species", "char_model_", desc->characterCount,
-				presetIdx, CL_RmlPresetLabel, nullptr, 0 );
 		}
-	} else {
-		CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
-			rml_charSpecies, CL_RmlSpeciesName, nullptr, 0 );
 	}
 
 	const int hiltIdx = CL_SaberIndex( Cvar_VariableString( "g_saber" ) );
@@ -458,23 +432,23 @@ qboolean CL_RmlActivate( const char *id )
 	// screen that wrote somewhere of its own and applied it on the way out
 	// would be a screen where you cannot see what you are choosing.
 	if ( !strncmp( id, "blade_", 6 ) ) {
+		const df3GameDesc_t *desc = DF3_GameDesc();
+		if ( !desc || !desc->loaded || !desc->workbenchStartUnlocked ) {
+			return qtrue;
+		}
+		loadout_t loadout;
+		if ( CL_LoadoutGet( &loadout ) && loadout.inCombat ) {
+			Com_Printf( "workbench: locked in combat\n" );
+			return qtrue;
+		}
 		const int which = atoi( id + 6 );
 
 		if ( which >= 0 && which <= (int)SABER_PURPLE ) {
 			Cvar_Set( "g_saber_color", CL_SaberColorName( (saber_colors_t)which ) );
 
-			// Said by the CLIENT, and that is not a duplicate of the game
-			// module's line. The game says "the blade turned" when it repaints
-			// a blade in somebody's hand out in the world, which only happens
-			// while a game is running; this screen is reachable from the front
-			// menu, where there is no game and nothing to repaint. Two
-			// different claims, so two different sentences.
 			Com_Printf( "character: blade is %s\n",
 				CL_SaberColorName( (saber_colors_t)which ) );
 
-			// Rebuilt at once, because what changed is on the screen: the
-			// chosen row moves and the blade in the preview turns colour in
-			// the same frame the row is clicked.
 			CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
 		}
 
@@ -654,7 +628,7 @@ qboolean CL_RmlActivate( const char *id )
 	if ( !strncmp( id, "datapad_", 8 ) ) {
 		static const char *pages[] = {
 			"objectives", "weapons", "force", "inventory", "map",
-			"skills", "perks", "workbench"
+			"skills", "perks"
 		};
 
 		for ( size_t i = 0; i < ARRAY_LEN( pages ); i++ ) {
@@ -748,33 +722,6 @@ qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
-	// FRC-11: Workbench tab hilt and blade colour selection (blocked in combat).
-	if ( !strncmp( id, "wb_hilt_", 8 ) && isdigit( (unsigned char)id[8] ) ) {
-		loadout_t loadout;
-		if ( CL_LoadoutGet( &loadout ) && !loadout.inCombat && loadout.saberBranchUnlocked ) {
-			const char *name = CL_SaberName( atoi( id + 8 ) );
-			if ( name[0] ) {
-				Cvar_Set( "g_saber", name );
-				Com_Printf( "workbench: hilt set to %s\n", name );
-			}
-			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
-		}
-		return qtrue;
-	}
-
-	if ( !strncmp( id, "wb_blade_", 9 ) && isdigit( (unsigned char)id[9] ) ) {
-		static const char *bladeColors[] = { "red", "orange", "yellow", "green", "blue", "purple" };
-		const int idx = atoi( id + 9 );
-		loadout_t loadout;
-		if ( idx >= 0 && (size_t)idx < ARRAY_LEN( bladeColors )
-			&& CL_LoadoutGet( &loadout ) && !loadout.inCombat && loadout.saberBranchUnlocked ) {
-			Cvar_Set( "g_saber_color", bladeColors[idx] );
-			Com_Printf( "workbench: blade colour set to %s\n", bladeColors[idx] );
-			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
-		}
-		return qtrue;
-	}
-
 	// MAP-04: datapad level map toolbar controls (zoom, floor, center).
 	if ( !strncmp( id, "lmap_", 5 ) ) {
 		CL_RmlMapAction( id + 5 );
@@ -782,38 +729,17 @@ qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
-	// UI-64: Fixed character preset selection, syncing model and snd.
-	if ( !strncmp( id, "char_model_", 11 ) ) {
-		const int idx = atoi( id + 11 );
-		if ( CL_RmlHasCharacterPresets() ) {
-			const df3GameDesc_t *desc = DF3_GameDesc();
-			if ( idx >= 0 && idx < desc->characterCount ) {
-				const df3CharacterDesc_t &ch = desc->characters[idx];
-				Cvar_Set( "g_char_model", ch.model );
-				Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
-				Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
-				Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
-				Cvar_Set( "snd", ch.snd );
-				Com_Printf( "character: model is %s (snd=%s)\n",
-					ch.model, ch.snd );
-				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-			}
-		} else {
-			const char *name = UI_SpeciesName( idx );
-			if ( name[0] ) {
-				Cvar_Set( "g_char_model", name );
-				Com_Printf( "character: model is %s\n", name );
-				for ( int part = 0; part < UI_PART_COUNT; part++ ) {
-					Cvar_Set( rml_charCvars[part], "" );
-				}
-				CL_RmlScheduleRebuild( RML_DIRTY_CHARACTER, id );
-			}
-		}
-		return qtrue;
-	}
-
-	// A HILT, and the preview picks it up in the same frame.
+	// A HILT, and the preview picks it up in the same frame (JA hub workbench only).
 	if ( !strncmp( id, "char_hilt_", 10 ) ) {
+		const df3GameDesc_t *desc = DF3_GameDesc();
+		if ( !desc || !desc->loaded || !desc->workbenchStartUnlocked ) {
+			return qtrue;
+		}
+		loadout_t loadout;
+		if ( CL_LoadoutGet( &loadout ) && loadout.inCombat ) {
+			Com_Printf( "workbench: locked in combat\n" );
+			return qtrue;
+		}
 		const char *name = CL_SaberName( atoi( id + 10 ) );
 
 		if ( name[0] ) {
@@ -854,35 +780,9 @@ qboolean CL_RmlActivate( const char *id )
 	}
 
 	// UI-70 / UI-50: Data-driven New Game action from game.dfscript.
+	// Starts directly on default_map; single fixed protagonist preset is synced
+	// here (saber customization lives exclusively on the JA hub workbench).
 	if ( !strcmp( id, "new_game" ) ) {
-		const df3GameDesc_t *desc = DF3_GameDesc();
-		if ( desc && desc->loaded && desc->customCharacter ) {
-			const char *charDoc = CL_RmlDocumentFor( "rml/character.rml" );
-			if ( FS_ReadFile( charDoc, nullptr ) > 0 ) {
-				CL_RmlGoto( "rml/character.rml" );
-				return qtrue;
-			}
-		}
-		if ( desc && desc->loaded && desc->defaultMap[0] ) {
-			const char *mapName = desc->defaultMap;
-			char fallback[MAX_QPATH];
-			if ( FS_ReadFile( va( "level/%s.dfw", mapName ), nullptr ) <= 0 &&
-				 FS_ReadFile( va( "maps/%s.bsp", mapName ), nullptr ) <= 0 ) {
-				Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
-				if ( FS_ReadFile( va( "level/%s.dfw", fallback ), nullptr ) > 0 ) {
-					mapName = fallback;
-				}
-			}
-			rml_menu_depth = 0;
-			rml_menu_navigating = qtrue;
-			Cvar_Set( "cl_rmlMenu", "" );
-			Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", mapName ) );
-		}
-		return qtrue;
-	}
-
-	// UI-50: Start campaign from character.rml using game.dfscript default_map.
-	if ( !strcmp( id, "start_game" ) ) {
 		const df3GameDesc_t *desc = DF3_GameDesc();
 		if ( desc && desc->loaded && desc->characterCount == 1 ) {
 			const df3CharacterDesc_t &ch = desc->characters[0];
@@ -890,7 +790,9 @@ qboolean CL_RmlActivate( const char *id )
 			Cvar_Set( "g_char_skin_head", ch.head[0] ? ch.head : "head_a1" );
 			Cvar_Set( "g_char_skin_torso", ch.torso[0] ? ch.torso : "torso_a1" );
 			Cvar_Set( "g_char_skin_legs", ch.legs[0] ? ch.legs : "lower_a1" );
-			if ( ch.snd[0] ) Cvar_Set( "snd", ch.snd );
+			if ( ch.snd[0] ) {
+				Cvar_Set( "snd", ch.snd );
+			}
 		}
 		if ( desc && desc->loaded && desc->defaultMap[0] ) {
 			const char *mapName = desc->defaultMap;
@@ -2079,8 +1981,7 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 		( rml_datapadPage == 3 ) ? "inventory" :
 		( rml_datapadPage == 4 ) ? "map" :
 		( rml_datapadPage == 5 ) ? "skills" :
-		( rml_datapadPage == 6 ) ? "perks" :
-		( rml_datapadPage == 7 ) ? "workbench" : "objectives" );
+		( rml_datapadPage == 6 ) ? "perks" : "objectives" );
 
 	Rml::String html;
 
@@ -2239,44 +2140,6 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 			"\" id=\"rpg_ng_1\"><span class=\"name\">Dark Reflection</span><span class=\"value\">" +
 			( !state.ngPlusUnlocked ? "LOCKED" : ( darkOn ? "ON" : "OFF" ) ) +
 			"</span><div class=\"desc\">Shifts blade crystal crimson when Force alignment leans dark.</div></div>";
-	} else if ( page == "workbench" ) {
-		if ( !state.workbenchUnlocked ) {
-			html = Rml::String( "<div class=\"rpg-banner\">" ) +
-				CL_RmlEsc( CL_RmlText( "ENGINE_UI_RPG_WORKBENCH_LOCKED" ) ) + "</div>";
-		} else {
-			if ( state.inCombat ) {
-				html += Rml::String( "<div class=\"rpg-combat\">" ) +
-					CL_RmlEsc( CL_RmlText( "ENGINE_UI_IN_COMBAT" ) ) + "</div>";
-			}
-			const char *curHilt = Cvar_VariableString( "g_saber" );
-			const char *curColor = Cvar_VariableString( "g_saber_color" );
-
-			html += Rml::String( "<div class=\"rpg-sec\">" ) +
-				CL_RmlEsc( CL_RmlText( "ENGINE_UI_HILT" ) ) + "</div>";
-			const int hiltCount = CL_SaberCount();
-			for ( int i = 0; i < hiltCount; i++ ) {
-				const char *name = CL_SaberName( i );
-				const bool active = ( Q_stricmp( curHilt, name ) == 0 );
-				html += Rml::String( "<div class=\"opt" ) +
-					( active ? " rpg-active" : ( state.inCombat ? " disabled" : "" ) ) +
-					"\" id=\"wb_hilt_" + va( "%i", i ) + "\"><span class=\"name\">" +
-					CL_RmlEsc( CL_SaberProperName( name ) ) + "</span><span class=\"value\">" +
-					( active ? "ACTIVE" : "" ) + "</span></div>";
-			}
-
-			html += Rml::String( "<div class=\"rpg-sec\">" ) +
-				CL_RmlEsc( CL_RmlText( "ENGINE_UI_BLADE" ) ) + "</div>";
-			static const char *bladeNames[] = { "Red", "Orange", "Yellow", "Green", "Blue", "Purple" };
-			static const char *bladeIds[]   = { "red", "orange", "yellow", "green", "blue", "purple" };
-			for ( size_t i = 0; i < ARRAY_LEN( bladeIds ); i++ ) {
-				const bool active = ( Q_stricmp( curColor, bladeIds[i] ) == 0 );
-				html += Rml::String( "<div class=\"opt" ) +
-					( active ? " rpg-active" : ( state.inCombat ? " disabled" : "" ) ) +
-					"\" id=\"wb_blade_" + va( "%i", (int)i ) + "\"><span class=\"name\">" +
-					bladeNames[i] + "</span><span class=\"value\">" +
-					( active ? "ACTIVE" : "" ) + "</span></div>";
-			}
-		}
 	} else {
 		for ( int i = 0; i < state.objectiveCount; i++ ) {
 			const char *mark =

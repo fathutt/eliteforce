@@ -3657,13 +3657,14 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
-        # UI-64 / UI-50: Fixed female Jaden protagonist (no male option) + saber hilt & blade + Start game.
+        # Physical Academy hub lightsaber workbench (JA only): hilts + blades + live preview, no character creation.
         if [ "$GAME_ID" = "ja" ]; then
-        echo "set cl_rmlMenu rml/character.rml"
+        echo "uimenu workbench"
         echo "wait 40"
         echo "inspector_rect species"
         echo "inspector_rect char_hilt_0"
         echo "inspector_rect blade_3"
+        echo "inspector_rect back"
         echo "inspector_rect start_game"
         echo "inspector_rect heads"
         echo "inspector_rect outfits"
@@ -4112,16 +4113,18 @@ RMLEOF
         # THE APPEARANCE SCREEN, in Outcast, from the pause menu.
         if [ "$GAME_ID" = "ja" ]; then
             # THROUGH THE DATAPAD, because that is where the row is now.
-            #
-            # Escape is the program - settings, saving, leaving - and the
-            # datapad is the person in the world. A row that changes how
-            # somebody looks belongs with the second, so the pause screen no
-            # longer has one and this walks the way a player would.
+            # Datapad must NOT expose lightsaber customization (no goto_appearance, no datapad_workbench).
+            # Saber customization lives strictly on the physical Academy hub workbench (uimenu workbench).
             echo "inspector_key escape"
             echo "wait 30"
             echo "datapad"
             echo "wait 40"
-            echo "inspector_click goto_appearance"
+            echo "inspector_rect goto_appearance"
+            echo "inspector_rect datapad_workbench"
+            echo "wait 10"
+            echo "inspector_key escape"
+            echo "wait 30"
+            echo "uimenu workbench"
             echo "wait 40"
             echo "inspector_rect hilts"
             echo "inspector_rect blades"
@@ -4129,6 +4132,9 @@ RMLEOF
             echo "inspector_rect tints"
             echo "inspector_rect no_species_here"
             echo "inspector_rect char_hilt_0"
+            echo "inspector_rect blade_0"
+            echo "inspector_rect blade_5"
+            echo "inspector_rect preview"
             echo "wait 10"
             echo "inspector_click blade_1"
             echo "wait 40"
@@ -4137,29 +4143,21 @@ RMLEOF
         fi
 
         if [ "$GAME_ID" = "jo" ]; then
+            # JO has no lightsaber customization: datapad has no appearance/workbench, and uimenu workbench is refused.
             echo "inspector_key escape"
             echo "wait 30"
             echo "datapad"
             echo "wait 40"
-            echo "inspector_click goto_appearance"
-            echo "wait 40"
-            echo "inspector_rect blade_0"
-            echo "inspector_rect blade_5"
-            echo "inspector_rect preview"
-            echo "screenshot_tga df3_app_before"
-            echo "wait 20"
-
-            # A COLOUR CHOSEN, and it is not the one that was already set.
-            echo "inspector_click blade_1"
-            echo "wait 30"
-            echo "screenshot_tga df3_app_after"
-            echo "wait 20"
+            echo "inspector_rect goto_appearance"
+            echo "inspector_rect datapad_workbench"
+            echo "wait 10"
             echo "inspector_key escape"
             echo "wait 30"
+            echo "uimenu workbench"
+            echo "wait 20"
         fi
 
-        echo "inspector_key escape"
-        echo "wait 30"
+        # Both JA and JO branches above have already closed the menu and returned to gameplay.
         # AND THE SCREEN THE GAME PUTS UP WHEN YOU DIE - in Academy only.
         if [ "$GAME_ID" = "ja" ]; then
             echo "kill"
@@ -7066,31 +7064,19 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     require 'RmlUi: showing rml/ingame.rml, 7 row(s)'
 
     if [ "$GAME_ID" = "jo" ]; then
-
-        # THE SCREEN ITSELF, and it was reached by clicking the row.
+        # JO has no saber customization anywhere (neither datapad nor physical workbench).
+        require 'inspector_rect: no element "goto_appearance"'
+        require 'inspector_rect: no element "datapad_workbench"'
+        require "uimenu: 'workbench' is not available in this game"
+    else
+        # JA saber customization lives exclusively on the physical Academy hub workbench.
+        require 'inspector_rect: no element "goto_appearance"'
+        require 'inspector_rect: no element "datapad_workbench"'
+        require 'inspector_rect: hilts at'
+        require 'inspector_rect: blades at'
         require 'inspector_rect: blade_0 at'
         require 'inspector_rect: blade_5 at'
         require 'inspector_rect: preview at'
-
-        # A COLOUR CHOSEN REACHED THE GAME, not just the screen.
-        require 'saber: the blade turned orange (1)'
-
-        # AND THE PREVIEW TURNED COLOUR IN THE SAME BREATH.
-        APP_BEFORE="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_app_before.tga"
-        APP_AFTER="$RUN_USER/$HOME_DATA_NAME/screenshots/df3_app_after.tga"
-
-        if [ ! -f "$APP_BEFORE" ] || [ ! -f "$APP_AFTER" ]; then
-            report "the appearance screen was not photographed"
-        elif ! python3 "$HERE/tga_diff_where.py" "$APP_BEFORE" "$APP_AFTER" \
-                0,0,1,1 400 --min-run 2 \
-                --crop "$( doc_box $( doc_rect preview ) -10 )"; then
-            report "choosing a blade colour changed nothing on the screen - \
-the preview is drawn from something other than the setting the row writes"
-        fi
-    else
-        # UI-64: appearance screen offers saber hilt and blade colour only.
-        require 'inspector_rect: hilts at'
-        require 'inspector_rect: blades at'
         require 'inspector_rect: no element "outfits"'
         require 'inspector_rect: no element "tints"'
         require 'inspector_rect: no element "no_species_here"'
@@ -7363,13 +7349,14 @@ facing away from the view, or it is being clipped to almost nothing"
         fi
     fi
 
-    # UI-64 / UI-50: Fixed female Jaden protagonist (no male option) + saber hilt & blade + Start game.
+    # Physical Academy hub lightsaber workbench (JA only): hilt + blade colour, no character creation.
     if [ "$GAME_ID" = "ja" ]; then
 
     require 'inspector_rect: no element "species"'
     require 'inspector_rect: char_hilt_0 at'
     require 'inspector_rect: blade_3 at'
-    require 'inspector_rect: start_game at'
+    require 'inspector_rect: back at'
+    require 'inspector_rect: no element "start_game"'
     require 'inspector_rect: no element "heads"'
     require 'inspector_rect: no element "outfits"'
     require 'inspector_rect: no element "tints"'

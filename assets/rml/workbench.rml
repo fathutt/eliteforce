@@ -1,7 +1,7 @@
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 appearance</title>
+	<title>DF3 workbench</title>
 	<style>
 		div#frame
 		{
@@ -11,19 +11,15 @@
 			height: 420dp;
 		}
 
-		div#note
-		{
-			color: #7f8c99;
-			margin-bottom: 12dp;
-		}
-
+		/* Academy hub physical lightsaber workbench (JA only).
+		   Hilt and blade colour customization with live 3D preview. */
 		div#hilts
 		{
 			position: absolute;
 			left: 0dp;
-			top: 64dp;
+			top: 44dp;
 			width: 182dp;
-			height: 280dp;
+			height: 290dp;
 			overflow-y: auto;
 		}
 
@@ -31,9 +27,9 @@
 		{
 			position: absolute;
 			left: 196dp;
-			top: 64dp;
+			top: 44dp;
 			width: 170dp;
-			height: 160dp;
+			height: 240dp;
 		}
 
 		div.heading
@@ -71,11 +67,17 @@
 			height: 360dp;
 		}
 
-		div#back
+		div#actions
 		{
 			position: absolute;
 			left: 0dp;
-			top: 380dp;
+			top: 360dp;
+		}
+
+		div#actions div.opt
+		{
+			display: inline-block;
+			margin-right: 16dp;
 		}
 	</style>
 </head>
@@ -83,16 +85,16 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
-			<div id="note" data-l10n="UI_APPEARANCE_NOTE">UI_APPEARANCE_NOTE</div>
+			<div id="title" data-l10n="ENGINE_UI_WORKBENCH">ENGINE_UI_WORKBENCH</div>
 
-			<!-- UI-64: Saber hilt and blade colour only (no outfits or heads). -->
 			<div id="hilts"><div class="heading" data-l10n="ENGINE_UI_HILT">ENGINE_UI_HILT</div></div>
 			<div id="blades"><div class="heading" data-l10n="ENGINE_UI_BLADE">ENGINE_UI_BLADE</div></div>
 
 			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
 
-			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+			<div id="actions">
+				<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+			</div>
 		</div>
 </div>
 </div>

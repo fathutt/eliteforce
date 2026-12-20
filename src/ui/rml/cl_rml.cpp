@@ -786,6 +786,7 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		{ "ingamesavemenu",		"rml/save.rml" },
 		{ "ingameloadmenu",		"rml/load.rml" },
 		{ "controls",			"rml/controls.rml" },
+		{ "workbench",			"rml/workbench.rml" },
 
 		// The one the GAME asks for rather than the player. Every other name
 		// here arrives from a key or a row; this one arrives because the player
@@ -819,6 +820,15 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 	if ( !Q_stricmp( document, "rml/missions.rml" ) && DF3_CampaignIsLinear( &DF3_GameDesc()->campaign ) ) {
 		Com_Printf( "uimenu: '%s' is disabled in linear campaign mode\n", name );
 		return qfalse;
+	}
+
+	// Physical Academy hub lightsaber workbench is JA-only (never available in JO).
+	if ( !Q_stricmp( document, "rml/workbench.rml" ) ) {
+		const df3GameDesc_t *desc = DF3_GameDesc();
+		if ( !desc || !desc->loaded || !desc->workbenchStartUnlocked ) {
+			Com_Printf( "uimenu: '%s' is not available in this game\n", name );
+			return qfalse;
+		}
 	}
 
 	if ( !Q_stricmp( name, "mainMenu" ) && !Com_GameChosen() ) {

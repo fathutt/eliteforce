@@ -214,7 +214,6 @@
 				<div class="tab" id="datapad_map" data-l10n="ENGINE_UI_DATAPAD_MAP">ENGINE_UI_DATAPAD_MAP</div>
 				<div class="tab" id="datapad_skills" data-l10n="ENGINE_UI_SKILLS">ENGINE_UI_SKILLS</div>
 				<div class="tab" id="datapad_perks" data-l10n="ENGINE_UI_PERKS">ENGINE_UI_PERKS</div>
-				<div class="tab" id="datapad_workbench" data-l10n="ENGINE_UI_WORKBENCH">ENGINE_UI_WORKBENCH</div>
 			</div>
 
 			<!-- One host. Which page it holds is an attribute the client reads
@@ -222,17 +221,8 @@
 			     have four hosts and no tabs, and this code would not change. -->
 			<div id="datapad"></div>
 
-			<!-- APPEARANCE, and it is here rather than on the pause screen
-			     because of what the two screens are ABOUT. Escape is the
-			     program - settings, saving, leaving. This one is the person in
-			     the world: what he knows, what he carries, what he looks like.
-			     A row that changes how somebody looks belongs with the second.
-
-			     The row is not in every game and nothing here says which: the
-			     client takes out any goto_ row whose document is not there, so
-			     adding rml/<game>/appearance.rml is what makes it appear. -->
+			<!-- Force powers screen (per-game; hidden automatically where rml/force.rml is absent). -->
 			<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
-			<div class="opt" id="goto_appearance" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
 
 			<!-- MOVES, which is a page of the datapad in the shipped game and a
 			     document of its own here. The retail arrangement is the same

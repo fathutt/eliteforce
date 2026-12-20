@@ -10,9 +10,9 @@
 			<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
 			<div id="error"></div>
 
-			<!-- Driven by game.dfscript (UI-70, UI-50): new_game routes to
-			     rml/character.rml when custom_character is yes, otherwise
-			     starts default_map directly. -->
+			<!-- Driven by game.dfscript (UI-70, UI-50): new_game starts
+			     default_map directly (saber customization lives on the physical
+			     Academy hub workbench in JA, never in the front menu). -->
 			<div class="opt" id="new_game" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>

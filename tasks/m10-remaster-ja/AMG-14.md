@@ -1,0 +1,15 @@
+---
+id: "AMG-14"
+title: "Финальный верстак светового меча и мастерская в хабе Академии JA (Blender)"
+status: pending
+tags: ["amg"]
+phase: "m10-remaster-ja"
+---
+
+## Задача
+Заменить временный консольный проп верстака (models/map_objects/hoth/console_on.md3) в зале Академии (yavin/academy_hall и academy2..6) на кастомный PBR-верстак светового меча и оформить мастерскую/хаб-уголок Академии в арт-сессии (/home/ivan/df3-art), сохранив привязку usescript academy_workbench/open -> ja_workbench_menu (+workbench).
+- **Источник:** Решение владельца (20.12): кастомизация меча только в JA на физическом верстаке в хабе Академии
+- **Файл:** data/ja/level/src/yavin/, data/ja/level/src/academy2..6/, /home/ivan/df3-art
+
+## Заметки
+- 20.12: инженерная часть готова (rml/workbench.rml + uimenu workbench, вырезано из JO/датапада/стартового меню); в зале Академии стоит временный рабочий верстак.

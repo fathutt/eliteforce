@@ -443,7 +443,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( ja.characterCount == 1 );
 		CHECK( strcmp( ja.characters[0].model, "jedi_hf" ) == 0 );
 		CHECK( strcmp( ja.characters[0].snd, "jaden_fmle" ) == 0 );
-		CHECK( ja.customCharacter && !ja.legacyBlockButton && !ja.legacyAnimTable && !ja.legacyBinds && ja.opaqueAreaPortals );
+		CHECK( !ja.customCharacter && !ja.legacyBlockButton && !ja.legacyAnimTable && !ja.legacyBinds && ja.opaqueAreaPortals );
 		CHECK( strcmp( ja.autosaveSkipPrefix, "academy" ) == 0 );
 	}
 
@@ -470,7 +470,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 			   joKejim->stripExtraCount == 2 && strcmp( joKejim->stripExtras[0], "KEJIM_BASE" ) == 0 );
 		const df3MapDesc_t* joCairn = DF3_FindMapDesc( &jo, "cairn" );
 		CHECK( joCairn != nullptr && joCairn->forcePoints == 5 && strcmp( joCairn->forceAct, "jo_cairn" ) == 0 );
-		CHECK( !jo.workbenchStartUnlocked && DF3_GameDescIsWorkbenchUnlockAct( &jo, "jo_valley" ) );
+		CHECK( !jo.workbenchStartUnlocked && !DF3_GameDescIsWorkbenchUnlockAct( &jo, "jo_valley" ) );
 		CHECK( DF3_GameDescIsMidpointAct( &jo, "jo_bespin" ) && DF3_GameDescIsMidpointAct( &jo, "jo_cairn" ) );
 
 		const df3MovieDesc_t* intro = DF3_FindMovieDesc( &jo, "video/jk0101_sw" );

@@ -1842,12 +1842,16 @@ void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub)
 		return;
 	}
 
+	// Physical hub UI triggers (e.g. "+workbench") open an overlay menu directly
+	// without advancing the linear campaign.
+	const bool isWorkbenchTrigger = ( mapname && Q_stricmp( mapname, "+workbench" ) == 0 );
+
 	// AMG-11: linear 3-act campaign bypasses legacy tier/briefing menu triggers
 	// ('+ingameMissionSelect*', '+ingameGotoTier', '+ingameWpnSelect', '+saber*')
 	// AND overrides direct map targets on repeated hubs (forwarding optional
 	// step `spawn` as `spawntarget`, e.g. returning to `yavin` at `academy_hall`).
 	const df3GameDesc_t *gd = gi.GameDesc ? gi.GameDesc() : nullptr;
-	if ( gd && DF3_CampaignIsLinear( &gd->campaign ) && mapname )
+	if ( gd && DF3_CampaignIsLinear( &gd->campaign ) && mapname && !isWorkbenchTrigger )
 	{
 		char completed[2048];
 		gi.Cvar_VariableStringBuffer( "tiers_complete", completed, sizeof( completed ) );

@@ -17,7 +17,7 @@ game {
 	opening_movies: openinglogos
 	default_name: Jaden
 	default_snd: jaden_fmle
-	custom_character: yes
+	custom_character: no
 	legacy_block_button: no
 	legacy_anim_table: no
 	legacy_binds: no

@@ -95,8 +95,6 @@
 				     how every door on every screen here behaves. -->
 				<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE_POWERS">UI_FORCE_POWERS</div>
 
-				<div class="opt" id="goto_appearance" data-l10n="ENGINE_UI_APPEARANCE">ENGINE_UI_APPEARANCE</div>
-
 				<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 			</div>
 		</div>

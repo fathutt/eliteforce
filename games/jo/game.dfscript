@@ -20,7 +20,6 @@ game {
 	legacy_binds: yes
 	opaque_area_portals: no
 	workbench_start_unlocked: no
-	workbench_unlock_acts: jo_valley
 	midpoint_acts: jo_bespin, jo_cairn
 	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol
 
