@@ -25,7 +25,7 @@ game {
 	autosave_skip_prefix: academy
 	tier_force_points: 1
 	workbench_start_unlocked: yes
-	midpoint_acts: vjun1, vjun3
+	midpoint_acts: vjun
 	humanoid_skeletons: models/players/_humanoid, models/players/protocol/protocol, models/players/assassin_droid/model, models/players/saber_droid/model, models/players/hazardtrooper/hazardtrooper, models/players/rockettrooper/rockettrooper, models/players/wampa/wampa
 	script_cvars: ui_prisonerobj_currtotal, ui_prisonerobj_maxtotal
 
@@ -34,33 +34,29 @@ game {
 			strip_extras: YAVIN1
 			force_points: 1
 		}
-		hoth2 {
+		hoth {
+			strip_fallback: HOTH2
+			strip_extras: HOTH3
 			override_torso: torso_g1
 			override_legs: lower_e1
-			force_points: 1
-		}
-		hoth3 {
-			override_torso: torso_g1
-			override_legs: lower_e1
-			force_points: 1
+			force_points: 2
 		}
 		t2_wedge {
 			no_wind_anim: yes
 		}
-		vjun1 {
-			force_points: 1
+		vjun {
+			strip_fallback: VJUN1
+			strip_extras: VJUN2, VJUN3
+			force_points: 3
 		}
-		vjun2 {
-			force_points: 1
+		taspir {
+			strip_fallback: TASPIR1
+			strip_extras: TASPIR2
+			force_points: 2
 		}
-		vjun3 {
-			force_points: 1
-		}
-		taspir1 {
-			force_points: 1
-		}
-		taspir2 {
-			force_points: 1
+		korriban {
+			strip_fallback: KOR1
+			strip_extras: KOR2
 		}
 	}
 

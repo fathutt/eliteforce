@@ -8,9 +8,9 @@
 campaign {
 	linear: yes
 
-	# Fixed 3-act progression: 7 Academy returns, 7 consolidated planets.
-	# Maps flagged `optional: true` are authored in later art/level waves and
-	# automatically skipped when absent on disk.
+	# Fixed 3-act progression: 7 Academy returns, 4 stitched seamless planets
+	# (hoth, vjun, taspir, korriban). Maps flagged `optional: yes` are authored
+	# in later art/level waves and automatically skipped when absent on disk.
 	steps {
 		# Act I
 		s01 { map: yavin1;              act: 1 }
@@ -25,45 +25,40 @@ campaign {
 		s10 { map: ja_flight_coruscant; act: 1; optional: yes }
 		s11 { map: t1_fatal;            act: 1 }
 		s12 { map: academy2;            act: 1 }
-		s13 { map: hoth2;               act: 1 }
-		s14 { map: hoth3;               act: 1 }
-		s15 { map: academy3;            act: 1 }
+		s13 { map: hoth;                act: 1 }
+		s14 { map: academy3;            act: 1 }
 
 		# Act II-A + Midpoint
-		s16 { map: t2_rogue;            act: 2 }
-		s17 { map: t2_trip;             act: 2 }
-		s18 { map: t2_dpred;            act: 2 }
-		s19 { map: ja_flight_krildor;   act: 2; optional: yes }
-		s20 { map: t2_wedge;            act: 2 }
-		s21 { map: t2_rancor;           act: 2 }
-		s22 { map: academy4;            act: 2 }
-		s23 { map: vjun1;               act: 2 }
-		s24 { map: vjun2;               act: 2 }
-		s25 { map: vjun3;               act: 2 }
-		s26 { map: academy5;            act: 2 }
+		s15 { map: t2_rogue;            act: 2 }
+		s16 { map: t2_trip;             act: 2 }
+		s17 { map: t2_dpred;            act: 2 }
+		s18 { map: ja_flight_krildor;   act: 2; optional: yes }
+		s19 { map: t2_wedge;            act: 2 }
+		s20 { map: t2_rancor;           act: 2 }
+		s21 { map: academy4;            act: 2 }
+		s22 { map: vjun;                act: 2 }
+		s23 { map: academy5;            act: 2 }
 
 		# Act II-B
-		s27 { map: t3_bounty;           act: 2 }
-		s28 { map: ja_narkreeta_broker; act: 2; optional: yes }
-		s29 { map: t3_stamp;            act: 2 }
-		s30 { map: academy6;            act: 2 }
-		s31 { map: t3_hevil;            act: 2 }
-		s32 { map: t3_rift;             act: 2 }
-		s33 { map: t3_byss;             act: 2 }
-		s34 { map: academy6;            act: 2 }
+		s24 { map: t3_bounty;           act: 2 }
+		s25 { map: ja_narkreeta_broker; act: 2; optional: yes }
+		s26 { map: t3_stamp;            act: 2 }
+		s27 { map: academy6;            act: 2 }
+		s28 { map: t3_hevil;            act: 2 }
+		s29 { map: t3_rift;             act: 2 }
+		s30 { map: t3_byss;             act: 2 }
+		s31 { map: academy6;            act: 2 }
 
 		# Act III
-		s35 { map: taspir1;             act: 3 }
-		s36 { map: taspir2;             act: 3 }
-		s37 { map: ja_flight_korriban;  act: 3; optional: yes }
-		s38 { map: kor1;                act: 3 }
-		s39 { map: kor2;                act: 3 }
+		s32 { map: taspir;              act: 3 }
+		s33 { map: ja_flight_korriban;  act: 3; optional: yes }
+		s34 { map: korriban;            act: 3 }
 	}
 
 	tiers {
-		tier_1 { index: 1; next: hoth2; required: 4; story_min: 1; story_max: 4 }
-		tier_2 { index: 2; next: vjun1; required: 3; story_min: 7; story_max: 9 }
-		tier_3 { index: 3; next: taspir1; required: 3; story_min: 12; story_max: 14 }
+		tier_1 { index: 1; next: hoth;   required: 4; story_min: 1; story_max: 4 }
+		tier_2 { index: 2; next: vjun;   required: 3; story_min: 7; story_max: 9 }
+		tier_3 { index: 3; next: taspir; required: 3; story_min: 12; story_max: 14 }
 	}
 
 	missions {

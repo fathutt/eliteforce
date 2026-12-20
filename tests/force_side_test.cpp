@@ -245,9 +245,9 @@ int main( int argc, char **argv )
 		CHECK( wedge.points == 1 && std::strcmp( wedge.actId, "t2_wedge" ) == 0,
 			"JA tier mission with map flags still awards +1" );
 
-		const df3ForceActAward_t hoth = DF3_ForceActForMap( &jaDesc, "hoth2" );
-		CHECK( hoth.points == 1 && std::strcmp( hoth.actId, "hoth2" ) == 0,
-			"JA story mission hoth2 awards +1" );
+		const df3ForceActAward_t hoth = DF3_ForceActForMap( &jaDesc, "hoth" );
+		CHECK( hoth.points == 2 && std::strcmp( hoth.actId, "hoth" ) == 0,
+			"JA stitched planet hoth awards +2" );
 
 		char buf[128] = "";
 		CHECK( DF3_AppendForceAct( buf, "jo_valley", buf, sizeof( buf ) ), "first append succeeds" );

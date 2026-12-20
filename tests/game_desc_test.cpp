@@ -371,9 +371,9 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( DF3_CampaignTierFromStory( &ja.campaign, 12 ) == 3 );
 		CHECK( DF3_CampaignHighestTier( &ja.campaign, "t1_fatal 2 t3_stamp 2" ) == 3 );
 
-		// AMG-11: linear 3-act campaign sequence with repeat Academy returns and optional flight maps.
+		// AMG-11: linear 3-act campaign sequence with repeat Academy returns, stitched planets, and optional flight maps.
 		CHECK( DF3_CampaignIsLinear( &ja.campaign ) == 1 );
-		CHECK( ja.campaign.stepCount == 39 );
+		CHECK( ja.campaign.stepCount == 34 );
 		auto noFutureMaps = []( const char* map ) -> int {
 			return ( strncmp( map, "ja_flight_", 10 ) != 0 && strcmp( map, "ja_narkreeta_broker" ) != 0 ) ? 1 : 0;
 		};
@@ -391,8 +391,8 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 				break;
 			}
 		}
-		CHECK( walked == 35 );
-		CHECK( cur == "kor2" );
+		CHECK( walked == 30 );
+		CHECK( cur == "korriban" );
 		// Verify repeat-hub disambiguation (prevents academy1 -> yavin2 softlock at s08).
 		const char* a1First = DF3_CampaignNextMap( &ja.campaign, "academy1", "yavin1 yavin1b", noFutureMaps );
 		const char* a1Second = DF3_CampaignNextMap( &ja.campaign, "academy1", "yavin1 yavin1b academy1 yavin2 t1_surprise t1_danger t1_sour", noFutureMaps );
@@ -401,16 +401,18 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 		CHECK( a1First && strcmp( a1First, "yavin2" ) == 0 );
 		CHECK( a1Second && strcmp( a1Second, "t1_rail" ) == 0 );
 		CHECK( a6First && strcmp( a6First, "t3_hevil" ) == 0 );
-		CHECK( a6Second && strcmp( a6Second, "taspir1" ) == 0 );
+		CHECK( a6Second && strcmp( a6Second, "taspir" ) == 0 );
 		CHECK( DF3_CampaignActOf( &ja.campaign, "yavin1", "" ) == 1 );
-		CHECK( DF3_CampaignActOf( &ja.campaign, "vjun1", "academy4" ) == 2 );
-		CHECK( DF3_CampaignActOf( &ja.campaign, "kor2", "kor1" ) == 3 );
+		CHECK( DF3_CampaignActOf( &ja.campaign, "vjun", "academy4" ) == 2 );
+		CHECK( DF3_CampaignActOf( &ja.campaign, "korriban", "taspir" ) == 3 );
 
 		// ARC-92, ARC-88, ARC-99: map flags, strip tables, force awards, RPG unlocks, skeletons, cvars.
-		const df3MapDesc_t* hoth2 = DF3_FindMapDesc( &ja, "HOTH2" );
-		CHECK( hoth2 != nullptr && strcmp( hoth2->overrideTorso, "torso_g1" ) == 0 &&
-			   strcmp( hoth2->overrideLegs, "lower_e1" ) == 0 && !hoth2->noWindAnim &&
-			   hoth2->forcePoints == 1 && strcmp( hoth2->forceAct, "hoth2" ) == 0 );
+		const df3MapDesc_t* hoth = DF3_FindMapDesc( &ja, "HOTH" );
+		CHECK( hoth != nullptr && strcmp( hoth->overrideTorso, "torso_g1" ) == 0 &&
+			   strcmp( hoth->overrideLegs, "lower_e1" ) == 0 && !hoth->noWindAnim &&
+			   strcmp( hoth->stripFallback, "HOTH2" ) == 0 && hoth->stripExtraCount == 1 &&
+			   strcmp( hoth->stripExtras[0], "HOTH3" ) == 0 &&
+			   hoth->forcePoints == 2 && strcmp( hoth->forceAct, "hoth" ) == 0 );
 		const df3MapDesc_t* wedge = DF3_FindMapDesc( &ja, "t2_wedge" );
 		CHECK( wedge != nullptr && wedge->noWindAnim && wedge->overrideTorso[0] == '\0' );
 		const df3MapDesc_t* yavin1b = DF3_FindMapDesc( &ja, "yavin1b" );
@@ -418,7 +420,7 @@ void TestRepoGameFiles( const std::filesystem::path& gamesDir )
 			   strcmp( yavin1b->stripExtras[0], "YAVIN1" ) == 0 && yavin1b->forcePoints == 1 );
 		CHECK( DF3_FindMapDesc( &ja, "academy1" ) == nullptr );
 		CHECK( ja.tierForcePoints == 1 && ja.workbenchStartUnlocked );
-		CHECK( DF3_GameDescIsMidpointAct( &ja, "vjun1" ) && DF3_GameDescIsMidpointAct( &ja, "VJUN3" ) );
+		CHECK( DF3_GameDescIsMidpointAct( &ja, "vjun" ) && DF3_GameDescIsMidpointAct( &ja, "VJUN" ) );
 		CHECK( !DF3_GameDescIsMidpointAct( &ja, "jo_bespin" ) );
 
 		CHECK( DF3_IsHumanoidSkeleton( &ja, "models/players/_humanoid/_humanoid" ) );

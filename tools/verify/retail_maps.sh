@@ -27,7 +27,7 @@ ENGINE="$BUILD/df3.$ARCH"
 # minutes.
 MAPS=( "$@" )
 if [ "${#MAPS[@]}" -eq 0 ]; then
-    MAPS=( yavin1 hoth2 t1_sour t1_rail kor1 t2_trip t3_bounty vjun1 )
+    MAPS=( yavin1 hoth t1_sour t1_rail korriban t2_trip t3_bounty vjun )
 fi
 
 # vjun1 is the heaviest of the eight - thirteen thousand VBO surfaces against
