@@ -1559,8 +1559,7 @@ void RB_ShadowMapFill( void )
 	}
 
 	vk_end_render_pass();
-	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
-	vk.renderPassIndex = RENDER_PASS_MAIN;
+	vk_resume_main_render_pass();
 
 	backEnd.depthPrepass = qfalse;
 	backEnd.shadowPass = qfalse;

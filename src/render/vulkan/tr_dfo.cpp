@@ -2414,7 +2414,8 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 	tess.surfType = SF_DFO;
 
 #ifdef USE_VBO
-	VBO_Flush();
+	if (tess.vbo_dfw_world != nullptr)
+		VBO_Flush();
 #endif
 
 	const dfo_df3::MeshSkin* ms = (!rm->model->ext.skin.geosets.empty() && surf->lod < rm->model->ext.skin.geosets.size() &&

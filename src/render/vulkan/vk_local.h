@@ -1761,6 +1761,7 @@ static inline void vk_scene_rendering_formats( VkPipelineRenderingCreateInfo *in
 }
 
 void		vk_begin_main_render_pass( void );
+void		vk_resume_main_render_pass( void );
 void		vk_get_pipeline_def( uint32_t pipeline, Vk_Pipeline_Def *def );
 void		*vk_reserve_uniform( size_t size, uint32_t *offset );
 uint32_t	vk_append_uniform( const void *uniform, size_t size, uint32_t min_offset );

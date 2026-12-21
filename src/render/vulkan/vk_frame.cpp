@@ -615,6 +615,19 @@ void vk_begin_main_render_pass( void )
     vk_begin_scene_pass( SCENE_PASS_MAIN, qtrue, vk.renderWidth, vk.renderHeight );
 }
 
+void vk_resume_main_render_pass( void )
+{
+	vk_gpu_zone_begin( VKZ_MAIN );
+
+    vk.renderPassIndex = RENDER_PASS_MAIN;
+
+    vk.renderWidth = glConfig.vidWidth;
+    vk.renderHeight = glConfig.vidHeight;
+    vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+    vk_begin_scene_pass( SCENE_PASS_POST_DEPTH, qfalse, vk.renderWidth, vk.renderHeight );
+}
+
 void vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValues )
 {
 	vk_gpu_zone_begin( VKZ_POST );

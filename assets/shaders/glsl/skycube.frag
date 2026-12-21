@@ -100,15 +100,15 @@ void main() {
 		col = mix( col, cloudLit, cloudAlpha );
 	}
 
-	// PBR-51: analytical limb-darkened HDR sun disc + tight aureole + Mie corona.
+	// PBR-51: analytical soft-edged HDR sun disc + limb glow + Mie corona.
 	if ( sunRadius > 0.0 && cosSun > 0.0 ) {
-		float cosInner = cos( sunRadius * 0.85 );
-		float cosOuter = cos( sunRadius * 1.18 );
-		float disc = smoothstep( cosOuter, cosInner, cosSun );
-		// Subtle limb darkening toward disc center for clean anti-aliased solar edge.
-		float limb = mix( 0.72, 1.0, smoothstep( cosOuter, 1.0, cosSun ) );
+		// Chord distance ~ angular separation with full float32 precision near cosSun = 1.
+		float ang = length( dir - sunDir );
+		float discT = smoothstep( sunRadius * 1.55, sunRadius * 0.35, ang );
+		float disc = discT * discT;
 
 		float coronaScale = max( u_global.skySunColor.w, 0.0 );
+		float innerGlow = exp( -pow( ang / max( sunRadius * 2.4, 1e-4 ), 2.0 ) ) * 2.4 * coronaScale;
 		float aureole = pow( max( cosSun, 0.0 ), 384.0 ) * 1.25 * coronaScale;
 		float corona = pow( max( cosSun, 0.0 ), 36.0 ) * 0.16 * coronaScale;
 
@@ -116,7 +116,7 @@ void main() {
 		float cloudTrans = 1.0 - 0.78 * cloudAlpha;
 
 		// HDR radiance (> 1.0) feeds CoD:AW bloom (FX-08) for natural solar glare.
-		vec3 sunHdr = sunTint * ( disc * limb * 14.0 + aureole + corona ) * horizonMask * cloudTrans;
+		vec3 sunHdr = sunTint * ( disc * 10.0 + innerGlow + aureole + corona ) * horizonMask * cloudTrans;
 		col += sunHdr;
 	}
 

@@ -518,8 +518,7 @@ static void Autosprite2Deform( void ) {
 }
 
 qboolean ShaderRequiresCPUDeforms( const shader_t *shader ) {
-	(void)shader;
-	return qtrue;
+	return ( shader != nullptr && shader->numDeforms > 0 ) ? qtrue : qfalse;
 }
 
 /*

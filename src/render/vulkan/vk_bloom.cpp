@@ -1579,7 +1579,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		float currVP[16];
 		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
 		proj[5] = -proj[5];
-		myGlMultMatrix( backEnd.viewParms.world.modelMatrix, proj, currVP );
+		myGlMultMatrix( backEnd.viewParms.world.modelViewMatrix, proj, currVP );
 
 		const bool isCut = ( backEnd.refdef.rdflags & RDF_CAMERA_CUT ) != 0;
 		const float mbStrength = ( r_motionBlur && r_motionBlur->value > 0.001f ) ? r_motionBlur->value : 0.0f;
@@ -1606,7 +1606,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		float currVP[16];
 		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
 		proj[5] = -proj[5];
-		myGlMultMatrix( backEnd.viewParms.world.modelMatrix, proj, currVP );
+		myGlMultMatrix( backEnd.viewParms.world.modelViewMatrix, proj, currVP );
 
 		const float maxDist = ( backEnd.viewParms.sunCascadeFar > 256.0f )
 			? MIN( backEnd.viewParms.sunCascadeFar, 2560.0f ) : 2048.0f;
