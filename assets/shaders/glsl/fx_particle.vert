@@ -99,6 +99,11 @@ void main() {
 		vec3 segDir = ( segLen > 1e-4 ) ? ( seg / segLen ) : vec3( 0.0, 0.0, 1.0 );
 		vec3 endPt = ( corner.y > 0.0 ) ? p1 : p0;
 		float halfW = ( corner.y > 0.0 ) ? inst.axisOrEnd.w : inst.posRadius.w;
+		if ( halfW > 0.0 ) {
+			// Keep razor-thin spark lines/tails (>= 1 px) visible at 1080p/1440p without altering thicker bolts.
+			vec4 endClip = mvp * vec4( endPt, 1.0 );
+			halfW = max( halfW, max( endClip.w, 0.0 ) * 0.0010 );
+		}
 		vec3 toEye = u_camera.viewOrigin.xyz - endPt;
 		vec3 side = cross( segDir, toEye );
 		float sideLen = length( side );

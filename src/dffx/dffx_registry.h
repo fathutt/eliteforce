@@ -55,7 +55,7 @@ struct PrimitiveDesc {
 
 	RangeInt spawnCount{ 1, 1 };
 	RangeInt spawnDelayUs{ 0, 0 };
-	RangeInt lifeUs{ 1000000, 1000000 };
+	RangeInt lifeUs{ 50000, 50000 }; // Academy / ARC-41 default: 50 ms
 	float cullRangeSq = 0.0f;
 
 	RangeVec3 origin1{};
@@ -65,10 +65,14 @@ struct PrimitiveDesc {
 	RangeVec3 wind{};
 	RangeVec3 angle{};
 	RangeVec3 angleDelta{};
+	Vec3 bboxMin{};
+	Vec3 bboxMax{};
 	RangeF gravity{ 0.0f, 0.0f };
-	float bounce = 0.0f;
-	float density = 0.0f;
-	float variance = 0.0f;
+	RangeF bounce{ 0.0f, 0.0f };    // also CameraShake intensity (mElasticity)
+	RangeF radius{ 10.0f, 10.0f };  // orgOnSphere / orgOnCylinder / CameraShake radius
+	RangeF height{ 10.0f, 10.0f };  // orgOnSphere / orgOnCylinder height
+	RangeF density{ 10.0f, 10.0f };
+	RangeF variance{ 1.0f, 1.0f };
 	float chaos = 0.5f;
 	RangeF rotation{ 0.0f, 0.0f };
 	RangeF rotationDelta{ 0.0f, 0.0f };
@@ -77,32 +81,28 @@ struct PrimitiveDesc {
 	// Curves
 	RangeF sizeStart{ 1.0f, 1.0f };
 	RangeF sizeEnd{ 1.0f, 1.0f };
-	float sizeParm = 0.0f;
+	RangeF sizeParm{ 0.0f, 0.0f };
 	uint32_t sizeFlags = 0;
 
 	RangeF size2Start{ 1.0f, 1.0f };
 	RangeF size2End{ 1.0f, 1.0f };
-	float size2Parm = 0.0f;
+	RangeF size2Parm{ 0.0f, 0.0f };
 	uint32_t size2Flags = 0;
 
 	RangeF lengthStart{ 1.0f, 1.0f };
 	RangeF lengthEnd{ 1.0f, 1.0f };
-	float lengthParm = 0.0f;
+	RangeF lengthParm{ 0.0f, 0.0f };
 	uint32_t lengthFlags = 0;
 
 	RangeF alphaStart{ 1.0f, 1.0f };
 	RangeF alphaEnd{ 1.0f, 1.0f };
-	float alphaParm = 0.0f;
+	RangeF alphaParm{ 0.0f, 0.0f };
 	uint32_t alphaFlags = 0;
 
 	RangeVec3 rgbStart{ { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
 	RangeVec3 rgbEnd{ { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f } };
-	float rgbParm = 0.0f;
+	RangeF rgbParm{ 0.0f, 0.0f };
 	uint32_t rgbFlags = 0;
-
-	// Camera shake
-	float shakeRadius = 0.0f;
-	float shakeIntensity = 0.0f;
 
 	// VOL-12 / FX-19: sprite HDR fire / flipbook / profile parameters.
 	Profile minProfile = Profile::Unspecified;

@@ -173,9 +173,10 @@ bool ParsePrimFlagToken( std::string_view sv, uint32_t &bits ) {
 	const std::string k = ToLower( sv );
 	if ( k == "use_alpha" || k == "usealpha" )                   { bits |= prim_flags::kUseAlpha; return true; }
 	if ( k == "use_physics" || k == "usephysics" )               { bits |= prim_flags::kUsePhysics; return true; }
+	if ( k == "use_model" || k == "usemodel" )                   { bits |= prim_flags::kUseModel; return true; }
 	if ( k == "use_bbox" || k == "usebbox" )                     { bits |= prim_flags::kUseBBox; return true; }
 	if ( k == "apply_physics" || k == "applyphysics" )           { bits |= prim_flags::kApplyPhysics; return true; }
-	if ( k == "kill_on_impact" || k == "killonimpact" )          { bits |= prim_flags::kKillOnImpact; return true; }
+	if ( k == "kill_on_impact" || k == "killonimpact" || k == "impactkills" ) { bits |= prim_flags::kKillOnImpact; return true; }
 	if ( k == "impact_fx" || k == "impactfx" )                   { bits |= prim_flags::kImpactFx; return true; }
 	if ( k == "death_fx" || k == "deathfx" )                     { bits |= prim_flags::kDeathFx; return true; }
 	if ( k == "emit_fx" || k == "emitfx" )                       { bits |= prim_flags::kEmitFx; return true; }
@@ -186,7 +187,11 @@ bool ParsePrimFlagToken( std::string_view sv, uint32_t &bits ) {
 	if ( k == "taper" )                                          { bits |= prim_flags::kTaper; return true; }
 	if ( k == "branch" )                                         { bits |= prim_flags::kBranch; return true; }
 	if ( k == "grow" )                                           { bits |= prim_flags::kGrow; return true; }
-	if ( k == "g2_collide" || k == "g2collide" )                 { bits |= prim_flags::kG2Collide; return true; }
+	if ( k == "g2_collide" || k == "g2collide" || k == "ghoul2collision" ) {
+		bits |= ( prim_flags::kG2Collide | prim_flags::kApplyPhysics | prim_flags::kExpensivePhysics );
+		return true;
+	}
+	if ( k == "g2_decals" || k == "g2decals" || k == "ghoul2decals" ) { bits |= prim_flags::kG2Decals; return true; }
 	if ( k == "use_particles" || k == "useparticles" )           { bits |= prim_flags::kUseParticles; return true; }
 	if ( k == "non_random" || k == "nonrandom" )                 { bits |= prim_flags::kNonRandom; return true; }
 	return false;
@@ -202,13 +207,19 @@ bool ParseSpawnFlagToken( std::string_view sv, uint32_t &bits ) {
 	if ( k == "org2_is_offset" || k == "org2isoffset" )                 { bits |= spawn_flags::kOrg2IsOffset; return true; }
 	if ( k == "cheap_org" || k == "cheaporgcalc" )                      { bits |= spawn_flags::kCheapOrgCalc; return true; }
 	if ( k == "cheap_org2" || k == "cheaporg2calc" )                    { bits |= spawn_flags::kCheapOrg2Calc; return true; }
-	if ( k == "vel_absolute" || k == "velisabsolute" )                  { bits |= spawn_flags::kVelIsAbsolute; return true; }
-	if ( k == "accel_absolute" || k == "accelisabsolute" )              { bits |= spawn_flags::kAccelIsAbsolute; return true; }
+	if ( k == "vel_absolute" || k == "velisabsolute" || k == "absolutevel" ) { bits |= spawn_flags::kVelIsAbsolute; return true; }
+	if ( k == "accel_absolute" || k == "accelisabsolute" || k == "absoluteaccel" ) { bits |= spawn_flags::kAccelIsAbsolute; return true; }
 	if ( k == "rand_rot_fwd" || k == "randrotaroundfwd" )               { bits |= spawn_flags::kRandRotAroundFwd; return true; }
 	if ( k == "even_distribution" || k == "evendistribution" )          { bits |= spawn_flags::kEvenDistribution; return true; }
-	if ( k == "rgb_component_interp" || k == "rgbcomponentinterp" )     { bits |= spawn_flags::kRgbComponentInterp; return true; }
+	if ( k == "rgb_component_interp" || k == "rgbcomponentinterp" || k == "rgbcomponentinterpolation" ) {
+		bits |= spawn_flags::kRgbComponentInterp;
+		return true;
+	}
 	if ( k == "affected_by_wind" || k == "affectedbywind" )             { bits |= spawn_flags::kAffectedByWind; return true; }
-	if ( k == "snd_less_atten" || k == "sndlessattenuation" )           { bits |= spawn_flags::kSndLessAttenuation; return true; }
+	if ( k == "snd_less_atten" || k == "sndlessattenuation" || k == "lessattenuation" ) {
+		bits |= spawn_flags::kSndLessAttenuation;
+		return true;
+	}
 	return false;
 }
 
@@ -217,7 +228,7 @@ bool ParseScalarCurveBlock(
 	std::string_view path,
 	RangeF &startRange,
 	RangeF &endRange,
-	float &parm,
+	RangeF &parm,
 	uint32_t &flagsOut,
 	std::string &outError )
 {
@@ -237,14 +248,12 @@ bool ParseScalarCurveBlock(
 				outError = ErrAt( path, child.line, "invalid curve end value" );
 				return false;
 			}
-		} else if ( key == "parm" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
+		} else if ( key == "parm" || key == "parms" ) {
+			if ( !ParseRangeF( child, parm ) ) {
 				outError = ErrAt( path, child.line, "invalid curve parm value" );
 				return false;
 			}
-			parm = r.minVal;
-		} else if ( key == "flags" ) {
+		} else if ( key == "flags" || key == "flag" ) {
 			for ( const dfscript::Item &it : child.items ) {
 				if ( it.bVector || !ParseCurveFlagToken( it.text, flagsOut ) ) {
 					outError = ErrAt( path, child.line, "unknown curve flag '" + it.text + "'" );
@@ -264,7 +273,7 @@ bool ParseRgbCurveBlock(
 	std::string_view path,
 	RangeVec3 &startRange,
 	RangeVec3 &endRange,
-	float &parm,
+	RangeF &parm,
 	uint32_t &flagsOut,
 	std::string &outError )
 {
@@ -284,14 +293,12 @@ bool ParseRgbCurveBlock(
 				outError = ErrAt( path, child.line, "invalid rgb end vector" );
 				return false;
 			}
-		} else if ( key == "parm" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
+		} else if ( key == "parm" || key == "parms" ) {
+			if ( !ParseRangeF( child, parm ) ) {
 				outError = ErrAt( path, child.line, "invalid rgb parm value" );
 				return false;
 			}
-			parm = r.minVal;
-		} else if ( key == "flags" ) {
+		} else if ( key == "flags" || key == "flag" ) {
 			for ( const dfscript::Item &it : child.items ) {
 				if ( it.bVector || !ParseCurveFlagToken( it.text, flagsOut ) ) {
 					outError = ErrAt( path, child.line, "unknown rgb curve flag '" + it.text + "'" );
@@ -322,10 +329,10 @@ bool ParsePrimitiveBlock(
 			if ( key == "size" || key == "width" ) {
 				if ( !ParseScalarCurveBlock( child, path, out.sizeStart, out.sizeEnd, out.sizeParm, out.sizeFlags, outError ) )
 					return false;
-			} else if ( key == "size2" ) {
+			} else if ( key == "size2" || key == "width2" ) {
 				if ( !ParseScalarCurveBlock( child, path, out.size2Start, out.size2End, out.size2Parm, out.size2Flags, outError ) )
 					return false;
-			} else if ( key == "length" ) {
+			} else if ( key == "length" || key == "height" ) {
 				if ( !ParseScalarCurveBlock( child, path, out.lengthStart, out.lengthEnd, out.lengthParm, out.lengthFlags, outError ) )
 					return false;
 			} else if ( key == "alpha" ) {
@@ -397,7 +404,7 @@ bool ParsePrimitiveBlock(
 				outError = ErrAt( path, child.line, "invalid velocity" );
 				return false;
 			}
-		} else if ( key == "accel" ) {
+		} else if ( key == "accel" || key == "acceleration" ) {
 			if ( !ParseRangeVec3( child, out.accel ) ) {
 				outError = ErrAt( path, child.line, "invalid accel" );
 				return false;
@@ -407,7 +414,7 @@ bool ParsePrimitiveBlock(
 				outError = ErrAt( path, child.line, "invalid wind" );
 				return false;
 			}
-		} else if ( key == "angle" ) {
+		} else if ( key == "angle" || key == "angles" ) {
 			if ( !ParseRangeVec3( child, out.angle ) ) {
 				outError = ErrAt( path, child.line, "invalid angle" );
 				return false;
@@ -417,32 +424,38 @@ bool ParsePrimitiveBlock(
 				outError = ErrAt( path, child.line, "invalid angle_delta" );
 				return false;
 			}
+		} else if ( key == "min" ) {
+			if ( child.items.size() != 1 || !ParseVec3Item( child.items[0], out.bboxMin ) ) {
+				outError = ErrAt( path, child.line, "invalid min bbox vector" );
+				return false;
+			}
+			out.flags |= ( prim_flags::kUseBBox | prim_flags::kApplyPhysics );
+		} else if ( key == "max" ) {
+			if ( child.items.size() != 1 || !ParseVec3Item( child.items[0], out.bboxMax ) ) {
+				outError = ErrAt( path, child.line, "invalid max bbox vector" );
+				return false;
+			}
+			out.flags |= ( prim_flags::kUseBBox | prim_flags::kApplyPhysics );
 		} else if ( key == "gravity" ) {
 			if ( !ParseRangeF( child, out.gravity ) ) {
 				outError = ErrAt( path, child.line, "invalid gravity" );
 				return false;
 			}
-		} else if ( key == "bounce" || key == "elasticity" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
-				outError = ErrAt( path, child.line, "invalid bounce" );
+		} else if ( key == "bounce" || key == "elasticity" || key == "intensity" ) {
+			if ( !ParseRangeF( child, out.bounce ) ) {
+				outError = ErrAt( path, child.line, "invalid bounce/intensity" );
 				return false;
 			}
-			out.bounce = r.minVal;
 		} else if ( key == "density" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
+			if ( !ParseRangeF( child, out.density ) ) {
 				outError = ErrAt( path, child.line, "invalid density" );
 				return false;
 			}
-			out.density = r.minVal;
 		} else if ( key == "variance" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
+			if ( !ParseRangeF( child, out.variance ) ) {
 				outError = ErrAt( path, child.line, "invalid variance" );
 				return false;
 			}
-			out.variance = r.minVal;
 		} else if ( key == "chaos" ) {
 			RangeF r{};
 			if ( !ParseRangeF( child, r ) ) {
@@ -468,27 +481,23 @@ bool ParsePrimitiveBlock(
 			}
 			out.stScale = r.minVal;
 		} else if ( key == "radius" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
+			if ( !ParseRangeF( child, out.radius ) ) {
 				outError = ErrAt( path, child.line, "invalid radius" );
 				return false;
 			}
-			out.shakeRadius = r.minVal;
-		} else if ( key == "intensity" ) {
-			RangeF r{};
-			if ( !ParseRangeF( child, r ) ) {
-				outError = ErrAt( path, child.line, "invalid intensity" );
+		} else if ( key == "height" ) {
+			if ( !ParseRangeF( child, out.height ) ) {
+				outError = ErrAt( path, child.line, "invalid height" );
 				return false;
 			}
-			out.shakeIntensity = r.minVal;
-		} else if ( key == "flags" ) {
+		} else if ( key == "flags" || key == "flag" ) {
 			for ( const dfscript::Item &it : child.items ) {
 				if ( it.bVector || !ParsePrimFlagToken( it.text, out.flags ) ) {
 					outError = ErrAt( path, child.line, "unknown primitive flag '" + it.text + "'" );
 					return false;
 				}
 			}
-		} else if ( key == "spawn_flags" || key == "spawnflags" ) {
+		} else if ( key == "spawn_flags" || key == "spawnflags" || key == "spawn_flag" || key == "spawnflag" ) {
 			for ( const dfscript::Item &it : child.items ) {
 				if ( it.bVector || !ParseSpawnFlagToken( it.text, out.spawnFlags ) ) {
 					outError = ErrAt( path, child.line, "unknown spawn flag '" + it.text + "'" );
@@ -523,6 +532,9 @@ bool ParsePrimitiveBlock(
 					out.impactFx.Add( h );
 				}
 			}
+			if ( !out.impactFx.Empty() ) {
+				out.flags |= ( prim_flags::kImpactFx | prim_flags::kApplyPhysics );
+			}
 		} else if ( key == "death_fx" || key == "deathfx" ) {
 			for ( const dfscript::Item &it : child.items ) {
 				if ( !it.bVector && !it.text.empty() ) {
@@ -530,12 +542,18 @@ bool ParsePrimitiveBlock(
 					out.deathFx.Add( h );
 				}
 			}
+			if ( !out.deathFx.Empty() ) {
+				out.flags |= prim_flags::kDeathFx;
+			}
 		} else if ( key == "emit_fx" || key == "emitfx" ) {
 			for ( const dfscript::Item &it : child.items ) {
 				if ( !it.bVector && !it.text.empty() ) {
 					const EffectId h = cb.registerEffect ? cb.registerEffect( it.text ) : 1;
 					out.emitFx.Add( h );
 				}
+			}
+			if ( !out.emitFx.Empty() ) {
+				out.flags |= prim_flags::kEmitFx;
 			}
 		} else if ( key == "play_fx" || key == "playfx" ) {
 			for ( const dfscript::Item &it : child.items ) {

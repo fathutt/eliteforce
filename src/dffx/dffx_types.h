@@ -166,6 +166,8 @@ namespace prim_flags {
 	inline constexpr uint32_t kBranch            = 0x02000000u;
 	inline constexpr uint32_t kGrow              = 0x04000000u;
 	inline constexpr uint32_t kG2Collide         = 0x00020000u;
+	inline constexpr uint32_t kG2Decals          = 0x00040000u;
+	inline constexpr uint32_t kUseModel          = 0x01000000u;
 	inline constexpr uint32_t kUseParticles      = 0x00000000u;
 	inline constexpr uint32_t kNonRandom         = 0x00000000u;
 	inline constexpr uint32_t kApplyPhysics      = 0x02000000u;
@@ -249,6 +251,26 @@ public:
 private:
 	uint64_t state_;
 };
+
+// Computes per-instance soft-particle depth fade distance for fx_particle.frag:
+//   < 0 : soft-particle depth fade disabled (crisp energy lines/tails/sparks/wall flashes)
+//   > 0 : explicit fade distance in world units (scaled to billboard radius)
+// mode: 0 = billboard, 1 = oriented quad, 2 = ribbon/line/tail, 3 = velocity streak.
+inline float ComputeSoftParticleDist( int mode, float radius, float explicitSoftDist ) noexcept {
+	if ( explicitSoftDist < 0.0f ) {
+		return -1.0f;
+	}
+	if ( explicitSoftDist > 0.0f ) {
+		return explicitSoftDist;
+	}
+	if ( mode != 0 ) {
+		return -1.0f;
+	}
+	if ( radius < 2.5f ) {
+		return -1.0f;
+	}
+	return std::min( radius * 1.5f, 32.0f );
+}
 
 } // namespace dffx
 

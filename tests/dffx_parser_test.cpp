@@ -272,7 +272,111 @@ Line
 		}
 	}
 
-	// 4. Loud refusal on bad header, missing effect block, or unknown key.
+	// 4. Full retail .efx parity: acceleration, height, parms, min/max, useModel,
+	//    impactKills, rgbComponentInterpolation, absoluteVel/Accel, lessAttenuation,
+	//    CameraShake radius/intensity ranges, and Academy 50ms default life.
+	{
+		const char *parityEfx = R"(
+Particle
+{
+	flags		useModel impactKills ghoul2Collision
+	spawnFlags	rgbComponentInterpolation absoluteVel absoluteAccel
+	radius		12 24
+	height		8 16
+	min			-4 -4 -4
+	max			4 4 4
+	acceleration	10 -20 30	40 50 60
+	bounce		0.25 0.65
+	size
+	{
+		start	2.0
+		end		0.5
+		parms	40 60
+		flags	clamp
+	}
+	models
+	[
+		models/chunks/rock/rock1_1.dfo
+	]
+}
+
+CameraShake
+{
+	life		300
+	radius		512 768
+	intensity	3.0 5.0
+}
+
+Sound
+{
+	spawnFlags	lessAttenuation
+	sounds
+	[
+		sound/weapons/blaster/hit_wall.wav
+	]
+}
+
+Decal
+{
+	flags		ghoul2Decals
+	size
+	{
+		start	6.0
+	}
+	shaders
+	[
+		gfx/damage/burnmark4
+	]
+}
+)";
+		std::string dfscriptText, err;
+		CHECK( df3migrate::ConvertEfxToDfscript( parityEfx, "test/parity.efx", dfscriptText, err ) );
+
+		dffx::EffectDesc fx;
+		CHECK( dffx::ParseEffectDfscript( dfscriptText, "test/parity.dfscript", {}, fx, err ) );
+		CHECK( fx.primitives.size() == 4 );
+		if ( fx.primitives.size() == 4 ) {
+			const auto &p0 = fx.primitives[0];
+			CHECK( p0.lifeUs.minVal == 50000 && p0.lifeUs.maxVal == 50000 );
+			CHECK( ( p0.flags & dffx::prim_flags::kUseModel ) != 0 );
+			CHECK( ( p0.flags & dffx::prim_flags::kKillOnImpact ) != 0 );
+			CHECK( ( p0.flags & dffx::prim_flags::kG2Collide ) != 0 );
+			CHECK( ( p0.flags & dffx::prim_flags::kUseBBox ) != 0 );
+			CHECK( ( p0.flags & dffx::prim_flags::kApplyPhysics ) != 0 );
+			CHECK( ( p0.spawnFlags & dffx::spawn_flags::kRgbComponentInterp ) != 0 );
+			CHECK( ( p0.spawnFlags & dffx::spawn_flags::kVelIsAbsolute ) != 0 );
+			CHECK( ( p0.spawnFlags & dffx::spawn_flags::kAccelIsAbsolute ) != 0 );
+			CHECK( std::fabs( p0.accel.minVal.x - 10.0f ) < 1e-4f );
+			CHECK( std::fabs( p0.accel.maxVal.z - 60.0f ) < 1e-4f );
+			CHECK( std::fabs( p0.radius.minVal - 12.0f ) < 1e-4f && std::fabs( p0.radius.maxVal - 24.0f ) < 1e-4f );
+			CHECK( std::fabs( p0.height.minVal - 8.0f ) < 1e-4f && std::fabs( p0.height.maxVal - 16.0f ) < 1e-4f );
+			CHECK( std::fabs( p0.bounce.minVal - 0.25f ) < 1e-4f && std::fabs( p0.bounce.maxVal - 0.65f ) < 1e-4f );
+			CHECK( std::fabs( p0.bboxMin.x + 4.0f ) < 1e-4f && std::fabs( p0.bboxMax.z - 4.0f ) < 1e-4f );
+			CHECK( std::fabs( p0.sizeParm.minVal - 40.0f ) < 1e-4f && std::fabs( p0.sizeParm.maxVal - 60.0f ) < 1e-4f );
+
+			const auto &p1 = fx.primitives[1];
+			CHECK( p1.type == dffx::PrimType::CameraShake );
+			CHECK( std::fabs( p1.radius.minVal - 512.0f ) < 1e-4f && std::fabs( p1.radius.maxVal - 768.0f ) < 1e-4f );
+			CHECK( std::fabs( p1.bounce.minVal - 3.0f ) < 1e-4f && std::fabs( p1.bounce.maxVal - 5.0f ) < 1e-4f );
+
+			const auto &p2 = fx.primitives[2];
+			CHECK( ( p2.spawnFlags & dffx::spawn_flags::kSndLessAttenuation ) != 0 );
+
+			const auto &p3 = fx.primitives[3];
+			CHECK( ( p3.flags & dffx::prim_flags::kG2Decals ) != 0 );
+		}
+
+		// Soft-particle depth fade must never erase lines/tails/oriented flashes/tiny sparks.
+		CHECK( dffx::ComputeSoftParticleDist( 2, 0.3f, 0.0f ) < 0.0f );
+		CHECK( dffx::ComputeSoftParticleDist( 1, 6.0f, 0.0f ) < 0.0f );
+		CHECK( dffx::ComputeSoftParticleDist( 0, 1.5f, 0.0f ) < 0.0f );
+		CHECK( std::fabs( dffx::ComputeSoftParticleDist( 0, 10.0f, 0.0f ) - 15.0f ) < 1e-4f );
+		CHECK( std::fabs( dffx::ComputeSoftParticleDist( 0, 30.0f, 0.0f ) - 32.0f ) < 1e-4f );
+		CHECK( std::fabs( dffx::ComputeSoftParticleDist( 0, 1.0f, 24.0f ) - 24.0f ) < 1e-4f );
+		CHECK( dffx::ComputeSoftParticleDist( 0, 20.0f, -1.0f ) < 0.0f );
+	}
+
+	// 5. Loud refusal on bad header, missing effect block, or unknown key.
 	{
 		dffx::EffectDesc fx;
 		std::string err;

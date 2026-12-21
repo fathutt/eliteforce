@@ -159,9 +159,10 @@ std::string MapPrimType( const std::string &low ) {
 std::string MapPrimFlag( const std::string &low ) {
 	if ( low == "usealpha" ) return "use_alpha";
 	if ( low == "usephysics" ) return "use_physics";
+	if ( low == "usemodel" ) return "use_model";
 	if ( low == "usebbox" ) return "use_bbox";
 	if ( low == "applyphysics" ) return "apply_physics";
-	if ( low == "killonimpact" ) return "kill_on_impact";
+	if ( low == "killonimpact" || low == "impactkills" ) return "kill_on_impact";
 	if ( low == "impactfx" ) return "impact_fx";
 	if ( low == "deathfx" ) return "death_fx";
 	if ( low == "emitfx" ) return "emit_fx";
@@ -172,7 +173,8 @@ std::string MapPrimFlag( const std::string &low ) {
 	if ( low == "taper" ) return "taper";
 	if ( low == "branch" ) return "branch";
 	if ( low == "grow" ) return "grow";
-	if ( low == "g2collide" ) return "g2_collide";
+	if ( low == "g2collide" || low == "ghoul2collision" ) return "g2_collide";
+	if ( low == "g2decals" || low == "ghoul2decals" ) return "g2_decals";
 	if ( low == "useparticles" ) return "use_particles";
 	if ( low == "nonrandom" ) return "non_random";
 	return {};
@@ -187,13 +189,13 @@ std::string MapSpawnFlag( const std::string &low ) {
 	if ( low == "org2isoffset" ) return "org2_is_offset";
 	if ( low == "cheaporgcalc" ) return "cheap_org";
 	if ( low == "cheaporg2calc" ) return "cheap_org2";
-	if ( low == "velisabsolute" ) return "vel_absolute";
-	if ( low == "accelisabsolute" ) return "accel_absolute";
+	if ( low == "velisabsolute" || low == "absolutevel" ) return "vel_absolute";
+	if ( low == "accelisabsolute" || low == "absoluteaccel" ) return "accel_absolute";
 	if ( low == "randrotaroundfwd" ) return "rand_rot_fwd";
 	if ( low == "evendistribution" ) return "even_distribution";
-	if ( low == "rgbcomponentinterp" ) return "rgb_component_interp";
+	if ( low == "rgbcomponentinterp" || low == "rgbcomponentinterpolation" ) return "rgb_component_interp";
 	if ( low == "affectedbywind" ) return "affected_by_wind";
-	if ( low == "sndlessattenuation" ) return "snd_less_atten";
+	if ( low == "sndlessattenuation" || low == "lessattenuation" ) return "snd_less_atten";
 	return {};
 }
 
@@ -293,10 +295,10 @@ bool EmitCurveBlock(
 		} else if ( key == "end" && !vals.empty() ) {
 			body << "\t\t\tend: " << ( isRgb ? FormatRangeVec3( vals ) : FormatRangeScalars( vals ) ) << "\n";
 			wroteAny = true;
-		} else if ( key == "parm" && !vals.empty() ) {
+		} else if ( ( key == "parm" || key == "parms" ) && !vals.empty() ) {
 			body << "\t\t\tparm: " << FormatRangeScalars( vals ) << "\n";
 			wroteAny = true;
-		} else if ( key == "flags" && !vals.empty() ) {
+		} else if ( ( key == "flags" || key == "flag" ) && !vals.empty() ) {
 			std::vector<std::string> mapped;
 			for ( const std::string &v : vals ) {
 				const std::string m = MapCurveFlag( ToLower( v ) );
@@ -379,9 +381,14 @@ bool ConvertEfxToDfscript(
 			}
 			const std::string key = ToLower( tok );
 
-			if ( key == "size" || key == "size2" || key == "length" || key == "alpha" || key == "rgb" || key == "width" ) {
+			if ( key == "size" || key == "width" || key == "size2" || key == "width2" ||
+				 key == "length" || key == "height" || key == "alpha" || key == "rgb" )
+			{
 				if ( lex.PeekNextChar() == '{' ) {
-					const std::string dstBlock = ( key == "width" ) ? "size" : key;
+					std::string dstBlock = key;
+					if ( key == "width" ) dstBlock = "size";
+					else if ( key == "width2" ) dstBlock = "size2";
+					else if ( key == "height" ) dstBlock = "length";
 					if ( !EmitCurveBlock( lex, dstBlock, key == "rgb", out, sourceName, outError ) ) {
 						return false;
 					}
@@ -440,12 +447,12 @@ bool ConvertEfxToDfscript(
 				continue;
 			}
 
-			if ( key == "flags" ) {
+			if ( key == "flags" || key == "flag" ) {
 				for ( const std::string &v : vals ) {
 					const std::string m = MapPrimFlag( ToLower( v ) );
 					if ( !m.empty() ) allFlags.push_back( m );
 				}
-			} else if ( key == "spawnflags" ) {
+			} else if ( key == "spawnflags" || key == "spawnflag" ) {
 				for ( const std::string &v : vals ) {
 					const std::string m = MapSpawnFlag( ToLower( v ) );
 					if ( !m.empty() ) allSpawnFlags.push_back( m );
@@ -466,14 +473,18 @@ bool ConvertEfxToDfscript(
 				out << "\t\torigin2: " << FormatRangeVec3( vals ) << "\n";
 			} else if ( key == "vel" || key == "velocity" ) {
 				out << "\t\tvelocity: " << FormatRangeVec3( vals ) << "\n";
-			} else if ( key == "accel" ) {
+			} else if ( key == "accel" || key == "acceleration" ) {
 				out << "\t\taccel: " << FormatRangeVec3( vals ) << "\n";
 			} else if ( key == "wind" ) {
 				out << "\t\twind: " << FormatRangeVec3( vals ) << "\n";
-			} else if ( key == "angle" ) {
+			} else if ( key == "angle" || key == "angles" ) {
 				out << "\t\tangle: " << FormatRangeVec3( vals ) << "\n";
 			} else if ( key == "angledelta" ) {
 				out << "\t\tangle_delta: " << FormatRangeVec3( vals ) << "\n";
+			} else if ( key == "min" ) {
+				out << "\t\tmin: " << FormatRangeVec3( vals ) << "\n";
+			} else if ( key == "max" ) {
+				out << "\t\tmax: " << FormatRangeVec3( vals ) << "\n";
 			} else if ( key == "gravity" ) {
 				out << "\t\tgravity: " << FormatRangeScalars( vals ) << "\n";
 			} else if ( key == "bounce" || key == "elasticity" ) {
@@ -492,6 +503,8 @@ bool ConvertEfxToDfscript(
 				out << "\t\tst_scale: " << FormatRangeScalars( vals ) << "\n";
 			} else if ( key == "radius" ) {
 				out << "\t\tradius: " << FormatRangeScalars( vals ) << "\n";
+			} else if ( key == "height" ) {
+				out << "\t\theight: " << FormatRangeScalars( vals ) << "\n";
 			} else if ( key == "intensity" ) {
 				out << "\t\tintensity: " << FormatRangeScalars( vals ) << "\n";
 			}

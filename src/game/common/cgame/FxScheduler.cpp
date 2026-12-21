@@ -587,24 +587,35 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 		prim->mAccelZ.SetRange( src.accel.minVal.z, src.accel.maxVal.z );
 
 		prim->mGravity.SetRange( src.gravity.minVal, src.gravity.maxVal );
-		prim->mElasticity.SetRange( src.bounce, src.bounce );
-		prim->mDensity.SetRange( src.density, src.density );
-		prim->mVariance.SetRange( src.variance, src.variance );
+		prim->mElasticity.SetRange( src.bounce.minVal, src.bounce.maxVal );
+		prim->mRadius.SetRange( src.radius.minVal, src.radius.maxVal );
+		prim->mHeight.SetRange( src.height.minVal, src.height.maxVal );
+		prim->mDensity.SetRange( src.density.minVal, src.density.maxVal );
+		prim->mVariance.SetRange( src.variance.minVal, src.variance.maxVal );
 		prim->mRotation.SetRange( src.rotation.minVal, src.rotation.maxVal );
 		prim->mRotationDelta.SetRange( src.rotationDelta.minVal, src.rotationDelta.maxVal );
+		prim->mAngle1.SetRange( src.angle.minVal.x, src.angle.maxVal.x );
+		prim->mAngle2.SetRange( src.angle.minVal.y, src.angle.maxVal.y );
+		prim->mAngle3.SetRange( src.angle.minVal.z, src.angle.maxVal.z );
+		prim->mAngle1Delta.SetRange( src.angleDelta.minVal.x, src.angleDelta.maxVal.x );
+		prim->mAngle2Delta.SetRange( src.angleDelta.minVal.y, src.angleDelta.maxVal.y );
+		prim->mAngle3Delta.SetRange( src.angleDelta.minVal.z, src.angleDelta.maxVal.z );
+		VectorSet( prim->mMin, src.bboxMin.x, src.bboxMin.y, src.bboxMin.z );
+		VectorSet( prim->mMax, src.bboxMax.x, src.bboxMax.y, src.bboxMax.z );
+		prim->mTexCoordS.SetRange( src.stScale, src.stScale );
 
 		prim->mSizeStart.SetRange( src.sizeStart.minVal, src.sizeStart.maxVal );
 		prim->mSizeEnd.SetRange( src.sizeEnd.minVal, src.sizeEnd.maxVal );
-		prim->mSizeParm.SetRange( src.sizeParm, src.sizeParm );
+		prim->mSizeParm.SetRange( src.sizeParm.minVal, src.sizeParm.maxVal );
 		prim->mSize2Start.SetRange( src.size2Start.minVal, src.size2Start.maxVal );
 		prim->mSize2End.SetRange( src.size2End.minVal, src.size2End.maxVal );
-		prim->mSize2Parm.SetRange( src.size2Parm, src.size2Parm );
+		prim->mSize2Parm.SetRange( src.size2Parm.minVal, src.size2Parm.maxVal );
 		prim->mLengthStart.SetRange( src.lengthStart.minVal, src.lengthStart.maxVal );
 		prim->mLengthEnd.SetRange( src.lengthEnd.minVal, src.lengthEnd.maxVal );
-		prim->mLengthParm.SetRange( src.lengthParm, src.lengthParm );
+		prim->mLengthParm.SetRange( src.lengthParm.minVal, src.lengthParm.maxVal );
 		prim->mAlphaStart.SetRange( src.alphaStart.minVal, src.alphaStart.maxVal );
 		prim->mAlphaEnd.SetRange( src.alphaEnd.minVal, src.alphaEnd.maxVal );
-		prim->mAlphaParm.SetRange( src.alphaParm, src.alphaParm );
+		prim->mAlphaParm.SetRange( src.alphaParm.minVal, src.alphaParm.maxVal );
 
 		prim->mRedStart.SetRange( src.rgbStart.minVal.x, src.rgbStart.maxVal.x );
 		prim->mGreenStart.SetRange( src.rgbStart.minVal.y, src.rgbStart.maxVal.y );
@@ -612,7 +623,7 @@ int CFxScheduler::ParseEffectDfscriptFile( const char *nameNoExt, const char *pa
 		prim->mRedEnd.SetRange( src.rgbEnd.minVal.x, src.rgbEnd.maxVal.x );
 		prim->mGreenEnd.SetRange( src.rgbEnd.minVal.y, src.rgbEnd.maxVal.y );
 		prim->mBlueEnd.SetRange( src.rgbEnd.minVal.z, src.rgbEnd.maxVal.z );
-		prim->mRGBParm.SetRange( src.rgbParm, src.rgbParm );
+		prim->mRGBParm.SetRange( src.rgbParm.minVal, src.rgbParm.maxVal );
 
 		prim->mFlipbookCols = src.flipbookCols;
 		prim->mFlipbookRows = src.flipbookRows;

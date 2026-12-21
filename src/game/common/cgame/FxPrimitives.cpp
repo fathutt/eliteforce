@@ -179,7 +179,10 @@ void CParticle::FillFireInstance( refFxInstance_t &inst ) const
 		inst.color[2] *= mEmissive;
 	}
 
-	inst.fxParams[1] = mSoftDistance;
+	inst.fxParams[1] = dffx::ComputeSoftParticleDist(
+		static_cast<int>( inst.fxParams[0] + 0.5f ) & 7,
+		inst.posRadius[3],
+		mSoftDistance );
 	inst.fxParams[3] = elapsedSec;
 
 	const uint32_t cols = ( mFlipbookCols > 0u ) ? ( mFlipbookCols > 255u ? 255u : mFlipbookCols ) : 1u;
@@ -506,6 +509,7 @@ void CParticle::UpdateAlpha()
 	{
 		VectorScale( mRefEnt.angles, perc1, mRefEnt.angles );
 		ClampVec( mRefEnt.angles, (byte*)(&mRefEnt.shaderRGBA) );
+		mRefEnt.shaderRGBA[3] = 255;
 	}
 }
 
@@ -724,6 +728,7 @@ void CLine::Draw()
 		inst.axisOrEnd[3] = mRefEnt.radius;
 		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
 		inst.fxParams[0] = 2.0f; // Mode 2: camera-aligned ribbon/line
+		inst.fxParams[1] = dffx::ComputeSoftParticleDist( 2, mRefEnt.radius, 0.0f );
 		inst.fxParams[2] = ( mRefEnt.shaderTexCoord[0] > 0.0f ) ? mRefEnt.shaderTexCoord[0] : 1.0f;
 		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
@@ -967,6 +972,7 @@ void CTail::Draw()
 		inst.axisOrEnd[3] = mRefEnt.radius;
 		FX_FillColor4f( mRefEnt.shaderRGBA, inst.color );
 		inst.fxParams[0] = 2.0f; // Mode 2: camera-aligned tail ribbon
+		inst.fxParams[1] = dffx::ComputeSoftParticleDist( 2, mRefEnt.radius, 0.0f );
 		inst.fxParams[2] = ( mRefEnt.shaderTexCoord[0] > 0.0f ) ? mRefEnt.shaderTexCoord[0] : 1.0f;
 		cgi_R_AddFxInstances( mRefEnt.customShader, &inst, 1, FX_BuildInstanceFlags( mFlags ) );
 	}
