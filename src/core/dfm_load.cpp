@@ -10,6 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "core/dfm_load.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
