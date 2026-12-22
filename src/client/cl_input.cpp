@@ -379,17 +379,13 @@ void CL_KeyMove( usercmd_t *cmd ) {
 	int		movespeed;
 	int		forward, side, up;
 
-	//
-	// adjust for speed key / running
-	// the walking flag is to keep animations consistant
-	// even during acceleration and develeration
-	//
-	if ( in_speed.active ^ cl_run->integer ) {
-		movespeed = 127;
-		cmd->buttons &= ~BUTTON_WALKING;
+	// Player always moves at full speed (walk-on-Shift removed); holding +speed (Shift) sprints.
+	movespeed = 127;
+	cmd->buttons &= ~BUTTON_WALKING;
+	if ( in_speed.active ) {
+		cmd->buttons |= BUTTON_SPRINT;
 	} else {
-		cmd->buttons |= BUTTON_WALKING;
-		movespeed = 64;
+		cmd->buttons &= ~BUTTON_SPRINT;
 	}
 
 	forward = 0;
@@ -927,8 +923,6 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("-useforce", IN_Button2Up);
 	// Button three / eight assignments are selected by the active game description.
 	CL_SyncGameInputCommands();
-	Cmd_AddCommand ("+walk", IN_Button4Down);//walking
-	Cmd_AddCommand ("-walk", IN_Button4Up);
 	Cmd_AddCommand ("+use", IN_Button5Down);//use object
 	Cmd_AddCommand ("-use", IN_Button5Up);
 	Cmd_AddCommand ("+force_grip", IN_Button6Down);//force jump

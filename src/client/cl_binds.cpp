@@ -36,7 +36,7 @@ static const uiBind_t ui_binds[] = {
 	{ "+right",                      "turn right",            "Movement",    UI_BIND_BOTH,      nullptr,         nullptr },
 	{ "+moveup",                     "jump",                  "Movement",    UI_BIND_BOTH,      "SPACE",         nullptr },
 	{ "+movedown",                   "crouch",                "Movement",    UI_BIND_BOTH,      "CTRL",          nullptr },
-	{ "+speed",                      "walk",                  "Movement",    UI_BIND_BOTH,      "SHIFT",         nullptr },
+	{ "+speed",                      "sprint",                "Movement",    UI_BIND_BOTH,      "SHIFT",         nullptr },
 	{ "+strafe",                     "strafe",                "Movement",    UI_BIND_BOTH,      nullptr,         nullptr },
 	{ "+mlook",                      "mouse look",            "Movement",    UI_BIND_BOTH,      nullptr,         nullptr },
 	{ "+lookup",                     "look up",               "Movement",    UI_BIND_BOTH,      nullptr,         nullptr },

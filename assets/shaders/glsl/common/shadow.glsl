@@ -35,6 +35,20 @@ float shadowLinear( float d, float zNear, float zFar ) {
 	return ( zNear * zFar ) / ( zNear + d * ( zFar - zNear ) );
 }
 
+// Interleaved Gradient Noise (Jimenez 2014) -> deterministic per-pixel rotation
+// angle [0, 2*pi) for Vogel-disk PCF. Eliminates both 3x3 box ghost-banding at
+// larger r_shadowMapPCF values and diagonal sawtooth stair-stepping.
+float shadowIgnAngle( vec2 fragXY ) {
+	float ign = fract( 52.9829189 * fract( dot( fragXY, vec2( 0.06711056, 0.00583715 ) ) ) );
+	return ign * 6.2831853;
+}
+
+vec2 shadowVogelOffset( int idx, int count, float phi ) {
+	float r = sqrt( ( float( idx ) + 0.5 ) / float( count ) );
+	float theta = float( idx ) * 2.39996323 + phi;
+	return vec2( cos( theta ), sin( theta ) ) * r;
+}
+
 // A direction from the light into one of six tiles, and where in that tile.
 //
 // The face's right and up axes are the same table R_ShadowFaceBasis holds, in
@@ -111,7 +125,7 @@ float shadowFactorAt( sampler2D atlas, vec3 dir, float slot, float invRows,
 	// taps inside their own face: a tap that runs off the edge of a tile lands
 	// in the NEIGHBOURING FACE, which is a completely different part of the
 	// world, and shows up as a bright or dark line along every cube seam.
-	float inset = ( pcf + 1.0 ) * invAtlas.x * float(SHADOW_TILE_COLS);
+	float inset = ( pcf * 1.35 + 1.5 ) * invAtlas.x * float(SHADOW_TILE_COLS);
 	uv = clamp( uv, vec2(inset), vec2(1.0 - inset) );
 
 	vec2 at = ( tile + uv ) * scale;
@@ -124,27 +138,21 @@ float shadowFactorAt( sampler2D atlas, vec3 dir, float slot, float invRows,
 		return ( here > there ) ? 0.0 : 1.0;
 	}
 
-	// Nine, and the answer is how many of them agree.
-	//
-	// Averaging the COMPARISONS and not the depths, which is the whole of
-	// percentage-closer filtering and the reason it is not just a blur. Blurring
-	// the depths first would average a wall at two metres with the floor at ten
-	// and ask about a surface at six that is not there; comparing first and
-	// averaging after asks nine separate yes-or-no questions, which is a
-	// meaningful fraction.
-	vec2 step_ = pcf * invAtlas;
+	// 16-tap rotated Vogel-disk PCF: averages depth comparisons smoothly across
+	// a disk without the parallel ghost bands or diagonal sawtooth of a 3x3 box.
+	const int kTaps = 16;
+	vec2 radius = ( pcf * 1.25 ) * invAtlas;
+	float phi = shadowIgnAngle( gl_FragCoord.xy );
 	float sum = 0.0;
 
-	for ( int y = -1; y <= 1; y++ ) {
-		for ( int x = -1; x <= 1; x++ ) {
-			vec2 tap = at + vec2( float(x), float(y) ) * step_;
-			float there = shadowLinear( texture( atlas, tap ).r, zNear, zFar );
+	for ( int i = 0; i < kTaps; i++ ) {
+		vec2 tap = at + shadowVogelOffset( i, kTaps, phi ) * radius;
+		float there = shadowLinear( texture( atlas, tap ).r, zNear, zFar );
 
-			sum += ( here > there ) ? 0.0 : 1.0;
-		}
+		sum += ( here > there ) ? 0.0 : 1.0;
 	}
 
-	return sum * ( 1.0 / 9.0 );
+	return sum * ( 1.0 / float( kTaps ) );
 }
 
 
@@ -226,7 +234,7 @@ float sunShadowFactorAt( sampler2D atlas, vec3 world,
 	// Kept off the edge of this tile, because a tap that runs off it lands in
 	// the NEXT CASCADE - a different volume at a different scale - and draws a
 	// line along the tile seam that moves when the camera does.
-	float inset = ( pcf + 1.0 ) * invAtlas.x * float(SHADOW_TILE_COLS);
+	float inset = ( pcf * 1.35 + 1.5 ) * invAtlas.x * float(SHADOW_TILE_COLS);
 	uv = clamp( uv, vec2(inset), vec2(1.0 - inset) );
 
 	// Depth runs backwards (vk_local.h) and the cascades are built that way
@@ -240,16 +248,17 @@ float sunShadowFactorAt( sampler2D atlas, vec3 world,
 		return ( here < texture( atlas, at ).r ) ? 0.0 : 1.0;
 	}
 
-	vec2  step_ = pcf * invAtlas;
+	// 16-tap rotated Vogel-disk PCF eliminates 3x3 ghost-banding and sawtooth edges.
+	const int kTaps = 16;
+	vec2  radius = ( pcf * 1.25 ) * invAtlas;
+	float phi = shadowIgnAngle( gl_FragCoord.xy );
 	float sum = 0.0;
 
-	for ( int y = -1; y <= 1; y++ ) {
-		for ( int x = -1; x <= 1; x++ ) {
-			vec2 tap = at + vec2( float(x), float(y) ) * step_;
+	for ( int i = 0; i < kTaps; i++ ) {
+		vec2 tap = at + shadowVogelOffset( i, kTaps, phi ) * radius;
 
-			sum += ( here < texture( atlas, tap ).r ) ? 0.0 : 1.0;
-		}
+		sum += ( here < texture( atlas, tap ).r ) ? 0.0 : 1.0;
 	}
 
-	return sum * ( 1.0 / 9.0 );
+	return sum * ( 1.0 / float( kTaps ) );
 }

@@ -786,6 +786,23 @@ visible to FS_ReadFile / FS_LocateFile without a restart (ENG-14).
 Deduplicates before inserting so repeated edits never leak zone memory.
 ================
 */
+static qboolean FS_PathPrefixMatches( const char *path, const char *prefix, size_t prefixLen )
+{
+	for ( size_t i = 0; i < prefixLen; ++i ) {
+		char a = path[i];
+		char b = prefix[i];
+		if ( a == '\0' ) {
+			return qfalse;
+		}
+		if ( a == '\\' ) a = '/';
+		if ( b == '\\' ) b = '/';
+		if ( tolower( (unsigned char)a ) != tolower( (unsigned char)b ) ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
 void FS_NotifyExternalFile( const char *ospath, const char *qpath )
 {
 	qboolean matched = qfalse;
@@ -797,7 +814,7 @@ void FS_NotifyExternalFile( const char *ospath, const char *qpath )
 				continue;
 			}
 			const size_t len = strlen( sp->dir->fullpath );
-			if ( len == 0 || Q_stricmpn( ospath, sp->dir->fullpath, (int)len ) ) {
+			if ( len == 0 || !FS_PathPrefixMatches( ospath, sp->dir->fullpath, len ) ) {
 				continue;
 			}
 			const char *tail = ospath + len;
@@ -824,6 +841,32 @@ void FS_NotifyExternalFile( const char *ospath, const char *qpath )
 				FS_LooseInsert( sp->dir, qpath );
 			}
 		}
+	}
+}
+
+/*
+================
+FS_RefreshLooseIndices
+
+Rebuilds every loose-file directory index so files created on disk after
+FS_Startup (before r_hotReload was enabled, or prior to devmap) become
+immediately visible to FS_ReadFile / FS_LocateFile (BUG-5).
+================
+*/
+void FS_RefreshLooseIndices( void )
+{
+	if ( fs_looseIndex && !fs_looseIndex->integer ) {
+		return;
+	}
+	std::unique_lock<std::shared_mutex> locateLock( fs_locateMutex );
+	for ( searchpath_t *sp = fs_searchpaths; sp; sp = sp->next ) {
+		if ( !sp->dir || !sp->dir->fullpath[0] ) {
+			continue;
+		}
+		if ( sp->dir->loose ) {
+			FS_FreeLooseIndex( sp->dir );
+		}
+		FS_BuildLooseIndex( sp->dir );
 	}
 }
 

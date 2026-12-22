@@ -1020,7 +1020,7 @@ void R_Register( void )
 		// plane sits on the front of the sphere and every such caster is
 		// clipped away, which does not look like a missing caster: it looks
 		// like the shadows simply stop at a line across the floor.
-		{ &r_sunShadowPad, "r_sunShadowPad", "1024", CVAR_ARCHIVE_ND,
+		{ &r_sunShadowPad, "r_sunShadowPad", "2560", CVAR_ARCHIVE_ND,
 			"how far behind the sun's volume a caster still reaches it, in world units",
 			0, 16384, qfalse },
 
@@ -1846,6 +1846,7 @@ void RE_HunkClear( void )
 	// Clear renderer-side tables that point into the hunk outside tr.
 	R_InitShaders( qtrue );
 	R_DfoClearForHunk();
+	R_ForgetMissingImages();
 	RE_ClearDecals();
 	RE_ClearWaterRipples();
 

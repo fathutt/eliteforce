@@ -14,21 +14,26 @@ layout(location = 0) in vec3 frag_dir;
 
 layout(location = 0) out vec4 out_color;
 
-// Fast 2D hash + value noise for zero-texture 2.5D drifting clouds (SKY-11).
-float skyHash21( vec2 p ) {
-	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
-	p3 += dot( p3, p3.yzx + 33.33 );
-	return fract( ( p3.x + p3.y ) * p3.z );
+// Fast bit-exact integer 2D hash + value noise for zero-texture 2.5D drifting clouds (SKY-11).
+// Integer hashing avoids floating-point fract() 1-ULP wrap seams under GPU FMA contraction.
+float skyHash21( ivec2 p ) {
+	uvec2 q = uvec2( p ) * uvec2( 1597334673u, 3812015801u );
+	uint h = ( q.x ^ q.y ) * 1597334673u;
+	h ^= h >> 15u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	return float( h >> 8u ) * ( 1.0 / 16777216.0 );
 }
 
 float skyValueNoise( vec2 p ) {
-	vec2 i = floor( p );
-	vec2 f = fract( p );
+	vec2 fl = floor( p );
+	ivec2 i = ivec2( fl );
+	vec2 f = p - fl;
 	vec2 u = f * f * ( 3.0 - 2.0 * f );
 	float a = skyHash21( i );
-	float b = skyHash21( i + vec2( 1.0, 0.0 ) );
-	float c = skyHash21( i + vec2( 0.0, 1.0 ) );
-	float d = skyHash21( i + vec2( 1.0, 1.0 ) );
+	float b = skyHash21( i + ivec2( 1, 0 ) );
+	float c = skyHash21( i + ivec2( 0, 1 ) );
+	float d = skyHash21( i + ivec2( 1, 1 ) );
 	return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y );
 }
 

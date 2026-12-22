@@ -387,3 +387,27 @@ static inline unsigned char ShadowCubeFaceMask(
 
 	return mask;
 }
+
+// Compute linear-capsule culling bounds (origin -> origin2, inflated by cullRadius)
+// that conservatively enclose the rotated orthographic sun cascade volume
+// [-radius, +radius]^2 x [-radius, +radius + depthPad] along sunDir.
+static inline void SunShadowCullBounds(
+	const float centre[3],
+	const float sunDir[3],
+	float radius,
+	float depthPad,
+	float outOrigin[3],
+	float outOrigin2[3],
+	float *outCullRadius )
+{
+	const float pad = ( depthPad > 0.0f ) ? depthPad : 0.0f;
+	outOrigin[0] = centre[0];
+	outOrigin[1] = centre[1];
+	outOrigin[2] = centre[2];
+	outOrigin2[0] = centre[0] + sunDir[0] * pad;
+	outOrigin2[1] = centre[1] + sunDir[1] * pad;
+	outOrigin2[2] = centre[2] + sunDir[2] * pad;
+	// Any point in [-R, R]^2 x [-R, R + pad] lies within R*sqrt(3) of the
+	// segment [centre, centre + sunDir * pad] along every world axis.
+	*outCullRadius = radius * 1.7320508f + 1.0f;
+}

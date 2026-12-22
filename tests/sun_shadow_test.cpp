@@ -550,6 +550,50 @@ void testShadowCubeFaceMask()
 	check( totalBits < 500 * 3, "ShadowCubeFaceMask must meaningfully cull faces" );
 }
 
+// ENG-27: Every point inside the rotated orthographic cascade volume (including
+// tall walls upwind along +sunDir up to depthPad) must pass the linear capsule
+// AABB cull test used by R_LightCullBounds; otherwise casters pop in at cascade seams.
+void testSunShadowCullBounds()
+{
+	static const float azimuths[] = { 0.0f, 38.0f, 90.0f, 145.0f, 225.0f, 315.0f };
+	static const float elevations[] = { 15.0f, 33.0f, 62.0f, 85.0f };
+	const float centre[3] = { 1200.0f, 1900.0f, 200.0f };
+	const float radius = 350.0f;
+	const float pad = 2560.0f;
+
+	for ( unsigned a = 0; a < sizeof( azimuths ) / sizeof( azimuths[0] ); ++a ) {
+		for ( unsigned e = 0; e < sizeof( elevations ) / sizeof( elevations[0] ); ++e ) {
+			float sun[3], forward[3], left[3], up[3];
+			float o1[3], o2[3], cullR = 0.0f;
+			sunFromAngles( azimuths[a], elevations[e], sun );
+			SunShadowBasis( sun, forward, left, up );
+			SunShadowCullBounds( centre, sun, radius, pad, o1, o2, &cullR );
+
+			// Check all 8 corners of the ortho caster volume [-R,R]^2 x [-R, R+pad] along +sun.
+			for ( int sx = -1; sx <= 1; sx += 2 ) {
+				for ( int sy = -1; sy <= 1; sy += 2 ) {
+					for ( int sz = 0; sz <= 1; ++sz ) {
+						const float w = sz ? ( radius + pad ) : -radius;
+						float p[3];
+						for ( int k = 0; k < 3; ++k ) {
+							p[k] = centre[k] + left[k] * ( sx * radius )
+								+ up[k] * ( sy * radius )
+								+ sun[k] * w;
+						}
+						// Mirror R_LightCullBounds linear=qtrue AABB check for a point box [p, p].
+						bool culled = false;
+						for ( int k = 0; k < 3; ++k ) {
+							if ( o1[k] - cullR > p[k] && o2[k] - cullR > p[k] ) culled = true;
+							if ( o1[k] + cullR < p[k] && o2[k] + cullR < p[k] ) culled = true;
+						}
+						check( !culled, "SunShadowCullBounds must not cull caster corner inside ortho volume" );
+					}
+				}
+			}
+		}
+	}
+}
+
 } // namespace
 
 int main( void )
@@ -565,6 +609,7 @@ int main( void )
 	testSplits();
 	testSliceCorners();
 	testShadowCubeFaceMask();
+	testSunShadowCullBounds();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

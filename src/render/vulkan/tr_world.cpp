@@ -262,12 +262,11 @@ static void R_SetupSunCascades( void )
 			tr.viewParms.sunCascadeFar = depth;
 
 		Com_Memset( dl, 0, sizeof( *dl ) );
-		VectorCopy( centre, dl->origin );
-		VectorCopy( centre, dl->origin2 );
-		VectorCopy( centre, dl->transformed );
-		VectorCopy( centre, dl->transformed2 );
-		dl->radius = radius;
-		dl->linear = qfalse;
+		SunShadowCullBounds( centre, tr.sunDirection, radius, pad,
+			dl->origin, dl->origin2, &dl->radius );
+		VectorCopy( dl->origin, dl->transformed );
+		VectorCopy( dl->origin2, dl->transformed2 );
+		dl->linear = qtrue;
 		dl->shadowSlot = -1;
 
 		tr.lightCount++;

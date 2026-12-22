@@ -17,31 +17,43 @@ layout(location = 0) out vec4 out_color;
 // planet shadow, unit-sphere planet surface (gas giant / terrestrial / arid rocky),
 // Rayleigh sunset terminator, Fresnel surface atmosphere, and exterior glowing limb.
 
-float hash31( vec3 p ) {
-	p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
-	p += dot( p, p.yxz + 33.33 );
-	return fract( ( p.x + p.y ) * p.z );
+// Bit-exact 3D integer hashes avoid floating-point fract() 1-ULP wrap seams under GPU FMA.
+uint skyOrbitalMix( uvec3 q ) {
+	q = q * uvec3( 1597334673u, 3812015801u, 2798796415u );
+	uint h = ( q.x ^ q.y ^ q.z ) * 1597334673u;
+	h ^= h >> 15u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	return h;
 }
 
-vec3 hash33( vec3 p ) {
-	p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
-	p += dot( p, p.yxz + 33.33 );
-	return fract( ( p.xxy + p.yxx ) * p.zyx );
+float hash31( ivec3 p ) {
+	uint h = skyOrbitalMix( uvec3( p ) );
+	return float( h >> 8u ) * ( 1.0 / 16777216.0 );
+}
+
+vec3 hash33( ivec3 p ) {
+	uvec3 u = uvec3( p );
+	uint h1 = skyOrbitalMix( u );
+	uint h2 = skyOrbitalMix( u ^ uvec3( 0x9E3779B9u, 0x85EBCA6Bu, 0xC2B2AE35u ) );
+	uint h3 = skyOrbitalMix( u ^ uvec3( 0x27D4EB2Du, 0x165667B1u, 0x94D049BBu ) );
+	return vec3( h1 >> 8u, h2 >> 8u, h3 >> 8u ) * ( 1.0 / 16777216.0 );
 }
 
 float noise3D( vec3 p ) {
-	vec3 i = floor( p );
-	vec3 f = fract( p );
+	vec3 fl = floor( p );
+	ivec3 i = ivec3( fl );
+	vec3 f = p - fl;
 	vec3 u = f * f * ( 3.0 - 2.0 * f );
 
-	float n000 = hash31( i + vec3( 0.0, 0.0, 0.0 ) );
-	float n100 = hash31( i + vec3( 1.0, 0.0, 0.0 ) );
-	float n010 = hash31( i + vec3( 0.0, 1.0, 0.0 ) );
-	float n110 = hash31( i + vec3( 1.0, 1.0, 0.0 ) );
-	float n001 = hash31( i + vec3( 0.0, 0.0, 1.0 ) );
-	float n101 = hash31( i + vec3( 1.0, 0.0, 1.0 ) );
-	float n011 = hash31( i + vec3( 0.0, 1.0, 1.0 ) );
-	float n111 = hash31( i + vec3( 1.0, 1.0, 1.0 ) );
+	float n000 = hash31( i + ivec3( 0, 0, 0 ) );
+	float n100 = hash31( i + ivec3( 1, 0, 0 ) );
+	float n010 = hash31( i + ivec3( 0, 1, 0 ) );
+	float n110 = hash31( i + ivec3( 1, 1, 0 ) );
+	float n001 = hash31( i + ivec3( 0, 0, 1 ) );
+	float n101 = hash31( i + ivec3( 1, 0, 1 ) );
+	float n011 = hash31( i + ivec3( 0, 1, 1 ) );
+	float n111 = hash31( i + ivec3( 1, 1, 1 ) );
 
 	float nx00 = mix( n000, n100, u.x );
 	float nx10 = mix( n010, n110, u.x );
@@ -81,9 +93,9 @@ bool solveRaySphere( vec3 origin, vec3 dir, vec3 center, float radius, out float
 
 vec3 evalStarLayer( vec3 dir, float scale, float threshold ) {
 	vec3 p = dir * scale;
-	vec3 cell = floor( p );
-	vec3 frac = fract( p ) - 0.5;
-	vec3 rnd = hash33( cell );
+	vec3 fl = floor( p );
+	vec3 frac = ( p - fl ) - 0.5;
+	vec3 rnd = hash33( ivec3( fl ) );
 	if ( rnd.x < threshold ) {
 		return vec3( 0.0 );
 	}

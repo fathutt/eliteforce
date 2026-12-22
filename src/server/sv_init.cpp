@@ -264,6 +264,12 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	R_InitShaders();
 	R_ModelInit();*/
 
+	if ( Cvar_VariableIntegerValue( "sv_cheats" ) ||
+		 Cvar_VariableIntegerValue( "r_hotReload" ) ||
+		 Cvar_VariableIntegerValue( "devMode" ) ) {
+		FS_RefreshLooseIndices();
+	}
+
 	re.SVModelInit();
 
 	S_SetMusicLevelName(server);

@@ -124,6 +124,8 @@ void StartOrSyncWatcher() {
 
 	watcher->start();
 	s_watcher = std::move( watcher );
+	// BUG-5: pick up any assets created on disk before r_hotReload was turned on.
+	FS_RefreshLooseIndices();
 	Com_Printf( "HotReload: watching %d director%s (debounce %d ms)\n",
 		added, added == 1 ? "y" : "ies", kHotReloadDebounceMs );
 }

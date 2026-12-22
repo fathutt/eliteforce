@@ -1098,7 +1098,7 @@ void CL_Init( void ) {
 		"multiplier on keyboard turn and look speed while +speed is held" );
 
 	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE_ND,
-		"1 makes the move keys run and +speed walk, 0 is the other way round" );
+		"deprecated legacy cvar; player runs by default and holds +speed (Shift) to sprint" );
 	cl_sensitivity = Cvar_Get ("sensitivity", "5", CVAR_ARCHIVE,
 		"mouse sensitivity, applied to both axes" );
 	cl_mouseAccel = Cvar_Get ("cl_mouseAccel", "0", CVAR_ARCHIVE_ND,

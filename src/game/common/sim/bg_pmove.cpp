@@ -8315,7 +8315,7 @@ static void PM_Footsteps( void )
 		{
 			if ( !( pm->cmd.buttons & BUTTON_WALKING ) )
 			{//running
-				bobmove = 0.4F;	// faster speeds bob faster
+				bobmove = ( ( pm->cmd.buttons & BUTTON_SPRINT ) && pm->cmd.forwardmove > 0 ) ? 0.48F : 0.4F;	// faster speeds bob faster
 				if ( pm->ps->weapon == WP_SABER && pm->ps->SaberActive() )
 				{
 					if ( pm->ps->saberAnimLevel == SS_DUAL )

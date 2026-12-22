@@ -436,6 +436,7 @@ qboolean FS_WriteToTemporaryFile( const void *data, size_t dataLength, char **te
 // Hot-reload filesystem hooks (ENG-14).
 int		FS_GetWatchDirs( char outDirs[][MAX_OSPATH], int maxDirs );
 void	FS_NotifyExternalFile( const char *ospath, const char *qpath );
+void	FS_RefreshLooseIndices( void );
 
 /*
 ==============================================================

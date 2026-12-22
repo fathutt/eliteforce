@@ -491,6 +491,8 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 		return;
 	}
 
+	worldData.dflBakerVersion = lf.bakerVersion;
+
 	// 1. Lightmap pages (+ optional linear deluxe)
 	const bool useHdrFloat16 = ( r_hdr && r_hdr->integer != 0 );
 	const float retailShiftScale = 1.0f;

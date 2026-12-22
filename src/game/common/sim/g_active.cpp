@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/saber_water_rules.h"
 #include "sim/g_local.h"
 #include "sim/g_rpg.h"
+#include "sim/bg_sprint.h"
 #include "sim/bg_local.h"
 #include "sim/bg_thirdperson_orbit.h"
 #include "sim/g_functions.h"
@@ -4723,6 +4724,20 @@ void	ClientAlterSpeed(gentity_t *ent, usercmd_t *userCmd, qboolean	controlledByP
 			&& ( PM_SaberInAttack( entClient->ps.saberMove ) || ( userCmd->buttons & BUTTON_ATTACK ) ) )
 			? qtrue : qfalse;
 		entClient->ps.speed *= G_RpgSpeedScale( ent, swingingSaber );
+
+		const int activeOpticZoom = ( !ent->s.number && cg.zoomMode > 0 && cg.zoomMode < 3 )
+			? cg.zoomMode : 0;
+		const bool canSprint = df3::CanPlayerSprint(
+			( userCmd->buttons & BUTTON_SPRINT ) != 0,
+			userCmd->forwardmove,
+			( entClient->ps.pm_flags & PMF_DUCKED ) != 0,
+			ent->waterlevel,
+			pVeh != nullptr,
+			ent->client->ps.heldClient < ENTITYNUM_WORLD,
+			swingingSaber != qfalse,
+			activeOpticZoom );
+		const float sprintMult = g_sprintScale ? g_sprintScale->value : df3::kDefaultSprintScale;
+		entClient->ps.speed *= df3::SprintSpeedScale( canSprint, sprintMult );
 	}
 	if ( entClient->NPC_class == CLASS_ATST && entClient->ps.legsAnim == BOTH_RUN1START )
 	{//HACK: when starting to move as atst, ramp up speed

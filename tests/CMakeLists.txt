@@ -1151,6 +1151,11 @@ df3_add_cxx_test(dffx_profile_test     ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_registry.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(sprint_test           ASAN CXX_STD 20
+	SOURCES
+		sprint_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

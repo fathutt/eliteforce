@@ -16,6 +16,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tr_dfo_pose_batch.h"
 #include "tr_dfo_vbo_pack.h"
 
+#include "asset/dfm.h"
 #include "asset/dfo.h"
 #include "asset/dfo_anim.h"
 #include "asset/dfo_df3.h"
@@ -303,6 +304,8 @@ struct dfoRenderModel_t
 	std::shared_ptr<const dfo_anim::Clip> embeddedClip;
 	std::vector<dfo_anim::Mat3x4> restSkinMatrices;
 	std::string skeletonPath; // canonical "models/players/_humanoid/_humanoid" for G2API_GetGLAName
+	std::string resolvedVfsPath; // lowercase VFS path actually loaded (e.g. "model/players/kyle/model.dfo")
+	std::string registeredKey;   // lowercase registration key passed to RE_RegisterModel
 	vec3_t bounds[2] = { { -16, -16, -16 }, { 16, 16, 16 } };
 	bool isSkeletonOnly = false;
 
@@ -1760,6 +1763,8 @@ qhandle_t RE_RegisterModel(const char* name)
 	auto rm = std::make_unique<dfoRenderModel_t>();
 	rm->model = dfoModel;
 	rm->skeletonPath = MakeGlaDisplayPath(*dfoModel);
+	rm->resolvedVfsPath = NormalizePathLower(resolved.c_str());
+	rm->registeredKey = key;
 	ResolveModelShaders(rm.get());
 	EnsureDfoGpuBuffers(rm.get());
 
@@ -1781,33 +1786,93 @@ qhandle_t RE_RegisterServerModel(const char* name)
 	return RE_RegisterModel(name);
 }
 
+static void RebindInstancesForModel(const dfoRenderModel_t* rm)
+{
+	if (!rm || !rm->model)
+		return;
+	for (auto& up : gInstances)
+	{
+		DfoG2Instance* inst = up.get();
+		if (!inst || inst->renderModel != rm)
+			continue;
+
+		std::string prevVariantName;
+		if (inst->rt.model && inst->rt.activeVariant >= 0 &&
+			(size_t)inst->rt.activeVariant < inst->rt.model->ext.variants.variants.size())
+		{
+			prevVariantName = inst->rt.model->ext.variants.variants[(size_t)inst->rt.activeVariant].name;
+		}
+
+		const float savedRateK = inst->rt.blender.rateK;
+		inst->rt.Init(rm->model);
+		inst->rt.blender.rateK = savedRateK;
+
+		if (!prevVariantName.empty())
+		{
+			const int newVar = rm->model->FindVariant(prevVariantName.c_str());
+			if (newVar >= 0)
+				inst->rt.activeVariant = newVar;
+		}
+
+		for (BoltSlot& bolt : inst->bolts)
+		{
+			if (!bolt.active || bolt.name.empty())
+				continue;
+			bolt.pointIndex = rm->model->FindPoint(bolt.name.c_str());
+			bolt.boneIndex = (bolt.pointIndex < 0)
+				? ResolveBoneIndex(rm->model->skeleton, bolt.name.c_str())
+				: -1;
+		}
+		inst->lastEvalTimeUs = -1;
+	}
+}
+
 qboolean RE_ReloadModelByPath(const char* vfsPath)
 {
 	if (!vfsPath || !vfsPath[0] || !tr.inited)
 		return qfalse;
 
-	const std::string targetStem = ToDataModelStem(StripExtension(NormalizePathLower(vfsPath)));
+	const std::string normVfsPath = NormalizePathLower(vfsPath);
+	const std::string targetStem = ToDataModelStem(StripExtension(normVfsPath));
 	if (targetStem.empty())
 		return qfalse;
 
-	std::vector<qhandle_t> handles;
-	for (const auto& kv : gModelHandleByKey)
-	{
-		const qhandle_t h = kv.second;
-		if (h <= 0 || h >= tr.numModels || !tr.models[h] || tr.models[h]->type != MOD_DFO)
-			continue;
-		const auto* rm = static_cast<const dfoRenderModel_t*>(tr.models[h]->data.dfo);
+	auto matchesRenderModel = [&](const dfoRenderModel_t* rm) -> bool {
 		if (!rm || rm->isSkeletonOnly || !rm->model)
+			return false;
+		if (!rm->resolvedVfsPath.empty() && rm->resolvedVfsPath == normVfsPath)
+			return true;
+		if (!rm->resolvedVfsPath.empty() &&
+			ToDataModelStem(StripExtension(rm->resolvedVfsPath)) == targetStem)
+			return true;
+		if (!rm->registeredKey.empty() &&
+			ToDataModelStem(StripExtension(rm->registeredKey)) == targetStem)
+			return true;
+		return false;
+	};
+
+	std::vector<dfoRenderModel_t*> matchedModels;
+	for (auto& up : gDfoModels)
+	{
+		if (matchesRenderModel(up.get()))
+			matchedModels.push_back(up.get());
+	}
+
+	std::vector<qhandle_t> handles;
+	for (int h = 1; h < tr.numModels; ++h)
+	{
+		if (!tr.models[h] || tr.models[h]->type != MOD_DFO)
 			continue;
-		const std::string keyStem = ToDataModelStem(StripExtension(kv.first));
-		if (keyStem == targetStem)
+		auto* rm = static_cast<dfoRenderModel_t*>(tr.models[h]->data.dfo);
+		if (matchesRenderModel(rm))
 		{
-			if (std::find(handles.begin(), handles.end(), h) == handles.end())
-				handles.push_back(h);
+			handles.push_back(h);
+			if (std::find(matchedModels.begin(), matchedModels.end(), rm) == matchedModels.end())
+				matchedModels.push_back(rm);
 		}
 	}
 
-	if (handles.empty())
+	if (matchedModels.empty())
 		return qfalse;
 
 	std::vector<uint8_t> bytes;
@@ -1835,21 +1900,46 @@ qboolean RE_ReloadModelByPath(const char* vfsPath)
 		WeldDfoModelNormals(*dfoModel, angleDeg);
 	}
 
-	int reloaded = 0;
-	for (qhandle_t h : handles)
+	// BUG-5: clear negative image cache and refresh any previously-registered shaders
+	// whose .dfm was just created/updated alongside the .dfo.
+	R_ForgetMissingImages();
+	for (const std::string& matName : dfoModel->dfo.materials)
 	{
-		auto* rm = static_cast<dfoRenderModel_t*>(tr.models[h]->data.dfo);
+		if (matName.empty())
+			continue;
+		const std::string dfmPath = df3::dfm::MaterialPath(matName);
+		if (!dfmPath.empty() && FS_FileExists(dfmPath.c_str()))
+			RE_ReloadMaterialByPath(dfmPath.c_str());
+	}
+
+	int reloaded = 0;
+	for (dfoRenderModel_t* rm : matchedModels)
+	{
 		if (!rm)
 			continue;
 		rm->model = dfoModel;
 		rm->skeletonPath = MakeGlaDisplayPath(*dfoModel);
+		rm->resolvedVfsPath = normVfsPath;
 		ResolveModelShaders(rm);
 		InvalidateDfoGpuBuffers(rm);
 		EnsureDfoGpuBuffers(rm);
 		InitDfoClipRestPoseAndBounds(rm, vfsPath);
-		tr.models[h]->dataSize = static_cast<int>(bytes.size());
-		tr.models[h]->numLods = static_cast<int>(dfoModel->dfo.geosets.size());
+		RebindInstancesForModel(rm);
 		++reloaded;
+	}
+
+	for (qhandle_t h : handles)
+	{
+		if (h > 0 && h < tr.numModels && tr.models[h])
+		{
+			tr.models[h]->dataSize = static_cast<int>(bytes.size());
+			tr.models[h]->numLods = static_cast<int>(dfoModel->dfo.geosets.size());
+		}
+	}
+
+	if (reloaded > 0 && vk.device != VK_NULL_HANDLE)
+	{
+		vk_flush_staging_buffer(qfalse);
 	}
 
 	CL_RefPrintf(PRINT_ALL, "HotReload: reloaded model '%s' (%d slot%s)\n",

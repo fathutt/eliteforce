@@ -161,6 +161,7 @@ static void ValidateInUseBits(void)
 gentity_t		*player;
 
 cvar_t	*g_speed;
+cvar_t	*g_sprintScale;
 cvar_t	*g_gravity;
 
 cvar_t	*g_spskill;
@@ -674,6 +675,8 @@ void G_InitCvars( void ) {
 	// change anytime vars
 	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT , 
 		"how fast the player runs, in units a second" );
+	g_sprintScale = gi.cvar( "g_sprintScale", "1.35", CVAR_ARCHIVE,
+		"speed multiplier while holding +speed (Shift) to sprint" );
 	g_gravity = gi.cvar( "g_gravity", "800", CVAR_SAVEGAME|CVAR_ROM ,
 		"world gravity in units per second squared" );
 	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
