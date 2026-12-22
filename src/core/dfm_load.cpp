@@ -1280,6 +1280,55 @@ void ParseMaterialNode(const dfscript::Node& mat, MaterialDef& out, std::vector<
 			}
 			continue;
 		}
+		if (kw == "macro_variation")
+		{
+			float strength = 0.0f;
+			float scaleM = out.macroVariation.scaleMeters;
+			bool ok = false;
+			if (k.items.size() == 1)
+			{
+				const dfscript::Item& it = k.items[0];
+				if (it.bVector)
+				{
+					if (it.vec.size() == 2 && ParseFloatStr(it.vec[0], strength) && ParseFloatStr(it.vec[1], scaleM))
+					{
+						ok = true;
+					}
+					else if (it.vec.size() == 1 && ParseFloatStr(it.vec[0], strength))
+					{
+						ok = true;
+					}
+				}
+				else
+				{
+					const auto w = SplitWords(it.text);
+					if (w.size() == 1 && ParseFloatStr(w[0], strength))
+					{
+						ok = true;
+					}
+					else if (w.size() == 2 && ParseFloatStr(w[0], strength) && ParseFloatStr(w[1], scaleM))
+					{
+						ok = true;
+					}
+				}
+			}
+			else if (k.items.size() == 2 && !k.items[0].bVector && !k.items[1].bVector &&
+				ParseFloatStr(k.items[0].text, strength) && ParseFloatStr(k.items[1].text, scaleM))
+			{
+				ok = true;
+			}
+			if (ok)
+			{
+				out.hasMacroVariation = true;
+				out.macroVariation.strength = std::clamp(strength, 0.0f, 1.0f);
+				out.macroVariation.scaleMeters = std::clamp(scaleM, 1.0f, 256.0f);
+			}
+			else
+			{
+				warnings.push_back("DF3: " + k.Where() + ", invalid macro_variation arguments");
+			}
+			continue;
+		}
 
 		// Unknown top-level directive: forward-compatible skip with warning (FMT-MIDDLE).
 		warnings.push_back("DF3: " + k.Where() + ", '" + k.name + "' is not a word this engine knows; passed over");

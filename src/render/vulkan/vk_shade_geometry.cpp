@@ -3842,6 +3842,18 @@ void RB_StageIteratorGeneric( void )
 			Com_Memset( uniform_global.sssParams, 0, sizeof( uniform_global.sssParams ) );
 		}
 
+		// P3-1 (ENG-28): world-space architectural macro variation anti-tiling (0 = disabled).
+		if ( tess.shader->hasMacroVariation && tess.shader->macroVariation.strength > 0.0f ) {
+			const float scaleM = MAX( tess.shader->macroVariation.scaleMeters, 1.0f );
+			const float periodUnits = scaleM * 39.3701f;
+			uniform_global.macroVariation[0] = Com_Clamp( 0.0f, 1.0f, tess.shader->macroVariation.strength );
+			uniform_global.macroVariation[1] = 1.0f / periodUnits;
+			uniform_global.macroVariation[2] = 1.0f / ( periodUnits * 0.375f );
+			uniform_global.macroVariation[3] = 0.0f;
+		} else {
+			Com_Memset( uniform_global.macroVariation, 0, sizeof( uniform_global.macroVariation ) );
+		}
+
 		// Liquid parameters (VOL-05 + VOL-23). Driven by material LiquidParams
 		// (preset by kind + direct .dfm overrides); graphics cvars r_liquidSsr and
 		// r_liquidSkyReflect control quality, while 0 on r_liquidWaveSpeed /

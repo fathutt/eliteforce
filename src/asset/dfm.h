@@ -86,6 +86,13 @@ struct SssParams
 
 SssParams DefaultSssParams();
 
+// World-space macro variation anti-tiling parameters (P3-1 / ENG-28).
+struct MacroVariationParams
+{
+	float strength = 0.0f;     // [0..1], 0 disables macro variation
+	float scaleMeters = 14.0f; // primary world period in meters
+};
+
 // Default lighting context when a simple PBR/DF1/DF2 .dfm omits explicit
 // stage blocks and relies on the renderer's standard lighting pass.
 enum class DefaultLighting : uint8_t
@@ -333,6 +340,9 @@ struct MaterialDef
 
 	bool hasSss = false;
 	SssParams sss;
+
+	bool hasMacroVariation = false;
+	MacroVariationParams macroVariation;
 
 	// Simple single-stage shorthand PBR fields (used when stages is empty).
 	bool hasTopLevelVisual = false;

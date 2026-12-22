@@ -2022,6 +2022,10 @@ static qboolean ApplyMaterialDef( const df3::dfm::MaterialDef &def, df3::dfm::De
 		shader.sssParams = def.sss;
 		shader.hasSssParams = qtrue;
 	}
+	if ( def.hasMacroVariation ) {
+		shader.macroVariation = def.macroVariation;
+		shader.hasMacroVariation = qtrue;
+	}
 
 	int s = 0;
 	auto pushStage = [&]( const df3::dfm::StageDef &sd ) -> qboolean {

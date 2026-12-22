@@ -485,6 +485,10 @@ STRUCT (
 		// Per-pixel subsurface scattering (PBR-12): rgb linear scatter tint,
 		// w strength (0 disables SSS with zero effect on opaque dielectric/metal).
 		VEC4				( sssParams )
+		// World-space macro variation anti-tiling (P3-1 / ENG-28):
+		// x strength [0..1] (0 = off), y primary inv-period (1/units),
+		// z secondary inv-period (1/units), w reserved.
+		VEC4				( macroVariation )
 		// Procedural sky dome overlays in skycube.frag (SKY-11 + PBR-51):
 		// skySunDir:      xyz unit vector toward sun, w disc angular radius (0 = off).
 		// skySunColor:    rgb linear HDR sun tint, w corona/aureole strength.

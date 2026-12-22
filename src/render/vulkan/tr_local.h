@@ -868,6 +868,8 @@ typedef struct shader_s {
 	qboolean		hasGlassParams;
 	df3::dfm::SssParams sssParams;
 	qboolean		hasSssParams;
+	df3::dfm::MacroVariationParams macroVariation;
+	qboolean		hasMacroVariation;
 
 	// df3DistanceField: this material's image is a field, not a picture, and
 	// the first stage is drawn with the shader that resolves one.

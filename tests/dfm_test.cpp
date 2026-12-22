@@ -334,6 +334,42 @@ void TestTypedSssDirectFromDfm()
 	EXPECT(def.topLevelPbr.physicalMap == "texture/char/kyle_face_orm");
 }
 
+void TestMacroVariationDirectFromDfm()
+{
+	const char* srcScalar =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  albedo: texture/yavin/stone\n"
+		"  orm: texture/yavin/stone_orm\n"
+		"  macro_variation: 0.65\n"
+		"}\n";
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
+	std::string err;
+	EXPECT(df3::dfm::Parse(srcScalar, "texture/yavin/stone.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.hasMacroVariation);
+	EXPECT(Near(def.macroVariation.strength, 0.65f));
+	EXPECT(Near(def.macroVariation.scaleMeters, 14.0f));
+
+	const char* srcTuple =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  albedo: texture/imperial/panel\n"
+		"  orm: texture/imperial/panel_orm\n"
+		"  macro_variation: (0.8, 16.0)\n"
+		"}\n";
+	df3::dfm::MaterialDef def2;
+	warnings.clear();
+	EXPECT(df3::dfm::Parse(srcTuple, "texture/imperial/panel.dfm", def2, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def2.hasMacroVariation);
+	EXPECT(Near(def2.macroVariation.strength, 0.8f));
+	EXPECT(Near(def2.macroVariation.scaleMeters, 16.0f));
+}
+
 void TestIncludeAndExtendBase()
 {
 	std::unordered_map<std::string, std::string> vfs;
@@ -418,6 +454,7 @@ int main()
 	TestTypedLiquidParamsDirectFromDfm();
 	TestTypedGlassDirectFromDfm();
 	TestTypedSssDirectFromDfm();
+	TestMacroVariationDirectFromDfm();
 	TestIncludeAndExtendBase();
 
 	if (g_failures != 0)

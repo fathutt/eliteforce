@@ -183,6 +183,43 @@
 		return D * F * V * energyComp;
 	}
 
+	// P3-1 (ENG-28): bit-exact 32-bit integer 3D value noise for world-space
+	// architectural macro variation (zero extra texture bindings, FMA-seam-free).
+	float MacroHash31( ivec3 p )
+	{
+		uvec3 q = uvec3( p ) * uvec3( 1597334673u, 3812015801u, 2798796415u );
+		uint h = ( q.x ^ q.y ^ q.z ) * 1597334673u;
+		h ^= h >> 15u;
+		h *= 2246822519u;
+		h ^= h >> 13u;
+		return float( h >> 8u ) * ( 1.0 / 16777216.0 );
+	}
+
+	float MacroValueNoise3D( vec3 p )
+	{
+		vec3 fl = floor( p );
+		ivec3 i = ivec3( fl );
+		vec3 f = p - fl;
+		vec3 u = f * f * ( 3.0 - 2.0 * f );
+
+		float n000 = MacroHash31( i + ivec3( 0, 0, 0 ) );
+		float n100 = MacroHash31( i + ivec3( 1, 0, 0 ) );
+		float n010 = MacroHash31( i + ivec3( 0, 1, 0 ) );
+		float n110 = MacroHash31( i + ivec3( 1, 1, 0 ) );
+		float n001 = MacroHash31( i + ivec3( 0, 0, 1 ) );
+		float n101 = MacroHash31( i + ivec3( 1, 0, 1 ) );
+		float n011 = MacroHash31( i + ivec3( 0, 1, 1 ) );
+		float n111 = MacroHash31( i + ivec3( 1, 1, 1 ) );
+
+		float nx00 = mix( n000, n100, u.x );
+		float nx10 = mix( n010, n110, u.x );
+		float nx01 = mix( n001, n101, u.x );
+		float nx11 = mix( n011, n111, u.x );
+		float nxy0 = mix( nx00, nx10, u.y );
+		float nxy1 = mix( nx01, nx11, u.y );
+		return mix( nxy0, nxy1, u.z );
+	}
+
 	// Specular + multiscatter IBL (Fdez-Aguera 2019, PBR-08) and diffuse
 	// irradiance sampling (IBL-01). When irradiance is non-zero and requested
 	// (dynamic USE_LIGHT_VECTOR entities), modulates directional irradiance by
@@ -201,7 +238,10 @@
 		vec3 prefilteredColor = textureLod( env_texture, R, roughness * 6.0 ).rgb;
 		vec3 irradianceColor  = texture( irradiance_texture, N_cube ).rgb;
 
-		vec3  FssEss = specular * dfg.x + dfg.y;
+		// P3-2 (ENG-28): attenuate grazing IBL Fresnel for ultra-matte porous dielectrics
+		// (F0 < 0.02, matching F_Schlick above; f90 == 1.0 for all F0 >= 0.02 materials).
+		float f90    = clamp( 50.0 * specular.g, 0.0, 1.0 );
+		vec3  FssEss = specular * dfg.x + f90 * dfg.y;
 		float Ess    = dfg.x + dfg.y;
 		float Ems    = max( 1.0 - Ess, 0.0 );
 		vec3  Favg   = specular + ( vec3(1.0) - specular ) / 21.0;
