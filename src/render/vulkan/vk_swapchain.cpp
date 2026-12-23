@@ -62,6 +62,17 @@ void vk_restart_swapchain( const char *funcname )
 
     vk_create_sync_primitives();
     vk_create_swapchain( vk.physical_device, vk.device, vk.surface, vk.present_format, &vk.swapchain );
+
+    // Keep all window-derived dimensions (virtualWidth, captureWidth/Height,
+    // renderScale/upscale/supersample, blit rects, screenMap, 2D ratio) strictly
+    // in sync with the actual swapchain extent before recreating attachments and
+    // post-process pipelines (e.g. after async fullscreen toggle or OUT_OF_DATE).
+    vk_set_render_size();
+    vk_set_blit();
+    vk.screenMapWidth = MAX( 4, (int)( (float)glConfig.vidWidth / 16.0f ) );
+    vk.screenMapHeight = MAX( 4, (int)( (float)glConfig.vidHeight / 16.0f ) );
+    R_Set2DRatio();
+
     vk_create_attachments();
 #ifdef VK_CUBEMAP
     vk_create_cubemap_prefilter();
@@ -146,8 +157,10 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 
     image_extent = surface_caps.currentExtent;
     if ( image_extent.width == 0xffffffff && image_extent.height == 0xffffffff ) {
-        image_extent.width = MIN( surface_caps.maxImageExtent.width, MAX( surface_caps.minImageExtent.width, (uint32_t)glConfig.vidWidth ) );
-        image_extent.height = MIN( surface_caps.maxImageExtent.height, MAX( surface_caps.minImageExtent.height, (uint32_t)glConfig.vidHeight ) );
+        const uint32_t wantW = (uint32_t)MAX( 1, gls.windowWidth > 0 ? gls.windowWidth : glConfig.vidWidth );
+        const uint32_t wantH = (uint32_t)MAX( 1, gls.windowHeight > 0 ? gls.windowHeight : glConfig.vidHeight );
+        image_extent.width = MIN( surface_caps.maxImageExtent.width, MAX( surface_caps.minImageExtent.width, wantW ) );
+        image_extent.height = MIN( surface_caps.maxImageExtent.height, MAX( surface_caps.minImageExtent.height, wantH ) );
     }
 
     // Clamp strictly within [minImageExtent, maxImageExtent] per Vulkan spec.
@@ -164,11 +177,10 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
     if ( surface_caps.maxImageExtent.height > 0 ) {
         image_extent.height = MIN( surface_caps.maxImageExtent.height, MAX( surface_caps.minImageExtent.height, image_extent.height ) );
     }
-    // Sync gls and glConfig with the actual swapchain extent after resize / OUT_OF_DATE.
-    gls.windowWidth = image_extent.width;
-    gls.windowHeight = image_extent.height;
-    glConfig.vidWidth = (int)image_extent.width;
-    glConfig.vidHeight = (int)image_extent.height;
+    // Sync gls window extent with the actual swapchain extent; callers recompute
+    // glConfig.vidWidth/vidHeight/virtualWidth/captureWidth via vk_set_render_size().
+    gls.windowWidth = (int)image_extent.width;
+    gls.windowHeight = (int)image_extent.height;
 
     vk.clearAttachment = qtrue;
 

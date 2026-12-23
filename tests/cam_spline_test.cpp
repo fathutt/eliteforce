@@ -226,6 +226,33 @@ void TestLetterboxViewport()
 	// Native 16:9 (1920x1080) keeps full width and uses top/bottom bars
 	const auto hd = df3_cam::ComputeLetterboxViewport(1920, 1080, 1.0f);
 	CHECK(!hd.sideBars && hd.width == 1920 && hd.x == 0, "1920x1080 keeps full width");
+
+	// Super-ultrawide 32:9 (5120x1440) narrows refdef to 2560x1440 @ x=1280
+	const auto suw = df3_cam::ComputeLetterboxViewport(5120, 1440, 1.0f);
+	CHECK(suw.sideBars && suw.width == 2560 && suw.height == 1440 && suw.x == 1280 && suw.y == 0,
+	      "5120x1440 narrows refdef strictly to 16:9 (2560x1440 @ x=1280)");
+
+	// Virtual-space margin rects for 5120x1440 (virtualWidth=1706.6667, height=480)
+	const float vW = 480.0f * (5120.0f / 1440.0f);
+	const auto margins = df3_cam::ComputeViewportMarginRects(5120, 1440, suw.x, suw.y, suw.width, suw.height, vW, 480.0f);
+	CHECK(margins.size() == 2, "32:9 pillarbox yields exactly 2 side margin rects");
+	if (margins.size() == 2)
+	{
+		const float expectedBar = vW * 0.25f;
+		CHECK(Near(margins[0].x, 0.0f, 1e-3f) && Near(margins[0].width, expectedBar, 1e-2f) && Near(margins[0].height, 480.0f, 1e-3f),
+		      "Left margin covers [0, 25%] in virtual screen space without entering 3D viewport");
+		CHECK(Near(margins[1].x, vW * 0.75f, 1e-2f) && Near(margins[1].width, expectedBar, 1e-2f) && Near(margins[1].height, 480.0f, 1e-3f),
+		      "Right margin covers [75%, 100%] in virtual screen space without entering 3D viewport");
+	}
+
+	// uiScale=1.5 scales virtual screen space proportionally
+	const auto marginsScaled = df3_cam::ComputeViewportMarginRects(5120, 1440, suw.x, suw.y, suw.width, suw.height, vW / 1.5f, 480.0f / 1.5f);
+	CHECK(marginsScaled.size() == 2 && Near(marginsScaled[0].width, (vW / 1.5f) * 0.25f, 1e-2f) && Near(marginsScaled[1].x, (vW / 1.5f) * 0.75f, 1e-2f),
+	      "Margins scale cleanly with r_uiScale");
+
+	// Fullscreen refdef (no narrowing) emits zero margin rects
+	const auto none = df3_cam::ComputeViewportMarginRects(5120, 1440, 0, 0, 5120, 1440, vW, 480.0f);
+	CHECK(none.empty(), "Full-viewport refdef emits zero margin rects");
 }
 
 void TestSubtitles()

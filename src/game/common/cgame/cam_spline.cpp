@@ -550,6 +550,46 @@ ViewportRect ComputeLetterboxViewport( int vidWidth, int vidHeight, float progre
 	return r;
 }
 
+std::vector<ViewportMarginRect> ComputeViewportMarginRects(
+	int vidWidth, int vidHeight,
+	int refX, int refY, int refWidth, int refHeight,
+	float screenWidth, float screenHeight )
+{
+	std::vector<ViewportMarginRect> out;
+	if ( vidWidth <= 0 || vidHeight <= 0 || screenWidth <= 0.0f || screenHeight <= 0.0f )
+		return out;
+
+	const int leftPx = std::clamp( refX, 0, vidWidth );
+	const int topPx = std::clamp( refY, 0, vidHeight );
+	const int rightPx = std::clamp( refX + std::max( 0, refWidth ), leftPx, vidWidth );
+	const int bottomPx = std::clamp( refY + std::max( 0, refHeight ), topPx, vidHeight );
+
+	if ( leftPx == 0 && topPx == 0 && rightPx == vidWidth && bottomPx == vidHeight )
+		return out;
+
+	const float sx = screenWidth / static_cast<float>( vidWidth );
+	const float sy = screenHeight / static_cast<float>( vidHeight );
+
+	const float vLeft = static_cast<float>( leftPx ) * sx;
+	const float vTop = static_cast<float>( topPx ) * sy;
+	const float vRight = static_cast<float>( rightPx ) * sx;
+	const float vBottom = static_cast<float>( bottomPx ) * sy;
+	const float vMidH = vBottom - vTop;
+
+	if ( vTop > 0.0f )
+		out.push_back( ViewportMarginRect{ 0.0f, 0.0f, screenWidth, vTop } );
+	if ( vBottom < screenHeight )
+		out.push_back( ViewportMarginRect{ 0.0f, vBottom, screenWidth, screenHeight - vBottom } );
+	if ( vMidH > 0.0f )
+	{
+		if ( vLeft > 0.0f )
+			out.push_back( ViewportMarginRect{ 0.0f, vTop, vLeft, vMidH } );
+		if ( vRight < screenWidth )
+			out.push_back( ViewportMarginRect{ vRight, vTop, screenWidth - vRight, vMidH } );
+	}
+	return out;
+}
+
 FormattedSubtitle FormatSubtitle( const char* rawText, const char* audioPath, int maxLineChars )
 {
 	FormattedSubtitle res{};

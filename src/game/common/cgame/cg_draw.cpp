@@ -1694,6 +1694,9 @@ static void CG_Draw2D( void )
 
 	if ( cg_draw2D.integer == 0 )
 	{
+		// Keep ultrawide CIN-02 pillarbox margins pure black after post-process
+		// (prevents bloom halo bleed into unwritten side strips when HUD is hidden).
+		CG_TileClear();
 		return;
 	}
 

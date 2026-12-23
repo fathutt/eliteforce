@@ -1210,7 +1210,16 @@ void vk_initialize( void )
 	vk.renderPassIndex = RENDER_PASS_MAIN; // default render pass
 	vk.initSwapchainLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
+	const int preSwapW = gls.windowWidth;
+	const int preSwapH = gls.windowHeight;
 	vk_create_swapchain( vk.physical_device, vk.device, vk.surface, vk.present_format, &vk.swapchain );
+	if ( gls.windowWidth != preSwapW || gls.windowHeight != preSwapH ) {
+		vk_set_render_size();
+		vk_set_blit();
+		vk.screenMapWidth = MAX( 4, (int)( (float)glConfig.vidWidth / 16.0f ) );
+		vk.screenMapHeight = MAX( 4, (int)( (float)glConfig.vidHeight / 16.0f ) );
+		R_Set2DRatio();
+	}
 	//vk_texture_mode( r_textureMode->string, qtrue );
 	vk_render_splash();
 	vk_create_attachments();

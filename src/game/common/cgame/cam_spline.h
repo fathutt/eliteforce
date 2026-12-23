@@ -109,6 +109,23 @@ struct ViewportRect
 ViewportRect ComputeLetterboxViewport( int vidWidth, int vidHeight, float progress,
                                        float targetAspect = 16.0f / 9.0f );
 
+// Virtual-space (SPACE2D_SCREEN) clear rectangle outside a narrowed 3D refdef.
+struct ViewportMarginRect
+{
+	float x = 0.0f;
+	float y = 0.0f;
+	float width = 0.0f;
+	float height = 0.0f;
+};
+
+// Map pixel-space refdef margins inside (vidWidth x vidHeight) into SPACE2D_SCREEN
+// virtual coordinates (screenWidth x screenHeight). Returns at most 4 non-overlapping
+// rectangles (top, bottom, left, right) strictly outside the 3D viewport.
+std::vector<ViewportMarginRect> ComputeViewportMarginRects(
+	int vidWidth, int vidHeight,
+	int refX, int refY, int refWidth, int refHeight,
+	float screenWidth, float screenHeight );
+
 // Subtitle formatting with speaker extraction and word wrapping (UI-08).
 struct FormattedSubtitle
 {

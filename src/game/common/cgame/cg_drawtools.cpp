@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // game modules and a bare name asks for a copy that sits beside it. CI-27.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
+#include "cgame/cam_spline.h"
 
 /*
 ================
@@ -100,60 +101,35 @@ void CG_DrawRotatePic( float x, float y, float width, float height,float angle, 
 }
 
 /*
-=============
-CG_TileClearBox
-
-This repeats a 64*64 tile graphic to fill the screen around a sized down
-refresh window.
-=============
-*/
-static void CG_TileClearBox( int x, int y, int w, int h, qhandle_t hShader ) {
-	float	s1, t1, s2, t2;
-
-	s1 = x/64.0;
-	t1 = y/64.0;
-	s2 = (x+w)/64.0;
-	t2 = (y+h)/64.0;
-	cgi_R_DrawStretchPic( x, y, w, h, s1, t1, s2, t2, hShader );
-}
-
-
-
-/*
 ==============
 CG_TileClear
 
-Clear around a sized down screen
+Clear margins outside a narrowed 3D viewport (e.g. CIN-02 16:9 cinematic pillarbox
+on ultrawide displays) to solid black in SPACE2D_SCREEN virtual coordinates.
 ==============
 */
 void CG_TileClear( void ) {
-	int		top, bottom, left, right;
-	int		w, h;
-
-	w = cgs.glconfig.vidWidth;
-	h = cgs.glconfig.vidHeight;
+	const int w = cgs.glconfig.vidWidth;
+	const int h = cgs.glconfig.vidHeight;
 
 	if ( cg.refdef.x == 0 && cg.refdef.y == 0 &&
 		cg.refdef.width == w && cg.refdef.height == h ) {
 		return;		// full screen rendering
 	}
 
-	top = cg.refdef.y;
-	bottom = top + cg.refdef.height-1;
-	left = cg.refdef.x;
-	right = left + cg.refdef.width-1;
+	const auto margins = df3_cam::ComputeViewportMarginRects(
+		w, h,
+		cg.refdef.x, cg.refdef.y, cg.refdef.width, cg.refdef.height,
+		CG_ScreenWidth(), CG_ScreenHeight() );
+	if ( margins.empty() ) {
+		return;
+	}
 
-	// clear above view screen
-	CG_TileClearBox( 0, 0, w, top, cgs.media.backTileShader );
-
-	// clear below view screen
-	CG_TileClearBox( 0, bottom, w, h - bottom, cgs.media.backTileShader );
-
-	// clear left of view screen
-	CG_TileClearBox( 0, top, left, bottom - top + 1, cgs.media.backTileShader );
-
-	// clear right of view screen
-	CG_TileClearBox( right, top, w - right, bottom - top + 1, cgs.media.backTileShader );
+	CG_HudSpace();
+	for ( const df3_cam::ViewportMarginRect& r : margins ) {
+		CG_FillRect( r.x, r.y, r.width, r.height, colorBlack );
+	}
+	CG_FrameSpace();
 }
 
 

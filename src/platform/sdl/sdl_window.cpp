@@ -221,6 +221,7 @@ qboolean WIN_Resize( glconfig_t *glConfig )
 	Com_Printf( "resizing the window to %d %d\n", width, height );
 
 	SDL_SetWindowSize( screen, width, height );
+	SDL_SyncWindow( screen );
 
 	int pxWidth = width;
 	int pxHeight = height;
@@ -289,6 +290,8 @@ qboolean WIN_SetFullscreen( glconfig_t *glConfig, qboolean fullscreen )
 			SDL_SetWindowSize( screen, targetW, targetH );
 		}
 	}
+
+	SDL_SyncWindow( screen );
 
 	int actualW = 0;
 	int actualH = 0;
