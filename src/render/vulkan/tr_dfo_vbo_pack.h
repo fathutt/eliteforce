@@ -47,6 +47,31 @@ static_assert(offsetof(DfoGpuSkinnedVert, tangent) == 32, "tangent offset");
 static_assert(offsetof(DfoGpuSkinnedVert, uv) == 48, "uv offset");
 static_assert(offsetof(DfoGpuSkinnedVert, bones) == 56, "bones offset");
 static_assert(offsetof(DfoGpuSkinnedVert, weights) == 60, "weights offset");
+static_assert(offsetof(DfoGpuStaticVert, pos) == 0, "static pos offset");
+static_assert(offsetof(DfoGpuStaticVert, normal) == 16, "static normal offset");
+static_assert(offsetof(DfoGpuStaticVert, tangent) == 32, "static tangent offset");
+static_assert(offsetof(DfoGpuStaticVert, uv) == 48, "static uv offset");
+
+// Populates Vulkan per-binding vertex buffer offsets (locations 0..11) for a
+// packed DFO GPU VBO.
+inline void DfoFillVboAttributeOffsets(bool isSkinned, uint32_t offsets[12]) noexcept
+{
+	std::memset(offsets, 0, sizeof(uint32_t) * 12);
+	offsets[0] = (uint32_t)offsetof(DfoGpuSkinnedVert, pos);
+	offsets[2] = (uint32_t)offsetof(DfoGpuSkinnedVert, uv);
+	// ENG-30: multi-stage character skins (e.g. jedi_tf/face.dfm stage0+stage1)
+	// sample location 3 (in_tex_coord1) / location 4 (in_tex_coord2); leaving them
+	// at 0 bound pos.xy instead of UV and projected vertical streaks across faces.
+	offsets[3] = (uint32_t)offsetof(DfoGpuSkinnedVert, uv);
+	offsets[4] = (uint32_t)offsetof(DfoGpuSkinnedVert, uv);
+	offsets[5] = (uint32_t)offsetof(DfoGpuSkinnedVert, normal);
+	offsets[8] = (uint32_t)offsetof(DfoGpuSkinnedVert, tangent);
+	if (isSkinned)
+	{
+		offsets[10] = (uint32_t)offsetof(DfoGpuSkinnedVert, bones);
+		offsets[11] = (uint32_t)offsetof(DfoGpuSkinnedVert, weights);
+	}
+}
 
 struct DfoGpuSurfaceRange
 {

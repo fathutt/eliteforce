@@ -465,16 +465,7 @@ bool EnsureDfoGpuBuffers(dfoRenderModel_t* rm)
 	if (!vbo || !ibo)
 		return false;
 
-	std::memset(vbo->offsets, 0, sizeof(vbo->offsets));
-	vbo->offsets[0] = (uint32_t)offsetof(DfoGpuSkinnedVert, pos);
-	vbo->offsets[2] = (uint32_t)offsetof(DfoGpuSkinnedVert, uv);
-	vbo->offsets[5] = (uint32_t)offsetof(DfoGpuSkinnedVert, normal);
-	vbo->offsets[8] = (uint32_t)offsetof(DfoGpuSkinnedVert, tangent);
-	if (packed.isSkinned)
-	{
-		vbo->offsets[10] = (uint32_t)offsetof(DfoGpuSkinnedVert, bones);
-		vbo->offsets[11] = (uint32_t)offsetof(DfoGpuSkinnedVert, weights);
-	}
+	DfoFillVboAttributeOffsets(packed.isSkinned, vbo->offsets);
 
 	rm->gpuVbo = vbo;
 	rm->gpuIbo = ibo;

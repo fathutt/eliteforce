@@ -818,6 +818,12 @@ df3_add_cxx_test(weather_roof_test     ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(pmove_jump_held_test  ASAN CXX_STD 20
+	SOURCES
+		pmove_jump_held_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(item_weapon_load_test ASAN CXX_STD 20
 	SOURCES
 		item_weapon_load_test.cpp

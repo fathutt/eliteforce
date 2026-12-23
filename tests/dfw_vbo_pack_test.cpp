@@ -276,6 +276,26 @@ void TestSelectClusterLod()
 	CHECK( DfwSelectClusterLod( bMin, bMax, inside, 3u, sparse, 4000.0f, 1 ) == 0u );
 }
 
+void TestResolveClusterLightmapForUnlitBrushEntity()
+{
+	constexpr int kLmNone = -1;
+	constexpr int kLmByVertex = -3;
+
+	// Dynamic brush entity (modelIdx > 0) with no lightmap and no baked vertex color
+	// must use LIGHTMAP_NONE (entity lightgrid), not LIGHTMAP_BY_VERTEX (white fallback).
+	CHECK( DfwResolveClusterLightmap( 5u, kLmByVertex, dfw::kAttrTangent, 64, kLmNone, kLmByVertex ) == kLmNone );
+	CHECK( DfwResolveClusterLightmap( 19u, 99, dfw::kAttrUv1 | dfw::kAttrTangent, 64, kLmNone, kLmByVertex ) == kLmNone );
+
+	// Dynamic brush entity WITH explicit vertex color keeps LIGHTMAP_BY_VERTEX.
+	CHECK( DfwResolveClusterLightmap( 5u, kLmByVertex, dfw::kAttrColor, 64, kLmNone, kLmByVertex ) == kLmByVertex );
+
+	// Dynamic brush entity WITH valid lightmap keeps its lightmap.
+	CHECK( DfwResolveClusterLightmap( 5u, 12, 0u, 64, kLmNone, kLmByVertex ) == 12 );
+
+	// World model (modelIdx == 0) keeps LIGHTMAP_BY_VERTEX when unlightmapped.
+	CHECK( DfwResolveClusterLightmap( 0u, kLmByVertex, 0u, 64, kLmNone, kLmByVertex ) == kLmByVertex );
+}
+
 } // namespace
 
 int main()
@@ -284,6 +304,7 @@ int main()
 	TestNonUnitIdentityLight();
 	TestAutoSpriteCollapse3x3ToSingleQuad();
 	TestSelectClusterLod();
+	TestResolveClusterLightmapForUnlitBrushEntity();
 
 	if ( gFails == 0 )
 	{

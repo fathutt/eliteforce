@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sim/g_rpg.h"
 #include "core/zero_g_rules.h"
 #include "core/saber_water_rules.h"
+#include "sim/bg_pmove_substep.h"
 #include <float.h>
 
 // bg_pmove.c -- both games player movement code
@@ -15080,45 +15081,14 @@ void Pmove( pmove_t *pmove )
 
 	finalTime = pmove->cmd.serverTime;
 
-	if ( finalTime <= pmove->ps->commandTime )
-	{
-		// No time to simulate, and returning here would be a defect rather
-		// than an optimisation: ClientThink copies pm.mins into the entity
-		// after this call, unconditionally, and pm is memset before it. A path
-		// through here that never reaches PmoveSingle therefore writes a zero
-		// bounding box into the player and leaves it there for good - he sinks
-		// twenty-four units into the floor and stays. That is exactly what the
-		// first version of this function did, and the bench found it: the jump
-		// started from z = -63.9 instead of -39.8.
-		PmoveSingle( pmove );
-		return;
-	}
-
-	if ( finalTime > pmove->ps->commandTime + DF3_MsToUs( 200 ) )
-	{
-		// A hitch, a level load, or the first command after a spawn. The
-		// single-step path clamps the interval to 200 ms and this keeps that
-		// number rather than inventing another: with eight millisecond steps a
-		// second of arrears is a hundred and twenty-five runs of the mover for
-		// one command, which is worse for a frame than the gap it closes.
-		pmove->ps->commandTime = finalTime - DF3_MsToUs( 200 );
-	}
-
-	while ( pmove->ps->commandTime != finalTime )
-	{
-		int64_t	usec = finalTime - pmove->ps->commandTime;
-
-		if ( usec > pmove->pmove_usec )
-		{
-			usec = pmove->pmove_usec;
-		}
-
-		pmove->cmd.serverTime = pmove->ps->commandTime + usec;
-		PmoveSingle( pmove );
-	}
-
-	// The caller's command is an in/out parameter and the loop above has been
-	// writing to it. Put the time back before returning, or the next thing to
-	// read cmd.serverTime gets the last sub-step instead of the command.
-	pmove->cmd.serverTime = finalTime;
+	// ENG-30: run fixed sub-steps through RunFixedSubsteps so cmd.upmove is
+	// preserved across sub-steps when PM_CheckJump zeroes it on sub-step 1.
+	df3::pmove::RunFixedSubsteps(
+		pmove->ps->commandTime,
+		finalTime,
+		pmove->pmove_usec,
+		DF3_MsToUs( 200 ),
+		pmove->cmd.serverTime,
+		pmove->cmd.upmove,
+		[&]() { PmoveSingle( pmove ); } );
 }

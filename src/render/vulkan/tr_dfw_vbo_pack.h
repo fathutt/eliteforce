@@ -616,3 +616,23 @@ inline uint32_t DfwSelectClusterLod( const float boundsMin[3],
 		--selected;
 	return selected;
 }
+
+// ENG-30: Resolves the effective shader lightmap index for a DFW cluster.
+// Dynamic brush entities (modelIdx > 0, e.g. func_static/func_usable trees)
+// without a baked lightmap and without per-vertex colors must use LIGHTMAP_NONE
+// (entity lightgrid via R_SetupEntityLighting) instead of LIGHTMAP_BY_VERTEX
+// (which falls back to fullbright white vertex colors).
+inline int DfwResolveClusterLightmap( uint32_t modelIdx,
+									  int rawLightmapNum,
+									  uint32_t attrBits,
+									  int numLightmaps,
+									  int lightmapNone,
+									  int lightmapByVertex ) noexcept
+{
+	int ln = rawLightmapNum;
+	if ( ln >= numLightmaps )
+		ln = lightmapByVertex;
+	if ( ln < 0 && modelIdx > 0u && ( attrBits & dfw::kAttrColor ) == 0u )
+		return lightmapNone;
+	return ln;
+}

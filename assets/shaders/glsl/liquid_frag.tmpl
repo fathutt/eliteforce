@@ -267,7 +267,10 @@ void main()
 	// The material can still say so outright, and that is not redundant: retail
 	// marks textures/yavin/waterfall with no water contents at all, so it takes
 	// df3Liquid to be a liquid in the first place.
-	bool isFall = ( u_global.liquidCaustic.z > 0.5 ) || ( abs( N.z ) < 0.5 );
+	// ENG-30: treat slopes steeper than ~32 deg (abs(N.z) < 0.85, still well below
+	// the tilted pool fixture at 0.95) as falling/cascade water so sloped chutes
+	// and rapids always flow downhill with gravity instead of drifting uphill.
+	bool isFall = ( u_global.liquidCaustic.z > 0.5 ) || ( abs( N.z ) < 0.85 );
 
 	vec3 up = N;
 	vec3 tangent;

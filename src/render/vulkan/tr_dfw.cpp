@@ -811,9 +811,9 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		int lmIdx[MAXLIGHTMAPS] = { LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE, LIGHTMAP_NONE };
 		byte lmStyles[MAXLIGHTMAPS] = { LS_NONE, LS_NONE, LS_NONE, LS_NONE };
 		byte vStyles[MAXLIGHTMAPS] = { LS_NORMAL, LS_NONE, LS_NONE, LS_NONE };
-		int ln = (int)cl.lightmapNum;
-		if ( ln >= tr.numLightmaps )
-			ln = LIGHTMAP_BY_VERTEX;
+		int ln = DfwResolveClusterLightmap(
+			cl.modelIdx, (int)cl.lightmapNum, cl.attrBits,
+			tr.numLightmaps, LIGHTMAP_NONE, LIGHTMAP_BY_VERTEX );
 		lmIdx[0] = ln;
 		if ( ln >= 0 )
 			lmStyles[0] = LS_NORMAL;

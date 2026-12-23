@@ -104,10 +104,29 @@ static void TestPackStaticAndSkinned()
 	CHECK(v3.bones[0] == 0 && v3.weights[0] == 255, "unskinned slot in skinned model defaults to bone 0");
 }
 
+static void TestVboAttributeOffsets()
+{
+	uint32_t offsets[12] = {};
+	DfoFillVboAttributeOffsets(true, offsets);
+	CHECK(offsets[0] == offsetof(DfoGpuSkinnedVert, pos), "loc 0 = pos");
+	CHECK(offsets[2] == offsetof(DfoGpuSkinnedVert, uv), "loc 2 = uv0");
+	CHECK(offsets[3] == offsetof(DfoGpuSkinnedVert, uv), "loc 3 = uv1 (2-stage skins must not read pos.xy)");
+	CHECK(offsets[4] == offsetof(DfoGpuSkinnedVert, uv), "loc 4 = uv2");
+	CHECK(offsets[5] == offsetof(DfoGpuSkinnedVert, normal), "loc 5 = normal");
+	CHECK(offsets[8] == offsetof(DfoGpuSkinnedVert, tangent), "loc 8 = tangent");
+	CHECK(offsets[10] == offsetof(DfoGpuSkinnedVert, bones), "loc 10 = bones");
+	CHECK(offsets[11] == offsetof(DfoGpuSkinnedVert, weights), "loc 11 = weights");
+
+	DfoFillVboAttributeOffsets(false, offsets);
+	CHECK(offsets[3] == offsetof(DfoGpuStaticVert, uv), "static loc 3 = uv1");
+	CHECK(offsets[10] == 0 && offsets[11] == 0, "static model leaves bone bindings 0");
+}
+
 int main()
 {
 	TestQuantizeWeights();
 	TestPackStaticAndSkinned();
+	TestVboAttributeOffsets();
 	if (gFails > 0)
 	{
 		std::fprintf(stderr, "dfo_vbo_pack_test: %d failure(s)\n", gFails);

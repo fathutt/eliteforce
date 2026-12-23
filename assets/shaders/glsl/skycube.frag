@@ -49,6 +49,40 @@ float skyFbm4( vec2 p ) {
 	return v;
 }
 
+// Bit-exact 3D integer hash for seamless night starfields (no cubemap/UV seams).
+uint skyStarMix( uvec3 q ) {
+	q = q * uvec3( 1597334673u, 3812015801u, 2798796415u );
+	uint h = ( q.x ^ q.y ^ q.z ) * 1597334673u;
+	h ^= h >> 15u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	return h;
+}
+
+vec3 skyStarHash33( ivec3 p ) {
+	uvec3 u = uvec3( p );
+	uint h1 = skyStarMix( u );
+	uint h2 = skyStarMix( u ^ uvec3( 0x9E3779B9u, 0x85EBCA6Bu, 0xC2B2AE35u ) );
+	uint h3 = skyStarMix( u ^ uvec3( 0x27D4EB2Du, 0x165667B1u, 0x94D049BBu ) );
+	return vec3( h1 >> 8u, h2 >> 8u, h3 >> 8u ) * ( 1.0 / 16777216.0 );
+}
+
+vec3 evalNightStarLayer( vec3 dir, float scale, float threshold ) {
+	vec3 p = dir * scale;
+	vec3 fl = floor( p );
+	vec3 frac = ( p - fl ) - 0.5;
+	vec3 rnd = skyStarHash33( ivec3( fl ) );
+	if ( rnd.x < threshold ) {
+		return vec3( 0.0 );
+	}
+	vec3 starPos = ( rnd - 0.5 ) * 0.62;
+	float d = length( frac - starPos );
+	float core = exp( -d * d * 110.0 );
+	float mag = pow( ( rnd.x - threshold ) / ( 1.0 - threshold ), 2.4 );
+	vec3 tint = mix( vec3( 1.0, 0.84, 0.68 ), vec3( 0.76, 0.88, 1.0 ), rnd.y );
+	return tint * ( core * ( 0.25 + 1.35 * mag ) );
+}
+
 // The whole point of the cubemap: one sample, by direction, and the hardware
 // picks the face and filters across the edges between them. SKY-11 overlays
 // 1-2 drifting 2.5D cloud layers and PBR-51 adds an analytical HDR sun disc
@@ -68,6 +102,17 @@ void main() {
 	vec3 sunDir = normalize( u_global.skySunDir.xyz + vec3( 0.0, 0.0, 1e-6 ) );
 	vec3 sunTint = max( u_global.skySunColor.rgb, vec3( 0.0 ) );
 	float cosSun = dot( dir, sunDir );
+	float skyLuma = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
+	float sunLuma = dot( sunTint, vec3( 0.2126, 0.7152, 0.0722 ) );
+	float dayFactor = smoothstep( 0.03, 0.20, max( skyLuma, sunLuma * 0.35 ) );
+
+	// ENG-30: seamless procedural 3D night starfield for dark night skies.
+	float nightMask = ( 1.0 - smoothstep( 0.02, 0.09, skyLuma ) ) * smoothstep( 0.03, 0.24, dir.z );
+	if ( nightMask > 0.001 ) {
+		vec3 stars = evalNightStarLayer( dir, 90.0, 0.86 )
+		           + evalNightStarLayer( dir, 175.0, 0.91 ) * 0.65;
+		col += stars * ( 0.85 * nightMask );
+	}
 
 	// SKY-11: 2.5D drifting cumulus + high wispy cirrus layers on curved dome.
 	float cloudAlpha = 0.0;
@@ -89,18 +134,22 @@ void main() {
 		float horizonFade = smoothstep( 0.015, 0.24, dir.z );
 		cloudAlpha = clamp( ( cumulus * 0.72 + cirrus * ( 1.0 - cumulus * 0.5 ) ) * horizonFade, 0.0, 0.82 );
 
-		// Henyey-Greenstein forward scattering silver-lining around sun direction.
+		// Henyey-Greenstein forward scattering silver-lining around sun/moon direction.
 		const float g = 0.72;
 		float g2 = g * g;
 		float hg = ( 1.0 - g2 ) / pow( max( 1.0 + g2 - 2.0 * g * cosSun, 0.08 ), 1.5 );
 		float silver = clamp( hg * 0.085 * u_global.skyCloudParams.w, 0.0, 1.8 );
 
-		// Cloud body blends sky luminance with sun-facing rim lighting.
-		vec3 skyBase = max( col, vec3( 0.22, 0.26, 0.34 ) );
-		vec3 cloudLit = mix( skyBase * 1.18, vec3( 0.95, 0.97, 1.00 ), 0.45 )
+		// Cloud body adapts to daytime vs night sky luminance so night maps get
+		// moody moonlit storm clouds instead of glowing daytime white clouds.
+		vec3 dayBase = max( col, vec3( 0.22, 0.26, 0.34 ) );
+		vec3 dayCloud = mix( dayBase * 1.18, vec3( 0.95, 0.97, 1.00 ), 0.45 )
 			+ sunTint * ( 0.24 + silver * ( 1.0 - 0.45 * cumulus ) );
+		vec3 nightCloud = col * 1.45 + vec3( 0.014, 0.019, 0.030 )
+			+ sunTint * ( 0.18 + silver * 0.35 * ( 1.0 - 0.45 * cumulus ) );
+		vec3 cloudLit = mix( nightCloud, dayCloud, dayFactor );
 		// Subtle darker underside in dense cloud cores.
-		cloudLit *= mix( 1.0, 0.86, smoothstep( 0.35, 0.85, cumulus ) * ( 1.0 - 0.5 * max( cosSun, 0.0 ) ) );
+		cloudLit *= mix( 1.0, 0.84, smoothstep( 0.35, 0.85, cumulus ) * ( 1.0 - 0.5 * max( cosSun, 0.0 ) ) );
 
 		col = mix( col, cloudLit, cloudAlpha );
 	}
