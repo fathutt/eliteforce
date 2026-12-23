@@ -108,6 +108,8 @@ qboolean	S_FileExists( const char *psFilename );
 bool		CM_CullWorldBox( const cplane_t *frustrum, const vec3pair_t bounds );
 byte		*CM_ClusterPVS( int cluster );
 int			CM_PointContents( const vec3_t p, clipHandle_t model );
+void		CM_BoxTrace( trace_t *results, const vec3_t start, const vec3_t end,
+				const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask );
 
 void		SV_Trace( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
 				int passEntityNum, int contentmask, EG2_Collision eG2TraceType, int useLod );

@@ -1207,6 +1207,7 @@ typedef struct {
 		uint32_t surface_beam_pipeline;
 		uint32_t surface_axis_pipeline;
 		uint32_t flare_pipeline;
+		uint32_t saber_core_pipeline;
 		uint32_t saber_pipeline;
 		uint32_t fx_particle_pipeline[4][2]; // [FxBlend][depthHack] (FX-17 / VOL-12 / VOL-07)
 	} std_pipeline;

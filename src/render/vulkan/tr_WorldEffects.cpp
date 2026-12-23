@@ -31,10 +31,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_WorldEffects.h"
 #include "tr_dfw.h"
+#include "tr_saber.h"
 #include "tr_weather_roof.h"
 #include "vk_fx.h"
 #include "core/vec3.h"
 
+#include <array>
 #include <cstddef>
 #include <vector>
 
@@ -474,19 +476,27 @@ public:
 
 	int			mParticleCount;
 	bool		mWaterParticles;
+	bool		mIsRain;
 
 public:
-	void	Initialize(int count, const char* texturePath, int VertexCount=4)
+	void	Initialize(int count, const char* texturePath, int VertexCount=4, bool useProceduralWeather=false)
 	{
 		Reset();
 		assert(mParticleCount==0);
 		assert(mImage==nullptr);
 
-		mImage = R_FindImageFile(texturePath, IMGFLAG_NONE, 0);
-		if (!mImage)
+		if (useProceduralWeather)
 		{
-			CL_RefPrintf( PRINT_WARNING, "weather: no texture %s, using the default image\n", texturePath );
-			mImage = tr.defaultImage;
+			mImage = tr.whiteImage;
+		}
+		else
+		{
+			mImage = R_FindImageFile(texturePath, IMGFLAG_NONE, 0);
+			if (!mImage)
+			{
+				CL_RefPrintf( PRINT_WARNING, "weather: no texture %s, using the default image\n", texturePath );
+				mImage = tr.defaultImage;
+			}
 		}
 
 		mParticleCount = (count > 0) ? count : 0;
@@ -505,6 +515,7 @@ public:
 
 		mOrientWithVelocity = false;
 		mWaterParticles		= false;
+		mIsRain				= false;
 
 		mSpawnPlaneDistance	= 500;
 		mSpawnPlaneSize		= 500;
@@ -571,6 +582,7 @@ public:
 		cfg.massMax = mMass.mMax;
 		cfg.orientWithVelocity = mOrientWithVelocity;
 		cfg.additive = (mBlendMode != 0);
+		cfg.isRain = mIsRain;
 		cfg.softDist = mOrientWithVelocity ? 4.0f : 16.0f;
 
 		const uint32_t seed = (static_cast<uint32_t>(Q_irand(0, 32767)) << 15)
@@ -582,7 +594,8 @@ public:
 	void UpdateAndRender(
 		const df3::weather::LocalWindZone *localZones,
 		uint32_t localZoneCount,
-		const df3::weather::RoofDepthSampler &roof )
+		const df3::weather::RoofDepthSampler &roof,
+		const df3::weather::RainEnvInput *rainEnv )
 	{
 		EnsureSimInitialized();
 
@@ -617,7 +630,8 @@ public:
 			roof,
 			mRotationCurrent,
 			mFrozen,
-			mInstances );
+			mInstances,
+			mIsRain ? rainEnv : nullptr );
 
 		mParticleCountRender = static_cast<int>(drawn);
 		if (drawn > 0)
@@ -625,12 +639,84 @@ public:
 			const df3::fx::FxBlend blend = (mBlendMode == 0)
 				? df3::fx::FxBlend::Alpha
 				: df3::fx::FxBlend::Additive;
-			RB_DrawFxInstancesDirect(mImage, mInstances.data(), drawn, blend, qfalse);
+			image_t *img = (mIsRain && tr.whiteImage) ? tr.whiteImage : mImage;
+			RB_DrawFxInstancesDirect(img, mInstances.data(), drawn, blend, qfalse);
 			mParticlesRendered += mParticleCountRender;
 		}
 	}
 };
 static std::vector<CWeatherParticleCloud>	mParticleClouds;
+
+// ENG-31: Amortized collision surface heightmap (ground vs water) around the camera
+// so rain produces ground splashes, water splashes, and concentric water ripples
+// without per-drop CM_BoxTrace cost.
+static df3::weather::RainSurfaceGrid				s_rainSurfaceGrid;
+static int											s_rainSurfaceCursor = 0;
+static vec3_t										s_rainSurfaceCenter = { 0.0f, 0.0f, 0.0f };
+static bool											s_rainSurfaceInitialized = false;
+static std::vector<df3::fx::GpuFxInstance>			s_rainAlphaReactions;
+static std::vector<df3::fx::GpuFxInstance>			s_rainAddReactions;
+static std::vector<std::array<float, 3>>			s_rainWaterRipples;
+
+static void R_UpdateRainSurfaceGrid( const vec3_t camPos )
+{
+	const float dx = camPos[0] - s_rainSurfaceCenter[0];
+	const float dy = camPos[1] - s_rainSurfaceCenter[1];
+	const bool recenter = !s_rainSurfaceInitialized || ( dx * dx + dy * dy ) > ( 128.0f * 128.0f );
+	if ( recenter )
+	{
+		s_rainSurfaceGrid.Reset( camPos[0], camPos[1] );
+		VectorCopy( camPos, s_rainSurfaceCenter );
+		s_rainSurfaceCursor = 0;
+		s_rainSurfaceInitialized = true;
+	}
+
+	constexpr int kDim = df3::weather::RainSurfaceGrid::kDim;
+	constexpr int kTotal = kDim * kDim;
+	const int budget = recenter ? 192 : 48;
+	const int mask = CONTENTS_SOLID | CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA;
+
+	for ( int step = 0; step < budget; ++step )
+	{
+		const int cell = ( s_rainSurfaceCursor + step ) % kTotal;
+		const int ix = cell % kDim;
+		const int iy = cell / kDim;
+		const float cx = s_rainSurfaceGrid.originX + ( static_cast<float>( ix ) + 0.5f ) * df3::weather::RainSurfaceGrid::kCellSize;
+		const float cy = s_rainSurfaceGrid.originY + ( static_cast<float>( iy ) + 0.5f ) * df3::weather::RainSurfaceGrid::kCellSize;
+
+		vec3_t start = { cx, cy, camPos[2] + 220.0f };
+		vec3_t end   = { cx, cy, camPos[2] - 340.0f };
+		trace_t trHit{};
+		CM_BoxTrace( &trHit, start, end, vec3_origin, vec3_origin, 0, mask );
+
+		// If the high trace started inside a ceiling/cliff, retry from just above eye height
+		// so indoor test rooms (e.g. df3_room) or overhangs still detect the floor/water below.
+		if ( trHit.startsolid )
+		{
+			start[2] = camPos[2] + 8.0f;
+			CM_BoxTrace( &trHit, start, end, vec3_origin, vec3_origin, 0, mask );
+		}
+
+		if ( !trHit.startsolid && trHit.fraction < 1.0f )
+		{
+			int hitContents = trHit.contents;
+			if ( ( hitContents & ( CONTENTS_WATER | CONTENTS_SLIME ) ) == 0 )
+			{
+				vec3_t probe = { cx, cy, trHit.endpos[2] - 2.0f };
+				hitContents |= CM_PointContents( probe, 0 );
+			}
+			const bool isWater = ( ( hitContents & ( CONTENTS_WATER | CONTENTS_SLIME ) ) != 0 );
+			s_rainSurfaceGrid.SetCell(
+				ix, iy, trHit.endpos[2],
+				isWater ? df3::weather::SurfaceKind::Water : df3::weather::SurfaceKind::Solid );
+		}
+		else
+		{
+			s_rainSurfaceGrid.SetCell( ix, iy, -1e9f, df3::weather::SurfaceKind::None );
+		}
+	}
+	s_rainSurfaceCursor = ( s_rainSurfaceCursor + budget ) % kTotal;
+}
 
 
 
@@ -651,6 +737,12 @@ void R_InitWorldEffects(void)
 	mWindZones.clear();
 	mLocalWindZones.clear();
 	mOutside.Reset();
+	s_rainSurfaceGrid.Reset( 0.0f, 0.0f );
+	s_rainSurfaceCursor = 0;
+	s_rainSurfaceInitialized = false;
+	s_rainAlphaReactions.clear();
+	s_rainAddReactions.clear();
+	s_rainWaterRipples.clear();
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -742,12 +834,135 @@ void RB_RenderWorldEffects(void)
 		VectorCopy(z.mCurrentVelocity.data(), dst.velocity);
 	}
 
+	// ENG-31: Gather rain environment (ground/water surface cache, active ignited sabers,
+	// nearby dynamic lights, and scene ambient tint) once per frame if any cloud is rain.
+	bool hasRainCloud = false;
+	for (const auto &cloud : mParticleClouds)
+	{
+		if (cloud.mIsRain)
+		{
+			hasRainCloud = true;
+			break;
+		}
+	}
+
+	df3::weather::RainEnvInput rainEnv{};
+	df3::weather::RainSaberSegment activeSabers[8];
+	uint32_t activeSaberCount = 0;
+	df3::weather::RainLight activeLights[8];
+	uint32_t activeLightCount = 0;
+
+	if (hasRainCloud)
+	{
+		R_UpdateRainSurfaceGrid( backEnd.viewParms.ori.origin );
+
+		for ( int ei = 0; ei < backEnd.refdef.num_entities && activeSaberCount < 8; ++ei )
+		{
+			const refEntity_t &re = backEnd.refdef.entities[ei].e;
+			if ( re.reType != RT_SABER || re.saberLength < 1.0f )
+			{
+				continue;
+			}
+			df3::weather::RainSaberSegment &seg = activeSabers[activeSaberCount++];
+			VectorCopy( re.origin, seg.origin );
+			VectorCopy( re.axis[0], seg.dir );
+			VectorNormalize( seg.dir );
+			seg.length = re.saberLength;
+			seg.radius = df3::saber::ComputeBladeRadii( re.radius, 1.0f ).coreRadius;
+			if ( re.shaderRGBA[0] || re.shaderRGBA[1] || re.shaderRGBA[2] )
+			{
+				seg.color[0] = re.shaderRGBA[0] * ( 1.0f / 255.0f );
+				seg.color[1] = re.shaderRGBA[1] * ( 1.0f / 255.0f );
+				seg.color[2] = re.shaderRGBA[2] * ( 1.0f / 255.0f );
+			}
+			else
+			{
+				const df3::saber::PaletteEntry pal = df3::saber::GetPalette( re.skinNum );
+				seg.color[0] = pal.auraRgb[0];
+				seg.color[1] = pal.auraRgb[1];
+				seg.color[2] = pal.auraRgb[2];
+			}
+		}
+
+		for ( int li = 0; li < backEnd.refdef.num_dlights && activeLightCount < 8; ++li )
+		{
+			const dlight_t &dl = backEnd.refdef.dlights[li];
+			if ( dl.radius <= 1.0f )
+			{
+				continue;
+			}
+			df3::weather::RainLight &dst = activeLights[activeLightCount++];
+			VectorCopy( dl.origin, dst.pos );
+			dst.radius = dl.radius;
+			dst.color[0] = dl.color[0];
+			dst.color[1] = dl.color[1];
+			dst.color[2] = dl.color[2];
+		}
+
+		const bool hasSun = ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f );
+		if ( hasSun )
+		{
+			for ( int c = 0; c < 3; ++c )
+			{
+				const float sn = Com_Clamp( 0.0f, 1.0f, tr.sunLight[c] * ( 1.0f / 255.0f ) );
+				rainEnv.ambientTint[c] = 0.30f + 0.52f * sn;
+			}
+		}
+		else
+		{
+			rainEnv.ambientTint[0] = 0.44f;
+			rainEnv.ambientTint[1] = 0.48f;
+			rainEnv.ambientTint[2] = 0.54f;
+		}
+
+		s_rainAlphaReactions.clear();
+		s_rainAddReactions.clear();
+		s_rainWaterRipples.clear();
+
+		rainEnv.surfaces = &s_rainSurfaceGrid;
+		rainEnv.sabers = activeSabers;
+		rainEnv.saberCount = activeSaberCount;
+		rainEnv.lights = activeLights;
+		rainEnv.lightCount = activeLightCount;
+		rainEnv.timeSec = backEnd.refdef.floatTime;
+		rainEnv.outAlphaReactions = &s_rainAlphaReactions;
+		rainEnv.outAddReactions = &s_rainAddReactions;
+		rainEnv.outWaterRipples = &s_rainWaterRipples;
+	}
+
 	// Update & 1-Draw Instanced Render For All Particle Clouds
 	//----------------------------------------------------------
 	mParticlesRendered = 0;
 	for (auto &cloud : mParticleClouds)
 	{
-		cloud.UpdateAndRender(localZones, localZoneCount, mOutside.RoofSampler());
+		cloud.UpdateAndRender(localZones, localZoneCount, mOutside.RoofSampler(), hasRainCloud ? &rainEnv : nullptr);
+	}
+
+	if (hasRainCloud)
+	{
+		for (const auto &pt : s_rainWaterRipples)
+		{
+			vec3_t rp = { pt[0], pt[1], pt[2] };
+			RE_AddWaterRipple( rp );
+		}
+		if (!s_rainAlphaReactions.empty() && tr.whiteImage)
+		{
+			RB_DrawFxInstancesDirect(
+				tr.whiteImage,
+				s_rainAlphaReactions.data(),
+				static_cast<uint32_t>(s_rainAlphaReactions.size()),
+				df3::fx::FxBlend::Alpha,
+				qfalse );
+		}
+		if (!s_rainAddReactions.empty() && tr.whiteImage)
+		{
+			RB_DrawFxInstancesDirect(
+				tr.whiteImage,
+				s_rainAddReactions.data(),
+				static_cast<uint32_t>(s_rainAddReactions.size()),
+				df3::fx::FxBlend::Additive,
+				qfalse );
+		}
 	}
 
 	Com_Memcpy(vk_world.modelview_transform, tmp, 64);
@@ -1000,7 +1215,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		mLocalWindZones.push_back(mWindZones.size() - 1);
 	}
 
-	// Create A Rain Storm
+	// Create A Rain Storm (ENG-31: slim translucent procedural rain + splashes/ripples/saber reactions)
 	//---------------------
 	else if (Q_stricmp(token, "lightrain") == 0)
 	{
@@ -1009,16 +1224,17 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
-		nCloud.Initialize(2048, "gfx/world/rain.jpg", 3);
-		nCloud.mHeight		= 80.0f;
-		nCloud.mWidth		= 1.2f;
-		nCloud.mGravity		= 2000.0f;
+		nCloud.Initialize(2048, "gfx/world/rain.jpg", 3, true);
+		nCloud.mHeight		= 28.0f;
+		nCloud.mWidth		= 0.36f;
+		nCloud.mGravity		= 2100.0f;
 		nCloud.mFilterMode	= 1;
-		nCloud.mBlendMode	= 1;
-		nCloud.mFade		= 100.0f;
-		Vector4Set(nCloud.mColor, 0.5f, 0.5f, 0.5f, 0.5f);
+		nCloud.mBlendMode	= 0;
+		nCloud.mFade		= 80.0f;
+		Vector4Set(nCloud.mColor, 0.72f, 0.80f, 0.90f, 0.34f);
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
+		nCloud.mIsRain = true;
 	}
 
 	// Create A Rain Storm
@@ -1030,16 +1246,17 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
-		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3);
-		nCloud.mHeight		= 80.0f;
-		nCloud.mWidth		= 1.2f;
-		nCloud.mGravity		= 2000.0f;
+		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3, true);
+		nCloud.mHeight		= 36.0f;
+		nCloud.mWidth		= 0.42f;
+		nCloud.mGravity		= 2300.0f;
 		nCloud.mFilterMode	= 1;
-		nCloud.mBlendMode	= 1;
-		nCloud.mFade		= 100.0f;
-		Vector4Set(nCloud.mColor, 0.5f, 0.5f, 0.5f, 0.5f);
+		nCloud.mBlendMode	= 0;
+		nCloud.mFade		= 80.0f;
+		Vector4Set(nCloud.mColor, 0.74f, 0.82f, 0.92f, 0.40f);
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
+		nCloud.mIsRain = true;
 	}
 
 	// Create A Rain Storm
@@ -1051,21 +1268,22 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
-		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3);
-		nCloud.mHeight		= 80.0f;
-		nCloud.mWidth		= 2.0f;
-		nCloud.mGravity		= 2000.0f;
+		nCloud.Initialize(4096, "gfx/world/rain.jpg", 3, true);
+		nCloud.mHeight		= 38.0f;
+		nCloud.mWidth		= 0.50f;
+		nCloud.mGravity		= 2300.0f;
 		nCloud.mFilterMode	= 1;
-		nCloud.mBlendMode	= 1;
-		nCloud.mFade		= 100.0f;
+		nCloud.mBlendMode	= 0;
+		nCloud.mFade		= 80.0f;
 
-		nCloud.mColor[0]	= 0.34f;
-		nCloud.mColor[1]	= 0.70f;
-		nCloud.mColor[2]	= 0.34f;
-		nCloud.mColor[3]	= 0.70f;
+		nCloud.mColor[0]	= 0.40f;
+		nCloud.mColor[1]	= 0.82f;
+		nCloud.mColor[2]	= 0.38f;
+		nCloud.mColor[3]	= 0.48f;
 
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
+		nCloud.mIsRain = true;
 
 		mOutside.mOutsidePain = 0.1f;
 	}
@@ -1079,16 +1297,17 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 			return;
 		}
 		CWeatherParticleCloud& nCloud = mParticleClouds.emplace_back();
-		nCloud.Initialize(8192, "gfx/world/rain.jpg", 3);
-		nCloud.mHeight		= 80.0f;
-		nCloud.mWidth		= 1.2f;
-		nCloud.mGravity		= 2800.0f;
+		nCloud.Initialize(7168, "gfx/world/rain.jpg", 3, true);
+		nCloud.mHeight		= 44.0f;
+		nCloud.mWidth		= 0.48f;
+		nCloud.mGravity		= 2850.0f;
 		nCloud.mFilterMode	= 1;
-		nCloud.mBlendMode	= 1;
-		nCloud.mFade		= 15.0f;
-		Vector4Set(nCloud.mColor, 0.5f, 0.5f, 0.5f, 0.5f);
+		nCloud.mBlendMode	= 0;
+		nCloud.mFade		= 30.0f;
+		Vector4Set(nCloud.mColor, 0.76f, 0.84f, 0.94f, 0.48f);
 		nCloud.mOrientWithVelocity = true;
 		nCloud.mWaterParticles = true;
+		nCloud.mIsRain = true;
 	}
 
 	// Create A Snow Storm

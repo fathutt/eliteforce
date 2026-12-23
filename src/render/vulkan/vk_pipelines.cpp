@@ -2861,8 +2861,17 @@ void vk_alloc_persistent_pipelines( void )
         vk.std_pipeline.flare_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
     }
 
-    // MIG-19: Procedural HDR lightsaber capsule billboard pipeline (additive, depth-tested, no depth write).
+    // MIG-19 + ENG-31: Monolithic 3D capsule lightsaber pipelines:
+    //   1) saber_core_pipeline: opaque white-hot 3D core with depthTest + depthWrite (never bleeds through arm/water)
+    //   2) saber_pipeline: additive concentric 3D plasma sheath & slim halo (depthTest ON, depthWrite OFF)
     {
+        Com_Memset(&def, 0, sizeof(def));
+        def.state_bits = GLS_DEFAULT;
+        def.face_culling = CT_TWO_SIDED;
+        def.shader_type = TYPE_SABER;
+        def.primitives = TRIANGLE_LIST;
+        vk.std_pipeline.saber_core_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
+
         Com_Memset(&def, 0, sizeof(def));
         def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
         def.face_culling = CT_TWO_SIDED;

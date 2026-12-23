@@ -199,6 +199,128 @@ int main() {
 		CHECK( emptyRoof.width == 0 && emptyRoof.height == 0 );
 	}
 
+	// 4. ENG-31: Rain near-camera fade eliminates thick white lens streaks.
+	{
+		CHECK( EvalRainNearFade( 0.0f ) == 0.0f );
+		CHECK( EvalRainNearFade( 20.0f ) == 0.0f );
+		const float mid = EvalRainNearFade( 55.0f );
+		CHECK( mid > 0.2f && mid < 0.85f );
+		CHECK( EvalRainNearFade( 110.0f ) >= 0.999f );
+	}
+
+	// 5. ENG-31: Raindrop vs ignited lightsaber blade segment hit test.
+	{
+		RainSaberSegment blade{};
+		blade.origin[0] = 0.0f; blade.origin[1] = 60.0f; blade.origin[2] = 40.0f;
+		blade.dir[0]    = 0.0f; blade.dir[1]    =  0.0f; blade.dir[2]    =  1.0f;
+		blade.length    = 40.0f;
+		blade.radius    = 1.0f;
+
+		const float hitP0[3] = { 1.5f, 60.0f, 70.0f };
+		const float hitP1[3] = { 1.5f, 60.0f, 52.0f };
+		float hitPos[3] = {};
+		CHECK( TestRainSaberHit( hitP0, hitP1, blade, hitPos ) );
+		CHECK( hitPos[2] >= 52.0f && hitPos[2] <= 70.0f );
+
+		const float missP0[3] = { 40.0f, 60.0f, 70.0f };
+		const float missP1[3] = { 40.0f, 60.0f, 52.0f };
+		CHECK( !TestRainSaberHit( missP0, missP1, blade, hitPos ) );
+	}
+
+	// 6. ENG-31: Rain reacts with ground (splashes), water (ripples + splashes),
+	//    and ignited lightsaber (steam + sizzle sparks), and catches nearby dlight tint.
+	{
+		RainSurfaceGrid grid;
+		grid.Reset( 0.0f, 0.0f );
+		for ( int iy = 0; iy < RainSurfaceGrid::kDim; ++iy ) {
+			for ( int ix = 0; ix < RainSurfaceGrid::kDim; ++ix ) {
+				// Left half: solid ground at z=0; right half: water at z=0.
+				grid.SetCell( ix, iy, 0.0f, ( ix < RainSurfaceGrid::kDim / 2 ) ? SurfaceKind::Solid : SurfaceKind::Water );
+			}
+		}
+
+		RainSaberSegment blade{};
+		blade.origin[0] = 0.0f; blade.origin[1] = 90.0f; blade.origin[2] = 20.0f;
+		blade.dir[0]    = 1.0f; blade.dir[1]    =  0.0f; blade.dir[2]    =  0.0f;
+		blade.length    = 60.0f;
+		blade.radius    = 2.0f;
+		blade.color[0]  = 1.0f; blade.color[1] = 0.88f; blade.color[2] = 0.08f;
+
+		RainLight saberLight{};
+		saberLight.pos[0] = 30.0f; saberLight.pos[1] = 90.0f; saberLight.pos[2] = 20.0f;
+		saberLight.radius = 240.0f;
+		saberLight.color[0] = 1.0f; saberLight.color[1] = 0.88f; saberLight.color[2] = 0.10f;
+
+		WeatherCloudConfig cfg{};
+		cfg.count = 4096;
+		cfg.boxHalf[0] = 300.0f; cfg.boxHalf[1] = 300.0f; cfg.boxHalf[2] = 220.0f;
+		cfg.gravity = 2200.0f;
+		cfg.width = 0.42f;
+		cfg.height = 36.0f;
+		cfg.color[0] = 0.68f; cfg.color[1] = 0.76f; cfg.color[2] = 0.86f; cfg.color[3] = 0.36f;
+		cfg.orientWithVelocity = true;
+		cfg.additive = false;
+		cfg.isRain = true;
+
+		WeatherCloudSim sim;
+		sim.Init( cfg, 0xCAFEBABEu );
+
+		const float camPos[3] = { 0.0f, 0.0f, 60.0f };
+		const float camFwd[3] = { 0.0f, 1.0f, 0.0f };
+		const float zeroWind[3] = { 0.0f, 0.0f, 0.0f };
+		RoofDepthSampler emptyRoof;
+
+		std::vector<df3::fx::GpuFxInstance> drops;
+		std::vector<df3::fx::GpuFxInstance> alphaReact;
+		std::vector<df3::fx::GpuFxInstance> addReact;
+		std::vector<std::array<float, 3>> ripples;
+
+		RainEnvInput env{};
+		env.surfaces = &grid;
+		env.sabers = &blade;
+		env.saberCount = 1;
+		env.lights = &saberLight;
+		env.lightCount = 1;
+		env.outAlphaReactions = &alphaReact;
+		env.outAddReactions = &addReact;
+		env.outWaterRipples = &ripples;
+
+		size_t totalAlphaReact = 0;
+		size_t totalAddReact = 0;
+		size_t totalRipples = 0;
+		bool sawWarmTintedDrop = false;
+		bool sawCloseDrop = false;
+
+		for ( int frame = 0; frame < 35; ++frame ) {
+			env.timeSec = frame * 0.016f;
+			alphaReact.clear();
+			addReact.clear();
+			ripples.clear();
+			sim.StepAndBuildInstances( 0.016f, camPos, camFwd, zeroWind, nullptr, 0, emptyRoof, 0.0f, false, drops, &env );
+			totalAlphaReact += alphaReact.size();
+			totalAddReact += addReact.size();
+			totalRipples += ripples.size();
+			for ( const auto &d : drops ) {
+				const float dx = d.posRadius[0] - camPos[0];
+				const float dy = d.posRadius[1] - camPos[1];
+				const float dz = d.posRadius[2] - camPos[2];
+				if ( std::sqrt( dx * dx + dy * dy + dz * dz ) < 24.0f ) {
+					sawCloseDrop = true;
+				}
+				// Yellow saber light should push R > B on drops close to the blade.
+				if ( d.color[0] > d.color[2] * 1.15f ) {
+					sawWarmTintedDrop = true;
+				}
+			}
+		}
+
+		CHECK( !sawCloseDrop );
+		CHECK( sawWarmTintedDrop );
+		CHECK( totalAlphaReact > 20 );
+		CHECK( totalAddReact > 0 );
+		CHECK( totalRipples > 0 );
+	}
+
 	if ( g_failures > 0 ) {
 		std::fprintf( stderr, "weather_roof_test: %d failure(s)\n", g_failures );
 		return 1;

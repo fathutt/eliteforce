@@ -82,67 +82,117 @@ vec3 fx_blackbody_ramp( float temp ) {
 void main() {
 	vec2 uv = frag_uv;
 
-	// VOL-12: Procedural upward-scrolling heat/turbulence UV distortion (zero extra textures).
-	float distort = frag_fireParams.w;
-	if ( distort > 0.0001 ) {
-		float t = frag_fxParams.w;
-		vec2 nUv = uv * 4.0 + vec2( 0.0, t * 2.5 );
-		float nx = fx_noise2( nUv ) - 0.5;
-		float ny = fx_noise2( nUv + vec2( 17.3, 9.7 ) ) - 0.5;
-		// Damp distortion near quad border so fire flames stay inside the sprite frame.
-		vec2 edge = min( uv, 1.0 - uv );
-		float edgeMask = smoothstep( 0.0, 0.2, min( edge.x, edge.y ) );
-		uv += vec2( nx, ny ) * ( distort * edgeMask );
-	}
-
-	vec4 tex = fx_sample_flipbook( uv, frag_fireParams.x, frag_fireParams.y );
-	int fxFlags = int( frag_fxParams.x + 0.5 ) >> 3;
+	int modeRaw = int( frag_fxParams.x + 0.5 );
+	int fxMode = modeRaw & 7;
+	int fxFlags = modeRaw >> 3;
 	bool useBlackbody = ( ( fxFlags & 1 ) != 0 );
 	bool useInnerGlow = ( ( fxFlags & 2 ) != 0 );
+	bool useProceduralWeather = ( ( fxFlags & 4 ) != 0 );
 
-	vec4 col = tex * frag_color;
+	vec4 col;
 	float paramZ = frag_fireParams.z;
 
-	if ( useBlackbody ) {
-		// FX-19: Blackbody fireball cooling driven by tex.r intensity & erosion.
-		float erosion = clamp( paramZ, 0.0, 1.0 );
-		float mask = max( tex.a, tex.r );
-		float softness = 0.16;
-		float lo = clamp( erosion - softness, 0.0, 1.0 );
-		float hi = clamp( erosion + softness, lo + 0.001, 1.0 );
-		float eroded = smoothstep( lo, hi, mask );
-		float temp = clamp( tex.r * ( 1.0 - erosion * 0.72 ), 0.0, 1.0 );
-		vec3 fireRgb = fx_blackbody_ramp( temp ) * frag_color.rgb;
-		// Subtle warm ember edge without excessive next-gen blowout.
-		float rim = smoothstep( 0.0, 0.5, eroded ) * ( 1.0 - smoothstep( 0.5, 1.0, eroded ) );
-		fireRgb += vec3( 0.9, 0.28, 0.05 ) * ( rim * 0.45 * frag_color.a );
-		col.rgb = fireRgb * ( ( u_global.softParticle.w > 0.5 ) ? ( eroded * frag_color.a ) : 1.0 );
-		col.a = tex.a * eroded * frag_color.a;
-	} else if ( useInnerGlow ) {
-		// FX-19: Volume-shaded neutral smoke plume with decaying warm internal scatter from the blast core.
-		// Neutral RGB in tex keeps DF1/DF2 fallback clean while DF3 adds warm core crevices illumination.
-		float glowAmt = max( paramZ, 0.0 );
-		float radialCore = smoothstep( 0.58, 0.06, length( uv - vec2( 0.5 ) ) );
-		float crevices = clamp( 1.15 - tex.r, 0.2, 1.0 );
-		float coreMask = radialCore * crevices * tex.a;
-		vec3 smokeRgb = tex.rgb * frag_color.rgb;
-		vec3 coreGlow = vec3( 1.25, 0.42, 0.09 ) * ( coreMask * glowAmt );
-		col.rgb = smokeRgb + coreGlow;
-		col.a = tex.a * frag_color.a;
-	} else if ( paramZ > 0.0001 ) {
-		// VOL-12: Alpha erosion with hot HDR glowing ember rim (>1.0 feeds CoD:AW bloom).
-		float luma = dot( tex.rgb, vec3( 0.299, 0.587, 0.114 ) );
-		float mask = max( tex.a, luma );
-		float softness = 0.14;
-		float lo = clamp( paramZ - softness, 0.0, 1.0 );
-		float hi = clamp( paramZ + softness, lo + 0.001, 1.0 );
-		float eroded = smoothstep( lo, hi, mask );
-		float rim = smoothstep( 0.0, 0.5, eroded ) * ( 1.0 - smoothstep( 0.5, 1.0, eroded ) );
-		col.rgb += col.rgb * ( rim * 1.5 );
-		if ( u_global.softParticle.w > 0.5 ) {
-			col.rgb *= eroded;
+	if ( useProceduralWeather ) {
+		// ENG-31: Retail-free procedural smooth rain streaks, ground/water splash rings,
+		// and saber evaporation steam / sizzle sparks (no texture artifacts).
+		if ( fxMode == 3 ) {
+			float cx = ( uv.x - 0.5 ) * 2.0;
+			float across = exp( -cx * cx * 5.8 );
+			float head = smoothstep( 0.0, 0.10, uv.y );
+			float tail = pow( clamp( 1.0 - uv.y, 0.0, 1.0 ), 0.85 );
+			float glint = 1.0 + 0.45 * exp( -pow( ( uv.y - 0.12 ) * 7.0, 2.0 ) );
+			float mask = across * head * tail;
+			col = vec4( frag_color.rgb * glint, frag_color.a * mask );
+			if ( u_global.softParticle.w > 0.5 ) {
+				col.rgb *= mask;
+			}
+		} else if ( fxMode == 1 ) {
+			vec2 p = ( uv - vec2( 0.5 ) ) * 2.0;
+			float r = length( p );
+			float lifeT = clamp( paramZ, 0.0, 1.0 );
+			float isWater = frag_fireParams.w;
+			float ringR = mix( 0.18, 0.88, lifeT );
+			float ringW = mix( 0.18, 0.09, lifeT );
+			float ring = exp( -pow( ( r - ringR ) / ringW, 2.0 ) );
+			float innerRing = isWater * 0.55 * exp( -pow( ( r - ringR * 0.55 ) / ( ringW * 1.1 ), 2.0 ) );
+			float centerPop = ( 1.0 - smoothstep( 0.0, 0.35, lifeT ) ) * exp( -r * r * 14.0 ) * 0.85;
+			float fade = ( 1.0 - lifeT ) * smoothstep( 1.0, 0.78, r );
+			float mask = clamp( ( ring + innerRing + centerPop ) * fade, 0.0, 1.0 );
+			col = vec4( frag_color.rgb, frag_color.a * mask );
 		} else {
-			col.a *= eroded;
+			vec2 p = ( uv - vec2( 0.5 ) ) * 2.0;
+			float r = length( p );
+			if ( paramZ >= 0.5 ) {
+				// Soft rising saber evaporation steam puff.
+				float n = fx_noise2( uv * 3.6 + vec2( frag_fxParams.w * 1.7, frag_fireParams.y * 2.4 ) );
+				float puff = smoothstep( 1.0, 0.15, r ) * ( 0.55 + 0.45 * n );
+				col = vec4( frag_color.rgb, frag_color.a * puff );
+			} else {
+				// Crisp additive saber sizzle spark.
+				float core = exp( -r * r * 11.0 );
+				float glow = exp( -r * r * 3.2 ) * 0.45;
+				float mask = clamp( core + glow, 0.0, 1.0 ) * smoothstep( 1.0, 0.65, r );
+				col = vec4( frag_color.rgb * mask, frag_color.a * mask );
+			}
+		}
+	} else {
+		// VOL-12: Procedural upward-scrolling heat/turbulence UV distortion (zero extra textures).
+		float distort = frag_fireParams.w;
+		if ( distort > 0.0001 ) {
+			float t = frag_fxParams.w;
+			vec2 nUv = uv * 4.0 + vec2( 0.0, t * 2.5 );
+			float nx = fx_noise2( nUv ) - 0.5;
+			float ny = fx_noise2( nUv + vec2( 17.3, 9.7 ) ) - 0.5;
+			// Damp distortion near quad border so fire flames stay inside the sprite frame.
+			vec2 edge = min( uv, 1.0 - uv );
+			float edgeMask = smoothstep( 0.0, 0.2, min( edge.x, edge.y ) );
+			uv += vec2( nx, ny ) * ( distort * edgeMask );
+		}
+
+		vec4 tex = fx_sample_flipbook( uv, frag_fireParams.x, frag_fireParams.y );
+		col = tex * frag_color;
+
+		if ( useBlackbody ) {
+			// FX-19: Blackbody fireball cooling driven by tex.r intensity & erosion.
+			float erosion = clamp( paramZ, 0.0, 1.0 );
+			float mask = max( tex.a, tex.r );
+			float softness = 0.16;
+			float lo = clamp( erosion - softness, 0.0, 1.0 );
+			float hi = clamp( erosion + softness, lo + 0.001, 1.0 );
+			float eroded = smoothstep( lo, hi, mask );
+			float temp = clamp( tex.r * ( 1.0 - erosion * 0.72 ), 0.0, 1.0 );
+			vec3 fireRgb = fx_blackbody_ramp( temp ) * frag_color.rgb;
+			// Subtle warm ember edge without excessive next-gen blowout.
+			float rim = smoothstep( 0.0, 0.5, eroded ) * ( 1.0 - smoothstep( 0.5, 1.0, eroded ) );
+			fireRgb += vec3( 0.9, 0.28, 0.05 ) * ( rim * 0.45 * frag_color.a );
+			col.rgb = fireRgb * ( ( u_global.softParticle.w > 0.5 ) ? ( eroded * frag_color.a ) : 1.0 );
+			col.a = tex.a * eroded * frag_color.a;
+		} else if ( useInnerGlow ) {
+			// FX-19: Volume-shaded neutral smoke plume with decaying warm internal scatter from the blast core.
+			// Neutral RGB in tex keeps DF1/DF2 fallback clean while DF3 adds warm core crevices illumination.
+			float glowAmt = max( paramZ, 0.0 );
+			float radialCore = smoothstep( 0.58, 0.06, length( uv - vec2( 0.5 ) ) );
+			float crevices = clamp( 1.15 - tex.r, 0.2, 1.0 );
+			float coreMask = radialCore * crevices * tex.a;
+			vec3 smokeRgb = tex.rgb * frag_color.rgb;
+			vec3 coreGlow = vec3( 1.25, 0.42, 0.09 ) * ( coreMask * glowAmt );
+			col.rgb = smokeRgb + coreGlow;
+			col.a = tex.a * frag_color.a;
+		} else if ( paramZ > 0.0001 ) {
+			// VOL-12: Alpha erosion with hot HDR glowing ember rim (>1.0 feeds CoD:AW bloom).
+			float luma = dot( tex.rgb, vec3( 0.299, 0.587, 0.114 ) );
+			float mask = max( tex.a, luma );
+			float softness = 0.14;
+			float lo = clamp( paramZ - softness, 0.0, 1.0 );
+			float hi = clamp( paramZ + softness, lo + 0.001, 1.0 );
+			float eroded = smoothstep( lo, hi, mask );
+			float rim = smoothstep( 0.0, 0.5, eroded ) * ( 1.0 - smoothstep( 0.5, 1.0, eroded ) );
+			col.rgb += col.rgb * ( rim * 1.5 );
+			if ( u_global.softParticle.w > 0.5 ) {
+				col.rgb *= eroded;
+			} else {
+				col.a *= eroded;
+			}
 		}
 	}
 

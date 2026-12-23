@@ -10,8 +10,9 @@ Free Software Foundation.
 ===========================================================================
 */
 
-// MIG-19 (+ FX-14): Procedural HDR lightsaber blade palette, single per-blade
-// deterministic flicker scalar, and screen-aligned capsule quad builder.
+// MIG-19 (+ FX-14, ENG-31): Procedural HDR lightsaber blade palette, single
+// per-blade deterministic flicker scalar, and monolithic seamless 3D capsule
+// mesh builder (opaque core + concentric plasma sheath/halo shells).
 // Pure C++20 header with zero Vulkan dependencies (unit-tested in
 // tests/saber_render_test.cpp).
 
@@ -20,6 +21,7 @@ Free Software Foundation.
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace df3::saber {
 
@@ -57,20 +59,52 @@ inline float EvalFlicker( float timeSec, float seed ) noexcept {
 	return 1.0f + 0.07f * wave;
 }
 
-struct CapsuleQuad {
-	float v[4][3];  // 0: hilt-left, 1: hilt-right, 2: tip-right, 3: tip-left
-	float uv[4][2]; // u in [-1, 1], v in [-1, segLenNorm + 1]
-	float params[4]; // x=coreRatio, y=segLenNorm, z=flicker, w=hiltFlare
+// Monolithic 3D capsule mesh geometry (14 circumferential slices, 11 profile rings,
+// emitter pole + tip pole = 156 verts, 308 triangles = 924 indices).
+// Single continuous indexed mesh with shared ring vertices and C1-smooth
+// tapered rounded tip (no separate detached tip cap).
+constexpr int kCapsuleSlices = 14;
+constexpr int kCapsuleRings  = 11;
+constexpr int kCapsuleMaxVerts   = 2 + kCapsuleRings * kCapsuleSlices;
+constexpr int kCapsuleMaxIndices = ( 2 * kCapsuleSlices + ( kCapsuleRings - 1 ) * kCapsuleSlices * 2 ) * 3;
+
+struct BladeShellRadii {
+	float coreRadius;   // opaque white-hot 3D core
+	float sheathRadius; // tight saturated inner plasma sheath
+	float haloRadius;   // slim outer HDR halo
 };
 
-inline bool BuildCapsuleQuad(
+inline BladeShellRadii ComputeBladeRadii( float entityRadius, float flicker ) noexcept {
+	const float f = std::clamp( flicker, 0.85f, 1.15f );
+	const float baseR = std::max( entityRadius, 0.5f );
+	const float coreR = std::clamp( baseR * 0.36f * f, 0.48f, 1.15f );
+	return { coreR, coreR * 1.75f, coreR * 2.95f };
+}
+
+struct CapsuleMesh {
+	float pos[kCapsuleMaxVerts][3];
+	float normal[kCapsuleMaxVerts][3];
+	float axialT[kCapsuleMaxVerts]; // 0 at emitter base .. 1 at blade tip
+	uint32_t indices[kCapsuleMaxIndices];
+	int numVerts = 0;
+	int numIndices = 0;
+};
+
+// Builds one continuous closed 3D capsule surface of revolution along dirIn
+// starting at origin with total length `length` and emitter base radius `radius`.
+// Ring layout (11 rings + 2 poles):
+//   pole 0       : emitter base cap pole (z = -baseCapLen, r = 0, N = -dir)
+//   rings 0..1   : smooth ellipsoidal emitter base transition into shaft
+//   rings 2..4   : subtly tapered cylindrical blade body (r0 -> 0.86*r0)
+//   rings 5..10  : C1-continuous ellipsoidal rounded tip (shared vertices, no detached cap)
+//   pole N-1     : blade tip pole (z = length, r = 0, N = +dir)
+// Returns false on degenerate length/radius/dir.
+inline bool BuildCapsuleMesh(
 	const float origin[3],
 	const float dirIn[3],
 	float length,
 	float radius,
-	const float viewOrigin[3],
-	float flicker,
-	CapsuleQuad &out ) noexcept
+	CapsuleMesh &out ) noexcept
 {
 	if ( length < 0.25f || radius <= 0.01f ) {
 		return false;
@@ -82,76 +116,158 @@ inline bool BuildCapsuleQuad(
 	}
 	const float dir[3] = { dirIn[0] / dLen, dirIn[1] / dLen, dirIn[2] / dLen };
 
-	const float mid[3] = {
-		origin[0] + dir[0] * ( length * 0.5f ),
-		origin[1] + dir[1] * ( length * 0.5f ),
-		origin[2] + dir[2] * ( length * 0.5f )
+	// Construct stable orthonormal basis (u, v, dir) independent of view angle.
+	const bool useZ = std::fabs( dir[2] ) < 0.9f;
+	const float ref[3] = { useZ ? 0.0f : 1.0f, 0.0f, useZ ? 1.0f : 0.0f };
+	float u[3] = {
+		dir[1] * ref[2] - dir[2] * ref[1],
+		dir[2] * ref[0] - dir[0] * ref[2],
+		dir[0] * ref[1] - dir[1] * ref[0]
+	};
+	const float uLen = std::sqrt( u[0] * u[0] + u[1] * u[1] + u[2] * u[2] );
+	if ( uLen < 1e-5f ) {
+		return false;
+	}
+	u[0] /= uLen; u[1] /= uLen; u[2] /= uLen;
+	const float v[3] = {
+		dir[1] * u[2] - dir[2] * u[1],
+		dir[2] * u[0] - dir[0] * u[2],
+		dir[0] * u[1] - dir[1] * u[0]
 	};
 
-	const float toEye[3] = {
-		viewOrigin[0] - mid[0],
-		viewOrigin[1] - mid[1],
-		viewOrigin[2] - mid[2]
-	};
+	const float baseCapLen = std::min( radius * 0.48f, length * 0.15f );
+	const float tipLen     = std::clamp( length * 0.20f, std::min( radius * 1.4f, length * 0.45f ),
+		std::min( radius * 3.4f, length * 0.55f ) );
+	const float zShoulder  = std::max( length - tipLen, 0.01f );
+	const float rShoulder  = radius * 0.86f;
 
-	// Side axis perpendicular to both blade axis and view direction.
-	float side[3] = {
-		dir[1] * toEye[2] - dir[2] * toEye[1],
-		dir[2] * toEye[0] - dir[0] * toEye[2],
-		dir[0] * toEye[1] - dir[1] * toEye[0]
-	};
-	float sLen = std::sqrt( side[0] * side[0] + side[1] * side[1] + side[2] * side[2] );
+	// Analytical slope of the slightly tapered shaft for smooth ring normals.
+	const float shaftDr = ( radius - rShoulder );
+	const float shaftNormLen = std::sqrt( zShoulder * zShoulder + shaftDr * shaftDr );
+	const float shaftNr = ( shaftNormLen > 1e-5f ) ? ( zShoulder / shaftNormLen ) : 1.0f;
+	const float shaftNz = ( shaftNormLen > 1e-5f ) ? ( shaftDr / shaftNormLen ) : 0.0f;
 
-	// Degenerate view straight down the blade axis: pick a stable orthogonal axis.
-	if ( sLen < 1e-4f ) {
-		const bool useZ = std::fabs( dir[2] ) < 0.9f;
-		const float ref[3] = { useZ ? 0.0f : 1.0f, 0.0f, useZ ? 1.0f : 0.0f };
-		side[0] = dir[1] * ref[2] - dir[2] * ref[1];
-		side[1] = dir[2] * ref[0] - dir[0] * ref[2];
-		side[2] = dir[0] * ref[1] - dir[1] * ref[0];
-		sLen = std::sqrt( side[0] * side[0] + side[1] * side[1] + side[2] * side[2] );
-		if ( sLen < 1e-5f ) {
-			return false;
+	constexpr float kPi = 3.14159265358979323846f;
+	struct RingDef {
+		float z;
+		float r;
+		float nr;
+		float nz;
+	};
+	RingDef rings[kCapsuleRings];
+
+	// Emitter base hemisphere rings (angles -60 deg, -30 deg)
+	{
+		const float angs[2] = { -kPi / 3.0f, -kPi / 6.0f };
+		for ( int i = 0; i < 2; ++i ) {
+			const float c = std::cos( angs[i] );
+			const float s = std::sin( angs[i] );
+			const float nrRaw = baseCapLen * c;
+			const float nzRaw = radius * s;
+			const float nl = std::sqrt( nrRaw * nrRaw + nzRaw * nzRaw );
+			rings[i] = { baseCapLen * s, radius * c, nrRaw / nl, nzRaw / nl };
 		}
 	}
-	side[0] /= sLen;
-	side[1] /= sLen;
-	side[2] /= sLen;
 
-	const float clampedFlicker = std::clamp( flicker, 0.80f, 1.25f );
-	const float glowRadius = std::max( radius * 2.65f * clampedFlicker, 1.5f );
-	const float pad = glowRadius;
-	const float segLenNorm = length / glowRadius;
-	const float coreRatio = std::clamp( ( radius * 0.34f ) / glowRadius, 0.08f, 0.35f );
-	const float hiltFlare = std::clamp( 0.85f + 4.0f / std::max( length, 2.0f ), 0.85f, 2.2f );
+	// Blade shaft rings (emitter exit -> mid-blade -> tip shoulder)
+	rings[2] = { 0.0f,             radius,                       shaftNr, shaftNz };
+	rings[3] = { zShoulder * 0.5f, 0.5f * ( radius + rShoulder ), shaftNr, shaftNz };
+	rings[4] = { zShoulder,        rShoulder,                    shaftNr, shaftNz };
 
-	const float basePos[3] = {
-		origin[0] - dir[0] * pad,
-		origin[1] - dir[1] * pad,
-		origin[2] - dir[2] * pad
-	};
-	const float tipPos[3] = {
-		origin[0] + dir[0] * ( length + pad ),
-		origin[1] + dir[1] * ( length + pad ),
-		origin[2] + dir[2] * ( length + pad )
-	};
-
-	for ( int c = 0; c < 3; ++c ) {
-		out.v[0][c] = basePos[c] - side[c] * glowRadius;
-		out.v[1][c] = basePos[c] + side[c] * glowRadius;
-		out.v[2][c] = tipPos[c] + side[c] * glowRadius;
-		out.v[3][c] = tipPos[c] - side[c] * glowRadius;
+	// Monolithic C1-smooth rounded tip rings (angles 14..82 deg into tip pole)
+	{
+		const float tipAngDeg[6] = { 14.0f, 28.0f, 43.0f, 58.0f, 72.0f, 83.0f };
+		for ( int i = 0; i < 6; ++i ) {
+			const float th = tipAngDeg[i] * ( kPi / 180.0f );
+			const float c = std::cos( th );
+			const float s = std::sin( th );
+			const float nrRaw = tipLen * c;
+			const float nzRaw = rShoulder * s;
+			const float nl = std::sqrt( nrRaw * nrRaw + nzRaw * nzRaw );
+			rings[5 + i] = { zShoulder + tipLen * s, rShoulder * c, nrRaw / nl, nzRaw / nl };
+		}
 	}
 
-	out.uv[0][0] = -1.0f; out.uv[0][1] = -1.0f;
-	out.uv[1][0] =  1.0f; out.uv[1][1] = -1.0f;
-	out.uv[2][0] =  1.0f; out.uv[2][1] = segLenNorm + 1.0f;
-	out.uv[3][0] = -1.0f; out.uv[3][1] = segLenNorm + 1.0f;
+	// Precompute slice trig table.
+	float cosPhi[kCapsuleSlices];
+	float sinPhi[kCapsuleSlices];
+	for ( int s = 0; s < kCapsuleSlices; ++s ) {
+		const float phi = ( 2.0f * kPi * static_cast<float>( s ) ) / static_cast<float>( kCapsuleSlices );
+		cosPhi[s] = std::cos( phi );
+		sinPhi[s] = std::sin( phi );
+	}
 
-	out.params[0] = coreRatio;
-	out.params[1] = segLenNorm;
-	out.params[2] = clampedFlicker;
-	out.params[3] = hiltFlare;
+	int vIdx = 0;
+	// Vertex 0: emitter pole
+	for ( int c = 0; c < 3; ++c ) {
+		out.pos[vIdx][c] = origin[c] - dir[c] * baseCapLen;
+		out.normal[vIdx][c] = -dir[c];
+	}
+	out.axialT[vIdx] = 0.0f;
+	++vIdx;
+
+	// Rings 0..kCapsuleRings-1
+	for ( int r = 0; r < kCapsuleRings; ++r ) {
+		const RingDef &rd = rings[r];
+		const float tAx = std::clamp( rd.z / length, 0.0f, 1.0f );
+		for ( int s = 0; s < kCapsuleSlices; ++s ) {
+			const float cp = cosPhi[s];
+			const float sp = sinPhi[s];
+			for ( int c = 0; c < 3; ++c ) {
+				const float radDir = u[c] * cp + v[c] * sp;
+				out.pos[vIdx][c] = origin[c] + dir[c] * rd.z + radDir * rd.r;
+				out.normal[vIdx][c] = radDir * rd.nr + dir[c] * rd.nz;
+			}
+			out.axialT[vIdx] = tAx;
+			++vIdx;
+		}
+	}
+
+	// Final vertex: blade tip pole
+	const int tipPoleIdx = vIdx;
+	for ( int c = 0; c < 3; ++c ) {
+		out.pos[vIdx][c] = origin[c] + dir[c] * length;
+		out.normal[vIdx][c] = dir[c];
+	}
+	out.axialT[vIdx] = 1.0f;
+	++vIdx;
+
+	int iIdx = 0;
+	// Emitter cap fan (pole 0 -> ring 0)
+	for ( int s = 0; s < kCapsuleSlices; ++s ) {
+		const uint32_t sNext = static_cast<uint32_t>( ( s + 1 ) % kCapsuleSlices );
+		out.indices[iIdx++] = 0u;
+		out.indices[iIdx++] = 1u + sNext;
+		out.indices[iIdx++] = 1u + static_cast<uint32_t>( s );
+	}
+
+	// Continuous quad strips connecting all 11 rings
+	for ( int r = 0; r < kCapsuleRings - 1; ++r ) {
+		const uint32_t rowA = 1u + static_cast<uint32_t>( r * kCapsuleSlices );
+		const uint32_t rowB = rowA + static_cast<uint32_t>( kCapsuleSlices );
+		for ( int s = 0; s < kCapsuleSlices; ++s ) {
+			const uint32_t s0 = static_cast<uint32_t>( s );
+			const uint32_t s1 = static_cast<uint32_t>( ( s + 1 ) % kCapsuleSlices );
+			out.indices[iIdx++] = rowA + s0;
+			out.indices[iIdx++] = rowA + s1;
+			out.indices[iIdx++] = rowB + s1;
+			out.indices[iIdx++] = rowA + s0;
+			out.indices[iIdx++] = rowB + s1;
+			out.indices[iIdx++] = rowB + s0;
+		}
+	}
+
+	// Tip cap fan (last ring -> tip pole)
+	const uint32_t lastRow = 1u + static_cast<uint32_t>( ( kCapsuleRings - 1 ) * kCapsuleSlices );
+	for ( int s = 0; s < kCapsuleSlices; ++s ) {
+		const uint32_t sNext = static_cast<uint32_t>( ( s + 1 ) % kCapsuleSlices );
+		out.indices[iIdx++] = lastRow + static_cast<uint32_t>( s );
+		out.indices[iIdx++] = lastRow + sNext;
+		out.indices[iIdx++] = static_cast<uint32_t>( tipPoleIdx );
+	}
+
+	out.numVerts = vIdx;
+	out.numIndices = iIdx;
 	return true;
 }
 

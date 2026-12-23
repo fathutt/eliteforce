@@ -412,23 +412,25 @@ static void RB_SurfaceBeam(void)
 }
 
 //------------------
-// RB_SurfaceSaber (MIG-19 + FX-14)
-// Procedural HDR capsule lightsaber blade (white-hot core + saturated plasma
-// sheath + HDR bloom halo + hilt ignition flare) using one deterministic flicker
-// scalar per blade per frame and zero retail textures.
+// RB_SurfaceSaber (MIG-19 + FX-14 + ENG-31)
+// Monolithic seamless 3D capsule lightsaber blade:
+//   Pass 1 (saber_core_pipeline, opaque + depthWrite): white-hot 3D core
+//   Pass 2 (saber_pipeline, additive, depthTest ON): tight plasma sheath + slim outer halo
+// Zero retail textures, round from every viewing angle including end-on, never bleeds through arm/water.
 //------------------
 static void RB_SurfaceSaber()
 {
 	const refEntity_t *e = &backEnd.currentEntity->e;
-	if ( vk.std_pipeline.saber_pipeline == 0 || e->saberLength < 0.25f )
+	if ( vk.std_pipeline.saber_core_pipeline == 0 || vk.std_pipeline.saber_pipeline == 0 || e->saberLength < 0.25f )
 	{
 		return;
 	}
 
 	const float flicker = df3::saber::EvalFlicker( backEnd.refdef.floatTime, e->shaderTime );
-	df3::saber::CapsuleQuad q{};
-	if ( !df3::saber::BuildCapsuleQuad( e->origin, e->axis[0], e->saberLength, e->radius,
-			backEnd.viewParms.ori.origin, flicker, q ) )
+	const df3::saber::BladeShellRadii radii = df3::saber::ComputeBladeRadii( e->radius, flicker );
+
+	df3::saber::CapsuleMesh coreMesh{};
+	if ( !df3::saber::BuildCapsuleMesh( e->origin, e->axis[0], e->saberLength, radii.coreRadius, coreMesh ) )
 	{
 		return;
 	}
@@ -450,53 +452,94 @@ static void RB_SurfaceSaber()
 		rgba[3] = 255;
 	}
 
-	// Flush any pending non-saber surface before switching to saber_pipeline.
+	auto appendMeshToTess = [&]( const df3::saber::CapsuleMesh &mesh, float shellLayer ) {
+		const int vBase = tess.numVertexes;
+		const int iBase = tess.numIndexes;
+		for ( int i = 0; i < mesh.numVerts; ++i )
+		{
+			const int vi = vBase + i;
+			tess.xyz[vi][0] = mesh.pos[i][0];
+			tess.xyz[vi][1] = mesh.pos[i][1];
+			tess.xyz[vi][2] = mesh.pos[i][2];
+			tess.xyz[vi][3] = 1.0f;
+
+			tess.svars.colors[0][vi][0] = rgba[0];
+			tess.svars.colors[0][vi][1] = rgba[1];
+			tess.svars.colors[0][vi][2] = rgba[2];
+			tess.svars.colors[0][vi][3] = rgba[3];
+
+			tess.svars.texcoords[0][vi][0] = mesh.axialT[i];
+			tess.svars.texcoords[0][vi][1] = shellLayer;
+
+			tess.normal[vi][0] = mesh.normal[i][0];
+			tess.normal[vi][1] = mesh.normal[i][1];
+			tess.normal[vi][2] = mesh.normal[i][2];
+			tess.normal[vi][3] = flicker;
+		}
+		for ( int i = 0; i < mesh.numIndices; ++i )
+		{
+			tess.indexes[iBase + i] = static_cast<glIndex_t>( vBase + static_cast<int>( mesh.indices[i] ) );
+		}
+		tess.numVertexes += mesh.numVerts;
+		tess.numIndexes  += mesh.numIndices;
+	};
+
+	// Flush any pending non-saber surface before switching to saber pipelines.
 	RB_EndSurface();
 
-	for ( int i = 0; i < 4; ++i )
-	{
-		tess.xyz[i][0] = q.v[i][0];
-		tess.xyz[i][1] = q.v[i][1];
-		tess.xyz[i][2] = q.v[i][2];
-		tess.xyz[i][3] = 1.0f;
-
-		tess.svars.colors[0][i][0] = rgba[0];
-		tess.svars.colors[0][i][1] = rgba[1];
-		tess.svars.colors[0][i][2] = rgba[2];
-		tess.svars.colors[0][i][3] = rgba[3];
-
-		tess.svars.texcoords[0][i][0] = q.uv[i][0];
-		tess.svars.texcoords[0][i][1] = q.uv[i][1];
-
-		tess.normal[i][0] = q.params[0];
-		tess.normal[i][1] = q.params[1];
-		tess.normal[i][2] = q.params[2];
-		tess.normal[i][3] = q.params[3];
-	}
-
-	tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
-	tess.indexes[0] = 0;
-	tess.indexes[1] = 1;
-	tess.indexes[2] = 2;
-	tess.indexes[3] = 0;
-	tess.indexes[4] = 2;
-	tess.indexes[5] = 3;
-	tess.numVertexes = 4;
-	tess.numIndexes = 6;
-
-	// CapsuleQuad vertices are built in world space; bind the world view matrix
+	// CapsuleMesh vertices are built in world space; bind the world view matrix
 	// rather than the entity's (axis[1]/axis[2] are zero on RT_SABER entities).
 	float savedModelview[16];
 	Com_Memcpy( savedModelview, vk_world.modelview_transform, sizeof( savedModelview ) );
 	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, sizeof( savedModelview ) );
 
-	vk_bind_pipeline( vk.std_pipeline.saber_pipeline );
+	// Pass 1: Opaque monolithic 3D core (depthTest ON, depthWrite ON).
+	tess.numVertexes = 0;
+	tess.numIndexes  = 0;
+	appendMeshToTess( coreMesh, 0.0f );
+	tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
+
+	vk_bind_pipeline( vk.std_pipeline.saber_core_pipeline );
 	vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
 	vk_update_mvp( nullptr );
 	vk_bind_index_ext( tess.numIndexes, tess.indexes );
 	vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
 	vk_bind_geometry_buffer();
 	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
+
+	// Pass 2: Concentric 3D plasma sheath + slim outer HDR halo (additive, depthTest ON, depthWrite OFF).
+	vec3_t dirN;
+	VectorCopy( e->axis[0], dirN );
+	if ( VectorNormalize( dirN ) > 1e-4f )
+	{
+		vec3_t sheathOrigin, haloOrigin;
+		VectorMA( e->origin, -radii.coreRadius * 0.30f, dirN, sheathOrigin );
+		VectorMA( e->origin, -radii.coreRadius * 0.65f, dirN, haloOrigin );
+
+		df3::saber::CapsuleMesh sheathMesh{};
+		df3::saber::CapsuleMesh haloMesh{};
+		tess.numVertexes = 0;
+		tess.numIndexes  = 0;
+		if ( df3::saber::BuildCapsuleMesh( sheathOrigin, dirN, e->saberLength + radii.coreRadius * 0.70f, radii.sheathRadius, sheathMesh ) )
+		{
+			appendMeshToTess( sheathMesh, 1.0f );
+		}
+		if ( df3::saber::BuildCapsuleMesh( haloOrigin, dirN, e->saberLength + radii.coreRadius * 1.45f, radii.haloRadius, haloMesh ) )
+		{
+			appendMeshToTess( haloMesh, 2.0f );
+		}
+		if ( tess.numIndexes > 0 )
+		{
+			tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
+			vk_bind_pipeline( vk.std_pipeline.saber_pipeline );
+			vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
+			vk_update_mvp( nullptr );
+			vk_bind_index_ext( tess.numIndexes, tess.indexes );
+			vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
+			vk_bind_geometry_buffer();
+			vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
+		}
+	}
 
 	Com_Memcpy( vk_world.modelview_transform, savedModelview, sizeof( savedModelview ) );
 
