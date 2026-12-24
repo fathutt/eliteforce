@@ -289,6 +289,18 @@ bool LoadCueManifest( const std::string &path, const dfscript::ReadFn &readFile,
 			} else if ( k == "silence_fade" ) {
 				if ( !dfscript::Float( kv, out.silenceFadeSec, err ) ) return false;
 				out.silenceFadeSec = std::clamp( out.silenceFadeSec, 0.05, 15.0 );
+			} else if ( k == "tension_mode" ) {
+				std::string tm;
+				if ( !ReadSingleText( kv, tm, err ) ) return false;
+				const std::string low = LowerAscii( tm );
+				if ( low == "layer" ) {
+					out.tensionMode = TensionMode::Layer;
+				} else if ( low == "replace" ) {
+					out.tensionMode = TensionMode::Replace;
+				} else {
+					err = kv.Where() + ": invalid tension_mode `" + tm + "` (expected `layer` or `replace`)";
+					return false;
+				}
 			} else if ( k == "boss" ) {
 				if ( !ReadSingleText( kv, out.bossLoop, err ) ) return false;
 			} else if ( k == "death" ) {
@@ -637,9 +649,14 @@ void Engine::UpdateVerticalTargetsLocked()
 	if ( m_activeState == State::Explore ) {
 		m_stemTarget[0] = m_stems[0] ? 1.0f : 0.0f;
 	} else if ( m_activeState == State::Tension ) {
-		// Tension layers on top of Explore (or alone if Explore absent).
-		m_stemTarget[0] = m_stems[0] ? ( m_stems[1] ? 0.65f : 1.0f ) : 0.0f;
-		m_stemTarget[1] = m_stems[1] ? 1.0f : 0.0f;
+		// Layer mode mixes Tension on top of Explore (0.65 * Explore + 1.0 * Tension) for DAW stems;
+		// Replace mode crossfades exclusively to Tension (0.0 * Explore + 1.0 * Tension) for OST cues.
+		if ( m_stems[1] ) {
+			m_stemTarget[0] = ( m_cue.tensionMode == TensionMode::Layer && m_stems[0] ) ? 0.65f : 0.0f;
+			m_stemTarget[1] = 1.0f;
+		} else if ( m_stems[0] ) {
+			m_stemTarget[0] = 1.0f;
+		}
 	} else if ( m_activeState == State::Combat ) {
 		if ( m_stems[2] ) {
 			m_stemTarget[2] = 1.0f;
@@ -672,7 +689,11 @@ void Engine::TriggerTransitionBridgeLocked( State fromState, State toState )
 	std::string key;
 	if ( toState == State::Combat && fromState != State::Combat ) {
 		key = "to_combat";
-	} else if ( toState == State::Explore && fromState == State::Combat ) {
+	} else if ( toState == State::Tension && fromState != State::Tension ) {
+		key = "to_tension";
+	} else if ( toState == State::Explore
+	            && ( fromState == State::Combat
+	                 || ( fromState == State::Tension && m_cue.tensionMode == TensionMode::Replace ) ) ) {
 		key = "to_explore";
 	} else if ( toState == State::Boss ) {
 		key = "to_boss";
@@ -818,8 +839,8 @@ void Engine::RequestState( State state, bool immediate )
 	if ( IsVerticalState( state ) && ( IsVerticalState( m_activeState ) || m_activeState == State::Silence ) ) {
 		m_hasPendingHorizontal = false;
 		m_pendingSwitchFrame   = -1;
-		if ( m_activeState == State::Combat && state == State::Explore ) {
-			TriggerTransitionBridgeLocked( State::Combat, State::Explore );
+		if ( m_activeState != state && m_activeState != State::Silence ) {
+			TriggerTransitionBridgeLocked( m_activeState, state );
 		}
 		m_activeState  = state;
 		m_masterTarget = 1.0f;

@@ -324,6 +324,102 @@ static void TestEngineVerticalHorizontalHysteresisDuckingAndSave()
 	       "RestoreSaveState starts at masterGain 0.0 for click-free fade-in" );
 }
 
+static void TestTensionModeLayerVsReplace()
+{
+	std::map<std::string, std::string> vfs;
+	vfs["music/ost_replace.dfscript"] =
+		"@version 1\n"
+		"@kind music\n"
+		"cue {\n"
+		"  id: ost_cue\n"
+		"  bpm: 120\n"
+		"  crossfade_bars: 0.5\n"
+		"  tension_mode: replace\n"
+		"  layers {\n"
+		"    explore: stem:explore\n"
+		"    tension: stem:tension\n"
+		"    combat: stem:combat\n"
+		"  }\n"
+		"  transitions {\n"
+		"    to_tension: tr:tension\n"
+		"  }\n"
+		"}\n";
+	vfs["music/ost_bad.dfscript"] =
+		"@version 1\n"
+		"@kind music\n"
+		"cue {\n"
+		"  id: bad_cue\n"
+		"  tension_mode: bogus\n"
+		"  layers {\n"
+		"    explore: stem:explore\n"
+		"  }\n"
+		"}\n";
+
+	auto reader = [&]( const std::string &path, std::string &out, std::string &err ) -> bool {
+		auto it = vfs.find( path );
+		if ( it == vfs.end() ) { err = "not found: " + path; return false; }
+		out = it->second;
+		return true;
+	};
+
+	dfmusic::CueManifest mReplace;
+	std::string err;
+	Check( dfmusic::LoadCueManifest( "music/ost_replace.dfscript", reader, mReplace, err ),
+	       "LoadCueManifest parses tension_mode: replace" );
+	Check( mReplace.tensionMode == dfmusic::TensionMode::Replace,
+	       "CueManifest::tensionMode == TensionMode::Replace" );
+
+	dfmusic::CueManifest mBad;
+	Check( !dfmusic::LoadCueManifest( "music/ost_bad.dfscript", reader, mBad, err ),
+	       "LoadCueManifest rejects invalid tension_mode" );
+
+	dfmusic::EngineConfig cfg;
+	cfg.sampleRateHz = 48000;
+	cfg.openStream = []( const std::string &path, std::string & /*err*/ ) -> std::unique_ptr<dfmusic::AudioStream> {
+		if ( path == "stem:explore" ) return std::make_unique<ConstStream>( 10000, 10000, 48000, 480000 );
+		if ( path == "stem:tension" ) return std::make_unique<ConstStream>( 6000, 6000, 48000, 480000 );
+		if ( path == "stem:combat" )  return std::make_unique<ConstStream>( 20000, 20000, 48000, 480000 );
+		if ( path == "tr:tension" )   return std::make_unique<ConstStream>( 3000, 3000, 48000, 2400 );
+		return nullptr;
+	};
+
+	std::vector<int16_t> pcm( 2400 * 2, 0 );
+	std::vector<int16_t> sec( 2400 * 2, 0 );
+
+	// 1. Replace mode: Explore must fade to 0.0 and Tension to 1.0 (PCM == 6000, NOT 0.65*10000 + 6000 = 12500).
+	{
+		dfmusic::Engine eng( cfg );
+		Check( eng.LoadCue( mReplace, err ), "LoadCue(replace mode)" );
+		for ( int i = 0; i < 16; ++i ) eng.MixPrimary( pcm.data(), 2400, 48000 );
+		eng.RequestState( dfmusic::State::Tension );
+		Check( eng.MixSecondary( sec.data(), 2400, 48000 ) == 2400 && std::abs( sec[0] - 3000 ) <= 2,
+		       "to_tension transition bridge plays on Stream 1" );
+		for ( int i = 0; i < 24; ++i ) eng.MixPrimary( pcm.data(), 2400, 48000 );
+		const auto tel = eng.GetTelemetry();
+		Check( tel.activeState == dfmusic::State::Tension, "Replace mode active state is Tension" );
+		Check( tel.stemGain[0] < 0.02f && tel.stemGain[1] > 0.98f,
+		       "Replace mode mutes Explore (0.0) and plays Tension (1.0)" );
+		Check( std::abs( pcm[2399 * 2] - 6000 ) <= 10,
+		       "Replace mode PCM amplitude matches pure Tension (~6000)" );
+	}
+
+	// 2. Default Layer mode: Explore stays at 0.65 + Tension at 1.0 (PCM == 12500).
+	{
+		dfmusic::CueManifest mLayer = mReplace;
+		mLayer.tensionMode = dfmusic::TensionMode::Layer;
+		dfmusic::Engine eng( cfg );
+		Check( eng.LoadCue( mLayer, err ), "LoadCue(layer mode)" );
+		for ( int i = 0; i < 16; ++i ) eng.MixPrimary( pcm.data(), 2400, 48000 );
+		eng.RequestState( dfmusic::State::Tension );
+		for ( int i = 0; i < 24; ++i ) eng.MixPrimary( pcm.data(), 2400, 48000 );
+		const auto tel = eng.GetTelemetry();
+		Check( std::fabs( tel.stemGain[0] - 0.65f ) < 0.02f && tel.stemGain[1] > 0.98f,
+		       "Layer mode keeps Explore at 0.65 and Tension at 1.0" );
+		Check( std::abs( pcm[2399 * 2] - 12500 ) <= 20,
+		       "Layer mode PCM amplitude sums 0.65*Explore + Tension (~12500)" );
+	}
+}
+
 int main( int argc, char **argv )
 {
 	const std::string oggPath = ( argc > 1 && argv[1] && argv[1][0] )
@@ -334,6 +430,7 @@ int main( int argc, char **argv )
 	TestBarGridPrecision92Bpm();
 	TestRealVorbisOggStream( oggPath );
 	TestEngineVerticalHorizontalHysteresisDuckingAndSave();
+	TestTensionModeLayerVsReplace();
 
 	std::printf( "dfmusic_test: %d checks, %d failures\n", g_checks, g_failures );
 	return g_failures == 0 ? 0 : 1;

@@ -41,6 +41,12 @@ enum class State
 	Death
 };
 
+enum class TensionMode
+{
+	Layer = 0, // default: Tension mixes on top of Explore (0.65 * Explore + 1.0 * Tension) for DAW stems
+	Replace    // exclusive crossfade (0.0 * Explore + 1.0 * Tension) for standalone/OST cues
+};
+
 const char *StateToString( State s );
 bool        ParseStateName( const std::string &name, State &out );
 
@@ -57,6 +63,7 @@ struct CueManifest
 	double      duckReleaseSec = 0.65; // seconds (spec: 0.5-0.8 s)
 	double      crossfadeBars  = 1.5;  // vertical layer crossfade (spec: 1-2 bars)
 	double      silenceFadeSec = 2.5;  // fade-out to silence (spec: 2-4 s)
+	TensionMode tensionMode    = TensionMode::Layer;
 
 	// Vertical synchronous layers (Stream 0 PCM sum)
 	std::string layerExplore;
