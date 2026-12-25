@@ -705,15 +705,17 @@ void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
 {
 	if ( !gWhiteShader )
 		return;
-	const float w = (float)( gGlConfig.vidWidth > 0 ? gGlConfig.vidWidth : 1280 );
-	const float h = (float)( gGlConfig.vidHeight > 0 ? gGlConfig.vidHeight : 720 );
+	// CG_R_DRAWSTRETCHPIC uses 640x480 virtual coordinates; overscan X covers 16:9 and 21:9.
+	const float x0 = -320.0f;
+	const float w = 1280.0f;
+	const float h = 480.0f;
 
 	// Screen blend (ps.blend fade in/out, damage flash, underwater/teleporter tint).
 	if ( ps.blend[3] > 0.005f )
 	{
 		float rgba[4] = { ps.blend[0], ps.blend[1], ps.blend[2], std::clamp( ps.blend[3], 0.0f, 1.0f ) };
 		Trap( CG_R_SETCOLOR, (intptr_t)rgba );
-		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( 0.0f ), FloatAsInt( 0.0f ),
+		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( x0 ), FloatAsInt( 0.0f ),
 			  FloatAsInt( w ), FloatAsInt( h ),
 			  FloatAsInt( 0.0f ), FloatAsInt( 0.0f ), FloatAsInt( 1.0f ), FloatAsInt( 1.0f ),
 			  (intptr_t)gWhiteShader );
@@ -725,7 +727,7 @@ void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
 	{
 		float tint[4] = { 0.08f, 0.35f, 0.45f, 0.14f };
 		Trap( CG_R_SETCOLOR, (intptr_t)tint );
-		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( 0.0f ), FloatAsInt( 0.0f ),
+		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( x0 ), FloatAsInt( 0.0f ),
 			  FloatAsInt( w ), FloatAsInt( h ),
 			  FloatAsInt( 0.0f ), FloatAsInt( 0.0f ), FloatAsInt( 1.0f ), FloatAsInt( 1.0f ),
 			  (intptr_t)gWhiteShader );
@@ -738,11 +740,11 @@ void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
 		const float barH = h * std::clamp( ps.letterbox, 0.0f, 0.45f ) * 0.5f;
 		float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		Trap( CG_R_SETCOLOR, (intptr_t)black );
-		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( 0.0f ), FloatAsInt( 0.0f ),
+		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( x0 ), FloatAsInt( 0.0f ),
 			  FloatAsInt( w ), FloatAsInt( barH ),
 			  FloatAsInt( 0.0f ), FloatAsInt( 0.0f ), FloatAsInt( 1.0f ), FloatAsInt( 1.0f ),
 			  (intptr_t)gWhiteShader );
-		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( 0.0f ), FloatAsInt( h - barH ),
+		Trap( CG_R_DRAWSTRETCHPIC, FloatAsInt( x0 ), FloatAsInt( h - barH ),
 			  FloatAsInt( w ), FloatAsInt( barH ),
 			  FloatAsInt( 0.0f ), FloatAsInt( 0.0f ), FloatAsInt( 1.0f ), FloatAsInt( 1.0f ),
 			  (intptr_t)gWhiteShader );
