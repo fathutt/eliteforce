@@ -692,9 +692,9 @@ static void vk_say_clearcolor( const char *why )
 }
 
 void vk_set_clearcolor( void ) {
-	// Default to deep space black/teal when a map has no globalFog or skybox
-	// (e.g. Borg Sphere / Enterprise-E interior decks) instead of bright grey.
-	vec4_t clr = { 0.015f, 0.020f, 0.022f, 1.0f };
+	// Default to deep space black in linear HDR (0.0003 linear ~= #06090a after sRGB encoding)
+	// so open shafts and space voids do not wash out to light grey.
+	vec4_t clr = { 0.0003f, 0.0005f, 0.0006f, 1.0f };
 
 	// NOT THAT GREY WHEN THERE IS NO WORLD, and the grey is not decoration.
 	if ( tr.world == nullptr && r_fastsky->integer == 0 ) {

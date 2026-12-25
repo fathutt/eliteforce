@@ -134,6 +134,7 @@ constexpr int kMstPlanar = 1;
 constexpr int kMstPatch = 2;
 constexpr int kMstTriSoup = 3;
 constexpr int kMstFlare = 4;
+constexpr int kMstTerrain = 5;
 
 struct LumpSpan
 {
@@ -791,7 +792,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			}
 			rawPatches.push_back(std::move(patch));
 		}
-		else if (surfType == kMstPlanar || surfType == kMstTriSoup)
+		else if (surfType == kMstPlanar || surfType == kMstTriSoup || (isEf2 && surfType == kMstTerrain))
 		{
 			if ((isEf2 || isIbsp) && (outSrc.materials[shaderNum].surfaceFlags & SURF_NODRAW) != 0)
 				continue;
@@ -828,6 +829,27 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 					return false;
 				}
 				sm.indices.push_back(baseV + rel);
+			}
+			// EF2 MST_TERRAIN patches have no brushes; emit collision meshes so actors don't fall through terrain.
+			if (isEf2 && surfType == kMstTerrain && outSrc.materials[shaderNum].contentFlags != 0)
+			{
+				df3convert::AuthoredColMesh cm;
+				cm.modelIdx = surfToModel[si];
+				cm.contentFlags = outSrc.materials[shaderNum].contentFlags;
+				cm.surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
+				cm.materialIdx = shaderNum;
+				cm.vertices.reserve((size_t)nVerts * 3u);
+				for (uint32_t v = 0; v < nVerts; ++v)
+				{
+					const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * vertStride;
+					cm.vertices.push_back(RdF32(vp + 0));
+					cm.vertices.push_back(RdF32(vp + 4));
+					cm.vertices.push_back(RdF32(vp + 8));
+				}
+				cm.indices.reserve(nIdx);
+				for (uint32_t k = 0; k < nIdx; ++k)
+					cm.indices.push_back(RdU32(lumps[kLumpDrawIndexes].ptr + (size_t)(firstIdx + k) * 4));
+				outSrc.extraColMeshes.push_back(std::move(cm));
 			}
 		}
 	}

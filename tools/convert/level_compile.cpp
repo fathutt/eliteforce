@@ -567,8 +567,18 @@ void PackUnmappedTriangles(const SceneMesh& sm,
 			u0 -= minU;
 			u1 -= minU;
 			u2 -= minU;
-			float cw = std::max(2.0f, maxU - minU);
-			float ch = std::max(2.0f, v2);
+			// Guarantee sub-texel triangles still cover at least one texel center.
+			const float spanU = maxU - minU;
+			const float spanV = v2;
+			if (spanU < 1.5f && spanV < 1.5f)
+			{
+				const float shiftU = 0.5f * (2.0f - spanU);
+				const float shiftV = 0.5f * (2.0f - spanV);
+				u0 += shiftU; u1 += shiftU; u2 += shiftU;
+				v0 += shiftV; v1 += shiftV; v2 += shiftV;
+			}
+			float cw = std::max(2.0f, spanU);
+			float ch = std::max(2.0f, spanV);
 			if (cw > usable || ch > usable)
 			{
 				const float fit = std::min(usable / cw, usable / ch);
@@ -661,24 +671,28 @@ bool CompileLevel(const LevelSource& src,
 	outWorld.info.compilerVersion = dfw::kCompilerVersion;
 	outWorld.info.sourceHash = sourceHash;
 
-	// Build material lookup table (preserving level.src materials + adding any new Blender materials).
+	// Build material lookup table keyed by (canonical name, isNoDraw).
+	// EF2 BSPs frequently emit duplicate LUMP_SHADERS entries sharing a texture name
+	// where an earlier slot carries SURF_NODRAW (clip/shadow brush) and a later slot
+	// is visible; keying by name alone would attach kSurfNoDraw to visible geometry.
 	outWorld.materials = src.materials;
-	std::map<std::string, uint32_t> matLookup;
+	std::map<std::pair<std::string, bool>, uint32_t> matLookup;
 	for (uint32_t i = 0; i < outWorld.materials.size(); ++i)
 	{
 		outWorld.materials[i].name = dfw::CanonicalizePath(LowerStem(outWorld.materials[i].name));
 		outWorld.materials[i].surfaceFlags = dfw::SanitizeSurfaceFlags(outWorld.materials[i].surfaceFlags);
 		outWorld.materials[i].contentFlags = dfw::SanitizeContentFlags(outWorld.materials[i].contentFlags);
-		matLookup.emplace(outWorld.materials[i].name, i);
+		const bool isNoDraw = (outWorld.materials[i].surfaceFlags & kSurfNoDraw) != 0;
+		matLookup.emplace(std::make_pair(outWorld.materials[i].name, isNoDraw), i);
 	}
-	auto ensureMaterial = [&](const std::string& name) -> uint32_t {
+	auto ensureMaterial = [&](const std::string& name, bool wantNoDraw = false) -> uint32_t {
 		const std::string key = dfw::CanonicalizePath(LowerStem(name.empty() ? "default" : name));
-		auto it = matLookup.find(key);
+		auto it = matLookup.find(std::make_pair(key, wantNoDraw));
 		if (it != matLookup.end())
 			return it->second;
 		const uint32_t idx = (uint32_t)outWorld.materials.size();
-		outWorld.materials.push_back({ key, 0u, dfw::kContentSolid });
-		matLookup[key] = idx;
+		outWorld.materials.push_back({ key, wantNoDraw ? kSurfNoDraw : 0u, dfw::kContentSolid });
+		matLookup[std::make_pair(key, wantNoDraw)] = idx;
 		return idx;
 	};
 
@@ -727,22 +741,40 @@ bool CompileLevel(const LevelSource& src,
 	{
 		if (sm.positions.empty() || sm.indices.empty())
 			continue;
-		const uint32_t matIdx = ensureMaterial(sm.material);
+		const bool meshNoDraw = (sm.surfaceFlags & kSurfNoDraw) != 0;
+		const uint32_t matIdx = ensureMaterial(sm.material, meshNoDraw);
 		const uint32_t sflags = sm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
 		const uint32_t cflags = outWorld.materials[matIdx].contentFlags;
 		if ((sflags & kSurfNoDraw) != 0)
 			continue;
 
+		const bool hasBlenderUv1 = (sm.attrBits & dfw::kAttrUv1) != 0 &&
+								   sm.uv1.size() == (sm.positions.size() / 3) * 2;
+		// Preserve vertex-lit BSP props/terrain (MST_TRIANGLE_SOUP / MST_TERRAIN) that
+		// already carry baked non-white vertex colors; per-triangle auto-packing breaks
+		// small prop triangles into sub-texel faceted charts.
+		bool hasBakedVertexColor = false;
+		if (!hasBlenderUv1 && (sm.attrBits & dfw::kAttrColor) != 0 &&
+			sm.colors.size() == (sm.positions.size() / 3) * 4)
+		{
+			for (size_t ci = 0; ci + 3 < sm.colors.size(); ci += 4)
+			{
+				if (sm.colors[ci] < 250 || sm.colors[ci + 1] < 250 || sm.colors[ci + 2] < 250)
+				{
+					hasBakedVertexColor = true;
+					break;
+				}
+			}
+		}
+
 		const bool needsAutoLm = opt.autoPackLightmapUv1 && sm.lightmapNum < 0 && sm.modelIdx == 0 &&
-								 (sflags & kSurfSky) == 0 && (cflags & kContentsLiquidMask) == 0;
+								 (sflags & kSurfSky) == 0 && (cflags & kContentsLiquidMask) == 0 &&
+								 !hasBakedVertexColor;
 		if (!needsAutoLm)
 		{
 			workingMeshes.push_back(sm);
 			continue;
 		}
-
-		const bool hasBlenderUv1 = (sm.attrBits & dfw::kAttrUv1) != 0 &&
-								   sm.uv1.size() == (sm.positions.size() / 3) * 2;
 		if (hasBlenderUv1)
 		{
 			// Preserve Blender-authored UV1 layout, placing it into a non-overlapping
@@ -820,7 +852,7 @@ bool CompileLevel(const LevelSource& src,
 	{
 		if (sm.positions.empty() || sm.indices.empty())
 			continue;
-		const uint32_t matIdx = ensureMaterial(sm.material);
+		const uint32_t matIdx = ensureMaterial(sm.material, (sm.surfaceFlags & kSurfNoDraw) != 0);
 		const uint32_t sflags = sm.surfaceFlags | outWorld.materials[matIdx].surfaceFlags;
 		const uint32_t cflags = outWorld.materials[matIdx].contentFlags;
 		ClusterKey key{ sm.modelIdx,

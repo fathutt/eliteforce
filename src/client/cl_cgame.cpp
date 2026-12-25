@@ -483,6 +483,9 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	case CG_S_STOPSOUNDS:
 		S_StopSounds( );
 		return 0;
+	case CG_S_STOPENTITYSOUND:
+		S_StopEntitySound( args[1], args[2] );
+		return 0;
 
 	case CG_S_STARTSOUND:
 		// stops an ERR_DROP internally if called illegally from game side, but note that it also gets here

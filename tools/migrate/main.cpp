@@ -2661,6 +2661,8 @@ int Ef2RuntimeCmd(int argc, char** argv)
             return hasExt(p, ".mus") || hasExt(p, ".mp3") || hasExt(p, ".wav") || hasExt(p, ".ogg");
         if (p.rfind("cams/", 0) == 0)
             return true;
+        if (p.rfind("cins/", 0) == 0)
+            return hasExt(p, ".cin");
         return false;
     };
 

@@ -73,6 +73,13 @@ check_log_clean() {
         "Refusing to load non-power-2-dims" \
         "Unable to find music" \
         "SKY-01: .* skybox disabled" \
+        "WARNING: unknown tcMod" \
+        "WARNING: unknown deformVertexes" \
+        "WARNING: missing scale scroll parms" \
+        "File cins/.* not found" \
+        "has lightmap but no lightmap stage" \
+        "could not find 'textures/sprites/sun'" \
+        "could not find 'gfx/misc/sun'" \
         "could not find 'textures/common/70yearjourney'" \
         "could not find 'textures/common/sevenspace'" \
         "could not find 'textures/common/tuvokhazard'" \
@@ -100,6 +107,27 @@ screenshot_tga ef2_before_mouse
 in_pushmouse 400 0
 wait 10
 screenshot_tga ef2_after_mouse
+weapnext
+wait 5
+save smoke_test
+wait 5
+load smoke_test
+wait 10
+devmap ent-deck1_bridge
+wait 30
+screenshot_tga ef2_bridge
+wait 5
+devmap m2l1-sfa
+wait 30
+skipcinematic
+wait 30
+screenshot_tga ef2_sfa
+wait 5
+devmap m8l1a-drull_ruins2
+wait 30
+skipcinematic
+wait 30
+screenshot_tga ef2_drull
 wait 5
 quit
 CFG
@@ -144,6 +172,10 @@ devmap borg1
 wait 20
 screenshot_tga ef1_borg1
 wait 5
+devmap tour/deck01
+wait 30
+screenshot_tga ef1_voyager
+wait 5
 quit
 CFG
 DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$OUT_DIR" \
@@ -161,10 +193,14 @@ timeout -k 5 120 "$ENGINE" \
 # Validate screenshots with DF3's existing tga_*.py tools
 SHOT_BEFORE="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_before_mouse.tga"
 SHOT_AFTER="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_after_mouse.tga"
+SHOT_BRIDGE="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_bridge.tga"
+SHOT_SFA="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_sfa.tga"
+SHOT_DRULL="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_drull.tga"
 SHOT_UW="$OUT_DIR/ef2_32x9/ef2/screenshots/ef2_32x9.tga"
 SHOT_EF1="$OUT_DIR/ef1_16x9/ef1/screenshots/ef1_borg1.tga"
+SHOT_VOY="$OUT_DIR/ef1_16x9/ef1/screenshots/ef1_voyager.tga"
 
-for s in "$SHOT_BEFORE" "$SHOT_AFTER" "$SHOT_UW" "$SHOT_EF1"; do
+for s in "$SHOT_BEFORE" "$SHOT_AFTER" "$SHOT_BRIDGE" "$SHOT_SFA" "$SHOT_DRULL" "$SHOT_UW" "$SHOT_EF1" "$SHOT_VOY"; do
     if [ ! -f "$s" ]; then
         note_fail "missing screenshot: $s"
     elif ! python3 "$HERE/tga_is_a_picture.py" "$s" 4 >/dev/null; then
@@ -173,8 +209,22 @@ for s in "$SHOT_BEFORE" "$SHOT_AFTER" "$SHOT_UW" "$SHOT_EF1"; do
 done
 
 if [ -f "$SHOT_BEFORE" ] && [ -f "$SHOT_AFTER" ]; then
-    echo "  checking camera rotation delta (in_pushmouse 400 0)..."
-    if ! python3 "$HERE/tga_mean_delta.py" "$SHOT_BEFORE" "$SHOT_AFTER" 0.1,0.1,0.9,0.9 l --min 3.0; then
+    echo "  checking camera rotation pixel delta (in_pushmouse 400 0)..."
+    if ! python3 - "$SHOT_BEFORE" "$SHOT_AFTER" <<'PY'
+import sys
+from PIL import Image
+a = Image.open(sys.argv[1]).convert("RGB")
+b = Image.open(sys.argv[2]).convert("RGB")
+assert a.size == b.size
+w, h = a.size
+box = (int(w*0.1), int(h*0.1), int(w*0.9), int(h*0.9))
+pa = a.crop(box).tobytes()
+pb = b.crop(box).tobytes()
+mad = sum(abs(x - y) for x, y in zip(pa, pb)) / len(pa)
+print(f"  camera pixel MAD={mad:.2f} (min=5.00)")
+sys.exit(0 if mad >= 5.0 else 1)
+PY
+    then
         note_fail "[ef2_16x9] mouse look did not rotate camera!"
     fi
 fi

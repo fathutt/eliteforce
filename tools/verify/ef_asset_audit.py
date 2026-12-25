@@ -15,6 +15,7 @@ import os
 import re
 import struct
 import sys
+import zipfile
 
 
 def check_game_dfscript(repo_root: str, game: str) -> list[str]:
@@ -98,15 +99,37 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
             "textures/common/70yearjourney",
             "textures/common/sevenspace",
             "textures/common/tuvokhazard",
+            "gfx/misc/sun",
         ],
         "ef2": [
             "textures/common/fracture_small",
             "textures/shaderfx/forcefieldblue",
+            "textures/sprites/sun",
+            "models/enviro/borg-sphere/alcove/alcove1",
+            "models/enviro/borg-sphere/alcove/alcove2",
+            "models/enviro/borg-sphere/alcove/alcove3",
+            "models/enviro/borg-sphere/borg-light/borg-light",
         ],
     }
     missing_req = [r for r in required_refs.get(game, []) if not resolve_image(groot, r)]
     if missing_req:
         errs.append(f"{game}: missing required textures: {missing_req}")
+
+    # Check that all tcMod verbs used across DFMs are supported by tr_shader.cpp.
+    supported_tcmods = {
+        "scale", "scroll", "rotate", "turb", "stretch", "transform",
+        "entitytranslate", "offset", "parallax",
+    }
+    bad_tcmods = set()
+    for p in dfms:
+        txt = open(p, encoding="utf-8", errors="replace").read()
+        for m in re.finditer(r"^\s*tcmod:\s*(.+)$", txt, re.M):
+            for part in m.group(1).split(","):
+                toks = part.strip().split()
+                if toks and toks[0].lower() not in supported_tcmods:
+                    bad_tcmods.add(toks[0].lower())
+    if bad_tcmods:
+        errs.append(f"{game}: unsupported tcMod verbs in DFMs: {sorted(bad_tcmods)}")
 
     # Check sound path length against engine limit.
     long_snd = []
@@ -119,6 +142,125 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
     if long_snd:
         errs.append(f"{game}: {len(long_snd)} sound paths >= {max_sound_path} chars (e.g. {long_snd[:3]})")
 
+    # Check EF2 cutscene armature files (cins/*.cin).
+    if game == "ef2":
+        cins = glob.glob(os.path.join(groot, "cins", "*.cin"))
+        if len(cins) < 70:
+            errs.append(f"ef2: expected >= 70 cutscene files in data/ef2/cins/, found {len(cins)}")
+
+    # Check migrated .dfw levels: zero clusters pointing at SURF_NODRAW materials,
+    # and key EF2 maps preserve full visible geometry & MST_TERRAIN.
+    nodraw_clst_maps = []
+    for dfw_p in sorted(glob.glob(os.path.join(groot, "level", "**", "*.dfw"), recursive=True)):
+        b = open(dfw_p, "rb").read()
+        if len(b) < 16 or b[:4] != b"DFW\x00":
+            errs.append(f"{game}: invalid DFW magic in {os.path.basename(dfw_p)}")
+            continue
+        nchunks = struct.unpack_from("<I", b, 8)[0]
+        chunks = {}
+        for i in range(nchunks):
+            cid, off, ln = struct.unpack_from("<4sII", b, 16 + i * 12)
+            chunks[cid] = (off, ln)
+        if b"MATS" not in chunks or b"CLST" not in chunks:
+            continue
+        moff, _ = chunks[b"MATS"]
+        mc = struct.unpack_from("<I", b, moff)[0]
+        mp = 4
+        mats = []
+        for _ in range(mc):
+            sl = struct.unpack_from("<H", b, moff + mp)[0]
+            mp += 2
+            mname = b[moff + mp : moff + mp + sl].decode("utf-8", errors="replace")
+            mp = (mp + sl + 3) & ~3
+            sf, _cf = struct.unpack_from("<II", b, moff + mp)
+            mp += 8
+            mats.append((mname, sf))
+        coff, _ = chunks[b"CLST"]
+        cc = struct.unpack_from("<I", b, coff)[0]
+        cp = 4
+        used_mats = set()
+        bad_nd = 0
+        for _ in range(cc):
+            _reg, _mod, mat_i, _attr, sfl, _fog = struct.unpack_from("<5Ii", b, coff + cp)
+            cp += 24 + 4 + 24
+            _vc, lc = struct.unpack_from("<2I", b, coff + cp)
+            cp += 8 + lc * 8
+            if 0 <= mat_i < len(mats):
+                used_mats.add(mats[mat_i][0])
+                if ((sfl | mats[mat_i][1]) & 0x00200000) != 0:
+                    bad_nd += 1
+        if bad_nd > 0:
+            nodraw_clst_maps.append(f"{os.path.basename(dfw_p)}({bad_nd})")
+        bname = os.path.basename(dfw_p)
+        if game == "ef2" and bname == "m2l1-sfa.dfw" and "texture/starfleet/sfint2" not in used_mats:
+            errs.append("ef2: m2l1-sfa.dfw missing visible ceiling/wall material texture/starfleet/sfint2")
+        if game == "ef2" and bname == "m8l1a-drull_ruins2.dfw" and "texture/drull_ruins2_exterior/swamp3" not in used_mats:
+            errs.append("ef2: m8l1a-drull_ruins2.dfw missing MST_TERRAIN material swamp3")
+    if nodraw_clst_maps:
+        errs.append(f"{game}: clusters referencing kSurfNoDraw materials: {nodraw_clst_maps[:6]}")
+
+    # If retail pk3s are present, verify 0 recoverable missing textures across DFM/DFO/DFW.
+    retail_dir = "/mnt/f/eliteforce/retail/ef2/base" if game == "ef2" else "/mnt/f/eliteforce/retail/ef1/BaseEF"
+    if os.path.isdir(retail_dir):
+        pk3_stems = set()
+        for pk3 in sorted(glob.glob(os.path.join(retail_dir, "*.pk3"))):
+            if os.path.basename(pk3).lower() == "rusef.pk3":
+                continue
+            with zipfile.ZipFile(pk3) as z:
+                for n in z.namelist():
+                    low = n.lower()
+                    if os.path.splitext(low)[1] in (".tga", ".jpg", ".jpeg", ".dds", ".png", ".bmp"):
+                        st = os.path.splitext(low)[0]
+                        pk3_stems.add(st)
+                        if st.startswith("loc/eng/"):
+                            pk3_stems.add("localization/" + st[8:])
+        fallback_root = os.path.join(data_root, "ef2") if game == "ef1" else None
+        present_imgs = set()
+        for scan_root in ([fallback_root, groot] if fallback_root else [groot]):
+            for dp, _, fns in os.walk(scan_root):
+                for fn in fns:
+                    if os.path.splitext(fn.lower())[1] in (".png", ".jpg", ".jpeg", ".tga", ".dds", ".webp"):
+                        rel = os.path.relpath(os.path.join(dp, fn), scan_root).replace("\\", "/").lower()
+                        present_imgs.add(os.path.splitext(rel)[0])
+        recoverable = []
+        for p in dfms:
+            txt = open(p, encoding="utf-8", errors="replace").read()
+            for m in re.finditer(r"^\s*(?:map|clamp_map|clampmap)\s*:\s*([^\n#]+)", txt, re.M | re.I):
+                val = m.group(1).strip().strip('"')
+                for tok in [t.strip() for t in val.split(",")]:
+                    low = re.sub(r"\.(tga|jpg|jpeg|png|dds|bmp)$", "", tok.lower().lstrip("/"))
+                    if not low or low.startswith("$") or low.startswith("*") or low in ("white", "lightmap", "deluxemap", "none", "black", "identity") or re.match(r"^[\d.]+$", low):
+                        continue
+                    cands = [low]
+                    for a, b in (("textures/", "texture/"), ("texture/", "textures/"), ("models/", "model/"), ("model/", "models/"), ("sprites/", "sprite/"), ("gfx/", "texture/gfx/")):
+                        if low.startswith(a):
+                            cands.append(b + low[len(a):])
+                    if any(c in present_imgs for c in cands):
+                        continue
+                    pk_cands = [low]
+                    for a, b in (("texture/", "textures/"), ("model/", "models/"), ("sprite/", "sprites/")):
+                        if low.startswith(a):
+                            pk_cands.append(b + low[len(a):])
+                    if any(c in pk3_stems for c in pk_cands):
+                        recoverable.append(low)
+        if recoverable:
+            uniq = sorted(set(recoverable))
+            errs.append(f"{game}: {len(uniq)} missing DFM textures exist in retail pk3s (e.g. {uniq[:5]})")
+
+    return errs
+
+
+def check_ef_binds(repo_root: str) -> list[str]:
+    errs = []
+    for rel in ("src/client/cl_binds.cpp", "assets/text/en/df3_bind.def"):
+        p = os.path.join(repo_root, rel)
+        if not os.path.isfile(p):
+            errs.append(f"missing {rel}")
+            continue
+        txt = open(p, encoding="utf-8", errors="replace").read()
+        for stale in ("use the Force", "saber style", "bacta canister"):
+            if stale in txt:
+                errs.append(f"{rel}: stale Jedi Academy bind label '{stale}'")
     return errs
 
 
@@ -130,6 +272,7 @@ def main() -> int:
     args = ap.parse_args()
 
     all_errs: list[str] = []
+    all_errs.extend(check_ef_binds(args.repo))
     for game in ("ef2", "ef1"):
         all_errs.extend(check_game_dfscript(args.repo, game))
         all_errs.extend(audit_game_data(args.data, game, args.max_sound_path))

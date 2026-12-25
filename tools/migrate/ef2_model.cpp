@@ -1262,10 +1262,11 @@ bool ParseEf2Tan(const uint8_t* data, size_t size, ParsedTan& out, std::string& 
 				fp[(size_t)vi * 3u + 0] = (float)rx * sc[0] + of[0];
 				fp[(size_t)vi * 3u + 1] = (float)ry * sc[1] + of[1];
 				fp[(size_t)vi * 3u + 2] = (float)rz * sc[2] + of[2];
-				const float flat = (float)((nrm >> 8) & 0xFFu) * (2.0f * kPi / 255.0f);
-				const float flng = (float)(nrm & 0xFFu) * (2.0f * kPi / 255.0f);
-				fn[(size_t)vi * 3u + 0] = std::cos(flat) * std::sin(flng);
-				fn[(size_t)vi * 3u + 1] = std::sin(flat) * std::sin(flng);
+				const float flat = (float)((nrm >> 8) & 0xFFu) * (2.0f * kPi / 256.0f);
+				const float flng = (float)(nrm & 0xFFu) * (2.0f * kPi / 256.0f);
+				// EF2 TAN encodes azimuth (hi byte) shifted +90 deg relative to Q3 MD3 X/Y axes.
+				fn[(size_t)vi * 3u + 0] = std::sin(flat) * std::sin(flng);
+				fn[(size_t)vi * 3u + 1] = -std::cos(flat) * std::sin(flng);
 				fn[(size_t)vi * 3u + 2] = std::cos(flng);
 			}
 		}

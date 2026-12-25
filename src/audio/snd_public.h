@@ -52,6 +52,7 @@ qboolean S_CinAudioIsPlaying( void );
 int64_t  S_CinAudioGetTimeUs( void );
 // stop all sounds
 void S_StopSounds(void);	// from snd_dma.cpp
+void S_StopEntitySound( int entityNum, int channel );
 // stop all sounds and the background track
 void S_StopAllSounds( void );
 

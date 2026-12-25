@@ -28,6 +28,7 @@ later version".
 
 // Include EF2 game API types cleanly after STL headers (EF2 q_shared.h defines min/max macros).
 #include "src/game/ef2/game/q_shared.h"
+#include "src/game/ef2/game/bg_public.h"
 #include "src/game/ef2/game/g_public.h"
 #include "src/game/ef2/shared/qcommon/alias.h"
 #undef min
@@ -43,7 +44,7 @@ namespace
 
 namespace fs = std::filesystem;
 
-constexpr int kMaxConfigstrings = 2048;
+constexpr int kMaxConfigstrings = MAX_CONFIGSTRINGS;
 constexpr int kMaxOpenFiles = 64;
 
 std::string ToLower(std::string s)
@@ -204,6 +205,7 @@ struct HostState
 
 	std::vector<SoundEvent> soundQueue;
 	std::vector<std::string> serverCmdQueue;
+	mutable std::unordered_map<std::string, float> soundLenCache;
 
 	StringPool strPool;
 	std::vector<std::string> logLines;
@@ -1000,7 +1002,14 @@ void Gi_SetDynamicLightDefault(int /*dynamic_light*/, float /*intensity*/) {}
 void Gi_SetWindDirection(vec3_t /*direction*/) {}
 void Gi_SetWindIntensity(float /*wind_intensity*/) {}
 void Gi_SetWeatherInfo(weather_t /*type*/, int /*intensity*/) {}
-void Gi_SetTimeScale(float /*time_scale*/) {}
+void Gi_SetTimeScale(float time_scale)
+{
+	if (!gHost) return;
+	const float clamped = std::clamp(time_scale, 0.05f, 4.0f);
+	char buf[64];
+	std::snprintf(buf, sizeof(buf), "timescale %.4f", clamped);
+	gHost->pendingConsoleCmds.emplace_back(buf);
+}
 
 void Gi_linkentity(gentity_t* ent)
 {
@@ -1092,12 +1101,12 @@ void Gi_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, cons
 	CopyHitToEf2Trace(hit, start, end, trace);
 }
 
-int Gi_objectivenameindex(const char* name) { return gHost ? gHost->FindOrAddIndex(4, 1500, 128, name) : 0; }
-int Gi_archetypeindex(const char* name) { return gHost ? gHost->FindOrAddIndex(5, 1650, 128, name) : 0; }
-int Gi_imageindex(const char* name) { return gHost ? gHost->FindOrAddIndex(2, 900, 256, name) : 0; }
-int Gi_failedcondition(const char* name) { return gHost ? gHost->FindOrAddIndex(6, 1800, 64, name) : 0; }
-int Gi_itemindex(const char* name) { return gHost ? gHost->FindOrAddIndex(3, 1200, 256, name) : 0; }
-int Gi_soundindex(const char* name) { return gHost ? gHost->FindOrAddIndex(1, 512, 384, name) : 0; }
+int Gi_objectivenameindex(const char* name) { return gHost ? gHost->FindOrAddIndex(4, CS_OBJECTIVE_NAME, MAX_OBJECTIVE_NAMES, name) : 0; }
+int Gi_archetypeindex(const char* name) { return gHost ? gHost->FindOrAddIndex(5, CS_ARCHETYPE, MAX_ARCHETYPES, name) : 0; }
+int Gi_imageindex(const char* name) { return gHost ? gHost->FindOrAddIndex(2, CS_IMAGES, MAX_IMAGES, name) : 0; }
+int Gi_failedcondition(const char* name) { return gHost ? gHost->FindOrAddIndex(6, CS_FAILEDREASON, 1, name) : 0; }
+int Gi_itemindex(const char* name) { return gHost ? gHost->FindOrAddIndex(3, CS_ITEMS, MAX_ITEMS, name) : 0; }
+int Gi_soundindex(const char* name) { return gHost ? gHost->FindOrAddIndex(1, CS_SOUNDS, MAX_SOUNDS, name) : 0; }
 
 int Gi_modelindex(const char* name)
 {
@@ -1587,8 +1596,176 @@ void Gi_Sound(vec3_t* org, int entnum, int channel, const char* sound_name, floa
 		gHost->soundQueue.push_back(std::move(ev));
 	}
 }
-void Gi_StopSound(int /*entnum*/, int /*channel*/) {}
-float Gi_SoundLength(const char* /*path*/) { return 1.0f; }
+void Gi_StopSound(int entnum, int channel)
+{
+	if (!gHost || gHost->soundQueue.size() >= 256) return;
+	SoundEvent ev;
+	ev.stop = true;
+	ev.entityNum = entnum;
+	ev.channel = channel;
+	gHost->soundQueue.push_back(std::move(ev));
+}
+
+float MeasureAudioDurationBytes(const std::vector<uint8_t>& bytes)
+{
+	const size_t n = bytes.size();
+	if (n < 12)
+		return 0.0f;
+
+	auto rdU16 = [&](size_t o) -> uint16_t {
+		return (uint16_t)bytes[o] | ((uint16_t)bytes[o + 1] << 8);
+	};
+	auto rdU32 = [&](size_t o) -> uint32_t {
+		return (uint32_t)bytes[o] | ((uint32_t)bytes[o + 1] << 8) |
+			   ((uint32_t)bytes[o + 2] << 16) | ((uint32_t)bytes[o + 3] << 24);
+	};
+
+	// RIFF/WAVE header scan.
+	if (std::memcmp(bytes.data(), "RIFF", 4) == 0 && std::memcmp(bytes.data() + 8, "WAVE", 4) == 0)
+	{
+		uint32_t byteRate = 0, dataSize = 0;
+		size_t pos = 12;
+		while (pos + 8 <= n)
+		{
+			const uint32_t chunkSz = rdU32(pos + 4);
+			const size_t body = pos + 8;
+			if (body + chunkSz > n)
+				break;
+			if (std::memcmp(bytes.data() + pos, "fmt ", 4) == 0 && chunkSz >= 16)
+			{
+				const uint16_t ch = rdU16(body + 2);
+				const uint32_t sr = rdU32(body + 4);
+				byteRate = rdU32(body + 8);
+				const uint16_t bps = rdU16(body + 14);
+				if (byteRate == 0 && ch > 0 && sr > 0 && bps > 0)
+					byteRate = sr * ch * (bps / 8u);
+			}
+			else if (std::memcmp(bytes.data() + pos, "data", 4) == 0)
+			{
+				dataSize = chunkSz;
+			}
+			pos = body + chunkSz + (chunkSz & 1u);
+		}
+		if (byteRate > 0 && dataSize > 0)
+			return (float)dataSize / (float)byteRate;
+		return 0.0f;
+	}
+
+	// MP3 frame header scan (supports CBR and VBR without decoding PCM).
+	size_t pos = 0;
+	if (n >= 10 && std::memcmp(bytes.data(), "ID3", 3) == 0)
+	{
+		const size_t tagSz = ((size_t)(bytes[6] & 0x7Fu) << 21) | ((size_t)(bytes[7] & 0x7Fu) << 14) |
+							 ((size_t)(bytes[8] & 0x7Fu) << 7) | (size_t)(bytes[9] & 0x7Fu);
+		pos = std::min(n, 10u + tagSz);
+	}
+	static constexpr int kBitrateM1L3[16] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0 };
+	static constexpr int kBitrateM2L3[16] = { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 };
+	static constexpr int kBitrateM1L2[16] = { 0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0 };
+	static constexpr int kBitrateM1L1[16] = { 0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0 };
+	static constexpr int kBitrateM2L1[16] = { 0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256, 0 };
+	static constexpr int kSampleRates[4][3] = {
+		{ 11025, 12000, 8000 },  // MPEG 2.5
+		{ 0, 0, 0 },             // reserved
+		{ 22050, 24000, 16000 }, // MPEG 2
+		{ 44100, 48000, 32000 }, // MPEG 1
+	};
+
+	double totalSec = 0.0;
+	int validFrames = 0;
+	while (pos + 4 <= n)
+	{
+		if (bytes[pos] != 0xFFu || (bytes[pos + 1] & 0xE0u) != 0xE0u)
+		{
+			++pos;
+			continue;
+		}
+		const uint8_t b1 = bytes[pos + 1];
+		const uint8_t b2 = bytes[pos + 2];
+		const int ver = (b1 >> 3) & 3;
+		const int layer = (b1 >> 1) & 3; // 1=L3, 2=L2, 3=L1
+		const int brIdx = (b2 >> 4) & 15;
+		const int srIdx = (b2 >> 2) & 3;
+		const int pad = (b2 >> 1) & 1;
+		if (ver == 1 || layer == 0 || brIdx == 0 || brIdx == 15 || srIdx == 3)
+		{
+			++pos;
+			continue;
+		}
+		const int sr = kSampleRates[ver][srIdx];
+		int kbps = 0;
+		if (ver == 3)
+			kbps = (layer == 1) ? kBitrateM1L3[brIdx] : (layer == 2 ? kBitrateM1L2[brIdx] : kBitrateM1L1[brIdx]);
+		else
+			kbps = (layer == 3) ? kBitrateM2L1[brIdx] : kBitrateM2L3[brIdx];
+		if (sr <= 0 || kbps <= 0)
+		{
+			++pos;
+			continue;
+		}
+		const int samples = (layer == 3) ? 384 : ((layer == 1 && ver != 3) ? 576 : 1152);
+		const size_t frameLen = (layer == 3)
+			? (size_t)((12 * kbps * 1000 / sr + pad) * 4)
+			: (size_t)((samples / 8) * (kbps * 1000) / sr + pad);
+		if (frameLen < 4 || pos + frameLen > n)
+			break;
+		totalSec += (double)samples / (double)sr;
+		++validFrames;
+		pos += frameLen;
+	}
+	return (validFrames > 0) ? (float)totalSec : 0.0f;
+}
+
+float ResolveAndMeasureSoundLength(const HostState& host, const char* path)
+{
+	if (!path || !*path)
+		return 0.0f;
+	std::string key = CleanRelPath(path);
+	if (key.empty())
+		return 0.0f;
+	auto it = host.soundLenCache.find(key);
+	if (it != host.soundLenCache.end())
+		return it->second;
+
+	std::vector<std::string> cands;
+	auto addCand = [&](const std::string& p) {
+		cands.push_back(p);
+		if (p.rfind("localization/", 0) == 0)
+			cands.push_back("loc/eng/" + p.substr(13));
+		if (p.rfind("loc/", 0) != 0)
+			cands.push_back("loc/eng/" + p);
+	};
+	addCand(key);
+	// Try swapping .wav <-> .mp3 if extension doesn't match on disk.
+	const size_t dot = key.find_last_of('.');
+	const std::string stem = (dot != std::string::npos) ? key.substr(0, dot) : key;
+	addCand(stem + ".mp3");
+	addCand(stem + ".wav");
+
+	float dur = 0.0f;
+	std::vector<uint8_t> bytes;
+	std::string err;
+	for (const auto& c : cands)
+	{
+		if (host.ReadFileBytes(c, bytes, err) && !bytes.empty())
+		{
+			dur = MeasureAudioDurationBytes(bytes);
+			if (dur > 0.0f)
+				break;
+		}
+	}
+	if (dur <= 0.0f)
+		dur = 1.0f; // safe fallback for missing retail sound files
+	host.soundLenCache[key] = dur;
+	return dur;
+}
+
+float Gi_SoundLength(const char* path)
+{
+	if (!gHost || !path || !*path)
+		return 1.0f;
+	return ResolveAndMeasureSoundLength(*gHost, path);
+}
 char* Gi_GetNextMorphTarget(const char* /*name*/, int* /*index*/, int* number_of_amplitudes, float* amplitude)
 {
 	if (number_of_amplitudes) *number_of_amplitudes = 0;
@@ -2485,6 +2662,22 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			snap.morphIndex[m] = e->s.morph_controllers[m].index;
 			snap.morphPercent[m] = e->s.morph_controllers[m].percent;
 		}
+		if (!snap.bmodel && snap.modelIndex > 0)
+		{
+			if (const auto* md = impl_->models.GetModel(snap.modelIndex))
+			{
+				const int nSurf = std::min((int)md->surfaces.size(), 64);
+				uint64_t hmask = 0;
+				for (int s = 0; s < nSurf; ++s)
+				{
+					const bool dynNoDraw = (s < MAX_MODEL_SURFACES) && ((e->s.surfaces[s] & MDL_SURFACE_NODRAW) != 0);
+					const bool defNoDraw = (s >= MAX_MODEL_SURFACES) && ((md->surfaces[(size_t)s].flags & dfo_model::kSurfNoDraw) != 0);
+					if (dynNoDraw || defNoDraw)
+						hmask |= (1ULL << s);
+				}
+				snap.hiddenSurfaceMask = hmask;
+			}
+		}
 		snap.hidden = (e->svFlags & SVF_NOCLIENT) != 0;
 		out.push_back(std::move(snap));
 	}
@@ -2527,26 +2720,34 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 	out.pmFlags = ps.pm_flags;
 	out.viewModeMask = ps.viewMode;
 	out.dialogEntNum = ps.dialogEntnum;
-	if (ps.dialogSoundIndex > 0 && (512 + ps.dialogSoundIndex) < (int)impl_->configstrings.size())
-		out.dialogSoundPath = impl_->configstrings[(size_t)(512 + ps.dialogSoundIndex)];
+	if (ps.dialogSoundIndex > 0 && (CS_SOUNDS + ps.dialogSoundIndex) < (int)impl_->configstrings.size())
+		out.dialogSoundPath = impl_->configstrings[(size_t)(CS_SOUNDS + ps.dialogSoundIndex)];
 	out.bossHealth = ps.stats[STAT_BOSSHEALTH];
 	if (ps.stats[STAT_BOSSNAME_CONFIGINDEX] > 0 &&
 		ps.stats[STAT_BOSSNAME_CONFIGINDEX] < (int)impl_->configstrings.size())
 		out.bossName = impl_->configstrings[(size_t)ps.stats[STAT_BOSSNAME_CONFIGINDEX]];
-	// ITEM_NAME_WEAPON_{LEFT,RIGHT,DUAL} indices from src/game/ef2/game/bg_public.h.
-	constexpr int kItemWeaponLeft = 2;
-	constexpr int kItemWeaponRight = 3;
-	constexpr int kItemWeaponDual = 4;
-	int weapIdx = ps.activeItems[kItemWeaponDual];
+	int weapIdx = ps.activeItems[ITEM_NAME_WEAPON_DUAL];
 	if (weapIdx <= 0)
-		weapIdx = ps.activeItems[kItemWeaponLeft];
+		weapIdx = ps.activeItems[ITEM_NAME_WEAPON_LEFT];
 	if (weapIdx <= 0)
-		weapIdx = ps.activeItems[kItemWeaponRight];
-	if (weapIdx > 0 && (1200 + weapIdx) < (int)impl_->configstrings.size())
-		out.weaponName = impl_->configstrings[(size_t)(1200 + weapIdx)];
-	// CS_SOUNDTRACK == 8 (src/game/ef2/game/bg_public.h).
-	if (8 < (int)impl_->configstrings.size())
-		out.soundtrack = impl_->configstrings[8];
+		weapIdx = ps.activeItems[ITEM_NAME_WEAPON_RIGHT];
+	if (weapIdx > 0 && (CS_ITEMS + weapIdx) < (int)impl_->configstrings.size())
+		out.weaponName = impl_->configstrings[(size_t)(CS_ITEMS + weapIdx)];
+	if (CS_SOUNDTRACK < (int)impl_->configstrings.size())
+		out.soundtrack = impl_->configstrings[CS_SOUNDTRACK];
+	if (CS_FOGINFO < (int)impl_->configstrings.size() && !impl_->configstrings[CS_FOGINFO].empty())
+	{
+		int cull = 0, fog = 0;
+		float dist = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
+		if (std::sscanf(impl_->configstrings[CS_FOGINFO].c_str(), "%d %d %f %f %f %f", &cull, &fog, &dist, &r, &g, &b) == 6)
+		{
+			out.farplaneFog = (fog != 0 || cull != 0) && dist > 16.0f;
+			out.farplaneDist = dist;
+			out.farplaneColor[0] = r;
+			out.farplaneColor[1] = g;
+			out.farplaneColor[2] = b;
+		}
+	}
 	out.musicMood = ps.current_music_mood;
 	out.fallbackMusicMood = ps.fallback_music_mood;
 	return true;
@@ -2585,6 +2786,12 @@ bool Ef2Server::ReadVfsFile(const std::string& relPath, std::vector<uint8_t>& ou
 	if (!impl_) return false;
 	std::string dummyErr;
 	return impl_->ReadFileBytes(relPath, out, dummyErr);
+}
+
+float Ef2Server::MeasureSoundLength(const std::string& relPath) const
+{
+	if (!impl_) return 0.0f;
+	return ResolveAndMeasureSoundLength(*impl_, relPath.c_str());
 }
 
 void Ef2Server::DrainSoundEvents(std::vector<SoundEvent>& out)

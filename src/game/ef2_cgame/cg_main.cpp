@@ -505,10 +505,15 @@ struct ResolvedEntXform
 	int frame = 0;
 	int torsoAnim = 0;
 	int torsoFrame = 0;
+	dfo_model::BoneOverride boneOverrides[ef2_sv::EntitySnapshot::kMaxBoneControllers];
+	int numBoneOverrides = 0;
 	std::vector<dfo_anim::Mat3x4> worldBones;
 	bool valid = false;
 };
 std::unordered_map<int, ResolvedEntXform> gResolvedParents;
+bool gLastFarplaneFog = false;
+float gLastFarplaneDist = 0.0f;
+float gLastFarplaneColor[3] = { -1.0f, -1.0f, -1.0f };
 
 std::string NormalizeModelPath( const std::string &raw )
 {
@@ -798,6 +803,9 @@ void Ef2Cg_Init()
 	gSoundtrack = Ef2Soundtrack{};
 	gPlayingMusicTrack.clear();
 	gLastMusicMood = -1;
+	gLastFarplaneFog = false;
+	gLastFarplaneDist = 0.0f;
+	gLastFarplaneColor[0] = gLastFarplaneColor[1] = gLastFarplaneColor[2] = -1.0f;
 }
 
 void Ef2Cg_Shutdown()
@@ -814,6 +822,9 @@ void Ef2Cg_Shutdown()
 	gSoundtrack = Ef2Soundtrack{};
 	gPlayingMusicTrack.clear();
 	gLastMusicMood = -1;
+	gLastFarplaneFog = false;
+	gLastFarplaneDist = 0.0f;
+	gLastFarplaneColor[0] = gLastFarplaneColor[1] = gLastFarplaneColor[2] = -1.0f;
 	gLoadedMap.clear();
 	gLastDialogPath.clear();
 	gLastObjHint.clear();
@@ -864,6 +875,35 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		if ( ( ps.viewModeMask & ~1u ) != 0 )
 			rd.rdflags |= RDF_ForceSightOn;
+	}
+
+	// Apply EF2 world farplane fog (CS_FOGINFO) dynamically via renderer globalFog slot.
+	if ( ps.valid )
+	{
+		const bool fogChanged = ( ps.farplaneFog != gLastFarplaneFog ) ||
+			( ps.farplaneFog && ( std::fabs( ps.farplaneDist - gLastFarplaneDist ) > 1.0f ||
+								  std::fabs( ps.farplaneColor[0] - gLastFarplaneColor[0] ) > 0.005f ||
+								  std::fabs( ps.farplaneColor[1] - gLastFarplaneColor[1] ) > 0.005f ||
+								  std::fabs( ps.farplaneColor[2] - gLastFarplaneColor[2] ) > 0.005f ) );
+		if ( fogChanged )
+		{
+			gLastFarplaneFog = ps.farplaneFog;
+			gLastFarplaneDist = ps.farplaneDist;
+			gLastFarplaneColor[0] = ps.farplaneColor[0];
+			gLastFarplaneColor[1] = ps.farplaneColor[1];
+			gLastFarplaneColor[2] = ps.farplaneColor[2];
+			if ( ps.farplaneFog && ps.farplaneDist > 16.0f )
+			{
+				char cmd[128];
+				std::snprintf( cmd, sizeof( cmd ), "fog %.4f %.4f %.4f %.0f\n",
+							   ps.farplaneColor[0], ps.farplaneColor[1], ps.farplaneColor[2], ps.farplaneDist );
+				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)cmd );
+			}
+			else
+			{
+				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)"fog off\n" );
+			}
+		}
 	}
 
 	// Keep client mouse sensitivity live (and zoom-scaled) so CL_MouseMove never multiplies by 0.
@@ -965,6 +1005,17 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		xform.frame = e.frame;
 		xform.torsoAnim = e.torsoAnim;
 		xform.torsoFrame = e.torsoFrame;
+		xform.numBoneOverrides = 0;
+		for ( int bi = 0; bi < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++bi )
+		{
+			if ( e.boneTag[bi] >= 0 )
+			{
+				auto &ov = xform.boneOverrides[xform.numBoneOverrides++];
+				ov.boneIndex = e.boneTag[bi];
+				for ( int k = 0; k < 4; ++k )
+					ov.quat[k] = e.boneQuat[bi][k];
+			}
+		}
 		xform.valid = true;
 
 		const bool skipPlayerBody = ( e.number == 0 && ps.valid && !ps.useCamera );
@@ -996,6 +1047,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		ent.frame = e.frame;
 		ent.oldframe = e.frame;
 		ent.skinNum = e.skinNum;
+		ent.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
 		ent.shaderRGBA[0] = 255;
 		ent.shaderRGBA[1] = 255;
 		ent.shaderRGBA[2] = 255;
@@ -1023,6 +1075,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				vm.reType = RT_MODEL;
 				vm.hModel = hVm;
 				vm.renderfx = RF_DEPTHHACK | RF_FIRST_PERSON;
+				vm.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
 				EvaluateEntityPose( *sv, e, e.viewmodelIndex, vm, nullptr );
 
 				const float speed = std::sqrt( ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1] );
@@ -1060,7 +1113,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			{
 				const auto tagOr = pmd->EvaluateTagOrientation(
 					parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
-					nullptr, 0, -1, 0, 0.0f, true,
+					parent.numBoneOverrides > 0 ? parent.boneOverrides : nullptr, parent.numBoneOverrides,
+					-1, 0, 0.0f, true,
 					( parent.torsoAnim & kEf2AnimMask ) > 0, parent.torsoAnim & kEf2AnimMask, parent.torsoFrame );
 				vec3_t tagPos = { tagOr.origin[0] + e.attachOffset[0],
 								  tagOr.origin[1] + e.attachOffset[1],
@@ -1072,7 +1126,19 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 					for ( int r = 0; r < 3; ++r )
 						for ( int c = 0; c < 3; ++c )
 							tagAxis[r][c] = tagOr.axis[r][c];
-					MulAxis3x3( tagAxis, parent.axis, attachAxis );
+					if ( std::fabs( e.attachAnglesOffset[0] ) > 1e-4f ||
+						 std::fabs( e.attachAnglesOffset[1] ) > 1e-4f ||
+						 std::fabs( e.attachAnglesOffset[2] ) > 1e-4f )
+					{
+						vec3_t offAxis[3], combined[3];
+						AnglesToAxis( e.attachAnglesOffset, offAxis );
+						MulAxis3x3( offAxis, tagAxis, combined );
+						MulAxis3x3( combined, parent.axis, attachAxis );
+					}
+					else
+					{
+						MulAxis3x3( tagAxis, parent.axis, attachAxis );
+					}
 				}
 			}
 		}
@@ -1095,6 +1161,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			child.nonNormalizedAxes = qtrue;
 		}
 		child.skinNum = e.skinNum;
+		child.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
 		child.shaderRGBA[0] = child.shaderRGBA[1] = child.shaderRGBA[2] = 255;
 		child.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
 		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&child );
@@ -1105,6 +1172,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	sv->DrainSoundEvents( gSoundScratch );
 	for ( const auto &sev : gSoundScratch )
 	{
+		if ( sev.stop )
+		{
+			const bool isVoiceChan = ( sev.channel == 3 || sev.channel == 6 || sev.channel == 7 );
+			const int df3Chan = isVoiceChan ? CHAN_VOICE : CHAN_AUTO;
+			Trap( CG_S_STOPENTITYSOUND, (intptr_t)sev.entityNum, (intptr_t)df3Chan );
+			if ( isVoiceChan && sev.entityNum >= 0 )
+				gActiveLipsync.erase( sev.entityNum );
+			continue;
+		}
 		if ( sev.soundPath.find( "dialog/" ) != std::string::npos )
 		{
 			MaybeDispatchSubtitle( sev.soundPath, ps.cinematic || ps.useCamera, serverTimeUs );
@@ -1198,7 +1274,7 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 	ef2_sv::PlayerSnapshot ps;
 	if ( sv && sv->GetPlayerSnapshot( ps ) && ps.valid )
 	{
-		hud->mode = ( ps.cinematic || ps.useCamera ) ? 0 : 1;
+		hud->mode = ( ps.cinematic || ps.useCamera || ps.letterbox > 0.01f ) ? 0 : 1;
 		hud->health = ps.health;
 		hud->maxHealth = 100;
 		hud->armor = ps.armor;
@@ -1227,8 +1303,17 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 
 		if ( !ps.weaponName.empty() )
 		{
-			const std::string wn = ResolveLocString( ps.weaponName );
-			Q_strncpyz( hud->weaponName, wn.c_str(), sizeof( hud->weaponName ) );
+			const std::string raw = ResolveLocString( ps.weaponName );
+			std::string pretty;
+			pretty.reserve( raw.size() + 8 );
+			for ( size_t i = 0; i < raw.size(); ++i )
+			{
+				const char c = raw[i];
+				if ( i > 0 && std::isupper( (unsigned char)c ) && std::islower( (unsigned char)raw[i - 1] ) )
+					pretty.push_back( ' ' );
+				pretty.push_back( c );
+			}
+			Q_strncpyz( hud->weaponName, pretty.c_str(), sizeof( hud->weaponName ) );
 		}
 		if ( gObjToastExpireUs > 0 && !gLastObjHint.empty() )
 		{

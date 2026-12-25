@@ -294,6 +294,38 @@ void TestResolveClusterLightmapForUnlitBrushEntity()
 
 	// World model (modelIdx == 0) keeps LIGHTMAP_BY_VERTEX when unlightmapped.
 	CHECK( DfwResolveClusterLightmap( 0u, kLmByVertex, 0u, 64, kLmNone, kLmByVertex ) == kLmByVertex );
+
+	// Sub-texel per-triangle auto-packed prop with baked vertex colors falls back to vertex lighting.
+	dfw::Cluster prop{};
+	prop.modelIdx = 0u;
+	prop.lightmapNum = 5;
+	prop.attrBits = dfw::kAttrUv1 | dfw::kAttrColor;
+	prop.lods.emplace_back();
+	auto &lod = prop.lods.back();
+	for ( uint32_t t = 0; t < 6u; ++t )
+	{
+		for ( uint32_t k = 0; k < 3u; ++k )
+		{
+			prop.positions.insert( prop.positions.end(), { (float)t, (float)k, 0.0f } );
+			prop.normals.insert( prop.normals.end(), { 0.0f, 0.0f, 1.0f } );
+			prop.uv0.insert( prop.uv0.end(), { 0.0f, 0.0f } );
+			// 1.0 x 0.3 texel triangle on a 256x256 lightmap page.
+			const float u = ( k == 1u ) ? ( 1.0f / 256.0f ) : 0.0f;
+			const float v = ( k == 2u ) ? ( 0.3f / 256.0f ) : 0.0f;
+			prop.uv1.insert( prop.uv1.end(), { u, v } );
+			prop.colors.insert( prop.colors.end(), { 180u, 190u, 210u, 255u } );
+			lod.indices.push_back( t * 3u + k );
+		}
+	}
+	CHECK( DfwClusterHasSubpixelAutoLm( prop, 256, 256 ) );
+
+	// Large normal lightmapped chart (>1.5 texels tall) stays lightmapped.
+	for ( size_t i = 0; i < prop.uv1.size(); i += 2u )
+	{
+		prop.uv1[i] *= 16.0f;
+		prop.uv1[i + 1u] *= 16.0f;
+	}
+	CHECK( !DfwClusterHasSubpixelAutoLm( prop, 256, 256 ) );
 }
 
 } // namespace

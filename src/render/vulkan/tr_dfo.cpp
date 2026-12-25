@@ -2184,6 +2184,8 @@ static void SubmitDfoModelSurfaces(const dfoRenderModel_t* rm,
 
 	for (size_t m = 0; m < gs.size(); ++m)
 	{
+		if (ent && m < 64 && (ent->e.dfoHiddenSurfaceMask & (1ULL << m)) != 0)
+			continue;
 		if (inst && m < inst->subtreeFlags.size() && !inst->IsSubtreeVisible((uint32_t)m))
 			continue;
 		const Df2DfoMesh& me = gs[m];

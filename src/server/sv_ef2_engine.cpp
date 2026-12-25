@@ -65,8 +65,71 @@ signed char gFwdMove = 0;
 signed char gRightMove = 0;
 signed char gUpMove = 0;
 int gButtons = 0;
+int gPulseButtons = 0;
 float gViewPitchDeg = 0.0f;
 float gViewYawDeg = 0.0f;
+
+// Translate standard DF3 / Elite Force client commands to native EF2 fgame commands.
+bool DispatchEf2PlayerCommand( const std::string &rawLine )
+{
+	// Split first token (lowercase) and optional argument.
+	size_t i = 0;
+	while ( i < rawLine.size() && std::isspace( (unsigned char)rawLine[i] ) ) ++i;
+	size_t s = i;
+	while ( i < rawLine.size() && !std::isspace( (unsigned char)rawLine[i] ) ) ++i;
+	if ( s == i )
+		return false;
+	std::string verb = rawLine.substr( s, i - s );
+	for ( char &c : verb )
+		c = (char)std::tolower( (unsigned char)c );
+	while ( i < rawLine.size() && std::isspace( (unsigned char)rawLine[i] ) ) ++i;
+	const std::string arg = rawLine.substr( i );
+
+	if ( verb == "weapnext" )
+		return gEf2Server.ConsoleCommand( "invnext" );
+	if ( verb == "weapprev" )
+		return gEf2Server.ConsoleCommand( "invprev" );
+	if ( verb == "tricorder" )
+		return gEf2Server.ConsoleCommand( "use Tricorder" );
+	if ( verb == "reload" )
+	{
+		gPulseButtons |= ( 1 << 2 ); // BUTTON_RELOAD
+		return true;
+	}
+	if ( verb == "holster" )
+	{
+		gPulseButtons |= ( 1 << 4 ); // BUTTON_HOLSTERWEAPON
+		return true;
+	}
+	if ( verb == "weapon" || verb == "warpinv" )
+	{
+		const int slot = std::atoi( arg.c_str() );
+		static const char *const kSlotWeapons[11] = {
+			"AttrexianRifle",    // 0
+			"Phaser",            // 1
+			"Tricorder",         // 2
+			"CompressionRifle",  // 3
+			"I-Mod",             // 4
+			"FieldAssaultRifle", // 5
+			"SniperRifle",       // 6
+			"TetryonGatlingGun", // 7
+			"PhotonBurst",       // 8
+			"RomulanRadGun",     // 9
+			"GrenadeLauncher"    // 10
+		};
+		if ( slot >= 0 && slot <= 10 )
+		{
+			if ( slot == 1 )
+			{
+				if ( gEf2Server.ConsoleCommand( "use Phaser-STX" ) )
+					return true;
+			}
+			return gEf2Server.ConsoleCommand( std::string( "use " ) + kSlotWeapons[slot] );
+		}
+		return false;
+	}
+	return gEf2Server.ConsoleCommand( rawLine );
+}
 
 std::string gSaveComment;
 
@@ -448,7 +511,7 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg )
 			return;
 		}
 		if ( !cmd.empty() )
-			gEf2Server.ConsoleCommand( cmd );
+			DispatchEf2PlayerCommand( cmd );
 		return;
 	}
 
@@ -463,9 +526,11 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg )
 			gRightMove = cmd.rightmove;
 			gUpMove = cmd.upmove;
 			// Translate DF3 usercmd button bits to EF2 fgame BUTTON_* bit positions.
+			// In EF2 player.cpp FIRE_MODE1 (primary) is BUTTON_ATTACKLEFT (1<<1) and
+			// FIRE_MODE2 (alternate) is BUTTON_ATTACKRIGHT (1<<0).
 			int ef2Buttons = 0;
-			if ( cmd.buttons & BUTTON_ATTACK )      ef2Buttons |= ( 1 << 0 ); // BUTTON_ATTACKRIGHT
-			if ( cmd.buttons & BUTTON_ALT_ATTACK )  ef2Buttons |= ( 1 << 1 ); // BUTTON_ATTACKLEFT
+			if ( cmd.buttons & BUTTON_ATTACK )      ef2Buttons |= ( 1 << 1 ); // BUTTON_ATTACKLEFT (primary)
+			if ( cmd.buttons & BUTTON_ALT_ATTACK )  ef2Buttons |= ( 1 << 0 ); // BUTTON_ATTACKRIGHT (alt)
 			if ( cmd.buttons & BUTTON_USE_FORCE )   ef2Buttons |= ( 1 << 2 ); // BUTTON_RELOAD
 			if ( cmd.buttons & BUTTON_SPRINT )      ef2Buttons |= ( 1 << 3 ); // BUTTON_RUN
 			if ( cmd.buttons & BUTTON_FORCEGRIP )   ef2Buttons |= ( 1 << 4 ); // BUTTON_HOLSTERWEAPON
@@ -509,7 +574,9 @@ void SV_Frame( int64_t usec )
 	while ( gAccumUsec >= tickUsec )
 	{
 		gAccumUsec -= tickUsec;
-		if ( !gEf2Server.RunFrame( tickMs, gFwdMove, gRightMove, gButtons, gViewPitchDeg, gViewYawDeg, gUpMove ) )
+		const int stepButtons = gButtons | gPulseButtons;
+		gPulseButtons = 0;
+		if ( !gEf2Server.RunFrame( tickMs, gFwdMove, gRightMove, stepButtons, gViewPitchDeg, gViewYawDeg, gUpMove ) )
 		{
 			const auto st = gEf2Server.GetStats();
 			Com_Printf( S_COLOR_RED "EF2 RunFrame error: %s\n", st.lastError.c_str() );
@@ -563,7 +630,7 @@ qboolean SV_GameCommand( void )
 		line += ' ';
 		line += args;
 	}
-	return gEf2Server.ConsoleCommand( line ) ? qtrue : qfalse;
+	return DispatchEf2PlayerCommand( line ) ? qtrue : qfalse;
 }
 
 qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles )

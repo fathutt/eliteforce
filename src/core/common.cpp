@@ -342,6 +342,14 @@ qboolean Com_SelectGame( const char *gameId )
 	CL_StartHunkUsers();
 	CL_ShowMainMenuAfterSwitch();
 
+	// When picking a season from the launcher screen, play its opening movie if enabled.
+	if ( !hadGame && com_bootlogo && com_bootlogo->integer ) {
+		const df3GameDesc_t *gd = DF3_GameDesc();
+		if ( gd && gd->openingMovieCount > 0 && gd->openingMovies[0][0] ) {
+			Cbuf_AddText( va( "cinematic %s\n", gd->openingMovies[0] ) );
+		}
+	}
+
 	Com_Printf( "game: switched to %s (%s)\n", Com_WindowTitle(), Com_GameId() );
 	return qtrue;
 }

@@ -870,12 +870,7 @@ static void ParseTexMod( char *_text, shaderStage_t *stage )
 		tmi->translate[0] = Q_atof(token);
 
 		token = COM_ParseExt((const char**)text, qfalse);
-		if (token[0] == 0)
-		{
-			CL_RefPrintf( PRINT_WARNING, "WARNING: missing scale parms in shader '%s'\n", shader.name);
-			return;
-		}
-		tmi->translate[1] = Q_atof(token);
+		tmi->translate[1] = (token[0] != 0) ? Q_atof(token) : tmi->translate[0];
 		tmi->type = TMOD_SCALE;
 	}
 	//
@@ -891,12 +886,7 @@ static void ParseTexMod( char *_text, shaderStage_t *stage )
 		}
 		tmi->translate[0] = Q_atof(token);
 		token = COM_ParseExt((const char**)text, qfalse);
-		if (token[0] == 0)
-		{
-			CL_RefPrintf( PRINT_WARNING, "WARNING: missing scale scroll parms in shader '%s'\n", shader.name);
-			return;
-		}
-		tmi->translate[1] = Q_atof(token);
+		tmi->translate[1] = (token[0] != 0) ? Q_atof(token) : 0.0f;
 		tmi->type = TMOD_SCROLL;
 	}
 	//
@@ -1014,6 +1004,34 @@ static void ParseTexMod( char *_text, shaderStage_t *stage )
 		}
 		tmi->translate[0] = Q_atof(token);
 		tmi->type = TMOD_ROTATE;
+	}
+	//
+	// offset (EF2 static UV translation)
+	//
+	else if (!Q_stricmp(token, "offset"))
+	{
+		tmi->matrix[0][0] = 1.0f;
+		tmi->matrix[0][1] = 0.0f;
+		tmi->matrix[1][0] = 0.0f;
+		tmi->matrix[1][1] = 1.0f;
+		token = COM_ParseExt((const char**)text, qfalse);
+		tmi->translate[0] = token[0] ? Q_atof(token) : 0.0f;
+		token = COM_ParseExt((const char**)text, qfalse);
+		tmi->translate[1] = token[0] ? Q_atof(token) : 0.0f;
+		tmi->type = TMOD_TRANSFORM;
+	}
+	//
+	// parallax (EF2 view-coupled UV drift approximated as slow scroll)
+	//
+	else if (!Q_stricmp(token, "parallax"))
+	{
+		token = COM_ParseExt((const char**)text, qfalse);
+		const float rx = token[0] ? Q_atof(token) : 0.0f;
+		token = COM_ParseExt((const char**)text, qfalse);
+		const float ry = token[0] ? Q_atof(token) : 0.0f;
+		tmi->translate[0] = rx * 0.25f;
+		tmi->translate[1] = ry * 0.25f;
+		tmi->type = TMOD_SCROLL;
 	}
 	//
 	// entityTranslate
@@ -1156,7 +1174,7 @@ static void ParseDeform( const char **text ) {
 		return;
 	}
 
-	if (!Q_stricmp(token, "wave"))
+	if (!Q_stricmp(token, "wave") || !Q_stricmp(token, "heightwave"))
 	{
 		token = COM_ParseExt(text, qfalse);
 		if (token[0] == 0)
@@ -3133,6 +3151,13 @@ static qboolean EqualRGBgen( const shaderStage_t *st1, const shaderStage_t *st2 
 		}
 	}
 
+	if (st1->bundle[0].alphaGen == AGEN_DOT || st1->bundle[0].alphaGen == AGEN_ONE_MINUS_DOT) {
+		if (st1->bundle[0].alphaMin != st2->bundle[0].alphaMin ||
+			st1->bundle[0].alphaMax != st2->bundle[0].alphaMax) {
+			return qfalse;
+		}
+	}
+
 	return qtrue;
 }
 
@@ -3810,7 +3835,9 @@ static void SelectStageShaderType( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 static void EnsureEnvironmentNormals( const shaderStage_t *pStage )
 {
 	for ( uint32_t n = 0; n < pStage->numTexBundles; n++ ) {
-		if ( pStage->bundle[n].tcGen == TCGEN_ENVIRONMENT_MAPPED && !pStage->bundle[n].isLightmap ) {
+		const textureBundle_t &bnd = pStage->bundle[n];
+		if ( ( bnd.tcGen == TCGEN_ENVIRONMENT_MAPPED && !bnd.isLightmap ) ||
+			 bnd.alphaGen == AGEN_DOT || bnd.alphaGen == AGEN_ONE_MINUS_DOT ) {
 			shader.tessFlags |= TESS_NNN;
 			return;
 		}
@@ -4158,7 +4185,7 @@ static void FinalizeShaderScratch( void )
 
 	if (shader.lightmapIndex[0] >= 0 && !hasLightmapStage)
 	{
-		CL_RefPrintf( PRINT_WARNING, "WARNING: shader '%s' has lightmap but no lightmap stage!\n", shader.name);
+		// EF2/EF1 maps pass cluster lightmap indices even to explicit unlit/emissive/blend .dfm shaders.
 		memcpy(shader.lightmapIndex, lightmapsNone, sizeof(shader.lightmapIndex));
 		memcpy(shader.styles, stylesDefault, sizeof(shader.styles));
 	}

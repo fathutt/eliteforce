@@ -636,3 +636,54 @@ inline int DfwResolveClusterLightmap( uint32_t modelIdx,
 		return lightmapNone;
 	return ln;
 }
+
+// Detects baked BSP prop clusters that were split per-triangle into sub-texel
+// auto-packed UV1 charts (causing harsh black/white triangle faceting) while
+// still retaining smooth q3map vertex colors in the cluster stream.
+inline bool DfwClusterHasSubpixelAutoLm( const dfw::Cluster &cl,
+										 int lmWidth,
+										 int lmHeight ) noexcept
+{
+	if ( cl.modelIdx != 0u || cl.lightmapNum < 0 || lmWidth <= 0 || lmHeight <= 0 )
+		return false;
+	if ( ( cl.attrBits & ( dfw::kAttrUv1 | dfw::kAttrColor ) ) != ( dfw::kAttrUv1 | dfw::kAttrColor ) )
+		return false;
+	if ( cl.lods.empty() || cl.lods[0].indices.size() < 12u )
+		return false;
+	const uint32_t vcount = cl.VertexCount();
+	if ( vcount != cl.lods[0].indices.size() || cl.uv1.size() < (size_t)vcount * 2u ||
+		 cl.colors.size() < (size_t)vcount * 4u )
+		return false;
+
+	bool hasNonWhiteColor = false;
+	for ( size_t i = 0; i + 3u < cl.colors.size(); i += 4u )
+	{
+		if ( cl.colors[i] < 250u || cl.colors[i + 1u] < 250u || cl.colors[i + 2u] < 250u )
+		{
+			hasNonWhiteColor = true;
+			break;
+		}
+	}
+	if ( !hasNonWhiteColor )
+		return false;
+
+	const auto &idx = cl.lods[0].indices;
+	const size_t totalTris = idx.size() / 3u;
+	const size_t sampleTris = std::min<size_t>( totalTris, 128u );
+	double sumMinSpanPx = 0.0;
+	for ( size_t t = 0; t < sampleTris; ++t )
+	{
+		const uint32_t i0 = idx[t * 3u + 0u];
+		const uint32_t i1 = idx[t * 3u + 1u];
+		const uint32_t i2 = idx[t * 3u + 2u];
+		if ( i0 >= vcount || i1 >= vcount || i2 >= vcount )
+			continue;
+		const float u0 = cl.uv1[(size_t)i0 * 2u], v0 = cl.uv1[(size_t)i0 * 2u + 1u];
+		const float u1 = cl.uv1[(size_t)i1 * 2u], v1 = cl.uv1[(size_t)i1 * 2u + 1u];
+		const float u2 = cl.uv1[(size_t)i2 * 2u], v2 = cl.uv1[(size_t)i2 * 2u + 1u];
+		const float duPx = ( std::max( { u0, u1, u2 } ) - std::min( { u0, u1, u2 } ) ) * (float)lmWidth;
+		const float dvPx = ( std::max( { v0, v1, v2 } ) - std::min( { v0, v1, v2 } ) ) * (float)lmHeight;
+		sumMinSpanPx += (double)std::min( duPx, dvPx );
+	}
+	return ( sumMinSpanPx / (double)sampleTris ) < 1.5;
+}

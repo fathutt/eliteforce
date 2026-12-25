@@ -190,7 +190,7 @@ void CheckInvariantsForGame( const char *gameName )
 		}
 	}
 
-	// Shared DF-Shared-Default-Controls.md named assertions.
+	// Elite Force default controls named assertions.
 	ExpectBind( "+forward", "w", nullptr );
 	ExpectBind( "+back", "s", nullptr );
 	ExpectBind( "+moveleft", "a", nullptr );
@@ -200,25 +200,22 @@ void CheckInvariantsForGame( const char *gameName )
 	ExpectBind( "+speed", "SHIFT", nullptr );
 	ExpectBind( "+attack", "MOUSE1", nullptr );
 	ExpectBind( "+altattack", "MOUSE2", nullptr );
-	ExpectBind( "+use", "f", nullptr );
-	ExpectBind( "+useforce", "e", nullptr );
-	ExpectBind( "forceprev", "1", nullptr );
-	ExpectBind( "forcenext", "3", nullptr );
-	ExpectBind( "force_heal", nullptr, nullptr );
+	ExpectBind( "+use", "f", "e" );
+	ExpectBind( "reload", "r", nullptr );
+	ExpectBind( "holster", "h", nullptr );
 	ExpectBind( "+weaponwheel", "q", nullptr );
-	ExpectBind( "weapnext", "MWHEELDOWN", nullptr );
-	ExpectBind( "weapprev", "MWHEELUP", nullptr );
-	ExpectBind( "weapon 0", nullptr, nullptr );
-	ExpectBind( "weapon 1", nullptr, nullptr );
+	ExpectBind( "weapnext", "MWHEELDOWN", "]" );
+	ExpectBind( "weapprev", "MWHEELUP", "[" );
+	ExpectBind( "weapon 1", "1", nullptr );
 	ExpectBind( "weapon 2", "2", nullptr );
-	ExpectBind( "weapon 3", nullptr, nullptr );
+	ExpectBind( "weapon 3", "3", nullptr );
 	ExpectBind( "weapon 4", "4", nullptr );
-	ExpectBind( "invnext", "r", "]" );
-	ExpectBind( "invprev", "[", nullptr );
-	ExpectBind( "invuse", "ENTER", nullptr );
-	ExpectBind( "use_bacta", "x", nullptr );
-	ExpectBind( "use_lightamp_goggles", "n", nullptr );
+	ExpectBind( "tricorder", "x", nullptr );
+	ExpectBind( "nightvision", "n", nullptr );
+	ExpectBind( "skipcinematic", "ENTER", nullptr );
 	ExpectBind( "datapad", "TAB", "m" );
+	ExpectBind( "save quick", "F5", nullptr );
+	ExpectBind( "load quick", "F9", nullptr );
 
 	// Verify UI_BindApplyDefaults populates bindings cleanly.
 	g_keyToBind.clear();
@@ -233,35 +230,19 @@ void CheckInvariantsForGame( const char *gameName )
 
 int main()
 {
-	// Jedi Academy view
 	g_fakeDesc.loaded = qtrue;
 	g_fakeDesc.legacyBinds = qfalse;
-	CheckInvariantsForGame( "JA" );
-	ExpectBind( "save quick", "F5", nullptr );
-	ExpectBind( "load quick", "F9", nullptr );
-	const uint64_t jaHash = HashActiveTable();
+	CheckInvariantsForGame( "EF2" );
+	const uint64_t ef2Hash = HashActiveTable();
 
-	// Jedi Outcast view
 	g_fakeDesc.legacyBinds = qtrue;
-	CheckInvariantsForGame( "JO" );
-	ExpectBind( "save quik*", "F5", nullptr );
-	ExpectBind( "load quik", "F9", nullptr );
-	const uint64_t joHash = HashActiveTable();
+	CheckInvariantsForGame( "EF1" );
+	const uint64_t ef1Hash = HashActiveTable();
 
-	// Ratchet hashes (recorded in UI-91, updated in UI-19 for +weaponwheel on Q).
-	constexpr uint64_t kExpectedJaHash = 0x3f7ce9a37ce7eae9ULL;
-	constexpr uint64_t kExpectedJoHash = 0xd0eb90c3be005f00ULL;
-	std::printf( "cl_binds_test: ja_hash=0x%016llx jo_hash=0x%016llx\n",
-		(unsigned long long)jaHash, (unsigned long long)joHash );
-	if ( jaHash != kExpectedJaHash ) {
-		std::fprintf( stderr, "FAIL: JA table hash drifted: got=0x%016llx expected=0x%016llx\n",
-			(unsigned long long)jaHash, (unsigned long long)kExpectedJaHash );
-		g_failures++;
-	}
-	if ( joHash != kExpectedJoHash ) {
-		std::fprintf( stderr, "FAIL: JO table hash drifted: got=0x%016llx expected=0x%016llx\n",
-			(unsigned long long)joHash, (unsigned long long)kExpectedJoHash );
-		g_failures++;
+	std::printf( "cl_binds_test: ef2_hash=0x%016llx ef1_hash=0x%016llx\n",
+		(unsigned long long)ef2Hash, (unsigned long long)ef1Hash );
+	if ( ef2Hash != ef1Hash ) {
+		Fail( "EF1 and EF2 share unified Elite Force default binds" );
 	}
 
 	if ( g_failures ) {

@@ -203,6 +203,7 @@ Ghoul2 Insert End
 	int			numDfoBones;
 	const float	*dfoMorphWeights;	// numDfoMorphs floats
 	int			numDfoMorphs;
+	uint64_t	dfoHiddenSurfaceMask;	// bit m hides geoset meshSlot m (EF2 MDL_SURFACE_NODRAW)
 
 } refEntity_t;
 

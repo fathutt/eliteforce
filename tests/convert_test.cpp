@@ -392,6 +392,72 @@ void TestLiquidOfflineSubdivision()
 	Check(maxWaterEdge <= 64.0f * 1.25f, "VOL-06 every water triangle edge <= 1.25 * step");
 }
 
+void TestDuplicateMaterialNodrawAndVertexLitProp()
+{
+	df3convert::LevelSource src;
+	src.info.metresPerUnit = 1.0f;
+	// EF2 BSPs emit duplicate LUMP_SHADERS entries sharing a name where the first
+	// entry carries SURF_NODRAW (e.g. shadow/clip brush) and a later entry is visible.
+	src.materials.push_back({ "texture/starfleet/sfint2", dfw::kSurfNoDraw | dfw::kSurfNoMarks, dfw::kContentSolid });
+	src.materials.push_back({ "texture/starfleet/sfint2", 0u, dfw::kContentSolid });
+	src.materials.push_back({ "model/enviro/enterprise/seats/officechair", 0u, dfw::kContentSolid });
+
+	const float p0[3] = { 0, 0, 0 };
+	const float p1[3] = { 64, 0, 0 };
+	const float p2[3] = { 64, 64, 0 };
+	const float p3[3] = { 0, 64, 0 };
+	const float up[3] = { 0, 0, 1 };
+
+	auto wall = MakeQuadMesh("wall", "texture/starfleet/sfint2", p0, p1, p2, p3, up, 0);
+	wall.surfaceFlags = 0u;
+	wall.lightmapNum = 0;
+	wall.attrBits = dfw::kAttrUv1;
+	wall.uv1 = { 0, 0, 1, 0, 1, 1, 0, 1 };
+	src.meshes.push_back(wall);
+
+	// Baked BSP static prop (MST_TRIANGLE_SOUP): no lightmap, explicit baked vertex colors.
+	auto chair = MakeQuadMesh("chair", "model/enviro/enterprise/seats/officechair", p0, p1, p2, p3, up, 0);
+	chair.lightmapNum = dfw::kLightmapNone;
+	chair.attrBits = dfw::kAttrColor;
+	chair.uv1.clear();
+	chair.colors = {
+		214, 228, 255, 255,
+		40, 44, 50, 255,
+		60, 64, 72, 255,
+		150, 160, 180, 255,
+	};
+	src.meshes.push_back(chair);
+
+	df3convert::CompileOptions opt;
+	opt.autoPackLightmapUv1 = true;
+
+	dfw::World world;
+	std::string err;
+	Check(df3convert::CompileLevel(src, 456u, opt, world, nullptr, err), "CompileLevel succeeds");
+
+	bool sawWall = false;
+	bool sawChair = false;
+	int16_t chairLm = 0;
+	for (const auto& c : world.clusters)
+	{
+		const auto& mat = world.materials[c.materialIdx];
+		if (mat.name == "texture/starfleet/sfint2")
+		{
+			sawWall = true;
+			Check((c.surfaceFlags & dfw::kSurfNoDraw) == 0u, "visible wall cluster has no kSurfNoDraw");
+			Check((mat.surfaceFlags & dfw::kSurfNoDraw) == 0u, "visible wall material slot has no kSurfNoDraw");
+		}
+		else if (mat.name == "model/enviro/enterprise/seats/officechair")
+		{
+			sawChair = true;
+			chairLm = c.lightmapNum;
+		}
+	}
+	Check(sawWall, "visible mesh sharing name with earlier SURF_NODRAW entry is preserved");
+	Check(sawChair, "vertex-lit baked prop cluster is preserved");
+	Check(chairLm == dfw::kLightmapNone, "vertex-lit baked prop keeps kLightmapNone instead of subpixel PackUnmappedTriangles");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -401,6 +467,7 @@ int main(int argc, char** argv)
 	TestConvertWorldNormalWeldAndTangents();
 	TestCollisionGlbAndRenderDecoupling(tmpDir);
 	TestLiquidOfflineSubdivision();
+	TestDuplicateMaterialNodrawAndVertexLitProp();
 
 	if (gFailures != 0)
 	{

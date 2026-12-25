@@ -1104,6 +1104,28 @@ void S_StopSounds( void )
 	memset( s_entityVoiceSfx, 0, sizeof( s_entityVoiceSfx ) );
 }
 
+void S_StopEntitySound( int entityNum, int channel )
+{
+	if ( !s_soundStarted || entityNum < 0 )
+		return;
+
+	const int cap = df3::al::PoolCapacity();
+	for ( int i = 0; i < cap; ++i )
+	{
+		if ( !df3::al::IsSlotActive( i ) || df3::al::GetSlotEntity( i ) != entityNum )
+			continue;
+		if ( channel >= 0 && channel != CHAN_AUTO && df3::al::GetSlotChannel( i ) != channel )
+			continue;
+		df3::al::StopSource( i );
+		s_slotMasterScale[i] = 0.0f;
+	}
+	if ( entityNum < MAX_GENTITIES && ( channel < 0 || channel == CHAN_VOICE || channel == CHAN_VOICE_ATTEN || channel == CHAN_VOICE_GLOBAL ) )
+	{
+		s_entityVoiceStartMs[entityNum] = 0;
+		s_entityVoiceSfx[entityNum] = 0;
+	}
+}
+
 void S_StopAllSounds( void )
 {
 	if ( !s_soundStarted )

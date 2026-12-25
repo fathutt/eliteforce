@@ -814,6 +814,11 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		int ln = DfwResolveClusterLightmap(
 			cl.modelIdx, (int)cl.lightmapNum, cl.attrBits,
 			tr.numLightmaps, LIGHTMAP_NONE, LIGHTMAP_BY_VERTEX );
+		if ( ln >= 0 && ln < tr.numLightmaps && tr.lightmaps[ln] &&
+			 DfwClusterHasSubpixelAutoLm( cl, tr.lightmaps[ln]->width, tr.lightmaps[ln]->height ) )
+		{
+			ln = LIGHTMAP_BY_VERTEX;
+		}
 		lmIdx[0] = ln;
 		if ( ln >= 0 )
 			lmStyles[0] = LS_NORMAL;

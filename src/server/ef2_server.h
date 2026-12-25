@@ -83,6 +83,7 @@ struct EntitySnapshot
 	float morphPercent[kMaxMorphControllers] = {};
 	bool bmodel = false;
 	bool hidden = false;
+	uint64_t hiddenSurfaceMask = 0;
 };
 
 struct PlayerSnapshot
@@ -118,6 +119,9 @@ struct PlayerSnapshot
 	std::string soundtrack;
 	int musicMood = 0;
 	int fallbackMusicMood = 0;
+	bool farplaneFog = false;
+	float farplaneDist = 0.0f;
+	float farplaneColor[3] = { 0.0f, 0.0f, 0.0f };
 };
 
 struct ObjectiveSnapshot
@@ -134,6 +138,7 @@ struct SoundEvent
 	std::string soundPath;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
 	bool hasOrigin = false;
+	bool stop = false;
 	int entityNum = 0;
 	int channel = 0;
 	float volume = 1.0f;
@@ -195,6 +200,7 @@ public:
 	dfo_model::ModelRegistry& ModelsMutable();
 	bool EnsureModelAnimLoaded(int modelIndex, int animNum);
 	bool ReadVfsFile(const std::string& relPath, std::vector<uint8_t>& out) const;
+	float MeasureSoundLength(const std::string& relPath) const;
 
 	void SetLogCallback(std::function<void(int level, const std::string& msg)> cb);
 

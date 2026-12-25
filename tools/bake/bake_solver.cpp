@@ -673,6 +673,7 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 				selfEmit = MakeVec3( mat.emissiveLinear ) * std::min( mat.surfacelight * opts.surfacelightScale * 0.008f, 4.0f );
 		}
 
+		bool wroteAnyTexel = false;
 		for ( int y = y0; y <= y1; ++y )
 		{
 			for ( int x = x0; x <= x1; ++x )
@@ -714,6 +715,27 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 				TexelSample &ts = pb.geom[idx];
 				ts.pos = p0 * bw0 + p1 * bw1 + p2 * bw2;
 				ts.smoothN = Normalize( n0 * bw0 + n1 * bw1 + n2 * bw2, geoN );
+				ts.geoN = geoN;
+				ts.albedo = albedo;
+				ts.selfEmit = selfEmit;
+				ts.triIdx = static_cast<uint32_t>( ti );
+				ts.chartId = tri.chartId;
+				ts.valid = 1u;
+				wroteAnyTexel = true;
+			}
+		}
+		// Sub-texel triangle fallback: stamp centroid into its nearest unoccupied texel so it never bakes black.
+		if ( !wroteAnyTexel )
+		{
+			const float cu = ( uvPx[0][0] + uvPx[1][0] + uvPx[2][0] ) * ( 1.0f / 3.0f );
+			const float cv = ( uvPx[0][1] + uvPx[1][1] + uvPx[2][1] ) * ( 1.0f / 3.0f );
+			const int cx = std::clamp( static_cast<int>( std::floor( cu ) ), 0, static_cast<int>( pb.width ) - 1 );
+			const int cy = std::clamp( static_cast<int>( std::floor( cv ) ), 0, static_cast<int>( pb.height ) - 1 );
+			TexelSample &ts = pb.geom[static_cast<size_t>( cy ) * pb.width + static_cast<size_t>( cx )];
+			if ( ts.valid == 0u )
+			{
+				ts.pos = ( p0 + p1 + p2 ) * ( 1.0f / 3.0f );
+				ts.smoothN = Normalize( n0 + n1 + n2, geoN );
 				ts.geoN = geoN;
 				ts.albedo = albedo;
 				ts.selfEmit = selfEmit;

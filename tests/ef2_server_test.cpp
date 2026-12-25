@@ -140,6 +140,25 @@ void TestLiveEf2BorgSphere()
 		}
 	}
 	Check(skinnedModelsChecked >= 3, "EvaluatePoseAndSkin produced GPU skin matrices for live EF2 characters");
+
+	// Verify EF2 MDL_SURFACE_NODRAW propagates into EntitySnapshot::hiddenSurfaceMask (e.g. Chang's Borg implants).
+	bool checkedChangHidden = false;
+	for (const auto& s : snaps)
+	{
+		if (s.modelPath.find("hazardteam_chang") != std::string::npos)
+		{
+			Check(s.hiddenSurfaceMask != 0, "Chang has non-zero hiddenSurfaceMask for +nodraw surfaces");
+			checkedChangHidden = true;
+			break;
+		}
+	}
+	Check(checkedChangHidden, "Found Chang entity on m1l1a-borg_sphere for hiddenSurfaceMask check");
+
+	// Verify real WAV and MP3 duration measurement (Gi_SoundLength) instead of 1.0s stub.
+	const float wavLen = sv.MeasureSoundLength("sound/impact/explosion/big2a.wav");
+	const float mp3Len = sv.MeasureSoundLength("loc/eng/sound/dialog/m11l3/telsia_hear.mp3");
+	Check(wavLen > 0.1f && std::fabs(wavLen - 1.0f) > 0.01f, "MeasureSoundLength returns real WAV duration");
+	Check(mp3Len > 0.2f && std::fabs(mp3Len - 1.0f) > 0.01f, "MeasureSoundLength returns real MP3 duration");
 	if (!snaps.empty())
 	{
 		const float* pOrg = snaps[0].origin;

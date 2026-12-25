@@ -2087,6 +2087,9 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 	{
 		const float minA = pStage->bundle[b].alphaMin;
 		const float maxA = pStage->bundle[b].alphaMax;
+		// Additive src_alpha+one in DF3's linear HDR target amplifies sRGB-authored
+		// EF2 alpha values (e.g. 0.25 linear -> 0.53 sRGB); square to match gamma-space blend.
+		const bool linearAdditive = ( ( pStage->stateBits & GLS_BLEND_BITS ) == ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE ) );
 		for ( i = 0; i < tess.numVertexes; i++ )
 		{
 			vec3_t viewer;
@@ -2095,7 +2098,9 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 			float d = fabsf( DotProduct( viewer, tess.normal[i] ) );
 			if ( forceAlphaGen == AGEN_ONE_MINUS_DOT )
 				d = 1.0f - d;
-			const float a = Com_Clamp( 0.0f, 1.0f, minA + ( maxA - minA ) * Com_Clamp( 0.0f, 1.0f, d ) );
+			float a = Com_Clamp( 0.0f, 1.0f, minA + ( maxA - minA ) * Com_Clamp( 0.0f, 1.0f, d ) );
+			if ( linearAdditive )
+				a *= a;
 			dest[i][3] = (byte)( a * 255.0f );
 		}
 	}
