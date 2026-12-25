@@ -289,6 +289,7 @@ void CL_ClearState (void) {
 	S_StopAllSounds();
 
 	memset( &cl, 0, sizeof( cl ) );
+	cl.cgameSensitivity = 1.0f;
 	cl_levelState.Clear();
 	clc.lastSentCmdNum = 0;
 }

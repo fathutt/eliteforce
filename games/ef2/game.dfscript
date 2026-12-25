@@ -10,10 +10,26 @@ game {
 	difficulty: easy, normal, hard
 	default_map: m1l1a-borg_sphere
 	aliases: eliteforce2
+	opening_movies: intro
 	default_name: Munro
 	custom_character: no
 	legacy_block_button: no
 	legacy_anim_table: no
 	legacy_binds: no
 	opaque_area_portals: yes
+
+	movies {
+		intro {
+			path: video/intro
+		}
+		paramount {
+			path: video/paramount
+		}
+		activision {
+			path: video/activision
+		}
+		ritual {
+			path: video/ritual
+		}
+	}
 }

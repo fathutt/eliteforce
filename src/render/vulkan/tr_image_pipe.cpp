@@ -66,12 +66,14 @@ static int64_t	tr_pipeWaitNs;
 // R_ImageDimsAccepted
 static qboolean R_ImageDimsAccepted( const char *name, int width, int height )
 {
-	if ( ( width & ( width - 1 ) ) || ( height & ( height - 1 ) ) ) {
-		CL_RefPrintf( PRINT_ALL, "Refusing to load non-power-2-dims(%d,%d) pic \"%s\"...\n",
+	if ( width <= 0 || height <= 0 || width > MAX_TEXTURE_SIZE || height > MAX_TEXTURE_SIZE ) {
+		CL_RefPrintf( PRINT_ALL, "Refusing to load invalid-dims(%d,%d) pic \"%s\"...\n",
 			width, height, name );
 		return qfalse;
 	}
 
+	// Non-power-of-two retail textures (e.g. EF1 borg/wall3 128x129) are resampled
+	// cleanly to power-of-two by R_ImagePlanUpload / ResampleTexture during upload.
 	return qtrue;
 }
 

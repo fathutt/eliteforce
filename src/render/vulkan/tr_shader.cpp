@@ -1835,8 +1835,16 @@ static qboolean ApplyStageDef( shaderStage_t *stage, const df3::dfm::StageDef &s
 		case df3::dfm::AlphaGen::Vertex:           stage->bundle[0].alphaGen = AGEN_VERTEX; break;
 		case df3::dfm::AlphaGen::OneMinusVertex:   stage->bundle[0].alphaGen = AGEN_ONE_MINUS_VERTEX; break;
 		case df3::dfm::AlphaGen::LightingSpecular: stage->bundle[0].alphaGen = AGEN_LIGHTING_SPECULAR; break;
-		case df3::dfm::AlphaGen::Dot:              stage->bundle[0].alphaGen = AGEN_DOT; break;
-		case df3::dfm::AlphaGen::OneMinusDot:      stage->bundle[0].alphaGen = AGEN_ONE_MINUS_DOT; break;
+		case df3::dfm::AlphaGen::Dot:
+			stage->bundle[0].alphaGen = AGEN_DOT;
+			stage->bundle[0].alphaMin = sd.alphaMin;
+			stage->bundle[0].alphaMax = sd.alphaMax;
+			break;
+		case df3::dfm::AlphaGen::OneMinusDot:
+			stage->bundle[0].alphaGen = AGEN_ONE_MINUS_DOT;
+			stage->bundle[0].alphaMin = sd.alphaMin;
+			stage->bundle[0].alphaMax = sd.alphaMax;
+			break;
 		case df3::dfm::AlphaGen::Portal:
 			stage->bundle[0].alphaGen = AGEN_PORTAL;
 			shader.portalRange = sd.hasPortalRange ? sd.portalRange : 256.0f;

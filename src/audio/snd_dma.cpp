@@ -650,7 +650,7 @@ sfx_t *S_FindName( const char *name )
 	if ( strlen( name ) >= MAX_QPATH )
 		Com_Error( ERR_FATAL, "Sound name too long: %s", name );
 
-	char sSoundNameNoExt[MAX_QPATH];
+	char sSoundNameNoExt[MAX_OSPATH];
 	COM_StripExtension( name, sSoundNameNoExt, sizeof( sSoundNameNoExt ) );
 
 	const long hash = S_HashSFXName( sSoundNameNoExt );
@@ -751,7 +751,7 @@ sfxHandle_t S_RegisterSound( const char *name )
 	if ( !s_soundStarted )
 	{
 		// Keep handle assignment and existence probing identical to sound-on (DET-04).
-		if ( !name || !name[0] || strlen( name ) >= MAX_QPATH )
+		if ( !name || !name[0] || strlen( name ) >= MAX_OSPATH )
 			return 0;
 		sfx_t *sfx = S_FindName( name );
 		if ( !sfx->bProbed )
@@ -763,10 +763,10 @@ sfxHandle_t S_RegisterSound( const char *name )
 		return sfx->bDefaultSound ? 0 : (sfxHandle_t)( sfx - s_knownSfx );
 	}
 
-	if ( !name || !name[0] || strlen( name ) >= MAX_QPATH )
+	if ( !name || !name[0] || strlen( name ) >= MAX_OSPATH )
 	{
-		if ( name && strlen( name ) >= MAX_QPATH )
-			Com_Printf( S_COLOR_RED "Sound name exceeds MAX_QPATH - %s\n", name );
+		if ( name && strlen( name ) >= MAX_OSPATH )
+			Com_Printf( S_COLOR_RED "Sound name exceeds MAX_OSPATH - %s\n", name );
 		return 0;
 	}
 

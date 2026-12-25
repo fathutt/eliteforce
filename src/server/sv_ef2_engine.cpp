@@ -462,7 +462,15 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg )
 			gFwdMove = cmd.forwardmove;
 			gRightMove = cmd.rightmove;
 			gUpMove = cmd.upmove;
-			gButtons = cmd.buttons;
+			// Translate DF3 usercmd button bits to EF2 fgame BUTTON_* bit positions.
+			int ef2Buttons = 0;
+			if ( cmd.buttons & BUTTON_ATTACK )      ef2Buttons |= ( 1 << 0 ); // BUTTON_ATTACKRIGHT
+			if ( cmd.buttons & BUTTON_ALT_ATTACK )  ef2Buttons |= ( 1 << 1 ); // BUTTON_ATTACKLEFT
+			if ( cmd.buttons & BUTTON_USE_FORCE )   ef2Buttons |= ( 1 << 2 ); // BUTTON_RELOAD
+			if ( cmd.buttons & BUTTON_SPRINT )      ef2Buttons |= ( 1 << 3 ); // BUTTON_RUN
+			if ( cmd.buttons & BUTTON_FORCEGRIP )   ef2Buttons |= ( 1 << 4 ); // BUTTON_HOLSTERWEAPON
+			if ( cmd.buttons & BUTTON_USE )         ef2Buttons |= ( 1 << 5 ); // BUTTON_USE
+			gButtons = ef2Buttons;
 			gViewPitchDeg = SHORT2ANGLE( cmd.angles[PITCH] );
 			gViewYawDeg = SHORT2ANGLE( cmd.angles[YAW] );
 		}

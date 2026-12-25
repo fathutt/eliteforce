@@ -663,9 +663,21 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 
 void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
 {
+	if ( e.alpha <= 0.01f )
+		return;
+	vec3_t delta;
+	VectorSubtract( e.origin2, e.origin, delta );
+	if ( VectorLengthSquared( delta ) < 0.25f )
+		return;
+
 	refEntity_t beam{};
 	beam.reType = RT_BEAM;
-	beam.customShader = gWhiteShader;
+	qhandle_t hShader = 0;
+	if ( !e.modelPath.empty() )
+		hShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)e.modelPath.c_str() );
+	if ( hShader <= 0 )
+		return;
+	beam.customShader = hShader;
 	VectorCopy( e.origin, beam.origin );
 	VectorCopy( e.origin2, beam.oldorigin );
 	beam.frame = std::max( 1, (int)( e.scale * 4.0f ) );
@@ -681,7 +693,7 @@ void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
 		beam.shaderRGBA[1] = 190;
 		beam.shaderRGBA[2] = 90;
 	}
-	beam.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 32, 255 );
+	beam.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
 	Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&beam );
 }
 
@@ -705,9 +717,15 @@ void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
 {
 	if ( !gWhiteShader )
 		return;
-	// CG_R_DRAWSTRETCHPIC uses 640x480 virtual coordinates; overscan X covers 16:9 and 21:9.
-	const float x0 = -320.0f;
-	const float w = 1280.0f;
+	// CG_R_DRAWSTRETCHPIC uses 640x480 virtual coordinates; scale X span from actual aspect
+	// so 16:9, 21:9, and 32:9 (5120x1440) fills/letterboxes reach the full screen edges.
+	const float aspect = ( gGlConfig.vidWidth > 0 && gGlConfig.vidHeight > 0 )
+		? ( (float)gGlConfig.vidWidth / (float)gGlConfig.vidHeight )
+		: ( 16.0f / 9.0f );
+	const float virtW = std::max( 640.0f, 480.0f * aspect );
+	const float pad = ( virtW - 640.0f ) * 0.5f + 64.0f;
+	const float x0 = -pad;
+	const float w = 640.0f + pad * 2.0f;
 	const float h = 480.0f;
 
 	// Screen blend (ps.blend fade in/out, damage flash, underwater/teleporter tint).
@@ -848,16 +866,25 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			rd.rdflags |= RDF_ForceSightOn;
 	}
 
+	// Keep client mouse sensitivity live (and zoom-scaled) so CL_MouseMove never multiplies by 0.
+	const float sensScale = std::clamp( fovX / 80.0f, 0.15f, 1.5f );
+	Trap( CG_SETUSERCMDVALUE, 0, FloatAsInt( sensScale ), 0, 0 );
+
 	VectorCopy( viewOrg, gLastCamPos );
 	VectorCopy( viewAng, gLastCamAng );
 	VectorCopy( viewOrg, rd.vieworg );
 	AnglesToAxis( viewAng, rd.viewaxis );
 
+	// Hor+ FOV anchored to EF2's 4:3 horizontal baseline so ultrawide (21:9, 32:9)
+	// expands horizontally instead of zooming vertically into tunnel vision.
 	const float aspect = (float)rd.width / (float)std::max( 1, rd.height );
-	const float radX = fovX * ( 3.1415926535f / 180.0f );
-	const float radY = 2.0f * std::atan( std::tan( radX * 0.5f ) / aspect );
-	rd.fov_x = fovX;
-	rd.fov_y = radY * ( 180.0f / 3.1415926535f );
+	constexpr float kPiOver180 = 3.1415926535f / 180.0f;
+	constexpr float kBaseAspect = 4.0f / 3.0f;
+	const float baseRadX = fovX * kPiOver180;
+	const float radY = 2.0f * std::atan( std::tan( baseRadX * 0.5f ) / kBaseAspect );
+	const float radX = 2.0f * std::atan( std::tan( radY * 0.5f ) * aspect );
+	rd.fov_x = std::clamp( radX / kPiOver180, 20.0f, 150.0f );
+	rd.fov_y = std::clamp( radY / kPiOver180, 15.0f, 120.0f );
 
 	// 0 = all areas visible to BSP PVS + frustum culling (EF2 open archways span areas).
 	std::memset( rd.areamask, 0, sizeof( rd.areamask ) );
@@ -905,9 +932,14 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		if ( e.eType == kEf2EtSprite )
 		{
+			if ( e.alpha <= 0.01f || e.modelPath.empty() )
+				continue;
+			const qhandle_t hSpr = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)e.modelPath.c_str() );
+			if ( hSpr <= 0 )
+				continue;
 			refEntity_t sp{};
 			sp.reType = RT_SPRITE;
-			sp.customShader = gWhiteShader;
+			sp.customShader = hSpr;
 			VectorCopy( e.origin, sp.origin );
 			sp.radius = std::max( 2.0f, e.scale * 16.0f );
 			sp.shaderRGBA[0] = sp.shaderRGBA[1] = sp.shaderRGBA[2] = 255;
@@ -1082,14 +1114,20 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		const sfxHandle_t sfx = ResolveSoundHandle( sev.soundPath );
 		if ( sfx <= 0 )
 			continue;
-		if ( sev.hasOrigin )
+		// Translate EF2 fgame channel enum into DF3 OpenAL channels (keep voice/dialog on CHAN_VOICE).
+		const bool isVoiceChan = ( sev.channel == 3 || sev.channel == 6 || sev.channel == 7 ||
+								   sev.soundPath.find( "dialog/" ) != std::string::npos ||
+								   sev.soundPath.find( "voice/" ) != std::string::npos );
+		const bool isLocalChan = ( sev.channel == 1 || sev.channel == 9 || sev.channel == 10 || sev.channel == 13 );
+		const int df3Chan = isVoiceChan ? CHAN_VOICE : ( isLocalChan ? CHAN_LOCAL_SOUND : CHAN_AUTO );
+		if ( sev.hasOrigin && !isLocalChan )
 		{
 			vec3_t org = { sev.origin[0], sev.origin[1], sev.origin[2] };
-			Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)sev.entityNum, (intptr_t)sev.channel, (intptr_t)sfx );
+			Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)sev.entityNum, (intptr_t)df3Chan, (intptr_t)sfx );
 		}
 		else
 		{
-			Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)sev.channel );
+			Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)df3Chan );
 		}
 	}
 

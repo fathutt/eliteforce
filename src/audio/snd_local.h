@@ -55,7 +55,7 @@ typedef struct sfx_s {
 	bool			bProbed;
 	short			iLastLevelUsedOn;		// used for cacheing purposes
 	int 			iSoundLengthInSamples;	// length in mono frames at iSampleRate
-	char 			sSoundName[MAX_QPATH];
+	char 			sSoundName[MAX_OSPATH];
 	int				iLastTimeUsed;
 	// How long the file lasts, in ms, as the game counts a voice line: 0 until
 	// asked, -1 when there is no file to ask. See S_VoiceLengthMs (snd_mem.cpp).

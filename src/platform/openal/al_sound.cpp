@@ -812,7 +812,10 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 		return false;
 	}
 
-	const ALCchar *devName  = alcGetString( g_device, ALC_DEVICE_SPECIFIER );
+	const bool hasEnumAll = ( alcIsExtensionPresent( nullptr, "ALC_ENUMERATE_ALL_EXT" ) == ALC_TRUE );
+	const ALCchar *devName = alcGetString( g_device, hasEnumAll ? ALC_ALL_DEVICES_SPECIFIER : ALC_DEVICE_SPECIFIER );
+	if ( !devName || !*devName )
+		devName = alcGetString( g_device, ALC_DEVICE_SPECIFIER );
 	const ALchar  *renderer = alGetString( AL_RENDERER );
 	const ALchar  *version  = alGetString( AL_VERSION );
 

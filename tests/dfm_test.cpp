@@ -441,6 +441,42 @@ void TestIncludeAndExtendBase()
 	EXPECT(!err.empty());
 }
 
+void TestDotAlphaGenRanges()
+{
+	const char* src =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  stage0 {\n"
+		"    map: textures/shaderfx/forcefieldblue\n"
+		"    blend: src_alpha one\n"
+		"    alpha: oneminusdot 0.25 1.0\n"
+		"  }\n"
+		"  stage1 {\n"
+		"    map: textures/shaderfx/forcefieldblue02\n"
+		"    blend: src_alpha one\n"
+		"    alpha: dot 1.0 0.25\n"
+		"  }\n"
+		"  stage2 {\n"
+		"    map: textures/lights/volume_green_dark\n"
+		"    blend: src_alpha one\n"
+		"    alpha: dot\n"
+		"  }\n"
+		"}\n";
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/borg/ffblue.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.stages.size() == 3);
+	EXPECT(def.stages[0].alphaGen == df3::dfm::AlphaGen::OneMinusDot);
+	EXPECT(Near(def.stages[0].alphaMin, 0.25f) && Near(def.stages[0].alphaMax, 1.0f));
+	EXPECT(def.stages[1].alphaGen == df3::dfm::AlphaGen::Dot);
+	EXPECT(Near(def.stages[1].alphaMin, 1.0f) && Near(def.stages[1].alphaMax, 0.25f));
+	EXPECT(def.stages[2].alphaGen == df3::dfm::AlphaGen::Dot);
+	EXPECT(Near(def.stages[2].alphaMin, 0.0f) && Near(def.stages[2].alphaMax, 1.0f));
+}
+
 } // namespace
 
 int main()
@@ -456,6 +492,7 @@ int main()
 	TestTypedSssDirectFromDfm();
 	TestMacroVariationDirectFromDfm();
 	TestIncludeAndExtendBase();
+	TestDotAlphaGenRanges();
 
 	if (g_failures != 0)
 	{

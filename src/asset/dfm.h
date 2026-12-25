@@ -235,6 +235,8 @@ struct StageDef
 
 	AlphaGen alphaGen = AlphaGen::Auto;
 	float alphaConst = 1.0f;
+	float alphaMin = 0.0f;
+	float alphaMax = 1.0f;
 	bool hasPortalRange = false;
 	float portalRange = 256.0f;
 	WaveFormDef alphaWave;

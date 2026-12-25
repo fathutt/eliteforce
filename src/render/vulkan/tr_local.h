@@ -620,6 +620,8 @@ typedef struct textureBundle_s {
 
 	waveForm_t		alphaWave;
 	alphaGen_t		alphaGen;
+	float			alphaMin;
+	float			alphaMax;
 
 	byte			constantColor[4];			// for CGEN_CONST and AGEN_CONST
 	acff_t			adjustColorsForFog;

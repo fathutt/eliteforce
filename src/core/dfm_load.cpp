@@ -603,8 +603,16 @@ void ParseStageNode(const dfscript::Node& block, StageDef& st, std::vector<std::
 			else if (mode == "vertex") st.alphaGen = AlphaGen::Vertex;
 			else if (mode == "oneminusvertex") st.alphaGen = AlphaGen::OneMinusVertex;
 			else if (mode == "lightingspecular") st.alphaGen = AlphaGen::LightingSpecular;
-			else if (mode == "dot") st.alphaGen = AlphaGen::Dot;
-			else if (mode == "oneminusdot") st.alphaGen = AlphaGen::OneMinusDot;
+			else if (mode == "dot" || mode == "oneminusdot")
+			{
+				st.alphaGen = (mode == "dot") ? AlphaGen::Dot : AlphaGen::OneMinusDot;
+				st.alphaMin = 0.0f;
+				st.alphaMax = 1.0f;
+				if (w.size() >= 2)
+					ParseFloatStr(w[1], st.alphaMin);
+				if (w.size() >= 3)
+					ParseFloatStr(w[2], st.alphaMax);
+			}
 			else if (mode == "portal")
 			{
 				st.alphaGen = AlphaGen::Portal;

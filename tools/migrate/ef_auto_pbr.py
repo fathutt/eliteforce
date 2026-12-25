@@ -37,9 +37,9 @@ DEFAULT_PBR = ("default", 0.58, 0.05, False)
 
 
 def classify_material(rel_path: str):
-    lp = rel_path.replace("\\", "/").lower()
+    lp = "/" + rel_path.replace("\\", "/").lstrip("/").lower()
     # Never add glow/specular heuristics to editor/common/sky/fog utility shaders.
-    if any(tok in lp for tok in ("/common/", "sky", "fog", "caulk", "clip", "nodraw", "trigger", "portal")):
+    if any(tok in lp for tok in ("/common/", "/sky/", "sky", "fog", "caulk", "clip", "nodraw", "trigger", "portal")):
         return None
     for cat, kws, rough, spec, glow in PBR_RULES:
         if any(kw in lp for kw in kws):
@@ -47,14 +47,26 @@ def classify_material(rel_path: str):
     return DEFAULT_PBR
 
 
+def strip_bad_pbr_from_stage(stage_lines: list[str], strip_pbr: bool, strip_glow: bool) -> tuple[list[str], bool]:
+    """Remove previously injected roughness/specular_reflectance/glow from stages that must not have them."""
+    changed = False
+    out = []
+    for ln in stage_lines:
+        if strip_pbr and re.match(r"^\s*(roughness|specular_reflectance):", ln):
+            changed = True
+            continue
+        if strip_glow and re.match(r"^\s*glow:\s*yes\b", ln):
+            changed = True
+            continue
+        out.append(ln)
+    return out, changed
+
+
 def patch_dfm_text(text: str, rel_path: str):
-    """Idempotently inject roughness, specular_reflectance, and glow into albedo stages of a @version 2 @kind dfm."""
+    """Idempotently inject roughness, specular_reflectance, and glow into opaque albedo stages of a @version 2 @kind dfm."""
     if "@kind dfm" not in text:
         return text, False, "skip"
     rule = classify_material(rel_path)
-    if rule is None:
-        return text, False, "utility"
-    cat, rough, spec, glow = rule
 
     lines = text.splitlines()
     out = []
@@ -63,15 +75,46 @@ def patch_dfm_text(text: str, rel_path: str):
     modified = False
 
     def flush_stage():
-        nonlocal modified
+        nonlocal modified, stage_lines
         block = "\n".join(stage_lines)
         is_lightmap = "$lightmap" in block
         is_detail = re.search(r"^\s*detail:\s*yes\b", block, re.M) is not None
+        has_blend = re.search(r"^\s*blend:", block, re.M) is not None
         is_blend_add = re.search(r"^\s*blend:\s*(add|one\s+one)\b", block, re.M) is not None
+        is_mul_blend = re.search(r"^\s*blend:\s*(filter|dst_color\s+zero|zero\s+src_color)\b", block, re.M) is not None
         has_map = re.search(r"^\s*map:\s*\S+", block, re.M) is not None
 
+        # Utility/common/sky shaders must never carry auto-PBR or glow.
+        if rule is None:
+            stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, True, True)
+            if ch:
+                modified = True
+            out.extend(stage_lines)
+            return
+
+        cat, rough, spec, glow = rule
+
+        # Blended stages: multiplicative albedo over $lightmap (dst_color zero / filter)
+        # may keep roughness/specular but must never get glow: yes; all translucent,
+        # additive, or alpha-blended stages must never get PBR roughness/specular.
+        if has_blend and not is_mul_blend:
+            stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, True, False)
+            if ch:
+                modified = True
+            block = "\n".join(stage_lines)
+            if is_blend_add and has_map and not is_lightmap and not is_detail:
+                if re.search(r"^\s*glow:", block, re.M) is None:
+                    stage_lines.insert(len(stage_lines) - 1, "    glow: yes")
+                    modified = True
+            out.extend(stage_lines)
+            return
+
         if has_map and not is_lightmap and not is_detail:
-            # Find closing brace line index inside stage_lines.
+            if is_mul_blend:
+                stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, False, True)
+                if ch:
+                    modified = True
+                block = "\n".join(stage_lines)
             close_idx = len(stage_lines) - 1
             indent = "    "
             inserts = []
@@ -79,7 +122,7 @@ def patch_dfm_text(text: str, rel_path: str):
                 inserts.append(f"{indent}roughness: {rough:.2f}")
             if re.search(r"^\s*specular_reflectance:", block, re.M) is None:
                 inserts.append(f"{indent}specular_reflectance: {spec:.2f}")
-            if (glow or is_blend_add) and re.search(r"^\s*glow:", block, re.M) is None:
+            if glow and not is_mul_blend and re.search(r"^\s*glow:", block, re.M) is None:
                 inserts.append(f"{indent}glow: yes")
             if inserts:
                 stage_lines[close_idx:close_idx] = inserts
@@ -102,7 +145,7 @@ def patch_dfm_text(text: str, rel_path: str):
         out.extend(stage_lines)
 
     new_text = "\n".join(out) + ("\n" if text.endswith("\n") else "")
-    return new_text, modified, cat
+    return new_text, modified, (rule[0] if rule is not None else "utility")
 
 
 def process_root(root_dir: str):

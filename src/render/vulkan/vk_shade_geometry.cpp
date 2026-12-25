@@ -2082,6 +2082,24 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 			dest[i][3] = 255 - tess.vertexColors[i][3];
 		}
 		break;
+	case AGEN_DOT:
+	case AGEN_ONE_MINUS_DOT:
+	{
+		const float minA = pStage->bundle[b].alphaMin;
+		const float maxA = pStage->bundle[b].alphaMax;
+		for ( i = 0; i < tess.numVertexes; i++ )
+		{
+			vec3_t viewer;
+			VectorSubtract( backEnd.ori.viewOrigin, tess.xyz[i], viewer );
+			VectorNormalizeFast( viewer );
+			float d = fabsf( DotProduct( viewer, tess.normal[i] ) );
+			if ( forceAlphaGen == AGEN_ONE_MINUS_DOT )
+				d = 1.0f - d;
+			const float a = Com_Clamp( 0.0f, 1.0f, minA + ( maxA - minA ) * Com_Clamp( 0.0f, 1.0f, d ) );
+			dest[i][3] = (byte)( a * 255.0f );
+		}
+	}
+	break;
 	case AGEN_PORTAL:
 	{
 		for (i = 0; i < tess.numVertexes; i++)
@@ -2895,6 +2913,11 @@ static void vk_compute_colors( const int b, const shaderStage_t *pStage, int for
 		case AGEN_ONE_MINUS_VERTEX:
 			baseColor[3] = 1.0f;
 			vertColor[3] = -1.0f;
+			break;
+		case AGEN_DOT:
+		case AGEN_ONE_MINUS_DOT:
+			baseColor[3] = Com_Clamp( 0.0f, 1.0f, 0.5f * ( pStage->bundle[b].alphaMin + pStage->bundle[b].alphaMax ) );
+			vertColor[3] = 0.0f;
 			break;
 		case AGEN_IDENTITY:
 		case AGEN_LIGHTING_SPECULAR:
