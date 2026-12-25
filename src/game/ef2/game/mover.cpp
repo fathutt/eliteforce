@@ -131,16 +131,13 @@ void Mover::MoveTo( const Vector &tdest, const Vector &angdest, float tspeed, Ev
 	float  len;
 	float  traveltime;
 	
-	assert( tspeed >= 0.0f );
-	
-	if ( !tspeed )
+	// Clamp non-positive speeds (can occur when skipcinematic interrupts a timed mover, e.g. m9l1a).
+	if ( tspeed <= 0.0f )
 	{
-		error( "MoveTo", "No speed is defined!" );
-	}
-	
-	if ( tspeed < 0.0f )
-	{
-		error( "MoveTo", "Speed is negative!" );
+		warning( "MoveTo", "Non-positive speed (%.2f) clamped", tspeed );
+		tspeed = fabsf( tspeed );
+		if ( tspeed < 1.0f )
+			tspeed = 1.0f;
 	}
 	
 	// Cancel previous moves
