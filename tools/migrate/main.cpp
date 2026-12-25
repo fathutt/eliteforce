@@ -2280,8 +2280,8 @@ int Ef2MapCmd(int argc, char** argv)
             "@version 1\n"
             "@kind data\n\n"
             "game {\n" +
-            std::string(isEf1Mode ? "\tid: 1\n\tdir: ef1\n\ttitle: Star Trek: Voyager - Elite Force\n"
-                                  : "\tid: 0\n\tdir: ef2\n\ttitle: Star Trek: Elite Force II\n") +
+            std::string(isEf1Mode ? "\tid: 0\n\tdir: ef1\n\ttitle: Season 1: USS Voyager\n"
+                                  : "\tid: 1\n\tdir: ef2\n\ttitle: Season 2: USS Enterprise-E\n") +
             "\tdifficulty: easy, normal, hard\n"
             "\tdefault_map: " +
             std::string(isEf1Mode ? "borg1" : "m1l1a-borg_sphere") +

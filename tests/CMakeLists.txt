@@ -522,6 +522,10 @@ df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/tools/migrate/ef1_entity_map.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(episodes_test         ASAN CXX_STD 20
+	SOURCES episodes_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

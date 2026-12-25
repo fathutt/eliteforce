@@ -18,6 +18,7 @@ Foundation.
 #endif
 
 #include "cl_rml_local.h"
+#include "rml_episodes.h"
 #include "rml_text.h"
 #include "client/vmachine.h"
 #include "engine/api/datapad.h"
@@ -1634,6 +1635,33 @@ static void CL_RmlBuildGames( Rml::ElementDocument *doc )
 	Com_Printf( "games: %i game(s) listed\n", count );
 }
 
+static void CL_RmlBuildEpisodes( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "episodes" );
+	if ( !host ) {
+		return;
+	}
+
+	const df3SeasonDesc_t *season = DF3_FindSeason( Com_GameId() );
+	if ( !season ) {
+		host->SetInnerRML( "<div id=\"nogames\">No episode catalog for this campaign.</div>" );
+		return;
+	}
+
+	CL_RmlSetText( doc, "title", season->heading );
+	Rml::String html;
+	for ( size_t i = 0; i < season->episodeCount; ++i ) {
+		const df3EpisodeDesc_t &ep = season->episodes[i];
+		html += Rml::String( "<div class=\"opt ep-row" ) + ( ep.isHub ? " hub" : "" ) +
+			"\" id=\"map_" + CL_RmlEsc( ep.startMap ) + "\">"
+			"<span class=\"ep-code\">" + CL_RmlEsc( ep.code ) + "</span>"
+			"<span class=\"ep-title\">" + CL_RmlEsc( ep.title ) + "</span>"
+			"<span class=\"ep-sub\">" + CL_RmlEsc( ep.subtitle ) + "</span>"
+			"</div>";
+	}
+	host->SetInnerRML( html );
+}
+
 static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "missions" );
@@ -2120,6 +2148,7 @@ void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
 	CL_RmlBuildFailure( doc );
 	CL_RmlBuildError( doc );
 	CL_RmlBuildGames( doc );
+	CL_RmlBuildEpisodes( doc );
 
 	// A VISIT STARTS HERE. The point is one point per opening of the screen,
 	// so the memory of where it went is cleared when the screen opens and not

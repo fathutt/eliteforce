@@ -4,9 +4,9 @@
 # Star Trek: Elite Force II -- game description.
 
 game {
-	id: 0
+	id: 1
 	dir: ef2
-	title: Star Trek: Elite Force II
+	title: Season 2: USS Enterprise-E
 	difficulty: easy, normal, hard
 	default_map: m1l1a-borg_sphere
 	aliases: eliteforce2

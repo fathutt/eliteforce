@@ -14,6 +14,7 @@
 			     default_map directly (saber customization lives on the physical
 			     Academy hub workbench in JA, never in the front menu). -->
 			<div class="opt" id="new_game" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
+			<div class="opt" id="goto_episodes" data-l10n="ENGINE_UI_EPISODES">ENGINE_UI_EPISODES</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
 			<div class="opt" id="goto_games" data-l10n="ENGINE_UI_SWITCH_GAME">ENGINE_UI_SWITCH_GAME</div>

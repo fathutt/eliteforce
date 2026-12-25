@@ -1,0 +1,67 @@
+<!-- Season Episode & Ship Hub selector (UI-02: pure vector LCARS, zero bitmaps). -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>Star Trek: Elite Force - Episodes</title>
+	<style>
+		div#episodes
+		{
+			max-height: 296dp;
+			overflow-y: auto;
+			margin-bottom: 10dp;
+		}
+
+		div.ep-row
+		{
+			padding: 5dp 12dp 5dp 14dp;
+			margin-bottom: 4dp;
+		}
+
+		div.ep-row.hub
+		{
+			border-left-color: #6ab0e8;
+			margin-top: 8dp;
+		}
+
+		span.ep-code
+		{
+			display: inline-block;
+			width: 58dp;
+			color: #f2b450;
+			font-size: 11dp;
+			letter-spacing: 1dp;
+		}
+
+		div.ep-row.hub span.ep-code
+		{
+			color: #82c6f8;
+		}
+
+		span.ep-title
+		{
+			color: #f4ebd8;
+			font-size: 13dp;
+		}
+
+		span.ep-sub
+		{
+			display: block;
+			margin-left: 58dp;
+			color: #9cb2d4;
+			font-size: 10dp;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title" data-l10n="ENGINE_UI_EPISODES">ENGINE_UI_EPISODES</div>
+			<div id="error"></div>
+			<div id="episodes"></div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

@@ -4,9 +4,9 @@
 # Star Trek: Voyager -- Elite Force -- game description.
 
 game {
-	id: 1
+	id: 0
 	dir: ef1
-	title: Star Trek: Voyager - Elite Force
+	title: Season 1: USS Voyager
 	difficulty: easy, normal, hard
 	default_map: borg1
 	aliases: eliteforce1, voyager

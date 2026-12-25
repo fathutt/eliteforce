@@ -13,6 +13,7 @@ Foundation.
 // RmlUi in-game HUD, selection overlay and subtitles (UI-96).
 
 #include "cl_rml_local.h"
+#include "rml_episodes.h"
 #include "rml_hud_logic.h"
 #include "rml_text.h"
 #include "client/cl_loadout.h"
@@ -33,6 +34,8 @@ static std::string			rml_sub_speaker;
 std::string			rml_sub_text;
 static qboolean				rml_sub_inCamera = qfalse;
 qboolean				rml_sub_dirty = qfalse;
+static std::string			s_lastEpisodeKey;
+static int					s_epCardUntilMs = 0;
 
 // EVERY DOCUMENT POINTER GOES WHEN ITS CONTEXT DOES, and these were the ones
 // that did not. The display and the selector arrived after the list in
@@ -53,6 +56,8 @@ void CL_RmlForgetLaterDocuments( void )
 	rml_subtitles = nullptr;
 	rml_subtitles_tried = qfalse;
 	rml_sub_dirty = qtrue;
+	s_lastEpisodeKey.clear();
+	s_epCardUntilMs = 0;
 }
 
 typedef struct hudTrace_s
@@ -551,6 +556,27 @@ void CL_RmlHud( void )
 	rml_hud->SetClass( "obj-active", hasObj );
 	if ( hasObj ) {
 		CL_RmlSetText( rml_hud, "hud-obj-text", hud.objectiveHint );
+	}
+
+	// Serialized episode title card on entering a new episode or ship hub (UI-02).
+	{
+		const char *gameId = Com_GameId();
+		const char *mapName = Cvar_VariableString( "mapname" );
+		const df3EpisodeDesc_t *ep = DF3_FindEpisodeForMap( gameId, mapName );
+		const int nowMs = Sys_Milliseconds();
+		if ( ep ) {
+			const std::string epKey = std::string( gameId ? gameId : "" ) + ":" + ep->code;
+			if ( epKey != s_lastEpisodeKey ) {
+				s_lastEpisodeKey = epKey;
+				s_epCardUntilMs = nowMs + 5000;
+				CL_RmlSetText( rml_hud, "hud-ep-code", ep->cardLabel );
+				CL_RmlSetText( rml_hud, "hud-ep-title", ep->title );
+				CL_RmlSetText( rml_hud, "hud-ep-sub", ep->subtitle );
+			}
+			rml_hud->SetClass( "ep-card-active", nowMs < s_epCardUntilMs );
+		} else {
+			rml_hud->SetClass( "ep-card-active", false );
+		}
 	}
 
 	// Boss health bar (UI-94).

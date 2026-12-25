@@ -381,9 +381,58 @@
 		{
 			background-color: #6ab0e8;
 		}
+
+		/* Serialized Star Trek episode title card shown on episode/hub entry (UI-02). */
+		div#hud-ep-card
+		{
+			display: none;
+			position: absolute;
+			left: 20%;
+			right: 20%;
+			top: 14%;
+			text-align: center;
+			padding: 10dp 18dp;
+			background-color: rgba(6, 11, 20, 170);
+			border-top: 2dp #de942b;
+			border-bottom: 1dp rgba(90, 132, 200, 160);
+		}
+
+		body.ep-card-active div#hud-ep-card
+		{
+			display: block;
+		}
+
+		div#hud-ep-code
+		{
+			font-size: 10dp;
+			letter-spacing: 2dp;
+			color: #f2b450;
+			margin-bottom: 4dp;
+		}
+
+		div#hud-ep-title
+		{
+			font-size: 20dp;
+			letter-spacing: 2dp;
+			color: #fff6e0;
+			margin-bottom: 3dp;
+		}
+
+		div#hud-ep-sub
+		{
+			font-size: 11dp;
+			letter-spacing: 1dp;
+			color: #9ec0f2;
+		}
 	</style>
 </head>
 <body class="mode-foot">
+
+	<div id="hud-ep-card">
+		<div id="hud-ep-code"></div>
+		<div id="hud-ep-title"></div>
+		<div id="hud-ep-sub"></div>
+	</div>
 
 	<div id="hud-obj">
 		<div id="hud-obj-title" data-l10n="ENGINE_HUD_OBJECTIVE">ENGINE_HUD_OBJECTIVE</div>
