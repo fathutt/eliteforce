@@ -530,6 +530,13 @@ df3_add_cxx_test(turbolift_test        ASAN CXX_STD 20
 	SOURCES turbolift_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(ef1_space_cin_test    ASAN CXX_STD 20
+	SOURCES
+		ef1_space_cin_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/ef1_space_cin.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

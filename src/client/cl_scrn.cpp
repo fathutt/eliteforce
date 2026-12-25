@@ -389,8 +389,10 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	// draw downloading progress bar
 
 	// Bars first, so the interface draws over them and the scene, when there is
-	// one, is not covered by them. Blurred freeze-frame stays full-bleed (UI-69).
-	if ( ( uiFullscreen || cls.state < CA_ACTIVE || bVideo ) && !wantBlur ) {
+	// one, is not covered by them. Blurred freeze-frame and CIN-01 3D engine
+	// cutscenes stay full-bleed 16:9/21:9 (UI-69, CIN-01).
+	extern qboolean CL_IsRunningSpaceCinematic( void );
+	if ( ( uiFullscreen || cls.state < CA_ACTIVE || bVideo ) && !wantBlur && !CL_IsRunningSpaceCinematic() ) {
 		SCR_FillFrameMargins();
 	}
 

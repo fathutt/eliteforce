@@ -49,6 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "asset/video_source.h"
 #include "asset/video_source_webm.h"
 #include "asset/cin_timeline.h"
+#include "asset/ef1_space_cin.h"
 #include "../core/preload_cache.h"
 
 #define MAX_VIDEO_HANDLES	16
@@ -69,6 +70,11 @@ typedef struct {
 	qboolean			decoupledAudio;	// CIN-16: OpenAL stem streams own audio & master clock
 	df3::cin::TimelineRunner *timeline;	// CIN-16: timed sound & UI-08 subtitle cues
 	df3::video::IFrameSource *source;	// CIN-06/07 WebM/VP9 frame source
+	df3::cin::SpaceScene *spaceScene;	// CIN-01: real-time 3D engine space cutscene
+	qhandle_t			spaceSkyModel;
+	std::vector<qhandle_t> *spaceActorModels;
+	qhandle_t			spaceBeamShader;
+	int64_t				spaceTimeMs;
 } cin_cache;
 
 static cin_cache		cinTable[MAX_VIDEO_HANDLES];
@@ -243,10 +249,174 @@ static void CIN_ResolveVideoPath( const char *arg, char *out, size_t outSize )
 		COM_DefaultExtension( out, (int)outSize, ".webm" );
 		return;
 	}
-	if ( Q_stricmp( ext, "roq" ) == 0 ) {
+	if ( Q_stricmp( ext, "roq" ) == 0 || Q_stricmp( ext, "bik" ) == 0 ) {
 		COM_StripExtension( out, out, (int)outSize );
 		COM_DefaultExtension( out, (int)outSize, ".webm" );
 	}
+}
+
+static bool CIN_TryLoadSpaceScene( const char *arg, df3::cin::SpaceScene &outScene )
+{
+	if ( !arg || !arg[0] ) {
+		return false;
+	}
+	char stem[MAX_QPATH];
+	const char *base = arg;
+	if ( const char *sl = strrchr( base, '/' ) ) base = sl + 1;
+	if ( const char *bs = strrchr( base, '\\' ) ) base = bs + 1;
+	Q_strncpyz( stem, base, sizeof( stem ) );
+	COM_StripExtension( stem, stem, sizeof( stem ) );
+	if ( !stem[0] ) {
+		return false;
+	}
+	for ( char *p = stem; *p; ++p ) {
+		*p = (char)tolower( (unsigned char)*p );
+	}
+
+	char cinPath[MAX_QPATH];
+	Com_sprintf( cinPath, sizeof( cinPath ), "cinematics/%s.dfscript", stem );
+	void *buf = nullptr;
+	const long len = FS_ReadFile( cinPath, &buf );
+	if ( len <= 0 || !buf ) {
+		return false;
+	}
+	std::string text( static_cast<const char *>( buf ), static_cast<size_t>( len ) );
+	FS_FreeFile( buf );
+
+	std::string err;
+	if ( !df3::cin::ParseSpaceScene( text.c_str(), cinPath, outScene, err ) ) {
+		Com_Printf( S_COLOR_YELLOW "CIN-01: failed to parse %s: %s\n", cinPath, err.c_str() );
+		return false;
+	}
+	return true;
+}
+
+static float CIN_ModelBoundingRadius( qhandle_t hModel )
+{
+	vec3_t mins = { -50.0f, -50.0f, -50.0f };
+	vec3_t maxs = { 50.0f, 50.0f, 50.0f };
+	if ( hModel ) {
+		re.ModelBounds( hModel, mins, maxs );
+	}
+	float r = 1.0f;
+	for ( int i = 0; i < 3; ++i ) {
+		const float ext = 0.5f * ( maxs[i] - mins[i] );
+		if ( ext > r ) r = ext;
+	}
+	return r;
+}
+
+static void CIN_DrawSpaceScene( const cin_cache &c )
+{
+	if ( !c.spaceScene ) {
+		return;
+	}
+	const df3::cin::SpaceScene &sc = *c.spaceScene;
+	df3::cin::SpaceCameraEval cam;
+	df3::cin::EvaluateSpaceCamera( sc, c.spaceTimeMs, cam );
+
+	re.ClearScene();
+
+	refdef_t fd;
+	Com_Memset( &fd, 0, sizeof( fd ) );
+	fd.rdflags = RDF_NOWORLDMODEL;
+	fd.x = 0;
+	fd.y = 0;
+	fd.width = cls.glconfig.vidWidth;
+	fd.height = cls.glconfig.vidHeight;
+	fd.fov_x = cam.fov;
+	const float aspect = ( fd.height > 0 ) ? ( (float)fd.width / (float)fd.height ) : ( 16.0f / 9.0f );
+	const float tanHalfX = tanf( fd.fov_x * ( (float)M_PI / 360.0f ) );
+	fd.fov_y = atanf( tanHalfX / aspect ) * ( 360.0f / (float)M_PI );
+	fd.time = (int)c.spaceTimeMs;
+	VectorCopy( cam.pos, fd.vieworg );
+	for ( int i = 0; i < 3; ++i ) {
+		VectorCopy( cam.axis[i], fd.viewaxis[i] );
+	}
+
+	// Render skydome centered on camera so stars/nebula surround the viewport.
+	if ( c.spaceSkyModel ) {
+		refEntity_t sky;
+		Com_Memset( &sky, 0, sizeof( sky ) );
+		sky.reType = RT_MODEL;
+		sky.hModel = c.spaceSkyModel;
+		VectorCopy( cam.pos, sky.origin );
+		AxisClear( sky.axis );
+		const float skyScale = sc.skyRadius / CIN_ModelBoundingRadius( c.spaceSkyModel );
+		VectorScale( sky.axis[0], skyScale, sky.axis[0] );
+		VectorScale( sky.axis[1], skyScale, sky.axis[1] );
+		VectorScale( sky.axis[2], skyScale, sky.axis[2] );
+		sky.nonNormalizedAxes = qtrue;
+		sky.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
+		VectorCopy( cam.pos, sky.lightingOrigin );
+		sky.shaderRGBA[0] = sky.shaderRGBA[1] = sky.shaderRGBA[2] = sky.shaderRGBA[3] = 255;
+		re.AddRefEntityToScene( &sky );
+	}
+
+	// Render animated 3D ships/stations scaled by targetRadius for consistent framing.
+	if ( c.spaceActorModels ) {
+		const size_t n = std::min( sc.actors.size(), c.spaceActorModels->size() );
+		for ( size_t i = 0; i < n; ++i ) {
+			const qhandle_t hModel = ( *c.spaceActorModels )[i];
+			if ( !hModel ) continue;
+			df3::cin::SpaceActorEval ev;
+			df3::cin::EvaluateSpaceActor( sc.actors[i], c.spaceTimeMs, ev );
+			if ( !ev.visible ) continue;
+
+			refEntity_t ent;
+			Com_Memset( &ent, 0, sizeof( ent ) );
+			ent.reType = RT_MODEL;
+			ent.hModel = hModel;
+			VectorCopy( ev.pos, ent.origin );
+			vec3_t ang = { ev.angles[0], ev.angles[1], ev.angles[2] };
+			AnglesToAxis( ang, ent.axis );
+			const float scale = ev.targetRadius / CIN_ModelBoundingRadius( hModel );
+			VectorScale( ent.axis[0], scale, ent.axis[0] );
+			VectorScale( ent.axis[1], scale, ent.axis[1] );
+			VectorScale( ent.axis[2], scale, ent.axis[2] );
+			ent.nonNormalizedAxes = qtrue;
+			ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
+			VectorCopy( ev.pos, ent.lightingOrigin );
+			ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
+			re.AddRefEntityToScene( &ent );
+		}
+	}
+
+	// Dynamic starlight, engine glow, and weapon/explosion flashes.
+	for ( const auto &l : sc.lights ) {
+		if ( c.spaceTimeMs < l.startMs || c.spaceTimeMs > l.endMs ) continue;
+		const float span = (float)std::max<int64_t>( 1, l.endMs - l.startMs );
+		const float t = (float)( c.spaceTimeMs - l.startMs ) / span;
+		vec3_t pos = {
+			l.pos0[0] + ( l.pos1[0] - l.pos0[0] ) * t,
+			l.pos0[1] + ( l.pos1[1] - l.pos0[1] ) * t,
+			l.pos0[2] + ( l.pos1[2] - l.pos0[2] ) * t
+		};
+		float intensity = l.intensity;
+		if ( l.pulseHz > 0.0f ) {
+			intensity *= 0.65f + 0.35f * sinf( (float)c.spaceTimeMs * 0.001f * l.pulseHz * 6.2831853f );
+		}
+		re.AddLightToScene( pos, intensity, l.color[0], l.color[1], l.color[2] );
+	}
+
+	// Energy beams (phasers, Borg tractor/cutting beams, Forge dampening pulse).
+	for ( const auto &b : sc.beams ) {
+		if ( c.spaceTimeMs < b.startMs || c.spaceTimeMs > b.endMs ) continue;
+		refEntity_t beam;
+		Com_Memset( &beam, 0, sizeof( beam ) );
+		beam.reType = RT_LINE;
+		VectorCopy( b.from, beam.origin );
+		VectorCopy( b.to, beam.oldorigin );
+		beam.radius = b.radius;
+		beam.customShader = c.spaceBeamShader;
+		beam.shaderRGBA[0] = (byte)std::clamp( (int)( b.color[0] * 255.0f ), 0, 255 );
+		beam.shaderRGBA[1] = (byte)std::clamp( (int)( b.color[1] * 255.0f ), 0, 255 );
+		beam.shaderRGBA[2] = (byte)std::clamp( (int)( b.color[2] * 255.0f ), 0, 255 );
+		beam.shaderRGBA[3] = 220;
+		re.AddRefEntityToScene( &beam );
+	}
+
+	re.RenderScene( &fd );
 }
 
 static void CIN_ShutdownSource( int handle )
@@ -257,6 +427,12 @@ static void CIN_ShutdownSource( int handle )
 	cin_cache &c = cinTable[handle];
 	delete c.source;
 	c.source = nullptr;
+	delete c.spaceScene;
+	c.spaceScene = nullptr;
+	delete c.spaceActorModels;
+	c.spaceActorModels = nullptr;
+	c.spaceSkyModel = 0;
+	c.spaceBeamShader = 0;
 	c.buf = nullptr;
 	if ( c.hSFX ) {
 		S_CIN_StopSound( c.hSFX );
@@ -305,7 +481,7 @@ e_status CIN_RunCinematic( int handle )
 	}
 
 	cin_cache &c = cinTable[handle];
-	if ( !c.source ) {
+	if ( !c.source && !c.spaceScene ) {
 		return FMV_EOF;
 	}
 	if ( c.playonwalls < -1 ) {
@@ -325,6 +501,24 @@ e_status CIN_RunCinematic( int handle )
 	c.lastTime = thisTime;
 
 	const int64_t movieTimeUs = CIN_ComputeMovieTimeUs( c, thisTime );
+	if ( c.spaceScene ) {
+		c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
+		CIN_AdvanceTimeline( c, movieTimeUs );
+		if ( c.spaceTimeMs >= c.spaceScene->durationMs ) {
+			if ( c.holdAtEnd ) {
+				c.spaceTimeMs = c.spaceScene->durationMs;
+				c.status = FMV_IDLE;
+			} else if ( c.looping ) {
+				c.startTime = thisTime;
+				c.spaceTimeMs = 0;
+				c.status = FMV_PLAY;
+			} else {
+				CIN_ShutdownSource( handle );
+				return FMV_EOF;
+			}
+		}
+		return c.status;
+	}
 	bool updated = false;
 	const df3::video::StepResult st = c.source->Step(
 		movieTimeUs,
@@ -393,6 +587,51 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	cin_cache &c = cinTable[handle];
 	Com_Memset( &c, 0, sizeof( c ) );
 	Q_strncpyz( c.fileName, name, sizeof( c.fileName ) );
+
+	// CIN-01: Prefer native real-time 3D engine space cutscene when cinematics/<name>.dfscript exists.
+	df3::cin::SpaceScene parsedSpace;
+	if ( CIN_TryLoadSpaceScene( arg, parsedSpace ) ) {
+		c.spaceScene = new df3::cin::SpaceScene( std::move( parsedSpace ) );
+		c.spaceSkyModel = c.spaceScene->skydome.empty() ? 0 : re.RegisterModel( c.spaceScene->skydome.c_str() );
+		c.spaceActorModels = new std::vector<qhandle_t>();
+		c.spaceActorModels->reserve( c.spaceScene->actors.size() );
+		for ( const auto &a : c.spaceScene->actors ) {
+			c.spaceActorModels->push_back( re.RegisterModel( a.model.c_str() ) );
+		}
+		c.spaceBeamShader = re.RegisterShader( "white" );
+		c.buf = reinterpret_cast<byte *>( 1 ); // Sentinel: frame is rendered live in 3D, not RGBA buffer.
+		c.drawX = cls.glconfig.vidWidth;
+		c.drawY = cls.glconfig.vidHeight;
+		c.dirty = qfalse;
+		c.status = FMV_PLAY;
+		CIN_SetExtents( handle, x, y, w, h );
+		CIN_SetLooping( handle, (qboolean)( ( systemBits & CIN_loop ) != 0 ) );
+		c.holdAtEnd = (qboolean)( ( systemBits & CIN_hold ) != 0 );
+		c.holdAtStart = (qboolean)( ( systemBits & CIN_holdFirst ) != 0 );
+		c.alterGameState = (qboolean)( ( systemBits & CIN_system ) != 0 );
+		c.playonwalls = c.alterGameState ? 1 : cl_inGameVideo->integer;
+		c.silent = (qboolean)( ( systemBits & CIN_silent ) != 0 );
+		c.shader = (qboolean)( ( systemBits & CIN_shader ) != 0 );
+		if ( c.alterGameState ) {
+			Con_Close();
+			if ( cls.uiStarted ) {
+				Cvar_Set( "cl_rmlMenu", "" );
+			}
+			cls.state = CA_CINEMATIC;
+		}
+		c.startTime = CIN_Now();
+		c.lastTime = c.startTime;
+		c.spaceTimeMs = 0;
+		Con_Close();
+		if ( !c.silent && !c.spaceScene->audio.empty() ) {
+			S_RawReset();
+			c.decoupledAudio = S_CinAudioStart( "", c.spaceScene->audio.c_str(), "" );
+		}
+		Com_Printf( "CIN-01: playing real-time 3D scene '%s' (%lld ms, %zu ship(s), audio=%d)\n",
+			c.spaceScene->id.c_str(), (long long)c.spaceScene->durationMs,
+			c.spaceScene->actors.size(), (int)c.decoupledAudio );
+		return handle;
+	}
 
 	fileHandle_t iFile = 0;
 	const long totalSize = FS_FOpenFileRead( c.fileName, &iFile, qtrue );
@@ -516,6 +755,11 @@ void CIN_DrawCinematic (int handle) {
 	byte	*buf;
 
 	if (handle < 0 || handle>= MAX_VIDEO_HANDLES || cinTable[handle].status == FMV_EOF) return;
+
+	if ( cinTable[handle].spaceScene ) {
+		CIN_DrawSpaceScene( cinTable[handle] );
+		return;
+	}
 
 	if (!cinTable[handle].buf) {
 		return;
@@ -787,6 +1031,12 @@ void CL_PlayInGameCinematic_f(void)
 
 // Externally-called only, and only if cls.state == CA_CINEMATIC (or CL_IsRunningInGameCinematic() == true now)
 //
+qboolean CL_IsRunningSpaceCinematic( void )
+{
+	return ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES && cinTable[CL_handle].spaceScene != nullptr )
+		? qtrue : qfalse;
+}
+
 void SCR_DrawCinematic (void)
 {
 	if (CL_InGameCinematicOnStandBy())

@@ -494,6 +494,12 @@ std::string TranspileIcarusToMorpheus(const std::string& scriptPath, const Icaru
 				EmitIndent(os, indent);
 				os << curTarget() << (val == "false" ? ".notsolid();\n" : ".solid();\n");
 			}
+			else if (key == "SET_VIDEO_PLAY" && !val.empty())
+			{
+				markStmt();
+				EmitIndent(os, indent);
+				os << "stuffcmd( \"cinematic " << EscapeStr(val) << "\\n\" );\n";
+			}
 			break;
 		}
 		default:
