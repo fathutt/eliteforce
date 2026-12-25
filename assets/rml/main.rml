@@ -1,18 +1,145 @@
+<!-- Retail EF2 Sovereign-class LCARS main menu (1-to-1 vector replica of menu_main.urc). -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 menu</title>
+	<title>Star Trek: Elite Force</title>
+	<style>
+		/* Top horizontal LCARS command bar matching menu_main.urc (y=55, 4..6 buttons across). */
+		div#top-nav
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			width: 100%;
+			margin-bottom: 16dp;
+		}
+
+		div#top-nav div.opt
+		{
+			flex: 1 1 auto;
+			margin-bottom: 0dp;
+			margin-right: 4dp;
+			padding: 7dp 6dp;
+			text-align: center;
+			font-size: 11dp;
+			letter-spacing: 1dp;
+			background-color: #7c9ac6;
+			border-left: 0dp;
+			border-right: 0dp;
+			border-top: 2dp #a8c4ec;
+			border-bottom: 2dp #486898;
+			border-radius: 6dp;
+			color: #101828;
+		}
+
+		div#top-nav div.opt:last-child
+		{
+			margin-right: 0dp;
+		}
+
+		div#top-nav div.opt:hover
+		{
+			background-color: #9ec0f2;
+			color: #08101c;
+		}
+
+		div#top-nav div.opt:focus
+		{
+			background-color: #e09830;
+			border-top-color: #ffe2a4;
+			border-bottom-color: #a86814;
+			color: #0b1220;
+		}
+
+		/* Center Starfleet LCARS emblem & tactical readout deck (pure vector). */
+		div#center-deck
+		{
+			box-sizing: border-box;
+			width: 100%;
+			height: 266dp;
+			padding: 20dp 24dp;
+			background-color: rgba(8, 16, 30, 215);
+			border: 1dp rgba(99, 134, 188, 140);
+			border-radius: 10dp;
+		}
+
+		div#emblem-tag
+		{
+			font-size: 10dp;
+			letter-spacing: 3dp;
+			color: #e09830;
+			margin-bottom: 8dp;
+		}
+
+		div#emblem-title
+		{
+			font-size: 30dp;
+			letter-spacing: 3dp;
+			color: #f4f8ff;
+			margin-bottom: 4dp;
+		}
+
+		div#emblem-sub
+		{
+			font-size: 12dp;
+			letter-spacing: 2dp;
+			color: #8eb6ec;
+			padding-bottom: 14dp;
+			margin-bottom: 16dp;
+			border-bottom: 2dp #5a84c4;
+		}
+
+		div.lcars-readout-row
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			margin-bottom: 8dp;
+		}
+
+		div.lcars-pill
+		{
+			box-sizing: border-box;
+			width: 152dp;
+			padding: 6dp 10dp;
+			background-color: rgba(20, 34, 58, 210);
+			border-left: 8dp #6386bc;
+			border-radius: 6dp;
+		}
+
+		div.lcars-pill.amber
+		{
+			border-left-color: #e09830;
+		}
+
+		div.lcars-pill.lavender
+		{
+			border-left-color: #9a82c8;
+		}
+
+		div.pill-k
+		{
+			font-size: 9dp;
+			letter-spacing: 1dp;
+			color: #8eb0dc;
+			margin-bottom: 2dp;
+		}
+
+		div.pill-v
+		{
+			font-size: 12dp;
+			color: #f4e8d0;
+		}
+	</style>
 </head>
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
-			<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
-			<div id="error"></div>
+	<div id="frame">
+		<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
+		<div id="error"></div>
 
-			<!-- Driven by game.dfscript (UI-70, UI-50): new_game starts
-			     default_map directly (saber customization lives on the physical
-			     Academy hub workbench in JA, never in the front menu). -->
+		<div id="top-nav">
 			<div class="opt" id="new_game" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
 			<div class="opt" id="goto_episodes" data-l10n="ENGINE_UI_EPISODES">ENGINE_UI_EPISODES</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
@@ -20,6 +147,32 @@
 			<div class="opt" id="goto_games" data-l10n="ENGINE_UI_SWITCH_GAME">ENGINE_UI_SWITCH_GAME</div>
 			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
 		</div>
+
+		<div id="center-deck">
+			<div id="emblem-tag">STARFLEET HAZARD TEAM // LCARS 47634.44</div>
+			<div id="emblem-title">STAR TREK: ELITE FORCE</div>
+			<div id="emblem-sub">SEASON I: USS VOYAGER  &amp;  SEASON II: USS ENTERPRISE-E</div>
+
+			<div class="lcars-readout-row">
+				<div class="lcars-pill amber">
+					<div class="pill-k">TACTICAL STATUS</div>
+					<div class="pill-v">CONDITION GREEN</div>
+				</div>
+				<div class="lcars-pill">
+					<div class="pill-k">COMMAND MODULE</div>
+					<div class="pill-v">SP CAMPAIGN</div>
+				</div>
+				<div class="lcars-pill lavender">
+					<div class="pill-k">INTERFACE</div>
+					<div class="pill-v">LCARS VECTOR 6.3</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="lcars-footer">
+			<div class="lcars-footer-bar">LCARS INTERFACE READY // SELECT COMMAND FROM TOP CONSOLE</div>
+		</div>
+	</div>
 </div>
 </div>
 </body>

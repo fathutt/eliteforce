@@ -1,14 +1,30 @@
+<!-- Retail EF2 LCARS single-player in-game pause menu (menu_ingame_singleplayer.urc). -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>Elite Force Pause Menu</title>
+	<style>
+		div#ingame-col
+		{
+			width: 300dp;
+			margin: 10dp auto 0dp auto;
+		}
+
+		div#ingame-col div.opt
+		{
+			text-align: center;
+			padding: 7dp 14dp;
+			margin-bottom: 6dp;
+		}
+	</style>
 </head>
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
-			<div id="title" data-l10n="ENGINE_UI_PAUSED">ENGINE_UI_PAUSED</div>
+	<div id="frame">
+		<div id="title" data-l10n="ENGINE_UI_PAUSED">ENGINE_UI_PAUSED</div>
 
+		<div id="ingame-col">
 			<div class="opt" id="back" data-l10n="ENGINE_UI_RESUME">ENGINE_UI_RESUME</div>
 			<div class="opt" id="goto_turbolift" data-l10n="ENGINE_UI_TURBOLIFT">ENGINE_UI_TURBOLIFT</div>
 			<div class="opt" id="goto_datapad" data-l10n="ENGINE_UI_MISSION_OBJECTIVES">ENGINE_UI_MISSION_OBJECTIVES</div>
@@ -18,6 +34,11 @@
 			<div class="opt" id="disconnect" data-l10n="ENGINE_UI_QUIT_TO_MENU">ENGINE_UI_QUIT_TO_MENU</div>
 			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT_TO_DESKTOP">ENGINE_UI_QUIT_TO_DESKTOP</div>
 		</div>
+
+		<div class="lcars-footer">
+			<div class="lcars-footer-bar">SIMULATION PAUSED // PRESS ESC TO RESUME</div>
+		</div>
+	</div>
 </div>
 </div>
 </body>

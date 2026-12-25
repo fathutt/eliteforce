@@ -1204,21 +1204,40 @@ qboolean CL_RmlLoading( void )
 
 	const std::string &msg = cl_levelState.Get( df3StateSlot::Message, 0 );
 	const char *mapTitle = !msg.empty() ? msg.c_str() : "";
+	const char *rawMap = Cvar_VariableString( "mapname" );
 	if ( !mapTitle[0] ) {
 		const std::string &info = cl_levelState.Get( df3StateSlot::ServerInfo, 0 );
 		mapTitle = !info.empty() ? Info_ValueForKey( info.c_str(), "mapname" ) : "";
 	}
-	CL_RmlSetText( rml_loading, "load_map", mapTitle );
+	if ( !mapTitle[0] && rawMap && rawMap[0] ) {
+		mapTitle = rawMap;
+	}
+	const df3EpisodeDesc_t *ep = DF3_FindEpisodeForMap( Com_GameId(), rawMap && rawMap[0] ? rawMap : mapTitle );
+	std::string displayMap;
+	if ( ep ) {
+		displayMap = std::string( ep->cardLabel ) + "  //  " + ep->title;
+		CL_RmlSetText( rml_loading, "load_sub", ep->subtitle );
+	} else if ( mapTitle[0] ) {
+		displayMap = mapTitle;
+		CL_RmlSetText( rml_loading, "load_sub", "STARFLEET HAZARD TEAM DEPLOYMENT" );
+	} else {
+		displayMap = "INITIALIZING MISSION";
+		CL_RmlSetText( rml_loading, "load_sub", "LCARS TACTICAL BUFFER ACTIVE" );
+	}
+	CL_RmlSetText( rml_loading, "load_map", displayMap.c_str() );
 
 	int stage = Cvar_VariableIntegerValue( "cl_loadStage" );
 	if ( stage < 0 ) stage = 0;
 	if ( stage > 9 ) stage = 9;
-	const int pct = ( stage * 100 ) / 9;
+	const int pct = ( stage > 0 ) ? ( ( stage * 100 ) / 9 ) : 35;
 	if ( Rml::Element *fill = rml_loading->GetElementById( "load_fill" ) ) {
 		fill->SetProperty( "width", va( "%i%%", pct ) );
 	}
 
 	const char *status = Cvar_VariableString( "cl_loadText" );
+	if ( !status || !status[0] ) {
+		status = "SYNCHRONIZING LEVEL GEOMETRY, SHADERS & LCARS TELEMETRY...";
+	}
 	CL_RmlSetText( rml_loading, "load_status", status );
 
 	re.Set2DSpace( 1, 0.0f );

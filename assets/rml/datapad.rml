@@ -3,14 +3,6 @@
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>Mission Log</title>
 	<style>
-		div#frame
-		{
-			left: 36dp;
-			top: 26dp;
-			width: 568dp;
-			height: 428dp;
-		}
-
 		div#datapad_status
 		{
 			margin-bottom: 8dp;

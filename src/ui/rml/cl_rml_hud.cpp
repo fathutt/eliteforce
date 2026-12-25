@@ -496,6 +496,7 @@ void CL_RmlHud( void )
 	{
 		int i;
 
+		rml_hud->SetClass( "mode-none", hud.mode == HUDMODE_NONE );
 		for ( i = 0; i < HUDMODE_NUM_MODES; i++ ) {
 			const char *name = CL_RmlHudModeName( i );
 
@@ -566,8 +567,9 @@ void CL_RmlHud( void )
 		const df3EpisodeDesc_t *ep = DF3_FindEpisodeForMap( gameId, mapName );
 		const int nowMs = Sys_Milliseconds();
 		if ( ep ) {
+			const bool inGameplay = ( hud.mode != HUDMODE_NONE );
 			const std::string epKey = std::string( gameId ? gameId : "" ) + ":" + ep->code;
-			if ( epKey != s_lastEpisodeKey ) {
+			if ( epKey != s_lastEpisodeKey && inGameplay ) {
 				s_lastEpisodeKey = epKey;
 				s_epCardUntilMs = nowMs + 5000;
 				CL_RmlSetText( rml_hud, "hud-ep-code", ep->cardLabel );
@@ -582,7 +584,7 @@ void CL_RmlHud( void )
 					}
 				}
 			}
-			rml_hud->SetClass( "ep-card-active", nowMs < s_epCardUntilMs );
+			rml_hud->SetClass( "ep-card-active", inGameplay && nowMs < s_epCardUntilMs );
 		} else {
 			rml_hud->SetClass( "ep-card-active", false );
 		}

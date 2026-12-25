@@ -3,17 +3,9 @@
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>Elite Force Controls</title>
 	<style>
-		div#frame
-		{
-			left: 36dp;
-			top: 26dp;
-			width: 568dp;
-			height: 428dp;
-		}
-
 		div#binds
 		{
-			height: 306dp;
+			height: 298dp;
 			overflow-y: auto;
 			margin-bottom: 8dp;
 		}

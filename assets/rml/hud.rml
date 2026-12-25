@@ -1,9 +1,9 @@
-<!-- Star Trek: Elite Force II LCARS in-game HUD (UI-01).
-     1-to-1 retail layout from ui/healthhud.urc (bottom-left Health/Shields),
-     ui/weaphudfed.urc (bottom-right Weapon/Energy/Reserve), ui/bosshud.urc
-     (top-center Boss Health), and objective notification banner.
-     Anchored to viewport safe edges (3.5% inset) so 16:9 and 21:9 ultrawide
-     stay crisp with zero horizontal bitmap stretching. -->
+<!-- Star Trek: Elite Force II pure-vector LCARS HUD (UI-01).
+     1-to-1 vector replica of retail ui/healthhud.urc (bottom-left amber Health +
+     emerald Armor floating LCARS capsules), ui/weaphudfed.urc (bottom-right
+     mirrored steel-blue Ammo + cobalt Battery floating LCARS capsules + weapon
+     tag), ui/bosshud.urc (top-center boss bar), and objective notification.
+     Zero retail UI bitmaps; viewport-safe anchored for 16:9 and 32:9 ultrawide. -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
@@ -16,271 +16,502 @@
 			background-color: transparent;
 			font-family: franklin_medium;
 			font-size: 13dp;
-			color: #f0e4cc;
+			color: #f0e8d8;
 		}
 
-		/* Bottom-left LCARS Health & Shields panel (retail healthhud.urc). */
+		/* ===================================================================
+		 * Bottom-left retail EF2 Health (amber) + Armor (emerald) LCARS pods
+		 * Mirrors sysimg/hud/hud_health_bkg.dds (256x64) purely in vector CSS.
+		 * =================================================================== */
 		div#hud-left
 		{
 			position: absolute;
-			left: 3.5%;
-			bottom: 4%;
-			width: 196dp;
-			padding: 7dp 10dp 7dp 14dp;
-			background-color: rgba(6, 11, 20, 195);
-			border-left: 8dp #de942b;
-			border-bottom: 4dp #de942b;
-			border-top: 2dp rgba(222, 148, 43, 170);
-			border-right: 1dp rgba(222, 148, 43, 110);
-			border-bottom-left-radius: 14dp;
-			border-top-right-radius: 6dp;
+			left: 2.8%;
+			bottom: 3.2%;
+			width: 248dp;
 		}
 
-		/* Bottom-right LCARS Weapon, Primary Shots & Reserve Energy (weaphudfed.urc). */
-		div#hud-right
+		div.lcars-row
 		{
-			position: absolute;
-			right: 3.5%;
-			bottom: 4%;
-			width: 202dp;
-			padding: 7dp 14dp 7dp 10dp;
-			background-color: rgba(6, 11, 20, 195);
-			border-right: 8dp #5a84c8;
-			border-bottom: 4dp #5a84c8;
-			border-top: 2dp rgba(154, 130, 200, 190);
-			border-left: 1dp rgba(90, 132, 200, 110);
-			border-bottom-right-radius: 14dp;
-			border-top-left-radius: 6dp;
-		}
-
-		div.hud-header
-		{
-			font-size: 10dp;
-			letter-spacing: 1dp;
-			color: #f0b868;
-			margin-bottom: 5dp;
-		}
-
-		div#hud-right div.hud-header
-		{
-			color: #9ec0f2;
-			text-align: right;
-		}
-
-		div.meter-row
-		{
-			margin-bottom: 5dp;
-		}
-
-		div.meter-row:last-child
-		{
-			margin-bottom: 0dp;
-		}
-
-		div.meter-head
-		{
-			margin-bottom: 2dp;
-			font-size: 11dp;
-		}
-
-		span.label
-		{
-			color: #c8b89a;
-			font-size: 10dp;
-		}
-
-		div#hud-right span.label
-		{
-			color: #9cb2d4;
-		}
-
-		span.value
-		{
-			color: #fff6e0;
-			font-size: 13dp;
-			margin-left: 6dp;
-		}
-
-		div.meter-row.low span.value
-		{
-			color: #ff5644;
-		}
-
-		div.bar-track
-		{
+			display: flex;
+			flex-direction: row;
+			align-items: stretch;
 			width: 100%;
-			height: 7dp;
-			background-color: rgba(18, 28, 44, 220);
-			border: 1dp rgba(80, 102, 136, 130);
-			border-radius: 3dp;
 		}
 
-		div.bar-fill
+		div#row-health
+		{
+			height: 22dp;
+			margin-bottom: 3dp;
+		}
+
+		div#row-armor
+		{
+			height: 15dp;
+		}
+
+		/* Amber left elbow & H/A tags (healthhud.urc left cap). */
+		div.hl-elbow
+		{
+			width: 24dp;
+			height: 22dp;
+			background-color: #de942b;
+			border-top-left-radius: 11dp;
+			border-bottom-left-radius: 3dp;
+			margin-right: 2dp;
+		}
+
+		div.hl-tag-h
+		{
+			width: 11dp;
+			height: 15dp;
+			background-color: #de942b;
+			border-bottom-left-radius: 4dp;
+			margin-right: 2dp;
+			font-size: 9dp;
+			color: #161008;
+			text-align: center;
+			line-height: 15dp;
+		}
+
+		div.hl-tag-a
+		{
+			width: 11dp;
+			height: 15dp;
+			background-color: #00993c;
+			border-top-left-radius: 6dp;
+			margin-right: 2dp;
+			font-size: 9dp;
+			color: #04160a;
+			text-align: center;
+			line-height: 15dp;
+		}
+
+		div.hl-num-box
+		{
+			width: 48dp;
+			height: 22dp;
+			background-color: rgba(46, 38, 28, 220);
+			border-top: 1dp #de942b;
+			border-bottom: 1dp #de942b;
+			text-align: center;
+			line-height: 20dp;
+		}
+
+		div.ar-num-box
+		{
+			width: 48dp;
+			height: 15dp;
+			background-color: rgba(20, 44, 30, 220);
+			border-top: 1dp #00993c;
+			border-bottom: 1dp #00993c;
+			text-align: center;
+			line-height: 13dp;
+		}
+
+		span#hud-health
+		{
+			font-size: 14dp;
+			color: #f4aa38;
+		}
+
+		div#row-health.low span#hud-health
+		{
+			color: #ff4230;
+		}
+
+		span#hud-armor
+		{
+			font-size: 11dp;
+			color: #00d45a;
+		}
+
+		div.hl-div
+		{
+			width: 7dp;
+			height: 22dp;
+			background-color: #de942b;
+			margin-right: 3dp;
+		}
+
+		div.ar-div
+		{
+			width: 7dp;
+			height: 15dp;
+			background-color: #00993c;
+			margin-right: 3dp;
+		}
+
+		div.hl-track
+		{
+			width: 148dp;
+			height: 22dp;
+			background-color: rgba(138, 122, 102, 120);
+			border-top: 1dp rgba(222, 148, 43, 180);
+			border-bottom: 1dp rgba(222, 148, 43, 180);
+			margin-right: 3dp;
+		}
+
+		div.ar-track
+		{
+			width: 148dp;
+			height: 15dp;
+			background-color: rgba(88, 134, 106, 115);
+			border-top: 1dp rgba(0, 153, 60, 180);
+			border-bottom: 1dp rgba(0, 153, 60, 180);
+			margin-right: 3dp;
+		}
+
+		div#hud-health-fill
 		{
 			width: 100%;
 			height: 100%;
-			border-radius: 2dp;
+			background-color: #e89c28;
 		}
 
-		/* Exact retail EF2 healthhud.urc / weaphudfed.urc bar colors. */
-		div#hud-health-fill
+		div#row-health.low div#hud-health-fill
 		{
-			background-color: #de942b;
-		}
-
-		div#hud-health-fill.low
-		{
-			background-color: #e03c32;
+			background-color: #e03828;
 		}
 
 		div#hud-armor-fill
 		{
+			width: 0%;
+			height: 100%;
+			background-color: #00b44a;
+		}
+
+		div.hl-cap-r
+		{
+			width: 11dp;
+			height: 22dp;
+			background-color: #de942b;
+			border-top-right-radius: 10dp;
+			border-bottom-right-radius: 10dp;
+		}
+
+		div.ar-cap-r
+		{
+			width: 11dp;
+			height: 15dp;
 			background-color: #00993c;
+			border-top-right-radius: 7dp;
+			border-bottom-right-radius: 7dp;
+		}
+
+		/* ===================================================================
+		 * Bottom-right retail EF2 Weapon / Ammo (steel-blue) + Battery (cobalt)
+		 * Mirrors sysimg/hud/hud_ammo_bkg.dds + hud_battery_bkg.dds (256x64).
+		 * =================================================================== */
+		div#hud-right
+		{
+			position: absolute;
+			right: 2.8%;
+			bottom: 3.2%;
+			width: 256dp;
+		}
+
+		div#hud-weapon-bar
+		{
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			justify-content: flex-end;
+			margin-bottom: 3dp;
+			height: 15dp;
+		}
+
+		div#hud-weapon
+		{
+			padding: 1dp 10dp;
+			background-color: rgba(24, 42, 72, 200);
+			border-left: 6dp #6991c2;
+			border-right: 6dp #507ab4;
+			border-radius: 5dp;
+			font-size: 10dp;
+			letter-spacing: 1dp;
+			color: #bdd8fc;
+			text-align: right;
+		}
+
+		div#row-ammo
+		{
+			height: 22dp;
+			margin-bottom: 3dp;
+		}
+
+		div#row-reserve
+		{
+			height: 15dp;
+		}
+
+		div.am-cap-l
+		{
+			width: 11dp;
+			height: 22dp;
+			background-color: #7ca4dc;
+			border-top-left-radius: 10dp;
+			border-bottom-left-radius: 10dp;
+			margin-right: 3dp;
+		}
+
+		div.bt-cap-l
+		{
+			width: 11dp;
+			height: 15dp;
+			background-color: #4670e8;
+			border-top-left-radius: 7dp;
+			border-bottom-left-radius: 7dp;
+			margin-right: 3dp;
+		}
+
+		div.am-track
+		{
+			width: 138dp;
+			height: 22dp;
+			background-color: rgba(114, 134, 162, 115);
+			border-top: 1dp rgba(105, 145, 194, 190);
+			border-bottom: 1dp rgba(105, 145, 194, 190);
+			margin-right: 3dp;
+		}
+
+		div.bt-track
+		{
+			width: 138dp;
+			height: 15dp;
+			background-color: rgba(82, 102, 152, 115);
+			border-top: 1dp rgba(58, 100, 232, 190);
+			border-bottom: 1dp rgba(58, 100, 232, 190);
+			margin-right: 3dp;
 		}
 
 		div#hud-ammo-fill
 		{
-			background-color: #6991c2;
-		}
-
-		div#hud-ammo-fill.low
-		{
-			background-color: #e03c32;
+			width: 0%;
+			height: 100%;
+			background-color: #76a6e6;
 		}
 
 		div#hud-reserve-fill
 		{
-			background-color: #334df2;
+			width: 0%;
+			height: 100%;
+			background-color: #3864f4;
 		}
 
-		div#hud-reserve-fill.low
+		div.am-div
 		{
-			background-color: #d85a44;
+			width: 7dp;
+			height: 22dp;
+			background-color: #5a84c2;
 		}
 
-		div.alt-line
+		div.bt-div
 		{
-			margin-top: 3dp;
-			text-align: right;
-			font-size: 10dp;
-			color: #9a82c8;
+			width: 7dp;
+			height: 15dp;
+			background-color: #3864f4;
+		}
+
+		div.am-num-box
+		{
+			width: 66dp;
+			height: 22dp;
+			background-color: rgba(26, 36, 52, 225);
+			border-top: 1dp #5a84c2;
+			border-bottom: 1dp #5a84c2;
+			margin-right: 2dp;
+			text-align: center;
+			line-height: 20dp;
+		}
+
+		div.bt-num-box
+		{
+			width: 66dp;
+			height: 15dp;
+			background-color: rgba(18, 28, 52, 225);
+			border-top: 1dp #3864f4;
+			border-bottom: 1dp #3864f4;
+			margin-right: 2dp;
+			text-align: center;
+			line-height: 13dp;
+		}
+
+		span#hud-ammo
+		{
+			font-size: 13dp;
+			color: #96c4ff;
+		}
+
+		span.am-sep
+		{
+			font-size: 11dp;
+			color: #5e84b8;
+			margin: 0dp 2dp;
 		}
 
 		span#hud-alt-ammo
 		{
-			color: #e6dcff;
-			margin-left: 4dp;
+			font-size: 10dp;
+			color: #7ea8de;
 		}
 
-		/* Modes visibility (hidden when mode is NONE during cinematics/dead). */
-		div#hud-left,
-		div#hud-right,
-		div#mode-foot,
-		div#mode-emplaced,
-		div#mode-atst,
-		div#mode-turret,
-		div#mode-vehicle
+		span#hud-reserve
+		{
+			font-size: 11dp;
+			color: #7ea8ff;
+		}
+
+		div.am-elbow
+		{
+			width: 24dp;
+			height: 22dp;
+			background-color: #507ab4;
+			border-top-right-radius: 11dp;
+			border-bottom-right-radius: 3dp;
+		}
+
+		div.bt-tag-a
+		{
+			width: 11dp;
+			height: 15dp;
+			background-color: #507ab4;
+			margin-right: 2dp;
+			font-size: 9dp;
+			color: #0b1628;
+			text-align: center;
+			line-height: 15dp;
+		}
+
+		div.bt-tag-b
+		{
+			width: 11dp;
+			height: 15dp;
+			background-color: #3864f4;
+			border-top-right-radius: 6dp;
+			border-bottom-right-radius: 4dp;
+			font-size: 9dp;
+			color: #081028;
+			text-align: center;
+			line-height: 15dp;
+		}
+
+		/* Mode visibility driven by cl_rml_hud.cpp. */
+		div#mode-foot, div#mode-emplaced, div#mode-atst, div#mode-turret, div#mode-vehicle
 		{
 			display: none;
 		}
 
-		body.mode-foot div#hud-left,
-		body.mode-foot div#hud-right,
-		body.mode-emplaced div#hud-left,
-		body.mode-atst div#hud-left,
-		body.mode-turret div#hud-left,
-		body.mode-vehicle div#hud-left,
-		body.mode-vehicle div#hud-right { display: block; }
-
-		body.mode-foot div#mode-foot { display: block; }
+		body.mode-foot     div#mode-foot     { display: block; }
 		body.mode-emplaced div#mode-emplaced { display: block; }
-		body.mode-atst div#mode-atst { display: block; }
-		body.mode-turret div#mode-turret { display: block; }
-		body.mode-vehicle div#mode-foot { display: block; }
-		body.mode-vehicle div#mode-vehicle { display: block; }
+		body.mode-atst     div#mode-atst     { display: block; }
+		body.mode-turret   div#mode-turret   { display: block; }
+		body.mode-vehicle  div#mode-vehicle  { display: block; }
 
-		/* Subtle Starfleet center crosshair (only in active foot/turret gameplay). */
+		body.mode-none div#hud-left,
+		body.mode-none div#hud-right,
+		body.mode-none div#hud-crosshair,
+		body.mode-none div#hud-use
+		{
+			display: none;
+		}
+
+		div.alt-mode-box
+		{
+			padding: 6dp 12dp;
+			background-color: rgba(12, 22, 38, 215);
+			border-left: 8dp #de942b;
+			border-radius: 8dp;
+			font-size: 12dp;
+		}
+
+		/* Crisp tactical reticle (center). */
 		div#hud-crosshair
+		{
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 22dp;
+			height: 22dp;
+			margin-left: -11dp;
+			margin-top: -11dp;
+		}
+
+		div#hud-crosshair div.xh-l,
+		div#hud-crosshair div.xh-r
+		{
+			position: absolute;
+			top: 10dp;
+			width: 6dp;
+			height: 2dp;
+			background-color: rgba(242, 180, 80, 225);
+		}
+		div#hud-crosshair div.xh-l { left: 1dp; }
+		div#hud-crosshair div.xh-r { right: 1dp; }
+
+		div#hud-crosshair div.xh-t,
+		div#hud-crosshair div.xh-b
+		{
+			position: absolute;
+			left: 10dp;
+			width: 2dp;
+			height: 6dp;
+			background-color: rgba(242, 180, 80, 225);
+		}
+		div#hud-crosshair div.xh-t { top: 1dp; }
+		div#hud-crosshair div.xh-b { bottom: 1dp; }
+
+		/* Contextual interact prompt (above center-bottom). */
+		div#hud-use
 		{
 			display: none;
 			position: absolute;
 			left: 50%;
-			top: 50%;
-			width: 14dp;
-			height: 14dp;
-			margin-left: -7dp;
-			margin-top: -7dp;
+			bottom: 22%;
+			width: 176dp;
+			margin-left: -88dp;
+			text-align: center;
+			padding: 4dp 12dp;
+			background-color: rgba(10, 20, 36, 215);
+			border-left: 8dp #e09830;
+			border-right: 8dp #6386bc;
+			border-radius: 7dp;
+			font-size: 11dp;
+			letter-spacing: 1dp;
+			color: #ffdf9a;
 		}
 
-		body.mode-foot div#hud-crosshair,
-		body.mode-turret div#hud-crosshair
+		body.use-hint div#hud-use
 		{
 			display: block;
 		}
 
-		div.xh-l
-		{
-			position: absolute;
-			left: 0dp;
-			top: 6dp;
-			width: 4dp;
-			height: 2dp;
-			background-color: rgba(242, 180, 80, 210);
-		}
-
-		div.xh-r
-		{
-			position: absolute;
-			right: 0dp;
-			top: 6dp;
-			width: 4dp;
-			height: 2dp;
-			background-color: rgba(242, 180, 80, 210);
-		}
-
-		div.xh-t
-		{
-			position: absolute;
-			left: 6dp;
-			top: 0dp;
-			width: 2dp;
-			height: 4dp;
-			background-color: rgba(242, 180, 80, 210);
-		}
-
-		div.xh-b
-		{
-			position: absolute;
-			left: 6dp;
-			bottom: 0dp;
-			width: 2dp;
-			height: 4dp;
-			background-color: rgba(242, 180, 80, 210);
-		}
-
-		/* Top-left LCARS Mission Objective notification toast. */
+		/* Top-left LCARS Objective toast. */
 		div#hud-obj
 		{
 			display: none;
 			position: absolute;
-			left: 3.5%;
-			top: 4%;
-			max-width: 340dp;
+			left: 2.8%;
+			top: 3.2%;
+			width: 244dp;
 			padding: 6dp 12dp 6dp 12dp;
-			background-color: rgba(6, 11, 20, 205);
-			border-left: 7dp #9a82c8;
+			background-color: rgba(8, 15, 28, 215);
+			border-left: 10dp #9a82c8;
 			border-top: 2dp #e09830;
-			border-bottom: 1dp rgba(90, 132, 200, 150);
+			border-bottom: 1dp rgba(99, 134, 188, 160);
 			border-top-left-radius: 10dp;
 			border-bottom-right-radius: 8dp;
 		}
 
-		body.obj-active div#hud-obj { display: block; }
+		body.obj-active div#hud-obj
+		{
+			display: block;
+		}
 
 		div#hud-obj-title
 		{
-			font-size: 10dp;
-			letter-spacing: 1dp;
+			font-size: 9dp;
+			letter-spacing: 2dp;
 			color: #f2b450;
 			margin-bottom: 2dp;
 		}
@@ -288,72 +519,44 @@
 		div#hud-obj-text
 		{
 			font-size: 12dp;
-			color: #f4ecda;
+			color: #eef4ff;
 		}
 
-		/* Useable interact prompt (LCARS amber pill). */
-		div#hud-use
-		{
-			display: none;
-			position: absolute;
-			left: 50%;
-			bottom: 66dp;
-			width: 112dp;
-			margin-left: -56dp;
-			padding: 4dp 10dp;
-			text-align: center;
-			font-size: 12dp;
-			color: #fff6e0;
-			background-color: rgba(8, 14, 24, 210);
-			border-left: 5dp #e09830;
-			border-right: 5dp #e09830;
-			border-radius: 8dp;
-		}
-
-		body.use-hint div#hud-use { display: block; }
-
-		/* Top-center LCARS Boss Health Bar (retail bosshud.urc). */
+		/* Top-center Boss health capsule (bosshud.urc). */
 		div#hud-boss
 		{
 			display: none;
 			position: absolute;
 			left: 50%;
-			top: 4%;
-			width: 340dp;
-			margin-left: -170dp;
-			padding: 6dp 12dp;
-			background-color: rgba(8, 12, 20, 205);
-			border-left: 7dp #d84838;
-			border-right: 7dp #d84838;
-			border-top: 2dp rgba(224, 152, 48, 180);
-			border-radius: 10dp;
+			top: 3.2%;
+			width: 270dp;
+			margin-left: -135dp;
+			padding: 5dp 12dp;
+			background-color: rgba(18, 8, 12, 220);
+			border-left: 10dp #d84838;
+			border-right: 10dp #d84838;
+			border-radius: 9dp;
 		}
 
-		body.boss-active div#hud-boss { display: block; }
+		body.boss-active div#hud-boss
+		{
+			display: block;
+		}
 
 		div#hud-boss-header
 		{
+			font-size: 10dp;
+			letter-spacing: 1dp;
+			color: #ff9c88;
 			margin-bottom: 4dp;
-			font-size: 12dp;
-		}
-
-		span#hud-boss-name
-		{
-			color: #f4e6cc;
+			text-align: center;
 		}
 
 		span#hud-boss-invuln
 		{
 			display: none;
 			margin-left: 8dp;
-			color: #7cc6ff;
-			font-size: 11dp;
-		}
-
-		div#hud-boss.invulnerable
-		{
-			border-left-color: #6ab0e8;
-			border-right-color: #6ab0e8;
+			color: #78c0ff;
 		}
 
 		div#hud-boss.invulnerable span#hud-boss-invuln
@@ -364,17 +567,17 @@
 		div#hud-boss-track
 		{
 			width: 100%;
-			height: 7dp;
-			background-color: rgba(44, 18, 18, 220);
-			border-radius: 3dp;
+			height: 8dp;
+			background-color: rgba(54, 18, 22, 220);
+			border-radius: 4dp;
 		}
 
 		div#hud-boss-fill
 		{
 			width: 100%;
 			height: 100%;
-			background-color: #d84838;
-			border-radius: 2dp;
+			background-color: #e04434;
+			border-radius: 3dp;
 		}
 
 		div#hud-boss.invulnerable div#hud-boss-fill
@@ -382,19 +585,23 @@
 			background-color: #6ab0e8;
 		}
 
-		/* Serialized Star Trek episode title card shown on episode/hub entry (UI-02). */
+		/* Serialized Star Trek episode title card (shown only in gameplay, never over cutscenes). */
 		div#hud-ep-card
 		{
 			display: none;
 			position: absolute;
-			left: 20%;
-			right: 20%;
-			top: 14%;
+			left: 50%;
+			width: 280dp;
+			margin-left: -140dp;
+			top: 15%;
 			text-align: center;
-			padding: 10dp 18dp;
-			background-color: rgba(6, 11, 20, 170);
-			border-top: 2dp #de942b;
-			border-bottom: 1dp rgba(90, 132, 200, 160);
+			padding: 7dp 16dp;
+			background-color: rgba(6, 12, 24, 195);
+			border-left: 10dp #6386bc;
+			border-right: 10dp #e09830;
+			border-top: 2dp #6f92c8;
+			border-bottom: 2dp #6f92c8;
+			border-radius: 10dp;
 		}
 
 		body.ep-card-active div#hud-ep-card
@@ -407,20 +614,20 @@
 			font-size: 10dp;
 			letter-spacing: 2dp;
 			color: #f2b450;
-			margin-bottom: 4dp;
+			margin-bottom: 3dp;
 		}
 
 		div#hud-ep-title
 		{
-			font-size: 20dp;
+			font-size: 18dp;
 			letter-spacing: 2dp;
-			color: #fff6e0;
-			margin-bottom: 3dp;
+			color: #ffffff;
+			margin-bottom: 2dp;
 		}
 
 		div#hud-ep-sub
 		{
-			font-size: 11dp;
+			font-size: 10dp;
 			letter-spacing: 1dp;
 			color: #9ec0f2;
 		}
@@ -460,61 +667,61 @@
 
 	<div id="hud-left">
 		<div id="mode-foot">
-			<div class="hud-header">HAZARD TEAM // VITALS</div>
-			<div class="meter-row" id="row-health">
-				<div class="meter-head">
-					<span class="label" data-l10n="ENGINE_HUD_HEALTH">ENGINE_HUD_HEALTH</span>
-					<span class="value" id="hud-health">100</span>
-				</div>
-				<div class="bar-track"><div class="bar-fill" id="hud-health-fill"></div></div>
+			<div class="lcars-row" id="row-health">
+				<div class="hl-elbow"></div>
+				<div class="hl-num-box"><span id="hud-health">100</span></div>
+				<div class="hl-div"></div>
+				<div class="hl-track"><div id="hud-health-fill"></div></div>
+				<div class="hl-cap-r"></div>
 			</div>
-			<div class="meter-row" id="row-armor">
-				<div class="meter-head">
-					<span class="label" data-l10n="ENGINE_HUD_ARMOR">ENGINE_HUD_ARMOR</span>
-					<span class="value" id="hud-armor">0</span>
-				</div>
-				<div class="bar-track"><div class="bar-fill" id="hud-armor-fill"></div></div>
+			<div class="lcars-row" id="row-armor">
+				<div class="hl-tag-h">H</div>
+				<div class="hl-tag-a">A</div>
+				<div class="ar-num-box"><span id="hud-armor">0</span></div>
+				<div class="ar-div"></div>
+				<div class="ar-track"><div id="hud-armor-fill"></div></div>
+				<div class="ar-cap-r"></div>
 			</div>
 		</div>
 
-		<div id="mode-emplaced">
-			<div class="meter-row"><span class="label" data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span class="value" id="hud-emplaced">0</span><span class="label">%</span></div>
+		<div id="mode-emplaced" class="alt-mode-box">
+			<span data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span id="hud-emplaced">0</span><span>%</span>
 		</div>
 
-		<div id="mode-atst">
-			<div class="meter-row"><span class="label" data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span class="value" id="hud-atst">0</span><span class="label">%</span></div>
+		<div id="mode-atst" class="alt-mode-box">
+			<span data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span id="hud-atst">0</span><span>%</span>
 		</div>
 
-		<div id="mode-turret">
-			<div class="meter-row"><span class="label" data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span class="value" id="hud-turret">0</span><span class="label">%</span></div>
+		<div id="mode-turret" class="alt-mode-box">
+			<span data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span id="hud-turret">0</span><span>%</span>
 		</div>
 	</div>
 
 	<div id="hud-right">
-		<div class="hud-header" id="hud-weapon">STARFLEET ISSUE</div>
-		<div class="meter-row" id="row-ammo">
-			<div class="meter-head">
-				<span class="label" data-l10n="ENGINE_HUD_AMMO">ENGINE_HUD_AMMO</span>
-				<span class="value" id="hud-ammo">--</span>
-			</div>
-			<div class="bar-track"><div class="bar-fill" id="hud-ammo-fill"></div></div>
+		<div id="hud-weapon-bar">
+			<div id="hud-weapon">STARFLEET ISSUE</div>
 		</div>
-		<div class="meter-row" id="row-reserve">
-			<div class="meter-head">
-				<span class="label" data-l10n="ENGINE_HUD_RESERVE">ENGINE_HUD_RESERVE</span>
-				<span class="value" id="hud-reserve">--</span>
-			</div>
-			<div class="bar-track"><div class="bar-fill" id="hud-reserve-fill"></div></div>
+		<div class="lcars-row" id="row-ammo">
+			<div class="am-cap-l"></div>
+			<div class="am-track"><div id="hud-ammo-fill"></div></div>
+			<div class="am-div"></div>
+			<div class="am-num-box"><span id="hud-ammo">--</span><span class="am-sep">/</span><span id="hud-alt-ammo">--</span></div>
+			<div class="am-elbow"></div>
 		</div>
-		<div class="alt-line">
-			<span data-l10n="ENGINE_HUD_ALT">ENGINE_HUD_ALT</span><span id="hud-alt-ammo">--</span>
+		<div class="lcars-row" id="row-reserve">
+			<div class="bt-cap-l"></div>
+			<div class="bt-track"><div id="hud-reserve-fill"></div></div>
+			<div class="bt-div"></div>
+			<div class="bt-num-box"><span id="hud-reserve">--</span></div>
+			<div class="bt-tag-a">A</div>
+			<div class="bt-tag-b">B</div>
 		</div>
 
-		<div id="mode-vehicle">
-			<div class="meter-row"><span class="value" id="hud-vehicle">0</span><span class="label">% <span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span></span></div>
-			<div class="meter-row"><span class="value" id="hud-speed">0</span><span class="label">% <span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span></span></div>
-			<div class="meter-row"><span class="value" id="hud-turbo">0</span><span class="label">% <span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span></span></div>
-			<div class="meter-row"><span class="value" id="hud-vguns">--</span> <span class="label" data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span></div>
+		<div id="mode-vehicle" class="alt-mode-box">
+			<span id="hud-vehicle">0</span><span>% </span><span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span>
+			<span> | </span><span id="hud-speed">0</span><span>% </span><span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span>
+			<span> | </span><span id="hud-turbo">0</span><span>% </span><span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span>
+			<span> | </span><span id="hud-vguns">--</span><span> </span><span data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span>
 		</div>
 	</div>
 

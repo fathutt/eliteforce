@@ -1,12 +1,42 @@
-<!-- Campaign picker screen (UI-20 / UI-01). -->
+<!-- Star Trek: Elite Force Season Selector (pure-vector Sovereign LCARS). -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>Star Trek: Elite Force</title>
 	<style>
+		div#season-intro
+		{
+			padding: 10dp 14dp;
+			margin-bottom: 14dp;
+			background-color: rgba(12, 22, 40, 215);
+			border-left: 8dp #e09830;
+			border-radius: 6dp;
+		}
+
+		div#season-tag
+		{
+			font-size: 10dp;
+			letter-spacing: 2dp;
+			color: #f0b048;
+			margin-bottom: 3dp;
+		}
+
+		div#season-desc
+		{
+			font-size: 12dp;
+			color: #a8c4ec;
+		}
+
 		div#games
 		{
-			margin-bottom: 12dp;
+			margin-bottom: 14dp;
+		}
+
+		div#games div.opt
+		{
+			padding: 12dp 16dp;
+			margin-bottom: 8dp;
+			font-size: 14dp;
 		}
 
 		div#nogames
@@ -19,18 +49,46 @@
 		{
 			border-left-color: #f2b450;
 		}
+
+		div#bottom-actions
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			margin-top: 8dp;
+		}
+
+		div#bottom-actions div.opt
+		{
+			width: 248dp;
+			text-align: center;
+			margin-bottom: 0dp;
+		}
 	</style>
 </head>
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
-			<div id="title" data-l10n="ENGINE_UI_SELECT_GAME">ENGINE_UI_SELECT_GAME</div>
-			<div id="error"></div>
-			<div id="games"></div>
+	<div id="frame">
+		<div id="title" data-l10n="ENGINE_UI_SELECT_GAME">ENGINE_UI_SELECT_GAME</div>
+		<div id="error"></div>
+
+		<div id="season-intro">
+			<div id="season-tag">STARFLEET HAZARD TEAM ARCHIVE // LCARS 47634.44</div>
+			<div id="season-desc">SELECT ACTIVE CAMPAIGN SEASON TO INITIALIZE DEPLOYMENT</div>
+		</div>
+
+		<div id="games"></div>
+
+		<div id="bottom-actions">
 			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
 		</div>
+
+		<div class="lcars-footer">
+			<div class="lcars-footer-bar">SEASON I: USS VOYAGER  //  SEASON II: USS ENTERPRISE-E</div>
+		</div>
+	</div>
 </div>
 </div>
 </body>
