@@ -115,6 +115,9 @@ struct PlayerSnapshot
 	int bossHealth = 0;
 	std::string bossName;
 	std::string weaponName;
+	std::string soundtrack;
+	int musicMood = 0;
+	int fallbackMusicMood = 0;
 };
 
 struct ObjectiveSnapshot
@@ -171,6 +174,9 @@ public:
 	bool WriteLevelSave(const std::string& saveName, std::string& err);
 	bool ReadLevelSave(const std::string& saveName, std::string& err);
 
+	// Unload current map via fgame Cleanup (keeps fgame initialized for fast return to menu).
+	void UnloadMap();
+
 	// Shutdown fgame cleanly.
 	void Shutdown();
 
@@ -182,6 +188,7 @@ public:
 	void GetObjectives(std::vector<ObjectiveSnapshot>& out) const;
 	void DrainSoundEvents(std::vector<SoundEvent>& out);
 	void DrainServerCommands(std::vector<std::string>& out);
+	void DrainConsoleCommands(std::vector<std::string>& out);
 	const std::vector<std::string>& LogLines() const;
 	const WorldCollision& World() const;
 	const dfo_model::ModelRegistry& Models() const;

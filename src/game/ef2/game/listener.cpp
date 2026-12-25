@@ -3029,38 +3029,9 @@ void L_ShutdownEvents( void )
 	// deletes all the documentation
 	Event::ShutdownDocumentation();
 	
-	if ( Event::commandList )
-	{
-		for ( i=Event::commandList->NumObjects(); i>0; i-- )
-		{
-			str *s;
-			
-			s = Event::commandList->ObjectAt( i );
-			assert( s );
-			if ( s )
-				delete s;
-		}
-		delete Event::commandList;
-		Event::commandList = NULL;
-	}
-	
-	if ( Event::eventDefList )
-	{
-		delete Event::eventDefList;
-		Event::eventDefList = NULL;
-	}
-	
-	if ( Event::flagList )
-	{
-		delete Event::flagList;
-		Event::flagList = NULL;
-	}
-	
-	if ( Event::sortedList )
-	{
-		delete Event::sortedList;
-		Event::sortedList = NULL;
-	}
+	// Keep Event::commandList, eventDefList, flagList, and sortedList alive across
+	// G_ShutdownGame -> G_InitGame because C++ static Event constructors only
+	// run once when libef2_fgame is loaded.
 	
 	// say it is now shutdown
 	Event::EventSystemStarted = false;

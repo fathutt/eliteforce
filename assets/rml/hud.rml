@@ -172,7 +172,9 @@
 			margin-left: 4dp;
 		}
 
-		/* Modes visibility (foot active by default, hidden during cinematics). */
+		/* Modes visibility (hidden when mode is NONE during cinematics/dead). */
+		div#hud-left,
+		div#hud-right,
 		div#mode-foot,
 		div#mode-emplaced,
 		div#mode-atst,
@@ -181,6 +183,14 @@
 		{
 			display: none;
 		}
+
+		body.mode-foot div#hud-left,
+		body.mode-foot div#hud-right,
+		body.mode-emplaced div#hud-left,
+		body.mode-atst div#hud-left,
+		body.mode-turret div#hud-left,
+		body.mode-vehicle div#hud-left,
+		body.mode-vehicle div#hud-right { display: block; }
 
 		body.mode-foot div#mode-foot { display: block; }
 		body.mode-emplaced div#mode-emplaced { display: block; }

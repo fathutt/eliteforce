@@ -2143,6 +2143,13 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 	std::string navErr;
 	const bool hasNavFile = impl_->ReadFileBytes("level/" + mapName + ".dfnav", dfnavBytes, navErr);
 
+	if (impl_->mapLoaded && impl_->ge && impl_->ge->Cleanup)
+	{
+		gHost = impl_;
+		impl_->ge->Cleanup(qfalse);
+		impl_->mapLoaded = false;
+	}
+
 	if (!impl_->world.Load(dfwBytes, hasNavFile ? &dfnavBytes : nullptr, err))
 		return false;
 
@@ -2152,8 +2159,13 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 	impl_->clientConnected = false;
 	impl_->models.Clear();
 	impl_->exprCache.clear();
+	impl_->aliasMirrorNodes.clear();
+	impl_->aliasMirrorActors.clear();
 	impl_->objectives.clear();
 	impl_->missionInfos.clear();
+	impl_->soundQueue.clear();
+	impl_->serverCmdQueue.clear();
+	impl_->pendingConsoleCmds.clear();
 	for (auto& m : impl_->csIndexMaps) m.clear();
 	for (auto& s : impl_->configstrings) s.clear();
 	impl_->SetCvar("mapname", mapName.c_str());
@@ -2270,7 +2282,15 @@ bool Ef2Server::ConsoleCommand(const std::string& cmdLine)
 		if (k > 1) impl_->cmdArgsJoined += ' ';
 		impl_->cmdArgsJoined += impl_->cmdArgs[k];
 	}
-	return impl_->ge->ConsoleCommand() != qfalse;
+	if (impl_->ge->ConsoleCommand() != qfalse)
+		return true;
+	// Forward player-scoped commands (skipcinematic, use, weapnext, give, god, noclip).
+	if (impl_->mapLoaded && impl_->ge->ClientCommand)
+	{
+		impl_->ge->ClientCommand(0);
+		return true;
+	}
+	return false;
 }
 
 bool Ef2Server::WriteLevelSave(const std::string& saveName, std::string& err)
@@ -2307,6 +2327,29 @@ bool Ef2Server::ReadLevelSave(const std::string& saveName, std::string& err)
 		return false;
 	}
 	return true;
+}
+
+void Ef2Server::UnloadMap()
+{
+	if (!impl_ || !impl_->mapLoaded)
+		return;
+	if (impl_->ge && impl_->ge->Cleanup)
+	{
+		gHost = impl_;
+		impl_->ge->Cleanup(qfalse);
+	}
+	impl_->mapLoaded = false;
+	impl_->clientConnected = false;
+	impl_->models.Clear();
+	impl_->exprCache.clear();
+	impl_->aliasMirrorNodes.clear();
+	impl_->aliasMirrorActors.clear();
+	impl_->objectives.clear();
+	impl_->missionInfos.clear();
+	impl_->soundQueue.clear();
+	impl_->serverCmdQueue.clear();
+	impl_->pendingConsoleCmds.clear();
+	impl_->mapName.clear();
 }
 
 void Ef2Server::Shutdown()
@@ -2486,6 +2529,11 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 		weapIdx = ps.activeItems[kItemWeaponRight];
 	if (weapIdx > 0 && (1200 + weapIdx) < (int)impl_->configstrings.size())
 		out.weaponName = impl_->configstrings[(size_t)(1200 + weapIdx)];
+	// CS_SOUNDTRACK == 8 (src/game/ef2/game/bg_public.h).
+	if (8 < (int)impl_->configstrings.size())
+		out.soundtrack = impl_->configstrings[8];
+	out.musicMood = ps.current_music_mood;
+	out.fallbackMusicMood = ps.fallback_music_mood;
 	return true;
 }
 
@@ -2536,6 +2584,17 @@ void Ef2Server::DrainServerCommands(std::vector<std::string>& out)
 	out.clear();
 	if (!impl_) return;
 	out.swap(impl_->serverCmdQueue);
+}
+
+void Ef2Server::DrainConsoleCommands(std::vector<std::string>& out)
+{
+	out.clear();
+	if (!impl_) return;
+	while (!impl_->pendingConsoleCmds.empty())
+	{
+		out.push_back(std::move(impl_->pendingConsoleCmds.front()));
+		impl_->pendingConsoleCmds.pop_front();
+	}
 }
 
 namespace

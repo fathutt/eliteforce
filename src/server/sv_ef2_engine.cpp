@@ -168,35 +168,45 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 
 	const std::string dataDir = ResolveEf2DataDir();
 	const std::string saveDir = ResolveEf2SaveDir();
-	const fs::path dfwPath = fs::path( dataDir ) / "level" / ( std::string( rawMap ) + ".dfw" );
+	// Support EF2 trigger_changelevel syntax: "mapname$spawnspot".
+	std::string mapClean = rawMap;
+	std::string spawnSpot;
+	if ( const size_t dollar = mapClean.find( '$' ); dollar != std::string::npos )
+	{
+		spawnSpot = mapClean.substr( dollar + 1 );
+		mapClean.resize( dollar );
+	}
+	const fs::path dfwPath = fs::path( dataDir ) / "level" / ( mapClean + ".dfw" );
 	std::error_code ec;
 	if ( !fs::is_regular_file( dfwPath, ec ) )
 	{
-		Com_Printf( "Can't find map level/%s.dfw in %s\n", rawMap, dataDir.c_str() );
+		Com_Printf( "Can't find map level/%s.dfw in %s\n", mapClean.c_str(), dataDir.c_str() );
 		return false;
 	}
 
 	Cvar_SetValue( "cl_paused", 0 );
 	Cvar_Set( "timescale", "1" );
 	Cvar_Set( "devMode", enableCheats ? "1" : "0" );
+	if ( !spawnSpot.empty() )
+		Cvar_Set( "spawntarget", spawnSpot.c_str() );
 
 	if ( re.RegisterMedia_LevelLoadBegin )
-		re.RegisterMedia_LevelLoadBegin( rawMap, eForceReload_NOTHING, qtrue );
+		re.RegisterMedia_LevelLoadBegin( mapClean.c_str(), eForceReload_NOTHING, qtrue );
 
-	// Shut down any active EF2 level before clearing client/hunk state.
+	// Clean up client/hunk state before loading next EF2 level (reuse initialized
+	// fgame across map transitions via ge->Cleanup instead of Shutdown+Init).
 	ef2_sv::SetActiveServer( nullptr );
-	gEf2Server.Shutdown();
 	LocalLink_Clear();
 
 	Com_Printf( "------ EF2 Server Initialization ------\n" );
-	Com_Printf( "Map: %s (data: %s)\n", rawMap, dataDir.c_str() );
+	Com_Printf( "Map: %s (data: %s)\n", mapClean.c_str(), dataDir.c_str() );
 
 	CL_MapLoading();
 	Hunk_Clear();
 
 	if ( re.SVModelInit )
 		re.SVModelInit();
-	S_SetMusicLevelName( rawMap );
+	S_SetMusicLevelName( mapClean.c_str() );
 
 	gEf2Server.SetLogCallback( []( int level, const std::string &line ) {
 		if ( level <= 1 )
@@ -206,26 +216,32 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	} );
 
 	std::string err;
-	if ( !gEf2Server.Init( dataDir, saveDir, err ) )
+	if ( !gEf2Server.IsInitialized() )
 	{
-		Com_Printf( S_COLOR_RED "Ef2Server::Init failed: %s\n", err.c_str() );
-		Cvar_Set( "sv_running", "0" );
-		return false;
+		if ( !gEf2Server.Init( dataDir, saveDir, err ) )
+		{
+			Com_Printf( S_COLOR_RED "Ef2Server::Init failed: %s\n", err.c_str() );
+			Cvar_Set( "sv_running", "0" );
+			return false;
+		}
 	}
 	if ( enableCheats )
 		gEf2Server.SetCvar( "cheats", "1" );
+	if ( !spawnSpot.empty() )
+		gEf2Server.SetCvar( "spawntarget", spawnSpot );
 
-	if ( !gEf2Server.LoadMap( rawMap, err ) )
+	if ( !gEf2Server.LoadMap( mapClean, err ) )
 	{
-		Com_Printf( S_COLOR_RED "Ef2Server::LoadMap(%s) failed: %s\n", rawMap, err.c_str() );
+		Com_Printf( S_COLOR_RED "Ef2Server::LoadMap(%s) failed: %s\n", mapClean.c_str(), err.c_str() );
 		gEf2Server.Shutdown();
 		Cvar_Set( "sv_running", "0" );
 		return false;
 	}
 
 	ef2_sv::SetActiveServer( &gEf2Server );
+	const bool wasConnected = gClientConnected;
 	gSvInitialized = true;
-	gClientConnected = false;
+	gClientConnected = wasConnected;
 	gGamestateSent = false;
 	gServerCmdSeq = 0;
 	gLastClientCmdNum = 0;
@@ -240,17 +256,25 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	if ( gServerId == 0 )
 		gServerId = 1;
 	Cvar_Set( "sv_running", "1" );
-	Cvar_Set( "mapname", rawMap );
+	Cvar_Set( "mapname", mapClean.c_str() );
 	Cvar_Set( "sv_serverid", va( "%i", gServerId ) );
-	Cvar_Set( "nextmap", va( "map %s", rawMap ) );
+	Cvar_Set( "nextmap", va( "map %s", mapClean.c_str() ) );
 
 	// Settle 2 ticks so initial Morpheus script spawns complete before first render.
 	for ( int i = 0; i < 2; ++i )
 		gEf2Server.RunFrame( 50, 0, 0, 0, 0.0f, 0.0f, 0 );
 
+	// If the local client stayed in CA_CONNECTED across CL_MapLoading(), push the
+	// new map's gamestate and initial snapshot immediately so cgame reloads the world.
+	if ( gClientConnected )
+	{
+		SendGamestateToClient();
+		SendSnapshotToClient();
+	}
+
 	const auto st = gEf2Server.GetStats();
 	Com_Printf( "EF2 map '%s' live: activeEnts=%d models=%d\n",
-				rawMap, st.activeEntities, st.registeredModels );
+				mapClean.c_str(), st.activeEntities, st.registeredModels );
 	return true;
 }
 
@@ -293,19 +317,44 @@ void SV_Save_f()
 	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
 	std::string err;
 	if ( gEf2Server.WriteLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
-		Com_Printf( "Saved EF2 game to saves/%s.sav\n", slot );
+	{
+		const fs::path metaPath = fs::path( ResolveEf2SaveDir() ) / "saves" / ( std::string( slot ) + ".map" );
+		if ( FILE *mf = std::fopen( metaPath.string().c_str(), "wb" ) )
+		{
+			const std::string mn = gEf2Server.GetStats().mapName;
+			std::fwrite( mn.data(), 1, mn.size(), mf );
+			std::fclose( mf );
+		}
+		Com_Printf( "Saved EF2 game to saves/%s.sav (map=%s)\n", slot, gEf2Server.GetStats().mapName.c_str() );
+	}
 	else
 		Com_Printf( S_COLOR_RED "Save failed: %s\n", err.c_str() );
 }
 
 void SV_Load_f()
 {
+	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
+	const fs::path metaPath = fs::path( ResolveEf2SaveDir() ) / "saves" / ( std::string( slot ) + ".map" );
+	std::string savedMap;
+	if ( FILE *mf = std::fopen( metaPath.string().c_str(), "rb" ) )
+	{
+		char buf[128] = {};
+		const size_t n = std::fread( buf, 1, sizeof( buf ) - 1, mf );
+		std::fclose( mf );
+		savedMap.assign( buf, n );
+		while ( !savedMap.empty() && ( savedMap.back() == '\r' || savedMap.back() == '\n' ) )
+			savedMap.pop_back();
+	}
+	if ( !savedMap.empty() && ( !gEf2Server.IsMapLoaded() || gEf2Server.GetStats().mapName != savedMap ) )
+	{
+		if ( !SpawnEf2Map( savedMap.c_str(), false ) )
+			return;
+	}
 	if ( !gEf2Server.IsMapLoaded() )
 	{
 		Com_Printf( "Cannot load: load a map first or use map <name>.\n" );
 		return;
 	}
-	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
 	std::string err;
 	if ( gEf2Server.ReadLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
 		Com_Printf( "Loaded EF2 game from saves/%s.sav\n", slot );
@@ -334,6 +383,8 @@ void SV_Init( void )
 
 	Cmd_AddCommand( "map", SV_Map_f );
 	Cmd_AddCommand( "spmap", SV_Map_f );
+	Cmd_AddCommand( "gamemap", SV_Map_f );
+	Cmd_AddCommand( "changelevel", SV_Map_f );
 	Cmd_AddCommand( "devmap", SV_DevMap_f );
 	Cmd_AddCommand( "spdevmap", SV_DevMap_f );
 	Cmd_AddCommand( "maptransition", SV_Map_f );
@@ -363,7 +414,7 @@ void SV_Shutdown( const char *finalmsg )
 	}
 
 	ef2_sv::SetActiveServer( nullptr );
-	gEf2Server.Shutdown();
+	gEf2Server.UnloadMap();
 	gSvInitialized = false;
 	gClientConnected = false;
 	gGamestateSent = false;
@@ -460,19 +511,33 @@ void SV_Frame( int64_t usec )
 		stepped = true;
 	}
 
-	if ( stepped && gClientConnected )
+	if ( stepped )
 	{
-		std::vector<std::string> cmds;
-		gEf2Server.DrainServerCommands( cmds );
-		for ( const auto &c : cmds )
+		std::vector<std::string> pendingConsole;
+		gEf2Server.DrainConsoleCommands( pendingConsole );
+		for ( const auto &c : pendingConsole )
 		{
-			df3SvToClMsg_t smsg;
-			smsg.kind = df3SvToClKind::ServerCommand;
-			smsg.serverCommand.seq = ++gServerCmdSeq;
-			smsg.serverCommand.text = c;
-			LocalLink_SendToClient( std::move( smsg ) );
+			if ( !c.empty() )
+			{
+				Cbuf_AddText( c.c_str() );
+				if ( c.back() != '\n' )
+					Cbuf_AddText( "\n" );
+			}
 		}
-		SendSnapshotToClient();
+		if ( gClientConnected )
+		{
+			std::vector<std::string> cmds;
+			gEf2Server.DrainServerCommands( cmds );
+			for ( const auto &c : cmds )
+			{
+				df3SvToClMsg_t smsg;
+				smsg.kind = df3SvToClKind::ServerCommand;
+				smsg.serverCommand.seq = ++gServerCmdSeq;
+				smsg.serverCommand.text = c;
+				LocalLink_SendToClient( std::move( smsg ) );
+			}
+			SendSnapshotToClient();
+		}
 	}
 }
 

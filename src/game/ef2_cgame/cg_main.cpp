@@ -26,6 +26,7 @@ later version".
 #include "engine/api/loadout.h"
 #include "render/common/tr_types.h"
 #include "client/vmachine.h"
+#include "src/asset/dfls.h"
 #include "src/asset/dfo_anim.h"
 #include "src/asset/dfo_model_def.h"
 #include "src/server/ef2_server.h"
@@ -94,6 +95,187 @@ std::string gLastObjHint;
 int64_t gSubtitleExpireUs = 0;
 int64_t gObjToastExpireUs = 0;
 bool gSubtitleActive = false;
+bool gSubtitleInCamera = false;
+std::string gActiveSubSpeaker;
+std::string gActiveSubText;
+
+// Active per-entity .dfls facial lip-sync playback (SLICE-01).
+struct ActiveLipsync
+{
+	df3::dfls::Track track;
+	int64_t startTimeUs = 0;
+};
+std::unordered_map<int, ActiveLipsync> gActiveLipsync;
+int64_t gCurFrameTimeUs = 0;
+
+// Active EF2 .mus soundtrack parser & OpenAL background track dispatch (SLICE-01).
+struct Ef2Soundtrack
+{
+	std::string sourcePath;
+	std::string baseDir;
+	std::unordered_map<std::string, std::string> moodTracks;
+};
+Ef2Soundtrack gSoundtrack;
+std::string gPlayingMusicTrack;
+int gLastMusicMood = -1;
+
+std::string LowerAscii( std::string s );
+std::string TrimAscii( const std::string &s );
+
+std::string SoundPathToEf2Lipsync( const std::string &soundPath )
+{
+	std::string low = LowerAscii( soundPath );
+	const size_t pos = low.find( "dialog/" );
+	if ( pos == std::string::npos )
+		return {};
+	std::string rel = low.substr( pos );
+	const size_t dot = rel.find_last_of( '.' );
+	if ( dot != std::string::npos )
+		rel.resize( dot );
+	return "lipsync/" + rel + ".dfls";
+}
+
+void StartEntityLipsync( ef2_sv::Ef2Server &sv, int entityNum, const std::string &soundPath, int64_t nowUs )
+{
+	if ( entityNum < 0 || soundPath.empty() )
+		return;
+	const std::string lsPath = SoundPathToEf2Lipsync( soundPath );
+	if ( lsPath.empty() )
+		return;
+	std::vector<uint8_t> bytes;
+	if ( !sv.ReadVfsFile( lsPath, bytes ) || bytes.empty() )
+		return;
+	df3::dfls::Track trk;
+	std::string err;
+	if ( !df3::dfls::Decode( bytes.data(), bytes.size(), trk, err ) || trk.cues.empty() )
+		return;
+	gActiveLipsync[entityNum] = ActiveLipsync{ std::move( trk ), nowUs };
+}
+
+void ApplyLipsyncToMorphs( const dfo_model::ModelDef &md, int entityNum,
+						   std::vector<float> &weights, bool &anyNonZero )
+{
+	auto it = gActiveLipsync.find( entityNum );
+	if ( it == gActiveLipsync.end() )
+		return;
+	const float elapsedSec = (float)( gCurFrameTimeUs - it->second.startTimeUs ) * 1e-6f;
+	const float durSec = (float)it->second.track.durationMs * 0.001f;
+	if ( elapsedSec < 0.0f || ( durSec > 0.0f && elapsedSec > durSec + 0.1f ) )
+	{
+		gActiveLipsync.erase( it );
+		return;
+	}
+	const df3::dfls::Sample sample = df3::dfls::SampleViseme( it->second.track, elapsedSec );
+	if ( sample.viseme == df3::dfls::Viseme::X && sample.openness <= 0.01f )
+		return;
+
+	auto morphNameFor = []( df3::dfls::Viseme v ) -> const char * {
+		switch ( v )
+		{
+		case df3::dfls::Viseme::A: return "MORPH_M-B-P";
+		case df3::dfls::Viseme::B: return "MORPH_C-T";
+		case df3::dfls::Viseme::C: return "MORPH_E";
+		case df3::dfls::Viseme::D: return "MORPH_A-I";
+		case df3::dfls::Viseme::E: return "MORPH_O";
+		case df3::dfls::Viseme::F: return "MORPH_F-V";
+		case df3::dfls::Viseme::G: return "MORPH_L-Th";
+		case df3::dfls::Viseme::H: return "MORPH_Q-W";
+		default: return nullptr;
+		}
+	};
+
+	auto applyViseme = [&]( df3::dfls::Viseme v, float w ) {
+		const char *targetName = morphNameFor( v );
+		if ( !targetName || w <= 0.01f )
+			return;
+		int idx = md.MorphNumForName( targetName );
+		if ( idx < 0 && v == df3::dfls::Viseme::H )
+			idx = md.MorphNumForName( "MORPH_U" );
+		if ( idx < 0 )
+			idx = md.MorphNumForName( "MORPH_O" );
+		if ( idx >= 0 && idx < (int)weights.size() )
+		{
+			weights[(size_t)idx] = std::max( weights[(size_t)idx], std::clamp( w, 0.0f, 1.0f ) );
+			anyNonZero = true;
+		}
+	};
+
+	applyViseme( sample.viseme, sample.weight );
+	if ( sample.prevViseme != sample.viseme && sample.prevViseme != df3::dfls::Viseme::X )
+		applyViseme( sample.prevViseme, 1.0f - sample.weight );
+}
+
+const char *MusicMoodName( int mood )
+{
+	static const char *const kMoods[] = {
+		"none", "normal", "action", "suspense", "mystery",
+		"success", "failure", "surprise", "special",
+		"aux1", "aux2", "aux3", "aux4", "aux5", "aux6", "aux7"
+	};
+	if ( mood >= 0 && mood < (int)( sizeof( kMoods ) / sizeof( kMoods[0] ) ) )
+		return kMoods[mood];
+	return "normal";
+}
+
+void UpdateEf2Music( ef2_sv::Ef2Server &sv, const ef2_sv::PlayerSnapshot &ps )
+{
+	if ( ps.soundtrack.empty() )
+		return;
+	const std::string stLow = LowerAscii( ps.soundtrack );
+	if ( stLow != gSoundtrack.sourcePath )
+	{
+		gSoundtrack = Ef2Soundtrack{};
+		gSoundtrack.sourcePath = stLow;
+		gLastMusicMood = -1;
+		std::vector<uint8_t> buf;
+		if ( sv.ReadVfsFile( stLow, buf ) && !buf.empty() )
+		{
+			const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
+			size_t pos = 0;
+			while ( pos < text.size() )
+			{
+				size_t nl = text.find( '\n', pos );
+				if ( nl == std::string::npos ) nl = text.size();
+				std::string line = text.substr( pos, nl - pos );
+				pos = nl + 1;
+				if ( const size_t cm = line.find( "//" ); cm != std::string::npos )
+					line.resize( cm );
+				line = TrimAscii( line );
+				if ( line.empty() || line[0] == '!' )
+					continue;
+				const size_t sp = line.find_first_of( " \t" );
+				if ( sp == std::string::npos )
+					continue;
+				const std::string key = LowerAscii( TrimAscii( line.substr( 0, sp ) ) );
+				const std::string val = LowerAscii( TrimAscii( line.substr( sp + 1 ) ) );
+				if ( key == "path" )
+					gSoundtrack.baseDir = val;
+				else if ( !key.empty() && !val.empty() )
+					gSoundtrack.moodTracks[key] = val;
+			}
+		}
+	}
+
+	const int mood = ( ps.musicMood > 0 ) ? ps.musicMood : ( ps.fallbackMusicMood > 0 ? ps.fallbackMusicMood : 1 );
+	if ( mood == gLastMusicMood && !gPlayingMusicTrack.empty() )
+		return;
+	gLastMusicMood = mood;
+
+	std::string file;
+	auto it = gSoundtrack.moodTracks.find( MusicMoodName( mood ) );
+	if ( it == gSoundtrack.moodTracks.end() )
+		it = gSoundtrack.moodTracks.find( "normal" );
+	if ( it != gSoundtrack.moodTracks.end() )
+		file = it->second;
+	if ( file.empty() )
+		return;
+
+	std::string fullPath = gSoundtrack.baseDir.empty() ? file : ( gSoundtrack.baseDir + "/" + file );
+	if ( fullPath == gPlayingMusicTrack )
+		return;
+	gPlayingMusicTrack = fullPath;
+	Trap( CG_S_STARTBACKGROUNDTRACK, (intptr_t)fullPath.c_str(), (intptr_t)fullPath.c_str(), 0 );
+}
 
 std::string LowerAscii( std::string s )
 {
@@ -300,6 +482,9 @@ void MaybeDispatchSubtitle( const std::string &soundPath, bool inCamera, int64_t
 	if ( it == gDialogText.end() || it->second.empty() )
 		return;
 	const std::string speaker = InferSpeakerName( key );
+	gActiveSubSpeaker = speaker;
+	gActiveSubText = it->second;
+	gSubtitleInCamera = inCamera;
 	Trap( CG_RML_SETSUBTITLE, (intptr_t)speaker.c_str(), (intptr_t)it->second.c_str(), inCamera ? 1 : 0 );
 	const int64_t durMs = std::clamp<int64_t>( (int64_t)it->second.size() * 65LL + 1500LL, 2500LL, 9000LL );
 	gSubtitleExpireUs = serverTimeUs + durMs * 1000LL;
@@ -451,7 +636,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 		}
 	}
 
-	// Evaluate EF2 morph controllers (facial expressions, damage morphs, TAN frames).
+	// Evaluate EF2 morph controllers + live .dfls facial lip-sync visemes.
 	const int numMorphs = md->NumMorphs();
 	if ( numMorphs > 0 )
 	{
@@ -466,6 +651,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 				anyNonZero = true;
 			}
 		}
+		ApplyLipsyncToMorphs( *md, e.number, weights, anyNonZero );
 		if ( anyNonZero )
 		{
 			gFrameMorphArena.push_back( std::move( weights ) );
@@ -588,6 +774,10 @@ void Ef2Cg_Init()
 	gSubtitleExpireUs = 0;
 	gObjToastExpireUs = 0;
 	gSubtitleActive = false;
+	gActiveLipsync.clear();
+	gSoundtrack = Ef2Soundtrack{};
+	gPlayingMusicTrack.clear();
+	gLastMusicMood = -1;
 }
 
 void Ef2Cg_Shutdown()
@@ -600,6 +790,10 @@ void Ef2Cg_Shutdown()
 	gDialogText.clear();
 	gLocStrings.clear();
 	gObjDescriptions.clear();
+	gActiveLipsync.clear();
+	gSoundtrack = Ef2Soundtrack{};
+	gPlayingMusicTrack.clear();
+	gLastMusicMood = -1;
 	gLoadedMap.clear();
 	gLastDialogPath.clear();
 	gLastObjHint.clear();
@@ -609,6 +803,7 @@ void Ef2Cg_Shutdown()
 
 void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 {
+	gCurFrameTimeUs = serverTimeUs;
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	Trap( CG_R_CLEARSCENE );
 	gFrameSkinArena.clear();
@@ -871,13 +1066,17 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&child );
 	}
 
-	// Dispatch EF2 spatial/local sounds into OpenAL Soft and live dialog subtitles.
+	// Dispatch EF2 spatial/local sounds into OpenAL Soft, subtitles, and .dfls lip-sync.
 	Trap( CG_S_RESPATIALIZE, 0, (intptr_t)rd.vieworg, (intptr_t)rd.viewaxis, 0 );
 	sv->DrainSoundEvents( gSoundScratch );
 	for ( const auto &sev : gSoundScratch )
 	{
 		if ( sev.soundPath.find( "dialog/" ) != std::string::npos )
+		{
 			MaybeDispatchSubtitle( sev.soundPath, ps.cinematic || ps.useCamera, serverTimeUs );
+			if ( sev.entityNum >= 0 )
+				StartEntityLipsync( *sv, sev.entityNum, sev.soundPath, serverTimeUs );
+		}
 		const sfxHandle_t sfx = ResolveSoundHandle( sev.soundPath );
 		if ( sfx <= 0 )
 			continue;
@@ -896,12 +1095,29 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	{
 		gLastDialogPath = ps.dialogSoundPath;
 		MaybeDispatchSubtitle( ps.dialogSoundPath, ps.cinematic || ps.useCamera, serverTimeUs );
+		if ( ps.dialogEntNum >= 0 )
+			StartEntityLipsync( *sv, ps.dialogEntNum, ps.dialogSoundPath, serverTimeUs );
 	}
 	else if ( gSubtitleActive && serverTimeUs > gSubtitleExpireUs )
 	{
 		Trap( CG_RML_SETSUBTITLE, (intptr_t)"", (intptr_t)"", 0 );
 		gSubtitleActive = false;
+		gActiveSubSpeaker.clear();
+		gActiveSubText.clear();
 	}
+	else if ( gSubtitleActive && ps.valid )
+	{
+		const bool curCam = ps.cinematic || ps.useCamera;
+		if ( curCam != gSubtitleInCamera )
+		{
+			gSubtitleInCamera = curCam;
+			Trap( CG_RML_SETSUBTITLE, (intptr_t)gActiveSubSpeaker.c_str(),
+				  (intptr_t)gActiveSubText.c_str(), curCam ? 1 : 0 );
+		}
+	}
+
+	if ( ps.valid )
+		UpdateEf2Music( *sv, ps );
 
 	// Track newest visible incomplete objective for brief LCARS objective toast.
 	sv->GetObjectives( gObjScratch );
