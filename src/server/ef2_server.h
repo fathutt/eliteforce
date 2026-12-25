@@ -103,12 +103,27 @@ struct PlayerSnapshot
 	int armor = 0;
 	int ammo = -1;
 	int maxAmmo = 0;
+	int clipAmmo = 0;
+	int maxClipAmmo = 0;
+	int shotsLeft = 0;
+	int maxShotsLeft = 0;
+	int shotsRight = 0;
 	int pmFlags = 0;
 	uint32_t viewModeMask = 0;
 	int dialogEntNum = -1;
 	std::string dialogSoundPath;
 	int bossHealth = 0;
 	std::string bossName;
+	std::string weaponName;
+};
+
+struct ObjectiveSnapshot
+{
+	std::string name;
+	std::string description;
+	bool show = false;
+	bool complete = false;
+	bool failed = false;
 };
 
 struct SoundEvent
@@ -164,6 +179,7 @@ public:
 	ServerStats GetStats() const;
 	void CollectActiveEntities(std::vector<EntitySnapshot>& out) const;
 	bool GetPlayerSnapshot(PlayerSnapshot& out) const;
+	void GetObjectives(std::vector<ObjectiveSnapshot>& out) const;
 	void DrainSoundEvents(std::vector<SoundEvent>& out);
 	void DrainServerCommands(std::vector<std::string>& out);
 	const std::vector<std::string>& LogLines() const;

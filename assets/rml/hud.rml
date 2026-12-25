@@ -1,113 +1,178 @@
-<!-- The head-up display.
-
-     NUMBERS AND TEXT, deliberately and for now. The instruction was
-     "functionality first, beauty later", and this document is the functionality:
-     every value the old display drew as a tic ring or a retail sprite appears
-     here as a digit, positioned but not decorated. Nothing here is meant to be
-     the final look, and nothing here depends on a retail asset - which is the
-     other half of the point, because the old one could not exist without them.
-
-     ONE DOCUMENT FOR BOTH GAMES. Outcast and Academy draw the same four
-     numbers; measured, the only place they genuinely differ is the sabre style,
-     and that is one slot rather than a second screen. See DF3-HUD-Measured.md
-     §8 and §10. A per-game override is still free if one is ever needed -
-     games/<id>/rml/hud.rml would be picked up by CL_RmlDocumentFor without a line
-     of code - but it should stay unwritten until something actually diverges.
-
-     MODES ARE A CLASS ON THE BODY, and that is the whole mechanism.
-
-     The display has five states, and they are not decoration: on foot, in an
-     emplaced gun, in an ATST, at a panel turret, and riding a vehicle. Three of
-     them REPLACE the foot display and one ADDS to it - measured, both games
-     agree on the three and only Academy has the fourth (§10).
-
-     Written as CSS classes, that whole distinction costs no code: whoever
-     drives this document sets one class on <body>, and the rules below decide
-     what is on screen. "Replaces" is a section that hides the foot one;
-     "adds" is a section that does not. A mode is then a rule in a file rather
-     than a branch in a function, which is the same reason the menus moved.
--->
+<!-- Star Trek: Elite Force II LCARS in-game HUD (UI-01).
+     1-to-1 retail layout from ui/healthhud.urc (bottom-left Health/Shields),
+     ui/weaphudfed.urc (bottom-right Weapon/Energy/Reserve), ui/bosshud.urc
+     (top-center Boss Health), and objective notification banner.
+     Anchored to viewport safe edges (3.5% inset) so 16:9 and 21:9 ultrawide
+     stay crisp with zero horizontal bitmap stretching. -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 head-up display</title>
+	<title>Elite Force HUD</title>
 	<style>
-		/* NO BACKGROUND, and no fullscreen attribute on the body.
-		 *
-		 * The world is behind this one, which makes it the first document that
-		 * must not paint its own ground. df3.rcss gives body a backdrop for
-		 * screens that cover the window; here it is explicitly cleared.
-		 *
-		 * The fullscreen attribute is not set either. Only rml_menu is ever
-		 * asked about it (CL_RmlIsFullscreen), and this document is never
-		 * rml_menu - but leaving it off says the intent rather than relying on
-		 * that. */
 		body
 		{
 			width: 100%;
 			height: 100%;
-
 			background-color: transparent;
-
 			font-family: franklin_medium;
-			font-size: 16dp;
-			color: #d8d8d8;
+			font-size: 13dp;
+			color: #f0e4cc;
 		}
 
-		/* The two corners. Positioned against the full viewport with 5% action-safe
-		 * margins (DF-Shared-UI-Layout section 1) so HUD elements stay anchored to
-		 * the corners on ultrawide (21:9 / 32:9) instead of floating mid-screen. */
+		/* Bottom-left LCARS Health & Shields panel (retail healthhud.urc). */
 		div#hud-left
 		{
 			position: absolute;
-			left: 5%;
-			bottom: 5%;
-			width: 240dp;
+			left: 3.5%;
+			bottom: 4%;
+			width: 196dp;
+			padding: 7dp 10dp 7dp 14dp;
+			background-color: rgba(6, 11, 20, 195);
+			border-left: 8dp #de942b;
+			border-bottom: 4dp #de942b;
+			border-top: 2dp rgba(222, 148, 43, 170);
+			border-right: 1dp rgba(222, 148, 43, 110);
+			border-bottom-left-radius: 14dp;
+			border-top-right-radius: 6dp;
 		}
 
+		/* Bottom-right LCARS Weapon, Primary Shots & Reserve Energy (weaphudfed.urc). */
 		div#hud-right
 		{
 			position: absolute;
-			right: 5%;
-			bottom: 5%;
-			width: 240dp;
+			right: 3.5%;
+			bottom: 4%;
+			width: 202dp;
+			padding: 7dp 14dp 7dp 10dp;
+			background-color: rgba(6, 11, 20, 195);
+			border-right: 8dp #5a84c8;
+			border-bottom: 4dp #5a84c8;
+			border-top: 2dp rgba(154, 130, 200, 190);
+			border-left: 1dp rgba(90, 132, 200, 110);
+			border-bottom-right-radius: 14dp;
+			border-top-left-radius: 6dp;
+		}
+
+		div.hud-header
+		{
+			font-size: 10dp;
+			letter-spacing: 1dp;
+			color: #f0b868;
+			margin-bottom: 5dp;
+		}
+
+		div#hud-right div.hud-header
+		{
+			color: #9ec0f2;
 			text-align: right;
 		}
 
-		div.row
+		div.meter-row
+		{
+			margin-bottom: 5dp;
+		}
+
+		div.meter-row:last-child
+		{
+			margin-bottom: 0dp;
+		}
+
+		div.meter-head
 		{
 			margin-bottom: 2dp;
+			font-size: 11dp;
 		}
 
 		span.label
 		{
-			color: #6f8492;
+			color: #c8b89a;
+			font-size: 10dp;
+		}
+
+		div#hud-right span.label
+		{
+			color: #9cb2d4;
 		}
 
 		span.value
 		{
-			color: #d8d8d8;
+			color: #fff6e0;
+			font-size: 13dp;
+			margin-left: 6dp;
 		}
 
-		/* WARNING IS A CLASS, NOT A COLOUR IN CODE.
-		 *
-		 * The old display decided "health is low" inside CG_DrawHealth and
-		 * reached for colorTable[CT_HUD_RED] there. Whoever drives this one
-		 * sets the class and the sheet decides what low looks like, so the
-		 * threshold stays in code and the appearance stays in the document. */
-		div.row.low span.value
+		div.meter-row.low span.value
 		{
-			color: #d86a5a;
+			color: #ff5644;
 		}
 
-		/* THE MODES.
-		 *
-		 * Everything is hidden by default and a class on the body brings back
-		 * exactly one arrangement. Written the other way round - visible by
-		 * default, hidden by class - a body with NO class set would show all
-		 * five at once, which is the state a driver that fails to set anything
-		 * would produce. This way that failure shows an empty display, which is
-		 * wrong in a way somebody notices immediately. */
+		div.bar-track
+		{
+			width: 100%;
+			height: 7dp;
+			background-color: rgba(18, 28, 44, 220);
+			border: 1dp rgba(80, 102, 136, 130);
+			border-radius: 3dp;
+		}
+
+		div.bar-fill
+		{
+			width: 100%;
+			height: 100%;
+			border-radius: 2dp;
+		}
+
+		/* Exact retail EF2 healthhud.urc / weaphudfed.urc bar colors. */
+		div#hud-health-fill
+		{
+			background-color: #de942b;
+		}
+
+		div#hud-health-fill.low
+		{
+			background-color: #e03c32;
+		}
+
+		div#hud-armor-fill
+		{
+			background-color: #00993c;
+		}
+
+		div#hud-ammo-fill
+		{
+			background-color: #6991c2;
+		}
+
+		div#hud-ammo-fill.low
+		{
+			background-color: #e03c32;
+		}
+
+		div#hud-reserve-fill
+		{
+			background-color: #334df2;
+		}
+
+		div#hud-reserve-fill.low
+		{
+			background-color: #d85a44;
+		}
+
+		div.alt-line
+		{
+			margin-top: 3dp;
+			text-align: right;
+			font-size: 10dp;
+			color: #9a82c8;
+		}
+
+		span#hud-alt-ammo
+		{
+			color: #e6dcff;
+			margin-left: 4dp;
+		}
+
+		/* Modes visibility (foot active by default, hidden during cinematics). */
 		div#mode-foot,
 		div#mode-emplaced,
 		div#mode-atst,
@@ -121,59 +186,137 @@
 		body.mode-emplaced div#mode-emplaced { display: block; }
 		body.mode-atst div#mode-atst { display: block; }
 		body.mode-turret div#mode-turret { display: block; }
-
-		/* THE ONE THAT ADDS RATHER THAN REPLACES. Riding a vehicle shows the
-		 * vehicle's own row AND the player's, because the player is still
-		 * mortal on the back of it. Academy only - Outcast has no such branch
-		 * (§10). */
 		body.mode-vehicle div#mode-foot { display: block; }
 		body.mode-vehicle div#mode-vehicle { display: block; }
 
-		/* The sabre style is the per-game extension slot, and it is a slot
-		 * rather than a screen: the same place in the same row, filled with a
-		 * word instead of a number when a sabre is in hand. Outcast and Academy
-		 * bucket their styles identically - measured, §8 - so one row serves
-		 * both and Academy's two extra styles fall into the same three
-		 * buckets. */
-		div#row-saber
+		/* Subtle Starfleet center crosshair (only in active foot/turret gameplay). */
+		div#hud-crosshair
 		{
 			display: none;
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 14dp;
+			height: 14dp;
+			margin-left: -7dp;
+			margin-top: -7dp;
 		}
 
-		body.saber div#row-saber { display: block; }
-		body.saber div#row-ammo { display: none; }
+		body.mode-foot div#hud-crosshair,
+		body.mode-turret div#hud-crosshair
+		{
+			display: block;
+		}
 
-		/* Useable prompt (UI-68: replaces retail gfx/hud/useableHint). */
+		div.xh-l
+		{
+			position: absolute;
+			left: 0dp;
+			top: 6dp;
+			width: 4dp;
+			height: 2dp;
+			background-color: rgba(242, 180, 80, 210);
+		}
+
+		div.xh-r
+		{
+			position: absolute;
+			right: 0dp;
+			top: 6dp;
+			width: 4dp;
+			height: 2dp;
+			background-color: rgba(242, 180, 80, 210);
+		}
+
+		div.xh-t
+		{
+			position: absolute;
+			left: 6dp;
+			top: 0dp;
+			width: 2dp;
+			height: 4dp;
+			background-color: rgba(242, 180, 80, 210);
+		}
+
+		div.xh-b
+		{
+			position: absolute;
+			left: 6dp;
+			bottom: 0dp;
+			width: 2dp;
+			height: 4dp;
+			background-color: rgba(242, 180, 80, 210);
+		}
+
+		/* Top-left LCARS Mission Objective notification toast. */
+		div#hud-obj
+		{
+			display: none;
+			position: absolute;
+			left: 3.5%;
+			top: 4%;
+			max-width: 340dp;
+			padding: 6dp 12dp 6dp 12dp;
+			background-color: rgba(6, 11, 20, 205);
+			border-left: 7dp #9a82c8;
+			border-top: 2dp #e09830;
+			border-bottom: 1dp rgba(90, 132, 200, 150);
+			border-top-left-radius: 10dp;
+			border-bottom-right-radius: 8dp;
+		}
+
+		body.obj-active div#hud-obj { display: block; }
+
+		div#hud-obj-title
+		{
+			font-size: 10dp;
+			letter-spacing: 1dp;
+			color: #f2b450;
+			margin-bottom: 2dp;
+		}
+
+		div#hud-obj-text
+		{
+			font-size: 12dp;
+			color: #f4ecda;
+		}
+
+		/* Useable interact prompt (LCARS amber pill). */
 		div#hud-use
 		{
 			display: none;
 			position: absolute;
 			left: 50%;
-			bottom: 64dp;
-			width: 96dp;
-			margin-left: -48dp;
-			padding: 4dp 8dp;
+			bottom: 66dp;
+			width: 112dp;
+			margin-left: -56dp;
+			padding: 4dp 10dp;
 			text-align: center;
-			font-size: 13dp;
-			color: #d8e8f2;
-			background-color: rgba(14, 24, 34, 180);
-			border: 1dp rgba(124, 170, 231, 180);
+			font-size: 12dp;
+			color: #fff6e0;
+			background-color: rgba(8, 14, 24, 210);
+			border-left: 5dp #e09830;
+			border-right: 5dp #e09830;
+			border-radius: 8dp;
 		}
 
 		body.use-hint div#hud-use { display: block; }
 
-		/* Boss health bar (UI-94: centered top, appears after cutscene). */
+		/* Top-center LCARS Boss Health Bar (retail bosshud.urc). */
 		div#hud-boss
 		{
 			display: none;
 			position: absolute;
 			left: 50%;
-			top: 5%;
+			top: 4%;
 			width: 340dp;
 			margin-left: -170dp;
-			padding: 6dp 10dp;
-			background-color: rgba(10, 14, 20, 175);
-			border: 1dp rgba(170, 74, 62, 180);
+			padding: 6dp 12dp;
+			background-color: rgba(8, 12, 20, 205);
+			border-left: 7dp #d84838;
+			border-right: 7dp #d84838;
+			border-top: 2dp rgba(224, 152, 48, 180);
+			border-radius: 10dp;
 		}
 
 		body.boss-active div#hud-boss { display: block; }
@@ -181,12 +324,12 @@
 		div#hud-boss-header
 		{
 			margin-bottom: 4dp;
-			font-size: 13dp;
+			font-size: 12dp;
 		}
 
 		span#hud-boss-name
 		{
-			color: #ece6dc;
+			color: #f4e6cc;
 		}
 
 		span#hud-boss-invuln
@@ -199,7 +342,8 @@
 
 		div#hud-boss.invulnerable
 		{
-			border-color: rgba(124, 198, 255, 220);
+			border-left-color: #6ab0e8;
+			border-right-color: #6ab0e8;
 		}
 
 		div#hud-boss.invulnerable span#hud-boss-invuln
@@ -211,14 +355,16 @@
 		{
 			width: 100%;
 			height: 7dp;
-			background-color: rgba(44, 24, 24, 210);
+			background-color: rgba(44, 18, 18, 220);
+			border-radius: 3dp;
 		}
 
 		div#hud-boss-fill
 		{
 			width: 100%;
 			height: 100%;
-			background-color: #c84b3c;
+			background-color: #d84838;
+			border-radius: 2dp;
 		}
 
 		div#hud-boss.invulnerable div#hud-boss-fill
@@ -228,6 +374,11 @@
 	</style>
 </head>
 <body class="mode-foot">
+
+	<div id="hud-obj">
+		<div id="hud-obj-title" data-l10n="ENGINE_HUD_OBJECTIVE">ENGINE_HUD_OBJECTIVE</div>
+		<div id="hud-obj-text"></div>
+	</div>
 
 	<div id="hud-boss">
 		<div id="hud-boss-header">
@@ -239,53 +390,72 @@
 		</div>
 	</div>
 
+	<div id="hud-crosshair">
+		<div class="xh-l"></div>
+		<div class="xh-r"></div>
+		<div class="xh-t"></div>
+		<div class="xh-b"></div>
+	</div>
+
 	<div id="hud-use" data-l10n="ENGINE_HUD_USE">ENGINE_HUD_USE</div>
 
 	<div id="hud-left">
 		<div id="mode-foot">
-			<div class="row" id="row-health"><span class="label" data-l10n="ENGINE_HUD_HEALTH">ENGINE_HUD_HEALTH</span> <span class="value" id="hud-health">0</span></div>
-			<div class="row" id="row-armor"><span class="label" data-l10n="ENGINE_HUD_ARMOR">ENGINE_HUD_ARMOR</span> <span class="value" id="hud-armor">0</span></div>
-			<div class="row" id="row-bacta"><span class="label" data-l10n="ENGINE_HUD_BACTA">ENGINE_HUD_BACTA</span> <span class="value" id="hud-bacta">0</span></div>
-			<div class="row" id="row-battery"><span class="label" data-l10n="ENGINE_HUD_OPTICS">ENGINE_HUD_OPTICS</span> <span class="value" id="hud-battery">0%</span></div>
+			<div class="hud-header">HAZARD TEAM // VITALS</div>
+			<div class="meter-row" id="row-health">
+				<div class="meter-head">
+					<span class="label" data-l10n="ENGINE_HUD_HEALTH">ENGINE_HUD_HEALTH</span>
+					<span class="value" id="hud-health">100</span>
+				</div>
+				<div class="bar-track"><div class="bar-fill" id="hud-health-fill"></div></div>
+			</div>
+			<div class="meter-row" id="row-armor">
+				<div class="meter-head">
+					<span class="label" data-l10n="ENGINE_HUD_ARMOR">ENGINE_HUD_ARMOR</span>
+					<span class="value" id="hud-armor">0</span>
+				</div>
+				<div class="bar-track"><div class="bar-fill" id="hud-armor-fill"></div></div>
+			</div>
 		</div>
 
-		<!-- The three replacing modes. Each shows the health of the thing the
-		     player is inside, which is not the player's own - an emplaced gun
-		     in godmode reports the chair, and an ATST sums its health with its
-		     armour. Those are decisions for whoever fills them in; the document
-		     only says there is one number and where it goes. -->
 		<div id="mode-emplaced">
-			<div class="row"><span class="label" data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span class="value" id="hud-emplaced">0</span><span class="label">%</span></div>
+			<div class="meter-row"><span class="label" data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span class="value" id="hud-emplaced">0</span><span class="label">%</span></div>
 		</div>
 
 		<div id="mode-atst">
-			<div class="row"><span class="label" data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span class="value" id="hud-atst">0</span><span class="label">%</span></div>
+			<div class="meter-row"><span class="label" data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span class="value" id="hud-atst">0</span><span class="label">%</span></div>
 		</div>
 
 		<div id="mode-turret">
-			<div class="row"><span class="label" data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span class="value" id="hud-turret">0</span><span class="label">%</span></div>
+			<div class="meter-row"><span class="label" data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span class="value" id="hud-turret">0</span><span class="label">%</span></div>
 		</div>
 	</div>
 
 	<div id="hud-right">
-		<div class="row" id="row-ammo"><span class="value" id="hud-ammo">0</span> <span class="label" data-l10n="ENGINE_HUD_AMMO">ENGINE_HUD_AMMO</span></div>
-		<div class="row" id="row-saber"><span class="value" id="hud-saber" data-l10n="ENGINE_HUD_STYLE_FAST">ENGINE_HUD_STYLE_FAST</span> <span class="label" data-l10n="ENGINE_HUD_STYLE">ENGINE_HUD_STYLE</span></div>
-		<div class="row" id="row-force"><span class="value" id="hud-force">0</span> <span class="label" data-l10n="ENGINE_HUD_FORCE">ENGINE_HUD_FORCE</span></div>
+		<div class="hud-header" id="hud-weapon">STARFLEET ISSUE</div>
+		<div class="meter-row" id="row-ammo">
+			<div class="meter-head">
+				<span class="label" data-l10n="ENGINE_HUD_AMMO">ENGINE_HUD_AMMO</span>
+				<span class="value" id="hud-ammo">--</span>
+			</div>
+			<div class="bar-track"><div class="bar-fill" id="hud-ammo-fill"></div></div>
+		</div>
+		<div class="meter-row" id="row-reserve">
+			<div class="meter-head">
+				<span class="label" data-l10n="ENGINE_HUD_RESERVE">ENGINE_HUD_RESERVE</span>
+				<span class="value" id="hud-reserve">--</span>
+			</div>
+			<div class="bar-track"><div class="bar-fill" id="hud-reserve-fill"></div></div>
+		</div>
+		<div class="alt-line">
+			<span data-l10n="ENGINE_HUD_ALT">ENGINE_HUD_ALT</span><span id="hud-alt-ammo">--</span>
+		</div>
 
-		<!-- Vehicles add rather than replace, so this sits beside the player's
-		     own numbers rather than instead of them.
-
-		     FOUR ROWS BECAUSE A RIDER READS FOUR THINGS. The retail display
-		     drew five, and the fifth - a second "armour" bar - had its two
-		     numbers the wrong way round and never moved; see
-		     DF3-HUD-Measured.md section 29. The two guns share a row because
-		     they are read together and a vehicle with one gun leaves the
-		     second half empty rather than showing a zero. -->
 		<div id="mode-vehicle">
-			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label">% <span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span></span></div>
-			<div class="row"><span class="value" id="hud-speed">0</span><span class="label">% <span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span></span></div>
-			<div class="row"><span class="value" id="hud-turbo">0</span><span class="label">% <span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span></span></div>
-			<div class="row"><span class="value" id="hud-vguns">--</span> <span class="label" data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span></div>
+			<div class="meter-row"><span class="value" id="hud-vehicle">0</span><span class="label">% <span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span></span></div>
+			<div class="meter-row"><span class="value" id="hud-speed">0</span><span class="label">% <span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span></span></div>
+			<div class="meter-row"><span class="value" id="hud-turbo">0</span><span class="label">% <span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span></span></div>
+			<div class="meter-row"><span class="value" id="hud-vguns">--</span> <span class="label" data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span></div>
 		</div>
 	</div>
 

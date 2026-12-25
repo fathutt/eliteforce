@@ -1,88 +1,66 @@
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>Datapad</title>
+	<title>Mission Log</title>
 	<style>
-		body
-		{
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-			background-color: #060a10;
-		}
-
 		div#frame
 		{
-			position: absolute;
-			left: 40dp;
-			top: 30dp;
-			width: 560dp;
-			height: 420dp;
+			left: 36dp;
+			top: 26dp;
+			width: 568dp;
+			height: 428dp;
 		}
 
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 6dp;
-		}
-
-		/* The status line is true on every page, so it sits above the tabs
-		   rather than inside one of them. */
 		div#datapad_status
 		{
-			margin-bottom: 6dp;
-			color: #8fa8bc;
+			margin-bottom: 8dp;
+			color: #9cb2d4;
+			font-size: 12dp;
+		}
+
+		div#datapad_status span.name
+		{
+			color: #f2b450;
+			margin-right: 4dp;
+		}
+
+		div#datapad_status span.value
+		{
+			color: #fff6e0;
+			margin-right: 16dp;
 		}
 
 		div#tabs
 		{
-			margin-bottom: 6dp;
+			margin-bottom: 8dp;
 		}
 
 		div.tab
 		{
 			display: inline-block;
-			padding: 1dp 8dp 1dp 8dp;
+			padding: 3dp 10dp;
+			margin-right: 4dp;
+			background-color: rgba(24, 38, 62, 185);
+			border-left: 4dp #5a84c8;
+			border-radius: 6dp;
+			color: #f0e4cc;
 			tab-index: auto;
 		}
 
 		div.tab:hover, div.tab:focus
 		{
-			background-color: #23303c;
-			color: #ffffff;
+			background-color: #e09830;
+			border-left-color: #ffde96;
+			color: #05080f;
 		}
 
-		/* The list, clipped, because four pages of a real game do not all fit
-		   and the objectives page is the one that will not. */
 		div#datapad
 		{
-			height: 300dp;
+			height: 274dp;
 			overflow-y: auto;
+			margin-bottom: 8dp;
 		}
 
-		div.opt
-		{
-			padding: 1dp 4dp 1dp 4dp;
-			tab-index: auto;
-		}
-
-		div.opt:hover
-		{
-			background-color: #23303c;
-			color: #ffffff;
-		}
-
-		div.opt:focus
-		{
-			background-color: #1d3a52;
-			color: #ffffff;
-		}
-
-		/* A weapon with no ammunition and a power that cannot be used are still
-		   listed - what the player HAS is the question this screen answers -
-		   and they are dimmed, which is what the old page did with a second
-		   icon. */
 		div.disabled
 		{
 			color: #6c7a86;
@@ -103,59 +81,19 @@
 
 		span.value
 		{
-			color: #66ccff;
+			color: #9ec0f2;
 			margin-left: 8dp;
 		}
 
 		div.desc
 		{
-			color: #8fa8bc;
-			margin-left: 20dp;
+			color: #9cb2d4;
+			margin-left: 16dp;
 		}
 
-		/* An objective's state, said in colour as well as in words, because the
-		   old screen said it with a dot nobody could read at a glance. */
-		div.done   { color: #7fd6a0; }
-		div.failed { color: #d67f7f; }
+		div.done   { color: #5ad88a; }
+		div.failed { color: #ff6b5a; }
 
-		/* FRC-10 / FRC-11: RPG tabs (Skills, Perks, Workbench) */
-		div.rpg-banner
-		{
-			padding: 3dp 6dp;
-			margin-bottom: 6dp;
-			background-color: #102030;
-			border: 1dp #284660;
-			color: #c8e2f4;
-		}
-
-		div.rpg-combat
-		{
-			padding: 3dp 6dp;
-			margin-bottom: 6dp;
-			background-color: #3a1216;
-			border: 1dp #b03038;
-			color: #ff9c9c;
-		}
-
-		div.rpg-sec
-		{
-			margin-top: 8dp;
-			margin-bottom: 3dp;
-			color: #66ccff;
-			font-size: 15dp;
-		}
-
-		div.rpg-active
-		{
-			color: #7fd6a0;
-		}
-
-		span.rpg-cons
-		{
-			color: #d69888;
-		}
-
-		/* MAP-04: 5th tab vector level map canvas & toolbar */
 		div#map_controls
 		{
 			margin-bottom: 4dp;
@@ -165,34 +103,35 @@
 		span.map-btn
 		{
 			display: inline-block;
-			padding: 1dp 7dp;
+			padding: 2dp 8dp;
 			margin-right: 4dp;
-			background-color: #152432;
-			border: 1dp #345670;
-			color: #c8e2f4;
+			background-color: rgba(24, 38, 62, 195);
+			border: 1dp #5a84c8;
+			border-radius: 5dp;
+			color: #e6dcc8;
 			tab-index: auto;
 		}
 
 		span.map-btn:hover, span.map-btn:focus
 		{
-			background-color: #244058;
-			color: #ffffff;
+			background-color: #e09830;
+			color: #05080f;
 		}
 
 		span#map_meta
 		{
 			margin-left: 8dp;
-			color: #8fa8bc;
+			color: #9cb2d4;
 		}
 
 		levelmap#datapad_levelmap
 		{
 			display: block;
-			width: 552dp;
-			height: 264dp;
+			width: 510dp;
+			height: 240dp;
 			drag: drag;
-			background-color: #08121c;
-			border: 1dp #2a4a64;
+			background-color: #07101c;
+			border: 1dp #5a84c8;
 		}
 	</style>
 </head>
@@ -204,25 +143,14 @@
 
 			<div id="datapad_status"></div>
 
-			<!-- The tabs are ROWS like everything else here: the client reads
-			     the id, so adding a page is a row and a name, not code. -->
 			<div id="tabs">
 				<div class="tab" id="datapad_objectives" data-l10n="ENGINE_UI_OBJECTIVES">ENGINE_UI_OBJECTIVES</div>
 				<div class="tab" id="datapad_weapons" data-l10n="ENGINE_UI_WEAPONS">ENGINE_UI_WEAPONS</div>
-				<div class="tab" id="datapad_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 				<div class="tab" id="datapad_inventory" data-l10n="ENGINE_UI_INVENTORY">ENGINE_UI_INVENTORY</div>
 				<div class="tab" id="datapad_map" data-l10n="ENGINE_UI_DATAPAD_MAP">ENGINE_UI_DATAPAD_MAP</div>
-				<div class="tab" id="datapad_skills" data-l10n="ENGINE_UI_SKILLS">ENGINE_UI_SKILLS</div>
-				<div class="tab" id="datapad_perks" data-l10n="ENGINE_UI_PERKS">ENGINE_UI_PERKS</div>
 			</div>
 
-			<!-- One host. Which page it holds is an attribute the client reads
-			     and the tabs set; a screen that wanted all four at once would
-			     have four hosts and no tabs, and this code would not change. -->
 			<div id="datapad"></div>
-
-			<!-- Force powers screen (per-game; hidden automatically where rml/force.rml is absent). -->
-			<div class="opt" id="goto_force" data-l10n="ENGINE_UI_FORCE">ENGINE_UI_FORCE</div>
 
 			<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
 		</div>

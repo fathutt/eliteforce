@@ -2623,6 +2623,44 @@ int Ef2RuntimeCmd(int argc, char** argv)
         ++written;
     }
 
+    // Extract clean English loc/eng/{dialog,stringresource} from stock pak/locpak archives
+    // so third-party custom-codepage patches (e.g. rusef.pk3) cannot corrupt UTF-8 subtitles.
+    for (int k = 0; k < (int)g.containers.size(); ++k)
+    {
+        std::string cname = fs::path(g.containers[(size_t)k]).filename().string();
+        for (char& c : cname)
+            c = (char)tolower((unsigned char)c);
+        if (cname.rfind("locpak", 0) != 0 && cname.rfind("pak", 0) != 0)
+            continue;
+        const auto& list = g.zips[(size_t)k];
+        for (size_t zi = 0; zi < list.size(); ++zi)
+        {
+            const std::string key = NormalisePath(list[zi].name);
+            const bool isLocText =
+                (key.rfind("loc/eng/dialog/", 0) == 0 && (hasExt(key, ".dlg") || hasExt(key, ".blg"))) ||
+                (key.rfind("loc/eng/stringresource/", 0) == 0 && hasExt(key, ".loc"));
+            if (!isLocText)
+                continue;
+            Entry e;
+            e.container = k;
+            e.zipIndex = zi;
+            e.size = list[zi].size;
+            e.crc = list[zi].crc;
+            std::vector<uint8_t> bytes;
+            if (!ReadEntry(g, e, bytes, err))
+                continue;
+            const fs::path dst = fs::path(outData) / key;
+            if (dst.has_parent_path())
+                fs::create_directories(dst.parent_path(), ec);
+            if (FILE* f = fopen(dst.string().c_str(), "wb"))
+            {
+                if (!bytes.empty())
+                    fwrite(bytes.data(), 1, bytes.size(), f);
+                fclose(f);
+            }
+        }
+    }
+
     // Also extract EF2 audio (.wav / .mp3 / .ogg) directly from pk3s since OpenGame's
     // legacy NotAnAsset filter excludes audio for JO/JA migration tests.
     std::set<std::string> seenAudio;

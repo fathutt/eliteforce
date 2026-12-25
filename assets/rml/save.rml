@@ -1,103 +1,32 @@
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 save</title>
+	<title>Elite Force Save Game</title>
 	<style>
-		body
-		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-			background-color: #060a10;
-		}
-
-		div#frame
-		{
-			position: absolute;
-			left: 80dp;
-			top: 40dp;
-			width: 480dp;
-			height: 400dp;
-		}
-
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 8dp;
-		}
-
-		/* Same shape as the settings list, and for the same reason: a saved
-		   game list is longer than the screen on any machine somebody has
-		   actually played on. */
 		div#saves
 		{
 			width: 100%;
-			height: 300dp;
+			height: 274dp;
 			overflow-y: auto;
-		}
-
-		scrollbarvertical
-		{
-			width: 8dp;
-		}
-
-		scrollbarvertical slidertrack
-		{
-			background-color: #101418;
-		}
-
-		scrollbarvertical sliderbar
-		{
-			width: 8dp;
-			min-height: 20dp;
-			background-color: #3c4650;
-		}
-
-		scrollbarvertical sliderarrowdec,
-		scrollbarvertical sliderarrowinc
-		{
-			height: 0dp;
-		}
-
-		div.opt
-		{
-			padding: 1dp 4dp 1dp 4dp;
-			tab-index: auto;
-		}
-
-		div.opt:hover
-		{
-			background-color: #23303c;
-			color: #ffffff;
-		}
-
-		div.opt:focus
-		{
-			background-color: #1d3a52;
-			color: #ffffff;
+			margin-bottom: 8dp;
 		}
 
 		span.name
 		{
 			display: inline-block;
-			width: 300dp;
-			color: #d8d8d8;
+			width: 290dp;
 		}
 
 		span.value
 		{
-			color: #8d99a6;
+			color: #9cb2d4;
 		}
 
 		div#nosaves
 		{
-			color: #6b7684;
+			color: #8294ae;
+			padding: 4dp 0dp;
 		}
-
 	</style>
 </head>
 <body fullscreen="1">
@@ -105,14 +34,8 @@
 <div id="page">
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
-
-			<!-- The same list of files as the load screen, and the attribute is
-			     what makes it mean something else: a row here writes over that
-			     slot instead of reading it. -->
 			<div id="saves" action="save"></div>
-
 			<div class="opt" id="save_new" data-l10n="ENGINE_UI_NEW_SAVE">ENGINE_UI_NEW_SAVE</div>
-
 			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 		</div>
 </div>

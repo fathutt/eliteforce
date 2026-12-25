@@ -1,46 +1,21 @@
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 quit</title>
+	<title>Elite Force Quit</title>
 	<style>
 		body
 		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-
-			/* NOT OPAQUE, like the mission-failed screen and for the same
-			   reason: this one comes up over whatever you were looking at, and
-			   what you were looking at is the thing you are about to lose. */
-			background-color: #060a10c0;
+			background-color: rgba(3, 6, 11, 200);
 		}
 
 		div#frame
 		{
-			position: absolute;
-			left: 200dp;
-			top: 190dp;
-			width: 240dp;
+			left: 160dp;
+			top: 150dp;
+			width: 320dp;
+			height: 156dp;
 			text-align: center;
 		}
-
-		div#title
-		{
-			font-size: 20dp;
-			margin-bottom: 16dp;
-		}
-
-		div.opt
-		{
-			padding: 2dp 4dp 2dp 4dp;
-			tab-index: auto;
-		}
-
-		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
-		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
 	</style>
 </head>
 <body fullscreen="0">
@@ -48,10 +23,6 @@
 <div id="page">
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_QUIT_CONFIRM">ENGINE_UI_QUIT_CONFIRM</div>
-
-			<!-- "No" first and focused: a dialog that asks whether you meant
-			     it should not have the irreversible answer under the finger
-			     that opened it. Escape does the same thing, through back. -->
 			<div class="opt" id="back" data-l10n="ENGINE_UI_QUIT_NO">ENGINE_UI_QUIT_NO</div>
 			<div class="opt" id="quit_now" data-l10n="ENGINE_UI_QUIT_YES">ENGINE_UI_QUIT_YES</div>
 		</div>

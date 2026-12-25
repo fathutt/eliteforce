@@ -1,13 +1,10 @@
-<!-- Zoom and tactical overlays (UI-22, UI-68).
-     Replaces retail 640x480 cgame sprites (binocularMask, disruptorMask,
-     laGogglesMask, turretComputerOverlayShader, jedisight/jsense).
-     Never pauses the game and never captures input.
-     Note: keeps outer right strip (x >= 0.965, y in [0.30, 0.60]) transparent
-     so smokegoggles amber fog telemetry reads unobstructed scene pixels. -->
+<!-- EF2 LCARS Tricorder scan and tactical optical overlays (UI-01).
+     Matches retail a_structuralintegrity.urc / a_nightvision.urc / a_tripwire.urc
+     and sniper scope without stretching across 16:9 / 21:9 aspect ratios. -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 zoom overlays</title>
+	<title>Tricorder and Tactical Overlays</title>
 	<style>
 		body
 		{
@@ -16,7 +13,7 @@
 			background-color: transparent;
 			font-family: franklin_medium;
 			font-size: 13dp;
-			color: #d0e4ee;
+			color: #d8eef8;
 		}
 
 		div.overlay-pane
@@ -35,45 +32,50 @@
 		body.zoom-thermal div#pane-thermal { display: block; }
 		body.overlay-turret div#pane-turret { display: block; }
 		body.overlay-force-sight div#pane-force-sight { display: block; }
+		body.overlay-tricorder div#pane-tricorder { display: block; }
 
-		/* Shared tactical frame brackets (kept inset from window edges). */
 		div.bracket
 		{
 			position: absolute;
-			width: 34dp;
-			height: 26dp;
+			width: 42dp;
+			height: 30dp;
 		}
 
-		div.b-tl { left: 56dp; top: 44dp; border-left: 2dp #7ab8d8; border-top: 2dp #7ab8d8; }
-		div.b-tr { right: 56dp; top: 44dp; border-right: 2dp #7ab8d8; border-top: 2dp #7ab8d8; }
-		div.b-bl { left: 56dp; bottom: 44dp; border-left: 2dp #7ab8d8; border-bottom: 2dp #7ab8d8; }
-		div.b-br { right: 56dp; bottom: 44dp; border-right: 2dp #7ab8d8; border-bottom: 2dp #7ab8d8; }
+		div.b-tl { left: 48dp; top: 38dp; border-left: 3dp #58b8e0; border-top: 3dp #58b8e0; border-top-left-radius: 10dp; }
+		div.b-tr { right: 48dp; top: 38dp; border-right: 3dp #58b8e0; border-top: 3dp #58b8e0; border-top-right-radius: 10dp; }
+		div.b-bl { left: 48dp; bottom: 38dp; border-left: 3dp #e09830; border-bottom: 3dp #e09830; border-bottom-left-radius: 10dp; }
+		div.b-br { right: 48dp; bottom: 38dp; border-right: 3dp #e09830; border-bottom: 3dp #e09830; border-bottom-right-radius: 10dp; }
 
 		div.mode-banner
 		{
 			position: absolute;
 			left: 50%;
-			top: 28dp;
-			width: 180dp;
-			margin-left: -90dp;
+			top: 24dp;
+			width: 240dp;
+			margin-left: -120dp;
 			text-align: center;
 			font-size: 12dp;
-			color: #9ed2ec;
-			background-color: rgba(8, 18, 28, 165);
-			border: 1dp rgba(122, 184, 216, 150);
-			padding: 3dp 6dp;
+			letter-spacing: 1dp;
+			color: #f2b450;
+			background-color: rgba(6, 12, 22, 195);
+			border-left: 6dp #58b8e0;
+			border-right: 6dp #58b8e0;
+			border-radius: 8dp;
+			padding: 4dp 10dp;
 		}
 
 		div.readout-bottom
 		{
 			position: absolute;
 			left: 50%;
-			bottom: 52dp;
+			bottom: 48dp;
 			width: 220dp;
 			margin-left: -110dp;
 			text-align: center;
-			background-color: rgba(8, 16, 24, 175);
-			border: 1dp rgba(122, 184, 216, 140);
+			background-color: rgba(6, 12, 22, 195);
+			border-left: 5dp #e09830;
+			border-right: 5dp #e09830;
+			border-radius: 8dp;
 			padding: 5dp 10dp;
 		}
 
@@ -97,7 +99,29 @@
 			background-color: #d85a4a;
 		}
 
-		/* Binoculars crosshair ticks */
+		/* Tricorder LCARS side scan rails */
+		div.tri-rail-l
+		{
+			position: absolute;
+			left: 28dp;
+			top: 110dp;
+			width: 6dp;
+			height: 240dp;
+			background-color: rgba(88, 184, 224, 155);
+			border-radius: 3dp;
+		}
+
+		div.tri-rail-r
+		{
+			position: absolute;
+			right: 28dp;
+			top: 110dp;
+			width: 6dp;
+			height: 240dp;
+			background-color: rgba(224, 152, 48, 155);
+			border-radius: 3dp;
+		}
+
 		div.binoc-h
 		{
 			position: absolute;
@@ -120,11 +144,10 @@
 			background-color: rgba(130, 210, 170, 140);
 		}
 
-		/* Disruptor scope */
-		div#pane-disruptor div.b-tl { border-color: #d88a4a; }
-		div#pane-disruptor div.b-tr { border-color: #d88a4a; }
-		div#pane-disruptor div.b-bl { border-color: #d88a4a; }
-		div#pane-disruptor div.b-br { border-color: #d88a4a; }
+		div#pane-disruptor div.b-tl,
+		div#pane-disruptor div.b-tr,
+		div#pane-disruptor div.b-bl,
+		div#pane-disruptor div.b-br { border-color: #e09830; }
 
 		div.scope-ring
 		{
@@ -135,7 +158,8 @@
 			height: 170dp;
 			margin-left: -85dp;
 			margin-top: -85dp;
-			border: 1dp rgba(224, 142, 72, 170);
+			border: 1dp rgba(224, 152, 48, 180);
+			border-radius: 85dp;
 		}
 
 		div.scope-h
@@ -146,7 +170,7 @@
 			width: 240dp;
 			height: 1dp;
 			margin-left: -120dp;
-			background-color: rgba(224, 142, 72, 170);
+			background-color: rgba(224, 152, 48, 180);
 		}
 
 		div.scope-v
@@ -157,7 +181,7 @@
 			width: 1dp;
 			height: 200dp;
 			margin-top: -100dp;
-			background-color: rgba(224, 142, 72, 170);
+			background-color: rgba(224, 152, 48, 180);
 		}
 
 		div#zoom-charge-fill
@@ -165,13 +189,11 @@
 			background-color: #e69044;
 		}
 
-		/* Night vision (amber/green tactical brackets, zero outer edge coverage) */
-		div#pane-nvg div.b-tl { border-color: #8ad87a; }
-		div#pane-nvg div.b-tr { border-color: #8ad87a; }
-		div#pane-nvg div.b-bl { border-color: #8ad87a; }
+		div#pane-nvg div.b-tl,
+		div#pane-nvg div.b-tr,
+		div#pane-nvg div.b-bl,
 		div#pane-nvg div.b-br { border-color: #8ad87a; }
 
-		/* Thermal visor (cool infrared wash inside frame) */
 		div#thermal-wash
 		{
 			position: absolute;
@@ -182,7 +204,6 @@
 			background-color: rgba(10, 30, 76, 72);
 		}
 
-		/* Panel turret side brackets (replaces turretComputerOverlayShader) */
 		div.turret-rail-l
 		{
 			position: absolute;
@@ -207,7 +228,6 @@
 			border-bottom: 2dp rgba(140, 200, 235, 190);
 		}
 
-		/* Force sense subtle rim */
 		div.sense-bar-top
 		{
 			position: absolute;
@@ -215,7 +235,7 @@
 			right: 120dp;
 			top: 14dp;
 			height: 2dp;
-			background-color: rgba(124, 190, 255, 175);
+			background-color: rgba(88, 184, 224, 175);
 		}
 
 		div.sense-bar-bot
@@ -225,13 +245,26 @@
 			right: 120dp;
 			bottom: 14dp;
 			height: 2dp;
-			background-color: rgba(124, 190, 255, 175);
+			background-color: rgba(88, 184, 224, 175);
 		}
 	</style>
 </head>
 <body>
 <div id="stage">
 <div id="page">
+
+	<div class="overlay-pane" id="pane-tricorder">
+		<div class="bracket b-tl"></div>
+		<div class="bracket b-tr"></div>
+		<div class="bracket b-bl"></div>
+		<div class="bracket b-br"></div>
+		<div class="tri-rail-l"></div>
+		<div class="tri-rail-r"></div>
+		<div class="mode-banner"><span id="zoom-tricorder-mode" data-l10n="ENGINE_HUD_TRICORDER_SCAN">ENGINE_HUD_TRICORDER_SCAN</span></div>
+		<div class="readout-bottom">
+			<div><span data-l10n="ENGINE_HUD_OPTICS">ENGINE_HUD_OPTICS</span> // <span id="zoom-tricorder-compass">N 000</span></div>
+		</div>
+	</div>
 
 	<div class="overlay-pane" id="pane-binoculars">
 		<div class="bracket b-tl"></div>

@@ -4795,8 +4795,28 @@ static void CreateInternalShaders( void )
 	stages[0].bundle[0].image[0] = tr.whiteImage;
 	stages[0].active = qtrue;
 	stages[0].bundle[0].rgbGen = CGEN_EXACT_VERTEX;
+	stages[0].bundle[0].alphaGen = AGEN_VERTEX;
 	stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 	tr.whiteShader = FinishShader();
+
+	// Engine-guaranteed 2D solid shaders (no retail .shader dependency):
+	// "white" uses straight alpha for StretchPic/fades; "<rml_white>" uses
+	// premultiplied alpha matching RmlUi 6.3 vertex colors (UI-01).
+	InitShader("white", lightmaps2d, stylesDefault);
+	stages[0].bundle[0].image[0] = tr.whiteImage;
+	stages[0].active = qtrue;
+	stages[0].bundle[0].rgbGen = CGEN_EXACT_VERTEX;
+	stages[0].bundle[0].alphaGen = AGEN_VERTEX;
+	stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	FinishShader();
+
+	InitShader("<rml_white>", lightmaps2d, stylesDefault);
+	stages[0].bundle[0].image[0] = tr.whiteImage;
+	stages[0].active = qtrue;
+	stages[0].bundle[0].rgbGen = CGEN_EXACT_VERTEX;
+	stages[0].bundle[0].alphaGen = AGEN_VERTEX;
+	stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+	FinishShader();
 
 	InitShader("<cinematic>", lightmapsNone, stylesDefault);
 	stages[0].bundle[0].image[0] = tr.defaultImage; // will be updated by specific cinematic images

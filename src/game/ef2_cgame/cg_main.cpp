@@ -80,8 +80,231 @@ std::unordered_map<std::string, qhandle_t> gModelCache;
 std::unordered_map<std::string, sfxHandle_t> gSoundCache;
 std::vector<ef2_sv::EntitySnapshot> gEntScratch;
 std::vector<ef2_sv::SoundEvent> gSoundScratch;
+std::vector<ef2_sv::ObjectiveSnapshot> gObjScratch;
 vec3_t gLastCamPos = { 0.0f, 0.0f, 0.0f };
 vec3_t gLastCamAng = { 0.0f, 0.0f, 0.0f };
+
+// EF2 dialog subtitle table (lowercase sound path -> text), .loc string table,
+// and global/objectiveslist.txt (objective name -> $$LocKey$$).
+std::unordered_map<std::string, std::string> gDialogText;
+std::unordered_map<std::string, std::string> gLocStrings;
+std::unordered_map<std::string, std::string> gObjDescriptions;
+std::string gLastDialogPath;
+std::string gLastObjHint;
+int64_t gSubtitleExpireUs = 0;
+int64_t gObjToastExpireUs = 0;
+bool gSubtitleActive = false;
+
+std::string LowerAscii( std::string s )
+{
+	for ( char &c : s )
+		c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
+	return s;
+}
+
+std::string TrimAscii( const std::string &s )
+{
+	size_t a = 0;
+	while ( a < s.size() && ( s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n' ) )
+		++a;
+	size_t b = s.size();
+	while ( b > a && ( s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n' ) )
+		--b;
+	return s.substr( a, b - a );
+}
+
+std::string InferSpeakerName( const std::string &soundPath )
+{
+	std::string low = LowerAscii( soundPath );
+	const size_t slash = low.find_last_of( '/' );
+	std::string base = ( slash != std::string::npos ) ? low.substr( slash + 1 ) : low;
+	const size_t us = base.find( '_' );
+	if ( us == std::string::npos || us == 0 )
+		return {};
+	std::string prefix = base.substr( 0, us );
+	static const struct { const char *key; const char *label; } kSpeakers[] = {
+		{ "munro", "Munro" },       { "tuvok", "Tuvok" },       { "chell", "Chell" },
+		{ "chang", "Chang" },       { "telsia", "Telsia" },     { "picard", "Picard" },
+		{ "jurot", "Jurot" },       { "korban", "Korban" },     { "franklin", "Franklin" },
+		{ "gonzales", "Gonzales" }, { "kleeya", "Kleeya" },     { "dallas", "Dallas" },
+		{ "sydney", "Sydney" },     { "barclay", "Barclay" },   { "stemmons", "Stemmons" },
+		{ "krindo", "Krindo" },     { "omag", "Omag" },         { "computer", "Computer" },
+		{ "comp", "Computer" },     { "borg", "Borg" },         { "crew", "Crewman" },
+	};
+	for ( const auto &sp : kSpeakers )
+	{
+		if ( prefix == sp.key )
+			return sp.label;
+	}
+	if ( !prefix.empty() && std::isalpha( (unsigned char)prefix[0] ) )
+	{
+		prefix[0] = (char)std::toupper( (unsigned char)prefix[0] );
+		return prefix;
+	}
+	return {};
+}
+
+void ParseDlgBuffer( const std::vector<uint8_t> &buf )
+{
+	const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
+	size_t pos = 0;
+	while ( pos < text.size() )
+	{
+		size_t nl = text.find( '\n', pos );
+		if ( nl == std::string::npos ) nl = text.size();
+		std::string line = TrimAscii( text.substr( pos, nl - pos ) );
+		pos = nl + 1;
+		if ( line.empty() || line == "DIALOG" || line.rfind( "//", 0 ) == 0 )
+			continue;
+		// Format: "<weight>\t<sound_path> <subtitle text>"
+		size_t sp = line.find_first_of( " \t" );
+		if ( sp == std::string::npos ) continue;
+		size_t pStart = line.find_first_not_of( " \t", sp );
+		if ( pStart == std::string::npos ) continue;
+		size_t pEnd = line.find_first_of( " \t", pStart );
+		if ( pEnd == std::string::npos ) continue;
+		std::string snd = LowerAscii( line.substr( pStart, pEnd - pStart ) );
+		std::string sub = TrimAscii( line.substr( pEnd + 1 ) );
+		if ( snd.empty() || sub.empty() )
+			continue;
+		gDialogText[snd] = sub;
+		if ( snd.rfind( "localization/", 0 ) == 0 )
+			gDialogText["loc/eng/" + snd.substr( 13 )] = sub;
+		const size_t sl = snd.find_last_of( '/' );
+		if ( sl != std::string::npos )
+			gDialogText[snd.substr( sl + 1 )] = sub;
+	}
+}
+
+void ParseLocBuffer( const std::vector<uint8_t> &buf )
+{
+	const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
+	size_t pos = 0;
+	while ( pos < text.size() )
+	{
+		size_t nl = text.find( '\n', pos );
+		if ( nl == std::string::npos ) nl = text.size();
+		std::string line = TrimAscii( text.substr( pos, nl - pos ) );
+		pos = nl + 1;
+		if ( line.empty() || line.rfind( "//", 0 ) == 0 )
+			continue;
+		const size_t q1 = line.find( '"' );
+		if ( q1 == std::string::npos ) continue;
+		const size_t q2 = line.find( '"', q1 + 1 );
+		if ( q2 == std::string::npos ) continue;
+		std::string key = LowerAscii( TrimAscii( line.substr( 0, q1 ) ) );
+		std::string val = line.substr( q1 + 1, q2 - q1 - 1 );
+		if ( !key.empty() && !val.empty() )
+			gLocStrings[key] = std::move( val );
+	}
+}
+
+std::string ResolveLocString( const std::string &raw )
+{
+	std::string s = TrimAscii( raw );
+	if ( s.size() >= 4 && s[0] == '$' && s[1] == '$' && s[s.size() - 1] == '$' && s[s.size() - 2] == '$' )
+		s = s.substr( 2, s.size() - 4 );
+	auto it = gLocStrings.find( LowerAscii( s ) );
+	if ( it != gLocStrings.end() )
+		return it->second;
+	return s;
+}
+
+void ParseObjectivesListBuffer( const std::vector<uint8_t> &buf )
+{
+	const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
+	std::string curName;
+	size_t pos = 0;
+	while ( pos < text.size() )
+	{
+		size_t nl = text.find( '\n', pos );
+		if ( nl == std::string::npos ) nl = text.size();
+		std::string line = TrimAscii( text.substr( pos, nl - pos ) );
+		pos = nl + 1;
+		if ( line.empty() || line.rfind( "//", 0 ) == 0 )
+			continue;
+		const size_t q1 = line.find( '"' );
+		if ( q1 == std::string::npos ) continue;
+		const size_t q2 = line.find( '"', q1 + 1 );
+		if ( q2 == std::string::npos ) continue;
+		const std::string key = LowerAscii( TrimAscii( line.substr( 0, q1 ) ) );
+		const std::string val = line.substr( q1 + 1, q2 - q1 - 1 );
+		if ( key == "name" )
+			curName = LowerAscii( val );
+		else if ( ( key == "desc" || key == "text" ) && !curName.empty() && !val.empty() )
+			gObjDescriptions[curName] = val;
+	}
+}
+
+std::string ResolveObjectiveText( const ef2_sv::ObjectiveSnapshot &o )
+{
+	if ( !o.description.empty() )
+		return ResolveLocString( o.description );
+	auto it = gObjDescriptions.find( LowerAscii( o.name ) );
+	if ( it != gObjDescriptions.end() )
+		return ResolveLocString( it->second );
+	return ResolveLocString( o.name );
+}
+
+void LoadEf2Localization( ef2_sv::Ef2Server &sv, const std::string &mapName )
+{
+	gDialogText.clear();
+	gLocStrings.clear();
+	gObjDescriptions.clear();
+	std::vector<uint8_t> buf;
+	if ( !mapName.empty() )
+	{
+		if ( sv.ReadVfsFile( "loc/eng/dialog/" + mapName + ".dlg", buf ) )
+			ParseDlgBuffer( buf );
+	}
+	buf.clear();
+	if ( sv.ReadVfsFile( "global/objectiveslist.txt", buf ) )
+		ParseObjectivesListBuffer( buf );
+	static const char *const kLocFiles[] = {
+		"loc/eng/stringresource/globalstrings.loc",
+		"loc/eng/stringresource/borg.loc",
+		"loc/eng/stringresource/ent.loc",
+		"loc/eng/stringresource/ent-attack.loc",
+		"loc/eng/stringresource/dallas.loc",
+		"loc/eng/stringresource/attrexian_station.loc",
+		"loc/eng/stringresource/attrexian_colony.loc",
+		"loc/eng/stringresource/drull_ruins1.loc",
+		"loc/eng/stringresource/drull_ruins2.loc",
+		"loc/eng/stringresource/drull_ruins3.loc",
+		"loc/eng/stringresource/k7_starbase.loc",
+		"loc/eng/stringresource/romulan_installation.loc",
+		"loc/eng/stringresource/starfleet_academy.loc",
+		"loc/eng/stringresource/training.loc",
+		"loc/eng/stringresource/secret.loc",
+	};
+	for ( const char *f : kLocFiles )
+	{
+		buf.clear();
+		if ( sv.ReadVfsFile( f, buf ) )
+			ParseLocBuffer( buf );
+	}
+}
+
+void MaybeDispatchSubtitle( const std::string &soundPath, bool inCamera, int64_t serverTimeUs )
+{
+	if ( soundPath.empty() )
+		return;
+	const std::string key = LowerAscii( soundPath );
+	auto it = gDialogText.find( key );
+	if ( it == gDialogText.end() )
+	{
+		const size_t sl = key.find_last_of( '/' );
+		if ( sl != std::string::npos )
+			it = gDialogText.find( key.substr( sl + 1 ) );
+	}
+	if ( it == gDialogText.end() || it->second.empty() )
+		return;
+	const std::string speaker = InferSpeakerName( key );
+	Trap( CG_RML_SETSUBTITLE, (intptr_t)speaker.c_str(), (intptr_t)it->second.c_str(), inCamera ? 1 : 0 );
+	const int64_t durMs = std::clamp<int64_t>( (int64_t)it->second.size() * 65LL + 1500LL, 2500LL, 9000LL );
+	gSubtitleExpireUs = serverTimeUs + durMs * 1000LL;
+	gSubtitleActive = true;
+}
 
 // Per-frame evaluated pose buffers (deque preserves element pointers until RenderScene).
 std::deque<std::vector<float>> gFrameSkinArena;
@@ -355,9 +578,16 @@ void Ef2Cg_Init()
 	if ( !mapName.empty() )
 	{
 		gLoadedMap = mapName;
+		if ( ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer(); sv && sv->IsMapLoaded() )
+			LoadEf2Localization( *sv, mapName );
 		const std::string worldPath = "level/" + mapName + ".dfw";
 		Trap( CG_R_LOADWORLDMAP, (intptr_t)worldPath.c_str() );
 	}
+	gLastDialogPath.clear();
+	gLastObjHint.clear();
+	gSubtitleExpireUs = 0;
+	gObjToastExpireUs = 0;
+	gSubtitleActive = false;
 }
 
 void Ef2Cg_Shutdown()
@@ -367,7 +597,13 @@ void Ef2Cg_Shutdown()
 	gFrameSkinArena.clear();
 	gFrameMorphArena.clear();
 	gResolvedParents.clear();
+	gDialogText.clear();
+	gLocStrings.clear();
+	gObjDescriptions.clear();
 	gLoadedMap.clear();
+	gLastDialogPath.clear();
+	gLastObjHint.clear();
+	gSubtitleActive = false;
 	gWhiteShader = 0;
 }
 
@@ -635,11 +871,13 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&child );
 	}
 
-	// Dispatch EF2 spatial/local sounds into OpenAL Soft.
+	// Dispatch EF2 spatial/local sounds into OpenAL Soft and live dialog subtitles.
 	Trap( CG_S_RESPATIALIZE, 0, (intptr_t)rd.vieworg, (intptr_t)rd.viewaxis, 0 );
 	sv->DrainSoundEvents( gSoundScratch );
 	for ( const auto &sev : gSoundScratch )
 	{
+		if ( sev.soundPath.find( "dialog/" ) != std::string::npos )
+			MaybeDispatchSubtitle( sev.soundPath, ps.cinematic || ps.useCamera, serverTimeUs );
 		const sfxHandle_t sfx = ResolveSoundHandle( sev.soundPath );
 		if ( sfx <= 0 )
 			continue;
@@ -653,6 +891,35 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)sev.channel );
 		}
 	}
+
+	if ( ps.valid && !ps.dialogSoundPath.empty() && ps.dialogSoundPath != gLastDialogPath )
+	{
+		gLastDialogPath = ps.dialogSoundPath;
+		MaybeDispatchSubtitle( ps.dialogSoundPath, ps.cinematic || ps.useCamera, serverTimeUs );
+	}
+	else if ( gSubtitleActive && serverTimeUs > gSubtitleExpireUs )
+	{
+		Trap( CG_RML_SETSUBTITLE, (intptr_t)"", (intptr_t)"", 0 );
+		gSubtitleActive = false;
+	}
+
+	// Track newest visible incomplete objective for brief LCARS objective toast.
+	sv->GetObjectives( gObjScratch );
+	for ( const auto &o : gObjScratch )
+	{
+		if ( o.show && !o.complete && !o.failed )
+		{
+			const std::string resolved = ResolveObjectiveText( o );
+			if ( !resolved.empty() && resolved != gLastObjHint )
+			{
+				gLastObjHint = resolved;
+				gObjToastExpireUs = serverTimeUs + 6000000LL;
+			}
+			break;
+		}
+	}
+	if ( !gLastObjHint.empty() && gObjToastExpireUs > 0 && serverTimeUs > gObjToastExpireUs )
+		gObjToastExpireUs = 0;
 
 	Trap( CG_R_RENDERSCENE, (intptr_t)&rd );
 
@@ -668,27 +935,98 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 	hud->version = HUD_STATE_VERSION;
 	hud->mode = 1; // HUD_FOOT
 	hud->ammo = HUD_AMMO_NONE;
+	hud->reserveAmmo = -1;
+	hud->altAmmo = -1;
 
 	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
 	ef2_sv::PlayerSnapshot ps;
 	if ( sv && sv->GetPlayerSnapshot( ps ) && ps.valid )
 	{
-		hud->mode = ps.cinematic ? 0 : 1;
+		hud->mode = ( ps.cinematic || ps.useCamera ) ? 0 : 1;
 		hud->health = ps.health;
 		hud->maxHealth = 100;
 		hud->armor = ps.armor;
-		hud->ammo = ( ps.ammo >= 0 ) ? ps.ammo : HUD_AMMO_NONE;
+		hud->maxArmor = 100;
+
+		if ( ps.maxShotsLeft > 0 || ps.shotsLeft > 0 )
+		{
+			hud->ammo = ps.shotsLeft;
+			hud->ammoMax = ps.maxShotsLeft > 0 ? ps.maxShotsLeft : 100;
+		}
+		else if ( ps.ammo >= 0 )
+		{
+			hud->ammo = ps.ammo;
+			hud->ammoMax = ps.maxAmmo > 0 ? ps.maxAmmo : 100;
+		}
+		if ( ps.maxAmmo > 0 || ps.ammo > 0 )
+		{
+			hud->reserveAmmo = ps.ammo;
+			hud->reserveMax = ps.maxAmmo > 0 ? ps.maxAmmo : 100;
+		}
+		if ( ps.shotsRight > 0 )
+			hud->altAmmo = ps.shotsRight;
+
+		hud->viewModeMask = ps.viewModeMask;
 		hud->forceSight = ( ( ps.viewModeMask & ~1u ) != 0 ) ? 1 : 0;
+
+		if ( !ps.weaponName.empty() )
+		{
+			const std::string wn = ResolveLocString( ps.weaponName );
+			Q_strncpyz( hud->weaponName, wn.c_str(), sizeof( hud->weaponName ) );
+		}
+		if ( gObjToastExpireUs > 0 && !gLastObjHint.empty() )
+		{
+			Q_strncpyz( hud->objectiveHint, gLastObjHint.c_str(), sizeof( hud->objectiveHint ) );
+		}
 		if ( ps.bossHealth > 0 )
 		{
 			hud->bossActive = 1;
 			hud->bossHealth = ps.bossHealth;
 			hud->bossMaxHealth = 100;
-			Q_strncpyz( hud->bossName, ps.bossName.c_str(), sizeof( hud->bossName ) );
+			const std::string bn = ResolveLocString( ps.bossName );
+			Q_strncpyz( hud->bossName, bn.c_str(), sizeof( hud->bossName ) );
 		}
 		int yaw = (int)std::fmod( ps.viewangles[1], 360.0f );
 		if ( yaw < 0 ) yaw += 360;
 		hud->viewYaw = yaw;
+	}
+}
+
+void Ef2Cg_FillDatapadState( datapadState_t *dp )
+{
+	if ( !dp )
+		return;
+	std::memset( dp, 0, sizeof( *dp ) );
+	dp->version = DATAPAD_VERSION;
+
+	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
+	if ( !sv || !sv->IsMapLoaded() )
+		return;
+
+	ef2_sv::PlayerSnapshot ps;
+	if ( sv->GetPlayerSnapshot( ps ) && ps.valid )
+	{
+		dp->health = ps.health;
+		dp->maxHealth = 100;
+		dp->armor = ps.armor;
+	}
+
+	std::vector<ef2_sv::ObjectiveSnapshot> objs;
+	sv->GetObjectives( objs );
+	for ( const auto &o : objs )
+	{
+		if ( !o.show && !o.complete && !o.failed )
+			continue;
+		if ( dp->objectiveCount >= DATAPAD_MAX_OBJECTIVES )
+		{
+			dp->objectivesDropped++;
+			continue;
+		}
+		datapadObjective_t &dst = dp->objectives[dp->objectiveCount++];
+		dst.status = o.failed ? DATAPAD_OBJ_FAILED
+					 : ( o.complete ? DATAPAD_OBJ_SUCCEEDED : DATAPAD_OBJ_PENDING );
+		const std::string text = ResolveObjectiveText( o );
+		Q_strncpyz( dst.text, text.c_str(), sizeof( dst.text ) );
 	}
 }
 
@@ -738,8 +1076,7 @@ extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, int
 		return 1;
 
 	case CG_GET_DATAPAD_STATE:
-		if ( arg0 )
-			std::memset( reinterpret_cast<void *>( arg0 ), 0, sizeof( datapadState_t ) );
+		Ef2Cg_FillDatapadState( reinterpret_cast<datapadState_t *>( arg0 ) );
 		return 1;
 
 	case CG_GET_LOADOUT:

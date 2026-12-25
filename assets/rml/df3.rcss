@@ -1,62 +1,17 @@
-/* The element defaults, because RmlUi has none.
- *
- * A browser knows a div is a block. RmlUi does not: it ships no default style
- * sheet at all, and an element nobody has styled is INLINE. Documents written
- * as if HTML rules applied therefore lay out as a paragraph of boxes, and the
- * awkward part is that this looks nearly right - one short box per line reads
- * as a row, and the mistake only shows when a row is asked how wide it is.
- *
- * Measured, on two documents that had been on screen for a week: the
- * inspector's "shadows" row reported 63x16 inside a panel 190 wide, and its
- * width CHANGED when the value it displayed changed. Its hover highlight was
- * the width of the text rather than of the row, which is why clicking near the
- * right hand edge of a row did nothing - a defect that had been photographed
- * repeatedly and never seen, because a screenshot of a panel that looks like
- * rows is a screenshot of rows.
- *
- * So the defaults are written down once, here, and every document links this
- * first. The alternative - display: block on every rule in every document - is
- * the same knowledge kept in as many places as there are screens.
- */
+/* Elite Force Engine shared LCARS stylesheet (UI-01).
+ * 1-to-1 retail Star Trek: Elite Force II LCARS palette and frame grammar on
+ * RmlUi 6.3, preserving #stage 16:9 centering on 16:9 / 21:9 ultrawide. */
 
 body, div, p, h1, h2, h3
 {
 	display: block;
 }
 
-/* Inline by default already, and named anyway: these are the two that carry
- * text inside a row, and a future reader should not have to know which way
- * RmlUi leans to know why they sit side by side. */
 span, em, strong
 {
 	display: inline;
 }
 
-/* THE SHELL: a backdrop that reaches the monitor's edge and content that does
- * not.
- *
- * Two boxes, and the point of the change is that they are two.
- *
- * body is the SPACE. It is as wide as the window, whatever shape the window is,
- * because the context is created at the size of SPACE2D_SCREEN - see the note
- * on RML_DESIGN_H in cl_rml.cpp. A background on it covers the screen. This is
- * where a blur goes when there is one.
- *
- * #stage is the DESIGN BOX, 16:9, centred, and everything a person reads lives
- * in it. Sized in vh so it follows the window without a line of code: 177.78vh
- * is sixteen ninths of the height, which is 16:9 by construction on any monitor
- * wider than that. The media query is the other case - a 4:3 or 16:10 screen,
- * where the box runs out of width first and has to be sized from that instead.
- *
- * Centred with flex rather than with auto margins, because auto margins centre
- * one axis and the box needs both.
- *
- * WHY 16:9 AND NOT THE WINDOW. A row of text laid across 21:9 is a row nobody
- * can read: the eye loses the line on the way back. The old interface solved
- * that by fitting EVERYTHING into 4:3 and painting black beside it, which also
- * threw away the backdrop. Fixing the content and freeing the backdrop is the
- * same fix without the black.
- */
 body
 {
 	width: 100%;
@@ -68,62 +23,78 @@ body
 
 	font-family: franklin_medium;
 	font-size: 14dp;
-	color: #d8d8d8;
+	color: #e6dcc8;
 }
 
 body[fullscreen="1"]
 {
-	background-color: #060a10;
+	background-color: #03060b;
 }
 
-/* UI-69: semi-transparent veil over the blurred freeze-frame when pausing in-game.
- * Specificity (0,2,1) beats per-document body { background-color: #060a10; } while
- * leaving CA_DISCONNECTED menus opaque. */
 body[fullscreen="1"].backdrop-blur
 {
-	background-color: #060a1066;
+	background-color: #03060ba8;
 }
 
-/* Shared menu chrome (UI-70): every menu screen inherits these defaults and
- * overrides only what differs. */
+/* Shared LCARS menu chrome: deep space frame with left amber/blue LCARS rail,
+ * top golden bar, and rounded LCARS pill buttons matching retail menu_main.urc. */
 div#frame
 {
+	box-sizing: border-box;
 	position: absolute;
-	left: 80dp;
-	top: 40dp;
-	width: 480dp;
-	height: 400dp;
+	left: 56dp;
+	top: 36dp;
+	width: 528dp;
+	height: 408dp;
+	padding: 16dp 20dp 16dp 26dp;
+	background-color: rgba(6, 11, 20, 232);
+	border-left: 10dp #e09830;
+	border-top: 4dp #e09830;
+	border-bottom: 4dp #5a84c8;
+	border-right: 1dp rgba(90, 132, 200, 140);
+	border-top-left-radius: 16dp;
+	border-bottom-left-radius: 16dp;
 }
 
 div#title
 {
 	font-size: 20dp;
-	color: #66ccff;
-	margin-bottom: 8dp;
+	color: #f2b450;
+	letter-spacing: 1dp;
+	margin-bottom: 12dp;
+	padding-bottom: 6dp;
+	border-bottom: 2dp #5a84c8;
 }
 
 div#error
 {
-	color: #ff9966;
+	color: #ff7058;
 	margin-bottom: 8dp;
 }
 
 div.opt
 {
-	padding: 1dp 4dp 1dp 4dp;
+	padding: 4dp 12dp 4dp 12dp;
+	margin-bottom: 4dp;
+	background-color: rgba(24, 38, 62, 175);
+	border-left: 6dp #9a82c8;
+	border-radius: 7dp;
+	color: #f0e4cc;
 	tab-index: auto;
 }
 
 div.opt:hover
 {
-	background-color: #23303c;
+	background-color: #5a84c8;
+	border-left-color: #f2b450;
 	color: #ffffff;
 }
 
 div.opt:focus
 {
-	background-color: #1d3a52;
-	color: #ffffff;
+	background-color: #e09830;
+	border-left-color: #ffde96;
+	color: #05080f;
 }
 
 div#stage
@@ -143,17 +114,6 @@ div#stage
 	}
 }
 
-/* The old 4:3 page, centred in the stage.
- *
- * Every screen written before the stage existed is laid out in 640x480 and its
- * numbers still mean what they meant, because the design box is 480 units tall
- * - the same 480 the rest of this engine's 2D uses. So a screen keeps working
- * unchanged, in the middle, while the backdrop behind it now reaches the edge.
- *
- * This is scaffolding, not a design. A screen that is re-laid for 16:9 drops
- * #page and puts its content straight in #stage; when the last one has, this
- * rule goes with it.
- */
 div#page
 {
 	position: absolute;
@@ -164,28 +124,6 @@ div#page
 	height: 480dp;
 }
 
-/* THE MENU ARRIVES AND LEAVES, rather than appearing and vanishing.
- *
- * A screen that is opaque - and they are opaque now, because a translucent one
- * over an unblurred scene reads as a bug rather than as depth - cuts to black
- * in one frame when it opens. A fade costs nothing and is the difference
- * between a menu and a hard cut.
- *
- * Two halves. Coming IN is an animation and runs by itself when the document is
- * shown. Going OUT cannot be: the document has to still exist while it fades,
- * and RmlUi has no exit animation - so the client sets opacity to zero, a
- * transition carries it, and the close happens when it has finished.
- *
- * ONLY THE SHAPE IS HERE. The duration is not, and neither is the animation
- * property: cl_rml.cpp sets both on the document, from cl_rmlFade, because the
- * client has to know the number anyway - it decides when the faded-out document
- * is destroyed - and the same duration written in two files is a pair that
- * disagrees the first time one of them moves.
- *
- * Not on the console either way. It has a drawer of its own, timed in the
- * client against Con_DisplayFrac, and a second fade over the top of it would be
- * two animations arguing about the same opening.
- */
 @keyframes df3-fade-in
 {
 	from { opacity: 0; }
@@ -197,49 +135,55 @@ body
 	opacity: 1;
 }
 
-/* THE FOUR CONTROLS, and the rule that binds them: one row shape, the value in
- * the same column on every row, and the same keys everywhere - up and down move
- * between rows, left and right move within one, whatever is in it.
- *
- * That rule is worth more than any of the shapes. An interface where a key does
- * one thing on one row and something else on the next is one people stop
- * trusting, however good each row looks on its own.
- */
+/* Shared LCARS scrollbars. */
+scrollbarvertical
+{
+	width: 8dp;
+}
 
-/* A stepper's arrows. Dead at the end of the list rather than absent: the gap
- * where an arrow used to be is a layout shift, and a dim arrow says "this is as
- * far as it goes" where nothing says anything. */
+scrollbarvertical slidertrack
+{
+	background-color: #0d1624;
+}
+
+scrollbarvertical sliderbar
+{
+	width: 8dp;
+	min-height: 20dp;
+	background-color: #5a84c8;
+	border-radius: 3dp;
+}
+
+scrollbarvertical sliderarrowdec,
+scrollbarvertical sliderarrowinc
+{
+	height: 0dp;
+}
+
+/* Shared option controls (steppers, switches, dropdowns) in LCARS palette. */
 span.step
 {
-	color: #6b7684;
-	padding: 0dp 4dp 0dp 4dp;
+	color: #9a82c8;
+	padding: 0dp 5dp 0dp 5dp;
 }
 
 span.step:hover
 {
-	color: #ffffff;
-	background-color: #23303c;
+	color: #05080f;
+	background-color: #f2b450;
+	border-radius: 3dp;
 }
 
-/* A switch. Two boxes and a class - the track is the element the client gives
- * an id to, and the knob inside it moves when the value does.
- *
- * Sized in dp against the row's own height rather than in ems: a switch that
- * grows with the font grows into the row above it. */
 span.track
 {
 	display: inline-block;
 	width: 26dp;
 	height: 12dp;
-	background-color: #2a3440;
-	border-width: 1dp;
-	border-color: #3c4650;
-}
-
-/* A gap after the switch, so the value's name is not welded to it. */
-span.track
-{
 	margin-right: 6dp;
+	background-color: #162236;
+	border-width: 1dp;
+	border-color: #5a84c8;
+	border-radius: 5dp;
 }
 
 span.track span.knob
@@ -249,58 +193,53 @@ span.track span.knob
 	height: 10dp;
 	margin-left: 1dp;
 	margin-top: 1dp;
-	background-color: #6b7684;
+	background-color: #8ea4c4;
+	border-radius: 4dp;
 }
 
-/* On. The knob moves to the far side and the track lights, so the state is
- * legible from the shape alone and from the colour alone - one of the two is
- * enough for anybody who cannot use the other. */
 span.track.on
 {
-	background-color: #1d5c8a;
-	border-color: #3f8fc7;
+	background-color: #c87f1e;
+	border-color: #f2b450;
 }
 
 span.track.on span.knob
 {
 	margin-left: 14dp;
-	background-color: #ffffff;
+	background-color: #fff6dc;
 }
 
 span.track:hover
 {
-	border-color: #66ccff;
+	border-color: #ffcf70;
 }
 
-/* As far as it goes. Dim rather than gone: an arrow that disappears takes its
- * width with it and the value beside it jumps. */
 span.step.dead
 {
-	color: #38414c;
+	color: #3e4b5e;
 }
 
 span.step.dead:hover
 {
-	color: #38414c;
+	color: #3e4b5e;
 	background-color: transparent;
 }
 
-/* Native <select> dropdown for long option lists (UI-49 / UI-99). */
 select.list
 {
 	display: inline-block;
 	width: 150dp;
 	height: 16dp;
-	background-color: #101820;
+	background-color: #0d1726;
 	border-width: 1dp;
-	border-color: #3c4650;
+	border-color: #5a84c8;
 	color: #ffffff;
 	padding: 0dp 4dp 0dp 4dp;
 }
 
 select.list:hover
 {
-	border-color: #66ccff;
+	border-color: #f2b450;
 }
 
 select.list selectvalue
@@ -316,15 +255,15 @@ select.list selectarrow
 	display: inline-block;
 	width: 10dp;
 	height: 16dp;
-	background-color: #2a3440;
+	background-color: #5a84c8;
 }
 
 select.list selectbox
 {
 	display: block;
-	background-color: #0e141c;
+	background-color: #09111c;
 	border-width: 1dp;
-	border-color: #3f8fc7;
+	border-color: #e09830;
 	max-height: 140dp;
 	overflow-y: auto;
 	z-index: 50;
@@ -334,17 +273,17 @@ select.list option
 {
 	display: block;
 	padding: 2dp 4dp 2dp 4dp;
-	color: #d8d8d8;
+	color: #e6dcc8;
 }
 
 select.list option:hover
 {
-	background-color: #23303c;
+	background-color: #5a84c8;
 	color: #ffffff;
 }
 
 select.list option:checked
 {
-	background-color: #1d3a52;
-	color: #ffffff;
+	background-color: #e09830;
+	color: #05080f;
 }

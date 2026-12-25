@@ -5,7 +5,6 @@ status: pending
 effort: m
 tags: ["slice", "срез"]
 phase: "m04-cgame-ui-slice"
-dependencies: ["UI-01"]
 ---
 
 ## Задача

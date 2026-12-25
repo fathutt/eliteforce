@@ -34,6 +34,8 @@ typedef enum {
 #define HUD_SELECT_TIME		1400
 
 #define HUD_BOSS_NAME_MAX	64
+#define HUD_WEAPON_NAME_MAX	64
+#define HUD_OBJECTIVE_MAX	128
 
 typedef struct {
 	int		version;
@@ -43,7 +45,12 @@ typedef struct {
 	int		health;
 	int		maxHealth;
 	int		armor;
-	int		ammo;				// >= 0 rounds, HUD_AMMO_NONE (-1), HUD_AMMO_SABER (-2)
+	int		maxArmor;
+	int		ammo;				// >= 0 rounds/shots, HUD_AMMO_NONE (-1), HUD_AMMO_SABER (-2)
+	int		ammoMax;
+	int		reserveAmmo;		// secondary energy/reserve pool (-1 when unused)
+	int		reserveMax;
+	int		altAmmo;			// alt-fire shots (-1 when unused)
 	int		saberStyle;			// ps->saberAnimLevel
 	int		forcePower;			// ps->forcePower
 	int		forceMax;			// ps->forcePowerMax
@@ -61,7 +68,7 @@ typedef struct {
 	int		selectItem;
 	int		weaponsMask;		// ps->stats[STAT_WEAPONS]
 
-	// Extended HUD fields for UI-72 / UI-22 / UI-68 / UI-94.
+	// Extended HUD fields for UI-72 / UI-22 / UI-68 / UI-94 / UI-01 (EF2 LCARS).
 	int		bactaCount;
 	int		batteryCharge;
 	int		batteryMax;
@@ -72,9 +79,12 @@ typedef struct {
 	int		useableHint;
 	int		turretOverlay;
 	int		forceSight;
+	unsigned int viewModeMask;	// EF2 tricorder active viewMode bitmask (bits >= 1)
 	int		bossActive;
 	int		bossHealth;
 	int		bossMaxHealth;
 	int		bossInvulnerable;
 	char	bossName[HUD_BOSS_NAME_MAX];
+	char	weaponName[HUD_WEAPON_NAME_MAX];
+	char	objectiveHint[HUD_OBJECTIVE_MAX];
 } hudState_t;

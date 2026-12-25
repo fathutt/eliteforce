@@ -102,9 +102,13 @@ public:
 			return;
 		}
 
-		// Handle zero is "no texture", and the renderer's white image is what
-		// an untextured quad is drawn with everywhere else in this engine.
-		const qhandle_t shader = texture ? (qhandle_t)( texture - 1 ) : cls.whiteShader;
+		// Handle zero is "no texture": use engine premultiplied <rml_white> so
+		// RmlUi vector boxes/borders honor vertex colors without retail shaders.
+		if ( !texture && !rmlWhiteShader ) {
+			rmlWhiteShader = re.RegisterShader( "<rml_white>" );
+		}
+		const qhandle_t shader = texture ? (qhandle_t)( texture - 1 )
+			: ( rmlWhiteShader ? rmlWhiteShader : cls.whiteShader );
 
 		if ( !transformEnabled ) {
 			re.Draw2DGeometry( geom->verts.data(), (int)geom->verts.size(),
@@ -209,6 +213,7 @@ public:
 	{
 		genTextures.clear();
 		genSerial = 0;
+		rmlWhiteShader = 0;
 	}
 
 	void EnableScissorRegion( bool enable ) override
@@ -256,6 +261,7 @@ private:
 	Rml::Vector<r2dVertex_t>	transformedVerts;
 	Rml::Vector<GenTexSlot>		genTextures;
 	int							genSerial = 0;
+	qhandle_t					rmlWhiteShader = 0;
 };
 
 static Df3RmlRenderInterface rml_render;

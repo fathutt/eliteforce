@@ -1,43 +1,9 @@
-<!-- Game picker screen (UI-20).
-     Populated dynamically from data/<id>/game.dfscript by CL_RmlBuildGames. -->
+<!-- Campaign picker screen (UI-20 / UI-01). -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3</title>
+	<title>Star Trek: Elite Force</title>
 	<style>
-		body
-		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-			background-color: #060a10;
-		}
-
-		div#frame
-		{
-			position: absolute;
-			left: 80dp;
-			top: 40dp;
-			width: 480dp;
-			height: 400dp;
-		}
-
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 10dp;
-		}
-
-		div#error
-		{
-			color: #cc6666;
-			margin-bottom: 8dp;
-		}
-
 		div#games
 		{
 			margin-bottom: 12dp;
@@ -45,31 +11,13 @@
 
 		div#nogames
 		{
-			color: #a8b2bc;
+			color: #9cb2d4;
 			margin-bottom: 8dp;
-		}
-
-		div.opt
-		{
-			padding: 2dp 4dp 2dp 4dp;
-			tab-index: auto;
-		}
-
-		div.opt:hover
-		{
-			background-color: #23303c;
-			color: #ffffff;
-		}
-
-		div.opt:focus
-		{
-			background-color: #1d3a52;
-			color: #ffffff;
 		}
 
 		div.opt.active
 		{
-			color: #66ccff;
+			border-left-color: #f2b450;
 		}
 	</style>
 </head>

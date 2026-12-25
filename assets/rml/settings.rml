@@ -1,140 +1,35 @@
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 settings</title>
+	<title>Elite Force Configure</title>
 	<style>
-		/* The size of the context, explicitly. Without it a percentage or a
-		   "right:" on anything inside resolves against a containing block of no
-		   width, and the screen assembles itself off the left edge of the
-		   frame. That cost an afternoon once already, on the inspector. */
-		body
-		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-
-			/* Not opaque. A settings screen that hides what it is changing is
-			   a settings screen somebody has to close to see the effect of,
-			   and every one of these settings is a picture. */
-			background-color: #060a10;
-		}
-
-		div#frame
-		{
-			position: absolute;
-			left: 80dp;
-			top: 40dp;
-			width: 480dp;
-			height: 400dp;
-		}
-
-		div#title
-		{
-			font-size: 20dp;
-			color: #66ccff;
-			margin-bottom: 8dp;
-		}
-
-		/* The list is taller than the space for it, on purpose. Retail screens
-		   have lists longer than a screen and this one is the first thing here
-		   that clips - which is also the first exercise the render interface's
-		   scissor has ever had. */
 		div#groups
 		{
-			/* The width is not optional. An element that scrolls shrink-wraps
-			   to its content in RCSS, and without this the list came out
-			   EIGHT units wide with every row wrapped onto two lines - which
-			   is not a layout anybody would describe as scrolling. */
 			width: 100%;
-			height: 200dp;
+			height: 224dp;
 			overflow-y: auto;
-		}
-
-		/* The scrollbar has to be given a size, and this is not decoration.
-		   RmlUi builds the scrollbar out of real elements and has no default
-		   style for them, so an unstyled one takes what it likes: measured,
-		   the rows inside the list came out EIGHT units wide with their text
-		   wrapped onto two lines. A scrollbar with no width written down is
-		   not an invisible scrollbar. */
-		scrollbarvertical
-		{
-			width: 8dp;
-		}
-
-		scrollbarvertical slidertrack
-		{
-			background-color: #101418;
-		}
-
-		scrollbarvertical sliderbar
-		{
-			width: 8dp;
-			min-height: 20dp;
-			background-color: #3c4650;
-		}
-
-		/* No arrows. They would need art and they are not how anybody scrolls
-		   a list of twenty-one things. */
-		scrollbarvertical sliderarrowdec,
-		scrollbarvertical sliderarrowinc
-		{
-			height: 0dp;
+			margin-bottom: 8dp;
 		}
 
 		div.group
 		{
 			margin-top: 6dp;
-			margin-bottom: 2dp;
-			font-size: 12dp;
-			color: #6b7684;
+			margin-bottom: 3dp;
+			font-size: 11dp;
+			letter-spacing: 1dp;
+			color: #f2b450;
 		}
 
-		div.opt
-		{
-			padding: 1dp 4dp 1dp 4dp;
-		}
-
-		div.opt:hover
-		{
-			background-color: #23303c;
-			color: #ffffff;
-		}
-
-		/* The row the keyboard is on. A different colour from hover rather
-		   than the same one, because the two are not the same fact: the
-		   pointer is where a hand is now, and this is where Enter would go.
-		   A screen where they look alike is a screen that lies whenever the
-		   pointer happens to rest somewhere. */
-		div.opt:focus
-		{
-			background-color: #1d3a52;
-			color: #ffffff;
-		}
-
-		/* Focusable at all. RmlUi will not give focus to an element that has
-		   not asked for it, and an element that cannot take focus silently
-		   does nothing when Focus() is called on it - which reads exactly like
-		   the key handler not being reached. */
-		div.opt
-		{
-			tab-index: auto;
-		}
-
-		span.name
-		{
-			color: #8d99a6;
-		}
-
-		/* The value column starts at the same place on every row, so the
-		   screen can be read down the right hand side. A row is one line, so
-		   this is a width on the name rather than a table. */
 		span.name
 		{
 			display: inline-block;
-			width: 150dp;
+			width: 168dp;
+			color: #c8d6e8;
+		}
+
+		div.opt:focus span.name
+		{
+			color: #05080f;
 		}
 
 		span.value
@@ -142,16 +37,23 @@
 			color: #ffffff;
 		}
 
+		div.opt:focus span.value
+		{
+			color: #05080f;
+		}
+
 		div.opt.dead
 		{
-			color: #4f5964;
+			color: #566374;
+			background-color: rgba(16, 24, 38, 120);
+			border-left-color: #3a4658;
 		}
 
 		div#footnote
 		{
-			margin-top: 10dp;
-			font-size: 12dp;
-			color: #6b7684;
+			margin-top: 6dp;
+			font-size: 11dp;
+			color: #8294ae;
 		}
 	</style>
 </head>
@@ -161,20 +63,10 @@
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
 
-			<!-- Filled by the client from the table in cl_options.cpp. The list of
-			     settings is code because it is a list of cvars; the shape and the
-			     colours of a row are style, and style is what an asset is for. -->
 			<div id="groups"></div>
 
-			<!-- Back, by the id the client watches for. Escape does the same
-			     thing; a screen with no way out that a pointer can reach is a
-			     screen somebody gets stuck on. -->
-			<!-- The controls screen, reached the way every other screen is: an id
-			     that names a document. -->
 			<div class="opt dead" id="apply" data-l10n="ENGINE_UI_APPLY">ENGINE_UI_APPLY</div>
-
 			<div class="opt" id="goto_controls" data-l10n="ENGINE_UI_CONTROLS">ENGINE_UI_CONTROLS</div>
-
 			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
 
 			<div id="footnote" data-l10n="ENGINE_UI_NEEDS_VID_RESTART">ENGINE_UI_NEEDS_VID_RESTART</div>

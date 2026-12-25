@@ -86,6 +86,8 @@ static qboolean CL_RmlHudGet( hudState_t *out )
 	memset( out, 0, sizeof( *out ) );
 	out->mode = HUDMODE_NONE;
 	out->ammo = HUD_AMMO_NONE;
+	out->reserveAmmo = -1;
+	out->altAmmo = -1;
 	out->modeValue = -1;
 	out->vehSpeed = -1;
 	out->vehTurbo = -1;
@@ -242,7 +244,8 @@ void CL_RmlZoom( void )
 	}
 
 	const char *zoomName = DF3_HudZoomModeName( hud.zoomMode );
-	const bool anyOverlay = ( zoomName != nullptr ) || ( hud.turretOverlay != 0 ) || ( hud.forceSight != 0 );
+	const bool tricorderOn = ( hud.viewModeMask & ~1u ) != 0;
+	const bool anyOverlay = ( zoomName != nullptr ) || ( hud.turretOverlay != 0 ) || ( hud.forceSight != 0 ) || tricorderOn;
 
 	if ( cl_hudTrace && cl_hudTrace->integer
 		&& ( hud.zoomMode != s_zoomTraceLastMode
@@ -297,10 +300,31 @@ void CL_RmlZoom( void )
 	rml_zoom->SetClass( "zoom-nvg", hud.zoomMode == 3 );
 	rml_zoom->SetClass( "zoom-thermal", hud.zoomMode == 4 );
 	rml_zoom->SetClass( "overlay-turret", hud.turretOverlay != 0 );
-	rml_zoom->SetClass( "overlay-force-sight", hud.forceSight != 0 );
+	rml_zoom->SetClass( "overlay-force-sight", hud.forceSight != 0 && !tricorderOn );
+	rml_zoom->SetClass( "overlay-tricorder", tricorderOn );
 
 	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
 	const bool battLow = DF3_HudBatteryLow( hud.batteryCharge, hud.batteryMax );
+
+	if ( tricorderOn ) {
+		const char *scanLabel = "TRICORDER SCAN";
+		if ( hud.viewModeMask & ( 1u << 1 ) ) {
+			scanLabel = "STRUCTURAL INTEGRITY";
+		} else if ( hud.viewModeMask & ( 1u << 2 ) ) {
+			scanLabel = "TRIPWIRE DETECTION";
+		} else if ( hud.viewModeMask & ( 1u << 3 ) ) {
+			scanLabel = "NIGHT VISION";
+		} else if ( hud.viewModeMask & ( 1u << 4 ) ) {
+			scanLabel = "FORCEFIELD ANALYSIS";
+		} else if ( hud.viewModeMask & ( 1u << 5 ) ) {
+			scanLabel = "BIO-SCAN";
+		} else if ( hud.viewModeMask & ( 1u << 6 ) ) {
+			scanLabel = "ENERGY SIGNATURE";
+		}
+		CL_RmlSetText( rml_zoom, "zoom-tricorder-mode", scanLabel );
+		const int yaw = DF3_HudNormalizeYaw( hud.viewYaw );
+		CL_RmlSetText( rml_zoom, "zoom-tricorder-compass", va( "%s %03d", DF3_HudCompassCardinal( yaw ), yaw ) );
+	}
 
 	if ( hud.zoomMode == 1 ) {
 		char magBuf[16];
@@ -485,6 +509,14 @@ void CL_RmlHud( void )
 
 	CL_RmlHudNumber( rml_hud, "hud-health", hud.health );
 	CL_RmlHudNumber( rml_hud, "hud-armor", hud.armor );
+	const int healthMax = hud.maxHealth > 0 ? hud.maxHealth : 100;
+	const int armorMax = hud.maxArmor > 0 ? hud.maxArmor : 100;
+	const int healthPct = DF3_HudBatteryPercent( hud.health, healthMax );
+	const int armorPct = DF3_HudBatteryPercent( hud.armor, armorMax );
+	const bool healthLow = ( healthMax > 0 && hud.health * 5 < healthMax );
+	CL_RmlSetMeter( rml_hud, "hud-health-fill", healthPct, healthLow );
+	CL_RmlSetMeter( rml_hud, "hud-armor-fill", armorPct, false );
+
 	CL_RmlHudNumber( rml_hud, "hud-bacta", hud.bactaCount );
 	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
 	const bool battLow = DF3_HudBatteryLow( hud.batteryCharge, hud.batteryMax );
@@ -493,6 +525,33 @@ void CL_RmlHud( void )
 		rowBatt->SetClass( "low", battLow );
 	}
 	rml_hud->SetClass( "use-hint", hud.useableHint != 0 );
+
+	// EF2 LCARS weapon/ammo/reserve bars and mission objective toast (UI-01).
+	CL_RmlSetText( rml_hud, "hud-weapon", hud.weaponName[0] ? hud.weaponName : "STARFLEET ISSUE" );
+	const int ammoPct = ( hud.ammo >= 0 && hud.ammoMax > 0 )
+		? DF3_HudBatteryPercent( hud.ammo, hud.ammoMax )
+		: ( hud.ammo > 0 ? 100 : 0 );
+	CL_RmlSetMeter( rml_hud, "hud-ammo-fill", ammoPct, hud.ammo >= 0 && hud.ammoMax > 0 && ammoPct <= 20 );
+	if ( hud.reserveAmmo < 0 ) {
+		CL_RmlSetText( rml_hud, "hud-reserve", "--" );
+		CL_RmlSetMeter( rml_hud, "hud-reserve-fill", 0, false );
+	} else {
+		CL_RmlHudNumber( rml_hud, "hud-reserve", hud.reserveAmmo );
+		const int resPct = ( hud.reserveMax > 0 )
+			? DF3_HudBatteryPercent( hud.reserveAmmo, hud.reserveMax )
+			: ( hud.reserveAmmo > 0 ? 100 : 0 );
+		CL_RmlSetMeter( rml_hud, "hud-reserve-fill", resPct, hud.reserveMax > 0 && resPct <= 20 );
+	}
+	if ( hud.altAmmo >= 0 ) {
+		CL_RmlHudNumber( rml_hud, "hud-alt-ammo", hud.altAmmo );
+	} else {
+		CL_RmlSetText( rml_hud, "hud-alt-ammo", "--" );
+	}
+	const bool hasObj = hud.objectiveHint[0] != '\0';
+	rml_hud->SetClass( "obj-active", hasObj );
+	if ( hasObj ) {
+		CL_RmlSetText( rml_hud, "hud-obj-text", hud.objectiveHint );
+	}
 
 	// Boss health bar (UI-94).
 	rml_hud->SetClass( "boss-active", hud.bossActive != 0 );

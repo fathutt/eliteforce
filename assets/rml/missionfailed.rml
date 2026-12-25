@@ -1,53 +1,34 @@
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>DF3 mission failed</title>
+	<title>Mission Failed</title>
 	<style>
 		body
 		{
-			width: 100%;
-			height: 100%;
-
-			font-family: franklin_medium;
-			font-size: 14dp;
-			color: #d8d8d8;
-
-			/* NOT OPAQUE, and this is the one screen where that is right. The
-			   others cover the game because the game is not what you are
-			   looking at; this one comes up over the place you died, and the
-			   place you died is information. */
-			background-color: #060a10c0;
+			background-color: rgba(3, 6, 11, 200);
 		}
 
 		div#frame
 		{
-			position: absolute;
-			left: 120dp;
-			top: 150dp;
-			width: 400dp;
+			left: 110dp;
+			top: 136dp;
+			width: 420dp;
+			height: 204dp;
+			border-left-color: #d84838;
+			border-top-color: #d84838;
 		}
 
 		div#title
 		{
-			font-size: 24dp;
-			color: #cc3333;
-			margin-bottom: 8dp;
+			font-size: 22dp;
+			color: #ff6048;
 		}
 
 		div#reason
 		{
-			color: #d8d8d8;
-			margin-bottom: 16dp;
+			color: #f0e4cc;
+			margin-bottom: 14dp;
 		}
-
-		div.opt
-		{
-			padding: 1dp 4dp 1dp 4dp;
-			tab-index: auto;
-		}
-
-		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
-		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
 	</style>
 </head>
 <body fullscreen="0">
@@ -55,11 +36,7 @@
 <div id="page">
 		<div id="frame">
 			<div id="title" data-l10n="ENGINE_UI_MISSION_FAILED">ENGINE_UI_MISSION_FAILED</div>
-
-			<!-- Filled by the client from ui_missionfailed_text, which is where
-			     the game module puts the reason. -->
 			<div id="reason"></div>
-
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="disconnect" data-l10n="ENGINE_UI_QUIT_TO_MENU">ENGINE_UI_QUIT_TO_MENU</div>
 		</div>

@@ -2066,13 +2066,15 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 	Rml::Element *status = doc->GetElementById( "datapad_status" );
 
 	if ( status ) {
-		status->SetInnerRML( Rml::String(
-			"<span class=\"name\">health</span><span class=\"value\">" ) +
+		Rml::String s = Rml::String( "<span class=\"name\">HEALTH</span><span class=\"value\">" ) +
 			va( "%i/%i", state.health, state.maxHealth ) + "</span>"
-			"<span class=\"name\">armour</span><span class=\"value\">" +
-			va( "%i", state.armor ) + "</span>"
-			"<span class=\"name\">force</span><span class=\"value\">" +
-			va( "%i/%i", state.force, state.maxForce ) + "</span>" );
+			"<span class=\"name\">SHIELDS</span><span class=\"value\">" +
+			va( "%i", state.armor ) + "</span>";
+		if ( state.maxForce > 0 ) {
+			s += Rml::String( "<span class=\"name\">FORCE</span><span class=\"value\">" ) +
+				va( "%i/%i", state.force, state.maxForce ) + "</span>";
+		}
+		status->SetInnerRML( s );
 	}
 
 	Com_Printf( "RmlUi: datapad %s, %i objective(s), %i weapon(s), %i power(s), %i item(s)\n",

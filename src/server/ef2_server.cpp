@@ -2461,6 +2461,11 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 	out.armor = ps.stats[STAT_ARMOR_LEVEL];
 	out.ammo = ps.stats[STAT_AMMO_LEFT];
 	out.maxAmmo = ps.stats[STAT_MAXAMMO_LEFT];
+	out.clipAmmo = ps.stats[STAT_CLIPAMMO_LEFT];
+	out.maxClipAmmo = ps.stats[STAT_MAXCLIPAMMO_LEFT];
+	out.shotsLeft = ps.stats[STAT_NUM_SHOTS_LEFT];
+	out.maxShotsLeft = ps.stats[STAT_MAX_NUM_SHOTS_LEFT];
+	out.shotsRight = ps.stats[STAT_NUM_SHOTS_RIGHT];
 	out.pmFlags = ps.pm_flags;
 	out.viewModeMask = ps.viewMode;
 	out.dialogEntNum = ps.dialogEntnum;
@@ -2470,7 +2475,36 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 	if (ps.stats[STAT_BOSSNAME_CONFIGINDEX] > 0 &&
 		ps.stats[STAT_BOSSNAME_CONFIGINDEX] < (int)impl_->configstrings.size())
 		out.bossName = impl_->configstrings[(size_t)ps.stats[STAT_BOSSNAME_CONFIGINDEX]];
+	// ITEM_NAME_WEAPON_{LEFT,RIGHT,DUAL} indices from src/game/ef2/game/bg_public.h.
+	constexpr int kItemWeaponLeft = 2;
+	constexpr int kItemWeaponRight = 3;
+	constexpr int kItemWeaponDual = 4;
+	int weapIdx = ps.activeItems[kItemWeaponDual];
+	if (weapIdx <= 0)
+		weapIdx = ps.activeItems[kItemWeaponLeft];
+	if (weapIdx <= 0)
+		weapIdx = ps.activeItems[kItemWeaponRight];
+	if (weapIdx > 0 && (1200 + weapIdx) < (int)impl_->configstrings.size())
+		out.weaponName = impl_->configstrings[(size_t)(1200 + weapIdx)];
 	return true;
+}
+
+void Ef2Server::GetObjectives(std::vector<ObjectiveSnapshot>& out) const
+{
+	out.clear();
+	if (!impl_)
+		return;
+	out.reserve(impl_->objectives.size());
+	for (const auto& o : impl_->objectives)
+	{
+		ObjectiveSnapshot snap;
+		snap.name = o.name;
+		snap.description = o.description;
+		snap.show = o.show;
+		snap.complete = o.complete;
+		snap.failed = o.failed;
+		out.push_back(std::move(snap));
+	}
 }
 
 dfo_model::ModelRegistry& Ef2Server::ModelsMutable() { return impl_->models; }
