@@ -44,6 +44,14 @@ struct JsonValue
 	std::vector<JsonValue> arr;
 	std::vector<std::pair<std::string, JsonValue>> obj;
 
+	// Out-of-line special members so Clang + libstdc++ C++20 sees complete JsonValue inside std::pair.
+	JsonValue();
+	~JsonValue();
+	JsonValue(const JsonValue&);
+	JsonValue(JsonValue&&) noexcept;
+	JsonValue& operator=(const JsonValue&);
+	JsonValue& operator=(JsonValue&&) noexcept;
+
 	const JsonValue* Get(const char* key) const;
 	double Num(const char* key, double def = 0.0) const;
 	int64_t Int(const char* key, int64_t def = 0) const;

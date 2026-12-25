@@ -1,4 +1,4 @@
-# Star Trek: Elite Force II — 64-bit Single-Player fgame static library
+# Star Trek: Elite Force II -- 64-bit Single-Player fgame static library
 # Imported from vanilla Ritual Entertainment EF2 1.10 SDK (MP & BotLib removed per SCOPE.md).
 
 file(GLOB EF2_GAME_SOURCES CONFIGURE_DEPENDS

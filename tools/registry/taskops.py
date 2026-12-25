@@ -240,7 +240,7 @@ def check(tree):
         if sub not in tf.FOLDERS and sub != tf.ARCHIVE:
             bad.append("%s: unknown folder %s" % (p, sub))
         if sub == "no-group":
-            bad.append("%s: unrouted folder no-group (use milestone m01..m10)" % p)
+            bad.append("%s: unrouted folder no-group (use milestone m01..m08 or decisions)" % p)
         st = f.get("status", "pending")
         if st not in tf.STATUSES:
             bad.append("%s: status %r" % (p, st))

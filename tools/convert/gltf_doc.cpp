@@ -18,6 +18,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 namespace df3convert
 {
 
+JsonValue::JsonValue() = default;
+JsonValue::~JsonValue() = default;
+JsonValue::JsonValue(const JsonValue&) = default;
+JsonValue::JsonValue(JsonValue&&) noexcept = default;
+JsonValue& JsonValue::operator=(const JsonValue&) = default;
+JsonValue& JsonValue::operator=(JsonValue&&) noexcept = default;
+
 const JsonValue* JsonValue::Get(const char* key) const
 {
 	if (type != kObject || !key)

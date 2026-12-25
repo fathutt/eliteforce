@@ -20,29 +20,26 @@ are escaped as \\uXXXX: check_ascii keeps .py files ASCII-only.
 import json
 import re
 
-# Milestone folders approved 08.12.2026 (M1..M10, synced with .taskmd.yaml phases).
-# Both canonical milestone folder IDs and short M1..M10 aliases map to the folder name.
+# Milestone folders for Elite Force Engine (M1..M8, synced with .taskmd.yaml phases).
+# Both canonical milestone folder IDs and short M1..M8 aliases map to the folder name.
 GROUP = {
-    "m01-slice-d2": "m01-slice-d2",
-    "m02-world-maps": "m02-world-maps",
-    "m03-fnd-ci": "m03-fnd-ci",
-    "m04-core-clean": "m04-core-clean",
-    "m05-render-core": "m05-render-core",
-    "m06-fx-atmo": "m06-fx-atmo",
-    "m07-physics-play": "m07-physics-play",
-    "m08-ui-video": "m08-ui-video",
-    "m09-dist-release": "m09-dist-release",
-    "m10-remaster-ja": "m10-remaster-ja",
-    "M1": "m01-slice-d2",
-    "M2": "m02-world-maps",
-    "M3": "m03-fnd-ci",
-    "M4": "m04-core-clean",
-    "M5": "m05-render-core",
-    "M6": "m06-fx-atmo",
-    "M7": "m07-physics-play",
-    "M8": "m08-ui-video",
-    "M9": "m09-dist-release",
-    "M10": "m10-remaster-ja",
+    "m01-poc-bsp": "m01-poc-bsp",
+    "m02-asset-models": "m02-asset-models",
+    "m03-fgame-ef2": "m03-fgame-ef2",
+    "m04-cgame-ui-slice": "m04-cgame-ui-slice",
+    "m05-ef2-campaign": "m05-ef2-campaign",
+    "m06-ef1-voyager": "m06-ef1-voyager",
+    "m07-geo-pass": "m07-geo-pass",
+    "m08-light-release": "m08-light-release",
+    "decisions": "decisions",
+    "M1": "m01-poc-bsp",
+    "M2": "m02-asset-models",
+    "M3": "m03-fgame-ef2",
+    "M4": "m04-cgame-ui-slice",
+    "M5": "m05-ef2-campaign",
+    "M6": "m06-ef1-voyager",
+    "M7": "m07-geo-pass",
+    "M8": "m08-light-release",
 }
 FOLDERS = set(GROUP.values()) | {"no-group"}
 ARCHIVE = "archive"

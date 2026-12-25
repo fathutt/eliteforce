@@ -1,36 +1,30 @@
 dir: ./tasks
 effort: [xs, s, m, l, xl]
 phases:
-  - id: m01-slice-d2
-    name: "M1 — Срез D2: автономный yavin1b"
-    description: "Зелёный GitHub CI (CI-44) и 100% RETAIL-FREE yavin1b без .pk3 (.dfscript, Recast/Detour, 3D OpenAL+EFX, int64 мкс) + принятый плейтест PIL-04."
-  - id: m02-world-maps
-    name: "M2 — Все данные, KTX2 и 58 карт JO+JA"
-    description: "Нативный рендер/коллизия .dfw (WLD-08/07), все ext_data в .dfscript, KTX2, миграция всех 58 карт и пилот склейки Blender, финальный снос tools/migrate/, BSP, wav/mp3 и StringEd."
-  - id: m03-fnd-ci
-    name: "M3 — Стабильность FND и стенд/CI"
-    description: "Закрытие всех 12 пачек FND (сейвы, парсеры, files.cpp, Vulkan-кадр, RmlUi, g_spawn, t2_wedge), фаззеры форматов и полная гигиена CI/стенда."
-  - id: m04-core-clean
-    name: "M4 — Чистое ядро без Q3 и сети"
-    description: "Единая игровая DLL (ARC-83), снос сетевого слоя/configstrings и 5 таблиц сейва, вычистка MP/OpenGL/SP-хвостов, трапов, gsl::span и прозы комментариев."
-  - id: m05-render-core
-    name: "M5 — Рендер-ядро: PBR, свет, IBL и скининг"
-    description: "Единый rg::Graph, чистый PBR без shaders.json, 256 огней SSBO, IBL-пробы в .dfw, GPU-скиннинг .dfo, инстансинг пропов из Blender и пул декалей."
-  - id: m06-fx-atmo
-    name: "M6 — Атмосфера, вода, dffx и пост-FX"
-    description: "Общая 3-проектная dffx (SoA 8k-16k + Vulkan instancing), процедурная сабля RT_SABER, небо/облака/лучи, вода/дождь/огонь/блики, CoD:AW bloom + SMAA 1x + DoF + motion blur."
-  - id: m07-physics-play
-    name: "M7 — Физика Jolt, персонажи и геймплей"
-    description: "Косметический Jolt-рэгдолл, обломки/стекло, opt-in пропы, spring-кости, лицевые виземы, сплайн-камера, единый бинокль/ночь, Силы JO и фиксы NPC/анимаций."
-  - id: m08-ui-video
-    name: "M8 — UI на RmlUi, HUD, раскладка и WebM"
-    description: "Распиленный cl_rml.cpp, снос Q3-консоли и SDL_Joystick, канал UI-97, колесо оружия, шкала босса, субтитры, 2D-карта, экран загрузки, единое меню, раскладка и WebM+VP9."
-  - id: m09-dist-release
-    name: "M9 — Дистрибутив .dfpack, профиль и релиз"
-    description: "Упаковка в .dfpack + вшитый assets.dfpack + прелоад, замеры памяти/профиль/hardening, финальные аудиты, доки, лицензии и живая лента."
-  - id: m10-remaster-ja
-    name: "M10 — Ремастер контента, склейки JO и перекройка JA"
-    description: "2K PBR-библиотека биомов и волны текстур, склейка уровней в рамках локаций (JO с достройкой геометрии, вкл. мостик kejim_post, и JA — по фактической достижимости на месте) и масштабная перекройка кампании Академии (локации, персонажи, события, катсцены, транспорт)."
+  - id: m01-poc-bsp
+    name: "M1 — PoC BSP + рендер Vulkan"
+    description: "EF2! v20 BSP + DXT3 .dds + .shader -> .dfw/.dfl/.dfm/.png; рендер m1l1a-borg_sphere в Vulkan."
+  - id: m02-asset-models
+    name: "M2 — Ассет-пайплайн моделей, липсинка и шейдеров"
+    description: "Конвертер TIKI/SKB/SKM/SKA/TAN -> .dfo 2.0 + .dfscript, .lip/.vlp -> .dfls и валидация всего корпуса EF2."
+  - id: m03-fgame-ef2
+    name: "M3 — 64-bit SP fgame EF2 + dfo_model_def + движок"
+    description: "Сборка SP fgame EF2 1.10 x64, нативный реестр моделей dfo_model_def, пересадка engine/server напрямую на ef2_fgame, снос JA-кода, cm_dfw и .dfnav."
+  - id: m04-cgame-ui-slice
+    name: "M4 — cgame + dffx + RmlUi 1-к-1 + срез Borg Sphere"
+    description: "Клиентская часть cgame EF2, эффекты dffx, 1-к-1 перенос SP UI/HUD/субтитров/трикодера на RmlUi 6.3 и полностью проходимая 1-я миссия Borg Sphere."
+  - id: m05-ef2-campaign
+    name: "M5 — Полная кампания Elite Force II"
+    description: "Миграция всех SP-карт EF2, доводка скриптов Morpheus, триггеров, головоломок, боссов и сейвов до сквозного прохождения."
+  - id: m06-ef1-voyager
+    name: "M6 — Пересадка EF1 (Voyager) на базу EF2"
+    description: "IBSP v46, транспилятор ICARUS .ibi -> Morpheus .scr, маппер сущностей/моделей с переиспользованием ассетов EF2, уникальные враги/боссы EF1 и прохождение кампании."
+  - id: m07-geo-pass
+    name: "M7 — Фаза 2: геометрический пасс"
+    description: "Склейка соседних уровней локаций в бесшовные карты, масштабирование кораблей и транспорта, локальное сглаживание шероховатостей (строго после Фазы 1)."
+  - id: m08-light-release
+    name: "M8 — Фаза 2: свет df3bake, авто-PBR и релиз 1.0"
+    description: "Лёгкий автоматический PBR по эвристикам, пакетный ребейк света df3bake, калибровка IBL/KTX2 и сквозной регрессионный прогон обеих кампаний."
 web:
   host: 127.0.0.1
   port: 8080
