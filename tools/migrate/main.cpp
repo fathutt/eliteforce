@@ -19,6 +19,8 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "tools/convert/level_compile.h"
 #include "tools/convert/nav_build.h"
 #include "tools/migrate/bsp_level.h"
+#include "tools/migrate/ef1_entity_map.h"
+#include "tools/migrate/ef1_icarus.h"
 #include "tools/migrate/ef2_model.h"
 #include "tools/migrate/efx_convert.h"
 #include "tools/migrate/game_def.h"
@@ -1850,6 +1852,7 @@ int Ef2MapCmd(int argc, char** argv)
     copt.lodLevels = 1;
     bool keepRetailLight = true;
 
+    const bool isEf1Mode = (argc > 1 && !strcmp(argv[1], "ef1-map"));
     for (int i = 2; i < argc; ++i)
     {
         if (!strcmp(argv[i], "--retail") && i + 1 < argc)
@@ -1866,7 +1869,7 @@ int Ef2MapCmd(int argc, char** argv)
             keepRetailLight = false;
         else
         {
-            fprintf(stderr, "df3migrate ef2-map: unknown argument '%s'\n", argv[i]);
+            fprintf(stderr, "df3migrate %s: unknown argument '%s'\n", argv[1], argv[i]);
             return 2;
         }
     }
@@ -1915,7 +1918,9 @@ int Ef2MapCmd(int argc, char** argv)
     int shaderFilesFailed = 0;
     for (const auto& kv : g.entries)
     {
-        if (kv.first.rfind("shaders/", 0) == 0 && kv.first.size() > 7 &&
+        const bool inShaderDir =
+            (kv.first.rfind("shaders/", 0) == 0 || kv.first.rfind("scripts/", 0) == 0);
+        if (inShaderDir && kv.first.size() > 7 &&
             kv.first.compare(kv.first.size() - 7, 7, ".shader") == 0)
         {
             std::vector<uint8_t> sbytes;
@@ -1949,9 +1954,24 @@ int Ef2MapCmd(int argc, char** argv)
     BspExtractStats estats;
     if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), src, &light, &estats, err, !keepRetailLight))
     {
-        fprintf(stderr, "df3migrate ef2-map: extract failed: %s\n", err.c_str());
+        fprintf(stderr, "df3migrate %s: extract failed: %s\n", argv[1], err.c_str());
         CloseGame(g);
         return 1;
+    }
+
+    // Extract Q3/EF1 lights BEFORE EF1 entity stripping removes compile-time lights.
+    std::vector<dfw::Light> sunLights;
+    if (src.hasSky && !retailShaderCorpus.empty())
+        PopulateSkyFromShaderText(retailShaderCorpus, src.sky, &sunLights, false);
+    for (auto& sl : sunLights)
+        src.lights.push_back(std::move(sl));
+    ExtractQ3LightsToLits(src.entities, src.hasSky, src.lights);
+
+    Ef1EntityMapResult ef1MapRes;
+    if (isEf1Mode)
+    {
+        ef1MapRes = MapEf1EntitiesToEf2(src.entities, mapName);
+        src.entities = ef1MapRes.mappedEntities;
     }
 
     if (!demoModel.empty())
@@ -1961,13 +1981,6 @@ int Ef2MapCmd(int argc, char** argv)
         src.entities += "\n{\n\"classname\" \"misc_model_ghoul\"\n\"model\" \"model/char/hazardteam_munro-voyager.dfo\""
                         "\n\"origin\" \"152 -455 376\"\n\"angles\" \"0 90 0\"\n}\n";
     }
-
-    std::vector<dfw::Light> sunLights;
-    if (src.hasSky && !retailShaderCorpus.empty())
-        PopulateSkyFromShaderText(retailShaderCorpus, src.sky, &sunLights, false);
-    for (auto& sl : sunLights)
-        src.lights.push_back(std::move(sl));
-    ExtractQ3LightsToLits(src.entities, src.hasSky, src.lights);
 
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -2167,6 +2180,59 @@ int Ef2MapCmd(int argc, char** argv)
         return 1;
     }
 
+    if (isEf1Mode)
+    {
+        // Emit per-map Morpheus wrapper script maps/<mapName>.scr referencing transpiled EF1 threads.
+        std::string scr = "// Auto-generated EF1 Morpheus entry script for " + mapName + "\n";
+        std::set<std::string> includedThreads;
+        std::vector<std::string> includeLines;
+        for (const auto& s : ef1MapRes.referencedScripts)
+        {
+            std::string rel = s;
+            for (char& c : rel) c = (c == '\\') ? '/' : (char)tolower((unsigned char)c);
+            if (rel.rfind("real_scripts/", 0) == 0) rel.erase(0, 13);
+            if (rel.size() > 4 && rel.compare(rel.size() - 4, 4, ".ibi") == 0) rel.resize(rel.size() - 4);
+            const fs::path targetScr = fs::path(outData) / "maps" / "ef1_scripts" / (rel + ".scr");
+            const std::string fn = Ef1ScriptThreadName(rel);
+            if (fs::is_regular_file(targetScr, ec) && includedThreads.insert(fn).second)
+                includeLines.push_back("maps/ef1_scripts/" + rel + ".scr");
+        }
+        scr += "void main();\n";
+        for (const auto& fn : includedThreads)
+            scr += "void " + fn + "();\n";
+        for (const auto& inc : includeLines)
+            scr += "#include \"" + inc + "\"\n";
+        scr += "\nvoid main()\n{\n";
+        scr += "\twaitForPlayer();\n";
+        if (!ef1MapRes.worldSpawnScript.empty())
+        {
+            const std::string fn = Ef1ScriptThreadName(ef1MapRes.worldSpawnScript);
+            if (includedThreads.count(fn))
+                scr += "\tthread " + fn + "();\n";
+        }
+        scr += "}\n";
+        writeBytesTo(fs::path(outData) / "maps" / (mapName + ".scr"), scr.data(), scr.size());
+
+        // Emit music/<ef1_map>.mus soundtrack wrapper when worldspawn specifies music.
+        if (!ef1MapRes.worldMusic.empty())
+        {
+            std::string mclean = mapName;
+            for (char& c : mclean)
+                c = (isalnum((unsigned char)c) || c == '_') ? (char)tolower((unsigned char)c) : '_';
+            std::string mtrack = ef1MapRes.worldMusic;
+            for (char& c : mtrack) c = (c == '\\') ? '/' : (char)tolower((unsigned char)c);
+            std::string dirPart, filePart = mtrack;
+            if (const size_t sl = mtrack.rfind('/'); sl != std::string::npos)
+            {
+                dirPart = mtrack.substr(0, sl);
+                filePart = mtrack.substr(sl + 1);
+            }
+            std::string mus = "path " + dirPart + "\nnormal " + filePart + "\naction " + filePart +
+                              "\nsuspense " + filePart + "\n!normal loop\n!normal volume .7\n";
+            writeBytesTo(fs::path(outData) / "music" / ("ef1_" + mclean + ".mus"), mus.data(), mus.size());
+        }
+    }
+
     const fs::path dfwPath = fs::path(outData) / "level" / (mapName + ".dfw");
     fs::create_directories(dfwPath.parent_path(), ec);
     if (!dfw::WriteFile(dfwPath.string(), world, err))
@@ -2206,20 +2272,24 @@ int Ef2MapCmd(int argc, char** argv)
         }
     }
 
-    // Write minimal game.dfscript so DF3 discovers the ef2 game directory.
-    const std::string gameManifest =
-        "@version 1\n"
-        "@kind data\n\n"
-        "game {\n"
-        "\tid: 0\n"
-        "\tdir: ef2\n"
-        "\ttitle: Star Trek: Elite Force II\n"
-        "\tdifficulty: easy, normal, hard\n"
-        "\tdefault_map: " + mapName + "\n"
-        "\tdefault_name: Munro\n"
-        "\tcustom_character: no\n"
-        "}\n";
-    writeBytesTo(fs::path(outData) / "game.dfscript", gameManifest.data(), gameManifest.size());
+    // Write minimal game.dfscript only when absent so batch runs never overwrite default_map.
+    const fs::path manifestPath = fs::path(outData) / "game.dfscript";
+    if (!fs::exists(manifestPath, ec))
+    {
+        const std::string gameManifest =
+            "@version 1\n"
+            "@kind data\n\n"
+            "game {\n" +
+            std::string(isEf1Mode ? "\tid: 1\n\tdir: ef1\n\ttitle: Star Trek: Voyager - Elite Force\n"
+                                  : "\tid: 0\n\tdir: ef2\n\ttitle: Star Trek: Elite Force II\n") +
+            "\tdifficulty: easy, normal, hard\n"
+            "\tdefault_map: " +
+            std::string(isEf1Mode ? "borg1" : "m1l1a-borg_sphere") +
+            "\n\tdefault_name: Munro\n"
+            "\tcustom_character: no\n"
+            "}\n";
+        writeBytesTo(manifestPath, gameManifest.data(), gameManifest.size());
+    }
 
     printf("df3migrate ef2-map '%s' done:\n"
            "  bsp: mats=%u models=%u meshes=%u patches=%u brushes=%u lmaps=%u\n"
@@ -2404,7 +2474,9 @@ int Ef2ShadersCmd(int argc, char** argv)
 
     for (const auto& kv : g.entries)
     {
-        if (kv.first.rfind("shaders/", 0) != 0 || kv.first.size() <= 7 ||
+        const bool inShaderDir =
+            (kv.first.rfind("shaders/", 0) == 0 || kv.first.rfind("scripts/", 0) == 0);
+        if (!inShaderDir || kv.first.size() <= 7 ||
             kv.first.compare(kv.first.size() - 7, 7, ".shader") != 0)
             continue;
         ++shaderFiles;
@@ -2711,6 +2783,137 @@ int Ef2RuntimeCmd(int argc, char** argv)
     return failed ? 1 : 0;
 }
 
+int Ef1RuntimeCmd(int argc, char** argv)
+{
+    std::string retailDir, outData;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else
+        {
+            fprintf(stderr, "df3migrate ef1-runtime: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate ef1-runtime --retail EF1_BASE_DIR --out-data DATA_EF1_DIR\n");
+        return 2;
+    }
+
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef1-runtime: %s\n", err.c_str());
+        return 1;
+    }
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    auto hasExt = [](const std::string& p, const char* ext) {
+        const size_t n = strlen(ext);
+        return p.size() > n && p.compare(p.size() - n, n, ext) == 0;
+    };
+    auto writeFile = [&](const fs::path& dst, const void* ptr, size_t n) -> bool {
+        if (dst.has_parent_path())
+            fs::create_directories(dst.parent_path(), ec);
+        FILE* f = fopen(dst.string().c_str(), "wb");
+        if (!f) return false;
+        const bool ok = (n == 0) || (fwrite(ptr, 1, n, f) == n);
+        return fclose(f) == 0 && ok;
+    };
+
+    // 1. Transpile all EF1 ICARUS .ibi scripts -> maps/ef1_scripts/<rel>.scr
+    uint32_t ibiOk = 0, ibiFail = 0;
+    std::set<std::string> seenIbi;
+    for (int k = (int)g.containers.size() - 1; k >= 0; --k)
+    {
+        const auto& list = g.zips[(size_t)k];
+        for (size_t zi = 0; zi < list.size(); ++zi)
+        {
+            const std::string key = NormalisePath(list[zi].name);
+            if (!hasExt(key, ".ibi")) continue;
+            if (!seenIbi.insert(key).second) continue;
+            Entry e;
+            e.container = k;
+            e.zipIndex = zi;
+            e.size = list[zi].size;
+            e.crc = list[zi].crc;
+            std::vector<uint8_t> bytes;
+            if (!ReadEntry(g, e, bytes, err)) { ++ibiFail; continue; }
+            IcarusScript sc;
+            std::string perr;
+            if (!DecodeEf1Ibi(bytes.data(), bytes.size(), sc, perr)) { ++ibiFail; continue; }
+            std::string rel = key;
+            if (rel.rfind("real_scripts/", 0) == 0) rel.erase(0, 13);
+            else if (rel.rfind("scripts/", 0) == 0) rel.erase(0, 8);
+            rel.resize(rel.size() - 4);
+            const std::string morpheus = TranspileIcarusToMorpheus(rel, sc);
+            if (writeFile(fs::path(outData) / "maps" / "ef1_scripts" / (rel + ".scr"),
+                          morpheus.data(), morpheus.size()))
+                ++ibiOk;
+            else
+                ++ibiFail;
+        }
+    }
+
+    // 2. Extract all EF1 audio (.mp3 / .wav) directly from pk3s.
+    uint32_t audioOk = 0, audioFail = 0;
+    std::set<std::string> seenAudio;
+    for (int k = (int)g.containers.size() - 1; k >= 0; --k)
+    {
+        const auto& list = g.zips[(size_t)k];
+        for (size_t zi = 0; zi < list.size(); ++zi)
+        {
+            const std::string key = NormalisePath(list[zi].name);
+            if (!(hasExt(key, ".mp3") || hasExt(key, ".wav"))) continue;
+            if (!seenAudio.insert(key).second) continue;
+            Entry e;
+            e.container = k;
+            e.zipIndex = zi;
+            e.size = list[zi].size;
+            e.crc = list[zi].crc;
+            std::vector<uint8_t> bytes;
+            if (!ReadEntry(g, e, bytes, err)) { ++audioFail; continue; }
+            if (writeFile(fs::path(outData) / key, bytes.data(), bytes.size()))
+                ++audioOk;
+            else
+                ++audioFail;
+        }
+    }
+
+    // 3. Generate EF1 unique enemy & boss .st AI state machines (EF1-02).
+    static const struct { const char* file; const char* body; } kEf1AiStates[] = {
+        { "ai/ef1_species8472.st",
+          "state START { entrycommands { settendency \"aggressive\" 1.0 } states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
+          "state IDLE { behavior Patrol states { COMBAT : HAVE_ENEMY } }\n"
+          "state COMBAT { behavior CloseInOnEnemy ( \"run\", 96.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
+        { "ai/ef1_reaver.st",
+          "state START { entrycommands { settendency \"aggressive\" 1.0 } states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
+          "state IDLE { behavior Patrol states { COMBAT : HAVE_ENEMY } }\n"
+          "state COMBAT { behavior CloseInOnEnemy ( \"run\", 64.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
+        { "ai/ef1_harvester.st",
+          "state START { states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
+          "state IDLE { behavior Patrol states { COMBAT : HAVE_ENEMY } }\n"
+          "state COMBAT { behavior MoveToPlayer ( \"run\", 128.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
+        { "ai/ef1_boss.st",
+          "state START { entrycommands { settendency \"aggressive\" 1.0 } states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
+          "state IDLE { behavior WatchEnemy states { COMBAT : HAVE_ENEMY } }\n"
+          "state COMBAT { behavior CloseInOnEnemy ( \"run\", 160.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
+    };
+    for (const auto& st : kEf1AiStates)
+        writeFile(fs::path(outData) / st.file, st.body, strlen(st.body));
+
+    CloseGame(g);
+    printf("df3migrate ef1-runtime done: ibi=%u(fail=%u) audio=%u(fail=%u) ai_states=4\n",
+           ibiOk, ibiFail, audioOk, audioFail);
+    return (ibiFail == 0 && audioFail == 0) ? 0 : 1;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
@@ -2738,8 +2941,10 @@ int main(int argc, char** argv)
         return Usage();
     if (!strcmp(argv[1], "bsp"))
         return BspCmd(argc, argv);
-    if (!strcmp(argv[1], "ef2-map"))
+    if (!strcmp(argv[1], "ef2-map") || !strcmp(argv[1], "ef1-map"))
         return Ef2MapCmd(argc, argv);
+    if (!strcmp(argv[1], "ef1-runtime"))
+        return Ef1RuntimeCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-model"))
         return Ef2ModelCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-models"))

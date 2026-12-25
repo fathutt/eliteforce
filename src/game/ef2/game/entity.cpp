@@ -2027,7 +2027,7 @@ Entity::~Entity()
 		// and unbind them outside of it.
 		num = 0;
 		
-		for( ent = bind_info->teamchain; ent; ent = ent->bind_info->teamchain )
+		for( ent = bind_info->teamchain; ent && ent->bind_info; ent = ent->bind_info->teamchain )
 		{
 			if ( ent->bind_info->bindmaster == this )
 			{

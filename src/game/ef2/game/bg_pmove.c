@@ -1843,12 +1843,14 @@ void PM_CheckDuck
    )
 
    {
+	const float ef1Stand = ( pm->ps->pm_defaultviewheight > 0 && pm->ps->pm_defaultviewheight < 64 );
+	const float standMaxZ = ef1Stand ? (float)( pm->ps->pm_defaultviewheight + 6 ) : (float)MAXS_Z;
 	pm->mins[ 0 ] = MINS_X;
 	pm->mins[ 1 ] = MINS_Y;
 	pm->mins[ 2 ] = MINS_Z;
 	pm->maxs[ 0 ] = MAXS_X;
 	pm->maxs[ 1 ] = MAXS_Y;
-	pm->maxs[ 2 ] = MAXS_Z;
+	pm->maxs[ 2 ] = standMaxZ;
 
 	pm->ps->viewheight = pm->ps->pm_defaultviewheight;
 	
@@ -1861,8 +1863,8 @@ void PM_CheckDuck
 	if ( pm->ps->pm_flags & PMF_DUCKED )
 	   {
 		
-			pm->maxs[ 2 ] = CROUCH_MAXS_Z;
-			pm->ps->viewheight = CROUCH_VIEWHEIGHT;
+			pm->maxs[ 2 ] = ef1Stand ? 32.0f : (float)CROUCH_MAXS_Z;
+			pm->ps->viewheight = ef1Stand ? 26 : CROUCH_VIEWHEIGHT;
 	   }
    }
 

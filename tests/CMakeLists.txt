@@ -515,6 +515,13 @@ df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
 if(NOT MSVC)
 	target_compile_options(ef2_server_test PRIVATE -Wno-error)
 endif()
+df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
+	SOURCES
+		ef1_icarus_test.cpp
+		"${CMAKE_SOURCE_DIR}/tools/migrate/ef1_icarus.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/ef1_entity_map.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

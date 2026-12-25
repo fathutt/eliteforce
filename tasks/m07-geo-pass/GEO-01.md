@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["geo", "геометрия"]
 phase: "m07-geo-pass"
-dependencies: ["EF1-02"]
 ---
 
 ## Задача

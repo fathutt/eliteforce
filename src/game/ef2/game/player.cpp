@@ -3296,7 +3296,9 @@ Player::Player()
 	
 	_doDamageScreenFlash = false;
 	
-	Vector maxs(MAXS_X,MAXS_Y,MAXS_Z),mins(MINS_X,MINS_Y,MINS_Z);
+	const float standMaxZ = ( sv_defaultviewheight && sv_defaultviewheight->value > 0.0f && sv_defaultviewheight->value < 64.0f )
+		? ( sv_defaultviewheight->value + 6.0f ) : (float)MAXS_Z;
+	Vector maxs(MAXS_X,MAXS_Y,standMaxZ),mins(MINS_X,MINS_Y,MINS_Z);
 
 	setSize( mins, maxs );
 	
@@ -3447,7 +3449,9 @@ void Player::InitEdict( void )
 	// entity state stuff
 	setSolidType( SOLID_BBOX );
 	setMoveType( MOVETYPE_WALK );
-	setSize( Vector( MINS_X, MINS_Y, 0.0f ), Vector( MAXS_X, MAXS_Y, MAXS_Z ) );
+	const float standMaxZ = ( sv_defaultviewheight && sv_defaultviewheight->value > 0.0f && sv_defaultviewheight->value < 64.0f )
+		? ( sv_defaultviewheight->value + 6.0f ) : (float)MAXS_Z;
+	setSize( Vector( MINS_X, MINS_Y, 0.0f ), Vector( MAXS_X, MAXS_Y, standMaxZ ) );
 	edict->clipmask	 = MASK_PLAYERSOLID;
 	edict->svflags		&= ~SVF_DEADMONSTER;
 	edict->svflags    &= ~SVF_HIDEOWNER;

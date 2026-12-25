@@ -223,17 +223,28 @@ struct HostState
 	{
 		vfsIndex.clear();
 		std::error_code ec;
-		if (!fs::is_directory(dataDir, ec))
-			return;
-		for (const auto& entry : fs::recursive_directory_iterator(dataDir, ec))
+		auto indexRoot = [&](const fs::path& root) {
+			if (!fs::is_directory(root, ec))
+				return;
+			for (const auto& entry : fs::recursive_directory_iterator(root, ec))
+			{
+				if (!entry.is_regular_file(ec))
+					continue;
+				const std::string rel = fs::relative(entry.path(), root, ec).generic_string();
+				if (ec)
+					continue;
+				vfsIndex[ToLower(rel)] = entry.path().string();
+			}
+		};
+		// When running EF1 (data/ef1), mount sibling data/ef2 underneath so EF1 inherits
+		// shared EF2 global configs, AI, weapons, and Starfleet/Borg/Klingon models.
+		const fs::path curRoot(dataDir);
+		if (ToLower(curRoot.filename().string()) == "ef1")
 		{
-			if (!entry.is_regular_file(ec))
-				continue;
-			const std::string rel = fs::relative(entry.path(), dataDir, ec).generic_string();
-			if (ec)
-				continue;
-			vfsIndex[ToLower(rel)] = entry.path().string();
+			const fs::path ef2Base = curRoot.parent_path() / "ef2";
+			indexRoot(ef2Base);
 		}
+		indexRoot(curRoot);
 	}
 
 	bool ResolveFile(const char* rawPath, std::string& outAbsPath) const
@@ -2122,6 +2133,10 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 		impl_->lastError = err;
 		return false;
 	}
+
+	// EF1 maps use Q3 56-unit player height (50-unit eye height) vs EF2's 96/85.
+	if (ToLower(fs::path(impl_->dataDir).filename().string()) == "ef1")
+		impl_->SetCvar("sv_defaultviewheight", "50");
 
 	impl_->initialized = true;
 	return true;

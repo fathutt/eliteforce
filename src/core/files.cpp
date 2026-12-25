@@ -4247,6 +4247,15 @@ void FS_Startup( const char *gameId ) {
 			FS_AddGameDirectory( dataRoot, "shared" );
 		}
 		if ( gameId && gameId[0] ) {
+			// EF1 runs on EF2 rails: mount data/ef2 beneath data/ef1 so EF1 inherits
+			// shared Starfleet/Borg/Klingon models, weapons, and AI without duplication.
+			if ( !Q_stricmp( gameId, "ef1" ) ) {
+				char ef2Dir[MAX_OSPATH];
+				Com_sprintf( ef2Dir, sizeof( ef2Dir ), "%s%cef2", dataRoot, PATH_SEP );
+				if ( DF3_DirExists( ef2Dir ) ) {
+					FS_AddGameDirectory( dataRoot, "ef2" );
+				}
+			}
 			Com_sprintf( gameDataDir, sizeof( gameDataDir ), "%s%c%s", dataRoot, PATH_SEP, gameId );
 			if ( DF3_DirExists( gameDataDir ) ) {
 				FS_AddGameDirectory( dataRoot, gameId );

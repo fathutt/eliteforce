@@ -976,7 +976,8 @@ void Door::LinkDoors( Event *ev )
 
 		if ( next->nextdoor )
 		{
-			error( "cross connected doors.  Targetname = %s entity %d\n", targetName.c_str(), entnum );
+			warning( "LinkDoors", "cross connected doors. Targetname = %s entity %d\n", targetName.c_str(), entnum );
+			continue;
 		}
 
 		ent->nextdoor = next->entnum;

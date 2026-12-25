@@ -5,6 +5,8 @@
 
 add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/bsp_level.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/ef1_entity_map.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/ef1_icarus.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_model.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/efx_convert.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game_def.cpp"
