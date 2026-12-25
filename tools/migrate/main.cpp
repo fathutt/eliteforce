@@ -2578,10 +2578,14 @@ int Ef2RuntimeCmd(int argc, char** argv)
             return hasExt(p, ".dlg") || hasExt(p, ".blg");
         if (p.rfind("loc/eng/stringresource/", 0) == 0)
             return hasExt(p, ".loc");
+        if (p.rfind("loc/eng/sound/", 0) == 0 || p.rfind("sound/", 0) == 0)
+            return hasExt(p, ".wav") || hasExt(p, ".mp3") || hasExt(p, ".ogg");
+        if (p.rfind("loc/eng/ui/", 0) == 0 || p.rfind("ui/", 0) == 0)
+            return hasExt(p, ".urc") || hasExt(p, ".scr");
         if (p.rfind("precache/", 0) == 0)
             return hasExt(p, ".txt");
         if (p.rfind("music/", 0) == 0)
-            return hasExt(p, ".mus");
+            return hasExt(p, ".mus") || hasExt(p, ".mp3") || hasExt(p, ".wav") || hasExt(p, ".ogg");
         if (p.rfind("cams/", 0) == 0)
             return true;
         return false;
@@ -2618,8 +2622,54 @@ int Ef2RuntimeCmd(int argc, char** argv)
         }
         ++written;
     }
+
+    // Also extract EF2 audio (.wav / .mp3 / .ogg) directly from pk3s since OpenGame's
+    // legacy NotAnAsset filter excludes audio for JO/JA migration tests.
+    std::set<std::string> seenAudio;
+    uint32_t audioWritten = 0;
+    for (int k = (int)g.containers.size() - 1; k >= 0; --k)
+    {
+        const auto& list = g.zips[(size_t)k];
+        for (size_t zi = 0; zi < list.size(); ++zi)
+        {
+            const std::string key = NormalisePath(list[zi].name);
+            if (!(key.rfind("sound/", 0) == 0 || key.rfind("loc/eng/sound/", 0) == 0 || key.rfind("music/", 0) == 0))
+                continue;
+            if (!(hasExt(key, ".wav") || hasExt(key, ".mp3") || hasExt(key, ".ogg")))
+                continue;
+            if (!seenAudio.insert(key).second)
+                continue;
+            Entry e;
+            e.container = k;
+            e.zipIndex = zi;
+            e.size = list[zi].size;
+            e.crc = list[zi].crc;
+            std::vector<uint8_t> bytes;
+            if (!ReadEntry(g, e, bytes, err))
+            {
+                ++failed;
+                continue;
+            }
+            const fs::path dst = fs::path(outData) / key;
+            if (dst.has_parent_path())
+                fs::create_directories(dst.parent_path(), ec);
+            FILE* f = fopen(dst.string().c_str(), "wb");
+            if (!f || (!bytes.empty() && fwrite(bytes.data(), 1, bytes.size(), f) != bytes.size()))
+            {
+                if (f) fclose(f);
+                ++failed;
+                continue;
+            }
+            if (fclose(f) != 0)
+            {
+                ++failed;
+                continue;
+            }
+            ++audioWritten;
+        }
+    }
     CloseGame(g);
-    printf("df3migrate ef2-runtime done: written=%u failed=%u\n", written, failed);
+    printf("df3migrate ef2-runtime done: written=%u audio=%u failed=%u\n", written, audioWritten, failed);
     return failed ? 1 : 0;
 }
 

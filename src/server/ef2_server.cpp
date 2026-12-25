@@ -2376,6 +2376,7 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		snap.number = e->s.number;
 		snap.eType = e->s.eType;
 		snap.modelIndex = e->s.modelindex;
+		snap.viewmodelIndex = e->s.viewmodelindex;
 		snap.bmodel = e->bmodel != qfalse;
 		if (snap.bmodel)
 		{
@@ -2385,20 +2386,47 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		{
 			snap.modelPath = m->name;
 		}
+		if (snap.viewmodelIndex > 0)
+		{
+			if (const auto* vm = impl_->models.GetModel(snap.viewmodelIndex))
+				snap.viewmodelPath = vm->name;
+		}
 		for (int a = 0; a < 3; ++a)
 		{
 			snap.origin[a] = e->currentOrigin[a];
+			snap.origin2[a] = e->s.origin2[a];
 			snap.angles[a] = e->currentAngles[a];
 			snap.mins[a] = e->mins[a];
 			snap.maxs[a] = e->maxs[a];
+			snap.attachOffset[a] = e->s.attach_offset[a];
+			snap.attachAnglesOffset[a] = e->s.attach_angles_offset[a];
 		}
 		snap.scale = (e->s.scale > 0.0f) ? e->s.scale : 1.0f;
 		snap.alpha = e->s.alpha;
 		snap.anim = e->s.anim;
 		snap.frame = e->s.frame;
+		snap.torsoAnim = e->s.torso_anim;
+		snap.torsoFrame = e->s.torso_frame;
+		snap.skinNum = e->s.skinNum;
 		snap.renderfx = e->s.renderfx;
 		snap.eFlags = e->s.eFlags;
 		snap.solid = (int)e->solid;
+		snap.constantLight = e->s.constantLight;
+		snap.affectingViewModes = e->s.affectingViewModes;
+		snap.parent = e->s.parent;
+		snap.tagNum = e->s.tag_num;
+		snap.attachUseAngles = e->s.attach_use_angles != qfalse;
+		for (int b = 0; b < EntitySnapshot::kMaxBoneControllers && b < NUM_BONE_CONTROLLERS; ++b)
+		{
+			snap.boneTag[b] = e->s.bone_tag[b];
+			for (int k = 0; k < 4; ++k)
+				snap.boneQuat[b][k] = e->s.bone_quat[b][k];
+		}
+		for (int m = 0; m < EntitySnapshot::kMaxMorphControllers && m < NUM_MORPH_CONTROLLERS; ++m)
+		{
+			snap.morphIndex[m] = e->s.morph_controllers[m].index;
+			snap.morphPercent[m] = e->s.morph_controllers[m].percent;
+		}
 		snap.hidden = (e->svFlags & SVF_NOCLIENT) != 0;
 		out.push_back(std::move(snap));
 	}
@@ -2422,14 +2450,44 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 		out.cameraOrigin[a] = ps.camera_origin[a];
 		out.cameraAngles[a] = ps.camera_angles[a];
 	}
+	for (int a = 0; a < 4; ++a)
+		out.blend[a] = ps.blend[a];
+	out.letterbox = (float)ps.stats[STAT_LETTERBOX] / 100.0f;
+	out.cinematic = ps.stats[STAT_CINEMATIC] != 0;
 	out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
 	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 68.0f;
 	out.fov = (ps.fov > 10.0f && ps.fov < 160.0f) ? ps.fov : 80.0f;
 	out.health = ps.stats[STAT_HEALTH];
 	out.armor = ps.stats[STAT_ARMOR_LEVEL];
+	out.ammo = ps.stats[STAT_AMMO_LEFT];
+	out.maxAmmo = ps.stats[STAT_MAXAMMO_LEFT];
 	out.pmFlags = ps.pm_flags;
-	out.viewModeMask = (int)ps.viewMode;
+	out.viewModeMask = ps.viewMode;
+	out.dialogEntNum = ps.dialogEntnum;
+	if (ps.dialogSoundIndex > 0 && (512 + ps.dialogSoundIndex) < (int)impl_->configstrings.size())
+		out.dialogSoundPath = impl_->configstrings[(size_t)(512 + ps.dialogSoundIndex)];
+	out.bossHealth = ps.stats[STAT_BOSSHEALTH];
+	if (ps.stats[STAT_BOSSNAME_CONFIGINDEX] > 0 &&
+		ps.stats[STAT_BOSSNAME_CONFIGINDEX] < (int)impl_->configstrings.size())
+		out.bossName = impl_->configstrings[(size_t)ps.stats[STAT_BOSSNAME_CONFIGINDEX]];
 	return true;
+}
+
+dfo_model::ModelRegistry& Ef2Server::ModelsMutable() { return impl_->models; }
+
+bool Ef2Server::EnsureModelAnimLoaded(int modelIndex, int animNum)
+{
+	if (!impl_ || animNum < 0) return false;
+	auto* m = impl_->models.GetModel(modelIndex);
+	if (!m) return false;
+	return impl_->models.EnsureAnimClipLoaded(*m, animNum);
+}
+
+bool Ef2Server::ReadVfsFile(const std::string& relPath, std::vector<uint8_t>& out) const
+{
+	if (!impl_) return false;
+	std::string dummyErr;
+	return impl_->ReadFileBytes(relPath, out, dummyErr);
 }
 
 void Ef2Server::DrainSoundEvents(std::vector<SoundEvent>& out)

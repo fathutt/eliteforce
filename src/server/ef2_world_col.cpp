@@ -933,6 +933,23 @@ bool WorldCollision::AreasConnected(int area1, int area2) const
 	return areaFlood_[(size_t)area1] == areaFlood_[(size_t)area2];
 }
 
+void WorldCollision::WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) const
+{
+	// Quake3/DF3 renderer convention: bit == 0 means visible, bit == 1 means culled.
+	std::memset(outMask, 0, 32);
+	if (!loaded_ || numAreas_ <= 1 || !viewOrg)
+		return;
+	int area = -1, cluster = -1;
+	PointAreaCluster(viewOrg, area, cluster);
+	if (area < 0 || area >= numAreas_)
+		return;
+	for (int a = 0; a < numAreas_ && a < 256; ++a)
+	{
+		if (!AreasConnected(area, a))
+			outMask[a >> 3] |= (uint8_t)(1u << (a & 7));
+	}
+}
+
 void WorldCollision::AdjustAreaPortalState(int area1, int area2, bool open)
 {
 	if (area1 < 0 || area2 < 0 || area1 >= numAreas_ || area2 >= numAreas_ || area1 == area2)

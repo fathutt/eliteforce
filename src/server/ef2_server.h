@@ -46,11 +46,17 @@ struct ServerStats
 
 struct EntitySnapshot
 {
+	static constexpr int kMaxBoneControllers = 5;
+	static constexpr int kMaxMorphControllers = 10;
+
 	int number = 0;
 	int eType = 0;
 	int modelIndex = 0;
+	int viewmodelIndex = 0;
 	std::string modelPath;
+	std::string viewmodelPath;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float origin2[3] = { 0.0f, 0.0f, 0.0f };
 	float angles[3] = { 0.0f, 0.0f, 0.0f };
 	float mins[3] = { 0.0f, 0.0f, 0.0f };
 	float maxs[3] = { 0.0f, 0.0f, 0.0f };
@@ -58,9 +64,23 @@ struct EntitySnapshot
 	float alpha = 1.0f;
 	int anim = 0;
 	int frame = 0;
+	int torsoAnim = 0;
+	int torsoFrame = 0;
+	int skinNum = 0;
 	int renderfx = 0;
 	int eFlags = 0;
 	int solid = 0;
+	uint32_t constantLight = 0;
+	uint32_t affectingViewModes = 0;
+	int parent = 1023; // ENTITYNUM_NONE
+	int tagNum = -1;
+	bool attachUseAngles = false;
+	float attachOffset[3] = { 0.0f, 0.0f, 0.0f };
+	float attachAnglesOffset[3] = { 0.0f, 0.0f, 0.0f };
+	int boneTag[kMaxBoneControllers] = { -1, -1, -1, -1, -1 };
+	float boneQuat[kMaxBoneControllers][4] = {};
+	int morphIndex[kMaxMorphControllers] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+	float morphPercent[kMaxMorphControllers] = {};
 	bool bmodel = false;
 	bool hidden = false;
 };
@@ -73,13 +93,22 @@ struct PlayerSnapshot
 	float viewangles[3] = { 0.0f, 0.0f, 0.0f };
 	float cameraOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	float cameraAngles[3] = { 0.0f, 0.0f, 0.0f };
+	float blend[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float letterbox = 0.0f;
+	bool cinematic = false;
 	bool useCamera = false;
 	float viewheight = 68.0f;
 	float fov = 80.0f;
 	int health = 100;
 	int armor = 0;
+	int ammo = -1;
+	int maxAmmo = 0;
 	int pmFlags = 0;
-	int viewModeMask = 0;
+	uint32_t viewModeMask = 0;
+	int dialogEntNum = -1;
+	std::string dialogSoundPath;
+	int bossHealth = 0;
+	std::string bossName;
 };
 
 struct SoundEvent
@@ -140,6 +169,9 @@ public:
 	const std::vector<std::string>& LogLines() const;
 	const WorldCollision& World() const;
 	const dfo_model::ModelRegistry& Models() const;
+	dfo_model::ModelRegistry& ModelsMutable();
+	bool EnsureModelAnimLoaded(int modelIndex, int animNum);
+	bool ReadVfsFile(const std::string& relPath, std::vector<uint8_t>& out) const;
 
 	void SetLogCallback(std::function<void(int level, const std::string& msg)> cb);
 

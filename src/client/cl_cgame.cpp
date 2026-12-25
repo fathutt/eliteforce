@@ -827,6 +827,11 @@ void CL_InitCGame( void ) {
 	cl_loadScreenPresentNs = 0;
 	cl_loadScreenSkipped = 0;
 
+	// Ensure the in-process EF2 cgame entry point is wired before CG_INIT.
+	if ( !cgvm.entryPoint ) {
+		CL_InitCGameVM();
+	}
+
 	// init for this gamestate
 	VM_Call( CG_INIT, clc.serverCommandSequence );
 

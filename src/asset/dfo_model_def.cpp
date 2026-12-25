@@ -969,6 +969,73 @@ int ModelDef::BoneGetParentNum(int boneNum) const
 	return -1;
 }
 
+bool ModelDef::EvaluatePoseAndSkin(int animNum,
+								   int frameNum,
+								   std::vector<dfo_anim::Mat3x4>* outWorld,
+								   std::vector<dfo_anim::Mat3x4>* outSkin,
+								   const BoneOverride* overrides,
+								   int numOverrides,
+								   bool useLegs,
+								   bool useTorso,
+								   int torsoAnim,
+								   int torsoFrame) const
+{
+	if (skeleton.nodes.empty())
+		return false;
+
+	auto sampleInto = [&](int aIdx, int fIdx, std::vector<dfo_anim::BonePose>& dst,
+						  const std::vector<uint8_t>* mask) {
+		if (aIdx < 0 || aIdx >= (int)anims.size())
+			return;
+		const AnimDef& a = anims[(size_t)aIdx];
+		if (!a.clip)
+			return;
+		const float ft = (a.clip->fps > 0.0f) ? (1.0f / a.clip->fps) : 0.05f;
+		const int maxF = (a.clip->frames > 0) ? (int)a.clip->frames - 1 : 0;
+		const float tSec = (float)std::clamp(fIdx, 0, maxF) * ft;
+		dfo_anim::SampleClip(*a.clip, a.binding, skeleton, tSec, dst, false, mask);
+	};
+
+	std::vector<dfo_anim::BonePose> local;
+	dfo_anim::FillRestPose(skeleton, local);
+
+	if (useLegs && animNum >= 0 && animNum < (int)anims.size() && anims[(size_t)animNum].clip)
+		sampleInto(animNum, frameNum, local, nullptr);
+
+	if (useTorso && torsoAnim >= 0 && torsoAnim < (int)anims.size() && anims[(size_t)torsoAnim].clip)
+	{
+		const std::vector<uint8_t>* mask =
+			(useLegs && !torsoMask.empty() &&
+			 std::any_of(torsoMask.begin(), torsoMask.end(), [](uint8_t v) { return v != 0; }))
+				? &torsoMask
+				: nullptr;
+		sampleInto(torsoAnim, torsoFrame, local, mask);
+	}
+
+	if (overrides && numOverrides > 0)
+	{
+		for (int i = 0; i < numOverrides; ++i)
+		{
+			const int bi = overrides[i].boneIndex;
+			if (bi < 0 || bi >= (int)local.size())
+				continue;
+			float qOver[4] = { overrides[i].quat[0], overrides[i].quat[1], overrides[i].quat[2],
+							   overrides[i].quat[3] };
+			NormQuat(qOver);
+			float combined[4];
+			MulQuat(local[(size_t)bi].q, qOver, combined);
+			std::memcpy(local[(size_t)bi].q, combined, sizeof(combined));
+		}
+	}
+
+	std::vector<dfo_anim::Mat3x4> worldTmp;
+	std::vector<dfo_anim::Mat3x4>& world = outWorld ? *outWorld : worldTmp;
+	dfo_anim::ComputeWorldMatrices(skeleton, local, world);
+	if (outSkin)
+		dfo_anim::ComputeSkinMatrices(skeleton, world, *outSkin);
+	return true;
+}
+
 TagOrientation ModelDef::EvaluateTagOrientation(int animNum,
 												int frameNum,
 												int tagNum,

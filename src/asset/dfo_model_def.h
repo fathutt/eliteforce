@@ -238,6 +238,19 @@ struct ModelDef
 	const char* TagNameForNum(int tagNum) const;
 	int BoneGetParentNum(int boneNum) const;
 
+	// Evaluate full skeletal pose (legs + optional upper-body torso + bone overrides)
+	// into world bone matrices and/or GPU skinning matrices.
+	bool EvaluatePoseAndSkin(int animNum,
+							 int frameNum,
+							 std::vector<dfo_anim::Mat3x4>* outWorld,
+							 std::vector<dfo_anim::Mat3x4>* outSkin,
+							 const BoneOverride* overrides = nullptr,
+							 int numOverrides = 0,
+							 bool useLegs = true,
+							 bool useTorso = false,
+							 int torsoAnim = -1,
+							 int torsoFrame = 0) const;
+
 	TagOrientation EvaluateTagOrientation(int animNum,
 										  int frameNum,
 										  int tagNum,

@@ -2234,7 +2234,9 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	if (!rm->model || rm->model->dfo.geosets.empty())
 		return;
 
-	if (!rm->embeddedClip && R_CullLocalBox(rm->bounds) == CULL_OUT)
+	const bool hasDirectPose = (ent->e.dfoSkinMatrices && ent->e.numDfoBones > 0) ||
+							   (ent->e.dfoMorphWeights && ent->e.numDfoMorphs > 0);
+	if (!rm->embeddedClip && !hasDirectPose && R_CullLocalBox(rm->bounds) == CULL_OUT)
 		return;
 
 	if (!(ent->e.renderfx & RF_SHADOW_ONLY))
@@ -2246,7 +2248,28 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	int skinPoseIndex = -1;
 	dfo_anim::Mat3x4 rigidTransform;
 	const dfo_anim::Mat3x4* rigidTransformPtr = nullptr;
-	if (rm->embeddedClip)
+	if (hasDirectPose)
+	{
+		FramePoseEntry entry;
+		if (ent->e.dfoSkinMatrices && ent->e.numDfoBones > 0)
+		{
+			entry.skinMatrices.resize((size_t)ent->e.numDfoBones);
+			for (int b = 0; b < ent->e.numDfoBones; ++b)
+				std::memcpy(entry.skinMatrices[(size_t)b].m, ent->e.dfoSkinMatrices + (size_t)b * 12u,
+							sizeof(float) * 12u);
+		}
+		else if (!rm->restSkinMatrices.empty())
+		{
+			entry.skinMatrices = rm->restSkinMatrices;
+		}
+		if (ent->e.dfoMorphWeights && ent->e.numDfoMorphs > 0)
+		{
+			entry.morphWeights.assign(ent->e.dfoMorphWeights, ent->e.dfoMorphWeights + ent->e.numDfoMorphs);
+		}
+		skinPoseIndex = (int)gFramePoses.size();
+		gFramePoses.push_back(std::move(entry));
+	}
+	else if (rm->embeddedClip)
 	{
 		const float fps = rm->embeddedClip->fps > 0.0f ? rm->embeddedClip->fps : 10.0f;
 		const float f = (float)ent->e.frame + ((float)ent->e.oldframe - (float)ent->e.frame) * ent->e.backlerp;

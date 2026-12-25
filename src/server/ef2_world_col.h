@@ -89,6 +89,7 @@ public:
 	bool InPVS(const float p1[3], const float p2[3], bool ignorePortals = false) const;
 	bool AreasConnected(int area1, int area2) const;
 	void AdjustAreaPortalState(int area1, int area2, bool open);
+	void WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) const;
 	void BoxAreas(const float mins[3], const float maxs[3], int& outArea1, int& outArea2) const;
 
 	// Recast/Detour .dfnav pathfinding queries (FGAME-03).

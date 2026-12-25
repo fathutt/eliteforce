@@ -198,6 +198,12 @@ Ghoul2 Insert Start
 Ghoul2 Insert End
 */
 
+	// Direct EF2/DFO per-frame evaluated pose (CGAME-01): bypasses legacy Ghoul2.
+	const float	*dfoSkinMatrices;	// numDfoBones * 12 floats (row-major 3x4)
+	int			numDfoBones;
+	const float	*dfoMorphWeights;	// numDfoMorphs floats
+	int			numDfoMorphs;
+
 } refEntity_t;
 
 

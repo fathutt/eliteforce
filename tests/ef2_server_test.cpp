@@ -111,10 +111,35 @@ void TestLiveEf2BorgSphere()
 	Check(st.registeredModels >= 5, "m1l1a-borg_sphere registered >= 5 DFO models");
 	Check(st.traceCount > 0, "m1l1a-borg_sphere executed world collision traces");
 
-	// Verify Recast/Detour .dfnav pathfinding around the player spawn.
+	// Verify CGAME-01 snapshot, GPU skin pose evaluation, area mask, and audio events.
+	ef2_sv::PlayerSnapshot ps;
+	Check(sv.GetPlayerSnapshot(ps) && ps.valid, "GetPlayerSnapshot returns valid player state");
+	uint8_t areaMask[32] = {};
+	sv.World().WriteAreaMask(ps.origin, areaMask);
+
+	std::vector<ef2_sv::SoundEvent> soundEvents;
+	sv.DrainSoundEvents(soundEvents);
+	Check(!soundEvents.empty(), "DrainSoundEvents captured live EF2 sound triggers");
+
+	// Verify Recast/Detour .dfnav pathfinding and skeletal EvaluatePoseAndSkin.
 	std::vector<ef2_sv::EntitySnapshot> snaps;
 	sv.CollectActiveEntities(snaps);
 	Check(!snaps.empty(), "CollectActiveEntities returned snapshots");
+	int skinnedModelsChecked = 0;
+	for (const auto& s : snaps)
+	{
+		if (s.bmodel || s.modelIndex <= 0) continue;
+		const auto* md = sv.Models().GetModel(s.modelIndex);
+		if (!md || md->skeleton.nodes.empty()) continue;
+		sv.EnsureModelAnimLoaded(s.modelIndex, s.anim & 0x7FF);
+		std::vector<dfo_anim::Mat3x4> worldM, skinM;
+		if (md->EvaluatePoseAndSkin(s.anim & 0x7FF, s.frame, &worldM, &skinM) && !skinM.empty())
+		{
+			++skinnedModelsChecked;
+			if (skinnedModelsChecked >= 5) break;
+		}
+	}
+	Check(skinnedModelsChecked >= 3, "EvaluatePoseAndSkin produced GPU skin matrices for live EF2 characters");
 	if (!snaps.empty())
 	{
 		const float* pOrg = snaps[0].origin;
