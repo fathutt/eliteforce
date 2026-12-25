@@ -292,7 +292,15 @@ struct TikAnimCmd
 {
 	bool isClient = false;
 	std::string frameTok; // number, "entry", "exit", "first", "last", "every"
-	std::string command;
+	std::vector<std::string> args;
+};
+
+struct TikAlias
+{
+	std::string alias;
+	std::string realName;
+	std::string params;
+	bool isClient = false;
 };
 
 struct TikAnimEntry
@@ -314,11 +322,13 @@ struct ParsedTik
 	std::string skelModelPath;
 	std::string morphFilePath;
 	std::map<std::string, std::pair<std::string, std::string>> surfaceShaders; // lower surfName -> (rawShader, texDir)
+	std::map<std::string, std::vector<std::string>> surfaceFlags;              // lower surfName -> setup flags
 	std::vector<TikReplaceSurface> replacements;
 	std::vector<TikBoneMap> boneMappings;
 	std::set<std::string> nodrawSurfaces;
-	std::vector<std::string> initServerCmds;
-	std::vector<std::string> initClientCmds;
+	std::vector<std::vector<std::string>> initServerCmds;
+	std::vector<std::vector<std::string>> initClientCmds;
+	std::vector<TikAlias> aliases;
 	std::vector<TikAnimEntry> anims;
 	std::string primaryTanPath;
 	std::map<std::string, std::vector<std::pair<std::string, float>>> expressions;
@@ -509,6 +519,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 	Section sec = Section::None;
 	int braceDepth = 0;
 	int skipStartDepth = 0;
+	int parenDepth = 0;
 	std::string curPath;
 	std::string curTexPath;
 	std::vector<std::string> seenTexPaths;
@@ -523,6 +534,16 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 			out.anims.push_back(std::move(curAnim));
 		curAnim = TikAnimEntry{};
 		hasCurAnim = false;
+	};
+
+	auto countParens = [](const std::vector<std::string>& ts, int& depth) {
+		for (const auto& t : ts)
+		{
+			if (t == "(")
+				++depth;
+			else if (t == ")" && depth > 0)
+				--depth;
+		}
 	};
 
 	for (const auto& toks : lines)
@@ -569,9 +590,15 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 				braceDepth = 0;
 			}
 			else if (sec == Section::InitServer || sec == Section::InitClient)
+			{
+				parenDepth = 0;
 				sec = Section::Init;
+			}
 			else if (sec == Section::AnimServer || sec == Section::AnimClient)
+			{
+				parenDepth = 0;
 				sec = Section::AnimBlock;
+			}
 			else if (sec == Section::AnimBlock)
 			{
 				flushAnim();
@@ -687,6 +714,20 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 				const std::string rawSh = ToLower(toks[3]);
 				const std::string& texDir = !curTexPath.empty() ? curTexPath : curPath;
 				out.surfaceShaders[surfName] = { rawSh, texDir };
+				for (size_t ti = 4; ti < toks.size(); ++ti)
+				{
+					if (ToLower(toks[ti]) == "flags")
+					{
+						for (size_t fi = ti + 1; fi < toks.size(); ++fi)
+						{
+							const std::string fl = ToLower(toks[fi]);
+							out.surfaceFlags[surfName].push_back(fl);
+							if (fl == "nodraw")
+								out.nodrawSurfaces.insert(surfName);
+						}
+						break;
+					}
+				}
 			}
 			else if (k0 == "replacesurface" && toks.size() >= 4)
 			{
@@ -734,6 +775,14 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 
 		if (sec == Section::InitServer || sec == Section::InitClient)
 		{
+			auto& dst = (sec == Section::InitServer) ? out.initServerCmds : out.initClientCmds;
+			if ((parenDepth > 0 || (toks.size() == 1 && toks[0] == "(")) && !dst.empty())
+			{
+				for (const auto& t : toks)
+					dst.back().push_back(t);
+				countParens(toks, parenDepth);
+				continue;
+			}
 			if (sec == Section::InitServer && k0 == "surface" && toks.size() >= 3)
 			{
 				const std::string sname = ToLower(toks[1]);
@@ -746,17 +795,22 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 						out.nodrawSurfaces.erase(sname);
 				}
 			}
-			std::string joined;
-			for (size_t ti = 0; ti < toks.size(); ++ti)
+			if ((k0 == "aliascache" || k0 == "alias") && toks.size() >= 3)
 			{
-				if (ti > 0)
-					joined += ' ';
-				joined += toks[ti];
+				TikAlias al;
+				al.alias = toks[1];
+				al.realName = toks[2];
+				al.isClient = (sec == Section::InitClient);
+				for (size_t ti = 3; ti < toks.size(); ++ti)
+				{
+					if (!al.params.empty())
+						al.params += ' ';
+					al.params += toks[ti];
+				}
+				out.aliases.push_back(std::move(al));
 			}
-			if (sec == Section::InitServer)
-				out.initServerCmds.push_back(std::move(joined));
-			else
-				out.initClientCmds.push_back(std::move(joined));
+			dst.push_back(toks);
+			countParens(toks, parenDepth);
 			continue;
 		}
 
@@ -854,18 +908,21 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 
 		if (sec == Section::AnimServer || sec == Section::AnimClient)
 		{
+			if ((parenDepth > 0 || (toks.size() == 1 && toks[0] == "(")) && !curAnim.cmds.empty())
+			{
+				for (const auto& t : toks)
+					curAnim.cmds.back().args.push_back(t);
+				countParens(toks, parenDepth);
+				continue;
+			}
 			if (toks.size() >= 2)
 			{
 				TikAnimCmd cmd;
 				cmd.isClient = (sec == Section::AnimClient);
 				cmd.frameTok = ToLower(toks[0]);
-				for (size_t ti = 1; ti < toks.size(); ++ti)
-				{
-					if (ti > 1)
-						cmd.command += ' ';
-					cmd.command += toks[ti];
-				}
+				cmd.args.assign(toks.begin() + 1, toks.end());
 				curAnim.cmds.push_back(std::move(cmd));
+				countParens(toks, parenDepth);
 			}
 			continue;
 		}
@@ -907,6 +964,9 @@ struct ParsedTan
 	std::string name;
 	int32_t numFrames = 0;
 	float totalTime = 0.0f;
+	float frameTime = 0.05f;
+	float boundsMin[3] = { 0.0f, 0.0f, 0.0f };
+	float boundsMax[3] = { 0.0f, 0.0f, 0.0f };
 	std::vector<TanTag> tags;
 	std::vector<TanSurface> surfaces;
 };
@@ -987,6 +1047,17 @@ bool ParseEf2Tan(const uint8_t* data, size_t size, ParsedTan& out, std::string& 
 	for (int32_t fi = 0; fi < out.numFrames; ++fi)
 	{
 		const uint8_t* pf = data + ofsFrames + (size_t)fi * 68u;
+		if (fi == 0)
+		{
+			for (int a = 0; a < 3; ++a)
+			{
+				out.boundsMin[a] = RdF32(pf + a * 4);
+				out.boundsMax[a] = RdF32(pf + 12 + a * 4);
+			}
+			const float ft = RdF32(pf + 0x40);
+			if (ft > 1e-6f && std::isfinite(ft))
+				out.frameTime = ft;
+		}
 		for (int a = 0; a < 3; ++a)
 		{
 			scales[(size_t)fi][(size_t)a] = RdF32(pf + 0x18 + a * 4);
@@ -1432,20 +1503,258 @@ bool ParseEf2Ska(const uint8_t* data, size_t size, ParsedSka& out, std::string& 
 	return true;
 }
 
-std::string EscapeStr(const std::string& s)
+// Lossless dfscript item encoder: leaves ordinary text readable and %XX-escapes
+// only dfscript delimiters/metachars (and empty args as %00).
+std::string EscapeDfscriptArg(const std::string& s)
 {
+	if (s.empty())
+		return "%00";
+	static const char kHex[] = "0123456789ABCDEF";
 	std::string out;
 	out.reserve(s.size());
-	for (char c : s)
+	for (size_t i = 0; i < s.size(); ++i)
 	{
-		if (c == '"' || c == '\\' || c == '(' || c == ')' || c == '{' || c == '}' || c == '#' || c == ':' || c == ',')
-			out.push_back('_');
-		else if (c == '\r' || c == '\n' || c == '\t')
-			out.push_back(' ');
+		const unsigned char c = (unsigned char)s[i];
+		const bool edgeSpace = (i == 0 || i + 1 == s.size()) && (c == ' ' || c == '\t');
+		const bool multiSpace = (c == ' ' && i > 0 && s[i - 1] == ' ');
+		if (c == '%' || c == ',' || c == ';' || c == '{' || c == '}' || c == '(' || c == ')' || c == '#' ||
+			c == '\r' || c == '\n' || c == '\t' || edgeSpace || multiSpace || c < 0x20 || c >= 0x7F)
+		{
+			out.push_back('%');
+			out.push_back(kHex[(c >> 4) & 0xF]);
+			out.push_back(kHex[c & 0xF]);
+		}
 		else
-			out.push_back(c);
+		{
+			out.push_back((char)c);
+		}
 	}
-	return Trim(out);
+	return out.empty() ? "%00" : out;
+}
+
+std::string SanitizeDfscriptKey(const std::string& s);
+
+struct ExportedAnimRef
+{
+	const TikAnimEntry* entry = nullptr;
+	std::string alias;
+	std::string clipStem; // empty for TAN-backed anims
+};
+
+std::string BuildModelDfscript(const std::string& modelStem,
+							   float scale,
+							   const ParsedTik& tik,
+							   const std::vector<ExportedAnimRef>& anims,
+							   const ParsedTan* tanInfo,
+							   Ef2ModelConvertStats& stats)
+{
+	std::ostringstream ds;
+	ds << "@version 1\n@kind data\n\n";
+	ds << "model {\n";
+	ds << "\tmesh: " << modelStem << "\n";
+	ds << "\tscale: " << scale << "\n";
+	ds << "\tradius: " << tik.radius << "\n";
+	if (tanInfo)
+	{
+		ds << "\tframes: " << tanInfo->numFrames << "\n";
+		ds << "\tframe_time: " << tanInfo->frameTime << "\n";
+		ds << "\tbounds_min: (" << tanInfo->boundsMin[0] << ", " << tanInfo->boundsMin[1] << ", "
+		   << tanInfo->boundsMin[2] << ")\n";
+		ds << "\tbounds_max: (" << tanInfo->boundsMax[0] << ", " << tanInfo->boundsMax[1] << ", "
+		   << tanInfo->boundsMax[2] << ")\n";
+	}
+	if (!tik.nodrawSurfaces.empty())
+	{
+		ds << "\thidden_surfaces: ";
+		bool first = true;
+		for (const auto& hs : tik.nodrawSurfaces)
+		{
+			if (!first)
+				ds << ", ";
+			ds << EscapeDfscriptArg(hs);
+			first = false;
+		}
+		ds << "\n";
+	}
+	if (!tik.surfaceFlags.empty())
+	{
+		ds << "\tsurface_flags {\n";
+		std::set<std::string> seenSurf;
+		for (const auto& sf : tik.surfaceFlags)
+		{
+			const std::string skey = SanitizeDfscriptKey(sf.first);
+			if (sf.second.empty() || !seenSurf.insert(skey).second)
+				continue;
+			ds << "\t\t" << skey << ": ";
+			for (size_t i = 0; i < sf.second.size(); ++i)
+			{
+				if (i > 0)
+					ds << ", ";
+				ds << EscapeDfscriptArg(sf.second[i]);
+			}
+			ds << "\n";
+		}
+		ds << "\t}\n";
+	}
+	if (!tik.boneMappings.empty())
+	{
+		ds << "\tbonemapping {\n";
+		for (size_t i = 0; i < tik.boneMappings.size(); ++i)
+		{
+			const auto& bm = tik.boneMappings[i];
+			ds << "\t\tentry" << i << ": " << EscapeDfscriptArg(bm.boneName) << ", "
+			   << EscapeDfscriptArg(bm.surfaceName) << ", " << bm.radius << "\n";
+		}
+		ds << "\t}\n";
+	}
+	if (!tik.initServerCmds.empty())
+	{
+		ds << "\tinit_server {\n";
+		for (size_t i = 0; i < tik.initServerCmds.size(); ++i)
+		{
+			const auto& args = tik.initServerCmds[i];
+			if (args.empty())
+				continue;
+			ds << "\t\tc" << i << ": ";
+			for (size_t a = 0; a < args.size(); ++a)
+			{
+				if (a > 0)
+					ds << ", ";
+				ds << EscapeDfscriptArg(args[a]);
+			}
+			ds << "\n";
+		}
+		ds << "\t}\n";
+	}
+	if (!tik.initClientCmds.empty())
+	{
+		ds << "\tinit_client {\n";
+		for (size_t i = 0; i < tik.initClientCmds.size(); ++i)
+		{
+			const auto& args = tik.initClientCmds[i];
+			if (args.empty())
+				continue;
+			ds << "\t\tc" << i << ": ";
+			for (size_t a = 0; a < args.size(); ++a)
+			{
+				if (a > 0)
+					ds << ", ";
+				ds << EscapeDfscriptArg(args[a]);
+			}
+			ds << "\n";
+		}
+		ds << "\t}\n";
+	}
+	if (!tik.aliases.empty())
+	{
+		ds << "\taliases {\n";
+		std::set<std::string> seenAlias;
+		size_t ai = 0;
+		for (const auto& al : tik.aliases)
+		{
+			const std::string dedup = ToLower(al.alias) + "|" + ToLower(al.realName);
+			if (!seenAlias.insert(dedup).second)
+				continue;
+			ds << "\t\ta" << ai++ << " {\n";
+			ds << "\t\t\talias: " << EscapeDfscriptArg(al.alias) << "\n";
+			ds << "\t\t\treal: " << EscapeDfscriptArg(al.realName) << "\n";
+			if (!al.params.empty())
+				ds << "\t\t\tparams: " << EscapeDfscriptArg(al.params) << "\n";
+			ds << "\t\t}\n";
+		}
+		ds << "\t}\n";
+	}
+	if (!anims.empty())
+	{
+		ds << "\tanimations {\n";
+		for (size_t i = 0; i < anims.size(); ++i)
+		{
+			const auto& am = anims[i];
+			ds << "\t\ta" << i << " {\n";
+			ds << "\t\t\talias: " << EscapeDfscriptArg(am.alias) << "\n";
+			if (!am.clipStem.empty())
+				ds << "\t\t\tclip: " << EscapeDfscriptArg(am.clipStem) << "\n";
+			if (am.entry)
+			{
+				if (am.entry->weight != 1.0f)
+					ds << "\t\t\tweight: " << am.entry->weight << "\n";
+				if (am.entry->blendTime != 0.2f)
+					ds << "\t\t\tblendtime: " << am.entry->blendTime << "\n";
+				if (!am.entry->flags.empty())
+				{
+					ds << "\t\t\tflags: ";
+					for (size_t fi = 0; fi < am.entry->flags.size(); ++fi)
+					{
+						if (fi > 0)
+							ds << ", ";
+						ds << EscapeDfscriptArg(am.entry->flags[fi]);
+					}
+					ds << "\n";
+				}
+				std::vector<const TikAnimCmd*> svCmds, clCmds;
+				for (const auto& c : am.entry->cmds)
+				{
+					if (c.args.empty())
+						continue;
+					if (c.isClient)
+						clCmds.push_back(&c);
+					else
+						svCmds.push_back(&c);
+				}
+				if (!svCmds.empty())
+				{
+					ds << "\t\t\tserver {\n";
+					for (size_t ci = 0; ci < svCmds.size(); ++ci)
+					{
+						ds << "\t\t\t\tc" << ci << ": " << EscapeDfscriptArg(svCmds[ci]->frameTok);
+						for (const auto& a : svCmds[ci]->args)
+							ds << ", " << EscapeDfscriptArg(a);
+						ds << "\n";
+					}
+					ds << "\t\t\t}\n";
+				}
+				if (!clCmds.empty())
+				{
+					ds << "\t\t\tclient {\n";
+					for (size_t ci = 0; ci < clCmds.size(); ++ci)
+					{
+						ds << "\t\t\t\tc" << ci << ": " << EscapeDfscriptArg(clCmds[ci]->frameTok);
+						for (const auto& a : clCmds[ci]->args)
+							ds << ", " << EscapeDfscriptArg(a);
+						ds << "\n";
+					}
+					ds << "\t\t\t}\n";
+				}
+			}
+			ds << "\t\t}\n";
+		}
+		ds << "\t}\n";
+	}
+	if (!tik.expressions.empty())
+	{
+		ds << "\texpressions {\n";
+		std::set<std::string> seenExprs;
+		for (const auto& ekv : tik.expressions)
+		{
+			const std::string ekey = SanitizeDfscriptKey(ekv.first);
+			if (!seenExprs.insert(ekey).second)
+				continue;
+			ds << "\t\t" << ekey << " {\n";
+			std::set<std::string> seenMorphs;
+			for (const auto& mkv : ekv.second)
+			{
+				const std::string mkey = SanitizeDfscriptKey(mkv.first);
+				if (!seenMorphs.insert(mkey).second)
+					continue;
+				ds << "\t\t\t" << mkey << ": " << mkv.second << "\n";
+			}
+			ds << "\t\t}\n";
+			++stats.expressions;
+		}
+		ds << "\t}\n";
+	}
+	ds << "}\n";
+	return ds.str();
 }
 
 std::string SanitizeDfscriptKey(const std::string& s)
@@ -1639,7 +1948,6 @@ bool ExportSkaClipStandalone(const Game& g,
 							 const std::string& skaPath,
 							 const std::string& outDataDir,
 							 float skelScale,
-							 const TikAnimEntry* animMeta,
 							 bool validate,
 							 Ef2SharedContext& ctx,
 							 Ef2ModelConvertStats& stats,
@@ -1714,24 +2022,22 @@ bool ExportSkaClipStandalone(const Game& g,
 	dfo_df3::Extension clipExt;
 	clipExt.skeleton.scale = (skelScale > 0.0f) ? skelScale : 1.0f;
 	clipExt.skeleton.flags = dfo_df3::kSkelCanonicalAxes;
+	clipExt.clipMeta.hasTotalDelta = true;
+	clipExt.clipMeta.totalDelta[0] = ska.totalDelta[0];
+	clipExt.clipMeta.totalDelta[1] = ska.totalDelta[1];
+	clipExt.clipMeta.totalDelta[2] = ska.totalDelta[2];
+	clipExt.clipMeta.frameMeta.resize(ska.frames.size());
+	for (size_t fi = 0; fi < ska.frames.size(); ++fi)
 	{
-		char buf[128];
-		std::snprintf(buf, sizeof(buf), "totaldelta %.4f %.4f %.4f", ska.totalDelta[0], ska.totalDelta[1],
-					  ska.totalDelta[2]);
-		clipExt.clipMeta.notes.push_back({ 0.0f, buf });
-	}
-	if (animMeta)
-	{
-		for (const auto& cmd : animMeta->cmds)
+		auto& dst = clipExt.clipMeta.frameMeta[fi];
+		const auto& src = ska.frames[fi];
+		for (int a = 0; a < 3; ++a)
 		{
-			float tSec = 0.0f;
-			if (cmd.frameTok == "exit" || cmd.frameTok == "last")
-				tSec = (float)(ska.frames.size() > 0 ? ska.frames.size() - 1 : 0) * ska.frameTime;
-			else if (cmd.frameTok != "entry" && cmd.frameTok != "first" && cmd.frameTok != "every")
-				tSec = std::strtof(cmd.frameTok.c_str(), nullptr) * ska.frameTime;
-			const std::string prefix = std::string(cmd.isClient ? "client " : "server ") + cmd.frameTok + " ";
-			clipExt.clipMeta.notes.push_back({ tSec, prefix + cmd.command });
+			dst.boundsMin[a] = src.boundsMin[a];
+			dst.boundsMax[a] = src.boundsMax[a];
+			dst.delta[a] = src.delta[a];
 		}
+		dst.radius = (src.radius >= 0.0f && std::isfinite(src.radius)) ? src.radius : 0.0f;
 	}
 
 	std::vector<uint8_t> cbytes;
@@ -1995,14 +2301,15 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 
 		ExportWantedTextures(g, outDataDir, wantedTextures, ctx, opt.skipTextures, stats);
 
-		std::ostringstream ds;
-		ds << "@version 1\n@kind data\n\nmodel {\n";
-		ds << "\tmesh: " << modelStem << "\n";
-		ds << "\tscale: " << ext.skeleton.scale << "\n";
-		ds << "\tradius: " << tik.radius << "\n";
-		ds << "\tframes: " << tan.numFrames << "\n";
-		ds << "}\n";
-		const std::string dsText = ds.str();
+		std::vector<ExportedAnimRef> tanAnims;
+		for (const auto& a : tik.anims)
+		{
+			ExportedAnimRef ref;
+			ref.entry = &a;
+			ref.alias = a.alias;
+			tanAnims.push_back(std::move(ref));
+		}
+		const std::string dsText = BuildModelDfscript(modelStem, ext.skeleton.scale, tik, tanAnims, &tan, stats);
 		if (opt.validate)
 		{
 			if (!ValidateDfscriptText(dsText, modelStem + ".dfscript", err))
@@ -2508,19 +2815,10 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 
 	ExportWantedTextures(g, outDataDir, wantedTextures, ctx, opt.skipTextures, stats);
 
-	// 8. Export animation clips (.ska -> clean <stem>.dfo with bClip=true + DF3C notes)
-	std::vector<std::pair<std::string, std::string>> manifestAnims;
+	// 8. Export animation clips (.ska -> clean <stem>.dfo with bClip=true + DF3C v2 frameMeta)
+	std::vector<ExportedAnimRef> manifestAnims;
 	uint32_t clipsForThisModel = 0;
-	if (hasRefSka)
-	{
-		std::string cstem;
-		if (ExportSkaClipStandalone(g, refSkaPath, outDataDir, ext.skeleton.scale, nullptr, opt.validate, ctx, stats,
-									cstem))
-		{
-			manifestAnims.push_back({ "idle", cstem });
-			++clipsForThisModel;
-		}
-	}
+	bool hasTikAnims = false;
 	for (const auto& a : tik.anims)
 	{
 		if (ToLower(a.skaPath).find(".ska") == std::string::npos)
@@ -2528,83 +2826,32 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		if (opt.maxClips > 0 && (int)clipsForThisModel >= opt.maxClips)
 			break;
 		std::string cstem;
-		if (ExportSkaClipStandalone(g, a.skaPath, outDataDir, ext.skeleton.scale, &a, opt.validate, ctx, stats, cstem))
+		if (ExportSkaClipStandalone(g, a.skaPath, outDataDir, ext.skeleton.scale, opt.validate, ctx, stats, cstem))
 		{
-			manifestAnims.push_back({ a.alias, cstem });
+			ExportedAnimRef ref;
+			ref.entry = &a;
+			ref.alias = a.alias;
+			ref.clipStem = std::move(cstem);
+			manifestAnims.push_back(std::move(ref));
+			++clipsForThisModel;
+			hasTikAnims = true;
+		}
+	}
+	if (!hasTikAnims && hasRefSka)
+	{
+		std::string cstem;
+		if (ExportSkaClipStandalone(g, refSkaPath, outDataDir, ext.skeleton.scale, opt.validate, ctx, stats, cstem))
+		{
+			ExportedAnimRef ref;
+			ref.alias = "idle";
+			ref.clipStem = std::move(cstem);
+			manifestAnims.push_back(std::move(ref));
 			++clipsForThisModel;
 		}
 	}
 
 	// 9. Write clean sidecar <modelStem>.dfscript (NO legacy .tik extension!)
-	std::ostringstream ds;
-	ds << "@version 1\n@kind data\n\n";
-	ds << "model {\n";
-	ds << "\tmesh: " << modelStem << "\n";
-	ds << "\tscale: " << ext.skeleton.scale << "\n";
-	ds << "\tradius: " << tik.radius << "\n";
-	if (!tik.nodrawSurfaces.empty())
-	{
-		ds << "\thidden_surfaces: ";
-		bool first = true;
-		for (const auto& hs : tik.nodrawSurfaces)
-		{
-			if (!first)
-				ds << ", ";
-			ds << EscapeStr(hs);
-			first = false;
-		}
-		ds << "\n";
-	}
-	if (!tik.boneMappings.empty())
-	{
-		ds << "\tbonemapping {\n";
-		for (size_t i = 0; i < tik.boneMappings.size(); ++i)
-		{
-			const auto& bm = tik.boneMappings[i];
-			ds << "\t\tentry" << i << ": " << EscapeStr(bm.boneName) << ", " << EscapeStr(bm.surfaceName) << ", "
-			   << bm.radius << "\n";
-		}
-		ds << "\t}\n";
-	}
-	if (!manifestAnims.empty())
-	{
-		ds << "\tanimations {\n";
-		std::set<std::string> seenAliases;
-		for (const auto& am : manifestAnims)
-		{
-			const std::string key = SanitizeDfscriptKey(am.first);
-			if (!seenAliases.insert(key).second)
-				continue;
-			ds << "\t\t" << key << ": " << am.second << "\n";
-		}
-		ds << "\t}\n";
-	}
-	if (!tik.expressions.empty())
-	{
-		ds << "\texpressions {\n";
-		std::set<std::string> seenExprs;
-		for (const auto& ekv : tik.expressions)
-		{
-			const std::string ekey = SanitizeDfscriptKey(ekv.first);
-			if (!seenExprs.insert(ekey).second)
-				continue;
-			ds << "\t\t" << ekey << " {\n";
-			std::set<std::string> seenMorphs;
-			for (const auto& mkv : ekv.second)
-			{
-				const std::string mkey = SanitizeDfscriptKey(mkv.first);
-				if (!seenMorphs.insert(mkey).second)
-					continue;
-				ds << "\t\t\t" << mkey << ": " << mkv.second << "\n";
-			}
-			ds << "\t\t}\n";
-			++stats.expressions;
-		}
-		ds << "\t}\n";
-	}
-	ds << "}\n";
-
-	const std::string dsText = ds.str();
+	const std::string dsText = BuildModelDfscript(modelStem, ext.skeleton.scale, tik, manifestAnims, nullptr, stats);
 	if (opt.validate)
 	{
 		if (!ValidateDfscriptText(dsText, modelStem + ".dfscript", err))

@@ -522,6 +522,16 @@ df3_add_cxx_test(dfo_anim_test         ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(dfo_model_def_test    ASAN CXX_STD 20
+	SOURCES
+		dfo_model_def_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_model_def.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

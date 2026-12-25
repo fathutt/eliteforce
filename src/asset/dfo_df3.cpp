@@ -437,7 +437,8 @@ bool DecodeVariants(const uint8_t* data, size_t size, VariantData& out, std::str
 std::vector<uint8_t> EncodeClipMeta(const ClipMeta& cm)
 {
 	Writer w;
-	w.U32(kClipVersion);
+	const bool v2 = cm.hasTotalDelta || !cm.frameMeta.empty();
+	w.U32(v2 ? kClipVersionFrameMeta : kClipVersion);
 	w.I32(cm.loopFrame);
 	w.U32(cm.flags);
 	w.U32((uint32_t)cm.notes.size());
@@ -445,6 +446,26 @@ std::vector<uint8_t> EncodeClipMeta(const ClipMeta& cm)
 	{
 		w.F32(note.time);
 		w.Str(note.text);
+	}
+	if (v2)
+	{
+		w.F32(cm.totalDelta[0]);
+		w.F32(cm.totalDelta[1]);
+		w.F32(cm.totalDelta[2]);
+		w.U32((uint32_t)cm.frameMeta.size());
+		for (const ClipFrameMeta& fm : cm.frameMeta)
+		{
+			w.F32(fm.boundsMin[0]);
+			w.F32(fm.boundsMin[1]);
+			w.F32(fm.boundsMin[2]);
+			w.F32(fm.boundsMax[0]);
+			w.F32(fm.boundsMax[1]);
+			w.F32(fm.boundsMax[2]);
+			w.F32(fm.radius);
+			w.F32(fm.delta[0]);
+			w.F32(fm.delta[1]);
+			w.F32(fm.delta[2]);
+		}
 	}
 	return w.b;
 }
@@ -456,7 +477,7 @@ bool DecodeClipMeta(const uint8_t* data, size_t size, ClipMeta& out, std::string
 	const uint32_t version = r.U32();
 	if (r.bad)
 		return err = "DF3C chunk truncated", false;
-	if (version != kClipVersion)
+	if (version != kClipVersion && version != kClipVersionFrameMeta)
 		return err = "DF3C chunk version " + std::to_string(version) + " is not supported", false;
 
 	out.loopFrame = r.I32();
@@ -469,6 +490,31 @@ bool DecodeClipMeta(const uint8_t* data, size_t size, ClipMeta& out, std::string
 	{
 		out.notes[i].time = r.F32();
 		out.notes[i].text = r.Str(kMaxStringBytes);
+	}
+	if (version == kClipVersionFrameMeta && !r.bad)
+	{
+		out.totalDelta[0] = r.F32();
+		out.totalDelta[1] = r.F32();
+		out.totalDelta[2] = r.F32();
+		out.hasTotalDelta = true;
+		const uint32_t numFrames = r.Count(40, kMaxClipFrames);
+		if (r.bad)
+			return err = "DF3C frameMeta count invalid", false;
+		out.frameMeta.resize(numFrames);
+		for (uint32_t i = 0; i < numFrames && !r.bad; ++i)
+		{
+			ClipFrameMeta& fm = out.frameMeta[i];
+			fm.boundsMin[0] = r.F32();
+			fm.boundsMin[1] = r.F32();
+			fm.boundsMin[2] = r.F32();
+			fm.boundsMax[0] = r.F32();
+			fm.boundsMax[1] = r.F32();
+			fm.boundsMax[2] = r.F32();
+			fm.radius = r.F32();
+			fm.delta[0] = r.F32();
+			fm.delta[1] = r.F32();
+			fm.delta[2] = r.F32();
+		}
 	}
 	if (r.bad || !r.AtEnd())
 		return err = "DF3C chunk truncated or has trailing bytes", false;
@@ -770,6 +816,35 @@ bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err
 				return err = "DF3C note time must be finite and >= 0", false;
 			if (note.text.empty() || note.text.size() > kMaxStringBytes)
 				return err = "DF3C note text is empty or too long", false;
+		}
+		if (ext.clipMeta.hasTotalDelta)
+		{
+			for (float v : ext.clipMeta.totalDelta)
+			{
+				if (!std::isfinite(v))
+					return err = "DF3C totalDelta must be finite", false;
+			}
+		}
+		if (ext.clipMeta.frameMeta.size() > kMaxClipFrames)
+			return err = "DF3C exceeds kMaxClipFrames", false;
+		if (!ext.clipMeta.frameMeta.empty() && dfo.clip.frames > 0 &&
+			ext.clipMeta.frameMeta.size() != dfo.clip.frames)
+		{
+			return err = "DF3C frameMeta count does not match clip frame count", false;
+		}
+		for (const ClipFrameMeta& fm : ext.clipMeta.frameMeta)
+		{
+			for (float v : fm.boundsMin)
+				if (!std::isfinite(v))
+					return err = "DF3C frame boundsMin must be finite", false;
+			for (float v : fm.boundsMax)
+				if (!std::isfinite(v))
+					return err = "DF3C frame boundsMax must be finite", false;
+			if (!std::isfinite(fm.radius) || fm.radius < 0.0f)
+				return err = "DF3C frame radius must be finite and >= 0", false;
+			for (float v : fm.delta)
+				if (!std::isfinite(v))
+					return err = "DF3C frame delta must be finite", false;
 		}
 	}
 

@@ -89,6 +89,9 @@ struct Clip
 	std::vector<Df2DfoTrack> tracks;
 	std::vector<Df2DfoMarker> markers;
 	std::vector<dfo_df3::ClipNote> notes;
+	float totalDelta[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasTotalDelta = false;
+	std::vector<dfo_df3::ClipFrameMeta> frameMeta;
 
 	bool IsLooping() const { return (flags & dfo_df3::kClipLoop) != 0 || loopFrame >= 0; }
 	bool IsBackwards() const { return (flags & dfo_df3::kClipBackwards) != 0; }

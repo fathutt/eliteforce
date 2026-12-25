@@ -280,6 +280,11 @@ bool Clip::FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Clip& out, 
 	out.tracks = dfo.clip.tracks;
 	out.markers = dfo.clip.markers;
 	out.notes = ext.clipMeta.notes;
+	out.totalDelta[0] = ext.clipMeta.totalDelta[0];
+	out.totalDelta[1] = ext.clipMeta.totalDelta[1];
+	out.totalDelta[2] = ext.clipMeta.totalDelta[2];
+	out.hasTotalDelta = ext.clipMeta.hasTotalDelta;
+	out.frameMeta = ext.clipMeta.frameMeta;
 
 	float maxTime = 0.0f;
 	for (const Df2DfoTrack& tr : out.tracks)

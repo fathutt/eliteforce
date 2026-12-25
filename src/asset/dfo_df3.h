@@ -29,8 +29,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //             per-node rest uniform scales (separates shared skeletons like the
 //             75-bone humanoid from mesh files and preserves non-unit bone rest
 //             scales such as model_root=0.64).
-//   DF3C  v1: DF3 clip metadata (loopFrame, clip flags, timed text notes for
-//             ROFF/script/FX/sound events that carry arguments beyond [a-z0-9_]).
+//   DF3C  v1/v2: DF3 clip metadata (loopFrame, clip flags, timed text notes;
+//                v2 adds clip totalDelta and per-frame bounds/radius/delta).
 //   VARS  v1: skin/material & visibility variants (from KHR_materials_variants
 //             and df3_off_variants: per-variant material overrides and hidden
 //             SUBT submeshes).
@@ -72,12 +72,14 @@ constexpr uint32_t kTangVersion = 1;
 constexpr uint32_t kSubtVersion = 1;
 constexpr uint32_t kSkelVersion = 1;
 constexpr uint32_t kClipVersion = 1;
+constexpr uint32_t kClipVersionFrameMeta = 2;
 constexpr uint32_t kVarsVersion = 1;
 constexpr uint32_t kMrphVersion = 1;
 
 // Modern ceilings (NO-95) bounding malformed inputs against OOM.
 constexpr uint32_t kMaxSubtreeNodes = 512;
 constexpr uint32_t kMaxClipNotes = 1024;
+constexpr uint32_t kMaxClipFrames = 65536;
 constexpr uint32_t kMaxVariants = 256;
 constexpr uint32_t kMaxVariantOverrides = 4096;
 constexpr uint32_t kMaxMorphTargetsPerMesh = 128;
@@ -185,13 +187,28 @@ struct ClipNote
 	std::string text;
 };
 
+// Per-frame clip bounds and root motion delta (DF3C v2, MDL-03).
+struct ClipFrameMeta
+{
+	float boundsMin[3] = { 0.0f, 0.0f, 0.0f };
+	float boundsMax[3] = { 0.0f, 0.0f, 0.0f };
+	float radius = 0.0f;
+	float delta[3] = { 0.0f, 0.0f, 0.0f };
+};
+
 struct ClipMeta
 {
 	int32_t loopFrame = -1;
 	uint32_t flags = 0;
 	std::vector<ClipNote> notes;
+	float totalDelta[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasTotalDelta = false;
+	std::vector<ClipFrameMeta> frameMeta;
 
-	bool Empty() const { return loopFrame == -1 && flags == 0 && notes.empty(); }
+	bool Empty() const
+	{
+		return loopFrame == -1 && flags == 0 && notes.empty() && !hasTotalDelta && frameMeta.empty();
+	}
 };
 
 // Sparse vertex morph target delta (MDL-17 MRPH v1).

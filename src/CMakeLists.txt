@@ -251,6 +251,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfo_anim.cpp"
 		"${SrcDir}/asset/dfo_df3.h"
 		"${SrcDir}/asset/dfo_df3.cpp"
+		"${SrcDir}/asset/dfo_model_def.h"
+		"${SrcDir}/asset/dfo_model_def.cpp"
 		"${SrcDir}/asset/dfo_runtime.h"
 		"${SrcDir}/asset/dfo_runtime.cpp"
 		"${SrcDir}/asset/dfnav.h"

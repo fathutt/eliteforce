@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["fgame", "движок"]
 phase: "m03-fgame-ef2"
-dependencies: ["MDL-03"]
 ---
 
 ## Задача
