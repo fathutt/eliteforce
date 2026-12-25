@@ -11,6 +11,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
 
+#include <algorithm>
 #include <ctype.h>
 #include <string.h>
 
@@ -156,9 +157,34 @@ std::string FormatVec3(const std::vector<std::string>& t, size_t start)
 void EmitBodyKv(const std::vector<std::string>& t, DfmStats& stats, KvList& kv)
 {
     const std::string kw = Lower(t[0]);
-    if (StartsWith(kw, "qer_"))
+    if (StartsWith(kw, "qer_") || kw == "qereditorimage" || kw == "maxpicmip" || kw == "nmaxpicmip" ||
+        kw == "force32bit" || kw == "textureonlyifnodetail" || kw == "detailshader" || kw == "forcedalphashader" ||
+        kw == "fogonly" || kw == "spritescale")
     {
         stats.dropped[kw]++;
+        return;
+    }
+    if (kw == "nofog")
+    {
+        kv.Add("noglfog", "yes", false);
+        return;
+    }
+    if (kw == "portalsky")
+    {
+        kv.Add("portal", "yes", false);
+        return;
+    }
+    if (kw == "surfacecolor")
+    {
+        kv.Add("lightcolor", FormatVec3(t, 1), false);
+        return;
+    }
+    if (kw == "spritegen")
+    {
+        if (t.size() > 1 && Lower(t[1]) == "parallel")
+            kv.Add("deform", "autosprite", true);
+        else
+            stats.dropped[kw]++;
         return;
     }
     if (StartsWith(kw, "q3map_"))
@@ -296,20 +322,97 @@ void EmitStageKv(const std::vector<std::string>& t, DfmStats& stats, KvList& kv)
     }
     if (kw == "rgbgen" || kw == "rgb")
     {
-        if (t.size() >= 2 && Lower(t[1]) == "const")
+        if (t.size() < 2)
+            return;
+        const std::string mode = Lower(t[1]);
+        if (mode == "default" || mode == "add")
+            return; // DF3 RgbGen::Auto
+        if (mode == "const" || mode == "constant")
             kv.Add("rgb", "const, " + FormatVec3(t, 2), false);
+        else if (mode == "global" || mode == "fromentity" || mode == "fromclient")
+            kv.Add("rgb", "entity", false);
+        else if (mode == "colorwave")
+        {
+            // Ritual: rgbGen colorwave r g b func base amp phase freq
+            if (t.size() >= 10)
+                kv.Add("rgb", "wave " + Join(t, 5, true), false);
+            else if (t.size() >= 5)
+                kv.Add("rgb", "const, " + FormatVec3(t, 2), false);
+        }
+        else if (mode == "wave")
+        {
+            if (t.size() >= 7)
+            {
+                // Strip stray backtick typos in retail EF2 shaders (e.g. `0.9\``).
+                std::string cleaned = Join(t, 1, true);
+                cleaned.erase(std::remove(cleaned.begin(), cleaned.end(), '`'), cleaned.end());
+                kv.Add("rgb", cleaned, false);
+            }
+        }
         else
             kv.Add("rgb", Join(t, 1, true), false);
         return;
     }
     if (kw == "alphagen" || kw == "alpha")
     {
-        kv.Add("alpha", Join(t, 1, true), false);
+        if (t.size() < 2)
+            return;
+        const std::string mode = Lower(t[1]);
+        if (mode == "constant")
+            kv.Add("alpha", "const " + Join(t, 2, true), false);
+        else if (mode == "global" || mode == "fromentity" || mode == "fromclient" || mode == "forcedalpha")
+            kv.Add("alpha", "entity", false);
+        else if (mode == "viewdot")
+            kv.Add("alpha", "dot", false);
+        else if (mode == "oneminusviewdot")
+            kv.Add("alpha", "oneminusdot", false);
+        else
+            kv.Add("alpha", Join(t, 1, true), false);
         return;
     }
     if (kw == "alphafunc" || kw == "alphatest")
     {
-        kv.Add("alphatest", Join(t, 1, true), false);
+        if (t.size() >= 2 && Lower(t[1]) == "gt128")
+            kv.Add("alphatest", "ge128", false);
+        else
+            kv.Add("alphatest", Join(t, 1, true), false);
+        return;
+    }
+    if (kw == "tcgen" || kw == "texgen")
+    {
+        if (t.size() >= 2 && Lower(t[1]) == "angle_based_environment")
+            kv.Add("tcgen", "environment", false);
+        else if (t.size() >= 2 && Lower(t[1]) == "vector")
+        {
+            // Collect 6 numeric components (with or without parentheses) into `vector, (s0, s1, s2), (t0, t1, t2)`.
+            std::vector<std::string> nums;
+            for (size_t i = 2; i < t.size() && nums.size() < 6; ++i)
+            {
+                std::string s = t[i];
+                if (s == "(" || s == ")")
+                    continue;
+                while (!s.empty() && (s.front() == '(' || s.front() == ','))
+                    s.erase(s.begin());
+                while (!s.empty() && (s.back() == ')' || s.back() == ','))
+                    s.pop_back();
+                if (!s.empty())
+                    nums.push_back(s);
+            }
+            if (nums.size() == 6)
+                kv.Add("tcgen",
+                       "vector, (" + nums[0] + ", " + nums[1] + ", " + nums[2] + "), (" + nums[3] + ", " + nums[4] +
+                           ", " + nums[5] + ")",
+                       false);
+            else
+                kv.Add("tcgen", Join(t, 1, true), false);
+        }
+        else
+            kv.Add("tcgen", Join(t, 1, true), false);
+        return;
+    }
+    if (kw == "nodepthtest")
+    {
+        kv.Add("depthfunc", "disable", false);
         return;
     }
     if (kw == "tcmod")
@@ -486,25 +589,81 @@ std::string ToDfm(const ShaderDef& def, DfmStats& stats)
 {
     KvList bodyKv;
     std::vector<KvList> stages;
+    std::vector<bool> stageSkipBundle;
     size_t nextStage = 0;
+
+    // Evaluate Ritual EF2 conditional shader blocks (`if novertexlight`, `if vertexlight`,
+    // `if mtex`, `if nomtex`, `if detail`, `if nodetail`, `endif`) targeting DF3's modern
+    // lightmapped + multitextured + detail renderer.
+    std::vector<bool> condStack;
+    auto isActive = [&]() {
+        for (bool b : condStack)
+            if (!b)
+                return false;
+        return true;
+    };
+    bool curStageActive = true;
 
     for (size_t i = 0; i < def.lines.size(); i++)
     {
         const ShaderLine& l = def.lines[i];
         while (nextStage < def.stageStarts.size() && def.stageStarts[nextStage] == i)
         {
-            stages.emplace_back();
+            curStageActive = isActive();
+            if (curStageActive)
+            {
+                stages.emplace_back();
+                stageSkipBundle.push_back(false);
+            }
             nextStage++;
         }
+        if (l.tokens.empty())
+            continue;
+        const std::string kw0 = Lower(l.tokens[0]);
+        if (l.depth == 1 && kw0 == "if")
+        {
+            bool val = true;
+            if (l.tokens.size() >= 2)
+            {
+                const std::string c = Lower(l.tokens[1]);
+                if (c == "vertexlight" || c == "nodetail" || c == "no_mtex" || c == "nomtex")
+                    val = false;
+                else
+                    val = true; // novertexlight, mtex, detail
+            }
+            condStack.push_back(val);
+            continue;
+        }
+        if (l.depth == 1 && kw0 == "endif")
+        {
+            if (!condStack.empty())
+                condStack.pop_back();
+            continue;
+        }
         if (l.depth == 1)
-            EmitBodyKv(l.tokens, stats, bodyKv);
-        else if (!stages.empty())
-            EmitStageKv(l.tokens, stats, stages.back());
+        {
+            if (isActive())
+                EmitBodyKv(l.tokens, stats, bodyKv);
+        }
+        else if (curStageActive && !stages.empty())
+        {
+            if (kw0 == "nextbundle")
+            {
+                // Preserve primary bundle map/blend; drop secondary Ritual TMU bundle so it
+                // does not overwrite the stage's primary `map:`.
+                stageSkipBundle.back() = true;
+                stats.dropped["stage nextbundle"]++;
+                continue;
+            }
+            if (!stageSkipBundle.back())
+                EmitStageKv(l.tokens, stats, stages.back());
+        }
     }
     // Stages with nothing in them are stages still: the engine counts them.
     while (nextStage < def.stageStarts.size())
     {
-        stages.emplace_back();
+        if (isActive())
+            stages.emplace_back();
         nextStage++;
     }
 

@@ -18,6 +18,8 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
+	"${CMAKE_SOURCE_DIR}/src/core/dfm_load.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"

@@ -13,6 +13,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 
 // df3migrate: see tools/migrate/migrate.h.
 
+#include "src/core/dfm_load.h"
 #include "src/core/text_def.h"
 #include "tools/convert/level_compile.h"
 #include "tools/migrate/bsp_level.h"
@@ -2272,6 +2273,213 @@ int Ef2ModelCmd(int argc, char** argv)
     return 0;
 }
 
+int Ef2ModelsCmd(int argc, char** argv)
+{
+    std::string retailDir, outData;
+    Ef2BatchModelsOptions opt;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else if (!strcmp(argv[i], "--max") && i + 1 < argc)
+            opt.maxModels = (int)strtol(argv[++i], nullptr, 10);
+        else if (!strcmp(argv[i], "--clips") && i + 1 < argc)
+            opt.maxClips = (int)strtol(argv[++i], nullptr, 10);
+        else if (!strcmp(argv[i], "--prefix") && i + 1 < argc)
+            opt.prefix = argv[++i];
+        else if (!strcmp(argv[i], "--skip-textures"))
+            opt.skipTextures = true;
+        else if (!strcmp(argv[i], "--no-validate"))
+            opt.validate = false;
+        else if (!strcmp(argv[i], "--no-standalone-tan"))
+            opt.convertStandaloneTan = false;
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-models: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate ef2-models --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N] [--clips N] [--prefix STR] [--skip-textures] [--no-validate]\n");
+        return 2;
+    }
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef2-models: %s\n", err.c_str());
+        return 1;
+    }
+    Ef2BatchModelsStats st;
+    ConvertEf2AllModels(g, outData, opt, st, err);
+    CloseGame(g);
+
+    printf("df3migrate ef2-models done:\n"
+           "  tik: total=%u skbOk=%u tanOk=%u skippedInclude=%u skippedNull=%u missingSource=%u failed=%u\n"
+           "  standalone_tan: total=%u ok=%u failed=%u\n"
+           "  clips: written=%u validated=%u failed=%u\n"
+           "  validate: dfoOk=%u dfoFail=%u dfscriptFail=%u\n"
+           "  assets: dfm=%u textures=%u(missing=%u) morphs=%u exprs=%u\n"
+           "  worstBindDiff=%.3f (%s)\n",
+           st.tikTotal, st.tikSkbOk, st.tikTanOk, st.tikSkippedInclude, st.tikSkippedNull, st.tikMissingSource,
+           st.tikFailed, st.standaloneTanTotal, st.standaloneTanOk, st.standaloneTanFailed,
+           st.clipsWritten, st.clipsValidated, st.clipsFailed,
+           st.dfoValidated, st.dfoValidateFailed, st.dfscriptValidateFailed,
+           st.dfmWritten, st.texturesWritten, st.texturesMissing,
+           st.totalMorphTargets, st.totalExpressions,
+           st.maxBindDiscrepancy, st.worstBindModel.c_str());
+    if (!st.failureReasons.empty())
+    {
+        printf("  failure reasons:\n");
+        for (const auto& kv : st.failureReasons)
+            printf("    %4u  %s\n", kv.second, kv.first.c_str());
+    }
+    if (!st.sampleFailures.empty())
+    {
+        printf("  sample missing/failures (up to %zu):\n", st.sampleFailures.size());
+        for (const auto& s : st.sampleFailures)
+            printf("    %s\n", s.c_str());
+    }
+    if (!st.sampleMissingClips.empty())
+    {
+        printf("  sample failed clips (up to %zu):\n", st.sampleMissingClips.size());
+        for (const auto& s : st.sampleMissingClips)
+            printf("    %s\n", s.c_str());
+    }
+    return 0;
+}
+
+int Ef2ShadersCmd(int argc, char** argv)
+{
+    std::string retailDir, outData;
+    bool writeFiles = true;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else if (!strcmp(argv[i], "--dry-run"))
+            writeFiles = false;
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-shaders: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || (writeFiles && outData.empty()))
+    {
+        fprintf(stderr, "usage: df3migrate ef2-shaders --retail EF2_BASE_DIR [--out-data DATA_EF2_DIR] [--dry-run]\n");
+        return 2;
+    }
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef2-shaders: %s\n", err.c_str());
+        return 1;
+    }
+
+    int shaderFiles = 0, shaderFilesFail = 0;
+    int defsTotal = 0, dfmWritten = 0, dfmLoadFail = 0, dfmWarnTotal = 0;
+    DfmStats dfmStats;
+    std::map<std::string, int> warnKinds;
+    std::vector<std::string> sampleFails;
+    std::vector<std::string> sampleWarns;
+    namespace fs = std::filesystem;
+
+    for (const auto& kv : g.entries)
+    {
+        if (kv.first.rfind("shaders/", 0) != 0 || kv.first.size() <= 7 ||
+            kv.first.compare(kv.first.size() - 7, 7, ".shader") != 0)
+            continue;
+        ++shaderFiles;
+        std::vector<uint8_t> raw;
+        std::string serr;
+        if (!ReadEntry(g, kv.second, raw, serr))
+        {
+            ++shaderFilesFail;
+            continue;
+        }
+        std::vector<ShaderDef> defs;
+        std::string text(reinterpret_cast<const char*>(raw.data()), raw.size());
+        if (!ParseShaderFile(text, defs, serr))
+        {
+            ++shaderFilesFail;
+            if (sampleFails.size() < 20)
+                sampleFails.push_back(kv.first + ": " + serr);
+            continue;
+        }
+        for (const auto& d : defs)
+        {
+            ++defsTotal;
+            const std::string dfmRel = SingularDataPath(DfmPath(d.name));
+            if (dfmRel.empty())
+                continue;
+            const std::string dfmText = ToDfm(d, dfmStats);
+            df3::dfm::MaterialDef mat;
+            std::vector<std::string> warnings;
+            std::string lerr;
+            if (!df3::dfm::Load(dfmText, dfmRel, dfscript::ReadFn{}, mat, warnings, lerr))
+            {
+                ++dfmLoadFail;
+                if (sampleFails.size() < 20)
+                    sampleFails.push_back(dfmRel + ": " + lerr);
+                continue;
+            }
+            for (const auto& w : warnings)
+            {
+                ++dfmWarnTotal;
+                // Extract the message after ": "
+                size_t p = w.find("', ");
+                if (p == std::string::npos)
+                    p = w.find(": ");
+                std::string key = w;
+                const size_t q1 = w.find('\'');
+                const size_t q2 = (q1 != std::string::npos) ? w.find('\'', q1 + 1) : std::string::npos;
+                if (q1 != std::string::npos && q2 != std::string::npos)
+                    key = w.substr(q1, q2 - q1 + 1);
+                warnKinds[key]++;
+                if (sampleWarns.size() < 20)
+                    sampleWarns.push_back(w);
+            }
+            if (writeFiles)
+            {
+                std::error_code ec;
+                fs::path dst = fs::path(outData) / dfmRel;
+                fs::create_directories(dst.parent_path(), ec);
+                if (WriteFile(dst.string(), dfmText))
+                    ++dfmWritten;
+            }
+        }
+    }
+    CloseGame(g);
+
+    printf("df3migrate ef2-shaders done:\n"
+           "  shaderFiles=%d(fail=%d) defs=%d written=%d loadFail=%d warnings=%d\n",
+           shaderFiles, shaderFilesFail, defsTotal, dfmWritten, dfmLoadFail, dfmWarnTotal);
+    if (!warnKinds.empty())
+    {
+        printf("  engine dfm::Load warning kinds (%zu unique):\n", warnKinds.size());
+        std::vector<std::pair<int, std::string>> sorted;
+        for (const auto& kv : warnKinds)
+            sorted.push_back({ kv.second, kv.first });
+        std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (size_t i = 0; i < sorted.size() && i < 30; ++i)
+            printf("    %5d  %s\n", sorted[i].first, sorted[i].second.c_str());
+    }
+    if (!sampleFails.empty())
+    {
+        printf("  sample failures:\n");
+        for (const auto& s : sampleFails)
+            printf("    %s\n", s.c_str());
+    }
+    return 0;
+}
+
 int Ef2LipsyncCmd(int argc, char** argv)
 {
     std::string retailDir, outData;
@@ -2323,6 +2531,8 @@ int Usage()
                     "       df3migrate bsp       (--bsp FILE | --retail DIR --map NAME) [--out-src DIR] [--out-dfw FILE] [--out-dfl FILE]\n"
                     "       df3migrate ef2-map   --retail EF2_BASE_DIR --map NAME --out-data DATA_EF2_DIR [--out-src DIR]\n"
                     "       df3migrate ef2-model --retail EF2_BASE_DIR --tik MODEL.TIK --out-data DATA_EF2_DIR [--clips N]\n"
+                    "       df3migrate ef2-models --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N] [--clips N] [--skip-textures]\n"
+                    "       df3migrate ef2-shaders --retail EF2_BASE_DIR [--out-data DATA_EF2_DIR] [--dry-run]\n"
                     "       df3migrate ef2-lipsync --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N]\n"
                     "       df3migrate efx       --in <file_or_dir> --out <file_or_dir>\n"
                     "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
@@ -2342,6 +2552,10 @@ int main(int argc, char** argv)
         return Ef2MapCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-model"))
         return Ef2ModelCmd(argc, argv);
+    if (!strcmp(argv[1], "ef2-models"))
+        return Ef2ModelsCmd(argc, argv);
+    if (!strcmp(argv[1], "ef2-shaders"))
+        return Ef2ShadersCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-lipsync"))
         return Ef2LipsyncCmd(argc, argv);
     if (!strcmp(argv[1], "efx"))

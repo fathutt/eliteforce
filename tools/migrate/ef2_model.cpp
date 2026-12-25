@@ -14,6 +14,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_df3.h"
 #include "src/asset/dfw.h"
+#include "src/core/dfscript.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 
@@ -306,11 +307,13 @@ struct TikAnimEntry
 
 struct ParsedTik
 {
+	bool hasTikiHeader = false;
+	bool hasSetupSection = false;
 	float scale = 1.0f;
 	float radius = 0.0f;
 	std::string skelModelPath;
 	std::string morphFilePath;
-	std::map<std::string, std::string> surfaceShaders; // lower surfName -> shader/tex path
+	std::map<std::string, std::pair<std::string, std::string>> surfaceShaders; // lower surfName -> (rawShader, texDir)
 	std::vector<TikReplaceSurface> replacements;
 	std::vector<TikBoneMap> boneMappings;
 	std::set<std::string> nodrawSurfaces;
@@ -426,6 +429,7 @@ bool ExpandTikText(const Game& g,
 				   std::map<std::string, std::string>& defs,
 				   std::set<std::string>& activeStack,
 				   std::vector<std::vector<std::string>>& outLines,
+				   bool quiet,
 				   std::string& err)
 {
 	const std::string key = ToLower(path);
@@ -464,10 +468,11 @@ bool ExpandTikText(const Game& g,
 		if (kw == "$include" && toks.size() >= 2)
 		{
 			std::string incErr;
-			if (!ExpandTikText(g, toks[1], defs, activeStack, outLines, incErr))
+			if (!ExpandTikText(g, toks[1], defs, activeStack, outLines, quiet, incErr))
 			{
 				// Tolerate missing optional includes (e.g. aidata/dialog) with warning.
-				fprintf(stderr, "  warn: $include '%s' skipped (%s)\n", toks[1].c_str(), incErr.c_str());
+				if (!quiet)
+					fprintf(stderr, "  warn: $include '%s' skipped (%s)\n", toks[1].c_str(), incErr.c_str());
 			}
 			continue;
 		}
@@ -477,12 +482,12 @@ bool ExpandTikText(const Game& g,
 	return true;
 }
 
-bool ParseEf2Tik(const Game& g, const std::string& tikPath, ParsedTik& out, std::string& err)
+bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTik& out, std::string& err)
 {
 	std::map<std::string, std::string> defs;
 	std::set<std::string> active;
 	std::vector<std::vector<std::string>> lines;
-	if (!ExpandTikText(g, tikPath, defs, active, lines, err))
+	if (!ExpandTikText(g, tikPath, defs, active, lines, quiet, err))
 		return false;
 
 	enum class Section
@@ -506,6 +511,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, ParsedTik& out, std:
 	int skipStartDepth = 0;
 	std::string curPath;
 	std::string curTexPath;
+	std::vector<std::string> seenTexPaths;
 	bool pendingSection = false;
 	Section nextSec = Section::None;
 	TikAnimEntry curAnim;
@@ -525,7 +531,10 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, ParsedTik& out, std:
 			continue;
 		const std::string k0 = ToLower(toks[0]);
 		if (k0 == "tiki")
+		{
+			out.hasTikiHeader = true;
 			continue;
+		}
 
 		// Handle bare braces
 		if (toks.size() == 1 && toks[0] == "{")
@@ -602,6 +611,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, ParsedTik& out, std:
 		{
 			if (k0 == "setup")
 			{
+				out.hasSetupSection = true;
 				pendingSection = true;
 				nextSec = Section::Setup;
 			}
@@ -646,19 +656,37 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, ParsedTik& out, std:
 			else if (k0 == "path" && toks.size() >= 2)
 				curPath = ToLower(toks[1]);
 			else if (k0 == "texturepath" && toks.size() >= 2)
+			{
 				curTexPath = ToLower(toks[1]);
+				seenTexPaths.push_back(curTexPath);
+			}
 			else if (k0 == "skelmodel" && toks.size() >= 2)
-				out.skelModelPath = JoinRelPath(curPath, toks[1]);
+			{
+				std::string cand = JoinRelPath(curPath, toks[1]);
+				if (!g.entries.count(ToLower(cand)))
+				{
+					// Some EF2 retail .tik files (e.g. romulan_stx-female*.tik) set texturepath
+					// instead of path before overriding skelmodel.
+					for (auto it = seenTexPaths.rbegin(); it != seenTexPaths.rend(); ++it)
+					{
+						const std::string alt = JoinRelPath(*it, toks[1]);
+						if (g.entries.count(ToLower(alt)))
+						{
+							cand = alt;
+							break;
+						}
+					}
+				}
+				out.skelModelPath = std::move(cand);
+			}
 			else if (k0 == "morphfile" && toks.size() >= 2)
 				out.morphFilePath = JoinRelPath(curPath, toks[1]);
 			else if (k0 == "surface" && toks.size() >= 4 && ToLower(toks[2]) == "shader")
 			{
 				const std::string surfName = ToLower(toks[1]);
-				std::string sh = ToLower(toks[3]);
+				const std::string rawSh = ToLower(toks[3]);
 				const std::string& texDir = !curTexPath.empty() ? curTexPath : curPath;
-				if (sh.find('/') == std::string::npos && !texDir.empty())
-					sh = JoinRelPath(texDir, sh);
-				out.surfaceShaders[surfName] = sh;
+				out.surfaceShaders[surfName] = { rawSh, texDir };
 			}
 			else if (k0 == "replacesurface" && toks.size() >= 4)
 			{
@@ -845,7 +873,10 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, ParsedTik& out, std:
 	flushAnim();
 	if (out.skelModelPath.empty() && out.primaryTanPath.empty())
 	{
-		err = "TIK has neither skelmodel nor .tan model: " + tikPath;
+		if (!out.hasTikiHeader || !out.hasSetupSection)
+			err = "TIK include fragment (no mesh): " + tikPath;
+		else
+			err = "TIK null object (no mesh): " + tikPath;
 		return false;
 	}
 	return true;
@@ -1210,7 +1241,7 @@ bool ParseEf2Skb(const uint8_t* data, size_t size, ParsedSkb& out, std::string& 
 	return true;
 }
 
-bool AttachSkmToSkb(const uint8_t* data, size_t size, ParsedSkb& skb, std::string& err)
+bool AttachSkmToSkb(const uint8_t* data, size_t size, ParsedSkb& skb, bool quiet, std::string& err)
 {
 	if (!data || size < 88)
 	{
@@ -1238,7 +1269,7 @@ bool AttachSkmToSkb(const uint8_t* data, size_t size, ParsedSkb& skb, std::strin
 	size_t totalSkbVerts = 0;
 	for (const auto& s : skb.surfaces)
 		totalSkbVerts += s.verts.size();
-	if (totalSkbVerts != (size_t)nVerts)
+	if (totalSkbVerts != (size_t)nVerts && !quiet)
 	{
 		// Still map up to min count gracefully if SKB/SKM differ slightly.
 		fprintf(stderr, "  warn: SKM nVerts=%d vs SKB totalVerts=%zu\n", nVerts, totalSkbVerts);
@@ -1407,43 +1438,77 @@ std::string EscapeStr(const std::string& s)
 	out.reserve(s.size());
 	for (char c : s)
 	{
-		if (c == '"' || c == '\\' || c == '(' || c == ')')
+		if (c == '"' || c == '\\' || c == '(' || c == ')' || c == '{' || c == '}' || c == '#' || c == ':' || c == ',')
 			out.push_back('_');
 		else if (c == '\r' || c == '\n' || c == '\t')
 			out.push_back(' ');
 		else
 			out.push_back(c);
 	}
+	return Trim(out);
+}
+
+std::string SanitizeDfscriptKey(const std::string& s)
+{
+	std::string out;
+	out.reserve(s.size());
+	for (char c : s)
+	{
+		const unsigned char uc = (unsigned char)c;
+		if ((uc >= 'a' && uc <= 'z') || (uc >= 'A' && uc <= 'Z') || (uc >= '0' && uc <= '9') ||
+			c == '_' || c == '.' || c == '-')
+		{
+			out.push_back((char)std::tolower(uc));
+		}
+		else
+		{
+			out.push_back('_');
+		}
+	}
+	if (out.empty())
+		out = "unnamed";
 	return out;
 }
 
-} // namespace
-
-bool ConvertEf2TikModel(const Game& g,
-						const std::string& tikPath,
-						const std::string& outDataDir,
-						const Ef2ModelConvertOptions& opt,
-						Ef2ModelConvertStats& stats,
-						std::string& err)
+bool ValidateDfoBytes(const std::vector<uint8_t>& bytes, std::string& err)
 {
-	stats = Ef2ModelConvertStats{};
-
-	ParsedTik tik;
-	if (!ParseEf2Tik(g, tikPath, tik, err))
+	Df2Dfo chkDfo;
+	dfo_df3::Extension chkExt;
+	std::vector<std::string> warnings;
+	if (!dfo_df3::Read(bytes.data(), bytes.size(), chkDfo, chkExt, warnings, err, "DF3"))
 		return false;
-
-	// Fast path for TAN v2 vertex-animated / rigid models (props, panels, weapons)
-	if (tik.skelModelPath.empty() && !tik.primaryTanPath.empty())
+	if (!warnings.empty())
 	{
-		stats.isTan = true;
-		std::vector<uint8_t> tanBytes;
-		if (!ReadVfsFile(g, tik.primaryTanPath, tanBytes, err))
-			return false;
-		ParsedTan tan;
-		if (!ParseEf2Tan(tanBytes.data(), tanBytes.size(), tan, err))
-			return false;
+		err = "DFO warning: " + warnings[0];
+		return false;
+	}
+	return true;
+}
 
-		std::map<std::string, ShaderDef> shaderByName;
+bool ValidateDfscriptText(const std::string& text, const std::string& path, std::string& err)
+{
+	dfscript::File f;
+	return dfscript::Parse(text.data(), text.size(), path, f, err);
+}
+
+struct Ef2SharedContext
+{
+	std::map<std::string, ShaderDef> shaderByName;
+	std::set<std::string> writtenDfm;
+	std::set<std::string> writtenTextures;
+	std::set<std::string> missingTextures;
+	std::set<std::string> exportedClips;
+	std::set<std::string> failedClips;
+	std::set<std::string> usedTanPaths;
+	std::map<std::string, ParsedSkb> skbCache;
+	DfmStats dfmStats;
+	bool shadersLoaded = false;
+
+	void EnsureShadersLoaded(const Game& g)
+	{
+		if (shadersLoaded)
+			return;
+		shadersLoaded = true;
 		for (const auto& kv : g.entries)
 		{
 			if (kv.first.rfind("shaders/", 0) == 0 && kv.first.size() > 7 &&
@@ -1466,6 +1531,272 @@ bool ConvertEf2TikModel(const Game& g,
 				}
 			}
 		}
+	}
+
+	const ParsedSkb* GetParsedSkb(const Game& g, const std::string& skbPath, const std::string& skmPath, bool quiet,
+								  std::string& err)
+	{
+		const std::string key = ToLower(skbPath) + "|" + ToLower(skmPath);
+		auto it = skbCache.find(key);
+		if (it != skbCache.end())
+			return &it->second;
+		std::vector<uint8_t> skbBytes;
+		if (!ReadVfsFile(g, skbPath, skbBytes, err))
+			return nullptr;
+		ParsedSkb parsed;
+		if (!ParseEf2Skb(skbBytes.data(), skbBytes.size(), parsed, err))
+			return nullptr;
+		if (!skmPath.empty())
+		{
+			std::vector<uint8_t> skmBytes;
+			std::string merr;
+			if (ReadVfsFile(g, skmPath, skmBytes, merr))
+				AttachSkmToSkb(skmBytes.data(), skmBytes.size(), parsed, quiet, merr);
+		}
+		return &skbCache.emplace(key, std::move(parsed)).first->second;
+	}
+};
+
+void ExportWantedTextures(const Game& g,
+						  const std::string& outDataDir,
+						  const std::set<std::string>& wantedTextures,
+						  Ef2SharedContext& ctx,
+						  bool skipTextures,
+						  Ef2ModelConvertStats& stats)
+{
+	if (skipTextures)
+		return;
+	const char* const kImgExts[] = { ".dds", ".tga", ".jpg", ".jpeg", ".png" };
+	for (const auto& stem : wantedTextures)
+	{
+		if (stem.empty() || stem[0] == '$')
+			continue;
+		if (ctx.writtenTextures.count(stem))
+			continue;
+		if (ctx.missingTextures.count(stem))
+			continue;
+		std::vector<std::string> cands = { stem };
+		if (stem.rfind("model/", 0) == 0)
+			cands.push_back("models/" + stem.substr(6));
+		else if (stem.rfind("texture/", 0) == 0)
+			cands.push_back("textures/" + stem.substr(8));
+		else if (stem.rfind("sprite/", 0) == 0)
+			cands.push_back("sprites/" + stem.substr(7));
+
+		const Entry* found = nullptr;
+		std::string foundExt;
+		for (const auto& c : cands)
+		{
+			for (const char* ex : kImgExts)
+			{
+				auto it = g.entries.find(c + ex);
+				if (it != g.entries.end())
+				{
+					found = &it->second;
+					foundExt = ex;
+					break;
+				}
+			}
+			if (found)
+				break;
+		}
+		if (!found)
+		{
+			ctx.missingTextures.insert(stem);
+			++stats.texturesMissing;
+			continue;
+		}
+		std::vector<uint8_t> raw;
+		std::string rerr;
+		if (!ReadEntry(g, *found, raw, rerr))
+			continue;
+		std::vector<uint8_t> pngOut;
+		if (foundExt == ".png")
+		{
+			pngOut = std::move(raw);
+		}
+		else
+		{
+			Image img;
+			bool ok = (foundExt == ".dds") ? DecodeDds(raw.data(), raw.size(), img, rerr)
+					: (foundExt == ".tga") ? DecodeTga(raw.data(), raw.size(), img, rerr)
+										   : DecodeJpeg(raw.data(), raw.size(), img, rerr);
+			if (!ok)
+				continue;
+			DropOpaqueAlpha(img);
+			pngOut = EncodePng(img);
+		}
+		std::string werr;
+		if (WriteBytesFile(fs::path(outDataDir) / (stem + ".png"), pngOut.data(), pngOut.size(), werr))
+		{
+			ctx.writtenTextures.insert(stem);
+			++stats.texturesWritten;
+		}
+	}
+}
+
+bool ExportSkaClipStandalone(const Game& g,
+							 const std::string& skaPath,
+							 const std::string& outDataDir,
+							 float skelScale,
+							 const TikAnimEntry* animMeta,
+							 bool validate,
+							 Ef2SharedContext& ctx,
+							 Ef2ModelConvertStats& stats,
+							 std::string& outClipStem)
+{
+	const std::string clipStem = SingularDataPath(StripExt(skaPath));
+	outClipStem = clipStem;
+	if (ctx.exportedClips.count(clipStem))
+		return true;
+	if (ctx.failedClips.count(clipStem))
+		return false;
+
+	std::vector<uint8_t> skaBytes;
+	std::string serr;
+	if (!ReadVfsFile(g, skaPath, skaBytes, serr))
+	{
+		ctx.failedClips.insert(clipStem);
+		++stats.clipsFailed;
+		return false;
+	}
+	ParsedSka ska;
+	if (!ParseEf2Ska(skaBytes.data(), skaBytes.size(), ska, serr))
+	{
+		ctx.failedClips.insert(clipStem);
+		++stats.clipsFailed;
+		return false;
+	}
+
+	Df2Dfo clipDfo;
+	dfo_df3::InitClipDefaults(clipDfo);
+	clipDfo.compilerVersion = 1;
+	clipDfo.clip.name = clipStem;
+	clipDfo.clip.fps = (ska.frameTime > 1e-6f) ? (1.0f / ska.frameTime) : 20.0f;
+	clipDfo.clip.frames = (uint32_t)ska.frames.size();
+	clipDfo.clip.joints = (uint32_t)ska.boneNames.size();
+
+	// Build clip nodes directly from ALL channels in the SKA so every shared clip is
+	// self-contained and binds strictly by bone name to any compatible character skeleton.
+	clipDfo.nodes.resize(ska.boneNames.size());
+	clipDfo.clip.tracks.reserve(ska.boneNames.size());
+	for (size_t ci = 0; ci < ska.boneNames.size(); ++ci)
+	{
+		Df2DfoNode& cn = clipDfo.nodes[ci];
+		cn.name = ska.boneNames[ci];
+		cn.parent = -1;
+		if (!ska.frames.empty() && ci < ska.frames[0].bones.size())
+		{
+			std::memcpy(cn.t, ska.frames[0].bones[ci].t, sizeof(cn.t));
+			std::memcpy(cn.q, ska.frames[0].bones[ci].q, sizeof(cn.q));
+		}
+
+		Df2DfoTrack tr;
+		tr.node = (int32_t)ci;
+		tr.times.resize(ska.frames.size());
+		tr.t.resize(ska.frames.size() * 3u);
+		tr.q.resize(ska.frames.size() * 4u);
+		for (size_t fi = 0; fi < ska.frames.size(); ++fi)
+		{
+			tr.times[fi] = (float)fi * ska.frameTime;
+			const auto& bp = ska.frames[fi].bones[ci];
+			tr.t[fi * 3u + 0] = bp.t[0];
+			tr.t[fi * 3u + 1] = bp.t[1];
+			tr.t[fi * 3u + 2] = bp.t[2];
+			tr.q[fi * 4u + 0] = bp.q[0];
+			tr.q[fi * 4u + 1] = bp.q[1];
+			tr.q[fi * 4u + 2] = bp.q[2];
+			tr.q[fi * 4u + 3] = bp.q[3];
+		}
+		clipDfo.clip.tracks.push_back(std::move(tr));
+	}
+
+	dfo_df3::Extension clipExt;
+	clipExt.skeleton.scale = (skelScale > 0.0f) ? skelScale : 1.0f;
+	clipExt.skeleton.flags = dfo_df3::kSkelCanonicalAxes;
+	{
+		char buf[128];
+		std::snprintf(buf, sizeof(buf), "totaldelta %.4f %.4f %.4f", ska.totalDelta[0], ska.totalDelta[1],
+					  ska.totalDelta[2]);
+		clipExt.clipMeta.notes.push_back({ 0.0f, buf });
+	}
+	if (animMeta)
+	{
+		for (const auto& cmd : animMeta->cmds)
+		{
+			float tSec = 0.0f;
+			if (cmd.frameTok == "exit" || cmd.frameTok == "last")
+				tSec = (float)(ska.frames.size() > 0 ? ska.frames.size() - 1 : 0) * ska.frameTime;
+			else if (cmd.frameTok != "entry" && cmd.frameTok != "first" && cmd.frameTok != "every")
+				tSec = std::strtof(cmd.frameTok.c_str(), nullptr) * ska.frameTime;
+			const std::string prefix = std::string(cmd.isClient ? "client " : "server ") + cmd.frameTok + " ";
+			clipExt.clipMeta.notes.push_back({ tSec, prefix + cmd.command });
+		}
+	}
+
+	std::vector<uint8_t> cbytes;
+	if (!dfo_df3::Write(clipDfo, clipExt, cbytes, serr))
+	{
+		ctx.failedClips.insert(clipStem);
+		++stats.clipsFailed;
+		return false;
+	}
+	if (validate)
+	{
+		std::string verr;
+		if (!ValidateDfoBytes(cbytes, verr))
+		{
+			ctx.failedClips.insert(clipStem);
+			++stats.clipsFailed;
+			return false;
+		}
+		++stats.clipsValidated;
+	}
+	const fs::path dstClip = fs::path(outDataDir) / (clipStem + ".dfo");
+	if (!WriteBytesFile(dstClip, cbytes.data(), cbytes.size(), serr))
+	{
+		ctx.failedClips.insert(clipStem);
+		++stats.clipsFailed;
+		return false;
+	}
+	ctx.exportedClips.insert(clipStem);
+	++stats.clipsWritten;
+	return true;
+}
+
+bool ConvertEf2TikModelWithCtx(const Game& g,
+							   const std::string& tikPath,
+							   const std::string& outDataDir,
+							   const Ef2ModelConvertOptions& opt,
+							   Ef2SharedContext& ctx,
+							   Ef2ModelConvertStats& stats,
+							   std::string& err)
+{
+	stats = Ef2ModelConvertStats{};
+
+	ParsedTik tik;
+	if (!ParseEf2Tik(g, tikPath, opt.quiet, tik, err))
+		return false;
+
+	ctx.EnsureShadersLoaded(g);
+
+	// Fast path for TAN v2 vertex-animated / rigid models (props, panels, weapons)
+	if (tik.skelModelPath.empty() && !tik.primaryTanPath.empty())
+	{
+		stats.isTan = true;
+		ctx.usedTanPaths.insert(ToLower(tik.primaryTanPath));
+		for (const auto& a : tik.anims)
+		{
+			if (ToLower(a.skaPath).find(".tan") != std::string::npos)
+				ctx.usedTanPaths.insert(ToLower(a.skaPath));
+		}
+
+		std::vector<uint8_t> tanBytes;
+		if (!ReadVfsFile(g, tik.primaryTanPath, tanBytes, err))
+			return false;
+		ParsedTan tan;
+		if (!ParseEf2Tan(tanBytes.data(), tanBytes.size(), tan, err))
+			return false;
 
 		Df2Dfo dfo;
 		dfo_df3::InitModelDefaults(dfo);
@@ -1498,10 +1829,42 @@ bool ConvertEf2TikModel(const Game& g,
 
 		std::map<std::string, int32_t> matIdxByName;
 		std::set<std::string> wantedTextures;
-		std::set<std::string> writtenDfm;
-		DfmStats dfmStats;
-		auto registerMaterial = [&](const std::string& rawMat) -> int32_t {
-			const std::string stem = SingularDataPath(StripImageExt(rawMat));
+		auto registerMaterial = [&](const std::pair<std::string, std::string>& shSpec) -> int32_t {
+			const std::string& rawMat = shSpec.first;
+			const std::string& texDir = shSpec.second;
+			const std::string rawNoExt = StripImageExt(rawMat);
+			const std::string joinedNoExt =
+				(rawMat.find('/') == std::string::npos && !texDir.empty())
+					? StripImageExt(JoinRelPath(texDir, rawMat))
+					: rawNoExt;
+
+			// Prefer exact global shader name (e.g. `lev-head`, `stx-fem-cloth`), then path-qualified shader.
+			const ShaderDef* foundShader = nullptr;
+			std::string stem;
+			auto sit = ctx.shaderByName.find(rawNoExt);
+			if (sit == ctx.shaderByName.end())
+				sit = ctx.shaderByName.find(SingularDataPath(rawNoExt));
+			if (sit != ctx.shaderByName.end())
+			{
+				foundShader = &sit->second;
+				stem = SingularDataPath(StripImageExt(foundShader->name));
+			}
+			else
+			{
+				sit = ctx.shaderByName.find(joinedNoExt);
+				if (sit == ctx.shaderByName.end())
+					sit = ctx.shaderByName.find(SingularDataPath(joinedNoExt));
+				if (sit != ctx.shaderByName.end())
+				{
+					foundShader = &sit->second;
+					stem = SingularDataPath(StripImageExt(foundShader->name));
+				}
+				else
+				{
+					stem = SingularDataPath(joinedNoExt);
+				}
+			}
+
 			if (stem.empty())
 				return -1;
 			auto it = matIdxByName.find(stem);
@@ -1510,17 +1873,14 @@ bool ConvertEf2TikModel(const Game& g,
 			const int32_t idx = (int32_t)dfo.materials.size();
 			dfo.materials.push_back(stem);
 			matIdxByName[stem] = idx;
-			wantedTextures.insert(stem);
-			auto sit = shaderByName.find(stem);
-			if (sit == shaderByName.end())
-				sit = shaderByName.find(StripImageExt(rawMat));
-			if (sit != shaderByName.end())
+
+			if (foundShader)
 			{
-				const ShaderDef& def = sit->second;
+				const ShaderDef& def = *foundShader;
 				const std::string dfmRel = SingularDataPath(DfmPath(def.name));
-				if (!dfmRel.empty() && writtenDfm.insert(dfmRel).second)
+				if (!dfmRel.empty() && ctx.writtenDfm.insert(dfmRel).second)
 				{
-					const std::string dfmText = ToDfm(def, dfmStats);
+					const std::string dfmText = ToDfm(def, ctx.dfmStats);
 					std::string werr;
 					if (WriteBytesFile(fs::path(outDataDir) / dfmRel, dfmText.data(), dfmText.size(), werr))
 						++stats.dfmWritten;
@@ -1532,7 +1892,17 @@ bool ConvertEf2TikModel(const Game& g,
 					const std::string kw = ToLower(line.tokens[0]);
 					if ((kw == "map" || kw == "clampmap") && !line.tokens[1].empty() && line.tokens[1][0] != '$')
 						wantedTextures.insert(SingularDataPath(StripImageExt(line.tokens[1])));
+					else if (kw == "animmap" || kw == "oneshotanimmap" || kw == "clampanimmap")
+					{
+						for (size_t k = 2; k < line.tokens.size(); ++k)
+							if (!line.tokens[k].empty() && line.tokens[k][0] != '$')
+								wantedTextures.insert(SingularDataPath(StripImageExt(line.tokens[k])));
+					}
 				}
+			}
+			else
+			{
+				wantedTextures.insert(stem);
 			}
 			return idx;
 		};
@@ -1556,7 +1926,6 @@ bool ConvertEf2TikModel(const Game& g,
 			dsurf.indices = surf.indices;
 			m.surfaces.push_back(std::move(dsurf));
 
-			// Emit MRPH v1 targets for animated TAN frames with actual vertex displacement.
 			dfo_df3::MeshMorphs mm;
 			const size_t nv = m.VertexCount();
 			for (size_t fi = 1; fi < surf.framePositions.size(); ++fi)
@@ -1614,64 +1983,17 @@ bool ConvertEf2TikModel(const Game& g,
 		std::vector<uint8_t> dfoBytes;
 		if (!dfo_df3::Write(dfo, ext, dfoBytes, err))
 			return false;
+		if (opt.validate)
+		{
+			if (!ValidateDfoBytes(dfoBytes, err))
+				return false;
+			stats.dfoValidated = true;
+		}
 		if (!WriteBytesFile(outDfoPath, dfoBytes.data(), dfoBytes.size(), err))
 			return false;
 		stats.outModelPath = outDfoPath.string();
 
-		const char* const kImgExts[] = { ".dds", ".tga", ".jpg", ".jpeg", ".png" };
-		for (const auto& stem : wantedTextures)
-		{
-			if (stem.empty() || stem[0] == '$')
-				continue;
-			std::vector<std::string> cands = { stem };
-			if (stem.rfind("model/", 0) == 0)
-				cands.push_back("models/" + stem.substr(6));
-			else if (stem.rfind("texture/", 0) == 0)
-				cands.push_back("textures/" + stem.substr(8));
-			const Entry* found = nullptr;
-			std::string foundExt;
-			for (const auto& c : cands)
-			{
-				for (const char* ex : kImgExts)
-				{
-					auto it = g.entries.find(c + ex);
-					if (it != g.entries.end())
-					{
-						found = &it->second;
-						foundExt = ex;
-						break;
-					}
-				}
-				if (found)
-					break;
-			}
-			if (!found)
-			{
-				++stats.texturesMissing;
-				continue;
-			}
-			std::vector<uint8_t> raw;
-			std::string rerr;
-			if (!ReadEntry(g, *found, raw, rerr))
-				continue;
-			std::vector<uint8_t> pngOut;
-			if (foundExt == ".png")
-				pngOut = std::move(raw);
-			else
-			{
-				Image img;
-				bool ok = (foundExt == ".dds") ? DecodeDds(raw.data(), raw.size(), img, rerr)
-						: (foundExt == ".tga") ? DecodeTga(raw.data(), raw.size(), img, rerr)
-											   : DecodeJpeg(raw.data(), raw.size(), img, rerr);
-				if (!ok)
-					continue;
-				DropOpaqueAlpha(img);
-				pngOut = EncodePng(img);
-			}
-			std::string werr;
-			if (WriteBytesFile(fs::path(outDataDir) / (stem + ".png"), pngOut.data(), pngOut.size(), werr))
-				++stats.texturesWritten;
-		}
+		ExportWantedTextures(g, outDataDir, wantedTextures, ctx, opt.skipTextures, stats);
 
 		std::ostringstream ds;
 		ds << "@version 1\n@kind data\n\nmodel {\n";
@@ -1681,6 +2003,12 @@ bool ConvertEf2TikModel(const Game& g,
 		ds << "\tframes: " << tan.numFrames << "\n";
 		ds << "}\n";
 		const std::string dsText = ds.str();
+		if (opt.validate)
+		{
+			if (!ValidateDfscriptText(dsText, modelStem + ".dfscript", err))
+				return false;
+			stats.dfscriptValidated = true;
+		}
 		const fs::path outScriptPath = fs::path(outDataDir) / (modelStem + ".dfscript");
 		if (!WriteBytesFile(outScriptPath, dsText.data(), dsText.size(), err))
 			return false;
@@ -1688,21 +2016,11 @@ bool ConvertEf2TikModel(const Game& g,
 		return true;
 	}
 
-	// 1. Parse base SKB + optional base SKM
-	std::vector<uint8_t> skbBytes;
-	if (!ReadVfsFile(g, tik.skelModelPath, skbBytes, err))
+	// 1. Parse base SKB + optional base SKM (cached across batch)
+	const ParsedSkb* cachedBase = ctx.GetParsedSkb(g, tik.skelModelPath, tik.morphFilePath, opt.quiet, err);
+	if (!cachedBase)
 		return false;
-	ParsedSkb baseSkb;
-	if (!ParseEf2Skb(skbBytes.data(), skbBytes.size(), baseSkb, err))
-		return false;
-
-	if (!tik.morphFilePath.empty())
-	{
-		std::vector<uint8_t> skmBytes;
-		std::string merr;
-		if (ReadVfsFile(g, tik.morphFilePath, skmBytes, merr))
-			AttachSkmToSkb(skmBytes.data(), skmBytes.size(), baseSkb, merr);
-	}
+	ParsedSkb baseSkb = *cachedBase;
 
 	// Build bone name lookup for baseSkb
 	std::map<std::string, int32_t> boneIndexByName;
@@ -1710,36 +2028,17 @@ bool ConvertEf2TikModel(const Game& g,
 		boneIndexByName[ToLower(baseSkb.bones[bi].name)] = (int32_t)bi;
 
 	// 2. Apply replacesurface directives (head, Borg arm, etc. + their SKM morphs)
-	std::map<std::string, ParsedSkb> repCache;
 	for (const auto& rep : tik.replacements)
 	{
-		const std::string cacheKey = rep.skbPath + "|" + rep.skmPath;
-		auto cit = repCache.find(cacheKey);
-		if (cit == repCache.end())
+		std::string rerr;
+		const ParsedSkb* rSkbPtr = ctx.GetParsedSkb(g, rep.skbPath, rep.skmPath, opt.quiet, rerr);
+		if (!rSkbPtr)
 		{
-			std::vector<uint8_t> rBytes;
-			std::string rerr;
-			if (!ReadVfsFile(g, rep.skbPath, rBytes, rerr))
-			{
-				fprintf(stderr, "  warn: replacesurface SKB missing: %s\n", rep.skbPath.c_str());
-				continue;
-			}
-			ParsedSkb rSkb;
-			if (!ParseEf2Skb(rBytes.data(), rBytes.size(), rSkb, rerr))
-			{
-				fprintf(stderr, "  warn: replacesurface SKB parse failed %s: %s\n", rep.skbPath.c_str(), rerr.c_str());
-				continue;
-			}
-			if (!rep.skmPath.empty())
-			{
-				std::vector<uint8_t> mBytes;
-				std::string merr;
-				if (ReadVfsFile(g, rep.skmPath, mBytes, merr))
-					AttachSkmToSkb(mBytes.data(), mBytes.size(), rSkb, merr);
-			}
-			cit = repCache.emplace(cacheKey, std::move(rSkb)).first;
+			if (!opt.quiet)
+				fprintf(stderr, "  warn: replacesurface SKB failed %s: %s\n", rep.skbPath.c_str(), rerr.c_str());
+			continue;
 		}
-		const ParsedSkb& rSkb = cit->second;
+		const ParsedSkb& rSkb = *rSkbPtr;
 
 		// Find source surface in replacement SKB
 		const SkbSurface* srcSurf = nullptr;
@@ -1833,7 +2132,6 @@ bool ConvertEf2TikModel(const Game& g,
 	}
 	if (refSkaPath.empty())
 	{
-		// Fallback: look for idle.ska beside the base skelmodel
 		const size_t sl = tik.skelModelPath.rfind('/');
 		if (sl != std::string::npos)
 		{
@@ -1883,32 +2181,7 @@ bool ConvertEf2TikModel(const Game& g,
 		RigidInverseColMajor4x4(restWorld[bi], &ibms[bi * 16u]);
 	}
 
-	// 5. Parse all EF2 shaders/*.shader so we can export matching .dfm & textures
-	std::map<std::string, ShaderDef> shaderByName;
-	for (const auto& kv : g.entries)
-	{
-		if (kv.first.rfind("shaders/", 0) == 0 && kv.first.size() > 7 &&
-			kv.first.compare(kv.first.size() - 7, 7, ".shader") == 0)
-		{
-			std::vector<uint8_t> sbytes;
-			std::string serr;
-			if (ReadEntry(g, kv.second, sbytes, serr) && !sbytes.empty())
-			{
-				std::string text(reinterpret_cast<const char*>(sbytes.data()), sbytes.size());
-				std::vector<ShaderDef> defs;
-				if (ParseShaderFile(text, defs, serr))
-				{
-					for (auto& d : defs)
-					{
-						shaderByName[d.name] = d;
-						shaderByName[dfw::CanonicalizePath(d.name)] = std::move(d);
-					}
-				}
-			}
-		}
-	}
-
-	// 6. Assemble Df2Dfo + dfo_df3::Extension
+	// 5. Assemble Df2Dfo + dfo_df3::Extension
 	Df2Dfo dfo;
 	dfo_df3::InitModelDefaults(dfo);
 	dfo.compilerVersion = 1;
@@ -1929,7 +2202,6 @@ bool ConvertEf2TikModel(const Game& g,
 					   : -1;
 		std::memcpy(n.t, restLocal[bi].t, sizeof(n.t));
 		std::memcpy(n.q, restLocal[bi].q, sizeof(n.q));
-		// Expose tag_* bones as PNTS sockets too.
 		if (ToLower(n.name).rfind("tag_", 0) == 0)
 		{
 			Df2DfoPoint pt;
@@ -1942,11 +2214,42 @@ bool ConvertEf2TikModel(const Game& g,
 
 	std::map<std::string, int32_t> matIdxByName;
 	std::set<std::string> wantedTextures;
-	std::set<std::string> writtenDfm;
-	DfmStats dfmStats;
 
-	auto registerMaterial = [&](const std::string& rawMat) -> int32_t {
-		const std::string stem = SingularDataPath(StripImageExt(rawMat));
+	auto registerMaterial = [&](const std::pair<std::string, std::string>& shSpec) -> int32_t {
+		const std::string& rawMat = shSpec.first;
+		const std::string& texDir = shSpec.second;
+		const std::string rawNoExt = StripImageExt(rawMat);
+		const std::string joinedNoExt =
+			(rawMat.find('/') == std::string::npos && !texDir.empty())
+				? StripImageExt(JoinRelPath(texDir, rawMat))
+				: rawNoExt;
+
+		const ShaderDef* foundShader = nullptr;
+		std::string stem;
+		auto sit = ctx.shaderByName.find(rawNoExt);
+		if (sit == ctx.shaderByName.end())
+			sit = ctx.shaderByName.find(SingularDataPath(rawNoExt));
+		if (sit != ctx.shaderByName.end())
+		{
+			foundShader = &sit->second;
+			stem = SingularDataPath(StripImageExt(foundShader->name));
+		}
+		else
+		{
+			sit = ctx.shaderByName.find(joinedNoExt);
+			if (sit == ctx.shaderByName.end())
+				sit = ctx.shaderByName.find(SingularDataPath(joinedNoExt));
+			if (sit != ctx.shaderByName.end())
+			{
+				foundShader = &sit->second;
+				stem = SingularDataPath(StripImageExt(foundShader->name));
+			}
+			else
+			{
+				stem = SingularDataPath(joinedNoExt);
+			}
+		}
+
 		if (stem.empty())
 			return -1;
 		auto it = matIdxByName.find(stem);
@@ -1955,19 +2258,14 @@ bool ConvertEf2TikModel(const Game& g,
 		const int32_t idx = (int32_t)dfo.materials.size();
 		dfo.materials.push_back(stem);
 		matIdxByName[stem] = idx;
-		wantedTextures.insert(stem);
 
-		// Export .dfm if defined in EF2 .shader corpus
-		auto sit = shaderByName.find(stem);
-		if (sit == shaderByName.end())
-			sit = shaderByName.find(StripImageExt(rawMat));
-		if (sit != shaderByName.end())
+		if (foundShader)
 		{
-			const ShaderDef& def = sit->second;
+			const ShaderDef& def = *foundShader;
 			const std::string dfmRel = SingularDataPath(DfmPath(def.name));
-			if (!dfmRel.empty() && writtenDfm.insert(dfmRel).second)
+			if (!dfmRel.empty() && ctx.writtenDfm.insert(dfmRel).second)
 			{
-				const std::string dfmText = ToDfm(def, dfmStats);
+				const std::string dfmText = ToDfm(def, ctx.dfmStats);
 				std::string werr;
 				if (WriteBytesFile(fs::path(outDataDir) / dfmRel, dfmText.data(), dfmText.size(), werr))
 					++stats.dfmWritten;
@@ -1986,6 +2284,10 @@ bool ConvertEf2TikModel(const Game& g,
 							wantedTextures.insert(SingularDataPath(StripImageExt(line.tokens[k])));
 				}
 			}
+		}
+		else
+		{
+			wantedTextures.insert(stem);
 		}
 		return idx;
 	};
@@ -2027,7 +2329,6 @@ bool ConvertEf2TikModel(const Game& g,
 		for (size_t vi = 0; vi < nv; ++vi)
 		{
 			const auto& sv = surf.verts[vi];
-			// Sort weights descending and keep top maxW
 			std::vector<SkbWeight> ws = sv.weights;
 			std::sort(ws.begin(), ws.end(),
 					  [](const SkbWeight& a, const SkbWeight& b) { return a.weight > b.weight; });
@@ -2106,7 +2407,6 @@ bool ConvertEf2TikModel(const Game& g,
 			m.uvs[vi * 2u + 1] = sv.uv[1];
 		}
 
-		// Attach material
 		Df2DfoSurface dsurf;
 		auto shIt = tik.surfaceShaders.find(surf.name);
 		if (shIt != tik.surfaceShaders.end())
@@ -2114,8 +2414,8 @@ bool ConvertEf2TikModel(const Game& g,
 		dsurf.indices = surf.indices;
 		m.surfaces.push_back(std::move(dsurf));
 
-		// Attach SKM morph targets -> MRPH v1 (rotate bone-local deltas into bind pose)
 		dfo_df3::MeshMorphs mm;
+		std::map<std::string, size_t> morphIdxByName;
 		for (const auto& mt : surf.morphTargets)
 		{
 			dfo_df3::MorphTarget outMt;
@@ -2142,12 +2442,22 @@ bool ConvertEf2TikModel(const Game& g,
 					  [](const dfo_df3::MorphDelta& a, const dfo_df3::MorphDelta& b) { return a.vertex < b.vertex; });
 			if (!outMt.deltas.empty())
 			{
-				mm.targets.push_back(std::move(outMt));
-				++stats.morphTargets;
+				const std::string mkey = ToLower(outMt.name);
+				auto mit = morphIdxByName.find(mkey);
+				if (mit == morphIdxByName.end())
+				{
+					morphIdxByName[mkey] = mm.targets.size();
+					mm.targets.push_back(std::move(outMt));
+					++stats.morphTargets;
+				}
+				else
+				{
+					// Duplicate target name in the same SKM/mesh: replace with later definition cleanly.
+					mm.targets[mit->second] = std::move(outMt);
+				}
 			}
 		}
 
-		// SUBT node
 		dfo_df3::SubtreeNode st;
 		st.name = surf.name;
 		st.parent = -1;
@@ -2181,182 +2491,48 @@ bool ConvertEf2TikModel(const Game& g,
 	stats.bones = (uint32_t)dfo.nodes.size();
 	stats.surfaces = (uint32_t)meshes.size();
 
-	// Write model .dfo 2.0 (clean path: model/<stem>.dfo)
 	const std::string modelStem = SingularDataPath(StripExt(tikPath));
 	const fs::path outDfoPath = fs::path(outDataDir) / (modelStem + ".dfo");
 	std::vector<uint8_t> dfoBytes;
 	if (!dfo_df3::Write(dfo, ext, dfoBytes, err))
 		return false;
+	if (opt.validate)
+	{
+		if (!ValidateDfoBytes(dfoBytes, err))
+			return false;
+		stats.dfoValidated = true;
+	}
 	if (!WriteBytesFile(outDfoPath, dfoBytes.data(), dfoBytes.size(), err))
 		return false;
 	stats.outModelPath = outDfoPath.string();
 
-	// 7. Export textures (.dds/.tga/.jpg/.png -> .png)
-	const char* const kImgExts[] = { ".dds", ".tga", ".jpg", ".jpeg", ".png" };
-	for (const auto& stem : wantedTextures)
-	{
-		if (stem.empty() || stem[0] == '$')
-			continue;
-		std::vector<std::string> cands;
-		cands.push_back(stem);
-		if (stem.rfind("model/", 0) == 0)
-			cands.push_back("models/" + stem.substr(6));
-		else if (stem.rfind("texture/", 0) == 0)
-			cands.push_back("textures/" + stem.substr(8));
-
-		const Entry* found = nullptr;
-		std::string foundExt;
-		for (const auto& c : cands)
-		{
-			for (const char* ex : kImgExts)
-			{
-				auto it = g.entries.find(c + ex);
-				if (it != g.entries.end())
-				{
-					found = &it->second;
-					foundExt = ex;
-					break;
-				}
-			}
-			if (found)
-				break;
-		}
-		if (!found)
-		{
-			++stats.texturesMissing;
-			continue;
-		}
-		std::vector<uint8_t> raw;
-		std::string rerr;
-		if (!ReadEntry(g, *found, raw, rerr))
-			continue;
-		std::vector<uint8_t> pngOut;
-		if (foundExt == ".png")
-		{
-			pngOut = std::move(raw);
-		}
-		else
-		{
-			Image img;
-			bool ok = false;
-			if (foundExt == ".dds")
-				ok = DecodeDds(raw.data(), raw.size(), img, rerr);
-			else if (foundExt == ".tga")
-				ok = DecodeTga(raw.data(), raw.size(), img, rerr);
-			else
-				ok = DecodeJpeg(raw.data(), raw.size(), img, rerr);
-			if (!ok)
-				continue;
-			DropOpaqueAlpha(img);
-			pngOut = EncodePng(img);
-		}
-		std::string werr;
-		if (WriteBytesFile(fs::path(outDataDir) / (stem + ".png"), pngOut.data(), pngOut.size(), werr))
-			++stats.texturesWritten;
-	}
+	ExportWantedTextures(g, outDataDir, wantedTextures, ctx, opt.skipTextures, stats);
 
 	// 8. Export animation clips (.ska -> clean <stem>.dfo with bClip=true + DF3C notes)
-	std::set<std::string> exportedClips;
-	auto exportSkaClip = [&](const std::string& skaPath, const TikAnimEntry* animMeta) -> std::string {
-		const std::string clipStem = SingularDataPath(StripExt(skaPath));
-		if (!exportedClips.insert(clipStem).second)
-			return clipStem;
-		std::vector<uint8_t> skaBytes;
-		std::string serr;
-		if (!ReadVfsFile(g, skaPath, skaBytes, serr))
-			return {};
-		ParsedSka ska;
-		if (!ParseEf2Ska(skaBytes.data(), skaBytes.size(), ska, serr))
-			return {};
-
-		Df2Dfo clipDfo;
-		dfo_df3::InitClipDefaults(clipDfo);
-		clipDfo.compilerVersion = 1;
-		clipDfo.nodes = dfo.nodes;
-		clipDfo.clip.name = clipStem;
-		clipDfo.clip.fps = (ska.frameTime > 1e-6f) ? (1.0f / ska.frameTime) : 20.0f;
-		clipDfo.clip.frames = (uint32_t)ska.frames.size();
-		clipDfo.clip.joints = (uint32_t)dfo.nodes.size();
-
-		std::map<std::string, size_t> chanByName;
-		for (size_t ci = 0; ci < ska.boneNames.size(); ++ci)
-			chanByName[ToLower(ska.boneNames[ci])] = ci;
-
-		for (size_t bi = 0; bi < dfo.nodes.size(); ++bi)
-		{
-			auto cit = chanByName.find(ToLower(dfo.nodes[bi].name));
-			if (cit == chanByName.end())
-				continue;
-			const size_t ch = cit->second;
-			Df2DfoTrack tr;
-			tr.node = (int32_t)bi;
-			tr.times.resize(ska.frames.size());
-			tr.t.resize(ska.frames.size() * 3u);
-			tr.q.resize(ska.frames.size() * 4u);
-			for (size_t fi = 0; fi < ska.frames.size(); ++fi)
-			{
-				tr.times[fi] = (float)fi * ska.frameTime;
-				const auto& bp = ska.frames[fi].bones[ch];
-				tr.t[fi * 3u + 0] = bp.t[0];
-				tr.t[fi * 3u + 1] = bp.t[1];
-				tr.t[fi * 3u + 2] = bp.t[2];
-				tr.q[fi * 4u + 0] = bp.q[0];
-				tr.q[fi * 4u + 1] = bp.q[1];
-				tr.q[fi * 4u + 2] = bp.q[2];
-				tr.q[fi * 4u + 3] = bp.q[3];
-			}
-			clipDfo.clip.tracks.push_back(std::move(tr));
-		}
-
-		dfo_df3::Extension clipExt;
-		clipExt.skeleton.scale = ext.skeleton.scale;
-		clipExt.skeleton.flags = dfo_df3::kSkelCanonicalAxes;
-		// Store total root delta as a DF3C note for M3 TIKI_Anim_Delta
-		{
-			char buf[128];
-			std::snprintf(buf, sizeof(buf), "totaldelta %.4f %.4f %.4f", ska.totalDelta[0], ska.totalDelta[1],
-						  ska.totalDelta[2]);
-			clipExt.clipMeta.notes.push_back({ 0.0f, buf });
-		}
-		if (animMeta)
-		{
-			for (const auto& cmd : animMeta->cmds)
-			{
-				float tSec = 0.0f;
-				if (cmd.frameTok == "exit" || cmd.frameTok == "last")
-					tSec = (float)(ska.frames.size() > 0 ? ska.frames.size() - 1 : 0) * ska.frameTime;
-				else if (cmd.frameTok != "entry" && cmd.frameTok != "first" && cmd.frameTok != "every")
-					tSec = std::strtof(cmd.frameTok.c_str(), nullptr) * ska.frameTime;
-				const std::string prefix = std::string(cmd.isClient ? "client " : "server ") + cmd.frameTok + " ";
-				clipExt.clipMeta.notes.push_back({ tSec, prefix + cmd.command });
-			}
-		}
-
-		std::vector<uint8_t> cbytes;
-		if (!dfo_df3::Write(clipDfo, clipExt, cbytes, serr))
-			return {};
-		const fs::path dstClip = fs::path(outDataDir) / (clipStem + ".dfo");
-		if (!WriteBytesFile(dstClip, cbytes.data(), cbytes.size(), serr))
-			return {};
-		++stats.clipsWritten;
-		return clipStem;
-	};
-
-	// Always export refSka first if present
 	std::vector<std::pair<std::string, std::string>> manifestAnims;
+	uint32_t clipsForThisModel = 0;
 	if (hasRefSka)
 	{
-		const std::string cstem = exportSkaClip(refSkaPath, nullptr);
-		if (!cstem.empty())
+		std::string cstem;
+		if (ExportSkaClipStandalone(g, refSkaPath, outDataDir, ext.skeleton.scale, nullptr, opt.validate, ctx, stats,
+									cstem))
+		{
 			manifestAnims.push_back({ "idle", cstem });
+			++clipsForThisModel;
+		}
 	}
 	for (const auto& a : tik.anims)
 	{
-		if (opt.maxClips > 0 && (int)stats.clipsWritten >= opt.maxClips)
+		if (ToLower(a.skaPath).find(".ska") == std::string::npos)
+			continue;
+		if (opt.maxClips > 0 && (int)clipsForThisModel >= opt.maxClips)
 			break;
-		const std::string cstem = exportSkaClip(a.skaPath, &a);
-		if (!cstem.empty())
+		std::string cstem;
+		if (ExportSkaClipStandalone(g, a.skaPath, outDataDir, ext.skeleton.scale, &a, opt.validate, ctx, stats, cstem))
+		{
 			manifestAnims.push_back({ a.alias, cstem });
+			++clipsForThisModel;
+		}
 	}
 
 	// 9. Write clean sidecar <modelStem>.dfscript (NO legacy .tik extension!)
@@ -2374,7 +2550,7 @@ bool ConvertEf2TikModel(const Game& g,
 		{
 			if (!first)
 				ds << ", ";
-			ds << hs;
+			ds << EscapeStr(hs);
 			first = false;
 		}
 		ds << "\n";
@@ -2385,8 +2561,8 @@ bool ConvertEf2TikModel(const Game& g,
 		for (size_t i = 0; i < tik.boneMappings.size(); ++i)
 		{
 			const auto& bm = tik.boneMappings[i];
-			ds << "\t\tentry" << i << ": " << EscapeStr(bm.boneName) << ", " << bm.surfaceName << ", " << bm.radius
-			   << "\n";
+			ds << "\t\tentry" << i << ": " << EscapeStr(bm.boneName) << ", " << EscapeStr(bm.surfaceName) << ", "
+			   << bm.radius << "\n";
 		}
 		ds << "\t}\n";
 	}
@@ -2396,7 +2572,7 @@ bool ConvertEf2TikModel(const Game& g,
 		std::set<std::string> seenAliases;
 		for (const auto& am : manifestAnims)
 		{
-			const std::string key = EscapeStr(ToLower(am.first));
+			const std::string key = SanitizeDfscriptKey(am.first);
 			if (!seenAliases.insert(key).second)
 				continue;
 			ds << "\t\t" << key << ": " << am.second << "\n";
@@ -2406,11 +2582,21 @@ bool ConvertEf2TikModel(const Game& g,
 	if (!tik.expressions.empty())
 	{
 		ds << "\texpressions {\n";
+		std::set<std::string> seenExprs;
 		for (const auto& ekv : tik.expressions)
 		{
-			ds << "\t\t" << EscapeStr(ToLower(ekv.first)) << " {\n";
+			const std::string ekey = SanitizeDfscriptKey(ekv.first);
+			if (!seenExprs.insert(ekey).second)
+				continue;
+			ds << "\t\t" << ekey << " {\n";
+			std::set<std::string> seenMorphs;
 			for (const auto& mkv : ekv.second)
-				ds << "\t\t\t" << EscapeStr(ToLower(mkv.first)) << ": " << mkv.second << "\n";
+			{
+				const std::string mkey = SanitizeDfscriptKey(mkv.first);
+				if (!seenMorphs.insert(mkey).second)
+					continue;
+				ds << "\t\t\t" << mkey << ": " << mkv.second << "\n";
+			}
 			ds << "\t\t}\n";
 			++stats.expressions;
 		}
@@ -2419,10 +2605,280 @@ bool ConvertEf2TikModel(const Game& g,
 	ds << "}\n";
 
 	const std::string dsText = ds.str();
+	if (opt.validate)
+	{
+		if (!ValidateDfscriptText(dsText, modelStem + ".dfscript", err))
+			return false;
+		stats.dfscriptValidated = true;
+	}
 	const fs::path outScriptPath = fs::path(outDataDir) / (modelStem + ".dfscript");
 	if (!WriteBytesFile(outScriptPath, dsText.data(), dsText.size(), err))
 		return false;
 	stats.outScriptPath = outScriptPath.string();
+	return true;
+}
+
+bool ConvertStandaloneTan(const Game& g,
+						  const std::string& tanPath,
+						  const std::string& outDataDir,
+						  bool validate,
+						  Ef2ModelConvertStats& stats,
+						  std::string& err)
+{
+	stats = Ef2ModelConvertStats{};
+	stats.isTan = true;
+	std::vector<uint8_t> tanBytes;
+	if (!ReadVfsFile(g, tanPath, tanBytes, err))
+		return false;
+	ParsedTan tan;
+	if (!ParseEf2Tan(tanBytes.data(), tanBytes.size(), tan, err))
+		return false;
+
+	Df2Dfo dfo;
+	dfo_df3::InitModelDefaults(dfo);
+	dfo.compilerVersion = 1;
+	dfo_df3::Extension ext;
+	ext.skeleton.scale = 1.0f;
+	ext.skeleton.flags = dfo_df3::kSkelCanonicalAxes;
+
+	Df2DfoNode root;
+	root.name = "origin";
+	root.parent = -1;
+	dfo.nodes.push_back(root);
+	for (const auto& tg : tan.tags)
+	{
+		Df2DfoNode tn;
+		tn.name = tg.name;
+		tn.parent = 0;
+		std::memcpy(tn.t, tg.origin, sizeof(tn.t));
+		std::memcpy(tn.q, tg.q, sizeof(tn.q));
+		const int32_t ni = (int32_t)dfo.nodes.size();
+		dfo.nodes.push_back(tn);
+		Df2DfoPoint pt;
+		pt.name = tg.name;
+		pt.node = ni;
+		dfo.points.push_back(std::move(pt));
+		++stats.tags;
+	}
+
+	dfo.geosets.resize(1);
+	ext.morphs.geosets.resize(1);
+	for (const auto& surf : tan.surfaces)
+	{
+		if (surf.framePositions.empty() || surf.indices.empty())
+			continue;
+		Df2DfoMesh m;
+		m.name = surf.name;
+		m.node = 0;
+		m.positions = surf.framePositions[0];
+		m.normals = surf.frameNormals[0];
+		m.uvs = surf.uvs;
+		Df2DfoSurface dsurf;
+		dsurf.indices = surf.indices;
+		m.surfaces.push_back(std::move(dsurf));
+
+		dfo_df3::MeshMorphs mm;
+		const size_t nv = m.VertexCount();
+		for (size_t fi = 1; fi < surf.framePositions.size(); ++fi)
+		{
+			dfo_df3::MorphTarget mt;
+			mt.name = "frame_" + std::to_string(fi);
+			for (size_t vi = 0; vi < nv; ++vi)
+			{
+				const float dx = surf.framePositions[fi][vi * 3 + 0] - m.positions[vi * 3 + 0];
+				const float dy = surf.framePositions[fi][vi * 3 + 1] - m.positions[vi * 3 + 1];
+				const float dz = surf.framePositions[fi][vi * 3 + 2] - m.positions[vi * 3 + 2];
+				if (std::fabs(dx) > 1e-4f || std::fabs(dy) > 1e-4f || std::fabs(dz) > 1e-4f)
+				{
+					dfo_df3::MorphDelta md;
+					md.vertex = (uint32_t)vi;
+					md.dp[0] = dx;
+					md.dp[1] = dy;
+					md.dp[2] = dz;
+					md.dn[0] = surf.frameNormals[fi][vi * 3 + 0] - m.normals[vi * 3 + 0];
+					md.dn[1] = surf.frameNormals[fi][vi * 3 + 1] - m.normals[vi * 3 + 1];
+					md.dn[2] = surf.frameNormals[fi][vi * 3 + 2] - m.normals[vi * 3 + 2];
+					mt.deltas.push_back(md);
+				}
+			}
+			if (!mt.deltas.empty())
+			{
+				mm.targets.push_back(std::move(mt));
+				++stats.morphTargets;
+			}
+		}
+
+		dfo_df3::SubtreeNode st;
+		st.name = surf.name;
+		st.parent = -1;
+		st.dominantNode = 0;
+		ext.subtree.nodes.push_back(std::move(st));
+		stats.vertices += (uint32_t)nv;
+		stats.triangles += (uint32_t)(surf.indices.size() / 3u);
+		dfo.geosets[0].push_back(std::move(m));
+		ext.morphs.geosets[0].push_back(std::move(mm));
+	}
+	if (stats.morphTargets == 0)
+		ext.morphs.geosets.clear();
+
+	const std::string modelStem = SingularDataPath(StripExt(tanPath));
+	const fs::path outDfoPath = fs::path(outDataDir) / (modelStem + ".dfo");
+	std::vector<uint8_t> dfoBytes;
+	if (!dfo_df3::Write(dfo, ext, dfoBytes, err))
+		return false;
+	if (validate)
+	{
+		if (!ValidateDfoBytes(dfoBytes, err))
+			return false;
+		stats.dfoValidated = true;
+	}
+	if (!WriteBytesFile(outDfoPath, dfoBytes.data(), dfoBytes.size(), err))
+		return false;
+	stats.outModelPath = outDfoPath.string();
+	return true;
+}
+
+std::string NormalizeReason(const std::string& err)
+{
+	const size_t colon = err.find(':');
+	if (colon != std::string::npos && colon < 48)
+		return err.substr(0, colon);
+	return err.size() > 48 ? err.substr(0, 48) : err;
+}
+
+} // namespace
+
+bool ConvertEf2TikModel(const Game& g,
+						const std::string& tikPath,
+						const std::string& outDataDir,
+						const Ef2ModelConvertOptions& opt,
+						Ef2ModelConvertStats& stats,
+						std::string& err)
+{
+	Ef2SharedContext ctx;
+	return ConvertEf2TikModelWithCtx(g, tikPath, outDataDir, opt, ctx, stats, err);
+}
+
+bool ConvertEf2AllModels(const Game& g,
+						 const std::string& outDataDir,
+						 const Ef2BatchModelsOptions& opt,
+						 Ef2BatchModelsStats& stats,
+						 std::string& err)
+{
+	stats = Ef2BatchModelsStats{};
+	Ef2SharedContext ctx;
+	ctx.EnsureShadersLoaded(g);
+
+	const std::string pref = ToLower(opt.prefix);
+	Ef2ModelConvertOptions mopt;
+	mopt.maxClips = opt.maxClips;
+	mopt.validate = opt.validate;
+	mopt.skipTextures = opt.skipTextures;
+	mopt.quiet = true;
+
+	for (const auto& kv : g.entries)
+	{
+		const std::string& p = kv.first;
+		if (p.size() <= 4 || p.compare(p.size() - 4, 4, ".tik") != 0)
+			continue;
+		if (!pref.empty() && p.rfind(pref, 0) != 0)
+			continue;
+		if (opt.maxModels > 0 && (int)stats.tikTotal >= opt.maxModels)
+			break;
+		++stats.tikTotal;
+
+		Ef2ModelConvertStats ms;
+		std::string merr;
+		if (!ConvertEf2TikModelWithCtx(g, p, outDataDir, mopt, ctx, ms, merr))
+		{
+			if (merr.rfind("TIK include fragment", 0) == 0)
+			{
+				++stats.tikSkippedInclude;
+				continue;
+			}
+			if (merr.rfind("TIK null object", 0) == 0)
+			{
+				++stats.tikSkippedNull;
+				continue;
+			}
+			if (merr.rfind("missing VFS file:", 0) == 0)
+			{
+				++stats.tikMissingSource;
+				if (stats.sampleFailures.size() < 40)
+					stats.sampleFailures.push_back(p + " -> " + merr);
+				continue;
+			}
+			++stats.tikFailed;
+			stats.failureReasons[NormalizeReason(merr)]++;
+			if (stats.sampleFailures.size() < 40)
+				stats.sampleFailures.push_back(p + " -> " + merr);
+			if (merr.find(".dfscript:") != std::string::npos)
+				++stats.dfscriptValidateFailed;
+			else if (merr.find("DFO") != std::string::npos)
+				++stats.dfoValidateFailed;
+			continue;
+		}
+		if (ms.isTan)
+			++stats.tikTanOk;
+		else
+			++stats.tikSkbOk;
+		if (ms.dfoValidated)
+			++stats.dfoValidated;
+		stats.clipsWritten += ms.clipsWritten;
+		stats.clipsValidated += ms.clipsValidated;
+		stats.clipsFailed += ms.clipsFailed;
+		stats.texturesWritten += ms.texturesWritten;
+		stats.texturesMissing += ms.texturesMissing;
+		stats.dfmWritten += ms.dfmWritten;
+		stats.totalMorphTargets += ms.morphTargets;
+		stats.totalExpressions += ms.expressions;
+		if (ms.maxBindDiscrepancy > stats.maxBindDiscrepancy)
+		{
+			stats.maxBindDiscrepancy = ms.maxBindDiscrepancy;
+			stats.worstBindModel = p;
+		}
+	}
+
+	if (opt.convertStandaloneTan)
+	{
+		for (const auto& kv : g.entries)
+		{
+			const std::string& p = kv.first;
+			if (p.size() <= 4 || p.compare(p.size() - 4, 4, ".tan") != 0)
+				continue;
+			if (!pref.empty() && p.rfind(pref, 0) != 0)
+				continue;
+			if (ctx.usedTanPaths.count(p))
+				continue;
+			// Skip if a .tik with the exact same stem already generated that .dfo
+			const std::string tikTwin = p.substr(0, p.size() - 4) + ".tik";
+			if (g.entries.count(tikTwin))
+				continue;
+			++stats.standaloneTanTotal;
+			Ef2ModelConvertStats ms;
+			std::string merr;
+			if (!ConvertStandaloneTan(g, p, outDataDir, opt.validate, ms, merr))
+			{
+				++stats.standaloneTanFailed;
+				stats.failureReasons["standalone_tan: " + NormalizeReason(merr)]++;
+				if (stats.sampleFailures.size() < 40)
+					stats.sampleFailures.push_back(p + " -> " + merr);
+				continue;
+			}
+			++stats.standaloneTanOk;
+			if (ms.dfoValidated)
+				++stats.dfoValidated;
+			stats.totalMorphTargets += ms.morphTargets;
+		}
+	}
+
+	for (const auto& fc : ctx.failedClips)
+	{
+		if (stats.sampleMissingClips.size() < 30)
+			stats.sampleMissingClips.push_back(fc);
+	}
+
+	(void)err;
 	return true;
 }
 
