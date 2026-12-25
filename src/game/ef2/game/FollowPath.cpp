@@ -297,6 +297,26 @@ const	Steering::ReturnValue FollowNodePath::Evaluate( Actor &self, const Vector 
 //----------------------------------------------------------------
 unsigned int const FollowNodePath::SetPath(Actor &self, const Vector &from, const Vector &to)
 {
+	// Prefer native Recast/Detour .dfnav corridor when available and not locked to authored pathnodes.
+	if ( !self.GetActorFlag( ACTOR_FLAG_STRICTLY_FOLLOW_PATHS ) && gi.Nav_FindPath )
+	{
+		vec3_t navPts[ 64 ];
+		const int navCount = gi.Nav_FindPath( from, to, navPts, 64 );
+		if ( navCount >= 2 )
+		{
+			Clear();
+			for ( int i = 0; i < navCount; ++i )
+			{
+				AddNode( new FollowNode( Vector( navPts[ i ][ 0 ], navPts[ i ][ 1 ], navPts[ i ][ 2 ] ) ) );
+			}
+			if ( !FindNewCurrentNode( self ) )
+			{
+				SetCurrentNode( FirstNode() );
+			}
+			return PATH_CREATION_SUCCESS;
+		}
+	}
+
 	// Find the end node
 	PathNode *goalNode = thePathManager.NearestNode( to, &self );
 	

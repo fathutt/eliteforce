@@ -13,9 +13,11 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 
 // df3migrate: see tools/migrate/migrate.h.
 
+#include "src/asset/dfnav.h"
 #include "src/core/dfm_load.h"
 #include "src/core/text_def.h"
 #include "tools/convert/level_compile.h"
+#include "tools/convert/nav_build.h"
 #include "tools/migrate/bsp_level.h"
 #include "tools/migrate/ef2_model.h"
 #include "tools/migrate/efx_convert.h"
@@ -1952,17 +1954,6 @@ int Ef2MapCmd(int argc, char** argv)
         return 1;
     }
 
-    // PoC: map EF2 brush entities (script_object / func_door) to JK func_static so inline *1..*N submodels render.
-    {
-        const std::string from = "\"script_object\"";
-        const std::string to = "\"func_static\"";
-        size_t pos = 0;
-        while ((pos = src.entities.find(from, pos)) != std::string::npos)
-        {
-            src.entities.replace(pos, from.size(), to);
-            pos += to.size();
-        }
-    }
     if (!demoModel.empty())
     {
         src.entities += "\n{\n\"classname\" \"misc_model_ghoul\"\n\"model\" \"" + demoModel +
@@ -2196,6 +2187,25 @@ int Ef2MapCmd(int argc, char** argv)
         }
     }
 
+    // Build Recast/Detour navmesh (.dfnav) directly from compiled .dfw collision geometry.
+    df3convert::NavBuildStats navStats;
+    {
+        dtNavMesh navMesh;
+        df3convert::NavBuildOptions nopt;
+        std::string navErr;
+        if (df3convert::BuildNavMeshFromWorld(world, nopt, navMesh, &navStats, navErr))
+        {
+            const fs::path dfnavPath = fs::path(outData) / "level" / (mapName + ".dfnav");
+            fs::create_directories(dfnavPath.parent_path(), ec);
+            if (!dfnav::WriteFile(dfnavPath.string(), navMesh, navErr))
+                fprintf(stderr, "df3migrate ef2-map: warn: write .dfnav failed: %s\n", navErr.c_str());
+        }
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-map: warn: navmesh build skipped: %s\n", navErr.c_str());
+        }
+    }
+
     // Write minimal game.dfscript so DF3 discovers the ef2 game directory.
     const std::string gameManifest =
         "@version 1\n"
@@ -2214,11 +2224,12 @@ int Ef2MapCmd(int argc, char** argv)
     printf("df3migrate ef2-map '%s' done:\n"
            "  bsp: mats=%u models=%u meshes=%u patches=%u brushes=%u lmaps=%u\n"
            "  dfw: clusters=%u verts=%u tris=%u colMeshes=%u hash=%016llx\n"
+           "  dfnav: tiles=%u polys=%u verts=%u\n"
            "  assets: shaderFiles=%d(fail=%d) dfm=%d textures=%d(missing=%d,fail=%d)\n",
            mapName.c_str(), estats.materials, estats.models, estats.planarMeshes, estats.patches, estats.brushes,
            estats.lightmapPages, cstats.outputClusters, cstats.outputVertices, cstats.outputTriangles,
-           cstats.outputColMeshes, (unsigned long long)world.info.geometryHash, shaderFilesParsed, shaderFilesFailed,
-           dfmCount, texWritten, texMissing, texFailed);
+           cstats.outputColMeshes, (unsigned long long)world.info.geometryHash, navStats.builtTiles, navStats.totalPolys,
+           navStats.totalVerts, shaderFilesParsed, shaderFilesFailed, dfmCount, texWritten, texMissing, texFailed);
     return 0;
 }
 
@@ -2522,6 +2533,96 @@ int Ef2LipsyncCmd(int argc, char** argv)
     return 0;
 }
 
+int Ef2RuntimeCmd(int argc, char** argv)
+{
+    std::string retailDir, outData;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-runtime: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate ef2-runtime --retail EF2_BASE_DIR --out-data DATA_EF2_DIR\n");
+        return 2;
+    }
+
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef2-runtime: %s\n", err.c_str());
+        return 1;
+    }
+
+    auto hasExt = [](const std::string& p, const char* ext) {
+        const size_t n = strlen(ext);
+        return p.size() > n && p.compare(p.size() - n, n, ext) == 0;
+    };
+    auto wantFile = [&](const std::string& p) -> bool {
+        if (p.rfind("global/", 0) == 0)
+            return hasExt(p, ".txt") || hasExt(p, ".gdb") || hasExt(p, ".gpf") || hasExt(p, ".st") ||
+                   hasExt(p, ".scr") || hasExt(p, ".cfg");
+        if (p.rfind("ai/", 0) == 0)
+            return hasExt(p, ".st") || hasExt(p, ".ai");
+        if (p.rfind("maps/", 0) == 0)
+            return hasExt(p, ".scr") || hasExt(p, ".snd");
+        if (p.rfind("loc/eng/dialog/", 0) == 0)
+            return hasExt(p, ".dlg") || hasExt(p, ".blg");
+        if (p.rfind("loc/eng/stringresource/", 0) == 0)
+            return hasExt(p, ".loc");
+        if (p.rfind("precache/", 0) == 0)
+            return hasExt(p, ".txt");
+        if (p.rfind("music/", 0) == 0)
+            return hasExt(p, ".mus");
+        if (p.rfind("cams/", 0) == 0)
+            return true;
+        return false;
+    };
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    uint32_t written = 0, failed = 0;
+    for (const auto& kv : g.entries)
+    {
+        if (!wantFile(kv.first))
+            continue;
+        std::vector<uint8_t> bytes;
+        if (!ReadEntry(g, kv.second, bytes, err))
+        {
+            ++failed;
+            continue;
+        }
+        const fs::path dst = fs::path(outData) / kv.first;
+        if (dst.has_parent_path())
+            fs::create_directories(dst.parent_path(), ec);
+        FILE* f = fopen(dst.string().c_str(), "wb");
+        if (!f || (!bytes.empty() && fwrite(bytes.data(), 1, bytes.size(), f) != bytes.size()))
+        {
+            if (f)
+                fclose(f);
+            ++failed;
+            continue;
+        }
+        if (fclose(f) != 0)
+        {
+            ++failed;
+            continue;
+        }
+        ++written;
+    }
+    CloseGame(g);
+    printf("df3migrate ef2-runtime done: written=%u failed=%u\n", written, failed);
+    return failed ? 1 : 0;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
@@ -2534,6 +2635,7 @@ int Usage()
                     "       df3migrate ef2-models --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N] [--clips N] [--skip-textures]\n"
                     "       df3migrate ef2-shaders --retail EF2_BASE_DIR [--out-data DATA_EF2_DIR] [--dry-run]\n"
                     "       df3migrate ef2-lipsync --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N]\n"
+                    "       df3migrate ef2-runtime --retail EF2_BASE_DIR --out-data DATA_EF2_DIR\n"
                     "       df3migrate efx       --in <file_or_dir> --out <file_or_dir>\n"
                     "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
@@ -2558,6 +2660,8 @@ int main(int argc, char** argv)
         return Ef2ShadersCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-lipsync"))
         return Ef2LipsyncCmd(argc, argv);
+    if (!strcmp(argv[1], "ef2-runtime"))
+        return Ef2RuntimeCmd(argc, argv);
     if (!strcmp(argv[1], "efx"))
         return EfxCmd(argc, argv);
     Args a;

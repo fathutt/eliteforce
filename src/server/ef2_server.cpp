@@ -1,0 +1,2384 @@
+/*
+===========================================================================
+Copyright (C) 2026 Elite Force Engine contributors
+
+DF3 Engine / Elite Force Engine is free software; you can redistribute it
+and/or modify it under the terms of the GNU General Public License version 2
+as published by the Free Software Foundation -- version 2 only, not "or any
+later version".
+===========================================================================
+*/
+
+#include "src/server/ef2_server.h"
+#include "src/asset/dfls.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <unordered_map>
+
+// Include EF2 game API types cleanly after STL headers (EF2 q_shared.h defines min/max macros).
+#include "src/game/ef2/game/q_shared.h"
+#include "src/game/ef2/game/g_public.h"
+#include "src/game/ef2/shared/qcommon/alias.h"
+#undef min
+#undef max
+
+// Exported by libef2_fgame.a (src/game/ef2/game/g_main.cpp).
+extern "C" game_export_t* GetGameAPI(game_import_t* import);
+
+namespace ef2_sv
+{
+namespace
+{
+
+namespace fs = std::filesystem;
+
+constexpr int kMaxConfigstrings = 2048;
+constexpr int kMaxOpenFiles = 64;
+
+std::string ToLower(std::string s)
+{
+	for (char& c : s)
+		c = (c == '\\') ? '/' : (char)std::tolower((unsigned char)c);
+	return s;
+}
+
+std::string CleanRelPath(const char* raw)
+{
+	if (!raw)
+		return {};
+	std::string s = ToLower(raw);
+	while (s.size() >= 2 && s[0] == '.' && s[1] == '/')
+		s.erase(0, 2);
+	while (!s.empty() && s[0] == '/')
+		s.erase(0, 1);
+	return s;
+}
+
+// CCITT CRC-16 matching Quake3/EF2 CRC_Block.
+unsigned short CalcCrc16(const unsigned char* data, int count)
+{
+	unsigned short crc = 0xFFFFu;
+	if (!data || count <= 0)
+		return crc;
+	for (int i = 0; i < count; ++i)
+	{
+		crc ^= (unsigned short)((unsigned short)data[i] << 8);
+		for (int b = 0; b < 8; ++b)
+		{
+			if (crc & 0x8000u)
+				crc = (unsigned short)((crc << 1) ^ 0x1021u);
+			else
+				crc = (unsigned short)(crc << 1);
+		}
+	}
+	return crc;
+}
+
+struct CvarSlot
+{
+	std::string name;
+	std::string strVal;
+	std::string resetStr;
+	std::string latchedStr;
+	cvar_t cvar{};
+};
+
+struct ObjectiveEntry
+{
+	std::string name;
+	std::string description;
+	bool show = false;
+	bool complete = false;
+	bool failed = false;
+};
+
+struct InfoEntry
+{
+	std::string name;
+	std::string shader;
+	std::string data;
+	bool show = false;
+};
+
+struct OpenFileSlot
+{
+	FILE* fp = nullptr;
+	std::string path;
+};
+
+struct StringPool
+{
+	std::deque<std::string> items;
+	const char* Intern(std::string s)
+	{
+		items.push_back(std::move(s));
+		return items.back().c_str();
+	}
+	void Clear() { items.clear(); }
+};
+
+// Active host instance pointer (EF2 game_import_t callbacks are C function pointers with no userdata).
+struct HostState;
+HostState* gHost = nullptr;
+
+struct HostState
+{
+	std::string dataDir;
+	std::string saveDir;
+	std::string mapName;
+	std::string lastError;
+
+	// Case-insensitive relative file index: lowerRel -> actual filesystem path
+	std::unordered_map<std::string, std::string> vfsIndex;
+
+	WorldCollision world;
+	dfo_model::ModelRegistry models;
+	game_import_t gi{};
+	game_export_t* ge = nullptr;
+
+	// LocateGameData pointers
+	gentity_t* gEnts = nullptr;
+	int numGEnts = 0;
+	int gEntSize = 0;
+	playerState_t* clients = nullptr;
+	int clientSize = 0;
+
+	// Linked entity state
+	std::vector<uint8_t> linkedFlags;
+	std::vector<int> entArea1;
+	std::vector<int> entArea2;
+
+	// Cvars & commands
+	std::deque<CvarSlot> cvars;
+	std::unordered_map<std::string, size_t> cvarByLower;
+	std::set<std::string> registeredCmds;
+	std::vector<std::string> cmdArgs;
+	std::string cmdArgsJoined;
+	std::deque<std::string> pendingConsoleCmds;
+
+	// Configstrings & userinfo
+	std::vector<std::string> configstrings;
+	std::string clientUserinfo;
+	std::unordered_map<std::string, int> csIndexMaps[8]; // 0=model,1=sound,2=image,3=item,4=obj,5=arch,6=fail
+
+	// Mission objectives & info
+	std::vector<ObjectiveEntry> objectives;
+	std::vector<InfoEntry> missionInfos;
+
+	// Expression cache for stable dtikimorphtarget_t* returns
+	std::map<std::string, std::vector<dtikimorphtarget_t>> exprCache;
+
+	// Transient AliasList_t mirror for G_ArchiveLevel's ArchiveAliases(arc).
+	AliasList_t aliasMirrorList{};
+	std::deque<AliasListNode_t> aliasMirrorNodes;
+	std::deque<AliasActorNode_t> aliasMirrorActors;
+
+	// Open file handles (1-based)
+	OpenFileSlot openFiles[kMaxOpenFiles]{};
+
+	// Debug lines required by G_AllocDebugLines
+	debugline_t* debugLinesPtr = nullptr;
+	int numDebugLinesVal = 0;
+
+	// Misc state & stats
+	int levelTimeMs = 0;
+	int frameCount = 0;
+	int traceCount = 0;
+	int navQueries = 0;
+	int navHits = 0;
+	int soundCalls = 0;
+	bool initialized = false;
+	bool mapLoaded = false;
+	bool clientConnected = false;
+
+	StringPool strPool;
+	std::vector<std::string> logLines;
+	std::function<void(int, const std::string&)> logCb;
+
+	HostState() : configstrings(kMaxConfigstrings) {}
+
+	void Log(int level, const std::string& msg)
+	{
+		if (logLines.size() < 4096)
+			logLines.push_back(msg);
+		if (logCb)
+			logCb(level, msg);
+	}
+
+	void RebuildVfsIndex()
+	{
+		vfsIndex.clear();
+		std::error_code ec;
+		if (!fs::is_directory(dataDir, ec))
+			return;
+		for (const auto& entry : fs::recursive_directory_iterator(dataDir, ec))
+		{
+			if (!entry.is_regular_file(ec))
+				continue;
+			const std::string rel = fs::relative(entry.path(), dataDir, ec).generic_string();
+			if (ec)
+				continue;
+			vfsIndex[ToLower(rel)] = entry.path().string();
+		}
+	}
+
+	bool ResolveFile(const char* rawPath, std::string& outAbsPath) const
+	{
+		const std::string key = CleanRelPath(rawPath);
+		if (key.empty())
+			return false;
+		auto it = vfsIndex.find(key);
+		if (it != vfsIndex.end())
+		{
+			outAbsPath = it->second;
+			return true;
+		}
+		// Try direct path under saveDir as fallback for savegames/archives.
+		if (!saveDir.empty())
+		{
+			std::error_code ec;
+			const fs::path cand = fs::path(saveDir) / key;
+			if (fs::is_regular_file(cand, ec))
+			{
+				outAbsPath = cand.string();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool ReadFileBytes(const std::string& relPath, std::vector<uint8_t>& out, std::string& err) const
+	{
+		std::string abs;
+		if (!ResolveFile(relPath.c_str(), abs))
+		{
+			err = "missing VFS file: " + relPath;
+			return false;
+		}
+		std::ifstream f(abs, std::ios::binary | std::ios::ate);
+		if (!f)
+		{
+			err = "cannot open: " + abs;
+			return false;
+		}
+		const auto sz = f.tellg();
+		f.seekg(0, std::ios::beg);
+		out.resize((size_t)sz);
+		if (sz > 0 && !f.read(reinterpret_cast<char*>(out.data()), sz))
+		{
+			err = "read error: " + abs;
+			return false;
+		}
+		return true;
+	}
+
+	gentity_t* EntByNum(int num) const
+	{
+		if (!gEnts || gEntSize <= 0 || num < 0 || num >= numGEnts)
+			return nullptr;
+		return reinterpret_cast<gentity_t*>(reinterpret_cast<uint8_t*>(gEnts) + (size_t)num * (size_t)gEntSize);
+	}
+
+	cvar_t* GetOrCreateCvar(const char* name, const char* defVal, int flags)
+	{
+		if (!name || !*name)
+			return nullptr;
+		const std::string key = ToLower(name);
+		auto it = cvarByLower.find(key);
+		if (it != cvarByLower.end())
+		{
+			CvarSlot& slot = cvars[it->second];
+			slot.cvar.flags |= flags;
+			return &slot.cvar;
+		}
+		cvars.push_back(CvarSlot{});
+		const size_t idx = cvars.size() - 1;
+		cvarByLower[key] = idx;
+		CvarSlot& slot = cvars[idx];
+		slot.name = name;
+		slot.strVal = defVal ? defVal : "";
+		slot.resetStr = slot.strVal;
+		slot.cvar.name = const_cast<char*>(slot.name.c_str());
+		slot.cvar.string = const_cast<char*>(slot.strVal.c_str());
+		slot.cvar.resetString = const_cast<char*>(slot.resetStr.c_str());
+		slot.cvar.latchedString = nullptr;
+		slot.cvar.flags = flags;
+		slot.cvar.modified = qfalse;
+		slot.cvar.modificationCount = 0;
+		slot.cvar.value = std::strtof(slot.strVal.c_str(), nullptr);
+		slot.cvar.integer = (int)std::strtol(slot.strVal.c_str(), nullptr, 10);
+		return &slot.cvar;
+	}
+
+	void SetCvar(const char* name, const char* val)
+	{
+		cvar_t* cv = GetOrCreateCvar(name, val ? val : "", 0);
+		if (!cv)
+			return;
+		CvarSlot& slot = cvars[cvarByLower[ToLower(name)]];
+		slot.strVal = val ? val : "";
+		slot.cvar.string = const_cast<char*>(slot.strVal.c_str());
+		slot.cvar.value = std::strtof(slot.strVal.c_str(), nullptr);
+		slot.cvar.integer = (int)std::strtol(slot.strVal.c_str(), nullptr, 10);
+		slot.cvar.modified = qtrue;
+		++slot.cvar.modificationCount;
+	}
+
+	int FindOrAddIndex(int bucket, int csStart, int csMax, const char* name)
+	{
+		if (!name || !*name)
+			return 0;
+		const std::string key = ToLower(name);
+		auto& mp = csIndexMaps[bucket];
+		auto it = mp.find(key);
+		if (it != mp.end())
+			return it->second;
+		const int idx = (int)mp.size() + 1;
+		if (idx >= csMax)
+			return 0;
+		mp[key] = idx;
+		if (csStart + idx < (int)configstrings.size())
+			configstrings[(size_t)(csStart + idx)] = name;
+		return idx;
+	}
+};
+
+// ---------------------------------------------------------------------------
+// gi.* C callbacks
+
+void Gi_Printf(const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(0, buf);
+}
+
+void Gi_DPrintf(const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(1, buf);
+}
+
+void Gi_WPrintf(const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(2, std::string("WARN: ") + buf);
+}
+
+void Gi_WDPrintf(const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(2, std::string("WDBG: ") + buf);
+}
+
+void Gi_DebugPrintf(const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(3, buf);
+}
+
+void Gi_LocalizeFilePath(const char* path, char* localizedPath)
+{
+	if (!localizedPath)
+		return;
+	if (!path || !*path)
+	{
+		localizedPath[0] = '\0';
+		return;
+	}
+	if (gHost)
+	{
+		std::string abs;
+		const std::string loc = std::string("loc/eng/") + CleanRelPath(path);
+		if (gHost->ResolveFile(loc.c_str(), abs))
+		{
+			std::snprintf(localizedPath, MAX_QPATH, "%s", loc.c_str());
+			return;
+		}
+	}
+	std::snprintf(localizedPath, MAX_QPATH, "%s", path);
+}
+
+void Gi_Error(int /*errorLevel*/, const char* fmt, ...)
+{
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt ? fmt : "EF2 error", ap);
+	va_end(ap);
+	if (gHost)
+	{
+		gHost->lastError = buf;
+		gHost->Log(4, std::string("ERROR: ") + buf);
+	}
+}
+
+int Gi_Milliseconds(void)
+{
+	return gHost ? gHost->levelTimeMs : 0;
+}
+
+void* Gi_Malloc(int size)
+{
+	return std::calloc(1, (size_t)std::max(1, size));
+}
+
+void Gi_Free(void* block)
+{
+	std::free(block);
+}
+
+cvar_t* Gi_cvar(const char* name, const char* value, int flags)
+{
+	return gHost ? gHost->GetOrCreateCvar(name, value, flags) : nullptr;
+}
+
+cvar_t* Gi_cvar_get(const char* name)
+{
+	if (!gHost || !name) return nullptr;
+	auto it = gHost->cvarByLower.find(ToLower(name));
+	return (it != gHost->cvarByLower.end()) ? &gHost->cvars[it->second].cvar : nullptr;
+}
+
+void Gi_cvar_set(const char* name, const char* value)
+{
+	if (gHost) gHost->SetCvar(name, value);
+}
+
+void Gi_Cvar_VariableStringBuffer(const char* name, char* buf, int bufsize)
+{
+	if (!buf || bufsize <= 0) return;
+	cvar_t* cv = Gi_cvar_get(name);
+	std::snprintf(buf, (size_t)bufsize, "%s", (cv && cv->string) ? cv->string : "");
+}
+
+void Gi_Cvar_Register(vmCvar_t* vmCvar, const char* varName, const char* defaultValue, int flags)
+{
+	cvar_t* cv = Gi_cvar(varName, defaultValue, flags);
+	if (!vmCvar || !cv) return;
+	vmCvar->handle = 1;
+	vmCvar->modificationCount = cv->modificationCount;
+	vmCvar->value = cv->value;
+	vmCvar->integer = cv->integer;
+	std::snprintf(vmCvar->string, sizeof(vmCvar->string), "%s", cv->string ? cv->string : "");
+}
+
+float Gi_Cvar_VariableValue(const char* name)
+{
+	cvar_t* cv = Gi_cvar_get(name);
+	return cv ? cv->value : 0.0f;
+}
+
+void Gi_Cvar_Update(vmCvar_t* /*vmCvar*/) {}
+
+int Gi_Cvar_VariableIntegerValue(const char* name)
+{
+	cvar_t* cv = Gi_cvar_get(name);
+	return cv ? cv->integer : 0;
+}
+
+int Gi_argc(void) { return gHost ? (int)gHost->cmdArgs.size() : 0; }
+char* Gi_argv(int n)
+{
+	if (!gHost || n < 0 || n >= (int)gHost->cmdArgs.size())
+		return const_cast<char*>("");
+	return const_cast<char*>(gHost->cmdArgs[(size_t)n].c_str());
+}
+const char* Gi_args(void) { return gHost ? gHost->cmdArgsJoined.c_str() : ""; }
+void Gi_AddCommand(const char* cmd)
+{
+	if (gHost && cmd && *cmd)
+		gHost->registeredCmds.insert(ToLower(cmd));
+}
+
+int Gi_FS_ReadFile(const char* name, void** buf, qboolean /*quiet*/)
+{
+	if (!gHost || !name || !*name)
+	{
+		if (buf) *buf = nullptr;
+		return -1;
+	}
+	std::string abs;
+	if (!gHost->ResolveFile(name, abs))
+	{
+		if (buf) *buf = nullptr;
+		return -1;
+	}
+	std::ifstream f(abs, std::ios::binary | std::ios::ate);
+	if (!f)
+	{
+		if (buf) *buf = nullptr;
+		return -1;
+	}
+	const auto sz = f.tellg();
+	if (sz < 0)
+	{
+		if (buf) *buf = nullptr;
+		return -1;
+	}
+	if (!buf)
+		return (int)sz;
+	f.seekg(0, std::ios::beg);
+	char* mem = static_cast<char*>(std::malloc((size_t)sz + 1u));
+	if (!mem)
+	{
+		*buf = nullptr;
+		return -1;
+	}
+	if (sz > 0 && !f.read(mem, sz))
+	{
+		std::free(mem);
+		*buf = nullptr;
+		return -1;
+	}
+	mem[(size_t)sz] = '\0';
+	*buf = mem;
+	return (int)sz;
+}
+
+qboolean Gi_FS_Exists(const char* filename)
+{
+	if (!gHost || !filename) return qfalse;
+	std::string abs;
+	return gHost->ResolveFile(filename, abs) ? qtrue : qfalse;
+}
+
+void Gi_FS_FreeFile(void* buf) { std::free(buf); }
+
+void Gi_FS_WriteFile(const char* qpath, const void* buffer, int size)
+{
+	if (!gHost || !qpath || !*qpath || size < 0) return;
+	const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(qpath);
+	std::error_code ec;
+	if (dst.has_parent_path())
+		fs::create_directories(dst.parent_path(), ec);
+	FILE* fp = std::fopen(dst.string().c_str(), "wb");
+	if (!fp) return;
+	if (buffer && size > 0)
+		std::fwrite(buffer, 1, (size_t)size, fp);
+	std::fclose(fp);
+}
+
+fileHandle_t OpenHandleInternal(const char* qpath, const char* mode)
+{
+	if (!gHost || !qpath || !*qpath) return 0;
+	for (int i = 1; i < kMaxOpenFiles; ++i)
+	{
+		if (!gHost->openFiles[i].fp)
+		{
+			fs::path dst;
+			if (mode[0] == 'r')
+			{
+				std::string abs;
+				if (!gHost->ResolveFile(qpath, abs))
+					return 0;
+				dst = abs;
+			}
+			else
+			{
+				dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(qpath);
+				std::error_code ec;
+				if (dst.has_parent_path())
+					fs::create_directories(dst.parent_path(), ec);
+			}
+			FILE* fp = std::fopen(dst.string().c_str(), mode);
+			if (!fp) return 0;
+			gHost->openFiles[i].fp = fp;
+			gHost->openFiles[i].path = dst.string();
+			return i;
+		}
+	}
+	return 0;
+}
+
+fileHandle_t Gi_FS_FOpenFileWrite(const char* qpath) { return OpenHandleInternal(qpath, "wb"); }
+fileHandle_t Gi_FS_FOpenFileAppend(const char* qpath) { return OpenHandleInternal(qpath, "ab"); }
+int Gi_FS_FOpenFile(const char* qpath, fileHandle_t* file, fsMode_t mode)
+{
+	const char* m = (mode == FS_WRITE) ? "wb" : (mode == FS_APPEND || mode == FS_APPEND_SYNC) ? "ab" : "rb";
+	const fileHandle_t h = OpenHandleInternal(qpath, m);
+	if (file) *file = h;
+	if (!h) return -1;
+	if (m[0] == 'r')
+	{
+		FILE* fp = gHost->openFiles[h].fp;
+		std::fseek(fp, 0, SEEK_END);
+		const long len = std::ftell(fp);
+		std::fseek(fp, 0, SEEK_SET);
+		return (int)len;
+	}
+	return 0;
+}
+
+char** Gi_FS_ListFiles(const char* path, const char* extension, int* numfiles)
+{
+	if (numfiles) *numfiles = 0;
+	if (!gHost || !path) return nullptr;
+	std::string pref = CleanRelPath(path);
+	if (!pref.empty() && pref.back() != '/') pref.push_back('/');
+	const std::string ext = extension ? ToLower(extension) : "";
+	std::vector<std::string> hits;
+	for (const auto& kv : gHost->vfsIndex)
+	{
+		if (kv.first.rfind(pref, 0) != 0) continue;
+		const std::string tail = kv.first.substr(pref.size());
+		if (tail.find('/') != std::string::npos) continue;
+		if (!ext.empty() && (tail.size() < ext.size() || tail.compare(tail.size() - ext.size(), ext.size(), ext) != 0))
+			continue;
+		hits.push_back(tail);
+	}
+	std::sort(hits.begin(), hits.end());
+	char** list = static_cast<char**>(std::calloc(hits.size() + 1u, sizeof(char*)));
+	for (size_t i = 0; i < hits.size(); ++i)
+		list[i] = const_cast<char*>(gHost->strPool.Intern(hits[i]));
+	if (numfiles) *numfiles = (int)hits.size();
+	return list;
+}
+
+char* Gi_FS_PrepFileWrite(const char* filename)
+{
+	if (!gHost || !filename) return const_cast<char*>("");
+	const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(filename);
+	std::error_code ec;
+	if (dst.has_parent_path())
+		fs::create_directories(dst.parent_path(), ec);
+	return const_cast<char*>(gHost->strPool.Intern(dst.string()));
+}
+
+int Gi_FS_Write(const void* buffer, int len, fileHandle_t f)
+{
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp || !buffer || len <= 0)
+		return 0;
+	return (int)std::fwrite(buffer, 1, (size_t)len, gHost->openFiles[f].fp);
+}
+
+int Gi_FS_Read(void* buffer, int len, fileHandle_t f)
+{
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp || !buffer || len <= 0)
+		return 0;
+	return (int)std::fread(buffer, 1, (size_t)len, gHost->openFiles[f].fp);
+}
+
+void Gi_FS_FCloseFile(fileHandle_t f)
+{
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp)
+		return;
+	std::fclose(gHost->openFiles[f].fp);
+	gHost->openFiles[f].fp = nullptr;
+	gHost->openFiles[f].path.clear();
+}
+
+int Gi_FS_FTell(fileHandle_t f)
+{
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp) return 0;
+	return (int)std::ftell(gHost->openFiles[f].fp);
+}
+
+int Gi_FS_FSeek(fileHandle_t f, long offset, int origin)
+{
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp) return -1;
+	const int whence = (origin == FS_SEEK_END) ? SEEK_END : (origin == FS_SEEK_SET) ? SEEK_SET : SEEK_CUR;
+	return std::fseek(gHost->openFiles[f].fp, offset, whence);
+}
+
+void Gi_FS_Flush(fileHandle_t f)
+{
+	if (gHost && f > 0 && f < kMaxOpenFiles && gHost->openFiles[f].fp)
+		std::fflush(gHost->openFiles[f].fp);
+}
+
+void Gi_FS_DeleteFile(const char* filename)
+{
+	if (!gHost || !filename || gHost->saveDir.empty()) return;
+	std::error_code ec;
+	fs::remove(fs::path(gHost->saveDir) / CleanRelPath(filename), ec);
+}
+
+int Gi_FS_GetFileList(const char* /*path*/, const char* /*ext*/, char* listbuf, int bufsize)
+{
+	if (listbuf && bufsize > 0) listbuf[0] = '\0';
+	return 0;
+}
+
+const char* Gi_GetArchiveFileName(const char* gameName, const char* filename, const char* extension, qboolean /*tempFile*/)
+{
+	if (!gHost) return "";
+	std::string s = "saves/";
+	if (gameName && *gameName) { s += gameName; s += "_"; }
+	if (filename && *filename) s += filename;
+	if (extension && *extension)
+	{
+		if (extension[0] != '.') s += '.';
+		s += extension;
+	}
+	return gHost->strPool.Intern(s);
+}
+
+void Gi_SendConsoleCommand(const char* text)
+{
+	if (gHost && text && *text)
+		gHost->pendingConsoleCmds.push_back(text);
+}
+
+void Gi_DebugGraph(float /*value*/, int /*color*/) {}
+
+void Gi_SendServerCommand(int /*clientnum*/, const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[4096];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(3, std::string("SVCMD: ") + buf);
+}
+
+int Gi_GetNumFreeReliableServerCommands(int /*clientNum*/) { return 64; }
+
+void Gi_setConfigstring(int index, const char* val)
+{
+	if (!gHost || index < 0 || index >= (int)gHost->configstrings.size())
+		return;
+	gHost->configstrings[(size_t)index] = val ? val : "";
+}
+
+char* Gi_getConfigstring(int index)
+{
+	if (!gHost || index < 0 || index >= (int)gHost->configstrings.size())
+		return const_cast<char*>("");
+	return const_cast<char*>(gHost->configstrings[(size_t)index].c_str());
+}
+
+void Gi_setUserinfo(int /*index*/, const char* val)
+{
+	if (gHost) gHost->clientUserinfo = val ? val : "";
+}
+
+void Gi_getUserinfo(int /*index*/, char* buffer, int bufferSize)
+{
+	if (!buffer || bufferSize <= 0) return;
+	std::snprintf(buffer, (size_t)bufferSize, "%s", gHost ? gHost->clientUserinfo.c_str() : "");
+}
+
+void Gi_SetBrushModel(gentity_t* ent, const char* name)
+{
+	if (!gHost || !ent || !name || name[0] != '*')
+		return;
+	const int idx = std::atoi(name + 1);
+	float mn[3], mx[3];
+	if (gHost->world.SubModelBounds(idx, mn, mx))
+	{
+		ent->s.modelindex = idx;
+		ent->bmodel = qtrue;
+		for (int a = 0; a < 3; ++a)
+		{
+			ent->mins[a] = mn[a];
+			ent->maxs[a] = mx[a];
+		}
+		ent->contents = gHost->world.SubModelContents(idx);
+	}
+}
+
+void CopyHitToEf2Trace(const TraceHit& hit, const float start[3], const float end[3], trace_t* out)
+{
+	std::memset(out, 0, sizeof(*out));
+	out->allsolid = hit.allsolid ? qtrue : qfalse;
+	out->startsolid = hit.startsolid ? qtrue : qfalse;
+	out->fraction = hit.fraction;
+	for (int a = 0; a < 3; ++a)
+	{
+		out->endpos[a] = start[a] + hit.fraction * (end[a] - start[a]);
+		out->plane.normal[a] = hit.planeNormal[a];
+	}
+	out->plane.dist = hit.planeDist;
+	out->plane.type = hit.planeType;
+	out->plane.signbits = hit.planeSignbits;
+	out->surfaceFlags = hit.surfaceFlags;
+	out->contents = hit.contents;
+	out->entityNum = hit.entityNum;
+	out->ent = (gHost && hit.entityNum >= 0 && hit.entityNum < gHost->numGEnts) ? gHost->EntByNum(hit.entityNum) : nullptr;
+}
+
+void TraceInternal(trace_t* result,
+				   const vec3_t start,
+				   const vec3_t mins,
+				   const vec3_t maxs,
+				   const vec3_t end,
+				   int passEntityNum,
+				   int contentmask,
+				   bool fullTrace)
+{
+	if (!result) return;
+	static const float kZero[3] = { 0.0f, 0.0f, 0.0f };
+	const float* mn = mins ? mins : kZero;
+	const float* mx = maxs ? maxs : kZero;
+
+	TraceHit hit;
+	if (!gHost)
+	{
+		CopyHitToEf2Trace(hit, start, end, result);
+		return;
+	}
+	++gHost->traceCount;
+
+	// 1. World model 0
+	gHost->world.TraceSubModel(start, mn, mx, end, 0, contentmask, nullptr, nullptr, hit);
+
+	// 2. Linked entities
+	float traceMin[3], traceMax[3];
+	for (int a = 0; a < 3; ++a)
+	{
+		traceMin[a] = std::min(start[a], end[a]) + mn[a] - 1.0f;
+		traceMax[a] = std::max(start[a], end[a]) + mx[a] + 1.0f;
+	}
+
+	const int passOwner = (passEntityNum >= 0 && passEntityNum < gHost->numGEnts && gHost->EntByNum(passEntityNum))
+							  ? gHost->EntByNum(passEntityNum)->ownerNum
+							  : ENTITYNUM_NONE;
+
+	for (int i = 0; i < gHost->numGEnts && i < (int)gHost->linkedFlags.size(); ++i)
+	{
+		if (!gHost->linkedFlags[(size_t)i])
+			continue;
+		if (i == passEntityNum)
+			continue;
+		gentity_t* ent = gHost->EntByNum(i);
+		if (!ent || !ent->inuse)
+			continue;
+		if (passEntityNum != ENTITYNUM_NONE)
+		{
+			if (ent->ownerNum == passEntityNum)
+				continue;
+			if (passOwner != ENTITYNUM_NONE && (i == passOwner || ent->ownerNum == passOwner))
+				continue;
+		}
+		if (!fullTrace && (ent->contents & contentmask) == 0)
+			continue;
+		if (ent->absmin[0] > traceMax[0] || ent->absmax[0] < traceMin[0] || ent->absmin[1] > traceMax[1] ||
+			ent->absmax[1] < traceMin[1] || ent->absmin[2] > traceMax[2] || ent->absmax[2] < traceMin[2])
+			continue;
+
+		if (ent->bmodel && ent->s.modelindex > 0)
+		{
+			const int prevEnt = hit.entityNum;
+			const float prevFrac = hit.fraction;
+			hit.entityNum = i;
+			gHost->world.TraceSubModel(start, mn, mx, end, ent->s.modelindex, contentmask, ent->currentOrigin,
+									   ent->currentAngles, hit);
+			if (hit.fraction == prevFrac && !hit.allsolid && !hit.startsolid)
+				hit.entityNum = prevEnt;
+		}
+		else if (ent->solid == SOLID_BBOX || (fullTrace && ent->solid != SOLID_NOT))
+		{
+			WorldCollision::TraceBox(start, mn, mx, end, ent->mins, ent->maxs, ent->currentOrigin, nullptr,
+									 ent->contents ? ent->contents : CONTENTS_BODY, i, hit);
+		}
+		if (hit.allsolid)
+			break;
+	}
+
+	CopyHitToEf2Trace(hit, start, end, result);
+}
+
+void Gi_trace(trace_t* result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
+			  int passEntityNum, int contentmask, qboolean /*cylinder*/)
+{
+	TraceInternal(result, start, mins, maxs, end, passEntityNum, contentmask, false);
+}
+
+void Gi_fulltrace(trace_t* result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
+				  int passEntityNum, int contentmask, qboolean /*cylinder*/)
+{
+	TraceInternal(result, start, mins, maxs, end, passEntityNum, contentmask, true);
+}
+
+int Gi_pointcontents(const vec3_t point, int passEntityNum)
+{
+	if (!gHost || !point) return 0;
+	int mask = gHost->world.PointContents(point, 0);
+	for (int i = 0; i < gHost->numGEnts && i < (int)gHost->linkedFlags.size(); ++i)
+	{
+		if (!gHost->linkedFlags[(size_t)i] || i == passEntityNum)
+			continue;
+		gentity_t* ent = gHost->EntByNum(i);
+		if (!ent || !ent->inuse)
+			continue;
+		if (point[0] < ent->absmin[0] || point[0] > ent->absmax[0] || point[1] < ent->absmin[1] ||
+			point[1] > ent->absmax[1] || point[2] < ent->absmin[2] || point[2] > ent->absmax[2])
+			continue;
+		if (ent->bmodel && ent->s.modelindex > 0)
+			mask |= gHost->world.PointContents(point, ent->s.modelindex, ent->currentOrigin, ent->currentAngles);
+		else if (ent->contents)
+			mask |= ent->contents;
+	}
+	return mask;
+}
+
+int Gi_pointbrushnum(const vec3_t point, int /*passEntityNum*/)
+{
+	return (gHost && point) ? gHost->world.PointBrushNum(point) : -1;
+}
+
+qboolean Gi_inPVS(const vec3_t p1, const vec3_t p2)
+{
+	return (gHost && p1 && p2 && gHost->world.InPVS(p1, p2, false)) ? qtrue : qfalse;
+}
+
+qboolean Gi_inPVSIgnorePortals(const vec3_t p1, const vec3_t p2)
+{
+	return (gHost && p1 && p2 && gHost->world.InPVS(p1, p2, true)) ? qtrue : qfalse;
+}
+
+void Gi_AdjustAreaPortalState(gentity_t* ent, qboolean open)
+{
+	if (!gHost || !ent) return;
+	const int n = ent->s.number;
+	if (n < 0 || n >= (int)gHost->entArea1.size()) return;
+	if (gHost->entArea1[(size_t)n] >= 0 && gHost->entArea2[(size_t)n] >= 0)
+		gHost->world.AdjustAreaPortalState(gHost->entArea1[(size_t)n], gHost->entArea2[(size_t)n], open != qfalse);
+}
+
+qboolean Gi_AreasConnected(int area1, int area2)
+{
+	return (gHost && gHost->world.AreasConnected(area1, area2)) ? qtrue : qfalse;
+}
+
+int Gi_GetLightingGroup(const char* /*group_name*/) { return -1; }
+void Gi_SetDynamicLight(int /*dynamic_light*/, float /*intensity*/) {}
+void Gi_SetDynamicLightDefault(int /*dynamic_light*/, float /*intensity*/) {}
+void Gi_SetWindDirection(vec3_t /*direction*/) {}
+void Gi_SetWindIntensity(float /*wind_intensity*/) {}
+void Gi_SetWeatherInfo(weather_t /*type*/, int /*intensity*/) {}
+void Gi_SetTimeScale(float /*time_scale*/) {}
+
+void Gi_linkentity(gentity_t* ent)
+{
+	if (!gHost || !ent) return;
+	const int n = ent->s.number;
+	if (n < 0 || n >= gHost->numGEnts) return;
+	if ((size_t)n >= gHost->linkedFlags.size())
+	{
+		gHost->linkedFlags.resize((size_t)gHost->numGEnts, 0);
+		gHost->entArea1.resize((size_t)gHost->numGEnts, -1);
+		gHost->entArea2.resize((size_t)gHost->numGEnts, -1);
+	}
+
+	const float* org = (ent->svFlags & SVF_USE_CURRENT_ORIGIN) ? ent->currentOrigin : ent->s.origin;
+	for (int a = 0; a < 3; ++a)
+	{
+		ent->currentOrigin[a] = org[a];
+		ent->absmin[a] = org[a] + ent->mins[a] - 1.0f;
+		ent->absmax[a] = org[a] + ent->maxs[a] + 1.0f;
+		ent->centroid[a] = 0.5f * (ent->absmin[a] + ent->absmax[a]);
+	}
+	const float dx = ent->absmax[0] - ent->centroid[0];
+	const float dy = ent->absmax[1] - ent->centroid[1];
+	const float dz = ent->absmax[2] - ent->centroid[2];
+	ent->radius = std::sqrt(dx * dx + dy * dy + dz * dz);
+
+	int a1 = -1, a2 = -1;
+	gHost->world.BoxAreas(ent->absmin, ent->absmax, a1, a2);
+	ent->areanum = (a1 >= 0) ? a1 : 0;
+	gHost->entArea1[(size_t)n] = a1;
+	gHost->entArea2[(size_t)n] = a2;
+	gHost->linkedFlags[(size_t)n] = 1;
+	ent->linked = qtrue;
+	++ent->linkcount;
+}
+
+void Gi_unlinkentity(gentity_t* ent)
+{
+	if (!gHost || !ent) return;
+	const int n = ent->s.number;
+	if (n >= 0 && n < (int)gHost->linkedFlags.size())
+		gHost->linkedFlags[(size_t)n] = 0;
+	ent->linked = qfalse;
+}
+
+int Gi_AreaEntities(const vec3_t mins, const vec3_t maxs, int* list, int maxcount, qboolean /*fullTrace*/)
+{
+	if (!gHost || !mins || !maxs || !list || maxcount <= 0) return 0;
+	int count = 0;
+	for (int i = 0; i < gHost->numGEnts && i < (int)gHost->linkedFlags.size() && count < maxcount; ++i)
+	{
+		if (!gHost->linkedFlags[(size_t)i]) continue;
+		gentity_t* ent = gHost->EntByNum(i);
+		if (!ent || !ent->inuse) continue;
+		if (ent->absmin[0] > maxs[0] || ent->absmax[0] < mins[0] || ent->absmin[1] > maxs[1] ||
+			ent->absmax[1] < mins[1] || ent->absmin[2] > maxs[2] || ent->absmax[2] < mins[2])
+			continue;
+		list[count++] = i;
+	}
+	return count;
+}
+
+void Gi_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end,
+					 int entityNum, int contentmask)
+{
+	if (!trace) return;
+	static const float kZero[3] = { 0.0f, 0.0f, 0.0f };
+	const float* mn = mins ? mins : kZero;
+	const float* mx = maxs ? maxs : kZero;
+	TraceHit hit;
+	if (gHost)
+	{
+		gentity_t* ent = gHost->EntByNum(entityNum);
+		if (ent && ent->inuse)
+		{
+			if (ent->bmodel && ent->s.modelindex > 0)
+			{
+				hit.entityNum = entityNum;
+				gHost->world.TraceSubModel(start, mn, mx, end, ent->s.modelindex, contentmask, ent->currentOrigin,
+										   ent->currentAngles, hit);
+			}
+			else
+			{
+				WorldCollision::TraceBox(start, mn, mx, end, ent->mins, ent->maxs, ent->currentOrigin, nullptr,
+										 ent->contents ? ent->contents : CONTENTS_BODY, entityNum, hit);
+			}
+		}
+	}
+	CopyHitToEf2Trace(hit, start, end, trace);
+}
+
+int Gi_objectivenameindex(const char* name) { return gHost ? gHost->FindOrAddIndex(4, 1500, 128, name) : 0; }
+int Gi_archetypeindex(const char* name) { return gHost ? gHost->FindOrAddIndex(5, 1650, 128, name) : 0; }
+int Gi_imageindex(const char* name) { return gHost ? gHost->FindOrAddIndex(2, 900, 256, name) : 0; }
+int Gi_failedcondition(const char* name) { return gHost ? gHost->FindOrAddIndex(6, 1800, 64, name) : 0; }
+int Gi_itemindex(const char* name) { return gHost ? gHost->FindOrAddIndex(3, 1200, 256, name) : 0; }
+int Gi_soundindex(const char* name) { return gHost ? gHost->FindOrAddIndex(1, 512, 384, name) : 0; }
+
+int Gi_modelindex(const char* name)
+{
+	if (!gHost || !name || !*name) return 0;
+	if (name[0] == '*')
+		return std::atoi(name + 1);
+	std::string err;
+	const int idx = gHost->models.RegisterModel(name, &err);
+	if (idx > 0 && idx < 512)
+		gHost->configstrings[(size_t)(32 + idx)] = name;
+	return idx;
+}
+
+void Gi_SetLightStyle(int i, const char* data)
+{
+	if (gHost && i >= 0 && i < 64 && 1900 + i < (int)gHost->configstrings.size())
+		gHost->configstrings[(size_t)(1900 + i)] = data ? data : "";
+}
+
+const char* Gi_GameDir(void) { return "ef2"; }
+
+// --- Model / TIKI / Anim / Frame / Surface / Morph / Tag / Alias callbacks ---
+
+qboolean Gi_IsModel(int index) { return (gHost && gHost->models.IsModel(index)) ? qtrue : qfalse; }
+
+void Gi_setmodel(gentity_t* ent, const char* name)
+{
+	if (!gHost || !ent) return;
+	if (!name || !*name)
+	{
+		ent->s.modelindex = 0;
+		ent->bmodel = qfalse;
+		return;
+	}
+	if (name[0] == '*')
+	{
+		Gi_SetBrushModel(ent, name);
+		return;
+	}
+	ent->bmodel = qfalse;
+	ent->s.modelindex = Gi_modelindex(name);
+	if (const auto* m = gHost->models.GetModel(ent->s.modelindex))
+	{
+		float mn[3], mx[3];
+		m->CalculateBounds(ent->s.scale > 0.0f ? ent->s.scale : 1.0f, mn, mx);
+		for (int a = 0; a < 3; ++a)
+		{
+			ent->mins[a] = mn[a];
+			ent->maxs[a] = mx[a];
+		}
+	}
+}
+
+void Gi_setviewmodel(gentity_t* ent, const char* name)
+{
+	if (!gHost || !ent) return;
+	ent->s.viewmodelindex = (name && *name) ? Gi_modelindex(name) : 0;
+}
+
+int Gi_NumAnims(int mi)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->NumAnims() : 0;
+}
+int Gi_NumSkins(int mi) { return (gHost && gHost->models.IsModel(mi)) ? 1 : 0; }
+int Gi_NumSurfaces(int mi)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->NumSurfaces() : 0;
+}
+int Gi_NumTags(int mi)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->NumTags() : 0;
+}
+int Gi_NumMorphs(int mi)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->NumMorphs() : 0;
+}
+
+qboolean FillTikiCmds(const std::vector<const dfo_model::Command*>& src, tiki_cmd_t* out)
+{
+	if (!out) return qfalse;
+	out->num_cmds = 0;
+	for (const dfo_model::Command* c : src)
+	{
+		if (out->num_cmds >= TIKI_CMD_MAX_CMDS)
+			break;
+		if (!c || c->args.empty())
+			continue;
+		tiki_singlecmd_t& dst = out->cmds[out->num_cmds++];
+		dst.num_args = std::min<int>((int)c->args.size(), TIKI_CMD_MAX_ARGS);
+		for (int a = 0; a < dst.num_args; ++a)
+			dst.args[a] = const_cast<char*>(c->args[(size_t)a].c_str());
+	}
+	return out->num_cmds > 0 ? qtrue : qfalse;
+}
+
+qboolean Gi_InitCommands(int mi, tiki_cmd_t* tiki_cmd)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (!m) return qfalse;
+	std::vector<const dfo_model::Command*> cmds;
+	m->CollectInitCommands(false, cmds);
+	return FillTikiCmds(cmds, tiki_cmd);
+}
+
+void Gi_CalculateBounds(int mi, float scale, vec3_t mins, vec3_t maxs)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (!m)
+	{
+		mins[0] = mins[1] = mins[2] = -16.0f;
+		maxs[0] = maxs[1] = maxs[2] = 16.0f;
+		return;
+	}
+	m->CalculateBounds(scale, mins, maxs);
+}
+
+void Gi_TIKI_CacheAnim(const char* path)
+{
+	if (gHost && path && *path)
+		gHost->models.CacheAnim(path);
+}
+
+const char* Gi_Anim_NameForNum(int mi, int animnum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->AnimNameForNum(animnum) : nullptr;
+}
+int Gi_Anim_NumForName(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name) ? m->AnimNumForName(name) : -1;
+}
+int Gi_Anim_Random(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name) ? m->AnimRandom(name) : -1;
+}
+int Gi_Anim_NumFrames(int mi, int animnum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->AnimNumFrames(animnum) : 0;
+}
+float Gi_Anim_Time(int mi, int animnum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->AnimTime(animnum) : 0.0f;
+}
+void Gi_Anim_Delta(int mi, int animnum, vec3_t delta)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (m) m->AnimDelta(animnum, delta);
+	else delta[0] = delta[1] = delta[2] = 0.0f;
+}
+void Gi_Anim_AbsoluteDelta(int mi, int animnum, vec3_t delta)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (m) m->AnimAbsoluteDelta(animnum, delta);
+	else delta[0] = delta[1] = delta[2] = 0.0f;
+}
+int Gi_Anim_Flags(int mi, int animnum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? (int)m->AnimFlags(animnum) : 0;
+}
+qboolean Gi_Anim_HasCommands(int mi, int animnum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && m->AnimHasCommands(animnum, false)) ? qtrue : qfalse;
+}
+
+qboolean Gi_Frame_Commands(int mi, int animnum, int framenum, tiki_cmd_t* tiki_cmd)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (!m) return qfalse;
+	std::vector<const dfo_model::Command*> cmds;
+	m->CollectFrameCommands(animnum, framenum, false, cmds);
+	return FillTikiCmds(cmds, tiki_cmd);
+}
+void Gi_Frame_Delta(int mi, int animnum, int framenum, vec3_t delta)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (m) m->FrameDelta(animnum, framenum, delta);
+	else delta[0] = delta[1] = delta[2] = 0.0f;
+}
+float Gi_Frame_Time(int mi, int animnum, int framenum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->FrameTime(animnum, framenum) : 0.05f;
+}
+void Gi_Frame_Bounds(int mi, int animnum, int framenum, float scale, vec3_t mins, vec3_t maxs)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (m) m->FrameBounds(animnum, framenum, scale, mins, maxs);
+	else { mins[0] = mins[1] = mins[2] = -16.0f; maxs[0] = maxs[1] = maxs[2] = 16.0f; }
+}
+
+int Gi_Surface_NameToNum(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name) ? m->SurfaceNameToNum(name) : -1;
+}
+const char* Gi_Surface_NumToName(int mi, int num)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->SurfaceNumToName(num) : nullptr;
+}
+int Gi_Surface_Flags(int mi, int num)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? (int)m->SurfaceFlags(num) : 0;
+}
+int Gi_Surface_NumSkins(int mi, int num)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->SurfaceNumSkins(num) : 0;
+}
+
+int Gi_Morph_NumForName(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name) ? m->MorphNumForName(name) : -1;
+}
+const char* Gi_Morph_NameForNum(int mi, int num)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->MorphNameForNum(num) : nullptr;
+}
+
+dtikimorphtarget_t* Gi_GetExpression(int mi, const char* expression_name, int* number_of_morph_targets)
+{
+	if (number_of_morph_targets) *number_of_morph_targets = 0;
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (!m || !expression_name) return nullptr;
+	const auto* ex = m->FindExpression(expression_name);
+	if (!ex || ex->targets.empty()) return nullptr;
+	const std::string key = std::to_string(mi) + "|" + ToLower(expression_name);
+	auto& vec = gHost->exprCache[key];
+	if (vec.empty())
+	{
+		vec.resize(ex->targets.size());
+		for (size_t i = 0; i < ex->targets.size(); ++i)
+		{
+			vec[i].morph_index = ex->targets[i].morphIndex;
+			vec[i].percent = ex->targets[i].weight;
+		}
+	}
+	if (number_of_morph_targets) *number_of_morph_targets = (int)vec.size();
+	return vec.data();
+}
+
+int Gi_Tag_NumForName(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name) ? m->TagNumForName(name) : -1;
+}
+const char* Gi_Tag_NameForNum(int mi, int num)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->TagNameForNum(num) : nullptr;
+}
+
+orientation_t ConvertTagOrn(const dfo_model::TagOrientation& o)
+{
+	orientation_t r{};
+	std::memcpy(r.origin, o.origin, sizeof(r.origin));
+	std::memcpy(r.axis, o.axis, sizeof(r.axis));
+	return r;
+}
+
+orientation_t Gi_Tag_OrientationEx(int mi, int anim, int frame, int num, float scale, int* bone_tag, vec4_t* bone_quat,
+								   int crossblend_anim, int crossblend_frame, float crossblend_lerp,
+								   qboolean uselegs, qboolean usetorso, int torso_anim, int torso_frame,
+								   int torso_crossblend_anim, int torso_crossblend_frame, float torso_crossblend_lerp)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	if (!m)
+		return ConvertTagOrn(dfo_model::TagOrientation{});
+	dfo_model::BoneOverride overs[NUM_BONE_CONTROLLERS];
+	int nOver = 0;
+	if (bone_tag && bone_quat)
+	{
+		for (int i = 0; i < NUM_BONE_CONTROLLERS; ++i)
+		{
+			if (bone_tag[i] >= 0)
+			{
+				overs[nOver].boneIndex = bone_tag[i];
+				std::memcpy(overs[nOver].quat, bone_quat[i], sizeof(overs[nOver].quat));
+				++nOver;
+			}
+		}
+	}
+	return ConvertTagOrn(m->EvaluateTagOrientation(anim, frame, num, scale, nOver ? overs : nullptr, nOver,
+												   crossblend_anim, crossblend_frame, crossblend_lerp,
+												   uselegs != qfalse, usetorso != qfalse, torso_anim, torso_frame,
+												   torso_crossblend_anim, torso_crossblend_frame,
+												   torso_crossblend_lerp));
+}
+
+orientation_t Gi_Tag_Orientation(int mi, int anim, int frame, int num, float scale, int* bone_tag, vec4_t* bone_quat)
+{
+	return Gi_Tag_OrientationEx(mi, anim, frame, num, scale, bone_tag, bone_quat, -1, 0, 0.0f, qtrue, qfalse, -1, 0,
+								-1, 0, 0.0f);
+}
+
+int Gi_Bone_GetParentNum(int mi, int bonenum)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return m ? m->BoneGetParentNum(bonenum) : -1;
+}
+
+qboolean Gi_Alias_Add(int mi, const char* alias, const char* name, const char* params)
+{
+	auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && alias && name && m->aliases.Add(alias, name, params ? params : "")) ? qtrue : qfalse;
+}
+const char* Gi_Alias_FindRandom(int mi, const char* alias)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && alias) ? m->aliases.FindRandom(alias) : nullptr;
+}
+const char* Gi_Alias_Find(int mi, const char* alias)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && alias) ? m->aliases.Find(alias) : nullptr;
+}
+void Gi_Alias_Dump(int /*mi*/) {}
+void Gi_Alias_Clear(int mi)
+{
+	if (auto* m = gHost ? gHost->models.GetModel(mi) : nullptr) m->aliases.Clear();
+}
+const char* Gi_Alias_FindDialog(int mi, const char* alias, int random, int entity_number)
+{
+	auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && alias) ? m->aliases.FindDialog(alias, random != 0, entity_number, gHost->levelTimeMs) : nullptr;
+}
+const char* Gi_Alias_FindSpecificAnim(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name) ? m->aliases.FindSpecificAnim(name) : nullptr;
+}
+qboolean Gi_Alias_CheckLoopAnim(int mi, const char* name)
+{
+	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
+	return (m && name && m->aliases.CheckLoopAnim(name)) ? qtrue : qfalse;
+}
+void* Gi_Alias_GetList(int mi)
+{
+	if (!gHost) return nullptr;
+	const auto* m = gHost->models.GetModel(mi);
+	if (!m || m->aliases.Entries().empty())
+		return nullptr;
+
+	// Populate transient Ritual AliasList_t mirror for ArchiveAliases() during save.
+	gHost->aliasMirrorList = AliasList_t{};
+	gHost->aliasMirrorNodes.clear();
+	gHost->aliasMirrorActors.clear();
+	std::snprintf(gHost->aliasMirrorList.name, sizeof(gHost->aliasMirrorList.name), "%s", m->name.c_str());
+
+	AliasListNode_t** tail = &gHost->aliasMirrorList.data_list;
+	for (const auto& e : m->aliases.Entries())
+	{
+		gHost->aliasMirrorNodes.emplace_back();
+		AliasListNode_t& n = gHost->aliasMirrorNodes.back();
+		std::memset(&n, 0, sizeof(n));
+		std::snprintf(n.alias_name, sizeof(n.alias_name), "%s", e.alias.c_str());
+		std::snprintf(n.real_name, sizeof(n.real_name), "%s", e.realName.c_str());
+		std::snprintf(n.anim_name, sizeof(n.anim_name), "%s", e.animName.c_str());
+		n.weight = e.weight;
+		n.loop_anim = e.loopAnim ? qtrue : qfalse;
+		n.global_flag = e.globalFlag ? 1 : 0;
+		n.stop_flag = e.stopFlag ? 1 : 0;
+		n.timeout = e.timeoutSec;
+		n.maximum_use = e.maxUse;
+		n.number_of_times_played = e.timesPlayed;
+		n.been_played_this_loop = e.playedThisLoop ? 1 : 0;
+		n.last_time_played = e.lastTimePlayedMs;
+
+		AliasActorNode_t** actorTail = &n.actor_list;
+		for (const auto& a : e.actors)
+		{
+			gHost->aliasMirrorActors.emplace_back();
+			AliasActorNode_t& an = gHost->aliasMirrorActors.back();
+			std::memset(&an, 0, sizeof(an));
+			an.actor_number = a.actorNumber;
+			an.number_of_times_played = a.timesPlayed;
+			an.been_played_this_loop = a.playedThisLoop ? 1 : 0;
+			an.last_time_played = a.lastTimePlayedMs;
+			*actorTail = &an;
+			actorTail = &an.next;
+		}
+		*tail = &n;
+		tail = &n.next;
+		++gHost->aliasMirrorList.num_in_list;
+	}
+	return &gHost->aliasMirrorList;
+}
+void Gi_Alias_UpdateDialog(int mi, const char* alias, int times, byte played, int lastMs)
+{
+	if (auto* m = gHost ? gHost->models.GetModel(mi) : nullptr; m && alias)
+		m->aliases.UpdateDialog(alias, times, played != 0, lastMs);
+}
+void Gi_Alias_AddActorDialog(int mi, const char* alias, int actorNum, int times, byte played, int lastMs)
+{
+	if (auto* m = gHost ? gHost->models.GetModel(mi) : nullptr; m && alias)
+		m->aliases.AddActorDialog(alias, actorNum, times, played != 0, lastMs);
+}
+
+const char* Gi_NameForNum(int mi) { return gHost ? gHost->models.NameForNum(mi) : nullptr; }
+
+qboolean Gi_GlobalAlias_Add(const char* alias, const char* name, const char* params)
+{
+	return (gHost && alias && name && gHost->models.GlobalAliases().Add(alias, name, params ? params : "")) ? qtrue
+																											: qfalse;
+}
+const char* Gi_GlobalAlias_FindRandom(const char* alias)
+{
+	return (gHost && alias) ? gHost->models.GlobalAliases().FindRandom(alias) : nullptr;
+}
+const char* Gi_GlobalAlias_Find(const char* alias)
+{
+	return (gHost && alias) ? gHost->models.GlobalAliases().Find(alias) : nullptr;
+}
+void Gi_GlobalAlias_Dump(void) {}
+void Gi_GlobalAlias_Clear(void)
+{
+	if (gHost) gHost->models.GlobalAliases().Clear();
+}
+
+qboolean Gi_isClientActive(const gentity_t* ent)
+{
+	return (gHost && gHost->clientConnected && ent && ent->s.number == 0) ? qtrue : qfalse;
+}
+
+void Gi_centerprintf(const gentity_t* /*ent*/, CenterPrintImportance /*imp*/, const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[1024];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(2, std::string("CENTERPRINT: ") + buf);
+}
+
+void Gi_locationprintf(const gentity_t* /*ent*/, int /*x*/, int /*y*/, const char* fmt, ...)
+{
+	if (!gHost || !fmt) return;
+	char buf[1024];
+	va_list ap;
+	va_start(ap, fmt);
+	std::vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+	gHost->Log(3, std::string("LOCPRINT: ") + buf);
+}
+
+void Gi_Sound(vec3_t* /*org*/, int /*entnum*/, int /*channel*/, const char* /*sound_name*/, float /*volume*/,
+			  float /*attenuation*/, float /*pitch_modifier*/, qboolean /*onlySendToSameEntity*/)
+{
+	if (gHost) ++gHost->soundCalls;
+}
+void Gi_StopSound(int /*entnum*/, int /*channel*/) {}
+float Gi_SoundLength(const char* /*path*/) { return 1.0f; }
+char* Gi_GetNextMorphTarget(const char* /*name*/, int* /*index*/, int* number_of_amplitudes, float* amplitude)
+{
+	if (number_of_amplitudes) *number_of_amplitudes = 0;
+	if (amplitude) *amplitude = 0.0f;
+	return nullptr;
+}
+
+void Gi_LocateGameData(gentity_t* gEnts, int numGEntities, int sizeofGEntity_t, playerState_t* clients,
+					   int sizeofGameClient)
+{
+	if (!gHost) return;
+	gHost->gEnts = gEnts;
+	gHost->numGEnts = numGEntities;
+	gHost->gEntSize = sizeofGEntity_t;
+	gHost->clients = clients;
+	gHost->clientSize = sizeofGameClient;
+	if ((int)gHost->linkedFlags.size() < numGEntities)
+	{
+		gHost->linkedFlags.resize((size_t)numGEntities, 0);
+		gHost->entArea1.resize((size_t)numGEntities, -1);
+		gHost->entArea2.resize((size_t)numGEntities, -1);
+	}
+}
+
+void Gi_SetFarPlane(int /*farplane*/, qboolean /*farplane_cull*/) {}
+void Gi_TikiReload(const char* /*modelstr*/) {}
+void Gi_TikiLoadFromTS(const char* /*path*/, const char* /*tikidata*/) {}
+void* Gi_ToolServerGetData(void) { return nullptr; }
+void Gi_SetSkyPortal(qboolean /*skyportal*/) {}
+void Gi_WidgetPrintf(const char* /*widgetName*/, const char* /*fmt*/, ...) {}
+void Gi_ProcessLoadingScreen(const char* /*loadingStatus*/) {}
+
+// --- Mission Objectives ---
+ObjectiveEntry* FindObj(const char* name, bool create = false)
+{
+	if (!gHost || !name || !*name) return nullptr;
+	const std::string q = ToLower(name);
+	for (auto& o : gHost->objectives)
+		if (ToLower(o.name) == q)
+			return &o;
+	if (!create) return nullptr;
+	gHost->objectives.push_back(ObjectiveEntry{ name, "", false, false, false });
+	return &gHost->objectives.back();
+}
+
+const char* Gi_MObjective_GetDescription(const char* name)
+{
+	auto* o = FindObj(name);
+	return o ? o->description.c_str() : "";
+}
+void Gi_MObjective_SetDescription(const char* name, const char* desc)
+{
+	if (auto* o = FindObj(name, true)) o->description = desc ? desc : "";
+}
+qboolean Gi_MObjective_GetShowObjective(const char* name) { auto* o = FindObj(name); return (o && o->show) ? qtrue : qfalse; }
+void Gi_MObjective_SetShowObjective(const char* name, qboolean show) { if (auto* o = FindObj(name, true)) o->show = show != qfalse; }
+qboolean Gi_MObjective_GetObjectiveComplete(const char* name) { auto* o = FindObj(name); return (o && o->complete) ? qtrue : qfalse; }
+void Gi_MObjective_SetObjectiveComplete(const char* name, qboolean c) { if (auto* o = FindObj(name, true)) o->complete = c != qfalse; }
+qboolean Gi_MObjective_GetObjectiveFailed(const char* name) { auto* o = FindObj(name); return (o && o->failed) ? qtrue : qfalse; }
+void Gi_MObjective_SetObjectiveFailed(const char* name, qboolean f) { if (auto* o = FindObj(name, true)) o->failed = f != qfalse; }
+const char* Gi_MObjective_GetNameFromIndex(unsigned int idx)
+{
+	return (gHost && idx < gHost->objectives.size()) ? gHost->objectives[idx].name.c_str() : "";
+}
+int Gi_MObjective_GetIndexFromName(const char* name)
+{
+	if (!gHost || !name) return -1;
+	const std::string q = ToLower(name);
+	for (size_t i = 0; i < gHost->objectives.size(); ++i)
+		if (ToLower(gHost->objectives[i].name) == q) return (int)i;
+	return -1;
+}
+void Gi_MObjective_NewObjective(const char* name) { FindObj(name, true); }
+void Gi_MObjective_ClearObjectiveList(void) { if (gHost) gHost->objectives.clear(); }
+void Gi_MObjective_ParseObjectiveFile(const char* /*levelname*/) {}
+void Gi_MObjective_Update(const char* /*objectivesName*/) {}
+int Gi_MObjective_GetNumObjectives(void) { return gHost ? (int)gHost->objectives.size() : 0; }
+int Gi_MObjective_GetNumActiveObjectives(void)
+{
+	if (!gHost) return 0;
+	int n = 0;
+	for (const auto& o : gHost->objectives) if (o.show && !o.complete && !o.failed) ++n;
+	return n;
+}
+int Gi_MObjective_GetNumCompleteObjectives(void)
+{
+	if (!gHost) return 0;
+	int n = 0;
+	for (const auto& o : gHost->objectives) if (o.complete) ++n;
+	return n;
+}
+int Gi_MObjective_GetNumFailedObjectives(void)
+{
+	if (!gHost) return 0;
+	int n = 0;
+	for (const auto& o : gHost->objectives) if (o.failed) ++n;
+	return n;
+}
+int Gi_MObjective_GetNumIncompleteObjectives(void)
+{
+	if (!gHost) return 0;
+	int n = 0;
+	for (const auto& o : gHost->objectives) if (!o.complete) ++n;
+	return n;
+}
+
+// --- Mission Info ---
+InfoEntry* FindInfo(const char* name, bool create = false)
+{
+	if (!gHost || !name || !*name) return nullptr;
+	const std::string q = ToLower(name);
+	for (auto& o : gHost->missionInfos)
+		if (ToLower(o.name) == q) return &o;
+	if (!create) return nullptr;
+	gHost->missionInfos.push_back(InfoEntry{ name, "", "", false });
+	return &gHost->missionInfos.back();
+}
+const char* Gi_MI_GetShader(const char* name) { auto* o = FindInfo(name); return o ? o->shader.c_str() : ""; }
+void Gi_MI_SetShader(const char* name, const char* s) { if (auto* o = FindInfo(name, true)) o->shader = s ? s : ""; }
+const char* Gi_MI_GetInformationData(const char* name) { auto* o = FindInfo(name); return o ? o->data.c_str() : ""; }
+void Gi_MI_SetInformationData(const char* name, const char* d) { if (auto* o = FindInfo(name, true)) o->data = d ? d : ""; }
+const char* Gi_MI_GetNameFromIndex(unsigned int idx)
+{
+	return (gHost && idx < gHost->missionInfos.size()) ? gHost->missionInfos[idx].name.c_str() : "";
+}
+int Gi_MI_GetIndexFromName(const char* name)
+{
+	if (!gHost || !name) return -1;
+	const std::string q = ToLower(name);
+	for (size_t i = 0; i < gHost->missionInfos.size(); ++i)
+		if (ToLower(gHost->missionInfos[i].name) == q) return (int)i;
+	return -1;
+}
+void Gi_MI_NewInformation(const char* name) { FindInfo(name, true); }
+void Gi_MI_ClearInformationList(void) { if (gHost) gHost->missionInfos.clear(); }
+void Gi_MI_SetShowInformation(const char* name, qboolean show) { if (auto* o = FindInfo(name, true)) o->show = show != qfalse; }
+qboolean Gi_MI_GetShowInformation(const char* name) { auto* o = FindInfo(name); return (o && o->show) ? qtrue : qfalse; }
+
+// --- StringResource / ViewModes / LevelDefs ---
+void Gi_SR_InitializeStringResource(void) {}
+void Gi_SR_UninitializeStringResource(void) {}
+void Gi_SR_LoadLevelStrings(const char* /*levelName*/) {}
+
+unsigned int Gi_GetViewModeMask(const char* viewModeName)
+{
+	if (!viewModeName) return 0u;
+	const std::string v = ToLower(viewModeName);
+	if (v == "structuralintegrity") return 1u << 1;
+	if (v == "tripwire") return 1u << 2;
+	if (v == "nightvision") return 1u << 3;
+	if (v == "forcefield") return 1u << 4;
+	if (v == "alien") return 1u << 5;
+	if (v == "energy") return 1u << 6;
+	return 1u << 0;
+}
+unsigned int Gi_GetViewModeClassMask(const char* className) { return Gi_GetViewModeMask(className); }
+qboolean Gi_GetViewModeSendInMode(unsigned int /*mask*/) { return qtrue; }
+qboolean Gi_GetViewModeSendNotInMode(unsigned int /*mask*/) { return qfalse; }
+qboolean Gi_GetViewModeScreenBlend(unsigned int /*mask*/, vec3_t color, float* alpha, qboolean* additive)
+{
+	if (color) { color[0] = color[1] = color[2] = 0.0f; }
+	if (alpha) *alpha = 0.0f;
+	if (additive) *additive = qfalse;
+	return qfalse;
+}
+
+void Gi_GetLevelDefs(const char* name, const char** envName, const char** lvlName, const char** subName)
+{
+	const char* n = (name && *name) ? name : (gHost ? gHost->mapName.c_str() : "");
+	if (envName) *envName = n;
+	if (lvlName) *lvlName = n;
+	if (subName) *subName = "";
+}
+qboolean Gi_areSublevels(const char* /*oldMap*/, const char* /*newMap*/) { return qfalse; }
+const char* Gi_SurfaceTypeToName(unsigned int /*surfaceType*/) { return "default"; }
+
+// --- Unused SP BotLib / Misc pointers populated defensively ---
+char* Gi_BSPEntityData(void)
+{
+	return gHost ? const_cast<char*>(gHost->world.EntityString().c_str()) : const_cast<char*>("");
+}
+void Gi_BSPModelMinsMaxsOrigin(int modelnum, vec3_t /*angles*/, vec3_t mins, vec3_t maxs, vec3_t origin)
+{
+	if (origin) origin[0] = origin[1] = origin[2] = 0.0f;
+	if (gHost) gHost->world.SubModelBounds(modelnum, mins, maxs);
+}
+int Gi_PointContentsSimple(vec3_t point) { return Gi_pointcontents(point, ENTITYNUM_NONE); }
+int Gi_AvailableMemory(void) { return 64 << 20; }
+void* Gi_HunkAlloc(int size) { return Gi_Malloc(size); }
+void Gi_DropClient(int /*clientNum*/, const char* /*reason*/) {}
+void Gi_SV_GetServerinfo(char* buf, int bufsize)
+{
+	if (buf && bufsize > 0) std::snprintf(buf, (size_t)bufsize, "\\mapname\\%s", gHost ? gHost->mapName.c_str() : "");
+}
+
+int Gi_Nav_FindPath(const vec3_t start, const vec3_t end, vec3_t* outPoints, int maxPoints)
+{
+	if (!gHost || !start || !end || !outPoints || maxPoints <= 0)
+		return 0;
+	std::vector<std::array<float, 3>> pts;
+	if (!QueryActiveNavPath(start, end, pts) || pts.empty())
+		return 0;
+	const int count = (int)std::min<size_t>(pts.size(), (size_t)maxPoints);
+	for (int i = 0; i < count; ++i)
+	{
+		outPoints[i][0] = pts[i][0];
+		outPoints[i][1] = pts[i][1];
+		outPoints[i][2] = pts[i][2];
+	}
+	return count;
+}
+
+void PopulateGameImport(HostState& h, game_import_t& gi)
+{
+	std::memset(&gi, 0, sizeof(gi));
+	gi.Printf = Gi_Printf;
+	gi.DPrintf = Gi_DPrintf;
+	gi.WPrintf = Gi_WPrintf;
+	gi.WDPrintf = Gi_WDPrintf;
+	gi.DebugPrintf = Gi_DebugPrintf;
+	gi.LocalizeFilePath = Gi_LocalizeFilePath;
+	gi.Error = Gi_Error;
+	gi.Milliseconds = Gi_Milliseconds;
+	gi.Malloc = Gi_Malloc;
+	gi.Free = Gi_Free;
+
+	gi.cvar = Gi_cvar;
+	gi.cvar_get = Gi_cvar_get;
+	gi.cvar_set = Gi_cvar_set;
+	gi.Cvar_VariableStringBuffer = Gi_Cvar_VariableStringBuffer;
+	gi.Cvar_Register = Gi_Cvar_Register;
+	gi.Cvar_VariableValue = Gi_Cvar_VariableValue;
+	gi.Cvar_Update = Gi_Cvar_Update;
+	gi.Cvar_VariableIntegerValue = Gi_Cvar_VariableIntegerValue;
+
+	gi.argc = Gi_argc;
+	gi.argv = Gi_argv;
+	gi.args = Gi_args;
+	gi.AddCommand = Gi_AddCommand;
+
+	gi.FS_ReadFile = Gi_FS_ReadFile;
+	gi.FS_Exists = Gi_FS_Exists;
+	gi.FS_FreeFile = Gi_FS_FreeFile;
+	gi.FS_WriteFile = Gi_FS_WriteFile;
+	gi.FS_FOpenFileWrite = Gi_FS_FOpenFileWrite;
+	gi.FS_FOpenFileAppend = Gi_FS_FOpenFileAppend;
+	gi.FS_ListFiles = Gi_FS_ListFiles;
+	gi.FS_PrepFileWrite = Gi_FS_PrepFileWrite;
+	gi.FS_Write = Gi_FS_Write;
+	gi.FS_Read = Gi_FS_Read;
+	gi.FS_FCloseFile = Gi_FS_FCloseFile;
+	gi.FS_FTell = Gi_FS_FTell;
+	gi.FS_FSeek = Gi_FS_FSeek;
+	gi.FS_Flush = Gi_FS_Flush;
+	gi.FS_DeleteFile = Gi_FS_DeleteFile;
+	gi.FS_GetFileList = Gi_FS_GetFileList;
+	gi.GetArchiveFileName = Gi_GetArchiveFileName;
+	gi.SendConsoleCommand = Gi_SendConsoleCommand;
+	gi.DebugGraph = Gi_DebugGraph;
+
+	gi.SendServerCommand = Gi_SendServerCommand;
+	gi.GetNumFreeReliableServerCommands = Gi_GetNumFreeReliableServerCommands;
+	gi.setConfigstring = Gi_setConfigstring;
+	gi.getConfigstring = Gi_getConfigstring;
+	gi.setUserinfo = Gi_setUserinfo;
+	gi.getUserinfo = Gi_getUserinfo;
+
+	gi.SetBrushModel = Gi_SetBrushModel;
+	gi.trace = Gi_trace;
+	gi.fulltrace = Gi_fulltrace;
+	gi.pointcontents = Gi_pointcontents;
+	gi.pointbrushnum = Gi_pointbrushnum;
+	gi.inPVS = Gi_inPVS;
+	gi.inPVSIgnorePortals = Gi_inPVSIgnorePortals;
+	gi.AdjustAreaPortalState = Gi_AdjustAreaPortalState;
+	gi.AreasConnected = Gi_AreasConnected;
+
+	gi.GetLightingGroup = Gi_GetLightingGroup;
+	gi.SetDynamicLight = Gi_SetDynamicLight;
+	gi.SetDynamicLightDefault = Gi_SetDynamicLightDefault;
+	gi.SetWindDirection = Gi_SetWindDirection;
+	gi.SetWindIntensity = Gi_SetWindIntensity;
+	gi.SetWeatherInfo = Gi_SetWeatherInfo;
+	gi.SetTimeScale = Gi_SetTimeScale;
+
+	gi.linkentity = Gi_linkentity;
+	gi.unlinkentity = Gi_unlinkentity;
+	gi.AreaEntities = Gi_AreaEntities;
+	gi.ClipToEntity = Gi_ClipToEntity;
+
+	gi.objectivenameindex = Gi_objectivenameindex;
+	gi.archetypeindex = Gi_archetypeindex;
+	gi.imageindex = Gi_imageindex;
+	gi.failedcondition = Gi_failedcondition;
+	gi.itemindex = Gi_itemindex;
+	gi.soundindex = Gi_soundindex;
+	gi.modelindex = Gi_modelindex;
+	gi.SetLightStyle = Gi_SetLightStyle;
+	gi.GameDir = Gi_GameDir;
+
+	gi.IsModel = Gi_IsModel;
+	gi.setmodel = Gi_setmodel;
+	gi.setviewmodel = Gi_setviewmodel;
+	gi.NumAnims = Gi_NumAnims;
+	gi.NumSkins = Gi_NumSkins;
+	gi.NumSurfaces = Gi_NumSurfaces;
+	gi.NumTags = Gi_NumTags;
+	gi.NumMorphs = Gi_NumMorphs;
+	gi.InitCommands = Gi_InitCommands;
+	gi.CalculateBounds = Gi_CalculateBounds;
+	gi.TIKI_CacheAnim = Gi_TIKI_CacheAnim;
+
+	gi.Anim_NameForNum = Gi_Anim_NameForNum;
+	gi.Anim_NumForName = Gi_Anim_NumForName;
+	gi.Anim_Random = Gi_Anim_Random;
+	gi.Anim_NumFrames = Gi_Anim_NumFrames;
+	gi.Anim_Time = Gi_Anim_Time;
+	gi.Anim_Delta = Gi_Anim_Delta;
+	gi.Anim_AbsoluteDelta = Gi_Anim_AbsoluteDelta;
+	gi.Anim_Flags = Gi_Anim_Flags;
+	gi.Anim_HasCommands = Gi_Anim_HasCommands;
+
+	gi.Frame_Commands = Gi_Frame_Commands;
+	gi.Frame_Delta = Gi_Frame_Delta;
+	gi.Frame_Time = Gi_Frame_Time;
+	gi.Frame_Bounds = Gi_Frame_Bounds;
+
+	gi.Surface_NameToNum = Gi_Surface_NameToNum;
+	gi.Surface_NumToName = Gi_Surface_NumToName;
+	gi.Surface_Flags = Gi_Surface_Flags;
+	gi.Surface_NumSkins = Gi_Surface_NumSkins;
+
+	gi.Morph_NumForName = Gi_Morph_NumForName;
+	gi.Morph_NameForNum = Gi_Morph_NameForNum;
+	gi.GetExpression = Gi_GetExpression;
+
+	gi.Tag_NumForName = Gi_Tag_NumForName;
+	gi.Tag_NameForNum = Gi_Tag_NameForNum;
+	gi.Tag_Orientation = Gi_Tag_Orientation;
+	gi.Tag_OrientationEx = Gi_Tag_OrientationEx;
+	gi.Bone_GetParentNum = Gi_Bone_GetParentNum;
+
+	gi.Alias_Add = Gi_Alias_Add;
+	gi.Alias_FindRandom = Gi_Alias_FindRandom;
+	gi.Alias_Find = Gi_Alias_Find;
+	gi.Alias_Dump = Gi_Alias_Dump;
+	gi.Alias_Clear = Gi_Alias_Clear;
+	gi.Alias_FindDialog = Gi_Alias_FindDialog;
+	gi.Alias_FindSpecificAnim = Gi_Alias_FindSpecificAnim;
+	gi.Alias_CheckLoopAnim = Gi_Alias_CheckLoopAnim;
+	gi.Alias_GetList = Gi_Alias_GetList;
+	gi.Alias_UpdateDialog = Gi_Alias_UpdateDialog;
+	gi.Alias_AddActorDialog = Gi_Alias_AddActorDialog;
+	gi.NameForNum = Gi_NameForNum;
+
+	gi.GlobalAlias_Add = Gi_GlobalAlias_Add;
+	gi.GlobalAlias_FindRandom = Gi_GlobalAlias_FindRandom;
+	gi.GlobalAlias_Find = Gi_GlobalAlias_Find;
+	gi.GlobalAlias_Dump = Gi_GlobalAlias_Dump;
+	gi.GlobalAlias_Clear = Gi_GlobalAlias_Clear;
+
+	gi.isClientActive = Gi_isClientActive;
+	gi.centerprintf = Gi_centerprintf;
+	gi.locationprintf = Gi_locationprintf;
+	gi.Sound = Gi_Sound;
+	gi.StopSound = Gi_StopSound;
+	gi.SoundLength = Gi_SoundLength;
+	gi.GetNextMorphTarget = Gi_GetNextMorphTarget;
+	gi.CalcCRC = CalcCrc16;
+
+	gi.DebugLines = &h.debugLinesPtr;
+	gi.numDebugLines = &h.numDebugLinesVal;
+	gi.LocateGameData = Gi_LocateGameData;
+	gi.SetFarPlane = Gi_SetFarPlane;
+	gi.TikiReload = Gi_TikiReload;
+	gi.TikiLoadFromTS = Gi_TikiLoadFromTS;
+	gi.ToolServerGetData = Gi_ToolServerGetData;
+	gi.SetSkyPortal = Gi_SetSkyPortal;
+	gi.WidgetPrintf = Gi_WidgetPrintf;
+	gi.ProcessLoadingScreen = Gi_ProcessLoadingScreen;
+
+	gi.MObjective_GetDescription = Gi_MObjective_GetDescription;
+	gi.MObjective_SetDescription = Gi_MObjective_SetDescription;
+	gi.MObjective_GetShowObjective = Gi_MObjective_GetShowObjective;
+	gi.MObjective_SetShowObjective = Gi_MObjective_SetShowObjective;
+	gi.MObjective_GetObjectiveComplete = Gi_MObjective_GetObjectiveComplete;
+	gi.MObjective_SetObjectiveComplete = Gi_MObjective_SetObjectiveComplete;
+	gi.MObjective_GetObjectiveFailed = Gi_MObjective_GetObjectiveFailed;
+	gi.MObjective_SetObjectiveFailed = Gi_MObjective_SetObjectiveFailed;
+	gi.MObjective_GetNameFromIndex = Gi_MObjective_GetNameFromIndex;
+	gi.MObjective_GetIndexFromName = Gi_MObjective_GetIndexFromName;
+	gi.MObjective_NewObjective = Gi_MObjective_NewObjective;
+	gi.MObjective_ClearObjectiveList = Gi_MObjective_ClearObjectiveList;
+	gi.MObjective_ParseObjectiveFile = Gi_MObjective_ParseObjectiveFile;
+	gi.MObjective_Update = Gi_MObjective_Update;
+	gi.MObjective_GetNumObjectives = Gi_MObjective_GetNumObjectives;
+	gi.MObjective_GetNumActiveObjectives = Gi_MObjective_GetNumActiveObjectives;
+	gi.MObjective_GetNumCompleteObjectives = Gi_MObjective_GetNumCompleteObjectives;
+	gi.MObjective_GetNumFailedObjectives = Gi_MObjective_GetNumFailedObjectives;
+	gi.MObjective_GetNumIncompleteObjectives = Gi_MObjective_GetNumIncompleteObjectives;
+
+	gi.MI_GetShader = Gi_MI_GetShader;
+	gi.MI_SetShader = Gi_MI_SetShader;
+	gi.MI_GetInformationData = Gi_MI_GetInformationData;
+	gi.MI_SetInformationData = Gi_MI_SetInformationData;
+	gi.MI_GetNameFromIndex = Gi_MI_GetNameFromIndex;
+	gi.MI_GetIndexFromName = Gi_MI_GetIndexFromName;
+	gi.MI_NewInformation = Gi_MI_NewInformation;
+	gi.MI_ClearInformationList = Gi_MI_ClearInformationList;
+	gi.MI_SetShowInformation = Gi_MI_SetShowInformation;
+	gi.MI_GetShowInformation = Gi_MI_GetShowInformation;
+
+	gi.SR_InitializeStringResource = Gi_SR_InitializeStringResource;
+	gi.SR_UninitializeStringResource = Gi_SR_UninitializeStringResource;
+	gi.SR_LoadLevelStrings = Gi_SR_LoadLevelStrings;
+
+	gi.GetViewModeMask = Gi_GetViewModeMask;
+	gi.GetViewModeClassMask = Gi_GetViewModeClassMask;
+	gi.GetViewModeSendInMode = Gi_GetViewModeSendInMode;
+	gi.GetViewModeSendNotInMode = Gi_GetViewModeSendNotInMode;
+	gi.GetViewModeScreenBlend = Gi_GetViewModeScreenBlend;
+
+	gi.GetLevelDefs = Gi_GetLevelDefs;
+	gi.areSublevels = Gi_areSublevels;
+	gi.SurfaceTypeToName = Gi_SurfaceTypeToName;
+
+	gi.PointContents = Gi_PointContentsSimple;
+	gi.BSPEntityData = Gi_BSPEntityData;
+	gi.BSPModelMinsMaxsOrigin = Gi_BSPModelMinsMaxsOrigin;
+	gi.AvailableMemory = Gi_AvailableMemory;
+	gi.HunkAlloc = Gi_HunkAlloc;
+	gi.FS_FOpenFile = Gi_FS_FOpenFile;
+	gi.FS_Seek = Gi_FS_FSeek;
+	gi.DropClient = Gi_DropClient;
+	gi.SV_GetServerinfo = Gi_SV_GetServerinfo;
+	gi.Nav_FindPath = Gi_Nav_FindPath;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Ef2Server public implementation
+
+struct Ef2Server::Impl : public HostState {};
+
+Ef2Server::Ef2Server() : impl_(new Impl()) {}
+Ef2Server::~Ef2Server()
+{
+	Shutdown();
+	delete impl_;
+}
+
+bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std::string& err)
+{
+	Shutdown();
+	impl_->dataDir = dataDir;
+	impl_->saveDir = saveDir.empty() ? (fs::path(dataDir) / "saves").string() : saveDir;
+	impl_->lastError.clear();
+	impl_->RebuildVfsIndex();
+
+	impl_->models.SetReader([this](const std::string& relPath, std::vector<uint8_t>& out, std::string& rerr) {
+		return impl_->ReadFileBytes(relPath, out, rerr);
+	});
+
+	gHost = impl_;
+	PopulateGameImport(*impl_, impl_->gi);
+
+	// Standard SP EF2 cvars expected before G_InitGame.
+	impl_->GetOrCreateCvar("maxclients", "1", 0);
+	impl_->GetOrCreateCvar("maxentities", "1024", 0);
+	impl_->GetOrCreateCvar("sv_fps", "20", 0);
+	impl_->GetOrCreateCvar("g_gametype", "0", 0);
+	impl_->GetOrCreateCvar("skill", "1", 0);
+	impl_->GetOrCreateCvar("developer", "0", 0);
+	impl_->GetOrCreateCvar("cheats", "0", 0);
+	impl_->GetOrCreateCvar("bot_enable", "0", 0);
+	impl_->GetOrCreateCvar("precache", "1", 0);
+
+	// Load retail EF2 defaults (e.g. g_statefile "global/munro", sv_maxspeed 300)
+	// from migrated global/game.cfg before G_InitGame registers fallback defaults.
+	{
+		std::vector<uint8_t> cfgBytes;
+		std::string cfgErr;
+		if (impl_->ReadFileBytes("global/game.cfg", cfgBytes, cfgErr))
+		{
+			std::string txt(reinterpret_cast<const char*>(cfgBytes.data()), cfgBytes.size());
+			size_t pos = 0;
+			while (pos < txt.size())
+			{
+				size_t nl = txt.find('\n', pos);
+				if (nl == std::string::npos) nl = txt.size();
+				std::string line = txt.substr(pos, nl - pos);
+				pos = (nl < txt.size()) ? nl + 1 : nl;
+				const size_t cmt = line.find("//");
+				if (cmt != std::string::npos) line.resize(cmt);
+				std::vector<std::string> tok;
+				size_t i = 0;
+				while (i < line.size())
+				{
+					while (i < line.size() && std::isspace((unsigned char)line[i])) ++i;
+					if (i >= line.size()) break;
+					if (line[i] == '"')
+					{
+						++i;
+						const size_t s = i;
+						while (i < line.size() && line[i] != '"') ++i;
+						tok.push_back(line.substr(s, i - s));
+						if (i < line.size()) ++i;
+					}
+					else
+					{
+						const size_t s = i;
+						while (i < line.size() && !std::isspace((unsigned char)line[i])) ++i;
+						tok.push_back(line.substr(s, i - s));
+					}
+				}
+				if (tok.size() >= 3)
+				{
+					const std::string cmd = ToLower(tok[0]);
+					if (cmd == "set" || cmd == "seta" || cmd == "setd" || cmd == "sets" || cmd == "setu")
+						impl_->SetCvar(tok[1].c_str(), tok[2].c_str());
+				}
+			}
+		}
+		impl_->GetOrCreateCvar("g_statefile", "global/munro", 0);
+		impl_->GetOrCreateCvar("g_playermodel", "char/munro", 0);
+	}
+
+	impl_->ge = GetGameAPI(&impl_->gi);
+	if (!impl_->ge || impl_->ge->apiversion != GAME_API_VERSION)
+	{
+		err = "GetGameAPI failed or version mismatch";
+		gHost = nullptr;
+		return false;
+	}
+
+	impl_->ge->error_message = nullptr;
+	impl_->ge->Init(0, 1337);
+	if (impl_->ge->error_message)
+	{
+		err = std::string("G_InitGame error: ") + impl_->ge->error_message;
+		impl_->lastError = err;
+		return false;
+	}
+
+	impl_->initialized = true;
+	return true;
+}
+
+bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
+{
+	if (!impl_->initialized || !impl_->ge)
+	{
+		err = "Ef2Server not initialized";
+		return false;
+	}
+
+	std::vector<uint8_t> dfwBytes;
+	if (!impl_->ReadFileBytes("level/" + mapName + ".dfw", dfwBytes, err))
+		return false;
+
+	std::vector<uint8_t> dfnavBytes;
+	std::string navErr;
+	const bool hasNavFile = impl_->ReadFileBytes("level/" + mapName + ".dfnav", dfnavBytes, navErr);
+
+	if (!impl_->world.Load(dfwBytes, hasNavFile ? &dfnavBytes : nullptr, err))
+		return false;
+
+	impl_->mapName = mapName;
+	impl_->levelTimeMs = 100;
+	impl_->frameCount = 0;
+	impl_->clientConnected = false;
+	impl_->models.Clear();
+	impl_->exprCache.clear();
+	impl_->objectives.clear();
+	impl_->missionInfos.clear();
+	for (auto& m : impl_->csIndexMaps) m.clear();
+	for (auto& s : impl_->configstrings) s.clear();
+	impl_->SetCvar("mapname", mapName.c_str());
+
+	gHost = impl_;
+	impl_->ge->error_message = nullptr;
+	impl_->ge->SpawnEntities(mapName.c_str(), impl_->world.EntityString().c_str(), impl_->levelTimeMs);
+	if (impl_->ge->error_message)
+	{
+		err = std::string("G_SpawnEntities error: ") + impl_->ge->error_message;
+		impl_->lastError = err;
+		return false;
+	}
+
+	impl_->clientUserinfo = "\\name\\Munro\\model\\char/hazardteam_munro-voyager.tik";
+	const char* deny = impl_->ge->ClientConnect(0, qtrue, qfalse, qfalse);
+	if (deny)
+	{
+		err = std::string("ClientConnect denied: ") + deny;
+		impl_->lastError = err;
+		return false;
+	}
+
+	usercmd_t cmd{};
+	cmd.serverTime = impl_->levelTimeMs;
+	cmd.msec = 50;
+	gentity_t* playerEnt = impl_->EntByNum(0);
+	if (playerEnt)
+	{
+		impl_->clientConnected = true;
+		impl_->ge->ClientBegin(playerEnt, &cmd);
+	}
+	if (impl_->ge->error_message)
+	{
+		err = std::string("ClientBegin error: ") + impl_->ge->error_message;
+		impl_->lastError = err;
+		return false;
+	}
+
+	impl_->mapLoaded = true;
+	return true;
+}
+
+bool Ef2Server::RunFrame(int frameTimeMs,
+						 signed char forwardMove,
+						 signed char rightMove,
+						 int buttons,
+						 float viewPitchDeg,
+						 float viewYawDeg)
+{
+	if (!impl_->mapLoaded || !impl_->ge)
+		return false;
+
+	gHost = impl_;
+	impl_->levelTimeMs += frameTimeMs;
+	impl_->ge->error_message = nullptr;
+
+	if (impl_->ge->PrepFrame)
+		impl_->ge->PrepFrame();
+
+	if (impl_->clientConnected)
+	{
+		if (gentity_t* playerEnt = impl_->EntByNum(0))
+		{
+			usercmd_t cmd{};
+			cmd.serverTime = impl_->levelTimeMs;
+			cmd.msec = (byte)std::clamp(frameTimeMs, 1, 200);
+			cmd.forwardmove = forwardMove;
+			cmd.rightmove = rightMove;
+			cmd.buttons = (short)buttons;
+			cmd.angles[0] = (short)(viewPitchDeg * (65536.0f / 360.0f));
+			cmd.angles[1] = (short)(viewYawDeg * (65536.0f / 360.0f));
+			impl_->ge->ClientThink(playerEnt, &cmd);
+		}
+	}
+
+	impl_->ge->RunFrame(impl_->levelTimeMs, frameTimeMs);
+	++impl_->frameCount;
+
+	if (impl_->ge->error_message)
+	{
+		impl_->lastError = impl_->ge->error_message;
+		return false;
+	}
+	return true;
+}
+
+bool Ef2Server::ConsoleCommand(const std::string& cmdLine)
+{
+	if (!impl_->initialized || !impl_->ge)
+		return false;
+	gHost = impl_;
+	impl_->cmdArgs.clear();
+	impl_->cmdArgsJoined.clear();
+	size_t i = 0;
+	while (i < cmdLine.size())
+	{
+		while (i < cmdLine.size() && std::isspace((unsigned char)cmdLine[i])) ++i;
+		if (i >= cmdLine.size()) break;
+		const size_t s = i;
+		while (i < cmdLine.size() && !std::isspace((unsigned char)cmdLine[i])) ++i;
+		impl_->cmdArgs.push_back(cmdLine.substr(s, i - s));
+	}
+	for (size_t k = 1; k < impl_->cmdArgs.size(); ++k)
+	{
+		if (k > 1) impl_->cmdArgsJoined += ' ';
+		impl_->cmdArgsJoined += impl_->cmdArgs[k];
+	}
+	return impl_->ge->ConsoleCommand() != qfalse;
+}
+
+bool Ef2Server::WriteLevelSave(const std::string& saveName, std::string& err)
+{
+	if (!impl_->mapLoaded || !impl_->ge)
+	{
+		err = "no map loaded";
+		return false;
+	}
+	gHost = impl_;
+	impl_->ge->error_message = nullptr;
+	impl_->ge->WriteLevel(saveName.c_str(), qfalse);
+	if (impl_->ge->error_message)
+	{
+		err = impl_->ge->error_message;
+		return false;
+	}
+	return true;
+}
+
+bool Ef2Server::ReadLevelSave(const std::string& saveName, std::string& err)
+{
+	if (!impl_->mapLoaded || !impl_->ge)
+	{
+		err = "no map loaded";
+		return false;
+	}
+	gHost = impl_;
+	impl_->ge->error_message = nullptr;
+	const qboolean ok = impl_->ge->ReadLevel(saveName.c_str());
+	if (!ok || impl_->ge->error_message)
+	{
+		err = impl_->ge->error_message ? impl_->ge->error_message : "ReadLevel returned false";
+		return false;
+	}
+	return true;
+}
+
+void Ef2Server::Shutdown()
+{
+	if (!impl_) return;
+	if (impl_->initialized && impl_->ge)
+	{
+		gHost = impl_;
+		impl_->ge->Shutdown();
+	}
+	for (int i = 1; i < kMaxOpenFiles; ++i)
+		if (impl_->openFiles[i].fp)
+		{
+			std::fclose(impl_->openFiles[i].fp);
+			impl_->openFiles[i].fp = nullptr;
+		}
+	if (impl_->debugLinesPtr)
+	{
+		std::free(impl_->debugLinesPtr);
+		impl_->debugLinesPtr = nullptr;
+	}
+	impl_->ge = nullptr;
+	impl_->initialized = false;
+	impl_->mapLoaded = false;
+	impl_->clientConnected = false;
+	impl_->world.Clear();
+	impl_->models.Clear();
+	impl_->strPool.Clear();
+	if (gHost == impl_)
+		gHost = nullptr;
+}
+
+bool Ef2Server::IsInitialized() const { return impl_->initialized; }
+bool Ef2Server::IsMapLoaded() const { return impl_->mapLoaded; }
+
+ServerStats Ef2Server::GetStats() const
+{
+	ServerStats st;
+	st.levelTimeMs = impl_->levelTimeMs;
+	st.frameCount = impl_->frameCount;
+	st.numEntities = impl_->numGEnts;
+	st.registeredModels = impl_->models.ModelCount();
+	st.traceCount = impl_->traceCount;
+	st.navQueries = impl_->navQueries;
+	st.navHits = impl_->navHits;
+	st.soundCalls = impl_->soundCalls;
+	st.mapName = impl_->mapName;
+	st.lastError = impl_->lastError;
+	for (int i = 0; i < impl_->numGEnts; ++i)
+	{
+		if (const gentity_t* e = impl_->EntByNum(i); e && e->inuse)
+			++st.activeEntities;
+		if (i < (int)impl_->linkedFlags.size() && impl_->linkedFlags[(size_t)i])
+			++st.linkedEntities;
+	}
+	return st;
+}
+
+void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
+{
+	out.clear();
+	for (int i = 0; i < impl_->numGEnts; ++i)
+	{
+		const gentity_t* e = impl_->EntByNum(i);
+		if (!e || !e->inuse) continue;
+		EntitySnapshot snap;
+		snap.number = e->s.number;
+		snap.eType = e->s.eType;
+		snap.modelIndex = e->s.modelindex;
+		for (int a = 0; a < 3; ++a)
+		{
+			snap.origin[a] = e->currentOrigin[a];
+			snap.angles[a] = e->currentAngles[a];
+		}
+		snap.scale = e->s.scale;
+		snap.anim = e->s.anim;
+		snap.frame = e->s.frame;
+		snap.solid = (int)e->solid;
+		snap.bmodel = e->bmodel != qfalse;
+		out.push_back(snap);
+	}
+}
+
+const std::vector<std::string>& Ef2Server::LogLines() const { return impl_->logLines; }
+const WorldCollision& Ef2Server::World() const { return impl_->world; }
+const dfo_model::ModelRegistry& Ef2Server::Models() const { return impl_->models; }
+
+void Ef2Server::SetLogCallback(std::function<void(int, const std::string&)> cb)
+{
+	impl_->logCb = std::move(cb);
+}
+
+bool QueryActiveNavPath(const float startZUp[3],
+						const float endZUp[3],
+						std::vector<std::array<float, 3>>& outWaypoints)
+{
+	if (!gHost || !gHost->world.HasNavMesh())
+		return false;
+	++gHost->navQueries;
+	const bool ok = gHost->world.FindNavPath(startZUp, endZUp, outWaypoints);
+	if (ok)
+		++gHost->navHits;
+	return ok;
+}
+
+bool QueryActiveNavNearest(const float posZUp[3], float outZUp[3])
+{
+	if (!gHost || !gHost->world.HasNavMesh())
+		return false;
+	return gHost->world.NearestNavPoint(posZUp, outZUp);
+}
+
+} // namespace ef2_sv

@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["cgame", "клиент"]
 phase: "m04-cgame-ui-slice"
-dependencies: ["FGAME-03"]
 ---
 
 ## Задача

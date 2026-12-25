@@ -1,0 +1,117 @@
+/*
+===========================================================================
+Copyright (C) 2026 Elite Force Engine contributors
+
+DF3 Engine / Elite Force Engine is free software; you can redistribute it
+and/or modify it under the terms of the GNU General Public License version 2
+as published by the Free Software Foundation -- version 2 only, not "or any
+later version".
+===========================================================================
+*/
+
+#ifndef DF3_SERVER_EF2_SERVER_H
+#define DF3_SERVER_EF2_SERVER_H
+
+// Native single-player server host for Star Trek: Elite Force II fgame
+// (FGAME-02 / FGAME-03). Connects ef2_fgame directly to .dfw collision,
+// .dfnav Recast/Detour navigation, and dfo_model::ModelRegistry.
+
+#include "src/asset/dfo_model_def.h"
+#include "src/server/ef2_world_col.h"
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace ef2_sv
+{
+
+struct ServerStats
+{
+	int levelTimeMs = 0;
+	int frameCount = 0;
+	int numEntities = 0;
+	int activeEntities = 0;
+	int linkedEntities = 0;
+	int registeredModels = 0;
+	int traceCount = 0;
+	int navQueries = 0;
+	int navHits = 0;
+	int soundCalls = 0;
+	std::string mapName;
+	std::string lastError;
+};
+
+struct EntitySnapshot
+{
+	int number = 0;
+	int eType = 0;
+	int modelIndex = 0;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float angles[3] = { 0.0f, 0.0f, 0.0f };
+	float scale = 1.0f;
+	int anim = 0;
+	int frame = 0;
+	int solid = 0;
+	bool bmodel = false;
+};
+
+class Ef2Server
+{
+public:
+	Ef2Server();
+	~Ef2Server();
+
+	Ef2Server(const Ef2Server&) = delete;
+	Ef2Server& operator=(const Ef2Server&) = delete;
+
+	// Initialize fgame and VFS rooted at `dataDir` (e.g. /home/ivan/eliteforce/data/ef2).
+	bool Init(const std::string& dataDir, const std::string& saveDir, std::string& err);
+
+	// Load level/<mapName>.dfw (+ optional .dfnav), spawn entities, connect & begin SP client.
+	bool LoadMap(const std::string& mapName, std::string& err);
+
+	// Advance simulation by one tick (default 50ms = 20 Hz, EF2 standard sv_fps).
+	bool RunFrame(int frameTimeMs = 50,
+				  signed char forwardMove = 0,
+				  signed char rightMove = 0,
+				  int buttons = 0,
+				  float viewPitchDeg = 0.0f,
+				  float viewYawDeg = 0.0f);
+
+	// Issue a server console command to fgame (e.g. "status", "god", "give all").
+	bool ConsoleCommand(const std::string& cmdLine);
+
+	// Save / restore level archive via ef2_fgame's Archiver.
+	bool WriteLevelSave(const std::string& saveName, std::string& err);
+	bool ReadLevelSave(const std::string& saveName, std::string& err);
+
+	// Shutdown fgame cleanly.
+	void Shutdown();
+
+	bool IsInitialized() const;
+	bool IsMapLoaded() const;
+	ServerStats GetStats() const;
+	void CollectActiveEntities(std::vector<EntitySnapshot>& out) const;
+	const std::vector<std::string>& LogLines() const;
+	const WorldCollision& World() const;
+	const dfo_model::ModelRegistry& Models() const;
+
+	void SetLogCallback(std::function<void(int level, const std::string& msg)> cb);
+
+private:
+	struct Impl;
+	Impl* impl_ = nullptr;
+};
+
+// Active-server Recast/Detour .dfnav query bridge callable from ef2_fgame navigate.cpp.
+bool QueryActiveNavPath(const float startZUp[3],
+						const float endZUp[3],
+						std::vector<std::array<float, 3>>& outWaypoints);
+bool QueryActiveNavNearest(const float posZUp[3], float outZUp[3]);
+
+} // namespace ef2_sv
+
+#endif // DF3_SERVER_EF2_SERVER_H

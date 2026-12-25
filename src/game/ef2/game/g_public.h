@@ -699,6 +699,8 @@ typedef struct
 	void (*BotUserCommand)(int cl, usercmd_t *cmd); // maps to SV_ClientThink(), gonna need a wrapper to go from clientnum to *client_t on exec side
 	
 // end botlib additions
+	// DF3 Recast/Detour .dfnav path query (returns waypoint count <= maxPoints, 0 if unavailable).
+	int (*Nav_FindPath)( const vec3_t start, const vec3_t end, vec3_t *outPoints, int maxPoints );
    } game_import_t;
 
 //

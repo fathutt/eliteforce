@@ -532,6 +532,25 @@ df3_add_cxx_test(dfo_model_def_test    ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
+	SOURCES
+		ef2_server_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/server/ef2_world_col.cpp"
+		"${CMAKE_SOURCE_DIR}/src/server/ef2_server.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_model_def.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+	LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ef2_fgame> detour recast
+)
+if(NOT MSVC)
+	target_compile_options(ef2_server_test PRIVATE -Wno-error)
+endif()
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

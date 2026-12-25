@@ -531,7 +531,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		c.maxs[0] = (float)RdI32(p + 20);
 		c.maxs[1] = (float)RdI32(p + 24);
 		c.maxs[2] = (float)RdI32(p + 28);
-		c.area = isEf2 ? 0 : area;
+		c.area = area;
 		c.cluster = cluster;
 		if (c.area > maxArea)
 			maxArea = c.area;

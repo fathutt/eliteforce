@@ -608,7 +608,8 @@ void Archiver::ArchiveSafePointer( SafePtrBase * ptr )
 	{
 		pointer_fixup_t *fixup;
 		
-		ArchiveData( ARC_SafePointer, &index, sizeof( &index ) );
+		// x64 fix: archive int index (4 bytes), not pointer size sizeof(&index).
+		ArchiveData( ARC_SafePointer, &index, sizeof( index ) );
 		
 		// Check for a NULL pointer
 		assert( ptr );
