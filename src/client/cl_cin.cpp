@@ -43,6 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #include "../core/game_desc.h"
 #include "ui/rml/cl_rml.h"
+#include <algorithm>
 #include "client_ui.h"	// CHC
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"

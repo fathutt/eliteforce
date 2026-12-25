@@ -107,6 +107,7 @@ if(NOT MSVC)
 else()
 	# Match Clang's -Wno-write-strings for legacy EF2 1.10 SDK string literals.
 	target_compile_definitions(ef2_fgame PRIVATE
+		MSVC_BUILD
 		_CRT_SECURE_NO_WARNINGS
 		_CRT_NONSTDC_NO_DEPRECATE
 		NOMINMAX

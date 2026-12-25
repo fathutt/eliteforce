@@ -1607,7 +1607,9 @@ void CThread::Assert( Event *ev )
 void CThread::Break( Event *ev )
 {
 	// Break into the debugger
-#ifdef _WIN32
+#if defined(_MSC_VER)
+	__debugbreak();
+#elif defined(_WIN32)
 	__asm int 3
 #else
 		assert( 0 );
