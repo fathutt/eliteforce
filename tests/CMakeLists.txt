@@ -398,6 +398,7 @@ if(NOT WIN32)
 		SOURCES
 			migrate_test.cpp
 			"${CMAKE_SOURCE_DIR}/tools/migrate/bsp_level.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/ef2_model.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/patch_tess.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/migrate.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/image.cpp"
@@ -407,6 +408,7 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/ibi.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/text_def.cpp"
+			"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"

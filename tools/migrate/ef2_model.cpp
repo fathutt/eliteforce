@@ -106,7 +106,8 @@ std::string StripImageExt(std::string s)
 	if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
 	{
 		const std::string ext = s.substr(dot);
-		if (ext == ".dds" || ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png")
+		// .tgaa is a typo in 17 retail EF2 Attrexian .tik files (e.g. body.tgaa).
+		if (ext == ".dds" || ext == ".tga" || ext == ".tgaa" || ext == ".jpg" || ext == ".jpeg" || ext == ".png")
 			s.resize(dot);
 	}
 	return s;
@@ -319,9 +320,11 @@ struct ParsedTik
 	bool hasSetupSection = false;
 	float scale = 1.0f;
 	float radius = 0.0f;
+	std::string setupPath;
+	std::vector<std::string> seenTexPaths;
 	std::string skelModelPath;
 	std::string morphFilePath;
-	std::map<std::string, std::pair<std::string, std::string>> surfaceShaders; // lower surfName -> (rawShader, texDir)
+	std::map<std::string, std::vector<std::pair<std::string, std::string>>> surfaceShaders; // lower surfName -> ordered (rawShader, texDir)
 	std::map<std::string, std::vector<std::string>> surfaceFlags;              // lower surfName -> setup flags
 	std::vector<TikReplaceSurface> replacements;
 	std::vector<TikBoneMap> boneMappings;
@@ -520,7 +523,10 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 	int braceDepth = 0;
 	int skipStartDepth = 0;
 	int parenDepth = 0;
-	std::string curPath;
+	// Ritual TIKI keeps setup path separate from animations dir so $include
+	// sharedanim blocks never clobber setup surface texture resolution.
+	std::string setupPath;
+	std::string animPath;
 	std::string curTexPath;
 	std::vector<std::string> seenTexPaths;
 	bool pendingSection = false;
@@ -639,6 +645,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 			if (k0 == "setup")
 			{
 				out.hasSetupSection = true;
+				curTexPath.clear();
 				pendingSection = true;
 				nextSec = Section::Setup;
 			}
@@ -652,7 +659,9 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 				pendingSection = true;
 				nextSec = Section::Animations;
 				if (toks.size() >= 2 && toks[1] != "{" && toks[1][0] != '(')
-					curPath = ToLower(toks[1]);
+					animPath = ToLower(toks[1]);
+				else
+					animPath = setupPath;
 			}
 			else if (k0 == "expressions")
 			{
@@ -681,7 +690,10 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 			else if (k0 == "radius" && toks.size() >= 2)
 				out.radius = std::strtof(toks[1].c_str(), nullptr);
 			else if (k0 == "path" && toks.size() >= 2)
-				curPath = ToLower(toks[1]);
+			{
+				setupPath = ToLower(toks[1]);
+				curTexPath.clear();
+			}
 			else if (k0 == "texturepath" && toks.size() >= 2)
 			{
 				curTexPath = ToLower(toks[1]);
@@ -689,7 +701,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 			}
 			else if (k0 == "skelmodel" && toks.size() >= 2)
 			{
-				std::string cand = JoinRelPath(curPath, toks[1]);
+				std::string cand = JoinRelPath(setupPath, toks[1]);
 				if (!g.entries.count(ToLower(cand)))
 				{
 					// Some EF2 retail .tik files (e.g. romulan_stx-female*.tik) set texturepath
@@ -707,13 +719,13 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 				out.skelModelPath = std::move(cand);
 			}
 			else if (k0 == "morphfile" && toks.size() >= 2)
-				out.morphFilePath = JoinRelPath(curPath, toks[1]);
+				out.morphFilePath = JoinRelPath(setupPath, toks[1]);
 			else if (k0 == "surface" && toks.size() >= 4 && ToLower(toks[2]) == "shader")
 			{
 				const std::string surfName = ToLower(toks[1]);
 				const std::string rawSh = ToLower(toks[3]);
-				const std::string& texDir = !curTexPath.empty() ? curTexPath : curPath;
-				out.surfaceShaders[surfName] = { rawSh, texDir };
+				const std::string& texDir = !curTexPath.empty() ? curTexPath : setupPath;
+				out.surfaceShaders[surfName].push_back({ rawSh, texDir });
 				for (size_t ti = 4; ti < toks.size(); ++ti)
 				{
 					if (ToLower(toks[ti]) == "flags")
@@ -734,9 +746,9 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 				TikReplaceSurface rep;
 				rep.targetSurf = ToLower(toks[1]);
 				rep.sourceSurf = ToLower(toks[2]);
-				rep.skbPath = JoinRelPath(curPath, toks[3]);
+				rep.skbPath = JoinRelPath(setupPath, toks[3]);
 				if (toks.size() >= 5)
-					rep.skmPath = JoinRelPath(curPath, toks[4]);
+					rep.skmPath = JoinRelPath(setupPath, toks[4]);
 				out.replacements.push_back(std::move(rep));
 			}
 			else if (k0 == "bonemapping" && toks.size() >= 4)
@@ -818,7 +830,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 		{
 			if (k0 == "path" && toks.size() >= 2)
 			{
-				curPath = ToLower(toks[1]);
+				animPath = ToLower(toks[1]);
 				continue;
 			}
 			if (toks.size() >= 2 &&
@@ -828,7 +840,7 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 				flushAnim();
 				hasCurAnim = true;
 				curAnim.alias = toks[0];
-				curAnim.skaPath = JoinRelPath(curPath, toks[1]);
+				curAnim.skaPath = JoinRelPath(animPath, toks[1]);
 				if (ToLower(toks[1]).find(".tan") != std::string::npos &&
 					(out.primaryTanPath.empty() || ToLower(toks[0]) == "idle"))
 				{
@@ -928,6 +940,8 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 		}
 	}
 	flushAnim();
+	out.setupPath = std::move(setupPath);
+	out.seenTexPaths = std::move(seenTexPaths);
 	if (out.skelModelPath.empty() && out.primaryTanPath.empty())
 	{
 		if (!out.hasTikiHeader || !out.hasSetupSection)
@@ -937,6 +951,110 @@ bool ParseEf2Tik(const Game& g, const std::string& tikPath, bool quiet, ParsedTi
 		return false;
 	}
 	return true;
+}
+
+bool HasRetailImage(const Game& g, const std::string& noExt)
+{
+	if (noExt.empty())
+		return false;
+	static const char* const kExts[] = { ".dds", ".tga", ".jpg", ".jpeg", ".png" };
+	for (const char* ext : kExts)
+	{
+		if (g.entries.count(noExt + ext))
+			return true;
+	}
+	return false;
+}
+
+std::string ResolveEf2TextureStem(const Game& g,
+								  const ParsedTik& tik,
+								  const std::string& rawMat,
+								  const std::string& texDir)
+{
+	const std::string rawNoExt = StripImageExt(rawMat);
+	const bool isBare = (rawMat.find('/') == std::string::npos);
+	const std::string joinedNoExt =
+		(isBare && !texDir.empty()) ? StripImageExt(JoinRelPath(texDir, rawMat)) : rawNoExt;
+
+	if (HasRetailImage(g, joinedNoExt))
+		return SingularDataPath(joinedNoExt);
+
+	if (isBare && !rawNoExt.empty())
+	{
+		auto tryDir = [&](const std::string& dir, std::string& hit) -> bool {
+			if (dir.empty())
+				return false;
+			const std::string cand = StripImageExt(JoinRelPath(dir, rawNoExt));
+			if (HasRetailImage(g, cand))
+			{
+				hit = cand;
+				return true;
+			}
+			return false;
+		};
+
+		std::string hit;
+		if (tryDir(tik.setupPath, hit))
+			return SingularDataPath(hit);
+		for (auto it = tik.seenTexPaths.rbegin(); it != tik.seenTexPaths.rend(); ++it)
+		{
+			if (tryDir(*it, hit))
+				return SingularDataPath(hit);
+		}
+		const size_t sl = tik.skelModelPath.rfind('/');
+		if (sl != std::string::npos && tryDir(tik.skelModelPath.substr(0, sl), hit))
+			return SingularDataPath(hit);
+		if (rawNoExt.find("face") != std::string::npos && tryDir("models/char/face", hit))
+			return SingularDataPath(hit);
+	}
+
+	// Some EF2 static worldmodel .tik files reuse the viewmodel texture without duplicating it.
+	const size_t wmPos = joinedNoExt.find("/worldmodel/");
+	if (wmPos != std::string::npos)
+	{
+		std::string vmCand = joinedNoExt;
+		vmCand.replace(wmPos, 12u, "/viewmodel/");
+		if (HasRetailImage(g, vmCand))
+			return SingularDataPath(vmCand);
+	}
+
+	// Retail EF2 bug-plant.tik references m5-drull/female/female-plant.tga which lives under solan3/.
+	const size_t drullPos = joinedNoExt.find("/m5-drull/");
+	if (drullPos != std::string::npos)
+	{
+		std::string solCand = joinedNoExt;
+		solCand.replace(drullPos, 10u, "/solan3/");
+		if (HasRetailImage(g, solCand))
+			return SingularDataPath(solCand);
+	}
+
+	return SingularDataPath(joinedNoExt);
+}
+
+// Pick the latest surface shader assignment that actually resolves to a shader or retail image,
+// so dead overrides in retail .tik files (e.g. teacher-male2/body.tga, engineer-tank.tga) fall
+// back to the earlier valid assignment on the same surface.
+const std::pair<std::string, std::string>& SelectSurfaceShaderSpec(
+	const Game& g,
+	const ParsedTik& tik,
+	const std::map<std::string, ShaderDef>& shaderByName,
+	const std::vector<std::pair<std::string, std::string>>& specs)
+{
+	for (auto it = specs.rbegin(); it != specs.rend(); ++it)
+	{
+		const std::string rawNoExt = StripImageExt(it->first);
+		const std::string joinedNoExt =
+			(it->first.find('/') == std::string::npos && !it->second.empty())
+				? StripImageExt(JoinRelPath(it->second, it->first))
+				: rawNoExt;
+		if (shaderByName.count(rawNoExt) || shaderByName.count(SingularDataPath(rawNoExt)) ||
+			shaderByName.count(joinedNoExt) || shaderByName.count(SingularDataPath(joinedNoExt)))
+			return *it;
+		const std::string resolved = ResolveEf2TextureStem(g, tik, it->first, it->second);
+		if (HasRetailImage(g, resolved) || HasRetailImage(g, "models/" + resolved.substr(resolved.rfind("model/", 0) == 0 ? 6u : 0u)))
+			return *it;
+	}
+	return specs.back();
 }
 
 // ---------------------------------------------------------------------------
@@ -2167,7 +2285,7 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 				}
 				else
 				{
-					stem = SingularDataPath(joinedNoExt);
+					stem = ResolveEf2TextureStem(g, tik, rawMat, texDir);
 				}
 			}
 
@@ -2227,8 +2345,8 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 			m.uvs = surf.uvs;
 			Df2DfoSurface dsurf;
 			auto shIt = tik.surfaceShaders.find(surf.name);
-			if (shIt != tik.surfaceShaders.end())
-				dsurf.material = registerMaterial(shIt->second);
+			if (shIt != tik.surfaceShaders.end() && !shIt->second.empty())
+				dsurf.material = registerMaterial(SelectSurfaceShaderSpec(g, tik, ctx.shaderByName, shIt->second));
 			dsurf.indices = surf.indices;
 			m.surfaces.push_back(std::move(dsurf));
 
@@ -2553,7 +2671,7 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 			}
 			else
 			{
-				stem = SingularDataPath(joinedNoExt);
+				stem = ResolveEf2TextureStem(g, tik, rawMat, texDir);
 			}
 		}
 
@@ -2716,8 +2834,8 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 
 		Df2DfoSurface dsurf;
 		auto shIt = tik.surfaceShaders.find(surf.name);
-		if (shIt != tik.surfaceShaders.end())
-			dsurf.material = registerMaterial(shIt->second);
+		if (shIt != tik.surfaceShaders.end() && !shIt->second.empty())
+			dsurf.material = registerMaterial(SelectSurfaceShaderSpec(g, tik, ctx.shaderByName, shIt->second));
 		dsurf.indices = surf.indices;
 		m.surfaces.push_back(std::move(dsurf));
 

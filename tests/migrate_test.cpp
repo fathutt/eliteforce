@@ -13,9 +13,12 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // builds, loose files beside them and the things that are not assets. No
 // retail data is read here. AMG-01.
 
+#include "src/asset/dfo.h"
+#include "src/asset/dfo_df3.h"
 #include "src/core/game_desc.h"
 #include "src/core/text_def.h"
 #include "tools/migrate/bsp_level.h"
+#include "tools/migrate/ef2_model.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
 #include "tools/migrate/ibi.h"
@@ -1768,6 +1771,162 @@ void TestIbiToDfscript()
     CHECK(!df3migrate::ConvertIbiToDfscript(badIbi.data(), badIbi.size(), "scripts/bad.ibi", out, err));
 }
 
+std::vector<uint8_t> MakeTestSkb(const std::vector<std::string>& surfNames)
+{
+    auto pushU32 = [](std::vector<uint8_t>& b, uint32_t v) {
+        b.push_back((uint8_t)(v & 0xFFu));
+        b.push_back((uint8_t)((v >> 8) & 0xFFu));
+        b.push_back((uint8_t)((v >> 16) & 0xFFu));
+        b.push_back((uint8_t)((v >> 24) & 0xFFu));
+    };
+    auto pushF32 = [&](std::vector<uint8_t>& b, float f) {
+        uint32_t u = 0;
+        memcpy(&u, &f, 4);
+        pushU32(b, u);
+    };
+
+    const uint32_t ofsBones = 152u;
+    const uint32_t ofsSurfs = ofsBones + 72u;
+    std::vector<uint8_t> buf(ofsSurfs, 0);
+    auto wr32 = [&](size_t off, uint32_t v) {
+        buf[off + 0] = (uint8_t)(v & 0xFFu);
+        buf[off + 1] = (uint8_t)((v >> 8) & 0xFFu);
+        buf[off + 2] = (uint8_t)((v >> 16) & 0xFFu);
+        buf[off + 3] = (uint8_t)((v >> 24) & 0xFFu);
+    };
+    wr32(0, 0x204C4B53u); // "SKL "
+    wr32(4, 4u);
+    wr32(72, (uint32_t)surfNames.size());
+    wr32(76, 1u);
+    wr32(80, ofsBones);
+    wr32(84, ofsSurfs);
+    uint32_t oneF = 0;
+    const float sc = 1.0f;
+    memcpy(&oneF, &sc, 4);
+    wr32(148, oneF);
+
+    // Bone 0: parent=-1, name="Bip01"
+    buf[ofsBones + 0] = 0xFFu;
+    buf[ofsBones + 1] = 0xFFu;
+    memcpy(&buf[ofsBones + 8], "Bip01", 5);
+
+    for (const std::string& sn : surfNames)
+    {
+        const size_t sStart = buf.size();
+        buf.resize(sStart + 96u, 0);
+        memcpy(&buf[sStart + 4], sn.c_str(), std::min<size_t>(sn.size(), 63u));
+        const uint32_t ofsTris = 96u;
+        const uint32_t ofsVerts = ofsTris + 12u;
+        // 1 triangle: (0, 1, 2)
+        pushU32(buf, 0u);
+        pushU32(buf, 1u);
+        pushU32(buf, 2u);
+        // 3 vertices, each with 1 weight on bone 0
+        const float pts[3][3] = { {0, 0, 0}, {10, 0, 0}, {0, 10, 0} };
+        for (int vi = 0; vi < 3; ++vi)
+        {
+            pushF32(buf, 0.0f);
+            pushF32(buf, 0.0f);
+            pushF32(buf, 1.0f);
+            pushF32(buf, vi == 1 ? 1.0f : 0.0f);
+            pushF32(buf, vi == 2 ? 1.0f : 0.0f);
+            pushU32(buf, 1u); // numWeights
+            pushU32(buf, 0u); // boneIndex
+            pushF32(buf, 1.0f);
+            pushF32(buf, pts[vi][0]);
+            pushF32(buf, pts[vi][1]);
+            pushF32(buf, pts[vi][2]);
+        }
+        const uint32_t ofsEnd = (uint32_t)(buf.size() - sStart);
+        wr32(sStart + 68, 1u);
+        wr32(sStart + 72, 3u);
+        wr32(sStart + 80, ofsTris);
+        wr32(sStart + 84, ofsVerts);
+        wr32(sStart + 92, ofsEnd);
+    }
+    return buf;
+}
+
+void TestEf2TikPathIsolation(const std::filesystem::path& root)
+{
+    namespace fs = std::filesystem;
+    const fs::path baseDir = root / "ef2_tik_base";
+    const fs::path outDir = root / "ef2_tik_out";
+    std::error_code ec;
+    fs::remove_all(baseDir, ec);
+    fs::remove_all(outDir, ec);
+    fs::create_directories(baseDir, ec);
+
+    auto writeLoose = [&](const std::string& rel, const std::vector<uint8_t>& data) {
+        const fs::path p = baseDir / rel;
+        fs::create_directories(p.parent_path(), ec);
+        std::ofstream f(p, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(data.data()), (std::streamsize)data.size());
+    };
+
+    const std::string animTik =
+        "animations models/char/base-female2\n"
+        "{\n"
+        "    idle idle.ska\n"
+        "}\n";
+    const std::string baseTik =
+        "setup\n"
+        "{\n"
+        "    path models/char/starfleet/base-female/\n"
+        "    skelmodel base.skb\n"
+        "}\n"
+        "$include models/sharedanim/idle-f.tik\n";
+    const std::string childTik =
+        "TIKI\n"
+        "$include models/char/starfleet_base-female.tik\n"
+        "setup\n"
+        "{\n"
+        "    surface material2 shader body-voyager.tga\n"
+        "    surface material3 shader body.tgaa\n"
+        "    texturepath models/char/other-sub\n"
+        "    surface material4 shader gear.tga\n"
+        "}\n";
+
+    const std::vector<uint8_t> dummyTex = { 1, 2, 3, 4 };
+    const std::vector<uint8_t> pk3 = Zip({
+        { "models/sharedanim/idle-f.tik", Bytes(animTik.c_str()), false },
+        { "models/char/starfleet_base-female.tik", Bytes(baseTik.c_str()), false },
+        { "models/char/starfleet_crew-female-voyager.tik", Bytes(childTik.c_str()), false },
+        { "models/char/starfleet/base-female/base.skb",
+          MakeTestSkb({ "material2", "material3", "material4" }), false },
+        { "models/char/starfleet/base-female/body-voyager.dds", dummyTex, false },
+        { "models/char/starfleet/base-female/body.dds", dummyTex, false },
+        { "models/char/starfleet/base-female/gear.dds", dummyTex, false },
+    });
+    writeLoose("pak0.pk3", pk3);
+
+    Game g;
+    std::string err;
+    CHECK(OpenGame(baseDir.string(), g, err));
+
+    Ef2ModelConvertOptions opt;
+    opt.skipTextures = true;
+    opt.quiet = true;
+    Ef2ModelConvertStats st;
+    CHECK(ConvertEf2TikModel(g, "models/char/starfleet_crew-female-voyager.tik", outDir.string(), opt, st, err));
+    CloseGame(g);
+
+    std::ifstream in(outDir / "model/char/starfleet_crew-female-voyager.dfo", std::ios::binary);
+    std::vector<uint8_t> dfoBytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    Df2Dfo dfo;
+    dfo_df3::Extension ext;
+    std::vector<std::string> warnings;
+    CHECK(dfo_df3::Read(dfoBytes.data(), dfoBytes.size(), dfo, ext, warnings, err));
+
+    auto hasMat = [&](const std::string& m) {
+        return std::find(dfo.materials.begin(), dfo.materials.end(), m) != dfo.materials.end();
+    };
+    CHECK(hasMat("model/char/starfleet/base-female/body-voyager"));
+    CHECK(hasMat("model/char/starfleet/base-female/body"));
+    CHECK(hasMat("model/char/starfleet/base-female/gear"));
+    CHECK(!hasMat("model/char/base-female2/body-voyager"));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1799,6 +1958,7 @@ int main(int argc, char** argv)
     TestTextDefConverters();
     TestSkyFromShaderText();
     TestIbiToDfscript();
+    TestEf2TikPathIsolation(root);
 
     fs::remove_all(root, ec);
     if (g_failures)
