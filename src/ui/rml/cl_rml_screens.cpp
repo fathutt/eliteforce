@@ -19,6 +19,7 @@ Foundation.
 
 #include "cl_rml_local.h"
 #include "rml_episodes.h"
+#include "rml_turbolift.h"
 #include "rml_text.h"
 #include "client/vmachine.h"
 #include "engine/api/datapad.h"
@@ -1662,6 +1663,63 @@ static void CL_RmlBuildEpisodes( Rml::ElementDocument *doc )
 	host->SetInnerRML( html );
 }
 
+static void CL_RmlBuildTurbolift( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "turbolift_list" );
+	if ( !host ) {
+		return;
+	}
+
+	const char *gameId = Com_GameId();
+	const df3ShipHub_t *hub = DF3_FindShipHub( gameId );
+	if ( !hub ) {
+		host->SetInnerRML( "<div id=\"nogames\">No ship turbolift directory for this campaign.</div>" );
+		return;
+	}
+
+	CL_RmlSetText( doc, "title", hub->heading );
+	const std::string curMap = DF3_NormalizeEpisodeMapName( Cvar_VariableString( "mapname" ) );
+	Rml::String html;
+
+	// Season 1 Virtual Voyager hub: direct campaign episode dispatch (HUB-01).
+	if ( Q_stricmp( hub->gameId, "ef1" ) == 0 ) {
+		const int epIdx = Cvar_VariableIntegerValue( "ef1_hub_episode" );
+		const df3EpisodeDesc_t *nextEp = DF3_NextSeason1Episode( epIdx > 0 ? epIdx : 1 );
+		html += "<div class=\"tl-section\">MISSION DISPATCH</div>";
+		html += Rml::String( "<div class=\"opt tl-row mission\" id=\"map_" ) +
+			CL_RmlEsc( nextEp->startMap ) + "\">"
+			"<span class=\"tl-badge\">" + CL_RmlEsc( nextEp->code ) + "</span>"
+			"<span class=\"tl-label\">LAUNCH: " + CL_RmlEsc( nextEp->title ) + "</span>"
+			"</div>";
+	}
+
+	html += "<div class=\"tl-section\">SHIP DECKS</div>";
+	for ( size_t i = 0; i < hub->stopCount; ++i ) {
+		const df3TurboliftStop_t &s = hub->stops[i];
+		if ( s.isHolodeck ) continue;
+		const bool isCur = ( curMap == s.mapName );
+		html += Rml::String( "<div class=\"opt tl-row" ) + ( isCur ? " current" : "" ) +
+			"\" id=\"map_" + CL_RmlEsc( s.mapName ) + "\">"
+			"<span class=\"tl-badge\">" + CL_RmlEsc( s.badge ) + "</span>"
+			"<span class=\"tl-label\">" + CL_RmlEsc( s.label ) + "</span>"
+			"</div>";
+	}
+
+	html += "<div class=\"tl-section\">HOLODECK SIMULATIONS</div>";
+	for ( size_t i = 0; i < hub->stopCount; ++i ) {
+		const df3TurboliftStop_t &s = hub->stops[i];
+		if ( !s.isHolodeck ) continue;
+		const bool isCur = ( curMap == s.mapName );
+		html += Rml::String( "<div class=\"opt tl-row holo" ) + ( isCur ? " current" : "" ) +
+			"\" id=\"map_" + CL_RmlEsc( s.mapName ) + "\">"
+			"<span class=\"tl-badge\">" + CL_RmlEsc( s.badge ) + "</span>"
+			"<span class=\"tl-label\">" + CL_RmlEsc( s.label ) + "</span>"
+			"</div>";
+	}
+
+	host->SetInnerRML( html );
+}
+
 static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "missions" );
@@ -2149,6 +2207,7 @@ void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
 	CL_RmlBuildError( doc );
 	CL_RmlBuildGames( doc );
 	CL_RmlBuildEpisodes( doc );
+	CL_RmlBuildTurbolift( doc );
 
 	// A VISIT STARTS HERE. The point is one point per opening of the screen,
 	// so the memory of where it went is cleared when the screen opens and not

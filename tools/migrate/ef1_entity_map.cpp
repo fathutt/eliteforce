@@ -163,25 +163,25 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		outEf2TikModel = "models/char/borg-sphere-drone-m1.tik";
 		return true;
 	}
-	// Starfleet Hazard Team & Voyager bridge crew -> EF2 Starfleet models.
+	// Starfleet Hazard Team & Voyager bridge crew -> EF2 Voyager-era Starfleet models.
 	if (c == "npc_tuvok")
 	{
-		outEf2TikModel = "models/char/starfleet_tuvok.tik";
+		outEf2TikModel = "models/char/starfleet_tuvok-voyager.tik";
 		return true;
 	}
 	if (c == "npc_chell")
 	{
-		outEf2TikModel = "models/char/hazardteam_chell.tik";
+		outEf2TikModel = "models/char/hazardteam_chell-voyager.tik";
 		return true;
 	}
 	if (c == "npc_telsia")
 	{
-		outEf2TikModel = "models/char/hazardteam_telsia.tik";
+		outEf2TikModel = "models/char/hazardteam_telsia-voyager.tik";
 		return true;
 	}
 	if (c == "npc_chang")
 	{
-		outEf2TikModel = "models/char/hazardteam_chang.tik";
+		outEf2TikModel = "models/char/hazardteam_chang-voyager.tik";
 		return true;
 	}
 	if (c == "npc_jurot")
@@ -189,16 +189,21 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		outEf2TikModel = "models/char/hazardteam_jurot.tik";
 		return true;
 	}
+	if (c == "npc_munro")
+	{
+		outEf2TikModel = "models/char/hazardteam_munro-voyager.tik";
+		return true;
+	}
 	if (c == "npc_seven" || c == "npc_janeway" || c == "npc_torres")
 	{
-		outEf2TikModel = "models/char/starfleet_crew-female.tik";
+		outEf2TikModel = "models/char/starfleet_crew-female-voyager.tik";
 		return true;
 	}
 	if (c.find("starfleet") != std::string::npos || c == "npc_chakotay" || c == "npc_paris" ||
-		c == "npc_doctor" || c == "npc_neelix" || c == "npc_foster" || c == "npc_biessman" ||
-		c == "npc_munro" || c == "npc_odell")
+		c == "npc_kim" || c == "npc_doctor" || c == "npc_neelix" || c == "npc_foster" ||
+		c == "npc_biessman" || c == "npc_odell")
 	{
-		outEf2TikModel = "models/char/starfleet_crew-male.tik";
+		outEf2TikModel = "models/char/starfleet_crew-male2.tik";
 		return true;
 	}
 	// Klingons -> EF2 Klingon mercenaries.

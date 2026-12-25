@@ -13,6 +13,7 @@ Foundation.
 // RmlUi core lifecycle, input, navigation, frame loop and hot-reload (UI-96).
 
 #include "cl_rml_local.h"
+#include "rml_turbolift.h"
 #include "rml_text.h"
 #include "rml_crawl_state.h"
 #include "client/cl_binds.h"
@@ -348,6 +349,14 @@ void CL_RmlInit( void )
 		"milliseconds a menu screen takes to fade in and out; 0 for none" );
 	r_menuBlur = Cvar_Get( "r_menuBlur", "1", CVAR_ARCHIVE,
 		"blur the frozen game world behind in-game menus (0 off, 1 on)" );
+	Cvar_Get( "ef1_hub_episode", "1", CVAR_ARCHIVE,
+		"current Season 1 Voyager campaign episode for ship hub dispatch (1..6)" );
+
+	Cmd_AddCommand( "turbolift", []() {
+		if ( DF3_FindShipHub( Com_GameId() ) ) {
+			Cvar_Set( "cl_rmlMenu", "rml/turbolift.rml" );
+		}
+	} );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
@@ -550,6 +559,17 @@ void CL_RmlPruneDoors( Rml::Element *element )
 	if ( id == "goto_games" ) {
 		df3DiscoveredGame_t probe[2];
 		if ( Com_ListDiscoveredGames( probe, 2 ) > 1 ) {
+			return;
+		}
+		Rml::Element *parent = element->GetParentNode();
+		if ( parent ) {
+			parent->RemoveChild( element );
+		}
+		return;
+	}
+
+	if ( id == "goto_turbolift" ) {
+		if ( DF3_IsTurboliftAvailable( Com_GameId(), Cvar_VariableString( "mapname" ) ) ) {
 			return;
 		}
 		Rml::Element *parent = element->GetParentNode();

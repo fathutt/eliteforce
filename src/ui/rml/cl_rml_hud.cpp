@@ -14,6 +14,7 @@ Foundation.
 
 #include "cl_rml_local.h"
 #include "rml_episodes.h"
+#include "rml_turbolift.h"
 #include "rml_hud_logic.h"
 #include "rml_text.h"
 #include "client/cl_loadout.h"
@@ -572,6 +573,14 @@ void CL_RmlHud( void )
 				CL_RmlSetText( rml_hud, "hud-ep-code", ep->cardLabel );
 				CL_RmlSetText( rml_hud, "hud-ep-title", ep->title );
 				CL_RmlSetText( rml_hud, "hud-ep-sub", ep->subtitle );
+				// Track Season 1 story progress for Virtual Voyager hub mission dispatch.
+				const int s1Ep = DF3_StoryEpisodeNumber( gameId, mapName );
+				if ( s1Ep > 0 && gameId && Q_stricmp( gameId, "ef1" ) == 0 ) {
+					const int curHubEp = Cvar_VariableIntegerValue( "ef1_hub_episode" );
+					if ( s1Ep > curHubEp ) {
+						Cvar_SetValue( "ef1_hub_episode", (float)s1Ep );
+					}
+				}
 			}
 			rml_hud->SetClass( "ep-card-active", nowMs < s_epCardUntilMs );
 		} else {

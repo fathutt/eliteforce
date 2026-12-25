@@ -10,6 +10,7 @@
 			<div id="title" data-l10n="ENGINE_UI_PAUSED">ENGINE_UI_PAUSED</div>
 
 			<div class="opt" id="back" data-l10n="ENGINE_UI_RESUME">ENGINE_UI_RESUME</div>
+			<div class="opt" id="goto_turbolift" data-l10n="ENGINE_UI_TURBOLIFT">ENGINE_UI_TURBOLIFT</div>
 			<div class="opt" id="goto_datapad" data-l10n="ENGINE_UI_MISSION_OBJECTIVES">ENGINE_UI_MISSION_OBJECTIVES</div>
 			<div class="opt" id="goto_save" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>

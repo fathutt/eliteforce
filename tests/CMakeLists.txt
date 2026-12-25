@@ -526,6 +526,10 @@ df3_add_cxx_test(episodes_test         ASAN CXX_STD 20
 	SOURCES episodes_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(turbolift_test        ASAN CXX_STD 20
+	SOURCES turbolift_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

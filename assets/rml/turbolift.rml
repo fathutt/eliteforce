@@ -1,0 +1,89 @@
+<!-- Pure-vector LCARS Ship Hub Turbolift directory (HUB-01: Virtual Voyager & Enterprise-E). -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>Ship Turbolift Directory</title>
+	<style>
+		div#turbolift_list
+		{
+			max-height: 296dp;
+			overflow-y: auto;
+			margin-bottom: 10dp;
+		}
+
+		div.tl-section
+		{
+			font-size: 10dp;
+			letter-spacing: 2dp;
+			color: #9ec0f2;
+			margin-top: 8dp;
+			margin-bottom: 4dp;
+			padding-left: 4dp;
+		}
+
+		div.tl-section:first-child
+		{
+			margin-top: 0dp;
+		}
+
+		div.tl-row
+		{
+			padding: 4dp 12dp 4dp 14dp;
+			margin-bottom: 3dp;
+		}
+
+		div.tl-row.mission
+		{
+			border-left-color: #f2b450;
+			background-color: rgba(46, 36, 18, 190);
+		}
+
+		div.tl-row.holo
+		{
+			border-left-color: #9a82c8;
+		}
+
+		div.tl-row.current
+		{
+			border-left-color: #6ab0e8;
+		}
+
+		span.tl-badge
+		{
+			display: inline-block;
+			width: 72dp;
+			color: #f2b450;
+			font-size: 11dp;
+			letter-spacing: 1dp;
+		}
+
+		div.tl-row.holo span.tl-badge
+		{
+			color: #c6b4e8;
+		}
+
+		div.tl-row.current span.tl-badge
+		{
+			color: #82c6f8;
+		}
+
+		span.tl-label
+		{
+			color: #f4ebd8;
+			font-size: 12dp;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title" data-l10n="ENGINE_UI_TURBOLIFT">ENGINE_UI_TURBOLIFT</div>
+			<div id="error"></div>
+			<div id="turbolift_list"></div>
+			<div class="opt" id="back" data-l10n="ENGINE_UI_BACK">ENGINE_UI_BACK</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>
