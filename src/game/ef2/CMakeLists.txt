@@ -26,6 +26,7 @@ set_target_properties(ef2_fgame PROPERTIES
 	C_VISIBILITY_PRESET hidden
 	CXX_VISIBILITY_PRESET hidden
 	VISIBILITY_INLINES_HIDDEN ON
+	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 	)
 
 target_include_directories(ef2_fgame PRIVATE
@@ -102,5 +103,16 @@ if(NOT MSVC)
 		-Wno-restrict
 		-Wno-maybe-uninitialized
 		-Wno-uninitialized
+		)
+else()
+	# Match Clang's -Wno-write-strings for legacy EF2 1.10 SDK string literals.
+	target_compile_definitions(ef2_fgame PRIVATE
+		_CRT_SECURE_NO_WARNINGS
+		_CRT_NONSTDC_NO_DEPRECATE
+		NOMINMAX
+		)
+	target_compile_options(ef2_fgame PRIVATE
+		/Zc:strictStrings-
+		/W0
 		)
 endif()
