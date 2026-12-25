@@ -21,6 +21,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "tools/migrate/bsp_level.h"
 #include "tools/migrate/ef1_entity_map.h"
 #include "tools/migrate/ef1_icarus.h"
+#include "tools/migrate/ef_stitch.h"
 #include "tools/migrate/ef2_model.h"
 #include "tools/migrate/efx_convert.h"
 #include "tools/migrate/game_def.h"
@@ -2933,6 +2934,145 @@ int Usage()
     return 2;
 }
 
+int EfStitchCmd(int argc, char** argv)
+{
+    std::string retailDir;
+    std::string mapsCsv;
+    std::string outName;
+    std::string outData;
+    std::string outSrcDir;
+    bool isEf1 = false;
+
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc) retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--maps") && i + 1 < argc) mapsCsv = argv[++i];
+        else if (!strcmp(argv[i], "--out-name") && i + 1 < argc) outName = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc) outData = argv[++i];
+        else if (!strcmp(argv[i], "--out-src") && i + 1 < argc) outSrcDir = argv[++i];
+        else if (!strcmp(argv[i], "--ef1")) isEf1 = true;
+        else
+        {
+            fprintf(stderr, "df3migrate stitch: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || mapsCsv.empty() || outName.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate stitch --retail DIR --maps m1,m2[,...] --out-name NAME --out-data DIR [--out-src DIR] [--ef1]\n");
+        return 2;
+    }
+
+    std::vector<std::string> mapNames;
+    for (size_t p = 0; p < mapsCsv.size(); )
+    {
+        size_t comma = mapsCsv.find(',', p);
+        if (comma == std::string::npos) comma = mapsCsv.size();
+        std::string item = mapsCsv.substr(p, comma - p);
+        if (!item.empty()) mapNames.push_back(item);
+        p = comma + 1;
+    }
+    if (mapNames.size() < 2)
+    {
+        fprintf(stderr, "df3migrate stitch: need at least 2 maps\n");
+        return 2;
+    }
+
+    namespace fs = std::filesystem;
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate stitch: open retail failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    std::vector<StitchPart> parts;
+    parts.reserve(mapNames.size());
+    for (const auto& m : mapNames)
+    {
+        std::vector<uint8_t> bspBytes;
+        std::string bspPath = "maps/" + m + ".bsp";
+        for (char& ch : bspPath) ch = (ch == '\\') ? '/' : (char)std::tolower((unsigned char)ch);
+        auto bspIt = g.entries.find(bspPath);
+        if (bspIt == g.entries.end() || !ReadEntry(g, bspIt->second, bspBytes, err))
+        {
+            CloseGame(g);
+            fprintf(stderr, "df3migrate stitch: failed to read %s: %s\n", bspPath.c_str(), err.c_str());
+            return 1;
+        }
+        StitchPart part;
+        part.mapName = m;
+        BspExtractStats est;
+        if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), part.src, nullptr, &est, err, true))
+        {
+            CloseGame(g);
+            fprintf(stderr, "df3migrate stitch: extract %s failed: %s\n", m.c_str(), err.c_str());
+            return 1;
+        }
+        if (isEf1)
+        {
+            const Ef1EntityMapResult mapped = MapEf1EntitiesToEf2(part.src.entities, m);
+            part.src.entities = mapped.mappedEntities;
+        }
+        parts.push_back(std::move(part));
+    }
+    CloseGame(g);
+
+    df3convert::LevelSource merged;
+    StitchStats sstats;
+    if (!StitchLevelSources(parts, merged, &sstats, err))
+    {
+        fprintf(stderr, "df3migrate stitch: merge failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    std::error_code ec;
+    if (!outSrcDir.empty())
+    {
+        fs::create_directories(outSrcDir, ec);
+        if (!df3convert::WriteLevelSourceDir(outSrcDir, merged, err))
+        {
+            fprintf(stderr, "df3migrate stitch: write src dir failed: %s\n", err.c_str());
+            return 1;
+        }
+    }
+
+    dfw::World world;
+    df3convert::CompileOptions copt;
+    df3convert::CompileStats cstats;
+    if (!df3convert::CompileLevel(merged, 0, copt, world, &cstats, err))
+    {
+        fprintf(stderr, "df3migrate stitch: compile failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    const fs::path dfwPath = fs::path(outData) / "level" / (outName + ".dfw");
+    fs::create_directories(dfwPath.parent_path(), ec);
+    if (!dfw::WriteFile(dfwPath.string(), world, err))
+    {
+        fprintf(stderr, "df3migrate stitch: write .dfw failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    df3convert::NavBuildStats nstats;
+    {
+        dtNavMesh nav;
+        df3convert::NavBuildOptions nopt;
+        std::string nerr;
+        if (df3convert::BuildNavMeshFromWorld(world, nopt, nav, &nstats, nerr))
+        {
+            const fs::path navPath = fs::path(outData) / "level" / (outName + ".dfnav");
+            dfnav::WriteFile(navPath.string(), nav, nerr);
+        }
+    }
+
+    printf("df3migrate stitch '%s' done: parts=%u meshes=%u models=%u brushes=%u links=%u verts=%u tris=%u navPolys=%u\n",
+           outName.c_str(), sstats.partsMerged, sstats.totalMeshes, sstats.totalModels, sstats.totalBrushes,
+           sstats.seamlessLinks, cstats.outputVertices, cstats.outputTriangles, nstats.totalPolys);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -2941,6 +3081,8 @@ int main(int argc, char** argv)
         return Usage();
     if (!strcmp(argv[1], "bsp"))
         return BspCmd(argc, argv);
+    if (!strcmp(argv[1], "stitch"))
+        return EfStitchCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-map") || !strcmp(argv[1], "ef1-map"))
         return Ef2MapCmd(argc, argv);
     if (!strcmp(argv[1], "ef1-runtime"))

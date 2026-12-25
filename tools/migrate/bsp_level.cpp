@@ -833,10 +833,12 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	}
 
 	// Bake Bezier patches once into regular triangle meshes in scene.glb (+ collision colmeshes).
+	// GEO-01: finer 1.5-unit curve error for smoother Starfleet corridors, arches, and domes.
 	if (!rawPatches.empty())
 	{
 		df3convert::TessOptions topt;
 		topt.mode = df3convert::PatchMode::Adaptive;
+		topt.subdivisions = 1.5f;
 		std::vector<df3convert::TessMesh> tessMeshes;
 		if (!df3convert::TessellatePatches(rawPatches, topt, tessMeshes, err))
 			return false;

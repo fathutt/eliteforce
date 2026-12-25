@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["lgt", "свет"]
 phase: "m08-light-release"
-dependencies: ["GEO-01"]
 ---
 
 ## Задача

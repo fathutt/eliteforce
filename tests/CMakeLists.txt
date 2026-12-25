@@ -537,6 +537,12 @@ df3_add_cxx_test(ef1_space_cin_test    ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(ef_stitch_test        ASAN CXX_STD 20
+	SOURCES
+		ef_stitch_test.cpp
+		"${CMAKE_SOURCE_DIR}/tools/migrate/ef_stitch.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
 df3_add_cxx_test(dfo_runtime_test      ASAN CXX_STD 20
 	SOURCES
 		dfo_runtime_test.cpp

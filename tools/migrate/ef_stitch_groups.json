@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "GEO-01 seamless location stitch groups for Season 1 (EF1 Voyager) and Season 2 (EF2 Enterprise-E).",
+  "ef1": [
+    {"id": "s01e01_borg_prologue", "maps": ["borg1", "borg2"]},
+    {"id": "s01e02_stasis_vessel", "maps": ["stasis1", "stasis2", "stasis3"]},
+    {"id": "s01e03_scavenger_ship", "maps": ["scav1", "scav2", "scav3", "scav3b", "scav4", "scav5", "scavboss"]},
+    {"id": "s01e04_borg_cube", "maps": ["borg3", "borg4", "borg5", "borg6"]},
+    {"id": "s01e05_dreadnought", "maps": ["dn1", "dn2", "dn3", "dn4", "dn5", "dn6", "dn8"]},
+    {"id": "s01e06_the_forge", "maps": ["forge1", "forge2", "forge3", "forge4", "forge5", "forgeboss"]}
+  ],
+  "ef2": [
+    {"id": "s02e01_borg_sphere_a", "maps": ["m1l1a-borg_sphere", "m1l1b-borg_sphere", "m1l1c-borg_sphere"]},
+    {"id": "s02e01_borg_sphere_b", "maps": ["m1l2a-borg_sphere", "m1l2b-borg_sphere", "m1l2c-borg_sphere", "m1l3-borg_boss"]},
+    {"id": "s02e02_sfa", "maps": ["m2l0-sfa", "m2l1-sfa", "m2l2-sfa"]},
+    {"id": "s02e03_uss_dallas", "maps": ["m3l1a-forever", "m3l1b-forever", "m3l2-forever"]},
+    {"id": "s02e04_attrexian_station", "maps": ["m4l1a-attrexian_station", "m4l1b-attrexian_station", "m4l2b-attrexian_station"]},
+    {"id": "s02e05_drull_ruins1", "maps": ["m5l1a-drull_ruins1", "m5l1b-drull_ruins1", "m5l2a-drull_ruins1", "m5l2b-drull_ruins1", "m5l2c-drull_ruins1"]},
+    {"id": "s02e06_enterprise_siege", "maps": ["m6l0-attack", "m6-deck1_bridge_redalert", "m6-deck8_redalert", "m6-deck16_engineering", "m6-exterior"]},
+    {"id": "s02e07_attrexian_colony", "maps": ["m7l1a-attrexian_colony", "m7l1b-attrexian_colony", "m7l2a-attrexian_colony", "m7l2b-attrexian_colony", "m7l2c-attrexian_colony"]},
+    {"id": "s02e08_drull_ruins2", "maps": ["m8l1a-drull_ruins2", "m8l1b-drull_ruins2", "m8l2a-drull_ruins2", "m8l2b-drull_ruins2"]},
+    {"id": "s02e09_klingon_outpost", "maps": ["m9l1a-klingon_base", "m9l1b-klingon_base", "m9l2-klingon_base"]},
+    {"id": "s02e10_romulan_finale", "maps": ["m10l1-romulan_installation", "m10l2a-romulan_installation", "m10l2b-romulan_installation", "m11l1a-drull_ruins3", "m11l2a-drull_ruins3", "m11l3a-drull_ruins3_boss", "m11l3b-drull_ruins3_boss"]}
+  ]
+}
