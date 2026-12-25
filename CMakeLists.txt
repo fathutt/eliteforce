@@ -1310,6 +1310,7 @@ set_target_properties(dffx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(BuildGame)
 	add_subdirectory("${GameDir}")
 endif()
+add_subdirectory("src/game/ef2")
 add_subdirectory(${SrcDir})
 
 
