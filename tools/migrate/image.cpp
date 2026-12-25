@@ -311,4 +311,202 @@ bool DecodeJpeg(const uint8_t* p, size_t size, Image& out, std::string& err)
     return true;
 }
 
+namespace
+{
+
+uint32_t RdLe32(const uint8_t* p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+uint16_t RdLe16(const uint8_t* p)
+{
+    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+void UnpackRgb565(uint16_t c, uint8_t out[3])
+{
+    uint32_t r = (c >> 11) & 31u;
+    uint32_t g = (c >> 5) & 63u;
+    uint32_t b = c & 31u;
+    out[0] = (uint8_t)((r << 3) | (r >> 2));
+    out[1] = (uint8_t)((g << 2) | (g >> 4));
+    out[2] = (uint8_t)((b << 3) | (b >> 2));
+}
+
+void DecodeBc1ColorBlock(const uint8_t* blk, bool fourColorAlways, uint8_t colors[4][4], uint32_t& indices)
+{
+    const uint16_t c0 = RdLe16(blk + 0);
+    const uint16_t c1 = RdLe16(blk + 2);
+    UnpackRgb565(c0, colors[0]);
+    colors[0][3] = 255;
+    UnpackRgb565(c1, colors[1]);
+    colors[1][3] = 255;
+    if (fourColorAlways || c0 > c1)
+    {
+        for (int ch = 0; ch < 3; ++ch)
+        {
+            colors[2][ch] = (uint8_t)((2u * colors[0][ch] + colors[1][ch] + 1u) / 3u);
+            colors[3][ch] = (uint8_t)((colors[0][ch] + 2u * colors[1][ch] + 1u) / 3u);
+        }
+        colors[2][3] = 255;
+        colors[3][3] = 255;
+    }
+    else
+    {
+        for (int ch = 0; ch < 3; ++ch)
+        {
+            colors[2][ch] = (uint8_t)((colors[0][ch] + colors[1][ch]) / 2u);
+            colors[3][ch] = 0;
+        }
+        colors[2][3] = 255;
+        colors[3][3] = 0;
+    }
+    indices = RdLe32(blk + 4);
+}
+
+} // namespace
+
+bool DecodeDds(const uint8_t* p, size_t size, Image& out, std::string& err)
+{
+    out = Image();
+    if (!p || size < 128 || memcmp(p, "DDS ", 4) != 0)
+    {
+        err = "DDS: missing magic header";
+        return false;
+    }
+    const uint32_t hdrSize = RdLe32(p + 4);
+    const uint32_t h = RdLe32(p + 12);
+    const uint32_t w = RdLe32(p + 16);
+    if (hdrSize != 124 || w == 0 || h == 0 || w > 16384 || h > 16384)
+    {
+        err = "DDS: invalid dimensions or header size";
+        return false;
+    }
+
+    const uint32_t pfFlags = RdLe32(p + 80);
+    const uint32_t fourCC = RdLe32(p + 84);
+    const uint32_t rgbBits = RdLe32(p + 88);
+
+    const bool isFourCC = (pfFlags & 0x4u) != 0;
+    const uint32_t kDxt1 = 0x31545844u; // "DXT1"
+    const uint32_t kDxt3 = 0x33545844u; // "DXT3"
+    const uint32_t kDxt5 = 0x35545844u; // "DXT5"
+
+    out.width = w;
+    out.height = h;
+    out.channels = 4;
+    out.pixels.resize((size_t)w * (size_t)h * 4u, 255u);
+
+    if (isFourCC && (fourCC == kDxt1 || fourCC == kDxt3 || fourCC == kDxt5))
+    {
+        const uint32_t bw = (w + 3u) / 4u;
+        const uint32_t bh = (h + 3u) / 4u;
+        const size_t blkBytes = (fourCC == kDxt1) ? 8u : 16u;
+        if (128u + (size_t)bw * (size_t)bh * blkBytes > size)
+        {
+            err = "DDS: truncated compressed surface";
+            return false;
+        }
+        const uint8_t* src = p + 128;
+        for (uint32_t by = 0; by < bh; ++by)
+        {
+            for (uint32_t bx = 0; bx < bw; ++bx)
+            {
+                const uint8_t* blk = src + ((size_t)by * bw + bx) * blkBytes;
+                uint8_t colors[4][4];
+                uint32_t cidx = 0;
+                uint8_t alphaLut[8] = {};
+                uint64_t aBits = 0;
+
+                if (fourCC == kDxt1)
+                {
+                    DecodeBc1ColorBlock(blk, false, colors, cidx);
+                }
+                else if (fourCC == kDxt3)
+                {
+                    for (int k = 0; k < 8; ++k)
+                        aBits |= ((uint64_t)blk[k]) << (k * 8);
+                    DecodeBc1ColorBlock(blk + 8, true, colors, cidx);
+                }
+                else // DXT5
+                {
+                    const uint8_t a0 = blk[0];
+                    const uint8_t a1 = blk[1];
+                    alphaLut[0] = a0;
+                    alphaLut[1] = a1;
+                    if (a0 > a1)
+                    {
+                        for (int k = 1; k <= 6; ++k)
+                            alphaLut[k + 1] = (uint8_t)(((7 - k) * a0 + k * a1 + 3) / 7);
+                    }
+                    else
+                    {
+                        for (int k = 1; k <= 4; ++k)
+                            alphaLut[k + 1] = (uint8_t)(((5 - k) * a0 + k * a1 + 2) / 5);
+                        alphaLut[6] = 0;
+                        alphaLut[7] = 255;
+                    }
+                    for (int k = 0; k < 6; ++k)
+                        aBits |= ((uint64_t)blk[2 + k]) << (k * 8);
+                    DecodeBc1ColorBlock(blk + 8, true, colors, cidx);
+                }
+
+                for (uint32_t py = 0; py < 4; ++py)
+                {
+                    const uint32_t y = by * 4u + py;
+                    if (y >= h)
+                        continue;
+                    for (uint32_t px = 0; px < 4; ++px)
+                    {
+                        const uint32_t x = bx * 4u + px;
+                        if (x >= w)
+                            continue;
+                        const uint32_t pi = py * 4u + px;
+                        const uint32_t ci = (cidx >> (pi * 2u)) & 3u;
+                        uint8_t* dst = &out.pixels[((size_t)y * w + x) * 4u];
+                        dst[0] = colors[ci][0];
+                        dst[1] = colors[ci][1];
+                        dst[2] = colors[ci][2];
+                        if (fourCC == kDxt1)
+                            dst[3] = colors[ci][3];
+                        else if (fourCC == kDxt3)
+                            dst[3] = (uint8_t)(((aBits >> (pi * 4u)) & 0xFu) * 17u);
+                        else
+                            dst[3] = alphaLut[(aBits >> (pi * 3u)) & 7u];
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    if (!isFourCC && (rgbBits == 24 || rgbBits == 32))
+    {
+        const size_t bpp = rgbBits / 8u;
+        const size_t need = 128u + (size_t)w * (size_t)h * bpp;
+        if (need > size)
+        {
+            err = "DDS: truncated uncompressed surface";
+            return false;
+        }
+        const uint8_t* src = p + 128;
+        const uint32_t rMask = RdLe32(p + 92);
+        const bool isBgr = (rMask == 0x00FF0000u);
+        for (size_t i = 0; i < (size_t)w * (size_t)h; ++i)
+        {
+            const uint8_t* s = src + i * bpp;
+            uint8_t* d = &out.pixels[i * 4u];
+            d[0] = isBgr ? s[2] : s[0];
+            d[1] = s[1];
+            d[2] = isBgr ? s[0] : s[2];
+            d[3] = (bpp == 4) ? s[3] : 255u;
+        }
+        return true;
+    }
+
+    err = "DDS: unsupported pixel format";
+    return false;
+}
+
 } // namespace df3migrate

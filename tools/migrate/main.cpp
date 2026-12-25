@@ -16,6 +16,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "src/core/text_def.h"
 #include "tools/convert/level_compile.h"
 #include "tools/migrate/bsp_level.h"
+#include "tools/migrate/ef2_model.h"
 #include "tools/migrate/efx_convert.h"
 #include "tools/migrate/game_def.h"
 #include "tools/migrate/gltf.h"
@@ -1839,6 +1840,480 @@ int EfxCmd(int argc, char** argv)
     return failed ? 1 : 0;
 }
 
+int Ef2MapCmd(int argc, char** argv)
+{
+    std::string retailDir, mapName, outData, outSrcDir, demoModel;
+    df3convert::CompileOptions copt;
+    copt.lodLevels = 1;
+    bool keepRetailLight = true;
+
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--map") && i + 1 < argc)
+            mapName = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else if (!strcmp(argv[i], "--out-src") && i + 1 < argc)
+            outSrcDir = argv[++i];
+        else if (!strcmp(argv[i], "--demo-model") && i + 1 < argc)
+            demoModel = argv[++i];
+        else if (!strcmp(argv[i], "--discard-retail-light"))
+            keepRetailLight = false;
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-map: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+
+    if (retailDir.empty() || mapName.empty() || outData.empty())
+    {
+        fprintf(stderr,
+                "usage: df3migrate ef2-map --retail EF2_BASE_DIR --map NAME --out-data DATA_EF2_DIR [--out-src DIR]\n");
+        return 2;
+    }
+
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef2-map: %s\n", err.c_str());
+        return 1;
+    }
+
+    std::string bspKey = "maps/" + mapName;
+    if (bspKey.size() < 4 || bspKey.compare(bspKey.size() - 4, 4, ".bsp") != 0)
+        bspKey += ".bsp";
+    for (char& c : bspKey)
+        c = (char)tolower((unsigned char)c);
+
+    auto bspIt = g.entries.find(bspKey);
+    if (bspIt == g.entries.end())
+    {
+        fprintf(stderr, "df3migrate ef2-map: '%s' not found in %s\n", bspKey.c_str(), retailDir.c_str());
+        CloseGame(g);
+        return 1;
+    }
+
+    std::vector<uint8_t> bspBytes;
+    if (!ReadEntry(g, bspIt->second, bspBytes, err))
+    {
+        fprintf(stderr, "df3migrate ef2-map: %s\n", err.c_str());
+        CloseGame(g);
+        return 1;
+    }
+
+    // Load and parse all EF2 shaders/*.shader files.
+    std::string retailShaderCorpus;
+    std::map<std::string, ShaderDef> shaderByName;
+    int shaderFilesParsed = 0;
+    int shaderFilesFailed = 0;
+    for (const auto& kv : g.entries)
+    {
+        if (kv.first.rfind("shaders/", 0) == 0 && kv.first.size() > 7 &&
+            kv.first.compare(kv.first.size() - 7, 7, ".shader") == 0)
+        {
+            std::vector<uint8_t> sbytes;
+            std::string serr;
+            if (ReadEntry(g, kv.second, sbytes, serr) && !sbytes.empty())
+            {
+                std::string text(reinterpret_cast<const char*>(sbytes.data()), sbytes.size());
+                retailShaderCorpus.append(text);
+                retailShaderCorpus.push_back('\n');
+                std::vector<ShaderDef> defs;
+                if (ParseShaderFile(text, defs, serr))
+                {
+                    ++shaderFilesParsed;
+                    for (auto& d : defs)
+                    {
+                        std::string canon = dfw::CanonicalizePath(d.name);
+                        shaderByName[d.name] = d;
+                        shaderByName[canon] = std::move(d);
+                    }
+                }
+                else
+                {
+                    ++shaderFilesFailed;
+                }
+            }
+        }
+    }
+
+    df3convert::LevelSource src;
+    dfl::LightFile light;
+    BspExtractStats estats;
+    if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), src, &light, &estats, err, !keepRetailLight))
+    {
+        fprintf(stderr, "df3migrate ef2-map: extract failed: %s\n", err.c_str());
+        CloseGame(g);
+        return 1;
+    }
+
+    // PoC: map EF2 brush entities (script_object / func_door) to JK func_static so inline *1..*N submodels render.
+    {
+        const std::string from = "\"script_object\"";
+        const std::string to = "\"func_static\"";
+        size_t pos = 0;
+        while ((pos = src.entities.find(from, pos)) != std::string::npos)
+        {
+            src.entities.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    }
+    if (!demoModel.empty())
+    {
+        src.entities += "\n{\n\"classname\" \"misc_model_ghoul\"\n\"model\" \"" + demoModel +
+                        "\"\n\"origin\" \"104 -455 376\"\n\"angles\" \"0 90 0\"\n}\n";
+        src.entities += "\n{\n\"classname\" \"misc_model_ghoul\"\n\"model\" \"model/char/hazardteam_munro-voyager.dfo\""
+                        "\n\"origin\" \"152 -455 376\"\n\"angles\" \"0 90 0\"\n}\n";
+    }
+
+    std::vector<dfw::Light> sunLights;
+    if (src.hasSky && !retailShaderCorpus.empty())
+        PopulateSkyFromShaderText(retailShaderCorpus, src.sky, &sunLights, false);
+    for (auto& sl : sunLights)
+        src.lights.push_back(std::move(sl));
+    ExtractQ3LightsToLits(src.entities, src.hasSky, src.lights);
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    auto writeBytesTo = [&](const fs::path& dst, const void* data, size_t n) -> bool {
+        if (dst.has_parent_path())
+            fs::create_directories(dst.parent_path(), ec);
+        FILE* f = fopen(dst.string().c_str(), "wb");
+        if (!f)
+            return false;
+        const bool ok = (n == 0) || (fwrite(data, 1, n, f) == n);
+        return fclose(f) == 0 && ok;
+    };
+
+    auto stripImageExt = [](std::string s) {
+        for (char& c : s)
+            c = (c == '\\') ? '/' : (char)tolower((unsigned char)c);
+        while (s.size() >= 2 && s[0] == '.' && s[1] == '/')
+            s.erase(0, 2);
+        while (!s.empty() && s[0] == '/')
+            s.erase(0, 1);
+        const size_t slash = s.rfind('/');
+        const size_t dot = s.rfind('.');
+        if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+        {
+            const std::string ext = s.substr(dot);
+            if (ext == ".dds" || ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png")
+                s.resize(dot);
+        }
+        return s;
+    };
+
+    // Export .dfm materials and gather all referenced texture stems.
+    std::set<std::string> wantedTextures;
+    std::set<std::string> writtenDfm;
+    DfmStats dfmStats;
+    int dfmCount = 0;
+
+    auto processMaterial = [&](const std::string& rawName) {
+        if (rawName.empty())
+            return;
+        const std::string matCanon = dfw::CanonicalizePath(stripImageExt(rawName));
+        wantedTextures.insert(matCanon);
+        auto it = shaderByName.find(matCanon);
+        if (it == shaderByName.end())
+        {
+            std::string plural = matCanon;
+            if (plural.rfind("texture/", 0) == 0)
+                plural = "textures/" + plural.substr(8);
+            it = shaderByName.find(plural);
+        }
+        if (it != shaderByName.end())
+        {
+            const ShaderDef& def = it->second;
+            const std::string dfmRel = SingularDataPath(DfmPath(def.name));
+            if (!dfmRel.empty() && writtenDfm.insert(dfmRel).second)
+            {
+                const std::string dfmText = ToDfm(def, dfmStats);
+                if (writeBytesTo(fs::path(outData) / dfmRel, dfmText.data(), dfmText.size()))
+                    ++dfmCount;
+            }
+            for (const auto& line : def.lines)
+            {
+                if (line.depth != 2 || line.tokens.size() < 2)
+                    continue;
+                std::string kw = line.tokens[0];
+                for (char& c : kw)
+                    c = (char)tolower((unsigned char)c);
+                if ((kw == "map" || kw == "clampmap") && !line.tokens[1].empty() && line.tokens[1][0] != '$')
+                {
+                    wantedTextures.insert(dfw::CanonicalizePath(stripImageExt(line.tokens[1])));
+                }
+                else if (kw == "animmap" || kw == "oneshotanimmap" || kw == "clampanimmap")
+                {
+                    for (size_t ti = 2; ti < line.tokens.size(); ++ti)
+                    {
+                        if (!line.tokens[ti].empty() && line.tokens[ti][0] != '$')
+                            wantedTextures.insert(dfw::CanonicalizePath(stripImageExt(line.tokens[ti])));
+                    }
+                }
+            }
+        }
+    };
+
+    for (const auto& m : src.materials)
+        processMaterial(m.name);
+    for (const auto& f : src.fogs)
+        processMaterial(f.material);
+    if (src.hasSky)
+        processMaterial(src.sky.skyMaterial);
+
+    // Decode referenced textures (.dds / .tga / .jpg / .png) -> .png under outData.
+    int texWritten = 0;
+    int texMissing = 0;
+    int texFailed = 0;
+    const char* const kImgExts[] = { ".dds", ".tga", ".jpg", ".jpeg", ".png" };
+
+    for (const auto& stem : wantedTextures)
+    {
+        if (stem.empty() || stem[0] == '$' || stem.rfind("texture/common/", 0) == 0)
+            continue;
+        std::vector<std::string> candidates;
+        candidates.push_back(stem);
+        if (stem.rfind("texture/", 0) == 0)
+            candidates.push_back("textures/" + stem.substr(8));
+        else if (stem.rfind("model/", 0) == 0)
+            candidates.push_back("models/" + stem.substr(6));
+        else if (stem.rfind("sprite/", 0) == 0)
+            candidates.push_back("sprites/" + stem.substr(7));
+
+        const Entry* foundEntry = nullptr;
+        std::string foundExt;
+        for (const auto& cand : candidates)
+        {
+            for (const char* ext : kImgExts)
+            {
+                auto it = g.entries.find(cand + ext);
+                if (it != g.entries.end())
+                {
+                    foundEntry = &it->second;
+                    foundExt = ext;
+                    break;
+                }
+            }
+            if (foundEntry)
+                break;
+        }
+        if (!foundEntry)
+        {
+            ++texMissing;
+            continue;
+        }
+
+        std::vector<uint8_t> raw;
+        std::string rerr;
+        if (!ReadEntry(g, *foundEntry, raw, rerr))
+        {
+            ++texFailed;
+            continue;
+        }
+
+        std::vector<uint8_t> pngOut;
+        if (foundExt == ".png")
+        {
+            pngOut = std::move(raw);
+        }
+        else
+        {
+            Image img;
+            bool ok = false;
+            if (foundExt == ".dds")
+                ok = DecodeDds(raw.data(), raw.size(), img, rerr);
+            else if (foundExt == ".tga")
+                ok = DecodeTga(raw.data(), raw.size(), img, rerr);
+            else
+                ok = DecodeJpeg(raw.data(), raw.size(), img, rerr);
+            if (!ok)
+            {
+                fprintf(stderr, "  warn: decode %s%s failed: %s\n", stem.c_str(), foundExt.c_str(), rerr.c_str());
+                ++texFailed;
+                continue;
+            }
+            DropOpaqueAlpha(img);
+            pngOut = EncodePng(img);
+        }
+
+        const fs::path dstPath = fs::path(outData) / (SingularDataPath(stem) + ".png");
+        if (writeBytesTo(dstPath, pngOut.data(), pngOut.size()))
+            ++texWritten;
+        else
+            ++texFailed;
+    }
+
+    CloseGame(g);
+
+    uint64_t srcHash = 0;
+    if (!outSrcDir.empty())
+    {
+        if (!df3convert::WriteLevelSourceDir(outSrcDir, src, err))
+        {
+            fprintf(stderr, "df3migrate ef2-map: write source failed: %s\n", err.c_str());
+            return 1;
+        }
+        df3convert::LevelSource reloaded;
+        if (!df3convert::ReadLevelSourceDir(outSrcDir, reloaded, err, &srcHash))
+        {
+            fprintf(stderr, "df3migrate ef2-map: reload source failed: %s\n", err.c_str());
+            return 1;
+        }
+        src = std::move(reloaded);
+    }
+
+    dfw::World world;
+    df3convert::CompileStats cstats;
+    if (!df3convert::CompileLevel(src, srcHash, copt, world, &cstats, err))
+    {
+        fprintf(stderr, "df3migrate ef2-map: compile failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    const fs::path dfwPath = fs::path(outData) / "level" / (mapName + ".dfw");
+    fs::create_directories(dfwPath.parent_path(), ec);
+    if (!dfw::WriteFile(dfwPath.string(), world, err))
+    {
+        fprintf(stderr, "df3migrate ef2-map: write .dfw failed: %s\n", err.c_str());
+        return 1;
+    }
+
+    if (keepRetailLight && !light.pages.empty())
+    {
+        const fs::path dflPath = fs::path(outData) / "light" / (mapName + ".dfl");
+        fs::create_directories(dflPath.parent_path(), ec);
+        light.geometryHash = world.info.geometryHash;
+        if (!dfl::WriteFile(dflPath.string(), light, err))
+        {
+            fprintf(stderr, "df3migrate ef2-map: write .dfl failed: %s\n", err.c_str());
+            return 1;
+        }
+    }
+
+    // Write minimal game.dfscript so DF3 discovers the ef2 game directory.
+    const std::string gameManifest =
+        "@version 1\n"
+        "@kind data\n\n"
+        "game {\n"
+        "\tid: 0\n"
+        "\tdir: ef2\n"
+        "\ttitle: Star Trek: Elite Force II\n"
+        "\tdifficulty: easy, normal, hard\n"
+        "\tdefault_map: " + mapName + "\n"
+        "\tdefault_name: Munro\n"
+        "\tcustom_character: no\n"
+        "}\n";
+    writeBytesTo(fs::path(outData) / "game.dfscript", gameManifest.data(), gameManifest.size());
+
+    printf("df3migrate ef2-map '%s' done:\n"
+           "  bsp: mats=%u models=%u meshes=%u patches=%u brushes=%u lmaps=%u\n"
+           "  dfw: clusters=%u verts=%u tris=%u colMeshes=%u hash=%016llx\n"
+           "  assets: shaderFiles=%d(fail=%d) dfm=%d textures=%d(missing=%d,fail=%d)\n",
+           mapName.c_str(), estats.materials, estats.models, estats.planarMeshes, estats.patches, estats.brushes,
+           estats.lightmapPages, cstats.outputClusters, cstats.outputVertices, cstats.outputTriangles,
+           cstats.outputColMeshes, (unsigned long long)world.info.geometryHash, shaderFilesParsed, shaderFilesFailed,
+           dfmCount, texWritten, texMissing, texFailed);
+    return 0;
+}
+
+int Ef2ModelCmd(int argc, char** argv)
+{
+    std::string retailDir, tikPath, outData;
+    Ef2ModelConvertOptions opt;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--tik") && i + 1 < argc)
+            tikPath = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else if (!strcmp(argv[i], "--clips") && i + 1 < argc)
+            opt.maxClips = (int)strtol(argv[++i], nullptr, 10);
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-model: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || tikPath.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate ef2-model --retail EF2_BASE_DIR --tik MODEL.TIK --out-data DATA_EF2_DIR [--clips N]\n");
+        return 2;
+    }
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef2-model: %s\n", err.c_str());
+        return 1;
+    }
+    Ef2ModelConvertStats st;
+    const bool ok = ConvertEf2TikModel(g, tikPath, outData, opt, st, err);
+    CloseGame(g);
+    if (!ok)
+    {
+        fprintf(stderr, "df3migrate ef2-model: %s\n", err.c_str());
+        return 1;
+    }
+    printf("df3migrate ef2-model '%s' done:\n"
+           "  dfo: %s (script: %s)\n"
+           "  kind: %s bones=%u tags=%u surfs=%u(replaced=%u,hidden=%u) verts=%u tris=%u morphs=%u exprs=%u maxBindDiff=%.3f\n"
+           "  assets: clips=%u dfm=%u textures=%u(missing=%u)\n",
+           tikPath.c_str(), st.outModelPath.c_str(), st.outScriptPath.c_str(), st.isTan ? "TAN" : "SKB", st.bones,
+           st.tags, st.surfaces, st.replacedSurfaces, st.hiddenSurfaces, st.vertices, st.triangles, st.morphTargets,
+           st.expressions, st.maxBindDiscrepancy, st.clipsWritten, st.dfmWritten, st.texturesWritten,
+           st.texturesMissing);
+    return 0;
+}
+
+int Ef2LipsyncCmd(int argc, char** argv)
+{
+    std::string retailDir, outData;
+    int maxFiles = 0;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else if (!strcmp(argv[i], "--max") && i + 1 < argc)
+            maxFiles = (int)strtol(argv[++i], nullptr, 10);
+        else
+        {
+            fprintf(stderr, "df3migrate ef2-lipsync: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate ef2-lipsync --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N]\n");
+        return 2;
+    }
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef2-lipsync: %s\n", err.c_str());
+        return 1;
+    }
+    Ef2LipsyncConvertStats st;
+    const bool ok = ConvertEf2Lipsync(g, outData, maxFiles, st, err);
+    CloseGame(g);
+    if (!ok)
+    {
+        fprintf(stderr, "df3migrate ef2-lipsync: %s\n", err.c_str());
+        return 1;
+    }
+    printf("df3migrate ef2-lipsync done: lip=%u vlp=%u failed=%u\n", st.lipConverted, st.vlpConverted, st.failed);
+    return 0;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
@@ -1846,6 +2321,9 @@ int Usage()
                     "       df3migrate models    --jo DIR --ja DIR\n"
                     "       df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only EXT[,EXT] [--force]\n"
                     "       df3migrate bsp       (--bsp FILE | --retail DIR --map NAME) [--out-src DIR] [--out-dfw FILE] [--out-dfl FILE]\n"
+                    "       df3migrate ef2-map   --retail EF2_BASE_DIR --map NAME --out-data DATA_EF2_DIR [--out-src DIR]\n"
+                    "       df3migrate ef2-model --retail EF2_BASE_DIR --tik MODEL.TIK --out-data DATA_EF2_DIR [--clips N]\n"
+                    "       df3migrate ef2-lipsync --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N]\n"
                     "       df3migrate efx       --in <file_or_dir> --out <file_or_dir>\n"
                     "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
@@ -1860,6 +2338,12 @@ int main(int argc, char** argv)
         return Usage();
     if (!strcmp(argv[1], "bsp"))
         return BspCmd(argc, argv);
+    if (!strcmp(argv[1], "ef2-map"))
+        return Ef2MapCmd(argc, argv);
+    if (!strcmp(argv[1], "ef2-model"))
+        return Ef2ModelCmd(argc, argv);
+    if (!strcmp(argv[1], "ef2-lipsync"))
+        return Ef2LipsyncCmd(argc, argv);
     if (!strcmp(argv[1], "efx"))
         return EfxCmd(argc, argv);
     Args a;

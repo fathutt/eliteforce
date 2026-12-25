@@ -54,6 +54,9 @@ bool LooksLikeJpeg(const uint8_t* pData, size_t size);
 // Decodes a retail JPEG into an 8-bit RGB image for lossless PNG output in data/.
 bool DecodeJpeg(const uint8_t* pData, size_t size, Image& out, std::string& err);
 
+// Decodes a retail DDS (DXT1, DXT3, DXT5, or uncompressed 24/32-bit) into RGB/RGBA.
+bool DecodeDds(const uint8_t* pData, size_t size, Image& out, std::string& err);
+
 } // namespace df3migrate
 
 #endif // DF3_TOOLS_MIGRATE_IMAGE_H

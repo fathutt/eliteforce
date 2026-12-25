@@ -47,3 +47,4 @@ __pycache__/
 # Anchored, like /build*/ above, so a "data" directory belonging to some
 # third-party source under third_party/ is not silently swallowed with it.
 /data/
+/ef2_run/

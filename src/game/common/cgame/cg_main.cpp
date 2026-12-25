@@ -1095,7 +1095,7 @@ void CG_RegisterClientRenderInfo(clientInfo_t *ci, renderInfo_t *ri)
 	{
 		if ( !CG_RegisterClientModelname( ci, DEFAULT_HEADMODEL, "default", DEFAULT_TORSOMODEL, "default", DEFAULT_LEGSMODEL, "default" ) )
 		{
-			CG_Error( "DEFAULT_MODELS failed to register");
+			CG_Printf( S_COLOR_YELLOW "CG_NewClientinfo: DEFAULT_MODELS not installed, continuing without client model\n" );
 		}
 	}
 }

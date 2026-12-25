@@ -1636,8 +1636,9 @@ void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const cha
 		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName), G_ModelIndex( va("models/players/%s/model.glm", modelName) ), NULL_HANDLE, NULL_HANDLE, 0, 0 );
 	}
 	if (ent->playerModel == -1)
-	{//very bad thing here!
-		Com_Error(ERR_DROP, "Cannot fall back to default model %s!", modelName);
+	{// EF2 PoC: allow running maps without JK character models installed
+		gi.Printf( S_COLOR_YELLOW"G_SetG2PlayerModel: no default model %s available, continuing without player model\n", modelName );
+		return;
 	}
 
 	// UI-58: mCustomSkin stores the CS_CHARSKINS configstring index (game state

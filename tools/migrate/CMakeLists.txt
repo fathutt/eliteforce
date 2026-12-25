@@ -5,6 +5,7 @@
 
 add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/bsp_level.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_model.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/efx_convert.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game_def.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/gltf.cpp"
@@ -16,6 +17,7 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
+	"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"

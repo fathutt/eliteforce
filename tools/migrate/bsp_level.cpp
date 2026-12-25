@@ -35,7 +35,46 @@ namespace
 
 constexpr uint32_t kRbspIdent = 0x50534252u; // "RBSP"
 constexpr uint32_t kRbspVersion = 1u;
+constexpr uint32_t kEf2Ident = 0x21324645u; // "EF2!"
+constexpr uint32_t kEf2Version = 20u;
+constexpr int kEf2HeaderLumps = 30;
 constexpr int kHeaderLumps = 18;
+
+uint32_t MapEf2SurfaceFlags(uint32_t f)
+{
+	uint32_t out = 0;
+	if (f & (1u << 0))  out |= SURF_NODAMAGE;
+	if (f & (1u << 1))  out |= SURF_SLICK;
+	if (f & (1u << 2))  out |= SURF_SKY;
+	if (f & (1u << 4))  out |= SURF_NOIMPACT;
+	if (f & (1u << 5))  out |= SURF_NOMARKS;
+	if (f & (1u << 7))  out |= SURF_NODRAW;
+	if (f & (1u << 8))  out |= SURF_NODRAW; // SURF_SKIP
+	if (f & (1u << 13)) out |= SURF_NOSTEPS;
+	if (f & ((1u << 16) | (1u << 17) | (1u << 26))) out |= SURF_METALSTEPS;
+	if (f & (1u << 23)) out |= SURF_NODLIGHT;
+	return out;
+}
+
+uint32_t MapEf2ContentFlags(uint32_t f)
+{
+	uint32_t out = 0;
+	if (f & (1u << 0))  out |= CONTENTS_SOLID;
+	if (f & (1u << 3))  out |= CONTENTS_LAVA;
+	if (f & (1u << 4))  out |= CONTENTS_SLIME;
+	if (f & (1u << 5))  out |= CONTENTS_WATER;
+	if (f & (1u << 6))  out |= CONTENTS_FOG;
+	if (f & (1u << 7))  out |= CONTENTS_LADDER;
+	if (f & (1u << 11)) out |= CONTENTS_TELEPORTER;
+	if (f & (1u << 16)) out |= CONTENTS_PLAYERCLIP;
+	if (f & (1u << 17)) out |= CONTENTS_MONSTERCLIP;
+	if (f & (1u << 19)) out |= CONTENTS_SHOTCLIP;
+	if (f & (1u << 22)) out |= CONTENTS_BOTCLIP;
+	if (f & (1u << 27)) out |= CONTENTS_DETAIL;
+	if (f & (1u << 29)) out |= CONTENTS_TRANSLUCENT;
+	if (f & (1u << 31)) out |= CONTENTS_NODROP;
+	return out;
+}
 constexpr int kLumpEntities = 0;
 constexpr int kLumpShaders = 1;
 constexpr int kLumpPlanes = 2;
@@ -92,7 +131,7 @@ std::string CleanShaderStem(const uint8_t* raw, size_t maxLen)
 	for (char& c : s)
 		c = (c == '\\') ? '/' : (char)std::tolower((unsigned char)c);
 	// Strip common image extension if present.
-	for (const char* ext : { ".tga", ".jpg", ".jpeg", ".png" })
+	for (const char* ext : { ".tga", ".jpg", ".jpeg", ".png", ".dds" })
 	{
 		const size_t el = std::strlen(ext);
 		if (s.size() > el && s.compare(s.size() - el, el, ext) == 0)
@@ -240,47 +279,96 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		*outLight = dfl::LightFile{};
 	err.clear();
 
-	const size_t headerBytes = 8 + (size_t)kHeaderLumps * 8;
-	if (!data || size < headerBytes)
+	if (!data || size < 12)
 	{
-		err = "BSP too small for RBSP header";
+		err = "BSP too small for header";
 		return false;
 	}
-	if (RdU32(data) != kRbspIdent || RdU32(data + 4) != kRbspVersion)
+	const uint32_t ident = RdU32(data);
+	const uint32_t version = RdU32(data + 4);
+	const bool isEf2 = (ident == kEf2Ident && version == kEf2Version);
+	const bool isRbsp = (ident == kRbspIdent && version == kRbspVersion);
+	if (!isRbsp && !isEf2)
 	{
-		err = "BSP header is not RBSP version 1";
+		err = "BSP header is neither RBSP v1 nor EF2! v20";
 		return false;
 	}
 
 	LumpSpan lumps[kHeaderLumps];
-	for (int i = 0; i < kHeaderLumps; ++i)
+	if (isRbsp)
 	{
-		const uint32_t ofs = RdU32(data + 8 + i * 8);
-		const uint32_t len = RdU32(data + 8 + i * 8 + 4);
-		if (ofs > size || len > size - ofs)
+		const size_t headerBytes = 8 + (size_t)kHeaderLumps * 8;
+		if (size < headerBytes)
 		{
-			err = "BSP lump " + std::to_string(i) + " out of bounds";
+			err = "BSP too small for RBSP header";
 			return false;
 		}
-		lumps[i] = { data + ofs, len };
+		for (int i = 0; i < kHeaderLumps; ++i)
+		{
+			const uint32_t ofs = RdU32(data + 8 + i * 8);
+			const uint32_t len = RdU32(data + 8 + i * 8 + 4);
+			if (ofs > size || len > size - ofs)
+			{
+				err = "BSP lump " + std::to_string(i) + " out of bounds";
+				return false;
+			}
+			lumps[i] = { data + ofs, len };
+		}
+	}
+	else
+	{
+		const size_t headerBytes = 12 + (size_t)kEf2HeaderLumps * 8;
+		if (size < headerBytes)
+		{
+			err = "BSP too small for EF2! header";
+			return false;
+		}
+		LumpSpan raw[kEf2HeaderLumps];
+		for (int i = 0; i < kEf2HeaderLumps; ++i)
+		{
+			const uint32_t ofs = RdU32(data + 12 + i * 8);
+			const uint32_t len = RdU32(data + 12 + i * 8 + 4);
+			if (ofs > size || len > size - ofs)
+			{
+				err = "EF2 BSP lump " + std::to_string(i) + " out of bounds";
+				return false;
+			}
+			raw[i] = { data + ofs, len };
+		}
+		lumps[kLumpEntities]    = raw[16];
+		lumps[kLumpShaders]     = raw[0];
+		lumps[kLumpPlanes]      = raw[1];
+		lumps[kLumpLeafs]       = raw[10];
+		lumps[kLumpModels]      = raw[15];
+		lumps[kLumpBrushes]     = raw[13];
+		lumps[kLumpBrushSides]  = raw[12];
+		lumps[kLumpDrawVerts]   = raw[6];
+		lumps[kLumpDrawIndexes] = raw[7];
+		lumps[kLumpFogs]        = raw[14];
+		lumps[kLumpSurfaces]    = raw[5];
+		lumps[kLumpLightmaps]   = raw[2];
+		lumps[kLumpVisibility]  = raw[17];
 	}
 
 	outSrc.info.navChecksum = Q3BlockChecksum(data, size);
 
-	// 1. Shaders / Materials (72B each)
-	if ((lumps[kLumpShaders].len % 72) != 0)
+	// 1. Shaders / Materials (72B RBSP, 76B EF2)
+	const uint32_t shaderStride = isEf2 ? 76u : 72u;
+	if ((lumps[kLumpShaders].len % shaderStride) != 0)
 	{
 		err = "BSP LUMP_SHADERS size invalid";
 		return false;
 	}
-	const uint32_t numShaders = lumps[kLumpShaders].len / 72;
+	const uint32_t numShaders = lumps[kLumpShaders].len / shaderStride;
 	outSrc.materials.resize(numShaders);
 	for (uint32_t i = 0; i < numShaders; ++i)
 	{
-		const uint8_t* p = lumps[kLumpShaders].ptr + (size_t)i * 72;
+		const uint8_t* p = lumps[kLumpShaders].ptr + (size_t)i * shaderStride;
 		outSrc.materials[i].name = dfw::CanonicalizePath(CleanShaderStem(p, 64));
-		outSrc.materials[i].surfaceFlags = dfw::SanitizeSurfaceFlags(RdU32(p + 64));
-		outSrc.materials[i].contentFlags = dfw::SanitizeContentFlags(RdU32(p + 68));
+		const uint32_t rawSurf = RdU32(p + 64);
+		const uint32_t rawCont = RdU32(p + 68);
+		outSrc.materials[i].surfaceFlags = dfw::SanitizeSurfaceFlags(isEf2 ? MapEf2SurfaceFlags(rawSurf) : rawSurf);
+		outSrc.materials[i].contentFlags = dfw::SanitizeContentFlags(isEf2 ? MapEf2ContentFlags(rawCont) : rawCont);
 		// Detect first sky shader for SKY_ block (DF3 kSurfSky = 0x2000).
 		if (!outSrc.hasSky && (outSrc.materials[i].surfaceFlags & dfw::kSurfSky) != 0)
 		{
@@ -316,19 +404,20 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		outSrc.planes[i].dist = RdF32(p + 12);
 	}
 
-	// 4. Brushsides (12B each: planeNum, shaderNum, drawSurfNum)
-	if ((lumps[kLumpBrushSides].len % 12) != 0)
+	// 4. Brushsides (RBSP: 12B planeNum/shaderNum/drawSurfNum; EF2: 8B shaderNum/planeNum)
+	const uint32_t brushSideStride = isEf2 ? 8u : 12u;
+	if ((lumps[kLumpBrushSides].len % brushSideStride) != 0)
 	{
 		err = "BSP LUMP_BRUSHSIDES size invalid";
 		return false;
 	}
-	const uint32_t numBrushSides = lumps[kLumpBrushSides].len / 12;
+	const uint32_t numBrushSides = lumps[kLumpBrushSides].len / brushSideStride;
 	outSrc.brushSides.resize(numBrushSides);
 	for (uint32_t i = 0; i < numBrushSides; ++i)
 	{
-		const uint8_t* p = lumps[kLumpBrushSides].ptr + (size_t)i * 12;
-		const uint32_t planeNum = RdU32(p + 0);
-		const uint32_t shaderNum = RdU32(p + 4);
+		const uint8_t* p = lumps[kLumpBrushSides].ptr + (size_t)i * brushSideStride;
+		const uint32_t planeNum = isEf2 ? RdU32(p + 4) : RdU32(p + 0);
+		const uint32_t shaderNum = isEf2 ? RdU32(p + 0) : RdU32(p + 4);
 		if (planeNum >= numPlanes || shaderNum >= numShaders)
 		{
 			err = "BSP brushside references invalid plane or shader";
@@ -339,7 +428,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		outSrc.brushSides[i].surfaceFlags = outSrc.materials[shaderNum].surfaceFlags;
 	}
 
-	// 5. Brushes (12B each: firstSide, numSides, shaderNum)
+	// 5. Brushes (12B: RBSP firstSide/numSides/shaderNum; EF2 numSides/firstSide/shaderNum)
 	if ((lumps[kLumpBrushes].len % 12) != 0)
 	{
 		err = "BSP LUMP_BRUSHES size invalid";
@@ -350,8 +439,8 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 	for (uint32_t i = 0; i < numBrushes; ++i)
 	{
 		const uint8_t* p = lumps[kLumpBrushes].ptr + (size_t)i * 12;
-		const uint32_t firstSide = RdU32(p + 0);
-		const uint32_t sideCount = RdU32(p + 4);
+		const uint32_t firstSide = isEf2 ? RdU32(p + 4) : RdU32(p + 0);
+		const uint32_t sideCount = isEf2 ? RdU32(p + 0) : RdU32(p + 4);
 		const uint32_t shaderNum = RdU32(p + 8);
 		if (firstSide > numBrushSides || sideCount > numBrushSides - firstSide || shaderNum >= numShaders)
 		{
@@ -386,12 +475,13 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		err = "BSP has 0 models";
 		return false;
 	}
-	const uint32_t numSurfaces = lumps[kLumpSurfaces].len / 148;
-	if ((lumps[kLumpSurfaces].len % 148) != 0)
+	const uint32_t surfStride = isEf2 ? 132u : 148u;
+	if ((lumps[kLumpSurfaces].len % surfStride) != 0)
 	{
 		err = "BSP LUMP_SURFACES size invalid";
 		return false;
 	}
+	const uint32_t numSurfaces = lumps[kLumpSurfaces].len / surfStride;
 	std::vector<uint32_t> surfToModel(numSurfaces, 0u);
 	outSrc.models.resize(numModels);
 	for (uint32_t i = 0; i < numModels; ++i)
@@ -441,10 +531,10 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		c.maxs[0] = (float)RdI32(p + 20);
 		c.maxs[1] = (float)RdI32(p + 24);
 		c.maxs[2] = (float)RdI32(p + 28);
-		c.area = area;
+		c.area = isEf2 ? 0 : area;
 		c.cluster = cluster;
-		if (area > maxArea)
-			maxArea = area;
+		if (c.area > maxArea)
+			maxArea = c.area;
 		outSrc.areaCells.push_back(c);
 	}
 	outSrc.areaCount = (uint32_t)(maxArea + 1);
@@ -501,14 +591,16 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		}
 	}
 
-	// 10. Surfaces (148B) + DrawVerts (80B) + DrawIndexes (4B)
-	if ((lumps[kLumpDrawVerts].len % 80) != 0 || (lumps[kLumpDrawIndexes].len % 4) != 0)
+	// 10. Surfaces (148B RBSP / 132B EF2) + DrawVerts (80B RBSP / 48B EF2) + DrawIndexes (4B)
+	const uint32_t vertStride = isEf2 ? 48u : 80u;
+	if ((lumps[kLumpDrawVerts].len % vertStride) != 0 || (lumps[kLumpDrawIndexes].len % 4) != 0)
 	{
 		err = "BSP drawverts or drawindexes lump size invalid";
 		return false;
 	}
-	const uint32_t numVerts = lumps[kLumpDrawVerts].len / 80;
+	const uint32_t numVerts = lumps[kLumpDrawVerts].len / vertStride;
 	const uint32_t numIndexes = lumps[kLumpDrawIndexes].len / 4;
+	const uint32_t rawLmPagesTotal = lumps[kLumpLightmaps].len / (128u * 128u * 3u);
 
 	bool anyOddLightmap = false;
 	int32_t maxLmNum = -1;
@@ -555,7 +647,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 
 	for (uint32_t si = 0; si < numSurfaces; ++si)
 	{
-		const uint8_t* sp = lumps[kLumpSurfaces].ptr + (size_t)si * 148;
+		const uint8_t* sp = lumps[kLumpSurfaces].ptr + (size_t)si * surfStride;
 		const uint32_t shaderNum = RdU32(sp + 0);
 		const int32_t fogNum = RdI32(sp + 4);
 		const int32_t surfType = RdI32(sp + 8);
@@ -574,7 +666,9 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			continue;
 		}
 
-		const int32_t ln0 = RdI32(sp + 36);
+		int32_t ln0 = isEf2 ? RdI32(sp + 28) : RdI32(sp + 36);
+		if (isEf2 && (ln0 < 0 || (ln0 & (1 << 30)) != 0 || (uint32_t)ln0 >= rawLmPagesTotal))
+			ln0 = -1;
 		// Preserve orthogonal BSP lightmap UV1 charts and page indices even when
 		// discarding retail RGB lightmaps, so df3bake bakes clean seamless pages
 		// instead of falling back to per-triangle auto-packing.
@@ -587,7 +681,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 				maxLmNum = ln0;
 		}
 
-		if (surfType == kMstFlare)
+		if (surfType == kMstFlare && !isEf2)
 		{
 			dfw::Flare fl;
 			fl.materialIdx = shaderNum;
@@ -612,10 +706,14 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		if (lm0 >= 0)
 			attrBits |= dfw::kAttrUv1;
 
+		const size_t uv1Ofs = isEf2 ? 40u : 20u;
+		const size_t nrmOfs = isEf2 ? 20u : 52u;
+		const size_t colOfs = isEf2 ? 32u : 64u;
+
 		if (surfType == kMstPatch)
 		{
-			const uint32_t pw = RdU32(sp + 140);
-			const uint32_t ph = RdU32(sp + 144);
+			const uint32_t pw = isEf2 ? RdU32(sp + 96) : RdU32(sp + 140);
+			const uint32_t ph = isEf2 ? RdU32(sp + 100) : RdU32(sp + 144);
 			if (pw < 3 || ph < 3 || (pw & 1u) == 0 || (ph & 1u) == 0 || pw * ph != nVerts)
 				continue;
 			df3convert::PatchInput patch;
@@ -632,24 +730,26 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			patch.ctrl.resize(nVerts);
 			for (uint32_t v = 0; v < nVerts; ++v)
 			{
-				const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * 80;
+				const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * vertStride;
 				auto& cv = patch.ctrl[v];
 				cv.pos[0] = RdF32(vp + 0);
 				cv.pos[1] = RdF32(vp + 4);
 				cv.pos[2] = RdF32(vp + 8);
 				cv.uv0[0] = RdF32(vp + 12);
 				cv.uv0[1] = RdF32(vp + 16);
-				cv.uv1[0] = RdF32(vp + 20);
-				cv.uv1[1] = RdF32(vp + 24);
-				cv.normal[0] = RdF32(vp + 52);
-				cv.normal[1] = RdF32(vp + 56);
-				cv.normal[2] = RdF32(vp + 60);
-				std::memcpy(cv.color, vp + 64, 4);
+				cv.uv1[0] = RdF32(vp + uv1Ofs);
+				cv.uv1[1] = RdF32(vp + uv1Ofs + 4);
+				cv.normal[0] = RdF32(vp + nrmOfs);
+				cv.normal[1] = RdF32(vp + nrmOfs + 4);
+				cv.normal[2] = RdF32(vp + nrmOfs + 8);
+				std::memcpy(cv.color, vp + colOfs, 4);
 			}
 			rawPatches.push_back(std::move(patch));
 		}
 		else if (surfType == kMstPlanar || surfType == kMstTriSoup)
 		{
+			if (isEf2 && (outSrc.materials[shaderNum].surfaceFlags & SURF_NODRAW) != 0)
+				continue;
 			if (firstIdx > numIndexes || nIdx > numIndexes - firstIdx || nIdx == 0 || (nIdx % 3) != 0)
 				continue;
 			SurfGroupKey key{ surfToModel[si], shaderNum, attrBits, fogNum, lm0 };
@@ -657,7 +757,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 			const uint32_t baseV = (uint32_t)(sm.positions.size() / 3);
 			for (uint32_t v = 0; v < nVerts; ++v)
 			{
-				const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * 80;
+				const uint8_t* vp = lumps[kLumpDrawVerts].ptr + (size_t)(firstVert + v) * vertStride;
 				sm.positions.push_back(RdF32(vp + 0));
 				sm.positions.push_back(RdF32(vp + 4));
 				sm.positions.push_back(RdF32(vp + 8));
@@ -665,14 +765,14 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 				sm.uv0.push_back(RdF32(vp + 16));
 				if (attrBits & dfw::kAttrUv1)
 				{
-					sm.uv1.push_back(RdF32(vp + 20));
-					sm.uv1.push_back(RdF32(vp + 24));
+					sm.uv1.push_back(RdF32(vp + uv1Ofs));
+					sm.uv1.push_back(RdF32(vp + uv1Ofs + 4));
 				}
-				sm.normals.push_back(RdF32(vp + 52));
-				sm.normals.push_back(RdF32(vp + 56));
-				sm.normals.push_back(RdF32(vp + 60));
+				sm.normals.push_back(RdF32(vp + nrmOfs));
+				sm.normals.push_back(RdF32(vp + nrmOfs + 4));
+				sm.normals.push_back(RdF32(vp + nrmOfs + 8));
 				if (attrBits & dfw::kAttrColor)
-					sm.colors.insert(sm.colors.end(), vp + 64, vp + 68);
+					sm.colors.insert(sm.colors.end(), vp + colOfs, vp + colOfs + 4);
 			}
 			for (uint32_t k = 0; k < nIdx; ++k)
 			{
@@ -735,7 +835,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		outSrc.meshes.push_back(std::move(kv.second));
 
 	// Remap even-only lightmap indices if retail BSP paired lightmaps with deluxe maps.
-	const bool bspHasDeluxe = (!anyOddLightmap && maxLmNum >= 2 && (lumps[kLumpLightmaps].len / (128u * 128u * 3u)) >= 2u);
+	const bool bspHasDeluxe = (!isEf2 && !anyOddLightmap && maxLmNum >= 2 && (lumps[kLumpLightmaps].len / (128u * 128u * 3u)) >= 2u);
 	if (bspHasDeluxe && (!outLight || discardRetailLight))
 	{
 		for (auto& sm : outSrc.meshes)
@@ -751,7 +851,7 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 
 		const size_t lmPageBytes = 128 * 128 * 3;
 		const uint32_t rawPages = lumps[kLumpLightmaps].len / (uint32_t)lmPageBytes;
-		const bool hasDeluxe = (!anyOddLightmap && rawPages >= 2 && (rawPages % 2) == 0 && maxLmNum >= 0);
+		const bool hasDeluxe = (!isEf2 && !anyOddLightmap && rawPages >= 2 && (rawPages % 2) == 0 && maxLmNum >= 0);
 		outLight->hasDeluxe = hasDeluxe;
 
 		if (rawPages > 0)

@@ -48,7 +48,7 @@ std::string Stem(const std::string& path)
     if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
     {
         const std::string ext = s.substr(dot);
-        if (ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".roq")
+        if (ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".roq" || ext == ".dds")
             s.resize(dot);
     }
     return s;
