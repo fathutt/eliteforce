@@ -1025,7 +1025,13 @@ Returns a pointer to the structure with all entry points
 and global variables
 =================
 */
-extern "C" game_export_t *GetGameAPI( game_import_t *import )
+#ifdef _WIN32
+#define EF2_GAME_EXPORT __declspec(dllexport)
+#else
+#define EF2_GAME_EXPORT __attribute__((visibility("default")))
+#endif
+
+extern "C" EF2_GAME_EXPORT game_export_t *GetGameAPI( game_import_t *import )
 {
 	gi = *import;
 	

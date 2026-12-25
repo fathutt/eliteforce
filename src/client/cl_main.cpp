@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "cl_ragdoll.h"
-#include "server/sv_physics.h"
+extern void DF3_Physics_Shutdown();
 #include "cl_players.h"
 #include "cl_loadout.h"
 #include "cl_options.h"

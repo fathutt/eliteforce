@@ -1,0 +1,19 @@
+@version 1
+@kind data
+
+# Star Trek: Elite Force II -- game description.
+
+game {
+	id: 0
+	dir: ef2
+	title: Star Trek: Elite Force II
+	difficulty: easy, normal, hard
+	default_map: m1l1a-borg_sphere
+	aliases: eliteforce2
+	default_name: Munro
+	custom_character: no
+	legacy_block_button: no
+	legacy_anim_table: no
+	legacy_binds: no
+	opaque_area_portals: yes
+}

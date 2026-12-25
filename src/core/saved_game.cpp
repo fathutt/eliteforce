@@ -11,7 +11,10 @@
 #include "saved_game_helper.h"
 #include "core/game_desc.h"
 #include "core/qcommon.h"
-#include "server/server.h"
+
+namespace {
+constexpr int iSAVEGAME_VERSION = 17;
+}
 
 
 namespace df3
@@ -576,7 +579,7 @@ bool SavedGame::write_chunk(
 		"Attempting write of chunk %s\n",
 		chunk_id_string.c_str());
 
-	if (::sv_testsave->integer != 0)
+	if (::Cvar_VariableIntegerValue("sv_testsave") != 0)
 	{
 		return true;
 	}
@@ -594,7 +597,7 @@ bool SavedGame::write_chunk(
 
 	int compressed_size = -1;
 
-	if (::sv_compress_saved_games->integer != 0)
+	if (::Cvar_VariableIntegerValue("sv_compress_saved_games") != 0)
 	{
 		compress(
 			io_buffer_,

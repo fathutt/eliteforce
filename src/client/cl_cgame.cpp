@@ -222,24 +222,9 @@ Ghoul2 Insert End
 }
 
 
-qboolean CL_GetDefaultState(int index, entityState_t *state)
+qboolean CL_GetDefaultState(int /*index*/, entityState_t * /*state*/)
 {
-	if (index < 0 || index >= MAX_GENTITIES)
-	{
-		return qfalse;
-	}
-
-	// Is this safe? I think so. But it's still ugly as sin.
-	if (!(sv.svEntities[index].baseline.eFlags & EF_PERMANENT))
-//	if (!(cl.entityBaselines[index].eFlags & EF_PERMANENT))
-	{
-		return qfalse;
-	}
-
-	*state = sv.svEntities[index].baseline;
-//	*state = cl.entityBaselines[index];
-
-	return qtrue;
+	return qfalse;
 }
 
 extern float cl_mPitchOverride;

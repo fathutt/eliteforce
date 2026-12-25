@@ -19,7 +19,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <set>
 #include <vector>
 
-#include "src/game/common/script/script_vm.h"
+#include "src/core/script_vm.h"
 
 namespace df3migrate
 {

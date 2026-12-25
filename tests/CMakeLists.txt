@@ -218,19 +218,13 @@ df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20
 )
 
 df3_add_cxx_test(profile_test          OPT  SOURCES profile_test.cpp)
-df3_add_cxx_test(npc_vehicle_load_test ASAN CXX_STD 20
-	SOURCES
-		npc_vehicle_load_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
-)
 df3_add_cxx_test(wav_parse_test        ASAN CXX_STD 17 SOURCES wav_parse_test.cpp)
 df3_add_cxx_test(snd_dsp_test          ASAN CXX_STD 17 SOURCES snd_dsp_test.cpp)
 df3_add_cxx_test(snd_openal_test       ASAN CXX_STD 20
 	SOURCES
 		snd_openal_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/platform/openal/al_sound.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS OpenAL::OpenAL
 	ARGS "--null"
 )
@@ -268,20 +262,9 @@ if(_df3_can_tsan)
 	)
 endif()
 
-df3_add_cxx_test(force_floor_test      ASAN CXX_STD 17 SOURCES force_floor_test.cpp)
-df3_add_cxx_test(force_side_test       ASAN CXX_STD 20
-	SOURCES
-		force_side_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	ARGS "${CMAKE_SOURCE_DIR}/games"
-)
 df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.cpp)
 df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
 df3_add_cxx_test(save_cstring_test     ASAN CXX_STD 17 SOURCES save_cstring_test.cpp)
-df3_add_cxx_test(cg_select_bounds_test ASAN CXX_STD 17 SOURCES cg_select_bounds_test.cpp)
 set(_rml_text_libs "")
 set(_rml_text_defs "")
 if(BuildRmlUi AND TARGET RmlUi::Core)
@@ -293,19 +276,13 @@ df3_add_cxx_test(rml_text_test         ASAN CXX_STD 17
 	DEFINES ${_rml_text_defs}
 	LIBS ${_rml_text_libs}
 )
-df3_add_cxx_test(g_spawn_timer_test    ASAN CXX_STD 20
-	SOURCES g_spawn_timer_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
-)
 df3_add_cxx_test(vk_desc_pool_chain_test ASAN CXX_STD 20
 	SOURCES vk_desc_pool_chain_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	ARGS "${CMAKE_CURRENT_BINARY_DIR}/vk_desc_pool_chain_tmp"
 )
-df3_add_cxx_test(save_ptrs_test        ASAN CXX_STD 17 SOURCES save_ptrs_test.cpp)
 df3_add_cxx_test(save_rename_test      ASAN CXX_STD 17 SOURCES save_rename_test.cpp)
 df3_add_cxx_test(terminate_handler_test ASAN CXX_STD 17 SOURCES terminate_handler_test.cpp)
-df3_add_cxx_test(snapshot_overflow_test ASAN CXX_STD 17 SOURCES snapshot_overflow_test.cpp)
 df3_add_cxx_test(journal_tape_test     ASAN CXX_STD 17 SOURCES journal_tape_test.cpp)
 df3_add_cxx_test(font_sdf_test         ASAN CXX_STD 17
 	SOURCES font_sdf_test.cpp
@@ -392,15 +369,6 @@ df3_add_cxx_test(game_desc_test        ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 	ARGS "${CMAKE_SOURCE_DIR}/games"
 )
-df3_add_cxx_test(df3_script_iface_test ASAN CXX_STD 20
-	SOURCES df3_script_iface_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	ARGS "${CMAKE_SOURCE_DIR}/src/game/common/sim"
-)
-df3_add_cxx_test(npc_template_test     ASAN CXX_STD 20
-	SOURCES npc_template_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
-)
 df3_add_cxx_test(dfscript_code_test    ASAN CXX_STD 20
 	SOURCES
 		dfscript_code_test.cpp
@@ -412,10 +380,9 @@ df3_add_cxx_test(dfscript_vm_test      ASAN CXX_STD 20
 		dfscript_vm_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
-		"${CMAKE_SOURCE_DIR}/src/game/common/script/script_vm.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/script_vm.cpp"
 	INCLUDES
 		"${CMAKE_SOURCE_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/game/common"
 )
 df3_add_cxx_test(text_def_test         ASAN CXX_STD 20
 	SOURCES
@@ -445,12 +412,11 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
-			"${CMAKE_SOURCE_DIR}/src/game/common/script/script_vm.cpp"
+			"${CMAKE_SOURCE_DIR}/src/core/script_vm.cpp"
 		INCLUDES
 			"${CMAKE_SOURCE_DIR}"
 			"${CMAKE_SOURCE_DIR}/src"
-			"${CMAKE_SOURCE_DIR}/src/game/common"
-			${ZLIB_INCLUDE_DIR}
+				${ZLIB_INCLUDE_DIR}
 			${JPEG_INCLUDE_DIR}
 		LIBS ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib
 		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp" "${CMAKE_SOURCE_DIR}/games/shared"
@@ -535,8 +501,6 @@ df3_add_cxx_test(dfo_model_def_test    ASAN CXX_STD 20
 df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
 	SOURCES
 		ef2_server_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/server/ef2_world_col.cpp"
-		"${CMAKE_SOURCE_DIR}/src/server/ef2_server.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
@@ -546,7 +510,7 @@ df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
-	LIBS $<LINK_LIBRARY:WHOLE_ARCHIVE,ef2_fgame> detour recast
+	LIBS ef2_server_host
 )
 if(NOT MSVC)
 	target_compile_options(ef2_server_test PRIVATE -Wno-error)
@@ -584,14 +548,8 @@ df3_add_cxx_test(cl_options_test       ASAN_NOWERROR CXX_STD 20
 	SOURCES
 		cl_options_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/client/cl_options.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common" "${CMAKE_SOURCE_DIR}/src/core"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/core"
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
-)
-df3_add_cxx_test(thirdperson_orbit_test ASAN CXX_STD 20
-	SOURCES
-		thirdperson_orbit_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/game/common/sim/bg_thirdperson_orbit.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
 )
 df3_add_cxx_test(file_watcher_test     ASAN CXX_STD 20
 	SOURCES
@@ -631,16 +589,6 @@ df3_add_cxx_test(nav_build_test        ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
-	LIBS detour recast
-)
-df3_add_cxx_test(nav_runtime_test      ASAN CXX_STD 20
-	SOURCES
-		nav_runtime_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/game/common/sim/g_nav_detour.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/convert/nav_build.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
 	LIBS detour recast
 )
 set(_hot_reload_libs "")
@@ -721,15 +669,6 @@ if(BuildBake)
 	)
 endif()
 
-df3_add_cxx_test(cam_spline_test       ASAN CXX_STD 20
-	SOURCES
-		cam_spline_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/game/common/cgame/cam_spline.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common"
-)
 
 df3_add_cxx_test(dfw_vbo_pack_test     ASAN CXX_STD 20
 	SOURCES
@@ -763,11 +702,6 @@ df3_add_cxx_test(dissolve_test         ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
-df3_add_cxx_test(saber_trail_test      ASAN CXX_STD 20
-	SOURCES
-		saber_trail_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-)
 
 df3_add_cxx_test(saber_render_test     ASAN CXX_STD 20
 	SOURCES
@@ -834,11 +768,6 @@ df3_add_cxx_test(fx_batch_test         ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
-df3_add_cxx_test(sv_entity_bvh_test    ASAN CXX_STD 20
-	SOURCES
-		sv_entity_bvh_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-)
 
 df3_add_cxx_test(weather_roof_test     ASAN CXX_STD 20
 	SOURCES
@@ -847,19 +776,7 @@ df3_add_cxx_test(weather_roof_test     ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
-df3_add_cxx_test(pmove_jump_held_test  ASAN CXX_STD 20
-	SOURCES
-		pmove_jump_held_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-)
 
-df3_add_cxx_test(item_weapon_load_test ASAN CXX_STD 20
-	SOURCES
-		item_weapon_load_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-)
 
 df3_add_cxx_test(saber_load_test       ASAN CXX_STD 20
 	SOURCES
@@ -876,11 +793,6 @@ df3_add_cxx_test(cinematic_skip_test   ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
-df3_add_cxx_test(battery_charge_test   ASAN CXX_STD 20
-	SOURCES
-		battery_charge_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-)
 
 # AUD-08: Format fuzzers (.dfw, .dfo, .dfm, .dfl, .dfscript) driven over
 # seed corpora + deterministic mutations under ASan/UBSan.
@@ -1013,7 +925,7 @@ df3_add_cxx_test(cl_binds_test         ASAN_NOWERROR CXX_STD 20
 		cl_binds_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/client/cl_binds.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/common" "${CMAKE_SOURCE_DIR}/src/core"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/core"
 	DEFINES ${_df3_test_arch_def} DF3_ENGINE
 )
 
@@ -1032,10 +944,6 @@ df3_add_cxx_test(hud_overlay_test      ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
-df3_add_cxx_test(boss_hud_test         ASAN CXX_STD 20
-	SOURCES boss_hud_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src/game/common"
-)
 
 df3_add_cxx_test(weapon_wheel_test     ASAN CXX_STD 20
 	SOURCES weapon_wheel_test.cpp
@@ -1108,11 +1016,6 @@ df3_add_cxx_test(preload_cache_test    ASAN CXX_STD 20
 )
 
 # FRC-10 / FRC-11: RPG XP economy, force floor, in_combat gate, skill nodes, perks, NG+.
-df3_add_cxx_test(rpg_layer_test        ASAN CXX_STD 20
-	SOURCES
-		rpg_layer_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}"
-)
 
 # PRF-01: anti-aliasing sample budget guard (prevent 32x SSAA+MSAA stack).
 df3_add_cxx_test(aa_budget_test        ASAN CXX_STD 20
@@ -1184,11 +1087,6 @@ df3_add_cxx_test(dffx_profile_test     ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_parser.cpp"
 		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_registry.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-)
-df3_add_cxx_test(sprint_test           ASAN CXX_STD 20
-	SOURCES
-		sprint_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 

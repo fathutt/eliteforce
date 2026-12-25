@@ -21,7 +21,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <string>
 #include <vector>
 
-#include "script/script_vm.h"
+#include "core/script_vm.h"
 
 namespace
 {

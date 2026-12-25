@@ -49,13 +49,48 @@ struct EntitySnapshot
 	int number = 0;
 	int eType = 0;
 	int modelIndex = 0;
+	std::string modelPath;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
 	float angles[3] = { 0.0f, 0.0f, 0.0f };
+	float mins[3] = { 0.0f, 0.0f, 0.0f };
+	float maxs[3] = { 0.0f, 0.0f, 0.0f };
 	float scale = 1.0f;
+	float alpha = 1.0f;
 	int anim = 0;
 	int frame = 0;
+	int renderfx = 0;
+	int eFlags = 0;
 	int solid = 0;
 	bool bmodel = false;
+	bool hidden = false;
+};
+
+struct PlayerSnapshot
+{
+	bool valid = false;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float velocity[3] = { 0.0f, 0.0f, 0.0f };
+	float viewangles[3] = { 0.0f, 0.0f, 0.0f };
+	float cameraOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	float cameraAngles[3] = { 0.0f, 0.0f, 0.0f };
+	bool useCamera = false;
+	float viewheight = 68.0f;
+	float fov = 80.0f;
+	int health = 100;
+	int armor = 0;
+	int pmFlags = 0;
+	int viewModeMask = 0;
+};
+
+struct SoundEvent
+{
+	std::string soundPath;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasOrigin = false;
+	int entityNum = 0;
+	int channel = 0;
+	float volume = 1.0f;
+	float minDist = 0.0f;
 };
 
 class Ef2Server
@@ -79,10 +114,14 @@ public:
 				  signed char rightMove = 0,
 				  int buttons = 0,
 				  float viewPitchDeg = 0.0f,
-				  float viewYawDeg = 0.0f);
+				  float viewYawDeg = 0.0f,
+				  signed char upMove = 0);
 
 	// Issue a server console command to fgame (e.g. "status", "god", "give all").
 	bool ConsoleCommand(const std::string& cmdLine);
+
+	// Set a server cvar value (creates if missing).
+	void SetCvar(const std::string& name, const std::string& value);
 
 	// Save / restore level archive via ef2_fgame's Archiver.
 	bool WriteLevelSave(const std::string& saveName, std::string& err);
@@ -95,6 +134,9 @@ public:
 	bool IsMapLoaded() const;
 	ServerStats GetStats() const;
 	void CollectActiveEntities(std::vector<EntitySnapshot>& out) const;
+	bool GetPlayerSnapshot(PlayerSnapshot& out) const;
+	void DrainSoundEvents(std::vector<SoundEvent>& out);
+	void DrainServerCommands(std::vector<std::string>& out);
 	const std::vector<std::string>& LogLines() const;
 	const WorldCollision& World() const;
 	const dfo_model::ModelRegistry& Models() const;
@@ -105,6 +147,10 @@ private:
 	struct Impl;
 	Impl* impl_ = nullptr;
 };
+
+// Active engine-owned Ef2Server accessor (single-player process-local bridge).
+Ef2Server* ActiveServer();
+void SetActiveServer(Ef2Server* server);
 
 // Active-server Recast/Detour .dfnav query bridge callable from ef2_fgame navigate.cpp.
 bool QueryActiveNavPath(const float startZUp[3],

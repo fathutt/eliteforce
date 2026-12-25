@@ -13,7 +13,7 @@ set(EF2_SHARED_SOURCES
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/output.cpp"
 	)
 
-add_library(ef2_fgame STATIC
+add_library(ef2_fgame SHARED
 	${EF2_GAME_SOURCES}
 	${EF2_SHARED_SOURCES}
 	)
@@ -23,14 +23,40 @@ set_target_properties(ef2_fgame PROPERTIES
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
 	C_STANDARD 11
+	C_VISIBILITY_PRESET hidden
+	CXX_VISIBILITY_PRESET hidden
+	VISIBILITY_INLINES_HIDDEN ON
 	)
 
-target_include_directories(ef2_fgame PUBLIC
+target_include_directories(ef2_fgame PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared"
 	"${CMAKE_CURRENT_SOURCE_DIR}/exec"
 	)
+
+# Isolated server host library: keeps EF2's legacy q_shared.h / g_public.h headers
+# strictly PRIVATE so df3.x86_64 never gets EF2 headers on its include path.
+add_library(ef2_server_host STATIC
+	"${CMAKE_SOURCE_DIR}/src/server/ef2_world_col.cpp"
+	"${CMAKE_SOURCE_DIR}/src/server/ef2_server.cpp"
+	)
+set_target_properties(ef2_server_host PROPERTIES
+	CXX_STANDARD 20
+	CXX_STANDARD_REQUIRED ON
+	CXX_EXTENSIONS OFF
+	)
+target_include_directories(ef2_server_host PRIVATE
+	"${CMAKE_SOURCE_DIR}"
+	"${CMAKE_CURRENT_SOURCE_DIR}"
+	"${CMAKE_CURRENT_SOURCE_DIR}/game"
+	"${CMAKE_CURRENT_SOURCE_DIR}/shared"
+	"${CMAKE_CURRENT_SOURCE_DIR}/exec"
+	)
+target_link_libraries(ef2_server_host PUBLIC ef2_fgame detour recast)
+if(NOT MSVC)
+	target_compile_options(ef2_server_host PRIVATE -Wno-error)
+endif()
 
 target_compile_definitions(ef2_fgame PRIVATE
 	GAME_DLL

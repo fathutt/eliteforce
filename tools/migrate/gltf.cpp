@@ -1226,7 +1226,7 @@ inline Mat34& AsMat(M34& m)
     return *reinterpret_cast<Mat34*>(m.data());
 }
 
-inline const Mat34& AsMat(const M34& m)
+[[maybe_unused]] inline const Mat34& AsMat(const M34& m)
 {
     return *reinterpret_cast<const Mat34*>(m.data());
 }

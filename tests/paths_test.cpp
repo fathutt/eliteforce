@@ -161,14 +161,19 @@ int main( int argc, char **argv )
 
 	fs::remove_all( tmp, ec );
 
-	// 6. Optional: verify repository's own games/ tree discovers ja and jo.
+	// 6. Optional: verify repository's own games/ tree discovers ef1 and ef2.
 	if ( argc > 1 && argv[1][0] ) {
 		df3GameEntry_t games[DF3_GAMES_MAX];
 		char skipped[1024];
 		const int n = DF3_DiscoverGames( argv[1], games, DF3_GAMES_MAX, skipped, sizeof( skipped ) );
-		CHECK( n == 2 );
-		CHECK( strcmp( games[0].id, "ja" ) == 0 );
-		CHECK( strcmp( games[1].id, "jo" ) == 0 );
+		bool foundEf1 = false, foundEf2 = false;
+		for ( int i = 0; i < n; ++i ) {
+			if ( strcmp( games[i].id, "ef1" ) == 0 ) foundEf1 = true;
+			if ( strcmp( games[i].id, "ef2" ) == 0 ) foundEf2 = true;
+		}
+		CHECK( n >= 2 );
+		CHECK( foundEf1 );
+		CHECK( foundEf2 );
 		CHECK( strstr( skipped, "data/shared has no game.dfscript" ) != nullptr );
 	}
 

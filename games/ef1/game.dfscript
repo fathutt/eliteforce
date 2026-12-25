@@ -1,0 +1,19 @@
+@version 1
+@kind data
+
+# Star Trek: Voyager -- Elite Force -- game description.
+
+game {
+	id: 1
+	dir: ef1
+	title: Star Trek: Voyager - Elite Force
+	difficulty: easy, normal, hard
+	default_map: borg1
+	aliases: eliteforce1, voyager
+	default_name: Munro
+	custom_character: no
+	legacy_block_button: no
+	legacy_anim_table: no
+	legacy_binds: no
+	opaque_area_portals: yes
+}

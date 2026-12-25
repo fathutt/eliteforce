@@ -202,6 +202,9 @@ struct HostState
 	bool mapLoaded = false;
 	bool clientConnected = false;
 
+	std::vector<SoundEvent> soundQueue;
+	std::vector<std::string> serverCmdQueue;
+
 	StringPool strPool;
 	std::vector<std::string> logLines;
 	std::function<void(int, const std::string&)> logCb;
@@ -765,6 +768,8 @@ void Gi_SendServerCommand(int /*clientnum*/, const char* fmt, ...)
 	va_start(ap, fmt);
 	std::vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
+	if (gHost->serverCmdQueue.size() < 256)
+		gHost->serverCmdQueue.emplace_back(buf);
 	gHost->Log(3, std::string("SVCMD: ") + buf);
 }
 
@@ -1541,10 +1546,35 @@ void Gi_locationprintf(const gentity_t* /*ent*/, int /*x*/, int /*y*/, const cha
 	gHost->Log(3, std::string("LOCPRINT: ") + buf);
 }
 
-void Gi_Sound(vec3_t* /*org*/, int /*entnum*/, int /*channel*/, const char* /*sound_name*/, float /*volume*/,
-			  float /*attenuation*/, float /*pitch_modifier*/, qboolean /*onlySendToSameEntity*/)
+void Gi_Sound(vec3_t* org, int entnum, int channel, const char* sound_name, float volume,
+			  float attenuation, float /*pitch_modifier*/, qboolean /*onlySendToSameEntity*/)
 {
-	if (gHost) ++gHost->soundCalls;
+	if (!gHost) return;
+	++gHost->soundCalls;
+	if (sound_name && *sound_name && gHost->soundQueue.size() < 256)
+	{
+		SoundEvent ev;
+		ev.soundPath = sound_name;
+		if (org)
+		{
+			ev.hasOrigin = true;
+			ev.origin[0] = (*org)[0];
+			ev.origin[1] = (*org)[1];
+			ev.origin[2] = (*org)[2];
+		}
+		else if (const gentity_t* ent = gHost->EntByNum(entnum))
+		{
+			ev.hasOrigin = true;
+			ev.origin[0] = ent->currentOrigin[0];
+			ev.origin[1] = ent->currentOrigin[1];
+			ev.origin[2] = ent->currentOrigin[2];
+		}
+		ev.entityNum = entnum;
+		ev.channel = channel;
+		ev.volume = (volume > 0.0f) ? volume : 1.0f;
+		ev.minDist = attenuation;
+		gHost->soundQueue.push_back(std::move(ev));
+	}
 }
 void Gi_StopSound(int /*entnum*/, int /*channel*/) {}
 float Gi_SoundLength(const char* /*path*/) { return 1.0f; }
@@ -2172,7 +2202,8 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 						 signed char rightMove,
 						 int buttons,
 						 float viewPitchDeg,
-						 float viewYawDeg)
+						 float viewYawDeg,
+						 signed char upMove)
 {
 	if (!impl_->mapLoaded || !impl_->ge)
 		return false;
@@ -2193,6 +2224,7 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 			cmd.msec = (byte)std::clamp(frameTimeMs, 1, 200);
 			cmd.forwardmove = forwardMove;
 			cmd.rightmove = rightMove;
+			cmd.upmove = upMove;
 			cmd.buttons = (short)buttons;
 			cmd.angles[0] = (short)(viewPitchDeg * (65536.0f / 360.0f));
 			cmd.angles[1] = (short)(viewYawDeg * (65536.0f / 360.0f));
@@ -2209,6 +2241,12 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 		return false;
 	}
 	return true;
+}
+
+void Ef2Server::SetCvar(const std::string& name, const std::string& value)
+{
+	if (impl_ && !name.empty())
+		impl_->SetCvar(name.c_str(), value.c_str());
 }
 
 bool Ef2Server::ConsoleCommand(const std::string& cmdLine)
@@ -2338,19 +2376,83 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		snap.number = e->s.number;
 		snap.eType = e->s.eType;
 		snap.modelIndex = e->s.modelindex;
+		snap.bmodel = e->bmodel != qfalse;
+		if (snap.bmodel)
+		{
+			snap.modelPath = "*" + std::to_string(snap.modelIndex);
+		}
+		else if (const auto* m = impl_->models.GetModel(snap.modelIndex))
+		{
+			snap.modelPath = m->name;
+		}
 		for (int a = 0; a < 3; ++a)
 		{
 			snap.origin[a] = e->currentOrigin[a];
 			snap.angles[a] = e->currentAngles[a];
+			snap.mins[a] = e->mins[a];
+			snap.maxs[a] = e->maxs[a];
 		}
-		snap.scale = e->s.scale;
+		snap.scale = (e->s.scale > 0.0f) ? e->s.scale : 1.0f;
+		snap.alpha = e->s.alpha;
 		snap.anim = e->s.anim;
 		snap.frame = e->s.frame;
+		snap.renderfx = e->s.renderfx;
+		snap.eFlags = e->s.eFlags;
 		snap.solid = (int)e->solid;
-		snap.bmodel = e->bmodel != qfalse;
-		out.push_back(snap);
+		snap.hidden = (e->svFlags & SVF_NOCLIENT) != 0;
+		out.push_back(std::move(snap));
 	}
 }
+
+bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
+{
+	out = PlayerSnapshot{};
+	if (!impl_ || !impl_->mapLoaded)
+		return false;
+	const gentity_t* pe = impl_->EntByNum(0);
+	if (!pe || !pe->inuse || !pe->client)
+		return false;
+	const playerState_t& ps = *pe->client;
+	out.valid = true;
+	for (int a = 0; a < 3; ++a)
+	{
+		out.origin[a] = ps.origin[a];
+		out.velocity[a] = ps.velocity[a];
+		out.viewangles[a] = ps.viewangles[a];
+		out.cameraOrigin[a] = ps.camera_origin[a];
+		out.cameraAngles[a] = ps.camera_angles[a];
+	}
+	out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
+	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 68.0f;
+	out.fov = (ps.fov > 10.0f && ps.fov < 160.0f) ? ps.fov : 80.0f;
+	out.health = ps.stats[STAT_HEALTH];
+	out.armor = ps.stats[STAT_ARMOR_LEVEL];
+	out.pmFlags = ps.pm_flags;
+	out.viewModeMask = (int)ps.viewMode;
+	return true;
+}
+
+void Ef2Server::DrainSoundEvents(std::vector<SoundEvent>& out)
+{
+	out.clear();
+	if (!impl_) return;
+	out.swap(impl_->soundQueue);
+}
+
+void Ef2Server::DrainServerCommands(std::vector<std::string>& out)
+{
+	out.clear();
+	if (!impl_) return;
+	out.swap(impl_->serverCmdQueue);
+}
+
+namespace
+{
+Ef2Server* gActiveServer = nullptr;
+} // namespace
+
+Ef2Server* ActiveServer() { return gActiveServer; }
+void SetActiveServer(Ef2Server* server) { gActiveServer = server; }
 
 const std::vector<std::string>& Ef2Server::LogLines() const { return impl_->logLines; }
 const WorldCollision& Ef2Server::World() const { return impl_->world; }

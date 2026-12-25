@@ -140,6 +140,9 @@ void TestLangCodeAndOverlay()
 void CheckRmlKeysInDir( const std::filesystem::path& rmlDir, const df3text::Table& tbl )
 {
 	namespace fs = std::filesystem;
+	if ( !fs::is_directory( rmlDir ) ) {
+		return;
+	}
 	for ( const auto& entry : fs::directory_iterator( rmlDir ) ) {
 		if ( entry.path().extension() != ".rml" ) {
 			continue;

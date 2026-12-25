@@ -57,10 +57,9 @@ if(BuildEngine)
 	# whole day of green lanes, because lane.sh never built anything - CI-26.
 	set(EngineIncludeDirectories
 		${EngineIncludeDirectories}
+		"${CMAKE_SOURCE_DIR}"
 		${SrcDir}
 		${CMAKE_BINARY_DIR}/src
-		${SrcDir}
-		${GameCommonDir}
 		"${ThirdPartyDir}")
 
 	#    Dependencies
@@ -208,8 +207,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/saved_game.cpp"
 		"${SrcDir}/core/jobs.cpp"
 		"${SrcDir}/core/jobs.h"
-		"${SrcDir}/core/force_floor.h"
-		"${SrcDir}/core/force_side.h"
 		"${SrcDir}/core/profile.cpp"
 		"${SrcDir}/core/profile.h"
 		"${SrcDir}/core/rle.h"
@@ -279,21 +276,11 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	set(EngineFiles ${EngineFiles} ${EngineCommonSafeFiles})
 
 
-	# Server files
+	# Server files (direct EF2 fgame integration via ef2_server_host, FGAME-02)
 	set(EngineServerFiles
 		"${SrcDir}/server/exe_headers.cpp"
-		"${SrcDir}/server/sv_ccmds.cpp"
-		"${SrcDir}/server/sv_client.cpp"
-		"${SrcDir}/server/sv_game.cpp"
-		"${SrcDir}/server/sv_init.cpp"
-		"${SrcDir}/server/sv_main.cpp"
-		"${SrcDir}/server/sv_physics.cpp"
-		"${SrcDir}/server/sv_savegame.cpp"
-		"${SrcDir}/server/sv_snapshot.cpp"
-		"${SrcDir}/server/sv_world.cpp"
 		"${SrcDir}/server/exe_headers.h"
-		"${SrcDir}/server/server.h"
-		"${SrcDir}/server/sv_physics.h"
+		"${SrcDir}/server/sv_ef2_engine.cpp"
 		)
 	source_group("server" FILES ${EngineServerFiles})
 	set(EngineFiles ${EngineFiles} ${EngineServerFiles})
@@ -391,12 +378,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# sit in src/game/common/cgame/animtable.cpp instead of one per game tree,
 	# which the unioned animNumber_t (f7d19d2) is what made legal.
 	function(add_engine_project ProjectName Label GameDirName InstallDir Component)
-		set(EngineCGameFiles
-			"${GameCommonDir}/cgame/animtable.cpp"
-			)
-		source_group("cgame" FILES ${EngineCGameFiles})
-		set(EngineFiles ${EngineFiles} ${EngineCGameFiles})
-
 		# PKG-01: Embed 4096-aligned assets.zip into the engine binary (lowest VFS priority).
 		if(DF3_EMBEDDED_ASSETS_CPP)
 			set_source_files_properties("${DF3_EMBEDDED_ASSETS_CPP}" PROPERTIES GENERATED TRUE)
@@ -424,7 +405,9 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 			add_custom_command(TARGET ${ProjectName} POST_BUILD
 				COMMAND ${CMAKE_COMMAND} -E copy_if_different
 					"$<TARGET_FILE:OpenAL>" "$<TARGET_FILE_DIR:${ProjectName}>"
-				COMMENT "OpenAL32.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
+				COMMAND ${CMAKE_COMMAND} -E copy_if_different
+					"$<TARGET_FILE:ef2_fgame>" "$<TARGET_FILE_DIR:${ProjectName}>"
+				COMMENT "OpenAL32.dll + ef2_fgame.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
 
 			# AND THE ENTRY POINT NAMED, which SDL2 used to name for us.
 			#
@@ -512,7 +495,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	endfunction(add_engine_project)
 	if(BuildEngine)
 		add_engine_project(${Engine} "SP Client" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
-		target_link_libraries(${Engine} efsw detour df3physics df3_video_deps)
+		target_link_libraries(${Engine} efsw detour df3physics df3_video_deps ef2_server_host)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile

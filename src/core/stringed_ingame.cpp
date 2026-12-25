@@ -25,7 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Native .def localization table loaded from text/<lang>/<pack>.def
 // across VFS layers (assets -> data/shared -> data/<id> -> user/<id> -> mods).
 
-#include "../server/server.h"
 #include "q_shared.h"
 #include "qcommon.h"
 
