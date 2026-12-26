@@ -897,6 +897,41 @@ image_t *R_BuildSkyCubemap( const char *baseName )
 		goto done;
 	}
 
+	// Resample any non-uniform retail skybox face (e.g. EF1 env/camelot_dn.png) to the
+	// largest square face dimension so Vulkan cubemap creation never drops the level.
+	{
+		int targetDim = 0;
+		for ( i = 0; i < 6; i++ ) {
+			if ( pics[i] ) {
+				if ( widths[i] > targetDim ) targetDim = widths[i];
+				if ( heights[i] > targetDim ) targetDim = heights[i];
+			}
+		}
+		if ( targetDim > 0 ) {
+			for ( i = 0; i < 6; i++ ) {
+				if ( pics[i] && ( widths[i] != targetDim || heights[i] != targetDim ) ) {
+					byte *dst = (byte *)R_ImageAllocPixels( (size_t)targetDim * (size_t)targetDim * 4u );
+					if ( dst ) {
+						const int sw = widths[i], sh = heights[i];
+						for ( int dy = 0; dy < targetDim; ++dy ) {
+							const int sy = std::min( sh - 1, ( dy * sh ) / targetDim );
+							for ( int dx = 0; dx < targetDim; ++dx ) {
+								const int sx = std::min( sw - 1, ( dx * sw ) / targetDim );
+								const byte *sp = pics[i] + ( (size_t)sy * (size_t)sw + (size_t)sx ) * 4u;
+								byte *dp = dst + ( (size_t)dy * (size_t)targetDim + (size_t)dx ) * 4u;
+								dp[0] = sp[0]; dp[1] = sp[1]; dp[2] = sp[2]; dp[3] = sp[3];
+							}
+						}
+						R_ImageFreePixels( pics[i] );
+						pics[i] = dst;
+						widths[i] = targetDim;
+						heights[i] = targetDim;
+					}
+				}
+			}
+		}
+	}
+
 	if ( !SkyValidateCubemapFaces( widths, heights, present, &size, err, sizeof( err ) ) ) {
 		for ( i = 0; i < 6; i++ ) {
 			if ( pics[i] != nullptr ) {

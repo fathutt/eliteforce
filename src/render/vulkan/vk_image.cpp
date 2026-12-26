@@ -3006,6 +3006,14 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
 		{
 			return nullptr;
 		}
+		while ( name[0] == '/' || name[0] == '\\' )
+		{
+			++name;
+		}
+		if ( !name[0] )
+		{
+			return nullptr;
+		}
 
 		// The same horribleness reaches a listen server, which is every
 		// single-player game.

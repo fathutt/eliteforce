@@ -102,6 +102,30 @@ void TestIcarusDecodeAndTranspile()
 	ibi.push_back(0);
 	PushStrMember(ibi, "borg_done");
 
+	// SET "SET_ANIM_BOTH" "BOTH_STAND2"
+	PushU32(ibi, 26);
+	PushU32(ibi, 2);
+	ibi.push_back(0);
+	PushStrMember(ibi, "SET_ANIM_BOTH");
+	PushStrMember(ibi, "BOTH_STAND2");
+
+	// REMOVE "self" (must target $catwalkborg, never $player)
+	PushU32(ibi, 34);
+	PushU32(ibi, 1);
+	ibi.push_back(0);
+	PushStrMember(ibi, "self");
+
+	// CAMERA 62 (ENABLE) and 63 (DISABLE)
+	PushU32(ibi, 35);
+	PushU32(ibi, 1);
+	ibi.push_back(0);
+	PushFloatMember(ibi, 62.0f);
+
+	PushU32(ibi, 35);
+	PushU32(ibi, 1);
+	ibi.push_back(0);
+	PushFloatMember(ibi, 63.0f);
+
 	// BLOCK_END
 	PushU32(ibi, 25);
 	PushU32(ibi, 0);
@@ -111,7 +135,7 @@ void TestIcarusDecodeAndTranspile()
 	std::string err;
 	CHECK(df3migrate::DecodeEf1Ibi(ibi.data(), ibi.size(), sc, err));
 	CHECK(err.empty());
-	CHECK(sc.blocks.size() == 6);
+	CHECK(sc.blocks.size() == 10);
 
 	const std::string scr = df3migrate::TranspileIcarusToMorpheus("real_scripts/borg1/intro.ibi", sc);
 	CHECK(scr.find("void ef1_borg1_intro()") != std::string::npos);
@@ -120,6 +144,11 @@ void TestIcarusDecodeAndTranspile()
 	CHECK(scr.find("playsound( \"sound/borg/alert.mp3\", 0, 1, 512 )") != std::string::npos);
 	CHECK(scr.find("trigger( \"$door_bridge\" );") != std::string::npos);
 	CHECK(scr.find("$world.setFloatVar( \"ef1_sig_borg_done\", 1 );") != std::string::npos);
+	CHECK(scr.find("$catwalkborg.anim( \"idle\" );") != std::string::npos);
+	CHECK(scr.find("$catwalkborg.remove();") != std::string::npos);
+	CHECK(scr.find("$player.remove()") == std::string::npos);
+	CHECK(scr.find("cinematic();") != std::string::npos);
+	CHECK(scr.find("noncinematic();") != std::string::npos);
 
 	// Braces must be balanced.
 	int depth = 0;

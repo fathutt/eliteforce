@@ -458,21 +458,38 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		re.AddLightToScene( pos, intensity, l.color[0], l.color[1], l.color[2] );
 	}
 
-	// Energy beams (phasers, Borg tractor/cutting beams, Forge dampening pulse).
+	// Volumetric energy beams (phasers, Borg tractor/cutting beams, Forge dampening pulse):
+	// layered additive halo + plasma sheath + bright core + traveling midpoint dlight.
 	for ( const auto &b : sc.beams ) {
 		if ( c.spaceTimeMs < b.startMs || c.spaceTimeMs > b.endMs ) continue;
-		refEntity_t beam;
-		Com_Memset( &beam, 0, sizeof( beam ) );
-		beam.reType = RT_LINE;
-		VectorCopy( b.from, beam.origin );
-		VectorCopy( b.to, beam.oldorigin );
-		beam.radius = b.radius;
-		beam.customShader = c.spaceBeamShader;
-		beam.shaderRGBA[0] = (byte)std::clamp( (int)( b.color[0] * 255.0f ), 0, 255 );
-		beam.shaderRGBA[1] = (byte)std::clamp( (int)( b.color[1] * 255.0f ), 0, 255 );
-		beam.shaderRGBA[2] = (byte)std::clamp( (int)( b.color[2] * 255.0f ), 0, 255 );
-		beam.shaderRGBA[3] = 220;
-		re.AddRefEntityToScene( &beam );
+		const float pulse = 0.82f + 0.18f * sinf( (float)c.spaceTimeMs * 0.018f );
+		const float pulse2 = 0.75f + 0.25f * sinf( (float)c.spaceTimeMs * 0.031f + 1.2f );
+		auto submitLayer = [&]( float radScale, float whiteBias, float alphaScale ) {
+			refEntity_t beam;
+			Com_Memset( &beam, 0, sizeof( beam ) );
+			beam.reType = RT_LINE;
+			VectorCopy( b.from, beam.origin );
+			VectorCopy( b.to, beam.oldorigin );
+			beam.radius = std::max( 0.75f, b.radius * radScale );
+			beam.customShader = c.spaceBeamShader;
+			const float r = b.color[0] + ( 1.0f - b.color[0] ) * whiteBias;
+			const float g = b.color[1] + ( 1.0f - b.color[1] ) * whiteBias;
+			const float bl = b.color[2] + ( 1.0f - b.color[2] ) * whiteBias;
+			beam.shaderRGBA[0] = (byte)std::clamp( (int)( r * 255.0f ), 0, 255 );
+			beam.shaderRGBA[1] = (byte)std::clamp( (int)( g * 255.0f ), 0, 255 );
+			beam.shaderRGBA[2] = (byte)std::clamp( (int)( bl * 255.0f ), 0, 255 );
+			beam.shaderRGBA[3] = (byte)std::clamp( (int)( alphaScale * 255.0f ), 0, 255 );
+			re.AddRefEntityToScene( &beam );
+		};
+		submitLayer( 2.35f * pulse, 0.0f, 0.36f * pulse2 );
+		submitLayer( 1.25f * pulse2, 0.25f, 0.72f * pulse );
+		submitLayer( 0.45f, 0.78f, 0.96f );
+		vec3_t mid = {
+			0.5f * ( b.from[0] + b.to[0] ),
+			0.5f * ( b.from[1] + b.to[1] ),
+			0.5f * ( b.from[2] + b.to[2] )
+		};
+		re.AddLightToScene( mid, 420.0f * pulse, b.color[0], b.color[1], b.color[2] );
 	}
 
 	re.RenderScene( &fd );
@@ -680,7 +697,10 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 		for ( const auto &a : c.spaceScene->actors ) {
 			c.spaceActorModels->push_back( re.RegisterModel( a.model.c_str() ) );
 		}
-		c.spaceBeamShader = re.RegisterShader( "white" );
+		c.spaceBeamShader = re.RegisterShader( "altphaserbeam01" );
+		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "beam-ctf-wide-blue" );
+		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "phaserbeam01" );
+		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "white" );
 		c.buf = reinterpret_cast<byte *>( 1 ); // Sentinel: frame is rendered live in 3D, not RGBA buffer.
 		c.drawX = cls.glconfig.vidWidth;
 		c.drawY = cls.glconfig.vidHeight;

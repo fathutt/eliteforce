@@ -94,15 +94,45 @@ std::string EscapeStr(const std::string& s)
 	return out;
 }
 
-std::string TargetRef(const std::string& raw)
+std::string TargetRef(const std::string& raw, const std::string& curSelf = "$player")
 {
 	std::string s = raw;
 	for (char& c : s)
 		if (c == ' ' || c == '\t')
 			c = '_';
-	if (s.empty() || s == "self" || s == "SELF" || s == "player" || s == "PLAYER")
+	if (s.empty() || s == "self" || s == "SELF")
+		return curSelf;
+	if (s == "player" || s == "PLAYER")
 		return "$player";
 	return "$" + SanitizeIdent(s);
+}
+
+std::string MapEf1AnimToEf2(const std::string& raw)
+{
+	std::string s = raw;
+	for (char& c : s)
+		c = (char)std::toupper((unsigned char)c);
+	if (s.find("DEATH") != std::string::npos || s.find("DEAD") != std::string::npos)
+		return "death1";
+	if (s.find("PAIN") != std::string::npos)
+		return "pain";
+	if (s.find("CROUCH") != std::string::npos || s.find("DUCK") != std::string::npos || s.find("KNEEL") != std::string::npos)
+		return "crouch_idle";
+	if (s.find("RUN") != std::string::npos)
+		return "run";
+	if (s.find("WALK") != std::string::npos)
+		return "walk";
+	if (s.find("ATTACK") != std::string::npos || s.find("SHOOT") != std::string::npos || s.find("FIRE") != std::string::npos)
+		return "attack";
+	if (s.find("TALK") != std::string::npos || s.find("GESTURE") != std::string::npos || s.find("POINT") != std::string::npos)
+		return "talk1";
+	if (s.find("SALUTE") != std::string::npos)
+		return "salute";
+	if (s.find("CONSOLE") != std::string::npos || s.find("TYPE") != std::string::npos || s.find("WORK") != std::string::npos || s.find("BUTTON") != std::string::npos)
+		return "typing";
+	if (s.find("SIT") != std::string::npos)
+		return "sit_idle";
+	return "idle";
 }
 
 std::string FmtFloat(float v)
@@ -254,8 +284,8 @@ std::string TranspileIcarusToMorpheus(const std::string& scriptPath, const Icaru
 		case kIbiAffect:
 		{
 			std::string tgt = (b.members.size() >= 1 && !b.members[0].strVal.empty())
-								  ? TargetRef(b.members[0].strVal)
-								  : "$player";
+								  ? TargetRef(b.members[0].strVal, curTarget())
+								  : curTarget();
 			markStmt();
 			EmitIndent(os, indent);
 			os << "if ( doesEntityExist( " << tgt << " ) )\n";
@@ -342,21 +372,27 @@ std::string TranspileIcarusToMorpheus(const std::string& scriptPath, const Icaru
 		case kIbiRemove:
 		{
 			const std::string tgt = (!b.members.empty() && !b.members[0].strVal.empty())
-										? TargetRef(b.members[0].strVal)
+										? TargetRef(b.members[0].strVal, curTarget())
 										: curTarget();
-			markStmt();
-			EmitIndent(os, indent);
-			os << "if ( doesEntityExist( " << tgt << " ) ) { " << tgt << ".remove(); }\n";
+			if (tgt != "$player")
+			{
+				markStmt();
+				EmitIndent(os, indent);
+				os << "if ( doesEntityExist( " << tgt << " ) ) { " << tgt << ".remove(); }\n";
+			}
 			break;
 		}
 		case kIbiKill:
 		{
 			const std::string tgt = (!b.members.empty() && !b.members[0].strVal.empty())
-										? TargetRef(b.members[0].strVal)
+										? TargetRef(b.members[0].strVal, curTarget())
 										: curTarget();
-			markStmt();
-			EmitIndent(os, indent);
-			os << "if ( doesEntityExist( " << tgt << " ) ) { " << tgt << ".kill(); }\n";
+			if (tgt != "$player")
+			{
+				markStmt();
+				EmitIndent(os, indent);
+				os << "if ( doesEntityExist( " << tgt << " ) ) { " << tgt << ".kill(); }\n";
+			}
 			break;
 		}
 		case kIbiPrint:
@@ -464,17 +500,37 @@ std::string TranspileIcarusToMorpheus(const std::string& scriptPath, const Icaru
 		case kIbiCamera:
 		{
 			const int op = (!b.members.empty()) ? (int)std::lround(b.members[0].floatVal) : 0;
-			if (op == 51)
+			// Retail EF1 ICARUS v1.57 camera opcodes: 62=ENABLE, 63=DISABLE, 60=FADE.
+			if (op == 62 || op == 51)
 			{
 				markStmt();
 				EmitIndent(os, indent);
 				os << "cinematic();\n";
+				EmitIndent(os, indent);
+				os << "letterbox( 0.05 );\n";
 			}
-			else if (op == 52)
+			else if (op == 63 || op == 52)
 			{
 				markStmt();
 				EmitIndent(os, indent);
+				os << "clearletterbox( 0.05 );\n";
+				EmitIndent(os, indent);
 				os << "noncinematic();\n";
+			}
+			else if (op == 60 && b.members.size() >= 12)
+			{
+				const float a0 = b.members[5].floatVal;
+				const float r1 = std::clamp(b.members[7].floatVal, 0.0f, 1.0f);
+				const float g1 = std::clamp(b.members[8].floatVal, 0.0f, 1.0f);
+				const float b1 = std::clamp(b.members[9].floatVal, 0.0f, 1.0f);
+				const float a1 = std::clamp(b.members[10].floatVal, 0.0f, 1.0f);
+				const float dur = std::max(0.05f, b.members[11].floatVal * 0.001f);
+				markStmt();
+				EmitIndent(os, indent);
+				if (a1 >= a0 && a1 > 0.1f)
+					os << "cam_fadeout( " << FmtFloat(dur) << ", " << FmtFloat(r1) << ", " << FmtFloat(g1) << ", " << FmtFloat(b1) << ", " << FmtFloat(a1) << " );\n";
+				else
+					os << "cam_fadein( " << FmtFloat(dur) << ", " << FmtFloat(r1) << ", " << FmtFloat(g1) << ", " << FmtFloat(b1) << ", " << FmtFloat(a1) << " );\n";
 			}
 			break;
 		}
@@ -499,6 +555,22 @@ std::string TranspileIcarusToMorpheus(const std::string& scriptPath, const Icaru
 				markStmt();
 				EmitIndent(os, indent);
 				os << "stuffcmd( \"cinematic " << EscapeStr(val) << "\\n\" );\n";
+			}
+			else if ((key == "SET_ANIM_BOTH" || key == "SET_ANIM_UPPER") && !val.empty() && curTarget() != "$player")
+			{
+				markStmt();
+				EmitIndent(os, indent);
+				os << curTarget() << ".anim( \"" << MapEf1AnimToEf2(val) << "\" );\n";
+			}
+			else if (key == "SET_LOOK_TARGET" && !val.empty() && curTarget() != "$player")
+			{
+				const std::string lookTgt = TargetRef(val, curTarget());
+				if (lookTgt != curTarget())
+				{
+					markStmt();
+					EmitIndent(os, indent);
+					os << "if ( doesEntityExist( " << lookTgt << " ) ) { " << curTarget() << ".headwatch( " << lookTgt << " ); }\n";
+				}
 			}
 			break;
 		}
