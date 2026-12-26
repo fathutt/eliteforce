@@ -3748,7 +3748,7 @@ void CameraManager::Load( Event* ev )
 
 	filename = "cams/";
 	filename += name;
-	filename += ".cam";
+	filename += ".dfscript";
 
 	gi.Printf( "Loading camera path from '%s'...\n", filename.c_str() );
 

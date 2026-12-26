@@ -1119,10 +1119,10 @@ void FillBehaviorPackageList( void )
 	BehaviorPackageType_t *packageType;
 	
 	// Check if we even HAVE a BehaviorPackages.txt file
-	if ( gi.FS_ReadFile( "global/BehaviorPackages.txt", ( void ** )&buf, true ) == -1 )
+	if ( gi.FS_ReadFile( "global/behaviorpackages.dfscript", ( void ** )&buf, true ) == -1 )
 		return;
 	
-	script.LoadFile( "global/BehaviorPackages.txt" );
+	script.LoadFile( "global/behaviorpackages.dfscript" );
 	
 	if ( script.length < 0 )
 		return;

@@ -217,14 +217,14 @@ void TestEf1EntityMapper()
 	CHECK(res.mappedNpcs == 2);
 	CHECK(res.mappedTriggers == 3);
 	CHECK(res.mappedDoors == 1);
-	CHECK(res.mappedEntities.find("\"soundtrack\" \"music/ef1_borg1.mus\"") != std::string::npos);
+	CHECK(res.mappedEntities.find("\"soundtrack\" \"music/ef1_borg1.dfscript\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"classname\" \"trigger_changelevel\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"map\" \"borg2\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"thread\" \"ef1_borg1_dooropen\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("models/char/borg-sphere-drone-m1.tik") != std::string::npos);
 	CHECK(res.mappedEntities.find("models/ef1_char/species8472.tik") != std::string::npos);
 	CHECK(res.mappedEntities.find("models/mapobjects/tour_mode/chair.md3") != std::string::npos);
-	CHECK(res.mappedEntities.find("ai/ef1_species8472.st") != std::string::npos);
+	CHECK(res.mappedEntities.find("ai/ef1_species8472.dfscript") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"spawnflags\" \"13\"") == std::string::npos);
 	CHECK(res.mappedEntities.find("\"damage\" \"500\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"origin\" \"0 0 8\"") != std::string::npos);

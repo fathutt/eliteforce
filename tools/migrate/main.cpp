@@ -2857,7 +2857,7 @@ int Ef1RuntimeCmd(int argc, char** argv)
             else if (rel.rfind("scripts/", 0) == 0) rel.erase(0, 8);
             rel.resize(rel.size() - 4);
             const std::string morpheus = TranspileIcarusToMorpheus(rel, sc);
-            if (writeFile(fs::path(outData) / "maps" / "ef1_scripts" / (rel + ".scr"),
+            if (writeFile(fs::path(outData) / "maps" / "ef1_scripts" / (rel + ".dfscript"),
                           morpheus.data(), morpheus.size()))
                 ++ibiOk;
             else
@@ -2890,21 +2890,25 @@ int Ef1RuntimeCmd(int argc, char** argv)
         }
     }
 
-    // 3. Generate EF1 unique enemy & boss .st AI state machines (EF1-02).
+    // 3. Generate EF1 unique enemy & boss .dfscript AI state machines (EF1-02, FMT-01).
     static const struct { const char* file; const char* body; } kEf1AiStates[] = {
-        { "ai/ef1_species8472.st",
+        { "ai/ef1_species8472.dfscript",
+          "@version 1\n@kind script\n\n"
           "state START { entrycommands { settendency \"aggressive\" 1.0 } states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
           "state IDLE { behavior Patrol states { COMBAT : HAVE_ENEMY } }\n"
           "state COMBAT { behavior CloseInOnEnemy ( \"run\", 96.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
-        { "ai/ef1_reaver.st",
+        { "ai/ef1_reaver.dfscript",
+          "@version 1\n@kind script\n\n"
           "state START { entrycommands { settendency \"aggressive\" 1.0 } states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
           "state IDLE { behavior Patrol states { COMBAT : HAVE_ENEMY } }\n"
           "state COMBAT { behavior CloseInOnEnemy ( \"run\", 64.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
-        { "ai/ef1_harvester.st",
+        { "ai/ef1_harvester.dfscript",
+          "@version 1\n@kind script\n\n"
           "state START { states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
           "state IDLE { behavior Patrol states { COMBAT : HAVE_ENEMY } }\n"
           "state COMBAT { behavior MoveToPlayer ( \"run\", 128.0 ) states { IDLE : !HAVE_ENEMY } }\n" },
-        { "ai/ef1_boss.st",
+        { "ai/ef1_boss.dfscript",
+          "@version 1\n@kind script\n\n"
           "state START { entrycommands { settendency \"aggressive\" 1.0 } states { COMBAT : HAVE_ENEMY IDLE : default } }\n"
           "state IDLE { behavior WatchEnemy states { COMBAT : HAVE_ENEMY } }\n"
           "state COMBAT { behavior CloseInOnEnemy ( \"run\", 160.0 ) states { IDLE : !HAVE_ENEMY } }\n" },

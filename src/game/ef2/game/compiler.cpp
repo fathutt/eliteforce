@@ -1210,11 +1210,11 @@ void Compiler::ParseDefs( void )
 	
 	if ( lex.pr_token_type == tt_preprocessor )
 	{
-		if ( lex.Check( "#include" ) )
+		if ( lex.Check( "#include" ) || lex.Check( "@include" ) )
 		{
 			if ( pr_scope )
             {
-				lex.ParseError( "#include can only be used globally." );
+				lex.ParseError( "@include can only be used globally." );
             }
 			
 			if ( ( lex.pr_token_type != tt_immediate ) || ( lex.pr_immediate_type != &type_string ) )

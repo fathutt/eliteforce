@@ -1,0 +1,77 @@
+@version 1
+@kind data
+
+# Star Trek: Voyager -- Elite Force (Season 1) campaign manifest.
+
+campaign {
+	season: "SEASON 1"
+	heading: "SEASON 1 // USS VOYAGER"
+	ship: "USS Voyager"
+	hub_map: uss_voyager
+
+	episodes {
+		s01e01 {
+			code: "S01E01"
+			card: "SEASON 1 // EPISODE 01"
+			title: "PROLOGUE: THE BORG CUBE"
+			subtitle: "Borg Cube Assault & Hazard Team Briefing"
+			map: s01e01_borg_prologue
+			fallback_map: borg1
+			parts: borg1, borg2
+		}
+		s01e02 {
+			code: "S01E02"
+			card: "SEASON 1 // EPISODE 02"
+			title: "THE STASIS MATRIX"
+			subtitle: "Etherian Stasis Vessel & Trapped Species"
+			map: s01e02_stasis_vessel
+			fallback_map: stasis1
+			parts: stasis1, stasis2, stasis3
+		}
+		s01e03 {
+			code: "S01E03"
+			card: "SEASON 1 // EPISODE 03"
+			title: "SCAVENGER'S GRAVEYARD"
+			subtitle: "Inside the Scavenger Ship"
+			map: s01e03_scavenger_ship
+			fallback_map: scav1
+			parts: scav1, scav2, scav3, scav3b, scav4, scav5, scavboss
+		}
+		s01e04 {
+			code: "S01E04"
+			card: "SEASON 1 // EPISODE 04"
+			title: "RETURN TO THE COLLECTIVE"
+			subtitle: "Borg Cube Infiltration & Dampening Field"
+			map: s01e04_borg_cube
+			fallback_map: borg3
+			parts: borg3, borg4, borg5, borg6
+		}
+		s01e05 {
+			code: "S01E05"
+			card: "SEASON 1 // EPISODE 05"
+			title: "THE TERRAN DREADNOUGHT"
+			subtitle: "Mirror Vessel & Species 8472"
+			map: s01e05_dreadnought
+			fallback_map: dn1
+			parts: dn1, dn2, dn3, dn4, dn5, dn6, dn8
+		}
+		s01e06 {
+			code: "S01E06"
+			card: "SEASON 1 // EPISODE 06"
+			title: "HEART OF THE FORGE"
+			subtitle: "The Harvester Stronghold Finale"
+			map: s01e06_the_forge
+			fallback_map: forge1
+			parts: forge1, forge2, forge3, forge4, forge5, forgeboss
+		}
+		hub {
+			code: "HUB"
+			card: "SEASON 1 // SHIP HUB"
+			title: "USS VOYAGER"
+			subtitle: "Virtual Voyager Decks, Bridge & Holodecks"
+			map: uss_voyager
+			fallback_map: tour/deck01
+			is_hub: yes
+		}
+	}
+}

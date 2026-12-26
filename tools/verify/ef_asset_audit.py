@@ -142,11 +142,32 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
     if long_snd:
         errs.append(f"{game}: {len(long_snd)} sound paths >= {max_sound_path} chars (e.g. {long_snd[:3]})")
 
-    # Check EF2 cutscene armature files (cins/*.cin).
+    # Check EF2 cutscene armature files (cins/*.dfscript) and zero legacy formats.
     if game == "ef2":
-        cins = glob.glob(os.path.join(groot, "cins", "*.cin"))
+        cins = glob.glob(os.path.join(groot, "cins", "*.dfscript"))
         if len(cins) < 70:
             errs.append(f"ef2: expected >= 70 cutscene files in data/ef2/cins/, found {len(cins)}")
+
+    legacy_exts = {
+        ".scr", ".st", ".ai", ".cam", ".kfc", ".cin", ".snd", ".mus",
+        ".loc", ".dlg", ".blg", ".gdb", ".gpf", ".urc", ".pk3",
+    }
+    legacy_found = []
+    ktx2_count = 0
+    for dp, _, fns in os.walk(groot):
+        for fn in fns:
+            ext = os.path.splitext(fn.lower())[1]
+            if ext in legacy_exts:
+                legacy_found.append(os.path.relpath(os.path.join(dp, fn), groot).replace("\\", "/"))
+            elif ext == ".ktx2":
+                ktx2_count += 1
+    if legacy_found:
+        errs.append(f"{game}: {len(legacy_found)} legacy files remain (e.g. {legacy_found[:5]})")
+    min_ktx2 = 4000 if game == "ef2" else 3000
+    if ktx2_count < min_ktx2:
+        errs.append(f"{game}: expected >= {min_ktx2} .ktx2 textures, found {ktx2_count}")
+    if not os.path.isfile(os.path.join(groot, "campaign.dfscript")):
+        errs.append(f"{game}: missing {groot}/campaign.dfscript")
 
     # Check migrated .dfw levels: zero clusters pointing at SURF_NODRAW materials,
     # and key EF2 maps preserve full visible geometry & MST_TERRAIN.

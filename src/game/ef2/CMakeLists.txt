@@ -11,6 +11,7 @@ set(EF2_SHARED_SOURCES
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplayformulamanager.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplaymanager.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/output.cpp"
+	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	)
 
 add_library(ef2_fgame SHARED
@@ -30,6 +31,7 @@ set_target_properties(ef2_fgame PROPERTIES
 	)
 
 target_include_directories(ef2_fgame PRIVATE
+	"${CMAKE_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared"

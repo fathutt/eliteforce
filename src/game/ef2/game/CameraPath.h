@@ -161,6 +161,7 @@ public:
 public:
 	void						Unload( void );
 	bool						ParsePathInfo( Script& cameraPathFile );
+	bool						LoadFromDfscript( const void* pathNodePtr );
 	const CameraKeyFrame		CreateInterpolatedFrameForTime( const float seconds );
 	float						GetPathLengthInSeconds( void );
 

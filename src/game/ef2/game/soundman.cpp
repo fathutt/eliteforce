@@ -1299,8 +1299,8 @@ void SoundManager::Save( void )
 	str         filename;
 	int         i;
 	
-	// get the name of the sound file from the world
-	filename = "maps/";
+	// get the name of the sound file from the world (native DF3 sound/maps/<map>.dfscript)
+	filename = "sound/maps/";
 	filename += level.mapname;
 	for( i = filename.length() - 1; i >= 0; i-- )
 	{
@@ -1311,7 +1311,7 @@ void SoundManager::Save( void )
 		}
 	}
 	
-	filename += ".snd";
+	filename += ".dfscript";
 	
 	gi.Printf( "Saving soundmanager file to '%s'...\n", filename.c_str() );
 	
@@ -1624,8 +1624,8 @@ void SoundManager::Load( void )
 	str filename;
 	int i;
 	
-	// get the name of the sound file from the world
-	filename = "maps/";
+	// get the name of the sound file from the world (native DF3 sound/maps/<map>.dfscript)
+	filename = "sound/maps/";
 	filename += level.mapname;
 	for( i = filename.length() - 1; i >= 0; i-- )
 	{
@@ -1636,7 +1636,7 @@ void SoundManager::Load( void )
 		}
 	}
 	
-	filename += ".snd";
+	filename += ".dfscript";
 	
 	// If there isn't a script with the same name as the map, then don't try to load script
 	if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )

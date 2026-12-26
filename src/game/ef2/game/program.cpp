@@ -15,6 +15,7 @@
 // DESCRIPTION:
 // 
 
+#include "src/core/dfscript.h"
 #include "_pch_cpp.h"
 #include "program.h"
 #include "compiler.h"
@@ -809,9 +810,25 @@ void Program::Compile( const char *filename )
 		throw "Error";
 	}
 	
+	const char *compileSrc = src;
+	const size_t srcLen = strlen( src );
+	if ( srcLen >= 8 && strncmp( src, "@version", 8 ) == 0 )
+	{
+		dfscript::File hdr;
+		std::string dfErr;
+		if ( !dfscript::Parse( src, srcLen, filename, hdr, dfErr ) )
+		{
+			s_file = oldfile;
+			gi.FS_FreeFile( src );
+			gi.WPrintf( "dfscript header error in %s: %s\n", filename, dfErr.c_str() );
+			throw "Error";
+		}
+		if ( hdr.kind == dfscript::Kind::Script && hdr.bodyOffset <= srcLen )
+			compileSrc = src + hdr.bodyOffset;
+	}
+
 	filenum = filenames.AddObject( s_file );
-	//if ( !compiler.CompileFile( src, filename, filenum ) )
-	if ( !compiler.CompileFile( src, filenum ) )
+	if ( !compiler.CompileFile( compileSrc, filenum ) )
 	{
 		s_file = oldfile;
 		gi.FS_FreeFile( src );

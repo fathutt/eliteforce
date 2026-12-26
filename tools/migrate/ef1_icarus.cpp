@@ -255,7 +255,8 @@ std::string TranspileIcarusToMorpheus(const std::string& scriptPath, const Icaru
 {
 	std::ostringstream os;
 	const std::string fnName = Ef1ScriptThreadName(scriptPath);
-	os << "// Transpiled from EF1 ICARUS: " << EscapeStr(scriptPath) << "\n";
+	os << "@version 1\n@kind script\n\n";
+	os << "# Transpiled from EF1 ICARUS: " << EscapeStr(scriptPath) << "\n";
 	os << "void " << fnName << "()\n{\n";
 
 	enum class ScopeKind { Func, Affect, Loop, If, Else, Task };

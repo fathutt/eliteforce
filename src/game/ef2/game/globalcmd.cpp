@@ -15,6 +15,7 @@
 // Global commands for scripts
 //
 
+#include "src/core/dfscript.h"
 #include "_pch_cpp.h"
 #include "globalcmd.h"
 #include "scriptmaster.h"
@@ -2723,7 +2724,67 @@ void CThread::Parse( const char *filename )
 	Script   script;
 	int      eventnum;
 	Event    *ev;
-	
+
+	// Native DF3 .dfscript (@version 1 / @kind data) path for camera_path and sound_manager.
+	{
+		char *raw = NULL;
+		const int len = gi.FS_ReadFile( filename, (void **)&raw, true );
+		if ( len >= 8 && raw && strncmp( raw, "@version", 8 ) == 0 )
+		{
+			dfscript::File doc;
+			std::string dfErr;
+			if ( dfscript::Parse( raw, (size_t)len, filename, doc, dfErr ) && doc.kind == dfscript::Kind::Data )
+			{
+				const int spawnEv = Event::FindEvent( "spawn" );
+				for ( const dfscript::Node &sec : doc.sections )
+				{
+					if ( !sec.bBlock || !spawnEv ) continue;
+					const bool isCam = ( sec.name == "camera_path" );
+					const bool isSnd = ( sec.name == "sound_manager" );
+					if ( !isCam && !isSnd ) continue;
+					for ( const dfscript::Node &entry : sec.kids )
+					{
+						if ( !entry.bBlock ) continue;
+						std::string cls = isCam ? "SplinePath" : "";
+						if ( const dfscript::Node *cn = entry.Kid( "classname" ) )
+							if ( !cn->items.empty() ) cls = cn->items[0].text;
+						if ( cls.empty() ) continue;
+						Event *sev = new Event( spawnEv );
+						sev->AddToken( cls.c_str() );
+						for ( const dfscript::Node &prop : entry.kids )
+						{
+							if ( prop.bBlock || prop.name == "classname" || prop.items.empty() ) continue;
+							sev->AddToken( prop.name.c_str() );
+							const dfscript::Item &it = prop.items[0];
+							if ( it.bVector )
+							{
+								std::string joined;
+								for ( size_t vi = 0; vi < it.vec.size(); ++vi )
+								{
+									if ( vi > 0 ) joined.push_back( ' ' );
+									joined += it.vec[vi];
+								}
+								sev->AddToken( joined.c_str() );
+							}
+							else
+							{
+								sev->AddToken( it.text.c_str() );
+							}
+						}
+						ProcessEvent( sev );
+					}
+				}
+				gi.FS_FreeFile( raw );
+				return;
+			}
+			gi.FS_FreeFile( raw );
+		}
+		else if ( raw )
+		{
+			gi.FS_FreeFile( raw );
+		}
+	}
+
 	script.LoadFile( filename );
 	while( script.TokenAvailable( true ) )
 	{

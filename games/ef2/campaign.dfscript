@@ -1,0 +1,122 @@
+@version 1
+@kind data
+
+# Star Trek: Elite Force II (Season 2) campaign manifest.
+
+campaign {
+	season: "SEASON 2"
+	heading: "SEASON 2 // USS ENTERPRISE-E"
+	ship: "USS Enterprise-E"
+	hub_map: uss_enterprise_e
+
+	episodes {
+		s02e01 {
+			code: "S02E01"
+			card: "SEASON 2 // EPISODE 01"
+			title: "ENDGAME: THE BORG SPHERE"
+			subtitle: "Voyager Homecoming & Borg Sphere Intercept"
+			map: s02e01_borg_sphere_a
+			fallback_map: m1l1a-borg_sphere
+			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere
+		}
+		s02e01b {
+			code: "S02E01B"
+			card: "SEASON 2 // EPISODE 01 PART II"
+			title: "BORG SPHERE CORE"
+			subtitle: "Inner Sphere & Assimilation Matrix"
+			map: s02e01_borg_sphere_b
+			fallback_map: m1l2a-borg_sphere
+			parts: m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
+		}
+		s02e02 {
+			code: "S02E02"
+			card: "SEASON 2 // EPISODE 02"
+			title: "STARFLEET ACADEMY"
+			subtitle: "San Francisco & Reassignment to Enterprise-E"
+			map: s02e02_sfa
+			fallback_map: m2l0-sfa
+			parts: m2l0-sfa, m2l1-sfa, m2l2-sfa
+		}
+		s02e03 {
+			code: "S02E03"
+			card: "SEASON 2 // EPISODE 03"
+			title: "DISTRESS CALL: USS DALLAS"
+			subtitle: "Derelict Starfleet Vessel in the Expanse"
+			map: s02e03_uss_dallas
+			fallback_map: m3l1a-forever
+			parts: m3l1a-forever, m3l1b-forever, m3l2-forever
+		}
+		s02e04 {
+			code: "S02E04"
+			card: "SEASON 2 // EPISODE 04"
+			title: "ATTREXIAN STATION"
+			subtitle: "Exomorph Outbreak on Orbital Station"
+			map: s02e04_attrexian_station
+			fallback_map: m4l1a-attrexian_station
+			parts: m4l1a-attrexian_station, m4l1b-attrexian_station, m4l2b-attrexian_station
+		}
+		s02e05 {
+			code: "S02E05"
+			card: "SEASON 2 // EPISODE 05"
+			title: "THE RUINS OF DRULL"
+			subtitle: "Ancient Idryll Citadel on Drull III"
+			map: s02e05_drull_ruins1
+			fallback_map: m5l1a-drull_ruins1
+			parts: m5l1a-drull_ruins1, m5l1b-drull_ruins1, m5l2a-drull_ruins1, m5l2b-drull_ruins1, m5l2c-drull_ruins1
+		}
+		s02e06 {
+			code: "S02E06"
+			card: "SEASON 2 // EPISODE 06"
+			title: "RED ALERT: UNDER SIEGE"
+			subtitle: "Defense of USS Enterprise-E"
+			map: s02e06_enterprise_siege
+			fallback_map: m6l0-attack
+			parts: m6l0-attack, m6-deck1_bridge_redalert, m6-deck8_redalert, m6-deck16_engineering, m6-exterior
+		}
+		s02e07 {
+			code: "S02E07"
+			card: "SEASON 2 // EPISODE 07"
+			title: "ATTREXIAN COLONY"
+			subtitle: "Colony Rescue & Exomorph Siege"
+			map: s02e07_attrexian_colony
+			fallback_map: m7l1a-attrexian_colony
+			parts: m7l1a-attrexian_colony, m7l1b-attrexian_colony, m7l2a-attrexian_colony, m7l2b-attrexian_colony, m7l2c-attrexian_colony
+		}
+		s02e08 {
+			code: "S02E08"
+			card: "SEASON 2 // EPISODE 08"
+			title: "ECHOES OF THE IDRYLL"
+			subtitle: "Subterranean Sanctum of Drull"
+			map: s02e08_drull_ruins2
+			fallback_map: m8l1a-drull_ruins2
+			parts: m8l1a-drull_ruins2, m8l1b-drull_ruins2, m8l2a-drull_ruins2, m8l2b-drull_ruins2
+		}
+		s02e09 {
+			code: "S02E09"
+			card: "SEASON 2 // EPISODE 09"
+			title: "THE KLINGON OUTPOST"
+			subtitle: "Mercenary Stronghold & Empty Crown"
+			map: s02e09_klingon_outpost
+			fallback_map: m9l1a-klingon_base
+			parts: m9l1a-klingon_base, m9l1b-klingon_base, m9l2-klingon_base
+		}
+		s02e10 {
+			code: "S02E10"
+			card: "SEASON 2 // EPISODE 10"
+			title: "ROMULAN GAMBIT & THE MASTER"
+			subtitle: "Romulan Installation & Season Finale"
+			map: s02e10_romulan_finale
+			fallback_map: m10l1-romulan_installation
+			parts: m10l1-romulan_installation, m10l2a-romulan_installation, m10l2b-romulan_installation, m11l1a-drull_ruins3, m11l2a-drull_ruins3, m11l3a-drull_ruins3_boss, m11l3b-drull_ruins3_boss
+		}
+		hub {
+			code: "HUB"
+			card: "SEASON 2 // SHIP HUB"
+			title: "USS ENTERPRISE-E"
+			subtitle: "Bridge, Engineering, Crew Quarters & Holodeck"
+			map: uss_enterprise_e
+			fallback_map: ent-deck1_bridge
+			is_hub: yes
+		}
+	}
+}

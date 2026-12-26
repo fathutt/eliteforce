@@ -585,7 +585,7 @@ World::World()
 		}
 	}
 
-	mapname += ".scr";
+	mapname += ".dfscript";
 	text = &mapname[ 5 ];
 
 	// If there isn't a script with the same name as the map, then don't try to load script

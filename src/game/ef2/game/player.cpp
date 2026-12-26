@@ -5864,8 +5864,8 @@ void Player::LoadStateTable()
 	freeConditionals( legs_conditionals );
 	freeConditionals( torso_conditionals );
 
-	statemap_Legs = GetStatemap( str( g_statefile->string ) + "_legs.st", ( Condition<Class> * )Conditions, &legs_conditionals, false );
-	statemap_Torso = GetStatemap( str( g_statefile->string ) + "_torso.st", ( Condition<Class> * )Conditions, &torso_conditionals, false );
+	statemap_Legs = GetStatemap( str( g_statefile->string ) + "_legs.dfscript", ( Condition<Class> * )Conditions, &legs_conditionals, false );
+	statemap_Torso = GetStatemap( str( g_statefile->string ) + "_torso.dfscript", ( Condition<Class> * )Conditions, &torso_conditionals, false );
 
 	SetState("STAND", "START");
 }
@@ -6547,43 +6547,33 @@ void Player::GiveAllCheat( Event *ev )
 	numEvents = 0;
 	postTime = 0.0f;
 
-	if ( gi.FS_ReadFile( "global/giveall.scr", ( void ** )&buf, true ) != -1 )
+	if ( gi.FS_ReadFile( "global/giveall.dfscript", NULL, true ) != -1 )
 	{
-		buffer = buf;
-
-		while ( 1 )
+		Script giveScript;
+		giveScript.LoadFile( "global/giveall.dfscript" );
+		while ( giveScript.TokenAvailable( true ) )
 		{
-			strcpy( com_token, COM_ParseExt( &buffer, true ) );
-
-			if (!com_token[0])
+			const char *cmdTok = giveScript.GetToken( true );
+			if ( !cmdTok || !cmdTok[0] )
 				break;
 
-			// Create the event
-			ev = new Event( com_token );
-
-			// get the rest of the line
-			while( 1 )
+			ev = new Event( cmdTok );
+			while ( giveScript.TokenAvailable( false ) )
 			{
-				strcpy( com_token, COM_ParseExt( &buffer, false ) );
-				if (!com_token[0])
-					break;
-
-				ev->AddToken( com_token );
+				const char *argTok = giveScript.GetToken( false );
+				if ( argTok && argTok[0] )
+					ev->AddToken( argTok );
 			}
 
 			if ( numEvents >= 5 )
 			{
 				numEvents = 0;
-				//postTime += level.frametime * 4;
 				postTime += 1.0f;
 			}
 
 			PostEvent( ev, postTime );
-
 			numEvents++;
 		}
-
-		gi.FS_FreeFile( buf );
 	}
 }
 

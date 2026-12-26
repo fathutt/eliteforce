@@ -1393,7 +1393,7 @@ TriggerSecret::TriggerSecret()
 	respondto = spawnflags ^ TRIGGER_PLAYERS;
 	
 	// set the thread to trigger when secrets are found
-	thread = "global/universal_script.scr::secret";
+	thread = "global/universal_script.dfscript::secret";
 }
 
 void TriggerSecret::FoundSecret( Event *ev )

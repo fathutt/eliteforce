@@ -220,19 +220,19 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		{ "npc_chaotica",        "chaotica",       nullptr },
 		{ "npc_chaoticaguard",   "chaoticaguard",  nullptr },
 		{ "npc_goodheart",       "goodheart",      nullptr },
-		{ "npc_satansrobot",     "satansrobot",    "ai/ef1_boss.st" },
+		{ "npc_satansrobot",     "satansrobot",    "ai/ef1_boss.dfscript" },
 		{ "npc_desperado",       "desperado",      nullptr },
 		{ "npc_paladin",         "paladin",        nullptr },
 		{ "npc_munroscav",       "munroscav",      nullptr },
-		{ "npc_species8472",     "species8472",    "ai/ef1_species8472.st" },
-		{ "npc_reaver",          "reaver",         "ai/ef1_reaver.st" },
-		{ "npc_harvester",       "harvester",      "ai/ef1_harvester.st" },
-		{ "npc_vohrsoth",        "vohrsoth",       "ai/ef1_boss.st" },
-		{ "npc_forgeboss",       "vohrsoth",       "ai/ef1_boss.st" },
-		{ "npc_scavboss",        "hirogen_alpha",  "ai/ef1_boss.st" },
-		{ "npc_biohulk",         "biohulk",        "ai/ef1_harvester.st" },
+		{ "npc_species8472",     "species8472",    "ai/ef1_species8472.dfscript" },
+		{ "npc_reaver",          "reaver",         "ai/ef1_reaver.dfscript" },
+		{ "npc_harvester",       "harvester",      "ai/ef1_harvester.dfscript" },
+		{ "npc_vohrsoth",        "vohrsoth",       "ai/ef1_boss.dfscript" },
+		{ "npc_forgeboss",       "vohrsoth",       "ai/ef1_boss.dfscript" },
+		{ "npc_scavboss",        "hirogen_alpha",  "ai/ef1_boss.dfscript" },
+		{ "npc_biohulk",         "biohulk",        "ai/ef1_harvester.dfscript" },
 		{ "npc_hirogen",         "hirogen",        nullptr },
-		{ "npc_hirogen_alpha",   "hirogen_alpha",  "ai/ef1_boss.st" },
+		{ "npc_hirogen_alpha",   "hirogen_alpha",  "ai/ef1_boss.dfscript" },
 		{ "npc_malon",           "malon",          nullptr },
 		{ "npc_stasis",          "stasis",         nullptr },
 		{ "npc_etherian",        "stasis",         nullptr },
@@ -353,7 +353,7 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			recordScript(res.worldSpawnScript);
 			res.worldMusic = e.Get("music");
 			if (!res.worldMusic.empty())
-				e.Set("soundtrack", "music/ef1_" + CleanTargetName(mapName) + ".mus");
+				e.Set("soundtrack", "music/ef1_" + CleanTargetName(mapName) + ".dfscript");
 			e.Erase("music");
 			e.Erase("targetname");
 			e.Erase("target");

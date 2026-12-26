@@ -29,6 +29,7 @@ later version".
 #include "src/asset/dfls.h"
 #include "src/asset/dfo_anim.h"
 #include "src/asset/dfo_model_def.h"
+#include "src/core/dfscript.h"
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_diag.h"
 
@@ -365,36 +366,81 @@ void UpdateEf2Music( ef2_sv::Ef2Server &sv, const ef2_sv::PlayerSnapshot &ps )
 		gSoundtrack = Ef2Soundtrack{};
 		gSoundtrack.sourcePath = stLow;
 		gLastMusicMood = -1;
+
+		std::string stem = stLow;
+		if ( stem.rfind( "music/", 0 ) != 0 )
+			stem = "music/" + stem;
+		const size_t dot = stem.rfind( '.' );
+		if ( dot != std::string::npos && ( stem.rfind( '/' ) == std::string::npos || dot > stem.rfind( '/' ) ) )
+			stem.resize( dot );
+
 		std::vector<uint8_t> buf;
-		bool readOk = sv.ReadVfsFile( stLow, buf ) && !buf.empty();
-		if ( !readOk && stLow.rfind( "music/", 0 ) != 0 )
-			readOk = sv.ReadVfsFile( "music/" + stLow, buf ) && !buf.empty();
-		if ( !readOk && stLow.find( '.' ) == std::string::npos )
-			readOk = sv.ReadVfsFile( ( stLow.rfind( "music/", 0 ) == 0 ? stLow : ( "music/" + stLow ) ) + ".mus", buf ) && !buf.empty();
-		if ( readOk )
+		bool parsedDfscript = false;
+		if ( sv.ReadVfsFile( stem + ".dfscript", buf ) && !buf.empty() )
 		{
-			const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
-			size_t pos = 0;
-			while ( pos < text.size() )
+			dfscript::File doc;
+			std::string dfErr;
+			if ( dfscript::Parse( reinterpret_cast<const char *>( buf.data() ), buf.size(),
+								  stem + ".dfscript", doc, dfErr ) &&
+				 doc.kind == dfscript::Kind::Data )
 			{
-				size_t nl = text.find( '\n', pos );
-				if ( nl == std::string::npos ) nl = text.size();
-				std::string line = text.substr( pos, nl - pos );
-				pos = nl + 1;
-				if ( const size_t cm = line.find( "//" ); cm != std::string::npos )
-					line.resize( cm );
-				line = TrimAscii( line );
-				if ( line.empty() || line[0] == '!' )
-					continue;
-				const size_t sp = line.find_first_of( " \t" );
-				if ( sp == std::string::npos )
-					continue;
-				const std::string key = LowerAscii( TrimAscii( line.substr( 0, sp ) ) );
-				const std::string val = LowerAscii( TrimAscii( line.substr( sp + 1 ) ) );
-				if ( key == "path" )
-					gSoundtrack.baseDir = val;
-				else if ( !key.empty() && !val.empty() )
-					gSoundtrack.moodTracks[key] = val;
+				for ( const dfscript::Node &sec : doc.sections )
+				{
+					if ( !sec.bBlock || sec.name != "music" ) continue;
+					if ( const dfscript::Node *p = sec.Kid( "path" ) )
+						if ( !p->items.empty() ) gSoundtrack.baseDir = LowerAscii( p->items[0].text );
+					if ( const dfscript::Node *tr = sec.Kid( "tracks" ) )
+					{
+						for ( const dfscript::Node &k : tr->kids )
+						{
+							if ( k.bBlock )
+							{
+								if ( const dfscript::Node *fn = k.Kid( "file" ) )
+									if ( !fn->items.empty() ) gSoundtrack.moodTracks[LowerAscii( k.name )] = LowerAscii( fn->items[0].text );
+							}
+							else if ( !k.items.empty() )
+							{
+								gSoundtrack.moodTracks[LowerAscii( k.name )] = LowerAscii( k.items[0].text );
+							}
+						}
+					}
+				}
+				parsedDfscript = !gSoundtrack.moodTracks.empty();
+			}
+		}
+
+		// Legacy .mus fallback only if native .dfscript is absent.
+		if ( !parsedDfscript )
+		{
+			buf.clear();
+			bool readOk = sv.ReadVfsFile( stLow, buf ) && !buf.empty();
+			if ( !readOk )
+				readOk = sv.ReadVfsFile( stem + ".mus", buf ) && !buf.empty();
+			if ( readOk )
+			{
+				const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
+				size_t pos = 0;
+				while ( pos < text.size() )
+				{
+					size_t nl = text.find( '\n', pos );
+					if ( nl == std::string::npos ) nl = text.size();
+					std::string line = text.substr( pos, nl - pos );
+					pos = nl + 1;
+					if ( const size_t cm = line.find( "//" ); cm != std::string::npos )
+						line.resize( cm );
+					line = TrimAscii( line );
+					if ( line.empty() || line[0] == '!' )
+						continue;
+					const size_t sp = line.find_first_of( " \t" );
+					if ( sp == std::string::npos )
+						continue;
+					const std::string key = LowerAscii( TrimAscii( line.substr( 0, sp ) ) );
+					const std::string val = LowerAscii( TrimAscii( line.substr( sp + 1 ) ) );
+					if ( key == "path" )
+						gSoundtrack.baseDir = val;
+					else if ( !key.empty() && !val.empty() )
+						gSoundtrack.moodTracks[key] = val;
+				}
 			}
 		}
 	}
@@ -573,6 +619,56 @@ std::string ResolveObjectiveText( const ef2_sv::ObjectiveSnapshot &o )
 	return ResolveLocString( o.name );
 }
 
+void ParseDefTable( const std::vector<uint8_t> &buf, bool asDialog )
+{
+	const std::string text( reinterpret_cast<const char *>( buf.data() ), buf.size() );
+	size_t pos = 0;
+	while ( pos < text.size() )
+	{
+		size_t nl = text.find( '\n', pos );
+		if ( nl == std::string::npos ) nl = text.size();
+		std::string line = TrimAscii( text.substr( pos, nl - pos ) );
+		pos = nl + 1;
+		if ( line.empty() || line[0] == '#' || line.rfind( "//", 0 ) == 0 )
+			continue;
+		const size_t q1 = line.find( '"' );
+		if ( q1 == std::string::npos ) continue;
+		const size_t q2 = line.rfind( '"' );
+		if ( q2 == std::string::npos || q2 <= q1 ) continue;
+		const std::string key = LowerAscii( TrimAscii( line.substr( 0, q1 ) ) );
+		std::string raw = line.substr( q1 + 1, q2 - q1 - 1 );
+		std::string val;
+		val.reserve( raw.size() );
+		for ( size_t i = 0; i < raw.size(); ++i )
+		{
+			if ( raw[i] == '\\' && i + 1 < raw.size() )
+			{
+				const char nx = raw[++i];
+				if ( nx == 'n' ) val.push_back( '\n' );
+				else val.push_back( nx );
+			}
+			else
+			{
+				val.push_back( raw[i] );
+			}
+		}
+		if ( key.empty() || val.empty() ) continue;
+		if ( asDialog )
+		{
+			gDialogText[key] = val;
+			if ( key.rfind( "localization/", 0 ) == 0 )
+				gDialogText["loc/eng/" + key.substr( 13 )] = val;
+			const size_t sl = key.find_last_of( '/' );
+			if ( sl != std::string::npos )
+				gDialogText[key.substr( sl + 1 )] = val;
+		}
+		else
+		{
+			gLocStrings[key] = std::move( val );
+		}
+	}
+}
+
 void LoadEf2Localization( ef2_sv::Ef2Server &sv, const std::string &mapName )
 {
 	gDialogText.clear();
@@ -581,33 +677,47 @@ void LoadEf2Localization( ef2_sv::Ef2Server &sv, const std::string &mapName )
 	std::vector<uint8_t> buf;
 	if ( !mapName.empty() )
 	{
-		if ( sv.ReadVfsFile( "loc/eng/dialog/" + mapName + ".dlg", buf ) )
+		if ( sv.ReadVfsFile( "text/en/dialog_" + mapName + ".def", buf ) )
+			ParseDefTable( buf, true );
+		else if ( sv.ReadVfsFile( "loc/eng/dialog/" + mapName + ".dlg", buf ) )
 			ParseDlgBuffer( buf );
 	}
 	buf.clear();
-	if ( sv.ReadVfsFile( "global/objectiveslist.txt", buf ) )
+	if ( sv.ReadVfsFile( "global/objectiveslist.dfscript", buf ) )
+	{
+		dfscript::File doc;
+		std::string dfErr;
+		if ( dfscript::Parse( reinterpret_cast<const char *>( buf.data() ), buf.size(),
+							  "global/objectiveslist.dfscript", doc, dfErr ) &&
+			 doc.kind == dfscript::Kind::Data )
+		{
+			for ( const dfscript::Node &sec : doc.sections )
+			{
+				if ( !sec.bBlock || sec.name != "objectives" ) continue;
+				for ( const dfscript::Node &kv : sec.kids )
+				{
+					if ( !kv.bBlock && !kv.items.empty() )
+						gObjDescriptions[LowerAscii( kv.name )] = kv.items[0].text;
+				}
+			}
+		}
+	}
+	else if ( sv.ReadVfsFile( "global/objectiveslist.txt", buf ) )
+	{
 		ParseObjectivesListBuffer( buf );
-	static const char *const kLocFiles[] = {
-		"loc/eng/stringresource/globalstrings.loc",
-		"loc/eng/stringresource/borg.loc",
-		"loc/eng/stringresource/ent.loc",
-		"loc/eng/stringresource/ent-attack.loc",
-		"loc/eng/stringresource/dallas.loc",
-		"loc/eng/stringresource/attrexian_station.loc",
-		"loc/eng/stringresource/attrexian_colony.loc",
-		"loc/eng/stringresource/drull_ruins1.loc",
-		"loc/eng/stringresource/drull_ruins2.loc",
-		"loc/eng/stringresource/drull_ruins3.loc",
-		"loc/eng/stringresource/k7_starbase.loc",
-		"loc/eng/stringresource/romulan_installation.loc",
-		"loc/eng/stringresource/starfleet_academy.loc",
-		"loc/eng/stringresource/training.loc",
-		"loc/eng/stringresource/secret.loc",
+	}
+	static const char *const kLocPacks[] = {
+		"globalstrings", "borg", "ent", "ent-attack", "dallas",
+		"attrexian_station", "attrexian_colony", "drull_ruins1",
+		"drull_ruins2", "drull_ruins3", "k7_starbase",
+		"romulan_installation", "starfleet_academy", "training", "secret",
 	};
-	for ( const char *f : kLocFiles )
+	for ( const char *pack : kLocPacks )
 	{
 		buf.clear();
-		if ( sv.ReadVfsFile( f, buf ) )
+		if ( sv.ReadVfsFile( std::string( "text/en/" ) + pack + ".def", buf ) )
+			ParseDefTable( buf, false );
+		else if ( sv.ReadVfsFile( std::string( "loc/eng/stringresource/" ) + pack + ".loc", buf ) )
 			ParseLocBuffer( buf );
 	}
 }

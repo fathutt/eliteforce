@@ -363,8 +363,9 @@ void Lexer::LexWhitespace( void )
 			pr_file_p++;
 		}
 		
-		// skip // comments
-		if ( ( c == '/' ) && ( pr_file_p[ 1 ] == '/' ) )
+		// skip // comments and DF3 # line comments (keeping #include for preprocessor)
+		if ( ( ( c == '/' ) && ( pr_file_p[ 1 ] == '/' ) ) ||
+			 ( ( c == '#' ) && ( strncmp( pr_file_p, "#include", 8 ) != 0 ) ) )
 		{
 			while( *pr_file_p && ( *pr_file_p != '\n' ) )
             {
@@ -372,7 +373,8 @@ void Lexer::LexWhitespace( void )
             }
 			
 			NewLine();
-			pr_file_p++;
+			if ( *pr_file_p )
+				pr_file_p++;
 			
 			continue;
 		}
@@ -486,7 +488,7 @@ void Lexer::Lex( void )
 		return;
 	   }
 	
-	if ( c == '#' )
+	if ( c == '#' || ( c == '@' && strncmp( pr_file_p, "@include", 8 ) == 0 ) )
 	{
 		LexPreprocessor();
 		return;

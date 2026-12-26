@@ -12,6 +12,7 @@ later version".
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_diag.h"
 #include "src/asset/dfls.h"
+#include "src/core/dfscript.h"
 
 #include <algorithm>
 #include <cctype>
@@ -244,9 +245,9 @@ struct HostState
 				vfsIndex[ToLower(rel)] = entry.path().string();
 			}
 		};
-		// When running EF1 (data/ef1), mount sibling data/ef2 underneath so EF1 inherits
-		// shared EF2 global configs, AI, weapons, and Starfleet/Borg/Klingon models.
+		// Mount shared layer underneath game layers (DF3 VFS hierarchy: shared -> ef2 -> ef1).
 		const fs::path curRoot(dataDir);
+		indexRoot(curRoot.parent_path() / "shared");
 		if (ToLower(curRoot.filename().string()) == "ef1")
 		{
 			const fs::path ef2Base = curRoot.parent_path() / "ef2";
@@ -260,10 +261,45 @@ struct HostState
 		const std::string key = CleanRelPath(rawPath);
 		if (key.empty())
 			return false;
-		auto it = vfsIndex.find(key);
-		if (it != vfsIndex.end())
+		auto lookup = [&](const std::string& k) -> bool {
+			auto it = vfsIndex.find(k);
+			if (it != vfsIndex.end())
+			{
+				outAbsPath = it->second;
+				return true;
+			}
+			return false;
+		};
+		if (lookup(key))
+			return true;
+
+		// Transparently resolve legacy EF2/EF1 data/script extensions to canonical .dfscript / .def.
+		const size_t dot = key.rfind('.');
+		const size_t slash = key.rfind('/');
+		if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
 		{
-			outAbsPath = it->second;
+			const std::string ext = key.substr(dot);
+			const std::string stem = key.substr(0, dot);
+			if (ext == ".gdb")
+			{
+				if (lookup("global/gameplay_db.dfscript")) return true;
+			}
+			else if (ext == ".gpf")
+			{
+				if (lookup("global/gameplay_formulas.dfscript")) return true;
+			}
+			else if (ext == ".snd" && stem.rfind("maps/", 0) == 0)
+			{
+				if (lookup("sound/" + stem + ".dfscript")) return true;
+			}
+			else if (ext == ".scr" || ext == ".st" || ext == ".ai" || ext == ".cam" ||
+					 ext == ".kfc" || ext == ".cin" || ext == ".mus" || ext == ".txt" || ext == ".cfg")
+			{
+				if (lookup(stem + ".dfscript")) return true;
+			}
+		}
+		else if (lookup(key + ".dfscript"))
+		{
 			return true;
 		}
 		// Try direct path under saveDir as fallback for savegames/archives.
@@ -2329,12 +2365,31 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 	impl_->GetOrCreateCvar("bot_enable", "0", 0);
 	impl_->GetOrCreateCvar("precache", "1", 0);
 
-	// Load retail EF2 defaults (e.g. g_statefile "global/munro", sv_maxspeed 300)
-	// from migrated global/game.cfg before G_InitGame registers fallback defaults.
+	// Load EF2 game defaults (e.g. g_statefile "global/munro", sv_maxspeed 300)
+	// from native global/game.dfscript (with legacy global/game.cfg fallback).
 	{
 		std::vector<uint8_t> cfgBytes;
 		std::string cfgErr;
-		if (impl_->ReadFileBytes("global/game.cfg", cfgBytes, cfgErr))
+		if (impl_->ReadFileBytes("global/game.dfscript", cfgBytes, cfgErr))
+		{
+			dfscript::File doc;
+			std::string dfErr;
+			if (dfscript::Parse(reinterpret_cast<const char*>(cfgBytes.data()), cfgBytes.size(),
+								"global/game.dfscript", doc, dfErr) &&
+				doc.kind == dfscript::Kind::Data)
+			{
+				for (const dfscript::Node& sec : doc.sections)
+				{
+					if (!sec.bBlock || sec.name != "cvars") continue;
+					for (const dfscript::Node& kv : sec.kids)
+					{
+						if (kv.bBlock || kv.items.empty()) continue;
+						impl_->GetOrCreateCvar(kv.name.c_str(), kv.items[0].text.c_str(), 0);
+					}
+				}
+			}
+		}
+		else if (impl_->ReadFileBytes("global/game.cfg", cfgBytes, cfgErr))
 		{
 			std::string txt(reinterpret_cast<const char*>(cfgBytes.data()), cfgBytes.size());
 			size_t pos = 0;

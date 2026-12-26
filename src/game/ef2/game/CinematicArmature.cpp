@@ -282,7 +282,7 @@ bool CinematicArmature::loadCinematic( const str &cinematicName )
 
 	filename  = "cins/";
 	filename += cinematicName ;
-	filename += ".cin";
+	filename += ".dfscript";
 
 	cinematic = new Cinematic ( filename );
 	if ( !cinematic->load() )

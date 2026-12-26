@@ -30,6 +30,8 @@
 //						Quaternion), and field-of-fiew (as a Scalar).
 //
 
+#include "src/core/dfscript.h"
+#include <cstdlib>
 #include "_pch_cpp.h"
 #include "CameraPath.h"
 
@@ -446,6 +448,66 @@ bool CameraKeyFramePath::ParsePathInfo( Script& cameraPathFile )
 	return( true );
 }
 
+bool CameraKeyFramePath::LoadFromDfscript( const void* pathNodePtr )
+{
+	const dfscript::Node* pathNode = static_cast<const dfscript::Node*>( pathNodePtr );
+	if ( !pathNode || !pathNode->bBlock )
+		return false;
+
+	int count = 0;
+	if ( const dfscript::Node* fc = pathNode->Kid( "framecount" ) )
+	{
+		if ( !fc->items.empty() )
+			count = std::atoi( fc->items[0].text.c_str() );
+	}
+	if ( count <= 0 )
+	{
+		for ( const dfscript::Node& k : pathNode->kids )
+			if ( k.bBlock ) ++count;
+	}
+	if ( count <= 0 )
+		return false;
+
+	_numKeyFrames = count;
+	_totalSeconds = 0.0f;
+	CreateFrames( _numKeyFrames );
+
+	int fi = 0;
+	for ( const dfscript::Node& k : pathNode->kids )
+	{
+		if ( !k.bBlock || fi >= _numKeyFrames )
+			continue;
+		Vector pos( 0.0f, 0.0f, 0.0f );
+		Quaternion quat( 0.0f, 0.0f, 0.0f, 1.0f );
+		float fov = 90.0f;
+		if ( const dfscript::Node* pn = k.Kid( "position" ) )
+		{
+			if ( !pn->items.empty() && pn->items[0].bVector && pn->items[0].vec.size() >= 3 )
+				pos = Vector( (float)std::atof( pn->items[0].vec[0].c_str() ),
+							  (float)std::atof( pn->items[0].vec[1].c_str() ),
+							  (float)std::atof( pn->items[0].vec[2].c_str() ) );
+		}
+		if ( const dfscript::Node* qn = k.Kid( "quaternion" ) )
+		{
+			if ( !qn->items.empty() && qn->items[0].bVector && qn->items[0].vec.size() >= 4 )
+				quat.SetFromXYZW( (float)std::atof( qn->items[0].vec[0].c_str() ),
+								  (float)std::atof( qn->items[0].vec[1].c_str() ),
+								  (float)std::atof( qn->items[0].vec[2].c_str() ),
+								  (float)std::atof( qn->items[0].vec[3].c_str() ) );
+		}
+		if ( const dfscript::Node* fn = k.Kid( "fov" ) )
+		{
+			if ( !fn->items.empty() )
+				fov = (float)std::atof( fn->items[0].text.c_str() );
+		}
+		_keyFrameArray[fi] = CameraKeyFrame( pos, quat, fov, _totalSeconds );
+		_totalSeconds += DEFAULT_KEY_FRAME_LENGTH_SECONDS;
+		++fi;
+	}
+	_isLoaded = ( fi > 0 );
+	return _isLoaded;
+}
+
 
 //-----------------------------------------------------------------------------------------------
 // Name:		GetClosestFramesForTime
@@ -660,12 +722,49 @@ bool CameraPath::LoadKeyFramedCameraFile( const str& fileName )
 	/// Store the filename in the object for duplicate-load later on
 	_fileName = fileName;
 
-	/// Build the new file path name
+	/// Build the new file path name (native DF3 .dfscript)
+	filePathName = "cams/";
+	filePathName += fileName;
+	filePathName += ".dfscript";
+
+	{
+		char *raw = NULL;
+		const int len = gi.FS_ReadFile( filePathName.c_str(), (void **)&raw, true );
+		if ( len >= 8 && raw && strncmp( raw, "@version", 8 ) == 0 )
+		{
+			dfscript::File doc;
+			std::string dfErr;
+			const bool parsed = dfscript::Parse( raw, (size_t)len, filePathName.c_str(), doc, dfErr );
+			gi.FS_FreeFile( raw );
+			if ( !parsed || doc.kind != dfscript::Kind::Data )
+			{
+				gi.Printf( "CameraPath: invalid dfscript %s: %s\n", filePathName.c_str(), dfErr.c_str() );
+				return false;
+			}
+			const dfscript::Node* sec = nullptr;
+			for ( const dfscript::Node& s : doc.sections )
+			{
+				if ( s.bBlock && s.name == "keyframe_camera" ) { sec = &s; break; }
+			}
+			const dfscript::Node* p0 = sec ? sec->Kid( "path_0" ) : nullptr;
+			if ( !p0 ) return false;
+			_keyFramePath = new CameraKeyFramePath;
+			if ( !_keyFramePath->LoadFromDfscript( p0 ) )
+			{
+				delete _keyFramePath;
+				_keyFramePath = NULL;
+				return false;
+			}
+			_isLoaded = true;
+			return true;
+		}
+		if ( raw ) gi.FS_FreeFile( raw );
+	}
+
+	/// Fallback for legacy .kfc during transition
 	filePathName = "cams/";
 	filePathName += fileName;
 	filePathName += ".kfc";
-
-	/// Load the file into a buffer (in the Script object)
 	cameraPathFile.LoadFile( filePathName.c_str() );
 
 	/// Parse each token in turn until no more remain

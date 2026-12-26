@@ -900,7 +900,7 @@ void Level::Precache( void )
 	//
 	for( i = 0; i < 100; i++ )
 	{
-		filename = va( "global/global%i.scr", i );
+		filename = va( "global/global%i.dfscript", i );
 		
 		if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )
 			level.consoleThread->Parse( filename.c_str() );
@@ -927,9 +927,9 @@ void Level::Precache( void )
 	for( i = 0 ; i < 10 ; i++ )
 	{
 		if ( i == 0 )
-			filename = va( "precache/server/global.txt" );
+			filename = va( "precache/server/global.dfscript" );
 		else
-			filename = va( "precache/server/global%d.txt", i );
+			filename = va( "precache/server/global%d.dfscript", i );
 		
 		if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )
 			level.consoleThread->Parse( filename.c_str() );
@@ -944,9 +944,9 @@ void Level::Precache( void )
 		for( i = 0 ; i < 10 ; i++ )
 		{
 			if ( i == 0 )
-				filename = va( "precache/server/%s.txt", environmentName );
+				filename = va( "precache/server/%s.dfscript", environmentName );
 			else
-				filename = va( "precache/server/%s%d.txt", environmentName, i );
+				filename = va( "precache/server/%s%d.dfscript", environmentName, i );
 			
 			if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )
 				level.consoleThread->Parse( filename.c_str() );
@@ -962,9 +962,9 @@ void Level::Precache( void )
 		for( i = 0 ; i < 10 ; i++ )
 		{
 			if ( i == 0 )
-				filename = va( "precache/server/%s.txt", levelName );
+				filename = va( "precache/server/%s.dfscript", levelName );
 			else
-				filename = va( "precache/server/%s%d.txt", levelName, i );
+				filename = va( "precache/server/%s%d.dfscript", levelName, i );
 			
 			if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )
 				level.consoleThread->Parse( filename.c_str() );
@@ -980,9 +980,9 @@ void Level::Precache( void )
 		for( i = 0 ; i < 10 ; i++ )
 		{
 			if ( i == 0 )
-				filename = va( "precache/server/%s.txt", sublevelName );
+				filename = va( "precache/server/%s.dfscript", sublevelName );
 			else
-				filename = va( "precache/server/%s%d.txt", sublevelName, i );
+				filename = va( "precache/server/%s%d.dfscript", sublevelName, i );
 			
 			if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )
 				level.consoleThread->Parse( filename.c_str() );

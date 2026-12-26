@@ -141,14 +141,14 @@ void GameplayManager::create()
 		assert(0);
 	}
 
-	if ( !_theGameplayManager->_gameplayDatabase.parseFile("global/gameplay.gdb") )
+	if ( !_theGameplayManager->_gameplayDatabase.parseFile("global/gameplay_db.dfscript") )
 	{
 		// Parsing the database file failed!
 		assert(0);
 		Com_Error (ERR_DROP, "GameplayDatabase: Parsing failed.  Contact programmer regarding this error.");
 	}
 #ifdef GAME_DLL
-	if ( !_theGameplayManager->_gameplayFormulaManager.parseFile("global/gameplay.gpf") )
+	if ( !_theGameplayManager->_gameplayFormulaManager.parseFile("global/gameplay_formulas.dfscript") )
 	{
 		// Parsing the formula file failed!
 		assert(0);

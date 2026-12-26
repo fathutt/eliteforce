@@ -22,6 +22,7 @@
 // make this behaviour toggleable.
 //
 
+#include "src/core/dfscript.h"
 #include "_pch_cpp.h"
 #include "script.h"
 #include <qcommon/gameplaymanager.h>
@@ -1061,6 +1062,19 @@ void Script::Parse( const char *data, int length, const char *name )
 	end_p = script_p + length;
 	this->length = length;
 	filename = name;
+
+	// Strip validated DF3 .dfscript (@version 1 / @kind script) header when present.
+	if ( data && length >= 8 && strncmp( data, "@version", 8 ) == 0 )
+	{
+		dfscript::File hdr;
+		std::string dfErr;
+		if ( dfscript::Parse( data, (size_t)length, name ? name : "<script>", hdr, dfErr ) &&
+			 hdr.kind == dfscript::Kind::Script && hdr.bodyOffset <= (size_t)length )
+		{
+			script_p = buffer + hdr.bodyOffset;
+			line = hdr.bodyLine > 0 ? hdr.bodyLine : 1;
+		}
+	}
 }
 
 /*
