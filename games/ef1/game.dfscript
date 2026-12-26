@@ -8,7 +8,7 @@ game {
 	dir: ef1
 	title: Season 1: USS Voyager
 	difficulty: easy, normal, hard
-	default_map: borg1
+	default_map: s01e01_borg_prologue
 	aliases: eliteforce1, voyager
 	opening_movies: eflogo, intro
 	default_name: Munro

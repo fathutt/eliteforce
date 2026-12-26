@@ -116,6 +116,7 @@ campaign {
 			subtitle: "Bridge, Engineering, Crew Quarters & Holodeck"
 			map: uss_enterprise_e
 			fallback_map: ent-deck1_bridge
+			parts: ent-deck1_bridge, ent-deck7a, ent-deck7b, ent-deck7c, ent-deck8, ent-deck11, ent-deck16_engineering, ent-training1, ent-training2, ent-training3, ent-training4
 			is_hub: yes
 		}
 	}

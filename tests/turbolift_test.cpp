@@ -40,8 +40,10 @@ int main()
 	CHECK(voy != nullptr);
 	CHECK(ent != nullptr);
 	CHECK(DF3_FindShipHub("none") == nullptr);
-	CHECK(voy->stopCount == 18); // 10 Virtual Voyager decks + 8 holodecks
+	CHECK(voy->stopCount == 20); // 10 Virtual Voyager decks + brig + 9 holodecks
 	CHECK(ent->stopCount == 11); // 7 Enterprise-E decks + 4 training holodecks
+	CHECK(std::strcmp(voy->hubMap, "uss_voyager") == 0);
+	CHECK(std::strcmp(ent->hubMap, "uss_enterprise_e") == 0);
 
 	int voyDecks = 0, voyHolos = 0;
 	for (size_t i = 0; i < voy->stopCount; ++i)
@@ -49,8 +51,8 @@ int main()
 		if (voy->stops[i].isHolodeck) ++voyHolos;
 		else ++voyDecks;
 	}
-	CHECK(voyDecks == 10);
-	CHECK(voyHolos == 8);
+	CHECK(voyDecks == 11);
+	CHECK(voyHolos == 9);
 
 	// Story episode index tracking for hub progression.
 	CHECK(DF3_StoryEpisodeNumber("ef1", "borg1") == 1);
@@ -63,15 +65,17 @@ int main()
 	CHECK(DF3_StoryEpisodeNumber("ef1", "_holodeck_proton") == 0);
 
 	// Next Season 1 episode dispatch clamping.
-	CHECK(std::strcmp(DF3_NextSeason1Episode(0)->startMap, "borg1") == 0);
-	CHECK(std::strcmp(DF3_NextSeason1Episode(2)->startMap, "stasis1") == 0);
-	CHECK(std::strcmp(DF3_NextSeason1Episode(6)->startMap, "forge1") == 0);
-	CHECK(std::strcmp(DF3_NextSeason1Episode(99)->startMap, "forge1") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(0)->startMap, "s01e01_borg_prologue") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(2)->startMap, "s01e02_stasis_vessel") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(6)->startMap, "s01e06_the_forge") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(99)->startMap, "s01e06_the_forge") == 0);
 
 	// Pause menu turbolift availability.
 	CHECK(DF3_IsTurboliftAvailable("ef1", "tour/deck04"));
-	CHECK(DF3_IsTurboliftAvailable("ef1", "borg1"));
+	CHECK(DF3_IsTurboliftAvailable("ef1", "uss_voyager"));
+	CHECK(DF3_IsTurboliftAvailable("ef1", "s01e01_borg_prologue"));
 	CHECK(DF3_IsTurboliftAvailable("ef2", "ent-deck1_bridge"));
+	CHECK(DF3_IsTurboliftAvailable("ef2", "uss_enterprise_e"));
 	CHECK(!DF3_IsTurboliftAvailable("ef2", "m1l1a-borg_sphere"));
 
 	if (gFailures)

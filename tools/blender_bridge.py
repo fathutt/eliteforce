@@ -466,8 +466,10 @@ for obj in list(bpy.context.scene.objects):
     me.update()
     cleaned += 1
 
-    # Ensure UV0 exists and create clean UV1 (TEXCOORD_1) via Smart UV Project.
-    if unwrap_uv1 and not skip_uv and len(me.polygons) > 0:
+    # Ensure UV0 exists and create clean UV1 (TEXCOORD_1) via Smart UV Project on static world geometry only
+    # (inline brush submodels df3_model > 0 are lit via HDR lightgrid, never lightmap UV1).
+    is_submodel = obj.get("df3_model", 0) not in (0, None)
+    if unwrap_uv1 and not skip_uv and not is_submodel and len(me.polygons) > 0:
         if len(me.uv_layers) == 0:
             me.uv_layers.new(name="UVMap")
         while len(me.uv_layers) > 1:

@@ -764,15 +764,56 @@ qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
+	// GEO-02: Seamless ship-hub Turbolift dispatch ("tl_<partIdx>"):
+	// warps in-world via stitch_goto_s<N> when already aboard the unified ship hub,
+	// or loads "<hubMap>$s<N>_spawn" (falling back to standalone part map if uncompiled).
+	if ( !strncmp( id, "tl_", 3 ) ) {
+		const int partIdx = atoi( id + 3 );
+		const df3ShipHub_t *hub = DF3_FindShipHub( Com_GameId() );
+		if ( hub ) {
+			const std::string curMap = DF3_NormalizeEpisodeMapName( Cvar_VariableString( "mapname" ) );
+			rml_menu_depth = 0;
+			rml_menu_navigating = qtrue;
+			Cvar_Set( "cl_rmlMenu", "" );
+			if ( curMap == hub->hubMap ) {
+				Cbuf_ExecuteText( EXEC_INSERT, va( "script thread stitch_goto_s%d\n", partIdx ) );
+			} else if ( FS_ReadFile( va( "level/%s.dfw", hub->hubMap ), nullptr ) > 0 ) {
+				Cbuf_ExecuteText( EXEC_INSERT, va( "map %s$s%d_spawn\n", hub->hubMap, partIdx ) );
+			} else {
+				for ( size_t i = 0; i < hub->stopCount; ++i ) {
+					if ( hub->stops[i].hubPartIndex == partIdx ) {
+						Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", hub->stops[i].mapName ) );
+						break;
+					}
+				}
+			}
+		}
+		return qtrue;
+	}
+
 	// A MAP NAMED BY THE DOCUMENT, which is how a campaign starts.
 	if ( !strncmp( id, "map_", 4 ) ) {
 		const char *mapName = id + 4;
 		char fallback[MAX_QPATH];
 		if ( FS_ReadFile( va( "level/%s.dfw", mapName ), nullptr ) <= 0 &&
 			 FS_ReadFile( va( "maps/%s.bsp", mapName ), nullptr ) <= 0 ) {
-			Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
-			if ( FS_ReadFile( va( "level/%s.dfw", fallback ), nullptr ) > 0 ) {
-				mapName = fallback;
+			const df3SeasonDesc_t *season = DF3_FindSeason( Com_GameId() );
+			bool resolved = false;
+			if ( season ) {
+				for ( size_t i = 0; i < season->episodeCount; ++i ) {
+					if ( !Q_stricmp( mapName, season->episodes[i].startMap ) && season->episodes[i].fallbackMap ) {
+						Q_strncpyz( fallback, season->episodes[i].fallbackMap, sizeof( fallback ) );
+						mapName = fallback;
+						resolved = true;
+						break;
+					}
+				}
+			}
+			if ( !resolved ) {
+				Com_sprintf( fallback, sizeof( fallback ), "%sb", mapName );
+				if ( FS_ReadFile( va( "level/%s.dfw", fallback ), nullptr ) > 0 ) {
+					mapName = fallback;
+				}
 			}
 		}
 
@@ -1718,7 +1759,7 @@ static void CL_RmlBuildTurbolift( Rml::ElementDocument *doc )
 		if ( s.isHolodeck ) continue;
 		const bool isCur = ( curMap == s.mapName );
 		html += Rml::String( "<div class=\"opt tl-row" ) + ( isCur ? " current" : "" ) +
-			"\" id=\"map_" + CL_RmlEsc( s.mapName ) + "\">"
+			"\" id=\"tl_" + std::to_string( s.hubPartIndex ) + "\">"
 			"<span class=\"tl-badge\">" + CL_RmlEsc( s.badge ) + "</span>"
 			"<span class=\"tl-label\">" + CL_RmlEsc( s.label ) + "</span>"
 			"</div>";
@@ -1730,7 +1771,7 @@ static void CL_RmlBuildTurbolift( Rml::ElementDocument *doc )
 		if ( !s.isHolodeck ) continue;
 		const bool isCur = ( curMap == s.mapName );
 		html += Rml::String( "<div class=\"opt tl-row holo" ) + ( isCur ? " current" : "" ) +
-			"\" id=\"map_" + CL_RmlEsc( s.mapName ) + "\">"
+			"\" id=\"tl_" + std::to_string( s.hubPartIndex ) + "\">"
 			"<span class=\"tl-badge\">" + CL_RmlEsc( s.badge ) + "</span>"
 			"<span class=\"tl-label\">" + CL_RmlEsc( s.label ) + "</span>"
 			"</div>";

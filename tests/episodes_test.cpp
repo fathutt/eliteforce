@@ -40,8 +40,8 @@ int main()
 	CHECK(s1 != nullptr);
 	CHECK(s2 != nullptr);
 	CHECK(DF3_FindSeason("unknown") == nullptr);
-	CHECK(s1->episodeCount == 7);  // 6 episodes + Virtual Voyager hub
-	CHECK(s2->episodeCount == 11); // 10 episodes + Enterprise-E hub
+	CHECK(s1->episodeCount == 7);  // 6 stitched episodes + unified uss_voyager hub
+	CHECK(s2->episodeCount == 12); // 11 stitched episodes + unified uss_enterprise_e hub
 
 	// Season 1 map classification.
 	const auto* e = DF3_FindEpisodeForMap("ef1", "borg1");
@@ -63,9 +63,18 @@ int main()
 	e = DF3_FindEpisodeForMap("ef1", "_holodeck_proton");
 	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
 
-	// Season 2 map classification (including $spawnspot suffix).
+	e = DF3_FindEpisodeForMap("ef1", "uss_voyager");
+	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
+	e = DF3_FindEpisodeForMap("ef1", "s01e01_borg_prologue");
+	CHECK(e && std::strcmp(e->code, "S01E01") == 0 && !e->isHub);
+
+	// Season 2 map classification (including stitched worlds & $spawnspot suffix).
 	e = DF3_FindEpisodeForMap("ef2", "m1l1a-borg_sphere$start");
 	CHECK(e && std::strcmp(e->code, "S02E01") == 0);
+	e = DF3_FindEpisodeForMap("ef2", "s02e01_borg_sphere_b");
+	CHECK(e && std::strcmp(e->code, "S02E01B") == 0);
+	e = DF3_FindEpisodeForMap("ef2", "uss_enterprise_e$s4_spawn");
+	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
 	e = DF3_FindEpisodeForMap("ef2", "m2l1-sfa");
 	CHECK(e && std::strcmp(e->code, "S02E02") == 0);
 	e = DF3_FindEpisodeForMap("ef2", "m6-exterior");

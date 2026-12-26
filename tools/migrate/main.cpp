@@ -2992,6 +2992,9 @@ int EfStitchCmd(int argc, char** argv)
     std::string outData;
     std::string outSrcDir;
     bool isEf1 = false;
+    bool isHub = false;
+    bool skipCompile = false;
+    size_t hubDecks = 0;
 
     for (int i = 2; i < argc; ++i)
     {
@@ -3001,15 +3004,18 @@ int EfStitchCmd(int argc, char** argv)
         else if (!strcmp(argv[i], "--out-data") && i + 1 < argc) outData = argv[++i];
         else if (!strcmp(argv[i], "--out-src") && i + 1 < argc) outSrcDir = argv[++i];
         else if (!strcmp(argv[i], "--ef1")) isEf1 = true;
+        else if (!strcmp(argv[i], "--hub")) isHub = true;
+        else if (!strcmp(argv[i], "--hub-decks") && i + 1 < argc) hubDecks = (size_t)strtoul(argv[++i], nullptr, 10);
+        else if (!strcmp(argv[i], "--skip-compile")) skipCompile = true;
         else
         {
             fprintf(stderr, "df3migrate stitch: unknown argument '%s'\n", argv[i]);
             return 2;
         }
     }
-    if (retailDir.empty() || mapsCsv.empty() || outName.empty() || outData.empty())
+    if (retailDir.empty() || mapsCsv.empty() || outName.empty() || (outData.empty() && !skipCompile))
     {
-        fprintf(stderr, "usage: df3migrate stitch --retail DIR --maps m1,m2[,...] --out-name NAME --out-data DIR [--out-src DIR] [--ef1]\n");
+        fprintf(stderr, "usage: df3migrate stitch --retail DIR --maps m1,m2[,...] --out-name NAME [--out-data DIR] [--out-src DIR] [--ef1] [--hub] [--hub-decks N] [--skip-compile]\n");
         return 2;
     }
 
@@ -3071,7 +3077,10 @@ int EfStitchCmd(int argc, char** argv)
 
     df3convert::LevelSource merged;
     StitchStats sstats;
-    if (!StitchLevelSources(parts, merged, &sstats, err))
+    StitchOptions sopt;
+    sopt.isHub = isHub;
+    sopt.hubDeckCount = hubDecks;
+    if (!StitchLevelSources(parts, merged, &sstats, err, sopt))
     {
         fprintf(stderr, "df3migrate stitch: merge failed: %s\n", err.c_str());
         return 1;
@@ -3086,6 +3095,38 @@ int EfStitchCmd(int argc, char** argv)
             fprintf(stderr, "df3migrate stitch: write src dir failed: %s\n", err.c_str());
             return 1;
         }
+        // Write stitch_manifest.json alongside level/src for Blender + script/dialog merger.
+        const fs::path manPath = fs::path(outSrcDir) / "stitch_manifest.json";
+        if (FILE* mf = fopen(manPath.string().c_str(), "wb"))
+        {
+            fprintf(mf, "{\n  \"world\": \"%s\",\n  \"game\": \"%s\",\n  \"hub\": %s,\n  \"parts\": [\n",
+                    outName.c_str(), isEf1 ? "ef1" : "ef2", isHub ? "true" : "false");
+            for (size_t i = 0; i < sstats.placements.size(); ++i)
+            {
+                const auto& pl = sstats.placements[i];
+                fprintf(mf,
+                        "    {\"index\": %u, \"map\": \"%s\", \"id\": \"%s\", \"prefix\": \"%s\", "
+                        "\"offset\": [%.6g, %.6g, %.6g], "
+                        "\"playableMins\": [%.6g, %.6g, %.6g], \"playableMaxs\": [%.6g, %.6g, %.6g], "
+                        "\"entryOrigin\": [%.6g, %.6g, %.6g], \"entryAngle\": %.6g}%s\n",
+                        pl.index, pl.mapName.c_str(), pl.cleanName.c_str(), pl.prefix.c_str(),
+                        pl.offset[0], pl.offset[1], pl.offset[2],
+                        pl.playableMins[0], pl.playableMins[1], pl.playableMins[2],
+                        pl.playableMaxs[0], pl.playableMaxs[1], pl.playableMaxs[2],
+                        pl.entryOrigin[0], pl.entryOrigin[1], pl.entryOrigin[2], pl.entryAngle,
+                        (i + 1 < sstats.placements.size()) ? "," : "");
+            }
+            fprintf(mf, "  ]\n}\n");
+            fclose(mf);
+        }
+    }
+
+    if (skipCompile)
+    {
+        printf("df3migrate stitch '%s' exported src: parts=%u meshes=%u models=%u brushes=%u links=%u\n",
+               outName.c_str(), sstats.partsMerged, sstats.totalMeshes, sstats.totalModels,
+               sstats.totalBrushes, sstats.seamlessLinks);
+        return 0;
     }
 
     dfw::World world;

@@ -696,7 +696,7 @@ def main() -> int:
     ap.add_argument("--basepath", default="/home/ivan/eliteforce")
     ap.add_argument("--out", default="/tmp/ef_walkthrough_run")
     ap.add_argument("--game", choices=("all", "ef2", "ef1"), default="all")
-    ap.add_argument("--mode", choices=("full", "menus", "maps", "visual"), default="full")
+    ap.add_argument("--mode", choices=("full", "menus", "maps", "visual", "stitched"), default="full")
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--cutscene-frames", type=int, default=45)
     ap.add_argument("--gameplay-frames", type=int, default=15)
@@ -734,13 +734,41 @@ def main() -> int:
             )
             triages[g] = aggregate_triage(g, mres, load_baseline(g))
 
+    if args.mode == "stitched":
+        groups_path = os.path.join(REPO_ROOT, "tools", "migrate", "ef_stitch_groups.json")
+        groups = json.load(open(groups_path, encoding="utf-8"))
+        print("=== PHASE B (STITCHED): ALL 19 SEAMLESS WORLDS + TELEPORT PROBE (--null-gpu) ===")
+        for g in games:
+            maps = [grp["id"] for grp in groups.get(g, [])]
+            if args.max_maps > 0:
+                maps = maps[: args.max_maps]
+            print(f"Walking {len(maps)} {g.upper()} stitched worlds...")
+            mres = run_map_walkthrough(
+                args.bin,
+                args.basepath,
+                args.out,
+                g,
+                maps,
+                min(args.batch_size, 4),
+                args.cutscene_frames,
+                args.gameplay_frames,
+                timeout_sec=180,
+            )
+            triages[g] = aggregate_triage(g, mres, {})
+
     vis_res: dict = {}
-    if args.mode in ("full", "visual"):
+    if args.mode in ("full", "visual", "stitched"):
         print("=== PHASE C: VULKAN VISUAL CONTACT SHEETS ===")
-        default_vis = {
-            "ef2": ["m1l1a-borg_sphere", "ent-deck1_bridge", "m2l1-sfa", "m8l1a-drull_ruins2"],
-            "ef1": ["borg1", "voy1", "tour/deck01", "scav1"],
-        }
+        if args.mode == "stitched":
+            default_vis = {
+                "ef2": ["s02e01_borg_sphere_a", "s02e02_sfa", "s02e08_drull_ruins2", "uss_enterprise_e"],
+                "ef1": ["s01e01_borg_prologue", "s01e03_scavenger_ship", "s01e06_the_forge", "uss_voyager"],
+            }
+        else:
+            default_vis = {
+                "ef2": ["m1l1a-borg_sphere", "ent-deck1_bridge", "m2l1-sfa", "m8l1a-drull_ruins2"],
+                "ef1": ["borg1", "voy1", "tour/deck01", "scav1"],
+            }
         vis_res = run_visual_contact_sheets(args.bin, args.basepath, args.out, games, default_vis, args.vis_width, args.vis_height)
 
     report = {"menus": menu_res, "campaigns": triages, "visual": vis_res}

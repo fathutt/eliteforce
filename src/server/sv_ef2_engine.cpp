@@ -17,6 +17,7 @@ later version".
 #include "core/qcommon.h"
 #include "core/local_link.h"
 #include "core/df_paths.h"
+#include "core/dfscript.h"
 #include "core/game_desc.h"
 #include "core/level_state.h"
 #include "render/common/tr_public.h"
@@ -218,6 +219,82 @@ void SendSnapshotToClient()
 	LocalLink_SendToClient( std::move( msg ) );
 }
 
+// GEO-02: Resolve standalone retail part names to their stitched world via campaign.dfscript
+// on normal campaign map transitions (devmap keeps the exact requested map for debugging).
+void ResolveStitchedCampaignMap( const std::string &dataDir, std::string &mapClean, std::string &spawnSpot )
+{
+	std::string low = mapClean;
+	for ( char &c : low )
+		c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
+	if ( low.rfind( "maps/", 0 ) == 0 ) low.erase( 0, 5 );
+	if ( low.size() > 4 && ( low.substr( low.size() - 4 ) == ".bsp" || low.substr( low.size() - 4 ) == ".dfw" ) )
+		low.erase( low.size() - 4 );
+
+	const fs::path campPath = fs::path( dataDir ) / "campaign.dfscript";
+	FILE *f = std::fopen( campPath.string().c_str(), "rb" );
+	if ( !f )
+		return;
+	std::fseek( f, 0, SEEK_END );
+	const long sz = std::ftell( f );
+	std::fseek( f, 0, SEEK_SET );
+	if ( sz <= 0 || sz > 256 * 1024 )
+	{
+		std::fclose( f );
+		return;
+	}
+	std::string text( (size_t)sz, '\0' );
+	if ( std::fread( text.data(), 1, (size_t)sz, f ) != (size_t)sz )
+	{
+		std::fclose( f );
+		return;
+	}
+	std::fclose( f );
+
+	dfscript::File doc;
+	std::string err;
+	if ( !dfscript::Parse( text.data(), text.size(), campPath.string(), doc, err ) )
+		return;
+	const dfscript::Node *camp = nullptr;
+	for ( const auto &sec : doc.sections )
+	{
+		if ( sec.bBlock && sec.name == "campaign" )
+		{
+			camp = &sec;
+			break;
+		}
+	}
+	const dfscript::Node *eps = camp ? camp->Kid( "episodes" ) : nullptr;
+	if ( !eps || !eps->bBlock )
+		return;
+
+	std::error_code ec;
+	for ( const auto &ep : eps->kids )
+	{
+		if ( !ep.bBlock )
+			continue;
+		const dfscript::Node *mapNode = ep.Kid( "map" );
+		const dfscript::Node *partsNode = ep.Kid( "parts" );
+		if ( !mapNode || mapNode->items.empty() || !partsNode || partsNode->items.empty() )
+			continue;
+		const std::string &targetWorld = mapNode->items[0].text;
+		if ( !fs::is_regular_file( fs::path( dataDir ) / "level" / ( targetWorld + ".dfw" ), ec ) )
+			continue;
+		for ( size_t idx = 0; idx < partsNode->items.size(); ++idx )
+		{
+			std::string tokLow = partsNode->items[idx].text;
+			for ( char &c : tokLow )
+				c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
+			if ( tokLow == low )
+			{
+				mapClean = targetWorld;
+				if ( spawnSpot.empty() && idx > 0 )
+					spawnSpot = "s" + std::to_string( idx ) + "_spawn";
+				return;
+			}
+		}
+	}
+}
+
 bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 {
 	if ( !rawMap || !*rawMap )
@@ -241,6 +318,8 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		spawnSpot = mapClean.substr( dollar + 1 );
 		mapClean.resize( dollar );
 	}
+	if ( !enableCheats )
+		ResolveStitchedCampaignMap( dataDir, mapClean, spawnSpot );
 	const fs::path dfwPath = fs::path( dataDir ) / "level" / ( mapClean + ".dfw" );
 	std::error_code ec;
 	if ( !fs::is_regular_file( dfwPath, ec ) )
@@ -252,8 +331,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	Cvar_SetValue( "cl_paused", 0 );
 	Cvar_Set( "timescale", "1" );
 	Cvar_Set( "devMode", enableCheats ? "1" : "0" );
-	if ( !spawnSpot.empty() )
-		Cvar_Set( "spawntarget", spawnSpot.c_str() );
+	Cvar_Set( "spawntarget", spawnSpot.c_str() );
 
 	if ( re.RegisterMedia_LevelLoadBegin )
 		re.RegisterMedia_LevelLoadBegin( mapClean.c_str(), eForceReload_NOTHING, qtrue );
@@ -294,11 +372,11 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	}
 	if ( enableCheats )
 		gEf2Server.SetCvar( "cheats", "1" );
-	if ( !spawnSpot.empty() )
-		gEf2Server.SetCvar( "spawntarget", spawnSpot );
+	gEf2Server.SetCvar( "spawntarget", spawnSpot );
 
 	ef2_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
-	if ( !gEf2Server.LoadMap( mapClean, err ) )
+	const std::string loadArg = spawnSpot.empty() ? mapClean : ( mapClean + "$" + spawnSpot );
+	if ( !gEf2Server.LoadMap( loadArg, err ) )
 	{
 		Com_Printf( S_COLOR_RED "Ef2Server::LoadMap(%s) failed: %s\n", mapClean.c_str(), err.c_str() );
 		gEf2Server.Shutdown();

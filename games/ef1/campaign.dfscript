@@ -71,6 +71,7 @@ campaign {
 			subtitle: "Virtual Voyager Decks, Bridge & Holodecks"
 			map: uss_voyager
 			fallback_map: tour/deck01
+			parts: tour/deck01, tour/deck02, tour/deck03, tour/deck04, tour/deck05, tour/deck08, tour/deck09, tour/deck10, tour/deck11, tour/deck15, _brig, _holodeck_proton, _holodeck_proton2, _holodeck_firingrange, _holodeck_camelot, _holodeck_highnoon, _holodeck_garden, _holodeck_temple, _holodeck_warlord, _holodeck_minigame
 			is_hub: yes
 		}
 	}

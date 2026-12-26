@@ -1012,13 +1012,13 @@ void ScriptSlave::SetModelEvent( Event *ev )
 		hideModel();
 		setSolidType( SOLID_NOT );
 	}
-	else if ( !m || strstr( m, ".tik" ) )
-	{
-		setSolidType( SOLID_BBOX );
-	}
-	else if ( strstr( m, ".spr" ) )
+	else if ( m && strstr( m, ".spr" ) )
 	{
 		setSolidType( SOLID_NOT );
+	}
+	else if ( !m || ( m[0] != '*' && !strstr( m, ".bsp" ) ) )
+	{
+		setSolidType( SOLID_BBOX );
 	}
 	else
 	{

@@ -2177,6 +2177,55 @@ void TriggerChangeLevel::ChangeLevel( Event *ev )
 		return;
 	}
 	
+	// GEO-02: Seamless in-world transition when destination part lives inside the current stitched world.
+	if ( map.length() )
+	{
+		str clean = map;
+		clean.tolower();
+		const char *raw = clean.c_str();
+		if ( !Q_stricmpn( raw, "maps/", 5 ) ) raw += 5;
+		else if ( !Q_stricmpn( raw, "level/", 6 ) ) raw += 6;
+		char mapId[MAX_QPATH];
+		size_t outLen = 0;
+		for ( size_t i = 0; raw[i] && raw[i] != '$' && outLen + 1 < sizeof( mapId ); ++i )
+		{
+			char ch = raw[i];
+			if ( ch == '/' || ch == '\\' || ch == '-' || ch == ' ' )
+				ch = '_';
+			mapId[outLen++] = ch;
+		}
+		mapId[outLen] = '\0';
+		if ( outLen > 4 && ( !Q_stricmp( mapId + outLen - 4, ".bsp" ) || !Q_stricmp( mapId + outLen - 4, ".dfw" ) ) )
+			mapId[outLen - 4] = '\0';
+
+		char destName[MAX_QPATH + 16];
+		Com_sprintf( destName, sizeof( destName ), "stitch_map_%s", mapId );
+		Entity *dest = G_FindTarget( NULL, destName );
+		if ( dest )
+		{
+			Entity *traveler = ( other && other->isSubclassOf( Player ) ) ? other : g_entities[0].entity;
+			if ( traveler && traveler->isSubclassOf( Player ) )
+			{
+				Player *pl = static_cast<Player *>( traveler );
+				pl->setOrigin( dest->origin );
+				pl->setAngles( dest->angles );
+				pl->NoLerpThisFrame();
+				if ( pl->client )
+				{
+					pl->client->ps.pm_flags |= PMF_TIME_TELEPORT;
+					for ( int i = 0; i < 3; ++i )
+						pl->client->ps.delta_angles[i] = ANGLE2SHORT( dest->angles[i] - pl->client->cmd_angles[i] );
+					VectorCopy( dest->angles, pl->client->ps.viewangles );
+				}
+				pl->CameraCut();
+				char enterThread[MAX_QPATH + 16];
+				Com_sprintf( enterThread, sizeof( enterThread ), "stitch_enter_%s", mapId );
+				ExecuteThread( enterThread, true, this );
+				return;
+			}
+		}
+	}
+
 	// tell the script that the player's not ready so that if we return to this map,
 	// we can do something about it.
 	Director.PlayerNotReady();

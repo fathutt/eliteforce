@@ -9,13 +9,14 @@ later version".
 ===========================================================================
 */
 
-// GEO-01: Native LevelSource stitcher merging adjacent campaign map halves
-// (e.g. m1l1a + m1l1b, borg1 + borg2) into a single seamless .dfw + .dfnav.
+// GEO-01 / GEO-02: Native LevelSource stitcher merging adjacent campaign map
+// halves and ship hub decks into seamless DF3 level/src/ worlds for Blender.
 
 #pragma once
 
 #include "tools/convert/level_src.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -31,6 +32,25 @@ struct StitchPart
 	float offset[3] = { 0.0f, 0.0f, 0.0f };
 };
 
+struct StitchOptions
+{
+	bool isHub = false;
+	size_t hubDeckCount = 0; // first N parts stack vertically as ship decks; remainder pack in XY grid
+};
+
+struct StitchPartPlacement
+{
+	uint32_t index = 0;
+	std::string mapName;
+	std::string cleanName;
+	std::string prefix;
+	float offset[3] = { 0.0f, 0.0f, 0.0f };
+	float playableMins[3] = { 0.0f, 0.0f, 0.0f };
+	float playableMaxs[3] = { 0.0f, 0.0f, 0.0f };
+	float entryOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	float entryAngle = 0.0f;
+};
+
 struct StitchStats
 {
 	uint32_t partsMerged = 0;
@@ -38,11 +58,13 @@ struct StitchStats
 	uint32_t totalModels = 0;
 	uint32_t totalBrushes = 0;
 	uint32_t seamlessLinks = 0;
+	std::vector<StitchPartPlacement> placements;
 };
 
 bool StitchLevelSources(const std::vector<StitchPart>& parts,
 						df3convert::LevelSource& out,
 						StitchStats* stats,
-						std::string& err);
+						std::string& err,
+						const StitchOptions& opt = StitchOptions{});
 
 } // namespace df3migrate

@@ -575,6 +575,8 @@ void ParseLocBuffer( const std::vector<uint8_t> &buf )
 std::string ResolveLocString( const std::string &raw )
 {
 	std::string s = TrimAscii( raw );
+	if ( s.size() >= 2 && s.front() == '"' && s.back() == '"' )
+		s = TrimAscii( s.substr( 1, s.size() - 2 ) );
 	if ( s.size() >= 4 && s[0] == '$' && s[1] == '$' && s[s.size() - 1] == '$' && s[s.size() - 2] == '$' )
 		s = s.substr( 2, s.size() - 4 );
 	auto it = gLocStrings.find( LowerAscii( s ) );

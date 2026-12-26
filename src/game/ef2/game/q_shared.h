@@ -1098,7 +1098,7 @@ typedef struct
 #define	MAX_CLIENTS			128		// absolute limit
 #define MAX_LOCATIONS		64
 
-#define	GENTITYNUM_BITS		13		// 8192 entities for stitched multi-map worlds & unified hubs
+#define	GENTITYNUM_BITS		14		// 16384 entities for stitched multi-map worlds & unified hubs (uss_enterprise_e spawns ~7897)
 #define	MAX_GENTITIES		(1<<GENTITYNUM_BITS)
 
 // entitynums are communicated with GENTITY_BITS, so any reserved

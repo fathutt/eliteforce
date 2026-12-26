@@ -1,13 +1,26 @@
 {
-  "schemaVersion": 1,
-  "description": "GEO-01 seamless location stitch groups for Season 1 (EF1 Voyager) and Season 2 (EF2 Enterprise-E).",
+  "schemaVersion": 2,
+  "description": "GEO-02 seamless location stitch groups for Season 1 (EF1 Voyager: 6 episodes + uss_voyager hub) and Season 2 (EF2 Enterprise-E: 11 episodes + uss_enterprise_e hub) = 19 worlds.",
   "ef1": [
     {"id": "s01e01_borg_prologue", "maps": ["borg1", "borg2"]},
     {"id": "s01e02_stasis_vessel", "maps": ["stasis1", "stasis2", "stasis3"]},
     {"id": "s01e03_scavenger_ship", "maps": ["scav1", "scav2", "scav3", "scav3b", "scav4", "scav5", "scavboss"]},
     {"id": "s01e04_borg_cube", "maps": ["borg3", "borg4", "borg5", "borg6"]},
     {"id": "s01e05_dreadnought", "maps": ["dn1", "dn2", "dn3", "dn4", "dn5", "dn6", "dn8"]},
-    {"id": "s01e06_the_forge", "maps": ["forge1", "forge2", "forge3", "forge4", "forge5", "forgeboss"]}
+    {"id": "s01e06_the_forge", "maps": ["forge1", "forge2", "forge3", "forge4", "forge5", "forgeboss"]},
+    {
+      "id": "uss_voyager",
+      "hub": true,
+      "hubDecks": 10,
+      "maps": [
+        "tour/deck01", "tour/deck02", "tour/deck03", "tour/deck04", "tour/deck05",
+        "tour/deck08", "tour/deck09", "tour/deck10", "tour/deck11", "tour/deck15",
+        "_brig",
+        "_holodeck_proton", "_holodeck_proton2", "_holodeck_firingrange",
+        "_holodeck_camelot", "_holodeck_highnoon", "_holodeck_garden",
+        "_holodeck_temple", "_holodeck_warlord", "_holodeck_minigame"
+      ]
+    }
   ],
   "ef2": [
     {"id": "s02e01_borg_sphere_a", "maps": ["m1l1a-borg_sphere", "m1l1b-borg_sphere", "m1l1c-borg_sphere"]},
@@ -20,6 +33,16 @@
     {"id": "s02e07_attrexian_colony", "maps": ["m7l1a-attrexian_colony", "m7l1b-attrexian_colony", "m7l2a-attrexian_colony", "m7l2b-attrexian_colony", "m7l2c-attrexian_colony"]},
     {"id": "s02e08_drull_ruins2", "maps": ["m8l1a-drull_ruins2", "m8l1b-drull_ruins2", "m8l2a-drull_ruins2", "m8l2b-drull_ruins2"]},
     {"id": "s02e09_klingon_outpost", "maps": ["m9l1a-klingon_base", "m9l1b-klingon_base", "m9l2-klingon_base"]},
-    {"id": "s02e10_romulan_finale", "maps": ["m10l1-romulan_installation", "m10l2a-romulan_installation", "m10l2b-romulan_installation", "m11l1a-drull_ruins3", "m11l2a-drull_ruins3", "m11l3a-drull_ruins3_boss", "m11l3b-drull_ruins3_boss"]}
+    {"id": "s02e10_romulan_finale", "maps": ["m10l1-romulan_installation", "m10l2a-romulan_installation", "m10l2b-romulan_installation", "m11l1a-drull_ruins3", "m11l2a-drull_ruins3", "m11l3a-drull_ruins3_boss", "m11l3b-drull_ruins3_boss"]},
+    {
+      "id": "uss_enterprise_e",
+      "hub": true,
+      "hubDecks": 7,
+      "maps": [
+        "ent-deck1_bridge", "ent-deck7a", "ent-deck7b", "ent-deck7c",
+        "ent-deck8", "ent-deck11", "ent-deck16_engineering",
+        "ent-training1", "ent-training2", "ent-training3", "ent-training4"
+      ]
+    }
   ]
 }

@@ -2356,7 +2356,7 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 
 	// Standard SP EF2 cvars expected before G_InitGame.
 	impl_->GetOrCreateCvar("maxclients", "1", 0);
-	impl_->GetOrCreateCvar("maxentities", "8192", 0);
+	impl_->GetOrCreateCvar("maxentities", "16384", 0);
 	impl_->GetOrCreateCvar("sv_fps", "20", 0);
 	impl_->GetOrCreateCvar("g_gametype", "0", 0);
 	impl_->GetOrCreateCvar("skill", "1", 0);
@@ -2459,12 +2459,21 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 	return true;
 }
 
-bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
+bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 {
 	if (!impl_->initialized || !impl_->ge)
 	{
 		err = "Ef2Server not initialized";
 		return false;
+	}
+
+	// Support EF2 "mapname$spawnspot" syntax natively while loading level/<clean>.dfw.
+	std::string mapName = rawMapName;
+	std::string spawnSuffix;
+	if (const size_t dollar = mapName.find('$'); dollar != std::string::npos)
+	{
+		spawnSuffix = mapName.substr(dollar);
+		mapName.resize(dollar);
 	}
 
 	std::vector<uint8_t> dfwBytes;
@@ -2527,7 +2536,7 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 			if (kl == "soundset" || kl == "infostring" || kl == "npc_type" || kl == "nocombatsounds" ||
 				kl == "nobasicsounds" || kl == "noextrasounds" || kl == "noscavsounds" ||
 				kl == "ownername" || kl == "target2" || kl == "closetarget" || kl == "opentarget" ||
-				kl == "playerteam" || kl == "model2" ||
+				kl == "playerteam" || kl == "model2" || kl == "noted" ||
 				kl == "ffdeathscript" || kl == "material" || kl == "sounds" || kl == "paintarget" ||
 				kl == "cameragroup" || kl == "splashdamage" || kl == "splashradius" ||
 				kl == "script_targetname" || kl == "spawnscript" || kl == "usescript" ||
@@ -2643,7 +2652,8 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 		spawnEnts.swap(patched);
 	}
 	ef2_diag::Reset(mapName);
-	impl_->ge->SpawnEntities(mapName.c_str(), spawnEnts.c_str(), impl_->levelTimeMs);
+	const std::string spawnMapArg = spawnSuffix.empty() ? mapName : (mapName + spawnSuffix);
+	impl_->ge->SpawnEntities(spawnMapArg.c_str(), spawnEnts.c_str(), impl_->levelTimeMs);
 	if (impl_->ge->error_message)
 	{
 		err = std::string("G_SpawnEntities error: ") + impl_->ge->error_message;
