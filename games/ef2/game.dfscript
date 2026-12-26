@@ -8,7 +8,7 @@ game {
 	dir: ef2
 	title: Season 2: USS Enterprise-E
 	difficulty: easy, normal, hard
-	default_map: s02e01_borg_sphere_a
+	default_map: s02e01_sfa
 	aliases: eliteforce2
 	opening_movies: paramount, activision, ritual, intro
 	default_name: Munro

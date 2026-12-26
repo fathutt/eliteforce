@@ -1098,7 +1098,7 @@ typedef struct
 #define	MAX_CLIENTS			128		// absolute limit
 #define MAX_LOCATIONS		64
 
-#define	GENTITYNUM_BITS		14		// 16384 entities for stitched multi-map worlds & unified hubs (uss_enterprise_e spawns ~7897)
+#define	GENTITYNUM_BITS		15		// 32768 entities for stitched multi-map worlds & unified hubs (7-part Borg Sphere spawns ~13239)
 #define	MAX_GENTITIES		(1<<GENTITYNUM_BITS)
 
 // entitynums are communicated with GENTITY_BITS, so any reserved
@@ -1112,8 +1112,8 @@ typedef struct
 // Some of these are sent over the net with a fixed number of bits so they cannot be blindly increased
 //
 
-#define  MAX_MODEL_BITS			11
-#define	 MAX_MODELS				(1 << MAX_MODEL_BITS) // 2048
+#define  MAX_MODEL_BITS			12
+#define	 MAX_MODELS				(1 << MAX_MODEL_BITS) // 4096
 
 #define  MAX_IMAGES           256
 #define  IMAGE_BITS			  8	
@@ -1123,7 +1123,7 @@ typedef struct
 #define  MAX_AMMO             16
 #define  MAX_ITEMS            (MAX_INVENTORY + MAX_AMMO + 16)
 #define  MAX_AMMOCOUNT        16
-#define  MAX_SOUNDS_BITS      10
+#define  MAX_SOUNDS_BITS      11
 #define	 MAX_SOUNDS			   (1<<MAX_SOUNDS_BITS)
 #define  MAX_LIGHTSTYLES      32
 #define  MAX_ARENA_INFO       32
@@ -1132,7 +1132,7 @@ typedef struct
 #define  MAX_OBJECTIVE_NAMES  5
 #define  MAX_GENERAL_STRINGS  256
 
-#define	MAX_CONFIGSTRINGS	4608
+#define	MAX_CONFIGSTRINGS	8192
 
 // these are the only configstrings that the system reserves, all the
 // other ones are strictly for servergame to clientgame communication
@@ -1140,7 +1140,7 @@ typedef struct
 #define	CS_SYSTEMINFO		1		// an info string for server system to client system configuration (timescale, etc)
 #define	CS_NAME     		2		// A descriptive name of the current level
 
-#define	MAX_GAMESTATE_CHARS	131072
+#define	MAX_GAMESTATE_CHARS	262144
 typedef struct {
 	int			stringOffsets[MAX_CONFIGSTRINGS];
 	char		stringData[MAX_GAMESTATE_CHARS];

@@ -15,6 +15,7 @@
 // DESCRIPTION:
 // Class definition of the player.
 //
+#include <vector>
 #include "_pch_cpp.h"
 #include "entity.h"
 #include "player.h"
@@ -4040,7 +4041,7 @@ void Player::DoUse( Event *ev )
 {
 	int		   i;
 	int		   num;
-	int         touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t   *hit;
 	Event		   *event;
 	Vector	   min;
@@ -4089,11 +4090,11 @@ void Player::DoUse( Event *ev )
 	min = start + offset + Vector( "-31 -31 -31" );
 	max = start + offset + Vector( "31 31 31" );
 	
-	num = gi.AreaEntities( min, max, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( min, max, touch.data(), MAX_GENTITIES, qfalse );
 	
 	entityActuallyUsed = false;
 	
-	bestActor = getBestActorToUse( touch, num );
+	bestActor = getBestActorToUse( touch.data(), num );
 
 	// be careful, it is possible to have an entity in this
 	// list removed before we get to it (killtriggered)

@@ -68,7 +68,7 @@ new gamestate_t, potentially several times during an established connection
 // entities, so that when a delta compressed message arives from the server
 // it can be un-deltad from the original
 // Must be a power of 2 holding multiple full MAX_SNAPSHOT_ENTITIES (4096) snapshots.
-#define MAX_PARSE_ENTITIES	16384
+#define MAX_PARSE_ENTITIES	32768
 
 extern int g_console_field_width;
 

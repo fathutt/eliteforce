@@ -29,8 +29,8 @@ later version".
 namespace ef2_sv
 {
 
-// Must match GENTITYNUM_BITS (14) in src/game/ef2/game/q_shared.h.
-constexpr int kMaxEntities = 16384;
+// Must match GENTITYNUM_BITS (15) in src/game/ef2/game/q_shared.h.
+constexpr int kMaxEntities = 32768;
 constexpr int kEntityNumNone = kMaxEntities - 1;
 constexpr int kEntityNumWorld = kMaxEntities - 2;
 

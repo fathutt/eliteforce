@@ -114,7 +114,7 @@ inline int DF3_StoryEpisodeNumber(const char* gameId, const char* mapName)
 inline const df3EpisodeDesc_t* DF3_NextSeason1Episode(int hubEpisodeIndex)
 {
 	if (hubEpisodeIndex < 1) hubEpisodeIndex = 1;
-	if (hubEpisodeIndex > 6) hubEpisodeIndex = 6;
+	if (hubEpisodeIndex > 9) hubEpisodeIndex = 9;
 	return &kEf1SeasonEpisodes[hubEpisodeIndex - 1];
 }
 

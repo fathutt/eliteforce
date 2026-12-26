@@ -15,6 +15,7 @@
 // DESCRIPTION:
 //
 
+#include <vector>
 #include "_pch_cpp.h"
 #include "g_utils.h"
 #include "ctype.h"
@@ -225,7 +226,7 @@ void G_TouchTriggers( Entity *ent )
 {
 	int		i;
 	int		num;
-	int      touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES ); // heap buffer: MAX_GENTITIES=32768 would overflow Windows 1MB stack
 	gentity_t  *hit;
 	Event		*ev;
 	
@@ -236,7 +237,7 @@ void G_TouchTriggers( Entity *ent )
 	}
 	
 	// Get a list of g_entity_t's that this entity touched
-	num = gi.AreaEntities( ent->absmin, ent->absmax, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( ent->absmin, ent->absmax, touch.data(), MAX_GENTITIES, qfalse );
 	
 	Container<EntityPtr>	&lastTouchedList	= ent->GetLastTouchedList();
 	Container<EntityPtr>	 newTouchedList ;
@@ -305,7 +306,7 @@ void G_TouchTeleporters( Entity *ent )
 {
 	int		i;
 	int		num;
-	int      touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t  *hit;
 	Event		*ev;
 	
@@ -318,7 +319,7 @@ void G_TouchTeleporters( Entity *ent )
 	
 	// Get a list of g_entity_t's that this entity touched
 
-	num = gi.AreaEntities( ent->absmin, ent->absmax, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( ent->absmin, ent->absmax, touch.data(), MAX_GENTITIES, qfalse );
 	
 	// Touch all in the list that are teleporters
 
@@ -351,11 +352,11 @@ void G_TouchSolids( Entity *ent )
 {
 	int		i;
 	int		num;
-	int      touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t  *hit;
 	Event		*ev;
 	
-	num = gi.AreaEntities( ent->absmin, ent->absmax, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( ent->absmin, ent->absmax, touch.data(), MAX_GENTITIES, qfalse );
 	
 	// be careful, it is possible to have an entity in this
 	// list removed before we get to it (killtriggered)
@@ -561,7 +562,7 @@ void G_TraceEntities( const Vector &start, const Vector &mins, const Vector &max
 	vec3_t boxmins;
 	vec3_t boxmaxs;
 	int num;
-	int touchlist[MAX_GENTITIES];
+	std::vector<int> touchlist( MAX_GENTITIES );
 	gentity_t *touch;
 	int i;
 	
@@ -584,7 +585,7 @@ void G_TraceEntities( const Vector &start, const Vector &mins, const Vector &max
 	
 	// Find the list of entites
 	
-	num = gi.AreaEntities( boxmins, boxmaxs, touchlist, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( boxmins, boxmaxs, touchlist.data(), MAX_GENTITIES, qfalse );
 	
 	for ( i=0 ; i<num ; i++ )
 	{
@@ -1002,7 +1003,7 @@ qboolean KillBox( Entity *ent )
 {
 	int		   i;
 	int	   	num;
-	int         touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t   *hit;
 	Vector      min;
 	Vector      max;
@@ -1013,7 +1014,7 @@ qboolean KillBox( Entity *ent )
 	min = ent->origin + ent->mins;
 	max = ent->origin + ent->maxs;
 	
-	num = gi.AreaEntities( min, max, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( min, max, touch.data(), MAX_GENTITIES, qfalse );
 	
 	for( i = 0; i < num; i++ )
 	{

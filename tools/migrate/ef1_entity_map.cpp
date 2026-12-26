@@ -194,9 +194,14 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		outEf2TikModel = "models/char/hazardteam_munro-voyager.tik";
 		return true;
 	}
-	if (c == "npc_foster" || c == "npc_biessman" || c == "npc_starfleet" || c == "npc_starfleet_random")
+	if (c == "npc_foster" || c == "npc_biessman" || c == "npc_starfleet")
 	{
 		outEf2TikModel = "models/char/starfleet_crew-male2.tik";
+		return true;
+	}
+	if (c == "npc_starfleet_random")
+	{
+		outEf2TikModel = "models/char/starfleet_crew-female-voyager.tik";
 		return true;
 	}
 	// Klingons -> EF2 Klingon mercenaries.

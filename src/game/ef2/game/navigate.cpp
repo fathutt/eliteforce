@@ -16,6 +16,7 @@
 // C++ implementation of the A* search algorithm.
 //
 
+#include <vector>
 #include "_pch_cpp.h"
 #include "navigate.h"
 #include "path.h"
@@ -869,7 +870,7 @@ qboolean PathNode::ClearPathTo( PathNode *node, byte maxheight[ NUM_WIDTH_VALUES
 	Vector   bmin;
 	Vector   bmax;
 	qboolean path;
-	int      touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES );
 	Entity   *ent;
 	int      num;
 	
@@ -884,7 +885,7 @@ qboolean PathNode::ClearPathTo( PathNode *node, byte maxheight[ NUM_WIDTH_VALUES
 	max = Vector( width, width, MAX_HEIGHT );
 	G_CalcBoundsOfMove( origin, node->origin, min, max, &bmin, &bmax );
 	
-	num = gi.AreaEntities( bmin, bmax, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( bmin, bmax, touch.data(), MAX_GENTITIES, qfalse );
 	//num = gi.BoxEdicts( bmin, bmax, touch, MAX_GENTITIES, AREA_SOLID );
 	for( i = 0; i < num; i++ )
 	{

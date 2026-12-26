@@ -14,7 +14,7 @@ BAKE_BIN = "/home/ivan/eliteforcebuild/df3bake"
 DATA_ROOT = "/home/ivan/eliteforce/data"
 
 
-def bake_one(game: str, dfw_path: str, preset: str, threads: int, force: bool):
+def bake_one(game: str, asset_game: str, dfw_path: str, preset: str, threads: int, force: bool):
     level_dir = os.path.join(DATA_ROOT, game, "level")
     rel = os.path.relpath(dfw_path, level_dir)
     map_name = os.path.splitext(rel)[0]
@@ -26,7 +26,7 @@ def bake_one(game: str, dfw_path: str, preset: str, threads: int, force: bool):
         BAKE_BIN, dfw_path, "-o", tmp_dfl,
         "--preset", preset,
         "--data-dir", DATA_ROOT,
-        "--game", game,
+        "--game", asset_game,
         "--threads", str(threads),
     ]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -56,6 +56,7 @@ def bake_one(game: str, dfw_path: str, preset: str, threads: int, force: bool):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", choices=["ef2", "ef1", "all"], default="all")
+    ap.add_argument("--asset-game", choices=["ef2", "ef1", ""], default="")
     ap.add_argument("--preset", choices=["draft", "final"], default="draft")
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--maps", default="", help="Optional comma-separated subset of map names")
@@ -74,7 +75,7 @@ def main():
             dfws = [p for p in dfws if os.path.splitext(os.path.relpath(p, lvl_dir))[0].lower() in subset]
         baked = kept = fail = 0
         for dfw in dfws:
-            name, st, info = bake_one(game, dfw, args.preset, args.threads, args.force)
+            name, st, info = bake_one(game, args.asset_game or game, dfw, args.preset, args.threads, args.force)
             if st == "baked":
                 baked += 1
             elif st == "keep_retail":

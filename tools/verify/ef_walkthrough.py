@@ -761,8 +761,8 @@ def main() -> int:
         print("=== PHASE C: VULKAN VISUAL CONTACT SHEETS ===")
         if args.mode == "stitched":
             default_vis = {
-                "ef2": ["s02e01_borg_sphere_a", "s02e02_sfa", "s02e08_drull_ruins2", "uss_enterprise_e"],
-                "ef1": ["s01e01_borg_prologue", "s01e03_scavenger_ship", "s01e06_the_forge", "uss_voyager"],
+                "ef2": ["s02e01_sfa", "s02e05_enterprise_siege", "s02e07_drull_ruins2", "uss_enterprise_e"],
+                "ef1": ["s01e02_voyager_boarded", "s01e07_cargo_outbreak", "s01e09_borg_sphere", "uss_voyager"],
             }
         else:
             default_vis = {

@@ -1,7 +1,7 @@
 @version 1
 @kind data
 
-# Star Trek: Voyager -- Elite Force (Season 1) campaign manifest.
+# Star Trek: Voyager -- Elite Force (Season 1) campaign manifest (9 episodes + USS Voyager hub).
 
 campaign {
 	season: "SEASON 1"
@@ -13,56 +13,83 @@ campaign {
 		s01e01 {
 			code: "S01E01"
 			card: "SEASON 1 // EPISODE 01"
-			title: "PROLOGUE: THE BORG CUBE"
-			subtitle: "Borg Cube Assault & Hazard Team Briefing"
+			title: "THE BORG SIMULATION"
+			subtitle: "Holodeck Borg Cube Assault & Hazard Team Briefing"
 			map: s01e01_borg_prologue
 			fallback_map: borg1
-			parts: borg1, borg2
+			parts: borg1, borg2, holodeck
 		}
 		s01e02 {
 			code: "S01E02"
 			card: "SEASON 1 // EPISODE 02"
-			title: "THE STASIS MATRIX"
-			subtitle: "Etherian Stasis Vessel & Trapped Species"
-			map: s01e02_stasis_vessel
-			fallback_map: stasis1
-			parts: stasis1, stasis2, stasis3
+			title: "RED ALERT: VOYAGER BOARDED"
+			subtitle: "Ship Graveyard Ambush & Defense of USS Voyager"
+			map: s01e02_voyager_boarded
+			fallback_map: voy1
+			parts: voy1, voy2, voy3, voy4, voy5
 		}
 		s01e03 {
 			code: "S01E03"
 			card: "SEASON 1 // EPISODE 03"
-			title: "SCAVENGER'S GRAVEYARD"
-			subtitle: "Inside the Scavenger Ship"
-			map: s01e03_scavenger_ship
-			fallback_map: scav1
-			parts: scav1, scav2, scav3, scav3b, scav4, scav5, scavboss
+			title: "THE STASIS MATRIX"
+			subtitle: "Etherian Stasis Vessel & Trapped Species"
+			map: s01e03_stasis_vessel
+			fallback_map: stasis1
+			parts: stasis1, stasis2, stasis3
 		}
 		s01e04 {
 			code: "S01E04"
 			card: "SEASON 1 // EPISODE 04"
-			title: "RETURN TO THE COLLECTIVE"
-			subtitle: "Borg Cube Infiltration & Dampening Field"
-			map: s01e04_borg_cube
-			fallback_map: borg3
-			parts: borg3, borg4, borg5, borg6
+			title: "SCAVENGER'S GRAVEYARD"
+			subtitle: "Inside the Scavenger Ship"
+			map: s01e04_scavenger_ship
+			fallback_map: scav1
+			parts: scav1, scav2, scav3, scav3b, scav4, scav5, scavboss
 		}
 		s01e05 {
 			code: "S01E05"
 			card: "SEASON 1 // EPISODE 05"
-			title: "THE TERRAN DREADNOUGHT"
-			subtitle: "Mirror Vessel & Species 8472"
-			map: s01e05_dreadnought
-			fallback_map: dn1
-			parts: dn1, dn2, dn3, dn4, dn5, dn6, dn8
+			title: "RETURN TO THE COLLECTIVE"
+			subtitle: "Borg Cube Infiltration & Species 8472"
+			map: s01e05_borg_cube
+			fallback_map: borg3
+			parts: borg3, borg4, borg5, borg6
 		}
 		s01e06 {
 			code: "S01E06"
 			card: "SEASON 1 // EPISODE 06"
+			title: "THE TERRAN DREADNOUGHT"
+			subtitle: "Mirror Vessel & Robotic War Machine"
+			map: s01e06_dreadnought
+			fallback_map: dn1
+			parts: dn1, dn2, dn3, dn4, dn5, dn6, dn8
+		}
+		s01e07 {
+			code: "S01E07"
+			card: "SEASON 1 // EPISODE 07"
+			title: "CARGO BAY OUTBREAK"
+			subtitle: "Harvester Infiltration Aboard USS Voyager"
+			map: s01e07_cargo_outbreak
+			fallback_map: voy15
+			parts: voy15, voy16, voy17
+		}
+		s01e08 {
+			code: "S01E08"
+			card: "SEASON 1 // EPISODE 08"
 			title: "HEART OF THE FORGE"
-			subtitle: "The Harvester Stronghold Finale"
-			map: s01e06_the_forge
+			subtitle: "The Harvester Stronghold Assault"
+			map: s01e08_the_forge
 			fallback_map: forge1
-			parts: forge1, forge2, forge3, forge4, forge5, forgeboss
+			parts: forge1, forge2, forge3, forge4, forge5, forgeboss, voy20
+		}
+		s01e09 {
+			code: "S01E09"
+			card: "SEASON 1 // EPISODE 09"
+			title: "ENDGAME: THE BORG SPHERE"
+			subtitle: "Voyager Homecoming & Season 1 Finale"
+			map: s01e09_borg_sphere
+			fallback_map: m1l1a-borg_sphere
+			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere, m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
 		}
 		hub {
 			code: "HUB"

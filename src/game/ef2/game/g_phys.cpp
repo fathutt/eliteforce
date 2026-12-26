@@ -15,6 +15,7 @@
 // DESCRIPTION:
 //
 
+#include <vector>
 #include "_pch_cpp.h"
 #include "animate.h"
 #include "sentient.h"
@@ -664,7 +665,7 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	pushed_t		*pusher_p;
 	float       radius;
 	int         i, num;
-	int         touch[ MAX_GENTITIES ];
+	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t   *next;
 	
 	// save the pusher's original position
@@ -710,7 +711,7 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	
 	// Add in entities that are within the pusher
 	
-	num = gi.AreaEntities( mins, maxs, touch, MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( mins, maxs, touch.data(), MAX_GENTITIES, qfalse );
 	
 	// Add in entities that are standing on the pusher
 	

@@ -9,7 +9,7 @@ later version".
 ===========================================================================
 */
 
-// Unit tests for HUB-01 Virtual Voyager & Enterprise-E Ship Hub Turbolift directory.
+// Unit tests for HUB-01 / GEO-03 Virtual Voyager & Enterprise-E Ship Hub Turbolift directory.
 
 #include "src/ui/rml/rml_turbolift.h"
 
@@ -54,29 +54,33 @@ int main()
 	CHECK(voyDecks == 11);
 	CHECK(voyHolos == 9);
 
-	// Story episode index tracking for hub progression.
+	// Story episode index tracking for hub progression (9 Season 1 episodes).
 	CHECK(DF3_StoryEpisodeNumber("ef1", "borg1") == 1);
-	CHECK(DF3_StoryEpisodeNumber("ef1", "stasis2") == 2);
-	CHECK(DF3_StoryEpisodeNumber("ef1", "scavboss") == 3);
-	CHECK(DF3_StoryEpisodeNumber("ef1", "borg5") == 4);
-	CHECK(DF3_StoryEpisodeNumber("ef1", "dn6") == 5);
-	CHECK(DF3_StoryEpisodeNumber("ef1", "forgeboss") == 6);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "voy4") == 2);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "stasis2") == 3);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "scavboss") == 4);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "borg5") == 5);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "dn6") == 6);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "voy16") == 7);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "forgeboss") == 8);
+	CHECK(DF3_StoryEpisodeNumber("ef1", "s01e09_borg_sphere") == 9);
 	CHECK(DF3_StoryEpisodeNumber("ef1", "tour/deck01") == 0);
 	CHECK(DF3_StoryEpisodeNumber("ef1", "_holodeck_proton") == 0);
 
-	// Next Season 1 episode dispatch clamping.
+	// Next Season 1 episode dispatch clamping (1..9).
 	CHECK(std::strcmp(DF3_NextSeason1Episode(0)->startMap, "s01e01_borg_prologue") == 0);
-	CHECK(std::strcmp(DF3_NextSeason1Episode(2)->startMap, "s01e02_stasis_vessel") == 0);
-	CHECK(std::strcmp(DF3_NextSeason1Episode(6)->startMap, "s01e06_the_forge") == 0);
-	CHECK(std::strcmp(DF3_NextSeason1Episode(99)->startMap, "s01e06_the_forge") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(2)->startMap, "s01e02_voyager_boarded") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(8)->startMap, "s01e08_the_forge") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(9)->startMap, "s01e09_borg_sphere") == 0);
+	CHECK(std::strcmp(DF3_NextSeason1Episode(99)->startMap, "s01e09_borg_sphere") == 0);
 
 	// Pause menu turbolift availability.
 	CHECK(DF3_IsTurboliftAvailable("ef1", "tour/deck04"));
 	CHECK(DF3_IsTurboliftAvailable("ef1", "uss_voyager"));
-	CHECK(DF3_IsTurboliftAvailable("ef1", "s01e01_borg_prologue"));
+	CHECK(DF3_IsTurboliftAvailable("ef1", "s01e09_borg_sphere"));
 	CHECK(DF3_IsTurboliftAvailable("ef2", "ent-deck1_bridge"));
 	CHECK(DF3_IsTurboliftAvailable("ef2", "uss_enterprise_e"));
-	CHECK(!DF3_IsTurboliftAvailable("ef2", "m1l1a-borg_sphere"));
+	CHECK(!DF3_IsTurboliftAvailable("ef2", "m2l1-sfa"));
 
 	if (gFailures)
 	{

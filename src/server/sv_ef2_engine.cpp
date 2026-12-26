@@ -319,7 +319,17 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		mapClean.resize( dollar );
 	}
 	if ( !enableCheats )
+	{
+		// GEO-03: Season 1 finale (Endgame: The Borg Sphere) hands off cleanly to Season 2 (Starfleet Academy).
+		if ( Q_stricmp( Cvar_VariableString( "com_game" ), "ef1" ) == 0 &&
+			 ( Q_stricmp( mapClean.c_str(), "m2l0-sfa" ) == 0 || Q_stricmp( mapClean.c_str(), "s02e01_sfa" ) == 0 ) )
+		{
+			Com_Printf( "Season 1 finale complete -- switching to Season 2 (USS Enterprise-E)...\n" );
+			Cbuf_ExecuteText( EXEC_INSERT, "game ef2\nmap s02e01_sfa\n" );
+			return true;
+		}
 		ResolveStitchedCampaignMap( dataDir, mapClean, spawnSpot );
+	}
 	const fs::path dfwPath = fs::path( dataDir ) / "level" / ( mapClean + ".dfw" );
 	std::error_code ec;
 	if ( !fs::is_regular_file( dfwPath, ec ) )

@@ -2356,7 +2356,7 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 
 	// Standard SP EF2 cvars expected before G_InitGame.
 	impl_->GetOrCreateCvar("maxclients", "1", 0);
-	impl_->GetOrCreateCvar("maxentities", "16384", 0);
+	impl_->GetOrCreateCvar("maxentities", "32768", 0);
 	impl_->GetOrCreateCvar("sv_fps", "20", 0);
 	impl_->GetOrCreateCvar("g_gametype", "0", 0);
 	impl_->GetOrCreateCvar("skill", "1", 0);

@@ -2985,8 +2985,8 @@ void L_InitEvents( void )
 	
 #if defined( GAME_DLL )
 	g_showevents = gi.cvar ( "g_showevents", "0", 0 );
-	// GEO-02: Scaled with MAX_GENTITIES (8192) so large stitched worlds do not truncate frame-0 spawn events.
-	g_eventlimit = gi.cvar ( "g_eventlimit", "65536", 0 );
+	// GEO-03: Scaled with MAX_GENTITIES (32768) so 7-part stitched worlds never truncate frame-0 spawn events.
+	g_eventlimit = gi.cvar ( "g_eventlimit", "131072", 0 );
 	g_timeevents = gi.cvar ( "g_timeevents", "0", 0 );
 	g_watch      = gi.cvar ( "g_watch", "0", 0 );
 	g_eventstats = gi.cvar ( "g_eventstats", "0", 0 );

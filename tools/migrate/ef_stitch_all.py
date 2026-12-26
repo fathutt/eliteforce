@@ -54,13 +54,14 @@ def strip_dfscript_header(text: str) -> str:
     return "\n".join(lines[i:])
 
 
-def merge_world_scripts(game: str, world_id: str, manifest: dict):
+def merge_world_scripts(game: str, src_game: str, world_id: str, manifest: dict):
     groot = DATA_ROOT / game
+    sroot = DATA_ROOT / src_game
     parts = manifest["parts"]
     part0 = parts[0]["map"]
 
     # 1. maps/<world>.dfscript: Part 0 verbatim + seamless warp/entry threads for all parts.
-    p0_scr = groot / "maps" / f"{part0}.dfscript"
+    p0_scr = sroot / "maps" / f"{part0}.dfscript"
     base_body = ""
     if p0_scr.is_file():
         base_body = strip_dfscript_header(p0_scr.read_text(encoding="utf-8", errors="replace"))
@@ -116,7 +117,7 @@ def merge_world_scripts(game: str, world_id: str, manifest: dict):
     dlg_lines = []
     for p in parts:
         pm = p["map"]
-        dp = groot / "text/en" / f"dialog_{pm}.def"
+        dp = sroot / "text/en" / f"dialog_{pm}.def"
         if not dp.is_file():
             continue
         for line in dp.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -135,7 +136,7 @@ def merge_world_scripts(game: str, world_id: str, manifest: dict):
         out_dlg.write_text("\n".join(dlg_lines) + "\n", encoding="utf-8")
 
     # 3. music/<world>.dfscript: copy part 0 soundtrack if present.
-    p0_mus = groot / "music" / f"{part0}.dfscript"
+    p0_mus = sroot / "music" / f"{part0}.dfscript"
     if p0_mus.is_file():
         out_mus = groot / "music" / f"{world_id}.dfscript"
         out_mus.parent.mkdir(parents=True, exist_ok=True)
@@ -146,7 +147,7 @@ def merge_world_scripts(game: str, world_id: str, manifest: dict):
     pre_lines = []
     for p in parts:
         pm = p["map"]
-        pp = groot / "precache" / f"{pm}.dfscript"
+        pp = sroot / "precache" / f"{pm}.dfscript"
         if not pp.is_file():
             continue
         body = strip_dfscript_header(pp.read_text(encoding="utf-8", errors="replace"))
@@ -170,9 +171,10 @@ def merge_world_scripts(game: str, world_id: str, manifest: dict):
 def process_world(game: str, group: dict, args) -> dict:
     wid = group["id"]
     maps = group["maps"]
+    src_game = group.get("source", game)
     is_hub = bool(group.get("hub", False))
     hub_decks = int(group.get("hubDecks", 0))
-    retail = RETAIL_EF1 if game == "ef1" else RETAIL_EF2
+    retail = RETAIL_EF1 if src_game == "ef1" else RETAIL_EF2
     groot = DATA_ROOT / game
     src_dir = groot / "level/src" / wid
     dfw_path = groot / "level" / f"{wid}.dfw"
@@ -189,7 +191,7 @@ def process_world(game: str, group: dict, args) -> dict:
         "--out-src", str(src_dir),
         "--skip-compile",
     ]
-    if game == "ef1":
+    if src_game == "ef1":
         stitch_cmd.append("--ef1")
     if is_hub:
         stitch_cmd.append("--hub")
@@ -239,7 +241,7 @@ def process_world(game: str, group: dict, args) -> dict:
 
     # 5. Merge runtime scripts, dialogs, music, precache
     manifest = json.loads((src_dir / "stitch_manifest.json").read_text(encoding="utf-8"))
-    merge_world_scripts(game, wid, manifest)
+    merge_world_scripts(game, src_game, wid, manifest)
 
     # 6. Optional HDR lightmap + directional deluxe + lightgrid + SKY-12 IBL bake
     bake_info = "skipped"
@@ -247,6 +249,7 @@ def process_world(game: str, group: dict, args) -> dict:
         bake_cmd = [
             sys.executable, str(BAKE_PY),
             "--game", game,
+            "--asset-game", src_game,
             "--preset", args.preset,
             "--threads", str(args.threads),
             "--maps", wid,
