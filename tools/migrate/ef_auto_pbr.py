@@ -84,7 +84,7 @@ def patch_dfm_text(text: str, rel_path: str):
         is_blend_add = re.search(r"^\s*blend:\s*(add|one\s+one)\b", block, re.M) is not None
         is_mul_blend = re.search(r"^\s*blend:\s*(filter|dst_color\s+zero|zero\s+src_color)\b", block, re.M) is not None
         has_map = re.search(r"^\s*map:\s*\S+", block, re.M) is not None
-        is_fake_vol = any(tok in rel_path.lower().replace("\\", "/") for tok in ("lights/volume_", "lights/acyel", "lightcone", "lightfaces"))
+        is_fake_vol = any(tok in rel_path.lower().replace("\\", "/") for tok in ("lights/volume_", "light_volume_", "lights/acyel", "lights/acblue", "lights/acred"))
 
         # Utility/common/sky/fake-light-volume shaders must never carry auto-PBR or glow.
         if rule is None or is_fake_vol:

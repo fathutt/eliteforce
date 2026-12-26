@@ -66,6 +66,8 @@ struct EntitySnapshot
 	float angles[3] = { 0.0f, 0.0f, 0.0f };
 	float mins[3] = { 0.0f, 0.0f, 0.0f };
 	float maxs[3] = { 0.0f, 0.0f, 0.0f };
+	float absmin[3] = { 0.0f, 0.0f, 0.0f };
+	float absmax[3] = { 0.0f, 0.0f, 0.0f };
 	float scale = 1.0f;
 	float alpha = 1.0f;
 	int anim = 0;

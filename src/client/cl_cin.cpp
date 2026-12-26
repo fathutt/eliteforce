@@ -1051,6 +1051,20 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		Com_Printf(S_COLOR_RED "PlayCinematic(): Failed to open \"%s\"\n",arg);
 		//S_RestartMusic();	//restart the level music
 		SCR_StopCinematic();	// I know this seems pointless, but it clears a bunch of vars as well
+		// Advance or clear opening movie queue so a missing/corrupt entry never strands stale state.
+		if ( sPlayingFromOpeningQueue )
+		{
+			if ( !sOpeningMovieQueue.empty() )
+			{
+				std::string next = std::move( sOpeningMovieQueue.front() );
+				sOpeningMovieQueue.pop_front();
+				Cbuf_ExecuteText( EXEC_APPEND, va( "cinematic %s\n", next.c_str() ) );
+			}
+			else
+			{
+				sPlayingFromOpeningQueue = false;
+			}
+		}
 	}
 	else
 	{

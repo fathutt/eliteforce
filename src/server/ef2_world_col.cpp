@@ -769,7 +769,8 @@ void WorldCollision::TraceColMesh(const dfw::ColMesh& mesh,
 					bn[1] = -bn[1];
 					bn[2] = -bn[2];
 				}
-				const float bd = va[0] * bn[0] + va[1] * bn[1] + va[2] * bn[2];
+				const float bevelPad = kSlabHalf * std::fabs(bn[0] * n[0] + bn[1] * n[1] + bn[2] * n[2]);
+				const float bd = va[0] * bn[0] + va[1] * bn[1] + va[2] * bn[2] + bevelPad;
 				if (!clipPlane(bn, bd))
 					return;
 			}
@@ -1134,6 +1135,69 @@ bool WorldCollision::InPVS(const float p1[3], const float p2[3], bool ignorePort
 		return true;
 	const uint8_t* row = world_.vis.bits.data() + (size_t)c1 * (size_t)world_.vis.rowBytes;
 	return (row[c2 >> 3] & (1u << (c2 & 7))) != 0;
+}
+
+bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const float maxs[3]) const
+{
+	if (!loaded_ || world_.areas.cells.empty() || world_.vis.bits.empty() ||
+		world_.vis.rowBytes == 0 || world_.vis.numClusters == 0)
+		return true;
+	int viewArea = 0, viewCluster = -1;
+	PointAreaCluster(viewOrg, viewArea, viewCluster);
+	if (viewCluster < 0 || (uint32_t)viewCluster >= world_.vis.numClusters)
+		return true;
+	const uint8_t* row = world_.vis.bits.data() + (size_t)viewCluster * (size_t)world_.vis.rowBytes;
+	constexpr float kPad = 4.0f;
+	const float qMin[3] = { mins[0] - kPad, mins[1] - kPad, mins[2] - kPad };
+	const float qMax[3] = { maxs[0] + kPad, maxs[1] + kPad, maxs[2] + kPad };
+
+	bool anyValidCell = false;
+	auto checkCell = [&](const dfw::AreaCell& c) -> bool {
+		if (c.cluster < 0 || (uint32_t)c.cluster >= world_.vis.numClusters)
+			return false;
+		if (!AabbOverlap(qMin, qMax, c.mins, c.maxs))
+			return false;
+		anyValidCell = true;
+		return (row[c.cluster >> 3] & (1u << (c.cluster & 7))) != 0;
+	};
+
+	if (!world_.areas.bvh.empty())
+	{
+		int stack[64];
+		int sp = 0;
+		stack[sp++] = 0;
+		while (sp > 0)
+		{
+			const auto& node = world_.areas.bvh[(size_t)stack[--sp]];
+			if (!AabbOverlap(qMin, qMax, node.mins, node.maxs))
+				continue;
+			if (node.left < 0)
+			{
+				const uint32_t first = (uint32_t)(~node.left);
+				const uint32_t count = (uint32_t)node.right;
+				for (uint32_t i = 0; i < count; ++i)
+				{
+					if (checkCell(world_.areas.cells[world_.areas.cellOrder[first + i]]))
+						return true;
+				}
+			}
+			else if (sp + 2 <= 64)
+			{
+				stack[sp++] = node.right;
+				stack[sp++] = node.left;
+			}
+		}
+	}
+	else
+	{
+		for (const auto& c : world_.areas.cells)
+		{
+			if (checkCell(c))
+				return true;
+		}
+	}
+	// If the entity lies completely outside valid BSP leaves (e.g. void/skybox), stay conservative.
+	return !anyValidCell;
 }
 
 void WorldCollision::RebuildAreaFlood()

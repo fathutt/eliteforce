@@ -2797,6 +2797,7 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			snap.loopSoundMinDist = e->s.loopSoundMinDist;
 		}
 		snap.shaderTime = 0.0f;
+		const bool hasAbsBounds = (e->absmax[0] > e->absmin[0] || e->absmax[1] > e->absmin[1] || e->absmax[2] > e->absmin[2]);
 		for (int a = 0; a < 3; ++a)
 		{
 			snap.origin[a] = e->currentOrigin[a];
@@ -2804,6 +2805,18 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			snap.angles[a] = e->currentAngles[a];
 			snap.mins[a] = e->mins[a];
 			snap.maxs[a] = e->maxs[a];
+			if (hasAbsBounds)
+			{
+				snap.absmin[a] = e->absmin[a];
+				snap.absmax[a] = e->absmax[a];
+			}
+			else
+			{
+				const float lo = std::min(e->mins[a], -16.0f);
+				const float hi = std::max(e->maxs[a], 16.0f);
+				snap.absmin[a] = e->currentOrigin[a] + lo;
+				snap.absmax[a] = e->currentOrigin[a] + hi;
+			}
 			snap.attachOffset[a] = e->s.attach_offset[a];
 			snap.attachAnglesOffset[a] = e->s.attach_angles_offset[a];
 		}

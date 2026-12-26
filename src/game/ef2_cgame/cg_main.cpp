@@ -2197,21 +2197,44 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 	// Render 3D skybox portal pass BEFORE main-world entities so RE_RenderScene
 	// does not consume the main scene's entity list. Include 3D skybox entities
-	// (e.g. sky_stardome-black.tik, exterior starships) anchored around skyOrigin.
+	// (e.g. sky_stardome-black.tik, exterior starships) AND their attached children
+	// (e.g. fx/fx-sun.tik on tag_sun) anchored around skyOrigin.
+	std::unordered_map<int, ResolvedEntXform> skyParents;
 	if ( hasSkyPortal )
 	{
+		std::vector<const ef2_sv::EntitySnapshot *> skyChildren;
 		for ( const auto &e : gEntScratch )
 		{
-			if ( e.hidden || ( e.renderfx & ( kEf2RfSkyOrigin | kEf2RfDontDraw ) ) || e.modelPath.empty() )
+			if ( e.hidden || ( e.renderfx & kEf2RfSkyOrigin ) )
 				continue;
 			if ( e.parent != kEf2EntNone && e.parent >= 0 && e.parent != e.number )
+			{
+				skyChildren.push_back( &e );
 				continue;
+			}
 			const float dSkySq = DistanceSquared( e.origin, skyOrigin );
 			const float dCamSq = DistanceSquared( e.origin, rd.vieworg );
 			const std::string lowM = LowerAscii( e.modelPath );
 			const bool isSkyModel = ( lowM.find( "stardome" ) != std::string::npos ) ||
 									( lowM.find( "sky/" ) != std::string::npos );
-			if ( !isSkyModel && !( dSkySq < 2000.0f * 2000.0f && dSkySq < dCamSq ) )
+			const bool inSkyPvs = ( dSkySq < 4096.0f * 4096.0f && dSkySq < dCamSq ) &&
+								  sv->World().BoxInPVS( skyOrigin, e.absmin, e.absmax );
+			if ( !isSkyModel && !inSkyPvs )
+				continue;
+
+			ResolvedEntXform sx;
+			VectorCopy( e.origin, sx.origin );
+			AnglesToAxis( e.angles, sx.axis );
+			sx.scale = ( e.scale > 0.0f ) ? e.scale : 1.0f;
+			sx.modelIndex = e.modelIndex;
+			sx.anim = e.anim;
+			sx.frame = e.frame;
+			sx.torsoAnim = e.torsoAnim;
+			sx.torsoFrame = e.torsoFrame;
+			sx.valid = true;
+			skyParents.emplace( e.number, std::move( sx ) );
+
+			if ( ( e.renderfx & kEf2RfDontDraw ) || e.modelPath.empty() )
 				continue;
 			const qhandle_t hModel = ResolveModelHandle( e.modelPath );
 			if ( hModel <= 0 )
@@ -2236,6 +2259,63 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			se.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
 			Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&se );
 		}
+		for ( const ef2_sv::EntitySnapshot *ep : skyChildren )
+		{
+			const auto &e = *ep;
+			if ( ( e.renderfx & kEf2RfDontDraw ) || e.modelPath.empty() )
+				continue;
+			auto pit = skyParents.find( e.parent );
+			if ( pit == skyParents.end() || !pit->second.valid )
+				continue;
+			const ResolvedEntXform &parent = pit->second;
+			vec3_t attachOrg = { parent.origin[0], parent.origin[1], parent.origin[2] };
+			vec3_t attachAxis[3];
+			std::memcpy( attachAxis, parent.axis, sizeof( attachAxis ) );
+			const int tagIdx = e.tagNum & kEf2TagMask;
+			if ( parent.modelIndex > 0 && tagIdx >= 0 )
+			{
+				if ( const dfo_model::ModelDef *pmd = sv->Models().GetModel( parent.modelIndex ) )
+				{
+					const auto tagOr = pmd->EvaluateTagOrientation(
+						parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
+						nullptr, 0, -1, 0, 0.0f, true, false, 0, 0 );
+					vec3_t tagPos = { tagOr.origin[0] + e.attachOffset[0],
+									  tagOr.origin[1] + e.attachOffset[1],
+									  tagOr.origin[2] + e.attachOffset[2] };
+					TransformByAxis( tagPos, parent.origin, parent.axis, 1.0f, attachOrg );
+					if ( e.attachUseAngles )
+					{
+						vec3_t tagAxis[3];
+						for ( int r = 0; r < 3; ++r )
+							for ( int c = 0; c < 3; ++c )
+								tagAxis[r][c] = tagOr.axis[r][c];
+						MulAxis3x3( tagAxis, parent.axis, attachAxis );
+					}
+				}
+			}
+			const qhandle_t hModel = ResolveModelHandle( e.modelPath );
+			if ( hModel <= 0 )
+				continue;
+			refEntity_t ce{};
+			ce.reType = RT_MODEL;
+			ce.hModel = hModel;
+			VectorCopy( attachOrg, ce.origin );
+			VectorCopy( attachOrg, ce.oldorigin );
+			AxisCopy( attachAxis, ce.axis );
+			if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
+			{
+				VectorScale( ce.axis[0], e.scale, ce.axis[0] );
+				VectorScale( ce.axis[1], e.scale, ce.axis[1] );
+				VectorScale( ce.axis[2], e.scale, ce.axis[2] );
+				ce.nonNormalizedAxes = qtrue;
+			}
+			ce.skinNum = e.skinNum;
+			ce.renderfx = RF_NOSHADOW | RF_LIGHTING_ORIGIN;
+			VectorCopy( skyOrigin, ce.lightingOrigin );
+			ce.shaderRGBA[0] = ce.shaderRGBA[1] = ce.shaderRGBA[2] = 255;
+			ce.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
+			Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&ce );
+		}
 		refdef_t skyRd = rd;
 		// RDF_DRAWSKYBOX must be set on the portal pass so tr_shade.cpp draws
 		// non-sky geometry inside the 3D skybox (stardome, exterior ships, etc.).
@@ -2252,14 +2332,39 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	{
 		if ( e.hidden || ( e.renderfx & kEf2RfSkyOrigin ) )
 			continue;
-
-		SubmitEntityDLight( e );
+		if ( !skyParents.empty() &&
+			 ( skyParents.find( e.number ) != skyParents.end() ||
+			   skyParents.find( e.parent ) != skyParents.end() ) )
+			continue;
 
 		if ( e.eType == kEf2EtBeam || e.eType == kEf2EtMultiBeam )
 		{
+			const float bMin[3] = { std::min( e.origin[0], e.origin2[0] ),
+									std::min( e.origin[1], e.origin2[1] ),
+									std::min( e.origin[2], e.origin2[2] ) };
+			const float bMax[3] = { std::max( e.origin[0], e.origin2[0] ),
+									std::max( e.origin[1], e.origin2[1] ),
+									std::max( e.origin[2], e.origin2[2] ) };
+			if ( !sv->World().BoxInPVS( rd.vieworg, bMin, bMax ) )
+				continue;
+			SubmitEntityDLight( e );
 			SubmitBeamEntity( e );
 			continue;
 		}
+
+		if ( e.parent != kEf2EntNone && e.parent >= 0 && e.parent != e.number )
+		{
+			attachedChildren.push_back( &e );
+			continue;
+		}
+
+		// PVS-cull entities in non-visible rooms so bmodels/doors/props from sealed
+		// rooms never bleed through skybox windows (e.g. ef1/borg1 intro, Voyager windows).
+		if ( e.number != 0 && !sv->World().BoxInPVS( rd.vieworg, e.absmin, e.absmax ) )
+			continue;
+
+		SubmitEntityDLight( e );
+
 		if ( e.eType == kEf2EtSprite )
 		{
 			if ( e.alpha <= 0.01f || e.modelPath.empty() )
@@ -2279,12 +2384,6 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		if ( e.eType == kEf2EtDecal )
 			continue;
-
-		if ( e.parent != kEf2EntNone && e.parent >= 0 && e.parent != e.number )
-		{
-			attachedChildren.push_back( &e );
-			continue;
-		}
 
 		ResolvedEntXform xform;
 		VectorCopy( e.origin, xform.origin );
@@ -2552,7 +2651,16 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	else if ( gSubtitleActive && ps.valid )
 	{
 		const bool curCam = ps.cinematic || ps.useCamera;
-		if ( curCam != gSubtitleInCamera )
+		if ( gSubtitleInCamera && !curCam )
+		{
+			// Clear lingering cutscene subtitle immediately when cutscene ends or is skipped.
+			Trap( CG_RML_SETSUBTITLE, (intptr_t)"", (intptr_t)"", 0 );
+			gSubtitleActive = false;
+			gSubtitleInCamera = false;
+			gActiveSubSpeaker.clear();
+			gActiveSubText.clear();
+		}
+		else if ( curCam != gSubtitleInCamera )
 		{
 			gSubtitleInCamera = curCam;
 			Trap( CG_RML_SETSUBTITLE, (intptr_t)gActiveSubSpeaker.c_str(),

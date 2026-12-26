@@ -406,6 +406,30 @@ void TestLiveEf2BorgSphere()
 			}
 		}
 		Check(doorMoved, "EF1 tour/deck01 Voyager turbolift door opens automatically when approached");
+
+		// Verify BoxInPVS culls non-PVS bmodels in sealed rooms (e.g. ef1/borg1 intro vs Borg interior).
+		if (fs::is_regular_file(ef1Dir / "level/borg1.dfw"))
+		{
+			Check(sv.LoadMap("borg1", err), ("EF1 LoadMap(borg1) failed: " + err).c_str());
+			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+			ef2_sv::PlayerSnapshot bps;
+			sv.GetPlayerSnapshot(bps);
+			std::vector<ef2_sv::EntitySnapshot> bsnaps;
+			sv.CollectActiveEntities(bsnaps);
+			const float viewOrg[3] = { bps.origin[0], bps.origin[1], bps.origin[2] + bps.viewheight };
+			int visibleBmodels = 0;
+			int culledBmodels = 0;
+			for (const auto& s : bsnaps)
+			{
+				if (!s.bmodel || s.hidden) continue;
+				if (sv.World().BoxInPVS(viewOrg, s.absmin, s.absmax))
+					++visibleBmodels;
+				else
+					++culledBmodels;
+			}
+			Check(culledBmodels > 0, "BoxInPVS culls non-PVS Borg interior bmodels from ef1/borg1 intro room");
+			Check(visibleBmodels > 0, "BoxInPVS keeps visible bmodels in ef1/borg1 intro room");
+		}
 		sv.Shutdown();
 	}
 
