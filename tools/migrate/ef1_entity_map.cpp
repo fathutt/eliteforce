@@ -278,18 +278,46 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 		if (cn == "light" || cn.rfind("waypoint", 0) == 0 || cn == "point_combat")
 			continue;
 
-		// Normalize script_targetname -> targetname for Morpheus $target lookup,
-		// and strip ICARUS-only script keys so EF2 spawn logs stay clean.
+		// Normalize script_targetname / NPC_targetname -> targetname for Morpheus $target lookup,
+		// and strip ICARUS/EF1-only metadata keys so EF2 spawn logs stay clean.
 		if (!e.Has("targetname") && e.Has("script_targetname"))
 			e.Set("targetname", CleanTargetName(e.Get("script_targetname")));
+		else if (!e.Has("targetname") && e.Has("npc_targetname"))
+			e.Set("targetname", CleanTargetName(e.Get("npc_targetname")));
 		else if (e.Has("targetname"))
 			e.Set("targetname", CleanTargetName(e.Get("targetname")));
-		if (e.Has("target"))
+		if (!e.Has("target") && e.Has("npc_target"))
+			e.Set("target", CleanTargetName(e.Get("npc_target")));
+		else if (e.Has("target"))
 			e.Set("target", CleanTargetName(e.Get("target")));
 		const std::string rawSpawnScript = e.Get("spawnscript");
 		const std::string rawUseScript = e.Get("usescript");
 		const std::string rawDeathScript = e.Get("deathscript");
 		e.Erase("script_targetname");
+		e.Erase("npc_targetname");
+		e.Erase("npc_target");
+		e.Erase("npc_type");
+		e.Erase("soundset");
+		e.Erase("infostring");
+		e.Erase("nocombatsounds");
+		e.Erase("ffdeathscript");
+		e.Erase("material");
+		e.Erase("sounds");
+		e.Erase("paintarget");
+		e.Erase("cameragroup");
+		e.Erase("nobasicsounds");
+		e.Erase("noextrasounds");
+		e.Erase("noscavsounds");
+		e.Erase("ownername");
+		e.Erase("target2");
+		e.Erase("angerscript");
+		e.Erase("awakescript");
+		e.Erase("closetarget");
+		e.Erase("touchscript");
+		e.Erase("opentarget");
+		e.Erase("playerteam");
+		e.Erase("attackscript");
+		e.Erase("model2");
 		e.Erase("spawnscript");
 		e.Erase("usescript");
 		e.Erase("deathscript");
@@ -298,6 +326,8 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 		e.Erase("angscript");
 		e.Erase("fleescript");
 		e.Erase("team");
+		for (int pi = 1; pi <= 16; ++pi)
+			e.Erase("parm" + std::to_string(pi));
 
 		if (cn == "worldspawn")
 		{
@@ -385,7 +415,7 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			const std::string model = e.Get("model");
 			if (!model.empty() && model[0] == '*')
 			{
-				e.Set("classname", cn == "func_breakable" ? "func_explodable" : "script_object");
+				e.Set("classname", cn == "func_breakable" ? "func_explodingwall" : "script_object");
 				EmitEntity(os, e);
 			}
 			continue;

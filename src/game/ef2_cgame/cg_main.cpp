@@ -148,6 +148,7 @@ struct ClientSpriteFx
 	float scaleRate = 0.0f;
 	float modelScale = 1.0f;
 	float modelScaleRate = 0.0f;
+	float drag = 0.0f;
 	float color[3] = { 1.0f, 1.0f, 1.0f };
 	float alpha = 1.0f;
 	bool fade = true;
@@ -168,6 +169,7 @@ struct ClientEmitterDef
 {
 	std::string name;
 	std::string tagName;
+	std::string endTagName;
 	bool isBeam = false;
 	bool enabled = true;
 	std::string shaderOrModel;
@@ -183,6 +185,8 @@ struct ClientEmitterDef
 	float alpha = 1.0f;
 	float speed = 0.0f;
 	float randomChance = 1.0f;
+	float inwardSphere = 0.0f;
+	float drag = 0.0f;
 	int numSegments = 1;
 	float minOffset = 0.0f;
 	float maxOffset = 0.0f;
@@ -1134,6 +1138,8 @@ struct ParsedTikiFx
 	float velocity = 0.0f;
 	float randomChance = 1.0f;
 	float bounceFactor = 0.0f;
+	float inwardSphere = 0.0f;
+	float drag = 0.0f;
 	int numSegments = 1;
 	float minOffset = 0.0f;
 	float maxOffset = 0.0f;
@@ -1331,9 +1337,52 @@ ParsedTikiFx ParseTikiFxBlock( const std::vector<std::string> &args, size_t star
 			p.dlightRadius = std::clamp( ParseFloatTok( args, i, 128.0f ), 16.0f, 768.0f );
 			p.hasDlight = true;
 		}
+		else if ( key == "inwardsphere" )
+		{
+			p.inwardSphere = std::fabs( ParseFloatTok( args, i, 32.0f ) );
+		}
+		else if ( key == "drag" )
+		{
+			p.drag = std::clamp( ParseFloatTok( args, i, 0.0f ), 0.0f, 20.0f );
+		}
+		else if ( key == "wavy" )
+		{
+			const float amp = std::fabs( ParseFloatTok( args, i, 2.0f ) );
+			if ( p.numSegments < 4 ) p.numSegments = 6;
+			p.maxOffset = std::max( p.maxOffset, amp * 3.0f );
+		}
+		else if ( key == "setspinrate" )
+		{
+			p.avelocity[0] = ParseFloatTok( args, i, 0.0f );
+			p.avelocity[1] = ParseFloatTok( args, i, 0.0f );
+			p.avelocity[2] = ParseFloatTok( args, i, 0.0f );
+		}
+		else if ( key == "tbc_direction" )
+		{
+			float b = 0.0f, sp = 0.0f;
+			for ( int a = 0; a < 3; ++a ) ParseDistTok( args, i, b, sp );
+			ParseFloatTok( args, i, 0.0f );
+			ParseFloatTok( args, i, 0.0f );
+		}
+		else if ( key == "scaledelay" || key == "fadedelay" || key == "scalemax" || key == "scalemin" )
+		{
+			ParseFloatTok( args, i, 0.0f );
+		}
+		else if ( key == "particlespin" )
+		{
+			p.avelocity[2] = ParseFloatTok( args, i, 0.0f );
+		}
+		else if ( key == "anim" )
+		{
+			if ( i < args.size() && !IsParenTok( args[i] ) ) ++i;
+		}
 		else if ( key == "align" || key == "canendearly" || key == "alwayscreate" ||
-				  key == "hardlink" || key == "uselasttraceend" || key == "corona" ||
-				  key == "lensflare" || key == "fadein" || key == "fadeout" ||
+				  key == "hardlink" || key == "uselasttraceend" || key == "uselasttrace" ||
+				  key == "corona" || key == "lensflare" || key == "viewlensflare" ||
+				  key == "scaleupdown" || key == "beam_offset_endpoints" ||
+				  key == "fullbeamwave" || key == "beampersist" || key == "sun" ||
+				  key == "oneframeonly" || key == "sniper" ||
+				  key == "fadein" || key == "fadeout" ||
 				  key == "collision" || key == "parallel" || key == "alwaysdraw" ||
 				  key == "parentangles" || key == "useangles" )
 		{
@@ -1538,11 +1587,26 @@ void SpawnClientSprites( const vec3_t org, const vec3_t dir, const ParsedTikiFx 
 	for ( int c = 0; c < count && gActiveSprites.size() < 512; ++c )
 	{
 		ClientSpriteFx sp;
-		for ( int a = 0; a < 3; ++a )
-			sp.origin[a] = org[a] + p.offsetBase[a] + FxCRand() * p.offsetSpread[a];
-		sp.velocity[0] = dir[0] * p.velocity + FxCRand() * std::fabs( p.randVel[0] );
-		sp.velocity[1] = dir[1] * p.velocity + FxCRand() * std::fabs( p.randVel[1] );
-		sp.velocity[2] = dir[2] * p.velocity + FxCRand() * std::fabs( p.randVel[2] );
+		if ( p.inwardSphere > 0.1f )
+		{
+			vec3_t sd = { FxCRand(), FxCRand(), FxCRand() };
+			if ( VectorNormalize( sd ) < 1e-3f ) { sd[0] = 1.0f; sd[1] = 0.0f; sd[2] = 0.0f; }
+			const float spd = ( p.velocity > 1.0f ) ? p.velocity : ( p.inwardSphere / std::max( 0.1f, p.life ) );
+			for ( int a = 0; a < 3; ++a )
+			{
+				sp.origin[a] = org[a] + sd[a] * p.inwardSphere;
+				sp.velocity[a] = -sd[a] * spd;
+			}
+		}
+		else
+		{
+			for ( int a = 0; a < 3; ++a )
+				sp.origin[a] = org[a] + p.offsetBase[a] + FxCRand() * p.offsetSpread[a];
+			sp.velocity[0] = dir[0] * p.velocity + FxCRand() * std::fabs( p.randVel[0] );
+			sp.velocity[1] = dir[1] * p.velocity + FxCRand() * std::fabs( p.randVel[1] );
+			sp.velocity[2] = dir[2] * p.velocity + FxCRand() * std::fabs( p.randVel[2] );
+		}
+		sp.drag = p.drag;
 		sp.accel[0] = p.accel[0];
 		sp.accel[1] = p.accel[1];
 		sp.accel[2] = p.accel[2];
@@ -1585,9 +1649,10 @@ void InitEntityClientState( const dfo_model::ModelDef *md, ClientEntState &st )
 		return;
 	std::vector<const dfo_model::Command *> initCmds;
 	md->CollectInitCommands( true, initCmds );
-	auto pushEmitter = [&]( const std::string &tag, const std::string &name, bool isBeam, const ParsedTikiFx &p ) {
+	auto pushEmitter = [&]( const std::string &tag, const std::string &endTag, const std::string &name, bool isBeam, const ParsedTikiFx &p ) {
 		ClientEmitterDef em;
 		em.tagName = tag;
+		em.endTagName = endTag;
 		em.name = LowerAscii( name );
 		em.isBeam = isBeam;
 		em.enabled = !p.startOff;
@@ -1612,6 +1677,8 @@ void InitEntityClientState( const dfo_model::ModelDef *md, ClientEntState &st )
 		em.alpha = p.alpha;
 		em.speed = p.velocity;
 		em.randomChance = p.randomChance;
+		em.inwardSphere = p.inwardSphere;
+		em.drag = p.drag;
 		em.numSegments = p.numSegments;
 		em.minOffset = p.minOffset;
 		em.maxOffset = p.maxOffset;
@@ -1625,13 +1692,23 @@ void InitEntityClientState( const dfo_model::ModelDef *md, ClientEntState &st )
 			continue;
 		const std::string verb = LowerAscii( cmd->args[0] );
 		if ( verb == "tagbeamemitter" && cmd->args.size() >= 3 )
-			pushEmitter( cmd->args[1], cmd->args[2], true, ParseTikiFxBlock( cmd->args, 3 ) );
+		{
+			// Two-tag form: tagbeamemitter <startTag> <name> <endTag> ( ... )
+			std::string endTag;
+			size_t blockStart = 3;
+			if ( cmd->args.size() >= 4 && LowerAscii( cmd->args[3] ).rfind( "tag_", 0 ) == 0 )
+			{
+				endTag = cmd->args[3];
+				blockStart = 4;
+			}
+			pushEmitter( cmd->args[1], endTag, cmd->args[2], true, ParseTikiFxBlock( cmd->args, blockStart ) );
+		}
 		else if ( verb == "originbeamemitter" && cmd->args.size() >= 2 )
-			pushEmitter( "", cmd->args[1], true, ParseTikiFxBlock( cmd->args, 2 ) );
+			pushEmitter( "", "", cmd->args[1], true, ParseTikiFxBlock( cmd->args, 2 ) );
 		else if ( verb == "tagemitter" && cmd->args.size() >= 3 )
-			pushEmitter( cmd->args[1], cmd->args[2], false, ParseTikiFxBlock( cmd->args, 3 ) );
+			pushEmitter( cmd->args[1], "", cmd->args[2], false, ParseTikiFxBlock( cmd->args, 3 ) );
 		else if ( verb == "originemitter" && cmd->args.size() >= 2 )
-			pushEmitter( "", cmd->args[1], false, ParseTikiFxBlock( cmd->args, 2 ) );
+			pushEmitter( "", "", cmd->args[1], false, ParseTikiFxBlock( cmd->args, 2 ) );
 		else if ( ef2_diag::Enabled() && verb != "cache" && verb != "aliascache" && verb != "sound" &&
 				  verb != "loopsound" && verb != "stoploopsound" )
 			ef2_diag::Bump( ef2_diag::Get().fxInitDropped, verb );
@@ -1905,7 +1982,13 @@ void StepEntityClientFx( ef2_sv::Ef2Server &sv,
 		if ( em.isBeam )
 		{
 			vec3_t endPt;
-			if ( isViewmodel )
+			if ( !em.endTagName.empty() )
+			{
+				vec3_t dummyDir;
+				ResolveTagWorldPose( md, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
+									 entOrg, entAxis, entScale, em.endTagName, endPt, dummyDir );
+			}
+			else if ( isViewmodel )
 				TraceWorldBeamEnd( sv, gFrameViewOrg, gFrameViewAxis[0], em.beamLength, 0, endPt );
 			else
 				TraceWorldBeamEnd( sv, org, dir, em.beamLength, entNum, endPt );
@@ -1944,6 +2027,8 @@ void StepEntityClientFx( ef2_sv::Ef2Server &sv,
 				}
 				p.hasColorRange = em.hasColorRange;
 				p.randomChance = em.randomChance;
+				p.inwardSphere = em.inwardSphere;
+				p.drag = em.drag;
 				p.alpha = em.alpha;
 				p.velocity = em.speed;
 				for ( int a = 0; a < 3; ++a )
@@ -2008,9 +2093,10 @@ void RenderActiveClientFx( float dtSec, int64_t nowUs )
 		}
 		if ( dtSec > 0.0f )
 		{
+			const float damp = ( sp.drag > 0.0f ) ? std::max( 0.0f, 1.0f - sp.drag * dtSec ) : 1.0f;
 			for ( int a = 0; a < 3; ++a )
 			{
-				sp.velocity[a] += sp.accel[a] * dtSec;
+				sp.velocity[a] = ( sp.velocity[a] + sp.accel[a] * dtSec ) * damp;
 				sp.origin[a] += sp.velocity[a] * dtSec;
 				sp.angles[a] += sp.avelocity[a] * dtSec;
 			}

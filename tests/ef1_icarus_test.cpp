@@ -179,7 +179,13 @@ void TestEf1EntityMapper()
 		"}\n"
 		"{\n"
 		"\"classname\" \"npc_species8472\"\n"
+		"\"NPC_targetname\" \"AlienBoss\"\n"
+		"\"soundSet\" \"borg_amb\"\n"
 		"\"origin\" \"256 0 32\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"func_breakable\"\n"
+		"\"model\" \"*3\"\n"
 		"}\n"
 		"{\n"
 		"\"classname\" \"target_level_change\"\n"
@@ -217,6 +223,9 @@ void TestEf1EntityMapper()
 	CHECK(res.mappedEntities.find("\"origin\" \"0 0 8\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"origin\" \"128 0 8\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"scale\" \"0.68\"") != std::string::npos);
+	CHECK(res.mappedEntities.find("\"targetname\" \"alienboss\"") != std::string::npos);
+	CHECK(res.mappedEntities.find("\"soundSet\"") == std::string::npos);
+	CHECK(res.mappedEntities.find("\"classname\" \"func_explodingwall\"") != std::string::npos);
 }
 
 } // namespace

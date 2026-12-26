@@ -553,4 +553,15 @@ void Player::SkipCinematic( Event *ev )
 		v_angle.z = 0;
 		SetViewAngles( v_angle );
 	}
+	else if ( level.cinematic && gi.cvar( "g_ef1mode", "0", 0 )->integer )
+	{
+		// EF1 ICARUS cutscenes do not register an EF2 skipthread; exit cinematic cleanly.
+		G_ClearFade();
+		level.m_letterbox_time = 0.0f;
+		level.m_letterbox_dir = letterbox_out;
+		level.m_letterbox_fraction = 0.0f;
+		G_StopCinematic();
+		v_angle.z = 0;
+		SetViewAngles( v_angle );
+	}
 }

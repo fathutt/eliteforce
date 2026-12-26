@@ -167,6 +167,10 @@ int MOD_NameToNum( const str &meansOfDeath )
 		if ( !meansOfDeath.icmp( means_of_death_strings[ i ] ) )
 			return i;
 	}
+	if ( !meansOfDeath.icmp( "assault_rifle" ) )
+		return MOD_COMP_RIFLE;
+	if ( !meansOfDeath.icmp( "imod" ) )
+		return MOD_IMOD_PRIMARY;
 	
 	gi.WDPrintf( "Unknown means of death - %s\n", meansOfDeath.c_str() );
 	return -1;

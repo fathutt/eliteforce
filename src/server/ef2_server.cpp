@@ -2446,16 +2446,46 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 
 	gHost = impl_;
 	impl_->ge->error_message = nullptr;
-	// EF1 func_door spawnflags (1=START_OPEN, 4=CRUSHER, 8=TOGGLE, 16=FORCE_ACTIVATE, 0=auto-open)
-	// collide with EF2 Door spawnflags (4=DOOR_DONT_LINK, 8=NOT_PLAYERS, 16=NOT_MONSTERS, 32=TOGGLE, 64=DOOR_AUTO_OPEN).
+	// Normalize EF1 entity lumps at load time so all 69 migrated EF1 maps get
+	// clean EF2 door flags, NPC_targetname/NPC_target links, brush explodables,
+	// and zero spam from EF1-only metadata keys.
 	std::string spawnEnts = impl_->world.EntityString();
 	std::string normDataDir = impl_->dataDir;
 	while (!normDataDir.empty() && (normDataDir.back() == '/' || normDataDir.back() == '\\'))
 		normDataDir.pop_back();
-	if (ToLower(fs::path(normDataDir).filename().string()) == "ef1")
+	const bool isEf1 = (ToLower(fs::path(normDataDir).filename().string()) == "ef1");
+	impl_->SetCvar("g_ef1mode", isEf1 ? "1" : "0");
+	std::string ef1StartTarget;
+	if (isEf1)
 	{
+		auto sanitizeIdent = [](const std::string& raw) {
+			std::string out;
+			out.reserve(raw.size());
+			for (char c : raw)
+				out.push_back((std::isalnum((unsigned char)c) || c == '_') ? (char)std::tolower((unsigned char)c) : '_');
+			return out;
+		};
+		auto isEf1MetaKey = [](const std::string& kl, bool isActor) -> bool {
+			if (kl == "soundset" || kl == "infostring" || kl == "npc_type" || kl == "nocombatsounds" ||
+				kl == "nobasicsounds" || kl == "noextrasounds" || kl == "noscavsounds" ||
+				kl == "ownername" || kl == "target2" || kl == "closetarget" || kl == "opentarget" ||
+				kl == "playerteam" || kl == "model2" ||
+				kl == "ffdeathscript" || kl == "material" || kl == "sounds" || kl == "paintarget" ||
+				kl == "cameragroup" || kl == "splashdamage" || kl == "splashradius" ||
+				kl == "script_targetname" || kl == "spawnscript" || kl == "usescript" ||
+				kl == "deathscript" || kl == "painscript" || kl == "blockedscript" ||
+				kl == "angscript" || kl == "angerscript" || kl == "awakescript" ||
+				kl == "touchscript" || kl == "attackscript" || kl == "fleescript")
+				return true;
+			if (kl == "statefile" && !isActor)
+				return true;
+			if (kl.rfind("parm", 0) == 0 && kl.size() > 4 && std::isdigit((unsigned char)kl[4]))
+				return true;
+			return false;
+		};
+
 		std::string patched;
-		patched.reserve(spawnEnts.size() + 1024);
+		patched.reserve(spawnEnts.size() + 2048);
 		size_t pos = 0;
 		while (pos < spawnEnts.size())
 		{
@@ -2473,58 +2503,83 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 				break;
 			}
 			const std::string blk = spawnEnts.substr(openB + 1, closeB - openB - 1);
-			if (blk.find("\"classname\" \"func_door\"") != std::string::npos)
+			std::vector<std::pair<std::string, std::string>> kvs;
+			std::string cnLower, modelVal, npcTargetName, npcTarget, curTargetName, curTarget;
+			int rawSf = 0;
+			bool hasSf = false;
+			size_t p = 0;
+			while (p < blk.size())
 			{
-				std::vector<std::pair<std::string, std::string>> kvs;
-				int rawSf = 0;
-				bool hasTargetname = false;
-				size_t p = 0;
-				while (p < blk.size())
-				{
-					const size_t q1 = blk.find('"', p);
-					if (q1 == std::string::npos) break;
-					const size_t q2 = blk.find('"', q1 + 1);
-					if (q2 == std::string::npos) break;
-					const size_t q3 = blk.find('"', q2 + 1);
-					if (q3 == std::string::npos) break;
-					const size_t q4 = blk.find('"', q3 + 1);
-					if (q4 == std::string::npos) break;
-					const std::string k = blk.substr(q1 + 1, q2 - q1 - 1);
-					const std::string v = blk.substr(q3 + 1, q4 - q3 - 1);
-					p = q4 + 1;
-					const std::string kl = ToLower(k);
-					if (kl == "spawnflags")
-						rawSf = std::atoi(v.c_str());
-					else if (kl == "dmg" && std::atoi(v.c_str()) < 0)
-						kvs.emplace_back(k, "0");
-					else
-					{
-						if (kl == "targetname" && !v.empty()) hasTargetname = true;
-						kvs.emplace_back(k, v);
-					}
-				}
-				// Already migrated EF2-format doors carry DOOR_AUTO_OPEN (64) or DOOR_TARGETED (128).
+				const size_t q1 = blk.find('"', p);
+				if (q1 == std::string::npos) break;
+				const size_t q2 = blk.find('"', q1 + 1);
+				if (q2 == std::string::npos) break;
+				const size_t q3 = blk.find('"', q2 + 1);
+				if (q3 == std::string::npos) break;
+				const size_t q4 = blk.find('"', q3 + 1);
+				if (q4 == std::string::npos) break;
+				const std::string k = blk.substr(q1 + 1, q2 - q1 - 1);
+				const std::string v = blk.substr(q3 + 1, q4 - q3 - 1);
+				p = q4 + 1;
+				const std::string kl = ToLower(k);
+				if (kl == "classname") cnLower = ToLower(v);
+				else if (kl == "model") modelVal = v;
+				else if (kl == "targetname") curTargetName = v;
+				else if (kl == "target") curTarget = v;
+				else if (kl == "npc_targetname") { npcTargetName = v; continue; }
+				else if (kl == "npc_target") { npcTarget = v; continue; }
+				else if (kl == "spawnflags") { rawSf = std::atoi(v.c_str()); hasSf = true; }
+				kvs.emplace_back(k, v);
+			}
+
+			const bool isDoor = (cnLower == "func_door");
+			const bool isBrushExpl = (cnLower == "func_explodable" && !modelVal.empty() && modelVal[0] == '*');
+			const bool isActor = (cnLower.rfind("monster_", 0) == 0 || cnLower.rfind("actor_", 0) == 0 || cnLower.rfind("npc_", 0) == 0);
+			if (curTargetName.empty() && !npcTargetName.empty())
+			{
+				curTargetName = sanitizeIdent(npcTargetName);
+				kvs.emplace_back("targetname", curTargetName);
+			}
+			if (curTarget.empty() && !npcTarget.empty())
+			{
+				curTarget = sanitizeIdent(npcTarget);
+				kvs.emplace_back("target", curTarget);
+			}
+			if (cnLower == "info_player_start" && !curTarget.empty() && ef1StartTarget.empty())
+				ef1StartTarget = sanitizeIdent(curTarget);
+
+			patched += "{\n";
+			for (auto& kv : kvs)
+			{
+				const std::string kl = ToLower(kv.first);
+				if (isEf1MetaKey(kl, isActor))
+					continue;
+				if (isDoor && kl == "spawnflags")
+					continue;
+				if (isDoor && kl == "dmg" && std::atoi(kv.second.c_str()) < 0)
+					kv.second = "0";
+				if (isBrushExpl && kl == "classname")
+					kv.second = "func_explodingwall";
+				patched += "\"" + kv.first + "\" \"" + kv.second + "\"\n";
+			}
+			if (isDoor)
+			{
 				int ef2Sf = rawSf;
 				if ((rawSf & (64 | 128)) == 0)
 				{
 					ef2Sf = 0;
-					if (rawSf & 1) ef2Sf |= 1; // START_OPEN
-					if ((rawSf & 8) && hasTargetname)
-						ef2Sf |= 32;           // TOGGLE (targeted elevators/doors)
-					if (!hasTargetname && !(ef2Sf & 32))
-						ef2Sf |= 64;           // DOOR_AUTO_OPEN (incl. EF1 FORCE_ACTIVATE=16)
+					if (rawSf & 1) ef2Sf |= 1;
+					if ((rawSf & 8) && !curTargetName.empty()) ef2Sf |= 32;
+					if (curTargetName.empty() && !(ef2Sf & 32)) ef2Sf |= 64;
 				}
-				patched += "{\n";
-				for (const auto& kv : kvs)
-					patched += "\"" + kv.first + "\" \"" + kv.second + "\"\n";
 				if (ef2Sf != 0)
 					patched += "\"spawnflags\" \"" + std::to_string(ef2Sf) + "\"\n";
-				patched += "}";
 			}
-			else
+			else if (hasSf && cnLower == "info_player_start")
 			{
-				patched.append(spawnEnts, openB, closeB - openB + 1);
+				// Already emitted in kvs loop above.
 			}
+			patched += "}";
 			pos = closeB + 1;
 		}
 		spawnEnts.swap(patched);
@@ -2564,6 +2619,11 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 	}
 
 	impl_->mapLoaded = true;
+	if (isEf1 && !ef1StartTarget.empty())
+	{
+		// EF1 info_player_start fires its target on player spawn (opening cutscenes/relays).
+		ConsoleCommand("script trigger $" + ef1StartTarget);
+	}
 	return true;
 }
 
@@ -2612,8 +2672,14 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 		for (int i = 1; i < impl_->numGEnts; ++i)
 		{
 			const gentity_t* e = impl_->EntByNum(i);
-			if (e && e->inuse && e->s.solid == SOLID_BMODEL && (e->s.eType == ET_MODELANIM || e->s.eType == ET_GENERAL))
+			if (!e || !e->inuse || e->s.modelindex <= 0)
+				continue;
+			const size_t csIdx = (size_t)(CS_MODELS + e->s.modelindex);
+			if (csIdx < impl_->configstrings.size() && !impl_->configstrings[csIdx].empty() &&
+				impl_->configstrings[csIdx][0] == '*')
+			{
 				ef2_diag::RecordDoorState(i, e->s.origin, e->s.angles);
+			}
 		}
 	}
 

@@ -104,7 +104,7 @@ wait 35
 script thread cinematic_intro_skipthread
 wait 20
 screenshot_tga ef2_before_mouse
-in_pushmouse 400 0
+in_pushmouse 260 0
 wait 10
 screenshot_tga ef2_after_mouse
 weapnext
@@ -209,7 +209,7 @@ for s in "$SHOT_BEFORE" "$SHOT_AFTER" "$SHOT_BRIDGE" "$SHOT_SFA" "$SHOT_DRULL" "
 done
 
 if [ -f "$SHOT_BEFORE" ] && [ -f "$SHOT_AFTER" ]; then
-    echo "  checking camera rotation pixel delta (in_pushmouse 400 0)..."
+    echo "  checking camera rotation pixel delta (in_pushmouse 260 0)..."
     if ! python3 - "$SHOT_BEFORE" "$SHOT_AFTER" <<'PY'
 import sys
 from PIL import Image
