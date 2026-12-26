@@ -173,7 +173,7 @@ void CVAR_Init( void )
 	maxclients						= gi.cvar( "sv_maxclients",					"1",		CVAR_SERVERINFO | CVAR_LATCH );
 	sv_maxspeed						= gi.cvar( "sv_maxspeed",					"350",		0 );
 #endif
-	maxentities						= gi.cvar( "maxentities",					"1024",		CVAR_LATCH );
+	maxentities						= gi.cvar( "maxentities",					"8192",		CVAR_LATCH );
 	password						= gi.cvar( "password",						"",			CVAR_USERINFO );
 	g_needpass						= gi.cvar( "g_needpass",					"0",		CVAR_SERVERINFO );
 	filterban						= gi.cvar( "filterban",						"1",		0 );

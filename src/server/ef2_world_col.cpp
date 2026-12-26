@@ -25,7 +25,6 @@ namespace
 
 constexpr float kClipEps = 0.125f;
 constexpr float kPi = 3.14159265358979323846f;
-constexpr int kEntityNumWorld = 1022;
 
 inline uint8_t PlaneSignbits(const float n[3])
 {

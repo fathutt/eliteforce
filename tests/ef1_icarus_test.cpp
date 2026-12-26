@@ -204,6 +204,11 @@ void TestEf1EntityMapper()
 		"\"model\" \"*2\"\n"
 		"\"spawnflags\" \"13\"\n"
 		"\"dmg\" \"500\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"misc_model_breakable\"\n"
+		"\"model\" \"models/mapobjects/tour_mode/chair.md3\"\n"
+		"\"origin\" \"64 64 0\"\n"
 		"}\n";
 
 	const auto res = df3migrate::MapEf1EntitiesToEf2(raw, "borg1");
@@ -217,6 +222,8 @@ void TestEf1EntityMapper()
 	CHECK(res.mappedEntities.find("\"map\" \"borg2\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"thread\" \"ef1_borg1_dooropen\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("models/char/borg-sphere-drone-m1.tik") != std::string::npos);
+	CHECK(res.mappedEntities.find("models/ef1_char/species8472.tik") != std::string::npos);
+	CHECK(res.mappedEntities.find("models/mapobjects/tour_mode/chair.md3") != std::string::npos);
 	CHECK(res.mappedEntities.find("ai/ef1_species8472.st") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"spawnflags\" \"13\"") == std::string::npos);
 	CHECK(res.mappedEntities.find("\"damage\" \"500\"") != std::string::npos);

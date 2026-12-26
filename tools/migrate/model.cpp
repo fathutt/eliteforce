@@ -478,6 +478,13 @@ bool ReadMd3(const uint8_t* pData, size_t size, Md3& out, std::string& err)
         const int ofsSt = b.I32((size_t)at + 96);
         const int ofsXyz = b.I32((size_t)at + 100);
         const int ofsEnd = b.I32((size_t)at + 104);
+        if (ms.numVerts == 0 && numTris == 0)
+        {
+            if (ofsEnd <= 0)
+                break;
+            at += ofsEnd;
+            continue;
+        }
         if (frames != out.numFrames || ms.numVerts < 0 || numTris < 0 || numShaders < 0 ||
             !Off(b, at + ofsShaders, (int64_t)numShaders * 68) || !Off(b, at + ofsTris, (int64_t)numTris * 12) ||
             !Off(b, at + ofsSt, (int64_t)ms.numVerts * 8) || !Off(b, at + ofsXyz, (int64_t)frames * ms.numVerts * 8) ||

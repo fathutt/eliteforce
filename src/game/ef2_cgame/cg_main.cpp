@@ -55,7 +55,7 @@ constexpr int kEf2RfDontDraw = 1 << 7;     // RF_DONTDRAW: hide mesh, still run 
 constexpr int kEf2RfSkyOrigin = 1 << 13;   // RF_SKYORIGIN (src/game/ef2/game/q_shared.h)
 constexpr int kEf2RfForceAlpha = 1 << 29;
 constexpr int kEf2RfForceAlphaEffects = 1 << 30;
-constexpr int kEf2EntNone = 1023;
+constexpr int kEf2EntNone = ef2_sv::kEntityNumNone;
 constexpr int kEf2TagMask = 0x3FF;       // TAG_MASK = (1<<10)-1 (bg_public.h)
 constexpr int kEf2AnimMask = 0x1FF;      // bits 0..8; bit 9=TOGGLEBIT, 10=BLEND, 12=SERVER_EXIT (bg_public.h)
 constexpr int kEf2AnimToggleBit = 1 << 9;

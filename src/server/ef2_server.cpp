@@ -46,6 +46,9 @@ namespace
 namespace fs = std::filesystem;
 
 constexpr int kMaxConfigstrings = MAX_CONFIGSTRINGS;
+static_assert(MAX_GENTITIES == ef2_sv::kMaxEntities, "ef2_fgame MAX_GENTITIES mismatch");
+static_assert(ENTITYNUM_NONE == ef2_sv::kEntityNumNone, "ef2_fgame ENTITYNUM_NONE mismatch");
+static_assert(ENTITYNUM_WORLD == ef2_sv::kEntityNumWorld, "ef2_fgame ENTITYNUM_WORLD mismatch");
 constexpr int kMaxOpenFiles = 64;
 
 std::string ToLower(std::string s)
@@ -2317,7 +2320,7 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 
 	// Standard SP EF2 cvars expected before G_InitGame.
 	impl_->GetOrCreateCvar("maxclients", "1", 0);
-	impl_->GetOrCreateCvar("maxentities", "1024", 0);
+	impl_->GetOrCreateCvar("maxentities", "8192", 0);
 	impl_->GetOrCreateCvar("sv_fps", "20", 0);
 	impl_->GetOrCreateCvar("g_gametype", "0", 0);
 	impl_->GetOrCreateCvar("skill", "1", 0);

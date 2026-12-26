@@ -21,6 +21,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "tools/migrate/bsp_level.h"
 #include "tools/migrate/ef1_entity_map.h"
 #include "tools/migrate/ef1_icarus.h"
+#include "tools/migrate/ef1_model.h"
 #include "tools/migrate/ef_stitch.h"
 #include "tools/migrate/ef2_model.h"
 #include "tools/migrate/efx_convert.h"
@@ -2917,6 +2918,49 @@ int Ef1RuntimeCmd(int argc, char** argv)
     return (ibiFail == 0 && audioFail == 0) ? 0 : 1;
 }
 
+int Ef1ModelsCmd(int argc, char** argv)
+{
+    std::string retailDir, outData;
+    Ef1ModelConvertOptions opt;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--retail") && i + 1 < argc)
+            retailDir = argv[++i];
+        else if (!strcmp(argv[i], "--out-data") && i + 1 < argc)
+            outData = argv[++i];
+        else if (!strcmp(argv[i], "--skip-textures"))
+            opt.skipTextures = true;
+        else if (!strcmp(argv[i], "--quiet"))
+            opt.quiet = true;
+        else
+        {
+            fprintf(stderr, "df3migrate ef1-models: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (retailDir.empty() || outData.empty())
+    {
+        fprintf(stderr, "usage: df3migrate ef1-models --retail EF1_BASE_DIR --out-data DATA_EF1_DIR [--skip-textures]\n");
+        return 2;
+    }
+    Game g;
+    std::string err;
+    if (!OpenGame(retailDir, g, err))
+    {
+        fprintf(stderr, "df3migrate ef1-models: %s\n", err.c_str());
+        return 1;
+    }
+    Ef1ModelConvertStats st;
+    const bool ok = ConvertEf1AllModels(g, outData, opt, st, err);
+    CloseGame(g);
+    if (!ok)
+    {
+        fprintf(stderr, "df3migrate ef1-models: %s\n", err.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
@@ -3089,6 +3133,8 @@ int main(int argc, char** argv)
         return Ef2MapCmd(argc, argv);
     if (!strcmp(argv[1], "ef1-runtime"))
         return Ef1RuntimeCmd(argc, argv);
+    if (!strcmp(argv[1], "ef1-models"))
+        return Ef1ModelsCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-model"))
         return Ef2ModelCmd(argc, argv);
     if (!strcmp(argv[1], "ef2-models"))

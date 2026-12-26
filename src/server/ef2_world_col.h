@@ -29,6 +29,11 @@ later version".
 namespace ef2_sv
 {
 
+// Must match GENTITYNUM_BITS (13) in src/game/ef2/game/q_shared.h.
+constexpr int kMaxEntities = 8192;
+constexpr int kEntityNumNone = kMaxEntities - 1;
+constexpr int kEntityNumWorld = kMaxEntities - 2;
+
 struct TraceHit
 {
 	bool allsolid = false;
@@ -41,7 +46,7 @@ struct TraceHit
 	uint8_t planeSignbits = 0;
 	int surfaceFlags = 0;
 	int contents = 0;
-	int entityNum = 1023; // ENTITYNUM_NONE
+	int entityNum = kEntityNumNone;
 };
 
 class WorldCollision

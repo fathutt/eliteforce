@@ -282,7 +282,8 @@ std::string CanonicalModelStem(const std::string& rawPath)
 	if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
 	{
 		const std::string ext = s.substr(dot);
-		if (ext == ".tik" || ext == ".dfo" || ext == ".dfscript" || ext == ".ska" || ext == ".tan" || ext == ".skb")
+		if (ext == ".tik" || ext == ".dfo" || ext == ".dfscript" || ext == ".ska" || ext == ".tan" || ext == ".skb" ||
+			ext == ".md3" || ext == ".mdr")
 			s.resize(dot);
 	}
 	if (s.rfind("models/", 0) == 0)

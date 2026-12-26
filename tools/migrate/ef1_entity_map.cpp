@@ -157,13 +157,13 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 
 	outAiStateFile.clear();
 
-	// Borg enemies -> EF2 Borg drones & boss.
-	if (c.find("borg") != std::string::npos)
+	// Borg enemies -> EF2 Borg drones (higher-poly) except unique EF1 boss/big variants.
+	if (c == "npc_borg")
 	{
 		outEf2TikModel = "models/char/borg-sphere-drone-m1.tik";
 		return true;
 	}
-	// Starfleet Hazard Team & Voyager bridge crew -> EF2 Voyager-era Starfleet models.
+	// Starfleet Hazard Team -> EF2 higher-quality Voyager-era Hazard Team models (owner decision 26.12).
 	if (c == "npc_tuvok")
 	{
 		outEf2TikModel = "models/char/starfleet_tuvok-voyager.tik";
@@ -194,14 +194,7 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		outEf2TikModel = "models/char/hazardteam_munro-voyager.tik";
 		return true;
 	}
-	if (c == "npc_seven" || c == "npc_janeway" || c == "npc_torres")
-	{
-		outEf2TikModel = "models/char/starfleet_crew-female-voyager.tik";
-		return true;
-	}
-	if (c.find("starfleet") != std::string::npos || c == "npc_chakotay" || c == "npc_paris" ||
-		c == "npc_kim" || c == "npc_doctor" || c == "npc_neelix" || c == "npc_foster" ||
-		c == "npc_biessman" || c == "npc_odell")
+	if (c == "npc_foster" || c == "npc_biessman" || c == "npc_starfleet" || c == "npc_starfleet_random")
 	{
 		outEf2TikModel = "models/char/starfleet_crew-male2.tik";
 		return true;
@@ -212,40 +205,65 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		outEf2TikModel = "models/char/klingon-m9-merc-disruptor-m1.tik";
 		return true;
 	}
-	// EF1 unique aliens / bosses -> EF2 alien rigs + dedicated EF1 .st state machines.
-	if (c.find("species8472") != std::string::npos)
+	// Unique EF1 bridge crew, holodeck cast, aliens, and bosses -> native converted EF1 .mdr -> .dfo 2.0.
+	static const struct { const char* ef1; const char* charName; const char* ai; } kEf1Unique[] = {
+		{ "npc_janeway",         "janeway",        nullptr },
+		{ "npc_seven",           "seven",          nullptr },
+		{ "npc_torres",          "torres",         nullptr },
+		{ "npc_chakotay",        "chakotay",       nullptr },
+		{ "npc_paris",           "paris",          nullptr },
+		{ "npc_kim",             "kim",            nullptr },
+		{ "npc_doctor",          "doctor",         nullptr },
+		{ "npc_neelix",          "neelix",         nullptr },
+		{ "npc_vorik",           "vorik",          nullptr },
+		{ "npc_captainproton",   "captainproton",  nullptr },
+		{ "npc_chaotica",        "chaotica",       nullptr },
+		{ "npc_chaoticaguard",   "chaoticaguard",  nullptr },
+		{ "npc_goodheart",       "goodheart",      nullptr },
+		{ "npc_satansrobot",     "satansrobot",    "ai/ef1_boss.st" },
+		{ "npc_desperado",       "desperado",      nullptr },
+		{ "npc_paladin",         "paladin",        nullptr },
+		{ "npc_munroscav",       "munroscav",      nullptr },
+		{ "npc_species8472",     "species8472",    "ai/ef1_species8472.st" },
+		{ "npc_reaver",          "reaver",         "ai/ef1_reaver.st" },
+		{ "npc_harvester",       "harvester",      "ai/ef1_harvester.st" },
+		{ "npc_vohrsoth",        "vohrsoth",       "ai/ef1_boss.st" },
+		{ "npc_forgeboss",       "vohrsoth",       "ai/ef1_boss.st" },
+		{ "npc_scavboss",        "hirogen_alpha",  "ai/ef1_boss.st" },
+		{ "npc_biohulk",         "biohulk",        "ai/ef1_harvester.st" },
+		{ "npc_hirogen",         "hirogen",        nullptr },
+		{ "npc_hirogen_alpha",   "hirogen_alpha",  "ai/ef1_boss.st" },
+		{ "npc_malon",           "malon",          nullptr },
+		{ "npc_stasis",          "stasis",         nullptr },
+		{ "npc_etherian",        "stasis",         nullptr },
+		{ "npc_avatar",          "avatar",         nullptr },
+		{ "npc_warriorbot",      "warriorbot",     nullptr },
+		{ "npc_scoutbot",        "scoutbot",       nullptr },
+		{ "npc_headbot",         "headbot",        nullptr },
+		{ "npc_hunterseeker",    "hunterseeker",   nullptr },
+		{ "npc_parasite",        "parasite",       nullptr },
+		{ "npc_imperial",        "imperial",       nullptr },
+		{ "npc_imperial_blue",   "imperial_blue",  nullptr },
+		{ "npc_imperial_gold",   "imperial_gold",  nullptr },
+		{ "npc_imperial_raider", "imperial_raider",nullptr },
+	};
+	for (const auto& u : kEf1Unique)
 	{
-		outEf2TikModel = "models/char/alien-type1a-lurker.tik";
-		outAiStateFile = "ai/ef1_species8472.st";
-		return true;
+		if (c == u.ef1)
+		{
+			outEf2TikModel = std::string("models/ef1_char/") + u.charName + ".tik";
+			if (u.ai) outAiStateFile = u.ai;
+			return true;
+		}
 	}
-	if (c.find("reaver") != std::string::npos)
-	{
-		outEf2TikModel = "models/char/alien-type1b-chewer.tik";
-		outAiStateFile = "ai/ef1_reaver.st";
-		return true;
-	}
-	if (c.find("harvester") != std::string::npos)
-	{
-		outEf2TikModel = "models/char/alien-type3-predator.tik";
-		outAiStateFile = "ai/ef1_harvester.st";
-		return true;
-	}
-	if (c.find("forgeboss") != std::string::npos || c.find("scavboss") != std::string::npos)
-	{
-		outEf2TikModel = "models/char/alien-type5-quadruped.tik";
-		outAiStateFile = "ai/ef1_boss.st";
-		return true;
-	}
-	if (c.find("stasis") != std::string::npos || c.find("etherian") != std::string::npos ||
-		c.find("hirogen") != std::string::npos || c.find("malon") != std::string::npos)
-	{
-		outEf2TikModel = "models/char/romulan-m10-soldier-rifle-m1.tik";
-		return true;
-	}
-	if (c.find("scoutbot") != std::string::npos || c.find("turret") != std::string::npos)
+	if (c.find("borg") != std::string::npos)
 	{
 		outEf2TikModel = "models/char/borg-sphere-drone-m1.tik";
+		return true;
+	}
+	if (c.find("turret") != std::string::npos)
+	{
+		outEf2TikModel = "models/ef1_char/scoutbot.tik";
 		return true;
 	}
 	// Generic fallback: Starfleet officer so no NPC spawn fails.
@@ -460,16 +478,17 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			continue;
 		}
 
-		// Map EF1 NPCs -> EF2 Actor models (reusing EF2 assets + EF1 .st AI).
+		// Map EF1 NPCs -> native EF1 .dfo 2.0 (unique EF1 cast/enemies) or EF2 Hazard Team models.
 		std::string tikModel, aiState;
 		if (MapEf1NpcClass(cn, tikModel, aiState))
 		{
 			e.Set("classname", "script_model");
 			e.Set("model", tikModel);
-			// Match Q3/EF1 56-unit corridor height (~0.68x of EF2 90-unit humanoids).
-			if (!e.Has("scale"))
+			const bool isNativeEf1 = (tikModel.rfind("models/ef1_char/", 0) == 0);
+			// EF2 humanoids are ~90u tall vs Q3/EF1 56u corridors; native EF1 .mdr models are 1:1.
+			if (!e.Has("scale") && !isNativeEf1)
 				e.Set("scale", "0.68");
-			if (e.Has("origin"))
+			if (e.Has("origin") && !isNativeEf1)
 				e.Set("origin", ShiftOriginZ(e.Get("origin"), -24.0));
 			if (!aiState.empty())
 				e.Set("statefile", aiState);
@@ -481,10 +500,37 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			continue;
 		}
 
-		// Static/breakable MD3 props -> skip missing MD3s cleanly until converted,
-		// or emit as script_model when mapped.
-		if (cn == "misc_model" || cn == "misc_model_breakable" || cn == "misc_model_borg_health")
+		// Compile-time Q3Map misc_model is already baked into BSP geometry.
+		if (cn == "misc_model")
+			continue;
+
+		// Runtime EF1 .md3 props (misc_model_breakable, health/ammo/crystal stations, panels)
+		// -> converted native .dfo 2.0 script_model props.
+		if (cn.rfind("misc_model_", 0) == 0)
 		{
+			std::string mdl = Lower(e.Get("model"));
+			if (mdl.empty())
+			{
+				if (cn == "misc_model_borg_health") mdl = "models/mapobjects/borg/borg_health.md3";
+				else if (cn == "misc_model_borg_ammo") mdl = "models/mapobjects/borg/borg_ammo.md3";
+				else if (cn == "misc_model_borg_crystal_station") mdl = "models/mapobjects/borg/crys_term.md3";
+				else if (cn == "misc_model_scavenger_health") mdl = "models/mapobjects/scavenger/scav_health.md3";
+				else if (cn == "misc_model_scavenger_ammo") mdl = "models/mapobjects/scavenger/scav_ammo.md3";
+				else if (cn == "misc_model_forge_health") mdl = "models/mapobjects/forge/forge_health.md3";
+				else if (cn == "misc_model_forge_ammo") mdl = "models/mapobjects/forge/forge_ammo.md3";
+				else if (cn == "misc_model_dreadnought_health") mdl = "models/mapobjects/dn/dn_health.md3";
+				else if (cn == "misc_model_dreadnought_ammo") mdl = "models/mapobjects/dn/dn_ammo.md3";
+			}
+			if (!mdl.empty() && mdl[0] != '*')
+			{
+				e.Set("classname", "script_model");
+				e.Set("model", mdl);
+				e.Erase("health");
+				e.Erase("splashdamage");
+				e.Erase("splashradius");
+				e.Erase("spawnflags");
+				EmitEntity(os, e);
+			}
 			continue;
 		}
 	}

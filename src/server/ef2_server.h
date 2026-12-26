@@ -80,7 +80,7 @@ struct EntitySnapshot
 	int solid = 0;
 	uint32_t constantLight = 0;
 	uint32_t affectingViewModes = 0;
-	int parent = 1023; // ENTITYNUM_NONE
+	int parent = kEntityNumNone;
 	int tagNum = -1;
 	bool attachUseAngles = false;
 	float attachOffset[3] = { 0.0f, 0.0f, 0.0f };
