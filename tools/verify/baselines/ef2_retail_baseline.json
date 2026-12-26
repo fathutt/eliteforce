@@ -1,0 +1,1261 @@
+{
+  "game": "ef2",
+  "sp_map_count": 70,
+  "sp_maps": [
+    "blackbox",
+    "credits",
+    "ef2_minigame2",
+    "ent-deck",
+    "ent-deck11",
+    "ent-deck16_engineering",
+    "ent-deck1_bridge",
+    "ent-deck7a",
+    "ent-deck7b",
+    "ent-deck7c",
+    "ent-deck8",
+    "ent-training1",
+    "ent-training2",
+    "ent-training3",
+    "ent-training4",
+    "ent-training_weap1",
+    "ent-training_weap2",
+    "ent-training_weap3",
+    "ent-training_weap4",
+    "m0-intro",
+    "m10l1-romulan_installation",
+    "m10l2a-romulan_installation",
+    "m10l2b-romulan_installation",
+    "m11l1a-drull_ruins3",
+    "m11l2a-drull_ruins3",
+    "m11l3a-drull_ruins3_boss",
+    "m11l3b-drull_ruins3_boss",
+    "m12-end",
+    "m1l1a-borg_sphere",
+    "m1l1b-borg_sphere",
+    "m1l1c-borg_sphere",
+    "m1l2a-borg_sphere",
+    "m1l2b-borg_sphere",
+    "m1l2c-borg_sphere",
+    "m1l3-borg_boss",
+    "m2l0-sfa",
+    "m2l1-sfa",
+    "m2l2-sfa",
+    "m3l1a-forever",
+    "m3l1b-forever",
+    "m3l2-forever",
+    "m4l1a-attrexian_station",
+    "m4l1b-attrexian_station",
+    "m4l2b-attrexian_station",
+    "m5l1a-drull_ruins1",
+    "m5l1b-drull_ruins1",
+    "m5l2a-drull_ruins1",
+    "m5l2b-drull_ruins1",
+    "m5l2c-drull_ruins1",
+    "m6-deck16_engineering",
+    "m6-deck1_bridge_redalert",
+    "m6-deck8_redalert",
+    "m6-exterior",
+    "m6l0-attack",
+    "m7l1a-attrexian_colony",
+    "m7l1b-attrexian_colony",
+    "m7l2a-attrexian_colony",
+    "m7l2b-attrexian_colony",
+    "m7l2c-attrexian_colony",
+    "m8l1a-drull_ruins2",
+    "m8l1b-drull_ruins2",
+    "m8l2a-drull_ruins2",
+    "m8l2b-drull_ruins2",
+    "m9l1a-klingon_base",
+    "m9l1b-klingon_base",
+    "m9l2-klingon_base",
+    "secret1",
+    "secret2",
+    "secret3",
+    "zoo1"
+  ],
+  "transitions": {
+    "credits": [
+      "disconnect",
+      "popmenu",
+      "pushmenu",
+      "showmenu",
+      "ui_showmouse"
+    ],
+    "dm_attrexian1": [
+      "r_light_emphasize"
+    ],
+    "dm_ctf_station": [
+      "r_light_emphasize",
+      "r_light_emphasizepercent"
+    ],
+    "dm_sewer": [
+      "r_light_emphasize"
+    ],
+    "ef2_minigame2": [
+      "cg_3rd_person",
+      "cl_alternatemousemove",
+      "com_disablewriteconfig",
+      "disconnect",
+      "give",
+      "r_light_emphasize",
+      "r_light_emphasizepercent",
+      "use"
+    ],
+    "global_scripts/global_acceleratedmovement": [
+      "disconnect"
+    ],
+    "global_scripts/global_common": [
+      "disconnect",
+      "ui_autosavegame"
+    ],
+    "global_scripts/global_debugutils": [
+      "disconnect"
+    ],
+    "global_scripts/global_playerloadout": [
+      "script"
+    ],
+    "global_scripts/global_spawnwave": [
+      "disconnect"
+    ],
+    "igm_common/ent_cin_igm168": [
+      "locationprint"
+    ],
+    "igm_common/ent_cin_igm247": [
+      "locationprint"
+    ],
+    "igm_common/igm_turbolift": [
+      "ent-deck11",
+      "ent-deck16_engineering",
+      "ent-deck1_bridge",
+      "ent-deck7a",
+      "ent-deck7b",
+      "ent-deck7c",
+      "ent-deck8"
+    ],
+    "m0-intro": [
+      "popmenu",
+      "showmenu"
+    ],
+    "m11/m11_creaturespawnq": [
+      "script"
+    ],
+    "m11l1a-drull_ruins3": [
+      "locationprint"
+    ],
+    "m11l3b-drull_ruins3_boss": [
+      "r_light_emphasize",
+      "removeclass"
+    ],
+    "m12-end": [
+      "credits"
+    ],
+    "m2l0-sfa": [
+      "r_light_emphasize",
+      "r_light_emphasizepercent"
+    ],
+    "m3l2-forever": [
+      "r_light_emphasize",
+      "r_light_emphasizepercent"
+    ],
+    "m4/m4l1a_intro": [
+      "locationprint"
+    ],
+    "m4l1a-attrexian_station": [
+      "cg_3rd_person",
+      "ui_addhud",
+      "ui_removehud"
+    ],
+    "m4l1b-attrexian_station": [
+      "ui_addhud",
+      "ui_removehud"
+    ],
+    "m6/m6-exterior_cinematics": [
+      "noclip",
+      "ui_hud"
+    ],
+    "m8l2b-drull_ruins2": [
+      "use"
+    ],
+    "secret1": [
+      "disconnect"
+    ],
+    "secret2": [
+      "disconnect"
+    ],
+    "secret3": [
+      "disconnect"
+    ],
+    "testmorph": [
+      "disconnect"
+    ],
+    "zoo1": [
+      "disconnect"
+    ]
+  },
+  "cin_count": 73,
+  "cins": [
+    "cins/end_kleeya.cin",
+    "cins/end_telsia.cin",
+    "cins/franklin_attack.cin",
+    "cins/girlattack.cin",
+    "cins/igm1-picard.cin",
+    "cins/igm1_intro.cin",
+    "cins/igm2_debrief.cin",
+    "cins/igm3-autopsy.cin",
+    "cins/igm3_brief.cin",
+    "cins/igm4_attrex.cin",
+    "cins/igm4_brief.cin",
+    "cins/igm4_leave.cin",
+    "cins/igm4_protect.cin",
+    "cins/igm6_brig.cin",
+    "cins/igm6_telsia.cin",
+    "cins/igm7_brief.cin",
+    "cins/igm7_ready.cin",
+    "cins/igm8_kleeya.cin",
+    "cins/igm8_telsia.cin",
+    "cins/m10-l2b-rom.cin",
+    "cins/m10l2-gonz.cin",
+    "cins/m11l1_romgen.cin",
+    "cins/m11l1a_chell.cin",
+    "cins/m11l1a_korbandeath.cin",
+    "cins/m12-end-2nd.cin",
+    "cins/m12-end.cin",
+    "cins/m1l1b_chang.cin",
+    "cins/m1l1b_find.cin",
+    "cins/m2l1-sf_acadamy.cin",
+    "cins/m2l1-sf_acadamy2.cin",
+    "cins/m2l1-telsia-t1.cin",
+    "cins/m2l1-telsia-t2.cin",
+    "cins/m2l1-telsia-t3.cin",
+    "cins/m2l1-telsia.cin",
+    "cins/m2l3-chell.cin",
+    "cins/m2l3-picard.cin",
+    "cins/m3l2-chell.cin",
+    "cins/m3l2-trans.cin",
+    "cins/m4l1-alive.cin",
+    "cins/m4l1-dead.cin",
+    "cins/m4l1_attrexinfo.cin",
+    "cins/m4l2-gonz.cin",
+    "cins/m5l1a_campsite.cin",
+    "cins/m5l1a_intro.cin",
+    "cins/m5l2-bioscan.cin",
+    "cins/m5l2c_sci.cin",
+    "cins/m5l2c_son.cin",
+    "cins/m6l0-bridge-a.cin",
+    "cins/m6l0-bridge-b.cin",
+    "cins/m6l0-engineering.cin",
+    "cins/m6l0-transporter.cin",
+    "cins/m6l1_idcap.cin",
+    "cins/m6l1_krindo.cin",
+    "cins/m6l1_picgun.cin",
+    "cins/m7-end.cin",
+    "cins/m7l1a_injuredattrex.cin",
+    "cins/m7l1a_quadintro.cin",
+    "cins/m7l1b_rescue.cin",
+    "cins/m7l1b_sewerenter.cin",
+    "cins/m7l2b_dyingattrex.cin",
+    "cins/m7m8_crash.cin",
+    "cins/m8-shuttlecrash.cin",
+    "cins/m8l1b_knockout.cin",
+    "cins/m8l2-father.cin",
+    "cins/m8l2-fatherintro.cin",
+    "cins/m8l2-pred.cin",
+    "cins/m9l1_intro.cin",
+    "cins/m9l1_omaga.cin",
+    "cins/m9l1_omagb.cin",
+    "cins/m9l1_omagc.cin",
+    "cins/m9l1a_k7intro.cin",
+    "cins/m9l2_klingboss.cin",
+    "cins/m9l2_munro.cin"
+  ],
+  "ui_screen_count": 80,
+  "ui_screens": {
+    "ui/a_enemydetect.urc": [],
+    "ui/a_nightvision.urc": [],
+    "ui/a_phaseshift.urc": [],
+    "ui/a_structuralintegrity.urc": [],
+    "ui/a_torpedostrike.urc": [],
+    "ui/a_tracegas.urc": [],
+    "ui/a_tripwire.urc": [],
+    "ui/animate.urc": [
+      "fov",
+      "toggle r_showlod",
+      "viewanimate",
+      "viewdelete",
+      "viewmorph",
+      "viewnext",
+      "viewnextanim",
+      "viewnextmorph",
+      "viewprev",
+      "viewprevanim",
+      "viewprevmorph",
+      "viewscaledown",
+      "viewscaleup",
+      "viewsetanim",
+      "viewspawnlist",
+      "viewthingnext",
+      "viewthingprev",
+      "viewunmorph"
+    ],
+    "ui/bosshud.urc": [],
+    "ui/codehud_m10_equipment.urc": [],
+    "ui/codehud_m10_sectort.urc": [],
+    "ui/dev_bonemap.urc": [
+      "viewscale",
+      "viewscale 1.0",
+      "viewspawnlist",
+      "viewxtranslate",
+      "viewxtranslate 0.0",
+      "viewyaw",
+      "viewyaw 0",
+      "viewytranslate",
+      "viewytranslate 0.0",
+      "viewztranslate",
+      "viewztranslate 0.0"
+    ],
+    "ui/dev_cinemaquickmenu.urc": [
+      "cg_3rd_person 0",
+      "cg_3rd_person 1",
+      "noclip",
+      "script cinematic",
+      "script clearletterbox 0",
+      "script cueplayer 0",
+      "script fakeplayer",
+      "script letterbox 1",
+      "script noncinematic",
+      "script removefakeplayer"
+    ],
+    "ui/dev_cinematicmenu.urc": [
+      "cam add",
+      "cam delete",
+      "cam hidepath",
+      "cam load",
+      "cam loop",
+      "cam new",
+      "cam next",
+      "cam next;cam moveplayer",
+      "cam nextpath",
+      "cam play",
+      "cam prev",
+      "cam prev;cam moveplayer",
+      "cam prevpath",
+      "cam renamepath",
+      "cam replace",
+      "cam save",
+      "cam setfov 105",
+      "cam setfov 120",
+      "cam setfov 20",
+      "cam setfov 30",
+      "cam setfov 45",
+      "cam setfov 60",
+      "cam setfov 75",
+      "cam setfov 90",
+      "cam setspeed .5",
+      "cam setspeed 1",
+      "cam setspeed 2",
+      "cam setspeed 3",
+      "cam setspeed 4",
+      "cam setspeed 5",
+      "cam setspeed 6",
+      "cam setspeed 7",
+      "cam setspeed 8",
+      "cam showpath",
+      "cam stop",
+      "cam updateinput",
+      "cam watch node",
+      "cam watch path",
+      "ui_hidemouse\\n"
+    ],
+    "ui/dev_objplacer.urc": [
+      "viewcopy",
+      "viewdelete",
+      "viewlistjump",
+      "viewlistnext",
+      "viewlistprev",
+      "viewscale",
+      "viewscale 1.0",
+      "viewsetdialog",
+      "viewsetsave",
+      "viewsetstatic",
+      "viewspawnquicklist",
+      "viewthingnext",
+      "viewthingprev",
+      "viewthingpull"
+    ],
+    "ui/dev_objplacer2.urc": [
+      "showmenu objplacerdialog",
+      "viewcopy",
+      "viewdelete",
+      "viewlistjump",
+      "viewlistnext",
+      "viewlistprev",
+      "viewsetdialog",
+      "viewsetsave",
+      "viewsetstatic",
+      "viewspawnquicklist",
+      "viewthingnext",
+      "viewthingprev",
+      "viewthingpull"
+    ],
+    "ui/dev_objplacerdialog.urc": [
+      "popmenu 0"
+    ],
+    "ui/dev_showinfo.urc": [],
+    "ui/emitter.urc": [
+      "dumpemitter"
+    ],
+    "ui/emptyhud.urc": [],
+    "ui/ent-turrethud.urc": [],
+    "ui/headhud.urc": [],
+    "ui/headtexthud.urc": [],
+    "ui/healthhud.urc": [],
+    "ui/inventoryhud.urc": [],
+    "ui/itemtext.urc": [],
+    "ui/leveldesign.urc": [
+      "give all",
+      "god",
+      "maplist",
+      "noclip",
+      "notarget",
+      "popmenu 1",
+      "restart",
+      "vid_restart"
+    ],
+    "ui/m3l2-chell-timer.urc": [],
+    "ui/m4l1a-attrexian_station.urc": [],
+    "ui/m4l1b-attrexian_station.urc": [],
+    "ui/m6-deck16_engineering.urc": [],
+    "ui/m6-deck8_redalert_jurot.urc": [],
+    "ui/m6-exterior_boundarywarning.urc": [],
+    "ui/m6-exterior_capshiphealth.urc": [],
+    "ui/m6-exterior_sabotage.urc": [],
+    "ui/mp_console.urc": [],
+    "ui/mp_control.urc": [],
+    "ui/mp_ctfhud.urc": [],
+    "ui/mp_destruction.urc": [],
+    "ui/mp_diffusion.urc": [],
+    "ui/mp_diffusion_bomber.urc": [],
+    "ui/mp_diffusion_diffuser.urc": [],
+    "ui/mp_dmhud.urc": [],
+    "ui/mp_elimination.urc": [],
+    "ui/mp_eliminationteam.urc": [],
+    "ui/mp_flagstatus.urc": [],
+    "ui/mp_oneflagstatus.urc": [],
+    "ui/mp_specialties.urc": [],
+    "ui/mp_teamblue.urc": [],
+    "ui/mp_teambluespec.urc": [],
+    "ui/mp_teamhud.urc": [],
+    "ui/mp_teamred.urc": [],
+    "ui/mp_teamredspec.urc": [],
+    "ui/mp_teamspec.urc": [],
+    "ui/pausehud.urc": [],
+    "ui/powerup.urc": [],
+    "ui/radarhud.urc": [],
+    "ui/romtimerhud.urc": [],
+    "ui/sp_console.urc": [],
+    "ui/sublevelloading.urc": [],
+    "ui/targeted.urc": [],
+    "ui/targetnamehud.urc": [],
+    "ui/texthud.urc": [],
+    "ui/timerhud.urc": [],
+    "ui/tri_keypad.urc": [
+      "ui_addhud TricorderKeypadHelp;globalwidgetcommand tri_kp_help hide"
+    ],
+    "ui/tri_keypad_help.urc": [],
+    "ui/tri_keypad_romulan.urc": [],
+    "ui/tri_mod.urc": [
+      "ui_addhud TricorderModulationHelp;globalwidgetcommand tri_mod_help hide"
+    ],
+    "ui/tri_mod_help.urc": [],
+    "ui/tri_route.urc": [
+      "ui_addhud TricorderRoutingHelp;globalwidgetcommand tri_route_help hide"
+    ],
+    "ui/tri_route_help.urc": [],
+    "ui/viewlist3.urc": [
+      "toggle r_showlod",
+      "toggle r_showtris",
+      "viewlistjump",
+      "viewlistliftmodel",
+      "viewlistliftmodel 0",
+      "viewlistnext",
+      "viewlistprev",
+      "viewpitch",
+      "viewpitch 0",
+      "viewroll",
+      "viewroll 0",
+      "viewscale",
+      "viewscale 1.0",
+      "viewsetdialog",
+      "viewspawnquicklist",
+      "viewyaw",
+      "viewyaw 0"
+    ],
+    "ui/weaphuddisruptor.urc": [],
+    "ui/weaphudenterprise.urc": [],
+    "ui/weaphudfed.urc": [],
+    "ui/weaphudidryll.urc": [],
+    "ui/weaphudphaser.urc": [],
+    "ui/weaphudplasma.urc": [],
+    "ui/zoomhud.urc": [],
+    "ui/zound.urc": [
+      "snd addmusictrigger",
+      "snd addrandomspeaker",
+      "snd addreverbtrigger",
+      "snd addspeaker",
+      "snd delete",
+      "snd hide",
+      "snd next;snd moveplayer",
+      "snd prev;snd moveplayer",
+      "snd previewreverb",
+      "snd replace",
+      "snd reset",
+      "snd resetreverb",
+      "snd save",
+      "snd show",
+      "snd switchfacet",
+      "snd updateinput",
+      "soundpicker;snd updateinput",
+      "ui_hidemouse"
+    ]
+  },
+  "weapon_tik_count": 238,
+  "weapon_tiks": [
+    "models/actorweapons/actorprojectiledata.tik",
+    "models/actorweapons/actorweapondata.tik",
+    "models/actorweapons/andorian-grenadelauncher.tik",
+    "models/actorweapons/andorian-photon.tik",
+    "models/actorweapons/attrex-pistol.tik",
+    "models/actorweapons/attrex-rifle.tik",
+    "models/actorweapons/attrex-security-pistol.tik",
+    "models/actorweapons/fed-compressionrifle-enhanced.tik",
+    "models/actorweapons/fed-compressionrifle.tik",
+    "models/actorweapons/fed-datapad.tik",
+    "models/actorweapons/fed-fieldassaultrifle.tik",
+    "models/actorweapons/fed-grenadelauncher.tik",
+    "models/actorweapons/fed-hypospray.tik",
+    "models/actorweapons/fed-imod.tik",
+    "models/actorweapons/fed-phaser-stx.tik",
+    "models/actorweapons/fed-phaser.tik",
+    "models/actorweapons/fed-photon.tik",
+    "models/actorweapons/fed-tricorder-stx.tik",
+    "models/actorweapons/fed-tricorder.tik",
+    "models/actorweapons/idryll-gauntlet-elite-shield.tik",
+    "models/actorweapons/idryll-gauntlet-rebel-machinegun.tik",
+    "models/actorweapons/idryll-gauntlet-rebel-mortar.tik",
+    "models/actorweapons/idryll-gauntlet-rebel-shield.tik",
+    "models/actorweapons/idryll-gauntlet-saboteur.tik",
+    "models/actorweapons/idryll-m6-elite-rifle-shield.tik",
+    "models/actorweapons/idryll-m6-rebel-pistol-shield.tik",
+    "models/actorweapons/idryll-m6-rebel-rifle-noshield.tik",
+    "models/actorweapons/idryll-m6-rebel-rifle-shield.tik",
+    "models/actorweapons/klingon-batleth.tik",
+    "models/actorweapons/klingon-disruptor-rifle.tik",
+    "models/actorweapons/klingon-knife.tik",
+    "models/actorweapons/klingon-tetryon.tik",
+    "models/actorweapons/klingonboss-tetryon.tik",
+    "models/actorweapons/merc-pistol.tik",
+    "models/actorweapons/merc-shotgun.tik",
+    "models/actorweapons/nausicaan-knife.tik",
+    "models/actorweapons/rigboss-tetryon.tik",
+    "models/actorweapons/romulan-disruptor-lance.tik",
+    "models/actorweapons/romulan-disruptor-m2.tik",
+    "models/actorweapons/romulan-disruptor-rifle.tik",
+    "models/actorweapons/romulan-disruptor-stx.tik",
+    "models/actorweapons/romulan-disruptor.tik",
+    "models/actorweapons/romulan-grenadelauncher.tik",
+    "models/actorweapons/romulan-handgrenade.tik",
+    "models/actorweapons/romulan-informant-rifle.tik",
+    "models/actorweapons/romulan-photon.tik",
+    "models/actorweapons/romulan-sniper-rifle.tik",
+    "models/enviro/viewmodel-ent-turret.tik",
+    "models/weapons/data-attrex-rifle1.tik",
+    "models/weapons/data-attrex-rifle2.tik",
+    "models/weapons/data-attrex-rifle3.tik",
+    "models/weapons/data-attrex-rifle4.tik",
+    "models/weapons/explosion-airstrike-photon.tik",
+    "models/weapons/explosion-andoriangrenade-onground.tik",
+    "models/weapons/explosion-andoriangrenade.tik",
+    "models/weapons/explosion-attrexian-pistol.tik",
+    "models/weapons/explosion-attrexriflegoo.tik",
+    "models/weapons/explosion-burst.tik",
+    "models/weapons/explosion-cmdr-grenade.tik",
+    "models/weapons/explosion-comprifle.tik",
+    "models/weapons/explosion-controlled-photon.tik",
+    "models/weapons/explosion-cratemonster.tik",
+    "models/weapons/explosion-disruptor.tik",
+    "models/weapons/explosion-drull-shockwave.tik",
+    "models/weapons/explosion-drullstaff.tik",
+    "models/weapons/explosion-grenade-onground.tik",
+    "models/weapons/explosion-grenade.tik",
+    "models/weapons/explosion-holdable.tik",
+    "models/weapons/explosion-idryll-gauntlet.tik",
+    "models/weapons/explosion-merc-pistol.tik",
+    "models/weapons/explosion-mirvgrenade.tik",
+    "models/weapons/explosion-mysticblast.tik",
+    "models/weapons/explosion-photon-andorian.tik",
+    "models/weapons/explosion-photon-assaultrifle.tik",
+    "models/weapons/explosion-photon-defgun.tik",
+    "models/weapons/explosion-photon-rigarm.tik",
+    "models/weapons/explosion-photon.tik",
+    "models/weapons/explosion-queenbug-goo.tik",
+    "models/weapons/explosion-rom-grenade.tik",
+    "models/weapons/explosion-rom-handgrenade.tik",
+    "models/weapons/explosion-rom-photon-boss.tik",
+    "models/weapons/explosion-rom-photon.tik",
+    "models/weapons/explosion-rom-searchlight.tik",
+    "models/weapons/explosion-romdis-scaled1.tik",
+    "models/weapons/explosion-romdis-scaled2.tik",
+    "models/weapons/explosion-romdis-scaled3.tik",
+    "models/weapons/explosion-romdis-scaled4.tik",
+    "models/weapons/explosion-secondary-romradgun.tik",
+    "models/weapons/explosion-splitgrenade.tik",
+    "models/weapons/explosion-tetryon.tik",
+    "models/weapons/projectile-bigassblast-borgboss.tik",
+    "models/weapons/projectile-knife.tik",
+    "models/weapons/projectile_airstrike.tik",
+    "models/weapons/projectile_airstrike_photonball.tik",
+    "models/weapons/projectile_attrexgrenade.tik",
+    "models/weapons/projectile_attrexriflegoo.tik",
+    "models/weapons/projectile_attrexriflegoo2.tik",
+    "models/weapons/projectile_beam_romradgun.tik",
+    "models/weapons/projectile_burstrifle.tik",
+    "models/weapons/projectile_commanderdisruptorbeam.tik",
+    "models/weapons/projectile_comprifle.tik",
+    "models/weapons/projectile_disruptor.tik",
+    "models/weapons/projectile_disruptor_scaled.tik",
+    "models/weapons/projectile_disruptor_scaled1.tik",
+    "models/weapons/projectile_disruptor_scaled2.tik",
+    "models/weapons/projectile_disruptor_scaled3.tik",
+    "models/weapons/projectile_disruptor_scaled4.tik",
+    "models/weapons/projectile_disruptorbeam.tik",
+    "models/weapons/projectile_drull_shockwave.tik",
+    "models/weapons/projectile_grenade.tik",
+    "models/weapons/projectile_grenadetriggered.tik",
+    "models/weapons/projectile_infobeam.tik",
+    "models/weapons/projectile_klidisruptorbeam.tik",
+    "models/weapons/projectile_mirvgrenade.tik",
+    "models/weapons/projectile_mysticblast.tik",
+    "models/weapons/projectile_photon.tik",
+    "models/weapons/projectile_photon_defgun.tik",
+    "models/weapons/projectile_photon_enterprise.tik",
+    "models/weapons/projectile_photonball.tik",
+    "models/weapons/projectile_photonball2.tik",
+    "models/weapons/projectile_photonball_assaultrifle.tik",
+    "models/weapons/projectile_secondary_romradgun.tik",
+    "models/weapons/projectile_sniperbeam.tik",
+    "models/weapons/projectile_splitgrenade.tik",
+    "models/weapons/projectile_tetryon.tik",
+    "models/weapons/projectiledata.tik",
+    "models/weapons/shared-attrex-pistol1.tik",
+    "models/weapons/shared-attrex-pistol2.tik",
+    "models/weapons/shared-attrex-rifle.tik",
+    "models/weapons/shared-batleth.tik",
+    "models/weapons/shared-burstrifle.tik",
+    "models/weapons/shared-compressionrifle.tik",
+    "models/weapons/shared-drull-shield.tik",
+    "models/weapons/shared-drull-staff.tik",
+    "models/weapons/shared-enterprise.tik",
+    "models/weapons/shared-fieldassultrifle.tik",
+    "models/weapons/shared-grenadelauncher.tik",
+    "models/weapons/shared-imod.tik",
+    "models/weapons/shared-phaser-stx.tik",
+    "models/weapons/shared-phaser.tik",
+    "models/weapons/shared-photon.tik",
+    "models/weapons/shared-rom-datapad.tik",
+    "models/weapons/shared-rom-disruptor-rifle.tik",
+    "models/weapons/shared-rom-disruptor-sniper.tik",
+    "models/weapons/shared-rom-disruptor.tik",
+    "models/weapons/shared-rom-radgun.tik",
+    "models/weapons/shared-sniperrifle.tik",
+    "models/weapons/shared-tetryon.tik",
+    "models/weapons/shared-tricorder-stx.tik",
+    "models/weapons/shared-tricorder.tik",
+    "models/weapons/staticmodel-attrex-pistol1.tik",
+    "models/weapons/staticmodel-attrex-pistol2.tik",
+    "models/weapons/staticmodel-attrex-rifle.tik",
+    "models/weapons/staticmodel-batleth.tik",
+    "models/weapons/staticmodel-compressionrifle.tik",
+    "models/weapons/staticmodel-drull-gauntlet-noshield.tik",
+    "models/weapons/staticmodel-drull-gauntlet.tik",
+    "models/weapons/staticmodel-drull-mortar.tik",
+    "models/weapons/staticmodel-drull-shield.tik",
+    "models/weapons/staticmodel-drull-staff.tik",
+    "models/weapons/staticmodel-enterprise.tik",
+    "models/weapons/staticmodel-fieldassaultrifle.tik",
+    "models/weapons/staticmodel-grenadelauncher.tik",
+    "models/weapons/staticmodel-imod.tik",
+    "models/weapons/staticmodel-knife.tik",
+    "models/weapons/staticmodel-phaser-stx.tik",
+    "models/weapons/staticmodel-phaser.tik",
+    "models/weapons/staticmodel-photon.tik",
+    "models/weapons/staticmodel-rom-datapad.tik",
+    "models/weapons/staticmodel-rom-disruptor-pistol.tik",
+    "models/weapons/staticmodel-rom-disruptor-rifle.tik",
+    "models/weapons/staticmodel-rom-disruptor-sniper.tik",
+    "models/weapons/staticmodel-rom-disruptor.tik",
+    "models/weapons/staticmodel-rom-radgun.tik",
+    "models/weapons/staticmodel-sniperrifle.tik",
+    "models/weapons/staticmodel-tetryon.tik",
+    "models/weapons/staticmodel-tricorder-stx.tik",
+    "models/weapons/staticmodel-tricorder.tik",
+    "models/weapons/viewmodel-attrex-rifle.tik",
+    "models/weapons/viewmodel-batleth.tik",
+    "models/weapons/viewmodel-burstrifle.tik",
+    "models/weapons/viewmodel-compressionrifle.tik",
+    "models/weapons/viewmodel-drull-staff.tik",
+    "models/weapons/viewmodel-enterprise.tik",
+    "models/weapons/viewmodel-fieldassaultrifle.tik",
+    "models/weapons/viewmodel-grenadelauncher.tik",
+    "models/weapons/viewmodel-imod.tik",
+    "models/weapons/viewmodel-phaser-stx.tik",
+    "models/weapons/viewmodel-phaser.tik",
+    "models/weapons/viewmodel-photon.tik",
+    "models/weapons/viewmodel-rom-datapad.tik",
+    "models/weapons/viewmodel-rom-disruptor-romhands.tik",
+    "models/weapons/viewmodel-rom-disruptor.tik",
+    "models/weapons/viewmodel-rom-radgun-romhands.tik",
+    "models/weapons/viewmodel-rom-radgun.tik",
+    "models/weapons/viewmodel-sniperrifle.tik",
+    "models/weapons/viewmodel-tetryon.tik",
+    "models/weapons/viewmodel-tricorder-stx.tik",
+    "models/weapons/viewmodel-tricorder.tik",
+    "models/weapons/weapondata.tik",
+    "models/weapons/weaponfx/assaultfx.tik",
+    "models/weapons/weaponfx/attrexianfx.tik",
+    "models/weapons/weaponfx/borgfx.tik",
+    "models/weapons/weaponfx/burstriflefx.tik",
+    "models/weapons/weaponfx/compressionfx.tik",
+    "models/weapons/weaponfx/drullfx.tik",
+    "models/weapons/weaponfx/phaserfx.tik",
+    "models/weapons/weaponfx/photonfx.tik",
+    "models/weapons/weaponfx/romradfx.tik",
+    "models/weapons/weaponfx/tetryonfx.tik",
+    "models/weapons/worldmodel-attrex-rifle.tik",
+    "models/weapons/worldmodel-batleth.tik",
+    "models/weapons/worldmodel-burstrifle.tik",
+    "models/weapons/worldmodel-compressionrifle.tik",
+    "models/weapons/worldmodel-dm-tricorder.tik",
+    "models/weapons/worldmodel-drull-shield.tik",
+    "models/weapons/worldmodel-drull-staff.tik",
+    "models/weapons/worldmodel-enterprise.tik",
+    "models/weapons/worldmodel-fieldassaultrifle.tik",
+    "models/weapons/worldmodel-grenadelauncher.tik",
+    "models/weapons/worldmodel-hypospray.tik",
+    "models/weapons/worldmodel-imod.tik",
+    "models/weapons/worldmodel-knife.tik",
+    "models/weapons/worldmodel-phaser-stx.tik",
+    "models/weapons/worldmodel-phaser.tik",
+    "models/weapons/worldmodel-photon.tik",
+    "models/weapons/worldmodel-rom-datapad.tik",
+    "models/weapons/worldmodel-rom-disruptor-lance.tik",
+    "models/weapons/worldmodel-rom-disruptor-rifle.tik",
+    "models/weapons/worldmodel-rom-disruptor-romhands.tik",
+    "models/weapons/worldmodel-rom-disruptor-sniper.tik",
+    "models/weapons/worldmodel-rom-disruptor.tik",
+    "models/weapons/worldmodel-rom-radgun-romhands.tik",
+    "models/weapons/worldmodel-rom-radgun.tik",
+    "models/weapons/worldmodel-sniperrifle.tik",
+    "models/weapons/worldmodel-tetryon.tik",
+    "models/weapons/worldmodel-tricorder-stx.tik",
+    "models/weapons/worldmodel-tricorder.tik"
+  ],
+  "top_tiki_client_verbs": [
+    [
+      "life",
+      3237
+    ],
+    [
+      "scale",
+      3041
+    ],
+    [
+      "model",
+      2995
+    ],
+    [
+      "scalerate",
+      2408
+    ],
+    [
+      "sound",
+      2173
+    ],
+    [
+      "dofade",
+      2087
+    ],
+    [
+      "angles",
+      1892
+    ],
+    [
+      "count",
+      1838
+    ],
+    [
+      "offset",
+      1605
+    ],
+    [
+      "randvel",
+      1525
+    ],
+    [
+      "avelocity",
+      1523
+    ],
+    [
+      "accel",
+      1501
+    ],
+    [
+      "color",
+      1127
+    ],
+    [
+      "originspawn",
+      1072
+    ],
+    [
+      "alpha",
+      919
+    ],
+    [
+      "tagspawn",
+      860
+    ],
+    [
+      "spawnrate",
+      856
+    ],
+    [
+      "emitteroff",
+      676
+    ],
+    [
+      "fade",
+      592
+    ],
+    [
+      "offsetalongaxis",
+      583
+    ],
+    [
+      "hardlink",
+      523
+    ],
+    [
+      "originemitter",
+      515
+    ],
+    [
+      "randvelaxis",
+      511
+    ],
+    [
+      "emitteron",
+      476
+    ],
+    [
+      "tagemitter",
+      419
+    ],
+    [
+      "loopsound",
+      395
+    ],
+    [
+      "bouncefactor",
+      385
+    ],
+    [
+      "footstepsound",
+      363
+    ],
+    [
+      "collision",
+      354
+    ],
+    [
+      "align",
+      354
+    ],
+    [
+      "startoff",
+      321
+    ],
+    [
+      "beamshader",
+      288
+    ],
+    [
+      "beamlength",
+      205
+    ],
+    [
+      "tagtraceimpactspawn",
+      203
+    ],
+    [
+      "numsegments",
+      188
+    ],
+    [
+      "bouncedecal",
+      187
+    ],
+    [
+      "decalshader",
+      187
+    ],
+    [
+      "decalradius",
+      187
+    ],
+    [
+      "velocity",
+      161
+    ],
+    [
+      "colorrange",
+      160
+    ],
+    [
+      "hitentities",
+      157
+    ],
+    [
+      "scaledelay",
+      152
+    ],
+    [
+      "alwayscreate",
+      151
+    ],
+    [
+      "orientation",
+      130
+    ],
+    [
+      "uselasttraceend",
+      122
+    ],
+    [
+      "spread",
+      121
+    ],
+    [
+      "tagbeamspawn",
+      117
+    ],
+    [
+      "tagbeamemitter",
+      114
+    ],
+    [
+      "swipeoff",
+      111
+    ],
+    [
+      "minoffset",
+      110
+    ],
+    [
+      "maxoffset",
+      110
+    ],
+    [
+      "tracelength",
+      108
+    ],
+    [
+      "scaleupdown",
+      106
+    ],
+    [
+      "canendearly",
+      102
+    ],
+    [
+      "swipeon",
+      77
+    ],
+    [
+      "dlight",
+      65
+    ],
+    [
+      "detail",
+      64
+    ],
+    [
+      "tagdlight",
+      53
+    ],
+    [
+      "fullbeamwave",
+      53
+    ],
+    [
+      "originbeamspawn",
+      51
+    ]
+  ],
+  "top_tiki_anim_verbs": [
+    [
+      "surface",
+      265
+    ],
+    [
+      "finishedfiring",
+      206
+    ],
+    [
+      "movementmode",
+      184
+    ],
+    [
+      "proj",
+      135
+    ],
+    [
+      "shoot",
+      94
+    ],
+    [
+      "earthquake",
+      64
+    ],
+    [
+      "melee",
+      63
+    ],
+    [
+      "changeidle",
+      26
+    ],
+    [
+      "clearcustomshader",
+      23
+    ],
+    [
+      "stopanimating",
+      23
+    ],
+    [
+      "ready",
+      23
+    ],
+    [
+      "setcustomshader",
+      19
+    ],
+    [
+      "anim",
+      17
+    ],
+    [
+      "nodamage",
+      16
+    ],
+    [
+      "explosionattack",
+      16
+    ],
+    [
+      "takedamage",
+      16
+    ],
+    [
+      "hide",
+      13
+    ],
+    [
+      "remove",
+      12
+    ],
+    [
+      "spawnnamedgib",
+      8
+    ],
+    [
+      "gotostage",
+      6
+    ],
+    [
+      "scanstart",
+      6
+    ],
+    [
+      "scanend",
+      6
+    ],
+    [
+      "flags",
+      5
+    ],
+    [
+      "displayeffect",
+      5
+    ],
+    [
+      "fadein",
+      4
+    ],
+    [
+      "spawnactor",
+      4
+    ],
+    [
+      "doradiusdamage",
+      4
+    ],
+    [
+      "explode",
+      4
+    ],
+    [
+      "noshadow",
+      3
+    ],
+    [
+      "forcealpha",
+      3
+    ],
+    [
+      "alpha",
+      3
+    ],
+    [
+      "multiplayer",
+      3
+    ],
+    [
+      "explosionmodel",
+      3
+    ],
+    [
+      "changemode",
+      3
+    ],
+    [
+      "fade",
+      2
+    ],
+    [
+      "traceattack",
+      2
+    ],
+    [
+      "spawneffect",
+      2
+    ],
+    [
+      "setactorflag",
+      2
+    ],
+    [
+      "attachanim",
+      2
+    ],
+    [
+      "projectileattack",
+      2
+    ],
+    [
+      "startfiring",
+      2
+    ],
+    [
+      "controlprojhidden",
+      2
+    ],
+    [
+      "pauseregen",
+      2
+    ],
+    [
+      "autoreload",
+      2
+    ],
+    [
+      "attachmodel",
+      1
+    ],
+    [
+      "removeattachedmodel",
+      1
+    ],
+    [
+      "blockstart",
+      1
+    ],
+    [
+      "blockend",
+      1
+    ],
+    [
+      "rangedattackstart",
+      1
+    ],
+    [
+      "fire",
+      1
+    ],
+    [
+      "useactorweapon",
+      1
+    ],
+    [
+      "rendereffects",
+      1
+    ],
+    [
+      "fadeout",
+      1
+    ],
+    [
+      "hitdamage",
+      1
+    ],
+    [
+      "setzoomstage",
+      1
+    ],
+    [
+      "endzoom",
+      1
+    ]
+  ],
+  "display_effects": [
+    [
+      "TransportIn",
+      49
+    ],
+    [
+      "TransportOut",
+      35
+    ],
+    [
+      "noelectric",
+      7
+    ],
+    [
+      "FadeIn",
+      4
+    ],
+    [
+      "FadeOut",
+      3
+    ],
+    [
+      "TransportOut-",
+      1
+    ],
+    [
+      "electric",
+      1
+    ]
+  ],
+  "top_entity_classes": []
+}

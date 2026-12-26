@@ -10,6 +10,7 @@ later version".
 */
 
 #include "src/server/ef2_server.h"
+#include "src/server/ef2_diag.h"
 #include "src/asset/dfls.h"
 
 #include <algorithm>
@@ -405,6 +406,7 @@ void Gi_WPrintf(const char* fmt, ...)
 	va_start(ap, fmt);
 	std::vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
+	ef2_diag::RecordScriptWarning(buf);
 	gHost->Log(2, std::string("WARN: ") + buf);
 }
 
@@ -416,6 +418,7 @@ void Gi_WDPrintf(const char* fmt, ...)
 	va_start(ap, fmt);
 	std::vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
+	ef2_diag::RecordScriptWarning(buf);
 	gHost->Log(2, std::string("WDBG: ") + buf);
 }
 
@@ -1301,12 +1304,18 @@ const char* Gi_Anim_NameForNum(int mi, int animnum)
 int Gi_Anim_NumForName(int mi, const char* name)
 {
 	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
-	return (m && name) ? m->AnimNumForName(name) : -1;
+	const int r = (m && name) ? m->AnimNumForName(name) : -1;
+	if (r < 0 && m && name && *name && ef2_diag::Enabled())
+		ef2_diag::RecordAnimMiss(m->name, name);
+	return r;
 }
 int Gi_Anim_Random(int mi, const char* name)
 {
 	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
-	return (m && name) ? m->AnimRandom(name) : -1;
+	const int r = (m && name) ? m->AnimRandom(name) : -1;
+	if (r < 0 && m && name && *name && ef2_diag::Enabled())
+		ef2_diag::RecordAnimMiss(m->name, name);
+	return r;
 }
 int Gi_Anim_NumFrames(int mi, int animnum)
 {
@@ -1424,7 +1433,10 @@ dtikimorphtarget_t* Gi_GetExpression(int mi, const char* expression_name, int* n
 int Gi_Tag_NumForName(int mi, const char* name)
 {
 	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
-	return (m && name) ? m->TagNumForName(name) : -1;
+	const int r = (m && name) ? m->TagNumForName(name) : -1;
+	if (r < 0 && m && name && *name && ef2_diag::Enabled())
+		ef2_diag::RecordTagMiss(m->name, name);
+	return r;
 }
 const char* Gi_Tag_NameForNum(int mi, int num)
 {
@@ -1822,7 +1834,10 @@ float ResolveAndMeasureSoundLength(const HostState& host, const char* path)
 		}
 	}
 	if (dur <= 0.0f)
+	{
+		ef2_diag::RecordMissingSound(key);
 		dur = 1.0f; // safe fallback for missing retail sound files
+	}
 	host.soundLenCache[key] = dur;
 	return dur;
 }
@@ -2514,6 +2529,7 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 		}
 		spawnEnts.swap(patched);
 	}
+	ef2_diag::Reset(mapName);
 	impl_->ge->SpawnEntities(mapName.c_str(), spawnEnts.c_str(), impl_->levelTimeMs);
 	if (impl_->ge->error_message)
 	{
@@ -2588,6 +2604,18 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 
 	impl_->ge->RunFrame(impl_->levelTimeMs, frameTimeMs);
 	++impl_->frameCount;
+	if (ef2_diag::Enabled())
+	{
+		ef2_diag::Get().serverTicks++;
+		if (const gentity_t* pe = impl_->EntByNum(0); pe && pe->inuse && pe->client)
+			ef2_diag::RecordPlayerZ(pe->client->origin[2]);
+		for (int i = 1; i < impl_->numGEnts; ++i)
+		{
+			const gentity_t* e = impl_->EntByNum(i);
+			if (e && e->inuse && e->s.solid == SOLID_BMODEL && (e->s.eType == ET_MODELANIM || e->s.eType == ET_GENERAL))
+				ef2_diag::RecordDoorState(i, e->s.origin, e->s.angles);
+		}
+	}
 
 	if (impl_->ge->error_message)
 	{

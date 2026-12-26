@@ -21,6 +21,7 @@ later version".
 #include "core/level_state.h"
 #include "render/common/tr_public.h"
 #include "src/server/ef2_server.h"
+#include "src/server/ef2_diag.h"
 
 #include <algorithm>
 #include <cmath>
@@ -49,6 +50,7 @@ cvar_t *sv_killserver = nullptr;
 cvar_t *sv_mapChecksum = nullptr;
 cvar_t *sv_spawntarget = nullptr;
 cvar_t *sv_cheats = nullptr;
+cvar_t *ef_diag = nullptr;
 
 ef2_sv::Ef2Server gEf2Server;
 bool gSvInitialized = false;
@@ -295,6 +297,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	if ( !spawnSpot.empty() )
 		gEf2Server.SetCvar( "spawntarget", spawnSpot );
 
+	ef2_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
 	if ( !gEf2Server.LoadMap( mapClean, err ) )
 	{
 		Com_Printf( S_COLOR_RED "Ef2Server::LoadMap(%s) failed: %s\n", mapClean.c_str(), err.c_str() );
@@ -396,6 +399,16 @@ void SV_Save_f()
 		Com_Printf( S_COLOR_RED "Save failed: %s\n", err.c_str() );
 }
 
+void SV_EfDiagDump_f()
+{
+	ef2_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
+	const std::string json = ef2_diag::FormatJson();
+	std::fwrite( "EF_DIAG_JSON: ", 1, 14, stdout );
+	std::fwrite( json.data(), 1, json.size(), stdout );
+	std::fputc( '\n', stdout );
+	std::fflush( stdout );
+}
+
 void SV_Load_f()
 {
 	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
@@ -445,6 +458,9 @@ void SV_Init( void )
 	sv_killserver = Cvar_Get( "sv_killserver", "0", 0 );
 	sv_mapChecksum = Cvar_Get( "sv_mapChecksum", "", CVAR_ROM );
 	sv_cheats = Cvar_Get( "sv_cheats", "0", 0 );
+	ef_diag = Cvar_Get( "ef_diag", "0", 0 );
+
+	Cmd_AddCommand( "ef_diag_dump", SV_EfDiagDump_f );
 
 	Cmd_AddCommand( "map", SV_Map_f );
 	Cmd_AddCommand( "spmap", SV_Map_f );
