@@ -8,6 +8,8 @@
 
 // The screen as it was before this surface was drawn (full-res HDR + mip chain).
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
+// Resolved opaque scene depth for energy-field wall/floor intersection seams (SHD-01).
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_DEPTH_BINDING) uniform sampler2D scene_depth_texture;
 
 // PBR textures bound by the renderer on VK_DESC_PBR.
 layout(set = VK_DESC_PBR, binding = VK_DESC_PBR_NORMAL_BINDING) uniform sampler2D normal_texture;
@@ -82,6 +84,48 @@ float GGX_D( float NdotH, float alpha )
 	return a2 / max( M_PI * d * d, 1e-6 );
 }
 
+// SHD-01: Crisp hexagonal lattice SDF (returns distance to nearest cell edge, 0 at border).
+vec3 HexCell( vec2 p )
+{
+	const vec2 r = vec2( 1.0, 1.7320508 );
+	const vec2 h = r * 0.5;
+	vec2 a = mod( p, r ) - h;
+	vec2 b = mod( p - h, r ) - h;
+	vec2 gv = ( dot( a, a ) < dot( b, b ) ) ? a : b;
+	vec2 id = p - gv;
+	vec2 ag = abs( gv );
+	float edgeDist = 0.5 - max( dot( ag, normalize( r ) ), ag.x );
+	return vec3( edgeDist, id );
+}
+
+float Hash21( vec2 p )
+{
+	p = fract( p * vec2( 234.34, 435.345 ) );
+	p += dot( p, p + 34.23 );
+	return fract( p.x * p.y );
+}
+
+vec2 EnergyWorldUV( vec3 worldPos, vec3 nGeo )
+{
+	vec3 an = abs( nGeo );
+	if ( an.z >= an.x && an.z >= an.y )
+		return worldPos.xy;
+	if ( an.x >= an.y )
+		return worldPos.yz;
+	return worldPos.xz;
+}
+
+float SceneDepthContactGlow( float edgeFadeDist )
+{
+	if ( u_global.viewDepth.z <= 0.5 || edgeFadeDist <= 0.0 )
+		return 0.0;
+	float sceneD = texelFetch( scene_depth_texture, ivec2( gl_FragCoord.xy ), 0 ).r;
+	float sceneZ = u_global.viewDepth.y / max( sceneD + u_global.viewDepth.x, 1e-6 );
+	float surfZ  = u_global.viewDepth.y / max( gl_FragCoord.z + u_global.viewDepth.x, 1e-6 );
+	float gap    = max( sceneZ - surfZ, 0.0 );
+	return 1.0 - smoothstep( 0.0, edgeFadeDist, gap );
+}
+
 void main()
 {
 	vec2 baseUV = ToScreen( var_ScreenPos );
@@ -89,6 +133,129 @@ void main()
 	vec2 uvR = ToScreen( var_RefractPosR );
 	vec2 uvG = ToScreen( var_RefractPosG );
 	vec2 uvB = ToScreen( var_RefractPosB );
+
+	// SHD-01: Procedural GPU Energy Shaders (2 = forcefield, 3 = shield, 4 = transporter).
+	if ( u_global.glassTint.w >= 1.5 )
+	{
+		float mode      = u_global.glassTint.w;
+		vec3 primary    = u_global.glassTint.rgb;
+		vec3 accent     = u_global.glassSunDir.rgb;
+		float scale     = u_global.glassParams.x;
+		float speed     = u_global.glassParams.y;
+		float fresExp   = u_global.glassParams.z;
+		float intensity = u_global.glassParams.w;
+		float edgeFade  = u_global.glassSunDir.w;
+		float t         = u_global.glassSunColor.x * speed;
+		float distort   = u_global.glassSunColor.y;
+		float opacity   = u_global.glassSunColor.z;
+		float entFade   = u_global.glassSunColor.w;
+
+		if ( entFade <= 0.005 )
+			discard;
+
+		vec3 V = normalize( u_camera.viewOrigin.xyz - var_WorldPos );
+		vec3 N = normalize( var_WorldNormal );
+		if ( dot( N, V ) < 0.0 )
+			N = -N;
+
+		float NdotV = clamp( dot( N, V ), 0.001, 1.0 );
+		float fresnel = pow( 1.0 - NdotV, fresExp );
+		float contact = SceneDepthContactGlow( edgeFade );
+		vec2 wuv = EnergyWorldUV( var_WorldPos, N ) * ( scale / 128.0 );
+
+		// Subtle animated phase warp over the live HDR background behind the energy field.
+		vec2 wave = vec2(
+			sin( wuv.y * 5.0 + t * 3.1 ),
+			cos( wuv.x * 4.3 - t * 2.7 )
+		) * ( 0.0035 * distort );
+		float fade = EdgeFade( uvG + wave );
+		vec2 sampleR = mix( baseUV, uvR + wave * 0.90, fade );
+		vec2 sampleG = mix( baseUV, uvG + wave,        fade );
+		vec2 sampleB = mix( baseUV, uvB + wave * 1.10, fade );
+
+		vec3 bg;
+		bg.r = textureLod( texture0, sampleR, 0.25 ).r;
+		bg.g = textureLod( texture0, sampleG, 0.25 ).g;
+		bg.b = textureLod( texture0, sampleB, 0.25 ).b;
+
+		vec3 plasmaHDR = vec3( 0.0 );
+		float veil = opacity;
+
+		if ( mode < 2.5 )
+		{
+			// Mode 2: Forcefield / Energy Barrier (hex harmonic lattice + scanlines + depth seam).
+			vec3 hx = HexCell( wuv );
+			float cellPhase = Hash21( hx.yz );
+			float hexLine = 1.0 - smoothstep( 0.02, 0.085, hx.x );
+			float pulseA = 0.5 + 0.5 * sin( var_WorldPos.z * 0.09 - t * 4.2 + cellPhase * 6.2831 );
+			float pulseB = pow( 0.5 + 0.5 * sin( var_WorldPos.z * 0.045 + t * 2.4 ), 6.0 );
+			float scan = 0.85 + 0.15 * sin( var_WorldPos.z * 0.85 - t * 9.0 );
+			float cellShimmer = ( 0.08 + 0.18 * pulseA ) * ( 0.45 + 0.55 * cellPhase );
+
+			float energyAmt =
+				hexLine * ( 0.42 + 0.48 * pulseA + 0.65 * pulseB ) +
+				fresnel * 1.25 +
+				contact * 1.85 +
+				cellShimmer * 0.22;
+
+			vec3 tintCol = mix( primary, accent, clamp( fresnel * 0.60 + contact * 0.80 + pulseB * 0.40, 0.0, 1.0 ) );
+			plasmaHDR = tintCol * ( energyAmt * scan * intensity * 0.42 );
+			veil = clamp( opacity * ( 0.45 + 0.45 * fresnel ) + contact * 0.25, 0.0, 0.55 );
+		}
+		else if ( mode < 3.5 )
+		{
+			// Mode 3: Personal / Borg / Actor Shield (Fresnel silhouette shell + adaptive hex grid).
+			vec3 hx = HexCell( wuv * 1.4 );
+			float cellId = Hash21( hx.yz );
+			float hexLine = 1.0 - smoothstep( 0.025, 0.095, hx.x );
+			float sweep = pow( 0.5 + 0.5 * sin( var_WorldPos.z * 0.14 - t * 5.0 ), 4.0 );
+			float cellFlash = smoothstep( 0.72, 0.98, sin( t * 3.5 + cellId * 18.84 ) * 0.5 + 0.5 );
+
+			float shell =
+				fresnel * 1.65 +
+				hexLine * ( 0.30 + 0.95 * fresnel + 0.65 * sweep ) +
+				cellFlash * 0.40 * ( 0.30 + 0.70 * fresnel ) +
+				contact * 1.0;
+
+			vec3 tintCol = mix( primary, accent, clamp( fresnel * 0.70 + sweep * 0.45 + cellFlash * 0.5, 0.0, 1.0 ) );
+			plasmaHDR = tintCol * ( shell * intensity * 0.42 );
+			veil = clamp( opacity * ( 0.25 + 0.70 * fresnel ), 0.0, 0.50 );
+		}
+		else
+		{
+			// Mode 4: Star Trek Transporter Field (fine vertical ionized filaments + twinkling beads).
+			float horizCoord = ( abs( N.x ) > abs( N.y ) ? var_WorldPos.y : var_WorldPos.x ) + var_WorldPos.x * 0.37;
+			float colStep = horizCoord * ( scale / 10.0 );
+			float colIdx = floor( colStep );
+			float colLocal = fract( colStep );
+			float colRand = Hash21( vec2( colIdx, 17.3 ) );
+
+			// Narrow shimmering ionization filament per column + staggered rising/falling sparkle beads.
+			float pillar = exp( -pow( ( colLocal - 0.5 ) * 4.2, 2.0 ) );
+			float vCoord = var_WorldPos.z * ( scale / 22.0 ) - t * ( 2.2 + 1.8 * colRand ) * ( colRand > 0.5 ? 1.0 : -1.0 );
+			float beadId = floor( vCoord );
+			float beadFrac = fract( vCoord ) - 0.5;
+			float beadSpark = smoothstep( 0.34, 0.0, abs( beadFrac ) ) * smoothstep( 0.44, 0.96, Hash21( vec2( colIdx, beadId ) ) );
+
+			float fineSpark = smoothstep( 0.78, 0.99, Hash21( floor( vec2( horizCoord * 1.85, var_WorldPos.z * 1.45 - t * 8.5 ) ) ) );
+			float confineWave = pow( 0.5 + 0.5 * sin( var_WorldPos.z * 0.45 - t * 5.5 ), 4.0 );
+
+			float beamEnergy =
+				pillar * ( 0.12 + 0.95 * beadSpark + 0.35 * confineWave ) +
+				fineSpark * 1.45 +
+				fresnel * 0.75 +
+				contact * 0.50;
+
+			vec3 tintCol = mix( primary, accent, clamp( beadSpark * 0.90 + fineSpark * 0.95 + confineWave * 0.35, 0.0, 1.0 ) );
+			plasmaHDR = tintCol * ( beamEnergy * intensity * 0.34 );
+			veil = clamp( opacity * ( 0.16 + 0.28 * entFade ), 0.0, 0.34 );
+		}
+
+		vec3 tintedBg = bg * mix( vec3( 1.0 ), primary * 0.85 + vec3( 0.25 ), veil );
+		vec3 finalColor = tintedBg + plasmaHDR;
+		out_color = vec4( max( finalColor, vec3( 0.0 ) ), entFade );
+		return;
+	}
 
 	// PBR-60: Physical architectural glass mode (HDR refraction + Fresnel + IBL + sun specular).
 	if ( u_global.glassTint.w > 0.5 )

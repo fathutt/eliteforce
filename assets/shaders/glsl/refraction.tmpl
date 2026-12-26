@@ -150,7 +150,7 @@ void main() {
 	// amounts. Zero puts them back on top of each other.
 	float chroma	= u_global.refraction.w;
 
-	float etaBase   = ( u_global.glassTint.w > 0.5 )
+	float etaBase   = ( u_global.glassTint.w > 0.5 && u_global.glassTint.w < 1.5 )
 		? ( 1.0 / max( u_global.glassParams.x, 1.01 ) )
 		: ETA_BASE;
 

@@ -77,6 +77,32 @@ struct GlassParams
 
 GlassParams DefaultGlassParams();
 
+// Typed procedural GPU energy field parameters (SHD-01: forcefields, shields, transporter).
+enum class EnergyKind : uint8_t
+{
+	None = 0,
+	Forcefield,
+	Shield,
+	Transporter,
+};
+
+struct EnergyParams
+{
+	EnergyKind kind = EnergyKind::None;
+	float color[3] = {0.16f, 0.65f, 1.00f};
+	float accent[3] = {0.72f, 0.92f, 1.00f};
+	float scale = 10.0f;
+	float speed = 1.1f;
+	float fresnel = 2.2f;
+	float intensity = 2.1f;
+	float edgeFade = 20.0f;
+	float distortion = 1.1f;
+	float opacity = 0.22f;
+};
+
+EnergyParams DefaultEnergyParams(EnergyKind kind);
+bool ParseEnergyKind(std::string_view token, EnergyKind& out);
+
 // Typed per-pixel subsurface scattering parameters (PBR-12).
 struct SssParams
 {
@@ -339,6 +365,9 @@ struct MaterialDef
 
 	bool hasGlass = false;
 	GlassParams glass;
+
+	bool hasEnergy = false;
+	EnergyParams energy;
 
 	bool hasSss = false;
 	SssParams sss;

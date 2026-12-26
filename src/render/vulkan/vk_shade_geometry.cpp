@@ -3685,9 +3685,9 @@ void RB_StageIteratorGeneric( void )
 				def.face_culling = CT_TWO_SIDED;
 				tess_flags |= TESS_NNN;
 
-				if ( tess.shader->hasGlassParams ) {
-					// PBR-60: physical glass composites refracted scene + Fresnel IBL
-					// internally and outputs alpha = 1.0 (no double-blend with background).
+				if ( tess.shader->hasGlassParams || tess.shader->hasEnergyParams ) {
+					// PBR-60 / SHD-01: physical glass and procedural energy fields composite
+					// refracted HDR scene + Fresnel/plasma internally with clean alpha blending.
 					def.state_bits = ( def.state_bits & ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE ) )
 						| GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 				} else if ( backEnd.currentEntity &&
@@ -3830,6 +3830,49 @@ void RB_StageIteratorGeneric( void )
 				}
 				// Encode normalMap presence (> 0.5) and physicalMap presence (+2.0) in glassSunColor.w.
 				uniform_global.glassSunColor[3] = ( hasNorm ? 1.0f : 0.0f ) + ( hasPhys ? 2.0f : 0.0f );
+			}
+			else if ( tess.shader->hasEnergyParams )
+			{
+				const df3::dfm::EnergyParams &ep = tess.shader->energyParams;
+				float modeCode = 2.0f;
+				if ( ep.kind == df3::dfm::EnergyKind::Shield )      modeCode = 3.0f;
+				else if ( ep.kind == df3::dfm::EnergyKind::Transporter ) modeCode = 4.0f;
+
+				float entFade = 1.0f;
+				if ( backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity ) {
+					const byte *c = backEnd.currentEntity->e.shaderRGBA;
+					if ( backEnd.currentEntity->e.customShader ) {
+						const byte peak = MAX( c[3], MAX( c[0], MAX( c[1], c[2] ) ) );
+						entFade = (float)peak * ( 1.0f / 255.0f );
+					} else if ( backEnd.currentEntity->e.renderfx & ( RF_ALPHA_FADE | RF_FORCE_ENT_ALPHA ) ) {
+						entFade = (float)c[3] * ( 1.0f / 255.0f );
+					}
+				}
+
+				uniform_global.refraction[0] = MAX( ep.distortion, 0.0f ) * 2.2f * r_refractionScale->value;
+				uniform_global.refraction[1] = entFade;
+				uniform_global.refraction[2] = (float)( vk.refraction_extract_mips - 1 );
+				uniform_global.refraction[3] = r_refractionChromatic->value * 0.5f;
+
+				// glassTint: rgb primary energy color, w = mode (2 forcefield, 3 shield, 4 transporter)
+				VectorCopy( ep.color, uniform_global.glassTint );
+				uniform_global.glassTint[3] = modeCode;
+
+				// glassParams: (scale, speed, fresnelPower, hdrIntensity)
+				uniform_global.glassParams[0] = MAX( ep.scale, 1.0f );
+				uniform_global.glassParams[1] = MAX( ep.speed, 0.0f );
+				uniform_global.glassParams[2] = MAX( ep.fresnel, 0.25f );
+				uniform_global.glassParams[3] = MAX( ep.intensity, 0.1f );
+
+				// glassSunDir: (accent.rgb, edgeDepthFadeUnits)
+				VectorCopy( ep.accent, uniform_global.glassSunDir );
+				uniform_global.glassSunDir[3] = MAX( ep.edgeFade, 0.0f );
+
+				// glassSunColor: (timeSec, distortionStrength, baseOpacity, entFade)
+				uniform_global.glassSunColor[0] = (float)backEnd.refdef.floatTime;
+				uniform_global.glassSunColor[1] = MAX( ep.distortion, 0.0f );
+				uniform_global.glassSunColor[2] = Com_Clamp( 0.0f, 1.0f, ep.opacity );
+				uniform_global.glassSunColor[3] = Com_Clamp( 0.0f, 1.0f, entFade );
 			}
 			else
 			{

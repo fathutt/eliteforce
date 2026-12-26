@@ -1137,7 +1137,7 @@ void R_Register( void )
 		{ &r_drawSun, "r_drawSun", "0", CVAR_ARCHIVE_ND, "0 skips the sun in the sky pass, non-zero draws it" },
 		{ &r_dynamiclight, "r_dynamiclight", "1", CVAR_ARCHIVE, "0 removes every dynamic light from the scene before it is drawn" },
 		{ &r_finish, "r_finish", "0", CVAR_ARCHIVE_ND, "1 waits for the graphics queue to go idle at the start of every view" },
-		{ &r_textureMode, "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE, "texture filter, by its OpenGL name, from GL_NEAREST to GL_LINEAR_MIPMAP_LINEAR" },
+		{ &r_textureMode, "r_textureMode", "GL_NEAREST_MIPMAP_NEAREST", CVAR_ARCHIVE, "texture filter, by its OpenGL name, from GL_NEAREST to GL_LINEAR_MIPMAP_LINEAR (ART-01 default: crisp nearest + 16x aniso)" },
 		{ &r_swapIntervalRenderer, "r_swapInterval", "0", CVAR_ARCHIVE_ND,
 			"vertical sync: 0 off, 1 on, 2 adaptive, 3 mailbox" },
 		// Registering a cvar marks it modified, and the first frame would otherwise

@@ -240,6 +240,61 @@ GlassParams DefaultGlassParams()
 	return g;
 }
 
+EnergyParams DefaultEnergyParams(EnergyKind kind)
+{
+	EnergyParams e{};
+	e.kind = kind;
+	switch (kind)
+	{
+		case EnergyKind::Shield:
+			e.color[0] = 0.22f; e.color[1] = 0.78f; e.color[2] = 1.00f;
+			e.accent[0] = 0.82f; e.accent[1] = 0.96f; e.accent[2] = 1.00f;
+			e.scale = 16.0f;
+			e.speed = 1.6f;
+			e.fresnel = 2.6f;
+			e.intensity = 2.6f;
+			e.edgeFade = 10.0f;
+			e.distortion = 0.8f;
+			e.opacity = 0.14f;
+			break;
+		case EnergyKind::Transporter:
+			e.color[0] = 0.55f; e.color[1] = 0.82f; e.color[2] = 1.00f;
+			e.accent[0] = 1.00f; e.accent[1] = 0.88f; e.accent[2] = 0.56f;
+			e.scale = 22.0f;
+			e.speed = 2.4f;
+			e.fresnel = 1.8f;
+			e.intensity = 3.2f;
+			e.edgeFade = 14.0f;
+			e.distortion = 1.5f;
+			e.opacity = 0.45f;
+			break;
+		case EnergyKind::Forcefield:
+		case EnergyKind::None:
+		default:
+			e.color[0] = 0.16f; e.color[1] = 0.65f; e.color[2] = 1.00f;
+			e.accent[0] = 0.72f; e.accent[1] = 0.92f; e.accent[2] = 1.00f;
+			e.scale = 10.0f;
+			e.speed = 1.1f;
+			e.fresnel = 2.2f;
+			e.intensity = 2.1f;
+			e.edgeFade = 20.0f;
+			e.distortion = 1.1f;
+			e.opacity = 0.22f;
+			break;
+	}
+	return e;
+}
+
+bool ParseEnergyKind(std::string_view token, EnergyKind& out)
+{
+	const std::string k = ToLower(token);
+	if (k == "none")        { out = EnergyKind::None;        return true; }
+	if (k == "forcefield" || k == "barrier") { out = EnergyKind::Forcefield; return true; }
+	if (k == "shield")      { out = EnergyKind::Shield;      return true; }
+	if (k == "transporter" || k == "transport") { out = EnergyKind::Transporter; return true; }
+	return false;
+}
+
 SssParams DefaultSssParams()
 {
 	SssParams s{};

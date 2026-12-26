@@ -22,6 +22,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_sampler_policy.h"
+
+static_assert( df3::vk_policy::kFilterNearest == GL_NEAREST, "GL_NEAREST enum mismatch" );
+static_assert( df3::vk_policy::kFilterLinear == GL_LINEAR, "GL_LINEAR enum mismatch" );
+static_assert( df3::vk_policy::kFilterNearestMipmapNearest == GL_NEAREST_MIPMAP_NEAREST, "GL_NEAREST_MIPMAP_NEAREST enum mismatch" );
+static_assert( df3::vk_policy::kFilterLinearMipmapLinear == GL_LINEAR_MIPMAP_LINEAR, "GL_LINEAR_MIPMAP_LINEAR enum mismatch" );
 #include "tr_smaa_lut.h"
 #include "tr_godrays.h"
 #include "vk_vram_budget.h"
@@ -516,20 +522,13 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	desc.addressModeW = address_mode;
 	desc.mipLodBias = 0.0f;
 
-	if ( def->noAnisotropy || mipmap_mode == VK_SAMPLER_MIPMAP_MODE_NEAREST || mag_filter == VK_FILTER_NEAREST ) {
+	if ( !df3::vk_policy::AllowAnisotropyForSampler( def->noAnisotropy != qfalse, def->gl_min_filter, vk.anisotropy ) ) {
 		desc.anisotropyEnable = VK_FALSE;
 		desc.maxAnisotropy = 1.0f;
 	}
 	else {
-		// vk.anisotropy and not the two cvars, and that is what makes the
-		// setting changeable at all: vk_set_anisotropy works the answer out
-		// once - the player's ask, the device's ceiling and the switch - and
-		// this reads it. Asked here it was three questions per sampler, none of
-		// which anything could print.
-		desc.anisotropyEnable = ( vk.anisotropy > 1.0f ) ? VK_TRUE : VK_FALSE;
-		if ( desc.anisotropyEnable ) {
-			desc.maxAnisotropy = vk.anisotropy;
-		}
+		desc.anisotropyEnable = VK_TRUE;
+		desc.maxAnisotropy = vk.anisotropy;
 	}
 
 	desc.compareEnable = VK_FALSE;
@@ -1806,16 +1805,15 @@ void vk_update_descriptor_set( image_t *image, qboolean mipmap ) {
 
 	sampler_def.address_mode = image->wrapClampMode;
 
-	if (mipmap) {
-		sampler_def.gl_mag_filter = gl_filter_max;
-		sampler_def.gl_min_filter = gl_filter_min;
-	}
-	else {
-		sampler_def.gl_mag_filter = GL_LINEAR;
-		sampler_def.gl_min_filter = GL_LINEAR;
-		// no anisotropy without mipmaps
-		sampler_def.noAnisotropy = qtrue;
-	}
+	const df3::vk_policy::SamplerChoice sc = df3::vk_policy::ResolveImageSampler(
+		mipmap != qfalse,
+		( image->flags & IMGFLAG_SMOOTH_FILTER ) != 0,
+		( image->flags & IMGFLAG_CUBEMAP ) != 0,
+		gl_filter_max,
+		gl_filter_min );
+	sampler_def.gl_mag_filter = sc.magFilter;
+	sampler_def.gl_min_filter = sc.minFilter;
+	sampler_def.noAnisotropy = sc.noAnisotropy ? qtrue : qfalse;
 
 	image_info.sampler = vk_find_sampler(&sampler_def);
 	image_info.imageView = image->view;
@@ -3059,8 +3057,8 @@ qboolean vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFl
 			return qfalse;
 	}
 
-	// A normal map is three numbers per texel, not a colour. See IMGFLAG_LINEAR.
-	stage->normalMap = R_FindImageFile( name, flags | IMGFLAG_LINEAR, stage->normalMapType );
+	// A normal map is three numbers per texel, not a colour; keep trilinear + aniso (ART-01).
+	stage->normalMap = R_FindImageFile( name, flags | IMGFLAG_LINEAR | IMGFLAG_SMOOTH_FILTER, stage->normalMapType );
 
 	if ( !stage->normalMap )
 		return qfalse;
@@ -3471,8 +3469,8 @@ void R_LoadWaterImages( void )
 		| IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE );
 
 	// Both are height and slope fields sampled as numbers, not colour.
-	tr.waterSwellImage = R_FindImageFile( "texture/water_swell", flags | IMGFLAG_LINEAR, 0 );
-	tr.waterRippleImage = R_FindImageFile( "texture/water_ripple", flags | IMGFLAG_LINEAR, 0 );
+	tr.waterSwellImage = R_FindImageFile( "texture/water_swell", flags | IMGFLAG_LINEAR | IMGFLAG_SMOOTH_FILTER, 0 );
+	tr.waterRippleImage = R_FindImageFile( "texture/water_ripple", flags | IMGFLAG_LINEAR | IMGFLAG_SMOOTH_FILTER, 0 );
 
 	if ( !tr.waterSwellImage || !tr.waterRippleImage ) {
 		CL_RefPrintf( PRINT_WARNING, "WARNING: the water normal maps are missing "

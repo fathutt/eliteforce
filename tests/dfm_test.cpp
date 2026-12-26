@@ -477,6 +477,46 @@ void TestDotAlphaGenRanges()
 	EXPECT(Near(def.stages[2].alphaMin, 0.0f) && Near(def.stages[2].alphaMax, 1.0f));
 }
 
+void TestTypedEnergyDirectFromDfm()
+{
+	const char* src =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  energy: forcefield\n"
+		"  energy_color: (0.16, 0.95, 0.34)\n"
+		"  energy_accent: (0.75, 1.00, 0.80)\n"
+		"  energy_scale: 14.0\n"
+		"  energy_speed: 1.5\n"
+		"  energy_fresnel: 2.6\n"
+		"  energy_intensity: 2.8\n"
+		"  energy_edge: 24.0\n"
+		"  energy_distortion: 1.3\n"
+		"  energy_opacity: 0.28\n"
+		"}\n";
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/borg/ffgreen.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.hasEnergy);
+	EXPECT(def.translucent);
+	EXPECT(def.bakeNoLightmap);
+	EXPECT(def.energy.kind == df3::dfm::EnergyKind::Forcefield);
+	EXPECT(Near(def.energy.color[1], 0.95f) && Near(def.energy.accent[0], 0.75f));
+	EXPECT(Near(def.energy.scale, 14.0f) && Near(def.energy.speed, 1.5f));
+	EXPECT(Near(def.energy.fresnel, 2.6f) && Near(def.energy.intensity, 2.8f));
+	EXPECT(Near(def.energy.edgeFade, 24.0f) && Near(def.energy.distortion, 1.3f));
+	EXPECT(Near(def.energy.opacity, 0.28f));
+
+	df3::dfm::MaterialDef tp;
+	EXPECT(df3::dfm::Parse("@version 2\n@kind dfm\nmaterial {\n  energy: transporter\n}\n",
+		"transport.dfm", tp, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(tp.hasEnergy && tp.energy.kind == df3::dfm::EnergyKind::Transporter);
+	EXPECT(Near(tp.energy.intensity, 3.2f));
+}
+
 } // namespace
 
 int main()
@@ -493,6 +533,7 @@ int main()
 	TestMacroVariationDirectFromDfm();
 	TestIncludeAndExtendBase();
 	TestDotAlphaGenRanges();
+	TestTypedEnergyDirectFromDfm();
 
 	if (g_failures != 0)
 	{

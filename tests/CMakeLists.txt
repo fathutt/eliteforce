@@ -190,6 +190,13 @@ df3_add_cxx_test(vk_draw_state_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(vk_sampler_policy_test ASAN CXX_STD 20
+	SOURCES
+		vk_sampler_policy_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(vk_pipeline_key_test ASAN CXX_STD 20
 	SOURCES
 		vk_pipeline_key_test.cpp

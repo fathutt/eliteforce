@@ -258,6 +258,10 @@ typedef enum
 
 	// THIS IMAGE HOLDS DATA, NOT COLOUR, so it must not be decoded from sRGB.
 	IMGFLAG_LINEAR			= 0x1000,
+
+	// ART-01: keep normal maps / smooth data on trilinear + anisotropy even when
+	// r_textureMode uses nearest retro filtering for albedo/ORM/emissive.
+	IMGFLAG_SMOOTH_FILTER	= 0x2000,
 } imgFlags_t;
 
 #if defined( _WIN32 )
@@ -868,6 +872,8 @@ typedef struct shader_s {
 	qboolean		hasLiquidParams;
 	df3::dfm::GlassParams glassParams;
 	qboolean		hasGlassParams;
+	df3::dfm::EnergyParams energyParams;
+	qboolean		hasEnergyParams;
 	df3::dfm::SssParams sssParams;
 	qboolean		hasSssParams;
 	df3::dfm::MacroVariationParams macroVariation;

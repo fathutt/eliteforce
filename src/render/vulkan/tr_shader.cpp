@@ -2044,6 +2044,15 @@ static qboolean ApplyMaterialDef( const df3::dfm::MaterialDef &def, df3::dfm::De
 			shader.sort = SS_SEE_THROUGH;
 		}
 	}
+	if ( def.hasEnergy ) {
+		shader.energyParams = def.energy;
+		shader.hasEnergyParams = qtrue;
+		shader.useDistortion = qtrue;
+		shader.contentFlags |= CONTENTS_TRANSLUCENT;
+		if ( !shader.sort ) {
+			shader.sort = SS_SEE_THROUGH;
+		}
+	}
 	if ( def.hasSss ) {
 		shader.sssParams = def.sss;
 		shader.hasSssParams = qtrue;
@@ -2080,7 +2089,7 @@ static qboolean ApplyMaterialDef( const df3::dfm::MaterialDef &def, df3::dfm::De
 	} else if ( def.hasTopLevelVisual || def.isEmpty ) {
 		const std::string albedo = !def.albedo.empty()
 			? def.albedo
-			: ( ( def.flat || def.hasGlass ) ? std::string( "$whiteimage" ) : df3::dfm::NormalizeStem( shader.name ) );
+			: ( ( def.flat || def.hasGlass || def.hasEnergy ) ? std::string( "$whiteimage" ) : df3::dfm::NormalizeStem( shader.name ) );
 
 		auto makeAlbedoStage = [&]() -> df3::dfm::StageDef {
 			df3::dfm::StageDef st = def.topLevelPbr;

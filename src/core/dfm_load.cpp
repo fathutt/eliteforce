@@ -1238,6 +1238,57 @@ void ParseMaterialNode(const dfscript::Node& mat, MaterialDef& out, std::vector<
 			}
 			continue;
 		}
+		if (kw == "energy")
+		{
+			if (k.items.size() == 1 && !k.items[0].bVector)
+			{
+				EnergyKind ek = EnergyKind::None;
+				if (ParseEnergyKind(k.items[0].text, ek) && ek != EnergyKind::None)
+				{
+					if (!out.hasEnergy)
+					{
+						out.energy = DefaultEnergyParams(ek);
+					}
+					else
+					{
+						out.energy.kind = ek;
+					}
+					out.hasEnergy = true;
+					out.translucent = true;
+					out.hasTopLevelVisual = true;
+				}
+				else if (ek != EnergyKind::None)
+				{
+					warnings.push_back("DF3: " + k.Where() + ", invalid energy kind '" + k.items[0].text + "'");
+				}
+			}
+			continue;
+		}
+		if (StartsWith(kw, "energy_"))
+		{
+			if (!out.hasEnergy)
+			{
+				out.energy = DefaultEnergyParams(EnergyKind::Forcefield);
+			}
+			out.hasEnergy = true;
+			out.translucent = true;
+			out.hasTopLevelVisual = true;
+			float f = 0.0f;
+			if (kw == "energy_color" && k.items.size() == 1 && ParseVec3Item(k.items[0], out.energy.color)) ;
+			else if (kw == "energy_accent" && k.items.size() == 1 && ParseVec3Item(k.items[0], out.energy.accent)) ;
+			else if (kw == "energy_scale" && ParseFloatNode(k, f)) out.energy.scale = f;
+			else if (kw == "energy_speed" && ParseFloatNode(k, f)) out.energy.speed = f;
+			else if (kw == "energy_fresnel" && ParseFloatNode(k, f)) out.energy.fresnel = f;
+			else if (kw == "energy_intensity" && ParseFloatNode(k, f)) out.energy.intensity = f;
+			else if (kw == "energy_edge" && ParseFloatNode(k, f)) out.energy.edgeFade = f;
+			else if (kw == "energy_distortion" && ParseFloatNode(k, f)) out.energy.distortion = f;
+			else if (kw == "energy_opacity" && ParseFloatNode(k, f)) out.energy.opacity = f;
+			else
+			{
+				warnings.push_back("DF3: " + k.Where() + ", invalid or unknown energy parameter '" + k.name + "'");
+			}
+			continue;
+		}
 		if (kw == "sss")
 		{
 			if (k.items.size() == 1 && !k.items[0].bVector)
@@ -1343,7 +1394,7 @@ void ParseMaterialNode(const dfscript::Node& mat, MaterialDef& out, std::vector<
 		warnings.push_back("DF3: " + k.Where() + ", '" + k.name + "' is not a word this engine knows; passed over");
 	}
 
-	if (out.hasGlass)
+	if (out.hasGlass || out.hasEnergy)
 	{
 		if (!hasSurfaceTrans)
 		{
