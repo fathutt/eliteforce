@@ -17,7 +17,7 @@ GLB_MAGIC = 0x46546C67
 GLB_CHUNK_JSON = 0x4E4F534A
 GLB_CHUNK_BIN = 0x004E4942
 DEFAULT_BLENDER = "/mnt/f/Program Files/Blender Foundation/Blender 5.2/blender.exe"
-DEFAULT_STAGE_ROOT = "/mnt/f/df_remake/temp/df3/blender_work"
+DEFAULT_STAGE_ROOT = "/mnt/f/eliteforce/temp/blender_work"
 METRES_PER_UNIT = 0.0254
 
 
@@ -99,9 +99,13 @@ def singular_data_stem(stem: str) -> str:
 def resolve_texture_png(mat_name: str, data_dir: Path, game: str) -> Path | None:
     stem = singular_data_stem(strip_blender_suffix(mat_name))
     candidates = [stem]
+    roots = [data_dir / game]
+    if game == "ef1":
+        roots.append(data_dir / "ef2")
+    roots.append(data_dir / "shared")
 
     # Also inspect .dfm to resolve albedo / first stage map when material stem differs from PNG stem.
-    for root in (data_dir / game, data_dir / "shared"):
+    for root in roots:
         dfm_path = root / (stem + ".dfm")
         if dfm_path.is_file():
             try:
@@ -116,7 +120,7 @@ def resolve_texture_png(mat_name: str, data_dir: Path, game: str) -> Path | None
             break
 
     for c in candidates:
-        for root in (data_dir / game, data_dir / "shared"):
+        for root in roots:
             p = root / (c + ".png")
             if p.is_file():
                 return p
@@ -598,7 +602,7 @@ def cmd_clean_uv(args):
             wsl_to_win(out_stage),
             wsl_to_win(cfg_stage),
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         for line in res.stdout.splitlines():
             if "blender clean-uv:" in line or "Error" in line:
                 print(line)
@@ -655,7 +659,7 @@ def main():
     p_pack.add_argument("input")
     p_pack.add_argument("output")
     p_pack.add_argument("--data-dir", default="data")
-    p_pack.add_argument("--game", default="ja")
+    p_pack.add_argument("--game", default="ef2")
     p_pack.set_defaults(func=cmd_pack)
 
     p_unp = sub.add_parser("unpack", help="Strip embedded PNGs & clean material suffixes after Blender export")
@@ -682,7 +686,7 @@ def main():
     p_bm.add_argument("input", help="Edited GLB from Blender")
     p_bm.add_argument("output", help="Destination .dfo path")
     p_bm.add_argument("--save-glb", default="", help="Optional path for clean stripped .glb (default: beside output .dfo)")
-    p_bm.add_argument("--convert", default="/home/ivan/df3build/release/df3convert")
+    p_bm.add_argument("--convert", default="/home/ivan/eliteforcebuild/df3convert")
     p_bm.add_argument("--clip-out-dir", default="")
     p_bm.add_argument("--no-auto-lods", action="store_true")
     p_bm.set_defaults(func=cmd_build_model)

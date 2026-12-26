@@ -2988,116 +2988,7 @@ ZIP FILE LOADING
 ==========================================================================
 */
 
-/*
-=================
-FS_LoadZipFile
-
-Creates a new pak_t in the search chain for the contents
-of a zip file.
-=================
-*/
-static pack_t *FS_LoadZipFile( const char *zipfile, const char *basename )
-{
-	fileInPack_t	*buildBuffer;
-	pack_t			*pack;
-	unzFile			uf;
-	int				err;
-	unz_global_info gi;
-	char			filename_inzip[MAX_ZPATH];
-	unz_file_info	file_info;
-	int				len;
-	size_t			i;
-	long			hash;
-	int				fs_numHeaderLongs;
-	int				*fs_headerLongs;
-	char			*namePtr;
-
-	fs_numHeaderLongs = 0;
-
-	uf = unzOpen(zipfile);
-	err = unzGetGlobalInfo (uf,&gi);
-
-	if (err != UNZ_OK)
-		return nullptr;
-
-	len = 0;
-	unzGoToFirstFile(uf);
-	for (i = 0; i < gi.number_entry; i++)
-	{
-		err = unzGetCurrentFileInfo(uf, &file_info, filename_inzip, sizeof(filename_inzip), nullptr, 0, nullptr, 0);
-		if (err != UNZ_OK) {
-			break;
-		}
-		len += (int)strlen(filename_inzip) + 1;
-		unzGoToNextFile(uf);
-	}
-
-	buildBuffer = (struct fileInPack_s *)Z_Malloc( (gi.number_entry * sizeof( fileInPack_t )) + len, TAG_FILESYS, qtrue );
-	namePtr = ((char *) buildBuffer) + gi.number_entry * sizeof( fileInPack_t );
-	fs_headerLongs = (int *)Z_Malloc( gi.number_entry * sizeof(int), TAG_FILESYS, qtrue );
-
-	// get the hash table size from the number of files in the zip
-	// because lots of custom pk3 files have less than 32 or 64 files
-	for (i = 1; i <= MAX_FILEHASH_SIZE; i <<= 1) {
-		if (i > gi.number_entry) {
-			break;
-		}
-	}
-
-	pack = (pack_t *)Z_Malloc( sizeof( pack_t ) + i * sizeof(fileInPack_t *), TAG_FILESYS, qtrue );
-	pack->hashSize = (int)i;
-	pack->hashTable = (fileInPack_t **) (((char *) pack) + sizeof( pack_t ));
-	for(int j = 0; j < pack->hashSize; j++) {
-		pack->hashTable[j] = nullptr;
-	}
-
-	Q_strncpyz( pack->pakFilename, zipfile, sizeof( pack->pakFilename ) );
-	Q_strncpyz( pack->pakBasename, basename, sizeof( pack->pakBasename ) );
-
-	// strip .pk3 if needed
-	if ( strlen( pack->pakBasename ) > 4 && !Q_stricmp( pack->pakBasename + strlen( pack->pakBasename ) - 4, ".pk3" ) ) {
-		pack->pakBasename[strlen( pack->pakBasename ) - 4] = 0;
-	}
-
-	pack->handle = uf;
-	pack->numfiles = gi.number_entry;
-	unzGoToFirstFile(uf);
-
-	for (i = 0; i < gi.number_entry; i++)
-	{
-		err = unzGetCurrentFileInfo(uf, &file_info, filename_inzip, sizeof(filename_inzip), nullptr, 0, nullptr, 0);
-		if (err != UNZ_OK) {
-			break;
-		}
-		if (file_info.uncompressed_size > 0) {
-			fs_headerLongs[fs_numHeaderLongs++] = LittleLong(file_info.crc);
-		}
-		Q_strlwr( filename_inzip );
-		hash = FS_HashFileName(filename_inzip, pack->hashSize);
-		buildBuffer[i].name = namePtr;
-		// namePtr is a bump pointer into one allocation sized by a prior pass;
-		// the length below is what advances it, so it is also the size.
-		{
-			const size_t nameLen = strlen(filename_inzip) + 1;
-			memcpy( buildBuffer[i].name, filename_inzip, nameLen );
-			namePtr += nameLen;
-		}
-		// store the file position in the zip
-		buildBuffer[i].pos = unzGetOffset(uf);
-		buildBuffer[i].len = file_info.uncompressed_size;
-		buildBuffer[i].next = pack->hashTable[hash];
-		pack->hashTable[hash] = &buildBuffer[i];
-		unzGoToNextFile(uf);
-	}
-
-	pack->checksum = Com_BlockChecksum( fs_headerLongs, sizeof(*fs_headerLongs) * fs_numHeaderLongs );
-	pack->checksum = LittleLong( pack->checksum );
-
-	Z_Free(fs_headerLongs);
-
-	pack->buildBuffer = buildBuffer;
-	return pack;
-}
+// RET-01: Engine is 100% retail-free; legacy .pk3 archives (FS_LoadZipFile) are removed.
 
 // VFS-01 / PKG-01: Build a pack_t backed by an mmap or memory-mapped df3::ZipPack.
 static pack_t *FS_LoadZipPack( std::unique_ptr<df3::ZipPack> zp, const char *filename, const char *basename )
@@ -3134,8 +3025,7 @@ static pack_t *FS_LoadZipPack( std::unique_ptr<df3::ZipPack> zp, const char *fil
 	Q_strncpyz( pack->pakFilename, filename, sizeof( pack->pakFilename ) );
 	Q_strncpyz( pack->pakBasename, basename, sizeof( pack->pakBasename ) );
 	const size_t blen = strlen( pack->pakBasename );
-	if ( blen > 4 && ( !Q_stricmp( pack->pakBasename + blen - 4, ".zip" )
-					   || !Q_stricmp( pack->pakBasename + blen - 4, ".pk3" ) ) ) {
+	if ( blen > 4 && !Q_stricmp( pack->pakBasename + blen - 4, ".zip" ) ) {
 		pack->pakBasename[blen - 4] = '\0';
 	}
 
@@ -3998,59 +3888,52 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 
 	thedir = search;
 
-	// VFS-01: Mount 4096-aligned .zip archives via mmap ZipPack, plus legacy .pk3.
-	const char *pakExts[2] = { ".zip", ".pk3" };
-	for ( int extIdx = 0; extIdx < 2; extIdx++ ) {
-		pakfiles = Sys_ListFiles( curpath, pakExts[extIdx], nullptr, &numfiles, qfalse );
+	// VFS-01 / RET-01: Mount only 4096-aligned .zip archives via mmap ZipPack (no legacy .pk3).
+	pakfiles = Sys_ListFiles( curpath, ".zip", nullptr, &numfiles, qfalse );
 
-		if ( numfiles > 1 ) {
-			qsort( pakfiles, numfiles, sizeof(char*), paksort );
-		}
-
-		for ( i = 0 ; i < numfiles ; i++ ) {
-			pakfile = FS_BuildOSPath( path, dir, pakfiles[i] );
-			if ( extIdx == 0 ) {
-				auto zp = std::make_unique<df3::ZipPack>();
-				std::string err;
-				if ( !zp->OpenFile( pakfile, err ) ) {
-					Com_DPrintf( "FS_AddGameDirectory: skipping %s (%s)\n", pakfile, err.c_str() );
-					continue;
-				}
-				pak = FS_LoadZipPack( std::move( zp ), pakfile, pakfiles[i] );
-			} else {
-				pak = FS_LoadZipFile( pakfile, pakfiles[i] );
-			}
-			if ( pak == nullptr )
-				continue;
-			Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
-			Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
-
-			fs_packFiles += pak->numfiles;
-
-			search = (searchpath_s *)Z_Malloc (sizeof(searchpath_t), TAG_FILESYS, qtrue);
-			search->pack = pak;
-
-			if (fs_dirbeforepak && fs_dirbeforepak->integer && thedir)
-			{
-				searchpath_t *oldnext = thedir->next;
-				thedir->next = search;
-
-				while (oldnext)
-				{
-					search->next = oldnext;
-					search = search->next;
-					oldnext = oldnext->next;
-				}
-			}
-			else
-			{
-				search->next = fs_searchpaths;
-				fs_searchpaths = search;
-			}
-		}
-
-		Sys_FreeFileList( pakfiles );
+	if ( numfiles > 1 ) {
+		qsort( pakfiles, numfiles, sizeof(char*), paksort );
 	}
+
+	for ( i = 0 ; i < numfiles ; i++ ) {
+		pakfile = FS_BuildOSPath( path, dir, pakfiles[i] );
+		auto zp = std::make_unique<df3::ZipPack>();
+		std::string err;
+		if ( !zp->OpenFile( pakfile, err ) ) {
+			Com_DPrintf( "FS_AddGameDirectory: skipping %s (%s)\n", pakfile, err.c_str() );
+			continue;
+		}
+		pak = FS_LoadZipPack( std::move( zp ), pakfile, pakfiles[i] );
+		if ( pak == nullptr )
+			continue;
+		Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
+		Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
+
+		fs_packFiles += pak->numfiles;
+
+		search = (searchpath_s *)Z_Malloc (sizeof(searchpath_t), TAG_FILESYS, qtrue);
+		search->pack = pak;
+
+		if (fs_dirbeforepak && fs_dirbeforepak->integer && thedir)
+		{
+			searchpath_t *oldnext = thedir->next;
+			thedir->next = search;
+
+			while (oldnext)
+			{
+				search->next = oldnext;
+				search = search->next;
+				oldnext = oldnext->next;
+			}
+		}
+		else
+		{
+			search->next = fs_searchpaths;
+			fs_searchpaths = search;
+		}
+	}
+
+	Sys_FreeFileList( pakfiles );
 }
 
 /*
