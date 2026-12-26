@@ -279,6 +279,8 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	} );
 
 	std::string err;
+	if ( gEf2Server.IsInitialized() && gEf2Server.DataDir() != dataDir )
+		gEf2Server.Shutdown();
 	if ( !gEf2Server.IsInitialized() )
 	{
 		if ( !gEf2Server.Init( dataDir, saveDir, err ) )
@@ -588,6 +590,9 @@ void SV_Frame( int64_t usec )
 
 	if ( stepped )
 	{
+		float reqTimeScale = 1.0f;
+		if ( gEf2Server.ConsumeTimeScale( reqTimeScale ) )
+			Cvar_SetValue( "timescale", reqTimeScale );
 		std::vector<std::string> pendingConsole;
 		gEf2Server.DrainConsoleCommands( pendingConsole );
 		for ( const auto &c : pendingConsole )

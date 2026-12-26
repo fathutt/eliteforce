@@ -79,42 +79,62 @@ def patch_dfm_text(text: str, rel_path: str):
         block = "\n".join(stage_lines)
         is_lightmap = "$lightmap" in block
         is_detail = re.search(r"^\s*detail:\s*yes\b", block, re.M) is not None
+        is_envgen = re.search(r"^\s*tcgen:\s*environment\b", block, re.M) is not None
         has_blend = re.search(r"^\s*blend:", block, re.M) is not None
         is_blend_add = re.search(r"^\s*blend:\s*(add|one\s+one)\b", block, re.M) is not None
         is_mul_blend = re.search(r"^\s*blend:\s*(filter|dst_color\s+zero|zero\s+src_color)\b", block, re.M) is not None
         has_map = re.search(r"^\s*map:\s*\S+", block, re.M) is not None
+        is_fake_vol = any(tok in rel_path.lower().replace("\\", "/") for tok in ("lights/volume_", "lights/acyel", "lightcone", "lightfaces"))
 
-        # Utility/common/sky shaders must never carry auto-PBR or glow.
-        if rule is None:
+        # Utility/common/sky/fake-light-volume shaders must never carry auto-PBR or glow.
+        if rule is None or is_fake_vol:
             stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, True, True)
             if ch:
                 modified = True
             out.extend(stage_lines)
             return
 
-        cat, rough, spec, glow = rule
+        cat, rough, spec, _ = rule
+
+        # Environment-reflection stages must never get roughness/specular or bloom glow.
+        if is_envgen:
+            stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, True, True)
+            if ch:
+                modified = True
+            out.extend(stage_lines)
+            return
 
         # Blended stages: multiplicative albedo over $lightmap (dst_color zero / filter)
-        # may keep roughness/specular but must never get glow: yes; all translucent,
-        # additive, or alpha-blended stages must never get PBR roughness/specular.
+        # may keep roughness/specular but must never get glow: yes. Additive stages only
+        # receive glow: yes when their texture path explicitly designates an emissive mask
+        # (prevents whole walls/consoles/pedestals/light cones from blooming).
         if has_blend and not is_mul_blend:
             stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, True, False)
             if ch:
                 modified = True
             block = "\n".join(stage_lines)
-            if is_blend_add and has_map and not is_lightmap and not is_detail:
+            map_m = re.search(r"^\s*(?:map|clampmap):\s*(\S+)", block, re.M)
+            map_low = map_m.group(1).lower() if map_m else ""
+            is_emissive_mask = any(tok in map_low for tok in (
+                "glow", "lcarsfx", "shaderfx", "flare", "laser", "plasma", "beam", "neon", "warp", "core"
+            ))
+            if is_blend_add and has_map and not is_lightmap and not is_detail and is_emissive_mask:
                 if re.search(r"^\s*glow:", block, re.M) is None:
                     stage_lines.insert(len(stage_lines) - 1, "    glow: yes")
+                    modified = True
+            else:
+                stage_lines, ch2 = strip_bad_pbr_from_stage(stage_lines, False, True)
+                if ch2:
                     modified = True
             out.extend(stage_lines)
             return
 
         if has_map and not is_lightmap and not is_detail:
-            if is_mul_blend:
-                stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, False, True)
-                if ch:
-                    modified = True
-                block = "\n".join(stage_lines)
+            # Never put bloom glow on base diffuse/wall/console stages (strips previous bad glow: yes).
+            stage_lines, ch = strip_bad_pbr_from_stage(stage_lines, False, True)
+            if ch:
+                modified = True
+            block = "\n".join(stage_lines)
             close_idx = len(stage_lines) - 1
             indent = "    "
             inserts = []
@@ -122,8 +142,6 @@ def patch_dfm_text(text: str, rel_path: str):
                 inserts.append(f"{indent}roughness: {rough:.2f}")
             if re.search(r"^\s*specular_reflectance:", block, re.M) is None:
                 inserts.append(f"{indent}specular_reflectance: {spec:.2f}")
-            if glow and not is_mul_blend and re.search(r"^\s*glow:", block, re.M) is None:
-                inserts.append(f"{indent}glow: yes")
             if inserts:
                 stage_lines[close_idx:close_idx] = inserts
                 modified = True

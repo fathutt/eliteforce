@@ -68,8 +68,10 @@ public:
 					}
 					if (!m_pcmScratch.empty())
 					{
-						const int frames = (int)(m_pcmScratch.size() / 2u);
-						onAudio(m_pcmScratch.data(), frames, 48000, 2, user);
+						const int ch = (m_info.audioChannels > 0) ? (int)m_info.audioChannels : 2;
+						const int rate = (m_info.audioRate > 0) ? (int)m_info.audioRate : 48000;
+						const int frames = (int)(m_pcmScratch.size() / (size_t)ch);
+						onAudio(m_pcmScratch.data(), frames, rate, ch, user);
 					}
 				}
 			}
@@ -130,7 +132,8 @@ public:
 				m_rgba.resize(need);
 			}
 			ConvertYuv420ToRgba(latest.plane, latest.stride, latest.width, latest.height,
-								latest.matrix, latest.limitedRange, m_rgba.data());
+								latest.matrix, latest.limitedRange, m_rgba.data(),
+								latest.xChromaShift, latest.yChromaShift);
 			m_current.rgba = m_rgba.data();
 			for (int p = 0; p < 3; ++p)
 			{

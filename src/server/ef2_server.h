@@ -55,6 +55,12 @@ struct EntitySnapshot
 	int viewmodelIndex = 0;
 	std::string modelPath;
 	std::string viewmodelPath;
+	std::string customShaderPath;
+	std::string beamShaderPath;
+	std::string loopSoundPath;
+	float loopSoundVolume = 1.0f;
+	float loopSoundMinDist = 0.0f;
+	float shaderTime = 0.0f;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
 	float origin2[3] = { 0.0f, 0.0f, 0.0f };
 	float angles[3] = { 0.0f, 0.0f, 0.0f };
@@ -187,6 +193,8 @@ public:
 
 	bool IsInitialized() const;
 	bool IsMapLoaded() const;
+	const std::string& DataDir() const;
+	bool ConsumeTimeScale(float& outTimeScale);
 	ServerStats GetStats() const;
 	void CollectActiveEntities(std::vector<EntitySnapshot>& out) const;
 	bool GetPlayerSnapshot(PlayerSnapshot& out) const;

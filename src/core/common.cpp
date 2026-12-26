@@ -342,11 +342,16 @@ qboolean Com_SelectGame( const char *gameId )
 	CL_StartHunkUsers();
 	CL_ShowMainMenuAfterSwitch();
 
-	// When picking a season from the launcher screen, play its opening movie if enabled.
+	// When picking a season from the launcher screen, play its opening movie(s) if enabled.
 	if ( !hadGame && com_bootlogo && com_bootlogo->integer ) {
 		const df3GameDesc_t *gd = DF3_GameDesc();
-		if ( gd && gd->openingMovieCount > 0 && gd->openingMovies[0][0] ) {
-			Cbuf_AddText( va( "cinematic %s\n", gd->openingMovies[0] ) );
+		if ( gd && gd->openingMovieCount > 0 ) {
+			extern void CL_QueueOpeningMovies( const char *const *movies, int count );
+			const char *list[DF3_GAME_MAX_OPENING_MOVIES];
+			for ( int m = 0; m < gd->openingMovieCount; ++m ) {
+				list[m] = gd->openingMovies[m];
+			}
+			CL_QueueOpeningMovies( list, gd->openingMovieCount );
 		}
 	}
 
@@ -1858,8 +1863,13 @@ void Com_Init( char *commandLine ) {
 			if ( Com_GameChosen() && com_bootlogo->integer )
 			{
 				const df3GameDesc_t *gd = DF3_GameDesc();
-				if ( gd && gd->openingMovieCount > 0 && gd->openingMovies[0][0] ) {
-					Cbuf_AddText( va( "cinematic %s\n", gd->openingMovies[0] ) );
+				if ( gd && gd->openingMovieCount > 0 ) {
+					extern void CL_QueueOpeningMovies( const char *const *movies, int count );
+					const char *list[DF3_GAME_MAX_OPENING_MOVIES];
+					for ( int m = 0; m < gd->openingMovieCount; ++m ) {
+						list[m] = gd->openingMovies[m];
+					}
+					CL_QueueOpeningMovies( list, gd->openingMovieCount );
 				}
 			}
 		}

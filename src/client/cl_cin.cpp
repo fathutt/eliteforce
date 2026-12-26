@@ -44,6 +44,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../core/game_desc.h"
 #include "ui/rml/cl_rml.h"
 #include <algorithm>
+#include <deque>
+#include <string>
 #include "client_ui.h"	// CHC
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"
@@ -81,6 +83,31 @@ typedef struct {
 static cin_cache		cinTable[MAX_VIDEO_HANDLES];
 static int				CL_handle = -1;
 static int64_t			CL_iPlaybackStartTime;	// so I can stop users quitting playback <1 second after it starts (usec)
+static std::deque<std::string> sOpeningMovieQueue;
+static bool sPlayingFromOpeningQueue = false;
+
+void CL_QueueOpeningMovies( const char *const *movies, int count )
+{
+	sOpeningMovieQueue.clear();
+	if ( !movies || count <= 0 ) {
+		return;
+	}
+	int firstValid = -1;
+	for ( int i = 0; i < count; ++i ) {
+		if ( !movies[i] || !movies[i][0] ) {
+			continue;
+		}
+		if ( firstValid < 0 ) {
+			firstValid = i;
+		} else {
+			sOpeningMovieQueue.emplace_back( movies[i] );
+		}
+	}
+	if ( firstValid >= 0 ) {
+		sPlayingFromOpeningQueue = true;
+		Cbuf_AddText( va( "cinematic %s\n", movies[firstValid] ) );
+	}
+}
 
 // Video audio streams through OpenAL (SND-12 / CIN-16).
 
@@ -256,6 +283,28 @@ static void CIN_ResolveVideoPath( const char *arg, char *out, size_t outSize )
 	}
 }
 
+static bool CIN_HasSpaceScene( const char *arg )
+{
+	if ( !arg || !arg[0] ) {
+		return false;
+	}
+	char stem[MAX_QPATH];
+	const char *base = arg;
+	if ( const char *sl = strrchr( base, '/' ) ) base = sl + 1;
+	if ( const char *bs = strrchr( base, '\\' ) ) base = bs + 1;
+	Q_strncpyz( stem, base, sizeof( stem ) );
+	COM_StripExtension( stem, stem, sizeof( stem ) );
+	if ( !stem[0] ) {
+		return false;
+	}
+	for ( char *p = stem; *p; ++p ) {
+		*p = (char)tolower( (unsigned char)*p );
+	}
+	char cinPath[MAX_QPATH];
+	Com_sprintf( cinPath, sizeof( cinPath ), "cinematics/%s.dfscript", stem );
+	return FS_ReadFile( cinPath, nullptr ) > 0;
+}
+
 static bool CIN_TryLoadSpaceScene( const char *arg, df3::cin::SpaceScene &outScene )
 {
 	if ( !arg || !arg[0] ) {
@@ -325,8 +374,17 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 	fd.y = 0;
 	fd.width = cls.glconfig.vidWidth;
 	fd.height = cls.glconfig.vidHeight;
+	// Frame real-time 3D space cinematics to centered 16:9 on ultrawide (>16:9) monitors
+	// so 32:9 (5120x1440) displays get clean left/right pillarbox bars instead of vertical crop.
+	constexpr float kTargetAspect = 16.0f / 9.0f;
+	const float dispAspect = ( fd.height > 0 ) ? ( (float)fd.width / (float)fd.height ) : kTargetAspect;
+	if ( dispAspect > kTargetAspect + 0.01f && fd.height > 0 ) {
+		const int targetW = std::clamp( (int)std::lround( (float)fd.height * kTargetAspect ), 1, fd.width );
+		fd.x = ( fd.width - targetW ) / 2;
+		fd.width = targetW;
+	}
 	fd.fov_x = cam.fov;
-	const float aspect = ( fd.height > 0 ) ? ( (float)fd.width / (float)fd.height ) : ( 16.0f / 9.0f );
+	const float aspect = ( fd.height > 0 ) ? ( (float)fd.width / (float)fd.height ) : kTargetAspect;
 	const float tanHalfX = tanf( fd.fov_x * ( (float)M_PI / 360.0f ) );
 	fd.fov_y = atanf( tanHalfX / aspect ) * ( 360.0f / (float)M_PI );
 	fd.time = (int)c.spaceTimeMs;
@@ -418,6 +476,21 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 	}
 
 	re.RenderScene( &fd );
+
+	if ( dispAspect > kTargetAspect + 0.01f ) {
+		const float fullW = (float)SCREEN_HEIGHT * dispAspect;
+		const float x0 = 320.0f - fullW * 0.5f;
+		const float targetVirtW = (float)SCREEN_HEIGHT * kTargetAspect;
+		const float leftEdge = 320.0f - targetVirtW * 0.5f;
+		const float rightEdge = 320.0f + targetVirtW * 0.5f;
+		const float leftW = leftEdge - x0;
+		const float rightW = ( x0 + fullW ) - rightEdge;
+		const vec4_t black = { 0.0f, 0.0f, 0.0f, 1.0f };
+		if ( leftW > 0.5f )
+			SCR_FillRect( x0, 0.0f, leftW, (float)SCREEN_HEIGHT, black );
+		if ( rightW > 0.5f )
+			SCR_FillRect( rightEdge, 0.0f, rightW, (float)SCREEN_HEIGHT, black );
+	}
 }
 
 static void CIN_ShutdownSource( int handle )
@@ -443,10 +516,18 @@ static void CIN_ShutdownSource( int handle )
 	c.status = FMV_EOF;
 	if ( c.alterGameState ) {
 		cls.state = CA_DISCONNECTED;
-		const char *s = Cvar_VariableString( "nextmap" );
-		if ( s[0] ) {
-			Cbuf_ExecuteText( EXEC_APPEND, va( "%s\n", s ) );
-			Cvar_Set( "nextmap", "" );
+		if ( sPlayingFromOpeningQueue && !sOpeningMovieQueue.empty() ) {
+			std::string next = std::move( sOpeningMovieQueue.front() );
+			sOpeningMovieQueue.pop_front();
+			Cbuf_ExecuteText( EXEC_APPEND, va( "cinematic %s\n", next.c_str() ) );
+		} else {
+			sPlayingFromOpeningQueue = false;
+			sOpeningMovieQueue.clear();
+			const char *s = Cvar_VariableString( "nextmap" );
+			if ( s[0] ) {
+				Cbuf_ExecuteText( EXEC_APPEND, va( "%s\n", s ) );
+				Cvar_Set( "nextmap", "" );
+			}
 		}
 		CL_handle = -1;
 	}
@@ -615,8 +696,10 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 		c.shader = (qboolean)( ( systemBits & CIN_shader ) != 0 );
 		if ( c.alterGameState ) {
 			Con_Close();
+			CL_RmlSetSubtitle( "", "", qfalse );
+			S_StopBackgroundTrack();
 			if ( cls.uiStarted ) {
-				Cvar_Set( "cl_rmlMenu", "" );
+				CL_RmlCloseImmediate();
 			}
 			cls.state = CA_CINEMATIC;
 		}
@@ -697,8 +780,10 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 
 	if ( c.alterGameState ) {
 		Con_Close();
+		CL_RmlSetSubtitle( "", "", qfalse );
+		S_StopBackgroundTrack();
 		if ( cls.uiStarted ) {
-			Cvar_Set( "cl_rmlMenu", "" );
+			CL_RmlCloseImmediate();
 		}
 		cls.state = CA_CINEMATIC;
 	}
@@ -800,10 +885,9 @@ static int	 stopCinematicCallCount = 0;
 
 static qboolean CIN_HardwareReadyToPlayVideos(void)
 {
-	if (com_fullyInitialized && cls.rendererStarted &&
-								cls.soundStarted	&&
-								cls.soundRegistered
-		)
+	const bool soundDisabled = ( Cvar_VariableIntegerValue( "s_initsound" ) == 0 );
+	if ( com_fullyInitialized && cls.rendererStarted &&
+		 ( soundDisabled || ( cls.soundStarted && cls.soundRegistered ) ) )
 	{
 		return qtrue;
 	}
@@ -852,7 +936,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 	arg = &sTemp[0];
 
 	extern qboolean S_FileExists( const char *psFilename );
-	if (S_FileExists( arg ))
+	if ( CIN_HasSpaceScene( arg ) || S_FileExists( arg ) )
 	{
 		SCR_StopCinematic();
 		// command-line hack to avoid problems when playing intro video before app is fully setup...
@@ -1171,6 +1255,8 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 	// an immediately-following scripted camera cutscene is skipped too.
 	if ( bAllowRefusal )
 	{
+		sPlayingFromOpeningQueue = false;
+		sOpeningMovieQueue.clear();
 		CL_RmlCrawlStop();
 		if ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
 		{
@@ -1210,6 +1296,8 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES &&
 		stopCinematicCallCount != 1) {			// hello no, don't want this plz
+		sPlayingFromOpeningQueue = false;
+		sOpeningMovieQueue.clear();
 		CIN_StopCinematic(CL_handle);
 		S_StopAllSounds ();
 		CL_handle = -1;

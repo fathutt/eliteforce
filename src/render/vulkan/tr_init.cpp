@@ -1063,7 +1063,7 @@ void R_Register( void )
 		// Decided per draw rather than at shader load, deliberately: that is what
 		// lets one run draw the same room both ways and subtract the two frames.
 		// r_liquids is the precedent and the reason is the same.
-		{ &r_fakeLightVolumes, "r_fakeLightVolumes", "1", CVAR_ARCHIVE_ND,
+		{ &r_fakeLightVolumes, "r_fakeLightVolumes", "0", CVAR_ARCHIVE_ND,
 			"draw the hand-built light beams retail maps carry as geometry" },
 		{ &r_uploadQueue, "r_uploadQueue", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"upload textures through a second command buffer instead of blocking the frame" },

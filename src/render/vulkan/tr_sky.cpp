@@ -664,15 +664,18 @@ static void DrawSkyFullscreen( image_t *cube )
 
 		const int sunMode = r_skySun ? r_skySun->integer : 1;
 		const int cloudMode = r_skyClouds ? r_skyClouds->integer : 1;
+		// Never superimpose procedural daytime clouds or sun disc over explicit shader
+		// cubemaps (e.g. EF1/EF2 space skies env/stars, env/junk, env/bsky).
+		const qboolean usingShaderCube = ( tess.shader && tess.shader->sky && tess.shader->sky->cube == cube ) ? qtrue : qfalse;
 
-		if ( ( sunMode == 1 && hasDfwSky && hasSun ) || sunMode >= 2 ) {
+		if ( ( sunMode == 1 && hasDfwSky && hasSun && !usingShaderCube ) || sunMode >= 2 ) {
 			VectorCopy( sunDir, skyGlobal.skySunDir );
 			skyGlobal.skySunDir[3] = 0.015f; // ~0.86 deg solar disc half-angle
 			VectorCopy( sunCol, skyGlobal.skySunColor );
 			skyGlobal.skySunColor[3] = 1.0f; // Mie corona & aureole scale
 		}
 
-		if ( ( cloudMode == 1 && hasDfwSky ) || cloudMode >= 2 ) {
+		if ( ( cloudMode == 1 && hasDfwSky && !usingShaderCube ) || cloudMode >= 2 ) {
 			if ( skyGlobal.skySunDir[3] == 0.0f ) {
 				VectorCopy( sunDir, skyGlobal.skySunDir );
 				VectorCopy( sunCol, skyGlobal.skySunColor );
@@ -1251,9 +1254,12 @@ void RB_StageIteratorSky( void )
 			DrawSkyOrbital( orbParams );
 			DrawSkyHorizonRings();
 		} else {
-			image_t *skyCube = R_DfwGetSkyCube( tr.world );
+			image_t *skyCube = R_DfwHasExplicitSkyCube( tr.world ) ? R_DfwGetSkyCube( tr.world ) : nullptr;
 			if ( skyCube == nullptr && tess.shader->sky != nullptr ) {
 				skyCube = tess.shader->sky->cube;
+			}
+			if ( skyCube == nullptr ) {
+				skyCube = R_DfwGetSkyCube( tr.world );
 			}
 			if ( skyCube != nullptr && !backEnd.skyRenderedThisView ) {
 				DrawSkyFullscreen( skyCube );

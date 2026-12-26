@@ -17,6 +17,7 @@ Foundation.
 #include "rml_text.h"
 #include "rml_crawl_state.h"
 #include "client/cl_binds.h"
+#include "audio/snd_public.h"
 #include "core/game_desc.h"
 
 extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
@@ -600,6 +601,59 @@ void CL_RmlPruneDoors( Rml::Element *element )
 	}
 }
 
+enum class RmlUiSfx { Hover, Click, Back, Change, Reject };
+
+static void CL_RmlPlayUiSound( RmlUiSfx kind )
+{
+	const char *gid = Com_GameId();
+	const bool isEf1 = ( gid && !Q_stricmp( gid, "ef1" ) );
+	const char *ef2Sfx = nullptr;
+	const char *ef1Sfx = nullptr;
+	switch ( kind ) {
+	case RmlUiSfx::Hover:  ef2Sfx = "sound/misc/menu/hover.wav";  ef1Sfx = "sound/interface/button2.wav"; break;
+	case RmlUiSfx::Click:  ef2Sfx = "sound/misc/menu/click.wav";  ef1Sfx = "sound/interface/button1.wav"; break;
+	case RmlUiSfx::Back:   ef2Sfx = "sound/misc/menu/back1.wav";  ef1Sfx = "sound/interface/button3.wav"; break;
+	case RmlUiSfx::Change: ef2Sfx = "sound/misc/menu/change.wav"; ef1Sfx = "sound/interface/button4.wav"; break;
+	case RmlUiSfx::Reject: ef2Sfx = "sound/misc/menu/reject.wav"; ef1Sfx = "sound/interface/button5.wav"; break;
+	}
+	const char *primary = isEf1 ? ef1Sfx : ef2Sfx;
+	const char *fallback = isEf1 ? ef2Sfx : ef1Sfx;
+	sfxHandle_t sfx = primary ? S_RegisterSound( primary ) : 0;
+	if ( !sfx && fallback ) {
+		sfx = S_RegisterSound( fallback );
+	}
+	if ( sfx ) {
+		S_StartLocalSound( sfx, CHAN_LOCAL_SOUND );
+	}
+}
+
+static std::string rml_menuMusicGame;
+
+static void CL_RmlMaybeStartMenuMusic( void )
+{
+	if ( cls.state != CA_DISCONNECTED || !Com_GameChosen() ) {
+		return;
+	}
+	const char *gid = Com_GameId();
+	if ( !gid || !gid[0] ) {
+		return;
+	}
+	if ( rml_menuMusicGame == gid ) {
+		return;
+	}
+	const char *track = nullptr;
+	if ( !Q_stricmp( gid, "ef1" ) ) {
+		track = "music/elite1.mp3";
+	} else {
+		track = "sound/music/intro/intro.mp3";
+	}
+	extern qboolean S_FileExists( const char *psFilename );
+	if ( S_FileExists( track ) ) {
+		S_StartBackgroundTrack( track, track, qfalse );
+		rml_menuMusicGame = gid;
+	}
+}
+
 void CL_RmlGoto( const char *document )
 {
 	if ( rml_menu_depth < MAX_MENU_DEPTH ) {
@@ -638,6 +692,7 @@ void CL_RmlBack( void )
 		to = rml_menu_back[rml_menu_depth];
 	}
 
+	CL_RmlPlayUiSound( RmlUiSfx::Back );
 	rml_menu_navigating = qtrue;
 	Cvar_Set( "cl_rmlMenu", to );
 }
@@ -652,9 +707,29 @@ void CL_RmlBack( void )
 class Df3OptionListener : public Rml::EventListener
 {
 public:
+	Rml::Element *lastHovered = nullptr;
+
 	void ProcessEvent( Rml::Event &event ) override
 	{
 		Rml::Element *element = event.GetTargetElement();
+
+		if ( event.GetId() == Rml::EventId::Mouseover ) {
+			Rml::Element *hit = nullptr;
+			for ( Rml::Element *cur = element; cur; cur = cur->GetParentNode() ) {
+				if ( cur->IsClassSet( "opt" ) || cur->IsClassSet( "tab" ) ||
+					 cur->IsClassSet( "step" ) || cur->IsClassSet( "map-btn" ) ) {
+					hit = cur;
+					break;
+				}
+			}
+			if ( hit && hit != lastHovered && !hit->IsClassSet( "locked" ) ) {
+				lastHovered = hit;
+				CL_RmlPlayUiSound( RmlUiSfx::Hover );
+			} else if ( !hit ) {
+				lastHovered = nullptr;
+			}
+			return;
+		}
 
 		if ( event.GetId() == Rml::EventId::Change ) {
 			while ( element ) {
@@ -666,6 +741,7 @@ public:
 						const int idx = sel->GetSelection();
 						if ( idx >= 0 && idx != UI_OptionValueIndex( opt ) ) {
 							UI_OptionSetIndex( opt, idx );
+							CL_RmlPlayUiSound( RmlUiSfx::Change );
 						}
 					}
 					return;
@@ -689,10 +765,17 @@ public:
 				// ONE FOCUS, shared by the pointer and the keyboard.
 				CL_RmlFocusById( id.c_str() );
 
+				const bool isLocked = element->IsClassSet( "locked" );
+				const bool isStep = element->IsClassSet( "step" );
+				const bool isBack = ( id == "back" );
 				rml_inEvent = qtrue;
 				const qboolean handled = CL_RmlActivate( id.c_str() );
 				rml_inEvent = qfalse;
 				if ( handled ) {
+					if ( !isBack ) {
+						CL_RmlPlayUiSound( isLocked ? RmlUiSfx::Reject
+							: ( isStep ? RmlUiSfx::Change : RmlUiSfx::Click ) );
+					}
 					return;
 				}
 			}
@@ -716,6 +799,31 @@ static Df3OptionListener rml_listener;
 int		rml_bindWait = -1;
 qboolean	rml_paused = qfalse;
 Rml::EventListener *CL_RmlListener( void ) { return &rml_listener; }
+
+void CL_RmlCloseImmediate( void )
+{
+	if ( rml_menu ) {
+		rml_menu->Close();
+		rml_menu = nullptr;
+	}
+	if ( rml_menu_closing ) {
+		rml_menu_closing->Close();
+		rml_menu_closing = nullptr;
+	}
+	rml_menu_name[0] = '\0';
+	rml_menu_closing_name[0] = '\0';
+	rml_menu_depth = 0;
+	rml_menu_options = qfalse;
+	rml_menu_dirty = 0;
+	rml_rows.clear();
+	rml_menu_row = -1;
+	rml_bindWait = -1;
+	rml_listener.lastHovered = nullptr;
+	rml_menuMusicGame.clear();
+	if ( cl_rmlMenu ) {
+		Cvar_Set( "cl_rmlMenu", "" );
+	}
+}
 
 const char *CL_RmlText( const char *key )
 {
@@ -1172,24 +1280,43 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 		return qtrue;
 
 	case A_CURSOR_UP:
-		CL_RmlFocusRow( CL_RmlNextRow( rml_menu_row < 0 ? 0 : rml_menu_row, -1 ) );
+	{
+		const int nextRow = CL_RmlNextRow( rml_menu_row < 0 ? 0 : rml_menu_row, -1 );
+		if ( nextRow != rml_menu_row ) {
+			CL_RmlFocusRow( nextRow );
+			CL_RmlPlayUiSound( RmlUiSfx::Hover );
+		}
 		return qtrue;
+	}
 
 	case A_CURSOR_DOWN:
-		CL_RmlFocusRow( CL_RmlNextRow( rml_menu_row < 0 ? -1 : rml_menu_row, 1 ) );
+	{
+		const int nextRow = CL_RmlNextRow( rml_menu_row < 0 ? -1 : rml_menu_row, 1 );
+		if ( nextRow != rml_menu_row ) {
+			CL_RmlFocusRow( nextRow );
+			CL_RmlPlayUiSound( RmlUiSfx::Hover );
+		}
 		return qtrue;
+	}
 
 	case A_CURSOR_LEFT:
 	case A_CURSOR_RIGHT:
 		if ( rml_menu_row >= 0 && rml_menu_row < (int)rml_rows.size() ) {
 			CL_RmlStepRow( rml_rows[rml_menu_row].c_str(), ( key == A_CURSOR_RIGHT ) ? 1 : -1 );
+			CL_RmlPlayUiSound( RmlUiSfx::Change );
 		}
 		return qtrue;
 
 	case A_ENTER:
 	case A_KP_ENTER:
 		if ( rml_menu_row >= 0 && rml_menu_row < (int)rml_rows.size() ) {
-			CL_RmlActivate( rml_rows[rml_menu_row].c_str() );
+			const std::string &rowId = rml_rows[rml_menu_row];
+			Rml::Element *rowEl = rml_menu ? rml_menu->GetElementById( rowId ) : nullptr;
+			const bool isLocked = rowEl && rowEl->IsClassSet( "locked" );
+			const bool isBack = ( rowId == "back" );
+			if ( CL_RmlActivate( rowId.c_str() ) && !isBack ) {
+				CL_RmlPlayUiSound( isLocked ? RmlUiSfx::Reject : RmlUiSfx::Click );
+			}
 		}
 		return qtrue;
 	}
@@ -1334,6 +1461,7 @@ static void CL_RmlMenu( void )
 		rml_rows.clear();
 		rml_menu_row = -1;
 		rml_bindWait = -1;
+		rml_listener.lastHovered = nullptr;
 
 		// AND THE NAME GOES WITH IT, because the name says what is UP and from
 		// this line nothing is.
@@ -1366,6 +1494,12 @@ static void CL_RmlMenu( void )
 		return;
 	}
 	CL_RmlAssembleMenu( rml_menu, qtrue );
+	if ( cls.state == CA_DISCONNECTED && Com_GameChosen() &&
+		 ( !Q_stricmp( want, "rml/main.rml" ) || !Q_stricmp( want, "rml/episodes.rml" ) ) ) {
+		CL_RmlMaybeStartMenuMusic();
+	} else if ( cls.state != CA_DISCONNECTED ) {
+		rml_menuMusicGame.clear();
+	}
 
 	// The fade, set on the document rather than declared in the style sheet.
 	{
@@ -1967,6 +2101,7 @@ qboolean CL_RmlWantsKeys( void ) { return qfalse; }
 qboolean CL_RmlIsBinding( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlSetActiveMenu( const char * ) { return qfalse; }
+void CL_RmlCloseImmediate( void ) {}
 void CL_RmlClearFailedMenu( void ) {}
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}

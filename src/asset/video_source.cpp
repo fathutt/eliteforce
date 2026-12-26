@@ -81,7 +81,9 @@ void YuvToRgbRows(ColorMatrix matrix, bool limitedRange, float rows[3][4])
 void ConvertYuv420ToRgba(const uint8_t* const planes[3], const int32_t stride[3],
 						 uint32_t width, uint32_t height,
 						 ColorMatrix matrix, bool limitedRange,
-						 uint8_t* outRgba)
+						 uint8_t* outRgba,
+						 uint8_t xChromaShift,
+						 uint8_t yChromaShift)
 {
 	if (!planes || !planes[0] || !planes[1] || !planes[2] || !outRgba || width == 0 || height == 0)
 		return;
@@ -118,15 +120,15 @@ void ConvertYuv420ToRgba(const uint8_t* const planes[3], const int32_t stride[3]
 	for (uint32_t y = 0; y < height; ++y)
 	{
 		const uint8_t* yRow = yPlane + (size_t)y * (size_t)yStride;
-		const uint8_t* uRow = uPlane + (size_t)(y >> 1) * (size_t)uStride;
-		const uint8_t* vRow = vPlane + (size_t)(y >> 1) * (size_t)vStride;
+		const uint8_t* uRow = uPlane + (size_t)(y >> yChromaShift) * (size_t)uStride;
+		const uint8_t* vRow = vPlane + (size_t)(y >> yChromaShift) * (size_t)vStride;
 		uint8_t* dst = outRgba + (size_t)y * (size_t)width * 4u;
 
 		for (uint32_t x = 0; x < width; ++x)
 		{
 			const int32_t Y = (int32_t)yRow[x];
-			const int32_t U = (int32_t)uRow[x >> 1];
-			const int32_t V = (int32_t)vRow[x >> 1];
+			const int32_t U = (int32_t)uRow[x >> xChromaShift];
+			const int32_t V = (int32_t)vRow[x >> xChromaShift];
 			const int32_t yTerm = cy * Y;
 
 			dst[0] = clampByte(yTerm + crv * V + rBias);

@@ -114,7 +114,9 @@ void YuvToRgbRows(ColorMatrix matrix, bool limitedRange, float rows[3][4]);
 void ConvertYuv420ToRgba(const uint8_t* const planes[3], const int32_t stride[3],
 						 uint32_t width, uint32_t height,
 						 ColorMatrix matrix, bool limitedRange,
-						 uint8_t* outRgba);
+						 uint8_t* outRgba,
+						 uint8_t xChromaShift = 1,
+						 uint8_t yChromaShift = 1);
 
 const char* CodecName(Codec codec);
 

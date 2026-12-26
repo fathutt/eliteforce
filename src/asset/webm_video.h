@@ -67,6 +67,8 @@ struct WebmVideoFrame
 	double seconds = 0.0;
 	bool limitedRange = true;
 	ColorMatrix matrix = ColorMatrix::Bt709;
+	uint8_t xChromaShift = 1;
+	uint8_t yChromaShift = 1;
 };
 
 class WebmVideo

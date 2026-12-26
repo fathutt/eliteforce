@@ -10,7 +10,7 @@ game {
 	difficulty: easy, normal, hard
 	default_map: borg1
 	aliases: eliteforce1, voyager
-	opening_movies: intro
+	opening_movies: eflogo, intro
 	default_name: Munro
 	custom_character: no
 	legacy_block_button: no

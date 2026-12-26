@@ -21,6 +21,7 @@ later version".
 
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_world_col.h"
+#include "src/asset/dfw.h"
 
 #include <cmath>
 #include <cstdio>
@@ -58,6 +59,122 @@ void TestWorldCollisionBoxSweep()
 	Check(hit.entityNum == 42 && hit.fraction > 0.35f && hit.fraction < 0.45f,
 		  "WorldCollision::TraceBox hits front face of AABB");
 	Check(std::fabs(hit.planeNormal[0] + 1.0f) < 1e-3f, "WorldCollision::TraceBox normal points -X");
+}
+
+void TestPlayerClipAndColMeshFloor()
+{
+	// Build a minimal in-memory .dfw with:
+	//  - 1 DF3 playerclip brush (DF3 CONTENTS_PLAYERCLIP = 1<<4 -> EF2 1<<16, NOT EF2 SLIME 1<<4)
+	//  - 1 horizontal ColMesh floor at z = 0 (verts (-64,-64,0)..(64,64,0))
+	dfw::World w;
+	w.info.boundsMin[0] = -256.0f; w.info.boundsMin[1] = -256.0f; w.info.boundsMin[2] = -256.0f;
+	w.info.boundsMax[0] = 256.0f;  w.info.boundsMax[1] = 256.0f;  w.info.boundsMax[2] = 256.0f;
+
+	dfw::Material mat;
+	mat.name = "texture/common/clip";
+	mat.contentFlags = 1u << 4;
+	w.materials.push_back(mat);
+
+	dfw::Model m0;
+	for (int a = 0; a < 3; ++a) { m0.mins[a] = w.info.boundsMin[a]; m0.maxs[a] = w.info.boundsMax[a]; }
+	m0.firstBrush = 0;
+	m0.brushCount = 1;
+	m0.firstColMesh = 0;
+	m0.colMeshCount = 1;
+	m0.contents = 1u | (1u << 4); // SOLID | DF3 CONTENTS_PLAYERCLIP
+	w.models.push_back(m0);
+
+	// 6 axial planes for playerclip box at x in [64, 96], y in [-32, 32], z in [0, 64]
+	auto addSide = [&](float nx, float ny, float nz, float d) {
+		dfw::ColPlane pl;
+		pl.normal[0] = nx; pl.normal[1] = ny; pl.normal[2] = nz; pl.dist = d;
+		const uint32_t pi = (uint32_t)w.collision.planes.size();
+		w.collision.planes.push_back(pl);
+		dfw::ColBrushSide s;
+		s.planeNum = pi;
+		w.collision.brushSides.push_back(s);
+	};
+	addSide( 1, 0, 0,  96); addSide(-1, 0, 0, -64);
+	addSide( 0, 1, 0,  32); addSide( 0,-1, 0,  32);
+	addSide( 0, 0, 1,  64); addSide( 0, 0,-1,   0);
+	dfw::ColBrush b;
+	b.firstSide = 0; b.sideCount = 6;
+	b.contentFlags = 1u << 4; // DF3 CONTENTS_PLAYERCLIP
+	b.mins[0] = 64; b.mins[1] = -32; b.mins[2] = 0;
+	b.maxs[0] = 96; b.maxs[1] =  32; b.maxs[2] = 64;
+	w.collision.brushes.push_back(b);
+
+	dfw::BvhNode root;
+	root.mins[0] = 64; root.mins[1] = -32; root.mins[2] = 0;
+	root.maxs[0] = 96; root.maxs[1] =  32; root.maxs[2] = 64;
+	root.left = ~0; root.right = 1;
+	w.collision.brushBvh.push_back(root);
+	w.collision.brushOrder.push_back(0);
+
+	// Horizontal triangle mesh floor at z = 0 with DF3 SURF_METALSTEPS (1<<15) and inverted winding
+	// on tri 1 to verify surfaceflag translation and winding-independent slab collision.
+	dfw::ColMesh cm;
+	cm.contentFlags = 1u; // SOLID
+	cm.surfaceFlags = (1u << 15) | (1u << 13); // DF3 SURF_METALSTEPS | SURF_SKY
+	cm.mins[0] = -64; cm.mins[1] = -64; cm.mins[2] = -1;
+	cm.maxs[0] =  64; cm.maxs[1] =  64; cm.maxs[2] =  1;
+	cm.vertices = { -64, -64, 0,  64, -64, 0,  64, 64, 0,  -64, 64, 0 };
+	cm.indices = { 0, 1, 2,  0, 3, 2 }; // tri 0 normal +Z, tri 1 normal -Z (inverted winding)
+	dfw::BvhNode croot;
+	croot.mins[0] = -64; croot.mins[1] = -64; croot.mins[2] = -1;
+	croot.maxs[0] =  64; croot.maxs[1] =  64; croot.maxs[2] =  1;
+	croot.left = ~0; croot.right = 2;
+	cm.triBvh.push_back(croot);
+	cm.triOrder = { 0, 1 };
+	w.collision.meshes.push_back(std::move(cm));
+
+	dfw::BvhNode mroot;
+	mroot.mins[0] = -64; mroot.mins[1] = -64; mroot.mins[2] = -1;
+	mroot.maxs[0] =  64; mroot.maxs[1] =  64; mroot.maxs[2] =  1;
+	mroot.left = ~0; mroot.right = 1;
+	w.collision.meshBvh.push_back(mroot);
+	w.collision.meshOrder.push_back(0);
+
+	std::vector<uint8_t> bytes;
+	std::string err;
+	Check(dfw::WriteBytes(w, bytes, err), ("dfw::WriteBytes failed: " + err).c_str());
+
+	ef2_sv::WorldCollision col;
+	Check(col.Load(bytes, {}, err), ("WorldCollision::Load failed: " + err).c_str());
+
+	// 1. Playerclip brush must translate DF3 bit 4 -> EF2 CONTENTS_PLAYERCLIP (1<<16), NOT SLIME (1<<4).
+	const float pInside[3] = { 80.0f, 0.0f, 32.0f };
+	const int pc = col.PointContents(pInside);
+	Check((pc & (1 << 16)) != 0, "DF3 CONTENTS_PLAYERCLIP translated to EF2 bit 16");
+	Check((pc & (1 << 4)) == 0, "DF3 CONTENTS_PLAYERCLIP does not leak EF2 CONTENTS_SLIME bit 4");
+
+	// 2. Swept player AABB falling onto ColMesh floor must stop at z = 0 (not fall through).
+	// Offset slightly off the -X edge (-70, away from the +X playerclip brush) so ONLY the
+	// player AABB rim overlaps the triangle floor at [-64, 64].
+	const float start[3] = { -70.0f, 0.0f, 32.0f };
+	const float end[3] = { -70.0f, 0.0f, -32.0f };
+	const float mins[3] = { -15.0f, -15.0f, 0.0f };
+	const float maxs[3] = { 15.0f, 15.0f, 96.0f };
+	ef2_sv::TraceHit hit;
+	col.TraceSubModel(start, mins, maxs, end, 0, 1 | (1 << 16), nullptr, nullptr, hit);
+	Check(!hit.allsolid && !hit.startsolid && hit.fraction > 0.45f && hit.fraction < 0.55f && hit.planeNormal[2] > 0.9f,
+		  "Swept player AABB rim stops cleanly on ColMesh floor instead of falling through");
+	Check((hit.surfaceFlags & (1 << 17)) != 0, "DF3 SURF_METALSTEPS translated to EF2 SURF_TYPE_METAL (1<<17)");
+	Check((hit.surfaceFlags & (1 << 2)) != 0, "DF3 SURF_SKY translated to EF2 SURF_SKY (1<<2)");
+
+	// 3. Inverted-winding triangle (tri 1 at (-32, 32)) must also stop falling player AABB,
+	//    and starting flush at z = 0.0 must not tunnel through.
+	const float invStart[3] = { -32.0f, 32.0f, 16.0f };
+	const float invEnd[3] = { -32.0f, 32.0f, -16.0f };
+	ef2_sv::TraceHit invHit;
+	col.TraceSubModel(invStart, mins, maxs, invEnd, 0, 1, nullptr, nullptr, invHit);
+	Check(invHit.fraction < 0.6f && invHit.planeNormal[2] > 0.9f,
+		  "Inverted-winding ColMesh floor stops swept player AABB");
+	const float flushStart[3] = { 0.0f, 0.0f, 0.0f };
+	const float flushEnd[3] = { 0.0f, 0.0f, -10.0f };
+	ef2_sv::TraceHit flushHit;
+	col.TraceSubModel(flushStart, mins, maxs, flushEnd, 0, 1, nullptr, nullptr, flushHit);
+	Check(flushHit.fraction < 0.1f, "Exact-contact player AABB at z=0 does not tunnel through ColMesh floor");
 }
 
 void TestLiveEf2BorgSphere()
@@ -120,6 +237,75 @@ void TestLiveEf2BorgSphere()
 	std::vector<ef2_sv::SoundEvent> soundEvents;
 	sv.DrainSoundEvents(soundEvents);
 	Check(!soundEvents.empty(), "DrainSoundEvents captured live EF2 sound triggers");
+	for (const auto& ev : soundEvents)
+	{
+		Check(ev.soundPath.rfind("localization/", 0) != 0,
+			  ("SoundEvent leaked unlocalized path: " + ev.soundPath).c_str());
+	}
+
+	// Trigger transporter effect and verify RF_DONTDRAW ghost FX entity (fx-beamsparkle.tik)
+	// remains visible to cgame (hidden == false) with init_client emitters intact.
+	sv.ConsoleCommand("script $cinematicTransporter_Munro displayEffect TransportOut FederationNoAnim");
+	for (int f = 0; f < 4; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	{
+		std::vector<ef2_sv::EntitySnapshot> tsnaps;
+		sv.CollectActiveEntities(tsnaps);
+		bool sawSparkleFx = false;
+		bool sawCustomShader = false;
+		for (const auto& s : tsnaps)
+		{
+			if (!s.hidden && s.modelPath.find("fx-beamsparkle") != std::string::npos)
+			{
+				if (const auto* md = sv.Models().GetModel(s.modelIndex))
+				{
+					std::vector<const dfo_model::Command*> icmds;
+					md->CollectInitCommands(true, icmds);
+					if (!icmds.empty() && (s.renderfx & (1 << 7)) != 0)
+						sawSparkleFx = true;
+				}
+			}
+			if (!s.hidden && (s.eFlags & (1 << 7)) != 0 && s.customShaderPath == "transport")
+				sawCustomShader = true;
+		}
+		Check(sawSparkleFx, "TransportOut spawns non-hidden RF_DONTDRAW fx-beamsparkle with init_client emitters");
+		Check(sawCustomShader, "TransportOut sets EF_EFFECT_CUSTOM with customShader 'transport'");
+	}
+
+	// Skip intro and fire I-Mod to verify weapon fire animation & TIKI client commands.
+	sv.ConsoleCommand("script thread cinematic_intro_skipthread");
+	for (int f = 0; f < 40; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	bool sawWeaponFire = false;
+	for (int f = 0; f < 10; ++f)
+	{
+		sv.RunFrame(50, 0, 0, (1 << 1), 0.0f, 0.0f); // BUTTON_ATTACKLEFT
+		std::vector<ef2_sv::EntitySnapshot> fsnaps;
+		sv.CollectActiveEntities(fsnaps);
+		for (const auto& s : fsnaps)
+		{
+			if (s.parent == 0 && s.viewmodelIndex > 0)
+			{
+				const auto* vm = sv.Models().GetModel(s.viewmodelIndex);
+				if (vm)
+				{
+					const int ai = s.anim & 0x1FF;
+					const char* aname = (ai >= 0 && ai < (int)vm->anims.size()) ? vm->anims[(size_t)ai].alias.c_str() : "?";
+					if (std::getenv("EF2_VERBOSE"))
+					{
+						std::printf("  vm frame=%d vm=%s anim=%d(%s) f=%d tAnim=%d tF=%d tagBarrel=%d\n",
+									f, s.viewmodelPath.c_str(), ai, aname, s.frame & 0x1FFF, s.torsoAnim & 0x1FF,
+									s.torsoFrame & 0x1FFF, vm->TagNumForName("tag_barrel"));
+					}
+					std::vector<const dfo_model::Command*> ccmds;
+					vm->CollectFrameCommands(ai, 0, true, ccmds);
+					if (std::string(aname).find("fire") != std::string::npos && !ccmds.empty())
+						sawWeaponFire = true;
+				}
+			}
+		}
+	}
+	Check(sawWeaponFire, "Firing I-Mod plays fire animation with client beam/sound commands");
 
 	// Verify Recast/Detour .dfnav pathfinding and skeletal EvaluatePoseAndSkin.
 	std::vector<ef2_sv::EntitySnapshot> snaps;
@@ -190,6 +376,39 @@ void TestLiveEf2BorgSphere()
 				stAfter.frameCount, stAfter.activeEntities, stAfter.navQueries, stAfter.navHits);
 
 	sv.Shutdown();
+
+	// Verify EF1 game switch & Voyager tour/deck01 door auto-open (if sibling ef1 data exists).
+	const fs::path ef1Dir = fs::path(dataDir).parent_path() / "ef1";
+	if (fs::is_regular_file(ef1Dir / "level/tour/deck01.dfw"))
+	{
+		Check(sv.Init(ef1Dir.string(), saveDir, err), ("EF1 Ef2Server::Init failed: " + err).c_str());
+		Check(sv.LoadMap("tour/deck01", err), ("EF1 LoadMap(tour/deck01) failed: " + err).c_str());
+		std::vector<ef2_sv::EntitySnapshot> beforeSnaps, afterSnaps;
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+		sv.CollectActiveEntities(beforeSnaps);
+		for (int f = 0; f < 30; ++f)
+			sv.RunFrame(50, 127, 0, 0, 0.0f, 0.0f);
+		sv.CollectActiveEntities(afterSnaps);
+		bool doorMoved = false;
+		for (const auto& a : afterSnaps)
+		{
+			if (!a.bmodel) continue;
+			for (const auto& b : beforeSnaps)
+			{
+				if (b.number == a.number)
+				{
+					const float dx = a.origin[0] - b.origin[0];
+					const float dy = a.origin[1] - b.origin[1];
+					const float dz = a.origin[2] - b.origin[2];
+					if (dx * dx + dy * dy + dz * dz > 16.0f)
+						doorMoved = true;
+				}
+			}
+		}
+		Check(doorMoved, "EF1 tour/deck01 Voyager turbolift door opens automatically when approached");
+		sv.Shutdown();
+	}
+
 	std::error_code ec;
 	fs::remove_all(saveDir, ec);
 }
@@ -199,6 +418,7 @@ void TestLiveEf2BorgSphere()
 int main()
 {
 	TestWorldCollisionBoxSweep();
+	TestPlayerClipAndColMeshFloor();
 	TestLiveEf2BorgSphere();
 	if (gFailures)
 	{

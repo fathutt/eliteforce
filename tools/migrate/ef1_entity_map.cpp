@@ -359,6 +359,21 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			const std::string model = e.Get("model");
 			if (!model.empty() && model[0] == '*')
 			{
+				// Translate EF1 func_door spawnflags (1=START_OPEN, 4=CRUSHER, 8=TOGGLE, 16=FORCE_ACTIVATE, 0=auto-open)
+				// into EF2 Door spawnflags (1=START_OPEN, 32=TOGGLE, 64=DOOR_AUTO_OPEN).
+				const int rawSf = std::atoi(e.Get("spawnflags").c_str());
+				const bool hasTargetname = !e.Get("targetname").empty();
+				int ef2Sf = 0;
+				if (rawSf & 1) ef2Sf |= 1;
+				if ((rawSf & 8) && hasTargetname) ef2Sf |= 32;
+				if (!hasTargetname && !(ef2Sf & 32))
+					ef2Sf |= 64;
+				if (std::atoi(e.Get("dmg").c_str()) < 0)
+					e.Set("dmg", "0");
+				if (ef2Sf != 0)
+					e.Set("spawnflags", std::to_string(ef2Sf));
+				else
+					e.Erase("spawnflags");
 				res.mappedDoors++;
 				EmitEntity(os, e);
 			}

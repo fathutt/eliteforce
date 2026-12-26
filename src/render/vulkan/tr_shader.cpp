@@ -3371,11 +3371,23 @@ static qboolean R_IsFakeLightVolume( void )
 		return qfalse;
 	}
 
-	if ( ( shader.surfaceFlags & ( SURF_NOMARKS | SURF_NOIMPACT ) ) != ( SURF_NOMARKS | SURF_NOIMPACT ) ) {
+	if ( shader.contentFlags & CONTENTS_SOLID ) {
 		return qfalse;
 	}
 
-	if ( shader.contentFlags & CONTENTS_SOLID ) {
+	// Recognize EF2/EF1 fake volumetric light cones & beam strips (texture/lights/volume_*,
+	// texture/lights/acyel, model/mapobjects/bridge/lightcone, etc.) which use src_alpha+one
+	// with alphaGen dot and omit SURF_NOMARKS.
+	if ( Q_stristr( shader.name, "lights/volume_" ) != nullptr ||
+		 Q_stristr( shader.name, "lights/acyel" ) != nullptr ||
+		 Q_stristr( shader.name, "lights/acblue" ) != nullptr ||
+		 Q_stristr( shader.name, "lights/acred" ) != nullptr ||
+		 Q_stristr( shader.name, "/lightcone" ) != nullptr ||
+		 Q_stristr( shader.name, "/lightfaces" ) != nullptr ) {
+		return qtrue;
+	}
+
+	if ( ( shader.surfaceFlags & ( SURF_NOMARKS | SURF_NOIMPACT ) ) != ( SURF_NOMARKS | SURF_NOIMPACT ) ) {
 		return qfalse;
 	}
 

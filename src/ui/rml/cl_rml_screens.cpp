@@ -2214,6 +2214,7 @@ void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
 	// of being a screen, not of having a list on it.
 	doc->AddEventListener( "click", CL_RmlListener() );
 	doc->AddEventListener( "change", CL_RmlListener() );
+	doc->AddEventListener( "mouseover", CL_RmlListener() );
 
 	// A screen that declares a host for the settings list gets one.
 	CL_RmlPruneDoors( doc );

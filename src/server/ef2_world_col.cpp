@@ -143,6 +143,45 @@ bool SweepAabbHitsBox(const float start[3],
 	return true;
 }
 
+// Translate DF3 RBSP content bits (src/core/surfaceflags.h) into EF2 fgame bits
+// (src/game/ef2/game/surfaceflags.h). Only bit 0 (SOLID) and bit 27 (DETAIL) match;
+// leaving DF3 PLAYERCLIP (1<<4) untranslated made it EF2 CONTENTS_SLIME and broke floors.
+uint32_t TranslateDf3ContentsToEf2(uint32_t df3)
+{
+	uint32_t out = 0;
+	if (df3 & (1u << 0))  out |= (1u << 0);  // CONTENTS_SOLID
+	if (df3 & (1u << 1))  out |= (1u << 3);  // CONTENTS_LAVA
+	if (df3 & (1u << 17)) out |= (1u << 4);  // CONTENTS_SLIME
+	if (df3 & (1u << 2))  out |= (1u << 5);  // CONTENTS_WATER
+	if (df3 & (1u << 3))  out |= (1u << 6);  // CONTENTS_FOG
+	if (df3 & (1u << 13)) out |= (1u << 7);  // CONTENTS_LADDER
+	if (df3 & (1u << 19)) out |= (1u << 11); // CONTENTS_TELEPORTER
+	if (df3 & (1u << 4))  out |= (1u << 16); // CONTENTS_PLAYERCLIP
+	if (df3 & (1u << 5))  out |= (1u << 17); // CONTENTS_MONSTERCLIP
+	if (df3 & (1u << 7))  out |= (1u << 19); // CONTENTS_WEAPONCLIP (DF3 SHOTCLIP)
+	if (df3 & (1u << 6))  out |= (1u << 22); // CONTENTS_BOTCLIP
+	if (df3 & (1u << 27)) out |= (1u << 27); // CONTENTS_DETAIL
+	if (df3 & (1u << 31)) out |= (1u << 29); // CONTENTS_TRANSLUCENT
+	if (df3 & (1u << 11)) out |= (1u << 31); // CONTENTS_NODROP
+	return out;
+}
+
+uint32_t TranslateDf3SurfaceFlagsToEf2(uint32_t df3)
+{
+	// DF3 RBSP SURF_* bits (src/core/surfaceflags.h) -> EF2 fgame SURF_* bits (src/game/ef2/game/surfaceflags.h).
+	uint32_t out = 0;
+	if (df3 & (1u << 18)) out |= (1u << 0);  // DF3 SURF_NODAMAGE -> EF2 SURF_NODAMAGE
+	if (df3 & (1u << 14)) out |= (1u << 1);  // DF3 SURF_SLICK -> EF2 SURF_SLICK
+	if (df3 & (1u << 13)) out |= (1u << 2);  // DF3 SURF_SKY -> EF2 SURF_SKY
+	if (df3 & (1u << 19)) out |= (1u << 4);  // DF3 SURF_NOIMPACT -> EF2 SURF_NOIMPACT
+	if (df3 & (1u << 20)) out |= (1u << 5);  // DF3 SURF_NOMARKS -> EF2 SURF_NOMARKS
+	if (df3 & (1u << 21)) out |= (1u << 7);  // DF3 SURF_NODRAW -> EF2 SURF_NODRAW
+	if (df3 & (1u << 22)) out |= (1u << 13); // DF3 SURF_NOSTEPS -> EF2 SURF_NOSTEPS
+	if (df3 & (1u << 15)) out |= (1u << 17); // DF3 SURF_METALSTEPS -> EF2 SURF_TYPE_METAL
+	if (df3 & (1u << 23)) out |= (1u << 23); // DF3 SURF_NODLIGHT -> EF2 SURF_NODLIGHT
+	return out;
+}
+
 // Reconstruct Q3/EF2 entity lump text from typed dfw::World::entityList with "*N" bmodels.
 std::string BuildEf2EntitiesText(const dfw::World& world)
 {
@@ -239,6 +278,19 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 		return false;
 
 	ef2EntityString_ = BuildEf2EntitiesText(world_);
+
+	// Remap DF3 RBSP collision flags in-place to EF2 fgame surfaceflags.h layout.
+	for (auto& b : world_.collision.brushes)
+		b.contentFlags = TranslateDf3ContentsToEf2(b.contentFlags);
+	for (auto& bs : world_.collision.brushSides)
+		bs.surfaceFlags = TranslateDf3SurfaceFlagsToEf2(bs.surfaceFlags);
+	for (auto& cm : world_.collision.meshes)
+	{
+		cm.contentFlags = TranslateDf3ContentsToEf2(cm.contentFlags);
+		cm.surfaceFlags = TranslateDf3SurfaceFlagsToEf2(cm.surfaceFlags);
+	}
+	for (auto& mod : world_.models)
+		mod.contents = TranslateDf3ContentsToEf2(mod.contents);
 
 	numAreas_ = (int)world_.areas.areaCount;
 	for (const auto& c : world_.areas.cells)
@@ -527,12 +579,10 @@ void WorldCollision::TraceColMesh(const dfw::ColMesh& mesh,
 	if (!SweepAabbHitsBox(start, end, mins, maxs, mesh.mins, mesh.maxs, ioHit.fraction))
 		return;
 
+	const bool isPoint = (maxs[0] - mins[0] < 1e-4f) && (maxs[1] - mins[1] < 1e-4f) && (maxs[2] - mins[2] < 1e-4f);
 	const float dir[3] = { end[0] - start[0], end[1] - start[1], end[2] - start[2] };
-	const float ext[3] = { 0.5f * (maxs[0] - mins[0]), 0.5f * (maxs[1] - mins[1]), 0.5f * (maxs[2] - mins[2]) };
-	const float cen[3] = { 0.5f * (mins[0] + maxs[0]), 0.5f * (mins[1] + maxs[1]), 0.5f * (mins[2] + maxs[2]) };
-	const float rayStart[3] = { start[0] + cen[0], start[1] + cen[1], start[2] + cen[2] };
-	const float padRadius = std::sqrt(ext[0] * ext[0] + ext[1] * ext[1] + ext[2] * ext[2]);
 
+	// Swept AABB vs beveled triangle polytope (matches Quake 3 patch facet collision).
 	auto testTri = [&](uint32_t triIdx) {
 		const uint32_t i0 = mesh.indices[triIdx * 3u + 0];
 		const uint32_t i1 = mesh.indices[triIdx * 3u + 1];
@@ -541,27 +591,217 @@ void WorldCollision::TraceColMesh(const dfw::ColMesh& mesh,
 		const float* v1 = &mesh.vertices[i1 * 3u];
 		const float* v2 = &mesh.vertices[i2 * 3u];
 
-		float t = 1.0f;
-		float n[3];
-		if (RayTriangleIntersect(rayStart, dir, v0, v1, v2, ioHit.fraction, t, n))
+		constexpr float kSlabHalf = 0.25f;
+		float tMin[3], tMax[3];
+		for (int a = 0; a < 3; ++a)
 		{
-			// Back off slightly along trace for box-extent safety on non-point traces.
-			const float len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
-			if (len > 1e-5f)
-				t = std::max(0.0f, t - (kClipEps + padRadius * 0.25f) / len);
-			if (t < ioHit.fraction)
+			tMin[a] = std::min({ v0[a], v1[a], v2[a] });
+			tMax[a] = std::max({ v0[a], v1[a], v2[a] });
+		}
+		const float padMin[3] = { tMin[0] - kSlabHalf, tMin[1] - kSlabHalf, tMin[2] - kSlabHalf };
+		const float padMax[3] = { tMax[0] + kSlabHalf, tMax[1] + kSlabHalf, tMax[2] + kSlabHalf };
+		if (!SweepAabbHitsBox(start, end, mins, maxs, padMin, padMax, ioHit.fraction))
+			return;
+
+		if (isPoint)
+		{
+			float t = 1.0f;
+			float n[3];
+			if (RayTriangleIntersect(start, dir, v0, v1, v2, ioHit.fraction, t, n))
 			{
-				ioHit.fraction = t;
-				ioHit.planeNormal[0] = n[0];
-				ioHit.planeNormal[1] = n[1];
-				ioHit.planeNormal[2] = n[2];
-				ioHit.planeDist = v0[0] * n[0] + v0[1] * n[1] + v0[2] * n[2];
-				ioHit.planeType = PlaneType(n);
-				ioHit.planeSignbits = PlaneSignbits(n);
-				ioHit.surfaceFlags = (int)mesh.surfaceFlags;
+				const float len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+				if (len > 1e-5f)
+					t = std::max(0.0f, t - kClipEps / len);
+				if (t < ioHit.fraction)
+				{
+					ioHit.fraction = t;
+					ioHit.planeNormal[0] = n[0];
+					ioHit.planeNormal[1] = n[1];
+					ioHit.planeNormal[2] = n[2];
+					ioHit.planeDist = v0[0] * n[0] + v0[1] * n[1] + v0[2] * n[2];
+					ioHit.planeType = PlaneType(n);
+					ioHit.planeSignbits = PlaneSignbits(n);
+					ioHit.surfaceFlags = (int)mesh.surfaceFlags;
+					ioHit.contents = (int)mesh.contentFlags;
+					ioHit.entityNum = entityNum;
+				}
+			}
+			return;
+		}
+
+		const float e0[3] = { v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2] };
+		const float e1[3] = { v2[0] - v1[0], v2[1] - v1[1], v2[2] - v1[2] };
+		const float e2[3] = { v0[0] - v2[0], v0[1] - v2[1], v0[2] - v2[2] };
+		float n[3] = {
+			e0[1] * (v2[2] - v0[2]) - e0[2] * (v2[1] - v0[1]),
+			e0[2] * (v2[0] - v0[0]) - e0[0] * (v2[2] - v0[2]),
+			e0[0] * (v2[1] - v0[1]) - e0[1] * (v2[0] - v0[0]),
+		};
+		const float nlen = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+		if (nlen < 1e-6f)
+			return;
+		n[0] /= nlen;
+		n[1] /= nlen;
+		n[2] /= nlen;
+
+		float enterFrac = -1.0f;
+		float leaveFrac = 1.0f;
+		bool startout = false;
+		bool getout = false;
+		float hitN[3] = { n[0], n[1], n[2] };
+		float hitDist = 0.0f;
+		bool hasHit = false;
+
+		auto clipPlane = [&](const float pn[3], float pd) -> bool {
+			const float ox = (pn[0] < 0.0f) ? maxs[0] : mins[0];
+			const float oy = (pn[1] < 0.0f) ? maxs[1] : mins[1];
+			const float oz = (pn[2] < 0.0f) ? maxs[2] : mins[2];
+			const float dist = pd - (ox * pn[0] + oy * pn[1] + oz * pn[2]);
+			const float d1 = start[0] * pn[0] + start[1] * pn[1] + start[2] * pn[2] - dist;
+			const float d2 = end[0] * pn[0] + end[1] * pn[1] + end[2] * pn[2] - dist;
+			if (d2 > 0.0f) getout = true;
+			if (d1 > 0.0f) startout = true;
+			if (d1 > 0.0f && (d2 >= kClipEps || d2 >= d1))
+				return false;
+			if (d1 <= 0.0f && d2 <= 0.0f)
+				return true;
+			if (d1 > d2)
+			{
+				float f = (d1 - kClipEps) / (d1 - d2);
+				if (f < 0.0f) f = 0.0f;
+				if (f > enterFrac)
+				{
+					enterFrac = f;
+					hitN[0] = pn[0];
+					hitN[1] = pn[1];
+					hitN[2] = pn[2];
+					hitDist = pd;
+					hasHit = true;
+				}
+			}
+			else
+			{
+				const float f = (d1 + kClipEps) / (d1 - d2);
+				if (f < leaveFrac)
+					leaveFrac = f;
+			}
+			return true;
+		};
+
+		// 1. Symmetric thin slab (+/-0.25u along n) so curved/patch floors are solid from
+		//    both winding orders and axial bounding planes never collapse thickness to zero.
+		const float fd = v0[0] * n[0] + v0[1] * n[1] + v0[2] * n[2];
+		if (!clipPlane(n, fd + kSlabHalf))
+			return;
+		const float negN[3] = { -n[0], -n[1], -n[2] };
+		if (!clipPlane(negN, -fd + kSlabHalf))
+			return;
+
+		// 2. Axial bounding planes of the slabbed triangle.
+		for (int a = 0; a < 3; ++a)
+		{
+			const float axPad = kSlabHalf * std::fabs(n[a]);
+			float posAx[3] = { 0, 0, 0 };
+			float negAx[3] = { 0, 0, 0 };
+			posAx[a] = 1.0f;
+			negAx[a] = -1.0f;
+			if (!clipPlane(posAx, tMax[a] + axPad))
+				return;
+			if (!clipPlane(negAx, -(tMin[a] - axPad)))
+				return;
+		}
+
+		// 3. In-plane outward edge planes.
+		const float* verts[3] = { v0, v1, v2 };
+		const float* edges[3] = { e0, e1, e2 };
+		for (int i = 0; i < 3; ++i)
+		{
+			const float* e = edges[i];
+			float en[3] = {
+				e[1] * n[2] - e[2] * n[1],
+				e[2] * n[0] - e[0] * n[2],
+				e[0] * n[1] - e[1] * n[0],
+			};
+			const float elen = std::sqrt(en[0] * en[0] + en[1] * en[1] + en[2] * en[2]);
+			if (elen < 1e-6f)
+				continue;
+			en[0] /= elen;
+			en[1] /= elen;
+			en[2] /= elen;
+			// Ensure normal points away from the opposite vertex.
+			const float* va = verts[i];
+			const float* vOpp = verts[(i + 2) % 3];
+			if ((vOpp[0] - va[0]) * en[0] + (vOpp[1] - va[1]) * en[1] + (vOpp[2] - va[2]) * en[2] > 0.0f)
+			{
+				en[0] = -en[0];
+				en[1] = -en[1];
+				en[2] = -en[2];
+			}
+			const float ed = va[0] * en[0] + va[1] * en[1] + va[2] * en[2];
+			if (!clipPlane(en, ed))
+				return;
+		}
+
+		// 4. Edge-vs-AABB-axis bevel planes for accurate sloped/curved grazing collisions.
+		for (int i = 0; i < 3; ++i)
+		{
+			const float* e = edges[i];
+			const float* va = verts[i];
+			const float* vOpp = verts[(i + 2) % 3];
+			for (int a = 0; a < 3; ++a)
+			{
+				float bn[3] = { 0, 0, 0 };
+				if (a == 0)      { bn[1] =  e[2]; bn[2] = -e[1]; }
+				else if (a == 1) { bn[0] = -e[2]; bn[2] =  e[0]; }
+				else             { bn[0] =  e[1]; bn[1] = -e[0]; }
+				const float blen = std::sqrt(bn[0] * bn[0] + bn[1] * bn[1] + bn[2] * bn[2]);
+				if (blen < 1e-6f)
+					continue;
+				bn[0] /= blen;
+				bn[1] /= blen;
+				bn[2] /= blen;
+				const float oppDot = (vOpp[0] - va[0]) * bn[0] + (vOpp[1] - va[1]) * bn[1] + (vOpp[2] - va[2]) * bn[2];
+				if (std::fabs(oppDot) < 1e-5f)
+					continue;
+				if (oppDot > 0.0f)
+				{
+					bn[0] = -bn[0];
+					bn[1] = -bn[1];
+					bn[2] = -bn[2];
+				}
+				const float bd = va[0] * bn[0] + va[1] * bn[1] + va[2] * bn[2];
+				if (!clipPlane(bn, bd))
+					return;
+			}
+		}
+
+		if (!startout)
+		{
+			ioHit.startsolid = true;
+			if (!getout)
+			{
+				ioHit.allsolid = true;
+				ioHit.fraction = 0.0f;
 				ioHit.contents = (int)mesh.contentFlags;
 				ioHit.entityNum = entityNum;
 			}
+			return;
+		}
+
+		if (enterFrac < leaveFrac && enterFrac > -1.0f && enterFrac < ioHit.fraction && hasHit)
+		{
+			if (enterFrac < 0.0f)
+				enterFrac = 0.0f;
+			ioHit.fraction = enterFrac;
+			ioHit.planeNormal[0] = hitN[0];
+			ioHit.planeNormal[1] = hitN[1];
+			ioHit.planeNormal[2] = hitN[2];
+			ioHit.planeDist = hitDist;
+			ioHit.planeType = PlaneType(hitN);
+			ioHit.planeSignbits = PlaneSignbits(hitN);
+			ioHit.surfaceFlags = (int)mesh.surfaceFlags;
+			ioHit.contents = (int)mesh.contentFlags;
+			ioHit.entityNum = entityNum;
 		}
 	};
 

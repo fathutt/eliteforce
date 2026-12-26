@@ -253,11 +253,10 @@ struct PNGFileReader
 
 		png_get_IHDR (png_ptr, info_ptr, &width_, &height_, &depth, &colortype, nullptr, nullptr, nullptr);
 
-		// While modern OpenGL can handle non-PoT textures, it's faster to handle only PoT
-		// so that the graphics driver doesn't have to fiddle about with the texture when uploading.
-		if ( !IsPowerOfTwo (width_) || !IsPowerOfTwo (height_) )
+		// Vulkan 1.3 natively supports non-power-of-two textures (required by retail EF1/EF2 assets).
+		if ( width_ == 0 || height_ == 0 )
 		{
-			R_ImageDecodePrintf (PRINT_ERROR, "Width or height is not a power-of-two.\n");
+			R_ImageDecodePrintf (PRINT_ERROR, "Invalid zero PNG dimension.\n");
 			return 0;
 		}
 

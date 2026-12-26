@@ -72,6 +72,7 @@ qboolean CL_RmlOpenMenu( qboolean inGame );
 // The engine asking for a screen by name. False means there is no document by
 // that name; see CL_RmlSetActiveMenu.
 qboolean CL_RmlSetActiveMenu( const char *name );
+void CL_RmlCloseImmediate( void );
 void CL_RmlClearFailedMenu( void );
 void CL_RmlMouseButton( int button, qboolean down );
 void CL_RmlMouseWheel( float delta );

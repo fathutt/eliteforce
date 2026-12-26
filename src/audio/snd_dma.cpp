@@ -67,7 +67,7 @@ struct NonDynamicTrack_t
 {
 	qboolean		bIsCompressed = qfalse;
 	soundStream_t	streamState   = {};
-	char			sTrackName[MAX_QPATH] = { 0 };
+	char			sTrackName[MAX_OSPATH] = { 0 };
 	int				iDebugReads   = 0;
 	int				iStreamCursor = 0;
 	fileHandle_t	fileHandle    = 0;
@@ -78,10 +78,10 @@ struct NonDynamicTrack_t
 static NonDynamicTrack_t s_nonDynTrack;
 static dfmusic::Engine   s_dfMusic;
 static qboolean          bMusic_IsDynamic                  = qfalse;
-static char              sMusic_BackgroundLoop[MAX_QPATH]  = { 0 };
+static char              sMusic_BackgroundLoop[MAX_OSPATH] = { 0 };
 static char              s_musicLevelName[MAX_QPATH]       = { 0 };
-static char              gsIntroMusic[MAX_QPATH]           = { 0 };
-static char              gsLoopMusic[MAX_QPATH]            = { 0 };
+static char              gsIntroMusic[MAX_OSPATH]          = { 0 };
+static char              gsLoopMusic[MAX_OSPATH]           = { 0 };
 static qboolean          s_musicNeedsRestartLoop           = qfalse;
 static int               s_musicCallbackRate               = 0;
 static char              s_lastRequestedMusicState[64]     = { 0 };
@@ -479,7 +479,7 @@ void S_Init( void )
 		"lip sync cut between mouth levels 2 and 3, times the sound peak volume" );
 	s_lip_threshold_4   = Cvar_Get( "s_threshold4",        "8",       0,
 		"lip sync cut between mouth levels 3 and 4, times the sound peak volume" );
-	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE,
+	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.5",     CVAR_ARCHIVE,
 		"background music stream volume, 0 to 1, also the target for fades" );
 	s_reverb            = Cvar_Get( "s_reverb",            "1",       CVAR_ARCHIVE,
 		"enable ALC_EXT_EFX zone reverberation (0 forces dry sound)" );
@@ -1873,7 +1873,7 @@ void S_UnCacheDynamicMusic( void )
 
 static qboolean S_OpenNonDynTrack( const char *intro, const char *loop )
 {
-	char name[MAX_QPATH];
+	char name[MAX_OSPATH];
 	Q_strncpyz( sMusic_BackgroundLoop, loop ? loop : "", sizeof( sMusic_BackgroundLoop ) );
 	{
 		const std::string resolved = df3::audio::ResolveMusicPath(
@@ -2180,8 +2180,8 @@ void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCall
 	}
 
 	// 1. Check explicit non-dynamic track path (e.g. music/endcredits.mp3, music/death_music.mp3).
-	char sNameIntro[MAX_QPATH];
-	char sNameLoop[MAX_QPATH];
+	char sNameIntro[MAX_OSPATH];
+	char sNameLoop[MAX_OSPATH];
 	{
 		auto existsFn = []( const char *path ) { return S_FileExists( path ) != qfalse; };
 		const std::string resolvedIntro = df3::audio::ResolveMusicPath( intro, existsFn );
@@ -2255,6 +2255,9 @@ void S_StopBackgroundTrack( void )
 	s_musicNeedsRestartLoop      = qfalse;
 	bMusic_IsDynamic             = qfalse;
 	s_lastRequestedMusicState[0] = '\0';
+	sMusic_BackgroundLoop[0]     = '\0';
+	gsIntroMusic[0]              = '\0';
+	gsLoopMusic[0]               = '\0';
 	s_dfMusic.Unload();
 	S_StopNonDynTrack();
 }

@@ -321,8 +321,8 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	}
 
 	// if the menu is going to cover the entire screen, we
-	// don't need to render anything under it
-	if ( !uiFullscreen ) {
+	// don't need to render anything under it (never suppress active cinematics).
+	if ( !uiFullscreen || bVideo ) {
 		switch( cls.state ) {
 		default:
 			Com_Error( ERR_FATAL, "SCR_DrawScreenField: bad cls.state" );

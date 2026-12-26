@@ -35,6 +35,7 @@ void R_DfwReleaseLightmapCpuCache( world_t &worldData );
 // SKY-09: return the FMT-03 sky cubemap (either loaded from sky.cubemap or
 // synthesized from sky gradient/sun parameters), or NULL if none.
 image_t *R_DfwGetSkyCube( const world_t *world );
+qboolean R_DfwHasExplicitSkyCube( const world_t *world );
 
 // SKY-11 / PBR-51: read FMT-03 SkyData sun/horizon/cloud parameters if the
 // world provides a native DFW sky block.

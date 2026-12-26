@@ -118,9 +118,9 @@ wait 30
 screenshot_tga ef2_bridge
 wait 5
 devmap m2l1-sfa
-wait 30
+wait 80
 skipcinematic
-wait 30
+wait 80
 screenshot_tga ef2_sfa
 wait 5
 devmap m8l1a-drull_ruins2

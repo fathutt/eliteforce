@@ -219,6 +219,29 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 			found = tryRead();	// try Ogg
 		}
 
+		if ( !found && !Q_stricmpn( psFilename, "localization/", 13 ) )
+		{
+			// Retail EF2 dialog paths use "localization/sound/dialog/..."; migrated data uses "loc/eng/sound/dialog/...".
+			char mapped[MAX_OSPATH];
+			Com_sprintf( mapped, sizeof( mapped ), "loc/eng/%s", psFilename + 13 );
+			const int mappedLen = (int)strlen( mapped );
+			if ( mappedLen >= 5 )
+			{
+				Q_strncpyz( psFilename, mapped, MAX_OSPATH );
+				iNameStrlen = mappedLen;
+				S_TryExtension( psFilename, iNameStrlen, "mp3" );
+				found = tryRead();
+				if ( !found ) {
+					S_TryExtension( psFilename, iNameStrlen, "wav" );
+					found = tryRead();
+				}
+				if ( !found ) {
+					S_TryExtension( psFilename, iNameStrlen, "ogg" );
+					found = tryRead();
+				}
+			}
+		}
+
 		if ( !found )
 		{
 			//hmmm, not found, ok, maybe we were trying a foreign noise ("arghhhhh.mp3" that doesn't matter?) but it
@@ -270,7 +293,7 @@ int S_VoiceLengthMs( sfx_t *sfx )
 	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {
 		return 0;
 	}
-	char sLoadName[MAX_QPATH];
+	char sLoadName[MAX_OSPATH];
 	Q_strncpyz( sLoadName, sfx->sSoundName, sizeof( sLoadName ) );
 	Q_strlwr( sLoadName );
 	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
@@ -313,7 +336,7 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {
 		return qfalse;
 	}
-	char sLoadName[MAX_QPATH];
+	char sLoadName[MAX_OSPATH];
 	Q_strncpyz( sLoadName, sfx->sSoundName, sizeof( sLoadName ) );
 	Q_strlwr( sLoadName );
 	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
@@ -334,9 +357,9 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 		}
 	} else {
 		const wavinfo_t info = GetWavinfo( sLoadName, data, size );
-		if ( info.channels != 1 || info.samples <= 0 || info.rate <= 0
+		if ( ( info.channels != 1 && info.channels != 2 ) || info.samples <= 0 || info.rate <= 0
 			|| ( info.width != 1 && info.width != 2 )
-			|| info.dataofs < 0 || (long long)info.dataofs + (long long)info.samples * info.width > size ) {
+			|| info.dataofs < 0 || (long long)info.dataofs + (long long)info.samples * info.width * info.channels > size ) {
 			FS_FreeFile( data );
 			return qfalse;
 		}
@@ -346,11 +369,24 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 		const byte *src = data + info.dataofs;
 		for ( int i = 0; i < frames; i++ ) {
 			if ( info.width == 2 ) {
-				short s;
-				memcpy( &s, src + i * 2, sizeof( s ) );
-				pcm[i] = LittleShort( s );
+				if ( info.channels == 2 ) {
+					short l, r;
+					memcpy( &l, src + i * 4, sizeof( l ) );
+					memcpy( &r, src + i * 4 + 2, sizeof( r ) );
+					pcm[i] = (short)( ( (int)LittleShort( l ) + (int)LittleShort( r ) ) / 2 );
+				} else {
+					short s;
+					memcpy( &s, src + i * 2, sizeof( s ) );
+					pcm[i] = LittleShort( s );
+				}
 			} else {
-				pcm[i] = (short)( ( src[i] - 128 ) << 8 );
+				if ( info.channels == 2 ) {
+					const int l = ( src[i * 2] - 128 ) << 8;
+					const int r = ( src[i * 2 + 1] - 128 ) << 8;
+					pcm[i] = (short)( ( l + r ) / 2 );
+				} else {
+					pcm[i] = (short)( ( src[i] - 128 ) << 8 );
+				}
 			}
 		}
 	}
@@ -402,7 +438,7 @@ qboolean S_SoundFileFound( sfx_t *sfx )
 	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {
 		return qfalse;
 	}
-	char sLoadName[MAX_QPATH];
+	char sLoadName[MAX_OSPATH];
 	Q_strncpyz( sLoadName, sfx->sSoundName, sizeof( sLoadName ) );
 	Q_strlwr( sLoadName );
 	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
@@ -427,7 +463,7 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	wavinfo_t	info;
 	int		size;
 	char	*psExt;
-	char	sLoadName[MAX_QPATH];
+	char	sLoadName[MAX_OSPATH];
 
 	int		len = (int)strlen(sfx->sSoundName);
 	if (len<5)
@@ -482,17 +518,15 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 	else
 	{
 		info = GetWavinfo( sLoadName, data, size );
-		if ( info.channels != 1 || info.samples <= 0 || info.rate <= 0
-			|| ( info.width != 1 && info.width != 2 ) ) {
-			if ( info.channels > 1 ) {
-				Com_Printf ("%s is a stereo wav file\n", sLoadName);
-			}
+		if ( ( info.channels != 1 && info.channels != 2 ) || info.samples <= 0 || info.rate <= 0
+			|| ( info.width != 1 && info.width != 2 )
+			|| info.dataofs < 0 || (long long)info.dataofs + (long long)info.samples * info.width * info.channels > size ) {
 			FS_FreeFile (data);
 			return qfalse;
 		}
 
 		const byte *src = data + info.dataofs;
-		if ( info.width == 2 && LittleShort( 256 ) == 256 )
+		if ( info.channels == 1 && info.width == 2 && LittleShort( 256 ) == 256 )
 		{
 			ok = S_UploadMono16Buffer( sfx, (const short *)src, info.samples, info.rate );
 		}
@@ -503,13 +537,32 @@ static qboolean S_LoadSound_Actual( sfx_t *sfx )
 			{
 				if ( info.width == 2 )
 				{
-					short s;
-					memcpy( &s, src + i * 2, sizeof( s ) );
-					pcm[i] = LittleShort( s );
+					if ( info.channels == 2 )
+					{
+						short l, r;
+						memcpy( &l, src + i * 4, sizeof( l ) );
+						memcpy( &r, src + i * 4 + 2, sizeof( r ) );
+						pcm[i] = (short)( ( (int)LittleShort( l ) + (int)LittleShort( r ) ) / 2 );
+					}
+					else
+					{
+						short s;
+						memcpy( &s, src + i * 2, sizeof( s ) );
+						pcm[i] = LittleShort( s );
+					}
 				}
 				else
 				{
-					pcm[i] = (short)( ( (int)src[i] - 128 ) << 8 );
+					if ( info.channels == 2 )
+					{
+						const int l = ( src[i * 2] - 128 ) << 8;
+						const int r = ( src[i * 2 + 1] - 128 ) << 8;
+						pcm[i] = (short)( ( l + r ) / 2 );
+					}
+					else
+					{
+						pcm[i] = (short)( ( (int)src[i] - 128 ) << 8 );
+					}
 				}
 			}
 			ok = S_UploadMono16Buffer( sfx, pcm.data(), info.samples, info.rate );

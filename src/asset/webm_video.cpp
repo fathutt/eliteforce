@@ -324,7 +324,10 @@ WebmVideoResult WebmVideo::NextFrame(WebmVideoFrame* out)
 	{
 		if (vpx_image_t* img = vpx_codec_get_frame(&s->codec, &s->iter))
 		{
-			if (img->fmt != VPX_IMG_FMT_I420 || img->bit_depth != 8)
+			const bool supportedFmt = (img->fmt == VPX_IMG_FMT_I420 ||
+									   img->fmt == VPX_IMG_FMT_I422 ||
+									   img->fmt == VPX_IMG_FMT_I444);
+			if (!supportedFmt || img->bit_depth != 8)
 				return WebmVideoResult::NotProfile0;
 
 			bool limited = (img->range != VPX_CR_FULL_RANGE);
@@ -356,6 +359,8 @@ WebmVideoResult WebmVideo::NextFrame(WebmVideoFrame* out)
 			out->seconds = s->packetSeconds;
 			out->limitedRange = limited;
 			out->matrix = matrix;
+			out->xChromaShift = (uint8_t)img->x_chroma_shift;
+			out->yChromaShift = (uint8_t)img->y_chroma_shift;
 			return WebmVideoResult::Ok;
 		}
 		if (s->draining)

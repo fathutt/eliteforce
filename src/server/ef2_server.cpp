@@ -206,6 +206,8 @@ struct HostState
 	std::vector<SoundEvent> soundQueue;
 	std::vector<std::string> serverCmdQueue;
 	mutable std::unordered_map<std::string, float> soundLenCache;
+	bool hasPendingTimeScale = false;
+	float pendingTimeScale = 1.0f;
 
 	StringPool strPool;
 	std::vector<std::string> logLines;
@@ -439,11 +441,50 @@ void Gi_LocalizeFilePath(const char* path, char* localizedPath)
 	}
 	if (gHost)
 	{
-		std::string abs;
-		const std::string loc = std::string("loc/eng/") + CleanRelPath(path);
-		if (gHost->ResolveFile(loc.c_str(), abs))
+		const std::string clean = CleanRelPath(path);
+		std::vector<std::string> cands;
+		// Retail EF2 scripts pass "localization/sound/dialog/..."; migrated data stores "loc/eng/sound/dialog/...".
+		if (clean.rfind("localization/", 0) == 0)
+			cands.push_back("loc/eng/" + clean.substr(13));
+		if (clean.rfind("loc/", 0) != 0)
+			cands.push_back("loc/eng/" + clean);
+		cands.push_back(clean);
+
+		auto tryWithExtSwap = [&](const std::string& p, std::string& resolved) -> bool {
+			std::string abs;
+			if (gHost->ResolveFile(p.c_str(), abs))
+			{
+				resolved = p;
+				return true;
+			}
+			const size_t dot = p.find_last_of('.');
+			if (dot != std::string::npos)
+			{
+				const std::string stem = p.substr(0, dot);
+				const std::string ext = p.substr(dot);
+				const char* alt = (ext == ".wav") ? ".mp3" : (ext == ".mp3" ? ".wav" : nullptr);
+				if (alt && gHost->ResolveFile((stem + alt).c_str(), abs))
+				{
+					resolved = stem + alt;
+					return true;
+				}
+			}
+			return false;
+		};
+
+		std::string resolved;
+		for (const auto& c : cands)
 		{
-			std::snprintf(localizedPath, MAX_QPATH, "%s", loc.c_str());
+			if (tryWithExtSwap(c, resolved))
+			{
+				std::snprintf(localizedPath, MAX_QPATH, "%s", resolved.c_str());
+				return;
+			}
+		}
+		if (clean.rfind("localization/", 0) == 0)
+		{
+			const std::string mapped = "loc/eng/" + clean.substr(13);
+			std::snprintf(localizedPath, MAX_QPATH, "%s", mapped.c_str());
 			return;
 		}
 	}
@@ -1005,10 +1046,8 @@ void Gi_SetWeatherInfo(weather_t /*type*/, int /*intensity*/) {}
 void Gi_SetTimeScale(float time_scale)
 {
 	if (!gHost) return;
-	const float clamped = std::clamp(time_scale, 0.05f, 4.0f);
-	char buf[64];
-	std::snprintf(buf, sizeof(buf), "timescale %.4f", clamped);
-	gHost->pendingConsoleCmds.emplace_back(buf);
+	gHost->pendingTimeScale = std::clamp(time_scale, 0.05f, 4.0f);
+	gHost->hasPendingTimeScale = true;
 }
 
 void Gi_linkentity(gentity_t* ent)
@@ -1024,11 +1063,32 @@ void Gi_linkentity(gentity_t* ent)
 	}
 
 	const float* org = (ent->svFlags & SVF_USE_CURRENT_ORIGIN) ? ent->currentOrigin : ent->s.origin;
+	const bool rotated = (std::fabs(ent->currentAngles[0]) > 1e-4f ||
+						  std::fabs(ent->currentAngles[1]) > 1e-4f ||
+						  std::fabs(ent->currentAngles[2]) > 1e-4f);
+	float maxR = 0.0f;
+	if (rotated)
+	{
+		for (int a = 0; a < 3; ++a)
+		{
+			const float m = std::max(std::fabs(ent->mins[a]), std::fabs(ent->maxs[a]));
+			maxR += m * m;
+		}
+		maxR = std::sqrt(maxR);
+	}
 	for (int a = 0; a < 3; ++a)
 	{
 		ent->currentOrigin[a] = org[a];
-		ent->absmin[a] = org[a] + ent->mins[a] - 1.0f;
-		ent->absmax[a] = org[a] + ent->maxs[a] + 1.0f;
+		if (rotated)
+		{
+			ent->absmin[a] = org[a] - maxR - 1.0f;
+			ent->absmax[a] = org[a] + maxR + 1.0f;
+		}
+		else
+		{
+			ent->absmin[a] = org[a] + ent->mins[a] - 1.0f;
+			ent->absmax[a] = org[a] + ent->maxs[a] + 1.0f;
+		}
 		ent->centroid[a] = 0.5f * (ent->absmin[a] + ent->absmax[a]);
 	}
 	const float dx = ent->absmax[0] - ent->centroid[0];
@@ -1574,7 +1634,14 @@ void Gi_Sound(vec3_t* org, int entnum, int channel, const char* sound_name, floa
 	if (sound_name && *sound_name && gHost->soundQueue.size() < 256)
 	{
 		SoundEvent ev;
-		ev.soundPath = sound_name;
+		std::string sp = sound_name;
+		if (ToLower(sp).rfind("localization/", 0) == 0)
+		{
+			char locBuf[512] = {};
+			Gi_LocalizeFilePath(sound_name, locBuf);
+			if (locBuf[0]) sp = locBuf;
+		}
+		ev.soundPath = std::move(sp);
 		if (org)
 		{
 			ev.hasOrigin = true;
@@ -2364,7 +2431,90 @@ bool Ef2Server::LoadMap(const std::string& mapName, std::string& err)
 
 	gHost = impl_;
 	impl_->ge->error_message = nullptr;
-	impl_->ge->SpawnEntities(mapName.c_str(), impl_->world.EntityString().c_str(), impl_->levelTimeMs);
+	// EF1 func_door spawnflags (1=START_OPEN, 4=CRUSHER, 8=TOGGLE, 16=FORCE_ACTIVATE, 0=auto-open)
+	// collide with EF2 Door spawnflags (4=DOOR_DONT_LINK, 8=NOT_PLAYERS, 16=NOT_MONSTERS, 32=TOGGLE, 64=DOOR_AUTO_OPEN).
+	std::string spawnEnts = impl_->world.EntityString();
+	std::string normDataDir = impl_->dataDir;
+	while (!normDataDir.empty() && (normDataDir.back() == '/' || normDataDir.back() == '\\'))
+		normDataDir.pop_back();
+	if (ToLower(fs::path(normDataDir).filename().string()) == "ef1")
+	{
+		std::string patched;
+		patched.reserve(spawnEnts.size() + 1024);
+		size_t pos = 0;
+		while (pos < spawnEnts.size())
+		{
+			const size_t openB = spawnEnts.find('{', pos);
+			if (openB == std::string::npos)
+			{
+				patched.append(spawnEnts, pos, std::string::npos);
+				break;
+			}
+			patched.append(spawnEnts, pos, openB - pos);
+			const size_t closeB = spawnEnts.find('}', openB);
+			if (closeB == std::string::npos)
+			{
+				patched.append(spawnEnts, openB, std::string::npos);
+				break;
+			}
+			const std::string blk = spawnEnts.substr(openB + 1, closeB - openB - 1);
+			if (blk.find("\"classname\" \"func_door\"") != std::string::npos)
+			{
+				std::vector<std::pair<std::string, std::string>> kvs;
+				int rawSf = 0;
+				bool hasTargetname = false;
+				size_t p = 0;
+				while (p < blk.size())
+				{
+					const size_t q1 = blk.find('"', p);
+					if (q1 == std::string::npos) break;
+					const size_t q2 = blk.find('"', q1 + 1);
+					if (q2 == std::string::npos) break;
+					const size_t q3 = blk.find('"', q2 + 1);
+					if (q3 == std::string::npos) break;
+					const size_t q4 = blk.find('"', q3 + 1);
+					if (q4 == std::string::npos) break;
+					const std::string k = blk.substr(q1 + 1, q2 - q1 - 1);
+					const std::string v = blk.substr(q3 + 1, q4 - q3 - 1);
+					p = q4 + 1;
+					const std::string kl = ToLower(k);
+					if (kl == "spawnflags")
+						rawSf = std::atoi(v.c_str());
+					else if (kl == "dmg" && std::atoi(v.c_str()) < 0)
+						kvs.emplace_back(k, "0");
+					else
+					{
+						if (kl == "targetname" && !v.empty()) hasTargetname = true;
+						kvs.emplace_back(k, v);
+					}
+				}
+				// Already migrated EF2-format doors carry DOOR_AUTO_OPEN (64) or DOOR_TARGETED (128).
+				int ef2Sf = rawSf;
+				if ((rawSf & (64 | 128)) == 0)
+				{
+					ef2Sf = 0;
+					if (rawSf & 1) ef2Sf |= 1; // START_OPEN
+					if ((rawSf & 8) && hasTargetname)
+						ef2Sf |= 32;           // TOGGLE (targeted elevators/doors)
+					if (!hasTargetname && !(ef2Sf & 32))
+						ef2Sf |= 64;           // DOOR_AUTO_OPEN (incl. EF1 FORCE_ACTIVATE=16)
+				}
+				patched += "{\n";
+				for (const auto& kv : kvs)
+					patched += "\"" + kv.first + "\" \"" + kv.second + "\"\n";
+				if (ef2Sf != 0)
+					patched += "\"spawnflags\" \"" + std::to_string(ef2Sf) + "\"\n";
+				patched += "}";
+			}
+			else
+			{
+				patched.append(spawnEnts, openB, closeB - openB + 1);
+			}
+			pos = closeB + 1;
+		}
+		spawnEnts.swap(patched);
+	}
+	impl_->ge->SpawnEntities(mapName.c_str(), spawnEnts.c_str(), impl_->levelTimeMs);
 	if (impl_->ge->error_message)
 	{
 		err = std::string("G_SpawnEntities error: ") + impl_->ge->error_message;
@@ -2576,6 +2726,15 @@ void Ef2Server::Shutdown()
 
 bool Ef2Server::IsInitialized() const { return impl_->initialized; }
 bool Ef2Server::IsMapLoaded() const { return impl_->mapLoaded; }
+const std::string& Ef2Server::DataDir() const { return impl_->dataDir; }
+bool Ef2Server::ConsumeTimeScale(float& outTimeScale)
+{
+	if (!impl_ || !impl_->hasPendingTimeScale)
+		return false;
+	outTimeScale = impl_->pendingTimeScale;
+	impl_->hasPendingTimeScale = false;
+	return true;
+}
 
 ServerStats Ef2Server::GetStats() const
 {
@@ -2626,6 +2785,18 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			if (const auto* vm = impl_->models.GetModel(snap.viewmodelIndex))
 				snap.viewmodelPath = vm->name;
 		}
+		if (e->s.customShader > 0 && (CS_IMAGES + e->s.customShader) < (int)impl_->configstrings.size())
+			snap.customShaderPath = impl_->configstrings[(size_t)(CS_IMAGES + e->s.customShader)];
+		if ((e->s.eType == ET_BEAM || e->s.eType == ET_MULTIBEAM) &&
+			e->s.tag_num > 0 && (CS_IMAGES + e->s.tag_num) < (int)impl_->configstrings.size())
+			snap.beamShaderPath = impl_->configstrings[(size_t)(CS_IMAGES + e->s.tag_num)];
+		if (e->s.loopSound > 0 && (CS_SOUNDS + e->s.loopSound) < (int)impl_->configstrings.size())
+		{
+			snap.loopSoundPath = impl_->configstrings[(size_t)(CS_SOUNDS + e->s.loopSound)];
+			snap.loopSoundVolume = e->s.loopSoundVolume;
+			snap.loopSoundMinDist = e->s.loopSoundMinDist;
+		}
+		snap.shaderTime = 0.0f;
 		for (int a = 0; a < 3; ++a)
 		{
 			snap.origin[a] = e->currentOrigin[a];
@@ -2678,6 +2849,8 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 				snap.hiddenSurfaceMask = hmask;
 			}
 		}
+		// RF_DONTDRAW suppresses mesh drawing only; keep entity in snapshot so
+		// ghost FX entities (e.g. fx-beamsparkle.tik) still run client emitters/sounds.
 		snap.hidden = (e->svFlags & SVF_NOCLIENT) != 0;
 		out.push_back(std::move(snap));
 	}

@@ -8060,7 +8060,7 @@ void Entity::clearCustomShader( const char *customShader )
 
 		if ( edict->s.customShader == tempImageIndex )
 		{
-			edict->s,customShader = 0;
+			edict->s.customShader = 0;
 			edict->s.eFlags &= ~EF_EFFECT_CUSTOM;
 		}
 
@@ -8073,7 +8073,7 @@ void Entity::clearCustomShader( const char *customShader )
 	}
 	else
 	{
-		edict->s,customShader = 0;
+		edict->s.customShader = 0;
 		edict->s.eFlags &= ~EF_EFFECT_CUSTOM;
 	}
 }
@@ -8151,14 +8151,14 @@ void Entity::clearCustomEmitter( const char *customEmitter )
 
 		if ( edict->s.customEmitter == tempImageIndex )
 		{
-			edict->s,customEmitter = 0;
+			edict->s.customEmitter = 0;
 			edict->s.eFlags &= ~EF_EMITTER_CUSTOM;
 		}
 
 	}
 	else
 	{
-		edict->s,customEmitter = 0;
+		edict->s.customEmitter = 0;
 		edict->s.eFlags &= ~EF_EMITTER_CUSTOM;
 	}
 }

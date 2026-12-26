@@ -150,12 +150,12 @@ WebmVorbisResult WebmVorbis::Open(const std::vector<std::vector<uint8_t>>& heade
 	}
 
 	const stb_vorbis_info info = stb_vorbis_get_info(m_dec);
-	if (info.channels != 2)
+	if (info.channels < 1 || info.channels > 2)
 	{
 		Close();
 		return WebmVorbisResult::NotStereo;
 	}
-	if (info.sample_rate != 48000)
+	if (info.sample_rate < 8000 || info.sample_rate > 96000)
 	{
 		Close();
 		return WebmVorbisResult::Not48k;
@@ -199,17 +199,17 @@ WebmVorbisResult WebmVorbis::Decode(const uint8_t* packet, size_t size, std::vec
 			return WebmVorbisResult::BadPacket;
 		}
 		at += (size_t)n;
-		if (samples > 0 && channels == 2)
+		if (samples > 0 && (channels == 1 || channels == 2))
 		{
 			const size_t base = out->size();
-			out->resize(base + (size_t)samples * 2u);
+			out->resize(base + (size_t)samples * (size_t)channels);
 			int16_t* dst = out->data() + base;
 			for (int i = 0; i < samples; ++i)
 			{
-				for (int c = 0; c < 2; ++c)
+				for (int c = 0; c < channels; ++c)
 				{
 					const int32_t v = (int32_t)std::lrintf(output[c][i] * 32767.0f);
-					dst[i * 2 + c] = (int16_t)(v > 32767 ? 32767 : (v < -32768 ? -32768 : v));
+					dst[i * channels + c] = (int16_t)(v > 32767 ? 32767 : (v < -32768 ? -32768 : v));
 				}
 			}
 		}

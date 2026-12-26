@@ -905,27 +905,29 @@ void Door::SpawnTriggerField( const Vector &fmins, const Vector &fmaxs )
 
 qboolean Door::DoorTouches( const Door *e1 )
 {
-	if ( e1->absmin.x > absmax.x )
+	// 2u tolerance bridges beveled/angled double-door seams (e.g. Borg iris & Voyager doors).
+	const float kTol = 2.0f;
+	if ( e1->absmin.x > absmax.x + kTol )
 	{
 		return false;
 	}
-	if ( e1->absmin.y > absmax.y )
+	if ( e1->absmin.y > absmax.y + kTol )
 	{
 		return false;
 	}
-	if ( e1->absmin.z > absmax.z )
+	if ( e1->absmin.z > absmax.z + kTol )
 	{
 		return false;
 	}
-	if ( e1->absmax.x < absmin.x )
+	if ( e1->absmax.x < absmin.x - kTol )
 	{
 		return false;
 	}
-	if ( e1->absmax.y < absmin.y )
+	if ( e1->absmax.y < absmin.y - kTol )
 	{
 		return false;
 	}
-	if ( e1->absmax.z < absmin.z )
+	if ( e1->absmax.z < absmin.z - kTol )
 	{
 		return false;
 	}
@@ -964,73 +966,97 @@ void Door::LinkDoors( Event *ev )
 	cmins = absmin;
 	cmaxs = absmax;
 
+	// Fixed-point transitive flood-fill so 4-leaf Borg iris doors (*83-*86) link
+	// even when opposite leaves only touch via top/bottom intermediate leaves.
 	ent = this;
-	for( entptr = this; entptr; entptr = G_FindClass( entptr, getClassID() ) )
+	ent->nextdoor = entnum;
+	bool added = true;
+	while ( added )
 	{
-		str targetName = TargetName();
-		next = ( Door * )entptr;
-		if ( !ent->DoorTouches( next ) )
+		added = false;
+		for( entptr = G_FindClass( NULL, getClassID() ); entptr; entptr = G_FindClass( entptr, getClassID() ) )
 		{
-			continue;
-		}
-
-		if ( next->nextdoor )
-		{
-			warning( "LinkDoors", "cross connected doors. Targetname = %s entity %d\n", targetName.c_str(), entnum );
-			continue;
-		}
-
-		ent->nextdoor = next->entnum;
-		ent = next;
-
-		for( i = 0; i < 3; i++ )
-		{
-			if ( ent->absmin[ i ] < cmins[ i ] )
+			next = ( Door * )entptr;
+			if ( next == this || next->nextdoor || ( next->spawnflags & DOOR_DONT_LINK ) )
 			{
-				cmins[ i ] = ent->absmin[ i ];
+				continue;
 			}
-			if ( ent->absmax[ i ] > cmaxs[ i ] )
+			bool touchesGroup = false;
+			Door *member = this;
+			do
 			{
-				cmaxs[ i ] = ent->absmax[ i ];
-			}
-		}
-
-		// set master door
-		ent->master = this;
-
-		if ( ent->health )
-		{
-			health = ent->health;
-		}
-
-		if ( ent->Targeted() )
-		{
-
-			str entTargetname = ent->TargetName();
-			if ( !Targeted() )
+				if ( member->DoorTouches( next ) )
+				{
+					touchesGroup = true;
+					break;
+				}
+				Entity *mEnt = G_GetEntity( member->nextdoor );
+				member = ( mEnt && mEnt->isSubclassOf( Door ) ) ? ( Door * )mEnt : this;
+			} while ( member != this );
+			if ( !touchesGroup )
 			{
-				SetTargetName( ent->TargetName() );
-			}
-			else if ( strcmp( TargetName(), ent->TargetName() ) )
-			{
-				// not a critical error, but let them know about it.
-			    gi.WDPrintf( "cross connected doors: %s to %s\n",targetName.c_str(), entTargetname.c_str());
-
-				ent->SetTargetName( TargetName() );
-			}
-		}
-
-		if ( ent->Message().length() )
-		{
-			if ( Message().length() && !strcmp( Message().c_str(), ent->Message().c_str() ) )
-			{
-				// not a critical error, but let them know about it.
-			    gi.WDPrintf( "Different messages on linked doors.  Targetname = %s", TargetName() );
+				continue;
 			}
 
-			// only master should have a message
-			SetMessage( ent->Message().c_str() );
-			ent->SetMessage( NULL );
+			str targetName = TargetName();
+			ent->nextdoor = next->entnum;
+			next->nextdoor = entnum;
+			ent = next;
+			added = true;
+
+			for( i = 0; i < 3; i++ )
+			{
+				if ( ent->absmin[ i ] < cmins[ i ] )
+				{
+					cmins[ i ] = ent->absmin[ i ];
+				}
+				if ( ent->absmax[ i ] > cmaxs[ i ] )
+				{
+					cmaxs[ i ] = ent->absmax[ i ];
+				}
+			}
+
+			// set master door
+			ent->master = this;
+
+			if ( ent->health )
+			{
+				health = ent->health;
+			}
+			if ( ent->spawnflags & DOOR_AUTO_OPEN )
+			{
+				spawnflags |= DOOR_AUTO_OPEN;
+			}
+
+			if ( ent->Targeted() )
+			{
+
+				str entTargetname = ent->TargetName();
+				if ( !Targeted() )
+				{
+					SetTargetName( ent->TargetName() );
+				}
+				else if ( strcmp( TargetName(), ent->TargetName() ) )
+				{
+					// not a critical error, but let them know about it.
+					gi.WDPrintf( "cross connected doors: %s to %s\n",targetName.c_str(), entTargetname.c_str());
+
+					ent->SetTargetName( TargetName() );
+				}
+			}
+
+			if ( ent->Message().length() )
+			{
+				if ( Message().length() && !strcmp( Message().c_str(), ent->Message().c_str() ) )
+				{
+					// not a critical error, but let them know about it.
+					gi.WDPrintf( "Different messages on linked doors.  Targetname = %s", TargetName() );
+				}
+
+				// only master should have a message
+				SetMessage( ent->Message().c_str() );
+				ent->SetMessage( NULL );
+			}
 		}
 	}
 

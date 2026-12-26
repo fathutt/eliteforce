@@ -271,6 +271,7 @@ struct dfwRenderData_s
 	std::string baseName;
 	uint64_t geometryHash = 0;
 	bool hasSky = false;
+	bool skyCubeIsExplicit = false;
 	dfw::SkyData sky;
 	image_t *skyCube = nullptr;
 	std::vector<dfwHorizonRing_t> horizonRings;
@@ -665,8 +666,15 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 
 	// SKY-09: build FMT-03 sky cubemap (explicit 6-face cubemap or HDR gradient
 	// + sun from SkyData) and apply map sun parameters directly from the .dfw.
+	// Indoor skyportal/caulk maps carry SkyData defaults (daytime blue gradient + overhead sun)
+	// with no real outdoor skybox; skip synthetic sky IBL and sun injection for them.
 	if ( !index && dfwData->hasSky )
 	{
+		const bool isPortalOrCaulkSky =
+			dfwData->sky.cubemap.empty() &&
+			( Q_stristr( dfwData->sky.skyMaterial.c_str(), "skyportal" ) != nullptr ||
+			  Q_stristr( dfwData->sky.skyMaterial.c_str(), "caulk" ) != nullptr ||
+			  Q_stristr( dfwData->sky.skyMaterial.c_str(), "nightsky" ) != nullptr );
 		if ( !dfwData->sky.cubemap.empty() )
 		{
 			dfwData->skyCube = R_BuildSkyCubemap( dfwData->sky.cubemap.c_str() );
@@ -677,8 +685,9 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 						   w.sky.cubemap.c_str(), dfwPath.c_str() );
 				return qfalse;
 			}
+			dfwData->skyCubeIsExplicit = true;
 		}
-		else
+		else if ( !isPortalOrCaulkSky )
 		{
 			dfwData->skyCube = R_BuildGradientSkyCubemap(
 				va( "*dfwsky_%s", baseName.c_str() ),
@@ -686,15 +695,25 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 				dfwData->sky.horizonColor,
 				dfwData->sky.sunDir,
 				dfwData->sky.sunColor );
+			dfwData->skyCubeIsExplicit = false;
+		}
+		else
+		{
+			dfwData->skyCube = nullptr;
+			dfwData->skyCubeIsExplicit = false;
 		}
 
 		const float sLen = VectorLength( dfwData->sky.sunDir );
-		if ( sLen > 0.5f &&
+		if ( !isPortalOrCaulkSky && sLen > 0.5f &&
 			 ( dfwData->sky.sunColor[0] > 0.0f || dfwData->sky.sunColor[1] > 0.0f || dfwData->sky.sunColor[2] > 0.0f ) )
 		{
 			VectorScale( dfwData->sky.sunDir, 1.0f / sLen, tr.sunDirection );
 			// tr_backend.cpp scales tr.sunLight by (1/255) when uploading uniform.sunColor.
 			VectorScale( dfwData->sky.sunColor, 255.0f, tr.sunLight );
+		}
+		else if ( isPortalOrCaulkSky )
+		{
+			VectorClear( tr.sunLight );
 		}
 
 		// SKY-10: resolve 2.5D cylindrical distant horizon rings once at map load
@@ -1038,31 +1057,30 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfwData->areaBvh = std::move( w.areas.bvh );
 	dfwData->areaOrder = std::move( w.areas.cellOrder );
 
-	// 8b. Precompute per-cluster (visCluster, area) overlap lists for PVS/areamask culling
-	//     (keeps skyportal and main world cleanly isolated and restores portal/door culling).
+	// 8b. Precompute per-cluster (visCluster, area) overlap lists for PVS/areamask culling.
+	//     Query actual LOD0 triangle AABBs rather than the merged cluster AABB so sealed rooms
+	//     enclosed within another cluster's bounding box (e.g. ef1/borg1 intro) stay culled.
 	dfwData->clusterVisRange.assign( w.clusters.size(), { 0u, 0u } );
 	if ( !dfwData->areaBvh.empty() && worldData.vis != nullptr && worldData.numClusters > 0 )
 	{
 		std::vector<uint32_t> hitCells;
 		std::vector<dfwRenderData_s::ClusterVisRef> uniqueRefs;
+		std::vector<uint32_t> cellStamp( dfwData->areaCells.size(), 0u );
+		uint32_t curStamp = 0u;
 		constexpr float kPad = 1.0f;
-		for ( size_t clIdx = 0; clIdx < w.clusters.size(); ++clIdx )
-		{
-			const auto &cl = w.clusters[clIdx];
-			const float qMin[3] = { cl.mins[0] - kPad, cl.mins[1] - kPad, cl.mins[2] - kPad };
-			const float qMax[3] = { cl.maxs[0] + kPad, cl.maxs[1] + kPad, cl.maxs[2] + kPad };
+		auto addBoxCells = [&]( const float qMin[3], const float qMax[3] ) {
 			hitCells.clear();
 			dfw::QueryBvhBox( dfwData->areaBvh, dfwData->areaOrder, qMin, qMax, hitCells );
-			uniqueRefs.clear();
 			for ( uint32_t cellIdx : hitCells )
 			{
-				if ( cellIdx >= dfwData->areaCells.size() )
+				if ( cellIdx >= dfwData->areaCells.size() || cellStamp[cellIdx] == curStamp )
 					continue;
 				const auto &cell = dfwData->areaCells[cellIdx];
 				if ( cell.cluster < 0 || cell.cluster >= worldData.numClusters )
 					continue;
 				if ( !BoxesOverlap( qMin, qMax, cell.mins, cell.maxs ) )
 					continue;
+				cellStamp[cellIdx] = curStamp;
 				bool dup = false;
 				for ( const auto &r : uniqueRefs )
 				{
@@ -1074,6 +1092,39 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 				}
 				if ( !dup )
 					uniqueRefs.push_back( { cell.cluster, cell.area } );
+			}
+		};
+		for ( size_t clIdx = 0; clIdx < w.clusters.size(); ++clIdx )
+		{
+			const auto &cl = w.clusters[clIdx];
+			++curStamp;
+			uniqueRefs.clear();
+			const size_t vCount = cl.positions.size() / 3;
+			if ( !cl.lods.empty() && cl.lods[0].indices.size() >= 3 && vCount > 0 )
+			{
+				const auto &idx = cl.lods[0].indices;
+				for ( size_t t = 0; t + 2 < idx.size(); t += 3 )
+				{
+					const uint32_t i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2];
+					if ( i0 >= vCount || i1 >= vCount || i2 >= vCount )
+						continue;
+					const float *p0 = &cl.positions[i0 * 3];
+					const float *p1 = &cl.positions[i1 * 3];
+					const float *p2 = &cl.positions[i2 * 3];
+					float tMin[3], tMax[3];
+					for ( int a = 0; a < 3; ++a )
+					{
+						tMin[a] = std::min( p0[a], std::min( p1[a], p2[a] ) ) - kPad;
+						tMax[a] = std::max( p0[a], std::max( p1[a], p2[a] ) ) + kPad;
+					}
+					addBoxCells( tMin, tMax );
+				}
+			}
+			if ( uniqueRefs.empty() )
+			{
+				const float qMin[3] = { cl.mins[0] - kPad, cl.mins[1] - kPad, cl.mins[2] - kPad };
+				const float qMax[3] = { cl.maxs[0] + kPad, cl.maxs[1] + kPad, cl.maxs[2] + kPad };
+				addBoxCells( qMin, qMax );
 			}
 			const uint32_t first = (uint32_t)dfwData->clusterVisRefs.size();
 			dfwData->clusterVisRefs.insert( dfwData->clusterVisRefs.end(), uniqueRefs.begin(), uniqueRefs.end() );
@@ -1814,6 +1865,12 @@ image_t *R_DfwGetSkyCube( const world_t *world )
 	return world->dfw->skyCube;
 }
 
+qboolean R_DfwHasExplicitSkyCube( const world_t *world )
+{
+	return ( world && world->dfw && world->dfw->hasSky && world->dfw->skyCube && world->dfw->skyCubeIsExplicit )
+		? qtrue : qfalse;
+}
+
 qboolean R_DfwGetSkyParams( const world_t *world,
 							vec3_t outSunDir,
 							vec3_t outSunColor,
@@ -2539,10 +2596,10 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 	tr.skyCubeImage = tr.emptyCubemap;
 	tr.skyCubeIsMap = qfalse;
 
-	if ( image_t *dfwCube = R_DfwGetSkyCube( &world ) ) {
-		tr.skyCubeImage = dfwCube;
+	if ( R_DfwHasExplicitSkyCube( &world ) ) {
+		tr.skyCubeImage = R_DfwGetSkyCube( &world );
 		tr.skyCubeIsMap = qtrue;
-		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s (dfw)\n", dfwCube->imgName );
+		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s (dfw)\n", tr.skyCubeImage->imgName );
 	} else {
 		for ( int i = 0; i < world.numWorldClusters; i++ ) {
 			const shader_t *sh = world.clusters[i].shader;
@@ -2552,6 +2609,15 @@ static void R_SetSkyCubeForWorld( const world_t &world )
 			tr.skyCubeIsMap = qtrue;
 			CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s\n", sh->name );
 			break;
+		}
+		if ( !tr.skyCubeIsMap ) {
+			if ( image_t *dfwCube = R_DfwGetSkyCube( &world ) ) {
+				// Only feed real sky cubemaps into global sky IBL; synthetic gradients stay
+				// sky-only so indoor spaces do not pick up fake blue daytime reflections.
+				tr.skyCubeImage = dfwCube;
+				tr.skyCubeIsMap = qfalse;
+				CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s (dfw, no IBL)\n", dfwCube->imgName );
+			}
 		}
 	}
 
