@@ -11,6 +11,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // Unit tests for MDL-14 .dfo GPU vertex/index packing and 256-bone UBO budget.
 
 #include "../src/render/vulkan/tr_dfo_vbo_pack.h"
+#include "../src/render/vulkan/tr_portal_policy.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -122,11 +123,66 @@ static void TestVboAttributeOffsets()
 	CHECK(offsets[10] == 0 && offsets[11] == 0, "static model leaves bone bindings 0");
 }
 
+static void TestFix05MorphCacheAndPortalPolicy()
+{
+	// 1. DfoMorphSlotCache must reuse upload + bonesOffset across shadow/prepass/main
+	//    on the same (lod, meshSlot, frame, cmd), and reject stale frames/cmds.
+	DfoMorphSlotCache cache;
+	const int dummyCmdA = 1;
+	const int dummyCmdB = 2;
+	DfoMorphSlotCacheEntry e{};
+	e.key = DfoMorphSlotCache::MakeKey(0u, 5u);
+	e.frame = 42u;
+	e.cmd = &dummyCmdA;
+	e.uploaded = true;
+	e.firstDelta = 1385u;
+	e.numVerts = 1385u;
+	e.bonesOffset = 24576u;
+	e.bonesValid = true;
+	cache.Store(e);
+
+	const DfoMorphSlotCacheEntry* hit = cache.Find(0u, 5u, 42u, &dummyCmdA);
+	CHECK(hit != nullptr && hit->uploaded && hit->firstDelta == 1385u && hit->bonesValid && hit->bonesOffset == 24576u,
+		  "morph cache hits across passes on same frame/cmd");
+	CHECK(cache.Find(0u, 5u, 43u, &dummyCmdA) == nullptr, "morph cache misses on new frame");
+	CHECK(cache.Find(0u, 5u, 42u, &dummyCmdB) == nullptr, "morph cache misses on different cmd");
+
+	// Failed upload must also be cached so prepass and main pass stay consistent.
+	DfoMorphSlotCacheEntry failE{};
+	failE.key = DfoMorphSlotCache::MakeKey(0u, 7u);
+	failE.frame = 42u;
+	failE.cmd = &dummyCmdA;
+	failE.uploaded = false;
+	cache.Store(failE);
+	const DfoMorphSlotCacheEntry* failHit = cache.Find(0u, 7u, 42u, &dummyCmdA);
+	CHECK(failHit != nullptr && !failHit->uploaded, "morph cache records failed upload to prevent prepass/main split");
+
+	// 2. Portal range culling: portalRange == 0 (texture/common/portal.dfm) must NOT cull.
+	CHECK(!df3::portal::ShouldCullPortalByRange(40000.0f, 0.0f), "portalRange==0 must not cull viewscreen portal");
+	CHECK(!df3::portal::ShouldCullPortalByRange(40000.0f, 256.0f), "within portalRange not culled");
+	CHECK(df3::portal::ShouldCullPortalByRange(90000.0f, 256.0f), "beyond portalRange culled");
+
+	// 3. Portal surface basis: +Y facing bridge viewscreen must keep axis2 pointing +Z (up).
+	const float bridgeNormal[3] = { 0.0f, 1.0f, 0.0f };
+	float ax1[3] = {}, ax2[3] = {};
+	df3::portal::BuildPortalSurfaceBasis(bridgeNormal, ax1, ax2);
+	CHECK(ax2[2] > 0.99f, "+Y viewscreen portal basis keeps axis2 pointing +Z (right-side-up)");
+	CHECK(ax1[0] < -0.99f, "+Y viewscreen portal basis sets axis1 = (-1,0,0) matching viewer right");
+
+	// 4. Portal plane alignment: flipped winding normal must align to front-facing vertex normal.
+	float pNorm[3] = { 0.0f, -1.0f, 0.0f };
+	float pDist = 5669.0f;
+	const float vNorm[3] = { 0.0f, 1.0f, 0.0f };
+	df3::portal::AlignPortalPlaneToNormal(pNorm, pDist, vNorm);
+	CHECK(pNorm[1] > 0.99f && pDist < -5668.0f, "flipped portal plane aligns to front-facing vertex normal");
+}
+
 int main()
 {
 	TestQuantizeWeights();
 	TestPackStaticAndSkinned();
 	TestVboAttributeOffsets();
+	TestFix05MorphCacheAndPortalPolicy();
 	if (gFails > 0)
 	{
 		std::fprintf(stderr, "dfo_vbo_pack_test: %d failure(s)\n", gFails);

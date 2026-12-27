@@ -7153,9 +7153,13 @@ void Actor::Killed( Event *ev )
 
 	if ( GetActorFlag( ACTOR_FLAG_UPDATE_BOSS_HEALTH ) && max_boss_health )
 		{
-		char bosshealth_string[20];
-		sprintf( bosshealth_string, "%.5f", health / max_boss_health );
-		gi.cvar_set( "bosshealth", bosshealth_string );
+		Player *pl = GetPlayer( 0 );
+		if ( !pl || ( origin - pl->origin ).lengthSquared() <= 6000.0f * 6000.0f )
+			{
+			char bosshealth_string[20];
+			sprintf( bosshealth_string, "%.5f", health / max_boss_health );
+			gi.cvar_set( "bosshealth", bosshealth_string );
+			}
 		}
 
 	//if the actor is a teammate, update the teammates killed #.

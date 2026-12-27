@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_dfw.h"
 #include "../../core/profile.h"
 #include "tr_dfo.h"
+#include "tr_portal_policy.h"
 #include "vk_frame_guards.h"
 
 trGlobals_t		tr;
@@ -850,8 +851,7 @@ static qboolean R_GetPortalOrientations( const drawSurf_t *drawSurf, int entityN
 	}
 
 	VectorCopy(plane.normal, surface->axis[0]);
-	PerpendicularVector(surface->axis[1], surface->axis[0]);
-	CrossProduct(surface->axis[0], surface->axis[1], surface->axis[2]);
+	df3::portal::BuildPortalSurfaceBasis(surface->axis[0], surface->axis[1], surface->axis[2]);
 
 	// locate the portal entity closest to this plane.
 	// origin will be the origin of the portal, origin2 will be
@@ -1011,9 +1011,13 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 
 	unsigned int pointAnd = (unsigned int)~0;
 
-	R_RotateForViewer( &tr.ori, &tr.viewParms );
-
 	R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &cubemapIndex );
+	// Transform bmodel portals (e.g. EF2 script_object viewscreen) into entity-local space.
+	if ( entityNum != REFENTITYNUM_WORLD ) {
+		R_RotateForEntity( &tr.refdef.entities[entityNum], &tr.viewParms, &tr.ori );
+	} else {
+		R_RotateForViewer( &tr.ori, &tr.viewParms );
+	}
 	RB_BeginSurface( shader, 0, cubemapIndex );
 
 #ifdef USE_VBO
@@ -1065,7 +1069,7 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 		float dot;
 		float len;
 
-		VectorSubtract(tess.xyz[tess.indexes[i]], tr.viewParms.ori.origin, normal);
+		VectorSubtract(tess.xyz[tess.indexes[i]], tr.ori.viewOrigin, normal);
 
 		len = VectorLengthSquared(normal);			// lose the sqrt
 		if (len < shortest)
@@ -1091,7 +1095,7 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 		return qfalse;
 	}
 
-	if (shortest > (tess.shader->portalRange * tess.shader->portalRange))
+	if (df3::portal::ShouldCullPortalByRange(shortest, tess.shader->portalRange))
 	{
 		return qtrue;
 	}
@@ -1115,7 +1119,7 @@ static qboolean R_MirrorViewBySurface( const drawSurf_t *drawSurf, int entityNum
 
 	// don't recursively mirror
 	if (tr.viewParms.portalView != PV_NONE) {
-		CL_RefPrintf( PRINT_WARNING, "WARNING: recursive mirror/portal found\n");
+		CL_RefPrintf( PRINT_DEVELOPER, "WARNING: recursive mirror/portal found\n");
 		return qfalse;
 	}
 

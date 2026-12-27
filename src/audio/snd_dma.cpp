@@ -37,6 +37,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_codec.h"
 #include "snd_dsp.h"
 #include "snd_music_path.h"
+#include "game/ef2_cgame/cg_fx_policy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2207,6 +2208,21 @@ void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCall
 	std::string manifestPath;
 	if ( S_FindMusicManifest( intro, manifestPath ) )
 	{
+		// EF2 map soundtrack manifests use `music { ... }` parsed by cgame, not DF3 `cue { ... }`.
+		void *mBuf = nullptr;
+		const long mLen = FS_ReadFile( manifestPath.c_str(), &mBuf );
+		if ( mLen > 0 && mBuf )
+		{
+			const bool isEf2Table = df3::cgame::IsEf2SoundtrackManifest(
+				std::string_view( static_cast<const char *>( mBuf ), static_cast<size_t>( mLen ) ) );
+			FS_FreeFile( mBuf );
+			if ( isEf2Table )
+				return;
+		}
+		else if ( mBuf )
+		{
+			FS_FreeFile( mBuf );
+		}
 		s_dfMusic.SetConfig( S_MakeDfMusicConfig() );
 		if ( !s_allowDynamicMusic->integer )
 		{

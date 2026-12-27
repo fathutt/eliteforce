@@ -37,6 +37,7 @@ later version".
 #include "src/game/ef2_cgame/cg_camera.h"
 #include "src/game/ef2_cgame/cg_diegetic.h"
 #include "src/game/ef2_cgame/cg_fx_host.h"
+#include "src/game/ef2_cgame/cg_fx_policy.h"
 #include "src/game/ef2_cgame/cg_ragdoll.h"
 #include "src/game/ef2_cgame/cg_sound_route.h"
 #include "src/server/ef2_server.h"
@@ -60,6 +61,7 @@ namespace
 constexpr int kEf2EtBeam = 6;
 constexpr int kEf2EtMultiBeam = 7;
 constexpr int kEf2EtSprite = 8;
+constexpr int kEf2EtPortal = 9;
 constexpr int kEf2EtDecal = 16;
 constexpr int kEf2EfEffectCustom = 1 << 7; // EF_EFFECT_CUSTOM (src/game/ef2/game/bg_public.h)
 constexpr int kEf2RfDontDraw = 1 << 7;     // RF_DONTDRAW: hide mesh, still run client FX/sounds
@@ -108,7 +110,9 @@ vec3_t gLastCamPos = { 0.0f, 0.0f, 0.0f };
 vec3_t gLastCamAng = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewOrg = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewAxis[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+int64_t gFrameTimeUs = 0;
 int64_t gPrevFrameTimeUs = 0;
+df3::cgame::FxSoundThrottle gFxSoundThrottle;
 int gLastViewmodelAnimKey = -1;
 int gLastServerCmdNum = 0;
 ef2_sv::PlayerSnapshot gFramePlayerSnap;
@@ -886,7 +890,8 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 		}
 		if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kEf2EntNone )
 		{
-			if ( gFramePlayerSnap.dialogEntNum == e.number )
+			if ( gFramePlayerSnap.dialogEntNum == e.number &&
+				 df3::cgame::ShouldApplyDialogLookAt( e.origin, gFramePlayerSnap.origin, e.scale, gFramePlayerSnap.useCamera ) )
 			{
 				animIn.hasLookAt = true;
 				animIn.lookAtWorld[0] = gFramePlayerSnap.origin[0];
@@ -1158,6 +1163,18 @@ cg_fx::FxHostCallbacks BuildFxHostCallbacks()
 		Trap( CG_R_ADDDECAL, (intptr_t)refDecal );
 	};
 	cb.startSound = []( const float origin[3], int32_t entNum, int32_t channel, int32_t sfx ) {
+		const float dx = origin[0] - gFrameViewOrg[0];
+		const float dy = origin[1] - gFrameViewOrg[1];
+		const float dz = origin[2] - gFrameViewOrg[2];
+		df3::cgame::SoundRouteInput rIn{};
+		rIn.channel = channel;
+		rIn.hasOrigin = true;
+		rIn.minDist = -1.0f;
+		rIn.distToListener = std::sqrt( dx * dx + dy * dy + dz * dz );
+		if ( df3::cgame::RouteEf2Sound( rIn ).route == df3::cgame::SoundRoute::Cull )
+			return;
+		if ( !gFxSoundThrottle.Allow( sfx, gFrameTimeUs ) )
+			return;
 		vec3_t org = { origin[0], origin[1], origin[2] };
 		Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)entNum, (intptr_t)channel, (intptr_t)sfx );
 	};
@@ -1165,6 +1182,11 @@ cg_fx::FxHostCallbacks BuildFxHostCallbacks()
 		Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)channel );
 	};
 	cb.addLoopingSound = []( int32_t entNum, const float origin[3], const float vel[3], int32_t sfx ) {
+		const float dx = origin[0] - gFrameViewOrg[0];
+		const float dy = origin[1] - gFrameViewOrg[1];
+		const float dz = origin[2] - gFrameViewOrg[2];
+		if ( df3::cgame::ShouldCullLoopSound( std::sqrt( dx * dx + dy * dy + dz * dz ) ) )
+			return;
 		vec3_t org = { origin[0], origin[1], origin[2] };
 		vec3_t v = { vel[0], vel[1], vel[2] };
 		Trap( CG_S_ADDLOOPINGSOUND, (intptr_t)entNum, (intptr_t)org, (intptr_t)v, (intptr_t)sfx );
@@ -1812,6 +1834,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	AnglesToAxis( viewAng, rd.viewaxis );
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
+	gFrameTimeUs = serverTimeUs;
 	rd.fov_x = camOut.fovX;
 	rd.fov_y = camOut.fovY;
 
@@ -1941,11 +1964,12 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			VectorCopy( attachOrg, ce.origin );
 			VectorCopy( attachOrg, ce.oldorigin );
 			AxisCopy( attachAxis, ce.axis );
-			if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
+			const float skyChildScale = df3::cgame::ComputeAttachedChildScale( parent.scale, e.scale );
+			if ( std::fabs( skyChildScale - 1.0f ) > 1e-4f )
 			{
-				VectorScale( ce.axis[0], e.scale, ce.axis[0] );
-				VectorScale( ce.axis[1], e.scale, ce.axis[1] );
-				VectorScale( ce.axis[2], e.scale, ce.axis[2] );
+				VectorScale( ce.axis[0], skyChildScale, ce.axis[0] );
+				VectorScale( ce.axis[1], skyChildScale, ce.axis[1] );
+				VectorScale( ce.axis[2], skyChildScale, ce.axis[2] );
 				ce.nonNormalizedAxes = qtrue;
 			}
 			ce.skinNum = e.skinNum;
@@ -1965,11 +1989,46 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		rd.rdflags &= ~( RDF_SKYBOXPORTAL | RDF_DRAWSKYBOX );
 	}
 
+	// Collect active EF2 portal_surface entities (bridge viewscreens, mirrors) and
+	// submit RT_PORTALSURFACE markers so Vulkan renders the portal camera view.
+	std::vector<std::array<float, 3>> activePortalCamOrgs;
+	for ( const auto &e : gEntScratch )
+	{
+		if ( e.hidden || e.eType != kEf2EtPortal )
+			continue;
+		const float pMin[3] = { e.origin[0] - 64.0f, e.origin[1] - 64.0f, e.origin[2] - 64.0f };
+		const float pMax[3] = { e.origin[0] + 64.0f, e.origin[1] + 64.0f, e.origin[2] + 64.0f };
+		if ( !sv->World().BoxInPVS( rd.vieworg, pMin, pMax ) )
+			continue;
+		refEntity_t pe{};
+		pe.reType = RT_PORTALSURFACE;
+		VectorCopy( e.origin, pe.origin );
+		VectorCopy( e.origin2, pe.oldorigin );
+		AnglesToAxis( e.angles, pe.axis );
+		const df3::cgame::PortalRefParams pp = df3::cgame::BuildPortalRefParams( e.skinNum, e.frame );
+		pe.frame = pp.rotateSpeed;
+		pe.oldframe = pp.rotateFlag;
+		pe.skinNum = pp.rollDegrees;
+		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&pe );
+		activePortalCamOrgs.push_back( { e.origin2[0], e.origin2[1], e.origin2[2] } );
+	}
+
+	auto boxVisibleFromAnyView = [&]( const float bMin[3], const float bMax[3] ) -> bool {
+		if ( sv->World().BoxInPVS( rd.vieworg, bMin, bMax ) )
+			return true;
+		for ( const auto &pOrg : activePortalCamOrgs )
+		{
+			if ( sv->World().BoxInPVS( pOrg.data(), bMin, bMax ) )
+				return true;
+		}
+		return false;
+	};
+
 	// Pass 1: Root entities (world bmodels, characters, props, beams, sprites, lights).
 	std::vector<const ef2_sv::EntitySnapshot *> attachedChildren;
 	for ( const auto &e : gEntScratch )
 	{
-		if ( e.hidden || ( e.renderfx & kEf2RfSkyOrigin ) )
+		if ( e.hidden || e.eType == kEf2EtPortal || ( e.renderfx & kEf2RfSkyOrigin ) )
 			continue;
 		if ( !skyParents.empty() &&
 			 ( skyParents.find( e.number ) != skyParents.end() ||
@@ -1984,7 +2043,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			const float bMax[3] = { std::max( e.origin[0], e.origin2[0] ),
 									std::max( e.origin[1], e.origin2[1] ),
 									std::max( e.origin[2], e.origin2[2] ) };
-			if ( !sv->World().BoxInPVS( rd.vieworg, bMin, bMax ) )
+			if ( !boxVisibleFromAnyView( bMin, bMax ) )
 				continue;
 			SubmitEntityDLight( e );
 			SubmitBeamEntity( e );
@@ -1998,8 +2057,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 
 		// PVS-cull entities in non-visible rooms so bmodels/doors/props from sealed
-		// rooms never bleed through skybox windows (e.g. ef1/borg1 intro, Voyager windows).
-		if ( e.number != 0 && !sv->World().BoxInPVS( rd.vieworg, e.absmin, e.absmax ) )
+		// rooms never bleed through skybox windows (while keeping portal-room actors).
+		if ( e.number != 0 && !boxVisibleFromAnyView( e.absmin, e.absmax ) )
 			continue;
 
 		SubmitEntityDLight( e );
@@ -2100,15 +2159,19 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				SubmitEntityWithCustomShader( *sv, e, ent );
 			}
 		}
-		SubmitEntityLoopSound( e, e.origin );
-		if ( !e.bmodel && e.modelIndex > 0 )
+		if ( df3::cgame::ShouldStepEntityFx( e.hidden, dontDraw, e.solid ) )
 		{
-			vec3_t normAxis[3];
-			AnglesToAxis( e.angles, normAxis );
-			cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
-									  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
-									  e.origin, normAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
-									  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs );
+			SubmitEntityLoopSound( e, e.origin );
+			if ( !e.bmodel && e.modelIndex > 0 )
+			{
+				vec3_t normAxis[3];
+				AnglesToAxis( e.angles, normAxis );
+				cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
+										  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
+										  e.origin, normAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
+										  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs,
+										  e.sendOnce, e.spawnGen );
+			}
 		}
 	}
 
@@ -2229,11 +2292,12 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				VectorCopy( attachOrg, child.origin );
 				VectorCopy( attachOrg, child.oldorigin );
 				AxisCopy( attachAxis, child.axis );
-				if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
+				const float effChildScale = df3::cgame::ComputeAttachedChildScale( parent.scale, e.scale );
+				if ( std::fabs( effChildScale - 1.0f ) > 1e-4f )
 				{
-					VectorScale( child.axis[0], e.scale, child.axis[0] );
-					VectorScale( child.axis[1], e.scale, child.axis[1] );
-					VectorScale( child.axis[2], e.scale, child.axis[2] );
+					VectorScale( child.axis[0], effChildScale, child.axis[0] );
+					VectorScale( child.axis[1], effChildScale, child.axis[1] );
+					VectorScale( child.axis[2], effChildScale, child.axis[2] );
 					child.nonNormalizedAxes = qtrue;
 				}
 				child.skinNum = e.skinNum;
@@ -2243,13 +2307,17 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				SubmitEntityWithCustomShader( *sv, e, child );
 			}
 		}
-		SubmitEntityLoopSound( e, attachOrg );
-		if ( !e.bmodel && e.modelIndex > 0 )
+		if ( df3::cgame::ShouldStepEntityFx( e.hidden, dontDrawChild, e.solid ) )
 		{
-			cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
-									  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
-									  attachOrg, attachAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
-									  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs );
+			SubmitEntityLoopSound( e, attachOrg );
+			if ( !e.bmodel && e.modelIndex > 0 )
+			{
+				cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
+										  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
+										  attachOrg, attachAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
+										  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs,
+										  e.sendOnce, e.spawnGen );
+			}
 		}
 	}
 

@@ -1304,6 +1304,15 @@ void ModelRegistry::SetReader(ReadBytesFn reader)
 	reader_ = std::move(reader);
 }
 
+void ModelRegistry::ReserveBrushSlots(int numSubModels)
+{
+	if (numSubModels <= 1)
+		return;
+	const size_t reserved = static_cast<size_t>(numSubModels - 1);
+	if (models_.size() < reserved)
+		models_.resize(reserved);
+}
+
 std::shared_ptr<const dfo_anim::Clip> ModelRegistry::CacheAnim(const std::string& path, std::string* outErr)
 {
 	const std::string stem = CanonicalModelStem(path);

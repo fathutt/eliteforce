@@ -239,6 +239,14 @@ void ActorThink::DoMove( Actor &actor )
 //----------------------------------------------------------------
 void ActorThink::UpdateBossHealth( Actor &actor )
 {
+	// FIX-05: Stitched worlds keep actors from distant map sections alive 10000+ units away;
+	// only update the global HUD boss bar when the actor belongs to the player's active section.
+	if ( Player *pl = GetPlayer( 0 ) )
+	{
+		if ( ( actor.origin - pl->origin ).lengthSquared() > 6000.0f * 6000.0f )
+			return;
+	}
+
 	char bosshealth_string[20];
 	
 	sprintf( bosshealth_string, "%.5f", actor.health / actor.max_boss_health );

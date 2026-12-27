@@ -326,6 +326,10 @@ public:
 
 	void SetReader(ReadBytesFn reader);
 
+	// Reserve 1..(numSubModels - 1) for inline brush models "*1".. so TIKI model
+	// indices never collide with bmodels (FIX-05).
+	void ReserveBrushSlots(int numSubModels);
+
 	// Register or retrieve 1-based model index; returns 0 on failure or brush model "*N".
 	int RegisterModel(const std::string& path, std::string* outErr = nullptr);
 	bool IsModel(int modelIndex) const;
@@ -343,7 +347,7 @@ public:
 	const AliasList& GlobalAliases() const { return globalAliases_; }
 
 	void Clear();
-	int ModelCount() const { return (int)models_.size(); }
+	int ModelCount() const { return (int)indexByStem_.size(); }
 
 private:
 	ReadBytesFn reader_;

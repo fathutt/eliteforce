@@ -2218,6 +2218,31 @@ void TriggerChangeLevel::ChangeLevel( Event *ev )
 					VectorCopy( dest->angles, pl->client->ps.viewangles );
 				}
 				pl->CameraCut();
+				// FIX-05: Exit any lingering cutscene camera/letterbox/fadeout when a
+				// cutscene section transitions seamlessly into a playable stitched section.
+				const bool hadFadeOut = ( level.m_fade_type == fadeout && level.m_fade_alpha > 0.05f );
+				const bool hadCam = level.cinematic || ( pl->client && ( pl->client->ps.pm_flags & PMF_CAMERA_VIEW ) );
+				if ( hadCam || level.m_letterbox_fraction > 0.0f )
+				{
+					SetCamera( NULL, 0.0f );
+					G_StopCinematic();
+					level.playerfrozen = false;
+					if ( pl->client )
+						pl->client->ps.pm_flags &= ~PMF_CAMERA_VIEW;
+					level.m_letterbox_time = 0.0f;
+					level.m_letterbox_time_start = 0.0f;
+					level.m_letterbox_fraction = 0.0f;
+					level.m_letterbox_dir = letterbox_out;
+				}
+				if ( hadFadeOut )
+				{
+					level.m_fade_type = fadein;
+					level.m_fade_time_start = 0.5f;
+					level.m_fade_time = 0.5f;
+					level.m_fade_alpha = 1.0f;
+				}
+				gi.cvar_set( "bosshealth", "0" );
+				gi.cvar_set( "bossname", "" );
 				char enterThread[MAX_QPATH + 16];
 				Com_sprintf( enterThread, sizeof( enterThread ), "stitch_enter_%s", mapId );
 				ExecuteThread( enterThread, true, this );

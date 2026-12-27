@@ -336,3 +336,53 @@ inline bool DfoPackModelGeometry(const dfo_rt::DfoModel& model, uint32_t maxBone
 	out.totalVertices = baseVertex;
 	return true;
 }
+
+// Per-pose frame cache for GPU morph SSBO uploads and morphed bone UBO pushes (FIX-05).
+// Prevents shadow tiles + depth prepass + main pass from re-uploading identical morph
+// deltas and diverging GPU-vs-CPU skinning on SSBO overflow.
+struct DfoMorphSlotCacheEntry
+{
+	uint64_t key = 0;
+	uint32_t frame = 0;
+	const void* cmd = nullptr;
+	bool uploaded = false;
+	uint32_t firstDelta = 0;
+	uint32_t numVerts = 0;
+	uint32_t bonesOffset = 0;
+	bool bonesValid = false;
+};
+
+struct DfoMorphSlotCache
+{
+	std::vector<DfoMorphSlotCacheEntry> entries;
+
+	static uint64_t MakeKey(uint32_t lod, uint32_t meshSlot) noexcept
+	{
+		return (static_cast<uint64_t>(lod) << 32) | static_cast<uint64_t>(meshSlot);
+	}
+
+	const DfoMorphSlotCacheEntry* Find(uint32_t lod, uint32_t meshSlot, uint32_t frame,
+									   const void* cmd) const noexcept
+	{
+		const uint64_t k = MakeKey(lod, meshSlot);
+		for (const DfoMorphSlotCacheEntry& e : entries)
+		{
+			if (e.key == k && e.frame == frame && e.cmd == cmd)
+				return &e;
+		}
+		return nullptr;
+	}
+
+	void Store(const DfoMorphSlotCacheEntry& entry)
+	{
+		for (DfoMorphSlotCacheEntry& e : entries)
+		{
+			if (e.key == entry.key)
+			{
+				e = entry;
+				return;
+			}
+		}
+		entries.push_back(entry);
+	}
+};

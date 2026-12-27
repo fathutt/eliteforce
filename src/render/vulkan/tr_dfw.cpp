@@ -11,6 +11,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tr_dfw.h"
 #include "tr_dfw_instancing.h"
 #include "tr_dfw_vbo_pack.h"
+#include "tr_portal_policy.h"
 #include "tr_dfo.h"
 #include "tr_dfl_decode.h"
 #include "tr_sky_horizon.h"
@@ -1601,6 +1602,10 @@ qboolean R_DfwPlaneForCluster( const dfwCluster_t *cl, cplane_t *plane )
 	PlaneFromPoints( plane4, v0, v1, v2 );
 	VectorCopy( plane4, plane->normal );
 	plane->dist = plane4[3];
+	if ( (size_t)idx[0] * 3 + 2 < d.cpuNormals.size() )
+	{
+		df3::portal::AlignPortalPlaneToNormal( plane->normal, plane->dist, &d.cpuNormals[(size_t)idx[0] * 3] );
+	}
 	return qtrue;
 }
 

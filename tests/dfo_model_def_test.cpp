@@ -396,6 +396,33 @@ void TestModelRegistryAndQueries()
 		  "AnimRandom weighted pick across duplicate aliases");
 	Check(m->AnimNumFrames(0) == 3 && Near(m->AnimTime(0), 0.15f), "AnimNumFrames and AnimTime");
 
+	// Brush-model slot reservation prevents *1..*(numSubModels-1) from colliding with TIKI models (FIX-05).
+	{
+		dfo_model::ModelRegistry breg(
+			[&](const std::string& relPath, std::vector<uint8_t>& out, std::string& rerr) -> bool {
+				auto it = files.find(relPath);
+				if (it == files.end())
+				{
+					rerr = "not found: " + relPath;
+					return false;
+				}
+				out = it->second;
+				return true;
+			});
+		breg.ReserveBrushSlots(16); // worldspawn (0) + *1..*15
+		for (int bm = 1; bm <= 15; ++bm)
+		{
+			Check(!breg.IsModel(bm), "Reserved brush slot must not report IsModel");
+			Check(breg.GetModel(bm) == nullptr, "Reserved brush slot must return null GetModel");
+			Check(breg.NameForNum(bm) == nullptr, "Reserved brush slot must return null NameForNum");
+		}
+		std::string berr;
+		const int tikiIdx = breg.RegisterModel("models/char/Munro.tik", &berr);
+		Check(tikiIdx == 16, "First TIKI model after ReserveBrushSlots(16) gets index 16");
+		Check(breg.IsModel(16) && breg.GetModel(16) != nullptr, "TIKI model at index 16 resolves");
+		Check(breg.ModelCount() == 1, "ModelCount counts registered TIKI models, not empty brush slots");
+	}
+
 	// Frame commands (entry, exit, first=0, last=2, every, client parens)
 	m->CollectFrameCommands(0, dfo_model::kFrameEntry, false, cmds);
 	Check(cmds.size() == 1 && cmds[0]->args[0] == "shoot" && cmds[0]->args[1] == "MODE1", "Frame entry command");

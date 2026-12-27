@@ -1204,7 +1204,7 @@ void vk_initialize( void )
 	vk_create_indirect_buffer( vk.indirect_buffer_size_new );
 	vk_create_instance_ssbo( 32768 );
 	vk_create_fx_ssbo( 32768 );
-	vk_create_morph_ssbo( 65536 );
+	vk_create_morph_ssbo( 262144 );
 	vk_create_shader_modules();
 
 	vk_create_pipeline_cache();

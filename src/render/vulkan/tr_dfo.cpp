@@ -398,6 +398,7 @@ struct FramePoseEntry
 	const void* gpuBonesCmd = nullptr;
 	uint32_t gpuBonesOffset = 0;
 	bool gpuBonesValid = false;
+	DfoMorphSlotCache morphCache;
 };
 
 struct FrameGoreEntry
@@ -2534,15 +2535,24 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 	const std::vector<dfo_anim::Mat3x4>* skinMats =
 		doSkin ? &gFramePoses[(size_t)surf->skinPoseIndex].skinMatrices : nullptr;
 
-	// MDL-17: Evaluate combined per-vertex morph target deltas for this mesh slot if active.
+	// MDL-17 + FIX-05: Reuse cached GPU morph upload across shadow/prepass/main/portal
+	// passes so morphed heads never exhaust the SSBO mid-frame and diverge GPU vs CPU depth.
+	const bool poseHasMorphs =
+		(surf->skinPoseIndex >= 0 && (size_t)surf->skinPoseIndex < gFramePoses.size() &&
+		 !gFramePoses[(size_t)surf->skinPoseIndex].morphWeights.empty());
 	std::vector<DfoGpuMorphDelta> morphDeltas;
+	bool morphEvaluated = false;
 	bool hasMorphDeltas = false;
-	if (surf->skinPoseIndex >= 0 && (size_t)surf->skinPoseIndex < gFramePoses.size() &&
-		!gFramePoses[(size_t)surf->skinPoseIndex].morphWeights.empty())
-	{
-		hasMorphDeltas = DfoEvaluateMeshMorphDeltas(*rm->model, surf->lod, surf->meshSlot,
-													gFramePoses[(size_t)surf->skinPoseIndex].morphWeights, morphDeltas);
-	}
+	auto ensureMorphDeltas = [&]() {
+		if (morphEvaluated)
+			return;
+		morphEvaluated = true;
+		if (poseHasMorphs)
+		{
+			hasMorphDeltas = DfoEvaluateMeshMorphDeltas(*rm->model, surf->lod, surf->meshSlot,
+														gFramePoses[(size_t)surf->skinPoseIndex].morphWeights, morphDeltas);
+		}
+	};
 
 	dfo_anim::Mat3x4 localXform;
 	if (surf->hasLocalTransform)
@@ -2570,6 +2580,8 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 		{
 			if (!rm->gpuIsSkinned)
 			{
+				if (poseHasMorphs)
+					ensureMorphDeltas();
 				if (!vk.vboMdvActive || surf->hasLocalTransform || hasMorphDeltas)
 					useGpu = false;
 			}
@@ -2577,22 +2589,68 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 			{
 				uint32_t morphMeta[4] = { 0u, 0u, 0u, 0u };
 				const uint32_t* morphMetaPtr = nullptr;
-				if (hasMorphDeltas)
+				const DfoMorphSlotCacheEntry* cachedMorph = nullptr;
+				bool storeMorphCache = false;
+				DfoMorphSlotCacheEntry newMorphEntry{};
+
+				if (poseHasMorphs)
 				{
-					const DfoGpuSurfaceRange& mr = rm->gpuRanges[surf->lod][surf->meshSlot][surf->surfaceIndex];
-					uint32_t firstDelta = 0u;
-					if (vk_upload_morph_deltas(morphDeltas.data(), (uint32_t)morphDeltas.size(), &firstDelta) ==
-						(uint32_t)morphDeltas.size())
+					FramePoseEntry& pe = gFramePoses[(size_t)surf->skinPoseIndex];
+					cachedMorph = pe.morphCache.Find(surf->lod, surf->meshSlot, (uint32_t)tr.frameCount, vk.cmd);
+					if (cachedMorph)
 					{
-						morphMeta[0] = firstDelta;
-						morphMeta[1] = mr.baseVertex;
-						morphMeta[2] = mr.numVerts;
-						morphMeta[3] = 0u;
-						morphMetaPtr = morphMeta;
+						if (cachedMorph->numVerts > 0u)
+						{
+							if (cachedMorph->uploaded)
+							{
+								const DfoGpuSurfaceRange& mr = rm->gpuRanges[surf->lod][surf->meshSlot][surf->surfaceIndex];
+								morphMeta[0] = cachedMorph->firstDelta;
+								morphMeta[1] = mr.baseVertex;
+								morphMeta[2] = cachedMorph->numVerts;
+								morphMeta[3] = 0u;
+								morphMetaPtr = morphMeta;
+							}
+							else
+							{
+								useGpu = false;
+							}
+						}
 					}
 					else
 					{
-						useGpu = false;
+						ensureMorphDeltas();
+						newMorphEntry.key = DfoMorphSlotCache::MakeKey(surf->lod, surf->meshSlot);
+						newMorphEntry.frame = (uint32_t)tr.frameCount;
+						newMorphEntry.cmd = vk.cmd;
+						if (hasMorphDeltas)
+						{
+							const DfoGpuSurfaceRange& mr = rm->gpuRanges[surf->lod][surf->meshSlot][surf->surfaceIndex];
+							uint32_t firstDelta = 0u;
+							if (vk_upload_morph_deltas(morphDeltas.data(), (uint32_t)morphDeltas.size(), &firstDelta) ==
+								(uint32_t)morphDeltas.size())
+							{
+								morphMeta[0] = firstDelta;
+								morphMeta[1] = mr.baseVertex;
+								morphMeta[2] = mr.numVerts;
+								morphMeta[3] = 0u;
+								morphMetaPtr = morphMeta;
+								newMorphEntry.uploaded = true;
+								newMorphEntry.firstDelta = firstDelta;
+								newMorphEntry.numVerts = mr.numVerts;
+							}
+							else
+							{
+								newMorphEntry.uploaded = false;
+								newMorphEntry.numVerts = mr.numVerts;
+								useGpu = false;
+							}
+						}
+						else
+						{
+							newMorphEntry.uploaded = true;
+							newMorphEntry.numVerts = 0u;
+						}
+						storeMorphCache = true;
 					}
 				}
 
@@ -2609,7 +2667,12 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 					else if (!surf->hasLocalTransform)
 					{
 						FramePoseEntry& pe = gFramePoses[(size_t)surf->skinPoseIndex];
-						if (!morphMetaPtr && pe.gpuBonesValid && pe.gpuBonesFrame == (uint32_t)tr.frameCount &&
+						if (morphMetaPtr && cachedMorph && cachedMorph->bonesValid &&
+							cachedMorph->bonesOffset < vk.cmd->vertex_buffer_offset)
+						{
+							bonesOffset = cachedMorph->bonesOffset;
+						}
+						else if (!morphMetaPtr && pe.gpuBonesValid && pe.gpuBonesFrame == (uint32_t)tr.frameCount &&
 							pe.gpuBonesCmd == vk.cmd && pe.gpuBonesOffset < vk.cmd->vertex_buffer_offset)
 						{
 							bonesOffset = pe.gpuBonesOffset;
@@ -2623,6 +2686,11 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 								pe.gpuBonesCmd = vk.cmd;
 								pe.gpuBonesOffset = bonesOffset;
 								pe.gpuBonesValid = (vk.geometry_buffer_size_new == 0);
+							}
+							else if (storeMorphCache)
+							{
+								newMorphEntry.bonesOffset = bonesOffset;
+								newMorphEntry.bonesValid = (vk.geometry_buffer_size_new == 0);
 							}
 						}
 					}
@@ -2654,6 +2722,11 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 							fill[bi] = m0;
 						bonesOffset = vk_push_uniform_bones(fill[0].m, (uint32_t)nBones, morphMetaPtr);
 					}
+				}
+
+				if (storeMorphCache)
+				{
+					gFramePoses[(size_t)surf->skinPoseIndex].morphCache.Store(newMorphEntry);
 				}
 			}
 		}
@@ -2704,6 +2777,9 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 		}
 	}
 #endif
+
+	if (poseHasMorphs)
+		ensureMorphDeltas();
 
 	const std::vector<float>* tangents =
 		(!rm->model->ext.tangents.geosets.empty() && surf->lod < rm->model->ext.tangents.geosets.size() &&

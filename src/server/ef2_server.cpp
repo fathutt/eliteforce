@@ -166,6 +166,10 @@ struct HostState
 	std::vector<uint8_t> linkedFlags;
 	std::vector<int> entArea1;
 	std::vector<int> entArea2;
+	mutable std::vector<uint8_t> entWasInUse;
+	mutable std::vector<int> entLastModelIndex;
+	mutable std::vector<uint32_t> entSpawnGen;
+	mutable uint32_t nextSpawnGen = 1;
 
 	// Cvars & commands
 	std::deque<CvarSlot> cvars;
@@ -2880,6 +2884,12 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 	impl_->pendingConsoleCmds.clear();
 	for (auto& m : impl_->csIndexMaps) m.clear();
 	for (auto& s : impl_->configstrings) s.clear();
+	// Reserve CS_MODELS / ModelRegistry indices 1..(numSub-1) for inline brush models
+	// so "*N" never collides with TIKI models and runs foreign init_server commands (FIX-05).
+	const int numSub = impl_->world.NumSubModels();
+	impl_->models.ReserveBrushSlots(numSub);
+	for (int sm = 1; sm < numSub && (size_t)(CS_MODELS + sm) < impl_->configstrings.size(); ++sm)
+		impl_->configstrings[(size_t)(CS_MODELS + sm)] = "*" + std::to_string(sm);
 	impl_->SetCvar("mapname", mapName.c_str());
 
 	gHost = impl_;
@@ -2892,6 +2902,25 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 		err = std::string("G_SpawnEntities error: ") + impl_->ge->error_message;
 		impl_->lastError = err;
 		return false;
+	}
+
+	// Match Q3/EF2 SV_SpawnServer pre-connect warmup so main() setupAI() threads
+	// (including wait(.1) before waitForPlayer()) finish before GetPlayer(0) exists (FIX-05).
+	constexpr int kPreConnectFrames = 4;
+	constexpr int kPreConnectMsec = 50;
+	for (int f = 0; f < kPreConnectFrames; ++f)
+	{
+		impl_->levelTimeMs += kPreConnectMsec;
+		if (impl_->ge->PrepFrame)
+			impl_->ge->PrepFrame();
+		impl_->ge->RunFrame(impl_->levelTimeMs, kPreConnectMsec);
+		if (impl_->ge->error_message)
+		{
+			err = std::string("G_RunFrame warmup error: ") + impl_->ge->error_message;
+			impl_->lastError = err;
+			return false;
+		}
+		++impl_->frameCount;
 	}
 
 	std::string playerName = impl_->env.defaultPlayerName;
@@ -3174,12 +3203,30 @@ ServerStats Ef2Server::GetStats() const
 void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 {
 	out.clear();
+	if ((int)impl_->entWasInUse.size() < impl_->numGEnts)
+	{
+		impl_->entWasInUse.resize((size_t)impl_->numGEnts, 0);
+		impl_->entLastModelIndex.resize((size_t)impl_->numGEnts, -1);
+		impl_->entSpawnGen.resize((size_t)impl_->numGEnts, 0);
+	}
 	for (int i = 0; i < impl_->numGEnts; ++i)
 	{
-		const gentity_t* e = impl_->EntByNum(i);
-		if (!e || !e->inuse) continue;
+		gentity_t* e = impl_->EntByNum(i);
+		if (!e || !e->inuse)
+		{
+			impl_->entWasInUse[(size_t)i] = 0;
+			continue;
+		}
+		if (!impl_->entWasInUse[(size_t)i] || impl_->entLastModelIndex[(size_t)i] != e->s.modelindex)
+		{
+			impl_->entWasInUse[(size_t)i] = 1;
+			impl_->entLastModelIndex[(size_t)i] = e->s.modelindex;
+			impl_->entSpawnGen[(size_t)i] = impl_->nextSpawnGen++;
+		}
 		EntitySnapshot snap;
 		snap.number = e->s.number;
+		snap.spawnGen = impl_->entSpawnGen[(size_t)i];
+		snap.sendOnce = (e->svFlags & SVF_SENDONCE) != 0;
 		snap.eType = e->s.eType;
 		snap.modelIndex = e->s.modelindex;
 		snap.viewmodelIndex = e->s.viewmodelindex;
@@ -3280,6 +3327,10 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		// RF_DONTDRAW suppresses mesh drawing only; keep entity in snapshot so
 		// ghost FX entities (e.g. fx-beamsparkle.tik) still run client emitters/sounds.
 		snap.hidden = (e->svFlags & SVF_NOCLIENT) != 0;
+		// FIX-05: Mark SVF_SENDONCE entities as sent once delivered to cgame so
+		// G_RunFrame removes one-shot explosions instead of looping them forever.
+		if ((e->svFlags & SVF_SENDONCE) && !(e->svFlags & SVF_NOCLIENT))
+			e->svFlags |= SVF_SENT;
 		out.push_back(std::move(snap));
 	}
 }

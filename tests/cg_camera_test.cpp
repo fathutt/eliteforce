@@ -19,6 +19,7 @@ later version".
 //   7. Clock-consistent weapon kicks (snapshot ammo fire vs marker trigger).
 
 #include "src/game/ef2_cgame/cg_camera.h"
+#include "src/game/ef2_cgame/cg_fx_policy.h"
 #include "src/game/ef2_cgame/cg_sound_route.h"
 #include "src/server/ef2_server.h"
 
@@ -433,6 +434,99 @@ void TestTngCinematographyLensesFraming180RuleAndCollision()
     }
 }
 
+void TestFix05FxScaleHiddenSendOncePortalAndMusic()
+{
+    using namespace df3::cgame;
+
+    // 1. Torpedo FX scaling: entity scale 0.25 * model scale 0.5 * child scale 0.75.
+    {
+        const float sphereScale = 6.5f * ComputeFxScaleFactor(0.25f, 0.5f, 0.75f);
+        CHECK(Near(sphereScale, 6.5f * 0.25f * 0.5f * 0.75f, 1e-3f));
+        const float flareRadius = 336.0f * ComputeFxScaleFactor(0.25f, 0.5f);
+        CHECK(Near(flareRadius, 42.0f, 1e-2f));
+        CHECK(Near(ComputeFxScaleFactor(0.0f, 0.0f, 0.0f), 1.0f, 1e-3f));
+    }
+
+    // 2. Hidden entity suppression: script-hidden solid model stops emitting; ghost FX keeps running.
+    {
+        CHECK(!ShouldStepEntityFx(/*hidden=*/true, /*dontDraw=*/true, /*solid=*/0));
+        CHECK(!ShouldStepEntityFx(/*hidden=*/false, /*dontDraw=*/true, /*solid=*/2)); // $torpedoIdryll1.hide()
+        CHECK(ShouldStepEntityFx(/*hidden=*/false, /*dontDraw=*/true, /*solid=*/0));  // ghost fx-sparks
+        CHECK(ShouldStepEntityFx(/*hidden=*/false, /*dontDraw=*/false, /*solid=*/2)); // visible torpedo
+    }
+
+    // 3. Per-frame FX refEntity cap prevents MAX_REFENTITIES (2047) overflow.
+    {
+        CHECK(AllowFxRefEntity(0));
+        CHECK(AllowFxRefEntity(kMaxFxRefEntitiesPerFrame - 1));
+        CHECK(!AllowFxRefEntity(kMaxFxRefEntitiesPerFrame));
+        CHECK(!AllowFxRefEntity(2047));
+    }
+
+    // 4. SVF_SENDONCE guard fires once per (entNum, spawnGen) and resets when slot is reused.
+    {
+        SendOnceGuard guard;
+        CHECK(guard.TryConsume(42, 1u));
+        CHECK(!guard.TryConsume(42, 1u)); // second render frame before server EV_Remove
+        CHECK(guard.TryConsume(42, 2u));  // reused entity slot for a new explosion
+        CHECK(!guard.TryConsume(42, 2u));
+    }
+
+    // 5. FX sound burst throttle prevents duplicate explosion clipping/evictions.
+    {
+        FxSoundThrottle throttle;
+        CHECK(throttle.Allow(7, 1000000LL));
+        CHECK(!throttle.Allow(7, 1010000LL)); // 10ms later -> throttled
+        CHECK(throttle.Allow(8, 1010000LL));  // different sound -> allowed
+        CHECK(throttle.Allow(7, 1050000LL));  // 50ms later -> allowed
+    }
+
+    // 6. EF2 portal_surface parameters convert roll (0..256 -> deg) and rotate flag.
+    {
+        const PortalRefParams p0 = BuildPortalRefParams(0, 0);
+        CHECK(p0.rollDegrees == 0 && p0.rotateSpeed == 0 && p0.rotateFlag == 0);
+        const PortalRefParams p1 = BuildPortalRefParams(64, 25);
+        CHECK(p1.rollDegrees == 90 && p1.rotateSpeed == 25 && p1.rotateFlag == 1);
+    }
+
+    // 7. EF2 soundtrack manifests are distinguished from DF3 dynamic cue manifests.
+    {
+        const char* ef2Mus = "@version 1\n@kind data\nmusic {\n\tpath: sound/music/federation\n\ttracks { aux1 { file: m6l0.mp3 } }\n}\n";
+        const char* df3Cue = "@version 1\n@kind music\ncue {\n\texplore: music/foo.ogg\n}\n";
+        CHECK(IsEf2SoundtrackManifest(ef2Mus));
+        CHECK(!IsEf2SoundtrackManifest(df3Cue));
+    }
+
+    // 8. Stitched-world distant boss actors (s4_bob / s1_picard) must not overwrite active HUD boss bar.
+    {
+        const float deck8Player[3] = { -7747.0f, -1691.0f, -2605.0f };
+        const float bridgePicard[3] = { 1806.0f, -4425.0f, -1003.0f };
+        const float extBob[3] = { -27794.0f, -978.0f, -10423.0f };
+        const float extPlayer[3] = { -27457.0f, -1169.0f, -9855.0f };
+        CHECK(!ShouldUpdateBossHealth(bridgePicard, deck8Player));
+        CHECK(!ShouldUpdateBossHealth(extBob, deck8Player));
+        CHECK(ShouldUpdateBossHealth(extBob, extPlayer));
+    }
+
+    // 9. Attached child models inherit parent scale (drull-shuttle 0.05 -> drull-shuttle-attach).
+    {
+        CHECK(Near(ComputeAttachedChildScale(0.05f, 1.0f), 0.05f, 1e-4f));
+        CHECK(Near(ComputeAttachedChildScale(5.0f, 0.5f), 2.5f, 1e-4f));
+        CHECK(Near(ComputeAttachedChildScale(0.0f, 0.0f), 1.0f, 1e-4f));
+    }
+
+    // 10. Dialog look-at skips scaled portal actors, cutscene cameras, and far speakers.
+    {
+        const float playerPos[3] = { 2264.0f, -5400.0f, -48.0f };
+        const float krindoPos[3] = { 1952.0f, -6080.0f, -352.0f };
+        const float nearNpc[3] = { 2200.0f, -5340.0f, -48.0f };
+        CHECK(!ShouldApplyDialogLookAt(krindoPos, playerPos, 5.0f, false));
+        CHECK(!ShouldApplyDialogLookAt(krindoPos, playerPos, 1.0f, false));
+        CHECK(!ShouldApplyDialogLookAt(nearNpc, playerPos, 1.0f, true));
+        CHECK(ShouldApplyDialogLookAt(nearNpc, playerPos, 1.0f, false));
+    }
+}
+
 } // namespace
 
 int main()
@@ -445,6 +539,7 @@ int main()
     TestClockConsistentWeaponKicks();
     TestEf2SoundRoutingAndStitchedCulling();
     TestTngCinematographyLensesFraming180RuleAndCollision();
+    TestFix05FxScaleHiddenSendOncePortalAndMusic();
     if (gFails != 0) {
         std::fprintf(stderr, "cg_camera_test: %d failure(s)\n", gFails);
         return 1;

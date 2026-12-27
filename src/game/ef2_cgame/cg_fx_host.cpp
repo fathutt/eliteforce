@@ -10,6 +10,7 @@ later version".
 */
 
 #include "src/game/ef2_cgame/cg_fx_host.h"
+#include "src/game/ef2_cgame/cg_fx_policy.h"
 
 #include "core/q_shared.h"
 #include "dffx/dffx_curve.h"
@@ -182,8 +183,21 @@ void Ef2DffxHost::PruneEntityPoses( int64_t nowUs, int64_t maxAgeUs ) {
 void Ef2DffxHost::ClearCaches() {
 	materialCache_.clear();
 	modelCache_.clear();
+	modelScaleCache_.clear();
 	soundCache_.clear();
 	entityPoses_.clear();
+	submittedFxThisFrame_ = 0;
+}
+
+void Ef2DffxHost::BeginFrameSubmitBudget() {
+	submittedFxThisFrame_ = 0;
+}
+
+float Ef2DffxHost::GetModelDefScale( int32_t modelHandle ) const {
+	for ( const auto &kv : modelScaleCache_ ) {
+		if ( kv.first == modelHandle ) return kv.second;
+	}
+	return 1.0f;
 }
 
 int32_t Ef2DffxHost::ResolveMaterialHandle( std::string_view rawName ) {
@@ -205,6 +219,23 @@ int32_t Ef2DffxHost::ResolveModelHandle( std::string_view rawPath ) {
 	}
 	const int32_t h = cb_.registerModel ? cb_.registerModel( key ) : 0;
 	modelCache_.emplace_back( key, h );
+	if ( h > 0 ) {
+		float mScale = 1.0f;
+		// Parse child model .dfscript `scale:` (e.g. fx-sphere-idryllphoton scale 0.75).
+		std::string dfPath = key;
+		if ( dfPath.size() > 4 && dfPath.compare( dfPath.size() - 4, 4, ".dfo" ) == 0 ) {
+			dfPath.replace( dfPath.size() - 4, 4, ".dfscript" );
+			std::string txt;
+			if ( ReadTextFile( dfPath, txt ) ) {
+				const size_t pos = txt.find( "scale:" );
+				if ( pos != std::string::npos ) {
+					const float parsed = std::strtof( txt.c_str() + pos + 6, nullptr );
+					if ( parsed > 1e-4f && parsed < 100.0f ) mScale = parsed;
+				}
+			}
+		}
+		modelScaleCache_.emplace_back( h, mScale );
+	}
 	return h;
 }
 
@@ -412,8 +443,10 @@ void Ef2DffxHost::GetWindVector( const dffx::Vec3 & /*pos*/, dffx::Vec3 &outWind
 
 void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+	++submittedFxThisFrame_;
 
 	refEntity_t re{};
 	re.reType = RT_SPRITE;
@@ -437,8 +470,10 @@ void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 
 void Ef2DffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
 	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+	++submittedFxThisFrame_;
 
 	refEntity_t re{};
 	re.reType = RT_ORIENTED_QUAD;
@@ -525,8 +560,10 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 
 void Ef2DffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
 	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+	++submittedFxThisFrame_;
 
 	refEntity_t re{};
 	re.reType = RT_CYLINDER;
@@ -547,8 +584,10 @@ void Ef2DffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
 
 void Ef2DffxHost::SubmitElectricity( const dffx::ElectricityDraw &draw ) {
 	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+	++submittedFxThisFrame_;
 
 	refEntity_t re{};
 	re.reType = RT_ELECTRICITY;
@@ -583,6 +622,8 @@ void Ef2DffxHost::SubmitRibbonQuad( const dffx::RibbonQuadDraw &draw ) {
 
 void Ef2DffxHost::SubmitModel( const dffx::ModelDraw &draw ) {
 	if ( !cb_.addRefEntity || draw.model <= 0 ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
+	++submittedFxThisFrame_;
 
 	refEntity_t re{};
 	re.reType = RT_MODEL;
@@ -682,6 +723,10 @@ struct BeamFx {
 
 struct ComplexParticleFx {
 	bool isModel = false;
+	bool isOriented = false;
+	bool relative = false;
+	int ownerEntNum = -1;
+	float localOffset[3] = { 0, 0, 0 };
 	dffx::ModelHandle model = 0;
 	dffx::MaterialHandle material = 0;
 	float origin[3] = { 0, 0, 0 };
@@ -736,6 +781,7 @@ struct FxRuntime {
 	std::vector<BeamFx> beams;
 	std::vector<ComplexParticleFx> complexParticles;
 	std::unordered_map<int, EntityFxState> entStates;
+	df3::cgame::SendOnceGuard sendOnceGuard;
 	// Cache (modelIndex, animIndex) -> EffectId (-1 = attempted and missing)
 	std::unordered_map<uint64_t, dffx::EffectId> modelAnimFxCache;
 	std::unordered_map<int, dffx::EffectId> modelInitFxCache;
@@ -1286,7 +1332,9 @@ void SpawnParticleFromPrim(
 	const float org[3],
 	const float dir[3],
 	int overrideCount,
-	int64_t nowUs )
+	int64_t nowUs,
+	float fxScale = 1.0f,
+	int ownerEntNum = -1 )
 {
 	const int32_t mat = p.materials.Pick( gFx.rng );
 	const int32_t mdl = p.models.Pick( gFx.rng );
@@ -1302,7 +1350,16 @@ void SpawnParticleFromPrim(
 	const bool hasSphere = ( p.spawnFlags & dffx::spawn_flags::kOrgOnSphere ) != 0u && p.radius.maxVal > 0.1f;
 	const bool hasPhysics = ( p.flags & dffx::prim_flags::kApplyPhysics ) != 0u;
 	const bool hasDrag = p.stScale > 1e-4f && p.type == dffx::PrimType::Particle;
-	const bool useComplex = isModel || hasPhysics || hasDrag;
+	const bool isRelative = ( ( p.flags & dffx::prim_flags::kRelative ) != 0u ) && ownerEntNum >= 0;
+	const bool has3DAngles = !isModel &&
+		( std::fabs( p.angle.maxVal.x - p.angle.minVal.x ) > 1.0f ||
+		  std::fabs( p.angle.maxVal.y - p.angle.minVal.y ) > 1.0f );
+	const bool useComplex = isModel || hasPhysics || hasDrag || isRelative || has3DAngles;
+	const float childScale = isModel ? gFx.host.GetModelDefScale( mdl ) : 1.0f;
+	const float effScale = df3::cgame::ComputeFxScaleFactor( fxScale, 1.0f, childScale );
+	// Dense hardlinked additive flares (e.g. compressionspike2 spawnrate 40) stack 20+ cards
+	// on one point; attenuate per-card alpha so overlapping additive spikes do not white-out.
+	const float alphaScale = ( !isModel && isRelative && p.density.minVal >= 20.0f ) ? 0.35f : 1.0f;
 
 	if ( ef2_diag::Enabled() ) {
 		if ( isModel ) ef2_diag::Get().fxModelParticlesSpawned += count;
@@ -1311,23 +1368,28 @@ void SpawnParticleFromPrim(
 
 	for ( int c = 0; c < count; ++c ) {
 		float spawnOrg[3] = { org[0], org[1], org[2] };
+		float spawnOff[3] = { 0, 0, 0 };
 		float spawnVel[3] = { 0, 0, 0 };
 		const int64_t lifeUs = std::max<int64_t>( 40000, gFx.rng.Sample( p.lifeUs ) );
 
 		if ( hasSphere ) {
 			vec3_t sd = { gFx.rng.NextUnit() * 2.0f - 1.0f, gFx.rng.NextUnit() * 2.0f - 1.0f, gFx.rng.NextUnit() * 2.0f - 1.0f };
 			if ( VectorNormalize( sd ) < 1e-3f ) { sd[0] = 1.0f; sd[1] = 0.0f; sd[2] = 0.0f; }
-			const float rad = gFx.rng.Sample( p.radius );
+			const float rad = gFx.rng.Sample( p.radius ) * effScale;
 			const dffx::Vec3 vSample = gFx.rng.Sample( p.velocity );
 			const float spd = ( std::fabs( vSample.x ) > 1.0f ) ? std::fabs( vSample.x ) : ( rad / std::max( 0.1f, static_cast<float>( lifeUs ) * 1e-6f ) );
 			for ( int a = 0; a < 3; ++a ) {
-				spawnOrg[a] += sd[a] * rad;
+				spawnOff[a] = sd[a] * rad;
+				spawnOrg[a] += spawnOff[a];
 				spawnVel[a] = -sd[a] * spd;
 			}
 		} else {
 			const dffx::Vec3 off = gFx.rng.Sample( p.origin1 );
 			const dffx::Vec3 vel = gFx.rng.Sample( p.velocity );
-			spawnOrg[0] += off.x; spawnOrg[1] += off.y; spawnOrg[2] += off.z;
+			spawnOff[0] = off.x * effScale;
+			spawnOff[1] = off.y * effScale;
+			spawnOff[2] = off.z * effScale;
+			spawnOrg[0] += spawnOff[0]; spawnOrg[1] += spawnOff[1]; spawnOrg[2] += spawnOff[2];
 			if ( p.spawnFlags & dffx::spawn_flags::kVelIsAbsolute ) {
 				spawnVel[0] = vel.x; spawnVel[1] = vel.y; spawnVel[2] = vel.z;
 			} else {
@@ -1342,17 +1404,21 @@ void SpawnParticleFromPrim(
 		const dffx::Vec3 ac = gFx.rng.Sample( p.accel );
 		const dffx::Vec3 ang = gFx.rng.Sample( p.angle );
 		const dffx::Vec3 avel = gFx.rng.Sample( p.angleDelta );
-		const float s0 = gFx.rng.Sample( p.sizeStart );
-		const float s1 = gFx.rng.Sample( p.sizeEnd );
-		const float a0 = gFx.rng.Sample( p.alphaStart );
-		const float a1 = gFx.rng.Sample( p.alphaEnd );
+		const float s0 = std::max( isModel ? 0.04f : 0.75f, gFx.rng.Sample( p.sizeStart ) * effScale );
+		const float s1 = std::max( isModel ? 0.04f : 0.5f, gFx.rng.Sample( p.sizeEnd ) * effScale );
+		const float a0 = gFx.rng.Sample( p.alphaStart ) * alphaScale;
+		const float a1 = gFx.rng.Sample( p.alphaEnd ) * alphaScale;
 		const dffx::Vec3 c0 = gFx.rng.Sample( p.rgbStart );
 		const dffx::Vec3 c1 = gFx.rng.Sample( p.rgbEnd );
 
 		if ( useComplex ) {
-			if ( gFx.complexParticles.size() >= 1024 ) break;
+			if ( gFx.complexParticles.size() >= 384 ) break;
 			ComplexParticleFx cp;
 			cp.isModel = isModel;
+			cp.isOriented = has3DAngles;
+			cp.relative = isRelative;
+			cp.ownerEntNum = isRelative ? ownerEntNum : -1;
+			std::memcpy( cp.localOffset, spawnOff, sizeof( float ) * 3 );
 			cp.model = mdl;
 			cp.material = mat;
 			std::memcpy( cp.origin, spawnOrg, sizeof( float ) * 3 );
@@ -1372,6 +1438,7 @@ void SpawnParticleFromPrim(
 			cp.lifeUs = lifeUs;
 			gFx.complexParticles.push_back( cp );
 		} else {
+			if ( gFx.pool.Count() >= 1024u ) break;
 			dffx::ParticleSpawn sp{};
 			sp.type = ( p.type == dffx::PrimType::OrientedParticle ) ? dffx::PrimType::OrientedParticle : dffx::PrimType::Particle;
 			sp.flags = p.flags;
@@ -1689,7 +1756,8 @@ void ExecuteAnimPhase(
 					SpawnDecalFromPrim( p, hitPt, traceDir, true, hitN, isViewmodel ? 0 : entNum );
 				}
 			} else {
-				SpawnParticleFromPrim( p, hitPt, traceDir, 0, nowUs );
+				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, md ? md->scale : 1.0f );
+				SpawnParticleFromPrim( p, hitPt, traceDir, 0, nowUs, fxScale, entNum );
 			}
 		} else if ( verb == "tagspawn" || verb == "originspawn" ) {
 			float org[3], dir[3];
@@ -1702,7 +1770,8 @@ void ExecuteAnimPhase(
 			if ( p.type == dffx::PrimType::Decal ) {
 				SpawnDecalFromPrim( p, org, dir, false, dir, isViewmodel ? 0 : entNum );
 			} else {
-				SpawnParticleFromPrim( p, org, dir, 0, nowUs );
+				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, md ? md->scale : 1.0f );
+				SpawnParticleFromPrim( p, org, dir, 0, nowUs, fxScale, entNum );
 			}
 		} else if ( verb == "tagdlight" || verb == "dlight" ) {
 			float org[3], dir[3];
@@ -1776,6 +1845,7 @@ void CG_Fx_Init( const FxHostCallbacks &cb, int32_t whiteShaderHandle ) {
 	gFx.beams.clear();
 	gFx.complexParticles.clear();
 	gFx.entStates.clear();
+	gFx.sendOnceGuard.Clear();
 	gFx.modelAnimFxCache.clear();
 	gFx.modelInitFxCache.clear();
 	gFx.frameCounter = 0;
@@ -1788,6 +1858,7 @@ void CG_Fx_Shutdown() {
 	gFx.beams.clear();
 	gFx.complexParticles.clear();
 	gFx.entStates.clear();
+	gFx.sendOnceGuard.Clear();
 	gFx.modelAnimFxCache.clear();
 	gFx.modelInitFxCache.clear();
 	gFx.host.ClearCaches();
@@ -1800,6 +1871,7 @@ void CG_Fx_Clear() {
 	gFx.beams.clear();
 	gFx.complexParticles.clear();
 	gFx.entStates.clear();
+	gFx.sendOnceGuard.Clear();
 }
 
 dffx::EffectId CG_Fx_LoadEffect( std::string_view effectName ) {
@@ -1863,7 +1935,9 @@ void CG_Fx_StepEntity(
 	const float viewOrg[3],
 	const float viewAxis[3][3],
 	float dtSec,
-	int64_t nowUs )
+	int64_t nowUs,
+	bool sendOnce,
+	uint32_t spawnGen )
 {
 	if ( modelIndex <= 0 ) return;
 	const dfo_model::ModelDef *md = sv.Models().GetModel( modelIndex );
@@ -1875,6 +1949,26 @@ void CG_Fx_StepEntity(
 	vs.axis = dffx::Mat3::FromFloat3x3( viewAxis );
 	gFx.host.SetViewState( vs, nowUs );
 	gFx.host.RegisterEntityPose( entNum, modelIndex, rawAnim, frame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale );
+
+	// FIX-05: One-shot SVF_SENDONCE entities (explosions, impact bursts) fire entry/frame-0
+	// once per (stateKey, spawnGen) and never re-loop or keep persistent emitters alive.
+	if ( sendOnce ) {
+		if ( !gFx.sendOnceGuard.TryConsume( stateKey, spawnGen ) )
+			return;
+		EntityFxState tmpSt;
+		tmpSt.modelIndex = modelIndex;
+		const int curAnim = rawAnim & 0x1FF;
+		if ( curAnim >= 0 && curAnim < md->NumAnims() ) {
+			sv.EnsureModelAnimLoaded( modelIndex, curAnim );
+			const dffx::EffectId curFxId = LoadModelAnimFx( *md, modelIndex, curAnim );
+			ExecuteAnimPhase( sv, md, tmpSt, curFxId, "entry", entNum, isViewmodel,
+				curAnim, 0, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
+			ExecuteAnimPhase( sv, md, tmpSt, curFxId, "0", entNum, isViewmodel,
+				curAnim, 0, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
+		}
+		gFx.entStates.erase( stateKey );
+		return;
+	}
 
 	EntityFxState &st = gFx.entStates[stateKey];
 	st.lastSeenFrameUs = nowUs;
@@ -1990,7 +2084,8 @@ void CG_Fx_StepEntity(
 			const int toSpawn = std::min( static_cast<int>( em.spawnAccum ), 6 );
 			if ( toSpawn > 0 ) {
 				em.spawnAccum -= static_cast<float>( toSpawn );
-				SpawnParticleFromPrim( p, org, dir, toSpawn, nowUs );
+				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, md->scale );
+				SpawnParticleFromPrim( p, org, dir, toSpawn, nowUs, fxScale, entNum );
 			}
 		}
 	}
@@ -2062,9 +2157,11 @@ void CG_Fx_RenderAndStep(
 	vs.axis = dffx::Mat3::FromFloat3x3( viewAxis );
 	vs.fovX = fovX;
 	gFx.host.SetViewState( vs, nowUs );
+	gFx.host.BeginFrameSubmitBudget();
 	gFx.boltCache.BeginFrame( ++gFx.frameCounter );
 
-	// Prune stale entity client states & tracked poses.
+	// Prune stale entity client states & tracked poses (tight 250ms pose window so
+	// hardlinked/relative particles vanish promptly when a parent entity hides).
 	for ( auto it = gFx.entStates.begin(); it != gFx.entStates.end(); ) {
 		if ( nowUs - it->second.lastSeenFrameUs > 2000000LL ) {
 			it = gFx.entStates.erase( it );
@@ -2072,7 +2169,7 @@ void CG_Fx_RenderAndStep(
 			++it;
 		}
 	}
-	gFx.host.PruneEntityPoses( nowUs, 2000000LL );
+	gFx.host.PruneEntityPoses( nowUs, 250000LL );
 
 	// 1. Step & emit standard dffx::ParticlePool (billboards, oriented quads, lights, lines, tails).
 	const int64_t dtUs = static_cast<int64_t>( std::max( 0.0f, dtSec ) * 1e6f );
@@ -2103,7 +2200,22 @@ void CG_Fx_RenderAndStep(
 			gFx.complexParticles.pop_back();
 			continue;
 		}
-		if ( dtSec > 0.0f ) {
+		if ( cp.relative && cp.ownerEntNum >= 0 ) {
+			dffx::Vec3 ownerOrg{};
+			if ( !gFx.host.GetEntityOrigin( cp.ownerEntNum, ownerOrg ) ) {
+				// Parent hid or was removed: kill hardlinked particle immediately.
+				gFx.complexParticles[i] = gFx.complexParticles.back();
+				gFx.complexParticles.pop_back();
+				continue;
+			}
+			cp.origin[0] = ownerOrg.x + cp.localOffset[0];
+			cp.origin[1] = ownerOrg.y + cp.localOffset[1];
+			cp.origin[2] = ownerOrg.z + cp.localOffset[2];
+			if ( dtSec > 0.0f ) {
+				for ( int a = 0; a < 3; ++a )
+					cp.angles[a] += cp.avelocity[a] * dtSec;
+			}
+		} else if ( dtSec > 0.0f ) {
 			const float damp = ( cp.drag > 0.0f ) ? std::max( 0.0f, 1.0f - cp.drag * dtSec ) : 1.0f;
 			float nextOrg[3];
 			for ( int a = 0; a < 3; ++a ) {
@@ -2148,6 +2260,18 @@ void CG_Fx_RenderAndStep(
 			md.color = { cp.color[0], cp.color[1], cp.color[2], alpha };
 			md.model = cp.model;
 			gFx.host.SubmitModel( md );
+		} else if ( cp.isOriented ) {
+			float qAxis[3][3];
+			AnglesToAxis( cp.angles, qAxis );
+			dffx::OrientedQuadDraw oq{};
+			oq.origin = dffx::Vec3( cp.origin );
+			oq.normal = dffx::Vec3( qAxis[0] );
+			oq.radius = curSize;
+			oq.rotationDeg = cp.angles[2];
+			oq.color = { cp.color[0], cp.color[1], cp.color[2], alpha };
+			oq.material = cp.material;
+			oq.flags = dffx::prim_flags::kUseAlpha;
+			gFx.host.SubmitOrientedQuad( oq );
 		} else {
 			dffx::BillboardDraw bd{};
 			bd.origin = dffx::Vec3( cp.origin );

@@ -67,6 +67,8 @@ public:
 		int32_t torsoAnim, int32_t torsoFrame, const float origin[3], const float axis[3][3], float scale );
 	void PruneEntityPoses( int64_t nowUs, int64_t maxAgeUs );
 	void ClearCaches();
+	void BeginFrameSubmitBudget();
+	float GetModelDefScale( int32_t modelHandle ) const;
 
 	int32_t ResolveModelHandle( std::string_view rawPath );
 	int32_t ResolveMaterialHandle( std::string_view rawName );
@@ -122,8 +124,10 @@ private:
 	int64_t nowUs_ = 0;
 	std::vector<std::pair<std::string, int32_t>> materialCache_;
 	std::vector<std::pair<std::string, int32_t>> modelCache_;
+	std::vector<std::pair<int32_t, float>> modelScaleCache_;
 	std::vector<std::pair<std::string, int32_t>> soundCache_;
 	std::vector<std::pair<int32_t, TrackedEntityPose>> entityPoses_;
+	int submittedFxThisFrame_ = 0;
 };
 
 void CG_Fx_Init( const FxHostCallbacks &cb, int32_t whiteShaderHandle );
@@ -147,7 +151,9 @@ void CG_Fx_StepEntity(
 	const float viewOrg[3],
 	const float viewAxis[3][3],
 	float dtSec,
-	int64_t nowUs );
+	int64_t nowUs,
+	bool sendOnce = false,
+	uint32_t spawnGen = 0 );
 
 void CG_Fx_SpawnEffect(
 	dffx::EffectId id,

@@ -93,6 +93,8 @@ struct EntitySnapshot
 	float morphPercent[kMaxMorphControllers] = {};
 	bool bmodel = false;
 	bool hidden = false;
+	bool sendOnce = false;
+	uint32_t spawnGen = 0;
 	uint64_t hiddenSurfaceMask = 0;
 };
 
