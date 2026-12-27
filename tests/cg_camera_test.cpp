@@ -19,6 +19,7 @@ later version".
 //   7. Clock-consistent weapon kicks (snapshot ammo fire vs marker trigger).
 
 #include "src/game/ef2_cgame/cg_camera.h"
+#include "src/game/ef2_cgame/cg_sound_route.h"
 #include "src/server/ef2_server.h"
 
 #include <cmath>
@@ -247,6 +248,191 @@ void TestClockConsistentWeaponKicks()
     CHECK(kickedOrg[0] < baseOrg[0] - 0.05f);
 }
 
+void TestEf2SoundRoutingAndStitchedCulling()
+{
+    using namespace df3::cgame;
+
+    // 1. Distant stitched-section AI combat bark during cutscene (e.g. idryll_overthere at 8000u,
+    //    default minDist=-1) MUST be culled and MUST NOT trigger subtitles/lipsync.
+    {
+        SoundRouteInput in{};
+        in.channel = 3; // CHAN_VOICE
+        in.isDialogPath = true;
+        in.hasOrigin = true;
+        in.minDist = -1.0f;
+        in.distToListener = 8000.0f;
+        in.inCutscene = true;
+        const SoundRouteResult res = RouteEf2Sound(in);
+        CHECK(res.route == SoundRoute::Cull);
+        CHECK(!res.allowSubtitleAndLipsync);
+    }
+
+    // 2. Nearby actor speaking in the active cutscene (< 1400u) plays crisp on LocalGlobalVoice with subtitle.
+    {
+        SoundRouteInput in{};
+        in.channel = 6; // CHAN_DIALOG
+        in.isDialogPath = true;
+        in.hasOrigin = true;
+        in.minDist = -1.0f;
+        in.distToListener = 220.0f;
+        in.inCutscene = true;
+        const SoundRouteResult res = RouteEf2Sound(in);
+        CHECK(res.route == SoundRoute::LocalGlobalVoice);
+        CHECK(res.allowSubtitleAndLipsync);
+    }
+
+    // 3. True level-wide comlink (minDist >= 9000 or !hasOrigin) ALWAYS plays even from 9000u away.
+    {
+        SoundRouteInput in{};
+        in.channel = 6;
+        in.isDialogPath = true;
+        in.hasOrigin = true;
+        in.minDist = 10000.0f;
+        in.distToListener = 9000.0f;
+        in.inCutscene = true;
+        const SoundRouteResult res = RouteEf2Sound(in);
+        CHECK(res.route == SoundRoute::LocalGlobalVoice);
+        CHECK(res.allowSubtitleAndLipsync);
+    }
+
+    // 4. Distant stitched-map ambient loop (> 2200u) is culled; nearby loop is kept.
+    CHECK(ShouldCullLoopSound(5500.0f));
+    CHECK(!ShouldCullLoopSound(350.0f));
+}
+
+void TestTngCinematographyLensesFraming180RuleAndCollision()
+{
+    using namespace df3::camera;
+
+    // 1. 16:9 TNG feature-film lens table (First Contact / Insurrection / Nemesis).
+    {
+        float fx = 0.0f, fy = 0.0f;
+        TngLensFov16x9(TngShotKind::Establishing, fx, fy);
+        CHECK(fy >= 36.0f && fy <= 40.0f && fx >= 60.0f && fx <= 66.0f);
+
+        TngLensFov16x9(TngShotKind::TwoShot, fx, fy);
+        CHECK(fy >= 30.0f && fy <= 33.0f && fx >= 50.0f && fx <= 55.0f);
+
+        TngLensFov16x9(TngShotKind::Ots, fx, fy);
+        CHECK(fy >= 24.0f && fy <= 28.0f && fx >= 41.0f && fx <= 47.0f);
+
+        TngLensFov16x9(TngShotKind::Mcu, fx, fy);
+        CHECK(fy >= 20.0f && fy <= 23.0f && fx >= 35.0f && fx <= 39.0f);
+
+        TngLensFov16x9(TngShotKind::TightCu, fx, fy);
+        CHECK(fy >= 16.0f && fy <= 19.0f && fx >= 28.0f && fx <= 33.0f);
+    }
+
+    // 2. 16:9 Rule-of-Thirds eye-line (34-38% from top) + lead room offset (+-14-18%).
+    {
+        const float camOrg[3] = { 0.0f, 0.0f, 58.0f };
+        const float eyeTgt[3] = { 100.0f, 0.0f, 58.0f };
+        float fx = 0.0f, fy = 0.0f;
+        TngLensFov16x9(TngShotKind::Mcu, fx, fy);
+        float ang[3] = {};
+        ComputeTngFramedLookAngles(camOrg, eyeTgt, fx, fy, 0.36f, -0.16f, ang);
+
+        // Project eyeTgt through camera basis built from ang to verify exact screen position.
+        const float sp = std::sin(ang[0] * kDegToRad), cp = std::cos(ang[0] * kDegToRad);
+        const float sy = std::sin(ang[1] * kDegToRad), cy = std::cos(ang[1] * kDegToRad);
+        const float fwd[3] = { cp * cy, cp * sy, -sp };
+        const float right[3] = { sy, -cy, 0.0f };
+        const float up[3] = { sp * cy, sp * sy, cp };
+        const float rel[3] = { eyeTgt[0] - camOrg[0], eyeTgt[1] - camOrg[1], eyeTgt[2] - camOrg[2] };
+        const float zCam = rel[0] * fwd[0] + rel[1] * fwd[1] + rel[2] * fwd[2];
+        const float xCam = rel[0] * right[0] + rel[1] * right[1] + rel[2] * right[2];
+        const float yCam = rel[0] * up[0] + rel[1] * up[1] + rel[2] * up[2];
+        const float ndcX = xCam / (zCam * std::tan(fx * 0.5f * kDegToRad));
+        const float ndcY = yCam / (zCam * std::tan(fy * 0.5f * kDegToRad));
+        const float fromTop = 0.5f * (1.0f - ndcY); // 0=top, 0.5=center, 1=bottom
+        const float horizOffset = 0.5f * ndcX;      // -0.5=left edge, 0=center, +0.5=right edge
+        CHECK(fromTop >= 0.34f && fromTop <= 0.38f);
+        CHECK(horizOffset <= -0.14f && horizOffset >= -0.18f);
+    }
+
+    // 3. 180-degree rule invariant: OTS on A -> Reverse OTS on B stay strictly in the SAME half-plane.
+    {
+        TngDialogueDirector dir;
+        TngDialogueInput in{};
+        in.speakerId = 10;
+        in.speakerEye[0] = 0.0f; in.speakerEye[1] = 0.0f; in.speakerEye[2] = 58.0f;
+        in.speakerFwd[0] = 1.0f; in.speakerFwd[1] = 0.0f; in.speakerFwd[2] = 0.0f;
+        in.listenerId = 20;
+        in.listenerEye[0] = 120.0f; in.listenerEye[1] = 0.0f; in.listenerEye[2] = 58.0f;
+        in.listenerFwd[0] = -1.0f; in.listenerFwd[1] = 0.0f; in.listenerFwd[2] = 0.0f;
+        in.speakerTalking = true;
+        in.dtSec = 0.10f;
+
+        TngDialogueShot shotA{}, shotB{};
+        // Advance past opening TwoShot (2.5s) into OTS on speaker 10.
+        for (int i = 0; i < 32; ++i) {
+            CHECK(dir.Evaluate(in, shotA));
+        }
+        CHECK(shotA.kind == TngShotKind::Ots);
+        const float sideA = shotA.origin[1]; // canonical axis is +X, so Y sign is the half-plane
+        CHECK(std::fabs(sideA) > 10.0f);
+
+        // Swap speaker to 20 and hold past minHoldSec (1.8s) -> Reverse OTS MUST keep same Y sign!
+        std::swap(in.speakerId, in.listenerId);
+        for (int k = 0; k < 3; ++k) {
+            std::swap(in.speakerEye[k], in.listenerEye[k]);
+            std::swap(in.speakerFwd[k], in.listenerFwd[k]);
+        }
+        for (int i = 0; i < 24; ++i) {
+            CHECK(dir.Evaluate(in, shotB));
+        }
+        CHECK(shotB.kind == TngShotKind::Ots);
+        CHECK((sideA * shotB.origin[1]) > 0.0f); // strictly same side of 180-deg line!
+    }
+
+    // 4. Collision pullback: a wall blocking the OTS camera ray pulls the camera in front of the wall.
+    {
+        TngDialogueDirector dir;
+        TngDialogueInput in{};
+        in.speakerId = 10;
+        in.speakerEye[0] = 0.0f; in.speakerEye[1] = 0.0f; in.speakerEye[2] = 58.0f;
+        in.listenerId = 20;
+        in.listenerEye[0] = 120.0f; in.listenerEye[1] = 0.0f; in.listenerEye[2] = 58.0f;
+        in.speakerTalking = true;
+        in.dtSec = 0.10f;
+        in.traceWall = [](const float start[3], const float end[3], float& outFrac, void*) -> bool {
+            (void)start;
+            (void)end;
+            outFrac = 0.35f; // wall 35% of the way from speaker to desired camera
+            return true;
+        };
+        TngDialogueShot shot{};
+        for (int i = 0; i < 32; ++i) {
+            CHECK(dir.Evaluate(in, shot));
+        }
+        CHECK(shot.collidedPullback);
+        const float dx = shot.origin[0] - in.speakerEye[0];
+        const float dy = shot.origin[1] - in.speakerEye[1];
+        const float dist = std::sqrt(dx * dx + dy * dy);
+        CHECK(dist < 65.0f && dist > 12.0f);
+    }
+
+    // 5. Cutscene Hard Cut detector triggers immediately on interior room cut (> 32u or > 20 deg).
+    {
+        CG_Camera_Init(nullptr);
+        ef2_sv::PlayerSnapshot ps;
+        ps.valid = true;
+        ps.useCamera = true;
+        ps.cinematic = true;
+        ps.fov = 60.0f;
+        ps.cameraOrigin[0] = 100.0f; ps.cameraOrigin[1] = 100.0f; ps.cameraOrigin[2] = 60.0f;
+        ps.cameraAngles[1] = 10.0f;
+        CameraFrameOutput cam{};
+        CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 50000LL, cam);
+
+        // Interior room cut: 48u jump + 30 deg turn (previously missed by 256u/60deg threshold!).
+        ps.cameraOrigin[0] = 148.0f;
+        ps.cameraAngles[1] = 40.0f;
+        CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 100000LL, cam);
+        CHECK(cam.hardCut);
+    }
+}
+
 } // namespace
 
 int main()
@@ -257,6 +443,8 @@ int main()
     TestNaNAndZeroDtGuards();
     TestTeleportAndCutsceneHardCutAndBlend();
     TestClockConsistentWeaponKicks();
+    TestEf2SoundRoutingAndStitchedCulling();
+    TestTngCinematographyLensesFraming180RuleAndCollision();
     if (gFails != 0) {
         std::fprintf(stderr, "cg_camera_test: %d failure(s)\n", gFails);
         return 1;

@@ -42,9 +42,10 @@ namespace df3::al
 constexpr float kMetresPerUnit = 0.0254f;
 
 // Music stream 0 = primary / vertical stem mix, stream 1 = horizontal fade/tail (SND-13).
+// FIX-02: 8 x 8192 frames (~1.36s at 48 kHz) absorbs frame/IO spikes without MP3 underruns.
 constexpr int kMaxMusicStreams  = 2;
-constexpr int kMusicBuffers     = 4;
-constexpr int kMusicChunkFrames = 4096;
+constexpr int kMusicBuffers     = 8;
+constexpr int kMusicChunkFrames = 8192;
 
 // Decoupled cinematic stem streams (CIN-16): 0 = music, 1 = sfx, 2 = voice.
 constexpr int kMaxCinStreams    = 3;

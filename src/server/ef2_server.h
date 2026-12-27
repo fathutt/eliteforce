@@ -87,6 +87,8 @@ struct EntitySnapshot
 	float attachAnglesOffset[3] = { 0.0f, 0.0f, 0.0f };
 	int boneTag[kMaxBoneControllers] = { -1, -1, -1, -1, -1 };
 	float boneQuat[kMaxBoneControllers][4] = {};
+	float boneAngles[kMaxBoneControllers][3] = {};
+	bool boneHasAngles[kMaxBoneControllers] = {};
 	int morphIndex[kMaxMorphControllers] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 	float morphPercent[kMaxMorphControllers] = {};
 	bool bmodel = false;

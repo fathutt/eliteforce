@@ -203,6 +203,14 @@ bool HasActiveServerOverride(const dfo_model::BoneOverride* overrides, int numOv
     }
     for (int i = 0; i < numOverrides; ++i) {
         if (overrides[i].boneIndex == boneIdx) {
+            if (overrides[i].hasAngles) {
+                const float mag = std::fabs(overrides[i].anglesDeg[0]) +
+                                  std::fabs(overrides[i].anglesDeg[1]) +
+                                  std::fabs(overrides[i].anglesDeg[2]);
+                if (mag > 0.1f) {
+                    return true;
+                }
+            }
             const float w = std::fabs(overrides[i].quat[3]);
             if (w < 0.9998f) {
                 return true;
@@ -649,16 +657,30 @@ void ApplyFacialStateToMorphs(const dfo_model::ModelDef& md,
         if (!nm || !(w > 0.01f)) {
             return;
         }
-        if (setMax(nm, w)) {
+        // FIX-04: Give open vowels expressive articulation + subtle jaw synergy so speech
+        // reads crisply in close-ups; keep bilabial M-B-P closed on reduced-morph heads.
+        const bool isOpenVowel = (v == 3 || v == 4 || v == 5);
+        const float boosted = std::clamp(w * (isOpenVowel ? 1.22f : 1.08f), 0.0f, 1.0f);
+        const bool hitExact = setMax(nm, boosted);
+        if (isOpenVowel) {
+            const float jawGain = (v == 4) ? 0.34f : ((v == 5) ? 0.28f : 0.16f);
+            setMax("MORPH_JAW_WIDE", boosted * jawGain);
+        }
+        if (hitExact) {
             return;
         }
-        if (v == 2 && setMax("MORPH_E", w)) {
+        if (v == 1) {
+            // Bilabial M-B-P closes the lips; never fall back to open-mouth MORPH_O.
             return;
         }
-        if (v == 8 && setMax("MORPH_U", w)) {
+        if (v == 2 && setMax("MORPH_E", boosted * 0.75f)) {
             return;
         }
-        setMax("MORPH_O", w);
+        if (v == 8 && setMax("MORPH_U", boosted)) {
+            return;
+        }
+        const float fallbackScale = isOpenVowel ? 0.90f : 0.45f;
+        setMax("MORPH_O", boosted * fallbackScale);
     };
     applyVis(viseme, visemeWeight);
     if (prevViseme != viseme && prevViseme > 0) {
@@ -1075,23 +1097,64 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         }
     }
 
-    // 4. Server bone overrides.
+    // 4. Server bone overrides applied in DF3 model space (FIX-03).
+    // EF2 HeadWatch / TorsoAim compute controller angles in Quake model space; multiplying
+    // directly in Bip01 bone-local space twisted 3ds Max heads 90 deg back at the ceiling.
+    bool hasServerHeadAngles = false;
+    float serverHeadYawDeg = 0.0f;
+    float serverHeadPitchDeg = 0.0f;
     if (in.overrides && in.numOverrides > 0) {
+        RecomputeWorldQuats(md.skeleton, st.scratchLocal, st.scratchWorldQuats);
         for (int i = 0; i < in.numOverrides; ++i) {
-            const int bi = in.overrides[i].boneIndex;
+            const auto& ov = in.overrides[i];
+            const int bi = ov.boneIndex;
             if (bi < 0 || static_cast<size_t>(bi) >= st.scratchLocal.size()) {
                 continue;
             }
-            float qOver[4] = {
-                in.overrides[i].quat[0],
-                in.overrides[i].quat[1],
-                in.overrides[i].quat[2],
-                in.overrides[i].quat[3],
-            };
-            NormQuat(qOver);
-            float combined[4];
-            MulQuat(st.scratchLocal[static_cast<size_t>(bi)].q, qOver, combined);
-            std::memcpy(st.scratchLocal[static_cast<size_t>(bi)].q, combined, sizeof(combined));
+            if (ov.hasAngles) {
+                float pitch = std::isfinite(ov.anglesDeg[0]) ? ov.anglesDeg[0] : 0.0f;
+                float yaw = std::isfinite(ov.anglesDeg[1]) ? ov.anglesDeg[1] : 0.0f;
+                float roll = std::isfinite(ov.anglesDeg[2]) ? ov.anglesDeg[2] : 0.0f;
+                if (std::fabs(pitch) < 1e-3f && std::fabs(yaw) < 1e-3f && std::fabs(roll) < 1e-3f) {
+                    continue;
+                }
+                if (bi == st.bones.head) {
+                    pitch = std::clamp(pitch, -42.0f, 42.0f);
+                    yaw = std::clamp(yaw, -72.0f, 72.0f);
+                    roll = std::clamp(roll, -22.0f, 22.0f);
+                    hasServerHeadAngles = true;
+                    serverHeadYawDeg = yaw;
+                    serverHeadPitchDeg = pitch;
+                    if (st.bones.neck >= 0 && !HasActiveServerOverride(in.overrides, in.numOverrides, st.bones.neck)) {
+                        ApplyModelDeltaToBone(md.skeleton, st.bones.neck, pitch * 0.35f, yaw * 0.35f, roll * 0.25f,
+                                              st.scratchLocal, st.scratchWorldQuats);
+                        ApplyModelDeltaToBone(md.skeleton, bi, pitch * 0.65f, yaw * 0.65f, roll * 0.75f,
+                                              st.scratchLocal, st.scratchWorldQuats);
+                    } else {
+                        ApplyModelDeltaToBone(md.skeleton, bi, pitch, yaw, roll, st.scratchLocal, st.scratchWorldQuats);
+                    }
+                } else {
+                    ApplyModelDeltaToBone(md.skeleton, bi, pitch, yaw, roll, st.scratchLocal, st.scratchWorldQuats);
+                }
+            } else {
+                float qOver[4] = { ov.quat[0], ov.quat[1], ov.quat[2], ov.quat[3] };
+                NormQuat(qOver);
+                if (std::fabs(qOver[3]) >= 0.99995f) {
+                    continue;
+                }
+                const int par = md.skeleton.nodes[static_cast<size_t>(bi)].parent;
+                const float identity[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+                const float* qParent =
+                    (par >= 0 && static_cast<size_t>(par) < md.skeleton.nodes.size())
+                        ? &st.scratchWorldQuats[static_cast<size_t>(par) * 4u]
+                        : identity;
+                float qCurWorld[4], qNewWorld[4], qParentInv[4];
+                MulQuat(qParent, st.scratchLocal[static_cast<size_t>(bi)].q, qCurWorld);
+                MulQuat(qOver, qCurWorld, qNewWorld);
+                ConjQuat(qParent, qParentInv);
+                MulQuat(qParentInv, qNewWorld, st.scratchLocal[static_cast<size_t>(bi)].q);
+                RecomputeWorldQuats(md.skeleton, st.scratchLocal, st.scratchWorldQuats);
+            }
         }
     }
 
@@ -1115,6 +1178,9 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
             const float eyeUpDeg = -rawTargetLookPitch + st.smoothLookPitchDeg * 0.55f;
             targetGazeX = std::clamp(eyeYawDeg / 22.0f, -1.0f, 1.0f);
             targetGazeY = std::clamp(eyeUpDeg / 16.0f, -1.0f, 1.0f);
+        } else if (hasServerHeadAngles && !in.dead) {
+            targetGazeX = std::clamp(serverHeadYawDeg * 0.35f / 22.0f, -0.75f, 0.75f);
+            targetGazeY = std::clamp(-serverHeadPitchDeg * 0.35f / 16.0f, -0.65f, 0.65f);
         }
         st.eyeGaze.Step(dtSec_, targetGazeX, targetGazeY, in.dead);
 

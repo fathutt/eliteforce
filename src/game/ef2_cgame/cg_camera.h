@@ -228,6 +228,281 @@ inline void BlendCameraTransform(const float aOrg[3], const float aAng[3], float
     outFov = aFov + (bFov - aFov) * s;
 }
 
+// ---------------------------------------------------------------------------
+// TNG Feature-Film Cinematography & Procedural Dialogue Director (CAM-02)
+// See docs/EF-Cinematography-TNG.md (First Contact / Insurrection / Nemesis).
+
+enum class TngShotKind
+{
+    Establishing,
+    TwoShot,
+    Ots,
+    Mcu,
+    TightCu,
+};
+
+struct TngDialogueInput
+{
+    int speakerId = -1;
+    float speakerEye[3] = {0.0f, 0.0f, 58.0f};
+    float speakerFwd[3] = {1.0f, 0.0f, 0.0f};
+    int listenerId = -1;
+    float listenerEye[3] = {120.0f, 0.0f, 58.0f};
+    float listenerFwd[3] = {-1.0f, 0.0f, 0.0f};
+    bool speakerTalking = false;
+    float dtSec = 0.016f;
+    // Optional collision trace: returns true if hit and writes hit fraction in [0, 1].
+    bool (*traceWall)(const float start[3], const float end[3], float& outFrac, void* user) = nullptr;
+    void* traceUser = nullptr;
+};
+
+struct TngDialogueShot
+{
+    TngShotKind kind = TngShotKind::TwoShot;
+    float origin[3] = {0.0f, 0.0f, 64.0f};
+    float angles[3] = {0.0f, 0.0f, 0.0f};
+    float fovX16x9 = 52.8f;
+    float fovY = 31.5f;
+    float base43Fov = 41.2f;
+    bool hardCut = false;
+    bool collidedPullback = false;
+};
+
+// TNG 16:9 lens table (First Contact / Insurrection / Nemesis anamorphic adapted to 16:9).
+inline void TngLensFov16x9(TngShotKind kind, float& outFovX16x9, float& outFovY)
+{
+    constexpr float kAspect16x9 = 16.0f / 9.0f;
+    switch (kind) {
+    case TngShotKind::Establishing: outFovY = 38.0f; break; // ~30mm -> hFOV 62.6
+    case TngShotKind::TwoShot:      outFovY = 31.5f; break; // ~40mm -> hFOV 52.8
+    case TngShotKind::Ots:          outFovY = 26.0f; break; // ~55mm -> hFOV 44.2
+    case TngShotKind::Mcu:          outFovY = 21.5f; break; // ~75mm -> hFOV 36.9
+    case TngShotKind::TightCu:      outFovY = 17.5f; break; // ~90mm -> hFOV 30.3
+    }
+    const float radY = outFovY * kDegToRad;
+    outFovX16x9 = 2.0f * std::atan(std::tan(radY * 0.5f) * kAspect16x9) * kRadToDeg;
+}
+
+inline float TngLensBase43Fov(TngShotKind kind)
+{
+    constexpr float kAspect4x3 = 4.0f / 3.0f;
+    float fx169 = 0.0f, fy = 31.5f;
+    TngLensFov16x9(kind, fx169, fy);
+    return 2.0f * std::atan(std::tan(fy * 0.5f * kDegToRad) * kAspect4x3) * kRadToDeg;
+}
+
+// Compute camera angles so eyeTarget projects onto 16:9 eyeLineFromTopFrac (0.34..0.38)
+// and horizontal leadScreenOffsetFrac (-0.18..+0.18; negative = left third, look right).
+inline void ComputeTngFramedLookAngles(const float camOrg[3], const float eyeTarget[3], float fovXDeg, float fovYDeg,
+                                       float eyeLineFromTopFrac, float leadScreenOffsetFrac, float outAng[3])
+{
+    const float dx = eyeTarget[0] - camOrg[0];
+    const float dy = eyeTarget[1] - camOrg[1];
+    const float dz = eyeTarget[2] - camOrg[2];
+    const float horiz = std::sqrt(dx * dx + dy * dy);
+    if (horiz < 1e-4f && std::fabs(dz) < 1e-4f) {
+        outAng[0] = outAng[1] = outAng[2] = 0.0f;
+        return;
+    }
+    const float baseYaw = std::atan2(dy, dx) * kRadToDeg;
+    const float basePitch = -std::atan2(dz, horiz) * kRadToDeg;
+
+    const float clampedTop = std::clamp(eyeLineFromTopFrac, 0.25f, 0.50f);
+    const float clampedLead = std::clamp(leadScreenOffsetFrac, -0.25f, 0.25f);
+    const float ndcY = 1.0f - 2.0f * clampedTop;
+    const float ndcX = 2.0f * clampedLead;
+
+    const float tanHalfX = std::tan(std::clamp(fovXDeg, 15.0f, 130.0f) * 0.5f * kDegToRad);
+    const float tanHalfY = std::tan(std::clamp(fovYDeg, 10.0f, 110.0f) * 0.5f * kDegToRad);
+    const float deltaPitchDeg = std::atan(ndcY * tanHalfY) * kRadToDeg;
+    const float deltaYawDeg = std::atan(ndcX * tanHalfX) * kRadToDeg;
+
+    outAng[0] = std::clamp(basePitch + deltaPitchDeg, -85.0f, 85.0f);
+    outAng[1] = WrapAngle180(baseYaw + deltaYawDeg);
+    outAng[2] = 0.0f;
+}
+
+class TngDialogueDirector
+{
+public:
+    static constexpr float kMinShotHoldSec = 1.8f;
+    static constexpr float kOpeningTwoShotSec = 2.5f;
+    static constexpr float kMcuPushDelaySec = 4.0f;
+    static constexpr float kWallMarginUnits = 10.0f;
+
+    void Reset()
+    {
+        active_ = false;
+        anchorA_ = -1;
+        anchorB_ = -1;
+        axisSideSign_ = 1.0f;
+        sceneElapsed_ = 0.0f;
+        shotElapsed_ = 0.0f;
+        talkElapsed_ = 0.0f;
+        activeSpeakerId_ = -1;
+        currentKind_ = TngShotKind::TwoShot;
+    }
+
+    bool Evaluate(const TngDialogueInput& in, TngDialogueShot& out)
+    {
+        out = TngDialogueShot{};
+        if (in.speakerId < 0 || in.listenerId < 0 || in.speakerId == in.listenerId) {
+            return false;
+        }
+        const float dt = (std::isfinite(in.dtSec) && in.dtSec > 0.0f) ? std::min(in.dtSec, 0.25f) : 0.0f;
+        const int pairLo = std::min(in.speakerId, in.listenerId);
+        const int pairHi = std::max(in.speakerId, in.listenerId);
+
+        if (!active_ || anchorA_ != pairLo || anchorB_ != pairHi) {
+            Reset();
+            active_ = true;
+            anchorA_ = pairLo;
+            anchorB_ = pairHi;
+            axisSideSign_ = 1.0f;
+            activeSpeakerId_ = in.speakerId;
+            currentKind_ = TngShotKind::TwoShot;
+            out.hardCut = true;
+        }
+
+        sceneElapsed_ += dt;
+        shotElapsed_ += dt;
+        if (in.speakerTalking) {
+            talkElapsed_ += dt;
+        } else {
+            talkElapsed_ = std::max(0.0f, talkElapsed_ - dt * 0.5f);
+        }
+
+        // Shot transitions strictly honoring 1.8s minimum hold to avoid frantic cutting.
+        if (currentKind_ == TngShotKind::TwoShot && sceneElapsed_ >= kOpeningTwoShotSec) {
+            currentKind_ = TngShotKind::Ots;
+            activeSpeakerId_ = in.speakerId;
+            shotElapsed_ = 0.0f;
+            talkElapsed_ = 0.0f;
+            out.hardCut = true;
+        } else if (currentKind_ != TngShotKind::TwoShot) {
+            if (in.speakerId != activeSpeakerId_ && shotElapsed_ >= kMinShotHoldSec) {
+                activeSpeakerId_ = in.speakerId;
+                currentKind_ = TngShotKind::Ots;
+                shotElapsed_ = 0.0f;
+                talkElapsed_ = 0.0f;
+                out.hardCut = true;
+            } else if (currentKind_ == TngShotKind::Ots && talkElapsed_ >= kMcuPushDelaySec &&
+                       shotElapsed_ >= kMinShotHoldSec) {
+                currentKind_ = TngShotKind::Mcu;
+                shotElapsed_ = 0.0f;
+                out.hardCut = true;
+            }
+        }
+
+        // Canonical 180-degree axis ordered by (anchorA -> anchorB) so the camera half-plane
+        // NEVER flips when speaker & listener trade lines.
+        const float* posA = (in.speakerId == anchorA_) ? in.speakerEye : in.listenerEye;
+        const float* posB = (in.speakerId == anchorA_) ? in.listenerEye : in.speakerEye;
+        float axisX = posB[0] - posA[0];
+        float axisY = posB[1] - posA[1];
+        float pairDist = std::sqrt(axisX * axisX + axisY * axisY);
+        if (pairDist < 1.0f) {
+            axisX = 1.0f;
+            axisY = 0.0f;
+            pairDist = 64.0f;
+        } else {
+            axisX /= pairDist;
+            axisY /= pairDist;
+        }
+        // Locked half-plane normal (always on axisSideSign_ side of canonical axis).
+        const float sideX = -axisY * axisSideSign_;
+        const float sideY = axisX * axisSideSign_;
+
+        // Vector from active speaker toward listener in XY.
+        float toListX = in.listenerEye[0] - in.speakerEye[0];
+        float toListY = in.listenerEye[1] - in.speakerEye[1];
+        const float toListLen = std::sqrt(toListX * toListX + toListY * toListY);
+        if (toListLen > 1e-3f) {
+            toListX /= toListLen;
+            toListY /= toListLen;
+        } else {
+            toListX = axisX;
+            toListY = axisY;
+        }
+
+        float desiredOrg[3] = {};
+        float focusEye[3] = {};
+        float leadOffset = 0.0f;
+        const float dollyPush = std::min(16.0f, shotElapsed_ * 2.5f);
+        const float orbitRad = std::clamp(shotElapsed_ * 1.2f, 0.0f, 8.0f) * kDegToRad;
+
+        if (currentKind_ == TngShotKind::TwoShot) {
+            for (int k = 0; k < 3; ++k) {
+                focusEye[k] = 0.5f * (in.speakerEye[k] + in.listenerEye[k]);
+            }
+            const float dist = std::clamp(pairDist * 0.92f, 82.0f, 155.0f) - dollyPush * 0.5f;
+            desiredOrg[0] = focusEye[0] + sideX * dist;
+            desiredOrg[1] = focusEye[1] + sideY * dist;
+            desiredOrg[2] = focusEye[2] + 3.0f;
+            leadOffset = 0.0f;
+        } else {
+            for (int k = 0; k < 3; ++k) {
+                focusEye[k] = in.speakerEye[k];
+            }
+            const float alongDist = (currentKind_ == TngShotKind::Ots)
+                                        ? std::clamp(pairDist + 22.0f - dollyPush, 68.0f, 150.0f)
+                                        : std::clamp(pairDist * 0.58f - dollyPush * 0.6f, 44.0f, 86.0f);
+            const float sideOffset = (currentKind_ == TngShotKind::Ots)
+                                         ? (30.0f + std::sin(orbitRad) * 8.0f)
+                                         : (18.0f + std::sin(orbitRad) * 5.0f);
+            desiredOrg[0] = focusEye[0] + toListX * alongDist + sideX * sideOffset;
+            desiredOrg[1] = focusEye[1] + toListY * alongDist + sideY * sideOffset;
+            desiredOrg[2] = focusEye[2] + ((currentKind_ == TngShotKind::Ots) ? 2.5f : 1.0f);
+
+            // Place speaker on opposite third from listener so gaze crosses the open frame.
+            const float crossZ = toListX * sideY - toListY * sideX;
+            leadOffset = (crossZ >= 0.0f) ? -0.155f : 0.155f;
+        }
+
+        TngShotKind finalKind = currentKind_;
+        if (in.traceWall) {
+            float hitFrac = 1.0f;
+            if (in.traceWall(focusEye, desiredOrg, hitFrac, in.traceUser) && hitFrac < 0.99f) {
+                const float rx = desiredOrg[0] - focusEye[0];
+                const float ry = desiredOrg[1] - focusEye[1];
+                const float rz = desiredOrg[2] - focusEye[2];
+                const float rayLen = std::sqrt(rx * rx + ry * ry + rz * rz);
+                const float safeDist = std::max(18.0f, rayLen * std::clamp(hitFrac, 0.0f, 1.0f) - kWallMarginUnits);
+                const float scale = (rayLen > 1e-3f) ? std::min(1.0f, safeDist / rayLen) : 1.0f;
+                desiredOrg[0] = focusEye[0] + rx * scale;
+                desiredOrg[1] = focusEye[1] + ry * scale;
+                desiredOrg[2] = focusEye[2] + rz * scale;
+                out.collidedPullback = true;
+                if (finalKind == TngShotKind::Ots && safeDist < 42.0f) {
+                    finalKind = TngShotKind::Mcu;
+                }
+            }
+        }
+
+        out.kind = finalKind;
+        TngLensFov16x9(finalKind, out.fovX16x9, out.fovY);
+        out.base43Fov = TngLensBase43Fov(finalKind);
+        for (int k = 0; k < 3; ++k) {
+            out.origin[k] = desiredOrg[k];
+        }
+        ComputeTngFramedLookAngles(out.origin, focusEye, out.fovX16x9, out.fovY, 0.36f, leadOffset, out.angles);
+        return true;
+    }
+
+    float AxisSideSign() const { return axisSideSign_; }
+
+private:
+    bool active_ = false;
+    int anchorA_ = -1;
+    int anchorB_ = -1;
+    float axisSideSign_ = 1.0f;
+    float sceneElapsed_ = 0.0f;
+    float shotElapsed_ = 0.0f;
+    float talkElapsed_ = 0.0f;
+    int activeSpeakerId_ = -1;
+    TngShotKind currentKind_ = TngShotKind::TwoShot;
+};
+
 } // namespace df3::camera
 
 struct CameraFrameOutput
@@ -250,6 +525,11 @@ void CG_Camera_Reset();
 // Evaluate smoothed world camera origin, angles, Hor+ FOV, zoom sensitivity, and cutscene spline/blend.
 void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth, int viewportHeight, float dtSec,
                              int64_t timeUs, CameraFrameOutput& outCam);
+
+// Optional CAM-02 procedural TNG dialogue director override for unscripted cinematic briefings.
+bool CG_Camera_ApplyDialogueDirector(const df3::camera::TngDialogueInput& in, int viewportWidth, int viewportHeight,
+                                     CameraFrameOutput& ioCam);
+void CG_Camera_ResetDialogueDirector();
 
 // Evaluate first-person weapon viewmodel pose (inertia spring sway, Figure-8 bob, heave, kickback).
 void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const CameraFrameOutput& cam,

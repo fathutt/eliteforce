@@ -1442,25 +1442,25 @@ def build_hair_cards(
         sdir = np.cross(sweep, np.array([1.0, 0.0, 0.3], dtype=np.float32))
         if np.linalg.norm(sdir) < 1e-4:
             sdir = np.array([0.0, 1.0, 0.0], dtype=np.float32)
-        length = (1.85 if is_female else 1.20) * rng.uniform(0.86, 1.16)
-        width = (1.30 if is_female else 0.98) * rng.uniform(0.86, 1.14)
-        add_card(anch, sweep, sdir, length, width, lift=0.15, tip_flare=0.08)
+        length = (1.55 if is_female else 1.05) * rng.uniform(0.88, 1.12)
+        width = (1.15 if is_female else 0.90) * rng.uniform(0.88, 1.10)
+        add_card(anch, sweep, sdir, length, width, lift=0.04, tip_flare=0.015)
 
     # 2. Crown, temple & nape layered strands hugging the skull contour
     n_crown = 16 if is_female else 10
     for ci in range(n_crown):
         az = (ci / float(n_crown)) * math.tau + rng.uniform(-0.10, 0.10)
         # Keep front face window wide open so cards never intrude near eyes/cheeks
-        if abs(math.atan2(math.sin(az), math.cos(az))) < 0.88:
+        if abs(math.atan2(math.sin(az), math.cos(az))) < 0.95:
             continue
         el = rng.uniform(0.38, 0.84)
         dvec = np.array([math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)], dtype=np.float32)
         anch, _ = skull_anchor(dvec)
-        flow = np.array([-0.24 * math.cos(az), rng.uniform(-0.16, 0.16) + part_side * 0.08, -0.92], dtype=np.float32)
+        flow = np.array([-0.24 * math.cos(az), rng.uniform(-0.14, 0.14) + part_side * 0.06, -0.94], dtype=np.float32)
         sdir = np.array([-math.sin(az), math.cos(az), 0.0], dtype=np.float32)
-        length = (2.35 if is_female else 1.45) * rng.uniform(0.84, 1.18)
-        width = (1.45 if is_female else 1.12) * rng.uniform(0.86, 1.14)
-        add_card(anch, flow, sdir, length, width, lift=0.14, tip_flare=0.07)
+        length = (2.05 if is_female else 1.25) * rng.uniform(0.86, 1.14)
+        width = (1.30 if is_female else 1.00) * rng.uniform(0.88, 1.12)
+        add_card(anch, flow, sdir, length, width, lift=0.04, tip_flare=0.015)
 
     if not out_idx:
         return None
@@ -1511,6 +1511,54 @@ def is_face_eyeball_material(mat: str) -> bool:
 def is_body_material(mat: str) -> bool:
     ml = mat.lower()
     return any(k in ml for k in ("body", "torso", "legs", "uniform", "armor", "suit", "top"))
+
+
+def has_native_hair_material(dfo: dict[str, Any]) -> bool:
+    for mat in dfo.get("materials", []):
+        ml = mat.lower()
+        if "texture/hair/" in ml:
+            continue
+        if any(k in ml for k in ("hair", "braid", "ponytail")):
+            return True
+    return False
+
+
+EF1_LONG_HAIR_CARD_TOKENS = ("janeway", "seven", "torres", "telsia")
+
+
+def should_use_hair_cards(dfo: dict[str, Any], stem: str, is_female: bool, is_ef1: bool) -> bool:
+    # FIX-04: Never stack procedural hair_cards over native Ritual hairalpha meshes,
+    # short-cropped male scalps, or tight female buns (where flat cards read as floating tufts).
+    if has_native_hair_material(dfo):
+        return False
+    if not is_ef1 or not is_female:
+        return False
+    low = stem.lower()
+    return any(tok in low for tok in EF1_LONG_HAIR_CARD_TOKENS)
+
+
+def remove_mesh_by_name(
+    dfo: dict[str, Any],
+    mrph: list[list[list[dict[str, Any]]]],
+    mesh_name: str,
+) -> bool:
+    if not dfo.get("geosets"):
+        return False
+    gs = dfo["geosets"][0]
+    skin = dfo.get("skin")
+    tang = dfo.get("tangents")
+    removed = False
+    for i in range(len(gs) - 1, -1, -1):
+        if gs[i]["name"] == mesh_name:
+            del gs[i]
+            if skin is not None and skin.get("geosets") and i < len(skin["geosets"][0]):
+                del skin["geosets"][0][i]
+            if tang is not None and tang and i < len(tang[0]):
+                del tang[0][i]
+            if mrph and i < len(mrph[0]):
+                del mrph[0][i]
+            removed = True
+    return removed
 
 
 def append_or_replace_mesh(
@@ -1693,7 +1741,7 @@ def upgrade_ef2_character(
                 stats["eyelash_models"] += 1
                 changed = True
 
-            if hcolor is not None:
+            if hcolor is not None and should_use_hair_cards(dfo, stem, is_female, is_ef1=False):
                 hair_res = build_hair_cards(
                     dfo, gs[head_idx], skin_gs[head_idx] if skin_gs else None, hcolor, stem, is_female
                 )
@@ -1701,6 +1749,8 @@ def upgrade_ef2_character(
                     append_or_replace_mesh(dfo, mrph, *hair_res)
                     stats["haircard_models"] += 1
                     changed = True
+            elif remove_mesh_by_name(dfo, mrph, "hair_cards"):
+                changed = True
 
     if not changed:
         return
@@ -2189,12 +2239,14 @@ def upgrade_ef1_character(
                 append_or_replace_mesh(dfo, mrph, l_me, l_sk, l_mrph)
                 stats["eyelash_models"] += 1
 
-            # Attach layered color-matched hair cards (skipping bald Doctor, Borg, Tuvok, etc.)
-            if hcolor is not None:
+            # Attach layered color-matched hair cards only on long-haired EF1 donor heads
+            if hcolor is not None and should_use_hair_cards(dfo, stem, is_fem, is_ef1=True):
                 hair_res = build_hair_cards(dfo, new_h_me, new_h_sk if wc > 0 else None, hcolor, "ef1_" + stem, is_fem)
                 if hair_res is not None:
                     append_or_replace_mesh(dfo, mrph, *hair_res)
                     stats["haircard_models"] += 1
+            else:
+                remove_mesh_by_name(dfo, mrph, "hair_cards")
 
             stats["ef1_heads_grafted"] += 1
             changed = True

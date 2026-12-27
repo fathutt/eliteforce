@@ -3252,6 +3252,9 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			snap.boneTag[b] = e->s.bone_tag[b];
 			for (int k = 0; k < 4; ++k)
 				snap.boneQuat[b][k] = e->s.bone_quat[b][k];
+			for (int k = 0; k < 3; ++k)
+				snap.boneAngles[b][k] = e->s.bone_angles[b][k];
+			snap.boneHasAngles[b] = (e->s.bone_tag[b] >= 0);
 		}
 		for (int m = 0; m < EntitySnapshot::kMaxMorphControllers && m < NUM_MORPH_CONTROLLERS; ++m)
 		{

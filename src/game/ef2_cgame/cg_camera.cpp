@@ -42,6 +42,7 @@ vmCvar_t gCvarGunFov{};
 vmCvar_t gCvarZoomFov{};
 vmCvar_t gCvarCameraShake{};
 vmCvar_t gCvarFovAspectAdjust{};
+vmCvar_t gCvarCinematicDirector{};
 bool gCvarsRegistered = false;
 
 intptr_t CamTrap(intptr_t cmd, intptr_t a1 = 0, intptr_t a2 = 0, intptr_t a3 = 0, intptr_t a4 = 0, intptr_t a5 = 0)
@@ -137,7 +138,13 @@ struct CameraRuntimeState
     float lastOutputAng[3] = {0.0f, 0.0f, 0.0f};
     float lastOutputFov = 90.0f;
     float exitBlendRemain = 0.0f;
-    float exitBlendDuration = 0.30f;
+    float exitBlendDuration = 0.35f;
+
+    // CAM-02: TNG feature-film cutscene shot timer, Frakes dolly-push, and procedural director.
+    float cutsceneShotTimeSec = 0.0f;
+    float cutsceneDollyPushDeg = 0.0f;
+    float lastScriptFov = 0.0f;
+    df3::camera::TngDialogueDirector dialogueDirector{};
     float exitStartOrg[3] = {0.0f, 0.0f, 64.0f};
     float exitStartAng[3] = {0.0f, 0.0f, 0.0f};
     float exitStartFov = 90.0f;
@@ -282,7 +289,9 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
     }
 
     if (changed) {
-        const bool jumpDist = gCam.hasRawCam && Dist3(rawOrg, gCam.lastRawCamOrg) > 256.0f;
+        // CAM-02: crisp Nemesis-style hard-cut detection (>32u or >20 deg in one server tick)
+        // prevents interior room cuts from smearing through consoles and actors.
+        const bool jumpDist = gCam.hasRawCam && Dist3(rawOrg, gCam.lastRawCamOrg) > 32.0f;
         float maxAngDelta = 0.0f;
         if (gCam.hasRawCam) {
             for (int i = 0; i < 3; ++i) {
@@ -290,8 +299,10 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
                                        std::fabs(df3::camera::AngleDeltaDeg(rawAng[i], gCam.lastRawCamAng[i])));
             }
         }
-        if (jumpDist || maxAngDelta > 60.0f) {
+        if (jumpDist || maxAngDelta > 20.0f) {
             ResetCutsceneSpline();
+            gCam.cutsceneShotTimeSec = 0.0f;
+            gCam.cutsceneDollyPushDeg = 0.0f;
             outHardCut = true;
         }
 
@@ -373,12 +384,18 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
     df3::camera::EvalCatmullRomAngles(p0.ang, p1.ang, p2.ang, p3.ang, gCam.splineT, outAng);
 }
 
-void ApplyCinematicDrift(float timeSec, float outAng[3])
+void ApplyCinematicDrift(float shotTimeSec, float fovXDeg, float trauma, float outAng[3])
 {
-    // Subtle handheld/orbital drift strictly bounded within <= 0.4 deg per axis.
-    const float dPitch = 0.20f * std::sin(timeSec * 0.71f) + 0.10f * std::sin(timeSec * 1.63f);
-    const float dYaw = 0.22f * std::cos(timeSec * 0.57f) + 0.11f * std::sin(timeSec * 1.37f);
-    const float dRoll = 0.16f * std::sin(timeSec * 0.43f);
+    // CAM-02: TNG Steadicam breathing (0.14 Hz + 0.27 Hz), damped 0.4x on tight close-ups
+    // and attenuated during explosion trauma shake.
+    const float tightScale = (fovXDeg < 42.0f) ? 0.40f : 1.0f;
+    const float traumaScale = std::clamp(1.0f - trauma * 1.4f, 0.0f, 1.0f);
+    const float scale = tightScale * traumaScale;
+    constexpr float kW1 = 2.0f * df3::camera::kPi * 0.14f;
+    constexpr float kW2 = 2.0f * df3::camera::kPi * 0.27f;
+    const float dPitch = (0.12f * std::sin(shotTimeSec * kW1) + 0.06f * std::sin(shotTimeSec * kW2 + 0.7f)) * scale;
+    const float dYaw = (0.16f * std::cos(shotTimeSec * kW1 + 0.4f) + 0.08f * std::sin(shotTimeSec * kW2)) * scale;
+    const float dRoll = (0.07f * std::sin(shotTimeSec * kW1 * 0.85f) + 0.03f * std::cos(shotTimeSec * kW2)) * scale;
     outAng[0] = df3::camera::WrapAngle180(outAng[0] + dPitch);
     outAng[1] = df3::camera::WrapAngle180(outAng[1] + dYaw);
     outAng[2] = df3::camera::WrapAngle180(outAng[2] + dRoll);
@@ -407,6 +424,9 @@ void CG_Camera_Init(intptr_t (*syscall)(const intptr_t*))
         CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarFovAspectAdjust),
                 reinterpret_cast<intptr_t>("cg_fovAspectAdjust"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
                 reinterpret_cast<intptr_t>("Hor+ FOV scaling across widescreen aspect ratios"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarCinematicDirector),
+                reinterpret_cast<intptr_t>("cg_cinematicDirector"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("TNG procedural dialogue camera director (CAM-02)"));
         gCvarsRegistered = true;
     }
 }
@@ -414,6 +434,48 @@ void CG_Camera_Init(intptr_t (*syscall)(const intptr_t*))
 void CG_Camera_Reset()
 {
     gCam = CameraRuntimeState{};
+}
+
+void CG_Camera_ResetDialogueDirector()
+{
+    gCam.dialogueDirector.Reset();
+}
+
+bool CG_Camera_ApplyDialogueDirector(const df3::camera::TngDialogueInput& in, int viewportWidth, int viewportHeight,
+                                     CameraFrameOutput& ioCam)
+{
+    bool enabled = true;
+    bool aspectAdjust = true;
+    if (gCvarsRegistered && gCamSyscall) {
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarCinematicDirector));
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarFovAspectAdjust));
+        enabled = (gCvarCinematicDirector.integer != 0);
+        aspectAdjust = (gCvarFovAspectAdjust.integer != 0);
+    }
+    if (!enabled) {
+        gCam.dialogueDirector.Reset();
+        return false;
+    }
+    df3::camera::TngDialogueShot shot{};
+    if (!gCam.dialogueDirector.Evaluate(in, shot)) {
+        return false;
+    }
+    for (int k = 0; k < 3; ++k) {
+        ioCam.viewOrg[k] = shot.origin[k];
+        ioCam.viewAng[k] = shot.angles[k];
+    }
+    ApplyCinematicDrift(gCam.accumTimeSec, shot.fovX16x9, gCam.trauma, ioCam.viewAng);
+    ioCam.baseFovDeg = shot.base43Fov;
+    df3::camera::ComputeHorPlusFov(shot.base43Fov, viewportWidth, viewportHeight, aspectAdjust, ioCam.fovX, ioCam.fovY);
+    if (shot.hardCut) {
+        ioCam.hardCut = true;
+    }
+    for (int k = 0; k < 3; ++k) {
+        gCam.lastOutputOrg[k] = ioCam.viewOrg[k];
+        gCam.lastOutputAng[k] = ioCam.viewAng[k];
+    }
+    gCam.lastOutputFov = shot.base43Fov;
+    return true;
 }
 
 void CG_Camera_TriggerWeaponKick(float strength)
@@ -475,6 +537,8 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
     // Detect cutscene entry/exit transitions.
     if (gCam.hasPrevPs && ps.useCamera && !gCam.wasUseCamera) {
         ResetCutsceneSpline();
+        gCam.cutsceneShotTimeSec = 0.0f;
+        gCam.cutsceneDollyPushDeg = 0.0f;
         gCam.stepOffset = 0.0f;
         gCam.exitBlendRemain = 0.0f;
         float maxEntryAngDelta = 0.0f;
@@ -483,18 +547,20 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
                 maxEntryAngDelta,
                 std::fabs(df3::camera::AngleDeltaDeg(ps.cameraAngles[i], gCam.lastOutputAng[i])));
         }
-        if (Dist3(ps.cameraOrigin, gCam.lastOutputOrg) > 128.0f || maxEntryAngDelta > 60.0f) {
+        if (Dist3(ps.cameraOrigin, gCam.lastOutputOrg) > 32.0f || maxEntryAngDelta > 20.0f) {
             outCam.hardCut = true;
         }
     }
 
     if (gCam.hasPrevPs && !ps.useCamera && gCam.wasUseCamera) {
         ResetCutsceneSpline();
+        gCam.cutsceneShotTimeSec = 0.0f;
+        gCam.cutsceneDollyPushDeg = 0.0f;
         gCam.smoothViewheight = ps.viewheight;
         float liveEye[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + ps.viewheight};
         if (!teleported && Dist3(gCam.lastOutputOrg, liveEye) <= 256.0f) {
-            gCam.exitBlendDuration = 0.30f;
-            gCam.exitBlendRemain = 0.30f;
+            gCam.exitBlendDuration = 0.35f;
+            gCam.exitBlendRemain = 0.35f;
             for (int i = 0; i < 3; ++i) {
                 gCam.exitStartOrg[i] = gCam.lastOutputOrg[i];
                 gCam.exitStartAng[i] = gCam.lastOutputAng[i];
@@ -570,8 +636,25 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         if (outCam.hardCut) {
             gCam.smoothFov = targetFov;
             effectiveFov = targetFov;
+            gCam.cutsceneShotTimeSec = 0.0f;
+            gCam.cutsceneDollyPushDeg = 0.0f;
         }
-        ApplyCinematicDrift(gCam.accumTimeSec, outCam.viewAng);
+        gCam.cutsceneShotTimeSec += dt;
+
+        // CAM-02: Motivated Frakes dolly-push during active speaker dialog when script FOV is static.
+        const bool scriptFovStatic = std::fabs(ps.fov - gCam.lastScriptFov) < 0.05f;
+        const bool activeSpeech = (!ps.dialogSoundPath.empty() || ps.dialogEntNum >= 0);
+        if (activeSpeech && scriptFovStatic && targetFov >= 35.0f && targetFov <= 72.0f) {
+            gCam.cutsceneDollyPushDeg = std::min(2.8f, gCam.cutsceneDollyPushDeg + dt * (2.8f / 4.5f));
+        } else if (!scriptFovStatic) {
+            gCam.cutsceneDollyPushDeg *= std::exp(-dt * 4.0f);
+        }
+        gCam.lastScriptFov = ps.fov;
+        effectiveFov = std::clamp(effectiveFov - gCam.cutsceneDollyPushDeg, 24.0f, 82.0f);
+
+        float estFx = effectiveFov, estFy = 40.0f;
+        df3::camera::ComputeHorPlusFov(effectiveFov, viewportWidth, viewportHeight, aspectAdjust, estFx, estFy);
+        ApplyCinematicDrift(gCam.cutsceneShotTimeSec, estFx, gCam.trauma, outCam.viewAng);
     } else {
         // 1. Stair-stepping & crouch height smoothing.
         if (gCam.hasPrevPs) {
@@ -690,7 +773,9 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         }
 
         if (ps.cinematic) {
-            ApplyCinematicDrift(gCam.accumTimeSec, outCam.viewAng);
+            float estFx = effectiveFov, estFy = 40.0f;
+            df3::camera::ComputeHorPlusFov(effectiveFov, viewportWidth, viewportHeight, aspectAdjust, estFx, estFy);
+            ApplyCinematicDrift(gCam.accumTimeSec, estFx, gCam.trauma, outCam.viewAng);
         }
     }
 

@@ -300,6 +300,28 @@ int main()
 			   "DecodeDeluxemapPage UNORM8 preserves directFrac in alpha channel" );
 	}
 
+	// 9. CompressHdrEntityLight (FIX-01): preserves normal light 1:1 and soft-knees
+	//    extreme overhead emitter peaks so skin/uniforms do not bloom solid white.
+	{
+		float normAmb[3] = { 70.0f, 65.0f, 55.0f };
+		float normDir[3] = { 110.0f, 100.0f, 90.0f };
+		df3::dfl_runtime::CompressHdrEntityLight( normAmb, normDir );
+		Check( Near( normAmb[0], 70.0f, 1e-3f ) && Near( normDir[0], 110.0f, 1e-3f ),
+			   "CompressHdrEntityLight leaves normal room lightgrid samples untouched" );
+
+		float hotAmb[3] = { 320.0f, 280.0f, 240.0f };
+		float hotDir[3] = { 480.0f, 420.0f, 360.0f };
+		df3::dfl_runtime::CompressHdrEntityLight( hotAmb, hotDir );
+		const float hotSumR = hotAmb[0] + hotDir[0];
+		const float hotSumB = hotAmb[2] + hotDir[2];
+		Check( hotSumR > 225.0f && hotSumR < 325.0f,
+			   "CompressHdrEntityLight soft-knees extreme ceiling peaks below whiteout threshold" );
+		Check( Near( hotSumB / hotSumR, 600.0f / 800.0f, 0.01f ),
+			   "CompressHdrEntityLight preserves chromaticity ratio when compressing" );
+		Check( Near( hotAmb[0] / hotSumR, 320.0f / 800.0f, 0.01f ),
+			   "CompressHdrEntityLight preserves ambient/directed balance when compressing" );
+	}
+
 	std::printf( "dfl_runtime_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

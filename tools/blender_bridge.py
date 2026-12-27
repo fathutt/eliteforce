@@ -347,6 +347,7 @@ import bpy
 import bmesh
 import json
 import math
+import struct
 import mathutils
 import sys
 
@@ -356,8 +357,35 @@ in_glb, out_glb, cfg_json = argv[0], argv[1], argv[2]
 with open(cfg_json, "r", encoding="utf-8") as f:
     cfg = json.load(f)
 
+# Preserve raw KHR_lights_punctual intensities across Blender's glTF importer
+# (Blender converts glTF candelas to Watts on import by dividing by ~54.35,
+# while our exporter uses RAW mode which would otherwise compound that drop!).
+orig_light_by_name = {}
+orig_light_by_idx = []
+try:
+    with open(in_glb, "rb") as gf:
+        hdr = gf.read(20)
+        if len(hdr) == 20 and hdr[:4] == b"glTF":
+            jlen = struct.unpack_from("<I", hdr, 12)[0]
+            jraw = gf.read(jlen).decode("utf-8", errors="ignore")
+            jgltf = json.loads(jraw)
+            for lt in jgltf.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights", []):
+                inten = float(lt.get("intensity", 1.0))
+                orig_light_by_idx.append(inten)
+                nm = lt.get("name", "")
+                if nm:
+                    orig_light_by_name[nm] = inten
+except Exception:
+    pass
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=in_glb)
+
+for li, ldata in enumerate(bpy.data.lights):
+    if ldata.name in orig_light_by_name:
+        ldata.energy = orig_light_by_name[ldata.name]
+    elif li < len(orig_light_by_idx):
+        ldata.energy = orig_light_by_idx[li]
 
 skip_mats = set(m.lower() for m in cfg.get("skip_uv_mats", []))
 weld_dist = float(cfg.get("weld_distance_m", 0.001))

@@ -126,6 +126,7 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 			world->lightGridArray32, static_cast<uint32_t>( world->numGridArrayElements ),
 			lightOrigin, styleColors, hdrAmbientScale, r_directedScale->value,
 			ent->ambientLight, ent->directedLight, ent->lightDir );
+		df3::dfl_runtime::CompressHdrEntityLight( ent->ambientLight, ent->directedLight );
 		return;
 	}
 

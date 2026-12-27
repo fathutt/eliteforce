@@ -115,6 +115,8 @@ struct BoneOverride
 {
 	int boneIndex = -1;
 	float quat[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; // xyzw
+	float anglesDeg[3] = { 0.0f, 0.0f, 0.0f };  // EF2 model-space (pitch, yaw, roll)
+	bool hasAngles = false;
 };
 
 struct AliasActorState

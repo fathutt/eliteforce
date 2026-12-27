@@ -41,11 +41,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #ifndef FINAL_BUILD
@@ -3077,8 +3079,6 @@ DIRECTORY SCANNING FUNCTIONS
 =================================================================================
 */
 
-#define	MAX_FOUND_FILES	0x1000
-
 static int FS_ReturnPath( const char *zname, char *zpath, size_t zpathSize, int *depth ) {
 	int len, at, newdep;
 
@@ -3115,38 +3115,21 @@ static int FS_ReturnPath( const char *zname, char *zpath, size_t zpathSize, int 
 FS_AddFileToList
 ==================
 */
-static int FS_AddFileToList( char *name, char *list[MAX_FOUND_FILES], int nfiles ) {
-	int		i;
-
-	if ( nfiles == MAX_FOUND_FILES - 1 ) {
-		return nfiles;
-	}
-	for ( i = 0 ; i < nfiles ; i++ ) {
-		if ( !Q_stricmp( name, list[i] ) ) {
-			return nfiles;		// allready in list
-		}
-	}
-	list[nfiles] = CopyString( name );
-	nfiles++;
-
-	return nfiles;
+static int FS_AddFileToList( char *name, std::vector<char *> &list, std::unordered_set<std::string> &seen ) {
+	std::string low( name );
+	for ( char &c : low )
+		c = (char)std::tolower( (unsigned char)c );
+	if ( !seen.insert( std::move( low ) ).second )
+		return (int)list.size();
+	list.push_back( CopyString( name ) );
+	return (int)list.size();
 }
 
 // FS_SortFileList
 static void FS_SortFileList( char **list, int from, int to ) {
-	int		i;
-
-	for ( i = from + 1 ; i < to ; i++ ) {
-		char	*hold = list[i];
-		int		j = i - 1;
-
-		while ( j >= from && Q_stricmp( list[j], hold ) > 0 ) {
-			list[j + 1] = list[j];
-			j--;
-		}
-
-		list[j + 1] = hold;
-	}
+	std::sort( list + from, list + to, []( const char *a, const char *b ) {
+		return Q_stricmp( a, b ) < 0;
+	} );
 }
 
 /*
@@ -3160,7 +3143,8 @@ from all search paths
 char **FS_ListFilteredFiles( const char *path, const char *extension, char *filter, int *numfiles ) {
 	int				nfiles;
 	char			**listCopy;
-	char			*list[MAX_FOUND_FILES];
+	std::vector<char *> list;
+	std::unordered_set<std::string> seen;
 	searchpath_t	*search;
 	int				i;
 	int				pathLength;
@@ -3221,7 +3205,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 					if (!Com_FilterPath( filter, name, qfalse ))
 						continue;
 					// unique the match
-					nfiles = FS_AddFileToList( name, list, nfiles );
+					nfiles = FS_AddFileToList( name, list, seen );
 				}
 				else {
 
@@ -3246,7 +3230,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 					if (pathLength) {
 						temp++;		// include the '/'
 					}
-					nfiles = FS_AddFileToList( name + temp, list, nfiles );
+					nfiles = FS_AddFileToList( name + temp, list, seen );
 				}
 			}
 		} else if (search->dir) { // scan for files in the filesystem
@@ -3260,12 +3244,13 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 			for ( i = 0 ; i < numSysFiles ; i++ ) {
 				// unique the match
 				name = sysFiles[i];
-				nfiles = FS_AddFileToList( name, list, nfiles );
+				nfiles = FS_AddFileToList( name, list, seen );
 			}
 			Sys_FreeFileList( sysFiles );
 		}
 
-		FS_SortFileList( list, blockStart, nfiles );
+		if ( nfiles > blockStart )
+			FS_SortFileList( list.data(), blockStart, nfiles );
 	}
 
 	// return a copy of the list
@@ -3277,7 +3262,7 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 
 	listCopy = (char **)Z_Malloc( ( nfiles + 1 ) * sizeof( *listCopy ), TAG_FILESYS, qfalse );
 	for ( i = 0 ; i < nfiles ; i++ ) {
-		listCopy[i] = list[i];
+		listCopy[i] = list[(size_t)i];
 	}
 	listCopy[i] = nullptr;
 

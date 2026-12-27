@@ -742,6 +742,99 @@ void TestFace01GazeSaccadesBrowsEmotionsAndMorphs()
         CHECK(out.facialMorphs.blinkR > 0.75f);
         CHECK(out.facialMorphs.angry < 0.05f);
         CHECK(out.facialMorphs.eyeLookL < 0.02f && out.facialMorphs.eyeLookR < 0.02f);
+
+        // 3. FIX-04 lip-sync refinement:
+        //    (a) Reduced-morph models (only MORPH_O + MORPH_JAW_WIDE, e.g. Dorchev) MUST keep
+        //        lips closed on bilabial M-B-P (viseme 1), not pop open into MORPH_O.
+        //    (b) Open vowel A-I (viseme 4) drives subtle jaw synergy (MORPH_JAW_WIDE) for clear speech.
+        dfo_model::ModelDef reducedMd = BuildTestBip01Model();
+        reducedMd.morphNames = { "MORPH_O", "MORPH_JAW_WIDE" };
+        reducedMd.RebuildIndices();
+        std::vector<float> rw(2, 0.0f);
+        bool rAny = false;
+        df3::anim::FacialMorphWeights neutral{};
+        df3::anim::ApplyFacialStateToMorphs(reducedMd, neutral, 1 /*M-B-P*/, 0.9f, 0, 0.0f, rw, rAny);
+        CHECK(rw[0] < 0.01f); // MORPH_O must stay closed on M-B-P
+
+        std::vector<float> fw(static_cast<size_t>(md.NumMorphs()), 0.0f);
+        bool fAny = false;
+        df3::anim::ApplyFacialStateToMorphs(md, neutral, 4 /*A-I*/, 0.75f, 0, 0.0f, fw, fAny);
+        CHECK(fw[static_cast<size_t>(md.MorphNumForName("MORPH_JAW_WIDE"))] > 0.18f);
+    }
+}
+
+void TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit()
+{
+    // 1. Bip01 Head rotated 90 deg in local rest space (3ds Max Bip01 convention where
+    //    local +X points up along the neck): a model-space +35 deg yaw HeadWatch override
+    //    MUST turn the face horizontally (+Y left), NEVER pitch it back at the ceiling (+Z).
+    {
+        dfo_model::ModelDef md = BuildTestBip01Model();
+        const int headIdx = md.skeleton.FindBone("Bip01 Head");
+        CHECK(headIdx >= 0);
+
+        // Rotate Bip01 Head rest frame -90 deg around model Y so local +X points +Z (up),
+        // matching real 3ds Max Bip01 Head bone orientation in EF2 .dfo skeletons.
+        const float half = -90.0f * (3.14159265f / 180.0f) * 0.5f;
+        md.skeleton.nodes[static_cast<size_t>(headIdx)].q[0] = 0.0f;
+        md.skeleton.nodes[static_cast<size_t>(headIdx)].q[1] = std::sin(half);
+        md.skeleton.nodes[static_cast<size_t>(headIdx)].q[2] = 0.0f;
+        md.skeleton.nodes[static_cast<size_t>(headIdx)].q[3] = std::cos(half);
+
+        // Forward nose point in head-local space: since local +X is +Z, local -Z is +X (forward).
+        const float noseLocal[3] = { 0.0f, 0.0f, -10.0f };
+        auto transformPt = [](const dfo_anim::Mat3x4& m, const float p[3], float out[3]) {
+            out[0] = m.m[0] * p[0] + m.m[1] * p[1] + m.m[2] * p[2] + m.m[3];
+            out[1] = m.m[4] * p[0] + m.m[5] * p[1] + m.m[6] * p[2] + m.m[7];
+            out[2] = m.m[8] * p[0] + m.m[9] * p[1] + m.m[10] * p[2] + m.m[11];
+        };
+
+        df3::anim::AnimSystem sys;
+        df3::anim::EntityAnimInput in;
+        in.stateKey = 801;
+        in.modelIndex = 1;
+        in.rawLegsAnim = 0;
+
+        df3::anim::EntityAnimOutput outBase;
+        sys.BeginFrame(0.016f, 0);
+        CHECK(sys.EvaluateEntity(md, in, outBase));
+        float noseBase[3] = {};
+        transformPt(outBase.worldBones[static_cast<size_t>(headIdx)], noseLocal, noseBase);
+
+        dfo_model::BoneOverride ov{};
+        ov.boneIndex = headIdx;
+        // Quake EulerToQuat for +35 deg yaw around +Z: (0, 0, sin(17.5), cos(17.5)).
+        const float yh = 35.0f * (3.14159265f / 180.0f) * 0.5f;
+        ov.quat[0] = 0.0f;
+        ov.quat[1] = 0.0f;
+        ov.quat[2] = std::sin(yh);
+        ov.quat[3] = std::cos(yh);
+        ov.anglesDeg[0] = 0.0f;
+        ov.anglesDeg[1] = 35.0f;
+        ov.anglesDeg[2] = 0.0f;
+        ov.hasAngles = true;
+        in.overrides = &ov;
+        in.numOverrides = 1;
+
+        df3::anim::EntityAnimOutput outTurn;
+        sys.BeginFrame(0.016f, 16000);
+        CHECK(sys.EvaluateEntity(md, in, outTurn));
+        float noseTurn[3] = {};
+        transformPt(outTurn.worldBones[static_cast<size_t>(headIdx)], noseLocal, noseTurn);
+
+        const float dY = noseTurn[1] - noseBase[1];
+        const float dZ = std::fabs(noseTurn[2] - noseBase[2]);
+        // Pure yaw turn MUST swing nose strongly toward +Y (~5.7u) with near-zero vertical Z drift.
+        CHECK(dY > 4.0f);
+        CHECK(dZ < 0.8f);
+    }
+
+    // 2. EF2 ClearTorsoAnim clears only ANIM_BLEND (1<<10), leaving old index bits intact.
+    {
+        const int staleWeaponTorso = 17; // ANIM_BLEND bit cleared -> must resolve to 0
+        const int activeWeaponTorso = 17 | df3::anim::kEf2AnimBlendBit;
+        CHECK(df3::anim::ResolveEf2TorsoAnim(staleWeaponTorso) == 0);
+        CHECK(df3::anim::ResolveEf2TorsoAnim(activeWeaponTorso) == activeWeaponTorso);
     }
 }
 
@@ -757,6 +850,7 @@ int main()
     TestTorsoInterruptAndFadeOutPreserveLowerBody();
     TestLoopFramePreLoopMarkerFiresOnce();
     TestFace01GazeSaccadesBrowsEmotionsAndMorphs();
+    TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit();
     if (gFails != 0) {
         std::fprintf(stderr, "dfo_anim_blend_test: %d failure(s)\n", gFails);
         return 1;

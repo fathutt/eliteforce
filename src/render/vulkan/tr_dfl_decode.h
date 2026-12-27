@@ -432,4 +432,31 @@ inline void SampleHdrLightGrid( const float origin[3], const float invSize[3], c
 	}
 }
 
+// Soft-knee HDR entity lightgrid compression (FIX-01): keeps normal interior
+// lighting untouched while preventing actors directly under ceiling emitters
+// from blowing out into solid white bloom halos.
+inline void CompressHdrEntityLight( float ambient255[3], float directed255[3] )
+{
+	constexpr float kKnee = 225.0f;
+	constexpr float kCeil = 320.0f;
+	constexpr float kHeadroom = kCeil - kKnee;
+	float peak = 0.0f;
+	for ( int c = 0; c < 3; ++c )
+	{
+		const float sum = std::max( 0.0f, ambient255[c] ) + std::max( 0.0f, directed255[c] );
+		if ( sum > peak )
+			peak = sum;
+	}
+	if ( peak <= kKnee )
+		return;
+	const float excess = peak - kKnee;
+	const float compressed = kKnee + kHeadroom * ( excess / ( excess + kHeadroom ) );
+	const float scale = compressed / peak;
+	for ( int c = 0; c < 3; ++c )
+	{
+		ambient255[c] *= scale;
+		directed255[c] *= scale;
+	}
+}
+
 } // namespace df3::dfl_runtime

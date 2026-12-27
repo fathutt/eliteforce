@@ -1014,17 +1014,66 @@ bool ModelDef::EvaluateLocalPoseFractional(int animNum,
 
 	if (overrides && numOverrides > 0)
 	{
+		const size_t nb = skeleton.nodes.size();
+		std::vector<float> worldQ(nb * 4u, 0.0f);
+		auto recomputeWorldQ = [&]() {
+			for (int idx : skeleton.topoOrder)
+			{
+				const size_t i = (size_t)idx;
+				const int par = skeleton.nodes[i].parent;
+				if (par >= 0 && (size_t)par < nb)
+					MulQuat(&worldQ[(size_t)par * 4u], outLocal[i].q, &worldQ[i * 4u]);
+				else
+				{
+					std::memcpy(&worldQ[i * 4u], outLocal[i].q, sizeof(float) * 4u);
+					NormQuat(&worldQ[i * 4u]);
+				}
+			}
+		};
+		recomputeWorldQ();
+
 		for (int i = 0; i < numOverrides; ++i)
 		{
 			const int bi = overrides[i].boneIndex;
 			if (bi < 0 || bi >= (int)outLocal.size())
 				continue;
-			float qOver[4] = { overrides[i].quat[0], overrides[i].quat[1], overrides[i].quat[2],
-							   overrides[i].quat[3] };
+			float qOver[4];
+			if (overrides[i].hasAngles)
+			{
+				const float degToRad = 3.14159265358979323846f / 180.0f;
+				const float hx = overrides[i].anglesDeg[2] * degToRad * 0.5f;
+				const float hy = overrides[i].anglesDeg[0] * degToRad * 0.5f;
+				const float hz = overrides[i].anglesDeg[1] * degToRad * 0.5f;
+				const float cx = std::cos(hx), sx = std::sin(hx);
+				const float cy = std::cos(hy), sy = std::sin(hy);
+				const float cz = std::cos(hz), sz = std::sin(hz);
+				qOver[0] = sx * cy * cz - cx * sy * sz;
+				qOver[1] = cx * sy * cz + sx * cy * sz;
+				qOver[2] = cx * cy * sz - sx * sy * cz;
+				qOver[3] = cx * cy * cz + sx * sy * sz;
+			}
+			else
+			{
+				qOver[0] = overrides[i].quat[0];
+				qOver[1] = overrides[i].quat[1];
+				qOver[2] = overrides[i].quat[2];
+				qOver[3] = overrides[i].quat[3];
+			}
 			NormQuat(qOver);
-			float combined[4];
-			MulQuat(outLocal[(size_t)bi].q, qOver, combined);
-			std::memcpy(outLocal[(size_t)bi].q, combined, sizeof(combined));
+			if (std::fabs(qOver[3]) >= 0.99995f)
+				continue;
+			const int par = skeleton.nodes[(size_t)bi].parent;
+			const float identity[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+			const float* qParent = (par >= 0 && (size_t)par < nb) ? &worldQ[(size_t)par * 4u] : identity;
+			float qCurWorld[4], qNewWorld[4], qParentInv[4];
+			MulQuat(qParent, outLocal[(size_t)bi].q, qCurWorld);
+			MulQuat(qOver, qCurWorld, qNewWorld);
+			qParentInv[0] = -qParent[0];
+			qParentInv[1] = -qParent[1];
+			qParentInv[2] = -qParent[2];
+			qParentInv[3] = qParent[3];
+			MulQuat(qParentInv, qNewWorld, outLocal[(size_t)bi].q);
+			recomputeWorldQ();
 		}
 	}
 	return true;

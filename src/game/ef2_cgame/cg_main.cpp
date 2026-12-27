@@ -38,6 +38,7 @@ later version".
 #include "src/game/ef2_cgame/cg_diegetic.h"
 #include "src/game/ef2_cgame/cg_fx_host.h"
 #include "src/game/ef2_cgame/cg_ragdoll.h"
+#include "src/game/ef2_cgame/cg_sound_route.h"
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_diag.h"
 
@@ -821,9 +822,10 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 		return;
 
 	const int legsAnim = e.anim & kEf2AnimMask;
-	const int torsoAnim = e.torsoAnim & kEf2AnimMask;
+	const int resolvedTorsoRaw = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
+	const int torsoAnim = resolvedTorsoRaw & kEf2AnimMask;
 	const int stateKey = isViewmodel ? -1 : e.number;
-	const bool hasTorso = torsoAnim > 0 && torsoAnim < md->NumAnims();
+	const bool hasTorso = ( resolvedTorsoRaw != 0 ) && torsoAnim > 0 && torsoAnim < md->NumAnims();
 
 	sv.EnsureModelAnimLoaded( modelIdx, legsAnim );
 	if ( hasTorso )
@@ -835,7 +837,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	animIn.isViewmodel = isViewmodel;
 	animIn.rawLegsAnim = e.anim;
 	animIn.rawLegsFrame = e.frame;
-	animIn.rawTorsoAnim = e.torsoAnim;
+	animIn.rawTorsoAnim = resolvedTorsoRaw;
 	animIn.rawTorsoFrame = e.torsoFrame;
 	VectorCopy( e.origin, animIn.origin );
 	vec3_t entAxis[3];
@@ -921,6 +923,9 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 			overrides[numOver].boneIndex = e.boneTag[i];
 			for ( int k = 0; k < 4; ++k )
 				overrides[numOver].quat[k] = e.boneQuat[i][k];
+			for ( int k = 0; k < 3; ++k )
+				overrides[numOver].anglesDeg[k] = e.boneAngles[i][k];
+			overrides[numOver].hasAngles = e.boneHasAngles[i];
 			++numOver;
 		}
 	}
@@ -1114,6 +1119,9 @@ void SubmitEntityWithCustomShader( ef2_sv::Ef2Server &sv,
 void SubmitEntityLoopSound( const ef2_sv::EntitySnapshot &e, const vec3_t origin )
 {
 	if ( e.loopSoundPath.empty() )
+		return;
+	const float distSq = DistanceSquared( origin, gFrameViewOrg );
+	if ( df3::cgame::ShouldCullLoopSound( std::sqrt( std::max( 0.0f, distSq ) ) ) )
 		return;
 	const sfxHandle_t sfx = ResolveSoundHandle( e.loopSoundPath );
 	if ( sfx <= 0 )
@@ -1657,7 +1665,6 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	Trap( CG_R_CLEARSCENE );
 	Trap( CG_S_CLEARLOOPINGSOUNDS, 1 );
 	gFrameSkinArena.clear();
-	gSnapScratch.reset();
 	gFrameMorphArena.clear();
 	gResolvedParents.clear();
 	CG_Ragdoll_Step( dtSec );
@@ -1693,8 +1700,66 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 	}
 
+	sv->CollectActiveEntities( gEntScratch );
+	gHasDialogSpeakerPos = false;
+	const ef2_sv::EntitySnapshot *dialogSpeakerEnt = nullptr;
+	if ( ps.valid && ps.dialogEntNum >= 0 )
+	{
+		for ( const auto &e : gEntScratch )
+		{
+			if ( e.number == ps.dialogEntNum )
+			{
+				VectorCopy( e.origin, gDialogSpeakerPos );
+				gHasDialogSpeakerPos = true;
+				dialogSpeakerEnt = &e;
+				break;
+			}
+		}
+	}
+
 	CameraFrameOutput camOut{};
 	CG_Camera_EvaluateFrame( ps, rd.width, rd.height, dtSec, serverTimeUs, camOut );
+
+	// CAM-02: Procedural TNG dialogue director for unscripted cinematic briefings
+	// (hub/EF1 conversations when ps.cinematic is active without a hand-authored .cam).
+	if ( ps.valid && ps.cinematic && !ps.useCamera && dialogSpeakerEnt && dialogSpeakerEnt->number > 0 )
+	{
+		df3::camera::TngDialogueInput dIn{};
+		dIn.speakerId = dialogSpeakerEnt->number;
+		dIn.speakerEye[0] = dialogSpeakerEnt->origin[0];
+		dIn.speakerEye[1] = dialogSpeakerEnt->origin[1];
+		dIn.speakerEye[2] = dialogSpeakerEnt->origin[2] + 58.0f;
+		vec3_t spAxis[3];
+		AnglesToAxis( dialogSpeakerEnt->angles, spAxis );
+		VectorCopy( spAxis[0], dIn.speakerFwd );
+
+		dIn.listenerId = 0;
+		dIn.listenerEye[0] = ps.origin[0];
+		dIn.listenerEye[1] = ps.origin[1];
+		dIn.listenerEye[2] = ps.origin[2] + ps.viewheight;
+		vec3_t liAxis[3];
+		AnglesToAxis( ps.viewangles, liAxis );
+		VectorCopy( liAxis[0], dIn.listenerFwd );
+
+		dIn.speakerTalking = !ps.dialogSoundPath.empty();
+		dIn.dtSec = dtSec;
+		dIn.traceUser = sv;
+		dIn.traceWall = []( const float start[3], const float end[3], float &outFrac, void *user ) -> bool {
+			const auto *srv = static_cast<const ef2_sv::Ef2Server *>( user );
+			if ( !srv || !srv->World().IsLoaded() )
+				return false;
+			static constexpr float kZero[3] = { 0.0f, 0.0f, 0.0f };
+			ef2_sv::TraceHit hit{};
+			srv->World().TraceSubModel( start, kZero, kZero, end, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
+			outFrac = hit.fraction;
+			return hit.fraction < 1.0f;
+		};
+		CG_Camera_ApplyDialogueDirector( dIn, rd.width, rd.height, camOut );
+	}
+	else
+	{
+		CG_Camera_ResetDialogueDirector();
+	}
 	if ( ps.valid && ( ps.viewModeMask & ~1u ) != 0 )
 		rd.rdflags |= RDF_ForceSightOn;
 	if ( camOut.hardCut )
@@ -1756,21 +1821,6 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	const float viewAspect = ( rd.height > 0 ) ? ( (float)rd.width / (float)rd.height ) : ( 16.0f / 9.0f );
 	CG_Diegetic_BeginFrame( sv, ps, rd.vieworg, rd.viewaxis, rd.fov_x, rd.fov_y, viewAspect, dtSec );
 
-	sv->CollectActiveEntities( gEntScratch );
-	gHasDialogSpeakerPos = false;
-	if ( ps.valid && ps.dialogEntNum >= 0 )
-	{
-		for ( const auto &e : gEntScratch )
-		{
-			if ( e.number == ps.dialogEntNum )
-			{
-				VectorCopy( e.origin, gDialogSpeakerPos );
-				gHasDialogSpeakerPos = true;
-				break;
-			}
-		}
-	}
-
 	// Detect EF2 3D skybox portal origin entity ($sky with RF_SKYORIGIN; may carry SVF_NOCLIENT).
 	bool hasSkyPortal = false;
 	vec3_t skyOrigin = { 0.0f, 0.0f, 0.0f };
@@ -1818,7 +1868,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			sx.modelIndex = e.modelIndex;
 			sx.anim = e.anim;
 			sx.frame = e.frame;
-			sx.torsoAnim = e.torsoAnim;
+			sx.torsoAnim = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
 			sx.torsoFrame = e.torsoFrame;
 			sx.valid = true;
 			skyParents.emplace( e.number, std::move( sx ) );
@@ -1981,7 +2031,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		xform.modelIndex = e.modelIndex;
 		xform.anim = e.anim;
 		xform.frame = e.frame;
-		xform.torsoAnim = e.torsoAnim;
+		xform.torsoAnim = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
 		xform.torsoFrame = e.torsoFrame;
 		xform.numBoneOverrides = 0;
 		for ( int bi = 0; bi < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++bi )
@@ -1992,6 +2042,9 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				ov.boneIndex = e.boneTag[bi];
 				for ( int k = 0; k < 4; ++k )
 					ov.quat[k] = e.boneQuat[bi][k];
+				for ( int k = 0; k < 3; ++k )
+					ov.anglesDeg[k] = e.boneAngles[bi][k];
+				ov.hasAngles = e.boneHasAngles[bi];
 			}
 		}
 		xform.valid = true;
@@ -2135,7 +2188,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 						parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
 						parent.numBoneOverrides > 0 ? parent.boneOverrides : nullptr, parent.numBoneOverrides,
 						-1, 0, 0.0f, true,
-						( parent.torsoAnim & kEf2AnimMask ) > 0, parent.torsoAnim & kEf2AnimMask, parent.torsoFrame );
+						parent.torsoAnim != 0 && ( parent.torsoAnim & kEf2AnimMask ) > 0, parent.torsoAnim & kEf2AnimMask, parent.torsoFrame );
 				vec3_t tagPos = { tagOr.origin[0] + e.attachOffset[0],
 								  tagOr.origin[1] + e.attachOffset[1],
 								  tagOr.origin[2] + e.attachOffset[2] };
@@ -2220,7 +2273,22 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		const bool isDialogPath = ( lowSnd.find( "dialog/" ) != std::string::npos ) ||
 								  ( lowSnd.find( "voice/" ) != std::string::npos ) ||
 								  ( lowSnd.find( "vox_" ) != std::string::npos );
-		if ( isDialogPath )
+		df3::cgame::SoundRouteInput rIn{};
+		rIn.channel = sev.channel;
+		rIn.isDialogPath = isDialogPath;
+		rIn.hasOrigin = sev.hasOrigin;
+		rIn.minDist = sev.minDist;
+		rIn.inCutscene = inCutscene;
+		if ( sev.hasOrigin )
+		{
+			const vec3_t sevOrg = { sev.origin[0], sev.origin[1], sev.origin[2] };
+			rIn.distToListener = std::sqrt( std::max( 0.0f, DistanceSquared( sevOrg, gFrameViewOrg ) ) );
+		}
+		const df3::cgame::SoundRouteResult rOut = df3::cgame::RouteEf2Sound( rIn );
+		if ( rOut.route == df3::cgame::SoundRoute::Cull )
+			continue;
+
+		if ( rOut.allowSubtitleAndLipsync )
 		{
 			MaybeDispatchSubtitle( sev.soundPath, ps.cinematic || ps.useCamera, serverTimeUs );
 			if ( sev.entityNum >= 0 )
@@ -2233,17 +2301,12 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			continue;
 		}
 		if ( ef2_diag::Enabled() ) ef2_diag::Get().soundsPlayed++;
-		// Translate EF2 fgame channel enum into DF3 OpenAL channels; keep level-wide /
-		// intercom / cutscene dialog on CHAN_VOICE_GLOBAL so voices never attenuate out.
 		const bool isVoiceChan = ( sev.channel == 3 || sev.channel == 6 || sev.channel == 7 || isDialogPath );
-		const bool isLocalChan = ( sev.channel == 1 || sev.channel == 9 || sev.channel == 10 || sev.channel == 13 );
-		const bool isWideVoice = isVoiceChan && ( !sev.hasOrigin || sev.channel == 6 || sev.channel == 7 ||
-												  sev.minDist >= 9000.0f || sev.minDist <= 0.0f || inCutscene );
-		if ( isWideVoice )
+		if ( rOut.route == df3::cgame::SoundRoute::LocalGlobalVoice )
 		{
 			Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)CHAN_VOICE_GLOBAL );
 		}
-		else if ( sev.hasOrigin && !isLocalChan )
+		else if ( rOut.route == df3::cgame::SoundRoute::Spatial3D )
 		{
 			const int df3Chan = isVoiceChan ? CHAN_VOICE : CHAN_AUTO;
 			vec3_t org = { sev.origin[0], sev.origin[1], sev.origin[2] };
@@ -2251,8 +2314,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		else
 		{
-			const int df3Chan = isVoiceChan ? CHAN_VOICE_GLOBAL : CHAN_LOCAL_SOUND;
-			Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)df3Chan );
+			Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)CHAN_LOCAL_SOUND );
 		}
 	}
 
@@ -2386,7 +2448,8 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 		{
 			Q_strncpyz( hud->objectiveHint, gLastObjHint.c_str(), sizeof( hud->objectiveHint ) );
 		}
-		if ( ps.bossHealth > 0 )
+		const bool inCinematic = ps.useCamera || ( ps.letterbox > 0.05f );
+		if ( ps.bossHealth > 0 && !inCinematic )
 		{
 			hud->bossActive = 1;
 			hud->bossHealth = ps.bossHealth;

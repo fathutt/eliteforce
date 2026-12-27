@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <sched.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <vector>
 
 #include "core/q_version.h"
 #include "core/qcommon.h"
@@ -226,23 +227,15 @@ DIRECTORY SCANNING
 ==============================================================
 */
 
-#define MAX_FOUND_FILES 0x1000
-
-/*
-==================
-Sys_ListFiles
-==================
-*/
-void Sys_ListFilteredFiles( const char *basedir, const char *subdirs, const char *filter, char **list, int *numfiles ) {
+// FIX-01: dynamic vector removes the legacy 4096-file stack cap that silently
+// truncated large asset dirs (e.g. data/ef2/texture/shaderfx with 5100+ files)
+// and caused FS_BuildLooseIndex to mark a partial index complete.
+static void Sys_ListFilteredFiles( const char *basedir, const char *subdirs, const char *filter, std::vector<char *> &list ) {
 	char		search[MAX_OSPATH], newsubdirs[MAX_OSPATH];
 	char		filename[MAX_OSPATH];
 	DIR			*fdir;
 	struct dirent *d;
 	struct stat st;
-
-	if ( *numfiles >= MAX_FOUND_FILES - 1 ) {
-		return;
-	}
 
 	if (strlen(subdirs)) {
 		Com_sprintf( search, sizeof(search), "%s/%s", basedir, subdirs );
@@ -268,17 +261,13 @@ void Sys_ListFilteredFiles( const char *basedir, const char *subdirs, const char
 				else {
 					Com_sprintf( newsubdirs, sizeof(newsubdirs), "%s", d->d_name);
 				}
-				Sys_ListFilteredFiles( basedir, newsubdirs, filter, list, numfiles );
+				Sys_ListFilteredFiles( basedir, newsubdirs, filter, list );
 			}
-		}
-		if ( *numfiles >= MAX_FOUND_FILES - 1 ) {
-			break;
 		}
 		Com_sprintf( filename, sizeof(filename), "%s/%s", subdirs, d->d_name );
 		if (!Com_FilterPath( filter, filename, qfalse ))
 			continue;
-		list[ *numfiles ] = CopyString( filename );
-		(*numfiles)++;
+		list.push_back( CopyString( filename ) );
 	}
 
 	closedir(fdir);
@@ -292,16 +281,13 @@ char **Sys_ListFiles( const char *directory, const char *extension, char *filter
 	char		search[MAX_OSPATH];
 	int			nfiles;
 	char		**listCopy;
-	char		*list[MAX_FOUND_FILES];
+	std::vector<char *> list;
 	int			i;
 	struct stat st;
 
 	if (filter) {
-
-		nfiles = 0;
-		Sys_ListFilteredFiles( directory, "", filter, list, &nfiles );
-
-		list[ nfiles ] = nullptr;
+		Sys_ListFilteredFiles( directory, "", filter, list );
+		nfiles = (int)list.size();
 		*numfiles = nfiles;
 
 		if (!nfiles)
@@ -309,7 +295,7 @@ char **Sys_ListFiles( const char *directory, const char *extension, char *filter
 
 		listCopy = (char **)Z_Malloc( ( nfiles + 1 ) * sizeof( *listCopy ), TAG_LISTFILES, qfalse );
 		for ( i = 0 ; i < nfiles ; i++ ) {
-			listCopy[i] = list[i];
+			listCopy[i] = list[(size_t)i];
 		}
 		listCopy[i] = nullptr;
 
@@ -325,9 +311,6 @@ char **Sys_ListFiles( const char *directory, const char *extension, char *filter
 	}
 
 	size_t extLen = strlen( extension );
-
-	// search
-	nfiles = 0;
 
 	if ((fdir = opendir(directory)) == nullptr) {
 		*numfiles = 0;
@@ -351,17 +334,12 @@ char **Sys_ListFiles( const char *directory, const char *extension, char *filter
 			}
 		}
 
-		if ( nfiles == MAX_FOUND_FILES - 1 )
-			break;
-		list[ nfiles ] = CopyString( d->d_name );
-		nfiles++;
+		list.push_back( CopyString( d->d_name ) );
 	}
-
-	list[ nfiles ] = nullptr;
 
 	closedir(fdir);
 
-	// return a copy of the list
+	nfiles = (int)list.size();
 	*numfiles = nfiles;
 
 	if ( !nfiles ) {
@@ -370,7 +348,7 @@ char **Sys_ListFiles( const char *directory, const char *extension, char *filter
 
 	listCopy = (char **)Z_Malloc( ( nfiles + 1 ) * sizeof( *listCopy ), TAG_LISTFILES, qfalse );
 	for ( i = 0 ; i < nfiles ; i++ ) {
-		listCopy[i] = list[i];
+		listCopy[i] = list[(size_t)i];
 	}
 	listCopy[i] = nullptr;
 
