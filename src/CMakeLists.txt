@@ -426,7 +426,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 			# the same program two shapes depending on the platform.
 			if(MSVC)
 				set_target_properties(${ProjectName} PROPERTIES
-					LINK_FLAGS "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup")
+					LINK_FLAGS "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /STACK:8388608")
 			endif()
 		else(WIN32)
 			if(MakeApplicationBundles)

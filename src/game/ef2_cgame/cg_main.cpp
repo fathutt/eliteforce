@@ -47,6 +47,7 @@ later version".
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -100,6 +101,8 @@ std::unordered_map<std::string, sfxHandle_t> gSoundCache;
 std::vector<ef2_sv::EntitySnapshot> gEntScratch;
 std::vector<ef2_sv::SoundEvent> gSoundScratch;
 std::vector<ef2_sv::ObjectiveSnapshot> gObjScratch;
+// Heap-allocated: snapshot_t embeds entityState_t[MAX_SNAPSHOT_ENTITIES] (~6.5 MB > 1 MB Win32 stack).
+std::unique_ptr<snapshot_t> gSnapScratch;
 vec3_t gLastCamPos = { 0.0f, 0.0f, 0.0f };
 vec3_t gLastCamAng = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewOrg = { 0.0f, 0.0f, 0.0f };
@@ -1431,16 +1434,18 @@ void PumpServerCommands()
 	Trap( CG_GETCURRENTSNAPSHOTNUMBER, (intptr_t)&curSnapNum, (intptr_t)&curSnapTime );
 	if ( curSnapNum <= 0 )
 		return;
-	snapshot_t snap{};
-	if ( !Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)&snap ) )
+	if ( !gSnapScratch )
+		gSnapScratch = std::make_unique<snapshot_t>();
+	std::memset( gSnapScratch.get(), 0, sizeof( snapshot_t ) );
+	if ( !Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)gSnapScratch.get() ) )
 		return;
 
 	// Matches MAX_RELIABLE_COMMANDS in core/qcommon.h without breaching game->core layering.
 	constexpr int kMaxReliableCommands = 64;
-	if ( gLastServerCmdNum <= snap.serverCommandSequence - kMaxReliableCommands )
-		gLastServerCmdNum = std::max( 0, snap.serverCommandSequence - kMaxReliableCommands + 1 );
+	if ( gLastServerCmdNum <= gSnapScratch->serverCommandSequence - kMaxReliableCommands )
+		gLastServerCmdNum = std::max( 0, gSnapScratch->serverCommandSequence - kMaxReliableCommands + 1 );
 
-	while ( gLastServerCmdNum < snap.serverCommandSequence )
+	while ( gLastServerCmdNum < gSnapScratch->serverCommandSequence )
 	{
 		++gLastServerCmdNum;
 		if ( !Trap( CG_GETSERVERCOMMAND, (intptr_t)gLastServerCmdNum ) )
@@ -1550,9 +1555,11 @@ void Ef2Cg_Init()
 		int curSnapNum = 0;
 		int64_t curSnapTime = 0;
 		Trap( CG_GETCURRENTSNAPSHOTNUMBER, (intptr_t)&curSnapNum, (intptr_t)&curSnapTime );
-		snapshot_t snap{};
-		if ( curSnapNum > 0 && Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)&snap ) )
-			gLastServerCmdNum = snap.serverCommandSequence;
+		if ( !gSnapScratch )
+			gSnapScratch = std::make_unique<snapshot_t>();
+		std::memset( gSnapScratch.get(), 0, sizeof( snapshot_t ) );
+		if ( curSnapNum > 0 && Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)gSnapScratch.get() ) )
+			gLastServerCmdNum = gSnapScratch->serverCommandSequence;
 	}
 
 	gCampaignConfig = df3::CampaignConfig{};
@@ -1618,6 +1625,7 @@ void Ef2Cg_Shutdown()
 	gPrevFrameTimeUs = 0;
 	gLastViewmodelAnimKey = -1;
 	gFrameSkinArena.clear();
+	gSnapScratch.reset();
 	gFrameMorphArena.clear();
 	gResolvedParents.clear();
 	gDialogText.clear();
@@ -1649,6 +1657,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	Trap( CG_R_CLEARSCENE );
 	Trap( CG_S_CLEARLOOPINGSOUNDS, 1 );
 	gFrameSkinArena.clear();
+	gSnapScratch.reset();
 	gFrameMorphArena.clear();
 	gResolvedParents.clear();
 	CG_Ragdoll_Step( dtSec );
