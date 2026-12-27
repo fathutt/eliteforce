@@ -56,11 +56,18 @@ qhandle_t RE_CreateRawImage( const char *name, const byte *rgba, int width, int 
 	// Straight alpha blending, and the colour from the vertices. Both halves
 	// matter: an interface draws overlapping translucent boxes, and it decides
 	// their colour per corner rather than per draw.
-	shader_t *shader = R_CreateShaderFromTextureBundle( name, &bundle,
-		GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA );
+	const bool isDiegetic = ( Q_strncmp( name, "*df3_", 5 ) == 0 );
+	const uint32_t stateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA
+		| ( isDiegetic ? GLS_DEPTHTEST_DISABLE : 0 );
+	shader_t *shader = R_CreateShaderFromTextureBundle( name, &bundle, stateBits );
 
 	if ( !shader ) {
 		return 0;
+	}
+
+	if ( isDiegetic ) {
+		shader->cullType = CT_TWO_SIDED;
+		shader->sort = SS_BLEND1;
 	}
 
 	return shader->index;
@@ -85,7 +92,7 @@ qboolean RE_UpdateRawImage( qhandle_t hShader, const byte *rgba, int width, int 
 		return qfalse;
 	}
 
-	vk_upload_image( image, (byte *)rgba );
+	vk_upload_image_prepared( image, (byte *)rgba );
 
 	return qtrue;
 }

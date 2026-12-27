@@ -205,7 +205,6 @@ typedef struct {
 	bool	(*GetWindGusting)( vec3_t atpoint );
 	bool	(*IsOutside)( vec3_t pos );
 	float	(*IsOutsideCausingPain)( vec3_t pos );
-	float	(*GetChanceOfSaberFizz)( void );
 	bool	(*IsShaking)( vec3_t pos );
 	void	(*AddWeatherZone)( vec3_t mins, vec3_t maxs );
 	bool	(*SetTempGlobalFogColor)( vec3_t color );

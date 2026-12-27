@@ -4,92 +4,109 @@
 # Star Trek: Elite Force II (Season 2) campaign manifest (9 episodes + USS Enterprise-E hub).
 
 campaign {
+	player_viewheight: 85
+	season_number: 2
 	season: "SEASON 2"
 	heading: "SEASON 2 // USS ENTERPRISE-E"
 	ship: "USS Enterprise-E"
 	hub_map: uss_enterprise_e
+	hub_cvar: ef2_hub_episode
+	default_player_model: "char/hazardteam_munro-voyager.tik"
+
+	ui_sounds {
+		hover: "sound/misc/menu/hover.wav", "sound/interface/button2.wav"
+		click: "sound/misc/menu/click.wav", "sound/interface/button1.wav"
+		back: "sound/misc/menu/back1.wav", "sound/interface/button3.wav"
+		change: "sound/misc/menu/change.wav", "sound/interface/button4.wav"
+		error: "sound/misc/menu/reject.wav", "sound/interface/button5.wav"
+	}
+
+	menu_music: "sound/music/intro/intro.mp3"
 
 	episodes {
 		s02e01 {
+			number: 1
 			code: "S02E01"
 			card: "SEASON 2 // EPISODE 01"
 			title: "STARFLEET ACADEMY"
 			subtitle: "Two Years Later: San Francisco & Reassignment to Enterprise-E"
 			map: s02e01_sfa
-			fallback_map: m2l0-sfa
 			parts: m2l0-sfa, m2l1-sfa, m2l2-sfa
+			legacy_maps: m2l3-sfa
 		}
 		s02e02 {
+			number: 2
 			code: "S02E02"
 			card: "SEASON 2 // EPISODE 02"
 			title: "DISTRESS CALL: USS DALLAS"
 			subtitle: "Derelict Starfleet Vessel in the Expanse"
 			map: s02e02_uss_dallas
-			fallback_map: m3l1a-forever
 			parts: m3l1a-forever, m3l1b-forever, m3l2-forever
 		}
 		s02e03 {
+			number: 3
 			code: "S02E03"
 			card: "SEASON 2 // EPISODE 03"
 			title: "ATTREXIAN STATION"
 			subtitle: "Exomorph Outbreak on Orbital Station"
 			map: s02e03_attrexian_station
-			fallback_map: m4l1a-attrexian_station
 			parts: m4l1a-attrexian_station, m4l1b-attrexian_station, m4l2b-attrexian_station
+			legacy_maps: m4l2a-attrexian_station
 		}
 		s02e04 {
+			number: 4
 			code: "S02E04"
 			card: "SEASON 2 // EPISODE 04"
 			title: "THE RUINS OF DRULL"
 			subtitle: "Ancient Idryll Citadel on Drull III"
 			map: s02e04_drull_ruins1
-			fallback_map: m5l1a-drull_ruins1
 			parts: m5l1a-drull_ruins1, m5l1b-drull_ruins1, m5l2a-drull_ruins1, m5l2b-drull_ruins1, m5l2c-drull_ruins1
 		}
 		s02e05 {
+			number: 5
 			code: "S02E05"
 			card: "SEASON 2 // EPISODE 05"
 			title: "RED ALERT: UNDER SIEGE"
 			subtitle: "Defense of USS Enterprise-E"
 			map: s02e05_enterprise_siege
-			fallback_map: m6l0-attack
 			parts: m6l0-attack, m6-deck1_bridge_redalert, m6-deck8_redalert, m6-deck16_engineering, m6-exterior
 		}
 		s02e06 {
+			number: 6
 			code: "S02E06"
 			card: "SEASON 2 // EPISODE 06"
 			title: "ATTREXIAN COLONY"
 			subtitle: "Colony Rescue & Exomorph Siege"
 			map: s02e06_attrexian_colony
-			fallback_map: m7l1a-attrexian_colony
 			parts: m7l1a-attrexian_colony, m7l1b-attrexian_colony, m7l2a-attrexian_colony, m7l2b-attrexian_colony, m7l2c-attrexian_colony
 		}
 		s02e07 {
+			number: 7
 			code: "S02E07"
 			card: "SEASON 2 // EPISODE 07"
 			title: "ECHOES OF THE IDRYLL"
 			subtitle: "Subterranean Sanctum of Drull"
 			map: s02e07_drull_ruins2
-			fallback_map: m8l1a-drull_ruins2
 			parts: m8l1a-drull_ruins2, m8l1b-drull_ruins2, m8l2a-drull_ruins2, m8l2b-drull_ruins2
 		}
 		s02e08 {
+			number: 8
 			code: "S02E08"
 			card: "SEASON 2 // EPISODE 08"
 			title: "THE KLINGON OUTPOST"
 			subtitle: "Mercenary Stronghold & Empty Crown"
 			map: s02e08_klingon_outpost
-			fallback_map: m9l1a-klingon_base
 			parts: m9l1a-klingon_base, m9l1b-klingon_base, m9l2-klingon_base
 		}
 		s02e09 {
+			number: 9
 			code: "S02E09"
 			card: "SEASON 2 // EPISODE 09"
 			title: "ROMULAN GAMBIT & THE MASTER"
 			subtitle: "Romulan Installation & Season 2 Finale"
 			map: s02e09_romulan_finale
-			fallback_map: m10l1-romulan_installation
 			parts: m10l1-romulan_installation, m10l2a-romulan_installation, m10l2b-romulan_installation, m11l1a-drull_ruins3, m11l2a-drull_ruins3, m11l3a-drull_ruins3_boss, m11l3b-drull_ruins3_boss
+			legacy_maps: m11l1b-drull_ruins3, m12-end
 		}
 		hub {
 			code: "HUB"
@@ -97,9 +114,157 @@ campaign {
 			title: "USS ENTERPRISE-E"
 			subtitle: "Bridge, Engineering, Crew Quarters & Holodeck"
 			map: uss_enterprise_e
-			fallback_map: ent-deck1_bridge
 			parts: ent-deck1_bridge, ent-deck7a, ent-deck7b, ent-deck7c, ent-deck8, ent-deck11, ent-deck16_engineering, ent-training1, ent-training2, ent-training3, ent-training4
 			is_hub: yes
 		}
+	}
+
+	turbolift {
+		heading: "USS ENTERPRISE-E // TURBOLIFT DIRECTORY"
+		hub_map: uss_enterprise_e
+		min_story: 0
+		hub_only: yes
+
+		stops {
+			deck01 {
+				badge: "DECK 01"
+				label: "Main Bridge & Observation Lounge"
+				map: ent-deck1_bridge
+				spawn: s0_spawn
+				part_index: 0
+				story_unlock: 0
+				holodeck: no
+			}
+			deck07a {
+				badge: "DECK 07A"
+				label: "Crew Quarters & Corridor A"
+				map: ent-deck7a
+				spawn: s1_spawn
+				part_index: 1
+				story_unlock: 0
+				holodeck: no
+			}
+			deck07b {
+				badge: "DECK 07B"
+				label: "Lounge & Crew Quarters B"
+				map: ent-deck7b
+				spawn: s2_spawn
+				part_index: 2
+				story_unlock: 0
+				holodeck: no
+			}
+			deck07c {
+				badge: "DECK 07C"
+				label: "Astrometrics & Quarters C"
+				map: ent-deck7c
+				spawn: s3_spawn
+				part_index: 3
+				story_unlock: 0
+				holodeck: no
+			}
+			deck08 {
+				badge: "DECK 08"
+				label: "Hazard Ops & Sickbay"
+				map: ent-deck8
+				spawn: s4_spawn
+				part_index: 4
+				story_unlock: 0
+				holodeck: no
+			}
+			deck11 {
+				badge: "DECK 11"
+				label: "Shuttlebay & Cargo"
+				map: ent-deck11
+				spawn: s5_spawn
+				part_index: 5
+				story_unlock: 0
+				holodeck: no
+			}
+			deck16 {
+				badge: "DECK 16"
+				label: "Main Engineering & Warp Core"
+				map: ent-deck16_engineering
+				spawn: s6_spawn
+				part_index: 6
+				story_unlock: 0
+				holodeck: no
+			}
+			holo01 {
+				badge: "HOLO 01"
+				label: "Hazard Training: Mobility"
+				map: ent-training1
+				spawn: s7_spawn
+				part_index: 7
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo02 {
+				badge: "HOLO 02"
+				label: "Hazard Training: Tactics"
+				map: ent-training2
+				spawn: s8_spawn
+				part_index: 8
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo03 {
+				badge: "HOLO 03"
+				label: "Hazard Training: Stealth"
+				map: ent-training3
+				spawn: s9_spawn
+				part_index: 9
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo04 {
+				badge: "HOLO 04"
+				label: "Hazard Training: Combat"
+				map: ent-training4
+				spawn: s10_spawn
+				part_index: 10
+				story_unlock: 0
+				holodeck: yes
+			}
+		}
+	}
+
+	speakers {
+		munro: "Munro"
+		tuvok: "Tuvok"
+		chell: "Chell"
+		chang: "Chang"
+		telsia: "Telsia"
+		picard: "Picard"
+		jurot: "Jurot"
+		korban: "Korban"
+		franklin: "Franklin"
+		gonzales: "Gonzales"
+		kleeya: "Kleeya"
+		dallas: "Dallas"
+		sydney: "Sydney"
+		barclay: "Barclay"
+		stemmons: "Stemmons"
+		krindo: "Krindo"
+		omag: "Omag"
+		computer: "Computer"
+		comp: "Computer"
+		borg: "Borg"
+		crew: "Crewman"
+	}
+
+	loc_packs: globalstrings, borg, ent, ent-attack, dallas, attrexian_station, attrexian_colony, drull_ruins1, drull_ruins2, drull_ruins3, k7_starbase, romulan_installation, starfleet_academy, training, secret
+
+	weapon_slots {
+		slot0: "AttrexianRifle"
+		slot1: "Phaser-STX", "Phaser"
+		slot2: "Tricorder"
+		slot3: "CompressionRifle"
+		slot4: "I-Mod"
+		slot5: "FieldAssaultRifle"
+		slot6: "SniperRifle"
+		slot7: "TetryonGatlingGun"
+		slot8: "PhotonBurst"
+		slot9: "RomulanRadGun"
+		slot10: "GrenadeLauncher"
 	}
 }

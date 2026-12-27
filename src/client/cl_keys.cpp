@@ -26,6 +26,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "client.h"
+#include "client/vmachine.h"
+#include "engine/api/hud.h"
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 
@@ -1184,14 +1186,44 @@ void CL_KeyDownEvent( int key, int64_t time )
 		return;
 	}
 
-	// SPACE, HELD, ends a video. Nothing else does.
+	// SPACE (or hold) skips videos/SpaceScenes; Space/Enter skips in-game cutscenes.
+	const auto isInGameCutscene = []() -> bool {
+		if ( cls.state != CA_ACTIVE || !cls.cgameStarted ) {
+			return false;
+		}
+		hudState_t hud{};
+		hud.mode = HUDMODE_NONE;
+		VM_Call( CG_GET_HUD_STATE, (intptr_t)&hud );
+		return hud.version == HUD_STATE_VERSION && hud.mode == HUDMODE_NONE;
+	};
+
 	if ( key == A_SPACE
 		&& ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic())
 		&& !Con_IsOpen() )
 	{
 		if ( kg.keys[keynames[key].upper].repeats == 1 )
 		{//the frame it went down, not every repeat the driver sends after
-			CL_CinematicHoldBegan( key );
+			if ( cl_cinematicSkipHold && cl_cinematicSkipHold->integer <= 0 ) {
+				const bool wasSystemCin = ( cls.state == CA_CINEMATIC );
+				Cvar_Set( "cl_rmlMenu", "" );
+				CL_RmlCloseImmediate();
+				CL_CinematicHoldForget();
+				SCR_StopCinematic( qtrue );
+				if ( wasSystemCin && cls.state == CA_DISCONNECTED ) {
+					Cbuf_Execute();
+				}
+			} else {
+				CL_CinematicHoldBegan( key );
+			}
+		}
+		return;
+	}
+
+	if ( ( key == A_SPACE || key == A_ENTER )
+		&& !Con_IsOpen() && !CL_RmlWantsKeys() && isInGameCutscene() )
+	{
+		if ( kg.keys[keynames[key].upper].repeats == 1 ) {
+			Cbuf_ExecuteText( EXEC_INSERT, "skipcinematic\n" );
 		}
 		return;
 	}
@@ -1201,6 +1233,24 @@ void CL_KeyDownEvent( int key, int64_t time )
 		if ( !kg.keys[A_SHIFT].down && Con_IsOpen() ) {
 			Con_ToggleConsole_f ();
 			Key_ClearStates ();
+			return;
+		}
+
+		// CIN-02: Esc during a cinematic skips cleanly to nextmap instead of disconnecting to main.rml.
+		if ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() ) {
+			const bool wasSystemCin = ( cls.state == CA_CINEMATIC );
+			Cvar_Set( "cl_rmlMenu", "" );
+			CL_RmlCloseImmediate();
+			CL_CinematicHoldForget();
+			SCR_StopCinematic( qtrue );
+			if ( wasSystemCin && cls.state == CA_DISCONNECTED ) {
+				const char *nm = Cvar_VariableString( "nextmap" );
+				if ( nm[0] ) {
+					Cbuf_ExecuteText( EXEC_INSERT, va( "%s\n", nm ) );
+					Cvar_Set( "nextmap", "" );
+				}
+				Cbuf_Execute();
+			}
 			return;
 		}
 

@@ -87,15 +87,9 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
 	// to the debug table below.
-	{ "g_saber_color",		"sabre colour",
-		"red orange yellow green blue purple",
-		"red orange yellow green blue purple",
-		"Gameplay",		qfalse },
 	{ "g_subtitles",		"subtitles",		"0 2 1",		"off cinematics all",
 		"Gameplay",		qfalse },
-	{ "g_spskill",			"difficulty",		"0 1 2",		"padawan jedi knight",
-		"Gameplay",		qfalse },
-	{ "g_saberRealisticCombat", "saber combat",	"0 1 2",		"off realistic dismember",
+	{ "g_spskill",			"difficulty",		"0 1 2",		"easy normal hard",
 		"Gameplay",		qfalse },
 	// NO ROW FOR NORMAL OR SPECULAR MAPS, and that is a decision rather than an
 	// omission. A modern game does not ask: they are what a material IS, not a

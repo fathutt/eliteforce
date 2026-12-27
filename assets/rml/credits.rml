@@ -1,0 +1,184 @@
+<!-- CIN-02: Pure-vector Starfleet / LCARS serial opening credits & title-card overlay.
+     Lives inside the 16:9 #stage design box from df3.rcss so credits frame
+     cleanly across 16:9, 21:9, and 32:9 ultrawide displays with zero retail bitmaps. -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>Elite Force Opening Credits</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			background-color: transparent;
+			font-family: franklin_medium;
+			color: #f0f5ff;
+		}
+
+		div#cred-wrap
+		{
+			position: relative;
+			width: 100%;
+			max-width: 853.3dp;
+			height: 100%;
+			margin-left: auto;
+			margin-right: auto;
+		}
+
+		div#cred-card
+		{
+			position: absolute;
+			left: 56dp;
+			bottom: 58dp;
+			max-width: 560dp;
+			padding: 10dp 18dp 12dp 16dp;
+			background-color: rgba(4, 10, 22, 165);
+			border-left: 8dp #e09830;
+			border-right: 3dp #6386bc;
+			border-top: 1dp rgba(124, 154, 198, 120);
+			border-bottom: 1dp rgba(124, 154, 198, 90);
+			border-radius: 8dp;
+			animation: df3-fade-in 0.35s linear;
+		}
+
+		div#cred-card.align-center
+		{
+			left: 15%;
+			right: 15%;
+			bottom: auto;
+			top: 40%;
+			max-width: none;
+			text-align: center;
+			background-color: rgba(4, 10, 22, 190);
+			border-left: 10dp #e09830;
+			border-right: 10dp #7c9ac6;
+			padding: 16dp 26dp 18dp 26dp;
+		}
+
+		div#cred-card.align-top-left
+		{
+			left: 56dp;
+			top: 44dp;
+			bottom: auto;
+		}
+
+		div#cred-card.align-bottom-right
+		{
+			left: auto;
+			right: 56dp;
+			bottom: 58dp;
+			text-align: right;
+			border-left: 3dp #6386bc;
+			border-right: 8dp #e09830;
+		}
+
+		body.subtitles-active div#cred-card,
+		body.subtitles-active div#cred-card.align-bottom-left,
+		body.subtitles-active div#cred-card.align-bottom-right
+		{
+			top: 42dp;
+			bottom: auto;
+		}
+
+		body.subtitles-active div#cred-card.align-center
+		{
+			top: 24%;
+			bottom: auto;
+		}
+
+		div#cred-card.style-title div#cred-title
+		{
+			font-size: 26dp;
+			letter-spacing: 3dp;
+			color: #ffffff;
+		}
+
+		div#cred-card.style-logo
+		{
+			border-left-color: #7c9ac6;
+			border-right-color: #9680c6;
+		}
+
+		div#cred-card.style-card
+		{
+			border-left-color: #f0b048;
+		}
+
+		div#cred-role
+		{
+			font-size: 11dp;
+			letter-spacing: 2dp;
+			color: #f0b048;
+			margin-bottom: 3dp;
+			font-effect: shadow(1dp 1dp rgba(0, 0, 0, 230));
+		}
+
+		div#cred-role.hidden
+		{
+			display: none;
+		}
+
+		div#cred-title
+		{
+			font-size: 20dp;
+			letter-spacing: 2dp;
+			line-height: 1.15;
+			color: #f4f8ff;
+			font-effect: shadow(1dp 2dp rgba(0, 0, 0, 240)), shadow(-1dp 1dp rgba(0, 0, 0, 180));
+		}
+
+		div#cred-sub
+		{
+			font-size: 12dp;
+			letter-spacing: 1.5dp;
+			margin-top: 4dp;
+			color: #9ec0f2;
+			font-effect: shadow(1dp 1dp rgba(0, 0, 0, 230));
+		}
+
+		div#cred-sub.hidden
+		{
+			display: none;
+		}
+
+		div#cred-accent
+		{
+			box-sizing: border-box;
+			margin-top: 8dp;
+			height: 3dp;
+			width: 100%;
+			background-color: #6386bc;
+			border-left: 36dp #e09830;
+			border-right: 18dp #9680c6;
+			border-radius: 2dp;
+		}
+
+		div#cred-skip
+		{
+			position: absolute;
+			right: 28dp;
+			bottom: 18dp;
+			padding: 3dp 10dp;
+			background-color: rgba(6, 12, 24, 150);
+			border-left: 4dp #e09830;
+			border-radius: 4dp;
+			font-size: 10dp;
+			letter-spacing: 1.5dp;
+			color: #9eb6dc;
+		}
+	</style>
+</head>
+<body>
+	<div id="stage">
+		<div id="cred-wrap">
+			<div id="cred-card" class="style-starring align-bottom-left">
+				<div id="cred-role"></div>
+				<div id="cred-title"></div>
+				<div id="cred-sub"></div>
+				<div id="cred-accent"></div>
+			</div>
+			<div id="cred-skip">HOLD SPACE TO SKIP</div>
+		</div>
+	</div>
+</body>
+</rml>

@@ -26,14 +26,6 @@ Foundation.
 #include "client/cl_options.h"
 #include "client/cl_icons.h"
 
-// Saber catalog read-only queries (defined in cl_rml_model.cpp).
-int				CL_SaberCount( void );
-const char		*CL_SaberName( int saber );
-int				CL_SaberIndex( const char *name );
-const char		*CL_SaberProperName( const char *saberName );
-saber_colors_t	CL_SaberColor( const char *name );
-const char		*CL_SaberColorName( saber_colors_t color );
-
 #ifdef DF3_RMLUI
 
 // Console panel dimensions (in real pixels / scrollback rows).
@@ -47,7 +39,6 @@ const char		*CL_SaberColorName( saber_colors_t color );
 
 // Document z-index ordering.
 #define RML_Z_MENU				"0"
-#define RML_Z_CRAWL				"10"
 #define RML_Z_TEST				"50"
 #define RML_Z_INSPECTOR			"100"
 #define RML_Z_CONSOLE			"200"
@@ -56,14 +47,13 @@ const char		*CL_SaberColorName( saber_colors_t color );
 #define RML_Z_SELECT			"-90"
 #define RML_Z_WHEEL				"-85"
 #define RML_Z_SUBTITLES			"-80"
+#define RML_Z_CREDITS			"-75"
 
 // Deferred DOM rebuild mask for clicks dispatched inside Df3OptionListener::ProcessEvent
 // so SetInnerRML never destroys the event target mid-dispatch (UI-98).
 enum {
-	RML_DIRTY_CHARACTER	= ( 1u << 0 ),
-	RML_DIRTY_FORCE		= ( 1u << 1 ),
-	RML_DIRTY_DATAPAD	= ( 1u << 2 ),
-	RML_DIRTY_BINDS		= ( 1u << 3 ),
+	RML_DIRTY_DATAPAD	= ( 1u << 0 ),
+	RML_DIRTY_BINDS		= ( 1u << 1 ),
 };
 
 // Shared RmlUi state (defined in cl_rml.cpp).
@@ -79,7 +69,6 @@ extern Rml::ElementDocument		*rml_connect;
 extern qboolean					rml_connect_tried;
 extern Rml::ElementDocument		*rml_loading;
 extern qboolean					rml_loading_tried;
-extern Rml::ElementDocument		*rml_crawl;
 extern int						rml_console_tab;
 extern qboolean					rml_console_tabDirty;
 extern Rml::ElementDocument		*rml_menu;

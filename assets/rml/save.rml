@@ -32,7 +32,7 @@
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
+		<div id="frame" class="padd-chassis">
 			<div id="title" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
 			<div id="saves" action="save"></div>
 			<div class="opt" id="save_new" data-l10n="ENGINE_UI_NEW_SAVE">ENGINE_UI_NEW_SAVE</div>

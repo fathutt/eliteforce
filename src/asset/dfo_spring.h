@@ -24,6 +24,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -179,24 +180,29 @@ public:
 		}
 
 		// Auto-resolve humanoid capsule colliders so tails/cloaks never clip through thighs/torso.
-		auto findAny = [&](const char* a, const char* b) -> int {
-			int idx = skel.FindBone(a);
-			if (idx < 0 && b)
-				idx = skel.FindBone(b);
-			return idx;
+		auto findAny = [&](std::initializer_list<const char*> names) -> int {
+			for (const char* name : names)
+			{
+				const int idx = skel.FindBone(name);
+				if (idx >= 0)
+					return idx;
+			}
+			return -1;
 		};
-		auto addCap = [&](const char* a0, const char* a1, const char* b0, const char* b1, float radius) {
-			const int ba = findAny(a0, a1);
-			const int bb = findAny(b0, b1);
+		auto addCap = [&](std::initializer_list<const char*> aNames,
+		                  std::initializer_list<const char*> bNames,
+		                  float radius) {
+			const int ba = findAny(aNames);
+			const int bb = findAny(bNames);
 			if (ba >= 0 && bb >= 0 && ba != bb)
 			{
 				colliders_.push_back({ ba, bb, radius });
 			}
 		};
-		addCap("Hips", "pelvis", "Spine2", "thoracic", 7.2f);
-		addCap("LeftUpLeg", "lfemuryz", "LeftLeg", "ltibia", 5.0f);
-		addCap("RightUpLeg", "rfemuryz", "RightLeg", "rtibia", 5.0f);
-		const int head = findAny("Head", "cranium");
+		addCap({ "Hips", "pelvis", "Bip01 Pelvis" }, { "Spine2", "thoracic", "Bip01 Spine2", "Bip01 Spine1" }, 7.2f);
+		addCap({ "LeftUpLeg", "lfemuryz", "Bip01 L Thigh" }, { "LeftLeg", "ltibia", "Bip01 L Calf" }, 5.0f);
+		addCap({ "RightUpLeg", "rfemuryz", "Bip01 R Thigh" }, { "RightLeg", "rtibia", "Bip01 R Calf" }, 5.0f);
+		const int head = findAny({ "Head", "cranium", "Bip01 Head" });
 		if (head >= 0)
 		{
 			colliders_.push_back({ head, head, 5.2f });
@@ -516,7 +522,7 @@ private:
 	static bool IsSpringBoneName(const std::string& name)
 	{
 		const std::string lo = ToLowerAscii(name);
-		if (lo == "ltail" || lo == "rtail")
+		if (lo == "ltail" || lo == "rtail" || lo == "bip01 tail" || lo.rfind("bip01 tail", 0) == 0)
 			return true;
 		return lo.find("cloth") != std::string::npos ||
 		       lo.find("cloak") != std::string::npos ||
@@ -526,7 +532,11 @@ private:
 		       lo.find("lekku") != std::string::npos ||
 		       lo.find("braid") != std::string::npos ||
 		       lo.find("ribbon") != std::string::npos ||
-		       lo.find("ponytail") != std::string::npos;
+		       lo.find("ponytail") != std::string::npos ||
+		       lo.find("antenna") != std::string::npos ||
+		       lo.find("tentacle") != std::string::npos ||
+		       lo.find("hair_") != std::string::npos ||
+		       lo.find("hair0") != std::string::npos;
 	}
 
 	static float Len3(const float v[3])

@@ -1,7 +1,6 @@
-/* Elite Force Engine pure-vector Sovereign-class LCARS stylesheet (UI-01).
- * 1-to-1 retail Star Trek: Elite Force II LCARS frame grammar on RmlUi 6.3
- * (steel-blue symmetric rails, top header bar, dark inset viewport, bottom
- * status bar, amber/lavender/steel-blue pills), zero retail UI bitmaps. */
+/* Elite Force Engine pure-vector Sovereign-class LCARS & Diegetic PADD stylesheet (UI-03).
+ * Pure vector RmlUi 6.3 + native MSDF fonts, zero retail UI bitmaps.
+ * Safe-framed across 4:3, 16:9, 21:9, and 32:9 ultrawide viewports. */
 
 body, div, p, h1, h2, h3
 {
@@ -28,6 +27,11 @@ body
 	opacity: 1;
 }
 
+body[fullscreen="0"]
+{
+	background-color: transparent;
+}
+
 body[fullscreen="1"]
 {
 	background-color: #03060c;
@@ -35,38 +39,35 @@ body[fullscreen="1"]
 
 body[fullscreen="1"].backdrop-blur
 {
-	background-color: rgba(3, 6, 12, 185);
+	background-color: rgba(3, 6, 12, 165);
 }
 
-/* 16:9 stage centered inside any viewport (16:9, 21:9, 32:9 ultrawide). */
+body[fullscreen="1"].diegetic-padd
+{
+	background-color: rgba(3, 6, 12, 64);
+}
+
+/* Safe stage filling the viewport; #page stays 640x480dp centered at all aspects (4:3..32:9). */
 div#stage
 {
 	position: relative;
-	width: 177.78vh;
-	height: 100vh;
+	width: 100%;
+	height: 100%;
 	flex: 0 0 auto;
-}
-
-@media (max-aspect-ratio: 16/9)
-{
-	div#stage
-	{
-		width: 100vw;
-		height: 56.25vw;
-	}
 }
 
 div#page
 {
 	position: absolute;
-	top: 0;
+	top: 50%;
 	left: 50%;
+	margin-top: -240dp;
 	margin-left: -320dp;
 	width: 640dp;
 	height: 480dp;
 }
 
-/* Retail Sovereign-class symmetric LCARS outer frame (matches new-main-01..06). */
+/* Starfleet PADD / Sovereign-class symmetric LCARS outer frame. */
 div#frame
 {
 	box-sizing: border-box;
@@ -75,8 +76,8 @@ div#frame
 	top: 20dp;
 	width: 596dp;
 	height: 440dp;
-	padding: 16dp 22dp 18dp 22dp;
-	background-color: rgba(5, 10, 20, 236);
+	padding: 14dp 20dp 16dp 20dp;
+	background-color: rgba(5, 11, 22, 228);
 	border-left: 16dp #6386bc;
 	border-right: 16dp #6386bc;
 	border-top: 10dp #6f92c8;
@@ -84,13 +85,23 @@ div#frame
 	border-radius: 14dp;
 }
 
-/* Retail steel-blue top header bar with dark navy LCARS lettering (rect 44 55 552 32). */
+div#frame.padd-chassis
+{
+	background-color: rgba(6, 14, 28, 218);
+	border-left: 18dp #5882be;
+	border-right: 14dp #e09830;
+	border-top: 10dp #6f92c8;
+	border-bottom: 10dp #4c6ea4;
+	border-radius: 16dp;
+}
+
+/* Retail steel-blue top header bar with dark navy LCARS lettering. */
 div#title
 {
 	box-sizing: border-box;
 	width: 100%;
 	padding: 5dp 14dp;
-	margin-bottom: 12dp;
+	margin-bottom: 10dp;
 	background-color: #7c9ac6;
 	border-left: 10dp #e09830;
 	border-right: 10dp #9680c6;
@@ -108,7 +119,7 @@ div#error
 	margin-bottom: 6dp;
 }
 
-/* Standard LCARS capsule menu button (retail button-hover / button-press palette). */
+/* Standard LCARS capsule menu button. */
 div.opt
 {
 	box-sizing: border-box;
@@ -133,21 +144,22 @@ div.opt:hover
 	color: #ffffff;
 }
 
-div.opt:focus
+div.opt:focus,
+div.opt:focus:hover
 {
-	background-color: #e09830;
+	background-color: #f0aa3c;
 	border-left-color: #ffe2a4;
 	border-right-color: #f4c268;
-	color: #0b1220;
+	color: #050a14;
 }
 
-/* Bottom LCARS telemetry strip used on full-screen menus. */
+/* Bottom LCARS telemetry strip used on PADD and full-screen menus. */
 div.lcars-footer
 {
 	position: absolute;
-	left: 22dp;
-	right: 22dp;
-	bottom: 12dp;
+	left: 20dp;
+	right: 20dp;
+	bottom: 10dp;
 	height: 22dp;
 }
 

@@ -3,9 +3,7 @@
 #include "../server/exe_headers.h"
 #include "client/client.h"
 #include "client/cl_ragdoll.h"
-namespace df3::physics { class PhysicsWorld; }
-extern void DF3_Physics_SetMap( const char *mapName, bool forceReload = false );
-extern df3::physics::PhysicsWorld *DF3_Physics_EnsureReady();
+#include "physics/sv_physics_bridge.h"
 #include "asset/dfo_anim.h"
 #include "physics/ragdoll_system.h"
 

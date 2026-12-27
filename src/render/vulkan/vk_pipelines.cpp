@@ -430,7 +430,6 @@ static bool vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def, 
         case TYPE_REFRACTION:
         case TYPE_LIQUID:
         case TYPE_FLARE:
-        case TYPE_SABER:
             vi->push_bind( 0, sizeof( vec4_t ) );					// xyz array
             vi->push_bind( 1, sizeof( color4ub_t ) );				// color array
             vi->push_bind( 2, sizeof( vec2_t ) );					// st0 array
@@ -1073,11 +1072,6 @@ static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t re
             fs_module = &vk.shaders.flare_fs;
             break;
 
-        case TYPE_SABER:
-            vs_module = &vk.shaders.saber_vs;
-            fs_module = &vk.shaders.saber_fs;
-            break;
-
         default:
             if ( outErr ) *outErr = "create_pipeline: unknown shader type";
             return false;
@@ -1095,7 +1089,6 @@ static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t re
         switch ( def->shader_type ) {
             case TYPE_FOG_ONLY:
             case TYPE_FLARE:
-            case TYPE_SABER:
             case TYPE_FX_PARTICLE:
             case TYPE_SINGLE_TEXTURE_DF:
             case TYPE_SINGLE_TEXTURE_IDENTITY:
@@ -2859,25 +2852,6 @@ void vk_alloc_persistent_pipelines( void )
         def.shader_type = TYPE_FLARE;
         def.primitives = TRIANGLE_LIST;
         vk.std_pipeline.flare_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
-    }
-
-    // MIG-19 + ENG-31: Monolithic 3D capsule lightsaber pipelines:
-    //   1) saber_core_pipeline: opaque white-hot 3D core with depthTest + depthWrite (never bleeds through arm/water)
-    //   2) saber_pipeline: additive concentric 3D plasma sheath & slim halo (depthTest ON, depthWrite OFF)
-    {
-        Com_Memset(&def, 0, sizeof(def));
-        def.state_bits = GLS_DEFAULT;
-        def.face_culling = CT_TWO_SIDED;
-        def.shader_type = TYPE_SABER;
-        def.primitives = TRIANGLE_LIST;
-        vk.std_pipeline.saber_core_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
-
-        Com_Memset(&def, 0, sizeof(def));
-        def.state_bits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
-        def.face_culling = CT_TWO_SIDED;
-        def.shader_type = TYPE_SABER;
-        def.primitives = TRIANGLE_LIST;
-        vk.std_pipeline.saber_pipeline = vk_find_pipeline_ext(0, &def, qtrue);
     }
 
     // FX-17 / VOL-12 / VOL-07: Vulkan SSBO-instanced billboard/ribbon/fire/weather pipelines.

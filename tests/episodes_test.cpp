@@ -9,12 +9,15 @@ later version".
 ===========================================================================
 */
 
-// Unit tests for UI-02 / GEO-03 balanced 9+9 Season / Episode catalog.
+// Unit tests for UI-02 / GEO-03 / ARCH-01 balanced 9+9 Season / Episode catalog
+// loaded directly from games/{ef1,ef2}/campaign.dfscript.
 
 #include "src/ui/rml/rml_episodes.h"
 
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <string>
 
 namespace
 {
@@ -33,63 +36,102 @@ int gFailures = 0;
 
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
-	const auto* s1 = DF3_FindSeason("ef1");
-	const auto* s2 = DF3_FindSeason("ef2");
-	CHECK(s1 != nullptr);
-	CHECK(s2 != nullptr);
-	CHECK(DF3_FindSeason("unknown") == nullptr);
-	CHECK(s1->episodeCount == 10); // 9 Season 1 episodes + unified uss_voyager hub
-	CHECK(s2->episodeCount == 10); // 9 Season 2 episodes + unified uss_enterprise_e hub
+	const std::filesystem::path gamesRoot = (argc > 1 && argv[1] && argv[1][0])
+		? std::filesystem::path(argv[1])
+		: std::filesystem::path("games");
+
+	df3::CampaignConfig ef1;
+	df3::CampaignConfig ef2;
+	std::string err;
+	CHECK(df3::LoadCampaignConfigFromDir((gamesRoot / "ef1").string(), ef1, err));
+	if (!err.empty())
+		std::fprintf(stderr, "ef1 load note: %s\n", err.c_str());
+	err.clear();
+	CHECK(df3::LoadCampaignConfigFromDir((gamesRoot / "ef2").string(), ef2, err));
+	if (!err.empty())
+		std::fprintf(stderr, "ef2 load note: %s\n", err.c_str());
+
+	CHECK(ef1.baseGame == "ef2");
+	CHECK(ef2.baseGame.empty());
+	CHECK(ef1.playerViewheight == 50.0f);
+	CHECK(ef1.seasonNumber == 1);
+	CHECK(ef2.seasonNumber == 2);
+	CHECK(ef1.hubCvar == "ef1_hub_episode");
+	CHECK(ef2.hubCvar == "ef2_hub_episode");
+	CHECK(ef1.MatchesNextSeasonTrigger("m2l0-sfa"));
+	CHECK(ef1.MatchesNextSeasonTrigger("s02e01_sfa"));
+	CHECK(ef1.MatchesNextSeasonTrigger("maps/S02E01_SFA.dfw$anchor"));
+	CHECK(ef1.nextSeason.game == "ef2");
+	CHECK(ef1.nextSeason.map == "s02e01_sfa");
+	CHECK(!ef1.uiSounds.hover.empty());
+	CHECK(ef1.uiSounds.hover[0] == "sound/interface/button2.wav");
+	CHECK(!ef2.uiSounds.click.empty());
+	CHECK(ef2.uiSounds.click[0] == "sound/misc/menu/click.wav");
+	CHECK(!ef1.menuMusic.empty());
+	CHECK(ef1.menuMusic[0] == "music/elite1.mp3");
+	CHECK(!ef2.menuMusic.empty());
+	CHECK(ef2.menuMusic[0] == "sound/music/intro/intro.mp3");
+	CHECK(!ef1.speakers.empty());
+	CHECK(ef1.InferSpeakerName("loc/eng/sound/dialog/borg/munro_01.mp3") == "Munro");
+	CHECK(ef2.InferSpeakerName("sound/dialog/ent/picard_02.wav") == "Picard");
+	CHECK(!ef2.locPacks.empty());
+
+	CHECK(ef1.episodes.size() == 10); // 9 Season 1 episodes + unified uss_voyager hub
+	CHECK(ef2.episodes.size() == 10); // 9 Season 2 episodes + unified uss_enterprise_e hub
 
 	// Season 1 map classification (USS Voyager, 9 episodes + hub).
-	const auto* e = DF3_FindEpisodeForMap("ef1", "borg1");
-	CHECK(e && std::strcmp(e->code, "S01E01") == 0 && !e->isHub);
-	e = DF3_FindEpisodeForMap("ef1", "holodeck");
-	CHECK(e && std::strcmp(e->code, "S01E01") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "maps/voy4.bsp");
-	CHECK(e && std::strcmp(e->code, "S01E02") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "stasis2");
-	CHECK(e && std::strcmp(e->code, "S01E03") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "scavboss");
-	CHECK(e && std::strcmp(e->code, "S01E04") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "borg6");
-	CHECK(e && std::strcmp(e->code, "S01E05") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "dn6");
-	CHECK(e && std::strcmp(e->code, "S01E06") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "voy16");
-	CHECK(e && std::strcmp(e->code, "S01E07") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "forgeboss");
-	CHECK(e && std::strcmp(e->code, "S01E08") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "m1l1a-borg_sphere$start");
-	CHECK(e && std::strcmp(e->code, "S01E09") == 0);
-	e = DF3_FindEpisodeForMap("ef1", "s01e09_borg_sphere");
-	CHECK(e && std::strcmp(e->code, "S01E09") == 0 && !e->isHub);
-	e = DF3_FindEpisodeForMap("ef1", "tour/deck04");
-	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
-	e = DF3_FindEpisodeForMap("ef1", "_holodeck_proton");
-	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
-	e = DF3_FindEpisodeForMap("ef1", "uss_voyager");
-	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
+	const auto* e = DF3_FindEpisodeForMap(&ef1, "borg1");
+	CHECK(e && e->code == "S01E01" && !e->isHub);
+	e = DF3_FindEpisodeForMap(&ef1, "holodeck");
+	CHECK(e && e->code == "S01E01");
+	e = DF3_FindEpisodeForMap(&ef1, "maps/voy4.bsp");
+	CHECK(e && e->code == "S01E02");
+	e = DF3_FindEpisodeForMap(&ef1, "stasis2");
+	CHECK(e && e->code == "S01E03");
+	e = DF3_FindEpisodeForMap(&ef1, "scavboss");
+	CHECK(e && e->code == "S01E04");
+	e = DF3_FindEpisodeForMap(&ef1, "borg6");
+	CHECK(e && e->code == "S01E05");
+	e = DF3_FindEpisodeForMap(&ef1, "dn6");
+	CHECK(e && e->code == "S01E06");
+	e = DF3_FindEpisodeForMap(&ef1, "voy16");
+	CHECK(e && e->code == "S01E07");
+	e = DF3_FindEpisodeForMap(&ef1, "forgeboss");
+	CHECK(e && e->code == "S01E08");
+	e = DF3_FindEpisodeForMap(&ef1, "m1l1a-borg_sphere$start");
+	CHECK(e && e->code == "S01E09");
+	e = DF3_FindEpisodeForMap(&ef1, "s01e09_borg_sphere");
+	CHECK(e && e->code == "S01E09" && !e->isHub);
+	e = DF3_FindEpisodeForMap(&ef1, "maps/s01e09_borg_sphere.bsp$start");
+	CHECK(e && e->code == "S01E09" && !e->isHub);
+	e = DF3_FindEpisodeForMap(&ef1, "tour/deck04");
+	CHECK(e && e->code == "HUB" && e->isHub);
+	e = DF3_FindEpisodeForMap(&ef1, "_holodeck_proton");
+	CHECK(e && e->code == "HUB" && e->isHub);
+	e = DF3_FindEpisodeForMap(&ef1, "uss_voyager");
+	CHECK(e && e->code == "HUB" && e->isHub);
 
 	// Season 2 map classification (USS Enterprise-E, 9 episodes + hub).
-	e = DF3_FindEpisodeForMap("ef2", "m2l1-sfa");
-	CHECK(e && std::strcmp(e->code, "S02E01") == 0);
-	e = DF3_FindEpisodeForMap("ef2", "s02e01_sfa");
-	CHECK(e && std::strcmp(e->code, "S02E01") == 0);
-	e = DF3_FindEpisodeForMap("ef2", "m3l1a-forever");
-	CHECK(e && std::strcmp(e->code, "S02E02") == 0);
-	e = DF3_FindEpisodeForMap("ef2", "m6-exterior");
-	CHECK(e && std::strcmp(e->code, "S02E05") == 0);
-	e = DF3_FindEpisodeForMap("ef2", "m9l1a-klingon_base");
-	CHECK(e && std::strcmp(e->code, "S02E08") == 0);
-	e = DF3_FindEpisodeForMap("ef2", "level/m11l3b-drull_ruins3_boss.dfw");
-	CHECK(e && std::strcmp(e->code, "S02E09") == 0);
-	e = DF3_FindEpisodeForMap("ef2", "uss_enterprise_e$s4_spawn");
-	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
-	e = DF3_FindEpisodeForMap("ef2", "ent-deck1_bridge");
-	CHECK(e && std::strcmp(e->code, "HUB") == 0 && e->isHub);
+	e = DF3_FindEpisodeForMap(&ef2, "m2l1-sfa");
+	CHECK(e && e->code == "S02E01");
+	e = DF3_FindEpisodeForMap(&ef2, "s02e01_sfa");
+	CHECK(e && e->code == "S02E01");
+	e = DF3_FindEpisodeForMap(&ef2, "m3l1a-forever");
+	CHECK(e && e->code == "S02E02");
+	e = DF3_FindEpisodeForMap(&ef2, "m6-exterior");
+	CHECK(e && e->code == "S02E05");
+	e = DF3_FindEpisodeForMap(&ef2, "m9l1a-klingon_base");
+	CHECK(e && e->code == "S02E08");
+	e = DF3_FindEpisodeForMap(&ef2, "level/m11l3b-drull_ruins3_boss.dfw");
+	CHECK(e && e->code == "S02E09");
+	e = DF3_FindEpisodeForMap(&ef2, "uss_enterprise_e$s4_spawn");
+	CHECK(e && e->code == "HUB" && e->isHub);
+	e = DF3_FindEpisodeForMap(&ef2, "ent-deck1_bridge");
+	CHECK(e && e->code == "HUB" && e->isHub);
+
+	CHECK(DF3_FindEpisodeForMap(nullptr, "s01e01_borg_prologue") == nullptr);
 
 	if (gFailures)
 	{

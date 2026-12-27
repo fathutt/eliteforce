@@ -33,6 +33,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "tools/migrate/migrate.h"
 #include "tools/migrate/model.h"
 #include "tools/migrate/text_def.h"
+#include "tools/migrate/tiki_fx_convert.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -1847,6 +1848,44 @@ int EfxCmd(int argc, char** argv)
     return failed ? 1 : 0;
 }
 
+int TikiFxCmd(int argc, char** argv)
+{
+    std::string inDir, outDir;
+    bool dryRun = false;
+    for (int i = 2; i < argc; ++i)
+    {
+        if (!strcmp(argv[i], "--in") && i + 1 < argc)
+            inDir = argv[++i];
+        else if (!strcmp(argv[i], "--out") && i + 1 < argc)
+            outDir = argv[++i];
+        else if (!strcmp(argv[i], "--dry-run"))
+            dryRun = true;
+        else
+        {
+            fprintf(stderr, "df3migrate tiki-fx: unknown argument '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if (inDir.empty())
+    {
+        fprintf(stderr, "usage: df3migrate tiki-fx --in <data_game_dir> [--out <effect_dir>] [--dry-run]\n");
+        return 2;
+    }
+
+    TikiFxConvertStats stats;
+    std::string err;
+    const bool ok = ConvertDataDirectoryToDffx(inDir, outDir, dryRun, stats, err);
+    printf("df3migrate tiki-fx done: models=%u(fx=%u) dfm=%u dffx=%u(aliases=%u) prims=%u fail=%u\n",
+           stats.modelFilesScanned, stats.modelFilesWithFx, stats.dfmFilesScanned,
+           stats.dffxWritten, stats.dffxAliasesWritten, stats.primitivesEmitted, stats.validateFailed);
+    if (!ok)
+    {
+        fprintf(stderr, "df3migrate tiki-fx: %s\n", err.c_str());
+        return 1;
+    }
+    return 0;
+}
+
 int Ef2MapCmd(int argc, char** argv)
 {
     std::string retailDir, mapName, outData, outSrcDir, demoModel;
@@ -2979,6 +3018,7 @@ int Usage()
                     "       df3migrate ef2-lipsync --retail EF2_BASE_DIR --out-data DATA_EF2_DIR [--max N]\n"
                     "       df3migrate ef2-runtime --retail EF2_BASE_DIR --out-data DATA_EF2_DIR\n"
                     "       df3migrate efx       --in <file_or_dir> --out <file_or_dir>\n"
+                    "       df3migrate tiki-fx   --in <data_game_dir> [--out <effect_dir>] [--dry-run]\n"
                     "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
     return 2;
@@ -3043,6 +3083,25 @@ int EfStitchCmd(int argc, char** argv)
         return 1;
     }
 
+    std::string retailShaderCorpus;
+    for (const auto& kv : g.entries)
+    {
+        const bool inShaderDir =
+            (kv.first.rfind("shaders/", 0) == 0 || kv.first.rfind("scripts/", 0) == 0);
+        if (inShaderDir && kv.first.size() > 7 &&
+            kv.first.compare(kv.first.size() - 7, 7, ".shader") == 0)
+        {
+            std::vector<uint8_t> sbytes;
+            std::string serr;
+            if (ReadEntry(g, kv.second, sbytes, serr) && !sbytes.empty())
+            {
+                retailShaderCorpus.append(reinterpret_cast<const char*>(sbytes.data()), sbytes.size());
+                retailShaderCorpus.push_back('\n');
+            }
+        }
+    }
+
+    std::string startTarget;
     std::vector<StitchPart> parts;
     parts.reserve(mapNames.size());
     for (const auto& m : mapNames)
@@ -3066,10 +3125,21 @@ int EfStitchCmd(int argc, char** argv)
             fprintf(stderr, "df3migrate stitch: extract %s failed: %s\n", m.c_str(), err.c_str());
             return 1;
         }
+        // Extract Q3/EF1 lights & q3map_sun before MapEf1EntitiesToEf2 strips compile-time light entities.
+        std::vector<dfw::Light> sunLights;
+        const bool noShaderSun = (part.src.entities.find("\"_noshadersun\"") != std::string::npos &&
+                                  part.src.entities.find("\"_noshadersun\" \"0\"") == std::string::npos);
+        if (part.src.hasSky && !retailShaderCorpus.empty())
+            PopulateSkyFromShaderText(retailShaderCorpus, part.src.sky, &sunLights, noShaderSun);
+        for (auto& sl : sunLights)
+            part.src.lights.push_back(std::move(sl));
+        ExtractQ3LightsToLits(part.src.entities, part.src.hasSky, part.src.lights);
         if (isEf1)
         {
             const Ef1EntityMapResult mapped = MapEf1EntitiesToEf2(part.src.entities, m);
             part.src.entities = mapped.mappedEntities;
+            if (parts.empty() && !mapped.ef1StartTarget.empty())
+                startTarget = mapped.ef1StartTarget;
         }
         parts.push_back(std::move(part));
     }
@@ -3099,8 +3169,8 @@ int EfStitchCmd(int argc, char** argv)
         const fs::path manPath = fs::path(outSrcDir) / "stitch_manifest.json";
         if (FILE* mf = fopen(manPath.string().c_str(), "wb"))
         {
-            fprintf(mf, "{\n  \"world\": \"%s\",\n  \"game\": \"%s\",\n  \"hub\": %s,\n  \"parts\": [\n",
-                    outName.c_str(), isEf1 ? "ef1" : "ef2", isHub ? "true" : "false");
+            fprintf(mf, "{\n  \"world\": \"%s\",\n  \"game\": \"%s\",\n  \"hub\": %s,\n  \"startTarget\": \"%s\",\n  \"parts\": [\n",
+                    outName.c_str(), isEf1 ? "ef1" : "ef2", isHub ? "true" : "false", startTarget.c_str());
             for (size_t i = 0; i < sstats.placements.size(); ++i)
             {
                 const auto& pl = sstats.placements[i];
@@ -3192,6 +3262,8 @@ int main(int argc, char** argv)
         return Ef2RuntimeCmd(argc, argv);
     if (!strcmp(argv[1], "efx"))
         return EfxCmd(argc, argv);
+    if (!strcmp(argv[1], "tiki-fx"))
+        return TikiFxCmd(argc, argv);
     Args a;
     if (!ParseArgs(argc, argv, a))
         return Usage();

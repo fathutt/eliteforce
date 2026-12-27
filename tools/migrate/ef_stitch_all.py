@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GEO-02: End-to-end Blender 5.2 seamless location stitcher for all 19 EF1+EF2 worlds.
+"""GEO-02: End-to-end Blender 5.2 seamless location stitcher for all 20 EF1+EF2 worlds.
 
 For each world in tools/migrate/ef_stitch_groups.json:
   1. df3migrate stitch --skip-compile -> data/<game>/level/src/<world>/
@@ -67,6 +67,16 @@ def merge_world_scripts(game: str, src_game: str, world_id: str, manifest: dict)
         base_body = strip_dfscript_header(p0_scr.read_text(encoding="utf-8", errors="replace"))
     else:
         base_body = "void main()\n{\n    waitforplayer();\n}\n"
+
+    # Trigger EF1 info_player_start target offline so ef2_server needs zero EF1 special-casing.
+    start_target = manifest.get("startTarget", "").strip()
+    if src_game == "ef1" and start_target and f'trigger( "${start_target}" )' not in base_body:
+        base_body = re.sub(
+            r'(wait[Ff]or[Pp]layer\s*\(\s*\)\s*;)',
+            rf'\1\n\ttrigger( "${start_target}" );',
+            base_body,
+            count=1,
+        )
 
     # Build Morpheus warp + section-entry helpers for every stitched part.
     helper_lines = [
@@ -182,25 +192,30 @@ def process_world(game: str, group: dict, args) -> dict:
     map_path = groot / "level" / f"{wid}.dfmap"
 
     t0 = time.time()
-    # 1. Export stitched level/src/<world>/ + stitch_manifest.json
-    stitch_cmd = [
-        str(BUILD_DIR / "df3migrate"), "stitch",
-        "--retail", str(retail),
-        "--maps", ",".join(maps),
-        "--out-name", wid,
-        "--out-src", str(src_dir),
-        "--skip-compile",
-    ]
-    if src_game == "ef1":
-        stitch_cmd.append("--ef1")
-    if is_hub:
-        stitch_cmd.append("--hub")
-        if hub_decks > 0:
-            stitch_cmd.extend(["--hub-decks", str(hub_decks)])
-    out_stitch = run_cmd(stitch_cmd, f"stitch {game}/{wid}")
+    scene_glb = src_dir / "scene.glb"
+    out_stitch = "skipped (--from-src)"
+    if args.from_src:
+        if not scene_glb.is_file() or not (src_dir / "stitch_manifest.json").is_file():
+            raise RuntimeError(f"--from-src requires existing {src_dir}/scene.glb and stitch_manifest.json")
+    else:
+        # 1. Export stitched level/src/<world>/ + stitch_manifest.json
+        stitch_cmd = [
+            str(BUILD_DIR / "df3migrate"), "stitch",
+            "--retail", str(retail),
+            "--maps", ",".join(maps),
+            "--out-name", wid,
+            "--out-src", str(src_dir),
+            "--skip-compile",
+        ]
+        if src_game == "ef1":
+            stitch_cmd.append("--ef1")
+        if is_hub:
+            stitch_cmd.append("--hub")
+            if hub_decks > 0:
+                stitch_cmd.extend(["--hub-decks", str(hub_decks)])
+        out_stitch = run_cmd(stitch_cmd, f"stitch {game}/{wid}")
 
     # 2. Blender 5.2 headless pass (mesh cleanup, seam weld, UV1 lightmap unwrap)
-    scene_glb = src_dir / "scene.glb"
     if not args.skip_blender:
         blender_cmd = [
             sys.executable, str(BRIDGE_PY), "clean-uv",
@@ -239,9 +254,10 @@ def process_world(game: str, group: dict, args) -> dict:
             run_cmd([str(BUILD_DIR / "df3convert"), "floorplan",
                      "--in", str(dfw_path), "--out", str(map_path)], f"floorplan-col {game}/{wid}")
 
-    # 5. Merge runtime scripts, dialogs, music, precache
-    manifest = json.loads((src_dir / "stitch_manifest.json").read_text(encoding="utf-8"))
-    merge_world_scripts(game, src_game, wid, manifest)
+    # 5. Merge runtime scripts, dialogs, music, precache (guarded by --skip-scripts to preserve M8 edits)
+    if not args.skip_scripts:
+        manifest = json.loads((src_dir / "stitch_manifest.json").read_text(encoding="utf-8"))
+        merge_world_scripts(game, src_game, wid, manifest)
 
     # 6. Optional HDR lightmap + directional deluxe + lightgrid + SKY-12 IBL bake
     bake_info = "skipped"
@@ -275,12 +291,16 @@ def process_world(game: str, group: dict, args) -> dict:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="GEO-02 Blender 5.2 seamless stitch pipeline for all 19 EF1+EF2 worlds.")
+    ap = argparse.ArgumentParser(description="GEO-02 Blender 5.2 seamless stitch pipeline for all 20 EF1+EF2 worlds.")
     ap.add_argument("--game", choices=["ef1", "ef2", "all"], default="all")
     ap.add_argument("--worlds", default="", help="Optional comma-separated subset of world IDs")
     ap.add_argument("--preset", choices=["draft", "final"], default="draft")
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--jobs", type=int, default=1, help="Parallel worlds to stitch/Blender simultaneously")
+    ap.add_argument("--from-src", "--skip-stitch", dest="from_src", action="store_true",
+                    help="Compile/bake directly from existing level/src/<world>/ without running df3migrate stitch")
+    ap.add_argument("--skip-scripts", action="store_true",
+                    help="Preserve existing maps/*.dfscript, dialog, music, and precache files")
     ap.add_argument("--skip-blender", action="store_true")
     ap.add_argument("--skip-bake", action="store_true")
     ap.add_argument("--no-uv1", action="store_true")

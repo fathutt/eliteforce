@@ -60,7 +60,7 @@
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
+		<div id="frame" class="padd-chassis">
 			<div id="title" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
 
 			<div id="groups"></div>

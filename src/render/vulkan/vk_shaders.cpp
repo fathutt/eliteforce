@@ -154,8 +154,6 @@ static void vk_visit_shader_slots( VisitFn &&visit )
 
 	LOAD_NAMED( vk.shaders.flare_vs, flare_vert_spv, "flare vertex module" );
 	LOAD_NAMED( vk.shaders.flare_fs, flare_frag_spv, "flare fragment module" );
-	LOAD_NAMED( vk.shaders.saber_vs, saber_vert_spv, "saber vertex module" );
-	LOAD_NAMED( vk.shaders.saber_fs, saber_frag_spv, "saber fragment module" );
 	LOAD_NAMED( vk.shaders.fx_particle_vs, fx_particle_vert_spv, "instanced FX particle vertex module" );
 	LOAD_NAMED( vk.shaders.fx_particle_fs, fx_particle_frag_spv, "instanced FX particle fragment module" );
 
@@ -307,8 +305,6 @@ static void vk_destroy_shader_module_set( VkShaderSet &set )
 	destroy_if_valid( set.liquid_fs );
 	destroy_if_valid( set.flare_vs );
 	destroy_if_valid( set.flare_fs );
-	destroy_if_valid( set.saber_vs );
-	destroy_if_valid( set.saber_fs );
 	destroy_if_valid( set.fx_particle_vs );
 	destroy_if_valid( set.fx_particle_fs );
 	destroy_if_valid( set.bloom_fs );

@@ -14,17 +14,10 @@ Foundation.
 
 #pragma once
 
-// Which games offer a binding. Most are in both; the Force powers Academy added
-// are not in Outcast, and Outcast's two quick-save spellings are not in Academy.
-#define UI_BIND_ACADEMY		1
-#define UI_BIND_OUTCAST		2
-#define UI_BIND_BOTH		( UI_BIND_ACADEMY | UI_BIND_OUTCAST )
-
 typedef struct {
 	const char	*command;	// exactly what goes in the config file
 	const char	*label;		// what a person reads instead; the English fallback
 	const char	*group;		// the heading it sits under
-	int			games;		// UI_BIND_*
 
 	// The keys this command starts with on a profile that has none. Two of
 	// them, because two is what the screen shows and what a person uses - a

@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "q_shared.h"
 #include "qcommon.h"
 #include "df_paths.h"
+#include "ef_campaign_config.h"
 #include "fs_atomic_rename.h"
 #include "fs_loose_path.h"
 #include "jobs.h"
@@ -4130,13 +4131,36 @@ void FS_Startup( const char *gameId ) {
 			FS_AddGameDirectory( dataRoot, "shared" );
 		}
 		if ( gameId && gameId[0] ) {
-			// EF1 runs on EF2 rails: mount data/ef2 beneath data/ef1 so EF1 inherits
-			// shared Starfleet/Borg/Klingon models, weapons, and AI without duplication.
-			if ( !Q_stricmp( gameId, "ef1" ) ) {
-				char ef2Dir[MAX_OSPATH];
-				Com_sprintf( ef2Dir, sizeof( ef2Dir ), "%s%cef2", dataRoot, PATH_SEP );
-				if ( DF3_DirExists( ef2Dir ) ) {
-					FS_AddGameDirectory( dataRoot, "ef2" );
+			// Mount optional base_game layers declared in <data>/<id>/campaign.dfscript
+			// so child games inherit shared models, weapons, and AI without duplication.
+			std::vector<std::string> baseChain;
+			std::string curId = gameId;
+			for ( int depth = 0; depth < 4; ++depth ) {
+				char curDir[MAX_OSPATH];
+				Com_sprintf( curDir, sizeof( curDir ), "%s%c%s", dataRoot, PATH_SEP, curId.c_str() );
+				df3::CampaignConfig cfg;
+				std::string cfgErr;
+				if ( !df3::LoadCampaignConfigFromDir( curDir, cfg, cfgErr ) || cfg.baseGame.empty() ) {
+					break;
+				}
+				bool seen = !Q_stricmp( cfg.baseGame.c_str(), gameId );
+				for ( const auto &b : baseChain ) {
+					if ( !Q_stricmp( b.c_str(), cfg.baseGame.c_str() ) ) {
+						seen = true;
+						break;
+					}
+				}
+				if ( seen ) {
+					break;
+				}
+				baseChain.push_back( cfg.baseGame );
+				curId = cfg.baseGame;
+			}
+			for ( auto it = baseChain.rbegin(); it != baseChain.rend(); ++it ) {
+				char baseDir[MAX_OSPATH];
+				Com_sprintf( baseDir, sizeof( baseDir ), "%s%c%s", dataRoot, PATH_SEP, it->c_str() );
+				if ( DF3_DirExists( baseDir ) ) {
+					FS_AddGameDirectory( dataRoot, it->c_str() );
 				}
 			}
 			Com_sprintf( gameDataDir, sizeof( gameDataDir ), "%s%c%s", dataRoot, PATH_SEP, gameId );

@@ -178,7 +178,7 @@ bool BuildTopoOrder(const std::vector<Df2DfoNode>& nodes, std::vector<int>& outO
 	return true;
 }
 
-bool EventInWindow(float evTime, float prevT, float curT, bool wrapped)
+bool EventInWindow(float evTime, float prevT, float curT, bool wrapped, float loopStart = 0.0f)
 {
 	if (!wrapped)
 	{
@@ -186,8 +186,9 @@ bool EventInWindow(float evTime, float prevT, float curT, bool wrapped)
 			return evTime >= 0.0f && evTime <= curT + 1e-6f;
 		return evTime > prevT + 1e-6f && evTime <= curT + 1e-6f;
 	}
-	// Wrapped across loop boundary: (prevT, +inf) U [0, curT].
-	return (evTime > prevT + 1e-6f) || (evTime >= 0.0f && evTime <= curT + 1e-6f);
+	// Wrapped across loop boundary: (prevT, +inf) U [loopStart, curT].
+	const float minLoopT = (loopStart > 0.0f) ? (loopStart - 1e-6f) : 0.0f;
+	return (evTime > prevT + 1e-6f) || (evTime >= minLoopT && evTime <= curT + 1e-6f);
 }
 
 } // namespace
@@ -507,14 +508,15 @@ void CollectEvents(const Clip& clip,
 {
 	outMarkers.clear();
 	outNotes.clear();
+	const float loopStart = clip.LoopStartTime();
 	for (const Df2DfoMarker& m : clip.markers)
 	{
-		if (EventInWindow(m.time, prevTimeSec, curTimeSec, wrapped))
+		if (EventInWindow(m.time, prevTimeSec, curTimeSec, wrapped, loopStart))
 			outMarkers.push_back(&m);
 	}
 	for (const dfo_df3::ClipNote& n : clip.notes)
 	{
-		if (EventInWindow(n.time, prevTimeSec, curTimeSec, wrapped))
+		if (EventInWindow(n.time, prevTimeSec, curTimeSec, wrapped, loopStart))
 			outNotes.push_back(&n);
 	}
 }
@@ -555,13 +557,15 @@ void BlendPoses(const std::vector<BonePose>& from,
 				const std::vector<uint8_t>* boneMask)
 {
 	const size_t n = std::min(from.size(), to.size());
-	if (out.size() != n)
+	const bool preSized = (out.size() == n);
+	if (!preSized)
 		out.resize(n);
 	for (size_t i = 0; i < n; ++i)
 	{
 		if (boneMask && i < boneMask->size() && (*boneMask)[i] == 0)
 		{
-			out[i] = from[i];
+			if (!preSized)
+				out[i] = from[i];
 			continue;
 		}
 		BlendBonePose(from[i], to[i], alpha, out[i]);

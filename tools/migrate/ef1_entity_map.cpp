@@ -316,6 +316,7 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 		const std::string rawSpawnScript = e.Get("spawnscript");
 		const std::string rawUseScript = e.Get("usescript");
 		const std::string rawDeathScript = e.Get("deathscript");
+		const bool isActor = (cn.rfind("monster_", 0) == 0 || cn.rfind("actor_", 0) == 0 || cn.rfind("npc_", 0) == 0);
 		e.Erase("script_targetname");
 		e.Erase("npc_targetname");
 		e.Erase("npc_target");
@@ -341,6 +342,9 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 		e.Erase("playerteam");
 		e.Erase("attackscript");
 		e.Erase("model2");
+		e.Erase("noted");
+		e.Erase("splashdamage");
+		e.Erase("splashradius");
 		e.Erase("spawnscript");
 		e.Erase("usescript");
 		e.Erase("deathscript");
@@ -349,8 +353,15 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 		e.Erase("angscript");
 		e.Erase("fleescript");
 		e.Erase("team");
-		for (int pi = 1; pi <= 16; ++pi)
-			e.Erase("parm" + std::to_string(pi));
+		if (!isActor)
+			e.Erase("statefile");
+		e.pairs.erase(std::remove_if(e.pairs.begin(), e.pairs.end(),
+									 [&](const auto& kv) {
+										 const std::string kl = Lower(kv.first);
+										 return kl.rfind("parm", 0) == 0 && kl.size() > 4 &&
+												std::isdigit((unsigned char)kl[4]);
+									 }),
+					  e.pairs.end());
 
 		if (cn == "worldspawn")
 		{
@@ -368,6 +379,8 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 
 		if (cn == "info_player_start" || cn == "info_player_deathmatch")
 		{
+			if (cn == "info_player_start" && !e.Has("targetname") && e.Has("target") && res.ef1StartTarget.empty())
+				res.ef1StartTarget = CleanTargetName(e.Get("target"));
 			e.Set("classname", "info_player_start");
 			// Q3/EF1 player origin is +24 above floor (mins.z=-24); EF2 starts at floor (mins.z=0).
 			if (e.Has("origin"))
@@ -416,11 +429,15 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 				// into EF2 Door spawnflags (1=START_OPEN, 32=TOGGLE, 64=DOOR_AUTO_OPEN).
 				const int rawSf = std::atoi(e.Get("spawnflags").c_str());
 				const bool hasTargetname = !e.Get("targetname").empty();
-				int ef2Sf = 0;
-				if (rawSf & 1) ef2Sf |= 1;
-				if ((rawSf & 8) && hasTargetname) ef2Sf |= 32;
-				if (!hasTargetname && !(ef2Sf & 32))
-					ef2Sf |= 64;
+				int ef2Sf = rawSf;
+				if ((rawSf & (64 | 128)) == 0)
+				{
+					ef2Sf = 0;
+					if (rawSf & 1) ef2Sf |= 1;
+					if ((rawSf & 8) && hasTargetname) ef2Sf |= 32;
+					if (!hasTargetname && !(ef2Sf & 32))
+						ef2Sf |= 64;
+				}
 				if (std::atoi(e.Get("dmg").c_str()) < 0)
 					e.Set("dmg", "0");
 				if (ef2Sf != 0)
@@ -433,12 +450,13 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			continue;
 		}
 
-		if (cn == "func_usable" || cn == "func_static" || cn == "func_breakable")
+		if (cn == "func_usable" || cn == "func_static" || cn == "func_breakable" || cn == "func_explodable")
 		{
 			const std::string model = e.Get("model");
 			if (!model.empty() && model[0] == '*')
 			{
-				e.Set("classname", cn == "func_breakable" ? "func_explodingwall" : "script_object");
+				const bool isExpl = (cn == "func_breakable" || cn == "func_explodable");
+				e.Set("classname", isExpl ? "func_explodingwall" : "script_object");
 				EmitEntity(os, e);
 			}
 			continue;

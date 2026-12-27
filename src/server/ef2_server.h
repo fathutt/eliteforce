@@ -130,6 +130,38 @@ struct PlayerSnapshot
 	bool farplaneFog = false;
 	float farplaneDist = 0.0f;
 	float farplaneColor[3] = { 0.0f, 0.0f, 0.0f };
+	float windDirection[3] = { 0.0f, 0.0f, 0.0f };
+	float windIntensity = 0.0f;
+	int weatherType = 0;
+	int weatherIntensity = 0;
+	int reverbType = 0;
+	float reverbLevel = 0.0f;
+	std::string reverbZone;
+	std::array<float, 32> dynamicLights{};
+};
+
+struct VfsOps
+{
+	std::function<bool(const char* relPath, std::vector<uint8_t>& out)> readFile;
+	std::function<bool(const char* relPath)> exists;
+	std::function<std::vector<std::string>(const char* dir, const char* ext)> listFiles;
+};
+
+struct CvarOps
+{
+	std::function<bool(const char* name, std::string& outVal)> get;
+	std::function<void(const char* name, const char* val, int flags)> ensure;
+	std::function<void(const char* name, const char* val)> set;
+};
+
+struct HostEnv
+{
+	VfsOps vfs;
+	CvarOps cvar;
+	float defaultViewheight = 0.0f;
+	bool cinematicSkipFallback = false;
+	std::string defaultPlayerName;
+	std::string defaultPlayerModel;
 };
 
 struct ObjectiveSnapshot
@@ -162,7 +194,10 @@ public:
 	Ef2Server(const Ef2Server&) = delete;
 	Ef2Server& operator=(const Ef2Server&) = delete;
 
-	// Initialize fgame and VFS rooted at `dataDir` (e.g. /home/ivan/eliteforce/data/ef2).
+	// Bind engine/test VFS, Cvar, and campaign defaults before Init().
+	void SetHostEnv(HostEnv env);
+
+	// Initialize fgame and VFS rooted at `dataDir`.
 	bool Init(const std::string& dataDir, const std::string& saveDir, std::string& err);
 
 	// Load level/<mapName>.dfw (+ optional .dfnav), spawn entities, connect & begin SP client.
@@ -206,6 +241,7 @@ public:
 	void DrainConsoleCommands(std::vector<std::string>& out);
 	const std::vector<std::string>& LogLines() const;
 	const WorldCollision& World() const;
+	int PointContents(const float p[3]) const;
 	const dfo_model::ModelRegistry& Models() const;
 	dfo_model::ModelRegistry& ModelsMutable();
 	bool EnsureModelAnimLoaded(int modelIndex, int animNum);

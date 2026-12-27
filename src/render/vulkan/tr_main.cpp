@@ -1507,7 +1507,6 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 	case RT_ELECTRICITY:
 	case RT_LINE:
 	case RT_CYLINDER:
-	case RT_SABER:
 	// The two that used to reach the default below and END THE LEVEL.
 	case RT_CLOUDS:
 	case RT_LATHE:
@@ -1517,9 +1516,7 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 		if ((ent->e.renderfx & RF_THIRD_PERSON) && (tr.viewParms.portalView == PV_NONE)) {
 			return;
 		}
-		shader = ( ent->e.reType == RT_SABER && ent->e.customShader == 0 )
-			? tr.whiteShader
-			: R_GetShaderByHandle(ent->e.customShader);
+		shader = R_GetShaderByHandle(ent->e.customShader);
 		R_AddDrawSurf(&entitySurface, entityNum, shader, R_SpriteFogNum(ent), 0);
 		break;
 

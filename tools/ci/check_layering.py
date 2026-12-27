@@ -56,10 +56,11 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "core": ("src/core",),
     # REPO-01: code/client split into src/client, src/audio (snd_*) and
     # src/ui (cl_rml*). All three remain "engine" so cross-layer edges stay visible.
+    "game_host": ("src/server/ef2_",),
     "engine": ("src/server", "src/client", "src/audio", "src/ui"),
     "api": ("src/engine/api",),
     "render": ("src/render/vulkan", "src/render/common"),
-    "game": ("src/game/common",),
+    "game": ("src/game/ef2_cgame", "src/game/ef2"),
 }
 
 # What each layer is allowed to include from (itself always allowed).
@@ -69,10 +70,11 @@ ALLOWED: dict[str, set[str]] = {
     "dffx": {"asset"},
     "physics": {"asset"},
     "core": {"platform", "asset"},
-    "engine": {"core", "platform", "api", "asset", "physics"},
+    "game_host": {"asset", "physics", "dffx", "api", "game"},
+    "engine": {"core", "platform", "api", "asset", "physics", "game_host"},
     "api": {"core", "engine", "platform", "asset"},
     "render": {"core", "engine", "platform", "api", "asset", "dffx"},
-    "game": {"render", "core", "engine", "platform", "api", "asset", "dffx", "physics"},
+    "game": {"render", "core", "engine", "platform", "api", "asset", "dffx", "physics", "game_host"},
 }
 
 # Known violations we inherit and are paying down. Every entry must name the
@@ -117,7 +119,7 @@ def resolve(include: str, source: Path, root: Path) -> Path | None:
     # silently when the gamecode moved out of code/ would have been exactly the
     # sort of quiet gate this check exists to prevent.
     # REPO-01: code/ and shared/ were two include roots and are one now, src/.
-    for base in (root, root / "src", root / "src/game/common"):
+    for base in (root, root / "src", root / "src/game/ef2", root / "src/game/ef2/game", root / "src/game/ef2/shared"):
         candidate = (base / include).resolve()
         if candidate.is_file():
             return candidate

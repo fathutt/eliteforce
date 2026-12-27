@@ -24,17 +24,19 @@ class Watched:
         self.skip = set(skip)
 
     def listed(self, text: str) -> set[str]:
-        # The directory as the CMakeLists spells it: relative to the variable's
-        # own directory, not just the last component. The last component was
-        # enough while every watched directory sat exactly one level below its
-        # variable (${CodeDir}/rd-vulkan); REPO-01 put the renderer two levels
-        # below one (${SrcDir}/render/vulkan) and the old pattern matched nothing.
-        var = self.prefix[2:-1]
-        base = DIR_VARS.get(var)
-        rel = (self.root.relative_to(base).as_posix()
-               if base not in (None, ".") else self.root.as_posix())
-        pattern = r'\$\{%s\}/%s/([^"]+)"' % (re.escape(var), re.escape(rel))
-        return set(re.findall(pattern, text))
+        found = set()
+        root_posix = self.root.as_posix()
+        for quoted in QUOTED.findall(text):
+            path = quoted
+            for var, value in DIR_VARS.items():
+                path = path.replace("${%s}" % var, value)
+            if path.startswith("./"):
+                path = path[2:]
+            if path.startswith(root_posix + "/"):
+                rel = path[len(root_posix) + 1:]
+                if any(rel.endswith(ext) for ext in SOURCE_SUFFIXES):
+                    found.add(rel)
+        return found
 
     def on_disk(self) -> set[str]:
         found = set()
@@ -63,9 +65,11 @@ WATCHED = [
     Watched("CMakeLists.txt", "src/game/common/sim", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/cgame", "${GameCommonDir}"),
     Watched("CMakeLists.txt", "src/game/common/script", "${GameCommonDir}"),
+    # tri_coll_test.cpp is an unused JA gamecode leftover pending src/ cleanup.
     Watched(["src/CMakeLists.txt", "src/render/vulkan/CMakeLists.txt",
-             "src/game/CMakeLists.txt", "CMakeLists.txt"],
-            "src/core", "${SrcDir}"),
+             "src/game/CMakeLists.txt", "CMakeLists.txt",
+             "tools/migrate/CMakeLists.txt", "tests/CMakeLists.txt"],
+            "src/core", "${SrcDir}", skip={"tri_coll_test.cpp"}),
     Watched("src/CMakeLists.txt", "src/asset", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/dffx", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/physics", "${SrcDir}"),
@@ -100,17 +104,23 @@ def cmake_named_dirs(root: Path) -> set[str]:
         here = cmake.parent.relative_to(root).as_posix()
         text = cmake.read_text(encoding="utf-8", errors="replace")
         for quoted in QUOTED.findall(text):
-            path = quoted
+            is_abs_var = (quoted.startswith("${CMAKE_CURRENT_SOURCE_DIR}")
+                          or any(quoted.startswith(f"${{{v}}}") for v in DIR_VARS))
+            path = quoted.replace("${CMAKE_CURRENT_SOURCE_DIR}", here)
             for var, value in DIR_VARS.items():
                 path = path.replace("${%s}" % var, value)
             if "${" in path:
                 continue
-            if not path.startswith(tuple(DIR_VARS.values())):
+            if path.startswith("./"):
+                path = path[2:]
+            if not is_abs_var:
                 # relative to the CMakeLists that names it
                 path = f"{here}/{path}" if here != "." else path
             parts = PurePosixPath(path).parts
             for i in range(1, len(parts)):
                 named.add("/".join(parts[:i]))
+            if (root / path).is_dir():
+                named.add(path)
     return named
 
 

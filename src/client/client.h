@@ -465,3 +465,5 @@ void CL_GenericMenu_f(void);
 
 void CL_DataPad_f(void);
 void CL_EndScreenDissolve_f(void);
+void CL_LevelLoadBegin( const char *mapName );
+void CL_SVModelInit( void );

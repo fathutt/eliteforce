@@ -174,7 +174,7 @@ inline void RecordPlayerZ(float z)
 		if (z < s.playerMinZ) s.playerMinZ = z;
 		if (z > s.playerMaxZ) s.playerMaxZ = z;
 	}
-	if (z < -4096.0f)
+	if (z < -24576.0f)
 		s.playerFellOut = true;
 }
 

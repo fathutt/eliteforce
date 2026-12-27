@@ -1865,7 +1865,9 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	vk_debug("RE_Shutdown( %i, %i )\n", destroyWindow, restarting);
 	if ( tr.world ) {
 		R_FreeDfwWorldData( *tr.world );
+		tr.world = nullptr;
 	}
+	vk_set_pipeline_defer( qfalse );
 	RE_ClearDecals();
 	RE_ClearWaterRipples();
 
@@ -2130,7 +2132,6 @@ void C_LevelLoadEnd( void )
 extern bool		R_GetWindGusting( vec3_t atPoint );
 extern bool		R_IsOutside( vec3_t pos );
 extern float	R_IsOutsideCausingPain( vec3_t pos );
-extern float	R_GetChanceOfSaberFizz( void );
 extern bool		R_IsShaking( vec3_t pos );
 
 #include "tr_exports.h"
@@ -2313,7 +2314,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.GetWindGusting                         = RE_GetWindGusting;
 	re.IsOutside                              = R_IsOutside;
 	re.IsOutsideCausingPain                   = R_IsOutsideCausingPain;
-	re.GetChanceOfSaberFizz                   = R_GetChanceOfSaberFizz;
 	re.IsShaking                              = RE_IsShaking;
 	re.AddWeatherZone                         = RE_AddWeatherZone;
 	re.SetTempGlobalFogColor                  = R_SetTempGlobalFogColor;

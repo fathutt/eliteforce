@@ -108,19 +108,17 @@ void CL_RmlConnectDone( void );
 qboolean CL_RmlLoading( void );
 void CL_RmlLoadingDone( void );
 
-// Opening title/crawl screen (UI-84, replaces legacy tc_* shaders in cl_cin.cpp).
+// Opening title/crawl screen (UI-84) & CIN-02 vector credits overlay (credits.rml).
 void CL_RmlCrawlStart( const char *introKey, const char *logoSprite,
 	const char *titleKey, const char *bodyKey );
 void CL_RmlCrawlStop( void );
 qboolean CL_RmlCrawlActive( void );
+void CL_RmlSetCreditsCard( const char *role, const char *title,
+	const char *subtitle, const char *style, const char *align, float opacity );
 
 // Subtitle overlay (UI-08): sets or clears the RmlUi subtitle document.
 // Returns qtrue when RmlUi handled the subtitle; qfalse falls back to legacy captions.
 qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCamera );
-
-// Shared .dfscript saber catalog lifecycle for UI screens & `sabers` cmd (FMT-18).
-void CL_RmlInitSabers( void );
-void CL_RmlSabersForget( void );
 
 // Automap fog-of-war savegame bridge (SAV-22 / MAP-04).
 // Export returns byte count written (0 if no active fog for mapName);

@@ -766,8 +766,8 @@ stage_package() {
         echo "assemble: no engine in $out" >&2; return 1; }
     ls "$out"/*game*.so >/dev/null 2>&1 || {
         echo "assemble: no game module in $out" >&2; return 1; }
-    [ -f "$out/data/ja/game.dfscript" ] && [ -f "$out/data/jo/game.dfscript" ] || {
-        echo "assemble: missing data/{ja,jo}/game.dfscript in $out" >&2; return 1; }
+    [ -f "$out/data/ef1/game.dfscript" ] && [ -f "$out/data/ef2/game.dfscript" ] || {
+        echo "assemble: missing data/{ef1,ef2}/game.dfscript in $out" >&2; return 1; }
 
     # AND A BUILD WITH NO SHADERS IS REFUSED.
     local bare="$BUILD_ROOT/dist-noshaders"

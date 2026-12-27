@@ -621,13 +621,15 @@ void ModelDef::RebuildIndices()
 		}
 	}
 
-	// Build upper-body torso mask for layered Tag_OrientationEx (Bip01 Spine subtree).
+	// Build upper-body torso mask for layered Tag_OrientationEx (Bip01 Spine / Mixamo / Raven).
 	torsoMask.assign(skeleton.nodes.size(), 0u);
 	std::set<int> torsoRoots;
 	for (size_t i = 0; i < skeleton.nodes.size(); ++i)
 	{
 		const std::string low = ToLower(skeleton.nodes[i].name);
-		if (low == "bip01 spine" || low == "bip01 spine1" || low == "bip01 spine2" || low == "torso")
+		if (low == "bip01 spine" || low == "bip01 spine1" || low == "bip01 spine2" ||
+			low == "spine" || low == "spine1" || low == "spine2" ||
+			low == "mixamorig:spine" || low == "upper_lumbar" || low == "thoracic" || low == "torso")
 			torsoRoots.insert((int)i);
 	}
 	if (!torsoRoots.empty())
@@ -970,6 +972,92 @@ int ModelDef::BoneGetParentNum(int boneNum) const
 	return -1;
 }
 
+bool ModelDef::HasTorsoMask() const
+{
+	return !torsoMask.empty() &&
+		   std::any_of(torsoMask.begin(), torsoMask.end(), [](uint8_t v) { return v != 0; });
+}
+
+bool ModelDef::EvaluateLocalPoseFractional(int animNum,
+										   float timeSec,
+										   std::vector<dfo_anim::BonePose>& outLocal,
+										   bool loop,
+										   bool useLegs,
+										   bool useTorso,
+										   int torsoAnim,
+										   float torsoTimeSec,
+										   bool torsoLoop,
+										   const BoneOverride* overrides,
+										   int numOverrides) const
+{
+	if (skeleton.nodes.empty())
+		return false;
+
+	dfo_anim::FillRestPose(skeleton, outLocal);
+
+	if (useLegs && animNum >= 0 && animNum < (int)anims.size())
+	{
+		const AnimDef& a = anims[(size_t)animNum];
+		if (a.clip)
+			dfo_anim::SampleClip(*a.clip, a.binding, skeleton, timeSec, outLocal, loop, nullptr);
+	}
+
+	if (useTorso && torsoAnim >= 0 && torsoAnim < (int)anims.size())
+	{
+		const AnimDef& ta = anims[(size_t)torsoAnim];
+		if (ta.clip)
+		{
+			const std::vector<uint8_t>* mask = (useLegs && HasTorsoMask()) ? &torsoMask : nullptr;
+			dfo_anim::SampleClip(*ta.clip, ta.binding, skeleton, torsoTimeSec, outLocal, torsoLoop, mask);
+		}
+	}
+
+	if (overrides && numOverrides > 0)
+	{
+		for (int i = 0; i < numOverrides; ++i)
+		{
+			const int bi = overrides[i].boneIndex;
+			if (bi < 0 || bi >= (int)outLocal.size())
+				continue;
+			float qOver[4] = { overrides[i].quat[0], overrides[i].quat[1], overrides[i].quat[2],
+							   overrides[i].quat[3] };
+			NormQuat(qOver);
+			float combined[4];
+			MulQuat(outLocal[(size_t)bi].q, qOver, combined);
+			std::memcpy(outLocal[(size_t)bi].q, combined, sizeof(combined));
+		}
+	}
+	return true;
+}
+
+bool ModelDef::EvaluatePoseAndSkinFractional(int animNum,
+											 float timeSec,
+											 std::vector<dfo_anim::Mat3x4>* outWorld,
+											 std::vector<dfo_anim::Mat3x4>* outSkin,
+											 const BoneOverride* overrides,
+											 int numOverrides,
+											 bool useLegs,
+											 bool useTorso,
+											 int torsoAnim,
+											 float torsoTimeSec,
+											 bool loop,
+											 bool torsoLoop) const
+{
+	std::vector<dfo_anim::BonePose> local;
+	if (!EvaluateLocalPoseFractional(animNum, timeSec, local, loop, useLegs, useTorso, torsoAnim, torsoTimeSec,
+									 torsoLoop, overrides, numOverrides))
+	{
+		return false;
+	}
+
+	std::vector<dfo_anim::Mat3x4> worldTmp;
+	std::vector<dfo_anim::Mat3x4>& world = outWorld ? *outWorld : worldTmp;
+	dfo_anim::ComputeWorldMatrices(skeleton, local, world);
+	if (outSkin)
+		dfo_anim::ComputeSkinMatrices(skeleton, world, *outSkin);
+	return true;
+}
+
 bool ModelDef::EvaluatePoseAndSkin(int animNum,
 								   int frameNum,
 								   std::vector<dfo_anim::Mat3x4>* outWorld,
@@ -981,60 +1069,58 @@ bool ModelDef::EvaluatePoseAndSkin(int animNum,
 								   int torsoAnim,
 								   int torsoFrame) const
 {
-	if (skeleton.nodes.empty())
-		return false;
-
-	auto sampleInto = [&](int aIdx, int fIdx, std::vector<dfo_anim::BonePose>& dst,
-						  const std::vector<uint8_t>* mask) {
+	auto frameToSec = [&](int aIdx, int fIdx) -> float {
 		if (aIdx < 0 || aIdx >= (int)anims.size())
-			return;
+			return 0.0f;
 		const AnimDef& a = anims[(size_t)aIdx];
 		if (!a.clip)
-			return;
+			return 0.0f;
 		const float ft = (a.clip->fps > 0.0f) ? (1.0f / a.clip->fps) : 0.05f;
 		const int maxF = (a.clip->frames > 0) ? (int)a.clip->frames - 1 : 0;
-		const float tSec = (float)std::clamp(fIdx, 0, maxF) * ft;
-		dfo_anim::SampleClip(*a.clip, a.binding, skeleton, tSec, dst, false, mask);
+		return (float)std::clamp(fIdx, 0, maxF) * ft;
 	};
+	return EvaluatePoseAndSkinFractional(animNum, frameToSec(animNum, frameNum), outWorld, outSkin, overrides,
+										 numOverrides, useLegs, useTorso, torsoAnim,
+										 frameToSec(torsoAnim, torsoFrame), false, false);
+}
 
-	std::vector<dfo_anim::BonePose> local;
-	dfo_anim::FillRestPose(skeleton, local);
+TagOrientation ModelDef::EvaluateTagFromWorld(int tagNum,
+												float entScale,
+												const std::vector<dfo_anim::Mat3x4>& worldBones) const
+{
+	TagOrientation out;
+	if (tagNum < 0 || tagNum >= NumTags() || worldBones.empty())
+		return out;
 
-	if (useLegs && animNum >= 0 && animNum < (int)anims.size() && anims[(size_t)animNum].clip)
-		sampleInto(animNum, frameNum, local, nullptr);
-
-	if (useTorso && torsoAnim >= 0 && torsoAnim < (int)anims.size() && anims[(size_t)torsoAnim].clip)
+	const int numNodes = (int)skeleton.nodes.size();
+	dfo_anim::Mat3x4 m;
+	if (tagNum < numNodes)
 	{
-		const std::vector<uint8_t>* mask =
-			(useLegs && !torsoMask.empty() &&
-			 std::any_of(torsoMask.begin(), torsoMask.end(), [](uint8_t v) { return v != 0; }))
-				? &torsoMask
-				: nullptr;
-		sampleInto(torsoAnim, torsoFrame, local, mask);
+		if (tagNum < (int)worldBones.size())
+			m = worldBones[(size_t)tagNum];
+	}
+	else
+	{
+		const int extra = tagNum - numNodes;
+		if (extra >= 0 && extra < (int)extraPoints_.size())
+			dfo_anim::EvaluatePoint(points[(size_t)extraPoints_[(size_t)extra]], worldBones, m);
 	}
 
-	if (overrides && numOverrides > 0)
-	{
-		for (int i = 0; i < numOverrides; ++i)
-		{
-			const int bi = overrides[i].boneIndex;
-			if (bi < 0 || bi >= (int)local.size())
-				continue;
-			float qOver[4] = { overrides[i].quat[0], overrides[i].quat[1], overrides[i].quat[2],
-							   overrides[i].quat[3] };
-			NormQuat(qOver);
-			float combined[4];
-			MulQuat(local[(size_t)bi].q, qOver, combined);
-			std::memcpy(local[(size_t)bi].q, combined, sizeof(combined));
-		}
-	}
+	const float s = ((entScale > 0.0f) ? entScale : 1.0f) * ((scale > 0.0f) ? scale : 1.0f);
+	out.origin[0] = m.m[3] * s;
+	out.origin[1] = m.m[7] * s;
+	out.origin[2] = m.m[11] * s;
 
-	std::vector<dfo_anim::Mat3x4> worldTmp;
-	std::vector<dfo_anim::Mat3x4>& world = outWorld ? *outWorld : worldTmp;
-	dfo_anim::ComputeWorldMatrices(skeleton, local, world);
-	if (outSkin)
-		dfo_anim::ComputeSkinMatrices(skeleton, world, *outSkin);
-	return true;
+	out.axis[0][0] = m.m[0];
+	out.axis[0][1] = m.m[4];
+	out.axis[0][2] = m.m[8];
+	out.axis[1][0] = m.m[1];
+	out.axis[1][1] = m.m[5];
+	out.axis[1][2] = m.m[9];
+	out.axis[2][0] = m.m[2];
+	out.axis[2][1] = m.m[6];
+	out.axis[2][2] = m.m[10];
+	return out;
 }
 
 TagOrientation ModelDef::EvaluateTagOrientation(int animNum,
@@ -1103,7 +1189,7 @@ TagOrientation ModelDef::EvaluateTagOrientation(int animNum,
 		{
 			std::vector<dfo_anim::BonePose> torsoCb = local;
 			sampleInto(torsoCbAnim, torsoCbFrame, torsoCb, mask);
-			std::vector<dfo_anim::BonePose> blended;
+			std::vector<dfo_anim::BonePose> blended = torsoLocal;
 			dfo_anim::BlendPoses(torsoLocal, torsoCb, std::clamp(torsoCbLerp, 0.0f, 1.0f), blended, mask);
 			torsoLocal = std::move(blended);
 		}

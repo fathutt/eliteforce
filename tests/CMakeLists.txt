@@ -518,11 +518,18 @@ df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}"
+		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 	LIBS ef2_server_host
 )
 if(NOT MSVC)
 	target_compile_options(ef2_server_test PRIVATE -Wno-error)
+endif()
+if(WIN32)
+	add_custom_command(TARGET ef2_server_test POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+			"$<TARGET_FILE:ef2_fgame>" "$<TARGET_FILE_DIR:ef2_server_test>"
+		COMMENT "ef2_fgame.dll -> $<TARGET_FILE_DIR:ef2_server_test>")
 endif()
 df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
 	SOURCES
@@ -532,17 +539,25 @@ df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
 df3_add_cxx_test(episodes_test         ASAN CXX_STD 20
-	SOURCES episodes_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}"
+	SOURCES
+		episodes_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_SOURCE_DIR}/games"
 )
 df3_add_cxx_test(turbolift_test        ASAN CXX_STD 20
-	SOURCES turbolift_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}"
-)
-df3_add_cxx_test(ef1_space_cin_test    ASAN CXX_STD 20
 	SOURCES
-		ef1_space_cin_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/asset/ef1_space_cin.cpp"
+		turbolift_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_SOURCE_DIR}/games"
+)
+df3_add_cxx_test(space_cin_test        ASAN CXX_STD 20
+	SOURCES
+		space_cin_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/space_cin.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
@@ -739,13 +754,6 @@ df3_add_cxx_test(dissolve_test         ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
-
-df3_add_cxx_test(saber_render_test     ASAN CXX_STD 20
-	SOURCES
-		saber_render_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-)
-
 df3_add_cxx_test(underwater_test       ASAN CXX_STD 20
 	SOURCES
 		underwater_test.cpp
@@ -799,6 +807,15 @@ df3_add_cxx_test(dffx_pool_test        ASAN CXX_STD 20
 	LIBS dffx
 )
 
+df3_add_cxx_test(dffx_tiki_migrate_test ASAN CXX_STD 20
+	SOURCES
+		dffx_tiki_migrate_test.cpp
+		"${CMAKE_SOURCE_DIR}/tools/migrate/tiki_fx_convert.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/efx_convert.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	LIBS dffx
+)
+
 df3_add_cxx_test(fx_batch_test         ASAN CXX_STD 20
 	SOURCES
 		fx_batch_test.cpp
@@ -810,17 +827,6 @@ df3_add_cxx_test(weather_roof_test     ASAN CXX_STD 20
 	SOURCES
 		weather_roof_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-)
-
-
-
-df3_add_cxx_test(saber_load_test       ASAN CXX_STD 20
-	SOURCES
-		saber_load_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/saber_catalog.cpp"
-		"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
@@ -950,6 +956,26 @@ df3_add_cxx_test(dfo_facial_test       ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(dfo_anim_blend_test   ASAN CXX_STD 20
+	SOURCES
+		dfo_anim_blend_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_model_def.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cg_anim.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
+df3_add_cxx_test(cg_camera_test        ASAN CXX_STD 20
+	SOURCES
+		cg_camera_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cg_camera.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
+	DEFINES ${_df3_test_arch_def}
+)
+
 df3_add_cxx_test(utf8_encode_test      ASAN CXX_STD 20
 	SOURCES
 		utf8_encode_test.cpp
@@ -968,11 +994,6 @@ df3_add_cxx_test(cl_binds_test         ASAN_NOWERROR CXX_STD 20
 
 df3_add_cxx_test(backdrop_blur_test    ASAN CXX_STD 20
 	SOURCES backdrop_blur_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-)
-
-df3_add_cxx_test(crawl_state_test      ASAN CXX_STD 20
-	SOURCES crawl_state_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
@@ -1098,11 +1119,6 @@ df3_add_cxx_test(zero_g_test           ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
-df3_add_cxx_test(saber_water_test      ASAN CXX_STD 20
-	SOURCES
-		saber_water_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-)
 df3_add_cxx_test(quicksave_rotation_test ASAN CXX_STD 20
 	SOURCES
 		quicksave_rotation_test.cpp
@@ -1125,6 +1141,11 @@ df3_add_cxx_test(dffx_profile_test     ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_parser.cpp"
 		"${CMAKE_SOURCE_DIR}/src/dffx/dffx_registry.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(cg_diegetic_test      ASAN CXX_STD 20
+	SOURCES
+		cg_diegetic_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

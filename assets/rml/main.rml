@@ -1,17 +1,61 @@
-<!-- Retail EF2 Sovereign-class LCARS main menu (1-to-1 vector replica of menu_main.urc). -->
+<!-- Holographic LCARS main menu floating over a live 3D orbiting starship backdrop (UI-03).
+     USS Voyager (ef1) / USS Enterprise-E (ef2) renders behind a transparent RmlUi stage. -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>Star Trek: Elite Force</title>
 	<style>
-		/* Top horizontal LCARS command bar matching menu_main.urc (y=55, 4..6 buttons across). */
+		body
+		{
+			background-color: transparent;
+		}
+
+		/* Full-viewport live 3D orbiting starship + stardome backdrop. */
+		model#ship-backdrop
+		{
+			position: absolute;
+			left: 0dp;
+			top: 0dp;
+			width: 100%;
+			height: 100%;
+			drag: drag;
+		}
+
+		div#holo-shell
+		{
+			position: absolute;
+			left: 16dp;
+			top: 14dp;
+			width: 608dp;
+			height: 452dp;
+		}
+
+		/* Holographic top LCARS header and navigation console. */
+		div#holo-header
+		{
+			box-sizing: border-box;
+			width: 100%;
+			padding: 8dp 12dp;
+			background-color: rgba(6, 14, 28, 178);
+			border-left: 12dp #6386bc;
+			border-right: 12dp #e09830;
+			border-top: 3dp #6f92c8;
+			border-bottom: 2dp rgba(111, 146, 200, 160);
+			border-radius: 12dp;
+		}
+
+		div#title
+		{
+			margin-bottom: 8dp;
+			background-color: rgba(124, 154, 198, 225);
+		}
+
 		div#top-nav
 		{
 			display: flex;
 			flex-direction: row;
 			justify-content: space-between;
 			width: 100%;
-			margin-bottom: 16dp;
 		}
 
 		div#top-nav div.opt
@@ -19,17 +63,17 @@
 			flex: 1 1 auto;
 			margin-bottom: 0dp;
 			margin-right: 4dp;
-			padding: 7dp 6dp;
+			padding: 6dp 5dp;
 			text-align: center;
 			font-size: 11dp;
 			letter-spacing: 1dp;
-			background-color: #7c9ac6;
+			background-color: rgba(24, 44, 78, 210);
 			border-left: 0dp;
 			border-right: 0dp;
-			border-top: 2dp #a8c4ec;
+			border-top: 2dp #7fa4da;
 			border-bottom: 2dp #486898;
 			border-radius: 6dp;
-			color: #101828;
+			color: #eef4ff;
 		}
 
 		div#top-nav div.opt:last-child
@@ -39,8 +83,9 @@
 
 		div#top-nav div.opt:hover
 		{
-			background-color: #9ec0f2;
-			color: #08101c;
+			background-color: rgba(90, 132, 196, 235);
+			border-top-color: #ffd078;
+			color: #ffffff;
 		}
 
 		div#top-nav div.opt:focus
@@ -51,42 +96,73 @@
 			color: #0b1220;
 		}
 
-		/* Center Starfleet LCARS emblem & tactical readout deck (pure vector). */
-		div#center-deck
+		/* Corner tactical brackets framing the open 3D ship viewport. */
+		div.holo-bracket-l
 		{
-			box-sizing: border-box;
-			width: 100%;
-			height: 266dp;
-			padding: 20dp 24dp;
-			background-color: rgba(8, 16, 30, 215);
-			border: 1dp rgba(99, 134, 188, 140);
-			border-radius: 10dp;
+			position: absolute;
+			left: 8dp;
+			top: 120dp;
+			width: 14dp;
+			height: 224dp;
+			border-left: 3dp rgba(99, 134, 188, 175);
+			border-top: 3dp rgba(99, 134, 188, 175);
+			border-bottom: 3dp rgba(224, 152, 48, 175);
+			border-top-left-radius: 10dp;
+			border-bottom-left-radius: 10dp;
 		}
 
-		div#emblem-tag
+		div.holo-bracket-r
 		{
-			font-size: 10dp;
-			letter-spacing: 3dp;
-			color: #e09830;
-			margin-bottom: 8dp;
+			position: absolute;
+			right: 8dp;
+			top: 120dp;
+			width: 14dp;
+			height: 224dp;
+			border-right: 3dp rgba(224, 152, 48, 175);
+			border-top: 3dp rgba(99, 134, 188, 175);
+			border-bottom: 3dp rgba(224, 152, 48, 175);
+			border-top-right-radius: 10dp;
+			border-bottom-right-radius: 10dp;
+		}
+
+		/* Compact floating lower holographic telemetry dock (leaves ship center clear). */
+		div#holo-bottom-dock
+		{
+			position: absolute;
+			left: 0dp;
+			right: 0dp;
+			bottom: 0dp;
+			box-sizing: border-box;
+			padding: 8dp 14dp;
+			background-color: rgba(6, 14, 28, 168);
+			border-left: 12dp #e09830;
+			border-right: 12dp #6386bc;
+			border-top: 2dp rgba(99, 134, 188, 150);
+			border-bottom: 3dp #5274ab;
+			border-radius: 12dp;
+		}
+
+		div#emblem-row
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 6dp;
 		}
 
 		div#emblem-title
 		{
-			font-size: 30dp;
-			letter-spacing: 3dp;
+			font-size: 16dp;
+			letter-spacing: 2dp;
 			color: #f4f8ff;
-			margin-bottom: 4dp;
 		}
 
-		div#emblem-sub
+		div#emblem-tag
 		{
-			font-size: 12dp;
+			font-size: 9dp;
 			letter-spacing: 2dp;
-			color: #8eb6ec;
-			padding-bottom: 14dp;
-			margin-bottom: 16dp;
-			border-bottom: 2dp #5a84c4;
+			color: #f2b450;
 		}
 
 		div.lcars-readout-row
@@ -94,17 +170,16 @@
 			display: flex;
 			flex-direction: row;
 			justify-content: space-between;
-			margin-bottom: 8dp;
 		}
 
 		div.lcars-pill
 		{
 			box-sizing: border-box;
-			width: 152dp;
-			padding: 6dp 10dp;
-			background-color: rgba(20, 34, 58, 210);
-			border-left: 8dp #6386bc;
-			border-radius: 6dp;
+			width: 184dp;
+			padding: 4dp 9dp;
+			background-color: rgba(16, 28, 50, 195);
+			border-left: 6dp #6386bc;
+			border-radius: 5dp;
 		}
 
 		div.lcars-pill.amber
@@ -119,39 +194,45 @@
 
 		div.pill-k
 		{
-			font-size: 9dp;
+			font-size: 8dp;
 			letter-spacing: 1dp;
 			color: #8eb0dc;
-			margin-bottom: 2dp;
 		}
 
 		div.pill-v
 		{
-			font-size: 12dp;
+			font-size: 11dp;
 			color: #f4e8d0;
 		}
 	</style>
 </head>
-<body fullscreen="1">
+<body fullscreen="0">
+<model id="ship-backdrop" game_ship="1" orbit="1" orbit_speed="5.5" yaw="138"></model>
 <div id="stage">
 <div id="page">
-	<div id="frame">
-		<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
-		<div id="error"></div>
+	<div id="holo-shell">
+		<div id="holo-header">
+			<div id="title" data-l10n="ENGINE_UI_TITLE_DF3">ENGINE_UI_TITLE_DF3</div>
+			<div id="error"></div>
 
-		<div id="top-nav">
-			<div class="opt" id="new_game" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
-			<div class="opt" id="goto_episodes" data-l10n="ENGINE_UI_EPISODES">ENGINE_UI_EPISODES</div>
-			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
-			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
-			<div class="opt" id="goto_games" data-l10n="ENGINE_UI_SWITCH_GAME">ENGINE_UI_SWITCH_GAME</div>
-			<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
+			<div id="top-nav">
+				<div class="opt" id="new_game" data-l10n="ENGINE_UI_NEW_GAME">ENGINE_UI_NEW_GAME</div>
+				<div class="opt" id="goto_episodes" data-l10n="ENGINE_UI_EPISODES">ENGINE_UI_EPISODES</div>
+				<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
+				<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
+				<div class="opt" id="goto_games" data-l10n="ENGINE_UI_SWITCH_GAME">ENGINE_UI_SWITCH_GAME</div>
+				<div class="opt" id="quit" data-l10n="ENGINE_UI_QUIT">ENGINE_UI_QUIT</div>
+			</div>
 		</div>
 
-		<div id="center-deck">
-			<div id="emblem-tag">STARFLEET HAZARD TEAM // LCARS 47634.44</div>
-			<div id="emblem-title">STAR TREK: ELITE FORCE</div>
-			<div id="emblem-sub">SEASON I: USS VOYAGER  &amp;  SEASON II: USS ENTERPRISE-E</div>
+		<div class="holo-bracket-l"></div>
+		<div class="holo-bracket-r"></div>
+
+		<div id="holo-bottom-dock">
+			<div id="emblem-row">
+				<div id="emblem-title">STAR TREK: ELITE FORCE</div>
+				<div id="emblem-tag">LCARS 47634.44 // LIVE TACTICAL TELEMETRY</div>
+			</div>
 
 			<div class="lcars-readout-row">
 				<div class="lcars-pill amber">
@@ -163,14 +244,10 @@
 					<div class="pill-v">SP CAMPAIGN</div>
 				</div>
 				<div class="lcars-pill lavender">
-					<div class="pill-k">INTERFACE</div>
-					<div class="pill-v">LCARS VECTOR 6.3</div>
+					<div class="pill-k">STARFLEET TRIAD</div>
+					<div class="pill-v">PHASER / TRICORDER / PADD</div>
 				</div>
 			</div>
-		</div>
-
-		<div class="lcars-footer">
-			<div class="lcars-footer-bar">LCARS INTERFACE READY // SELECT COMMAND FROM TOP CONSOLE</div>
 		</div>
 	</div>
 </div>

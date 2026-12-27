@@ -1,33 +1,43 @@
-<!-- Retail EF2 LCARS single-player in-game pause menu (menu_ingame_singleplayer.urc). -->
+<!-- Starfleet PADD In-Game Tactical Pause & Operations Console (UI-03). -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>Elite Force Pause Menu</title>
+	<title>Starfleet PADD</title>
 	<style>
+		div#padd-header-meta
+		{
+			font-size: 10dp;
+			letter-spacing: 2dp;
+			color: #f2b450;
+			margin-bottom: 8dp;
+			text-align: center;
+		}
+
 		div#ingame-col
 		{
-			width: 300dp;
-			margin: 10dp auto 0dp auto;
+			width: 316dp;
+			margin: 4dp auto 0dp auto;
 		}
 
 		div#ingame-col div.opt
 		{
 			text-align: center;
-			padding: 7dp 14dp;
-			margin-bottom: 6dp;
+			padding: 6dp 14dp;
+			margin-bottom: 5dp;
 		}
 	</style>
 </head>
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-	<div id="frame">
+	<div id="frame" class="padd-chassis">
 		<div id="title" data-l10n="ENGINE_UI_PAUSED">ENGINE_UI_PAUSED</div>
+		<div id="padd-header-meta">STARFLEET PADD // TACTICAL OPERATIONS INTERFACE</div>
 
 		<div id="ingame-col">
 			<div class="opt" id="back" data-l10n="ENGINE_UI_RESUME">ENGINE_UI_RESUME</div>
+			<div class="opt" id="goto_datapad" data-l10n="ENGINE_UI_DATAPAD">ENGINE_UI_DATAPAD</div>
 			<div class="opt" id="goto_turbolift" data-l10n="ENGINE_UI_TURBOLIFT">ENGINE_UI_TURBOLIFT</div>
-			<div class="opt" id="goto_datapad" data-l10n="ENGINE_UI_MISSION_OBJECTIVES">ENGINE_UI_MISSION_OBJECTIVES</div>
 			<div class="opt" id="goto_save" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
 			<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
 			<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
@@ -36,7 +46,7 @@
 		</div>
 
 		<div class="lcars-footer">
-			<div class="lcars-footer-bar">SIMULATION PAUSED // PRESS ESC TO RESUME</div>
+			<div class="lcars-footer-bar">PADD LINK ACTIVE // PRESS ESC TO LOWER PADD &amp; RESUME</div>
 		</div>
 	</div>
 </div>

@@ -22,8 +22,8 @@ BUILD="${1:?usage: smoke_retailfree.sh <build dir> [--ef <basepath>] [--ef2-map 
 shift
 
 BASEPATH="/home/ivan/eliteforce"
-EF2_MAP="m1l1a-borg_sphere"
-EF1_MAP="borg1"
+EF2_MAP="s02e07_drull_ruins2"
+EF1_MAP="s01e01_borg_prologue"
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --ef) BASEPATH="${2:?missing basepath}"; shift 2 ;;
@@ -134,7 +134,7 @@ run_game() {
     local shot_cmd=""
     if [ "$USE_NULL_GPU" = "0" ]; then
         if [ "$game" = "ef2" ]; then
-            shot_cmd=$'wait 10\nscript thread cinematic_intro_skipthread\nskipcinematic\nwait 20\nscreenshot_tga rf_ef2'
+            shot_cmd=$'wait 20\nskipcinematic\nwait 20\nscreenshot_tga rf_ef2'
         else
             shot_cmd=$'wait 10\nskipcinematic\nwait 15\nscreenshot_tga rf_ef1'
         fi

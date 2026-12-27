@@ -29,8 +29,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #include "cl_ragdoll.h"
 extern void DF3_Physics_Shutdown();
-#include "cl_players.h"
-#include "cl_loadout.h"
 #include "cl_options.h"
 #include "client_ui.h"
 #include "ui/rml/cl_rml.h"
@@ -168,6 +166,11 @@ void CL_FlushMemory( void ) {
 	CM_ClearMap();
 	*/
 
+	// ERR_DROP / ERR_DISCONNECT: clear stale hunk allocations once the server is down.
+	if ( !com_sv_running || !com_sv_running->integer ) {
+		Hunk_Clear();
+	}
+
 	cls.soundRegistered = qfalse;
 	cls.rendererStarted = qfalse;
 }
@@ -193,8 +196,6 @@ void CL_PrepareGameSwitch( qboolean hadGame ) {
 		re.PurgeGameAssets();
 	}
 	S_ResetCache();
-	UI_SpeciesForget();
-	CL_RmlSabersForget();
 	UI_OptionsResetDynamic();
 }
 
@@ -276,6 +277,18 @@ void CL_MapLoading( void ) {
 	CL_FlushMemory();
 }
 
+void CL_LevelLoadBegin( const char *mapName ) {
+	if ( re.RegisterMedia_LevelLoadBegin ) {
+		re.RegisterMedia_LevelLoadBegin( mapName, eForceReload_NOTHING, qtrue );
+	}
+}
+
+void CL_SVModelInit( void ) {
+	if ( re.SVModelInit ) {
+		re.SVModelInit();
+	}
+}
+
 /*
 =====================
 CL_ClearState
@@ -335,6 +348,11 @@ void CL_Disconnect( void ) {
 	}
 
 	SCR_StopCinematic ();
+	SCR_ResetBackdropFreeze();
+	CL_RmlLoadingDone();
+	CL_RmlConnectDone();
+	CL_RmlCrawlStop();
+	CL_RmlSetSubtitle( "", "", qfalse );
 	S_ClearSoundBuffer();
 
 	// send a disconnect message to the server
@@ -1161,17 +1179,6 @@ void CL_Init( void ) {
 
 	// Who the pointer belongs to, on demand. See CL_MouseOwner_f.
 	CL_InitMouseOwner();
-
-	// And who the player may look like, on demand. The walk itself happens the
-	// first time something asks, not here: this is before the file system has
-	// finished being told about every pk3 it will end up with.
-	CL_InitPlayers();
-	CL_RmlInitSabers();
-
-	// And what they know and carry, which is a question for the game module -
-	// so the command is registered here and answers "no game is running" until
-	// there is one.
-	CL_InitLoadout();
 
 	CL_InitRef();
 

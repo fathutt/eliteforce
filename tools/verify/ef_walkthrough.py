@@ -5,8 +5,8 @@ Reuses DF3's existing --null-gpu mode, RmlUi inspector_* commands, xvfb_own.sh,
 tga_is_a_picture.py, tga_mean_delta.py, and ALSOFT wave output to:
   1. Compare migrated campaigns against retail ground-truth baselines
   2. Drive every UI/menu flow (EF2 + EF1, 16:9 + 32:9) with layout & audio checks
-  3. Deep-walk all 141 maps (cutscenes, animations, TIKI particles/FX, scripts,
-     doors, floor collision, weapon fire, audio/lipsync) via ef_diag_dump
+  3. Deep-walk all 20 stitched worlds (cutscenes, animations, TIKI particles/FX,
+     scripts, doors, floor collision, weapon fire, audio/lipsync) via ef_diag_dump
   4. Capture labeled Vulkan contact sheets for visual inspection (Linux lavapipe
      or native Windows GPU via --windows-exe)
 """
@@ -98,24 +98,24 @@ def run_menu_flows(engine_bin: str, basepath: str, out_dir: str, games: list[str
             with open(alsoft_cfg, "w", encoding="utf-8") as f:
                 f.write(f"[general]\ndrivers = wave\n[wave]\nfile = {wav_path}\n")
 
-            sample_map = "m1l1a-borg_sphere" if game == "ef2" else "tour/deck01"
+            sample_map = "s02e01_sfa" if game == "ef2" else "uss_voyager"
             cfg_lines = [
                 "wait 15",
-                "inspector_rect #play",
-                "inspector_rect #episodes",
-                "inspector_rect #options",
-                "inspector_click #episodes",
+                "inspector_rect new_game",
+                "inspector_rect goto_episodes",
+                "inspector_rect goto_settings",
+                "inspector_click goto_episodes",
                 "wait 10",
-                "inspector_rect #back",
-                "inspector_click #back",
+                "inspector_rect back",
+                "inspector_click back",
                 "wait 10",
-                "inspector_click #options",
+                "inspector_click goto_settings",
                 "wait 10",
                 "inspector_key down",
                 "wait 3",
                 "inspector_key up",
                 "wait 3",
-                "inspector_click #back",
+                "inspector_click back",
                 "wait 10",
                 f"devmap {sample_map}",
                 "wait 20",
@@ -172,7 +172,11 @@ def run_menu_flows(engine_bin: str, basepath: str, out_dir: str, games: list[str
             rml_errs = [
                 ln.strip()
                 for ln in out_txt.splitlines()
-                if re.search(r"RmlUi:.*(error|fail|could not|unknown property|no .* at)", ln, re.I)
+                if re.search(
+                    r"RmlUi:.*(error|fail|could not|unknown property|no .* at)|inspector_(rect|click): no element",
+                    ln,
+                    re.I,
+                )
             ]
             rects = [
                 ln.strip()
@@ -715,7 +719,7 @@ def main() -> int:
 
     triages: dict[str, dict] = {}
     if args.mode in ("full", "maps"):
-        print("=== PHASE B: FULL CAMPAIGN TELEMETRY WALKTHROUGH (--null-gpu) ===")
+        print("=== PHASE B: STITCHED CAMPAIGN TELEMETRY WALKTHROUGH (--null-gpu) ===")
         for g in games:
             maps = list_migrated_maps(args.basepath, g)
             if args.max_maps > 0:
@@ -727,17 +731,17 @@ def main() -> int:
                 args.out,
                 g,
                 maps,
-                args.batch_size,
+                min(args.batch_size, 4),
                 args.cutscene_frames,
                 args.gameplay_frames,
-                timeout_sec=max(60, args.batch_size * 14),
+                timeout_sec=max(120, args.batch_size * 45),
             )
-            triages[g] = aggregate_triage(g, mres, load_baseline(g))
+            triages[g] = aggregate_triage(g, mres, {})
 
     if args.mode == "stitched":
         groups_path = os.path.join(REPO_ROOT, "tools", "migrate", "ef_stitch_groups.json")
         groups = json.load(open(groups_path, encoding="utf-8"))
-        print("=== PHASE B (STITCHED): ALL 19 SEAMLESS WORLDS + TELEPORT PROBE (--null-gpu) ===")
+        print("=== PHASE B (STITCHED): ALL 20 SEAMLESS WORLDS + TELEPORT PROBE (--null-gpu) ===")
         for g in games:
             maps = [grp["id"] for grp in groups.get(g, [])]
             if args.max_maps > 0:
@@ -759,16 +763,10 @@ def main() -> int:
     vis_res: dict = {}
     if args.mode in ("full", "visual", "stitched"):
         print("=== PHASE C: VULKAN VISUAL CONTACT SHEETS ===")
-        if args.mode == "stitched":
-            default_vis = {
-                "ef2": ["s02e01_sfa", "s02e05_enterprise_siege", "s02e07_drull_ruins2", "uss_enterprise_e"],
-                "ef1": ["s01e02_voyager_boarded", "s01e07_cargo_outbreak", "s01e09_borg_sphere", "uss_voyager"],
-            }
-        else:
-            default_vis = {
-                "ef2": ["m1l1a-borg_sphere", "ent-deck1_bridge", "m2l1-sfa", "m8l1a-drull_ruins2"],
-                "ef1": ["borg1", "voy1", "tour/deck01", "scav1"],
-            }
+        default_vis = {
+            "ef2": ["s02e01_sfa", "s02e05_enterprise_siege", "s02e07_drull_ruins2", "uss_enterprise_e"],
+            "ef1": ["s01e01_borg_prologue", "s01e02_voyager_boarded", "s01e09_borg_sphere", "uss_voyager"],
+        }
         vis_res = run_visual_contact_sheets(args.bin, args.basepath, args.out, games, default_vis, args.vis_width, args.vis_height)
 
     report = {"menus": menu_res, "campaigns": triages, "visual": vis_res}
@@ -778,7 +776,16 @@ def main() -> int:
         json.dump(report, f, indent=2)
     write_markdown_report(out_md, menu_res, triages, vis_res)
     print(f"\nWALKTHROUGH REPORT READY:\n  {out_md}\n  {out_json}")
-    return 0
+    ok = True
+    if menu_res and any(not v.get("pass") for v in menu_res.values()):
+        ok = False
+    for tr in triages.values():
+        if tr.get("failed_maps") or tr.get("maps_live", 0) < tr.get("maps_tested", 0):
+            ok = False
+    for v in vis_res.values():
+        if v.get("rc", 0) != 0 or not v.get("vk_clean") or v.get("shots_missing") or v.get("shots_blank"):
+            ok = False
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

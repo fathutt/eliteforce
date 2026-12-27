@@ -14,7 +14,7 @@ ENGINE="$BUILD/df3.x86_64"
 [ -x "$ENGINE" ] || { echo "FAIL: engine binary missing: $ENGINE" >&2; exit 2; }
 
 rm -rf "$OUT_DIR"
-mkdir -p "$OUT_DIR/ef2_16x9" "$OUT_DIR/ef2_32x9" "$OUT_DIR/ef1_16x9"
+mkdir -p "$OUT_DIR/ef2_16x9/ef2" "$OUT_DIR/ef2_32x9/ef2" "$OUT_DIR/ef1_16x9/ef1"
 
 FAIL=0
 note_fail() {
@@ -95,14 +95,13 @@ check_log_clean() {
 df3_xvfb_own "${DF3_EF_SMOKE_DISPLAY:-:95}" "2560x720" || exit 2
 trap 'kill "$XVFB_PID" 2>/dev/null || true' EXIT
 
-# 1. EF2 16:9 gameplay + mouse-look delta + OpenAL wave audio
+# 1a. EF2 16:9 gameplay + mouse-look delta + save/load + OpenAL wave audio
 printf '[general]\ndrivers = wave\n[wave]\nfile = %s\n' "$OUT_DIR/ef2.wav" > "$OUT_DIR/alsoft_ef2.conf"
-mkdir -p "$OUT_DIR/ef2_16x9/ef2"
 cat > "$OUT_DIR/ef2_16x9/ef2/smoke.cfg" <<'CFG'
-devmap m1l1a-borg_sphere
-wait 35
-script thread cinematic_intro_skipthread
-wait 20
+devmap s02e07_drull_ruins2
+wait 30
+skipcinematic
+wait 30
 screenshot_tga ef2_before_mouse
 in_pushmouse 260 0
 wait 10
@@ -113,28 +112,16 @@ save smoke_test
 wait 5
 load smoke_test
 wait 10
-devmap ent-deck1_bridge
+devmap uss_enterprise_e
 wait 30
 screenshot_tga ef2_bridge
-wait 5
-devmap m2l1-sfa
-wait 80
-skipcinematic
-wait 80
-screenshot_tga ef2_sfa
-wait 5
-devmap m8l1a-drull_ruins2
-wait 30
-skipcinematic
-wait 30
-screenshot_tga ef2_drull
 wait 5
 quit
 CFG
 DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$OUT_DIR" \
 VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
 ALSOFT_CONF="$OUT_DIR/alsoft_ef2.conf" ALSOFT_DRIVERS=wave \
-timeout -k 5 120 "$ENGINE" \
+timeout -k 5 240 "$ENGINE" \
     +set fs_basepath "$BASEPATH" \
     +set fs_homepath "$OUT_DIR/ef2_16x9" \
     +set com_game ef2 +set r_fullscreen 0 +set r_mode -1 \
@@ -143,12 +130,42 @@ timeout -k 5 120 "$ENGINE" \
     +set com_errorDialog 0 \
     +exec smoke.cfg > "$OUT_DIR/ef2_16x9.log" 2>&1 || note_fail "[ef2_16x9] non-zero exit"
 
+# 1b. EF2 16:9 second pair of stitched worlds (split to stay well under Lavapipe timeout)
+cat > "$OUT_DIR/ef2_16x9/ef2/smoke_b.cfg" <<'CFG'
+devmap s02e01_sfa
+wait 80
+skipcinematic
+wait 40
+skipcinematic
+wait 40
+screenshot_tga ef2_sfa
+wait 5
+devmap s02e05_enterprise_siege
+wait 30
+skipcinematic
+wait 30
+screenshot_tga ef2_siege
+wait 5
+quit
+CFG
+DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$OUT_DIR" \
+VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
+ALSOFT_DRIVERS=null \
+timeout -k 5 240 "$ENGINE" \
+    +set fs_basepath "$BASEPATH" \
+    +set fs_homepath "$OUT_DIR/ef2_16x9" \
+    +set com_game ef2 +set r_fullscreen 0 +set r_mode -1 \
+    +set r_customwidth 1280 +set r_customheight 720 \
+    +set s_initsound 1 +set s_volume 0.8 +set s_musicvolume 0.5 \
+    +set com_errorDialog 0 \
+    +exec smoke_b.cfg > "$OUT_DIR/ef2_16x9_b.log" 2>&1 || note_fail "[ef2_16x9_b] non-zero exit"
+
 # 2. EF2 32:9 ultrawide Hor+ FOV check (2560x720 == 5120x1440 aspect 3.556)
 mkdir -p "$OUT_DIR/ef2_32x9/ef2"
 cat > "$OUT_DIR/ef2_32x9/ef2/smoke.cfg" <<'CFG'
-devmap m1l1a-borg_sphere
-wait 35
-script thread cinematic_intro_skipthread
+devmap s02e07_drull_ruins2
+wait 30
+skipcinematic
 wait 20
 screenshot_tga ef2_32x9
 wait 5
@@ -164,15 +181,21 @@ timeout -k 5 120 "$ENGINE" \
     +set s_initsound 0 +set com_errorDialog 0 \
     +exec smoke.cfg > "$OUT_DIR/ef2_32x9.log" 2>&1 || note_fail "[ef2_32x9] non-zero exit"
 
-# 3. EF1 16:9 borg1 + OpenAL wave audio
+# 3. EF1 16:9 stitched worlds + OpenAL wave audio
 printf '[general]\ndrivers = wave\n[wave]\nfile = %s\n' "$OUT_DIR/ef1.wav" > "$OUT_DIR/alsoft_ef1.conf"
 mkdir -p "$OUT_DIR/ef1_16x9/ef1"
 cat > "$OUT_DIR/ef1_16x9/ef1/smoke.cfg" <<'CFG'
-devmap borg1
+devmap s01e09_borg_sphere
+wait 35
+script thread cinematic_intro_skipthread
 wait 20
-screenshot_tga ef1_borg1
+screenshot_tga ef1_borg_sphere
 wait 5
-devmap tour/deck01
+devmap s01e01_borg_prologue
+wait 20
+screenshot_tga ef1_prologue
+wait 5
+devmap uss_voyager
 wait 30
 screenshot_tga ef1_voyager
 wait 5
@@ -181,7 +204,7 @@ CFG
 DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$OUT_DIR" \
 VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
 ALSOFT_CONF="$OUT_DIR/alsoft_ef1.conf" ALSOFT_DRIVERS=wave \
-timeout -k 5 120 "$ENGINE" \
+timeout -k 5 240 "$ENGINE" \
     +set fs_basepath "$BASEPATH" \
     +set fs_homepath "$OUT_DIR/ef1_16x9" \
     +set com_game ef1 +set r_fullscreen 0 +set r_mode -1 \
@@ -195,12 +218,13 @@ SHOT_BEFORE="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_before_mouse.tga"
 SHOT_AFTER="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_after_mouse.tga"
 SHOT_BRIDGE="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_bridge.tga"
 SHOT_SFA="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_sfa.tga"
-SHOT_DRULL="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_drull.tga"
+SHOT_SIEGE="$OUT_DIR/ef2_16x9/ef2/screenshots/ef2_siege.tga"
 SHOT_UW="$OUT_DIR/ef2_32x9/ef2/screenshots/ef2_32x9.tga"
-SHOT_EF1="$OUT_DIR/ef1_16x9/ef1/screenshots/ef1_borg1.tga"
+SHOT_SPHERE="$OUT_DIR/ef1_16x9/ef1/screenshots/ef1_borg_sphere.tga"
+SHOT_EF1="$OUT_DIR/ef1_16x9/ef1/screenshots/ef1_prologue.tga"
 SHOT_VOY="$OUT_DIR/ef1_16x9/ef1/screenshots/ef1_voyager.tga"
 
-for s in "$SHOT_BEFORE" "$SHOT_AFTER" "$SHOT_BRIDGE" "$SHOT_SFA" "$SHOT_DRULL" "$SHOT_UW" "$SHOT_EF1" "$SHOT_VOY"; do
+for s in "$SHOT_BEFORE" "$SHOT_AFTER" "$SHOT_BRIDGE" "$SHOT_SFA" "$SHOT_SIEGE" "$SHOT_UW" "$SHOT_SPHERE" "$SHOT_EF1" "$SHOT_VOY"; do
     if [ ! -f "$s" ]; then
         note_fail "missing screenshot: $s"
     elif ! python3 "$HERE/tga_is_a_picture.py" "$s" 4 >/dev/null; then
@@ -232,6 +256,7 @@ fi
 check_wav_rms "$OUT_DIR/ef2.wav" "ef2" || FAIL=1
 check_wav_rms "$OUT_DIR/ef1.wav" "ef1" || FAIL=1
 check_log_clean "$OUT_DIR/ef2_16x9.log" "ef2_16x9"
+check_log_clean "$OUT_DIR/ef2_16x9_b.log" "ef2_16x9_b"
 check_log_clean "$OUT_DIR/ef1_16x9.log" "ef1_16x9"
 
 if [ "$FAIL" -ne 0 ]; then

@@ -221,6 +221,10 @@ EFXEAXREVERBPROPERTIES PresetToEfxProps( ReverbPreset preset )
 
 inline float LerpF( float a, float b, float t )
 {
+	if ( t <= 0.0f )
+		return a;
+	if ( t >= 1.0f )
+		return b;
 	return a + ( b - a ) * t;
 }
 
@@ -255,47 +259,73 @@ void UploadEfxProps( const EFXEAXREVERBPROPERTIES &p, float wetGain )
 	if ( !g_efx.available || !g_efx.effect || !g_efx.slot )
 		return;
 
+	const EFXEAXREVERBPROPERTIES clamped = [&]() {
+		EFXEAXREVERBPROPERTIES r = p;
+		r.flDensity             = std::clamp( r.flDensity,             AL_EAXREVERB_MIN_DENSITY,               AL_EAXREVERB_MAX_DENSITY );
+		r.flDiffusion           = std::clamp( r.flDiffusion,           AL_EAXREVERB_MIN_DIFFUSION,             AL_EAXREVERB_MAX_DIFFUSION );
+		r.flGain                = std::clamp( r.flGain,                AL_EAXREVERB_MIN_GAIN,                  AL_EAXREVERB_MAX_GAIN );
+		r.flGainHF              = std::clamp( r.flGainHF,              AL_EAXREVERB_MIN_GAINHF,                AL_EAXREVERB_MAX_GAINHF );
+		r.flGainLF              = std::clamp( r.flGainLF,              AL_EAXREVERB_MIN_GAINLF,                AL_EAXREVERB_MAX_GAINLF );
+		r.flDecayTime           = std::clamp( r.flDecayTime,           AL_EAXREVERB_MIN_DECAY_TIME,            AL_EAXREVERB_MAX_DECAY_TIME );
+		r.flDecayHFRatio        = std::clamp( r.flDecayHFRatio,        AL_EAXREVERB_MIN_DECAY_HFRATIO,         AL_EAXREVERB_MAX_DECAY_HFRATIO );
+		r.flDecayLFRatio        = std::clamp( r.flDecayLFRatio,        AL_EAXREVERB_MIN_DECAY_LFRATIO,         AL_EAXREVERB_MAX_DECAY_LFRATIO );
+		r.flReflectionsGain     = std::clamp( r.flReflectionsGain,     AL_EAXREVERB_MIN_REFLECTIONS_GAIN,      AL_EAXREVERB_MAX_REFLECTIONS_GAIN );
+		r.flReflectionsDelay    = std::clamp( r.flReflectionsDelay,    AL_EAXREVERB_MIN_REFLECTIONS_DELAY,     AL_EAXREVERB_MAX_REFLECTIONS_DELAY );
+		r.flLateReverbGain      = std::clamp( r.flLateReverbGain,      AL_EAXREVERB_MIN_LATE_REVERB_GAIN,      AL_EAXREVERB_MAX_LATE_REVERB_GAIN );
+		r.flLateReverbDelay     = std::clamp( r.flLateReverbDelay,     AL_EAXREVERB_MIN_LATE_REVERB_DELAY,     AL_EAXREVERB_MAX_LATE_REVERB_DELAY );
+		r.flEchoTime            = std::clamp( r.flEchoTime,            AL_EAXREVERB_MIN_ECHO_TIME,             AL_EAXREVERB_MAX_ECHO_TIME );
+		r.flEchoDepth           = std::clamp( r.flEchoDepth,           AL_EAXREVERB_MIN_ECHO_DEPTH,            AL_EAXREVERB_MAX_ECHO_DEPTH );
+		r.flModulationTime      = std::clamp( r.flModulationTime,      AL_EAXREVERB_MIN_MODULATION_TIME,       AL_EAXREVERB_MAX_MODULATION_TIME );
+		r.flModulationDepth     = std::clamp( r.flModulationDepth,     AL_EAXREVERB_MIN_MODULATION_DEPTH,      AL_EAXREVERB_MAX_MODULATION_DEPTH );
+		r.flAirAbsorptionGainHF = std::clamp( r.flAirAbsorptionGainHF, AL_EAXREVERB_MIN_AIR_ABSORPTION_GAINHF, AL_EAXREVERB_MAX_AIR_ABSORPTION_GAINHF );
+		r.flHFReference         = std::clamp( r.flHFReference,         AL_EAXREVERB_MIN_HFREFERENCE,           AL_EAXREVERB_MAX_HFREFERENCE );
+		r.flLFReference         = std::clamp( r.flLFReference,         AL_EAXREVERB_MIN_LFREFERENCE,           AL_EAXREVERB_MAX_LFREFERENCE );
+		r.flRoomRolloffFactor   = std::clamp( r.flRoomRolloffFactor,   AL_EAXREVERB_MIN_ROOM_ROLLOFF_FACTOR,   AL_EAXREVERB_MAX_ROOM_ROLLOFF_FACTOR );
+		r.iDecayHFLimit         = std::clamp( r.iDecayHFLimit,         AL_EAXREVERB_MIN_DECAY_HFLIMIT,         AL_EAXREVERB_MAX_DECAY_HFLIMIT );
+		return r;
+	}();
+
 	if ( g_efx.isEaxReverb )
 	{
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DENSITY,               p.flDensity );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DIFFUSION,             p.flDiffusion );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAIN,                  p.flGain );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAINHF,                p.flGainHF );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAINLF,                p.flGainLF );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_TIME,            p.flDecayTime );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_HFRATIO,         p.flDecayHFRatio );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_LFRATIO,         p.flDecayLFRatio );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_REFLECTIONS_GAIN,      p.flReflectionsGain );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_REFLECTIONS_DELAY,     p.flReflectionsDelay );
-		g_efx.effectfv( g_efx.effect, AL_EAXREVERB_REFLECTIONS_PAN,      p.flReflectionsPan );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LATE_REVERB_GAIN,      p.flLateReverbGain );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LATE_REVERB_DELAY,     p.flLateReverbDelay );
-		g_efx.effectfv( g_efx.effect, AL_EAXREVERB_LATE_REVERB_PAN,      p.flLateReverbPan );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ECHO_TIME,             p.flEchoTime );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ECHO_DEPTH,            p.flEchoDepth );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_MODULATION_TIME,       p.flModulationTime );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_MODULATION_DEPTH,      p.flModulationDepth );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, p.flAirAbsorptionGainHF );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_HFREFERENCE,           p.flHFReference );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LFREFERENCE,           p.flLFReference );
-		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR,   p.flRoomRolloffFactor );
-		g_efx.effecti( g_efx.effect, AL_EAXREVERB_DECAY_HFLIMIT,         p.iDecayHFLimit );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DENSITY,               clamped.flDensity );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DIFFUSION,             clamped.flDiffusion );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAIN,                  clamped.flGain );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAINHF,                clamped.flGainHF );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_GAINLF,                clamped.flGainLF );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_TIME,            clamped.flDecayTime );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_HFRATIO,         clamped.flDecayHFRatio );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_DECAY_LFRATIO,         clamped.flDecayLFRatio );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_REFLECTIONS_GAIN,      clamped.flReflectionsGain );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_REFLECTIONS_DELAY,     clamped.flReflectionsDelay );
+		g_efx.effectfv( g_efx.effect, AL_EAXREVERB_REFLECTIONS_PAN,      clamped.flReflectionsPan );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LATE_REVERB_GAIN,      clamped.flLateReverbGain );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LATE_REVERB_DELAY,     clamped.flLateReverbDelay );
+		g_efx.effectfv( g_efx.effect, AL_EAXREVERB_LATE_REVERB_PAN,      clamped.flLateReverbPan );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ECHO_TIME,             clamped.flEchoTime );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ECHO_DEPTH,            clamped.flEchoDepth );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_MODULATION_TIME,       clamped.flModulationTime );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_MODULATION_DEPTH,      clamped.flModulationDepth );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, clamped.flAirAbsorptionGainHF );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_HFREFERENCE,           clamped.flHFReference );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_LFREFERENCE,           clamped.flLFReference );
+		g_efx.effectf( g_efx.effect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR,   clamped.flRoomRolloffFactor );
+		g_efx.effecti( g_efx.effect, AL_EAXREVERB_DECAY_HFLIMIT,         clamped.iDecayHFLimit );
 	}
 	else
 	{
-		g_efx.effectf( g_efx.effect, AL_REVERB_DENSITY,                  p.flDensity );
-		g_efx.effectf( g_efx.effect, AL_REVERB_DIFFUSION,                p.flDiffusion );
-		g_efx.effectf( g_efx.effect, AL_REVERB_GAIN,                     p.flGain );
-		g_efx.effectf( g_efx.effect, AL_REVERB_GAINHF,                   p.flGainHF );
-		g_efx.effectf( g_efx.effect, AL_REVERB_DECAY_TIME,               p.flDecayTime );
-		g_efx.effectf( g_efx.effect, AL_REVERB_DECAY_HFRATIO,            p.flDecayHFRatio );
-		g_efx.effectf( g_efx.effect, AL_REVERB_REFLECTIONS_GAIN,         p.flReflectionsGain );
-		g_efx.effectf( g_efx.effect, AL_REVERB_REFLECTIONS_DELAY,        p.flReflectionsDelay );
-		g_efx.effectf( g_efx.effect, AL_REVERB_LATE_REVERB_GAIN,         p.flLateReverbGain );
-		g_efx.effectf( g_efx.effect, AL_REVERB_LATE_REVERB_DELAY,        p.flLateReverbDelay );
-		g_efx.effectf( g_efx.effect, AL_REVERB_AIR_ABSORPTION_GAINHF,    p.flAirAbsorptionGainHF );
-		g_efx.effectf( g_efx.effect, AL_REVERB_ROOM_ROLLOFF_FACTOR,      p.flRoomRolloffFactor );
-		g_efx.effecti( g_efx.effect, AL_REVERB_DECAY_HFLIMIT,            p.iDecayHFLimit );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DENSITY,                  clamped.flDensity );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DIFFUSION,                clamped.flDiffusion );
+		g_efx.effectf( g_efx.effect, AL_REVERB_GAIN,                     clamped.flGain );
+		g_efx.effectf( g_efx.effect, AL_REVERB_GAINHF,                   clamped.flGainHF );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DECAY_TIME,               clamped.flDecayTime );
+		g_efx.effectf( g_efx.effect, AL_REVERB_DECAY_HFRATIO,            clamped.flDecayHFRatio );
+		g_efx.effectf( g_efx.effect, AL_REVERB_REFLECTIONS_GAIN,         clamped.flReflectionsGain );
+		g_efx.effectf( g_efx.effect, AL_REVERB_REFLECTIONS_DELAY,        clamped.flReflectionsDelay );
+		g_efx.effectf( g_efx.effect, AL_REVERB_LATE_REVERB_GAIN,         clamped.flLateReverbGain );
+		g_efx.effectf( g_efx.effect, AL_REVERB_LATE_REVERB_DELAY,        clamped.flLateReverbDelay );
+		g_efx.effectf( g_efx.effect, AL_REVERB_AIR_ABSORPTION_GAINHF,    clamped.flAirAbsorptionGainHF );
+		g_efx.effectf( g_efx.effect, AL_REVERB_ROOM_ROLLOFF_FACTOR,      clamped.flRoomRolloffFactor );
+		g_efx.effecti( g_efx.effect, AL_REVERB_DECAY_HFLIMIT,            clamped.iDecayHFLimit );
 	}
 
 	g_efx.sloti( g_efx.slot, AL_EFFECTSLOT_EFFECT, (ALint)g_efx.effect );
@@ -376,6 +406,9 @@ bool TryInitEfx()
 
 	g_efx.available    = true;
 	g_efx.targetPreset = ReverbPreset::None;
+	g_efx.curProps     = EFX_REVERB_PRESET_GENERIC;
+	g_efx.startProps   = EFX_REVERB_PRESET_GENERIC;
+	g_efx.targetProps  = EFX_REVERB_PRESET_GENERIC;
 	g_efx.curWet       = 0.0f;
 	g_efx.targetWet    = 0.0f;
 	UploadEfxProps( g_efx.curProps, 0.0f );

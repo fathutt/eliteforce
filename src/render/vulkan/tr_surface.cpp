@@ -26,7 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfo.h"
 #include "tr_dfw.h"
-#include "tr_saber.h"
 
 /*
 
@@ -409,142 +408,6 @@ static void RB_SurfaceBeam(void)
 
 	tess.numIndexes = 0;
 	tess.numVertexes = 0;
-}
-
-//------------------
-// RB_SurfaceSaber (MIG-19 + FX-14 + ENG-31)
-// Monolithic seamless 3D capsule lightsaber blade:
-//   Pass 1 (saber_core_pipeline, opaque + depthWrite): white-hot 3D core
-//   Pass 2 (saber_pipeline, additive, depthTest ON): tight plasma sheath + slim outer halo
-// Zero retail textures, round from every viewing angle including end-on, never bleeds through arm/water.
-//------------------
-static void RB_SurfaceSaber()
-{
-	const refEntity_t *e = &backEnd.currentEntity->e;
-	if ( vk.std_pipeline.saber_core_pipeline == 0 || vk.std_pipeline.saber_pipeline == 0 || e->saberLength < 0.25f )
-	{
-		return;
-	}
-
-	const float flicker = df3::saber::EvalFlicker( backEnd.refdef.floatTime, e->shaderTime );
-	const df3::saber::BladeShellRadii radii = df3::saber::ComputeBladeRadii( e->radius, flicker );
-
-	df3::saber::CapsuleMesh coreMesh{};
-	if ( !df3::saber::BuildCapsuleMesh( e->origin, e->axis[0], e->saberLength, radii.coreRadius, coreMesh ) )
-	{
-		return;
-	}
-
-	const df3::saber::PaletteEntry pal = df3::saber::GetPalette( e->skinNum );
-	byte rgba[4];
-	if ( e->shaderRGBA[0] || e->shaderRGBA[1] || e->shaderRGBA[2] )
-	{
-		rgba[0] = e->shaderRGBA[0];
-		rgba[1] = e->shaderRGBA[1];
-		rgba[2] = e->shaderRGBA[2];
-		rgba[3] = 255;
-	}
-	else
-	{
-		rgba[0] = (byte)Com_Clamp( 0.0f, 255.0f, pal.auraRgb[0] * 255.0f );
-		rgba[1] = (byte)Com_Clamp( 0.0f, 255.0f, pal.auraRgb[1] * 255.0f );
-		rgba[2] = (byte)Com_Clamp( 0.0f, 255.0f, pal.auraRgb[2] * 255.0f );
-		rgba[3] = 255;
-	}
-
-	auto appendMeshToTess = [&]( const df3::saber::CapsuleMesh &mesh, float shellLayer ) {
-		const int vBase = tess.numVertexes;
-		const int iBase = tess.numIndexes;
-		for ( int i = 0; i < mesh.numVerts; ++i )
-		{
-			const int vi = vBase + i;
-			tess.xyz[vi][0] = mesh.pos[i][0];
-			tess.xyz[vi][1] = mesh.pos[i][1];
-			tess.xyz[vi][2] = mesh.pos[i][2];
-			tess.xyz[vi][3] = 1.0f;
-
-			tess.svars.colors[0][vi][0] = rgba[0];
-			tess.svars.colors[0][vi][1] = rgba[1];
-			tess.svars.colors[0][vi][2] = rgba[2];
-			tess.svars.colors[0][vi][3] = rgba[3];
-
-			tess.svars.texcoords[0][vi][0] = mesh.axialT[i];
-			tess.svars.texcoords[0][vi][1] = shellLayer;
-
-			tess.normal[vi][0] = mesh.normal[i][0];
-			tess.normal[vi][1] = mesh.normal[i][1];
-			tess.normal[vi][2] = mesh.normal[i][2];
-			tess.normal[vi][3] = flicker;
-		}
-		for ( int i = 0; i < mesh.numIndices; ++i )
-		{
-			tess.indexes[iBase + i] = static_cast<glIndex_t>( vBase + static_cast<int>( mesh.indices[i] ) );
-		}
-		tess.numVertexes += mesh.numVerts;
-		tess.numIndexes  += mesh.numIndices;
-	};
-
-	// Flush any pending non-saber surface before switching to saber pipelines.
-	RB_EndSurface();
-
-	// CapsuleMesh vertices are built in world space; bind the world view matrix
-	// rather than the entity's (axis[1]/axis[2] are zero on RT_SABER entities).
-	float savedModelview[16];
-	Com_Memcpy( savedModelview, vk_world.modelview_transform, sizeof( savedModelview ) );
-	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, sizeof( savedModelview ) );
-
-	// Pass 1: Opaque monolithic 3D core (depthTest ON, depthWrite ON).
-	tess.numVertexes = 0;
-	tess.numIndexes  = 0;
-	appendMeshToTess( coreMesh, 0.0f );
-	tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
-
-	vk_bind_pipeline( vk.std_pipeline.saber_core_pipeline );
-	vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
-	vk_update_mvp( nullptr );
-	vk_bind_index_ext( tess.numIndexes, tess.indexes );
-	vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
-	vk_bind_geometry_buffer();
-	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
-
-	// Pass 2: Concentric 3D plasma sheath + slim outer HDR halo (additive, depthTest ON, depthWrite OFF).
-	vec3_t dirN;
-	VectorCopy( e->axis[0], dirN );
-	if ( VectorNormalize( dirN ) > 1e-4f )
-	{
-		vec3_t sheathOrigin, haloOrigin;
-		VectorMA( e->origin, -radii.coreRadius * 0.30f, dirN, sheathOrigin );
-		VectorMA( e->origin, -radii.coreRadius * 0.65f, dirN, haloOrigin );
-
-		df3::saber::CapsuleMesh sheathMesh{};
-		df3::saber::CapsuleMesh haloMesh{};
-		tess.numVertexes = 0;
-		tess.numIndexes  = 0;
-		if ( df3::saber::BuildCapsuleMesh( sheathOrigin, dirN, e->saberLength + radii.coreRadius * 0.70f, radii.sheathRadius, sheathMesh ) )
-		{
-			appendMeshToTess( sheathMesh, 1.0f );
-		}
-		if ( df3::saber::BuildCapsuleMesh( haloOrigin, dirN, e->saberLength + radii.coreRadius * 1.45f, radii.haloRadius, haloMesh ) )
-		{
-			appendMeshToTess( haloMesh, 2.0f );
-		}
-		if ( tess.numIndexes > 0 )
-		{
-			tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
-			vk_bind_pipeline( vk.std_pipeline.saber_pipeline );
-			vk_update_descriptor( VK_DESC_UNIFORM, vk.cmd->uniform_descriptor );
-			vk_update_mvp( nullptr );
-			vk_bind_index_ext( tess.numIndexes, tess.indexes );
-			vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
-			vk_bind_geometry_buffer();
-			vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
-		}
-	}
-
-	Com_Memcpy( vk_world.modelview_transform, savedModelview, sizeof( savedModelview ) );
-
-	tess.numVertexes = 0;
-	tess.numIndexes = 0;
 }
 
 /*
@@ -1209,7 +1072,6 @@ const char *RE_EntityTypeName( int type )
 		case RT_CYLINDER:		return "RT_CYLINDER";
 		case RT_LATHE:			return "RT_LATHE";
 		case RT_BEAM:			return "RT_BEAM";
-		case RT_SABER:			return "RT_SABER";
 		case RT_PORTALSURFACE:	return "RT_PORTALSURFACE";
 		case RT_CLOUDS:			return "RT_CLOUDS";
 		default:				return "unknown";
@@ -1280,10 +1142,6 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 		break;
 	case RT_LINE:
 		RB_SurfaceLine();
-		break;
-	case RT_SABER:
-		allow_merge = qfalse;
-		RB_SurfaceSaber();
 		break;
 	case RT_CYLINDER:
 		RB_SurfaceCylinder();

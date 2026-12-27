@@ -25,5 +25,8 @@ game {
 		intro {
 			path: video/intro
 		}
+		opening_credits {
+			path: cinematics/opening_credits
+		}
 	}
 }

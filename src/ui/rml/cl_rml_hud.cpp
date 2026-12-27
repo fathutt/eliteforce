@@ -17,7 +17,6 @@ Foundation.
 #include "rml_turbolift.h"
 #include "rml_hud_logic.h"
 #include "rml_text.h"
-#include "client/cl_loadout.h"
 #include "client/vmachine.h"
 #include "engine/api/hud.h"
 
@@ -37,6 +36,9 @@ static qboolean				rml_sub_inCamera = qfalse;
 qboolean				rml_sub_dirty = qfalse;
 static std::string			s_lastEpisodeKey;
 static int					s_epCardUntilMs = 0;
+static int					s_prevHealth = -1;
+static int					s_prevArmor = -1;
+static int					s_visorHitUntilMs = 0;
 
 // EVERY DOCUMENT POINTER GOES WHEN ITS CONTEXT DOES, and these were the ones
 // that did not. The display and the selector arrived after the list in
@@ -59,6 +61,9 @@ void CL_RmlForgetLaterDocuments( void )
 	rml_sub_dirty = qtrue;
 	s_lastEpisodeKey.clear();
 	s_epCardUntilMs = 0;
+	s_prevHealth = -1;
+	s_prevArmor = -1;
+	s_visorHitUntilMs = 0;
 }
 
 typedef struct hudTrace_s
@@ -164,21 +169,6 @@ static const char *CL_RmlHudModeName( int mode )
 	case HUDMODE_TURRET:	return "turret";
 	case HUDMODE_VEHICLE:	return "vehicle";
 	default:				return nullptr;
-	}
-}
-
-// THE FIGHTING STYLE, in the three buckets the retail display used.
-static const char *CL_RmlHudSaberStyle( int style )
-{
-	switch ( style ) {
-	case SS_FAST:
-	case SS_TAVION:		return "fast";
-	case SS_MEDIUM:
-	case SS_DUAL:
-	case SS_STAFF:		return "medium";
-	case SS_STRONG:
-	case SS_DESANN:		return "strong";
-	default:			return nullptr;
 	}
 }
 
@@ -330,6 +320,9 @@ void CL_RmlZoom( void )
 		CL_RmlSetText( rml_zoom, "zoom-tricorder-mode", scanLabel );
 		const int yaw = DF3_HudNormalizeYaw( hud.viewYaw );
 		CL_RmlSetText( rml_zoom, "zoom-tricorder-compass", va( "%s %03d", DF3_HudCompassCardinal( yaw ), yaw ) );
+		char mapStatus[96];
+		CL_RmlMapStatusText( mapStatus, sizeof( mapStatus ) );
+		CL_RmlSetText( rml_zoom, "zoom-tricorder-map", mapStatus );
 	}
 
 	if ( hud.zoomMode == 1 ) {
@@ -483,6 +476,10 @@ void CL_RmlHud( void )
 		return;
 	}
 
+	if ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() ) {
+		hud.mode = HUDMODE_NONE;
+	}
+
 	modeName = CL_RmlHudModeName( hud.mode );
 
 	if ( !modeName ) {
@@ -506,14 +503,6 @@ void CL_RmlHud( void )
 		}
 	}
 
-	rml_hud->SetClass( "saber", hud.ammo == HUD_AMMO_SABER );
-
-	{
-		const char *style = CL_RmlHudSaberStyle( hud.saberStyle );
-
-		CL_RmlSetText( rml_hud, "hud-saber", style ? style : "--" );
-	}
-
 	CL_RmlHudNumber( rml_hud, "hud-health", hud.health );
 	CL_RmlHudNumber( rml_hud, "hud-armor", hud.armor );
 	const int healthMax = hud.maxHealth > 0 ? hud.maxHealth : 100;
@@ -523,6 +512,18 @@ void CL_RmlHud( void )
 	const bool healthLow = ( healthMax > 0 && hud.health * 5 < healthMax );
 	CL_RmlSetMeter( rml_hud, "hud-health-fill", healthPct, healthLow );
 	CL_RmlSetMeter( rml_hud, "hud-armor-fill", armorPct, false );
+
+	{
+		const int nowMs = Sys_Milliseconds();
+		if ( s_prevHealth >= 0 && ( hud.health < s_prevHealth || hud.armor < s_prevArmor ) ) {
+			s_visorHitUntilMs = nowMs + 420;
+		}
+		s_prevHealth = hud.health;
+		s_prevArmor = hud.armor;
+		rml_hud->SetClass( "visor-hit", nowMs < s_visorHitUntilMs );
+		rml_hud->SetClass( "visor-low", healthLow );
+		rml_hud->SetClass( "visor-tricorder", ( hud.viewModeMask & ~1u ) != 0 );
+	}
 
 	CL_RmlHudNumber( rml_hud, "hud-bacta", hud.bactaCount );
 	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
@@ -538,7 +539,9 @@ void CL_RmlHud( void )
 	const int ammoPct = ( hud.ammo >= 0 && hud.ammoMax > 0 )
 		? DF3_HudBatteryPercent( hud.ammo, hud.ammoMax )
 		: ( hud.ammo > 0 ? 100 : 0 );
-	CL_RmlSetMeter( rml_hud, "hud-ammo-fill", ammoPct, hud.ammo >= 0 && hud.ammoMax > 0 && ammoPct <= 20 );
+	const bool ammoLow = ( hud.ammo >= 0 && hud.ammoMax > 0 && ammoPct <= 20 );
+	CL_RmlSetMeter( rml_hud, "hud-ammo-fill", ammoPct, ammoLow );
+	rml_hud->SetClass( "visor-low-ammo", ammoLow );
 	if ( hud.reserveAmmo < 0 ) {
 		CL_RmlSetText( rml_hud, "hud-reserve", "--" );
 		CL_RmlSetMeter( rml_hud, "hud-reserve-fill", 0, false );
@@ -564,7 +567,8 @@ void CL_RmlHud( void )
 	{
 		const char *gameId = Com_GameId();
 		const char *mapName = Cvar_VariableString( "mapname" );
-		const df3EpisodeDesc_t *ep = DF3_FindEpisodeForMap( gameId, mapName );
+		const df3::CampaignConfig *cfg = CL_RmlCampaignConfig();
+		const df3::CampaignEpisode *ep = DF3_FindEpisodeForMap( cfg, mapName );
 		const int nowMs = Sys_Milliseconds();
 		if ( ep ) {
 			const bool inGameplay = ( hud.mode != HUDMODE_NONE );
@@ -572,15 +576,16 @@ void CL_RmlHud( void )
 			if ( epKey != s_lastEpisodeKey && inGameplay ) {
 				s_lastEpisodeKey = epKey;
 				s_epCardUntilMs = nowMs + 5000;
-				CL_RmlSetText( rml_hud, "hud-ep-code", ep->cardLabel );
-				CL_RmlSetText( rml_hud, "hud-ep-title", ep->title );
-				CL_RmlSetText( rml_hud, "hud-ep-sub", ep->subtitle );
-				// Track Season 1 story progress for Virtual Voyager hub mission dispatch.
-				const int s1Ep = DF3_StoryEpisodeNumber( gameId, mapName );
-				if ( s1Ep > 0 && gameId && Q_stricmp( gameId, "ef1" ) == 0 ) {
-					const int curHubEp = Cvar_VariableIntegerValue( "ef1_hub_episode" );
-					if ( s1Ep > curHubEp ) {
-						Cvar_SetValue( "ef1_hub_episode", (float)s1Ep );
+				CL_RmlSetText( rml_hud, "hud-ep-code", ep->cardLabel.c_str() );
+				CL_RmlSetText( rml_hud, "hud-ep-title", ep->title.c_str() );
+				CL_RmlSetText( rml_hud, "hud-ep-sub", ep->subtitle.c_str() );
+				// Track story progress for ship hub mission dispatch.
+				const int storyEp = DF3_StoryEpisodeNumber( cfg, mapName );
+				if ( storyEp > 0 && cfg && !cfg->hubCvar.empty() ) {
+					Cvar_Get( cfg->hubCvar.c_str(), "1", CVAR_ARCHIVE );
+					const int curHubEp = Cvar_VariableIntegerValue( cfg->hubCvar.c_str() );
+					if ( storyEp > curHubEp ) {
+						Cvar_SetValue( cfg->hubCvar.c_str(), (float)storyEp );
 					}
 				}
 			}
@@ -685,7 +690,18 @@ qboolean CL_RmlSetSubtitle( const char *speaker, const char *text, qboolean inCa
 	if ( rml_subtitles_tried && !rml_subtitles ) {
 		return qfalse;
 	}
-	rml_sub_speaker = speaker ? speaker : "";
+	std::string resolvedSpeaker = speaker ? speaker : "";
+	if ( !resolvedSpeaker.empty() ) {
+		if ( const df3::CampaignConfig *cfg = CL_RmlCampaignConfig() ) {
+			if ( resolvedSpeaker.find( '/' ) != std::string::npos || resolvedSpeaker.find( '_' ) != std::string::npos ) {
+				const std::string inferred = cfg->InferSpeakerName( resolvedSpeaker );
+				if ( !inferred.empty() ) {
+					resolvedSpeaker = inferred;
+				}
+			}
+		}
+	}
+	rml_sub_speaker = std::move( resolvedSpeaker );
 	rml_sub_text = text ? text : "";
 	rml_sub_inCamera = inCamera ? qtrue : qfalse;
 	rml_sub_dirty = qtrue;

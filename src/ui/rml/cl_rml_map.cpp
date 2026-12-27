@@ -20,12 +20,19 @@ Foundation.
 
 #ifdef DF3_RMLUI
 
+void CL_RmlMapBeginScissor( float x, float y, float w, float h );
+void CL_RmlMapEndScissor( void );
+
 namespace {
 
 // Strict chunk ceiling below SHADER_MAX_VERTEXES (1000) / SHADER_MAX_INDEXES (6000)
 // in tr_mesh2d.cpp so no batch is ever dropped.
 constexpr int kBatchMaxVerts = 900;
 constexpr int kBatchMaxIndexes = 5400;
+// Keep total emitted map primitives well below MAX_RENDER_COMMANDS (512 KB) even
+// on 1 MB+ stitched .dfmap files like uss_enterprise_e and s02e01_sfa.
+constexpr int kMaxMapTris = 2200;
+constexpr int kMaxMapEdges = 2600;
 
 struct MapBatch2D
 {
@@ -252,8 +259,16 @@ public:
 		const int activeFloor = EffectiveActiveFloor();
 		const bool revealAll = ( cg_mapRevealAll && cg_mapRevealAll->integer != 0 );
 
-		re.Scissor( pos.x, pos.y, size.x, size.y );
+		CL_RmlMapBeginScissor( pos.x, pos.y, size.x, size.y );
 		MapBatch2D batch;
+
+		const float minX = pos.x - 4.0f;
+		const float maxX = pos.x + size.x + 4.0f;
+		const float minY = pos.y - 4.0f;
+		const float maxY = pos.y + size.y + 4.0f;
+		auto rectOutside = [&]( float ax0, float ay0, float ax1, float ay1 ) -> bool {
+			return ( ax1 < minX || ax0 > maxX || ay1 < minY || ay0 > maxY );
+		};
 
 		// Subtle tactical grid centered on view.
 		const float gridStepWorld = 256.0f;
@@ -285,7 +300,26 @@ public:
 			}
 		}
 
-		// Two passes: background floors first (dim), then active floor (crisp).
+		// Two passes: active floor drawn first (never starved), background floor capped.
+		// Reverse pass order if background is needed under active: allocate budget to active
+		// first, and draw background with the remaining conservative budget.
+		int triBudget = kMaxMapTris;
+		int edgeBudget = kMaxMapEdges;
+		int activeTris = 0;
+		int activeEdges = 0;
+		for ( const dfmap::Tri &t : s_floorplan.tris ) {
+			if ( t.floorIdx == activeFloor && s_fog.IsRevealed( t.cluster, revealAll ) ) {
+				++activeTris;
+			}
+		}
+		for ( const dfmap::Edge &e : s_floorplan.edges ) {
+			if ( e.floorIdx == activeFloor && s_fog.IsRevealed( e.cluster, revealAll ) ) {
+				++activeEdges;
+			}
+		}
+		int bgTriCap = std::max( 0, triBudget - std::min( triBudget, activeTris ) );
+		int bgEdgeCap = std::max( 0, edgeBudget - std::min( edgeBudget, activeEdges ) );
+
 		for ( int pass = 0; pass < 2; ++pass ) {
 			const bool drawActive = ( pass == 1 );
 			const byte fillR = drawActive ? 36 : 22;
@@ -299,7 +333,12 @@ public:
 			const byte wallA = drawActive ? 235 : 75;
 			const float halfW = drawActive ? 1.15f : 0.7f;
 
+			int trisEmitted = 0;
+			const int triCap = drawActive ? triBudget : bgTriCap;
 			for ( const dfmap::Tri &t : s_floorplan.tris ) {
+				if ( trisEmitted >= triCap ) {
+					break;
+				}
 				if ( ( t.floorIdx == activeFloor ) != drawActive ) {
 					continue;
 				}
@@ -313,10 +352,26 @@ public:
 				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v0.x, v0.y, x0, y0 );
 				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v1.x, v1.y, x1, y1 );
 				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v2.x, v2.y, x2, y2 );
+				const float bx0 = std::min( x0, std::min( x1, x2 ) );
+				const float by0 = std::min( y0, std::min( y1, y2 ) );
+				const float bx1 = std::max( x0, std::max( x1, x2 ) );
+				const float by1 = std::max( y0, std::max( y1, y2 ) );
+				if ( rectOutside( bx0, by0, bx1, by1 ) ) {
+					continue;
+				}
+				if ( ( bx1 - bx0 ) < 0.6f && ( by1 - by0 ) < 0.6f ) {
+					continue;
+				}
 				batch.PushTri( x0, y0, x1, y1, x2, y2, fillR, fillG, fillB, fillA );
+				++trisEmitted;
 			}
 
+			int edgesEmitted = 0;
+			const int edgeCap = drawActive ? edgeBudget : bgEdgeCap;
 			for ( const dfmap::Edge &e : s_floorplan.edges ) {
+				if ( edgesEmitted >= edgeCap ) {
+					break;
+				}
 				if ( ( e.floorIdx == activeFloor ) != drawActive ) {
 					continue;
 				}
@@ -328,9 +383,22 @@ public:
 				float x0, y0, x1, y1;
 				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v0.x, v0.y, x0, y0 );
 				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v1.x, v1.y, x1, y1 );
+				const float bx0 = std::min( x0, x1 );
+				const float by0 = std::min( y0, y1 );
+				const float bx1 = std::max( x0, x1 );
+				const float by1 = std::max( y0, y1 );
+				if ( rectOutside( bx0, by0, bx1, by1 ) ) {
+					continue;
+				}
+				const float dx = x1 - x0;
+				const float dy = y1 - y0;
+				if ( dx * dx + dy * dy < 0.45f ) {
+					continue;
+				}
 				float q[4][2];
 				if ( DF3_MapLineQuad( x0, y0, x1, y1, halfW, q ) ) {
 					batch.PushQuad( q, wallR, wallG, wallB, wallA );
+					++edgesEmitted;
 				}
 			}
 		}
@@ -355,11 +423,24 @@ public:
 			}
 		}
 
-		// Player directional arrow marker.
+		// Player directional arrow marker + subtle tactical scan ring.
 		if ( cl.frame.valid ) {
 			float px = 0.0f, py = 0.0f;
 			DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y,
 				cl.frame.ps.origin[0], cl.frame.ps.origin[1], px, py );
+			const float ringR = std::clamp( 256.0f * s_view.zoom, 12.0f, 96.0f );
+			constexpr int kRingSegs = 24;
+			for ( int i = 0; i < kRingSegs; ++i ) {
+				const float a0 = ( 6.2831853f * i ) / kRingSegs;
+				const float a1 = ( 6.2831853f * ( i + 1 ) ) / kRingSegs;
+				float q[4][2];
+				if ( DF3_MapLineQuad(
+						px + std::cos( a0 ) * ringR, py + std::sin( a0 ) * ringR,
+						px + std::cos( a1 ) * ringR, py + std::sin( a1 ) * ringR,
+						0.6f, q ) ) {
+					batch.PushQuad( q, 96, 198, 248, 85 );
+				}
+			}
 			const float yawRad = cl.frame.ps.viewangles[YAW] * ( 3.14159265f / 180.0f );
 			const float fx = std::cos( yawRad );
 			const float fy = -std::sin( yawRad ); // +Y world is up on screen (-Y screen)
@@ -375,7 +456,7 @@ public:
 		}
 
 		batch.Flush();
-		re.Scissor( -1.0f, 0.0f, 0.0f, 0.0f );
+		CL_RmlMapEndScissor();
 	}
 
 private:

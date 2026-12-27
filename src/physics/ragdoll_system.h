@@ -45,14 +45,21 @@ public:
 	                        ColMeshLoadStats* outStats = nullptr);
 
 	// Spawns a humanoid Jolt ragdoll from the current model-space bone world matrices.
-	// Returns false cleanly for non-humanoid skeletons (droids, props, etc.).
+	// Returns false cleanly for non-humanoid skeletons (< 5 resolved limb bones).
 	bool SpawnRagdoll(const RagdollSpawnDesc& desc,
 	                  const dfo_anim::Skeleton& skel,
 	                  const std::vector<dfo_anim::Mat3x4>& modelWorldMatrices);
 
+	// Spawns a single dynamic Jolt capsule for non-skeletal MD3-tag models (e.g. EF1 NPCs)
+	// so corpses tumble and settle onto .dfw collision geometry.
+	bool SpawnRigidCapsuleFallback(const RagdollSpawnDesc& desc,
+	                               float heightUnits = 68.0f,
+	                               float radiusUnits = 14.0f);
+
 	void DestroyRagdoll(int entityNum);
 	void ClearRagdolls();
 	bool HasRagdoll(int entityNum) const;
+	bool HasFallbackBody(int entityNum) const;
 	uint32_t ActiveCount() const;
 
 	void Step(float dtSeconds);
@@ -64,6 +71,12 @@ public:
 	                           const float entityAxis[9],
 	                           const dfo_anim::Skeleton& skel,
 	                           std::vector<dfo_anim::Mat3x4>& outModelWorld) const;
+
+	// Reads simulated world-space entity origin and 3x3 row-major DF3 axis for a
+	// rigid-capsule fallback body.
+	bool ReadFallbackTransform(int entityNum,
+	                           float outOrigin[3],
+	                           float outAxis[9]) const;
 
 private:
 	struct Impl;

@@ -1443,6 +1443,8 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
 
 
     Com_Memset(&vk_world, 0, sizeof(vk_world));
+    vk.frame_count = 0;
+    s_openPass = nullptr;
 
     // Reset geometry buffers offsets
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
@@ -1451,10 +1453,18 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
         vk.tess[i].instance_ssbo_offset = 0;
         vk.tess[i].fx_ssbo_offset = 0;
         vk.tess[i].morph_ssbo_offset = 0;
+        vk.tess[i].swapchain_image_acquired = qfalse;
+        vk.tess[i].swapchain_image_inited_this_frame = qfalse;
+        vk.tess[i].depth_range = DEPTH_RANGE_COUNT;
+        if ( vk.tess[i].command_buffer != VK_NULL_HANDLE ) {
+            vkResetCommandBuffer( vk.tess[i].command_buffer, 0 );
+        }
     }
 
-    Com_Memset(vk.cmd->buf_offset, 0, sizeof(vk.cmd->buf_offset));
-    Com_Memset(vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset));
+    if ( vk.cmd ) {
+        Com_Memset(vk.cmd->buf_offset, 0, sizeof(vk.cmd->buf_offset));
+        Com_Memset(vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset));
+    }
 
     Com_Memset( &vk.stats, 0, sizeof( vk.stats ) );
 }

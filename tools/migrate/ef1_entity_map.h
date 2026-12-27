@@ -28,6 +28,7 @@ struct Ef1EntityMapResult
 	std::string mappedEntities;
 	std::string worldSpawnScript;
 	std::string worldMusic;
+	std::string ef1StartTarget;
 	std::vector<std::string> referencedScripts;
 	uint32_t totalEntities = 0;
 	uint32_t mappedNpcs = 0;

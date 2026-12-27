@@ -318,21 +318,24 @@ void PhysicsWorld::DestroyBody(BodyId id) {
 		return;
 	}
 	const JPH::BodyID jid = ToJoltBodyId(id);
-	JPH::BodyInterface& bi = m_impl->physicsSystem->GetBodyInterface();
-	if (bi.IsAdded(jid)) {
-		bi.RemoveBody(jid);
-	}
-	bi.DestroyBody(jid);
-
-	auto eraseId = [jid](std::vector<JPH::BodyID>& list) {
+	auto eraseId = [jid](std::vector<JPH::BodyID>& list) -> bool {
 		auto it = std::find(list.begin(), list.end(), jid);
 		if (it != list.end()) {
 			*it = list.back();
 			list.pop_back();
+			return true;
 		}
+		return false;
 	};
-	eraseId(m_impl->dynamicBodies);
-	eraseId(m_impl->staticBodies);
+	const bool tracked = eraseId(m_impl->dynamicBodies) || eraseId(m_impl->staticBodies);
+	if (!tracked) {
+		return;
+	}
+	JPH::BodyInterface& bi = m_impl->physicsSystem->GetBodyInterface();
+	if (bi.IsAdded(jid)) {
+		bi.RemoveBody(jid);
+		bi.DestroyBody(jid);
+	}
 }
 
 void PhysicsWorld::ClearDynamicBodies() {

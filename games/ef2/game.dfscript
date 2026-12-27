@@ -31,5 +31,11 @@ game {
 		ritual {
 			path: video/ritual
 		}
+		previously_on {
+			path: cinematics/previously_on
+		}
+		opening_credits {
+			path: cinematics/opening_credits
+		}
 	}
 }

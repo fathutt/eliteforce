@@ -263,6 +263,7 @@
 		<div class="mode-banner"><span id="zoom-tricorder-mode" data-l10n="ENGINE_HUD_TRICORDER_SCAN">ENGINE_HUD_TRICORDER_SCAN</span></div>
 		<div class="readout-bottom">
 			<div><span data-l10n="ENGINE_HUD_OPTICS">ENGINE_HUD_OPTICS</span> // <span id="zoom-tricorder-compass">N 000</span></div>
+			<div id="zoom-tricorder-map"></div>
 		</div>
 	</div>
 

@@ -120,6 +120,9 @@ struct InfoEntry
 struct OpenFileSlot
 {
 	FILE* fp = nullptr;
+	std::vector<uint8_t> mem;
+	size_t memPos = 0;
+	bool isMem = false;
 	std::string path;
 };
 
@@ -140,13 +143,12 @@ HostState* gHost = nullptr;
 
 struct HostState
 {
+	HostEnv env;
 	std::string dataDir;
 	std::string saveDir;
 	std::string mapName;
 	std::string lastError;
-
-	// Case-insensitive relative file index: lowerRel -> actual filesystem path
-	std::unordered_map<std::string, std::string> vfsIndex;
+	mutable std::string gameDirCache;
 
 	WorldCollision world;
 	dfo_model::ModelRegistry models;
@@ -168,6 +170,7 @@ struct HostState
 	// Cvars & commands
 	std::deque<CvarSlot> cvars;
 	std::unordered_map<std::string, size_t> cvarByLower;
+	std::vector<std::string> vmCvarNames{ "" }; // 1-based handle -> cvar name
 	std::set<std::string> registeredCmds;
 	std::vector<std::string> cmdArgs;
 	std::string cmdArgsJoined;
@@ -178,12 +181,25 @@ struct HostState
 	std::string clientUserinfo;
 	std::unordered_map<std::string, int> csIndexMaps[8]; // 0=model,1=sound,2=image,3=item,4=obj,5=arch,6=fail
 
+	// Lighting, weather & world atmosphere
+	std::unordered_map<std::string, int> lightingGroupMap;
+	std::array<float, MAX_LIGHTING_GROUPS> dynamicLights{};
+	std::array<float, MAX_LIGHTING_GROUPS> dynamicLightDefaults{};
+	float windDirection[3] = { 0.0f, 0.0f, 0.0f };
+	float windIntensity = 0.0f;
+	int weatherType = 0;
+	int weatherIntensity = 0;
+	int farplaneDist = 0;
+	bool farplaneCull = false;
+
 	// Mission objectives & info
 	std::vector<ObjectiveEntry> objectives;
+	std::unordered_map<std::string, std::string> objectiveDescs;
 	std::vector<InfoEntry> missionInfos;
 
 	// Expression cache for stable dtikimorphtarget_t* returns
 	std::map<std::string, std::vector<dtikimorphtarget_t>> exprCache;
+	std::unordered_map<std::string, df3::dfls::Track> dflsCache;
 
 	// Transient AliasList_t mirror for G_ArchiveLevel's ArchiveAliases(arc).
 	AliasList_t aliasMirrorList{};
@@ -228,49 +244,20 @@ struct HostState
 			logCb(level, msg);
 	}
 
-	void RebuildVfsIndex()
-	{
-		vfsIndex.clear();
-		std::error_code ec;
-		auto indexRoot = [&](const fs::path& root) {
-			if (!fs::is_directory(root, ec))
-				return;
-			for (const auto& entry : fs::recursive_directory_iterator(root, ec))
-			{
-				if (!entry.is_regular_file(ec))
-					continue;
-				const std::string rel = fs::relative(entry.path(), root, ec).generic_string();
-				if (ec)
-					continue;
-				vfsIndex[ToLower(rel)] = entry.path().string();
-			}
-		};
-		// Mount shared layer underneath game layers (DF3 VFS hierarchy: shared -> ef2 -> ef1).
-		const fs::path curRoot(dataDir);
-		indexRoot(curRoot.parent_path() / "shared");
-		if (ToLower(curRoot.filename().string()) == "ef1")
-		{
-			const fs::path ef2Base = curRoot.parent_path() / "ef2";
-			indexRoot(ef2Base);
-		}
-		indexRoot(curRoot);
-	}
-
-	bool ResolveFile(const char* rawPath, std::string& outAbsPath) const
+	bool ResolveVfsKey(const char* rawPath, std::string& outKey) const
 	{
 		const std::string key = CleanRelPath(rawPath);
-		if (key.empty())
+		if (key.empty() || !env.vfs.exists)
 			return false;
-		auto lookup = [&](const std::string& k) -> bool {
-			auto it = vfsIndex.find(k);
-			if (it != vfsIndex.end())
+		auto tryKey = [&](const std::string& k) -> bool {
+			if (!k.empty() && env.vfs.exists(k.c_str()))
 			{
-				outAbsPath = it->second;
+				outKey = k;
 				return true;
 			}
 			return false;
 		};
-		if (lookup(key))
+		if (tryKey(key))
 			return true;
 
 		// Transparently resolve legacy EF2/EF1 data/script extensions to canonical .dfscript / .def.
@@ -282,63 +269,75 @@ struct HostState
 			const std::string stem = key.substr(0, dot);
 			if (ext == ".gdb")
 			{
-				if (lookup("global/gameplay_db.dfscript")) return true;
+				if (tryKey("global/gameplay_db.dfscript")) return true;
 			}
 			else if (ext == ".gpf")
 			{
-				if (lookup("global/gameplay_formulas.dfscript")) return true;
+				if (tryKey("global/gameplay_formulas.dfscript")) return true;
 			}
 			else if (ext == ".snd" && stem.rfind("maps/", 0) == 0)
 			{
-				if (lookup("sound/" + stem + ".dfscript")) return true;
+				if (tryKey("sound/" + stem + ".dfscript")) return true;
 			}
 			else if (ext == ".scr" || ext == ".st" || ext == ".ai" || ext == ".cam" ||
 					 ext == ".kfc" || ext == ".cin" || ext == ".mus" || ext == ".txt" || ext == ".cfg")
 			{
-				if (lookup(stem + ".dfscript")) return true;
+				if (tryKey(stem + ".dfscript")) return true;
 			}
 		}
-		else if (lookup(key + ".dfscript"))
+		else if (tryKey(key + ".dfscript"))
 		{
 			return true;
 		}
-		// Try direct path under saveDir as fallback for savegames/archives.
-		if (!saveDir.empty())
+		return false;
+	}
+
+	bool SavePathExists(const char* rawPath, std::string& outAbsPath) const
+	{
+		if (saveDir.empty())
+			return false;
+		const std::string key = CleanRelPath(rawPath);
+		if (key.empty())
+			return false;
+		std::error_code ec;
+		const fs::path cand = fs::path(saveDir) / key;
+		if (fs::is_regular_file(cand, ec))
 		{
-			std::error_code ec;
-			const fs::path cand = fs::path(saveDir) / key;
-			if (fs::is_regular_file(cand, ec))
-			{
-				outAbsPath = cand.string();
-				return true;
-			}
+			outAbsPath = cand.string();
+			return true;
 		}
 		return false;
 	}
 
 	bool ReadFileBytes(const std::string& relPath, std::vector<uint8_t>& out, std::string& err) const
 	{
+		std::string vfsKey;
+		if (env.vfs.readFile && ResolveVfsKey(relPath.c_str(), vfsKey))
+		{
+			if (env.vfs.readFile(vfsKey.c_str(), out))
+				return true;
+		}
 		std::string abs;
-		if (!ResolveFile(relPath.c_str(), abs))
+		if (SavePathExists(relPath.c_str(), abs))
 		{
-			err = "missing VFS file: " + relPath;
-			return false;
+			std::ifstream f(abs, std::ios::binary | std::ios::ate);
+			if (!f)
+			{
+				err = "cannot open: " + abs;
+				return false;
+			}
+			const auto sz = f.tellg();
+			f.seekg(0, std::ios::beg);
+			out.resize((size_t)sz);
+			if (sz > 0 && !f.read(reinterpret_cast<char*>(out.data()), sz))
+			{
+				err = "read error: " + abs;
+				return false;
+			}
+			return true;
 		}
-		std::ifstream f(abs, std::ios::binary | std::ios::ate);
-		if (!f)
-		{
-			err = "cannot open: " + abs;
-			return false;
-		}
-		const auto sz = f.tellg();
-		f.seekg(0, std::ios::beg);
-		out.resize((size_t)sz);
-		if (sz > 0 && !f.read(reinterpret_cast<char*>(out.data()), sz))
-		{
-			err = "read error: " + abs;
-			return false;
-		}
-		return true;
+		err = "missing VFS file: " + relPath;
+		return false;
 	}
 
 	gentity_t* EntByNum(int num) const
@@ -348,25 +347,81 @@ struct HostState
 		return reinterpret_cast<gentity_t*>(reinterpret_cast<uint8_t*>(gEnts) + (size_t)num * (size_t)gEntSize);
 	}
 
-	cvar_t* GetOrCreateCvar(const char* name, const char* defVal, int flags)
+	void UpdateSlotValue(CvarSlot& slot, const char* val)
+	{
+		const std::string next = val ? val : "";
+		if (slot.strVal == next)
+			return;
+		slot.strVal = next;
+		slot.cvar.string = const_cast<char*>(slot.strVal.c_str());
+		slot.cvar.value = std::strtof(slot.strVal.c_str(), nullptr);
+		slot.cvar.integer = (int)std::strtol(slot.strVal.c_str(), nullptr, 10);
+		slot.cvar.modified = qtrue;
+		++slot.cvar.modificationCount;
+	}
+
+	cvar_t* SyncFromHostCvar(const char* name)
 	{
 		if (!name || !*name)
 			return nullptr;
 		const std::string key = ToLower(name);
+		std::string hostVal;
+		const bool inHost = env.cvar.get && env.cvar.get(name, hostVal);
 		auto it = cvarByLower.find(key);
 		if (it != cvarByLower.end())
 		{
 			CvarSlot& slot = cvars[it->second];
-			slot.cvar.flags |= flags;
+			if (inHost)
+				UpdateSlotValue(slot, hostVal.c_str());
 			return &slot.cvar;
 		}
+		if (!inHost)
+			return nullptr;
 		cvars.push_back(CvarSlot{});
 		const size_t idx = cvars.size() - 1;
 		cvarByLower[key] = idx;
 		CvarSlot& slot = cvars[idx];
 		slot.name = name;
-		slot.strVal = defVal ? defVal : "";
-		slot.resetStr = slot.strVal;
+		slot.strVal = hostVal;
+		slot.resetStr = hostVal;
+		slot.cvar.name = const_cast<char*>(slot.name.c_str());
+		slot.cvar.string = const_cast<char*>(slot.strVal.c_str());
+		slot.cvar.resetString = const_cast<char*>(slot.resetStr.c_str());
+		slot.cvar.latchedString = nullptr;
+		slot.cvar.flags = 0;
+		slot.cvar.modified = qfalse;
+		slot.cvar.modificationCount = 0;
+		slot.cvar.value = std::strtof(slot.strVal.c_str(), nullptr);
+		slot.cvar.integer = (int)std::strtol(slot.strVal.c_str(), nullptr, 10);
+		return &slot.cvar;
+	}
+
+	cvar_t* GetOrCreateCvar(const char* name, const char* defVal, int flags)
+	{
+		if (!name || !*name)
+			return nullptr;
+		const std::string key = ToLower(name);
+		std::string hostVal;
+		const bool inHost = env.cvar.get && env.cvar.get(name, hostVal);
+		auto it = cvarByLower.find(key);
+		if (it != cvarByLower.end())
+		{
+			CvarSlot& slot = cvars[it->second];
+			slot.cvar.flags |= flags;
+			if (inHost)
+				UpdateSlotValue(slot, hostVal.c_str());
+			return &slot.cvar;
+		}
+		const char* initVal = inHost ? hostVal.c_str() : (defVal ? defVal : "");
+		if (!inHost && env.cvar.ensure)
+			env.cvar.ensure(name, initVal, 0);
+		cvars.push_back(CvarSlot{});
+		const size_t idx = cvars.size() - 1;
+		cvarByLower[key] = idx;
+		CvarSlot& slot = cvars[idx];
+		slot.name = name;
+		slot.strVal = initVal;
+		slot.resetStr = defVal ? defVal : initVal;
 		slot.cvar.name = const_cast<char*>(slot.name.c_str());
 		slot.cvar.string = const_cast<char*>(slot.strVal.c_str());
 		slot.cvar.resetString = const_cast<char*>(slot.resetStr.c_str());
@@ -385,12 +440,9 @@ struct HostState
 		if (!cv)
 			return;
 		CvarSlot& slot = cvars[cvarByLower[ToLower(name)]];
-		slot.strVal = val ? val : "";
-		slot.cvar.string = const_cast<char*>(slot.strVal.c_str());
-		slot.cvar.value = std::strtof(slot.strVal.c_str(), nullptr);
-		slot.cvar.integer = (int)std::strtol(slot.strVal.c_str(), nullptr, 10);
-		slot.cvar.modified = qtrue;
-		++slot.cvar.modificationCount;
+		UpdateSlotValue(slot, val ? val : "");
+		if (env.cvar.set)
+			env.cvar.set(name, val ? val : "");
 	}
 
 	int FindOrAddIndex(int bucket, int csStart, int csMax, const char* name)
@@ -493,8 +545,8 @@ void Gi_LocalizeFilePath(const char* path, char* localizedPath)
 		cands.push_back(clean);
 
 		auto tryWithExtSwap = [&](const std::string& p, std::string& resolved) -> bool {
-			std::string abs;
-			if (gHost->ResolveFile(p.c_str(), abs))
+			std::string key;
+			if (gHost->ResolveVfsKey(p.c_str(), key))
 			{
 				resolved = p;
 				return true;
@@ -505,7 +557,7 @@ void Gi_LocalizeFilePath(const char* path, char* localizedPath)
 				const std::string stem = p.substr(0, dot);
 				const std::string ext = p.substr(dot);
 				const char* alt = (ext == ".wav") ? ".mp3" : (ext == ".mp3" ? ".wav" : nullptr);
-				if (alt && gHost->ResolveFile((stem + alt).c_str(), abs))
+				if (alt && gHost->ResolveVfsKey((stem + alt).c_str(), key))
 				{
 					resolved = stem + alt;
 					return true;
@@ -569,9 +621,7 @@ cvar_t* Gi_cvar(const char* name, const char* value, int flags)
 
 cvar_t* Gi_cvar_get(const char* name)
 {
-	if (!gHost || !name) return nullptr;
-	auto it = gHost->cvarByLower.find(ToLower(name));
-	return (it != gHost->cvarByLower.end()) ? &gHost->cvars[it->second].cvar : nullptr;
+	return (gHost && name) ? gHost->SyncFromHostCvar(name) : nullptr;
 }
 
 void Gi_cvar_set(const char* name, const char* value)
@@ -590,7 +640,24 @@ void Gi_Cvar_Register(vmCvar_t* vmCvar, const char* varName, const char* default
 {
 	cvar_t* cv = Gi_cvar(varName, defaultValue, flags);
 	if (!vmCvar || !cv) return;
-	vmCvar->handle = 1;
+	int handle = 0;
+	if (gHost && varName && *varName)
+	{
+		for (size_t i = 1; i < gHost->vmCvarNames.size(); ++i)
+		{
+			if (ToLower(gHost->vmCvarNames[i]) == ToLower(varName))
+			{
+				handle = (int)i;
+				break;
+			}
+		}
+		if (handle == 0)
+		{
+			handle = (int)gHost->vmCvarNames.size();
+			gHost->vmCvarNames.emplace_back(varName);
+		}
+	}
+	vmCvar->handle = (handle > 0) ? handle : 1;
 	vmCvar->modificationCount = cv->modificationCount;
 	vmCvar->value = cv->value;
 	vmCvar->integer = cv->integer;
@@ -603,7 +670,22 @@ float Gi_Cvar_VariableValue(const char* name)
 	return cv ? cv->value : 0.0f;
 }
 
-void Gi_Cvar_Update(vmCvar_t* /*vmCvar*/) {}
+void Gi_Cvar_Update(vmCvar_t* vmCvar)
+{
+	if (!gHost || !vmCvar || vmCvar->handle <= 0 || vmCvar->handle >= (int)gHost->vmCvarNames.size())
+		return;
+	const std::string& name = gHost->vmCvarNames[(size_t)vmCvar->handle];
+	cvar_t* cv = Gi_cvar_get(name.c_str());
+	if (!cv)
+		return;
+	if (vmCvar->modificationCount != cv->modificationCount)
+	{
+		vmCvar->modificationCount = cv->modificationCount;
+		vmCvar->value = cv->value;
+		vmCvar->integer = cv->integer;
+		std::snprintf(vmCvar->string, sizeof(vmCvar->string), "%s", cv->string ? cv->string : "");
+	}
+}
 
 int Gi_Cvar_VariableIntegerValue(const char* name)
 {
@@ -632,49 +714,36 @@ int Gi_FS_ReadFile(const char* name, void** buf, qboolean /*quiet*/)
 		if (buf) *buf = nullptr;
 		return -1;
 	}
-	std::string abs;
-	if (!gHost->ResolveFile(name, abs))
-	{
-		if (buf) *buf = nullptr;
-		return -1;
-	}
-	std::ifstream f(abs, std::ios::binary | std::ios::ate);
-	if (!f)
-	{
-		if (buf) *buf = nullptr;
-		return -1;
-	}
-	const auto sz = f.tellg();
-	if (sz < 0)
+	std::vector<uint8_t> bytes;
+	std::string err;
+	if (!gHost->ReadFileBytes(name, bytes, err))
 	{
 		if (buf) *buf = nullptr;
 		return -1;
 	}
 	if (!buf)
-		return (int)sz;
-	f.seekg(0, std::ios::beg);
-	char* mem = static_cast<char*>(std::malloc((size_t)sz + 1u));
+		return (int)bytes.size();
+	char* mem = static_cast<char*>(std::malloc(bytes.size() + 1u));
 	if (!mem)
 	{
 		*buf = nullptr;
 		return -1;
 	}
-	if (sz > 0 && !f.read(mem, sz))
-	{
-		std::free(mem);
-		*buf = nullptr;
-		return -1;
-	}
-	mem[(size_t)sz] = '\0';
+	if (!bytes.empty())
+		std::memcpy(mem, bytes.data(), bytes.size());
+	mem[bytes.size()] = '\0';
 	*buf = mem;
-	return (int)sz;
+	return (int)bytes.size();
 }
 
 qboolean Gi_FS_Exists(const char* filename)
 {
-	if (!gHost || !filename) return qfalse;
+	if (!gHost || !filename || !*filename) return qfalse;
+	std::string key;
+	if (gHost->ResolveVfsKey(filename, key))
+		return qtrue;
 	std::string abs;
-	return gHost->ResolveFile(filename, abs) ? qtrue : qfalse;
+	return gHost->SavePathExists(filename, abs) ? qtrue : qfalse;
 }
 
 void Gi_FS_FreeFile(void* buf) { std::free(buf); }
@@ -698,27 +767,37 @@ fileHandle_t OpenHandleInternal(const char* qpath, const char* mode)
 	if (!gHost || !qpath || !*qpath) return 0;
 	for (int i = 1; i < kMaxOpenFiles; ++i)
 	{
-		if (!gHost->openFiles[i].fp)
+		OpenFileSlot& slot = gHost->openFiles[i];
+		if (!slot.fp && !slot.isMem)
 		{
-			fs::path dst;
 			if (mode[0] == 'r')
 			{
+				std::string vfsKey;
+				if (gHost->env.vfs.readFile && gHost->ResolveVfsKey(qpath, vfsKey) &&
+					gHost->env.vfs.readFile(vfsKey.c_str(), slot.mem))
+				{
+					slot.isMem = true;
+					slot.memPos = 0;
+					slot.path = vfsKey;
+					return i;
+				}
 				std::string abs;
-				if (!gHost->ResolveFile(qpath, abs))
+				if (!gHost->SavePathExists(qpath, abs))
 					return 0;
-				dst = abs;
+				FILE* fp = std::fopen(abs.c_str(), mode);
+				if (!fp) return 0;
+				slot.fp = fp;
+				slot.path = abs;
+				return i;
 			}
-			else
-			{
-				dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(qpath);
-				std::error_code ec;
-				if (dst.has_parent_path())
-					fs::create_directories(dst.parent_path(), ec);
-			}
+			const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(qpath);
+			std::error_code ec;
+			if (dst.has_parent_path())
+				fs::create_directories(dst.parent_path(), ec);
 			FILE* fp = std::fopen(dst.string().c_str(), mode);
 			if (!fp) return 0;
-			gHost->openFiles[i].fp = fp;
-			gHost->openFiles[i].path = dst.string();
+			slot.fp = fp;
+			slot.path = dst.string();
 			return i;
 		}
 	}
@@ -735,6 +814,8 @@ int Gi_FS_FOpenFile(const char* qpath, fileHandle_t* file, fsMode_t mode)
 	if (!h) return -1;
 	if (m[0] == 'r')
 	{
+		if (gHost->openFiles[h].isMem)
+			return (int)gHost->openFiles[h].mem.size();
 		FILE* fp = gHost->openFiles[h].fp;
 		std::fseek(fp, 0, SEEK_END);
 		const long len = std::ftell(fp);
@@ -747,20 +828,8 @@ int Gi_FS_FOpenFile(const char* qpath, fileHandle_t* file, fsMode_t mode)
 char** Gi_FS_ListFiles(const char* path, const char* extension, int* numfiles)
 {
 	if (numfiles) *numfiles = 0;
-	if (!gHost || !path) return nullptr;
-	std::string pref = CleanRelPath(path);
-	if (!pref.empty() && pref.back() != '/') pref.push_back('/');
-	const std::string ext = extension ? ToLower(extension) : "";
-	std::vector<std::string> hits;
-	for (const auto& kv : gHost->vfsIndex)
-	{
-		if (kv.first.rfind(pref, 0) != 0) continue;
-		const std::string tail = kv.first.substr(pref.size());
-		if (tail.find('/') != std::string::npos) continue;
-		if (!ext.empty() && (tail.size() < ext.size() || tail.compare(tail.size() - ext.size(), ext.size(), ext) != 0))
-			continue;
-		hits.push_back(tail);
-	}
+	if (!gHost || !path || !gHost->env.vfs.listFiles) return nullptr;
+	std::vector<std::string> hits = gHost->env.vfs.listFiles(CleanRelPath(path).c_str(), extension);
 	std::sort(hits.begin(), hits.end());
 	char** list = static_cast<char**>(std::calloc(hits.size() + 1u, sizeof(char*)));
 	for (size_t i = 0; i < hits.size(); ++i)
@@ -788,31 +857,66 @@ int Gi_FS_Write(const void* buffer, int len, fileHandle_t f)
 
 int Gi_FS_Read(void* buffer, int len, fileHandle_t f)
 {
-	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp || !buffer || len <= 0)
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !buffer || len <= 0)
 		return 0;
-	return (int)std::fread(buffer, 1, (size_t)len, gHost->openFiles[f].fp);
+	OpenFileSlot& slot = gHost->openFiles[f];
+	if (slot.isMem)
+	{
+		if (slot.memPos >= slot.mem.size())
+			return 0;
+		const size_t avail = slot.mem.size() - slot.memPos;
+		const size_t n = std::min(avail, (size_t)len);
+		std::memcpy(buffer, slot.mem.data() + slot.memPos, n);
+		slot.memPos += n;
+		return (int)n;
+	}
+	if (!slot.fp)
+		return 0;
+	return (int)std::fread(buffer, 1, (size_t)len, slot.fp);
 }
 
 void Gi_FS_FCloseFile(fileHandle_t f)
 {
-	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp)
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles)
 		return;
-	std::fclose(gHost->openFiles[f].fp);
-	gHost->openFiles[f].fp = nullptr;
-	gHost->openFiles[f].path.clear();
+	OpenFileSlot& slot = gHost->openFiles[f];
+	if (slot.fp)
+	{
+		std::fclose(slot.fp);
+		slot.fp = nullptr;
+	}
+	slot.mem.clear();
+	slot.memPos = 0;
+	slot.isMem = false;
+	slot.path.clear();
 }
 
 int Gi_FS_FTell(fileHandle_t f)
 {
-	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp) return 0;
-	return (int)std::ftell(gHost->openFiles[f].fp);
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles) return 0;
+	const OpenFileSlot& slot = gHost->openFiles[f];
+	if (slot.isMem) return (int)slot.memPos;
+	return slot.fp ? (int)std::ftell(slot.fp) : 0;
 }
 
 int Gi_FS_FSeek(fileHandle_t f, long offset, int origin)
 {
-	if (!gHost || f <= 0 || f >= kMaxOpenFiles || !gHost->openFiles[f].fp) return -1;
+	if (!gHost || f <= 0 || f >= kMaxOpenFiles) return -1;
+	OpenFileSlot& slot = gHost->openFiles[f];
+	if (slot.isMem)
+	{
+		long base = 0;
+		if (origin == FS_SEEK_END) base = (long)slot.mem.size();
+		else if (origin == FS_SEEK_CUR) base = (long)slot.memPos;
+		const long next = base + offset;
+		if (next < 0 || next > (long)slot.mem.size())
+			return -1;
+		slot.memPos = (size_t)next;
+		return 0;
+	}
+	if (!slot.fp) return -1;
 	const int whence = (origin == FS_SEEK_END) ? SEEK_END : (origin == FS_SEEK_SET) ? SEEK_SET : SEEK_CUR;
-	return std::fseek(gHost->openFiles[f].fp, offset, whence);
+	return std::fseek(slot.fp, offset, whence);
 }
 
 void Gi_FS_Flush(fileHandle_t f)
@@ -828,10 +932,26 @@ void Gi_FS_DeleteFile(const char* filename)
 	fs::remove(fs::path(gHost->saveDir) / CleanRelPath(filename), ec);
 }
 
-int Gi_FS_GetFileList(const char* /*path*/, const char* /*ext*/, char* listbuf, int bufsize)
+int Gi_FS_GetFileList(const char* path, const char* ext, char* listbuf, int bufsize)
 {
 	if (listbuf && bufsize > 0) listbuf[0] = '\0';
-	return 0;
+	if (!gHost || !path || !listbuf || bufsize <= 0 || !gHost->env.vfs.listFiles)
+		return 0;
+	std::vector<std::string> hits = gHost->env.vfs.listFiles(CleanRelPath(path).c_str(), ext);
+	std::sort(hits.begin(), hits.end());
+	int offset = 0;
+	int count = 0;
+	for (const auto& name : hits)
+	{
+		const int need = (int)name.size() + 1;
+		if (offset + need > bufsize)
+			break;
+		std::memcpy(listbuf + offset, name.data(), name.size());
+		listbuf[offset + (int)name.size()] = '\0';
+		offset += need;
+		++count;
+	}
+	return count;
 }
 
 const char* Gi_GetArchiveFileName(const char* gameName, const char* filename, const char* extension, qboolean /*tempFile*/)
@@ -1079,12 +1199,57 @@ qboolean Gi_AreasConnected(int area1, int area2)
 	return (gHost && gHost->world.AreasConnected(area1, area2)) ? qtrue : qfalse;
 }
 
-int Gi_GetLightingGroup(const char* /*group_name*/) { return -1; }
-void Gi_SetDynamicLight(int /*dynamic_light*/, float /*intensity*/) {}
-void Gi_SetDynamicLightDefault(int /*dynamic_light*/, float /*intensity*/) {}
-void Gi_SetWindDirection(vec3_t /*direction*/) {}
-void Gi_SetWindIntensity(float /*wind_intensity*/) {}
-void Gi_SetWeatherInfo(weather_t /*type*/, int /*intensity*/) {}
+int Gi_GetLightingGroup(const char* group_name)
+{
+	if (!gHost || !group_name || !*group_name)
+		return -1;
+	const std::string key = ToLower(group_name);
+	auto it = gHost->lightingGroupMap.find(key);
+	if (it != gHost->lightingGroupMap.end())
+		return it->second;
+	if ((int)gHost->lightingGroupMap.size() >= MAX_LIGHTING_GROUPS)
+		return -1;
+	const int id = (int)gHost->lightingGroupMap.size();
+	gHost->lightingGroupMap.emplace(key, id);
+	return id;
+}
+
+void Gi_SetDynamicLight(int dynamic_light, float intensity)
+{
+	if (!gHost || dynamic_light < 0 || dynamic_light >= MAX_LIGHTING_GROUPS)
+		return;
+	gHost->dynamicLights[(size_t)dynamic_light] = intensity;
+}
+
+void Gi_SetDynamicLightDefault(int dynamic_light, float intensity)
+{
+	if (!gHost || dynamic_light < 0 || dynamic_light >= MAX_LIGHTING_GROUPS)
+		return;
+	gHost->dynamicLightDefaults[(size_t)dynamic_light] = intensity;
+}
+
+void Gi_SetWindDirection(vec3_t direction)
+{
+	if (!gHost || !direction)
+		return;
+	gHost->windDirection[0] = direction[0];
+	gHost->windDirection[1] = direction[1];
+	gHost->windDirection[2] = direction[2];
+}
+
+void Gi_SetWindIntensity(float wind_intensity)
+{
+	if (gHost)
+		gHost->windIntensity = wind_intensity;
+}
+
+void Gi_SetWeatherInfo(weather_t type, int intensity)
+{
+	if (!gHost)
+		return;
+	gHost->weatherType = (int)type;
+	gHost->weatherIntensity = intensity;
+}
 void Gi_SetTimeScale(float time_scale)
 {
 	if (!gHost) return;
@@ -1217,18 +1382,27 @@ int Gi_modelindex(const char* name)
 		return std::atoi(name + 1);
 	std::string err;
 	const int idx = gHost->models.RegisterModel(name, &err);
-	if (idx > 0 && idx < 512)
-		gHost->configstrings[(size_t)(32 + idx)] = name;
+	if (idx > 0 && idx < MAX_MODELS && (size_t)(CS_MODELS + idx) < gHost->configstrings.size())
+		gHost->configstrings[(size_t)(CS_MODELS + idx)] = name;
 	return idx;
 }
 
 void Gi_SetLightStyle(int i, const char* data)
 {
-	if (gHost && i >= 0 && i < 64 && 1900 + i < (int)gHost->configstrings.size())
-		gHost->configstrings[(size_t)(1900 + i)] = data ? data : "";
+	if (gHost && i >= 0 && i < MAX_LIGHTSTYLES && CS_LIGHTSTYLES + i < (int)gHost->configstrings.size())
+		gHost->configstrings[(size_t)(CS_LIGHTSTYLES + i)] = data ? data : "";
 }
 
-const char* Gi_GameDir(void) { return "ef2"; }
+const char* Gi_GameDir(void)
+{
+	if (!gHost)
+		return "";
+	std::string val;
+	if (!gHost->env.cvar.get || !gHost->env.cvar.get("com_game", val) || val.empty())
+		val = fs::path(gHost->dataDir).filename().string();
+	gHost->gameDirCache = val;
+	return gHost->gameDirCache.c_str();
+}
 
 // --- Model / TIKI / Anim / Frame / Surface / Morph / Tag / Alias callbacks ---
 
@@ -1887,11 +2061,61 @@ float Gi_SoundLength(const char* path)
 		return 1.0f;
 	return ResolveAndMeasureSoundLength(*gHost, path);
 }
-char* Gi_GetNextMorphTarget(const char* /*name*/, int* /*index*/, int* number_of_amplitudes, float* amplitude)
+char* Gi_GetNextMorphTarget(const char* name, int* index, int* number_of_amplitudes, float* amplitude)
 {
 	if (number_of_amplitudes) *number_of_amplitudes = 0;
 	if (amplitude) *amplitude = 0.0f;
-	return nullptr;
+	if (!gHost || !name || !*name || !index)
+	{
+		if (index) *index = -1;
+		return nullptr;
+	}
+	const std::string key = CleanRelPath(name);
+	auto it = gHost->dflsCache.find(key);
+	if (it == gHost->dflsCache.end())
+	{
+		std::string stripped = key;
+		if (stripped.rfind("localization/", 0) == 0)
+			stripped.erase(0, 13);
+		else if (stripped.rfind("loc/eng/", 0) == 0)
+			stripped.erase(0, 8);
+		const std::string dflsPrimary = df3::dfls::SoundPathToLipsyncPath(stripped.c_str());
+		const std::string dflsAlt = df3::dfls::SoundPathToLipsyncPath(key.c_str());
+		std::vector<uint8_t> bytes;
+		std::string err;
+		df3::dfls::Track trk;
+		if ((!dflsPrimary.empty() && gHost->ReadFileBytes(dflsPrimary, bytes, err)) ||
+			(!dflsAlt.empty() && gHost->ReadFileBytes(dflsAlt, bytes, err)))
+		{
+			df3::dfls::Decode(bytes.data(), bytes.size(), trk, err);
+		}
+		it = gHost->dflsCache.emplace(key, std::move(trk)).first;
+	}
+	const df3::dfls::Track& trk = it->second;
+	const int nextIdx = (*index < 0) ? 0 : (*index + 1);
+	if (nextIdx >= (int)trk.cues.size())
+	{
+		*index = -1;
+		return nullptr;
+	}
+	const df3::dfls::Cue& cue = trk.cues[(size_t)nextIdx];
+	*index = nextIdx;
+	if (number_of_amplitudes)
+		*number_of_amplitudes = (int)std::lround(((double)cue.timeMs / 1000.0) * (double)LIP_SYNC_HZ);
+	if (amplitude)
+		*amplitude = (cue.viseme == df3::dfls::Viseme::X) ? 0.0f : df3::dfls::VisemeOpenness(cue.viseme);
+	switch (cue.viseme)
+	{
+	case df3::dfls::Viseme::A: return const_cast<char*>("MORPH_M-B-P");
+	case df3::dfls::Viseme::B: return const_cast<char*>("MORPH_C-T");
+	case df3::dfls::Viseme::C: return const_cast<char*>("MORPH_E");
+	case df3::dfls::Viseme::D: return const_cast<char*>("MORPH_A-I");
+	case df3::dfls::Viseme::E: return const_cast<char*>("MORPH_O");
+	case df3::dfls::Viseme::F: return const_cast<char*>("MORPH_F-V");
+	case df3::dfls::Viseme::G: return const_cast<char*>("MORPH_L-Th");
+	case df3::dfls::Viseme::H: return const_cast<char*>("MORPH_Q-W");
+	default: return const_cast<char*>("morph_mouth_base");
+	}
 }
 
 void Gi_LocateGameData(gentity_t* gEnts, int numGEntities, int sizeofGEntity_t, playerState_t* clients,
@@ -1911,7 +2135,13 @@ void Gi_LocateGameData(gentity_t* gEnts, int numGEntities, int sizeofGEntity_t, 
 	}
 }
 
-void Gi_SetFarPlane(int /*farplane*/, qboolean /*farplane_cull*/) {}
+void Gi_SetFarPlane(int farplane, qboolean farplane_cull)
+{
+	if (!gHost)
+		return;
+	gHost->farplaneDist = farplane;
+	gHost->farplaneCull = (farplane_cull != qfalse);
+}
 void Gi_TikiReload(const char* /*modelstr*/) {}
 void Gi_TikiLoadFromTS(const char* /*path*/, const char* /*tikidata*/) {}
 void* Gi_ToolServerGetData(void) { return nullptr; }
@@ -1959,9 +2189,78 @@ int Gi_MObjective_GetIndexFromName(const char* name)
 		if (ToLower(gHost->objectives[i].name) == q) return (int)i;
 	return -1;
 }
-void Gi_MObjective_NewObjective(const char* name) { FindObj(name, true); }
+void Gi_MObjective_NewObjective(const char* name)
+{
+	ObjectiveEntry* o = FindObj(name, true);
+	if (o && o->description.empty() && gHost)
+	{
+		auto it = gHost->objectiveDescs.find(ToLower(name));
+		if (it != gHost->objectiveDescs.end())
+			o->description = it->second;
+	}
+}
 void Gi_MObjective_ClearObjectiveList(void) { if (gHost) gHost->objectives.clear(); }
-void Gi_MObjective_ParseObjectiveFile(const char* /*levelname*/) {}
+void Gi_MObjective_ParseObjectiveFile(const char* levelname)
+{
+	if (!gHost)
+		return;
+	std::vector<uint8_t> buf;
+	std::string err;
+	if (gHost->ReadFileBytes("global/objectiveslist.dfscript", buf, err))
+	{
+		dfscript::File doc;
+		if (dfscript::Parse(reinterpret_cast<const char*>(buf.data()), buf.size(),
+							"global/objectiveslist.dfscript", doc, err) &&
+			doc.kind == dfscript::Kind::Data)
+		{
+			for (const dfscript::Node& sec : doc.sections)
+			{
+				if (!sec.bBlock || sec.name != "objectives")
+					continue;
+				for (const dfscript::Node& kv : sec.kids)
+				{
+					if (!kv.bBlock && !kv.items.empty())
+						gHost->objectiveDescs[ToLower(kv.name)] = kv.items[0].text;
+				}
+			}
+		}
+	}
+	if (levelname && *levelname)
+	{
+		std::vector<uint8_t> lvlBuf;
+		if (gHost->ReadFileBytes(std::string("text/en/objectives_") + CleanRelPath(levelname) + ".def", lvlBuf, err))
+		{
+			const std::string text(reinterpret_cast<const char*>(lvlBuf.data()), lvlBuf.size());
+			size_t pos = 0;
+			while (pos < text.size())
+			{
+				size_t nl = text.find('\n', pos);
+				if (nl == std::string::npos) nl = text.size();
+				const std::string line = text.substr(pos, nl - pos);
+				pos = nl + 1;
+				const size_t q1 = line.find('"');
+				const size_t q2 = (q1 != std::string::npos) ? line.rfind('"') : std::string::npos;
+				if (q1 != std::string::npos && q2 != std::string::npos && q2 > q1)
+				{
+					std::string k = line.substr(0, q1);
+					while (!k.empty() && std::isspace((unsigned char)k.back())) k.pop_back();
+					while (!k.empty() && std::isspace((unsigned char)k.front())) k.erase(0, 1);
+					if (!k.empty() && k[0] != '#' && k.rfind("//", 0) != 0)
+						gHost->objectiveDescs[ToLower(k)] = line.substr(q1 + 1, q2 - q1 - 1);
+				}
+			}
+		}
+	}
+	for (auto& o : gHost->objectives)
+	{
+		if (o.description.empty())
+		{
+			auto it = gHost->objectiveDescs.find(ToLower(o.name));
+			if (it != gHost->objectiveDescs.end())
+				o.description = it->second;
+		}
+	}
+}
 void Gi_MObjective_Update(const char* /*objectivesName*/) {}
 int Gi_MObjective_GetNumObjectives(void) { return gHost ? (int)gHost->objectives.size() : 0; }
 int Gi_MObjective_GetNumActiveObjectives(void)
@@ -2045,11 +2344,53 @@ unsigned int Gi_GetViewModeMask(const char* viewModeName)
 unsigned int Gi_GetViewModeClassMask(const char* className) { return Gi_GetViewModeMask(className); }
 qboolean Gi_GetViewModeSendInMode(unsigned int /*mask*/) { return qtrue; }
 qboolean Gi_GetViewModeSendNotInMode(unsigned int /*mask*/) { return qfalse; }
-qboolean Gi_GetViewModeScreenBlend(unsigned int /*mask*/, vec3_t color, float* alpha, qboolean* additive)
+qboolean Gi_GetViewModeScreenBlend(unsigned int mask, vec3_t color, float* alpha, qboolean* additive)
 {
 	if (color) { color[0] = color[1] = color[2] = 0.0f; }
 	if (alpha) *alpha = 0.0f;
 	if (additive) *additive = qfalse;
+	if ((mask & (1u << 3)) != 0)
+	{
+		if (color) { color[0] = 0.15f; color[1] = 0.85f; color[2] = 0.25f; }
+		if (alpha) *alpha = 0.22f;
+		if (additive) *additive = qtrue;
+		return qtrue;
+	}
+	if ((mask & (1u << 1)) != 0)
+	{
+		if (color) { color[0] = 0.10f; color[1] = 0.55f; color[2] = 0.95f; }
+		if (alpha) *alpha = 0.16f;
+		if (additive) *additive = qtrue;
+		return qtrue;
+	}
+	if ((mask & (1u << 2)) != 0)
+	{
+		if (color) { color[0] = 0.95f; color[1] = 0.35f; color[2] = 0.10f; }
+		if (alpha) *alpha = 0.16f;
+		if (additive) *additive = qtrue;
+		return qtrue;
+	}
+	if ((mask & (1u << 4)) != 0)
+	{
+		if (color) { color[0] = 0.35f; color[1] = 0.35f; color[2] = 0.95f; }
+		if (alpha) *alpha = 0.16f;
+		if (additive) *additive = qtrue;
+		return qtrue;
+	}
+	if ((mask & (1u << 5)) != 0)
+	{
+		if (color) { color[0] = 0.65f; color[1] = 0.85f; color[2] = 0.15f; }
+		if (alpha) *alpha = 0.16f;
+		if (additive) *additive = qtrue;
+		return qtrue;
+	}
+	if ((mask & (1u << 6)) != 0)
+	{
+		if (color) { color[0] = 0.10f; color[1] = 0.85f; color[2] = 0.85f; }
+		if (alpha) *alpha = 0.16f;
+		if (additive) *additive = qtrue;
+		return qtrue;
+	}
 	return qfalse;
 }
 
@@ -2076,7 +2417,17 @@ void Gi_BSPModelMinsMaxsOrigin(int modelnum, vec3_t /*angles*/, vec3_t mins, vec
 int Gi_PointContentsSimple(vec3_t point) { return Gi_pointcontents(point, ENTITYNUM_NONE); }
 int Gi_AvailableMemory(void) { return 64 << 20; }
 void* Gi_HunkAlloc(int size) { return Gi_Malloc(size); }
-void Gi_DropClient(int /*clientNum*/, const char* /*reason*/) {}
+void Gi_DropClient(int clientNum, const char* reason)
+{
+	if (!gHost)
+		return;
+	const std::string why = reason ? reason : "dropped";
+	gHost->Log(2, "DropClient: " + why + "\n");
+	if (clientNum == 0)
+		gHost->clientConnected = false;
+	if (gHost->serverCmdQueue.size() < 256)
+		gHost->serverCmdQueue.emplace_back("disconnect \"" + why + "\"");
+}
 void Gi_SV_GetServerinfo(char* buf, int bufsize)
 {
 	if (buf && bufsize > 0) std::snprintf(buf, (size_t)bufsize, "\\mapname\\%s", gHost ? gHost->mapName.c_str() : "");
@@ -2339,13 +2690,24 @@ Ef2Server::~Ef2Server()
 	delete impl_;
 }
 
+void Ef2Server::SetHostEnv(HostEnv env)
+{
+	if (impl_)
+		impl_->env = std::move(env);
+}
+
 bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std::string& err)
 {
 	Shutdown();
 	impl_->dataDir = dataDir;
 	impl_->saveDir = saveDir.empty() ? (fs::path(dataDir) / "saves").string() : saveDir;
 	impl_->lastError.clear();
-	impl_->RebuildVfsIndex();
+	impl_->gameDirCache.clear();
+	impl_->dflsCache.clear();
+	impl_->objectiveDescs.clear();
+	impl_->lightingGroupMap.clear();
+	impl_->dynamicLights.fill(1.0f);
+	impl_->dynamicLightDefaults.fill(1.0f);
 
 	impl_->models.SetReader([this](const std::string& relPath, std::vector<uint8_t>& out, std::string& rerr) {
 		return impl_->ReadFileBytes(relPath, out, rerr);
@@ -2365,8 +2727,7 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 	impl_->GetOrCreateCvar("bot_enable", "0", 0);
 	impl_->GetOrCreateCvar("precache", "1", 0);
 
-	// Load EF2 game defaults (e.g. g_statefile "global/munro", sv_maxspeed 300)
-	// from native global/game.dfscript (with legacy global/game.cfg fallback).
+	// Load game cvar defaults from native global/game.dfscript (with legacy global/game.cfg fallback).
 	{
 		std::vector<uint8_t> cfgBytes;
 		std::string cfgErr;
@@ -2430,8 +2791,6 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 				}
 			}
 		}
-		impl_->GetOrCreateCvar("g_statefile", "global/munro", 0);
-		impl_->GetOrCreateCvar("g_playermodel", "char/munro", 0);
 	}
 
 	impl_->ge = GetGameAPI(&impl_->gi);
@@ -2451,9 +2810,11 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 		return false;
 	}
 
-	// EF1 maps use Q3 56-unit player height (50-unit eye height) vs EF2's 96/85.
-	if (ToLower(fs::path(impl_->dataDir).filename().string()) == "ef1")
-		impl_->SetCvar("sv_defaultviewheight", "50");
+	const float vh = (impl_->env.defaultViewheight > 0.0f) ? impl_->env.defaultViewheight : 85.0f;
+	char vhBuf[32];
+	std::snprintf(vhBuf, sizeof(vhBuf), "%.0f", vh);
+	impl_->SetCvar("sv_defaultviewheight", vhBuf);
+	impl_->SetCvar("g_ef1mode", impl_->env.cinematicSkipFallback ? "1" : "0");
 
 	impl_->initialized = true;
 	return true;
@@ -2500,6 +2861,16 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 	impl_->clientConnected = false;
 	impl_->models.Clear();
 	impl_->exprCache.clear();
+	impl_->dflsCache.clear();
+	impl_->lightingGroupMap.clear();
+	impl_->dynamicLights.fill(1.0f);
+	impl_->dynamicLightDefaults.fill(1.0f);
+	impl_->windDirection[0] = impl_->windDirection[1] = impl_->windDirection[2] = 0.0f;
+	impl_->windIntensity = 0.0f;
+	impl_->weatherType = 0;
+	impl_->weatherIntensity = 0;
+	impl_->farplaneDist = 0;
+	impl_->farplaneCull = false;
 	impl_->aliasMirrorNodes.clear();
 	impl_->aliasMirrorActors.clear();
 	impl_->objectives.clear();
@@ -2513,147 +2884,9 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 
 	gHost = impl_;
 	impl_->ge->error_message = nullptr;
-	// Normalize EF1 entity lumps at load time so all 69 migrated EF1 maps get
-	// clean EF2 door flags, NPC_targetname/NPC_target links, brush explodables,
-	// and zero spam from EF1-only metadata keys.
-	std::string spawnEnts = impl_->world.EntityString();
-	std::string normDataDir = impl_->dataDir;
-	while (!normDataDir.empty() && (normDataDir.back() == '/' || normDataDir.back() == '\\'))
-		normDataDir.pop_back();
-	const bool isEf1 = (ToLower(fs::path(normDataDir).filename().string()) == "ef1");
-	impl_->SetCvar("g_ef1mode", isEf1 ? "1" : "0");
-	std::string ef1StartTarget;
-	if (isEf1)
-	{
-		auto sanitizeIdent = [](const std::string& raw) {
-			std::string out;
-			out.reserve(raw.size());
-			for (char c : raw)
-				out.push_back((std::isalnum((unsigned char)c) || c == '_') ? (char)std::tolower((unsigned char)c) : '_');
-			return out;
-		};
-		auto isEf1MetaKey = [](const std::string& kl, bool isActor) -> bool {
-			if (kl == "soundset" || kl == "infostring" || kl == "npc_type" || kl == "nocombatsounds" ||
-				kl == "nobasicsounds" || kl == "noextrasounds" || kl == "noscavsounds" ||
-				kl == "ownername" || kl == "target2" || kl == "closetarget" || kl == "opentarget" ||
-				kl == "playerteam" || kl == "model2" || kl == "noted" ||
-				kl == "ffdeathscript" || kl == "material" || kl == "sounds" || kl == "paintarget" ||
-				kl == "cameragroup" || kl == "splashdamage" || kl == "splashradius" ||
-				kl == "script_targetname" || kl == "spawnscript" || kl == "usescript" ||
-				kl == "deathscript" || kl == "painscript" || kl == "blockedscript" ||
-				kl == "angscript" || kl == "angerscript" || kl == "awakescript" ||
-				kl == "touchscript" || kl == "attackscript" || kl == "fleescript")
-				return true;
-			if (kl == "statefile" && !isActor)
-				return true;
-			if (kl.rfind("parm", 0) == 0 && kl.size() > 4 && std::isdigit((unsigned char)kl[4]))
-				return true;
-			return false;
-		};
-
-		std::string patched;
-		patched.reserve(spawnEnts.size() + 2048);
-		size_t pos = 0;
-		while (pos < spawnEnts.size())
-		{
-			const size_t openB = spawnEnts.find('{', pos);
-			if (openB == std::string::npos)
-			{
-				patched.append(spawnEnts, pos, std::string::npos);
-				break;
-			}
-			patched.append(spawnEnts, pos, openB - pos);
-			const size_t closeB = spawnEnts.find('}', openB);
-			if (closeB == std::string::npos)
-			{
-				patched.append(spawnEnts, openB, std::string::npos);
-				break;
-			}
-			const std::string blk = spawnEnts.substr(openB + 1, closeB - openB - 1);
-			std::vector<std::pair<std::string, std::string>> kvs;
-			std::string cnLower, modelVal, npcTargetName, npcTarget, curTargetName, curTarget;
-			int rawSf = 0;
-			bool hasSf = false;
-			size_t p = 0;
-			while (p < blk.size())
-			{
-				const size_t q1 = blk.find('"', p);
-				if (q1 == std::string::npos) break;
-				const size_t q2 = blk.find('"', q1 + 1);
-				if (q2 == std::string::npos) break;
-				const size_t q3 = blk.find('"', q2 + 1);
-				if (q3 == std::string::npos) break;
-				const size_t q4 = blk.find('"', q3 + 1);
-				if (q4 == std::string::npos) break;
-				const std::string k = blk.substr(q1 + 1, q2 - q1 - 1);
-				const std::string v = blk.substr(q3 + 1, q4 - q3 - 1);
-				p = q4 + 1;
-				const std::string kl = ToLower(k);
-				if (kl == "classname") cnLower = ToLower(v);
-				else if (kl == "model") modelVal = v;
-				else if (kl == "targetname") curTargetName = v;
-				else if (kl == "target") curTarget = v;
-				else if (kl == "npc_targetname") { npcTargetName = v; continue; }
-				else if (kl == "npc_target") { npcTarget = v; continue; }
-				else if (kl == "spawnflags") { rawSf = std::atoi(v.c_str()); hasSf = true; }
-				kvs.emplace_back(k, v);
-			}
-
-			const bool isDoor = (cnLower == "func_door");
-			const bool isBrushExpl = (cnLower == "func_explodable" && !modelVal.empty() && modelVal[0] == '*');
-			const bool isActor = (cnLower.rfind("monster_", 0) == 0 || cnLower.rfind("actor_", 0) == 0 || cnLower.rfind("npc_", 0) == 0);
-			if (curTargetName.empty() && !npcTargetName.empty())
-			{
-				curTargetName = sanitizeIdent(npcTargetName);
-				kvs.emplace_back("targetname", curTargetName);
-			}
-			if (curTarget.empty() && !npcTarget.empty())
-			{
-				curTarget = sanitizeIdent(npcTarget);
-				kvs.emplace_back("target", curTarget);
-			}
-			if (cnLower == "info_player_start" && !curTarget.empty() && ef1StartTarget.empty())
-				ef1StartTarget = sanitizeIdent(curTarget);
-
-			patched += "{\n";
-			for (auto& kv : kvs)
-			{
-				const std::string kl = ToLower(kv.first);
-				if (isEf1MetaKey(kl, isActor))
-					continue;
-				if (isDoor && kl == "spawnflags")
-					continue;
-				if (isDoor && kl == "dmg" && std::atoi(kv.second.c_str()) < 0)
-					kv.second = "0";
-				if (isBrushExpl && kl == "classname")
-					kv.second = "func_explodingwall";
-				patched += "\"" + kv.first + "\" \"" + kv.second + "\"\n";
-			}
-			if (isDoor)
-			{
-				int ef2Sf = rawSf;
-				if ((rawSf & (64 | 128)) == 0)
-				{
-					ef2Sf = 0;
-					if (rawSf & 1) ef2Sf |= 1;
-					if ((rawSf & 8) && !curTargetName.empty()) ef2Sf |= 32;
-					if (curTargetName.empty() && !(ef2Sf & 32)) ef2Sf |= 64;
-				}
-				if (ef2Sf != 0)
-					patched += "\"spawnflags\" \"" + std::to_string(ef2Sf) + "\"\n";
-			}
-			else if (hasSf && cnLower == "info_player_start")
-			{
-				// Already emitted in kvs loop above.
-			}
-			patched += "}";
-			pos = closeB + 1;
-		}
-		spawnEnts.swap(patched);
-	}
 	ef2_diag::Reset(mapName);
 	const std::string spawnMapArg = spawnSuffix.empty() ? mapName : (mapName + spawnSuffix);
-	impl_->ge->SpawnEntities(spawnMapArg.c_str(), spawnEnts.c_str(), impl_->levelTimeMs);
+	impl_->ge->SpawnEntities(spawnMapArg.c_str(), impl_->world.EntityString().c_str(), impl_->levelTimeMs);
 	if (impl_->ge->error_message)
 	{
 		err = std::string("G_SpawnEntities error: ") + impl_->ge->error_message;
@@ -2661,7 +2894,24 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 		return false;
 	}
 
-	impl_->clientUserinfo = "\\name\\Munro\\model\\char/hazardteam_munro-voyager.tik";
+	std::string playerName = impl_->env.defaultPlayerName;
+	if (playerName.empty())
+	{
+		if (const cvar_t* cv = Gi_cvar_get("name"); cv && cv->string && cv->string[0])
+			playerName = cv->string;
+		else
+			playerName = "Player";
+	}
+	std::string playerModel = impl_->env.defaultPlayerModel;
+	if (playerModel.empty())
+	{
+		if (const cvar_t* cv = Gi_cvar_get("g_playermodel"); cv && cv->string && cv->string[0])
+			playerModel = std::string(cv->string) + ".tik";
+	}
+	impl_->clientUserinfo = "\\name\\" + playerName;
+	if (!playerModel.empty())
+		impl_->clientUserinfo += "\\model\\" + playerModel;
+
 	const char* deny = impl_->ge->ClientConnect(0, qtrue, qfalse, qfalse);
 	if (deny)
 	{
@@ -2687,11 +2937,6 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 	}
 
 	impl_->mapLoaded = true;
-	if (isEf1 && !ef1StartTarget.empty())
-	{
-		// EF1 info_player_start fires its target on player spawn (opening cutscenes/relays).
-		ConsoleCommand("script trigger $" + ef1StartTarget);
-	}
 	return true;
 }
 
@@ -2865,11 +3110,16 @@ void Ef2Server::Shutdown()
 		impl_->ge->Shutdown();
 	}
 	for (int i = 1; i < kMaxOpenFiles; ++i)
+	{
 		if (impl_->openFiles[i].fp)
 		{
 			std::fclose(impl_->openFiles[i].fp);
 			impl_->openFiles[i].fp = nullptr;
 		}
+		impl_->openFiles[i].mem.clear();
+		impl_->openFiles[i].memPos = 0;
+		impl_->openFiles[i].isMem = false;
+	}
 	if (impl_->debugLinesPtr)
 	{
 		std::free(impl_->debugLinesPtr);
@@ -3096,6 +3346,35 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 			out.farplaneColor[2] = b;
 		}
 	}
+	else if (impl_->farplaneDist > 16)
+	{
+		out.farplaneFog = impl_->farplaneCull;
+		out.farplaneDist = (float)impl_->farplaneDist;
+	}
+	out.windDirection[0] = impl_->windDirection[0];
+	out.windDirection[1] = impl_->windDirection[1];
+	out.windDirection[2] = impl_->windDirection[2];
+	out.windIntensity = impl_->windIntensity;
+	static_assert(MAX_LIGHTING_GROUPS == 32, "PlayerSnapshot::dynamicLights size must match MAX_LIGHTING_GROUPS");
+	out.weatherType = impl_->weatherType;
+	out.weatherIntensity = impl_->weatherIntensity;
+	out.reverbType = ps.reverb_type;
+	out.reverbLevel = ps.reverb_level;
+	{
+		// Matches eaxmodes[] in src/game/ef2/game/q_shared.c (not exported from libef2_fgame.so).
+		static constexpr const char* kEaxModeNames[] = {
+			"generic", "paddedcell", "room", "bathroom", "livingroom",
+			"stoneroom", "auditorium", "concerthall", "cave", "arena",
+			"hangar", "carpetedhallway", "hallway", "stonecorridor", "alley",
+			"forest", "city", "mountains", "quarry", "plain",
+			"parkinglot", "sewerpipe", "underwater", "drugged", "dizzy",
+			"psychotic"
+		};
+		static_assert(std::size(kEaxModeNames) == eax_totalnumber, "kEaxModeNames must match eax_totalnumber");
+		if (ps.reverb_type >= 0 && ps.reverb_type < eax_totalnumber)
+			out.reverbZone = kEaxModeNames[ps.reverb_type];
+	}
+	out.dynamicLights = impl_->dynamicLights;
 	out.musicMood = ps.current_music_mood;
 	out.fallbackMusicMood = ps.fallback_music_mood;
 	return true;
@@ -3177,6 +3456,7 @@ void SetActiveServer(Ef2Server* server) { gActiveServer = server; }
 
 const std::vector<std::string>& Ef2Server::LogLines() const { return impl_->logLines; }
 const WorldCollision& Ef2Server::World() const { return impl_->world; }
+int Ef2Server::PointContents(const float p[3]) const { return (p && IsMapLoaded()) ? impl_->world.PointContents(p, 0) : 0; }
 const dfo_model::ModelRegistry& Ef2Server::Models() const { return impl_->models; }
 
 void Ef2Server::SetLogCallback(std::function<void(int, const std::string&)> cb)

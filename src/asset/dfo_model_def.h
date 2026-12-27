@@ -251,6 +251,40 @@ struct ModelDef
 							 int torsoAnim = -1,
 							 int torsoFrame = 0) const;
 
+	// Evaluate local bone poses at continuous fractional clip times (60-144 FPS SLERP/LERP).
+	bool EvaluateLocalPoseFractional(int animNum,
+									 float timeSec,
+									 std::vector<dfo_anim::BonePose>& outLocal,
+									 bool loop = true,
+									 bool useLegs = true,
+									 bool useTorso = false,
+									 int torsoAnim = -1,
+									 float torsoTimeSec = 0.0f,
+									 bool torsoLoop = true,
+									 const BoneOverride* overrides = nullptr,
+									 int numOverrides = 0) const;
+
+	// Evaluate full skeletal pose at continuous fractional clip times into world/skin matrices.
+	bool EvaluatePoseAndSkinFractional(int animNum,
+									   float timeSec,
+									   std::vector<dfo_anim::Mat3x4>* outWorld,
+									   std::vector<dfo_anim::Mat3x4>* outSkin,
+									   const BoneOverride* overrides = nullptr,
+									   int numOverrides = 0,
+									   bool useLegs = true,
+									   bool useTorso = false,
+									   int torsoAnim = -1,
+									   float torsoTimeSec = 0.0f,
+									   bool loop = true,
+									   bool torsoLoop = true) const;
+
+	// Evaluate tag/bone orientation directly from precomputed model-space world bone matrices.
+	TagOrientation EvaluateTagFromWorld(int tagNum,
+										float entScale,
+										const std::vector<dfo_anim::Mat3x4>& worldBones) const;
+
+	bool HasTorsoMask() const;
+
 	TagOrientation EvaluateTagOrientation(int animNum,
 										  int frameNum,
 										  int tagNum,

@@ -47,14 +47,13 @@ trap cleanup EXIT
 
 # Assemble self-contained no-retail staging directory.
 RUN="$WORK/run"
-mkdir -p "$RUN/assets" "$RUN/data/ja/maps" "$RUN/data/ja/shaders" \
-         "$RUN/data/ja/texture/df3" "$RUN/data/ja/textures/df3" \
-         "$RUN/data/ja/models/players/df3pbr" "$RUN/user" "$RUN/xdg"
+mkdir -p "$RUN/assets" "$RUN/data/ef2/maps" "$RUN/data/ef2/shaders" \
+         "$RUN/data/ef2/texture/df3" "$RUN/data/ef2/textures/df3" \
+         "$RUN/data/ef2/models/players/df3pbr" "$RUN/user" "$RUN/xdg"
 
 cp -r "$ROOT/assets/." "$RUN/assets/"
-cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
-cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
-python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
+cp -r "$HERE/fixtures/game/." "$RUN/data/ef2/"
+cp "$ROOT/games/ef2"/*.dfscript "$RUN/data/ef2/"
 cp "$ENGINE" "$RUN/"
 if [ -f "$GAME" ]; then cp "$GAME" "$RUN/"; fi
 
@@ -69,12 +68,12 @@ fi
 python3 "$ROOT/tools/package/manifest.py" "$RUN/assets" >/dev/null
 
 # Generate 6-face test sky cubemap + PBR material maps (zero retail).
-python3 "$HERE/make_test_sky.py" "$RUN/data/ja/textures/df3" sky >/dev/null
-python3 "$HERE/make_test_material.py" "$RUN/data/ja/textures/df3" >/dev/null
+python3 "$HERE/make_test_sky.py" "$RUN/data/ef2/textures/df3" sky >/dev/null
+python3 "$HERE/make_test_material.py" "$RUN/data/ef2/textures/df3" >/dev/null
 
 # Character model with stripped base shader so df3pbr uses our PBR VARS variant.
 python3 "$HERE/make_test_dfo.py" character \
-    "$RUN/data/ja/models/players/df3pbr/model.dfo" \
+    "$RUN/data/ef2/models/players/df3pbr/model.dfo" \
     --strip-base --variant "default=df3/pbr_body" >/dev/null
 
 # Generate procedural checkered stone albedo + flat liquid base PNG via stdlib.
@@ -99,10 +98,10 @@ png_compare.write_png_rgb(Path(sys.argv[2]), w, h, stone)
 
 base = bytearray([200, 200, 200] * (32 * 32))
 png_compare.write_png_rgb(Path(sys.argv[3]), 32, 32, base)
-' "$HERE" "$RUN/data/ja/texture/df3/ref_stone.png" "$RUN/data/ja/texture/df3/liquid_base.png"
+' "$HERE" "$RUN/data/ef2/texture/df3/ref_stone.png" "$RUN/data/ef2/texture/df3/liquid_base.png"
 
 # Typed .dfm materials (stone PBR room, water, lava, slime).
-cat > "$RUN/data/ja/texture/df3/ref_stone.dfm" <<'EOF'
+cat > "$RUN/data/ef2/texture/df3/ref_stone.dfm" <<'EOF'
 @version 2
 @kind dfm
 material {
@@ -111,7 +110,7 @@ material {
 }
 EOF
 
-cat > "$RUN/data/ja/texture/df3/ref_water.dfm" <<'EOF'
+cat > "$RUN/data/ef2/texture/df3/ref_water.dfm" <<'EOF'
 @version 2
 @kind dfm
 material {
@@ -128,7 +127,7 @@ material {
 }
 EOF
 
-cat > "$RUN/data/ja/texture/df3/ref_lava.dfm" <<'EOF'
+cat > "$RUN/data/ef2/texture/df3/ref_lava.dfm" <<'EOF'
 @version 2
 @kind dfm
 material {
@@ -142,7 +141,7 @@ material {
 }
 EOF
 
-cat > "$RUN/data/ja/texture/df3/ref_slime.dfm" <<'EOF'
+cat > "$RUN/data/ef2/texture/df3/ref_slime.dfm" <<'EOF'
 @version 2
 @kind dfm
 material {
@@ -164,26 +163,26 @@ EOF
 #  - df3_ref_slime: toxic slime pool (.dfm VOL-05 soft emission)
 python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap \
-    "$RUN/data/ja/level/df3_ref_world.dfw" >/dev/null
+    "$RUN/data/ef2/level/df3_ref_world.dfw" >/dev/null
 
 python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
-    "$RUN/data/ja/level/df3_ref_sky.dfw" >/dev/null
+    "$RUN/data/ef2/level/df3_ref_sky.dfw" >/dev/null
 
 python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
     --water textures/df3/ref_water \
-    "$RUN/data/ja/level/df3_ref_water.dfw" >/dev/null
+    "$RUN/data/ef2/level/df3_ref_water.dfw" >/dev/null
 
 python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
     --water textures/df3/ref_lava \
-    "$RUN/data/ja/level/df3_ref_lava.dfw" >/dev/null
+    "$RUN/data/ef2/level/df3_ref_lava.dfw" >/dev/null
 
 python3 "$HERE/make_test_dfw.py" \
     --shader textures/df3/ref_stone --lightmap --sky textures/df3/sky \
     --water textures/df3/ref_slime \
-    "$RUN/data/ja/level/df3_ref_slime.dfw" >/dev/null
+    "$RUN/data/ef2/level/df3_ref_slime.dfw" >/dev/null
 
 # Own Xvfb display at 640x360.
 . "$HERE/xvfb_own.sh"
@@ -197,7 +196,7 @@ done
 [ -n "$LVP_ICD" ] || { echo "FAIL: lavapipe ICD not found" >&2; exit 2; }
 
 LOG="$WORK/engine.log"
-CFG="$RUN/data/ja/ref_capture.cfg"
+CFG="$RUN/data/ef2/ref_capture.cfg"
 cat > "$CFG" <<'EOF'
 set r_autoExposure 0
 set r_liquidWaveSpeed 0
@@ -273,7 +272,7 @@ VK_ICD_FILENAMES="$LVP_ICD" \
 VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation" \
 SDL_AUDIODRIVER=dummy \
 timeout 120 "$RUN/df3.$ARCH" \
-    +set com_game academy \
+    +set com_game ef2 \
     +set g_char_model df3pbr \
     +set fixedtime 33 \
     +set fs_basepath "$RUN" \
@@ -307,7 +306,7 @@ if grep -E "Validation Error|VUID-|ERROR:" "$LOG" >/dev/null 2>&1; then
     exit 1
 fi
 
-SHOT_DIR="$RUN/user/ja/screenshots"
+SHOT_DIR="$RUN/user/ef2/screenshots"
 if [ ! -d "$SHOT_DIR" ]; then
     SHOT_DIR="$(find "$RUN" -type d -name screenshots 2>/dev/null | head -n 1 || true)"
 fi

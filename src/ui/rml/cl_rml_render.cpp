@@ -230,12 +230,32 @@ public:
 
 	void SetScissorRegion( Rml::Rectanglei region ) override
 	{
+		lastScissorRegion = region;
 		if ( !scissorEnabled ) {
 			return;
 		}
 
 		re.Scissor( (float)region.Left(), (float)region.Top(),
 			(float)region.Width(), (float)region.Height() );
+	}
+
+	void BeginElementScissor( float x, float y, float w, float h )
+	{
+		savedScissorEnabled = scissorEnabled;
+		savedScissorRegion = lastScissorRegion;
+		re.Scissor( x, y, w, h );
+	}
+
+	void EndElementScissor( void )
+	{
+		if ( savedScissorEnabled ) {
+			re.Scissor( (float)savedScissorRegion.Left(), (float)savedScissorRegion.Top(),
+				(float)savedScissorRegion.Width(), (float)savedScissorRegion.Height() );
+		} else {
+			re.Scissor( -1.0f, 0.0f, 0.0f, 0.0f );
+		}
+		scissorEnabled = savedScissorEnabled;
+		lastScissorRegion = savedScissorRegion;
 	}
 
 	void SetTransform( const Rml::Matrix4f *transform ) override
@@ -256,6 +276,9 @@ private:
 		bool		free;
 	};
 	bool						scissorEnabled = false;
+	Rml::Rectanglei				lastScissorRegion;
+	bool						savedScissorEnabled = false;
+	Rml::Rectanglei				savedScissorRegion;
 	bool						transformEnabled = false;
 	Rml::Matrix4f				transformMatrix = Rml::Matrix4f::Identity();
 	Rml::Vector<r2dVertex_t>	transformedVerts;
@@ -274,6 +297,16 @@ Rml::RenderInterface *CL_RmlRenderInterface( void )
 void CL_RmlRenderReset( void )
 {
 	rml_render.ResetGeneratedTextures();
+}
+
+void CL_RmlMapBeginScissor( float x, float y, float w, float h )
+{
+	rml_render.BeginElementScissor( x, y, w, h );
+}
+
+void CL_RmlMapEndScissor( void )
+{
+	rml_render.EndElementScissor();
 }
 
 #endif // DF3_RMLUI

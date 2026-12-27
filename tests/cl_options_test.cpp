@@ -182,12 +182,13 @@ int main() {
 	const uiOption_t *optSens = FindOpt( "sensitivity" );
 	const uiOption_t *optSub = FindOpt( "g_subtitles" );
 	const uiOption_t *optSkill = FindOpt( "g_spskill" );
-	const uiOption_t *optSaber = FindOpt( "g_saber_color" );
 	const uiOption_t *optCube = FindOpt( "r_cubeMapping" );
 	const uiOption_t *optFovEarly = FindOpt( "cg_fov" );
 
 	CHECK( optMode && optFull && optGamma && optVol && optMusic && optVoice );
-	CHECK( optSens && optSub && optSkill && optSaber && optCube && optFovEarly );
+	CHECK( optSens && optSub && optSkill && optCube && optFovEarly );
+	CHECK( FindOpt( "g_saber_color" ) == nullptr );
+	CHECK( FindOpt( "g_saberRealisticCombat" ) == nullptr );
 	CHECK( FindOpt( "r_subdivisions" ) == nullptr );
 	CHECK( FindOpt( "r_nocurves" ) == nullptr );
 	CHECK( FindOpt( "m_pitch" ) == nullptr );
@@ -202,7 +203,6 @@ int main() {
 	CHECK( UI_OptionControl( optSens ) == UI_CONTROL_STEPPER );
 	CHECK( UI_OptionControl( optSub ) == UI_CONTROL_STEPPER );
 	CHECK( UI_OptionControl( optSkill ) == UI_CONTROL_STEPPER );
-	CHECK( UI_OptionControl( optSaber ) == UI_CONTROL_STEPPER );
 
 	// 3. Float default strings match table entries ("1.0" voice, "1" gamma, "0.25" music)
 	SetFakeCvar( "s_volumeVoice", "1.0" );
@@ -251,14 +251,10 @@ int main() {
 	CHECK( UI_OptionStep( optSkill, -1 ) == qtrue );
 	CHECK( std::strcmp( Cvar_VariableString( "g_spskill" ), "1" ) == 0 );
 
-	// 7. UI-05: cg_fov dynamic effective horizontal FOV & g_saberRealisticCombat 3 levels
+	// 7. UI-05: cg_fov dynamic effective horizontal FOV
 	const uiOption_t *optFov = FindOpt( "cg_fov" );
-	const uiOption_t *optReal = FindOpt( "g_saberRealisticCombat" );
 	CHECK( optFov != nullptr );
-	CHECK( optReal != nullptr );
 	CHECK( UI_OptionControl( optFov ) == UI_CONTROL_STEPPER );
-	CHECK( UI_OptionControl( optReal ) == UI_CONTROL_STEPPER );
-	CHECK( UI_OptionValueCount( optReal ) == 3 );
 
 	CHECK( (int)std::lround( UI_CalcEffectiveFov( 80.0f, 1024, 768, qtrue ) ) == 80 );
 	CHECK( (int)std::lround( UI_CalcEffectiveFov( 80.0f, 1920, 1080, qtrue ) ) == 96 );
@@ -277,14 +273,6 @@ int main() {
 	cls.glconfig.vidHeight = 1080;
 	SetFakeCvar( "cg_fovAspectAdjust", "0" );
 	CHECK( std::strcmp( UI_OptionValueLabel( optFov ), "80" ) == 0 );
-
-	SetFakeCvar( "g_saberRealisticCombat", "0" );
-	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "off" ) == 0 );
-	CHECK( UI_OptionStep( optReal, 1 ) == qtrue );
-	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "realistic" ) == 0 );
-	CHECK( UI_OptionStep( optReal, 1 ) == qtrue );
-	CHECK( std::strcmp( UI_OptionValueLabel( optReal ), "dismember" ) == 0 );
-	CHECK( UI_OptionStep( optReal, 1 ) == qfalse );
 
 	// 8. PRF-04: spatial upscaler controls (r_upscale, r_upscaleScale, r_fsrSharpness)
 	const uiOption_t *optUpscale = FindOpt( "r_upscale" );

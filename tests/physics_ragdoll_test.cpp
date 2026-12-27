@@ -169,9 +169,222 @@ static void TestNonHumanoidRejectedCleanly() {
 	CHECK(sys.ActiveCount() == 0);
 }
 
+static dfo_anim::Skeleton BuildEf2Bip01Skeleton(bool includeSpine2) {
+	Df2Dfo dfo;
+	dfo.nodes.push_back(MakeNode("origin",           -1,  0.0f,  0.0f,   0.0f)); // 0
+	dfo.nodes.push_back(MakeNode("Bip01",             0,  0.0f,  0.0f,   0.0f)); // 1
+	dfo.nodes.push_back(MakeNode("Bip01 Pelvis",      1,  0.0f,  0.0f,  36.0f)); // 2
+	dfo.nodes.push_back(MakeNode("Bip01 Spine",       2,  0.0f,  0.0f,   5.0f)); // 3
+	dfo.nodes.push_back(MakeNode("Bip01 Spine1",      3,  0.0f,  0.0f,   5.0f)); // 4
+	int chestIdx = 4;
+	if (includeSpine2) {
+		dfo.nodes.push_back(MakeNode("Bip01 Spine2",  4,  0.0f,  0.0f,   6.0f)); // 5
+		chestIdx = 5;
+	}
+	const int neckIdx = static_cast<int>(dfo.nodes.size());
+	dfo.nodes.push_back(MakeNode("Bip01 Neck",   chestIdx, 0.0f,  0.0f,   6.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 Head",    neckIdx, 0.0f,  0.0f,   5.0f));
+	const int lClav = static_cast<int>(dfo.nodes.size());
+	dfo.nodes.push_back(MakeNode("Bip01 L Clavicle", chestIdx, 0.0f,  3.0f,  4.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 L UpperArm", lClav,    0.0f,  5.0f,  0.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 L Forearm",  lClav+1,  0.0f, 11.0f,  0.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 L Hand",     lClav+2,  0.0f, 10.0f,  0.0f));
+	const int rClav = static_cast<int>(dfo.nodes.size());
+	dfo.nodes.push_back(MakeNode("Bip01 R Clavicle", chestIdx, 0.0f, -3.0f,  4.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 R UpperArm", rClav,    0.0f, -5.0f,  0.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 R Forearm",  rClav+1,  0.0f,-11.0f,  0.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 R Hand",     rClav+2,  0.0f,-10.0f,  0.0f));
+	const int lThigh = static_cast<int>(dfo.nodes.size());
+	dfo.nodes.push_back(MakeNode("Bip01 L Thigh",    2,        0.0f,  4.5f, -2.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 L Calf",     lThigh,   0.0f,  0.0f,-16.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 L Foot",     lThigh+1, 0.0f,  0.0f,-15.0f));
+	const int rThigh = static_cast<int>(dfo.nodes.size());
+	dfo.nodes.push_back(MakeNode("Bip01 R Thigh",    2,        0.0f, -4.5f, -2.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 R Calf",     rThigh,   0.0f,  0.0f,-16.0f));
+	dfo.nodes.push_back(MakeNode("Bip01 R Foot",     rThigh+1, 0.0f,  0.0f,-15.0f));
+
+	dfo_anim::Skeleton skel;
+	dfo_df3::Extension ext;
+	std::string err;
+	CHECK(dfo_anim::Skeleton::FromDfo(dfo, ext, skel, err));
+
+	// Populate column-major inverse bind matrices from rest world matrices.
+	std::vector<dfo_anim::BonePose> local;
+	std::vector<dfo_anim::Mat3x4> restWorld;
+	dfo_anim::FillRestPose(skel, local);
+	dfo_anim::ComputeWorldMatrices(skel, local, restWorld);
+	skel.inverseBindMatrices.resize(skel.BoneCount() * 16u, 0.0f);
+	for (size_t i = 0; i < skel.BoneCount(); ++i) {
+		const dfo_anim::Mat3x4& w = restWorld[i];
+		float* ibm = &skel.inverseBindMatrices[i * 16u];
+		// Transpose of rotation (pure translation rest bones have identity rotation).
+		ibm[0] = w.m[0]; ibm[1] = w.m[1]; ibm[2]  = w.m[2];  ibm[3]  = 0.0f;
+		ibm[4] = w.m[4]; ibm[5] = w.m[5]; ibm[6]  = w.m[6];  ibm[7]  = 0.0f;
+		ibm[8] = w.m[8]; ibm[9] = w.m[9]; ibm[10] = w.m[10]; ibm[11] = 0.0f;
+		const float tx = w.m[3], ty = w.m[7], tz = w.m[11];
+		ibm[12] = -(ibm[0] * tx + ibm[4] * ty + ibm[8]  * tz);
+		ibm[13] = -(ibm[1] * tx + ibm[5] * ty + ibm[9]  * tz);
+		ibm[14] = -(ibm[2] * tx + ibm[6] * ty + ibm[10] * tz);
+		ibm[15] = 1.0f;
+	}
+	return skel;
+}
+
+static void TestEf2Bip01RagdollCollapseAndSkinning() {
+	dfo_anim::Skeleton skel = BuildEf2Bip01Skeleton(true);
+	std::vector<dfo_anim::BonePose> local;
+	std::vector<dfo_anim::Mat3x4> restWorld;
+	dfo_anim::FillRestPose(skel, local);
+	dfo_anim::ComputeWorldMatrices(skel, local, restWorld);
+
+	std::vector<dfo_anim::Mat3x4> restSkin;
+	dfo_anim::ComputeSkinMatrices(skel, restWorld, restSkin);
+	CHECK(restSkin.size() == skel.BoneCount());
+	const int pelvisIdx = skel.FindBone("Bip01 Pelvis");
+	const int lArmIdx = skel.FindBone("Bip01 L UpperArm");
+	const int lForearmIdx = skel.FindBone("Bip01 L Forearm");
+	const int lHandIdx = skel.FindBone("Bip01 L Hand");
+	CHECK(pelvisIdx >= 0 && lArmIdx >= 0 && lForearmIdx >= 0 && lHandIdx >= 0);
+	CHECK(std::fabs(restSkin[static_cast<size_t>(pelvisIdx)].m[0] - 1.0f) < 1e-4f);
+	CHECK(std::fabs(restSkin[static_cast<size_t>(pelvisIdx)].m[11]) < 1e-4f);
+
+	RagdollSystem sys;
+	CHECK(sys.Init(4));
+	CHECK(sys.LoadLevelColMeshes({MakeFloorMesh()}));
+
+	RagdollSpawnDesc desc;
+	desc.entityNum = 12;
+	desc.entityOrigin[2] = 24.0f;
+	desc.deathImpulse[0] = 160.0f;
+	desc.deathImpulse[2] = 30.0f;
+	desc.hasHitPoint = false;
+
+	CHECK(sys.SpawnRagdoll(desc, skel, restWorld));
+	CHECK(sys.HasRagdoll(12));
+	CHECK(!sys.HasFallbackBody(12));
+
+	const float restArmLen = BoneDist(restWorld, static_cast<size_t>(lArmIdx), static_cast<size_t>(lForearmIdx));
+	const float restHandLen = BoneDist(restWorld, static_cast<size_t>(lForearmIdx), static_cast<size_t>(lHandIdx));
+
+	for (int i = 0; i < 180; ++i) {
+		sys.Step(1.0f / 60.0f);
+	}
+
+	std::vector<dfo_anim::Mat3x4> posed;
+	CHECK(sys.ReadModelBoneMatrices(12, desc.entityOrigin, desc.entityAxis, skel, posed));
+	const float pelvisWorldZ = desc.entityOrigin[2] + posed[static_cast<size_t>(pelvisIdx)].m[11];
+	CHECK(pelvisWorldZ > -2.0f && pelvisWorldZ < 24.0f);
+	CHECK(posed[static_cast<size_t>(pelvisIdx)].m[3] > 6.0f);
+	CHECK(std::fabs(BoneDist(posed, static_cast<size_t>(lArmIdx), static_cast<size_t>(lForearmIdx)) - restArmLen) < 3.5f);
+	CHECK(std::fabs(BoneDist(posed, static_cast<size_t>(lForearmIdx), static_cast<size_t>(lHandIdx)) - restHandLen) < 0.25f);
+
+	std::vector<dfo_anim::Mat3x4> skinMats;
+	dfo_anim::ComputeSkinMatrices(skel, posed, skinMats);
+	CHECK(skinMats.size() == skel.BoneCount());
+	for (const dfo_anim::Mat3x4& sm : skinMats) {
+		for (float v : sm.m) {
+			CHECK(std::isfinite(v));
+		}
+	}
+	// Pelvis skin matrix moved significantly from rest identity.
+	const float pelvisSkinShift = std::fabs(skinMats[static_cast<size_t>(pelvisIdx)].m[3]) +
+	                              std::fabs(skinMats[static_cast<size_t>(pelvisIdx)].m[11]);
+	CHECK(pelvisSkinShift > 10.0f);
+}
+
+static void TestEf2CommanderSpine1Alias() {
+	dfo_anim::Skeleton skel = BuildEf2Bip01Skeleton(false);
+	std::vector<dfo_anim::BonePose> local;
+	std::vector<dfo_anim::Mat3x4> restWorld;
+	dfo_anim::FillRestPose(skel, local);
+	dfo_anim::ComputeWorldMatrices(skel, local, restWorld);
+
+	RagdollSystem sys;
+	CHECK(sys.Init(4));
+	CHECK(sys.LoadLevelColMeshes({MakeFloorMesh()}));
+
+	RagdollSpawnDesc desc;
+	desc.entityNum = 15;
+	desc.entityOrigin[2] = 16.0f;
+	CHECK(sys.SpawnRagdoll(desc, skel, restWorld));
+	CHECK(sys.HasRagdoll(15));
+}
+
+static void TestEf1TagOnlyRigidCapsuleFallback() {
+	Df2Dfo dfo;
+	dfo.nodes.push_back(MakeNode("l_0",       -1, 0, 0, 0));
+	dfo.nodes.push_back(MakeNode("l_1",        0, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("l_2",        1, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("l_3",        2, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("u_0",        3, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("u_1",        4, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("u_2",        5, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("u_3",        6, 0, 0, 8));
+	dfo.nodes.push_back(MakeNode("head_root",  7, 0, 0, 8));
+
+	dfo_anim::Skeleton skel;
+	dfo_df3::Extension ext;
+	std::string err;
+	CHECK(dfo_anim::Skeleton::FromDfo(dfo, ext, skel, err));
+
+	std::vector<dfo_anim::BonePose> local;
+	std::vector<dfo_anim::Mat3x4> restWorld;
+	dfo_anim::FillRestPose(skel, local);
+	dfo_anim::ComputeWorldMatrices(skel, local, restWorld);
+
+	RagdollSystem sys;
+	CHECK(sys.Init(4));
+	CHECK(sys.LoadLevelColMeshes({MakeFloorMesh()}));
+
+	RagdollSpawnDesc desc;
+	desc.entityNum = 21;
+	desc.entityOrigin[2] = 24.0f;
+	desc.deathImpulse[0] = 120.0f;
+
+	// Tag-only EF1 model (< 5 humanoid limb bones) must reject skeletal ragdoll cleanly.
+	CHECK(!sys.SpawnRagdoll(desc, skel, restWorld));
+	CHECK(sys.ActiveCount() == 0);
+
+	// Rigid capsule fallback spawns, tumbles onto the floor, and returns valid transform.
+	CHECK(sys.SpawnRigidCapsuleFallback(desc, 68.0f, 14.0f));
+	CHECK(sys.HasRagdoll(21));
+	CHECK(sys.HasFallbackBody(21));
+	CHECK(sys.ActiveCount() == 1);
+
+	for (int i = 0; i < 180; ++i) {
+		sys.Step(1.0f / 60.0f);
+	}
+
+	float outOrg[3] = { 0.0f, 0.0f, 0.0f };
+	float outAxis[9] = { 0 };
+	CHECK(sys.ReadFallbackTransform(21, outOrg, outAxis));
+	for (float v : outOrg) {
+		CHECK(std::isfinite(v));
+	}
+	for (float v : outAxis) {
+		CHECK(std::isfinite(v));
+	}
+	// Capsule moved forward from impulse, settled near floor, and tipped over from upright.
+	CHECK(outOrg[0] > 6.0f);
+	CHECK(outOrg[2] > -24.0f && outOrg[2] < 24.0f);
+	CHECK(std::fabs(outAxis[8]) < 0.5f); // entity +Z tilted away from vertical (0,0,1)
+	const float fwdLenSq = outAxis[0] * outAxis[0] + outAxis[1] * outAxis[1] + outAxis[2] * outAxis[2];
+	const float upLenSq  = outAxis[6] * outAxis[6] + outAxis[7] * outAxis[7] + outAxis[8] * outAxis[8];
+	CHECK(std::fabs(fwdLenSq - 1.0f) < 1e-3f);
+	CHECK(std::fabs(upLenSq - 1.0f) < 1e-3f);
+
+	sys.DestroyRagdoll(21);
+	CHECK(!sys.HasRagdoll(21));
+	CHECK(!sys.HasFallbackBody(21));
+	CHECK(sys.ActiveCount() == 0);
+}
+
 int main() {
 	TestHumanoidRagdollCollapseAndPropagation();
 	TestNonHumanoidRejectedCleanly();
+	TestEf2Bip01RagdollCollapseAndSkinning();
+	TestEf2CommanderSpine1Alias();
+	TestEf1TagOnlyRigidCapsuleFallback();
 	std::printf("physics_ragdoll_test: PASS\n");
 	return 0;
 }

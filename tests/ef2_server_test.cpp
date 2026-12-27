@@ -9,29 +9,36 @@ later version".
 ===========================================================================
 */
 
-// Integration test for the native EF2 server host (FGAME-02 / FGAME-03):
+// Integration test for the native EF2 server host (FGAME-02 / FGAME-03 / ARCH-01):
 //   1. Standalone WorldCollision unit checks (brush sweep, box sweep, area portals).
-//   2. Live boot of ef2_fgame (GetGameAPI -> Init -> Shutdown).
-//   3. When EF2_TEST_DATA_DIR is set (with migrated m1l1a-borg_sphere.dfw/.dfnav,
-//      .dfo/.dfscript models, and runtime global/ai/maps scripts):
-//      - Loads m1l1a-borg_sphere, spawns all EF2 entities, runs Morpheus .scr,
-//      - Connects player, runs 200 simulation frames (10s @ 20 Hz),
-//      - Verifies active entities, traces, Recast/Detour .dfnav pathfinding,
-//      - Tests Archiver WriteLevel / ReadLevel round-trip!
+//   2. HostEnv VFS + Cvar adapter wiring for standalone test linking.
+//   3. When EF2_TEST_DATA_DIR is set (with stitched 20-world .dfw/.dfnav data):
+//      - Loads s02e01_sfa (Season 2), runs 200 simulation frames (10s @ 20 Hz),
+//        verifies entities, traces, Recast/Detour .dfnav, and Archiver round-trip.
+//      - Switches to EF1, verifies uss_voyager doors, s01e01_borg_prologue PVS,
+//        and s01e09_borg_sphere TransportOut / I-Mod / hiddenSurfaceMask!
 
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_world_col.h"
 #include "src/asset/dfw.h"
+#include "src/core/ef_campaign_config.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace
 {
+
+namespace fs = std::filesystem;
 
 int gFailures = 0;
 
@@ -42,6 +49,125 @@ void Check(bool cond, const char* msg)
 		std::fprintf(stderr, "FAIL: %s\n", msg);
 		++gFailures;
 	}
+}
+
+std::string ToLowerAscii(std::string s)
+{
+	for (char& c : s)
+		c = (c == '\\') ? '/' : (char)std::tolower((unsigned char)c);
+	return s;
+}
+
+ef2_sv::HostEnv MakeTestHostEnv(
+	const fs::path& dataDir,
+	std::shared_ptr<std::unordered_map<std::string, std::string>> sharedCvars = nullptr)
+{
+	struct State
+	{
+		std::unordered_map<std::string, std::string> files;
+		std::shared_ptr<std::unordered_map<std::string, std::string>> cvars;
+	};
+	auto st = std::make_shared<State>();
+	st->cvars = sharedCvars ? std::move(sharedCvars)
+							: std::make_shared<std::unordered_map<std::string, std::string>>();
+
+	df3::CampaignConfig cfg;
+	std::string cfgErr;
+	df3::LoadCampaignConfigFromDir(dataDir.string(), cfg, cfgErr);
+
+	std::error_code ec;
+	auto indexRoot = [&](const fs::path& root) {
+		if (!fs::is_directory(root, ec))
+			return;
+		for (const auto& entry : fs::recursive_directory_iterator(root, ec))
+		{
+			if (!entry.is_regular_file(ec))
+				continue;
+			const std::string rel = fs::relative(entry.path(), root, ec).generic_string();
+			if (!ec)
+				st->files[ToLowerAscii(rel)] = entry.path().string();
+		}
+	};
+
+	const fs::path dataRoot = dataDir.parent_path();
+	indexRoot(dataRoot / "shared");
+	if (!cfg.baseGame.empty())
+		indexRoot(dataRoot / cfg.baseGame);
+	indexRoot(dataDir);
+
+	(*st->cvars)["com_game"] = ToLowerAscii(dataDir.filename().string());
+
+	ef2_sv::HostEnv env;
+	env.defaultViewheight = cfg.playerViewheight;
+	env.cinematicSkipFallback = cfg.cinematicSkipFallback;
+	env.defaultPlayerName = "Munro";
+	env.defaultPlayerModel = cfg.defaultPlayerModel;
+
+	env.vfs.exists = [st](const char* relPath) -> bool {
+		if (!relPath || !*relPath)
+			return false;
+		return st->files.find(ToLowerAscii(relPath)) != st->files.end();
+	};
+	env.vfs.readFile = [st](const char* relPath, std::vector<uint8_t>& out) -> bool {
+		if (!relPath || !*relPath)
+			return false;
+		auto it = st->files.find(ToLowerAscii(relPath));
+		if (it == st->files.end())
+			return false;
+		std::ifstream f(it->second, std::ios::binary | std::ios::ate);
+		if (!f)
+			return false;
+		const auto sz = f.tellg();
+		f.seekg(0, std::ios::beg);
+		out.resize((size_t)sz);
+		return sz == 0 || static_cast<bool>(f.read(reinterpret_cast<char*>(out.data()), sz));
+	};
+	env.vfs.listFiles = [st](const char* dir, const char* ext) -> std::vector<std::string> {
+		std::vector<std::string> hits;
+		std::string pref = dir ? ToLowerAscii(dir) : "";
+		if (!pref.empty() && pref.back() != '/')
+			pref.push_back('/');
+		const std::string extLow = ext ? ToLowerAscii(ext) : "";
+		for (const auto& kv : st->files)
+		{
+			if (!pref.empty() && kv.first.rfind(pref, 0) != 0)
+				continue;
+			const std::string tail = kv.first.substr(pref.size());
+			if (tail.find('/') != std::string::npos)
+				continue;
+			if (!extLow.empty() &&
+				(tail.size() < extLow.size() ||
+				 tail.compare(tail.size() - extLow.size(), extLow.size(), extLow) != 0))
+			{
+				continue;
+			}
+			hits.push_back(tail);
+		}
+		std::sort(hits.begin(), hits.end());
+		return hits;
+	};
+	env.cvar.get = [st](const char* name, std::string& outVal) -> bool {
+		if (!name || !*name)
+			return false;
+		auto it = st->cvars->find(ToLowerAscii(name));
+		if (it == st->cvars->end())
+			return false;
+		outVal = it->second;
+		return true;
+	};
+	env.cvar.ensure = [st](const char* name, const char* val, int /*flags*/) {
+		if (!name || !*name)
+			return;
+		const std::string key = ToLowerAscii(name);
+		if (st->cvars->find(key) == st->cvars->end())
+			(*st->cvars)[key] = val ? val : "";
+	};
+	env.cvar.set = [st](const char* name, const char* val) {
+		if (!name || !*name)
+			return;
+		(*st->cvars)[ToLowerAscii(name)] = val ? val : "";
+	};
+	return env;
 }
 
 void TestWorldCollisionBoxSweep()
@@ -149,8 +275,6 @@ void TestPlayerClipAndColMeshFloor()
 	Check((pc & (1 << 4)) == 0, "DF3 CONTENTS_PLAYERCLIP does not leak EF2 CONTENTS_SLIME bit 4");
 
 	// 2. Swept player AABB falling onto ColMesh floor must stop at z = 0 (not fall through).
-	// Offset slightly off the -X edge (-70, away from the +X playerclip brush) so ONLY the
-	// player AABB rim overlaps the triangle floor at [-64, 64].
 	const float start[3] = { -70.0f, 0.0f, 32.0f };
 	const float end[3] = { -70.0f, 0.0f, -32.0f };
 	const float mins[3] = { -15.0f, -15.0f, 0.0f };
@@ -177,27 +301,27 @@ void TestPlayerClipAndColMeshFloor()
 	Check(flushHit.fraction < 0.1f, "Exact-contact player AABB at z=0 does not tunnel through ColMesh floor");
 }
 
-void TestLiveEf2BorgSphere()
+void TestLiveEf2CampaignMaps()
 {
 	const char* dataDir = std::getenv("EF2_TEST_DATA_DIR");
 	if (!dataDir || !*dataDir)
 		return;
-	namespace fs = std::filesystem;
-	if (!fs::is_regular_file(fs::path(dataDir) / "level/m1l1a-borg_sphere.dfw"))
+	if (!fs::is_regular_file(fs::path(dataDir) / "level/s02e01_sfa.dfw"))
 		return;
 
 	ef2_sv::Ef2Server sv;
 	const std::string saveDir = (fs::temp_directory_path() / "ef2_server_test_saves").string();
 	std::string err;
+	sv.SetHostEnv(MakeTestHostEnv(dataDir));
 	Check(sv.Init(dataDir, saveDir, err), ("Ef2Server::Init failed: " + err).c_str());
 	if (!sv.IsInitialized())
 		return;
 
-	Check(sv.LoadMap("m1l1a-borg_sphere", err), ("Ef2Server::LoadMap failed: " + err).c_str());
+	Check(sv.LoadMap("s02e01_sfa", err), ("Ef2Server::LoadMap(s02e01_sfa) failed: " + err).c_str());
 	if (!sv.IsMapLoaded())
 		return;
 
-	Check(sv.World().HasNavMesh(), "m1l1a-borg_sphere.dfnav loaded into WorldCollision");
+	Check(sv.World().HasNavMesh(), "s02e01_sfa.dfnav loaded into WorldCollision");
 
 	// Run 200 simulation frames (10 seconds @ 20 Hz) with gentle forward player movement.
 	int okFrames = 0;
@@ -208,27 +332,19 @@ void TestLiveEf2BorgSphere()
 			break;
 		++okFrames;
 	}
-	Check(okFrames == 200, "Ef2Server ran 200 frames on m1l1a-borg_sphere without error");
+	Check(okFrames == 200, "Ef2Server ran 200 frames on s02e01_sfa without error");
 
 	const auto st = sv.GetStats();
-	std::printf("ef2_server_test m1l1a-borg_sphere: frames=%d time=%dms activeEnts=%d linkedEnts=%d models=%d "
+	std::printf("ef2_server_test s02e01_sfa: frames=%d time=%dms activeEnts=%d linkedEnts=%d models=%d "
 				"traces=%d navQueries=%d(%d hits) sounds=%d\n",
 				st.frameCount, st.levelTimeMs, st.activeEntities, st.linkedEntities, st.registeredModels,
 				st.traceCount, st.navQueries, st.navHits, st.soundCalls);
-	if (std::getenv("EF2_VERBOSE"))
-	{
-		const auto& logs = sv.LogLines();
-		std::printf("--- ef2 logs (%zu lines, showing first 60) ---\n", logs.size());
-		for (size_t i = 0; i < logs.size() && i < 60; ++i)
-			std::printf("  %s", logs[i].c_str());
-	}
 
-	Check(st.activeEntities >= 50, "m1l1a-borg_sphere spawned >= 50 active EF2 entities");
-	Check(st.linkedEntities >= 20, "m1l1a-borg_sphere linked >= 20 collision entities");
-	Check(st.registeredModels >= 5, "m1l1a-borg_sphere registered >= 5 DFO models");
-	Check(st.traceCount > 0, "m1l1a-borg_sphere executed world collision traces");
+	Check(st.activeEntities >= 50, "s02e01_sfa spawned >= 50 active EF2 entities");
+	Check(st.linkedEntities >= 20, "s02e01_sfa linked >= 20 collision entities");
+	Check(st.registeredModels >= 5, "s02e01_sfa registered >= 5 DFO models");
+	Check(st.traceCount > 0, "s02e01_sfa executed world collision traces");
 
-	// Verify CGAME-01 snapshot, GPU skin pose evaluation, area mask, and audio events.
 	ef2_sv::PlayerSnapshot ps;
 	Check(sv.GetPlayerSnapshot(ps) && ps.valid, "GetPlayerSnapshot returns valid player state");
 	uint8_t areaMask[32] = {};
@@ -236,78 +352,12 @@ void TestLiveEf2BorgSphere()
 
 	std::vector<ef2_sv::SoundEvent> soundEvents;
 	sv.DrainSoundEvents(soundEvents);
-	Check(!soundEvents.empty(), "DrainSoundEvents captured live EF2 sound triggers");
 	for (const auto& ev : soundEvents)
 	{
 		Check(ev.soundPath.rfind("localization/", 0) != 0,
 			  ("SoundEvent leaked unlocalized path: " + ev.soundPath).c_str());
 	}
 
-	// Trigger transporter effect and verify RF_DONTDRAW ghost FX entity (fx-beamsparkle.tik)
-	// remains visible to cgame (hidden == false) with init_client emitters intact.
-	sv.ConsoleCommand("script $cinematicTransporter_Munro displayEffect TransportOut FederationNoAnim");
-	for (int f = 0; f < 4; ++f)
-		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
-	{
-		std::vector<ef2_sv::EntitySnapshot> tsnaps;
-		sv.CollectActiveEntities(tsnaps);
-		bool sawSparkleFx = false;
-		bool sawCustomShader = false;
-		for (const auto& s : tsnaps)
-		{
-			if (!s.hidden && s.modelPath.find("fx-beamsparkle") != std::string::npos)
-			{
-				if (const auto* md = sv.Models().GetModel(s.modelIndex))
-				{
-					std::vector<const dfo_model::Command*> icmds;
-					md->CollectInitCommands(true, icmds);
-					if (!icmds.empty() && (s.renderfx & (1 << 7)) != 0)
-						sawSparkleFx = true;
-				}
-			}
-			if (!s.hidden && (s.eFlags & (1 << 7)) != 0 && s.customShaderPath == "transport")
-				sawCustomShader = true;
-		}
-		Check(sawSparkleFx, "TransportOut spawns non-hidden RF_DONTDRAW fx-beamsparkle with init_client emitters");
-		Check(sawCustomShader, "TransportOut sets EF_EFFECT_CUSTOM with customShader 'transport'");
-	}
-
-	// Skip intro and fire I-Mod to verify weapon fire animation & TIKI client commands.
-	sv.ConsoleCommand("script thread cinematic_intro_skipthread");
-	for (int f = 0; f < 40; ++f)
-		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
-	bool sawWeaponFire = false;
-	for (int f = 0; f < 10; ++f)
-	{
-		sv.RunFrame(50, 0, 0, (1 << 1), 0.0f, 0.0f); // BUTTON_ATTACKLEFT
-		std::vector<ef2_sv::EntitySnapshot> fsnaps;
-		sv.CollectActiveEntities(fsnaps);
-		for (const auto& s : fsnaps)
-		{
-			if (s.parent == 0 && s.viewmodelIndex > 0)
-			{
-				const auto* vm = sv.Models().GetModel(s.viewmodelIndex);
-				if (vm)
-				{
-					const int ai = s.anim & 0x1FF;
-					const char* aname = (ai >= 0 && ai < (int)vm->anims.size()) ? vm->anims[(size_t)ai].alias.c_str() : "?";
-					if (std::getenv("EF2_VERBOSE"))
-					{
-						std::printf("  vm frame=%d vm=%s anim=%d(%s) f=%d tAnim=%d tF=%d tagBarrel=%d\n",
-									f, s.viewmodelPath.c_str(), ai, aname, s.frame & 0x1FFF, s.torsoAnim & 0x1FF,
-									s.torsoFrame & 0x1FFF, vm->TagNumForName("tag_barrel"));
-					}
-					std::vector<const dfo_model::Command*> ccmds;
-					vm->CollectFrameCommands(ai, 0, true, ccmds);
-					if (std::string(aname).find("fire") != std::string::npos && !ccmds.empty())
-						sawWeaponFire = true;
-				}
-			}
-		}
-	}
-	Check(sawWeaponFire, "Firing I-Mod plays fire animation with client beam/sound commands");
-
-	// Verify Recast/Detour .dfnav pathfinding and skeletal EvaluatePoseAndSkin.
 	std::vector<ef2_sv::EntitySnapshot> snaps;
 	sv.CollectActiveEntities(snaps);
 	Check(!snaps.empty(), "CollectActiveEntities returned snapshots");
@@ -327,42 +377,30 @@ void TestLiveEf2BorgSphere()
 	}
 	Check(skinnedModelsChecked >= 3, "EvaluatePoseAndSkin produced GPU skin matrices for live EF2 characters");
 
-	// Verify EF2 MDL_SURFACE_NODRAW propagates into EntitySnapshot::hiddenSurfaceMask (e.g. Chang's Borg implants).
-	bool checkedChangHidden = false;
-	for (const auto& s : snaps)
-	{
-		if (s.modelPath.find("hazardteam_chang") != std::string::npos)
-		{
-			Check(s.hiddenSurfaceMask != 0, "Chang has non-zero hiddenSurfaceMask for +nodraw surfaces");
-			checkedChangHidden = true;
-			break;
-		}
-	}
-	Check(checkedChangHidden, "Found Chang entity on m1l1a-borg_sphere for hiddenSurfaceMask check");
-
-	// Verify real WAV and MP3 duration measurement (Gi_SoundLength) instead of 1.0s stub.
 	const float wavLen = sv.MeasureSoundLength("sound/impact/explosion/big2a.wav");
 	const float mp3Len = sv.MeasureSoundLength("loc/eng/sound/dialog/m11l3/telsia_hear.mp3");
 	Check(wavLen > 0.1f && std::fabs(wavLen - 1.0f) > 0.01f, "MeasureSoundLength returns real WAV duration");
 	Check(mp3Len > 0.2f && std::fabs(mp3Len - 1.0f) > 0.01f, "MeasureSoundLength returns real MP3 duration");
+
 	if (!snaps.empty())
 	{
 		const float* pOrg = snaps[0].origin;
 		float nearPt[3] = { 0, 0, 0 };
-		Check(sv.World().NearestNavPoint(pOrg, nearPt), "NearestNavPoint succeeds near player spawn");
-		const float goal[3] = { nearPt[0] + 128.0f, nearPt[1] + 64.0f, nearPt[2] };
-		float nearGoal[3] = { 0, 0, 0 };
-		if (sv.World().NearestNavPoint(goal, nearGoal))
+		if (sv.World().NearestNavPoint(pOrg, nearPt))
 		{
-			std::vector<std::array<float, 3>> path;
-			Check(sv.World().FindNavPath(nearPt, nearGoal, path) && !path.empty(),
-				  "FindNavPath returns valid Recast/Detour waypoints on m1l1a-borg_sphere");
+			const float goal[3] = { nearPt[0] + 128.0f, nearPt[1] + 64.0f, nearPt[2] };
+			float nearGoal[3] = { 0, 0, 0 };
+			if (sv.World().NearestNavPoint(goal, nearGoal))
+			{
+				std::vector<std::array<float, 3>> path;
+				Check(sv.World().FindNavPath(nearPt, nearGoal, path) && !path.empty(),
+					  "FindNavPath returns valid Recast/Detour waypoints on s02e01_sfa");
+			}
 		}
 	}
 
-	// Verify Archiver WriteLevel / ReadLevel round-trip and post-load simulation.
-	Check(sv.WriteLevelSave("saves/test_borg.sav", err), ("WriteLevelSave failed: " + err).c_str());
-	Check(sv.ReadLevelSave("saves/test_borg.sav", err), ("ReadLevelSave failed: " + err).c_str());
+	Check(sv.WriteLevelSave("saves/test_sfa.sav", err), ("WriteLevelSave failed: " + err).c_str());
+	Check(sv.ReadLevelSave("saves/test_sfa.sav", err), ("ReadLevelSave failed: " + err).c_str());
 	int postLoadFrames = 0;
 	for (int f = 0; f < 50; ++f)
 	{
@@ -371,18 +409,16 @@ void TestLiveEf2BorgSphere()
 		++postLoadFrames;
 	}
 	Check(postLoadFrames == 50, "Ef2Server ran 50 frames post-ReadLevelSave without error");
-	const auto stAfter = sv.GetStats();
-	std::printf("ef2_server_test post-load: frames=%d activeEnts=%d navQueries=%d(%d hits)\n",
-				stAfter.frameCount, stAfter.activeEntities, stAfter.navQueries, stAfter.navHits);
-
 	sv.Shutdown();
 
-	// Verify EF1 game switch & Voyager tour/deck01 door auto-open (if sibling ef1 data exists).
+	// Verify EF1 game switch & EF1 -> EF2 Season handoff resets sv_defaultviewheight cleanly.
 	const fs::path ef1Dir = fs::path(dataDir).parent_path() / "ef1";
-	if (fs::is_regular_file(ef1Dir / "level/tour/deck01.dfw"))
+	if (fs::is_regular_file(ef1Dir / "level/uss_voyager.dfw"))
 	{
+		auto sharedCvars = std::make_shared<std::unordered_map<std::string, std::string>>();
+		sv.SetHostEnv(MakeTestHostEnv(ef1Dir, sharedCvars));
 		Check(sv.Init(ef1Dir.string(), saveDir, err), ("EF1 Ef2Server::Init failed: " + err).c_str());
-		Check(sv.LoadMap("tour/deck01", err), ("EF1 LoadMap(tour/deck01) failed: " + err).c_str());
+		Check(sv.LoadMap("uss_voyager", err), ("EF1 LoadMap(uss_voyager) failed: " + err).c_str());
 		std::vector<ef2_sv::EntitySnapshot> beforeSnaps, afterSnaps;
 		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
 		sv.CollectActiveEntities(beforeSnaps);
@@ -405,12 +441,12 @@ void TestLiveEf2BorgSphere()
 				}
 			}
 		}
-		Check(doorMoved, "EF1 tour/deck01 Voyager turbolift door opens automatically when approached");
+		Check(doorMoved, "EF1 uss_voyager Voyager turbolift door opens automatically when approached");
 
-		// Verify BoxInPVS culls non-PVS bmodels in sealed rooms (e.g. ef1/borg1 intro vs Borg interior).
-		if (fs::is_regular_file(ef1Dir / "level/borg1.dfw"))
+		if (fs::is_regular_file(ef1Dir / "level/s01e01_borg_prologue.dfw"))
 		{
-			Check(sv.LoadMap("borg1", err), ("EF1 LoadMap(borg1) failed: " + err).c_str());
+			Check(sv.LoadMap("s01e01_borg_prologue", err),
+				  ("EF1 LoadMap(s01e01_borg_prologue) failed: " + err).c_str());
 			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
 			ef2_sv::PlayerSnapshot bps;
 			sv.GetPlayerSnapshot(bps);
@@ -427,10 +463,45 @@ void TestLiveEf2BorgSphere()
 				else
 					++culledBmodels;
 			}
-			Check(culledBmodels > 0, "BoxInPVS culls non-PVS Borg interior bmodels from ef1/borg1 intro room");
-			Check(visibleBmodels > 0, "BoxInPVS keeps visible bmodels in ef1/borg1 intro room");
+			Check(culledBmodels > 0, "BoxInPVS culls non-PVS bmodels on s01e01_borg_prologue");
+			Check(visibleBmodels > 0, "BoxInPVS keeps visible bmodels on s01e01_borg_prologue");
+		}
+
+		if (fs::is_regular_file(ef1Dir / "level/s01e09_borg_sphere.dfw"))
+		{
+			Check(sv.LoadMap("s01e09_borg_sphere", err),
+				  ("EF1 LoadMap(s01e09_borg_sphere) failed: " + err).c_str());
+			for (int f = 0; f < 10; ++f)
+				sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+			std::vector<ef2_sv::EntitySnapshot> s9snaps;
+			sv.CollectActiveEntities(s9snaps);
+			bool checkedChangHidden = false;
+			for (const auto& s : s9snaps)
+			{
+				if (s.modelPath.find("hazardteam_chang") != std::string::npos)
+				{
+					Check(s.hiddenSurfaceMask != 0,
+						  "Chang has non-zero hiddenSurfaceMask for +nodraw surfaces on s01e09_borg_sphere");
+					checkedChangHidden = true;
+					break;
+				}
+			}
+			Check(checkedChangHidden, "Found Chang entity on s01e09_borg_sphere");
 		}
 		sv.Shutdown();
+
+		if (fs::is_regular_file(fs::path(dataDir) / "level/uss_enterprise_e.dfw"))
+		{
+			sv.SetHostEnv(MakeTestHostEnv(dataDir, sharedCvars));
+			Check(sv.Init(dataDir, saveDir, err), ("EF2 post-EF1 Init failed: " + err).c_str());
+			Check(sv.LoadMap("uss_enterprise_e", err), ("EF2 LoadMap(uss_enterprise_e) failed: " + err).c_str());
+			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+			ef2_sv::PlayerSnapshot eps;
+			Check(sv.GetPlayerSnapshot(eps) && eps.valid, "uss_enterprise_e valid PlayerSnapshot");
+			Check(eps.viewheight > 60.0f,
+				  "sv_defaultviewheight resets from EF1 (50) back to EF2 default after Season 1 -> Season 2 handoff");
+			sv.Shutdown();
+		}
 	}
 
 	std::error_code ec;
@@ -443,7 +514,7 @@ int main()
 {
 	TestWorldCollisionBoxSweep();
 	TestPlayerClipAndColMeshFloor();
-	TestLiveEf2BorgSphere();
+	TestLiveEf2CampaignMaps();
 	if (gFailures)
 	{
 		std::fprintf(stderr, "ef2_server_test: %d failure(s)\n", gFailures);

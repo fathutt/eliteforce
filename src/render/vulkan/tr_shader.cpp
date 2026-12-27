@@ -4873,6 +4873,17 @@ static void CreateInternalShaders( void )
 	stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 	FinishShader();
 
+	// Two-sided depth-agnostic additive shader for 3D diegetic visor, barrel, and tricorder holograms.
+	InitShader("*df3_diegetic_holo", lightmaps2d, stylesDefault);
+	stages[0].bundle[0].image[0] = tr.whiteImage;
+	stages[0].active = qtrue;
+	stages[0].bundle[0].rgbGen = CGEN_EXACT_VERTEX;
+	stages[0].bundle[0].alphaGen = AGEN_VERTEX;
+	stages[0].stateBits = GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE;
+	shader.cullType = CT_TWO_SIDED;
+	shader.sort = SS_BLEND1;
+	FinishShader();
+
 	InitShader("<cinematic>", lightmapsNone, stylesDefault);
 	stages[0].bundle[0].image[0] = tr.defaultImage; // will be updated by specific cinematic images
 	stages[0].active = qtrue;

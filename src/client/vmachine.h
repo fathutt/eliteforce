@@ -78,7 +78,11 @@ Ghoul2 Insert End
 
 	// Dedicated HUD data channel separate from playerState_t::stats[] (UI-97).
 	// arg0 is a hudState_t to fill in; see src/engine/api/hud.h.
-	CG_GET_HUD_STATE
+	CG_GET_HUD_STATE,
+
+	// Diegetic Starfleet PADD viewmodel state sync (UI-03):
+	// arg0 = open (0/1), arg1 = focusZoom (0/1).
+	CG_SET_DIEGETIC_PADD
 
 } cgameExport_t;
 

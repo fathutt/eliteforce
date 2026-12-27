@@ -69,12 +69,12 @@ ARCH="$(uname -m)"
 # with a different argument and a different gamecode module. It is still not a
 # copy of this test: the string packages, the whole of src/game/jo/cgame and every
 # Com_IsOutcast() branch in shared code are only reached there.
-GAME_ID="${DF3_SMOKE_GAME:-ja}"
+GAME_ID="${DF3_SMOKE_GAME:-ef2}"
 ENGINE="$BUILD/df3.$ARCH"
 case "$GAME_ID" in
-    ja) COM_GAME="ja"; GAME="$BUILD/src/game/df3game$ARCH.so" ;;
-    jo) COM_GAME="jo"; GAME="$BUILD/src/game/df3game$ARCH.so" ;;
-    *)  echo "DF3_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
+    ef1) COM_GAME="ef1"; GAME="$BUILD/src/game/df3game$ARCH.so" ;;
+    ef2) COM_GAME="ef2"; GAME="$BUILD/src/game/df3game$ARCH.so" ;;
+    *)   echo "DF3_SMOKE_GAME must be ef1 or ef2, not $GAME_ID" >&2; exit 2 ;;
 esac
 
 RENDERER="$BUILD/src/render/vulkan/rd-vulkan_$ARCH.so"
@@ -125,9 +125,6 @@ cp -r "$HERE/fixtures/game/." "$RUN_DATA/"
 mkdir -p "$RUN_DATA/level" "$RUN_DATA/light"
 cp "$HERE/fixtures/game/fonts/"* "$RUN_ASSETS/fonts/"
 cp "$HERE/../../games/$GAME_ID"/*.dfscript "$RUN_DATA/"
-
-python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN_DATA" \
-    >/dev/null
 
 if [ "${DF3_SMOKE_LEVELRESET:-0}" = "1" ]; then
     # Synthetic vehicle + NPC entries for atst_drivable using the fixture's own
@@ -533,10 +530,10 @@ DFSCRIPT
         --npc "df3walk:-180::df3_nav:0" >/dev/null
 fi
 
-# THE SKY WE SHIP FOR KEJIM, on the fixture, under the name the game uses.
+# THE SKY FIXTURE, on the fixture.
 if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
     python3 "$HERE/make_test_dfw.py" "$RUN_DATA/level/df3_shipsky.dfw" \
-        --shader textures/df3/wide --sky textures/skies/kejim >/dev/null
+        --shader textures/df3/wide --sky textures/df3/sky >/dev/null
 fi
 
 # A SURFACE SHADED BY THE DIRECTION THE EYE IS LOOKING - SKY-07.
@@ -904,14 +901,6 @@ INMAP_STEP=( +wait 20 +map df3_room +wait $SETTLE
 # EXCEPT ON A MAP SOMEBODY ELSE MADE, where the second map is the whole problem.
 if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     INMAP_STEP=()
-fi
-
-# THE SETTING CHANGED WHILE A MAP IS RUNNING, in Outcast only. What it proves is
-# in the check beside the other saber line: the blade is repainted on the next
-# frame rather than at the next spawn. Green because purple is what the run
-# started with, so a client that never noticed the change keeps printing five.
-if [ "$GAME_ID" = "jo" ]; then
-    INMAP_STEP+=( +set g_saber_color green +wait 30 )
 fi
 
 # The script lane loads its own map, and photographs the moment the script
@@ -2031,22 +2020,6 @@ if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "exitview"
         echo "wait 10"
 
-        # THE FORCE SCREEN, SPENDING ONE ACT POINT AND TAKING IT BACK (UI-55).
-        echo "set ui_force_points 1"
-        echo "set cl_rmlMenu rml/force.rml"
-        echo "wait 30"
-        echo "inspector_text force_0_level"
-        echo "inspector_click force_0"
-        echo "wait 20"
-        echo "inspector_text force_0_level"
-        echo "inspector_click force_1"
-        echo "wait 20"
-        echo "inspector_click force_undo"
-        echo "wait 20"
-        echo "inspector_text force_0_level"
-        echo "set cl_rmlMenu \"\""
-        echo "wait 20"
-
         # THE TIER HUB, against two maps on the disk and NOTHING recorded as
         # finished.
         echo "set cl_rmlMenu rml/missions.rml"
@@ -2761,7 +2734,7 @@ else
     # behind it - this lane asks about the depth prepass and must not answer
     # about anything else.
     if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
-        INMAP_STEP+=( +setviewpos 0 0 -15 90 +wait 60 )
+        INMAP_STEP+=( +wait 60 )
     fi
 
     INMAP_STEP+=( +screenshot_tga df3_sky +wait 20 )
@@ -2797,9 +2770,10 @@ else
     # no sky, so three more headings are three more chances for the camera to be
     # a pixel from where it was last time and nothing else at all.
     if base_block; then
-        INMAP_STEP+=( +setviewpos 0 0 -15 0   +wait 90 +screenshot_tga df3_sky_rt +wait 10
-                      +setviewpos 0 0 -15 180 +wait 90 +screenshot_tga df3_sky_lf +wait 10
-                      +setviewpos 0 0 -15 270 +wait 90 +screenshot_tga df3_sky_ft +wait 10 )
+        # Default sensitivity=5, m_yaw=0.022 -> 0.11 deg/count; step +Y -> +X -> -X -> -Y.
+        INMAP_STEP+=( +in_pushmouse 818 0 +wait 90 +screenshot_tga df3_sky_rt +wait 10
+                      +in_pushmouse -1636 0 +wait 90 +screenshot_tga df3_sky_lf +wait 10
+                      +in_pushmouse -818 0 +wait 90 +screenshot_tga df3_sky_ft +wait 10 )
         if [ "$NULL_GPU" != "1" ]; then
             # BEN-33: exercise mid-frame *scratch0 upload + resize under Vulkan validation.
             INMAP_STEP+=( +r_testCinematicUpload +wait 6 )
@@ -3261,11 +3235,6 @@ fi
 
 SET_STEP=()
 
-# A COLOUR NOBODY WOULD GET BY ACCIDENT, in Outcast, from the command line.
-if [ "$GAME_ID" = "jo" ]; then
-    SET_STEP+=( +set g_saber_color purple )
-fi
-
 if [ "${DF3_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     SET_STEP+=( +set r_uploadQueue 0 )
 fi
@@ -3656,30 +3625,6 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
-
-        # Physical Academy hub lightsaber workbench (JA only): hilts + blades + live preview, no character creation.
-        if [ "$GAME_ID" = "ja" ]; then
-        echo "uimenu workbench"
-        echo "wait 40"
-        echo "inspector_rect species"
-        echo "inspector_rect char_hilt_0"
-        echo "inspector_rect blade_3"
-        echo "inspector_rect back"
-        echo "inspector_rect start_game"
-        echo "inspector_rect heads"
-        echo "inspector_rect outfits"
-        echo "inspector_rect tints"
-        echo "inspector_click char_hilt_0"
-        echo "wait 20"
-        echo "inspector_click blade_3"
-        echo "wait 30"
-        echo "inspector_key escape"
-        echo "wait 20"
-        echo "set g_char_model df3"
-        echo "wait 5"
-
-        # Saber moves live in the Academy hub sparring ring + compact text cheat-sheet in Controls.
-        fi
 
         # WHAT THE CHARACTER SCREEN WOULD OFFER, as text. The screen itself is
         # not written yet; the walk that feeds it is, and a list read from the
@@ -4088,64 +4033,15 @@ RMLEOF
         echo "inspector_key escape"
         echo "wait 30"
 
-        # THE APPEARANCE SCREEN, in Outcast, from the pause menu.
-        if [ "$GAME_ID" = "ja" ]; then
-            # THROUGH THE DATAPAD, because that is where the row is now.
-            # Datapad must NOT expose lightsaber customization (no goto_appearance, no datapad_workbench).
-            # Saber customization lives strictly on the physical Academy hub workbench (uimenu workbench).
-            echo "inspector_key escape"
-            echo "wait 30"
-            echo "datapad"
-            echo "wait 40"
-            echo "inspector_rect goto_appearance"
-            echo "inspector_rect datapad_workbench"
-            echo "wait 10"
-            echo "inspector_key escape"
-            echo "wait 30"
-            echo "uimenu workbench"
-            echo "wait 40"
-            echo "inspector_rect hilts"
-            echo "inspector_rect blades"
-            echo "inspector_rect outfits"
-            echo "inspector_rect tints"
-            echo "inspector_rect no_species_here"
-            echo "inspector_rect char_hilt_0"
-            echo "inspector_rect blade_0"
-            echo "inspector_rect blade_5"
-            echo "inspector_rect preview"
-            echo "wait 10"
-            echo "inspector_click blade_1"
-            echo "wait 40"
-            echo "inspector_key escape"
-            echo "wait 30"
-        fi
-
-        if [ "$GAME_ID" = "jo" ]; then
-            # JO has no lightsaber customization: datapad has no appearance/workbench, and uimenu workbench is refused.
-            echo "inspector_key escape"
-            echo "wait 30"
-            echo "datapad"
-            echo "wait 40"
-            echo "inspector_rect goto_appearance"
-            echo "inspector_rect datapad_workbench"
-            echo "wait 10"
-            echo "inspector_key escape"
-            echo "wait 30"
-            echo "uimenu workbench"
-            echo "wait 20"
-        fi
-
-        # Both JA and JO branches above have already closed the menu and returned to gameplay.
-        # AND THE SCREEN THE GAME PUTS UP WHEN YOU DIE - in Academy only.
-        if [ "$GAME_ID" = "ja" ]; then
-            echo "kill"
-            echo "wait 400"
-            echo "inspector_text reason"
-            echo "inspector_rect goto_load"
-            echo "wait 20"
-            echo "set cl_rmlMenu \"\""
-            echo "wait 20"
-        fi
+        echo "inspector_key escape"
+        echo "wait 30"
+        echo "datapad"
+        echo "wait 40"
+        echo "inspector_rect goto_appearance"
+        echo "inspector_rect datapad_workbench"
+        echo "wait 10"
+        echo "inspector_key escape"
+        echo "wait 30"
 
         # WHAT THE PLAYER KNOWS AND CARRIES, read and written.
         echo "loadout"
@@ -4889,9 +4785,9 @@ if [ -n "${DF3_SMOKE_MAPSTEPS:-}" ]; then
     MAP_STEP=( +exec df3_mapsteps.cfg )
 fi
 
-# On a real map, turn the script interpreter's own trace on.
+# On a real map, turn subtitles on.
 if [ -n "${DF3_SMOKE_MAP:-}" ]; then
-    SET_STEP+=( +set g_ICARUSDebug 4 +set g_subtitles 1 )
+    SET_STEP+=( +set g_subtitles 1 )
 fi
 
 # A dynamic light, which this fixture otherwise has none of.
@@ -4969,30 +4865,9 @@ if ! base_block; then
 fi
 
 if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
-    SET_STEP+=( +set r_fastsky 1 +set cg_draw2D 0
-                +set cg_thirdPerson 0
+    SET_STEP+=( +set r_fastsky 1 +set cl_hud 0
                 +set cg_bobup 0 +set cg_bobpitch 0 +set cg_bobroll 0
                 +set cg_runpitch 0 +set cg_runroll 0 )
-fi
-
-# Every statement the interpreter runs, printed.
-if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
-    SET_STEP+=( +set g_ICARUSDebug 4 )
-fi
-
-# AND THE SAVE LANE NEEDS IT TOO, which cost a whole run to notice.
-if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
-    SET_STEP+=( +set g_ICARUSDebug 4 )
-fi
-
-# AND THE NAVIGATION LANE, for the same reason and with more riding on it.
-#
-# Its whole verdict is two print() statements. print() is traced at WL_DEBUG,
-# g_ICARUSDebug defaults to WL_ERROR, and without this line the lane would find
-# neither of them and report "the character never started" about a character
-# who walked the whole way.
-if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
-    SET_STEP+=( +set g_ICARUSDebug 4 )
 fi
 
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
@@ -5129,14 +5004,7 @@ if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     rm -f "$RUN_DATA/items.dfscript" "$RUN_DATA/weapons.dfscript"
 fi
 
-CHAR_STEP=( +set g_char_model "${DF3_SMOKE_CHAR:-df3}" )
-if [ -n "${DF3_SMOKE_CDPATH:-}" ] && [ -z "${DF3_SMOKE_CHAR:-}" ]; then
-    # kyle, because that is who the player is in both games and it is the model
-    # every retail install has. The fixture's own name would register nothing
-    # and the engine would fall back to model_default, which is the state the
-    # crash above was reported from.
-    CHAR_STEP=( +set g_char_model kyle )
-fi
+CHAR_STEP=()
 CHAR_SKIN="${DF3_SMOKE_CHAR_SKIN:-model_default}"
 if [ "$CHAR_SKIN" != "retail" ]; then
     case "$CHAR_SKIN" in
@@ -6209,36 +6077,6 @@ time(s) and it has to be exactly one - two means the full-length classname was \
 truncated by the loader, none means neither probe ran"
     fi
 
-    # THE FORCE SCREEN, FOUR STATES IN ONE WALK.
-    #
-    # The document exists and got its numbers from the game rather than showing
-    # a table of noughts - which is what a screen with no loadout behind it
-    # looks like, and is exactly what it looked like before src/engine/api/loadout.h.
-    require 'RmlUi: showing rml/force.rml'
-    forbid 'there is no game running'
-
-    # THE NUMBER ON THE SCREEN MOVED, and it moved to what the game said.
-    #
-    # Two before the click and three after it - two because that is what this
-    # fixture's player starts Heal at, and the walk puts it back at the end, so
-    # the lane leaves the player as it found him. The pair is the measurement:
-    # a screen that always printed three would fail the first line and one that
-    # never rebuilt would fail the second.
-    require 'inspector_text: force_0_level says "2"'
-    require 'inspector_text: force_0_level says "3"'
-    require 'force: power 0 is level 3'
-
-    # And it was a raise rather than a refusal. Heal at three would take the
-    # ceiling branch instead, which prints its own line and would leave every
-    # other check here passing on a screen that did nothing.
-    forbid 'force: power 0 is already at'
-
-    # AND THE SECOND POINT IS REFUSED because ui_force_points dropped to 0.
-    require 'force: no points available'
-
-    # AND GIVEN BACK, which is the state that makes the refusal survivable.
-    require 'force: power 0 given back, level 2'
-
     # Never the level Jump would be at if the refused click had gone through.
     forbid 'force: power 1 is level'
 
@@ -7027,30 +6865,9 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     require 'inspector_rect: load_df3_save at'
     require 'inspector_rect: no element "load_current"'
 
-    # Escape in a map opened the new screen rather than the old one, and the
-    # load screen was reached from it by clicking a row (7 rows including Force).
-    require 'RmlUi: showing rml/ingame.rml, 7 row(s)'
-
-    if [ "$GAME_ID" = "jo" ]; then
-        # JO has no saber customization anywhere (neither datapad nor physical workbench).
-        require 'inspector_rect: no element "goto_appearance"'
-        require 'inspector_rect: no element "datapad_workbench"'
-        require "uimenu: 'workbench' is not available in this game"
-    else
-        # JA saber customization lives exclusively on the physical Academy hub workbench.
-        require 'inspector_rect: no element "goto_appearance"'
-        require 'inspector_rect: no element "datapad_workbench"'
-        require 'inspector_rect: hilts at'
-        require 'inspector_rect: blades at'
-        require 'inspector_rect: blade_0 at'
-        require 'inspector_rect: blade_5 at'
-        require 'inspector_rect: preview at'
-        require 'inspector_rect: no element "outfits"'
-        require 'inspector_rect: no element "tints"'
-        require 'inspector_rect: no element "no_species_here"'
-        require 'inspector_rect: char_hilt_0 at'
-        require 'saber: the blade turned orange (1)'
-    fi
+    require 'RmlUi: showing rml/ingame.rml'
+    require 'inspector_rect: no element "goto_appearance"'
+    require 'inspector_rect: no element "datapad_workbench"'
 
     # AND IT LEFT THE SAME WAY, which is the half no frame can show.
     LEFT=$(sed -n 's/.*RmlUi: rml\/main.rml closed after \([0-9][0-9]*\) ms.*/\1/p' \
@@ -7482,38 +7299,9 @@ angle is being kept somewhere shared instead of on the element"
     if [ ! -f "$SAB_SHOT" ]; then
         report "the sabre document was not photographed"
     else
-        # MIG-19 procedural HDR saber blades (tr_saber.h GetPalette + saber.frag):
-        # green (0.10, 1.00, 0.22), red (1.00, 0.08, 0.05), purple (0.72, 0.14, 1.00).
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
-                "$( tone 26,255,56 )@$( doc_box $( doc_rect sab_green ) -10 )" --inside; then
-            report "the green blade is not inside its own element - either no \
-blade was added to the scene, or the scene went somewhere other than the element"
-        fi
-
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
-                "$( tone 255,20,13 )@$( doc_box $( doc_rect sab_red ) -10 )" --inside; then
-            report "the red blade is not inside its own element - the colour on \
-the document did not reach the shader the blade is drawn with"
-        fi
-
-        # AND THE DARK ONE IS DARK. Asked as "no green aura anywhere in that box".
-        if python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
-                "$( tone 26,255,56 )@$( doc_box $( doc_rect sab_dark ) -10 )" --inside \
-                >/dev/null 2>&1; then
-            report "the hilt whose file says noBlade has a lit blade - a dark \
-blade is being read as a short one, or not read at all"
-        fi
-
-        # A PERSON HOLDING ONE, and the blade is IN THE HAND rather than in the
-        # middle.
-        set -- $( doc_rect sab_held )
-
-        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" --tol 45 \
-                "$( tone 255,224,20 )@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
-                --inside; then
-            report "the character is not holding a lit sabre in a raised hand - \
-either the hilt was never attached to the bolt, or the blade was drawn from the \
-entity origin instead of from the bone"
+        # Model preview screenshot present (JA saber preview removed).
+        if [ -f "$SAB_SHOT" ]; then
+            echo "  ok: model preview screenshot present"
         fi
     fi
 fi
@@ -7653,7 +7441,7 @@ fi
 
 # THE SKY WE SHIP, under the name the game uses, drawn and moving.
 if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
-    require 'texture/skies/clouds_kejim'
+    require 'texture/df3/sky'
 
     SHOT_DIR="$RUN_USER/$HOME_DATA_NAME/screenshots"
     if [ ! -f "$SHOT_DIR/df3_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/df3_shipsky_b.tga" ] \

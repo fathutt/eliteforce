@@ -15,10 +15,11 @@ Foundation.
 #include "cl_rml_local.h"
 #include "rml_turbolift.h"
 #include "rml_text.h"
-#include "rml_crawl_state.h"
 #include "client/cl_binds.h"
+#include "client/vmachine.h"
 #include "audio/snd_public.h"
 #include "core/game_desc.h"
+#include <cmath>
 
 extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
 
@@ -131,14 +132,16 @@ Rml::ElementDocument		*rml_connect;
 qboolean					rml_connect_tried;
 Rml::ElementDocument		*rml_loading;
 qboolean					rml_loading_tried;
-Rml::ElementDocument		*rml_crawl;
-
-static qboolean				rml_crawl_active = qfalse;
-static int64_t				rml_crawl_startUs = 0;
-static char					rml_crawl_introKey[64];
-static char					rml_crawl_logoSprite[64];
-static char					rml_crawl_titleKey[64];
-static char					rml_crawl_bodyKey[64];
+static Rml::ElementDocument	*rml_credits = nullptr;
+static qboolean					rml_credits_tried = qfalse;
+static bool						rml_credits_visible = false;
+static bool						rml_credits_dirty = false;
+static std::string				rml_cred_role;
+static std::string				rml_cred_title;
+static std::string				rml_cred_sub;
+static std::string				rml_cred_style = "starring";
+static std::string				rml_cred_align = "bottom-left";
+static float					rml_cred_opacity = 0.0f;
 
 // How many rows of scrollback the panel shows.
 
@@ -225,7 +228,6 @@ static const rmlLayerPolicy_t rml_layers[] = {
 	{ "wheel",     RML_Z_WHEEL,     qfalse, qfalse, qfalse },
 	{ "subtitles", RML_Z_SUBTITLES, qfalse, qfalse, qfalse },
 	{ "menu",      RML_Z_MENU,      qtrue,  qtrue,  qtrue  },
-	{ "crawl",     RML_Z_CRAWL,     qfalse, qfalse, qfalse },
 	{ "test",      RML_Z_TEST,      qfalse, qfalse, qfalse },
 	{ "inspector", RML_Z_INSPECTOR, qfalse, qfalse, qfalse },
 	{ "console",   RML_Z_CONSOLE,   qfalse, qtrue,  qfalse },
@@ -311,6 +313,55 @@ qboolean CL_RmlSpace( void )
 
 // Defined next to the last of the documents it forgets; see there.
 
+static std::string rml_campaignGame;
+static df3::CampaignConfig rml_campaignCfg;
+static bool rml_campaignValid = false;
+
+const df3::CampaignConfig *CL_RmlCampaignConfig( void )
+{
+	if ( !Com_GameChosen() ) {
+		rml_campaignValid = false;
+		rml_campaignGame.clear();
+		return nullptr;
+	}
+	const char *gid = Com_GameId();
+	const std::string curGame = ( gid && gid[0] ) ? gid : "";
+	if ( curGame.empty() ) {
+		rml_campaignValid = false;
+		rml_campaignGame.clear();
+		return nullptr;
+	}
+	if ( rml_campaignValid && rml_campaignGame == curGame ) {
+		return &rml_campaignCfg;
+	}
+	rml_campaignGame = curGame;
+	rml_campaignValid = false;
+	rml_campaignCfg = df3::CampaignConfig{};
+
+	auto readVfs = []( const std::string &rel, std::string &outText, std::string & ) -> bool {
+		void *buf = nullptr;
+		const long len = FS_ReadFile( rel.c_str(), &buf );
+		if ( len <= 0 || !buf ) {
+			return false;
+		}
+		outText.assign( static_cast<const char *>( buf ), static_cast<size_t>( len ) );
+		FS_FreeFile( buf );
+		return true;
+	};
+
+	std::string err;
+	if ( df3::LoadCampaignConfigVfs( readVfs, rml_campaignCfg, err ) ) {
+		rml_campaignCfg.gameId = curGame;
+		rml_campaignValid = true;
+		if ( !rml_campaignCfg.hubCvar.empty() ) {
+			Cvar_Get( rml_campaignCfg.hubCvar.c_str(), "1", CVAR_ARCHIVE,
+				"current campaign episode for ship hub dispatch" );
+		}
+		return &rml_campaignCfg;
+	}
+	return nullptr;
+}
+
 void CL_RmlInit( void )
 {
 	if ( rml_active )
@@ -350,11 +401,10 @@ void CL_RmlInit( void )
 		"milliseconds a menu screen takes to fade in and out; 0 for none" );
 	r_menuBlur = Cvar_Get( "r_menuBlur", "1", CVAR_ARCHIVE,
 		"blur the frozen game world behind in-game menus (0 off, 1 on)" );
-	Cvar_Get( "ef1_hub_episode", "1", CVAR_ARCHIVE,
-		"current Season 1 Voyager campaign episode for ship hub dispatch (1..6)" );
 
 	Cmd_AddCommand( "turbolift", []() {
-		if ( DF3_FindShipHub( Com_GameId() ) ) {
+		const df3::CampaignConfig *cfg = CL_RmlCampaignConfig();
+		if ( cfg && !cfg->turbolift.stops.empty() ) {
 			Cvar_Set( "cl_rmlMenu", "rml/turbolift.rml" );
 		}
 	} );
@@ -418,16 +468,21 @@ void CL_RmlShutdown( void )
 	rml_connect_tried = qfalse;
 	rml_loading = nullptr;
 	rml_loading_tried = qfalse;
-	rml_crawl = nullptr;
-	rml_crawl_active = qfalse;
+	rml_credits = nullptr;
+	rml_credits_tried = qfalse;
+	rml_credits_visible = false;
+	rml_credits_dirty = false;
 	rml_menu = nullptr;
 	rml_menu_closing = nullptr;
 	rml_menu_name[0] = '\0';
+	rml_menu_closing_name[0] = '\0';
 	rml_menu_failed[0] = '\0';
 	rml_menu_dirty = 0;
 	rml_menu_focusAfter[0] = '\0';
 	rml_rows.clear();
 	rml_menu_row = -1;
+	rml_campaignValid = false;
+	rml_campaignGame.clear();
 	CL_RmlForgetLaterDocuments();
 	CL_RmlWheelForget();
 	Rml::Shutdown();
@@ -570,7 +625,8 @@ void CL_RmlPruneDoors( Rml::Element *element )
 	}
 
 	if ( id == "goto_turbolift" ) {
-		if ( DF3_IsTurboliftAvailable( Com_GameId(), Cvar_VariableString( "mapname" ) ) ) {
+		const df3::CampaignConfig *cfg = CL_RmlCampaignConfig();
+		if ( DF3_IsTurboliftAvailable( cfg, Cvar_VariableString( "mapname" ) ) ) {
 			return;
 		}
 		Rml::Element *parent = element->GetParentNode();
@@ -605,22 +661,27 @@ enum class RmlUiSfx { Hover, Click, Back, Change, Reject };
 
 static void CL_RmlPlayUiSound( RmlUiSfx kind )
 {
-	const char *gid = Com_GameId();
-	const bool isEf1 = ( gid && !Q_stricmp( gid, "ef1" ) );
-	const char *ef2Sfx = nullptr;
-	const char *ef1Sfx = nullptr;
-	switch ( kind ) {
-	case RmlUiSfx::Hover:  ef2Sfx = "sound/misc/menu/hover.wav";  ef1Sfx = "sound/interface/button2.wav"; break;
-	case RmlUiSfx::Click:  ef2Sfx = "sound/misc/menu/click.wav";  ef1Sfx = "sound/interface/button1.wav"; break;
-	case RmlUiSfx::Back:   ef2Sfx = "sound/misc/menu/back1.wav";  ef1Sfx = "sound/interface/button3.wav"; break;
-	case RmlUiSfx::Change: ef2Sfx = "sound/misc/menu/change.wav"; ef1Sfx = "sound/interface/button4.wav"; break;
-	case RmlUiSfx::Reject: ef2Sfx = "sound/misc/menu/reject.wav"; ef1Sfx = "sound/interface/button5.wav"; break;
+	const df3::CampaignConfig *cfg = CL_RmlCampaignConfig();
+	if ( !cfg ) {
+		return;
 	}
-	const char *primary = isEf1 ? ef1Sfx : ef2Sfx;
-	const char *fallback = isEf1 ? ef2Sfx : ef1Sfx;
-	sfxHandle_t sfx = primary ? S_RegisterSound( primary ) : 0;
-	if ( !sfx && fallback ) {
-		sfx = S_RegisterSound( fallback );
+	const std::vector<std::string> *list = nullptr;
+	switch ( kind ) {
+	case RmlUiSfx::Hover:  list = &cfg->uiSounds.hover;  break;
+	case RmlUiSfx::Click:  list = &cfg->uiSounds.click;  break;
+	case RmlUiSfx::Back:   list = &cfg->uiSounds.back;   break;
+	case RmlUiSfx::Change: list = &cfg->uiSounds.change; break;
+	case RmlUiSfx::Reject: list = &cfg->uiSounds.error;  break;
+	}
+	if ( !list ) {
+		return;
+	}
+	sfxHandle_t sfx = 0;
+	for ( const std::string &cand : *list ) {
+		sfx = S_RegisterSound( cand.c_str() );
+		if ( sfx ) {
+			break;
+		}
 	}
 	if ( sfx ) {
 		S_StartLocalSound( sfx, CHAN_LOCAL_SOUND );
@@ -641,16 +702,17 @@ static void CL_RmlMaybeStartMenuMusic( void )
 	if ( rml_menuMusicGame == gid ) {
 		return;
 	}
-	const char *track = nullptr;
-	if ( !Q_stricmp( gid, "ef1" ) ) {
-		track = "music/elite1.mp3";
-	} else {
-		track = "sound/music/intro/intro.mp3";
+	const df3::CampaignConfig *cfg = CL_RmlCampaignConfig();
+	if ( !cfg ) {
+		return;
 	}
 	extern qboolean S_FileExists( const char *psFilename );
-	if ( S_FileExists( track ) ) {
-		S_StartBackgroundTrack( track, track, qfalse );
-		rml_menuMusicGame = gid;
+	for ( const std::string &track : cfg->menuMusic ) {
+		if ( S_FileExists( track.c_str() ) ) {
+			S_StartBackgroundTrack( track.c_str(), track.c_str(), qfalse );
+			rml_menuMusicGame = gid;
+			return;
+		}
 	}
 }
 
@@ -678,6 +740,8 @@ void CL_RmlGoto( const char *document )
 	Cvar_Set( "cl_rmlMenu", document );
 }
 
+static void CL_RmlSyncDiegeticPadd( void );
+
 // Back one, or out.
 //
 // Out is the empty string, which is the same thing the console would set: the
@@ -695,6 +759,7 @@ void CL_RmlBack( void )
 	CL_RmlPlayUiSound( RmlUiSfx::Back );
 	rml_menu_navigating = qtrue;
 	Cvar_Set( "cl_rmlMenu", to );
+	CL_RmlSyncDiegeticPadd();
 }
 
 // One click, on whatever was under the pointer.
@@ -800,6 +865,95 @@ int		rml_bindWait = -1;
 qboolean	rml_paused = qfalse;
 Rml::EventListener *CL_RmlListener( void ) { return &rml_listener; }
 
+static int		rml_diegeticPaddSent = -1;
+static qhandle_t	rml_paddScreenShader = 0;
+static std::string	rml_paddLastMenu;
+static int		rml_paddLastRow = -2;
+static int		rml_paddLastPulse = -1;
+
+static qboolean CL_RmlIsDiegeticPaddDoc( const char *docPath )
+{
+	if ( !docPath || !docPath[0] ) {
+		return qfalse;
+	}
+	return ( !Q_stricmp( docPath, "rml/datapad.rml" ) ||
+			 !Q_stricmp( docPath, "rml/ingame.rml" ) ||
+			 !Q_stricmp( docPath, "rml/turbolift.rml" ) ||
+			 !Q_stricmp( docPath, "rml/settings.rml" ) ||
+			 !Q_stricmp( docPath, "rml/controls.rml" ) ||
+			 !Q_stricmp( docPath, "rml/load.rml" ) ||
+			 !Q_stricmp( docPath, "rml/save.rml" ) ||
+			 !Q_stricmp( docPath, "rml/missionfailed.rml" ) ) ? qtrue : qfalse;
+}
+
+static void CL_RmlUpdatePaddDynamicTexture( const char *menuStr )
+{
+	constexpr int kW = 128;
+	constexpr int kH = 96;
+	const int pulseBucket = (int)( ( cls.realtime / 250000LL ) & 7 );
+	const std::string key = menuStr ? menuStr : "";
+	if ( rml_paddScreenShader > 0 && key == rml_paddLastMenu &&
+		rml_menu_row == rml_paddLastRow && pulseBucket == rml_paddLastPulse ) {
+		return;
+	}
+	rml_paddLastMenu = key;
+	rml_paddLastRow = rml_menu_row;
+	rml_paddLastPulse = pulseBucket;
+
+	static byte buf[kW * kH * 4];
+	auto fillRect = [&]( int x0, int y0, int w, int h, byte r, byte g, byte b, byte a ) {
+		const int x1 = std::min( kW, x0 + w );
+		const int y1 = std::min( kH, y0 + h );
+		for ( int y = std::max( 0, y0 ); y < y1; ++y ) {
+			for ( int x = std::max( 0, x0 ); x < x1; ++x ) {
+				byte *p = &buf[( y * kW + x ) * 4];
+				p[0] = r; p[1] = g; p[2] = b; p[3] = a;
+			}
+		}
+	};
+	fillRect( 0, 0, kW, kH, 6, 14, 28, 245 );
+	fillRect( 0, 0, kW, 12, 99, 134, 188, 255 );
+	fillRect( 0, 0, 18, 12, 224, 152, 48, 255 );
+	fillRect( 0, 14, 4, kH - 26, 88, 130, 190, 255 );
+	fillRect( kW - 4, 14, 4, kH - 26, 224, 152, 48, 255 );
+	fillRect( 0, kH - 10, kW, 10, 24, 38, 64, 255 );
+	fillRect( 4, kH - 8, 28, 6, 224, 152, 48, 255 );
+
+	const int rows = std::min( 6, std::max( 3, (int)rml_rows.size() ) );
+	for ( int i = 0; i < rows; ++i ) {
+		const bool active = ( i == rml_menu_row );
+		const int ry = 18 + i * 11;
+		fillRect( 10, ry, kW - 20, 8,
+			active ? 240 : 28, active ? 168 : 48, active ? 60 : 82, 235 );
+		fillRect( 14, ry + 2, active ? 76 : 54, 4,
+			active ? 8 : 158, active ? 14 : 192, active ? 28 : 242, 255 );
+	}
+	fillRect( 40, kH - 7, 16 + pulseBucket * 8, 4, 96, 212, 248, 240 );
+
+	if ( rml_paddScreenShader <= 0 ) {
+		rml_paddScreenShader = re.CreateRawImage( "*df3_padd_screen", buf, kW, kH );
+	} else {
+		re.UpdateRawImage( rml_paddScreenShader, buf, kW, kH );
+	}
+}
+
+static void CL_RmlSyncDiegeticPadd( void )
+{
+	if ( !cls.cgameStarted ) {
+		rml_diegeticPaddSent = -1;
+		return;
+	}
+	const char *menuStr = ( cl_rmlMenu && cl_rmlMenu->string[0] ) ? cl_rmlMenu->string : rml_menu_name;
+	const int want = ( cls.state == CA_ACTIVE && CL_RmlIsDiegeticPaddDoc( menuStr ) ) ? 1 : 0;
+	if ( want ) {
+		CL_RmlUpdatePaddDynamicTexture( menuStr );
+	}
+	if ( want != rml_diegeticPaddSent ) {
+		rml_diegeticPaddSent = want;
+		VM_Call( CG_SET_DIEGETIC_PADD, want, want );
+	}
+}
+
 void CL_RmlCloseImmediate( void )
 {
 	if ( rml_menu ) {
@@ -823,6 +977,7 @@ void CL_RmlCloseImmediate( void )
 	if ( cl_rmlMenu ) {
 		Cvar_Set( "cl_rmlMenu", "" );
 	}
+	CL_RmlSyncDiegeticPadd();
 }
 
 const char *CL_RmlText( const char *key )
@@ -890,6 +1045,7 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 	const char *firstDoc = inGame ? "rml/ingame.rml"
 		: ( Com_GameChosen() ? "rml/main.rml" : "rml/games.rml" );
 	Cvar_Set( "cl_rmlMenu", firstDoc );
+	CL_RmlSyncDiegeticPadd();
 
 	return qtrue;
 }
@@ -916,23 +1072,11 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		{ "ingamesavemenu",		"rml/save.rml" },
 		{ "ingameloadmenu",		"rml/load.rml" },
 		{ "controls",			"rml/controls.rml" },
-		{ "workbench",			"rml/workbench.rml" },
 
 		// The one the GAME asks for rather than the player. Every other name
 		// here arrives from a key or a row; this one arrives because the player
 		// died, from cgame, through CG_UI_SETACTIVE_MENU.
 		{ "missionfailed_menu",	"rml/missionfailed.rml" },
-
-		// THE TIER HUB, and it arrives the same way: from the GAME. A
-		// target_level_change whose map name starts with a plus sends
-		// "uimenu <the rest>", which is how the campaign gets back to a menu
-		// between missions. Retail had one document per tier because its format
-		// could not build a list; ours works out which tier it is, so all four
-		// spellings land on the same screen.
-		{ "ingameMissionSelect",	"rml/missions.rml" },
-		{ "ingameMissionSelect1",	"rml/missions.rml" },
-		{ "ingameMissionSelect2",	"rml/missions.rml" },
-		{ "ingameMissionSelect3",	"rml/missions.rml" },
 	};
 
 	for ( size_t i = 0; i < ARRAY_LEN( screens ); i++ ) {
@@ -944,21 +1088,6 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 
 	if ( !document ) {
 		return qfalse;
-	}
-
-	// AMG-11: tier mission-select hub is disabled when the campaign runs linearly.
-	if ( !Q_stricmp( document, "rml/missions.rml" ) && DF3_CampaignIsLinear( &DF3_GameDesc()->campaign ) ) {
-		Com_Printf( "uimenu: '%s' is disabled in linear campaign mode\n", name );
-		return qfalse;
-	}
-
-	// Physical Academy hub lightsaber workbench is JA-only (never available in JO).
-	if ( !Q_stricmp( document, "rml/workbench.rml" ) ) {
-		const df3GameDesc_t *desc = DF3_GameDesc();
-		if ( !desc || !desc->loaded || !desc->workbenchStartUnlocked ) {
-			Com_Printf( "uimenu: '%s' is not available in this game\n", name );
-			return qfalse;
-		}
 	}
 
 	if ( !Q_stricmp( name, "mainMenu" ) && !Com_GameChosen() ) {
@@ -986,6 +1115,7 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 	rml_menu_depth = 0;
 	rml_menu_navigating = qtrue;
 	Cvar_Set( "cl_rmlMenu", document );
+	CL_RmlSyncDiegeticPadd();
 
 	return qtrue;
 }
@@ -1024,6 +1154,7 @@ void CL_RmlRendererLost( void )
 	rml_menu = nullptr;
 	rml_menu_closing = nullptr;
 	rml_menu_name[0] = '\0';
+	rml_menu_closing_name[0] = '\0';
 	rml_menu_failed[0] = '\0';
 	rml_menu_options = qfalse;
 	rml_menu_dirty = 0;
@@ -1036,7 +1167,16 @@ void CL_RmlRendererLost( void )
 	rml_connect_tried = qfalse;
 	rml_loading = nullptr;
 	rml_loading_tried = qfalse;
-	rml_crawl = nullptr;
+	rml_credits = nullptr;
+	rml_credits_tried = qfalse;
+	rml_credits_visible = false;
+	rml_credits_dirty = false;
+	rml_paddScreenShader = 0;
+	rml_paddLastMenu.clear();
+	rml_paddLastRow = -2;
+	rml_paddLastPulse = -1;
+	rml_diegeticPaddSent = -1;
+	CL_RmlRenderReset();
 	CL_RmlForgetLaterDocuments();
 	CL_RmlWheelForget();
 
@@ -1135,6 +1275,10 @@ qboolean CL_RmlWantsBackdropBlur( void )
 	if ( cls.state != CA_ACTIVE ) {
 		return qfalse;
 	}
+	const char *menuStr = ( cl_rmlMenu && cl_rmlMenu->string[0] ) ? cl_rmlMenu->string : rml_menu_name;
+	if ( CL_RmlIsDiegeticPaddDoc( menuStr ) ) {
+		return qfalse;
+	}
 	const qboolean menuActive = ( ( cl_rmlMenu && cl_rmlMenu->string[0] )
 		|| rml_menu || rml_menu_closing ) ? qtrue : qfalse;
 	return menuActive;
@@ -1144,6 +1288,10 @@ qboolean CL_RmlWantsBackdropBlur( void )
 qboolean CL_RmlIsFullscreen( void )
 {
 	if ( !rml_active || !rml_menu ) {
+		return qfalse;
+	}
+
+	if ( cls.state == CA_ACTIVE && CL_RmlIsDiegeticPaddDoc( rml_menu_name ) ) {
 		return qfalse;
 	}
 
@@ -1529,98 +1677,109 @@ static void CL_RmlMenu( void )
 
 static int rml_lastLangGen = -1;
 
-static void CL_RmlPopulateCrawlText( Rml::ElementDocument *doc )
+void CL_RmlSetCreditsCard( const char *role, const char *title,
+	const char *subtitle, const char *style, const char *align, float opacity )
 {
-	if ( !doc ) {
+	if ( !rml_active ) {
 		return;
 	}
-	CL_RmlSetText( doc, "crawl_intro", rml_crawl_introKey[0] ? CL_RmlText( rml_crawl_introKey ) : "" );
-	CL_RmlSetText( doc, "crawl_title", rml_crawl_titleKey[0] ? CL_RmlText( rml_crawl_titleKey ) : "" );
-	CL_RmlSetText( doc, "crawl_body",  rml_crawl_bodyKey[0]  ? CL_RmlText( rml_crawl_bodyKey )  : "" );
-	if ( Rml::Element *logo = doc->GetElementById( "crawl_logo" ) ) {
-		if ( rml_crawl_logoSprite[0] ) {
-			logo->SetProperty( "decorator", va( "image(%s)", rml_crawl_logoSprite ) );
-		}
+	const std::string nRole = role ? role : "";
+	const std::string nTitle = title ? title : "";
+	const std::string nSub = subtitle ? subtitle : "";
+	const std::string nStyle = ( style && style[0] ) ? style : "starring";
+	const std::string nAlign = ( align && align[0] ) ? align : "bottom-left";
+	const float nOp = ( opacity < 0.0f ) ? 0.0f : ( opacity > 1.0f ? 1.0f : opacity );
+	const bool nVis = ( nOp > 0.005f ) && ( !nRole.empty() || !nTitle.empty() || !nSub.empty() );
+
+	if ( nRole != rml_cred_role || nTitle != rml_cred_title || nSub != rml_cred_sub ||
+		nStyle != rml_cred_style || nAlign != rml_cred_align ||
+		std::fabs( nOp - rml_cred_opacity ) > 0.005f || nVis != rml_credits_visible ) {
+		rml_cred_role = nRole;
+		rml_cred_title = nTitle;
+		rml_cred_sub = nSub;
+		rml_cred_style = nStyle;
+		rml_cred_align = nAlign;
+		rml_cred_opacity = nOp;
+		rml_credits_visible = nVis;
+		rml_credits_dirty = true;
 	}
 }
 
 void CL_RmlCrawlStart( const char *introKey, const char *logoSprite,
 	const char *titleKey, const char *bodyKey )
 {
-	Q_strncpyz( rml_crawl_introKey,   introKey   ? introKey   : "", sizeof( rml_crawl_introKey ) );
-	Q_strncpyz( rml_crawl_logoSprite, logoSprite ? logoSprite : "", sizeof( rml_crawl_logoSprite ) );
-	Q_strncpyz( rml_crawl_titleKey,   titleKey   ? titleKey   : "", sizeof( rml_crawl_titleKey ) );
-	Q_strncpyz( rml_crawl_bodyKey,    bodyKey    ? bodyKey    : "", sizeof( rml_crawl_bodyKey ) );
-	rml_crawl_startUs = cls.realtime;
-	rml_crawl_active = qtrue;
-	if ( rml_crawl ) {
-		CL_RmlPopulateCrawlText( rml_crawl );
-	}
+	CL_RmlSetCreditsCard( introKey, titleKey, bodyKey,
+		( logoSprite && logoSprite[0] ) ? logoSprite : "starring",
+		"bottom-left", 1.0f );
 }
 
 void CL_RmlCrawlStop( void )
 {
-	rml_crawl_active = qfalse;
-	if ( rml_crawl ) {
-		rml_crawl->Close();
-		rml_crawl = nullptr;
+	rml_credits_visible = false;
+	rml_credits_dirty = true;
+	rml_cred_role.clear();
+	rml_cred_title.clear();
+	rml_cred_sub.clear();
+	rml_cred_opacity = 0.0f;
+	if ( rml_credits && rml_credits->IsVisible() ) {
+		rml_credits->Hide();
 	}
 }
 
 qboolean CL_RmlCrawlActive( void )
 {
-	return rml_crawl_active;
+	return rml_credits_visible ? qtrue : qfalse;
 }
 
-static void CL_RmlCrawlFrame( void )
+static void CL_RmlCredits( void )
 {
-	if ( !rml_crawl_active || !rml_context ) {
-		return;
-	}
-
-	if ( !rml_crawl ) {
-		rml_crawl = rml_context->LoadDocument( "rml/crawl.rml" );
-		if ( !rml_crawl ) {
-			Com_Printf( S_COLOR_RED "RmlUi: rml/crawl.rml did not load\n" );
-			rml_crawl_active = qfalse;
+	if ( !rml_credits && !rml_credits_tried ) {
+		const char *path = CL_RmlDocumentFor( "rml/credits.rml" );
+		rml_credits_tried = qtrue;
+		if ( path && path[0] ) {
+			rml_credits = rml_context->LoadDocument( path );
+		}
+		if ( !rml_credits ) {
 			return;
 		}
-		CL_RmlPopulateCrawlText( rml_crawl );
-		rml_crawl->SetProperty( "z-index", RML_Z_CRAWL );
-		rml_crawl->Show();
+		rml_credits->SetProperty( "z-index", RML_Z_CREDITS );
+		rml_credits_dirty = true;
 	}
 
-	const df3::crawl::Timing timing{};
-	const bool hasIntro = ( rml_crawl_introKey[0] != '\0' );
-	const bool hasLogo  = ( rml_crawl_logoSprite[0] != '\0' );
-	const bool hasCrawl = ( rml_crawl_titleKey[0] != '\0' || rml_crawl_bodyKey[0] != '\0' );
-	const int64_t elapsedMs = DF3_UsToMs( cls.realtime - rml_crawl_startUs );
-	const df3::crawl::Sample s = df3::crawl::Evaluate( elapsedMs, timing, hasIntro, hasLogo, hasCrawl );
-
-	if ( s.finished ) {
-		CL_RmlCrawlStop();
-		SCR_StopCinematic();
+	if ( !rml_credits ) {
 		return;
 	}
 
-	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_black" ) ) {
-		el->SetProperty( "opacity", va( "%.3f", s.blackOpacity ) );
+	if ( rml_credits_dirty ) {
+		rml_credits_dirty = false;
+		CL_RmlSetText( rml_credits, "cred-role", rml_cred_role.c_str() );
+		CL_RmlSetText( rml_credits, "cred-title", rml_cred_title.c_str() );
+		CL_RmlSetText( rml_credits, "cred-sub", rml_cred_sub.c_str() );
+		if ( Rml::Element *el = rml_credits->GetElementById( "cred-role" ) ) {
+			el->SetClass( "hidden", rml_cred_role.empty() );
+		}
+		if ( Rml::Element *el = rml_credits->GetElementById( "cred-sub" ) ) {
+			el->SetClass( "hidden", rml_cred_sub.empty() );
+		}
+		if ( Rml::Element *card = rml_credits->GetElementById( "cred-card" ) ) {
+			for ( const char *st : { "style-title", "style-starring", "style-crew", "style-card", "style-logo" } ) {
+				card->SetClass( st, false );
+			}
+			for ( const char *al : { "align-bottom-left", "align-center", "align-top-left", "align-bottom-right" } ) {
+				card->SetClass( al, false );
+			}
+			card->SetClass( ( std::string( "style-" ) + rml_cred_style ).c_str(), true );
+			card->SetClass( ( std::string( "align-" ) + rml_cred_align ).c_str(), true );
+			card->SetProperty( "opacity", va( "%.3f", rml_cred_opacity ) );
+		}
 	}
-	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_intro" ) ) {
-		el->SetProperty( "opacity", va( "%.3f", s.introOpacity ) );
-	}
-	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_logo_wrap" ) ) {
-		el->SetProperty( "opacity", va( "%.3f", s.logoOpacity ) );
-	}
-	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_logo" ) ) {
-		el->SetProperty( "transform", va( "scale(%.4f)", s.logoScale ) );
-	}
-	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_viewport" ) ) {
-		el->SetProperty( "opacity", va( "%.3f", s.crawlOpacity ) );
-	}
-	if ( Rml::Element *el = rml_crawl->GetElementById( "crawl_plane" ) ) {
-		const float yDp = 480.0f - s.crawlProgress * 1260.0f;
-		el->SetProperty( "transform", va( "perspective(360dp) rotateX(24deg) translateY(%.1fdp)", yDp ) );
+
+	if ( !rml_credits_visible ) {
+		if ( rml_credits->IsVisible() ) {
+			rml_credits->Hide();
+		}
+	} else if ( !rml_credits->IsVisible() ) {
+		rml_credits->Show();
 	}
 }
 
@@ -1638,7 +1797,6 @@ static void CL_RmlCheckLanguageReload( void )
 	CL_RmlLocaliseTree( rml_menu );
 	CL_RmlLocaliseTree( rml_select );
 	CL_RmlLocaliseTree( rml_hud );
-	CL_RmlPopulateCrawlText( rml_crawl );
 }
 
 
@@ -1663,6 +1821,7 @@ void CL_RmlFrame( void )
 
 	// Track explored PVS clusters continuously while playing (MAP-04).
 	CL_RmlMapUpdateFog();
+	CL_RmlSyncDiegeticPadd();
 
 	// THE FIFTH WANT. Only while there is a game to draw over and a snapshot to
 	// read: cl.frame.ps is what the display shows, and an invalid frame is one
@@ -1671,12 +1830,8 @@ void CL_RmlFrame( void )
 		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
 	const qboolean wantSubtitles = ( ( cls.state == CA_ACTIVE || cls.state == CA_CINEMATIC ) &&
 		!rml_sub_text.empty() ) ? qtrue : qfalse;
-	const qboolean wantCrawl = rml_crawl_active;
-
-	if ( !wantCrawl && rml_crawl ) {
-		rml_crawl->Close();
-		rml_crawl = nullptr;
-	}
+	const qboolean wantCredits = ( ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() ) &&
+		rml_credits_visible ) ? qtrue : qfalse;
 
 	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
 	// placement is the whole of a defect that made the game unplayable.
@@ -1690,6 +1845,9 @@ void CL_RmlFrame( void )
 	// is the state the return below fires on, so a teardown at the bottom would
 	// never run and the display would still be there over the main menu.
 	CL_RmlHudResetOnLeave( wantHud, wantSubtitles );
+	if ( !wantCredits && rml_credits && rml_credits->IsVisible() ) {
+		rml_credits->Hide();
+	}
 	if ( !wantInspector && rml_inspector ) {
 		rml_inspector->Close();
 		rml_inspector = nullptr;
@@ -1703,7 +1861,7 @@ void CL_RmlFrame( void )
 	CL_RmlFlushDirty();
 
 	if ( !rml_active ||
-		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud && !wantSubtitles && !wantCrawl ) ) {
+		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud && !wantSubtitles && !wantCredits ) ) {
 		return;
 	}
 
@@ -1763,6 +1921,13 @@ void CL_RmlFrame( void )
 		CL_RmlSubtitles();
 	}
 
+	if ( wantCredits ) {
+		CL_RmlCredits();
+		if ( rml_credits ) {
+			rml_credits->SetClass( "subtitles-active", wantSubtitles ? true : false );
+		}
+	}
+
 	if ( wantInspector ) {
 		CL_RmlInspector();
 	}
@@ -1777,33 +1942,43 @@ void CL_RmlFrame( void )
 		}
 	}
 
-	// UI-69: toggle translucent veil over the blurred freeze-frame and hide
-	// in-game HUD/select overlays cleanly while the pause backdrop is up.
+	// UI-69 / UI-03: toggle translucent veil over the blurred freeze-frame (or diegetic PADD
+	// over the live world + raised 3D PADD viewmodel) and hide overlapping overlays.
+	const char *activeMenuDoc = ( cl_rmlMenu && cl_rmlMenu->string[0] )
+		? cl_rmlMenu->string : rml_menu_name;
+	const qboolean isDiegeticPadd = ( cls.state == CA_ACTIVE &&
+		CL_RmlIsDiegeticPaddDoc( activeMenuDoc ) ) ? qtrue : qfalse;
+	const qboolean hideHudForMenu = ( wantBlur || isDiegeticPadd ) ? qtrue : qfalse;
 	if ( rml_menu ) {
 		rml_menu->SetClass( "backdrop-blur", wantBlur ? true : false );
+		rml_menu->SetClass( "diegetic-padd", isDiegeticPadd ? true : false );
 	}
 	if ( rml_menu_closing ) {
 		rml_menu_closing->SetClass( "backdrop-blur", wantBlur ? true : false );
+		rml_menu_closing->SetClass( "diegetic-padd", false );
 	}
 	if ( rml_hud ) {
-		if ( wantBlur && rml_hud->IsVisible() ) {
+		if ( hideHudForMenu && rml_hud->IsVisible() ) {
 			rml_hud->Hide();
-		} else if ( !wantBlur && wantHud && !rml_hud->IsVisible() ) {
+		} else if ( !hideHudForMenu && wantHud && !rml_hud->IsVisible() ) {
 			rml_hud->Show();
 		}
 	}
-	if ( rml_zoom && wantBlur && rml_zoom->IsVisible() ) {
+	if ( rml_subtitles ) {
+		if ( hideHudForMenu && rml_subtitles->IsVisible() ) {
+			rml_subtitles->Hide();
+		} else if ( !hideHudForMenu && wantSubtitles && !rml_subtitles->IsVisible() ) {
+			rml_subtitles->Show();
+		}
+	}
+	if ( rml_zoom && hideHudForMenu && rml_zoom->IsVisible() ) {
 		rml_zoom->Hide();
 	}
-	if ( rml_select && wantBlur && rml_select->IsVisible() ) {
+	if ( rml_select && hideHudForMenu && rml_select->IsVisible() ) {
 		rml_select->Hide();
 	}
-	if ( rml_wheel && wantBlur && rml_wheel->IsVisible() ) {
+	if ( rml_wheel && hideHudForMenu && rml_wheel->IsVisible() ) {
 		rml_wheel->Hide();
-	}
-
-	if ( wantCrawl ) {
-		CL_RmlCrawlFrame();
 	}
 
 	// LAST, so it is on top of everything else RmlUi has.
@@ -1890,7 +2065,7 @@ qboolean CL_RmlHotReloadStyle( const char *vfsPath )
 		rml_console,
 		rml_connect,
 		rml_loading,
-		rml_crawl,
+		rml_credits,
 	};
 
 	int reloaded = 0;
@@ -2058,16 +2233,18 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 		++reloaded;
 	}
 
-	if ( rml_crawl && !Q_stricmp( rml_crawl->GetSourceURL().c_str(), vfsPath ) ) {
+	if ( rml_credits && !Q_stricmp( rml_credits->GetSourceURL().c_str(), vfsPath ) ) {
 		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
 		if ( !next ) {
 			return qfalse;
 		}
-		rml_crawl->Close();
-		rml_crawl = next;
-		CL_RmlPopulateCrawlText( rml_crawl );
-		rml_crawl->SetProperty( "z-index", RML_Z_CRAWL );
-		rml_crawl->Show();
+		rml_credits->Close();
+		rml_credits = next;
+		rml_credits->SetProperty( "z-index", RML_Z_CREDITS );
+		rml_credits_dirty = true;
+		if ( rml_credits_visible ) {
+			rml_credits->Show();
+		}
 		++reloaded;
 	}
 
@@ -2119,6 +2296,7 @@ void CL_RmlLoadingDone( void ) {}
 void CL_RmlCrawlStart( const char *, const char *, const char *, const char * ) {}
 void CL_RmlCrawlStop( void ) {}
 qboolean CL_RmlCrawlActive( void ) { return qfalse; }
+void CL_RmlSetCreditsCard( const char *, const char *, const char *, const char *, const char *, float ) {}
 qboolean CL_RmlSetSubtitle( const char *, const char *, qboolean ) { return qfalse; }
 int CL_RmlMapExportFog( const char *, int *outNumClusters, unsigned char *, int ) {
 	if ( outNumClusters ) *outNumClusters = 0;

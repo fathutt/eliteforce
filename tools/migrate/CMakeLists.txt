@@ -21,10 +21,10 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/tiki_fx_convert.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfm_load.cpp"
-	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/script_vm.cpp"
@@ -35,4 +35,4 @@ target_include_directories(df3migrate PRIVATE
 	"${CMAKE_SOURCE_DIR}/src"
 	${ZLIB_INCLUDE_DIR}
 	${JPEG_INCLUDE_DIR})
-target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib)
+target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib dffx)

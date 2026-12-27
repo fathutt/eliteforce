@@ -31,7 +31,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_WorldEffects.h"
 #include "tr_dfw.h"
-#include "tr_saber.h"
 #include "tr_weather_roof.h"
 #include "vk_fx.h"
 #include "core/vec3.h"
@@ -660,6 +659,10 @@ static std::vector<std::array<float, 3>>			s_rainWaterRipples;
 
 static void R_UpdateRainSurfaceGrid( const vec3_t camPos )
 {
+	if ( CM_NumInlineModels() <= 0 )
+	{
+		return;
+	}
 	const float dx = camPos[0] - s_rainSurfaceCenter[0];
 	const float dy = camPos[1] - s_rainSurfaceCenter[1];
 	const bool recenter = !s_rainSurfaceInitialized || ( dx * dx + dy * dy ) > ( 128.0f * 128.0f );
@@ -834,7 +837,7 @@ void RB_RenderWorldEffects(void)
 		VectorCopy(z.mCurrentVelocity.data(), dst.velocity);
 	}
 
-	// ENG-31: Gather rain environment (ground/water surface cache, active ignited sabers,
+	// ENG-31: Gather rain environment (ground/water surface cache,
 	// nearby dynamic lights, and scene ambient tint) once per frame if any cloud is rain.
 	bool hasRainCloud = false;
 	for (const auto &cloud : mParticleClouds)
@@ -847,42 +850,12 @@ void RB_RenderWorldEffects(void)
 	}
 
 	df3::weather::RainEnvInput rainEnv{};
-	df3::weather::RainSaberSegment activeSabers[8];
-	uint32_t activeSaberCount = 0;
 	df3::weather::RainLight activeLights[8];
 	uint32_t activeLightCount = 0;
 
 	if (hasRainCloud)
 	{
 		R_UpdateRainSurfaceGrid( backEnd.viewParms.ori.origin );
-
-		for ( int ei = 0; ei < backEnd.refdef.num_entities && activeSaberCount < 8; ++ei )
-		{
-			const refEntity_t &re = backEnd.refdef.entities[ei].e;
-			if ( re.reType != RT_SABER || re.saberLength < 1.0f )
-			{
-				continue;
-			}
-			df3::weather::RainSaberSegment &seg = activeSabers[activeSaberCount++];
-			VectorCopy( re.origin, seg.origin );
-			VectorCopy( re.axis[0], seg.dir );
-			VectorNormalize( seg.dir );
-			seg.length = re.saberLength;
-			seg.radius = df3::saber::ComputeBladeRadii( re.radius, 1.0f ).coreRadius;
-			if ( re.shaderRGBA[0] || re.shaderRGBA[1] || re.shaderRGBA[2] )
-			{
-				seg.color[0] = re.shaderRGBA[0] * ( 1.0f / 255.0f );
-				seg.color[1] = re.shaderRGBA[1] * ( 1.0f / 255.0f );
-				seg.color[2] = re.shaderRGBA[2] * ( 1.0f / 255.0f );
-			}
-			else
-			{
-				const df3::saber::PaletteEntry pal = df3::saber::GetPalette( re.skinNum );
-				seg.color[0] = pal.auraRgb[0];
-				seg.color[1] = pal.auraRgb[1];
-				seg.color[2] = pal.auraRgb[2];
-			}
-		}
 
 		for ( int li = 0; li < backEnd.refdef.num_dlights && activeLightCount < 8; ++li )
 		{
@@ -920,8 +893,6 @@ void RB_RenderWorldEffects(void)
 		s_rainWaterRipples.clear();
 
 		rainEnv.surfaces = &s_rainSurfaceGrid;
-		rainEnv.sabers = activeSabers;
-		rainEnv.saberCount = activeSaberCount;
 		rainEnv.lights = activeLights;
 		rainEnv.lightCount = activeLightCount;
 		rainEnv.timeSec = backEnd.refdef.floatTime;
@@ -1215,7 +1186,7 @@ static void RE_WorldEffectCommand_Actual(const char *command)
 		mLocalWindZones.push_back(mWindZones.size() - 1);
 	}
 
-	// Create A Rain Storm (ENG-31: slim translucent procedural rain + splashes/ripples/saber reactions)
+	// Create A Rain Storm (ENG-31: slim translucent procedural rain + splashes/ripples)
 	//---------------------
 	else if (Q_stricmp(token, "lightrain") == 0)
 	{
@@ -1510,27 +1481,6 @@ void RE_WorldEffectCommand(const char *command)
 	COM_BeginParseSession ("RE_WorldEffectCommand");
 	RE_WorldEffectCommand_Actual( command );
 	COM_EndParseSession();
-}
-
-
-
-float R_GetChanceOfSaberFizz()
-{
- 	float	chance = 0.0f;
-	int		numWater = 0;
-	for (const auto &cloud : mParticleClouds)
-	{
-		if (cloud.mWaterParticles)
-		{
-			chance += (cloud.mGravity/20000.0f);
-			numWater ++;
-		}
-	}
-	if (numWater)
-	{
-		return (chance / numWater);
-	}
-	return 0.0f;
 }
 
 bool R_IsRaining()

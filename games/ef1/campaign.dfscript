@@ -4,92 +4,118 @@
 # Star Trek: Voyager -- Elite Force (Season 1) campaign manifest (9 episodes + USS Voyager hub).
 
 campaign {
+	base_game: ef2
+	player_viewheight: 50
+	season_number: 1
 	season: "SEASON 1"
 	heading: "SEASON 1 // USS VOYAGER"
 	ship: "USS Voyager"
 	hub_map: uss_voyager
+	hub_cvar: ef1_hub_episode
+	cinematic_skip_fallback: yes
+	default_player_model: "char/hazardteam_munro-voyager.tik"
+
+	next_season {
+		trigger_maps: m2l0-sfa, s02e01_sfa
+		game: ef2
+		map: s02e01_sfa
+	}
+
+	ui_sounds {
+		hover: "sound/interface/button2.wav", "sound/misc/menu/hover.wav"
+		click: "sound/interface/button1.wav", "sound/misc/menu/click.wav"
+		back: "sound/interface/button3.wav", "sound/misc/menu/back1.wav"
+		change: "sound/interface/button4.wav", "sound/misc/menu/change.wav"
+		error: "sound/interface/button5.wav", "sound/misc/menu/reject.wav"
+	}
+
+	menu_music: "music/elite1.mp3"
 
 	episodes {
 		s01e01 {
+			number: 1
 			code: "S01E01"
 			card: "SEASON 1 // EPISODE 01"
 			title: "THE BORG SIMULATION"
 			subtitle: "Holodeck Borg Cube Assault & Hazard Team Briefing"
 			map: s01e01_borg_prologue
-			fallback_map: borg1
 			parts: borg1, borg2, holodeck
 		}
 		s01e02 {
+			number: 2
 			code: "S01E02"
 			card: "SEASON 1 // EPISODE 02"
 			title: "RED ALERT: VOYAGER BOARDED"
 			subtitle: "Ship Graveyard Ambush & Defense of USS Voyager"
 			map: s01e02_voyager_boarded
-			fallback_map: voy1
 			parts: voy1, voy2, voy3, voy4, voy5
 		}
 		s01e03 {
+			number: 3
 			code: "S01E03"
 			card: "SEASON 1 // EPISODE 03"
 			title: "THE STASIS MATRIX"
 			subtitle: "Etherian Stasis Vessel & Trapped Species"
 			map: s01e03_stasis_vessel
-			fallback_map: stasis1
 			parts: stasis1, stasis2, stasis3
+			legacy_maps: voy6, voy7, voy8
 		}
 		s01e04 {
+			number: 4
 			code: "S01E04"
 			card: "SEASON 1 // EPISODE 04"
 			title: "SCAVENGER'S GRAVEYARD"
 			subtitle: "Inside the Scavenger Ship"
 			map: s01e04_scavenger_ship
-			fallback_map: scav1
 			parts: scav1, scav2, scav3, scav3b, scav4, scav5, scavboss
+			legacy_maps: voy9
 		}
 		s01e05 {
+			number: 5
 			code: "S01E05"
 			card: "SEASON 1 // EPISODE 05"
 			title: "RETURN TO THE COLLECTIVE"
 			subtitle: "Borg Cube Infiltration & Species 8472"
 			map: s01e05_borg_cube
-			fallback_map: borg3
 			parts: borg3, borg4, borg5, borg6
+			legacy_maps: voy13, voy14
 		}
 		s01e06 {
+			number: 6
 			code: "S01E06"
 			card: "SEASON 1 // EPISODE 06"
 			title: "THE TERRAN DREADNOUGHT"
 			subtitle: "Mirror Vessel & Robotic War Machine"
 			map: s01e06_dreadnought
-			fallback_map: dn1
 			parts: dn1, dn2, dn3, dn4, dn5, dn6, dn8
 		}
 		s01e07 {
+			number: 7
 			code: "S01E07"
 			card: "SEASON 1 // EPISODE 07"
 			title: "CARGO BAY OUTBREAK"
 			subtitle: "Harvester Infiltration Aboard USS Voyager"
 			map: s01e07_cargo_outbreak
-			fallback_map: voy15
 			parts: voy15, voy16, voy17
 		}
 		s01e08 {
+			number: 8
 			code: "S01E08"
 			card: "SEASON 1 // EPISODE 08"
 			title: "HEART OF THE FORGE"
 			subtitle: "The Harvester Stronghold Assault"
 			map: s01e08_the_forge
-			fallback_map: forge1
 			parts: forge1, forge2, forge3, forge4, forge5, forgeboss, voy20
 		}
 		s01e09 {
+			number: 9
 			code: "S01E09"
 			card: "SEASON 1 // EPISODE 09"
 			title: "ENDGAME: THE BORG SPHERE"
 			subtitle: "Voyager Homecoming & Season 1 Finale"
 			map: s01e09_borg_sphere
-			fallback_map: m1l1a-borg_sphere
 			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere, m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
+			legacy_maps: m0-intro, m1l1-borg_sphere, m1l2-borg_sphere
 		}
 		hub {
 			code: "HUB"
@@ -97,9 +123,222 @@ campaign {
 			title: "USS VOYAGER"
 			subtitle: "Virtual Voyager Decks, Bridge & Holodecks"
 			map: uss_voyager
-			fallback_map: tour/deck01
 			parts: tour/deck01, tour/deck02, tour/deck03, tour/deck04, tour/deck05, tour/deck08, tour/deck09, tour/deck10, tour/deck11, tour/deck15, _brig, _holodeck_proton, _holodeck_proton2, _holodeck_firingrange, _holodeck_camelot, _holodeck_highnoon, _holodeck_garden, _holodeck_temple, _holodeck_warlord, _holodeck_minigame
+			legacy_maps: brig
 			is_hub: yes
 		}
 	}
+
+	turbolift {
+		heading: "USS VOYAGER // TURBOLIFT DIRECTORY"
+		hub_map: uss_voyager
+		min_story: 0
+		hub_only: no
+
+		stops {
+			deck01 {
+				badge: "DECK 01"
+				label: "Bridge & Captain's Ready Room"
+				map: "tour/deck01"
+				spawn: s0_spawn
+				part_index: 0
+				story_unlock: 0
+				holodeck: no
+			}
+			deck02 {
+				badge: "DECK 02"
+				label: "Mess Hall & Officer Quarters"
+				map: "tour/deck02"
+				spawn: s1_spawn
+				part_index: 1
+				story_unlock: 0
+				holodeck: no
+			}
+			deck03 {
+				badge: "DECK 03"
+				label: "Crew Quarters"
+				map: "tour/deck03"
+				spawn: s2_spawn
+				part_index: 2
+				story_unlock: 0
+				holodeck: no
+			}
+			deck04 {
+				badge: "DECK 04"
+				label: "Holodecks & Hazard Ops Armory"
+				map: "tour/deck04"
+				spawn: s3_spawn
+				part_index: 3
+				story_unlock: 0
+				holodeck: no
+			}
+			deck05 {
+				badge: "DECK 05"
+				label: "Sickbay"
+				map: "tour/deck05"
+				spawn: s4_spawn
+				part_index: 4
+				story_unlock: 0
+				holodeck: no
+			}
+			deck08 {
+				badge: "DECK 08"
+				label: "Astrometrics Lab"
+				map: "tour/deck08"
+				spawn: s5_spawn
+				part_index: 5
+				story_unlock: 0
+				holodeck: no
+			}
+			deck09 {
+				badge: "DECK 09"
+				label: "Hazard Team Quarters"
+				map: "tour/deck09"
+				spawn: s6_spawn
+				part_index: 6
+				story_unlock: 0
+				holodeck: no
+			}
+			deck10 {
+				badge: "DECK 10"
+				label: "Shuttlebay & Cargo Bay"
+				map: "tour/deck10"
+				spawn: s7_spawn
+				part_index: 7
+				story_unlock: 0
+				holodeck: no
+			}
+			deck11 {
+				badge: "DECK 11"
+				label: "Main Engineering & Warp Core"
+				map: "tour/deck11"
+				spawn: s8_spawn
+				part_index: 8
+				story_unlock: 0
+				holodeck: no
+			}
+			deck15 {
+				badge: "DECK 15"
+				label: "Secondary Hull & Archive"
+				map: "tour/deck15"
+				spawn: s9_spawn
+				part_index: 9
+				story_unlock: 0
+				holodeck: no
+			}
+			brig {
+				badge: "BRIG"
+				label: "Security Brig"
+				map: _brig
+				spawn: s10_spawn
+				part_index: 10
+				story_unlock: 0
+				holodeck: no
+			}
+			holo01 {
+				badge: "HOLO 01"
+				label: "Captain Proton: Chaotica's Fortress"
+				map: _holodeck_proton
+				spawn: s11_spawn
+				part_index: 11
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo02 {
+				badge: "HOLO 02"
+				label: "Captain Proton: Fortress Part II"
+				map: _holodeck_proton2
+				spawn: s12_spawn
+				part_index: 12
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo03 {
+				badge: "HOLO 03"
+				label: "Hazard Team Firing Range"
+				map: _holodeck_firingrange
+				spawn: s13_spawn
+				part_index: 13
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo04 {
+				badge: "HOLO 04"
+				label: "Camelot Simulation"
+				map: _holodeck_camelot
+				spawn: s14_spawn
+				part_index: 14
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo05 {
+				badge: "HOLO 05"
+				label: "High Noon Showdown"
+				map: _holodeck_highnoon
+				spawn: s15_spawn
+				part_index: 15
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo06 {
+				badge: "HOLO 06"
+				label: "Botanical Garden"
+				map: _holodeck_garden
+				spawn: s16_spawn
+				part_index: 16
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo07 {
+				badge: "HOLO 07"
+				label: "Ancient Temple"
+				map: _holodeck_temple
+				spawn: s17_spawn
+				part_index: 17
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo08 {
+				badge: "HOLO 08"
+				label: "Klingon Warlord Arena"
+				map: _holodeck_warlord
+				spawn: s18_spawn
+				part_index: 18
+				story_unlock: 0
+				holodeck: yes
+			}
+			holo09 {
+				badge: "HOLO 09"
+				label: "Voyager Minigame Arena"
+				map: _holodeck_minigame
+				spawn: s19_spawn
+				part_index: 19
+				story_unlock: 0
+				holodeck: yes
+			}
+		}
+	}
+
+	speakers {
+		munro: "Munro"
+		tuvok: "Tuvok"
+		chell: "Chell"
+		chang: "Chang"
+		telsia: "Telsia"
+		janeway: "Janeway"
+		chakotay: "Chakotay"
+		paris: "Paris"
+		torres: "Torres"
+		kim: "Kim"
+		doctor: "Doctor"
+		seven: "Seven"
+		neelix: "Neelix"
+		computer: "Computer"
+		comp: "Computer"
+		borg: "Borg"
+		crew: "Crewman"
+		hirogen: "Hirogen"
+	}
+
+	loc_packs: globalstrings, borg
 }

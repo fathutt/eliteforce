@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated SP campaign sweep for Star Trek: Elite Force II (EF2-01).
 
-Loads every migrated single-player .dfw map in data/ef2/level/ in batches
+Loads every stitched single-player .dfw world in data/ef2/level/ in batches
 through df3.x86_64 --null-gpu, verifying entity spawn, Morpheus script startup,
 simulation ticks, and clean map-to-map transitions.
 """
@@ -17,9 +17,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Run EF2 SP campaign sweep.")
     ap.add_argument("--bin", default="/home/ivan/eliteforcebuild/df3.x86_64")
     ap.add_argument("--basepath", default="/home/ivan/eliteforce")
-    ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--wait-frames", type=int, default=15)
-    ap.add_argument("--timeout", type=int, default=50)
+    ap.add_argument("--timeout", type=int, default=180)
     args = ap.parse_args()
 
     level_dir = os.path.join(args.basepath, "data", "ef2", "level")
@@ -77,7 +77,7 @@ def main() -> int:
                 "+map", m, "+wait", str(args.wait_frames), "+quit",
             ]
             try:
-                r1 = subprocess.run(one, env=env, capture_output=True, text=True, timeout=20)
+                r1 = subprocess.run(one, env=env, capture_output=True, text=True, timeout=60)
                 o1 = r1.stdout + "\n" + r1.stderr
                 if r1.returncode == 0 and f"EF2 map '{m}' live:" in o1:
                     passed.append(m)

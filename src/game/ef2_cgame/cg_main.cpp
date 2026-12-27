@@ -26,10 +26,18 @@ later version".
 #include "engine/api/loadout.h"
 #include "render/common/tr_types.h"
 #include "client/vmachine.h"
+#include "physics/physics_world.h"
+#include "physics/sv_physics_bridge.h"
 #include "src/asset/dfls.h"
 #include "src/asset/dfo_anim.h"
 #include "src/asset/dfo_model_def.h"
 #include "src/core/dfscript.h"
+#include "src/core/ef_campaign_config.h"
+#include "src/game/ef2_cgame/cg_anim.h"
+#include "src/game/ef2_cgame/cg_camera.h"
+#include "src/game/ef2_cgame/cg_diegetic.h"
+#include "src/game/ef2_cgame/cg_fx_host.h"
+#include "src/game/ef2_cgame/cg_ragdoll.h"
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_diag.h"
 
@@ -62,6 +70,8 @@ constexpr int kEf2AnimMask = 0x1FF;      // bits 0..8; bit 9=TOGGLEBIT, 10=BLEND
 constexpr int kEf2AnimToggleBit = 1 << 9;
 constexpr int kEf2FrameExplicit = 1 << 13;
 constexpr int kEf2FrameMask = 0x1FFF;    // ~FRAME_EXPLICIT (bg_public.h)
+constexpr int kEf2ContentsSlime = 1 << 4; // CONTENTS_SLIME (ef2 surfaceflags.h)
+constexpr int kEf2ContentsWater = 1 << 5; // CONTENTS_WATER (ef2 surfaceflags.h)
 
 using SyscallFn = intptr_t (QDECL *)( const intptr_t *args );
 SyscallFn gSyscall = nullptr;
@@ -97,17 +107,18 @@ vec3_t gLastCamAng = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewOrg = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewAxis[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 int64_t gPrevFrameTimeUs = 0;
-uint32_t gFxRng = 0x9E3779B9u;
-
-float FxRand01()
-{
-	gFxRng ^= gFxRng << 13;
-	gFxRng ^= gFxRng >> 17;
-	gFxRng ^= gFxRng << 5;
-	return (float)( gFxRng & 0x00FFFFFFu ) / 16777216.0f;
-}
-
-float FxCRand() { return FxRand01() * 2.0f - 1.0f; }
+int gLastViewmodelAnimKey = -1;
+int gLastServerCmdNum = 0;
+ef2_sv::PlayerSnapshot gFramePlayerSnap;
+bool gHasDialogSpeakerPos = false;
+vec3_t gDialogSpeakerPos = { 0.0f, 0.0f, 0.0f };
+std::vector<std::string> gLoadedAmbientSets;
+std::array<float, 32> gLastDynamicLights{};
+int gLastWeatherType = 0;
+int gLastWeatherIntensity = 0;
+float gLastWindIntensity = 0.0f;
+vec3_t gLastWindDir = { 0.0f, 0.0f, 0.0f };
+df3::CampaignConfig gCampaignConfig;
 
 // Active per-entity .dfls (or procedural fallback) facial lip-sync playback.
 struct ActiveLipsync
@@ -118,106 +129,6 @@ struct ActiveLipsync
 };
 std::unordered_map<int, ActiveLipsync> gActiveLipsync;
 int64_t gCurFrameTimeUs = 0;
-
-// Lightweight client FX pools driven by TIKI init_client & animation client commands.
-struct ClientBeamFx
-{
-	vec3_t start = { 0, 0, 0 };
-	vec3_t end = { 0, 0, 0 };
-	qhandle_t shader = 0;
-	float scale = 2.0f;
-	float color[3] = { 1.0f, 0.85f, 0.55f };
-	float alpha = 1.0f;
-	int numSegments = 1;
-	float minOffset = 0.0f;
-	float maxOffset = 0.0f;
-	bool fade = true;
-	int64_t startUs = 0;
-	int64_t lifeUs = 120000;
-};
-
-struct ClientSpriteFx
-{
-	vec3_t origin = { 0, 0, 0 };
-	vec3_t velocity = { 0, 0, 0 };
-	vec3_t accel = { 0, 0, 0 };
-	vec3_t angles = { 0, 0, 0 };
-	vec3_t avelocity = { 0, 0, 0 };
-	qhandle_t shader = 0;
-	qhandle_t model = 0;
-	float radius = 8.0f;
-	float scaleRate = 0.0f;
-	float modelScale = 1.0f;
-	float modelScaleRate = 0.0f;
-	float drag = 0.0f;
-	float color[3] = { 1.0f, 1.0f, 1.0f };
-	float alpha = 1.0f;
-	bool fade = true;
-	int64_t startUs = 0;
-	int64_t lifeUs = 250000;
-};
-
-struct ClientLightFx
-{
-	vec3_t origin = { 0, 0, 0 };
-	float color[3] = { 1.0f, 0.9f, 0.7f };
-	float radius = 256.0f;
-	int64_t startUs = 0;
-	int64_t lifeUs = 80000;
-};
-
-struct ClientEmitterDef
-{
-	std::string name;
-	std::string tagName;
-	std::string endTagName;
-	bool isBeam = false;
-	bool enabled = true;
-	std::string shaderOrModel;
-	std::vector<std::string> extraModels;
-	float scale = 1.0f;
-	float scaleRate = 0.0f;
-	float life = 0.25f;
-	float spawnRate = 20.0f;
-	float beamLength = 1500.0f;
-	float color[3] = { 1.0f, 1.0f, 1.0f };
-	float colorMax[3] = { 1.0f, 1.0f, 1.0f };
-	bool hasColorRange = false;
-	float alpha = 1.0f;
-	float speed = 0.0f;
-	float randomChance = 1.0f;
-	float inwardSphere = 0.0f;
-	float drag = 0.0f;
-	int numSegments = 1;
-	float minOffset = 0.0f;
-	float maxOffset = 0.0f;
-	float offsetBase[3] = { 0.0f, 0.0f, 0.0f };
-	float offsetSpread[3] = { 0.0f, 0.0f, 0.0f };
-	float randVel[3] = { 0.0f, 0.0f, 0.0f };
-	float accel[3] = { 0.0f, 0.0f, 0.0f };
-	float avelocity[3] = { 0.0f, 0.0f, 0.0f };
-	bool fade = true;
-	float spawnAccum = 0.0f;
-};
-
-struct ClientEntState
-{
-	int modelIndex = -1;
-	int lastAnim = -1;
-	int lastFrame = -1;
-	int lastTorsoAnim = -1;
-	int lastTorsoFrame = -1;
-	float animTimeSec = 0.0f;
-	float torsoTimeSec = 0.0f;
-	int64_t lastSeenFrameUs = 0;
-	std::string loopSoundPath;
-	std::vector<ClientEmitterDef> emitters;
-};
-
-std::vector<ClientBeamFx> gActiveBeams;
-std::vector<ClientSpriteFx> gActiveSprites;
-std::vector<ClientLightFx> gActiveLights;
-std::unordered_map<int, ClientEntState> gClientEntStates;
 
 // EF2 dialog subtitle table (lowercase sound path -> text), .loc string table,
 // and global/objectiveslist.txt (objective name -> $$LocKey$$).
@@ -286,9 +197,11 @@ void StartEntityLipsync( ef2_sv::Ef2Server &sv, int entityNum, const std::string
 	gActiveLipsync[entityNum] = ActiveLipsync{ df3::dfls::Track{}, nowUs, dur };
 }
 
-void ApplyLipsyncToMorphs( const dfo_model::ModelDef &md, int entityNum,
-						   std::vector<float> &weights, bool &anyNonZero )
+void SampleEntityLipsync( int entityNum, int &outViseme, float &outWeight,
+						 df3::dfls::Sample *outFullSample = nullptr )
 {
+	outViseme = 0;
+	outWeight = 0.0f;
 	auto it = gActiveLipsync.find( entityNum );
 	if ( it == gActiveLipsync.end() )
 		return;
@@ -304,6 +217,38 @@ void ApplyLipsyncToMorphs( const dfo_model::ModelDef &md, int entityNum,
 		? df3::dfls::SampleViseme( it->second.track, elapsedSec )
 		: df3::dfls::FallbackFromRung( 2 + ( (int)( elapsedSec * 9.0f ) % 3 ), entityNum, (int)( elapsedSec * 1000.0f ) );
 	if ( sample.viseme == df3::dfls::Viseme::X && sample.openness <= 0.01f )
+		return;
+	outViseme = static_cast<int>( sample.viseme );
+	outWeight = std::clamp( sample.weight, 0.0f, 1.0f );
+	if ( outFullSample )
+		*outFullSample = sample;
+}
+
+void ApplyLipsyncToMorphs( const dfo_model::ModelDef &md, int entityNum, float blinkWeight,
+						   std::vector<float> &weights, bool &anyNonZero )
+{
+	if ( blinkWeight > 1e-4f )
+	{
+		const float bw = std::clamp( blinkWeight, 0.0f, 1.0f );
+		static constexpr const char *kBlinkMorphs[] = {
+			"morph_lid-lshut", "morph_lid-rshut", "morph_eyeshut", "blink", "eyeblink", "eyes_blink"
+		};
+		for ( const char *bm : kBlinkMorphs )
+		{
+			const int idx = md.MorphNumForName( bm );
+			if ( idx >= 0 && idx < (int)weights.size() )
+			{
+				weights[(size_t)idx] = std::max( weights[(size_t)idx], bw );
+				anyNonZero = true;
+			}
+		}
+	}
+
+	int viseme = 0;
+	float visWeight = 0.0f;
+	df3::dfls::Sample sample{};
+	SampleEntityLipsync( entityNum, viseme, visWeight, &sample );
+	if ( viseme == 0 && sample.openness <= 0.01f )
 		return;
 
 	auto morphNameFor = []( df3::dfls::Viseme v ) -> const char * {
@@ -488,33 +433,7 @@ std::string TrimAscii( const std::string &s )
 
 std::string InferSpeakerName( const std::string &soundPath )
 {
-	std::string low = LowerAscii( soundPath );
-	const size_t slash = low.find_last_of( '/' );
-	std::string base = ( slash != std::string::npos ) ? low.substr( slash + 1 ) : low;
-	const size_t us = base.find( '_' );
-	if ( us == std::string::npos || us == 0 )
-		return {};
-	std::string prefix = base.substr( 0, us );
-	static const struct { const char *key; const char *label; } kSpeakers[] = {
-		{ "munro", "Munro" },       { "tuvok", "Tuvok" },       { "chell", "Chell" },
-		{ "chang", "Chang" },       { "telsia", "Telsia" },     { "picard", "Picard" },
-		{ "jurot", "Jurot" },       { "korban", "Korban" },     { "franklin", "Franklin" },
-		{ "gonzales", "Gonzales" }, { "kleeya", "Kleeya" },     { "dallas", "Dallas" },
-		{ "sydney", "Sydney" },     { "barclay", "Barclay" },   { "stemmons", "Stemmons" },
-		{ "krindo", "Krindo" },     { "omag", "Omag" },         { "computer", "Computer" },
-		{ "comp", "Computer" },     { "borg", "Borg" },         { "crew", "Crewman" },
-	};
-	for ( const auto &sp : kSpeakers )
-	{
-		if ( prefix == sp.key )
-			return sp.label;
-	}
-	if ( !prefix.empty() && std::isalpha( (unsigned char)prefix[0] ) )
-	{
-		prefix[0] = (char)std::toupper( (unsigned char)prefix[0] );
-		return prefix;
-	}
-	return {};
+	return gCampaignConfig.InferSpeakerName( soundPath );
 }
 
 void ParseDlgBuffer( const std::vector<uint8_t> &buf )
@@ -708,18 +627,12 @@ void LoadEf2Localization( ef2_sv::Ef2Server &sv, const std::string &mapName )
 	{
 		ParseObjectivesListBuffer( buf );
 	}
-	static const char *const kLocPacks[] = {
-		"globalstrings", "borg", "ent", "ent-attack", "dallas",
-		"attrexian_station", "attrexian_colony", "drull_ruins1",
-		"drull_ruins2", "drull_ruins3", "k7_starbase",
-		"romulan_installation", "starfleet_academy", "training", "secret",
-	};
-	for ( const char *pack : kLocPacks )
+	for ( const std::string &pack : gCampaignConfig.locPacks )
 	{
 		buf.clear();
-		if ( sv.ReadVfsFile( std::string( "text/en/" ) + pack + ".def", buf ) )
+		if ( sv.ReadVfsFile( "text/en/" + pack + ".def", buf ) )
 			ParseDefTable( buf, false );
-		else if ( sv.ReadVfsFile( std::string( "loc/eng/stringresource/" ) + pack + ".loc", buf ) )
+		else if ( sv.ReadVfsFile( "loc/eng/stringresource/" + pack + ".loc", buf ) )
 			ParseLocBuffer( buf );
 	}
 }
@@ -871,9 +784,79 @@ void TransformByAxis( const vec3_t localPt, const vec3_t origin, const vec3_t ax
 	}
 }
 
+void DispatchAnimMarkers( ef2_sv::Ef2Server &sv,
+						  const dfo_model::ModelDef &md,
+						  const ef2_sv::EntitySnapshot &e,
+						  bool isViewmodel,
+						  const vec3_t origin,
+						  const vec3_t axis[3],
+						  const std::vector<df3::anim::FiredMarker> &markers )
+{
+	for ( const auto &mk : markers )
+	{
+		const std::string low = LowerAscii( mk.name );
+		if ( low.empty() )
+			continue;
+
+		auto playSnd = [&]( const std::string &sndName ) {
+			std::string resolved = sndName;
+			if ( resolved.find( '/' ) == std::string::npos )
+			{
+				const char *aliased = md.aliases.FindRandom( resolved );
+				if ( !aliased )
+					aliased = sv.Models().GlobalAliases().FindRandom( resolved );
+				if ( aliased && *aliased )
+					resolved = aliased;
+			}
+			const sfxHandle_t sfx = ResolveSoundHandle( resolved );
+			if ( sfx <= 0 )
+				return;
+			if ( isViewmodel )
+			{
+				Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)CHAN_WEAPON );
+			}
+			else
+			{
+				vec3_t org = { origin[0], origin[1], origin[2] };
+				Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)e.number, (intptr_t)CHAN_AUTO, (intptr_t)sfx );
+			}
+		};
+
+		if ( low.rfind( "footstep", 0 ) == 0 || low.rfind( "step", 0 ) == 0 || low.rfind( "snd_step", 0 ) == 0 )
+		{
+			playSnd( low.rfind( "snd_", 0 ) == 0 ? low : "snd_step_metal" );
+		}
+		else if ( low.rfind( "sound ", 0 ) == 0 )
+		{
+			playSnd( TrimAscii( mk.name.substr( 6 ) ) );
+		}
+		else if ( low.rfind( "snd_", 0 ) == 0 )
+		{
+			playSnd( mk.name );
+		}
+		else if ( low.rfind( "fx ", 0 ) == 0 || low.rfind( "effect ", 0 ) == 0 )
+		{
+			const size_t sp = mk.name.find( ' ' );
+			const std::string fxName = ( sp != std::string::npos ) ? TrimAscii( mk.name.substr( sp + 1 ) ) : std::string{};
+			if ( !fxName.empty() )
+			{
+				const dffx::EffectId id = cg_fx::CG_Fx_LoadEffect( fxName );
+				if ( id > 0 )
+					cg_fx::CG_Fx_SpawnEffect( id, origin, axis, e.number, gCurFrameTimeUs );
+			}
+		}
+		else if ( isViewmodel && ( low == "recoil" || low == "fire" ) )
+		{
+			CG_Anim_TriggerViewmodelRecoil( 1.0f, false );
+			CG_Camera_TriggerWeaponKick( 1.0f );
+		}
+	}
+}
+
 void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 						 const ef2_sv::EntitySnapshot &e,
 						 int modelIdx,
+						 bool isViewmodel,
 						 refEntity_t &outRe,
 						 std::vector<dfo_anim::Mat3x4> *outWorldBones )
 {
@@ -885,59 +868,113 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 
 	const int legsAnim = e.anim & kEf2AnimMask;
 	const int torsoAnim = e.torsoAnim & kEf2AnimMask;
-	int legsFrame = e.frame & kEf2FrameMask;
-	int torsoFrame = e.torsoFrame & kEf2FrameMask;
-	const int stateKey = ( e.parent == 0 && modelIdx == e.viewmodelIndex && modelIdx != e.modelIndex ) ? -1 : e.number;
-	if ( auto it = gClientEntStates.find( stateKey ); it != gClientEntStates.end() && it->second.modelIndex == modelIdx )
-	{
-		if ( ( e.frame & kEf2FrameExplicit ) == 0 && it->second.lastFrame >= 0 )
-			legsFrame = it->second.lastFrame;
-		if ( ( e.torsoFrame & kEf2FrameExplicit ) == 0 && it->second.lastTorsoFrame >= 0 )
-			torsoFrame = it->second.lastTorsoFrame;
-	}
+	const int stateKey = isViewmodel ? -1 : e.number;
 	const bool hasTorso = torsoAnim > 0 && torsoAnim < md->NumAnims();
 
 	sv.EnsureModelAnimLoaded( modelIdx, legsAnim );
 	if ( hasTorso )
 		sv.EnsureModelAnimLoaded( modelIdx, torsoAnim );
 
-	if ( !md->skeleton.nodes.empty() )
-	{
-		if ( ef2_diag::Enabled() )
-		{
-			ef2_diag::RecordSkelEntityFrame( e.number, md->name, legsAnim, legsFrame );
-			if ( legsAnim < 0 || legsAnim >= md->NumAnims() )
-				ef2_diag::Get().animOutOfRange++;
-		}
-		dfo_model::BoneOverride overrides[ef2_sv::EntitySnapshot::kMaxBoneControllers];
-		int numOver = 0;
-		for ( int i = 0; i < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++i )
-		{
-			if ( e.boneTag[i] >= 0 )
-			{
-				overrides[numOver].boneIndex = e.boneTag[i];
-				for ( int k = 0; k < 4; ++k )
-					overrides[numOver].quat[k] = e.boneQuat[i][k];
-				++numOver;
-			}
-		}
+	df3::anim::EntityAnimInput animIn{};
+	animIn.stateKey = stateKey;
+	animIn.modelIndex = modelIdx;
+	animIn.isViewmodel = isViewmodel;
+	animIn.rawLegsAnim = e.anim;
+	animIn.rawLegsFrame = e.frame;
+	animIn.rawTorsoAnim = e.torsoAnim;
+	animIn.rawTorsoFrame = e.torsoFrame;
+	VectorCopy( e.origin, animIn.origin );
+	vec3_t entAxis[3];
+	AnglesToAxis( e.angles, entAxis );
+	std::memcpy( animIn.axis, entAxis, sizeof( animIn.axis ) );
 
-		std::vector<dfo_anim::Mat3x4> skinMats;
-		if ( md->EvaluatePoseAndSkin( legsAnim, legsFrame, outWorldBones, &skinMats,
-									  numOver > 0 ? overrides : nullptr, numOver,
-									  true, hasTorso, torsoAnim, torsoFrame ) &&
-			 !skinMats.empty() )
+	if ( !isViewmodel && e.number == 0 && gFramePlayerSnap.valid )
+	{
+		animIn.aimPitchDeg = gFramePlayerSnap.viewangles[0];
+		animIn.applyAimPitch = true;
+		animIn.health = gFramePlayerSnap.health;
+		animIn.dead = ( gFramePlayerSnap.health <= 0 );
+	}
+	else if ( !isViewmodel && e.number > 0 )
+	{
+		if ( const char *an = md->AnimNameForNum( legsAnim ) )
 		{
-			gFrameSkinArena.emplace_back( skinMats.size() * 12u );
-			std::vector<float> &buf = gFrameSkinArena.back();
-			for ( size_t b = 0; b < skinMats.size(); ++b )
-				std::memcpy( buf.data() + b * 12u, skinMats[b].m, sizeof( float ) * 12u );
-			outRe.dfoSkinMatrices = buf.data();
-			outRe.numDfoBones = (int)skinMats.size();
+			const std::string lowAn = LowerAscii( an );
+			animIn.dead = ( lowAn.rfind( "death", 0 ) == 0 || lowAn == "dead" ||
+							lowAn.rfind( "dead_ground", 0 ) == 0 );
+		}
+		if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kEf2EntNone )
+		{
+			if ( gFramePlayerSnap.dialogEntNum == e.number )
+			{
+				animIn.hasLookAt = true;
+				animIn.lookAtWorld[0] = gFramePlayerSnap.origin[0];
+				animIn.lookAtWorld[1] = gFramePlayerSnap.origin[1];
+				animIn.lookAtWorld[2] = gFramePlayerSnap.origin[2] + gFramePlayerSnap.viewheight;
+			}
+			else if ( gHasDialogSpeakerPos && gFramePlayerSnap.dialogEntNum >= 0 &&
+					  DistanceSquared( e.origin, gDialogSpeakerPos ) < 320.0f * 320.0f )
+			{
+				animIn.hasLookAt = true;
+				animIn.lookAtWorld[0] = gDialogSpeakerPos[0];
+				animIn.lookAtWorld[1] = gDialogSpeakerPos[1];
+				animIn.lookAtWorld[2] = gDialogSpeakerPos[2] + 58.0f;
+			}
+			else if ( DistanceSquared( e.origin, gFramePlayerSnap.origin ) < 224.0f * 224.0f )
+			{
+				animIn.hasLookAt = true;
+				animIn.lookAtWorld[0] = gFramePlayerSnap.origin[0];
+				animIn.lookAtWorld[1] = gFramePlayerSnap.origin[1];
+				animIn.lookAtWorld[2] = gFramePlayerSnap.origin[2] + gFramePlayerSnap.viewheight;
+			}
 		}
 	}
 
-	// Evaluate EF2 morph controllers + live .dfls facial lip-sync visemes.
+	if ( !isViewmodel )
+		SampleEntityLipsync( e.number, animIn.facialViseme, animIn.facialVisemeWeight );
+
+	dfo_model::BoneOverride overrides[ef2_sv::EntitySnapshot::kMaxBoneControllers];
+	int numOver = 0;
+	for ( int i = 0; i < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++i )
+	{
+		if ( e.boneTag[i] >= 0 )
+		{
+			overrides[numOver].boneIndex = e.boneTag[i];
+			for ( int k = 0; k < 4; ++k )
+				overrides[numOver].quat[k] = e.boneQuat[i][k];
+			++numOver;
+		}
+	}
+	animIn.overrides = ( numOver > 0 ) ? overrides : nullptr;
+	animIn.numOverrides = numOver;
+
+	df3::anim::EntityAnimOutput animOut;
+	const bool evaluated = CG_Anim_EvaluateEntity( *md, animIn, animOut );
+
+	if ( !md->skeleton.nodes.empty() && evaluated )
+	{
+		if ( ef2_diag::Enabled() )
+		{
+			ef2_diag::RecordSkelEntityFrame( e.number, md->name, legsAnim, animOut.resolvedLegsFrame );
+			if ( legsAnim < 0 || legsAnim >= md->NumAnims() )
+				ef2_diag::Get().animOutOfRange++;
+		}
+		if ( outWorldBones )
+			*outWorldBones = std::move( animOut.worldBones );
+
+		if ( !animOut.skinMatrices.empty() )
+		{
+			gFrameSkinArena.emplace_back( animOut.skinMatrices.size() * 12u );
+			std::vector<float> &buf = gFrameSkinArena.back();
+			for ( size_t b = 0; b < animOut.skinMatrices.size(); ++b )
+				std::memcpy( buf.data() + b * 12u, animOut.skinMatrices[b].m, sizeof( float ) * 12u );
+			outRe.dfoSkinMatrices = buf.data();
+			outRe.numDfoBones = (int)animOut.skinMatrices.size();
+		}
+		DispatchAnimMarkers( sv, *md, e, isViewmodel, e.origin, entAxis, animOut.firedMarkers );
+	}
+
+	// Evaluate EF2 morph controllers + live .dfls facial lip-sync visemes + procedural eye blink.
 	const int numMorphs = md->NumMorphs();
 	if ( numMorphs > 0 )
 	{
@@ -952,7 +989,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 				anyNonZero = true;
 			}
 		}
-		ApplyLipsyncToMorphs( *md, e.number, weights, anyNonZero );
+		ApplyLipsyncToMorphs( *md, e.number, animOut.blinkWeight, weights, anyNonZero );
 		if ( anyNonZero )
 		{
 			gFrameMorphArena.push_back( std::move( weights ) );
@@ -999,35 +1036,6 @@ void SubmitBeamQuad( const vec3_t start, const vec3_t end, float halfWidth, qhan
 		verts[i].modulate[3] = a;
 	}
 	Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)hShader, (intptr_t)4, (intptr_t)verts );
-}
-
-void SubmitBeamSegmented( const vec3_t start, const vec3_t end, float halfWidth, qhandle_t hShader,
-						  byte r, byte g, byte b, byte a, int numSegments, float minOff, float maxOff )
-{
-	if ( numSegments <= 1 || maxOff <= 0.01f )
-	{
-		SubmitBeamQuad( start, end, halfWidth, hShader, r, g, b, a );
-		return;
-	}
-	const int segs = std::clamp( numSegments, 2, 16 );
-	vec3_t prev;
-	VectorCopy( start, prev );
-	const float span = std::max( minOff, maxOff );
-	for ( int s = 1; s <= segs; ++s )
-	{
-		const float t = (float)s / (float)segs;
-		vec3_t pt;
-		for ( int k = 0; k < 3; ++k )
-			pt[k] = start[k] + ( end[k] - start[k] ) * t;
-		if ( s < segs )
-		{
-			const float env = std::sin( t * 3.14159265f );
-			for ( int k = 0; k < 3; ++k )
-				pt[k] += FxCRand() * span * env;
-		}
-		SubmitBeamQuad( prev, pt, halfWidth, hShader, r, g, b, a );
-		VectorCopy( pt, prev );
-	}
 }
 
 void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
@@ -1136,1138 +1144,68 @@ void SubmitEntityLoopSound( const ef2_sv::EntitySnapshot &e, const vec3_t origin
 	Trap( CG_S_ADDLOOPINGSOUND, (intptr_t)e.number, (intptr_t)org, (intptr_t)vel, (intptr_t)sfx );
 }
 
-// ---------------------------------------------------------------------------
-// EF2 TIKI client command interpreter & lightweight client VFX (weapons, muzzle flashes, beams, sparks)
-
-bool IsParenTok( const std::string &s )
+cg_fx::FxHostCallbacks BuildFxHostCallbacks()
 {
-	return s == "(" || s == ")" || s == "%28" || s == "%29";
-}
-
-float ParseFloatTok( const std::vector<std::string> &args, size_t &idx, float defVal )
-{
-	if ( idx >= args.size() )
-		return defVal;
-	const std::string low = LowerAscii( args[idx] );
-	if ( low == "random" && idx + 1 < args.size() )
-	{
-		++idx;
-		const float r = std::strtof( args[idx++].c_str(), nullptr );
-		return FxRand01() * r;
-	}
-	if ( low == "crandom" && idx + 1 < args.size() )
-	{
-		++idx;
-		const float r = std::strtof( args[idx++].c_str(), nullptr );
-		return FxCRand() * r;
-	}
-	if ( ( low == "range" || low == "randomrange" ) && idx + 2 < args.size() )
-	{
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		return a + FxRand01() * ( b - a );
-	}
-	if ( low == "crandomrange" && idx + 2 < args.size() )
-	{
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		const float mag = a + FxRand01() * ( b - a );
-		return ( FxRand01() < 0.5f ) ? -mag : mag;
-	}
-	if ( low == "grandom" && idx + 2 < args.size() )
-	{
-		++idx;
-		const float mean = std::strtof( args[idx++].c_str(), nullptr );
-		const float spread = std::strtof( args[idx++].c_str(), nullptr );
-		const float g = ( FxCRand() + FxCRand() ) * 0.5f;
-		return mean + g * spread;
-	}
-	return std::strtof( args[idx++].c_str(), nullptr );
-}
-
-void ParseDistTok( const std::vector<std::string> &args, size_t &idx, float &outBase, float &outSpread )
-{
-	outBase = 0.0f;
-	outSpread = 0.0f;
-	if ( idx >= args.size() )
-		return;
-	const std::string low = LowerAscii( args[idx] );
-	if ( low == "crandom" && idx + 1 < args.size() )
-	{
-		++idx;
-		outSpread = std::fabs( std::strtof( args[idx++].c_str(), nullptr ) );
-	}
-	else if ( low == "random" && idx + 1 < args.size() )
-	{
-		++idx;
-		const float r = std::strtof( args[idx++].c_str(), nullptr );
-		outBase = 0.5f * r;
-		outSpread = 0.5f * std::fabs( r );
-	}
-	else if ( low == "grandom" && idx + 2 < args.size() )
-	{
-		++idx;
-		outBase = std::strtof( args[idx++].c_str(), nullptr );
-		// EF2 grandom(mean, sigma) reaches ~2 sigma outside the character torso silhouette.
-		outSpread = std::fabs( std::strtof( args[idx++].c_str(), nullptr ) ) * 2.0f;
-	}
-	else if ( ( low == "range" || low == "randomrange" ) && idx + 2 < args.size() )
-	{
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		outBase = 0.5f * ( a + b );
-		outSpread = 0.5f * std::fabs( b - a );
-	}
-	else if ( low == "crandomrange" && idx + 2 < args.size() )
-	{
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		outSpread = std::max( std::fabs( a ), std::fabs( b ) );
-	}
-	else
-	{
-		outBase = std::strtof( args[idx++].c_str(), nullptr );
-	}
-}
-
-struct ParsedTikiFx
-{
-	std::string shaderOrModel;
-	std::vector<std::string> extraModels;
-	float scale = 1.0f;
-	float scaleRate = 0.0f;
-	float life = 0.25f;
-	float spawnRate = 20.0f;
-	float beamLength = 1500.0f;
-	float spread[2] = { 0.0f, 0.0f };
-	float color[3] = { 1.0f, 1.0f, 1.0f };
-	float colorMax[3] = { 1.0f, 1.0f, 1.0f };
-	float alpha = 1.0f;
-	float velocity = 0.0f;
-	float randomChance = 1.0f;
-	float bounceFactor = 0.0f;
-	float inwardSphere = 0.0f;
-	float drag = 0.0f;
-	int numSegments = 1;
-	float minOffset = 0.0f;
-	float maxOffset = 0.0f;
-	float dlightColor[3] = { 1.0f, 1.0f, 1.0f };
-	float dlightRadius = 0.0f;
-	float offsetBase[3] = { 0.0f, 0.0f, 0.0f };
-	float offsetSpread[3] = { 0.0f, 0.0f, 0.0f };
-	float randVel[3] = { 0.0f, 0.0f, 0.0f };
-	float accel[3] = { 0.0f, 0.0f, 0.0f };
-	float avelocity[3] = { 0.0f, 0.0f, 0.0f };
-	int count = 1;
-	bool startOff = false;
-	bool fade = false;
-	bool hasColor = false;
-	bool hasColorRange = false;
-	bool hasSpawnRate = false;
-	bool hasDlight = false;
-};
-
-ParsedTikiFx ParseTikiFxBlock( const std::vector<std::string> &args, size_t startIdx )
-{
-	ParsedTikiFx p;
-	size_t i = startIdx;
-	while ( i < args.size() )
-	{
-		if ( IsParenTok( args[i] ) )
-		{
-			++i;
-			continue;
-		}
-		const std::string key = LowerAscii( args[i++] );
-		if ( key == "beamshader" || key == "model" )
-		{
-			if ( i < args.size() && !IsParenTok( args[i] ) )
-			{
-				p.shaderOrModel = args[i++];
-				// TIKI model blocks can list multiple sprite/model variants (e.g. firewisp-01.spr firewisp-02.spr).
-				while ( key == "model" && i < args.size() && !IsParenTok( args[i] ) )
-				{
-					const std::string cand = LowerAscii( args[i] );
-					if ( cand.find( ".spr" ) != std::string::npos ||
-						 cand.find( ".tik" ) != std::string::npos ||
-						 cand.find( ".dfo" ) != std::string::npos ||
-						 cand.find( '/' ) != std::string::npos )
-					{
-						p.extraModels.push_back( args[i++] );
-					}
-					else
-					{
-						break;
-					}
-				}
-			}
-		}
-		else if ( key == "scale" )
-		{
-			p.scale = std::max( 0.02f, ParseFloatTok( args, i, p.scale ) );
-		}
-		else if ( key == "scalerate" )
-		{
-			p.scaleRate = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "life" )
-		{
-			p.life = std::clamp( ParseFloatTok( args, i, p.life ), 0.04f, 6.0f );
-		}
-		else if ( key == "spawnrate" )
-		{
-			p.spawnRate = std::clamp( ParseFloatTok( args, i, p.spawnRate ), 1.0f, 120.0f );
-			p.hasSpawnRate = true;
-		}
-		else if ( key == "tbc_spawnrate" )
-		{
-			const float rate = ParseFloatTok( args, i, 20.0f );
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-			if ( !p.hasSpawnRate || rate > p.spawnRate )
-			{
-				p.spawnRate = std::clamp( rate, 1.0f, 120.0f );
-				p.hasSpawnRate = true;
-			}
-		}
-		else if ( key == "beamlength" || key == "tracelength" )
-		{
-			p.beamLength = std::clamp( ParseFloatTok( args, i, p.beamLength ), 16.0f, 8000.0f );
-		}
-		else if ( key == "spread" )
-		{
-			p.spread[0] = ParseFloatTok( args, i, 0.0f );
-			p.spread[1] = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "count" )
-		{
-			p.count = std::clamp( (int)ParseFloatTok( args, i, 1.0f ), 1, 24 );
-		}
-		else if ( key == "alpha" )
-		{
-			p.alpha = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-		}
-		else if ( key == "color" )
-		{
-			p.color[0] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.color[1] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.color[2] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.hasColor = true;
-		}
-		else if ( key == "velocity" )
-		{
-			p.velocity = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "offset" || key == "offsetalongaxis" )
-		{
-			for ( int a = 0; a < 3; ++a )
-				ParseDistTok( args, i, p.offsetBase[a], p.offsetSpread[a] );
-		}
-		else if ( key == "randvel" || key == "randvelaxis" )
-		{
-			for ( int a = 0; a < 3; ++a )
-			{
-				float b = 0.0f, sp = 0.0f;
-				ParseDistTok( args, i, b, sp );
-				p.randVel[a] = std::max( std::fabs( b ), sp );
-			}
-		}
-		else if ( key == "accel" )
-		{
-			p.accel[0] = ParseFloatTok( args, i, 0.0f );
-			p.accel[1] = ParseFloatTok( args, i, 0.0f );
-			p.accel[2] = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "avelocity" )
-		{
-			p.avelocity[0] = ParseFloatTok( args, i, 0.0f );
-			p.avelocity[1] = ParseFloatTok( args, i, 0.0f );
-			p.avelocity[2] = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "angles" || key == "direction" )
-		{
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "dofade" )
-		{
-			p.fade = true;
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "startoff" )
-		{
-			p.startOff = true;
-		}
-		else if ( key == "fade" )
-		{
-			p.fade = true;
-		}
-		else if ( key == "colorrange" )
-		{
-			p.color[0] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.color[1] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.color[2] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.colorMax[0] = std::clamp( ParseFloatTok( args, i, p.color[0] ), 0.0f, 1.0f );
-			p.colorMax[1] = std::clamp( ParseFloatTok( args, i, p.color[1] ), 0.0f, 1.0f );
-			p.colorMax[2] = std::clamp( ParseFloatTok( args, i, p.color[2] ), 0.0f, 1.0f );
-			p.hasColor = true;
-			p.hasColorRange = true;
-		}
-		else if ( key == "randomchance" )
-		{
-			p.randomChance = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-		}
-		else if ( key == "bouncefactor" )
-		{
-			p.bounceFactor = std::clamp( ParseFloatTok( args, i, 0.0f ), 0.0f, 1.0f );
-		}
-		else if ( key == "numsegments" )
-		{
-			p.numSegments = std::clamp( (int)ParseFloatTok( args, i, 1.0f ), 1, 16 );
-		}
-		else if ( key == "minoffset" )
-		{
-			p.minOffset = std::fabs( ParseFloatTok( args, i, 0.0f ) );
-		}
-		else if ( key == "maxoffset" )
-		{
-			p.maxOffset = std::fabs( ParseFloatTok( args, i, 0.0f ) );
-		}
-		else if ( key == "dlight" )
-		{
-			p.dlightColor[0] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.dlightColor[1] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.dlightColor[2] = std::clamp( ParseFloatTok( args, i, 1.0f ), 0.0f, 1.0f );
-			p.dlightRadius = std::clamp( ParseFloatTok( args, i, 128.0f ), 16.0f, 768.0f );
-			p.hasDlight = true;
-		}
-		else if ( key == "inwardsphere" )
-		{
-			p.inwardSphere = std::fabs( ParseFloatTok( args, i, 32.0f ) );
-		}
-		else if ( key == "drag" )
-		{
-			p.drag = std::clamp( ParseFloatTok( args, i, 0.0f ), 0.0f, 20.0f );
-		}
-		else if ( key == "wavy" )
-		{
-			const float amp = std::fabs( ParseFloatTok( args, i, 2.0f ) );
-			if ( p.numSegments < 4 ) p.numSegments = 6;
-			p.maxOffset = std::max( p.maxOffset, amp * 3.0f );
-		}
-		else if ( key == "setspinrate" )
-		{
-			p.avelocity[0] = ParseFloatTok( args, i, 0.0f );
-			p.avelocity[1] = ParseFloatTok( args, i, 0.0f );
-			p.avelocity[2] = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "tbc_direction" )
-		{
-			float b = 0.0f, sp = 0.0f;
-			for ( int a = 0; a < 3; ++a ) ParseDistTok( args, i, b, sp );
-			ParseFloatTok( args, i, 0.0f );
-			ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "scaledelay" || key == "fadedelay" || key == "scalemax" || key == "scalemin" )
-		{
-			ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "particlespin" )
-		{
-			p.avelocity[2] = ParseFloatTok( args, i, 0.0f );
-		}
-		else if ( key == "anim" )
-		{
-			if ( i < args.size() && !IsParenTok( args[i] ) ) ++i;
-		}
-		else if ( key == "align" || key == "canendearly" || key == "alwayscreate" ||
-				  key == "hardlink" || key == "uselasttraceend" || key == "uselasttrace" ||
-				  key == "corona" || key == "lensflare" || key == "viewlensflare" ||
-				  key == "scaleupdown" || key == "beam_offset_endpoints" ||
-				  key == "fullbeamwave" || key == "beampersist" || key == "sun" ||
-				  key == "oneframeonly" || key == "sniper" ||
-				  key == "fadein" || key == "fadeout" ||
-				  key == "collision" || key == "parallel" || key == "alwaysdraw" ||
-				  key == "parentangles" || key == "useangles" )
-		{
-			// Known TIKI VFX modifier flags (consume optional numeric argument for fadein/fadeout).
-			if ( ( key == "fadein" || key == "fadeout" ) && i < args.size() && !IsParenTok( args[i] ) &&
-				 ( std::isdigit( (unsigned char)args[i][0] ) || args[i][0] == '.' || args[i][0] == '-' ) )
-			{
-				ParseFloatTok( args, i, 0.0f );
-			}
-		}
-		else if ( ef2_diag::Enabled() && !key.empty() && std::isalpha( (unsigned char)key[0] ) &&
-				  key != "randomrange" && key != "crandomrange" && key != "grandom" &&
-				  key != "random" && key != "crandom" && key != "range" )
-		{
-			ef2_diag::Bump( ef2_diag::Get().fxKeywordDropped, key );
-		}
-	}
-	return p;
-}
-
-void ResolveTagWorldPose( const dfo_model::ModelDef *md,
-						  int anim, int frame, int torsoAnim, int torsoFrame,
-						  const vec3_t entOrg, const vec3_t entAxis[3], float entScale,
-						  const std::string &tagName,
-						  vec3_t outOrg, vec3_t outDir )
-{
-	VectorCopy( entOrg, outOrg );
-	VectorCopy( entAxis[0], outDir );
-	if ( !md || tagName.empty() )
-		return;
-	const int tagIdx = md->TagNumForName( tagName );
-	if ( tagIdx < 0 )
-	{
-		ef2_diag::RecordTagMiss( md->name, tagName.c_str() );
-		return;
-	}
-	const auto tagOr = md->EvaluateTagOrientation(
-		anim & kEf2AnimMask, frame & kEf2FrameMask, tagIdx, entScale, nullptr, 0,
-		-1, 0, 0.0f, true,
-		( torsoAnim & kEf2AnimMask ) > 0, torsoAnim & kEf2AnimMask, torsoFrame & kEf2FrameMask );
-	TransformByAxis( tagOr.origin, entOrg, entAxis, 1.0f, outOrg );
-	vec3_t tagAxis[3], worldAxis[3];
-	for ( int r = 0; r < 3; ++r )
-		for ( int c = 0; c < 3; ++c )
-			tagAxis[r][c] = tagOr.axis[r][c];
-	MulAxis3x3( tagAxis, entAxis, worldAxis );
-	VectorCopy( worldAxis[0], outDir );
-}
-
-void TraceWorldBeamEnd( ef2_sv::Ef2Server &sv, const vec3_t traceStart, const vec3_t dir, float maxLen,
-						int skipEntNum, vec3_t outEnd )
-{
-	vec3_t ndir;
-	VectorCopy( dir, ndir );
-	if ( VectorNormalize( ndir ) < 1e-4f )
-	{
-		ndir[0] = 1.0f; ndir[1] = 0.0f; ndir[2] = 0.0f;
-	}
-	VectorMA( traceStart, maxLen, ndir, outEnd );
-	const float zero[3] = { 0.0f, 0.0f, 0.0f };
-	ef2_sv::TraceHit hit;
-	sv.World().TraceSubModel( traceStart, zero, zero, outEnd, 0, 1 | ( 1 << 19 ), nullptr, nullptr, hit );
-	float bestFrac = hit.fraction;
-
-	// Also clip against closed doors (bmodels) and NPCs/actors so beams stop on targets.
-	const float rayDelta[3] = { outEnd[0] - traceStart[0], outEnd[1] - traceStart[1], outEnd[2] - traceStart[2] };
-	for ( const auto &e : gEntScratch )
-	{
-		if ( e.hidden || e.number == skipEntNum || ( e.renderfx & ( kEf2RfSkyOrigin | kEf2RfDontDraw ) ) )
-			continue;
-		if ( e.bmodel && e.modelPath.size() >= 2 && e.modelPath[0] == '*' )
-		{
-			const int subIdx = std::atoi( e.modelPath.c_str() + 1 );
-			if ( subIdx > 0 )
-			{
-				ef2_sv::TraceHit bh;
-				bh.fraction = bestFrac;
-				sv.World().TraceSubModel( traceStart, zero, zero, outEnd, subIdx, 1 | ( 1 << 19 ), e.origin, e.angles, bh );
-				if ( bh.fraction < bestFrac )
-					bestFrac = bh.fraction;
-			}
-		}
-		else if ( !e.bmodel && e.parent == kEf2EntNone && e.modelIndex > 0 && e.number > 0 )
-		{
-			if ( const dfo_model::ModelDef *md = sv.Models().GetModel( e.modelIndex ) )
-			{
-				const float sc = ( e.scale > 0.0f ) ? e.scale : 1.0f;
-				float tMin = 0.0f, tMax = bestFrac;
-				bool missed = false;
-				for ( int a = 0; a < 3; ++a )
-				{
-					const float bMin = e.origin[a] + md->boundsMin[a] * sc;
-					const float bMax = e.origin[a] + md->boundsMax[a] * sc;
-					if ( std::fabs( rayDelta[a] ) < 1e-6f )
-					{
-						if ( traceStart[a] < bMin || traceStart[a] > bMax ) { missed = true; break; }
-					}
-					else
-					{
-						const float inv = 1.0f / rayDelta[a];
-						float t0 = ( bMin - traceStart[a] ) * inv;
-						float t1 = ( bMax - traceStart[a] ) * inv;
-						if ( t0 > t1 ) std::swap( t0, t1 );
-						tMin = std::max( tMin, t0 );
-						tMax = std::min( tMax, t1 );
-						if ( tMin > tMax ) { missed = true; break; }
-					}
-				}
-				if ( !missed && tMin > 0.001f && tMin < bestFrac )
-					bestFrac = tMin;
-			}
-		}
-	}
-
-	if ( bestFrac < 1.0f )
-	{
-		for ( int a = 0; a < 3; ++a )
-			outEnd[a] = traceStart[a] + bestFrac * rayDelta[a];
-	}
-}
-
-void SpawnClientBeam( ef2_sv::Ef2Server &sv,
-					  const vec3_t muzzleOrg, const vec3_t dir,
-					  bool isViewmodel, int skipEntNum, const ParsedTikiFx &p, int64_t nowUs )
-{
-	if ( gActiveBeams.size() >= 256 )
-		return;
-	if ( p.randomChance < 1.0f && FxRand01() > p.randomChance )
-		return;
-	vec3_t endPt;
-	if ( isViewmodel )
-		TraceWorldBeamEnd( sv, gFrameViewOrg, gFrameViewAxis[0], p.beamLength, 0, endPt );
-	else
-		TraceWorldBeamEnd( sv, muzzleOrg, dir, p.beamLength, skipEntNum, endPt );
-
-	ClientBeamFx b;
-	VectorCopy( muzzleOrg, b.start );
-	VectorCopy( endPt, b.end );
-	b.shader = ResolveShaderHandle( p.shaderOrModel.empty() ? "phaserbeam01" : p.shaderOrModel );
-	if ( b.shader <= 0 )
-	{
-		if ( ef2_diag::Enabled() && !p.shaderOrModel.empty() )
-			ef2_diag::Bump( ef2_diag::Get().fxMissingShaders, p.shaderOrModel );
-		b.shader = gWhiteShader;
-	}
-	if ( ef2_diag::Enabled() ) ef2_diag::Get().fxBeamsSpawned++;
-	b.scale = std::clamp( p.scale, 0.35f, 12.0f );
-	const float ct = p.hasColorRange ? FxRand01() : 0.0f;
-	for ( int c = 0; c < 3; ++c )
-		b.color[c] = p.hasColorRange ? ( p.color[c] + ( p.colorMax[c] - p.color[c] ) * ct ) : p.color[c];
-	b.alpha = p.alpha;
-	b.numSegments = p.numSegments;
-	b.minOffset = p.minOffset;
-	b.maxOffset = p.maxOffset;
-	b.fade = p.fade || p.life <= 0.35f;
-	b.startUs = nowUs;
-	b.lifeUs = (int64_t)( std::max( 0.06f, p.life ) * 1e6f );
-	gActiveBeams.push_back( b );
-	if ( p.hasDlight && gActiveLights.size() < 64 )
-	{
-		ClientLightFx dl;
-		VectorCopy( muzzleOrg, dl.origin );
-		for ( int c = 0; c < 3; ++c ) dl.color[c] = p.dlightColor[c];
-		dl.radius = p.dlightRadius;
-		dl.startUs = nowUs;
-		dl.lifeUs = b.lifeUs;
-		gActiveLights.push_back( dl );
-		if ( ef2_diag::Enabled() ) ef2_diag::Get().fxLightsSpawned++;
-	}
-}
-
-void SpawnClientSprites( const vec3_t org, const vec3_t dir, const ParsedTikiFx &p, int64_t nowUs )
-{
-	if ( p.shaderOrModel.empty() || gActiveSprites.size() >= 512 )
-		return;
-	if ( p.randomChance < 1.0f && FxRand01() > p.randomChance )
-		return;
-	const std::string &chosenAsset = ( !p.extraModels.empty() && FxRand01() >= ( 1.0f / (float)( p.extraModels.size() + 1 ) ) )
-		? p.extraModels[(size_t)( FxRand01() * (float)p.extraModels.size() ) % p.extraModels.size()]
-		: p.shaderOrModel;
-	const std::string low = LowerAscii( chosenAsset );
-	const bool isModel = low.size() > 4 && ( low.compare( low.size() - 4, 4, ".tik" ) == 0 ||
-											 low.compare( low.size() - 4, 4, ".dfo" ) == 0 );
-	const qhandle_t hMod = isModel ? ResolveModelHandle( chosenAsset ) : 0;
-	const qhandle_t hSpr = isModel ? 0 : ResolveShaderHandle( chosenAsset );
-	if ( hMod <= 0 && hSpr <= 0 )
-	{
-		if ( ef2_diag::Enabled() )
-		{
-			if ( isModel ) ef2_diag::Bump( ef2_diag::Get().fxMissingModels, chosenAsset );
-			else ef2_diag::Bump( ef2_diag::Get().fxMissingShaders, chosenAsset );
-		}
-		return;
-	}
-	if ( ef2_diag::Enabled() )
-	{
-		if ( isModel ) ef2_diag::Get().fxModelParticlesSpawned += std::min( p.count, 12 );
-		else ef2_diag::Get().fxSpritesSpawned += std::min( p.count, 12 );
-	}
-
-	const int count = std::min( p.count, 12 );
-	for ( int c = 0; c < count && gActiveSprites.size() < 512; ++c )
-	{
-		ClientSpriteFx sp;
-		if ( p.inwardSphere > 0.1f )
-		{
-			vec3_t sd = { FxCRand(), FxCRand(), FxCRand() };
-			if ( VectorNormalize( sd ) < 1e-3f ) { sd[0] = 1.0f; sd[1] = 0.0f; sd[2] = 0.0f; }
-			const float spd = ( p.velocity > 1.0f ) ? p.velocity : ( p.inwardSphere / std::max( 0.1f, p.life ) );
-			for ( int a = 0; a < 3; ++a )
-			{
-				sp.origin[a] = org[a] + sd[a] * p.inwardSphere;
-				sp.velocity[a] = -sd[a] * spd;
-			}
-		}
-		else
-		{
-			for ( int a = 0; a < 3; ++a )
-				sp.origin[a] = org[a] + p.offsetBase[a] + FxCRand() * p.offsetSpread[a];
-			sp.velocity[0] = dir[0] * p.velocity + FxCRand() * std::fabs( p.randVel[0] );
-			sp.velocity[1] = dir[1] * p.velocity + FxCRand() * std::fabs( p.randVel[1] );
-			sp.velocity[2] = dir[2] * p.velocity + FxCRand() * std::fabs( p.randVel[2] );
-		}
-		sp.drag = p.drag;
-		sp.accel[0] = p.accel[0];
-		sp.accel[1] = p.accel[1];
-		sp.accel[2] = p.accel[2];
-		sp.avelocity[0] = p.avelocity[0];
-		sp.avelocity[1] = p.avelocity[1];
-		sp.avelocity[2] = p.avelocity[2];
-		sp.shader = hSpr;
-		sp.model = hMod;
-		sp.radius = std::clamp( p.scale * 24.0f, 1.5f, 96.0f );
-		sp.scaleRate = p.scaleRate * 24.0f;
-		sp.modelScale = std::clamp( p.scale, 0.05f, 12.0f );
-		sp.modelScaleRate = p.scaleRate;
-		const float ct = p.hasColorRange ? FxRand01() : 0.0f;
-		for ( int k = 0; k < 3; ++k )
-			sp.color[k] = p.hasColorRange ? ( p.color[k] + ( p.colorMax[k] - p.color[k] ) * ct ) : p.color[k];
-		sp.alpha = p.alpha;
-		sp.fade = p.fade || true;
-		sp.startUs = nowUs;
-		sp.lifeUs = (int64_t)( std::max( 0.05f, p.life ) * 1e6f );
-		gActiveSprites.push_back( sp );
-	}
-	if ( p.hasDlight && gActiveLights.size() < 64 )
-	{
-		ClientLightFx dl;
-		VectorCopy( org, dl.origin );
-		for ( int k = 0; k < 3; ++k ) dl.color[k] = p.dlightColor[k];
-		dl.radius = p.dlightRadius;
-		dl.startUs = nowUs;
-		dl.lifeUs = (int64_t)( std::max( 0.06f, p.life ) * 1e6f );
-		gActiveLights.push_back( dl );
-		if ( ef2_diag::Enabled() ) ef2_diag::Get().fxLightsSpawned++;
-	}
-}
-
-void InitEntityClientState( const dfo_model::ModelDef *md, ClientEntState &st )
-{
-	st.emitters.clear();
-	st.loopSoundPath.clear();
-	if ( !md )
-		return;
-	std::vector<const dfo_model::Command *> initCmds;
-	md->CollectInitCommands( true, initCmds );
-	auto pushEmitter = [&]( const std::string &tag, const std::string &endTag, const std::string &name, bool isBeam, const ParsedTikiFx &p ) {
-		ClientEmitterDef em;
-		em.tagName = tag;
-		em.endTagName = endTag;
-		em.name = LowerAscii( name );
-		em.isBeam = isBeam;
-		em.enabled = !p.startOff;
-		em.shaderOrModel = p.shaderOrModel;
-		em.extraModels = p.extraModels;
-		em.scale = p.scale;
-		em.scaleRate = p.scaleRate;
-		em.life = p.life;
-		em.spawnRate = p.spawnRate;
-		em.beamLength = p.beamLength;
-		for ( int a = 0; a < 3; ++a )
-		{
-			em.color[a] = p.color[a];
-			em.colorMax[a] = p.colorMax[a];
-			em.offsetBase[a] = p.offsetBase[a];
-			em.offsetSpread[a] = p.offsetSpread[a];
-			em.randVel[a] = p.randVel[a];
-			em.accel[a] = p.accel[a];
-			em.avelocity[a] = p.avelocity[a];
-		}
-		em.hasColorRange = p.hasColorRange;
-		em.alpha = p.alpha;
-		em.speed = p.velocity;
-		em.randomChance = p.randomChance;
-		em.inwardSphere = p.inwardSphere;
-		em.drag = p.drag;
-		em.numSegments = p.numSegments;
-		em.minOffset = p.minOffset;
-		em.maxOffset = p.maxOffset;
-		em.fade = p.fade;
-		st.emitters.push_back( std::move( em ) );
-		if ( ef2_diag::Enabled() ) ef2_diag::Get().fxEmittersCreated++;
+	cg_fx::FxHostCallbacks cb;
+	cb.registerShader = []( std::string_view name ) -> int32_t {
+		return ResolveShaderHandle( std::string( name ) );
 	};
-	for ( const dfo_model::Command *cmd : initCmds )
-	{
-		if ( !cmd || cmd->args.size() < 2 )
-			continue;
-		const std::string verb = LowerAscii( cmd->args[0] );
-		if ( verb == "tagbeamemitter" && cmd->args.size() >= 3 )
-		{
-			// Two-tag form: tagbeamemitter <startTag> <name> <endTag> ( ... )
-			std::string endTag;
-			size_t blockStart = 3;
-			if ( cmd->args.size() >= 4 && LowerAscii( cmd->args[3] ).rfind( "tag_", 0 ) == 0 )
-			{
-				endTag = cmd->args[3];
-				blockStart = 4;
-			}
-			pushEmitter( cmd->args[1], endTag, cmd->args[2], true, ParseTikiFxBlock( cmd->args, blockStart ) );
-		}
-		else if ( verb == "originbeamemitter" && cmd->args.size() >= 2 )
-			pushEmitter( "", "", cmd->args[1], true, ParseTikiFxBlock( cmd->args, 2 ) );
-		else if ( verb == "tagemitter" && cmd->args.size() >= 3 )
-			pushEmitter( cmd->args[1], "", cmd->args[2], false, ParseTikiFxBlock( cmd->args, 3 ) );
-		else if ( verb == "originemitter" && cmd->args.size() >= 2 )
-			pushEmitter( "", "", cmd->args[1], false, ParseTikiFxBlock( cmd->args, 2 ) );
-		else if ( ef2_diag::Enabled() && verb != "cache" && verb != "aliascache" && verb != "sound" &&
-				  verb != "loopsound" && verb != "stoploopsound" )
-			ef2_diag::Bump( ef2_diag::Get().fxInitDropped, verb );
-	}
-}
-
-void ExecClientCmdList( ef2_sv::Ef2Server &sv,
-						const dfo_model::ModelDef *md,
-						ClientEntState &st,
-						int entNum,
-						bool isViewmodel,
-						int anim, int frame, int torsoAnim, int torsoFrame,
-						const vec3_t entOrg, const vec3_t entAxis[3], float entScale,
-						const std::vector<const dfo_model::Command *> &cmds,
-						int64_t nowUs )
-{
-	for ( const dfo_model::Command *cmd : cmds )
-	{
-		if ( !cmd || cmd->args.empty() )
-			continue;
-		const std::string verb = LowerAscii( cmd->args[0] );
-
-		if ( verb == "sound" && cmd->args.size() >= 2 )
-		{
-			std::string snd = cmd->args[1];
-			if ( snd.find( '/' ) == std::string::npos && snd.find( '\\' ) == std::string::npos )
-			{
-				const char *aliased = md ? md->aliases.FindRandom( snd ) : nullptr;
-				if ( !aliased )
-					aliased = sv.Models().GlobalAliases().FindRandom( snd );
-				if ( aliased && *aliased )
-					snd = aliased;
-			}
-			const sfxHandle_t sfx = ResolveSoundHandle( snd );
-			if ( sfx > 0 )
-			{
-				if ( isViewmodel )
-				{
-					Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)CHAN_WEAPON );
-				}
-				else
-				{
-					vec3_t org = { entOrg[0], entOrg[1], entOrg[2] };
-					Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)entNum, (intptr_t)CHAN_AUTO, (intptr_t)sfx );
-				}
-			}
-		}
-		else if ( verb == "loopsound" && cmd->args.size() >= 2 )
-		{
-			st.loopSoundPath = cmd->args[1];
-		}
-		else if ( verb == "stoploopsound" )
-		{
-			st.loopSoundPath.clear();
-		}
-		else if ( verb == "emitteron" && cmd->args.size() >= 2 )
-		{
-			const std::string target = LowerAscii( cmd->args[1] );
-			for ( auto &em : st.emitters )
-				if ( em.name == target )
-					em.enabled = true;
-		}
-		else if ( verb == "emitteroff" && cmd->args.size() >= 2 )
-		{
-			const std::string target = LowerAscii( cmd->args[1] );
-			for ( auto &em : st.emitters )
-				if ( em.name == target )
-					em.enabled = false;
-		}
-		else if ( verb == "tagbeamspawn" && cmd->args.size() >= 2 )
-		{
-			vec3_t org, dir;
-			ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, cmd->args[1], org, dir );
-			const ParsedTikiFx p = ParseTikiFxBlock( cmd->args, 2 );
-			SpawnClientBeam( sv, org, dir, isViewmodel, entNum, p, nowUs );
-		}
-		else if ( verb == "originbeamspawn" )
-		{
-			const ParsedTikiFx p = ParseTikiFxBlock( cmd->args, 1 );
-			SpawnClientBeam( sv, entOrg, entAxis[0], isViewmodel, entNum, p, nowUs );
-		}
-		else if ( verb == "tagspawn" && cmd->args.size() >= 2 )
-		{
-			vec3_t org, dir;
-			ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, cmd->args[1], org, dir );
-			const ParsedTikiFx p = ParseTikiFxBlock( cmd->args, 2 );
-			SpawnClientSprites( org, dir, p, nowUs );
-		}
-		else if ( verb == "originspawn" )
-		{
-			const ParsedTikiFx p = ParseTikiFxBlock( cmd->args, 1 );
-			SpawnClientSprites( entOrg, entAxis[0], p, nowUs );
-		}
-		else if ( verb == "tagtraceimpactspawn" && cmd->args.size() >= 2 )
-		{
-			vec3_t org, dir, hitPt;
-			ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, cmd->args[1], org, dir );
-			const ParsedTikiFx p = ParseTikiFxBlock( cmd->args, 2 );
-			vec3_t traceDir;
-			VectorCopy( isViewmodel ? gFrameViewAxis[0] : dir, traceDir );
-			if ( p.spread[0] > 0.0f || p.spread[1] > 0.0f )
-			{
-				const float sx = FxCRand() * ( p.spread[0] * 0.001f );
-				const float sy = FxCRand() * ( p.spread[1] * 0.001f );
-				VectorMA( traceDir, sx, gFrameViewAxis[1], traceDir );
-				VectorMA( traceDir, sy, gFrameViewAxis[2], traceDir );
-				VectorNormalize( traceDir );
-			}
-			if ( isViewmodel )
-				TraceWorldBeamEnd( sv, gFrameViewOrg, traceDir, p.beamLength, 0, hitPt );
-			else
-				TraceWorldBeamEnd( sv, org, traceDir, p.beamLength, entNum, hitPt );
-			SpawnClientSprites( hitPt, traceDir, p, nowUs );
-		}
-		else if ( verb == "tagdlight" && cmd->args.size() >= 6 )
-		{
-			if ( gActiveLights.size() < 64 )
-			{
-				vec3_t org, dir;
-				ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, cmd->args[1], org, dir );
-				ClientLightFx l;
-				VectorCopy( org, l.origin );
-				l.color[0] = std::clamp( std::strtof( cmd->args[2].c_str(), nullptr ), 0.0f, 1.0f );
-				l.color[1] = std::clamp( std::strtof( cmd->args[3].c_str(), nullptr ), 0.0f, 1.0f );
-				l.color[2] = std::clamp( std::strtof( cmd->args[4].c_str(), nullptr ), 0.0f, 1.0f );
-				l.radius = std::clamp( std::strtof( cmd->args[5].c_str(), nullptr ), 32.0f, 768.0f );
-				const float lifeSec = ( cmd->args.size() >= 7 ) ? std::clamp( std::strtof( cmd->args[6].c_str(), nullptr ), 0.04f, 2.0f ) : 0.08f;
-				l.startUs = nowUs;
-				l.lifeUs = (int64_t)( lifeSec * 1e6f );
-				gActiveLights.push_back( l );
-				if ( ef2_diag::Enabled() ) ef2_diag::Get().fxLightsSpawned++;
-			}
-		}
-		else if ( verb == "footstepsound" || verb == "footstep" )
-		{
-			const char *aliased = md ? md->aliases.FindRandom( "snd_step_metal" ) : nullptr;
-			if ( !aliased ) aliased = sv.Models().GlobalAliases().FindRandom( "snd_step_metal" );
-			if ( aliased && *aliased )
-			{
-				const sfxHandle_t sfx = ResolveSoundHandle( aliased );
-				if ( sfx > 0 )
-				{
-					vec3_t org = { entOrg[0], entOrg[1], entOrg[2] };
-					Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)entNum, (intptr_t)CHAN_AUTO, (intptr_t)sfx );
-				}
-			}
-		}
-		else if ( verb == "swipeon" || verb == "swipeoff" )
-		{
-			// Melee trail toggle (handled safely without dropping).
-		}
-		else if ( ef2_diag::Enabled() && verb != "cache" && verb != "aliascache" )
-		{
-			ef2_diag::Bump( ef2_diag::Get().fxAnimDropped, verb );
-		}
-	}
-}
-
-void StepEntityClientFx( ef2_sv::Ef2Server &sv,
-						 int stateKey,
-						 int entNum,
-						 bool isViewmodel,
-						 int modelIndex,
-						 int rawAnim, int frame,
-						 int rawTorsoAnim, int torsoFrame,
-						 const vec3_t entOrg, const vec3_t entAxis[3], float entScale,
-						 float dtSec, int64_t nowUs )
-{
-	if ( modelIndex <= 0 )
-		return;
-	const dfo_model::ModelDef *md = sv.Models().GetModel( modelIndex );
-	if ( !md )
-		return;
-
-	ClientEntState &st = gClientEntStates[stateKey];
-	st.lastSeenFrameUs = nowUs;
-	if ( st.modelIndex != modelIndex )
-	{
-		st.modelIndex = modelIndex;
-		st.lastAnim = -1;
-		st.lastFrame = -1;
-		st.lastTorsoAnim = -1;
-		st.lastTorsoFrame = -1;
-		st.animTimeSec = 0.0f;
-		st.torsoTimeSec = 0.0f;
-		InitEntityClientState( md, st );
-	}
-
-	std::vector<const dfo_model::Command *> cmds;
-	auto runAnimTrack = [&]( int curRawAnim, int rawFrame, int &prevAnimKey, int &prevFrame, float &animTimeSec ) -> int {
-		const int curAnim = curRawAnim & kEf2AnimMask;
-		const int curAnimKey = curRawAnim & ( kEf2AnimMask | kEf2AnimToggleBit );
-		const int prevAnim = prevAnimKey & kEf2AnimMask;
-		if ( curAnim < 0 || curAnim >= md->NumAnims() )
-			return 0;
-		sv.EnsureModelAnimLoaded( modelIndex, curAnim );
-		const int numFrames = std::max( 1, md->AnimNumFrames( curAnim ) );
-		const float frameTime = std::max( 0.01f, md->FrameTime( curAnim, 0 ) );
-		const bool explicitFrame = ( rawFrame & kEf2FrameExplicit ) != 0;
-
-		if ( curAnimKey != prevAnimKey )
-		{
-			if ( prevAnimKey >= 0 && prevAnim >= 0 && prevAnim < md->NumAnims() )
-			{
-				md->CollectFrameCommands( prevAnim, dfo_model::kFrameExit, true, cmds );
-				ExecClientCmdList( sv, md, st, entNum, isViewmodel, prevAnim, prevFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, cmds, nowUs );
-			}
-			animTimeSec = 0.0f;
-			const int curFrame = explicitFrame ? std::clamp( rawFrame & kEf2FrameMask, 0, numFrames - 1 ) : 0;
-			md->CollectFrameCommands( curAnim, dfo_model::kFrameEntry, true, cmds );
-			ExecClientCmdList( sv, md, st, entNum, isViewmodel, curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, cmds, nowUs );
-			md->CollectFrameCommands( curAnim, curFrame, true, cmds );
-			ExecClientCmdList( sv, md, st, entNum, isViewmodel, curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, cmds, nowUs );
-			prevAnimKey = curAnimKey;
-			prevFrame = curFrame;
-			return curFrame;
-		}
-		int curFrame = 0;
-		if ( explicitFrame )
-		{
-			curFrame = std::clamp( rawFrame & kEf2FrameMask, 0, numFrames - 1 );
-		}
-		else
-		{
-			animTimeSec += dtSec;
-			curFrame = (int)( animTimeSec / frameTime ) % numFrames;
-		}
-		if ( curFrame != prevFrame )
-		{
-			const int stepStart = ( curFrame > prevFrame && ( curFrame - prevFrame ) <= 4 ) ? ( prevFrame + 1 ) : curFrame;
-			for ( int f = stepStart; f <= curFrame; ++f )
-			{
-				md->CollectFrameCommands( curAnim, f, true, cmds );
-				ExecClientCmdList( sv, md, st, entNum, isViewmodel, curAnim, f, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, cmds, nowUs );
-			}
-			prevFrame = curFrame;
-		}
-		else
-		{
-			// Single-frame looping fire animations (e.g. Phaser fire) carry "every" client commands.
-			md->CollectFrameCommands( curAnim, dfo_model::kFrameEvery, true, cmds );
-			if ( !cmds.empty() )
-				ExecClientCmdList( sv, md, st, entNum, isViewmodel, curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, cmds, nowUs );
-		}
-		return curFrame;
+	cb.registerModel = []( std::string_view name ) -> int32_t {
+		return ResolveModelHandle( std::string( name ) );
 	};
-
-	const int resolvedFrame = runAnimTrack( rawAnim, frame, st.lastAnim, st.lastFrame, st.animTimeSec );
-	const int resolvedTorsoFrame = ( ( rawTorsoAnim & kEf2AnimMask ) > 0 )
-		? runAnimTrack( rawTorsoAnim, torsoFrame, st.lastTorsoAnim, st.lastTorsoFrame, st.torsoTimeSec )
-		: 0;
-
-	if ( !st.loopSoundPath.empty() )
-	{
-		const sfxHandle_t sfx = ResolveSoundHandle( st.loopSoundPath );
-		if ( sfx > 0 )
-		{
-			vec3_t org = { entOrg[0], entOrg[1], entOrg[2] };
-			vec3_t vel = { 0, 0, 0 };
-			Trap( CG_S_ADDLOOPINGSOUND, (intptr_t)entNum, (intptr_t)org, (intptr_t)vel, (intptr_t)sfx );
-		}
-	}
-
-	// Render active continuous emitters (phaser beams, weapon charge-ups, projectile trails).
-	for ( auto &em : st.emitters )
-	{
-		if ( !em.enabled )
-			continue;
-		vec3_t org, dir;
-		ResolveTagWorldPose( md, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame, entOrg, entAxis, entScale, em.tagName, org, dir );
-		if ( em.isBeam )
-		{
-			vec3_t endPt;
-			if ( !em.endTagName.empty() )
-			{
-				vec3_t dummyDir;
-				ResolveTagWorldPose( md, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
-									 entOrg, entAxis, entScale, em.endTagName, endPt, dummyDir );
-			}
-			else if ( isViewmodel )
-				TraceWorldBeamEnd( sv, gFrameViewOrg, gFrameViewAxis[0], em.beamLength, 0, endPt );
-			else
-				TraceWorldBeamEnd( sv, org, dir, em.beamLength, entNum, endPt );
-			const qhandle_t hSh = ResolveShaderHandle( em.shaderOrModel.empty() ? "phaserbeam01" : em.shaderOrModel );
-			if ( hSh > 0 )
-			{
-				const float ct = em.hasColorRange ? FxRand01() : 0.0f;
-				const float cr = em.hasColorRange ? ( em.color[0] + ( em.colorMax[0] - em.color[0] ) * ct ) : em.color[0];
-				const float cg = em.hasColorRange ? ( em.color[1] + ( em.colorMax[1] - em.color[1] ) * ct ) : em.color[1];
-				const float cb = em.hasColorRange ? ( em.color[2] + ( em.colorMax[2] - em.color[2] ) * ct ) : em.color[2];
-				const byte r = (byte)std::clamp( (int)( cr * 255.0f ), 0, 255 );
-				const byte g = (byte)std::clamp( (int)( cg * 255.0f ), 0, 255 );
-				const byte b = (byte)std::clamp( (int)( cb * 255.0f ), 0, 255 );
-				const byte a = (byte)std::clamp( (int)( em.alpha * 255.0f ), 0, 255 );
-				SubmitBeamSegmented( org, endPt, std::clamp( em.scale * 0.5f, 0.75f, 4.5f ), hSh, r, g, b, a,
-									 em.numSegments, em.minOffset, em.maxOffset );
-			}
-		}
-		else if ( dtSec > 0.0f && em.spawnRate > 0.0f )
-		{
-			em.spawnAccum += dtSec * em.spawnRate;
-			const int toSpawn = std::min( (int)em.spawnAccum, 6 );
-			if ( toSpawn > 0 )
-			{
-				em.spawnAccum -= (float)toSpawn;
-				ParsedTikiFx p;
-				p.shaderOrModel = em.shaderOrModel;
-				p.extraModels = em.extraModels;
-				p.scale = em.scale;
-				p.scaleRate = em.scaleRate;
-				p.life = em.life;
-				for ( int a = 0; a < 3; ++a )
-				{
-					p.color[a] = em.color[a];
-					p.colorMax[a] = em.colorMax[a];
-				}
-				p.hasColorRange = em.hasColorRange;
-				p.randomChance = em.randomChance;
-				p.inwardSphere = em.inwardSphere;
-				p.drag = em.drag;
-				p.alpha = em.alpha;
-				p.velocity = em.speed;
-				for ( int a = 0; a < 3; ++a )
-				{
-					p.offsetBase[a] = em.offsetBase[a];
-					p.offsetSpread[a] = em.offsetSpread[a];
-					p.randVel[a] = ( em.randVel[a] > 0.0f ) ? em.randVel[a] : 8.0f;
-					p.accel[a] = em.accel[a];
-					p.avelocity[a] = em.avelocity[a];
-				}
-				p.count = toSpawn;
-				p.fade = em.fade;
-				SpawnClientSprites( org, dir, p, nowUs );
-			}
-		}
-	}
-}
-
-void RenderActiveClientFx( float dtSec, int64_t nowUs )
-{
-	// Prune stale entity client states.
-	for ( auto it = gClientEntStates.begin(); it != gClientEntStates.end(); )
-	{
-		if ( nowUs - it->second.lastSeenFrameUs > 2000000LL )
-			it = gClientEntStates.erase( it );
-		else
-			++it;
-	}
-
-	// Render timed beam FX (compression rifle, I-Mod, phaser bursts, tetryon).
-	for ( size_t i = 0; i < gActiveBeams.size(); )
-	{
-		const auto &b = gActiveBeams[i];
-		const int64_t age = nowUs - b.startUs;
-		if ( age < 0 || age >= b.lifeUs )
-		{
-			gActiveBeams[i] = gActiveBeams.back();
-			gActiveBeams.pop_back();
-			continue;
-		}
-		const float frac = 1.0f - (float)age / (float)std::max<int64_t>( 1, b.lifeUs );
-		const float alpha = b.fade ? ( b.alpha * frac ) : b.alpha;
-		const byte r = (byte)std::clamp( (int)( b.color[0] * alpha * 255.0f ), 0, 255 );
-		const byte g = (byte)std::clamp( (int)( b.color[1] * alpha * 255.0f ), 0, 255 );
-		const byte bl = (byte)std::clamp( (int)( b.color[2] * alpha * 255.0f ), 0, 255 );
-		const byte a = (byte)std::clamp( (int)( alpha * 255.0f ), 0, 255 );
-		SubmitBeamSegmented( b.start, b.end, std::clamp( b.scale * 0.5f, 0.75f, 5.0f ), b.shader, r, g, bl, a,
-							 b.numSegments, b.minOffset, b.maxOffset );
-		++i;
-	}
-
-	// Render timed sprite/model particle FX (muzzle flashes, sparks, transporter sparkles, impacts).
-	for ( size_t i = 0; i < gActiveSprites.size(); )
-	{
-		auto &sp = gActiveSprites[i];
-		const int64_t age = nowUs - sp.startUs;
-		if ( age < 0 || age >= sp.lifeUs )
-		{
-			gActiveSprites[i] = gActiveSprites.back();
-			gActiveSprites.pop_back();
-			continue;
-		}
-		if ( dtSec > 0.0f )
-		{
-			const float damp = ( sp.drag > 0.0f ) ? std::max( 0.0f, 1.0f - sp.drag * dtSec ) : 1.0f;
-			for ( int a = 0; a < 3; ++a )
-			{
-				sp.velocity[a] = ( sp.velocity[a] + sp.accel[a] * dtSec ) * damp;
-				sp.origin[a] += sp.velocity[a] * dtSec;
-				sp.angles[a] += sp.avelocity[a] * dtSec;
-			}
-			sp.radius = std::max( 0.5f, sp.radius + sp.scaleRate * dtSec );
-			sp.modelScale = std::max( 0.05f, sp.modelScale + sp.modelScaleRate * dtSec );
-		}
-		const float frac = 1.0f - (float)age / (float)std::max<int64_t>( 1, sp.lifeUs );
-		const float alpha = sp.fade ? ( sp.alpha * frac ) : sp.alpha;
-		refEntity_t re{};
-		if ( sp.model > 0 )
-		{
-			re.reType = RT_MODEL;
-			re.hModel = sp.model;
-			VectorCopy( sp.origin, re.origin );
-			VectorCopy( sp.origin, re.oldorigin );
-			AnglesToAxis( sp.angles, re.axis );
-			if ( std::fabs( sp.modelScale - 1.0f ) > 1e-3f )
-			{
-				VectorScale( re.axis[0], sp.modelScale, re.axis[0] );
-				VectorScale( re.axis[1], sp.modelScale, re.axis[1] );
-				VectorScale( re.axis[2], sp.modelScale, re.axis[2] );
-				re.nonNormalizedAxes = qtrue;
-			}
-			if ( alpha < 0.99f )
-				re.renderfx |= RF_ALPHA_FADE;
-			re.renderfx |= RF_NOSHADOW;
-		}
-		else
-		{
-			re.reType = RT_SPRITE;
-			re.customShader = sp.shader;
-			VectorCopy( sp.origin, re.origin );
-			re.radius = sp.radius;
-		}
-		re.shaderRGBA[0] = (byte)std::clamp( (int)( sp.color[0] * alpha * 255.0f ), 0, 255 );
-		re.shaderRGBA[1] = (byte)std::clamp( (int)( sp.color[1] * alpha * 255.0f ), 0, 255 );
-		re.shaderRGBA[2] = (byte)std::clamp( (int)( sp.color[2] * alpha * 255.0f ), 0, 255 );
-		re.shaderRGBA[3] = (byte)std::clamp( (int)( alpha * 255.0f ), 0, 255 );
-		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&re );
-		++i;
-	}
-
-	// Render timed dynamic muzzle lights.
-	for ( size_t i = 0; i < gActiveLights.size(); )
-	{
-		const auto &l = gActiveLights[i];
-		const int64_t age = nowUs - l.startUs;
-		if ( age < 0 || age >= l.lifeUs )
-		{
-			gActiveLights[i] = gActiveLights.back();
-			gActiveLights.pop_back();
-			continue;
-		}
-		const float frac = 1.0f - (float)age / (float)std::max<int64_t>( 1, l.lifeUs );
-		vec3_t org = { l.origin[0], l.origin[1], l.origin[2] };
-		Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)org, FloatAsInt( l.radius * frac ),
-			  FloatAsInt( l.color[0] ), FloatAsInt( l.color[1] ), FloatAsInt( l.color[2] ) );
-		++i;
-	}
+	cb.registerSound = []( std::string_view name ) -> int32_t {
+		return ResolveSoundHandle( std::string( name ) );
+	};
+	cb.addRefEntity = []( const void *refEntity ) {
+		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)refEntity );
+	};
+	cb.addPoly = []( int32_t shader, int32_t numVerts, const void *verts ) {
+		Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)shader, (intptr_t)numVerts, (intptr_t)verts );
+	};
+	cb.addLight = []( const float origin[3], float radius, float r, float g, float b ) {
+		vec3_t org = { origin[0], origin[1], origin[2] };
+		Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)org, FloatAsInt( radius ),
+			  FloatAsInt( r ), FloatAsInt( g ), FloatAsInt( b ) );
+	};
+	cb.addDecal = []( const void *refDecal ) {
+		Trap( CG_R_ADDDECAL, (intptr_t)refDecal );
+	};
+	cb.startSound = []( const float origin[3], int32_t entNum, int32_t channel, int32_t sfx ) {
+		vec3_t org = { origin[0], origin[1], origin[2] };
+		Trap( CG_S_STARTSOUND, (intptr_t)org, (intptr_t)entNum, (intptr_t)channel, (intptr_t)sfx );
+	};
+	cb.startLocalSound = []( int32_t sfx, int32_t channel ) {
+		Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)channel );
+	};
+	cb.addLoopingSound = []( int32_t entNum, const float origin[3], const float vel[3], int32_t sfx ) {
+		vec3_t org = { origin[0], origin[1], origin[2] };
+		vec3_t v = { vel[0], vel[1], vel[2] };
+		Trap( CG_S_ADDLOOPINGSOUND, (intptr_t)entNum, (intptr_t)org, (intptr_t)v, (intptr_t)sfx );
+	};
+	cb.cameraShake = []( const float origin[3], float intensity, int32_t radius, int64_t /*durationUs*/ ) {
+		const float dx = origin[0] - gFrameViewOrg[0];
+		const float dy = origin[1] - gFrameViewOrg[1];
+		const float dz = origin[2] - gFrameViewOrg[2];
+		const float dist = std::sqrt( dx * dx + dy * dy + dz * dz );
+		const float r = ( radius > 0 ) ? (float)radius : 512.0f;
+		if ( dist < r )
+			CG_Camera_AddTrauma( std::clamp( intensity * ( 1.0f - dist / r ), 0.0f, 1.0f ) );
+	};
+	cb.raycast = []( const float origin[3], const float dir[3], float maxDist, cg_fx::PhysicsRayHit &outHit ) -> bool {
+		df3::physics::PhysicsWorld *world = DF3_Physics_EnsureReady();
+		if ( !world )
+			return false;
+		df3::physics::RaycastHit rhit;
+		if ( !world->Raycast( origin, dir, maxDist, rhit,
+							  df3::physics::LayerMaskBit( df3::physics::Layer::StaticWorld ) ) )
+			return false;
+		outHit.hit = rhit.hit;
+		outHit.fraction = rhit.fraction;
+		std::memcpy( outHit.position, rhit.position, sizeof( outHit.position ) );
+		std::memcpy( outHit.normal, rhit.normal, sizeof( outHit.normal ) );
+		return true;
+	};
+	return cb;
 }
 
 void SubmitEntityDLight( const ef2_sv::EntitySnapshot &e )
@@ -2374,22 +1312,288 @@ void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
 	}
 }
 
+void InitAmbientSetsFromVfs( ef2_sv::Ef2Server *sv )
+{
+	gLoadedAmbientSets.clear();
+	if ( !sv )
+		return;
+	std::vector<uint8_t> sndTxt;
+	if ( !sv->ReadVfsFile( "sound/sound.txt", sndTxt ) || sndTxt.empty() )
+		return;
+
+	Trap( CG_AS_ADDENTRY, (intptr_t)"#clear" );
+	const std::string text( reinterpret_cast<const char *>( sndTxt.data() ), sndTxt.size() );
+	size_t pos = 0;
+	while ( pos < text.size() )
+	{
+		size_t nl = text.find( '\n', pos );
+		if ( nl == std::string::npos )
+			nl = text.size();
+		const std::string line = TrimAscii( text.substr( pos, nl - pos ) );
+		pos = nl + 1;
+		if ( line.empty() || line[0] == ';' || line.rfind( "//", 0 ) == 0 )
+			continue;
+		const size_t sp = line.find_first_of( " \t" );
+		if ( sp == std::string::npos )
+			continue;
+		const std::string kw = LowerAscii( line.substr( 0, sp ) );
+		if ( kw == "generalset" || kw == "localset" || kw == "bmodelset" )
+		{
+			const std::string name = TrimAscii( line.substr( sp + 1 ) );
+			if ( !name.empty() )
+			{
+				Trap( CG_AS_ADDENTRY, (intptr_t)name.c_str() );
+				gLoadedAmbientSets.push_back( LowerAscii( name ) );
+			}
+		}
+	}
+	Trap( CG_AS_PARSESETS );
+}
+
+void UpdateAmbientReverb( ef2_sv::Ef2Server *sv, const ef2_sv::PlayerSnapshot &ps, vec3_t viewOrg )
+{
+	if ( gLoadedAmbientSets.empty() )
+		return;
+
+	auto hasSet = [&]( const char *name ) -> bool {
+		return std::find( gLoadedAmbientSets.begin(), gLoadedAmbientSets.end(), name ) != gLoadedAmbientSets.end();
+	};
+
+	const char *chosen = nullptr;
+	if ( ps.valid )
+	{
+		// ef2_cgame never calls CG_CM_LOADMAP; query Ef2Server's loaded .dfw WorldCollision directly.
+		const int contents = ( sv && sv->IsMapLoaded() ) ? sv->PointContents( viewOrg ) : 0;
+		if ( ( contents & ( kEf2ContentsWater | kEf2ContentsSlime ) ) != 0 && hasSet( "underwater" ) )
+			chosen = "underwater";
+		else if ( ps.reverbType > 0 && !ps.reverbZone.empty() )
+		{
+			const std::string rz = LowerAscii( ps.reverbZone );
+			if ( rz != "generic" && rz != "none" && rz != "off" )
+			{
+				if ( hasSet( rz.c_str() ) )
+					chosen = ps.reverbZone.c_str();
+				else if ( rz.find( "underwater" ) != std::string::npos && hasSet( "underwater" ) )
+					chosen = "underwater";
+				else if ( rz.find( "sewer" ) != std::string::npos && hasSet( "sewer" ) )
+					chosen = "sewer";
+				else if ( ( rz.find( "cave" ) != std::string::npos || rz.find( "psychotic" ) != std::string::npos ) &&
+						  hasSet( "cave" ) )
+					chosen = "cave";
+				else if ( ( rz.find( "hangar" ) != std::string::npos || rz.find( "arena" ) != std::string::npos ) &&
+						  hasSet( "hangar" ) )
+					chosen = "hangar";
+				else if ( ( rz.find( "hallway" ) != std::string::npos || rz.find( "corridor" ) != std::string::npos ) &&
+						  hasSet( "corridor" ) )
+					chosen = "corridor";
+				else if ( ( rz.find( "hall" ) != std::string::npos || rz.find( "auditorium" ) != std::string::npos ) &&
+						  hasSet( "hall" ) )
+					chosen = "hall";
+				else if ( ( rz.find( "mountain" ) != std::string::npos || rz.find( "quarry" ) != std::string::npos ||
+							rz.find( "canyon" ) != std::string::npos ) &&
+						  hasSet( "canyon" ) )
+					chosen = "canyon";
+				else if ( rz.find( "forest" ) != std::string::npos && hasSet( "forest" ) )
+					chosen = "forest";
+				else if ( ( rz.find( "city" ) != std::string::npos || rz.find( "plain" ) != std::string::npos ||
+							rz.find( "alley" ) != std::string::npos || rz.find( "parking" ) != std::string::npos ) &&
+						  hasSet( "outdoor" ) )
+					chosen = "outdoor";
+				else if ( hasSet( "room" ) )
+					chosen = "room";
+			}
+		}
+		if ( !chosen && ps.weatherType > 0 )
+			chosen = hasSet( "outdoor" ) ? "outdoor" : nullptr;
+	}
+
+	if ( !chosen )
+	{
+		const std::string mapLow = LowerAscii( gLoadedMap );
+		auto tryMapSet = [&]( const char *substr, const char *setA, const char *setB ) {
+			if ( !chosen && mapLow.find( substr ) != std::string::npos )
+			{
+				if ( setA && hasSet( setA ) )
+					chosen = setA;
+				else if ( setB && hasSet( setB ) )
+					chosen = setB;
+			}
+		};
+		tryMapSet( "enterprise", "ent_corridor", "corridor" );
+		tryMapSet( "sfa", "sfa_campus", "outdoor" );
+		tryMapSet( "dallas", "dallas_interior", "metal" );
+		tryMapSet( "attrexian_colony", "attrexian_colony", "outdoor" );
+		tryMapSet( "attrexian", "attrexian_station", "metal" );
+		tryMapSet( "drull", "drull_ruins_hall", "canyon" );
+		tryMapSet( "klingon", "klingon_base", "metal" );
+		tryMapSet( "romulan", "romulan_interior", "metal" );
+		tryMapSet( "borg", "borg_corridor", "borgchasm" );
+		tryMapSet( "voyager", "voyhalls", "corridor" );
+		tryMapSet( "stasis", "stasisroom", "room" );
+		tryMapSet( "scavenger", "classichall", "hall" );
+		tryMapSet( "dreadnought", "dnhalls", "hall" );
+		tryMapSet( "forge", "forgehalls", "corridor" );
+		if ( !chosen )
+		{
+			if ( hasSet( "corridor" ) )
+				chosen = "corridor";
+			else if ( hasSet( "room" ) )
+				chosen = "room";
+			else
+				chosen = gLoadedAmbientSets[0].c_str();
+		}
+	}
+
+	if ( chosen && *chosen )
+		Trap( CG_S_UPDATEAMBIENTSET, (intptr_t)chosen, (intptr_t)viewOrg );
+}
+
+void PumpServerCommands()
+{
+	int curSnapNum = 0;
+	int64_t curSnapTime = 0;
+	Trap( CG_GETCURRENTSNAPSHOTNUMBER, (intptr_t)&curSnapNum, (intptr_t)&curSnapTime );
+	if ( curSnapNum <= 0 )
+		return;
+	snapshot_t snap{};
+	if ( !Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)&snap ) )
+		return;
+
+	// Matches MAX_RELIABLE_COMMANDS in core/qcommon.h without breaching game->core layering.
+	constexpr int kMaxReliableCommands = 64;
+	if ( gLastServerCmdNum <= snap.serverCommandSequence - kMaxReliableCommands )
+		gLastServerCmdNum = std::max( 0, snap.serverCommandSequence - kMaxReliableCommands + 1 );
+
+	while ( gLastServerCmdNum < snap.serverCommandSequence )
+	{
+		++gLastServerCmdNum;
+		if ( !Trap( CG_GETSERVERCOMMAND, (intptr_t)gLastServerCmdNum ) )
+			continue;
+		char cmd[256] = {};
+		Trap( CG_ARGV, 0, (intptr_t)cmd, (intptr_t)sizeof( cmd ) );
+		if ( !Q_stricmp( cmd, "stufftext" ) || !Q_stricmp( cmd, "stuffcmd" ) )
+		{
+			char args[1024] = {};
+			Trap( CG_ARGS, (intptr_t)args, (intptr_t)sizeof( args ) );
+			if ( args[0] )
+			{
+				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)args );
+				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)"\n" );
+			}
+		}
+		else if ( !Q_stricmp( cmd, "ingamecinematic" ) )
+		{
+			char arg1[256] = {};
+			Trap( CG_ARGV, 1, (intptr_t)arg1, (intptr_t)sizeof( arg1 ) );
+			if ( arg1[0] )
+			{
+				char fullCmd[300];
+				std::snprintf( fullCmd, sizeof( fullCmd ), "ingamecinematic %s\n", arg1 );
+				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)fullCmd );
+			}
+		}
+	}
+}
+
+void UpdateEf2AtmosphereAndLights( const ef2_sv::PlayerSnapshot &ps )
+{
+	if ( !ps.valid )
+		return;
+
+	for ( size_t i = 0; i < ps.dynamicLights.size(); ++i )
+	{
+		const float val = std::isfinite( ps.dynamicLights[i] ) ? ps.dynamicLights[i] : 1.0f;
+		if ( std::fabs( val - gLastDynamicLights[i] ) > 1e-3f )
+		{
+			gLastDynamicLights[i] = val;
+			const byte v = (byte)std::clamp( (int)std::lround( val * 255.0f ), 0, 255 );
+			const int packed = (int)v | ( (int)v << 8 ) | ( (int)v << 16 ) | ( 255 << 24 );
+			Trap( CG_R_SET_LIGHT_STYLE, (intptr_t)i, (intptr_t)packed );
+		}
+	}
+
+	if ( ps.weatherType != gLastWeatherType || ps.weatherIntensity != gLastWeatherIntensity )
+	{
+		if ( gLastWeatherType > 0 )
+			Trap( CG_R_WORLD_EFFECT_COMMAND, (intptr_t)"clear" );
+		gLastWeatherType = ps.weatherType;
+		gLastWeatherIntensity = ps.weatherIntensity;
+		if ( ps.weatherType == 1 || ps.weatherType == 2 )
+		{
+			const char *cmd = ( ps.weatherIntensity <= 2 ) ? "lightrain"
+							: ( ps.weatherIntensity <= 5 ) ? "rain"
+														   : "heavyrain";
+			Trap( CG_R_WORLD_EFFECT_COMMAND, (intptr_t)cmd );
+		}
+		else if ( ps.weatherType == 3 )
+		{
+			Trap( CG_R_WORLD_EFFECT_COMMAND, (intptr_t)"snow" );
+		}
+	}
+
+	if ( std::isfinite( ps.windIntensity ) && ps.windIntensity > 0.01f )
+	{
+		const bool windChanged = ( std::fabs( ps.windIntensity - gLastWindIntensity ) > 0.05f ) ||
+								 ( std::fabs( ps.windDirection[0] - gLastWindDir[0] ) > 0.02f ) ||
+								 ( std::fabs( ps.windDirection[1] - gLastWindDir[1] ) > 0.02f ) ||
+								 ( std::fabs( ps.windDirection[2] - gLastWindDir[2] ) > 0.02f );
+		if ( windChanged )
+		{
+			gLastWindIntensity = ps.windIntensity;
+			VectorCopy( ps.windDirection, gLastWindDir );
+			const float scale = ( ps.windIntensity < 20.0f ) ? ( ps.windIntensity * 250.0f ) : ps.windIntensity;
+			char windCmd[128];
+			std::snprintf( windCmd, sizeof( windCmd ), "constantwind ( %.2f %.2f %.2f )",
+						   ps.windDirection[0] * scale, ps.windDirection[1] * scale, ps.windDirection[2] * scale );
+			Trap( CG_R_WORLD_EFFECT_COMMAND, (intptr_t)windCmd );
+		}
+	}
+}
+
 void Ef2Cg_Init()
 {
 	gModelCache.clear();
 	gShaderCache.clear();
 	gSoundCache.clear();
-	gActiveBeams.clear();
-	gActiveSprites.clear();
-	gActiveLights.clear();
-	gClientEntStates.clear();
 	gPrevFrameTimeUs = 0;
+	gLastViewmodelAnimKey = -1;
+	gLastServerCmdNum = 0;
+	gLastDynamicLights.fill( 1.0f );
+	gLastWeatherType = 0;
+	gLastWeatherIntensity = 0;
+	gLastWindIntensity = 0.0f;
+	VectorClear( gLastWindDir );
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	gWhiteShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)"white" );
+	cg_fx::CG_Fx_Init( BuildFxHostCallbacks(), gWhiteShader );
+	CG_Camera_Init( gSyscall );
+	CG_Anim_Init();
+	CG_Diegetic_Init( gSyscall, gWhiteShader );
 
+	{
+		int curSnapNum = 0;
+		int64_t curSnapTime = 0;
+		Trap( CG_GETCURRENTSNAPSHOTNUMBER, (intptr_t)&curSnapNum, (intptr_t)&curSnapTime );
+		snapshot_t snap{};
+		if ( curSnapNum > 0 && Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)&snap ) )
+			gLastServerCmdNum = snap.serverCommandSequence;
+	}
+
+	gCampaignConfig = df3::CampaignConfig{};
 	std::string mapName;
 	if ( ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer(); sv && sv->IsMapLoaded() )
+	{
+		std::vector<uint8_t> campBuf;
+		std::string campErr;
+		if ( sv->ReadVfsFile( "campaign.dfscript", campBuf ) )
+		{
+			df3::LoadCampaignConfigFromBuffer(
+				reinterpret_cast<const char *>( campBuf.data() ), campBuf.size(),
+				"campaign.dfscript", gCampaignConfig, campErr );
+		}
 		mapName = sv->GetStats().mapName;
+		InitAmbientSetsFromVfs( sv );
+	}
 
 	if ( !mapName.empty() )
 	{
@@ -2399,6 +1603,7 @@ void Ef2Cg_Init()
 		const std::string worldPath = "level/" + mapName + ".dfw";
 		Trap( CG_R_LOADWORLDMAP, (intptr_t)worldPath.c_str() );
 	}
+	CG_Ragdoll_Init( mapName.c_str() );
 	gLastDialogPath.clear();
 	gLastObjHint.clear();
 	gSubtitleExpireUs = 0;
@@ -2415,14 +1620,27 @@ void Ef2Cg_Init()
 
 void Ef2Cg_Shutdown()
 {
+	CG_Diegetic_Shutdown();
+	cg_fx::CG_Fx_Shutdown();
+	CG_Ragdoll_Shutdown();
+	CG_Anim_Shutdown();
+	CG_Camera_Reset();
+	if ( gLastWeatherType > 0 )
+		Trap( CG_R_WORLD_EFFECT_COMMAND, (intptr_t)"clear" );
+	gLastWeatherType = 0;
+	gLastWeatherIntensity = 0;
+	gLastWindIntensity = 0.0f;
+	VectorClear( gLastWindDir );
+	gLastDynamicLights.fill( 1.0f );
+	gLoadedAmbientSets.clear();
+	gLastServerCmdNum = 0;
+	gFramePlayerSnap = ef2_sv::PlayerSnapshot{};
+	gHasDialogSpeakerPos = false;
 	gModelCache.clear();
 	gShaderCache.clear();
 	gSoundCache.clear();
-	gActiveBeams.clear();
-	gActiveSprites.clear();
-	gActiveLights.clear();
-	gClientEntStates.clear();
 	gPrevFrameTimeUs = 0;
+	gLastViewmodelAnimKey = -1;
 	gFrameSkinArena.clear();
 	gFrameMorphArena.clear();
 	gResolvedParents.clear();
@@ -2440,6 +1658,7 @@ void Ef2Cg_Shutdown()
 	gLastDialogPath.clear();
 	gLastObjHint.clear();
 	gSubtitleActive = false;
+	gCampaignConfig = df3::CampaignConfig{};
 	gWhiteShader = 0;
 }
 
@@ -2456,6 +1675,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	gFrameSkinArena.clear();
 	gFrameMorphArena.clear();
 	gResolvedParents.clear();
+	CG_Ragdoll_Step( dtSec );
+	CG_Anim_BeginFrame( dtSec, serverTimeUs );
 
 	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
 	if ( !sv || !sv->IsMapLoaded() )
@@ -2463,6 +1684,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 	ef2_sv::PlayerSnapshot ps;
 	sv->GetPlayerSnapshot( ps );
+	gFramePlayerSnap = ps;
+	PumpServerCommands();
 
 	refdef_t rd{};
 	rd.x = 0;
@@ -2485,27 +1708,16 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 	}
 
-	vec3_t viewOrg = { 0.0f, 0.0f, 64.0f };
-	vec3_t viewAng = { 0.0f, 0.0f, 0.0f };
-	float fovX = 80.0f;
+	CameraFrameOutput camOut{};
+	CG_Camera_EvaluateFrame( ps, rd.width, rd.height, dtSec, serverTimeUs, camOut );
+	if ( ps.valid && ( ps.viewModeMask & ~1u ) != 0 )
+		rd.rdflags |= RDF_ForceSightOn;
+	if ( camOut.hardCut )
+		rd.rdflags |= RDF_CAMERA_CUT;
 
-	if ( ps.valid )
-	{
-		fovX = std::clamp( ps.fov, 20.0f, 130.0f );
-		if ( ps.useCamera )
-		{
-			VectorCopy( ps.cameraOrigin, viewOrg );
-			VectorCopy( ps.cameraAngles, viewAng );
-		}
-		else
-		{
-			VectorCopy( ps.origin, viewOrg );
-			viewOrg[2] += ps.viewheight;
-			VectorCopy( ps.viewangles, viewAng );
-		}
-		if ( ( ps.viewModeMask & ~1u ) != 0 )
-			rd.rdflags |= RDF_ForceSightOn;
-	}
+	vec3_t viewOrg = { camOut.viewOrg[0], camOut.viewOrg[1], camOut.viewOrg[2] };
+	vec3_t viewAng = { camOut.viewAng[0], camOut.viewAng[1], camOut.viewAng[2] };
+	const float fovX = camOut.fovX;
 
 	// Apply EF2 world farplane fog (CS_FOGINFO) dynamically via renderer globalFog slot.
 	if ( ps.valid )
@@ -2535,10 +1747,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			}
 		}
 	}
-
-	// Keep client mouse sensitivity live (and zoom-scaled) so CL_MouseMove never multiplies by 0.
-	const float sensScale = std::clamp( fovX / 80.0f, 0.15f, 1.5f );
-	Trap( CG_SETUSERCMDVALUE, 0, FloatAsInt( sensScale ), 0, 0 );
+	UpdateEf2AtmosphereAndLights( ps );
+	UpdateAmbientReverb( sv, ps, viewOrg );
 
 	VectorCopy( viewOrg, gLastCamPos );
 	VectorCopy( viewAng, gLastCamAng );
@@ -2552,22 +1762,29 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	AnglesToAxis( viewAng, rd.viewaxis );
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
-
-	// Hor+ FOV anchored to EF2's 4:3 horizontal baseline so ultrawide (21:9, 32:9)
-	// expands horizontally instead of zooming vertically into tunnel vision.
-	const float aspect = (float)rd.width / (float)std::max( 1, rd.height );
-	constexpr float kPiOver180 = 3.1415926535f / 180.0f;
-	constexpr float kBaseAspect = 4.0f / 3.0f;
-	const float baseRadX = fovX * kPiOver180;
-	const float radY = 2.0f * std::atan( std::tan( baseRadX * 0.5f ) / kBaseAspect );
-	const float radX = 2.0f * std::atan( std::tan( radY * 0.5f ) * aspect );
-	rd.fov_x = std::clamp( radX / kPiOver180, 20.0f, 150.0f );
-	rd.fov_y = std::clamp( radY / kPiOver180, 15.0f, 120.0f );
+	rd.fov_x = camOut.fovX;
+	rd.fov_y = camOut.fovY;
 
 	// 0 = all areas visible to BSP PVS + frustum culling (EF2 open archways span areas).
 	std::memset( rd.areamask, 0, sizeof( rd.areamask ) );
 
+	const float viewAspect = ( rd.height > 0 ) ? ( (float)rd.width / (float)rd.height ) : ( 16.0f / 9.0f );
+	CG_Diegetic_BeginFrame( sv, ps, rd.vieworg, rd.viewaxis, rd.fov_x, rd.fov_y, viewAspect, dtSec );
+
 	sv->CollectActiveEntities( gEntScratch );
+	gHasDialogSpeakerPos = false;
+	if ( ps.valid && ps.dialogEntNum >= 0 )
+	{
+		for ( const auto &e : gEntScratch )
+		{
+			if ( e.number == ps.dialogEntNum )
+			{
+				VectorCopy( e.origin, gDialogSpeakerPos );
+				gHasDialogSpeakerPos = true;
+				break;
+			}
+		}
+	}
 
 	// Detect EF2 3D skybox portal origin entity ($sky with RF_SKYORIGIN; may carry SVF_NOCLIENT).
 	bool hasSkyPortal = false;
@@ -2798,26 +2015,36 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		refEntity_t ent{};
 		ent.reType = RT_MODEL;
 		if ( !e.bmodel && e.modelIndex > 0 )
-			EvaluateEntityPose( *sv, e, e.modelIndex, ent, &xform.worldBones );
+			EvaluateEntityPose( *sv, e, e.modelIndex, false, ent, &xform.worldBones );
+
+		const bool dontDraw = ( e.renderfx & kEf2RfDontDraw ) != 0;
+		bool appliedRagdollXform = false;
+		if ( !dontDraw && !skipPlayerBody && !e.bmodel && e.modelIndex > 0 )
+		{
+			if ( const dfo_model::ModelDef *md = sv->Models().GetModel( e.modelIndex ) )
+				CG_Ragdoll_ApplyOrSpawn( e.number, *md, e, xform.worldBones, ent, appliedRagdollXform );
+		}
 
 		gResolvedParents.emplace( e.number, std::move( xform ) );
 
-		const bool dontDraw = ( e.renderfx & kEf2RfDontDraw ) != 0;
 		if ( !dontDraw && !skipPlayerBody && !e.modelPath.empty() )
 		{
 			const qhandle_t hModel = ResolveModelHandle( e.modelPath );
 			if ( hModel > 0 )
 			{
 				ent.hModel = hModel;
-				VectorCopy( e.origin, ent.origin );
-				VectorCopy( e.origin, ent.oldorigin );
-				AnglesToAxis( e.angles, ent.axis );
-				if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
+				if ( !appliedRagdollXform )
 				{
-					VectorScale( ent.axis[0], e.scale, ent.axis[0] );
-					VectorScale( ent.axis[1], e.scale, ent.axis[1] );
-					VectorScale( ent.axis[2], e.scale, ent.axis[2] );
-					ent.nonNormalizedAxes = qtrue;
+					VectorCopy( e.origin, ent.origin );
+					VectorCopy( e.origin, ent.oldorigin );
+					AnglesToAxis( e.angles, ent.axis );
+					if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
+					{
+						VectorScale( ent.axis[0], e.scale, ent.axis[0] );
+						VectorScale( ent.axis[1], e.scale, ent.axis[1] );
+						VectorScale( ent.axis[2], e.scale, ent.axis[2] );
+						ent.nonNormalizedAxes = qtrue;
+					}
 				}
 				ent.frame = e.frame;
 				ent.oldframe = e.frame;
@@ -2840,9 +2067,10 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		{
 			vec3_t normAxis[3];
 			AnglesToAxis( e.angles, normAxis );
-			StepEntityClientFx( *sv, e.number, e.number, false, e.modelIndex,
-								e.anim, e.frame, e.torsoAnim, e.torsoFrame,
-								e.origin, normAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f, dtSec, serverTimeUs );
+			cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
+									  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
+									  e.origin, normAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
+									  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs );
 		}
 	}
 
@@ -2857,30 +2085,44 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			const qhandle_t hVm = ResolveModelHandle( e.viewmodelPath );
 			if ( hVm > 0 )
 			{
+				const int vmAnimKey = e.anim & ( kEf2AnimMask | kEf2AnimToggleBit );
+				if ( vmAnimKey != gLastViewmodelAnimKey )
+				{
+					gLastViewmodelAnimKey = vmAnimKey;
+					if ( const dfo_model::ModelDef *vmd = sv->Models().GetModel( e.viewmodelIndex ) )
+					{
+						if ( const char *an = vmd->AnimNameForNum( e.anim & kEf2AnimMask ) )
+						{
+							const std::string lowAn = LowerAscii( an );
+							if ( lowAn.rfind( "fire", 0 ) == 0 || lowAn.rfind( "altfire", 0 ) == 0 ||
+								 lowAn.rfind( "attack", 0 ) == 0 )
+							{
+								const bool isAltFire = ( lowAn.rfind( "altfire", 0 ) == 0 );
+								CG_Camera_TriggerWeaponKick( 1.0f );
+								CG_Anim_TriggerViewmodelRecoil( isAltFire ? 1.2f : 1.0f, isAltFire );
+							}
+						}
+					}
+				}
 				refEntity_t vm{};
 				vm.reType = RT_MODEL;
 				vm.hModel = hVm;
 				vm.renderfx = RF_DEPTHHACK | RF_FIRST_PERSON;
 				vm.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
-				EvaluateEntityPose( *sv, e, e.viewmodelIndex, vm, nullptr );
+				EvaluateEntityPose( *sv, e, e.viewmodelIndex, true, vm, nullptr );
 
-				const float speed = std::sqrt( ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1] );
-				const float tSec = (float)serverTimeUs * 1e-6f;
-				const float bobAmp = std::min( speed / 280.0f, 1.0f );
-				const float bobZ = std::sin( tSec * 10.0f ) * 0.45f * bobAmp;
-				const float bobY = std::cos( tSec * 5.0f ) * 0.35f * bobAmp;
-
-				VectorCopy( viewOrg, vm.origin );
-				VectorMA( vm.origin, bobY, rd.viewaxis[1], vm.origin );
-				VectorMA( vm.origin, bobZ, rd.viewaxis[2], vm.origin );
+				CG_Camera_ComputeViewmodelPose( ps, camOut, rd.viewaxis, dtSec, vm.origin, vm.axis );
 				VectorCopy( vm.origin, vm.oldorigin );
-				AxisCopy( rd.viewaxis, vm.axis );
 				vm.shaderRGBA[0] = vm.shaderRGBA[1] = vm.shaderRGBA[2] = vm.shaderRGBA[3] = 255;
 				SubmitEntityWithCustomShader( *sv, e, vm );
 				SubmitEntityLoopSound( e, vm.origin );
-				StepEntityClientFx( *sv, -1, 0, true, e.viewmodelIndex,
-									e.anim, e.frame, e.torsoAnim, e.torsoFrame,
-									vm.origin, vm.axis, 1.0f, dtSec, serverTimeUs );
+				const dfo_model::ModelDef *vmDef = sv->Models().GetModel( e.viewmodelIndex );
+				CG_Diegetic_RenderWeaponBarrel( ps, vmDef, e.anim, e.frame, vm.origin, vm.axis );
+				CG_Diegetic_RenderTricorderHologram( sv, ps, gEntScratch, vmDef, e.anim, e.frame, vm.origin, vm.axis );
+				cg_fx::CG_Fx_StepEntity( *sv, -1, 0, true, e.viewmodelIndex,
+										  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
+										  vm.origin, vm.axis, 1.0f,
+										  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs );
 			}
 			continue;
 		}
@@ -2901,11 +2143,14 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		{
 			if ( const dfo_model::ModelDef *pmd = sv->Models().GetModel( parent.modelIndex ) )
 			{
-				const auto tagOr = pmd->EvaluateTagOrientation(
-					parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
-					parent.numBoneOverrides > 0 ? parent.boneOverrides : nullptr, parent.numBoneOverrides,
-					-1, 0, 0.0f, true,
-					( parent.torsoAnim & kEf2AnimMask ) > 0, parent.torsoAnim & kEf2AnimMask, parent.torsoFrame );
+				const auto tagOr = ( parent.worldBones.size() >= pmd->skeleton.BoneCount() &&
+									 !parent.worldBones.empty() )
+					? pmd->EvaluateTagFromWorld( tagIdx, parent.scale, parent.worldBones )
+					: pmd->EvaluateTagOrientation(
+						parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
+						parent.numBoneOverrides > 0 ? parent.boneOverrides : nullptr, parent.numBoneOverrides,
+						-1, 0, 0.0f, true,
+						( parent.torsoAnim & kEf2AnimMask ) > 0, parent.torsoAnim & kEf2AnimMask, parent.torsoFrame );
 				vec3_t tagPos = { tagOr.origin[0] + e.attachOffset[0],
 								  tagOr.origin[1] + e.attachOffset[1],
 								  tagOr.origin[2] + e.attachOffset[2] };
@@ -2942,7 +2187,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				refEntity_t child{};
 				child.reType = RT_MODEL;
 				child.hModel = hModel;
-				EvaluateEntityPose( *sv, e, e.modelIndex, child, nullptr );
+				EvaluateEntityPose( *sv, e, e.modelIndex, false, child, nullptr );
 				VectorCopy( attachOrg, child.origin );
 				VectorCopy( attachOrg, child.oldorigin );
 				AxisCopy( attachAxis, child.axis );
@@ -2963,13 +2208,14 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		SubmitEntityLoopSound( e, attachOrg );
 		if ( !e.bmodel && e.modelIndex > 0 )
 		{
-			StepEntityClientFx( *sv, e.number, e.number, false, e.modelIndex,
-								e.anim, e.frame, e.torsoAnim, e.torsoFrame,
-								attachOrg, attachAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f, dtSec, serverTimeUs );
+			cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
+									  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
+									  attachOrg, attachAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
+									  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs );
 		}
 	}
 
-	RenderActiveClientFx( dtSec, serverTimeUs );
+	cg_fx::CG_Fx_RenderAndStep( sv, &gEntScratch, rd.vieworg, rd.viewaxis, fovX, dtSec, serverTimeUs, false );
 
 	// Dispatch EF2 spatial/local sounds into OpenAL Soft, subtitles, and .dfls lip-sync.
 	Trap( CG_S_RESPATIALIZE, 0, (intptr_t)rd.vieworg, (intptr_t)rd.viewaxis, 0 );
@@ -3079,6 +2325,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 	if ( !gLastObjHint.empty() && gObjToastExpireUs > 0 && serverTimeUs > gObjToastExpireUs )
 		gObjToastExpireUs = 0;
+
+	if ( ps.valid )
+	{
+		CG_Diegetic_RenderVisor( ps, rd.vieworg, rd.viewaxis, rd.fov_x, viewAspect );
+		if ( CG_Diegetic_IsPaddOpen() )
+		{
+			CG_Diegetic_RenderPaddHand( rd.vieworg, rd.viewaxis, viewAspect );
+		}
+	}
 
 	Trap( CG_R_RENDERSCENE, (intptr_t)&rd );
 
@@ -3253,6 +2508,10 @@ extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, int
 		return 1;
 
 	case CG_SET_LOADOUT:
+		return 1;
+
+	case CG_SET_DIEGETIC_PADD:
+		CG_Diegetic_SetPaddOpen( arg0 != 0, arg1 != 0 );
 		return 1;
 
 	default:

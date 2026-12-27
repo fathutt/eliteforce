@@ -43,12 +43,11 @@ trap cleanup EXIT
 
 RUN="$WORK/run"
 SRC="$WORK/src"
-mkdir -p "$RUN/assets/fonts" "$RUN/data/ja/level" "$RUN/user" "$RUN/xdg" "$SRC"
+mkdir -p "$RUN/assets/fonts" "$RUN/data/ef2/level" "$RUN/user" "$RUN/xdg" "$SRC"
 
-cp -r "$HERE/fixtures/game/." "$RUN/data/ja/"
+cp -r "$HERE/fixtures/game/." "$RUN/data/ef2/"
 cp "$HERE/fixtures/game/fonts/"* "$RUN/assets/fonts/"
-cp "$ROOT/games/ja"/*.dfscript "$RUN/data/ja/"
-python3 "$HERE/make_item_tables.py" --game ja --out "$RUN/data/ja" >/dev/null
+cp "$ROOT/games/ef2"/*.dfscript "$RUN/data/ef2/"
 cp "$ENGINE" "$RUN/"
 if [ -f "$GAME" ]; then cp "$GAME" "$RUN/"; fi
 
@@ -208,7 +207,7 @@ def make_level(src_dir, add_visual_wall, add_col_wall):
 make_level(sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1")
 PY
 
-cat > "$RUN/data/ja/walk.cfg" <<'CFG'
+cat > "$RUN/data/ef2/walk.cfg" <<'CFG'
 fixedtime 33
 setviewpos 0 0 57 0
 wait 5
@@ -239,7 +238,7 @@ run_walk() {
             +set s_initsound 0 +set com_errorDialog 0 +set con_notifytime 0 \
             +set g_char_model df3 \
             +set g_char_skin_head model_default +set g_char_skin_torso model_default +set g_char_skin_legs model_default \
-            +set com_game ja +set devMode 1 +set com_maxfps -1 \
+            +set com_game ef2 +set devMode 1 +set com_maxfps -1 \
             +devmap dfwgeo +exec walk.cfg ) > "$log" 2>&1
     local rc=$?
     set -e
@@ -275,7 +274,7 @@ last_x() {
 
 # --- Run A: baseline (weld off, no visual blocker; record EVO-01 tape) ---
 python3 "$WORK/gen_level.py" "$SRC" 0 0
-OUT_A="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --weld-angle 0)"
+OUT_A="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ef2/level/dfwgeo.dfw" --weld-angle 0)"
 echo "A: $OUT_A"
 HASH_A="$(printf '%s\n' "$OUT_A" | sed -n 's/.*hash=\([0-9a-f][0-9a-f]*\).*/\1/p')"
 run_walk A 1
@@ -288,7 +287,7 @@ awk -v x="$X_A" 'BEGIN { exit !(x > 135 && x < 150) }' || {
 
 # --- Run B: render-only edit (visual wall at x=64 + 45-deg weld; replay A's tape) ---
 python3 "$WORK/gen_level.py" "$SRC" 1 0
-OUT_B="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --weld-angle 45)"
+OUT_B="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ef2/level/dfwgeo.dfw" --weld-angle 45)"
 echo "B: $OUT_B"
 HASH_B="$(printf '%s\n' "$OUT_B" | sed -n 's/.*hash=\([0-9a-f][0-9a-f]*\).*/\1/p')"
 WELDED_B="$(printf '%s\n' "$OUT_B" | sed -n 's/.*welded=\([0-9][0-9]*\).*/\1/p')"
@@ -311,7 +310,7 @@ echo "B: EVO-01 journal replay + movetrace bit-identical to A across visual bloc
 
 # --- Run C: control (add x=64 wall to collision.glb; player MUST stop before x=64) ---
 python3 "$WORK/gen_level.py" "$SRC" 1 1
-OUT_C="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ja/level/dfwgeo.dfw" --weld-angle 45)"
+OUT_C="$("$CONVERT" level --in "$SRC" --out "$RUN/data/ef2/level/dfwgeo.dfw" --weld-angle 45)"
 echo "C: $OUT_C"
 run_walk C 0
 X_C="$(last_x C)"

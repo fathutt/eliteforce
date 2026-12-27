@@ -6,7 +6,7 @@
 	<style>
 		div#turbolift_list
 		{
-			max-height: 296dp;
+			max-height: 280dp;
 			overflow-y: auto;
 			margin-bottom: 10dp;
 		}
@@ -72,12 +72,27 @@
 			color: #f4ebd8;
 			font-size: 12dp;
 		}
+
+		div.tl-row:hover span.tl-badge,
+		div.tl-row:hover span.tl-label
+		{
+			color: #ffffff;
+		}
+
+		div.tl-row:focus span.tl-badge,
+		div.tl-row:focus span.tl-label,
+		div.opt#back:focus,
+		div.opt#back:focus:hover
+		{
+			background-color: #f0aa3c;
+			color: #050a14;
+		}
 	</style>
 </head>
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
+		<div id="frame" class="padd-chassis">
 			<div id="title" data-l10n="ENGINE_UI_TURBOLIFT">ENGINE_UI_TURBOLIFT</div>
 			<div id="error"></div>
 			<div id="turbolift_list"></div>

@@ -106,6 +106,7 @@ qboolean	S_FileExists( const char *psFilename );
 // --- collision -------------------------------------------------------------
 
 bool		CM_CullWorldBox( const cplane_t *frustrum, const vec3pair_t bounds );
+int			CM_NumInlineModels( void );
 byte		*CM_ClusterPVS( int cluster );
 int			CM_PointContents( const vec3_t p, clipHandle_t model );
 void		CM_BoxTrace( trace_t *results, const vec3_t start, const vec3_t end,

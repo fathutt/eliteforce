@@ -90,6 +90,7 @@ CMD_TABLE = re.compile(r'\{\s*"([^"]+)"\s*,\s*&?\s*[A-Za-z_][A-Za-z0-9_]*\s*\}')
 # problem for a different question.
 CVAR_CALL = re.compile(
     r'(?:gi\.cvar|cgi_Cvar_Get|trap_Cvar_Get|Cvar_Get)\s*\(\s*"([^"]+)"'
+    r'|Cvar_Register\s*\(\s*[^,]+,\s*"([^"]+)"'
 )
 
 # The cgame and the renderer do not call per setting; they fill a table of
@@ -149,8 +150,10 @@ def read_vocabulary(root: Path) -> dict:
 
         for name in ADD_COMMAND.findall(text):
             local.add(name.lower())
-        for name in CVAR_CALL.findall(text):
-            local.add(name.lower())
+        for m in CVAR_CALL.finditer(text):
+            name = m.group(1) or m.group(2)
+            if name:
+                local.add(name.lower())
         for name in CVAR_TABLE.findall(text):
             local.add(name.lower())
         if "cg_consolecmds" not in rel:

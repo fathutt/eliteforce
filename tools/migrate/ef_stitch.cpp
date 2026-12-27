@@ -585,10 +585,25 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 
 		for (auto l : src.lights)
 		{
-			l.position[0] += off[0];
-			l.position[1] += off[1];
-			l.position[2] += off[2];
-			out.lights.push_back(l);
+			if (l.type == dfw::LightType::Directional)
+			{
+				const bool dupSun = std::any_of(out.lights.begin(), out.lights.end(), [&](const dfw::Light& cur) {
+					return cur.type == dfw::LightType::Directional &&
+						   std::fabs(cur.direction[0] - l.direction[0]) < 1e-3f &&
+						   std::fabs(cur.direction[1] - l.direction[1]) < 1e-3f &&
+						   std::fabs(cur.direction[2] - l.direction[2]) < 1e-3f &&
+						   std::fabs(cur.intensity - l.intensity) < 1e-2f;
+				});
+				if (dupSun)
+					continue;
+			}
+			else
+			{
+				l.position[0] += off[0];
+				l.position[1] += off[1];
+				l.position[2] += off[2];
+			}
+			out.lights.push_back(std::move(l));
 		}
 
 		for (auto f : src.fogs)

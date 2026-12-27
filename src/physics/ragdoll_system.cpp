@@ -19,12 +19,10 @@ namespace {
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kDegToRad = kPi / 180.0f;
 
-// Canonical 11-limb humanoid ragdoll topology (Mixamo primary, Raven legacy fallback).
+// Canonical 11-limb humanoid ragdoll topology (Mixamo, Raven, and EF2 Bip01 aliases).
 struct LimbTemplate {
-	const char* primaryName;
-	const char* altName;
-	const char* childHintPrimary;
-	const char* childHintAlt;
+	const char* names[4];
+	const char* childHints[4];
 	int parentLimb; // -1 for root pelvis
 	float radiusUnits;
 	float defaultLenUnits;
@@ -37,37 +35,60 @@ struct LimbTemplate {
 constexpr int kNumLimbs = 11;
 constexpr LimbTemplate kLimbs[kNumLimbs] = {
 	// 0: Root pelvis
-	{ "Hips",         "pelvis",     "Spine2",        "thoracic", -1, 5.5f, 10.0f, 18.0f,  0.0f,  0.0f,  0.0f },
+	{ { "Hips", "pelvis", "Bip01 Pelvis", nullptr },
+	  { "Spine2", "thoracic", "Bip01 Spine2", "Bip01 Spine1" },
+	  -1, 5.5f, 10.0f, 18.0f,  0.0f,  0.0f,  0.0f },
 	// 1: Chest / upper torso
-	{ "Spine2",       "thoracic",   "Head",          "cranium",   0, 6.2f, 14.0f, 22.0f, 26.0f, 24.0f, 22.0f },
+	{ { "Spine2", "thoracic", "Bip01 Spine2", "Bip01 Spine1" },
+	  { "Head", "cranium", "Bip01 Head", nullptr },
+	   0, 6.2f, 14.0f, 22.0f, 26.0f, 24.0f, 22.0f },
 	// 2: Head
-	{ "Head",         "cranium",    nullptr,         nullptr,     1, 4.6f,  7.5f,  5.5f, 34.0f, 28.0f, 40.0f },
+	{ { "Head", "cranium", "Bip01 Head", nullptr },
+	  { nullptr, nullptr, nullptr, nullptr },
+	   1, 4.6f,  7.5f,  5.5f, 34.0f, 28.0f, 40.0f },
 	// 3: Left upper arm
-	{ "LeftArm",      "lhumerus",   "LeftForeArm",   "lradius",   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
+	{ { "LeftArm", "lhumerus", "Bip01 L UpperArm", nullptr },
+	  { "LeftForeArm", "lradius", "Bip01 L Forearm", nullptr },
+	   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
 	// 4: Left forearm
-	{ "LeftForeArm",  "lradius",    "LeftHand",      "lhand",     3, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
+	{ { "LeftForeArm", "lradius", "Bip01 L Forearm", nullptr },
+	  { "LeftHand", "lhand", "Bip01 L Hand", nullptr },
+	   3, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
 	// 5: Right upper arm
-	{ "RightArm",     "rhumerus",   "RightForeArm",  "rradius",   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
+	{ { "RightArm", "rhumerus", "Bip01 R UpperArm", nullptr },
+	  { "RightForeArm", "rradius", "Bip01 R Forearm", nullptr },
+	   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
 	// 6: Right forearm
-	{ "RightForeArm", "rradius",    "RightHand",     "rhand",     5, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
+	{ { "RightForeArm", "rradius", "Bip01 R Forearm", nullptr },
+	  { "RightHand", "rhand", "Bip01 R Hand", nullptr },
+	   5, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
 	// 7: Left thigh
-	{ "LeftUpLeg",    "lfemuryz",   "LeftLeg",       "ltibia",    0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
+	{ { "LeftUpLeg", "lfemuryz", "Bip01 L Thigh", nullptr },
+	  { "LeftLeg", "ltibia", "Bip01 L Calf", nullptr },
+	   0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
 	// 8: Left shin
-	{ "LeftLeg",      "ltibia",     "LeftFoot",      "ltalus",    7, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
+	{ { "LeftLeg", "ltibia", "Bip01 L Calf", nullptr },
+	  { "LeftFoot", "ltalus", "Bip01 L Foot", nullptr },
+	   7, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
 	// 9: Right thigh
-	{ "RightUpLeg",   "rfemuryz",   "RightLeg",      "rtibia",    0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
+	{ { "RightUpLeg", "rfemuryz", "Bip01 R Thigh", nullptr },
+	  { "RightLeg", "rtibia", "Bip01 R Calf", nullptr },
+	   0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
 	// 10: Right shin
-	{ "RightLeg",     "rtibia",     "RightFoot",     "rtalus",    9, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
+	{ { "RightLeg", "rtibia", "Bip01 R Calf", nullptr },
+	  { "RightFoot", "rtalus", "Bip01 R Foot", nullptr },
+	   9, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
 };
 
-int FindBoneAny(const dfo_anim::Skeleton& skel, const char* a, const char* b) {
-	if (a) {
-		const int idx = skel.FindBone(a);
-		if (idx >= 0) return idx;
-	}
-	if (b) {
-		const int idx = skel.FindBone(b);
-		if (idx >= 0) return idx;
+int FindBoneAny(const dfo_anim::Skeleton& skel, const char* const aliases[4]) {
+	for (int i = 0; i < 4; ++i) {
+		if (!aliases[i]) {
+			continue;
+		}
+		const int idx = skel.FindBone(aliases[i]);
+		if (idx >= 0) {
+			return idx;
+		}
 	}
 	return -1;
 }
@@ -123,6 +144,24 @@ dfo_anim::Mat3x4 EntityTransform3x4(const float origin[3], const float axis[9]) 
 	return m;
 }
 
+dfo_anim::Mat3x4 MatFromPosQuat(const float pos[3], const float q[4]) {
+	const float x = q[0], y = q[1], z = q[2], w = q[3];
+	const float r00 = 1.0f - 2.0f * (y * y + z * z);
+	const float r01 = 2.0f * (x * y - z * w);
+	const float r02 = 2.0f * (x * z + y * w);
+	const float r10 = 2.0f * (x * y + z * w);
+	const float r11 = 1.0f - 2.0f * (x * x + z * z);
+	const float r12 = 2.0f * (y * z - x * w);
+	const float r20 = 2.0f * (x * z - y * w);
+	const float r21 = 2.0f * (y * z + x * w);
+	const float r22 = 1.0f - 2.0f * (x * x + y * y);
+	dfo_anim::Mat3x4 m{};
+	m.m[0] = r00; m.m[1] = r01; m.m[2]  = r02; m.m[3]  = pos[0];
+	m.m[4] = r10; m.m[5] = r11; m.m[6]  = r12; m.m[7]  = pos[1];
+	m.m[8] = r20; m.m[9] = r21; m.m[10] = r22; m.m[11] = pos[2];
+	return m;
+}
+
 dfo_anim::Mat3x4 JoltMetresToMat3x4(const JPH::RMat44& jm) {
 	dfo_anim::Mat3x4 m{};
 	const JPH::Vec3 cx = jm.GetAxisX();
@@ -163,6 +202,13 @@ struct ActiveRagdoll {
 	std::vector<dfo_anim::Mat3x4> capturedLocal;
 };
 
+struct ActiveFallbackBody {
+	int entityNum = -1;
+	uint64_t spawnOrder = 0;
+	BodyId bodyId = kInvalidBodyId;
+	dfo_anim::Mat3x4 entFromBody;
+};
+
 } // namespace
 
 struct RagdollSystem::Impl {
@@ -170,6 +216,7 @@ struct RagdollSystem::Impl {
 	PhysicsWorld* world = nullptr;
 	bool ownsWorld = false;
 	std::vector<ActiveRagdoll> ragdolls;
+	std::vector<ActiveFallbackBody> fallbacks;
 	uint32_t maxRagdolls = 16;
 	uint32_t nextCollisionGroup = 1;
 	uint64_t spawnSeq = 0;
@@ -178,7 +225,8 @@ struct RagdollSystem::Impl {
 		if (idx >= ragdolls.size()) return;
 		ActiveRagdoll& r = ragdolls[idx];
 		if (r.ragdoll) {
-			if (world && world->IsInitialized()) {
+			if (world && world->IsInitialized() && r.ragdoll->GetBodyCount() > 0 &&
+			    world->HasBody(FromJoltBodyId(r.ragdoll->GetBodyID(0)))) {
 				r.ragdoll->RemoveFromPhysicsSystem();
 			}
 			r.ragdoll.reset();
@@ -190,6 +238,19 @@ struct RagdollSystem::Impl {
 		ragdolls.pop_back();
 	}
 
+	void DestroyFallbackIndex(size_t idx) {
+		if (idx >= fallbacks.size()) return;
+		ActiveFallbackBody& f = fallbacks[idx];
+		if (f.bodyId != kInvalidBodyId && world && world->IsInitialized() && world->HasBody(f.bodyId)) {
+			world->DestroyBody(f.bodyId);
+		}
+		f.bodyId = kInvalidBodyId;
+		if (idx + 1 < fallbacks.size()) {
+			fallbacks[idx] = std::move(fallbacks.back());
+		}
+		fallbacks.pop_back();
+	}
+
 	int FindIndex(int entityNum) const {
 		for (size_t i = 0; i < ragdolls.size(); ++i) {
 			if (ragdolls[i].entityNum == entityNum) {
@@ -197,6 +258,45 @@ struct RagdollSystem::Impl {
 			}
 		}
 		return -1;
+	}
+
+	int FindFallbackIndex(int entityNum) const {
+		for (size_t i = 0; i < fallbacks.size(); ++i) {
+			if (fallbacks[i].entityNum == entityNum) {
+				return static_cast<int>(i);
+			}
+		}
+		return -1;
+	}
+
+	void EvictOldestIfAtCap() {
+		while (ragdolls.size() + fallbacks.size() >= maxRagdolls) {
+			bool evictFallback = false;
+			size_t oldestIdx = 0;
+			uint64_t oldestOrder = UINT64_MAX;
+			for (size_t i = 0; i < ragdolls.size(); ++i) {
+				if (ragdolls[i].spawnOrder < oldestOrder) {
+					oldestOrder = ragdolls[i].spawnOrder;
+					oldestIdx = i;
+					evictFallback = false;
+				}
+			}
+			for (size_t i = 0; i < fallbacks.size(); ++i) {
+				if (fallbacks[i].spawnOrder < oldestOrder) {
+					oldestOrder = fallbacks[i].spawnOrder;
+					oldestIdx = i;
+					evictFallback = true;
+				}
+			}
+			if (oldestOrder == UINT64_MAX) {
+				break;
+			}
+			if (evictFallback) {
+				DestroyFallbackIndex(oldestIdx);
+			} else {
+				DestroyIndex(oldestIdx);
+			}
+		}
 	}
 };
 
@@ -278,23 +378,20 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 		return false;
 	}
 
-	// Replace existing ragdoll for same entity if respawned.
-	const int existing = m_impl->FindIndex(desc.entityNum);
-	if (existing >= 0) {
-		m_impl->DestroyIndex(static_cast<size_t>(existing));
-	}
+	// Replace existing ragdoll or fallback body for same entity if respawned.
+	DestroyRagdoll(desc.entityNum);
 
-	// Resolve canonical humanoid limbs; require at least root pelvis + torso + 2 legs/arms.
+	// Resolve canonical humanoid limbs; require pelvis + torso and >= 5 resolved limbs.
 	int templateToBone[kNumLimbs];
 	int templateToLimb[kNumLimbs];
 	std::vector<int> limbToTemplate;
 	std::vector<int> limbToBone;
 
 	for (int i = 0; i < kNumLimbs; ++i) {
-		templateToBone[i] = FindBoneAny(skel, kLimbs[i].primaryName, kLimbs[i].altName);
+		templateToBone[i] = FindBoneAny(skel, kLimbs[i].names);
 		templateToLimb[i] = -1;
 	}
-	// Must have Hips/pelvis (0) and Spine2/thoracic (1) to be a valid humanoid ragdoll.
+	// Must have Pelvis (0) and Spine (1) to be a valid humanoid ragdoll.
 	if (templateToBone[0] < 0 || templateToBone[1] < 0) {
 		return false;
 	}
@@ -307,20 +404,12 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 		limbToTemplate.push_back(i);
 		limbToBone.push_back(templateToBone[i]);
 	}
-	if (limbToBone.size() < 4) {
+	if (limbToBone.size() < 5) {
 		return false;
 	}
 
-	// Evict oldest ragdoll when cap is reached.
-	if (m_impl->ragdolls.size() >= m_impl->maxRagdolls) {
-		size_t oldest = 0;
-		for (size_t i = 1; i < m_impl->ragdolls.size(); ++i) {
-			if (m_impl->ragdolls[i].spawnOrder < m_impl->ragdolls[oldest].spawnOrder) {
-				oldest = i;
-			}
-		}
-		m_impl->DestroyIndex(oldest);
-	}
+	// Evict oldest ragdoll/fallback when cap is reached.
+	m_impl->EvictOldestIfAtCap();
 
 	// Capture death-moment local transforms for all skeleton bones (so unsimulated children follow).
 	std::vector<dfo_anim::Mat3x4> capturedLocal(boneCount);
@@ -352,7 +441,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 		const int boneIdx = limbToBone[li];
 		const int parentLimb = (tmpl.parentLimb >= 0) ? templateToLimb[tmpl.parentLimb] : -1;
 
-		jSkel->AddJoint(tmpl.primaryName, parentLimb);
+		jSkel->AddJoint(tmpl.names[0], parentLimb);
 
 		const dfo_anim::Mat3x4 boneWorld = Mul3x4(entWorld, modelWorldMatrices[static_cast<size_t>(boneIdx)]);
 		const JPH::RVec3 jointPosM(
@@ -364,7 +453,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 		// Determine capsule end point from child hint bone when available.
 		JPH::Vec3 segDir(0.0f, 0.0f, (tmplIdx == 0 || tmplIdx == 1 || tmplIdx == 2) ? 1.0f : -1.0f);
 		float segLenUnits = tmpl.defaultLenUnits;
-		const int childBone = FindBoneAny(skel, tmpl.childHintPrimary, tmpl.childHintAlt);
+		const int childBone = FindBoneAny(skel, tmpl.childHints);
 		if (childBone >= 0 && static_cast<size_t>(childBone) < boneCount) {
 			const dfo_anim::Mat3x4 childWorld = Mul3x4(entWorld, modelWorldMatrices[static_cast<size_t>(childBone)]);
 			const JPH::Vec3 delta(
@@ -490,11 +579,99 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 	return true;
 }
 
+bool RagdollSystem::SpawnRigidCapsuleFallback(const RagdollSpawnDesc& desc,
+                                                float heightUnits,
+                                                float radiusUnits) {
+	if (!IsInitialized() || desc.entityNum < 0) {
+		return false;
+	}
+
+	DestroyRagdoll(desc.entityNum);
+	m_impl->EvictOldestIfAtCap();
+
+	const float radius = std::clamp(radiusUnits, 6.0f, 24.0f);
+	const float height = std::max(heightUnits, radius * 2.0f + 4.0f);
+	const float radiusM = radius * kMetresPerUnit;
+	const float halfHeightM = std::max(((height - 2.0f * radius) * 0.5f) * kMetresPerUnit, 0.02f);
+
+	const dfo_anim::Mat3x4 entWorld = EntityTransform3x4(desc.entityOrigin, desc.entityAxis);
+	const JPH::Vec3 entFwd(entWorld.m[0], entWorld.m[4], entWorld.m[8]);
+	const JPH::Vec3 entLeft(entWorld.m[1], entWorld.m[5], entWorld.m[9]);
+	const JPH::Vec3 entUp = JPH::Vec3(entWorld.m[2], entWorld.m[6], entWorld.m[10]).NormalizedOr(JPH::Vec3::sAxisZ());
+
+	const float centerZOffset = height * 0.5f;
+	const float centerUnits[3] = {
+		desc.entityOrigin[0] + entUp.GetX() * centerZOffset,
+		desc.entityOrigin[1] + entUp.GetY() * centerZOffset,
+		desc.entityOrigin[2] + entUp.GetZ() * centerZOffset,
+	};
+	const JPH::Quat bodyRot = QuatAlignYToDir(entUp);
+
+	JPH::CapsuleShapeSettings shapeSettings(halfHeightM, radiusM);
+	shapeSettings.mDensity = 950.0f;
+	JPH::ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+	if (shapeResult.HasError()) {
+		return false;
+	}
+
+	BodyDesc bdesc;
+	bdesc.position[0] = centerUnits[0];
+	bdesc.position[1] = centerUnits[1];
+	bdesc.position[2] = centerUnits[2];
+	bdesc.rotationXYZW[0] = bodyRot.GetX();
+	bdesc.rotationXYZW[1] = bodyRot.GetY();
+	bdesc.rotationXYZW[2] = bodyRot.GetZ();
+	bdesc.rotationXYZW[3] = bodyRot.GetW();
+	bdesc.linearVelocity[0] = desc.initialVelocity[0] + desc.deathImpulse[0];
+	bdesc.linearVelocity[1] = desc.initialVelocity[1] + desc.deathImpulse[1];
+	bdesc.linearVelocity[2] = desc.initialVelocity[2] + desc.deathImpulse[2];
+
+	// Add a gentle tip-over angular velocity so an upright capsule topples naturally onto the floor.
+	const JPH::Vec3 imp(desc.deathImpulse[0], desc.deathImpulse[1], 0.0f);
+	JPH::Vec3 tumbleAxis;
+	if (imp.LengthSq() > 1.0f) {
+		tumbleAxis = entUp.Cross(imp.Normalized()).NormalizedOr(entLeft);
+	} else {
+		tumbleAxis = entLeft.NormalizedOr(JPH::Vec3::sAxisY());
+	}
+	const float tumbleSpeed = (imp.LengthSq() > 1.0f) ? 3.0f : 2.2f;
+	bdesc.angularVelocity[0] = tumbleAxis.GetX() * tumbleSpeed;
+	bdesc.angularVelocity[1] = tumbleAxis.GetY() * tumbleSpeed;
+	bdesc.angularVelocity[2] = tumbleAxis.GetZ() * tumbleSpeed;
+	// Forward axis hint keeps compiler happy; tumbleAxis falls back cleanly via entLeft.
+	(void)entFwd;
+
+	bdesc.layer = Layer::Ragdoll;
+	bdesc.material.friction = 0.65f;
+	bdesc.material.restitution = 0.10f;
+	bdesc.material.linearDamping = 0.20f;
+	bdesc.material.angularDamping = 0.35f;
+	bdesc.allowSleeping = true;
+
+	const BodyId bid = m_impl->world->InternalImpl()->CreateDynamicFromShape(shapeResult.Get().GetPtr(), bdesc);
+	if (bid == kInvalidBodyId) {
+		return false;
+	}
+
+	const dfo_anim::Mat3x4 bodyWorld0 = MatFromPosQuat(centerUnits, bdesc.rotationXYZW);
+	ActiveFallbackBody active;
+	active.entityNum = desc.entityNum;
+	active.spawnOrder = ++m_impl->spawnSeq;
+	active.bodyId = bid;
+	active.entFromBody = Mul3x4(InvertRigid3x4(bodyWorld0), entWorld);
+	m_impl->fallbacks.push_back(active);
+	return true;
+}
+
 void RagdollSystem::DestroyRagdoll(int entityNum) {
 	if (!m_impl) return;
 	const int idx = m_impl->FindIndex(entityNum);
 	if (idx >= 0) {
 		m_impl->DestroyIndex(static_cast<size_t>(idx));
+	}
+	const int fidx = m_impl->FindFallbackIndex(entityNum);
+	if (fidx >= 0) {
+		m_impl->DestroyFallbackIndex(static_cast<size_t>(fidx));
 	}
 }
 
@@ -503,18 +680,26 @@ void RagdollSystem::ClearRagdolls() {
 	while (!m_impl->ragdolls.empty()) {
 		m_impl->DestroyIndex(m_impl->ragdolls.size() - 1);
 	}
+	while (!m_impl->fallbacks.empty()) {
+		m_impl->DestroyFallbackIndex(m_impl->fallbacks.size() - 1);
+	}
 }
 
 bool RagdollSystem::HasRagdoll(int entityNum) const {
-	return m_impl && m_impl->FindIndex(entityNum) >= 0;
+	return m_impl && (m_impl->FindIndex(entityNum) >= 0 || m_impl->FindFallbackIndex(entityNum) >= 0);
+}
+
+bool RagdollSystem::HasFallbackBody(int entityNum) const {
+	return m_impl && m_impl->FindFallbackIndex(entityNum) >= 0;
 }
 
 uint32_t RagdollSystem::ActiveCount() const {
-	return m_impl ? static_cast<uint32_t>(m_impl->ragdolls.size()) : 0u;
+	return m_impl ? static_cast<uint32_t>(m_impl->ragdolls.size() + m_impl->fallbacks.size()) : 0u;
 }
 
 void RagdollSystem::Step(float dtSeconds) {
-	if (!IsInitialized() || !m_impl->ownsWorld || m_impl->ragdolls.empty() || dtSeconds <= 0.0f) {
+	if (!IsInitialized() || !m_impl->ownsWorld ||
+	    (m_impl->ragdolls.empty() && m_impl->fallbacks.empty()) || dtSeconds <= 0.0f) {
 		return;
 	}
 	m_impl->world->Step(dtSeconds);
@@ -572,6 +757,33 @@ bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
 		}
 	}
 
+	return true;
+}
+
+bool RagdollSystem::ReadFallbackTransform(int entityNum,
+                                          float outOrigin[3],
+                                          float outAxis[9]) const {
+	if (!IsInitialized() || !outOrigin || !outAxis) {
+		return false;
+	}
+	const int idx = m_impl->FindFallbackIndex(entityNum);
+	if (idx < 0) {
+		return false;
+	}
+	const ActiveFallbackBody& fb = m_impl->fallbacks[static_cast<size_t>(idx)];
+	BodyState st{};
+	if (!m_impl->world->GetBodyState(fb.bodyId, st)) {
+		return false;
+	}
+	const dfo_anim::Mat3x4 bodyWorld = MatFromPosQuat(st.position, st.rotationXYZW);
+	const dfo_anim::Mat3x4 entWorld = Mul3x4(bodyWorld, fb.entFromBody);
+
+	outOrigin[0] = entWorld.m[3];
+	outOrigin[1] = entWorld.m[7];
+	outOrigin[2] = entWorld.m[11];
+	outAxis[0] = entWorld.m[0]; outAxis[1] = entWorld.m[4]; outAxis[2] = entWorld.m[8];
+	outAxis[3] = entWorld.m[1]; outAxis[4] = entWorld.m[5]; outAxis[5] = entWorld.m[9];
+	outAxis[6] = entWorld.m[2]; outAxis[7] = entWorld.m[6]; outAxis[8] = entWorld.m[10];
 	return true;
 }
 

@@ -41,6 +41,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  *****************************************************************************/
 
 #include "client.h"
+#include "client/vmachine.h"
+#include "engine/api/hud.h"
 #include "../core/game_desc.h"
 #include "ui/rml/cl_rml.h"
 #include <algorithm>
@@ -52,7 +54,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "asset/video_source.h"
 #include "asset/video_source_webm.h"
 #include "asset/cin_timeline.h"
-#include "asset/ef1_space_cin.h"
+#include "asset/space_cin.h"
 #include "../core/preload_cache.h"
 
 #define MAX_VIDEO_HANDLES	16
@@ -73,11 +75,17 @@ typedef struct {
 	qboolean			decoupledAudio;	// CIN-16: OpenAL stem streams own audio & master clock
 	df3::cin::TimelineRunner *timeline;	// CIN-16: timed sound & UI-08 subtitle cues
 	df3::video::IFrameSource *source;	// CIN-06/07 WebM/VP9 frame source
-	df3::cin::SpaceScene *spaceScene;	// CIN-01: real-time 3D engine space cutscene
+	df3::cin::SpaceScene *spaceScene;	// CIN-02: real-time 3D engine space cutscene
 	qhandle_t			spaceSkyModel;
+	std::vector<qhandle_t> *spaceShotSkyModels;
 	std::vector<qhandle_t> *spaceActorModels;
 	qhandle_t			spaceBeamShader;
 	int64_t				spaceTimeMs;
+	int64_t				prevSpaceTimeMs;
+	qboolean			spaceVoicePrimed;
+	std::string			*spaceCreditSig;
+	std::string			*spaceSubText;
+	char				spaceNextScene[MAX_QPATH];
 } cin_cache;
 
 static cin_cache		cinTable[MAX_VIDEO_HANDLES];
@@ -394,14 +402,25 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 	}
 
 	// Render skydome centered on camera so stars/nebula surround the viewport.
-	if ( c.spaceSkyModel ) {
+	qhandle_t activeSkyModel = c.spaceSkyModel;
+	float activeSkyRadius = sc.skyRadius;
+	if ( const df3::cin::SpaceShot *shot = df3::cin::EvaluateSpaceShot( sc, c.spaceTimeMs ) ) {
+		const size_t shotIdx = static_cast<size_t>( shot - sc.shots.data() );
+		if ( c.spaceShotSkyModels && shotIdx < c.spaceShotSkyModels->size() && ( *c.spaceShotSkyModels )[shotIdx] ) {
+			activeSkyModel = ( *c.spaceShotSkyModels )[shotIdx];
+		}
+		if ( shot->skyRadius > 0.0f ) {
+			activeSkyRadius = shot->skyRadius;
+		}
+	}
+	if ( activeSkyModel ) {
 		refEntity_t sky;
 		Com_Memset( &sky, 0, sizeof( sky ) );
 		sky.reType = RT_MODEL;
-		sky.hModel = c.spaceSkyModel;
+		sky.hModel = activeSkyModel;
 		VectorCopy( cam.pos, sky.origin );
 		AxisClear( sky.axis );
-		const float skyScale = sc.skyRadius / CIN_ModelBoundingRadius( c.spaceSkyModel );
+		const float skyScale = activeSkyRadius / CIN_ModelBoundingRadius( activeSkyModel );
 		VectorScale( sky.axis[0], skyScale, sky.axis[0] );
 		VectorScale( sky.axis[1], skyScale, sky.axis[1] );
 		VectorScale( sky.axis[2], skyScale, sky.axis[2] );
@@ -412,7 +431,7 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		re.AddRefEntityToScene( &sky );
 	}
 
-	// Render animated 3D ships/stations scaled by targetRadius for consistent framing.
+	// Render animated 3D ships/stations scaled by explicit scale or targetRadius.
 	if ( c.spaceActorModels ) {
 		const size_t n = std::min( sc.actors.size(), c.spaceActorModels->size() );
 		for ( size_t i = 0; i < n; ++i ) {
@@ -429,7 +448,7 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 			VectorCopy( ev.pos, ent.origin );
 			vec3_t ang = { ev.angles[0], ev.angles[1], ev.angles[2] };
 			AnglesToAxis( ang, ent.axis );
-			const float scale = ev.targetRadius / CIN_ModelBoundingRadius( hModel );
+			const float scale = ( ev.scale > 0.0f ) ? ev.scale : ( ev.targetRadius / CIN_ModelBoundingRadius( hModel ) );
 			VectorScale( ent.axis[0], scale, ent.axis[0] );
 			VectorScale( ent.axis[1], scale, ent.axis[1] );
 			VectorScale( ent.axis[2], scale, ent.axis[2] );
@@ -510,21 +529,109 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 	}
 }
 
+static void CIN_AdvanceSpaceSceneCues( cin_cache &c )
+{
+	if ( !c.spaceScene ) {
+		return;
+	}
+	const df3::cin::SpaceScene &sc = *c.spaceScene;
+
+	if ( !c.silent && !sc.voiceCues.empty() ) {
+		std::vector<const df3::cin::SpaceVoiceCue *> fired;
+		const int64_t prevMs = c.spaceVoicePrimed ? c.prevSpaceTimeMs : 0;
+		df3::cin::CollectTriggeredVoiceCues( sc, prevMs, c.spaceTimeMs, fired );
+		for ( const df3::cin::SpaceVoiceCue *cue : fired ) {
+			const sfxHandle_t sfx = S_RegisterSound( cue->audio.c_str() );
+			if ( sfx ) {
+				S_StartLocalSound( sfx, CHAN_VOICE_GLOBAL );
+			}
+		}
+	}
+	c.spaceVoicePrimed = qtrue;
+	c.prevSpaceTimeMs = c.spaceTimeMs;
+
+	// Timed voice subtitles or shot captions.
+	if ( !c.spaceSubText ) {
+		c.spaceSubText = new std::string();
+	}
+	std::string nextSpeaker;
+	std::string nextSub;
+	if ( Cvar_VariableIntegerValue( "g_subtitles" ) != 0 ) {
+		if ( const df3::cin::SpaceVoiceCue *sub = df3::cin::EvaluateActiveSubtitleCue( sc, c.spaceTimeMs ) ) {
+			nextSpeaker = sub->speaker;
+			nextSub = sub->text;
+		} else if ( const df3::cin::SpaceShot *shot = df3::cin::EvaluateSpaceShot( sc, c.spaceTimeMs ) ) {
+			if ( !shot->caption.empty() ) {
+				nextSub = shot->caption;
+			}
+		}
+	}
+	const std::string subKey = nextSpeaker + "|" + nextSub;
+	if ( subKey != *c.spaceSubText ) {
+		*c.spaceSubText = subKey;
+		if ( nextSub.empty() ) {
+			CL_RmlSetSubtitle( "", "", qfalse );
+		} else {
+			const char *resolvedText = SE_GetStringOrKey( nextSub.c_str() );
+			const char *resolvedSpk = nextSpeaker.empty() ? "" : SE_GetStringOrKey( nextSpeaker.c_str() );
+			CL_RmlSetSubtitle( resolvedSpk, resolvedText, qtrue );
+		}
+	}
+
+	// Timed vector credit cards (driven into RmlUi credits.rml overlay with smooth opacity).
+	if ( !sc.credits.empty() ) {
+		if ( !c.spaceCreditSig ) {
+			c.spaceCreditSig = new std::string();
+		}
+		std::vector<df3::cin::SpaceCreditEval> evalCredits;
+		df3::cin::EvaluateSpaceCredits( sc, c.spaceTimeMs, evalCredits );
+		if ( evalCredits.empty() || !evalCredits.front().card ) {
+			if ( !c.spaceCreditSig->empty() ) {
+				c.spaceCreditSig->clear();
+				CL_RmlCrawlStop();
+			}
+		} else {
+			const df3::cin::SpaceCreditCard *card = evalCredits.front().card;
+			*c.spaceCreditSig = card->title;
+			CL_RmlSetCreditsCard( card->role.c_str(), card->title.c_str(),
+				card->subtitle.c_str(), card->style.c_str(),
+				card->align.c_str(), evalCredits.front().opacity );
+		}
+	}
+}
+
 static void CIN_ShutdownSource( int handle )
 {
 	if ( handle < 0 || handle >= MAX_VIDEO_HANDLES ) {
 		return;
 	}
 	cin_cache &c = cinTable[handle];
+	const bool hadSpaceScene = ( c.spaceScene != nullptr );
+	char chainedNext[MAX_QPATH];
+	Q_strncpyz( chainedNext, c.spaceNextScene, sizeof( chainedNext ) );
+	c.spaceNextScene[0] = 0;
+
 	delete c.source;
 	c.source = nullptr;
 	delete c.spaceScene;
 	c.spaceScene = nullptr;
+	delete c.spaceShotSkyModels;
+	c.spaceShotSkyModels = nullptr;
 	delete c.spaceActorModels;
 	c.spaceActorModels = nullptr;
+	delete c.spaceCreditSig;
+	c.spaceCreditSig = nullptr;
+	delete c.spaceSubText;
+	c.spaceSubText = nullptr;
 	c.spaceSkyModel = 0;
 	c.spaceBeamShader = 0;
+	c.spaceVoicePrimed = qfalse;
+	c.prevSpaceTimeMs = 0;
 	c.buf = nullptr;
+	if ( hadSpaceScene ) {
+		CL_RmlCrawlStop();
+		CL_RmlSetSubtitle( "", "", qfalse );
+	}
 	if ( c.hSFX ) {
 		S_CIN_StopSound( c.hSFX );
 		c.hSFX = 0;
@@ -533,16 +640,21 @@ static void CIN_ShutdownSource( int handle )
 	c.status = FMV_EOF;
 	if ( c.alterGameState ) {
 		cls.state = CA_DISCONNECTED;
+		Cvar_Set( "cl_rmlMenu", "" );
 		if ( sPlayingFromOpeningQueue && !sOpeningMovieQueue.empty() ) {
 			std::string next = std::move( sOpeningMovieQueue.front() );
 			sOpeningMovieQueue.pop_front();
-			Cbuf_ExecuteText( EXEC_APPEND, va( "cinematic %s\n", next.c_str() ) );
+			Cbuf_ExecuteText( EXEC_INSERT, va( "cinematic %s\n", next.c_str() ) );
+		} else if ( chainedNext[0] ) {
+			sPlayingFromOpeningQueue = false;
+			sOpeningMovieQueue.clear();
+			Cbuf_ExecuteText( EXEC_INSERT, va( "cinematic %s\n", chainedNext ) );
 		} else {
 			sPlayingFromOpeningQueue = false;
 			sOpeningMovieQueue.clear();
 			const char *s = Cvar_VariableString( "nextmap" );
 			if ( s[0] ) {
-				Cbuf_ExecuteText( EXEC_APPEND, va( "%s\n", s ) );
+				Cbuf_ExecuteText( EXEC_INSERT, va( "%s\n", s ) );
 				Cvar_Set( "nextmap", "" );
 			}
 		}
@@ -562,6 +674,7 @@ e_status CIN_StopCinematic( int handle )
 	if ( cinTable[handle].alterGameState && cls.state != CA_CINEMATIC ) {
 		return cinTable[handle].status;
 	}
+	cinTable[handle].spaceNextScene[0] = 0;
 	CIN_ShutdownSource( handle );
 	return FMV_EOF;
 }
@@ -603,6 +716,7 @@ e_status CIN_RunCinematic( int handle )
 	if ( c.spaceScene ) {
 		c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
 		CIN_AdvanceTimeline( c, movieTimeUs );
+		CIN_AdvanceSpaceSceneCues( c );
 		if ( c.spaceTimeMs >= c.spaceScene->durationMs ) {
 			if ( c.holdAtEnd ) {
 				c.spaceTimeMs = c.spaceScene->durationMs;
@@ -610,6 +724,8 @@ e_status CIN_RunCinematic( int handle )
 			} else if ( c.looping ) {
 				c.startTime = thisTime;
 				c.spaceTimeMs = 0;
+				c.prevSpaceTimeMs = 0;
+				c.spaceVoicePrimed = qfalse;
 				c.status = FMV_PLAY;
 			} else {
 				CIN_ShutdownSource( handle );
@@ -687,16 +803,24 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	Com_Memset( &c, 0, sizeof( c ) );
 	Q_strncpyz( c.fileName, name, sizeof( c.fileName ) );
 
-	// CIN-01: Prefer native real-time 3D engine space cutscene when cinematics/<name>.dfscript exists.
+	// CIN-02: Prefer native real-time 3D engine space cutscene when cinematics/<name>.dfscript exists.
 	df3::cin::SpaceScene parsedSpace;
 	if ( CIN_TryLoadSpaceScene( arg, parsedSpace ) ) {
 		c.spaceScene = new df3::cin::SpaceScene( std::move( parsedSpace ) );
 		c.spaceSkyModel = c.spaceScene->skydome.empty() ? 0 : re.RegisterModel( c.spaceScene->skydome.c_str() );
+		if ( !c.spaceScene->shots.empty() ) {
+			c.spaceShotSkyModels = new std::vector<qhandle_t>();
+			c.spaceShotSkyModels->reserve( c.spaceScene->shots.size() );
+			for ( const auto &sh : c.spaceScene->shots ) {
+				c.spaceShotSkyModels->push_back( sh.skydome.empty() ? 0 : re.RegisterModel( sh.skydome.c_str() ) );
+			}
+		}
 		c.spaceActorModels = new std::vector<qhandle_t>();
 		c.spaceActorModels->reserve( c.spaceScene->actors.size() );
 		for ( const auto &a : c.spaceScene->actors ) {
 			c.spaceActorModels->push_back( re.RegisterModel( a.model.c_str() ) );
 		}
+		Q_strncpyz( c.spaceNextScene, c.spaceScene->nextScene.c_str(), sizeof( c.spaceNextScene ) );
 		c.spaceBeamShader = re.RegisterShader( "altphaserbeam01" );
 		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "beam-ctf-wide-blue" );
 		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "phaserbeam01" );
@@ -726,14 +850,17 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 		c.startTime = CIN_Now();
 		c.lastTime = c.startTime;
 		c.spaceTimeMs = 0;
+		c.prevSpaceTimeMs = 0;
+		c.spaceVoicePrimed = qfalse;
 		Con_Close();
 		if ( !c.silent && !c.spaceScene->audio.empty() ) {
 			S_RawReset();
 			c.decoupledAudio = S_CinAudioStart( "", c.spaceScene->audio.c_str(), "" );
 		}
-		Com_Printf( "CIN-01: playing real-time 3D scene '%s' (%lld ms, %zu ship(s), audio=%d)\n",
+		CIN_AdvanceSpaceSceneCues( c );
+		Com_Printf( "CIN-02: playing real-time 3D scene '%s' (%lld ms, %zu ship(s), %zu credit(s), audio=%d)\n",
 			c.spaceScene->id.c_str(), (long long)c.spaceScene->durationMs,
-			c.spaceScene->actors.size(), (int)c.decoupledAudio );
+			c.spaceScene->actors.size(), c.spaceScene->credits.size(), (int)c.decoupledAudio );
 		return handle;
 	}
 
@@ -920,9 +1047,13 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 {
 	qboolean bFailed = qfalse;
 
-	// CIN-13: while skipping a cutscene, skip any scripted in-game video instead
-	// of resetting skippingCinematic and stopping at the video boundary.
-	if ( qbInGame && DF3_ShouldSkipQueuedVideo( Cvar_VariableIntegerValue( "skippingCinematic" ) != 0 ) )
+	// CIN-02 / CIN-13: while skipping a cutscene, skip any scripted pre-rendered
+	// in-game video instead of stopping at the video boundary, without
+	// swallowing SpaceScene title/credits sequences (e.g. opening_credits).
+	char sCheckPath[1024];
+	CIN_ResolveVideoPath( arg, sCheckPath, sizeof( sCheckPath ) );
+	if ( qbInGame && !CIN_HasSpaceScene( sCheckPath )
+		&& DF3_ShouldSkipQueuedVideo( Cvar_VariableIntegerValue( "skippingCinematic" ) != 0 ) )
 	{
 		qbInGameCinematicOnStandBy = qfalse;
 		sInGameCinematicStandingBy[0] = 0;
@@ -1114,8 +1245,10 @@ CL_CompleteCinematic
 ==================
 */
 void CL_CompleteCinematic( char *args, int argNum ) {
-	if ( argNum == 2 )
+	if ( argNum == 2 ) {
 		Field_CompleteFilename( "video", "webm", qtrue, qfalse );
+		Field_CompleteFilename( "cinematics", "dfscript", qtrue, qfalse );
+	}
 }
 
 void CL_PlayCinematic_f(void)
@@ -1197,6 +1330,7 @@ void SCR_DrawCinematic (void)
 // there is no level.
 static int		cinHoldKey  = -1;
 static int64_t	cinHoldSince = 0;
+static int		cinSkipClearTicks = 0;
 
 void CL_CinematicHoldBegan( int key )
 {
@@ -1256,9 +1390,35 @@ void SCR_RunCinematic (void)
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES) {
 		e_status Status = CIN_RunCinematic(CL_handle);
 
-		if (CL_IsRunningInGameCinematic() && Status == FMV_IDLE && !cinTable[CL_handle].holdAtEnd && !cinTable[CL_handle].holdAtStart)
+		if (CL_IsRunningInGameCinematic()
+			&& (Status == FMV_IDLE || Status == FMV_EOF)
+			&& !cinTable[CL_handle].holdAtEnd
+			&& !cinTable[CL_handle].holdAtStart)
 		{
-			SCR_StopCinematic();	// change ROQ from FMV_IDLE to FMV_EOF, and clear some other vars
+			SCR_StopCinematic();	// release ingamecinematic pause & state on completion or FMV_EOF
+		}
+	}
+
+	// CIN-02 / CIN-13: always release skippingCinematic & timescale=100 once cutscene and video end.
+	if ( cls.state == CA_ACTIVE || cls.state == CA_DISCONNECTED ) {
+		bool inCamera = false;
+		if ( cls.state == CA_ACTIVE && cls.cgameStarted ) {
+			hudState_t hud{};
+			hud.mode = HUDMODE_NONE;
+			VM_Call( CG_GET_HUD_STATE, (intptr_t)&hud );
+			if ( hud.version == HUD_STATE_VERSION ) {
+				inCamera = ( hud.mode == HUDMODE_NONE );
+			}
+		}
+		const bool videoActive = ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
+			|| CL_IsRunningInGameCinematic()
+			|| CL_InGameCinematicOnStandBy()
+			|| ( cls.state == CA_CINEMATIC );
+		const bool skipping = ( Cvar_VariableIntegerValue( "skippingCinematic" ) != 0 )
+			|| ( Cvar_VariableValue( "timescale" ) > 1.5f );
+		if ( DF3_CinematicSkipStep( inCamera, videoActive, skipping, cinSkipClearTicks ) ) {
+			Cvar_Set( "skippingCinematic", "0" );
+			Cvar_Set( "timescale", "1" );
 		}
 	}
 }
@@ -1266,18 +1426,6 @@ void SCR_RunCinematic (void)
 void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 {
 	const qboolean wasInGame = CL_IsRunningInGameCinematic();
-
-	if ( bAllowRefusal )
-	{
-		// Only apply the short playback refusal when hold-to-skip is disabled (0 ms);
-		// holding for cl_cinematicSkipHold already prevents accidental taps.
-		if ( cl_cinematicSkipHold && cl_cinematicSkipHold->integer <= 0
-			&& ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
-			&& cls.realtime < CL_iPlaybackStartTime + 1200LL * DF3_USEC_PER_MSEC )
-		{
-			return;
-		}
-	}
 
 	if ( wasInGame )
 	{
@@ -1289,11 +1437,14 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 	// an immediately-following scripted camera cutscene is skipped too.
 	if ( bAllowRefusal )
 	{
+		const bool wasSpaceScene = ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES
+			&& cinTable[CL_handle].spaceScene != nullptr );
 		sPlayingFromOpeningQueue = false;
 		sOpeningMovieQueue.clear();
 		CL_RmlCrawlStop();
 		if ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES )
 		{
+			cinTable[CL_handle].spaceNextScene[0] = 0;
 			CIN_StopCinematic( CL_handle );
 			S_StopAllSounds();
 			CL_handle = -1;
@@ -1314,7 +1465,7 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 		qbInGameCinematicOnStandBy = qfalse;
 		sInGameCinematicStandingBy[0] = 0;
 		Cvar_SetValue( "cl_paused", 0 );
-		if ( wasInGame )
+		if ( wasInGame && !wasSpaceScene )
 		{
 			Cvar_Set( "skippingCinematic", "1" );
 			Cvar_Set( "timescale", "100" );

@@ -1,13 +1,15 @@
+<!-- Unified Starfleet PADD Screen (UI-03): Objectives, Arsenal, Inventory,
+     .dfmap Tactical Map, Turbolift, Saves, Settings, and Pause routing. -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>Mission Log</title>
+	<title>Starfleet PADD</title>
 	<style>
 		div#datapad_status
 		{
-			margin-bottom: 8dp;
+			margin-bottom: 6dp;
 			color: #9cb2d4;
-			font-size: 12dp;
+			font-size: 11dp;
 		}
 
 		div#datapad_status span.name
@@ -19,22 +21,27 @@
 		div#datapad_status span.value
 		{
 			color: #fff6e0;
-			margin-right: 16dp;
+			margin-right: 14dp;
 		}
 
 		div#tabs
 		{
-			margin-bottom: 8dp;
+			display: flex;
+			flex-direction: row;
+			flex-wrap: wrap;
+			margin-bottom: 6dp;
 		}
 
 		div.tab
 		{
 			display: inline-block;
-			padding: 3dp 10dp;
+			padding: 3dp 9dp;
 			margin-right: 4dp;
-			background-color: rgba(24, 38, 62, 185);
+			margin-bottom: 3dp;
+			background-color: rgba(24, 38, 62, 195);
 			border-left: 4dp #5a84c8;
 			border-radius: 6dp;
+			font-size: 11dp;
 			color: #f0e4cc;
 			tab-index: auto;
 		}
@@ -48,7 +55,7 @@
 
 		div#datapad
 		{
-			height: 274dp;
+			height: 242dp;
 			overflow-y: auto;
 			margin-bottom: 8dp;
 		}
@@ -120,17 +127,40 @@
 		{
 			display: block;
 			width: 510dp;
-			height: 240dp;
+			height: 212dp;
 			drag: drag;
 			background-color: #07101c;
 			border: 1dp #5a84c8;
+		}
+
+		div#padd-dock
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			width: 100%;
+		}
+
+		div#padd-dock div.opt
+		{
+			flex: 1 1 auto;
+			margin-bottom: 0dp;
+			margin-right: 4dp;
+			padding: 5dp 6dp;
+			text-align: center;
+			font-size: 11dp;
+		}
+
+		div#padd-dock div.opt:last-child
+		{
+			margin-right: 0dp;
 		}
 	</style>
 </head>
 <body fullscreen="1">
 <div id="stage">
 <div id="page">
-		<div id="frame">
+		<div id="frame" class="padd-chassis">
 			<div id="title" data-l10n="ENGINE_UI_DATAPAD">ENGINE_UI_DATAPAD</div>
 
 			<div id="datapad_status"></div>
@@ -144,7 +174,13 @@
 
 			<div id="datapad"></div>
 
-			<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
+			<div id="padd-dock">
+				<div class="opt" id="goto_turbolift" data-l10n="ENGINE_UI_TURBOLIFT">ENGINE_UI_TURBOLIFT</div>
+				<div class="opt" id="goto_save" data-l10n="ENGINE_UI_SAVE_GAME">ENGINE_UI_SAVE_GAME</div>
+				<div class="opt" id="goto_load" data-l10n="ENGINE_UI_LOAD_GAME">ENGINE_UI_LOAD_GAME</div>
+				<div class="opt" id="goto_settings" data-l10n="ENGINE_UI_SETTINGS">ENGINE_UI_SETTINGS</div>
+				<div class="opt" id="back" data-l10n="ENGINE_UI_CLOSE">ENGINE_UI_CLOSE</div>
+			</div>
 		</div>
 </div>
 </div>

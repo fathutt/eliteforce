@@ -43,14 +43,6 @@ struct RainLight {
 	float color[3] = { 0.0f, 0.0f, 0.0f };
 };
 
-struct RainSaberSegment {
-	float origin[3] = { 0.0f, 0.0f, 0.0f };
-	float dir[3] = { 0.0f, 0.0f, 1.0f };
-	float length = 0.0f;
-	float radius = 1.0f;
-	float color[3] = { 1.0f, 0.88f, 0.08f };
-};
-
 struct RainSurfaceGrid {
 	static constexpr int kDim = 32;
 	static constexpr float kCellSize = 32.0f;
@@ -94,8 +86,6 @@ struct RainSurfaceGrid {
 
 struct RainEnvInput {
 	const RainSurfaceGrid *surfaces = nullptr;
-	const RainSaberSegment *sabers = nullptr;
-	uint32_t saberCount = 0;
 	const RainLight *lights = nullptr;
 	uint32_t lightCount = 0;
 	float ambientTint[3] = { 0.42f, 0.48f, 0.58f };
@@ -117,96 +107,6 @@ inline float EvalRainNearFade( float dist ) noexcept {
 	}
 	const float t = ( dist - kNearZero ) / ( kNearFull - kNearZero );
 	return t * t * ( 3.0f - 2.0f * t );
-}
-
-// ENG-31: Closest-distance 3D segment-vs-segment test between a falling raindrop
-// step [p0, p1] and an ignited lightsaber blade segment. Writes the contact point
-// onto the blade surface when within (saber.radius + 3.8u).
-inline bool TestRainSaberHit(
-	const float p0[3],
-	const float p1[3],
-	const RainSaberSegment &saber,
-	float hitOut[3] ) noexcept
-{
-	if ( saber.length < 0.5f ) {
-		return false;
-	}
-	const float d1[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] };
-	const float d2[3] = {
-		saber.dir[0] * saber.length,
-		saber.dir[1] * saber.length,
-		saber.dir[2] * saber.length
-	};
-	const float r[3] = {
-		p0[0] - saber.origin[0],
-		p0[1] - saber.origin[1],
-		p0[2] - saber.origin[2]
-	};
-
-	const float a = d1[0] * d1[0] + d1[1] * d1[1] + d1[2] * d1[2];
-	const float e = d2[0] * d2[0] + d2[1] * d2[1] + d2[2] * d2[2];
-	const float f = d2[0] * r[0] + d2[1] * r[1] + d2[2] * r[2];
-
-	float s = 0.0f;
-	float t = 0.0f;
-	if ( a <= 1e-6f && e <= 1e-6f ) {
-		s = 0.0f;
-		t = 0.0f;
-	} else if ( a <= 1e-6f ) {
-		s = 0.0f;
-		t = std::clamp( f / e, 0.0f, 1.0f );
-	} else {
-		const float c = d1[0] * r[0] + d1[1] * r[1] + d1[2] * r[2];
-		if ( e <= 1e-6f ) {
-			t = 0.0f;
-			s = std::clamp( -c / a, 0.0f, 1.0f );
-		} else {
-			const float b = d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2];
-			const float denom = a * e - b * b;
-			if ( denom > 1e-6f ) {
-				s = std::clamp( ( b * f - c * e ) / denom, 0.0f, 1.0f );
-			} else {
-				// Nearly parallel segments: pick midpoint of drop step so contact sits inside [p0, p1].
-				s = 0.5f;
-			}
-			t = ( b * s + f ) / e;
-			if ( t < 0.0f ) {
-				t = 0.0f;
-				s = std::clamp( -c / a, 0.0f, 1.0f );
-			} else if ( t > 1.0f ) {
-				t = 1.0f;
-				s = std::clamp( ( b - c ) / a, 0.0f, 1.0f );
-			}
-		}
-	}
-
-	const float c1[3] = { p0[0] + d1[0] * s, p0[1] + d1[1] * s, p0[2] + d1[2] * s };
-	const float c2[3] = {
-		saber.origin[0] + d2[0] * t,
-		saber.origin[1] + d2[1] * t,
-		saber.origin[2] + d2[2] * t
-	};
-	const float diff[3] = { c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2] };
-	const float distSq = diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2];
-	const float hitRadius = saber.radius + 3.8f;
-	if ( distSq > hitRadius * hitRadius ) {
-		return false;
-	}
-
-	if ( hitOut ) {
-		const float dist = std::sqrt( distSq );
-		if ( dist > 1e-4f ) {
-			const float push = std::min( dist, saber.radius + 0.5f ) / dist;
-			hitOut[0] = c2[0] + diff[0] * push;
-			hitOut[1] = c2[1] + diff[1] * push;
-			hitOut[2] = c2[2] + diff[2] * push;
-		} else {
-			hitOut[0] = c2[0];
-			hitOut[1] = c2[1];
-			hitOut[2] = c2[2];
-		}
-	}
-	return true;
 }
 
 struct LocalWindZone {
@@ -510,9 +410,6 @@ public:
 
 		const RainSurfaceGrid *surfaces = ( isRainMode && rainEnv && rainEnv->surfaces && rainEnv->surfaces->valid )
 			? rainEnv->surfaces : nullptr;
-		const RainSaberSegment *sabers = ( isRainMode && rainEnv && rainEnv->sabers && rainEnv->saberCount > 0 )
-			? rainEnv->sabers : nullptr;
-		const uint32_t saberCount = sabers ? rainEnv->saberCount : 0u;
 		const RainLight *lights = ( isRainMode && rainEnv && rainEnv->lights && rainEnv->lightCount > 0 )
 			? rainEnv->lights : nullptr;
 		const uint32_t lightCount = lights ? rainEnv->lightCount : 0u;
@@ -620,63 +517,6 @@ public:
 			if ( hasRoof && roof.IsUnderRoof( px, py, pz ) ) {
 				alpha_[i] = 0.0f;
 				continue;
-			}
-
-			// ENG-31: Raindrop vs ignited lightsaber blade -> vaporize into steam + sizzle spark.
-			if ( !frozen && sabers && !wrappedZ && pz < prevZ ) {
-				const float stepP0[3] = { prevX, prevY, prevZ };
-				const float stepP1[3] = { px, py, pz };
-				bool hitBlade = false;
-				for ( uint32_t si = 0; si < saberCount; ++si ) {
-					float hitPos[3] = {};
-					if ( TestRainSaberHit( stepP0, stepP1, sabers[si], hitPos ) ) {
-						const RainSaberSegment &sb = sabers[si];
-						// Rising warm-tinted micro-steam puff.
-						RainReaction steam{};
-						steam.kind = RainReaction::Kind::SaberSteam;
-						steam.pos[0] = hitPos[0];
-						steam.pos[1] = hitPos[1];
-						steam.pos[2] = hitPos[2];
-						steam.vel[0] = ( NextDeterministic01( rng_ ) - 0.5f ) * 16.0f;
-						steam.vel[1] = ( NextDeterministic01( rng_ ) - 0.5f ) * 16.0f;
-						steam.vel[2] = 22.0f + NextDeterministic01( rng_ ) * 22.0f;
-						steam.color[0] = 0.62f + 0.38f * sb.color[0];
-						steam.color[1] = 0.62f + 0.38f * sb.color[1];
-						steam.color[2] = 0.62f + 0.38f * sb.color[2];
-						steam.life = 0.26f + NextDeterministic01( rng_ ) * 0.20f;
-						steam.startRadius = 1.6f;
-						steam.endRadius = 6.8f;
-						steam.rot = NextDeterministic01( rng_ ) * 6.2831853f;
-						pushReaction( steam );
-
-						// Crisp sizzle spark flicking off the plasma blade.
-						RainReaction spark{};
-						spark.kind = RainReaction::Kind::SaberSpark;
-						spark.pos[0] = hitPos[0];
-						spark.pos[1] = hitPos[1];
-						spark.pos[2] = hitPos[2];
-						spark.vel[0] = ( NextDeterministic01( rng_ ) - 0.5f ) * 75.0f;
-						spark.vel[1] = ( NextDeterministic01( rng_ ) - 0.5f ) * 75.0f;
-						spark.vel[2] = 28.0f + NextDeterministic01( rng_ ) * 55.0f;
-						spark.color[0] = 0.85f + 1.05f * sb.color[0];
-						spark.color[1] = 0.85f + 1.05f * sb.color[1];
-						spark.color[2] = 0.85f + 1.05f * sb.color[2];
-						spark.life = 0.09f + NextDeterministic01( rng_ ) * 0.08f;
-						spark.startRadius = 1.15f;
-						spark.endRadius = 0.35f;
-						spark.rot = NextDeterministic01( rng_ ) * 6.2831853f;
-						pushReaction( spark );
-
-						// Respawn vaporized raindrop at top of volume.
-						posZ_[i] = maxZ;
-						alpha_[i] = 0.0f;
-						hitBlade = true;
-						break;
-					}
-				}
-				if ( hitBlade ) {
-					continue;
-				}
 			}
 
 			// ENG-31: Raindrop vs ground / water surface -> splash + concentric water ripples.
@@ -843,12 +683,6 @@ public:
 					rc.pos[0] += rc.vel[0] * dtSec;
 					rc.pos[1] += rc.vel[1] * dtSec;
 					rc.pos[2] += rc.vel[2] * dtSec;
-					if ( rc.kind == RainReaction::Kind::SaberSpark ) {
-						rc.vel[2] -= 160.0f * dtSec;
-					} else if ( rc.kind == RainReaction::Kind::SaberSteam ) {
-						rc.vel[0] *= 0.94f;
-						rc.vel[1] *= 0.94f;
-					}
 				}
 
 				const float lifeT = std::clamp( rc.age / std::max( 0.001f, rc.life ), 0.0f, 1.0f );
@@ -877,33 +711,6 @@ public:
 						inst.fireParams[3] = ( rc.kind == RainReaction::Kind::WaterSplash ) ? 1.0f : 0.0f;
 						rainEnv->outAlphaReactions->push_back( inst );
 					}
-				} else if ( rc.kind == RainReaction::Kind::SaberSteam ) {
-					if ( rainEnv->outAlphaReactions ) {
-						const float fadeIn = std::min( 1.0f, lifeT * 5.0f );
-						const float fadeOut = 1.0f - lifeT;
-						inst.axisOrEnd[3] = rc.rot + lifeT * 0.8f;
-						inst.color[0] = rc.color[0];
-						inst.color[1] = rc.color[1];
-						inst.color[2] = rc.color[2];
-						inst.color[3] = 0.34f * fadeIn * fadeOut;
-						inst.fxParams[0] = static_cast<float>( static_cast<uint32_t>( df3::fx::FxMode::Billboard ) | kFxFlagProceduralWeather );
-						inst.fireParams[1] = lifeT;
-						inst.fireParams[2] = 1.0f; // >= 0.5 => steam puff
-						rainEnv->outAlphaReactions->push_back( inst );
-					}
-				} else {
-					// SaberSpark (additive HDR)
-					if ( rainEnv->outAddReactions ) {
-						const float fade = 1.0f - lifeT;
-						inst.axisOrEnd[3] = rc.rot;
-						inst.color[0] = rc.color[0] * fade;
-						inst.color[1] = rc.color[1] * fade;
-						inst.color[2] = rc.color[2] * fade;
-						inst.color[3] = fade;
-						inst.fxParams[0] = static_cast<float>( static_cast<uint32_t>( df3::fx::FxMode::Billboard ) | kFxFlagProceduralWeather );
-						inst.fireParams[2] = 0.0f; // < 0.5 => sizzle spark
-						rainEnv->outAddReactions->push_back( inst );
-					}
 				}
 				++idx;
 			}
@@ -915,7 +722,7 @@ public:
 private:
 	static constexpr size_t kMaxRainReactions = 224;
 	struct RainReaction {
-		enum class Kind : uint8_t { GroundSplash, WaterSplash, SaberSteam, SaberSpark };
+		enum class Kind : uint8_t { GroundSplash, WaterSplash };
 		Kind kind = Kind::GroundSplash;
 		float pos[3] = { 0.0f, 0.0f, 0.0f };
 		float vel[3] = { 0.0f, 0.0f, 0.0f };

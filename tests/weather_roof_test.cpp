@@ -208,27 +208,8 @@ int main() {
 		CHECK( EvalRainNearFade( 110.0f ) >= 0.999f );
 	}
 
-	// 5. ENG-31: Raindrop vs ignited lightsaber blade segment hit test.
-	{
-		RainSaberSegment blade{};
-		blade.origin[0] = 0.0f; blade.origin[1] = 60.0f; blade.origin[2] = 40.0f;
-		blade.dir[0]    = 0.0f; blade.dir[1]    =  0.0f; blade.dir[2]    =  1.0f;
-		blade.length    = 40.0f;
-		blade.radius    = 1.0f;
-
-		const float hitP0[3] = { 1.5f, 60.0f, 70.0f };
-		const float hitP1[3] = { 1.5f, 60.0f, 52.0f };
-		float hitPos[3] = {};
-		CHECK( TestRainSaberHit( hitP0, hitP1, blade, hitPos ) );
-		CHECK( hitPos[2] >= 52.0f && hitPos[2] <= 70.0f );
-
-		const float missP0[3] = { 40.0f, 60.0f, 70.0f };
-		const float missP1[3] = { 40.0f, 60.0f, 52.0f };
-		CHECK( !TestRainSaberHit( missP0, missP1, blade, hitPos ) );
-	}
-
-	// 6. ENG-31: Rain reacts with ground (splashes), water (ripples + splashes),
-	//    and ignited lightsaber (steam + sizzle sparks), and catches nearby dlight tint.
+	// 5. ENG-31: Rain reacts with ground (splashes), water (ripples + splashes),
+	//    and catches nearby dlight tint.
 	{
 		RainSurfaceGrid grid;
 		grid.Reset( 0.0f, 0.0f );
@@ -239,17 +220,10 @@ int main() {
 			}
 		}
 
-		RainSaberSegment blade{};
-		blade.origin[0] = 0.0f; blade.origin[1] = 90.0f; blade.origin[2] = 20.0f;
-		blade.dir[0]    = 1.0f; blade.dir[1]    =  0.0f; blade.dir[2]    =  0.0f;
-		blade.length    = 60.0f;
-		blade.radius    = 2.0f;
-		blade.color[0]  = 1.0f; blade.color[1] = 0.88f; blade.color[2] = 0.08f;
-
-		RainLight saberLight{};
-		saberLight.pos[0] = 30.0f; saberLight.pos[1] = 90.0f; saberLight.pos[2] = 20.0f;
-		saberLight.radius = 240.0f;
-		saberLight.color[0] = 1.0f; saberLight.color[1] = 0.88f; saberLight.color[2] = 0.10f;
+		RainLight warmLight{};
+		warmLight.pos[0] = 30.0f; warmLight.pos[1] = 90.0f; warmLight.pos[2] = 20.0f;
+		warmLight.radius = 240.0f;
+		warmLight.color[0] = 1.0f; warmLight.color[1] = 0.88f; warmLight.color[2] = 0.10f;
 
 		WeatherCloudConfig cfg{};
 		cfg.count = 4096;
@@ -277,16 +251,13 @@ int main() {
 
 		RainEnvInput env{};
 		env.surfaces = &grid;
-		env.sabers = &blade;
-		env.saberCount = 1;
-		env.lights = &saberLight;
+		env.lights = &warmLight;
 		env.lightCount = 1;
 		env.outAlphaReactions = &alphaReact;
 		env.outAddReactions = &addReact;
 		env.outWaterRipples = &ripples;
 
 		size_t totalAlphaReact = 0;
-		size_t totalAddReact = 0;
 		size_t totalRipples = 0;
 		bool sawWarmTintedDrop = false;
 		bool sawCloseDrop = false;
@@ -298,7 +269,6 @@ int main() {
 			ripples.clear();
 			sim.StepAndBuildInstances( 0.016f, camPos, camFwd, zeroWind, nullptr, 0, emptyRoof, 0.0f, false, drops, &env );
 			totalAlphaReact += alphaReact.size();
-			totalAddReact += addReact.size();
 			totalRipples += ripples.size();
 			for ( const auto &d : drops ) {
 				const float dx = d.posRadius[0] - camPos[0];
@@ -307,7 +277,7 @@ int main() {
 				if ( std::sqrt( dx * dx + dy * dy + dz * dz ) < 24.0f ) {
 					sawCloseDrop = true;
 				}
-				// Yellow saber light should push R > B on drops close to the blade.
+				// Warm dynamic light should push R > B on drops close to the light.
 				if ( d.color[0] > d.color[2] * 1.15f ) {
 					sawWarmTintedDrop = true;
 				}
@@ -317,7 +287,6 @@ int main() {
 		CHECK( !sawCloseDrop );
 		CHECK( sawWarmTintedDrop );
 		CHECK( totalAlphaReact > 20 );
-		CHECK( totalAddReact > 0 );
 		CHECK( totalRipples > 0 );
 	}
 

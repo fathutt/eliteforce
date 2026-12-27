@@ -59,6 +59,11 @@ GAME_NAME_RE = re.compile(
     r"|music/cinematic_\d+"
     r"|sound/chars/video/cinematic_\d+"
     r"|menu/video/tc_"
+    r"|\b(?:voyager|enterprise|s01e\d+|s02e\d+|borg\d+|m\d+l\d+[a-z]?|munro|tuvok|picard|janeway|hirogen|hazardteam|attrexian|drull|stasis_vessel)\b"
+    r"|\b(?:ef1|ef2)_hub_episode\b"
+    r"|music/elite1\.mp3"
+    r"|sound/music/intro/"
+    r'|"(?:ef1|ef2)"'
     r")",
     re.IGNORECASE,
 )

@@ -148,6 +148,43 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
         if len(cins) < 70:
             errs.append(f"ef2: expected >= 70 cutscene files in data/ef2/cins/, found {len(cins)}")
 
+    # CIN-02: Validate data/{ef1,ef2}/cinematics/*.dfscript (zero legacy .webm files allowed).
+    if game == "ef2":
+        webm_files = sorted(glob.glob(os.path.join(groot, "video", "*.webm")))
+        if webm_files:
+            errs.append(f"ef2: {len(webm_files)} legacy .webm file(s) remain in data/ef2/video/")
+    cin_dir = os.path.join(groot, "cinematics")
+    req_cins = (
+        ["opening_credits.dfscript", "eflogo.dfscript", "intro.dfscript"]
+        if game == "ef1"
+        else [
+            "opening_credits.dfscript",
+            "previously_on.dfscript",
+            "paramount.dfscript",
+            "activision.dfscript",
+            "ritual.dfscript",
+            "intro.dfscript",
+        ]
+    )
+    for req_cin in req_cins:
+        if not os.path.isfile(os.path.join(cin_dir, req_cin)):
+            errs.append(f"{game}: missing data/{game}/cinematics/{req_cin}")
+
+    if os.path.isdir(cin_dir):
+        fallback_ef2 = os.path.join(data_root, "ef2") if game == "ef1" else None
+        for cin_p in sorted(glob.glob(os.path.join(cin_dir, "*.dfscript"))):
+            ctxt = open(cin_p, encoding="utf-8", errors="replace").read()
+            cin_name = os.path.basename(cin_p)
+            for m in re.finditer(r"^\s*(?:audio|skydome|model)\s*:\s*([^\s#]+)", ctxt, re.M):
+                ref = m.group(1).strip('"').replace("\\", "/")
+                if not ref:
+                    continue
+                exists = os.path.isfile(os.path.join(groot, ref)) or (
+                    fallback_ef2 is not None and os.path.isfile(os.path.join(fallback_ef2, ref))
+                )
+                if not exists:
+                    errs.append(f"{game}: cinematics/{cin_name} missing asset '{ref}'")
+
     legacy_exts = {
         ".scr", ".st", ".ai", ".cam", ".kfc", ".cin", ".snd", ".mus",
         ".loc", ".dlg", ".blg", ".gdb", ".gpf", ".urc", ".pk3",

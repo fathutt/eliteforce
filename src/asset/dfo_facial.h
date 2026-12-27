@@ -25,6 +25,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
 namespace dfo_anim
@@ -231,13 +232,28 @@ struct FacialLayer
 			if (bones[(size_t)i] >= 0)
 				++found;
 		}
-		// Graceful fallback for legacy skeletons with lowercase "jaw" or "face" only.
-		if (bones[Jaw] < 0)
-		{
-			bones[Jaw] = skel.FindBone("jaw");
-			if (bones[Jaw] >= 0)
-				++found;
-		}
+		// Graceful fallback for legacy or Bip01 skeletons with partial facial bones.
+		auto tryFallback = [&](Slot slot, std::initializer_list<const char*> aliases) {
+			if (bones[(size_t)slot] >= 0)
+				return;
+			for (const char* a : aliases)
+			{
+				const int idx = skel.FindBone(a);
+				if (idx >= 0)
+				{
+					bones[(size_t)slot] = idx;
+					++found;
+					return;
+				}
+			}
+		};
+		tryFallback(Jaw, { "jaw", "bip01 jaw", "bip01 head jaw" });
+		tryFallback(EyelidUpperL, { "eyelid_l", "lid_l", "bip01 l eyelid" });
+		tryFallback(EyelidUpperR, { "eyelid_r", "lid_r", "bip01 r eyelid" });
+		tryFallback(BrowInnerL, { "brow_l", "bip01 l brow" });
+		tryFallback(BrowInnerR, { "brow_r", "bip01 r brow" });
+		tryFallback(LipCornerL, { "lip_l", "bip01 l lip" });
+		tryFallback(LipCornerR, { "lip_r", "bip01 r lip" });
 		hasRig = (found > 0);
 		hasFullFace = (bones[FaceRoot] >= 0 && bones[Jaw] >= 0 && bones[LipUpperCenter] >= 0);
 		ResetState();

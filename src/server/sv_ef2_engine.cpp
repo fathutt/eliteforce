@@ -17,10 +17,10 @@ later version".
 #include "core/qcommon.h"
 #include "core/local_link.h"
 #include "core/df_paths.h"
-#include "core/dfscript.h"
+#include "core/ef_campaign_config.h"
 #include "core/game_desc.h"
 #include "core/level_state.h"
-#include "render/common/tr_public.h"
+#include "physics/sv_physics_bridge.h"
 #include "src/server/ef2_server.h"
 #include "src/server/ef2_diag.h"
 
@@ -35,8 +35,9 @@ later version".
 
 extern void CL_MapLoading( void );
 extern void CL_Disconnect( void );
+extern void CL_LevelLoadBegin( const char *mapName );
+extern void CL_SVModelInit( void );
 extern void S_SetMusicLevelName( const char *mapname );
-extern refexport_t re;
 
 cvar_t *sv_mapname = nullptr;
 
@@ -54,6 +55,7 @@ cvar_t *sv_cheats = nullptr;
 cvar_t *ef_diag = nullptr;
 
 ef2_sv::Ef2Server gEf2Server;
+df3::CampaignConfig gActiveCampaignConfig;
 bool gSvInitialized = false;
 bool gClientConnected = false;
 bool gGamestateSent = false;
@@ -92,8 +94,6 @@ bool DispatchEf2PlayerCommand( const std::string &rawLine )
 		return gEf2Server.ConsoleCommand( "invnext" );
 	if ( verb == "weapprev" )
 		return gEf2Server.ConsoleCommand( "invprev" );
-	if ( verb == "tricorder" )
-		return gEf2Server.ConsoleCommand( "use Tricorder" );
 	if ( verb == "reload" )
 	{
 		gPulseButtons |= ( 1 << 2 ); // BUTTON_RELOAD
@@ -104,37 +104,61 @@ bool DispatchEf2PlayerCommand( const std::string &rawLine )
 		gPulseButtons |= ( 1 << 4 ); // BUTTON_HOLSTERWEAPON
 		return true;
 	}
-	if ( verb == "weapon" || verb == "warpinv" )
+	if ( verb == "tricorder" )
 	{
-		const int slot = std::atoi( arg.c_str() );
-		static const char *const kSlotWeapons[11] = {
-			"AttrexianRifle",    // 0
-			"Phaser",            // 1
-			"Tricorder",         // 2
-			"CompressionRifle",  // 3
-			"I-Mod",             // 4
-			"FieldAssaultRifle", // 5
-			"SniperRifle",       // 6
-			"TetryonGatlingGun", // 7
-			"PhotonBurst",       // 8
-			"RomulanRadGun",     // 9
-			"GrenadeLauncher"    // 10
-		};
-		if ( slot >= 0 && slot <= 10 )
+		if ( gActiveCampaignConfig.weaponSlots.size() > 2 )
 		{
-			if ( slot == 1 )
+			for ( const std::string &w : gActiveCampaignConfig.weaponSlots[2] )
 			{
-				if ( gEf2Server.ConsoleCommand( "use Phaser-STX" ) )
+				if ( gEf2Server.ConsoleCommand( "use " + w ) )
 					return true;
 			}
-			return gEf2Server.ConsoleCommand( std::string( "use " ) + kSlotWeapons[slot] );
 		}
-		return false;
+		return gEf2Server.ConsoleCommand( "use Tricorder" );
+	}
+	if ( verb == "weapon" || verb == "warpinv" )
+	{
+		if ( !arg.empty() && !std::isdigit( (unsigned char)arg[0] ) )
+			return gEf2Server.ConsoleCommand( "use " + arg );
+		const int slot = std::atoi( arg.c_str() );
+		if ( slot >= 0 && (size_t)slot < gActiveCampaignConfig.weaponSlots.size() )
+		{
+			for ( const std::string &w : gActiveCampaignConfig.weaponSlots[(size_t)slot] )
+			{
+				if ( gEf2Server.ConsoleCommand( "use " + w ) )
+					return true;
+			}
+			return false;
+		}
+		return gEf2Server.ConsoleCommand( rawLine );
 	}
 	return gEf2Server.ConsoleCommand( rawLine );
 }
 
 std::string gSaveComment;
+
+bool ReadMapBytesViaFs( const char *relPath, std::vector<uint8_t> &outBytes )
+{
+	outBytes.clear();
+	if ( !relPath || !*relPath )
+		return false;
+	void *buf = nullptr;
+	const long len = FS_ReadFile( relPath, &buf );
+	if ( len < 0 )
+	{
+		if ( buf )
+			FS_FreeFile( buf );
+		return false;
+	}
+	if ( len > 0 && buf )
+	{
+		const auto *p = static_cast<const uint8_t *>( buf );
+		outBytes.assign( p, p + (size_t)len );
+	}
+	if ( buf )
+		FS_FreeFile( buf );
+	return !outBytes.empty();
+}
 
 std::string ResolveEf2DataDir()
 {
@@ -145,20 +169,25 @@ std::string ResolveEf2DataDir()
 	if ( !DF3_DataRootFor( explicitData, envData, basePath, dataRoot, sizeof( dataRoot ) ) )
 		Q_strncpyz( dataRoot, "data", sizeof( dataRoot ) );
 
-	const char *gameId = Cvar_VariableString( "com_game" );
+	const char *gameId = Com_GameId();
 	if ( !gameId || !*gameId )
-		gameId = "ef2";
+		gameId = Cvar_VariableString( "com_game" );
+	if ( ( !gameId || !*gameId ) && DF3_GameDesc() )
+		gameId = DF3_GameDesc()->dir;
 
 	std::error_code ec;
-	fs::path candidate = fs::path( dataRoot ) / gameId;
-	if ( fs::is_directory( candidate, ec ) )
-		return candidate.string();
+	if ( gameId && *gameId )
+	{
+		fs::path candidate = fs::path( dataRoot ) / gameId;
+		if ( fs::is_directory( candidate, ec ) )
+			return candidate.string();
+	}
 
-	// Fallback: check fs_datapath directly if caller pointed straight at data/ef2.
+	// Fallback: check fs_datapath directly if caller pointed straight at a game directory.
 	if ( explicitData && *explicitData && fs::is_directory( fs::path( explicitData ), ec ) )
 		return std::string( explicitData );
 
-	return candidate.string();
+	return ( gameId && *gameId ) ? ( fs::path( dataRoot ) / gameId ).string() : std::string( dataRoot );
 }
 
 std::string ResolveEf2SaveDir()
@@ -221,78 +250,106 @@ void SendSnapshotToClient()
 
 // GEO-02: Resolve standalone retail part names to their stitched world via campaign.dfscript
 // on normal campaign map transitions (devmap keeps the exact requested map for debugging).
-void ResolveStitchedCampaignMap( const std::string &dataDir, std::string &mapClean, std::string &spawnSpot )
+void ResolveStitchedCampaignMap( const df3::CampaignConfig &cfg, const std::string &dataDir,
+								 std::string &mapClean, std::string &spawnSpot )
 {
-	std::string low = mapClean;
-	for ( char &c : low )
-		c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
-	if ( low.rfind( "maps/", 0 ) == 0 ) low.erase( 0, 5 );
-	if ( low.size() > 4 && ( low.substr( low.size() - 4 ) == ".bsp" || low.substr( low.size() - 4 ) == ".dfw" ) )
-		low.erase( low.size() - 4 );
-
-	const fs::path campPath = fs::path( dataDir ) / "campaign.dfscript";
-	FILE *f = std::fopen( campPath.string().c_str(), "rb" );
-	if ( !f )
-		return;
-	std::fseek( f, 0, SEEK_END );
-	const long sz = std::ftell( f );
-	std::fseek( f, 0, SEEK_SET );
-	if ( sz <= 0 || sz > 256 * 1024 )
-	{
-		std::fclose( f );
-		return;
-	}
-	std::string text( (size_t)sz, '\0' );
-	if ( std::fread( text.data(), 1, (size_t)sz, f ) != (size_t)sz )
-	{
-		std::fclose( f );
-		return;
-	}
-	std::fclose( f );
-
-	dfscript::File doc;
-	std::string err;
-	if ( !dfscript::Parse( text.data(), text.size(), campPath.string(), doc, err ) )
-		return;
-	const dfscript::Node *camp = nullptr;
-	for ( const auto &sec : doc.sections )
-	{
-		if ( sec.bBlock && sec.name == "campaign" )
-		{
-			camp = &sec;
-			break;
-		}
-	}
-	const dfscript::Node *eps = camp ? camp->Kid( "episodes" ) : nullptr;
-	if ( !eps || !eps->bBlock )
+	const std::string low = df3::NormalizeCampaignMapName( mapClean.c_str() );
+	if ( low.empty() )
 		return;
 
 	std::error_code ec;
-	for ( const auto &ep : eps->kids )
+	for ( const df3::CampaignEpisode &ep : cfg.episodes )
 	{
-		if ( !ep.bBlock )
+		if ( ep.startMap.empty() || ep.parts.empty() )
 			continue;
-		const dfscript::Node *mapNode = ep.Kid( "map" );
-		const dfscript::Node *partsNode = ep.Kid( "parts" );
-		if ( !mapNode || mapNode->items.empty() || !partsNode || partsNode->items.empty() )
-			continue;
-		const std::string &targetWorld = mapNode->items[0].text;
-		if ( !fs::is_regular_file( fs::path( dataDir ) / "level" / ( targetWorld + ".dfw" ), ec ) )
-			continue;
-		for ( size_t idx = 0; idx < partsNode->items.size(); ++idx )
+		const std::string relWorld = "level/" + ep.startMap + ".dfw";
+		if ( !fs::is_regular_file( fs::path( dataDir ) / relWorld, ec ) &&
+			 FS_ReadFile( relWorld.c_str(), nullptr ) < 0 )
 		{
-			std::string tokLow = partsNode->items[idx].text;
-			for ( char &c : tokLow )
-				c = ( c == '\\' ) ? '/' : (char)std::tolower( (unsigned char)c );
-			if ( tokLow == low )
+			continue;
+		}
+		for ( size_t idx = 0; idx < ep.parts.size(); ++idx )
+		{
+			if ( df3::NormalizeCampaignMapName( ep.parts[idx].c_str() ) == low )
 			{
-				mapClean = targetWorld;
+				mapClean = ep.startMap;
 				if ( spawnSpot.empty() && idx > 0 )
 					spawnSpot = "s" + std::to_string( idx ) + "_spawn";
 				return;
 			}
 		}
 	}
+}
+
+ef2_sv::HostEnv MakeEngineHostEnv( const df3::CampaignConfig &cfg )
+{
+	ef2_sv::HostEnv env;
+	env.defaultViewheight = cfg.playerViewheight;
+	env.cinematicSkipFallback = cfg.cinematicSkipFallback;
+	if ( const df3GameDesc_t *gd = DF3_GameDesc(); gd && gd->defaultName[0] )
+		env.defaultPlayerName = gd->defaultName;
+	else
+		env.defaultPlayerName = cfg.defaultPlayerName;
+	env.defaultPlayerModel = cfg.defaultPlayerModel;
+
+	env.vfs.exists = []( const char *relPath ) -> bool {
+		if ( !relPath || !*relPath )
+			return false;
+		return FS_ReadFile( relPath, nullptr ) >= 0;
+	};
+	env.vfs.readFile = []( const char *relPath, std::vector<uint8_t> &out ) -> bool {
+		out.clear();
+		if ( !relPath || !*relPath )
+			return false;
+		void *buf = nullptr;
+		const long len = FS_ReadFile( relPath, &buf );
+		if ( len < 0 )
+			return false;
+		if ( len > 0 && buf )
+		{
+			const auto *p = static_cast<const uint8_t *>( buf );
+			out.assign( p, p + (size_t)len );
+		}
+		if ( buf )
+			FS_FreeFile( buf );
+		return true;
+	};
+	env.vfs.listFiles = []( const char *dir, const char *ext ) -> std::vector<std::string> {
+		std::vector<std::string> res;
+		if ( !dir )
+			return res;
+		int count = 0;
+		char **files = FS_ListFiles( dir, ext, &count );
+		if ( files && count > 0 )
+		{
+			res.reserve( (size_t)count );
+			for ( int i = 0; i < count; ++i )
+			{
+				if ( files[i] )
+					res.emplace_back( files[i] );
+			}
+		}
+		if ( files )
+			FS_FreeFileList( files );
+		return res;
+	};
+	env.cvar.get = []( const char *name, std::string &outVal ) -> bool {
+		if ( !name || !*name || Cvar_Flags( name ) == (int)CVAR_NONEXISTENT )
+			return false;
+		char buf[MAX_STRING_CHARS] = {};
+		Cvar_VariableStringBuffer( name, buf, sizeof( buf ) );
+		outVal = buf;
+		return true;
+	};
+	env.cvar.ensure = []( const char *name, const char *val, int /*flags*/ ) {
+		if ( name && *name )
+			Cvar_Get( name, val ? val : "", 0 );
+	};
+	env.cvar.set = []( const char *name, const char *val ) {
+		if ( name && *name )
+			Cvar_Set( name, val ? val : "" );
+	};
+	return env;
 }
 
 bool SpawnEf2Map( const char *rawMap, bool enableCheats )
@@ -310,6 +367,36 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 
 	const std::string dataDir = ResolveEf2DataDir();
 	const std::string saveDir = ResolveEf2SaveDir();
+
+	df3::CampaignConfig cfg;
+	{
+		std::string cfgErr;
+		if ( !df3::LoadCampaignConfigFromDir( dataDir, cfg, cfgErr ) )
+		{
+			void *buf = nullptr;
+			const long len = FS_ReadFile( "campaign.dfscript", &buf );
+			if ( len > 0 && buf )
+			{
+				df3::LoadCampaignConfigFromBuffer( static_cast<const char *>( buf ), (size_t)len,
+													"campaign.dfscript", cfg, cfgErr );
+			}
+			if ( buf )
+				FS_FreeFile( buf );
+		}
+		if ( cfg.weaponSlots.empty() && !cfg.baseGame.empty() )
+		{
+			df3::CampaignConfig baseCfg;
+			std::string baseErr;
+			const fs::path baseDir = fs::path( dataDir ).parent_path() / cfg.baseGame;
+			if ( df3::LoadCampaignConfigFromDir( baseDir.string(), baseCfg, baseErr ) &&
+				 !baseCfg.weaponSlots.empty() )
+			{
+				cfg.weaponSlots = std::move( baseCfg.weaponSlots );
+			}
+		}
+	}
+	gActiveCampaignConfig = cfg;
+
 	// Support EF2 trigger_changelevel syntax: "mapname$spawnspot".
 	std::string mapClean = rawMap;
 	std::string spawnSpot;
@@ -320,19 +407,21 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	}
 	if ( !enableCheats )
 	{
-		// GEO-03: Season 1 finale (Endgame: The Borg Sphere) hands off cleanly to Season 2 (Starfleet Academy).
-		if ( Q_stricmp( Cvar_VariableString( "com_game" ), "ef1" ) == 0 &&
-			 ( Q_stricmp( mapClean.c_str(), "m2l0-sfa" ) == 0 || Q_stricmp( mapClean.c_str(), "s02e01_sfa" ) == 0 ) )
+		if ( !cfg.nextSeason.game.empty() && !cfg.nextSeason.map.empty() &&
+			 cfg.MatchesNextSeasonTrigger( mapClean.c_str() ) )
 		{
-			Com_Printf( "Season 1 finale complete -- switching to Season 2 (USS Enterprise-E)...\n" );
-			Cbuf_ExecuteText( EXEC_INSERT, "game ef2\nmap s02e01_sfa\n" );
+			Com_Printf( "Campaign finale complete -- switching to %s (%s)...\n",
+						cfg.nextSeason.game.c_str(), cfg.nextSeason.map.c_str() );
+			Cbuf_ExecuteText( EXEC_INSERT, va( "game %s\nmap %s\n",
+							  cfg.nextSeason.game.c_str(), cfg.nextSeason.map.c_str() ) );
 			return true;
 		}
-		ResolveStitchedCampaignMap( dataDir, mapClean, spawnSpot );
+		ResolveStitchedCampaignMap( cfg, dataDir, mapClean, spawnSpot );
 	}
-	const fs::path dfwPath = fs::path( dataDir ) / "level" / ( mapClean + ".dfw" );
+	const std::string relDfw = "level/" + mapClean + ".dfw";
+	const fs::path dfwPath = fs::path( dataDir ) / relDfw;
 	std::error_code ec;
-	if ( !fs::is_regular_file( dfwPath, ec ) )
+	if ( !fs::is_regular_file( dfwPath, ec ) && FS_ReadFile( relDfw.c_str(), nullptr ) < 0 )
 	{
 		Com_Printf( "Can't find map level/%s.dfw in %s\n", mapClean.c_str(), dataDir.c_str() );
 		return false;
@@ -343,8 +432,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	Cvar_Set( "devMode", enableCheats ? "1" : "0" );
 	Cvar_Set( "spawntarget", spawnSpot.c_str() );
 
-	if ( re.RegisterMedia_LevelLoadBegin )
-		re.RegisterMedia_LevelLoadBegin( mapClean.c_str(), eForceReload_NOTHING, qtrue );
+	CL_LevelLoadBegin( mapClean.c_str() );
 
 	// Clean up client/hunk state before loading next EF2 level (reuse initialized
 	// fgame across map transitions via ge->Cleanup instead of Shutdown+Init).
@@ -357,8 +445,10 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	CL_MapLoading();
 	Hunk_Clear();
 
-	if ( re.SVModelInit )
-		re.SVModelInit();
+	DF3_Physics_SetReadMapBytesCallback( &ReadMapBytesViaFs );
+	DF3_Physics_SetMap( mapClean.c_str(), true );
+
+	CL_SVModelInit();
 	S_SetMusicLevelName( mapClean.c_str() );
 
 	gEf2Server.SetLogCallback( []( int level, const std::string &line ) {
@@ -373,6 +463,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		gEf2Server.Shutdown();
 	if ( !gEf2Server.IsInitialized() )
 	{
+		gEf2Server.SetHostEnv( MakeEngineHostEnv( cfg ) );
 		if ( !gEf2Server.Init( dataDir, saveDir, err ) )
 		{
 			Com_Printf( S_COLOR_RED "Ef2Server::Init failed: %s\n", err.c_str() );
@@ -535,6 +626,8 @@ void SV_Load_f()
 
 void SV_Init( void )
 {
+	DF3_Physics_SetReadMapBytesCallback( &ReadMapBytesViaFs );
+
 	Cvar_Get( "protocol", va( "%i", PROTOCOL_VERSION ), CVAR_ROM );
 	sv_mapname = Cvar_Get( "mapname", "nomap", CVAR_ROM );
 	Cvar_Get( "devMode", "0", 0 );
@@ -701,11 +794,21 @@ void SV_Frame( int64_t usec )
 		gEf2Server.DrainConsoleCommands( pendingConsole );
 		for ( const auto &c : pendingConsole )
 		{
-			if ( !c.empty() )
+			std::string trimmed = c;
+			while ( !trimmed.empty() && ( trimmed.back() == '\n' || trimmed.back() == '\r' || trimmed.back() == ' ' ) )
+				trimmed.pop_back();
+			if ( trimmed.empty() )
+				continue;
+			// Execute server-triggered cinematics immediately so they are never stranded behind .cfg wait/quit.
+			if ( Q_stricmpn( trimmed.c_str(), "ingamecinematic", 15 ) == 0
+				|| Q_stricmpn( trimmed.c_str(), "cinematic", 9 ) == 0 )
 			{
-				Cbuf_AddText( c.c_str() );
-				if ( c.back() != '\n' )
-					Cbuf_AddText( "\n" );
+				Cmd_ExecuteString( trimmed.c_str() );
+			}
+			else
+			{
+				Cbuf_AddText( trimmed.c_str() );
+				Cbuf_AddText( "\n" );
 			}
 		}
 		if ( gClientConnected )
@@ -800,9 +903,5 @@ void SG_StoreSaveGameComment( const char *sComment )
 	gSaveComment = sComment ? sComment : "";
 }
 
-// Legacy client/ragdoll hooks kept inert per SCOPE.md (no gameplay ragdoll physics).
-namespace df3::physics { class PhysicsWorld; }
+// Shared by cl_main.cpp hot-reload/map-load state tracking.
 qboolean gbAlreadyDoingLoad = qfalse;
-void DF3_Physics_SetMap( const char * /*mapName*/, bool /*forceReload*/ ) {}
-df3::physics::PhysicsWorld *DF3_Physics_EnsureReady() { return nullptr; }
-void DF3_Physics_Shutdown() {}
