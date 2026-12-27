@@ -503,6 +503,169 @@ float BlinkState::Step(float dtSec, bool dead)
     return weight;
 }
 
+void EyeSaccadeState::Seed(int key)
+{
+    const uint32_t k = static_cast<uint32_t>(key) ^ 0x517CC1B7u;
+    rngState = (k != 0u) ? (k * 0x9E3779B1u) : 0x243F6A88u;
+    if (rngState == 0u) {
+        rngState = 0x243F6A88u;
+    }
+    const float u0 = XorshiftUnit(rngState);
+    const float u1 = XorshiftUnit(rngState);
+    nextIntervalSec = 0.9f + u0 * 1.5f;
+    timerSec = u1 * (nextIntervalSec * 0.6f);
+    targetOffsetX = (XorshiftUnit(rngState) * 2.0f - 1.0f) * 0.14f;
+    targetOffsetY = (XorshiftUnit(rngState) * 2.0f - 1.0f) * 0.08f;
+    smoothGazeX = 0.0f;
+    smoothGazeY = 0.0f;
+    browBiasSign = (XorshiftUnit(rngState) >= 0.5f) ? 1.0f : -1.0f;
+}
+
+void EyeSaccadeState::Step(float dtSec, float targetGazeX, float targetGazeY, bool dead)
+{
+    if (dead) {
+        targetOffsetX = 0.0f;
+        targetOffsetY = 0.0f;
+        const float a = ExpAlpha(dtSec, 0.08f);
+        smoothGazeX += (0.0f - smoothGazeX) * a;
+        smoothGazeY += (0.0f - smoothGazeY) * a;
+        return;
+    }
+    if (!std::isfinite(dtSec) || !(dtSec > 0.0f)) {
+        return;
+    }
+    timerSec += dtSec;
+    if (timerSec >= nextIntervalSec) {
+        timerSec = 0.0f;
+        nextIntervalSec = 0.85f + XorshiftUnit(rngState) * 1.55f;
+        // Organic ocular micro-saccade around primary fixation point.
+        targetOffsetX = (XorshiftUnit(rngState) * 2.0f - 1.0f) * 0.16f;
+        targetOffsetY = (XorshiftUnit(rngState) * 2.0f - 1.0f) * 0.09f;
+    }
+    const float gx = std::clamp(targetGazeX + targetOffsetX, -1.0f, 1.0f);
+    const float gy = std::clamp(targetGazeY + targetOffsetY, -1.0f, 1.0f);
+    const float a = ExpAlpha(dtSec, 0.032f);
+    smoothGazeX += (gx - smoothGazeX) * a;
+    smoothGazeY += (gy - smoothGazeY) * a;
+}
+
+void ApplyFacialStateToMorphs(const dfo_model::ModelDef& md,
+                              const FacialMorphWeights& face,
+                              int viseme,
+                              float visemeWeight,
+                              int prevViseme,
+                              float prevVisemeWeight,
+                              std::vector<float>& weights,
+                              bool& anyNonZero)
+{
+    const int numMorphs = md.NumMorphs();
+    if (numMorphs <= 0) {
+        return;
+    }
+    if (static_cast<int>(weights.size()) < numMorphs) {
+        weights.resize(static_cast<size_t>(numMorphs), 0.0f);
+    }
+
+    auto setMax = [&](const char* name, float w) -> bool {
+        if (!name || !(w > 1e-4f)) {
+            return false;
+        }
+        const int idx = md.MorphNumForName(name);
+        if (idx < 0 || idx >= numMorphs) {
+            return false;
+        }
+        const float c = std::clamp(w, 0.0f, 1.0f);
+        if (c > weights[static_cast<size_t>(idx)]) {
+            weights[static_cast<size_t>(idx)] = c;
+        }
+        anyNonZero = true;
+        return true;
+    };
+
+    // 1. Eyelids (independent L/R with fallback for legacy single-blink morphs).
+    const bool hitL = setMax("MORPH_LID-LSHUT", face.blinkL);
+    const bool hitR = setMax("MORPH_LID-RSHUT", face.blinkR);
+    if (!hitL && !hitR) {
+        const float b = std::max(face.blinkL, face.blinkR);
+        setMax("morph_eyeshut", b) || setMax("blink", b) || setMax("eyeblink", b) || setMax("eyes_blink", b);
+    }
+
+    // 2. 3D eyeball gaze + eyelid follow morphs (FACE-01).
+    const bool hitEyeL = setMax("MORPH_EYE_LOOK_L", face.eyeLookL);
+    const bool hitEyeR = setMax("MORPH_EYE_LOOK_R", face.eyeLookR);
+    const bool hitEyeU = setMax("MORPH_EYE_LOOK_U", face.eyeLookU);
+    const bool hitEyeD = setMax("MORPH_EYE_LOOK_D", face.eyeLookD);
+    if (!hitEyeL && !hitEyeR) {
+        setMax("MORPH_EYES_HORIZ", std::max(face.eyeLookL, face.eyeLookR));
+    }
+    if (!hitEyeU && !hitEyeD) {
+        setMax("MORPH_EYES_VERT", std::max(face.eyeLookU, face.eyeLookD));
+    }
+
+    // 3. Brows & emotions (24 FACS standard with graceful degradation to 19 Ritual morphs).
+    setMax("MORPH_BROWS-UP", face.browUp);
+    setMax("MORPH_BROW-LDN", face.browDownL);
+    setMax("MORPH_BROW-RDN", face.browDownR);
+    setMax("MORPH_FROWN", face.frown);
+    setMax("MORPH_SNEER-L", face.sneerL);
+    setMax("MORPH_SNEER-R", face.sneerR);
+    if (!setMax("MORPH_SMILE", face.smile) && face.smile > 1e-4f) {
+        setMax("MORPH_E", face.smile * 0.25f);
+    }
+    if (!setMax("MORPH_ANGRY", face.angry) && face.angry > 1e-4f) {
+        setMax("MORPH_BROW-LDN", face.angry * 0.70f);
+        setMax("MORPH_BROW-RDN", face.angry * 0.70f);
+        setMax("MORPH_FROWN", face.angry * 0.45f);
+    }
+    if (!setMax("MORPH_PAIN", face.pain) && face.pain > 1e-4f) {
+        setMax("MORPH_FROWN", face.pain * 0.55f);
+        setMax("MORPH_LID-LSHUT", face.pain * 0.45f);
+        setMax("MORPH_LID-RSHUT", face.pain * 0.45f);
+    }
+    if (!setMax("MORPH_SURPRISE", face.surprise) && face.surprise > 1e-4f) {
+        setMax("MORPH_BROWS-UP", face.surprise * 0.85f);
+        setMax("MORPH_O", face.surprise * 0.35f);
+    }
+    if (!setMax("MORPH_JAW_WIDE", face.jawWide) && face.jawWide > 1e-4f) {
+        setMax("MORPH_A-I", face.jawWide * 0.70f);
+    }
+
+    // 4. Lip-sync visemes (Preston Blair 1..8 -> Ritual MORPH_*).
+    auto visemeName = [](int v) -> const char* {
+        switch (v) {
+        case 1: return "MORPH_M-B-P";
+        case 2: return "MORPH_C-T";
+        case 3: return "MORPH_E";
+        case 4: return "MORPH_A-I";
+        case 5: return "MORPH_O";
+        case 6: return "MORPH_F-V";
+        case 7: return "MORPH_L-Th";
+        case 8: return "MORPH_Q-W";
+        default: return nullptr;
+        }
+    };
+    auto applyVis = [&](int v, float w) {
+        const char* nm = visemeName(v);
+        if (!nm || !(w > 0.01f)) {
+            return;
+        }
+        if (setMax(nm, w)) {
+            return;
+        }
+        if (v == 2 && setMax("MORPH_E", w)) {
+            return;
+        }
+        if (v == 8 && setMax("MORPH_U", w)) {
+            return;
+        }
+        setMax("MORPH_O", w);
+    };
+    applyVis(viseme, visemeWeight);
+    if (prevViseme != viseme && prevViseme > 0) {
+        applyVis(prevViseme, prevVisemeWeight);
+    }
+}
+
 void HitFlinchState::Trigger(float intensity, float sign)
 {
     if (!std::isfinite(intensity)) {
@@ -656,6 +819,7 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
     out.resolvedTorsoFrame = 0;
     out.blinkWeight = 0.0f;
     out.facialMorphHints = dfo_anim::FacialMorphHints{};
+    out.facialMorphs = FacialMorphWeights{};
 
     EntityAnimState& st = entities_[in.stateKey];
     st.lastSeenFrame = frameSeq_;
@@ -674,6 +838,9 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         st.facialLayer.Init(md.skeleton);
         st.facialLayer.blinkRateK = 120.0f;
         st.blink.Seed(in.stateKey);
+        st.eyeGaze.Seed(in.stateKey);
+        st.smoothFace = FacialMorphWeights{};
+        st.speechCadenceSec = 0.0f;
         st.flinch = HitFlinchState{};
         st.idleTimeSec = 0.0f;
         st.smoothAimPitchDeg = 0.0f;
@@ -774,6 +941,9 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
     st.blender.current = st.scratchLocal;
 
     // 3. Apply procedural upper-body layers (or viewmodel recoil spring).
+    float rawTargetLookYaw = 0.0f;
+    float rawTargetLookPitch = 0.0f;
+    bool hasValidLookTarget = false;
     if (in.isViewmodel) {
         if (lastVmStepFrame_ != frameSeq_) {
             lastVmStepFrame_ = frameSeq_;
@@ -859,6 +1029,9 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
                 if (std::fabs(rawYaw) <= 78.0f) {
                     targetLookYaw = std::clamp(rawYaw, -55.0f, 55.0f);
                     targetLookPitch = std::clamp(-std::atan2(up, horiz) * kRadToDeg, -30.0f, 30.0f);
+                    rawTargetLookYaw = targetLookYaw;
+                    rawTargetLookPitch = targetLookPitch;
+                    hasValidLookTarget = true;
                 }
             }
         }
@@ -922,7 +1095,7 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         }
     }
 
-    // 5. Facial lip-sync bone fallback + procedural eye blink.
+    // 5. Facial lip-sync bone fallback + FACE-01 gaze/saccade/brow/emotion morph controller.
     if (st.facialLayer.hasRig) {
         const int emo = in.dead ? static_cast<int>(dfo_anim::FacialEmotion::Dead) : in.facialEmotion;
         const float emoW = in.dead ? 1.0f : in.facialEmotionWeight;
@@ -931,6 +1104,125 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         out.facialMorphHints = st.facialLayer.ComputeMorphHints();
     } else {
         out.facialMorphHints.eyeBlink = out.blinkWeight;
+    }
+
+    if (!in.isViewmodel) {
+        // Eyes lead the head rotation slightly and settle with micro-saccades.
+        float targetGazeX = 0.0f;
+        float targetGazeY = 0.0f;
+        if (hasValidLookTarget && !in.dead) {
+            const float eyeYawDeg = rawTargetLookYaw - st.smoothLookYawDeg * 0.55f;
+            const float eyeUpDeg = -rawTargetLookPitch + st.smoothLookPitchDeg * 0.55f;
+            targetGazeX = std::clamp(eyeYawDeg / 22.0f, -1.0f, 1.0f);
+            targetGazeY = std::clamp(eyeUpDeg / 16.0f, -1.0f, 1.0f);
+        }
+        st.eyeGaze.Step(dtSec_, targetGazeX, targetGazeY, in.dead);
+
+        FacialMorphWeights tgt{};
+        const float bias = st.eyeGaze.browBiasSign;
+        if (in.dead) {
+            tgt.blinkL = 0.90f;
+            tgt.blinkR = 0.90f;
+            tgt.jawWide = 0.10f;
+        } else {
+            tgt.blinkL = std::clamp(out.blinkWeight, 0.0f, 1.0f);
+            tgt.blinkR = std::clamp(out.blinkWeight * (bias > 0.0f ? 0.97f : 1.0f), 0.0f, 1.0f);
+            tgt.eyeLookL = std::max(0.0f, st.eyeGaze.smoothGazeX);
+            tgt.eyeLookR = std::max(0.0f, -st.eyeGaze.smoothGazeX);
+            tgt.eyeLookU = std::max(0.0f, st.eyeGaze.smoothGazeY);
+            tgt.eyeLookD = std::max(0.0f, -st.eyeGaze.smoothGazeY);
+
+            // Subtle eyelid follow when looking down.
+            tgt.blinkL = std::max(tgt.blinkL, tgt.eyeLookD * 0.22f);
+            tgt.blinkR = std::max(tgt.blinkR, tgt.eyeLookD * 0.22f);
+
+            // Speech prosody gently lifts brows with natural per-actor asymmetry.
+            if (in.facialViseme > 0 && in.facialVisemeWeight > 0.05f) {
+                st.speechCadenceSec += dtSec_;
+                const float pulse = 0.5f + 0.5f * std::sin(st.speechCadenceSec * 5.2f);
+                tgt.browUp = std::clamp((0.14f + 0.20f * pulse) * in.facialVisemeWeight, 0.0f, 0.45f);
+            }
+            tgt.browUp = std::max(tgt.browUp, tgt.eyeLookU * 0.18f);
+
+            // Contextual FacialEmotion -> 24 FACS targets (asymmetric L/R so faces never look mirrored).
+            const float emoW = std::clamp(in.facialEmotionWeight, 0.0f, 1.0f);
+            const auto emo = static_cast<dfo_anim::FacialEmotion>(
+                std::clamp(in.facialEmotion, 0, static_cast<int>(dfo_anim::FacialEmotion::Count) - 1));
+            const float asymL = (bias > 0.0f) ? 1.08f : 0.92f;
+            const float asymR = (bias > 0.0f) ? 0.92f : 1.08f;
+            switch (emo) {
+            case dfo_anim::FacialEmotion::Angry:
+                tgt.angry = emoW;
+                tgt.browDownL = std::clamp(emoW * 0.72f * asymL, 0.0f, 1.0f);
+                tgt.browDownR = std::clamp(emoW * 0.72f * asymR, 0.0f, 1.0f);
+                tgt.frown = emoW * 0.45f;
+                if (bias > 0.0f) {
+                    tgt.sneerL = emoW * 0.30f;
+                } else {
+                    tgt.sneerR = emoW * 0.30f;
+                }
+                break;
+            case dfo_anim::FacialEmotion::Focused:
+                tgt.browDownL = std::clamp(emoW * 0.36f * asymL, 0.0f, 1.0f);
+                tgt.browDownR = std::clamp(emoW * 0.36f * asymR, 0.0f, 1.0f);
+                tgt.blinkL = std::max(tgt.blinkL, emoW * 0.10f);
+                tgt.blinkR = std::max(tgt.blinkR, emoW * 0.10f);
+                break;
+            case dfo_anim::FacialEmotion::Surprised:
+                tgt.surprise = emoW;
+                tgt.browUp = std::max(tgt.browUp, emoW * 0.85f);
+                tgt.jawWide = emoW * 0.45f;
+                break;
+            case dfo_anim::FacialEmotion::Pain:
+                tgt.pain = emoW;
+                tgt.browDownL = std::clamp(emoW * 0.58f * asymL, 0.0f, 1.0f);
+                tgt.browDownR = std::clamp(emoW * 0.58f * asymR, 0.0f, 1.0f);
+                tgt.frown = emoW * 0.52f;
+                tgt.blinkL = std::max(tgt.blinkL, emoW * 0.48f);
+                tgt.blinkR = std::max(tgt.blinkR, emoW * 0.48f);
+                break;
+            case dfo_anim::FacialEmotion::Smile:
+                tgt.smile = emoW;
+                tgt.blinkL = std::max(tgt.blinkL, emoW * 0.14f);
+                tgt.blinkR = std::max(tgt.blinkR, emoW * 0.14f);
+                tgt.browUp = std::max(tgt.browUp, emoW * 0.14f);
+                break;
+            default:
+                break;
+            }
+
+            // Automatic pain wince during additive hit-flinch.
+            if (st.flinch.amplitude > 0.05f) {
+                const float pw = std::clamp(st.flinch.amplitude * 0.85f, 0.0f, 1.0f);
+                tgt.pain = std::max(tgt.pain, pw);
+                tgt.browDownL = std::max(tgt.browDownL, pw * 0.60f * asymL);
+                tgt.browDownR = std::max(tgt.browDownR, pw * 0.60f * asymR);
+                tgt.blinkL = std::max(tgt.blinkL, pw * 0.55f);
+                tgt.blinkR = std::max(tgt.blinkR, pw * 0.55f);
+            }
+        }
+
+        const float fastA = firstSpawn ? 1.0f : ExpAlpha(dtSec_, 0.025f);
+        const float exprA = firstSpawn ? 1.0f : ExpAlpha(dtSec_, 0.085f);
+        auto damp = [](float& cur, float target, float a) { cur += (target - cur) * a; };
+        damp(st.smoothFace.blinkL, tgt.blinkL, fastA);
+        damp(st.smoothFace.blinkR, tgt.blinkR, fastA);
+        damp(st.smoothFace.eyeLookL, tgt.eyeLookL, fastA);
+        damp(st.smoothFace.eyeLookR, tgt.eyeLookR, fastA);
+        damp(st.smoothFace.eyeLookU, tgt.eyeLookU, fastA);
+        damp(st.smoothFace.eyeLookD, tgt.eyeLookD, fastA);
+        damp(st.smoothFace.browUp, tgt.browUp, exprA);
+        damp(st.smoothFace.browDownL, tgt.browDownL, exprA);
+        damp(st.smoothFace.browDownR, tgt.browDownR, exprA);
+        damp(st.smoothFace.smile, tgt.smile, exprA);
+        damp(st.smoothFace.frown, tgt.frown, exprA);
+        damp(st.smoothFace.sneerL, tgt.sneerL, exprA);
+        damp(st.smoothFace.sneerR, tgt.sneerR, exprA);
+        damp(st.smoothFace.angry, tgt.angry, exprA);
+        damp(st.smoothFace.pain, tgt.pain, exprA);
+        damp(st.smoothFace.surprise, tgt.surprise, exprA);
+        damp(st.smoothFace.jawWide, tgt.jawWide, exprA);
+        out.facialMorphs = st.smoothFace;
     }
 
     // 6. Compute world matrices, step cosmetic spring bones, and build skin matrices.

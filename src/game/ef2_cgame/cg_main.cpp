@@ -68,8 +68,6 @@ constexpr int kEf2EntNone = ef2_sv::kEntityNumNone;
 constexpr int kEf2TagMask = 0x3FF;       // TAG_MASK = (1<<10)-1 (bg_public.h)
 constexpr int kEf2AnimMask = 0x1FF;      // bits 0..8; bit 9=TOGGLEBIT, 10=BLEND, 12=SERVER_EXIT (bg_public.h)
 constexpr int kEf2AnimToggleBit = 1 << 9;
-constexpr int kEf2FrameExplicit = 1 << 13;
-constexpr int kEf2FrameMask = 0x1FFF;    // ~FRAME_EXPLICIT (bg_public.h)
 constexpr int kEf2ContentsSlime = 1 << 4; // CONTENTS_SLIME (ef2 surfaceflags.h)
 constexpr int kEf2ContentsWater = 1 << 5; // CONTENTS_WATER (ef2 surfaceflags.h)
 
@@ -158,24 +156,29 @@ int gLastMusicMood = -1;
 std::string LowerAscii( std::string s );
 std::string TrimAscii( const std::string &s );
 
-std::string SoundPathToEf2Lipsync( const std::string &soundPath )
+std::string ResolveLipsyncPath( const std::string &soundPath )
 {
 	std::string low = LowerAscii( soundPath );
+	for ( char &c : low )
+		if ( c == '\\' ) c = '/';
 	const size_t pos = low.find( "dialog/" );
-	if ( pos == std::string::npos )
-		return {};
-	std::string rel = low.substr( pos );
-	const size_t dot = rel.find_last_of( '.' );
-	if ( dot != std::string::npos )
-		rel.resize( dot );
-	return "lipsync/" + rel + ".dfls";
+	if ( pos != std::string::npos )
+	{
+		std::string rel = low.substr( pos );
+		const size_t dot = rel.find_last_of( '.' );
+		if ( dot != std::string::npos )
+			rel.resize( dot );
+		return "lipsync/" + rel + ".dfls";
+	}
+	// EF1 voice paths ("sound/voice/...", "sound/vox_d/...") map natively via df3::dfls.
+	return df3::dfls::SoundPathToLipsyncPath( low.c_str() );
 }
 
 void StartEntityLipsync( ef2_sv::Ef2Server &sv, int entityNum, const std::string &soundPath, int64_t nowUs )
 {
 	if ( entityNum < 0 || soundPath.empty() )
 		return;
-	const std::string lsPath = SoundPathToEf2Lipsync( soundPath );
+	const std::string lsPath = ResolveLipsyncPath( soundPath );
 	if ( !lsPath.empty() )
 	{
 		std::vector<uint8_t> bytes;
@@ -224,69 +227,17 @@ void SampleEntityLipsync( int entityNum, int &outViseme, float &outWeight,
 		*outFullSample = sample;
 }
 
-void ApplyLipsyncToMorphs( const dfo_model::ModelDef &md, int entityNum, float blinkWeight,
+void ApplyLipsyncToMorphs( const dfo_model::ModelDef &md, int entityNum,
+						   const df3::anim::FacialMorphWeights &face,
 						   std::vector<float> &weights, bool &anyNonZero )
 {
-	if ( blinkWeight > 1e-4f )
-	{
-		const float bw = std::clamp( blinkWeight, 0.0f, 1.0f );
-		static constexpr const char *kBlinkMorphs[] = {
-			"morph_lid-lshut", "morph_lid-rshut", "morph_eyeshut", "blink", "eyeblink", "eyes_blink"
-		};
-		for ( const char *bm : kBlinkMorphs )
-		{
-			const int idx = md.MorphNumForName( bm );
-			if ( idx >= 0 && idx < (int)weights.size() )
-			{
-				weights[(size_t)idx] = std::max( weights[(size_t)idx], bw );
-				anyNonZero = true;
-			}
-		}
-	}
-
 	int viseme = 0;
 	float visWeight = 0.0f;
 	df3::dfls::Sample sample{};
 	SampleEntityLipsync( entityNum, viseme, visWeight, &sample );
-	if ( viseme == 0 && sample.openness <= 0.01f )
-		return;
-
-	auto morphNameFor = []( df3::dfls::Viseme v ) -> const char * {
-		switch ( v )
-		{
-		case df3::dfls::Viseme::A: return "MORPH_M-B-P";
-		case df3::dfls::Viseme::B: return "MORPH_C-T";
-		case df3::dfls::Viseme::C: return "MORPH_E";
-		case df3::dfls::Viseme::D: return "MORPH_A-I";
-		case df3::dfls::Viseme::E: return "MORPH_O";
-		case df3::dfls::Viseme::F: return "MORPH_F-V";
-		case df3::dfls::Viseme::G: return "MORPH_L-Th";
-		case df3::dfls::Viseme::H: return "MORPH_Q-W";
-		default: return nullptr;
-		}
-	};
-
-	auto applyViseme = [&]( df3::dfls::Viseme v, float w ) {
-		const char *targetName = morphNameFor( v );
-		if ( !targetName || w <= 0.01f )
-			return;
-		int idx = md.MorphNumForName( targetName );
-		if ( idx < 0 && v == df3::dfls::Viseme::B )
-			idx = md.MorphNumForName( "MORPH_E" );
-		if ( idx < 0 && v == df3::dfls::Viseme::H )
-			idx = md.MorphNumForName( "MORPH_U" );
-		if ( idx < 0 )
-			idx = md.MorphNumForName( "MORPH_O" );
-		if ( idx >= 0 && idx < (int)weights.size() )
-		{
-			weights[(size_t)idx] = std::max( weights[(size_t)idx], std::clamp( w, 0.0f, 1.0f ) );
-			anyNonZero = true;
-		}
-	};
-
-	applyViseme( sample.viseme, sample.weight );
-	if ( sample.prevViseme != sample.viseme && sample.prevViseme != df3::dfls::Viseme::X )
-		applyViseme( sample.prevViseme, 1.0f - sample.weight );
+	const int prevVis = ( sample.prevViseme != sample.viseme ) ? static_cast<int>( sample.prevViseme ) : 0;
+	const float prevW = ( prevVis > 0 ) ? std::clamp( 1.0f - sample.weight, 0.0f, 1.0f ) : 0.0f;
+	df3::anim::ApplyFacialStateToMorphs( md, face, viseme, visWeight, prevVis, prevW, weights, anyNonZero );
 }
 
 const char *MusicMoodName( int mood )
@@ -902,6 +853,31 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 			const std::string lowAn = LowerAscii( an );
 			animIn.dead = ( lowAn.rfind( "death", 0 ) == 0 || lowAn == "dead" ||
 							lowAn.rfind( "dead_ground", 0 ) == 0 );
+			if ( !animIn.dead )
+			{
+				if ( lowAn.find( "pain" ) != std::string::npos || lowAn.find( "hurt" ) != std::string::npos )
+				{
+					animIn.facialEmotion = static_cast<int>( dfo_anim::FacialEmotion::Pain );
+					animIn.facialEmotionWeight = 0.85f;
+				}
+				else if ( lowAn.find( "fire" ) != std::string::npos || lowAn.find( "attack" ) != std::string::npos ||
+						  lowAn.find( "melee" ) != std::string::npos )
+				{
+					animIn.facialEmotion = static_cast<int>( dfo_anim::FacialEmotion::Angry );
+					animIn.facialEmotionWeight = 0.60f;
+				}
+				else if ( lowAn.find( "aim" ) != std::string::npos || lowAn.find( "combat" ) != std::string::npos ||
+						  lowAn.find( "rifle" ) != std::string::npos || lowAn.find( "phaser" ) != std::string::npos )
+				{
+					animIn.facialEmotion = static_cast<int>( dfo_anim::FacialEmotion::Focused );
+					animIn.facialEmotionWeight = 0.55f;
+				}
+				else if ( lowAn.find( "surpris" ) != std::string::npos || lowAn.find( "alarm" ) != std::string::npos )
+				{
+					animIn.facialEmotion = static_cast<int>( dfo_anim::FacialEmotion::Surprised );
+					animIn.facialEmotionWeight = 0.75f;
+				}
+			}
 		}
 		if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kEf2EntNone )
 		{
@@ -989,7 +965,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 				anyNonZero = true;
 			}
 		}
-		ApplyLipsyncToMorphs( *md, e.number, animOut.blinkWeight, weights, anyNonZero );
+		ApplyLipsyncToMorphs( *md, e.number, animOut.facialMorphs, weights, anyNonZero );
 		if ( anyNonZero )
 		{
 			gFrameMorphArena.push_back( std::move( weights ) );

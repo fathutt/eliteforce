@@ -392,6 +392,22 @@ bool ApplyPbrKey(const dfscript::Node& k, StageDef& dst, std::vector<std::string
 	return false;
 }
 
+bool ParseAlphaTestNode(const dfscript::Node& k, AlphaTest& out, std::vector<std::string>& warnings)
+{
+	if (k.items.size() != 1 || k.items[0].bVector)
+	{
+		warnings.push_back("DF3: " + k.Where() + ": invalid 'alphatest'; passed over");
+		return false;
+	}
+	const std::string f = ToLower(k.items[0].text);
+	if (f == "gt0") { out = AlphaTest::Gt0; return true; }
+	if (f == "lt128") { out = AlphaTest::Lt128; return true; }
+	if (f == "ge128") { out = AlphaTest::Ge128; return true; }
+	if (f == "ge192") { out = AlphaTest::Ge192; return true; }
+	warnings.push_back("DF3: " + k.Where() + ": unknown alphatest '" + k.items[0].text + "'; passed over");
+	return false;
+}
+
 void ParseStageNode(const dfscript::Node& block, StageDef& st, std::vector<std::string>& warnings)
 {
 	for (const dfscript::Node& k : block.kids)
@@ -655,17 +671,7 @@ void ParseStageNode(const dfscript::Node& block, StageDef& st, std::vector<std::
 		}
 		if (kw == "alphatest" || kw == "alphafunc")
 		{
-			if (k.items.size() != 1 || k.items[0].bVector)
-			{
-				warnings.push_back("DF3: " + k.Where() + ": invalid 'alphatest'; passed over");
-				continue;
-			}
-			const std::string f = ToLower(k.items[0].text);
-			if (f == "gt0") st.alphaTest = AlphaTest::Gt0;
-			else if (f == "lt128") st.alphaTest = AlphaTest::Lt128;
-			else if (f == "ge128") st.alphaTest = AlphaTest::Ge128;
-			else if (f == "ge192") st.alphaTest = AlphaTest::Ge192;
-			else warnings.push_back("DF3: " + k.Where() + ": unknown alphatest '" + k.items[0].text + "'; passed over");
+			ParseAlphaTestNode(k, st.alphaTest, warnings);
 			continue;
 		}
 		if (kw == "tcgen" || kw == "texgen")
@@ -868,6 +874,14 @@ void ParseMaterialNode(const dfscript::Node& mat, MaterialDef& out, std::vector<
 			if (ParseBoolItem(k, b) && b)
 			{
 				out.translucent = true;
+				out.hasTopLevelVisual = true;
+			}
+			continue;
+		}
+		if (kw == "alphatest" || kw == "alphafunc")
+		{
+			if (ParseAlphaTestNode(k, out.topLevelPbr.alphaTest, warnings))
+			{
 				out.hasTopLevelVisual = true;
 			}
 			continue;

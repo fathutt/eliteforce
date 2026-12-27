@@ -158,10 +158,14 @@ void TestSmoothSamplingAndPaths()
 	CHECK(sFull.weight > 0.99f);
 	CHECK(sFull.openness > 0.99f);
 
-	// Path mapping.
+	// Path mapping (including EF1 sound/voice and sound/vox_d paths, FACE-01).
 	CHECK(SoundPathToLipsyncPath("sound/chars/kyle/01kyk001.mp3") == "lipsync/chars/kyle/01kyk001.dfls");
 	CHECK(SoundPathToLipsyncPath("SOUND\\Chars\\Jan\\Line02.WAV") == "lipsync/chars/jan/line02.dfls");
 	CHECK(SoundPathToLipsyncPath("chars/luke/hello") == "lipsync/chars/luke/hello.dfls");
+	CHECK(SoundPathToLipsyncPath("sound/voice/janeway/cin/01/captainslog1.mp3") ==
+		  "lipsync/voice/janeway/cin/01/captainslog1.dfls");
+	CHECK(SoundPathToLipsyncPath("sound/vox_d/dockmaster/voy8/heymunro.wav") ==
+		  "lipsync/vox_d/dockmaster/voy8/heymunro.dfls");
 
 	// Deterministic rung fallback.
 	Sample fbOff = FallbackFromRung(0, 1, 100);

@@ -517,6 +517,45 @@ void TestTypedEnergyDirectFromDfm()
 	EXPECT(Near(tp.energy.intensity, 3.2f));
 }
 
+void TestTopLevelAlphaTestPbr()
+{
+	const char* src =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  cull: none\n"
+		"  alphatest: ge128\n"
+		"  albedo: texture/hair/hair_blonde\n"
+		"  normal: texture/hair/hair_blonde_n\n"
+		"  orm: texture/hair/hair_blonde_orm\n"
+		"  roughness: 0.38\n"
+		"}\n";
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
+	std::string err;
+	EXPECT(df3::dfm::Parse(src, "texture/hair/hair_blonde.dfm", def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.hasCull && def.cull == df3::dfm::CullMode::None);
+	EXPECT(def.hasTopLevelVisual);
+	EXPECT(def.topLevelPbr.alphaTest == df3::dfm::AlphaTest::Ge128);
+	EXPECT(def.albedo == "texture/hair/hair_blonde");
+	EXPECT(def.topLevelPbr.normalKind == df3::dfm::NormalMapKind::Normal);
+	EXPECT(def.topLevelPbr.physicalKind == df3::dfm::PhysicalMapKind::Orm);
+
+	df3::dfm::MaterialDef gt0;
+	EXPECT(df3::dfm::Parse("@version 2\n@kind dfm\nmaterial {\n  alphafunc: gt0\n}\n",
+		"cutout.dfm", gt0, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(gt0.hasTopLevelVisual);
+	EXPECT(gt0.topLevelPbr.alphaTest == df3::dfm::AlphaTest::Gt0);
+
+	df3::dfm::MaterialDef bad;
+	EXPECT(df3::dfm::Parse("@version 2\n@kind dfm\nmaterial {\n  alphatest: bogus\n}\n",
+		"bad.dfm", bad, warnings, err));
+	EXPECT(warnings.size() == 1);
+	EXPECT(bad.topLevelPbr.alphaTest == df3::dfm::AlphaTest::None);
+}
+
 } // namespace
 
 int main()
@@ -534,6 +573,7 @@ int main()
 	TestIncludeAndExtendBase();
 	TestDotAlphaGenRanges();
 	TestTypedEnergyDirectFromDfm();
+	TestTopLevelAlphaTestPbr();
 
 	if (g_failures != 0)
 	{

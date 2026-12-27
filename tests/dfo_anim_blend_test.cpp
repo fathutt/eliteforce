@@ -647,6 +647,104 @@ void TestLoopFramePreLoopMarkerFiresOnce()
     CHECK(midCount == 3);
 }
 
+void TestFace01GazeSaccadesBrowsEmotionsAndMorphs()
+{
+    dfo_model::ModelDef md = BuildTestBip01Model();
+    static constexpr const char* kMorphNames[] = {
+        "MORPH_M-B-P", "MORPH_C-T", "MORPH_E", "MORPH_A-I", "MORPH_O",
+        "MORPH_F-V", "MORPH_L-Th", "MORPH_Q-W", "MORPH_U",
+        "MORPH_LID-LSHUT", "MORPH_LID-RSHUT",
+        "MORPH_EYE_LOOK_L", "MORPH_EYE_LOOK_R", "MORPH_EYE_LOOK_U", "MORPH_EYE_LOOK_D",
+        "MORPH_BROWS-UP", "MORPH_BROW-LDN", "MORPH_BROW-RDN",
+        "MORPH_FROWN", "MORPH_SNEER-L", "MORPH_SNEER-R",
+        "MORPH_SMILE", "MORPH_PAIN", "MORPH_SURPRISE", "MORPH_ANGRY", "MORPH_JAW_WIDE"
+    };
+    md.morphNames.assign(std::begin(kMorphNames), std::end(kMorphNames));
+    md.RebuildIndices();
+
+    // 1. Eye gaze leads target to the left/up and triggers micro-saccades over time.
+    {
+        df3::anim::AnimSystem sys;
+        df3::anim::EntityAnimInput in;
+        in.stateKey = 701;
+        in.modelIndex = 1;
+        in.rawLegsAnim = 0;
+        in.hasLookAt = true;
+        in.lookAtWorld[0] = 90.0f;
+        in.lookAtWorld[1] = 65.0f;  // left of actor (+Y)
+        in.lookAtWorld[2] = 92.0f;  // above eye height (58)
+        df3::anim::EntityAnimOutput out;
+
+        for (int i = 0; i < 12; ++i) {
+            sys.BeginFrame(0.016f, static_cast<int64_t>(i) * 16000LL);
+            CHECK(sys.EvaluateEntity(md, in, out));
+        }
+        CHECK(out.facialMorphs.eyeLookL > 0.15f);
+        CHECK(out.facialMorphs.eyeLookR < 0.05f);
+        CHECK(out.facialMorphs.eyeLookU > 0.10f);
+
+        // Step over 3 seconds with fixed straight-ahead lookAt -> micro-saccades must move gaze slightly.
+        in.lookAtWorld[0] = 120.0f;
+        in.lookAtWorld[1] = 0.0f;
+        in.lookAtWorld[2] = 58.0f;
+        float minGaze = 1.0f;
+        float maxGaze = -1.0f;
+        for (int i = 0; i < 200; ++i) {
+            sys.BeginFrame(0.016f, (12 + i) * 16000LL);
+            CHECK(sys.EvaluateEntity(md, in, out));
+            const float gx = out.facialMorphs.eyeLookL - out.facialMorphs.eyeLookR;
+            minGaze = std::min(minGaze, gx);
+            maxGaze = std::max(maxGaze, gx);
+        }
+        CHECK((maxGaze - minGaze) > 0.05f);
+    }
+
+    // 2. Speaking drives brow emphasis with subtle natural L/R asymmetry; Angry/Smile/Pain drive FACS morphs.
+    {
+        df3::anim::AnimSystem sys;
+        df3::anim::EntityAnimInput in;
+        in.stateKey = 702;
+        in.modelIndex = 1;
+        in.rawLegsAnim = 0;
+        in.facialViseme = 4; // D (wide open)
+        in.facialVisemeWeight = 0.9f;
+        in.facialEmotion = static_cast<int>(dfo_anim::FacialEmotion::Angry);
+        in.facialEmotionWeight = 0.85f;
+        df3::anim::EntityAnimOutput out;
+
+        for (int i = 0; i < 20; ++i) {
+            sys.BeginFrame(0.016f, static_cast<int64_t>(i) * 16000LL);
+            CHECK(sys.EvaluateEntity(md, in, out));
+        }
+        CHECK(out.facialMorphs.angry > 0.50f);
+        CHECK(out.facialMorphs.browDownL > 0.25f);
+        CHECK(out.facialMorphs.browDownR > 0.25f);
+        CHECK(std::fabs(out.facialMorphs.browDownL - out.facialMorphs.browDownR) > 0.01f);
+
+        std::vector<float> weights(static_cast<size_t>(md.NumMorphs()), 0.0f);
+        bool anyNonZero = false;
+        df3::anim::ApplyFacialStateToMorphs(md, out.facialMorphs, 4, 0.9f, 5, 0.1f, weights, anyNonZero);
+        CHECK(anyNonZero);
+        CHECK(weights[static_cast<size_t>(md.MorphNumForName("MORPH_A-I"))] > 0.80f);
+        CHECK(weights[static_cast<size_t>(md.MorphNumForName("MORPH_ANGRY"))] > 0.50f);
+        CHECK(weights[static_cast<size_t>(md.MorphNumForName("MORPH_BROW-LDN"))] > 0.25f);
+        CHECK(weights[static_cast<size_t>(md.MorphNumForName("MORPH_BROW-RDN"))] > 0.25f);
+
+        // Dead state closes lids smoothly and clears angry expression.
+        in.dead = true;
+        in.facialViseme = 0;
+        in.facialVisemeWeight = 0.0f;
+        for (int i = 0; i < 40; ++i) {
+            sys.BeginFrame(0.016f, (20 + i) * 16000LL);
+            CHECK(sys.EvaluateEntity(md, in, out));
+        }
+        CHECK(out.facialMorphs.blinkL > 0.75f);
+        CHECK(out.facialMorphs.blinkR > 0.75f);
+        CHECK(out.facialMorphs.angry < 0.05f);
+        CHECK(out.facialMorphs.eyeLookL < 0.02f && out.facialMorphs.eyeLookR < 0.02f);
+    }
+}
+
 } // namespace
 
 int main()
@@ -658,6 +756,7 @@ int main()
     TestDeterministicSingleFireMarkers();
     TestTorsoInterruptAndFadeOutPreserveLowerBody();
     TestLoopFramePreLoopMarkerFiresOnce();
+    TestFace01GazeSaccadesBrowsEmotionsAndMorphs();
     if (gFails != 0) {
         std::fprintf(stderr, "dfo_anim_blend_test: %d failure(s)\n", gFails);
         return 1;

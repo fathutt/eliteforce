@@ -121,6 +121,44 @@ struct BlinkState
     float Step(float dtSec, bool dead);
 };
 
+// Per-entity oculomotor micro-saccades + gaze damping (FACE-01).
+struct EyeSaccadeState
+{
+    uint32_t rngState = 0x243F6A88u;
+    float timerSec = 0.0f;
+    float nextIntervalSec = 1.4f;
+    float targetOffsetX = 0.0f;
+    float targetOffsetY = 0.0f;
+    float smoothGazeX = 0.0f; // [-1, +1]: +1 = look left, -1 = look right
+    float smoothGazeY = 0.0f; // [-1, +1]: +1 = look up, -1 = look down
+    float browBiasSign = 1.0f; // deterministic subtle L/R asymmetry per actor
+
+    void Seed(int key);
+    void Step(float dtSec, float targetGazeX, float targetGazeY, bool dead);
+};
+
+// Resolved 60-144 FPS smoothed facial expression weights mapped onto 24 FACS MRPH targets.
+struct FacialMorphWeights
+{
+    float blinkL = 0.0f;
+    float blinkR = 0.0f;
+    float eyeLookL = 0.0f;
+    float eyeLookR = 0.0f;
+    float eyeLookU = 0.0f;
+    float eyeLookD = 0.0f;
+    float browUp = 0.0f;
+    float browDownL = 0.0f;
+    float browDownR = 0.0f;
+    float smile = 0.0f;
+    float frown = 0.0f;
+    float sneerL = 0.0f;
+    float sneerR = 0.0f;
+    float angry = 0.0f;
+    float pain = 0.0f;
+    float surprise = 0.0f;
+    float jawWide = 0.0f;
+};
+
 struct HitFlinchState
 {
     float amplitude = 0.0f;
@@ -225,8 +263,20 @@ struct EntityAnimOutput
     int resolvedTorsoFrame = 0;
     float blinkWeight = 0.0f;
     dfo_anim::FacialMorphHints facialMorphHints{};
+    FacialMorphWeights facialMorphs{};
     std::vector<FiredMarker> firedMarkers;
 };
+
+// Map procedural FacialMorphWeights + active lip-sync visemes onto ModelDef MRPH slots
+// with optional per-entity exponential smoothing across frames.
+void ApplyFacialStateToMorphs(const dfo_model::ModelDef& md,
+                              const FacialMorphWeights& face,
+                              int viseme,
+                              float visemeWeight,
+                              int prevViseme,
+                              float prevVisemeWeight,
+                              std::vector<float>& weights,
+                              bool& anyNonZero);
 
 class AnimSystem
 {
@@ -259,9 +309,12 @@ private:
         dfo_anim::SpringBoneSolver springSolver;
         dfo_anim::FacialLayer facialLayer;
         BlinkState blink;
+        EyeSaccadeState eyeGaze;
+        FacialMorphWeights smoothFace;
         HitFlinchState flinch;
 
         float idleTimeSec = 0.0f;
+        float speechCadenceSec = 0.0f;
         float smoothAimPitchDeg = 0.0f;
         float smoothLookYawDeg = 0.0f;
         float smoothLookPitchDeg = 0.0f;
