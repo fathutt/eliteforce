@@ -822,7 +822,9 @@ void testCanonicalFrameGraphAndLifetimeAliasing()
     check(dcLast >= dbFirst && dcFirst < dbLast, "DoF CoC and bokeh overlap at bokeh pass");
     check(dbLast < b0First, "DoF lifetime finishes before bloom pyramid");
     check(b0First <= b4First && b4Last <= b0Last, "bloom mip 4 lifetime is nested inside mip 0");
-    check(b0Last < tmFirst, "bloom pyramid lifetime finishes before tonemap");
+    // ENG-33 / BUG-6: tonemap_curve samples bloom mip 0 for Kodak 5247 halation,
+    // so BloomMip0 must overlap Tonemap at tonemap_curve and never alias with it.
+    check(b0Last >= tmFirst, "bloom mip 0 stays alive through tonemap_curve (BUG-6)");
 
     const std::vector<rg::FrameAttachmentMemoryReq> reqs = {
         { rg::FrameResourceRole::SceneCopy,  16u << 20, 65536, 0x1u, 0 },
@@ -841,20 +843,25 @@ void testCanonicalFrameGraphAndLifetimeAliasing()
     check(rg::PlanFrameAttachmentAliases(reqs, plan), "frame alias plan succeeds");
     check(plan.requestAttachmentIndices.size() == reqs.size(), "all transient requests planned");
     // 5 bloom mips overlap each other, so minimum blocks >= 5; disjoint stages
-    // (SceneCopy, Refraction, DofCoc/Bokeh, Tonemap) pack into those same 5 blocks.
+    // (SceneCopy, Refraction, DofCoc/Bokeh, Tonemap) pack into those same 5 blocks
+    // (Tonemap aliases with BloomMip1..4/SceneCopy, never with BloomMip0).
     check(plan.blocks.size() == 5, "10 transient attachments pack into 5 aliased memory blocks");
     check(plan.aliasedBytes < plan.separateBytes / 2, "aliasing cuts transient VRAM by >50%");
 
-    // Verify overlapping DoF buffers (2 and 3) never share a block.
-    int blockOfCoc = -1, blockOfBokeh = -1;
+    // Verify overlapping DoF buffers (2 and 3) and BloomMip0/Tonemap (4 and 9) never share a block.
+    int blockOfCoc = -1, blockOfBokeh = -1, blockOfBloom0 = -1, blockOfTonemap = -1;
     for (size_t b = 0; b < plan.blocks.size(); ++b) {
         for (uint32_t m : plan.blocks[b].members) {
             if (m == 2) blockOfCoc = (int)b;
             if (m == 3) blockOfBokeh = (int)b;
+            if (m == 4) blockOfBloom0 = (int)b;
+            if (m == 9) blockOfTonemap = (int)b;
         }
     }
     check(blockOfCoc >= 0 && blockOfBokeh >= 0 && blockOfCoc != blockOfBokeh,
           "overlapping DoF CoC and bokeh are never aliased into one block");
+    check(blockOfBloom0 >= 0 && blockOfTonemap >= 0 && blockOfBloom0 != blockOfTonemap,
+          "BloomMip0 and Tonemap are never aliased into one block (BUG-6)");
 }
 
 }  // namespace

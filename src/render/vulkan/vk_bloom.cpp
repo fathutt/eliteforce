@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_film_finish.h"
 #include "vk_backdrop_blur.h"
 #include "tr_underwater.h"
 #include "tr_motion_blur.h"
@@ -399,19 +400,26 @@ private:
 			vk_gpu_zone_begin( VKZ_POST );
 			vk_begin_color_pass( cmd, vk.godrays.raw_image_view, vk.godrays.width, vk.godrays.height, false );
 			{
-				VkDescriptorSet sets[2] = { vk.cmd->uniform_descriptor, tr.blueNoiseImage->descriptor_set };
+				VkDescriptorSet lightGridSet = ( tr.lightGridImage != nullptr )
+					? tr.lightGridImage->descriptor_set
+					: tr.empty3dImage->descriptor_set;
+				VkDescriptorSet sets[3] = {
+					vk.cmd->uniform_descriptor,
+					tr.blueNoiseImage->descriptor_set,
+					lightGridSet
+				};
 				uint32_t dynOffsets[VK_DESC_UNIFORM_COUNT] = {
 					0u,
 					vk.cmd->camera_ubo_offset,
 					vk.cmd->light_ubo_offset,
 					0u,
 					0u,
-					0u,
+					vk.cmd->fogs_ubo_offset,
 					0u
 				};
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_march_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_godrays, 0, 2, sets, VK_DESC_UNIFORM_COUNT, dynOffsets );
+					vk.pipeline_layout_godrays, 0, 3, sets, VK_DESC_UNIFORM_COUNT, dynOffsets );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_godrays,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysPush ), &s_godraysPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -423,12 +431,15 @@ private:
 		case kPassGodraysBlur:
 			vk_gpu_zone_begin( VKZ_POST );
 			vk_begin_color_pass( cmd, vk.godrays.blur_image_view, vk.godrays.width, vk.godrays.height, false );
-			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_blur_pipeline );
-			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.godrays.raw_descriptor, 0, nullptr );
-			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysBlurPush ), s_godraysBlurPush );
-			vkCmdDraw( cmd, 4, 1, 0, 0 );
+			{
+				VkDescriptorSet sets[2] = { vk.godrays.raw_descriptor, vk.scene_depth_descriptor };
+				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_blur_pipeline );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysBlurPush ), s_godraysBlurPush );
+				vkCmdDraw( cmd, 4, 1, 0, 0 );
+			}
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
 			break;
@@ -537,17 +548,35 @@ private:
 			vk_begin_color_pass( cmd, vk.tonemap.image_view,
 				(uint32_t)glConfig.vidWidth, (uint32_t)glConfig.vidHeight, false );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
-			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, nullptr );
 			{
-				const float tmPush[4] = {
-					s_tonemapExposure,
-					( backEnd.refdef.rdflags & RDF_doLAGoggles ) ? 1.0f : 0.0f,
-					backEnd.refdef.floatTime,
-					0.0f
+				const bool hasBloom = ( ctx->srcMip != 0 );
+				VkDescriptorSet sets[2] = {
+					vk.color_descriptor,
+					hasBloom ? vk.bloom_image_descriptor[0] : vk.color_descriptor
 				};
-				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( tmPush ), tmPush );
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
+
+				const bool isWorldView = ( ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) == 0 );
+				df3::film::FilmFinishInput fi{};
+				fi.mode            = ( isWorldView && r_filmFinish ) ? r_filmFinish->integer : 0;
+				fi.halation        = r_filmHalation ? r_filmHalation->value : 0.35f;
+				fi.grain           = r_filmGrain ? r_filmGrain->value : 0.24f;
+				fi.grade           = r_filmGrade ? r_filmGrade->value : 0.35f;
+				fi.vignette        = r_filmVignette ? r_filmVignette->value : 0.18f;
+				fi.chromatic       = r_filmChromatic ? r_filmChromatic->value : 0.12f;
+				fi.width           = glConfig.vidWidth;
+				fi.height          = glConfig.vidHeight;
+				fi.timeSec         = backEnd.refdef.floatTime;
+				fi.exposure        = s_tonemapExposure;
+				fi.laGoggles       = ( backEnd.refdef.rdflags & RDF_doLAGoggles ) != 0;
+				fi.hasBloom        = hasBloom;
+				fi.toneMapActive   = ( r_toneMap && r_toneMap->integer != 0 );
+				fi.debugViewActive = ( r_debugView && r_debugView->integer != 0 );
+
+				const df3::film::TonemapPushConstants tmPush = df3::film::BuildTonemapPush( fi );
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( tmPush ), &tmPush );
 			}
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
@@ -558,12 +587,13 @@ private:
 			vk_gpu_zone_begin( VKZ_POST );
 			vk_begin_scene_composite_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
-			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, nullptr );
 			{
-				const float copyPush[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
-				vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
-					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( copyPush ), copyPush );
+				VkDescriptorSet sets[2] = { vk.tonemap.descriptor, vk.tonemap.descriptor };
+				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
+				const df3::film::TonemapPushConstants copyPush{};
+				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
+					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( copyPush ), &copyPush );
 			}
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
@@ -848,6 +878,7 @@ private:
 
 			passes[pCount] = g.addPass( "godrays blur" );
 			g.read( passes[pCount], hGodraysRaw, fragment, sampled, readLayout );
+			g.read( passes[pCount], hDepth, fragment, sampled, readLayout );
 			g.write( passes[pCount], hGodraysBlur, colorOut, colorWrite, attachLayout );
 			m_ctx[pCount++] = PassCtx{ this, kPassGodraysBlur, 0, 0, 0 };
 
@@ -928,8 +959,12 @@ private:
 		if ( mask & ( kPostTonemap | kPostSmaa ) ) {
 			passes[pCount] = g.addPass( "tone map curve" );
 			g.read( passes[pCount], hScene, fragment, sampled, readLayout );
+			const bool bindBloom = ( ( mask & kPostBloom ) != 0 );
+			if ( bindBloom ) {
+				g.read( passes[pCount], hBloom[0], fragment, sampled, readLayout );
+			}
 			g.write( passes[pCount], hTonemap, colorOut, colorWrite, attachLayout );
-			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCurve, 0, 0, 0 };
+			m_ctx[pCount++] = PassCtx{ this, kPassTonemapCurve, bindBloom ? 1u : 0u, 0, 0 };
 
 			if ( mask & kPostSmaa ) {
 				passes[pCount] = g.addPass( "smaa edge" );
@@ -1592,32 +1627,60 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		}
 	}
 
-	// VOL-27: Half-res screen-space sun godrays via sceneDepth + shadow_atlas.
-	if ( !backEnd.doneGodRays && r_godRays && r_godRays->integer != 0
-		&& r_godRaysIntensity && r_godRaysIntensity->value > 0.001f
-		&& vk.godraysActive && backEnd.softParticlesReady && backEnd.sunCascadeCount > 0
+	// VOL-27 / P4-3 (ENG-36): Unified half-res linear HDR Volumetric Height Fog
+	// + Sun Godrays + Local Shadow/Cookie Light Shafts. Works on both outdoor
+	// maps and enclosed interiors with zero sun.
+	if ( !backEnd.doneGodRays
+		&& vk.godraysActive && backEnd.softParticlesReady
 		&& !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
 		&& backEnd.viewParms.portalView == PV_NONE
 		&& vk.godrays_march_pipeline != VK_NULL_HANDLE
 		&& vk.godrays_blur_pipeline != VK_NULL_HANDLE
 		&& vk.godrays_apply_pipeline != VK_NULL_HANDLE
-		&& tr.blueNoiseImage != nullptr ) {
-		float proj[16];
-		float currVP[16];
-		Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
-		proj[5] = -proj[5];
-		myGlMultMatrix( backEnd.viewParms.world.modelViewMatrix, proj, currVP );
+		&& vk.scene_depth_descriptor != VK_NULL_HANDLE
+		&& tr.blueNoiseImage != nullptr
+		&& tr.empty3dImage != nullptr ) {
+		const bool wantHeightFog = ( R_GetActiveHeightFog( nullptr ) != qfalse );
+		const bool wantSunShafts = ( r_godRays && r_godRays->integer != 0
+			&& r_godRaysIntensity && r_godRaysIntensity->value > 0.001f
+			&& backEnd.sunCascadeCount > 0 );
+		bool wantLocalShafts = false;
+		if ( r_godRaysLights && r_godRaysLights->integer != 0
+			&& r_godRaysLightsIntensity && r_godRaysLightsIntensity->value > 0.001f
+			&& backEnd.refdef.num_dlights > 0 ) {
+			const int nLights = MIN( backEnd.refdef.num_dlights, MAX_DLIGHTS );
+			for ( int li = 0; li < nLights; ++li ) {
+				const dlight_t *dl = &backEnd.refdef.dlights[li];
+				if ( dl->volumetricIntensity > 0.001f || ( wantHeightFog && dl->shadowSlot >= 0 ) ) {
+					wantLocalShafts = true;
+					break;
+				}
+			}
+		}
 
-		const float maxDist = ( backEnd.viewParms.sunCascadeFar > 256.0f )
-			? MIN( backEnd.viewParms.sunCascadeFar, 2560.0f ) : 2048.0f;
-		if ( df3::godrays::BuildPushData( currVP, backEnd.viewParms.projectionMatrix,
-				backEnd.viewParms.ori.origin, tr.sunDirection, tr.sunLight,
-				r_godRaysIntensity->value, maxDist, s_godraysPush ) ) {
-			s_godraysBlurPush[0] = 1.0f / (float)MAX( 1u, vk.godrays.width );
-			s_godraysBlurPush[1] = 1.0f / (float)MAX( 1u, vk.godrays.height );
-			s_godraysBlurPush[2] = 0.08f;
-			s_godraysBlurPush[3] = 0.0f;
-			mask |= kPostGodrays;
+		if ( wantSunShafts || wantHeightFog || wantLocalShafts ) {
+			float proj[16];
+			float currVP[16];
+			Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+			proj[5] = -proj[5];
+			myGlMultMatrix( backEnd.viewParms.world.modelViewMatrix, proj, currVP );
+
+			float maxDist = ( backEnd.viewParms.sunCascadeFar > 256.0f )
+				? MIN( backEnd.viewParms.sunCascadeFar, 2560.0f ) : 2048.0f;
+			if ( wantHeightFog ) {
+				const float fogFar = ( tr.distanceCull > 2048.0f ) ? tr.distanceCull : 4096.0f;
+				maxDist = MIN( MAX( maxDist, fogFar ), 8192.0f );
+			}
+			const float sunInt = wantSunShafts ? r_godRaysIntensity->value : 0.0f;
+			if ( df3::godrays::BuildAtmospherePushData( currVP, backEnd.viewParms.projectionMatrix,
+					backEnd.viewParms.ori.origin, tr.sunDirection, tr.sunLight,
+					sunInt, maxDist, wantHeightFog, wantLocalShafts, s_godraysPush ) ) {
+				s_godraysBlurPush[0] = 1.0f / (float)MAX( 1u, vk.godrays.width );
+				s_godraysBlurPush[1] = 1.0f / (float)MAX( 1u, vk.godrays.height );
+				s_godraysBlurPush[2] = s_godraysPush.depthStepParams[0]; // projB
+				s_godraysBlurPush[3] = s_godraysPush.depthStepParams[1]; // projC
+				mask |= kPostGodrays;
+			}
 		}
 	}
 

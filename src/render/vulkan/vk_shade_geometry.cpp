@@ -22,8 +22,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_dfw.h"
+#include "tr_dfw_instancing.h"
 #include "tr_dissolve.h"
 #include "tr_liquid_waves.h"
+#include "tr_material_overlay.h"
+#include "tr_surface_sprite_cards.h"
 #include "vk_draw_state.h"
 
 static VkBuffer shade_bufs[12];	// +4 qtangents, lightdir, bones, weight
@@ -667,9 +671,43 @@ void vk_update_sky_cube_descriptor( void ) {
 	}
 }
 
+// vk_update_light_volume_descriptor (ENG-48 / BUG-15)
+void vk_update_light_volume_descriptor( void ) {
+	VkWriteDescriptorSet	desc;
+	const image_t			*vol;
+	uint32_t				i;
+
+	vol = tr.lightGridImage ? tr.lightGridImage : tr.empty3dImage;
+
+	if ( vol == nullptr || vol->descriptor_info.imageView == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	vk_wait_idle();
+
+	desc.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	desc.pNext = nullptr;
+	desc.dstBinding = VK_DESC_UNIFORM_LIGHT_VOLUME_BINDING;
+	desc.dstArrayElement = 0;
+	desc.descriptorCount = 1;
+	desc.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	desc.pImageInfo = &vol->descriptor_info;
+	desc.pBufferInfo = nullptr;
+	desc.pTexelBufferView = nullptr;
+
+	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
+		if ( vk.tess[i].uniform_descriptor == VK_NULL_HANDLE )
+			continue;
+
+		desc.dstSet = vk.tess[i].uniform_descriptor;
+		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, nullptr );
+	}
+}
+
 void vk_update_attachment_descriptors( void ) {
 
 	vk_update_sky_cube_descriptor();
+	vk_update_light_volume_descriptor();
 
 	if ( vk.color_image_view )
 	{
@@ -1260,7 +1298,7 @@ void vk_create_instance_ssbo( uint32_t capacity )
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.pNext = nullptr;
 	desc.flags = 0;
-	desc.size = (VkDeviceSize)capacity * 64u;
+	desc.size = (VkDeviceSize)capacity * sizeof( df3::instancing::GpuInstanceData );
 	desc.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 	desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	desc.queueFamilyIndexCount = 0;
@@ -1298,7 +1336,8 @@ uint32_t vk_upload_instances( const void *data, uint32_t count, uint32_t *outFir
 	const uint32_t toCopy = ( count <= avail ) ? count : avail;
 	const uint32_t first = vk.cmd->instance_ssbo_offset;
 
-	Com_Memcpy( vk.cmd->instance_ssbo_ptr + (size_t)first * 64u, data, (size_t)toCopy * 64u );
+	constexpr size_t kInstStride = sizeof( df3::instancing::GpuInstanceData );
+	Com_Memcpy( vk.cmd->instance_ssbo_ptr + (size_t)first * kInstStride, data, (size_t)toCopy * kInstStride );
 	vk.cmd->instance_ssbo_offset += toCopy;
 
 	if ( outFirstInstance )
@@ -3214,13 +3253,16 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 		if ( !cmd )
 			break;
 
+		const df3::surface_sprites::CardIndexRange cardRange =
+			df3::surface_sprites::GetCardIndexRange( group->def.card_count );
+
 		for ( j = 0; (int)j < group->num_commands; j++ )
 		{
 			const vk_ss_group_cmd_t* group_cmd = &group->cmd[j];
 
-			cmd[j].indexCount		= 6;
+			cmd[j].indexCount		= cardRange.indexCount;
 			cmd[j].instanceCount	= group_cmd->numInstances;
-			cmd[j].firstIndex		= 0;
+			cmd[j].firstIndex		= cardRange.firstIndex;
 			cmd[j].vertexOffset		= 0;
 			cmd[j].firstInstance	= group_cmd->firstInstance;
 		}
@@ -3491,6 +3533,34 @@ void RB_StageIteratorGeneric( void )
 		uniform_global.hologramColor[1]  = 0.72f;
 		uniform_global.hologramColor[2]  = 1.00f;
 		uniform_global.hologramColor[3]  = 0.78f;
+	}
+
+	// ENG-34: Single-pass dynamic PBR material overlay uniform setup.
+	if ( r_materialOverlays && r_materialOverlays->integer
+		&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
+		&& !isHologramEnt && !backEnd.depthPrepass && !backEnd.refractionFill )
+	{
+		uint8_t oMode = backEnd.currentEntity->e.overlayMode;
+		uint8_t oInt  = backEnd.currentEntity->e.overlayIntensity;
+		const uint8_t *oRgba = backEnd.currentEntity->e.overlayRGBA;
+		static const uint8_t kNoTint[4] = { 0, 0, 0, 0 };
+
+		if ( oMode == 0 && r_debugOverlay && r_debugOverlay->integer > 0
+			&& backEnd.currentEntity->e.reType == RT_MODEL
+			&& !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) )
+		{
+			oMode = static_cast<uint8_t>( r_debugOverlay->integer );
+			oInt  = 235;
+			oRgba = kNoTint;
+		}
+		if ( oMode > 0 && oInt > 0 ) {
+			df3::material_overlay::BuildOverlayUniforms(
+				oMode, oInt, oRgba,
+				(float)backEnd.refdef.floatTime,
+				backEnd.currentEntity->e.shaderTime,
+				uniform_global.overlayParams,
+				uniform_global.overlayColor );
+		}
 	}
 
 	// Liquid surfaces. Decided per draw rather than at shader load, so that
@@ -3958,10 +4028,11 @@ void RB_StageIteratorGeneric( void )
 				? tess.shader->liquidParams
 				: df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( tess.shader->liquidType ) );
 			const qboolean isLava = ( tess.shader->liquidType == LIQUID_LAVA ) ? qtrue : qfalse;
+			const qboolean isClearWater = ( tess.shader->liquidType == LIQUID_WATER ) ? qtrue : qfalse;
 
 			const float waveSpeed   = ( r_liquidWaveSpeed->value <= 0.0f )   ? 0.0f : lp.waveSpeed;
 			const float normalScale = ( r_liquidNormalScale->value <= 0.0f ) ? 0.0f : lp.normalScale;
-			const float foamWidth   = ( r_liquidFoam->value <= 0.0f )        ? 0.0f : lp.foam;
+			const float foamWidth   = ( r_liquidFoam->value <= 0.0f )        ? 0.0f : ( lp.foam * ( r_liquidFoam->value / 24.0f ) );
 			const float refractBend = ( r_liquidRefract->value <= 0.0f )     ? 0.0f : lp.refract;
 			const float fresnel     = ( r_liquidFresnel->value <= 0.0f )     ? 0.0f : lp.fresnel;
 
@@ -3970,17 +4041,33 @@ void RB_StageIteratorGeneric( void )
 			uniform_global.liquid[2] = waveSpeed;
 			uniform_global.liquid[3] = normalScale;
 
+			vec3_t dfwSunDir = { 0.0f, 0.0f, 1.0f };
+			vec3_t dfwSunCol = { 0.0f, 0.0f, 0.0f };
+			vec3_t dfwZenith = { 0.0f, 0.0f, 0.0f };
+			vec3_t dfwHorizon = { 0.0f, 0.0f, 0.0f };
+			const qboolean hasDfwSky = R_DfwGetSkyParams(
+				tr.world, dfwSunDir, dfwSunCol, dfwZenith, dfwHorizon, nullptr );
+
 			const qboolean hasMapSun = ( ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f )
 				&& VectorLength( tr.sunDirection ) > 0.5f ) ? qtrue : qfalse;
 			if ( ( hasMapSun || tr.sunShader != nullptr ) && VectorLength( tr.sunDirection ) > 0.5f ) {
 				VectorCopy( tr.sunDirection, uniform_global.liquidLight );
+			} else if ( hasDfwSky && VectorLength( dfwSunDir ) > 0.5f ) {
+				VectorCopy( dfwSunDir, uniform_global.liquidLight );
+				VectorNormalize( uniform_global.liquidLight );
 			} else {
 				VectorSet( uniform_global.liquidLight, 0.0f, 0.0f, 1.0f );
 			}
 			uniform_global.liquidLight[3] = MAX( lp.specExp, 1.0f );
 
 			// Fallback grazing sky colour when the map has no sky cubemap.
-			VectorSet( uniform_global.liquidSky, 0.55f, 0.68f, 0.85f );
+			if ( hasDfwSky ) {
+				uniform_global.liquidSky[0] = 0.5f * ( MAX( dfwZenith[0], 0.0f ) + MAX( dfwHorizon[0], 0.0f ) );
+				uniform_global.liquidSky[1] = 0.5f * ( MAX( dfwZenith[1], 0.0f ) + MAX( dfwHorizon[1], 0.0f ) );
+				uniform_global.liquidSky[2] = 0.5f * ( MAX( dfwZenith[2], 0.0f ) + MAX( dfwHorizon[2], 0.0f ) );
+			} else {
+				VectorSet( uniform_global.liquidSky, 0.55f, 0.68f, 0.85f );
+			}
 			uniform_global.liquidSky[3] = fresnel;
 
 			// Quality toggles from graphics settings (disabled for opaque lava).
@@ -3989,9 +4076,10 @@ void RB_StageIteratorGeneric( void )
 			uniform_global.liquidSkyTint[3] = tr.skyCubeIsMap ? 1.0f : 0.0f;
 
 			uniform_global.liquidSsr[0] = isLava ? 0.0f : r_liquidSsr->value;
-			uniform_global.liquidSsr[1] = 0.0f;
-			uniform_global.liquidSsr[2] = 0.0f;
-			uniform_global.liquidSsr[3] = 0.0f;
+			df3::liquid::ComputeLiquidFallbackLight(
+				hasDfwSky != qfalse, dfwZenith, dfwHorizon, dfwSunCol,
+				hasMapSun != qfalse, tr.sunLight, tr.skyCubeIsMap != qfalse,
+				&uniform_global.liquidSsr[1] );
 
 			{
 				const float clarity = MAX( lp.clarity, 1.0f );
@@ -4007,8 +4095,8 @@ void RB_StageIteratorGeneric( void )
 			VectorCopy( lp.foamColor, uniform_global.liquidFoam );
 			uniform_global.liquidFoam[3] = ( foamWidth > 0.0f ) ? 1.0f : 0.0f;
 
-			uniform_global.liquidCaustic[0] = 0.0f;
-			uniform_global.liquidCaustic[1] = 0.0f;
+			uniform_global.liquidCaustic[0] = isClearWater ? MAX( r_liquidCaustic->value, 0.0f ) : 0.0f;
+			uniform_global.liquidCaustic[1] = isClearWater ? MAX( r_liquidChroma->value, 0.0f ) : 0.0f;
 			uniform_global.liquidCaustic[2] =
 				( tess.shader->liquidType == LIQUID_FALL ) ? 1.0f : 0.0f;
 			uniform_global.liquidCaustic[3] = 0.0f;
@@ -4016,24 +4104,17 @@ void RB_StageIteratorGeneric( void )
 			uniform_global.liquidRefract[0] = refractBend;
 			uniform_global.liquidRefract[1] = ( r_liquidBlur->value <= 0.0f ) ? 0.0f : lp.blur;
 			uniform_global.liquidRefract[2] = ( r_liquidEdge->value <= 0.0f ) ? 0.0f : lp.edgeFade;
-			uniform_global.liquidRefract[3] = 0.0f;
+			uniform_global.liquidRefract[3] = isClearWater ? MAX( r_liquidChroma->value, 0.0f ) : 0.0f;
 
 			// VOL-05: self-emission for slime/lava.
 			VectorCopy( lp.emissive, uniform_global.liquidEmissive );
 			uniform_global.liquidEmissive[3] = lp.emissiveContrast;
 
-			// VOL-23: sun highlight colour applied under Fresnel (normalized from
-			// map sunLight so it stays consistent across Q3 0..255 and DFW HDR,
-			// or muted indoor fallback when no sun is present).
-			if ( hasMapSun ) {
-				const float maxC = MAX( tr.sunLight[0], MAX( tr.sunLight[1], tr.sunLight[2] ) );
-				const float inv = ( maxC > 1e-4f ) ? ( 1.5f / maxC ) : 0.0f;
-				uniform_global.liquidSunColor[0] = tr.sunLight[0] * inv;
-				uniform_global.liquidSunColor[1] = tr.sunLight[1] * inv;
-				uniform_global.liquidSunColor[2] = tr.sunLight[2] * inv;
-			} else {
-				VectorSet( uniform_global.liquidSunColor, 0.35f, 0.42f, 0.50f );
-			}
+			// ENG-48 (BUG-15): preserve true linear HDR sun/moon radiance and color
+			// (no 1.5/maxC normalization blow-up on dark night maps).
+			df3::liquid::ComputeLiquidSunColor(
+				hasDfwSky != qfalse, hasMapSun != qfalse, tr.sunLight, dfwSunCol,
+				tr.skyCubeIsMap != qfalse, uniform_global.liquidSunColor );
 			uniform_global.liquidSunColor[3] = isLava ? 1.0f : 0.0f;
 
 			// VOL-21: 16-entry analytical contact ripple ring buffer.

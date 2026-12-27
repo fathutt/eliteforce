@@ -87,6 +87,11 @@ void CL_InitGameCvars( void )
 	Cvar_Register( nullptr, "cg_marks", "1", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "cg_fov", "90", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "cg_fovAspectAdjust", "1", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_fovViewmodel", "65", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_thirdPersonFov", "63", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_thirdPersonDynamic", "1", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_thirdPersonAutoAlpha", "1", CVAR_ARCHIVE );
+	Cvar_Register( nullptr, "cg_firstPersonModern", "1", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );

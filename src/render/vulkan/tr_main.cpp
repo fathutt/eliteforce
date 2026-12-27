@@ -1625,6 +1625,13 @@ R_GenerateDrawSurfs
 */
 static void R_GenerateDrawSurfs( viewParms_t *viewParms, trRefdef_t *refdef )
 {
+	// ENG-44: Clear dynamic character shadow & contact AO state per view so
+	// menu, portal, and cubemap views never inherit stale entries.
+	tr.viewParms.hasDynSunShadow = qfalse;
+	tr.viewParms.dynSunCascade.shadowHead = nullptr;
+	tr.viewParms.dynSunCascade.shadowTail = nullptr;
+	tr.viewParms.numContactShadows = 0;
+
 	R_AddWorldSurfaces( viewParms, refdef );
 
 	R_AddPolygonSurfaces( refdef );

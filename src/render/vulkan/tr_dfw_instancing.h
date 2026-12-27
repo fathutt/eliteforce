@@ -30,17 +30,28 @@ namespace df3::instancing
 inline constexpr uint32_t kMaxInstanceLods = 4;
 inline constexpr uint32_t kDefaultMaxGpuInstances = 32768;
 
-// std430-aligned 64-byte per-instance GPU payload matching vkInstanceData_t
+// Per-instance precomputed .dfl 3D lightgrid radiance & dominant direction (ENG-45 / BUG-13).
+struct InstanceLight
+{
+	float ambientLight[4] = { 0.0f, 0.0f, 0.0f, 0.0f }; // rgb = linear HDR ambient, w = 1 if valid else 0
+	float directedLight[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float lightDir[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+};
+
+// std430-aligned 112-byte per-instance GPU payload matching vkInstanceData_t
 // in assets/shaders/glsl/gen_vert.tmpl (set 0, binding 12).
 struct alignas(16) GpuInstanceData
 {
-	float row0[4]; // m00, m01, m02, tx
-	float row1[4]; // m10, m11, m12, ty
-	float row2[4]; // m20, m21, m22, tz
+	float row0[4];          // m00, m01, m02, tx
+	float row1[4];          // m10, m11, m12, ty
+	float row2[4];          // m20, m21, m22, tz
 	float color[4];
+	float ambientLight[4];  // ENG-45: rgb = linear HDR ambient, w > 0.5 = per-instance lit
+	float directedLight[4]; // ENG-45: rgb = linear HDR directed
+	float lightDir[4];      // ENG-45: xyz = world unit light direction
 };
 
-static_assert(sizeof(GpuInstanceData) == 64, "GpuInstanceData must be 64 bytes (std430)");
+static_assert(sizeof(GpuInstanceData) == 112, "GpuInstanceData must be 112 bytes (std430)");
 
 // Plane convention matching DF3/Q3 cplane_t: dot(normal, p) - dist >= 0 is inside.
 struct FrustumPlane
@@ -68,6 +79,8 @@ struct CullView
 	uint32_t maxGpuInstances = kDefaultMaxGpuInstances;
 	const uint32_t* modelAvailableLods = nullptr; // optional per-model LOD count
 	uint32_t modelAvailableLodsCount = 0;
+	const InstanceLight* instanceLights = nullptr; // ENG-45: optional per-instance .dfl lightgrid cache
+	uint32_t instanceLightsCount = 0;
 };
 
 struct CullStats
@@ -341,6 +354,19 @@ inline void CullAndBatchInstances(const dfw::InstanceData& data,
 		std::memcpy(dst.row1, src.transform + 4, sizeof(dst.row1));
 		std::memcpy(dst.row2, src.transform + 8, sizeof(dst.row2));
 		std::memcpy(dst.color, src.color, sizeof(dst.color));
+		if (view.instanceLights && ref.instIdx < view.instanceLightsCount)
+		{
+			const InstanceLight& li = view.instanceLights[ref.instIdx];
+			std::memcpy(dst.ambientLight, li.ambientLight, sizeof(dst.ambientLight));
+			std::memcpy(dst.directedLight, li.directedLight, sizeof(dst.directedLight));
+			std::memcpy(dst.lightDir, li.lightDir, sizeof(dst.lightDir));
+		}
+		else
+		{
+			std::memset(dst.ambientLight, 0, sizeof(dst.ambientLight));
+			std::memset(dst.directedLight, 0, sizeof(dst.directedLight));
+			dst.lightDir[0] = 0.0f; dst.lightDir[1] = 0.0f; dst.lightDir[2] = 1.0f; dst.lightDir[3] = 0.0f;
+		}
 	}
 
 	if (outStats)

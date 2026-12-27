@@ -411,25 +411,289 @@ inline void SampleHdrLightGrid( const float origin[3], const float invSize[3], c
 		return;
 
 	// Props planted into terrain or walls (tree trunks, boulders) can have all 8
-	// surrounding cells marked LS_NONE. Step upward first, then axially by 1 cell.
+	// surrounding cells marked LS_NONE. Average valid 1-ring axial neighbors first
+	// to avoid arbitrary axis bias, falling back to +2*cellZ if still buried.
 	const float cellX = ( invSize[0] > 1e-6f ) ? ( 1.0f / invSize[0] ) : 64.0f;
 	const float cellY = ( invSize[1] > 1e-6f ) ? ( 1.0f / invSize[1] ) : 64.0f;
 	const float cellZ = ( invSize[2] > 1e-6f ) ? ( 1.0f / invSize[2] ) : 128.0f;
-	const float offsets[][3] = {
+	const float ring1[][3] = {
 		{ 0.0f, 0.0f, cellZ },
-		{ 0.0f, 0.0f, cellZ * 2.0f },
 		{ cellX, 0.0f, 0.0f },
 		{ -cellX, 0.0f, 0.0f },
 		{ 0.0f, cellY, 0.0f },
 		{ 0.0f, -cellY, 0.0f },
 		{ 0.0f, 0.0f, -cellZ },
 	};
-	for ( const auto &off : offsets )
+
+	float sumAmb[3] = { 0.0f, 0.0f, 0.0f };
+	float sumDir[3] = { 0.0f, 0.0f, 0.0f };
+	float sumVec[3] = { 0.0f, 0.0f, 0.0f };
+	int validCount = 0;
+	for ( const auto &off : ring1 )
 	{
 		const float cand[3] = { point[0] + off[0], point[1] + off[1], point[2] + off[2] };
 		if ( trySampleAt( cand ) )
-			return;
+		{
+			const float lum = std::max( outDirected255[0] * 0.2126f + outDirected255[1] * 0.7152f + outDirected255[2] * 0.0722f, 1.0f );
+			for ( int c = 0; c < 3; ++c )
+			{
+				sumAmb[c] += outAmbient255[c];
+				sumDir[c] += outDirected255[c];
+				sumVec[c] += outDir[c] * lum;
+			}
+			++validCount;
+		}
 	}
+	if ( validCount > 0 )
+	{
+		const float inv = 1.0f / static_cast<float>( validCount );
+		for ( int c = 0; c < 3; ++c )
+		{
+			outAmbient255[c] = sumAmb[c] * inv;
+			outDirected255[c] = sumDir[c] * inv;
+		}
+		const float vLen = std::sqrt( sumVec[0] * sumVec[0] + sumVec[1] * sumVec[1] + sumVec[2] * sumVec[2] );
+		if ( vLen > 1e-6f )
+		{
+			outDir[0] = sumVec[0] / vLen;
+			outDir[1] = sumVec[1] / vLen;
+			outDir[2] = sumVec[2] / vLen;
+		}
+		return;
+	}
+
+	const float up2[3] = { point[0], point[1], point[2] + cellZ * 2.0f };
+	trySampleAt( up2 );
+}
+
+// ENG-45 (BUG-13): Exterior multi-probe HDR lightgrid sampler for large static
+// models (boulders, cliffs) and tall SSBO vegetation instances.
+// When world bounds exceed 0.75 * cellSize, probes 6 exterior points (top crown,
+// 4 upper side faces, plus center if open) and blends all valid air samples so
+// a closed prop mesh never self-occludes its own center into LS_NONE or collapses
+// into a single overhead leaf shadow.
+inline void SampleHdrLightGridBounds(
+	const float gridOrigin[3],
+	const float invSize[3],
+	const int bounds[3],
+	const HdrGridCell *palette,
+	uint32_t paletteCount,
+	const uint32_t *indices,
+	uint32_t indexCount,
+	const float worldMins[3],
+	const float worldMaxs[3],
+	const uint8_t lightStyleColors[64][4],
+	float ambientScale,
+	float directedScale,
+	float outAmbient255[3],
+	float outDirected255[3],
+	float outDir[3] )
+{
+	const float cx = 0.5f * ( worldMins[0] + worldMaxs[0] );
+	const float cy = 0.5f * ( worldMins[1] + worldMaxs[1] );
+	const float cz = 0.5f * ( worldMins[2] + worldMaxs[2] );
+	const float center[3] = { cx, cy, cz };
+
+	const float cellX = ( invSize[0] > 1e-6f ) ? ( 1.0f / invSize[0] ) : 64.0f;
+	const float cellY = ( invSize[1] > 1e-6f ) ? ( 1.0f / invSize[1] ) : 64.0f;
+	const float cellZ = ( invSize[2] > 1e-6f ) ? ( 1.0f / invSize[2] ) : 128.0f;
+	const float extX = std::max( 0.0f, worldMaxs[0] - worldMins[0] );
+	const float extY = std::max( 0.0f, worldMaxs[1] - worldMins[1] );
+	const float extZ = std::max( 0.0f, worldMaxs[2] - worldMins[2] );
+	const float minCellXY = std::min( cellX, cellY );
+
+	// Small props and humanoid characters keep exact single-point responsiveness.
+	if ( std::max( extX, extY ) <= 0.75f * minCellXY && extZ <= 0.75f * cellZ )
+	{
+		SampleHdrLightGrid( gridOrigin, invSize, bounds, palette, paletteCount, indices, indexCount,
+							center, lightStyleColors, ambientScale, directedScale,
+							outAmbient255, outDirected255, outDir );
+		return;
+	}
+
+	outAmbient255[0] = outAmbient255[1] = outAmbient255[2] = 0.0f;
+	outDirected255[0] = outDirected255[1] = outDirected255[2] = 0.0f;
+	outDir[0] = 0.0f; outDir[1] = 0.0f; outDir[2] = 1.0f;
+
+	if ( !palette || paletteCount == 0 || !indices || indexCount == 0 ||
+		 bounds[0] <= 0 || bounds[1] <= 0 || bounds[2] <= 0 )
+		return;
+
+	const uint32_t strideY = static_cast<uint32_t>( bounds[0] );
+	const uint32_t strideZ = static_cast<uint32_t>( bounds[0] ) * static_cast<uint32_t>( bounds[1] );
+
+	auto trySampleStrict = [&]( const float pt[3], float ambOut[3], float dirOut[3], float vecOut[3] ) -> bool {
+		int pos[3];
+		float frac[3];
+		for ( int i = 0; i < 3; ++i )
+		{
+			const float v = ( pt[i] - gridOrigin[i] ) * invSize[i];
+			pos[i] = static_cast<int>( std::floor( v ) );
+			frac[i] = v - static_cast<float>( pos[i] );
+			if ( pos[i] < 0 )
+			{
+				pos[i] = 0;
+				frac[i] = 0.0f;
+			}
+			else if ( pos[i] >= bounds[i] - 1 )
+			{
+				pos[i] = std::max( 0, bounds[i] - 1 );
+				frac[i] = 0.0f;
+			}
+		}
+
+		const uint32_t baseOffset = static_cast<uint32_t>( pos[0] ) +
+									static_cast<uint32_t>( pos[1] ) * strideY +
+									static_cast<uint32_t>( pos[2] ) * strideZ;
+
+		float totalFactor = 0.0f;
+		float amb[3] = { 0.0f, 0.0f, 0.0f };
+		float dir[3] = { 0.0f, 0.0f, 0.0f };
+		float direction[3] = { 0.0f, 0.0f, 0.0f };
+
+		for ( int corner = 0; corner < 8; ++corner )
+		{
+			float factor = 1.0f;
+			uint32_t offset = baseOffset;
+			if ( corner & 1 )
+			{
+				if ( pos[0] + 1 >= bounds[0] ) continue;
+				factor *= frac[0];
+				offset += 1u;
+			}
+			else
+			{
+				factor *= ( 1.0f - frac[0] );
+			}
+			if ( corner & 2 )
+			{
+				if ( pos[1] + 1 >= bounds[1] ) continue;
+				factor *= frac[1];
+				offset += strideY;
+			}
+			else
+			{
+				factor *= ( 1.0f - frac[1] );
+			}
+			if ( corner & 4 )
+			{
+				if ( pos[2] + 1 >= bounds[2] ) continue;
+				factor *= frac[2];
+				offset += strideZ;
+			}
+			else
+			{
+				factor *= ( 1.0f - frac[2] );
+			}
+
+			if ( factor <= 0.0f || offset >= indexCount )
+				continue;
+
+			const uint32_t palIdx = indices[offset];
+			if ( palIdx >= paletteCount )
+				continue;
+			const HdrGridCell &cell = palette[palIdx];
+			if ( cell.styles[0] == 255u )
+				continue;
+
+			totalFactor += factor;
+			for ( int s = 0; s < 4; ++s )
+			{
+				const uint8_t style = cell.styles[s];
+				if ( style == 255u ) break;
+				if ( style >= 64u ) continue;
+				for ( int c = 0; c < 3; ++c )
+				{
+					const float styleScale = static_cast<float>( lightStyleColors[style][c] );
+					amb[c] += factor * cell.ambientLight[s][c] * styleScale;
+					dir[c] += factor * cell.directLight[s][c] * styleScale;
+				}
+			}
+
+			const float lng = static_cast<float>( cell.latLong[0] ) * ( detail::kTwoPi / 256.0f );
+			const float lat = static_cast<float>( cell.latLong[1] ) * ( detail::kTwoPi / 256.0f );
+			const float sinLng = std::sin( lng );
+			direction[0] += factor * ( std::cos( lat ) * sinLng );
+			direction[1] += factor * ( std::sin( lat ) * sinLng );
+			direction[2] += factor * std::cos( lng );
+		}
+
+		if ( totalFactor <= 0.0f )
+			return false;
+
+		const float inv = ( totalFactor < 0.99f ) ? ( 1.0f / totalFactor ) : 1.0f;
+		for ( int c = 0; c < 3; ++c )
+		{
+			ambOut[c] = amb[c] * inv * ambientScale;
+			dirOut[c] = dir[c] * inv * directedScale;
+		}
+		const float dLen = std::sqrt( direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] );
+		if ( dLen > 1e-6f )
+		{
+			vecOut[0] = direction[0] / dLen;
+			vecOut[1] = direction[1] / dLen;
+			vecOut[2] = direction[2] / dLen;
+		}
+		else
+		{
+			vecOut[0] = 0.0f; vecOut[1] = 0.0f; vecOut[2] = 1.0f;
+		}
+		return true;
+	};
+
+	const float pad = 12.0f;
+	const float zUpper = worldMins[2] + 0.72f * extZ;
+	struct Probe { float pt[3]; float weight; };
+	const Probe probes[6] = {
+		{ { cx, cy, worldMaxs[2] + pad }, 1.5f },
+		{ { worldMaxs[0] + pad, cy, zUpper }, 1.0f },
+		{ { worldMins[0] - pad, cy, zUpper }, 1.0f },
+		{ { cx, worldMaxs[1] + pad, zUpper }, 1.0f },
+		{ { cx, worldMins[1] - pad, zUpper }, 1.0f },
+		{ { cx, cy, cz }, 1.0f },
+	};
+
+	float wSum = 0.0f;
+	float ambAcc[3] = { 0.0f, 0.0f, 0.0f };
+	float dirAcc[3] = { 0.0f, 0.0f, 0.0f };
+	float vecAcc[3] = { 0.0f, 0.0f, 0.0f };
+
+	for ( const auto &pr : probes )
+	{
+		float pAmb[3], pDir[3], pVec[3];
+		if ( !trySampleStrict( pr.pt, pAmb, pDir, pVec ) )
+			continue;
+		const float lum = std::max( pDir[0] * 0.2126f + pDir[1] * 0.7152f + pDir[2] * 0.0722f, 1.0f );
+		for ( int c = 0; c < 3; ++c )
+		{
+			ambAcc[c] += pAmb[c] * pr.weight;
+			dirAcc[c] += pDir[c] * pr.weight;
+			vecAcc[c] += pVec[c] * ( pr.weight * lum );
+		}
+		wSum += pr.weight;
+	}
+
+	if ( wSum > 0.0f )
+	{
+		const float invW = 1.0f / wSum;
+		for ( int c = 0; c < 3; ++c )
+		{
+			outAmbient255[c] = ambAcc[c] * invW;
+			outDirected255[c] = dirAcc[c] * invW;
+		}
+		const float vLen = std::sqrt( vecAcc[0] * vecAcc[0] + vecAcc[1] * vecAcc[1] + vecAcc[2] * vecAcc[2] );
+		if ( vLen > 1e-6f )
+		{
+			outDir[0] = vecAcc[0] / vLen;
+			outDir[1] = vecAcc[1] / vLen;
+			outDir[2] = vecAcc[2] / vLen;
+		}
+		return;
+	}
+
+	SampleHdrLightGrid( gridOrigin, invSize, bounds, palette, paletteCount, indices, indexCount,
+						probes[0].pt, lightStyleColors, ambientScale, directedScale,
+						outAmbient255, outDirected255, outDir );
 }
 
 // Soft-knee HDR entity lightgrid compression (FIX-01): keeps normal interior

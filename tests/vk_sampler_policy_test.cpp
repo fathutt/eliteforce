@@ -1,79 +1,135 @@
 /*
 ===========================================================================
-Copyright (C) 2026 Elite Force Engine contributors
+Copyright (C) 2026 DF3 Engine contributors
 
-DF3 Engine / Elite Force Engine is free software; you can redistribute it
-and/or modify it under the terms of the GNU General Public License version 2
-as published by the Free Software Foundation -- version 2 only, not "or any
-later version".
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-// Unit tests for ART-01 boomer-shooter Vulkan sampler filter & anisotropy policy.
+// P4-1 (ENG-32) unit tests for split retro-albedo / smooth-normal sampler policy.
 
 #include "render/vulkan/vk_sampler_policy.h"
 
+#include <cmath>
 #include <cstdio>
 
-namespace
-{
+static int g_failures = 0;
 
-int gChecks = 0;
-int gFailures = 0;
+#define CHECK( cond ) do { \
+	if ( !( cond ) ) { \
+		std::fprintf( stderr, "FAIL line %d: %s\n", __LINE__, #cond ); \
+		++g_failures; \
+	} \
+} while ( 0 )
 
-#define CHECK(cond)                                                               \
-	do {                                                                          \
-		++gChecks;                                                                \
-		if (!(cond)) {                                                            \
-			std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);  \
-			++gFailures;                                                          \
-		}                                                                         \
-	} while (0)
+int main() {
+	using namespace df3::vk_sampler;
 
-} // namespace
-
-int main()
-{
-	using namespace df3::vk_policy;
-
-	// Default ART-01 retro albedo/ORM/emissive: nearest mag/min/mip WITH 16x anisotropy.
-	const auto albedo = ResolveImageSampler(true, false, false, kFilterNearest, kFilterNearestMipmapNearest);
-	CHECK(albedo.magFilter == kFilterNearest);
-	CHECK(albedo.minFilter == kFilterNearestMipmapNearest);
-	CHECK(!albedo.noAnisotropy);
-	CHECK(AllowAnisotropyForSampler(albedo.noAnisotropy, albedo.minFilter, 16.0f));
-
-	// Normal maps stay on smooth trilinear + 16x anisotropy even when r_textureMode is nearest.
-	const auto normal = ResolveImageSampler(true, true, false, kFilterNearest, kFilterNearestMipmapNearest);
-	CHECK(normal.magFilter == kFilterLinear);
-	CHECK(normal.minFilter == kFilterLinearMipmapLinear);
-	CHECK(!normal.noAnisotropy);
-	CHECK(AllowAnisotropyForSampler(normal.noAnisotropy, normal.minFilter, 16.0f));
-
-	// Prefiltered IBL cubemaps stay trilinear without anisotropy.
-	const auto cube = ResolveImageSampler(true, false, true, kFilterNearest, kFilterNearestMipmapNearest);
-	CHECK(cube.magFilter == kFilterLinear);
-	CHECK(cube.minFilter == kFilterLinearMipmapLinear);
-	CHECK(cube.noAnisotropy);
-	CHECK(!AllowAnisotropyForSampler(cube.noAnisotropy, cube.minFilter, 16.0f));
-
-	// Non-mipmapped lightmaps, UI, and fonts stay linear without anisotropy.
-	const auto ui = ResolveImageSampler(false, false, false, kFilterNearest, kFilterNearestMipmapNearest);
-	CHECK(ui.magFilter == kFilterLinear);
-	CHECK(ui.minFilter == kFilterLinear);
-	CHECK(ui.noAnisotropy);
-	CHECK(!AllowAnisotropyForSampler(ui.noAnisotropy, ui.minFilter, 16.0f));
-
-	// Anisotropy disabled when hardware/cvar is 1x or non-mip GL_NEAREST.
-	CHECK(!AllowAnisotropyForSampler(false, kFilterNearestMipmapNearest, 1.0f));
-	CHECK(!AllowAnisotropyForSampler(false, kFilterNearest, 16.0f));
-	CHECK(!AllowAnisotropyForSampler(false, kFilterLinear, 16.0f));
-
-	if (gFailures)
+	// 1. Albedo/ORM world texture in default retro mode (GL_NEAREST_MIPMAP_NEAREST) at 16x aniso:
+	//    crisp NEAREST close-up magnification, NEAREST mip steps, LINEAR minification + 16x aniso
+	//    so oblique floors/corridors stay sharp without mush or pixel sparkle.
 	{
-		std::fprintf(stderr, "vk_sampler_policy_test: %d of %d checks failed\n", gFailures, gChecks);
+		ImageFilterClass albedo{};
+		albedo.hasMipmaps = true;
+		const ResolvedGlFilter gl = ResolveImageGlFilter( albedo, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( gl.magFilter == GlFilter::Nearest );
+		CHECK( gl.minFilter == GlFilter::NearestMipmapNearest );
+		CHECK( !gl.noAnisotropy );
+
+		const ResolvedVkSampler vk = ResolveVkSamplerParams( gl.magFilter, gl.minFilter, gl.noAnisotropy, 16.0f );
+		CHECK( vk.magFilter == FilterMode::Nearest );
+		CHECK( vk.minFilter == FilterMode::Linear );
+		CHECK( vk.mipmapMode == MipmapMode::Nearest );
+		CHECK( vk.anisotropyEnable );
+		CHECK( std::fabs( vk.maxAnisotropy - 16.0f ) < 0.01f );
+		CHECK( !vk.clampLodSingleMip );
+
+		// At 1x aniso (anisotropy off), minFilter drops back to pure NEAREST.
+		const ResolvedVkSampler vkNoAniso = ResolveVkSamplerParams( gl.magFilter, gl.minFilter, gl.noAnisotropy, 1.0f );
+		CHECK( vkNoAniso.magFilter == FilterMode::Nearest );
+		CHECK( vkNoAniso.minFilter == FilterMode::Nearest );
+		CHECK( vkNoAniso.mipmapMode == MipmapMode::Nearest );
+		CHECK( !vkNoAniso.anisotropyEnable );
+	}
+
+	// 2. Normal maps are ALWAYS smooth (LINEAR + LINEAR mipmaps + 16x aniso),
+	//    even when global r_textureMode is retro NEAREST.
+	{
+		ImageFilterClass normalMap{};
+		normalMap.hasMipmaps = true;
+		normalMap.isNormalMap = true;
+		const ResolvedGlFilter gl = ResolveImageGlFilter( normalMap, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( gl.magFilter == GlFilter::Linear );
+		CHECK( gl.minFilter == GlFilter::LinearMipmapLinear );
+		CHECK( !gl.noAnisotropy );
+
+		const ResolvedVkSampler vk = ResolveVkSamplerParams( gl.magFilter, gl.minFilter, gl.noAnisotropy, 16.0f );
+		CHECK( vk.magFilter == FilterMode::Linear );
+		CHECK( vk.minFilter == FilterMode::Linear );
+		CHECK( vk.mipmapMode == MipmapMode::Linear );
+		CHECK( vk.anisotropyEnable );
+		CHECK( std::fabs( vk.maxAnisotropy - 16.0f ) < 0.01f );
+	}
+
+	// 3. Lightmaps stay smooth (LINEAR_MIPMAP_LINEAR + 16x aniso), cubemaps/IBL stay smooth
+	//    without anisotropy, 3D lightgrid stays linear without anisotropy, UI (no mipmaps) stays linear.
+	{
+		ImageFilterClass lm{};
+		lm.hasMipmaps = true;
+		lm.isLightmap = true;
+		const ResolvedGlFilter glLm = ResolveImageGlFilter( lm, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( glLm.magFilter == GlFilter::Linear );
+		CHECK( glLm.minFilter == GlFilter::LinearMipmapLinear );
+		CHECK( !glLm.noAnisotropy );
+
+		ImageFilterClass cube{};
+		cube.hasMipmaps = true;
+		cube.isCubemap = true;
+		const ResolvedGlFilter glCube = ResolveImageGlFilter( cube, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( glCube.magFilter == GlFilter::Linear );
+		CHECK( glCube.minFilter == GlFilter::LinearMipmapLinear );
+		CHECK( glCube.noAnisotropy );
+
+		ImageFilterClass vol{};
+		vol.hasMipmaps = true;
+		vol.is3DVolume = true;
+		const ResolvedGlFilter glVol = ResolveImageGlFilter( vol, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( glVol.magFilter == GlFilter::Linear );
+		CHECK( glVol.minFilter == GlFilter::Linear );
+		CHECK( glVol.noAnisotropy );
+
+		ImageFilterClass ui{};
+		ui.hasMipmaps = false;
+		const ResolvedGlFilter glUi = ResolveImageGlFilter( ui, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( glUi.magFilter == GlFilter::Linear );
+		CHECK( glUi.minFilter == GlFilter::Linear );
+		CHECK( glUi.noAnisotropy );
+	}
+
+	// 4. Pure single-mip GL_NEAREST keeps anisotropy disabled and clamps maxLod.
+	{
+		const ResolvedVkSampler vk = ResolveVkSamplerParams( GlFilter::Nearest, GlFilter::Nearest, false, 16.0f );
+		CHECK( vk.magFilter == FilterMode::Nearest );
+		CHECK( vk.minFilter == FilterMode::Nearest );
+		CHECK( vk.clampLodSingleMip );
+		CHECK( !vk.anisotropyEnable );
+	}
+
+	// 5. Bilinear (GL_LINEAR_MIPMAP_NEAREST) preserves 16x anisotropy too.
+	{
+		const ResolvedVkSampler vk = ResolveVkSamplerParams( GlFilter::Linear, GlFilter::LinearMipmapNearest, false, 16.0f );
+		CHECK( vk.magFilter == FilterMode::Linear );
+		CHECK( vk.minFilter == FilterMode::Linear );
+		CHECK( vk.mipmapMode == MipmapMode::Nearest );
+		CHECK( vk.anisotropyEnable );
+		CHECK( std::fabs( vk.maxAnisotropy - 16.0f ) < 0.01f );
+	}
+
+	if ( g_failures > 0 ) {
+		std::fprintf( stderr, "vk_sampler_policy_test: %d failure(s)\n", g_failures );
 		return 1;
 	}
-	std::printf("vk_sampler_policy_test: %d checks passed\n", gChecks);
 	return 0;
 }

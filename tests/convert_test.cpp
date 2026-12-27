@@ -572,6 +572,47 @@ void TestOversizedBlenderUv1MeshSplitsAcrossLightmapPages()
 	Check(spanLowFill > spanHighFill * 1.8f, "FIX-06: sparse UV1 fill allocates proportionally more atlas pixels");
 }
 
+void TestOrbitalPlanetSunLevelSrc(const std::string& baseTmpDir)
+{
+	const std::string tmpDir = baseTmpDir + "_p58";
+	std::error_code ec;
+	std::filesystem::remove_all(tmpDir, ec);
+
+	df3convert::LevelSource src;
+	dfw::Material mat;
+	mat.name = "texture/stone";
+	mat.contentFlags = 1u;
+	src.materials.push_back(mat);
+	src.models.push_back(df3convert::ModelBrushRange{});
+	const float p0[3] = { -64, -64, 0 }, p1[3] = { 64, -64, 0 }, p2[3] = { 64, 64, 0 }, p3[3] = { -64, 64, 0 };
+	const float up[3] = { 0, 0, 1 };
+	src.meshes.push_back(MakeQuadMesh("floor", "texture/stone", p0, p1, p2, p3, up, 0));
+
+	src.hasSky = true;
+	src.sky.flags = dfw::kSkyFlagOrbitalPlanet;
+	src.sky.skyMaterial = "textures/skies/yavin_nodraw";
+	src.sky.sunDir[0] = 0.42f; src.sky.sunDir[1] = 0.72f; src.sky.sunDir[2] = 0.50f;
+	src.sky.sunColor[0] = 1.05f; src.sky.sunColor[1] = 0.72f; src.sky.sunColor[2] = 0.42f;
+	src.sky.orbital.dir[0] = 0.42f; src.sky.orbital.dir[1] = 0.72f; src.sky.orbital.dir[2] = 0.50f;
+	src.sky.orbital.angularRadiusDeg = 16.5f;
+	src.sky.orbital.sunDir[0] = 0.68f;
+	src.sky.orbital.sunDir[1] = -0.60f;
+	src.sky.orbital.sunDir[2] = -0.42f;
+
+	std::string err;
+	Check(df3convert::WriteLevelSourceDir(tmpDir, src, err), "P5-8 WriteLevelSourceDir succeeds");
+
+	df3convert::LevelSource loaded;
+	Check(df3convert::ReadLevelSourceDir(tmpDir, loaded, err), "P5-8 ReadLevelSourceDir succeeds");
+	Check(loaded.hasSky && (loaded.sky.flags & dfw::kSkyFlagOrbitalPlanet) != 0u, "P5-8 orbital flag preserved");
+	Check(std::fabs(loaded.sky.orbital.sunDir[0] - 0.68f) < 1e-4f &&
+			  std::fabs(loaded.sky.orbital.sunDir[1] - (-0.60f)) < 1e-4f &&
+			  std::fabs(loaded.sky.orbital.sunDir[2] - (-0.42f)) < 1e-4f,
+		  "P5-8 sky_planet_sun round-trips through level.src");
+
+	std::filesystem::remove_all(tmpDir, ec);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -583,6 +624,7 @@ int main(int argc, char** argv)
 	TestLiquidOfflineSubdivision();
 	TestDuplicateMaterialNodrawAndVertexLitProp();
 	TestOversizedBlenderUv1MeshSplitsAcrossLightmapPages();
+	TestOrbitalPlanetSunLevelSrc(tmpDir);
 
 	if (gFailures != 0)
 	{

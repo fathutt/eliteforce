@@ -119,12 +119,139 @@ void TestWaterRippleRingBuffer()
 	Check(rb.FillUniform(ubo, 6.0f) == 0u, "Expired ripples zeroed out of UBO");
 }
 
+void TestChromaticDispersionAndCaustics()
+{
+	using namespace df3::liquid;
+
+	// 1. Chromatic refraction offsets: zero dispersion => identical R/G/B offsets
+	float offR[2]{}, offG[2]{}, offB[2]{};
+	const float baseOff[2] = { 0.012f, -0.008f };
+	ComputeChromaticRefractOffsets(baseOff, 40.0f, 0.0f, offR, offG, offB);
+	Check(offR[0] == baseOff[0] && offG[0] == baseOff[0] && offB[0] == baseOff[0],
+		  "Zero chroma leaves R/G/B refraction offsets identical");
+
+	// 2. At zero thickness (shoreline), dispersion smoothly collapses to zero
+	ComputeChromaticRefractOffsets(baseOff, 0.0f, 0.6f, offR, offG, offB);
+	Check(std::fabs(offR[0] - baseOff[0]) < 1e-6f && std::fabs(offB[0] - baseOff[0]) < 1e-6f,
+		  "Shoreline thickness=0 suppresses refraction dispersion");
+
+	// 3. In clear water depth, Cauchy order holds: |R| < |G| < |B|
+	ComputeChromaticRefractOffsets(baseOff, 48.0f, 0.6f, offR, offG, offB);
+	const float lenR = std::sqrt(offR[0] * offR[0] + offR[1] * offR[1]);
+	const float lenG = std::sqrt(offG[0] * offG[0] + offG[1] * offG[1]);
+	const float lenB = std::sqrt(offB[0] * offB[0] + offB[1] * offB[1]);
+	Check(lenR < lenG && lenG < lenB,
+		  "Cauchy dispersion bends blue more than green and green more than red");
+
+	// 4. Caustic depth envelope: 0 at shore, peaks in shallows, decays in deep water
+	const float envShore = EvalCausticDepthEnvelope(0.0f);
+	const float envShallow = EvalCausticDepthEnvelope(24.0f);
+	const float envDeep = EvalCausticDepthEnvelope(400.0f);
+	Check(envShore == 0.0f, "Caustic envelope is strictly zero at shoreline");
+	Check(envShallow > 0.6f && envShallow <= 1.0f, "Caustic envelope is strong in shallow water");
+	Check(envDeep < envShallow * 0.25f, "Caustic envelope fades smoothly in deep water");
+
+	// 5. World dispersion spread grows with depth and clamps cleanly
+	const float spreadZero = EvalCausticWorldSpread(32.0f, 0.0f);
+	const float spreadShallow = EvalCausticWorldSpread(16.0f, 0.45f);
+	const float spreadMid = EvalCausticWorldSpread(64.0f, 0.45f);
+	const float spreadHuge = EvalCausticWorldSpread(2000.0f, 2.0f);
+	Check(spreadZero == 0.0f, "Zero chroma produces zero caustic dispersion spread");
+	Check(spreadMid > spreadShallow && spreadShallow > 0.0f, "Caustic dispersion spread scales with depth");
+	Check(spreadHuge <= 45.0f, "Caustic dispersion spread stays bounded at extreme depth");
+}
+
+void TestNightWaterLighting()
+{
+	using namespace df3::liquid;
+
+	// 1. Real linear HDR moon/planet sun radiance is preserved (no 1.5/maxC blow-up).
+	float sunOut[3]{};
+	const float moonDfw[3] = { 0.045f, 0.058f, 0.088f };
+	const float zero3[3] = { 0.0f, 0.0f, 0.0f };
+	ComputeLiquidSunColor(true, true, zero3, moonDfw, true, sunOut);
+	Check(sunOut[0] < 0.10f && sunOut[2] < 0.12f && sunOut[2] > sunOut[0],
+		  "DFW night moon preserves dim cool radiance instead of normalizing to 1.5");
+
+	const float yavinPrime[3] = { 1.05f, 0.72f, 0.42f };
+	ComputeLiquidSunColor(true, true, zero3, yavinPrime, true, sunOut);
+	Check(std::fabs(sunOut[0] - 1.05f) < 1e-4f && sunOut[0] > sunOut[1] && sunOut[1] > sunOut[2],
+		  "DFW Yavin Prime preserves warm amber HDR radiance");
+
+	const float dimSun255[3] = { 15.0f, 20.0f, 30.0f };
+	ComputeLiquidSunColor(false, true, dimSun255, zero3, true, sunOut);
+	Check(sunOut[2] < 0.15f && sunOut[2] > sunOut[0],
+		  "Legacy 0..255 dim moon scales linearly without blowing up to 1.5");
+
+	const float extremeSun[3] = { 10.0f, 8.0f, 6.0f };
+	ComputeLiquidSunColor(true, true, zero3, extremeSun, true, sunOut);
+	Check(sunOut[0] <= 2.501f && sunOut[2] <= 2.501f,
+		  "Extreme HDR sun color is softly capped for shader stability");
+
+	ComputeLiquidSunColor(false, false, zero3, zero3, false, sunOut);
+	Check(std::fabs(sunOut[0] - 0.35f) < 1e-4f && std::fabs(sunOut[2] - 0.50f) < 1e-4f,
+		  "Sky-less room without map sun keeps stable specular/caustic fallback");
+
+	// 2. Fallback scene light when no 3D lightgrid exists tracks DFW sky day/night mood.
+	float fbNight[3]{}, fbAmber[3]{}, fbDay[3]{};
+	const float nightZen[3] = { 0.010f, 0.016f, 0.036f };
+	const float nightHor[3] = { 0.020f, 0.030f, 0.052f };
+	ComputeLiquidFallbackLight(true, nightZen, nightHor, moonDfw, false, zero3, true, fbNight);
+	Check(fbNight[0] < 0.08f && fbNight[1] < 0.08f && fbNight[2] < 0.12f,
+		  "Night sky fallback lighting stays dark");
+
+	ComputeLiquidFallbackLight(true, nightZen, nightHor, yavinPrime, false, zero3, true, fbAmber);
+	Check(fbAmber[0] > fbAmber[1] && fbAmber[1] > fbAmber[2] && fbAmber[0] > 0.35f,
+		  "Yavin Prime sky fallback lighting carries warm amber color");
+
+	const float dayZen[3] = { 0.25f, 0.45f, 0.85f };
+	const float dayHor[3] = { 0.65f, 0.75f, 0.88f };
+	const float daySun[3] = { 1.20f, 1.10f, 0.95f };
+	ComputeLiquidFallbackLight(true, dayZen, dayHor, daySun, false, zero3, true, fbDay);
+	Check(fbDay[0] > 0.8f && fbDay[1] > 0.8f && fbDay[2] > 0.8f,
+		  "Daytime sky fallback lighting remains full daylight brightness");
+
+	// 3. Modulated liquid deep inscatter & shore foam obey local light (BUG-15).
+	const float defDeep[3] = { 0.02f, 0.09f, 0.14f };
+	const float defFoam[3] = { 0.92f, 0.95f, 0.98f };
+	const float pitchBlack[3] = { 0.0f, 0.0f, 0.0f };
+	const float jungleShade[3] = { 0.04f, 0.04f, 0.06f };
+	const float yavinOpen[3] = { 0.88f, 0.48f, 0.23f };
+	const float noonLight[3] = { 1.0f, 1.0f, 1.0f };
+
+	float deepOut[3]{}, foamOut[3]{};
+	EvalLitLiquidScatterAndFoam(defDeep, defFoam, pitchBlack, false, deepOut, foamOut);
+	Check(deepOut[0] == 0.0f && deepOut[1] == 0.0f && deepOut[2] == 0.0f,
+		  "Pitch-black cave produces zero glowing deep water scatter");
+	Check(foamOut[0] == 0.0f && foamOut[1] == 0.0f && foamOut[2] == 0.0f,
+		  "Pitch-black cave produces zero glowing neon-white foam");
+
+	EvalLitLiquidScatterAndFoam(defDeep, defFoam, jungleShade, false, deepOut, foamOut);
+	Check(deepOut[2] < defDeep[2] * 0.10f && foamOut[1] < defFoam[1] * 0.10f,
+		  "Night jungle shade darkens water scatter and foam by >90%");
+
+	EvalLitLiquidScatterAndFoam(defDeep, defFoam, yavinOpen, false, deepOut, foamOut);
+	Check(deepOut[2] < 0.04f && foamOut[0] > foamOut[2] * 2.5f,
+		  "Open Yavin Prime lighting suppresses daytime cyan and warms foam");
+
+	EvalLitLiquidScatterAndFoam(defDeep, defFoam, noonLight, false, deepOut, foamOut);
+	Check(std::fabs(deepOut[2] - defDeep[2]) < 1e-5f && std::fabs(foamOut[0] - defFoam[0]) < 1e-5f,
+		  "Noon daylight preserves full authored deep water and foam colors");
+
+	// Opaque molten lava ignores lightgrid darkening (self-emissive crust).
+	EvalLitLiquidScatterAndFoam(defDeep, defFoam, pitchBlack, true, deepOut, foamOut);
+	Check(std::fabs(deepOut[2] - defDeep[2]) < 1e-5f,
+		  "Opaque lava preserves self-luminous body in pitch-black rooms");
+}
+
 } // namespace
 
 int main()
 {
 	TestGerstnerWaves();
 	TestWaterRippleRingBuffer();
+	TestChromaticDispersionAndCaustics();
+	TestNightWaterLighting();
 	if (gFail == 0)
 	{
 		std::printf("liquid_waves_test: PASS\n");

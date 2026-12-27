@@ -24,7 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_dfw.h"
+#include "tr_surface_sprite_cards.h"
 #include "tr_sun_shadow.h"
+#include "tr_char_shadows.h"
 #include "../../core/jobs.h"
 
 static qboolean R_CullCluster( const dfwCluster_t *cl )
@@ -100,7 +102,19 @@ static void R_AddWorldCluster( dfwCluster_t *cl, int entityNum, qboolean noViewC
 	if ( R_CullCluster( cl ) )
 		return;
 
-	R_AddDrawSurf( &cl->surfaceType, entityNum, cl->shader, cl->fogIndex, cl->cubemapIndex );
+	int fogIndex = cl->fogIndex;
+	const int globalFog = ( tr.world && tr.world->globalFog > 0 ) ? tr.world->globalFog : 0;
+	if ( R_GetActiveHeightFog( nullptr ) )
+	{
+		if ( globalFog > 0 && fogIndex == globalFog )
+			fogIndex = 0;
+	}
+	else if ( fogIndex == 0 && globalFog > 0 )
+	{
+		fogIndex = globalFog;
+	}
+
+	R_AddDrawSurf( &cl->surfaceType, entityNum, cl->shader, fogIndex, cl->cubemapIndex );
 
 #if defined(USE_VBO_SS)
 	if ( vk.vboWorldActive && r_surfaceSprites->integer && !( tr.refdef.rdflags & RDF_SKYBOXPORTAL ) )
@@ -116,6 +130,13 @@ static void R_AddWorldCluster( dfwCluster_t *cl, int entityNum, qboolean noViewC
 			group.shader = sprite_stage->shader;
 			group.ssbo_bits = sprite_stage->sprite->ssbo_bits;
 			group.surf_bits = SS_PACK_SURF_BITS( entityNum, ( sprite_stage->vbo->index - 1 ), sprite_stage->fogIndex );
+			group.card_count = df3::surface_sprites::ResolveCardCount(
+				sprite_stage->sprite->type,
+				sprite_stage->sprite->facing,
+				sprite_stage->sprite->cards,
+				r_surfaceSpritesCards ? r_surfaceSpritesCards->integer : 2,
+				SURFSPRITE_VERTICAL,
+				SURFSPRITE_FACING_NORMAL );
 
 			vk_push_surface_sprites_cmd( &group, sprite_stage->firstInstance, sprite_stage->instanceCount );
 		}
@@ -142,8 +163,9 @@ static void R_AddShadowCluster( dfwCluster_t *cl, const dlight_t *light, int ent
 	{
 		uint8_t faceMask = 0x3Fu;
 		const bool isSunCascade =
-			( light >= &tr.viewParms.sunCascade[0] &&
-			  light < &tr.viewParms.sunCascade[MAX_SUN_CASCADES] );
+			( ( light >= &tr.viewParms.sunCascade[0] &&
+				light < &tr.viewParms.sunCascade[MAX_SUN_CASCADES] ) ||
+			  light == &tr.viewParms.dynSunCascade );
 		if ( !isSunCascade )
 		{
 			if ( entityNum == REFENTITYNUM_WORLD )
@@ -202,12 +224,57 @@ static void R_SetupSunCascades( void )
 	int		count, i;
 
 	tr.viewParms.num_sunCascades = 0;
+	tr.viewParms.hasDynSunShadow = qfalse;
+	tr.viewParms.dynSunCascade.shadowHead = nullptr;
+	tr.viewParms.dynSunCascade.shadowTail = nullptr;
 
 	if ( !tr.buildShadowLists || vk.shadowMap.sunSlot < 0 )
 		return;
 
 	if ( r_sunLightWorld->value <= 0.0f || tr.world == nullptr )
 		return;
+
+	// ENG-44 (BUG-12): On baked HDR maps (dflBakerVersion >= 1), static world
+	// shadows are already baked into lightmaps. Reserve free sunSlot tile #4
+	// (base + MAX_SUN_CASCADES) for a tight, texel-snapped dynamic-only ortho
+	// shadow map receiving characters, dynamic .dfo props, and moving bmodels.
+	if ( tr.world->dflBakerVersion >= 1u && r_characterShadows && r_characterShadows->integer )
+	{
+		vec3_t skySunDir = { 0.0f, 0.0f, 0.0f };
+		vec3_t skySunColor = { 0.0f, 0.0f, 0.0f };
+		qboolean hasSun = R_DfwGetSkyParams( tr.world, skySunDir, skySunColor, nullptr, nullptr, nullptr );
+		if ( !hasSun || ( skySunColor[0] <= 1e-4f && skySunColor[1] <= 1e-4f && skySunColor[2] <= 1e-4f ) )
+		{
+			VectorCopy( tr.sunDirection, skySunDir );
+			VectorScale( tr.sunLight, 1.0f / 255.0f, skySunColor );
+		}
+
+		const float dirLen = VectorNormalize( skySunDir );
+		const float strength = ( dirLen > 1e-4f && skySunDir[2] > 0.03f )
+			? df3::char_shadows::ComputeBakedDynamicShadowStrength( skySunColor )
+			: 0.0f;
+
+		if ( strength > 0.01f )
+		{
+			vec3_t focusPos;
+			VectorMA( tr.viewParms.ori.origin, 120.0f, tr.viewParms.ori.axis[0], focusPos );
+
+			dlight_t *dynDl = &tr.viewParms.dynSunCascade;
+			Com_Memset( dynDl, 0, sizeof( *dynDl ) );
+			df3::char_shadows::FitDynamicSunShadowBox(
+				focusPos, skySunDir, 480.0f, (int)vk.shadowMap.tile, 1024.0f,
+				tr.viewParms.dynSunView, tr.viewParms.dynSunProj, &tr.viewParms.dynSunDepth,
+				dynDl->origin, dynDl->origin2, &dynDl->radius );
+			VectorCopy( dynDl->origin, dynDl->transformed );
+			VectorCopy( dynDl->origin2, dynDl->transformed2 );
+			dynDl->linear = qtrue;
+			dynDl->shadowSlot = -1;
+
+			VectorCopy( skySunDir, tr.viewParms.dynSunDir );
+			tr.viewParms.dynSunStrength = strength;
+			tr.viewParms.hasDynSunShadow = qtrue;
+		}
+	}
 
 	// PBR-48 + VOL-27: DF3 HDR baked lighting (bakerVersion >= 1) already carries
 	// the sun on opaque surfaces; skip runtime sun cascades unless godrays need them.
@@ -342,6 +409,45 @@ void R_AddBrushModelSurfaces( trRefEntity_t *ent, int entityNum )
 			tr.lightCount++;
 			tr.light = dl;
 
+			for ( int s = 0; s < bmodel->numClusters; s++ )
+			{
+				const int idx = bmodel->firstCluster + s;
+				if ( idx >= 0 && idx < tr.world->numWorldClusters )
+					R_AddShadowCluster( &tr.world->clusters[idx], dl, entityNum );
+			}
+		}
+	}
+
+	// ENG-44: Moving inline brush entities (doors, lifts, platforms) also cast
+	// sun shadows into active cascades and the baked-map dynamic sun tile.
+	if ( tr.viewParms.num_sunCascades > 0 )
+	{
+		R_TransformDlights( tr.viewParms.num_sunCascades, tr.viewParms.sunCascade, &tr.ori );
+		for ( int c = 0; c < tr.viewParms.num_sunCascades; c++ )
+		{
+			dlight_t *dl = &tr.viewParms.sunCascade[c];
+			if ( !R_LightCullBounds( dl, bmodel->bounds[0], bmodel->bounds[1] ) )
+			{
+				tr.lightCount++;
+				tr.light = dl;
+				for ( int s = 0; s < bmodel->numClusters; s++ )
+				{
+					const int idx = bmodel->firstCluster + s;
+					if ( idx >= 0 && idx < tr.world->numWorldClusters )
+						R_AddShadowCluster( &tr.world->clusters[idx], dl, entityNum );
+				}
+			}
+		}
+	}
+
+	if ( tr.viewParms.hasDynSunShadow )
+	{
+		dlight_t *dl = &tr.viewParms.dynSunCascade;
+		R_TransformDlights( 1, dl, &tr.ori );
+		if ( !R_LightCullBounds( dl, bmodel->bounds[0], bmodel->bounds[1] ) )
+		{
+			tr.lightCount++;
+			tr.light = dl;
 			for ( int s = 0; s < bmodel->numClusters; s++ )
 			{
 				const int idx = bmodel->firstCluster + s;

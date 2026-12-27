@@ -16,6 +16,7 @@ add_library(${DF3Game} STATIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_main.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_fx_host.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_ragdoll.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cam_spline.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_camera.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_anim.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_diegetic.cpp"

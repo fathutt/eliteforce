@@ -1375,6 +1375,9 @@ bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err)
 			w.F32(op.ringInner);
 			w.F32(op.ringOuter);
 			w.U32(op.style);
+			const float psLenSq = op.sunDir[0] * op.sunDir[0] + op.sunDir[1] * op.sunDir[1] + op.sunDir[2] * op.sunDir[2];
+			if (psLenSq > 1e-8f)
+				w.F32Array(op.sunDir, 3);
 		}
 		chunks.push_back({ kChunkSky, std::move(w.buf) });
 	}
@@ -2344,6 +2347,14 @@ bool ReadBytes(const uint8_t* data,
 			{
 				err = "DFW SKY_ orbital planet block truncated";
 				return false;
+			}
+			if (r.Remaining() >= 12)
+			{
+				if (!r.F32Array(op.sunDir, 3))
+				{
+					err = "DFW SKY_ orbital planet sunDir truncated";
+					return false;
+				}
 			}
 		}
 		if (!isV2)

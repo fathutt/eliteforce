@@ -11,11 +11,14 @@ later version".
 
 #include "cg_camera.h"
 
+#include "cg_gameplay_cam.h"
+#include "cin_shot_solver.h"
 #include "core/q_shared.h"
 #include "engine/api/cg_public.h"
 #include "src/server/ef2_server.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -43,6 +46,12 @@ vmCvar_t gCvarZoomFov{};
 vmCvar_t gCvarCameraShake{};
 vmCvar_t gCvarFovAspectAdjust{};
 vmCvar_t gCvarCinematicDirector{};
+vmCvar_t gCvarFirstPersonModern{};
+vmCvar_t gCvarFovViewmodel{};
+vmCvar_t gCvarThirdPerson{};
+vmCvar_t gCvarThirdPersonFov{};
+vmCvar_t gCvarThirdPersonDynamic{};
+vmCvar_t gCvarThirdPersonAutoAlpha{};
 bool gCvarsRegistered = false;
 
 intptr_t CamTrap(intptr_t cmd, intptr_t a1 = 0, intptr_t a2 = 0, intptr_t a3 = 0, intptr_t a4 = 0, intptr_t a5 = 0)
@@ -148,6 +157,18 @@ struct CameraRuntimeState
     float exitStartOrg[3] = {0.0f, 0.0f, 64.0f};
     float exitStartAng[3] = {0.0f, 0.0f, 0.0f};
     float exitStartFov = 90.0f;
+
+    // ENG-40 / ENG-42: DF3 tactile FPS weapon inertia + context-aware TPS camera state.
+    df3_gcam::FpsCamState fpsRig{};
+    df3_gcam::FpsWeaponOutput fpsWeapOut{};
+    bool fpsRigActive = false;
+    df3_gcam::TpsCamState tpsCam{};
+    df3_gcam::TpsInteriorState tpsInterior{};
+    df3_gcam::TpsCollisionState tpsCollision{};
+    df3_gcam::ViewModeBlendState viewModeBlend{};
+    bool wasThirdPerson = false;
+    bool tpsHasFocus = false;
+    float tpsCurFocus[3] = {0.0f, 0.0f, 64.0f};
 };
 
 CameraRuntimeState gCam;
@@ -196,14 +217,46 @@ float Dist3(const float a[3], const float b[3])
     return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-void ReadCvars(float& fovDeg, float& gunFovDeg, float& zoomFovDeg, float& shakeScale, bool& aspectAdjust)
+df3_gcam::FpsWeaponClass ClassifyEf2Weapon(const std::string& name)
+{
+    std::string low;
+    low.reserve(name.size());
+    for (char c : name) {
+        low.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    if (low.find("photon") != std::string::npos || low.find("grenade") != std::string::npos ||
+        low.find("launcher") != std::string::npos || low.find("quantum") != std::string::npos) {
+        return df3_gcam::FpsWeaponClass::Launcher;
+    }
+    if (low.find("sniper") != std::string::npos || low.find("tetryon") != std::string::npos ||
+        low.find("imod") != std::string::npos || low.find("arc") != std::string::npos ||
+        low.find("drull") != std::string::npos) {
+        return df3_gcam::FpsWeaponClass::HeavyEnergy;
+    }
+    if (low.find("assault") != std::string::npos || low.find("attrexian") != std::string::npos ||
+        low.find("romulan") != std::string::npos || low.find("disruptor") != std::string::npos) {
+        return df3_gcam::FpsWeaponClass::Repeater;
+    }
+    if (low.find("compression") != std::string::npos || low.find("rifle") != std::string::npos ||
+        low.find("shotgun") != std::string::npos) {
+        return df3_gcam::FpsWeaponClass::BlasterRifle;
+    }
+    if (low.find("batleth") != std::string::npos || low.find("tricorder") != std::string::npos) {
+        return df3_gcam::FpsWeaponClass::Melee;
+    }
+    return df3_gcam::FpsWeaponClass::LightPistol;
+}
+
+void ReadCvars(float& fovDeg, float& gunFovDeg, float& zoomFovDeg, float& shakeScale, bool& aspectAdjust,
+               bool& fpsModern)
 {
     if (!gCamSyscall || !gCvarsRegistered) {
         fovDeg = 90.0f;
-        gunFovDeg = 70.0f;
+        gunFovDeg = df3_gcam::kDefaultViewmodelFov;
         zoomFovDeg = 35.0f;
         shakeScale = 1.0f;
         aspectAdjust = true;
+        fpsModern = true;
         return;
     }
 
@@ -212,9 +265,15 @@ void ReadCvars(float& fovDeg, float& gunFovDeg, float& zoomFovDeg, float& shakeS
     CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarZoomFov));
     CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarCameraShake));
     CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarFovAspectAdjust));
+    CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarFirstPersonModern));
+    CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarFovViewmodel));
 
     fovDeg = std::clamp(gCvarFov.value > 1.0f ? gCvarFov.value : 90.0f, 50.0f, 130.0f);
-    gunFovDeg = std::clamp(gCvarGunFov.value > 1.0f ? gCvarGunFov.value : 70.0f, 40.0f, 120.0f);
+    fpsModern = (gCvarFirstPersonModern.integer != 0);
+    const float rawGunFov = fpsModern
+                                ? (gCvarFovViewmodel.value > 1.0f ? gCvarFovViewmodel.value : df3_gcam::kDefaultViewmodelFov)
+                                : (gCvarGunFov.value > 1.0f ? gCvarGunFov.value : 70.0f);
+    gunFovDeg = std::clamp(rawGunFov, 40.0f, 120.0f);
     zoomFovDeg = std::clamp(gCvarZoomFov.value, 0.0f, 90.0f);
     shakeScale = std::clamp(gCvarCameraShake.value, 0.0f, 3.0f);
     aspectAdjust = (gCvarFovAspectAdjust.integer != 0);
@@ -236,6 +295,7 @@ void TriggerWeaponKickInternal(float strength)
     gCam.camKickYawVel += 4.5f * s * gCam.kickJitterSign;
     gCam.vmKickBackVel += 28.0f * s;
     gCam.vmKickPitchVel -= 55.0f * s;
+    df3_gcam::TriggerFpsRecoil(gCam.fpsRig, ClassifyEf2Weapon(gCam.prevWeaponName), s > 1.05f, gCam.kickJitterSign);
 }
 
 float ComputeTargetFov(const ef2_sv::PlayerSnapshot& ps, float cvarFov, float cvarZoomFov)
@@ -427,6 +487,24 @@ void CG_Camera_Init(intptr_t (*syscall)(const intptr_t*))
         CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarCinematicDirector),
                 reinterpret_cast<intptr_t>("cg_cinematicDirector"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
                 reinterpret_cast<intptr_t>("TNG procedural dialogue camera director (CAM-02)"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarFirstPersonModern),
+                reinterpret_cast<intptr_t>("cg_firstPersonModern"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("modern tactile FPS camera and weapon inertia (ENG-40)"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarFovViewmodel),
+                reinterpret_cast<intptr_t>("cg_fovViewmodel"), reinterpret_cast<intptr_t>("65"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("dedicated first-person viewmodel FOV (ENG-40)"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarThirdPerson),
+                reinterpret_cast<intptr_t>("cg_thirdperson"), reinterpret_cast<intptr_t>("0"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("enable context-aware third-person camera"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarThirdPersonFov),
+                reinterpret_cast<intptr_t>("cg_thirdPersonFov"), reinterpret_cast<intptr_t>("63"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("third-person horizontal FOV baseline (ENG-40)"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarThirdPersonDynamic),
+                reinterpret_cast<intptr_t>("cg_thirdPersonDynamic"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("dynamic third-person framing and corridor probe"));
+        CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarThirdPersonAutoAlpha),
+                reinterpret_cast<intptr_t>("cg_thirdPersonAutoAlpha"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("fade player body when third-person camera compresses"));
         gCvarsRegistered = true;
     }
 }
@@ -500,11 +578,13 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
     gCam.accumTimeSec += dt;
 
     float cvarFov = 90.0f;
-    float cvarGunFov = 70.0f;
+    float cvarGunFov = df3_gcam::kDefaultViewmodelFov;
     float cvarZoomFov = 35.0f;
     float shakeScale = 1.0f;
     bool aspectAdjust = true;
-    ReadCvars(cvarFov, cvarGunFov, cvarZoomFov, shakeScale, aspectAdjust);
+    bool fpsModern = true;
+    ReadCvars(cvarFov, cvarGunFov, cvarZoomFov, shakeScale, aspectAdjust, fpsModern);
+    gCam.fpsRigActive = fpsModern;
 
     outCam.gunFovDeg = cvarGunFov;
 
@@ -683,6 +763,7 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
                 gCam.landPitchVel += 12.0f * impact;
                 gCam.vmHeaveZVel -= 14.0f * impact;
                 gCam.vmHeavePitchVel += 18.0f * impact;
+                df3_gcam::TriggerFpsLanding(gCam.fpsRig, -14.0f * impact);
                 if (impact > 0.65f) {
                     CG_Camera_AddTrauma((impact - 0.65f) * 0.35f);
                 }
@@ -756,20 +837,46 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         outCam.viewAng[2] =
             ps.viewangles[2] + gCam.strafeRoll + camBobRoll + gCam.flinchRollPos * flinchZoomDamp + traumaRoll;
 
-        // 4. Cutscene exit blend back into player eyes (0.30s smoothstep).
+        // 4. Cutscene exit blend back into player eyes (0.35s EaseInOut + quaternion slerp, ENG-37).
         if (gCam.exitBlendRemain > 0.0f) {
             gCam.exitBlendRemain = std::max(0.0f, gCam.exitBlendRemain - dt);
             const float alpha = 1.0f - (gCam.exitBlendRemain / std::max(0.05f, gCam.exitBlendDuration));
             float blendedOrg[3], blendedAng[3];
             float blendedFov = effectiveFov;
-            df3::camera::BlendCameraTransform(gCam.exitStartOrg, gCam.exitStartAng, gCam.exitStartFov, outCam.viewOrg,
-                                              outCam.viewAng, effectiveFov, alpha, blendedOrg, blendedAng, blendedFov);
+            df3_cam::EvalBlendPose(gCam.exitStartOrg, gCam.exitStartAng, gCam.exitStartFov, outCam.viewOrg,
+                                   outCam.viewAng, effectiveFov, alpha, blendedOrg, blendedAng, blendedFov);
             for (int i = 0; i < 3; ++i) {
                 outCam.viewOrg[i] = blendedOrg[i];
                 outCam.viewAng[i] = blendedAng[i];
             }
             effectiveFov = blendedFov;
             outCam.inCutsceneBlend = (gCam.exitBlendRemain > 0.0f);
+        }
+
+        if (fpsModern && !ps.cinematic) {
+            df3_gcam::FpsCamInput fpsIn{};
+            if (gCam.hasPrevPs && !teleported) {
+                fpsIn.lookYawDeltaDeg =
+                    std::clamp(df3::camera::AngleDeltaDeg(ps.viewangles[1], gCam.prevViewAngles[1]), -18.0f, 18.0f);
+                fpsIn.lookPitchDeltaDeg =
+                    std::clamp(df3::camera::AngleDeltaDeg(ps.viewangles[0], gCam.prevViewAngles[0]), -18.0f, 18.0f);
+            }
+            fpsIn.xyspeed = horizSpeed;
+            fpsIn.leftVel = ps.velocity[0] * eyeAxis[1][0] + ps.velocity[1] * eyeAxis[1][1];
+            fpsIn.bobfracsin = std::fabs(std::sin(gCam.bobPhase));
+            fpsIn.bobcycle = static_cast<int>(gCam.bobPhase / df3::camera::kPi);
+            fpsIn.onGround = (gCam.groundedFactor > 0.5f);
+            fpsIn.isSprinting = (horizSpeed > 260.0f && fpsIn.onGround && !zoomed);
+            fpsIn.isZoomed = zoomed;
+            fpsIn.isFiring = (gCam.lastKickTimeSec >= 0.0f && (gCam.accumTimeSec - gCam.lastKickTimeSec) < 0.20f);
+            df3_gcam::FpsCamOutput fpsCamOut{};
+            df3_gcam::StepFpsRig(gCam.fpsRig, fpsIn, dt, fpsCamOut, gCam.fpsWeapOut);
+            if (!outCam.inCutsceneBlend) {
+                effectiveFov = std::clamp(effectiveFov + fpsCamOut.fovDelta, 20.0f, 130.0f);
+            }
+        } else if (teleported) {
+            gCam.fpsRig.Reset();
+            gCam.fpsWeapOut = df3_gcam::FpsWeaponOutput{};
         }
 
         if (ps.cinematic) {
@@ -830,6 +937,24 @@ void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const Came
         dtSec = 0.0f;
     }
     (void)dtSec;
+    const float gunFovFwd = df3::camera::ComputeGunFovForwardOffset(cam.baseFovDeg, cam.gunFovDeg);
+
+    if (gCam.fpsRigActive) {
+        const auto& w = gCam.fpsWeapOut;
+        const float fwdOffset = gunFovFwd + w.fwdOffset;
+        const float leftOffset = w.leftOffset;
+        const float upOffset = w.upOffset;
+        for (int i = 0; i < 3; ++i) {
+            outOrigin[i] = cam.viewOrg[i] + viewAxis[0][i] * fwdOffset + viewAxis[1][i] * leftOffset +
+                           viewAxis[2][i] * upOffset;
+        }
+        const float localAngles[3] = {w.pitchDelta, w.yawDelta, w.rollDelta};
+        float localAxis[3][3];
+        CamAnglesToAxis(localAngles, localAxis);
+        CamMulAxis3x3(localAxis, viewAxis, outAxis);
+        return;
+    }
+
     const bool zoomed = ps.valid && ((static_cast<uint32_t>(ps.pmFlags) & kPmFlagZoom) != 0);
     const float zoomDamp = zoomed ? 0.25f : 1.0f;
 
@@ -839,7 +964,6 @@ void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const Came
 
     const float swayRight = -gCam.vmSwayYawPos * 0.28f * zoomDamp;
     const float swayUp = -gCam.vmSwayPitchPos * 0.22f * zoomDamp;
-    const float gunFovFwd = df3::camera::ComputeGunFovForwardOffset(cam.baseFovDeg, cam.gunFovDeg);
     const float fwdOffset = gunFovFwd - gCam.vmKickBackPos;
     const float leftOffset = bobY - swayRight;
     const float upOffset = bobZ + gCam.vmHeaveZPos + swayUp + gCam.vmKickBackPos * 0.18f;
@@ -858,4 +982,198 @@ void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const Came
     float localAxis[3][3];
     CamAnglesToAxis(localAngles, localAxis);
     CamMulAxis3x3(localAxis, viewAxis, outAxis);
+}
+
+bool CG_Camera_ApplyThirdPerson(const ef2_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
+                                int viewportWidth, int viewportHeight, float dtSec, CameraFrameOutput& ioCam)
+{
+    bool tpsEnabled = false;
+    float tpsBaseFov = df3_gcam::kDefaultTpsFov;
+    bool tpsDynamic = true;
+    bool tpsAutoAlpha = true;
+    bool aspectAdjust = true;
+    if (gCvarsRegistered && gCamSyscall) {
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarThirdPerson));
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarThirdPersonFov));
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarThirdPersonDynamic));
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarThirdPersonAutoAlpha));
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarFovAspectAdjust));
+        tpsEnabled = (gCvarThirdPerson.integer != 0);
+        tpsBaseFov = std::clamp(gCvarThirdPersonFov.value > 1.0f ? gCvarThirdPersonFov.value : df3_gcam::kDefaultTpsFov,
+                                45.0f, 100.0f);
+        tpsDynamic = (gCvarThirdPersonDynamic.integer != 0);
+        tpsAutoAlpha = (gCvarThirdPersonAutoAlpha.integer != 0);
+        aspectAdjust = (gCvarFovAspectAdjust.integer != 0);
+    }
+
+    const float dt = (std::isfinite(dtSec) && dtSec > 0.0f) ? std::min(dtSec, 0.1f) : 0.0f;
+    const bool zoomed = ps.valid && ((static_cast<uint32_t>(ps.pmFlags) & kPmFlagZoom) != 0);
+    const bool active = tpsEnabled && ps.valid && !ps.useCamera && !ps.cinematic && !zoomed;
+
+    if (!active) {
+        if (gCam.wasThirdPerson && ps.valid && !ps.useCamera && !ps.cinematic) {
+            gCam.viewModeBlend.Start(gCam.lastOutputOrg, gCam.lastOutputAng, gCam.lastOutputFov, 0.28f);
+        }
+        gCam.wasThirdPerson = false;
+        gCam.tpsHasFocus = false;
+        gCam.tpsCollision.Reset();
+        gCam.tpsInterior.Reset();
+        if (gCam.viewModeBlend.active && ps.valid && !ps.useCamera && !ps.cinematic) {
+            float bOrg[3], bAng[3], bFov = ioCam.baseFovDeg;
+            if (gCam.viewModeBlend.Eval(ioCam.viewOrg, ioCam.viewAng, ioCam.baseFovDeg, dt, bOrg, bAng, bFov)) {
+                for (int i = 0; i < 3; ++i) {
+                    ioCam.viewOrg[i] = bOrg[i];
+                    ioCam.viewAng[i] = bAng[i];
+                }
+                ioCam.baseFovDeg = bFov;
+                df3::camera::ComputeHorPlusFov(bFov, viewportWidth, viewportHeight, aspectAdjust, ioCam.fovX,
+                                               ioCam.fovY);
+            }
+        }
+        return false;
+    }
+
+    if (!gCam.wasThirdPerson) {
+        gCam.viewModeBlend.Start(gCam.lastOutputOrg, gCam.lastOutputAng, gCam.lastOutputFov, 0.28f);
+        gCam.tpsCam.Reset();
+        gCam.tpsCollision.Reset();
+        gCam.tpsInterior.Reset();
+        gCam.tpsHasFocus = false;
+        gCam.wasThirdPerson = true;
+    }
+
+    float viewAxis[3][3];
+    CamAnglesToAxis(ps.viewangles, viewAxis);
+    const float focusTarget[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + gCam.smoothViewheight};
+    if (!gCam.tpsHasFocus || ioCam.hardCut) {
+        for (int i = 0; i < 3; ++i) {
+            gCam.tpsCurFocus[i] = focusTarget[i];
+        }
+        gCam.tpsHasFocus = true;
+    } else {
+        df3_gcam::StepCameraDampToward(gCam.tpsCurFocus, focusTarget, 0.50f, dt * 1000.0f, 50.0f);
+    }
+
+    bool tightInterior = false;
+    if (tpsDynamic && traceWall) {
+        auto probeDist = [&](const float dir[3], float maxDist) -> float {
+            const float end[3] = {
+                focusTarget[0] + dir[0] * maxDist,
+                focusTarget[1] + dir[1] * maxDist,
+                focusTarget[2] + dir[2] * maxDist,
+            };
+            float frac = 1.0f;
+            if (traceWall(focusTarget, end, frac, traceUser)) {
+                return std::clamp(frac, 0.0f, 1.0f) * maxDist;
+            }
+            return maxDist;
+        };
+        const float leftDir[3] = {viewAxis[1][0], viewAxis[1][1], 0.0f};
+        const float rightDir[3] = {-viewAxis[1][0], -viewAxis[1][1], 0.0f};
+        const float upDir[3] = {0.0f, 0.0f, 1.0f};
+        const float halfW = 0.5f * (probeDist(leftDir, 140.0f) + probeDist(rightDir, 140.0f));
+        const float ceilClear = probeDist(upDir, 180.0f);
+        tightInterior = df3_gcam::UpdateTightInterior(gCam.tpsInterior, halfW, ceilClear, dt);
+    }
+
+    const float horizSpeed = std::sqrt(ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1]);
+    df3_gcam::TpsCamInput tpsIn{};
+    tpsIn.isBlasterWeapon = true;
+    tpsIn.isTightInterior = tightInterior;
+    tpsIn.isSprinting = (horizSpeed > 260.0f && gCam.groundedFactor > 0.5f);
+    tpsIn.leftVel = ps.velocity[0] * viewAxis[1][0] + ps.velocity[1] * viewAxis[1][1];
+    const df3_gcam::TpsCamOutput tpsOut = df3_gcam::StepTpsCamera(gCam.tpsCam, tpsIn, dt);
+
+    const float desiredDist = tpsDynamic ? tpsOut.range : 96.0f;
+    const float effVert = tpsDynamic ? tpsOut.vertOffset : 8.0f;
+    const float effHorz = tpsDynamic ? tpsOut.horzOffset : -14.0f;
+    const float effPitch = tpsDynamic ? tpsOut.pitchOffset : 2.0f;
+
+    float pivot[3] = {gCam.tpsCurFocus[0], gCam.tpsCurFocus[1], gCam.tpsCurFocus[2] + effVert};
+    float idealShifted[3];
+    df3_gcam::ComputeLateralOffsetPos(pivot, viewAxis[1], effHorz, idealShifted);
+
+    const float desiredCam[3] = {
+        idealShifted[0] - viewAxis[0][0] * desiredDist,
+        idealShifted[1] - viewAxis[0][1] * desiredDist,
+        idealShifted[2] - viewAxis[0][2] * desiredDist,
+    };
+
+    float traceHitDist = desiredDist;
+    bool hitWall = false;
+    if (traceWall) {
+        float frac = 1.0f;
+        if (traceWall(focusTarget, desiredCam, frac, traceUser) && frac < 0.995f) {
+            hitWall = true;
+            const float fullLen = Dist3(focusTarget, desiredCam);
+            traceHitDist = std::max(12.0f, fullLen * std::clamp(frac, 0.0f, 1.0f) - 8.0f);
+        }
+    }
+
+    const float curDist =
+        df3_gcam::StepAsymmetricCollision(gCam.tpsCollision, desiredDist, traceHitDist, hitWall, dt);
+    const float fullLen = std::max(1e-3f, Dist3(focusTarget, desiredCam));
+    const float scale = std::clamp(curDist / fullLen, 0.0f, 1.0f);
+    float targetOrg[3] = {
+        focusTarget[0] + (desiredCam[0] - focusTarget[0]) * scale,
+        focusTarget[1] + (desiredCam[1] - focusTarget[1]) * scale,
+        focusTarget[2] + (desiredCam[2] - focusTarget[2]) * scale,
+    };
+    float targetAng[3] = {
+        std::clamp(ioCam.viewAng[0] + effPitch, -85.0f, 85.0f),
+        ioCam.viewAng[1],
+        ioCam.viewAng[2] * 0.5f,
+    };
+    float targetFov = std::clamp(tpsBaseFov + (tpsDynamic ? tpsOut.fovDelta : 0.0f), 40.0f, 110.0f);
+
+    if (gCam.viewModeBlend.active) {
+        float bOrg[3], bAng[3], bFov = targetFov;
+        if (gCam.viewModeBlend.Eval(targetOrg, targetAng, targetFov, dt, bOrg, bAng, bFov)) {
+            for (int i = 0; i < 3; ++i) {
+                targetOrg[i] = bOrg[i];
+                targetAng[i] = bAng[i];
+            }
+            targetFov = bFov;
+        }
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        ioCam.viewOrg[i] = targetOrg[i];
+        ioCam.viewAng[i] = targetAng[i];
+        gCam.lastOutputOrg[i] = targetOrg[i];
+        gCam.lastOutputAng[i] = targetAng[i];
+    }
+    ioCam.baseFovDeg = targetFov;
+    gCam.lastOutputFov = targetFov;
+    df3::camera::ComputeHorPlusFov(targetFov, viewportWidth, viewportHeight, aspectAdjust, ioCam.fovX, ioCam.fovY);
+    ioCam.inThirdPerson = true;
+    ioCam.playerAutoAlpha = df3_gcam::EvalAutoAlpha(curDist, gCam.tpsCollision.wallCompressed, tpsAutoAlpha);
+    return true;
+}
+
+bool CG_Camera_ComputeCutsceneHeroLights(const float headEyePos[3], const float camOrigin[3], float localRoomLuma,
+                                         float fadeWeight, float outOrigins[3][3], float outColors[3][3],
+                                         float outRadii[3])
+{
+    if (!headEyePos || !camOrigin || !outOrigins || !outColors || !outRadii) {
+        return false;
+    }
+    bool enabled = true;
+    if (gCvarsRegistered && gCamSyscall) {
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarCinematicDirector));
+        enabled = (gCvarCinematicDirector.integer != 0);
+    }
+    if (!enabled) {
+        return false;
+    }
+    df3_cam::HeroLightRig rig{};
+    df3_cam::ComputeHeroLightRig(headEyePos, camOrigin, localRoomLuma, fadeWeight, rig);
+    for (int i = 0; i < 3; ++i) {
+        for (int k = 0; k < 3; ++k) {
+            outOrigins[i][k] = rig.lights[i].origin[k];
+            outColors[i][k] = rig.lights[i].color[k];
+        }
+        outRadii[i] = rig.lights[i].radius;
+    }
+    return true;
 }

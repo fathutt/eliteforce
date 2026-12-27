@@ -620,6 +620,11 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	case CG_R_ADDLIGHTTOSCENE:
 		re.AddLightToScene( (const float *) VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;
+	case CG_R_ADDCOOKIELIGHTTOSCENE:
+		if ( re.AddCookieLightToScene ) {
+			re.AddCookieLightToScene( (const refCookieLight_t *) VMA(1) );
+		}
+		return 0;
 	case CG_R_RENDERSCENE:
 		re.RenderScene( (const refdef_t *) VMA(1) );
 		return 0;

@@ -244,6 +244,21 @@ void SCR_FillFrameMargins( void ) {
 	re.Set2DSpace( 0, 0.0f );		// SPACE2D_FRAME
 }
 
+static void SCR_FillSolidScreen( const vec4_t color ) {
+	float spaceW, spaceH;
+
+	re.Get2DSpace( &spaceW, &spaceH );
+	if ( spaceW <= 0.0f || spaceH <= 0.0f ) {
+		return;
+	}
+
+	re.Set2DSpace( 1, 0.0f );		// SPACE2D_SCREEN
+	re.SetColor( color );
+	re.DrawStretchPic( 0, 0, spaceW, spaceH, 0, 0, 0, 0, cls.whiteShader );
+	re.SetColor( nullptr );
+	re.Set2DSpace( 0, 0.0f );		// SPACE2D_FRAME
+}
+
 // The connection text, kept where something reads it.
 static char	scr_connectProgress[64];
 static char	scr_connectMessage[MAX_STRING_CHARS];
@@ -322,12 +337,14 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 	// if the menu is going to cover the entire screen, we
 	// don't need to render anything under it (never suppress active cinematics).
+	qboolean rmlFullScreenOverlay = qfalse;
 	if ( !uiFullscreen || bVideo ) {
 		switch( cls.state ) {
 		default:
 			Com_Error( ERR_FATAL, "SCR_DrawScreenField: bad cls.state" );
 			break;
 		case CA_CINEMATIC:
+			SCR_FillSolidScreen( colorBlack );
 			SCR_DrawCinematic();
 			break;
 		case CA_DISCONNECTED:
@@ -347,17 +364,26 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			// The document shows the text: the two strings this client has
 			// been collecting for twenty years reach a person now. What stood
 			// here before painted a background and no words.
-			CL_RmlConnect();
+			rmlFullScreenOverlay = CL_RmlConnect();
+			if ( !rmlFullScreenOverlay ) {
+				SCR_FillSolidScreen( colorBlack );
+				rmlFullScreenOverlay = qtrue;
+			}
 			break;
 		case CA_LOADING:
 		case CA_PRIMED:
 			// UI-101: client RmlUi level loading screen (replaces cg_info.cpp).
-			CL_RmlLoading();
+			rmlFullScreenOverlay = CL_RmlLoading();
+			if ( !rmlFullScreenOverlay ) {
+				SCR_FillSolidScreen( colorBlack );
+				rmlFullScreenOverlay = qtrue;
+			}
 			break;
 		case CA_ACTIVE:
 			CL_RmlLoadingDone();
 			if (CL_IsRunningInGameCinematic() || CL_InGameCinematicOnStandBy())
 			{
+				SCR_FillSolidScreen( colorBlack );
 				SCR_DrawCinematic();
 			}
 			else if ( wantBlur )
@@ -389,10 +415,10 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	// draw downloading progress bar
 
 	// Bars first, so the interface draws over them and the scene, when there is
-	// one, is not covered by them. Blurred freeze-frame and CIN-01 3D engine
-	// cutscenes stay full-bleed 16:9/21:9 (UI-69, CIN-01).
+	// one, is not covered by them. Blurred freeze-frame, CIN-01 3D engine
+	// cutscenes, and full-bleed RmlUi connect/loading overlays stay full-bleed (UI-69, UI-101, CIN-01).
 	extern qboolean CL_IsRunningSpaceCinematic( void );
-	if ( ( uiFullscreen || cls.state < CA_ACTIVE || bVideo ) && !wantBlur && !CL_IsRunningSpaceCinematic() ) {
+	if ( ( uiFullscreen || cls.state < CA_ACTIVE || bVideo ) && !wantBlur && !rmlFullScreenOverlay && !CL_IsRunningSpaceCinematic() ) {
 		SCR_FillFrameMargins();
 	}
 

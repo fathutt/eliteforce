@@ -297,4 +297,275 @@ inline bool SolveRayRing( const float rayDir[3],
 	return true;
 }
 
+// P5-8: Bit-exact 3D integer value noise & FBM mirroring skyorbital.frag for
+// CPU cubemap baking (skyCubeImage -> water reflections + vk_convolve_sky_ibl).
+inline uint32_t SkyOrbitalMix( uint32_t qx, uint32_t qy, uint32_t qz ) noexcept {
+	qx *= 1597334673u;
+	qy *= 3812015801u;
+	qz *= 2798796415u;
+	uint32_t h = ( qx ^ qy ^ qz ) * 1597334673u;
+	h ^= h >> 15u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	return h;
+}
+
+inline float Hash31( int ix, int iy, int iz ) noexcept {
+	const uint32_t h = SkyOrbitalMix(
+		static_cast<uint32_t>( ix ),
+		static_cast<uint32_t>( iy ),
+		static_cast<uint32_t>( iz ) );
+	return static_cast<float>( h >> 8u ) * ( 1.0f / 16777216.0f );
+}
+
+inline float Noise3D( float px, float py, float pz ) noexcept {
+	const float flx = std::floor( px );
+	const float fly = std::floor( py );
+	const float flz = std::floor( pz );
+	const int ix = static_cast<int>( flx );
+	const int iy = static_cast<int>( fly );
+	const int iz = static_cast<int>( flz );
+	const float fx = px - flx;
+	const float fy = py - fly;
+	const float fz = pz - flz;
+	const float ux = fx * fx * ( 3.0f - 2.0f * fx );
+	const float uy = fy * fy * ( 3.0f - 2.0f * fy );
+	const float uz = fz * fz * ( 3.0f - 2.0f * fz );
+
+	const float n000 = Hash31( ix,     iy,     iz );
+	const float n100 = Hash31( ix + 1, iy,     iz );
+	const float n010 = Hash31( ix,     iy + 1, iz );
+	const float n110 = Hash31( ix + 1, iy + 1, iz );
+	const float n001 = Hash31( ix,     iy,     iz + 1 );
+	const float n101 = Hash31( ix + 1, iy,     iz + 1 );
+	const float n011 = Hash31( ix,     iy + 1, iz + 1 );
+	const float n111 = Hash31( ix + 1, iy + 1, iz + 1 );
+
+	const float nx00 = n000 + ( n100 - n000 ) * ux;
+	const float nx10 = n010 + ( n110 - n010 ) * ux;
+	const float nx01 = n001 + ( n101 - n001 ) * ux;
+	const float nx11 = n011 + ( n111 - n011 ) * ux;
+	const float nxy0 = nx00 + ( nx10 - nx00 ) * uy;
+	const float nxy1 = nx01 + ( nx11 - nx01 ) * uy;
+	return nxy0 + ( nxy1 - nxy0 ) * uz;
+}
+
+inline float Fbm3D( float px, float py, float pz, int octaves = 3 ) noexcept {
+	float v = 0.0f;
+	float amp = 0.5f;
+	for ( int i = 0; i < octaves; ++i ) {
+		v += amp * Noise3D( px, py, pz );
+		px = px * 2.04f + 13.7f;
+		py = py * 2.04f + 7.1f;
+		pz = pz * 2.04f + 19.3f;
+		amp *= 0.5f;
+	}
+	return v;
+}
+
+// P5-8: Evaluates linear HDR orbital planet sky radiance for cubemap baking
+// (skyCubeImage -> water reflections + vk_convolve_sky_ibl), mirroring skyorbital.frag.
+inline void EvalOrbitalSkySample( const float rayDirIn[3],
+                                  const OrbitalParams &p,
+                                  const float baseSkyRgb[3],
+                                  float outRgb[3] ) {
+	float dir[3];
+	NormalizeOrDefault( rayDirIn, dir, 0.0f, 0.0f, 1.0f );
+
+	float sunDir[3];
+	NormalizeOrDefault( p.sunDir, sunDir, -0.55f, 0.65f, 0.52f );
+	const float sunCol[3] = {
+		std::max( p.sunColor[0], 0.0f ),
+		std::max( p.sunColor[1], 0.0f ),
+		std::max( p.sunColor[2], 0.0f )
+	};
+	const float atmoCol[3] = {
+		std::max( p.atmoColor[0], 0.0f ),
+		std::max( p.atmoColor[1], 0.0f ),
+		std::max( p.atmoColor[2], 0.0f )
+	};
+	const float surfA[3] = {
+		std::max( p.surfaceColorA[0], 0.0f ),
+		std::max( p.surfaceColorA[1], 0.0f ),
+		std::max( p.surfaceColorA[2], 0.0f )
+	};
+	const float surfB[3] = {
+		std::max( p.surfaceColorB[0], 0.0f ),
+		std::max( p.surfaceColorB[1], 0.0f ),
+		std::max( p.surfaceColorB[2], 0.0f )
+	};
+	const float nightGlow[3] = {
+		std::max( p.nightColor[0], 0.0f ),
+		std::max( p.nightColor[1], 0.0f ),
+		std::max( p.nightColor[2], 0.0f )
+	};
+
+	const float atmoRadius = std::clamp( p.atmoRatio, 1.01f, 1.25f );
+	const float atmoThick = std::clamp( p.atmoThickness, 0.0f, 2.0f );
+	const float cloudCov = std::clamp( p.cloudCoverage, 0.0f, 1.0f );
+	const float termSoft = std::clamp( p.terminatorSoft, 0.02f, 0.5f );
+
+	float planetCenter[3];
+	ComputePlanetCenter( p.dir, p.angularRadiusDeg, planetCenter );
+
+	const float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float tP0 = 0.0f, tP1 = 0.0f;
+	const bool hitPlanet = SolveRaySphere( origin, dir, planetCenter, 1.0f, tP0, tP1 ) && ( tP0 > 0.0f );
+
+	float col[3] = {
+		std::max( baseSkyRgb[0], 0.0f ),
+		std::max( baseSkyRgb[1], 0.0f ),
+		std::max( baseSkyRgb[2], 0.0f )
+	};
+
+	// Distant solar disc + corona only when not occluded by planet and above horizon.
+	if ( !hitPlanet && dir[2] > -0.05f && sunDir[2] > -0.05f ) {
+		const float cosAng = std::clamp( dir[0] * sunDir[0] + dir[1] * sunDir[1] + dir[2] * sunDir[2], -1.0f, 1.0f );
+		const float ang = std::acos( cosAng );
+		const float disc = Smoothstep( 0.015f * 1.15f, 0.015f * 0.75f, ang );
+		const float corona = std::exp( -ang * 14.0f ) * 0.55f + std::exp( -ang * 4.5f ) * 0.08f;
+		const float w = disc * 2.4f + corona;
+		for ( int c = 0; c < 3; ++c )
+			col[c] += sunCol[c] * w;
+	}
+
+	// Planetary ring sample (split far behind planet vs near in front).
+	float tRing = 1.0e9f;
+	float ringRadial = 0.0f;
+	bool ringShadow = false;
+	const bool hitRing = SolveRayRing( dir, planetCenter, p.ringNormal, p.ringInner, p.ringOuter,
+		sunDir, tRing, ringRadial, ringShadow );
+	float ringRgb[3] = { 0.0f, 0.0f, 0.0f };
+	float ringAlpha = 0.0f;
+	if ( hitRing ) {
+		const float edgeFade = Smoothstep( 0.0f, 0.08f, ringRadial ) * Smoothstep( 1.0f, 0.88f, ringRadial );
+		const float bands = 0.55f + 0.45f * std::sin( ringRadial * 52.0f ) * std::cos( ringRadial * 19.0f + 0.7f );
+		const float gap = Smoothstep( 0.025f, 0.06f, std::fabs( ringRadial - 0.62f ) );
+		ringAlpha = std::clamp( edgeFade * ( 0.22f + 0.52f * bands ) * gap, 0.0f, 0.85f );
+		const float sh = ringShadow ? 0.06f : 1.0f;
+		const float baseTint[3] = { 0.68f, 0.62f, 0.56f };
+		for ( int c = 0; c < 3; ++c ) {
+			const float albedo = baseTint[c] + ( atmoCol[c] - baseTint[c] ) * 0.25f;
+			ringRgb[c] = albedo * sunCol[c] * ( 0.45f * sh + 0.02f );
+		}
+	}
+
+	if ( hitRing && ringAlpha > 0.001f && ( !hitPlanet || tRing > tP0 ) ) {
+		for ( int c = 0; c < 3; ++c )
+			col[c] = col[c] + ( ringRgb[c] - col[c] ) * ringAlpha;
+	}
+
+	if ( hitPlanet ) {
+		const float rawN[3] = {
+			dir[0] * tP0 - planetCenter[0],
+			dir[1] * tP0 - planetCenter[1],
+			dir[2] * tP0 - planetCenter[2]
+		};
+		float N[3];
+		NormalizeOrDefault( rawN, N, 0.0f, 0.0f, 1.0f );
+
+		float albedo[3] = { surfA[0], surfA[1], surfA[2] };
+		float oceanSpec = 0.0f;
+		float clouds = 0.0f;
+
+		if ( p.style == 0u ) {
+			// Style 0: Gas giant zonal storm bands & eddies.
+			const float warp = Fbm3D( N[0] * 3.2f, N[1] * 3.2f, N[2] * 3.2f, 3 ) * 0.42f;
+			const float lat = N[2] * 6.5f + warp * 3.8f;
+			const float band = 0.5f + 0.5f * std::sin( lat * kPi );
+			const float storm = Smoothstep( 0.58f, 0.85f,
+				Fbm3D( N[0] * 4.0f + warp * 2.0f, N[1] * 4.0f + warp * 2.0f, N[2] * 9.0f + warp * 2.0f, 2 ) );
+			for ( int c = 0; c < 3; ++c ) {
+				const float base = surfB[c] + ( surfA[c] - surfB[c] ) * band;
+				const float stCol = surfA[c] * 1.25f + 0.06f;
+				albedo[c] = base + ( stCol - base ) * ( storm * cloudCov );
+			}
+		} else if ( p.style == 1u ) {
+			// Style 1: Terrestrial continents, ocean glint & clouds.
+			const float cont = Fbm3D( N[0] * 3.4f, N[1] * 3.4f, N[2] * 3.4f, 3 );
+			const float landMask = Smoothstep( 0.48f, 0.56f, cont );
+			const float polarIce = Smoothstep( 0.78f, 0.92f, std::fabs( N[2] ) + ( cont - 0.5f ) * 0.25f );
+			const float landHi = Smoothstep( 0.55f, 0.82f, cont );
+			const float landAdd[3] = { 0.10f, 0.07f, 0.04f };
+			const float iceCol[3] = { 0.82f, 0.86f, 0.90f };
+			for ( int c = 0; c < 3; ++c ) {
+				const float landCol = surfB[c] + ( surfB[c] * 0.35f + landAdd[c] ) * landHi;
+				float a = surfA[c] + ( landCol - surfA[c] ) * landMask;
+				albedo[c] = a + ( iceCol[c] - a ) * polarIce;
+			}
+			float H[3] = { sunDir[0] - dir[0], sunDir[1] - dir[1], sunDir[2] - dir[2] };
+			NormalizeOrDefault( H, H, 0.0f, 0.0f, 1.0f );
+			const float ndh = std::max( N[0] * H[0] + N[1] * H[1] + N[2] * H[2], 0.0f );
+			oceanSpec = ( 1.0f - landMask ) * ( 1.0f - polarIce ) * std::pow( ndh, 48.0f ) * 0.65f;
+
+			const float cn = Fbm3D( N[0] * 5.2f + 5.0f, N[1] * 5.2f + 5.0f, N[2] * 5.2f + 5.0f, 2 );
+			clouds = Smoothstep( 1.0f - cloudCov * 0.85f, 1.0f - cloudCov * 0.25f, cn );
+			const float cCol[3] = { 0.90f, 0.92f, 0.95f };
+			for ( int c = 0; c < 3; ++c )
+				albedo[c] = albedo[c] + ( cCol[c] - albedo[c] ) * ( clouds * 0.88f );
+			oceanSpec *= ( 1.0f - clouds * 0.85f );
+		} else {
+			// Style 2: Arid / rocky / ecumenopolis.
+			const float n1 = Fbm3D( N[0] * 4.5f, N[1] * 4.5f, N[2] * 4.5f, 3 );
+			const float ridge = 1.0f - std::fabs( n1 * 2.0f - 1.0f );
+			const float mixT = std::clamp( ridge * 0.85f, 0.0f, 1.0f );
+			for ( int c = 0; c < 3; ++c )
+				albedo[c] = surfB[c] + ( surfA[c] - surfB[c] ) * mixT;
+			if ( cloudCov > 0.01f ) {
+				const float cn = Fbm3D( N[0] * 5.8f + 1.7f, N[1] * 5.8f + 1.7f, N[2] * 5.8f + 1.7f, 2 );
+				clouds = Smoothstep( 1.0f - cloudCov * 0.75f, 1.0f, cn );
+				const float cCol[3] = { 0.80f, 0.82f, 0.85f };
+				for ( int c = 0; c < 3; ++c )
+					albedo[c] = albedo[c] + ( cCol[c] - albedo[c] ) * ( clouds * 0.55f );
+			}
+		}
+
+		const float ndl = N[0] * sunDir[0] + N[1] * sunDir[1] + N[2] * sunDir[2];
+		const float dayMask = Smoothstep( -termSoft, termSoft + 0.15f, ndl );
+		const float diffuse = std::max( ndl, 0.0f );
+		const float twilight = std::exp( -( ndl * 6.0f ) * ( ndl * 6.0f ) ) * std::clamp( atmoThick, 0.0f, 1.0f );
+		const float sunsetTint[3] = { twilight * 0.28f, twilight * 0.28f * 0.36f, twilight * 0.28f * 0.10f };
+
+		const float nightDot = nightGlow[0] * nightGlow[0] + nightGlow[1] * nightGlow[1] + nightGlow[2] * nightGlow[2];
+		float nightFactor = 0.0f;
+		if ( nightDot > 1e-5f ) {
+			const float nightMask = Smoothstep( 0.05f, -0.25f, ndl );
+			const float cityMacro = Smoothstep( 0.42f, 0.72f, Fbm3D( N[0] * 6.5f, N[1] * 6.5f, N[2] * 6.5f, 2 ) );
+			nightFactor = nightMask * cityMacro * 0.65f * ( 1.0f - clouds * 0.6f );
+		}
+
+		const float ndv = std::max( -( N[0] * dir[0] + N[1] * dir[1] + N[2] * dir[2] ), 0.0f );
+		const float fresnel = std::pow( 1.0f - ndv, 3.5f );
+		const float sunWrap = Smoothstep( -0.35f, 0.45f, ndl );
+		const float cosSun = std::max( dir[0] * sunDir[0] + dir[1] * sunDir[1] + dir[2] * sunDir[2], 0.0f );
+		const float mieBoost = 1.0f + std::pow( cosSun, 6.0f ) * 0.85f;
+		const float rimScale = fresnel * sunWrap * atmoThick * mieBoost * 1.45f;
+
+		for ( int c = 0; c < 3; ++c ) {
+			float sLit = albedo[c] * ( sunCol[c] * ( diffuse * 0.85f + dayMask * 0.08f ) + sunsetTint[c] + 0.008f );
+			sLit += sunCol[c] * ( oceanSpec * dayMask );
+			sLit += nightGlow[c] * nightFactor;
+			col[c] = sLit + atmoCol[c] * rimScale;
+		}
+	} else if ( atmoThick > 0.001f ) {
+		const float ext = EvalExteriorAtmosphere( dir, planetCenter, atmoRadius, sunDir, atmoThick );
+		if ( ext > 0.0f ) {
+			const float cosSun = std::max( dir[0] * sunDir[0] + dir[1] * sunDir[1] + dir[2] * sunDir[2], 0.0f );
+			const float mie = 1.0f + std::pow( cosSun, 5.0f ) * 1.1f;
+			const float scale = ext * mie * 1.85f;
+			for ( int c = 0; c < 3; ++c )
+				col[c] += atmoCol[c] * scale;
+		}
+	}
+
+	if ( hitRing && ringAlpha > 0.001f && hitPlanet && tRing <= tP0 ) {
+		for ( int c = 0; c < 3; ++c )
+			col[c] = col[c] + ( ringRgb[c] - col[c] ) * ringAlpha;
+	}
+
+	outRgb[0] = std::max( col[0], 0.0f );
+	outRgb[1] = std::max( col[1], 0.0f );
+	outRgb[2] = std::max( col[2], 0.0f );
+}
+
 } // namespace df3::sky_orbital

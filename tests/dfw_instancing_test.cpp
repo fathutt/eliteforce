@@ -256,12 +256,56 @@ void Test30kCullingLodAndBatching()
 	Check(gpu.size() == 128u && stats.capDropped > 0u, "maxGpuInstances cap enforced without overflow");
 }
 
+void TestInstanceLightGridPayload()
+{
+	using namespace df3::instancing;
+	Check(sizeof(GpuInstanceData) == 112u, "ENG-45 GpuInstanceData is 112 bytes (7 vec4 std430)");
+
+	dfw::InstanceData data;
+	dfw::InstanceModel m;
+	m.path = "models/map_objects/yavin/tree09_b.dfo";
+	data.models.push_back(m);
+	data.instances.push_back(MakeInstance(0, 100.0f, 0.0f, 0.0f, 1.0f, 64.0f));
+	data.instances.push_back(MakeInstance(0, 200.0f, 0.0f, 0.0f, 1.0f, 64.0f));
+
+	CullView view;
+	view.noCull = true;
+	CullScratch scratch;
+	std::vector<GpuInstanceData> gpu;
+	std::vector<InstanceBatch> batches;
+
+	// Without precomputed lightgrid cache: ambientLight.w == 0.0 (clean fallback to u_entity).
+	CullAndBatchInstances(data, view, scratch, gpu, batches);
+	Check(gpu.size() == 2u && gpu[0].ambientLight[3] == 0.0f && gpu[1].ambientLight[3] == 0.0f,
+		  "ENG-45 unlit fallback leaves ambientLight.w == 0");
+
+	// With precomputed lightgrid cache: each visible instance receives its own radiance & lightDir.
+	std::vector<InstanceLight> lights(2);
+	lights[0].ambientLight[0] = 0.02f; lights[0].ambientLight[1] = 0.03f; lights[0].ambientLight[2] = 0.05f; lights[0].ambientLight[3] = 1.0f;
+	lights[0].directedLight[0] = 0.01f; lights[0].directedLight[1] = 0.01f; lights[0].directedLight[2] = 0.02f;
+	lights[0].lightDir[0] = 0.0f; lights[0].lightDir[1] = 0.0f; lights[0].lightDir[2] = 1.0f;
+	lights[1].ambientLight[0] = 0.25f; lights[1].ambientLight[1] = 0.28f; lights[1].ambientLight[2] = 0.35f; lights[1].ambientLight[3] = 1.0f;
+	lights[1].directedLight[0] = 0.80f; lights[1].directedLight[1] = 0.85f; lights[1].directedLight[2] = 0.95f;
+	lights[1].lightDir[0] = 0.35f; lights[1].lightDir[1] = -0.45f; lights[1].lightDir[2] = 0.82f;
+
+	view.instanceLights = lights.data();
+	view.instanceLightsCount = static_cast<uint32_t>(lights.size());
+	CullAndBatchInstances(data, view, scratch, gpu, batches);
+	Check(gpu.size() == 2u, "ENG-45 both lit instances emitted");
+	Check(std::fabs(gpu[0].ambientLight[3] - 1.0f) < 1e-5f && std::fabs(gpu[0].directedLight[0] - 0.01f) < 1e-5f,
+		  "ENG-45 shadowed tree instance preserves low lightgrid radiance");
+	Check(std::fabs(gpu[1].ambientLight[3] - 1.0f) < 1e-5f && std::fabs(gpu[1].directedLight[2] - 0.95f) < 1e-5f &&
+		  std::fabs(gpu[1].lightDir[0] - 0.35f) < 1e-5f,
+		  "ENG-45 sunlit tree instance preserves HDR lightgrid radiance and direction");
+}
+
 } // namespace
 
 int main()
 {
 	TestDfwInstRoundTripAndCompat();
 	Test30kCullingLodAndBatching();
+	TestInstanceLightGridPayload();
 	if (gFail == 0)
 	{
 		std::printf("dfw_instancing_test: PASS\n");

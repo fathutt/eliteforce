@@ -516,7 +516,11 @@ struct CameraFrameOutput
     float zoomSensitivityScale = 1.0f;
     bool hardCut = false;
     bool inCutsceneBlend = false;
+    bool inThirdPerson = false;
+    float playerAutoAlpha = 1.0f;
 };
+
+using CameraWallTraceFn = bool (*)(const float start[3], const float end[3], float& outFrac, void* user);
 
 // Lifecycle & cvar registration (syscall may be null in standalone unit tests).
 void CG_Camera_Init(intptr_t (*syscall)(const intptr_t*));
@@ -526,10 +530,19 @@ void CG_Camera_Reset();
 void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth, int viewportHeight, float dtSec,
                              int64_t timeUs, CameraFrameOutput& outCam);
 
+// Optional P5-6 / ENG-40 third-person gameplay camera override (active when cg_thirdperson != 0).
+bool CG_Camera_ApplyThirdPerson(const ef2_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
+                                int viewportWidth, int viewportHeight, float dtSec, CameraFrameOutput& ioCam);
+
 // Optional CAM-02 procedural TNG dialogue director override for unscripted cinematic briefings.
 bool CG_Camera_ApplyDialogueDirector(const df3::camera::TngDialogueInput& in, int viewportWidth, int viewportHeight,
                                      CameraFrameOutput& ioCam);
 void CG_Camera_ResetDialogueDirector();
+
+// P5-1 / ENG-37 camera-relative 3-point PBR Cinema Hero Light Rig for cutscene speakers.
+bool CG_Camera_ComputeCutsceneHeroLights(const float headEyePos[3], const float camOrigin[3], float localRoomLuma,
+                                         float fadeWeight, float outOrigins[3][3], float outColors[3][3],
+                                         float outRadii[3]);
 
 // Evaluate first-person weapon viewmodel pose (inertia spring sway, Figure-8 bob, heave, kickback).
 void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const CameraFrameOutput& cam,

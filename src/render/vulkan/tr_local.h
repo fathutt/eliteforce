@@ -105,6 +105,7 @@ typedef enum {
 
 // Vulkan
 #include "vk_local.h"
+#include "tr_godrays.h"
 
 // GL constants substitutions
 typedef enum {
@@ -206,6 +207,18 @@ typedef struct dlight_s {
 	vec3_t			mTransDirection;
 	vec3_t			mTransBasis2;
 	vec3_t			mTransBasis3;
+
+	// ENG-34: Procedural Light Cookie / Gobo projection fields (0 = plain omni light).
+	int				cookieType;
+	vec3_t			cookieDir;
+	float			cookieScale;
+	float			cookieConeDeg;
+	float			cookieSoftness;
+	float			cookieSpeed;
+	float			cookiePhase;
+	float			cookieContrast;
+	// P4-3 (ENG-36): Local volumetric light shaft intensity (0 = none).
+	float			volumetricIntensity;
 } dlight_t;
 
 
@@ -582,6 +595,7 @@ typedef struct surfaceSprite_s
 	float			fxAlphaStart, fxAlphaEnd, fxDuration, vertSkew;
 	vec2_t			variance, fxGrow;
 	int				facing;		// Hangdown on vertical sprites, faceup on others.
+	int				cards;		// P4-4 (ENG-35): 0=default (r_surfaceSpritesCards), 1|2|3 override
 	uint32_t		ssbo_bits;
 } surfaceSprite_t;
 
@@ -1071,6 +1085,19 @@ typedef struct viewParms_s {
 	float			sunCascadeDepth[MAX_SUN_CASCADES];
 	float			sunCascadeFar;
 
+	// ENG-44 (BUG-12): Dedicated dynamic-only character/prop sun/moon shadow tile
+	// for baked HDR maps (rendered into free sunSlot tile #4) + nearest foot contact AO.
+	qboolean		hasDynSunShadow;
+	struct dlight_s	dynSunCascade;
+	float			dynSunView[16];
+	float			dynSunProj[16];
+	float			dynSunDepth;
+	vec3_t			dynSunDir;
+	float			dynSunStrength;
+	int				numContactShadows;
+	vec4_t			contactShadows[MAX_CONTACT_SHADOWS];
+	float			contactShadowDistSq[MAX_CONTACT_SHADOWS];
+
 	cubemap_t		*targetCube;
 	int				targetCubeLayer;
 } viewParms_t;
@@ -1192,6 +1219,7 @@ typedef struct {
 	shader_t		*shader;
 	uint32_t		surf_bits;	// ent/vbo/fog
 	uint32_t		ssbo_bits;	// index/offset
+	uint32_t		card_count;	// P4-4 (ENG-35): 1=quad, 2=cross2, 3=star3
 } vk_ss_group_def_t;
 
 typedef struct { // indirect command
@@ -1337,6 +1365,13 @@ typedef struct world_s {
 
 	char		*entityString;
 	char		*entityParsePoint;
+
+	// ENG-34: Static map lights carrying a "cookie" / "gobo" key parsed at load.
+	int			numCookieLights;
+	refCookieLight_t *cookieLights;
+
+	// P4-3 (ENG-36): Optional worldspawn exponential volumetric height fog.
+	df3::godrays::HeightFogParams heightFog;
 
 	struct dfwRenderData_s *dfw;	// owns clusterBvh, areaBvh, GPU SoA VBO/IBO, CPU decals/sprites
 } world_t;
@@ -1622,6 +1657,7 @@ typedef struct backEndState_s {
 	// believing this frame filled it draws a shadow of the wrong shape in the
 	// wrong place.
 	int sunCascadeCount;
+	qboolean dynSunShadowReady;
 } backEndState_t;
 
 using drawSurfsCommand_t = struct drawSurfsCommand_s;
@@ -1707,6 +1743,8 @@ typedef struct trGlobals_s {
 	// a path that has nothing to do with whether normal mapping is compiled in,
 	// and a binding that is in every pipeline layout either way.
 	image_t					*emptyCubemap;
+	// P4-3 (ENG-36): 1x1x1 white 3D texture fallback when a map has no lightGridImage.
+	image_t					*empty3dImage;
 	// The sky of the map that is loaded, gathered by R_BuildSkyCubemap, for
 	// water to reflect. Never NULL - it is emptyCubemap when there is no sky -
 	// and skyCubeIsMap is how the shader tells the two apart.
@@ -1908,6 +1946,7 @@ extern	cvar_t	*r_nocull;
 extern	cvar_t	*r_showcluster;
 
 extern cvar_t	*r_surfaceSprites;
+extern cvar_t	*r_surfaceSpritesCards;	// P4-4: 1=billboard, 2=cross2 (default), 3=star3
 extern cvar_t	*r_surfaceWeather;
 
 
@@ -1972,6 +2011,7 @@ extern	cvar_t	*r_liquidFresnel;		// how much of the surface turns to reflection 
 extern	cvar_t	*r_liquidClarity;		// how far light gets through the body, in units
 extern	cvar_t	*r_liquidFoam;			// width of the foam band at the shore, in units
 extern	cvar_t	*r_liquidRefract;
+extern	cvar_t	*r_liquidChroma;		// chromatic dispersion strength on water refraction and caustics
 extern	cvar_t	*r_liquidBlur;		// how far a liquid blurs what is behind it
 extern	cvar_t	*r_liquidEdge;		// over how many units a liquid fades in at the shore		// how far a liquid surface bends what is behind it
 extern	cvar_t	*r_liquidCaustic;		// how much of the caustic web is applied
@@ -2064,6 +2104,15 @@ extern cvar_t	*r_smaa;
 extern cvar_t	*r_smaa_quality;
 extern cvar_t	*r_godRays;
 extern cvar_t	*r_godRaysIntensity;
+extern cvar_t	*r_godRaysLights;
+extern cvar_t	*r_godRaysLightsIntensity;
+extern cvar_t	*r_heightFog;
+extern cvar_t	*r_heightFogColor;
+extern cvar_t	*r_heightFogDensity;
+extern cvar_t	*r_heightFogFalloff;
+extern cvar_t	*r_heightFogPlaneZ;
+extern cvar_t	*r_heightFogStartDist;
+extern cvar_t	*r_heightFogMaxOpacity;
 extern cvar_t	*r_aoHalfRes;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
@@ -2076,11 +2125,29 @@ extern cvar_t	*r_sunShadowCascades;	// how many slices of the view it cuts
 extern cvar_t	*r_sunShadowLambda;		// where the cuts fall, uniform 0 to logarithmic 1
 extern cvar_t	*r_sunShadowRange;		// how far out the cascades reach, in world units
 extern cvar_t	*r_sunShadowPad;		// how far behind the volume a caster still counts
+extern cvar_t	*r_characterShadows;	// ENG-44: dynamic .dfo character/prop shadow casters
+extern cvar_t	*r_characterContactShadow; // ENG-44: analytical foot contact grounding AO
 extern cvar_t	*r_headlight;			// a dynamic light at the camera
 extern cvar_t	*r_headlightRadius;
 extern cvar_t	*r_headlightOffset;
+extern cvar_t	*r_headlightColor;		// the camera light's colour, three numbers
+extern cvar_t	*r_lightCookies;		// ENG-34: enable procedural Light Cookies / Gobos (0/1)
+extern cvar_t	*r_headlightCookie;		// ENG-34: optional gobo pattern on r_headlight
+extern cvar_t	*r_headlightCookieScale;
+extern cvar_t	*r_headlightCookieSpeed;
+extern cvar_t	*r_headlightCookieCone;
+extern cvar_t	*r_headlightCookieContrast;
+extern cvar_t	*r_headlightVolumetric;
+extern cvar_t	*r_materialOverlays;	// ENG-34: enable single-pass dynamic PBR character overlays (0/1)
+extern cvar_t	*r_debugOverlay;		// ENG-34: dev preview overlay mode 1..6 on world/player models
 extern cvar_t	*r_toneMap;				// the curve between scene and interface; see tonemap.frag
 extern cvar_t	*r_toneMapExposure;
+extern cvar_t	*r_filmFinish;			// P4-2: 35mm post-finish (0 off, 1 subtle, 2 cinema)
+extern cvar_t	*r_filmHalation;		// P4-2: Kodak 5247 halation + 1/4 Pro-Mist veil (0..1.5)
+extern cvar_t	*r_filmGrain;			// P4-2: 24Hz dual-scale 35mm grain (0..1)
+extern cvar_t	*r_filmGrade;			// P4-2: neutral-black film grade (0..1)
+extern cvar_t	*r_filmVignette;		// P4-2: ultrawide-safe elliptical vignette (0..1)
+extern cvar_t	*r_filmChromatic;		// P4-2: periphery-only lateral chromatic aberration (0..1)
 extern cvar_t	*r_hdrStats;
 extern cvar_t	*r_autoExposure;
 extern cvar_t	*r_autoExposureKey;
@@ -2195,6 +2262,7 @@ void		vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx );
 image_t		*R_AllocImage( const char *name, int width, int height, imgFlags_t flags, int format, uint32_t type );
 void		R_FillImage( image_t *image, byte *pic );
 image_t		*R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth );
+qboolean	R_GetActiveHeightFog( df3::godrays::HeightFogParams *out );
 #ifdef USE_VK_PBR
 qboolean	vk_create_phyisical_texture( shaderStage_t *stage, const char *name, imgFlags_t flags );
 qboolean	vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFlags_t flags );
@@ -2425,10 +2493,12 @@ SKIES
 
 ============================================================
 */
+namespace dfw { struct OrbitalPlanetData; }
 void R_InitSkyTexCoords( float heightCloud );
 image_t		*R_BuildSkyCubemap( const char *baseName );
 image_t		*R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
-				const float horizon[3], const float sunDir[3], const float sunColor[3] );
+				const float horizon[3], const float sunDir[3], const float sunColor[3],
+				const dfw::OrbitalPlanetData *orbital = nullptr );
 void		R_SkyBuildCubemap( struct shader_s *sh, const char *baseName );
 image_t		*R_BuildBackdropCubemap( const char *baseName );
 void RB_DrawSun( float scale, shader_t* shader );
@@ -2471,6 +2541,7 @@ void RE_ClearScene( void );
 void RE_AddRefEntityToScene( const refEntity_t *ent );
 void RE_AddPolyToScene( qhandle_t hShader , int numVerts, const polyVert_t *verts, int num );
 void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
+void RE_AddCookieLightToScene( const refCookieLight_t *light );
 void RE_RenderScene( const refdef_t *fd );
 void RE_BeginScene( const refdef_t *fd );
 void RE_EndScene( void );

@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "tr_cluster.h"
+#include "tr_light_cookie.h"
 #include "vk_draw_state.h"
 #include "vk_fx.h"
 #include <algorithm>
@@ -430,11 +431,11 @@ void R_ClusterStats_f( void ) {
 
 static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms_t *viewParms ) {
 #ifdef VK_DLIGHT_GPU
-	static_assert( sizeof( vkUniformLightEntry_t ) == 48,
-		"vkUniformLightEntry_t must match std430 (vec4 + vec3+float + vec4 = 48 B)" );
-	static_assert( offsetof( vkUniformLight_t, light ) == 400,
+	static_assert( sizeof( vkUniformLightEntry_t ) == 96,
+		"vkUniformLightEntry_t must match std430 (6 vec4 = 96 B)" );
+	static_assert( offsetof( vkUniformLight_t, light ) == 752,
 		"vkUniformLight_t header size changed; verify std430 layout in global.h" );
-	static_assert( offsetof( vkUniformLight_t, clusterMask ) == 400 + CLUSTER_MAX_LIGHTS_MASK * 48,
+	static_assert( offsetof( vkUniformLight_t, clusterMask ) == 752 + CLUSTER_MAX_LIGHTS_MASK * 96,
 		"vkUniformLight_t clusterMask offset must match std430 layout" );
 
 	uint32_t ssbo_offset = 0u;
@@ -490,6 +491,39 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 		}
 	}
 
+	// ENG-44 (BUG-12): Upload dedicated dynamic-only sun/moon tile params (baked HDR maps)
+	// and nearest grounded character contact AO entries.
+	if ( vk.shadowMap.sunSlot >= 0 && backEnd.dynSunShadowReady
+		&& viewParms != nullptr && viewParms->hasDynSunShadow )
+	{
+		const int tileIdx = vk.shadowMap.sunSlot * SHADOW_FACE_COUNT + MAX_SUN_CASCADES;
+		const float *p = viewParms->dynSunProj;
+		float proj[16];
+
+		Com_Memcpy( proj, p, sizeof( proj ) );
+		proj[5] = -p[5];
+
+		myGlMultMatrix( viewParms->dynSunView, proj, dst->dynSunMatrix );
+
+		dst->dynSunParams[0] = (float)tileIdx + 1.0f;
+		dst->dynSunParams[1] = ( viewParms->dynSunDepth > 0.0f )
+			? r_shadowMapBias->value / viewParms->dynSunDepth
+			: 0.0f;
+		dst->dynSunParams[2] = viewParms->dynSunStrength;
+		VectorCopy( viewParms->dynSunDir, dst->dynSunDir );
+	}
+
+	if ( r_characterContactShadow && r_characterContactShadow->integer
+		&& viewParms != nullptr && viewParms->numContactShadows > 0 )
+	{
+		const int nc = MIN( viewParms->numContactShadows, MAX_CONTACT_SHADOWS );
+		dst->dynSunParams[3] = (float)nc;
+		dst->dynSunDir[3] = 0.42f;
+		for ( int ci = 0; ci < nc; ci++ ) {
+			Com_Memcpy( dst->contactShadow[ci], viewParms->contactShadows[ci], sizeof( vec4_t ) );
+		}
+	}
+
 	const uint32_t n = MIN( (uint32_t)refdef->num_dlights, (uint32_t)MAX_DLIGHTS );
 	dst->num_lights = n;
 
@@ -508,7 +542,7 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 		const dlight_t *light = refdef->dlights + i;
 
 		VectorCopy( light->origin, dst->light[i].origin );
-		dst->light[i].origin[3] = 0.0f;
+		dst->light[i].origin[3] = light->volumetricIntensity;
 		VectorCopy( light->color, dst->light[i].color );
 		dst->light[i].radius = light->radius;
 
@@ -522,6 +556,27 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 			dst->light[i].shadow[1] = SHADOW_MAP_ZNEAR;
 			dst->light[i].shadow[2] = backEnd.shadowSlotFar[light->shadowSlot];
 			dst->light[i].shadow[3] = r_shadowMapBias->value;
+		}
+
+		if ( light->cookieType > 0 && r_lightCookies && r_lightCookies->integer ) {
+			df3::light_cookie::CookieDesc cdesc;
+			cdesc.type     = static_cast<df3::light_cookie::CookieType>( light->cookieType );
+			cdesc.dir[0]   = light->cookieDir[0];
+			cdesc.dir[1]   = light->cookieDir[1];
+			cdesc.dir[2]   = light->cookieDir[2];
+			cdesc.scale    = light->cookieScale;
+			cdesc.coneDeg  = light->cookieConeDeg;
+			cdesc.softness = light->cookieSoftness;
+			cdesc.speed    = light->cookieSpeed;
+			cdesc.phase    = light->cookiePhase;
+			cdesc.contrast = light->cookieContrast;
+			df3::light_cookie::PackCookieUniforms(
+				cdesc, refdef->floatTime,
+				dst->light[i].cookieDir, dst->light[i].cookieRight, dst->light[i].cookieParams );
+		} else {
+			dst->light[i].cookieDir[0] = dst->light[i].cookieDir[1] = dst->light[i].cookieDir[2] = dst->light[i].cookieDir[3] = 0.0f;
+			dst->light[i].cookieRight[0] = dst->light[i].cookieRight[1] = dst->light[i].cookieRight[2] = dst->light[i].cookieRight[3] = 0.0f;
+			dst->light[i].cookieParams[0] = dst->light[i].cookieParams[1] = dst->light[i].cookieParams[2] = dst->light[i].cookieParams[3] = 0.0f;
 		}
 	}
 
@@ -653,21 +708,39 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 
 	uniform.num_fogs = tr.world ? ( tr.world->numfogs - 1 ) : 0;
 
-	// Where the light volume is, for the fog march. Step count zero is how the
-	// shader is told there is nothing to march through - a map with no light
-	// grid, or the cvar turned off - and it takes the ordinary path then.
-	if ( tr.lightGridImage != nullptr && r_volumetricFog->integer ) {
+	// Where the light volume sits, for both legacy fog march and P4-3 Volumetric Height Fog.
+	// Keep lightGridScale[3] (legacy fog_frag march steps) at 0 when r_volumetricFog is off
+	// so existing fog CI lanes stay bit-exact while P4-3 height fog always receives the grid.
+	if ( tr.lightGridImage != nullptr ) {
 		VectorCopy( tr.lightGridImageOrigin, uniform.lightGridOrigin );
 		VectorCopy( tr.lightGridImageScale, uniform.lightGridScale );
 		uniform.lightGridOrigin[3] = r_volumetricFogScale->value;
-		uniform.lightGridScale[3] = (float)r_volumetricFogSamples->integer;
+		uniform.lightGridScale[3] = r_volumetricFog->integer
+			? (float)r_volumetricFogSamples->integer : 0.0f;
 	}
 
-	// Three vec4s of header now, not one: the count and the two rows that place
-	// the light volume. Only this many bytes are uploaded, so a field added
-	// above the fog array and not counted here arrives as whatever the last
-	// caller left behind.
-	size = sizeof(vec4_t) * 3;
+	// P4-3 (ENG-36): Unified Volumetric Height Fog & Local Light Shafts uniforms.
+	{
+		df3::godrays::HeightFogParams hf{};
+		if ( R_GetActiveHeightFog( &hf ) ) {
+			uniform.heightFogColor[0] = df3::godrays::SrgbToLinear( hf.colorSrgb[0] );
+			uniform.heightFogColor[1] = df3::godrays::SrgbToLinear( hf.colorSrgb[1] );
+			uniform.heightFogColor[2] = df3::godrays::SrgbToLinear( hf.colorSrgb[2] );
+			uniform.heightFogColor[3] = hf.density;
+			uniform.heightFogParams[0] = hf.falloff;
+			uniform.heightFogParams[1] = hf.planeZ;
+			uniform.heightFogParams[2] = hf.startDist;
+			uniform.heightFogParams[3] = hf.maxOpacity;
+		}
+		uniform.volumetricParams[0] = ( r_godRaysLights && r_godRaysLights->integer && r_godRaysLightsIntensity )
+			? r_godRaysLightsIntensity->value : 0.0f;
+		uniform.volumetricParams[1] = 0.55f; // local light shaft HG forward anisotropy
+		uniform.volumetricParams[2] = ( r_godRays && r_godRays->integer ) ? 1.0f : 0.0f;
+		uniform.volumetricParams[3] = ( tr.lightGridImage != nullptr ) ? 1.0f : 0.0f;
+	}
+
+	// Six vec4s of header now: count, lightGridOrigin/Scale, heightFogColor/Params, volumetricParams.
+	size = sizeof(vec4_t) * 6;
 
 	for ( i = 0; (int32_t)i < MIN(uniform.num_fogs, 16); ++i )
 	{
@@ -675,7 +748,11 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 		vkUniformFogEntry_t *fogData = uniform.fogs + i;
 
 		VectorCopy4( fog->surface, fogData->plane );
-		VectorCopy4( fog->color, fogData->color );
+		// BUG-7: Convert authored sRGB fog color to linear HDR before blending into linear scene.
+		fogData->color[0] = df3::godrays::SrgbToLinear( fog->color[0] );
+		fogData->color[1] = df3::godrays::SrgbToLinear( fog->color[1] );
+		fogData->color[2] = df3::godrays::SrgbToLinear( fog->color[2] );
+		fogData->color[3] = fog->color[3];
 		fogData->depthToOpaque = sqrtf(-logf(1.0f / 255.0f)) / fog->parms.depthForOpaque;
 		fogData->hasPlane = fog->hasSurface;
 	}
@@ -1334,7 +1411,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	backEnd.currentEntity = &tr.worldEntity;
 
 	allocMark = backEndData->perFrameMemory->Mark();
-	backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount + 1 );
+	backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount * 2 + 4 );
 
 	const uint8_t faceBit = ( face >= 0 ) ? (uint8_t)( 1u << face ) : 0xFFu;
 	for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
@@ -1350,7 +1427,8 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 		R_DecomposeLitSort( litSurf->sort, &entityNum, &shader );
 		fogNum = litSurf->fogIndex;
 
-		if ( ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
+		const bool entityChanged = ( entityNum != oldEntityNum );
+		if ( entityChanged || ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
 		{
 			if ( oldShader != nullptr )
 				RB_EndSurface();
@@ -1361,7 +1439,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 
 		oldSort = litSurf->sort;
 
-		if ( entityNum != oldEntityNum )
+		if ( entityChanged )
 		{
 			RB_PrepareForEntity( entityNum, originalTime );
 
@@ -1409,6 +1487,7 @@ void RB_ShadowMapFill( void )
 	// report.
 	backEnd.shadowSlotCount = 0;
 	backEnd.sunCascadeCount = 0;
+	backEnd.dynSunShadowReady = qfalse;
 
 	if ( !vk.shadowMapActive || !r_shadowMap->integer )
 		return;
@@ -1470,7 +1549,11 @@ void RB_ShadowMapFill( void )
 	sunCount = ( vk.shadowMap.sunSlot >= 0 )
 		? backEnd.viewParms.num_sunCascades : 0;
 
-	if ( count == 0 && sunCount == 0 )
+	const qboolean wantDynSun = ( vk.shadowMap.sunSlot >= 0
+		&& backEnd.viewParms.hasDynSunShadow
+		&& backEnd.viewParms.dynSunCascade.shadowHead != nullptr ) ? qtrue : qfalse;
+
+	if ( count == 0 && sunCount == 0 && !wantDynSun )
 		return;
 
 	originalTime = backEnd.refdef.floatTime;
@@ -1556,6 +1639,24 @@ void RB_ShadowMapFill( void )
 		}
 
 		backEnd.sunCascadeCount = sunCount;
+	}
+
+	// ENG-44 (BUG-12): Dedicated dynamic-only character/prop sun/moon shadow tile
+	// in free sunSlot tile #4 (base + MAX_SUN_CASCADES) on baked HDR maps.
+	if ( wantDynSun )
+	{
+		const int tileIdx = vk.shadowMap.sunSlot * SHADOW_FACE_COUNT + MAX_SUN_CASCADES;
+		const litSurf_t *litSurf;
+		int n = 0;
+
+		for ( litSurf = backEnd.viewParms.dynSunCascade.shadowHead; litSurf; litSurf = litSurf->next )
+			n++;
+
+		RB_ShadowMapTile( &backEnd.viewParms.dynSunCascade, (uint32_t)tileIdx, -1,
+			backEnd.viewParms.dynSunView,
+			backEnd.viewParms.dynSunProj, n, originalTime );
+
+		backEnd.dynSunShadowReady = qtrue;
 	}
 
 	vk_end_render_pass();

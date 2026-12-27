@@ -817,6 +817,26 @@ void TestOrbitalPlanetSkyRoundTrip()
 	std::vector<uint8_t> orbBytes2;
 	Check(dfw::WriteBytes(dst, orbBytes2, err), "SKY-15 orbital re-write succeeds");
 	Check(orbBytes == orbBytes2, "SKY-15 orbital round-trip is byte-identical");
+	Check(dst.sky.orbital.sunDir[0] == 0.0f && dst.sky.orbital.sunDir[1] == 0.0f && dst.sky.orbital.sunDir[2] == 0.0f,
+		  "P5-8 unset orbital sunDir stays zero for backwards compatibility");
+
+	// P5-8: Explicit sky_planet_sun round-trips cleanly and stays byte-identical on re-write.
+	src.sky.orbital.sunDir[0] = 0.68f;
+	src.sky.orbital.sunDir[1] = -0.60f;
+	src.sky.orbital.sunDir[2] = -0.42f;
+	std::vector<uint8_t> orbSunBytes;
+	Check(dfw::WriteBytes(src, orbSunBytes, err), "P5-8 orbital+sunDir WriteBytes succeeds");
+	Check(orbSunBytes.size() == orbBytes.size() + 12u, "P5-8 appends 12-byte sunDir when set");
+
+	dfw::World dstSun;
+	Check(dfw::ReadBytes(orbSunBytes.data(), orbSunBytes.size(), dstSun, err), "P5-8 orbital+sunDir ReadBytes succeeds");
+	Check(std::fabs(dstSun.sky.orbital.sunDir[0] - 0.68f) < 1e-5f &&
+			  std::fabs(dstSun.sky.orbital.sunDir[1] - (-0.60f)) < 1e-5f &&
+			  std::fabs(dstSun.sky.orbital.sunDir[2] - (-0.42f)) < 1e-5f,
+		  "P5-8 orbital sunDir round-trip exact");
+	std::vector<uint8_t> orbSunBytes2;
+	Check(dfw::WriteBytes(dstSun, orbSunBytes2, err), "P5-8 orbital+sunDir re-write succeeds");
+	Check(orbSunBytes == orbSunBytes2, "P5-8 orbital+sunDir re-write is byte-identical");
 }
 
 } // namespace

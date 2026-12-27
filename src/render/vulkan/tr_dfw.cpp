@@ -9,7 +9,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "tr_dfw.h"
+#include "tr_light_cookie.h"
 #include "tr_dfw_instancing.h"
+#include "tr_char_shadows.h"
 #include "tr_dfw_vbo_pack.h"
 #include "tr_portal_policy.h"
 #include "tr_dfo.h"
@@ -25,6 +27,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #undef JSON_IMPLEMENTATION
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstring>
@@ -37,6 +40,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifdef USE_VK_PBR
 extern void R_ReportMaterialMaps( void );
 #endif
+extern cvar_t *r_ambientScale;
+extern cvar_t *r_directedScale;
 
 static world_t s_worldData;
 
@@ -174,6 +179,7 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 
 	const qboolean useHdrGrid = ( w->lightGridDataHdr && w->lightGridArray32 ) ? qtrue : qfalse;
 	if ( ( !useHdrGrid && ( !w->lightGridData || !w->lightGridArray ) ) || !w->numGridArrayElements ) {
+		vk_update_light_volume_descriptor();
 		return;
 	}
 
@@ -181,12 +187,14 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 	const int gh = w->lightGridBounds[1];
 	const int gd = w->lightGridBounds[2];
 	if ( gw < 1 || gh < 1 || gd < 1 ) {
+		vk_update_light_volume_descriptor();
 		return;
 	}
 
 	if ( (size_t)gw * gh * gd != (size_t)w->numGridArrayElements ) {
 		CL_RefPrintf( PRINT_WARNING, "light grid is %ix%ix%i but the array has %i cell(s); no light volume on this map\n",
 			gw, gh, gd, w->numGridArrayElements );
+		vk_update_light_volume_descriptor();
 		return;
 	}
 
@@ -253,6 +261,8 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 		tr.lightGridImageScale[j] = 1.0f / ( w->lightGridSize[j] * (float)w->lightGridBounds[j] );
 	}
 
+	vk_update_light_volume_descriptor();
+
 	CL_RefPrintf( PRINT_DEVELOPER, "light grid volume: %ix%ix%i cell(s), %i KiB\n",
 		gw, gh, gd, (int)( bytes / 1024 ) );
 }
@@ -291,7 +301,8 @@ struct dfwRenderData_s
 	{
 		uint32_t width = 0;
 		uint32_t height = 0;
-		std::vector<float> rgb; // width * height * 3 linear RGB
+		std::vector<float> rgb;        // width * height * 3 linear RGB
+		std::vector<float> directFrac; // width * height baked deluxe.a directness [0..0.85]
 	};
 	std::vector<CpuLightmapPage> cpuLightmaps;
 
@@ -334,6 +345,7 @@ struct dfwRenderData_s
 	dfw::InstanceData instances;
 	std::vector<qhandle_t> instanceModelHandles;
 	std::vector<uint32_t> instanceModelLodCounts;
+	std::vector<df3::instancing::InstanceLight> instanceLights; // ENG-45: baked .dfl lightgrid per instance
 	df3::instancing::CullScratch instanceCullScratch;
 	std::vector<df3::instancing::GpuInstanceData> instanceGpuScratch;
 	std::vector<df3::instancing::InstanceBatch> instanceBatchesScratch;
@@ -573,6 +585,35 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 			df3::dfl_runtime::DecodeDeluxemapPage( lf, page, useHdrFloat16, delBytes, bpp );
 			tr.deluxemaps[i] = R_CreateImage( va( "*deluxemap%d", i ), delBytes.data(), (int)page.width,
 											  (int)page.height, deluxeFlags, deluxeVkFormat, 0 );
+
+			if ( worldData.dfw && page.width > 0 && page.height > 0 )
+			{
+				auto &cpuPage = worldData.dfw->cpuLightmaps[(size_t)i];
+				const size_t texels = (size_t)page.width * (size_t)page.height;
+				cpuPage.directFrac.resize( texels, 0.70f );
+				if ( lf.lightmapFormat == dfl::LightmapFormat::Rgba16fLinear &&
+					 page.deluxe.size() >= texels * 8u )
+				{
+					for ( size_t t = 0; t < texels; ++t )
+					{
+						const size_t base = t * 8u + 6u;
+						const uint16_t h = (uint16_t)page.deluxe[base] |
+										   ( (uint16_t)page.deluxe[base + 1u] << 8 );
+						const float f = dfl::HalfToFloat( h );
+						cpuPage.directFrac[t] = ( std::isfinite( f ) && f >= 0.0f )
+							? std::clamp( f, 0.0f, 1.0f )
+							: 0.70f;
+					}
+				}
+				else if ( page.deluxe.size() >= texels * 4u )
+				{
+					for ( size_t t = 0; t < texels; ++t )
+					{
+						const float a = (float)page.deluxe[t * 4u + 3u] * ( 1.0f / 255.0f );
+						cpuPage.directFrac[t] = ( a > 0.95f ) ? 0.70f : std::clamp( a, 0.0f, 0.85f );
+					}
+				}
+			}
 		}
 	}
 
@@ -582,6 +623,114 @@ void UploadDflLighting( const std::string &dflPath, uint64_t geometryHash, world
 	CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: loaded %s (baker=%u pages=%i hdr=%i deluxe=%i grid=%i gridHdr=%i)\n",
 				  dflPath.c_str(), lf.bakerVersion, numPages, useHdrFloat16 ? 1 : 0, lf.hasDeluxe ? 1 : 0,
 				  worldData.numGridArrayElements, ( worldData.lightGridDataHdr != nullptr ) ? 1 : 0 );
+}
+
+// ENG-45 (BUG-13): Precompute per-instance .dfl 3D lightgrid lighting for all
+// SF_DFW_INSTANCES vegetation/prop instances once on map load and .dfl hot-reload.
+void RebuildDfwInstanceLights( world_t &worldData )
+{
+	if ( !worldData.dfw )
+		return;
+	auto &d = *worldData.dfw;
+	const size_t nInst = d.instances.instances.size();
+	d.instanceLights.assign( nInst, df3::instancing::InstanceLight{} );
+	if ( nInst == 0u || !worldData.lightGridDataHdr || !worldData.lightGridArray32 )
+		return;
+
+	uint8_t styles[64][4];
+	std::memcpy( styles, styleColors, sizeof( styles ) );
+	if ( styles[0][0] == 0 && styles[0][1] == 0 && styles[0][2] == 0 )
+	{
+		for ( int s = 0; s < 64; ++s )
+			styles[s][0] = styles[s][1] = styles[s][2] = styles[s][3] = 255;
+	}
+
+	const float ambCvar = ( r_ambientScale && r_ambientScale->value >= 0.0f ) ? r_ambientScale->value : 0.6f;
+	const float dirCvar = ( r_directedScale && r_directedScale->value >= 0.0f ) ? r_directedScale->value : 1.0f;
+	const float hdrAmbientScale = ( worldData.dflBakerVersion >= 1u )
+		? ( ambCvar * ( 1.0f / 0.6f ) )
+		: ambCvar;
+
+	const size_t nModels = d.instances.models.size();
+	std::vector<std::array<float, 6>> modelLocalBounds( nModels );
+	for ( size_t m = 0; m < nModels; ++m )
+	{
+		const auto &im = d.instances.models[m];
+		const bool hasImBounds =
+			( im.boundsMax[0] > im.boundsMin[0] ) ||
+			( im.boundsMax[1] > im.boundsMin[1] ) ||
+			( im.boundsMax[2] > im.boundsMin[2] );
+		if ( hasImBounds )
+		{
+			modelLocalBounds[m] = {
+				im.boundsMin[0], im.boundsMin[1], im.boundsMin[2],
+				im.boundsMax[0], im.boundsMax[1], im.boundsMax[2]
+			};
+		}
+		else if ( m < d.instanceModelHandles.size() && d.instanceModelHandles[m] > 0 )
+		{
+			vec3_t mn, mx;
+			R_ModelBounds( d.instanceModelHandles[m], mn, mx );
+			modelLocalBounds[m] = { mn[0], mn[1], mn[2], mx[0], mx[1], mx[2] };
+		}
+		else
+		{
+			modelLocalBounds[m] = { -16.0f, -16.0f, 0.0f, 16.0f, 16.0f, 48.0f };
+		}
+	}
+
+	constexpr float kInv255 = 1.0f / 255.0f;
+	for ( size_t i = 0; i < nInst; ++i )
+	{
+		const auto &inst = d.instances.instances[i];
+		const float orig[3] = { inst.transform[3], inst.transform[7], inst.transform[11] };
+		const float axis[3][3] = {
+			{ inst.transform[0], inst.transform[4], inst.transform[8] },
+			{ inst.transform[1], inst.transform[5], inst.transform[9] },
+			{ inst.transform[2], inst.transform[6], inst.transform[10] },
+		};
+		float wMin[3], wMax[3];
+		if ( inst.modelIdx < nModels )
+		{
+			const auto &lb = modelLocalBounds[inst.modelIdx];
+			const float lMin[3] = { lb[0], lb[1], lb[2] };
+			const float lMax[3] = { lb[3], lb[4], lb[5] };
+			df3::char_shadows::ComputeEntityWorldAabb( orig, axis, lMin, lMax, wMin, wMax );
+		}
+		else
+		{
+			const float r = ( inst.cullRadius > 0.0f ) ? inst.cullRadius : 32.0f;
+			for ( int a = 0; a < 3; ++a )
+			{
+				wMin[a] = orig[a] - r;
+				wMax[a] = orig[a] + r;
+			}
+		}
+
+		float amb255[3] = { 0.0f, 0.0f, 0.0f };
+		float dir255[3] = { 0.0f, 0.0f, 0.0f };
+		float dirVec[3] = { 0.0f, 0.0f, 1.0f };
+		df3::dfl_runtime::SampleHdrLightGridBounds(
+			worldData.lightGridOrigin, worldData.lightGridInverseSize, worldData.lightGridBounds,
+			worldData.lightGridDataHdr, static_cast<uint32_t>( worldData.numGridDataElements ),
+			worldData.lightGridArray32, static_cast<uint32_t>( worldData.numGridArrayElements ),
+			wMin, wMax, styles, hdrAmbientScale, dirCvar,
+			amb255, dir255, dirVec );
+
+		auto &dst = d.instanceLights[i];
+		dst.ambientLight[0] = amb255[0] * kInv255;
+		dst.ambientLight[1] = amb255[1] * kInv255;
+		dst.ambientLight[2] = amb255[2] * kInv255;
+		dst.ambientLight[3] = 1.0f;
+		dst.directedLight[0] = dir255[0] * kInv255;
+		dst.directedLight[1] = dir255[1] * kInv255;
+		dst.directedLight[2] = dir255[2] * kInv255;
+		dst.directedLight[3] = 0.0f;
+		dst.lightDir[0] = dirVec[0];
+		dst.lightDir[1] = dirVec[1];
+		dst.lightDir[2] = dirVec[2];
+		dst.lightDir[3] = 0.0f;
+	}
 }
 
 } // namespace
@@ -623,7 +772,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	}
 
 	R_FreeDfwWorldData( worldData );
-	std::memset( &worldData, 0, sizeof( worldData ) );
+	worldData = {};
 	Q_strncpyz( worldData.name, dfwPath.c_str(), sizeof( worldData.name ) );
 	Q_strncpyz( worldData.baseName, baseName.c_str(), sizeof( worldData.baseName ) );
 	Q_strncpyz( tr.worldDir, ("maps/" + baseName).c_str(), sizeof( tr.worldDir ) );
@@ -690,12 +839,15 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		}
 		else if ( !isPortalOrCaulkSky )
 		{
+			const dfw::OrbitalPlanetData *orbital =
+				( ( dfwData->sky.flags & dfw::kSkyFlagOrbitalPlanet ) != 0u ) ? &dfwData->sky.orbital : nullptr;
 			dfwData->skyCube = R_BuildGradientSkyCubemap(
 				va( "*dfwsky_%s", baseName.c_str() ),
 				dfwData->sky.zenithColor,
 				dfwData->sky.horizonColor,
 				dfwData->sky.sunDir,
-				dfwData->sky.sunColor );
+				dfwData->sky.sunColor,
+				orbital );
 			dfwData->skyCubeIsExplicit = false;
 		}
 		else
@@ -766,6 +918,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		tr.numLightmaps = 0;
 		const std::string dflPath = "light/" + baseName + ".dfl";
 		UploadDflLighting( dflPath, w.info.geometryHash, worldData );
+		RebuildDfwInstanceLights( worldData );
 	}
 
 	// 3. Fogs (+1 slot for fog 0 = "no fog", +2 spare slots: live `fog` look-dev + nightvision)
@@ -878,7 +1031,10 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 			sh = tr.defaultShader;
 
 		clusterShaders[clIdx] = sh;
-		clusterFogs[clIdx] = ( cl.fogNum >= 0 && cl.fogNum < (int)w.fogs.size() ) ? ( cl.fogNum + 1 ) : 0;
+		// BUG-7: world clusters without an explicit local fog brush inherit worldData.globalFog.
+		clusterFogs[clIdx] = ( cl.fogNum >= 0 && cl.fogNum < (int)w.fogs.size() )
+			? ( cl.fogNum + 1 )
+			: ( ( worldData.globalFog > 0 ) ? worldData.globalFog : 0 );
 
 		for ( int di = 0; di < sh->numDeforms; ++di )
 		{
@@ -1157,13 +1313,13 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 			if ( zSum > 1e-4f )
 			{
 				for ( int c = 0; c < 3; ++c )
-					ambCol[c] = std::clamp( 0.5f * ( w.sky.zenithColor[c] + w.sky.horizonColor[c] ) * 0.45f, 0.08f, 0.6f );
+					ambCol[c] = std::clamp( 0.5f * ( w.sky.zenithColor[c] + w.sky.horizonColor[c] ) * 0.45f, 0.005f, 0.6f );
 			}
 			const float sSum = w.sky.sunColor[0] + w.sky.sunColor[1] + w.sky.sunColor[2];
 			if ( sSum > 1e-4f )
 			{
 				for ( int c = 0; c < 3; ++c )
-					dirCol[c] = std::clamp( w.sky.sunColor[c] * 0.9f, 0.1f, 1.5f );
+					dirCol[c] = std::clamp( w.sky.sunColor[c] * 0.9f, 0.0f, 1.5f );
 			}
 		}
 		VectorCopy( sunDir, tr.worldEntity.lightDir );
@@ -1282,6 +1438,7 @@ int RE_ReloadDflLighting( const char *vfsPath )
 	if ( lf.hasGrid && !lf.grid.palette.empty() && !lf.grid.indices.empty() )
 	{
 		ApplyDflLightGrid( lf, *tr.world, qtrue );
+		RebuildDfwInstanceLights( *tr.world );
 	}
 
 	vk_release_retired_images_all();
@@ -1806,6 +1963,11 @@ void R_DfwAddInstanceSurfaces( world_t *world )
 		: df3::instancing::kDefaultMaxGpuInstances;
 	view.modelAvailableLods = d.instanceModelLodCounts.data();
 	view.modelAvailableLodsCount = static_cast<uint32_t>( d.instanceModelLodCounts.size() );
+	if ( !d.instanceLights.empty() )
+	{
+		view.instanceLights = d.instanceLights.data();
+		view.instanceLightsCount = static_cast<uint32_t>( d.instanceLights.size() );
+	}
 
 	df3::instancing::CullAndBatchInstances(
 		d.instances, view, d.instanceCullScratch,
@@ -1814,7 +1976,7 @@ void R_DfwAddInstanceSurfaces( world_t *world )
 	if ( d.instanceBatchesScratch.empty() )
 		return;
 
-	const int fogIndex = ( world->globalFog > 0 ) ? world->globalFog : 0;
+	const int fogIndex = ( world->globalFog > 0 && !R_GetActiveHeightFog( nullptr ) ) ? world->globalFog : 0;
 	for ( const auto &batch : d.instanceBatchesScratch )
 	{
 		if ( batch.modelIdx >= d.instanceModelHandles.size() )
@@ -2085,6 +2247,106 @@ void R_FogCommand_f( void )
 	}
 }
 
+qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out )
+{
+	if ( r_heightFog && r_heightFog->integer == 0 )
+		return qfalse;
+
+	df3::godrays::HeightFogParams params{};
+	bool active = false;
+
+	if ( r_heightFog && r_heightFog->integer > 0 )
+	{
+		if ( tr.world && tr.world->heightFog.enabled )
+			params = tr.world->heightFog;
+		if ( r_heightFogColor && r_heightFogColor->string[0] )
+			df3::godrays::ParseColorSrgb( r_heightFogColor->string, params.colorSrgb );
+		if ( r_heightFogDensity )
+			params.density = Com_Clamp( 0.0f, 0.1f, r_heightFogDensity->value );
+		if ( r_heightFogFalloff )
+			params.falloff = Com_Clamp( 0.0f, 0.2f, r_heightFogFalloff->value );
+		if ( r_heightFogPlaneZ )
+			params.planeZ = r_heightFogPlaneZ->value;
+		if ( r_heightFogStartDist )
+			params.startDist = Com_Clamp( 0.0f, 4096.0f, r_heightFogStartDist->value );
+		if ( r_heightFogMaxOpacity )
+			params.maxOpacity = Com_Clamp( 0.0f, 0.98f, r_heightFogMaxOpacity->value );
+		params.enabled = ( params.density > 1e-6f );
+		active = params.enabled;
+	}
+	else if ( tr.world && tr.world->heightFog.enabled && tr.world->heightFog.density > 1e-6f )
+	{
+		params = tr.world->heightFog;
+		active = true;
+	}
+
+	if ( active && out )
+		*out = params;
+	return active ? qtrue : qfalse;
+}
+
+void R_HeightFogCommand_f( void )
+{
+	const int argc = Cmd_Argc();
+	if ( argc <= 1 )
+	{
+		df3::godrays::HeightFogParams hf{};
+		if ( R_GetActiveHeightFog( &hf ) )
+		{
+			CL_RefPrintf( PRINT_ALL,
+				"heightfog: ON rgb=(%.3f %.3f %.3f) density=%.5f falloff=%.5f planeZ=%.1f startDist=%.1f maxOpacity=%.2f\n",
+				hf.colorSrgb[0], hf.colorSrgb[1], hf.colorSrgb[2],
+				hf.density, hf.falloff, hf.planeZ, hf.startDist, hf.maxOpacity );
+		}
+		else
+		{
+			CL_RefPrintf( PRINT_ALL, "heightfog: OFF\n" );
+		}
+		CL_RefPrintf( PRINT_ALL, "usage: heightfog off | heightfog <r> <g> <b> <density> <falloff> <planeZ> [startDist] [maxOpacity]\n" );
+		return;
+	}
+
+	if ( Q_stricmp( Cmd_Argv( 1 ), "off" ) == 0 )
+	{
+		Cvar_Set( "r_heightFog", "0" );
+		CL_RefPrintf( PRINT_ALL, "heightfog: disabled\n" );
+		return;
+	}
+
+	if ( Q_stricmp( Cmd_Argv( 1 ), "auto" ) == 0 )
+	{
+		Cvar_Set( "r_heightFog", "-1" );
+		CL_RefPrintf( PRINT_ALL, "heightfog: auto (worldspawn)\n" );
+		return;
+	}
+
+	if ( argc < 7 )
+	{
+		CL_RefPrintf( PRINT_ALL, "usage: heightfog off | heightfog <r> <g> <b> <density> <falloff> <planeZ> [startDist] [maxOpacity]\n" );
+		return;
+	}
+
+	const float r = Com_Clamp( 0.0f, 1.0f, (float)Q_atof( Cmd_Argv( 1 ) ) );
+	const float g = Com_Clamp( 0.0f, 1.0f, (float)Q_atof( Cmd_Argv( 2 ) ) );
+	const float b = Com_Clamp( 0.0f, 1.0f, (float)Q_atof( Cmd_Argv( 3 ) ) );
+	const float density = Com_Clamp( 0.0f, 0.1f, (float)Q_atof( Cmd_Argv( 4 ) ) );
+	const float falloff = Com_Clamp( 0.0f, 0.2f, (float)Q_atof( Cmd_Argv( 5 ) ) );
+	const float planeZ = (float)Q_atof( Cmd_Argv( 6 ) );
+
+	Cvar_Set( "r_heightFogColor", va( "%.4f %.4f %.4f", r, g, b ) );
+	Cvar_Set( "r_heightFogDensity", va( "%.6f", density ) );
+	Cvar_Set( "r_heightFogFalloff", va( "%.6f", falloff ) );
+	Cvar_Set( "r_heightFogPlaneZ", va( "%.2f", planeZ ) );
+	if ( argc >= 8 )
+		Cvar_Set( "r_heightFogStartDist", va( "%.2f", Com_Clamp( 0.0f, 4096.0f, (float)Q_atof( Cmd_Argv( 7 ) ) ) ) );
+	if ( argc >= 9 )
+		Cvar_Set( "r_heightFogMaxOpacity", va( "%.3f", Com_Clamp( 0.0f, 0.98f, (float)Q_atof( Cmd_Argv( 8 ) ) ) ) );
+	Cvar_Set( "r_heightFog", "1" );
+	CL_RefPrintf( PRINT_ALL,
+		"heightfog: rgb=(%.3f %.3f %.3f) density=%.5f falloff=%.5f planeZ=%.1f\n",
+		r, g, b, density, falloff, planeZ );
+}
+
 qboolean R_DfwSampleLightmap( const world_t &worldData, int lmIndex, float u, float v, vec3_t outRgb )
 {
 	if ( !worldData.dfw || lmIndex < 0 || lmIndex >= (int)worldData.dfw->cpuLightmaps.size() )
@@ -2121,6 +2383,37 @@ qboolean R_DfwSampleLightmap( const world_t &worldData, int lmIndex, float u, fl
 					page.rgb[i01 + (size_t)c] * w01 +
 					page.rgb[i11 + (size_t)c] * w11;
 	}
+	return qtrue;
+}
+
+qboolean R_DfwSampleLightmapDirectFrac( const world_t &worldData, int lmIndex, float u, float v, float *outDirectFrac )
+{
+	if ( !outDirectFrac || !worldData.dfw || lmIndex < 0 || lmIndex >= (int)worldData.dfw->cpuLightmaps.size() )
+		return qfalse;
+	const auto &page = worldData.dfw->cpuLightmaps[(size_t)lmIndex];
+	if ( page.width == 0 || page.height == 0 || page.directFrac.size() < (size_t)page.width * page.height )
+		return qfalse;
+
+	const float w = (float)page.width;
+	const float h = (float)page.height;
+	const float fx = std::clamp( u, 0.0f, 1.0f ) * w - 0.5f;
+	const float fy = std::clamp( v, 0.0f, 1.0f ) * h - 0.5f;
+	const int x0 = std::clamp( (int)std::floor( fx ), 0, (int)page.width - 1 );
+	const int y0 = std::clamp( (int)std::floor( fy ), 0, (int)page.height - 1 );
+	const int x1 = std::min( x0 + 1, (int)page.width - 1 );
+	const int y1 = std::min( y0 + 1, (int)page.height - 1 );
+	const float tx = std::clamp( fx - (float)x0, 0.0f, 1.0f );
+	const float ty = std::clamp( fy - (float)y0, 0.0f, 1.0f );
+
+	const size_t i00 = (size_t)y0 * page.width + (size_t)x0;
+	const size_t i10 = (size_t)y0 * page.width + (size_t)x1;
+	const size_t i01 = (size_t)y1 * page.width + (size_t)x0;
+	const size_t i11 = (size_t)y1 * page.width + (size_t)x1;
+
+	*outDirectFrac = page.directFrac[i00] * ( 1.0f - tx ) * ( 1.0f - ty ) +
+					 page.directFrac[i10] * tx * ( 1.0f - ty ) +
+					 page.directFrac[i01] * ( 1.0f - tx ) * ty +
+					 page.directFrac[i11] * tx * ty;
 	return qtrue;
 }
 
@@ -2808,6 +3101,43 @@ static void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int in
 		}
 	#endif
 #endif
+		// ENG-34 / P4-3: Collect static map light entities carrying "cookie"/"gobo" or "volumetric"/"shaft_intensity",
+		// plus optional worldspawn "heightfog" volumetric atmosphere settings.
+		worldData.numCookieLights = 0;
+		worldData.cookieLights = nullptr;
+		worldData.heightFog = df3::godrays::HeightFogParams{};
+		if ( worldData.entityString ) {
+			if ( df3::godrays::ParseWorldHeightFog( worldData.entityString, worldData.heightFog ) ) {
+				CL_RefPrintf( PRINT_ALL,
+					"R_LoadWorldMap: worldspawn heightfog rgb=(%.2f %.2f %.2f) density=%.5f falloff=%.5f planeZ=%.1f\n",
+					worldData.heightFog.colorSrgb[0], worldData.heightFog.colorSrgb[1], worldData.heightFog.colorSrgb[2],
+					worldData.heightFog.density, worldData.heightFog.falloff, worldData.heightFog.planeZ );
+			}
+			std::vector<df3::light_cookie::MapCookieLight> parsed;
+			df3::light_cookie::ParseMapCookieLights( worldData.entityString, parsed );
+			if ( !parsed.empty() ) {
+				worldData.numCookieLights = static_cast<int>( parsed.size() );
+				worldData.cookieLights = (refCookieLight_t *)R_Hunk_Alloc(
+					worldData.numCookieLights * (int)sizeof( refCookieLight_t ), h_low );
+				for ( size_t ci = 0; ci < parsed.size(); ++ci ) {
+					refCookieLight_t &dst = worldData.cookieLights[ci];
+					VectorCopy( parsed[ci].origin, dst.origin );
+					VectorCopy( parsed[ci].color, dst.color );
+					dst.radius     = parsed[ci].radius;
+					VectorCopy( parsed[ci].cookie.dir, dst.dir );
+					dst.cookieType = static_cast<int>( parsed[ci].cookie.type );
+					dst.scale      = parsed[ci].cookie.scale;
+					dst.coneDeg    = parsed[ci].cookie.coneDeg;
+					dst.softness   = parsed[ci].cookie.softness;
+					dst.speed      = parsed[ci].cookie.speed;
+					dst.phase      = parsed[ci].cookie.phase;
+					dst.contrast   = parsed[ci].cookie.contrast;
+					dst.volumetric = parsed[ci].volumetric;
+				}
+				CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: %i map cookie/volumetric light(s)\n", worldData.numCookieLights );
+			}
+		}
+
 		tr.world = &worldData;
 		tr.mapLoading = qfalse;
 	}

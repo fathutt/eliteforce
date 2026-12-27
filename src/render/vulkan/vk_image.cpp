@@ -23,11 +23,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_sampler_policy.h"
-
-static_assert( df3::vk_policy::kFilterNearest == GL_NEAREST, "GL_NEAREST enum mismatch" );
-static_assert( df3::vk_policy::kFilterLinear == GL_LINEAR, "GL_LINEAR enum mismatch" );
-static_assert( df3::vk_policy::kFilterNearestMipmapNearest == GL_NEAREST_MIPMAP_NEAREST, "GL_NEAREST_MIPMAP_NEAREST enum mismatch" );
-static_assert( df3::vk_policy::kFilterLinearMipmapLinear == GL_LINEAR_MIPMAP_LINEAR, "GL_LINEAR_MIPMAP_LINEAR enum mismatch" );
 #include "tr_smaa_lut.h"
 #include "tr_godrays.h"
 #include "vk_vram_budget.h"
@@ -79,8 +74,8 @@ static void R_LocalFree(void* ptr)
 
 static image_t *hashTable[FILE_HASH_SIZE];
 
-int		gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
-int		gl_filter_max = GL_LINEAR;
+int		gl_filter_min = GL_NEAREST_MIPMAP_NEAREST;
+int		gl_filter_max = GL_NEAREST;
 
 textureMode_t modes[] = {
 	{"GL_NEAREST", GL_NEAREST, GL_NEAREST},
@@ -439,13 +434,37 @@ void vk_destroy_samplers( void )
 	vk.samplers.count = 0;
 }
 
+static df3::vk_sampler::GlFilter GlConstToSamplerFilter( int glConst, const char *role ) {
+	using df3::vk_sampler::GlFilter;
+	switch ( glConst ) {
+		case GL_NEAREST:                return GlFilter::Nearest;
+		case GL_LINEAR:                 return GlFilter::Linear;
+		case GL_NEAREST_MIPMAP_NEAREST: return GlFilter::NearestMipmapNearest;
+		case GL_LINEAR_MIPMAP_NEAREST:  return GlFilter::LinearMipmapNearest;
+		case GL_NEAREST_MIPMAP_LINEAR:  return GlFilter::NearestMipmapLinear;
+		case GL_LINEAR_MIPMAP_LINEAR:   return GlFilter::LinearMipmapLinear;
+		default:
+			Com_Error( ERR_FATAL, "vk_find_sampler: invalid %s", role );
+	}
+}
+
+static int SamplerFilterToGlConst( df3::vk_sampler::GlFilter f ) noexcept {
+	using df3::vk_sampler::GlFilter;
+	switch ( f ) {
+		case GlFilter::Nearest:              return GL_NEAREST;
+		case GlFilter::Linear:               return GL_LINEAR;
+		case GlFilter::NearestMipmapNearest: return GL_NEAREST_MIPMAP_NEAREST;
+		case GlFilter::LinearMipmapNearest:  return GL_LINEAR_MIPMAP_NEAREST;
+		case GlFilter::NearestMipmapLinear:  return GL_NEAREST_MIPMAP_LINEAR;
+		case GlFilter::LinearMipmapLinear:
+		default:                             return GL_LINEAR_MIPMAP_LINEAR;
+	}
+}
+
 VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	VkSamplerAddressMode address_mode;
 	VkSamplerCreateInfo desc;
 	VkSampler sampler;
-	VkFilter mag_filter;
-	VkFilter min_filter;
-	VkSamplerMipmapMode mipmap_mode;
 	float maxLod;
 	int i;
 
@@ -465,48 +484,20 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 
 	address_mode = def->address_mode;
 
-	if (def->gl_mag_filter == GL_NEAREST) {
-		mag_filter = VK_FILTER_NEAREST;
+	if ( def->gl_mag_filter != GL_NEAREST && def->gl_mag_filter != GL_LINEAR ) {
+		Com_Error( ERR_FATAL, "vk_find_sampler: invalid gl_mag_filter" );
 	}
-	else if (def->gl_mag_filter == GL_LINEAR) {
-		mag_filter = VK_FILTER_LINEAR;
-	}
-	else {
-		Com_Error(ERR_FATAL, "vk_find_sampler: invalid gl_mag_filter");
-	}
+	const df3::vk_sampler::GlFilter glMag = GlConstToSamplerFilter( def->gl_mag_filter, "gl_mag_filter" );
+	const df3::vk_sampler::GlFilter glMin = GlConstToSamplerFilter( def->gl_min_filter, "gl_min_filter" );
 
-	maxLod = vk.maxLod;
+	// vk.anisotropy and not the two cvars, and that is what makes the
+	// setting changeable at all: vk_set_anisotropy works the answer out
+	// once - the player's ask, the device's ceiling and the switch - and
+	// this reads it.
+	const df3::vk_sampler::ResolvedVkSampler pol = df3::vk_sampler::ResolveVkSamplerParams(
+		glMag, glMin, def->noAnisotropy != qfalse, vk.anisotropy );
 
-	if (def->gl_min_filter == GL_NEAREST) {
-		min_filter = VK_FILTER_NEAREST;
-		mipmap_mode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-		maxLod = 0.25f; // used to emulate OpenGL's GL_LINEAR/GL_NEAREST minification filter
-	}
-	else if (def->gl_min_filter == GL_LINEAR) {
-		min_filter = VK_FILTER_LINEAR;
-		mipmap_mode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-		maxLod = 0.25f; // used to emulate OpenGL's GL_LINEAR/GL_NEAREST minification filter
-	}
-	else if (def->gl_min_filter == GL_NEAREST_MIPMAP_NEAREST) {
-		min_filter = VK_FILTER_NEAREST;
-		mipmap_mode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-	}
-	else if (def->gl_min_filter == GL_LINEAR_MIPMAP_NEAREST) {
-		min_filter = VK_FILTER_LINEAR;
-		mipmap_mode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-	}
-	else if (def->gl_min_filter == GL_NEAREST_MIPMAP_LINEAR) {
-		min_filter = VK_FILTER_NEAREST;
-		mipmap_mode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-	}
-	else if (def->gl_min_filter == GL_LINEAR_MIPMAP_LINEAR) {
-		min_filter = VK_FILTER_LINEAR;
-		mipmap_mode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-	}
-	else {
-		Com_Error(ERR_FATAL, "vk_find_sampler: invalid gl_min_filter");
-	}
-
+	maxLod = pol.clampLodSingleMip ? 0.25f : vk.maxLod;
 	if (def->max_lod_1_0) {
 		maxLod = 1.0f;
 	}
@@ -514,22 +505,16 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	desc.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 	desc.pNext = nullptr;
 	desc.flags = 0;
-	desc.magFilter = mag_filter;
-	desc.minFilter = min_filter;
-	desc.mipmapMode = mipmap_mode;
+	desc.magFilter = ( pol.magFilter == df3::vk_sampler::FilterMode::Nearest ) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+	desc.minFilter = ( pol.minFilter == df3::vk_sampler::FilterMode::Nearest ) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+	desc.mipmapMode = ( pol.mipmapMode == df3::vk_sampler::MipmapMode::Nearest )
+		? VK_SAMPLER_MIPMAP_MODE_NEAREST : VK_SAMPLER_MIPMAP_MODE_LINEAR;
 	desc.addressModeU = address_mode;
 	desc.addressModeV = address_mode;
 	desc.addressModeW = address_mode;
 	desc.mipLodBias = 0.0f;
-
-	if ( !df3::vk_policy::AllowAnisotropyForSampler( def->noAnisotropy != qfalse, def->gl_min_filter, vk.anisotropy ) ) {
-		desc.anisotropyEnable = VK_FALSE;
-		desc.maxAnisotropy = 1.0f;
-	}
-	else {
-		desc.anisotropyEnable = VK_TRUE;
-		desc.maxAnisotropy = vk.anisotropy;
-	}
+	desc.anisotropyEnable = pol.anisotropyEnable ? VK_TRUE : VK_FALSE;
+	desc.maxAnisotropy = pol.maxAnisotropy;
 
 	desc.compareEnable = VK_FALSE;
 	desc.compareOp = VK_COMPARE_OP_ALWAYS;
@@ -1805,15 +1790,22 @@ void vk_update_descriptor_set( image_t *image, qboolean mipmap ) {
 
 	sampler_def.address_mode = image->wrapClampMode;
 
-	const df3::vk_policy::SamplerChoice sc = df3::vk_policy::ResolveImageSampler(
-		mipmap != qfalse,
-		( image->flags & IMGFLAG_SMOOTH_FILTER ) != 0,
-		( image->flags & IMGFLAG_CUBEMAP ) != 0,
-		gl_filter_max,
-		gl_filter_min );
-	sampler_def.gl_mag_filter = sc.magFilter;
-	sampler_def.gl_min_filter = sc.minFilter;
-	sampler_def.noAnisotropy = sc.noAnisotropy ? qtrue : qfalse;
+	df3::vk_sampler::ImageFilterClass cls{};
+	cls.hasMipmaps = ( mipmap != qfalse );
+	cls.isNormalMap = ( image->type == PHYS_NORMAL || image->type == PHYS_NORMALHEIGHT ||
+		( image->flags & IMGFLAG_SMOOTH_FILTER ) != 0 );
+	cls.isLightmap = ( ( image->flags & IMGFLAG_LIGHTMAP ) != 0 );
+	cls.isCubemap = ( ( image->flags & IMGFLAG_CUBEMAP ) != 0 );
+	cls.is3DVolume = ( image->depth > 1 );
+
+	const df3::vk_sampler::ResolvedGlFilter resolved = df3::vk_sampler::ResolveImageGlFilter(
+		cls,
+		GlConstToSamplerFilter( gl_filter_max, "gl_filter_max" ),
+		GlConstToSamplerFilter( gl_filter_min, "gl_filter_min" ) );
+
+	sampler_def.gl_mag_filter = SamplerFilterToGlConst( resolved.magFilter );
+	sampler_def.gl_min_filter = SamplerFilterToGlConst( resolved.minFilter );
+	sampler_def.noAnisotropy = resolved.noAnisotropy ? qtrue : qfalse;
 
 	image_info.sampler = vk_find_sampler(&sampler_def);
 	image_info.imageView = image->view;
@@ -3443,6 +3435,10 @@ static void R_CreateBuiltinImages( void ) {
 	//}
 
 	tr.emptyCubemap = R_CreateImage( "*emptyCubemap", nullptr, 1, 1, IMGFLAG_CUBEMAP, vk.color_format, 0 );
+	{
+		byte whiteVoxel[4] = { 255, 255, 255, 255 };
+		tr.empty3dImage = R_CreateImage3D( "*empty3d", whiteVoxel, 1, 1, 1 );
+	}
 
 	// The sky binding on the uniform set has to point at a cube from the moment
 	// the descriptors are first written, which is before any map is loaded.

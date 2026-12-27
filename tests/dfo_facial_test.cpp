@@ -160,6 +160,32 @@ void TestVisemesEmotionsBlinkAndEyePreservation()
 	inst.SetFacialState(8 /*H*/, 1.0f, (int)dfo_anim::FacialEmotion::Surprised, 1.0f, 0.8f);
 	inst.SerializeState(s2);
 	CHECK(s1 == s2);
+
+	// P5-3 (ENG-37): Extended emotions Sad, Fear, Disgust + ParseFacialEmotionName().
+	CHECK(dfo_anim::ParseFacialEmotionName("sad") == dfo_anim::FacialEmotion::Sad);
+	CHECK(dfo_anim::ParseFacialEmotionName("FEAR") == dfo_anim::FacialEmotion::Fear);
+	CHECK(dfo_anim::ParseFacialEmotionName("disgust") == dfo_anim::FacialEmotion::Disgust);
+	CHECK(dfo_anim::ParseFacialEmotionName("angry") == dfo_anim::FacialEmotion::Angry);
+	CHECK(dfo_anim::ParseFacialEmotionName("neutral") == dfo_anim::FacialEmotion::Neutral);
+
+	// Sad raises inner brows and lowers lip corners.
+	inst.SetFacialState(0, 0.0f, (int)dfo_anim::FacialEmotion::Sad, 1.0f, 0.0f);
+	inst.UpdatePose(0.5f, 0.016f, true);
+	CHECK(inst.localPoses[(size_t)browInnerL].t[2] > model->skeleton.nodes[(size_t)browInnerL].t[2] + 0.08f);
+	CHECK(inst.localPoses[(size_t)lipCornerL].t[2] < model->skeleton.nodes[(size_t)lipCornerL].t[2] - 0.10f);
+
+	// Fear opens jaw and raises brows + upper eyelids.
+	inst.SetFacialState(0, 0.0f, (int)dfo_anim::FacialEmotion::Fear, 1.0f, 0.0f);
+	inst.UpdatePose(0.6f, 0.016f, true);
+	CHECK(inst.localPoses[(size_t)eyelidUL].t[2] > model->skeleton.nodes[(size_t)eyelidUL].t[2] + 0.08f);
+	CHECK(std::fabs(inst.localPoses[(size_t)jawIdx].q[1]) > 0.05f);
+
+	// Disgust produces strong noseSneer morph hint and lowers brows.
+	inst.SetFacialState(0, 0.0f, (int)dfo_anim::FacialEmotion::Disgust, 1.0f, 0.0f);
+	inst.UpdatePose(0.7f, 0.016f, true);
+	const auto disgustHints = inst.facialLayer.ComputeMorphHints();
+	CHECK(disgustHints.noseSneer > 0.70f);
+	CHECK(inst.localPoses[(size_t)browInnerL].t[2] < model->skeleton.nodes[(size_t)browInnerL].t[2] - 0.08f);
 }
 
 void TestRealDf3HumanoidRigIfPresent()

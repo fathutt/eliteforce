@@ -74,9 +74,20 @@ void main() {
 	float height = in_width_height.y;
 	vec2 skew = in_skew.xy;
 
+	// P4-4 (ENG-35): Disjoint gl_VertexIndex >> 2 card-slot bands:
+	//   cardSlot 0    : legacy 1-card billboard
+	//   cardSlot 1..2 : cross2 (0 / 90 deg world-space crossed cards)
+	//   cardSlot 3..5 : star3  (0 / 60 / 120 deg world-space star cards)
+	int idx = gl_VertexIndex & 3;
+	int cardSlot = gl_VertexIndex >> 2;
+	bool multiCard = ( cardSlot > 0 ) && ( kFaceCamera == 0 ) && ( kFaceUp == 0 )
+		&& ( kFxSprite == 0 );
+
 	float distanceToCamera = length( V );
 	float fadeScale = smoothstep( u_ss.fadeStartDistance, u_ss.fadeEndDistance, distanceToCamera );
-	width += u_ss.fadeScale * fadeScale * width;
+	// Multi-card tufts already maintain silhouette density at distance, so temper
+	// fadeScale broadening to prevent oversized crosses near fadeEndDistance.
+	width += u_ss.fadeScale * fadeScale * width * ( multiCard ? 0.45 : 1.0 );
 
 	if ( kFxSprite > 0 ) {
 		//float sprite_time = u_frameTime * 1000.0;
@@ -84,6 +95,17 @@ void main() {
 		var_Effectpos = fract((sprite_time+10000.0 * in_position.w) / u_ss.fxDuration);
 		width += var_Effectpos * width * u_ss.fxGrow.x;
 		height += var_Effectpos * height * u_ss.fxGrow.y;
+	}
+
+	int cardIdx = 0;
+	if ( multiCard ) {
+		cardIdx = ( cardSlot >= 3 ) ? ( cardSlot - 3 ) : ( cardSlot - 1 );
+		// Subtle +/-8% per-card silhouette variety driven by cardIdx + instance seed.
+		float seed = fract( in_position.w * 3.713 + float( cardIdx ) * 0.371 );
+		float hVar = 0.92 + 0.16 * seed;
+		float wVar = 0.92 + 0.16 * fract( seed * 2.17 + 0.29 );
+		width  *= wVar;
+		height *= hVar;
 	}
 
 	float halfWidth = width * 0.5;
@@ -109,19 +131,36 @@ void main() {
 		vec2(0.0, 1.0)
 	);
 
-	#if 0
-		// prototyping with non-indexed indirect with vertexCount 6
-		// work fine, but having a VBO and IBO is more flexible and 
-		// using GPU fixed-function index fetching might be more performant
-		//const int idxs[6] = int[6](0, 1, 2, 2, 3, 0);
-		//int idx = idxs[gl_VertexIndex];
-	#endif
-	//int idx = gl_VertexIndex % 4;
-	int idx = gl_VertexIndex & 3;
-
 	vec3 offset = offsets[idx];
+	vec2 tc = texcoords[idx];
+	vec2 finalCardDir = vec2( 1.0, 0.0 );
 
-	if ( kFaceCamera > 0 )
+	if ( multiCard )
+	{
+		// Fixed world-space azimuth from per-instance random in_normal.xy (no billboarding).
+		float nLen = length( in_normal.xy );
+		vec2 baseDir = ( nLen > 1e-4 ) ? ( in_normal.xy / nLen ) : vec2( 1.0, 0.0 );
+		vec2 cardDir = baseDir;
+		if ( cardSlot >= 3 ) {
+			// star3: 0, 60, 120 deg
+			if ( cardIdx == 1 ) {
+				cardDir = vec2( 0.5 * baseDir.x - 0.8660254 * baseDir.y,
+				                0.8660254 * baseDir.x + 0.5 * baseDir.y );
+			} else if ( cardIdx == 2 ) {
+				cardDir = vec2( -0.5 * baseDir.x - 0.8660254 * baseDir.y,
+				                0.8660254 * baseDir.x - 0.5 * baseDir.y );
+			}
+		} else if ( cardIdx == 1 ) {
+			// cross2: 90 deg
+			cardDir = vec2( -baseDir.y, baseDir.x );
+		}
+		finalCardDir = cardDir;
+		offset.xy = offset.x * cardDir;
+		if ( ( cardIdx & 1 ) != 0 ) {
+			tc.x = 1.0 - tc.x;
+		}
+	}
+	else if ( kFaceCamera > 0 )
 	{
 		vec2 toCamera = normalize(V.xy);
 		offset.xy = offset.x*vec2(toCamera.y, -toCamera.x);
@@ -138,9 +177,10 @@ void main() {
 		offset.xy = offset.x * (in_normal.xy + 3.0 * vec2(toCamera.y, -toCamera.x)) * 0.25;
 	}
 
+	float isLowerVertex = 0.0;
 	if ( kFaceUp == 0 && kFxSprite == 0 )
 	{
-		float isLowerVertex = float(offset.z == 0.0);
+		isLowerVertex = float(offset.z == 0.0);
 		offset.xy += mix(skew, vec2(0.0), isLowerVertex);
 		//float sprite_time = u_frameTime * 1000.0;
 		float sprite_time = u_camera.viewOrigin.w * 1000.0;
@@ -150,16 +190,38 @@ void main() {
 	}
 
 	vec4 worldPos = vec4(in_position.xyz + offset, 1.0);
-	vec3 normal = normalize( in_normal );
 
 	gl_Position = mvp * worldPos;
 	if ( kFxSprite == 0 && kAdditive == 0 ) {
-		frag_color0.rgb = in_color.rgb * in_color.rgb * 4.0;
+		// Subtle contact darkening at the planted root grounds multi-card grass tufts.
+		float rootAo = multiCard ? mix( 1.0, 0.70, isLowerVertex ) : 1.0;
+		// ENG-46 (BUG-14): Directional wrap-diffuse + backlit tip translucency on
+		// multi-card grass tufts using per-sprite directness (in_normal.z) and map sun/moon.
+		float dirMul = 1.0;
+		if ( multiCard && u_ss.sunLightDir.w > 0.001 ) {
+			float effDir = clamp( u_ss.sunLightDir.w * clamp( in_normal.z, 0.0, 1.0 ), 0.0, 1.0 );
+			if ( effDir > 0.001 ) {
+				vec2 cardN2 = vec2( -finalCardDir.y, finalCardDir.x );
+				if ( dot( cardN2, V.xy ) < 0.0 ) {
+					cardN2 = -cardN2;
+				}
+				vec3 cardN = normalize( vec3( cardN2, 0.35 ) );
+				vec3 sunL = u_ss.sunLightDir.xyz;
+				float wrapNdotL = clamp( ( dot( cardN, sunL ) + 0.35 ) / 1.35, 0.0, 1.0 );
+				float dirShade = mix( 0.48, 1.12, wrapNdotL );
+				vec3 viewUnit = ( distanceToCamera > 1e-4 ) ? ( V / distanceToCamera ) : vec3( 0.0, 0.0, 1.0 );
+				vec3 transL = normalize( vec3( -sunL.xy, max( 0.15, sunL.z * 0.35 ) ) );
+				float backDot = clamp( dot( viewUnit, transL ), 0.0, 1.0 );
+				float backLit = backDot * backDot * ( 1.0 - isLowerVertex ) * 0.36;
+				dirMul = mix( 1.0, dirShade + backLit, effDir );
+			}
+		}
+		frag_color0.rgb = in_color.rgb * in_color.rgb * ( 4.0 * rootAo * dirMul );
 	} else {
 		frag_color0.rgb = in_color.rgb;
 	}
 	frag_color0.a = in_color.a;
-	frag_tex_coord0 = texcoords[idx];
+	frag_tex_coord0 = tc;
 	var_WorldPos = worldPos.xyz;
 
 #ifdef USE_FOG	

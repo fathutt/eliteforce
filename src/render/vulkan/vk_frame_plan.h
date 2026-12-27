@@ -228,6 +228,7 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 
 	const PassHandle pGodraysBlur = g.addPass("godrays_blur", PassKind::Graphics);
 	g.read(pGodraysBlur, godraysRaw, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	g.read(pGodraysBlur, resolvedDepth, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	g.write(pGodraysBlur, godraysBlur, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	const PassHandle pGodraysApply = g.addPass("godrays_apply", PassKind::Graphics);
@@ -268,6 +269,8 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 
 	const PassHandle pTonemap = g.addPass("tonemap_curve", PassKind::Graphics);
 	g.read(pTonemap, sceneColor, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	// ENG-33 / BUG-6: tonemap_curve samples bloom mip 0 for Kodak 5247 halation + Pro-Mist.
+	g.read(pTonemap, bloom[0], kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	g.write(pTonemap, tonemapImg, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
 	const PassHandle pTonemapCopy = g.addPass("tonemap_copy", PassKind::Graphics);

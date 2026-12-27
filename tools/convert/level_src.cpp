@@ -361,6 +361,15 @@ bool ParseLevelSrc(const std::string& text, LevelSource& out, std::string& err)
 			op.ringInner = ParseF(t[4]);
 			op.ringOuter = ParseF(t[5]);
 		}
+		else if (kw == "sky_planet_sun" && t.size() >= 4)
+		{
+			out.hasSky = true;
+			out.sky.flags |= dfw::kSkyFlagOrbitalPlanet;
+			auto& op = out.sky.orbital;
+			op.sunDir[0] = ParseF(t[1]);
+			op.sunDir[1] = ParseF(t[2]);
+			op.sunDir[2] = ParseF(t[3]);
+		}
 		else if (kw == "fog" && t.size() >= 17)
 		{
 			dfw::FogVolume f;
@@ -599,6 +608,12 @@ bool WriteLevelSourceDir(const std::string& dir, const LevelSource& src, std::st
 				{
 					s << "sky_planet_ring " << FmtF(op.ringNormal[0]) << " " << FmtF(op.ringNormal[1]) << " "
 					  << FmtF(op.ringNormal[2]) << " " << FmtF(op.ringInner) << " " << FmtF(op.ringOuter) << "\n";
+				}
+				const float psLenSq = op.sunDir[0] * op.sunDir[0] + op.sunDir[1] * op.sunDir[1] + op.sunDir[2] * op.sunDir[2];
+				if (psLenSq > 1e-8f)
+				{
+					s << "sky_planet_sun " << FmtF(op.sunDir[0]) << " " << FmtF(op.sunDir[1]) << " "
+					  << FmtF(op.sunDir[2]) << "\n";
 				}
 			}
 		}

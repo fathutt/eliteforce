@@ -1,52 +1,30 @@
 #version 450
 
 layout(set = 0, binding = 0) uniform sampler2D texture0;
+layout(set = 1, binding = 0) uniform sampler2D texture1; // CoD:AW bloom mip 0 when hasBloom > 0.5
 
 layout(location = 0) in vec2 frag_tex_coord;
 
 layout(location = 0) out vec4 out_color;
 
-// 0 - copy the pixel through unchanged, 1 - Hable (Uncharted 2), 2 - ACES fitted
+// 0 - copy the pixel through unchanged, 1 - Hable (Uncharted 2), 2 - PBR Neutral
 // Eleven and twelve, not zero and one. Every pipeline built by
 // vk_create_post_process_pipeline shares one block of specialization data, so a
 // constant id here means the same slot it means in gamma.frag and bloom.frag -
 // and zero over there is a float called gamma.
 layout(constant_id = 11) const int toneMap = 0;
 
-// A push constant and not a specialization constant, because once the exposure
-// is worked out from the frame it changes every frame, and a specialization
-// constant is baked into the pipeline it was compiled for.
-// MIG-07: laGoggles (> 0.5) applies LA Goggles amber night-vision post-tint.
+// 64-byte push constant block matching df3::film::TonemapPushConstants.
+// tonemap: x=exposure, y=laGoggles, z=laTime, w=hasBloom
+// filmA:   x=halation, y=grain, z=grade, w=vignette
+// filmB:   x=chromatic, y=vigXScale, z=invW, w=invH
+// filmC:   x=filmMaster, y=grainFrame, z=aspect, w=reserved
 layout(push_constant) uniform Push {
-	float exposure;
-	float laGoggles;
-	float laTime;
-	float pad0;
+	vec4 tonemap;
+	vec4 filmA;
+	vec4 filmB;
+	vec4 filmC;
 } push;
-
-// Turning light into a picture.
-//
-// Everything before this point in the frame is a QUANTITY OF LIGHT and has no
-// upper bound: two lamps are twice one lamp, and a blaster bolt in front of a
-// wall is the wall plus the bolt. A display has an upper bound, and until now
-// the two were reconciled by throwing the difference away - which is why a
-// bright thing in this engine is white, a brighter thing is the same white, and
-// the colour of the bolt disappears exactly where it is brightest.
-//
-// A tone curve is that reconciliation done on purpose: it compresses the high
-// end so that "brighter" keeps meaning something after it stops fitting.
-//
-// It runs HERE and not in gamma.frag, and both halves of that matter. The
-// interface is drawn into the same buffer as the world, so a curve at the final
-// blit would dull the head-up display along with the sky. And nothing in this
-// project can see the final blit at all: screenshots are read out of the colour
-// buffer before it, so a curve applied there is invisible to every lane there
-// is - which is a fine way to ship something that does not work.
-//
-// Hable's curve is the one from Uncharted 2 and it is what somaz uses. ACES
-// here is Narkowicz's fit of the film curve rather than the real transform:
-// three multiplies against a chain of matrices, and at this end of a renderer
-// nobody can tell them apart. Both are written from the published formulae.
 
 vec3 hablePartial( vec3 x ) {
 	const float A = 0.15, B = 0.50, C = 0.10, D = 0.20, E = 0.02, F = 0.30;
@@ -54,10 +32,6 @@ vec3 hablePartial( vec3 x ) {
 }
 
 vec3 toneMapHable( vec3 x ) {
-	// The white point is the input that comes out as one. 11.2 is Hable's, and
-	// it is why this curve does not simply darken everything: the range is
-	// scaled so that the brightest thing worth showing lands on white rather
-	// than wherever the curve happened to put it.
 	const float W = 11.2;
 	return hablePartial( x ) / hablePartial( vec3( W ) );
 }
@@ -88,41 +62,179 @@ vec3 toneMapPBRNeutral( vec3 color ) {
 	return mix( color, vec3( newPeak ), g );
 }
 
-void main() {
-	vec3 base = texture( texture0, frag_tex_coord ).rgb;
+// Exact IEC 61966-2-1 sRGB transfer matching gamma.frag so film grading,
+// vignette, screen-blend halation, and 35mm grain operate in perceptual space
+// instead of being amplified 6-12x in shadows by gamma.frag's final encode.
+vec3 filmLinearToSrgb( vec3 c ) {
+	c = max( c, vec3( 0.0 ) );
+	return mix( c * 12.92,
+	            1.055 * pow( max( c, vec3( 1e-6 ) ), vec3( 1.0 / 2.4 ) ) - 0.055,
+	            step( vec3( 0.0031308 ), c ) );
+}
 
-	// THE OVERBRIGHT MULTIPLY IS PART OF THE EXPOSURE, and it used to be on the
-	// wrong side of this curve.
-	//
-	// gamma.frag multiplied the finished frame by 2^r_overBrightBits and let
-	// the swapchain clip what went over. That is a multiply applied AFTER a
-	// curve whose whole job is to bring the range to one - which is
-	// arithmetically guaranteed to throw the top of the picture away again.
-	// Measured with r_overBrightBits 2 and this curve on: seventy per cent of
-	// t2_trip came out pure white, thirty per cent of hoth2, a quarter of
-	// yavin1.
-	//
-	// So the multiply arrives here instead, folded into push.exposure by
-	// vk_tonemap, and gamma.frag is told to leave it alone for any frame this
-	// pass ran on. A brightness control belongs before the curve: that is what
-	// exposure IS.
+vec3 filmSrgbToLinear( vec3 s ) {
+	s = clamp( s, vec3( 0.0 ), vec3( 1.0 ) );
+	return mix( s / 12.92,
+	            pow( ( s + 0.055 ) / 1.055, vec3( 2.4 ) ),
+	            step( vec3( 0.04045 ), s ) );
+}
+
+// Bit-exact integer hash for seamless, GPU-invariant 35mm film grain.
+uint filmHashUint( uvec3 v ) {
+	uint h = v.x * 374761393u + v.y * 668265263u + v.z * 2147483647u;
+	h = ( h ^ ( h >> 13 ) ) * 1274126177u;
+	return h ^ ( h >> 16 );
+}
+
+float filmHash01( uvec3 v ) {
+	return float( filmHashUint( v ) & 0x00ffffffu ) * ( 1.0 / 16777216.0 );
+}
+
+// Zero-mean triangular noise in [-1, +1] so grain never shifts average brightness.
+float filmTriNoise( ivec2 p, uint frameSeed, uint salt ) {
+	uvec3 k = uvec3( uint( p.x ), uint( p.y ), frameSeed * 7u + salt );
+	float u1 = filmHash01( k );
+	float u2 = filmHash01( k + uvec3( 131u, 313u, 17u ) );
+	return ( u1 + u2 ) - 1.0;
+}
+
+void main() {
+	const bool filmOn = ( push.filmC.x > 0.5 );
+	const vec2 centered = frag_tex_coord - vec2( 0.5 );
+	const vec2 invRes = push.filmB.zw;
+
+	// 1. Periphery-only lateral chromatic aberration (P4-2): zero offset in the
+	//    central zone (rNorm <= 0.35) so crisp retro texels stay 100% sharp.
+	vec3 base;
+	if ( filmOn && push.filmB.x > 0.0001 ) {
+		float rNorm = length( vec2( centered.x * push.filmB.y, centered.y ) ) * 2.0;
+		float caMask = smoothstep( 0.35, 1.15, rNorm );
+		if ( caMask > 0.0001 ) {
+			float caPx = push.filmB.x * 8.5 * ( caMask * caMask );
+			vec2 dir = normalize( centered + vec2( 1e-6, 0.0 ) );
+			vec2 off = dir * caPx * invRes;
+			float rCh = texture( texture0, clamp( frag_tex_coord + off, vec2( 0.001 ), vec2( 0.999 ) ) ).r;
+			float gCh = texture( texture0, frag_tex_coord ).g;
+			float bCh = texture( texture0, clamp( frag_tex_coord - off, vec2( 0.001 ), vec2( 0.999 ) ) ).b;
+			base = vec3( rCh, gCh, bCh );
+		} else {
+			base = texture( texture0, frag_tex_coord ).rgb;
+		}
+	} else {
+		base = texture( texture0, frag_tex_coord ).rgb;
+	}
+
+	// Pre-tonemap HDR halation + 1/4 Pro-Mist gather (P4-2).
+	// Thresholded strictly to genuine bright/emissive HDR sources so ordinary
+	// walls, skies, and midtones never pick up a grey veil.
+	vec3 halGlowLin = vec3( 0.0 );
+	if ( filmOn && push.filmA.x > 0.0001 ) {
+		float halStr = push.filmA.x;
+		vec3 scatter = vec3( 0.0 );
+		if ( push.tonemap.w > 0.5 ) {
+			// Read the ready 5-mip CoD:AW bloom buffer with a wide 4-tap cross
+			// for smooth, ghost-free Kodak 5247 substrate scatter.
+			vec2 bOff = invRes * 6.5;
+			scatter  = texture( texture1, frag_tex_coord ).rgb * 0.40;
+			scatter += texture( texture1, frag_tex_coord + vec2(  bOff.x,  bOff.y ) ).rgb * 0.15;
+			scatter += texture( texture1, frag_tex_coord + vec2( -bOff.x,  bOff.y ) ).rgb * 0.15;
+			scatter += texture( texture1, frag_tex_coord + vec2(  bOff.x, -bOff.y ) ).rgb * 0.15;
+			scatter += texture( texture1, frag_tex_coord + vec2( -bOff.x, -bOff.y ) ).rgb * 0.15;
+			scatter *= push.tonemap.x;
+		} else {
+			// Fallback when r_bloom is 0: 8-tap HDR bright-only scatter around hot sources.
+			const vec2 kRing[8] = vec2[8](
+				vec2(  1.0,  0.0 ), vec2( -1.0,  0.0 ), vec2( 0.0,  1.0 ), vec2(  0.0, -1.0 ),
+				vec2(  0.707,  0.707 ), vec2( -0.707,  0.707 ), vec2( 0.707, -0.707 ), vec2( -0.707, -0.707 )
+			);
+			vec2 rOff = invRes * 5.0;
+			for ( int i = 0; i < 8; ++i ) {
+				vec3 s = texture( texture0, clamp( frag_tex_coord + kRing[i] * rOff, vec2( 0.001 ), vec2( 0.999 ) ) ).rgb * push.tonemap.x;
+				float sl = dot( s, vec3( 0.2126, 0.7152, 0.0722 ) );
+				float excess = max( sl - 0.95, 0.0 ) / max( sl, 1e-4 );
+				scatter += s * excess;
+			}
+			scatter *= 0.125;
+		}
+		float bPeak = max( scatter.r, max( scatter.g, scatter.b ) );
+		float bLuma = dot( scatter, vec3( 0.2126, 0.7152, 0.0722 ) );
+		float veilMask = smoothstep( 0.60, 1.60, bPeak );
+		float hotMask  = smoothstep( 0.85, 2.20, bPeak );
+		// 1/4 Pro-Mist neutral veiling glare + warm red-orange Kodak 5247 halation on hot peaks.
+		vec3 proMist  = scatter * ( 0.18 * veilMask * halStr );
+		vec3 kodakHal = vec3( 1.0, 0.35, 0.12 ) * ( max( bLuma, bPeak * 0.75 ) * hotMask * 0.55 * halStr );
+		halGlowLin = proMist + kodakHal;
+	}
+
+	// Fold linear HDR halation + Pro-Mist before the tone curve so bright lights
+	// compress smoothly without clipping and midtones/skies keep exact luminance.
+	vec3 hdrIn = max( base + halGlowLin, vec3( 0.0 ) ) * push.tonemap.x;
 	if ( toneMap == 1 ) {
-		base = toneMapHable( base * push.exposure );
+		base = toneMapHable( hdrIn );
 	}
 	else if ( toneMap == 2 ) {
-		base = toneMapPBRNeutral( base * push.exposure );
+		base = toneMapPBRNeutral( hdrIn );
+	}
+
+	if ( filmOn ) {
+		// Work in perceptual sRGB space matching gamma.frag, then return to linear.
+		vec3 s = filmLinearToSrgb( clamp( base, 0.0, 1.0 ) );
+
+		// 3. Delicate film grade with soft highlight shoulder (above 0.65 only),
+		//    tamed digital primaries, and strictly neutral black point.
+		float gradeStr = push.filmA.z;
+		if ( gradeStr > 0.0001 ) {
+			vec3 hiExcess = max( s - vec3( 0.65 ), vec3( 0.0 ) );
+			vec3 sh = s - hiExcess * hiExcess * ( 0.45 * gradeStr );
+			float luma = dot( sh, vec3( 0.2126, 0.7152, 0.0722 ) );
+			vec3 gr = mix( vec3( luma ), sh, 1.0 - 0.18 * gradeStr );
+			float midW = smoothstep( 0.06, 0.28, luma ) * ( 1.0 - smoothstep( 0.48, 0.85, luma ) );
+			float hiW  = smoothstep( 0.42, 0.88, luma );
+			vec3 splitTint = mix( vec3( 1.0 ), vec3( 0.975, 0.992, 1.022 ), midW * gradeStr );
+			splitTint = mix( splitTint, vec3( 1.028, 1.008, 0.968 ), hiW * gradeStr );
+			s = clamp( gr * splitTint, 0.0, 1.0 );
+		}
+
+		// 4. Ultrawide-safe elliptical anamorphic vignette (clean center, soft corners).
+		float vigStr = push.filmA.w;
+		if ( vigStr > 0.0001 ) {
+			float vigR = length( vec2( centered.x * 2.0 * push.filmB.y, centered.y * 2.0 ) );
+			float vigMask = smoothstep( 0.82, 1.62, vigR );
+			s *= 1.0 - vigMask * ( 0.78 * vigStr );
+		}
+
+		// 5. Organic 24Hz dual-scale 35mm film grain (1px + 2x2, 85% luma + 15% chroma),
+		//    living in shadows/midtones [0.02..0.70] and fading out in black and highlights.
+		float grainStr = push.filmA.y;
+		if ( grainStr > 0.0001 ) {
+			float gLuma = dot( s, vec3( 0.2126, 0.7152, 0.0722 ) );
+			float gWeight = smoothstep( 0.02, 0.12, gLuma ) * ( 1.0 - smoothstep( 0.50, 0.78, gLuma ) );
+			if ( gWeight > 0.0001 ) {
+				ivec2 pix = ivec2( gl_FragCoord.xy );
+				uint fSeed = uint( max( push.filmC.y, 0.0 ) );
+				float fineL = filmTriNoise( pix, fSeed, 1u );
+				float clusL = filmTriNoise( pix >> 1, fSeed, 2u );
+				float lumaN = fineL * 0.65 + clusL * 0.35;
+				vec3 chromaN = vec3(
+					filmTriNoise( pix >> 1, fSeed, 3u ),
+					filmTriNoise( pix >> 1, fSeed, 4u ),
+					filmTriNoise( pix >> 1, fSeed, 5u )
+				);
+				vec3 grainVec = vec3( lumaN ) * 0.85 + chromaN * 0.15;
+				s = clamp( s + grainVec * ( 0.052 * grainStr * gWeight ), 0.0, 1.0 );
+			}
+		}
+
+		base = filmSrgbToLinear( s );
 	}
 
 	// MIG-07: LA Goggles post-process amber night-vision grade (runs before 2D HUD).
-	// Idempotent with the LA amber fog ratio (1.000, 0.560, 0.093) so lit amber
-	// strips keep exact red/green/blue attenuation while cool/dark areas lift into
-	// readable night vision without double-tinting.
-	if ( push.laGoggles > 0.5 ) {
+	if ( push.tonemap.y > 0.5 ) {
 		float luma = dot( base, vec3( 0.2126, 0.7152, 0.0722 ) );
 		float energy = max( base.r, max( luma, max( base.g, base.b ) * 0.65 ) );
 		float darkLift = 0.06 * smoothstep( 0.25, 0.0, energy );
 		float rOut = clamp( energy + darkLift, 0.0, 1.0 );
-		float flicker = 0.012 * sin( push.laTime * 19.0 );
+		float flicker = 0.012 * sin( push.tonemap.z * 19.0 );
 		base = vec3(
 			rOut,
 			min( base.g + darkLift * 0.56, rOut * ( 0.560 + flicker ) ),

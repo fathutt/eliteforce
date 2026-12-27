@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../core/profile.h"
 
 #include "tr_dfo.h"
+#include "tr_light_cookie.h"
 
 static	int			r_firstSceneDrawSurf;
 static	int			r_firstSceneLitSurf;
@@ -394,6 +395,42 @@ static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float 
 	dl->color[2] = b;
 	dl->additive = additive;
 	dl->linear = qfalse;
+	dl->cookieType = 0;
+	VectorClear( dl->cookieDir );
+	dl->cookieScale = 3.0f;
+	dl->cookieConeDeg = 0.0f;
+	dl->cookieSoftness = 0.25f;
+	dl->cookieSpeed = 0.0f;
+	dl->cookiePhase = 0.0f;
+	dl->cookieContrast = 0.85f;
+	dl->volumetricIntensity = 0.0f;
+}
+
+void RE_AddCookieLightToScene( const refCookieLight_t *light ) {
+	if ( !light || light->radius <= 0.0f ) {
+		return;
+	}
+	const int prevCount = r_numdlights;
+	RE_AddDynamicLightToScene( light->origin, light->radius, light->color[0], light->color[1], light->color[2], qfalse );
+	if ( r_numdlights <= prevCount ) {
+		return;
+	}
+	dlight_t *dl = &backEndData->dlights[r_numdlights - 1];
+	if ( r_lightCookies && r_lightCookies->integer && light->cookieType > 0 ) {
+		dl->cookieType     = light->cookieType;
+		VectorCopy( light->dir, dl->cookieDir );
+		dl->cookieScale    = light->scale;
+		dl->cookieConeDeg  = light->coneDeg;
+		dl->cookieSoftness = light->softness;
+		dl->cookieSpeed    = light->speed;
+		dl->cookiePhase    = light->phase;
+		dl->cookieContrast = light->contrast;
+	}
+	if ( light->volumetric > 0.0f ) {
+		dl->volumetricIntensity = light->volumetric;
+	} else if ( light->volumetric < 0.0f && dl->cookieType > 0 ) {
+		dl->volumetricIntensity = 1.0f;
+	}
 }
 
 // RE_AddLinearLightToScene USED TO BE HERE, and it had the wrong cvar in it.
@@ -549,6 +586,16 @@ void RE_BeginScene( const refdef_t *fd ) {
 	tr.refdef.num_entities = r_numentities - r_firstSceneEntity;
 	tr.refdef.entities = &backEndData->entities[r_firstSceneEntity];
 
+	// ENG-34 / P4-3: Submit static map gobo & volumetric lights parsed from the world's entity lump.
+	if ( ( ( r_lightCookies && r_lightCookies->integer ) || ( r_godRaysLights && r_godRaysLights->integer ) )
+		&& tr.world && tr.world->numCookieLights > 0
+		&& !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) )
+	{
+		for ( int i = 0; i < tr.world->numCookieLights; i++ ) {
+			RE_AddCookieLightToScene( &tr.world->cookieLights[i] );
+		}
+	}
+
 	// The camera light, added last so it is an ordinary member of the list the
 	// back end walks - not a special case anywhere downstream.
 	//
@@ -587,7 +634,33 @@ void RE_BeginScene( const refdef_t *fd ) {
 				r = g = b = 1.0f;
 			}
 
-			RE_AddLightToScene( org, r_headlightRadius->value, r, g, b );
+			const df3::light_cookie::CookieType ctype =
+				( r_lightCookies && r_lightCookies->integer && r_headlightCookie && r_headlightCookie->string[0] )
+					? df3::light_cookie::ParseCookieName( r_headlightCookie->string )
+					: df3::light_cookie::CookieType::None;
+			const float hlVol = ( r_headlightVolumetric && r_headlightVolumetric->value > 0.0f )
+				? r_headlightVolumetric->value : 0.0f;
+
+			if ( ctype != df3::light_cookie::CookieType::None || hlVol > 0.0f ) {
+				refCookieLight_t cl = {};
+				VectorCopy( org, cl.origin );
+				cl.color[0]   = r;
+				cl.color[1]   = g;
+				cl.color[2]   = b;
+				cl.radius     = r_headlightRadius->value;
+				VectorCopy( fd->viewaxis[0], cl.dir );
+				cl.cookieType = static_cast<int>( ctype );
+				cl.scale      = r_headlightCookieScale ? r_headlightCookieScale->value : 3.0f;
+				cl.coneDeg    = r_headlightCookieCone ? r_headlightCookieCone->value : 75.0f;
+				cl.softness   = 0.22f;
+				cl.speed      = r_headlightCookieSpeed ? r_headlightCookieSpeed->value : 0.0f;
+				cl.phase      = 0.0f;
+				cl.contrast   = r_headlightCookieContrast ? r_headlightCookieContrast->value : 0.90f;
+				cl.volumetric = ( hlVol > 0.0f ) ? hlVol : ( ( ctype != df3::light_cookie::CookieType::None ) ? 1.0f : 0.0f );
+				RE_AddCookieLightToScene( &cl );
+			} else {
+				RE_AddLightToScene( org, r_headlightRadius->value, r, g, b );
+			}
 		}
 	}
 

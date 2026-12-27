@@ -262,3 +262,55 @@ float sunShadowFactorAt( sampler2D atlas, vec3 world,
 
 	return sum * ( 1.0 / float( kTaps ) );
 }
+
+// ENG-44 (BUG-12): Single-tile orthographic dynamic-caster shadow map lookup
+// (used on baked HDR maps to project real animated character/prop shadows along
+// the map's sun/moon direction without double-shadowing static world geometry).
+float singleTileShadowFactorAt( sampler2D atlas, vec3 world,
+	mat4 lightMvp, float bias, float tileIndex,
+	float invRows, vec2 invAtlas, float pcf )
+{
+	vec4 clip = lightMvp * vec4( world, 1.0 );
+	vec3 ndc  = clip.xyz;
+
+	if ( ndc.x < -1.0 || ndc.x > 1.0 || ndc.y < -1.0 || ndc.y > 1.0
+		|| ndc.z < 0.0 || ndc.z > 1.0 )
+	{
+		return 1.0;
+	}
+
+	// Smoothly fade shadow out near the outer 12% border of the 12 m dynamic box
+	// so characters approaching the boundary never clip off abruptly.
+	float edgeFade = smoothstep( 1.0, 0.86, max( abs( ndc.x ), abs( ndc.y ) ) );
+	if ( edgeFade <= 0.001 ) {
+		return 1.0;
+	}
+
+	vec2 uv = vec2( ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5 );
+	vec2 tile = vec2( mod( tileIndex, float(SHADOW_TILE_COLS) ),
+		floor( tileIndex / float(SHADOW_TILE_COLS) ) );
+	vec2 scale = vec2( 1.0 / float(SHADOW_TILE_COLS), invRows );
+
+	float inset = ( pcf * 1.35 + 1.5 ) * invAtlas.x * float(SHADOW_TILE_COLS);
+	uv = clamp( uv, vec2(inset), vec2(1.0 - inset) );
+
+	vec2  at   = ( tile + uv ) * scale;
+	float here = ndc.z + bias;
+
+	float lit = 1.0;
+	if ( pcf <= 0.0 ) {
+		lit = ( here < texture( atlas, at ).r ) ? 0.0 : 1.0;
+	} else {
+		const int kTaps = 16;
+		vec2  radius = ( pcf * 1.35 ) * invAtlas;
+		float phi = shadowIgnAngle( gl_FragCoord.xy );
+		float sum = 0.0;
+		for ( int i = 0; i < kTaps; i++ ) {
+			vec2 tap = at + shadowVogelOffset( i, kTaps, phi ) * radius;
+			sum += ( here < texture( atlas, tap ).r ) ? 0.0 : 1.0;
+		}
+		lit = sum * ( 1.0 / float( kTaps ) );
+	}
+
+	return mix( 1.0, lit, edgeFade );
+}

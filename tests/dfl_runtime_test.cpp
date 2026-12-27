@@ -322,6 +322,66 @@ int main()
 			   "CompressHdrEntityLight preserves ambient/directed balance when compressing" );
 	}
 
+	// 10. ENG-45 (BUG-13): Large prop bounds multi-probe rescues buried interior LS_NONE
+	//    without collapsing to a single dark cell directly above the crown.
+	{
+		dfl::LightGrid rockGrid{};
+		rockGrid.format = dfl::LightGridFormat::F16Hdr;
+		rockGrid.origin[0] = 0.0f;
+		rockGrid.origin[1] = 0.0f;
+		rockGrid.origin[2] = 0.0f;
+		rockGrid.bounds[0] = 5;
+		rockGrid.bounds[1] = 5;
+		rockGrid.bounds[2] = 4;
+		rockGrid.palette.resize( 3 );
+		rockGrid.palette[0].styles[0] = 255; // LS_NONE (inside boulder)
+		rockGrid.palette[1].styles[0] = 0;   // dark leaf shadow directly above crown
+		rockGrid.palette[1].ambient[0][0] = rockGrid.palette[1].ambient[0][1] = rockGrid.palette[1].ambient[0][2] = 0.10f;
+		rockGrid.palette[1].direct[0][0]  = rockGrid.palette[1].direct[0][1]  = rockGrid.palette[1].direct[0][2]  = 0.05f;
+		rockGrid.palette[2].styles[0] = 0;   // bright sunlit sides around boulder
+		rockGrid.palette[2].ambient[0][0] = rockGrid.palette[2].ambient[0][1] = rockGrid.palette[2].ambient[0][2] = 0.60f;
+		rockGrid.palette[2].direct[0][0]  = rockGrid.palette[2].direct[0][1]  = rockGrid.palette[2].direct[0][2]  = 1.20f;
+
+		// Default every cell to sunlit (palette 2), bury center (2,2,1) in LS_NONE (0),
+		// and put dark leaf shadow (1) directly above at (2,2,2) and (2,2,3).
+		rockGrid.indices.assign( 5 * 5 * 4, 2u );
+		auto idxAt = []( int x, int y, int z ) -> size_t {
+			return static_cast<size_t>( z * 25 + y * 5 + x );
+		};
+		rockGrid.indices[idxAt( 2, 2, 1 )] = 0u;
+		rockGrid.indices[idxAt( 2, 2, 2 )] = 1u;
+		rockGrid.indices[idxAt( 2, 2, 3 )] = 1u;
+
+		std::vector<df3::dfl_runtime::HdrGridCell> rPal;
+		std::vector<uint32_t> rIdx;
+		df3::dfl_runtime::BuildHdrLightGrid( rockGrid, rPal, rIdx );
+		const int rBounds[3] = { 5, 5, 4 };
+		const float rInv[3] = { 1.0f / 64.0f, 1.0f / 64.0f, 1.0f / 64.0f };
+
+		// 128x128x100 boulder centered at (128, 128, 64)
+		const float wMin[3] = { 64.0f, 64.0f, 14.0f };
+		const float wMax[3] = { 192.0f, 192.0f, 114.0f };
+		float bAmb[3] = {}, bDir[3] = {}, bVec[3] = {};
+		df3::dfl_runtime::SampleHdrLightGridBounds( rockGrid.origin, rInv, rBounds, rPal.data(),
+													static_cast<uint32_t>( rPal.size() ), rIdx.data(),
+													static_cast<uint32_t>( rIdx.size() ), wMin, wMax,
+													styleColors, 1.0f, 1.0f, bAmb, bDir, bVec );
+		// Multi-probe averages top dark crown with 4 bright exposed faces -> balanced intermediate light!
+		Check( bAmb[0] > 90.0f && bDir[0] > 150.0f,
+			   "ENG-45 SampleHdrLightGridBounds averages exposed boulder faces instead of collapsing to overhead twig shadow" );
+
+		// Small bounds (<= 0.75 * cellSize) keep exact single-point sampling at center.
+		const float smMin[3] = { 116.0f, 116.0f, 120.0f };
+		const float smMax[3] = { 140.0f, 140.0f, 136.0f }; // centered at (128,128,128) = dark cell (2,2,2)
+		float smAmb[3] = {}, smDir[3] = {}, smVec[3] = {};
+		df3::dfl_runtime::SampleHdrLightGridBounds( rockGrid.origin, rInv, rBounds, rPal.data(),
+													static_cast<uint32_t>( rPal.size() ), rIdx.data(),
+													static_cast<uint32_t>( rIdx.size() ), smMin, smMax,
+													styleColors, 1.0f, 1.0f, smAmb, smDir, smVec );
+		Check( smAmb[0] < 40.0f && smDir[0] < 25.0f,
+			   "ENG-45 SampleHdrLightGridBounds keeps single-point responsiveness for small props/characters" );
+	}
+
 	std::printf( "dfl_runtime_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

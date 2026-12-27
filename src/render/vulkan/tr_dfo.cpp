@@ -15,6 +15,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tr_dfw_instancing.h"
 #include "tr_dfo_pose_batch.h"
 #include "tr_dfo_vbo_pack.h"
+#include "tr_char_shadows.h"
 
 #include "asset/dfm.h"
 #include "asset/dfo.h"
@@ -707,6 +708,26 @@ void UpdateInstancePoseAtTime(DfoG2Instance* inst, int64_t currentTimeUs, bool a
 	for (size_t i = 0; i < inst->boneAnims.size(); ++i)
 	{
 		BoneAnimTrackState& ba = inst->boneAnims[i];
+		// Cold save-game loads restore bone tracks before G_LoadAnimFileSet
+		// registers skeleton clips; bind lazily once the clip table is populated.
+		if (!ba.clip && inst->renderModel)
+		{
+			const std::string& sp = inst->renderModel->skeletonPath;
+			const size_t sl = sp.find_last_of('/');
+			const std::string skelStem =
+				NormalizePathLower((sl != std::string::npos) ? sp.c_str() + sl + 1 : sp.c_str());
+			const int lookupFrame = std::min(ba.startFrame, ba.endFrame);
+			if (const RegisteredAnimClip* reg = FindRegisteredClipForFrame(skelStem, lookupFrame))
+			{
+				ba.clip = reg->clip;
+				ba.clipFirstFrame = reg->firstFrame;
+			}
+			else if (inst->renderModel->embeddedClip)
+			{
+				ba.clip = inst->renderModel->embeddedClip;
+				ba.clipFirstFrame = 0;
+			}
+		}
 		const int64_t evalTimeUs = (ba.pauseTimeUs != 0) ? ba.pauseTimeUs : currentTimeUs;
 		const float elapsedSec = DF3_UsToSecF(evalTimeUs - ba.startTimeUs);
 		// JKA animSpeed is already normalized to a 20 fps base (50 ms/frame in G2_TimingModel);
@@ -2185,6 +2206,180 @@ int RE_GetAnimationCFG(const char* psCFGFilename, char* psDest, int iDestSize)
 }
 
 // ---------------------------------------------------------------------------
+// ENG-44 (BUG-12): Character & Dynamic .dfo Shadow Submission Helpers
+
+static bool CanCastDfoEntityShadow(const trRefEntity_t* ent)
+{
+	if (!ent || !tr.buildShadowLists)
+		return false;
+	if (!r_characterShadows || !r_characterShadows->integer)
+		return false;
+	if (ent->e.renderfx & (RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW | RF_VOLUMETRIC | RF_HOLOGRAM | RF_ALPHA_FADE))
+		return false;
+	if ((ent->e.renderfx & RF_FORCE_ENT_ALPHA) && ent->e.shaderRGBA[3] < 128)
+		return false;
+	return true;
+}
+
+static bool CanCastDfoShaderShadow(const shader_t* sh)
+{
+	if (!sh || sh->isSky)
+		return false;
+	if (sh->surfaceFlags & (SURF_NODRAW | SURF_SKY))
+		return false;
+	if (sh->liquidType != LIQUID_NONE)
+		return false;
+	if (sh->sort == (float)SS_DECAL || sh->sort > (float)SS_SEE_THROUGH)
+		return false;
+	return true;
+}
+
+static void ComputeDfoShadowWorldBounds(const trRefEntity_t* ent,
+										const dfoRenderModel_t* rm,
+										const dfo_anim::Mat3x4* localTransform,
+										float pad,
+										vec3_t outMins,
+										vec3_t outMaxs)
+{
+	vec3_t localMin, localMax;
+	if (localTransform)
+	{
+		float axis3[3][3] = {
+			{ localTransform->m[0], localTransform->m[4], localTransform->m[8] },
+			{ localTransform->m[1], localTransform->m[5], localTransform->m[9] },
+			{ localTransform->m[2], localTransform->m[6], localTransform->m[10] },
+		};
+		const float orig3[3] = { localTransform->m[3], localTransform->m[7], localTransform->m[11] };
+		df3::char_shadows::ComputeEntityWorldAabb(orig3, axis3, rm->bounds[0], rm->bounds[1], localMin, localMax);
+	}
+	else
+	{
+		VectorCopy(rm->bounds[0], localMin);
+		VectorCopy(rm->bounds[1], localMax);
+	}
+	if (pad > 0.0f)
+	{
+		for (int a = 0; a < 3; ++a)
+		{
+			localMin[a] -= pad;
+			localMax[a] += pad;
+		}
+	}
+	df3::char_shadows::ComputeEntityWorldAabb(ent->e.origin, ent->e.axis, localMin, localMax, outMins, outMaxs);
+}
+
+static void RegisterDfoShadowSurf(surfaceType_t* surf,
+								  int entityNum,
+								  shader_t* sh,
+								  int fogNum,
+								  const vec3_t worldMins,
+								  const vec3_t worldMaxs,
+								  bool allowSunCascades)
+{
+	dlight_t* const savedLight = tr.light;
+
+	for (uint32_t li = 0; li < tr.viewParms.num_dlights; ++li)
+	{
+		dlight_t* dl = &tr.viewParms.dlights[li];
+		if (R_CullDlight(dl) == CULL_OUT)
+			continue;
+		if (!df3::char_shadows::AabbIntersectsLightWorld(
+				worldMins, worldMaxs, dl->origin, dl->origin2, dl->radius, dl->linear != qfalse))
+		{
+			continue;
+		}
+		const uint8_t faceMask = ShadowCubeFaceMask(dl->origin, worldMins, worldMaxs);
+		if (faceMask == 0)
+			continue;
+		tr.light = dl;
+		R_AddShadowSurf(surf, entityNum, sh, fogNum, faceMask);
+	}
+
+	if (allowSunCascades)
+	{
+		for (int c = 0; c < tr.viewParms.num_sunCascades; ++c)
+		{
+			dlight_t* dl = &tr.viewParms.sunCascade[c];
+			if (!df3::char_shadows::AabbIntersectsLightWorld(
+					worldMins, worldMaxs, dl->origin, dl->origin2, dl->radius, true))
+			{
+				continue;
+			}
+			tr.light = dl;
+			R_AddShadowSurf(surf, entityNum, sh, fogNum, 0x3Fu);
+		}
+
+		if (tr.viewParms.hasDynSunShadow)
+		{
+			dlight_t* dl = &tr.viewParms.dynSunCascade;
+			if (df3::char_shadows::AabbIntersectsLightWorld(
+					worldMins, worldMaxs, dl->origin, dl->origin2, dl->radius, true))
+			{
+				tr.light = dl;
+				R_AddShadowSurf(surf, entityNum, sh, fogNum, 0x3Fu);
+			}
+		}
+	}
+
+	tr.light = savedLight;
+}
+
+static void RecordDfoContactShadow(const trRefEntity_t* ent, const dfoRenderModel_t* rm)
+{
+	if (!ent || !rm)
+		return;
+	if (!r_characterContactShadow || !r_characterContactShadow->integer)
+		return;
+	if (tr.viewParms.portalView != PV_NONE || (tr.refdef.rdflags & RDF_SKYBOXPORTAL))
+		return;
+	if (ent->e.renderfx & (RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW | RF_VOLUMETRIC | RF_HOLOGRAM | RF_ALPHA_FADE))
+		return;
+	if ((ent->e.renderfx & RF_FORCE_ENT_ALPHA) && ent->e.shaderRGBA[3] < 128)
+		return;
+
+	const float scaleXY = 0.5f * (VectorLength(ent->e.axis[0]) + VectorLength(ent->e.axis[1]));
+	const float scaleZ = VectorLength(ent->e.axis[2]);
+
+	df3::char_shadows::ContactShadowEntry entry{};
+	if (!df3::char_shadows::BuildContactShadowEntry(
+			ent->e.origin, rm->bounds[0], rm->bounds[1], scaleXY, scaleZ,
+			tr.viewParms.ori.origin, 1400.0f, entry))
+	{
+		return;
+	}
+
+	if (tr.viewParms.numContactShadows < MAX_CONTACT_SHADOWS)
+	{
+		const int idx = tr.viewParms.numContactShadows++;
+		tr.viewParms.contactShadows[idx][0] = entry.feetPos[0];
+		tr.viewParms.contactShadows[idx][1] = entry.feetPos[1];
+		tr.viewParms.contactShadows[idx][2] = entry.feetPos[2];
+		tr.viewParms.contactShadows[idx][3] = entry.radius;
+		tr.viewParms.contactShadowDistSq[idx] = entry.distSqToCam;
+		return;
+	}
+
+	int farIdx = 0;
+	float farDistSq = tr.viewParms.contactShadowDistSq[0];
+	for (int i = 1; i < MAX_CONTACT_SHADOWS; ++i)
+	{
+		if (tr.viewParms.contactShadowDistSq[i] > farDistSq)
+		{
+			farDistSq = tr.viewParms.contactShadowDistSq[i];
+			farIdx = i;
+		}
+	}
+	if (entry.distSqToCam < farDistSq)
+	{
+		tr.viewParms.contactShadows[farIdx][0] = entry.feetPos[0];
+		tr.viewParms.contactShadows[farIdx][1] = entry.feetPos[1];
+		tr.viewParms.contactShadows[farIdx][2] = entry.feetPos[2];
+		tr.viewParms.contactShadows[farIdx][3] = entry.radius;
+		tr.viewParms.contactShadowDistSq[farIdx] = entry.distSqToCam;
+	}
+}
+
+// ---------------------------------------------------------------------------
 // Unified Vulkan Draw Submission & Tessellation (SF_DFO / SF_DFO_GORE)
 
 static void SubmitDfoModelSurfaces(const dfoRenderModel_t* rm,
@@ -2197,12 +2392,17 @@ static void SubmitDfoModelSurfaces(const dfoRenderModel_t* rm,
 								   int skinPoseIndex,
 								   const dfo_anim::Mat3x4* localTransform,
 								   int fogNum,
-								   int cubemapIndex)
+								   int cubemapIndex,
+								   bool castShadows,
+								   bool allowSunShadows,
+								   const vec3_t shadowWorldMins,
+								   const vec3_t shadowWorldMaxs)
 {
 	if (!rm || !rm->model || rm->model->dfo.geosets.empty())
 		return;
 	const uint32_t clampedLod = rm->model->ClampLod(lod);
 	const auto& gs = rm->model->dfo.geosets[clampedLod];
+	const bool drawNormal = !(ent->e.renderfx & RF_SHADOW_ONLY);
 
 	for (size_t m = 0; m < gs.size(); ++m)
 	{
@@ -2224,6 +2424,10 @@ static void SubmitDfoModelSurfaces(const dfoRenderModel_t* rm,
 			if (hiddenByVar || !sh)
 				continue;
 
+			const bool wantSurfShadow = castShadows && CanCastDfoShaderShadow(sh);
+			if (!drawNormal && !wantSurfShadow)
+				continue;
+
 			srfDfo_t surf{};
 			surf.surfaceType = SF_DFO;
 			surf.modelPtr = rm;
@@ -2237,7 +2441,12 @@ static void SubmitDfoModelSurfaces(const dfoRenderModel_t* rm,
 				std::memcpy(surf.localTransform, localTransform->m, sizeof(surf.localTransform));
 			}
 			gFrameDfoSurfs.push_back(surf);
-			R_AddDrawSurf((surfaceType_t*)&gFrameDfoSurfs.back(), entityNum, sh, fogNum, cubemapIndex);
+			surfaceType_t* surfPtr = (surfaceType_t*)&gFrameDfoSurfs.back();
+
+			if (drawNormal)
+				R_AddDrawSurf(surfPtr, entityNum, sh, fogNum, cubemapIndex);
+			if (wantSurfShadow)
+				RegisterDfoShadowSurf(surfPtr, entityNum, sh, fogNum, shadowWorldMins, shadowWorldMaxs, allowSunShadows);
 		}
 	}
 }
@@ -2339,8 +2548,22 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	const int cubemapIndex = ( r_cubeMapping && r_cubeMapping->integer && tr.numCubemaps )
 		? R_CubemapForPoint( ent->e.origin )
 		: 0;
+	const bool isSkinnedChar = hasDirectPose || (skinPoseIndex >= 0 && !rm->model->ext.skin.Empty());
+	const bool castShadows = CanCastDfoEntityShadow(ent);
+	vec3_t shadowMins = { 0.0f, 0.0f, 0.0f };
+	vec3_t shadowMaxs = { 0.0f, 0.0f, 0.0f };
+	bool allowSunShadows = false;
+	if (castShadows)
+	{
+		ComputeDfoShadowWorldBounds(ent, rm, rigidTransformPtr, isSkinnedChar ? 16.0f : 0.0f, shadowMins, shadowMaxs);
+		vec3_t camDelta;
+		VectorSubtract(ent->e.origin, tr.viewParms.ori.origin, camDelta);
+		allowSunShadows = isSkinnedChar || (DotProduct(camDelta, camDelta) <= 1200.0f * 1200.0f);
+	}
 	SubmitDfoModelSurfaces(rm, nullptr, ent, entityNum, lod, ent->e.customShader, ent->e.customSkin, skinPoseIndex,
-						   rigidTransformPtr, fogNum, cubemapIndex);
+						   rigidTransformPtr, fogNum, cubemapIndex, castShadows, allowSunShadows, shadowMins, shadowMaxs);
+	if (isSkinnedChar)
+		RecordDfoContactShadow(ent, rm);
 }
 
 void R_DfoPrepareEntityPoses(const trRefdef_t* refdef)
@@ -2501,8 +2724,18 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		const int cubemapIndex = ( r_cubeMapping && r_cubeMapping->integer && tr.numCubemaps )
 			? R_CubemapForPoint( ent->e.origin )
 			: 0;
+		const bool castShadows = CanCastDfoEntityShadow(ent);
+		vec3_t shadowMins = { 0.0f, 0.0f, 0.0f };
+		vec3_t shadowMaxs = { 0.0f, 0.0f, 0.0f };
+		if (castShadows)
+		{
+			const float animPad = (i == 0 && !inst->rt.skinMatrices.empty()) ? 16.0f : 4.0f;
+			ComputeDfoShadowWorldBounds(ent, rm, xform, animPad, shadowMins, shadowMaxs);
+		}
 		SubmitDfoModelSurfaces(rm, &inst->rt, ent, entityNum, lod, customShader, customSkin, skinPoseIndex, xform,
-							   fogNum, cubemapIndex);
+							   fogNum, cubemapIndex, castShadows, true, shadowMins, shadowMaxs);
+		if (i == 0 && !inst->rt.skinMatrices.empty())
+			RecordDfoContactShadow(ent, rm);
 
 		// Submit active G2-01 skin gore overlays.
 		for (const dfo_rt::SkinGoreDecal& decal : inst->rt.goreDecals)

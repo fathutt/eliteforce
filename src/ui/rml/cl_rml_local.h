@@ -110,6 +110,7 @@ extern qboolean					rml_sub_dirty;
 
 // Core DOM / navigation / localisation helpers (cl_rml.cpp).
 qboolean				CL_RmlSpace( void );
+qboolean				CL_RmlEnsureContext( void );
 void					CL_RmlEscape( const char *in, Rml::String &out );
 Rml::String				CL_RmlEsc( const char *in );
 void					CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char *text );

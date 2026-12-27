@@ -567,6 +567,19 @@ void TestFix05FxScaleHiddenSendOncePortalAndMusic()
         // Perpendicular to beam direction (+X).
         CHECK(std::fabs(up[0]) < 1e-4f);
     }
+
+    // 13. ENG-01: 3-point PBR Cinema Hero Light Rig produces warm Key, softer cool Fill, and Rim.
+    {
+        const float headEye[3] = { 100.0f, 0.0f, 58.0f };
+        const float camOrg[3]  = { 0.0f, 0.0f, 58.0f };
+        float origins[3][3] = {}, colors[3][3] = {}, radii[3] = {};
+        CHECK(CG_Camera_ComputeCutsceneHeroLights(headEye, camOrg, 0.15f, 1.0f, origins, colors, radii));
+        CHECK(radii[0] > 90.0f && radii[1] > 90.0f && radii[2] > 90.0f);
+        // Key is warmer (R > B) and brighter than Fill; Rim sits behind actor (x > headEye.x).
+        CHECK(colors[0][0] > colors[0][2]);
+        CHECK(colors[0][0] > colors[1][0]);
+        CHECK(origins[2][0] > headEye[0]);
+    }
 }
 
 } // namespace

@@ -2,24 +2,36 @@
 #extension GL_GOOGLE_include_directive : enable
 
 #include "global.h"
+#include "common/attenuation.glsl"
+#include "common/cookie.glsl"
+#include "common/shadow.glsl"
 
-// VOL-27: Half-res screen-space sun godrays raymarch using Reversed-Z
-// scene_depth_texture, sun shadow cascades in shadow_atlas, and 64x64 tiled
-// blue-noise jitter. Packs (scatteredHDR.rgb, linearDepth) for bilateral blur.
+// VOL-27 / P4-3 (ENG-36): Unified half-res linear HDR post-depth atmosphere pass:
+//  1) Exponential Volumetric Height Fog illuminated by 3D lightgrid (u_lightVolume)
+//     and sun shadow cascades, with exact analytical sub-segment extinction.
+//  2) Sun volumetric godrays through shadow_atlas cascades.
+//  3) Local volumetric light shafts from shadow-casting / cookie / volumetric
+//     lights (analytic ray-sphere cull + shadow_atlas + CalcLightCookieFactor + HG).
+// Works on both outdoor maps and enclosed interiors with no sun.
+// Packs vec4( inScatterHDR.rgb, transmittance ) for depth-aware bilateral blur.
 
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING, std430) readonly buffer LightBuffer {
 	vkUniformLight_t u_light;
 };
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_FOGS_BINDING) uniform FogBlock {
+	vkUniformFog_t u_fogs;
+};
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_DEPTH_BINDING) uniform sampler2D scene_depth_texture;
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SHADOW_BINDING) uniform sampler2D shadow_atlas;
 layout(set = 1, binding = 0) uniform sampler2D blue_noise_tex;
+layout(set = 2, binding = 0) uniform sampler3D u_lightVolume;
 
 layout(location = 0) in vec2 frag_tex_coord;
 layout(location = 0) out vec4 out_godrays;
 
 layout(push_constant) uniform GodraysPush {
 	mat4 invViewProj;
-	vec4 camOrgIntensity; // xyz=camOrigin, w=intensity
+	vec4 camOrgIntensity; // xyz=camOrigin, w=sunShaftIntensity (0 when no sun)
 	vec4 sunDirScatter;   // xyz=unit sunDir, w=HG g
 	vec4 sunColorMaxDist; // rgb=sunColor, w=maxMarchDist
 	vec4 depthStepParams; // x=projB, y=projC, z=stepCount, w=ambientFloor
@@ -62,72 +74,295 @@ float sampleSunLit( vec3 worldPos ) {
 	return 0.0;
 }
 
+// Analytical optical depth of rho(z) = D * exp(-F * max(0, z - planeZ))
+// along a ray segment from zA to zB of Euclidean length segLen.
+// Mirrors df3::godrays::EvalSegmentOpticalDepth() on the CPU.
+float evalSegmentOpticalDepth( float zA, float zB, float segLen, float density, float falloff, float planeZ ) {
+	if ( segLen <= 0.0 || density <= 0.0 ) {
+		return 0.0;
+	}
+	if ( falloff <= 1e-6 ) {
+		return density * segLen;
+	}
+	if ( zA <= planeZ && zB <= planeZ ) {
+		return density * segLen;
+	}
+	if ( zA >= planeZ && zB >= planeZ ) {
+		float hA = zA - planeZ;
+		float hB = zB - planeZ;
+		float fDz = falloff * ( hB - hA );
+		if ( abs( fDz ) < 1e-4 ) {
+			return density * exp( -falloff * 0.5 * ( hA + hB ) ) * segLen;
+		}
+		return density * segLen * ( exp( -falloff * hA ) - exp( -falloff * hB ) ) / fDz;
+	}
+
+	// Segment crosses planeZ: split into constant below-plane and exponential above-plane parts.
+	float dz = zB - zA;
+	float fCross = clamp( ( planeZ - zA ) / dz, 0.0, 1.0 );
+	float belowFrac = ( zA < planeZ ) ? fCross : ( 1.0 - fCross );
+	float aboveFrac = 1.0 - belowFrac;
+	float hMax = max( zA, zB ) - planeZ;
+	float fh = falloff * hMax;
+	float aboveAvg = ( fh < 1e-4 ) ? exp( -0.5 * fh ) : ( ( 1.0 - exp( -fh ) ) / fh );
+	return density * segLen * ( belowFrac + aboveFrac * aboveAvg );
+}
+
+float evalHG( float cosTheta, float g ) {
+	float g2 = g * g;
+	float denom = max( 1.0 + g2 - 2.0 * g * cosTheta, 0.05 );
+	return ( 1.0 - g2 ) / ( 12.5663706 * denom * sqrt( denom ) );
+}
+
 void main() {
 	vec2 uv = frag_tex_coord;
 	float depth = texture( scene_depth_texture, uv ).r;
+	bool isSky = ( depth <= 0.00001 );
+	float maxDist = push.sunColorMaxDist.w;
 
-	float linearDepth = push.sunColorMaxDist.w;
-	float denom = depth + push.depthStepParams.x;
-	if ( depth > 0.00001 && abs( denom ) > 1e-5 ) {
-		linearDepth = clamp( push.depthStepParams.y / denom, 0.0, push.sunColorMaxDist.w );
-	}
-
-	// Reconstruct world-space ray from camera through this pixel.
-	// Use a small positive depth (0.01) for sky pixels so invViewProj stays finite.
-	float projDepth = max( depth, 0.0005 );
+	// Reconstruct exact world-space ray from camera through this pixel.
+	// For sky pixels use a small positive depth (0.0005) so invViewProj stays finite.
+	float projDepth = isSky ? 0.0005 : depth;
 	vec4 worldH = push.invViewProj * vec4( uv * 2.0 - 1.0, projDepth, 1.0 );
 	vec3 camPos = push.camOrgIntensity.xyz;
 	vec3 worldTarget = worldH.xyz / max( abs( worldH.w ), 1e-5 ) * sign( worldH.w );
 	vec3 rayVec = worldTarget - camPos;
 	float rayLen = length( rayVec );
 	if ( rayLen < 1.0 ) {
-		out_godrays = vec4( 0.0, 0.0, 0.0, linearDepth );
+		out_godrays = vec4( 0.0, 0.0, 0.0, 1.0 );
 		return;
 	}
 
 	vec3 rayDir = rayVec / rayLen;
-	float marchDist = min( linearDepth, push.sunColorMaxDist.w );
-
-	// Henyey-Greenstein Mie forward scattering gated by a smooth directional cone
-	// so looking away from the sun into shadows never produces a white haze.
-	float cosTheta = dot( rayDir, push.sunDirScatter.xyz );
-	float cone = smoothstep( -0.10, 0.65, cosTheta );
-	if ( cone <= 0.001 ) {
-		out_godrays = vec4( 0.0, 0.0, 0.0, linearDepth );
-		return;
-	}
-	float g = push.sunDirScatter.w;
-	float g2 = g * g;
-	float phaseDenom = max( 1.0 + g2 - 2.0 * g * cosTheta, 0.05 );
-	float hg = ( 1.0 - g2 ) / ( 12.5663706 * phaseDenom * sqrt( phaseDenom ) );
-	float phase = clamp( ( push.depthStepParams.w + hg * 1.05 ) * cone, 0.0, 2.2 );
+	float worldHitDist = isSky ? maxDist : min( rayLen, maxDist );
 
 	// Deterministic spatial 64x64 blue-noise jitter eliminates step banding without temporal flicker.
 	ivec2 noisePx = ivec2( gl_FragCoord.xy ) & 63;
 	float jitter = texelFetch( blue_noise_tex, noisePx, 0 ).r;
 
-	int steps = clamp( int( push.depthStepParams.z ), 8, 32 );
-	float stepSize = marchDist / float( steps );
-	float accumLit = 0.0;
-	float weightTotal = 0.0;
+	vec3 totalScatter = vec3( 0.0 );
+	float transmittance = 1.0;
 
-	for ( int i = 0; i < steps; ++i ) {
-		float t = ( float( i ) + jitter ) * stepSize;
-		vec3 samplePos = camPos + rayDir * t;
-		float lit = sampleSunLit( samplePos );
-		// Mild exponential transmittance decay along the view ray.
-		float ext = exp( -t * 0.00055 );
-		accumLit += lit * ext;
-		weightTotal += 1.0;
+	// Height fog and sun/local shaft parameters from uniform FogBlock.
+	vec3 fogColor = u_fogs.heightFogColor.rgb;
+	float fogDensity = u_fogs.heightFogColor.w;
+	float fogFalloff = u_fogs.heightFogParams.x;
+	float fogPlaneZ  = u_fogs.heightFogParams.y;
+	float fogStart   = u_fogs.heightFogParams.z;
+	float fogMaxOp   = clamp( u_fogs.heightFogParams.w, 0.0, 0.98 );
+
+	float localShaftGain = u_fogs.volumetricParams.x;
+	float localAnisoG    = u_fogs.volumetricParams.y;
+	bool sunActive       = ( u_fogs.volumetricParams.z > 0.5 ) && ( push.camOrgIntensity.w > 0.001 );
+	bool hasLightGrid    = ( u_fogs.volumetricParams.w > 0.5 );
+
+	float sunPhase = 0.0;
+	if ( sunActive ) {
+		float cosTheta = dot( rayDir, push.sunDirScatter.xyz );
+		float cone = smoothstep( -0.10, 0.65, cosTheta );
+		if ( cone > 0.001 ) {
+			float hg = evalHG( cosTheta, push.sunDirScatter.w );
+			sunPhase = clamp( ( push.depthStepParams.w + hg * 1.05 ) * cone, 0.0, 2.2 );
+		}
 	}
 
-	// Suppress near-camera fogging and prevent sky pixels from whitening out.
-	float distFactor = smoothstep( 64.0, 1024.0, marchDist );
-	if ( depth <= 0.00001 ) {
-		distFactor *= 0.35;
-	}
-	float shaft = ( accumLit / max( weightTotal, 1.0 ) ) * distFactor;
-	vec3 scattered = push.sunColorMaxDist.rgb * ( shaft * phase * push.camOrgIntensity.w * 0.16 );
+	// -------------------------------------------------------------------------
+	// 1. Physical Exponential Volumetric Height Fog (linear HDR + 3D lightgrid)
+	// -------------------------------------------------------------------------
+	if ( fogDensity > 1e-6 && worldHitDist > fogStart ) {
+		const int kFogSteps = 20;
+		float span = worldHitDist - fogStart;
+		float invN = 1.0 / float( kFogSteps );
+		float fogBaseLuma = dot( fogColor, vec3( 0.2126, 0.7152, 0.0722 ) );
+		float T = 1.0;
+		vec3 fogAccum = vec3( 0.0 );
 
-	out_godrays = vec4( scattered, linearDepth );
+		float prevT = fogStart;
+		for ( int i = 1; i <= kFogSteps; ++i ) {
+			// Mild power distribution gives higher resolution near the player/trees
+			// while still integrating cleanly out to distant terrain and horizon.
+			float u1 = pow( float( i ) * invN, 1.35 );
+			float nextT = fogStart + span * u1;
+			float segLen = nextT - prevT;
+			float z0 = camPos.z + rayDir.z * prevT;
+			float z1 = camPos.z + rayDir.z * nextT;
+
+			float dtau = evalSegmentOpticalDepth( z0, z1, segLen, fogDensity, fogFalloff, fogPlaneZ );
+			float nextTrans = T * exp( -dtau );
+			float dT = T - nextTrans;
+
+			if ( dT > 1e-5 ) {
+				float tSample = mix( prevT, nextT, jitter );
+				vec3 samplePos = camPos + rayDir * tSample;
+
+				vec3 stepRad = fogColor;
+				if ( hasLightGrid ) {
+					vec3 uvw = ( samplePos - u_fogs.lightGridOrigin.xyz ) * u_fogs.lightGridScale.xyz;
+					bool inGrid = all( greaterThanEqual( uvw, vec3( 0.0 ) ) )
+						&& all( lessThanEqual( uvw, vec3( 1.0 ) ) );
+					vec3 gridRgb = inGrid ? texture( u_lightVolume, uvw ).rgb : vec3( 0.35 );
+					float gridLuma = dot( gridRgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+					// Dark canyons stay deep and moody; lit clearings and warm torches
+					// cast colored pools into the surrounding mist.
+					stepRad = fogColor * mix( 0.26, 1.05, clamp( gridLuma * 2.2, 0.0, 1.0 ) )
+						+ gridRgb * ( fogBaseLuma * 1.15 + 0.012 );
+				}
+
+				if ( sunActive && sunPhase > 0.001 && tSample <= 2560.0 ) {
+					float lit = sampleSunLit( samplePos );
+					stepRad += push.sunColorMaxDist.rgb * ( lit * sunPhase * 0.22 );
+				}
+
+				fogAccum += stepRad * dT;
+			}
+
+			T = nextTrans;
+			prevT = nextT;
+		}
+
+		// Energy-conserving maxOpacity ceiling so starry skies and distant silhouettes
+		// never collapse into a solid flat wall.
+		float minT = 1.0 - fogMaxOp;
+		if ( T < minT ) {
+			float scale = ( 1.0 - minT ) / max( 1.0 - T, 1e-5 );
+			fogAccum *= scale;
+			T = minT;
+		}
+
+		totalScatter += fogAccum;
+		transmittance = T;
+	}
+
+	// -------------------------------------------------------------------------
+	// 2. Sun Volumetric Godrays through shadow_atlas cascades (VOL-27)
+	// -------------------------------------------------------------------------
+	if ( sunActive && sunPhase > 0.001 ) {
+		float sunMarchDist = min( worldHitDist, 2560.0 );
+		int steps = clamp( int( push.depthStepParams.z ), 8, 32 );
+		float stepSize = sunMarchDist / float( steps );
+		float accumLit = 0.0;
+		float weightTotal = 0.0;
+
+		for ( int i = 0; i < steps; ++i ) {
+			float t = ( float( i ) + jitter ) * stepSize;
+			vec3 samplePos = camPos + rayDir * t;
+			float lit = sampleSunLit( samplePos );
+			float ext = exp( -t * 0.00055 );
+			accumLit += lit * ext;
+			weightTotal += 1.0;
+		}
+
+		float distFactor = smoothstep( 64.0, 1024.0, sunMarchDist );
+		if ( isSky ) {
+			distFactor *= 0.35;
+		}
+		float shaft = ( accumLit / max( weightTotal, 1.0 ) ) * distFactor;
+		vec3 sunScattered = push.sunColorMaxDist.rgb * ( shaft * sunPhase * push.camOrgIntensity.w * 0.16 );
+		totalScatter += sunScattered * mix( 1.0, transmittance, 0.35 );
+	}
+
+	// -------------------------------------------------------------------------
+	// 3. Local Volumetric Light Shafts (shadow_atlas + Light Cookies ENG-34)
+	// -------------------------------------------------------------------------
+	if ( localShaftGain > 0.001 && u_light.num_lights > 0u ) {
+		uint numLights = min( u_light.num_lights, uint( CLUSTER_MAX_LIGHTS_MASK ) );
+		const int kLocalSteps = 14;
+		float invLocalSteps = 1.0 / float( kLocalSteps );
+
+		for ( uint li = 0u; li < numLights; ++li ) {
+			vkUniformLightEntry_t L = u_light.light[li];
+			float explicitShaft = L.origin.w;
+			bool hasShadow = ( L.shadow.x > 0.0 );
+
+			if ( explicitShaft <= 0.001 ) {
+				// In misty height fog, shadow-casting lamps/torches softly scatter
+				// through the local mist; in clear air only marked volumetric/cookie
+				// projectors emit beams.
+				if ( fogDensity > 1e-6 && hasShadow ) {
+					explicitShaft = 0.45;
+				} else {
+					continue;
+				}
+			}
+
+			if ( L.radius <= 1.0 ) {
+				continue;
+			}
+
+			// Analytic ray-sphere intersection to skip lights outside this pixel's ray.
+			vec3 oc = camPos - L.origin.xyz;
+			float b = dot( oc, rayDir );
+			float r2 = L.radius * L.radius;
+			float c = dot( oc, oc ) - r2;
+			float disc = b * b - c;
+			if ( disc <= 0.0 ) {
+				continue;
+			}
+
+			float sqrtD = sqrt( disc );
+			float t0 = max( -b - sqrtD, 4.0 );
+			float t1 = min( -b + sqrtD, worldHitDist );
+			if ( t1 <= t0 + 1.0 ) {
+				continue;
+			}
+
+			float ds = ( t1 - t0 ) * invLocalSteps;
+			float normStep = ds / max( L.radius, 64.0 );
+			float lightAccum = 0.0;
+			bool isExplicit = ( L.origin.w > 0.001 );
+
+			for ( int s = 0; s < kLocalSteps; ++s ) {
+				float t = t0 + ( float( s ) + jitter ) * ds;
+				vec3 pos = camPos + rayDir * t;
+				vec3 fromLight = pos - L.origin.xyz;
+				float distSq = dot( fromLight, fromLight );
+				if ( distSq >= r2 || distSq < 4.0 ) {
+					continue;
+				}
+
+				float atten = lightFalloff( distSq, r2, u_light.dlight.x );
+				if ( atten <= 0.001 ) {
+					continue;
+				}
+
+				vec3 fromLightDir = fromLight * inversesqrt( distSq );
+				float cookie = CalcLightCookieFactor( fromLightDir, L.cookieDir, L.cookieRight, L.cookieParams );
+				if ( cookie <= 0.001 ) {
+					continue;
+				}
+
+				float sh = 1.0;
+				if ( hasShadow ) {
+					// Fast single-tap lookup (pcf = 0.0) smoothed cleanly by the 5x5 bilateral blur.
+					sh = shadowFactorAt( shadow_atlas, fromLight,
+						L.shadow.x - 1.0, u_light.shadowAtlas.w,
+						u_light.shadowAtlas.xy, 0.0,
+						L.shadow.w, L.shadow.y, L.shadow.z );
+					if ( sh <= 0.001 ) {
+						continue;
+					}
+				}
+
+				float cosTheta = dot( rayDir, -fromLightDir );
+				float hg = evalHG( cosTheta, localAnisoG );
+				// Retain clear side-on beam visibility while boosting forward glare.
+				float phase = 0.28 + hg * 1.45;
+
+				float mediumDensity = 1.0;
+				if ( !isExplicit ) {
+					float hFactor = exp( -fogFalloff * max( 0.0, pos.z - fogPlaneZ ) );
+					mediumDensity = hFactor * clamp( fogDensity * 450.0, 0.0, 1.5 );
+				} else if ( fogDensity > 1e-6 ) {
+					float hFactor = exp( -fogFalloff * max( 0.0, pos.z - fogPlaneZ ) );
+					mediumDensity = 1.0 + 0.55 * hFactor;
+				}
+
+				lightAccum += normStep * atten * cookie * sh * phase * mediumDensity;
+			}
+
+			totalScatter += L.color * ( lightAccum * explicitShaft * localShaftGain * 0.48 );
+		}
+	}
+
+	out_godrays = vec4( max( totalScatter, vec3( 0.0 ) ), clamp( transmittance, 0.0, 1.0 ) );
 }

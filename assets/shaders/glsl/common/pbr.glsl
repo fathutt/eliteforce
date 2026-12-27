@@ -281,6 +281,8 @@
 
 	#ifdef VK_DLIGHT_GPU
 
+		#include "cookie.glsl"
+
 		vec3 CalcDynamicLightContribution(
 			in float roughness,
 			in vec3 N,
@@ -436,6 +438,11 @@
 
 					L /= sqrt(sqrLightDist);
 
+					float cookie = CalcLightCookieFactor( -L, light.cookieDir, light.cookieRight, light.cookieParams );
+					if ( cookie <= 0.001 ) {
+						continue;
+					}
+
 					vec3  H  = normalize(L + E);
 					float NL = clamp(dot(N, L), 0.0, 1.0);
 					float LH = clamp(dot(L, H), 0.0, 1.0);
@@ -459,7 +466,7 @@
 							light.shadow.w, light.shadow.y, light.shadow.z );
 					}
 
-					outColor += light.color * M_PI * reflectance * attenuation * NL * shadow;
+					outColor += light.color * M_PI * reflectance * attenuation * NL * shadow * cookie;
 				}
 			}
 

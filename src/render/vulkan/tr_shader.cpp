@@ -507,6 +507,27 @@ static bool ParseSurfaceSpritesOptional( const char *param, const char *_text, s
 		stage->ss = (surfaceSprite_t*)R_Hunk_Alloc(sizeof(surfaceSprite_t), h_low);
 	}
 	//
+	// cards (P4-4 / ENG-35: optional per-material override 1 | 2 | 3)
+	//
+	if (!Q_stricmp(param, "ssCards"))
+	{
+		token = COM_ParseExt(text, qfalse);
+		if (token[0] == 0)
+		{
+			CL_RefPrintf( PRINT_WARNING, "WARNING: missing surfacesprite cards in shader '%s'\n", shader.name);
+			return false;
+		}
+		const int cards = atoi(token);
+		if (cards < 1 || cards > 3)
+		{
+			CL_RefPrintf( PRINT_WARNING, "WARNING: invalid surfacesprite cards (%d, expected 1..3) in shader '%s'\n", cards, shader.name);
+			return false;
+		}
+		stage->ss->cards = cards;
+		return true;
+	}
+
+	//
 	// fademax
 	//
 	if (!Q_stricmp(param, "ssFademax"))

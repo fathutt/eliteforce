@@ -28,6 +28,8 @@ void R_FreeDfwWorldData( world_t &worldData );
 // Bilinearly sample a loaded .dfl lightmap page in linear HDR RGB (used when building
 // surface sprite VBOs so grass/foliage matches terrain lighting and baked shadows).
 qboolean R_DfwSampleLightmap( const world_t &worldData, int lmIndex, float u, float v, vec3_t outRgb );
+// ENG-46: Sample baked .dfl deluxemap directional fraction [0..0.85] for surface sprites.
+qboolean R_DfwSampleLightmapDirectFrac( const world_t &worldData, int lmIndex, float u, float v, float *outDirectFrac );
 
 // Release temporary CPU lightmap copies after surface sprite VBO generation completes.
 void R_DfwReleaseLightmapCpuCache( world_t &worldData );
@@ -72,6 +74,11 @@ qboolean R_DfwGetSkyOrbital( const world_t *world, dfw::OrbitalPlanetData *outDa
 
 // VOL-28: live look-dev console command `fog [off | <r> <g> <b> <depth> [planeZ]]`.
 void R_FogCommand_f( void );
+
+// P4-3 (ENG-36): resolve effective Volumetric Height Fog state (cvar override or worldspawn)
+// and live look-dev console command `heightfog [off | <r> <g> <b> <density> <falloff> <planeZ> [startDist] [maxOpacity]]`.
+qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out );
+void R_HeightFogCommand_f( void );
 
 // IBL-02: load DFW IBLP probe entries and offline .ktx2 cubemaps (prefilter + irradiance)
 // alongside light/<map>.dfl, leaving missing probes unset so load-time capture can fall back.

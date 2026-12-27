@@ -1800,6 +1800,33 @@ static void CL_RmlCheckLanguageReload( void )
 }
 
 
+qboolean CL_RmlEnsureContext( void )
+{
+	if ( !rml_active || !CL_RmlSpace() ) {
+		return qfalse;
+	}
+
+	if ( !rml_context ) {
+		rml_context = Rml::CreateContext( "df3",
+			Rml::Vector2i( (int)rml_spaceW, (int)rml_spaceH ) );
+
+		if ( !rml_context ) {
+			Com_Printf( S_COLOR_RED "RmlUi: CreateContext failed\n" );
+			Cvar_Set( "cl_rmlTest", "0" );
+			return qfalse;
+		}
+
+		// dp, not px, and this is the line that makes a document portable.
+		rml_context->SetDensityIndependentPixelRatio( rml_spaceH / RML_DESIGN_H );
+
+		// The font the fixture and the game both have. Loaded by family name;
+		// our font engine takes the bare name and finds the files itself.
+		Rml::LoadFontFace( "franklin_medium" );
+	}
+
+	return qtrue;
+}
+
 void CL_RmlFrame( void )
 {
 	CL_RmlCheckLanguageReload();
@@ -1865,26 +1892,8 @@ void CL_RmlFrame( void )
 		return;
 	}
 
-	if ( !CL_RmlSpace() ) {
+	if ( !CL_RmlEnsureContext() ) {
 		return;					// no renderer yet, so no space to lay out in
-	}
-
-	if ( !rml_context ) {
-		rml_context = Rml::CreateContext( "df3",
-			Rml::Vector2i( (int)rml_spaceW, (int)rml_spaceH ) );
-
-		if ( !rml_context ) {
-			Com_Printf( S_COLOR_RED "RmlUi: CreateContext failed\n" );
-			Cvar_Set( "cl_rmlTest", "0" );
-			return;
-		}
-
-		// dp, not px, and this is the line that makes a document portable.
-		rml_context->SetDensityIndependentPixelRatio( rml_spaceH / RML_DESIGN_H );
-
-		// The font the fixture and the game both have. Loaded by family name;
-		// our font engine takes the bare name and finds the files itself.
-		Rml::LoadFontFace( "franklin_medium" );
 	}
 
 	if ( wantTest && !rml_test_shown ) {

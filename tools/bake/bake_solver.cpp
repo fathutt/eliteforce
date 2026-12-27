@@ -1309,6 +1309,10 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 		const uint32_t bx = scene.grid.bounds[0];
 		const uint32_t by = scene.grid.bounds[1];
 		const uint32_t bz = scene.grid.bounds[2];
+		Vec3 gridSunT{}, gridSunB{};
+		if ( scene.sun.enabled )
+			BuildOnb( sunDir, gridSunT, gridSunB );
+		const float gridSunConeRad = std::max( scene.sun.angularRadiusRad, 0.035f );
 
 		ParallelFor( static_cast<size_t>( bz ) * by, opts.threads, [&]( size_t row ) {
 			const uint32_t gz = static_cast<uint32_t>( row / by );
@@ -1388,15 +1392,53 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 				bool styleUsed[4] = { true, false, false, false };
 				Vec3 domDir{};
 
-				// Direct sun contribution into style 0.
+				// Direct sun contribution into style 0 (ENG-45 / BUG-13):
+				// 16-ray Vogel solar-disk + wall-safe +/-0.35*cellSize spatial jitter bundle
+				// prevents single-leaf binary 0%/100% swings on props & trees without leaking across walls.
 				if ( scene.sun.enabled )
 				{
-					const float rd[3] = { sunDir.x, sunDir.y, sunDir.z };
-					const RayHit h = bvh.Trace( po, rd, 0.0f, 1e6f, -1 );
-					if ( !h.hit || h.isSky )
+					constexpr int kGridSunSamples = 16;
+					const uint32_t cellSeed = Hash32( static_cast<uint32_t>( cellIdx ) * 0x9E3779B9u ^ 0x517CC1B7u );
+					const float rotPhi = kTwoPi * HashFloat01( cellSeed );
+					int sunVisible = 0;
+					for ( int s = 0; s < kGridSunSamples; ++s )
 					{
-						styleDir[0] = styleDir[0] + sunRad;
-						domDir = domDir + sunDir * Luminance( sunRad );
+						const uint32_t sSeed = cellSeed + static_cast<uint32_t>( s ) * 4u + 1u;
+						const float u1 = ( static_cast<float>( s ) + HashFloat01( sSeed ) ) /
+										 static_cast<float>( kGridSunSamples );
+						const float rAng = gridSunConeRad * std::sqrt( u1 );
+						const float phi = rotPhi + kGoldenAngle * static_cast<float>( s );
+						const Vec3 d = Normalize(
+							sunDir + gridSunT * ( rAng * std::cos( phi ) ) + gridSunB * ( rAng * std::sin( phi ) ),
+							sunDir );
+
+						const Vec3 jVec = {
+							( HashFloat01( sSeed + 1u ) * 2.0f - 1.0f ) * 0.35f * scene.grid.cellSize[0],
+							( HashFloat01( sSeed + 2u ) * 2.0f - 1.0f ) * 0.35f * scene.grid.cellSize[1],
+							( HashFloat01( sSeed + 3u ) * 2.0f - 1.0f ) * 0.35f * scene.grid.cellSize[2],
+						};
+						Vec3 sampleP = p;
+						const float jLen = Length( jVec );
+						if ( jLen > 1e-3f )
+						{
+							const float jDir[3] = { jVec.x / jLen, jVec.y / jLen, jVec.z / jLen };
+							const RayHit hWall = bvh.Trace( po, jDir, 0.0f, jLen, -1 );
+							if ( !hWall.hit || hWall.isSky )
+								sampleP = p + jVec;
+						}
+
+						const float so[3] = { sampleP.x, sampleP.y, sampleP.z };
+						const float rd[3] = { d.x, d.y, d.z };
+						const RayHit h = bvh.Trace( so, rd, 0.0f, 1e6f, -1 );
+						if ( !h.hit || h.isSky )
+							++sunVisible;
+					}
+					if ( sunVisible > 0 )
+					{
+						const float sunVis = static_cast<float>( sunVisible ) / static_cast<float>( kGridSunSamples );
+						const Vec3 directSun = sunRad * sunVis;
+						styleDir[0] = styleDir[0] + directSun;
+						domDir = domDir + sunDir * Luminance( directSun );
 					}
 				}
 

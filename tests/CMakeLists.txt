@@ -197,6 +197,34 @@ df3_add_cxx_test(vk_sampler_policy_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(vk_film_finish_test ASAN CXX_STD 20
+	SOURCES
+		vk_film_finish_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
+
+df3_add_cxx_test(tr_light_cookie_test ASAN CXX_STD 20
+	SOURCES
+		tr_light_cookie_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
+
+df3_add_cxx_test(tr_material_overlay_test ASAN CXX_STD 20
+	SOURCES
+		tr_material_overlay_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
+
+df3_add_cxx_test(surface_sprite_cards_test ASAN CXX_STD 20
+	SOURCES
+		surface_sprite_cards_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(vk_pipeline_key_test ASAN CXX_STD 20
 	SOURCES
 		vk_pipeline_key_test.cpp
@@ -754,6 +782,12 @@ df3_add_cxx_test(dissolve_test         ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(char_shadows_test     ASAN CXX_STD 20
+	SOURCES
+		char_shadows_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(underwater_test       ASAN CXX_STD 20
 	SOURCES
 		underwater_test.cpp
@@ -971,9 +1005,23 @@ df3_add_cxx_test(dfo_anim_blend_test   ASAN CXX_STD 20
 df3_add_cxx_test(cg_camera_test        ASAN CXX_STD 20
 	SOURCES
 		cg_camera_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cam_spline.cpp"
 		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cg_camera.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
 	DEFINES ${_df3_test_arch_def}
+)
+
+df3_add_cxx_test(cin_shot_solver_test  ASAN CXX_STD 20
+	SOURCES
+		cin_shot_solver_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cam_spline.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game"
+)
+
+df3_add_cxx_test(gameplay_cam_test     ASAN CXX_STD 20
+	SOURCES
+		gameplay_cam_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src/game"
 )
 
 df3_add_cxx_test(utf8_encode_test      ASAN CXX_STD 20

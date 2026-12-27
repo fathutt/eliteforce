@@ -137,6 +137,10 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	layout (location = 12) in vec4 var_ViewDir;
 	layout (location = 13) in flat int Var_RenderMode;
 	layout (location = 14) in vec4 var_Tangent;
+	#if defined(USE_LIGHT_VECTOR)
+		layout (location = 15) in flat vec4 var_InstAmbient;
+		layout (location = 16) in flat vec4 var_InstDirected;
+	#endif
 
 	layout (set = VK_DESC_PBR, binding = VK_DESC_PBR_BRDFLUT_BINDING)  uniform sampler2D brdflut_texture;
 	layout (set = VK_DESC_PBR, binding = VK_DESC_PBR_NORMAL_BINDING)   uniform sampler2D normal_texture;
@@ -423,8 +427,13 @@ void main() {
 			ambientColor = vec3 (0.0);
 			attenuation = 1.0;
 		#elif defined(USE_LIGHT_VECTOR)
-			lightColor = u_entity.directedLight.rgb;
-			ambientColor = u_entity.ambientLight.rgb;
+			if ( var_InstAmbient.w > 0.5 ) {
+				ambientColor = var_InstAmbient.rgb;
+				lightColor = var_InstDirected.rgb;
+			} else {
+				lightColor = u_entity.directedLight.rgb;
+				ambientColor = u_entity.ambientLight.rgb;
+			}
 			diffuse = base;
 			attenuation = 1.0;
 		#elif defined(USE_LIGHT_VERTEX)
@@ -475,15 +484,17 @@ void main() {
 		roughness = sqrt( clamp( roughness * roughness + specAaVar, 0.0004, 1.0 ) );
 		float AO = min( ORMS.x, 1.0 );
 
-		// P3-1 (ENG-28): world-space architectural macro variation (anti-tiling).
+		// P3-1 / P3-1b (ENG-28 / ENG-32): world-space architectural macro variation (anti-tiling).
 		if ( u_global.macroVariation.x > 0.0 ) {
 			vec3 macroWorld = u_camera.viewOrigin.xyz - viewDir;
 			float mStr = u_global.macroVariation.x;
-			float n1 = MacroValueNoise3D( macroWorld * u_global.macroVariation.y );
-			float n2 = MacroValueNoise3D( macroWorld * u_global.macroVariation.z + vec3( 19.7, 7.3, 31.1 ) );
+			float n1 = smoothstep( 0.24, 0.76, MacroValueNoise3D( macroWorld * u_global.macroVariation.y ) );
+			float n2 = smoothstep( 0.24, 0.76, MacroValueNoise3D( macroWorld * u_global.macroVariation.z + vec3( 19.7, 7.3, 31.1 ) ) );
 			float macroTone = mix( n1, n2, 0.35 );
-			diffuse.rgb *= mix( 1.0, 0.88 + 0.24 * macroTone, mStr );
-			roughness = clamp( roughness + ( n2 - 0.5 ) * 0.20 * mStr, 0.04, 1.0 );
+			float toneMul = mix( 1.0, 0.75 + 0.50 * macroTone, mStr );
+			vec3  tintMul = mix( vec3( 1.0 ), mix( vec3( 0.96, 0.98, 1.03 ), vec3( 1.04, 1.01, 0.96 ), n1 ), mStr );
+			diffuse.rgb *= toneMul * tintMul;
+			roughness = clamp( roughness + ( n2 - 0.5 ) * 0.44 * mStr, 0.04, 1.0 );
 		}
 
 
@@ -552,11 +563,54 @@ void main() {
 		// On lightmapped/vertex-lit world surfaces, the split above folds diffuse
 		// GI into lightColor whenever surfNL >= 0.25 (leaving ambientColor == 0).
 		// Apply attenuated contact SSAO (50% weight, capped against matAO to avoid
-		// double-counting with _rmo) to the baked diffuse term only, leaving
-		// specular Fs and all dynamic/sun direct lights completely untouched.
+		// double-counting with _rmo) plus ENG-44 dynamic character shadows & foot
+		// contact grounding AO to baked terms only, leaving dynamic lights untouched.
 		#if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VERTEX)
 			float lmContactAo = ( ssao < matAO ) ? mix( 1.0, ssao, 0.5 ) : 1.0;
-			vec3 reflectance = Fd * lmContactAo + Fs;
+			float charContactAo = 1.0;
+			float charDynSunMul = 1.0;
+			#ifdef VK_DLIGHT_GPU
+				if ( u_lights.dynSunParams.x > 0.5 || u_lights.dynSunParams.w > 0.5 ) {
+					vec3 charWorldPos = u_camera.viewOrigin.xyz - viewDir;
+					vec3 charGeomN = normalize( var_Normal.xyz );
+					if ( u_lights.dynSunParams.x > 0.5 ) {
+						float sunFace = smoothstep( 0.05, 0.35, dot( charGeomN, u_lights.dynSunDir.xyz ) );
+						if ( sunFace > 0.001 ) {
+							vec3 at = charWorldPos + charGeomN * u_lights.shadowOffset.x;
+							float dynShade = singleTileShadowFactorAt( shadow_atlas, at,
+								u_lights.dynSunMatrix, u_lights.dynSunParams.y,
+								u_lights.dynSunParams.x - 1.0,
+								u_lights.shadowAtlas.w, u_lights.shadowAtlas.xy,
+								u_lights.shadowAtlas.z );
+							charDynSunMul = mix( 1.0 - u_lights.dynSunParams.z * sunFace, 1.0, dynShade );
+						}
+					}
+					int nContact = int( u_lights.dynSunParams.w + 0.5 );
+					if ( nContact > 0 && u_lights.dynSunDir.w > 0.001 ) {
+						float upMask = smoothstep( 0.15, 0.70, charGeomN.z );
+						if ( upMask > 0.001 ) {
+							for ( int ci = 0; ci < MAX_CONTACT_SHADOWS; ci++ ) {
+								if ( ci >= nContact ) {
+									break;
+								}
+								vec4 cs = u_lights.contactShadow[ci];
+								float dz = cs.z - charWorldPos.z;
+								if ( dz > -5.0 && dz < 34.0 ) {
+									vec2 dxy = charWorldPos.xy - cs.xy;
+									float r2 = dot( dxy, dxy ) / max( cs.w * cs.w, 1.0 );
+									if ( r2 < 2.0 ) {
+										float vFade = smoothstep( -5.0, 2.0, dz ) * ( 1.0 - smoothstep( 6.0, 34.0, dz ) );
+										float hFade = exp( -r2 * 2.4 ) * smoothstep( 1.8, 0.25, r2 );
+										charContactAo = min( charContactAo, 1.0 - u_lights.dynSunDir.w * upMask * vFade * hFade );
+									}
+								}
+							}
+						}
+					}
+				}
+			#endif
+			lmContactAo *= charContactAo;
+			vec3 reflectance = ( Fd * lmContactAo + Fs ) * charDynSunMul;
 		#else
 			vec3 reflectance = Fd + Fs;
 		#endif
@@ -592,11 +646,72 @@ void main() {
 			}
 		#endif
 
+		#if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VERTEX)
+			diffAmbient *= charContactAo;
+		#endif
+
 		out_color.rgb += diffAmbient + iblSpec;
 
 		#ifdef VK_DLIGHT_GPU
 			out_color.rgb += CalcDynamicLightContribution(roughness, N, E, u_camera.viewOrigin.xyz, viewDir, NE, diffuse.rgb, specular.rgb, var_Normal.xyz, Ess);
 		#endif
+
+		// ENG-34: Single-pass dynamic PBR material overlays (shock/protect/absorb/
+		// rage-drain/scorch/tech). Zero cost when overlayParams.x == 0.
+		if ( u_global.overlayParams.x > 0.5 && u_global.overlayParams.y > 0.001 ) {
+			int   oMode   = int( u_global.overlayParams.x + 0.5 );
+			float oInt    = clamp( u_global.overlayParams.y, 0.0, 1.0 );
+			float oTime   = u_global.overlayParams.z + u_global.overlayParams.w;
+			vec3  oTint   = u_global.overlayColor.rgb;
+			float oRimPow = max( u_global.overlayColor.w, 1.0 );
+			float oFres   = pow( 1.0 - clamp( abs( dot( N, E ) ), 0.0, 1.0 ), oRimPow );
+			vec3  op      = frag_local_pos;
+
+			if ( oMode == 1 ) {
+				// Mode 1: Force Lightning / Electroshock - crisp branching 3D filaments
+				// over readable PBR armor/skin (no full-body whiteout).
+				float n1 = MacroValueNoise3D( op * 0.16 + vec3( 0.0, oTime * 3.1, -oTime * 4.7 ) );
+				float n2 = MacroValueNoise3D( op * 0.34 + vec3( oTime * 5.3, -oTime * 2.9, oTime * 3.7 ) );
+				float r1 = pow( clamp( 1.0 - abs( n1 * 2.0 - 1.0 ), 0.0, 1.0 ), 8.5 );
+				float r2 = pow( clamp( 1.0 - abs( n2 * 2.0 - 1.0 ), 0.0, 1.0 ), 9.5 );
+				float arcs = clamp( r1 * 0.65 + r2 * 0.95, 0.0, 1.35 );
+				float flicker = 0.78 + 0.22 * sin( oTime * 43.0 + op.z * 0.45 );
+				out_color.rgb += oTint * ( arcs * 0.95 + oFres * 0.48 ) * flicker * oInt;
+				out_color.rgb += vec3( 1.15, 1.35, 1.65 ) * ( arcs * arcs ) * 0.55 * oInt;
+			} else if ( oMode == 2 ) {
+				// Mode 2: Force Protect sleek emerald Fresnel energy shell + rising wave.
+				float wave = 0.55 + 0.45 * sin( op.z * 0.22 - oTime * 3.8 );
+				float sheen = MacroValueNoise3D( op * 0.15 + vec3( 0.0, 0.0, -oTime * 0.9 ) );
+				out_color.rgb += oTint * ( oFres * ( 0.85 + 0.45 * wave ) + 0.10 * sheen * wave ) * oInt;
+			} else if ( oMode == 3 ) {
+				// Mode 3: Force Absorb cobalt-cyan inward energy barrier + crest pulses.
+				float nA = MacroValueNoise3D( op * 0.14 + vec3( 0.0, 0.0, oTime * 1.4 ) );
+				float crest = pow( 0.5 + 0.5 * sin( op.z * 0.26 + oTime * 4.6 + nA * 2.4 ), 3.0 );
+				out_color.rgb += oTint * ( oFres * 1.05 + crest * ( 0.28 + 0.65 * oFres ) ) * oInt;
+			} else if ( oMode == 4 ) {
+				// Mode 4: Force Rage / Dark Side Drain - crimson-amber veins + dark-side rim.
+				float nR = MacroValueNoise3D( op * 0.18 + vec3( oTime * 0.6, -oTime * 0.5, oTime * 1.3 ) );
+				float veins = pow( clamp( 1.0 - abs( nR * 2.0 - 1.0 ), 0.0, 1.0 ), 6.5 );
+				float pulse = 0.76 + 0.24 * sin( oTime * 7.5 );
+				out_color.rgb += oTint * ( veins * 0.62 + oFres * 0.78 ) * pulse * oInt;
+				out_color.rgb += vec3( 1.10, 0.45, 0.08 ) * ( veins * veins ) * 0.30 * oInt;
+			} else if ( oMode == 5 ) {
+				// Mode 5: Plasma / Saber Scorch - localized charred patches + thin hot ember rim.
+				float nS = MacroValueNoise3D( op * 0.17 + vec3( 3.1, 7.7, 1.9 ) );
+				float charMask = smoothstep( 0.56, 0.69, nS );
+				float emberEdge = smoothstep( 0.51, 0.57, nS ) * ( 1.0 - smoothstep( 0.57, 0.64, nS ) );
+				float glowFlicker = 0.85 + 0.15 * sin( oTime * 14.0 + nS * 9.0 );
+				out_color.rgb *= mix( 1.0, 0.22, charMask * oInt );
+				out_color.rgb += oTint * ( emberEdge * 1.35 + oFres * 0.12 ) * glowFlicker * ( oInt * oInt );
+			} else if ( oMode == 6 ) {
+				// Mode 6: Diegetic Tech / Shield fine diagonal lattice + vertical scan sweep.
+				float g1 = abs( fract( ( op.x + op.z ) * 0.22 ) - 0.5 );
+				float g2 = abs( fract( ( op.y - op.z ) * 0.22 ) - 0.5 );
+				float grid = max( smoothstep( 0.40, 0.48, g1 ), smoothstep( 0.40, 0.48, g2 ) );
+				float sweep = pow( 0.5 + 0.5 * sin( op.z * 0.32 - oTime * 5.2 ), 5.0 );
+				out_color.rgb += oTint * ( oFres * 0.90 + grid * ( 0.22 + 0.55 * sweep ) ) * oInt;
+			}
+		}
 
 		// RG-29: glowing material stages emit HDR luminance directly into the
 		// scene buffer for CoD:AW bloom (PBR-31).
@@ -654,6 +769,13 @@ void main() {
 		// scene buffer for CoD:AW bloom (PBR-31).
 		if ( u_global.softParticleNear.z > 0.0 ) {
 			out_color.rgb *= u_global.softParticleNear.z;
+		}
+		// ENG-34: lightweight non-PBR overlay fallback so unlit submeshes stay consistent.
+		if ( u_global.overlayParams.x > 0.5 && u_global.overlayParams.y > 0.001 ) {
+			float oInt = clamp( u_global.overlayParams.y, 0.0, 1.0 );
+			float oTime = u_global.overlayParams.z + u_global.overlayParams.w;
+			float wave = 0.65 + 0.35 * sin( frag_local_pos.z * 0.25 - oTime * 5.0 );
+			out_color.rgb += u_global.overlayColor.rgb * 0.35 * wave * oInt;
 		}
 	#endif
 

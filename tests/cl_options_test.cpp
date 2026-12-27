@@ -298,6 +298,42 @@ int main() {
 	CHECK( UI_OptionStep( optUpscale, 1 ) == qfalse );
 	CHECK( UI_OptionNeedsRestart() == qfalse );
 
+	// 9. P4-1: default retro texture filter mode (GL_NEAREST_MIPMAP_NEAREST -> "retro")
+	const uiOption_t *optTexMode = FindOpt( "r_textureMode" );
+	CHECK( optTexMode != nullptr );
+	SetFakeCvar( "r_textureMode", "GL_NEAREST_MIPMAP_NEAREST" );
+	CHECK( UI_OptionValueIndex( optTexMode ) == 0 );
+	CHECK( std::strcmp( UI_OptionValueLabel( optTexMode ), "retro" ) == 0 );
+	CHECK( UI_OptionValueCount( optTexMode ) == 4 );
+
+	// 10. P4-2: 35mm film finish mode (r_filmFinish: 0=off, 1=subtle, 2=cinema)
+	const uiOption_t *optFilm = FindOpt( "r_filmFinish" );
+	CHECK( optFilm != nullptr );
+	SetFakeCvar( "r_filmFinish", "1" );
+	CHECK( UI_OptionControl( optFilm ) == UI_CONTROL_STEPPER );
+	CHECK( UI_OptionValueCount( optFilm ) == 3 );
+	CHECK( std::strcmp( UI_OptionValueLabel( optFilm ), "subtle" ) == 0 );
+	CHECK( UI_OptionStep( optFilm, 1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optFilm ), "cinema" ) == 0 );
+	CHECK( UI_OptionStep( optFilm, 1 ) == qfalse );
+	CHECK( UI_OptionStep( optFilm, -1 ) == qtrue );
+	CHECK( UI_OptionStep( optFilm, -1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optFilm ), "off" ) == 0 );
+
+	// 11. P5-6 (ENG-40): separate third-person FOV setting (58=narrow, 63=default, 70=wide)
+	const uiOption_t *optTpsFov = FindOpt( "cg_thirdPersonFov" );
+	CHECK( optTpsFov != nullptr );
+	CHECK( std::strcmp( optTpsFov->group, "Display" ) == 0 );
+	SetFakeCvar( "cg_thirdPersonFov", "63" );
+	CHECK( UI_OptionControl( optTpsFov ) == UI_CONTROL_STEPPER );
+	CHECK( UI_OptionValueCount( optTpsFov ) == 3 );
+	CHECK( std::strcmp( UI_OptionValueLabel( optTpsFov ), "default" ) == 0 );
+	CHECK( UI_OptionStep( optTpsFov, 1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optTpsFov ), "wide" ) == 0 );
+	CHECK( UI_OptionStep( optTpsFov, -1 ) == qtrue );
+	CHECK( UI_OptionStep( optTpsFov, -1 ) == qtrue );
+	CHECK( std::strcmp( UI_OptionValueLabel( optTpsFov ), "narrow" ) == 0 );
+
 	if ( g_failures == 0 ) {
 		std::printf( "cl_options_test: OK\n" );
 		return 0;

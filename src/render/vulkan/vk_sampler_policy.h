@@ -1,76 +1,159 @@
 /*
 ===========================================================================
-Copyright (C) 2026 Elite Force Engine contributors
+Copyright (C) 2026 DF3 Engine contributors
 
-DF3 Engine / Elite Force Engine is free software; you can redistribute it
-and/or modify it under the terms of the GNU General Public License version 2
-as published by the Free Software Foundation -- version 2 only, not "or any
-later version".
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-// ART-01: Pure Vulkan sampler filter & anisotropy policy helper.
-// Keeps albedo/ORM/emissive crisp under r_textureMode (default
-// GL_NEAREST_MIPMAP_NEAREST + 16x anisotropy) while normal maps and
-// prefiltered cubemaps stay on smooth trilinear filtering so PBR speculars
-// remain shimmer-free.
+// P4-1 (ENG-32): Pure C++20 texture sampler policy (zero Vulkan device deps).
+// Decides:
+//   1) Which textures follow the global retro r_textureMode vs forced-smooth
+//      filtering (normal maps, lightmaps, cubemaps/IBL, 3D lightgrid, non-mip UI).
+//   2) How Vulkan mag/min/mipmap filters and hardware anisotropy combine so
+//      retro NEAREST albedo keeps crisp close-up texels AND 16x anisotropy at
+//      oblique floor/corridor angles without mush or sparkling.
 
-#pragma once
+#ifndef DF3_RENDER_VULKAN_VK_SAMPLER_POLICY_H
+#define DF3_RENDER_VULKAN_VK_SAMPLER_POLICY_H
 
-namespace df3::vk_policy
-{
+#include <cstdint>
 
-// Must match GL_NEAREST..GL_LINEAR_MIPMAP_LINEAR enum values in tr_local.h (checked by static_assert in vk_image.cpp).
-constexpr int kFilterNearest              = 105; // GL_NEAREST
-constexpr int kFilterLinear               = 106; // GL_LINEAR
-constexpr int kFilterNearestMipmapNearest = 107; // GL_NEAREST_MIPMAP_NEAREST
-constexpr int kFilterLinearMipmapNearest  = 108; // GL_LINEAR_MIPMAP_NEAREST
-constexpr int kFilterNearestMipmapLinear  = 109; // GL_NEAREST_MIPMAP_LINEAR
-constexpr int kFilterLinearMipmapLinear   = 110; // GL_LINEAR_MIPMAP_LINEAR
+namespace df3::vk_sampler {
 
-struct SamplerChoice
-{
-	int magFilter = kFilterLinear;
-	int minFilter = kFilterLinear;
+enum class FilterMode : uint8_t {
+	Nearest = 0,
+	Linear  = 1
+};
+
+enum class MipmapMode : uint8_t {
+	Nearest = 0,
+	Linear  = 1
+};
+
+enum class GlFilter : uint8_t {
+	Nearest = 0,
+	Linear,
+	NearestMipmapNearest,
+	LinearMipmapNearest,
+	NearestMipmapLinear,
+	LinearMipmapLinear
+};
+
+struct ImageFilterClass {
+	bool hasMipmaps = false;
+	bool isNormalMap = false;
+	bool isLightmap = false;
+	bool isCubemap = false;
+	bool is3DVolume = false;
+};
+
+struct ResolvedGlFilter {
+	GlFilter magFilter = GlFilter::Linear;
+	GlFilter minFilter = GlFilter::Linear;
 	bool noAnisotropy = false;
 };
 
-inline SamplerChoice ResolveImageSampler(
-	bool mipmap,
-	bool smoothFilter,
-	bool isCubemap,
-	int globalMagFilter,
-	int globalMinFilter)
+struct ResolvedVkSampler {
+	FilterMode magFilter = FilterMode::Linear;
+	FilterMode minFilter = FilterMode::Linear;
+	MipmapMode mipmapMode = MipmapMode::Linear;
+	bool clampLodSingleMip = false;
+	bool anisotropyEnable = false;
+	float maxAnisotropy = 1.0f;
+};
+
+// P4-1: Split texture filtering policy.
+// Normal maps, lightmaps, cubemaps/IBL, 3D volumes, and non-mip UI/LUT images
+// always stay smooth; world/model albedo, ORM, and emissive maps follow the
+// global r_textureMode (default: retro GL_NEAREST_MIPMAP_NEAREST).
+inline ResolvedGlFilter ResolveImageGlFilter(
+	const ImageFilterClass &img,
+	GlFilter globalMag,
+	GlFilter globalMin ) noexcept
 {
-	SamplerChoice out{};
-	if (!mipmap)
-	{
-		out.magFilter = kFilterLinear;
-		out.minFilter = kFilterLinear;
+	ResolvedGlFilter out{};
+	if ( !img.hasMipmaps || img.is3DVolume ) {
+		out.magFilter = GlFilter::Linear;
+		out.minFilter = GlFilter::Linear;
 		out.noAnisotropy = true;
 		return out;
 	}
-	if (smoothFilter || isCubemap)
-	{
-		out.magFilter = kFilterLinear;
-		out.minFilter = kFilterLinearMipmapLinear;
-		out.noAnisotropy = isCubemap;
+	if ( img.isCubemap ) {
+		out.magFilter = GlFilter::Linear;
+		out.minFilter = GlFilter::LinearMipmapLinear;
+		out.noAnisotropy = true;
 		return out;
 	}
-	out.magFilter = globalMagFilter;
-	out.minFilter = globalMinFilter;
+	if ( img.isNormalMap || img.isLightmap ) {
+		out.magFilter = GlFilter::Linear;
+		out.minFilter = GlFilter::LinearMipmapLinear;
+		out.noAnisotropy = false;
+		return out;
+	}
+	out.magFilter = globalMag;
+	out.minFilter = globalMin;
 	out.noAnisotropy = false;
 	return out;
 }
 
-inline bool AllowAnisotropyForSampler(bool noAnisotropy, int minFilter, float maxAnisotropy)
+inline ResolvedVkSampler ResolveVkSamplerParams(
+	GlFilter glMag,
+	GlFilter glMin,
+	bool noAnisotropy,
+	float deviceAnisotropy ) noexcept
 {
-	if (noAnisotropy || maxAnisotropy <= 1.0f)
-		return false;
-	// Disable anisotropy only on non-mipmapped modes (UI/lightmaps/blits).
-	if (minFilter == kFilterNearest || minFilter == kFilterLinear)
-		return false;
-	return true;
+	ResolvedVkSampler out{};
+	out.magFilter = ( glMag == GlFilter::Nearest ) ? FilterMode::Nearest : FilterMode::Linear;
+	switch ( glMin ) {
+		case GlFilter::Nearest:
+			out.minFilter = FilterMode::Nearest;
+			out.mipmapMode = MipmapMode::Nearest;
+			out.clampLodSingleMip = true;
+			break;
+		case GlFilter::Linear:
+			out.minFilter = FilterMode::Linear;
+			out.mipmapMode = MipmapMode::Nearest;
+			out.clampLodSingleMip = true;
+			break;
+		case GlFilter::NearestMipmapNearest:
+			out.minFilter = FilterMode::Nearest;
+			out.mipmapMode = MipmapMode::Nearest;
+			break;
+		case GlFilter::LinearMipmapNearest:
+			out.minFilter = FilterMode::Linear;
+			out.mipmapMode = MipmapMode::Nearest;
+			break;
+		case GlFilter::NearestMipmapLinear:
+			out.minFilter = FilterMode::Nearest;
+			out.mipmapMode = MipmapMode::Linear;
+			break;
+		case GlFilter::LinearMipmapLinear:
+		default:
+			out.minFilter = FilterMode::Linear;
+			out.mipmapMode = MipmapMode::Linear;
+			break;
+	}
+
+	// Preserve hardware anisotropy on mipmapped textures including retro NEAREST
+	// magnification and NEAREST mip steps. Drivers apply anisotropic footprint
+	// filtering along minFilter, so promote minFilter to Linear while keeping
+	// magFilter = Nearest (crisp close-up texels) and mipmapMode unchanged.
+	if ( noAnisotropy || out.clampLodSingleMip || deviceAnisotropy <= 1.0f ) {
+		out.anisotropyEnable = false;
+		out.maxAnisotropy = 1.0f;
+	} else {
+		out.anisotropyEnable = true;
+		out.maxAnisotropy = deviceAnisotropy;
+		if ( out.minFilter == FilterMode::Nearest ) {
+			out.minFilter = FilterMode::Linear;
+		}
+	}
+	return out;
 }
 
-} // namespace df3::vk_policy
+} // namespace df3::vk_sampler
+
+#endif // DF3_RENDER_VULKAN_VK_SAMPLER_POLICY_H

@@ -877,6 +877,95 @@ void TestSpaceAndPortalSkyDoesNotFloodBlue()
 	Check( yd.first && yd.second, "FIX-06: genuine outdoor day sky still enables sky dome and sun" );
 }
 
+void TestLightGridSoftSunBundleAndAntiLeak()
+{
+	using namespace df3::bake;
+	BakeScene scene{};
+	scene.worldMins[0] = -128.0f; scene.worldMins[1] = -128.0f; scene.worldMins[2] = -64.0f;
+	scene.worldMaxs[0] = 384.0f;  scene.worldMaxs[1] = 256.0f;  scene.worldMaxs[2] = 256.0f;
+
+	BakeMaterial mat{};
+	mat.name = "textures/test/mat";
+	mat.albedoLinear[0] = mat.albedoLinear[1] = mat.albedoLinear[2] = 0.0f; // zero bounce so direct sun isolates cleanly
+	mat.castsShadow = true;
+	mat.receivesLight = false;
+	mat.isTwoSided = true;
+	scene.materials.push_back( mat );
+
+	const float upN[3] = { 0.0f, 0.0f, 1.0f };
+	const float uv0[2] = { 0.0f, 0.0f };
+	const float uv1[2] = { 1.0f, 1.0f };
+
+	// Small 16x16 overhead branch directly above cell (0,0,0) = (64, 64, 32):
+	// blocks the exact center ray straight up, while surrounding +/-0.35*cellSize (+/-22u) is open sky.
+	{
+		const float p0[3] = { 56.0f, 56.0f, 120.0f };
+		const float p1[3] = { 72.0f, 56.0f, 120.0f };
+		const float p2[3] = { 72.0f, 72.0f, 120.0f };
+		const float p3[3] = { 56.0f, 72.0f, 120.0f };
+		AddQuad( scene, p0, p1, p2, p3, upN, uv0, uv1, -1, 0, 1 );
+	}
+
+	// Sealed roof + thin vertical wall around cell (2,0,0) = (192, 64, 32) with wall at x=202
+	// (only 10u away, inside +/-22u spatial jitter range!) so wall-safety must prevent sunlight leaking indoors.
+	{
+		// Roof above x in [150..202], y in [20..108], z = 96
+		const float r0[3] = { 150.0f, 20.0f, 96.0f };
+		const float r1[3] = { 202.0f, 20.0f, 96.0f };
+		const float r2[3] = { 202.0f, 108.0f, 96.0f };
+		const float r3[3] = { 150.0f, 108.0f, 96.0f };
+		AddQuad( scene, r0, r1, r2, r3, upN, uv0, uv1, -1, 0, 2 );
+
+		// Thin wall at x = 202 separating indoor cell (192,64,32) from outdoor sun at x > 202
+		const float nx[3] = { -1.0f, 0.0f, 0.0f };
+		const float w0[3] = { 202.0f, 20.0f, -16.0f };
+		const float w1[3] = { 202.0f, 108.0f, -16.0f };
+		const float w2[3] = { 202.0f, 108.0f, 96.0f };
+		const float w3[3] = { 202.0f, 20.0f, 96.0f };
+		AddQuad( scene, w0, w1, w2, w3, nx, uv0, uv1, -1, 0, 3 );
+	}
+
+	scene.sun.enabled = true;
+	scene.sun.dirToSun[0] = 0.0f; scene.sun.dirToSun[1] = 0.0f; scene.sun.dirToSun[2] = 1.0f;
+	scene.sun.colorLinear[0] = scene.sun.colorLinear[1] = scene.sun.colorLinear[2] = 1.0f;
+	scene.sun.intensity = 2.0f;
+	scene.sun.angularRadiusRad = 0.05f;
+	scene.sky.enabled = false; // isolate direct sun contribution strictly
+
+	scene.grid.enabled = true;
+	scene.grid.origin[0] = 64.0f; scene.grid.origin[1] = 64.0f; scene.grid.origin[2] = 32.0f;
+	scene.grid.cellSize[0] = 64.0f; scene.grid.cellSize[1] = 64.0f; scene.grid.cellSize[2] = 64.0f;
+	scene.grid.bounds[0] = 3; scene.grid.bounds[1] = 1; scene.grid.bounds[2] = 1;
+
+	BakeOptions opts{};
+	opts.bounces = 0;
+	opts.giSamples = 0;
+	opts.sunSamples = 16;
+	opts.gridSamples = 8;
+	opts.bakeDeluxe = false;
+	opts.bakeGrid = true;
+	opts.denoise = false;
+	opts.threads = 1;
+
+	dfl::LightFile lf{};
+	BakeStats stats{};
+	std::string err;
+	Check( BakeFull( scene, opts, lf, stats, err ), "ENG-45 BakeFull succeeded on soft lightgrid sun scene" );
+	Check( lf.hasGrid && lf.grid.indices.size() == 3u, "ENG-45 lightgrid has 3 cells" );
+	if ( lf.hasGrid && lf.grid.indices.size() == 3u )
+	{
+		const auto &branchCell = lf.grid.palette[lf.grid.indices[0]]; // under small overhead twig
+		const auto &openCell   = lf.grid.palette[lf.grid.indices[1]]; // fully open sky (128, 64, 32)
+		const auto &indoorCell = lf.grid.palette[lf.grid.indices[2]]; // indoor 10u behind thin wall
+
+		Check( openCell.direct[0][0] > 1.85f, "ENG-45 open cell receives full direct sun (~2.0)" );
+		Check( branchCell.direct[0][0] > 0.30f && branchCell.direct[0][0] < 1.85f,
+			   "ENG-45 small overhead branch yields fractional penumbra (not binary 0 or 100%)" );
+		Check( indoorCell.direct[0][0] < 0.01f,
+			   "ENG-45 spatial jitter does NOT leak sunlight across thin interior wall" );
+	}
+}
+
 } // namespace
 
 int main()
@@ -890,6 +979,7 @@ int main()
 	TestPointLightSoftPenumbra();
 	TestBakeIblProbeKtx2();
 	TestSpaceAndPortalSkyDoesNotFloodBlue();
+	TestLightGridSoftSunBundleAndAntiLeak();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

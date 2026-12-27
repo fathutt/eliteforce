@@ -1653,6 +1653,7 @@ void		vk_create_attachments( void );
 void		vk_destroy_attachments( void );
 void		vk_update_attachment_descriptors( void );
 void		vk_update_sky_cube_descriptor( void );
+void		vk_update_light_volume_descriptor( void );
 void		vk_clear_color_attachments( const vec4_t color );
 void		vk_clear_depthstencil_attachments( qboolean clear_stencil );
 

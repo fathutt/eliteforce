@@ -1755,6 +1755,20 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	CameraFrameOutput camOut{};
 	CG_Camera_EvaluateFrame( ps, rd.width, rd.height, dtSec, serverTimeUs, camOut );
 
+	auto worldWallTrace = []( const float start[3], const float end[3], float &outFrac, void *user ) -> bool {
+		const auto *srv = static_cast<const ef2_sv::Ef2Server *>( user );
+		if ( !srv || !srv->World().IsLoaded() )
+			return false;
+		static constexpr float kZero[3] = { 0.0f, 0.0f, 0.0f };
+		ef2_sv::TraceHit hit{};
+		srv->World().TraceSubModel( start, kZero, kZero, end, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
+		outFrac = hit.fraction;
+		return hit.fraction < 1.0f;
+	};
+
+	if ( !inCutscene )
+		CG_Camera_ApplyThirdPerson( ps, worldWallTrace, sv, rd.width, rd.height, dtSec, camOut );
+
 	// CAM-02: Procedural TNG dialogue director for unscripted cinematic briefings
 	// (hub/EF1 conversations when ps.cinematic is active without a hand-authored .cam).
 	if ( ps.valid && ps.cinematic && !ps.useCamera && dialogSpeakerEnt && dialogSpeakerEnt->number > 0 )
@@ -1779,16 +1793,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		dIn.speakerTalking = !ps.dialogSoundPath.empty();
 		dIn.dtSec = dtSec;
 		dIn.traceUser = sv;
-		dIn.traceWall = []( const float start[3], const float end[3], float &outFrac, void *user ) -> bool {
-			const auto *srv = static_cast<const ef2_sv::Ef2Server *>( user );
-			if ( !srv || !srv->World().IsLoaded() )
-				return false;
-			static constexpr float kZero[3] = { 0.0f, 0.0f, 0.0f };
-			ef2_sv::TraceHit hit{};
-			srv->World().TraceSubModel( start, kZero, kZero, end, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
-			outFrac = hit.fraction;
-			return hit.fraction < 1.0f;
-		};
+		dIn.traceWall = worldWallTrace;
 		CG_Camera_ApplyDialogueDirector( dIn, rd.width, rd.height, camOut );
 	}
 	else
@@ -2159,7 +2164,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		xform.valid = true;
 
-		const bool skipPlayerBody = ( e.number == 0 && ps.valid && !ps.useCamera );
+		const bool skipPlayerBody = ( e.number == 0 && ps.valid && !ps.useCamera && !camOut.inThirdPerson );
 		refEntity_t ent{};
 		ent.reType = RT_MODEL;
 		if ( !e.bmodel && e.modelIndex > 0 )
@@ -2201,7 +2206,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				ent.shaderRGBA[0] = 255;
 				ent.shaderRGBA[1] = 255;
 				ent.shaderRGBA[2] = 255;
-				ent.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
+				const float effAlpha = ( e.number == 0 && camOut.inThirdPerson ) ? ( e.alpha * camOut.playerAutoAlpha ) : e.alpha;
+				ent.shaderRGBA[3] = (byte)std::clamp( (int)( effAlpha * 255.0f ), 0, 255 );
 				if ( ( ps.viewModeMask & ~1u ) != 0 && ( e.affectingViewModes & ( ps.viewModeMask & ~1u ) ) != 0 )
 				{
 					ent.renderfx |= RF_FORCE_SIGHT;
@@ -2232,7 +2238,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		const auto &e = *ep;
 
 		// First-person player weapon viewmodel (RF_DEPTHHACK | RF_FIRST_PERSON).
-		if ( e.parent == 0 && ps.valid && !ps.useCamera && !e.viewmodelPath.empty() )
+		if ( e.parent == 0 && ps.valid && !ps.useCamera && !camOut.inThirdPerson && !e.viewmodelPath.empty() )
 		{
 			const qhandle_t hVm = ResolveModelHandle( e.viewmodelPath );
 			if ( hVm > 0 )
@@ -2498,6 +2504,31 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		if ( CG_Diegetic_IsPaddOpen() )
 		{
 			CG_Diegetic_RenderPaddHand( rd.vieworg, rd.viewaxis, viewAspect );
+		}
+	}
+
+	// ENG-37: Camera-relative 3-point PBR Cinema Hero Light Rig on cutscene dialog speaker.
+	if ( inCutscene && dialogSpeakerEnt && dialogSpeakerEnt->number > 0 && dialogSpeakerEnt->scale <= 1.5f )
+	{
+		const float headEye[3] = {
+			dialogSpeakerEnt->origin[0],
+			dialogSpeakerEnt->origin[1],
+			dialogSpeakerEnt->origin[2] + 58.0f * std::max( dialogSpeakerEnt->scale, 0.5f ),
+		};
+		const float dx = headEye[0] - rd.vieworg[0];
+		const float dy = headEye[1] - rd.vieworg[1];
+		const float dz = headEye[2] - rd.vieworg[2];
+		if ( dx * dx + dy * dy + dz * dz <= 320.0f * 320.0f )
+		{
+			float hOrg[3][3], hCol[3][3], hRad[3];
+			if ( CG_Camera_ComputeCutsceneHeroLights( headEye, rd.vieworg, 0.25f, 1.0f, hOrg, hCol, hRad ) )
+			{
+				for ( int li = 0; li < 3; ++li )
+				{
+					Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)hOrg[li], FloatAsInt( hRad[li] ),
+						  FloatAsInt( hCol[li][0] ), FloatAsInt( hCol[li][1] ), FloatAsInt( hCol[li][2] ) );
+				}
+			}
 		}
 	}
 

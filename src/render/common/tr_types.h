@@ -78,6 +78,31 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define RF_FORCE_SIGHT	   0x1000000 // MIG-07: write Force Sight stencil ID (1..4) in main pass
 #define RF_HOLOGRAM		   0x2000000 // CIN-15: 3D hologram projection (scanlines + Fresnel rim + flicker)
 
+// ENG-34: Dynamic single-pass PBR material overlay modes (mirror tr_material_overlay.h).
+#define DF3_OVERLAY_NONE       0
+#define DF3_OVERLAY_SHOCK      1
+#define DF3_OVERLAY_PROTECT    2
+#define DF3_OVERLAY_ABSORB     3
+#define DF3_OVERLAY_RAGE_DRAIN 4
+#define DF3_OVERLAY_SCORCH     5
+#define DF3_OVERLAY_TECH       6
+
+// ENG-34: Procedural Light Cookie / Gobo projection request.
+typedef struct refCookieLight_s {
+	vec3_t		origin;
+	vec3_t		color;
+	float		radius;
+	vec3_t		dir;			// projection forward axis
+	int			cookieType;		// 0=none, 1=grate, 2=blinds, 3=fan, 4=caustics, 5=imperial, 6=spot
+	float		scale;			// spatial pattern scale (<=0 -> 3.0)
+	float		coneDeg;		// full cone angle in degrees (<=0 -> omni)
+	float		softness;		// cone softness [0.02..0.95]
+	float		speed;			// animation speed (rad/s)
+	float		phase;			// initial phase offset
+	float		contrast;		// modulation contrast [0..1]
+	float		volumetric;		// P4-3: local volumetric light shaft intensity (<0 auto, 0 off, >0 scale)
+} refCookieLight_t;
+
 // refdef flags
 #define RDF_NOWORLDMODEL	1		// used for player configuration screen
 #define RDF_HYPERSPACE		4		// teleportation effect
@@ -172,6 +197,9 @@ typedef struct {
 	// misc
 	byte		shaderRGBA[4];		// colors used by colorSrc=vertex shaders
 	byte		forceSightColor;	// MIG-07: stencil ID 1..4 when RF_FORCE_SIGHT is set
+	byte		overlayMode;		// ENG-34: DF3_OVERLAY_* single-pass PBR overlay mode (0 = off)
+	byte		overlayIntensity;	// ENG-34: 0..255 overlay strength
+	byte		overlayRGBA[4];		// ENG-34: optional custom sRGB tint (0,0,0 -> mode default)
 	float		shaderTexCoord[2];	// texture coordinates used by tcMod=vertex modifiers
 	float		shaderTime;			// subtracted from refdef time to control effect start times
 

@@ -93,6 +93,13 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_CAMERA_BINDING) uniform 
 	vkUniformCamera_t u_camera;
 };
 
+// ENG-48 (BUG-15): 3D world lightgrid volume & bounds so water scatter and foam
+// match local scene lighting (night, caves, sunlit rivers, warm orbital skies).
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_FOGS_BINDING) uniform Fogs {
+	vkUniformFog_t u_fogs;
+};
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_VOLUME_BINDING) uniform sampler3D u_lightVolume;
+
 layout(location = 0) in vec4 frag_color;
 layout(location = 1) in vec3 var_WorldPos;
 layout(location = 2) in vec3 var_Normal;
@@ -208,6 +215,22 @@ vec2 ContactRippleSlope( vec3 worldPos, float nowSec )
 		acc += ( d / max( dist, 0.001 ) ) * amp;
 	}
 	return acc;
+}
+
+// ENG-38: Smooth sunlit caustic ribbon channel driven by the existing Phillips
+// ripple normal map (two rotated, counter-drifting, mip-biased layers).
+float CausticChannel( vec2 wp, float scale, float speed, float time )
+{
+	vec2 pos = wp * ( 96.0 / max( scale, 1.0 ) );
+	float t = time * speed;
+	vec2 uv1 = pos / ( RIPPLE_PATCH * 1.85 ) + vec2( t * RIPPLE_DRIFT * 0.75, -t * RIPPLE_DRIFT * 0.50 );
+	vec2 rot = vec2( pos.x * MID_COS - pos.y * MID_SIN,
+		pos.x * MID_SIN + pos.y * MID_COS );
+	vec2 uv2 = rot / ( RIPPLE_PATCH * 2.55 ) + vec2( -t * MID_DRIFT * 0.65, t * MID_DRIFT * 0.85 );
+	vec2 n1 = texture( water_ripple, uv1, 2.4 ).xy * 2.0 - 1.0;
+	vec2 n2 = texture( water_ripple, uv2, 2.4 ).xy * 2.0 - 1.0;
+	float ridge = 1.0 - clamp( length( n1 + n2 ) * 1.30, 0.0, 1.0 );
+	return ridge * ridge * ( 3.0 - 2.0 * ridge );
 }
 
 // How far the ripples on a fall are drawn out along the direction of travel, and
@@ -499,10 +522,25 @@ void main()
 	// guess at the colour of the sky.
 	vec3 sky = u_global.liquidSky.rgb;
 
+	// ENG-48 (BUG-15): Sample 3D world lightgrid at fragment position (clamped
+	// smoothly to edge with linear sky/sun fallback when no lightgrid exists) so
+	// deep water inscatter, shore foam, falls, and sky-less indoor reflections
+	// obey local scene lighting instead of glowing daytime cyan at night/caves.
+	vec3 sceneLight = u_global.liquidSsr.yzw;
+	if ( u_fogs.volumetricParams.w > 0.5 ) {
+		vec3 lgUvw = clamp(
+			( var_WorldPos - u_fogs.lightGridOrigin.xyz ) * u_fogs.lightGridScale.xyz,
+			vec3( 0.0 ), vec3( 1.0 ) );
+		sceneLight = texture( u_lightVolume, lgUvw ).rgb;
+	}
+
 	vec3 R = reflect( -V, Nw );
 
 	if ( u_global.liquidSkyTint.w > 0.5 ) {
 		sky = texture( sky_cube_texture, R ).rgb * u_global.liquidSkyTint.rgb;
+	} else {
+		float maxL = max( sceneLight.r, max( sceneLight.g, sceneLight.b ) );
+		sky = u_global.liquidSky.rgb * mix( vec3( maxL ), sceneLight, 0.25 );
 	}
 
 	// AND THEN THE SCENE ITSELF, WHERE THE SCENE HAS IT.
@@ -523,6 +561,9 @@ void main()
 		float travelled = 0.0;
 		float step = SSR_FIRST_STEP;
 		float back = 0.0;
+		float hitStep = SSR_FIRST_STEP;
+		float finalDepth = 0.0;
+		float finalSceneZ = 0.0;
 		vec2  uv = screenUV;
 		bool  crossed = false;
 		int   i;
@@ -558,6 +599,9 @@ void main()
 
 			if ( depth > 0.0 && depth < step * SSR_BEHIND ) {
 				crossed = true;
+				hitStep = step;
+				finalDepth = depth;
+				finalSceneZ = sceneZ;
 				break;
 			}
 		}
@@ -586,10 +630,24 @@ void main()
 				if ( rayZ > sceneZ ) {
 					travelled = mid;
 					uv = muv;
+					finalDepth = rayZ - sceneZ;
+					finalSceneZ = sceneZ;
 				} else {
 					back = mid;
 				}
 			}
+
+			// BUG-10: reject false hits on foreground objects hanging between the
+			// camera and the water surface (e.g. an ignited lightsaber blade or legs):
+			// either the ray started behind the foreground depth (back == 0 with large
+			// residual depth), or an outgoing ray hit geometry strictly closer than surfaceZ.
+			if ( ( back <= 0.001 && finalDepth > max( 6.0, hitStep * 0.55 ) )
+				|| ( dot( Rn, V ) < 0.0 && finalSceneZ < surfaceZ - 4.0 ) ) {
+				crossed = false;
+			}
+		}
+
+		if ( crossed ) {
 
 			// Two fades, and the frame needs both. One for the edge of the
 			// screen, where the data runs out sideways; one for a ray coming
@@ -633,6 +691,26 @@ void main()
 	vec3 behind = vec3( 1.0 );
 
 	if ( haveScene ) {
+		// ENG-38: Cauchy chromatic dispersion on water refraction (red bends less,
+		// blue bends more, scaled smoothly by depth and depth-guarded per channel).
+		vec2 baseOffset = refractUV - screenUV;
+		vec2 uvR = refractUV;
+		vec2 uvB = refractUV;
+		bool useChroma = ( !isFall && u_global.liquidRefract.w > 0.001 && dot( baseOffset, baseOffset ) > 1e-12 );
+
+		if ( useChroma ) {
+			float depthFactor = smoothstep( 2.0, 28.0, thickness );
+			float spread = clamp( u_global.liquidRefract.w, 0.0, 2.0 ) * 0.28 * depthFactor;
+			uvR = clamp( screenUV + baseOffset * ( 1.0 - spread ), vec2( 0.0 ), vec2( 1.0 ) );
+			uvB = clamp( screenUV + baseOffset * ( 1.0 + spread ), vec2( 0.0 ), vec2( 1.0 ) );
+			if ( c / ( texture( scene_depth_texture, uvR ).r + b ) < surfaceZ ) {
+				uvR = refractUV;
+			}
+			if ( c / ( texture( scene_depth_texture, uvB ).r + b ) < surfaceZ ) {
+				uvB = refractUV;
+			}
+		}
+
 		float blur = u_global.liquidRefract.y * murk;
 
 		if ( blur > 0.0 ) {
@@ -640,17 +718,59 @@ void main()
 			float r    = blur / dist;
 			int   i;
 
-			behind = texture( scene_color_texture, refractUV ).rgb;
+			// BUG-10: depth-guard every tap in the murky-water blur ring so bright
+			// foreground objects in front of the water (e.g. an ignited lightsaber
+			// blade) never bleed wavy ghost contours across the water surface.
+			if ( useChroma ) {
+				vec3 accum = vec3(
+					texture( scene_color_texture, uvR ).r,
+					texture( scene_color_texture, refractUV ).g,
+					texture( scene_color_texture, uvB ).b );
+				vec3 wSum = vec3( 1.0 );
 
-			for ( i = 0; i < 8; i++ ) {
-				float a = 6.2831853 * ( float( i ) + 0.5 ) / 8.0;
-				vec2  o = vec2( cos( a ), sin( a ) ) * r;
+				for ( i = 0; i < 8; i++ ) {
+					float a = 6.2831853 * ( float( i ) + 0.5 ) / 8.0;
+					vec2  o = vec2( cos( a ), sin( a ) ) * r;
 
-				behind += texture( scene_color_texture,
-					clamp( refractUV + o, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+					vec2 tapR = clamp( uvR + o, vec2( 0.0 ), vec2( 1.0 ) );
+					vec2 tapG = clamp( refractUV + o, vec2( 0.0 ), vec2( 1.0 ) );
+					vec2 tapB = clamp( uvB + o, vec2( 0.0 ), vec2( 1.0 ) );
+
+					if ( c / ( texture( scene_depth_texture, tapR ).r + b ) >= surfaceZ ) {
+						accum.r += texture( scene_color_texture, tapR ).r;
+						wSum.r += 1.0;
+					}
+					if ( c / ( texture( scene_depth_texture, tapG ).r + b ) >= surfaceZ ) {
+						accum.g += texture( scene_color_texture, tapG ).g;
+						wSum.g += 1.0;
+					}
+					if ( c / ( texture( scene_depth_texture, tapB ).r + b ) >= surfaceZ ) {
+						accum.b += texture( scene_color_texture, tapB ).b;
+						wSum.b += 1.0;
+					}
+				}
+				behind = accum / wSum;
+			} else {
+				vec3  accum = texture( scene_color_texture, refractUV ).rgb;
+				float wSum  = 1.0;
+
+				for ( i = 0; i < 8; i++ ) {
+					float a = 6.2831853 * ( float( i ) + 0.5 ) / 8.0;
+					vec2  o = vec2( cos( a ), sin( a ) ) * r;
+					vec2  tapUV = clamp( refractUV + o, vec2( 0.0 ), vec2( 1.0 ) );
+
+					if ( c / ( texture( scene_depth_texture, tapUV ).r + b ) >= surfaceZ ) {
+						accum += texture( scene_color_texture, tapUV ).rgb;
+						wSum += 1.0;
+					}
+				}
+				behind = accum / wSum;
 			}
-
-			behind *= 1.0 / 9.0;
+		} else if ( useChroma ) {
+			behind = vec3(
+				texture( scene_color_texture, uvR ).r,
+				texture( scene_color_texture, refractUV ).g,
+				texture( scene_color_texture, uvB ).b );
 		} else {
 			behind = texture( scene_color_texture, refractUV ).rgb;
 		}
@@ -658,46 +778,54 @@ void main()
 
 	vec3 deep = behind * base.rgb * frag_color.rgb;
 
-	// CAUSTICS ARE GONE, and this note is here so the hole is a decision.
-	//
-	// The bright web on the bottom of a pool was drawn here, and it was the
-	// reason the wave field was a sum of sines in the first place: the thin-lens
-	// approximation needs the curvature of the surface, and for a sum of sines
-	// the second derivative is available in closed form. That optimisation, for
-	// an effect nobody was looking at, decided what the water looked like - four
-	// sines have straight parallel wavefronts, and the river came out as a
-	// flight of stairs.
-	//
-	// The field is a texture now, so the curvature would have to be differenced
-	// from it, which is what everyone else does and is perfectly good enough for
-	// a caustic. It is simply not worth doing yet: there are no shadows in this
-	// renderer, so a caustic appears under a rock as happily as beside it.
-	//
-	// r_liquidCaustic still exists and does nothing. Left rather than removed
-	// because it is archived in people's configs, and a cvar that vanishes turns
-	// a config into an error message.
+	// ENG-38: Dispersive shallow-water caustics projected onto the submerged floor
+	// along the sun ray. Requires actual surface wave curvature (strength > 0), and
+	// is modulated by the already-lit floor (`behind`) and `liquidSunColor` so
+	// flat mirror water, shadowed rocks, and dark rooms stay naturally unlit.
+	bool isOpaqueLava = ( u_global.liquidSunColor.w > 0.5 );
+	if ( haveScene && !isFall && !isOpaqueLava && strength > 0.001
+		&& u_global.liquidCaustic.x > 0.001 && thickness > 0.5 ) {
+		vec3 bottomPos = var_WorldPos - V * thickness;
+		float vertDepth = max( var_WorldPos.z - bottomPos.z, thickness * 0.5 );
+		vec2 causticBase = bottomPos.xy + ( L.xy / max( L.z, 0.28 ) ) * vertDepth;
+		float lxyLen = length( L.xy );
+		vec2 dispDir = ( lxyLen > 0.05 ) ? ( L.xy / lxyLen ) : vec2( 0.7071, 0.7071 );
+		float worldDisp = clamp( vertDepth * 0.34, 4.5, 22.0 ) * clamp( u_global.liquidCaustic.y, 0.0, 2.0 );
+
+		float cR = CausticChannel( causticBase - dispDir * worldDisp, wavelength, speed, time );
+		float cG = CausticChannel( causticBase, wavelength, speed, time );
+		float cB = CausticChannel( causticBase + dispDir * worldDisp, wavelength, speed, time );
+		float cEnv = smoothstep( 1.5, 14.0, thickness ) * exp( -thickness * 0.009 );
+		float waveFactor = clamp( strength, 0.0, 1.5 );
+
+		// Warm-amber / cyan-teal prismatic dispersion on sunlit shallow caustic ribbons.
+		vec3 causticRgb = vec3( cR, cG, cB );
+		float causticMean = dot( causticRgb, vec3( 0.3333 ) );
+		float chromaBoost = 1.0 + clamp( u_global.liquidCaustic.y, 0.0, 2.0 ) * 0.85;
+		causticRgb = max( vec3( 0.0 ), mix( vec3( causticMean ), causticRgb, chromaBoost ) );
+		deep += behind * u_global.liquidSunColor.rgb * causticRgb * ( u_global.liquidCaustic.x * cEnv * waveFactor * 0.80 );
+	}
 
 	// Absorption is Beer's law, one coefficient per channel, which is the whole
 	// reason deep water is blue and a glass of it is not: red is absorbed first
 	// and the light that survives the trip is what is left. It is computed
 	// further up, because the blur needs it.
 
-	// Transmitted plus inscattered. Modulate deep colour and foam by scene
-	// lighting (frag_color.rgb) so water never glows in unlit rooms (VOL-23),
-	// while lava/slime get explicit HDR self-emission via liquidEmissive (VOL-05).
-	bool isOpaqueLava = ( u_global.liquidSunColor.w > 0.5 );
+	// Transmitted plus inscattered. Modulate deep colour and foam by local scene
+	// lighting so water never glows daytime cyan at night or in unlit rooms
+	// (VOL-23, ENG-48 / BUG-15), while lava/slime keep explicit HDR emission (VOL-05).
 	vec3 body;
 	if ( isOpaqueLava ) {
 		body = u_global.liquidDeep.rgb;
 	} else if ( isFall ) {
 		// Aerated falling water scatters ambient/sky light instead of multiplying
-		// the shadowed cliff behind it to black.
-		vec3 fallLight = max( sky * 0.45 + u_global.liquidSunColor.rgb * 0.12, vec3( 0.18 ) );
+		// the shadowed cliff behind it to black, while still darkening in caves.
+		vec3 fallLight = max( sky * 0.45 + u_global.liquidSunColor.rgb * 0.12, sceneLight * 0.55 );
 		vec3 fallFoam  = base.rgb * frag_color.rgb * fallLight;
 		float fallMask = clamp( base.a * 0.65 + dot( base.rgb, vec3( 0.3333 ) ) * 0.45, 0.25, 0.90 );
 		body = mix( behind, fallFoam, fallMask );
 	} else {
-		body = deep * absorb + u_global.liquidDeep.rgb * ( 1.0 - absorb );
+		body = deep * absorb + ( u_global.liquidDeep.rgb * sceneLight ) * ( 1.0 - absorb );
 	}
 
 	// Foam at the shore. Where the body is thin, the surface meets something
@@ -731,7 +859,7 @@ void main()
 		out_color.rgb += u_global.liquidEmissive.rgb * heat;
 	}
 
-	out_color.rgb = mix( out_color.rgb, u_global.liquidFoam.rgb, foam * u_global.liquidFoam.w );
+	out_color.rgb = mix( out_color.rgb, u_global.liquidFoam.rgb * sceneLight, foam * u_global.liquidFoam.w );
 
 	// Opacity: opaque crust for lava, or material + absorption + Fresnel for
 	// translucent liquids with soft shore fade.

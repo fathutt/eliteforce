@@ -301,6 +301,11 @@ static bool ResolveActiveOrbitalParams( df3::sky_orbital::OrbitalParams &out )
 				VectorCopy( dfwSunCol, out.sunColor );
 			}
 		}
+		// P5-8: Dedicated sky_planet_sun overrides sky.sunDir for planet phase lighting
+		// (r_skyPlanetSunDir below still takes priority as a live debug override).
+		if ( DotProduct( dfwOrb.sunDir, dfwOrb.sunDir ) > 1e-6f ) {
+			VectorCopy( dfwOrb.sunDir, out.sunDir );
+		}
 	} else {
 		df3::sky_orbital::ResolvePreset( "gas_amber", out );
 	}
@@ -1047,7 +1052,8 @@ parameters so fullscreen sky, water reflections, and IBL all share one cube.
 ================
 */
 image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
-	const float horizon[3], const float sunDir[3], const float sunColor[3] )
+	const float horizon[3], const float sunDir[3], const float sunColor[3],
+	const dfw::OrbitalPlanetData *orbital )
 {
 	constexpr int kSize = 256;
 	image_t *cube = R_CreateImage( name, nullptr, kSize, kSize,
@@ -1063,6 +1069,51 @@ image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
 	cube->layers = 6;
 	vk_create_image( cube, kSize, kSize, 1 );
 
+	// P5-8: When the level uses SKY-15 orbital planet sky, resolve its full
+	// planet parameters (respecting sky_planet_sun and startup r_skyPlanet* overrides)
+	// so water reflections and convolved sky IBL capture the planet disc and halo.
+	bool bakeOrbital = ( orbital != nullptr ) && !( r_skyPlanet && r_skyPlanet->integer < 0 );
+	df3::sky_orbital::OrbitalParams orbParams{};
+	if ( bakeOrbital ) {
+		VectorCopy( orbital->dir, orbParams.dir );
+		orbParams.angularRadiusDeg = orbital->angularRadiusDeg;
+		orbParams.atmoRatio = orbital->atmoRatio;
+		VectorCopy( orbital->atmoColor, orbParams.atmoColor );
+		orbParams.atmoThickness = orbital->atmoThickness;
+		VectorCopy( orbital->surfaceColorA, orbParams.surfaceColorA );
+		VectorCopy( orbital->surfaceColorB, orbParams.surfaceColorB );
+		VectorCopy( orbital->nightColor, orbParams.nightColor );
+		orbParams.cloudCoverage = orbital->cloudCoverage;
+		orbParams.spinSpeed = orbital->spinSpeed;
+		orbParams.starDensity = orbital->starDensity;
+		VectorCopy( orbital->ringNormal, orbParams.ringNormal );
+		orbParams.ringInner = orbital->ringInner;
+		orbParams.ringOuter = orbital->ringOuter;
+		orbParams.style = orbital->style;
+		if ( VectorLength( sunDir ) > 0.2f ) {
+			VectorCopy( sunDir, orbParams.sunDir );
+		}
+		if ( sunColor[0] > 0.0f || sunColor[1] > 0.0f || sunColor[2] > 0.0f ) {
+			VectorCopy( sunColor, orbParams.sunColor );
+		}
+		if ( DotProduct( orbital->sunDir, orbital->sunDir ) > 1e-6f ) {
+			VectorCopy( orbital->sunDir, orbParams.sunDir );
+		}
+		float parsed[3] = { 0.0f, 0.0f, 0.0f };
+		if ( r_skyPlanetDir && ParseVec3String( r_skyPlanetDir->string, parsed ) ) {
+			VectorCopy( parsed, orbParams.dir );
+		}
+		if ( r_skyPlanetRadius && r_skyPlanetRadius->value > 0.0f ) {
+			orbParams.angularRadiusDeg = Com_Clamp( 2.0f, 80.0f, r_skyPlanetRadius->value );
+		}
+		if ( r_skyPlanetSunDir && ParseVec3String( r_skyPlanetSunDir->string, parsed ) ) {
+			VectorCopy( parsed, orbParams.sunDir );
+		}
+		df3::sky_orbital::NormalizeOrDefault( orbParams.dir, orbParams.dir, 0.70f, -0.35f, -0.25f );
+		df3::sky_orbital::NormalizeOrDefault( orbParams.sunDir, orbParams.sunDir, -0.55f, 0.65f, 0.52f );
+	}
+
+	const float zeroSun[3] = { 0.0f, 0.0f, 0.0f };
 	uint16_t *faceData = (uint16_t *)R_Malloc( kSize * kSize * 4 * sizeof( uint16_t ), TAG_TEMP_WORKSPACE, qfalse );
 	const uint16_t oneHalf = dfl::FloatToHalf( 1.0f );
 
@@ -1073,7 +1124,13 @@ image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
 				const float cs = ( ( x + 0.5f ) / (float)kSize ) * 2.0f - 1.0f;
 				float dir[3], rgb[3];
 				SkyCubeVecForST( face, cs, ct, dir );
-				SkyEvalGradientColor( dir, zenith, horizon, sunDir, sunColor, rgb );
+				if ( bakeOrbital ) {
+					float baseRgb[3];
+					SkyEvalGradientColor( dir, zenith, horizon, sunDir, zeroSun, baseRgb );
+					df3::sky_orbital::EvalOrbitalSkySample( dir, orbParams, baseRgb, rgb );
+				} else {
+					SkyEvalGradientColor( dir, zenith, horizon, sunDir, sunColor, rgb );
+				}
 
 				uint16_t *dst = faceData + ( y * kSize + x ) * 4;
 				dst[0] = dfl::FloatToHalf( rgb[0] );
@@ -1087,7 +1144,8 @@ image_t *R_BuildGradientSkyCubemap( const char *name, const float zenith[3],
 	}
 
 	R_Free( faceData );
-	CL_RefPrintf( PRINT_DEVELOPER, "SKY-09: built %dx%d HDR gradient sky cubemap '%s'\n", kSize, kSize, name );
+	CL_RefPrintf( PRINT_DEVELOPER, "SKY-09: built %dx%d HDR %s sky cubemap '%s'\n",
+		kSize, kSize, bakeOrbital ? "orbital+gradient" : "gradient", name );
 	return cube;
 }
 

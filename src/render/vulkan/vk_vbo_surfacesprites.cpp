@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfw.h"
 #include "tr_dfl_decode.h"
+#include "tr_surface_sprite_cards.h"
 
 #ifdef USE_VBO_SS
 
@@ -37,10 +38,12 @@ extern cvar_t *r_directedScale;
 // declared in the vertex shader, and no stage ever read it: the corner comes
 // from gl_VertexIndex, which the indexed draw takes from these indices. FIX-24.
 static void vk_create_surface_sprite_quad( void ) {
-	uint16_t indices[] = { 0, 1, 2, 2, 3, 0 };
-
+	// P4-4 (ENG-35): 36-index static IBO covering 1-card (0..5), cross2 (6..17),
+	// and star3 (18..35) using disjoint gl_VertexIndex >> 2 card-slot bands.
 	if ( !tr.ss.ibo )
-		tr.ss.ibo = R_CreateIBO( "surface sprite quad", (byte*)indices, sizeof(indices) );
+		tr.ss.ibo = R_CreateIBO( "surface sprite quad",
+			(const byte*)df3::surface_sprites::kCardIndices,
+			sizeof(df3::surface_sprites::kCardIndices) );
 }
 
 //
@@ -260,6 +263,25 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 			block.fxAlphaStart		= ss->fxAlphaStart;
 			block.fxAlphaEnd		= ss->fxAlphaEnd;
 
+			// ENG-46 (BUG-14): Dominant map sun/moon direction and directional strength
+			// for wrap-diffuse & backlit translucency on multi-card grass tufts.
+			vec3_t skySunDir = { 0.0f, 0.0f, 1.0f };
+			vec3_t skySunCol = { 0.0f, 0.0f, 0.0f };
+			qboolean hasSky = R_DfwGetSkyParams( &worldData, skySunDir, skySunCol, nullptr, nullptr, nullptr );
+			if ( !hasSky || ( skySunCol[0] <= 1e-4f && skySunCol[1] <= 1e-4f && skySunCol[2] <= 1e-4f ) )
+			{
+				VectorCopy( tr.sunDirection, skySunDir );
+				VectorScale( tr.sunLight, 1.0f / 255.0f, skySunCol );
+			}
+			const float sunLen = VectorNormalize( skySunDir );
+			const float sunStr = ( sunLen > 1e-4f && skySunDir[2] > 0.03f )
+				? df3::surface_sprites::ComputeSunDirectionalStrength( skySunCol )
+				: 0.0f;
+			block.sunLightDir[0] = ( sunLen > 1e-4f ) ? skySunDir[0] : 0.0f;
+			block.sunLightDir[1] = ( sunLen > 1e-4f ) ? skySunDir[1] : 0.0f;
+			block.sunLightDir[2] = ( sunLen > 1e-4f ) ? skySunDir[2] : 1.0f;
+			block.sunLightDir[3] = sunStr;
+
 			// copy to storage buffer
 			uint8_t *dst = (uint8_t *)buffer->buffer_ptr + stage_offset;
 			Com_Memcpy( dst, &block, sizeof(SurfaceSpriteBlock) );
@@ -397,6 +419,7 @@ static void vk_surface_sprites_create_vertex_data_in_triangle( const world_t &wo
 			{
 				vec3_t lit = { 1.0f, 1.0f, 1.0f };
 				bool sampledDfl = false;
+				float directness = 1.0f;
 
 				// 1. Prefer exact baked .dfl lightmap at the sprite's foot so grass
 				//    picks up sharp tree/rock shadows matching the terrain below it.
@@ -405,7 +428,16 @@ static void vk_surface_sprites_create_vertex_data_in_triangle( const world_t &wo
 					const float lmU = x * (*lm0)[0] + y * (*lm1)[0] + z * (*lm2)[0];
 					const float lmV = x * (*lm0)[1] + y * (*lm1)[1] + z * (*lm2)[1];
 					if ( R_DfwSampleLightmap( worldData, lmIndex, lmU, lmV, lit ) )
+					{
 						sampledDfl = true;
+						float df = 0.70f;
+						if ( R_DfwSampleLightmapDirectFrac( worldData, lmIndex, lmU, lmV, &df ) )
+						{
+							// Map deluxe.a [0..0.70] into [0.25..1.0] so grass in direct moon/sun
+							// gets crisp directional card shading while deep shadows stay gently modelled.
+							directness = Com_Clamp( 0.25f + ( df / 0.70f ) * 0.75f, 0.25f, 1.0f );
+						}
+					}
 				}
 
 				// 2. Fallback for nolightmap surfaces (e.g. grasspatchy_sprite) on .dfw/.dfl:
@@ -431,8 +463,14 @@ static void vk_surface_sprites_create_vertex_data_in_triangle( const world_t &wo
 						amb255, dir255, dirVec );
 					for ( i = 0; i < 3; ++i )
 						lit[i] = ( amb255[i] + dir255[i] * 0.65f ) * ( 1.0f / 255.0f );
+					const float ambL = amb255[0] * 0.2126f + amb255[1] * 0.7152f + amb255[2] * 0.0722f;
+					const float dirL = dir255[0] * 0.2126f + dir255[1] * 0.7152f + dir255[2] * 0.0722f;
+					const float ratio = dirL / ( ambL + dirL + 1e-3f );
+					directness = Com_Clamp( 0.25f + ratio * 1.15f, 0.25f, 1.0f );
 					sampledDfl = true;
 				}
+
+				sprite.normal[2] = directness;
 
 				// 3. Legacy BSP fallback: linearize vertex/constant colour so shadows match HDR.
 				if ( !sampledDfl )
@@ -491,9 +529,8 @@ static uint32_t vk_surface_sprites_create_vertex_data( const world_t &worldData,
 	vec4_t color = { 1.0, 1.0, 1.0, 1.0 };
 	if (stage->bundle[0].rgbGen == CGEN_CONST)
 	{
-		color[0] = stage->bundle[0].constantColor[0];
-		color[1] = stage->bundle[0].constantColor[1];
-		color[2] = stage->bundle[0].constantColor[2];
+		// ENG-46 (BUG-14): constantColor holds 0..255 bytes; normalize to [0..1].
+		df3::surface_sprites::ResolveConstSpriteColor( stage->bundle[0].constantColor, color );
 	}
 	bool vertexLit = (
 		stage->bundle[0].rgbGen == CGEN_VERTEX ||

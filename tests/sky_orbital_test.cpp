@@ -123,11 +123,57 @@ static void TestPresets() {
 	CHECK( !ResolvePreset( "nonexistent_preset", dummy ) );
 }
 
+static void TestEvalOrbitalSkySample() {
+	OrbitalParams p{};
+	p.dir[0] = 0.0f; p.dir[1] = 1.0f; p.dir[2] = 0.0f; // planet centered along +Y
+	p.angularRadiusDeg = 20.0f;
+	p.atmoRatio = 1.08f;
+	p.atmoColor[0] = 1.00f; p.atmoColor[1] = 0.46f; p.atmoColor[2] = 0.16f;
+	p.atmoThickness = 1.20f;
+	p.surfaceColorA[0] = 0.90f; p.surfaceColorA[1] = 0.42f; p.surfaceColorA[2] = 0.15f;
+	p.surfaceColorB[0] = 0.44f; p.surfaceColorB[1] = 0.13f; p.surfaceColorB[2] = 0.05f;
+	// Sun directly from +X (exact half-lit quarter phase): +X limb is bright day, -X limb is deep night.
+	p.sunDir[0] = 1.0f; p.sunDir[1] = 0.0f; p.sunDir[2] = 0.0f;
+	p.sunColor[0] = 1.2f; p.sunColor[1] = 0.9f; p.sunColor[2] = 0.6f;
+	p.style = static_cast<uint32_t>( PlanetStyle::GasGiant );
+
+	const float baseSky[3] = { 0.01f, 0.016f, 0.036f };
+
+	// 1. Ray hitting sunlit (+X) hemisphere of planet must emit warm orange radiance >> baseSky.
+	const float angDay = 15.0f * kDegToRad;
+	const float rayDay[3] = { std::sin( angDay ), std::cos( angDay ), 0.0f };
+	float rgbDay[3] = {};
+	EvalOrbitalSkySample( rayDay, p, baseSky, rgbDay );
+	CHECK( rgbDay[0] > 0.25f && rgbDay[0] > rgbDay[2] * 3.0f );
+
+	// 2. Ray hitting dark (-X) hemisphere behind terminator must be much dimmer than day side.
+	const float rayNight[3] = { -std::sin( angDay ), std::cos( angDay ), 0.0f };
+	float rgbNight[3] = {};
+	EvalOrbitalSkySample( rayNight, p, baseSky, rgbNight );
+	CHECK( rgbDay[0] > rgbNight[0] * 4.0f );
+
+	// 3. Ray just outside the sunlit limb (20.5 deg) picks up exterior atmosphere halo above baseSky.
+	const float angHalo = 20.5f * kDegToRad;
+	const float rayHalo[3] = { std::sin( angHalo ), std::cos( angHalo ), 0.0f };
+	float rgbHalo[3] = {};
+	EvalOrbitalSkySample( rayHalo, p, baseSky, rgbHalo );
+	CHECK( rgbHalo[0] > baseSky[0] + 0.08f );
+
+	// 4. Ray far away from planet (-Y) preserves the night sky gradient untouched.
+	const float rayAway[3] = { 0.0f, -1.0f, 0.0f };
+	float rgbAway[3] = {};
+	EvalOrbitalSkySample( rayAway, p, baseSky, rgbAway );
+	CHECK( std::fabs( rgbAway[0] - baseSky[0] ) < 1e-4f &&
+	       std::fabs( rgbAway[1] - baseSky[1] ) < 1e-4f &&
+	       std::fabs( rgbAway[2] - baseSky[2] ) < 1e-4f );
+}
+
 int main() {
 	TestPlanetCenterAndRaySphere();
 	TestTerminatorAndAtmosphere();
 	TestRingsAndShadow();
 	TestPresets();
+	TestEvalOrbitalSkySample();
 	std::printf( "sky_orbital_test: PASS\n" );
 	return 0;
 }

@@ -80,6 +80,7 @@ cvar_t	*r_nocull;
 cvar_t	*r_showcluster;
 
 cvar_t	*r_surfaceSprites;
+cvar_t	*r_surfaceSpritesCards;
 cvar_t	*r_surfaceWeather;
 
 
@@ -130,6 +131,7 @@ cvar_t	*r_liquidFresnel;
 cvar_t	*r_liquidClarity;
 cvar_t	*r_liquidFoam;
 cvar_t	*r_liquidRefract;
+cvar_t	*r_liquidChroma;
 cvar_t	*r_liquidBlur;
 cvar_t	*r_liquidEdge;
 cvar_t	*r_liquidCaustic;
@@ -252,6 +254,15 @@ cvar_t	*r_smaa;
 cvar_t	*r_smaa_quality;
 cvar_t	*r_godRays;
 cvar_t	*r_godRaysIntensity;
+cvar_t	*r_godRaysLights;
+cvar_t	*r_godRaysLightsIntensity;
+cvar_t	*r_heightFog;
+cvar_t	*r_heightFogColor;
+cvar_t	*r_heightFogDensity;
+cvar_t	*r_heightFogFalloff;
+cvar_t	*r_heightFogPlaneZ;
+cvar_t	*r_heightFogStartDist;
+cvar_t	*r_heightFogMaxOpacity;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -263,12 +274,29 @@ cvar_t	*r_sunShadowCascades;
 cvar_t	*r_sunShadowLambda;
 cvar_t	*r_sunShadowRange;
 cvar_t	*r_sunShadowPad;
+cvar_t	*r_characterShadows;
+cvar_t	*r_characterContactShadow;
 cvar_t	*r_headlight;
 cvar_t	*r_headlightRadius;
 cvar_t	*r_headlightOffset;
 cvar_t	*r_headlightColor;
+cvar_t	*r_lightCookies;
+cvar_t	*r_headlightCookie;
+cvar_t	*r_headlightCookieScale;
+cvar_t	*r_headlightCookieSpeed;
+cvar_t	*r_headlightCookieCone;
+cvar_t	*r_headlightCookieContrast;
+cvar_t	*r_headlightVolumetric;
+cvar_t	*r_materialOverlays;
+cvar_t	*r_debugOverlay;
 cvar_t	*r_toneMap;
 cvar_t	*r_toneMapExposure;
+cvar_t	*r_filmFinish;
+cvar_t	*r_filmHalation;
+cvar_t	*r_filmGrain;
+cvar_t	*r_filmGrade;
+cvar_t	*r_filmVignette;
+cvar_t	*r_filmChromatic;
 cvar_t	*r_hdrStats;
 cvar_t	*r_autoExposure;
 cvar_t	*r_autoExposureKey;
@@ -746,6 +774,7 @@ static consoleCommand_t	commands[] = {
 	{ "gfxinfo",			GfxInfo_f },
 	{ "r_we",				R_WorldEffect_f },
 	{ "fog",				R_FogCommand_f },
+	{ "heightfog",			R_HeightFogCommand_f },
 	{ "skyplanet",			R_SkyPlanetCommand_f },
 	//{ "imagecacheinfo",		RE_RegisterImages_Info_f },
 	{ "modellist",			R_Modellist_f },
@@ -852,6 +881,24 @@ void R_Register( void )
 		{ &r_toneMapExposure, "r_toneMapExposure", "1", CVAR_ARCHIVE_ND,
 			"multiplier on light before the tone curve",
 			0.05f, 16, qfalse },
+		{ &r_filmFinish, "r_filmFinish", "1", CVAR_ARCHIVE,
+			"35mm film post-finish before 2D HUD: 0 off, 1 subtle, 2 cinema",
+			0, 2, qtrue },
+		{ &r_filmHalation, "r_filmHalation", "0.35", CVAR_ARCHIVE_ND,
+			"Kodak 5247 halation and 1/4 Pro-Mist veiling glare strength (0..1.5)",
+			0.0f, 1.5f, qfalse },
+		{ &r_filmGrain, "r_filmGrain", "0.24", CVAR_ARCHIVE_ND,
+			"24Hz dual-scale 35mm organic film grain strength (0..1)",
+			0.0f, 1.0f, qfalse },
+		{ &r_filmGrade, "r_filmGrade", "0.35", CVAR_ARCHIVE_ND,
+			"delicate 35mm film grading strength with neutral black point (0..1)",
+			0.0f, 1.0f, qfalse },
+		{ &r_filmVignette, "r_filmVignette", "0.18", CVAR_ARCHIVE_ND,
+			"ultrawide-safe elliptical anamorphic vignette strength (0..1)",
+			0.0f, 1.0f, qfalse },
+		{ &r_filmChromatic, "r_filmChromatic", "0.12", CVAR_ARCHIVE_ND,
+			"periphery-only lateral chromatic aberration strength (0..1, zero in center)",
+			0.0f, 1.0f, qfalse },
 		{ &r_hdrStats, "r_hdrStats", "0", 0,
 			"measure pre-tonemap HDR scene buffer (>1.0 fraction and percentiles): 0 off, 1 every frame",
 			0, 1, qtrue },
@@ -919,11 +966,29 @@ void R_Register( void )
 		{ &r_smaa_quality, "r_smaa_quality", "2", CVAR_ARCHIVE_ND,
 			"SMAA 1x quality preset: 0 low, 1 medium, 2 high, 3 ultra", 0, 3, qtrue },
 
-		// VOL-27: half-res screen-space sun godrays via sceneDepth + shadow_atlas.
+		// VOL-27 / P4-3 (ENG-36): unified half-res volumetric height fog + sun & local light shafts.
 		{ &r_godRays, "r_godRays", "1", CVAR_ARCHIVE_ND,
 			"enable half-res screen-space volumetric sun godrays (0 off, 1 on)", 0, 1, qtrue },
 		{ &r_godRaysIntensity, "r_godRaysIntensity", "1.0", CVAR_ARCHIVE_ND,
 			"volumetric sun godrays brightness multiplier (0..4)", 0.0f, 4.0f, qfalse },
+		{ &r_godRaysLights, "r_godRaysLights", "1", CVAR_ARCHIVE_ND,
+			"enable volumetric light shafts from local shadow/cookie/volumetric projectors (0 off, 1 on)", 0, 1, qtrue },
+		{ &r_godRaysLightsIntensity, "r_godRaysLightsIntensity", "1.0", CVAR_ARCHIVE_ND,
+			"local volumetric light shaft brightness multiplier (0..4)", 0.0f, 4.0f, qfalse },
+		{ &r_heightFog, "r_heightFog", "-1", CVAR_NONE,
+			"volumetric exponential height fog (-1 map worldspawn auto, 0 force off, 1 force on)", -1, 1, qtrue },
+		{ &r_heightFogColor, "r_heightFogColor", "0.14 0.20 0.24", CVAR_NONE,
+			"volumetric height fog sRGB ambient color (r g b in 0..1)", 0, 0, qfalse },
+		{ &r_heightFogDensity, "r_heightFogDensity", "0.0018", CVAR_NONE,
+			"volumetric height fog base extinction density at/below planeZ (0..0.1)", 0.0f, 0.1f, qfalse },
+		{ &r_heightFogFalloff, "r_heightFogFalloff", "0.006", CVAR_NONE,
+			"volumetric height fog vertical exponential falloff above planeZ (0..0.2)", 0.0f, 0.2f, qfalse },
+		{ &r_heightFogPlaneZ, "r_heightFogPlaneZ", "0.0", CVAR_NONE,
+			"volumetric height fog world Z floor elevation", -65536.0f, 65536.0f, qfalse },
+		{ &r_heightFogStartDist, "r_heightFogStartDist", "128.0", CVAR_NONE,
+			"volumetric height fog near clear distance around camera in world units", 0.0f, 4096.0f, qfalse },
+		{ &r_heightFogMaxOpacity, "r_heightFogMaxOpacity", "0.85", CVAR_NONE,
+			"volumetric height fog opacity ceiling (0..0.98)", 0.0f, 0.98f, qfalse },
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.
@@ -1024,6 +1089,15 @@ void R_Register( void )
 			"how far behind the sun's volume a caster still reaches it, in world units",
 			0, 16384, qfalse },
 
+		// ENG-44 (BUG-12): Dynamic .dfo character/prop shadows (dlight + sun + baked-map
+		// dynamic sun tile) and smooth analytical foot contact grounding AO.
+		{ &r_characterShadows, "r_characterShadows", "1", CVAR_ARCHIVE_ND,
+			"enable dynamic .dfo character and prop shadow casters (0=off, 1=on)",
+			0, 1, qtrue },
+		{ &r_characterContactShadow, "r_characterContactShadow", "1", CVAR_ARCHIVE_ND,
+			"enable analytical foot contact grounding AO under characters (0=off, 1=on)",
+			0, 1, qtrue },
+
 		// The map drawn into the corner of the frame, as grey. Not a leftover: a
 		// depth attachment is invisible to every screenshot this project takes, so
 		// without this the four steps that follow would each be built on a claim
@@ -1059,6 +1133,26 @@ void R_Register( void )
 		// of a defect rather than a preference.
 		{ &r_headlightColor, "r_headlightColor", "1 1 1", CVAR_CHEAT,
 			"the camera light's colour: red, green, blue" },
+
+		// ENG-34: Procedural Light Cookies / Gobos & single-pass dynamic PBR overlays.
+		{ &r_lightCookies, "r_lightCookies", "1", CVAR_ARCHIVE_ND,
+			"enable procedural Light Cookies / Gobos on dynamic lights (0=off, 1=on)", 0, 1, qtrue },
+		{ &r_headlightCookie, "r_headlightCookie", "", CVAR_CHEAT,
+			"optional gobo mask on r_headlight: grate, blinds, fan, caustics, imperial, spot" },
+		{ &r_headlightCookieScale, "r_headlightCookieScale", "3.0", CVAR_CHEAT,
+			"spatial pattern scale for r_headlightCookie", 0.25f, 32.0f, qfalse },
+		{ &r_headlightCookieSpeed, "r_headlightCookieSpeed", "0.0", CVAR_CHEAT,
+			"animation speed for r_headlightCookie (0 = pattern default)", -16.0f, 16.0f, qfalse },
+		{ &r_headlightCookieCone, "r_headlightCookieCone", "75.0", CVAR_CHEAT,
+			"full spotlight cone angle in degrees for r_headlightCookie (0 = omni)", 0.0f, 180.0f, qfalse },
+		{ &r_headlightCookieContrast, "r_headlightCookieContrast", "0.90", CVAR_CHEAT,
+			"modulation contrast for r_headlightCookie [0..1]", 0.0f, 1.0f, qfalse },
+		{ &r_headlightVolumetric, "r_headlightVolumetric", "0.0", CVAR_CHEAT,
+			"explicit volumetric light shaft intensity on r_headlight (0..4; auto 1.0 when cookie is set)", 0.0f, 4.0f, qfalse },
+		{ &r_materialOverlays, "r_materialOverlays", "1", CVAR_ARCHIVE_ND,
+			"enable single-pass dynamic PBR overlays for Force/shock/scorch effects (0=off, 1=on)", 0, 1, qtrue },
+		{ &r_debugOverlay, "r_debugOverlay", "0", CVAR_CHEAT,
+			"preview PBR material overlay on entities (0=off, 1=shock, 2=protect, 3=absorb, 4=rage/drain, 5=scorch, 6=tech)", 0, 6, qtrue },
 
 		// Decided per draw rather than at shader load, deliberately: that is what
 		// lets one run draw the same room both ways and subtract the two frames.
@@ -1209,6 +1303,8 @@ void R_Register( void )
 		// already empties the group list when it changes. The latch charged a
 		// video restart for a value that is re-read fifty times a second.
 		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND, "grass and foliage: 0 off, 1 on, 2 also merges the draw commands", 0, 2, qtrue },
+		{ &r_surfaceSpritesCards, "r_surfaceSpritesCards", "2", CVAR_ARCHIVE_ND,
+			"vertical grass sprite geometry: 1 single billboard, 2 crossed X (cross2), 3 3-card star (star3)", 1, 3, qtrue },
 		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "how dense the weather layer on surface sprites is; zero switches it off" },
 		{ &r_drawworld, "r_drawworld", "1", CVAR_CHEAT, "draw the world surfaces, or leave everything but the entities out" },
 		{ &r_drawfog, "r_drawfog", "2", CVAR_ARCHIVE_ND,
@@ -1287,12 +1383,15 @@ void R_Register( void )
 		{ &r_liquidClarity, "r_liquidClarity", "192", CVAR_ARCHIVE_ND,
 			"how far light gets through a liquid body, in world units",
 			1, 8192, qfalse },
-		{ &r_liquidFoam, "r_liquidFoam", "24", CVAR_ARCHIVE_ND,
-			"how wide the band of foam at the shore is, in world units",
+		{ &r_liquidFoam, "r_liquidFoam", "0", CVAR_ARCHIVE_ND,
+			"how wide the band of foam at the shore is, in world units (0 = off)",
 			0, 512, qfalse },
 		{ &r_liquidRefract, "r_liquidRefract", "24", CVAR_ARCHIVE_ND,
 			"how far a liquid surface bends what is seen through it",
 			0, 256, qfalse },
+		{ &r_liquidChroma, "r_liquidChroma", "0.50", CVAR_ARCHIVE_ND,
+			"chromatic dispersion strength on water refraction and shallow caustics",
+			0, 2, qfalse },
 		// How much of the map's own sky a liquid reflects, against the flat
 		// colour that stood in for it. Not one: a reflection in water is dimmer
 		// than what it reflects, because the surface transmits most of what
@@ -1331,8 +1430,8 @@ void R_Register( void )
 		// Modest on purpose. The web appears wherever the light nominally reaches,
 		// and there are no shadows yet - so under a rock as happily as beside it.
 		{ &r_liquidCaustic, "r_liquidCaustic", "0.5", CVAR_ARCHIVE_ND,
-			"how much of the caustic web is applied under a liquid surface",
-			0, 1, qfalse },
+			"how much of the chromatic caustic web is applied under a clear liquid surface",
+			0, 1.5f, qfalse },
 		// The seams on a character, and the reason they are there. A vertex is
 		// duplicated wherever the texture mapping is cut and again wherever the body
 		// is cut into surfaces, and the exporter gave each copy its own normal, so
@@ -2241,6 +2340,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.AddRefEntityToScene                    = RE_AddRefEntityToScene;
 	re.AddPolyToScene                         = RE_AddSinglePolyToScene;
 	re.AddLightToScene                        = RE_AddLightToScene;
+	re.AddCookieLightToScene                  = RE_AddCookieLightToScene;
 	re.RenderScene                            = RE_RenderScene;
 	re.GetLighting                            = RE_GetLighting;
 

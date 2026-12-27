@@ -127,6 +127,9 @@
 // pixels across.
 #define MAX_SUN_CASCADES				4
 
+// ENG-44 (BUG-12): Analytical foot contact grounding AO entries in vkUniformLight_t.
+#define MAX_CONTACT_SHADOWS				16
+
 #define VK_DESC_TEXTURE_BASE			VK_DESC_TEXTURE0
 #define VK_DESC_FOG_ONLY				VK_DESC_TEXTURE1
 #define VK_DESC_FOG_DLIGHT				VK_DESC_TEXTURE1
@@ -207,8 +210,11 @@
 #define VK_DESC_UNIFORM_FX_INSTANCES_BINDING	13
 // Per-frame combined vertex morph target deltas (MDL-17, std430 SSBO).
 #define VK_DESC_UNIFORM_MORPH_BINDING		14
-#define VK_DESC_UNIFORM_SAMPLER_COUNT		5
-#define VK_DESC_UNIFORM_BINDING_COUNT		15
+// 3D world lightgrid volume (ENG-48 / BUG-15): sampled by liquid_frag.tmpl so
+// deep water inscatter and shore foam match local scene lighting on all devices.
+#define VK_DESC_UNIFORM_LIGHT_VOLUME_BINDING	15
+#define VK_DESC_UNIFORM_SAMPLER_COUNT		6
+#define VK_DESC_UNIFORM_BINDING_COUNT		16
 
 #ifdef GLSL
     #define STRUCT(content, name) struct name { content };
@@ -307,6 +313,14 @@ STRUCT (
     // and the march is skipped.
     VEC4            ( lightGridOrigin )
     VEC4            ( lightGridScale )
+    // P4-3 (ENG-36): Unified post-depth Volumetric Height Fog & Local Light Shafts.
+    // heightFogColor:   rgb = linear HDR mist ambient color, w = base density (0 = off)
+    // heightFogParams:  x = heightFalloff, y = planeZ, z = startDist, w = maxOpacity [0..1]
+    // volumetricParams: x = localLightShaftIntensity (0 = off), y = localLightAnisotropy (HG g),
+    //                   z = sunShaftActive (0/1), w = hasLightGrid (0/1)
+    VEC4            ( heightFogColor )
+    VEC4            ( heightFogParams )
+    VEC4            ( volumetricParams )
     FOG_ENTRY_T     ( fogs[16] )
 , vkUniformFog_t )
 
@@ -324,6 +338,9 @@ STRUCT (
     FLOAT	( fxAlphaStart )
     FLOAT	( fxAlphaEnd )
     PAD2	( pad0 )
+    // ENG-46 (BUG-14): xyz = unit dominant sun/moon light direction,
+    // w = directional shading strength [0..1] (0 = indoor/no sky sun).
+    VEC4	( sunLightDir )
 , SurfaceSpriteBlock )
 
 // global
@@ -446,11 +463,12 @@ STRUCT (
 		//                y how far the sample behind the surface is BLURRED at
 		//                full murk, in the same units - zero turns it off.
 		//                z over how many units of thickness the surface fades
-		//                in at the shore - zero turns it off. w unused.
+		//                in at the shore - zero turns it off.
+		//                w chromatic dispersion strength on refraction (ENG-38).
 		VEC4				( liquidRefract )
-		// liquidCaustic: x how much of the effect is applied (zero is off),
-		//                y how strongly curvature times depth gathers light.
-		//                z w unused.
+		// liquidCaustic: x how much of the chromatic caustic web is applied (0 = off),
+		//                y caustic chromatic dispersion spread (ENG-38),
+		//                z > 0.5 marks explicit waterfall surfaces, w unused.
 		VEC4				( liquidCaustic )
 		// liquidSkyTint: rgb what the sampled sky is multiplied by before it is
 		//                used - the reflection of a bright sky in water is not
@@ -460,7 +478,8 @@ STRUCT (
 		VEC4				( liquidSkyTint )
 		// liquidSsr: x how much of a screen-space reflection is mixed over the
 		//            sky where the march finds one - zero turns the march off
-		//            and leaves the sky. y z w unused.
+		//            and leaves the sky. yzw fallback linear scene light when
+		//            the map has no 3D lightgrid volume (ENG-48 / BUG-15).
 		VEC4				( liquidSsr )
 		// liquidEmissive (VOL-05): rgb HDR self-emission for slime/lava,
 		// w emissiveContrast (0 uniform glow, 1 hot cracks between cooled crust).
@@ -510,6 +529,12 @@ STRUCT (
 		// hologramColor:  rgb linear cyan tint, w base alpha.
 		VEC4				( hologramParams )
 		VEC4				( hologramColor )
+		// Dynamic PBR material overlays in gen_frag.tmpl (ENG-34):
+		// overlayParams: x mode (0=off, 1=shock, 2=protect, 3=absorb, 4=rage/drain,
+		//                5=scorch, 6=tech), y intensity [0..1], z time (s), w phase.
+		// overlayColor:  rgb linear HDR emissive tint, w Fresnel rim exponent.
+		VEC4				( overlayParams )
+		VEC4				( overlayColor )
 		// Procedural orbital planet sky in skyorbital.frag (SKY-15):
 		// skyOrbitalPlanet: xyz center in planet-radius units, w atmo outer radius ratio.
 		// skyOrbitalAtmo:   rgb linear Fresnel/Rayleigh tint, w optical thickness (0 = off).
@@ -555,6 +580,15 @@ STRUCT (
 	    //       reaching a thousand are two different projections to undo;
 	    //   w   the depth bias in WORLD units.
 	    VEC4				( shadow )
+
+	    // Procedural Light Cookie / Gobo projection (ENG-34, 48 B -> 96 B std430):
+	    // cookieDir:    xyz unit forward axis; w type (0=none, 1=grate, 2=blinds,
+	    //               3=fan, 4=caustics, 5=imperial, 6=spot).
+	    // cookieRight:  xyz unit orthogonal right axis; w spatial scale.
+	    // cookieParams: x outerCos (<-1.5 omni), y innerCos, z animPhase, w contrast.
+	    VEC4				( cookieDir )
+	    VEC4				( cookieRight )
+	    VEC4				( cookieParams )
     , vkUniformLightEntry_t )
 
     STRUCT (  
@@ -652,6 +686,16 @@ STRUCT (
 	    // number is meaningless when the feature is off, so there is nothing for
 	    // a second field to say.
 	    VEC4				( cluster )
+
+	    // ENG-44 (BUG-12): Dedicated dynamic-only character/prop shadow tile (baked HDR maps)
+	    // and analytical foot contact grounding AO slots (352 B -> light[] offset 752).
+	    // dynSunParams: x = tileIndex + 1 (0 = off), y = bias / depth, z = strength, w = contactCount.
+	    // dynSunDir:    xyz = unit vector toward sun/moon, w = contact AO strength [0..1].
+	    // contactShadow[i]: xyz = world feetPos, w = grounding radius in world units.
+	    MAT4				( dynSunMatrix )
+	    VEC4				( dynSunParams )
+	    VEC4				( dynSunDir )
+	    VEC4				( contactShadow[MAX_CONTACT_SHADOWS] )
 
 	    LIGHT_ENTRY_T		( light[CLUSTER_MAX_LIGHTS_MASK] )
 

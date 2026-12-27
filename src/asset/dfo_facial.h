@@ -22,6 +22,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -40,8 +41,47 @@ enum class FacialEmotion : uint8_t
 	Pain = 4,
 	Smile = 5,
 	Dead = 6,
-	Count = 7
+	Sad = 7,
+	Fear = 8,
+	Disgust = 9,
+	Count = 10
 };
+
+// Parse script SET_EMOTION string names (case-insensitive) into FacialEmotion (P5-3).
+inline FacialEmotion ParseFacialEmotionName(const char* name)
+{
+	if (!name || !name[0])
+		return FacialEmotion::Neutral;
+	auto ieq = [](const char* a, const char* b) -> bool {
+		while (*a && *b)
+		{
+			if (std::tolower(static_cast<unsigned char>(*a)) != std::tolower(static_cast<unsigned char>(*b)))
+				return false;
+			++a;
+			++b;
+		}
+		return *a == '\0' && *b == '\0';
+	};
+	if (ieq(name, "angry") || ieq(name, "frown") || ieq(name, "mad"))
+		return FacialEmotion::Angry;
+	if (ieq(name, "focused") || ieq(name, "alert") || ieq(name, "determined"))
+		return FacialEmotion::Focused;
+	if (ieq(name, "surprised") || ieq(name, "shock") || ieq(name, "shocked"))
+		return FacialEmotion::Surprised;
+	if (ieq(name, "pain") || ieq(name, "wince") || ieq(name, "hurt"))
+		return FacialEmotion::Pain;
+	if (ieq(name, "smile") || ieq(name, "happy") || ieq(name, "amused"))
+		return FacialEmotion::Smile;
+	if (ieq(name, "dead"))
+		return FacialEmotion::Dead;
+	if (ieq(name, "sad") || ieq(name, "sorrow") || ieq(name, "grief"))
+		return FacialEmotion::Sad;
+	if (ieq(name, "fear") || ieq(name, "afraid") || ieq(name, "scared"))
+		return FacialEmotion::Fear;
+	if (ieq(name, "disgust") || ieq(name, "disgusted") || ieq(name, "sneer"))
+		return FacialEmotion::Disgust;
+	return FacialEmotion::Neutral;
+}
 
 // Local-space additive delta applied on top of a bone's evaluated BonePose.
 struct BonePoseDelta
@@ -342,20 +382,27 @@ struct FacialLayer
 			visemeWeights[2] * 0.25f + visemeWeights[3] * 0.65f + visemeWeights[4] * 1.0f +
 			visemeWeights[5] * 0.55f + visemeWeights[7] * 0.35f + visemeWeights[8] * 0.30f +
 			emotionWeights[(size_t)FacialEmotion::Surprised] * 0.40f +
-			emotionWeights[(size_t)FacialEmotion::Pain] * 0.50f,
+			emotionWeights[(size_t)FacialEmotion::Pain] * 0.50f +
+			emotionWeights[(size_t)FacialEmotion::Fear] * 0.45f,
 			0.0f, 1.0f);
 		h.mouthFunnel = std::clamp(visemeWeights[5] * 0.65f + visemeWeights[8] * 1.0f, 0.0f, 1.0f);
 		h.mouthSmile = std::clamp(emotionWeights[(size_t)FacialEmotion::Smile], 0.0f, 1.0f);
 		h.browDown = std::clamp(
 			emotionWeights[(size_t)FacialEmotion::Angry] * 0.90f +
 			emotionWeights[(size_t)FacialEmotion::Focused] * 0.55f +
-			emotionWeights[(size_t)FacialEmotion::Pain] * 0.70f,
+			emotionWeights[(size_t)FacialEmotion::Pain] * 0.70f +
+			emotionWeights[(size_t)FacialEmotion::Disgust] * 0.75f,
 			0.0f, 1.0f);
-		h.browUp = std::clamp(emotionWeights[(size_t)FacialEmotion::Surprised], 0.0f, 1.0f);
+		h.browUp = std::clamp(
+			emotionWeights[(size_t)FacialEmotion::Surprised] +
+			emotionWeights[(size_t)FacialEmotion::Fear] * 0.85f +
+			emotionWeights[(size_t)FacialEmotion::Sad] * 0.50f,
+			0.0f, 1.0f);
 		h.eyeBlink = std::clamp(smoothBlink, 0.0f, 1.0f);
 		h.noseSneer = std::clamp(
 			emotionWeights[(size_t)FacialEmotion::Angry] * 0.55f +
-			emotionWeights[(size_t)FacialEmotion::Pain] * 0.65f,
+			emotionWeights[(size_t)FacialEmotion::Pain] * 0.65f +
+			emotionWeights[(size_t)FacialEmotion::Disgust] * 0.95f,
 			0.0f, 1.0f);
 		return h;
 	}
@@ -522,6 +569,52 @@ struct FacialLayer
 			addSlot(Jaw, 0.0f, 0.0f, 0.0f, 0.0f, 5.0f, 0.0f, w);
 			addSlot(BrowOuterL, 0.0f, 0.0f, -0.06f, 0.0f, 0.0f, 0.0f, w);
 			addSlot(BrowOuterR, 0.0f, 0.0f, -0.06f, 0.0f, 0.0f, 0.0f, w);
+		}
+		if (const float w = emotionWeights[(size_t)FacialEmotion::Sad]; w > 1e-4f)
+		{
+			// Inner brows drawn upward & pinched, outer brows softened, lip corners down.
+			addSlot(BrowInnerL, 0.02f, -0.08f, 0.18f, 12.0f, 0.0f, 0.0f, w);
+			addSlot(BrowInnerR, 0.02f,  0.08f, 0.18f, -12.0f, 0.0f, 0.0f, w);
+			addSlot(BrowOuterL, 0.0f, 0.0f, -0.10f, -5.0f, 0.0f, 0.0f, w);
+			addSlot(BrowOuterR, 0.0f, 0.0f, -0.10f,  5.0f, 0.0f, 0.0f, w);
+			addSlot(EyelidUpperL, 0.0f, 0.0f, -0.08f, 0.0f, 5.0f, 0.0f, w);
+			addSlot(EyelidUpperR, 0.0f, 0.0f, -0.08f, 0.0f, 5.0f, 0.0f, w);
+			addSlot(LipCornerL, -0.06f, -0.04f, -0.22f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipCornerR, -0.06f,  0.04f, -0.22f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(Chin, 0.0f, 0.0f, 0.06f, 0.0f, 0.0f, 0.0f, w);
+		}
+		if (const float w = emotionWeights[(size_t)FacialEmotion::Fear]; w > 1e-4f)
+		{
+			// Raised pinched brows, wide upper eyelids, tense lower lids, open retracted mouth.
+			addSlot(BrowInnerL, 0.0f, -0.08f, 0.24f, 8.0f, 0.0f, 0.0f, w);
+			addSlot(BrowInnerR, 0.0f,  0.08f, 0.24f, -8.0f, 0.0f, 0.0f, w);
+			addSlot(BrowMidL, 0.0f, 0.0f, 0.22f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(BrowMidR, 0.0f, 0.0f, 0.22f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(EyelidUpperL, 0.0f, 0.0f, 0.16f, 0.0f, -6.0f, 0.0f, w);
+			addSlot(EyelidUpperR, 0.0f, 0.0f, 0.16f, 0.0f, -6.0f, 0.0f, w);
+			addSlot(EyelidLowerL, 0.0f, 0.0f, 0.06f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(EyelidLowerR, 0.0f, 0.0f, 0.06f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(Jaw, 0.0f, 0.0f, 0.0f, 0.0f, 11.0f, 0.0f, w);
+			addSlot(LipCornerL, -0.14f, 0.18f, -0.10f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipCornerR, -0.14f, -0.18f, -0.10f, 0.0f, 0.0f, 0.0f, w);
+		}
+		if (const float w = emotionWeights[(size_t)FacialEmotion::Disgust]; w > 1e-4f)
+		{
+			// Wrinkled nose bridge/nostrils, raised upper lip, lowered inner brows, squinted lower lids.
+			addSlot(BrowInnerL, 0.04f, -0.08f, -0.18f, -10.0f, 0.0f, 0.0f, w);
+			addSlot(BrowInnerR, 0.04f,  0.08f, -0.18f,  10.0f, 0.0f, 0.0f, w);
+			addSlot(NoseBridge, 0.02f, 0.0f, 0.10f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(NostrilL, 0.04f, 0.08f, 0.16f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(NostrilR, 0.04f, -0.08f, 0.16f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipUpperCenter, 0.06f, 0.0f, 0.16f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipUpperInnerL, 0.04f, 0.0f, 0.14f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipUpperInnerR, 0.04f, 0.0f, 0.14f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(EyelidLowerL, 0.0f, 0.0f, 0.14f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(EyelidLowerR, 0.0f, 0.0f, 0.14f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(CheekUpperL, 0.02f, 0.04f, 0.14f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(CheekUpperR, 0.02f, -0.04f, 0.14f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipCornerL, -0.04f, -0.04f, -0.12f, 0.0f, 0.0f, 0.0f, w);
+			addSlot(LipCornerR, -0.04f,  0.04f, -0.12f, 0.0f, 0.0f, 0.0f, w);
 		}
 
 		// --- 3. Eyelid Blink (leaves Eye_L / Eye_R untouched) ---

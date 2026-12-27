@@ -365,6 +365,8 @@ struct OrbitalPlanetData
 	float ringInner        = 1.35f;
 	float ringOuter        = 0.0f;
 	uint32_t style         = 0; // 0 = gas giant, 1 = terrestrial, 2 = arid/rocky
+	// P5-8: Optional dedicated planet lighting direction (0,0,0 = inherit sky.sunDir).
+	float sunDir[3]        = { 0.0f, 0.0f, 0.0f };
 };
 
 struct SkyData

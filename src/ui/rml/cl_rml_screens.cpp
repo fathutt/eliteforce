@@ -658,11 +658,7 @@ void CL_RmlUpdateOptions( Rml::ElementDocument *doc, uiOptionSet_t set,
 // CL_RmlConnect
 qboolean CL_RmlConnect( void )
 {
-	if ( !rml_active || !CL_RmlSpace() ) {
-		return qfalse;
-	}
-
-	if ( !rml_context ) {
+	if ( !CL_RmlEnsureContext() ) {
 		return qfalse;
 	}
 
@@ -717,7 +713,7 @@ void CL_RmlConnectDone( void )
 // UI-101: Client RmlUi level loading screen (replaces cg_info.cpp).
 qboolean CL_RmlLoading( void )
 {
-	if ( !rml_active || !CL_RmlSpace() || !rml_context ) {
+	if ( !CL_RmlEnsureContext() ) {
 		return qfalse;
 	}
 

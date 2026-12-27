@@ -1253,6 +1253,25 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
                 tgt.blinkR = std::max(tgt.blinkR, emoW * 0.14f);
                 tgt.browUp = std::max(tgt.browUp, emoW * 0.14f);
                 break;
+            case dfo_anim::FacialEmotion::Sad:
+                tgt.frown = emoW * 0.65f;
+                tgt.browUp = std::max(tgt.browUp, emoW * 0.45f);
+                tgt.blinkL = std::max(tgt.blinkL, emoW * 0.18f);
+                tgt.blinkR = std::max(tgt.blinkR, emoW * 0.18f);
+                break;
+            case dfo_anim::FacialEmotion::Fear:
+                tgt.surprise = emoW * 0.70f;
+                tgt.browUp = std::max(tgt.browUp, emoW * 0.80f);
+                tgt.frown = emoW * 0.35f;
+                tgt.jawWide = emoW * 0.35f;
+                break;
+            case dfo_anim::FacialEmotion::Disgust:
+                tgt.browDownL = std::clamp(emoW * 0.68f * asymL, 0.0f, 1.0f);
+                tgt.browDownR = std::clamp(emoW * 0.68f * asymR, 0.0f, 1.0f);
+                tgt.frown = emoW * 0.55f;
+                tgt.sneerL = std::clamp(emoW * 0.85f * asymL, 0.0f, 1.0f);
+                tgt.sneerR = std::clamp(emoW * 0.65f * asymR, 0.0f, 1.0f);
+                break;
             default:
                 break;
             }

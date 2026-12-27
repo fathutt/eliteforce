@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_dfl_decode.h"
+#include "tr_char_shadows.h"
 
 #define	DLIGHT_AT_RADIUS		16
 // at the edge of a dlight's influence, this amount of light will be added
@@ -120,6 +121,25 @@ static void R_SetupEntityLightingGrid( trRefEntity_t *ent, world_t *world ) {
 		const float hdrAmbientScale = ( world->dflBakerVersion >= 1u )
 			? ( r_ambientScale->value * ( 1.0f / 0.6f ) )
 			: r_ambientScale->value;
+		// ENG-45 (BUG-13): Large static .dfo props (boulders, cliffs, structures)
+		// sample exterior surface probes across their world AABB so their own
+		// closed shell never forces LS_NONE self-occlusion at the buried origin.
+		if ( !( ent->e.renderfx & RF_LIGHTING_ORIGIN ) && ent->e.hModel > 0 ) {
+			const model_t *mod = R_GetModelByHandle( ent->e.hModel );
+			if ( mod && mod->type == MOD_DFO ) {
+				vec3_t localMin, localMax, wMin, wMax;
+				R_ModelBounds( ent->e.hModel, localMin, localMax );
+				df3::char_shadows::ComputeEntityWorldAabb(
+					ent->e.origin, ent->e.axis, localMin, localMax, wMin, wMax );
+				df3::dfl_runtime::SampleHdrLightGridBounds(
+					world->lightGridOrigin, world->lightGridInverseSize, world->lightGridBounds,
+					world->lightGridDataHdr, static_cast<uint32_t>( world->numGridDataElements ),
+					world->lightGridArray32, static_cast<uint32_t>( world->numGridArrayElements ),
+					wMin, wMax, styleColors, hdrAmbientScale, r_directedScale->value,
+					ent->ambientLight, ent->directedLight, ent->lightDir );
+				return;
+			}
+		}
 		df3::dfl_runtime::SampleHdrLightGrid(
 			world->lightGridOrigin, world->lightGridInverseSize, world->lightGridBounds,
 			world->lightGridDataHdr, static_cast<uint32_t>( world->numGridDataElements ),

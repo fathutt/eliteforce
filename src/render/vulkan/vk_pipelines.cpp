@@ -188,6 +188,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
             VK_DESC_UNIFORM_FX_INSTANCES_BINDING, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
             VK_DESC_UNIFORM_MORPH_BINDING, VK_SHADER_STAGE_VERTEX_BIT );
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            VK_DESC_UNIFORM_LIGHT_VOLUME_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
 
         count = VK_DESC_UNIFORM_BINDING_COUNT;
     }
@@ -214,9 +216,9 @@ void vk_create_descriptor_layout( void )
         pool_size[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         pool_size[0].descriptorCount = MAX_DRAWIMAGES + 1 + 1 + 1 + ( VK_NUM_BLUR_PASSES * 4 ) + 1 + 1 + 2 + 2 + 1; // +1 MIG-07, +2 FX-06, +2 VOL-27, +1 PRF-04
 
-        // The scene-depth, scene-colour, sky-cube, shadow and AO bindings live on
-        // the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 5); binding 12 is a
-        // non-dynamic storage buffer counted separately in pool_size[3].
+        // The scene-depth, scene-colour, sky-cube, shadow, AO and light-volume
+        // bindings live on the uniform set (VK_DESC_UNIFORM_SAMPLER_COUNT = 6);
+        // bindings 12..14 are non-dynamic storage buffers counted in pool_size[3].
         pool_size[0].descriptorCount +=
             NUM_COMMAND_BUFFERS * VK_DESC_UNIFORM_SAMPLER_COUNT;
 
@@ -363,10 +365,15 @@ void vk_create_pipeline_layout( void )
     VK_SET_OBJECT_NAME(vk.pipeline_layout_post_process, "pipeline layout - post-processing", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
     VK_SET_OBJECT_NAME(vk.pipeline_layout_blend, "pipeline layout - blend", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 
-    // VOL-27: set 0 = uniform (light SSBO, scene_depth, shadow_atlas), set 1 = blue noise sampler, 128B frag push.
+    // VOL-27 / P4-3 (ENG-36): set 0 = uniform (light SSBO, fogs UBO, scene_depth, shadow_atlas),
+    // set 1 = blue noise 2D sampler, set 2 = 3D lightGrid sampler (or empty3d fallback), 128B frag push.
     {
-        VkDescriptorSetLayout godrays_layouts[2] = { vk.set_layout_uniform, vk.set_layout_sampler };
-        desc.setLayoutCount = 2;
+        VkDescriptorSetLayout godrays_layouts[3] = {
+            vk.set_layout_uniform,
+            vk.set_layout_sampler,
+            vk.set_layout_sampler
+        };
+        desc.setLayoutCount = 3;
         desc.pSetLayouts = godrays_layouts;
         VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_godrays));
         VK_SET_OBJECT_NAME(vk.pipeline_layout_godrays, "pipeline layout - godrays", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
@@ -1507,6 +1514,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // a case that forgot to say this one would take whatever the stack held.
     multiply = qfalse;
     qboolean alphaBlend = qfalse;
+    qboolean transmittanceBlend = qfalse;
 
     // A pass that draws with dynamic rendering has no render pass for the
     // pipeline to be compatible with; it names its attachment format instead
@@ -1547,12 +1555,12 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "capture buffer pipeline";
             blend = qfalse;
             break;
-        case 7: // tone map: the scene, with the curve, out to its own image
+        case 7: // tone map: the scene, with the curve + P4-2 35mm film finish, out to its own image
             pipeline = &vk.tonemap_pipeline;
             fs_module = vk.shaders.tonemap_fs;
             // dynamic rendering, see vk_tonemap
             dynamic_format = vk.color_format;
-            layout = vk.pipeline_layout_post_process;
+            layout = vk.pipeline_layout_blend;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "tone map pipeline";
             blend = qfalse;
@@ -1567,7 +1575,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             fs_module = vk.shaders.tonemap_fs;
             // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
-            layout = vk.pipeline_layout_post_process;
+            layout = vk.pipeline_layout_blend;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "tone map blend pipeline";
             blend = qfalse;
@@ -1730,23 +1738,24 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "godrays march pipeline";
             blend = qfalse;
             break;
-        case 24: // VOL-27: half-res 5x5 depth-aware bilateral blur
+        case 24: // VOL-27 / P4-3: half-res 5x5 depth-aware bilateral blur (set 0 = raw, set 1 = scene_depth)
             pipeline = &vk.godrays_blur_pipeline;
             fs_module = vk.shaders.godrays_blur_fs;
             dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
-            layout = vk.pipeline_layout_post_process;
+            layout = vk.pipeline_layout_blend;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "godrays blur pipeline";
             blend = qfalse;
             break;
-        case 25: // VOL-27: full-res additive HDR composite onto scene
+        case 25: // VOL-27 / P4-3: full-res HDR volumetric composite (inScatter + scene * transmittance)
             pipeline = &vk.godrays_apply_pipeline;
             fs_module = vk.shaders.godrays_apply_fs;
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "godrays apply pipeline";
-            blend = qtrue;
+            blend = qfalse;
+            transmittanceBlend = qtrue;
             break;
         case 26: // UI-69: Dual Kawase 5-tap downsample (dynamic viewport per mip)
             pipeline = &vk.kawase_down_pipeline;
@@ -2001,6 +2010,17 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
         attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    }
+    else if ( transmittanceBlend ) {
+        // P4-3 (ENG-36): premultiplied-alpha volumetric radiative transfer:
+        // dst.rgb = src.rgb * 1 + dst.rgb * src.a (inScatter + scene * transmittance).
+        attachment_blend_state.blendEnable = VK_TRUE;
+        attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
+        attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
     }
     else if ( blend ) {
         attachment_blend_state.blendEnable = VK_TRUE;

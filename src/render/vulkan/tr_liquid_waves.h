@@ -272,6 +272,143 @@ private:
 	uint32_t m_count = 0;
 };
 
+// ENG-38: Pure C++ mirrors of water chromatic refraction dispersion and
+// dispersive shallow-water caustic envelopes (keep in sync with liquid_frag.tmpl).
+inline float SmoothStep(float edge0, float edge1, float x) noexcept
+{
+	if (edge1 <= edge0)
+		return (x >= edge1) ? 1.0f : 0.0f;
+	const float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+	return t * t * (3.0f - 2.0f * t);
+}
+
+inline void ComputeChromaticRefractOffsets(const float baseOffset[2],
+										   float thickness,
+										   float chromaStrength,
+										   float outOffsetR[2],
+										   float outOffsetG[2],
+										   float outOffsetB[2]) noexcept
+{
+	const float depthFactor = SmoothStep(2.0f, 28.0f, thickness);
+	const float spread = std::clamp(chromaStrength, 0.0f, 2.0f) * 0.28f * depthFactor;
+	const float scaleR = 1.0f - spread;
+	const float scaleB = 1.0f + spread;
+
+	outOffsetR[0] = baseOffset[0] * scaleR;
+	outOffsetR[1] = baseOffset[1] * scaleR;
+	outOffsetG[0] = baseOffset[0];
+	outOffsetG[1] = baseOffset[1];
+	outOffsetB[0] = baseOffset[0] * scaleB;
+	outOffsetB[1] = baseOffset[1] * scaleB;
+}
+
+inline float EvalCausticDepthEnvelope(float thickness) noexcept
+{
+	if (thickness <= 0.0f)
+		return 0.0f;
+	return SmoothStep(1.5f, 14.0f, thickness) * std::exp(-thickness * 0.009f);
+}
+
+inline float EvalCausticWorldSpread(float vertDepth, float chromaStrength) noexcept
+{
+	const float clampedChroma = std::clamp(chromaStrength, 0.0f, 2.0f);
+	if (clampedChroma <= 0.0f || vertDepth <= 0.0f)
+		return 0.0f;
+	const float baseSpread = std::clamp(vertDepth * 0.34f, 4.5f, 22.0f);
+	return baseSpread * clampedChroma;
+}
+
+// ENG-48 (BUG-15): Pure C++ liquid lighting helpers (mirrors vk_shade_geometry.cpp
+// and liquid_frag.tmpl). Preserves true linear HDR sun/moon radiance instead of
+// normalizing dim moonlight to 1.5, and modulates deep inscatter & shore foam by
+// local scene lighting so water never glows daytime cyan at night or in caves.
+inline void ComputeLiquidSunColor(bool hasDfwSky,
+								  bool hasMapSun,
+								  const float sunLight255[3],
+								  const float dfwSunColor[3],
+								  bool hasSkyCube,
+								  float outRgb[3]) noexcept
+{
+	if (hasDfwSky)
+	{
+		for (int c = 0; c < 3; ++c)
+			outRgb[c] = std::clamp(dfwSunColor[c], 0.0f, 2.5f);
+	}
+	else if (hasMapSun)
+	{
+		for (int c = 0; c < 3; ++c)
+			outRgb[c] = std::clamp(sunLight255[c] / 255.0f, 0.0f, 2.5f);
+	}
+	else
+	{
+		(void)hasSkyCube;
+		outRgb[0] = 0.35f;
+		outRgb[1] = 0.42f;
+		outRgb[2] = 0.50f;
+	}
+}
+
+inline void ComputeLiquidFallbackLight(bool hasDfwSky,
+									   const float dfwZenith[3],
+									   const float dfwHorizon[3],
+									   const float dfwSunColor[3],
+									   bool hasMapSun,
+									   const float sunLight255[3],
+									   bool hasSkyCube,
+									   float outRgb[3]) noexcept
+{
+	if (hasDfwSky)
+	{
+		for (int c = 0; c < 3; ++c)
+		{
+			const float skyAvg = 0.5f * (std::max(dfwZenith[c], 0.0f) + std::max(dfwHorizon[c], 0.0f));
+			const float sunTerm = 0.5f * std::max(dfwSunColor[c], 0.0f);
+			outRgb[c] = std::clamp(skyAvg + sunTerm, 0.0f, 2.0f);
+		}
+	}
+	else if (hasMapSun)
+	{
+		for (int c = 0; c < 3; ++c)
+			outRgb[c] = std::clamp(std::max(sunLight255[c], 0.0f) / 255.0f + 0.15f, 0.0f, 2.0f);
+	}
+	else if (hasSkyCube)
+	{
+		outRgb[0] = 0.75f;
+		outRgb[1] = 0.78f;
+		outRgb[2] = 0.82f;
+	}
+	else
+	{
+		outRgb[0] = 0.15f;
+		outRgb[1] = 0.15f;
+		outRgb[2] = 0.15f;
+	}
+}
+
+inline void EvalLitLiquidScatterAndFoam(const float liquidDeep[3],
+										const float liquidFoam[3],
+										const float sceneLight[3],
+										bool isOpaqueLava,
+										float outDeep[3],
+										float outFoam[3]) noexcept
+{
+	if (isOpaqueLava)
+	{
+		for (int c = 0; c < 3; ++c)
+		{
+			outDeep[c] = liquidDeep[c];
+			outFoam[c] = liquidFoam[c];
+		}
+		return;
+	}
+	for (int c = 0; c < 3; ++c)
+	{
+		const float l = std::max(sceneLight[c], 0.0f);
+		outDeep[c] = liquidDeep[c] * l;
+		outFoam[c] = liquidFoam[c] * l;
+	}
+}
+
 } // namespace df3::liquid
 
 #endif // DF3_RENDER_VULKAN_TR_LIQUID_WAVES_H

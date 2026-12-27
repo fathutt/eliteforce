@@ -50,6 +50,8 @@ static uiOption_t ui_options[] = {
 		"Effects",		qfalse },
 	{ "r_liquidSsr",		"water reflections","0 0.5 1",		"off half full",
 		"Effects",		qfalse },
+	{ "r_filmFinish",		"35mm film finish",	"0 1 2",		"off subtle cinema",
+		"Effects",		qfalse },
 	{ "r_ext_multisample",	"msaa",				"0 2 4 8",		"off 2x 4x 8x",
 		"Display",		qfalse },
 	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on adaptive mailbox",
@@ -76,6 +78,8 @@ static uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "cg_fov",				"field of view",	"65 70 75 80 85 90 95 100 105 110",	nullptr,
 		"Display",		qfalse },
+	{ "cg_thirdPersonFov",	"third-person fov",	"58 63 70",		"narrow default wide",
+		"Display",		qfalse },
 	{ "r_upscale",			"upscaler",			"0 1 2",
 		"off lanczos fsr",
 		"Display",		qfalse },
@@ -101,8 +105,8 @@ static uiOption_t ui_options[] = {
 		"Textures",		qtrue },
 	// HOW A TEXEL IS FETCHED, under the OpenGL names the cvar has always taken.
 	{ "r_textureMode",		"texture filter",
-		"GL_NEAREST GL_LINEAR_MIPMAP_NEAREST GL_LINEAR_MIPMAP_LINEAR",
-		"nearest bilinear trilinear",
+		"GL_NEAREST_MIPMAP_NEAREST GL_NEAREST GL_LINEAR_MIPMAP_NEAREST GL_LINEAR_MIPMAP_LINEAR",
+		"retro nearest bilinear trilinear",
 		"Textures",		qfalse },
 	// HOW MANY SAMPLES A TEXEL GETS WHEN THE SURFACE IS SEEN EDGE ON, which is
 	// every floor in the game past a few metres away. One sample is the filter

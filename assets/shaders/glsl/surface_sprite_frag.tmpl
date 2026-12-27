@@ -101,6 +101,15 @@ void main() {
 			if ( att < 0.001 ) {
 				continue;
 			}
+			// Respect spotlight cone cutoff from ENG-34 Light Cookies on foliage.
+			if ( light.cookieDir.w > 0.5 && light.cookieParams.x > -1.5 ) {
+				float invLen = inversesqrt( max( sqrDist, 1e-6 ) );
+				float cosA = dot( -d * invLen, light.cookieDir.xyz );
+				att *= smoothstep( light.cookieParams.x, light.cookieParams.y, cosA );
+				if ( att < 0.001 ) {
+					continue;
+				}
+			}
 			litColor += light.color * att * 0.75;
 		}
 		#endif
