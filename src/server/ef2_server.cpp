@@ -3202,7 +3202,9 @@ ServerStats Ef2Server::GetStats() const
 
 void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 {
-	out.clear();
+	// Reuse existing EntitySnapshot slots & std::string heap capacities across frames
+	// instead of destroying/re-allocating ~7,500 strings every render frame (FIX-06).
+	size_t writeIdx = 0;
 	if ((int)impl_->entWasInUse.size() < impl_->numGEnts)
 	{
 		impl_->entWasInUse.resize((size_t)impl_->numGEnts, 0);
@@ -3223,7 +3225,18 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			impl_->entLastModelIndex[(size_t)i] = e->s.modelindex;
 			impl_->entSpawnGen[(size_t)i] = impl_->nextSpawnGen++;
 		}
-		EntitySnapshot snap;
+		if (writeIdx >= out.size())
+			out.emplace_back();
+		EntitySnapshot& snap = out[writeIdx++];
+		snap.modelPath.clear();
+		snap.viewmodelPath.clear();
+		snap.customShaderPath.clear();
+		snap.beamShaderPath.clear();
+		snap.loopSoundPath.clear();
+		snap.loopSoundVolume = 1.0f;
+		snap.loopSoundMinDist = -1.0f;
+		snap.hiddenSurfaceMask = 0;
+		snap.hidden = false;
 		snap.number = e->s.number;
 		snap.spawnGen = impl_->entSpawnGen[(size_t)i];
 		snap.sendOnce = (e->svFlags & SVF_SENDONCE) != 0;
@@ -3233,25 +3246,27 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		snap.bmodel = e->bmodel != qfalse;
 		if (snap.bmodel)
 		{
-			snap.modelPath = "*" + std::to_string(snap.modelIndex);
+			char bmBuf[16];
+			std::snprintf(bmBuf, sizeof(bmBuf), "*%d", snap.modelIndex);
+			snap.modelPath.assign(bmBuf);
 		}
 		else if (const auto* m = impl_->models.GetModel(snap.modelIndex))
 		{
-			snap.modelPath = m->name;
+			snap.modelPath.assign(m->name);
 		}
 		if (snap.viewmodelIndex > 0)
 		{
 			if (const auto* vm = impl_->models.GetModel(snap.viewmodelIndex))
-				snap.viewmodelPath = vm->name;
+				snap.viewmodelPath.assign(vm->name);
 		}
 		if (e->s.customShader > 0 && (CS_IMAGES + e->s.customShader) < (int)impl_->configstrings.size())
-			snap.customShaderPath = impl_->configstrings[(size_t)(CS_IMAGES + e->s.customShader)];
+			snap.customShaderPath.assign(impl_->configstrings[(size_t)(CS_IMAGES + e->s.customShader)]);
 		if ((e->s.eType == ET_BEAM || e->s.eType == ET_MULTIBEAM) &&
 			e->s.tag_num > 0 && (CS_IMAGES + e->s.tag_num) < (int)impl_->configstrings.size())
-			snap.beamShaderPath = impl_->configstrings[(size_t)(CS_IMAGES + e->s.tag_num)];
+			snap.beamShaderPath.assign(impl_->configstrings[(size_t)(CS_IMAGES + e->s.tag_num)]);
 		if (e->s.loopSound > 0 && (CS_SOUNDS + e->s.loopSound) < (int)impl_->configstrings.size())
 		{
-			snap.loopSoundPath = impl_->configstrings[(size_t)(CS_SOUNDS + e->s.loopSound)];
+			snap.loopSoundPath.assign(impl_->configstrings[(size_t)(CS_SOUNDS + e->s.loopSound)]);
 			snap.loopSoundVolume = e->s.loopSoundVolume;
 			snap.loopSoundMinDist = e->s.loopSoundMinDist;
 		}
@@ -3331,8 +3346,8 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		// G_RunFrame removes one-shot explosions instead of looping them forever.
 		if ((e->svFlags & SVF_SENDONCE) && !(e->svFlags & SVF_NOCLIENT))
 			e->svFlags |= SVF_SENT;
-		out.push_back(std::move(snap));
 	}
+	out.resize(writeIdx);
 }
 
 bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const

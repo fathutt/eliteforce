@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -40,6 +41,116 @@ def run_cmd(cmd: list[str], label: str) -> str:
         sys.stderr.write(f"FAIL [{label}] rc={res.returncode}:\n{res.stdout[-1500:]}\n{res.stderr[-1500:]}\n")
         raise RuntimeError(f"{label} failed")
     return res.stdout
+
+
+def read_glb_chunks(path: Path) -> tuple[dict, bytes]:
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError(f"Not a GLB file: {path}")
+    jlen = struct.unpack_from("<I", data, 12)[0]
+    if data[16:20] != b"JSON":
+        raise ValueError(f"Missing JSON chunk in {path}")
+    return json.loads(data[20 : 20 + jlen].decode("utf-8")), data[20 + jlen :]
+
+
+def write_glb_chunks(path: Path, gltf: dict, rest: bytes) -> None:
+    jbytes = json.dumps(gltf, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    pad = (-len(jbytes)) % 4
+    if pad:
+        jbytes += b" " * pad
+    total_len = 12 + 8 + len(jbytes) + len(rest)
+    hdr = struct.pack("<4sII", b"glTF", 2, total_len)
+    jhdr = struct.pack("<I4s", len(jbytes), b"JSON")
+    tmp = path.with_suffix(".glb.tmp")
+    tmp.write_bytes(hdr + jhdr + jbytes + rest)
+    tmp.replace(path)
+
+
+def restore_glb_lights(dst_glb: Path, src_gltf: dict) -> tuple[int, int]:
+    """Replace Blender-dimmed KHR_lights_punctual nodes/defs in dst_glb with pristine src_gltf lights
+    without shifting any existing mesh node indices."""
+    dst_gltf, rest = read_glb_chunks(dst_glb)
+    nodes = dst_gltf.setdefault("nodes", [])
+    old_light_nodes = set()
+    for idx, n in enumerate(nodes):
+        exts = n.get("extensions")
+        if exts and "KHR_lights_punctual" in exts:
+            del exts["KHR_lights_punctual"]
+            if not exts:
+                del n["extensions"]
+            if "mesh" not in n and "children" not in n and "camera" not in n:
+                old_light_nodes.add(idx)
+    for sc in dst_gltf.get("scenes", []):
+        if "nodes" in sc:
+            sc["nodes"] = [i for i in sc["nodes"] if i not in old_light_nodes]
+
+    src_khr = src_gltf.get("extensions", {}).get("KHR_lights_punctual")
+    src_lights = src_khr.get("lights", []) if src_khr else []
+    src_nodes = [
+        n for n in src_gltf.get("nodes", [])
+        if "KHR_lights_punctual" in n.get("extensions", {})
+    ]
+
+    dst_exts = dst_gltf.setdefault("extensions", {})
+    if src_lights and src_nodes:
+        dst_exts["KHR_lights_punctual"] = {"lights": src_lights}
+        used = dst_gltf.setdefault("extensionsUsed", [])
+        if "KHR_lights_punctual" not in used:
+            used.append("KHR_lights_punctual")
+        if not dst_gltf.get("scenes"):
+            dst_gltf["scenes"] = [{"nodes": []}]
+        sc0_nodes = dst_gltf["scenes"][0].setdefault("nodes", [])
+        for sn in src_nodes:
+            new_idx = len(nodes)
+            nodes.append(sn)
+            sc0_nodes.append(new_idx)
+    else:
+        dst_exts.pop("KHR_lights_punctual", None)
+        if not dst_exts:
+            dst_gltf.pop("extensions", None)
+
+    write_glb_chunks(dst_glb, dst_gltf, rest)
+    return len(old_light_nodes), len(src_lights)
+
+
+def build_stitch_helper_block(parts: list[dict]) -> str:
+    helper_lines = [
+        "# --- GEO-02 seamless stitched section teleporters & entry threads ---",
+    ]
+    for p in parts:
+        idx = int(p["index"])
+        cid = p["id"]
+        ox, oy, oz = p["entryOrigin"]
+        ang = p["entryAngle"]
+        helper_lines.extend([
+            f"void stitch_enter_{cid}()",
+            "{",
+            f"    print( \"[stitch] entered section {cid}\\n\" );",
+            "}",
+            "",
+            f"void stitch_goto_s{idx}()",
+            "{",
+            f"    $player.warp( '{ox:.2f} {oy:.2f} {oz:.2f}' );",
+            f"    $player.playerviewangles( '0 {ang:.1f} 0' );",
+            f"    thread stitch_enter_{cid}();",
+            "}",
+            "",
+        ])
+    return "\n".join(helper_lines)
+
+
+def update_stitch_warp_coords(scr_path: Path, manifest: dict) -> bool:
+    """Update only the GEO-02 stitch_goto_s<k> trailer in an existing script, preserving M8 edits."""
+    if not scr_path.is_file():
+        return False
+    marker = "# --- GEO-02 seamless stitched section teleporters & entry threads ---"
+    text = scr_path.read_text(encoding="utf-8", errors="replace")
+    pos = text.find(marker)
+    if pos < 0:
+        return False
+    updated = text[:pos].rstrip() + "\n\n" + build_stitch_helper_block(manifest["parts"])
+    scr_path.write_text(updated, encoding="utf-8")
+    return True
 
 
 def strip_dfscript_header(text: str) -> str:
@@ -79,29 +190,7 @@ def merge_world_scripts(game: str, src_game: str, world_id: str, manifest: dict)
         )
 
     # Build Morpheus warp + section-entry helpers for every stitched part.
-    helper_lines = [
-        "",
-        "# --- GEO-02 seamless stitched section teleporters & entry threads ---",
-    ]
-    for p in parts:
-        idx = int(p["index"])
-        cid = p["id"]
-        ox, oy, oz = p["entryOrigin"]
-        ang = p["entryAngle"]
-        helper_lines.extend([
-            f"void stitch_enter_{cid}()",
-            "{",
-            f"    print( \"[stitch] entered section {cid}\\n\" );",
-            "}",
-            "",
-            f"void stitch_goto_s{idx}()",
-            "{",
-            f"    $player.warp( '{ox:.2f} {oy:.2f} {oz:.2f}' );",
-            f"    $player.playerviewangles( '0 {ang:.1f} 0' );",
-            f"    thread stitch_enter_{cid}();",
-            "}",
-            "",
-        ])
+    helper_block = "\n" + build_stitch_helper_block(parts)
 
     # Declare prototypes at top so any order works cleanly in Morpheus compiler.
     proto_lines = []
@@ -116,7 +205,7 @@ def merge_world_scripts(game: str, src_game: str, world_id: str, manifest: dict)
         f"# GEO-02 stitched world: {game}/{world_id} ({len(parts)} parts)\n"
         + "\n".join(proto_lines) + "\n\n"
         + base_body.rstrip() + "\n"
-        + "\n".join(helper_lines)
+        + helper_block
     )
     out_scr = groot / "maps" / f"{world_id}.dfscript"
     out_scr.parent.mkdir(parents=True, exist_ok=True)
@@ -216,7 +305,9 @@ def process_world(game: str, group: dict, args) -> dict:
         out_stitch = run_cmd(stitch_cmd, f"stitch {game}/{wid}")
 
     # 2. Blender 5.2 headless pass (mesh cleanup, seam weld, UV1 lightmap unwrap)
+    # Save pristine KHR_lights_punctual before Blender so its 54.35^2 RAW-export dimming is undone.
     if not args.skip_blender:
+        pre_blender_gltf, _ = read_glb_chunks(scene_glb)
         blender_cmd = [
             sys.executable, str(BRIDGE_PY), "clean-uv",
             str(scene_glb), str(scene_glb),
@@ -229,6 +320,7 @@ def process_world(game: str, group: dict, args) -> dict:
         if args.no_uv1:
             blender_cmd.append("--no-uv1")
         run_cmd(blender_cmd, f"blender {game}/{wid}")
+        restore_glb_lights(scene_glb, pre_blender_gltf)
 
     # 3. Compile Blender-processed level/src/<world> -> .dfw + .dfnav
     conv_cmd = [
@@ -255,9 +347,11 @@ def process_world(game: str, group: dict, args) -> dict:
                      "--in", str(dfw_path), "--out", str(map_path)], f"floorplan-col {game}/{wid}")
 
     # 5. Merge runtime scripts, dialogs, music, precache (guarded by --skip-scripts to preserve M8 edits)
+    manifest = json.loads((src_dir / "stitch_manifest.json").read_text(encoding="utf-8"))
     if not args.skip_scripts:
-        manifest = json.loads((src_dir / "stitch_manifest.json").read_text(encoding="utf-8"))
         merge_world_scripts(game, src_game, wid, manifest)
+    else:
+        update_stitch_warp_coords(groot / "maps" / f"{wid}.dfscript", manifest)
 
     # 6. Optional HDR lightmap + directional deluxe + lightgrid + SKY-12 IBL bake
     bake_info = "skipped"

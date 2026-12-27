@@ -834,6 +834,49 @@ void TestBakeIblProbeKtx2()
 		   "IBL-02 prefilter survives KTX2 Write/Parse round-trip" );
 }
 
+void TestSpaceAndPortalSkyDoesNotFloodBlue()
+{
+	using namespace df3::bake;
+	auto runSkyCase = []( const char *skyMat ) -> std::pair<bool, bool> {
+		dfw::World w{};
+		w.materials.push_back( { "texture/enterprise/wall", 0u, dfw::kContentSolid } );
+		w.materials.push_back( { skyMat, dfw::kSurfSky, 0u } );
+		w.hasSky = true;
+		w.sky.skyMaterial = skyMat;
+		// Default dfw::Sky carries daytime Earth blue zenith/horizon and overhead sun if never cleared.
+		dfw::Cluster cl{};
+		cl.modelIdx = 0;
+		cl.materialIdx = 0;
+		cl.lightmapNum = 0;
+		cl.attrBits = dfw::kAttrUv1;
+		cl.positions = { 0, 0, 0, 64, 0, 0, 64, 64, 0 };
+		cl.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
+		cl.uv0 = { 0, 0, 1, 0, 1, 1 };
+		cl.uv1 = { 0.1f, 0.1f, 0.9f, 0.1f, 0.9f, 0.9f };
+		dfw::Lod lod{};
+		lod.indices = { 0, 1, 2 };
+		cl.lods.push_back( lod );
+		w.clusters.push_back( cl );
+
+		BakeScene scene{};
+		BakeOptions bopt{};
+		Df3AdapterOptions opt{};
+		Df3AdapterReport rep{};
+		std::string err;
+		Check( BuildSceneFromDfw( w, opt, scene, bopt, rep, err ), "BuildSceneFromDfw succeeds" );
+		return { scene.sky.enabled, scene.sun.enabled };
+	};
+
+	const auto sp = runSkyCase( "texture/common/skyportal" );
+	Check( !sp.first && !sp.second, "FIX-06: skyportal must NOT enable daytime blue sky dome or default sun" );
+	const auto jk = runSkyCase( "texture/common/junk_sky" );
+	Check( !jk.first && !jk.second, "FIX-06: junk_sky must NOT enable daytime blue sky dome or default sun" );
+	const auto ns = runSkyCase( "texture/skies/nightsky" );
+	Check( !ns.first && !ns.second, "FIX-06: nightsky must NOT enable daytime blue sky dome or default sun" );
+	const auto yd = runSkyCase( "texture/skies/yavin_day" );
+	Check( yd.first && yd.second, "FIX-06: genuine outdoor day sky still enables sky dome and sun" );
+}
+
 } // namespace
 
 int main()
@@ -846,6 +889,7 @@ int main()
 	TestShadowAntiAliasingAndShadedGrid();
 	TestPointLightSoftPenumbra();
 	TestBakeIblProbeKtx2();
+	TestSpaceAndPortalSkyDoesNotFloodBlue();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

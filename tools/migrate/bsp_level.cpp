@@ -420,6 +420,23 @@ bool ExtractBspToLevelSource(const uint8_t* data,
 		{
 			outSrc.hasSky = true;
 			outSrc.sky.skyMaterial = outSrc.materials[i].name;
+			// Space / portal / night skies must not inherit dfw::Sky's default daytime Earth blue dome.
+			std::string lowSky = outSrc.sky.skyMaterial;
+			for (char& ch : lowSky)
+				ch = (char)std::tolower((unsigned char)ch);
+			if (lowSky.find("skyportal") != std::string::npos ||
+				lowSky.find("junk_sky") != std::string::npos ||
+				lowSky.find("nightsky") != std::string::npos ||
+				lowSky.find("stardome") != std::string::npos ||
+				lowSky.find("space") != std::string::npos ||
+				lowSky.find("nebula") != std::string::npos ||
+				lowSky.find("stars") != std::string::npos ||
+				lowSky.find("black") != std::string::npos)
+			{
+				outSrc.sky.sunColor[0] = outSrc.sky.sunColor[1] = outSrc.sky.sunColor[2] = 0.0f;
+				outSrc.sky.zenithColor[0] = outSrc.sky.zenithColor[1] = outSrc.sky.zenithColor[2] = 0.0f;
+				outSrc.sky.horizonColor[0] = outSrc.sky.horizonColor[1] = outSrc.sky.horizonColor[2] = 0.0f;
+			}
 		}
 	}
 
@@ -1400,6 +1417,8 @@ bool ExtractQ3LightsToLits(const std::string& entitiesText,
 
 	constexpr float kPi = 3.14159265358979323846f;
 	constexpr float kQ3EntityLightToHdr = 0.28f;
+	constexpr int kEf2LightFlagDynamic = 16;  // SF_LIGHT_DYNAMIC (qfiles.h)
+	constexpr int kEf2LightFlagNoWorld = 64;  // SF_LIGHT_NO_WORLD (entity-only fill)
 	uint32_t lightIdx = 0;
 
 	for (const auto& e : entities)
@@ -1411,16 +1430,43 @@ bool ExtractQ3LightsToLits(const std::string& entitiesText,
 		if (!ParseVec3Migrate(e.Get("origin"), L.position))
 			continue;
 
-		const float baseLight = ParseFloatMigrate(e.Get("light", "300"), 300.0f);
-		const float scaleVal = ParseFloatMigrate(e.Get("scale", "1"), 1.0f);
-		const float rawEff = std::max(0.0f, baseLight * scaleVal);
-		const bool isLegacySkyFill = (scaleVal >= 10.0f && rawEff >= 5000.0f);
-		if (isLegacySkyFill && (hasSky || hasDirectionalSun))
-			continue;
+		const int spawnflags = ParseIntMigrate(e.Get("spawnflags", "0"), 0);
+		const bool hasEf2Keys = e.Has("brightness") || e.Has("falloff_end_dist") || e.Has("falloff_start_dist");
+		if (hasEf2Keys)
+		{
+			// Skip entity-only fill lights and script-switched dynamic lights from static bake (FIX-06).
+			if ((spawnflags & kEf2LightFlagNoWorld) != 0)
+				continue;
+			if ((spawnflags & kEf2LightFlagDynamic) != 0 && (e.Has("targetname") || e.Has("group_name")))
+				continue;
 
-		L.intensity = rawEff * kQ3EntityLightToHdr;
-		if (L.intensity <= 0.0f)
-			continue;
+			const float brightness = std::max(0.0f, ParseFloatMigrate(e.Get("brightness", "1"), 1.0f));
+			const float scaleVal = std::max(0.0f, ParseFloatMigrate(e.Get("scale", "1"), 1.0f));
+			const float falloffStart = std::max(0.0f, ParseFloatMigrate(e.Get("falloff_start_dist", "0"), 0.0f));
+			const float falloffEnd = std::max(0.0f, ParseFloatMigrate(e.Get("falloff_end_dist", "0"), 0.0f));
+			const float fallbackRad = ParseFloatMigrate(e.Get("light", "300"), 300.0f);
+			const float range = (falloffEnd > 1.0f) ? std::max(falloffEnd, falloffStart + 16.0f)
+													: std::max(32.0f, fallbackRad);
+			L.range = range;
+			// Calibrate EF2 brightness + falloff_end_dist to df3bake's (I*75)/(d^2+256)*win^2 curve:
+			// tiny 48u step LEDs stay gentle (~3), 312u room fixtures stay balanced (~54), zero blowout.
+			L.intensity = brightness * scaleVal * (range * range * 0.00055f + range * 0.045f);
+			if (L.intensity <= 0.0f)
+				continue;
+		}
+		else
+		{
+			const float baseLight = ParseFloatMigrate(e.Get("light", "300"), 300.0f);
+			const float scaleVal = ParseFloatMigrate(e.Get("scale", "1"), 1.0f);
+			const float rawEff = std::max(0.0f, baseLight * scaleVal);
+			const bool isLegacySkyFill = (scaleVal >= 10.0f && rawEff >= 5000.0f);
+			if (isLegacySkyFill && (hasSky || hasDirectionalSun))
+				continue;
+
+			L.intensity = rawEff * kQ3EntityLightToHdr;
+			if (L.intensity <= 0.0f)
+				continue;
+		}
 
 		float rawColor[3] = { 1.0f, 1.0f, 1.0f };
 		if (e.Has("_color"))
@@ -1453,10 +1499,27 @@ bool ExtractQ3LightsToLits(const std::string& entitiesText,
 					L.direction[0] = dx / dist;
 					L.direction[1] = dy / dist;
 					L.direction[2] = dz / dist;
-					const float rad = std::max(8.0f, ParseFloatMigrate(e.Get("radius", "64"), 64.0f));
-					const float outerAngle = std::atan2(rad, dist);
-					L.outerConeCos = std::cos(std::min(outerAngle, kPi * 0.48f));
-					L.innerConeCos = std::cos(std::min(outerAngle * 0.7f, kPi * 0.45f));
+					bool usedEf2Angles = false;
+					if (hasEf2Keys && e.Has("angle_penumbra"))
+					{
+						const float penDeg = ParseFloatMigrate(e.Get("angle_penumbra"), 60.0f);
+						const float hotDeg = ParseFloatMigrate(e.Get("angle_hotspot"), penDeg * 0.5f);
+						if (penDeg > 0.5f && penDeg < 170.0f)
+						{
+							const float outerRad = std::clamp(penDeg, 1.0f, 88.0f) * (kPi / 180.0f);
+							const float innerRad = std::clamp(hotDeg, 0.5f, std::min(penDeg, 87.0f)) * (kPi / 180.0f);
+							L.outerConeCos = std::cos(outerRad);
+							L.innerConeCos = std::cos(innerRad);
+							usedEf2Angles = true;
+						}
+					}
+					if (!usedEf2Angles)
+					{
+						const float rad = std::max(8.0f, ParseFloatMigrate(e.Get("radius", "64"), 64.0f));
+						const float outerAngle = std::atan2(rad, dist);
+						L.outerConeCos = std::cos(std::min(outerAngle, kPi * 0.48f));
+						L.innerConeCos = std::cos(std::min(outerAngle * 0.7f, kPi * 0.45f));
+					}
 				}
 			}
 		}

@@ -55,6 +55,7 @@ struct KeyFields
 	uint32_t vboSkinned = 0;
 	uint32_t vboStatic = 0;
 	uint32_t vboInstanced = 0;
+	uint32_t vboDfwEval = 0;
 	uint32_t depthOnly = 0;
 	uint32_t shaderType = 0;
 	uint32_t primitives = 0;
@@ -135,7 +136,8 @@ inline Key PackLogicalKey( const KeyFields &f ) noexcept
 
 	k.hi = static_cast<uint64_t>(f.surfaceSpriteFlags)
 		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32)
-		| (static_cast<uint64_t>(f.stencilRef & 0x07u) << 52);
+		| (static_cast<uint64_t>(f.stencilRef & 0x07u) << 52)
+		| (static_cast<uint64_t>(f.vboDfwEval ? 1u : 0u) << 55);
 	return k;
 }
 
@@ -167,7 +169,8 @@ inline Key PackPsoKey( const KeyFields &f, uint32_t renderPassIndex, bool msaaAc
 	k.hi = static_cast<uint64_t>(f.surfaceSpriteFlags)
 		| (static_cast<uint64_t>(f.pbrFlags & 0xFFFFu) << 32)
 		| (static_cast<uint64_t>(renderPassIndex & 0x0Fu) << 48)
-		| (static_cast<uint64_t>(f.stencilRef & 0x07u) << 52);
+		| (static_cast<uint64_t>(f.stencilRef & 0x07u) << 52)
+		| (static_cast<uint64_t>(f.vboDfwEval ? 1u : 0u) << 55);
 	return k;
 }
 

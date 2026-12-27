@@ -3570,13 +3570,32 @@ void RB_StageIteratorGeneric( void )
 				tr.waterRippleImage->descriptor_set );
 		}
 
+		qboolean is_dfw_eval_vbo = qfalse;
+		if ( tess.vbo_dfw_world ) {
+			for ( i = 0; i < (int)pStage->numTexBundles; i++ ) {
+				const textureBundle_t &bnd = pStage->bundle[i];
+				if ( bnd.image[0] == nullptr )
+					continue;
+				if ( bnd.numTexMods > 0 || bnd.tcGen == TCGEN_ENVIRONMENT_MAPPED ||
+					 bnd.rgbGen == CGEN_WAVEFORM || bnd.rgbGen == CGEN_CONST ||
+					 bnd.rgbGen == CGEN_ENTITY || bnd.rgbGen == CGEN_ONE_MINUS_ENTITY ||
+					 bnd.alphaGen == AGEN_WAVEFORM || bnd.alphaGen == AGEN_CONST ||
+					 bnd.alphaGen == AGEN_ENTITY || bnd.alphaGen == AGEN_ONE_MINUS_ENTITY ||
+					 bnd.alphaGen == AGEN_LIGHTING_SPECULAR || bnd.alphaGen == AGEN_PORTAL )
+				{
+					is_dfw_eval_vbo = qtrue;
+					break;
+				}
+			}
+		}
+
 		for ( i = 0; i < (int)pStage->numTexBundles; i++ ) {
 			if ( pStage->bundle[i].image[0] != nullptr )  {
 				vk_select_texture( i );
 
 				R_BindAnimatedImage( &pStage->bundle[i] );
 
-				if ( tess.vbo_model ) {
+				if ( tess.vbo_model || is_dfw_eval_vbo ) {
 					vk_compute_colors( i, pStage, forceRGBGen );
 
 					if ( is_refraction && i >= 1 )
@@ -3721,11 +3740,15 @@ void RB_StageIteratorGeneric( void )
 			def.vbo_ghoul2 = is_ghoul2_vbo;
 			def.vbo_mdv = is_mdv_vbo;
 			def.vbo_instanced = is_instanced_vbo;
+			def.vbo_dfw_eval = is_dfw_eval_vbo;
+			if ( is_dfw_eval_vbo ) {
+				tess_flags = ( tess_flags & ~( TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 ) ) | TESS_NNN;
+			}
 			if ( is_instanced_vbo ) {
 				def.shader_type = TYPE_SINGLE_TEXTURE;
 				if ( def.vk_light_flags & LIGHTDEF_USE_LIGHT_VERTEX )
 					def.vk_light_flags = ( def.vk_light_flags & ~LIGHTDEF_USE_LIGHT_VERTEX ) | LIGHTDEF_USE_LIGHT_DYNAMIC;
-			} else if ( ( is_ghoul2_vbo || is_mdv_vbo ) && def.shader_type == TYPE_SINGLE_TEXTURE_IDENTITY ) {
+			} else if ( ( is_ghoul2_vbo || is_mdv_vbo || is_dfw_eval_vbo ) && def.shader_type == TYPE_SINGLE_TEXTURE_IDENTITY ) {
 				def.shader_type = TYPE_SINGLE_TEXTURE;
 			}
 

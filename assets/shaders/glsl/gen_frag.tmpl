@@ -468,6 +468,11 @@ void main() {
 		vec4 specular = vec4( mix( vec3( 0.08 ) * ORMS.w, diffuse.rgb, ORMS.z ), 1.0 );
 		diffuse.rgb *= vec3( 1.0 - ORMS.z );
 		float roughness = mix( 0.01, 1.0, ORMS.y );
+		// FIX-06: Geometric specular AA (Kaplanyan/Hill) suppresses 1px fireflies on dense metal grates.
+		vec3 dNdx = dFdx( N );
+		vec3 dNdy = dFdy( N );
+		float specAaVar = min( 0.25 * ( dot( dNdx, dNdx ) + dot( dNdy, dNdy ) ), 0.18 );
+		roughness = sqrt( clamp( roughness * roughness + specAaVar, 0.0004, 1.0 ) );
 		float AO = min( ORMS.x, 1.0 );
 
 		// P3-1 (ENG-28): world-space architectural macro variation (anti-tiling).

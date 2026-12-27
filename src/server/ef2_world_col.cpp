@@ -301,6 +301,70 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 	areaFlood_.assign((size_t)numAreas_, 0);
 	RebuildAreaFlood();
 
+	// Cache sky-surface cluster bounds so cgame skips the 3D skybox pass indoors (FIX-06).
+	skyBoxes_.clear();
+	for (const auto& cl : world_.clusters)
+	{
+		bool isSky = (cl.surfaceFlags & dfw::kSurfSky) != 0;
+		if (!isSky && cl.materialIdx < world_.materials.size())
+		{
+			const auto& mat = world_.materials[cl.materialIdx];
+			isSky = (mat.surfaceFlags & dfw::kSurfSky) != 0 ||
+					mat.name.find("skyportal") != std::string::npos;
+		}
+		if (!isSky)
+			continue;
+		if (cl.maxs[0] < cl.mins[0] || cl.maxs[1] < cl.mins[1] || cl.maxs[2] < cl.mins[2])
+			continue;
+		SkyBox sb;
+		std::memcpy(sb.mins, cl.mins, sizeof(sb.mins));
+		std::memcpy(sb.maxs, cl.maxs, sizeof(sb.maxs));
+		skyBoxes_.push_back(sb);
+	}
+
+	// Cache stitched section AABBs emitted on stitch_map_* markers so cgame picks
+	// the section-local RF_SKYORIGIN even on huge exterior maps (FIX-06).
+	sectionBoxes_.clear();
+	for (const dfw::Entity& ent : world_.entityList)
+	{
+		int partIdx = -1;
+		bool hasMin = false, hasMax = false;
+		SectionBox sb{};
+		for (const dfw::EntityProp& prop : ent.props)
+		{
+			if (prop.key == "stitch_part")
+			{
+				const std::string v = dfw::FormatEntityPropValue(prop);
+				partIdx = std::atoi(v.c_str());
+			}
+			else if (prop.key == "stitch_mins")
+			{
+				const std::string v = dfw::FormatEntityPropValue(prop);
+				double x = 0, y = 0, z = 0;
+				if (std::sscanf(v.c_str(), "%lf %lf %lf", &x, &y, &z) == 3)
+				{
+					sb.mins[0] = (float)x; sb.mins[1] = (float)y; sb.mins[2] = (float)z;
+					hasMin = true;
+				}
+			}
+			else if (prop.key == "stitch_maxs")
+			{
+				const std::string v = dfw::FormatEntityPropValue(prop);
+				double x = 0, y = 0, z = 0;
+				if (std::sscanf(v.c_str(), "%lf %lf %lf", &x, &y, &z) == 3)
+				{
+					sb.maxs[0] = (float)x; sb.maxs[1] = (float)y; sb.maxs[2] = (float)z;
+					hasMax = true;
+				}
+			}
+		}
+		if (partIdx >= 0 && hasMin && hasMax)
+		{
+			sb.partIndex = partIdx;
+			sectionBoxes_.push_back(sb);
+		}
+	}
+
 	if (dfnavBytes && !dfnavBytes->empty())
 	{
 		std::string navErr;
@@ -323,6 +387,8 @@ void WorldCollision::Clear()
 	numAreas_ = 0;
 	areaPortals_.clear();
 	areaFlood_.clear();
+	skyBoxes_.clear();
+	sectionBoxes_.clear();
 	hasNav_ = false;
 }
 
@@ -1197,6 +1263,37 @@ bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const
 	}
 	// If the entity lies completely outside valid BSP leaves (e.g. void/skybox), stay conservative.
 	return !anyValidCell;
+}
+
+bool WorldCollision::HasVisibleSky(const float viewOrg[3]) const
+{
+	if (!loaded_ || skyBoxes_.empty())
+		return false;
+	if (world_.areas.cells.empty() || world_.vis.bits.empty() ||
+		world_.vis.rowBytes == 0 || world_.vis.numClusters == 0)
+		return true;
+	int viewArea = 0, viewCluster = -1;
+	PointAreaCluster(viewOrg, viewArea, viewCluster);
+	if (viewCluster < 0 || (uint32_t)viewCluster >= world_.vis.numClusters)
+		return true;
+	for (const auto& sb : skyBoxes_)
+	{
+		if (BoxInPVS(viewOrg, sb.mins, sb.maxs))
+			return true;
+	}
+	return false;
+}
+
+int WorldCollision::SectionIndexForPoint(const float p[3]) const
+{
+	if (!loaded_ || sectionBoxes_.empty())
+		return -1;
+	for (const auto& sb : sectionBoxes_)
+	{
+		if (PointInAabb(p, sb.mins, sb.maxs))
+			return sb.partIndex;
+	}
+	return -1;
 }
 
 void WorldCollision::RebuildAreaFlood()

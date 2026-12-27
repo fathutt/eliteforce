@@ -193,33 +193,35 @@ void main()
 			float cellShimmer = ( 0.08 + 0.18 * pulseA ) * ( 0.45 + 0.55 * cellPhase );
 
 			float energyAmt =
-				hexLine * ( 0.42 + 0.48 * pulseA + 0.65 * pulseB ) +
+				0.18 +
+				hexLine * ( 0.52 + 0.50 * pulseA + 0.65 * pulseB ) +
 				fresnel * 1.25 +
 				contact * 1.85 +
-				cellShimmer * 0.22;
+				cellShimmer * 0.28;
 
 			vec3 tintCol = mix( primary, accent, clamp( fresnel * 0.60 + contact * 0.80 + pulseB * 0.40, 0.0, 1.0 ) );
-			plasmaHDR = tintCol * ( energyAmt * scan * intensity * 0.42 );
-			veil = clamp( opacity * ( 0.45 + 0.45 * fresnel ) + contact * 0.25, 0.0, 0.55 );
+			plasmaHDR = tintCol * ( energyAmt * scan * intensity * 0.45 );
+			veil = clamp( opacity * ( 0.60 + 0.55 * fresnel ) + contact * 0.25, 0.12, 0.58 );
 		}
 		else if ( mode < 3.5 )
 		{
-			// Mode 3: Personal / Borg / Actor Shield (Fresnel silhouette shell + adaptive hex grid).
+			// Mode 3: Personal / Borg / Actor Shield (Fresnel silhouette shell + readable head-on hex field).
 			vec3 hx = HexCell( wuv * 1.4 );
 			float cellId = Hash21( hx.yz );
-			float hexLine = 1.0 - smoothstep( 0.025, 0.095, hx.x );
+			float hexLine = 1.0 - smoothstep( 0.03, 0.12, hx.x );
 			float sweep = pow( 0.5 + 0.5 * sin( var_WorldPos.z * 0.14 - t * 5.0 ), 4.0 );
-			float cellFlash = smoothstep( 0.72, 0.98, sin( t * 3.5 + cellId * 18.84 ) * 0.5 + 0.5 );
+			float cellFlash = smoothstep( 0.70, 0.98, sin( t * 3.5 + cellId * 18.84 ) * 0.5 + 0.5 );
 
 			float shell =
+				0.26 +
 				fresnel * 1.65 +
-				hexLine * ( 0.30 + 0.95 * fresnel + 0.65 * sweep ) +
-				cellFlash * 0.40 * ( 0.30 + 0.70 * fresnel ) +
-				contact * 1.0;
+				hexLine * ( 0.55 + 0.95 * fresnel + 0.70 * sweep ) +
+				cellFlash * 0.45 * ( 0.40 + 0.60 * fresnel ) +
+				contact * 1.15;
 
-			vec3 tintCol = mix( primary, accent, clamp( fresnel * 0.70 + sweep * 0.45 + cellFlash * 0.5, 0.0, 1.0 ) );
-			plasmaHDR = tintCol * ( shell * intensity * 0.42 );
-			veil = clamp( opacity * ( 0.25 + 0.70 * fresnel ), 0.0, 0.50 );
+			vec3 tintCol = mix( primary, accent, clamp( fresnel * 0.65 + sweep * 0.45 + cellFlash * 0.5, 0.0, 1.0 ) );
+			plasmaHDR = tintCol * ( shell * intensity * 0.46 );
+			veil = clamp( opacity * ( 0.70 + 0.75 * fresnel ) + 0.06, 0.10, 0.58 );
 		}
 		else
 		{

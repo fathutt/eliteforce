@@ -93,6 +93,8 @@ public:
 	void PointAreaCluster(const float p[3], int& outArea, int& outCluster) const;
 	bool InPVS(const float p1[3], const float p2[3], bool ignorePortals = false) const;
 	bool BoxInPVS(const float viewOrg[3], const float mins[3], const float maxs[3]) const;
+	bool HasVisibleSky(const float viewOrg[3]) const;
+	int SectionIndexForPoint(const float p[3]) const;
 	bool AreasConnected(int area1, int area2) const;
 	void AdjustAreaPortalState(int area1, int area2, bool open);
 	void WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) const;
@@ -131,6 +133,19 @@ private:
 	int numAreas_ = 0;
 	std::vector<int> areaPortals_; // numAreas * numAreas open counts
 	std::vector<int> areaFlood_;   // connected component ID per area
+	struct SkyBox
+	{
+		float mins[3];
+		float maxs[3];
+	};
+	std::vector<SkyBox> skyBoxes_;
+	struct SectionBox
+	{
+		int partIndex = -1;
+		float mins[3];
+		float maxs[3];
+	};
+	std::vector<SectionBox> sectionBoxes_;
 
 	dtNavMesh navMesh_;
 	mutable dtNavMeshQuery navQuery_;

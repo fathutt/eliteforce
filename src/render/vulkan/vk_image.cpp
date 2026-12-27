@@ -3094,9 +3094,9 @@ qboolean vk_create_phyisical_texture( shaderStage_t *stage, const char *name, im
 			return qfalse;
 	}
 
-	// MAT-05: load linear ORM/RMO physical maps directly through the async image
-	// pipeline using Vulkan ImageView swizzle instead of synchronous CPU repacking.
-	stage->physicalMap = R_FindImageFile( name, flags | IMGFLAG_LINEAR, stage->physicalMapType );
+	// MAT-05 / FIX-06: load linear ORM/RMO physical maps with smooth trilinear filtering
+	// (matching normalMap) so roughness/metallic never point-sample sparkle on metal grates.
+	stage->physicalMap = R_FindImageFile( name, flags | IMGFLAG_LINEAR | IMGFLAG_SMOOTH_FILTER, stage->physicalMapType );
 	if ( !stage->physicalMap )
 		return qfalse;
 

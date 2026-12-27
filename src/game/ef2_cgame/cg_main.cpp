@@ -623,7 +623,13 @@ void MaybeDispatchSubtitle( const std::string &soundPath, bool inCamera, int64_t
 
 // Per-frame evaluated pose buffers (deque preserves element pointers until RenderScene).
 std::deque<std::vector<float>> gFrameSkinArena;
+size_t gFrameSkinUsed = 0;
 std::deque<std::vector<float>> gFrameMorphArena;
+size_t gFrameMorphUsed = 0;
+std::vector<std::array<float, 3>> gActivePortalCamOrgsScratch;
+std::vector<const ef2_sv::EntitySnapshot *> gActivePortalEntsScratch;
+std::vector<const ef2_sv::EntitySnapshot *> gSkyChildrenScratch;
+std::vector<const ef2_sv::EntitySnapshot *> gAttachedChildrenScratch;
 
 struct ResolvedEntXform
 {
@@ -641,6 +647,7 @@ struct ResolvedEntXform
 	bool valid = false;
 };
 std::unordered_map<int, ResolvedEntXform> gResolvedParents;
+std::unordered_map<int, ResolvedEntXform> gSkyParentsScratch;
 bool gLastFarplaneFog = false;
 float gLastFarplaneDist = 0.0f;
 float gLastFarplaneColor[3] = { -1.0f, -1.0f, -1.0f };
@@ -953,8 +960,10 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 
 		if ( !animOut.skinMatrices.empty() )
 		{
-			gFrameSkinArena.emplace_back( animOut.skinMatrices.size() * 12u );
-			std::vector<float> &buf = gFrameSkinArena.back();
+			if ( gFrameSkinUsed >= gFrameSkinArena.size() )
+				gFrameSkinArena.emplace_back();
+			std::vector<float> &buf = gFrameSkinArena[gFrameSkinUsed++];
+			buf.resize( animOut.skinMatrices.size() * 12u );
 			for ( size_t b = 0; b < animOut.skinMatrices.size(); ++b )
 				std::memcpy( buf.data() + b * 12u, animOut.skinMatrices[b].m, sizeof( float ) * 12u );
 			outRe.dfoSkinMatrices = buf.data();
@@ -968,7 +977,10 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	if ( numMorphs > 0 )
 	{
 		bool anyNonZero = false;
-		std::vector<float> weights( (size_t)numMorphs, 0.0f );
+		if ( gFrameMorphUsed >= gFrameMorphArena.size() )
+			gFrameMorphArena.emplace_back();
+		std::vector<float> &weights = gFrameMorphArena[gFrameMorphUsed];
+		weights.assign( (size_t)numMorphs, 0.0f );
 		for ( int m = 0; m < ef2_sv::EntitySnapshot::kMaxMorphControllers; ++m )
 		{
 			const int idx = e.morphIndex[m];
@@ -981,8 +993,8 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 		ApplyLipsyncToMorphs( *md, e.number, animOut.facialMorphs, weights, anyNonZero );
 		if ( anyNonZero )
 		{
-			gFrameMorphArena.push_back( std::move( weights ) );
-			outRe.dfoMorphWeights = gFrameMorphArena.back().data();
+			++gFrameMorphUsed;
+			outRe.dfoMorphWeights = weights.data();
 			outRe.numDfoMorphs = numMorphs;
 		}
 	}
@@ -998,18 +1010,8 @@ void SubmitBeamQuad( const vec3_t start, const vec3_t end, float halfWidth, qhan
 	if ( VectorLengthSquared( delta ) < 0.25f )
 		return;
 
-	vec3_t v1, v2, up;
-	VectorSubtract( start, gFrameViewOrg, v1 );
-	VectorSubtract( end, gFrameViewOrg, v2 );
-	CrossProduct( v1, v2, up );
-	if ( VectorNormalize( up ) < 1e-4f )
-	{
-		VectorCopy( gFrameViewAxis[2], up );
-		if ( VectorNormalize( up ) < 1e-4f )
-		{
-			up[0] = 0.0f; up[1] = 0.0f; up[2] = 1.0f;
-		}
-	}
+	vec3_t up;
+	df3::cgame::ComputeBeamBillboardUp( start, end, gFrameViewOrg, gFrameViewAxis[2], up );
 
 	const float w = std::clamp( halfWidth, 0.5f, 32.0f );
 	polyVert_t verts[4];
@@ -1024,7 +1026,11 @@ void SubmitBeamQuad( const vec3_t start, const vec3_t end, float halfWidth, qhan
 		verts[i].modulate[2] = b;
 		verts[i].modulate[3] = a;
 	}
+	// Many EF2 beam .dfms omit `cull: none` (CT_FRONT_SIDED); submit both windings so
+	// beams stay visible from every angle, collinear viewmodel fire ray, and portal (FIX-06).
 	Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)hShader, (intptr_t)4, (intptr_t)verts );
+	polyVert_t backVerts[4] = { verts[0], verts[3], verts[2], verts[1] };
+	Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)hShader, (intptr_t)4, (intptr_t)backVerts );
 }
 
 void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
@@ -1655,9 +1661,16 @@ void Ef2Cg_Shutdown()
 	gPrevFrameTimeUs = 0;
 	gLastViewmodelAnimKey = -1;
 	gFrameSkinArena.clear();
+	gFrameSkinUsed = 0;
 	gSnapScratch.reset();
 	gFrameMorphArena.clear();
+	gFrameMorphUsed = 0;
 	gResolvedParents.clear();
+	gSkyParentsScratch.clear();
+	gSkyChildrenScratch.clear();
+	gActivePortalCamOrgsScratch.clear();
+	gActivePortalEntsScratch.clear();
+	gAttachedChildrenScratch.clear();
 	gDialogText.clear();
 	gLocStrings.clear();
 	gObjDescriptions.clear();
@@ -1686,8 +1699,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	Trap( CG_R_CLEARSCENE );
 	Trap( CG_S_CLEARLOOPINGSOUNDS, 1 );
-	gFrameSkinArena.clear();
-	gFrameMorphArena.clear();
+	gFrameSkinUsed = 0;
+	gFrameMorphUsed = 0;
 	gResolvedParents.clear();
 	CG_Ragdoll_Step( dtSec );
 	CG_Anim_BeginFrame( dtSec, serverTimeUs );
@@ -1844,27 +1857,78 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	const float viewAspect = ( rd.height > 0 ) ? ( (float)rd.width / (float)rd.height ) : ( 16.0f / 9.0f );
 	CG_Diegetic_BeginFrame( sv, ps, rd.vieworg, rd.viewaxis, rd.fov_x, rd.fov_y, viewAspect, dtSec );
 
-	// Detect EF2 3D skybox portal origin entity ($sky with RF_SKYORIGIN; may carry SVF_NOCLIENT).
-	bool hasSkyPortal = false;
-	vec3_t skyOrigin = { 0.0f, 0.0f, 0.0f };
+	// Collect visible EF2 portal_surface camera origins first so both the 3D skybox
+	// pass (e.g. Bridge viewscreen looking into space) and main-scene PVS checks agree.
+	auto &activePortalCamOrgs = gActivePortalCamOrgsScratch;
+	auto &activePortalEnts = gActivePortalEntsScratch;
+	activePortalCamOrgs.clear();
+	activePortalEnts.clear();
 	for ( const auto &e : gEntScratch )
 	{
-		if ( e.renderfx & kEf2RfSkyOrigin )
+		if ( e.hidden || e.eType != kEf2EtPortal )
+			continue;
+		const float pMin[3] = { e.origin[0] - 64.0f, e.origin[1] - 64.0f, e.origin[2] - 64.0f };
+		const float pMax[3] = { e.origin[0] + 64.0f, e.origin[1] + 64.0f, e.origin[2] + 64.0f };
+		if ( !sv->World().BoxInPVS( rd.vieworg, pMin, pMax ) )
+			continue;
+		activePortalEnts.push_back( &e );
+		activePortalCamOrgs.push_back( { e.origin2[0], e.origin2[1], e.origin2[2] } );
+	}
+
+	// Skip the 3D skybox portal pass indoors when no SURF_SKY / skyportal surface is
+	// visible from either the main camera or any visible portal camera (FIX-06).
+	bool viewNeedsSky = sv->World().HasVisibleSky( rd.vieworg );
+	const float *skyQueryOrg = rd.vieworg;
+	if ( !viewNeedsSky )
+	{
+		for ( const auto &pOrg : activePortalCamOrgs )
+		{
+			if ( sv->World().HasVisibleSky( pOrg.data() ) )
+			{
+				viewNeedsSky = true;
+				skyQueryOrg = pOrg.data();
+				break;
+			}
+		}
+	}
+
+	// Pick the RF_SKYORIGIN closest to the active sky-viewing camera (stitched worlds
+	// have one skyOrigin per section; picking the first bled other sections' stardomes).
+	bool hasSkyPortal = false;
+	vec3_t skyOrigin = { 0.0f, 0.0f, 0.0f };
+	if ( viewNeedsSky )
+	{
+		float skyOriginCandidates[32][3];
+		int skyOriginSections[32];
+		size_t skyOriginCount = 0;
+		for ( const auto &e : gEntScratch )
+		{
+			if ( ( e.renderfx & kEf2RfSkyOrigin ) && skyOriginCount < 32 )
+			{
+				VectorCopy( e.origin, skyOriginCandidates[skyOriginCount] );
+				skyOriginSections[skyOriginCount] = sv->World().SectionIndexForPoint( e.origin );
+				++skyOriginCount;
+			}
+		}
+		const int viewSection = sv->World().SectionIndexForPoint( skyQueryOrg );
+		const int bestSkyIdx = df3::cgame::SelectNearestSkyOriginIndex(
+			skyQueryOrg, skyOriginCandidates, skyOriginCount, viewSection, skyOriginSections );
+		if ( bestSkyIdx >= 0 )
 		{
 			hasSkyPortal = true;
-			VectorCopy( e.origin, skyOrigin );
-			break;
+			VectorCopy( skyOriginCandidates[bestSkyIdx], skyOrigin );
 		}
 	}
 
 	// Render 3D skybox portal pass BEFORE main-world entities so RE_RenderScene
-	// does not consume the main scene's entity list. Include 3D skybox entities
-	// (e.g. sky_stardome-black.tik, exterior starships) AND their attached children
-	// (e.g. fx/fx-sun.tik on tag_sun) anchored around skyOrigin.
-	std::unordered_map<int, ResolvedEntXform> skyParents;
+	// does not consume the main scene's entity list. Include ONLY skybox entities
+	// belonging to the selected skyOrigin (and their attached children).
+	auto &skyParents = gSkyParentsScratch;
+	skyParents.clear();
 	if ( hasSkyPortal )
 	{
-		std::vector<const ef2_sv::EntitySnapshot *> skyChildren;
+		auto &skyChildren = gSkyChildrenScratch;
+		skyChildren.clear();
 		for ( const auto &e : gEntScratch )
 		{
 			if ( e.hidden || ( e.renderfx & kEf2RfSkyOrigin ) )
@@ -1874,14 +1938,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				skyChildren.push_back( &e );
 				continue;
 			}
-			const float dSkySq = DistanceSquared( e.origin, skyOrigin );
-			const float dCamSq = DistanceSquared( e.origin, rd.vieworg );
-			const std::string lowM = LowerAscii( e.modelPath );
-			const bool isSkyModel = ( lowM.find( "stardome" ) != std::string::npos ) ||
-									( lowM.find( "sky/" ) != std::string::npos );
-			const bool inSkyPvs = ( dSkySq < 4096.0f * 4096.0f && dSkySq < dCamSq ) &&
-								  sv->World().BoxInPVS( skyOrigin, e.absmin, e.absmax );
-			if ( !isSkyModel && !inSkyPvs )
+			const bool inSkyPvs = sv->World().BoxInPVS( skyOrigin, e.absmin, e.absmax );
+			if ( !df3::cgame::ShouldIncludeInSkyboxPass( e.origin, skyOrigin, skyQueryOrg, e.modelPath, inSkyPvs ) )
 				continue;
 
 			ResolvedEntXform sx;
@@ -1919,7 +1977,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			VectorCopy( skyOrigin, se.lightingOrigin );
 			se.shaderRGBA[0] = se.shaderRGBA[1] = se.shaderRGBA[2] = 255;
 			se.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
-			Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&se );
+			SubmitEntityWithCustomShader( *sv, e, se );
 		}
 		for ( const ef2_sv::EntitySnapshot *ep : skyChildren )
 		{
@@ -1977,7 +2035,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			VectorCopy( skyOrigin, ce.lightingOrigin );
 			ce.shaderRGBA[0] = ce.shaderRGBA[1] = ce.shaderRGBA[2] = 255;
 			ce.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
-			Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&ce );
+			SubmitEntityWithCustomShader( *sv, e, ce );
 		}
 		refdef_t skyRd = rd;
 		// RDF_DRAWSKYBOX must be set on the portal pass so tr_shade.cpp draws
@@ -1989,17 +2047,10 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		rd.rdflags &= ~( RDF_SKYBOXPORTAL | RDF_DRAWSKYBOX );
 	}
 
-	// Collect active EF2 portal_surface entities (bridge viewscreens, mirrors) and
-	// submit RT_PORTALSURFACE markers so Vulkan renders the portal camera view.
-	std::vector<std::array<float, 3>> activePortalCamOrgs;
-	for ( const auto &e : gEntScratch )
+	// Submit RT_PORTALSURFACE markers for visible EF2 portal_surface entities (viewscreens, mirrors).
+	for ( const ef2_sv::EntitySnapshot *ep : activePortalEnts )
 	{
-		if ( e.hidden || e.eType != kEf2EtPortal )
-			continue;
-		const float pMin[3] = { e.origin[0] - 64.0f, e.origin[1] - 64.0f, e.origin[2] - 64.0f };
-		const float pMax[3] = { e.origin[0] + 64.0f, e.origin[1] + 64.0f, e.origin[2] + 64.0f };
-		if ( !sv->World().BoxInPVS( rd.vieworg, pMin, pMax ) )
-			continue;
+		const auto &e = *ep;
 		refEntity_t pe{};
 		pe.reType = RT_PORTALSURFACE;
 		VectorCopy( e.origin, pe.origin );
@@ -2010,7 +2061,6 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		pe.oldframe = pp.rotateFlag;
 		pe.skinNum = pp.rollDegrees;
 		Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&pe );
-		activePortalCamOrgs.push_back( { e.origin2[0], e.origin2[1], e.origin2[2] } );
 	}
 
 	auto boxVisibleFromAnyView = [&]( const float bMin[3], const float bMax[3] ) -> bool {
@@ -2025,7 +2075,8 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	};
 
 	// Pass 1: Root entities (world bmodels, characters, props, beams, sprites, lights).
-	std::vector<const ef2_sv::EntitySnapshot *> attachedChildren;
+	auto &attachedChildren = gAttachedChildrenScratch;
+	attachedChildren.clear();
 	for ( const auto &e : gEntScratch )
 	{
 		if ( e.hidden || e.eType == kEf2EtPortal || ( e.renderfx & kEf2RfSkyOrigin ) )

@@ -114,6 +114,14 @@ void TestPsoKeyMergesDynamicStates()
 	EXPECT( df3::vk_pipe::PackLogicalKey( fs1 ) != df3::vk_pipe::PackLogicalKey( fs2 ) );
 	EXPECT( df3::vk_pipe::PackPsoKey( fs1, 0, false ) != df3::vk_pipe::PackPsoKey( base, 0, false ) );
 	EXPECT( df3::vk_pipe::PackPsoKey( fs1, 0, false ) != df3::vk_pipe::PackPsoKey( fs2, 0, false ) );
+
+	// FIX-06: SoA DFW GPU-eval VBO (tcGen env / tcMod / rgbGen wave) stays distinct from interleaved vboStatic.
+	df3::vk_pipe::KeyFields dfwEval = base;
+	dfwEval.vboDfwEval = 1;
+	EXPECT( df3::vk_pipe::PackLogicalKey( dfwEval ) != df3::vk_pipe::PackLogicalKey( base ) );
+	EXPECT( df3::vk_pipe::PackLogicalKey( dfwEval ) != df3::vk_pipe::PackLogicalKey( nonInst ) );
+	EXPECT( df3::vk_pipe::PackPsoKey( dfwEval, 0, false ) != df3::vk_pipe::PackPsoKey( base, 0, false ) );
+	EXPECT( df3::vk_pipe::PackPsoKey( dfwEval, 0, false ) != df3::vk_pipe::PackPsoKey( nonInst, 0, false ) );
 }
 
 void TestMsaaDiscardModePreservedInPsoKey()

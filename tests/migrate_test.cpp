@@ -1927,6 +1927,65 @@ void TestEf2TikPathIsolation(const std::filesystem::path& root)
     CHECK(!hasMat("model/char/base-female2/body-voyager"));
 }
 
+void TestEf2LightKeysAndFalloff()
+{
+    const std::string ents =
+        "{\n\"classname\" \"worldspawn\"\n}\n"
+        "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"spot_tgt\"\n\"origin\" \"0 0 0\"\n}\n"
+        // 1. EF2 tiny cove/step LED (falloff_end_dist=48, brightness=0.85, spawnflags=2)
+        "{\n\"classname\" \"light\"\n\"origin\" \"10 20 30\"\n\"brightness\" \"0.85\"\n"
+        "\"falloff_start_dist\" \"0\"\n\"falloff_end_dist\" \"48\"\n\"spawnflags\" \"2\"\n"
+        "\"_color\" \"0.77 1 1\"\n}\n"
+        // 2. EF2 room overhead light (falloff_end_dist=312, brightness=0.80)
+        "{\n\"classname\" \"light\"\n\"origin\" \"100 200 120\"\n\"brightness\" \"0.80\"\n"
+        "\"falloff_start_dist\" \"192\"\n\"falloff_end_dist\" \"312\"\n\"spawnflags\" \"0\"\n"
+        "\"_color\" \"1 1 1\"\n}\n"
+        // 3. EF2 entity-only fill light (SF_LIGHT_NO_WORLD = 64) -> must NOT bake into world lightmaps
+        "{\n\"classname\" \"light\"\n\"origin\" \"50 50 50\"\n\"brightness\" \"1.0\"\n"
+        "\"falloff_end_dist\" \"256\"\n\"spawnflags\" \"64\"\n}\n"
+        // 4. EF2 spotlight with angle_hotspot / angle_penumbra
+        "{\n\"classname\" \"light\"\n\"origin\" \"0 0 200\"\n\"target\" \"spot_tgt\"\n"
+        "\"brightness\" \"1.0\"\n\"falloff_end_dist\" \"256\"\n"
+        "\"angle_hotspot\" \"15\"\n\"angle_penumbra\" \"45\"\n\"spawnflags\" \"0\"\n}\n"
+        // 5. Legacy Q3/EF1 light (no brightness/falloff_end_dist) -> keeps Q3 formula
+        "{\n\"classname\" \"light\"\n\"origin\" \"300 0 100\"\n\"light\" \"300\"\n}\n";
+
+    std::vector<dfw::Light> lights;
+    ExtractQ3LightsToLits(ents, false, lights);
+    CHECK(lights.size() == 4); // NO_WORLD light skipped
+
+    bool sawCove = false, sawRoom = false, sawSpot = false, sawQ3 = false;
+    for (const auto& lt : lights)
+    {
+        if (fabsf(lt.position[0] - 10.0f) < 1.0f)
+        {
+            sawCove = true;
+            CHECK(fabsf(lt.range - 48.0f) < 0.5f);
+            CHECK(lt.intensity > 0.5f && lt.intensity < 12.0f);
+        }
+        else if (fabsf(lt.position[0] - 100.0f) < 1.0f)
+        {
+            sawRoom = true;
+            CHECK(fabsf(lt.range - 312.0f) < 0.5f);
+            CHECK(lt.intensity >= 20.0f && lt.intensity <= 85.0f);
+        }
+        else if (fabsf(lt.position[2] - 200.0f) < 1.0f)
+        {
+            sawSpot = true;
+            CHECK(lt.type == dfw::LightType::Spot);
+            CHECK(fabsf(lt.range - 256.0f) < 0.5f);
+            CHECK(fabsf(lt.innerConeCos - cosf(15.0f * 3.14159265f / 180.0f)) < 0.02f);
+            CHECK(fabsf(lt.outerConeCos - cosf(45.0f * 3.14159265f / 180.0f)) < 0.02f);
+        }
+        else if (fabsf(lt.position[0] - 300.0f) < 1.0f)
+        {
+            sawQ3 = true;
+            CHECK(fabsf(lt.intensity - 84.0f) < 0.5f);
+        }
+    }
+    CHECK(sawCove && sawRoom && sawSpot && sawQ3);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1959,6 +2018,7 @@ int main(int argc, char** argv)
     TestSkyFromShaderText();
     TestIbiToDfscript();
     TestEf2TikPathIsolation(root);
+    TestEf2LightKeysAndFalloff();
 
     fs::remove_all(root, ec);
     if (g_failures)

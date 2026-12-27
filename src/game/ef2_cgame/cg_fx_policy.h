@@ -171,6 +171,125 @@ inline bool ShouldApplyDialogLookAt(const float actorOrigin[3], const float play
     return (dx * dx + dy * dy + dz * dz) <= (512.0f * 512.0f);
 }
 
+// Stitched worlds carry one RF_SKYORIGIN per map section; prefer an origin inside
+// the camera's stitched section (handles 90k-wide exterior maps cleanly), then
+// fall back to nearest Euclidean distance (FIX-06).
+inline int SelectNearestSkyOriginIndex(const float viewOrg[3],
+                                       const float (*origins)[3],
+                                       size_t count,
+                                       int viewSection = -1,
+                                       const int* originSections = nullptr)
+{
+    if (!origins || count == 0)
+        return -1;
+    int bestSection = -1;
+    float bestSectionDistSq = -1.0f;
+    int bestAny = 0;
+    float bestAnyDistSq = -1.0f;
+    for (size_t i = 0; i < count; ++i) {
+        const float dx = origins[i][0] - viewOrg[0];
+        const float dy = origins[i][1] - viewOrg[1];
+        const float dz = origins[i][2] - viewOrg[2];
+        const float dSq = dx * dx + dy * dy + dz * dz;
+        if (bestAnyDistSq < 0.0f || dSq < bestAnyDistSq) {
+            bestAnyDistSq = dSq;
+            bestAny = static_cast<int>(i);
+        }
+        if (viewSection >= 0 && originSections && originSections[i] == viewSection) {
+            if (bestSectionDistSq < 0.0f || dSq < bestSectionDistSq) {
+                bestSectionDistSq = dSq;
+                bestSection = static_cast<int>(i);
+            }
+        }
+    }
+    return (bestSection >= 0) ? bestSection : bestAny;
+}
+
+// Include an entity in the 3D skybox portal pass ONLY if it belongs to the selected
+// skyOrigin (never pulling sky/stardome domes from other stitched sections or
+// swallowing main-world space battle entities closer to the camera, FIX-06).
+inline bool ShouldIncludeInSkyboxPass(const float entOrigin[3],
+                                      const float skyOrigin[3],
+                                      const float viewOrg[3],
+                                      std::string_view modelPath,
+                                      bool inSkyPvs)
+{
+    const float dsx = entOrigin[0] - skyOrigin[0];
+    const float dsy = entOrigin[1] - skyOrigin[1];
+    const float dsz = entOrigin[2] - skyOrigin[2];
+    const float dSkySq = dsx * dsx + dsy * dsy + dsz * dsz;
+
+    const float dcx = entOrigin[0] - viewOrg[0];
+    const float dcy = entOrigin[1] - viewOrg[1];
+    const float dcz = entOrigin[2] - viewOrg[2];
+    const float dCamSq = dcx * dcx + dcy * dcy + dcz * dcz;
+
+    auto containsLower = [](std::string_view hay, std::string_view needle) -> bool {
+        if (needle.empty() || hay.size() < needle.size())
+            return false;
+        for (size_t i = 0; i + needle.size() <= hay.size(); ++i) {
+            bool ok = true;
+            for (size_t j = 0; j < needle.size(); ++j) {
+                const char a = static_cast<char>(std::tolower(static_cast<unsigned char>(hay[i + j])));
+                if (a != needle[j]) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok)
+                return true;
+        }
+        return false;
+    };
+
+    const bool isSkyModel = containsLower(modelPath, "stardome") || containsLower(modelPath, "sky/");
+    // Sky dome models anchored directly on this skyOrigin (e.g. sky_brecha-rift 19u from sky0)
+    // stay strictly local to their own skyOrigin and never bleed across stitched sections.
+    if (isSkyModel) {
+        if (dSkySq <= 1024.0f * 1024.0f)
+            return true;
+        return inSkyPvs && (dSkySq < 2560.0f * 2560.0f) && (dSkySq < dCamSq);
+    }
+    return inSkyPvs && (dSkySq < 2048.0f * 2048.0f) && (dSkySq < dCamSq);
+}
+
+// Compute camera-facing ribbon perpendicular vector for a beam segment [start, end].
+// Handles collinear viewmodel fire rays (where start ~ viewOrg) without collapsing to zero (FIX-06).
+inline void ComputeBeamBillboardUp(const float start[3],
+                                   const float end[3],
+                                   const float viewOrg[3],
+                                   const float fallbackUp[3],
+                                   float outUp[3])
+{
+    const float v1[3] = { start[0] - viewOrg[0], start[1] - viewOrg[1], start[2] - viewOrg[2] };
+    const float v2[3] = { end[0] - viewOrg[0], end[1] - viewOrg[1], end[2] - viewOrg[2] };
+    float up[3] = {
+        v1[1] * v2[2] - v1[2] * v2[1],
+        v1[2] * v2[0] - v1[0] * v2[2],
+        v1[0] * v2[1] - v1[1] * v2[0]
+    };
+    float len = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    if (len < 1e-4f) {
+        // Collinear ray (e.g. firing straight down view axis): cross beam dir with camera up.
+        const float dir[3] = { end[0] - start[0], end[1] - start[1], end[2] - start[2] };
+        up[0] = dir[1] * fallbackUp[2] - dir[2] * fallbackUp[1];
+        up[1] = dir[2] * fallbackUp[0] - dir[0] * fallbackUp[2];
+        up[2] = dir[0] * fallbackUp[1] - dir[1] * fallbackUp[0];
+        len = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    }
+    if (len < 1e-4f) {
+        up[0] = fallbackUp[0]; up[1] = fallbackUp[1]; up[2] = fallbackUp[2];
+        len = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    }
+    if (len < 1e-4f) {
+        outUp[0] = 0.0f; outUp[1] = 0.0f; outUp[2] = 1.0f;
+        return;
+    }
+    outUp[0] = up[0] / len;
+    outUp[1] = up[1] / len;
+    outUp[2] = up[2] / len;
+}
+
 } // namespace df3::cgame
 
 #endif // DF3_EF2_CGAME_CG_FX_POLICY_H

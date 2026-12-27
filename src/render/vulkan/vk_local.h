@@ -463,6 +463,7 @@ typedef struct {
 	qboolean				vbo_ghoul2;
 	qboolean				vbo_mdv;
 	qboolean				vbo_instanced;
+	qboolean				vbo_dfw_eval;
 
 	// The depth pre-pass variant of this pipeline: same geometry, same vertex
 	// shader, no colour. It is a field of the def rather than a flag beside it

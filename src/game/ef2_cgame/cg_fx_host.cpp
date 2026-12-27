@@ -505,18 +505,9 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 		if ( VectorLengthSquared( delta ) < 0.25f ) return;
 
 		vec3_t viewOrg = { viewState_.origin.x, viewState_.origin.y, viewState_.origin.z };
-		vec3_t v1, v2, up;
-		VectorSubtract( start, viewOrg, v1 );
-		VectorSubtract( end, viewOrg, v2 );
-		CrossProduct( v1, v2, up );
-		if ( VectorNormalize( up ) < 1e-4f ) {
-			up[0] = viewState_.axis.axis[2].x;
-			up[1] = viewState_.axis.axis[2].y;
-			up[2] = viewState_.axis.axis[2].z;
-			if ( VectorNormalize( up ) < 1e-4f ) {
-				up[0] = 0.0f; up[1] = 0.0f; up[2] = 1.0f;
-			}
-		}
+		vec3_t viewUp = { viewState_.axis.axis[2].x, viewState_.axis.axis[2].y, viewState_.axis.axis[2].z };
+		vec3_t up;
+		df3::cgame::ComputeBeamBillboardUp( start, end, viewOrg, viewUp, up );
 
 		const float w0 = std::clamp( draw.widthStart, 0.5f, 32.0f );
 		const float w1 = std::clamp( draw.widthEnd > 0.0f ? draw.widthEnd : draw.widthStart, 0.5f, 32.0f );
@@ -539,7 +530,10 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 			verts[i].modulate[2] = b;
 			verts[i].modulate[3] = al;
 		}
+		// Emit both windings so single-sided EF2 beam .dfms (phaserbeam01, etc.) are never culled (FIX-06).
 		cb_.addPoly( sh, 4, verts );
+		polyVert_t backVerts[4] = { verts[0], verts[3], verts[2], verts[1] };
+		cb_.addPoly( sh, 4, backVerts );
 		return;
 	}
 
@@ -1322,7 +1316,7 @@ void SpawnBeamFromPrim( const dffx::PrimitiveDesc &p, const float start[3], cons
 	b.maxOffset = ( p.type == dffx::PrimType::Electricity ) ? p.chaos : 0.0f;
 	b.fade = ( ( p.alphaFlags & dffx::curve_flags::kLinear ) != 0u ) || p.lifeUs.maxVal <= 350000;
 	b.startUs = nowUs;
-	b.lifeUs = std::max<int64_t>( 60000, gFx.rng.Sample( p.lifeUs ) );
+	b.lifeUs = std::max<int64_t>( 85000, gFx.rng.Sample( p.lifeUs ) );
 	gFx.beams.push_back( b );
 	if ( ef2_diag::Enabled() ) ef2_diag::Get().fxBeamsSpawned++;
 }
@@ -1412,7 +1406,7 @@ void SpawnParticleFromPrim(
 		const dffx::Vec3 c1 = gFx.rng.Sample( p.rgbEnd );
 
 		if ( useComplex ) {
-			if ( gFx.complexParticles.size() >= 384 ) break;
+			if ( gFx.complexParticles.size() >= 1024 ) break;
 			ComplexParticleFx cp;
 			cp.isModel = isModel;
 			cp.isOriented = has3DAngles;

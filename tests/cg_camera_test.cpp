@@ -525,6 +525,48 @@ void TestFix05FxScaleHiddenSendOncePortalAndMusic()
         CHECK(!ShouldApplyDialogLookAt(nearNpc, playerPos, 1.0f, true));
         CHECK(ShouldApplyDialogLookAt(nearNpc, playerPos, 1.0f, false));
     }
+
+    // 11. FIX-06: Stitched worlds select nearest RF_SKYORIGIN and isolate skybox models per section.
+    {
+        const float skyOrigins[3][3] = {
+            { -768.0f, -5222.0f, -1274.0f },   // s0 sky0 (space battle)
+            { -5331.0f, -626.0f, -1999.0f },   // s2_sky (Deck 8)
+            { -52785.0f, 32334.0f, -11951.0f } // s4_sky (exterior)
+        };
+        const int skySections[3] = { 0, 2, 4 };
+        const float spaceCam[3] = { -4200.0f, -8900.0f, -1650.0f };
+        const float deck8Cam[3] = { -7747.0f, -1691.0f, -2605.0f };
+        const float extCam[3]   = { -27457.0f, -1169.0f, -9855.0f };
+        CHECK(SelectNearestSkyOriginIndex(spaceCam, skyOrigins, 3, 0, skySections) == 0);
+        CHECK(SelectNearestSkyOriginIndex(deck8Cam, skyOrigins, 3, 2, skySections) == 1);
+        CHECK(SelectNearestSkyOriginIndex(extCam, skyOrigins, 3, 4, skySections) == 2);
+        // Without section metadata, falls back cleanly to nearest Euclidean origin.
+        CHECK(SelectNearestSkyOriginIndex(spaceCam, skyOrigins, 3) == 0);
+        CHECK(SelectNearestSkyOriginIndex(deck8Cam, skyOrigins, 3) == 1);
+
+        const float localBrecha[3] = { -784.0f, -5232.0f, -1280.0f }; // 19u from sky0
+        const float worldBrecha[3] = { -784.0f, -8304.0f, -1280.0f }; // 3082u from sky0 (world dome)
+        const float s2Stardome[3]  = { -5331.0f, -594.0f, -1975.0f }; // Deck 8 stardome (far from sky0)
+        const float torpedoOrg[3]  = { -3850.0f, -8958.0f, -1625.0f }; // main space battle torpedo
+        CHECK(ShouldIncludeInSkyboxPass(localBrecha, skyOrigins[0], spaceCam, "sky/sky_brecha-rift.tik", true));
+        CHECK(!ShouldIncludeInSkyboxPass(s2Stardome, skyOrigins[0], spaceCam, "sky/sky_stardome-black.tik", false));
+        CHECK(!ShouldIncludeInSkyboxPass(worldBrecha, skyOrigins[0], spaceCam, "sky/sky_brecha-rift.tik", true));
+        CHECK(!ShouldIncludeInSkyboxPass(torpedoOrg, skyOrigins[0], spaceCam, "projectile/projectile-photonball-idryll-large-silent.tik", true));
+    }
+
+    // 12. FIX-06: Beam billboard up vector stays unit-length even on collinear viewmodel fire rays.
+    {
+        const float viewOrg[3] = { 0.0f, 0.0f, 0.0f };
+        const float start[3]   = { 16.0f, 0.0f, 0.0f };
+        const float end[3]     = { 1000.0f, 0.0f, 0.0f };
+        const float camUp[3]   = { 0.0f, 0.0f, 1.0f };
+        float up[3] = {};
+        ComputeBeamBillboardUp(start, end, viewOrg, camUp, up);
+        const float len = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+        CHECK(Near(len, 1.0f, 1e-4f));
+        // Perpendicular to beam direction (+X).
+        CHECK(std::fabs(up[0]) < 1e-4f);
+    }
 }
 
 } // namespace

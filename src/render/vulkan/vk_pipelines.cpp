@@ -46,6 +46,7 @@ static df3::vk_pipe::KeyFields vk_def_to_key_fields( const Vk_Pipeline_Def *def 
     f.vboSkinned         = def->vbo_ghoul2 ? 1u : 0u;
     f.vboStatic          = def->vbo_mdv ? 1u : 0u;
     f.vboInstanced       = def->vbo_instanced ? 1u : 0u;
+    f.vboDfwEval         = def->vbo_dfw_eval ? 1u : 0u;
     f.depthOnly          = def->depth_only ? 1u : 0u;
     f.shaderType         = static_cast<uint32_t>( def->shader_type );
     f.primitives         = static_cast<uint32_t>( def->primitives );
@@ -92,6 +93,7 @@ struct VkVertexInputBuilder {
 #ifdef USE_VBO
     qboolean is_ghoul2_vbo = qfalse;
     qboolean is_mdv_vbo = qfalse;
+    qboolean is_dfw_eval_vbo = qfalse;
 #endif
 
     uint32_t bind_stride( uint32_t in ) const noexcept {
@@ -106,7 +108,7 @@ struct VkVertexInputBuilder {
 
     void push_bind_instance( uint32_t binding, uint32_t stride ) noexcept {
 #ifdef USE_VBO
-        if ( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
+        if ( ( is_ghoul2_vbo || is_mdv_vbo || is_dfw_eval_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
             return;
 #endif
         bindings[num_binds].binding = binding;
@@ -117,7 +119,7 @@ struct VkVertexInputBuilder {
 
     void push_bind( uint32_t binding, uint32_t stride ) noexcept {
 #ifdef USE_VBO
-        if ( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
+        if ( ( is_ghoul2_vbo || is_mdv_vbo || is_dfw_eval_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
             return;
 #endif
         bindings[num_binds].binding = binding;
@@ -128,7 +130,7 @@ struct VkVertexInputBuilder {
 
     void push_attr( uint32_t location, uint32_t binding, VkFormat format ) noexcept {
 #ifdef USE_VBO
-        if ( ( is_ghoul2_vbo || is_mdv_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
+        if ( ( is_ghoul2_vbo || is_mdv_vbo || is_dfw_eval_vbo ) && ( binding == 1 || binding == 6 || binding == 7 ) )
             return;
 #endif
         attribs[num_attrs].location = location;
@@ -392,6 +394,7 @@ static bool vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def, 
 #ifdef USE_VBO
     vi->is_ghoul2_vbo = def->vbo_ghoul2;
     vi->is_mdv_vbo = def->vbo_mdv;
+    vi->is_dfw_eval_vbo = def->vbo_dfw_eval;
 #endif
 
 #ifdef USE_VBO_SS
@@ -536,7 +539,7 @@ static bool vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def, 
             case TYPE_FOG_ONLY:
                 break;
             default:
-                if ( def->vk_light_flags || def->vbo_ghoul2 || def->vbo_mdv )
+                if ( def->vk_light_flags || def->vbo_ghoul2 || def->vbo_mdv || def->vbo_dfw_eval )
                 {
                     vi->push_bind( 5, sizeof( vec4_t ) );    // normals
                     vi->push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
@@ -956,7 +959,7 @@ static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t re
 
     int vbo = 0;
     if ( def->vbo_ghoul2 )  vbo = 1;
-    if ( def->vbo_mdv )     vbo = 2;
+    if ( def->vbo_mdv || def->vbo_dfw_eval ) vbo = 2;
 
     // Lightmap shaders are only compiled for world/CPU geometry (vbo == 0) with tx1.
     if ( vbo != 0 && light == 1 )

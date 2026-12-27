@@ -17,6 +17,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ef_stitch_all import restore_glb_lights
+
 REPO_ROOT = Path("/home/ivan/eliteforce/repo")
 DATA_ROOT = Path("/home/ivan/eliteforce/data")
 BUILD_DIR = Path("/home/ivan/eliteforcebuild")
@@ -97,33 +100,50 @@ def fix_world(game: str, group: dict, args) -> dict:
         run_checked(stitch_cmd, f"stitch {game}/{wid}")
 
         orig_gltf, _ = read_glb_chunks(tmp_src / "scene.glb")
-        orig_lights = orig_gltf.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights", [])
+        new_manifest = json.loads((tmp_src / "stitch_manifest.json").read_text(encoding="utf-8"))
+        new_level_src = (tmp_src / "level.src").read_text(encoding="utf-8")
 
-    orig_by_name = {lt.get("name", ""): lt for lt in orig_lights if lt.get("name")}
-    curr_gltf, curr_rest = read_glb_chunks(scene_glb)
+    # Guard against offset drift between existing Blender geometry and new df3migrate stitch layout.
+    old_manifest_path = src_dir / "stitch_manifest.json"
+    if old_manifest_path.is_file():
+        old_manifest = json.loads(old_manifest_path.read_text(encoding="utf-8"))
+        old_parts = old_manifest.get("parts", [])
+        new_parts = new_manifest.get("parts", [])
+        if len(old_parts) == len(new_parts):
+            for op, np_ in zip(old_parts, new_parts):
+                oo = op.get("offset", [0, 0, 0])
+                no = np_.get("offset", [0, 0, 0])
+                if any(abs(float(oo[k]) - float(no[k])) > 1.0 for k in range(3)):
+                    raise RuntimeError(
+                        f"Part {op.get('index')} ({op.get('map')}) offset shifted {oo} -> {no}; "
+                        f"run ef_stitch_all.py --worlds {wid} instead"
+                    )
+
+    curr_gltf, _ = read_glb_chunks(scene_glb)
     curr_lights = curr_gltf.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights", [])
+    old_vals = sorted(float(lt.get("intensity", 0.0)) for lt in curr_lights) if curr_lights else [0.0]
+    old_med = old_vals[len(old_vals) // 2]
 
-    patched = 0
-    old_med = 0.0
-    new_med = 0.0
-    if curr_lights:
-        old_vals = sorted(float(lt.get("intensity", 0.0)) for lt in curr_lights)
-        old_med = old_vals[len(old_vals) // 2]
-        for i, lt in enumerate(curr_lights):
-            nm = lt.get("name", "")
-            ref = orig_by_name.get(nm) if nm in orig_by_name else (orig_lights[i] if i < len(orig_lights) else None)
-            if ref is not None:
-                lt["intensity"] = float(ref.get("intensity", lt.get("intensity", 1.0)))
-                if "color" in ref:
-                    lt["color"] = ref["color"]
-                if "range" in ref:
-                    lt["range"] = ref["range"]
-                if "spot" in ref:
-                    lt["spot"] = ref["spot"]
-                patched += 1
-        new_vals = sorted(float(lt.get("intensity", 0.0)) for lt in curr_lights)
-        new_med = new_vals[len(new_vals) // 2]
-        write_glb_chunks(scene_glb, curr_gltf, curr_rest)
+    _, new_count = restore_glb_lights(scene_glb, orig_gltf)
+    orig_lights = orig_gltf.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights", [])
+    new_vals = sorted(float(lt.get("intensity", 0.0)) for lt in orig_lights) if orig_lights else [0.0]
+    new_med = new_vals[len(new_vals) // 2]
+    patched = new_count
+
+    # Sync sky lines in level.src (e.g., zeroed zenith/horizon on dark/portal skies).
+    new_sky_lines = [ln for ln in new_level_src.splitlines() if ln.startswith("sky ")]
+    lsrc_path = src_dir / "level.src"
+    if lsrc_path.is_file() and new_sky_lines:
+        old_lines = lsrc_path.read_text(encoding="utf-8").splitlines()
+        out_lines = []
+        sky_idx = 0
+        for ln in old_lines:
+            if ln.startswith("sky ") and sky_idx < len(new_sky_lines):
+                out_lines.append(new_sky_lines[sky_idx])
+                sky_idx += 1
+            else:
+                out_lines.append(ln)
+        lsrc_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
 
     # Recompile .dfw (keeping existing .dfnav intact if present unless --regen-nav)
     conv_cmd = [

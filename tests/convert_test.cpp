@@ -14,6 +14,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/convert/level_compile.h"
 #include "tools/convert/level_src.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -458,6 +459,119 @@ void TestDuplicateMaterialNodrawAndVertexLitProp()
 	Check(chairLm == dfw::kLightmapNone, "vertex-lit baked prop keeps kLightmapNone instead of subpixel PackUnmappedTriangles");
 }
 
+void TestOversizedBlenderUv1MeshSplitsAcrossLightmapPages()
+{
+	// Simulate an oversized deck wall mesh (4x4 grid of 1024x1024u quads spanning 6000x6000u)
+	// arriving from Blender with one shared [0,1] UV1 sheet. Packing it onto a single 128x128
+	// page yields >40 units/texel giant blocks; CompileLevel must split UV1 islands spatially
+	// across multiple lightmap pages and bound cluster AABB sizes.
+	df3convert::LevelSource src;
+	src.materials.push_back({ "texture/enterprise/deck8_wall", 0u, dfw::kContentSolid });
+
+	df3convert::SceneMesh giant;
+	giant.name = "p2_m0_giant_wall";
+	giant.material = "texture/enterprise/deck8_wall";
+	giant.modelIdx = 0;
+	giant.lightmapNum = dfw::kLightmapNone;
+	giant.attrBits = dfw::kAttrUv1;
+
+	const int grid = 4;
+	const float cell = 1024.0f;
+	const float step = 1500.0f;
+	for (int gy = 0; gy < grid; ++gy)
+	{
+		for (int gx = 0; gx < grid; ++gx)
+		{
+			const float x0 = gx * step;
+			const float y0 = gy * step;
+			const float u0 = (float)gx / (float)grid + 0.01f;
+			const float v0 = (float)gy / (float)grid + 0.01f;
+			const float u1 = (float)(gx + 1) / (float)grid - 0.01f;
+			const float v1 = (float)(gy + 1) / (float)grid - 0.01f;
+			const uint32_t base = (uint32_t)(giant.positions.size() / 3u);
+			const float pts[4][3] = {
+				{ x0, y0, 0.0f },
+				{ x0 + cell, y0, 0.0f },
+				{ x0 + cell, y0 + cell, 0.0f },
+				{ x0, y0 + cell, 0.0f },
+			};
+			const float uv1s[4][2] = { { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 } };
+			for (int k = 0; k < 4; ++k)
+			{
+				giant.positions.insert(giant.positions.end(), { pts[k][0], pts[k][1], pts[k][2] });
+				giant.normals.insert(giant.normals.end(), { 0.0f, 0.0f, 1.0f });
+				giant.uv0.insert(giant.uv0.end(), { (k == 1 || k == 2) ? 4.0f : 0.0f, (k >= 2) ? 4.0f : 0.0f });
+				giant.uv1.insert(giant.uv1.end(), { uv1s[k][0], uv1s[k][1] });
+			}
+			giant.indices.insert(giant.indices.end(), { base + 0, base + 1, base + 2, base + 0, base + 2, base + 3 });
+		}
+	}
+	src.meshes.push_back(giant);
+
+	df3convert::CompileOptions opt;
+	opt.autoPackLightmapUv1 = true;
+	opt.lightmapUnitsPerTexel = 18.0f;
+	opt.lightmapPagePixels = 128u;
+
+	dfw::World world;
+	std::string err;
+	Check(df3convert::CompileLevel(src, 789u, opt, world, nullptr, err), "CompileLevel succeeds on giant UV1 mesh");
+
+	std::vector<int16_t> pages;
+	float maxExtent = 0.0f;
+	for (const auto& cl : world.clusters)
+	{
+		if (cl.lightmapNum >= 0 &&
+			std::find(pages.begin(), pages.end(), cl.lightmapNum) == pages.end())
+		{
+			pages.push_back(cl.lightmapNum);
+		}
+		for (int a = 0; a < 3; ++a)
+			maxExtent = std::max(maxExtent, cl.maxs[a] - cl.mins[a]);
+	}
+	Check(pages.size() >= 3u, "FIX-06: oversized UV1 mesh splits across >= 3 lightmap pages");
+	Check(maxExtent <= 2600.0f, "FIX-06: split clusters have bounded spatial AABB extent");
+
+	// Low-fill Blender Smart-UV sheet (~0.09 fill, like curved Deck 8 wall) must get a much
+	// larger atlas allocation than a 0.90-fill sheet of identical 3D area.
+	auto compileFilledQuad = [&](float uvSide) {
+		df3convert::LevelSource s;
+		s.materials.push_back({ "texture/enterprise/base3", 0u, dfw::kContentSolid });
+		df3convert::SceneMesh m;
+		m.name = "low_fill_wall";
+		m.material = "texture/enterprise/base3";
+		m.modelIdx = 0;
+		m.lightmapNum = dfw::kLightmapNone;
+		m.attrBits = dfw::kAttrUv1;
+		m.positions = { 0, 0, 0, 512, 0, 0, 512, 512, 0, 0, 512, 0 };
+		m.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1 };
+		m.uv0 = { 0, 0, 4, 0, 4, 4, 0, 4 };
+		// Two corners spanning [0,1]x[0,1] while triangle area is uvSide^2
+		m.uv1 = { 0.0f, 0.0f, uvSide, 0.0f, uvSide, uvSide, 0.0f, uvSide };
+		m.indices = { 0, 1, 2, 0, 2, 3 };
+		// Add a tiny degenerate-area marker triangle at (1,1) so spanU=spanV=1
+		m.positions.insert(m.positions.end(), { 512, 512, 0, 513, 512, 0, 512, 513, 0 });
+		m.normals.insert(m.normals.end(), { 0, 0, 1, 0, 0, 1, 0, 0, 1 });
+		m.uv0.insert(m.uv0.end(), { 0, 0, 0.01f, 0, 0, 0.01f });
+		m.uv1.insert(m.uv1.end(), { 0.99f, 0.99f, 1.0f, 0.99f, 0.99f, 1.0f });
+		m.indices.insert(m.indices.end(), { 4, 5, 6 });
+		s.meshes.push_back(std::move(m));
+		dfw::World w;
+		std::string e;
+		Check(df3convert::CompileLevel(s, 790u, opt, w, nullptr, e), "CompileLevel succeeds on fill test");
+		float umin = 1.0f, umax = 0.0f;
+		for (size_t i = 0; i + 1 < w.clusters[0].uv1.size(); i += 2)
+		{
+			umin = std::min(umin, w.clusters[0].uv1[i]);
+			umax = std::max(umax, w.clusters[0].uv1[i]);
+		}
+		return umax - umin;
+	};
+	const float spanHighFill = compileFilledQuad(0.95f);
+	const float spanLowFill = compileFilledQuad(0.30f);
+	Check(spanLowFill > spanHighFill * 1.8f, "FIX-06: sparse UV1 fill allocates proportionally more atlas pixels");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -468,6 +582,7 @@ int main(int argc, char** argv)
 	TestCollisionGlbAndRenderDecoupling(tmpDir);
 	TestLiquidOfflineSubdivision();
 	TestDuplicateMaterialNodrawAndVertexLitProp();
+	TestOversizedBlenderUv1MeshSplitsAcrossLightmapPages();
 
 	if (gFailures != 0)
 	{

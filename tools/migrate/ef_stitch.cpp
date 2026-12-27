@@ -228,6 +228,248 @@ void ComputePlayableBounds(const df3convert::LevelSource& src, float mins[3], fl
 	for (int a = 0; a < 3; ++a) { mins[a] = -128.0f; maxs[a] = 128.0f; }
 }
 
+// Compute complete 3D bounds including outer SURF_SKY/skyportal geometry, models,
+// areaCells, and entity origins so stitched parts never overlap in world or PVS space.
+void ComputeFullBounds(const df3convert::LevelSource& src, float mins[3], float maxs[3])
+{
+	for (int a = 0; a < 3; ++a)
+	{
+		mins[a] = std::numeric_limits<float>::max();
+		maxs[a] = -std::numeric_limits<float>::max();
+	}
+	bool found = false;
+	auto expandPt = [&](float x, float y, float z) {
+		mins[0] = std::min(mins[0], x); maxs[0] = std::max(maxs[0], x);
+		mins[1] = std::min(mins[1], y); maxs[1] = std::max(maxs[1], y);
+		mins[2] = std::min(mins[2], z); maxs[2] = std::max(maxs[2], z);
+		found = true;
+	};
+	auto expandBox = [&](const float bmin[3], const float bmax[3]) {
+		if (bmax[0] < bmin[0] || bmax[1] < bmin[1] || bmax[2] < bmin[2])
+			return;
+		expandPt(bmin[0], bmin[1], bmin[2]);
+		expandPt(bmax[0], bmax[1], bmax[2]);
+	};
+
+	for (const auto& m : src.meshes)
+	{
+		for (size_t i = 0; i + 2 < m.positions.size(); i += 3)
+			expandPt(m.positions[i], m.positions[i + 1], m.positions[i + 2]);
+	}
+	for (const auto& md : src.models)
+		expandBox(md.mins, md.maxs);
+	for (const auto& ac : src.areaCells)
+		expandBox(ac.mins, ac.maxs);
+	for (const auto& e : ParseEnts(src.entities))
+	{
+		float org[3];
+		if (e.Has("origin") && ParseVec3(e.Get("origin"), org))
+		{
+			const float emin[3] = { org[0] - 64.0f, org[1] - 64.0f, org[2] - 64.0f };
+			const float emax[3] = { org[0] + 64.0f, org[1] + 64.0f, org[2] + 64.0f };
+			expandBox(emin, emax);
+		}
+	}
+
+	if (!found || maxs[0] < mins[0])
+		ComputePlayableBounds(src, mins, maxs);
+}
+
+struct PlacedBox
+{
+	float mins[3];
+	float maxs[3];
+};
+
+bool BoxesOverlapPadded(const float aMin[3], const float aMax[3],
+						const float bMin[3], const float bMax[3],
+						float pad)
+{
+	return aMin[0] < (bMax[0] + pad) && (aMax[0] + pad) > bMin[0] &&
+		   aMin[1] < (bMax[1] + pad) && (aMax[1] + pad) > bMin[1] &&
+		   aMin[2] < (bMax[2] + pad) && (aMax[2] + pad) > bMin[2];
+}
+
+bool FitsWorldCoordLimits(const float bMin[3], const float bMax[3], float limit = 65500.0f)
+{
+	for (int a = 0; a < 3; ++a)
+	{
+		const float effLimit = std::max(limit, 0.5f * (bMax[a] - bMin[a]) + 256.0f);
+		if (bMin[a] < -effLimit || bMax[a] > effLimit)
+			return false;
+	}
+	return true;
+}
+
+bool CandidateValid(const float fmin[3], const float fmax[3],
+					const std::array<float, 3>& off,
+					const std::vector<PlacedBox>& placed,
+					float pad)
+{
+	const float bmin[3] = { fmin[0] + off[0], fmin[1] + off[1], fmin[2] + off[2] };
+	const float bmax[3] = { fmax[0] + off[0], fmax[1] + off[1], fmax[2] + off[2] };
+	if (!FitsWorldCoordLimits(bmin, bmax))
+		return false;
+	for (const auto& pb : placed)
+	{
+		if (BoxesOverlapPadded(bmin, bmax, pb.mins, pb.maxs, pad))
+			return false;
+	}
+	return true;
+}
+
+float ClampOffsetForAxis(float lo, float hi, float desiredOff, float limit = 65400.0f)
+{
+	const float minOff = -limit - lo;
+	const float maxOff = limit - hi;
+	if (minOff > maxOff)
+		return 0.5f * (minOff + maxOff);
+	return std::clamp(desiredOff, minOff, maxOff);
+}
+
+// Find a guaranteed non-overlapping 3D offset inside +/-63500, checking preferred first
+// then trying Z-layers (handles giant skybox shells cleanly) and X/Y columns.
+bool FindNonOverlappingOffset(const float fmin[3], const float fmax[3],
+							  const std::array<float, 3>& preferred,
+							  const std::vector<PlacedBox>& placed,
+							  float pad,
+							  std::array<float, 3>& outOff)
+{
+	if (CandidateValid(fmin, fmax, preferred, placed, pad))
+	{
+		outOff = preferred;
+		return true;
+	}
+
+	float uMin[3] = { 0, 0, 0 }, uMax[3] = { 0, 0, 0 };
+	if (!placed.empty())
+	{
+		for (int a = 0; a < 3; ++a) { uMin[a] = placed[0].mins[a]; uMax[a] = placed[0].maxs[a]; }
+		for (size_t i = 1; i < placed.size(); ++i)
+		{
+			for (int a = 0; a < 3; ++a)
+			{
+				uMin[a] = std::min(uMin[a], placed[i].mins[a]);
+				uMax[a] = std::max(uMax[a], placed[i].maxs[a]);
+			}
+		}
+	}
+	const float cx = 0.5f * (fmin[0] + fmax[0]);
+	const float cy = 0.5f * (fmin[1] + fmax[1]);
+	const float cz = 0.5f * (fmin[2] + fmax[2]);
+	const float uCx = 0.5f * (uMin[0] + uMax[0]);
+	const float uCy = 0.5f * (uMin[1] + uMax[1]);
+	const float uCz = 0.5f * (uMin[2] + uMax[2]);
+
+	const float baseX = ClampOffsetForAxis(fmin[0], fmax[0], uCx - cx);
+	const float baseY = ClampOffsetForAxis(fmin[1], fmax[1], uCy - cy);
+	const float baseZ = ClampOffsetForAxis(fmin[2], fmax[2], uCz - cz);
+
+	std::vector<std::array<float, 3>> cands = {
+		// 1. Clean Z-slabs below/above union (packs wide exterior/skybox maps effortlessly).
+		{ baseX, baseY, (uMin[2] - pad) - fmax[2] },
+		{ baseX, baseY, (uMax[2] + pad) - fmin[2] },
+		// 2. Clean X/Y non-overlapping shelves aligned to placed union.
+		{ (uMax[0] + pad) - fmin[0], baseY, baseZ },
+		{ (uMin[0] - pad) - fmax[0], baseY, baseZ },
+		{ baseX, (uMax[1] + pad) - fmin[1], baseZ },
+		{ baseX, (uMin[1] - pad) - fmax[1], baseZ },
+	};
+	// 3. Per-placed-box adjacent faces (packs tightly around uneven footprints).
+	for (const auto& pb : placed)
+	{
+		const float px = ClampOffsetForAxis(fmin[0], fmax[0], 0.5f * (pb.mins[0] + pb.maxs[0]) - cx);
+		const float py = ClampOffsetForAxis(fmin[1], fmax[1], 0.5f * (pb.mins[1] + pb.maxs[1]) - cy);
+		const float pz = ClampOffsetForAxis(fmin[2], fmax[2], pb.mins[2] - fmin[2]);
+		cands.push_back({ px, py, (pb.mins[2] - pad) - fmax[2] });
+		cands.push_back({ px, py, (pb.maxs[2] + pad) - fmin[2] });
+		cands.push_back({ (pb.maxs[0] + pad) - fmin[0], py, pz });
+		cands.push_back({ (pb.mins[0] - pad) - fmax[0], py, pz });
+		cands.push_back({ px, (pb.maxs[1] + pad) - fmin[1], pz });
+		cands.push_back({ px, (pb.mins[1] - pad) - fmax[1], pz });
+	}
+
+	bool foundBest = false;
+	double bestScore = std::numeric_limits<double>::max();
+	for (const auto& c : cands)
+	{
+		if (!CandidateValid(fmin, fmax, c, placed, pad))
+			continue;
+		const double ex = std::max(std::fabs(fmin[0] + c[0]), std::fabs(fmax[0] + c[0]));
+		const double ey = std::max(std::fabs(fmin[1] + c[1]), std::fabs(fmax[1] + c[1]));
+		const double ez = std::max(std::fabs(fmin[2] + c[2]), std::fabs(fmax[2] + c[2]));
+		const double score = std::max({ ex, ey, ez }) + 0.1 * (ex + ey + ez);
+		if (score < bestScore)
+		{
+			bestScore = score;
+			outOff = c;
+			foundBest = true;
+		}
+	}
+	if (foundBest)
+		return true;
+
+	// 4. Exact 3D extreme-point search over placed-box faces + world boundary faces.
+	// Needed for multi-deck hubs (e.g. uss_enterprise_e) where several decks have wide skyboxes.
+	std::vector<float> xs = { baseX, ClampOffsetForAxis(fmin[0], fmax[0], -65400.0f - fmin[0]), ClampOffsetForAxis(fmin[0], fmax[0], 65400.0f - fmax[0]) };
+	std::vector<float> ys = { baseY, ClampOffsetForAxis(fmin[1], fmax[1], -65400.0f - fmin[1]), ClampOffsetForAxis(fmin[1], fmax[1], 65400.0f - fmax[1]) };
+	std::vector<float> zs = { baseZ, ClampOffsetForAxis(fmin[2], fmax[2], -65400.0f - fmin[2]), ClampOffsetForAxis(fmin[2], fmax[2], 65400.0f - fmax[2]) };
+	for (const auto& pb : placed)
+	{
+		xs.push_back((pb.maxs[0] + pad) - fmin[0]);
+		xs.push_back((pb.mins[0] - pad) - fmax[0]);
+		xs.push_back(pb.mins[0] - fmin[0]);
+		ys.push_back((pb.maxs[1] + pad) - fmin[1]);
+		ys.push_back((pb.mins[1] - pad) - fmax[1]);
+		ys.push_back(pb.mins[1] - fmin[1]);
+		zs.push_back((pb.maxs[2] + pad) - fmin[2]);
+		zs.push_back((pb.mins[2] - pad) - fmax[2]);
+		zs.push_back(pb.mins[2] - fmin[2]);
+	}
+	auto dedup = [](std::vector<float>& v) {
+		std::sort(v.begin(), v.end());
+		std::vector<float> out;
+		for (float x : v)
+		{
+			if (out.empty() || std::fabs(x - out.back()) > 1.0f)
+				out.push_back(x);
+		}
+		v.swap(out);
+	};
+	dedup(xs);
+	dedup(ys);
+	dedup(zs);
+	const float limX = std::max(65500.0f, 0.5f * (fmax[0] - fmin[0]) + 256.0f);
+	const float limY = std::max(65500.0f, 0.5f * (fmax[1] - fmin[1]) + 256.0f);
+	for (float ox : xs)
+	{
+		if (fmin[0] + ox < -limX || fmax[0] + ox > limX)
+			continue;
+		for (float oy : ys)
+		{
+			if (fmin[1] + oy < -limY || fmax[1] + oy > limY)
+				continue;
+			for (float oz : zs)
+			{
+				const std::array<float, 3> c = { ox, oy, oz };
+				if (!CandidateValid(fmin, fmax, c, placed, pad))
+					continue;
+				const double ex = std::max(std::fabs(fmin[0] + ox), std::fabs(fmax[0] + ox));
+				const double ey = std::max(std::fabs(fmin[1] + oy), std::fabs(fmax[1] + oy));
+				const double ez = std::max(std::fabs(fmin[2] + oz), std::fabs(fmax[2] + oz));
+				const double score = std::max({ ex, ey, ez }) + 0.1 * (ex + ey + ez);
+				if (score < bestScore)
+				{
+					bestScore = score;
+					outOff = c;
+					foundBest = true;
+				}
+			}
+		}
+	}
+	return foundBest;
+}
+
 bool FindPartSpawn(const std::vector<EntKV>& ents, const float pmin[3], const float pmax[3],
 				   float outOrigin[3], float& outAngle)
 {
@@ -292,27 +534,45 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 	for (size_t i = 0; i < parts.size(); ++i)
 		partByMap[CleanMapKey(parts[i].mapName)] = i;
 
-	// Compute playable bounds per part and compact non-overlapping 3D offsets.
+	// Compute both playable bounds (for spawn/manifest) and full 3D bounds (including
+	// SURF_SKY, skyportal, models, areaCells, entities) so stitched parts never overlap.
 	// Part 0 stays at (0,0,0) so its retail script/camera coordinates stay exact.
 	std::vector<std::array<float, 3>> pmins(parts.size()), pmaxs(parts.size());
+	std::vector<std::array<float, 3>> fmins(parts.size()), fmaxs(parts.size());
 	for (size_t i = 0; i < parts.size(); ++i)
+	{
 		ComputePlayableBounds(parts[i].src, pmins[i].data(), pmaxs[i].data());
+		ComputeFullBounds(parts[i].src, fmins[i].data(), fmaxs[i].data());
+	}
 
 	std::vector<std::array<float, 3>> offsets(parts.size(), { 0.0f, 0.0f, 0.0f });
 	if (parts[0].hasExplicitOffset)
 		offsets[0] = { parts[0].offset[0], parts[0].offset[1], parts[0].offset[2] };
 
-	const float p0Cx = 0.5f * (pmins[0][0] + pmaxs[0][0]) + offsets[0][0];
-	const float p0Cy = 0.5f * (pmins[0][1] + pmaxs[0][1]) + offsets[0][1];
-	float colMinZ = pmins[0][2] + offsets[0][2];
-	float shipMaxX = pmaxs[0][0] + offsets[0][0];
-	float shipMinY = pmins[0][1] + offsets[0][1];
+	std::vector<PlacedBox> placed;
+	placed.reserve(parts.size());
+	auto recordPlaced = [&](size_t i) {
+		PlacedBox pb;
+		for (int a = 0; a < 3; ++a)
+		{
+			pb.mins[a] = fmins[i][a] + offsets[i][a];
+			pb.maxs[a] = fmaxs[i][a] + offsets[i][a];
+		}
+		placed.push_back(pb);
+	};
+	recordPlaced(0);
+
+	const float p0Cx = 0.5f * (fmins[0][0] + fmaxs[0][0]) + offsets[0][0];
+	const float p0Cy = 0.5f * (fmins[0][1] + fmaxs[0][1]) + offsets[0][1];
+	float colMinZ = fmins[0][2] + offsets[0][2];
+	float shipMaxX = fmaxs[0][0] + offsets[0][0];
+	float shipMinY = fmins[0][1] + offsets[0][1];
 
 	const size_t deckCount = opt.isHub
 		? std::min(parts.size(), opt.hubDeckCount > 0 ? opt.hubDeckCount : parts.size())
 		: parts.size();
 
-	// Vertical Z-stack for ship decks (or campaign parts, wrapping column if Z drops past -20000).
+	// Vertical Z-stack for ship decks / campaign parts with full-bounds non-overlap guarantee.
 	float colCenterX = p0Cx;
 	float colCenterY = p0Cy;
 	float colMaxX = shipMaxX;
@@ -324,26 +584,41 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 		}
 		else
 		{
-			const float w = pmaxs[i][0] - pmins[i][0];
-			const float h = pmaxs[i][2] - pmins[i][2];
-			const float cx = 0.5f * (pmins[i][0] + pmaxs[i][0]);
-			const float cy = 0.5f * (pmins[i][1] + pmaxs[i][1]);
+			const float h = fmaxs[i][2] - fmins[i][2];
+			const float cx = 0.5f * (fmins[i][0] + fmaxs[i][0]);
+			const float cy = 0.5f * (fmins[i][1] + fmaxs[i][1]);
 
-			if (colMinZ - kPartPad - h < -22000.0f)
+			std::array<float, 3> preferred;
+			if (colMinZ - kPartPad - h < -24000.0f)
 			{
-				// Start a fresh vertical column to the +X side to stay comfortably within +/-65536.
-				colCenterX = colMaxX + kPartPad + 0.5f * w;
-				colMinZ = pmaxs[0][2] + offsets[0][2] + kPartPad;
+				const float startX = colMaxX + kPartPad;
+				preferred = {
+					startX - fmins[i][0],
+					ClampOffsetForAxis(fmins[i][1], fmaxs[i][1], colCenterY - cy),
+					(fmaxs[0][2] + offsets[0][2]) - fmaxs[i][2]
+				};
 			}
-			const float dx = colCenterX - cx;
-			const float dy = colCenterY - cy;
-			const float dz = (colMinZ - kPartPad) - pmaxs[i][2];
-			offsets[i] = { dx, dy, dz };
-			colMinZ = pmins[i][2] + dz;
-			colMaxX = std::max(colMaxX, pmaxs[i][0] + dx);
-			shipMaxX = std::max(shipMaxX, pmaxs[i][0] + dx);
-			shipMinY = std::min(shipMinY, pmins[i][1] + dy);
+			else
+			{
+				preferred = {
+					ClampOffsetForAxis(fmins[i][0], fmaxs[i][0], colCenterX - cx),
+					ClampOffsetForAxis(fmins[i][1], fmaxs[i][1], colCenterY - cy),
+					(colMinZ - kPartPad) - fmaxs[i][2]
+				};
+			}
+
+			if (!FindNonOverlappingOffset(fmins[i].data(), fmaxs[i].data(), preferred, placed, kPartPad, offsets[i]))
+			{
+				err = "StitchLevelSources: failed to place part '" + parts[i].mapName +
+					  "' without 3D overlap inside +/-63500";
+				return false;
+			}
+			colMinZ = std::min(colMinZ, fmins[i][2] + offsets[i][2]);
+			colMaxX = std::max(colMaxX, fmaxs[i][0] + offsets[i][0]);
+			shipMaxX = std::max(shipMaxX, fmaxs[i][0] + offsets[i][0]);
+			shipMinY = std::min(shipMinY, fmins[i][1] + offsets[i][1]);
 		}
+		recordPlaced(i);
 	}
 
 	// Remaining hub annexes (holodecks, brig, training rooms): pack in a compact 2D XY grid beside the ship.
@@ -355,7 +630,7 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 		float curY = shipMinY;
 		float rowMaxY = curY;
 		const float startX = curX;
-		const float baseZ = pmins[0][2] + offsets[0][2];
+		const float baseZ = fmins[0][2] + offsets[0][2];
 
 		for (size_t k = 0; k < extraCount; ++k)
 		{
@@ -363,20 +638,30 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 			if (parts[i].hasExplicitOffset)
 			{
 				offsets[i] = { parts[i].offset[0], parts[i].offset[1], parts[i].offset[2] };
-				continue;
 			}
-			if (k > 0 && (k % cols) == 0)
+			else
 			{
-				curX = startX;
-				curY = rowMaxY + kPartPad;
-				rowMaxY = curY;
+				if (k > 0 && (k % cols) == 0)
+				{
+					curX = startX;
+					curY = rowMaxY + kPartPad;
+					rowMaxY = curY;
+				}
+				const std::array<float, 3> preferred = {
+					curX - fmins[i][0],
+					curY - fmins[i][1],
+					baseZ - fmins[i][2]
+				};
+				if (!FindNonOverlappingOffset(fmins[i].data(), fmaxs[i].data(), preferred, placed, kPartPad, offsets[i]))
+				{
+					err = "StitchLevelSources: failed to place hub annex '" + parts[i].mapName +
+						  "' without 3D overlap inside +/-63500";
+					return false;
+				}
+				curX = fmaxs[i][0] + offsets[i][0] + kPartPad;
+				rowMaxY = std::max(rowMaxY, fmaxs[i][1] + offsets[i][1]);
 			}
-			const float dx = curX - pmins[i][0];
-			const float dy = curY - pmins[i][1];
-			const float dz = baseZ - pmins[i][2];
-			offsets[i] = { dx, dy, dz };
-			curX = pmaxs[i][0] + dx + kPartPad;
-			rowMaxY = std::max(rowMaxY, pmaxs[i][1] + dy);
+			recordPlaced(i);
 		}
 	}
 
@@ -690,11 +975,17 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 		//   s<pi>_entry_spawn   (resolved by Turbolift / stitch_goto_s<pi>)
 		//   s<pi>_spawn         (named info_player_start for "map <world>$s<pi>_spawn")
 		{
+			const float partFullMin[3] = { fmins[pi][0] + off[0], fmins[pi][1] + off[1], fmins[pi][2] + off[2] };
+			const float partFullMax[3] = { fmaxs[pi][0] + off[0], fmaxs[pi][1] + off[1], fmaxs[pi][2] + off[2] };
+
 			EntKV destMap;
 			destMap.Set("classname", "func_teleportdest");
 			destMap.Set("targetname", "stitch_map_" + mapId);
 			destMap.Set("origin", FmtVec3(worldSpawn));
 			destMap.Set("angle", angBuf);
+			destMap.Set("stitch_part", std::to_string(pi));
+			destMap.Set("stitch_mins", FmtVec3(partFullMin));
+			destMap.Set("stitch_maxs", FmtVec3(partFullMax));
 			EmitEnt(entOut, destMap);
 
 			EntKV destIdx;

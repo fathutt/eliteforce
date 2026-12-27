@@ -1378,8 +1378,8 @@ void		R_Modellist_f ( void );
 //====================================================
 
 
-#define	MAX_DRAWIMAGES			4096
-#define	MAX_LIGHTMAPS			256
+#define	MAX_DRAWIMAGES			12288
+#define	MAX_LIGHTMAPS			4096
 #define	MAX_SKINS				1024
 
 #define	MAX_DRAWSURFS			0x10000

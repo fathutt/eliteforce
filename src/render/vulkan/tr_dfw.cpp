@@ -1340,6 +1340,41 @@ int R_DfwPointCluster( const world_t *world, const vec3_t p )
 	return bestCluster;
 }
 
+static qboolean R_DfwStageNeedsGpuEval( const shaderStage_t *stage )
+{
+	for ( uint32_t b = 0; b < stage->numTexBundles; ++b )
+	{
+		const textureBundle_t &bnd = stage->bundle[b];
+		if ( bnd.image[0] == nullptr )
+			continue;
+		if ( bnd.numTexMods > 0 || bnd.tcGen == TCGEN_ENVIRONMENT_MAPPED )
+			return qtrue;
+		switch ( bnd.rgbGen )
+		{
+		case CGEN_WAVEFORM:
+		case CGEN_CONST:
+		case CGEN_ENTITY:
+		case CGEN_ONE_MINUS_ENTITY:
+			return qtrue;
+		default:
+			break;
+		}
+		switch ( bnd.alphaGen )
+		{
+		case AGEN_WAVEFORM:
+		case AGEN_CONST:
+		case AGEN_ENTITY:
+		case AGEN_ONE_MINUS_ENTITY:
+		case AGEN_LIGHTING_SPECULAR:
+		case AGEN_PORTAL:
+			return qtrue;
+		default:
+			break;
+		}
+	}
+	return qfalse;
+}
+
 static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t *ent )
 {
 	if ( !shader || shader->isSky || shader->backdropCube || shader->numDeforms > 0 )
@@ -1360,14 +1395,24 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 			return qfalse;
 
 		++activeStages;
+		const qboolean needsGpuEval = R_DfwStageNeedsGpuEval( stage );
+		if ( needsGpuEval )
+		{
+			// vbo_dfw_eval reuses USE_VBO_STATIC shaders (no lightmap tx1 or vertex color attr).
+			if ( !vk.vboMdvActive )
+				return qfalse;
+			if ( stage->numTexBundles > 1 && stage->bundle[1].isLightmap && !stage->bundle[0].isLightmap )
+				return qfalse;
+		}
+
 		for ( uint32_t b = 0; b < stage->numTexBundles; ++b )
 		{
 			const textureBundle_t &bnd = stage->bundle[b];
 			if ( bnd.image[0] == nullptr )
 				continue;
-			if ( bnd.numTexMods > 0 )
-				return qfalse;
 			if ( bnd.adjustColorsForFog != ACFF_NONE )
+				return qfalse;
+			if ( needsGpuEval && bnd.isLightmap )
 				return qfalse;
 
 			switch ( bnd.tcGen )
@@ -1376,9 +1421,8 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 			case TCGEN_TEXTURE:
 			case TCGEN_LIGHTMAP:
 			case TCGEN_UV2:
-				break;
 			case TCGEN_ENVIRONMENT_MAPPED:
-				return qfalse;
+				break;
 			default:
 				return qfalse;
 			}
@@ -1388,8 +1432,16 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 			case CGEN_BAD:
 			case CGEN_IDENTITY:
 			case CGEN_IDENTITY_LIGHTING:
+				break;
 			case CGEN_EXACT_VERTEX:
 			case CGEN_VERTEX:
+				if ( needsGpuEval )
+					return qfalse;
+				break;
+			case CGEN_WAVEFORM:
+			case CGEN_CONST:
+			case CGEN_ENTITY:
+			case CGEN_ONE_MINUS_ENTITY:
 				break;
 			default:
 				return qfalse;
@@ -1399,9 +1451,15 @@ static qboolean R_DfwCanUseWorldVbo( const shader_t *shader, const trRefEntity_t
 			{
 			case AGEN_IDENTITY:
 			case AGEN_SKIP:
+			case AGEN_WAVEFORM:
+			case AGEN_CONST:
+			case AGEN_ENTITY:
+			case AGEN_ONE_MINUS_ENTITY:
+			case AGEN_LIGHTING_SPECULAR:
+			case AGEN_PORTAL:
 				break;
 			case AGEN_VERTEX:
-				if ( bnd.rgbGen != CGEN_EXACT_VERTEX && bnd.rgbGen != CGEN_VERTEX )
+				if ( needsGpuEval || ( bnd.rgbGen != CGEN_EXACT_VERTEX && bnd.rgbGen != CGEN_VERTEX ) )
 					return qfalse;
 				break;
 			default:

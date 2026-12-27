@@ -169,6 +169,119 @@ int main()
 		CHECK(merged.entities.find("\"targetname\" \"stitch_map__holodeck_proton\"") != std::string::npos);
 	}
 
+	// 3. FIX-06: Giant outer skyportal / exterior shell (like s02e05 m6-exterior) MUST NOT
+	//    overlap any other part's full geometry/areaCells/entity bounds and MUST stay inside +/-64000.
+	{
+		auto makeBoxPart = [](const std::string& name,
+							  const float playMin[3], const float playMax[3],
+							  const float skyMin[3], const float skyMax[3]) {
+			df3migrate::StitchPart p;
+			p.mapName = name;
+			dfw::Material matWall;
+			matWall.name = "texture/enterprise/wall";
+			p.src.materials.push_back(matWall);
+			dfw::Material matSky;
+			matSky.name = "texture/common/skyportal";
+			matSky.surfaceFlags = SURF_SKY;
+			p.src.materials.push_back(matSky);
+
+			df3convert::ModelBrushRange wm;
+			for (int a = 0; a < 3; ++a)
+			{
+				wm.mins[a] = std::min(playMin[a], skyMin[a]);
+				wm.maxs[a] = std::max(playMax[a], skyMax[a]);
+			}
+			wm.firstBrush = 0; wm.brushCount = 0;
+			p.src.models.push_back(wm);
+
+			df3convert::SceneMesh mPlay;
+			mPlay.name = "play";
+			mPlay.material = "texture/enterprise/wall";
+			mPlay.modelIdx = 0;
+			mPlay.positions = {
+				playMin[0], playMin[1], playMin[2],
+				playMax[0], playMin[1], playMin[2],
+				playMax[0], playMax[1], playMax[2]
+			};
+			mPlay.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
+			mPlay.uv0 = { 0, 0, 1, 0, 1, 1 };
+			mPlay.indices = { 0, 1, 2 };
+			p.src.meshes.push_back(mPlay);
+
+			df3convert::SceneMesh mSky;
+			mSky.name = "sky";
+			mSky.material = "texture/common/skyportal";
+			mSky.surfaceFlags = SURF_SKY;
+			mSky.modelIdx = 0;
+			mSky.positions = {
+				skyMin[0], skyMin[1], skyMin[2],
+				skyMax[0], skyMin[1], skyMin[2],
+				skyMax[0], skyMax[1], skyMax[2]
+			};
+			mSky.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
+			mSky.uv0 = { 0, 0, 1, 0, 1, 1 };
+			mSky.indices = { 0, 1, 2 };
+			p.src.meshes.push_back(mSky);
+
+			dfw::AreaCell ac;
+			for (int a = 0; a < 3; ++a)
+			{
+				ac.mins[a] = std::min(playMin[a], skyMin[a]);
+				ac.maxs[a] = std::max(playMax[a], skyMax[a]);
+			}
+			ac.area = 0;
+			ac.cluster = 0;
+			p.src.areaCells.push_back(ac);
+			p.src.vis.numClusters = 1;
+			p.src.vis.rowBytes = 1;
+			p.src.vis.bits = { 0x01 };
+			p.src.entities = "{\n\"classname\" \"worldspawn\"\n}\n{\n\"classname\" \"info_player_start\"\n\"origin\" \"0 0 32\"\n}\n";
+			return p;
+		};
+
+		const float p0PlayMin[3] = { -1000, -1000, 0 }, p0PlayMax[3] = { 1000, 1000, 500 };
+		const float p0SkyMin[3]  = { -12000, -10000, -3500 }, p0SkyMax[3] = { 2000, -2000, 1000 };
+		const float p1PlayMin[3] = { -800, -800, 0 }, p1PlayMax[3] = { 800, 800, 400 };
+		const float p1SkyMin[3]  = { -1200, -1200, -200 }, p1SkyMax[3] = { 1200, 1200, 600 };
+		const float p2PlayMin[3] = { -2500, -1500, 0 }, p2PlayMax[3] = { 2500, 1500, 600 };
+		const float p2SkyMin[3]  = { -2600, -1600, -100 }, p2SkyMax[3] = { 2600, 1600, 700 };
+		const float p3PlayMin[3] = { -2000, -2000, -500 }, p3PlayMax[3] = { 2000, 2000, 1000 };
+		const float p3SkyMin[3]  = { -52000, -22000, -10000 }, p3SkyMax[3] = { 28000, 30000, 6000 };
+
+		std::vector<df3migrate::StitchPart> parts;
+		parts.push_back(makeBoxPart("m6l0-attack", p0PlayMin, p0PlayMax, p0SkyMin, p0SkyMax));
+		parts.push_back(makeBoxPart("m6-deck1", p1PlayMin, p1PlayMax, p1SkyMin, p1SkyMax));
+		parts.push_back(makeBoxPart("m6-deck8", p2PlayMin, p2PlayMax, p2SkyMin, p2SkyMax));
+		parts.push_back(makeBoxPart("m6-exterior", p3PlayMin, p3PlayMax, p3SkyMin, p3SkyMax));
+
+		df3convert::LevelSource merged;
+		df3migrate::StitchStats st;
+		std::string err;
+		CHECK(df3migrate::StitchLevelSources(parts, merged, &st, err));
+		CHECK(st.placements.size() == 4);
+		CHECK(merged.areaCells.size() == 4);
+
+		for (size_t i = 0; i < merged.areaCells.size(); ++i)
+		{
+			for (int a = 0; a < 3; ++a)
+			{
+				CHECK(merged.areaCells[i].mins[a] >= -64000.0f);
+				CHECK(merged.areaCells[i].maxs[a] <= 64000.0f);
+			}
+			for (size_t j = i + 1; j < merged.areaCells.size(); ++j)
+			{
+				const bool overlap =
+					merged.areaCells[i].mins[0] < merged.areaCells[j].maxs[0] &&
+					merged.areaCells[i].maxs[0] > merged.areaCells[j].mins[0] &&
+					merged.areaCells[i].mins[1] < merged.areaCells[j].maxs[1] &&
+					merged.areaCells[i].maxs[1] > merged.areaCells[j].mins[1] &&
+					merged.areaCells[i].mins[2] < merged.areaCells[j].maxs[2] &&
+					merged.areaCells[i].maxs[2] > merged.areaCells[j].mins[2];
+				CHECK(!overlap);
+			}
+		}
+	}
+
 	if (gFailures)
 	{
 		std::fprintf(stderr, "ef_stitch_test: %d of %d checks failed\n", gFailures, gChecks);

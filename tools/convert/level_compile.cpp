@@ -56,12 +56,20 @@ struct ClusterKey
 	uint32_t surfaceFlags;
 	int32_t fogNum;
 	int16_t lmNum;
+	uint32_t spatialGroup;
 
 	bool operator<(const ClusterKey& o) const
 	{
-		return std::tie(modelIdx, regionIdx, materialIdx, attrBits, surfaceFlags, fogNum, lmNum) <
-			   std::tie(o.modelIdx, o.regionIdx, o.materialIdx, o.attrBits, o.surfaceFlags, o.fogNum, o.lmNum);
+		return std::tie(modelIdx, regionIdx, materialIdx, attrBits, surfaceFlags, fogNum, lmNum, spatialGroup) <
+			   std::tie(o.modelIdx, o.regionIdx, o.materialIdx, o.attrBits, o.surfaceFlags, o.fogNum, o.lmNum,
+						o.spatialGroup);
 	}
+};
+
+struct WorkingMesh
+{
+	SceneMesh mesh;
+	uint32_t spatialGroup = 0;
 };
 
 void AppendMeshToCluster(dfw::Cluster& dst,
@@ -655,6 +663,285 @@ void PackUnmappedTriangles(const SceneMesh& sm,
 		outSplit.push_back(std::move(kv.second));
 }
 
+// Split an oversized Blender-unwrapped mesh (e.g. a 15,000u merged deck material)
+// into UV1-connected islands grouped by 3D spatial cells, preserving smooth island
+// continuity while giving every island crisp world-scale lightmap density and tight
+// cluster AABBs for PVS/frustum/shadow culling (FIX-06).
+void SplitAndPackOversizedUv1Mesh(const SceneMesh& sm,
+								  const CompileOptions& opt,
+								  ShelfAtlas& atlas,
+								  uint32_t& nextSpatialGroup,
+								  std::vector<WorkingMesh>& outList)
+{
+	const size_t nv = sm.positions.size() / 3u;
+	const size_t nTris = sm.indices.size() / 3u;
+	if (nv == 0 || nTris == 0)
+		return;
+
+	std::vector<uint32_t> parent(nv);
+	for (size_t i = 0; i < nv; ++i)
+		parent[i] = (uint32_t)i;
+	auto findRoot = [&](uint32_t x) {
+		while (parent[x] != x)
+		{
+			parent[x] = parent[parent[x]];
+			x = parent[x];
+		}
+		return x;
+	};
+	auto unite = [&](uint32_t a, uint32_t b) {
+		a = findRoot(a);
+		b = findRoot(b);
+		if (a != b)
+			parent[b] = a;
+	};
+	for (size_t t = 0; t < nTris; ++t)
+	{
+		const uint32_t i0 = sm.indices[t * 3 + 0];
+		const uint32_t i1 = sm.indices[t * 3 + 1];
+		const uint32_t i2 = sm.indices[t * 3 + 2];
+		if (i0 < nv && i1 < nv && i2 < nv)
+		{
+			unite(i0, i1);
+			unite(i1, i2);
+		}
+	}
+
+	std::map<uint32_t, std::vector<size_t>> rawIslands;
+	for (size_t t = 0; t < nTris; ++t)
+	{
+		const uint32_t i0 = sm.indices[t * 3 + 0];
+		if (i0 < nv)
+			rawIslands[findRoot(i0)].push_back(t);
+	}
+
+	struct IslandChunk
+	{
+		std::vector<size_t> tris;
+		float minU = 0.0f, maxU = 1.0f, minV = 0.0f, maxV = 1.0f;
+		float wPx = 4.0f, hPx = 4.0f;
+		int cellX = 0, cellY = 0, cellZ = 0;
+	};
+
+	const float usable = atlas.pageSize - 2.0f * atlas.pad;
+	const float invPage = 1.0f / atlas.pageSize;
+	// Cap giant exterior/backdrop meshes (e.g. 20M u^2 spaceship hull) to ~4-6 pages
+	// instead of 15-20 dedicated pages while preserving full interior luxel density.
+	const double meshArea = ComputeMeshSurfaceArea(sm);
+	const float adaptiveUpt = (float)std::sqrt(std::max(1.0, meshArea) / ((double)usable * (double)usable * 2.5));
+	const float unitsPerTexel = std::max({ 0.5f, opt.lightmapUnitsPerTexel, adaptiveUpt });
+	constexpr float kCellUnits = 1280.0f;
+
+	auto buildChunkStats = [&](const std::vector<size_t>& tris) -> IslandChunk {
+		IslandChunk ic;
+		ic.tris = tris;
+		ic.minU = ic.minV = std::numeric_limits<float>::max();
+		ic.maxU = ic.maxV = -std::numeric_limits<float>::max();
+		double area3d = 0.0, areaUv = 0.0;
+		double cx = 0.0, cy = 0.0, cz = 0.0;
+		for (size_t t : tris)
+		{
+			const uint32_t v0 = sm.indices[t * 3 + 0];
+			const uint32_t v1 = sm.indices[t * 3 + 1];
+			const uint32_t v2 = sm.indices[t * 3 + 2];
+			const float* p0 = &sm.positions[(size_t)v0 * 3];
+			const float* p1 = &sm.positions[(size_t)v1 * 3];
+			const float* p2 = &sm.positions[(size_t)v2 * 3];
+			const float e1[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] };
+			const float e2[3] = { p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2] };
+			const float cr[3] = {
+				e1[1] * e2[2] - e1[2] * e2[1],
+				e1[2] * e2[0] - e1[0] * e2[2],
+				e1[0] * e2[1] - e1[1] * e2[0],
+			};
+			area3d += 0.5 * std::sqrt((double)cr[0] * cr[0] + (double)cr[1] * cr[1] + (double)cr[2] * cr[2]);
+			cx += (p0[0] + p1[0] + p2[0]) / 3.0;
+			cy += (p0[1] + p1[1] + p2[1]) / 3.0;
+			cz += (p0[2] + p1[2] + p2[2]) / 3.0;
+
+			const float* u0 = &sm.uv1[(size_t)v0 * 2];
+			const float* u1 = &sm.uv1[(size_t)v1 * 2];
+			const float* u2 = &sm.uv1[(size_t)v2 * 2];
+			const double du1 = u1[0] - u0[0], dv1 = u1[1] - u0[1];
+			const double du2 = u2[0] - u0[0], dv2 = u2[1] - u0[1];
+			areaUv += 0.5 * std::fabs(du1 * dv2 - dv1 * du2);
+
+			const float* us[3] = { u0, u1, u2 };
+			for (int k = 0; k < 3; ++k)
+			{
+				ic.minU = std::min(ic.minU, us[k][0]);
+				ic.maxU = std::max(ic.maxU, us[k][0]);
+				ic.minV = std::min(ic.minV, us[k][1]);
+				ic.maxV = std::max(ic.maxV, us[k][1]);
+			}
+		}
+		const double invN = 1.0 / (double)std::max<size_t>(1, tris.size());
+		ic.cellX = (int)std::floor((cx * invN) / (double)kCellUnits);
+		ic.cellY = (int)std::floor((cy * invN) / (double)kCellUnits);
+		ic.cellZ = (int)std::floor((cz * invN) / (double)kCellUnits);
+
+		const float spanU = std::max(1e-5f, ic.maxU - ic.minU);
+		const float spanV = std::max(1e-5f, ic.maxV - ic.minV);
+		float wPx = 0.0f, hPx = 0.0f;
+		if (areaUv > 1e-8 && area3d > 1e-4)
+		{
+			const float worldPerUv = (float)std::sqrt(area3d / areaUv);
+			wPx = (spanU * worldPerUv) / unitsPerTexel;
+			hPx = (spanV * worldPerUv) / unitsPerTexel;
+		}
+		else
+		{
+			const float side = (float)std::sqrt(std::max(1.0, area3d / 0.55)) / unitsPerTexel;
+			wPx = side;
+			hPx = side;
+		}
+		const float maxAreaPx2 = (float)std::max(16.0, area3d / ((double)unitsPerTexel * (double)unitsPerTexel * 0.25));
+		if (wPx * hPx > maxAreaPx2 && wPx > 0.0f && hPx > 0.0f)
+		{
+			const float shrink = std::sqrt(maxAreaPx2 / (wPx * hPx));
+			wPx *= shrink;
+			hPx *= shrink;
+		}
+		const float maxDim = std::max(wPx, hPx);
+		if (maxDim > usable)
+		{
+			const float fit = usable / maxDim;
+			wPx *= fit;
+			hPx *= fit;
+		}
+		ic.wPx = std::clamp(wPx, 4.0f, usable);
+		ic.hPx = std::clamp(hPx, 4.0f, usable);
+		return ic;
+	};
+
+	std::map<std::tuple<int, int, int>, std::vector<IslandChunk>> bySpatialCell;
+	for (auto& kv : rawIslands)
+	{
+		float bmin[3] = { std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max() };
+		float bmax[3] = { -std::numeric_limits<float>::max(), -std::numeric_limits<float>::max(), -std::numeric_limits<float>::max() };
+		for (size_t t : kv.second)
+		{
+			for (int k = 0; k < 3; ++k)
+			{
+				const float* p = &sm.positions[(size_t)sm.indices[t * 3 + k] * 3];
+				for (int a = 0; a < 3; ++a)
+				{
+					bmin[a] = std::min(bmin[a], p[a]);
+					bmax[a] = std::max(bmax[a], p[a]);
+				}
+			}
+		}
+		const float ext = std::max({ bmax[0] - bmin[0], bmax[1] - bmin[1], bmax[2] - bmin[2] });
+		if (ext > 2048.0f && kv.second.size() > 32u)
+		{
+			std::map<std::tuple<int, int, int>, std::vector<size_t>> subByCell;
+			for (size_t t : kv.second)
+			{
+				const float* p0 = &sm.positions[(size_t)sm.indices[t * 3 + 0] * 3];
+				const float* p1 = &sm.positions[(size_t)sm.indices[t * 3 + 1] * 3];
+				const float* p2 = &sm.positions[(size_t)sm.indices[t * 3 + 2] * 3];
+				const int cx = (int)std::floor(((p0[0] + p1[0] + p2[0]) / 3.0f) / kCellUnits);
+				const int cy = (int)std::floor(((p0[1] + p1[1] + p2[1]) / 3.0f) / kCellUnits);
+				const int cz = (int)std::floor(((p0[2] + p1[2] + p2[2]) / 3.0f) / kCellUnits);
+				subByCell[{ cx, cy, cz }].push_back(t);
+			}
+			for (auto& skv : subByCell)
+			{
+				IslandChunk ic = buildChunkStats(skv.second);
+				bySpatialCell[skv.first].push_back(std::move(ic));
+			}
+		}
+		else
+		{
+			IslandChunk ic = buildChunkStats(kv.second);
+			bySpatialCell[{ ic.cellX, ic.cellY, ic.cellZ }].push_back(std::move(ic));
+		}
+	}
+
+	const bool hasUv2 = (sm.attrBits & dfw::kAttrUv2) && sm.uv2.size() == nv * 2u;
+	const bool hasCol = (sm.attrBits & dfw::kAttrColor) && sm.colors.size() == nv * 4u;
+
+	for (auto& cellKv : bySpatialCell)
+	{
+		const uint32_t groupId = ++nextSpatialGroup;
+		auto& chunks = cellKv.second;
+		std::sort(chunks.begin(), chunks.end(), [](const IslandChunk& a, const IslandChunk& b) {
+			if (a.hPx != b.hPx)
+				return a.hPx > b.hPx;
+			return a.wPx > b.wPx;
+		});
+
+		std::map<int16_t, SceneMesh> byPage;
+		for (const auto& ic : chunks)
+		{
+			int16_t page = 0;
+			float ox = atlas.pad, oy = atlas.pad;
+			if (ic.wPx >= usable * 0.85f || ic.hPx >= usable * 0.85f)
+			{
+				page = atlas.AllocDedicatedPage();
+			}
+			else
+			{
+				atlas.AllocRect(ic.wPx, ic.hPx, page, ox, oy);
+			}
+
+			auto it = byPage.find(page);
+			if (it == byPage.end())
+			{
+				SceneMesh dst;
+				dst.name = sm.name;
+				dst.material = sm.material;
+				dst.modelIdx = sm.modelIdx;
+				dst.regionIdx = sm.regionIdx;
+				dst.attrBits = (sm.attrBits & ~dfw::kAttrTangent) | dfw::kAttrUv1;
+				dst.surfaceFlags = sm.surfaceFlags;
+				dst.contentFlags = sm.contentFlags;
+				dst.fogNum = sm.fogNum;
+				dst.lightmapNum = page;
+				it = byPage.emplace(page, std::move(dst)).first;
+			}
+			SceneMesh& dst = it->second;
+			const float spanU = std::max(1e-5f, ic.maxU - ic.minU);
+			const float spanV = std::max(1e-5f, ic.maxV - ic.minV);
+
+			std::unordered_map<uint32_t, uint32_t> vRemap;
+			vRemap.reserve(ic.tris.size() * 2u);
+			for (size_t t : ic.tris)
+			{
+				for (int k = 0; k < 3; ++k)
+				{
+					const uint32_t sv = sm.indices[t * 3 + k];
+					auto rit = vRemap.find(sv);
+					if (rit == vRemap.end())
+					{
+						const uint32_t dv = (uint32_t)(dst.positions.size() / 3u);
+						vRemap.emplace(sv, dv);
+						dst.positions.insert(dst.positions.end(), &sm.positions[(size_t)sv * 3], &sm.positions[(size_t)sv * 3 + 3]);
+						dst.normals.insert(dst.normals.end(), &sm.normals[(size_t)sv * 3], &sm.normals[(size_t)sv * 3 + 3]);
+						dst.uv0.insert(dst.uv0.end(), &sm.uv0[(size_t)sv * 2], &sm.uv0[(size_t)sv * 2 + 2]);
+						const float nu = (sm.uv1[(size_t)sv * 2 + 0] - ic.minU) / spanU;
+						const float nv1 = (sm.uv1[(size_t)sv * 2 + 1] - ic.minV) / spanV;
+						dst.uv1.push_back((ox + nu * ic.wPx) * invPage);
+						dst.uv1.push_back((oy + nv1 * ic.hPx) * invPage);
+						if (hasUv2)
+							dst.uv2.insert(dst.uv2.end(), &sm.uv2[(size_t)sv * 2], &sm.uv2[(size_t)sv * 2 + 2]);
+						if (hasCol)
+							dst.colors.insert(dst.colors.end(), &sm.colors[(size_t)sv * 4], &sm.colors[(size_t)sv * 4 + 4]);
+						dst.indices.push_back(dv);
+					}
+					else
+					{
+						dst.indices.push_back(rit->second);
+					}
+				}
+			}
+		}
+
+		for (auto& pkv : byPage)
+			outList.push_back({ std::move(pkv.second), groupId });
+	}
+}
+
 } // namespace
 
 bool CompileLevel(const LevelSource& src,
@@ -732,8 +1019,9 @@ bool CompileLevel(const LevelSource& src,
 			maxExplicitLmPage = sm.lightmapNum;
 	}
 
-	std::vector<SceneMesh> workingMeshes;
+	std::vector<WorkingMesh> workingMeshes;
 	workingMeshes.reserve(src.meshes.size());
+	uint32_t nextSpatialGroup = 0;
 	ShelfAtlas lmAtlas;
 	lmAtlas.Init((int16_t)(maxExplicitLmPage + 1), opt.lightmapPagePixels, opt.lightmapChartPadding);
 
@@ -772,19 +1060,42 @@ bool CompileLevel(const LevelSource& src,
 								 !hasBakedVertexColor;
 		if (!needsAutoLm)
 		{
-			workingMeshes.push_back(sm);
+			workingMeshes.push_back({ sm, 0u });
 			continue;
 		}
 		if (hasBlenderUv1)
 		{
+			const double area = ComputeMeshSurfaceArea(sm);
+			// Measure actual UV1 triangle fill so sparse Blender Smart-UV sheets (e.g. 0.09 fill)
+			// do not get squeezed into tiny 8x8px slots with 40+ units/texel giant lightmap blocks.
+			double uv1Area = 0.0;
+			const size_t nvUv = sm.uv1.size() / 2u;
+			for (size_t t = 0; t + 2 < sm.indices.size(); t += 3)
+			{
+				const uint32_t i0 = sm.indices[t + 0];
+				const uint32_t i1 = sm.indices[t + 1];
+				const uint32_t i2 = sm.indices[t + 2];
+				if (i0 < nvUv && i1 < nvUv && i2 < nvUv)
+				{
+					const double du1 = sm.uv1[(size_t)i1 * 2 + 0] - sm.uv1[(size_t)i0 * 2 + 0];
+					const double dv1 = sm.uv1[(size_t)i1 * 2 + 1] - sm.uv1[(size_t)i0 * 2 + 1];
+					const double du2 = sm.uv1[(size_t)i2 * 2 + 0] - sm.uv1[(size_t)i0 * 2 + 0];
+					const double dv2 = sm.uv1[(size_t)i2 * 2 + 1] - sm.uv1[(size_t)i0 * 2 + 1];
+					uv1Area += 0.5 * std::fabs(du1 * dv2 - dv1 * du2);
+				}
+			}
+			const double uvFill = std::clamp(uv1Area, 0.08, 0.98);
+			const float sidePx = (float)std::sqrt(std::max(1.0, area / uvFill)) / std::max(0.5f, opt.lightmapUnitsPerTexel);
+			const float usable = lmAtlas.pageSize - 2.0f * lmAtlas.pad;
+			if (sidePx > usable * 1.75f && sm.indices.size() >= 30u * 3u)
+			{
+				SplitAndPackOversizedUv1Mesh(sm, opt, lmAtlas, nextSpatialGroup, workingMeshes);
+				continue;
+			}
+
 			// Preserve Blender-authored UV1 layout, placing it into a non-overlapping
 			// slot (or dedicated page for large meshes) based on world surface area.
-			// Account for ~55% UV packing efficiency after Smart UV Project + margin
-			// so compact architectural meshes (e.g. shuttle hull parts) keep crisp shadows.
 			SceneMesh packed = sm;
-			const double area = ComputeMeshSurfaceArea(sm);
-			const float sidePx = (float)std::sqrt(std::max(1.0, area / 0.55)) / std::max(0.5f, opt.lightmapUnitsPerTexel);
-			const float usable = lmAtlas.pageSize - 2.0f * lmAtlas.pad;
 			const float invP = 1.0f / lmAtlas.pageSize;
 
 			float minU = std::numeric_limits<float>::max(), maxU = -std::numeric_limits<float>::max();
@@ -820,16 +1131,19 @@ bool CompileLevel(const LevelSource& src,
 				packed.uv1[i + 1] = (oy + nv * h) * invP;
 			}
 			packed.lightmapNum = page;
-			workingMeshes.push_back(std::move(packed));
+			workingMeshes.push_back({ std::move(packed), 0u });
 		}
 		else
 		{
 			// Fallback: mesh arrived without UV1; generate isometric per-triangle UV1 charts.
-			PackUnmappedTriangles(sm, opt, lmAtlas, workingMeshes);
+			std::vector<SceneMesh> unpacked;
+			PackUnmappedTriangles(sm, opt, lmAtlas, unpacked);
+			for (auto& um : unpacked)
+				workingMeshes.push_back({ std::move(um), 0u });
 		}
 	}
 
-	// 2. Group & merge surfaces into material-merged clusters per (model, region, material, fog, lightmap).
+	// 2. Group & merge surfaces into material-merged clusters per (model, region, material, fog, lightmap, spatialGroup).
 	std::map<ClusterKey, dfw::Cluster> merged;
 
 	auto addCluster = [&](const ClusterKey& key) -> dfw::Cluster& {
@@ -848,8 +1162,9 @@ bool CompileLevel(const LevelSource& src,
 	};
 
 	uint32_t totalSubdividedLiquidTris = 0;
-	for (const auto& sm : workingMeshes)
+	for (const auto& wm : workingMeshes)
 	{
+		const SceneMesh& sm = wm.mesh;
 		if (sm.positions.empty() || sm.indices.empty())
 			continue;
 		const uint32_t matIdx = ensureMaterial(sm.material, (sm.surfaceFlags & kSurfNoDraw) != 0);
@@ -861,7 +1176,8 @@ bool CompileLevel(const LevelSource& src,
 						sm.attrBits & ~dfw::kAttrTangent, // tangents recomputed uniformly below if needed
 						sflags,
 						sm.fogNum,
-						sm.lightmapNum };
+						sm.lightmapNum,
+						wm.spatialGroup };
 		if (sm.attrBits & dfw::kAttrTangent)
 			key.attrBits |= dfw::kAttrTangent;
 		dfw::Cluster& dst = addCluster(key);

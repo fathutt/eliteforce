@@ -893,11 +893,22 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 	// Fallback sun/sky from DFW SKY_ chunk if present and not already set.
 	if ( world.hasSky )
 	{
+		const std::string lowSkyMat = ToLower( world.sky.skyMaterial );
+		const bool isDarkOrPortalSky =
+			lowSkyMat.find( "skyportal" ) != std::string::npos ||
+			lowSkyMat.find( "junk_sky" ) != std::string::npos ||
+			lowSkyMat.find( "nightsky" ) != std::string::npos ||
+			lowSkyMat.find( "stardome" ) != std::string::npos ||
+			lowSkyMat.find( "space" ) != std::string::npos ||
+			lowSkyMat.find( "nebula" ) != std::string::npos ||
+			lowSkyMat.find( "stars" ) != std::string::npos ||
+			lowSkyMat.find( "black" ) != std::string::npos;
+
 		const float sLen = std::sqrt( world.sky.sunDir[0] * world.sky.sunDir[0] +
 									  world.sky.sunDir[1] * world.sky.sunDir[1] +
 									  world.sky.sunDir[2] * world.sky.sunDir[2] );
 		const float sCol = world.sky.sunColor[0] + world.sky.sunColor[1] + world.sky.sunColor[2];
-		if ( !outScene.sun.enabled && sLen > 1e-4f && sCol > 1e-4f )
+		if ( !isDarkOrPortalSky && !outScene.sun.enabled && sLen > 1e-4f && sCol > 1e-4f )
 		{
 			outScene.sun.enabled = true;
 			outScene.sun.dirToSun[0] = world.sky.sunDir[0] / sLen;
@@ -907,9 +918,10 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			outScene.sun.intensity = 2.0f;
 			outReport.sunFromDfw = true;
 		}
-		// If map actually has sky surfaces and no sky light was configured, enable soft natural sky dome.
+		// If map actually has a lit outdoor sky (not space/portal/night sky) and no sky light
+		// was configured, enable soft natural sky dome. Never flood starships with Earth blue sky (FIX-06).
 		const float zCol = world.sky.zenithColor[0] + world.sky.zenithColor[1] + world.sky.zenithColor[2];
-		if ( zCol > 1e-4f && !outScene.sky.enabled )
+		if ( !isDarkOrPortalSky && zCol > 1e-4f && !outScene.sky.enabled )
 		{
 			outScene.sky.enabled = true;
 			std::memcpy( outScene.sky.zenithLinear, world.sky.zenithColor, sizeof( outScene.sky.zenithLinear ) );

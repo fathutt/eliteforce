@@ -416,6 +416,23 @@ int gNextVirtualFrame = 1;
 
 std::vector<std::unique_ptr<DfoG2Instance>> gInstances;
 std::vector<FramePoseEntry> gFramePoses;
+size_t gFramePoseCount = 0;
+
+FramePoseEntry& AllocFramePose(int& outIndex)
+{
+	if (gFramePoseCount >= gFramePoses.size())
+		gFramePoses.emplace_back();
+	outIndex = (int)gFramePoseCount++;
+	FramePoseEntry& pe = gFramePoses[(size_t)outIndex];
+	pe.skinMatrices.clear();
+	pe.morphWeights.clear();
+	pe.gpuBonesFrame = 0;
+	pe.gpuBonesCmd = nullptr;
+	pe.gpuBonesOffset = 0;
+	pe.gpuBonesValid = false;
+	pe.morphCache = DfoMorphSlotCache{};
+	return pe;
+}
 std::vector<FrameGoreEntry> gFrameGore;
 std::deque<srfDfo_t> gFrameDfoSurfs;
 std::deque<srfDfoGore_t> gFrameGoreSurfs;
@@ -1292,6 +1309,7 @@ void R_DfoInit(void)
 	gModelHandleByKey.clear();
 	gSkins.clear();
 	gFramePoses.clear();
+	gFramePoseCount = 0;
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
@@ -1312,6 +1330,7 @@ void R_DfoShutdown(void)
 	gInstances.clear();
 	gGhoul2InfoArray.ResetAll();
 	gFramePoses.clear();
+	gFramePoseCount = 0;
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
@@ -1321,7 +1340,8 @@ void R_DfoShutdown(void)
 
 void R_DfoBeginFrame(void)
 {
-	gFramePoses.clear();
+	// Keep gFramePoses vector & inner bone/morph capacities warm across frames (FIX-06).
+	gFramePoseCount = 0;
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
@@ -1341,6 +1361,7 @@ void R_DfoClearForHunk(void)
 	gNextVirtualFrame = 1;
 	gInstances.clear();
 	gFramePoses.clear();
+	gFramePoseCount = 0;
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
@@ -2239,8 +2260,25 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 
 	const bool hasDirectPose = (ent->e.dfoSkinMatrices && ent->e.numDfoBones > 0) ||
 							   (ent->e.dfoMorphWeights && ent->e.numDfoMorphs > 0);
-	if (!rm->embeddedClip && !hasDirectPose && R_CullLocalBox(rm->bounds) == CULL_OUT)
-		return;
+	if ((ent->e.renderfx & RF_FIRST_PERSON) == 0)
+	{
+		if (!rm->embeddedClip && !hasDirectPose)
+		{
+			if (R_CullLocalBox(rm->bounds) == CULL_OUT)
+				return;
+		}
+		else
+		{
+			// Conservative animated-limb padding culls off-screen skinned actors without popping (FIX-06).
+			const float pad = std::max(48.0f, rm->model->dfo.radius * 0.5f);
+			vec3_t cullBox[2] = {
+				{ rm->bounds[0][0] - pad, rm->bounds[0][1] - pad, rm->bounds[0][2] - pad * 0.65f },
+				{ rm->bounds[1][0] + pad, rm->bounds[1][1] + pad, rm->bounds[1][2] + pad * 0.65f }
+			};
+			if (R_CullLocalBox(cullBox) == CULL_OUT)
+				return;
+		}
+	}
 
 	if (!(ent->e.renderfx & RF_SHADOW_ONLY))
 		R_SetupEntityLighting(&tr.refdef, ent);
@@ -2253,7 +2291,7 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	const dfo_anim::Mat3x4* rigidTransformPtr = nullptr;
 	if (hasDirectPose)
 	{
-		FramePoseEntry entry;
+		FramePoseEntry& entry = AllocFramePose(skinPoseIndex);
 		if (ent->e.dfoSkinMatrices && ent->e.numDfoBones > 0)
 		{
 			entry.skinMatrices.resize((size_t)ent->e.numDfoBones);
@@ -2269,8 +2307,6 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 		{
 			entry.morphWeights.assign(ent->e.dfoMorphWeights, ent->e.dfoMorphWeights + ent->e.numDfoMorphs);
 		}
-		skinPoseIndex = (int)gFramePoses.size();
-		gFramePoses.push_back(std::move(entry));
 	}
 	else if (rm->embeddedClip)
 	{
@@ -2285,10 +2321,8 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 		dfo_anim::ComputeWorldMatrices(rm->model->skeleton, local, world);
 		if (!rm->model->ext.skin.Empty())
 		{
-			FramePoseEntry entry;
+			FramePoseEntry& entry = AllocFramePose(skinPoseIndex);
 			dfo_anim::ComputeSkinMatrices(rm->model->skeleton, world, entry.skinMatrices);
-			skinPoseIndex = (int)gFramePoses.size();
-			gFramePoses.push_back(std::move(entry));
 		}
 		else if (!world.empty())
 		{
@@ -2298,10 +2332,8 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	}
 	else if (!rm->restSkinMatrices.empty())
 	{
-		FramePoseEntry entry;
+		FramePoseEntry& entry = AllocFramePose(skinPoseIndex);
 		entry.skinMatrices = rm->restSkinMatrices;
-		skinPoseIndex = (int)gFramePoses.size();
-		gFramePoses.push_back(std::move(entry));
 	}
 
 	const int cubemapIndex = ( r_cubeMapping && r_cubeMapping->integer && tr.numCubemaps )
@@ -2455,12 +2487,10 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		int skinPoseIndex = -1;
 		if (!inst->rt.skinMatrices.empty() || inst->rt.HasActiveMorphs())
 		{
-			FramePoseEntry entry;
+			FramePoseEntry& entry = AllocFramePose(skinPoseIndex);
 			entry.skinMatrices = inst->rt.skinMatrices;
 			if (inst->rt.HasActiveMorphs())
 				entry.morphWeights = inst->rt.morphWeights;
-			skinPoseIndex = (int)gFramePoses.size();
-			gFramePoses.push_back(std::move(entry));
 		}
 
 		const qhandle_t customShader = ent->e.customShader ? ent->e.customShader : g2.mCustomShader;
@@ -2530,7 +2560,7 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 									  ? &rm->model->ext.skin.geosets[surf->lod][surf->meshSlot]
 									  : nullptr;
 	const bool doSkin = (ms && ms->weightCount > 0 && surf->skinPoseIndex >= 0 &&
-						 (size_t)surf->skinPoseIndex < gFramePoses.size() &&
+						 (size_t)surf->skinPoseIndex < gFramePoseCount &&
 						 !gFramePoses[(size_t)surf->skinPoseIndex].skinMatrices.empty());
 	const std::vector<dfo_anim::Mat3x4>* skinMats =
 		doSkin ? &gFramePoses[(size_t)surf->skinPoseIndex].skinMatrices : nullptr;
@@ -2538,7 +2568,7 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 	// MDL-17 + FIX-05: Reuse cached GPU morph upload across shadow/prepass/main/portal
 	// passes so morphed heads never exhaust the SSBO mid-frame and diverge GPU vs CPU depth.
 	const bool poseHasMorphs =
-		(surf->skinPoseIndex >= 0 && (size_t)surf->skinPoseIndex < gFramePoses.size() &&
+		(surf->skinPoseIndex >= 0 && (size_t)surf->skinPoseIndex < gFramePoseCount &&
 		 !gFramePoses[(size_t)surf->skinPoseIndex].morphWeights.empty());
 	std::vector<DfoGpuMorphDelta> morphDeltas;
 	bool morphEvaluated = false;
