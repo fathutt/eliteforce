@@ -1181,6 +1181,8 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	}
 }
 
+int gFrameBeamLights = 0;
+
 void SubmitBeamQuad( const vec3_t start, const vec3_t end, float halfWidth, qhandle_t hShader,
 					 byte r, byte g, byte b, byte a )
 {
@@ -1191,27 +1193,40 @@ void SubmitBeamQuad( const vec3_t start, const vec3_t end, float halfWidth, qhan
 	if ( VectorLengthSquared( delta ) < 0.25f )
 		return;
 
-	vec3_t up;
-	df3::cgame::ComputeBeamBillboardUp( start, end, gFrameViewOrg, gFrameViewAxis[2], up );
+	// RND-01: Route ET_BEAM / weapon beams through GPU-instanced EnergyBeam (1 instance,
+	// two-sided HDR incandescent core + plasma halo + sliding dynamic light along beam).
+	const float w = std::clamp( halfWidth, 0.75f, 32.0f );
+	refFxInstance_t inst{};
+	VectorCopy( start, inst.posRadius );
+	inst.posRadius[3] = w;
+	VectorCopy( end, inst.axisOrEnd );
+	inst.axisOrEnd[3] = w;
+	inst.color[0] = r * ( 1.0f / 255.0f );
+	inst.color[1] = g * ( 1.0f / 255.0f );
+	inst.color[2] = b * ( 1.0f / 255.0f );
+	inst.color[3] = a * ( 1.0f / 255.0f );
+	inst.fxParams[0] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+	inst.fxParams[1] = -1.0f;
+	inst.fxParams[2] = 1.0f;
+	inst.fxParams[3] = static_cast<float>( gFrameTimeUs % 3600000000LL ) * 1e-6f;
+	inst.fireParams[0] = 1.0f;
+	inst.fireParams[1] = 1.35f;
+	inst.fireParams[2] = 26.0f;
+	inst.fireParams[3] = 0.0f;
 
-	const float w = std::clamp( halfWidth, 0.5f, 32.0f );
-	polyVert_t verts[4];
-	VectorMA( start,  w, up, verts[0].xyz ); verts[0].st[0] = 0.0f; verts[0].st[1] = 0.0f;
-	VectorMA( start, -w, up, verts[1].xyz ); verts[1].st[0] = 0.0f; verts[1].st[1] = 1.0f;
-	VectorMA( end,   -w, up, verts[2].xyz ); verts[2].st[0] = 1.0f; verts[2].st[1] = 1.0f;
-	VectorMA( end,    w, up, verts[3].xyz ); verts[3].st[0] = 1.0f; verts[3].st[1] = 0.0f;
-	for ( int i = 0; i < 4; ++i )
+	Trap( CG_R_ADDFXINSTANCES, (intptr_t)hShader, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ADDITIVE );
+
+	if ( gFrameBeamLights < df3::cgame::kMaxBeamLightsPerFrame )
 	{
-		verts[i].modulate[0] = r;
-		verts[i].modulate[1] = g;
-		verts[i].modulate[2] = b;
-		verts[i].modulate[3] = a;
+		const auto sl = df3::cgame::ComputeBeamSlideLight( start, end, gFrameViewOrg, w, inst.color, inst.color[3] );
+		if ( sl.valid )
+		{
+			++gFrameBeamLights;
+			vec3_t org = { sl.origin[0], sl.origin[1], sl.origin[2] };
+			Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)org, FloatAsInt( sl.radius ),
+				  FloatAsInt( sl.rgb[0] ), FloatAsInt( sl.rgb[1] ), FloatAsInt( sl.rgb[2] ) );
+		}
 	}
-	// Many EF2 beam .dfms omit `cull: none` (CT_FRONT_SIDED); submit both windings so
-	// beams stay visible from every angle, collinear viewmodel fire ray, and portal (FIX-06).
-	Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)hShader, (intptr_t)4, (intptr_t)verts );
-	polyVert_t backVerts[4] = { verts[0], verts[3], verts[2], verts[1] };
-	Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)hShader, (intptr_t)4, (intptr_t)backVerts );
 }
 
 void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
@@ -1340,6 +1355,9 @@ cg_fx::FxHostCallbacks BuildFxHostCallbacks()
 	};
 	cb.addPoly = []( int32_t shader, int32_t numVerts, const void *verts ) {
 		Trap( CG_R_ADDPOLYTOSCENE, (intptr_t)shader, (intptr_t)numVerts, (intptr_t)verts );
+	};
+	cb.addFxInstances = []( int32_t shader, const void *instances, int32_t count, int32_t flags ) {
+		Trap( CG_R_ADDFXINSTANCES, (intptr_t)shader, (intptr_t)instances, (intptr_t)count, (intptr_t)flags );
 	};
 	cb.addLight = []( const float origin[3], float radius, float r, float g, float b ) {
 		vec3_t org = { origin[0], origin[1], origin[2] };
@@ -2148,6 +2166,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
 	gFrameTimeUs = serverTimeUs;
+	gFrameBeamLights = 0;
 	rd.fov_x = camOut.fovX;
 	rd.fov_y = camOut.fovY;
 

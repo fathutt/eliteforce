@@ -632,6 +632,33 @@ void TestRef01SubTickFirstPersonAndCameraCutBit()
     CHECK(cam.hardCut);
 }
 
+void TestRnd01BeamSlideLight()
+{
+    const float start[3] = { 0.0f, 0.0f, 0.0f };
+    const float end[3] = { 400.0f, 0.0f, 0.0f };
+    const float viewNearMid[3] = { 200.0f, 40.0f, 0.0f };
+    const float color[3] = { 1.0f, 0.6f, 0.15f };
+
+    const df3::cgame::BeamSlideLight mid = df3::cgame::ComputeBeamSlideLight(start, end, viewNearMid, 3.0f, color, 1.0f);
+    CHECK(mid.valid);
+    CHECK(Near(mid.origin[0], 200.0f, 1.0f));
+    CHECK(Near(mid.origin[1], 0.0f, 0.1f));
+    CHECK(mid.radius >= 64.0f && mid.radius <= 180.0f);
+    CHECK(mid.rgb[0] > mid.rgb[2]);
+
+    // Clamped to [0.15, 0.85] so muzzle/impact stay well-lit without stacking at start.
+    const float viewBehind[3] = { -100.0f, 0.0f, 0.0f };
+    const df3::cgame::BeamSlideLight clamped = df3::cgame::ComputeBeamSlideLight(start, end, viewBehind, 2.0f, color, 0.8f);
+    CHECK(clamped.valid);
+    CHECK(Near(clamped.origin[0], 60.0f, 1.0f));
+
+    // Degenerate zero-length or invisible beam produces invalid light.
+    const df3::cgame::BeamSlideLight degen = df3::cgame::ComputeBeamSlideLight(start, start, viewNearMid, 2.0f, color, 1.0f);
+    CHECK(!degen.valid);
+    const df3::cgame::BeamSlideLight faded = df3::cgame::ComputeBeamSlideLight(start, end, viewNearMid, 2.0f, color, 0.01f);
+    CHECK(!faded.valid);
+}
+
 } // namespace
 
 int main()
@@ -646,6 +673,7 @@ int main()
     TestTngCinematographyLensesFraming180RuleAndCollision();
     TestFix05FxScaleHiddenSendOncePortalAndMusic();
     TestRef01SubTickFirstPersonAndCameraCutBit();
+    TestRnd01BeamSlideLight();
     if (gFails != 0) {
         std::fprintf(stderr, "cg_camera_test: %d failure(s)\n", gFails);
         return 1;

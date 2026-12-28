@@ -97,14 +97,6 @@ float fx_bayer4x4( ivec2 p ) {
 
 void main() {
 	vec2 uv = frag_uv;
-	// ENG-56: Quantize VFX sprite UVs to the active dffx profile pixel grid
-	// (DF1=24, DF2=36, DF3=64, DF4=0 smooth) so explosions, sparks, and weather
-	// share the exact retro texel language of world & character textures.
-	float retroGrid = u_global.softParticleNear.w;
-	if ( retroGrid > 0.5 ) {
-		uv = ( floor( uv * retroGrid ) + vec2( 0.5 ) ) / retroGrid;
-	}
-
 	int modeRaw = int( frag_fxParams.x + 0.5 );
 	int fxMode = modeRaw & 7;
 	int fxFlags = modeRaw >> 3;
@@ -113,10 +105,74 @@ void main() {
 	bool useProceduralWeather = ( ( fxFlags & 4 ) != 0 );
 	bool useProceduralAirMote = ( ( fxFlags & 8 ) != 0 );
 
+	// ENG-56: Quantize VFX sprite UVs to the active dffx profile pixel grid
+	// (DF1=24, DF2=36, DF3=64, DF4=0 smooth). Keep EnergyBeam (mode 4) razor-smooth.
+	float retroGrid = u_global.softParticleNear.w;
+	if ( retroGrid > 0.5 && fxMode != 4 ) {
+		uv = ( floor( uv * retroGrid ) + vec2( 0.5 ) ) / retroGrid;
+	}
+
 	vec4 col;
 	float paramZ = frag_fireParams.z;
 
-	if ( useProceduralAirMote ) {
+	if ( fxMode == 4 ) {
+		// RND-01: Procedural Star Trek EnergyBeam (incandescent HDR core + plasma body +
+		// soft energy halo + traveling pulse + optional electrical arc chaos + EF2 texture modulation).
+		float stScale = max( frag_fireParams.x, 0.001 );
+		float tLen = clamp( uv.x / stScale, 0.0, 1.0 );
+		float coreBoost = ( frag_fireParams.y > 0.01 ) ? frag_fireParams.y : 2.0;
+		float pulseSpeed = frag_fireParams.z;
+		float chaos = clamp( frag_fireParams.w, 0.0, 2.0 );
+		float tSec = frag_fxParams.w;
+
+		float crossPos = ( uv.y - 0.5 ) * 2.0;
+		if ( chaos > 0.001 ) {
+			float arcEnv = sin( tLen * 3.14159265 );
+			float n1 = fx_noise2( vec2( uv.x * 5.0 - tSec * 18.0, tSec * 7.0 ) ) - 0.5;
+			float n2 = fx_noise2( vec2( uv.x * 13.0 + tSec * 29.0, 4.3 ) ) - 0.5;
+			crossPos += ( n1 * 0.55 + n2 * 0.25 ) * chaos * arcEnv;
+		}
+		float d = abs( crossPos );
+
+		float core = exp( -d * d * 72.0 );
+		float body = exp( -d * d * 14.0 );
+		float halo = exp( -d * d * 3.0 ) * smoothstep( 1.0, 0.15, d ) * 0.38;
+
+		float wave = 0.88 + 0.18 * sin( uv.x * 16.0 - tSec * pulseSpeed );
+		float turb = 0.86 + 0.28 * fx_noise2( vec2( uv.x * 4.5 - tSec * ( pulseSpeed * 0.35 ), uv.y * 2.5 ) );
+		float pulse = wave * turb;
+
+		float scrollU = uv.x - tSec * ( pulseSpeed * 0.08 );
+		vec4 tex = texture( texture0, vec2( scrollU, uv.y ) );
+		float texLuma = max( tex.a, dot( tex.rgb, vec3( 0.299, 0.587, 0.114 ) ) );
+		float texMod = mix( 0.72, 1.18, clamp( texLuma, 0.0, 1.0 ) );
+
+		float endFade = smoothstep( 0.0, 0.035, tLen ) * smoothstep( 1.0, 0.965, tLen );
+		vec3 tint = frag_color.rgb;
+		float tintSat = max( tint.r, max( tint.g, tint.b ) ) - min( tint.r, min( tint.g, tint.b ) );
+		vec3 beamHue = tint;
+		if ( tintSat < 0.08 ) {
+			// Neutral vertex tint (e.g. EF2 Phaser ET_BEAM): pick the highest-chroma band
+			// across the beam texture so white-hot painted cores never desaturate the plasma body.
+			vec3 cMid = texture( texture0, vec2( scrollU, 0.50 ) ).rgb;
+			vec3 cLo  = texture( texture0, vec2( scrollU, 0.22 ) ).rgb;
+			vec3 cHi  = texture( texture0, vec2( scrollU, 0.78 ) ).rgb;
+			float sMid = max( cMid.r, max( cMid.g, cMid.b ) ) - min( cMid.r, min( cMid.g, cMid.b ) );
+			float sLo  = max( cLo.r,  max( cLo.g,  cLo.b  ) ) - min( cLo.r,  min( cLo.g,  cLo.b  ) );
+			float sHi  = max( cHi.r,  max( cHi.g,  cHi.b  ) ) - min( cHi.r,  min( cHi.g,  cHi.b  ) );
+			vec3 bandCol = ( sLo >= sMid && sLo >= sHi ) ? cLo : ( ( sHi >= sMid ) ? cHi : cMid );
+			float bandPeak = max( bandCol.r, max( bandCol.g, bandCol.b ) );
+			if ( bandPeak > 0.02 ) {
+				vec3 normHue = bandCol / bandPeak;
+				beamHue = tint * pow( clamp( normHue, 0.0, 1.0 ), vec3( 1.65 ) );
+			}
+		}
+		vec3 coreHue = mix( beamHue, vec3( 1.0, 0.94, 0.85 ), 0.36 );
+
+		vec3 hdrRgb = ( beamHue * ( body * 0.95 + halo ) * texMod + coreHue * ( core * coreBoost ) ) * pulse * endFade;
+		float a = frag_color.a;
+		col = vec4( hdrRgb * a, clamp( ( core + body * 0.7 + halo ) * endFade * a, 0.0, 1.0 ) );
+	} else if ( useProceduralAirMote ) {
 		// P5-10 (ENG-64): Soft circular atmospheric dust/mist/spore/ember/snow mote
 		// (zero texture overhead; honestly lit RGB arrives in frag_color).
 		vec2 p = ( uv - vec2( 0.5 ) ) * 2.0;
@@ -238,6 +294,9 @@ void main() {
 			} else {
 				col.a *= eroded;
 			}
+		} else if ( u_global.softParticle.z > 0.5 ) {
+			// Hardware blend ignores src.a (ONE/ONE or ONE/1-SA): scale RGB by alpha for clean fade-out.
+			col.rgb *= frag_color.a;
 		}
 	}
 
@@ -268,7 +327,7 @@ void main() {
 	// On chunky DF1/DF2 tiers (retroGrid <= 40), soft semi-transparent smoke sprites
 	// use crisp 4x4 Bayer alpha-dithering; on DF3 they get tightened silhouette edges
 	// so smoke never looks like smooth cotton blur against crisp retro texels.
-	if ( retroGrid > 0.5 && !useProceduralWeather && !useProceduralAirMote && !useBlackbody && u_global.softParticle.w < 0.5 ) {
+	if ( retroGrid > 0.5 && fxMode != 4 && !useProceduralWeather && !useProceduralAirMote && !useBlackbody && u_global.softParticle.w < 0.5 ) {
 		if ( retroGrid <= 40.0 ) {
 			float bayer = fx_bayer4x4( ivec2( gl_FragCoord.xy ) );
 			if ( col.a < bayer * 0.85 ) {

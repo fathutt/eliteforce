@@ -290,6 +290,55 @@ inline void ComputeBeamBillboardUp(const float start[3],
     outUp[2] = up[2] / len;
 }
 
+// RND-01: Sliding dynamic light emitted along an active energy beam so corridors,
+// bulkheads, and volumetric Borg fog respond dynamically to phaser/disruptor fire.
+constexpr int kMaxBeamLightsPerFrame = 8;
+
+struct BeamSlideLight
+{
+    bool valid = false;
+    float origin[3] = { 0.0f, 0.0f, 0.0f };
+    float radius = 0.0f;
+    float rgb[3] = { 0.0f, 0.0f, 0.0f };
+};
+
+inline BeamSlideLight ComputeBeamSlideLight(
+    const float start[3],
+    const float end[3],
+    const float viewOrg[3],
+    float halfWidth,
+    const float color[3],
+    float alpha)
+{
+    BeamSlideLight out{};
+    if (alpha <= 0.05f)
+        return out;
+    const float dx = end[0] - start[0];
+    const float dy = end[1] - start[1];
+    const float dz = end[2] - start[2];
+    const float lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1.0f)
+        return out;
+
+    const float vx = viewOrg[0] - start[0];
+    const float vy = viewOrg[1] - start[1];
+    const float vz = viewOrg[2] - start[2];
+    const float t = std::clamp((vx * dx + vy * dy + vz * dz) / lenSq, 0.15f, 0.85f);
+
+    out.valid = true;
+    out.origin[0] = start[0] + dx * t;
+    out.origin[1] = start[1] + dy * t;
+    out.origin[2] = start[2] + dz * t;
+    const float a = std::clamp(alpha, 0.0f, 1.0f);
+    const float w = std::clamp(halfWidth, 0.5f, 16.0f);
+    out.radius = std::clamp(w * 22.0f + 48.0f, 64.0f, 180.0f) * std::clamp(a, 0.35f, 1.0f);
+    const float gain = 0.55f * a;
+    out.rgb[0] = std::clamp(color[0], 0.0f, 2.0f) * gain;
+    out.rgb[1] = std::clamp(color[1], 0.0f, 2.0f) * gain;
+    out.rgb[2] = std::clamp(color[2], 0.0f, 2.0f) * gain;
+    return out;
+}
+
 } // namespace df3::cgame
 
 #endif // DF3_EF2_CGAME_CG_FX_POLICY_H

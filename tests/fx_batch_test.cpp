@@ -131,6 +131,23 @@ int main() {
 		CHECK_NEAR( flat[0].fireParams[3], 0.08f, 1e-4f );
 	}
 
+	// 3. RND-01: Star Trek EnergyBeam mode packing & parameter helper.
+	{
+		const float packed = PackFxModeAndFlags( FxMode::EnergyBeam, 0u );
+		FxMode outMode = FxMode::Billboard;
+		uint32_t outFlags = 99u;
+		UnpackFxModeAndFlags( packed, outMode, outFlags );
+		CHECK( outMode == FxMode::EnergyBeam );
+		CHECK( outFlags == 0u );
+
+		GpuFxInstance beam{};
+		FillEnergyBeamParams( 2.5f, 2.2f, 26.0f, 0.35f, beam.fireParams );
+		CHECK_NEAR( beam.fireParams[0], 2.5f, 1e-4f );
+		CHECK_NEAR( beam.fireParams[1], 2.2f, 1e-4f );
+		CHECK_NEAR( beam.fireParams[2], 26.0f, 1e-4f );
+		CHECK_NEAR( beam.fireParams[3], 0.35f, 1e-4f );
+	}
+
 	if ( g_failures > 0 ) {
 		std::fprintf( stderr, "fx_batch_test: %d failure(s)\n", g_failures );
 		return 1;

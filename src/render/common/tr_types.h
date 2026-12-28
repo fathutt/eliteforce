@@ -293,8 +293,24 @@ typedef struct {
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 } refdef_t;
 
-// FX-17 / VOL-12: 80-byte GPU-instanced FX billboard/ribbon/fire record.
+// FX-17 / VOL-12 / RND-01: 80-byte GPU-instanced FX billboard/ribbon/beam record.
 // Layout matches GpuFxInstance in tr_fx_batch.h and fx_particle.vert (std430).
+enum {
+	RFX_MODE_BILLBOARD       = 0,
+	RFX_MODE_ORIENTED_QUAD   = 1,
+	RFX_MODE_RIBBON_LINE     = 2,
+	RFX_MODE_VELOCITY_STREAK = 3,
+	RFX_MODE_ENERGY_BEAM     = 4
+};
+
+enum {
+	RFX_FLAG_DEPTH_HACK       = 1,
+	RFX_FLAG_PORTAL           = 2,
+	RFX_FLAG_BLEND_ALPHA      = ( 1 << 2 ),
+	RFX_FLAG_BLEND_ADDITIVE   = ( 2 << 2 ),
+	RFX_FLAG_BLEND_PREMUL     = ( 3 << 2 )
+};
+
 typedef struct refFxInstance_s {
 	float		posRadius[4];
 	float		axisOrEnd[4];

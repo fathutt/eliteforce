@@ -90,6 +90,36 @@ void main() {
 		vec2 rc = vec2( corner.x * c - corner.y * s, corner.x * s + corner.y * c );
 		float rad = inst.posRadius.w;
 		worldPos += ( tangent * rc.x + bitangent * rc.y ) * rad;
+	} else if ( mode == 4 ) {
+		// RND-01: Star Trek EnergyBeam -- camera-aligned strip from p0 to p1 with
+		// collinear-safe fallback and U along beam / V across beam (matching EF2 beam textures).
+		vec3 p0 = inst.posRadius.xyz;
+		vec3 p1 = inst.axisOrEnd.xyz;
+		vec3 seg = p1 - p0;
+		float segLen = length( seg );
+		vec3 segDir = ( segLen > 1e-4 ) ? ( seg / segLen ) : vec3( 1.0, 0.0, 0.0 );
+		vec3 endPt = ( corner.y > 0.0 ) ? p1 : p0;
+		float halfW = ( corner.y > 0.0 ) ? inst.axisOrEnd.w : inst.posRadius.w;
+		// Expand outer quad 1.5x so the fragment shader draws both the tight incandescent
+		// core and the soft atmospheric plasma halo without clipping or bloating stacked beams.
+		float envelopeW = halfW * 1.5;
+		if ( envelopeW > 0.0 ) {
+			vec4 endClip = mvp * vec4( endPt, 1.0 );
+			envelopeW = max( envelopeW, max( endClip.w, 0.0 ) * 0.0022 );
+		}
+		vec3 toEye = u_camera.viewOrigin.xyz - endPt;
+		vec3 side = cross( segDir, toEye );
+		float sideLen = length( side );
+		if ( sideLen < 1e-3 ) {
+			// Collinear first-person phaser ray: fall back to camera up so beam never collapses.
+			vec3 camUp = normalize( vec3( -mvp[0][1], -mvp[1][1], -mvp[2][1] ) + vec3( 0.0, 0.0, 1e-6 ) );
+			side = cross( segDir, camUp );
+			sideLen = length( side );
+		}
+		side = ( sideLen > 1e-5 ) ? ( side / sideLen ) : vec3( 0.0, 1.0, 0.0 );
+		worldPos = endPt + side * ( corner.x * envelopeW );
+		float stScale = max( inst.fxParams.z, 0.001 );
+		uv = vec2( ( corner.y > 0.0 ) ? stScale : 0.0, ( corner.x > 0.0 ) ? 1.0 : 0.0 );
 	} else {
 		// Mode 2 (ribbon/line) & Mode 3 (velocity streak): camera-aligned strip from p0 to p1.
 		vec3 p0 = inst.posRadius.xyz;

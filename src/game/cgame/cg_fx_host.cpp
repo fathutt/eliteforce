@@ -187,10 +187,12 @@ void Ef2DffxHost::ClearCaches() {
 	soundCache_.clear();
 	entityPoses_.clear();
 	submittedFxThisFrame_ = 0;
+	beamLightsThisFrame_ = 0;
 }
 
 void Ef2DffxHost::BeginFrameSubmitBudget() {
 	submittedFxThisFrame_ = 0;
+	beamLightsThisFrame_ = 0;
 }
 
 float Ef2DffxHost::GetModelDefScale( int32_t modelHandle ) const {
@@ -442,10 +444,46 @@ void Ef2DffxHost::GetWindVector( const dffx::Vec3 & /*pos*/, dffx::Vec3 &outWind
 }
 
 void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
-	if ( !cb_.addRefEntity ) return;
-	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+
+	const bool useAlpha = ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u;
+	const float a = useAlpha ? std::clamp( draw.color.a, 0.0f, 1.0f ) : 1.0f;
+	if ( a <= 0.002f ) return;
+
+	// RND-01: GPU-instanced SSBO path (32,768 budget, HDR bloom, flipbook, soft depth-fade).
+	if ( cb_.addFxInstances ) {
+		refFxInstance_t inst{};
+		inst.posRadius[0] = draw.origin.x;
+		inst.posRadius[1] = draw.origin.y;
+		inst.posRadius[2] = draw.origin.z;
+		inst.posRadius[3] = std::max( 0.5f, draw.radius );
+		inst.axisOrEnd[3] = draw.rotationDeg * ( 3.14159265f / 180.0f );
+		inst.color[0] = std::max( 0.0f, draw.color.r );
+		inst.color[1] = std::max( 0.0f, draw.color.g );
+		inst.color[2] = std::max( 0.0f, draw.color.b );
+		inst.color[3] = a;
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD );
+		inst.fxParams[1] = dffx::ComputeSoftParticleDist( RFX_MODE_BILLBOARD, inst.posRadius[3], draw.softDistance );
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
+		if ( draw.flipbookCols > 1u || draw.flipbookRows > 1u ) {
+			const uint32_t cols = std::min<uint32_t>( draw.flipbookCols, 255u );
+			const uint32_t rows = std::min<uint32_t>( draw.flipbookRows, 255u );
+			inst.fireParams[0] = static_cast<float>( cols + rows * 256u );
+			inst.fireParams[1] = draw.flipbookFrame;
+		}
+		inst.fireParams[2] = std::clamp( draw.erosion, 0.0f, 1.0f );
+		inst.fireParams[3] = std::max( 0.0f, draw.distortion );
+		int32_t flags = 0;
+		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
+		if ( draw.portal ) flags |= RFX_FLAG_PORTAL;
+		cb_.addFxInstances( sh, &inst, 1, flags );
+		return;
+	}
+
+	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	++submittedFxThisFrame_;
 
 	refEntity_t re{};
@@ -455,8 +493,6 @@ void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 	re.radius = std::max( 0.5f, draw.radius );
 	re.rotation = draw.rotationDeg;
 
-	const bool useAlpha = ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u;
-	const float a = std::clamp( draw.color.a, 0.0f, 1.0f );
 	const float mul = useAlpha ? a : 1.0f;
 	re.shaderRGBA[0] = static_cast<byte>( std::clamp( static_cast<int>( draw.color.r * mul * 255.0f ), 0, 255 ) );
 	re.shaderRGBA[1] = static_cast<byte>( std::clamp( static_cast<int>( draw.color.g * mul * 255.0f ), 0, 255 ) );
@@ -469,10 +505,40 @@ void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 }
 
 void Ef2DffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
-	if ( !cb_.addRefEntity ) return;
-	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+
+	const bool useAlpha = ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u;
+	const float a = useAlpha ? std::clamp( draw.color.a, 0.0f, 1.0f ) : 1.0f;
+	if ( a <= 0.002f ) return;
+
+	if ( cb_.addFxInstances ) {
+		refFxInstance_t inst{};
+		inst.posRadius[0] = draw.origin.x;
+		inst.posRadius[1] = draw.origin.y;
+		inst.posRadius[2] = draw.origin.z;
+		inst.posRadius[3] = std::max( 0.5f, draw.radius );
+		inst.axisOrEnd[0] = draw.normal.x;
+		inst.axisOrEnd[1] = draw.normal.y;
+		inst.axisOrEnd[2] = draw.normal.z;
+		inst.axisOrEnd[3] = draw.rotationDeg * ( 3.14159265f / 180.0f );
+		inst.color[0] = std::max( 0.0f, draw.color.r );
+		inst.color[1] = std::max( 0.0f, draw.color.g );
+		inst.color[2] = std::max( 0.0f, draw.color.b );
+		inst.color[3] = a;
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_ORIENTED_QUAD );
+		inst.fxParams[1] = -1.0f;
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
+		int32_t flags = 0;
+		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
+		if ( draw.portal ) flags |= RFX_FLAG_PORTAL;
+		cb_.addFxInstances( sh, &inst, 1, flags );
+		return;
+	}
+
+	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	++submittedFxThisFrame_;
 
 	refEntity_t re{};
@@ -483,8 +549,7 @@ void Ef2DffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
 	re.radius = std::max( 0.5f, draw.radius );
 	re.rotation = draw.rotationDeg;
 
-	const float a = std::clamp( draw.color.a, 0.0f, 1.0f );
-	const float mul = ( ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u ) ? a : 1.0f;
+	const float mul = useAlpha ? a : 1.0f;
 	re.shaderRGBA[0] = static_cast<byte>( std::clamp( static_cast<int>( draw.color.r * mul * 255.0f ), 0, 255 ) );
 	re.shaderRGBA[1] = static_cast<byte>( std::clamp( static_cast<int>( draw.color.g * mul * 255.0f ), 0, 255 ) );
 	re.shaderRGBA[2] = static_cast<byte>( std::clamp( static_cast<int>( draw.color.b * mul * 255.0f ), 0, 255 ) );
@@ -496,7 +561,64 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
 
-	// Use camera-facing poly quads for crisp beam rendering matching SubmitBeamQuad.
+	const float a = ( ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u )
+		? std::clamp( draw.color.a, 0.0f, 1.0f )
+		: 1.0f;
+	if ( a <= 0.005f ) return;
+
+	// RND-01: GPU-instanced Star Trek EnergyBeam (incandescent core + halo + pulse + sliding dlight).
+	if ( cb_.addFxInstances ) {
+		const float dx = draw.end.x - draw.start.x;
+		const float dy = draw.end.y - draw.start.y;
+		const float dz = draw.end.z - draw.start.z;
+		if ( dx * dx + dy * dy + dz * dz < 0.25f ) return;
+
+		const float w0 = std::clamp( draw.widthStart, 0.5f, 32.0f );
+		const float w1 = std::clamp( draw.widthEnd > 0.0f ? draw.widthEnd : draw.widthStart, 0.5f, 32.0f );
+		const float stScale = ( draw.stScale > 0.001f ) ? draw.stScale : 1.0f;
+
+		refFxInstance_t inst{};
+		inst.posRadius[0] = draw.start.x;
+		inst.posRadius[1] = draw.start.y;
+		inst.posRadius[2] = draw.start.z;
+		inst.posRadius[3] = w0;
+		inst.axisOrEnd[0] = draw.end.x;
+		inst.axisOrEnd[1] = draw.end.y;
+		inst.axisOrEnd[2] = draw.end.z;
+		inst.axisOrEnd[3] = w1;
+		inst.color[0] = std::max( 0.0f, draw.color.r );
+		inst.color[1] = std::max( 0.0f, draw.color.g );
+		inst.color[2] = std::max( 0.0f, draw.color.b );
+		inst.color[3] = a;
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+		inst.fxParams[1] = -1.0f;
+		inst.fxParams[2] = stScale;
+		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
+		inst.fireParams[0] = stScale;
+		inst.fireParams[1] = 1.35f; // HDR core boost (keeps stacked dual-layer phasers saturated)
+		inst.fireParams[2] = 24.0f; // traveling plasma pulse speed
+		inst.fireParams[3] = 0.0f;  // smooth beam (no arc chaos)
+
+		int32_t flags = RFX_FLAG_BLEND_ADDITIVE;
+		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
+		if ( draw.portal ) flags |= RFX_FLAG_PORTAL;
+		cb_.addFxInstances( sh, &inst, 1, flags );
+
+		if ( !draw.portal && cb_.addLight && beamLightsThisFrame_ < df3::cgame::kMaxBeamLightsPerFrame ) {
+			const float sPt[3] = { draw.start.x, draw.start.y, draw.start.z };
+			const float ePt[3] = { draw.end.x, draw.end.y, draw.end.z };
+			const float vOrg[3] = { viewState_.origin.x, viewState_.origin.y, viewState_.origin.z };
+			const float rgb[3] = { inst.color[0], inst.color[1], inst.color[2] };
+			const auto sl = df3::cgame::ComputeBeamSlideLight( sPt, ePt, vOrg, std::max( w0, w1 ), rgb, a );
+			if ( sl.valid ) {
+				++beamLightsThisFrame_;
+				cb_.addLight( sl.origin, sl.radius, sl.rgb[0], sl.rgb[1], sl.rgb[2] );
+			}
+		}
+		return;
+	}
+
+	// Fallback camera-facing poly quads when addFxInstances is not bound.
 	if ( cb_.addPoly ) {
 		vec3_t start = { draw.start.x, draw.start.y, draw.start.z };
 		vec3_t end = { draw.end.x, draw.end.y, draw.end.z };
@@ -511,7 +633,6 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 
 		const float w0 = std::clamp( draw.widthStart, 0.5f, 32.0f );
 		const float w1 = std::clamp( draw.widthEnd > 0.0f ? draw.widthEnd : draw.widthStart, 0.5f, 32.0f );
-		const float a = std::clamp( draw.color.a, 0.0f, 1.0f );
 		const float mul = ( ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u ) ? a : 1.0f;
 		const byte r = static_cast<byte>( std::clamp( static_cast<int>( draw.color.r * mul * 255.0f ), 0, 255 ) );
 		const byte g = static_cast<byte>( std::clamp( static_cast<int>( draw.color.g * mul * 255.0f ), 0, 255 ) );
@@ -530,7 +651,6 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 			verts[i].modulate[2] = b;
 			verts[i].modulate[3] = al;
 		}
-		// Emit both windings so single-sided EF2 beam .dfms (phaserbeam01, etc.) are never culled (FIX-06).
 		cb_.addPoly( sh, 4, verts );
 		polyVert_t backVerts[4] = { verts[0], verts[3], verts[2], verts[1] };
 		cb_.addPoly( sh, 4, backVerts );
@@ -577,10 +697,62 @@ void Ef2DffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
 }
 
 void Ef2DffxHost::SubmitElectricity( const dffx::ElectricityDraw &draw ) {
-	if ( !cb_.addRefEntity ) return;
-	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+
+	if ( cb_.addFxInstances ) {
+		const float dx = draw.end.x - draw.start.x;
+		const float dy = draw.end.y - draw.start.y;
+		const float dz = draw.end.z - draw.start.z;
+		if ( dx * dx + dy * dy + dz * dz < 0.25f ) return;
+
+		const float a = std::clamp( draw.color.a, 0.0f, 1.0f );
+		if ( a <= 0.005f ) return;
+		const float w = std::clamp( draw.width, 0.75f, 32.0f );
+
+		refFxInstance_t inst{};
+		inst.posRadius[0] = draw.start.x;
+		inst.posRadius[1] = draw.start.y;
+		inst.posRadius[2] = draw.start.z;
+		inst.posRadius[3] = w;
+		inst.axisOrEnd[0] = draw.end.x;
+		inst.axisOrEnd[1] = draw.end.y;
+		inst.axisOrEnd[2] = draw.end.z;
+		inst.axisOrEnd[3] = w;
+		inst.color[0] = std::max( 0.0f, draw.color.r );
+		inst.color[1] = std::max( 0.0f, draw.color.g );
+		inst.color[2] = std::max( 0.0f, draw.color.b );
+		inst.color[3] = a;
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+		inst.fxParams[1] = -1.0f;
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
+		inst.fireParams[0] = 1.0f;
+		inst.fireParams[1] = 2.4f;
+		inst.fireParams[2] = 32.0f;
+		inst.fireParams[3] = std::clamp( draw.chaos > 0.05f ? draw.chaos : 0.65f, 0.2f, 1.8f );
+
+		int32_t flags = RFX_FLAG_BLEND_ADDITIVE;
+		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
+		if ( draw.portal ) flags |= RFX_FLAG_PORTAL;
+		cb_.addFxInstances( sh, &inst, 1, flags );
+
+		if ( !draw.portal && cb_.addLight && beamLightsThisFrame_ < df3::cgame::kMaxBeamLightsPerFrame ) {
+			const float sPt[3] = { draw.start.x, draw.start.y, draw.start.z };
+			const float ePt[3] = { draw.end.x, draw.end.y, draw.end.z };
+			const float vOrg[3] = { viewState_.origin.x, viewState_.origin.y, viewState_.origin.z };
+			const float rgb[3] = { inst.color[0], inst.color[1], inst.color[2] };
+			const auto sl = df3::cgame::ComputeBeamSlideLight( sPt, ePt, vOrg, w, rgb, a );
+			if ( sl.valid ) {
+				++beamLightsThisFrame_;
+				cb_.addLight( sl.origin, sl.radius, sl.rgb[0], sl.rgb[1], sl.rgb[2] );
+			}
+		}
+		return;
+	}
+
+	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	++submittedFxThisFrame_;
 
 	refEntity_t re{};

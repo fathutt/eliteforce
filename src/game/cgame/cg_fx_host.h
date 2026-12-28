@@ -48,6 +48,7 @@ struct FxHostCallbacks {
 	std::function<int32_t( std::string_view name )> registerSound;
 	std::function<void( const void *refEntity )> addRefEntity;
 	std::function<void( int32_t shader, int32_t numVerts, const void *verts )> addPoly;
+	std::function<void( int32_t shader, const void *instances, int32_t count, int32_t flags )> addFxInstances;
 	std::function<void( const float origin[3], float radius, float r, float g, float b )> addLight;
 	std::function<void( const void *refDecal )> addDecal;
 	std::function<void( const float origin[3], int32_t entNum, int32_t channel, int32_t sfx )> startSound;
@@ -128,6 +129,7 @@ private:
 	std::vector<std::pair<std::string, int32_t>> soundCache_;
 	std::vector<std::pair<int32_t, TrackedEntityPose>> entityPoses_;
 	int submittedFxThisFrame_ = 0;
+	int beamLightsThisFrame_ = 0;
 };
 
 void CG_Fx_Init( const FxHostCallbacks &cb, int32_t whiteShaderHandle );

@@ -24,10 +24,11 @@ namespace df3::fx {
 inline constexpr uint32_t kMaxFxGpuInstances = 32768u;
 
 enum class FxMode : uint8_t {
-	Billboard     = 0,
-	OrientedQuad  = 1,
-	RibbonLine    = 2,
-	VelocityStreak = 3
+	Billboard      = 0,
+	OrientedQuad   = 1,
+	RibbonLine     = 2,
+	VelocityStreak = 3,
+	EnergyBeam     = 4 // RND-01: Star Trek HDR core + plasma halo + pulse beam
 };
 
 // FX-19: Optional shader flags packed in upper bits of fxParams[0] (bits 3..4)
@@ -117,6 +118,20 @@ inline void FillFireParams(
 	outFireParams[1] = EvalFlipbookFrame( elapsedSec, lifeSec, cols, rows, fps );
 	outFireParams[2] = EvalErosionThreshold( lifeFrac, erosionStart, erosionEnd );
 	outFireParams[3] = ( distortion > 0.0f ) ? distortion : 0.0f;
+}
+
+// RND-01: Pack Star Trek EnergyBeam shader parameters into GpuFxInstance::fireParams.
+inline void FillEnergyBeamParams(
+	float stScale,
+	float coreBoost,
+	float pulseSpeed,
+	float chaos,
+	float outBeamParams[4] ) noexcept
+{
+	outBeamParams[0] = ( stScale > 0.001f ) ? stScale : 1.0f;
+	outBeamParams[1] = ( coreBoost > 0.01f ) ? coreBoost : 2.0f;
+	outBeamParams[2] = pulseSpeed;
+	outBeamParams[3] = std::clamp( chaos, 0.0f, 2.0f );
 }
 
 struct FxBatchKey {

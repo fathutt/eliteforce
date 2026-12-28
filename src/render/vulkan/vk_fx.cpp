@@ -62,7 +62,7 @@ image_t *ResolveShaderImage( const shader_t *sh ) {
 	return tr.whiteImage;
 }
 
-void FillSoftParticleGlobal( vkUniformGlobal_t &g, qboolean isAdditive ) {
+void FillSoftParticleGlobal( vkUniformGlobal_t &g, qboolean isAdditive, qboolean premulAlpha ) {
 	Com_Memset( &g, 0, sizeof( g ) );
 	const float *p = backEnd.viewParms.projectionMatrix;
 	if ( p[11] != 0.0f ) {
@@ -73,6 +73,8 @@ void FillSoftParticleGlobal( vkUniformGlobal_t &g, qboolean isAdditive ) {
 		g.softParticle[0] = r_softParticleScale ? r_softParticleScale->value : 16.0f;
 		g.softParticleNear[0] = r_softParticleNear ? r_softParticleNear->value : 0.0f;
 	}
+	// z = premultiply RGB by alpha in fragment shader when hardware blend ignores src.a (ONE/ONE, ONE/1-SA).
+	g.softParticle[2] = premulAlpha ? 1.0f : 0.0f;
 	g.softParticle[3] = isAdditive ? 1.0f : 0.0f;
 }
 
@@ -144,7 +146,7 @@ void RB_DrawFxInstancesDirect(
 
 	const qboolean isAdditive = ( blend == df3::fx::FxBlend::Additive || blend == df3::fx::FxBlend::AlphaAdditive ) ? qtrue : qfalse;
 	vkUniformGlobal_t fxGlobal;
-	FillSoftParticleGlobal( fxGlobal, isAdditive );
+	FillSoftParticleGlobal( fxGlobal, isAdditive, qfalse );
 	vk_push_uniform_global( &fxGlobal );
 
 	DrawItem item = {};
@@ -188,7 +190,7 @@ void RB_DrawFxInstancedBatches( void )
 	float wvp[16];
 	BuildWorldViewProj( wvp );
 
-	int lastAdditive = -1;
+	int lastGlobalKey = -1;
 	for ( const df3::fx::FxDrawBatch &batch : s_fxBatches ) {
 		if ( batch.firstOffset >= uploaded ) {
 			break;
@@ -210,11 +212,14 @@ void RB_DrawFxInstancedBatches( void )
 
 		const int isAdditive = ( blendIdx == static_cast<uint32_t>( df3::fx::FxBlend::Additive ) ||
 								 blendIdx == static_cast<uint32_t>( df3::fx::FxBlend::AlphaAdditive ) ) ? 1 : 0;
-		if ( isAdditive != lastAdditive ) {
+		const int premulAlpha = ( blendIdx == static_cast<uint32_t>( df3::fx::FxBlend::Additive ) ||
+								  blendIdx == static_cast<uint32_t>( df3::fx::FxBlend::Premul ) ) ? 1 : 0;
+		const int globalKey = ( isAdditive << 1 ) | premulAlpha;
+		if ( globalKey != lastGlobalKey ) {
 			vkUniformGlobal_t fxGlobal;
-			FillSoftParticleGlobal( fxGlobal, isAdditive ? qtrue : qfalse );
+			FillSoftParticleGlobal( fxGlobal, isAdditive ? qtrue : qfalse, premulAlpha ? qtrue : qfalse );
 			vk_push_uniform_global( &fxGlobal );
-			lastAdditive = isAdditive;
+			lastGlobalKey = globalKey;
 		}
 
 		vk_select_texture( 0 );
