@@ -213,12 +213,53 @@ static void TestContactShadows()
 	CHECK( !BuildFeetOriginContactShadowEntry( picardOrg, propMin, propMax, 1.0f, 1.0f, cam, 1400.0f, be ) );
 }
 
+static void TestShadowBoundaryGatingAndSunOcclusion()
+{
+	// ENG-52 (BUG-16): dynamic character sun shadow must NOT double-darken floors
+	// already in deep building shade (deluxeDirectness <= 0.15), while preserving
+	// full shadows on sunlit floors (deluxeDirectness >= 0.55).
+	const float shadedFloor = EvalDynamicSunShadowFactor( 0.85f, 0.08f, 0.65f, 0.0f );
+	CHECK_NEAR( shadedFloor, 1.0f, 1e-5f );
+
+	const float sunlitFloor = EvalDynamicSunShadowFactor( 0.85f, 0.70f, 0.65f, 0.0f );
+	CHECK_NEAR( sunlitFloor, 0.35f, 1e-3f );
+
+	const float midBoundary = EvalDynamicSunShadowFactor( 0.85f, 0.35f, 0.65f, 0.0f );
+	CHECK( midBoundary > sunlitFloor + 0.15f && midBoundary < 0.85f );
+
+	// Sunlit pixel (shadowSample == 1.0) stays 1.0 regardless of directness.
+	CHECK_NEAR( EvalDynamicSunShadowFactor( 0.85f, 0.70f, 0.65f, 1.0f ), 1.0f, 1e-5f );
+
+	// Character sun-visibility occlusion attenuates leaked sun-aligned directedLight
+	// in building shadow while leaving indoor point lights perpendicular/opposite to sun intact.
+	const float sunDir[3] = { 0.0f, 0.5f, 0.8660254f };
+	const float lampDir[3] = { 0.0f, -0.8660254f, 0.5f };
+
+	// In full sun -> no attenuation.
+	CHECK_NEAR( ComputeSunOcclusionDirectedMul( sunDir, sunDir, 1.0f ), 1.0f, 1e-5f );
+	// In deep shadow with leaked sun-aligned lightDir -> strong attenuation down to bounce residual.
+	const float occludedSun = ComputeSunOcclusionDirectedMul( sunDir, sunDir, 0.0f );
+	CHECK( occludedSun >= 0.10f && occludedSun <= 0.20f );
+	// In deep shadow but lit by an indoor lamp away from sun -> untouched.
+	CHECK_NEAR( ComputeSunOcclusionDirectedMul( lampDir, sunDir, 0.0f ), 1.0f, 1e-5f );
+
+	// Temporal damping converges smoothly without snapping or overshooting.
+	float v = 1.0f;
+	v = StepDampedVisibility( v, 0.0f, 0.05f );
+	CHECK( v > 0.45f && v < 0.80f );
+	for ( int i = 0; i < 30; ++i ) {
+		v = StepDampedVisibility( v, 0.0f, 0.05f );
+	}
+	CHECK( v < 0.01f && v >= 0.0f );
+}
+
 int main()
 {
 	TestWorldAabbAndLightIntersection();
 	TestDynamicSunShadowBox();
 	TestBakedShadowStrength();
 	TestContactShadows();
+	TestShadowBoundaryGatingAndSunOcclusion();
 
 	if ( g_fails == 0 ) {
 		std::printf( "PASS: char_shadows_test\n" );

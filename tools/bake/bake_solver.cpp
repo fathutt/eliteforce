@@ -1412,10 +1412,16 @@ bool BakeFull( const BakeScene &scene, const BakeOptions &opts, dfl::LightFile &
 							sunDir + gridSunT * ( rAng * std::cos( phi ) ) + gridSunB * ( rAng * std::sin( phi ) ),
 							sunDir );
 
+						// ENG-52 (BUG-16): cap vertical jitter to 16 u (and horizontal to 24 u)
+						// so tall 128 u lightgrid cells never jump over doorways/overhangs and
+						// leak direct sunlight onto NPCs standing in building shadow.
+						const float maxJx = std::min( 0.35f * scene.grid.cellSize[0], 24.0f );
+						const float maxJy = std::min( 0.35f * scene.grid.cellSize[1], 24.0f );
+						const float maxJz = std::min( 0.35f * scene.grid.cellSize[2], 16.0f );
 						const Vec3 jVec = {
-							( HashFloat01( sSeed + 1u ) * 2.0f - 1.0f ) * 0.35f * scene.grid.cellSize[0],
-							( HashFloat01( sSeed + 2u ) * 2.0f - 1.0f ) * 0.35f * scene.grid.cellSize[1],
-							( HashFloat01( sSeed + 3u ) * 2.0f - 1.0f ) * 0.35f * scene.grid.cellSize[2],
+							( HashFloat01( sSeed + 1u ) * 2.0f - 1.0f ) * maxJx,
+							( HashFloat01( sSeed + 2u ) * 2.0f - 1.0f ) * maxJy,
+							( HashFloat01( sSeed + 3u ) * 2.0f - 1.0f ) * maxJz,
 						};
 						Vec3 sampleP = p;
 						const float jLen = Length( jVec );

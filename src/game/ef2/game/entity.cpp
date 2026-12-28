@@ -3261,6 +3261,20 @@ void Entity::Damage
 		inflictor = world;
 		}
 
+	// ENG-02: report exact world impact ray for client-side skinned DFO scorch marks.
+	if ( gi.RecordHitMark && damage > 0.0f && entnum >= 0 && takedamage != DAMAGE_NO )
+		{
+		vec3_t hitPos = { position.x, position.y, position.z };
+		vec3_t hitDir = { direction.x, direction.y, direction.z };
+		if ( hitDir[0] == 0.0f && hitDir[1] == 0.0f && hitDir[2] == 0.0f )
+			{
+			hitDir[0] = -normal.x;
+			hitDir[1] = -normal.y;
+			hitDir[2] = -normal.z;
+			}
+		gi.RecordHitMark( entnum, hitPos, hitDir, damage, meansofdeath );
+		}
+
 	ev = new Event( EV_Damage );
 	ev->AddFloat( damage );
 	ev->AddEntity ( inflictor );

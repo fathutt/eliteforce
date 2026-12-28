@@ -32,6 +32,18 @@ constexpr uint32_t kMaxTransientDecals      = 512;
 constexpr uint32_t kMaxTransientVerts       = 16384;
 constexpr uint32_t kMaxTransientIndices     = 32768;
 
+// ENG-50: Small outward normal offset (units) for projected world decals so oblique
+// rock/metal surfaces never z-fight or drop fragments under MSAA + D32F reversed-Z.
+constexpr float    kDecalNormalOffset       = 0.15f;
+
+// ENG-50: Alpha-blended decals (non-depth-writing SS_DECAL) must skip the unmasked
+// Q3 FP_EQUAL fog pass; otherwise fog volumes (e.g. kejim_cold) paint a solid fog
+// rectangle over the entire decal quad, washing out black scorch marks.
+inline constexpr bool DecalNeedsFogPass(bool isDecalSort, bool writesDepth)
+{
+	return !isDecalSort || writesDepth;
+}
+
 struct DecalVert
 {
 	float xyz[3];

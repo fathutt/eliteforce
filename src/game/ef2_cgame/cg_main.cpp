@@ -649,6 +649,10 @@ struct ResolvedEntXform
 	vec3_t axis[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 	float scale = 1.0f;
 	int modelIndex = 0;
+	qhandle_t hModel = 0;
+	const float *skinMatrices = nullptr;
+	int numBones = 0;
+	std::string modelPath;
 	int anim = 0;
 	int frame = 0;
 	int torsoAnim = 0;
@@ -660,6 +664,8 @@ struct ResolvedEntXform
 };
 std::unordered_map<int, ResolvedEntXform> gResolvedParents;
 std::unordered_map<int, ResolvedEntXform> gSkyParentsScratch;
+std::vector<ef2_sv::HitMarkEvent> gHitMarkScratch;
+uint32_t gScorchRng = 0x51A7F3C9u;
 bool gLastFarplaneFog = false;
 float gLastFarplaneDist = 0.0f;
 float gLastFarplaneColor[3] = { -1.0f, -1.0f, -1.0f };
@@ -1767,6 +1773,7 @@ void Ef2Cg_Init()
 	gAtmHasSmoothCamZ = false;
 	gAtmSmoothCamZ = 0.0f;
 	gEntOverlays.clear();
+	Trap( CG_R_CLEARDFOSCORCH, 0 );
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	gWhiteShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)"white" );
 	cg_fx::CG_Fx_Init( BuildFxHostCallbacks(), gWhiteShader );
@@ -2374,6 +2381,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			if ( hModel > 0 )
 			{
 				ent.hModel = hModel;
+				ent.dfoEntityKey = e.number + 1;
 				if ( !appliedRagdollXform )
 				{
 					VectorCopy( e.origin, ent.origin );
@@ -2386,6 +2394,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 						VectorScale( ent.axis[2], e.scale, ent.axis[2] );
 						ent.nonNormalizedAxes = qtrue;
 					}
+				}
+				if ( auto pit = gResolvedParents.find( e.number ); pit != gResolvedParents.end() )
+				{
+					pit->second.hModel = hModel;
+					pit->second.skinMatrices = ent.dfoSkinMatrices;
+					pit->second.numBones = ent.numDfoBones;
+					pit->second.modelPath = e.modelPath;
+					VectorCopy( ent.origin, pit->second.origin );
+					std::memcpy( pit->second.axis, ent.axis, sizeof( ent.axis ) );
 				}
 				ent.frame = e.frame;
 				ent.oldframe = e.frame;
@@ -2415,30 +2432,29 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 							if ( const char *an = md->AnimNameForNum( e.anim & kEf2AnimMask ) )
 							{
 								const std::string lowAn = LowerAscii( an );
-								if ( lowAn.rfind( "pain", 0 ) == 0 || lowAn.rfind( "flinch", 0 ) == 0 ||
-									 lowAn.rfind( "hit", 0 ) == 0 || lowAn.rfind( "stun", 0 ) == 0 )
+								const std::string lowM = LowerAscii( e.modelPath );
+								// ENG-50/ENG-54: localized skinned scorches handle ordinary hits; keep
+								// Shock overlay specifically for Borg energy adaptation crackle.
+								if ( lowM.find( "borg" ) != std::string::npos &&
+									 ( lowAn.rfind( "pain", 0 ) == 0 || lowAn.rfind( "flinch", 0 ) == 0 ||
+									   lowAn.rfind( "hit", 0 ) == 0 || lowAn.rfind( "stun", 0 ) == 0 ) )
 								{
-									ov.hitRemainSec = 0.85f;
-									const std::string lowM = LowerAscii( e.modelPath );
-									ov.hitMode = ( lowM.find( "borg" ) != std::string::npos )
-										? (uint8_t)DF3_OVERLAY_SHOCK : (uint8_t)DF3_OVERLAY_SCORCH;
+									ov.hitRemainSec = 0.75f;
+									ov.hitMode = (uint8_t)DF3_OVERLAY_SHOCK;
 								}
 							}
 						}
 					}
 
-					if ( ov.hitRemainSec > 0.01f )
+					if ( ov.hitRemainSec > 0.01f && ov.hitMode == DF3_OVERLAY_SHOCK )
 					{
-						ent.overlayMode = ov.hitMode;
+						ent.overlayMode = DF3_OVERLAY_SHOCK;
 						ent.overlayIntensity = (byte)std::clamp(
-							(int)( ( ov.hitRemainSec / 0.85f ) * 230.0f ), 0, 230 );
-						if ( ov.hitMode == DF3_OVERLAY_SHOCK )
-						{
-							ent.overlayRGBA[0] = 64;
-							ent.overlayRGBA[1] = 255;
-							ent.overlayRGBA[2] = 150;
-							ent.overlayRGBA[3] = 255;
-						}
+							(int)( ( ov.hitRemainSec / 0.75f ) * 220.0f ), 0, 220 );
+						ent.overlayRGBA[0] = 64;
+						ent.overlayRGBA[1] = 255;
+						ent.overlayRGBA[2] = 150;
+						ent.overlayRGBA[3] = 255;
 					}
 					else if ( ( ent.renderfx & RF_FORCE_SIGHT ) != 0 )
 					{
@@ -2737,6 +2753,90 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		if ( CG_Diegetic_IsPaddOpen() )
 		{
 			CG_Diegetic_RenderPaddHand( rd.vieworg, rd.viewaxis, viewAspect );
+		}
+	}
+
+	// ENG-54 / ENG-02: Project two-layer skinned weapon scorch + cooling ember marks
+	// onto live EF2/EF1 skeletal characters & Jolt ragdolls from exact server hit rays.
+	sv->DrainHitMarkEvents( gHitMarkScratch );
+	if ( !gHitMarkScratch.empty() )
+	{
+		const qhandle_t hBurn = ResolveShaderHandle( "blastmark2" );
+		const qhandle_t hGlow = ResolveShaderHandle( "assaultmark-glow" );
+		for ( const auto &hm : gHitMarkScratch )
+		{
+			auto pit = gResolvedParents.find( hm.entityNum );
+			if ( pit == gResolvedParents.end() || !pit->second.valid || pit->second.hModel <= 0 )
+				continue;
+			const ResolvedEntXform &vx = pit->second;
+
+			vec3_t rayDir = { hm.hitDir[0], hm.hitDir[1], hm.hitDir[2] };
+			float rLen = VectorLength( rayDir );
+			if ( rLen < 1e-4f )
+			{
+				VectorSubtract( hm.hitPos, rd.vieworg, rayDir );
+				rLen = VectorLength( rayDir );
+			}
+			if ( rLen < 1e-4f )
+				continue;
+			VectorScale( rayDir, 1.0f / rLen, rayDir );
+
+			gScorchRng = gScorchRng * 1664525u + 1013904223u;
+			const float theta = (float)( gScorchRng & 0xFFFFu ) * ( 6.2831853f / 65536.0f );
+			const float dmgScale = std::clamp( 0.85f + hm.damage * 0.012f, 0.85f, 1.45f );
+
+			refDfoScorch_t sc{};
+			sc.entityKey = hm.entityNum + 1;
+			sc.hModel = vx.hModel;
+			VectorCopy( vx.origin, sc.entOrigin );
+			std::memcpy( sc.entAxis, vx.axis, sizeof( sc.entAxis ) );
+			VectorCopy( hm.hitPos, sc.hitLocation );
+			VectorCopy( rayDir, sc.rayDirection );
+			sc.depth = 30.0f;
+			sc.theta = theta;
+			sc.skinMatrices = vx.skinMatrices;
+			sc.numBones = vx.numBones;
+
+			if ( hBurn > 0 )
+			{
+				sc.shader = hBurn;
+				sc.sizeU = 10.5f * dmgScale;
+				sc.sizeV = 10.5f * dmgScale;
+				sc.lifeTimeMs = 0; // persistent until FIFO cap 48
+				sc.fadeOutMs = 0;
+				sc.fadeRGB = qfalse;
+				sc.tint[0] = 1.0f;
+				sc.tint[1] = 1.0f;
+				sc.tint[2] = 1.0f;
+				sc.tint[3] = 0.90f;
+				Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
+			}
+			if ( hGlow > 0 )
+			{
+				const std::string lowM = LowerAscii( vx.modelPath );
+				const bool borgHit = ( lowM.find( "borg" ) != std::string::npos );
+				sc.shader = hGlow;
+				sc.sizeU = 8.0f * dmgScale;
+				sc.sizeV = 8.0f * dmgScale;
+				sc.lifeTimeMs = 1800;
+				sc.fadeOutMs = 1500;
+				sc.fadeRGB = qtrue;
+				if ( borgHit )
+				{
+					sc.tint[0] = 0.28f;
+					sc.tint[1] = 1.00f;
+					sc.tint[2] = 0.44f;
+					sc.tint[3] = 1.0f;
+				}
+				else
+				{
+					sc.tint[0] = 1.00f;
+					sc.tint[1] = 0.60f;
+					sc.tint[2] = 0.20f;
+					sc.tint[3] = 1.0f;
+				}
+				Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
+			}
 		}
 	}
 

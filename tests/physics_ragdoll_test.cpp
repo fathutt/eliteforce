@@ -147,6 +147,51 @@ static void TestHumanoidRagdollCollapseAndPropagation() {
 	CHECK(sys.ActiveCount() == 0);
 }
 
+static void TestScaledCharacterAndBridgeBones() {
+	dfo_anim::Skeleton skel = BuildHumanoidSkeleton();
+	std::vector<dfo_anim::BonePose> local;
+	std::vector<dfo_anim::Mat3x4> restWorld;
+	dfo_anim::FillRestPose(skel, local);
+	dfo_anim::ComputeWorldMatrices(skel, local, restWorld);
+
+	RagdollSystem sys;
+	CHECK(sys.Init(4));
+	CHECK(sys.LoadLevelColMeshes({MakeFloorMesh()}));
+
+	RagdollSpawnDesc desc;
+	desc.entityNum = 12;
+	desc.entityOrigin[2] = 24.0f;
+	desc.entityScale[0] = 0.64f;
+	desc.entityScale[1] = 0.64f;
+	desc.entityScale[2] = 0.64f;
+	desc.deathImpulse[0] = 120.0f;
+
+	CHECK(sys.SpawnRagdoll(desc, skel, restWorld));
+
+	const float restHipsToChest = BoneDist(restWorld, 1, 3);
+	const float restSpineToChest = BoneDist(restWorld, 2, 3);
+
+	for (int i = 0; i < 120; ++i) {
+		sys.Step(1.0f / 60.0f);
+	}
+
+	std::vector<dfo_anim::Mat3x4> posed;
+	CHECK(sys.ReadModelBoneMatrices(12, desc.entityOrigin, desc.entityAxis, skel, posed, desc.entityScale));
+
+	// Model-space limb lengths must remain intact (not shrunk or crumpled to 0.64x or 1.56x).
+	const float posedHipsToChest = BoneDist(posed, 1, 3);
+	CHECK(std::fabs(posedHipsToChest - restHipsToChest) < 4.0f);
+
+	// Intermediate bridge bone Spine (2) must remain smoothly between Hips (1) and Spine2 (3)
+	// rather than detaching/pinching at the waist.
+	const float posedSpineToChest = BoneDist(posed, 2, 3);
+	CHECK(std::fabs(posedSpineToChest - restSpineToChest) < 3.0f);
+
+	// Scaled floor height: Hips at 36 * 0.64 = 23 u above origin drops cleanly onto floor z=0.
+	const float hipsWorldZ = desc.entityOrigin[2] + posed[1].m[11] * desc.entityScale[2];
+	CHECK(hipsWorldZ > -2.0f && hipsWorldZ < 20.0f);
+}
+
 static void TestNonHumanoidRejectedCleanly() {
 	Df2Dfo dfo;
 	dfo.nodes.push_back(MakeNode("droid_root", -1, 0, 0, 0));
@@ -381,6 +426,7 @@ static void TestEf1TagOnlyRigidCapsuleFallback() {
 
 int main() {
 	TestHumanoidRagdollCollapseAndPropagation();
+	TestScaledCharacterAndBridgeBones();
 	TestNonHumanoidRejectedCleanly();
 	TestEf2Bip01RagdollCollapseAndSkinning();
 	TestEf2CommanderSpine1Alias();

@@ -625,6 +625,16 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 			re.AddCookieLightToScene( (const refCookieLight_t *) VMA(1) );
 		}
 		return 0;
+	case CG_R_ADDDFOSCORCH:
+		if ( re.AddDfoEntityScorch ) {
+			re.AddDfoEntityScorch( (const refDfoScorch_t *) VMA(1) );
+		}
+		return 0;
+	case CG_R_CLEARDFOSCORCH:
+		if ( re.ClearDfoEntityScorches ) {
+			re.ClearDfoEntityScorches( args[1] );
+		}
+		return 0;
 	case CG_R_RENDERSCENE:
 		re.RenderScene( (const refdef_t *) VMA(1) );
 		return 0;

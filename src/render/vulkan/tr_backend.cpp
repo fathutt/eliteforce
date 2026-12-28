@@ -737,10 +737,22 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 		uniform.volumetricParams[1] = 0.55f; // local light shaft HG forward anisotropy
 		uniform.volumetricParams[2] = ( r_godRays && r_godRays->integer ) ? 1.0f : 0.0f;
 		uniform.volumetricParams[3] = ( tr.lightGridImage != nullptr ) ? 1.0f : 0.0f;
+
+		// P5-9 (ENG-53): Sky-tinted Aerial Perspective & dlight volumetric scatter in fog.
+		const bool hasSkyCube = ( tr.skyCubeIsMap &&
+			( ( tr.skyIblCubemap.prefiltered_image && tr.skyIblCubemap.prefiltered_image->descriptor_set != VK_NULL_HANDLE )
+			  || ( tr.skyCubeImage && tr.skyCubeImage != tr.emptyCubemap && tr.skyCubeImage->descriptor_set != VK_NULL_HANDLE ) ) );
+		uniform.atmosphereParams[0] = ( hasSkyCube && r_heightFogSkyBlend )
+			? Com_Clamp( 0.0f, 1.0f, r_heightFogSkyBlend->value ) : 0.0f;
+		uniform.atmosphereParams[1] = ( hasSkyCube && r_heightFogSkyScatter )
+			? Com_Clamp( 0.0f, 1.0f, r_heightFogSkyScatter->value ) : 0.0f;
+		uniform.atmosphereParams[2] = r_heightFogDlightScatter
+			? Com_Clamp( 0.0f, 2.0f, r_heightFogDlightScatter->value ) : 0.55f;
+		uniform.atmosphereParams[3] = hasSkyCube ? 1.0f : 0.0f;
 	}
 
-	// Six vec4s of header now: count, lightGridOrigin/Scale, heightFogColor/Params, volumetricParams.
-	size = sizeof(vec4_t) * 6;
+	// Seven vec4s of header now: count, lightGridOrigin/Scale, heightFogColor/Params, volumetricParams, atmosphereParams.
+	size = sizeof(vec4_t) * 7;
 
 	for ( i = 0; (int32_t)i < MIN(uniform.num_fogs, 16); ++i )
 	{

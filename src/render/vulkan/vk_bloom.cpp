@@ -403,10 +403,22 @@ private:
 				VkDescriptorSet lightGridSet = ( tr.lightGridImage != nullptr )
 					? tr.lightGridImage->descriptor_set
 					: tr.empty3dImage->descriptor_set;
-				VkDescriptorSet sets[3] = {
+				// P5-9 (ENG-53): bind smooth prefiltered sky IBL (or raw skyCubeImage / emptyCubemap fallback)
+				// for sky-tinted Aerial Perspective on distant terrain and horizons.
+				image_t *skyEnvImg = tr.emptyCubemap;
+				if ( tr.skyCubeIsMap ) {
+					if ( tr.skyIblCubemap.prefiltered_image
+						&& tr.skyIblCubemap.prefiltered_image->descriptor_set != VK_NULL_HANDLE ) {
+						skyEnvImg = tr.skyIblCubemap.prefiltered_image;
+					} else if ( tr.skyCubeImage && tr.skyCubeImage->descriptor_set != VK_NULL_HANDLE ) {
+						skyEnvImg = tr.skyCubeImage;
+					}
+				}
+				VkDescriptorSet sets[4] = {
 					vk.cmd->uniform_descriptor,
 					tr.blueNoiseImage->descriptor_set,
-					lightGridSet
+					lightGridSet,
+					skyEnvImg->descriptor_set
 				};
 				uint32_t dynOffsets[VK_DESC_UNIFORM_COUNT] = {
 					0u,
@@ -419,7 +431,7 @@ private:
 				};
 				vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.godrays_march_pipeline );
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_godrays, 0, 3, sets, VK_DESC_UNIFORM_COUNT, dynOffsets );
+					vk.pipeline_layout_godrays, 0, 4, sets, VK_DESC_UNIFORM_COUNT, dynOffsets );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_godrays,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_godraysPush ), &s_godraysPush );
 				vkCmdDraw( cmd, 4, 1, 0, 0 );
@@ -1639,7 +1651,8 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		&& vk.godrays_apply_pipeline != VK_NULL_HANDLE
 		&& vk.scene_depth_descriptor != VK_NULL_HANDLE
 		&& tr.blueNoiseImage != nullptr
-		&& tr.empty3dImage != nullptr ) {
+		&& tr.empty3dImage != nullptr
+		&& tr.emptyCubemap != nullptr ) {
 		const bool wantHeightFog = ( R_GetActiveHeightFog( nullptr ) != qfalse );
 		const bool wantSunShafts = ( r_godRays && r_godRays->integer != 0
 			&& r_godRaysIntensity && r_godRaysIntensity->value > 0.001f
@@ -1669,7 +1682,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 				? MIN( backEnd.viewParms.sunCascadeFar, 2560.0f ) : 2048.0f;
 			if ( wantHeightFog ) {
 				const float fogFar = ( tr.distanceCull > 2048.0f ) ? tr.distanceCull : 4096.0f;
-				maxDist = MIN( MAX( maxDist, fogFar ), 8192.0f );
+				maxDist = MIN( MAX( maxDist, fogFar ), 16384.0f );
 			}
 			const float sunInt = wantSunShafts ? r_godRaysIntensity->value : 0.0f;
 			if ( df3::godrays::BuildAtmospherePushData( currVP, backEnd.viewParms.projectionMatrix,

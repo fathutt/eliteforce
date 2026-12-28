@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "tr_local.h"
+#include "tr_decal_pool.h"
 #include "asset/dfm.h"
 #include "core/dfm_load.h"
 #include <algorithm>
@@ -3809,7 +3810,11 @@ static void SetSortAndFogPass( int stage )
 	}
 
 	if (shader.sort <= (float)SS_SEE_THROUGH) {
-		shader.fogPass = FP_EQUAL;
+		const bool isDecal = (shader.sort == (float)SS_DECAL);
+		const bool writesDepth = (stage > 0) && ((stages[0].stateBits & GLS_DEPTHMASK_TRUE) != 0);
+		if (df3::decals::DecalNeedsFogPass(isDecal, writesDepth)) {
+			shader.fogPass = FP_EQUAL;
+		}
 	}
 	else if (shader.contentFlags & CONTENTS_FOG) {
 		shader.fogPass = FP_LE;

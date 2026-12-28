@@ -122,13 +122,54 @@ struct AnimLayer
 	bool paused = false;
 };
 
-// Skin gore decal (G2-01): triangles clipped against 6 planes in uaxis frame.
+// ENG-54: Ring cap per model instance so prolonged combat / persistent corpses
+// never grow unbounded while still keeping dozens of scars visible.
+constexpr size_t kMaxSkinGorePerInstance = 48;
+
+// Portable projection parameters for skinned DFO character marks (DF1/DF2/DF3).
+struct SkinGoreDesc
+{
+	float hitLoc[3] = { 0.0f, 0.0f, 0.0f };
+	float rayDir[3] = { 0.0f, 0.0f, 0.0f };
+	float uaxis[3] = { 0.0f, 0.0f, 0.0f };
+	float sizeU = 8.0f;          // extent along uaxis (slash length)
+	float sizeV = 8.0f;          // extent across vaxis (slash width)
+	float depth = 16.0f;         // projection slab thickness along rayDir
+	float traceRadius = 0.5f;
+	int shaderHandle = 0;
+	float curTimeSec = 0.0f;
+	float fadeTimeSec = 0.0f;    // fade-out duration ending at deleteTimeSec
+	float deleteTimeSec = 0.0f;  // <= 0 means persistent until FIFO eviction
+	float rgba[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	bool rgbFade = false;        // true: quadratic RGB cooling (additive glow), alpha stays constant
+	bool backFaces = false;      // false: only front-facing triangles toward incoming hit ray
+	uint32_t lod = 0;
+};
+
+// Skin gore decal (G2-01 / ENG-54): triangles clipped against 6 planes in uaxis frame,
+// bound via source-triangle barycentrics so they deform accurately with skinning & ragdolls.
 struct GoreTriangle
 {
 	float pos[3][3] = {};
 	float normal[3][3] = {};
 	float uv[3][2] = {};
+	uint32_t srcVert[3] = { 0u, 0u, 0u };
+	float bary[3][3] = {
+		{ 1.0f, 0.0f, 0.0f },
+		{ 0.0f, 1.0f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f },
+	};
+	uint32_t lod = 0;
 	uint32_t meshSlot = 0;
+	bool hasBarycentricSkin = false;
+};
+
+// Frame-evaluated world/model-space triangle ready for any renderer backend (DF1/DF2/DF3).
+struct EvaluatedGoreTri
+{
+	float pos[3][3] = {};
+	float normal[3][3] = {};
+	float uv[3][2] = {};
 };
 
 struct SkinGoreDecal
@@ -137,8 +178,45 @@ struct SkinGoreDecal
 	float createTimeSec = 0.0f;
 	float fadeTimeSec = 0.0f;
 	float deleteTimeSec = 0.0f;
+	float rgba[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+	bool rgbFade = false;
 	std::vector<GoreTriangle> triangles;
 };
+
+// Compute modulated RGBA8 for a skin gore decal at curTimeSec.
+// Returns false once the decal has expired past deleteTimeSec (> 0).
+inline bool ComputeGoreColor(const SkinGoreDecal& decal, float curTimeSec, uint8_t outRgba[4])
+{
+	float fade = 1.0f;
+	if (decal.deleteTimeSec > 0.0f)
+	{
+		if (curTimeSec >= decal.deleteTimeSec)
+		{
+			outRgba[0] = outRgba[1] = outRgba[2] = outRgba[3] = 0;
+			return false;
+		}
+		if (decal.fadeTimeSec > 1e-5f)
+		{
+			const float remaining = decal.deleteTimeSec - curTimeSec;
+			if (remaining < decal.fadeTimeSec)
+			{
+				fade = std::clamp(remaining / decal.fadeTimeSec, 0.0f, 1.0f);
+			}
+		}
+	}
+
+	const float rgbMul = decal.rgbFade ? (fade * fade) : 1.0f;
+	const float alphaMul = decal.rgbFade ? 1.0f : fade;
+	auto toByte = [](float v) -> uint8_t {
+		const float clamped = std::clamp(v, 0.0f, 1.0f);
+		return static_cast<uint8_t>(clamped * 255.0f + 0.5f);
+	};
+	outRgba[0] = toByte(decal.rgba[0] * rgbMul);
+	outRgba[1] = toByte(decal.rgba[1] * rgbMul);
+	outRgba[2] = toByte(decal.rgba[2] * rgbMul);
+	outRgba[3] = toByte(decal.rgba[3] * alphaMul);
+	return true;
+}
 
 struct TraceHit
 {
@@ -234,10 +312,14 @@ struct DfoModelInstance
 	// G2-04: Ray/sphere-swept collision trace against cached skinned geometry.
 	bool TraceRay(const float start[3], const float end[3], float radius, TraceHit& outHit, uint32_t lod = 0);
 
-	// G2-01: Project and clip a gore decal onto the current posed surface.
+	// G2-01 / ENG-54: Project and clip a skinned gore decal onto the current posed surface.
+	bool AddSkinGore(const SkinGoreDesc& desc);
 	bool AddSkinGore(const float hitLoc[3], const float rayDir[3], const float uaxis[3], float size, float depth,
 					 float traceRadius, int shaderHandle, float curTimeSec, float fadeTimeSec, float deleteTimeSec,
 					 uint32_t lod = 0);
+	// Evaluate a decal's triangles in current model space using live skinMatrices/worldMatrices,
+	// automatically skipping triangles belonging to hidden/severed subtrees.
+	void EvaluateGoreTriangles(const SkinGoreDecal& decal, std::vector<EvaluatedGoreTri>& outTris) const;
 	void ClearSkinGore() { goreDecals.clear(); }
 	void PruneExpiredGore(float curTimeSec);
 

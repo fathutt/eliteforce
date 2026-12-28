@@ -315,6 +315,70 @@ inline float EvalContactShadowAo(
 	return std::clamp( 1.0f - strength * upMask * vFade * hFade, 0.0f, 1.0f );
 }
 
+// ENG-52 (BUG-16): Reference dynamic sun shadow multiplier matching gen_frag.tmpl.
+// Modulates character sun shadow by baked deluxeDirectness so characters standing in
+// deep building shade never cast a duplicate sun shadow across already-shaded floors.
+inline float EvalDynamicSunShadowFactor(
+	float nDotSun,
+	float deluxeDirectness,
+	float strength,
+	float shadowSample ) noexcept
+{
+	auto smoothstep = []( float edge0, float edge1, float x ) noexcept -> float {
+		const float t = std::clamp( ( x - edge0 ) / ( edge1 - edge0 ), 0.0f, 1.0f );
+		return t * t * ( 3.0f - 2.0f * t );
+	};
+
+	const float sunFace = smoothstep( 0.05f, 0.35f, nDotSun );
+	const float litMask = smoothstep( 0.15f, 0.55f, deluxeDirectness );
+	const float sunMask = sunFace * litMask;
+	if ( sunMask <= 0.001f ) {
+		return 1.0f;
+	}
+	const float shaded = 1.0f - strength * sunMask;
+	const float s = std::clamp( shadowSample, 0.0f, 1.0f );
+	return shaded + ( 1.0f - shaded ) * s;
+}
+
+// ENG-52 (BUG-16): Attenuate leaked sun-aligned directedLight on characters standing
+// inside building/overhang shadow while leaving indoor point lamps untouched.
+inline float ComputeSunOcclusionDirectedMul(
+	const float lightDir[3],
+	const float sunDir[3],
+	float sunVis ) noexcept
+{
+	const float vis = std::clamp( sunVis, 0.0f, 1.0f );
+	if ( vis >= 0.999f ) {
+		return 1.0f;
+	}
+	const float lLen = std::sqrt( lightDir[0] * lightDir[0] + lightDir[1] * lightDir[1] + lightDir[2] * lightDir[2] );
+	const float sLen = std::sqrt( sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2] );
+	if ( lLen <= 1e-5f || sLen <= 1e-5f ) {
+		return 1.0f;
+	}
+	const float dotLS = ( lightDir[0] * sunDir[0] + lightDir[1] * sunDir[1] + lightDir[2] * sunDir[2] ) / ( lLen * sLen );
+	const float t = std::clamp( ( dotLS - 0.25f ) / ( 0.70f - 0.25f ), 0.0f, 1.0f );
+	const float sunAlign = t * t * ( 3.0f - 2.0f * t );
+	const float occludedMul = 0.14f + ( 1.0f - 0.14f ) * vis;
+	return 1.0f + ( occludedMul - 1.0f ) * sunAlign;
+}
+
+// Smooth framerate-independent visibility damping across shadow boundaries (~150 ms).
+inline float StepDampedVisibility(
+	float prevVis,
+	float targetVis,
+	float dtSec,
+	float rate = 9.0f ) noexcept
+{
+	const float tgt = std::clamp( targetVis, 0.0f, 1.0f );
+	const float prev = std::clamp( prevVis, 0.0f, 1.0f );
+	if ( dtSec <= 0.0f || rate <= 0.0f ) {
+		return prev;
+	}
+	const float alpha = 1.0f - std::exp( -rate * std::clamp( dtSec, 0.0f, 0.25f ) );
+	return prev + ( tgt - prev ) * alpha;
+}
+
 } // namespace df3::char_shadows
 
 #endif // DF3_TR_CHAR_SHADOWS_H

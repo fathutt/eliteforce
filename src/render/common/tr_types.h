@@ -103,6 +103,27 @@ typedef struct refCookieLight_s {
 	float		volumetric;		// P4-3: local volumetric light shaft intensity (<0 auto, 0 off, >0 scale)
 } refCookieLight_t;
 
+// ENG-54 / ENG-02: Skinned impact scorch mark request for direct-pose DFO entities.
+typedef struct {
+	int			entityKey;		// matches refEntity_t::dfoEntityKey (> 0)
+	qhandle_t	hModel;			// DFO model handle
+	vec3_t		entOrigin;		// entity world origin
+	vec3_t		entAxis[3];		// entity world 3x3 axis (may include scale)
+	vec3_t		hitLocation;	// world impact point
+	vec3_t		rayDirection;	// incoming unit ray direction (world space)
+	float		sizeU;			// mark extent along uaxis (units)
+	float		sizeV;			// mark extent across vaxis (units)
+	float		depth;			// projection slab thickness (units)
+	float		theta;			// roll around rayDirection (radians)
+	qhandle_t	shader;			// burn or additive ember shader handle
+	int			lifeTimeMs;		// <= 0 persistent until FIFO eviction
+	int			fadeOutMs;		// fade-out duration ending at expiry
+	float		tint[4];		// RGBA tint [0..1]
+	qboolean	fadeRGB;		// qtrue = quadratic RGB cooling (additive glow)
+	const float	*skinMatrices;	// optional live pose (numBones * 12 floats)
+	int			numBones;
+} refDfoScorch_t;
+
 // refdef flags
 #define RDF_NOWORLDMODEL	1		// used for player configuration screen
 #define RDF_HYPERSPACE		4		// teleportation effect
@@ -231,6 +252,7 @@ Ghoul2 Insert End
 	const float	*dfoMorphWeights;	// numDfoMorphs floats
 	int			numDfoMorphs;
 	uint64_t	dfoHiddenSurfaceMask;	// bit m hides geoset meshSlot m (EF2 MDL_SURFACE_NODRAW)
+	int			dfoEntityKey;		// ENG-02: persistent entity key (> 0) for skinned DFO scorches
 
 } refEntity_t;
 

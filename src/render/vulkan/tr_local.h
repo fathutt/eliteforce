@@ -2113,6 +2113,9 @@ extern cvar_t	*r_heightFogFalloff;
 extern cvar_t	*r_heightFogPlaneZ;
 extern cvar_t	*r_heightFogStartDist;
 extern cvar_t	*r_heightFogMaxOpacity;
+extern cvar_t	*r_heightFogSkyBlend;		// P5-9 (ENG-53): sky-tinted aerial perspective blend
+extern cvar_t	*r_heightFogSkyScatter;		// P5-9 (ENG-53): overcast hemispheric sky scatter in fog
+extern cvar_t	*r_heightFogDlightScatter;	// P5-9 (ENG-53): volumetric scatter of blaster/saber dlights in fog
 extern cvar_t	*r_aoHalfRes;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
@@ -2542,6 +2545,8 @@ void RE_AddRefEntityToScene( const refEntity_t *ent );
 void RE_AddPolyToScene( qhandle_t hShader , int numVerts, const polyVert_t *verts, int num );
 void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b );
 void RE_AddCookieLightToScene( const refCookieLight_t *light );
+void RE_AddDfoEntityScorch( const refDfoScorch_t *scorch );
+void RE_ClearDfoEntityScorches( int entityKey );
 void RE_RenderScene( const refdef_t *fd );
 void RE_BeginScene( const refdef_t *fd );
 void RE_EndScene( void );

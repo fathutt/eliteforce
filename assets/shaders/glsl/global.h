@@ -318,9 +318,12 @@ STRUCT (
     // heightFogParams:  x = heightFalloff, y = planeZ, z = startDist, w = maxOpacity [0..1]
     // volumetricParams: x = localLightShaftIntensity (0 = off), y = localLightAnisotropy (HG g),
     //                   z = sunShaftActive (0/1), w = hasLightGrid (0/1)
+    // atmosphereParams: x = skyAerialBlend [0..1], y = skyOvercastScatter [0..1],
+    //                   z = dlightFogScatter [0..2], w = hasSkyCube (0/1) (P5-9 / ENG-53)
     VEC4            ( heightFogColor )
     VEC4            ( heightFogParams )
     VEC4            ( volumetricParams )
+    VEC4            ( atmosphereParams )
     FOG_ENTRY_T     ( fogs[16] )
 , vkUniformFog_t )
 

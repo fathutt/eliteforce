@@ -2304,10 +2304,7 @@ typedef struct SSkinGoreData_s
 	int64_t		lifeTime;				// effect expires after this amount of time
 	int				firstModel;				// which model to start the gore on (can skip the first)
 	int64_t		fadeOutTime;			//specify the duration of fading, from the lifeTime (e.g. 3000 will start fading 3 seconds before removal and be faded entirely by removal)
-	//int				shrinkOutTime;			// unimplemented
-	//float			alphaModulate;			// unimplemented
-	//vec3_t			tint;					// unimplemented
-	//float			impactStrength;			// unimplemented
+	vec4_t			tint;					// ENG-54: optional RGBA tint (all zero => default white {1,1,1,1})
 
 	int				shader; // shader handle
 

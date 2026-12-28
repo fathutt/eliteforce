@@ -229,6 +229,7 @@ struct HostState
 	bool clientConnected = false;
 
 	std::vector<SoundEvent> soundQueue;
+	std::vector<HitMarkEvent> hitMarkQueue;
 	std::vector<std::string> serverCmdQueue;
 	mutable std::unordered_map<std::string, float> soundLenCache;
 	bool hasPendingTimeScale = false;
@@ -1902,6 +1903,26 @@ void Gi_StopSound(int entnum, int channel)
 	gHost->soundQueue.push_back(std::move(ev));
 }
 
+void Gi_RecordHitMark(int entnum, const vec3_t hitPos, const vec3_t hitDir, float damage, int meansOfDeath)
+{
+	if (!gHost || entnum < 0 || !hitPos || gHost->hitMarkQueue.size() >= 64)
+		return;
+	HitMarkEvent ev;
+	ev.entityNum = entnum;
+	ev.hitPos[0] = hitPos[0];
+	ev.hitPos[1] = hitPos[1];
+	ev.hitPos[2] = hitPos[2];
+	if (hitDir)
+	{
+		ev.hitDir[0] = hitDir[0];
+		ev.hitDir[1] = hitDir[1];
+		ev.hitDir[2] = hitDir[2];
+	}
+	ev.damage = damage;
+	ev.meansOfDeath = meansOfDeath;
+	gHost->hitMarkQueue.push_back(ev);
+}
+
 float MeasureAudioDurationBytes(const std::vector<uint8_t>& bytes)
 {
 	const size_t n = bytes.size();
@@ -2609,6 +2630,7 @@ void PopulateGameImport(HostState& h, game_import_t& gi)
 	gi.Sound = Gi_Sound;
 	gi.StopSound = Gi_StopSound;
 	gi.SoundLength = Gi_SoundLength;
+	gi.RecordHitMark = Gi_RecordHitMark;
 	gi.GetNextMorphTarget = Gi_GetNextMorphTarget;
 	gi.CalcCRC = CalcCrc16;
 
@@ -3495,6 +3517,13 @@ void Ef2Server::DrainSoundEvents(std::vector<SoundEvent>& out)
 	out.clear();
 	if (!impl_) return;
 	out.swap(impl_->soundQueue);
+}
+
+void Ef2Server::DrainHitMarkEvents(std::vector<HitMarkEvent>& out)
+{
+	out.clear();
+	if (!impl_) return;
+	out.swap(impl_->hitMarkQueue);
 }
 
 void Ef2Server::DrainServerCommands(std::vector<std::string>& out)

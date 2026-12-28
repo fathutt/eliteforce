@@ -3643,7 +3643,9 @@ void RB_StageIteratorGeneric( void )
 		}
 
 		qboolean is_dfw_eval_vbo = qfalse;
-		if ( tess.vbo_dfw_world ) {
+		// TYPE_LIQUID has a single liquid_vs that always reads location 1 (in_color);
+		// never drop binding 1 via the VBO eval path on liquid surfaces.
+		if ( tess.vbo_dfw_world && !is_liquid ) {
 			for ( i = 0; i < (int)pStage->numTexBundles; i++ ) {
 				const textureBundle_t &bnd = pStage->bundle[i];
 				if ( bnd.image[0] == nullptr )

@@ -343,6 +343,7 @@ typedef struct
 	void				(*Sound)( vec3_t *org, int entnum, int channel, const char *sound_name, float volume, float attenuation, float pitch_modifier, qboolean onlySendToSameEntity );
 	void				(*StopSound)( int entnum, int channel );
  	float 		   (*SoundLength) ( const char *path );
+	void				(*RecordHitMark)( int entnum, const vec3_t hitPos, const vec3_t hitDir, float damage, int meansOfDeath );
 	char	         *(*GetNextMorphTarget)( const char *name, int *index, int *number_of_amplitudes, float *amplitude );
 
 

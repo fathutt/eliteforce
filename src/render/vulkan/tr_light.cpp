@@ -25,12 +25,95 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfl_decode.h"
 #include "tr_char_shadows.h"
+#include "tr_dfw.h"
+#include "core/surfaceflags.h"
 
 #define	DLIGHT_AT_RADIUS		16
 // at the edge of a dlight's influence, this amount of light will be added
 
 #define	DLIGHT_MINIMUM_RADIUS	16
 // never calculate a range less than this to prevent huge light numbers
+
+// ENG-52 (BUG-16): Fast temporally-damped chest+head sun-visibility probe for
+// skeletal characters on baked HDR maps. Prevents coarse 64x64x128 lightgrid cells
+// from leaking warm direct sunlight onto NPCs standing inside building shadows.
+namespace {
+
+struct CharSunVisSlot {
+	const void *key = nullptr;
+	float       vis = 1.0f;
+	int         lastTimeMs = 0;
+};
+
+constexpr int kCharSunVisSlots = 64;
+CharSunVisSlot g_charSunVisCache[kCharSunVisSlots];
+const world_t *g_charSunVisWorld = nullptr;
+
+float QueryCharacterSunVisibility( const world_t *world, const trRefEntity_t *ent,
+	const vec3_t lightOrigin, const vec3_t sunDir, int timeMs )
+{
+	if ( world != g_charSunVisWorld ) {
+		for ( int i = 0; i < kCharSunVisSlots; ++i ) {
+			g_charSunVisCache[i] = CharSunVisSlot{};
+		}
+		g_charSunVisWorld = world;
+	}
+
+	auto traceLit = [&]( float zOff ) -> bool {
+		vec3_t start, end;
+		VectorCopy( lightOrigin, start );
+		start[2] += zOff;
+		VectorMA( start, 4096.0f, sunDir, end );
+		trace_t hit;
+		CM_BoxTrace( &hit, start, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID );
+		if ( hit.startsolid || hit.allsolid ) {
+			return false;
+		}
+		return ( hit.fraction >= 1.0f ) || ( ( hit.surfaceFlags & SURF_SKY ) != 0 );
+	};
+
+	const float targetVis = ( traceLit( 12.0f ) ? 0.5f : 0.0f ) + ( traceLit( 28.0f ) ? 0.5f : 0.0f );
+	const void *key = ent->e.ghoul2;
+	if ( !key ) {
+		return targetVis;
+	}
+
+	int slotIdx = -1;
+	int oldestIdx = 0;
+	int oldestTime = g_charSunVisCache[0].lastTimeMs;
+	for ( int i = 0; i < kCharSunVisSlots; ++i ) {
+		if ( g_charSunVisCache[i].key == key ) {
+			slotIdx = i;
+			break;
+		}
+		if ( g_charSunVisCache[i].key == nullptr ) {
+			slotIdx = i;
+			break;
+		}
+		if ( g_charSunVisCache[i].lastTimeMs < oldestTime ) {
+			oldestTime = g_charSunVisCache[i].lastTimeMs;
+			oldestIdx = i;
+		}
+	}
+	if ( slotIdx < 0 ) {
+		slotIdx = oldestIdx;
+	}
+
+	CharSunVisSlot &slot = g_charSunVisCache[slotIdx];
+	if ( slot.key != key || timeMs < slot.lastTimeMs || ( timeMs - slot.lastTimeMs ) > 500 ) {
+		slot.key = key;
+		slot.vis = targetVis;
+		slot.lastTimeMs = timeMs;
+		return slot.vis;
+	}
+
+	const float dtSec = static_cast<float>( timeMs - slot.lastTimeMs ) * 0.001f;
+	slot.vis = df3::char_shadows::StepDampedVisibility( slot.vis, targetVis, dtSec );
+	slot.lastTimeMs = timeMs;
+	return slot.vis;
+}
+
+} // namespace
 
 /*
 ===============
@@ -369,6 +452,26 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	const qboolean hasHdrGrid = ( !fixedLight && tr.world != nullptr &&
 								  tr.world->lightGridDataHdr != nullptr &&
 								  tr.world->lightGridArray32 != nullptr ) ? qtrue : qfalse;
+
+	// ENG-52 (BUG-16): On baked HDR maps with a sky sun/moon, suppress coarse
+	// lightgrid sun-leak onto skeletal characters standing in building shadows.
+	if ( hasHdrGrid && tr.world->dflBakerVersion >= 1u &&
+		 ent->e.ghoul2 != nullptr && ( ent->e.renderfx & RF_LIGHTING_ORIGIN ) &&
+		 !( ent->e.renderfx & RF_FIRST_PERSON ) )
+	{
+		vec3_t skySunDir, skySunColor;
+		if ( R_DfwGetSkyParams( tr.world, skySunDir, skySunColor, nullptr, nullptr, nullptr ) ) {
+			const float sunMax = std::max( skySunColor[0], std::max( skySunColor[1], skySunColor[2] ) );
+			if ( sunMax > 1e-4f && VectorNormalize( skySunDir ) > 1e-4f ) {
+				const float sunVis = QueryCharacterSunVisibility( tr.world, ent, lightOrigin, skySunDir, refdef->time );
+				const float dirMul = df3::char_shadows::ComputeSunOcclusionDirectedMul( ent->lightDir, skySunDir, sunVis );
+				if ( dirMul < 0.999f ) {
+					VectorScale( ent->directedLight, dirMul, ent->directedLight );
+					VectorScale( ent->lightDir, VectorLength( ent->directedLight ), lightDir );
+				}
+			}
+		}
+	}
 
 	if ( !fixedLight && r_sunLight->value > 0.0f && tr.world != nullptr &&
 		 !( hasHdrGrid && tr.world->dflBakerVersion >= 1u ) ) {

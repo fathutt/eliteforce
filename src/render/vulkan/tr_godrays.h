@@ -391,7 +391,7 @@ inline bool BuildAtmospherePushData(
 		out.sunColorMaxDist[2] = 0.0f;
 	}
 	out.sunDirScatter[3] = 0.78f; // Henyey-Greenstein forward anisotropy
-	out.sunColorMaxDist[3] = std::clamp( maxDist, 256.0f, 8192.0f );
+	out.sunColorMaxDist[3] = std::clamp( maxDist, 256.0f, 16384.0f );
 
 	out.depthStepParams[0] = -projMatrix[10] / projMatrix[11];
 	out.depthStepParams[1] = -projMatrix[14] / projMatrix[11];
@@ -413,6 +413,45 @@ inline bool BuildPushData(
 	return BuildAtmospherePushData(
 		currViewProj, projMatrix, camOrigin, sunDirIn, sunLight255,
 		intensity, maxDist, false, false, out );
+}
+
+// P5-9 (ENG-53): Reference aerial perspective sky-blend weight matching godrays_march.frag.
+// Prevents sky tint from bleeding into dark enclosed rooms inside the lightgrid while
+// smoothly blending distant outdoor terrain and horizons into the sky cubemap gradient.
+inline float ComputeAerialSkyBlendWeight(
+	float dist,
+	bool inGrid,
+	float gridLuma,
+	float skyBlend ) noexcept
+{
+	const float sb = std::clamp( skyBlend, 0.0f, 1.0f );
+	if ( sb <= 1e-5f ) {
+		return 0.0f;
+	}
+	auto smoothstep = []( float e0, float e1, float x ) noexcept -> float {
+		const float t = std::clamp( ( x - e0 ) / ( e1 - e0 ), 0.0f, 1.0f );
+		return t * t * ( 3.0f - 2.0f * t );
+	};
+	const float distAerial = smoothstep( 900.0f, 4200.0f, dist );
+	const float outdoorMask = inGrid ? std::clamp( gridLuma * 2.4f, 0.0f, 1.0f ) : 1.0f;
+	const float w = sb * ( inGrid ? ( distAerial * outdoorMask ) : ( 0.75f + 0.25f * distAerial ) );
+	return std::clamp( w, 0.0f, 0.85f );
+}
+
+// P5-9 (ENG-53): Reference volumetric scatter gain for unshadowed dynamic lights
+// (blaster bolts, lightsaber glow, explosions) inside active height fog.
+inline float ComputeFogDlightGain(
+	float fogDensity,
+	float heightAbovePlane,
+	float fogFalloff,
+	float dlightScatter ) noexcept
+{
+	if ( fogDensity <= 1e-6f || dlightScatter <= 1e-4f ) {
+		return 0.0f;
+	}
+	const float hFactor = std::exp( -std::max( fogFalloff, 0.0f ) * std::max( 0.0f, heightAbovePlane ) );
+	const float mediumDensity = hFactor * std::clamp( fogDensity * 520.0f, 0.0f, 1.6f );
+	return dlightScatter * 0.42f * mediumDensity;
 }
 
 } // namespace df3::godrays

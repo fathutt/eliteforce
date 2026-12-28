@@ -375,7 +375,7 @@ void CL_RmlInit( void )
 	// says "draw it at all", which is the job cg_drawHUD used to do for the
 	// half of itself that was the display. A person who wants a clean frame
 	// for a screenshot sets it to 0 and gets one.
-	cl_hud = Cvar_Get( "cl_hud", "1", CVAR_ARCHIVE,
+	cl_hud = Cvar_Get( "cl_hud", "1", 0,
 		"draw the head-up display" );
 
 	// AND THE TRACE HAS A LEVER, WHICH IT DID NOT WHEN IT ARRIVED.

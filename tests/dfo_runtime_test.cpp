@@ -273,6 +273,204 @@ void TestG201SkinGoreClipping()
 	Check(inst.goreDecals.empty(), "gore decal pruned after deleteTime");
 }
 
+void TestEng54SkinnedRectangularCoolingGore()
+{
+	auto model = BuildQuadModel();
+	dfo_rt::DfoModelInstance inst;
+	Check(inst.Init(model), "ENG-54: gore instance initializes");
+	inst.SetSubtreeFlags("l_arm", dfo_df3::kSubtDefaultOff);
+
+	// 1. Rectangular saber slash projection: sizeU=14 along Y, sizeV=3 along Z.
+	dfo_rt::SkinGoreDesc desc;
+	desc.hitLoc[0] = 0.0f;
+	desc.hitLoc[1] = 0.0f;
+	desc.hitLoc[2] = 0.0f;
+	desc.rayDir[0] = -1.0f;
+	desc.rayDir[1] = 0.0f;
+	desc.rayDir[2] = 0.0f;
+	desc.uaxis[0] = 0.0f;
+	desc.uaxis[1] = 1.0f;
+	desc.uaxis[2] = 0.0f;
+	desc.sizeU = 14.0f;
+	desc.sizeV = 3.0f;
+	desc.depth = 6.0f;
+	desc.shaderHandle = 77;
+	desc.curTimeSec = 10.0f;
+	desc.fadeTimeSec = 2.0f;
+	desc.deleteTimeSec = 12.5f;
+	desc.rgba[0] = 1.0f;
+	desc.rgba[1] = 0.45f;
+	desc.rgba[2] = 0.10f;
+	desc.rgba[3] = 1.0f;
+	desc.rgbFade = true;
+
+	Check(inst.AddSkinGore(desc), "ENG-54: rectangular AddSkinGore(SkinGoreDesc) succeeds");
+	Check(inst.goreDecals.size() == 1, "ENG-54: one gore decal stored");
+
+	std::vector<dfo_rt::EvaluatedGoreTri> evalTris;
+	inst.EvaluateGoreTriangles(inst.goreDecals[0], evalTris);
+	Check(!evalTris.empty(), "ENG-54: EvaluateGoreTriangles emits rest-pose triangles");
+
+	float maxAbsY = 0.0f;
+	float maxAbsZ = 0.0f;
+	for (const auto& t : evalTris)
+	{
+		for (int v = 0; v < 3; ++v)
+		{
+			maxAbsY = std::max(maxAbsY, std::fabs(t.pos[v][1]));
+			maxAbsZ = std::max(maxAbsZ, std::fabs(t.pos[v][2]));
+		}
+	}
+	Check(Near(maxAbsY, 7.0f, 0.05f), "ENG-54: rectangular slash spans full sizeU/2 along uaxis");
+	Check(Near(maxAbsZ, 1.5f, 0.05f), "ENG-54: rectangular slash stays narrow (sizeV/2) across vaxis");
+
+	// 2. Skeletal / ragdoll deformation: translate Spine (bone 1, which drives torso) by (+10, +5, -3).
+	std::vector<dfo_anim::Mat3x4> ragWorld = inst.worldMatrices;
+	ragWorld[1].m[3] += 10.0f;
+	ragWorld[1].m[7] += 5.0f;
+	ragWorld[1].m[11] -= 3.0f;
+	Check(inst.ApplyWorldBoneMatrices(ragWorld.data(), ragWorld.size()),
+		  "ENG-54: ApplyWorldBoneMatrices updates pose");
+
+	std::vector<dfo_rt::EvaluatedGoreTri> movedTris;
+	inst.EvaluateGoreTriangles(inst.goreDecals[0], movedTris);
+	Check(movedTris.size() == evalTris.size(), "ENG-54: deformed triangle count matches");
+	bool followsBone = !movedTris.empty();
+	for (size_t ti = 0; ti < movedTris.size() && ti < evalTris.size(); ++ti)
+	{
+		for (int v = 0; v < 3; ++v)
+		{
+			if (!Near(movedTris[ti].pos[v][0], evalTris[ti].pos[v][0] + 10.0f, 1e-3f) ||
+				!Near(movedTris[ti].pos[v][1], evalTris[ti].pos[v][1] + 5.0f, 1e-3f) ||
+				!Near(movedTris[ti].pos[v][2], evalTris[ti].pos[v][2] - 3.0f, 1e-3f))
+			{
+				followsBone = false;
+			}
+		}
+	}
+	Check(followsBone, "ENG-54: skinned gore vertices deform rigidly with bone/ragdoll pose");
+
+	// 3. Severed subtree hides attached gore automatically.
+	inst.SetSubtreeFlags("torso", dfo_df3::kSubtDefaultOff);
+	inst.EvaluateGoreTriangles(inst.goreDecals[0], movedTris);
+	Check(movedTris.empty(), "ENG-54: hiding severed subtree hides its attached gore decals");
+	inst.SetSubtreeFlags("torso", 0u);
+
+	// 4. Cooling glow (rgbFade) and persistent burn color math.
+	uint8_t rgba[4] = {};
+	Check(dfo_rt::ComputeGoreColor(inst.goreDecals[0], 10.2f, rgba), "ENG-54: glow full bright before fade window");
+	Check(rgba[0] == 255 && rgba[1] > 100 && rgba[3] == 255, "ENG-54: glow initial RGB and full alpha");
+	Check(dfo_rt::ComputeGoreColor(inst.goreDecals[0], 11.5f, rgba), "ENG-54: glow halfway through cooling window");
+	Check(rgba[0] > 40 && rgba[0] < 90 && rgba[3] == 255, "ENG-54: rgbFade cools quadratically while keeping alpha");
+	Check(!dfo_rt::ComputeGoreColor(inst.goreDecals[0], 12.6f, rgba), "ENG-54: glow expired past deleteTimeSec");
+
+	// Persistent burn decal (deleteTimeSec <= 0) never expires and keeps full alpha.
+	// Target the shifted torso plane (X=10, Y=5, Z=-3) after ragdoll pose update.
+	desc.hitLoc[0] = 10.0f;
+	desc.hitLoc[1] = 5.0f;
+	desc.hitLoc[2] = -3.0f;
+	desc.shaderHandle = 78;
+	desc.deleteTimeSec = 0.0f;
+	desc.fadeTimeSec = 0.0f;
+	desc.rgbFade = false;
+	desc.rgba[0] = 1.0f;
+	desc.rgba[1] = 1.0f;
+	desc.rgba[2] = 1.0f;
+	desc.rgba[3] = 0.9f;
+	Check(inst.AddSkinGore(desc), "ENG-54: persistent burn decal added");
+	Check(dfo_rt::ComputeGoreColor(inst.goreDecals.back(), 9999.0f, rgba), "ENG-54: persistent burn never expires");
+	Check(rgba[0] == 255 && rgba[3] >= 225, "ENG-54: persistent burn preserves alpha");
+
+	// 5. FIFO cap enforcement.
+	for (size_t i = 0; i < dfo_rt::kMaxSkinGorePerInstance + 8; ++i)
+	{
+		desc.shaderHandle = 100 + (int)i;
+		Check(inst.AddSkinGore(desc), "ENG-54: FIFO cap AddSkinGore succeeds");
+	}
+	Check(inst.goreDecals.size() == dfo_rt::kMaxSkinGorePerInstance,
+		  "ENG-54: goreDecals stays bounded at kMaxSkinGorePerInstance");
+}
+
+void TestEng02DirectPoseSkinMatricesGore()
+{
+	auto model = BuildQuadModel();
+	dfo_rt::DfoModelInstance inst;
+	Check(inst.Init(model), "ENG-02: direct-pose instance initializes");
+	inst.SetSubtreeFlags("l_arm", dfo_df3::kSubtDefaultOff);
+
+	// Prime the collision cache at rest pose first so we prove cache invalidation works.
+	dfo_rt::SkinGoreDesc missCheck;
+	missCheck.hitLoc[0] = 8.0f;
+	missCheck.hitLoc[1] = -4.0f;
+	missCheck.hitLoc[2] = 2.0f;
+	missCheck.rayDir[0] = -1.0f;
+	missCheck.uaxis[1] = 1.0f;
+	missCheck.sizeU = 4.0f;
+	missCheck.sizeV = 4.0f;
+	missCheck.depth = 3.0f;
+	missCheck.shaderHandle = 1;
+	Check(!inst.AddSkinGore(missCheck), "ENG-02: rest-pose cache misses shifted hit point");
+
+	// Mimic RE_AddDfoEntityScorch direct-pose injection: overwrite skinMatrices[1] with (+8, -4, +2).
+	Check(inst.skinMatrices.size() >= 2, "ENG-02: model has at least 2 skin matrices");
+	inst.skinMatrices[1].m[3] += 8.0f;
+	inst.skinMatrices[1].m[7] -= 4.0f;
+	inst.skinMatrices[1].m[11] += 2.0f;
+	inst.collisionValid = false;
+	++inst.poseGeneration;
+
+	dfo_rt::SkinGoreDesc hitDesc = missCheck;
+	hitDesc.shaderHandle = 91;
+	hitDesc.curTimeSec = 5.0f;
+	hitDesc.fadeTimeSec = 1.8f;
+	hitDesc.deleteTimeSec = 6.8f;
+	hitDesc.rgbFade = true;
+	Check(inst.AddSkinGore(hitDesc), "ENG-02: direct-pose AddSkinGore hits shifted torso after cache invalidation");
+	Check(inst.goreDecals.size() == 1, "ENG-02: one direct-pose gore decal stored");
+
+	std::vector<dfo_rt::EvaluatedGoreTri> trisAtHit;
+	inst.EvaluateGoreTriangles(inst.goreDecals[0], trisAtHit);
+	Check(!trisAtHit.empty(), "ENG-02: EvaluateGoreTriangles emits triangles at hit pose");
+
+	// Rotate bone 1 by +90 deg around Z and shift to (0, 12, -5) directly in skinMatrices.
+	dfo_anim::Mat3x4 rotZ90{};
+	rotZ90.m[0] = 0.0f;  rotZ90.m[1] = -1.0f; rotZ90.m[2] = 0.0f; rotZ90.m[3] = 0.0f;
+	rotZ90.m[4] = 1.0f;  rotZ90.m[5] = 0.0f;  rotZ90.m[6] = 0.0f; rotZ90.m[7] = 12.0f;
+	rotZ90.m[8] = 0.0f;  rotZ90.m[9] = 0.0f;  rotZ90.m[10] = 1.0f; rotZ90.m[11] = -5.0f;
+	inst.skinMatrices[1] = rotZ90;
+	inst.collisionValid = false;
+	++inst.poseGeneration;
+
+	std::vector<dfo_rt::EvaluatedGoreTri> trisRotated;
+	inst.EvaluateGoreTriangles(inst.goreDecals[0], trisRotated);
+	Check(trisRotated.size() == trisAtHit.size(), "ENG-02: rotated direct-pose triangle count matches");
+
+	// Rest torso normal was (+1, 0, 0); after +90 deg Z rotation it must point along (+0, +1, 0),
+	// and vertex positions must map from bind (0, y, z) -> (-y, 12 + 0, z - 5).
+	bool rotatedOk = !trisRotated.empty();
+	for (size_t ti = 0; ti < trisRotated.size() && ti < trisAtHit.size(); ++ti)
+	{
+		for (int v = 0; v < 3; ++v)
+		{
+			const float bindY = trisAtHit[ti].pos[v][1] + 4.0f;
+			const float bindZ = trisAtHit[ti].pos[v][2] - 2.0f;
+			const float expX = -bindY;
+			const float expY = 12.0f;
+			const float expZ = bindZ - 5.0f;
+			if (!Near(trisRotated[ti].pos[v][0], expX, 0.1f) ||
+				!Near(trisRotated[ti].pos[v][1], expY, 0.1f) ||
+				!Near(trisRotated[ti].pos[v][2], expZ, 0.1f) ||
+				!Near(trisRotated[ti].normal[v][0], 0.0f, 1e-2f) ||
+				!Near(trisRotated[ti].normal[v][1], 1.0f, 1e-2f) ||
+				!Near(trisRotated[ti].normal[v][2], 0.0f, 1e-2f))
+			{
+				rotatedOk = false;
+			}
+		}
+	}
+	Check(rotatedOk, "ENG-02: direct-pose gore positions and normals follow rotated skinMatrices");
+}
+
 void TestG2BoneAnglesToQuatParity()
 {
 	dfo_anim::Skeleton skel;
@@ -547,6 +745,8 @@ int main()
 	TestG202FailedCreationNoEmptySlot();
 	TestG203AndG204CachesAndSubtreeVariants();
 	TestG201SkinGoreClipping();
+	TestEng54SkinnedRectangularCoolingGore();
+	TestEng02DirectPoseSkinMatricesGore();
 	TestG2BoneAnglesToQuatParity();
 	TestCrossfadePreservedOnSameTickAndLoopWrapSlerp();
 	TestJob02ParallelPoseBatch();

@@ -195,6 +195,23 @@ void TestPersistentDecalsAndTransientPool()
 	Check(persistent.LiveCount() == 1, "backward reload jump expires future-timestamped scar safely");
 }
 
+void TestDecalFogPassAndNormalOffset()
+{
+	// ENG-50: Alpha-blended decals (non-depth-writing SS_DECAL such as burnmark4) must NOT
+	// receive an unmasked FP_EQUAL fog pass, which overwrites transparent quad pixels with
+	// a flat fog rectangle inside fog volumes like kejim_cold.
+	Check(!df3::decals::DecalNeedsFogPass(true, false),
+		  "alpha-blended SS_DECAL skips unmasked RB_FogPass");
+	Check(df3::decals::DecalNeedsFogPass(true, true),
+		  "depth-writing SS_DECAL keeps fog pass");
+	Check(df3::decals::DecalNeedsFogPass(false, false),
+		  "non-decal opaque/seeThrough surfaces keep fog pass");
+
+	// ENG-50: Small normal offset prevents D32F reversed-Z + MSAA z-fighting on oblique walls.
+	Check(df3::decals::kDecalNormalOffset >= 0.1f && df3::decals::kDecalNormalOffset <= 0.5f,
+		  "kDecalNormalOffset sits in [0.1, 0.5] units");
+}
+
 } // namespace
 
 int main()
@@ -203,6 +220,7 @@ int main()
 	TestFadeAndOutOfOrderExpiry();
 	TestArenaWrapAroundPressure();
 	TestPersistentDecalsAndTransientPool();
+	TestDecalFogPassAndNormalOffset();
 	if (gFailures == 0)
 	{
 		std::printf("decal_pool_test: all checks passed\n");

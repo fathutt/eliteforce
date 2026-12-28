@@ -404,7 +404,8 @@ struct FramePoseEntry
 
 struct FrameGoreEntry
 {
-	std::vector<dfo_rt::GoreTriangle> tris;
+	std::vector<dfo_rt::EvaluatedGoreTri> tris;
+	uint8_t rgba[4] = { 255, 255, 255, 255 };
 };
 
 // Global renderer-private state (owned cleanly across map loads and vid_restart).
@@ -416,6 +417,12 @@ std::unordered_map<std::string, std::string> gAnimCfgCache;
 int gNextVirtualFrame = 1;
 
 std::vector<std::unique_ptr<DfoG2Instance>> gInstances;
+struct DirectDfoGoreStore
+{
+	qhandle_t hModel = 0;
+	dfo_rt::DfoModelInstance rt;
+};
+std::unordered_map<int, DirectDfoGoreStore> gDirectDfoGore;
 std::vector<FramePoseEntry> gFramePoses;
 size_t gFramePoseCount = 0;
 
@@ -1349,6 +1356,7 @@ void R_DfoShutdown(void)
 	gAnimCfgCache.clear();
 	gNextVirtualFrame = 1;
 	gInstances.clear();
+	gDirectDfoGore.clear();
 	gGhoul2InfoArray.ResetAll();
 	gFramePoses.clear();
 	gFramePoseCount = 0;
@@ -2581,6 +2589,50 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 						   rigidTransformPtr, fogNum, cubemapIndex, castShadows, allowSunShadows, shadowMins, shadowMaxs);
 	if (isSkinnedChar)
 		RecordDfoContactShadow(ent, rm, hasDirectPose);
+
+	// ENG-54 / ENG-02: Evaluate live skinned scorch marks attached to direct-pose DFO entities.
+	if (!(ent->e.renderfx & RF_SHADOW_ONLY) && ent->e.dfoEntityKey > 0 && !gDirectDfoGore.empty())
+	{
+		auto git = gDirectDfoGore.find(ent->e.dfoEntityKey);
+		if (git != gDirectDfoGore.end() && git->second.hModel == ent->e.hModel &&
+			!git->second.rt.goreDecals.empty())
+		{
+			DirectDfoGoreStore& store = git->second;
+			const float curSec = (float)tr.refdef.time * 0.001f;
+			store.rt.PruneExpiredGore(curSec);
+			if (!store.rt.goreDecals.empty())
+			{
+				if (skinPoseIndex >= 0 && (size_t)skinPoseIndex < gFramePoses.size())
+					store.rt.skinMatrices = gFramePoses[(size_t)skinPoseIndex].skinMatrices;
+				for (const dfo_rt::SkinGoreDecal& decal : store.rt.goreDecals)
+				{
+					if (decal.triangles.empty())
+						continue;
+					shader_t* gsh = R_GetShaderByHandle(decal.shaderHandle);
+					if (!gsh)
+						continue;
+					FrameGoreEntry ge;
+					if (!dfo_rt::ComputeGoreColor(decal, curSec, ge.rgba))
+						continue;
+					store.rt.EvaluateGoreTriangles(decal, ge.tris);
+					if (ge.tris.empty())
+						continue;
+					const int goreIdx = (int)gFrameGore.size();
+					gFrameGore.push_back(std::move(ge));
+
+					srfDfoGore_t gs{};
+					gs.surfaceType = SF_DFO_GORE;
+					gs.gorePoseIndex = goreIdx;
+					gs.firstTri = 0;
+					gs.numTris = (uint32_t)gFrameGore.back().tris.size();
+					gs.fade = 1.0f;
+					gFrameGoreSurfs.push_back(gs);
+					srfDfoGore_t* gsurf = &gFrameGoreSurfs.back();
+					R_AddDrawSurf(reinterpret_cast<surfaceType_t*>(gsurf), entityNum, gsh, fogNum, cubemapIndex);
+				}
+			}
+		}
+	}
 }
 
 void R_DfoPrepareEntityPoses(const trRefdef_t* refdef)
@@ -2754,27 +2806,56 @@ void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum)
 		if (i == 0 && !inst->rt.skinMatrices.empty())
 			RecordDfoContactShadow(ent, rm);
 
-		// Submit active G2-01 skin gore overlays.
-		for (const dfo_rt::SkinGoreDecal& decal : inst->rt.goreDecals)
+		// Submit active G2-01 / ENG-54 skinned gore overlays.
+		if (!(ent->e.renderfx & RF_SHADOW_ONLY) && !inst->rt.goreDecals.empty())
 		{
-			if (decal.triangles.empty())
-				continue;
-			shader_t* gsh = R_GetShaderByHandle(decal.shaderHandle);
-			if (!gsh)
-				continue;
-			FrameGoreEntry ge;
-			ge.tris = decal.triangles;
-			const int goreIdx = (int)gFrameGore.size();
-			gFrameGore.push_back(std::move(ge));
+			const float curSec = DF3_UsToSecF(curTime);
+			for (const dfo_rt::SkinGoreDecal& decal : inst->rt.goreDecals)
+			{
+				if (decal.triangles.empty())
+					continue;
+				shader_t* gsh = R_GetShaderByHandle(decal.shaderHandle);
+				if (!gsh)
+					continue;
+				FrameGoreEntry ge;
+				if (!dfo_rt::ComputeGoreColor(decal, curSec, ge.rgba))
+					continue;
+				inst->rt.EvaluateGoreTriangles(decal, ge.tris);
+				if (ge.tris.empty())
+					continue;
+				if (xform)
+				{
+					for (dfo_rt::EvaluatedGoreTri& gt : ge.tris)
+					{
+						for (int k = 0; k < 3; ++k)
+						{
+							float tp[3], tn[3];
+							TransformPoint(*xform, gt.pos[k], tp);
+							TransformDir(*xform, gt.normal[k], tn);
+							const float nl = std::sqrt(tn[0] * tn[0] + tn[1] * tn[1] + tn[2] * tn[2]);
+							if (nl > 1e-6f)
+							{
+								tn[0] /= nl;
+								tn[1] /= nl;
+								tn[2] /= nl;
+							}
+							std::memcpy(gt.pos[k], tp, 12);
+							std::memcpy(gt.normal[k], tn, 12);
+						}
+					}
+				}
+				const int goreIdx = (int)gFrameGore.size();
+				gFrameGore.push_back(std::move(ge));
 
-			srfDfoGore_t gs{};
-			gs.surfaceType = SF_DFO_GORE;
-			gs.gorePoseIndex = goreIdx;
-			gs.firstTri = 0;
-			gs.numTris = (uint32_t)gFrameGore.back().tris.size();
-			gs.fade = 1.0f;
-			gFrameGoreSurfs.push_back(gs);
-			R_AddDrawSurf((surfaceType_t*)&gFrameGoreSurfs.back(), entityNum, gsh, fogNum, 0);
+				srfDfoGore_t gs{};
+				gs.surfaceType = SF_DFO_GORE;
+				gs.gorePoseIndex = goreIdx;
+				gs.firstTri = 0;
+				gs.numTris = (uint32_t)gFrameGore.back().tris.size();
+				gs.fade = 1.0f;
+				gFrameGoreSurfs.push_back(gs);
+				R_AddDrawSurf((surfaceType_t*)&gFrameGoreSurfs.back(), entityNum, gsh, fogNum, 0);
+			}
 		}
 	}
 }
@@ -3346,24 +3427,26 @@ void RB_SurfaceDfoGore(const srfDfoGore_t* surf)
 {
 	if (!surf || surf->gorePoseIndex < 0 || (size_t)surf->gorePoseIndex >= gFrameGore.size())
 		return;
-	const auto& tris = gFrameGore[(size_t)surf->gorePoseIndex].tris;
+	const FrameGoreEntry& ge = gFrameGore[(size_t)surf->gorePoseIndex];
+	const auto& tris = ge.tris;
 	tess.surfType = SF_DFO_GORE;
 #ifdef USE_VBO
 	VBO_Flush();
 #endif
 
+	constexpr float kGoreNormalOffset = 0.15f;
 	for (uint32_t ti = 0; ti < surf->numTris && (surf->firstTri + ti) < tris.size(); ++ti)
 	{
-		const dfo_rt::GoreTriangle& gt = tris[surf->firstTri + ti];
+		const dfo_rt::EvaluatedGoreTri& gt = tris[surf->firstTri + ti];
 		RB_CHECKOVERFLOW(3, 3);
 		const int baseV = tess.numVertexes;
 		const int baseI = tess.numIndexes;
 		for (int k = 0; k < 3; ++k)
 		{
 			const int d = baseV + k;
-			tess.xyz[d][0] = gt.pos[k][0] + gt.normal[k][0] * 0.1f;
-			tess.xyz[d][1] = gt.pos[k][1] + gt.normal[k][1] * 0.1f;
-			tess.xyz[d][2] = gt.pos[k][2] + gt.normal[k][2] * 0.1f;
+			tess.xyz[d][0] = gt.pos[k][0] + gt.normal[k][0] * kGoreNormalOffset;
+			tess.xyz[d][1] = gt.pos[k][1] + gt.normal[k][1] * kGoreNormalOffset;
+			tess.xyz[d][2] = gt.pos[k][2] + gt.normal[k][2] * kGoreNormalOffset;
 			tess.xyz[d][3] = 1.0f;
 			tess.normal[d][0] = gt.normal[k][0];
 			tess.normal[d][1] = gt.normal[k][1];
@@ -3375,10 +3458,10 @@ void RB_SurfaceDfoGore(const srfDfoGore_t* surf)
 			tess.qtangent[d][3] = 1.0f;
 			tess.texCoords[0][d][0] = gt.uv[k][0];
 			tess.texCoords[0][d][1] = gt.uv[k][1];
-			tess.vertexColors[d][0] = 255;
-			tess.vertexColors[d][1] = 255;
-			tess.vertexColors[d][2] = 255;
-			tess.vertexColors[d][3] = 255;
+			tess.vertexColors[d][0] = ge.rgba[0];
+			tess.vertexColors[d][1] = ge.rgba[1];
+			tess.vertexColors[d][2] = ge.rgba[2];
+			tess.vertexColors[d][3] = ge.rgba[3];
 			tess.indexes[baseI + k] = (glIndex_t)d;
 		}
 		tess.numVertexes += 3;
@@ -4106,28 +4189,109 @@ void G2API_AddSkinGore(CGhoul2Info_v& ghoul2, SSkinGoreData& gore)
 {
 	if (!ghoul2.IsValid() || ghoul2.size() <= 0)
 		return;
-	DfoG2Instance* inst = EnsureInstance(&ghoul2[0]);
+	const int modelIdx = (gore.firstModel >= 0 && gore.firstModel < ghoul2.size()) ? gore.firstModel : 0;
+	DfoG2Instance* inst = EnsureInstance(&ghoul2[modelIdx]);
 	if (!inst)
 		return;
 
-	const dfo_anim::Mat3x4 world = WorldMatrixFromAnglesPosScale(gore.angles, gore.position, gore.scale);
+	if (gore.currentTime > 0)
+		UpdateInstancePoseAtTime(inst, gore.currentTime, false);
+
+	dfo_anim::Mat3x4 world = WorldMatrixFromAnglesPosScale(gore.angles, gore.position, gore.scale);
+	if (modelIdx == 0 && inst->hasRenderTransform)
+	{
+		const float dx = inst->renderOrigin[0] - gore.position[0];
+		const float dy = inst->renderOrigin[1] - gore.position[1];
+		const float dz = inst->renderOrigin[2] - gore.position[2];
+		if (dx * dx + dy * dy + dz * dz < 64.0f * 64.0f)
+		{
+			const float sx = (gore.scale[0] > 1e-4f) ? gore.scale[0] : 1.0f;
+			const float sy = (gore.scale[1] > 1e-4f) ? gore.scale[1] : 1.0f;
+			const float sz = (gore.scale[2] > 1e-4f) ? gore.scale[2] : 1.0f;
+			world.m[0] = inst->renderAxis[0] * sx;
+			world.m[1] = inst->renderAxis[3] * sy;
+			world.m[2] = inst->renderAxis[6] * sz;
+			world.m[3] = inst->renderOrigin[0];
+			world.m[4] = inst->renderAxis[1] * sx;
+			world.m[5] = inst->renderAxis[4] * sy;
+			world.m[6] = inst->renderAxis[7] * sz;
+			world.m[7] = inst->renderOrigin[1];
+			world.m[8] = inst->renderAxis[2] * sx;
+			world.m[9] = inst->renderAxis[5] * sy;
+			world.m[10] = inst->renderAxis[8] * sz;
+			world.m[11] = inst->renderOrigin[2];
+		}
+	}
+
 	dfo_anim::Mat3x4 worldInv;
 	if (!Invert3x4(world, worldInv))
 		return;
 
-	float localHit[3], localDir[3], localU[3];
-	TransformPoint(worldInv, gore.hitLocation, localHit);
-	TransformDir(worldInv, gore.rayDirection, localDir);
-	TransformDir(worldInv, gore.uaxis, localU);
-	const float size = std::max(gore.SSize, gore.TSize);
-	const float depthSpan = std::fabs(gore.depthEnd - gore.depthStart);
-	const float depth = (depthSpan > 1e-3f) ? depthSpan : 16.0f;
-	const float curSec = DF3_UsToSecF(gore.currentTime);
-	const float fadeSec = DF3_UsToSecF(gore.fadeOutTime);
-	const float delSec = (gore.lifeTime > 0) ? (curSec + DF3_UsToSecF(gore.lifeTime)) : 0.0f;
+	dfo_rt::SkinGoreDesc desc;
+	TransformPoint(worldInv, gore.hitLocation, desc.hitLoc);
+	TransformDir(worldInv, gore.rayDirection, desc.rayDir);
+	TransformDir(worldInv, gore.uaxis, desc.uaxis);
 
-	inst->rt.AddSkinGore(localHit, localDir, localU, size > 0.0f ? size : 8.0f, depth, 0.5f, gore.shader, curSec,
-						 fadeSec, delSec, 0);
+	if (gore.useTheta)
+	{
+		float w[3] = { desc.rayDir[0], desc.rayDir[1], desc.rayDir[2] };
+		const float wl = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+		if (wl > 1e-6f)
+		{
+			w[0] /= wl;
+			w[1] /= wl;
+			w[2] /= wl;
+			const float ref[3] = { (std::fabs(w[0]) < 0.9f) ? 1.0f : 0.0f,
+								   (std::fabs(w[0]) < 0.9f) ? 0.0f : 1.0f, 0.0f };
+			float u0[3] = {
+				ref[1] * w[2] - ref[2] * w[1],
+				ref[2] * w[0] - ref[0] * w[2],
+				ref[0] * w[1] - ref[1] * w[0],
+			};
+			const float u0l = std::sqrt(u0[0] * u0[0] + u0[1] * u0[1] + u0[2] * u0[2]);
+			if (u0l > 1e-6f)
+			{
+				u0[0] /= u0l;
+				u0[1] /= u0l;
+				u0[2] /= u0l;
+				const float v0[3] = {
+					w[1] * u0[2] - w[2] * u0[1],
+					w[2] * u0[0] - w[0] * u0[2],
+					w[0] * u0[1] - w[1] * u0[0],
+				};
+				const float c = std::cos(gore.theta);
+				const float s = std::sin(gore.theta);
+				desc.uaxis[0] = u0[0] * c + v0[0] * s;
+				desc.uaxis[1] = u0[1] * c + v0[1] * s;
+				desc.uaxis[2] = u0[2] * c + v0[2] * s;
+			}
+		}
+	}
+
+	const float sizeU = (gore.SSize > 0.0f) ? gore.SSize : 8.0f;
+	const float sizeV = (gore.TSize > 0.0f) ? gore.TSize : sizeU;
+	const float depthSpan = std::fabs(gore.depthEnd - gore.depthStart);
+	desc.sizeU = sizeU;
+	desc.sizeV = sizeV;
+	desc.depth = (depthSpan > 1e-3f && depthSpan < 100.0f) ? depthSpan : 18.0f;
+	desc.traceRadius = 0.5f;
+	desc.shaderHandle = gore.shader;
+	desc.curTimeSec = DF3_UsToSecF(gore.currentTime);
+	desc.fadeTimeSec = DF3_UsToSecF(gore.fadeOutTime);
+	desc.deleteTimeSec = (gore.lifeTime > 0) ? (desc.curTimeSec + DF3_UsToSecF(gore.lifeTime)) : 0.0f;
+	desc.rgbFade = gore.fadeRGB;
+	desc.backFaces = gore.backFaces;
+	desc.lod = 0;
+
+	if (gore.tint[0] > 0.0f || gore.tint[1] > 0.0f || gore.tint[2] > 0.0f || gore.tint[3] > 0.0f)
+	{
+		desc.rgba[0] = gore.tint[0];
+		desc.rgba[1] = gore.tint[1];
+		desc.rgba[2] = gore.tint[2];
+		desc.rgba[3] = gore.tint[3];
+	}
+
+	inst->rt.AddSkinGore(desc);
 }
 
 void G2API_ClearSkinGore(CGhoul2Info_v& ghoul2)
@@ -4139,6 +4303,114 @@ void G2API_ClearSkinGore(CGhoul2Info_v& ghoul2)
 		if (DfoG2Instance* inst = GetInstance(&ghoul2[i]))
 			inst->rt.ClearSkinGore();
 	}
+}
+
+void RE_AddDfoEntityScorch(const refDfoScorch_t* scorch)
+{
+	if (!scorch || scorch->entityKey <= 0 || scorch->hModel <= 0 || scorch->shader <= 0)
+		return;
+	const model_t* mod = R_GetModelByHandle(scorch->hModel);
+	if (!mod || mod->type != MOD_DFO || !mod->data.dfo)
+		return;
+	const dfoRenderModel_t* rm = static_cast<const dfoRenderModel_t*>(mod->data.dfo);
+	if (!rm->model)
+		return;
+
+	DirectDfoGoreStore& store = gDirectDfoGore[scorch->entityKey];
+	if (store.hModel != scorch->hModel || store.rt.model.get() != rm->model.get())
+	{
+		store.hModel = scorch->hModel;
+		store.rt.ClearSkinGore();
+		if (!store.rt.Init(rm->model))
+			return;
+	}
+
+	if (scorch->skinMatrices && scorch->numBones > 0)
+	{
+		const size_t nBones = std::min((size_t)scorch->numBones, rm->model->skeleton.BoneCount());
+		store.rt.skinMatrices.resize(nBones);
+		for (size_t b = 0; b < nBones; ++b)
+			std::memcpy(store.rt.skinMatrices[b].m, scorch->skinMatrices + b * 12u, sizeof(float) * 12u);
+	}
+	else if (!rm->restSkinMatrices.empty())
+	{
+		store.rt.skinMatrices = rm->restSkinMatrices;
+	}
+	store.rt.collisionValid = false;
+	++store.rt.poseGeneration;
+
+	dfo_anim::Mat3x4 world{};
+	world.m[0] = scorch->entAxis[0][0]; world.m[1] = scorch->entAxis[1][0]; world.m[2]  = scorch->entAxis[2][0]; world.m[3]  = scorch->entOrigin[0];
+	world.m[4] = scorch->entAxis[0][1]; world.m[5] = scorch->entAxis[1][1]; world.m[6]  = scorch->entAxis[2][1]; world.m[7]  = scorch->entOrigin[1];
+	world.m[8] = scorch->entAxis[0][2]; world.m[9] = scorch->entAxis[1][2]; world.m[10] = scorch->entAxis[2][2]; world.m[11] = scorch->entOrigin[2];
+
+	dfo_anim::Mat3x4 worldInv;
+	if (!Invert3x4(world, worldInv))
+		return;
+
+	dfo_rt::SkinGoreDesc desc;
+	TransformPoint(worldInv, scorch->hitLocation, desc.hitLoc);
+	TransformDir(worldInv, scorch->rayDirection, desc.rayDir);
+
+	float w[3] = { desc.rayDir[0], desc.rayDir[1], desc.rayDir[2] };
+	const float wl = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+	if (wl < 1e-6f)
+		return;
+	w[0] /= wl;
+	w[1] /= wl;
+	w[2] /= wl;
+	const float ref[3] = { (std::fabs(w[0]) < 0.9f) ? 1.0f : 0.0f,
+						   (std::fabs(w[0]) < 0.9f) ? 0.0f : 1.0f, 0.0f };
+	float u0[3] = {
+		ref[1] * w[2] - ref[2] * w[1],
+		ref[2] * w[0] - ref[0] * w[2],
+		ref[0] * w[1] - ref[1] * w[0],
+	};
+	const float u0l = std::sqrt(u0[0] * u0[0] + u0[1] * u0[1] + u0[2] * u0[2]);
+	if (u0l > 1e-6f)
+	{
+		u0[0] /= u0l; u0[1] /= u0l; u0[2] /= u0l;
+		const float v0[3] = {
+			w[1] * u0[2] - w[2] * u0[1],
+			w[2] * u0[0] - w[0] * u0[2],
+			w[0] * u0[1] - w[1] * u0[0],
+		};
+		const float c = std::cos(scorch->theta);
+		const float s = std::sin(scorch->theta);
+		desc.uaxis[0] = u0[0] * c + v0[0] * s;
+		desc.uaxis[1] = u0[1] * c + v0[1] * s;
+		desc.uaxis[2] = u0[2] * c + v0[2] * s;
+	}
+
+	desc.sizeU = (scorch->sizeU > 0.0f) ? scorch->sizeU : 10.0f;
+	desc.sizeV = (scorch->sizeV > 0.0f) ? scorch->sizeV : desc.sizeU;
+	desc.depth = (scorch->depth > 1e-3f) ? scorch->depth : 28.0f;
+	desc.traceRadius = 1.0f;
+	desc.shaderHandle = scorch->shader;
+	desc.curTimeSec = (float)tr.refdef.time * 0.001f;
+	desc.fadeTimeSec = (scorch->fadeOutMs > 0) ? ((float)scorch->fadeOutMs * 0.001f) : 0.0f;
+	desc.deleteTimeSec = (scorch->lifeTimeMs > 0) ? (desc.curTimeSec + (float)scorch->lifeTimeMs * 0.001f) : 0.0f;
+	desc.rgbFade = (scorch->fadeRGB != qfalse);
+	desc.backFaces = false;
+	desc.lod = 0;
+	if (scorch->tint[0] > 0.0f || scorch->tint[1] > 0.0f || scorch->tint[2] > 0.0f || scorch->tint[3] > 0.0f)
+	{
+		desc.rgba[0] = scorch->tint[0];
+		desc.rgba[1] = scorch->tint[1];
+		desc.rgba[2] = scorch->tint[2];
+		desc.rgba[3] = scorch->tint[3];
+	}
+	store.rt.AddSkinGore(desc);
+}
+
+void RE_ClearDfoEntityScorches(int entityKey)
+{
+	if (entityKey <= 0)
+	{
+		gDirectDfoGore.clear();
+		return;
+	}
+	gDirectDfoGore.erase(entityKey);
 }
 
 void G2API_ListBones(CGhoul2Info* ghlInfo, int)

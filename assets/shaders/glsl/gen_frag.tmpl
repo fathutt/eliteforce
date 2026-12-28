@@ -575,14 +575,18 @@ void main() {
 					vec3 charGeomN = normalize( var_Normal.xyz );
 					if ( u_lights.dynSunParams.x > 0.5 ) {
 						float sunFace = smoothstep( 0.05, 0.35, dot( charGeomN, u_lights.dynSunDir.xyz ) );
-						if ( sunFace > 0.001 ) {
+						// ENG-52 (BUG-16): gate character sun shadow by baked deluxeDirectness so
+						// shaded floors under roofs/overhangs never receive a duplicate sun shadow.
+						float litMask = smoothstep( 0.15, 0.55, deluxeDirectness );
+						float sunMask = sunFace * litMask;
+						if ( sunMask > 0.001 ) {
 							vec3 at = charWorldPos + charGeomN * u_lights.shadowOffset.x;
 							float dynShade = singleTileShadowFactorAt( shadow_atlas, at,
 								u_lights.dynSunMatrix, u_lights.dynSunParams.y,
 								u_lights.dynSunParams.x - 1.0,
 								u_lights.shadowAtlas.w, u_lights.shadowAtlas.xy,
 								u_lights.shadowAtlas.z );
-							charDynSunMul = mix( 1.0 - u_lights.dynSunParams.z * sunFace, 1.0, dynShade );
+							charDynSunMul = mix( 1.0 - u_lights.dynSunParams.z * sunMask, 1.0, dynShade );
 						}
 					}
 					int nContact = int( u_lights.dynSunParams.w + 0.5 );

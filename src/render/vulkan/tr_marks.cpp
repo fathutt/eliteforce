@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define MAX_VERTS_ON_POLY		64
 
-#define MARKER_OFFSET			0	// 1
+#define MARKER_OFFSET			df3::decals::kDecalNormalOffset
 
 /*
 =============

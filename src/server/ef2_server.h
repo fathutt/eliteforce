@@ -189,6 +189,15 @@ struct SoundEvent
 	float minDist = 0.0f;
 };
 
+struct HitMarkEvent
+{
+	int entityNum = -1;
+	float hitPos[3] = { 0.0f, 0.0f, 0.0f };
+	float hitDir[3] = { 0.0f, 0.0f, 0.0f };
+	float damage = 0.0f;
+	int meansOfDeath = 0;
+};
+
 class Ef2Server
 {
 public:
@@ -241,6 +250,7 @@ public:
 	bool GetPlayerSnapshot(PlayerSnapshot& out) const;
 	void GetObjectives(std::vector<ObjectiveSnapshot>& out) const;
 	void DrainSoundEvents(std::vector<SoundEvent>& out);
+	void DrainHitMarkEvents(std::vector<HitMarkEvent>& out);
 	void DrainServerCommands(std::vector<std::string>& out);
 	void DrainConsoleCommands(std::vector<std::string>& out);
 	const std::vector<std::string>& LogLines() const;

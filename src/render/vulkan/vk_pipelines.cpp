@@ -365,15 +365,17 @@ void vk_create_pipeline_layout( void )
     VK_SET_OBJECT_NAME(vk.pipeline_layout_post_process, "pipeline layout - post-processing", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
     VK_SET_OBJECT_NAME(vk.pipeline_layout_blend, "pipeline layout - blend", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
 
-    // VOL-27 / P4-3 (ENG-36): set 0 = uniform (light SSBO, fogs UBO, scene_depth, shadow_atlas),
-    // set 1 = blue noise 2D sampler, set 2 = 3D lightGrid sampler (or empty3d fallback), 128B frag push.
+    // VOL-27 / P4-3 / P5-9 (ENG-36 / ENG-53): set 0 = uniform (light SSBO, fogs UBO, scene_depth, shadow_atlas),
+    // set 1 = blue noise 2D sampler, set 2 = 3D lightGrid sampler (empty3d fallback),
+    // set 3 = sky cubemap sampler (prefiltered sky IBL or skyCubeImage, emptyCubemap fallback), 128B frag push.
     {
-        VkDescriptorSetLayout godrays_layouts[3] = {
+        VkDescriptorSetLayout godrays_layouts[4] = {
             vk.set_layout_uniform,
+            vk.set_layout_sampler,
             vk.set_layout_sampler,
             vk.set_layout_sampler
         };
-        desc.setLayoutCount = 3;
+        desc.setLayoutCount = 4;
         desc.pSetLayouts = godrays_layouts;
         VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, nullptr, &vk.pipeline_layout_godrays));
         VK_SET_OBJECT_NAME(vk.pipeline_layout_godrays, "pipeline layout - godrays", VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_LAYOUT_EXT);
@@ -401,7 +403,7 @@ static bool vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def, 
 #ifdef USE_VBO
     vi->is_ghoul2_vbo = def->vbo_ghoul2;
     vi->is_mdv_vbo = def->vbo_mdv;
-    vi->is_dfw_eval_vbo = def->vbo_dfw_eval;
+    vi->is_dfw_eval_vbo = ( def->shader_type == TYPE_LIQUID ) ? qfalse : def->vbo_dfw_eval;
 #endif
 
 #ifdef USE_VBO_SS

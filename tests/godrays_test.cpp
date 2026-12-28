@@ -183,6 +183,28 @@ int main() {
 		CHECK( BuildAtmospherePushData( vpInvTest, vp, cam, zeroSun, zeroSun, 0.0f, 2048.0f, false, true, pd ) );
 	}
 
+	// ENG-53 (P5-9): Aerial Perspective sky-blend gating & dlight fog scatter gain.
+	{
+		// Dark interior inside lightgrid -> ZERO sky bleed into rooms.
+		const float darkRoom = ComputeAerialSkyBlendWeight( 1800.0f, true, 0.0f, 0.55f );
+		CHECK( darkRoom < 1e-5f );
+
+		// Near foreground outdoor (< 900 u) -> zero aerial shift.
+		const float nearOutdoor = ComputeAerialSkyBlendWeight( 400.0f, true, 0.8f, 0.55f );
+		CHECK( nearOutdoor < 1e-5f );
+
+		// Distant mountain outside lightgrid -> strong smooth aerial sky blend.
+		const float farRidge = ComputeAerialSkyBlendWeight( 5000.0f, false, 0.0f, 0.55f );
+		CHECK( farRidge > 0.35f && farRidge <= 0.85f );
+
+		// Unshadowed dlight scatter in height fog: zero in clear air, active in mist, decays with altitude.
+		CHECK( ComputeFogDlightGain( 0.0f, 0.0f, 0.001f, 0.55f ) < 1e-6f );
+		CHECK( ComputeFogDlightGain( 0.00062f, 0.0f, 0.00075f, 0.0f ) < 1e-6f );
+		const float lowMist = ComputeFogDlightGain( 0.00062f, 0.0f, 0.00075f, 0.55f );
+		const float highMist = ComputeFogDlightGain( 0.00062f, 2000.0f, 0.00075f, 0.55f );
+		CHECK( lowMist > 0.05f && highMist > 0.0f && highMist < lowMist * 0.4f );
+	}
+
 	if ( g_failures > 0 ) {
 		std::fprintf( stderr, "godrays_test: %d failure(s)\n", g_failures );
 		return 1;

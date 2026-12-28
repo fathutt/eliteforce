@@ -352,6 +352,7 @@ struct ClipVert
 	float pos[3];
 	float normal[3];
 	float uv[2];
+	float bary[3];
 };
 
 struct Plane
@@ -388,6 +389,7 @@ void ClipPolygonByPlane(const std::vector<ClipVert>& in, const Plane& pl, std::v
 			{
 				v.pos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * f;
 				v.normal[k] = a.normal[k] + (b.normal[k] - a.normal[k]) * f;
+				v.bary[k] = a.bary[k] + (b.bary[k] - a.bary[k]) * f;
 			}
 			NormalizeVec3(v.normal);
 			v.uv[0] = a.uv[0] + (b.uv[0] - a.uv[0]) * f;
@@ -403,6 +405,7 @@ void ClipPolygonByPlane(const std::vector<ClipVert>& in, const Plane& pl, std::v
 			{
 				v.pos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * f;
 				v.normal[k] = a.normal[k] + (b.normal[k] - a.normal[k]) * f;
+				v.bary[k] = a.bary[k] + (b.bary[k] - a.bary[k]) * f;
 			}
 			NormalizeVec3(v.normal);
 			v.uv[0] = a.uv[0] + (b.uv[0] - a.uv[0]) * f;
@@ -1056,15 +1059,13 @@ bool DfoModelInstance::TraceRay(const float start[3], const float end[3], float 
 	return outHit.hit;
 }
 
-bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3], const float uaxis[3], float size,
-								   float depth, float traceRadius, int shaderHandle, float curTimeSec,
-								   float fadeTimeSec, float deleteTimeSec, uint32_t lod)
+bool DfoModelInstance::AddSkinGore(const SkinGoreDesc& desc)
 {
-	if (!model || model->dfo.geosets.empty() || size <= 1e-4f || depth <= 1e-4f)
+	if (!model || model->dfo.geosets.empty() || desc.sizeU <= 1e-4f || desc.sizeV <= 1e-4f || desc.depth <= 1e-4f)
 		return false;
 
 	// Build orthonormal decal basis from rayDir (W = projection axis) and uaxis (U).
-	float w[3] = { rayDir[0], rayDir[1], rayDir[2] };
+	float w[3] = { desc.rayDir[0], desc.rayDir[1], desc.rayDir[2] };
 	const float wLen = std::sqrt(Dot3(w, w));
 	if (wLen < 1e-6f)
 		return false;
@@ -1072,8 +1073,8 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 	w[1] /= wLen;
 	w[2] /= wLen;
 
-	float u[3] = { uaxis[0], uaxis[1], uaxis[2] };
-	// Orthogonalize u against w; fall back if collinear.
+	float u[3] = { desc.uaxis[0], desc.uaxis[1], desc.uaxis[2] };
+	// Orthogonalize u against w; fall back if collinear or zero.
 	const float uw = Dot3(u, w);
 	u[0] -= uw * w[0];
 	u[1] -= uw * w[1];
@@ -1090,43 +1091,48 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 	NormalizeVec3(v);
 
 	// Trace with non-zero radius to snap the decal center onto the posed surface.
-	const float rStart[3] = { hitLoc[0] - w[0] * depth, hitLoc[1] - w[1] * depth, hitLoc[2] - w[2] * depth };
-	const float rEnd[3] = { hitLoc[0] + w[0] * depth, hitLoc[1] + w[1] * depth, hitLoc[2] + w[2] * depth };
+	const float rStart[3] = { desc.hitLoc[0] - w[0] * desc.depth, desc.hitLoc[1] - w[1] * desc.depth,
+							  desc.hitLoc[2] - w[2] * desc.depth };
+	const float rEnd[3] = { desc.hitLoc[0] + w[0] * desc.depth, desc.hitLoc[1] + w[1] * desc.depth,
+							desc.hitLoc[2] + w[2] * desc.depth };
 	TraceHit hit;
-	const float center[3] = { hitLoc[0], hitLoc[1], hitLoc[2] };
-	float origin[3] = { center[0], center[1], center[2] };
-	if (TraceRay(rStart, rEnd, std::max(traceRadius, 0.25f), hit, lod))
+	float origin[3] = { desc.hitLoc[0], desc.hitLoc[1], desc.hitLoc[2] };
+	if (TraceRay(rStart, rEnd, std::max(desc.traceRadius, 0.25f), hit, desc.lod))
 	{
 		std::memcpy(origin, hit.point, 12);
 	}
 	else
 	{
-		EnsureCollisionCache(lod);
+		EnsureCollisionCache(desc.lod);
 	}
 
-	const float halfS = size * 0.5f;
-	const float halfD = depth * 0.5f;
+	const float halfU = desc.sizeU * 0.5f;
+	const float halfV = desc.sizeV * 0.5f;
+	const float halfD = desc.depth * 0.5f;
 
-	// 6 clip planes: +/-U, +/-V, +/-W (depth clipping).
+	// 6 clip planes: +/-U (sizeU), +/-V (sizeV), +/-W (depth clipping).
 	const float oU = Dot3(u, origin);
 	const float oV = Dot3(v, origin);
 	const float oW = Dot3(w, origin);
 	const Plane planes[6] = {
-		{ { u[0], u[1], u[2] }, oU - halfS },
-		{ { -u[0], -u[1], -u[2] }, -(oU + halfS) },
-		{ { v[0], v[1], v[2] }, oV - halfS },
-		{ { -v[0], -v[1], -v[2] }, -(oV + halfS) },
+		{ { u[0], u[1], u[2] }, oU - halfU },
+		{ { -u[0], -u[1], -u[2] }, -(oU + halfU) },
+		{ { v[0], v[1], v[2] }, oV - halfV },
+		{ { -v[0], -v[1], -v[2] }, -(oV + halfV) },
 		{ { w[0], w[1], w[2] }, oW - halfD },
 		{ { -w[0], -w[1], -w[2] }, -(oW + halfD) },
 	};
 
 	SkinGoreDecal decal;
-	decal.shaderHandle = shaderHandle;
-	decal.createTimeSec = curTimeSec;
-	decal.fadeTimeSec = fadeTimeSec;
-	decal.deleteTimeSec = deleteTimeSec;
+	decal.shaderHandle = desc.shaderHandle;
+	decal.createTimeSec = desc.curTimeSec;
+	decal.fadeTimeSec = desc.fadeTimeSec;
+	decal.deleteTimeSec = desc.deleteTimeSec;
+	std::memcpy(decal.rgba, desc.rgba, sizeof(decal.rgba));
+	decal.rgbFade = desc.rgbFade;
 
-	const auto& gs = model->dfo.geosets[collisionLod];
+	const uint32_t clampedLod = collisionLod;
+	const auto& gs = model->dfo.geosets[clampedLod];
 	std::vector<ClipVert> polyA, polyB;
 	polyA.reserve(10);
 	polyB.reserve(10);
@@ -1142,9 +1148,12 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 		{
 			for (size_t i = 0; i + 2 < s.indices.size(); i += 3)
 			{
-				const float* p0 = &verts[(size_t)s.indices[i + 0] * 3];
-				const float* p1 = &verts[(size_t)s.indices[i + 1] * 3];
-				const float* p2 = &verts[(size_t)s.indices[i + 2] * 3];
+				const uint32_t idx0 = s.indices[i + 0];
+				const uint32_t idx1 = s.indices[i + 1];
+				const uint32_t idx2 = s.indices[i + 2];
+				const float* p0 = &verts[(size_t)idx0 * 3];
+				const float* p1 = &verts[(size_t)idx1 * 3];
+				const float* p2 = &verts[(size_t)idx2 * 3];
 				const float e1[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] };
 				const float e2[3] = { p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2] };
 				float fn[3];
@@ -1155,8 +1164,8 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 				fn[0] /= fl;
 				fn[1] /= fl;
 				fn[2] /= fl;
-				// Reject back-facing triangles (facing away from incoming ray).
-				if (Dot3(fn, w) > 0.25f)
+				// Reject back-facing triangles unless backFaces is requested.
+				if (!desc.backFaces && Dot3(fn, w) > 0.25f)
 					continue;
 
 				polyA.resize(3);
@@ -1166,8 +1175,11 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 					std::memcpy(polyA[(size_t)k].pos, pts[k], 12);
 					std::memcpy(polyA[(size_t)k].normal, fn, 12);
 					const float rel[3] = { pts[k][0] - origin[0], pts[k][1] - origin[1], pts[k][2] - origin[2] };
-					polyA[(size_t)k].uv[0] = Dot3(rel, u) / size + 0.5f;
-					polyA[(size_t)k].uv[1] = Dot3(rel, v) / size + 0.5f;
+					polyA[(size_t)k].uv[0] = Dot3(rel, u) / desc.sizeU + 0.5f;
+					polyA[(size_t)k].uv[1] = Dot3(rel, v) / desc.sizeV + 0.5f;
+					polyA[(size_t)k].bary[0] = (k == 0) ? 1.0f : 0.0f;
+					polyA[(size_t)k].bary[1] = (k == 1) ? 1.0f : 0.0f;
+					polyA[(size_t)k].bary[2] = (k == 2) ? 1.0f : 0.0f;
 				}
 				for (int p = 0; p < 6 && !polyA.empty(); ++p)
 				{
@@ -1179,7 +1191,12 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 				for (size_t k = 1; k + 1 < polyA.size(); ++k)
 				{
 					GoreTriangle gt{};
+					gt.lod = clampedLod;
 					gt.meshSlot = (uint32_t)m;
+					gt.srcVert[0] = idx0;
+					gt.srcVert[1] = idx1;
+					gt.srcVert[2] = idx2;
+					gt.hasBarycentricSkin = true;
 					const ClipVert* tri[3] = { &polyA[0], &polyA[k], &polyA[k + 1] };
 					for (int tv = 0; tv < 3; ++tv)
 					{
@@ -1187,6 +1204,7 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 						std::memcpy(gt.normal[tv], tri[tv]->normal, 12);
 						gt.uv[tv][0] = tri[tv]->uv[0];
 						gt.uv[tv][1] = tri[tv]->uv[1];
+						std::memcpy(gt.bary[tv], tri[tv]->bary, 12);
 					}
 					decal.triangles.push_back(gt);
 				}
@@ -1196,8 +1214,139 @@ bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3],
 
 	if (decal.triangles.empty())
 		return false;
+	if (goreDecals.size() >= kMaxSkinGorePerInstance)
+	{
+		goreDecals.erase(goreDecals.begin(), goreDecals.begin() + (goreDecals.size() - kMaxSkinGorePerInstance + 1));
+	}
 	goreDecals.push_back(std::move(decal));
 	return true;
+}
+
+bool DfoModelInstance::AddSkinGore(const float hitLoc[3], const float rayDir[3], const float uaxis[3], float size,
+								   float depth, float traceRadius, int shaderHandle, float curTimeSec,
+								   float fadeTimeSec, float deleteTimeSec, uint32_t lod)
+{
+	SkinGoreDesc desc;
+	std::memcpy(desc.hitLoc, hitLoc, 12);
+	std::memcpy(desc.rayDir, rayDir, 12);
+	std::memcpy(desc.uaxis, uaxis, 12);
+	desc.sizeU = size;
+	desc.sizeV = size;
+	desc.depth = depth;
+	desc.traceRadius = traceRadius;
+	desc.shaderHandle = shaderHandle;
+	desc.curTimeSec = curTimeSec;
+	desc.fadeTimeSec = fadeTimeSec;
+	desc.deleteTimeSec = deleteTimeSec;
+	desc.lod = lod;
+	return AddSkinGore(desc);
+}
+
+void DfoModelInstance::EvaluateGoreTriangles(const SkinGoreDecal& decal, std::vector<EvaluatedGoreTri>& outTris) const
+{
+	outTris.clear();
+	if (!model || model->dfo.geosets.empty() || decal.triangles.empty())
+		return;
+	outTris.reserve(decal.triangles.size());
+
+	auto evalMeshVert = [&](uint32_t lod, uint32_t meshSlot, uint32_t vIdx, float outP[3]) -> bool {
+		if (lod >= model->dfo.geosets.size())
+			return false;
+		const auto& gs = model->dfo.geosets[lod];
+		if (meshSlot >= gs.size())
+			return false;
+		const Df2DfoMesh& me = gs[meshSlot];
+		const size_t nv = me.VertexCount();
+		if (vIdx >= nv)
+			return false;
+
+		const float* p = &me.positions[(size_t)vIdx * 3];
+		const bool hasSkin = !model->ext.skin.geosets.empty() && lod < model->ext.skin.geosets.size() &&
+							 meshSlot < model->ext.skin.geosets[lod].size();
+		const dfo_df3::MeshSkin* ms = hasSkin ? &model->ext.skin.geosets[lod][meshSlot] : nullptr;
+
+		if (ms && ms->weightCount > 0 && !skinMatrices.empty())
+		{
+			outP[0] = outP[1] = outP[2] = 0.0f;
+			const uint8_t wc = ms->weightCount;
+			for (uint8_t k = 0; k < wc; ++k)
+			{
+				const float wt = ms->weights[(size_t)vIdx * wc + k];
+				if (wt <= 0.0f)
+					continue;
+				const uint16_t j = ms->joints[(size_t)vIdx * wc + k];
+				if (j >= skinMatrices.size())
+					continue;
+				float tp[3];
+				TransformPoint3x4(skinMatrices[j], p, tp);
+				outP[0] += wt * tp[0];
+				outP[1] += wt * tp[1];
+				outP[2] += wt * tp[2];
+			}
+			return true;
+		}
+		if (me.node >= 0 && (size_t)me.node < worldMatrices.size())
+		{
+			TransformPoint3x4(worldMatrices[(size_t)me.node], p, outP);
+			return true;
+		}
+		outP[0] = p[0];
+		outP[1] = p[1];
+		outP[2] = p[2];
+		return true;
+	};
+
+	for (const GoreTriangle& gt : decal.triangles)
+	{
+		if (gt.meshSlot < subtreeFlags.size() && !IsSubtreeVisible(gt.meshSlot))
+			continue;
+
+		EvaluatedGoreTri out{};
+		for (int k = 0; k < 3; ++k)
+		{
+			out.uv[k][0] = gt.uv[k][0];
+			out.uv[k][1] = gt.uv[k][1];
+		}
+
+		if (gt.hasBarycentricSkin)
+		{
+			float sv[3][3];
+			if (!evalMeshVert(gt.lod, gt.meshSlot, gt.srcVert[0], sv[0]) ||
+				!evalMeshVert(gt.lod, gt.meshSlot, gt.srcVert[1], sv[1]) ||
+				!evalMeshVert(gt.lod, gt.meshSlot, gt.srcVert[2], sv[2]))
+			{
+				continue;
+			}
+			const float e1[3] = { sv[1][0] - sv[0][0], sv[1][1] - sv[0][1], sv[1][2] - sv[0][2] };
+			const float e2[3] = { sv[2][0] - sv[0][0], sv[2][1] - sv[0][1], sv[2][2] - sv[0][2] };
+			float fn[3];
+			Cross3(e2, e1, fn);
+			const float fl = std::sqrt(Dot3(fn, fn));
+			if (fl < 1e-8f)
+				continue;
+			fn[0] /= fl;
+			fn[1] /= fl;
+			fn[2] /= fl;
+
+			for (int k = 0; k < 3; ++k)
+			{
+				const float b0 = gt.bary[k][0];
+				const float b1 = gt.bary[k][1];
+				const float b2 = gt.bary[k][2];
+				for (int a = 0; a < 3; ++a)
+				{
+					out.pos[k][a] = b0 * sv[0][a] + b1 * sv[1][a] + b2 * sv[2][a];
+					out.normal[k][a] = fn[a];
+				}
+			}
+		}
+		else
+		{
+			std::memcpy(out.pos, gt.pos, sizeof(out.pos));
+			std::memcpy(out.normal, gt.normal, sizeof(out.normal));
+		}
+		outTris.push_back(out);
+	}
 }
 
 void DfoModelInstance::PruneExpiredGore(float curTimeSec)

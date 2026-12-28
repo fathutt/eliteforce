@@ -19,7 +19,7 @@
 namespace
 {
 
-constexpr uint32_t kMaxCgameRagdolls = 16;
+constexpr uint32_t kMaxCgameRagdolls = 32;
 constexpr uint64_t kStaleEntityFrames = 300;
 constexpr int kEf2AnimMask = 0x1FF;
 
@@ -282,6 +282,10 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 		desc.entityOrigin[1] = e.origin[1];
 		desc.entityOrigin[2] = e.origin[2];
 		std::memcpy( desc.entityAxis, entAxis, sizeof( desc.entityAxis ) );
+		const float entS = ( e.scale > 0.05f && e.scale < 20.0f ) ? e.scale : 1.0f;
+		desc.entityScale[0] = entS;
+		desc.entityScale[1] = entS;
+		desc.entityScale[2] = entS;
 		desc.initialVelocity[0] = track.lastVelocity[0];
 		desc.initialVelocity[1] = track.lastVelocity[1];
 		desc.initialVelocity[2] = track.lastVelocity[2];
@@ -356,8 +360,10 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 	if ( md.skeleton.nodes.empty() )
 		return false;
 
+	const float entS = ( e.scale > 0.05f && e.scale < 20.0f ) ? e.scale : 1.0f;
+	const float scaleVec[3] = { entS, entS, entS };
 	std::vector<dfo_anim::Mat3x4> ragdollWorld;
-	if ( !g_ragdollSys.ReadModelBoneMatrices( entNum, e.origin, entAxis, md.skeleton, ragdollWorld ) )
+	if ( !g_ragdollSys.ReadModelBoneMatrices( entNum, e.origin, entAxis, md.skeleton, ragdollWorld, scaleVec ) )
 		return false;
 
 	std::vector<dfo_anim::Mat3x4> skinMats;

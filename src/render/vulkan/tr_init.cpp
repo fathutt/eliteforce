@@ -263,6 +263,9 @@ cvar_t	*r_heightFogFalloff;
 cvar_t	*r_heightFogPlaneZ;
 cvar_t	*r_heightFogStartDist;
 cvar_t	*r_heightFogMaxOpacity;
+cvar_t	*r_heightFogSkyBlend;
+cvar_t	*r_heightFogSkyScatter;
+cvar_t	*r_heightFogDlightScatter;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -989,6 +992,12 @@ void R_Register( void )
 			"volumetric height fog near clear distance around camera in world units", 0.0f, 4096.0f, qfalse },
 		{ &r_heightFogMaxOpacity, "r_heightFogMaxOpacity", "0.85", CVAR_NONE,
 			"volumetric height fog opacity ceiling (0..0.98)", 0.0f, 0.98f, qfalse },
+		{ &r_heightFogSkyBlend, "r_heightFogSkyBlend", "0.50", CVAR_NONE,
+			"sky-tinted aerial perspective blend for distant height fog (0..1)", 0.0f, 1.0f, qfalse },
+		{ &r_heightFogSkyScatter, "r_heightFogSkyScatter", "0.18", CVAR_NONE,
+			"overcast hemispheric sky scatter added into outdoor height fog (0..1)", 0.0f, 1.0f, qfalse },
+		{ &r_heightFogDlightScatter, "r_heightFogDlightScatter", "0.55", CVAR_NONE,
+			"volumetric scattering of unshadowed blaster/saber dlights in height fog (0..2)", 0.0f, 2.0f, qfalse },
 
 		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
 		// work, and on by default.
@@ -2341,6 +2350,8 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.AddPolyToScene                         = RE_AddSinglePolyToScene;
 	re.AddLightToScene                        = RE_AddLightToScene;
 	re.AddCookieLightToScene                  = RE_AddCookieLightToScene;
+	re.AddDfoEntityScorch                     = RE_AddDfoEntityScorch;
+	re.ClearDfoEntityScorches                 = RE_ClearDfoEntityScorches;
 	re.RenderScene                            = RE_RenderScene;
 	re.GetLighting                            = RE_GetLighting;
 

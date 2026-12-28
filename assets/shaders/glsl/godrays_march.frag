@@ -25,6 +25,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_DEPTH_BINDING) uni
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SHADOW_BINDING) uniform sampler2D shadow_atlas;
 layout(set = 1, binding = 0) uniform sampler2D blue_noise_tex;
 layout(set = 2, binding = 0) uniform sampler3D u_lightVolume;
+layout(set = 3, binding = 0) uniform samplerCube u_skyCube;
 
 layout(location = 0) in vec2 frag_tex_coord;
 layout(location = 0) out vec4 out_godrays;
@@ -156,6 +157,20 @@ void main() {
 	bool sunActive       = ( u_fogs.volumetricParams.z > 0.5 ) && ( push.camOrgIntensity.w > 0.001 );
 	bool hasLightGrid    = ( u_fogs.volumetricParams.w > 0.5 );
 
+	float skyAerialBlend   = clamp( u_fogs.atmosphereParams.x, 0.0, 1.0 );
+	float skyOvercastGain  = clamp( u_fogs.atmosphereParams.y, 0.0, 1.0 );
+	float dlightFogScatter = clamp( u_fogs.atmosphereParams.z, 0.0, 2.0 );
+	bool hasSkyCube        = ( u_fogs.atmosphereParams.w > 0.5 );
+
+	// P5-9 (ENG-53): Smooth sky-tinted Aerial Perspective radiance along the view ray.
+	vec3 skyAerial = fogColor;
+	if ( hasSkyCube ) {
+		vec3 skyDir = normalize( vec3( rayDir.x, rayDir.y, max( rayDir.z, 0.04 ) ) );
+		vec3 rawSky = max( textureLod( u_skyCube, skyDir, 3.0 ).rgb, vec3( 0.0 ) );
+		// Soft roll-off prevents extreme HDR sun discs from blowing out the entire fog column.
+		skyAerial = rawSky / ( vec3( 1.0 ) + rawSky * 0.35 );
+	}
+
 	float sunPhase = 0.0;
 	if ( sunActive ) {
 		float cosTheta = dot( rayDir, push.sunDirScatter.xyz );
@@ -196,16 +211,41 @@ void main() {
 				vec3 samplePos = camPos + rayDir * tSample;
 
 				vec3 stepRad = fogColor;
+				bool inGrid = false;
+				float outdoorMask = 1.0;
 				if ( hasLightGrid ) {
 					vec3 uvw = ( samplePos - u_fogs.lightGridOrigin.xyz ) * u_fogs.lightGridScale.xyz;
-					bool inGrid = all( greaterThanEqual( uvw, vec3( 0.0 ) ) )
+					inGrid = all( greaterThanEqual( uvw, vec3( 0.0 ) ) )
 						&& all( lessThanEqual( uvw, vec3( 1.0 ) ) );
-					vec3 gridRgb = inGrid ? texture( u_lightVolume, uvw ).rgb : vec3( 0.35 );
-					float gridLuma = dot( gridRgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-					// Dark canyons stay deep and moody; lit clearings and warm torches
-					// cast colored pools into the surrounding mist.
-					stepRad = fogColor * mix( 0.26, 1.05, clamp( gridLuma * 2.2, 0.0, 1.0 ) )
-						+ gridRgb * ( fogBaseLuma * 1.15 + 0.012 );
+					if ( inGrid ) {
+						vec3 gridRgb = texture( u_lightVolume, uvw ).rgb;
+						float gridLuma = dot( gridRgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+						outdoorMask = clamp( gridLuma * 2.4, 0.0, 1.0 );
+						// Dark canyons stay deep and moody; lit clearings and warm torches
+						// cast colored pools into the surrounding mist.
+						stepRad = fogColor * mix( 0.26, 1.05, clamp( gridLuma * 2.2, 0.0, 1.0 ) )
+							+ gridRgb * ( fogBaseLuma * 1.15 + 0.012 );
+					} else {
+						// P5-9 (ENG-53): Outside the 3D lightgrid (distant mountains/towers),
+						// replace flat vec3(0.35) with sky-tinted atmosphere instead of dull grey.
+						stepRad = hasSkyCube
+							? mix( fogColor, skyAerial, clamp( skyAerialBlend * 0.85, 0.0, 0.85 ) )
+							: ( fogColor * 0.85 + vec3( 0.008 ) );
+					}
+				}
+
+				if ( hasSkyCube && skyAerialBlend > 0.001 ) {
+					float distAerial = smoothstep( 900.0, 4200.0, tSample );
+					float aerialW = clamp(
+						skyAerialBlend * ( inGrid ? ( distAerial * outdoorMask ) : ( 0.75 + 0.25 * distAerial ) ),
+						0.0, 0.85 );
+					stepRad = mix( stepRad, mix( fogColor, skyAerial, 0.72 ), aerialW );
+				}
+
+				if ( hasSkyCube && skyOvercastGain > 0.001 ) {
+					// Subtle hemispheric overcast sky scatter across mid/far outdoor air.
+					float skyDist = 0.25 + 0.75 * smoothstep( 600.0, 3200.0, tSample );
+					stepRad += skyAerial * ( skyOvercastGain * 0.30 * skyDist * outdoorMask );
 				}
 
 				if ( sunActive && sunPhase > 0.001 && tSample <= 2560.0 ) {
@@ -262,27 +302,34 @@ void main() {
 	}
 
 	// -------------------------------------------------------------------------
-	// 3. Local Volumetric Light Shafts (shadow_atlas + Light Cookies ENG-34)
+	// 3. Local Volumetric Light Shafts + Unshadowed Dlight Fog Scatter (ENG-34 / P5-9)
 	// -------------------------------------------------------------------------
-	if ( localShaftGain > 0.001 && u_light.num_lights > 0u ) {
+	bool allowDlightFog = ( fogDensity > 1e-6 && dlightFogScatter > 0.001 );
+	if ( ( localShaftGain > 0.001 || allowDlightFog ) && u_light.num_lights > 0u ) {
 		uint numLights = min( u_light.num_lights, uint( CLUSTER_MAX_LIGHTS_MASK ) );
-		const int kLocalSteps = 14;
-		float invLocalSteps = 1.0 / float( kLocalSteps );
 
 		for ( uint li = 0u; li < numLights; ++li ) {
 			vkUniformLightEntry_t L = u_light.light[li];
 			float explicitShaft = L.origin.w;
 			bool hasShadow = ( L.shadow.x > 0.0 );
+			bool isExplicit = ( explicitShaft > 0.001 );
+			bool isUnshadowedFogDlight = false;
+			float gainScale = localShaftGain;
 
-			if ( explicitShaft <= 0.001 ) {
-				// In misty height fog, shadow-casting lamps/torches softly scatter
-				// through the local mist; in clear air only marked volumetric/cookie
-				// projectors emit beams.
-				if ( fogDensity > 1e-6 && hasShadow ) {
+			if ( !isExplicit ) {
+				if ( fogDensity > 1e-6 && hasShadow && localShaftGain > 0.001 ) {
 					explicitShaft = 0.45;
+				} else if ( allowDlightFog ) {
+					// P5-9 (ENG-53): Blaster bolts, lightsaber glow, and explosions
+					// scatter softly through active height fog via a fast 6-step chord march.
+					explicitShaft = dlightFogScatter * 0.28;
+					gainScale = 1.0;
+					isUnshadowedFogDlight = true;
 				} else {
 					continue;
 				}
+			} else if ( localShaftGain <= 0.001 ) {
+				continue;
 			}
 
 			if ( L.radius <= 1.0 ) {
@@ -306,12 +353,12 @@ void main() {
 				continue;
 			}
 
-			float ds = ( t1 - t0 ) * invLocalSteps;
+			int steps = isUnshadowedFogDlight ? 6 : 14;
+			float ds = ( t1 - t0 ) / float( steps );
 			float normStep = ds / max( L.radius, 64.0 );
 			float lightAccum = 0.0;
-			bool isExplicit = ( L.origin.w > 0.001 );
 
-			for ( int s = 0; s < kLocalSteps; ++s ) {
+			for ( int s = 0; s < steps; ++s ) {
 				float t = t0 + ( float( s ) + jitter ) * ds;
 				vec3 pos = camPos + rayDir * t;
 				vec3 fromLight = pos - L.origin.xyz;
@@ -323,6 +370,14 @@ void main() {
 				float atten = lightFalloff( distSq, r2, u_light.dlight.x );
 				if ( atten <= 0.001 ) {
 					continue;
+				}
+				if ( isUnshadowedFogDlight ) {
+					// Keep unshadowed dlight scatter tightly localized around bolts/sabers
+					// and fade out near the camera lens so muzzle flashes never flood the viewport.
+					atten *= atten * smoothstep( 48.0, 180.0, t );
+					if ( atten <= 0.001 ) {
+						continue;
+					}
 				}
 
 				vec3 fromLightDir = fromLight * inversesqrt( distSq );
@@ -346,12 +401,13 @@ void main() {
 				float cosTheta = dot( rayDir, -fromLightDir );
 				float hg = evalHG( cosTheta, localAnisoG );
 				// Retain clear side-on beam visibility while boosting forward glare.
-				float phase = 0.28 + hg * 1.45;
+				float phase = isUnshadowedFogDlight ? ( 0.35 + hg * 1.10 ) : ( 0.28 + hg * 1.45 );
 
 				float mediumDensity = 1.0;
 				if ( !isExplicit ) {
 					float hFactor = exp( -fogFalloff * max( 0.0, pos.z - fogPlaneZ ) );
-					mediumDensity = hFactor * clamp( fogDensity * 450.0, 0.0, 1.5 );
+					float dScale = isUnshadowedFogDlight ? 520.0 : 450.0;
+					mediumDensity = hFactor * clamp( fogDensity * dScale, 0.0, 1.6 );
 				} else if ( fogDensity > 1e-6 ) {
 					float hFactor = exp( -fogFalloff * max( 0.0, pos.z - fogPlaneZ ) );
 					mediumDensity = 1.0 + 0.55 * hFactor;
@@ -360,7 +416,7 @@ void main() {
 				lightAccum += normStep * atten * cookie * sh * phase * mediumDensity;
 			}
 
-			totalScatter += L.color * ( lightAccum * explicitShaft * localShaftGain * 0.48 );
+			totalScatter += L.color * ( lightAccum * explicitShaft * gainScale * 0.48 );
 		}
 	}
 

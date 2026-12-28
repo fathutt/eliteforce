@@ -3,6 +3,7 @@
 #include "physics/ragdoll_system.h"
 #include "physics/physics_world_internal.h"
 
+#include <Jolt/Physics/Collision/GroupFilterTable.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 #include <Jolt/Physics/Ragdoll/Ragdoll.h>
@@ -41,43 +42,43 @@ constexpr LimbTemplate kLimbs[kNumLimbs] = {
 	// 1: Chest / upper torso
 	{ { "Spine2", "thoracic", "Bip01 Spine2", "Bip01 Spine1" },
 	  { "Head", "cranium", "Bip01 Head", nullptr },
-	   0, 6.2f, 14.0f, 22.0f, 26.0f, 24.0f, 22.0f },
+	   0, 6.2f, 14.0f, 22.0f, 28.0f, 24.0f, 20.0f },
 	// 2: Head
 	{ { "Head", "cranium", "Bip01 Head", nullptr },
 	  { nullptr, nullptr, nullptr, nullptr },
-	   1, 4.6f,  7.5f,  5.5f, 34.0f, 28.0f, 40.0f },
+	   1, 4.6f,  7.5f,  5.5f, 34.0f, 28.0f, 35.0f },
 	// 3: Left upper arm
 	{ { "LeftArm", "lhumerus", "Bip01 L UpperArm", nullptr },
 	  { "LeftForeArm", "lradius", "Bip01 L Forearm", nullptr },
-	   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
-	// 4: Left forearm
+	   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 35.0f },
+	// 4: Left forearm (elbow hinge)
 	{ { "LeftForeArm", "lradius", "Bip01 L Forearm", nullptr },
 	  { "LeftHand", "lhand", "Bip01 L Hand", nullptr },
-	   3, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
+	   3, 2.5f, 10.0f,  2.8f, 18.0f, 58.0f, 16.0f },
 	// 5: Right upper arm
 	{ { "RightArm", "rhumerus", "Bip01 R UpperArm", nullptr },
 	  { "RightForeArm", "rradius", "Bip01 R Forearm", nullptr },
-	   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 38.0f },
-	// 6: Right forearm
+	   1, 3.0f, 11.0f,  4.0f, 65.0f, 55.0f, 35.0f },
+	// 6: Right forearm (elbow hinge)
 	{ { "RightForeArm", "rradius", "Bip01 R Forearm", nullptr },
 	  { "RightHand", "rhand", "Bip01 R Hand", nullptr },
-	   5, 2.5f, 10.0f,  2.8f,  6.0f, 62.0f, 14.0f },
+	   5, 2.5f, 10.0f,  2.8f, 18.0f, 58.0f, 16.0f },
 	// 7: Left thigh
 	{ { "LeftUpLeg", "lfemuryz", "Bip01 L Thigh", nullptr },
 	  { "LeftLeg", "ltibia", "Bip01 L Calf", nullptr },
-	   0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
-	// 8: Left shin
+	   0, 4.0f, 15.0f,  9.0f, 52.0f, 36.0f, 20.0f },
+	// 8: Left shin (knee hinge)
 	{ { "LeftLeg", "ltibia", "Bip01 L Calf", nullptr },
 	  { "LeftFoot", "ltalus", "Bip01 L Foot", nullptr },
-	   7, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
+	   7, 3.2f, 15.0f,  5.5f, 18.0f, 58.0f, 12.0f },
 	// 9: Right thigh
 	{ { "RightUpLeg", "rfemuryz", "Bip01 R Thigh", nullptr },
 	  { "RightLeg", "rtibia", "Bip01 R Calf", nullptr },
-	   0, 4.0f, 15.0f,  9.0f, 52.0f, 38.0f, 22.0f },
-	// 10: Right shin
+	   0, 4.0f, 15.0f,  9.0f, 52.0f, 36.0f, 20.0f },
+	// 10: Right shin (knee hinge)
 	{ { "RightLeg", "rtibia", "Bip01 R Calf", nullptr },
 	  { "RightFoot", "rtalus", "Bip01 R Foot", nullptr },
-	   9, 3.2f, 15.0f,  5.5f,  6.0f, 62.0f, 10.0f },
+	   9, 3.2f, 15.0f,  5.5f, 18.0f, 58.0f, 12.0f },
 };
 
 int FindBoneAny(const dfo_anim::Skeleton& skel, const char* const aliases[4]) {
@@ -134,6 +135,13 @@ dfo_anim::Mat3x4 InvertRigid3x4(const dfo_anim::Mat3x4& a) {
 	return r;
 }
 
+void SafeScaleVec(const float* inScale, float outScale[3]) {
+	for (int i = 0; i < 3; ++i) {
+		const float s = inScale ? inScale[i] : 1.0f;
+		outScale[i] = (std::isfinite(s) && s > 0.05f && s < 20.0f) ? s : 1.0f;
+	}
+}
+
 dfo_anim::Mat3x4 EntityTransform3x4(const float origin[3], const float axis[9]) {
 	// DF3 entity axis[3][3] rows are world vectors of model local +X, +Y, +Z.
 	// So worldPoint = origin + axis[0]*lx + axis[1]*ly + axis[2]*lz => columns are axis[0], axis[1], axis[2].
@@ -162,6 +170,62 @@ dfo_anim::Mat3x4 MatFromPosQuat(const float pos[3], const float q[4]) {
 	return m;
 }
 
+// Transform model-space bone matrix to rigid world-space bone matrix (positions scaled by
+// entityScale, basis kept orthonormal so Jolt bodies and readback never distort rotation).
+dfo_anim::Mat3x4 ModelBoneToWorldRigid(const dfo_anim::Mat3x4& entRigid,
+                                       const float scale[3],
+                                       const dfo_anim::Mat3x4& modelBone) {
+	dfo_anim::Mat3x4 scaled = modelBone;
+	scaled.m[3]  *= scale[0];
+	scaled.m[7]  *= scale[1];
+	scaled.m[11] *= scale[2];
+	return Mul3x4(entRigid, scaled);
+}
+
+// Inverse of ModelBoneToWorldRigid: rigid world bone -> unscaled model-space bone.
+dfo_anim::Mat3x4 WorldRigidToModelBone(const dfo_anim::Mat3x4& invEntRigid,
+                                       const float scale[3],
+                                       const dfo_anim::Mat3x4& worldBone) {
+	dfo_anim::Mat3x4 m = Mul3x4(invEntRigid, worldBone);
+	m.m[3]  /= scale[0];
+	m.m[7]  /= scale[1];
+	m.m[11] /= scale[2];
+	return m;
+}
+
+JPH::Quat Mat3x4ToQuat(const dfo_anim::Mat3x4& m) {
+	const JPH::Vec3 cx = JPH::Vec3(m.m[0], m.m[4], m.m[8]).NormalizedOr(JPH::Vec3::sAxisX());
+	const JPH::Vec3 cy = JPH::Vec3(m.m[1], m.m[5], m.m[9]).NormalizedOr(JPH::Vec3::sAxisY());
+	const JPH::Vec3 cz = cx.Cross(cy).NormalizedOr(JPH::Vec3::sAxisZ());
+	const JPH::Vec3 cyOrtho = cz.Cross(cx).NormalizedOr(JPH::Vec3::sAxisY());
+	const JPH::Mat44 rot(
+		JPH::Vec4(cx, 0.0f),
+		JPH::Vec4(cyOrtho, 0.0f),
+		JPH::Vec4(cz, 0.0f),
+		JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+	return rot.GetQuaternion().Normalized();
+}
+
+dfo_anim::Mat3x4 QuatTransToMat3x4(const JPH::Quat& q, float tx, float ty, float tz) {
+	const JPH::Mat44 r = JPH::Mat44::sRotation(q.Normalized());
+	const JPH::Vec3 cx = r.GetAxisX();
+	const JPH::Vec3 cy = r.GetAxisY();
+	const JPH::Vec3 cz = r.GetAxisZ();
+	dfo_anim::Mat3x4 m{};
+	m.m[0] = cx.GetX(); m.m[1] = cy.GetX(); m.m[2]  = cz.GetX(); m.m[3]  = tx;
+	m.m[4] = cx.GetY(); m.m[5] = cy.GetY(); m.m[6]  = cz.GetY(); m.m[7]  = ty;
+	m.m[8] = cx.GetZ(); m.m[9] = cy.GetZ(); m.m[10] = cz.GetZ(); m.m[11] = tz;
+	return m;
+}
+
+struct BridgeBone {
+	int boneIdx = -1;
+	int ancBone = -1;
+	int descBone = -1;
+	float frac = 0.5f;
+	JPH::Quat relFromAnc = JPH::Quat::sIdentity();
+	JPH::Quat relFromDesc = JPH::Quat::sIdentity();
+};
 dfo_anim::Mat3x4 JoltMetresToMat3x4(const JPH::RMat44& jm) {
 	dfo_anim::Mat3x4 m{};
 	const JPH::Vec3 cx = jm.GetAxisX();
@@ -200,6 +264,9 @@ struct ActiveRagdoll {
 	// Local transforms of all skeleton bones captured at death so unsimulated descendants
 	// (hands, feet, fingers, eyes, tails) follow their parent smoothly.
 	std::vector<dfo_anim::Mat3x4> capturedLocal;
+	// Intermediate undriven bones along driven chains (Spine, Spine1, Neck, twist bones)
+	// blended between their driven ancestor and driven descendant so the torso never pinches.
+	std::vector<BridgeBone> bridgeBones;
 };
 
 struct ActiveFallbackBody {
@@ -424,6 +491,74 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 	}
 
 	const dfo_anim::Mat3x4 entWorld = EntityTransform3x4(desc.entityOrigin, desc.entityAxis);
+	float entScale[3];
+	SafeScaleVec(desc.entityScale, entScale);
+	const float avgScale = (entScale[0] + entScale[1] + entScale[2]) * (1.0f / 3.0f);
+	const JPH::Vec3 entLeftWorld = JPH::Vec3(desc.entityAxis[3], desc.entityAxis[4], desc.entityAxis[5])
+		.NormalizedOr(JPH::Vec3::sAxisY());
+
+	// Precompute bridge bones sitting on the skeleton chain between two driven limbs
+	// (e.g. Hips -> Spine -> Spine1 -> Spine2, Spine2 -> Neck -> Head, twist bones).
+	std::vector<uint8_t> isDrivenBone(boneCount, 0);
+	for (int b : limbToBone) {
+		if (b >= 0 && static_cast<size_t>(b) < boneCount) {
+			isDrivenBone[static_cast<size_t>(b)] = 1;
+		}
+	}
+	std::vector<BridgeBone> bridgeBones;
+	for (size_t b = 0; b < boneCount; ++b) {
+		if (isDrivenBone[b]) continue;
+		// Nearest driven ancestor.
+		int anc = skel.nodes[b].parent;
+		while (anc >= 0 && static_cast<size_t>(anc) < boneCount && !isDrivenBone[static_cast<size_t>(anc)]) {
+			anc = skel.nodes[static_cast<size_t>(anc)].parent;
+		}
+		if (anc < 0) continue;
+		// Nearest driven descendant along this bone's subtree (prefer first driven child chain).
+		int descBone = -1;
+		int bestDepth = 10000;
+		for (int lb : limbToBone) {
+			if (lb < 0 || static_cast<size_t>(lb) >= boneCount) continue;
+			int cur = skel.nodes[static_cast<size_t>(lb)].parent;
+			int depth = 1;
+			while (cur >= 0 && static_cast<size_t>(cur) < boneCount) {
+				if (cur == static_cast<int>(b)) {
+					if (depth < bestDepth) {
+						bestDepth = depth;
+						descBone = lb;
+					}
+					break;
+				}
+				if (isDrivenBone[static_cast<size_t>(cur)]) break;
+				cur = skel.nodes[static_cast<size_t>(cur)].parent;
+				++depth;
+			}
+		}
+		if (descBone < 0) continue;
+
+		const dfo_anim::Mat3x4& mA = modelWorldMatrices[static_cast<size_t>(anc)];
+		const dfo_anim::Mat3x4& mB = modelWorldMatrices[b];
+		const dfo_anim::Mat3x4& mD = modelWorldMatrices[static_cast<size_t>(descBone)];
+		const float adx = mD.m[3] - mA.m[3], ady = mD.m[7] - mA.m[7], adz = mD.m[11] - mA.m[11];
+		const float abx = mB.m[3] - mA.m[3], aby = mB.m[7] - mA.m[7], abz = mB.m[11] - mA.m[11];
+		const float adLenSq = adx * adx + ady * ady + adz * adz;
+		const float frac = (adLenSq > 1e-4f)
+			? std::clamp((abx * adx + aby * ady + abz * adz) / adLenSq, 0.05f, 0.95f)
+			: 0.5f;
+
+		const JPH::Quat qA = Mat3x4ToQuat(mA);
+		const JPH::Quat qB = Mat3x4ToQuat(mB);
+		const JPH::Quat qD = Mat3x4ToQuat(mD);
+
+		BridgeBone bb;
+		bb.boneIdx = static_cast<int>(b);
+		bb.ancBone = anc;
+		bb.descBone = descBone;
+		bb.frac = frac;
+		bb.relFromAnc = (qA.Conjugated() * qB).Normalized();
+		bb.relFromDesc = (qD.Conjugated() * qB).Normalized();
+		bridgeBones.push_back(bb);
+	}
 
 	JPH::Ref<JPH::Skeleton> jSkel = new JPH::Skeleton();
 	JPH::Ref<JPH::RagdollSettings> settings = new JPH::RagdollSettings();
@@ -443,7 +578,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 
 		jSkel->AddJoint(tmpl.names[0], parentLimb);
 
-		const dfo_anim::Mat3x4 boneWorld = Mul3x4(entWorld, modelWorldMatrices[static_cast<size_t>(boneIdx)]);
+		const dfo_anim::Mat3x4 boneWorld = ModelBoneToWorldRigid(entWorld, entScale, modelWorldMatrices[static_cast<size_t>(boneIdx)]);
 		const JPH::RVec3 jointPosM(
 			boneWorld.m[3] * kMetresPerUnit,
 			boneWorld.m[7] * kMetresPerUnit,
@@ -452,23 +587,23 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 
 		// Determine capsule end point from child hint bone when available.
 		JPH::Vec3 segDir(0.0f, 0.0f, (tmplIdx == 0 || tmplIdx == 1 || tmplIdx == 2) ? 1.0f : -1.0f);
-		float segLenUnits = tmpl.defaultLenUnits;
+		float segLenUnits = tmpl.defaultLenUnits * avgScale;
 		const int childBone = FindBoneAny(skel, tmpl.childHints);
 		if (childBone >= 0 && static_cast<size_t>(childBone) < boneCount) {
-			const dfo_anim::Mat3x4 childWorld = Mul3x4(entWorld, modelWorldMatrices[static_cast<size_t>(childBone)]);
+			const dfo_anim::Mat3x4 childWorld = ModelBoneToWorldRigid(entWorld, entScale, modelWorldMatrices[static_cast<size_t>(childBone)]);
 			const JPH::Vec3 delta(
 				childWorld.m[3] - boneWorld.m[3],
 				childWorld.m[7] - boneWorld.m[7],
 				childWorld.m[11] - boneWorld.m[11]);
 			const float len = delta.Length();
-			if (len > 2.0f) {
+			if (len > 1.5f * avgScale) {
 				segDir = delta / len;
-				segLenUnits = std::clamp(len, 4.0f, 24.0f);
+				segLenUnits = std::clamp(len, 3.0f * avgScale, 26.0f * avgScale);
 			}
 		}
 		limbDirWorld[li] = segDir;
 
-		const float radiusM = std::max(tmpl.radiusUnits * kMetresPerUnit, 0.04f);
+		const float radiusM = std::max(tmpl.radiusUnits * avgScale * kMetresPerUnit, 0.035f);
 		const float halfHeightM = std::max((segLenUnits * kMetresPerUnit - 2.0f * radiusM) * 0.5f, 0.02f);
 
 		// Place capsule center halfway along the limb segment from its joint pivot.
@@ -481,10 +616,10 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 		part.mRotation = bodyRot;
 		part.mMotionType = JPH::EMotionType::Dynamic;
 		part.mObjectLayer = ToObjectLayer(Layer::Ragdoll);
-		part.mFriction = 0.72f;
-		part.mRestitution = 0.08f;
-		part.mLinearDamping = 0.25f;
-		part.mAngularDamping = 0.45f;
+		part.mFriction = 0.78f;
+		part.mRestitution = 0.04f;
+		part.mLinearDamping = 0.35f;
+		part.mAngularDamping = 0.85f;
 		part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
 		part.mMassPropertiesOverride.mMass = tmpl.massKg;
 
@@ -500,8 +635,13 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 			c->mPosition1 = jointPosM;
 			c->mPosition2 = jointPosM;
 			const JPH::Vec3 twistAxis = segDir.NormalizedOr(JPH::Vec3::sAxisZ());
-			const JPH::Vec3 ref = (std::fabs(twistAxis.GetX()) < 0.85f) ? JPH::Vec3::sAxisX() : JPH::Vec3::sAxisY();
-			const JPH::Vec3 planeAxis = twistAxis.Cross(ref).NormalizedOr(JPH::Vec3::sAxisX());
+			// Align hinge plane axis to character left-right when perpendicular to limb
+			// (natural knee/elbow bend plane instead of arbitrary world axis).
+			JPH::Vec3 planeHint = entLeftWorld;
+			if (std::fabs(twistAxis.Dot(planeHint)) > 0.85f) {
+				planeHint = (std::fabs(twistAxis.GetX()) < 0.85f) ? JPH::Vec3::sAxisX() : JPH::Vec3::sAxisZ();
+			}
+			const JPH::Vec3 planeAxis = twistAxis.Cross(planeHint).NormalizedOr(JPH::Vec3::sAxisX());
 			c->mTwistAxis1 = twistAxis;
 			c->mTwistAxis2 = twistAxis;
 			c->mPlaneAxis1 = planeAxis;
@@ -510,7 +650,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 			c->mPlaneHalfConeAngle = tmpl.planeHalfConeDeg * kDegToRad;
 			c->mTwistMinAngle = -tmpl.twistDeg * kDegToRad;
 			c->mTwistMaxAngle =  tmpl.twistDeg * kDegToRad;
-			c->mMaxFrictionTorque = 2.5f;
+			c->mMaxFrictionTorque = 5.0f;
 			part.mToParent = c;
 		}
 	}
@@ -518,6 +658,21 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 	settings->Stabilize();
 	settings->CalculateConstraintPriorities();
 	settings->DisableParentChildCollisions(initMatrices.data(), 0.01f);
+
+	// Disable all intra-ragdoll self-collisions (while preserving full collision with
+	// world floors/walls/stairs) so closely-spaced sibling capsules (thighs/pelvis/arms)
+	// never explode or fold the corpse into a ball on spawn.
+	const unsigned int numParts = static_cast<unsigned int>(limbToBone.size());
+	JPH::Ref<JPH::GroupFilterTable> selfFilter = new JPH::GroupFilterTable(numParts);
+	for (unsigned int a = 0; a < numParts; ++a) {
+		for (unsigned int b = a + 1; b < numParts; ++b) {
+			selfFilter->DisableCollision(a, b);
+		}
+	}
+	for (size_t li = 0; li < limbToBone.size(); ++li) {
+		settings->mParts[li].mCollisionGroup.SetGroupFilter(selfFilter);
+		settings->mParts[li].mCollisionGroup.SetSubGroupID(static_cast<JPH::CollisionGroup::SubGroupID>(li));
+	}
 
 	const JPH::CollisionGroup::GroupID groupId = m_impl->nextCollisionGroup++;
 	if (m_impl->nextCollisionGroup == 0) {
@@ -575,6 +730,7 @@ bool RagdollSystem::SpawnRagdoll(const RagdollSpawnDesc& desc,
 	active.limbToBone = std::move(limbToBone);
 	active.boneFromBody = std::move(boneFromBody);
 	active.capturedLocal = std::move(capturedLocal);
+	active.bridgeBones = std::move(bridgeBones);
 	m_impl->ragdolls.push_back(std::move(active));
 	return true;
 }
@@ -709,7 +865,8 @@ bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
                                           const float entityOrigin[3],
                                           const float entityAxis[9],
                                           const dfo_anim::Skeleton& skel,
-                                          std::vector<dfo_anim::Mat3x4>& outModelWorld) const {
+                                          std::vector<dfo_anim::Mat3x4>& outModelWorld,
+                                          const float entityScale[3]) const {
 	if (!IsInitialized()) return false;
 	const int idx = m_impl->FindIndex(entityNum);
 	if (idx < 0) return false;
@@ -721,6 +878,8 @@ bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
 	}
 
 	const dfo_anim::Mat3x4 invEntWorld = InvertRigid3x4(EntityTransform3x4(entityOrigin, entityAxis));
+	float entScale[3];
+	SafeScaleVec(entityScale, entScale);
 	const JPH::BodyInterface& bi = m_impl->world->InternalImpl()->physicsSystem->GetBodyInterface();
 
 	std::vector<uint8_t> driven(boneCount, 0);
@@ -739,11 +898,37 @@ bool RagdollSystem::ReadModelBoneMatrices(int entityNum,
 		bi.GetPositionAndRotation(bid, pos, rot);
 		const JPH::RMat44 bodyWorldJolt = JPH::RMat44::sRotationTranslation(rot, pos);
 		const dfo_anim::Mat3x4 boneWorld = Mul3x4(JoltMetresToMat3x4(bodyWorldJolt), r.boneFromBody[li]);
-		outModelWorld[static_cast<size_t>(boneIdx)] = Mul3x4(invEntWorld, boneWorld);
+		outModelWorld[static_cast<size_t>(boneIdx)] = WorldRigidToModelBone(invEntWorld, entScale, boneWorld);
 		driven[static_cast<size_t>(boneIdx)] = 1;
 	}
 
-	// 2. Propagate all unsimulated bones (hands, fingers, feet, neck, eyes, tails) in topo order.
+	// 1b. Smoothly interpolate intermediate chain bones (Spine, Spine1, Neck, twist bones)
+	// between their driven ancestor and driven descendant so torso/shoulders never pinch.
+	for (const BridgeBone& bb : r.bridgeBones) {
+		if (bb.boneIdx < 0 || bb.ancBone < 0 || bb.descBone < 0) continue;
+		const size_t b = static_cast<size_t>(bb.boneIdx);
+		const size_t a = static_cast<size_t>(bb.ancBone);
+		const size_t d = static_cast<size_t>(bb.descBone);
+		if (b >= boneCount || a >= boneCount || d >= boneCount) continue;
+		if (!driven[a] || !driven[d]) continue;
+
+		const dfo_anim::Mat3x4& mA = outModelWorld[a];
+		const dfo_anim::Mat3x4& mD = outModelWorld[d];
+		const float tx = mA.m[3]  + (mD.m[3]  - mA.m[3])  * bb.frac;
+		const float ty = mA.m[7]  + (mD.m[7]  - mA.m[7])  * bb.frac;
+		const float tz = mA.m[11] + (mD.m[11] - mA.m[11]) * bb.frac;
+
+		const JPH::Quat qFromA = (Mat3x4ToQuat(mA) * bb.relFromAnc).Normalized();
+		JPH::Quat qFromD = (Mat3x4ToQuat(mD) * bb.relFromDesc).Normalized();
+		if (qFromA.Dot(qFromD) < 0.0f) {
+			qFromD = -qFromD;
+		}
+		const JPH::Quat qBlend = qFromA.SLERP(qFromD, bb.frac).Normalized();
+		outModelWorld[b] = QuatTransToMat3x4(qBlend, tx, ty, tz);
+		driven[b] = 1;
+	}
+
+	// 2. Propagate all remaining unsimulated bones (hands, fingers, feet, eyes, tails) in topo order.
 	for (int boneIdx : skel.topoOrder) {
 		if (boneIdx < 0 || static_cast<size_t>(boneIdx) >= boneCount) continue;
 		if (driven[static_cast<size_t>(boneIdx)]) continue;
