@@ -318,6 +318,69 @@ bool LoadCampaignConfigFromBuffer(const char* text, size_t len, const std::strin
 				if (!dfscript::Bool(*n, ep.isHub, err))
 					return false;
 			}
+			if (const auto* atm = epNode.Kid("atmosphere"); atm && atm->bBlock)
+			{
+				auto parseRgb = [&](const char* key, float dst[3]) {
+					std::string rgbStr;
+					if (ReadFirstText(atm->Kid(key), rgbStr))
+					{
+						float r = dst[0], g = dst[1], b = dst[2];
+						if (std::sscanf(rgbStr.c_str(), "%f %f %f", &r, &g, &b) == 3)
+						{
+							dst[0] = r;
+							dst[1] = g;
+							dst[2] = b;
+						}
+					}
+				};
+				auto parseFloat = [&](const char* key, float& dst) -> bool {
+					if (const auto* n = atm->Kid(key))
+					{
+						double v = 0.0;
+						if (!dfscript::Float(*n, v, err))
+							return false;
+						dst = (float)v;
+					}
+					return true;
+				};
+				if (const auto* n = atm->Kid("height_fog"))
+				{
+					if (!dfscript::Bool(*n, ep.atmosphere.heightFogEnabled, err))
+						return false;
+				}
+				parseRgb("height_fog_color", ep.atmosphere.heightFogColor);
+				if (!parseFloat("height_fog_density", ep.atmosphere.heightFogDensity))
+					return false;
+				if (!parseFloat("height_fog_falloff", ep.atmosphere.heightFogFalloff))
+					return false;
+				if (!parseFloat("height_fog_plane_offset", ep.atmosphere.heightFogPlaneOffset))
+					return false;
+				if (!parseFloat("height_fog_start_dist", ep.atmosphere.heightFogStartDist))
+					return false;
+				if (!parseFloat("height_fog_max_opacity", ep.atmosphere.heightFogMaxOpacity))
+					return false;
+
+				ReadFirstText(atm->Kid("cookie"), ep.atmosphere.cookieType, true);
+				ReadFirstText(atm->Kid("cookie_alt"), ep.atmosphere.cookieAltType, true);
+				parseRgb("cookie_color", ep.atmosphere.cookieColor);
+				if (!parseFloat("cookie_radius", ep.atmosphere.cookieRadius))
+					return false;
+				if (!parseFloat("cookie_scale", ep.atmosphere.cookieScale))
+					return false;
+				if (!parseFloat("cookie_cone", ep.atmosphere.cookieConeDeg))
+					return false;
+				if (!parseFloat("cookie_speed", ep.atmosphere.cookieSpeed))
+					return false;
+				if (!parseFloat("cookie_contrast", ep.atmosphere.cookieContrast))
+					return false;
+				if (!parseFloat("cookie_volumetric", ep.atmosphere.cookieVolumetric))
+					return false;
+				if (const auto* n = atm->Kid("cookie_max_lights"))
+				{
+					if (!dfscript::Int(*n, ep.atmosphere.cookieMaxLights, err))
+						return false;
+				}
+			}
 			out.episodes.push_back(std::move(ep));
 		}
 	}

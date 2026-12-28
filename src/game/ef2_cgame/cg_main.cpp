@@ -124,6 +124,18 @@ int gLastWeatherType = 0;
 int gLastWeatherIntensity = 0;
 float gLastWindIntensity = 0.0f;
 vec3_t gLastWindDir = { 0.0f, 0.0f, 0.0f };
+bool gEpisodeHeightFogActive = false;
+std::string gEpisodeHeightFogMap;
+float gEpisodeHeightFogPlaneZ = 0.0f;
+bool gAtmHasSmoothCamZ = false;
+float gAtmSmoothCamZ = 0.0f;
+struct EntOverlayTracker
+{
+	int lastAnimKey = -1;
+	float hitRemainSec = 0.0f;
+	uint8_t hitMode = 0;
+};
+std::unordered_map<int, EntOverlayTracker> gEntOverlays;
 df3::CampaignConfig gCampaignConfig;
 
 // Active per-entity .dfls (or procedural fallback) facial lip-sync playback.
@@ -1567,6 +1579,175 @@ void UpdateEf2AtmosphereAndLights( const ef2_sv::PlayerSnapshot &ps )
 	}
 }
 
+int ParseCookieStyleId( const std::string &name )
+{
+	if ( name == "grate" || name == "grid" ) return 1;
+	if ( name == "blinds" || name == "louvers" ) return 2;
+	if ( name == "fan" || name == "turbine" ) return 3;
+	if ( name == "caustics" || name == "water" ) return 4;
+	if ( name == "imperial" || name == "slits" ) return 5;
+	if ( name == "spot" || name == "flashlight" ) return 6;
+	return 0;
+}
+
+void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
+										const vec3_t viewOrg,
+										float dtSec,
+										bool hardCut,
+										bool inCameraCutscene )
+{
+	const df3::CampaignEpisode *ep = gCampaignConfig.FindEpisodeForMap( gLoadedMap.c_str() );
+	const bool skyCutscene = inCameraCutscene && sv && sv->World().IsLoaded() && sv->World().HasVisibleSky( viewOrg );
+	const bool wantFog = ep && ep->atmosphere.heightFogEnabled && !skyCutscene;
+
+	if ( wantFog )
+	{
+		const auto &atm = ep->atmosphere;
+		if ( !gAtmHasSmoothCamZ || hardCut || std::fabs( viewOrg[2] - gAtmSmoothCamZ ) > 128.0f )
+		{
+			gAtmSmoothCamZ = viewOrg[2];
+			gAtmHasSmoothCamZ = true;
+		}
+		else if ( dtSec > 0.0f )
+		{
+			const float alpha = 1.0f - std::exp( -std::min( dtSec, 0.1f ) / 0.55f );
+			gAtmSmoothCamZ += ( viewOrg[2] - gAtmSmoothCamZ ) * alpha;
+		}
+		const float targetPlaneZ = gAtmSmoothCamZ + atm.heightFogPlaneOffset;
+		if ( !gEpisodeHeightFogActive || gEpisodeHeightFogMap != gLoadedMap ||
+			 std::fabs( targetPlaneZ - gEpisodeHeightFogPlaneZ ) > 12.0f )
+		{
+			gEpisodeHeightFogActive = true;
+			gEpisodeHeightFogMap = gLoadedMap;
+			gEpisodeHeightFogPlaneZ = targetPlaneZ;
+			char buf[64];
+			std::snprintf( buf, sizeof( buf ), "%.4f %.4f %.4f",
+						   atm.heightFogColor[0], atm.heightFogColor[1], atm.heightFogColor[2] );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogColor", (intptr_t)buf );
+			std::snprintf( buf, sizeof( buf ), "%.6f", atm.heightFogDensity );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogDensity", (intptr_t)buf );
+			std::snprintf( buf, sizeof( buf ), "%.6f", atm.heightFogFalloff );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogFalloff", (intptr_t)buf );
+			std::snprintf( buf, sizeof( buf ), "%.2f", targetPlaneZ );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogPlaneZ", (intptr_t)buf );
+			std::snprintf( buf, sizeof( buf ), "%.1f", atm.heightFogStartDist );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogStartDist", (intptr_t)buf );
+			std::snprintf( buf, sizeof( buf ), "%.3f", atm.heightFogMaxOpacity );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogMaxOpacity", (intptr_t)buf );
+			Trap( CG_CVAR_SET, (intptr_t)"r_heightFog", (intptr_t)"1" );
+		}
+	}
+	else if ( gEpisodeHeightFogActive )
+	{
+		gEpisodeHeightFogActive = false;
+		gEpisodeHeightFogMap.clear();
+		Trap( CG_CVAR_SET, (intptr_t)"r_heightFog", (intptr_t)"-1" );
+	}
+
+	if ( !ep || ep->atmosphere.cookieType.empty() || !sv || !sv->World().IsLoaded() )
+		return;
+
+	const auto &atm = ep->atmosphere;
+	const int baseCookie = ParseCookieStyleId( atm.cookieType );
+	const int altCookie = ParseCookieStyleId( atm.cookieAltType );
+	if ( baseCookie <= 0 && atm.cookieVolumetric <= 0.0f )
+		return;
+
+	const auto &lights = sv->World().Lights();
+	if ( lights.empty() )
+		return;
+
+	constexpr float kMaxRange = 950.0f;
+	constexpr float kMaxRangeSq = kMaxRange * kMaxRange;
+	constexpr float kMinSpacingSq = 180.0f * 180.0f;
+
+	struct CandLight
+	{
+		size_t idx;
+		float distSq;
+	};
+	std::vector<CandLight> cands;
+	cands.reserve( 32 );
+	for ( size_t i = 0; i < lights.size(); ++i )
+	{
+		const dfw::Light &l = lights[i];
+		if ( l.intensity < 0.5f )
+			continue;
+		if ( l.position[2] < viewOrg[2] - 40.0f )
+			continue;
+		const float dx = l.position[0] - viewOrg[0];
+		const float dy = l.position[1] - viewOrg[1];
+		const float dz = l.position[2] - viewOrg[2];
+		const float dSq = dx * dx + dy * dy + dz * dz;
+		if ( dSq > kMaxRangeSq || dSq < 256.0f )
+			continue;
+		if ( !sv->World().InPVS( viewOrg, l.position ) )
+			continue;
+		cands.push_back( { i, dSq } );
+	}
+	if ( cands.empty() )
+		return;
+
+	std::sort( cands.begin(), cands.end(), []( const CandLight &a, const CandLight &b ) {
+		return a.distSq < b.distSq;
+	} );
+
+	const int maxCount = std::clamp( atm.cookieMaxLights, 1, 8 );
+	std::vector<size_t> picked;
+	picked.reserve( (size_t)maxCount );
+	for ( const CandLight &c : cands )
+	{
+		const dfw::Light &l = lights[c.idx];
+		bool tooClose = false;
+		for ( size_t prev : picked )
+		{
+			const dfw::Light &p = lights[prev];
+			const float dx = l.position[0] - p.position[0];
+			const float dy = l.position[1] - p.position[1];
+			const float dz = l.position[2] - p.position[2];
+			if ( dx * dx + dy * dy + dz * dz < kMinSpacingSq )
+			{
+				tooClose = true;
+				break;
+			}
+		}
+		if ( tooClose )
+			continue;
+		picked.push_back( c.idx );
+		if ( (int)picked.size() >= maxCount )
+			break;
+	}
+
+	for ( size_t idx : picked )
+	{
+		const dfw::Light &l = lights[idx];
+		refCookieLight_t cl{};
+		VectorCopy( l.position, cl.origin );
+		cl.dir[0] = 0.0f;
+		cl.dir[1] = 0.0f;
+		cl.dir[2] = -1.0f;
+		// Keep dynamic cookie accent calibrated so baked lightmaps stay balanced while
+		// gobo shadows, 3-layer character shadows, and volumetric shafts read crisply.
+		constexpr float kCookieGain = 0.48f;
+		const float lMax = std::max( { l.color[0], l.color[1], l.color[2], 0.001f } );
+		for ( int c = 0; c < 3; ++c )
+		{
+			const float normL = std::clamp( l.color[c] / lMax, 0.0f, 1.0f );
+			cl.color[c] = ( 0.35f * normL + 0.65f * atm.cookieColor[c] ) * kCookieGain;
+		}
+		cl.radius = std::clamp( atm.cookieRadius, 180.0f, 700.0f );
+		cl.cookieType = ( altCookie > 0 && ( idx % 3u ) == 1u ) ? altCookie : baseCookie;
+		cl.scale = atm.cookieScale;
+		cl.coneDeg = atm.cookieConeDeg;
+		cl.softness = 0.28f;
+		cl.speed = atm.cookieSpeed;
+		cl.phase = (float)( idx % 17u ) * 0.37f;
+		cl.contrast = atm.cookieContrast;
+		cl.volumetric = atm.cookieVolumetric;
+		Trap( CG_R_ADDCOOKIELIGHTTOSCENE, (intptr_t)&cl );
+	}
+}
+
 void Ef2Cg_Init()
 {
 	gModelCache.clear();
@@ -1580,6 +1761,12 @@ void Ef2Cg_Init()
 	gLastWeatherIntensity = 0;
 	gLastWindIntensity = 0.0f;
 	VectorClear( gLastWindDir );
+	gEpisodeHeightFogActive = false;
+	gEpisodeHeightFogMap.clear();
+	gEpisodeHeightFogPlaneZ = 0.0f;
+	gAtmHasSmoothCamZ = false;
+	gAtmSmoothCamZ = 0.0f;
+	gEntOverlays.clear();
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	gWhiteShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)"white" );
 	cg_fx::CG_Fx_Init( BuildFxHostCallbacks(), gWhiteShader );
@@ -1838,6 +2025,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 	}
 	UpdateEf2AtmosphereAndLights( ps );
+	UpdateEpisodeAtmosphereAndCookies( sv, viewOrg, dtSec, camOut.hardCut, ps.valid && ps.useCamera );
 	UpdateAmbientReverb( sv, ps, viewOrg );
 
 	VectorCopy( viewOrg, gLastCamPos );
@@ -2212,6 +2400,51 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				{
 					ent.renderfx |= RF_FORCE_SIGHT;
 					ent.forceSightColor = 1;
+				}
+				if ( e.number > 0 && !e.bmodel && e.modelIndex > 0 )
+				{
+					auto &ov = gEntOverlays[e.number];
+					if ( ov.hitRemainSec > 0.0f )
+						ov.hitRemainSec = std::max( 0.0f, ov.hitRemainSec - dtSec );
+					const int animKey = e.anim & ( kEf2AnimMask | kEf2AnimToggleBit );
+					if ( animKey != ov.lastAnimKey )
+					{
+						ov.lastAnimKey = animKey;
+						if ( const dfo_model::ModelDef *md = sv->Models().GetModel( e.modelIndex ) )
+						{
+							if ( const char *an = md->AnimNameForNum( e.anim & kEf2AnimMask ) )
+							{
+								const std::string lowAn = LowerAscii( an );
+								if ( lowAn.rfind( "pain", 0 ) == 0 || lowAn.rfind( "flinch", 0 ) == 0 ||
+									 lowAn.rfind( "hit", 0 ) == 0 || lowAn.rfind( "stun", 0 ) == 0 )
+								{
+									ov.hitRemainSec = 0.85f;
+									const std::string lowM = LowerAscii( e.modelPath );
+									ov.hitMode = ( lowM.find( "borg" ) != std::string::npos )
+										? (uint8_t)DF3_OVERLAY_SHOCK : (uint8_t)DF3_OVERLAY_SCORCH;
+								}
+							}
+						}
+					}
+
+					if ( ov.hitRemainSec > 0.01f )
+					{
+						ent.overlayMode = ov.hitMode;
+						ent.overlayIntensity = (byte)std::clamp(
+							(int)( ( ov.hitRemainSec / 0.85f ) * 230.0f ), 0, 230 );
+						if ( ov.hitMode == DF3_OVERLAY_SHOCK )
+						{
+							ent.overlayRGBA[0] = 64;
+							ent.overlayRGBA[1] = 255;
+							ent.overlayRGBA[2] = 150;
+							ent.overlayRGBA[3] = 255;
+						}
+					}
+					else if ( ( ent.renderfx & RF_FORCE_SIGHT ) != 0 )
+					{
+						ent.overlayMode = DF3_OVERLAY_TECH;
+						ent.overlayIntensity = 175;
+					}
 				}
 				SubmitEntityWithCustomShader( *sv, e, ent );
 			}

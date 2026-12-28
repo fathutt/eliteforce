@@ -275,7 +275,7 @@ void main() {
 
 // tcGen & tcMod
 #if defined(USE_VBO_MODEL)
-	frag_tex_coord0 = GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );
+	frag_tex_coord0 = GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_entity.localViewOrigin.xyz, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );
 
 	if ( u_global.bundle[0].numTexMods > 0 ) {
 		frag_tex_coord0 = ModTexCoords( frag_tex_coord0, position, u_global.bundle[0].tcMod.matrix, u_global.bundle[0].tcMod.offTurb );

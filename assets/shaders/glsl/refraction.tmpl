@@ -118,13 +118,13 @@ void main() {
 	#if defined(USE_VBO_SKINNED) || defined(USE_VBO_STATIC)
 		frag_color = CalcColor( 0, position, normal );
 
-		vec2 tex			= GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );
+		vec2 tex			= GenTexCoords( in_tex_coord0.st, u_global.bundle[0].tcGen.type, position, normal, u_entity.localViewOrigin.xyz, u_global.bundle[0].tcGen.vector0, u_global.bundle[0].tcGen.vector1 );
 		vec2 var_DiffuseTex = ModTexCoords( tex, position, u_global.bundle[0].tcMod.matrix, u_global.bundle[0].tcMod.offTurb );
 
 	#else
 		frag_color = in_color;
 
-		vec2 tex			= GenTexCoords( in_tex_coord0.st, u_tcGen.type, position, normal, u_tcGen.vector0, u_tcGen.vector1 );
+		vec2 tex			= GenTexCoords( in_tex_coord0.st, u_tcGen.type, position, normal, u_entity.localViewOrigin.xyz, u_tcGen.vector0, u_tcGen.vector1 );
 		vec2 var_DiffuseTex = ModTexCoords( tex, position, u_tcMod.matrix, u_tcMod.offTurb );
 	#endif
 

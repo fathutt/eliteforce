@@ -133,6 +133,20 @@ int main(int argc, char** argv)
 
 	CHECK(DF3_FindEpisodeForMap(nullptr, "s01e01_borg_prologue") == nullptr);
 
+	// FIX-07: Data-driven per-episode volumetric atmosphere & light cookie profiles.
+	const auto* borgSphere = DF3_FindEpisodeForMap(&ef1, "s01e09_borg_sphere");
+	CHECK(borgSphere != nullptr);
+	CHECK(borgSphere && borgSphere->atmosphere.heightFogEnabled);
+	CHECK(borgSphere && borgSphere->atmosphere.heightFogDensity > 0.0005f);
+	CHECK(borgSphere && borgSphere->atmosphere.heightFogColor[1] > borgSphere->atmosphere.heightFogColor[0]);
+	CHECK(borgSphere && !borgSphere->atmosphere.cookieType.empty());
+	CHECK(borgSphere && borgSphere->atmosphere.cookieVolumetric > 0.0f);
+
+	const auto* borgCube = DF3_FindEpisodeForMap(&ef1, "s01e05_borg_cube");
+	CHECK(borgCube && borgCube->atmosphere.heightFogEnabled);
+	const auto* voyHub = DF3_FindEpisodeForMap(&ef1, "uss_voyager");
+	CHECK(voyHub && !voyHub->atmosphere.heightFogEnabled);
+
 	if (gFailures)
 	{
 		std::fprintf(stderr, "episodes_test: %d of %d checks failed\n", gFailures, gChecks);

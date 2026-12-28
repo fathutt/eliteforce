@@ -2819,6 +2819,8 @@ static void vk_compute_tex_mods( const textureBundle_t *bundle, float *outMatrix
 // the Ghoul2 VBO path.
 
 static void vk_compute_tex_coords( const textureBundle_t *bundle, vktcMod_t *tcMod, vktcGen_t *tcGen ) {
+	static_assert( TCGEN_ENVIRONMENT_MAPPED == 8 && TCGEN_VECTOR == 10,
+		"Keep texCoordGen_t in sync with GenTexCoords in assets/shaders/glsl/common/utils.glsl" );
 	vk_compute_tex_mods( bundle, tcMod->matrix, tcMod->offTurb ); 
 
 	tcGen->type = bundle->tcGen;

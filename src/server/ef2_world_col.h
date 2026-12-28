@@ -60,6 +60,7 @@ public:
 	bool IsLoaded() const { return loaded_; }
 	int NumSubModels() const { return (int)world_.models.size(); }
 	const std::string& EntityString() const { return ef2EntityString_; }
+	const std::vector<dfw::Light>& Lights() const { return world_.lights; }
 
 	bool SubModelBounds(int subModelIdx, float outMins[3], float outMaxs[3]) const;
 	int SubModelContents(int subModelIdx) const;

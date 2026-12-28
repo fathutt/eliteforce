@@ -24,6 +24,28 @@ later version".
 namespace df3
 {
 
+struct CampaignAtmosphere
+{
+	bool heightFogEnabled = false;
+	float heightFogColor[3] = { 0.14f, 0.20f, 0.24f }; // sRGB
+	float heightFogDensity = 0.0014f;
+	float heightFogFalloff = 0.0024f;
+	float heightFogPlaneOffset = -20.0f; // relative to smooth camera Z for multi-deck worlds
+	float heightFogStartDist = 64.0f;
+	float heightFogMaxOpacity = 0.65f;
+
+	std::string cookieType; // grate, fan, blinds, imperial, spot, caustics
+	std::string cookieAltType;
+	float cookieColor[3] = { 0.32f, 1.0f, 0.46f }; // sRGB
+	float cookieRadius = 420.0f;
+	float cookieScale = 3.2f;
+	float cookieConeDeg = 110.0f;
+	float cookieSpeed = 0.0f;
+	float cookieContrast = 0.80f;
+	float cookieVolumetric = 0.0f;
+	int cookieMaxLights = 5;
+};
+
 struct CampaignEpisode
 {
 	std::string id;
@@ -36,6 +58,7 @@ struct CampaignEpisode
 	std::vector<std::string> parts;
 	std::vector<std::string> legacyMaps;
 	bool isHub = false;
+	CampaignAtmosphere atmosphere;
 };
 
 struct CampaignTurboliftStop

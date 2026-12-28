@@ -191,6 +191,26 @@ static void TestContactShadows()
 		if ( list[i].distSqToCam > maxKeptSq ) maxKeptSq = list[i].distSqToCam;
 	}
 	CHECK_NEAR( maxKeptSq, (float)( 16 * 16 * 400 ), 1e-2f );
+
+	// FIX-07: Feet-origin skeletal characters (EF2 Bip01 rotated bind poses & Borg +Z bounds)
+	// anchor their grounding AO directly at entOrigin[2] instead of sinking below the floor.
+	const float picardOrg[3] = { 120.0f, 0.0f, 0.0f };
+	const float picardMin[3] = {  0.08f, -16.57f, -16.61f };
+	const float picardMax[3] = { 108.21f,  5.72f,  16.77f };
+	ContactShadowEntry pe{};
+	CHECK( BuildFeetOriginContactShadowEntry( picardOrg, picardMin, picardMax, 1.0f, 1.0f, cam, 1400.0f, pe ) );
+	CHECK_NEAR( pe.feetPos[2], 0.0f, 1e-3f );
+	CHECK( pe.radius >= 14.0f && pe.radius <= 28.0f );
+
+	const float borgMin[3] = { -9.4f, -20.76f,  56.55f };
+	const float borgMax[3] = {  9.41f, 20.64f, 154.14f };
+	ContactShadowEntry be{};
+	CHECK( BuildFeetOriginContactShadowEntry( picardOrg, borgMin, borgMax, 1.0f, 1.0f, cam, 1400.0f, be ) );
+	CHECK_NEAR( be.feetPos[2], 0.0f, 1e-3f );
+	CHECK( be.radius >= 14.0f && be.radius <= 28.0f );
+
+	// Tiny weapons/props still rejected by feet-origin builder.
+	CHECK( !BuildFeetOriginContactShadowEntry( picardOrg, propMin, propMax, 1.0f, 1.0f, cam, 1400.0f, be ) );
 }
 
 int main()

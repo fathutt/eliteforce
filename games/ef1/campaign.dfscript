@@ -40,6 +40,24 @@ campaign {
 			subtitle: "Holodeck Borg Cube Assault & Hazard Team Briefing"
 			map: s01e01_borg_prologue
 			parts: borg1, borg2, holodeck
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.08 0.27 0.13"
+				height_fog_density: 0.00145
+				height_fog_falloff: 0.0022
+				height_fog_plane_offset: -20
+				height_fog_start_dist: 64
+				height_fog_max_opacity: 0.62
+				cookie: "grate"
+				cookie_alt: "fan"
+				cookie_color: "0.28 0.95 0.42"
+				cookie_radius: 420
+				cookie_scale: 3.4
+				cookie_cone: 108
+				cookie_contrast: 0.82
+				cookie_volumetric: 1.15
+				cookie_max_lights: 5
+			}
 		}
 		s01e02 {
 			number: 2
@@ -59,6 +77,23 @@ campaign {
 			map: s01e03_stasis_vessel
 			parts: stasis1, stasis2, stasis3
 			legacy_maps: voy6, voy7, voy8
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.08 0.19 0.27"
+				height_fog_density: 0.00095
+				height_fog_falloff: 0.0024
+				height_fog_plane_offset: -24
+				height_fog_start_dist: 88
+				height_fog_max_opacity: 0.52
+				cookie: "blinds"
+				cookie_color: "0.35 0.72 0.96"
+				cookie_radius: 380
+				cookie_scale: 3.0
+				cookie_cone: 105
+				cookie_contrast: 0.72
+				cookie_volumetric: 0.80
+				cookie_max_lights: 4
+			}
 		}
 		s01e04 {
 			number: 4
@@ -69,6 +104,24 @@ campaign {
 			map: s01e04_scavenger_ship
 			parts: scav1, scav2, scav3, scav3b, scav4, scav5, scavboss
 			legacy_maps: voy9
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.22 0.15 0.09"
+				height_fog_density: 0.00105
+				height_fog_falloff: 0.0024
+				height_fog_plane_offset: -24
+				height_fog_start_dist: 80
+				height_fog_max_opacity: 0.55
+				cookie: "fan"
+				cookie_alt: "grate"
+				cookie_color: "0.95 0.68 0.36"
+				cookie_radius: 400
+				cookie_scale: 2.8
+				cookie_cone: 105
+				cookie_contrast: 0.78
+				cookie_volumetric: 0.90
+				cookie_max_lights: 4
+			}
 		}
 		s01e05 {
 			number: 5
@@ -79,6 +132,24 @@ campaign {
 			map: s01e05_borg_cube
 			parts: borg3, borg4, borg5, borg6
 			legacy_maps: voy13, voy14
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.08 0.28 0.13"
+				height_fog_density: 0.00155
+				height_fog_falloff: 0.0022
+				height_fog_plane_offset: -20
+				height_fog_start_dist: 64
+				height_fog_max_opacity: 0.66
+				cookie: "grate"
+				cookie_alt: "fan"
+				cookie_color: "0.30 1.00 0.44"
+				cookie_radius: 440
+				cookie_scale: 3.4
+				cookie_cone: 110
+				cookie_contrast: 0.84
+				cookie_volumetric: 1.25
+				cookie_max_lights: 5
+			}
 		}
 		s01e06 {
 			number: 6
@@ -88,6 +159,23 @@ campaign {
 			subtitle: "Mirror Vessel & Robotic War Machine"
 			map: s01e06_dreadnought
 			parts: dn1, dn2, dn3, dn4, dn5, dn6, dn8
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.10 0.15 0.22"
+				height_fog_density: 0.00085
+				height_fog_falloff: 0.0025
+				height_fog_plane_offset: -24
+				height_fog_start_dist: 96
+				height_fog_max_opacity: 0.48
+				cookie: "imperial"
+				cookie_color: "0.52 0.72 0.95"
+				cookie_radius: 380
+				cookie_scale: 2.8
+				cookie_cone: 100
+				cookie_contrast: 0.75
+				cookie_volumetric: 0.80
+				cookie_max_lights: 4
+			}
 		}
 		s01e07 {
 			number: 7
@@ -106,6 +194,24 @@ campaign {
 			subtitle: "The Harvester Stronghold Assault"
 			map: s01e08_the_forge
 			parts: forge1, forge2, forge3, forge4, forge5, forgeboss, voy20
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.26 0.13 0.07"
+				height_fog_density: 0.00115
+				height_fog_falloff: 0.0022
+				height_fog_plane_offset: -22
+				height_fog_start_dist: 80
+				height_fog_max_opacity: 0.56
+				cookie: "grate"
+				cookie_alt: "fan"
+				cookie_color: "1.00 0.56 0.24"
+				cookie_radius: 420
+				cookie_scale: 3.2
+				cookie_cone: 110
+				cookie_contrast: 0.80
+				cookie_volumetric: 1.00
+				cookie_max_lights: 4
+			}
 		}
 		s01e09 {
 			number: 9
@@ -116,6 +222,24 @@ campaign {
 			map: s01e09_borg_sphere
 			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere, m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
 			legacy_maps: m0-intro, m1l1-borg_sphere, m1l2-borg_sphere
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.08 0.29 0.14"
+				height_fog_density: 0.00160
+				height_fog_falloff: 0.0020
+				height_fog_plane_offset: -20
+				height_fog_start_dist: 60
+				height_fog_max_opacity: 0.68
+				cookie: "grate"
+				cookie_alt: "fan"
+				cookie_color: "0.30 1.00 0.46"
+				cookie_radius: 450
+				cookie_scale: 3.4
+				cookie_cone: 112
+				cookie_contrast: 0.84
+				cookie_volumetric: 1.30
+				cookie_max_lights: 5
+			}
 		}
 		hub {
 			code: "HUB"

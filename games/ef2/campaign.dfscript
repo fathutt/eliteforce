@@ -42,6 +42,24 @@ campaign {
 			subtitle: "Derelict Starfleet Vessel in the Expanse"
 			map: s02e02_uss_dallas
 			parts: m3l1a-forever, m3l1b-forever, m3l2-forever
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.09 0.16 0.24"
+				height_fog_density: 0.00105
+				height_fog_falloff: 0.0024
+				height_fog_plane_offset: -22
+				height_fog_start_dist: 76
+				height_fog_max_opacity: 0.56
+				cookie: "fan"
+				cookie_alt: "grate"
+				cookie_color: "0.45 0.72 0.96"
+				cookie_radius: 400
+				cookie_scale: 3.0
+				cookie_cone: 105
+				cookie_contrast: 0.78
+				cookie_volumetric: 0.95
+				cookie_max_lights: 4
+			}
 		}
 		s02e03 {
 			number: 3
@@ -52,6 +70,23 @@ campaign {
 			map: s02e03_attrexian_station
 			parts: m4l1a-attrexian_station, m4l1b-attrexian_station, m4l2b-attrexian_station
 			legacy_maps: m4l2a-attrexian_station
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.09 0.17 0.21"
+				height_fog_density: 0.00085
+				height_fog_falloff: 0.0024
+				height_fog_plane_offset: -24
+				height_fog_start_dist: 88
+				height_fog_max_opacity: 0.48
+				cookie: "grate"
+				cookie_color: "0.52 0.80 0.95"
+				cookie_radius: 380
+				cookie_scale: 3.2
+				cookie_cone: 105
+				cookie_contrast: 0.75
+				cookie_volumetric: 0.80
+				cookie_max_lights: 4
+			}
 		}
 		s02e04 {
 			number: 4
@@ -97,6 +132,23 @@ campaign {
 			subtitle: "Mercenary Stronghold & Empty Crown"
 			map: s02e08_klingon_outpost
 			parts: m9l1a-klingon_base, m9l1b-klingon_base, m9l2-klingon_base
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.22 0.11 0.08"
+				height_fog_density: 0.00095
+				height_fog_falloff: 0.0025
+				height_fog_plane_offset: -24
+				height_fog_start_dist: 88
+				height_fog_max_opacity: 0.50
+				cookie: "grate"
+				cookie_color: "0.96 0.48 0.30"
+				cookie_radius: 400
+				cookie_scale: 3.0
+				cookie_cone: 105
+				cookie_contrast: 0.78
+				cookie_volumetric: 0.85
+				cookie_max_lights: 4
+			}
 		}
 		s02e09 {
 			number: 9
@@ -107,6 +159,23 @@ campaign {
 			map: s02e09_romulan_finale
 			parts: m10l1-romulan_installation, m10l2a-romulan_installation, m10l2b-romulan_installation, m11l1a-drull_ruins3, m11l2a-drull_ruins3, m11l3a-drull_ruins3_boss, m11l3b-drull_ruins3_boss
 			legacy_maps: m11l1b-drull_ruins3, m12-end
+			atmosphere {
+				height_fog: yes
+				height_fog_color: "0.07 0.21 0.16"
+				height_fog_density: 0.00090
+				height_fog_falloff: 0.0024
+				height_fog_plane_offset: -24
+				height_fog_start_dist: 88
+				height_fog_max_opacity: 0.52
+				cookie: "imperial"
+				cookie_color: "0.28 0.90 0.62"
+				cookie_radius: 400
+				cookie_scale: 3.0
+				cookie_cone: 105
+				cookie_contrast: 0.80
+				cookie_volumetric: 0.90
+				cookie_max_lights: 4
+			}
 		}
 		hub {
 			code: "HUB"

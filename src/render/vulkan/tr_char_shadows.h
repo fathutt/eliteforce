@@ -208,6 +208,53 @@ inline bool BuildContactShadowEntry(
 	return true;
 }
 
+// Ground-contact shadow entry for feet-origin skeletal characters (EF2/EF1 TIKI/Bip01 models
+// whose entity origin already sits on the floor at Z=0 and whose bind pose may lie along +X/+Z).
+inline bool BuildFeetOriginContactShadowEntry(
+	const float entOrigin[3],
+	const float localMins[3],
+	const float localMaxs[3],
+	float scaleXY,
+	float scaleZ,
+	const float camOrigin[3],
+	float maxDist,
+	ContactShadowEntry &out ) noexcept
+{
+	const float sXY = ( scaleXY > 0.01f ) ? scaleXY : 1.0f;
+	const float sZ  = ( scaleZ > 0.01f ) ? scaleZ : 1.0f;
+	const float spanX = ( localMaxs[0] - localMins[0] ) * sXY;
+	const float spanY = ( localMaxs[1] - localMins[1] ) * sXY;
+	const float spanZ = ( localMaxs[2] - localMins[2] ) * sZ;
+	const float majorSpan = std::max( spanX, std::max( spanY, spanZ ) );
+	if ( majorSpan < 32.0f || majorSpan > 260.0f ) {
+		return false;
+	}
+
+	const float feetZ = entOrigin[2];
+	const float dx = entOrigin[0] - camOrigin[0];
+	const float dy = entOrigin[1] - camOrigin[1];
+	const float dz = feetZ - camOrigin[2];
+	const float distSq = dx * dx + dy * dy + dz * dz;
+	if ( distSq > maxDist * maxDist ) {
+		return false;
+	}
+
+	// Sort the three spans to pick the mid/minor horizontal body width regardless of bind-pose axis.
+	float spans[3] = { spanX, spanY, spanZ };
+	if ( spans[0] > spans[1] ) std::swap( spans[0], spans[1] );
+	if ( spans[1] > spans[2] ) std::swap( spans[1], spans[2] );
+	if ( spans[0] > spans[1] ) std::swap( spans[0], spans[1] );
+	const float bodyHalfW = 0.5f * spans[1];
+	const float rad = std::clamp( bodyHalfW * 1.05f, 15.0f, 26.0f * sXY );
+
+	out.feetPos[0] = entOrigin[0];
+	out.feetPos[1] = entOrigin[1];
+	out.feetPos[2] = feetZ;
+	out.radius = rad;
+	out.distSqToCam = distSq;
+	return true;
+}
+
 // Maintain the `capacity` closest contact shadow entries by squared camera distance.
 inline void InsertContactShadowNearest(
 	ContactShadowEntry *list,

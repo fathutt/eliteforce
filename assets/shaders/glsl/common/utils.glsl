@@ -15,12 +15,20 @@ float CorrectAlpha(float threshold, float alpha, vec2 tc)
 #endif
 
 #if defined(SHADER_VERT)
-	vec2 GenTexCoords(const in vec2 tc, int TCGen, vec3 position, vec3 normal, vec3 TCGenVector0, vec3 TCGenVector1)
+	vec2 GenTexCoords(const in vec2 tc, int TCGen, vec3 position, vec3 normal, vec3 localViewOrigin, vec3 TCGenVector0, vec3 TCGenVector1)
 	{
 		vec2 tex = tc;
 
-		if ( TCGen == 9 ) // TCGEN_VECTOR
+		if ( TCGen == 8 ) { // TCGEN_ENVIRONMENT_MAPPED (mirrors RB_CalcEnvironmentTexCoords)
+			vec3 toEye = localViewOrigin - position;
+			float lenSq = dot( toEye, toEye );
+			vec3 viewer = ( lenSq > 1e-12 ) ? ( toEye * inversesqrt( lenSq ) ) : vec3( 1.0, 0.0, 0.0 );
+			float d = dot( normal, viewer );
+			vec3 reflected = normal * ( 2.0 * d ) - viewer;
+			tex = vec2( 0.5 + reflected.y * 0.5, 0.5 - reflected.z * 0.5 );
+		} else if ( TCGen == 10 ) { // TCGEN_VECTOR
 			tex = vec2(dot(position, TCGenVector0), dot(position, TCGenVector1));
+		}
 
 		return tex;
 	}

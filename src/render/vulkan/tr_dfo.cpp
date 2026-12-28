@@ -2324,7 +2324,7 @@ static void RegisterDfoShadowSurf(surfaceType_t* surf,
 	tr.light = savedLight;
 }
 
-static void RecordDfoContactShadow(const trRefEntity_t* ent, const dfoRenderModel_t* rm)
+static void RecordDfoContactShadow(const trRefEntity_t* ent, const dfoRenderModel_t* rm, bool originAtFeet = false)
 {
 	if (!ent || !rm)
 		return;
@@ -2341,9 +2341,14 @@ static void RecordDfoContactShadow(const trRefEntity_t* ent, const dfoRenderMode
 	const float scaleZ = VectorLength(ent->e.axis[2]);
 
 	df3::char_shadows::ContactShadowEntry entry{};
-	if (!df3::char_shadows::BuildContactShadowEntry(
+	const bool ok = originAtFeet
+		? df3::char_shadows::BuildFeetOriginContactShadowEntry(
 			ent->e.origin, rm->bounds[0], rm->bounds[1], scaleXY, scaleZ,
-			tr.viewParms.ori.origin, 1400.0f, entry))
+			tr.viewParms.ori.origin, 1400.0f, entry)
+		: df3::char_shadows::BuildContactShadowEntry(
+			ent->e.origin, rm->bounds[0], rm->bounds[1], scaleXY, scaleZ,
+			tr.viewParms.ori.origin, 1400.0f, entry);
+	if (!ok)
 	{
 		return;
 	}
@@ -2556,6 +2561,18 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	if (castShadows)
 	{
 		ComputeDfoShadowWorldBounds(ent, rm, rigidTransformPtr, isSkinnedChar ? 16.0f : 0.0f, shadowMins, shadowMaxs);
+		if (isSkinnedChar && hasDirectPose)
+		{
+			// EF2 Bip01 bind poses can lie along +X; guarantee upright standing shadow AABB.
+			const float sXY = std::max(0.5f * (VectorLength(ent->e.axis[0]) + VectorLength(ent->e.axis[1])), 0.25f);
+			const float sZ = std::max(VectorLength(ent->e.axis[2]), 0.25f);
+			shadowMins[0] = std::min(shadowMins[0], ent->e.origin[0] - 28.0f * sXY);
+			shadowMins[1] = std::min(shadowMins[1], ent->e.origin[1] - 28.0f * sXY);
+			shadowMins[2] = std::min(shadowMins[2], ent->e.origin[2] - 4.0f * sZ);
+			shadowMaxs[0] = std::max(shadowMaxs[0], ent->e.origin[0] + 28.0f * sXY);
+			shadowMaxs[1] = std::max(shadowMaxs[1], ent->e.origin[1] + 28.0f * sXY);
+			shadowMaxs[2] = std::max(shadowMaxs[2], ent->e.origin[2] + 92.0f * sZ);
+		}
 		vec3_t camDelta;
 		VectorSubtract(ent->e.origin, tr.viewParms.ori.origin, camDelta);
 		allowSunShadows = isSkinnedChar || (DotProduct(camDelta, camDelta) <= 1200.0f * 1200.0f);
@@ -2563,7 +2580,7 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 	SubmitDfoModelSurfaces(rm, nullptr, ent, entityNum, lod, ent->e.customShader, ent->e.customSkin, skinPoseIndex,
 						   rigidTransformPtr, fogNum, cubemapIndex, castShadows, allowSunShadows, shadowMins, shadowMaxs);
 	if (isSkinnedChar)
-		RecordDfoContactShadow(ent, rm);
+		RecordDfoContactShadow(ent, rm, hasDirectPose);
 }
 
 void R_DfoPrepareEntityPoses(const trRefdef_t* refdef)
