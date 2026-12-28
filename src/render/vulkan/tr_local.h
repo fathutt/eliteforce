@@ -1131,13 +1131,13 @@ typedef enum surfaceType_e {
 } surfaceType_t;
 
 typedef struct drawSurf_s {
-	uint32_t			sort;			// bit combination for fast compares
+	uint64_t			sort;			// bit combination for fast compares (REF-02: 64-bit)
 	surfaceType_t		*surface;		// any of surface*_t
 	int					fogIndex;
 } drawSurf_t;
 
 typedef struct litSurf_s {
-	uint32_t			sort;			// bit combination for fast compares
+	uint64_t			sort;			// bit combination for fast compares (REF-02: 64-bit)
 	int					fogIndex;
 	surfaceType_t		*surface;		// any of surface*_t
 	struct litSurf_s	*next;
@@ -1423,35 +1423,36 @@ void		R_Modellist_f ( void );
 #define	DRAWSURF_MASK			( MAX_DRAWSURFS - 1 )
 
 /*
-the drawsurf sort data is packed into a single 32 bit value so it can be
-compared quickly during the qsorting process
+the drawsurf sort data is packed into a single 64-bit value so it can be
+compared quickly during radix sorting without 1999 32-bit field caps (REF-02).
 */
 
 #define	QSORT_CUBEMAP_SHIFT		0
-#define QSORT_CUBEMAP_BITS		6
-#define QSORT_CUBEMAP_MASK		((1 << QSORT_CUBEMAP_BITS) - 1)
+#define QSORT_CUBEMAP_BITS		10
+#define QSORT_CUBEMAP_MASK		((UINT64_C(1) << QSORT_CUBEMAP_BITS) - 1)
 
 #define QSORT_ENTITYNUM_SHIFT	(QSORT_CUBEMAP_SHIFT + QSORT_CUBEMAP_BITS)
-#define QSORT_ENTITYNUM_BITS	REFENTITYNUM_BITS
-#define QSORT_ENTITYNUM_MASK	((1 << QSORT_ENTITYNUM_BITS) - 1)
+#define QSORT_ENTITYNUM_BITS	16
+#define QSORT_ENTITYNUM_MASK	((UINT64_C(1) << QSORT_ENTITYNUM_BITS) - 1)
 
 #define	QSORT_SHADERNUM_SHIFT	(QSORT_ENTITYNUM_SHIFT + QSORT_ENTITYNUM_BITS)
 #define QSORT_SHADERNUM_BITS	SHADERNUM_BITS
-#define QSORT_SHADERNUM_MASK	((1 << QSORT_SHADERNUM_BITS) - 1)
+#define QSORT_SHADERNUM_MASK	((UINT64_C(1) << QSORT_SHADERNUM_BITS) - 1)
 
-// The top bit, and the last one available: 6 cubemap + 11 entity + 14 shader
-// fills bits 0 to 30 exactly.
+// Bits 0..40 (10 cubemap + 16 entity + 14 shader + 1 postRender = 41 bits <= 48).
 #define QSORT_POSTRENDER_SHIFT	(QSORT_SHADERNUM_SHIFT + QSORT_SHADERNUM_BITS)
 #define QSORT_POSTRENDER_BITS	1
-#define QSORT_POSTRENDER_MASK	((1 << QSORT_POSTRENDER_BITS) - 1)
+#define QSORT_POSTRENDER_MASK	((UINT64_C(1) << QSORT_POSTRENDER_BITS) - 1)
 
-#if QSORT_POSTRENDER_SHIFT + QSORT_POSTRENDER_BITS > 32
-	#error "Sort field needs to be expanded"
+#if QSORT_ENTITYNUM_BITS < REFENTITYNUM_BITS
+	#error "QSORT_ENTITYNUM_BITS must fit REFENTITYNUM_BITS"
+#endif
+#if QSORT_POSTRENDER_SHIFT + QSORT_POSTRENDER_BITS > 48
+	#error "Sort field exceeds 6-byte radix sort budget"
 #endif
 
-// HOW MANY PROBES THE SORT KEY CAN NAME, which is a smaller number than the
-// loader used to accept.
-#define MAX_CUBEMAPS			QSORT_CUBEMAP_MASK
+// HOW MANY PROBES THE SORT KEY CAN NAME (1023 with 64-bit sort keys).
+#define MAX_CUBEMAPS			((int)QSORT_CUBEMAP_MASK)
 
 /*
 ** performanceCounters_t
@@ -1496,49 +1497,6 @@ typedef struct glstatic_s {
 	int captureHeight;
 	int initTime;
 } glstatic_t;
-
-typedef enum {
-	MI_NONE,
-	MI_NVX,
-	MI_ATI
-} memInfo_t;
-
-typedef enum {
-	TCR_NONE = 0x0000,
-	TCR_RGTC = 0x0001,
-	TCR_BPTC = 0x0002,
-} textureCompressionRef_t;
-
-// We can't change glConfig_t without breaking DLL/vms compatibility, so
-// store extensions we have here.
-typedef struct {
-	qboolean    intelGraphics;
-	qboolean	occlusionQuery;
-
-	int glslMajorVersion;
-	int glslMinorVersion;
-	int glslMaxAnimatedBones;
-
-	memInfo_t memInfo;
-
-	qboolean	framebufferObject;
-	int			maxRenderbufferSize;
-	int			maxColorAttachments;
-
-	textureCompressionRef_t textureCompression;
-	qboolean				textureFloat;
-	
-	qboolean swizzleNormalmap;
-
-	qboolean framebufferMultisample;
-	qboolean framebufferBlit;
-
-	qboolean depthClamp;
-	qboolean seamlessCubeMap;
-
-	qboolean vertexArrayObject;
-	qboolean directStateAccess;
-} glRefConfig_t;
 
 typedef struct backEndCounters_s {
 	int		c_surfaces, c_shaders, c_vertexes, c_indexes, c_totalIndexes;
@@ -1890,7 +1848,6 @@ extern glconfig_t		glConfig;		// outside of TR since it shouldn't be cleared dur
 extern glconfigExt_t	glConfigExt;
 extern glstate_t		glState;		// outside of TR since it shouldn't be cleared during ref re-init
 extern window_t	vidWindow;
-extern glRefConfig_t	glRefConfig;
 
 // Vulkan
 extern glstatic_t	gls;
@@ -2216,11 +2173,11 @@ void		RE_AddWaterRipple( const vec3_t origin );
 void		RE_ClearWaterRipples( void );
 void		R_AddDecalSurfaces( const trRefdef_t *refdef );
 void		RB_SurfaceDecal( const void *surf );
-void		R_DecomposeSort( uint32_t sort, int *entityNum, shader_t **shader, int *cubemap );
-uint32_t	R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex, int postRender);
+void		R_DecomposeSort( uint64_t sort, int *entityNum, shader_t **shader, int *cubemap );
+uint64_t	R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex, int postRender);
 
 void		R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex, int cubemap );
-void		R_DecomposeLitSort( unsigned sort, int* entityNum, shader_t** shader );
+void		R_DecomposeLitSort( uint64_t sort, int* entityNum, shader_t** shader );
 void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex, uint8_t faceMask = 0x3Fu );
 void		R_ClusterStats_f( void );
 

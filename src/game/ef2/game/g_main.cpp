@@ -29,8 +29,6 @@
 #include "gravpath.h"
 #include "camera.h"
 #include "level.h"
-#include "viewthing.h"
-#include "ipfilter.h"
 #include <qcommon/alias.h>
 #include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
@@ -201,10 +199,7 @@ extern "C" void G_InitGame( int startTime, int randomSeed )
 		L_InitEvents();
 		
 		sv_numtraces = 0;
-		
-		// setup ViewMaster
-		Viewmodel.Init();
-		
+
 		// Initialize deathmatch manager
 		multiplayerManager.init();
 		
@@ -2087,13 +2082,6 @@ extern "C" const char *G_ClientConnect( int clientNum, qboolean firstTime, qbool
 	{
 		ent = &g_entities[ clientNum ];
 		gi.getUserinfo( clientNum, userinfo, sizeof( userinfo ) );
-		
-		// check to see if they are on the banned IP list
-		value = Info_ValueForKey( userinfo, "ip" );
-		if ( SV_FilterPacket( value ) )
-		{
-			return "$$BannedIP$$";
-		}
 		
 		if ( checkPassword )
 		{

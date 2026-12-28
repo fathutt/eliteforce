@@ -86,10 +86,4 @@ extern "C" {
 
 void     ClosePlayerLogFile( void );
 
-qboolean    SV_FilterPacket( const char *from );
-void        SVCmd_AddIP_f( void );
-void        SVCmd_RemoveIP_f( void );
-void        SVCmd_ListIP_f( void );
-void        SVCmd_WriteIP_f( void );
-
 #endif /* g_main.h */

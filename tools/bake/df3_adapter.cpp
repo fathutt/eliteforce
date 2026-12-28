@@ -12,6 +12,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "src/asset/dfm.h"
 #include "src/core/dfm_load.h"
 #include "src/asset/dfo.h"
+#include "src/asset/ktx2.h"
+#include "bc7decomp.h"
 
 #include <algorithm>
 #include <array>
@@ -79,18 +81,100 @@ bool ReadBinaryFile( const std::filesystem::path &p, std::vector<uint8_t> &out )
 	return static_cast<bool>( f.read( reinterpret_cast<char *>( out.data() ), sz ) );
 }
 
+bool DecodeKtx2Rgba8( const std::filesystem::path &path, int &outW, int &outH, std::vector<uint8_t> &outRgba )
+{
+	df3::ktx2::Image img{};
+	std::string err;
+	if ( !df3::ktx2::LoadFile( path.string(), img, err ) || img.levels.empty() )
+		return false;
+	const auto &mip0 = img.levels[0];
+	if ( mip0.width == 0 || mip0.height == 0 || mip0.width > 16384 || mip0.height > 16384 )
+		return false;
+	const uint8_t *src = mip0.FaceData( 0, 0, img.faceCount );
+	if ( !src )
+		return false;
+
+	outW = static_cast<int>( mip0.width );
+	outH = static_cast<int>( mip0.height );
+	const size_t totalPx = static_cast<size_t>( mip0.width ) * static_cast<size_t>( mip0.height );
+
+	if ( img.vkFormat == df3::ktx2::kVkFormatR8G8B8A8Unorm || img.vkFormat == df3::ktx2::kVkFormatR8G8B8A8Srgb )
+	{
+		if ( mip0.faceBytes < totalPx * 4u )
+			return false;
+		outRgba.assign( src, src + totalPx * 4u );
+		return true;
+	}
+	if ( img.vkFormat == df3::ktx2::kVkFormatBc7UnormBlock || img.vkFormat == df3::ktx2::kVkFormatBc7SrgbBlock )
+	{
+		const uint32_t bxCount = ( mip0.width + 3u ) / 4u;
+		const uint32_t byCount = ( mip0.height + 3u ) / 4u;
+		if ( mip0.faceBytes < static_cast<size_t>( bxCount ) * static_cast<size_t>( byCount ) * 16u )
+			return false;
+		outRgba.resize( totalPx * 4u );
+		bc7decomp::color_rgba blk[16];
+		for ( uint32_t by = 0; by < byCount; ++by )
+		{
+			for ( uint32_t bx = 0; bx < bxCount; ++bx )
+			{
+				const uint8_t *bPtr = src + ( static_cast<size_t>( by ) * bxCount + bx ) * 16u;
+				if ( !bc7decomp::unpack_bc7( bPtr, blk ) )
+					return false;
+				for ( uint32_t py = 0; py < 4u; ++py )
+				{
+					const uint32_t y = by * 4u + py;
+					if ( y >= mip0.height )
+						break;
+					for ( uint32_t px = 0; px < 4u; ++px )
+					{
+						const uint32_t x = bx * 4u + px;
+						if ( x >= mip0.width )
+							break;
+						const size_t di = ( static_cast<size_t>( y ) * mip0.width + x ) * 4u;
+						const auto &c = blk[py * 4u + px];
+						outRgba[di + 0u] = c.r;
+						outRgba[di + 1u] = c.g;
+						outRgba[di + 2u] = c.b;
+						outRgba[di + 3u] = c.a;
+					}
+				}
+			}
+		}
+		return true;
+	}
+	return false;
+}
+
 bool ComputeImageMeanLinearRgb( const std::filesystem::path &path, float outRgb[3] )
 {
-	std::vector<uint8_t> bytes;
-	if ( !ReadBinaryFile( path, bytes ) )
-		return false;
-	int w = 0, h = 0, ch = 0;
-	unsigned char *px = stbi_load_from_memory( bytes.data(), static_cast<int>( bytes.size() ), &w, &h, &ch, 3 );
-	if ( !px || w <= 0 || h <= 0 )
+	int w = 0, h = 0;
+	std::vector<uint8_t> ktxRgba;
+	const uint8_t *px = nullptr;
+	unsigned char *stbPx = nullptr;
+	size_t stride = 3u;
+
+	if ( path.extension() == ".ktx2" )
 	{
-		if ( px )
-			stbi_image_free( px );
-		return false;
+		if ( !DecodeKtx2Rgba8( path, w, h, ktxRgba ) )
+			return false;
+		px = ktxRgba.data();
+		stride = 4u;
+	}
+	else
+	{
+		std::vector<uint8_t> bytes;
+		if ( !ReadBinaryFile( path, bytes ) )
+			return false;
+		int ch = 0;
+		stbPx = stbi_load_from_memory( bytes.data(), static_cast<int>( bytes.size() ), &w, &h, &ch, 3 );
+		if ( !stbPx || w <= 0 || h <= 0 )
+		{
+			if ( stbPx )
+				stbi_image_free( stbPx );
+			return false;
+		}
+		px = stbPx;
+		stride = 3u;
 	}
 
 	double sr = 0.0, sg = 0.0, sb = 0.0;
@@ -99,12 +183,13 @@ bool ComputeImageMeanLinearRgb( const std::filesystem::path &path, float outRgb[
 	size_t count = 0;
 	for ( size_t i = 0; i < total; i += step )
 	{
-		sr += SrgbToLinear( static_cast<float>( px[i * 3u + 0u] ) * ( 1.0f / 255.0f ) );
-		sg += SrgbToLinear( static_cast<float>( px[i * 3u + 1u] ) * ( 1.0f / 255.0f ) );
-		sb += SrgbToLinear( static_cast<float>( px[i * 3u + 2u] ) * ( 1.0f / 255.0f ) );
+		sr += SrgbToLinear( static_cast<float>( px[i * stride + 0u] ) * ( 1.0f / 255.0f ) );
+		sg += SrgbToLinear( static_cast<float>( px[i * stride + 1u] ) * ( 1.0f / 255.0f ) );
+		sb += SrgbToLinear( static_cast<float>( px[i * stride + 2u] ) * ( 1.0f / 255.0f ) );
 		++count;
 	}
-	stbi_image_free( px );
+	if ( stbPx )
+		stbi_image_free( stbPx );
 	if ( count == 0 )
 		return false;
 	outRgb[0] = static_cast<float>( sr / static_cast<double>( count ) );
@@ -122,16 +207,31 @@ struct CachedAlphaMask {
 
 bool LoadImageAlphaMask( const std::filesystem::path &path, CachedAlphaMask &out )
 {
-	std::vector<uint8_t> bytes;
-	if ( !ReadBinaryFile( path, bytes ) )
-		return false;
-	int w = 0, h = 0, ch = 0;
-	unsigned char *px = stbi_load_from_memory( bytes.data(), static_cast<int>( bytes.size() ), &w, &h, &ch, 4 );
-	if ( !px || w <= 0 || h <= 0 )
+	int w = 0, h = 0;
+	std::vector<uint8_t> ktxRgba;
+	const uint8_t *px = nullptr;
+	unsigned char *stbPx = nullptr;
+
+	if ( path.extension() == ".ktx2" )
 	{
-		if ( px )
-			stbi_image_free( px );
-		return false;
+		if ( !DecodeKtx2Rgba8( path, w, h, ktxRgba ) )
+			return false;
+		px = ktxRgba.data();
+	}
+	else
+	{
+		std::vector<uint8_t> bytes;
+		if ( !ReadBinaryFile( path, bytes ) )
+			return false;
+		int ch = 0;
+		stbPx = stbi_load_from_memory( bytes.data(), static_cast<int>( bytes.size() ), &w, &h, &ch, 4 );
+		if ( !stbPx || w <= 0 || h <= 0 )
+		{
+			if ( stbPx )
+				stbi_image_free( stbPx );
+			return false;
+		}
+		px = stbPx;
 	}
 	const size_t total = static_cast<size_t>( w ) * static_cast<size_t>( h );
 	out.w = static_cast<uint32_t>( w );
@@ -145,7 +245,8 @@ bool LoadImageAlphaMask( const std::filesystem::path &path, CachedAlphaMask &out
 		if ( a < 250u )
 			hasTransparency = true;
 	}
-	stbi_image_free( px );
+	if ( stbPx )
+		stbi_image_free( stbPx );
 	if ( !hasTransparency )
 	{
 		out.alpha.clear();
@@ -692,7 +793,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 			outRgb[2] = it->second[2];
 			return true;
 		}
-		for ( const char *ext : { ".png", ".tga", ".jpg" } )
+		for ( const char *ext : { ".ktx2", ".png", ".tga", ".jpg" } )
 		{
 			const auto p = ResolveDataAsset( opts, norm + ext );
 			if ( !p.empty() && ComputeImageMeanLinearRgb( p, outRgb ) )
@@ -712,7 +813,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		if ( it != alphaMaskCache.end() )
 			return it->second.valid ? &it->second : nullptr;
 		CachedAlphaMask mask{};
-		for ( const char *ext : { ".png", ".tga" } )
+		for ( const char *ext : { ".ktx2", ".png", ".tga" } )
 		{
 			const auto p = ResolveDataAsset( opts, norm + ext );
 			if ( !p.empty() && LoadImageAlphaMask( p, mask ) )

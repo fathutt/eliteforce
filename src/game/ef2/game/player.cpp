@@ -36,7 +36,6 @@
 #include "weaputils.h"
 #include "mp_manager.hpp"
 #include "body.h"
-#include "viewthing.h"
 #include "equipment.h"
 #include "powerups.h"
 #include "gamecmds.h"
@@ -11021,57 +11020,7 @@ qboolean Player::GetCrouch( void )
 	
 void Player::ReloadTiki( Event *ev )
 {
-	if ( ev->NumArgs() < 1 )
-		return;
-	
-	int frame, anim, animstate;
-	Viewthing *viewthing;
-	
-	viewthing = ( Viewthing * )( ( Entity * )Viewmodel.current_viewthing );
-	if ( !viewthing )
-		return;
-	
-	// Save off info about the current viewspawn
-	frame = viewthing->frame;
-	anim = viewthing->CurrentAnim();
-	Vector vieworigin(viewthing->origin.x, viewthing->origin.y, viewthing->origin.z);
-	Vector viewangles(viewthing->angles.x, viewthing->angles.y, viewthing->angles.z);
-	
-	// We're actually going to call ToggleAnimationState, so we
-	// set the animstate here one less than the real state
-	animstate = viewthing->animstate-1;
-	if ( animstate < 0 ) 
-		animstate = -1;
-	
-	// Process the event that deletes the old viewmodel and spawns the new one
-	Event *ev2 = new Event(EV_ViewThing_SpawnFromTS);
-	ev2->AddString(ev->GetString(1));
-	ev2->AddString(viewthing->model);
-	Viewmodel.ProcessEvent(ev2);
-	
-	// Re-get the new viewthing pointer
-	viewthing = ( Viewthing * )( ( Entity * )Viewmodel.current_viewthing );
-	
-	// Update all its info to be the same to the one we deleted
-	ev2 = new Event;
-	ev2->AddFloat(vieworigin.x);
-	ev2->AddFloat(vieworigin.y);
-	ev2->AddFloat(vieworigin.z);		
-	viewthing->ChangeOrigin(ev2);
-	if ( ev2 ) delete ev2;
-	
-	ev2 = new Event;
-	ev2->AddFloat(viewangles.x);
-	ev2->AddFloat(viewangles.y);
-	ev2->AddFloat(viewangles.z);		
-	viewthing->SetAnglesEvent(ev2);
-	
-	viewthing->frame = frame;
-	viewthing->SetAnim(anim);
-	viewthing->animstate = animstate;
-	if ( ev2 ) delete ev2;
-	ev2 = new Event;
-	viewthing->ToggleAnimateEvent(ev2);
+	(void)ev;
 }
 
 void Player::SetViewAnglesEvent( Event *ev )

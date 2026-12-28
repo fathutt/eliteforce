@@ -1256,16 +1256,21 @@ Radix sort with 4 byte size buckets
 static void R_RadixSort( drawSurf_t *source, int size )
 {
 	static drawSurf_t scratch[MAX_DRAWSURFS];
+	// 6-byte radix sort covers all 41 bits of uint64_t drawSurf_t::sort (REF-02).
 #ifdef DF3_LITTLE_ENDIAN
 	R_Radix(0, size, source, scratch);
 	R_Radix(1, size, scratch, source);
 	R_Radix(2, size, source, scratch);
 	R_Radix(3, size, scratch, source);
+	R_Radix(4, size, source, scratch);
+	R_Radix(5, size, scratch, source);
 #else
+	R_Radix(7, size, source, scratch);
+	R_Radix(6, size, scratch, source);
+	R_Radix(5, size, source, scratch);
+	R_Radix(4, size, scratch, source);
 	R_Radix(3, size, source, scratch);
 	R_Radix(2, size, scratch, source);
-	R_Radix(1, size, source, scratch);
-	R_Radix(0, size, scratch, source);
 #endif //DF3_LITTLE_ENDIAN
 }
 
@@ -1325,9 +1330,9 @@ void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, i
 R_DecomposeLitSort
 =================
 */
-void R_DecomposeLitSort( unsigned sort, int *entityNum, shader_t **shader ) {
+void R_DecomposeLitSort( uint64_t sort, int *entityNum, shader_t **shader ) {
 	*shader = tr.sortedShaders[ ( sort >> QSORT_SHADERNUM_SHIFT ) & QSORT_SHADERNUM_MASK ];
-	*entityNum = (sort >> QSORT_ENTITYNUM_SHIFT) & QSORT_ENTITYNUM_MASK;
+	*entityNum = (int)( ( sort >> QSORT_ENTITYNUM_SHIFT ) & QSORT_ENTITYNUM_MASK );
 }
 
 
@@ -1408,21 +1413,21 @@ void R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader,
 R_DecomposeSort
 =================
 */
-void R_DecomposeSort( uint32_t sort, int *entityNum, shader_t **shader, int *cubemap )
+void R_DecomposeSort( uint64_t sort, int *entityNum, shader_t **shader, int *cubemap )
 {
 	*shader = tr.sortedShaders[ ( sort >> QSORT_SHADERNUM_SHIFT ) & QSORT_SHADERNUM_MASK ];
-	*entityNum = (sort >> QSORT_ENTITYNUM_SHIFT) & QSORT_ENTITYNUM_MASK;
-	*cubemap = (sort >> QSORT_CUBEMAP_SHIFT ) & QSORT_CUBEMAP_MASK;
+	*entityNum = (int)( ( sort >> QSORT_ENTITYNUM_SHIFT ) & QSORT_ENTITYNUM_MASK );
+	*cubemap = (int)( ( sort >> QSORT_CUBEMAP_SHIFT ) & QSORT_CUBEMAP_MASK );
 }
 
-uint32_t R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex, int postRender)
+uint64_t R_CreateSortKey(int entityNum, int sortedShaderIndex, int cubemapIndex, int postRender)
 {
-	uint32_t key = 0;
+	uint64_t key = 0;
 
-	key |= (sortedShaderIndex & QSORT_SHADERNUM_MASK) << QSORT_SHADERNUM_SHIFT;
-	key |= (cubemapIndex & QSORT_CUBEMAP_MASK) << QSORT_CUBEMAP_SHIFT;
-	key |= (entityNum & QSORT_ENTITYNUM_MASK) << QSORT_ENTITYNUM_SHIFT;
-	key |= ((uint32_t)( postRender != 0 ) & QSORT_POSTRENDER_MASK) << QSORT_POSTRENDER_SHIFT;
+	key |= ((uint64_t)sortedShaderIndex & QSORT_SHADERNUM_MASK) << QSORT_SHADERNUM_SHIFT;
+	key |= ((uint64_t)cubemapIndex & QSORT_CUBEMAP_MASK) << QSORT_CUBEMAP_SHIFT;
+	key |= ((uint64_t)entityNum & QSORT_ENTITYNUM_MASK) << QSORT_ENTITYNUM_SHIFT;
+	key |= ((uint64_t)( postRender != 0 ) & QSORT_POSTRENDER_MASK) << QSORT_POSTRENDER_SHIFT;
 
 	return key;
 }

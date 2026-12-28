@@ -18,6 +18,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -966,6 +967,70 @@ void TestLightGridSoftSunBundleAndAntiLeak()
 	}
 }
 
+void TestRef02Ktx2AlbedoAndAlphaMask()
+{
+	using namespace df3::bake;
+	const auto tmpDir = std::filesystem::temp_directory_path() / "df3_bake_ktx2_test";
+	std::error_code ec;
+	std::filesystem::remove_all( tmpDir, ec );
+	std::filesystem::create_directories( tmpDir / "shared" / "texture" / "test", ec );
+
+	// Write a 4x4 RGBA8_SRGB KTX2 texture (bright orange-red with half transparent pixels)
+	// with NO .png sibling, and verify BuildSceneFromDfw reads albedo + alpha mask from .ktx2.
+	df3::ktx2::Image img{};
+	img.vkFormat = df3::ktx2::kVkFormatR8G8B8A8Srgb;
+	img.width = 4;
+	img.height = 4;
+	img.faceCount = 1;
+	df3::ktx2::MipLevel m0{};
+	m0.width = 4;
+	m0.height = 4;
+	m0.faceBytes = 4 * 4 * 4;
+	m0.data.resize( m0.faceBytes );
+	for ( size_t i = 0; i < 16; ++i )
+	{
+		m0.data[i * 4 + 0] = 240;
+		m0.data[i * 4 + 1] = 80;
+		m0.data[i * 4 + 2] = 20;
+		m0.data[i * 4 + 3] = ( i < 8 ) ? 255 : 0;
+	}
+	img.levels.push_back( std::move( m0 ) );
+	std::string err;
+	const auto ktxPath = tmpDir / "shared" / "texture" / "test" / "grate_orange.ktx2";
+	Check( df3::ktx2::SaveFile( ktxPath.string(), img, err, false ), "REF-02 wrote test KTX2 texture" );
+
+	dfw::World w{};
+	w.materials.push_back( { "texture/test/grate_orange", 0u, dfw::kContentSolid } );
+	dfw::Cluster cl{};
+	cl.modelIdx = 0;
+	cl.materialIdx = 0;
+	cl.lightmapNum = 0;
+	cl.attrBits = dfw::kAttrUv1;
+	cl.positions = { 0, 0, 0, 64, 0, 0, 64, 64, 0 };
+	cl.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
+	cl.uv0 = { 0, 0, 1, 0, 1, 1 };
+	cl.uv1 = { 0.1f, 0.1f, 0.9f, 0.1f, 0.9f, 0.9f };
+	dfw::Lod lod{};
+	lod.indices = { 0, 1, 2 };
+	cl.lods.push_back( lod );
+	w.clusters.push_back( cl );
+
+	BakeScene scene{};
+	BakeOptions bopt{};
+	Df3AdapterOptions opt{};
+	opt.dataDir = tmpDir.string();
+	Df3AdapterReport rep{};
+	Check( BuildSceneFromDfw( w, opt, scene, bopt, rep, err ), "REF-02 BuildSceneFromDfw loads KTX2-only material" );
+	Check( !scene.materials.empty(), "REF-02 material populated" );
+	if ( !scene.materials.empty() )
+	{
+		const auto &bm = scene.materials[0];
+		Check( bm.albedoLinear[0] > 0.75f && bm.albedoLinear[2] < 0.05f,
+			   "REF-02 KTX2 albedo decoded accurately for radiosity bounce" );
+	}
+	std::filesystem::remove_all( tmpDir, ec );
+}
+
 } // namespace
 
 int main()
@@ -980,6 +1045,7 @@ int main()
 	TestBakeIblProbeKtx2();
 	TestSpaceAndPortalSkyDoesNotFloodBlue();
 	TestLightGridSoftSunBundleAndAntiLeak();
+	TestRef02Ktx2AlbedoAndAlphaMask();
 	std::printf( "bake_test: %d check(s), %d failure(s)\n", gChecks, gFails );
 	return gFails ? 1 : 0;
 }

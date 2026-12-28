@@ -293,7 +293,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# files moved. What is left is what the engine includes today, and the four
 	# headers are the whole of the engine-to-game interface.
 	set(EngineGameFiles
-		"${SrcDir}/engine/api/g_public.h"
 		"${SrcDir}/engine/api/cg_public.h"
 		"${SrcDir}/engine/api/ui_public.h"
 		)

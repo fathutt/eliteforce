@@ -277,7 +277,7 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
         for scan_root in ([fallback_root, groot] if fallback_root else [groot]):
             for dp, _, fns in os.walk(scan_root):
                 for fn in fns:
-                    if os.path.splitext(fn.lower())[1] in (".png", ".jpg", ".jpeg", ".tga", ".dds", ".webp"):
+                    if os.path.splitext(fn.lower())[1] in (".ktx2", ".png", ".jpg", ".jpeg", ".tga", ".dds", ".webp"):
                         rel = os.path.relpath(os.path.join(dp, fn), scan_root).replace("\\", "/").lower()
                         present_imgs.add(os.path.splitext(rel)[0])
         recoverable = []

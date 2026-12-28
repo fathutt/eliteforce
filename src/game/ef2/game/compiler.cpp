@@ -1119,10 +1119,9 @@ void Compiler::ParseFunctionDef( type_t *type, const char *name )
 	
 	def->initialized = 1;
 	
-	if ( program.numfunctions >= MAX_FUNCTIONS )
+	if ( (size_t)program.numfunctions >= program.functions.size() )
 	{
-		lex.ParseError( "Exceeded max functions." );
-		gi.Error( ERR_DROP, "Compile failed." );
+		program.functions.resize( (size_t)program.numfunctions + 1 );
 	}
 	
 	program.setFunction( def->ofs, program.numfunctions );

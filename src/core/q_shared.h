@@ -572,13 +572,6 @@ typedef struct trace_s {
 	int			surfaceFlags;	// surface hit
 	int			contents;	// contents on other side of surface hit
 	int			entityNum;	// entity the contacted sirface is a part of
-/*
-Ghoul2 Insert Start
-*/
-	CCollisionRecord G2CollisionMap[MAX_G2_COLLISIONS];	// map that describes all of the parts of ghoul2 models that got hit
-/*
-Ghoul2 Insert End
-*/
 
 
 	void sg_export(
@@ -592,7 +585,6 @@ Ghoul2 Insert End
 		saved_game.write<int8_t>(surfaceFlags);
 		saved_game.write<int8_t>(contents);
 		saved_game.write<int32_t>(entityNum);
-		saved_game.write<>(G2CollisionMap);
 	}
 
 	void sg_import(
@@ -606,7 +598,6 @@ Ghoul2 Insert End
 		saved_game.read<int8_t>(surfaceFlags);
 		saved_game.read<int8_t>(contents);
 		saved_game.read<int32_t>(entityNum);
-		saved_game.read<>(G2CollisionMap);
 	}
 } trace_t;
 

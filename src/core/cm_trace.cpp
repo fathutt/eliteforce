@@ -43,8 +43,8 @@ void CM_BoxTrace( trace_t *results, const vec3_t start, const vec3_t end,
 
 	c_traces++;
 
-	// Fill in default trace (preserve G2CollisionMap zero-skip layout).
-	memset( static_cast<void *>( &tw ), 0, sizeof( tw ) - sizeof( tw.trace.G2CollisionMap ) );
+	// Fill in default trace.
+	memset( static_cast<void *>( &tw ), 0, sizeof( tw ) );
 	tw.trace.fraction = 1.0f;
 
 	if ( model != BOX_MODEL_HANDLE && !local->loaded )

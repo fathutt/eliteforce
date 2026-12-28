@@ -20,16 +20,29 @@
 
 #include "g_local.h"
 
+#pragma push_macro("min")
+#pragma push_macro("max")
+#undef min
+#undef max
+#include <algorithm>
+#include <deque>
+#include <vector>
+#pragma pop_macro("max")
+#pragma pop_macro("min")
+
 class Lexer;
 
+// REF-02: Raised/dynamic Morpheus VM tables for merged stitched episode scripts.
+// statements stays contiguous & pointer-stable (compiler.cpp holds dstatement_t*
+// across recursive ParseStatements for jump patching); strings & functions grow
+// dynamically without fixed 1996 caps.
 #define	MAX_STRINGS		4096
-//#define	MAX_STATEMENTS	65536
-#define	MAX_STATEMENTS	16384
+#define	MAX_STATEMENTS	131072
 #define	MAX_FUNCTIONS	2560
 
 #define	MAX_PARMS	   16
 #define	MAX_NAME		   64		// chars long
-#define	MAX_REGS		   16384
+#define	MAX_REGS		   32000
 
 #define	OFS_NULL		   0
 #define	OFS_RETURN		1
@@ -172,12 +185,12 @@ class Program : public Class
       int            locals_start;
       int			   locals_end;		// for tracking local variables vs temps
 
-      localstr_t		strings[ MAX_STRINGS ];
+      std::vector<localstr_t>   strings;
 
-      dstatement_t	statements[ MAX_STATEMENTS ];
+      std::vector<dstatement_t> statements;
       int			   numstatements;
 
-      dfunction_t	   functions[ MAX_FUNCTIONS ];
+      std::deque<dfunction_t>   functions;
       int			   numfunctions;
 
 	   type_t		   *types;	

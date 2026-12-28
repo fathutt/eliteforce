@@ -196,7 +196,13 @@ inline void Program::Archive( Archiver &arc )
 	arc.ArchiveInteger( &locals_start );
 	arc.ArchiveInteger( &locals_end );
 
-	for ( i = 0; i < MAX_STRINGS; i++ ) 
+	int numStrings = (int)strings.size();
+	arc.ArchiveInteger( &numStrings );
+	if ( arc.Loading() )
+	{
+		strings.assign( (size_t)(std::max)( numStrings, MAX_STRINGS ), localstr_t() );
+	}
+	for ( i = 0; i < numStrings; i++ ) 
 	{
 		arc.ArchiveBool( &strings[i].inuse );
 
@@ -211,9 +217,20 @@ inline void Program::Archive( Archiver &arc )
 	}
 
 	arc.ArchiveInteger( &numstatements );
-	arc.ArchiveRaw( statements, sizeof( statements[0] ) * numstatements );
+	if ( statements.size() < (size_t)MAX_STATEMENTS )
+	{
+		statements.resize( MAX_STATEMENTS );
+	}
+	if ( numstatements > 0 )
+	{
+		arc.ArchiveRaw( statements.data(), sizeof( statements[0] ) * numstatements );
+	}
 
 	arc.ArchiveInteger( &numfunctions );
+	if ( arc.Loading() )
+	{
+		functions.resize( (size_t)(std::max)( numfunctions, 1 ) );
+	}
 	for ( i = 0; i < numfunctions; i++ )
 		arc.ArchiveObject( ( Class * )&functions[i] );
 
@@ -514,9 +531,9 @@ void Program::CreateDefForEvent( Event *ev )
 		return;
 	}
 	
-	if ( numfunctions >= MAX_FUNCTIONS )
+	if ( (size_t)numfunctions >= functions.size() )
 	{
-		gi.Error( ERR_DROP, "Exceeded max functions while declaring events." );
+		functions.resize( (size_t)numfunctions + 1 );
 	}
 	
 	df = &functions[ numfunctions ];
@@ -669,8 +686,9 @@ returns an unused string index
 int Program::AllocString()
 {
 	int i;
+	const int n = (int)strings.size();
 
-	for ( i = 0; i < MAX_STRINGS; i++ )
+	for ( i = 0; i < n; i++ )
 	{
 		if ( !strings[i].inuse ) {
 			strings[i].inuse = true;
@@ -679,8 +697,12 @@ int Program::AllocString()
 		}
 	}
 
-	gi.Error( ERR_DROP, "Program::GetFreeString : Too many strings allocated!\n" );
-	return 0;
+	// Grow dynamically so large stitched episode scripts never hit a 4096 cap (REF-02).
+	const int newIdx = n;
+	strings.resize( (size_t)n + 1024u );
+	strings[newIdx].inuse = true;
+	strings[newIdx].s.CapLength( 0 );
+	return newIdx;
 }
 
 /*
@@ -690,7 +712,7 @@ FreeString
 */
 void Program::FreeString( int idx )
 {
-	assert( ( idx > 0 ) && ( idx < MAX_STRINGS ) );
+	assert( ( idx > 0 ) && ( idx < (int)strings.size() ) );
 	assert( strings[idx].inuse );
 
 	strings[idx].inuse = false;
@@ -705,8 +727,9 @@ CountStrings
 int Program::CountUsedStrings()
 {
 	int i, count = 0;
+	const int n = (int)strings.size();
 
-	for ( i = 0; i < MAX_STRINGS; i++ ) {
+	for ( i = 0; i < n; i++ ) {
 		if ( strings[i].inuse )
 			count++;
 	}
@@ -729,10 +752,19 @@ void Program::BeginCompilation( void )
 	locals_end = numpr_globals;
 	locals_start = numpr_globals;
 	
+	if ( statements.size() < (size_t)MAX_STATEMENTS ) {
+		statements.resize( MAX_STATEMENTS );
+	}
 	numstatements = 0;
+	if ( functions.empty() ) {
+		functions.resize( 1 );
+	}
 	numfunctions = 1;
 	
-	for ( i = 0; i < MAX_STRINGS; i++ ) {
+	if ( strings.size() < (size_t)MAX_STRINGS ) {
+		strings.resize( MAX_STRINGS );
+	}
+	for ( i = 0; i < (int)strings.size(); i++ ) {
 		strings[i].inuse = false;
 		strings[i].s.CapLength( 0 );
 	}
@@ -908,11 +940,13 @@ void Program::FreeData( void )
 	def_tail = NULL;
 	
 	// cause all our strings to share their data
-	for( i = 0; i < MAX_STRINGS; i++ ) {
+	for( i = 0; i < (int)strings.size(); i++ ) {
 		strings[ i ].inuse = false;
 		strings[ i ].s = emptystring;
 	}
-	strings[0].inuse = true;	// always used as return string
+	if ( !strings.empty() ) {
+		strings[0].inuse = true;	// always used as return string
+	}
 	
 	memset( pr_global_defs, 0, sizeof( pr_global_defs ) );
 	memset( pr_globals, 0, sizeof( pr_globals ) );
@@ -921,10 +955,12 @@ void Program::FreeData( void )
 	locals_start = 0;
 	locals_end = 0;
 	
-	memset( statements, 0, sizeof( statements ) );
+	if ( !statements.empty() ) {
+		memset( statements.data(), 0, sizeof( statements[0] ) * statements.size() );
+	}
 	numstatements = 0;
 	
-	for( i = 0; i < MAX_FUNCTIONS; i++ )
+	for( i = 0; i < (int)functions.size(); i++ )
 	{
 		functions[ i ].eventnum = 0;
 		functions[ i ].first_statement = 0;
@@ -950,6 +986,9 @@ void Program::FreeData( void )
 }
 
 Program::Program()
+	: strings( MAX_STRINGS )
+	, statements( MAX_STATEMENTS )
+	, functions( MAX_FUNCTIONS )
 {
 	int i;
 	str tempstring( "temp" );
@@ -979,7 +1018,7 @@ Program::Program()
 	type_function.next = NULL;
 	
 	// cause all our strings to share their data
-	for( i = 0; i < MAX_STRINGS; i++ ) {
+	for( i = 0; i < (int)strings.size(); i++ ) {
 		strings[ i ].inuse = false;
 		strings[ i ].s = "";
 	}

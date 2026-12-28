@@ -27,19 +27,7 @@
 #include <qcommon/gameplaymanager.h>
 
 
-// for bot code
 #include "g_local.h"
-#include "botlib.h"
-#include "be_aas.h"
-#include "be_ea.h"
-#include "be_ai_char.h"
-#include "be_ai_chat.h"
-#include "be_ai_gen.h"
-#include "be_ai_goal.h"
-#include "be_ai_move.h"
-#include "be_ai_weap.h"
-#include "ai_main.h"
-extern bot_state_t	*botstates[MAX_CLIENTS];
 
 
 Event EV_Item_Pickup

@@ -4444,14 +4444,14 @@ static void FixRenderCommandList( int newShader ) {
 
 				for ( i = 0, drawSurf = ds_cmd->drawSurfs; i < ds_cmd->numDrawSurfs; i++, drawSurf++ ) {
 					R_DecomposeSort( drawSurf->sort, &entityNum, &surfShader, &cubemap );
-					sortedIndex = (( drawSurf->sort >> QSORT_SHADERNUM_SHIFT ) & SHADERNUM_MASK);
+					sortedIndex = (int)(( drawSurf->sort >> QSORT_SHADERNUM_SHIFT ) & SHADERNUM_MASK);
 					if ( sortedIndex >= newShader ) {
 						sortedIndex = surfShader->sortedIndex;
 						// Rebuilt from parts, so the post-render bit has to be
 						// carried over explicitly or a remapped shader would
 						// quietly lose its draw order.
 						drawSurf->sort = R_CreateSortKey( entityNum, sortedIndex, cubemap,
-							( drawSurf->sort >> QSORT_POSTRENDER_SHIFT ) & QSORT_POSTRENDER_MASK );
+							(int)(( drawSurf->sort >> QSORT_POSTRENDER_SHIFT ) & QSORT_POSTRENDER_MASK) );
 					}
 				}
 				curCmd = (const void *)(ds_cmd + 1);

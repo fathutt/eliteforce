@@ -1409,7 +1409,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 	shader_t		*oldShader = nullptr;
 	int				entityNum, fogNum;
 	int				oldEntityNum = -1;
-	uint32_t		oldSort = MAX_UINT;
+	uint64_t		oldSort = UINT64_MAX;
 
 	// The light becomes the camera for the length of this sweep. Everything
 	// downstream reads these two and nothing reads the light directly, which
@@ -1440,7 +1440,7 @@ static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile, int face,
 		fogNum = litSurf->fogIndex;
 
 		const bool entityChanged = ( entityNum != oldEntityNum );
-		if ( entityChanged || ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
+		if ( entityChanged || ( ( oldSort ^ litSurf->sort ) & ~( QSORT_ENTITYNUM_MASK << QSORT_ENTITYNUM_SHIFT ) ) || !tess.entityMergable )
 		{
 			if ( oldShader != nullptr )
 				RB_EndSurface();

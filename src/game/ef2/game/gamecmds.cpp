@@ -17,7 +17,6 @@
 #include "_pch_cpp.h"
 #include "gamecmds.h"
 #include "camera.h"
-#include "viewthing.h"
 #include "soundman.h"
 #include "navigate.h"
 #include "mp_manager.hpp"
@@ -198,10 +197,6 @@ qboolean G_ProcessClientCommand( gentity_t *ent )
 		if ( !Q_stricmpn( cmd, "ai_", 2 ) )
 		{
 			return thePathManager.ProcessEvent( ev );
-		}
-		else if ( !Q_stricmpn( cmd, "view", 4 ) )
-		{
-			return Viewmodel.ProcessEvent( ev );
 		}
 		else
 		{
