@@ -204,17 +204,7 @@ void PathManager::ResetNodes(	void )
 	}
 	_specialPathNodes.FreeObjectList();
 
-	for( int i = 0; i < PATHMAP_GRIDSIZE; i++ )
-	{
-		for( int j = 0; j < PATHMAP_GRIDSIZE; j++ )
-		{
-			if ( _mapCells[i][j] )
-			{
-				delete _mapCells[i][j];
-				_mapCells[i][j] = NULL;
-			}
-		}
-	}
+
 }
 
 /*****************************************************************************/
@@ -345,12 +335,6 @@ PathNode::PathNode()
 		// our archive function will take care of this stuff
 		thePathManager.AddNode( this );
 
-		// Skip O(N^2) legacy pathnode connection precomputation when .dfnav is active (REF-03).
-		if ( !gi.Nav_FindPath )
-		{
-			thePathManager.CancelEventsOfType( EV_AI_CalcAllPaths );
-			thePathManager.PostEvent( EV_AI_CalcAllPaths, 0.0f );
-		}
 	}
 	
 	occupiedTime = 0;
@@ -383,8 +367,6 @@ PathNode::PathNode()
 
 PathNode::~PathNode()
 {
-	thePathManager.RemoveNodeFromGrid( this );
-	
 	thePathManager.RemoveNode( this );
 	
 	for ( int i = 0; i < NumberOfConnections();i++ )
@@ -556,7 +538,6 @@ void PathNode::Archive( Archiver &arc )
 			PostEvent( EV_Path_FindEntities, 0.0f );
 		}
 		thePathManager.AddNode( this );
-		thePathManager.AddNodeToGrid( this );
 	}
 }
 
@@ -831,190 +812,6 @@ qboolean PathNode::CheckMove( const Vector &pos, const Vector &min, const Vector
 	return true;
 }
 
-qboolean PathNode::CheckPath( const PathNode *node, const Vector &min, const Vector &max, qboolean fulltest )
-{
-	Vector	delta;
-	qboolean allowdoors;
-	qboolean result;
-	
-	delta = node->origin - origin;
-	
-	// Make sure nodes aren't too high above or below each other
-	
-	if ( ( delta[ 2 ] < -PATHMAP_MAX_DIST ) || ( delta[ 2 ] > PATHMAP_MAX_DIST ) )
-		return false;
-	
-	delta[ 2 ] = 0;
-	
-	// Make sure nodes aren't too far from each other
-	
-	if ( delta.length() >= PATHMAP_MAX_DIST )
-	{
-		return false;
-	}
-	
-	allowdoors = ( nodeflags & AI_DOOR ) && ( node->nodeflags & AI_DOOR );
-	
-	result = CheckMove( NULL, node->origin, min, max, allowdoors, fulltest );
-	//RestoreEnts();
-	
-	return result;
-}
-
-qboolean PathNode::ClearPathTo( PathNode *node, byte maxheight[ NUM_WIDTH_VALUES ], qboolean fulltest )
-{
-	int      i;
-	int      width;
-	int      bottom;
-	int      top;
-	Vector   min;
-	Vector   max;
-	Vector   bmin;
-	Vector   bmax;
-	qboolean path;
-	std::vector<int> touch( MAX_GENTITIES );
-	Entity   *ent;
-	int      num;
-	
-	path = false;
-	for( i = 0; i < NUM_WIDTH_VALUES; i++ )
-	{
-		maxheight[ i ] = 0;
-	}
-	
-	width = (int)(NUM_WIDTH_VALUES * WIDTH_STEP * 0.5f);
-	min = Vector( -width, -width, 0.0f );
-	max = Vector( width, width, MAX_HEIGHT );
-	G_CalcBoundsOfMove( origin, node->origin, min, max, &bmin, &bmax );
-	
-	num = gi.AreaEntities( bmin, bmax, touch.data(), MAX_GENTITIES, qfalse );
-	//num = gi.BoxEdicts( bmin, bmax, touch, MAX_GENTITIES, AREA_SOLID );
-	for( i = 0; i < num; i++ )
-	{
-		ent = g_entities[ touch[ i ] ].entity;
-		if ( ent && ent->isSubclassOf( Door ) )
-		{
-			ent->unlink();
-		}
-	}
-	
-	for( i = 0; i < NUM_WIDTH_VALUES; i++ )
-	{
-		width = (int)(( i + 1 ) * WIDTH_STEP * 0.5f);
-		
-		min.x = min.y = -width;
-		max.x = max.y = width;
-		
-		// Perform a binary search to find the height of the path.  Neat, eh? :)
-		bottom = 0;
-		top = MAX_HEIGHT;
-		int height = MAX_HEIGHT & ~0x3;
-		while( top >= bottom )
-		{
-			//         height = ( ( bottom + top + 3 ) >> 1 ) & ~0x3;
-			if ( !height )
-            {
-				break;
-            }
-			
-			max.z = ( float )height;
-			if ( !CheckPath( node, min, max, fulltest ) )
-            {
-				top = height - 4;
-            }
-			else
-            {
-				bottom = height + 4;
-				maxheight[ i ] = height;
-            }
-			height = ( ( bottom + top + 3 ) >> 1 ) & ~0x3;
-		}
-		
-		if ( !maxheight[ i ] )
-		{
-			// If no paths were available at this width, don't allow any wider paths.
-			// CheckPath uses TestMove which may allow wide paths to succeed when they
-			// shouldn't since it may place the lower node above obstacles that actors
-			// can't step over.  Since any path that's wide enough for large boxes must
-			// also allow thinner boxes to go through, this check avoids the hole in
-			// TestMove's functioning.
-			break;
-		}
-		
-		path = true;
-	}
-	
-	// Restore the doors
-	for( i = 0; i < num; i++ )
-	{
-		ent = g_entities[ touch[ i ] ].entity;
-		if ( ent && ent->isSubclassOf( Door ) )
-		{
-			ent->link();
-		}
-	}
-	
-	return path;
-}
-
-qboolean PathNode::LadderTo( const PathNode *node, byte maxheight[ NUM_WIDTH_VALUES ] )
-{
-	int i;
-	int j;
-	int m;
-	int width;
-	Vector min;
-	Vector max;
-	qboolean path;
-	
-	trace_t trace;
-	
-	if ( !( nodeflags & AI_LADDER ) || !( node->nodeflags & AI_LADDER ) )
-	{
-		return false;
-	}
-	
-	if ( ( origin.x != node->origin.x ) || ( origin.y != node->origin.y ) )
-	{
-		return false;
-	}
-	
-	path = false;
-	
-	for( i = 0; i < NUM_WIDTH_VALUES; i++ )
-	{
-		width = (int)(( i + 1 ) * WIDTH_STEP * 0.5f);
-		min = Vector( -width, -width, 12.0f );
-		max = Vector( width, width, 40.0f );
-		
-		trace = G_Trace( origin, min, max, node->origin, NULL, MASK_PATHSOLID, false, "PathNode::LadderTo 1" );
-		if ( ( trace.fraction != 1.0f ) || trace.startsolid )
-		{
-			maxheight[ i ] = 0;
-			continue;
-		}
-		
-		path = true;
-		
-		m = 40;
-		for( j = 48; j < MAX_HEIGHT; j+= 8 )
-		{
-			max.z = j;
-			trace = G_Trace( origin, min, max, node->origin, NULL, MASK_PATHSOLID, false, "PathNode::LadderTo 2" );
-			if ( ( trace.fraction != 1.0f ) || trace.startsolid )
-			{
-				break;
-			}
-			
-			m = j;
-		}
-		
-		maxheight[ i ] = m;
-	}
-	
-	return path;
-}
-
 qboolean PathNode::ConnectedTo( PathNode *node )
 {
 	int i;
@@ -1058,35 +855,9 @@ void PathNode::ConnectTo( PathNode *node, const byte maxheight[ NUM_WIDTH_VALUES
 	ConnectTo( node, maxheight, delta.length(), door );
 }
 
-void PathNode::FindChildren( Event *ev )
+void PathNode::FindChildren( Event * )
 {
-	trace_t	trace;
-	Vector	end;
-	Vector	start;
-	
 	thePathManager.SetPathNodesCalculated( true );
-	
-	origin.x = (float)( ( int )( origin.x * 0.125f ) * 8 );
-	origin.y = (float)( ( int )( origin.y * 0.125f ) * 8 );
-	setOrigin( origin );
-	
-	//if ( !( contents & MASK_WATER ) )
-	{
-		start = origin + Vector( "0 0 1" );
-		end = origin;
-		end[ 2 ] -= 256.0f;
-		
-		trace = G_Trace( start, mins, maxs, end, NULL, MASK_PATHSOLID, false, "PathNode::FindChildren" );
-		if ( ( trace.fraction != 1.0f ) && !trace.allsolid )
-		{
-			setOrigin( trace.endpos );
-		}
-	}
-	
-	thePathManager.AddNodeToGrid( this );
-	
-	thePathManager.CancelEventsOfType( EV_AI_OptimizeNodes );
-	thePathManager.PostEvent( EV_AI_OptimizeNodes, 0.0f );
 }
 
 void PathNode::DrawConnections(	void )
@@ -1235,338 +1006,43 @@ void PathManager::DrawAllConnections( void )
 	}
 }
 
-MapCell::MapCell()
-{
-	Init();
-}
-
-MapCell::~MapCell()
-{
-	_pathNodes.ClearObjectList();
-}
-
-void MapCell::Init( void )
-{
-}
-
-qboolean MapCell::AddNode( PathNode *node )
-{
-	_pathNodes.AddObject( node );
-	return true;
-}
-
-qboolean MapCell::RemoveNode( PathNode *node )
-{
-	// Remove the node from the global list if it is still in the list
-	
-	if ( _pathNodes.ObjectInList( node ) )
-		_pathNodes.RemoveObject( node );
-	
-	return true;
-}
-
-PathNode *MapCell::GetNode( int index )
-{
-	return _pathNodes[ index ];
-}
-
-int MapCell::NumNodes( void )
-{
-	return _pathNodes.NumObjects();
-}
-
-/*                         All
-                     work and no play
-                 makes Jim a dull boy. All
-               work and no  play makes Jim a
-             dull boy. All  work and no  play
-           makes Jim a dull boy. All work and no
-         play makes Jim a dull  boy. All work and
-        no play makes Jim a dull boy. All work and
-       no play makes Jim a dull boy. All work and no
-      play makes Jim a dull boy. All work and no play
-     makes Jim a dull boy. All work and no play makes
-    Jim a dull boy.  All work and no  play makes Jim a
-   dull boy. All work and no play makes Jim a dull boy.
-   All work and no play makes  Jim a dull boy. All work
-  and no play makes Jim a dull boy. All work and no play
-  makes Jim a dull boy. All work and no play makes Jim a
- dull boy. All work and no play makes Jim a dull boy. All
- work and no play makes  Jim a dull boy. All  work and no
- play makes Jim a dull boy. All work and no play makes Jim
- a dull boy. All work  and no play makes Jim  a dull boy.
- All work and no play makes Jim  a dull boy. All work and
- no play makes Jim a dull boy. All work and no play makes
- Jim a dull boy.  All work and no  play makes Jim a  dull
- boy. All work and no play makes Jim a dull boy. All work
- and no play makes Jim  a dull boy. All work  and no play
- makes Jim a dull boy.  All work and no play  makes Jim a
- dull boy. All work and no play makes Jim a dull boy. All
-  work and no play makes Jim a dull boy. All work and no
-  play makes Jim a dull boy.  All work and no play makes
-   Jim a dull boy. All work and no play makes Jim a dull
-   boy. All work and no play  makes Jim a dull boy. All
-    work and no play makes Jim a dull boy. All work and
-     no play makes  Jim a dull  boy. All work  and no
-      play makes Jim a dull boy. All work and no play
-       makes Jim a dull  boy. All work and  no play
-        makes Jim a dull boy. All work and no play
-         makes Jim a  dull boy. All  work and no
-           play makes Jim a  dull boy. All work
-             and no play makes Jim a dull boy.
-               All work  and no  play makes
-                 Jim a dull boy. All work
-                     and no play makes
-                          Jim  a
-*/
-
 CLASS_DECLARATION( Listener, PathManager, NULL )
 {
-	{ &EV_AI_SavePaths,						&PathManager::SavePathsEvent },
-	{ &EV_AI_LoadNodes,						&PathManager::LoadNodes },
-	{ &EV_AI_SaveNodes,						&PathManager::SaveNodes },
+	{ &EV_AI_SavePaths,						&PathManager::NoopEvent },
+	{ &EV_AI_LoadNodes,						&PathManager::NoopEvent },
+	{ &EV_AI_SaveNodes,						&PathManager::NoopEvent },
 	{ &EV_AI_ClearNodes,					&PathManager::ClearNodes },
-	{ &EV_AI_OptimizeNodes,					&PathManager::OptimizeNodes },
+	{ &EV_AI_OptimizeNodes,					&PathManager::NoopEvent },
 	{ &EV_AI_SetNodeFlags,					&PathManager::SetNodeFlagsEvent },
-	{ &EV_AI_RecalcPaths,					&PathManager::RecalcPathsEvent },
-	{ &EV_AI_CalcPath,						&PathManager::CalcPathEvent },
-	{ &EV_AI_CalcAllPaths,					&PathManager::CalcAllPaths },
+	{ &EV_AI_RecalcPaths,					&PathManager::NoopEvent },
+	{ &EV_AI_CalcPath,						&PathManager::NoopEvent },
+	{ &EV_AI_CalcAllPaths,					&PathManager::NoopEvent },
 
 	{ &EV_AI_ConnectNodes,					&PathManager::connectNodes },
 	{ &EV_AI_DisconnectNodes,				&PathManager::disconnectNodes },
-	
+
 	{ NULL, NULL }
 };
 
-
 PathManager::PathManager()
 {
-	thePathManager.ResetNodes();
+	_loadingArchive = false;
+	_pathNodesCalculated = true;
 }
 
 PathManager::~PathManager()
 {
-	thePathManager.ResetNodes();
+	ResetNodes();
 }
 
-void PathManager::AddToGrid( PathNode *node, int x, int y )
+void PathManager::NoopEvent( Event * )
 {
-	PathNode *node2;
-	MapCell *cell;
-	int numnodes;
-	int i;
-	int j;
-	byte maxheight[ NUM_WIDTH_VALUES ];
-	
-	cell = GetMapCell( x, y );
-	if ( !cell )
-	{
-		return;
-	}
-	
-	if ( !cell->AddNode( node ) )
-	{
-		warning( "AddToGrid", "Node overflow at ( %d, %d )\n", x, y );
-		return;
-	}
-	
-	if ( !IsLoadingArchive() )
-	{
-		//
-		// explicitly link up the targets and their destinations
-		//
-		if ( node->nodeflags & AI_JUMP )
-		{
-			if ( node->target.length() > 1 )
-            {
-				node2 = FindNode( node->target.c_str() );
-				if ( node2 && !node->ConnectedTo( node2 ) )
-				{
-					for( j = 0; j < NUM_WIDTH_VALUES; j++ )
-					{
-						maxheight[ j ] = MAX_HEIGHT;
-					}
-					
-					if ( node != node2 )
-						node->ConnectTo( node2, maxheight );
-					else
-						gi.WDPrintf( "Can't connect pathnode to itself (%s)", node->target.c_str() );
-				}
-            }
-		}
-		
-		// Connect the node to its neighbors
-		numnodes = cell->NumNodes();
-		for( i = 0; i < numnodes; i++ )
-		{
-			node2 = ( PathNode * )cell->GetNode( i );
-			if ( node2 == node )
-			{
-				continue;
-			}
-			
-			if ( !node->ConnectedTo( node2 ) )
-            {
-				if ( node->ClearPathTo( node2, maxheight ) || node->LadderTo( node2, maxheight ) )
-				{
-					node->ConnectTo( node2, maxheight );
-				}
-            }
-			
-			if ( !node2->ConnectedTo( node ) )
-            {
-				if ( node2->ClearPathTo( node, maxheight ) || node2->LadderTo( node, maxheight ) )
-				{
-					node2->ConnectTo( node, maxheight );
-				}
-            }
-		}
-	}
-}
-
-qboolean PathManager::RemoveFromGrid( PathNode *node, int x, int y )
-{
-	MapCell	*cell = GetMapCell( x, y );
-	if ( !cell->RemoveNode( node ) )
-	{
-		return false;
-	}
-	
-	return true;
-}
-
-int PathManager::NodeCoordinate( float coord )
-{
-	return ( ( int )coord + MAX_WORLD_COORD - ( PATHMAP_CELLSIZE / 2 ) ) / PATHMAP_CELLSIZE;
-}
-
-int PathManager::GridCoordinate( float coord )
-{
-	return ( ( int )coord + MAX_WORLD_COORD ) / PATHMAP_CELLSIZE;
-}
-
-void PathManager::AddNodeToGrid( PathNode *node )
-{
-	if ( gi.Nav_FindPath )
-	{
-		return;
-	}
-	int x;
-	int y;
-	
-	assert( node );
-	
-	if ( !IsLoadingArchive() )
-	{
-		gi.DPrintf( "." );
-	}
-	
-	
-	x = NodeCoordinate( node->origin[ 0 ] );
-	y = NodeCoordinate( node->origin[ 1 ] );
-	
-	AddToGrid( node, x, y );
-	AddToGrid( node, x + 1, y );
-	AddToGrid( node, x,	y + 1 );
-	AddToGrid( node, x + 1, y + 1 );
-	
-	node->gridX = x;
-	node->gridY = y;
-}
-
-void PathManager::RemoveNodeFromGrid( PathNode *node )
-{
-	if ( gi.Nav_FindPath )
-	{
-		return;
-	}
-	int x;
-	int y;
-	
-	assert( node );
-	
-	x = node->gridX;
-	y = node->gridY;
-	
-	RemoveFromGrid( node, x, y );
-	RemoveFromGrid( node, x + 1, y );
-	RemoveFromGrid( node, x, y + 1 );
-	RemoveFromGrid( node, x + 1, y + 1 );
-}
-
-void PathManager::UpdateNode( PathNode *node )
-{
-	if ( gi.Nav_FindPath )
-	{
-		return;
-	}
-	int x;
-	int y;
-	int mx;
-	int my;
-	
-	assert( node );
-	
-	x = NodeCoordinate( node->origin[ 0 ] );
-	y = NodeCoordinate( node->origin[ 1 ] );
-	
-	mx = node->gridX;
-	my = node->gridY;
-	
-	RemoveFromGrid( node, mx, my );
-	RemoveFromGrid( node, mx + 1, my );
-	RemoveFromGrid( node, mx, my + 1 );
-	RemoveFromGrid( node, mx + 1, my + 1 );
-	
-	AddToGrid( node, x, y );
-	AddToGrid( node, x + 1, y );
-	AddToGrid( node, x,	y + 1 );
-	AddToGrid( node, x + 1, y + 1 );
-	
-	node->gridX = x;
-	node->gridY = y;
-}
-
-MapCell *PathManager::GetMapCell( int x, int y )
-{
-	if ( gi.Nav_FindPath )
-	{
-		return NULL;
-	}
-	if ( x < 0 ) x = 0;
-	else if ( x >= PATHMAP_GRIDSIZE ) x = PATHMAP_GRIDSIZE - 1;
-	if ( y < 0 ) y = 0;
-	else if ( y >= PATHMAP_GRIDSIZE ) y = PATHMAP_GRIDSIZE - 1;
-	if ( _mapCells[x][y] == NULL )
-	{
-		_mapCells[x][y] = new MapCell();
-	}
-	return _mapCells[x][y];
-}
-
-MapCell *PathManager::GetMapCell( const Vector &pos )
-{
-	int x;
-	int y;
-	
-	x = GridCoordinate( pos[ 0 ] );
-	y = GridCoordinate( pos[ 1 ] );
-	
-	return GetMapCell( x, y );
+	_pathNodesCalculated = true;
 }
 
 PathNode *PathManager::NearestNode( const Vector &pos, Entity *ent, const bool usebbox, const bool checkWalk )
 {
-	Vector	delta;
-	PathNode	*node;
-	PathNode	*bestnode;
-	float		bestdist;
-	float		dist;
-	int		n;
-	int		i;
-	Vector	min;
-	Vector	max;
-
+	Vector min, max;
 	if ( ent && usebbox )
 	{
 		min = ent->mins;
@@ -1578,86 +1054,27 @@ PathNode *PathManager::NearestNode( const Vector &pos, Entity *ent, const bool u
 		max = Vector( 16.0f, 16.0f, 40.0f );
 	}
 
-	// Unbounded scan over authored pathnodes when .dfnav replaces the 64x64 grid (REF-03).
-	if ( gi.Nav_FindPath )
+	PathNode *bestnode = NULL;
+	float bestdist = 999999999.0f;
+	const int total = _pathNodes.NumObjects();
+	for ( int i = 0; i < total; i++ )
 	{
-		bestnode = NULL;
-		bestdist = 999999999.0f;
-		const int total = _pathNodes.NumObjects();
-		for ( i = 0; i < total; i++ )
-		{
-			node = _pathNodes[ i ];
-			if ( !node )
-				continue;
-			delta = node->origin - pos;
-			if ( abs( (int)delta[ 2 ] ) > 128 )
-				continue;
-			dist = delta * delta;
-			if ( dist > 256.0f * 256.0f || dist >= bestdist )
-				continue;
-			if ( checkWalk && !node->CheckMove( ent, pos, min, max, false, false ) )
-				continue;
-			bestnode = node;
-			bestdist = dist;
-			if ( dist < 16.0f )
-				break;
-		}
-		return bestnode;
-	}
-
-	MapCell *cell = GetMapCell( pos );
-	if ( !cell )
-	{
-		return NULL;
-	}
-
-	n = cell->NumNodes();
-	
-	if ( ai_debugpath->integer )
-	{
-		gi.DPrintf( "NearestNode: Checking %d nodes\n", n );
-	}
-	
-	bestnode = NULL;
-	bestdist = 999999999; // greater than ( 8192 * sqr(2) ) ^ 2 -- maximum squared distance
-	for( i = 0; i < n; i++ )
-	{
-		node = ( PathNode * )cell->GetNode( i );
+		PathNode *node = _pathNodes[ i ];
 		if ( !node )
-		{
 			continue;
-		}
-		
-		if ( node->NumberOfConnections() == 0 )
-			continue;
-		
-		delta = node->origin - pos;
-		
-		// get the distance squared (faster than getting real distance)
-		dist = delta * delta;
-		
+		Vector delta = node->origin - pos;
 		if ( abs( (int)delta[ 2 ] ) > 128 )
 			continue;
-		
-		if ( dist > 256 * 256 )
+		float dist = delta * delta;
+		if ( dist > 256.0f * 256.0f || dist >= bestdist )
 			continue;
-		
-		if ( ( dist < bestdist ) )// && node->CheckMove( ent, pos, min, max, false, false ) )
-		{
-			if ( checkWalk && !node->CheckMove( ent, pos, min, max, false, false ) )
-				continue;
-			
-			bestnode = node;
-			bestdist = dist;
-			
-			// if we're close enough, early exit
-			if ( dist < 16.0f )
-            {
-				break;
-            }
-		}
+		if ( checkWalk && !node->CheckMove( ent, pos, min, max, false, false ) )
+			continue;
+		bestnode = node;
+		bestdist = dist;
+		if ( dist < 16.0f )
+			break;
 	}
-	
 	return bestnode;
 }
 
@@ -1731,24 +1148,10 @@ void PathManager::Archive( Archiver &arc )
 	}
 	else
 	{
-		int x;
-		int y;
-		
 		_loadingArchive = true;
-		
-		// Get rid of the nodes that were spawned by the map
 		thePathManager.ResetNodes();
 		CancelEventsOfType( EV_AI_CalcAllPaths );
-		
-		// Init the grid
-		for( x = 0; x < PATHMAP_GRIDSIZE; x++ )
-		{
-			for( y = 0; y < PATHMAP_GRIDSIZE; y++ )
-			{
-				GetMapCell( x, y )->Init();
-			}
-		}
-		int num;
+				int num;
 		arc.ArchiveInteger( &num );
 		
 		for( i = 0; i < num; i++ )
@@ -1876,449 +1279,32 @@ void PathManager::SetNodeFlagsEvent( Event *ev )
 	}
 }
 
-void PathManager::CalcPathEvent( Event *ev )
-{
-	int nodenum;
-	PathNode *node;
-	PathNode *node2;
-	int j;
-	byte maxheight[ NUM_WIDTH_VALUES ];
-	
-	nodenum = ev->GetInteger( 1 );
-	node = thePathManager.GetNode( nodenum );
-	
-	nodenum = ev->GetInteger( 2 );
-	node2 = thePathManager.GetNode( nodenum );
-	
-	if ( !node || !node2 )
-	{
-		ev->Error( "Node not found." );
-		return;
-	}
-	
-	if ( !node->ConnectedTo( node2 ) )
-	{
-		if ( node->ClearPathTo( node2, maxheight, false ) || node->LadderTo( node2, maxheight ) )
-		{
-			node->ConnectTo( node2, maxheight );
-		}
-		else if ( ( node->nodeflags & AI_JUMP ) && ( node->target == node2->targetname ) )
-		{
-			//FIXME
-			// don't hardcode size
-			for( j = 0; j < NUM_WIDTH_VALUES; j++ )
-			{
-				maxheight[ j ] = MAX_HEIGHT;
-			}
-			node->ConnectTo( node2, maxheight );
-		}
-	}
-	
-	if ( !node2->ConnectedTo( node ) )
-	{
-		if ( node2->ClearPathTo( node, maxheight, false ) || node2->LadderTo( node, maxheight ) )
-		{
-			node2->ConnectTo( node, maxheight );
-		}
-		else if ( ( node2->nodeflags & AI_JUMP ) && ( node2->target == node->targetname ) )
-		{
-			//FIXME
-			// don't hardcode size
-			for( j = 0; j < NUM_WIDTH_VALUES; j++ )
-			{
-				maxheight[ j ] = MAX_HEIGHT;
-			}
-			node2->ConnectTo( node, maxheight );
-		}
-	}
-}
-
-void PathManager::RecalcPathsEvent( Event *ev )
-{
-	int nodenum;
-	PathNode *node;
-	
-	nodenum = ev->GetInteger( 1 );
-	node = thePathManager.GetNode( nodenum );
-	if ( node )
-	{
-		UpdateNode( node );
-	}
-	else
-	{
-		ev->Error( "Node not found." );
-	}
-}
-
-qboolean PathManager::CanDropPath( const PathNode *node, const PathNode *node2, const PathNodeConnection *path )
-{
-	int i, j, k;
-	PathNode *inbetween_node;
-	PathNode *temp_node;
-	float dist;
-	float test_dist;
-	Vector delta;
-	qboolean found_better_path;
-	
-	// Calculate dist
-	
-	delta = node2->origin - node->origin;
-	dist = delta.length();
-	
-	// Try to find an inbetween node
-	
-	for( i = 0 ; i < node->NumberOfConnections() ; i++ )
-	{
-		inbetween_node = thePathManager.GetNode( node->_connections[ i ]->targetNodeIndex );
-		
-		for( j = 0 ; j < inbetween_node->NumberOfConnections() ; j++ )
-		{
-			temp_node = thePathManager.GetNode( inbetween_node->_connections[ j ]->targetNodeIndex );
-			
-			if ( temp_node == node2 )
-			{
-				found_better_path = true;
-				
-				// Calculate distance through inbetween node
-				
-				delta = node2->origin - inbetween_node->origin;
-				test_dist = delta.length();
-				
-				delta = inbetween_node->origin - node->origin;
-				test_dist += delta.length();
-				
-				// Make sure not too much longer
-				
-				if ( test_dist > ( dist * 1.25f ) )
-					found_better_path = false;
-				
-				for( k = 0 ; k < NUM_WIDTH_VALUES ; k++ )
-				{
-					// Make sure path is at least as wide
-					
-					if ( ( path->maxheight[ k ] > node->_connections[ i ]->maxheight[ k ] ) || 
-						( path->maxheight[ k ] > inbetween_node->_connections[ j ]->maxheight[ k ] ) )
-					{
-						found_better_path = false;
-						break;
-					}
-				}
-				
-				// If we found a better path, we can drop this one
-				
-				if ( found_better_path )
-					return true;
-			}
-		}
-	}
-	
-	// We didn't find a better path
-	
-	return false;
-}
-
-void PathManager::OptimizeNodes( Event *ev )
-{
-	if ( gi.Nav_FindPath )
-	{
-		_pathNodesCalculated = true;
-		return;
-	}
-	gi.ProcessLoadingScreen( "$$OptimizingPathnodeConnections$$" );
-	
-	for( int i = 0; i < _pathNodes.NumObjects(); i++ )
-	{
-		if ( _pathNodes[ i ] )
-		{
-			PathNode *node = _pathNodes[ i ];
-			
-			// See if we can drop any paths between this node and any of its children
-			for( int j = node->NumberOfConnections() - 1; j >= 0  ; j-- )
-			{
-				PathNode *node2 = thePathManager.GetNode( node->_connections[ j ]->targetNodeIndex );
-				if ( CanDropPath( node, node2, node->_connections[ j ] ) )
-				{
-					node->RemoveConnection( j );
-				}
-			}
-		}
-	}
-	
-	// Make sure nodes are saved
-	
-	_pathNodesCalculated = true;
-	
-	Com_Printf( "\nOptimized path nodes\n" );
-}
-
-qboolean PathManager::ArchiveNodes( const str &name, qboolean save )
-{
-	Archiver arc;
-	qboolean success;
-	
-	if ( save )
-	{
-		Vector   checksum;
-		int      tempInt;
-		
-		if ( !arc.Create( name, false ) )
-		{
-			gi.WDPrintf( "***********************************\n" );
-			gi.WDPrintf( "****** Couldn't write out pathfile\n" );
-			gi.WDPrintf( "***********************************\n" );
-			return false;
-		}
-		
-		tempInt = PATHFILE_VERSION;
-		arc.ArchiveInteger( &tempInt );
-		tempInt = NumNodes();
-		arc.ArchiveInteger( &tempInt );
-		Checksum( checksum );
-		arc.ArchiveVector( &checksum );
-		arc.ArchiveObject( this );
-		success = true;
-	}
-	else
-	{
-		int		version;
-		
-		success = false;
-		arc.Read( name, false );
-		arc.ArchiveInteger( &version );
-		if ( version == PATHFILE_VERSION )
-		{
-			int numnodes, file_numnodes;
-			Vector checksum, file_checksum;
-			
-			// get current values
-			numnodes = NumLoadNodes();
-			Checksum( checksum );
-			
-			// get file values
-			arc.ArchiveInteger( &file_numnodes );
-			arc.ArchiveVector( &file_checksum );
-			if (
-				( numnodes == file_numnodes ) &&
-				( checksum == file_checksum )
-				)
-            {
-				arc.ArchiveObject( this );
-				if ( arc.NoErrors() )
-				{
-					success = true;
-				}
-            }
-			else
-            {
-				gi.Printf( "Pathnodes have changed, rebuilding.\n" );
-            }
-		}
-		else
-		{
-			gi.Printf( "Expecting version %d path file.  Path file is version %d. ", PATHFILE_VERSION, version );
-		}
-		
-	}
-	arc.Close();
-	return success;
-}
-
-void PathManager::SaveNodes( Event *ev )
-{
-	str name;
-	
-	if ( ev->NumArgs() != 1 )
-	{
-		gi.WPrintf( "Usage: ai_save [filename]\n" );
-		return;
-	}
-	
-	name = ev->GetString( 1 );
-	
-	gi.Printf( "Archiving\n" );
-	
-	ArchiveNodes( name, true );
-	
-	gi.Printf( "done.\n" );
-	_pathNodesCalculated = false;
-}
-
-void PathManager::LoadNodes( Event *ev )
-{
-	Archiver arc;
-	str		name;
-	bool     rebuild;
-	
-	if ( ev->NumArgs() != 1 )
-	{
-		gi.WPrintf( "Usage: ai_load [filename]\n" );
-		return;
-	}
-	
-	gi.Printf( "Loading nodes...\n" );
-	
-	name = ev->GetString( 1 );
-	
-	rebuild = !ArchiveNodes( name, false );
-	
-	if ( rebuild )
-	{
-		// Only replace the file if this event was called from our init function (as opposed to the user
-		// calling us from the console)
-		if ( ( ev->GetSource() == EV_FROM_CODE ) )
-		{
-			gi.Printf( "Replacing file.\n\n" );
-			
-			// At this point, the nodes are still scheduled to find their neighbors, because we posted this event
-			// before we the nodes were spawned.  Post the event with 0 delay so that it gets processed after all
-			// the nodes find their neighbors.
-			PostEvent( EV_AI_SavePaths, 0.0f );
-		}
-		else
-		{
-			// otherwise, just let them know that the path file needs to be replaced.
-			gi.Printf( "Type 'ai_savepaths' at the console to replace the current path file.\n" );
-		}
-		
-		// Print out something fairly obvious
-		gi.DPrintf( "***********************************\n"
-			"***********************************\n"
-			"\n"
-			"Creating paths...\n"
-			"\n"
-			"***********************************\n"
-			"***********************************\n" );
-	}
-}
-
-void PathManager::SavePaths( void )
-{
-	str filename;
-	Event *ev;
-
-	if ( gi.Nav_FindPath )
-	{
-		return;
-	}
-	if ( IsLoadingArchive() )
-	{
-		// force it to zero since we probably had an error
-		gi.cvar_set( "ai_createnodes", "0" );
-	}
-	
-	if (
-		!IsLoadingArchive() &&
-		(
-		( ai_createnodes && ai_createnodes->integer ) ||
-		( _pathNodesCalculated )
-		)
-		)
-	{
-		filename = "maps/";
-		filename += level.mapname;
-		filename += ".pth";
-		
-		gi.DPrintf( "\nSaving path nodes to '%s'\n", filename.c_str() );
-		
-		ev = new Event( EV_AI_SaveNodes );
-		ev->AddString( filename );
-		ProcessEvent( ev );
-	}
-}
-
-void PathManager::SavePathsEvent( Event *ev )
-{
-	str temp;
-	
-	temp = ai_createnodes->string;
-	gi.cvar_set( "ai_createnodes", "1" );
-	
-	SavePaths();
-	
-	gi.cvar_set( "ai_createnodes", temp.c_str() );
-}
-
 void PathManager::Init( const char *mapname )
 {
-	int x;
-	int y;
-	str filename;
-	Event *ev;
-	
+	(void)mapname;
 	pathNodesChecksum = vec_zero;
-	_pathNodesCalculated = false;
-	
+	_pathNodesCalculated = true;
+
 	gi.AddCommand( "ai_savepaths" );
 	gi.AddCommand( "ai_save" );
 	gi.AddCommand( "ai_load" );
 	gi.AddCommand( "ai_clearnodes" );
 	gi.AddCommand( "ai_recalcpaths" );
-
 	gi.AddCommand( "ai_connectNodes" );
 	gi.AddCommand( "ai_disconnectNodes" );
 
-	ai_createnodes		= gi.cvar ("ai_createnodes", "0", 0);
-	ai_debugpath		= gi.cvar ("ai_debugpath", "0", 0);
-	ai_debuginfo		= gi.cvar ("ai_debuginfo", "0", 0);
-	ai_showroutes		= gi.cvar ("ai_showroutes", "0", 0);
-	ai_showroutes_distance = gi.cvar ("ai_showroutes_distance", "1000", 0);
-	ai_shownodenums   = gi.cvar ("ai_shownodenums", "0", 0);
-	ai_timepaths      = gi.cvar ("ai_timepaths", "0", 0);
-	ai_advanced_pathfinding = gi.cvar ("ai_advanced_pathfinding", "1", 0);
-	
+	ai_createnodes = gi.cvar( "ai_createnodes", "0", 0 );
+	ai_debugpath = gi.cvar( "ai_debugpath", "0", 0 );
+	ai_debuginfo = gi.cvar( "ai_debuginfo", "0", 0 );
+	ai_showroutes = gi.cvar( "ai_showroutes", "0", 0 );
+	ai_showroutes_distance = gi.cvar( "ai_showroutes_distance", "1000", 0 );
+	ai_shownodenums = gi.cvar( "ai_shownodenums", "0", 0 );
+	ai_timepaths = gi.cvar( "ai_timepaths", "0", 0 );
+	ai_advanced_pathfinding = gi.cvar( "ai_advanced_pathfinding", "1", 0 );
+
 	numLoadNodes = 0;
 	_loadingArchive = false;
-	
-	// Get rid of the nodes that were spawned by the map
 	thePathManager.ResetNodes();
-
-	// With .dfnav active, retire the 64x64 MapCell grid and legacy .pth loader (REF-03).
-	if ( gi.Nav_FindPath )
-	{
-		_pathNodesCalculated = true;
-		return;
-	}
-
-	// Init the grid
-	for( x = 0; x < PATHMAP_GRIDSIZE; x++ )
-	{
-		for( y = 0; y < PATHMAP_GRIDSIZE; y++ )
-		{
-			GetMapCell( x, y )->Init();
-		}
-	}
-	
-	if ( LoadingSavegame )
-	{
-		// no need to go further here
-		return;
-	}
-	
-	if ( mapname )
-	{
-		filename = "maps/";
-		filename += mapname;
-		filename += ".pth";
-		if ( gi.FS_ReadFile( filename.c_str(), NULL, true ) != -1 )
-		{
-			ev = new Event( EV_AI_LoadNodes );
-			ev->AddString( filename );
-			
-			// This can't happen until the world is spawned
-			PostEvent( ev, 0.0f );
-		}
-		else
-		{
-			// Print out something fairly obvious
-			gi.DPrintf( "***********************************\n"
-				"***********************************\n"
-				"\n"
-				"No paths found.  Creating paths...\n"
-				"\n"
-				"***********************************\n"
-				"***********************************\n" );
-		}
-	}
 }
 
 void PathManager::FindAllTargets( void )
@@ -2345,31 +1331,6 @@ void PathManager::FindAllTargets( void )
 				node->targetEntity = entity;
 				break;
 			}
-		}
-	}
-}
-
-void PathManager::CalcAllPaths( Event *ev )
-{
-	if ( gi.Nav_FindPath )
-	{
-		_pathNodesCalculated = true;
-		return;
-	}
-	for( int i = 0; i < _pathNodes.NumObjects(); i++ )
-	{
-		PathNode *node = _pathNodes[ i ];
-		
-		if ( node )
-		{
-			str loadingStatus;
-			loadingStatus = "$$GeneratingPathnodeConnections$$";
-			loadingStatus += i;
-			loadingStatus += " of ";
-			loadingStatus += _pathNodes.NumObjects();
-			gi.ProcessLoadingScreen( loadingStatus.c_str() );
-			
-			node->ProcessEvent( EV_Path_FindChildren );
 		}
 	}
 }
@@ -2418,10 +1379,8 @@ void PathManager::connectConnection( PathNode *node1, PathNode *node2 )
 			
 	if ( !node1->ConnectedTo( node2 ) )
 	{
-		if ( node1->ClearPathTo( node2, maxheight ) || node1->LadderTo( node2, maxheight ) )
-		{
-			node1->ConnectTo( node2, maxheight );
-		}
+		memset( maxheight, MAX_HEIGHT, sizeof( maxheight ) );
+		node1->ConnectTo( node2, maxheight );
 	}
 }
 

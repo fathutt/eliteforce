@@ -390,11 +390,6 @@ void Level::postLoad( void )
 {
 	thePathManager.FindAllTargets();
 	TeammateRoster::getInstance()->clearTeammates();
- 	//thePathManager.InsertNodesIntoGrid();
- 	//thePathManager.ConnectPathNodes();
-	//thePathManager.OptimizeNodes( NULL );
-
-	thePathManager.SavePaths();
 }
 
 //----------------------------------------------------------------

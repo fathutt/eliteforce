@@ -174,13 +174,9 @@ class PathNode : public Listener
 		str				&TargetName( void );
 		virtual void	Archive( Archiver &arc );
 
-		qboolean			CheckPath( const PathNode *node, const Vector &min, const Vector &max, qboolean fulltest = true );
-		Door				*CheckDoor( const Vector &pos );
-
-      qboolean       CheckMove( Entity *ent, const Vector &pos, const Vector &min, const Vector &max, qboolean allowdoors = false, qboolean fulltest = false );
+		qboolean			CheckMove( Entity *ent, const Vector &pos, const Vector &min, const Vector &max, qboolean allowdoors = false, qboolean fulltest = false );
 		qboolean			CheckMove( const Vector &pos, const Vector &min, const Vector &max );
-		qboolean			ClearPathTo( PathNode *node, byte maxheight[ NUM_WIDTH_VALUES ], qboolean fulltest = true );
-		qboolean			LadderTo( const PathNode *node, byte maxheight[ NUM_WIDTH_VALUES ] );
+		Door				*CheckDoor( const Vector &pos );
 		void				DrawConnections( void );
 		friend bool				operator==( const PathNode &node1, const PathNode &node2 ) { return (node1.origin == node2.origin) != 0; }
 		friend bool				operator!=( const PathNode &node1, const PathNode &node2 ) { return !( node1 == node2 ); }
@@ -192,31 +188,6 @@ class PathNode : public Listener
 
 typedef SafePtr<PathNode> PathNodePtr;
 
-//#define PATHMAP_CELLSIZE	2048		// Was 256
-#define PATHMAP_CELLSIZE	1024		// Was 256
-#define PATHMAP_MAX_DIST	256.0f
-#define PATHMAP_GRIDSIZE	( WORLD_SIZE / PATHMAP_CELLSIZE )	// 65536 / 2048 = 32 was 8192 * 2 / 256 = 64
-
-//#define PATHMAP_NODES		126			// 128 - sizeof( int ) / sizeof( short )
-#define PATHMAP_NODES		( 512 - sizeof( int ) / sizeof( short ) )
-
-class MapCell : public Class
-	{
-	private :
-		Container<PathNode *>	_pathNodes;
-		//int	numnodes;
-		//short	nodes[ PATHMAP_NODES ];
-
-	public :
-								MapCell();
-								~MapCell();
-		void					Init( void );
-		qboolean				AddNode( PathNode *node );
-		qboolean				RemoveNode( PathNode *node );
-		PathNode				*GetNode( int index );
-		int					NumNodes( void );
-	};
-
 class PathManager : public Listener
 {
 public:
@@ -225,27 +196,13 @@ public:
 							PathManager();
 							~PathManager();
 	void					Archive( Archiver &arc );
-	void					AddToGrid( PathNode *node, int x, int y );
 	void					AddNode( PathNode *node );
-	void					AddNodeToGrid( PathNode *node );
-	qboolean				RemoveFromGrid( PathNode *node, int x, int y );
-	void					RemoveNodeFromGrid( PathNode *node );
 	void					RemoveNode( PathNode *node );
-	void					UpdateNode( PathNode *node );
-	MapCell *				LookupMapCell( const int x, const int y ) const;
-	MapCell *				GetMapCell( const int x, const int y ) ;
-	MapCell	*				GetMapCell( const Vector &pos );
 	PathNode *				NearestNode( const Vector &pos, Entity *ent = NULL, const bool usebbox = true, const bool checkWalk = true );
 	void					Teleport( const Entity *teleportee,	const Vector &from,	const Vector &to );
 	void					ShowNodes( void );
 	void					Checksum( Vector &checksum );
-	void					SavePaths( void );
 	void					Init( const char *mapname );
-	void					InsertNodeIntoGrid( PathNode &node );
-	void					RemoveNodeFromGrid( PathNode &node );
-	void					InsertNodesIntoGrid( void );
-	void					ConnectToNeighbors( PathNode &node );
-//	void					ConnectPathNodes( void );
 	void					FindAllTargets( void );
 	PathNode *				FindNode( const char *name );
 	PathNode *				GetNode( int num );
@@ -260,7 +217,6 @@ public:
 	int						NumberOfSpecialNodes( void ) const;
 	PathNode *				GetSpecialNode( const int index ) const;
 	void					AddSpecialNode( PathNode &pathNode );
-	void					OptimizeNodes( Event *ev );
 	void					DrawAllConnections( void );
 
 	void					connectNodes( Event *ev );
@@ -272,27 +228,14 @@ public:
 	void					disconnectConnection( PathNode *node1, PathNode *node2 );
 
 private:
-	void					ConnectToNeighbor( PathNode &node, const int x, const int y );
-	bool					RemoveFromGrid( PathNode &node, const int x, const int y );
-	int						NodeCoordinate( float coord );
-	int						GridCoordinate( float coord );
 	void					ClearNodes( Event *ev );
-	void					LoadNodes( Event *ev );
-	void					SaveNodes( Event *ev );
-	qboolean				CanDropPath( const PathNode *node, const PathNode *node2, const PathNodeConnection *path );
-	qboolean				ArchiveNodes( const str &name, qboolean save );
-	void					SavePathsEvent( Event *ev );
 	void					SetNodeFlagsEvent( Event *ev );
-	void					RecalcPathsEvent( Event *ev );
-	void					CalcPathEvent( Event *ev );
-	void					CalcAllPaths( Event *ev );
+	void					NoopEvent( Event *ev );
 
 	Container<PathNode *>	_pathNodes;
 	Container<PathNode *>	_specialPathNodes;
 	bool					_loadingArchive;
 	bool					_pathNodesCalculated;
-
-	MapCell *				_mapCells[PATHMAP_GRIDSIZE][PATHMAP_GRIDSIZE];
 };
 
 extern PathManager thePathManager;

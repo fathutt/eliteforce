@@ -6185,72 +6185,25 @@ PathNode *Actor::NearestNodeInPVS (	const Vector &pos	)
 	{
 	Vector	delta;
 	PathNode	*node;
-	PathNode	*bestnode;
-	float		bestdist;
+	PathNode	*bestnode = NULL;
+	float		bestdist = 999999999.0f;
 	float		dist;
-	int		number_nodes;
-	int		i;
-	MapCell	*cell;
-	Vector	min;
-	Vector	max;
-
-
-	if ( gi.Nav_FindPath )
+	const int total = thePathManager.NumNodes();
+	for ( int i = 0; i < total; i++ )
 		{
-		bestnode = NULL;
-		bestdist = 999999999.0f;
-		const int total = thePathManager.NumNodes();
-		for ( i = 0; i < total; i++ )
-			{
-			node = thePathManager.GetNode( i );
-			if ( !node )
-				continue;
-			delta = node->origin - pos;
-			dist = delta * delta;
-			if ( dist < bestdist && gi.inPVS( node->origin, (Vector)pos ) )
-				{
-				bestnode = node;
-				bestdist = dist;
-				if ( dist < 16.0f )
-					break;
-				}
-			}
-		return bestnode;
-		}
-
-	cell = thePathManager.GetMapCell( pos );
-
-	if ( !cell )
-		return NULL;
-
-	number_nodes = cell->NumNodes();
-
-	bestnode = NULL;
-	bestdist = 999999999.0f; // greater than ( 8192 * sqr(2) ) ^ 2 -- maximum squared distance
-
-	for( i = 0; i < number_nodes; i++ )
-		{
-		node = ( PathNode * )cell->GetNode( i );
-
+		node = thePathManager.GetNode( i );
 		if ( !node )
 			continue;
-
-      delta = node->origin - pos;
-
-		// get the distance squared (faster than getting real distance)
+		delta = node->origin - pos;
 		dist = delta * delta;
-
-      if ( ( dist < bestdist ) && gi.inPVS( node->origin, (Vector)pos ) )
+		if ( dist < bestdist && gi.inPVS( node->origin, (Vector)pos ) )
 			{
 			bestnode = node;
 			bestdist = dist;
-
-         // if we're close enough, early exit
-         if ( dist < 16.0f )
-            break;
+			if ( dist < 16.0f )
+				break;
 			}
 		}
-
 	return bestnode;
 	}
 
