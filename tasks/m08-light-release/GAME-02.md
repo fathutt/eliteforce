@@ -5,7 +5,6 @@ status: pending
 effort: l
 tags: ["game", "игровая-логика-(fgame)"]
 phase: "m08-light-release"
-dependencies: ["GAME-01"]
 ---
 
 ## Задача
