@@ -95,35 +95,6 @@ void CL_InitGameCvars( void )
 	Cvar_Register( nullptr, "s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART );
 	Cvar_Register( nullptr, "g_subtitles", "0", CVAR_ARCHIVE );
 	Cvar_Register( nullptr, "g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
-
-	const df3GameDesc_t *desc = DF3_GameDesc();
-	if ( !Com_GameChosen() || !desc || !desc->loaded || !desc->customCharacter ) {
-		return;
-	}
-
-	Cvar_Register( nullptr, "g_char_skin_head",    "head_a1",  CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "g_char_skin_torso",   "torso_a1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "g_char_skin_legs",    "lower_a1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "g_char_color_red",    "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "g_char_color_green",  "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "g_char_color_blue",   "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-
-	Cvar_Register( nullptr, "tier_storyinfo",            "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
-	Cvar_Register( nullptr, "tiers_complete",            "",  CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
-
-	// 0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
-	Cvar_Register( nullptr, "g_dismemberment", "3", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "cg_gunAutoFirst", "1", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "d_slowmodeath", "3", CVAR_ARCHIVE );
-
-	Cvar_Register( nullptr, "cg_runpitch", "0.002", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "cg_runroll",  "0.005", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "cg_bobup",    "0.005", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "cg_bobpitch", "0.002", CVAR_ARCHIVE );
-	Cvar_Register( nullptr, "cg_bobroll",  "0.002", CVAR_ARCHIVE );
-
-	Cvar_Register( nullptr, "ui_disableWeaponSway", "0", CVAR_ARCHIVE );
 }
 
 // CL_InitUI

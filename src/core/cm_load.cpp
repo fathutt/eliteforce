@@ -26,8 +26,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cm_local.h"
 #include "cm_dfw.h"
-#include "core/saved_game.h"
-#include "core/saved_game_helper.h"
 
 #include <algorithm>
 
@@ -367,28 +365,4 @@ int CM_ModelContents( clipHandle_t model, int subBSPIndex )
 	if ( !sub || !world )
 		return 0;
 	return CM_DfwSubModelContents( *world, *sub );
-}
-
-void CM_WritePortalState()
-{
-	df3::SavedGameHelper saved_game(
-		&df3::SavedGame::get_instance() );
-
-	saved_game.write_chunk<int32_t>(
-		INT_ID( 'P', 'R', 'T', 'S' ),
-		cmg.areaPortals.data(),
-		cmg.numAreas * cmg.numAreas );
-}
-
-void CM_ReadPortalState()
-{
-	df3::SavedGameHelper saved_game(
-		&df3::SavedGame::get_instance() );
-
-	saved_game.read_chunk<int32_t>(
-		INT_ID( 'P', 'R', 'T', 'S' ),
-		cmg.areaPortals.data(),
-		cmg.numAreas * cmg.numAreas );
-
-	CM_FloodAreaConnections( cmg );
 }

@@ -91,10 +91,6 @@ qboolean	CM_AreasConnected( int area1, int area2 );
 
 int			CM_WriteAreaBits( byte *buffer, int area );
 
-//for savegames
-void		CM_WritePortalState ();
-void		CM_ReadPortalState ();
-
 // cm_marks.c
 int	CM_MarkFragments( int numPoints, const vec3_t *points, const vec3_t projection,
 				   int maxPoints, vec3_t pointBuffer, int maxFragments, markFragment_t *fragmentBuffer );

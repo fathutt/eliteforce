@@ -77,15 +77,9 @@ void R_InitSkins(void);
 qhandle_t RE_RegisterSkin(const char* name);
 void R_SkinList_f(void);
 
-// Synthesize animation table text from .dfo clips under <skel>.clips/*.dfo
-// (falls back to animation.cfg only if no .dfo clips exist for that skeleton).
-int RE_GetAnimationCFG(const char* psCFGFilename, char* psDest, int iDestSize);
-
 // Unified Vulkan draw submission & backend tessellation.
-void R_DfoPrepareEntityPoses(const trRefdef_t* refdef);
 void R_DfoEmitAutoThrusters(const refEntity_t* ent);
 void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum);
-void R_AddDfoGhoulSurfaces(trRefEntity_t* ent, int entityNum);
 void RB_SurfaceDfo(const srfDfo_t* surf);
 void RB_SurfaceDfoGore(const srfDfoGore_t* surf);
 
@@ -97,17 +91,5 @@ void R_DfoSubmitInstancedBatch(qhandle_t hModel,
 							   uint32_t instanceCount,
 							   int fogIndex);
 void RB_SurfaceDfoInstanced(const srfDfoInstanced_t* surf);
-
-// PHY-04: Client-side cosmetic ragdoll bone accessors on DfoModelInstance.
-qboolean DFO_RagdollGetPose(CGhoul2Info_v& ghoul2, const void** outSkeleton, const void** outWorldMatrices);
-qboolean DFO_RagdollApplyPose(CGhoul2Info_v& ghoul2, const void* worldMatrices, size_t count);
-void DFO_RagdollClear(CGhoul2Info_v& ghoul2);
-// MDL-1: Client-side additive facial layer state (viseme/emotion/blink).
-void G2API_SetFacialState(CGhoul2Info* ghlInfo, int viseme, float visemeWeight, int emotion, float emotionWeight, float blinkWeight);
-
-// Ghoul2 instance array factory (replaces src/render/ghoul2/G2_API.cpp).
-IGhoul2InfoArray& TheGhoul2InfoArray(void);
-void G2Time_ResetTimers(void);
-void G2Time_ReportTimers(void);
 
 #endif // DF3_RENDER_VULKAN_TR_DFO_H

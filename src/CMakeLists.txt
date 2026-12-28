@@ -102,11 +102,9 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/client/keycodes.h"
 
 		"${SrcDir}/client/cl_cgame.cpp"
-		"${SrcDir}/client/cl_ragdoll.cpp"
 		"${SrcDir}/client/cl_cin.cpp"
 		"${SrcDir}/client/cl_binds.cpp"
 		"${SrcDir}/client/cl_binds.h"
-		"${SrcDir}/client/cl_animnames.cpp"
 		"${SrcDir}/client/cl_console.cpp"
 		"${SrcDir}/client/cl_input.cpp"
 		"${SrcDir}/client/cl_keys.cpp"
@@ -196,9 +194,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/qcommon.h"
 		"${SrcDir}/core/game_version.h"
 
-		"${SrcDir}/core/i_saved_game.h"
-		"${SrcDir}/core/saved_game.h"
-		"${SrcDir}/core/saved_game.cpp"
 		"${SrcDir}/core/jobs.cpp"
 		"${SrcDir}/core/jobs.h"
 		"${SrcDir}/core/profile.cpp"
@@ -215,8 +210,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/dfscript.cpp"
 		"${SrcDir}/core/dfm_load.h"
 		"${SrcDir}/core/dfm_load.cpp"
-		"${SrcDir}/core/dfscript_code.h"
-		"${SrcDir}/core/dfscript_code.cpp"
 		"${SrcDir}/core/game_desc.h"
 		"${SrcDir}/core/game_desc.cpp"
 		"${SrcDir}/core/text_def.h"
@@ -252,10 +245,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfnav.cpp"
 		"${SrcDir}/asset/ktx2.h"
 		"${SrcDir}/asset/ktx2.cpp"
-		"${SrcDir}/asset/normal_weld.h"
-		"${SrcDir}/asset/normal_weld.cpp"
-		"${SrcDir}/core/saved_game_helper.h"
-		"${SrcDir}/core/saved_game_helper_fwd.h"
 		"${SrcDir}/core/scope_guard.h"
 
 		${SharedCommonFiles}

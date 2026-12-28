@@ -27,16 +27,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
-#include "cl_ragdoll.h"
 extern void DF3_Physics_Shutdown();
 #include "cl_options.h"
 #include "client_ui.h"
 #include "ui/rml/cl_rml.h"
 #include <limits.h>
-#include "../core/dfo_g2_types.h"
 #include "core/stringed_ingame.h"
 #include "platform/sys/sys_loadlib.h"
-#include "core/saved_game.h"
 #include "core/game_desc.h"
 #include "core/local_link.h"
 
@@ -90,11 +87,6 @@ clientStatic_t		cls;
 
 // Structure containing functions exported from refresh DLL
 refexport_t	re;
-
-//RAZFIXME: BAD BAD, maybe? had to move it out of ghoul2_shared.h -> CGhoul2Info_v at the least..
-IGhoul2InfoArray &_TheGhoul2InfoArray( void ) {
-	return re.TheGhoul2InfoArray();
-}
 
 static void CL_ShutdownRef( qboolean restarting );
 void CL_InitRef( void );
@@ -189,7 +181,6 @@ void CL_PrepareGameSwitch( qboolean hadGame ) {
 		cls.rendererStarted = qfalse;
 	}
 
-	CL_Ragdoll_Shutdown();
 	DF3_Physics_Shutdown();
 
 	if ( re.PurgeGameAssets ) {
@@ -1223,7 +1214,6 @@ void CL_Shutdown( void ) {
 	recursive = qtrue;
 
 	CL_HotReloadShutdown();
-	CL_Ragdoll_Shutdown();
 	CL_ShutdownUI();
 	CL_RmlShutdown();
 	CL_Disconnect();

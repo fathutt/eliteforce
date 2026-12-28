@@ -43,41 +43,14 @@ typedef enum {
 	CG_CROSSHAIR_PLAYER,
 	CG_CAMERA_POS,
 	CG_CAMERA_ANG,
-/*
-Ghoul2 Insert Start
-*/
-
-	CG_RESIZE_G2_BOLT,
-	CG_RESIZE_G2,
-	CG_RESIZE_G2_BONE,
-	CG_RESIZE_G2_SURFACE,
-	CG_RESIZE_G2_TEMPBONE,
-/*
-Ghoul2 Insert End
-*/
-	CG_DRAW_DATAPAD_HUD,
-	CG_DRAW_DATAPAD_OBJECTIVES,
-	CG_DRAW_DATAPAD_WEAPONS,
-	CG_DRAW_DATAPAD_INVENTORY,
-	CG_DRAW_DATAPAD_FORCEPOWERS,
 
 	// The datapad, as data rather than as five pages of drawing.
-	//
-	// arg0 is a datapadState_t to fill in; see src/engine/api/datapad.h for why it is
-	// a pull and why the text comes across the way it does. The five above are
-	// what this replaced. Both games have retired all five traps (the last four
-	// in UI-80, 24.09) and no cgame answers them; the ordinals stay because the
-	// interface is positional.
 	CG_GET_DATAPAD_STATE,
 
-	// What the player knows and carries, read and written. See
-	// src/engine/api/loadout.h; the two screens that edit it used to reach into
-	// g_entities[0] from the other side of this interface.
 	CG_GET_LOADOUT,
 	CG_SET_LOADOUT,
 
 	// Dedicated HUD data channel separate from playerState_t::stats[] (UI-97).
-	// arg0 is a hudState_t to fill in; see src/engine/api/hud.h.
 	CG_GET_HUD_STATE,
 
 	// Diegetic Starfleet PADD viewmodel state sync (UI-03):

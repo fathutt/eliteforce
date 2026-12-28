@@ -41,7 +41,6 @@ static int					s_prevArmor = -1;
 static int					s_visorHitUntilMs = 0;
 static float				s_lastVisorRightDp = -1.0f;
 static float				s_lastVisorTopDp = -999.0f;
-static float				s_lastVisorCa = -1.0f;
 
 // EVERY DOCUMENT POINTER GOES WHEN ITS CONTEXT DOES, and these were the ones
 // that did not. The display and the selector arrived after the list in
@@ -69,8 +68,6 @@ void CL_RmlForgetLaterDocuments( void )
 	s_visorHitUntilMs = 0;
 	s_lastVisorRightDp = -1.0f;
 	s_lastVisorTopDp = -999.0f;
-	s_lastVisorCa = -1.0f;
-	Cvar_Set( "r_visorHitChromatic", "0" );
 }
 
 typedef struct hudTrace_s
@@ -130,10 +127,6 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		s_hudTraceSeen = qfalse;
 		s_lastVisorRightDp = -1.0f;
 		s_lastVisorTopDp = -999.0f;
-		if ( s_lastVisorCa > 0.0f ) {
-			s_lastVisorCa = 0.0f;
-			Cvar_Set( "r_visorHitChromatic", "0" );
-		}
 	}
 	if ( !wantHud && rml_zoom ) {
 		rml_zoom->Close();
@@ -556,14 +549,6 @@ void CL_RmlHud( void )
 				s_lastVisorTopDp = shiftY;
 				visor->SetProperty( "top", va( "%.1fdp", shiftY ) );
 			}
-		}
-
-		// Sync transient periphery chromatic aberration pulse on shield/health impact.
-		const bool visorActive = ( hud.mode != HUDMODE_NONE );
-		const float caPulse = DF3_HudVisorHitChromatic( visorActive ? hitIntensity : 0.0f, true );
-		if ( std::fabs( caPulse - s_lastVisorCa ) > 0.005f ) {
-			s_lastVisorCa = caPulse;
-			Cvar_SetValue( "r_visorHitChromatic", caPulse );
 		}
 	}
 

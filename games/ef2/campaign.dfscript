@@ -33,6 +33,7 @@ campaign {
 			map: s02e01_sfa
 			parts: m2l0-sfa, m2l1-sfa, m2l2-sfa
 			legacy_maps: m2l3-sfa
+			ambient_set: "sfa_campus", "outdoor"
 		}
 		s02e02 {
 			number: 2
@@ -42,6 +43,7 @@ campaign {
 			subtitle: "Derelict Starfleet Vessel in the Expanse"
 			map: s02e02_uss_dallas
 			parts: m3l1a-forever, m3l1b-forever, m3l2-forever
+			ambient_set: "dallas_interior", "metal"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.09 0.16 0.24"
@@ -70,6 +72,7 @@ campaign {
 			map: s02e03_attrexian_station
 			parts: m4l1a-attrexian_station, m4l1b-attrexian_station, m4l2b-attrexian_station
 			legacy_maps: m4l2a-attrexian_station
+			ambient_set: "attrexian_station", "metal"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.09 0.17 0.21"
@@ -96,6 +99,7 @@ campaign {
 			subtitle: "Ancient Idryll Citadel on Drull III"
 			map: s02e04_drull_ruins1
 			parts: m5l1a-drull_ruins1, m5l1b-drull_ruins1, m5l2a-drull_ruins1, m5l2b-drull_ruins1, m5l2c-drull_ruins1
+			ambient_set: "drull_ruins_hall", "canyon"
 		}
 		s02e05 {
 			number: 5
@@ -105,6 +109,7 @@ campaign {
 			subtitle: "Defense of USS Enterprise-E"
 			map: s02e05_enterprise_siege
 			parts: m6l0-attack, m6-deck1_bridge_redalert, m6-deck8_redalert, m6-deck16_engineering, m6-exterior
+			ambient_set: "ent_corridor", "corridor"
 		}
 		s02e06 {
 			number: 6
@@ -114,6 +119,7 @@ campaign {
 			subtitle: "Colony Rescue & Exomorph Siege"
 			map: s02e06_attrexian_colony
 			parts: m7l1a-attrexian_colony, m7l1b-attrexian_colony, m7l2a-attrexian_colony, m7l2b-attrexian_colony, m7l2c-attrexian_colony
+			ambient_set: "attrexian_colony", "outdoor"
 		}
 		s02e07 {
 			number: 7
@@ -123,6 +129,7 @@ campaign {
 			subtitle: "Subterranean Sanctum of Drull"
 			map: s02e07_drull_ruins2
 			parts: m8l1a-drull_ruins2, m8l1b-drull_ruins2, m8l2a-drull_ruins2, m8l2b-drull_ruins2
+			ambient_set: "drull_ruins_hall", "canyon"
 		}
 		s02e08 {
 			number: 8
@@ -132,6 +139,7 @@ campaign {
 			subtitle: "Mercenary Stronghold & Empty Crown"
 			map: s02e08_klingon_outpost
 			parts: m9l1a-klingon_base, m9l1b-klingon_base, m9l2-klingon_base
+			ambient_set: "klingon_base", "metal"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.22 0.11 0.08"
@@ -159,6 +167,7 @@ campaign {
 			map: s02e09_romulan_finale
 			parts: m10l1-romulan_installation, m10l2a-romulan_installation, m10l2b-romulan_installation, m11l1a-drull_ruins3, m11l2a-drull_ruins3, m11l3a-drull_ruins3_boss, m11l3b-drull_ruins3_boss
 			legacy_maps: m11l1b-drull_ruins3, m12-end
+			ambient_set: "romulan_interior", "metal"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.07 0.21 0.16"
@@ -184,6 +193,7 @@ campaign {
 			subtitle: "Bridge, Engineering, Crew Quarters & Holodeck"
 			map: uss_enterprise_e
 			parts: ent-deck1_bridge, ent-deck7a, ent-deck7b, ent-deck7c, ent-deck8, ent-deck11, ent-deck16_engineering, ent-training1, ent-training2, ent-training3, ent-training4
+			ambient_set: "ent_corridor", "corridor"
 			is_hub: yes
 		}
 	}

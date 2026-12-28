@@ -965,6 +965,18 @@ typedef struct trRefdef_s {
 	float				dofAperture;
 	float				dofMaxBlur;
 
+	// Per-frame volumetric height fog from cgame (REF-04).
+	qboolean			heightFogEnable;
+	float				heightFogColor[3];
+	float				heightFogDensity;
+	float				heightFogFalloff;
+	float				heightFogPlaneZ;
+	float				heightFogStartDist;
+	float				heightFogMaxOpacity;
+
+	// Per-frame right-visor impact chromatic aberration pulse (0..0.5, REF-04).
+	float				visorHitChromatic;
+
 	// 1 bits will prevent the associated area from rendering at all
 	byte				areamask[MAX_MAP_AREA_BYTES];
 	qboolean			areamaskModified;			// qtrue if areamask changed since last scene
@@ -2252,7 +2264,7 @@ void		vk_upload_ktx2_image( image_t *image, const df3::ktx2::Image &ktx );
 image_t		*R_AllocImage( const char *name, int width, int height, imgFlags_t flags, int format, uint32_t type );
 void		R_FillImage( image_t *image, byte *pic );
 image_t		*R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth );
-qboolean	R_GetActiveHeightFog( df3::godrays::HeightFogParams *out );
+qboolean	R_GetActiveHeightFog( df3::godrays::HeightFogParams *out, const trRefdef_t *refdef = nullptr );
 void		R_ParsePostProcessEntities( const char *entityString );
 void		R_ParseWorldVolumetricEntities( const char *entityString );
 void		R_SubmitWorldVolumetricEntities( const refdef_t *fd );
@@ -2453,9 +2465,6 @@ void R_AddBrushModelSurfaces( trRefEntity_t *ent, int entityNum );
 void R_AddWorldSurfaces( viewParms_t *viewParms, trRefdef_t *refdef );
 qboolean R_inPVS( const vec3_t p1, const vec3_t p2, byte *mask );
 
-// Ported from rd-vanilla, and reached through the export table rather than by
-// the rest of the renderer.
-int			RE_GetAnimationCFG( const char *psCFGFilename, char *psDest, int iDestSize );
 qboolean	RE_GetLighting( const vec3_t origin, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir );
 void		RE_HunkClearBegin( void );
 void		RE_HunkClear( void );

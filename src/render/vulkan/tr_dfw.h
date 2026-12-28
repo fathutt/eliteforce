@@ -75,9 +75,9 @@ qboolean R_DfwGetSkyOrbital( const world_t *world, dfw::OrbitalPlanetData *outDa
 // VOL-28: live look-dev console command `fog [off | <r> <g> <b> <depth> [planeZ]]`.
 void R_FogCommand_f( void );
 
-// P4-3 (ENG-36): resolve effective Volumetric Height Fog state (cvar override or worldspawn)
+// P4-3 (ENG-36): resolve effective Volumetric Height Fog state (cvar override, refdef, or worldspawn)
 // and live look-dev console command `heightfog [off | <r> <g> <b> <density> <falloff> <planeZ> [startDist] [maxOpacity]]`.
-qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out );
+qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out, const trRefdef_t *refdef );
 void R_HeightFogCommand_f( void );
 
 // IBL-02: load DFW IBLP probe entries and offline .ktx2 cubemaps (prefilter + irradiance)

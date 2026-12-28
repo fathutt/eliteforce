@@ -237,18 +237,10 @@ typedef struct {
 		float		saberLength;
 	};
 
-/*
-Ghoul2 Insert Start
-*/
-	vec3_t		angles;				// rotation angles - used for Ghoul2
-
+	vec3_t		angles;				// rotation angles
 	vec3_t		modelScale;			// axis scale for models
-	CGhoul2Info_v	*ghoul2;  		// has to be at the end of the ref-ent in order for it to be created properly
-/*
-Ghoul2 Insert End
-*/
 
-	// Direct EF2/DFO per-frame evaluated pose (CGAME-01): bypasses legacy Ghoul2.
+	// Direct per-frame evaluated DFO pose (REF-04: unified native DFO path).
 	const float	*dfoSkinMatrices;	// numDfoBones * 12 floats (row-major 3x4)
 	int			numDfoBones;
 	const float	*dfoMorphWeights;	// numDfoMorphs floats
@@ -284,6 +276,18 @@ typedef struct {
 	float		dofFocusRange;
 	float		dofAperture;
 	float		dofMaxBlur;
+
+	// Per-frame volumetric height fog from cgame (REF-04: avoids clobbering user cvars).
+	qboolean	heightFogEnable;
+	float		heightFogColor[3];
+	float		heightFogDensity;
+	float		heightFogFalloff;
+	float		heightFogPlaneZ;
+	float		heightFogStartDist;
+	float		heightFogMaxOpacity;
+
+	// Per-frame right-visor impact chromatic aberration pulse (0..0.5, REF-04).
+	float		visorHitChromatic;
 
 	// text messages for deform text shaders
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];

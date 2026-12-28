@@ -73,10 +73,9 @@ float QueryCharacterSunVisibility( const world_t *world, const trRefEntity_t *en
 	};
 
 	const float targetVis = ( traceLit( 12.0f ) ? 0.5f : 0.0f ) + ( traceLit( 28.0f ) ? 0.5f : 0.0f );
-	// Key on dfoEntityKey when ghoul2 is null so EF2 direct-pose characters use temporal damping (REF-01).
-	const void *key = ent->e.ghoul2
-		? ent->e.ghoul2
-		: ( ent->e.dfoEntityKey ? reinterpret_cast<const void *>( static_cast<uintptr_t>( ent->e.dfoEntityKey ) ) : nullptr );
+	const void *key = ent->e.dfoEntityKey
+		? reinterpret_cast<const void *>( static_cast<uintptr_t>( ent->e.dfoEntityKey ) )
+		: nullptr;
 	if ( !key ) {
 		return targetVis;
 	}
@@ -456,10 +455,10 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 								  tr.world->lightGridDataHdr != nullptr &&
 								  tr.world->lightGridArray32 != nullptr ) ? qtrue : qfalse;
 
-	// ENG-52 (BUG-16): On baked HDR maps with a sky sun/moon, suppress coarse
-	// lightgrid sun-leak onto skeletal characters standing in building shadows.
+	// ENG-52 (BUG-16) / REF-04: On baked HDR maps with a sky sun/moon, suppress coarse
+	// lightgrid sun-leak onto direct-pose skeletal characters standing in building shadows.
 	if ( hasHdrGrid && tr.world->dflBakerVersion >= 1u &&
-		 ent->e.ghoul2 != nullptr && ( ent->e.renderfx & RF_LIGHTING_ORIGIN ) &&
+		 ent->e.dfoSkinMatrices != nullptr && ( ent->e.renderfx & RF_LIGHTING_ORIGIN ) &&
 		 !( ent->e.renderfx & RF_FIRST_PERSON ) )
 	{
 		vec3_t skySunDir, skySunColor;

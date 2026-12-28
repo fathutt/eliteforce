@@ -53,72 +53,6 @@ kbutton_t	in_buttons[32];
 
 qboolean	in_mlooking;
 
-static void IN_UseGivenForce(void)
-{
-	const char *c = Cmd_Argv(1);
-	int forceNum=-1;
-	int genCmdNum = 0;
-
-	if(c) {
-		forceNum = atoi(c);
-	} else {
-		return;
-	}
-
-	switch(forceNum) {
-	case FP_DRAIN:
-		genCmdNum = GENCMD_FORCE_DRAIN;
-		break;
-
-	case FP_PUSH:
-		genCmdNum = GENCMD_FORCE_THROW;
-		break;
-	case FP_SPEED:
-		genCmdNum = GENCMD_FORCE_SPEED;
-		break;
-	case FP_PULL:
-		genCmdNum = GENCMD_FORCE_PULL;
-		break;
-	case FP_TELEPATHY:
-		genCmdNum = GENCMD_FORCE_DISTRACT;
-		break;
-	case FP_GRIP:
-		genCmdNum = GENCMD_FORCE_GRIP;
-		break;
-	case FP_LIGHTNING:
-		genCmdNum = GENCMD_FORCE_LIGHTNING;
-		break;
-
-	// Academy's powers. Outcast never reaches these cases: it cannot have the
-	// power, so nothing asks to use it.
-	case FP_RAGE:
-		genCmdNum = GENCMD_FORCE_RAGE;
-		break;
-	case FP_PROTECT:
-		genCmdNum = GENCMD_FORCE_PROTECT;
-		break;
-	case FP_ABSORB:
-		genCmdNum = GENCMD_FORCE_ABSORB;
-		break;
-	case FP_SEE:
-		genCmdNum = GENCMD_FORCE_SEEING;
-		break;
-
-
-	case FP_HEAL:
-		genCmdNum = GENCMD_FORCE_HEAL;
-		break;
-	default:
-		Com_Printf( "useGivenForce: invalid force power %i\n", forceNum );
-		break;
-	}
-
-	if(genCmdNum) {
-		cl.gcmdSendValue = qtrue;
-		cl.gcmdValue = genCmdNum;
-	}
-}
-
 
 void IN_MLookDown( void ) {
 	in_mlooking = qtrue;
@@ -858,27 +792,7 @@ void CL_SendCmd( void ) {
 
 
 void CL_SyncGameInputCommands( void ) {
-	const df3GameDesc_t *desc = DF3_GameDesc();
-	const bool legacyBlock = ( desc && desc->loaded && desc->legacyBlockButton );
-
-	Cmd_RemoveCommand( "+block" );
-	Cmd_RemoveCommand( "-block" );
-	Cmd_RemoveCommand( "+force_drain" );
-	Cmd_RemoveCommand( "-force_drain" );
-	Cmd_RemoveCommand( "+forcefocus" );
-	Cmd_RemoveCommand( "-forcefocus" );
-
-	if ( legacyBlock ) {
-		Cmd_AddCommand( "+block", IN_Button3Down );
-		Cmd_AddCommand( "-block", IN_Button3Up );
-	} else {
-		Cmd_AddCommand( "+force_drain", IN_Button3Down );
-		Cmd_AddCommand( "-force_drain", IN_Button3Up );
-		Cmd_AddCommand( "+forcefocus", IN_Button8Down );
-		Cmd_AddCommand( "-forcefocus", IN_Button8Up );
-		Cmd_AddCommand( "+block", IN_Button8Down );
-		Cmd_AddCommand( "-block", IN_Button8Up );
-	}
+	// Hazard Engine binds action buttons via +attack/+altattack/+use/+button0..8.
 }
 
 /*
@@ -913,7 +827,6 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("-moveright", IN_MoverightUp);
 	Cmd_AddCommand ("+speed", IN_SpeedDown);
 	Cmd_AddCommand ("-speed", IN_SpeedUp);
-	Cmd_AddCommand ("useGivenForce", IN_UseGivenForce);
 	//buttons
 	Cmd_AddCommand ("+attack", IN_Button0Down);//attack
 	Cmd_AddCommand ("-attack", IN_Button0Up);

@@ -35,7 +35,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_ambient.h"
 #include "snd_local.h"
 #include "snd_codec.h"
-#include "snd_dsp.h"
 #include "snd_music_path.h"
 
 #include <algorithm>

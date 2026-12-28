@@ -1052,8 +1052,7 @@ void RB_CalcSpecularAlpha( unsigned char *alphas ) {
 	for (i = 0 ; i < numVertexes ; i++, v += 4, normal += 4, alphas += 4) {
 		float ilength;
 
-		if (backEnd.currentEntity &&
-			(backEnd.currentEntity->e.hModel||backEnd.currentEntity->e.ghoul2) )	//this is a model so we can use world lights instead fake light
+		if ( backEnd.currentEntity && backEnd.currentEntity->e.hModel )	//this is a model so we can use world lights instead fake light
 		{
 			VectorCopy (backEnd.currentEntity->modelLightDir, lightDir);
 		} else {

@@ -1902,7 +1902,6 @@ void R_Init( void ) {
 	R_InitFonts();
 	R_ModelInit();
 	R_InitWorldEffects();
-	TheGhoul2InfoArray();
 
 	vk_debug("----- finished R_Init -----\n" );
 }
@@ -2376,7 +2375,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.GetGlconfig                            = RE_GetGlconfig;
 	re.RegisterModel                          = RE_RegisterModel;
 	re.RegisterSkin                           = RE_RegisterSkin;
-	re.GetAnimationCFG                        = RE_GetAnimationCFG;
 	re.RegisterShader                         = RE_RegisterShader;
 	re.RegisterShaderNoMip                    = RE_RegisterShaderNoMip;
 	re.GetShaderImageSize                     = R_GetShaderImageSize;
@@ -2489,87 +2487,6 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.SetTempGlobalFogColor                  = R_SetTempGlobalFogColor;
 
 	re.SetRangedFog                           = SetRangedFog;
-
-	// GHOUL 2
-	re.TheGhoul2InfoArray                     = TheGhoul2InfoArray;
-
-	// GHOUL 2 API
-	re.G2API_AddBolt                          = G2API_AddBolt;
-	re.G2API_AddBoltSurfNum                   = G2API_AddBoltSurfNum;
-	re.G2API_AddSurface                       = G2API_AddSurface;
-	re.G2API_AnimateG2Models                  = G2API_AnimateG2Models;
-	re.G2API_AttachEnt                        = G2API_AttachEnt;
-	re.G2API_AttachG2Model                    = G2API_AttachG2Model;
-	re.G2API_CollisionDetect                  = G2API_CollisionDetect;
-	re.G2API_CleanGhoul2Models                = G2API_CleanGhoul2Models;
-	re.G2API_CopyGhoul2Instance               = G2API_CopyGhoul2Instance;
-	re.G2API_DetachG2Model                    = G2API_DetachG2Model;
-	re.G2API_GetAnimFileNameIndex             = G2API_GetAnimFileNameIndex;
-	re.G2API_GetAnimFileInternalNameIndex     = G2API_GetAnimFileInternalNameIndex;
-	re.G2API_GetAnimIndex                     = G2API_GetAnimIndex;
-	re.G2API_GetAnimRangeIndex                = G2API_GetAnimRangeIndex;
-	re.G2API_GetBoneAnim                      = G2API_GetBoneAnim;
-	re.G2API_GetBoneAnimIndex                 = G2API_GetBoneAnimIndex;
-	re.G2API_GetBoneIndex                     = G2API_GetBoneIndex;
-	re.G2API_GetBoltMatrix                    = G2API_GetBoltMatrix;
-	re.G2API_GetGLAName                       = G2API_GetGLAName;
-	re.G2API_GetSurfaceName                   = G2API_GetSurfaceName;
-	re.G2API_GetSurfaceRenderStatus           = G2API_GetSurfaceRenderStatus;
-	re.G2API_GetTime                          = G2API_GetTime;
-	re.G2API_GiveMeVectorFromMatrix           = G2API_GiveMeVectorFromMatrix;
-	re.G2API_HaveWeGhoul2Models               = G2API_HaveWeGhoul2Models;
-	re.G2API_IKMove                           = G2API_IKMove;
-	re.G2API_InitGhoul2Model                  = G2API_InitGhoul2Model;
-	re.G2API_ListBones                        = G2API_ListBones;
-	re.G2API_ListSurfaces                     = G2API_ListSurfaces;
-	re.G2API_LoadGhoul2Models                 = G2API_LoadGhoul2Models;
-	re.G2API_LoadSaveCodeDestructGhoul2Info   = G2API_LoadSaveCodeDestructGhoul2Info;
-	re.G2API_PauseBoneAnim                    = G2API_PauseBoneAnim;
-	re.G2API_PauseBoneAnimIndex               = G2API_PauseBoneAnimIndex;
-	re.G2API_PrecacheGhoul2Model              = G2API_PrecacheGhoul2Model;
-	re.G2API_RagEffectorGoal                  = G2API_RagEffectorGoal;
-	re.G2API_RagEffectorKick                  = G2API_RagEffectorKick;
-	re.G2API_RagForceSolve                    = G2API_RagForceSolve;
-	re.G2API_RagPCJConstraint                 = G2API_RagPCJConstraint;
-	re.G2API_RagPCJGradientSpeed              = G2API_RagPCJGradientSpeed;
-	re.G2API_RemoveBolt                       = G2API_RemoveBolt;
-	re.G2API_RemoveGhoul2Model                = G2API_RemoveGhoul2Model;
-	re.G2API_RemoveSurface                    = G2API_RemoveSurface;
-	re.G2API_SaveGhoul2Models                 = G2API_SaveGhoul2Models;
-	re.G2API_SetAnimIndex                     = G2API_SetAnimIndex;
-	re.G2API_SetBoneAnim                      = G2API_SetBoneAnim;
-	re.G2API_SetBoneAnimIndex                 = G2API_SetBoneAnimIndex;
-	re.G2API_SetBoneAngles                    = G2API_SetBoneAngles;
-	re.G2API_SetBoneAnglesIndex               = G2API_SetBoneAnglesIndex;
-	re.G2API_SetBoneIKState                   = G2API_SetBoneIKState;
-	re.G2API_SetGhoul2ModelIndexes            = G2API_SetGhoul2ModelIndexes;
-	re.G2API_SetLodBias                       = G2API_SetLodBias;
-	re.G2API_SetNewOrigin                     = G2API_SetNewOrigin;
-	re.G2API_SetRagDoll                       = G2API_SetRagDoll;
-	re.DFO_RagdollGetPose                     = DFO_RagdollGetPose;
-	re.DFO_RagdollApplyPose                   = DFO_RagdollApplyPose;
-	re.DFO_RagdollClear                       = DFO_RagdollClear;
-	re.G2API_SetFacialState                   = G2API_SetFacialState;
-	re.G2API_SetRootSurface                   = G2API_SetRootSurface;
-	re.G2API_SetSkin                          = G2API_SetSkin;
-	re.G2API_SetSurfaceOnOff                  = G2API_SetSurfaceOnOff;
-	re.G2API_SetTime                          = G2API_SetTime;
-	re.G2API_StopBoneAnim                     = G2API_StopBoneAnim;
-	re.G2API_StopBoneAnimIndex                = G2API_StopBoneAnimIndex;
-
-#ifdef _G2_GORE
-	re.G2API_AddSkinGore                      = G2API_AddSkinGore;
-	re.G2API_ClearSkinGore                    = G2API_ClearSkinGore;
-#endif
-
-	// Performance analysis (perform anal)
-#ifdef G2_PERFORMANCE_ANALYSIS
-	re.G2Time_ResetTimers                     = G2Time_ResetTimers;
-	re.G2Time_ReportTimers                    = G2Time_ReportTimers;
-#endif
-
-	#ifdef _G2_GORE
-	#endif // _SOF2
 
 	return &re;
 }

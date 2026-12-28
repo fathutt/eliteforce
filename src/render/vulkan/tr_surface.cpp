@@ -1355,22 +1355,16 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 					if ( known ) {
 						CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "WARNING: refEntity type %i "
 							"(%s) has no surface in this renderer and will not be drawn: "
-							"model %i \"%s\" did not load%s\n",
-							type, RE_EntityTypeName( type ), h, R_GetModelByHandle( h )->name,
-							re->ghoul2 ? " (and its Ghoul2 instance holds no model)" : "" );
+							"model %i \"%s\" did not load\n",
+							type, RE_EntityTypeName( type ), h, R_GetModelByHandle( h )->name );
 					} else {
-						// No file to name, so everything else the entity carries
-						// that says where it came from: yavin1's one is handle 0,
-						// and "handle 0" alone points at every entity in cgame
-						// that forgot to set a model.
 						CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "WARNING: refEntity type %i "
 							"(%s) has no surface in this renderer and will not be drawn: "
 							"model handle %i names no model (%i registered); at %.0f %.0f %.0f, "
-							"renderfx 0x%x, shader \"%s\"%s\n",
+							"renderfx 0x%x, shader \"%s\"\n",
 							type, RE_EntityTypeName( type ), h, tr.numModels,
 							re->origin[0], re->origin[1], re->origin[2], re->renderfx,
-							re->customShader ? R_GetShaderByHandle( re->customShader )->name : "(none)",
-							re->ghoul2 ? ", a Ghoul2 instance with no model in it" : "" );
+							re->customShader ? R_GetShaderByHandle( re->customShader )->name : "(none)" );
 					}
 				}
 			} else if ( type >= 0 && type <= RT_MAX_REF_ENTITY_TYPE && !saidType[type] ) {

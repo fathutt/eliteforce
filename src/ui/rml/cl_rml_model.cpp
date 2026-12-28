@@ -90,20 +90,14 @@ public:
 				if ( !skyCandidate.empty() ) {
 					skyHandle = re.RegisterModel( skyCandidate.c_str() );
 				}
-				if ( IsGhoul2( targetKey ) ) {
-					re.G2API_InitGhoul2Model( ghoul2, targetKey.c_str(), 0, 0, 0, 0, 0 );
-					g2valid = re.G2API_HaveWeGhoul2Models( ghoul2 );
-					if ( g2valid && !skin.empty() ) {
-						skinHandle = re.RegisterSkin( skin.c_str() );
-						re.G2API_SetSkin( &ghoul2[0], 0, skinHandle );
-					}
-				} else {
-					handle = re.RegisterModel( targetKey.c_str() );
+				handle = re.RegisterModel( targetKey.c_str() );
+				if ( handle && !skin.empty() ) {
+					skinHandle = re.RegisterSkin( skin.c_str() );
 				}
 			}
 		}
 
-		if ( !handle && !g2valid && partHandles.empty() ) {
+		if ( !handle && partHandles.empty() ) {
 			return;
 		}
 
@@ -138,19 +132,7 @@ public:
 		vec3_t mins = { -50.0f, -50.0f, -25.0f };
 		vec3_t maxs = { 50.0f, 50.0f, 25.0f };
 
-		if ( g2valid ) {
-			VectorSet( mins, -16.0f, -16.0f, -24.0f );
-			VectorSet( maxs, 16.0f, 16.0f, 32.0f );
-			const Rml::String box = GetAttribute<Rml::String>( "bounds", "" );
-			if ( !box.empty() ) {
-				float b[6];
-				if ( sscanf( box.c_str(), "%f %f %f %f %f %f",
-						&b[0], &b[1], &b[2], &b[3], &b[4], &b[5] ) == 6 ) {
-					VectorSet( mins, b[0], b[1], b[2] );
-					VectorSet( maxs, b[3], b[4], b[5] );
-				}
-			}
-		} else if ( !partHandles.empty() ) {
+		if ( !partHandles.empty() ) {
 			VectorSet( mins, 1e6f, 1e6f, 1e6f );
 			VectorSet( maxs, -1e6f, -1e6f, -1e6f );
 			for ( qhandle_t ph : partHandles ) {
@@ -244,18 +226,12 @@ public:
 			vec3_t rimPos = { shipCenter[0] + 380.0f, shipCenter[1] + 290.0f, shipCenter[2] - 180.0f };
 			re.AddLightToScene( keyPos, 2400.0f, 1.00f, 0.94f, 0.86f );
 			re.AddLightToScene( rimPos, 1800.0f, 0.34f, 0.58f, 0.96f );
-		} else if ( g2valid ) {
-			re.AddLightToScene( refdef.vieworg, 500.0f, 0.50f, 0.50f, 0.50f );
 		}
 
 		auto submitPart = [&]( qhandle_t hPart ) {
 			refEntity_t ent{};
-			if ( g2valid ) {
-				ent.ghoul2 = &ghoul2;
-				ent.radius = 1000.0f;
-			} else {
-				ent.hModel = hPart;
-			}
+			ent.hModel = hPart;
+			ent.customSkin = skinHandle;
 			ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 			ent.shaderRGBA[0] = (byte)tintColor[0];
 			ent.shaderRGBA[1] = (byte)tintColor[1];
@@ -349,20 +325,8 @@ private:
 		}
 	}
 
-	static qboolean IsGhoul2( const Rml::String &name )
-	{
-		const size_t len = name.size();
-		return ( len > 4 && !Q_stricmp( name.c_str() + len - 4, ".glm" ) )
-			? qtrue : qfalse;
-	}
-
 	void ReleaseModel( void )
 	{
-		if ( g2valid ) {
-			re.G2API_CleanGhoul2Models( ghoul2 );
-			g2valid = qfalse;
-		}
-
 		handle = 0;
 		skyHandle = 0;
 		skinHandle = 0;
@@ -384,8 +348,6 @@ private:
 	qhandle_t				skyHandle = 0;
 	qhandle_t				skinHandle = 0;
 	std::vector<qhandle_t>	partHandles;
-	qboolean				g2valid = qfalse;
-	CGhoul2Info_v			ghoul2;
 };
 
 static Rml::ElementInstancerGeneric<Df3ModelElement> rml_model_instancer;

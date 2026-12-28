@@ -29,32 +29,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"
 
 #include "client.h"
-#include "cl_ragdoll.h"
 #include "ui/rml/cl_rml.h"
 #include "vmachine.h"
-#include "core/stringed_ingame.h"
 
 vm_t	cgvm;
-/*
-Ghoul2 Insert Start
-*/
 
-#if !defined(G2_H_INC)
-	#include "../core/dfo_g2_types.h"
-#endif
-
-/*
-Ghoul2 Insert End
-*/
-
-//FIXME: Temp
 extern void S_UpdateAmbientSet ( const char *name, vec3_t origin );
-extern int64_t S_AddLocalSet( const char *name, vec3_t listener_origin, vec3_t origin, int entID, int64_t time );
 extern void AS_ParseSets( void );
-extern sfxHandle_t AS_GetBModelSound( const char *name, int stage );
 extern void	AS_AddPrecacheEntry( const char *name );
-
-extern qboolean R_inPVS( vec3_t p1, vec3_t p2 );
 
 intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args );
 
@@ -68,163 +50,11 @@ qboolean CL_InitCGameVM( void )
 	return qtrue;
 }
 
-/*
-====================
-CL_GetGameState
-====================
-*/
-const char *CL_GetLevelState( int slot, int index ) {
-	if ( !DF3_IsValidStateSlot( slot ) ) {
-		Com_Error( ERR_DROP, "CL_GetLevelState: bad slot %i", slot );
-	}
-	const df3StateSlot typedSlot = static_cast<df3StateSlot>( slot );
-	if ( index < 0 || index >= DF3_LevelStateCapacity( typedSlot ) ) {
-		Com_Error( ERR_DROP, "CL_GetLevelState: bad index %i for slot %i", index, slot );
-	}
-	return cl_levelState.Get( typedSlot, index ).c_str();
-}
-
-/*
-====================
-CL_GetGlconfig
-====================
-*/
 void CL_GetGlconfig( glconfig_t *glconfig ) {
 	if ( re.GetGlconfig ) {
 		re.GetGlconfig( &cls.glconfig );
 	}
 	*glconfig = cls.glconfig;
-}
-
-
-/*
-====================
-CL_GetUserCmd
-====================
-*/
-qboolean CL_GetUserCmd( int cmdNumber, usercmd_t *ucmd ) {
-	// cmds[cmdNumber] is the last properly generated command
-
-	// can't return anything that we haven't created yet
-	if ( cmdNumber > cl.cmdNumber ) {
-		Com_Error( ERR_DROP, "CL_GetUserCmd: %i >= %i", cmdNumber, cl.cmdNumber );
-	}
-
-	// the usercmd has been overwritten in the wrapping
-	// buffer because it is too far out of date
-	if ( cmdNumber <= cl.cmdNumber - CMD_BACKUP ) {
-		return qfalse;
-	}
-
-	*ucmd = cl.cmds[ cmdNumber & CMD_MASK ];
-
-	return qtrue;
-}
-
-int CL_GetCurrentCmdNumber( void ) {
-	return cl.cmdNumber;
-}
-
-
-/*
-====================
-CL_GetParseEntityState
-====================
-*/
-/*
-qboolean	CL_GetParseEntityState( int parseEntityNumber, entityState_t *state ) {
-	// can't return anything that hasn't been parsed yet
-	if ( parseEntityNumber >= cl.parseEntitiesNum ) {
-		Com_Error( ERR_DROP, "CL_GetParseEntityState: %i >= %i",
-			parseEntityNumber, cl.parseEntitiesNum );
-	}
-
-	// can't return anything that has been overwritten in the circular buffer
-	if ( parseEntityNumber <= cl.parseEntitiesNum - MAX_PARSE_ENTITIES ) {
-		return qfalse;
-	}
-
-	*state = cl.parseEntities[ parseEntityNumber & ( MAX_PARSE_ENTITIES - 1 ) ];
-	return qtrue;
-}
-*/
-
-/*
-====================
-CL_GetCurrentSnapshotNumber
-====================
-*/
-void	CL_GetCurrentSnapshotNumber( int *snapshotNumber, int64_t *serverTime ) {
-	*snapshotNumber = cl.frame.messageNum;
-	*serverTime = cl.frame.serverTime;
-}
-
-/*
-====================
-CL_GetSnapshot
-====================
-*/
-qboolean	CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
-	clSnapshot_t	*clSnap;
-	int				i, count;
-
-	if ( snapshotNumber > cl.frame.messageNum ) {
-		Com_Error( ERR_DROP, "CL_GetSnapshot: snapshotNumber > cl.frame.messageNum" );
-	}
-
-	// if the frame has fallen out of the circular buffer, we can't return it
-	if ( cl.frame.messageNum - snapshotNumber >= PACKET_BACKUP ) {
-		return qfalse;
-	}
-
-	// if the frame is not valid, we can't return it
-	clSnap = &cl.frames[snapshotNumber & PACKET_MASK];
-	if ( !clSnap->valid ) {
-		return qfalse;
-	}
-
-	// if the entities in the frame have fallen out of their
-	// circular buffer, we can't return it
-	if ( cl.parseEntitiesNum - clSnap->parseEntitiesNum >= MAX_PARSE_ENTITIES ) {
-		return qfalse;
-	}
-
-	// write the snapshot
-	snapshot->snapFlags = clSnap->snapFlags;
-	snapshot->serverCommandSequence = clSnap->serverCommandNum;
-	snapshot->serverTime = clSnap->serverTime;
-	memcpy( snapshot->areamask, clSnap->areamask, sizeof( snapshot->areamask ) );
-	snapshot->cmdNum = clSnap->cmdNum;
-	snapshot->ps = clSnap->ps;
-	count = clSnap->numEntities;
-	if ( count > MAX_ENTITIES_IN_SNAPSHOT ) {
-		Com_DPrintf( "CL_GetSnapshot: truncated %i entities to %i\n", count, MAX_ENTITIES_IN_SNAPSHOT );
-		count = MAX_ENTITIES_IN_SNAPSHOT;
-	}
-	snapshot->numEntities = count;
-/*
-Ghoul2 Insert Start
-*/
- 	for ( i = 0 ; i < count ; i++ )
-	{
-
-		int entNum =  ( clSnap->parseEntitiesNum + i ) & (MAX_PARSE_ENTITIES-1) ;
-		snapshot->entities[i] = cl.parseEntities[ entNum ];
-	}
-/*
-Ghoul2 Insert End
-*/
-
-
-	// FIXME: configstring changes and server commands!!!
-
-	return qtrue;
-}
-
-
-qboolean CL_GetDefaultState(int /*index*/, entityState_t * /*state*/)
-{
-	return qfalse;
 }
 
 extern float cl_mPitchOverride;
@@ -236,169 +66,25 @@ void CL_SetUserCmdValue( int userCmdValue, float sensitivityScale, float mPitchO
 	cl_mYawOverride = mYawOverride;
 }
 
-extern vec3_t cl_overriddenAngles;
-extern qboolean cl_overrideAngles;
-void CL_SetUserCmdAngles( float pitchOverride, float yawOverride, float rollOverride ) {
-	cl_overriddenAngles[PITCH] = pitchOverride;
-	cl_overriddenAngles[YAW] = yawOverride;
-	cl_overriddenAngles[ROLL] = rollOverride;
-	cl_overrideAngles = qtrue;
-}
-
-void CL_AddCgameCommand( const char *cmdName ) {
-	Cmd_AddCommand( cmdName, nullptr );
-}
-
-/*
-=====================
-CL_ConfigstringModified
-=====================
-*/
-static void CL_LevelStateModified( void ) {
-	const int rawSlot = atoi( Cmd_Argv( 1 ) );
-	const int index = atoi( Cmd_Argv( 2 ) );
-	const char *val = Cmd_Argv( 3 );
-
-	if ( !DF3_IsValidStateSlot( rawSlot ) ) {
-		Com_Error( ERR_DROP, "CL_LevelStateModified: bad slot %i", rawSlot );
-	}
-	const df3StateSlot slot = static_cast<df3StateSlot>( rawSlot );
-	if ( index < 0 || index >= DF3_LevelStateCapacity( slot ) ) {
-		Com_Error( ERR_DROP, "CL_LevelStateModified: bad index %i for slot %i", index, rawSlot );
-	}
-
-	if ( !cl_levelState.Set( slot, index, val ) ) {
-		return;
-	}
-
-	if ( slot == df3StateSlot::SystemInfo ) {
-		CL_SystemInfoChanged();
-	}
-}
-
-
-/*
-===================
-CL_GetServerCommand
-
-Set up argc/argv for the given command
-===================
-*/
-qboolean CL_GetServerCommand( int serverCommandNumber ) {
-	char	*s;
-	const char	*cmd;
-
-	// if we have irretrievably lost a reliable command, drop the connection
-	if ( serverCommandNumber <= clc.serverCommandSequence - MAX_RELIABLE_COMMANDS ) {
-		Com_Error( ERR_DROP, "CL_GetServerCommand: a reliable command was cycled out" );
-	}
-
-	if ( serverCommandNumber > clc.serverCommandSequence ) {
-		Com_Error( ERR_DROP, "CL_GetServerCommand: requested a command not received" );
-	}
-
-	s = clc.serverCommands[ serverCommandNumber & ( MAX_RELIABLE_COMMANDS - 1 ) ];
-
-	Com_DPrintf( "serverCommand: %i : %s\n", serverCommandNumber, s );
-
-	Cmd_TokenizeString( s );
-	cmd = Cmd_Argv(0);
-
-	if ( !strcmp( cmd, "disconnect" ) ) {
-		Com_Error (ERR_DISCONNECT,"Server disconnected\n");
-	}
-
-	if ( !strcmp( cmd, "ls" ) ) {
-		CL_LevelStateModified();
-		// reparse the string, because CL_LevelStateModified may have done another Cmd_TokenizeString()
-		Cmd_TokenizeString( s );
-		return qtrue;
-	}
-
-	// the clientLevelShot command is used during development
-	// to generate 128*128 screenshots from the intermission
-	// point of levels for the menu system to use
-	// we pass it along to the cgame to make apropriate adjustments,
-	// but we also clear the console and notify lines here
-	if ( !strcmp( cmd, "clientLevelShot" ) ) {
-		// don't do it if we aren't running the server locally,
-		// otherwise malicious remote servers could overwrite
-		// the existing thumbnails
-		if ( !com_sv_running->integer ) {
-			return qfalse;
-		}
-		// close the console
-		Con_Close();
-		// take a special screenshot next frame
-		Cbuf_AddText( "wait ; wait ; wait ; wait ; screenshot levelshot\n" );
-		return qtrue;
-	}
-
-	// we may want to put a "connect to other server" command here
-
-	// cgame can now act on the command
-	return qtrue;
-}
-
-
-/*
-====================
-CL_CM_LoadMap
-
-Just adds default parameters that cgame doesn't need to know about
-====================
-*/
 void CL_CM_LoadMap( const char *mapname, qboolean subBSP ) {
 	int		checksum;
 
 	CM_LoadMap( mapname, qtrue, &checksum, subBSP );
-	if ( !subBSP ) {
-		CL_Ragdoll_SetMap( mapname );
-	}
 }
 
-/*
-====================
-CL_ShutdonwCGame
-
-====================
-*/
 void CL_ShutdownCGame( void ) {
-	CL_Ragdoll_Clear();
 	cls.cgameStarted = qfalse;
 
-	if ( !cgvm.entryPoint) {
+	if ( !cgvm.entryPoint ) {
 		return;
 	}
 	VM_Call( CG_SHUTDOWN );
-
-//	VM_Free( cgvm );
-//	cgvm = NULL;
 }
 
-/*
-====================
-CL_CgameSystemCalls
-
-The cgame module is making a system call
-====================
-*/
-void CM_SnapPVS(vec3_t origin,byte *buffer);
-// THE HEAD-UP DISPLAY'S LAYOUT SERVICE IS GONE, and what it read is not in the
-// tree.
-
+// Single-process cgame trap dispatch (REF-04: pruned to live syscalls only).
 intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	switch( args[0] ) {
-	case CG_PRINT:
-		Com_Printf( "%s", (const char *)VMA(1) );
-		return 0;
-	case CG_ERROR:
-		Com_Error( ERR_DROP, S_COLOR_RED"%s", (const char *)VMA(1) );
-		return 0;
-	case CG_MILLISECONDS:
-		return Sys_Milliseconds();
 	case CG_CVAR_REGISTER:
-		// A FIFTH ARGUMENT, and it is a description.
 		Cvar_Register( (vmCvar_t *) VMA(1), (const char *) VMA(2), (const char *) VMA(3), args[4],
 			(const char *) VMA(5) );
 		return 0;
@@ -408,115 +94,35 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	case CG_CVAR_SET:
 		Cvar_Set( (const char *) VMA(1), (const char *) VMA(2) );
 		return 0;
-	case CG_ARGC:
-		return Cmd_Argc();
-	case CG_ARGV:
-		Cmd_ArgvBuffer( args[1], (char *) VMA(2), args[3] );
-		return 0;
-	case CG_ARGS:
-		Cmd_ArgsBuffer( (char *) VMA(1), args[2] );
-		return 0;
-	case CG_FS_FOPENFILE:
-		return FS_FOpenFileByMode( (const char *) VMA(1), (int *) VMA(2), (fsMode_t) args[3] );
-	case CG_FS_READ:
-		FS_Read( VMA(1), args[2], args[3] );
-		return 0;
-	case CG_FS_WRITE:
-		FS_Write( VMA(1), args[2], args[3] );
-		return 0;
-	case CG_FS_FCLOSEFILE:
-		FS_FCloseFile( args[1] );
-		return 0;
 	case CG_SENDCONSOLECOMMAND:
 		Cbuf_AddText( (const char *) VMA(1) );
-		return 0;
-	case CG_ADDCOMMAND:
-		CL_AddCgameCommand( (const char *) VMA(1) );
-		return 0;
-	case CG_SENDCLIENTCOMMAND:
-		CL_AddReliableCommand( (const char *) VMA(1) );
-		return 0;
-	case CG_UPDATESCREEN:
-		// THE EVENT LOOP EVERY TIME, THE PICTURE AT A RATE - LOAD-04.
-		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
-		{
-			static int	lastDrawMs;
-			const int	hz = cl_loadScreenHz ? cl_loadScreenHz->integer : 0;
-			const int	now = Sys_Milliseconds();
-
-			// The FIRST one always draws. A load that begins by declining to
-			// put anything on the screen is a black window, and the interval
-			// below would then measure from a frame that was never shown.
-			if ( hz > 0 && cl_loadScreenDraws > 0 && now - lastDrawMs < 1000 / hz ) {
-				cl_loadScreenSkipped++;
-				return 0;
-			}
-
-			lastDrawMs = now;
-		}
-		SCR_UpdateScreen();
 		return 0;
 	case CG_CM_LOADMAP:
 		CL_CM_LoadMap( (const char *) VMA(1), (qboolean)(args[2] != 0) );
 		return 0;
-	case CG_CM_NUMINLINEMODELS:
-		return CM_NumInlineModels();
-	case CG_CM_INLINEMODEL:
-		return CM_InlineModel( args[1] );
-	case CG_CM_TEMPBOXMODEL:
-		return CM_TempBoxModel( (const float *) VMA(1), (const float *) VMA(2) );//, (int) VMA(3) );
-	case CG_CM_POINTCONTENTS:
-		return CM_PointContents( (float *)VMA(1), args[2] );
-	case CG_CM_TRANSFORMEDPOINTCONTENTS:
-		return CM_TransformedPointContents( (const float *) VMA(1), args[2], (const float *) VMA(3), (const float *) VMA(4) );
-	case CG_CM_BOXTRACE:
-		CM_BoxTrace( (trace_t *) VMA(1), (const float *) VMA(2), (const float *) VMA(3), (const float *) VMA(4), (const float *) VMA(5), args[6], args[7] );
-		return 0;
-	case CG_CM_TRANSFORMEDBOXTRACE:
-		CM_TransformedBoxTrace( (trace_t *) VMA(1), (const float *) VMA(2), (const float *) VMA(3), (const float *) VMA(4), (const float *) VMA(5), args[6], args[7], (const float *) VMA(8), (const float *) VMA(9) );
-		return 0;
-	case CG_CM_MARKFRAGMENTS:
-		return re.MarkFragments( args[1], (float(*)[3]) VMA(2), (const float *) VMA(3), args[4], (float *) VMA(5), args[6], (markFragment_t *) VMA(7) );
-	case CG_CM_SNAPPVS:
-		CM_SnapPVS((float(*))VMA(1),(byte *) VMA(2));
-		return 0;
-	case CG_S_STOPSOUNDS:
-		S_StopSounds( );
-		return 0;
 	case CG_S_STOPENTITYSOUND:
 		S_StopEntitySound( args[1], args[2] );
 		return 0;
-
 	case CG_S_STARTSOUND:
-		// stops an ERR_DROP internally if called illegally from game side, but note that it also gets here
-		//	legally during level start where normally the internal s_soundStarted check would return. So ok to hit this.
-		if (!cls.cgameStarted) {
+		if ( !cls.cgameStarted ) {
 			return 0;
 		}
 		S_StartSound( (float *) VMA(1), args[2], (soundChannel_t)args[3], args[4] );
 		return 0;
 	case CG_S_UPDATEAMBIENTSET:
-		// stops an ERR_DROP internally if called illegally from game side, but note that it also gets here
-		//	legally during level start where normally the internal s_soundStarted check would return. So ok to hit this.
-		if (!cls.cgameStarted) {
+		if ( !cls.cgameStarted ) {
 			return 0;
 		}
 		S_UpdateAmbientSet( (const char *) VMA(1), (float *) VMA(2) );
 		return 0;
-	case CG_S_ADDLOCALSET:
-		return (intptr_t)( S_AddLocalSet( (const char *) VMA(1), (float *) VMA(2), (float *) VMA(3), args[4], ( (int64_t)args[5] ) ) );
 	case CG_AS_PARSESETS:
 		AS_ParseSets();
 		return 0;
 	case CG_AS_ADDENTRY:
 		AS_AddPrecacheEntry( (const char *) VMA(1) );
 		return 0;
-	case CG_AS_GETBMODELSOUND:
-		return AS_GetBModelSound( (const char *) VMA(1), args[2] );
 	case CG_S_STARTLOCALSOUND:
-		// stops an ERR_DROP internally if called illegally from game side, but note that it also gets here
-		//	legally during level start where normally the internal s_soundStarted check would return. So ok to hit this.
-		if (!cls.cgameStarted) {
+		if ( !cls.cgameStarted ) {
 			return 0;
 		}
 		S_StartLocalSound( args[1], args[2] );
@@ -525,15 +131,10 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 		S_ClearLoopingSounds();
 		return 0;
 	case CG_S_ADDLOOPINGSOUND:
-		// stops an ERR_DROP internally if called illegally from game side, but note that it also gets here
-		//	legally during level start where normally the internal s_soundStarted check would return. So ok to hit this.
-		if (!cls.cgameStarted) {
+		if ( !cls.cgameStarted ) {
 			return 0;
 		}
 		S_AddLoopingSound( args[1], (const float *) VMA(2), (const float *) VMA(3), args[4], (soundChannel_t)args[5] );
-		return 0;
-	case CG_S_UPDATEENTITYPOSITION:
-		S_UpdateEntityPosition( args[1], (const float *) VMA(2) );
 		return 0;
 	case CG_S_RESPATIALIZE:
 		S_Respatialize( args[1], (const float *) VMA(2), (float(*)[3]) VMA(3), (qboolean)(args[4] != 0) );
@@ -543,52 +144,19 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	case CG_S_STARTBACKGROUNDTRACK:
 		S_StartBackgroundTrack( (const char *) VMA(1), (const char *) VMA(2), (qboolean)(args[3] != 0) );
 		return 0;
-	case CG_S_GETSAMPLELENGTH:
-		return S_GetSampleLengthInMilliSeconds(  args[1]);
 	case CG_R_LOADWORLDMAP:
 		re.LoadWorld( (const char *) VMA(1) );
 		return 0;
 	case CG_R_REGISTERMODEL:
 		return re.RegisterModel( (const char *) VMA(1) );
-	case CG_R_REGISTERSKIN:
-		return re.RegisterSkin( (const char *) VMA(1) );
 	case CG_R_REGISTERSHADER:
 		return re.RegisterShader( (const char *) VMA(1) );
-	case CG_R_REGISTERSHADERNOMIP:
-		return re.RegisterShaderNoMip( (const char *) VMA(1) );
-	case CG_R_REGISTERFONT:
-		return re.RegisterFont( (const char *) VMA(1) );
-	case CG_R_FONTSTRLENPIXELS:
-		return re.Font_StrLenPixels( (const char *) VMA(1), args[2], VMF(3) );
-	case CG_R_FONTSTRLENCHARS:
-		return re.Font_StrLenChars( (const char *) VMA(1) );
-	case CG_R_FONTHEIGHTPIXELS:
-		return re.Font_HeightPixels( args[1], VMF(2) );
-	case CG_R_FONTDRAWSTRING:
-		re.Font_DrawString(args[1],args[2], (const char *) VMA(3), (float*)args[4], args[5], args[6], VMF(7));
-		return 0;
-	case CG_LANGUAGE_ISASIAN:
-		return re.Language_IsAsian();
-	case CG_LANGUAGE_USESSPACES:
-		return re.Language_UsesSpaces();
-	case CG_ANYLANGUAGE_READFROMSTRING:
-		return re.AnyLanguage_ReadCharFromString( (char *) VMA(1), (int *) VMA(2), (qboolean *) VMA(3) );
-	case CG_ANYLANGUAGE_READFROMSTRING2:
-		return re.AnyLanguage_ReadCharFromString2( (char **) VMA(1), (qboolean *) VMA(3) );
-	case CG_R_SETREFRACTIONPROP_UNUSED:
-		return 0;
 	case CG_R_CLEARSCENE:
 		re.ClearScene();
 		return 0;
 	case CG_R_ADDREFENTITYTOSCENE:
 		re.AddRefEntityToScene( (const refEntity_t *) VMA(1) );
 		return 0;
-
-	case CG_R_INPVS:
-		return re.R_inPVS((float *) VMA(1), (float *) VMA(2));
-
-	case CG_R_GETLIGHTING:
-		return re.GetLighting( (const float * ) VMA(1), (float *) VMA(2), (float *) VMA(3), (float *) VMA(4) );
 	case CG_R_ADDPOLYTOSCENE:
 		re.AddPolyToScene( args[1], args[2], (const polyVert_t *) VMA(3) );
 		return 0;
@@ -597,24 +165,9 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 			re.AddDecal( (const refDecal_t *) VMA(1) );
 		}
 		return 0;
-	case CG_R_CLEARDECALS:
-		if ( re.ClearDecals ) {
-			re.ClearDecals();
-		}
-		return 0;
-	case CG_R_ADDWATERRIPPLE:
-		if ( re.AddWaterRipple ) {
-			re.AddWaterRipple( (const float *) VMA(1) );
-		}
-		return 0;
 	case CG_R_ADDFXINSTANCES:
 		if ( re.AddFxInstances ) {
 			re.AddFxInstances( args[1], (const refFxInstance_t *) VMA(2), args[3], args[4] );
-		}
-		return 0;
-	case CG_R_GETFRAMETELEMETRY:
-		if ( re.GetFrameTelemetry ) {
-			re.GetFrameTelemetry( (df3FrameTelemetry_t *) VMA(1) );
 		}
 		return 0;
 	case CG_R_ADDLIGHTTOSCENE:
@@ -644,163 +197,20 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 	case CG_R_DRAWSTRETCHPIC:
 		re.DrawStretchPic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
 		return 0;
-	case CG_R_MODELBOUNDS:
-		re.ModelBounds( args[1], (float *) VMA(2), (float *) VMA(3) );
-		return 0;
-	case CG_R_LERPTAG:
-		re.LerpTag( (orientation_t *) VMA(1), args[2], args[3], args[4], VMF(5), (const char *) VMA(6) );
-		return 0;
-	case CG_R_DRAWROTATEPIC:
-		re.DrawRotatePic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), VMF(9), args[10] );
-		return 0;
-	case CG_R_SETRANGEFOG:
-		re.SetRangedFog( VMF( 1 ) );
-		return 0;
-	case CG_R_LA_GOGGLES:
-		re.LAGoggles();
-		return 0;
-	case CG_R_SCISSOR:
-		re.Scissor( VMF(1), VMF(2), VMF(3), VMF(4));
-		return 0;
-	case CG_R_SET2DSPACE:
-		re.Set2DSpace( args[1], VMF(2) );
-		return 0;
 	case CG_GETGLCONFIG:
 		CL_GetGlconfig( (glconfig_t *) VMA(1) );
 		return 0;
-	case CG_GETLEVELSTATE:
-		return reinterpret_cast<intptr_t>( CL_GetLevelState( args[1], args[2] ) );
-	case CG_GETCURRENTSNAPSHOTNUMBER:
-		CL_GetCurrentSnapshotNumber( (int *) VMA(1), (int64_t *) VMA(2) );
-		return 0;
-	case CG_GETSNAPSHOT:
-		return CL_GetSnapshot( args[1], (snapshot_t *) VMA(2) );
-
-	case CG_GETDEFAULTSTATE:
-		return CL_GetDefaultState(args[1], (entityState_t *)VMA(2));
-
-	case CG_GETSERVERCOMMAND:
-		return CL_GetServerCommand( args[1] );
-	case CG_GETCURRENTCMDNUMBER:
-		return CL_GetCurrentCmdNumber();
-	case CG_GETUSERCMD:
-		return CL_GetUserCmd( args[1], (usercmd_s *) VMA(2) );
 	case CG_SETUSERCMDVALUE:
 		CL_SetUserCmdValue( args[1], VMF(2), VMF(3), VMF(4) );
 		return 0;
-	case CG_SETUSERCMDANGLES:
-		CL_SetUserCmdAngles( VMF(1), VMF(2), VMF(3) );
-		return 0;
-	case COM_SETORGANGLES:
-		Com_SetOrgAngles((float *)VMA(1),(float *)VMA(2));
-		return 0;
-/*
-Ghoul2 Insert Start
-*/
-
-	case CG_G2_LISTSURFACES:
-		re.G2API_ListSurfaces( (CGhoul2Info *) VMA(1) );
-		return 0;
-
-	case CG_G2_LISTBONES:
-		re.G2API_ListBones( (CGhoul2Info *) VMA(1), args[2]);
-		return 0;
-
-	case CG_G2_HAVEWEGHOULMODELS:
-		return re.G2API_HaveWeGhoul2Models( *((CGhoul2Info_v *)VMA(1)) );
-
-	case CG_G2_SETMODELS:
-		re.G2API_SetGhoul2ModelIndexes( *((CGhoul2Info_v *)VMA(1)),(qhandle_t *)VMA(2),(qhandle_t *)VMA(3));
-		return 0;
-
-/*
-Ghoul2 Insert End
-*/
-
-	case CG_R_GET_LIGHT_STYLE:
-		re.GetLightStyle(args[1], (byte*) VMA(2) );
-		return 0;
 	case CG_R_SET_LIGHT_STYLE:
-		re.SetLightStyle(args[1], args[2] );
+		re.SetLightStyle( args[1], args[2] );
 		return 0;
-
-	case CG_R_GET_BMODEL_VERTS:
-		re.GetBModelVerts( args[1], (float (*)[3])VMA(2), (float *)VMA(3) );
-		return 0;
-
 	case CG_R_WORLD_EFFECT_COMMAND:
 		re.WorldEffectCommand( (const char *) VMA(1) );
 		return 0;
-
-	case CG_CIN_PLAYCINEMATIC:
-	  return CIN_PlayCinematic( (const char *) VMA(1), args[2], args[3], args[4], args[5], args[6], (const char *) VMA(7));
-
-	case CG_CIN_STOPCINEMATIC:
-	  return CIN_StopCinematic(args[1]);
-
-	case CG_CIN_RUNCINEMATIC:
-	  return CIN_RunCinematic(args[1]);
-
-	case CG_CIN_DRAWCINEMATIC:
-	  CIN_DrawCinematic(args[1]);
-	  return 0;
-
-	case CG_CIN_SETEXTENTS:
-	  CIN_SetExtents(args[1], args[2], args[3], args[4], args[5]);
-	  return 0;
-
-	case CG_Z_MALLOC:
-		return (intptr_t)Z_Malloc(args[1], (memtag_t) args[2], qfalse);
-
-	case CG_Z_FREE:
-		Z_Free((void *) VMA(1));
-		return 0;
-
-	case CG_UI_SETACTIVE_MENU:
-		CL_RmlSetActiveMenu( (const char *) VMA(1) );
-		return 0;
-
-	// Both string systems are compiled in, so both cases exist and the game
-	// decides at the call. Academy's gamecode never asks for the ID form and
-	// never registers a package; Outcast's never asks SE_GetString. A case that
-	// is never reached costs nothing, and it is the switch's SHAPE - the set of
-	// trap numbers the engine answers - that a single binary cannot have depend
-	// on which game is running.
-	case CG_SP_GETSTRINGTEXTSTRING:
-	{
-		const char *text;
-
-		assert(VMA(1));
-//		assert(VMA(2));	// can now pass in NULL to just query the size
-
-		text = SE_GetString( (const char *) VMA(1) );
-
-		if (VMA(2))	// only if dest buffer supplied...
-		{
-			if ( text[0] )
-			{
-				Q_strncpyz( (char *) VMA(2), text, args[3] );
-			}
-			else
-			{
-				// The reference itself when there is no string for it, because
-				// a screen showing "??INGAME_OBJECTIVES" says which entry is
-				// missing and a screen showing "??" says only that something is.
-				Com_sprintf( (char *) VMA(2), args[3], "??%s", (const char *)VMA(1) );
-			}
-		}
-
-		return strlen(text);
-	}
-
-	case CG_SP_REGISTER:
-		// Nothing to register: StringEd loads every package of the chosen
-		// language up front. See UI_SP_Register.
-		return 1;
-
 	case CG_RML_SETSUBTITLE:
 		return CL_RmlSetSubtitle( (const char *)VMA(1), (const char *)VMA(2), (qboolean)args[3] );
-
 	default:
 		Com_Error( ERR_DROP, "Bad cgame system trap: %ld", (long int) args[0] );
 	}
@@ -922,52 +332,27 @@ CL_CGameRendering
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
 	static_assert( sizeof( intptr_t ) >= sizeof( int64_t ), "VM_Call requires 64-bit intptr_t for microsecond timestamps" );
-	re.G2API_SetTime( cl.serverTime, G2T_CG_TIME );
 	VM_Call( CG_DRAW_ACTIVE_FRAME, (intptr_t)cl.serverTime, stereo, qfalse );
-//	VM_Debug( 0 );
 }
 
 
-// CL_AdjustTimeDelta
-
+// Local single-player server runs in-process at 0 ping (REF-04): lock directly
+// to serverTime instead of running Q3 network packet-loss drift compensation.
 #define	RESET_TIME	300000LL
 
 void CL_AdjustTimeDelta( void ) {
-	int64_t	newDelta;
-	int64_t	deltaDelta;
-
 	cl.newSnapshots = qfalse;
+	cl.extrapolatedSnapshot = qfalse;
 
-	newDelta = cl.frame.serverTime - cls.realtime;
-	deltaDelta = std::llabs( newDelta - cl.serverTimeDelta );
+	const int64_t newDelta = cl.frame.serverTime - cls.realtime;
+	const int64_t deltaDelta = std::llabs( newDelta - cl.serverTimeDelta );
 
+	cl.serverTimeDelta = newDelta;
 	if ( deltaDelta > RESET_TIME ) {
-		cl.serverTimeDelta = newDelta;
-		cl.oldServerTime = cl.frame.serverTime;	// FIXME: is this a problem for cgame?
+		cl.oldServerTime = cl.frame.serverTime;
 		cl.serverTime = cl.frame.serverTime;
 		if ( cl_showTimeDelta->integer ) {
 			Com_Printf( "<RESET> " );
-		}
-	} else if ( deltaDelta > 100 * DF3_USEC_PER_MSEC ) {
-		// fast adjust, cut the difference in half
-		if ( cl_showTimeDelta->integer ) {
-			Com_Printf( "<FAST> " );
-		}
-		cl.serverTimeDelta = ( cl.serverTimeDelta + newDelta ) >> 1;
-	} else {
-		// slow drift adjust, only move 1 or 2 msec
-
-		// if any of the frames between this and the previous snapshot
-		// had to be extrapolated, nudge our sense of time back a little
-		// the granularity of +1 / -2 is too high for timescale modified frametimes
-		if ( com_timescale->value == 0 || com_timescale->value == 1 ) {
-			if ( cl.extrapolatedSnapshot ) {
-				cl.extrapolatedSnapshot = qfalse;
-				cl.serverTimeDelta -= 2 * DF3_USEC_PER_MSEC;
-			} else {
-				// otherwise, move our sense of time forward to minimize total latency
-				cl.serverTimeDelta += DF3_USEC_PER_MSEC;
-			}
 		}
 	}
 

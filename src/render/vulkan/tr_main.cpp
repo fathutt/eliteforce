@@ -1544,10 +1544,7 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 		else {
 			switch (tr.currentModel->type) {
 			case MOD_DFO:
-				if (ent->e.ghoul2 && G2API_HaveWeGhoul2Models(*((CGhoul2Info_v*)ent->e.ghoul2)))
-					R_AddDfoGhoulSurfaces( ent, entityNum );
-				else
-					R_AddDfoSurfaces( ent, entityNum );
+				R_AddDfoSurfaces( ent, entityNum );
 				break;
 			case MOD_BRUSH:
 				R_AddBrushModelSurfaces( ent, entityNum );
@@ -1561,13 +1558,6 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 							break;
 						}
 				}
-
-				if (ent->e.ghoul2 && G2API_HaveWeGhoul2Models(*((CGhoul2Info_v*)ent->e.ghoul2)))
-				{
-					R_AddDfoGhoulSurfaces( ent, entityNum );
-					break;
-				}
-
 				R_AddDrawSurf(&entitySurface, entityNum, tr.defaultShader, 0, 0);
 				break;
 			default:
@@ -1617,7 +1607,7 @@ static void R_AddEntitySurfaces( const trRefdef_t *refdef )
 
 	// JOB-02: evaluate all active DFO character poses in parallel before
 	// per-entity surface submission walks the list sequentially.
-	R_DfoPrepareEntityPoses( refdef );
+	// Direct-pose DFO entities evaluate their poses in cgame; nothing to precompute here.
 
 	for ( i = entityStart; i < numEntities; i++ )
 	{

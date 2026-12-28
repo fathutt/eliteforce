@@ -722,7 +722,7 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 	// P4-3 (ENG-36): Unified Volumetric Height Fog & Local Light Shafts uniforms.
 	{
 		df3::godrays::HeightFogParams hf{};
-		if ( R_GetActiveHeightFog( &hf ) ) {
+		if ( R_GetActiveHeightFog( &hf, &backEnd.refdef ) ) {
 			uniform.heightFogColor[0] = df3::godrays::SrgbToLinear( hf.colorSrgb[0] );
 			uniform.heightFogColor[1] = df3::godrays::SrgbToLinear( hf.colorSrgb[1] );
 			uniform.heightFogColor[2] = df3::godrays::SrgbToLinear( hf.colorSrgb[2] );

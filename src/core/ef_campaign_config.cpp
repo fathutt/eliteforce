@@ -320,6 +320,7 @@ bool LoadCampaignConfigFromBuffer(const char* text, size_t len, const std::strin
 			}
 			ReadItemsList(epNode.Kid("parts"), ep.parts, true);
 			ReadItemsList(epNode.Kid("legacy_maps"), ep.legacyMaps, true);
+			ReadItemsList(epNode.Kid("ambient_set"), ep.ambientSets, true);
 			if (const auto* n = epNode.Kid("is_hub"))
 			{
 				if (!dfscript::Bool(*n, ep.isHub, err))

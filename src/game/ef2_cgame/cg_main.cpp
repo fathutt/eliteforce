@@ -124,9 +124,6 @@ int gLastWeatherType = 0;
 int gLastWeatherIntensity = 0;
 float gLastWindIntensity = 0.0f;
 vec3_t gLastWindDir = { 0.0f, 0.0f, 0.0f };
-bool gEpisodeHeightFogActive = false;
-std::string gEpisodeHeightFogMap;
-float gEpisodeHeightFogPlaneZ = 0.0f;
 bool gAtmHasSmoothCamZ = false;
 float gAtmSmoothCamZ = 0.0f;
 struct EntOverlayTracker
@@ -1608,30 +1605,17 @@ void UpdateAmbientReverb( ef2_sv::Ef2Server *sv, const ef2_sv::PlayerSnapshot &p
 
 	if ( !chosen )
 	{
-		const std::string mapLow = LowerAscii( gLoadedMap );
-		auto tryMapSet = [&]( const char *substr, const char *setA, const char *setB ) {
-			if ( !chosen && mapLow.find( substr ) != std::string::npos )
+		if ( const df3::CampaignEpisode *ep = gCampaignConfig.FindEpisodeForMap( gLoadedMap.c_str() ) )
+		{
+			for ( const std::string &candidate : ep->ambientSets )
 			{
-				if ( setA && hasSet( setA ) )
-					chosen = setA;
-				else if ( setB && hasSet( setB ) )
-					chosen = setB;
+				if ( hasSet( candidate.c_str() ) )
+				{
+					chosen = candidate.c_str();
+					break;
+				}
 			}
-		};
-		tryMapSet( "enterprise", "ent_corridor", "corridor" );
-		tryMapSet( "sfa", "sfa_campus", "outdoor" );
-		tryMapSet( "dallas", "dallas_interior", "metal" );
-		tryMapSet( "attrexian_colony", "attrexian_colony", "outdoor" );
-		tryMapSet( "attrexian", "attrexian_station", "metal" );
-		tryMapSet( "drull", "drull_ruins_hall", "canyon" );
-		tryMapSet( "klingon", "klingon_base", "metal" );
-		tryMapSet( "romulan", "romulan_interior", "metal" );
-		tryMapSet( "borg", "borg_corridor", "borgchasm" );
-		tryMapSet( "voyager", "voyhalls", "corridor" );
-		tryMapSet( "stasis", "stasisroom", "room" );
-		tryMapSet( "scavenger", "classichall", "hall" );
-		tryMapSet( "dreadnought", "dnhalls", "hall" );
-		tryMapSet( "forge", "forgehalls", "corridor" );
+		}
 		if ( !chosen )
 		{
 			if ( hasSet( "corridor" ) )
@@ -1723,7 +1707,8 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 										const vec3_t viewOrg,
 										float dtSec,
 										bool hardCut,
-										bool inCameraCutscene )
+										bool inCameraCutscene,
+										refdef_t &rd )
 {
 	const df3::CampaignEpisode *ep = gCampaignConfig.FindEpisodeForMap( gLoadedMap.c_str() );
 	// FIX-08: Keep episode atmosphere consistent across cutscenes and gameplay (e.g. Borg Sphere
@@ -1744,35 +1729,19 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 			const float alpha = 1.0f - std::exp( -std::min( dtSec, 0.1f ) / 0.55f );
 			gAtmSmoothCamZ += ( viewOrg[2] - gAtmSmoothCamZ ) * alpha;
 		}
-		const float targetPlaneZ = gAtmSmoothCamZ + atm.heightFogPlaneOffset;
-		if ( !gEpisodeHeightFogActive || gEpisodeHeightFogMap != gLoadedMap ||
-			 std::fabs( targetPlaneZ - gEpisodeHeightFogPlaneZ ) > 12.0f )
-		{
-			gEpisodeHeightFogActive = true;
-			gEpisodeHeightFogMap = gLoadedMap;
-			gEpisodeHeightFogPlaneZ = targetPlaneZ;
-			char buf[64];
-			std::snprintf( buf, sizeof( buf ), "%.4f %.4f %.4f",
-						   atm.heightFogColor[0], atm.heightFogColor[1], atm.heightFogColor[2] );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogColor", (intptr_t)buf );
-			std::snprintf( buf, sizeof( buf ), "%.6f", atm.heightFogDensity );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogDensity", (intptr_t)buf );
-			std::snprintf( buf, sizeof( buf ), "%.6f", atm.heightFogFalloff );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogFalloff", (intptr_t)buf );
-			std::snprintf( buf, sizeof( buf ), "%.2f", targetPlaneZ );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogPlaneZ", (intptr_t)buf );
-			std::snprintf( buf, sizeof( buf ), "%.1f", atm.heightFogStartDist );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogStartDist", (intptr_t)buf );
-			std::snprintf( buf, sizeof( buf ), "%.3f", atm.heightFogMaxOpacity );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFogMaxOpacity", (intptr_t)buf );
-			Trap( CG_CVAR_SET, (intptr_t)"r_heightFog", (intptr_t)"1" );
-		}
+		rd.heightFogEnable = qtrue;
+		rd.heightFogColor[0] = atm.heightFogColor[0];
+		rd.heightFogColor[1] = atm.heightFogColor[1];
+		rd.heightFogColor[2] = atm.heightFogColor[2];
+		rd.heightFogDensity = atm.heightFogDensity;
+		rd.heightFogFalloff = atm.heightFogFalloff;
+		rd.heightFogPlaneZ = gAtmSmoothCamZ + atm.heightFogPlaneOffset;
+		rd.heightFogStartDist = atm.heightFogStartDist;
+		rd.heightFogMaxOpacity = atm.heightFogMaxOpacity;
 	}
-	else if ( gEpisodeHeightFogActive )
+	else
 	{
-		gEpisodeHeightFogActive = false;
-		gEpisodeHeightFogMap.clear();
-		Trap( CG_CVAR_SET, (intptr_t)"r_heightFog", (intptr_t)"-1" );
+		rd.heightFogEnable = qfalse;
 	}
 
 	if ( !ep || ep->atmosphere.cookieType.empty() || !sv || !sv->World().IsLoaded() )
@@ -1907,9 +1876,6 @@ void Ef2Cg_Init()
 	gLastWeatherIntensity = 0;
 	gLastWindIntensity = 0.0f;
 	VectorClear( gLastWindDir );
-	gEpisodeHeightFogActive = false;
-	gEpisodeHeightFogMap.clear();
-	gEpisodeHeightFogPlaneZ = 0.0f;
 	gAtmHasSmoothCamZ = false;
 	gAtmSmoothCamZ = 0.0f;
 	gEntOverlays.clear();
@@ -2166,7 +2132,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 	}
 	UpdateEf2AtmosphereAndLights( ps );
-	UpdateEpisodeAtmosphereAndCookies( sv, viewOrg, dtSec, camOut.hardCut, ps.valid && ps.useCamera );
+	UpdateEpisodeAtmosphereAndCookies( sv, viewOrg, dtSec, camOut.hardCut, ps.valid && ps.useCamera, rd );
 	UpdateAmbientReverb( sv, ps, viewOrg );
 
 	VectorCopy( viewOrg, gLastCamPos );
@@ -2190,6 +2156,12 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 	const float viewAspect = ( rd.height > 0 ) ? ( (float)rd.width / (float)rd.height ) : ( 16.0f / 9.0f );
 	CG_Diegetic_BeginFrame( sv, ps, rd.vieworg, rd.viewaxis, rd.fov_x, rd.fov_y, viewAspect, dtSec );
+	{
+		const df3::diegetic::VisorState &vs = CG_Diegetic_GetVisorState();
+		rd.visorHitChromatic = ( vs.visorAlpha > 0.01f && vs.rippleIntensity > 0.001f )
+			? std::clamp( vs.rippleIntensity, 0.0f, 1.0f ) * 0.38f
+			: 0.0f;
+	}
 
 	// Collect visible EF2 portal_surface camera origins first so both the 3D skybox
 	// pass (e.g. Bridge viewscreen looking into space) and main-scene PVS checks agree.

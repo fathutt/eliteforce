@@ -58,6 +58,7 @@ struct CampaignEpisode
 	float playerViewheight = 0.0f;
 	std::vector<std::string> parts;
 	std::vector<std::string> legacyMaps;
+	std::vector<std::string> ambientSets;
 	bool isHub = false;
 	CampaignAtmosphere atmosphere;
 };

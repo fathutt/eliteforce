@@ -128,8 +128,6 @@ typedef struct {
 extern	clientActive_t		cl;
 extern	df3LevelState_t		cl_levelState;
 
-const char *CL_GetLevelState( int slot, int index );
-
 /*
 =============================================================================
 

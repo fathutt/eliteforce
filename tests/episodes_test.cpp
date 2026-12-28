@@ -80,6 +80,10 @@ int main(int argc, char** argv)
 
 	CHECK(ef1.episodes.size() == 10); // 9 Season 1 episodes + unified uss_voyager hub
 	CHECK(ef2.episodes.size() == 10); // 9 Season 2 episodes + unified uss_enterprise_e hub
+	for (const auto& ep : ef1.episodes)
+		CHECK(!ep.ambientSets.empty());
+	for (const auto& ep : ef2.episodes)
+		CHECK(!ep.ambientSets.empty());
 
 	// Season 1 map classification (USS Voyager, 9 episodes + hub).
 	const auto* e = DF3_FindEpisodeForMap(&ef1, "borg1");

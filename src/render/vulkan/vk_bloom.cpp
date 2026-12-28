@@ -687,9 +687,12 @@ private:
 				fi.grade           = r_filmGrade ? r_filmGrade->value : 0.35f;
 				fi.vignette        = r_filmVignette ? r_filmVignette->value : 0.18f;
 				float chromatic = r_filmChromatic ? r_filmChromatic->value : 0.12f;
+				const float hitCa = std::max(
+					backEnd.refdef.visorHitChromatic,
+					r_visorHitChromatic ? r_visorHitChromatic->value : 0.0f );
 				if ( isWorldView && ( !r_visorChromatic || r_visorChromatic->integer != 0 ) &&
-					 r_visorHitChromatic && r_visorHitChromatic->value > 0.001f ) {
-					chromatic = std::clamp( chromatic + std::clamp( r_visorHitChromatic->value, 0.0f, 0.5f ), 0.0f, 1.0f );
+					 hitCa > 0.001f ) {
+					chromatic = std::clamp( chromatic + std::clamp( hitCa, 0.0f, 0.5f ), 0.0f, 1.0f );
 				}
 				fi.chromatic       = chromatic;
 				fi.width           = glConfig.vidWidth;
@@ -1814,7 +1817,7 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 		&& tr.blueNoiseImage != nullptr
 		&& tr.empty3dImage != nullptr
 		&& tr.emptyCubemap != nullptr ) {
-		const bool wantHeightFog = ( R_GetActiveHeightFog( nullptr ) != qfalse );
+		const bool wantHeightFog = ( R_GetActiveHeightFog( nullptr, &backEnd.refdef ) != qfalse );
 		const bool wantSunShafts = ( r_godRays && r_godRays->integer != 0
 			&& r_godRaysIntensity && r_godRaysIntensity->value > 0.001f
 			&& backEnd.sunCascadeCount > 0 );

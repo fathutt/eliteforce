@@ -2249,17 +2249,30 @@ void R_FogCommand_f( void )
 	}
 }
 
-qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out )
+qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out, const trRefdef_t *refdef )
 {
 	if ( r_heightFog && r_heightFog->integer == 0 )
 		return qfalse;
 
+	const trRefdef_t *rd = refdef ? refdef : &tr.refdef;
 	df3::godrays::HeightFogParams params{};
 	bool active = false;
 
 	if ( r_heightFog && r_heightFog->integer > 0 )
 	{
-		if ( tr.world && tr.world->heightFog.enabled )
+		if ( rd->heightFogEnable )
+		{
+			params.enabled = true;
+			params.colorSrgb[0] = rd->heightFogColor[0];
+			params.colorSrgb[1] = rd->heightFogColor[1];
+			params.colorSrgb[2] = rd->heightFogColor[2];
+			params.density = rd->heightFogDensity;
+			params.falloff = rd->heightFogFalloff;
+			params.planeZ = rd->heightFogPlaneZ;
+			params.startDist = rd->heightFogStartDist;
+			params.maxOpacity = rd->heightFogMaxOpacity;
+		}
+		else if ( tr.world && tr.world->heightFog.enabled )
 			params = tr.world->heightFog;
 		if ( r_heightFogColor && r_heightFogColor->string[0] )
 			df3::godrays::ParseColorSrgb( r_heightFogColor->string, params.colorSrgb );
@@ -2275,6 +2288,19 @@ qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out )
 			params.maxOpacity = Com_Clamp( 0.0f, 0.98f, r_heightFogMaxOpacity->value );
 		params.enabled = ( params.density > 1e-6f );
 		active = params.enabled;
+	}
+	else if ( rd->heightFogEnable && rd->heightFogDensity > 1e-6f )
+	{
+		params.enabled = true;
+		params.colorSrgb[0] = rd->heightFogColor[0];
+		params.colorSrgb[1] = rd->heightFogColor[1];
+		params.colorSrgb[2] = rd->heightFogColor[2];
+		params.density = rd->heightFogDensity;
+		params.falloff = rd->heightFogFalloff;
+		params.planeZ = rd->heightFogPlaneZ;
+		params.startDist = rd->heightFogStartDist;
+		params.maxOpacity = rd->heightFogMaxOpacity;
+		active = true;
 	}
 	else if ( tr.world && tr.world->heightFog.enabled && tr.world->heightFog.density > 1e-6f )
 	{

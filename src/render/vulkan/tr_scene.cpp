@@ -327,26 +327,6 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 		}
 	}
 
-	if (ent->ghoul2)
-	{
-		CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)ent->ghoul2);
-
-		// A Ghoul2 entity that reached the scene with no model behind it.
-		if (ghoul2.size() > 0 && !ghoul2[0].mModel)
-		{
-			static int lastComplaint = -10000;
-
-			if ( abs( tr.refdef.time - lastComplaint ) >= 1000 )
-			{
-				lastComplaint = tr.refdef.time;
-				CL_RefPrintf( PRINT_ALL,
-					"Ghoul2 instance with no model: \"%s\" (entity %i)\n",
-					ghoul2[0].mFileName[0] ? ghoul2[0].mFileName : "<none requested>",
-					r_numentities );
-			}
-		}
-	}
-
 	r_numentities++;
 
 	// ENG-58: Emit auto-detected 3D ion thruster plumes AFTER committing this
@@ -569,6 +549,26 @@ void RE_BeginScene( const refdef_t *fd ) {
 		tr.refdef.dofAperture   = 0.0f;
 		tr.refdef.dofMaxBlur    = 0.0f;
 	}
+
+	// REF-04: per-frame height fog & visor impact CA live strictly on refdef_t.
+	if ( fd->heightFogEnable && fd->heightFogDensity > 1e-6f &&
+	     !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ) {
+		tr.refdef.heightFogEnable     = qtrue;
+		tr.refdef.heightFogColor[0]   = Com_Clamp( 0.0f, 1.0f, fd->heightFogColor[0] );
+		tr.refdef.heightFogColor[1]   = Com_Clamp( 0.0f, 1.0f, fd->heightFogColor[1] );
+		tr.refdef.heightFogColor[2]   = Com_Clamp( 0.0f, 1.0f, fd->heightFogColor[2] );
+		tr.refdef.heightFogDensity    = Com_Clamp( 0.0f, 0.1f, fd->heightFogDensity );
+		tr.refdef.heightFogFalloff    = Com_Clamp( 0.0f, 0.2f, fd->heightFogFalloff );
+		tr.refdef.heightFogPlaneZ     = fd->heightFogPlaneZ;
+		tr.refdef.heightFogStartDist  = Com_Clamp( 0.0f, 4096.0f, fd->heightFogStartDist );
+		tr.refdef.heightFogMaxOpacity = Com_Clamp( 0.0f, 0.98f, fd->heightFogMaxOpacity );
+	} else {
+		tr.refdef.heightFogEnable     = qfalse;
+		tr.refdef.heightFogDensity    = 0.0f;
+	}
+	tr.refdef.visorHitChromatic = !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
+		? Com_Clamp( 0.0f, 0.5f, fd->visorHitChromatic )
+		: 0.0f;
 
 	// CAM-01: hard editorial cut snaps auto-exposure immediately instead of ramping from previous shot.
 	if ( ( fd->rdflags & RDF_CAMERA_CUT ) && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
