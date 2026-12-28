@@ -2859,6 +2859,17 @@ PathNode *FindCover::FindCoverNode
 	
 	if ( bestnode )
 	{
+		if ( gi.Nav_FindPath )
+		{
+			if ( Nav_PathLength( self.origin, bestnode->origin ) >= 0.0f )
+			{
+				bestnode->occupiedTime = level.time + 1.5f;
+				bestnode->entnum = self.entnum;
+				chase.SetGoal( bestnode->origin, 96.0f, self );
+				return bestnode;
+			}
+			return NULL;
+		}
 		find.heuristic.self = &self;
 		find.heuristic.setSize( self.size );
 		find.heuristic.entnum = self.entnum;
@@ -3090,6 +3101,17 @@ PathNode *FindFlee::FindFleeNode
 
 	if ( bestnode )
 		{
+		if ( gi.Nav_FindPath )
+			{
+			if ( Nav_PathLength( self.origin, bestnode->origin ) >= 0.0f )
+				{
+				bestnode->occupiedTime = level.time + 1.5f;
+				bestnode->entnum = self.entnum;
+				chase.SetGoal( bestnode->origin, 96.0f, self );
+				return bestnode;
+				}
+			return NULL;
+			}
 		find.heuristic.self = &self;
 		find.heuristic.setSize( self.size );
 		find.heuristic.entnum = self.entnum;
@@ -3394,7 +3416,18 @@ BehaviorReturnCode_t	FindEnemy::Evaluate
                from = NULL;
                }
 
-            if ( from )
+            if ( gi.Nav_FindPath )
+               {
+               if ( Nav_PathLength( self.origin, movegoal->origin ) >= 0.0f )
+                  {
+                  chase.SetGoal( movegoal->origin, 96.0f, self );
+                  }
+               else
+                  {
+                  movegoal = NULL;
+                  }
+               }
+            else if ( from )
                {
                path = find.FindPath( from, movegoal );
 				   if ( path )

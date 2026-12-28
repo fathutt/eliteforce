@@ -140,6 +140,15 @@ int main() {
 		CHECK( IsSmoothVfxOrSkyTextureName( "texture/shaderfx/borg_beam" ) );
 		CHECK( !IsSmoothVfxOrSkyTextureName( "textures/borg/wall_panel01" ) );
 		CHECK( !IsSmoothVfxOrSkyTextureName( "models/char/munro_torso" ) );
+
+		// REF-03: Smooth-flagged non-mipmapped VFX sprites stay linear even when retroEffects is active.
+		ImageFilterClass smoothNoMip{};
+		smoothNoMip.hasMipmaps = false;
+		smoothNoMip.isNormalMap = true;
+		smoothNoMip.retroEffects = true;
+		const ResolvedGlFilter res = ResolveImageGlFilter( smoothNoMip, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( res.magFilter == GlFilter::Linear );
+		CHECK( res.minFilter == GlFilter::Linear );
 	}
 
 	// 4. Pure single-mip GL_NEAREST keeps anisotropy disabled and clamps maxLod.

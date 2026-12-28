@@ -570,24 +570,6 @@ uint32_t vk_find_memory_type( uint32_t memory_type_bits, VkMemoryPropertyFlags p
     Com_Error(ERR_FATAL, "Vulkan: failed to find matching memory type with requested properties");
 }
 
-static qboolean RawImage_HasAlpha( const byte *scan, const int numPixels )
-{
-	int i;
-
-	if (!scan)
-		return qtrue;
-
-	for (i = 0; i < numPixels; i++)
-	{
-		if (scan[i * 4 + 3] != 255)
-		{
-			return qtrue;
-		}
-	}
-
-	return qfalse;
-}
-
 // Was inside an #if 0 that also disabled the buffer-barrier helper below. The
 // two are unrelated, and this one has callers - three in vk_normalmap.cpp -
 // which a Linux shared library link happily leaves unresolved.
@@ -1006,22 +988,11 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	plan->bytesPerPixel = plan->srcBytesPerPixel;
 	plan->compressed = qfalse;
 
-	if ( image->flags & IMGFLAG_NOSCALE ) {
-		scaled_width = width;
-		scaled_height = height;
-	}
-	else {
-		for ( scaled_width = 1; scaled_width < width; scaled_width <<= 1 );
-		for ( scaled_height = 1; scaled_height < height; scaled_height <<= 1 );
+	// Vulkan 1.3 natively supports NPOT textures; keep exact dimensions (no PoT resampling, REF-03).
+	scaled_width = width;
+	scaled_height = height;
 
-		if ( r_roundImagesDown->integer && scaled_width > width )
-			scaled_width >>= 1;
-
-		if ( r_roundImagesDown->integer && scaled_height > height )
-			scaled_height >>= 1;
-	}
-
-	if ( picmip && ( tr.mapLoading || r_nomip->integer == 0 ) ) {
+	if ( picmip && !( image->flags & IMGFLAG_NOSCALE ) && ( tr.mapLoading || r_nomip->integer == 0 ) ) {
 		scaled_width >>= r_picmip->integer;
 		scaled_height >>= r_picmip->integer;
 	}
@@ -1042,33 +1013,19 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	plan->scaledWidth = scaled_width;
 	plan->scaledHeight = scaled_height;
 
-	if ( r_texturebits->integer > 16 || r_texturebits->integer == 0 || ( image->flags & IMGFLAG_LIGHTMAP ) ) {
-		const qboolean	isLightmapFormat =
+	// Always 32-bit RGBA8/sRGB or explicit lightmap format (16-bit packing removed, REF-03).
+	{
+		const qboolean isLightmapFormat =
 			( image->internalFormat > 0 && ( image->flags & IMGFLAG_LIGHTMAP ) ) ? qtrue : qfalse;
-		const qboolean	isLinear =
+		const qboolean isLinear =
 			( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP | IMGFLAG_STORAGE ) ) ? qtrue : qfalse;
 
-		// AST-35: Runtime BC3 compression (stb_dxt.h) removed. Uncompressed
-		// images upload as RGBA8/SRGB/lightmap; BCn-compressed textures arrive
-		// pre-compressed from .ktx2 via R_CreateImageFromKtx2.
 		if ( isLightmapFormat )
 			plan->format = image->internalFormat;
 		else if ( isLinear )
 			plan->format = VK_FORMAT_R8G8B8A8_UNORM;
 		else
 			plan->format = VK_FORMAT_R8G8B8A8_SRGB;
-	}
-	else {
-		// THE ONE ANSWER THAT IS IN THE PIXELS. See the note above.
-		if ( pixelsDeferred ) {
-			return qfalse;
-		}
-
-		plan->format = RawImage_HasAlpha( pic, width * height ) ?
-			VK_FORMAT_B4G4R4A4_UNORM_PACK16 :
-			VK_FORMAT_A1R5G5B5_UNORM_PACK16;
-
-		plan->bytesPerPixel = 2;
 	}
 
 	// The larger of the two, so neither the copy in nor the copy out leaves the
@@ -1539,50 +1496,13 @@ void vk_alloc_staging_buffer( VkDeviceSize size )
 
 byte *vk_resample_image_data( const int target_format, byte *data, const int data_size, int *bytes_per_pixel )
 {
-	byte		*buffer;
-	uint16_t	*p;
-	int			i;
-
-	switch ( target_format ) {
-	case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
-		buffer = R_ImageScratchAlloc( &s_imageScratch.convert, data_size / 2 );
-		p = (uint16_t*)buffer;
-		for (i = 0; i < data_size; i += 4, p++) {
-			byte r = data[i + 0];
-			byte g = data[i + 1];
-			byte b = data[i + 2];
-			byte a = data[i + 3];
-			*p = (uint32_t)((a / 255.0) * 15.0 + 0.5) |
-				((uint32_t)((r / 255.0) * 15.0 + 0.5) << 4) |
-				((uint32_t)((g / 255.0) * 15.0 + 0.5) << 8) |
-				((uint32_t)((b / 255.0) * 15.0 + 0.5) << 12);
-		}
-		*bytes_per_pixel = 2;
-		return buffer; // must be freed after upload!
-
-	case VK_FORMAT_A1R5G5B5_UNORM_PACK16:
-		buffer = R_ImageScratchAlloc( &s_imageScratch.convert, data_size / 2 );
-		p = (uint16_t*)buffer;
-		for (i = 0; i < data_size; i += 4, p++) {
-			byte r = data[i + 0];
-			byte g = data[i + 1];
-			byte b = data[i + 2];
-			*p = (uint32_t)((b / 255.0) * 31.0 + 0.5) |
-				((uint32_t)((g / 255.0) * 31.0 + 0.5) << 5) |
-				((uint32_t)((r / 255.0) * 31.0 + 0.5) << 10) |
-				(1 << 15);
-		}
-		*bytes_per_pixel = 2;
-		return buffer; // must be freed after upload!
-
-	case VK_FORMAT_R16G16B16A16_SFLOAT:
+	(void)data_size;
+	if ( target_format == VK_FORMAT_R16G16B16A16_SFLOAT ) {
 		*bytes_per_pixel = 8;
-		return data; 
-
-	default:
-		*bytes_per_pixel = 4;
 		return data;
 	}
+	*bytes_per_pixel = 4;
+	return data;
 }
 
 //static int batch_by_format = 0;

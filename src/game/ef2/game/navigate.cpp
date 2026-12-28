@@ -344,11 +344,13 @@ PathNode::PathNode()
 	{
 		// our archive function will take care of this stuff
 		thePathManager.AddNode( this );
-		
-		thePathManager.CancelEventsOfType( EV_AI_CalcAllPaths );
-		thePathManager.PostEvent( EV_AI_CalcAllPaths, 0.0f );
-		
-		//PostEvent( EV_Path_FindChildren, 0.0f );
+
+		// Skip O(N^2) legacy pathnode connection precomputation when .dfnav is active (REF-03).
+		if ( !gi.Nav_FindPath )
+		{
+			thePathManager.CancelEventsOfType( EV_AI_CalcAllPaths );
+			thePathManager.PostEvent( EV_AI_CalcAllPaths, 0.0f );
+		}
 	}
 	
 	occupiedTime = 0;
@@ -1445,6 +1447,10 @@ int PathManager::GridCoordinate( float coord )
 
 void PathManager::AddNodeToGrid( PathNode *node )
 {
+	if ( gi.Nav_FindPath )
+	{
+		return;
+	}
 	int x;
 	int y;
 	
@@ -1470,6 +1476,10 @@ void PathManager::AddNodeToGrid( PathNode *node )
 
 void PathManager::RemoveNodeFromGrid( PathNode *node )
 {
+	if ( gi.Nav_FindPath )
+	{
+		return;
+	}
 	int x;
 	int y;
 	
@@ -1486,6 +1496,10 @@ void PathManager::RemoveNodeFromGrid( PathNode *node )
 
 void PathManager::UpdateNode( PathNode *node )
 {
+	if ( gi.Nav_FindPath )
+	{
+		return;
+	}
 	int x;
 	int y;
 	int mx;
@@ -1515,6 +1529,10 @@ void PathManager::UpdateNode( PathNode *node )
 
 MapCell *PathManager::GetMapCell( int x, int y )
 {
+	if ( gi.Nav_FindPath )
+	{
+		return NULL;
+	}
 	if ( x < 0 ) x = 0;
 	else if ( x >= PATHMAP_GRIDSIZE ) x = PATHMAP_GRIDSIZE - 1;
 	if ( y < 0 ) y = 0;
@@ -1546,16 +1564,9 @@ PathNode *PathManager::NearestNode( const Vector &pos, Entity *ent, const bool u
 	float		dist;
 	int		n;
 	int		i;
-	MapCell	*cell;
 	Vector	min;
 	Vector	max;
-	
-	cell = GetMapCell( pos );
-	if ( !cell )
-	{
-		return NULL;
-	}
-	
+
 	if ( ent && usebbox )
 	{
 		min = ent->mins;
@@ -1566,7 +1577,40 @@ PathNode *PathManager::NearestNode( const Vector &pos, Entity *ent, const bool u
 		min = Vector( -16.0f, -16.0f, 12.0f );
 		max = Vector( 16.0f, 16.0f, 40.0f );
 	}
-	
+
+	// Unbounded scan over authored pathnodes when .dfnav replaces the 64x64 grid (REF-03).
+	if ( gi.Nav_FindPath )
+	{
+		bestnode = NULL;
+		bestdist = 999999999.0f;
+		const int total = _pathNodes.NumObjects();
+		for ( i = 0; i < total; i++ )
+		{
+			node = _pathNodes[ i ];
+			if ( !node )
+				continue;
+			delta = node->origin - pos;
+			if ( abs( (int)delta[ 2 ] ) > 128 )
+				continue;
+			dist = delta * delta;
+			if ( dist > 256.0f * 256.0f || dist >= bestdist )
+				continue;
+			if ( checkWalk && !node->CheckMove( ent, pos, min, max, false, false ) )
+				continue;
+			bestnode = node;
+			bestdist = dist;
+			if ( dist < 16.0f )
+				break;
+		}
+		return bestnode;
+	}
+
+	MapCell *cell = GetMapCell( pos );
+	if ( !cell )
+	{
+		return NULL;
+	}
+
 	n = cell->NumNodes();
 	
 	if ( ai_debugpath->integer )
@@ -1975,7 +2019,11 @@ qboolean PathManager::CanDropPath( const PathNode *node, const PathNode *node2, 
 
 void PathManager::OptimizeNodes( Event *ev )
 {
-	
+	if ( gi.Nav_FindPath )
+	{
+		_pathNodesCalculated = true;
+		return;
+	}
 	gi.ProcessLoadingScreen( "$$OptimizingPathnodeConnections$$" );
 	
 	for( int i = 0; i < _pathNodes.NumObjects(); i++ )
@@ -2147,7 +2195,11 @@ void PathManager::SavePaths( void )
 {
 	str filename;
 	Event *ev;
-	
+
+	if ( gi.Nav_FindPath )
+	{
+		return;
+	}
 	if ( IsLoadingArchive() )
 	{
 		// force it to zero since we probably had an error
@@ -2219,7 +2271,14 @@ void PathManager::Init( const char *mapname )
 	
 	// Get rid of the nodes that were spawned by the map
 	thePathManager.ResetNodes();
-	
+
+	// With .dfnav active, retire the 64x64 MapCell grid and legacy .pth loader (REF-03).
+	if ( gi.Nav_FindPath )
+	{
+		_pathNodesCalculated = true;
+		return;
+	}
+
 	// Init the grid
 	for( x = 0; x < PATHMAP_GRIDSIZE; x++ )
 	{
@@ -2264,27 +2323,39 @@ void PathManager::Init( const char *mapname )
 
 void PathManager::FindAllTargets( void )
 {
+	const int limit = ( globals.num_entities > 0 && globals.num_entities <= MAX_GENTITIES )
+		? globals.num_entities : MAX_GENTITIES;
 	for( int i = 0; i < _pathNodes.NumObjects(); i++ )
 	{
 		PathNode *node = _pathNodes[ i ];
-		
-		for ( int j = 0; j < MAX_GENTITIES; j++ )
+		if ( !node || !node->target.length() )
+			continue;
+
+		for ( int j = 0; j < limit; j++ )
 		{
 			gentity_t *ed = &g_entities[ j ];
-			
+
 			if ( !ed->inuse || !ed->entity )
-				continue;			      
-			
+				continue;
+
 			Entity *entity = g_entities[ j ].entity;
-			
+
 			if ( entity->targetname == node->target )
+			{
 				node->targetEntity = entity;
+				break;
+			}
 		}
 	}
 }
 
 void PathManager::CalcAllPaths( Event *ev )
 {
+	if ( gi.Nav_FindPath )
+	{
+		_pathNodesCalculated = true;
+		return;
+	}
 	for( int i = 0; i < _pathNodes.NumObjects(); i++ )
 	{
 		PathNode *node = _pathNodes[ i ];

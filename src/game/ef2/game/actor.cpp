@@ -6195,6 +6195,29 @@ PathNode *Actor::NearestNodeInPVS (	const Vector &pos	)
 	Vector	max;
 
 
+	if ( gi.Nav_FindPath )
+		{
+		bestnode = NULL;
+		bestdist = 999999999.0f;
+		const int total = thePathManager.NumNodes();
+		for ( i = 0; i < total; i++ )
+			{
+			node = thePathManager.GetNode( i );
+			if ( !node )
+				continue;
+			delta = node->origin - pos;
+			dist = delta * delta;
+			if ( dist < bestdist && gi.inPVS( node->origin, (Vector)pos ) )
+				{
+				bestnode = node;
+				bestdist = dist;
+				if ( dist < 16.0f )
+					break;
+				}
+			}
+		return bestnode;
+		}
+
 	cell = thePathManager.GetMapCell( pos );
 
 	if ( !cell )
@@ -19167,6 +19190,16 @@ qboolean Actor::checkWithinFollowRangeMin()
 				float pathLen;
 
 				_nextPathDistanceToFollowTargetCheck = G_Random(.33 ) + DEFAULT_PATH_TO_ENEMY_INTERVAL + level.time;
+
+				if ( gi.Nav_FindPath )
+					{
+					pathLen = Nav_PathLength( origin, followTarget.specifiedFollowTarget->origin );
+					if ( pathLen < 0.0f )
+						return true;
+					if ( pathLen > range )
+						return false;
+					return true;
+					}
 
 				// Set up our pathing heuristics
 				find.heuristic.self = this;

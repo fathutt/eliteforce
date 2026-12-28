@@ -126,6 +126,13 @@ typedef struct {
 				const unsigned short *indexes, int numIndexes,
 				qhandle_t hShader, float offsetX, float offsetY );
 
+	// Persistent GPU VBO/IBO path for compiled UI meshes (REF-03).
+	qhandle_t (*Compile2DGeometry)( const r2dVertex_t *verts, int numVerts,
+				const unsigned short *indexes, int numIndexes );
+	void	(*DrawCompiled2DGeometry)( qhandle_t geom, qhandle_t hShader,
+				float offsetX, float offsetY, const float *transform4x4 );
+	void	(*Release2DGeometry)( qhandle_t geom );
+
 	// A texture out of raw RGBA, kept until the renderer goes away. Returns a
 	// shader handle, because that is what everything else in this interface
 	// takes.

@@ -1346,8 +1346,11 @@ void CL_KeyEvent (int key, qboolean down, int64_t time) {
 	}
 
 	if ( !CL_RmlIsBinding() && CL_RmlWantsMouse() && down && ( key == A_MWHEELUP || key == A_MWHEELDOWN ) ) {
-		CL_RmlMouseWheel( key == A_MWHEELUP ? -1.0f : 1.0f );
-		return;
+		// When console is open, route wheel to Console_Key scrollback unless hovering the right drawer.
+		if ( !Con_IsOpen() || CL_RmlCursorInConsolePanel() ) {
+			CL_RmlMouseWheel( key == A_MWHEELUP ? -1.0f : 1.0f );
+			return;
+		}
 	}
 
 	// Block fire button press while radial weapon wheel is held open (UI-19).

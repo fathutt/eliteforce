@@ -14,6 +14,221 @@ Foundation.
 
 #include "tr_local.h"
 
+#include <vector>
+
+// Persistent GPU VBO/IBO table for compiled 2D UI meshes (REF-03).
+namespace {
+
+struct Compiled2DGeom {
+	VkBuffer		buffer = VK_NULL_HANDLE;
+	VmaAllocation	allocation = VK_NULL_HANDLE;
+	IBO_t			ibo{};
+	VkDeviceSize	xyzOffset = 0;
+	VkDeviceSize	colOffset = 0;
+	VkDeviceSize	stOffset = 0;
+	uint32_t		idxOffset = 0;
+	uint32_t		numIndexes = 0;
+	qboolean		active = qfalse;
+};
+
+struct Retired2DGeom {
+	VkBuffer		buffer = VK_NULL_HANDLE;
+	VmaAllocation	allocation = VK_NULL_HANDLE;
+	int				retireAfterFrame = 0;
+};
+
+std::vector<Compiled2DGeom>	s_compiled2d;
+std::vector<int>			s_compiled2dFree;
+std::vector<Retired2DGeom>	s_retired2d;
+
+} // namespace
+
+void vk_flush_retired_2d_geometries( void )
+{
+	if ( s_retired2d.empty() ) {
+		return;
+	}
+	size_t write = 0;
+	for ( size_t i = 0; i < s_retired2d.size(); ++i ) {
+		if ( vk_frameCounted >= s_retired2d[i].retireAfterFrame ) {
+			if ( s_retired2d[i].buffer != VK_NULL_HANDLE ) {
+				vk_destroy_buffer_memory( &s_retired2d[i].buffer, &s_retired2d[i].allocation );
+			}
+		} else {
+			if ( write != i ) {
+				s_retired2d[write] = s_retired2d[i];
+			}
+			++write;
+		}
+	}
+	s_retired2d.resize( write );
+}
+
+void vk_release_compiled_2d_geometries( void )
+{
+	for ( auto &g : s_compiled2d ) {
+		if ( g.active && g.buffer != VK_NULL_HANDLE ) {
+			vk_destroy_buffer_memory( &g.buffer, &g.allocation );
+		}
+		g.active = qfalse;
+		g.buffer = VK_NULL_HANDLE;
+		g.allocation = VK_NULL_HANDLE;
+	}
+	s_compiled2d.clear();
+	s_compiled2dFree.clear();
+
+	for ( auto &r : s_retired2d ) {
+		if ( r.buffer != VK_NULL_HANDLE ) {
+			vk_destroy_buffer_memory( &r.buffer, &r.allocation );
+		}
+	}
+	s_retired2d.clear();
+}
+
+qhandle_t RE_Compile2DGeometry( const r2dVertex_t *verts, int numVerts,
+	const unsigned short *indexes, int numIndexes )
+{
+	if ( !tr.registered || !verts || !indexes || numVerts <= 0 || numIndexes <= 0 ) {
+		return 0;
+	}
+
+	Compiled2DGeom g{};
+	g.numIndexes = (uint32_t)numIndexes;
+	g.active = qtrue;
+
+	if ( vk.active && vk.device != VK_NULL_HANDLE ) {
+		const VkDeviceSize xyzBytes = PAD( (VkDeviceSize)numVerts * sizeof( vec4_t ), 32 );
+		const VkDeviceSize colBytes = PAD( (VkDeviceSize)numVerts * sizeof( color4ub_t ), 32 );
+		const VkDeviceSize stBytes  = PAD( (VkDeviceSize)numVerts * sizeof( vec2_t ), 32 );
+		const VkDeviceSize idxBytes = PAD( (VkDeviceSize)numIndexes * sizeof( uint32_t ), 32 );
+		const VkDeviceSize totalBytes = xyzBytes + colBytes + stBytes + idxBytes;
+
+		g.xyzOffset = 0;
+		g.colOffset = xyzBytes;
+		g.stOffset  = xyzBytes + colBytes;
+		g.idxOffset = (uint32_t)( xyzBytes + colBytes + stBytes );
+
+		VkBufferCreateInfo desc{};
+		desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		desc.size = totalBytes;
+		desc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+		desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+		void *mapped = nullptr;
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &g.buffer,
+				&g.allocation, &mapped, "compiled 2D UI VBO/IBO" ) || !mapped ) {
+			return 0;
+		}
+
+		byte *base = static_cast<byte *>( mapped );
+		vec4_t *dstXyz = reinterpret_cast<vec4_t *>( base + g.xyzOffset );
+		color4ub_t *dstCol = reinterpret_cast<color4ub_t *>( base + g.colOffset );
+		vec2_t *dstSt = reinterpret_cast<vec2_t *>( base + g.stOffset );
+		uint32_t *dstIdx = reinterpret_cast<uint32_t *>( base + g.idxOffset );
+
+		for ( int i = 0; i < numVerts; ++i ) {
+			dstXyz[i][0] = verts[i].x;
+			dstXyz[i][1] = verts[i].y;
+			dstXyz[i][2] = 0.0f;
+			dstXyz[i][3] = 1.0f;
+			dstCol[i][0] = verts[i].colour[0];
+			dstCol[i][1] = verts[i].colour[1];
+			dstCol[i][2] = verts[i].colour[2];
+			dstCol[i][3] = verts[i].colour[3];
+			dstSt[i][0]  = verts[i].s;
+			dstSt[i][1]  = verts[i].t;
+		}
+		for ( int i = 0; i < numIndexes; ++i ) {
+			dstIdx[i] = (uint32_t)indexes[i];
+		}
+
+		g.ibo.buffer = g.buffer;
+		g.ibo.size = (int)totalBytes;
+	}
+
+	int slotIdx = 0;
+	if ( !s_compiled2dFree.empty() ) {
+		slotIdx = s_compiled2dFree.back();
+		s_compiled2dFree.pop_back();
+		s_compiled2d[(size_t)slotIdx] = g;
+	} else {
+		slotIdx = (int)s_compiled2d.size();
+		s_compiled2d.push_back( g );
+	}
+	return (qhandle_t)( slotIdx + 1 );
+}
+
+void RE_Release2DGeometry( qhandle_t geom )
+{
+	const int slotIdx = geom - 1;
+	if ( slotIdx < 0 || slotIdx >= (int)s_compiled2d.size() ) {
+		return;
+	}
+	Compiled2DGeom &g = s_compiled2d[(size_t)slotIdx];
+	if ( !g.active ) {
+		return;
+	}
+	if ( g.buffer != VK_NULL_HANDLE ) {
+		Retired2DGeom r{};
+		r.buffer = g.buffer;
+		r.allocation = g.allocation;
+		r.retireAfterFrame = vk_frameCounted + NUM_COMMAND_BUFFERS;
+		s_retired2d.push_back( r );
+	}
+	g = Compiled2DGeom{};
+	s_compiled2dFree.push_back( slotIdx );
+}
+
+void RE_DrawCompiled2DGeometry( qhandle_t geom, qhandle_t hShader,
+	float offsetX, float offsetY, const float *transform4x4 )
+{
+	if ( !tr.registered || geom <= 0 ) {
+		return;
+	}
+	compiledMesh2DCommand_t *cmd = (compiledMesh2DCommand_t *)R_GetCommandBuffer( (int)sizeof( *cmd ) );
+	if ( !cmd ) {
+		return;
+	}
+	cmd->commandId = RC_COMPILED_MESH_2D;
+	cmd->geom = geom;
+	cmd->shader = R_GetShaderByHandle( hShader );
+	cmd->offsetX = offsetX;
+	cmd->offsetY = offsetY;
+	cmd->hasTransform = transform4x4 ? qtrue : qfalse;
+	if ( transform4x4 ) {
+		Com_Memcpy( cmd->transform, transform4x4, sizeof( cmd->transform ) );
+	}
+}
+
+const void *RB_CompiledMesh2D( const void *data )
+{
+	const compiledMesh2DCommand_t *cmd = (const compiledMesh2DCommand_t *)data;
+	const void *next = (const void *)( cmd + 1 );
+
+	const int slotIdx = cmd->geom - 1;
+	if ( !cmd->shader || slotIdx < 0 || slotIdx >= (int)s_compiled2d.size() ) {
+		return next;
+	}
+	Compiled2DGeom &g = s_compiled2d[(size_t)slotIdx];
+	if ( !g.active || !vk.active || g.buffer == VK_NULL_HANDLE || g.numIndexes == 0 ) {
+		return next;
+	}
+
+	if ( tess.numVertexes > 0 ) {
+		RB_EndSurface();
+	}
+	backEnd.currentEntity = &backEnd.entity2D;
+	vk_set_2d();
+	vk_run_post_process( qtrue );
+	vk_shadowmap_debug();
+
+	vk_draw_compiled_2d( cmd->shader, &g.ibo, g.buffer,
+		g.xyzOffset, g.colOffset, g.stOffset, g.idxOffset, g.numIndexes,
+		cmd->offsetX, cmd->offsetY, cmd->hasTransform ? cmd->transform : nullptr );
+
+	return next;
+}
+
 /*
 =================
 RE_CreateRawImage

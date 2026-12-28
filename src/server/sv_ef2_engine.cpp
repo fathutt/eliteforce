@@ -15,6 +15,7 @@ later version".
 
 #include "core/q_shared.h"
 #include "core/qcommon.h"
+#include "core/cm_public.h"
 #include "core/local_link.h"
 #include "core/df_paths.h"
 #include "core/ef_campaign_config.h"
@@ -447,6 +448,12 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	CL_MapLoading();
 	Hunk_Clear();
 
+	// Load DF3 engine collision world (skipGeometry=true) so renderer queries
+	// (tr_light character sun visibility, tr_WorldEffects rain/snow, cl_rml_map PVS)
+	// trace against live world geometry instead of an empty clip world (REF-03).
+	int cmChecksum = 0;
+	CM_LoadMap( mapClean.c_str(), qfalse, &cmChecksum, qfalse );
+
 	DF3_Physics_SetReadMapBytesCallback( &ReadMapBytesViaFs );
 	DF3_Physics_SetMap( mapClean.c_str(), true );
 
@@ -690,6 +697,7 @@ void SV_Shutdown( const char *finalmsg )
 
 	ef2_sv::SetActiveServer( nullptr );
 	gEf2Server.UnloadMap();
+	CM_ClearMap();
 	gSvInitialized = false;
 	gClientConnected = false;
 	gGamestateSent = false;
@@ -922,12 +930,29 @@ qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, 
 
 void SG_Shutdown() {}
 
+static fs::path ResolveExistingSavePath( const char *name, const char *ext )
+{
+	std::error_code ec;
+	const fs::path base = fs::path( ResolveEf2SaveDir() );
+	const fs::path nested = base / "saves" / ( std::string( name ) + ext );
+	if ( fs::is_regular_file( nested, ec ) )
+		return nested;
+	const fs::path flat = base / ( std::string( name ) + ext );
+	if ( fs::is_regular_file( flat, ec ) )
+		return flat;
+	return {};
+}
+
 void SG_WipeSavegame( const char *name )
 {
 	if ( !name || !*name )
 		return;
 	std::error_code ec;
-	fs::remove( fs::path( ResolveEf2SaveDir() ) / ( std::string( name ) + ".sav" ), ec );
+	const fs::path base = fs::path( ResolveEf2SaveDir() );
+	fs::remove( base / "saves" / ( std::string( name ) + ".sav" ), ec );
+	fs::remove( base / "saves" / ( std::string( name ) + ".map" ), ec );
+	fs::remove( base / ( std::string( name ) + ".sav" ), ec );
+	fs::remove( base / ( std::string( name ) + ".map" ), ec );
 }
 
 qboolean SG_GameAllowedToSaveHere( qboolean /*inCamera*/ )
@@ -939,14 +964,29 @@ int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment, char 
 {
 	if ( !psPathlessBaseName || !*psPathlessBaseName )
 		return 0;
-	std::error_code ec;
-	const fs::path p = fs::path( ResolveEf2SaveDir() ) / ( std::string( psPathlessBaseName ) + ".sav" );
-	if ( !fs::is_regular_file( p, ec ) )
+	const fs::path p = ResolveExistingSavePath( psPathlessBaseName, ".sav" );
+	if ( p.empty() )
 		return 0;
 	if ( sComment )
 		Q_strncpyz( sComment, psPathlessBaseName, 64 );
 	if ( sMapName )
-		Q_strncpyz( sMapName, sv_mapname ? sv_mapname->string : "", MAX_QPATH );
+	{
+		std::string savedMap;
+		const fs::path metaPath = ResolveExistingSavePath( psPathlessBaseName, ".map" );
+		if ( !metaPath.empty() )
+		{
+			if ( FILE *mf = std::fopen( metaPath.string().c_str(), "rb" ) )
+			{
+				char buf[MAX_QPATH] = {};
+				const size_t n = std::fread( buf, 1, sizeof( buf ) - 1, mf );
+				std::fclose( mf );
+				savedMap.assign( buf, n );
+				while ( !savedMap.empty() && ( savedMap.back() == '\r' || savedMap.back() == '\n' ) )
+					savedMap.pop_back();
+			}
+		}
+		Q_strncpyz( sMapName, !savedMap.empty() ? savedMap.c_str() : ( sv_mapname ? sv_mapname->string : "" ), MAX_QPATH );
+	}
 	return 1;
 }
 

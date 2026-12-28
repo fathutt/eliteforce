@@ -3537,12 +3537,14 @@ void RB_StageIteratorGeneric( void )
 		uniform_global.hologramColor[2]  = 1.00f;
 		uniform_global.hologramColor[3]  = 0.78f;
 	} else if ( !backEnd.depthPrepass && !backEnd.refractionFill && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) ) {
-		// ENG-59 / REF-01: Precomputed CRT/LCARS screen flag (set once in FinalizeShaderScratch).
+		// ENG-59 / REF-01 / REF-03: CRT screens (hologramParams.x < 0) and character Rim-Fill
+		// (hologramColor.w > 0) write independent fields so both can compose cleanly.
 		const bool isCrt = ( r_crtScreens && r_crtScreens->integer && tess.shader && tess.shader->isCrtScreen );
 		if ( isCrt ) {
 			uniform_global.hologramParams[0] = -1.0f;
 			uniform_global.hologramParams[1] = (float)backEnd.refdef.floatTime;
-		} else if ( r_charRimFill && r_charRimFill->value > 0.001f
+		}
+		if ( r_charRimFill && r_charRimFill->value > 0.001f
 			&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
 			&& backEnd.currentEntity->e.reType == RT_MODEL
 			&& tess.vbo_model != nullptr
@@ -4352,4 +4354,91 @@ void RB_StageIteratorGeneric( void )
 	// used to follow this point - copying the whole tess into a second buffer
 	// and generating the sprites vertex by vertex - had been unreachable behind
 	// a bare return for a long time and is gone with tr_surfacesprites.cpp (RG-23).
+}
+
+// Persistent GPU VBO/IBO draw path for RmlUi compiled 2D geometry (REF-03).
+void vk_draw_compiled_2d( shader_t *shader, IBO_t *ibo, VkBuffer buffer,
+	VkDeviceSize xyzOffset, VkDeviceSize colOffset, VkDeviceSize stOffset,
+	uint32_t idxOffset, uint32_t numIndexes,
+	float offsetX, float offsetY, const float *transform4x4 )
+{
+	if ( !shader || !ibo || buffer == VK_NULL_HANDLE || numIndexes == 0 || !vk.active ) {
+		return;
+	}
+	shaderStage_t *pStage = shader->stages[0];
+	if ( !pStage || !pStage->active ) {
+		return;
+	}
+
+	Vk_Pipeline_Def def;
+	vk_get_pipeline_def( pStage->vk_pipeline[0], &def );
+	def.face_culling = CT_TWO_SIDED;
+	def.vk_light_flags = 0;
+#ifdef USE_VK_PBR
+	def.vk_pbr_flags = 0;
+#endif
+	def.fog_stage = 0;
+#ifdef USE_VBO
+	def.vbo_ghoul2 = qfalse;
+	def.vbo_mdv = qfalse;
+	def.vbo_instanced = qfalse;
+	def.vbo_dfw_eval = qfalse;
+#endif
+	if ( def.shader_type != TYPE_SINGLE_TEXTURE_MSDF && def.shader_type != TYPE_SINGLE_TEXTURE_DF ) {
+		def.shader_type = TYPE_SINGLE_TEXTURE;
+	}
+	const uint32_t pipeline = vk_find_pipeline_ext( 0, &def, qfalse );
+
+	vk.cmd->descriptor_set.start = ~0U;
+	vk.cmd->descriptor_set.end = 0;
+	vk_select_texture( 0 );
+	R_BindAnimatedImage( &pStage->bundle[0] );
+
+	Com_Memset( &uniform_global, 0, sizeof( uniform_global ) );
+	vk_push_uniform_global( &uniform_global );
+
+	float baseMvp[16];
+	float mvp[16];
+	get_mvp_transform( baseMvp );
+	if ( transform4x4 ) {
+		float trMat[16];
+		float xformWithOffset[16];
+		Matrix16Identity( trMat );
+		trMat[12] = offsetX;
+		trMat[13] = offsetY;
+		myGlMultMatrix( trMat, transform4x4, xformWithOffset );
+		myGlMultMatrix( xformWithOffset, baseMvp, mvp );
+	} else {
+		Com_Memcpy( mvp, baseMvp, sizeof( mvp ) );
+		mvp[12] += baseMvp[0] * offsetX;
+		mvp[13] += baseMvp[5] * offsetY;
+	}
+
+	DrawItem item = {};
+	item.pipeline = pipeline;
+	item.pipeline_layout = vk.pipeline_layout;
+	item.depthRange = DEPTH_RANGE_NORMAL;
+	item.polygonOffset = qfalse;
+	item.reset_uniform = qtrue;
+	item.ibo = ibo;
+	item.indexed = qtrue;
+	item.identifier = 24;
+	item.draw.params.indexed.index_offset = idxOffset;
+	item.draw.params.indexed.num_indexes = numIndexes;
+	item.bind_base = 0;
+	item.bind_count = 3;
+	item.shade_buffers[0] = buffer;
+	item.shade_buffers[1] = buffer;
+	item.shade_buffers[2] = buffer;
+	item.shade_offset[0] = xyzOffset;
+	item.shade_offset[1] = colOffset;
+	item.shade_offset[2] = stOffset;
+
+	RB_AddDrawItemUniformBinding( item, &backEnd.entity2D );
+#ifdef USE_VK_PBR
+	item.pbr_used = qfalse;
+#endif
+	Com_Memcpy( item.mvp, mvp, sizeof( item.mvp ) );
+
+	RB_AddDrawItem( backEndData->currentPass, item );
 }

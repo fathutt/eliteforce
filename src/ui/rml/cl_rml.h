@@ -76,6 +76,7 @@ void CL_RmlCloseImmediate( void );
 void CL_RmlClearFailedMenu( void );
 void CL_RmlMouseButton( int button, qboolean down );
 void CL_RmlMouseWheel( float delta );
+qboolean CL_RmlCursorInConsolePanel( void );
 
 // Non-pausing radial weapon wheel overlay (UI-19).
 qboolean CL_RmlWheelActive( void );

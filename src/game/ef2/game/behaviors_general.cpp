@@ -3718,17 +3718,26 @@ BehaviorReturnCode_t GroupFollow::FindFollowTarget( Actor &self )
 
 	// First Check how far away we are from our specified followtarget, if we're pretty far away, chances are
 	// something is all kinds of screwed up, so we're just going to follow our specified target for a while
-	path = find.FindPath( self.followTarget.specifiedFollowTarget->origin, self.origin );
-			
-    if ( path )
+	const float navDist0 = gi.Nav_FindPath
+		? Nav_PathLength( self.followTarget.specifiedFollowTarget->origin, self.origin ) : -1.0f;
+	if ( navDist0 >= 0.0f )
 		{
-		distanceFromCurrentActorToTarget = path->Length();
-		delete path;
-		path = NULL;
+		distanceFromCurrentActorToTarget = navDist0;
 		}
 	else
 		{
-		distanceFromCurrentActorToTarget = Vector::Distance( self.followTarget.specifiedFollowTarget->origin, self.origin );
+		path = find.FindPath( self.followTarget.specifiedFollowTarget->origin, self.origin );
+
+		if ( path )
+			{
+			distanceFromCurrentActorToTarget = path->Length();
+			delete path;
+			path = NULL;
+			}
+		else
+			{
+			distanceFromCurrentActorToTarget = Vector::Distance( self.followTarget.specifiedFollowTarget->origin, self.origin );
+			}
 		}
 
 	Entity* currentEnemy = NULL;
@@ -3768,48 +3777,66 @@ BehaviorReturnCode_t GroupFollow::FindFollowTarget( Actor &self )
 				)
 			{	
 			path = NULL;
+			float navDist1 = -1.0f;
 			if ( level.time >= _nextPathLenCheckTime )
 				{
 				if ( sv_traceinfo->integer )
 					gi.WDPrintf( "Pathing To FollowTarget1" );
 
-				path = find.FindPath( self.followTarget.specifiedFollowTarget->origin, currentActor.origin );
+				if ( gi.Nav_FindPath )
+					navDist1 = Nav_PathLength( self.followTarget.specifiedFollowTarget->origin, currentActor.origin );
+				else
+					path = find.FindPath( self.followTarget.specifiedFollowTarget->origin, currentActor.origin );
 				_nextPathLenCheckTime = level.time + (G_Random() + 1.0);
 				}
-						
-            if ( path )
+
+			if ( navDist1 >= 0.0f )
+				{
+				distanceFromCurrentActorToTarget = navDist1;
+				}
+			else if ( path )
 				{
 				distanceFromCurrentActorToTarget = path->Length();
 				delete path;
 				path = NULL;
 				}
 			else
-				//Was DistanceXY
+				{
 				distanceFromCurrentActorToTarget = Vector::Distance( self.followTarget.specifiedFollowTarget->origin, currentActor.origin );
+				}
                				
 				int j;
 				for ( j = 1; j <= groupList.NumObjects(); j++ )
 				{
 					path = NULL;
+					float navDist2 = -1.0f;
 					const Actor &currentGroupMember = *groupList.ObjectAt( j );
 					if ( level.time >= _nextPathLenCheckTime2 )
 						{
 						if ( sv_traceinfo->integer )
 							gi.WDPrintf( "Pathing To FollowTarget2" );
 
-						path = find.FindPath( self.followTarget.specifiedFollowTarget->origin, currentGroupMember.origin );
+						if ( gi.Nav_FindPath )
+							navDist2 = Nav_PathLength( self.followTarget.specifiedFollowTarget->origin, currentGroupMember.origin );
+						else
+							path = find.FindPath( self.followTarget.specifiedFollowTarget->origin, currentGroupMember.origin );
 						_nextPathLenCheckTime2 = level.time + (G_Random() + 1.0);
-						}					
-					
-					if ( path )
+						}
+
+					if ( navDist2 >= 0.0f )
+						{
+						distanceFromGroupMemberToTarget = navDist2;
+						}
+					else if ( path )
 						{
 						distanceFromGroupMemberToTarget = path->Length();
 						delete path;
 						path = NULL;
 						}
 					else
-						//Was DistanceXY
+						{
 						distanceFromGroupMemberToTarget = Vector::Distance( self.followTarget.specifiedFollowTarget->origin, currentGroupMember.origin );
+						}
 					
 					if ( distanceFromCurrentActorToTarget < distanceFromGroupMemberToTarget )
 					{

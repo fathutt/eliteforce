@@ -103,4 +103,24 @@ inline std::string BuildDynamicMusicPath( std::string_view dirName,
 	return ResolveMusicPath( stem, exists );
 }
 
+// Returns true when a music/*.dfscript uses EF2's `music { ... }` table rather than
+// DF3's dynamic `cue { ... }` manifest, so dfmusic skips it without a false warning.
+inline bool IsEf2SoundtrackManifest( std::string_view text )
+{
+	auto hasBlock = [&]( std::string_view kw ) -> bool {
+		size_t pos = 0;
+		while ( ( pos = text.find( kw, pos ) ) != std::string_view::npos ) {
+			const bool leftOk = ( pos == 0 ) || !std::isalnum( static_cast<unsigned char>( text[pos - 1] ) );
+			size_t j = pos + kw.size();
+			while ( j < text.size() && ( text[j] == ' ' || text[j] == '\t' || text[j] == '\r' || text[j] == '\n' ) )
+				++j;
+			if ( leftOk && j < text.size() && text[j] == '{' )
+				return true;
+			pos += kw.size();
+		}
+		return false;
+	};
+	return hasBlock( "music" ) && !hasBlock( "cue" );
+}
+
 } // namespace df3::audio

@@ -867,4 +867,24 @@ class StandardMovement : public Class
 
 typedef PathFinder<StandardMovement> StandardMovePath;
 
+// Query .dfnav Recast/Detour corridor length (-1 if unreachable or no navmesh, REF-03).
+inline float Nav_PathLength( const Vector &from, const Vector &to )
+{
+	if ( !gi.Nav_FindPath )
+		return -1.0f;
+	vec3_t pts[ 64 ];
+	const int count = gi.Nav_FindPath( from, to, pts, 64 );
+	if ( count < 2 )
+		return -1.0f;
+	float total = 0.0f;
+	for ( int i = 1; i < count; ++i )
+	{
+		const float dx = pts[ i ][ 0 ] - pts[ i - 1 ][ 0 ];
+		const float dy = pts[ i ][ 1 ] - pts[ i - 1 ][ 1 ];
+		const float dz = pts[ i ][ 2 ] - pts[ i - 1 ][ 2 ];
+		total += sqrtf( dx * dx + dy * dy + dz * dz );
+	}
+	return total;
+}
+
 #endif /* navigate.h */

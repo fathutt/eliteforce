@@ -3597,7 +3597,7 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 	out.cinematic = ps.stats[STAT_CINEMATIC] != 0;
 	out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
 	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 68.0f;
-	out.fov = (ps.fov > 10.0f && ps.fov < 160.0f) ? ps.fov : 80.0f;
+	out.fov = (ps.fov > 10.0f && ps.fov <= 175.0f) ? ps.fov : 80.0f;
 	out.health = ps.stats[STAT_HEALTH];
 	out.armor = ps.stats[STAT_ARMOR_LEVEL];
 	out.ammo = ps.stats[STAT_AMMO_LEFT];

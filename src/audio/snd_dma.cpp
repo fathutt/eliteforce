@@ -37,7 +37,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "snd_codec.h"
 #include "snd_dsp.h"
 #include "snd_music_path.h"
-#include "game/ef2_cgame/cg_fx_policy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2213,7 +2212,7 @@ void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bCall
 		const long mLen = FS_ReadFile( manifestPath.c_str(), &mBuf );
 		if ( mLen > 0 && mBuf )
 		{
-			const bool isEf2Table = df3::cgame::IsEf2SoundtrackManifest(
+			const bool isEf2Table = df3::audio::IsEf2SoundtrackManifest(
 				std::string_view( static_cast<const char *>( mBuf ), static_cast<size_t>( mLen ) ) );
 			FS_FreeFile( mBuf );
 			if ( isEf2Table )

@@ -208,41 +208,6 @@ typedef struct {
 	int			menuFont;
 } clientStatic_t;
 
-#define	CON_TEXTSIZE	0x30000 //was 32768
-#define	NUM_CON_TIMES	4
-
-typedef union {
-	// A code point, not a byte. The console is where messages land, and
-	// messages are UTF-8 now; a cell that holds one byte holds a third of a
-	// Cyrillic letter. Twenty-four bits is more than Unicode has ever needed -
-	// the top code point is 0x10FFFF - so this still fits in a word alongside
-	// the colour, and the buffer is four bytes a cell rather than eight.
-	struct {
-		unsigned int	codePoint : 24;
-		unsigned int	color     : 8;
-	} f;
-	unsigned int	compare;
-} conChar_t;
-
-typedef struct {
-	qboolean	initialized;
-	qboolean	open;			// UI-100: replaces KEYCATCH_CONSOLE
-
-	conChar_t	text[CON_TEXTSIZE];
-	int		current;		// line where next message will be printed
-	int		x;				// offset in current line for next print
-	int		display;		// bottom of console displays this line
-
-	int 	linewidth;		// characters across logical row
-	int		rowwidth;		// timestamp, text and line wrap character
-	int		totallines;		// total lines in console scrollback
-
-	float	displayFrac;	// approaches finalFrac at scr_conspeed
-	float	finalFrac;		// 0.0 to 1.0 lines of console to display
-
-	int64_t	times[NUM_CON_TIMES];	// cls.realtime time the line was generated (usec)
-} console_t;
-
 extern	clientStatic_t		cls;
 
 //=============================================================================
@@ -383,6 +348,7 @@ float		Con_DisplayFrac( void );
 float		Con_OpenFraction( void );
 qboolean	Con_IsBackscrolled( void );
 qboolean	Con_RowFromBottom( int fromBottom, char *out, int outSize );
+uint64_t	Con_Revision( void );
 void Con_PageUp( void );
 void Con_PageDown( void );
 void Con_Top( void );

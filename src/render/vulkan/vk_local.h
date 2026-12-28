@@ -1772,7 +1772,6 @@ uint32_t	vk_push_uniform_bones( const float *matrices, uint32_t numBones, const 
 
 // image process
 void		R_SetColorMappings( void );
-void		R_LightScaleTexture( byte *in, int inwidth, int inheight );
 void		ResampleTexture( unsigned *in, int inwidth, int inheight, unsigned *out, int outwidth, int outheight );
 byte		*R_ResampleRowScratch( size_t size );
 void		R_BlendOverTexture( unsigned char *data, const uint32_t pixelCount, const uint32_t l );

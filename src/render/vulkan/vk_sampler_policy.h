@@ -143,9 +143,10 @@ inline ResolvedGlFilter ResolveImageGlFilter(
 		return out;
 	}
 	if ( !img.hasMipmaps ) {
-		// ENG-56: Non-mipmapped 3D VFX sprites (bolts, flashes, sparks, explosions)
-		// follow retro NEAREST magnification when retroEffects is active; UI/fonts stay smooth.
-		if ( !img.isUiOrService && img.retroEffects && globalMag == GlFilter::Nearest ) {
+		// ENG-56: Non-mipmapped 3D VFX sprites follow retro NEAREST magnification when
+		// retroEffects is active; UI/fonts and explicitly smooth-flagged sprites stay linear.
+		if ( !img.isUiOrService && !img.isNormalMap && !img.isLightmap
+			&& img.retroEffects && globalMag == GlFilter::Nearest ) {
 			out.magFilter = GlFilter::Nearest;
 			out.minFilter = GlFilter::Linear;
 			out.noAnisotropy = true;

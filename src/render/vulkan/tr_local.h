@@ -2187,7 +2187,19 @@ qboolean	RE_UpdateRawImage( qhandle_t hShader, const byte *rgba, int width, int 
 void		RE_Draw2DGeometry( const r2dVertex_t *verts, int numVerts,
 				const unsigned short *indexes, int numIndexes,
 				qhandle_t hShader, float offsetX, float offsetY );
+qhandle_t	RE_Compile2DGeometry( const r2dVertex_t *verts, int numVerts,
+				const unsigned short *indexes, int numIndexes );
+void		RE_DrawCompiled2DGeometry( qhandle_t geom, qhandle_t hShader,
+				float offsetX, float offsetY, const float *transform4x4 );
+void		RE_Release2DGeometry( qhandle_t geom );
 const void	*RB_Mesh2D( const void *data );
+const void	*RB_CompiledMesh2D( const void *data );
+void		vk_draw_compiled_2d( shader_t *shader, IBO_t *ibo, VkBuffer buffer,
+				VkDeviceSize xyzOffset, VkDeviceSize colOffset, VkDeviceSize stOffset,
+				uint32_t idxOffset, uint32_t numIndexes,
+				float offsetX, float offsetY, const float *transform4x4 );
+void		vk_flush_retired_2d_geometries( void );
+void		vk_release_compiled_2d_geometries( void );
 
 shader_t		*GeneratePermanentShader( void );
 
@@ -2649,6 +2661,15 @@ typedef struct mesh2DCommand_s {
 	// r2dVertex_t[numVerts] then unsigned short[numIndexes] follow, padded.
 } mesh2DCommand_t;
 
+typedef struct compiledMesh2DCommand_s {
+	int			commandId;
+	qhandle_t	geom;
+	shader_t	*shader;
+	float		offsetX, offsetY;
+	qboolean	hasTransform;
+	float		transform[16];
+} compiledMesh2DCommand_t;
+
 typedef struct rotatePicCommand_s {
 	int			commandId;
 	shader_t	*shader;
@@ -2713,6 +2734,7 @@ typedef enum {
 	RC_SET_COLOR,
 	RC_STRETCH_PIC,
 	RC_MESH_2D,
+	RC_COMPILED_MESH_2D,
 	RC_SCISSOR,
 	RC_2D_SPACE,
 	RC_DISSOLVE,

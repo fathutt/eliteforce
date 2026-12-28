@@ -1329,9 +1329,24 @@ cl_inspector 2 asks.
 */
 qboolean CL_RmlWantsKeys( void )
 {
+	// Console always wins keyboard navigation over any menu underneath (REF-03).
+	if ( Con_IsOpen() ) {
+		return qfalse;
+	}
 	return ( rml_active && rml_context
 		&& ( rml_menu || ( rml_menu_closing && cl_rmlMenu && cl_rmlMenu->string[0] ) ) )
 		? qtrue : qfalse;
+}
+
+qboolean CL_RmlCursorInConsolePanel( void )
+{
+	if ( !rml_active || !rml_context || !rml_console ) {
+		return qfalse;
+	}
+	const float unitsPerPixel = ( cls.glconfig.vidHeight > 0 && rml_spaceH > 0.0f )
+		? ( rml_spaceH / (float)cls.glconfig.vidHeight ) : 1.0f;
+	const float panelWidth = (float)CON_RML_PANEL_PIXELS * unitsPerPixel * Con_OpenFraction();
+	return ( panelWidth > 1.0f && rml_cursorX >= (float)rml_spaceW - panelWidth ) ? qtrue : qfalse;
 }
 
 qboolean CL_RmlIsBinding( void )
@@ -2284,6 +2299,7 @@ qboolean CL_RmlWantsBackdropBlur( void ) { return qfalse; }
 qboolean CL_RmlConsoleShown( void ) { return qfalse; }
 qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
+qboolean CL_RmlCursorInConsolePanel( void ) { return qfalse; }
 qboolean CL_RmlIsBinding( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlSetActiveMenu( const char * ) { return qfalse; }

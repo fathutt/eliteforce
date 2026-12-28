@@ -1088,6 +1088,7 @@ void vk_begin_frame( void )
 	// still referenced by the OTHER in-flight frame slot stays parked until
 	// vkGetSemaphoreCounterValue reaches its target value.
 	vk_release_retired_images();
+	vk_flush_retired_2d_geometries();
 
 	// Same point, same reason: the pixel this slot carries was written by that
 	// submission, and the fence above is what says it finished.

@@ -287,21 +287,13 @@ infoParm_t	infoParms[] = {
 	{ "forcesight",		CONTENTS_ALL,							SURF_FORCESIGHT,	CONTENTS_NONE },		// only visible with force sight
 };
 
-/*
-===============
-ParseSurfaceParm
-
-surfaceparm <name>
-===============
-*/
-static void ParseSurfaceParm( const char **text ) {
-	const char	*token;
-	int			numInfoParms = sizeof(infoParms) / sizeof(infoParms[0]);
-	int			i;
-
-	token = COM_ParseExt(text, qfalse);
-	for (i = 0; i < numInfoParms; i++) {
-		if (!Q_stricmp(token, infoParms[i].name)) {
+static void ApplySurfaceParm( const char *name ) {
+	if ( !name || !name[0] ) {
+		return;
+	}
+	const int numInfoParms = (int)( sizeof( infoParms ) / sizeof( infoParms[0] ) );
+	for ( int i = 0; i < numInfoParms; i++ ) {
+		if ( !Q_stricmp( name, infoParms[i].name ) ) {
 			shader.surfaceFlags |= infoParms[i].surfaceFlags;
 			shader.contentFlags |= infoParms[i].contents;
 			shader.contentFlags &= infoParms[i].clearSolid;
@@ -310,31 +302,18 @@ static void ParseSurfaceParm( const char **text ) {
 	}
 }
 
-/*
-=================
-ParseMaterial
-=================
-*/
 const char *materialNames[MATERIAL_LAST] =
 {
 	MATERIALS
 };
 
-void ParseMaterial( const char **text )
+static void ApplyMaterialType( const char *name )
 {
-	char	*token;
-	int		i;
-
-	token = COM_ParseExt(text, qfalse);
-	if (token[0] == 0)
-	{
-		CL_RefPrintf( PRINT_WARNING, "WARNING: missing material in shader '%s'\n", shader.name);
+	if ( !name || !name[0] ) {
 		return;
 	}
-	for (i = 0; i < MATERIAL_LAST; i++)
-	{
-		if (!Q_stricmp(token, materialNames[i]))
-		{
+	for ( int i = 0; i < MATERIAL_LAST; i++ ) {
+		if ( !Q_stricmp( name, materialNames[i] ) ) {
 			shader.surfaceFlags |= i;
 			break;
 		}
@@ -1271,86 +1250,45 @@ skyParms <outerbox> <cloudheight> <innerbox>
 */
 static void ParseSkyCubemap( const char *outerbox );
 
-static void ParseSkyParms( const char **text ) {
-	const char			*token;
+static void ApplySkyParms( const char *outerBox, float cloudHeight, const char *innerBox ) {
 	static const char	*suf[6] = { "rt", "bk", "lf", "ft", "up", "dn" };
 	char				pathname[MAX_QPATH];
 	char				outerboxName[MAX_QPATH];
-	int					i;
 	imgFlags_t			imgFlags;
 
 	outerboxName[0] = '\0';
 
 	imgFlags = IMGFLAG_MIPMAP | IMGFLAG_PICMIP;
-	if (shader.noTC) {
+	if ( shader.noTC ) {
 		imgFlags |= IMGFLAG_NO_COMPRESSION;
 	}
-	// The seam along the join between two skybox faces is what mipping does at
-	// a texture edge: the filter reaches for texels past the edge of the face,
-	// and there are none. Dropping mip and picmip on the sky only is the fix
-	// upstream ships; open item 5 (the seam on one plane in Jedi Outcast) is
-	// the thing to look at with this on.
 	if ( r_neatsky->integer ) {
-		// clear the two, rather than assigning IMGFLAG_NONE the way upstream
-		// does: that would also drop IMGFLAG_NO_COMPRESSION and put block
-		// artifacts back on a sky that asked not to be compressed.
 		imgFlags &= ~( IMGFLAG_MIPMAP | IMGFLAG_PICMIP );
 	}
 
-	shader.sky = (skyParms_t*)R_Hunk_Alloc(sizeof(skyParms_t), h_low);
+	shader.sky = (skyParms_t *)R_Hunk_Alloc( sizeof( skyParms_t ), h_low );
 
-	// outerbox
-	token = COM_ParseExt(text, qfalse);
-	if (token[0] == 0) {
-		CL_RefPrintf( PRINT_WARNING, "WARNING: 'skyParms' missing parameter in shader '%s'\n", shader.name);
-		return;
-	}
-	if (strcmp(token, "-")) {
-		Q_strncpyz( outerboxName, token, sizeof( outerboxName ) );
+	if ( outerBox && outerBox[0] && strcmp( outerBox, "-" ) ) {
+		Q_strncpyz( outerboxName, outerBox, sizeof( outerboxName ) );
 	}
 
-	// cloudheight
-	token = COM_ParseExt(text, qfalse);
-	if (token[0] == 0) {
-		CL_RefPrintf( PRINT_WARNING, "WARNING: 'skyParms' missing cloudheight in shader '%s'\n", shader.name);
-		return;
-	}
-	shader.sky->cloudHeight = Q_atof(token);
-	if (!shader.sky->cloudHeight) {
-		shader.sky->cloudHeight = 512;
-	}
-	R_InitSkyTexCoords(shader.sky->cloudHeight);
+	shader.sky->cloudHeight = ( cloudHeight != 0.0f ) ? cloudHeight : 512.0f;
+	R_InitSkyTexCoords( shader.sky->cloudHeight );
 
-	// innerbox
-	token = COM_ParseExt(text, qfalse);
-	if (token[0] == 0) {
-		CL_RefPrintf(PRINT_WARNING, "WARNING: 'skyParms' missing parameter in shader '%s'\n", shader.name);
-		return;
-	}
-	if (strcmp(token, "-")) {
-		for (i = 0; i < 6; i++) {
-			Com_sprintf(pathname, sizeof(pathname), "%s_%s", token, suf[i]);
-			shader.sky->innerbox[i] = R_FindImageFile((char*)pathname, imgFlags, 0);
-			if (!shader.sky->innerbox[i]) {
-				if (i) {
-					shader.sky->innerbox[i] = shader.sky->innerbox[i - 1];//not found, so let's use the previous image
-				}
-				else {
-					shader.sky->innerbox[i] = tr.defaultImage;
-				}
+	if ( innerBox && innerBox[0] && strcmp( innerBox, "-" ) ) {
+		for ( int i = 0; i < 6; i++ ) {
+			Com_sprintf( pathname, sizeof( pathname ), "%s_%s", innerBox, suf[i] );
+			shader.sky->innerbox[i] = R_FindImageFile( (char *)pathname, imgFlags, 0 );
+			if ( !shader.sky->innerbox[i] ) {
+				shader.sky->innerbox[i] = i ? shader.sky->innerbox[i - 1] : tr.defaultImage;
 			}
 		}
 	}
 
 	shader.isSky = qtrue;
-
 	ParseSkyCubemap( outerboxName );
 }
 
-// Gathering the six faces into a cube needs their pixels, and the loop above
-// keeps only the images it made from them. Done here, after the parse, rather
-// than inside it, so the box path stays exactly as it was: if this returns
-// nothing the sky draws the way it always did.
 static void ParseSkyCubemap( const char *outerbox )
 {
 	if ( !shader.isSky || shader.sky == nullptr || outerbox == nullptr || outerbox[0] == '\0' ) {
@@ -1360,39 +1298,23 @@ static void ParseSkyCubemap( const char *outerbox )
 	R_SkyBuildCubemap( &shader, outerbox );
 }
 
-// ParseBackdropCube
-static void ParseBackdropCube( const char **text )
+static void ApplyBackdropCube( const char *cubeName )
 {
-	const char *token;
-
-	token = COM_ParseExt( text, qfalse );
-	if ( token[0] == 0 ) {
-		CL_RefPrintf( PRINT_WARNING,
-			"WARNING: 'df3BackdropCube' missing parameter in shader '%s'\n",
-			shader.name );
+	if ( !cubeName || !cubeName[0] ) {
 		return;
 	}
 
-	shader.backdropCube = R_BuildBackdropCubemap( token );
+	shader.backdropCube = R_BuildBackdropCubemap( cubeName );
 
 	if ( shader.backdropCube == nullptr ) {
 		CL_RefPrintf( PRINT_DEVELOPER,
 			"df3BackdropCube %s: no cube, '%s' draws as it did\n",
-			token, shader.name );
+			cubeName, shader.name );
 	}
 }
 
-/*
-=================
-ParseSort
-=================
-*/
-static void ParseSort( const char **text ) {
-	const char	*token;
-
-	token = COM_ParseExt(text, qfalse);
-	if (token[0] == 0) {
-		CL_RefPrintf( PRINT_WARNING, "WARNING: missing sort parameter in shader '%s'\n", shader.name);
+static void ApplySortName( const char *token ) {
+	if ( !token || !token[0] ) {
 		return;
 	}
 
@@ -2009,32 +1931,25 @@ static qboolean ApplyMaterialDef( const df3::dfm::MaterialDef &def, df3::dfm::De
 	}
 
 	for ( const std::string &sp : def.surfaceParms ) {
-		const char *p = sp.c_str();
-		ParseSurfaceParm( &p );
+		ApplySurfaceParm( sp.c_str() );
 	}
 	if ( !def.materialType.empty() ) {
-		const char *p = def.materialType.c_str();
-		ParseMaterial( &p );
+		ApplyMaterialType( def.materialType.c_str() );
 	}
 	if ( !def.sort.empty() ) {
-		const char *p = def.sort.c_str();
-		ParseSort( &p );
+		ApplySortName( def.sort.c_str() );
 	}
 	if ( def.hasFogParms ) {
 		VectorCopy( def.fogColor, shader.fogParms.color );
 		shader.fogParms.depthForOpaque = def.fogDepth;
 	}
 	if ( def.hasSky ) {
-		const std::string skyArgs = def.skyOuter + " " + std::to_string( def.skyCloudHeight ) + " " +
-			( def.skyInner.empty() ? std::string( "-" ) : def.skyInner );
-		const char *p = skyArgs.c_str();
-		ParseSkyParms( &p );
+		ApplySkyParms( def.skyOuter.c_str(), def.skyCloudHeight, def.skyInner.c_str() );
 		shader.noPicMip = 1;
 		shader.noMipMaps = 1;
 	}
 	if ( !def.backdropCube.empty() ) {
-		const char *p = def.backdropCube.c_str();
-		ParseBackdropCube( &p );
+		ApplyBackdropCube( def.backdropCube.c_str() );
 	}
 	if ( def.hasSun ) {
 		VectorCopy( def.sunColor, tr.sunLight );

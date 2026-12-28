@@ -825,32 +825,35 @@ void main() {
 		holoRgb += vec3( 0.45, 0.88, 1.0 ) * rim * 0.55 * scan;
 		out_color.rgb = holoRgb * u_global.hologramParams.x;
 		out_color.a = clamp( u_global.hologramColor.a * ( 0.55 + 0.45 * baseVal + rim * 0.4 ) * scan, 0.0, 1.0 );
-	} else if ( u_global.hologramParams.x < 0.0 ) {
-		// ENG-59: Live CRT / terminal display scanlines, subtle rolling refresh bar,
-		// and phosphor subpixel triad modulation (preserves authentic screen colors).
-		float crtStr = clamp( -u_global.hologramParams.x, 0.0, 1.0 );
-		float cTime = u_global.hologramParams.y;
-		float scan = 0.82 + 0.18 * sin( gl_FragCoord.y * 2.1 + cTime * 6.0 );
-		float roll = 0.94 + 0.06 * sin( gl_FragCoord.y * 0.035 - cTime * 3.8 );
-		float flick = 0.96 + 0.04 * sin( cTime * 43.0 ) * cos( cTime * 17.3 );
-		float triad = sin( gl_FragCoord.x * 2.0943951 );
-		vec3 phosphor = vec3( 1.0 + 0.06 * triad, 1.0 - 0.03 * triad, 1.0 - 0.06 * triad );
-		vec3 crtRgb = out_color.rgb * ( scan * roll * flick ) * phosphor;
-		out_color.rgb = mix( out_color.rgb, crtRgb, crtStr );
-	} else if ( u_global.hologramColor.w > 0.001 ) {
-		// ENG-59: Shadow-only grazing Rim-Fill for character silhouette readability
-		// in deep darkness (zero effect on well-lit characters / reference frames).
-		#if defined(PER_PIXEL_LIGHTING)
-			float outLuma = dot( out_color.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-			float darkMask = 1.0 - smoothstep( 0.025, 0.18, outLuma );
-			if ( darkMask > 0.001 ) {
-				vec3 rN = normalize( var_Normal.xyz );
-				vec3 rV = normalize( var_ViewDir.xyz );
-				float rim = pow( 1.0 - clamp( abs( dot( rN, rV ) ), 0.0, 1.0 ), 3.2 );
-				float hemi = 0.45 + 0.55 * clamp( rN.z * 0.5 + 0.5, 0.0, 1.0 );
-				out_color.rgb += u_global.hologramColor.rgb * ( rim * hemi * darkMask * u_global.hologramColor.w * 0.22 );
-			}
-		#endif
+	} else {
+		if ( u_global.hologramParams.x < 0.0 ) {
+			// ENG-59: Live CRT / terminal display scanlines, subtle rolling refresh bar,
+			// and phosphor subpixel triad modulation (preserves authentic screen colors).
+			float crtStr = clamp( -u_global.hologramParams.x, 0.0, 1.0 );
+			float cTime = u_global.hologramParams.y;
+			float scan = 0.82 + 0.18 * sin( gl_FragCoord.y * 2.1 + cTime * 6.0 );
+			float roll = 0.94 + 0.06 * sin( gl_FragCoord.y * 0.035 - cTime * 3.8 );
+			float flick = 0.96 + 0.04 * sin( cTime * 43.0 ) * cos( cTime * 17.3 );
+			float triad = sin( gl_FragCoord.x * 2.0943951 );
+			vec3 phosphor = vec3( 1.0 + 0.06 * triad, 1.0 - 0.03 * triad, 1.0 - 0.06 * triad );
+			vec3 crtRgb = out_color.rgb * ( scan * roll * flick ) * phosphor;
+			out_color.rgb = mix( out_color.rgb, crtRgb, crtStr );
+		}
+		if ( u_global.hologramColor.w > 0.001 ) {
+			// ENG-59: Shadow-only grazing Rim-Fill for character silhouette readability
+			// in deep darkness (zero effect on well-lit characters / reference frames).
+			#if defined(PER_PIXEL_LIGHTING)
+				float outLuma = dot( out_color.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+				float darkMask = 1.0 - smoothstep( 0.025, 0.18, outLuma );
+				if ( darkMask > 0.001 ) {
+					vec3 rN = normalize( var_Normal.xyz );
+					vec3 rV = normalize( var_ViewDir.xyz );
+					float rim = pow( 1.0 - clamp( abs( dot( rN, rV ) ), 0.0, 1.0 ), 3.2 );
+					float hemi = 0.45 + 0.55 * clamp( rN.z * 0.5 + 0.5, 0.0, 1.0 );
+					out_color.rgb += u_global.hologramColor.rgb * ( rim * hemi * darkMask * u_global.hologramColor.w * 0.22 );
+				}
+			#endif
+		}
 	}
 
 	// Soft particles.

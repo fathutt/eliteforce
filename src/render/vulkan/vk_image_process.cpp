@@ -108,44 +108,40 @@ void R_BlendOverTexture( unsigned char *data, const uint32_t pixelCount, uint32_
     }
 }
 
-// MIP maps
+// NPOT-safe mipmap downsampler (REF-03: handles arbitrary widths/heights cleanly).
 void R_MipMap( byte *out, byte *in, int width, int height ) {
-    int		i, j;
-    int		row;
-
-    if (in == nullptr)
+    if ( in == nullptr || ( width <= 1 && height <= 1 ) )
         return;
 
-    if (!r_simpleMipMaps->integer) {
-        R_MipMap2((unsigned*)out, (unsigned*)in, width, height);
+    const qboolean isPot = ( ( width & ( width - 1 ) ) == 0 && ( height & ( height - 1 ) ) == 0 ) ? qtrue : qfalse;
+    if ( !r_simpleMipMaps->integer && isPot && width >= 2 && height >= 2 ) {
+        R_MipMap2( (unsigned *)out, (unsigned *)in, width, height );
         return;
     }
 
-    if (width == 1 && height == 1) {
-        return;
-    }
+    const int outW = ( width > 1 ) ? ( width >> 1 ) : 1;
+    const int outH = ( height > 1 ) ? ( height >> 1 ) : 1;
+    const int stride = width * 4;
 
-    row = width * 4;
-    width >>= 1;
-    height >>= 1;
+    for ( int y = 0; y < outH; ++y ) {
+        const int y0 = ( height > 1 ) ? ( y * 2 ) : 0;
+        const int y1 = ( y0 + 1 < height ) ? ( y0 + 1 ) : y0;
+        const byte *row0 = in + y0 * stride;
+        const byte *row1 = in + y1 * stride;
+        byte *dst = out + y * outW * 4;
 
-    if (width == 0 || height == 0) {
-        width += height;	// get largest
-        for (i = 0; i < width; i++, out += 4, in += 8) {
-            out[0] = (in[0] + in[4]) >> 1;
-            out[1] = (in[1] + in[5]) >> 1;
-            out[2] = (in[2] + in[6]) >> 1;
-            out[3] = (in[3] + in[7]) >> 1;
-        }
-        return;
-    }
-
-    for (i = 0; i < height; i++, in += row) {
-        for (j = 0; j < width; j++, out += 4, in += 8) {
-            out[0] = (in[0] + in[4] + in[row + 0] + in[row + 4]) >> 2;
-            out[1] = (in[1] + in[5] + in[row + 1] + in[row + 5]) >> 2;
-            out[2] = (in[2] + in[6] + in[row + 2] + in[row + 6]) >> 2;
-            out[3] = (in[3] + in[7] + in[row + 3] + in[row + 7]) >> 2;
+        for ( int x = 0; x < outW; ++x ) {
+            const int x0 = ( width > 1 ) ? ( x * 2 ) : 0;
+            const int x1 = ( x0 + 1 < width ) ? ( x0 + 1 ) : x0;
+            const byte *p00 = row0 + x0 * 4;
+            const byte *p10 = row0 + x1 * 4;
+            const byte *p01 = row1 + x0 * 4;
+            const byte *p11 = row1 + x1 * 4;
+            dst[0] = (byte)( ( p00[0] + p10[0] + p01[0] + p11[0] ) >> 2 );
+            dst[1] = (byte)( ( p00[1] + p10[1] + p01[1] + p11[1] ) >> 2 );
+            dst[2] = (byte)( ( p00[2] + p10[2] + p01[2] + p11[2] ) >> 2 );
+            dst[3] = (byte)( ( p00[3] + p10[3] + p01[3] + p11[3] ) >> 2 );
+            dst += 4;
         }
     }
 }

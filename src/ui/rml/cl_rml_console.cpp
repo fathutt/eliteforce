@@ -151,6 +151,14 @@ void CL_RmlConsole( void )
 		return;
 	}
 
+	static Rml::ElementDocument *s_cachedDoc = nullptr;
+	static uint64_t s_cachedScrollRev = 0;
+	static std::string s_cachedInput;
+	static float s_cachedHeight = -1.0f;
+	static float s_cachedOpen = -1.0f;
+	static float s_cachedUnits = -1.0f;
+
+	qboolean docJustLoaded = qfalse;
 	if ( !rml_console )
 	{
 		if ( rml_console_tried )
@@ -173,107 +181,94 @@ void CL_RmlConsole( void )
 		rml_console->AddEventListener( "click", CL_RmlListener() );
 		rml_console->SetProperty( "z-index", RML_Z_CONSOLE );
 		rml_console->Show();
+		docJustLoaded = qtrue;
 	}
 
-	// THE SLIDE, and both halves of it ride on one number.
+	if ( s_cachedDoc != rml_console )
+	{
+		s_cachedDoc = rml_console;
+		s_cachedScrollRev = 0;
+		s_cachedInput.clear();
+		s_cachedHeight = -1.0f;
+		s_cachedOpen = -1.0f;
+		s_cachedUnits = -1.0f;
+		docJustLoaded = qtrue;
+	}
+
 	const float height = Con_DisplayFrac();
 	const float open = Con_OpenFraction();
-
-	// SIXTEEN REAL PIXELS, whatever the monitor is.
 	const float unitsPerPixel = ( cls.glconfig.vidHeight > 0 && rml_spaceH > 0.0f )
 		? ( rml_spaceH / (float)cls.glconfig.vidHeight ) : 1.0f;
 
-	rml_console->SetProperty( "font-size",
-		va( "%.2fpx", (float)CON_RML_TEXT_PIXELS * unitsPerPixel ) );
-
-	// And the drawer, for the same reason and by the same arithmetic. Left as a
-	// number of frame units it would be a fixed FRACTION of the screen - thirty
-	// per cent of it - and thirty per cent of a wide monitor holding
-	// sixteen-pixel text is mostly empty drawer.
-	const float panelWidth = (float)CON_RML_PANEL_PIXELS * unitsPerPixel;
-
-	Rml::Element *box = rml_console->GetElementById( "console" );
-
-	if ( box )
+	if ( docJustLoaded || unitsPerPixel != s_cachedUnits || height != s_cachedHeight || open != s_cachedOpen )
 	{
-		box->SetProperty( "height", va( "%.2f%%", height * 100.0f ) );
+		s_cachedUnits = unitsPerPixel;
+		s_cachedHeight = height;
+		s_cachedOpen = open;
 
-		// And its right edge follows the drawer, so a line of text never runs
-		// underneath the panel while the panel is still on its way in - and
-		// runs the whole width when there is no drawer, which is the point of
-		// turning developer mode off.
-		box->SetProperty( "right", va( "%.2fpx", panelWidth * open ) );
-	}
+		rml_console->SetProperty( "font-size",
+			va( "%.2fpx", (float)CON_RML_TEXT_PIXELS * unitsPerPixel ) );
 
-	// NOTHING GATES THE DRAWER HERE, and the two versions this went through are
-	// worth one line: it first drew the rows greyed while cheats were off, then
-	// slid the panel off the edge with the rows still in it - which the lane
-	// caught by asking for one of them and getting a rectangle back. Both were
-	// half measures. Con_ToggleConsole_f will not OPEN the console outside
-	// developer mode now, so there is no state in which this panel exists and
-	// its switches do not work.
-	Rml::Element *panel = rml_console->GetElementById( "panel" );
-
-	if ( panel )
-	{
-		panel->SetProperty( "width", va( "%.2fpx", panelWidth ) );
-		panel->SetProperty( "right", va( "%.2fpx", -panelWidth * ( 1.0f - open ) ) );
-	}
-
-	Rml::Element *scrollback = rml_console->GetElementById( "scrollback" );
-
-	if ( scrollback )
-	{
-		Rml::String	html;
-		char		line[MAX_STRING_CHARS];
-
-		// Newest last, so the text reads downwards and the input line is
-		// directly under the last thing printed. The buffer is walked from the
-		// bottom because that is how it scrolls; the order is reversed here.
-		Rml::String rows[CON_RML_ROWS];
-		int count = 0;
-
-		for ( int i = 0; i < CON_RML_ROWS; i++ )
+		const float panelWidth = (float)CON_RML_PANEL_PIXELS * unitsPerPixel;
+		if ( Rml::Element *box = rml_console->GetElementById( "console" ) )
 		{
-			if ( !Con_RowFromBottom( i, line, sizeof( line ) ) )
+			box->SetProperty( "height", va( "%.2f%%", height * 100.0f ) );
+			box->SetProperty( "right", va( "%.2fpx", panelWidth * open ) );
+		}
+		if ( Rml::Element *panel = rml_console->GetElementById( "panel" ) )
+		{
+			panel->SetProperty( "width", va( "%.2fpx", panelWidth ) );
+			panel->SetProperty( "right", va( "%.2fpx", -panelWidth * ( 1.0f - open ) ) );
+		}
+	}
+
+	// Rebuild scrollback DOM only when console output or backscroll actually changes (REF-03).
+	const uint64_t curRev = Con_Revision();
+	if ( docJustLoaded || curRev != s_cachedScrollRev )
+	{
+		s_cachedScrollRev = curRev;
+		if ( Rml::Element *scrollback = rml_console->GetElementById( "scrollback" ) )
+		{
+			Rml::String html;
+			char line[MAX_STRING_CHARS];
+			Rml::String rows[CON_RML_ROWS];
+			int count = 0;
+
+			for ( int i = 0; i < CON_RML_ROWS; i++ )
 			{
-				break;
+				if ( !Con_RowFromBottom( i, line, sizeof( line ) ) )
+				{
+					break;
+				}
+				CL_RmlColoured( line, rows[count++] );
 			}
 
-			CL_RmlColoured( line, rows[count++] );
-		}
+			if ( Con_IsBackscrolled() )
+			{
+				html += "<p><span class=\"c3\">^^^ scrolled back ^^^</span></p>";
+			}
 
-		if ( Con_IsBackscrolled() )
-		{
-			html += "<p><span class=\"c3\">^^^ scrolled back ^^^</span></p>";
-		}
+			while ( count > 0 )
+			{
+				html += "<p>";
+				html += rows[--count];
+				html += "</p>";
+			}
 
-		while ( count > 0 )
-		{
-			html += "<p>";
-			html += rows[--count];
-			html += "</p>";
+			scrollback->SetInnerRML( html );
 		}
-
-		scrollback->SetInnerRML( html );
 	}
 
-	Rml::Element *input = rml_console->GetElementById( "input" );
-
-	if ( input )
+	if ( docJustLoaded || s_cachedInput != g_consoleField.buffer )
 	{
-		Rml::String html = "<span id=\"prompt\">] </span>";
-
-		CL_RmlEscape( g_consoleField.buffer, html );
-
-		// The cursor is a character rather than a caret, because the field this
-		// draws is the engine's own and it has no notion of a caret - it has a
-		// byte offset. Drawing it at the end is what the old console did while
-		// the offset was elsewhere, and that was wrong in the same way; here it
-		// is at least honest about being a block on the end.
-		html += "<span id=\"cursor\">_</span>";
-
-		input->SetInnerRML( html );
+		s_cachedInput = g_consoleField.buffer;
+		if ( Rml::Element *input = rml_console->GetElementById( "input" ) )
+		{
+			Rml::String html = "<span id=\"prompt\">] </span>";
+			CL_RmlEscape( g_consoleField.buffer, html );
+			html += "<span id=\"cursor\">_</span>";
+			input->SetInnerRML( html );
+		}
 	}
 
 	if ( rml_console_tabDirty ) {
