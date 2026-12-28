@@ -39,6 +39,9 @@ static int					s_epCardUntilMs = 0;
 static int					s_prevHealth = -1;
 static int					s_prevArmor = -1;
 static int					s_visorHitUntilMs = 0;
+static float				s_lastVisorRightDp = -1.0f;
+static float				s_lastVisorTopDp = -999.0f;
+static float				s_lastVisorCa = -1.0f;
 
 // EVERY DOCUMENT POINTER GOES WHEN ITS CONTEXT DOES, and these were the ones
 // that did not. The display and the selector arrived after the list in
@@ -64,6 +67,10 @@ void CL_RmlForgetLaterDocuments( void )
 	s_prevHealth = -1;
 	s_prevArmor = -1;
 	s_visorHitUntilMs = 0;
+	s_lastVisorRightDp = -1.0f;
+	s_lastVisorTopDp = -999.0f;
+	s_lastVisorCa = -1.0f;
+	Cvar_Set( "r_visorHitChromatic", "0" );
 }
 
 typedef struct hudTrace_s
@@ -121,6 +128,12 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		rml_hud = nullptr;
 		rml_hud_tried = qfalse;
 		s_hudTraceSeen = qfalse;
+		s_lastVisorRightDp = -1.0f;
+		s_lastVisorTopDp = -999.0f;
+		if ( s_lastVisorCa > 0.0f ) {
+			s_lastVisorCa = 0.0f;
+			Cvar_Set( "r_visorHitChromatic", "0" );
+		}
 	}
 	if ( !wantHud && rml_zoom ) {
 		rml_zoom->Close();
@@ -520,9 +533,38 @@ void CL_RmlHud( void )
 		}
 		s_prevHealth = hud.health;
 		s_prevArmor = hud.armor;
-		rml_hud->SetClass( "visor-hit", nowMs < s_visorHitUntilMs );
+		const float timedHit = ( nowMs < s_visorHitUntilMs )
+			? std::clamp( (float)( s_visorHitUntilMs - nowMs ) / 420.0f, 0.0f, 1.0f )
+			: 0.0f;
+		const float hitIntensity = std::max( timedHit, std::clamp( hud.visorHitIntensity, 0.0f, 1.0f ) );
+		rml_hud->SetClass( "visor-hit", hitIntensity > 0.08f );
 		rml_hud->SetClass( "visor-low", healthLow );
 		rml_hud->SetClass( "visor-tricorder", ( hud.viewModeMask & ~1u ) != 0 );
+
+		// UI-04: Anchor right-side monocle visor inside the 16:9 safe-zone on ultrawide
+		// displays and apply subtle head-turn/landing micro-parallax.
+		if ( Rml::Element *visor = rml_hud->GetElementById( "monocle-visor" ) ) {
+			const float baseRightDp = DF3_HudRightVisorSafeRightDp( rml_spaceW, rml_spaceH, 0.020f );
+			const float shiftX = DF3_HudVisorParallaxDp( hud.visorLagX, 6.5f );
+			const float shiftY = DF3_HudVisorParallaxDp( hud.visorLagY, 5.0f );
+			const float targetRightDp = std::max( 4.0f, baseRightDp - shiftX );
+			if ( std::fabs( targetRightDp - s_lastVisorRightDp ) > 0.15f ) {
+				s_lastVisorRightDp = targetRightDp;
+				visor->SetProperty( "right", va( "%.1fdp", targetRightDp ) );
+			}
+			if ( std::fabs( shiftY - s_lastVisorTopDp ) > 0.15f ) {
+				s_lastVisorTopDp = shiftY;
+				visor->SetProperty( "top", va( "%.1fdp", shiftY ) );
+			}
+		}
+
+		// Sync transient periphery chromatic aberration pulse on shield/health impact.
+		const bool visorActive = ( hud.mode != HUDMODE_NONE );
+		const float caPulse = DF3_HudVisorHitChromatic( visorActive ? hitIntensity : 0.0f, true );
+		if ( std::fabs( caPulse - s_lastVisorCa ) > 0.005f ) {
+			s_lastVisorCa = caPulse;
+			Cvar_SetValue( "r_visorHitChromatic", caPulse );
+		}
 	}
 
 	CL_RmlHudNumber( rml_hud, "hud-bacta", hud.bactaCount );

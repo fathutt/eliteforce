@@ -200,9 +200,38 @@ struct RigBoneCache
     int clavicleR = -1;
     int upperArmL = -1;
     int upperArmR = -1;
+    // ANIM-03: 2-bone leg chains (0 = left, 1 = right) and rest-pose foot anchors.
+    int thigh[2] = { -1, -1 };
+    int calf[2] = { -1, -1 };
+    int foot[2] = { -1, -1 };
+    int toe[2] = { -1, -1 };
+    float footRestZ[2] = { 4.0f, 4.0f };
+    float footRestXY[2][2] = { { 0.0f, 5.0f }, { 0.0f, -5.0f } };
+    bool hasFootIkRig = false;
     std::vector<int> rootBones;
 
     void Init(const dfo_anim::Skeleton& skel);
+};
+
+// ANIM-03: Ground probe inputs per foot (0 = left, 1 = right) in model space.
+struct FootIkInput
+{
+    bool enabled = false;
+    bool hasGround[2] = { false, false };
+    float groundOffsetZ[2] = { 0.0f, 0.0f };
+    float groundNormalModel[2][3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
+};
+
+// ANIM-03: Smoothed per-entity Foot IK state to prevent popping on steps/slopes.
+struct FootIkState
+{
+    float smoothPelvisDropZ = 0.0f;
+    float smoothFootOffsetZ[2] = { 0.0f, 0.0f };
+    float smoothNormal[2][3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
+    float lastFootModelXY[2][2] = { { 0.0f, 5.0f }, { 0.0f, -5.0f } };
+    bool hasLastFootXY = false;
+
+    void Reset();
 };
 
 struct TrackState
@@ -250,6 +279,7 @@ struct EntityAnimInput
     float facialVisemeWeight = 0.0f;
     int facialEmotion = 0;
     float facialEmotionWeight = 0.0f;
+    FootIkInput footIk{};
 };
 
 struct FiredMarker
@@ -285,6 +315,16 @@ void ApplyFacialStateToMorphs(const dfo_model::ModelDef& md,
                               std::vector<float>& weights,
                               bool& anyNonZero);
 
+// Pure 2-bone analytic Foot IK solver (ANIM-03): pelvis drop + Law-of-Cosines
+// thigh/calf bend + stance-weighted ankle floor-normal alignment.
+bool SolveTwoBoneFootIK(const dfo_anim::Skeleton& skel,
+                        const RigBoneCache& bones,
+                        const FootIkInput& in,
+                        FootIkState& st,
+                        float dtSec,
+                        bool firstSpawn,
+                        std::vector<dfo_anim::BonePose>& localPoses);
+
 class AnimSystem
 {
 public:
@@ -292,6 +332,7 @@ public:
     void BeginFrame(float dtSec, int64_t timeUs);
     void TriggerHitFlinch(int stateKey, float intensity = 1.0f, float dirSign = 1.0f);
     void TriggerViewmodelRecoil(float strength = 1.0f, bool altFire = false);
+    bool GetFootProbeXY(int stateKey, const dfo_model::ModelDef& md, float outModelXY[2][2]) const;
     bool EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimInput& in, EntityAnimOutput& out);
 
     const ViewmodelRecoilSpring& ViewmodelRecoil() const { return vmRecoil_; }
@@ -319,6 +360,7 @@ private:
         EyeSaccadeState eyeGaze;
         FacialMorphWeights smoothFace;
         HitFlinchState flinch;
+        FootIkState footIk;
 
         float idleTimeSec = 0.0f;
         float speechCadenceSec = 0.0f;
@@ -348,6 +390,9 @@ void CG_Anim_Shutdown();
 void CG_Anim_BeginFrame(float dtSec, int64_t timeUs);
 void CG_Anim_TriggerHitFlinch(int stateKey, float intensity = 1.0f, float dirSign = 1.0f);
 void CG_Anim_TriggerViewmodelRecoil(float strength = 1.0f, bool altFire = false);
+bool CG_Anim_GetFootProbeXY(int stateKey,
+                            const dfo_model::ModelDef& md,
+                            float outModelXY[2][2]);
 bool CG_Anim_EvaluateEntity(const dfo_model::ModelDef& md,
                             const df3::anim::EntityAnimInput& in,
                             df3::anim::EntityAnimOutput& out);

@@ -1,10 +1,11 @@
-<!-- Star Trek: Elite Force Hazard Suit Diegetic Visor HUD (UI-03).
-     Curved visor edge arcs + shield-hit ripple feedback + weapon charge telemetry,
-     anchored safely across 4:3, 16:9, 21:9, and 32:9 ultrawide displays. -->
+<!-- Hazard Suit Right-Eye Monocle Visor HUD (UI-04).
+     All combat telemetry is projected optically inside the right-eye monocle field
+     with curved lens rim arcs, subtle RGB chromatic aberration split, shield-hit
+     dispersion pulse, and centered 16:9 safe-zone anchoring on 21:9/32:9 ultrawides. -->
 <rml>
 <head>
 	<link type="text/rcss" href="df3.rcss"/>
-	<title>Elite Force Visor HUD</title>
+	<title>Elite Force Monocle Visor HUD</title>
 	<style>
 		body
 		{
@@ -16,54 +17,184 @@
 			color: #f0e8d8;
 		}
 
-		/* Hazard Suit curved visor outer perimeter frame and shield-hit feedback. */
-		div#visor-rim-l
+		/* Unified right-eye monocle projection stage (positioned dynamically by cl_rml_hud.cpp). */
+		div#monocle-visor
 		{
 			position: absolute;
-			left: 1.4%;
-			top: 16%;
-			width: 18dp;
-			height: 68%;
-			border-left: 2dp rgba(108, 178, 232, 95);
-			border-top: 2dp rgba(108, 178, 232, 75);
-			border-bottom: 2dp rgba(222, 148, 43, 85);
-			border-top-left-radius: 18dp;
-			border-bottom-left-radius: 18dp;
+			right: 18dp;
+			top: 0dp;
+			width: 266dp;
+			height: 100%;
+		}
+
+		/* Curved right-eye monocle lens perimeter with optical RGB chromatic aberration ghosts. */
+		div#visor-rim-ca-r
+		{
+			position: absolute;
+			right: -1.6dp;
+			top: 11%;
+			width: 22dp;
+			height: 78%;
+			border-right: 1.5dp rgba(255, 68, 52, 82);
+			border-top: 1.5dp rgba(255, 68, 52, 58);
+			border-bottom: 1.5dp rgba(255, 68, 52, 65);
+			border-top-right-radius: 26dp;
+			border-bottom-right-radius: 26dp;
+		}
+
+		div#visor-rim-ca-c
+		{
+			position: absolute;
+			right: 1.6dp;
+			top: 11%;
+			width: 22dp;
+			height: 78%;
+			border-right: 1.5dp rgba(48, 224, 255, 88);
+			border-top: 1.5dp rgba(48, 224, 255, 62);
+			border-bottom: 1.5dp rgba(48, 224, 255, 70);
+			border-top-right-radius: 26dp;
+			border-bottom-right-radius: 26dp;
 		}
 
 		div#visor-rim-r
 		{
 			position: absolute;
-			right: 1.4%;
-			top: 16%;
-			width: 18dp;
-			height: 68%;
-			border-right: 2dp rgba(108, 178, 232, 95);
-			border-top: 2dp rgba(108, 178, 232, 75);
-			border-bottom: 2dp rgba(222, 148, 43, 85);
-			border-top-right-radius: 18dp;
-			border-bottom-right-radius: 18dp;
+			right: 0dp;
+			top: 11%;
+			width: 22dp;
+			height: 78%;
+			border-right: 2dp rgba(132, 204, 252, 130);
+			border-top: 2dp rgba(132, 204, 252, 95);
+			border-bottom: 2dp rgba(232, 162, 62, 115);
+			border-top-right-radius: 26dp;
+			border-bottom-right-radius: 26dp;
 		}
 
-		body.visor-hit div#visor-rim-l,
+		body.visor-hit div#visor-rim-ca-r
+		{
+			right: -3.2dp;
+			border-color: rgba(255, 62, 48, 210);
+		}
+
+		body.visor-hit div#visor-rim-ca-c
+		{
+			right: 3.2dp;
+			border-color: rgba(54, 234, 255, 225);
+		}
+
 		body.visor-hit div#visor-rim-r
 		{
-			border-color: rgba(120, 226, 255, 225);
+			border-color: rgba(168, 240, 255, 240);
 		}
 
-		body.visor-low div#visor-rim-l,
 		body.visor-low div#visor-rim-r
 		{
-			border-color: rgba(240, 74, 54, 200);
+			border-color: rgba(246, 78, 56, 215);
 		}
 
-		/* Bottom-left Hazard Suit Health (amber) + Shield/Armor (emerald) LCARS pods. */
-		div#hud-left
+		body.visor-tricorder div#visor-rim-r
+		{
+			border-color: rgba(74, 236, 178, 200);
+		}
+
+		/* Upper-right optical objective projection inside the monocle field. */
+		div#hud-obj
+		{
+			box-sizing: border-box;
+			display: none;
+			position: absolute;
+			right: 12dp;
+			top: 13.5%;
+			width: 228dp;
+			padding: 6dp 10dp 6dp 11dp;
+			background-color: rgba(6, 14, 26, 165);
+			border-right: 6dp rgba(154, 130, 200, 215);
+			border-top: 1.5dp rgba(232, 158, 54, 190);
+			border-bottom: 1dp rgba(78, 184, 238, 135);
+			border-top-left-radius: 7dp;
+			border-bottom-right-radius: 10dp;
+		}
+
+		body.obj-active div#hud-obj
+		{
+			display: block;
+		}
+
+		div#hud-obj-title
+		{
+			font-size: 9dp;
+			letter-spacing: 2dp;
+			color: #f4ba58;
+			margin-bottom: 2dp;
+			text-align: right;
+			font-effect: shadow(1.1dp 0dp rgba(255, 64, 48, 105)), shadow(-1.1dp 0dp rgba(52, 220, 255, 110));
+		}
+
+		div#hud-obj-text
+		{
+			font-size: 11.5dp;
+			color: #eef6ff;
+			text-align: right;
+			font-effect: shadow(1.0dp 0dp rgba(255, 64, 48, 85)), shadow(-1.0dp 0dp rgba(52, 220, 255, 95));
+		}
+
+		/* Lower-right unified monocle optical telemetry cluster (Vitals + Weapon). */
+		div#hud-right
 		{
 			position: absolute;
-			left: 2.8%;
-			bottom: 3.2%;
-			width: 248dp;
+			right: 12dp;
+			bottom: 13%;
+			width: 244dp;
+			padding: 7dp 9dp 8dp 10dp;
+			background-color: rgba(6, 15, 28, 145);
+			border-right: 2dp rgba(114, 192, 246, 125);
+			border-left: 1dp rgba(255, 76, 56, 55);
+			border-top: 1dp rgba(66, 212, 255, 105);
+			border-bottom: 1dp rgba(232, 154, 52, 115);
+			border-top-left-radius: 8dp;
+			border-bottom-left-radius: 6dp;
+			border-top-right-radius: 4dp;
+			border-bottom-right-radius: 14dp;
+		}
+
+		body.visor-hit div#hud-right
+		{
+			background-color: rgba(14, 28, 46, 185);
+			border-left: 1.5dp rgba(255, 68, 52, 185);
+			border-right: 2dp rgba(70, 232, 255, 235);
+		}
+
+		body.visor-low div#hud-right
+		{
+			border-right-color: rgba(242, 74, 54, 200);
+			border-top-color: rgba(242, 74, 54, 150);
+		}
+
+		div#visor-header
+		{
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			margin-bottom: 5dp;
+			padding-bottom: 3dp;
+			border-bottom: 1dp rgba(98, 174, 230, 80);
+		}
+
+		span.visor-tag
+		{
+			font-size: 8.5dp;
+			letter-spacing: 1.6dp;
+			color: rgba(144, 212, 255, 205);
+			font-effect: shadow(1.1dp 0dp rgba(255, 62, 48, 115)), shadow(-1.1dp 0dp rgba(48, 224, 255, 125));
+		}
+
+		span.visor-channel
+		{
+			font-size: 8.5dp;
+			letter-spacing: 1dp;
+			color: rgba(242, 176, 72, 210);
+			font-effect: shadow(1.1dp 0dp rgba(255, 62, 48, 105)), shadow(-1.1dp 0dp rgba(48, 224, 255, 110));
 		}
 
 		div.lcars-row
@@ -74,125 +205,70 @@
 			width: 100%;
 		}
 
+		/* Optical chromatic-aberration text styling (amplified on shield/health impact). */
+		.visor-ca
+		{
+			font-effect: shadow(1.2dp 0dp rgba(255, 58, 42, 120)), shadow(-1.2dp 0dp rgba(46, 218, 255, 130));
+		}
+
+		body.visor-hit .visor-ca,
+		body.visor-hit span.visor-tag,
+		body.visor-hit span.visor-channel,
+		body.visor-hit div#hud-weapon
+		{
+			font-effect: shadow(2.5dp 0dp rgba(255, 54, 42, 215)), shadow(-2.5dp 0dp rgba(42, 230, 255, 225));
+		}
+
+		/* Vitals rows (Health = amber, Shields = emerald) right-aligned to the monocle edge. */
 		div#row-health
 		{
-			height: 22dp;
+			height: 19dp;
 			margin-bottom: 3dp;
 		}
 
 		div#row-armor
 		{
-			height: 15dp;
+			height: 14dp;
+			margin-bottom: 6dp;
 		}
 
-		div.hl-elbow
+		div.hl-cap-l
 		{
-			width: 24dp;
-			height: 22dp;
-			background-color: #de942b;
-			border-top-left-radius: 11dp;
-			border-bottom-left-radius: 3dp;
-			margin-right: 2dp;
-		}
-
-		div.hl-tag-h
-		{
-			width: 11dp;
-			height: 15dp;
-			background-color: #de942b;
-			border-bottom-left-radius: 4dp;
-			margin-right: 2dp;
-			font-size: 9dp;
-			color: #161008;
-			text-align: center;
-			line-height: 15dp;
-		}
-
-		div.hl-tag-a
-		{
-			width: 11dp;
-			height: 15dp;
-			background-color: #00993c;
-			border-top-left-radius: 6dp;
-			margin-right: 2dp;
-			font-size: 9dp;
-			color: #04160a;
-			text-align: center;
-			line-height: 15dp;
-		}
-
-		div.hl-num-box
-		{
-			width: 48dp;
-			height: 22dp;
-			background-color: rgba(34, 28, 22, 200);
-			border-top: 1dp #de942b;
-			border-bottom: 1dp #de942b;
-			text-align: center;
-			line-height: 20dp;
-		}
-
-		div.ar-num-box
-		{
-			width: 48dp;
-			height: 15dp;
-			background-color: rgba(16, 36, 26, 200);
-			border-top: 1dp #00993c;
-			border-bottom: 1dp #00993c;
-			text-align: center;
-			line-height: 13dp;
-		}
-
-		span#hud-health
-		{
-			font-size: 14dp;
-			color: #f4aa38;
-		}
-
-		div#row-health.low span#hud-health
-		{
-			color: #ff4230;
-		}
-
-		span#hud-armor
-		{
-			font-size: 11dp;
-			color: #00d45a;
-		}
-
-		div.hl-div
-		{
-			width: 7dp;
-			height: 22dp;
-			background-color: #de942b;
+			width: 8dp;
+			height: 19dp;
+			background-color: rgba(226, 152, 46, 225);
+			border-top-left-radius: 8dp;
+			border-bottom-left-radius: 8dp;
 			margin-right: 3dp;
 		}
 
-		div.ar-div
+		div.ar-cap-l
 		{
-			width: 7dp;
-			height: 15dp;
-			background-color: #00993c;
+			width: 8dp;
+			height: 14dp;
+			background-color: rgba(0, 172, 76, 220);
+			border-top-left-radius: 6dp;
+			border-bottom-left-radius: 6dp;
 			margin-right: 3dp;
 		}
 
 		div.hl-track
 		{
-			width: 148dp;
-			height: 22dp;
-			background-color: rgba(138, 122, 102, 105);
-			border-top: 1dp rgba(222, 148, 43, 180);
-			border-bottom: 1dp rgba(222, 148, 43, 180);
+			width: 144dp;
+			height: 19dp;
+			background-color: rgba(128, 108, 86, 82);
+			border-top: 1dp rgba(226, 152, 46, 170);
+			border-bottom: 1dp rgba(226, 152, 46, 170);
 			margin-right: 3dp;
 		}
 
 		div.ar-track
 		{
-			width: 148dp;
-			height: 15dp;
-			background-color: rgba(88, 134, 106, 100);
-			border-top: 1dp rgba(0, 153, 60, 180);
-			border-bottom: 1dp rgba(0, 153, 60, 180);
+			width: 144dp;
+			height: 14dp;
+			background-color: rgba(74, 128, 98, 78);
+			border-top: 1dp rgba(0, 172, 76, 165);
+			border-bottom: 1dp rgba(0, 172, 76, 165);
 			margin-right: 3dp;
 		}
 
@@ -200,48 +276,115 @@
 		{
 			width: 100%;
 			height: 100%;
-			background-color: #e89c28;
+			background-color: rgba(238, 162, 44, 225);
 		}
 
 		div#row-health.low div#hud-health-fill
 		{
-			background-color: #e03828;
+			background-color: rgba(236, 62, 44, 235);
 		}
 
 		div#hud-armor-fill
 		{
 			width: 0%;
 			height: 100%;
-			background-color: #00b44a;
+			background-color: rgba(12, 198, 92, 220);
 		}
 
-		div.hl-cap-r
+		div.hl-div
 		{
-			width: 11dp;
-			height: 22dp;
+			width: 5dp;
+			height: 19dp;
 			background-color: #de942b;
-			border-top-right-radius: 10dp;
-			border-bottom-right-radius: 10dp;
+			margin-right: 2dp;
 		}
 
-		div.ar-cap-r
+		div.ar-div
 		{
-			width: 11dp;
-			height: 15dp;
-			background-color: #00993c;
-			border-top-right-radius: 7dp;
+			width: 5dp;
+			height: 14dp;
+			background-color: #00a848;
+			margin-right: 2dp;
+		}
+
+		div.hl-num-box
+		{
+			width: 44dp;
+			height: 19dp;
+			background-color: rgba(28, 22, 16, 185);
+			border-top: 1dp rgba(226, 152, 46, 200);
+			border-bottom: 1dp rgba(226, 152, 46, 200);
+			margin-right: 2dp;
+			text-align: center;
+			line-height: 17dp;
+		}
+
+		div.ar-num-box
+		{
+			width: 44dp;
+			height: 14dp;
+			background-color: rgba(12, 32, 22, 185);
+			border-top: 1dp rgba(0, 172, 76, 195);
+			border-bottom: 1dp rgba(0, 172, 76, 195);
+			margin-right: 2dp;
+			text-align: center;
+			line-height: 12dp;
+		}
+
+		span#hud-health
+		{
+			font-size: 13dp;
+			color: #ffbd4a;
+		}
+
+		div#row-health.low span#hud-health
+		{
+			color: #ff5442;
+		}
+
+		span#hud-armor
+		{
+			font-size: 10.5dp;
+			color: #2ce878;
+		}
+
+		div.hl-elbow
+		{
+			width: 14dp;
+			height: 19dp;
+			background-color: #de942b;
+			border-top-right-radius: 9dp;
+			border-bottom-right-radius: 3dp;
+			font-size: 9dp;
+			color: #161008;
+			text-align: center;
+			line-height: 19dp;
+		}
+
+		div.ar-elbow
+		{
+			width: 14dp;
+			height: 14dp;
+			background-color: #00a848;
+			border-top-right-radius: 3dp;
 			border-bottom-right-radius: 7dp;
+			font-size: 8.5dp;
+			color: #04160a;
+			text-align: center;
+			line-height: 14dp;
 		}
 
-		/* Bottom-right Weapon Charge (steel-blue) + Energy Reserve (cobalt). */
-		div#hud-right
+		/* Chromatic optical split divider between vitals and weapon telemetry. */
+		div.visor-split
 		{
-			position: absolute;
-			right: 2.8%;
-			bottom: 3.2%;
-			width: 256dp;
+			width: 100%;
+			height: 2dp;
+			margin-bottom: 5dp;
+			border-top: 1dp rgba(255, 72, 54, 90);
+			border-bottom: 1dp rgba(54, 218, 255, 115);
 		}
 
+		/* Weapon pill + primary charge (steel-blue) + reserve (cobalt). */
 		div#hud-weapon-bar
 		{
 			display: flex;
@@ -249,20 +392,21 @@
 			align-items: center;
 			justify-content: flex-end;
 			margin-bottom: 3dp;
-			height: 15dp;
+			height: 14dp;
 		}
 
 		div#hud-weapon
 		{
-			padding: 1dp 10dp;
-			background-color: rgba(20, 36, 62, 195);
-			border-left: 6dp #6991c2;
-			border-right: 6dp #507ab4;
-			border-radius: 5dp;
-			font-size: 10dp;
+			padding: 1dp 8dp;
+			background-color: rgba(16, 34, 58, 175);
+			border-left: 5dp #6991c2;
+			border-right: 5dp #507ab4;
+			border-radius: 4dp;
+			font-size: 9.5dp;
 			letter-spacing: 1dp;
-			color: #bdd8fc;
+			color: #cce2ff;
 			text-align: right;
+			font-effect: shadow(1.1dp 0dp rgba(255, 58, 42, 110)), shadow(-1.1dp 0dp rgba(46, 218, 255, 120));
 		}
 
 		body.visor-low-ammo div#hud-weapon
@@ -274,52 +418,52 @@
 
 		div#row-ammo
 		{
-			height: 22dp;
+			height: 19dp;
 			margin-bottom: 3dp;
 		}
 
 		div#row-reserve
 		{
-			height: 15dp;
+			height: 14dp;
 		}
 
 		div.am-cap-l
 		{
-			width: 11dp;
-			height: 22dp;
+			width: 8dp;
+			height: 19dp;
 			background-color: #7ca4dc;
-			border-top-left-radius: 10dp;
-			border-bottom-left-radius: 10dp;
+			border-top-left-radius: 8dp;
+			border-bottom-left-radius: 8dp;
 			margin-right: 3dp;
 		}
 
 		div.bt-cap-l
 		{
-			width: 11dp;
-			height: 15dp;
+			width: 8dp;
+			height: 14dp;
 			background-color: #4670e8;
-			border-top-left-radius: 7dp;
-			border-bottom-left-radius: 7dp;
+			border-top-left-radius: 6dp;
+			border-bottom-left-radius: 6dp;
 			margin-right: 3dp;
 		}
 
 		div.am-track
 		{
-			width: 138dp;
-			height: 22dp;
-			background-color: rgba(114, 134, 162, 105);
-			border-top: 1dp rgba(105, 145, 194, 190);
-			border-bottom: 1dp rgba(105, 145, 194, 190);
+			width: 128dp;
+			height: 19dp;
+			background-color: rgba(108, 132, 162, 85);
+			border-top: 1dp rgba(105, 145, 194, 180);
+			border-bottom: 1dp rgba(105, 145, 194, 180);
 			margin-right: 3dp;
 		}
 
 		div.bt-track
 		{
-			width: 138dp;
-			height: 15dp;
-			background-color: rgba(82, 102, 152, 105);
-			border-top: 1dp rgba(58, 100, 232, 190);
-			border-bottom: 1dp rgba(58, 100, 232, 190);
+			width: 128dp;
+			height: 14dp;
+			background-color: rgba(76, 98, 152, 85);
+			border-top: 1dp rgba(58, 100, 232, 180);
+			border-bottom: 1dp rgba(58, 100, 232, 180);
 			margin-right: 3dp;
 		}
 
@@ -327,7 +471,7 @@
 		{
 			width: 0%;
 			height: 100%;
-			background-color: #76a6e6;
+			background-color: rgba(122, 174, 238, 225);
 		}
 
 		div#hud-ammo-fill.low
@@ -339,104 +483,98 @@
 		{
 			width: 0%;
 			height: 100%;
-			background-color: #3864f4;
+			background-color: rgba(66, 114, 248, 220);
 		}
 
 		div.am-div
 		{
-			width: 7dp;
-			height: 22dp;
+			width: 5dp;
+			height: 19dp;
 			background-color: #5a84c2;
+			margin-right: 2dp;
 		}
 
 		div.bt-div
 		{
-			width: 7dp;
-			height: 15dp;
+			width: 5dp;
+			height: 14dp;
 			background-color: #3864f4;
+			margin-right: 2dp;
 		}
 
 		div.am-num-box
 		{
-			width: 66dp;
-			height: 22dp;
-			background-color: rgba(20, 30, 44, 210);
+			width: 60dp;
+			height: 19dp;
+			background-color: rgba(16, 26, 40, 195);
 			border-top: 1dp #5a84c2;
 			border-bottom: 1dp #5a84c2;
 			margin-right: 2dp;
 			text-align: center;
-			line-height: 20dp;
+			line-height: 17dp;
 		}
 
 		div.bt-num-box
 		{
-			width: 66dp;
-			height: 15dp;
-			background-color: rgba(16, 24, 46, 210);
+			width: 60dp;
+			height: 14dp;
+			background-color: rgba(12, 20, 42, 195);
 			border-top: 1dp #3864f4;
 			border-bottom: 1dp #3864f4;
 			margin-right: 2dp;
 			text-align: center;
-			line-height: 13dp;
+			line-height: 12dp;
 		}
 
 		span#hud-ammo
 		{
-			font-size: 13dp;
-			color: #96c4ff;
+			font-size: 12dp;
+			color: #a6d0ff;
 		}
 
 		span.am-sep
 		{
-			font-size: 11dp;
+			font-size: 10dp;
 			color: #5e84b8;
 			margin: 0dp 2dp;
 		}
 
 		span#hud-alt-ammo
 		{
-			font-size: 10dp;
-			color: #7ea8de;
+			font-size: 9.5dp;
+			color: #84b2e8;
 		}
 
 		span#hud-reserve
 		{
-			font-size: 11dp;
-			color: #7ea8ff;
+			font-size: 10.5dp;
+			color: #86b0ff;
 		}
 
 		div.am-elbow
 		{
-			width: 24dp;
-			height: 22dp;
+			width: 14dp;
+			height: 19dp;
 			background-color: #507ab4;
-			border-top-right-radius: 11dp;
+			border-top-right-radius: 9dp;
 			border-bottom-right-radius: 3dp;
-		}
-
-		div.bt-tag-a
-		{
-			width: 11dp;
-			height: 15dp;
-			background-color: #507ab4;
-			margin-right: 2dp;
-			font-size: 9dp;
+			font-size: 8.5dp;
 			color: #0b1628;
 			text-align: center;
-			line-height: 15dp;
+			line-height: 19dp;
 		}
 
-		div.bt-tag-b
+		div.bt-elbow
 		{
-			width: 11dp;
-			height: 15dp;
+			width: 14dp;
+			height: 14dp;
 			background-color: #3864f4;
-			border-top-right-radius: 6dp;
-			border-bottom-right-radius: 4dp;
-			font-size: 9dp;
+			border-top-right-radius: 3dp;
+			border-bottom-right-radius: 7dp;
+			font-size: 8.5dp;
 			color: #081028;
 			text-align: center;
-			line-height: 15dp;
+			line-height: 14dp;
 		}
 
 		/* Mode visibility driven by cl_rml_hud.cpp. */
@@ -451,10 +589,7 @@
 		body.mode-turret   div#mode-turret   { display: block; }
 		body.mode-vehicle  div#mode-vehicle  { display: block; }
 
-		body.mode-none div#visor-rim-l,
-		body.mode-none div#visor-rim-r,
-		body.mode-none div#hud-left,
-		body.mode-none div#hud-right,
+		body.mode-none div#monocle-visor,
 		body.mode-none div#hud-crosshair,
 		body.mode-none div#hud-use
 		{
@@ -463,11 +598,13 @@
 
 		div.alt-mode-box
 		{
-			padding: 6dp 12dp;
-			background-color: rgba(12, 22, 38, 215);
-			border-left: 8dp #de942b;
-			border-radius: 8dp;
-			font-size: 12dp;
+			padding: 6dp 10dp;
+			margin-top: 4dp;
+			background-color: rgba(12, 22, 38, 200);
+			border-right: 6dp #de942b;
+			border-radius: 6dp;
+			font-size: 11dp;
+			text-align: right;
 		}
 
 		/* Crisp tactical reticle (center). */
@@ -517,55 +654,19 @@
 			margin-left: -88dp;
 			text-align: center;
 			padding: 4dp 12dp;
-			background-color: rgba(10, 20, 36, 215);
+			background-color: rgba(10, 20, 36, 205);
 			border-left: 8dp #e09830;
 			border-right: 8dp #6386bc;
 			border-radius: 7dp;
 			font-size: 11dp;
 			letter-spacing: 1dp;
 			color: #ffdf9a;
+			font-effect: shadow(1.0dp 0dp rgba(255, 58, 42, 100)), shadow(-1.0dp 0dp rgba(46, 218, 255, 110));
 		}
 
 		body.use-hint div#hud-use
 		{
 			display: block;
-		}
-
-		/* Top-left LCARS Objective toast. */
-		div#hud-obj
-		{
-			box-sizing: border-box;
-			display: none;
-			position: absolute;
-			left: 2.8%;
-			top: 3.2%;
-			width: 176dp;
-			padding: 6dp 10dp 6dp 10dp;
-			background-color: rgba(8, 15, 28, 210);
-			border-left: 10dp #9a82c8;
-			border-top: 2dp #e09830;
-			border-bottom: 1dp rgba(99, 134, 188, 160);
-			border-top-left-radius: 10dp;
-			border-bottom-right-radius: 8dp;
-		}
-
-		body.obj-active div#hud-obj
-		{
-			display: block;
-		}
-
-		div#hud-obj-title
-		{
-			font-size: 9dp;
-			letter-spacing: 2dp;
-			color: #f2b450;
-			margin-bottom: 2dp;
-		}
-
-		div#hud-obj-text
-		{
-			font-size: 12dp;
-			color: #eef4ff;
 		}
 
 		/* Top-center Boss health capsule. */
@@ -579,7 +680,7 @@
 			width: 224dp;
 			margin-left: -112dp;
 			padding: 5dp 10dp;
-			background-color: rgba(18, 8, 12, 220);
+			background-color: rgba(18, 8, 12, 210);
 			border-left: 10dp #d84838;
 			border-right: 10dp #d84838;
 			border-radius: 9dp;
@@ -597,6 +698,7 @@
 			color: #ff9c88;
 			margin-bottom: 4dp;
 			text-align: center;
+			font-effect: shadow(1.1dp 0dp rgba(255, 58, 42, 120)), shadow(-1.1dp 0dp rgba(46, 218, 255, 110));
 		}
 
 		span#hud-boss-invuln
@@ -632,7 +734,7 @@
 			background-color: #6ab0e8;
 		}
 
-		/* Serialized Star Trek episode title card (shown only in gameplay). */
+		/* Serialized episode title card (shown only in gameplay). */
 		div#hud-ep-card
 		{
 			display: none;
@@ -682,18 +784,10 @@
 </head>
 <body class="mode-foot">
 
-	<div id="visor-rim-l"></div>
-	<div id="visor-rim-r"></div>
-
 	<div id="hud-ep-card">
 		<div id="hud-ep-code"></div>
 		<div id="hud-ep-title"></div>
 		<div id="hud-ep-sub"></div>
-	</div>
-
-	<div id="hud-obj">
-		<div id="hud-obj-title" data-l10n="ENGINE_HUD_OBJECTIVE">ENGINE_HUD_OBJECTIVE</div>
-		<div id="hud-obj-text"></div>
 	</div>
 
 	<div id="hud-boss">
@@ -715,63 +809,77 @@
 
 	<div id="hud-use" data-l10n="ENGINE_HUD_USE">ENGINE_HUD_USE</div>
 
-	<div id="hud-left">
-		<div id="mode-foot">
-			<div class="lcars-row" id="row-health">
-				<div class="hl-elbow"></div>
-				<div class="hl-num-box"><span id="hud-health">100</span></div>
-				<div class="hl-div"></div>
-				<div class="hl-track"><div id="hud-health-fill"></div></div>
-				<div class="hl-cap-r"></div>
+	<div id="monocle-visor">
+		<div id="visor-rim-ca-r"></div>
+		<div id="visor-rim-ca-c"></div>
+		<div id="visor-rim-r"></div>
+
+		<div id="hud-obj">
+			<div id="hud-obj-title" data-l10n="ENGINE_HUD_OBJECTIVE">ENGINE_HUD_OBJECTIVE</div>
+			<div id="hud-obj-text"></div>
+		</div>
+
+		<div id="hud-right">
+			<div id="visor-header">
+				<span class="visor-tag">OPTIC-R // VISOR</span>
+				<span class="visor-channel">CH-04</span>
 			</div>
-			<div class="lcars-row" id="row-armor">
-				<div class="hl-tag-h">H</div>
-				<div class="hl-tag-a">A</div>
-				<div class="ar-num-box"><span id="hud-armor">0</span></div>
-				<div class="ar-div"></div>
-				<div class="ar-track"><div id="hud-armor-fill"></div></div>
-				<div class="ar-cap-r"></div>
+
+			<div id="mode-foot">
+				<div class="lcars-row" id="row-health">
+					<div class="hl-cap-l"></div>
+					<div class="hl-track"><div id="hud-health-fill"></div></div>
+					<div class="hl-div"></div>
+					<div class="hl-num-box"><span id="hud-health" class="visor-ca">100</span></div>
+					<div class="hl-elbow">H</div>
+				</div>
+				<div class="lcars-row" id="row-armor">
+					<div class="ar-cap-l"></div>
+					<div class="ar-track"><div id="hud-armor-fill"></div></div>
+					<div class="ar-div"></div>
+					<div class="ar-num-box"><span id="hud-armor" class="visor-ca">0</span></div>
+					<div class="ar-elbow">S</div>
+				</div>
+
+				<div class="visor-split"></div>
+
+				<div id="hud-weapon-bar">
+					<div id="hud-weapon">STARFLEET ISSUE</div>
+				</div>
+				<div class="lcars-row" id="row-ammo">
+					<div class="am-cap-l"></div>
+					<div class="am-track"><div id="hud-ammo-fill"></div></div>
+					<div class="am-div"></div>
+					<div class="am-num-box"><span id="hud-ammo" class="visor-ca">--</span><span class="am-sep">/</span><span id="hud-alt-ammo" class="visor-ca">--</span></div>
+					<div class="am-elbow">E</div>
+				</div>
+				<div class="lcars-row" id="row-reserve">
+					<div class="bt-cap-l"></div>
+					<div class="bt-track"><div id="hud-reserve-fill"></div></div>
+					<div class="bt-div"></div>
+					<div class="bt-num-box"><span id="hud-reserve" class="visor-ca">--</span></div>
+					<div class="bt-elbow">R</div>
+				</div>
 			</div>
-		</div>
 
-		<div id="mode-emplaced" class="alt-mode-box">
-			<span data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span id="hud-emplaced">0</span><span>%</span>
-		</div>
+			<div id="mode-emplaced" class="alt-mode-box">
+				<span data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span id="hud-emplaced" class="visor-ca">0</span><span>%</span>
+			</div>
 
-		<div id="mode-atst" class="alt-mode-box">
-			<span data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span id="hud-atst">0</span><span>%</span>
-		</div>
+			<div id="mode-atst" class="alt-mode-box">
+				<span data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span id="hud-atst" class="visor-ca">0</span><span>%</span>
+			</div>
 
-		<div id="mode-turret" class="alt-mode-box">
-			<span data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span id="hud-turret">0</span><span>%</span>
-		</div>
-	</div>
+			<div id="mode-turret" class="alt-mode-box">
+				<span data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span id="hud-turret" class="visor-ca">0</span><span>%</span>
+			</div>
 
-	<div id="hud-right">
-		<div id="hud-weapon-bar">
-			<div id="hud-weapon">STARFLEET ISSUE</div>
-		</div>
-		<div class="lcars-row" id="row-ammo">
-			<div class="am-cap-l"></div>
-			<div class="am-track"><div id="hud-ammo-fill"></div></div>
-			<div class="am-div"></div>
-			<div class="am-num-box"><span id="hud-ammo">--</span><span class="am-sep">/</span><span id="hud-alt-ammo">--</span></div>
-			<div class="am-elbow"></div>
-		</div>
-		<div class="lcars-row" id="row-reserve">
-			<div class="bt-cap-l"></div>
-			<div class="bt-track"><div id="hud-reserve-fill"></div></div>
-			<div class="bt-div"></div>
-			<div class="bt-num-box"><span id="hud-reserve">--</span></div>
-			<div class="bt-tag-a">A</div>
-			<div class="bt-tag-b">B</div>
-		</div>
-
-		<div id="mode-vehicle" class="alt-mode-box">
-			<span id="hud-vehicle">0</span><span>% </span><span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span>
-			<span> | </span><span id="hud-speed">0</span><span>% </span><span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span>
-			<span> | </span><span id="hud-turbo">0</span><span>% </span><span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span>
-			<span> | </span><span id="hud-vguns">--</span><span> </span><span data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span>
+			<div id="mode-vehicle" class="alt-mode-box">
+				<span id="hud-vehicle" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span>
+				<span> | </span><span id="hud-speed" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span>
+				<span> | </span><span id="hud-turbo" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span>
+				<span> | </span><span id="hud-vguns" class="visor-ca">--</span><span> </span><span data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span>
+			</div>
 		</div>
 	</div>
 

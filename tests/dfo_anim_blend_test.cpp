@@ -894,6 +894,121 @@ void TestRef01SpringBonePreservesInertiaAt240Fps()
     CHECK(dotFwd < 0.9999f);
 }
 
+void TestAnim03TwoBoneFootIkAndSlopeTilt()
+{
+    // Build a clean bipedal leg rig: Pelvis (z=36) -> L/R Thigh (z=34) -> Calf (z=18) -> Foot (z=4).
+    dfo_anim::Skeleton skel;
+    skel.name = "foot_ik_rig";
+    skel.nodes.push_back(MakeNode("Bip01 Pelvis", -1, 0.0f, 0.0f, 36.0f)); // 0
+    skel.nodes.push_back(MakeNode("Bip01 L Thigh", 0, 0.0f, 6.0f, -2.0f)); // 1 (world z=34)
+    skel.nodes.push_back(MakeNode("Bip01 L Calf", 1, 1.0f, 0.0f, -16.0f)); // 2 (world z=18)
+    skel.nodes.push_back(MakeNode("Bip01 L Foot", 2, -1.0f, 0.0f, -14.0f)); // 3 (world z=4)
+    skel.nodes.push_back(MakeNode("Bip01 R Thigh", 0, 0.0f, -6.0f, -2.0f)); // 4 (world z=34)
+    skel.nodes.push_back(MakeNode("Bip01 R Calf", 4, 1.0f, 0.0f, -16.0f)); // 5 (world z=18)
+    skel.nodes.push_back(MakeNode("Bip01 R Foot", 5, -1.0f, 0.0f, -14.0f)); // 6 (world z=4)
+    skel.restScales.assign(skel.nodes.size(), 1.0f);
+    skel.topoOrder = { 0, 1, 2, 3, 4, 5, 6 };
+    // Populate lookup indices via FromDfo-equivalent ModelDef rebuild.
+    dfo_model::ModelDef md;
+    md.skeleton = skel;
+    // Build exact index lookup by round-tripping through Df2Dfo.
+    Df2Dfo raw{};
+    raw.nodes = skel.nodes;
+    dfo_df3::Extension ext{};
+    std::string err;
+    CHECK(dfo_anim::Skeleton::FromDfo(raw, ext, md.skeleton, err));
+
+    df3::anim::RigBoneCache bones;
+    bones.Init(md.skeleton);
+    CHECK(bones.hasFootIkRig);
+    CHECK(Near(bones.footRestZ[0], 4.0f, 0.05f));
+    CHECK(Near(bones.footRestZ[1], 4.0f, 0.05f));
+
+    // 1. Step-up on left foot (+8u), right foot flat (0u): left ankle rises to z=12u, knee bends forward.
+    {
+        std::vector<dfo_anim::BonePose> local;
+        dfo_anim::FillRestPose(md.skeleton, local);
+        df3::anim::FootIkInput in{};
+        in.enabled = true;
+        in.hasGround[0] = true;
+        in.groundOffsetZ[0] = 8.0f;
+        in.hasGround[1] = true;
+        in.groundOffsetZ[1] = 0.0f;
+        df3::anim::FootIkState st{};
+        CHECK(df3::anim::SolveTwoBoneFootIK(md.skeleton, bones, in, st, 0.016f, true, local));
+        std::vector<dfo_anim::Mat3x4> world;
+        dfo_anim::ComputeWorldMatrices(md.skeleton, local, world);
+        CHECK(Near(world[3].m[11], 12.0f, 0.25f)); // left foot reaches +8u step
+        CHECK(Near(world[6].m[11], 4.0f, 0.25f));  // right foot stays planted
+        CHECK(world[2].m[3] > 2.5f);               // left knee bent forward (+X)
+        // Flat step: foot local Z axis stays vertical (+Z ~ 1.0) despite shin bend.
+        CHECK(world[3].m[10] > 0.99f);
+    }
+
+    // 2. Step-down on right foot (-8u), left foot flat (0u): pelvis drops -8u and both feet match terrain.
+    {
+        std::vector<dfo_anim::BonePose> local;
+        dfo_anim::FillRestPose(md.skeleton, local);
+        df3::anim::FootIkInput in{};
+        in.enabled = true;
+        in.hasGround[0] = true;
+        in.groundOffsetZ[0] = 0.0f;
+        in.hasGround[1] = true;
+        in.groundOffsetZ[1] = -8.0f;
+        df3::anim::FootIkState st{};
+        CHECK(df3::anim::SolveTwoBoneFootIK(md.skeleton, bones, in, st, 0.016f, true, local));
+        std::vector<dfo_anim::Mat3x4> world;
+        dfo_anim::ComputeWorldMatrices(md.skeleton, local, world);
+        CHECK(Near(world[0].m[11], 28.0f, 0.25f)); // pelvis dropped -8u
+        CHECK(Near(world[3].m[11], 4.0f, 0.25f));  // left foot remains planted at 0u floor
+        CHECK(Near(world[6].m[11], -4.0f, 0.25f)); // right foot reaches -8u lower step
+    }
+
+    // 3. Lifted swing foot (z=20u, lift=16u > 14u) gets stanceWeight == 0 and is NOT snapped down.
+    {
+        std::vector<dfo_anim::BonePose> local;
+        dfo_anim::FillRestPose(md.skeleton, local);
+        // Lift left foot up by shifting thigh/foot so ankle is at z=20u.
+        local[1].t[2] += 16.0f;
+        df3::anim::FootIkInput in{};
+        in.enabled = true;
+        in.hasGround[0] = true;
+        in.groundOffsetZ[0] = -10.0f;
+        in.hasGround[1] = true;
+        in.groundOffsetZ[1] = 0.0f;
+        df3::anim::FootIkState st{};
+        df3::anim::SolveTwoBoneFootIK(md.skeleton, bones, in, st, 0.016f, true, local);
+        std::vector<dfo_anim::Mat3x4> world;
+        dfo_anim::ComputeWorldMatrices(md.skeleton, local, world);
+        CHECK(Near(world[3].m[11], 20.0f, 0.25f)); // swinging foot untouched
+    }
+
+    // 4. Sloped ramp (20 deg) tilts ankle to match floor normal; steep 70 deg slope clamps to 35 deg.
+    {
+        std::vector<dfo_anim::BonePose> local;
+        dfo_anim::FillRestPose(md.skeleton, local);
+        df3::anim::FootIkInput in{};
+        in.enabled = true;
+        in.hasGround[0] = true;
+        in.groundOffsetZ[0] = 0.0f;
+        in.groundNormalModel[0][0] = std::sin(20.0f * df3::anim::kDegToRad);
+        in.groundNormalModel[0][1] = 0.0f;
+        in.groundNormalModel[0][2] = std::cos(20.0f * df3::anim::kDegToRad);
+        in.hasGround[1] = true;
+        in.groundOffsetZ[1] = 0.0f;
+        in.groundNormalModel[1][0] = std::sin(70.0f * df3::anim::kDegToRad);
+        in.groundNormalModel[1][1] = 0.0f;
+        in.groundNormalModel[1][2] = std::cos(70.0f * df3::anim::kDegToRad);
+        df3::anim::FootIkState st{};
+        CHECK(df3::anim::SolveTwoBoneFootIK(md.skeleton, bones, in, st, 0.016f, true, local));
+        std::vector<dfo_anim::Mat3x4> world;
+        dfo_anim::ComputeWorldMatrices(md.skeleton, local, world);
+        // Column 2 of foot world matrix (m[2], m[6], m[10]) is the rotated +Z up vector.
+        CHECK(Near(world[3].m[10], std::cos(20.0f * df3::anim::kDegToRad), 0.02f));
+        CHECK(Near(world[6].m[10], std::cos(35.0f * df3::anim::kDegToRad), 0.02f));
+    }
+}
+
 } // namespace
 
 int main()
@@ -909,6 +1024,7 @@ int main()
     TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit();
     TestLoopToggleBitPreservesWalkPhase();
     TestRef01SpringBonePreservesInertiaAt240Fps();
+    TestAnim03TwoBoneFootIkAndSlopeTilt();
     if (gFails != 0) {
         std::fprintf(stderr, "dfo_anim_blend_test: %d failure(s)\n", gFails);
         return 1;

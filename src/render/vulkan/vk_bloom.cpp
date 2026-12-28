@@ -685,7 +685,12 @@ private:
 				fi.grain           = r_filmGrain ? r_filmGrain->value : 0.24f;
 				fi.grade           = r_filmGrade ? r_filmGrade->value : 0.35f;
 				fi.vignette        = r_filmVignette ? r_filmVignette->value : 0.18f;
-				fi.chromatic       = r_filmChromatic ? r_filmChromatic->value : 0.12f;
+				float chromatic = r_filmChromatic ? r_filmChromatic->value : 0.12f;
+				if ( isWorldView && ( !r_visorChromatic || r_visorChromatic->integer != 0 ) &&
+					 r_visorHitChromatic && r_visorHitChromatic->value > 0.001f ) {
+					chromatic = std::clamp( chromatic + std::clamp( r_visorHitChromatic->value, 0.0f, 0.5f ), 0.0f, 1.0f );
+				}
+				fi.chromatic       = chromatic;
 				fi.width           = glConfig.vidWidth;
 				fi.height          = glConfig.vidHeight;
 				fi.timeSec         = backEnd.refdef.floatTime;

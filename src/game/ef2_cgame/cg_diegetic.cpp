@@ -408,36 +408,8 @@ void CG_Diegetic_RenderVisor(const ef2_sv::PlayerSnapshot& ps,
 		}
 	}
 
-	// Render crisp curved LCARS telemetry edge arcs (left = health, right = shield/armor).
-	const int rimShader = (sHoloShader > 0) ? sHoloShader : sWhiteShader;
-	if (rimShader > 0) {
-		const int rows = sVisorMesh.rows;
-		const int cols = sVisorMesh.cols;
-		const float alphaByte = std::clamp(sVisor.visorAlpha * 175.0f, 0.0f, 255.0f);
-		if (alphaByte > 4.0f) {
-			const uint8_t a = static_cast<uint8_t>(alphaByte);
-			const auto& lTop = sVisorMesh.verts[0];
-			const auto& lMid = sVisorMesh.verts[static_cast<size_t>(rows - 1) * cols];
-			const float lFilled[3] = {
-				lMid.xyz[0] + (lTop.xyz[0] - lMid.xyz[0]) * sVisor.healthFrac * 0.65f,
-				lMid.xyz[1] + (lTop.xyz[1] - lMid.xyz[1]) * sVisor.healthFrac * 0.65f,
-				lMid.xyz[2] + (lTop.xyz[2] - lMid.xyz[2]) * sVisor.healthFrac * 0.65f,
-			};
-			const uint8_t hr = (sVisor.healthFrac < 0.25f) ? 245 : 235;
-			const uint8_t hg = (sVisor.healthFrac < 0.25f) ? 68 : 162;
-			const uint8_t hb = (sVisor.healthFrac < 0.25f) ? 52 : 52;
-			SubmitLineRibbon3D(rimShader, lMid.xyz, lFilled, camAxis[0], 0.085f, hr, hg, hb, a);
-
-			const auto& rTop = sVisorMesh.verts[static_cast<size_t>(cols - 1)];
-			const auto& rMid = sVisorMesh.verts[static_cast<size_t>(rows - 1) * cols + (cols - 1)];
-			const float rFilled[3] = {
-				rMid.xyz[0] + (rTop.xyz[0] - rMid.xyz[0]) * std::max(0.08f, sVisor.armorFrac) * 0.65f,
-				rMid.xyz[1] + (rTop.xyz[1] - rMid.xyz[1]) * std::max(0.08f, sVisor.armorFrac) * 0.65f,
-				rMid.xyz[2] + (rTop.xyz[2] - rMid.xyz[2]) * std::max(0.08f, sVisor.armorFrac) * 0.65f,
-			};
-			SubmitLineRibbon3D(rimShader, rMid.xyz, rFilled, camAxis[0], 0.085f, 64, 212, 138, a);
-		}
-	}
+	// UI-04: All combat bars now project inside the right-eye RmlUi monocle visor
+	// (no duplicate bilateral 3D bars overlapping the viewport or visor cluster).
 }
 
 void CG_Diegetic_RenderWeaponBarrel(const ef2_sv::PlayerSnapshot& ps,

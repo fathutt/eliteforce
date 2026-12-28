@@ -67,6 +67,23 @@ int main()
 	DF3_HudFormatMagnification( 0, buf, sizeof( buf ) );
 	CHECK( std::strcmp( buf, "16.0x" ) == 0, "fov 0 clamps to 5 deg (16.0x)" );
 
+	// UI-04: Right-side monocle visor 16:9 safe-zone anchoring, parallax clamp, and CA pulse.
+	{
+		const float r169 = DF3_HudRightVisorSafeRightDp( 853.333f, 480.0f, 0.02f );
+		const float r329 = DF3_HudRightVisorSafeRightDp( 1706.667f, 480.0f, 0.02f );
+		CHECK( r169 > 15.0f && r169 < 20.0f, "16:9 visor right inset stays near 2% edge" );
+		CHECK( r329 > 440.0f && r329 < 450.0f, "32:9 visor anchors inside centered 16:9 safe-zone" );
+
+		CHECK( DF3_HudVisorParallaxDp( 0.0f, 6.5f ) == 0.0f, "zero lag yields zero shift" );
+		CHECK( DF3_HudVisorParallaxDp( 20.0f, 6.5f ) == 6.5f, "positive lag clamps to +maxShiftDp" );
+		CHECK( DF3_HudVisorParallaxDp( -20.0f, 6.5f ) == -6.5f, "negative lag clamps to -maxShiftDp" );
+
+		CHECK( DF3_HudVisorHitChromatic( 1.0f, false ) == 0.0f, "disabled visor CA yields 0" );
+		CHECK( DF3_HudVisorHitChromatic( 0.0f, true ) == 0.0f, "zero hit yields 0 CA boost" );
+		const float caFull = DF3_HudVisorHitChromatic( 1.0f, true );
+		CHECK( caFull > 0.35f && caFull <= 0.40f, "full shield hit produces bounded CA pulse" );
+	}
+
 	if ( g_failures != 0 ) {
 		std::fprintf( stderr, "hud_overlay_test: %d failure(s)\n", g_failures );
 		return 1;

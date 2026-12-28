@@ -87,4 +87,9 @@ typedef struct {
 	char	bossName[HUD_BOSS_NAME_MAX];
 	char	weaponName[HUD_WEAPON_NAME_MAX];
 	char	objectiveHint[HUD_OBJECTIVE_MAX];
+
+	// Right-eye monocle visor telemetry (UI-04): head-turn/landing parallax and hit pulse.
+	float	visorLagX;			// degrees of horizontal lag (negative/positive)
+	float	visorLagY;			// degrees of vertical lag + landing heave
+	float	visorHitIntensity;	// 0..1 shield/health impact ripple intensity
 } hudState_t;

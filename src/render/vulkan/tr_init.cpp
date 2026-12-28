@@ -300,6 +300,8 @@ cvar_t	*r_filmGrain;
 cvar_t	*r_filmGrade;
 cvar_t	*r_filmVignette;
 cvar_t	*r_filmChromatic;
+cvar_t	*r_visorChromatic;
+cvar_t	*r_visorHitChromatic;
 cvar_t	*r_lut;
 cvar_t	*r_lutIntensity;
 cvar_t	*r_postProcessVolumes;
@@ -911,6 +913,12 @@ void R_Register( void )
 		{ &r_filmChromatic, "r_filmChromatic", "0.12", CVAR_ARCHIVE_ND,
 			"periphery-only lateral chromatic aberration strength (0..1, zero in center)",
 			0.0f, 1.0f, qfalse },
+		{ &r_visorChromatic, "r_visorChromatic", "1", CVAR_ARCHIVE_ND,
+			"enable optical visor chromatic aberration hit pulse (0 off, 1 on)",
+			0, 1, qtrue },
+		{ &r_visorHitChromatic, "r_visorHitChromatic", "0", 0,
+			"transient right-visor shield/health impact chromatic aberration pulse (0..0.5)",
+			0.0f, 0.5f, qfalse },
 		{ &r_lut, "r_lut", "", 0,
 			"override 3D .cube color grading LUT name (empty = worldspawn / post_process_volume)" },
 		{ &r_lutIntensity, "r_lutIntensity", "1.0", CVAR_ARCHIVE_ND,

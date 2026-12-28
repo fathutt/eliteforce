@@ -129,6 +129,213 @@ void ConjQuat(const float q[4], float out[4])
     out[3] = q[3];
 }
 
+float VecDot3(const float a[3], const float b[3])
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+void VecCross3(const float a[3], const float b[3], float out[3])
+{
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+float VecLen3(const float v[3])
+{
+    return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+}
+
+bool VecNorm3(float v[3])
+{
+    const float len = VecLen3(v);
+    if (len > 1e-6f) {
+        const float inv = 1.0f / len;
+        v[0] *= inv;
+        v[1] *= inv;
+        v[2] *= inv;
+        return true;
+    }
+    return false;
+}
+
+void RotateVecByQuat(const float q[4], const float v[3], float out[3])
+{
+    const float qv[3] = { q[0], q[1], q[2] };
+    float t[3], c[3];
+    VecCross3(qv, v, t);
+    t[0] *= 2.0f;
+    t[1] *= 2.0f;
+    t[2] *= 2.0f;
+    VecCross3(qv, t, c);
+    out[0] = v[0] + q[3] * t[0] + c[0];
+    out[1] = v[1] + q[3] * t[1] + c[1];
+    out[2] = v[2] + q[3] * t[2] + c[2];
+}
+
+void AxisAngleQuat(const float axis[3], float angleRad, float out[4])
+{
+    const float half = angleRad * 0.5f;
+    const float s = std::sin(half);
+    out[0] = axis[0] * s;
+    out[1] = axis[1] * s;
+    out[2] = axis[2] * s;
+    out[3] = std::cos(half);
+    NormQuat(out);
+}
+
+void ShortestArcQuat(const float fromUnit[3], const float toUnit[3], float out[4])
+{
+    const float dot = std::clamp(VecDot3(fromUnit, toUnit), -1.0f, 1.0f);
+    if (dot > 0.99999f) {
+        out[0] = out[1] = out[2] = 0.0f;
+        out[3] = 1.0f;
+        return;
+    }
+    if (dot < -0.99999f) {
+        float ortho[3] = { 0.0f, 1.0f, 0.0f };
+        if (std::fabs(fromUnit[1]) > 0.9f) {
+            ortho[0] = 1.0f;
+            ortho[1] = 0.0f;
+        }
+        float axis[3];
+        VecCross3(fromUnit, ortho, axis);
+        if (!VecNorm3(axis)) {
+            axis[0] = 0.0f;
+            axis[1] = 1.0f;
+            axis[2] = 0.0f;
+        }
+        AxisAngleQuat(axis, kPi, out);
+        return;
+    }
+    float axis[3];
+    VecCross3(fromUnit, toUnit, axis);
+    out[0] = axis[0];
+    out[1] = axis[1];
+    out[2] = axis[2];
+    out[3] = 1.0f + dot;
+    NormQuat(out);
+}
+
+void SlerpQuat(const float a[4], const float b[4], float t, float out[4])
+{
+    const float u = std::clamp(t, 0.0f, 1.0f);
+    float b2[4] = { b[0], b[1], b[2], b[3] };
+    float dot = a[0] * b2[0] + a[1] * b2[1] + a[2] * b2[2] + a[3] * b2[3];
+    if (dot < 0.0f) {
+        dot = -dot;
+        for (int i = 0; i < 4; ++i) {
+            b2[i] = -b2[i];
+        }
+    }
+    if (dot > 0.9995f) {
+        for (int i = 0; i < 4; ++i) {
+            out[i] = a[i] + (b2[i] - a[i]) * u;
+        }
+        NormQuat(out);
+        return;
+    }
+    const float theta0 = std::acos(std::clamp(dot, -1.0f, 1.0f));
+    const float sin0 = std::sin(theta0);
+    const float s0 = std::sin((1.0f - u) * theta0) / sin0;
+    const float s1 = std::sin(u * theta0) / sin0;
+    for (int i = 0; i < 4; ++i) {
+        out[i] = a[i] * s0 + b2[i] * s1;
+    }
+    NormQuat(out);
+}
+
+bool IsBoneAncestor(const dfo_anim::Skeleton& skel, int ancestor, int desc)
+{
+    if (ancestor < 0 || desc < 0 || ancestor == desc) {
+        return false;
+    }
+    int cur = desc;
+    for (int hop = 0; hop < 32 && cur >= 0 && static_cast<size_t>(cur) < skel.nodes.size(); ++hop) {
+        const int par = skel.nodes[static_cast<size_t>(cur)].parent;
+        if (par == ancestor) {
+            return true;
+        }
+        cur = par;
+    }
+    return false;
+}
+
+void RecomputeWorldQuats(const dfo_anim::Skeleton& skel,
+                         const std::vector<dfo_anim::BonePose>& localPoses,
+                         std::vector<float>& outWorldQuats);
+
+void ApplyModelQuatDeltaToBone(const dfo_anim::Skeleton& skel,
+                               int boneIdx,
+                               const float qDeltaModel[4],
+                               std::vector<dfo_anim::BonePose>& localPoses,
+                               std::vector<float>& worldQuats)
+{
+    if (boneIdx < 0 || static_cast<size_t>(boneIdx) >= localPoses.size()) {
+        return;
+    }
+    const int par = skel.nodes[static_cast<size_t>(boneIdx)].parent;
+    const float identity[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    const float* qParent =
+        (par >= 0 && static_cast<size_t>(par) < skel.nodes.size()) ? &worldQuats[static_cast<size_t>(par) * 4u]
+                                                                    : identity;
+    float qCurWorld[4], qNewWorld[4], qParentInv[4];
+    MulQuat(qParent, localPoses[static_cast<size_t>(boneIdx)].q, qCurWorld);
+    MulQuat(qDeltaModel, qCurWorld, qNewWorld);
+    ConjQuat(qParent, qParentInv);
+    MulQuat(qParentInv, qNewWorld, localPoses[static_cast<size_t>(boneIdx)].q);
+    RecomputeWorldQuats(skel, localPoses, worldQuats);
+}
+
+void SetBoneModelWorldQuat(const dfo_anim::Skeleton& skel,
+                           int boneIdx,
+                           const float qTargetWorld[4],
+                           std::vector<dfo_anim::BonePose>& localPoses,
+                           std::vector<float>& worldQuats)
+{
+    if (boneIdx < 0 || static_cast<size_t>(boneIdx) >= localPoses.size()) {
+        return;
+    }
+    const int par = skel.nodes[static_cast<size_t>(boneIdx)].parent;
+    const float identity[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    const float* qParent =
+        (par >= 0 && static_cast<size_t>(par) < skel.nodes.size()) ? &worldQuats[static_cast<size_t>(par) * 4u]
+                                                                    : identity;
+    float qParentInv[4];
+    ConjQuat(qParent, qParentInv);
+    MulQuat(qParentInv, qTargetWorld, localPoses[static_cast<size_t>(boneIdx)].q);
+    RecomputeWorldQuats(skel, localPoses, worldQuats);
+}
+
+void ClampFloorNormalModel(const float inNormal[3], float maxTiltDeg, float outNormal[3])
+{
+    outNormal[0] = std::isfinite(inNormal[0]) ? inNormal[0] : 0.0f;
+    outNormal[1] = std::isfinite(inNormal[1]) ? inNormal[1] : 0.0f;
+    outNormal[2] = std::isfinite(inNormal[2]) ? inNormal[2] : 1.0f;
+    if (!VecNorm3(outNormal) || outNormal[2] <= 0.1f) {
+        outNormal[0] = 0.0f;
+        outNormal[1] = 0.0f;
+        outNormal[2] = 1.0f;
+        return;
+    }
+    const float maxRad = maxTiltDeg * kDegToRad;
+    const float cosMax = std::cos(maxRad);
+    if (outNormal[2] >= cosMax) {
+        return;
+    }
+    const float horizLen = std::hypot(outNormal[0], outNormal[1]);
+    if (horizLen < 1e-5f) {
+        outNormal[0] = 0.0f;
+        outNormal[1] = 0.0f;
+        outNormal[2] = 1.0f;
+        return;
+    }
+    const float sinMax = std::sin(maxRad);
+    outNormal[0] = (outNormal[0] / horizLen) * sinMax;
+    outNormal[1] = (outNormal[1] / horizLen) * sinMax;
+    outNormal[2] = cosMax;
+}
+
 // Construct quaternion in canonical DF3 model space (+X fwd, +Y left, +Z up):
 // pitchDeg rotates around +Y, yawDeg around +Z, rollDeg around +X (Rz * Ry * Rx).
 void ModelEulerDegToQuat(float pitchDeg, float yawDeg, float rollDeg, float out[4])
@@ -755,12 +962,252 @@ void RigBoneCache::Init(const dfo_anim::Skeleton& skel)
     clavicleR = FindFirstBone(skel, { "Bip01 R Clavicle", "RightShoulder", "mixamorig:RightShoulder" });
     upperArmL = FindFirstBone(skel, { "Bip01 L UpperArm", "LeftArm", "mixamorig:LeftArm" });
     upperArmR = FindFirstBone(skel, { "Bip01 R UpperArm", "RightArm", "mixamorig:RightArm" });
+    thigh[0] = FindFirstBone(skel, { "Bip01 L Thigh", "LeftUpLeg", "mixamorig:LeftUpLeg", "lfemuryz", "lfemur" });
+    thigh[1] = FindFirstBone(skel, { "Bip01 R Thigh", "RightUpLeg", "mixamorig:RightUpLeg", "rfemuryz", "rfemur" });
+    calf[0] = FindFirstBone(skel, { "Bip01 L Calf", "LeftLeg", "mixamorig:LeftLeg", "ltibia" });
+    calf[1] = FindFirstBone(skel, { "Bip01 R Calf", "RightLeg", "mixamorig:RightLeg", "rtibia" });
+    foot[0] = FindFirstBone(skel, { "Bip01 L Foot", "LeftFoot", "mixamorig:LeftFoot", "ltalus", "ltarsal" });
+    foot[1] = FindFirstBone(skel, { "Bip01 R Foot", "RightFoot", "mixamorig:RightFoot", "rtalus", "rtarsal" });
+    toe[0] = FindFirstBone(skel, { "Bip01 L Toe0", "LeftToeBase", "mixamorig:LeftToeBase", "ltoe" });
+    toe[1] = FindFirstBone(skel, { "Bip01 R Toe0", "RightToeBase", "mixamorig:RightToeBase", "rtoe" });
+
+    hasFootIkRig = (pelvis >= 0 &&
+                    thigh[0] >= 0 && calf[0] >= 0 && foot[0] >= 0 &&
+                    thigh[1] >= 0 && calf[1] >= 0 && foot[1] >= 0 &&
+                    IsBoneAncestor(skel, thigh[0], calf[0]) && IsBoneAncestor(skel, calf[0], foot[0]) &&
+                    IsBoneAncestor(skel, thigh[1], calf[1]) && IsBoneAncestor(skel, calf[1], foot[1]));
+
+    footRestZ[0] = footRestZ[1] = 4.0f;
+    footRestXY[0][0] = 0.0f;
+    footRestXY[0][1] = 5.0f;
+    footRestXY[1][0] = 0.0f;
+    footRestXY[1][1] = -5.0f;
+    if (hasFootIkRig) {
+        std::vector<dfo_anim::BonePose> restLocal;
+        std::vector<dfo_anim::Mat3x4> restWorld;
+        dfo_anim::FillRestPose(skel, restLocal);
+        dfo_anim::ComputeWorldMatrices(skel, restLocal, restWorld);
+        for (int s = 0; s < 2; ++s) {
+            const dfo_anim::Mat3x4& fm = restWorld[static_cast<size_t>(foot[s])];
+            footRestXY[s][0] = fm.m[3];
+            footRestXY[s][1] = fm.m[7];
+            footRestZ[s] = std::clamp(fm.m[11], -4.0f, 18.0f);
+        }
+    }
+
     rootBones.clear();
     for (size_t i = 0; i < skel.nodes.size(); ++i) {
         if (skel.nodes[i].parent < 0) {
             rootBones.push_back(static_cast<int>(i));
         }
     }
+}
+
+void FootIkState::Reset()
+{
+    smoothPelvisDropZ = 0.0f;
+    smoothFootOffsetZ[0] = smoothFootOffsetZ[1] = 0.0f;
+    smoothNormal[0][0] = smoothNormal[0][1] = 0.0f;
+    smoothNormal[0][2] = 1.0f;
+    smoothNormal[1][0] = smoothNormal[1][1] = 0.0f;
+    smoothNormal[1][2] = 1.0f;
+    lastFootModelXY[0][0] = 0.0f;
+    lastFootModelXY[0][1] = 5.0f;
+    lastFootModelXY[1][0] = 0.0f;
+    lastFootModelXY[1][1] = -5.0f;
+    hasLastFootXY = false;
+}
+
+bool SolveTwoBoneFootIK(const dfo_anim::Skeleton& skel,
+                        const RigBoneCache& bones,
+                        const FootIkInput& in,
+                        FootIkState& st,
+                        float dtSec,
+                        bool firstSpawn,
+                        std::vector<dfo_anim::BonePose>& localPoses)
+{
+    if (!bones.hasFootIkRig || localPoses.size() != skel.nodes.size()) {
+        return false;
+    }
+
+    constexpr float kMaxOffsetZ = 18.0f;
+    constexpr float kMaxTiltDeg = 35.0f;
+    constexpr float kLiftLo = 2.5f;
+    constexpr float kLiftHi = 14.0f;
+
+    std::vector<dfo_anim::Mat3x4> modelBones;
+    dfo_anim::ComputeWorldMatrices(skel, localPoses, modelBones);
+
+    std::vector<float> worldQuats;
+    RecomputeWorldQuats(skel, localPoses, worldQuats);
+
+    float animFootQuat[2][4];
+    float stanceW[2] = { 0.0f, 0.0f };
+    float targetOffsetZ[2] = { 0.0f, 0.0f };
+    float targetNormal[2][3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
+
+    for (int s = 0; s < 2; ++s) {
+        const size_t fi = static_cast<size_t>(bones.foot[s]);
+        std::memcpy(animFootQuat[s], &worldQuats[fi * 4u], sizeof(float) * 4u);
+        st.lastFootModelXY[s][0] = modelBones[fi].m[3];
+        st.lastFootModelXY[s][1] = modelBones[fi].m[7];
+
+        const float lift = modelBones[fi].m[11] - bones.footRestZ[s];
+        const float u = std::clamp((lift - kLiftLo) / (kLiftHi - kLiftLo), 0.0f, 1.0f);
+        stanceW[s] = 1.0f - (u * u * (3.0f - 2.0f * u));
+
+        if (in.enabled && in.hasGround[s] && std::isfinite(in.groundOffsetZ[s])) {
+            const float clampedZ = std::clamp(in.groundOffsetZ[s], -kMaxOffsetZ, kMaxOffsetZ);
+            targetOffsetZ[s] = clampedZ * stanceW[s];
+
+            float clampedN[3];
+            ClampFloorNormalModel(in.groundNormalModel[s], kMaxTiltDeg, clampedN);
+            targetNormal[s][0] = clampedN[0] * stanceW[s];
+            targetNormal[s][1] = clampedN[1] * stanceW[s];
+            targetNormal[s][2] = 1.0f + (clampedN[2] - 1.0f) * stanceW[s];
+            if (!VecNorm3(targetNormal[s])) {
+                targetNormal[s][0] = 0.0f;
+                targetNormal[s][1] = 0.0f;
+                targetNormal[s][2] = 1.0f;
+            }
+        }
+    }
+    st.hasLastFootXY = true;
+
+    const float footAlpha = firstSpawn ? 1.0f : ExpAlpha(dtSec, 0.055f);
+    const float pelvisAlpha = firstSpawn ? 1.0f : ExpAlpha(dtSec, 0.060f);
+    for (int s = 0; s < 2; ++s) {
+        st.smoothFootOffsetZ[s] += (targetOffsetZ[s] - st.smoothFootOffsetZ[s]) * footAlpha;
+        for (int k = 0; k < 3; ++k) {
+            st.smoothNormal[s][k] += (targetNormal[s][k] - st.smoothNormal[s][k]) * footAlpha;
+        }
+        if (!VecNorm3(st.smoothNormal[s])) {
+            st.smoothNormal[s][0] = 0.0f;
+            st.smoothNormal[s][1] = 0.0f;
+            st.smoothNormal[s][2] = 1.0f;
+        }
+    }
+
+    const float targetPelvisDrop =
+        std::clamp(std::min(0.0f, std::min(st.smoothFootOffsetZ[0], st.smoothFootOffsetZ[1])), -kMaxOffsetZ, 0.0f);
+    st.smoothPelvisDropZ += (targetPelvisDrop - st.smoothPelvisDropZ) * pelvisAlpha;
+
+    const bool anyActive =
+        std::fabs(st.smoothPelvisDropZ) > 0.02f ||
+        std::fabs(st.smoothFootOffsetZ[0]) > 0.02f ||
+        std::fabs(st.smoothFootOffsetZ[1]) > 0.02f ||
+        st.smoothNormal[0][2] < 0.9998f ||
+        st.smoothNormal[1][2] < 0.9998f;
+    if (!anyActive) {
+        return false;
+    }
+
+    // 1. Apply pelvis drop vertically in model space (mapped cleanly into pelvis parent space).
+    if (std::fabs(st.smoothPelvisDropZ) > 1e-4f) {
+        const size_t pi = static_cast<size_t>(bones.pelvis);
+        const int par = skel.nodes[pi].parent;
+        if (par >= 0 && static_cast<size_t>(par) < modelBones.size()) {
+            const dfo_anim::Mat3x4& pm = modelBones[static_cast<size_t>(par)];
+            const float s2 = pm.m[8] * pm.m[8] + pm.m[9] * pm.m[9] + pm.m[10] * pm.m[10];
+            if (s2 > 1e-6f) {
+                const float invS2 = st.smoothPelvisDropZ / s2;
+                localPoses[pi].t[0] += pm.m[8] * invS2;
+                localPoses[pi].t[1] += pm.m[9] * invS2;
+                localPoses[pi].t[2] += pm.m[10] * invS2;
+            }
+        } else {
+            localPoses[pi].t[2] += st.smoothPelvisDropZ;
+        }
+        dfo_anim::ComputeWorldMatrices(skel, localPoses, modelBones);
+    }
+
+    // 2. Analytic 2-bone Law-of-Cosines solve for each leg + floor-normal ankle tilt.
+    for (int s = 0; s < 2; ++s) {
+        const int hipIdx = bones.thigh[s];
+        const int kneeIdx = bones.calf[s];
+        const int footIdx = bones.foot[s];
+        const float deltaZ = st.smoothFootOffsetZ[s] - st.smoothPelvisDropZ;
+
+        if (std::fabs(deltaZ) > 0.02f) {
+            const float H[3] = {
+                modelBones[static_cast<size_t>(hipIdx)].m[3],
+                modelBones[static_cast<size_t>(hipIdx)].m[7],
+                modelBones[static_cast<size_t>(hipIdx)].m[11],
+            };
+            const float K[3] = {
+                modelBones[static_cast<size_t>(kneeIdx)].m[3],
+                modelBones[static_cast<size_t>(kneeIdx)].m[7],
+                modelBones[static_cast<size_t>(kneeIdx)].m[11],
+            };
+            const float A[3] = {
+                modelBones[static_cast<size_t>(footIdx)].m[3],
+                modelBones[static_cast<size_t>(footIdx)].m[7],
+                modelBones[static_cast<size_t>(footIdx)].m[11],
+            };
+
+            const float u[3] = { K[0] - H[0], K[1] - H[1], K[2] - H[2] };
+            const float v[3] = { A[0] - K[0], A[1] - K[1], A[2] - K[2] };
+            const float l1 = VecLen3(u);
+            const float l2 = VecLen3(v);
+            if (l1 > 1.0f && l2 > 1.0f) {
+                const float T[3] = { A[0], A[1], A[2] + deltaZ };
+                float dVec[3] = { T[0] - H[0], T[1] - H[1], T[2] - H[2] };
+                float d = VecLen3(dVec);
+                const float minD = std::fabs(l1 - l2) + 0.5f;
+                const float maxD = (l1 + l2) * 0.995f;
+                if (d > 1e-4f) {
+                    const float clampedD = std::clamp(d, minD, maxD);
+                    const float targetDir[3] = { dVec[0] / d, dVec[1] / d, dVec[2] / d };
+                    d = clampedD;
+
+                    const float uUnit[3] = { u[0] / l1, u[1] / l1, u[2] / l1 };
+                    const float vUnit[3] = { v[0] / l2, v[1] / l2, v[2] / l2 };
+                    const float curBend = std::acos(std::clamp(VecDot3(uUnit, vUnit), -1.0f, 1.0f));
+                    const float cosInt = std::clamp((l1 * l1 + l2 * l2 - d * d) / (2.0f * l1 * l2), -1.0f, 1.0f);
+                    const float desiredBend = kPi - std::acos(cosInt);
+
+                    float bendAxis[3];
+                    VecCross3(uUnit, vUnit, bendAxis);
+                    if (VecLen3(bendAxis) < 0.02f) {
+                        bendAxis[0] = 0.0f;
+                        bendAxis[1] = 1.0f;
+                        bendAxis[2] = 0.0f;
+                    } else {
+                        VecNorm3(bendAxis);
+                    }
+
+                    float qKnee[4];
+                    AxisAngleQuat(bendAxis, desiredBend - curBend, qKnee);
+
+                    float vRot[3];
+                    RotateVecByQuat(qKnee, v, vRot);
+                    float aMid[3] = { u[0] + vRot[0], u[1] + vRot[1], u[2] + vRot[2] };
+                    if (VecNorm3(aMid)) {
+                        float qHip[4];
+                        ShortestArcQuat(aMid, targetDir, qHip);
+                        ApplyModelQuatDeltaToBone(skel, kneeIdx, qKnee, localPoses, worldQuats);
+                        ApplyModelQuatDeltaToBone(skel, hipIdx, qHip, localPoses, worldQuats);
+                    }
+                }
+            }
+        }
+
+        // Align planted foot sole to the floor normal (and cancel shin bend tilt on flat steps).
+        if (stanceW[s] > 0.01f) {
+            const float up[3] = { 0.0f, 0.0f, 1.0f };
+            float qTilt[4];
+            ShortestArcQuat(up, st.smoothNormal[s], qTilt);
+            float qFootTarget[4];
+            MulQuat(qTilt, animFootQuat[s], qFootTarget);
+
+            const float* qFootInherited = &worldQuats[static_cast<size_t>(footIdx) * 4u];
+            float qFootFinal[4];
+            SlerpQuat(qFootInherited, qFootTarget, stanceW[s], qFootFinal);
+            SetBoneModelWorldQuat(skel, footIdx, qFootFinal, localPoses, worldQuats);
+        }
+    }
+
+    return true;
 }
 
 void TrackState::Reset()
@@ -840,6 +1287,32 @@ float AnimSystem::EntityBlinkWeight(int stateKey) const
     return (it != entities_.end()) ? it->second.blink.weight : 0.0f;
 }
 
+bool AnimSystem::GetFootProbeXY(int stateKey, const dfo_model::ModelDef& md, float outModelXY[2][2]) const
+{
+    auto it = entities_.find(stateKey);
+    if (it != entities_.end() && it->second.boneCount == md.skeleton.BoneCount()) {
+        if (!it->second.bones.hasFootIkRig) {
+            return false;
+        }
+        if (it->second.footIk.hasLastFootXY) {
+            std::memcpy(outModelXY, it->second.footIk.lastFootModelXY, sizeof(float) * 4u);
+        } else {
+            std::memcpy(outModelXY, it->second.bones.footRestXY, sizeof(float) * 4u);
+        }
+        return true;
+    }
+    if (md.skeleton.BoneCount() < 6) {
+        return false;
+    }
+    RigBoneCache tmp;
+    tmp.Init(md.skeleton);
+    if (!tmp.hasFootIkRig) {
+        return false;
+    }
+    std::memcpy(outModelXY, tmp.footRestXY, sizeof(float) * 4u);
+    return true;
+}
+
 bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimInput& in, EntityAnimOutput& out)
 {
     out.worldBones.clear();
@@ -874,6 +1347,7 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         st.smoothFace = FacialMorphWeights{};
         st.speechCadenceSec = 0.0f;
         st.flinch = HitFlinchState{};
+        st.footIk.Reset();
         st.idleTimeSec = 0.0f;
         st.smoothAimPitchDeg = 0.0f;
         st.smoothLookYawDeg = 0.0f;
@@ -1320,6 +1794,13 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         out.facialMorphs = st.smoothFace;
     }
 
+    // 5b. ANIM-03: 2-bone analytic Foot IK for living grounded bipeds.
+    if (!in.isViewmodel && !in.dead && st.bones.hasFootIkRig && in.footIk.enabled) {
+        SolveTwoBoneFootIK(md.skeleton, st.bones, in.footIk, st.footIk, dtSec_, firstSpawn, st.scratchLocal);
+    } else if (in.dead) {
+        st.footIk.Reset();
+    }
+
     // 6. Compute world matrices, step cosmetic spring bones, and build skin matrices.
     dfo_anim::ComputeWorldMatrices(md.skeleton, st.scratchLocal, out.worldBones);
     if (st.springSolver.HasChains() && !in.isViewmodel) {
@@ -1364,6 +1845,13 @@ void CG_Anim_TriggerHitFlinch(int stateKey, float intensity, float dirSign)
 void CG_Anim_TriggerViewmodelRecoil(float strength, bool altFire)
 {
     gAnimSystem.TriggerViewmodelRecoil(strength, altFire);
+}
+
+bool CG_Anim_GetFootProbeXY(int stateKey,
+                            const dfo_model::ModelDef& md,
+                            float outModelXY[2][2])
+{
+    return gAnimSystem.GetFootProbeXY(stateKey, md, outModelXY);
 }
 
 bool CG_Anim_EvaluateEntity(const dfo_model::ModelDef& md,

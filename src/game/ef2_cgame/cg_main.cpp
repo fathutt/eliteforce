@@ -1071,6 +1071,45 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	if ( !isViewmodel )
 		SampleEntityLipsync( e.number, animIn.facialViseme, animIn.facialVisemeWeight );
 
+	// ANIM-03: Probe floor height & normal beneath each foot for living bipedal NPCs within 1400u.
+	if ( !isViewmodel && !animIn.dead && e.number > 0 && e.parent == kEf2EntNone && !e.bmodel &&
+		 e.scale > 0.4f && e.scale < 2.0f && md->skeleton.BoneCount() >= 6 && sv.World().IsLoaded() )
+	{
+		const float refDistSq = gFramePlayerSnap.valid
+			? DistanceSquared( e.origin, gFramePlayerSnap.origin )
+			: 0.0f;
+		if ( refDistSq < 1400.0f * 1400.0f )
+		{
+			float probeXY[2][2];
+			if ( CG_Anim_GetFootProbeXY( stateKey, *md, probeXY ) )
+			{
+				const float sc = std::clamp( e.scale * md->scale, 0.25f, 4.0f );
+				const float invSc = 1.0f / sc;
+				static constexpr float kZero[3] = { 0.0f, 0.0f, 0.0f };
+				animIn.footIk.enabled = true;
+				for ( int s = 0; s < 2; ++s )
+				{
+					const float lx = probeXY[s][0] * sc;
+					const float ly = probeXY[s][1] * sc;
+					const float wx = e.origin[0] + entAxis[0][0] * lx + entAxis[1][0] * ly;
+					const float wy = e.origin[1] + entAxis[0][1] * lx + entAxis[1][1] * ly;
+					const float rayStart[3] = { wx, wy, e.origin[2] + 24.0f * sc };
+					const float rayEnd[3] = { wx, wy, e.origin[2] - 24.0f * sc };
+					ef2_sv::TraceHit hit{};
+					sv.World().TraceSubModel( rayStart, kZero, kZero, rayEnd, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
+					if ( !hit.startsolid && !hit.allsolid && hit.fraction < 1.0f && hit.planeNormal[2] > 0.55f )
+					{
+						animIn.footIk.hasGround[s] = true;
+						animIn.footIk.groundOffsetZ[s] = ( hit.endpos[2] - e.origin[2] ) * invSc;
+						animIn.footIk.groundNormalModel[s][0] = DotProduct( hit.planeNormal, entAxis[0] );
+						animIn.footIk.groundNormalModel[s][1] = DotProduct( hit.planeNormal, entAxis[1] );
+						animIn.footIk.groundNormalModel[s][2] = DotProduct( hit.planeNormal, entAxis[2] );
+					}
+				}
+			}
+		}
+	}
+
 	dfo_model::BoneOverride overrides[ef2_sv::EntitySnapshot::kMaxBoneControllers];
 	int numOver = 0;
 	for ( int i = 0; i < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++i )
@@ -3077,6 +3116,11 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 		int yaw = (int)std::fmod( ps.viewangles[1], 360.0f );
 		if ( yaw < 0 ) yaw += 360;
 		hud->viewYaw = yaw;
+
+		const df3::diegetic::VisorState &vs = CG_Diegetic_GetVisorState();
+		hud->visorLagX = vs.lagYawDeg;
+		hud->visorLagY = vs.lagPitchDeg + vs.lagZ * 1.4f;
+		hud->visorHitIntensity = vs.rippleIntensity;
 	}
 }
 
