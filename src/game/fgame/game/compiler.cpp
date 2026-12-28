@@ -1035,9 +1035,7 @@ type_t *Compiler::ParseFunction( type_t *returntype, char parm_names[ MAX_PARMS 
 	type_t	*type;
 	char	   *name;
    	
-	// function type
-	memset( &newtype, 0, sizeof( newtype ) );
-	
+	// function type (type_t ctor zero-initializes members without clobbering vtable)
 	newtype.type       = ev_function;
 	newtype.aux_type   = returntype;	      // return type
 	newtype.num_parms  = 0;

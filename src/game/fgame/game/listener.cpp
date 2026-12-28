@@ -99,9 +99,9 @@ void EV_Print( FILE *event_file, const char *fmt, ... )
 	va_end( argptr );
 	
 	if ( event_file )
-		fprintf( event_file, text );
+		fputs( text, event_file );
 	else
-		EVENT_Printf( text );
+		EVENT_Printf( "%s", text );
 }
 
 EventVar::EventVar( const char *text )
@@ -872,7 +872,7 @@ static Event *RealAllocateEvent( void )
 
 static void RealDeallocateEvent( Event * event )
 {
-	::delete[]( ( void * )event );
+	::delete[] reinterpret_cast<char *>( event );
 	Event_totalmemallocated -= sizeof( Event );
 }
 

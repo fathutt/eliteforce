@@ -81,7 +81,9 @@ class type_t : public Class
 {
 public:
 	type_t( etype_t t = ev_error, def_t *d = NULL, type_t *n = NULL, type_t *aux = NULL ) :
-		type( t ), def( d ), next( n ), aux_type( aux ) { num_parms = 0; min_parms = 0; };
+		type( t ), def( d ), next( n ), aux_type( aux ), num_parms( 0 ), min_parms( 0 ) {
+		memset( parm_types, 0, sizeof( parm_types ) );
+	};
 	CLASS_PROTOTYPE( type_t );
 
 	virtual void	Archive( Archiver &arc );

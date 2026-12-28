@@ -540,7 +540,6 @@ void Program::CreateDefForEvent( Event *ev )
 	df->parm_total = 0;
 	df->parm_start = numpr_globals;	
 	
-	memset( &newtype, 0, sizeof( newtype ) );
 	newtype.type = ev_function;
 	
 	// set the return type

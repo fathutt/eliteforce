@@ -800,7 +800,7 @@ void Interpreter::Execute( Event *e )
 			break;
 			
 		case OP_NOT_S:
-            c->_float = !&program->strings[ a->string ].s || ( program->strings[ a->string ].s.length() == 0 );
+			c->_float = ( program->strings[ a->string ].s.length() == 0 );
 			break;
 			
 		case OP_NOT_FNC:

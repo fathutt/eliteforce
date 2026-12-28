@@ -18,7 +18,9 @@
 #ifndef __QFILES_H__
 #define __QFILES_H__
 
+#ifdef _MSC_VER
 #pragma warning( disable : 4201 )
+#endif
 #include <game/q_shared.h>
 
 //

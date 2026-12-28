@@ -1458,7 +1458,7 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 	if ( movieNamePtr )
 		strcpy( tempMovieName, movieNamePtr );
 	else
-		tempMovieName[ 0 ] = '/0';
+		tempMovieName[ 0 ] = '\0';
 
 	// Get the map name
 
@@ -1492,7 +1492,7 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 	}
 	else
 	{
-		tempSpawnposName[ 0 ] = '/0';
+		tempSpawnposName[ 0 ] = '\0';
 	}
 
 	// Update all parms

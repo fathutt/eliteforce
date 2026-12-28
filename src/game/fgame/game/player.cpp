@@ -2262,23 +2262,17 @@ qboolean Player::checkweaponactive( Conditional &condition )
 qboolean Player::checkweaponreload( Conditional &condition )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
-	
-	if ( weapon )
-		if ( weapon->weaponstate == WEAPON_RELOADING )
-			return qtrue;
-		
-		return qfalse;
+	if ( weapon && weapon->weaponstate == WEAPON_RELOADING )
+		return qtrue;
+	return qfalse;
 }
 
 qboolean Player::checkweaponswitchmode( Conditional &condition )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
-	
-	if ( weapon )
-		if ( weapon->weaponstate == WEAPON_SWITCHINGMODE )
-			return qtrue;
-		
-		return qfalse;
+	if ( weapon && weapon->weaponstate == WEAPON_SWITCHINGMODE )
+		return qtrue;
+	return qfalse;
 }
 
 qboolean Player::checkweaponinmode( Conditional &condition )
@@ -12647,8 +12641,8 @@ void Player::forceTimeScale( Event *ev )
 	if ( ev->NumArgs() > 0 )
 		timescale = ev->GetFloat( 1 );
 
-	char tmp[15];
-	sprintf(tmp, "timescale %f", timescale);
+	char tmp[64];
+	Com_sprintf( tmp, sizeof( tmp ), "timescale %f", timescale );
 
 	G_SendCommandToPlayer(edict, tmp);
 }

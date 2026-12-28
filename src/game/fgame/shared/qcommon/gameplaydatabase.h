@@ -33,7 +33,7 @@ class GameplayProperty;
 #include <game/container.h>
 #include <qcommon/tiki_script.h>
 
-typedef enum GameplayValueType
+enum GameplayValueType
 {
 	VALUE_FLOAT,
 	VALUE_STRING,
