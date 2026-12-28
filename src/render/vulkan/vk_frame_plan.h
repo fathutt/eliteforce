@@ -107,7 +107,7 @@ inline bool BuildCanonicalFrameGraph(Graph& g, std::array<ResourceHandle, kFrame
 	r32Desc.format = VK_FORMAT_R32_SFLOAT;
 
 	TextureDesc aoDesc = halfHdr;
-	aoDesc.format = VK_FORMAT_R16G16_SFLOAT;
+	aoDesc.format = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 	TextureDesc swapDesc = hdrDesc;
 	swapDesc.format = VK_FORMAT_B8G8R8A8_UNORM;

@@ -913,6 +913,43 @@ void ParseMaterialNode(const dfscript::Node& mat, MaterialDef& out, std::vector<
 			}
 			continue;
 		}
+		if (kw == "emissive")
+		{
+			if (k.items.size() == 1 && !k.items[0].bVector && !k.items[0].text.empty())
+			{
+				out.emissive = k.items[0].text;
+				out.hasEmissive = true;
+				out.hasTopLevelVisual = true;
+			}
+			else
+			{
+				warnings.push_back("DF3: " + k.Where() + ", 'emissive' is missing its texture stem; passed over");
+			}
+			continue;
+		}
+		if (kw == "emissive_scale" || kw == "emissivescale")
+		{
+			float s = 1.0f;
+			float v3[3] = {1.0f, 1.0f, 1.0f};
+			if (k.items.size() == 1 && ParseVec3Item(k.items[0], v3))
+			{
+				out.emissiveScale[0] = std::max(0.0f, v3[0]);
+				out.emissiveScale[1] = std::max(0.0f, v3[1]);
+				out.emissiveScale[2] = std::max(0.0f, v3[2]);
+			}
+			else if (ParseFloatNode(k, s))
+			{
+				const float cs = std::max(0.0f, s);
+				out.emissiveScale[0] = cs;
+				out.emissiveScale[1] = cs;
+				out.emissiveScale[2] = cs;
+			}
+			else
+			{
+				warnings.push_back("DF3: " + k.Where() + ", invalid emissive_scale arguments");
+			}
+			continue;
+		}
 		if (ApplyPbrKey(k, out.topLevelPbr, warnings))
 		{
 			out.hasTopLevelPbr = true;

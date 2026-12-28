@@ -683,6 +683,7 @@ typedef struct shaderStage_s {
 
 	// Whether this object emits a glow or not.
 	bool			glow;
+	float			glowHdrScale; // > 0 overrides default bloom HDR scale (from .dfm emissive_scale)
 
 
 	uint32_t		vk_pipeline[2];
@@ -2164,6 +2165,10 @@ extern cvar_t	*r_retroEffects;		// ENG-56: retro pixelation tier for VFX & saber
 extern cvar_t	*r_ditherMode;			// ENG-59: ordered dithering (-1 auto/dffx, 0 off, 1 anti-banding, 2 Bayer 7-bit, 3 Bayer 6-bit)
 extern cvar_t	*r_crtScreens;			// ENG-59: live CRT scanline/phosphor effect on terminal/monitor materials (0/1)
 extern cvar_t	*r_charRimFill;			// ENG-59: subtle shadow-only character silhouette Rim-Fill (0..1)
+extern cvar_t	*r_autoThrusters;		// ENG-58: auto .dfo ship thrusters (0 off, 1 moving ships only, 2 always on)
+extern cvar_t	*r_airParticles;		// P5-10 (ENG-64): atmospheric camera-centered 3D air particles (0/1)
+extern cvar_t	*r_airParticlesPreset;	// P5-10 (ENG-64): debug preset override (empty = map/volume default)
+extern cvar_t	*r_airParticlesDensity;	// P5-10 (ENG-64): global atmospheric air particles density scale (0..2)
 extern cvar_t	*r_hdrStats;
 extern cvar_t	*r_autoExposure;
 extern cvar_t	*r_autoExposureKey;
@@ -2285,7 +2290,9 @@ void		R_SubmitWorldVolumetricEntities( const refdef_t *fd );
 void		R_ThrusterCommand_f( void );
 void		R_LightConeCommand_f( void );
 void		R_ResetColorLutCache( void );
+void		R_UpdatePostProcessStateForView( void );
 void		R_GetPostProcessFogMod( float *outDensityScale, float outColorSrgb[3], float *outColorWeight );
+void		R_GetPostProcessAirParticles( const char **outPresetA, const char **outPresetB, float *outBlend, float *outDensity, float outColorSrgb[3], float *outColorWeight );
 int			RE_ReloadColorLuts( void );
 int			R_GetActiveRetroEffectsTier( void );
 #ifdef USE_VK_PBR

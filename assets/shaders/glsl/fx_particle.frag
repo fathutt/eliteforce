@@ -111,11 +111,33 @@ void main() {
 	bool useBlackbody = ( ( fxFlags & 1 ) != 0 );
 	bool useInnerGlow = ( ( fxFlags & 2 ) != 0 );
 	bool useProceduralWeather = ( ( fxFlags & 4 ) != 0 );
+	bool useProceduralAirMote = ( ( fxFlags & 8 ) != 0 );
 
 	vec4 col;
 	float paramZ = frag_fireParams.z;
 
-	if ( useProceduralWeather ) {
+	if ( useProceduralAirMote ) {
+		// P5-10 (ENG-64): Soft circular atmospheric dust/mist/spore/ember/snow mote
+		// (zero texture overhead; honestly lit RGB arrives in frag_color).
+		vec2 p = ( uv - vec2( 0.5 ) ) * 2.0;
+		float r = length( p );
+		if ( paramZ >= 0.5 ) {
+			// Emissive accent (jungle firefly / rising ember): warm hot core + airy halo.
+			float core = exp( -r * r * 9.5 );
+			float halo = exp( -r * r * 2.4 ) * 0.45;
+			float mask = clamp( core + halo, 0.0, 1.0 ) * smoothstep( 1.0, 0.35, r );
+			if ( u_global.softParticle.w > 0.5 ) {
+				col = vec4( frag_color.rgb * mask, frag_color.a * mask );
+			} else {
+				col = vec4( frag_color.rgb, frag_color.a * mask );
+			}
+		} else {
+			// Soft bokeh-like lit air mote: paramZ tunes edge softness (0.08 crisp snow .. 0.34 airy mist).
+			float expK = mix( 5.2, 2.5, clamp( paramZ * 2.8, 0.0, 1.0 ) );
+			float mask = exp( -r * r * expK ) * smoothstep( 1.0, 0.18, r );
+			col = vec4( frag_color.rgb, frag_color.a * mask );
+		}
+	} else if ( useProceduralWeather ) {
 		// ENG-31: Retail-free procedural smooth rain streaks, ground/water splash rings,
 		// and saber evaporation steam / sizzle sparks (no texture artifacts).
 		if ( fxMode == 3 ) {
@@ -246,7 +268,7 @@ void main() {
 	// On chunky DF1/DF2 tiers (retroGrid <= 40), soft semi-transparent smoke sprites
 	// use crisp 4x4 Bayer alpha-dithering; on DF3 they get tightened silhouette edges
 	// so smoke never looks like smooth cotton blur against crisp retro texels.
-	if ( retroGrid > 0.5 && !useProceduralWeather && !useBlackbody && u_global.softParticle.w < 0.5 ) {
+	if ( retroGrid > 0.5 && !useProceduralWeather && !useProceduralAirMote && !useBlackbody && u_global.softParticle.w < 0.5 ) {
 		if ( retroGrid <= 40.0 ) {
 			float bayer = fx_bayer4x4( ivec2( gl_FragCoord.xy ) );
 			if ( col.a < bayer * 0.85 ) {

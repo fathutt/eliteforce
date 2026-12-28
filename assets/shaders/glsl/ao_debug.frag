@@ -17,20 +17,35 @@
 layout( set = 0, binding = 0 ) uniform sampler2D ao_texture;
 
 layout( push_constant ) uniform Push {
-    // How many of the frame's pixels one pixel of the term covers, along each
-    // axis. The same number the pass that applies the term is given, and this
-    // view has to be stretched the same way for the same reason: a debug view
-    // that showed the term at a different size from the one the frame is
-    // multiplied by would be a picture of something nobody sees.
     float scale;
+    float mode; // 1 = scalar GTAO, 2 = world-space bent normal RGB (ENG-65)
 } pc;
 
 layout( location = 0 ) out vec4 out_color;
 
+vec3 oct_decode( vec2 f )
+{
+    vec3 n = vec3( f.x, f.y, 1.0 - abs( f.x ) - abs( f.y ) );
+    float t = max( -n.z, 0.0 );
+    n.x += ( n.x >= 0.0 ) ? -t : t;
+    n.y += ( n.y >= 0.0 ) ? -t : t;
+    return normalize( n );
+}
+
 void main()
 {
     vec2 frame = vec2( textureSize( ao_texture, 0 ) ) * pc.scale;
-    float ao = texture( ao_texture, gl_FragCoord.xy / frame ).r;
+    vec4 s = texture( ao_texture, gl_FragCoord.xy / frame );
 
-    out_color = vec4( ao, ao, ao, 1.0 );
+    if ( pc.mode >= 1.5 ) {
+        if ( s.g <= 0.001 ) {
+            out_color = vec4( 0.5, 0.5, 0.5, 1.0 );
+        } else {
+            vec3 bn = oct_decode( s.ba );
+            out_color = vec4( bn * 0.5 + 0.5, 1.0 );
+        }
+        return;
+    }
+
+    out_color = vec4( s.r, s.r, s.r, 1.0 );
 }

@@ -1207,6 +1207,16 @@ df3_add_cxx_test(cg_diegetic_test      ASAN CXX_STD 20
 		cg_diegetic_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(tr_air_particles_test ASAN CXX_STD 20
+	SOURCES
+		tr_air_particles_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(gtao_bent_normal_test ASAN CXX_STD 20
+	SOURCES
+		gtao_bent_normal_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

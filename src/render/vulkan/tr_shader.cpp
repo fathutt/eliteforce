@@ -1822,6 +1822,7 @@ static qboolean ApplyStageDef( shaderStage_t *stage, const df3::dfm::StageDef &s
 	if ( sd.glow ) {
 		stage->glow = stage->bundle[0].glow = true;
 	}
+	stage->glowHdrScale = sd.glowHdrScale;
 
 	if ( depthMaskExplicit ) {
 		depthMaskBits = sd.depthWrite ? GLS_DEPTHMASK_TRUE : 0;
@@ -2181,6 +2182,27 @@ static qboolean ApplyMaterialDef( const df3::dfm::MaterialDef &def, df3::dfm::De
 			df3::dfm::StageDef st = makeAlbedoStage();
 			st.rgbGen = df3::dfm::RgbGen::LightingDiffuse;
 			if ( !pushStage( st ) ) return qfalse;
+		}
+
+		// Top-level PBR emissive + emissive_scale shorthand (console screens, nav lights, engines).
+		if ( def.hasEmissive && !def.emissive.empty() ) {
+			const float maxScale = std::max( { def.emissiveScale[0], def.emissiveScale[1], def.emissiveScale[2] } );
+			if ( maxScale > 1e-4f ) {
+				df3::dfm::StageDef em;
+				em.mapKind = df3::dfm::MapKind::Image;
+				em.mapName = def.emissive;
+				em.hasBlend = true;
+				em.blendSrc = "GL_ONE";
+				em.blendDst = "GL_ONE";
+				em.glow = true;
+				em.glowHdrScale = maxScale;
+				em.rgbGen = df3::dfm::RgbGen::Const;
+				const float invMax = 1.0f / maxScale;
+				em.rgbConst[0] = def.emissiveScale[0] * invMax;
+				em.rgbConst[1] = def.emissiveScale[1] * invMax;
+				em.rgbConst[2] = def.emissiveScale[2] * invMax;
+				if ( !pushStage( em ) ) return qfalse;
+			}
 		}
 	}
 
@@ -3761,7 +3783,13 @@ static int CollapseIdentityStages( int stage )
 		if ( stages[0].bundle[0].rgbGen == CGEN_IDENTITY && stages[0].bundle[0].alphaGen == AGEN_SKIP && stages[1].bundle[0].alphaGen == AGEN_SKIP ) {
 			if ( ( stages[1].stateBits & GLS_BLEND_BITS ) == ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) ) {
 				if ( stages[1].bundle[0].image[0] == tr.whiteImage && !stages[1].bundle[0].dlight ) {
-					stages[0].bundle[0].rgbGen = stages[1].bundle[0].rgbGen;
+					// .dfo models (LIGHTMAP_NONE) using a $lightmap .dfm (e.g. console_on, fern3)
+					// must fall back to dynamic lightgrid lighting instead of fullbright whiteImage.
+					const qboolean modelLightmapFallback =
+						( shader.lightmapIndex[0] == LIGHTMAP_NONE && stages[1].bundle[0].isLightmap &&
+						  ( stages[1].bundle[0].rgbGen == CGEN_IDENTITY || stages[1].bundle[0].rgbGen == CGEN_IDENTITY_LIGHTING ) )
+						? qtrue : qfalse;
+					stages[0].bundle[0].rgbGen = modelLightmapFallback ? CGEN_LIGHTING_DIFFUSE : stages[1].bundle[0].rgbGen;
 					if ( stage > 2 ) {
 						memmove( &stages[1], &stages[2], sizeof( stages[0] ) * ( stage - 2 ) );
 					}
@@ -3774,8 +3802,15 @@ static int CollapseIdentityStages( int stage )
 
 	// whiteimage + "filter" texture == texture
 	if (stage > 1 && stages[0].bundle[0].image[0] == tr.whiteImage && stages[0].bundle[0].numImageAnimations <= 1 && stages[0].bundle[0].rgbGen == CGEN_IDENTITY && stages[0].bundle[0].alphaGen == AGEN_SKIP) {
-		if (stages[1].stateBits == (GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO)) {
+		if ((stages[1].stateBits & ~GLS_DEPTHFUNC_EQUAL) == (GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO)) {
+			const qboolean modelLightmapFallback =
+				( shader.lightmapIndex[0] == LIGHTMAP_NONE && stages[0].bundle[0].isLightmap &&
+				  ( stages[1].bundle[0].rgbGen == CGEN_IDENTITY || stages[1].bundle[0].rgbGen == CGEN_IDENTITY_LIGHTING || stages[1].bundle[0].rgbGen == CGEN_BAD ) )
+				? qtrue : qfalse;
 			stages[1].stateBits = stages[0].stateBits & (GLS_DEPTHMASK_TRUE | GLS_DEPTHTEST_DISABLE | GLS_DEPTHFUNC_EQUAL);
+			if ( modelLightmapFallback ) {
+				stages[1].bundle[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
+			}
 			memmove(&stages[0], &stages[1], sizeof(stages[0]) * (stage - 1));
 			stages[stage - 1].active = qfalse;
 			stage--;

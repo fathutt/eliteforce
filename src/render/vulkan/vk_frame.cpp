@@ -966,13 +966,13 @@ void vk_depth_resolve_and_ao( qboolean wantAo )
 		if ( doAo ) {
 			const uint32_t idxAo = imgCount++;
 			images[idxAo] = vk_screen_target( "ambient occlusion", vk.ao.image, vk.ao.image_view,
-				VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight );
+				VK_FORMAT_R16G16B16A16_SFLOAT, vk.aoWidth, vk.aoHeight );
 			steps[stepCount++] = { "ambient occlusion", VKZ_AO, idxAo, { idxSceneDepth, 0 }, 1, vk_ao_record_draw, nullptr };
 
 			if ( doAoBlur ) {
 				const uint32_t idxAoBlur = imgCount++;
 				images[idxAoBlur] = vk_screen_target( "ambient occlusion blur", vk.aoBlur.image, vk.aoBlur.image_view,
-					VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight );
+					VK_FORMAT_R16G16B16A16_SFLOAT, vk.aoWidth, vk.aoHeight );
 				steps[stepCount++] = { "ambient occlusion blur", VKZ_AO, idxAoBlur, { idxAo, 0 }, 1, vk_ao_record_blur, nullptr };
 			}
 		}

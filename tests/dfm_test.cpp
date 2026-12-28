@@ -556,6 +556,29 @@ void TestTopLevelAlphaTestPbr()
 	EXPECT(bad.topLevelPbr.alphaTest == df3::dfm::AlphaTest::None);
 }
 
+void TestEmissiveDirectFromDfm()
+{
+	const char* src =
+		"@version 2\n"
+		"@kind dfm\n"
+		"material {\n"
+		"  albedo: models/props/shuttle_console\n"
+		"  orm: models/props/shuttle_console_orm\n"
+		"  emissive: models/props/shuttle_console_em\n"
+		"  emissive_scale: (1.80, 1.40, 2.20)\n"
+		"}\n";
+	df3::dfm::MaterialDef def;
+	std::vector<std::string> warnings;
+	std::string err;
+	EXPECT(df3::dfm::Load(src, "shuttle_console.dfm", nullptr, def, warnings, err));
+	EXPECT(warnings.empty());
+	EXPECT(def.hasEmissive);
+	EXPECT(def.emissive == "models/props/shuttle_console_em");
+	EXPECT(std::fabs(def.emissiveScale[0] - 1.80f) < 1e-4f);
+	EXPECT(std::fabs(def.emissiveScale[1] - 1.40f) < 1e-4f);
+	EXPECT(std::fabs(def.emissiveScale[2] - 2.20f) < 1e-4f);
+}
+
 } // namespace
 
 int main()
@@ -574,6 +597,7 @@ int main()
 	TestDotAlphaGenRanges();
 	TestTypedEnergyDirectFromDfm();
 	TestTopLevelAlphaTestPbr();
+	TestEmissiveDirectFromDfm();
 
 	if (g_failures != 0)
 	{

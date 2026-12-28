@@ -41,6 +41,10 @@ struct PostProcessSettings {
 	float lutStrength = 0.0f;   // 0..1 (0 when lutName empty)
 	float exposureBias = 0.0f;  // EV stops (-2..+2)
 	float bloomScale = 1.0f;    // multiplier on bloom intensity (0.2..2.5)
+	std::string airParticlesPreset;
+	float airParticlesDensity = 1.0f; // 0..2
+	bool hasAirParticlesColor = false;
+	float airParticlesColor[3] = { 1.0f, 1.0f, 1.0f };
 };
 
 struct PostProcessVolume {
@@ -69,6 +73,13 @@ struct PostProcessVolume {
 
 	bool hasBloomScale = false;
 	float bloomScale = 1.0f;
+
+	bool hasAirParticles = false;
+	std::string airParticlesPreset;
+	bool hasAirParticlesDensity = false;
+	float airParticlesDensity = 1.0f;
+	bool hasAirParticlesColor = false;
+	float airParticlesColor[3] = { 1.0f, 1.0f, 1.0f };
 };
 
 struct PostProcessLevelConfig {
@@ -88,6 +99,14 @@ struct PostProcessRuntimeState {
 	float heightFogColorWeight = 0.0f; // 0..1 blend weight toward heightFogColor
 	float bloomScale = 1.0f;
 	float transitionSec = 1.2f;
+
+	// P5-10 (ENG-64): zonal atmospheric air particles crossfade state.
+	std::string airParticlesA;
+	std::string airParticlesB;
+	float airParticlesBlend = 0.0f;       // 0..1 morph from airParticlesA to airParticlesB
+	float airParticlesDensity = 1.0f;     // 0..2
+	float airParticlesColor[3] = { 1.0f, 1.0f, 1.0f };
+	float airParticlesColorWeight = 0.0f; // 0..1 blend weight toward airParticlesColor
 };
 
 inline uint8_t Float01ToByte( float v ) noexcept {
@@ -391,6 +410,7 @@ inline PostProcessLevelConfig ParsePostProcessEntityString( const char *entitySt
 			bool hasExplicitStrength = false;
 			for ( const auto &kv : kvs ) {
 				float f = 0.0f;
+				float v3[3] = {};
 				if ( kv.first == "lut" || kv.first == "color_lut" ) {
 					cfg.worldDefault.lutName = NormalizeLutName( kv.second );
 				} else if ( kv.first == "lut_strength" && ParseSingleFloatString( kv.second, f ) ) {
@@ -400,6 +420,15 @@ inline PostProcessLevelConfig ParsePostProcessEntityString( const char *entitySt
 					cfg.worldDefault.exposureBias = std::clamp( f, -2.0f, 2.0f );
 				} else if ( ( kv.first == "pp_bloom_scale" || kv.first == "bloom_scale" ) && ParseSingleFloatString( kv.second, f ) ) {
 					cfg.worldDefault.bloomScale = std::clamp( f, 0.2f, 2.5f );
+				} else if ( kv.first == "air_particles" ) {
+					cfg.worldDefault.airParticlesPreset = NormalizeLutName( kv.second );
+				} else if ( kv.first == "air_particles_density" && ParseSingleFloatString( kv.second, f ) ) {
+					cfg.worldDefault.airParticlesDensity = std::clamp( f, 0.0f, 2.0f );
+				} else if ( kv.first == "air_particles_color" && ParseVec3String( kv.second, v3 ) ) {
+					cfg.worldDefault.airParticlesColor[0] = std::clamp( v3[0], 0.0f, 1.0f );
+					cfg.worldDefault.airParticlesColor[1] = std::clamp( v3[1], 0.0f, 1.0f );
+					cfg.worldDefault.airParticlesColor[2] = std::clamp( v3[2], 0.0f, 1.0f );
+					cfg.worldDefault.hasAirParticlesColor = true;
 				}
 			}
 			if ( !cfg.worldDefault.lutName.empty() && !hasExplicitStrength ) {
@@ -448,6 +477,17 @@ inline PostProcessLevelConfig ParsePostProcessEntityString( const char *entitySt
 				} else if ( kv.first == "bloom_scale" && ParseSingleFloatString( kv.second, f ) ) {
 					vol.bloomScale = std::clamp( f, 0.2f, 2.5f );
 					vol.hasBloomScale = true;
+				} else if ( kv.first == "air_particles" ) {
+					vol.airParticlesPreset = NormalizeLutName( kv.second );
+					vol.hasAirParticles = true;
+				} else if ( kv.first == "air_particles_density" && ParseSingleFloatString( kv.second, f ) ) {
+					vol.airParticlesDensity = std::clamp( f, 0.0f, 2.0f );
+					vol.hasAirParticlesDensity = true;
+				} else if ( kv.first == "air_particles_color" && ParseVec3String( kv.second, v3 ) ) {
+					vol.airParticlesColor[0] = std::clamp( v3[0], 0.0f, 1.0f );
+					vol.airParticlesColor[1] = std::clamp( v3[1], 0.0f, 1.0f );
+					vol.airParticlesColor[2] = std::clamp( v3[2], 0.0f, 1.0f );
+					vol.hasAirParticlesColor = true;
 				}
 			}
 			if ( hasMins && hasMaxs ) {
@@ -523,6 +563,14 @@ inline void EvaluatePostProcessState(
 	float targetFogColor[3] = { 0.0f, 0.0f, 0.0f };
 	float targetFogColorW = 0.0f;
 	float targetTransSec = 1.2f;
+	std::string targetAirPreset = cfg.worldDefault.airParticlesPreset;
+	float targetAirDensity = cfg.worldDefault.airParticlesDensity;
+	float targetAirColor[3] = {
+		cfg.worldDefault.airParticlesColor[0],
+		cfg.worldDefault.airParticlesColor[1],
+		cfg.worldDefault.airParticlesColor[2]
+	};
+	float targetAirColorW = cfg.worldDefault.hasAirParticlesColor ? 1.0f : 0.0f;
 
 	for ( const PostProcessVolume &vol : cfg.volumes ) {
 		const float w = ComputeVolumeWeight( vol, camPos );
@@ -553,6 +601,19 @@ inline void EvaluatePostProcessState(
 		if ( vol.hasBloomScale ) {
 			targetBloom = targetBloom + ( vol.bloomScale - targetBloom ) * w;
 		}
+		if ( vol.hasAirParticles && w >= 0.5f ) {
+			targetAirPreset = vol.airParticlesPreset;
+			targetTransSec = vol.transitionSec;
+		}
+		if ( vol.hasAirParticlesDensity ) {
+			targetAirDensity = targetAirDensity + ( vol.airParticlesDensity - targetAirDensity ) * w;
+		}
+		if ( vol.hasAirParticlesColor ) {
+			targetAirColor[0] = targetAirColor[0] + ( vol.airParticlesColor[0] - targetAirColor[0] ) * w;
+			targetAirColor[1] = targetAirColor[1] + ( vol.airParticlesColor[1] - targetAirColor[1] ) * w;
+			targetAirColor[2] = targetAirColor[2] + ( vol.airParticlesColor[2] - targetAirColor[2] ) * w;
+			targetAirColorW = std::max( targetAirColorW, w );
+		}
 	}
 
 	if ( snap || !rt.initialized ) {
@@ -569,6 +630,14 @@ inline void EvaluatePostProcessState(
 		rt.heightFogColorWeight = targetFogColorW;
 		rt.bloomScale = targetBloom;
 		rt.transitionSec = targetTransSec;
+		rt.airParticlesA = targetAirPreset;
+		rt.airParticlesB.clear();
+		rt.airParticlesBlend = 0.0f;
+		rt.airParticlesDensity = targetAirDensity;
+		rt.airParticlesColor[0] = targetAirColor[0];
+		rt.airParticlesColor[1] = targetAirColor[1];
+		rt.airParticlesColor[2] = targetAirColor[2];
+		rt.airParticlesColorWeight = targetAirColorW;
 		return;
 	}
 
@@ -600,14 +669,40 @@ inline void EvaluatePostProcessState(
 		}
 	}
 
+	// Handle atmospheric air_particles preset A->B smooth crossfade.
+	if ( targetAirPreset != rt.airParticlesA ) {
+		if ( targetAirPreset != rt.airParticlesB ) {
+			if ( rt.airParticlesBlend >= 0.5f ) {
+				rt.airParticlesA = rt.airParticlesB;
+			}
+			rt.airParticlesB = targetAirPreset;
+			rt.airParticlesBlend = 0.0f;
+		}
+		rt.airParticlesBlend = std::min( 1.0f, rt.airParticlesBlend + dt / trans );
+		if ( rt.airParticlesBlend >= 0.999f ) {
+			rt.airParticlesA = rt.airParticlesB;
+			rt.airParticlesB.clear();
+			rt.airParticlesBlend = 0.0f;
+		}
+	} else if ( rt.airParticlesBlend > 0.0f ) {
+		rt.airParticlesBlend = std::max( 0.0f, rt.airParticlesBlend - dt / trans );
+		if ( rt.airParticlesBlend <= 0.001f ) {
+			rt.airParticlesB.clear();
+			rt.airParticlesBlend = 0.0f;
+		}
+	}
+
 	rt.lutStrength += ( targetLutStrength - rt.lutStrength ) * alpha;
 	rt.exposureBias += ( targetExposure - rt.exposureBias ) * alpha;
 	rt.heightFogScale += ( targetFogScale - rt.heightFogScale ) * alpha;
 	for ( int c = 0; c < 3; ++c ) {
 		rt.heightFogColor[c] += ( targetFogColor[c] - rt.heightFogColor[c] ) * alpha;
+		rt.airParticlesColor[c] += ( targetAirColor[c] - rt.airParticlesColor[c] ) * alpha;
 	}
 	rt.heightFogColorWeight += ( targetFogColorW - rt.heightFogColorWeight ) * alpha;
 	rt.bloomScale += ( targetBloom - rt.bloomScale ) * alpha;
+	rt.airParticlesDensity += ( targetAirDensity - rt.airParticlesDensity ) * alpha;
+	rt.airParticlesColorWeight += ( targetAirColorW - rt.airParticlesColorWeight ) * alpha;
 	rt.transitionSec = targetTransSec;
 }
 

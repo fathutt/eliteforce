@@ -254,6 +254,7 @@ struct StageDef
 	AlphaTest alphaTest = AlphaTest::None;
 	bool isDetail = false;
 	bool glow = false;
+	float glowHdrScale = 0.0f; // > 0 overrides default bloom HDR multiplier (from emissive_scale)
 
 	RgbGen rgbGen = RgbGen::Auto;
 	float rgbConst[3] = {1.0f, 1.0f, 1.0f};
@@ -380,6 +381,11 @@ struct MaterialDef
 	bool hasTopLevelPbr = false;
 	std::string albedo;
 	StageDef topLevelPbr;
+
+	// Optional top-level PBR emissive map + HDR RGB scale (e.g. console screens, nav lights).
+	bool hasEmissive = false;
+	std::string emissive;
+	float emissiveScale[3] = {1.0f, 1.0f, 1.0f};
 
 	std::vector<StageDef> stages;
 };

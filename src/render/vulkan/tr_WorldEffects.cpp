@@ -30,6 +30,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "tr_WorldEffects.h"
+#include "tr_air_particles.h"
+#include "tr_dfl_decode.h"
 #include "tr_dfw.h"
 #include "tr_weather_roof.h"
 #include "vk_fx.h"
@@ -748,11 +750,163 @@ void R_InitWorldEffects(void)
 	s_rainWaterRipples.clear();
 }
 
+extern cvar_t *r_ambientScale;
+extern cvar_t *r_directedScale;
+
+namespace {
+std::vector<df3::fx::GpuFxInstance> s_airAlphaInstances;
+std::vector<df3::fx::GpuFxInstance> s_airAddInstances;
+
+void RB_RenderAirParticles( void )
+{
+	if ( !r_airParticles || r_airParticles->integer == 0 || !tr.whiteImage ) {
+		return;
+	}
+	if ( backEnd.viewParms.portalView != PV_NONE ||
+	     backEnd.depthPrepass ||
+	     backEnd.refractionFill ||
+	     vk.renderPassIndex == RENDER_PASS_SHADOW ) {
+		return;
+	}
+
+	R_UpdatePostProcessStateForView();
+
+	const float cvarDensity = r_airParticlesDensity ? Com_Clamp( 0.0f, 2.0f, r_airParticlesDensity->value ) : 1.0f;
+	if ( cvarDensity <= 0.001f ) {
+		return;
+	}
+
+	df3::air_particles::Preset presetA = df3::air_particles::Preset::None;
+	df3::air_particles::Preset presetB = df3::air_particles::Preset::None;
+	float blend = 0.0f;
+	float effectiveDensity = cvarDensity;
+	float tintColor[3] = { 1.0f, 1.0f, 1.0f };
+	float tintWeight = 0.0f;
+
+	const bool hasOverride = ( r_airParticlesPreset && r_airParticlesPreset->string[0] != '\0' );
+	if ( hasOverride ) {
+		presetA = df3::air_particles::ParsePresetName( r_airParticlesPreset->string );
+		if ( presetA == df3::air_particles::Preset::None ) {
+			return;
+		}
+	} else {
+		const char *nameA = "";
+		const char *nameB = "";
+		float volDensity = 1.0f;
+		R_GetPostProcessAirParticles( &nameA, &nameB, &blend, &volDensity, tintColor, &tintWeight );
+		presetA = df3::air_particles::ParsePresetName( nameA ? nameA : "" );
+		presetB = df3::air_particles::ParsePresetName( nameB ? nameB : "" );
+		effectiveDensity = Com_Clamp( 0.0f, 2.0f, volDensity * cvarDensity );
+		if ( ( presetA == df3::air_particles::Preset::None && presetB == df3::air_particles::Preset::None ) ||
+		     effectiveDensity <= 0.001f ) {
+			return;
+		}
+	}
+
+	df3::air_particles::PointLight lights[16];
+	int lightCount = 0;
+	for ( int li = 0; li < backEnd.refdef.num_dlights && lightCount < 16; ++li ) {
+		const dlight_t &dl = backEnd.refdef.dlights[li];
+		if ( dl.radius <= 1.0f ) {
+			continue;
+		}
+		df3::air_particles::PointLight &dst = lights[lightCount++];
+		VectorCopy( dl.origin, dst.pos );
+		dst.radius = dl.radius;
+		dst.color[0] = dl.color[0];
+		dst.color[1] = dl.color[1];
+		dst.color[2] = dl.color[2];
+	}
+
+	df3::air_particles::EvalParams params{};
+	VectorCopy( backEnd.viewParms.ori.origin, params.camPos );
+	VectorCopy( backEnd.viewParms.ori.axis[0], params.camForward );
+	params.timeSec = backEnd.refdef.floatTime;
+	params.density = effectiveDensity;
+	params.hasTintOverride = ( !hasOverride && tintWeight > 0.001f );
+	params.tintOverride[0] = tintColor[0];
+	params.tintOverride[1] = tintColor[1];
+	params.tintOverride[2] = tintColor[2];
+	params.tintWeight = tintWeight;
+	params.windVel[0] = mGlobalWindVelocity[0];
+	params.windVel[1] = mGlobalWindVelocity[1];
+	params.windVel[2] = mGlobalWindVelocity[2];
+	params.lights = lights;
+	params.lightCount = lightCount;
+
+	const world_t *world = tr.world;
+	const bool hasHdrGrid = ( world && world->lightGridDataHdr && world->lightGridArray32 );
+	const float hdrAmbientScale = ( world && world->dflBakerVersion >= 1u )
+		? ( r_ambientScale->value * ( 1.0f / 0.6f ) )
+		: r_ambientScale->value;
+	const float dirScale = r_directedScale ? r_directedScale->value : 1.0f;
+
+	auto sampleGrid = [&]( const float pos[3], float outRgb[3] ) {
+		if ( hasHdrGrid ) {
+			float amb[3], dir[3], ldir[3];
+			df3::dfl_runtime::SampleHdrLightGrid(
+				world->lightGridOrigin, world->lightGridInverseSize, world->lightGridBounds,
+				world->lightGridDataHdr, static_cast<uint32_t>( world->numGridDataElements ),
+				world->lightGridArray32, static_cast<uint32_t>( world->numGridArrayElements ),
+				pos, styleColors, hdrAmbientScale, dirScale,
+				amb, dir, ldir );
+			outRgb[0] = ( amb[0] + dir[0] * 0.65f ) * ( 1.0f / 255.0f );
+			outRgb[1] = ( amb[1] + dir[1] * 0.65f ) * ( 1.0f / 255.0f );
+			outRgb[2] = ( amb[2] + dir[2] * 0.65f ) * ( 1.0f / 255.0f );
+		} else if ( tr.sunLight[0] > 0.0f || tr.sunLight[1] > 0.0f || tr.sunLight[2] > 0.0f ) {
+			outRgb[0] = tr.sunLight[0] * ( 0.35f / 255.0f );
+			outRgb[1] = tr.sunLight[1] * ( 0.35f / 255.0f );
+			outRgb[2] = tr.sunLight[2] * ( 0.35f / 255.0f );
+		} else {
+			outRgb[0] = outRgb[1] = outRgb[2] = 0.25f;
+		}
+	};
+
+	s_airAlphaInstances.clear();
+	s_airAddInstances.clear();
+	if ( presetB == df3::air_particles::Preset::None || blend <= 0.001f ) {
+		params.presetWeight = 1.0f;
+		params.seedSalt = 0x1001u;
+		df3::air_particles::EmitAirParticles( presetA, params, sampleGrid, s_airAlphaInstances, s_airAddInstances );
+	} else {
+		if ( presetA != df3::air_particles::Preset::None && blend < 0.999f ) {
+			params.presetWeight = 1.0f - blend;
+			params.seedSalt = 0x1001u;
+			df3::air_particles::EmitAirParticles( presetA, params, sampleGrid, s_airAlphaInstances, s_airAddInstances );
+		}
+		if ( presetB != df3::air_particles::Preset::None && blend > 0.001f ) {
+			params.presetWeight = blend;
+			params.seedSalt = 0x7f4au;
+			df3::air_particles::EmitAirParticles( presetB, params, sampleGrid, s_airAlphaInstances, s_airAddInstances );
+		}
+	}
+
+	if ( !s_airAlphaInstances.empty() ) {
+		RB_DrawFxInstancesDirect(
+			tr.whiteImage,
+			s_airAlphaInstances.data(),
+			static_cast<uint32_t>( s_airAlphaInstances.size() ),
+			df3::fx::FxBlend::Alpha,
+			qfalse );
+	}
+	if ( !s_airAddInstances.empty() ) {
+		RB_DrawFxInstancesDirect(
+			tr.whiteImage,
+			s_airAddInstances.data(),
+			static_cast<uint32_t>( s_airAddInstances.size() ),
+			df3::fx::FxBlend::Additive,
+			qfalse );
+	}
+}
+} // namespace
+
 ////////////////////////////////////////////////////////////////////////////////////////
 // Init World Effects - Will Iterate Over All Particle Clouds, Clear Them Out, And Erase
 ////////////////////////////////////////////////////////////////////////////////////////
 void R_ShutdownWorldEffects(void)
 {
+	s_airAlphaInstances.clear();
+	s_airAddInstances.clear();
 	R_InitWorldEffects();
 }
 
@@ -772,9 +926,19 @@ void RB_RenderWorldEffects(void)
 
 	if (!tr.world ||
 		(tr.refdef.rdflags & RDF_NOWORLDMODEL) ||
-		(backEnd.refdef.rdflags & RDF_SKYBOXPORTAL) ||
-		!mParticleClouds.size())
-	{	//  no world rendering or no world or no particle clouds
+		(backEnd.refdef.rdflags & RDF_SKYBOXPORTAL))
+	{	//  no world rendering or no world
+		return;
+	}
+
+	const bool wantAirParticles = ( r_airParticles && r_airParticles->integer != 0 &&
+		backEnd.viewParms.portalView == PV_NONE &&
+		!backEnd.depthPrepass &&
+		!backEnd.refractionFill &&
+		vk.renderPassIndex != RENDER_PASS_SHADOW );
+
+	if (!mParticleClouds.size() && !wantAirParticles)
+	{
 		return;
 	}
 
@@ -783,6 +947,14 @@ void RB_RenderWorldEffects(void)
 	Com_Memcpy(tmp, vk_world.modelview_transform, 64);
 	Com_Memcpy(vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64);
 	vk_update_mvp(nullptr);
+
+	if (!mParticleClouds.size())
+	{
+		RB_RenderAirParticles();
+		Com_Memcpy(vk_world.modelview_transform, tmp, 64);
+		vk_update_mvp(nullptr);
+		return;
+	}
 
 	// Calculate Elapsed Time For Scale Purposes
 	//-------------------------------------------
@@ -934,6 +1106,11 @@ void RB_RenderWorldEffects(void)
 				df3::fx::FxBlend::Additive,
 				qfalse );
 		}
+	}
+
+	if (wantAirParticles)
+	{
+		RB_RenderAirParticles();
 	}
 
 	Com_Memcpy(vk_world.modelview_transform, tmp, 64);

@@ -309,6 +309,10 @@ cvar_t	*r_retroEffects;
 cvar_t	*r_ditherMode;
 cvar_t	*r_crtScreens;
 cvar_t	*r_charRimFill;
+cvar_t	*r_autoThrusters;
+cvar_t	*r_airParticles;
+cvar_t	*r_airParticlesPreset;
+cvar_t	*r_airParticlesDensity;
 cvar_t	*r_hdrStats;
 cvar_t	*r_autoExposure;
 cvar_t	*r_autoExposureKey;
@@ -936,9 +940,20 @@ void R_Register( void )
 		{ &r_crtScreens, "r_crtScreens", "1", CVAR_ARCHIVE_ND,
 			"live CRT scanline and phosphor modulation on terminal/monitor materials (0 off, 1 on)",
 			0, 1, qtrue },
-		{ &r_charRimFill, "r_charRimFill", "0.18", CVAR_ARCHIVE_ND,
-			"subtle shadow-only silhouette rim fill for character readability in darkness (0..1)",
+		{ &r_charRimFill, "r_charRimFill", "0", CVAR_ARCHIVE_ND,
+			"subtle shadow-only silhouette rim fill for skinned characters in darkness (0..1; 0 = off)",
 			0.0f, 1.0f, qfalse },
+		{ &r_autoThrusters, "r_autoThrusters", "1", CVAR_ARCHIVE_ND,
+			"automatic 3D ion thruster plumes on .dfo spacecraft (0 off, 1 moving/flying ships, 2 always on)",
+			0, 2, qtrue },
+		{ &r_airParticles, "r_airParticles", "1", CVAR_ARCHIVE_ND,
+			"atmospheric camera-centered 3D air particles lit by lightgrid and dlights (0 off, 1 on)",
+			0, 1, qtrue },
+		{ &r_airParticlesPreset, "r_airParticlesPreset", "", CVAR_NONE,
+			"override atmospheric air_particles preset (empty = map/volume default, none, dust_motes, mist_motes, jungle_spores, ash_embers, snow_drift)" },
+		{ &r_airParticlesDensity, "r_airParticlesDensity", "1.0", CVAR_ARCHIVE_ND,
+			"atmospheric air_particles global density multiplier (0..2)",
+			0.0f, 2.0f, qfalse },
 		{ &r_hdrStats, "r_hdrStats", "0", 0,
 			"measure pre-tonemap HDR scene buffer (>1.0 fraction and percentiles): 0 off, 1 every frame",
 			0, 1, qtrue },
@@ -1046,7 +1061,7 @@ void R_Register( void )
 		// light's colour was put looked entirely convincing in a finished frame
 		// and were obviously wrong on their own.
 		{ &r_aoDebug, "r_aoDebug", "0", CVAR_CHEAT,
-			"draw the occlusion term instead of the frame", 0, 1, qtrue },
+			"draw the occlusion term instead of the frame (0 off, 1 scalar GTAO, 2 world-space bent normals)", 0, 2, qtrue },
 
 		{ &r_shadowMapSize, "r_shadowMapSize", "1024", CVAR_ARCHIVE_ND,
 			"resolution of the shadow map, one side in pixels",

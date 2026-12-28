@@ -3545,8 +3545,10 @@ void RB_StageIteratorGeneric( void )
 		} else if ( r_charRimFill && r_charRimFill->value > 0.001f
 			&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
 			&& backEnd.currentEntity->e.reType == RT_MODEL
-			&& tess.vbo_model != nullptr ) {
-			// ENG-59: Shadow-only silhouette Rim-Fill for dark-room readability on .dfo characters.
+			&& tess.vbo_model != nullptr
+			&& tess.vbo_model_skinned ) {
+			// ENG-59 / ENG-62 (BUG-21): Shadow-only silhouette Rim-Fill strictly for skinned characters
+			// (supports both direct-pose dfoSkinMatrices and legacy instances; excludes static props/ships).
 			uniform_global.hologramColor[0] = 0.56f;
 			uniform_global.hologramColor[1] = 0.72f;
 			uniform_global.hologramColor[2] = 0.92f;
@@ -4177,7 +4179,9 @@ void RB_StageIteratorGeneric( void )
 					&& ( pStage->stateBits & GLS_BLEND_BITS ) == 0 );
 				uniform_global.viewDepth[3] = applyAo ? r_aoAmount->value : 0.0f;
 				uniform_global.softParticleNear[1] = ( vk.aoScale > 0.0f ) ? vk.aoScale : 1.0f;
-				uniform_global.softParticleNear[2] = ( isGlowStage && vk.bloomActive ) ? 2.0f : 0.0f;
+				uniform_global.softParticleNear[2] = ( pStage->glowHdrScale > 0.0f )
+					? pStage->glowHdrScale
+					: ( ( isGlowStage && vk.bloomActive ) ? 2.0f : 0.0f );
 				// ENG-56: dffx profile retro pixel grid for 3D VFX sprites (0 on 2D UI or DF4 smooth).
 				if ( !backEnd.projection2D ) {
 					const dffx::ProfileCaps fxCaps = dffx::GetProfileCapsForRetroTier( R_GetActiveRetroEffectsTier() );

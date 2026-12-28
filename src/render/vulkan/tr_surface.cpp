@@ -506,13 +506,29 @@ static void RB_SurfaceVolumetricCone( qboolean isLightCone )
 		}
 	} else {
 		const float throttle = Com_Clamp( 0.05f, 1.5f, ( e->shaderTexCoord[0] > 0.0f ) ? e->shaderTexCoord[0] : 0.85f );
-		const float dynLen = e->saberLength * ( 0.35f + 0.65f * throttle );
+		const float dynLen = e->saberLength * ( 0.42f + 0.58f * throttle );
+		const bool hasShape = ( e->oldorigin[0] > 0.5f && e->oldorigin[1] > 0.5f );
+		const float halfW = hasShape ? e->oldorigin[0] : e->radius;
+		const float halfH = hasShape ? e->oldorigin[1] : e->radius;
+		const float rectness = hasShape ? Com_Clamp( 0.0f, 1.0f, e->oldorigin[2] ) : 0.0f;
+		const float minR = std::min( halfW, halfH );
+		const float *rightHint = ( hasShape && VectorLengthSquared( e->axis[1] ) > 1e-4f ) ? e->axis[1] : nullptr;
+		const float *upHint    = ( hasShape && VectorLengthSquared( e->axis[2] ) > 1e-4f ) ? e->axis[2] : nullptr;
+
+		vec3_t coreOrigin, haloOrigin;
+		VectorMA( e->origin, -minR * 0.20f, dirN, coreOrigin );
+		VectorMA( e->origin, -minR * 0.34f, dirN, haloOrigin );
 		df3::volumetric::TaperedConeMesh coreCone{};
 		df3::volumetric::TaperedConeMesh haloCone{};
-		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, dynLen, e->radius * 0.90f, e->radius * 0.18f, coreCone ) ) {
+		if ( df3::volumetric::BuildPlumeMeshShaped(
+				coreOrigin, dirN, rightHint, upHint, dynLen * 1.04f,
+				halfW * 0.94f, halfH * 0.94f, minR * 0.24f, rectness, coreCone ) ) {
 			appendCone( coreCone, 3.0f );
 		}
-		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, dynLen * 1.18f, e->radius * 1.48f, e->radius * 0.52f, haloCone ) ) {
+		if ( df3::volumetric::BuildPlumeMeshShaped(
+				haloOrigin, dirN, rightHint, upHint, dynLen * 1.32f,
+				halfW * 1.18f + minR * 0.85f, halfH * 1.18f + minR * 0.85f,
+				minR * 0.68f, rectness * 0.85f, haloCone ) ) {
 			appendCone( haloCone, 4.0f );
 		}
 	}

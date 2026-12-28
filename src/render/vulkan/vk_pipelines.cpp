@@ -1606,8 +1606,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 10: // ambient occlusion, from the resolved depth
             pipeline = &vk.ao_pipeline;
             fs_module = vk.shaders.ao_fs;
-            // dynamic rendering, see vk_ao
-            dynamic_format = VK_FORMAT_R16G16_SFLOAT;
+            // dynamic rendering, see vk_ao (ENG-65: RGBA16F carries vis, depth, oct bent normal)
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "ambient occlusion pipeline";
@@ -1634,8 +1634,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // a second target needs to share the description.
             pipeline = &vk.ao_blur_pipeline;
             fs_module = vk.shaders.ao_blur_fs;
-            // dynamic rendering, see vk_ao
-            dynamic_format = VK_FORMAT_R16G16_SFLOAT;
+            // dynamic rendering, see vk_ao (ENG-65: RGBA16F carries vis, depth, oct bent normal)
+            dynamic_format = VK_FORMAT_R16G16B16A16_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "ambient occlusion blur pipeline";

@@ -46,51 +46,56 @@ void main() {
 	float axialT     = clamp( frag_uv.x, 0.0, 1.0 );
 	float shellLayer = frag_uv.y;
 
-	// ENG-58: Volumetric 3D ion thruster plume (Layer 3 = Mach core, Layer 4 = outer bloom halo).
+	// ENG-58 (Variant 1): Monolithic volumetric ion exhaust plume (Layer 3 = continuous
+	// hot plasma stream with longitudinal flow streaks, Layer 4 = soft outer bloom halo).
 	if ( shellLayer > 2.5 && shellLayer < 4.5 ) {
 		float nv = dot( N, V );
 		if ( nv <= 0.0 ) {
 			discard;
 		}
 		int retroTier = int( floor( clamp( frag_color.a, 0.0, 1.0 ) * 3.0 + 0.5 ) );
-		float qAxial = axialT;
-		float qNv = nv;
+		float tFlow = u_global.deform.time;
+
+		// ENG-58 / ENG-64: Soft, feathery ion exhaust plume (wide airy
+		// outer bloom halo + smooth Gaussian-tapered plasma throat, zero sharp rim).
+		float s1 = sin( dot( N, vec3( 4.8, 3.3, 3.9 ) ) + axialT * 5.8 - tFlow * 15.0 );
+		float s2 = cos( dot( N, vec3( -3.9, 5.4, 2.7 ) ) + axialT * 9.2 - tFlow * 21.0 );
+		float wisp = 0.6 * s1 + 0.4 * s2;
+		float flowStreak = 1.0 + 0.14 * wisp * smoothstep( 0.06, 0.42, axialT );
+
+		// Subtle retro shimmer only (never quantize nv or chop axial bands).
 		float texelGrain = 1.0;
 		if ( retroTier > 0 && shellLayer < 3.5 ) {
-			float axialCells = ( retroTier >= 3 ) ? 18.0 : ( ( retroTier == 2 ) ? 28.0 : 44.0 );
-			float ringCells  = ( retroTier >= 3 ) ? 6.0  : ( ( retroTier == 2 ) ? 8.0  : 12.0 );
-			float radSteps   = ( retroTier >= 3 ) ? 3.0  : ( ( retroTier == 2 ) ? 4.0  : 6.0 );
-			float qa = floor( axialT * axialCells );
-			qAxial = ( qa + 0.5 ) / axialCells;
-			qNv = floor( nv * radSteps + 0.5 ) / radSteps;
-			float az = atan( N.y, N.x ) * 0.15915494 + 0.5;
-			float qAz = floor( az * ringCells );
-			float n = saberHash( vec2( qa, qAz + floor( u_global.deform.time * 24.0 ) ) );
-			float amp = ( retroTier >= 3 ) ? 0.16 : ( ( retroTier == 2 ) ? 0.11 : 0.07 );
+			float cells = ( retroTier >= 3 ) ? 24.0 : ( ( retroTier == 2 ) ? 36.0 : 52.0 );
+			float qa = floor( axialT * cells - tFlow * 16.0 );
+			float qn = floor( ( N.x * 0.7 + N.y * 0.5 + N.z * 0.5 ) * 6.0 );
+			float n = saberHash( vec2( qa, qn ) );
+			float amp = ( retroTier >= 3 ) ? 0.09 : ( ( retroTier == 2 ) ? 0.06 : 0.035 );
 			texelGrain = 1.0 + ( n - 0.5 ) * 2.0 * amp;
 		}
 
-		float edgeFade = pow( smoothstep( 0.08, 0.86, nv ), 1.45 );
-		// Keep nozzle exit ramp smooth in unquantized axialT so the plume never shows a sharp vertical chop.
-		float nozzleRamp = smoothstep( 0.0, 0.14, axialT );
-		float tailFade = pow( max( 1.0 - axialT, 0.0 ), ( shellLayer < 3.5 ) ? 1.65 : 2.10 );
-		float soft = volumetricSoftDepth( 24.0 );
+		float nozzleRamp = smoothstep( 0.0, 0.18, axialT );
+		float soft = volumetricSoftDepth( 28.0 );
 		vec3 baseRgb = frag_color.rgb;
-		vec3 coreWhite = mix( baseRgb, vec3( 1.0 ), 0.85 );
+		vec3 coreWhite = mix( baseRgb, vec3( 1.0 ), 0.84 );
 
 		if ( shellLayer < 3.5 ) {
-			// Standing Mach / Shock Diamonds pulsing cleanly down the exhaust axis.
-			float wave = 0.5 + 0.5 * cos( qAxial * 26.0 - u_global.deform.time * 32.0 );
-			float diamonds = pow( wave, 3.6 ) * exp( -qAxial * 1.65 );
-			float nozzleHot = exp( -qAxial * 6.5 );
-			float radialCore = pow( max( qNv, 0.0 ), 2.15 );
-			float energy = edgeFade * radialCore * nozzleRamp * tailFade * soft * flicker * texelGrain;
-			vec3 plasma = mix( baseRgb * 1.15, coreWhite * 2.25, clamp( nozzleHot * 0.65 + diamonds * 0.85, 0.0, 1.0 ) );
-			out_color = vec4( plasma * energy * ( 0.48 + diamonds * 1.35 ), 1.0 );
+			// Feathery hot throat melting smoothly into saturated ion plasma stream.
+			float radialCore = pow( smoothstep( 0.16, 0.99, nv ), 2.75 );
+			float tailFade = pow( max( 1.0 - axialT, 0.0 ), 2.25 );
+			float nozzleHot = exp( -axialT * 4.6 );
+			float throatGlow = 0.10 * exp( -pow( ( axialT - 0.20 ) * 5.2, 2.0 ) );
+			float energy = radialCore * nozzleRamp * tailFade * soft * flicker * flowStreak * texelGrain;
+			float hotMix = clamp( nozzleHot * 0.72 + radialCore * 0.22 * ( 1.0 - axialT * 0.75 ) + throatGlow, 0.0, 1.0 );
+			vec3 plasma = mix( baseRgb * 1.18, coreWhite * 1.90, hotMix );
+			out_color = vec4( plasma * ( energy * ( 0.78 + nozzleHot * 0.48 ) ), 1.0 );
 		} else {
-			// Soft wide HDR outer exhaust halo feeding CoD:AW bloom cleanly without washing out the core.
-			float profile = edgeFade * pow( nv, 2.6 ) * nozzleRamp * tailFade * soft * flicker;
-			out_color = vec4( baseRgb * ( profile * 0.34 ), 1.0 );
+			// Wide, fluffy HDR outer bloom plume enveloping the nozzle and tail softly.
+			float outerEdge = pow( smoothstep( 0.06, 0.98, nv ), 3.25 );
+			float haloRamp = smoothstep( 0.0, 0.22, axialT );
+			float tailFade = pow( max( 1.0 - axialT, 0.0 ), 2.15 );
+			float profile = outerEdge * haloRamp * tailFade * soft * flicker * ( 0.88 + 0.12 * wisp );
+			out_color = vec4( baseRgb * ( profile * 0.56 ), 1.0 );
 		}
 		return;
 	}

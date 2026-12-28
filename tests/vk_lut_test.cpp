@@ -148,6 +148,55 @@ int main() {
 		CHECK( Near( rt.bloomScale, 1.25f ) );
 	}
 
+	// 6. P5-10 (ENG-64): worldspawn & post_process_volume air_particles parsing + crossfade.
+	{
+		const char *entStr =
+			"{\n"
+			"\"classname\" \"worldspawn\"\n"
+			"\"air_particles\" \"mist_motes\"\n"
+			"\"air_particles_density\" \"1.1\"\n"
+			"}\n"
+			"{\n"
+			"\"classname\" \"post_process_volume\"\n"
+			"\"mins\" \"0 0 -200\"\n"
+			"\"maxs\" \"400 400 200\"\n"
+			"\"blend_dist\" \"80\"\n"
+			"\"transition_sec\" \"1.0\"\n"
+			"\"priority\" \"10\"\n"
+			"\"air_particles\" \"dust_motes\"\n"
+			"\"air_particles_density\" \"0.8\"\n"
+			"\"air_particles_color\" \"1.0 0.85 0.65\"\n"
+			"}\n";
+		PostProcessLevelConfig cfg = ParsePostProcessEntityString( entStr );
+		CHECK( cfg.worldDefault.airParticlesPreset == "mist_motes" );
+		CHECK( Near( cfg.worldDefault.airParticlesDensity, 1.1f ) );
+		CHECK( cfg.volumes.size() == 1 );
+		CHECK( cfg.volumes[0].hasAirParticles && cfg.volumes[0].airParticlesPreset == "dust_motes" );
+		CHECK( cfg.volumes[0].hasAirParticlesDensity && Near( cfg.volumes[0].airParticlesDensity, 0.8f ) );
+		CHECK( cfg.volumes[0].hasAirParticlesColor && Near( cfg.volumes[0].airParticlesColor[1], 0.85f ) );
+
+		PostProcessRuntimeState rt{};
+		const float outPos[3] = { -500.0f, 0.0f, 0.0f };
+		EvaluatePostProcessState( cfg, outPos, 0.0f, true, rt );
+		CHECK( rt.airParticlesA == "mist_motes" );
+		CHECK( Near( rt.airParticlesBlend, 0.0f ) );
+		CHECK( Near( rt.airParticlesDensity, 1.1f ) );
+
+		const float inPos[3] = { 200.0f, 200.0f, 0.0f };
+		EvaluatePostProcessState( cfg, inPos, 0.4f, false, rt );
+		CHECK( rt.airParticlesA == "mist_motes" && rt.airParticlesB == "dust_motes" );
+		CHECK( rt.airParticlesBlend > 0.1f && rt.airParticlesBlend < 0.9f );
+
+		for ( int i = 0; i < 20; ++i ) {
+			EvaluatePostProcessState( cfg, inPos, 0.1f, false, rt );
+		}
+		CHECK( rt.airParticlesA == "dust_motes" );
+		CHECK( Near( rt.airParticlesBlend, 0.0f ) );
+		CHECK( Near( rt.airParticlesDensity, 0.8f ) );
+		CHECK( Near( rt.airParticlesColor[0], 1.0f ) && Near( rt.airParticlesColor[2], 0.65f ) );
+		CHECK( rt.airParticlesColorWeight > 0.95f );
+	}
+
 	if ( g_failures > 0 ) {
 		std::fprintf( stderr, "vk_lut_test: %d failure(s)\n", g_failures );
 		return 1;

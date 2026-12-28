@@ -498,16 +498,26 @@ void main() {
 		}
 
 
-		// FX-12: combine material AO (ORMS.x) with screen-space GTAO via min()
-		// so baked material occlusion and screen-space occlusion are never
-		// double-multiplied, and apply only to ambient/IBL terms (never direct
-		// sun, dynamic lights, or emissives).
+		// FX-12 / ENG-65: combine material AO (ORMS.x) with screen-space GTAO via min()
+		// and decode world-space GTAO bent normal from ao_texture.ba for directional
+		// ambient/IBL steering and specular occlusion.
 		float matAO = AO;
 		float ssao = 1.0;
+		vec3 bentN = N;
 		if ( u_global.viewDepth.w > 0.0 ) {
 			vec2 aoFrame = vec2( textureSize( ao_texture, 0 ) ) * max( u_global.softParticleNear.y, 1.0 );
-			float rawAo = texture( ao_texture, gl_FragCoord.xy / aoFrame ).r;
-			ssao = mix( 1.0, rawAo, clamp( u_global.viewDepth.w, 0.0, 1.0 ) );
+			vec4 aoSample = texture( ao_texture, gl_FragCoord.xy / aoFrame );
+			float aoAmt = clamp( u_global.viewDepth.w, 0.0, 1.0 );
+			ssao = mix( 1.0, aoSample.r, aoAmt );
+			if ( aoSample.g > 0.001 ) {
+				vec3 bn = OctDecodeNormal( aoSample.ba );
+				vec3 geomN = normalize( var_Normal.xyz );
+				// Steer toward unoccluded bent normal proportionally to occlusion
+				// (exact N on open surfaces) with silhouette-bleed normal guard.
+				float bendWeight = clamp( ( 1.0 - ssao ) * 1.15, 0.0, 0.85 ) * aoAmt;
+				float agree = smoothstep( -0.15, 0.35, dot( bn, geomN ) );
+				bentN = normalize( mix( N, bn, bendWeight * agree ) );
+			}
 		}
 		AO = min( matAO, ssao );
 
@@ -634,7 +644,7 @@ void main() {
 				#endif
 				// Pass un-occluded ambientColor so AO is applied once inside CalcIBLContribution.
 				vec3 rawAmbient = ( AO > 1e-4 ) ? ( ambientColor / AO ) : vec3( 0.0 );
-				CalcIBLContribution( roughness, N, E, NE, diffuse.rgb, specular.rgb, dfg, AO,
+				CalcIBLContribution( roughness, N, bentN, E, NE, diffuse.rgb, specular.rgb, dfg, AO,
 					useDiffuseIBL, rawAmbient, iblSpec, diffAmbient );
 			}
 

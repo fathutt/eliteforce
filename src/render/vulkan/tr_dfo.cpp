@@ -12,6 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // VARS skin registry, .dfo clip registry, and engine-side G2API facade (MDL-05).
 
 #include "tr_dfo.h"
+#include "tr_thruster_mesh.h"
 #include "tr_dfw_instancing.h"
 #include "tr_dfo_pose_batch.h"
 #include "tr_dfo_vbo_pack.h"
@@ -317,6 +318,21 @@ struct dfoRenderModel_t
 	bool gpuFailed = false;
 	uint32_t gpuGeneration = 0;
 	std::vector<std::vector<std::vector<DfoGpuSurfaceRange>>> gpuRanges;
+	// ENG-58 / ENG-66: Auto-detected local thruster nozzles from ship engine-glow meshes.
+	struct AutoThruster {
+		float localPos[3];
+		float localDir[3];
+		float radius;
+		float radiusRight;
+		float radiusUp;
+		float rectness;
+		float length;
+		float throttle;
+		int style;
+		bool hasCustomColor;
+		float colorRgb[3];
+	};
+	std::vector<AutoThruster> autoThrusters;
 };
 
 struct SkinSlot
@@ -446,6 +462,18 @@ std::deque<srfDfo_t> gFrameDfoSurfs;
 std::deque<srfDfoGore_t> gFrameGoreSurfs;
 std::deque<srfDfoInstanced_t> gFrameInstancedSurfs;
 std::vector<df3::instancing::GpuInstanceData> gFrameInstanceData;
+
+struct ShipMotionTrack
+{
+	qhandle_t hModel = 0;
+	vec3_t origin = { 0.0f, 0.0f, 0.0f };
+	float smoothThrottle = 0.0f;
+	int lastTimeMs = 0;
+	bool matched = false;
+};
+
+std::vector<ShipMotionTrack> gPrevShipMotion;
+std::vector<ShipMotionTrack> gCurShipMotion;
 
 int64_t gG2Time[NUM_G2T_TIME] = { 0, 0 };
 
@@ -1365,6 +1393,8 @@ void R_DfoShutdown(void)
 	gFrameGoreSurfs.clear();
 	gFrameInstancedSurfs.clear();
 	gFrameInstanceData.clear();
+	gPrevShipMotion.clear();
+	gCurShipMotion.clear();
 }
 
 void R_DfoBeginFrame(void)
@@ -1376,6 +1406,10 @@ void R_DfoBeginFrame(void)
 	gFrameGoreSurfs.clear();
 	gFrameInstancedSurfs.clear();
 	gFrameInstanceData.clear();
+	gPrevShipMotion.swap(gCurShipMotion);
+	gCurShipMotion.clear();
+	for (auto& t : gPrevShipMotion)
+		t.matched = false;
 }
 
 void R_DfoClearForHunk(void)
@@ -1391,6 +1425,8 @@ void R_DfoClearForHunk(void)
 	gInstances.clear();
 	gFramePoses.clear();
 	gFramePoseCount = 0;
+	gPrevShipMotion.clear();
+	gCurShipMotion.clear();
 	gFrameGore.clear();
 	gFrameDfoSurfs.clear();
 	gFrameGoreSurfs.clear();
@@ -1811,6 +1847,187 @@ qhandle_t RE_RegisterModel(const char* name)
 	EnsureDfoGpuBuffers(rm.get());
 
 	InitDfoClipRestPoseAndBounds(rm.get(), resolved);
+
+	// ENG-58 / ENG-66 (BUG-22): Scan LOD0 meshes once for ship engine-glow / thruster nozzles
+	// using connected triangle islands so multi-grille and twin-nacelle spacecraft
+	// place nozzles strictly inside each actual engine housing without AABB drift.
+	{
+		auto hasSub = [](const std::string& hay, const char* needle) -> bool {
+			const std::string low = NormalizePathLower(hay.c_str());
+			return low.find(needle) != std::string::npos;
+		};
+		const auto& dfoData = dfoModel->dfo;
+		if (!dfoData.geosets.empty()) {
+			const auto& meshes = dfoData.geosets[0];
+			for (const auto& m : meshes) {
+				const size_t nv = m.VertexCount();
+				if (nv < 3) continue;
+				if (hasSub(m.name, "headlight") || hasSub(m.name, "beacon") || hasSub(m.name, "cockpit")) continue;
+				const bool isGlowMesh = hasSub(m.name, "ion_glow") || hasSub(m.name, "engine_glow") || hasSub(m.name, "thruster");
+				if (!isGlowMesh) continue;
+
+				std::vector<uint32_t> parent(nv);
+				for (size_t i = 0; i < nv; ++i) parent[i] = static_cast<uint32_t>(i);
+				auto findRoot = [&](uint32_t x) {
+					while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+					return x;
+				};
+				auto unite = [&](uint32_t a, uint32_t b) {
+					a = findRoot(a); b = findRoot(b);
+					if (a != b) parent[a] = b;
+				};
+				for (const auto& s : m.surfaces) {
+					for (size_t k = 0; k + 2 < s.indices.size(); k += 3) {
+						const uint32_t i0 = s.indices[k], i1 = s.indices[k + 1], i2 = s.indices[k + 2];
+						if (i0 < nv && i1 < nv && i2 < nv) {
+							unite(i0, i1);
+							unite(i1, i2);
+						}
+					}
+				}
+				if (nv <= 512) {
+					for (size_t i = 0; i < nv; ++i) {
+						const float xi = m.positions[i * 3], yi = m.positions[i * 3 + 1], zi = m.positions[i * 3 + 2];
+						for (size_t j = i + 1; j < nv; ++j) {
+							const float dx = xi - m.positions[j * 3];
+							const float dy = yi - m.positions[j * 3 + 1];
+							const float dz = zi - m.positions[j * 3 + 2];
+							if (dx * dx + dy * dy + dz * dz <= 16.0f)
+								unite(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
+						}
+					}
+				}
+
+				struct Island {
+					float mn[3] = { 1e9f, 1e9f, 1e9f };
+					float mx[3] = { -1e9f, -1e9f, -1e9f };
+					std::vector<uint32_t> vertIndices;
+				};
+				std::unordered_map<uint32_t, Island> islands;
+				for (size_t i = 0; i < nv; ++i) {
+					Island& isl = islands[findRoot(static_cast<uint32_t>(i))];
+					for (int c = 0; c < 3; ++c) {
+						const float v = m.positions[i * 3 + c];
+						isl.mn[c] = std::min(isl.mn[c], v);
+						isl.mx[c] = std::max(isl.mx[c], v);
+					}
+					isl.vertIndices.push_back(static_cast<uint32_t>(i));
+				}
+
+				std::vector<Island> sortedIslands;
+				sortedIslands.reserve(islands.size());
+				for (auto& kv : islands) {
+					if (kv.second.vertIndices.size() >= 3) sortedIslands.push_back(std::move(kv.second));
+				}
+				std::sort(sortedIslands.begin(), sortedIslands.end(), [](const Island& a, const Island& b) {
+					return (a.mn[1] + a.mx[1]) < (b.mn[1] + b.mx[1]);
+				});
+
+				bool hasMeshColor = false;
+				float meshColorRgb[3] = { 0.0f, 0.0f, 0.0f };
+				for (const auto& s : m.surfaces) {
+					if (s.material < 0 || (size_t)s.material >= rm->materials.size()) continue;
+					const shader_t* sh = rm->materials[(size_t)s.material];
+					if (!sh || sh == tr.defaultShader) continue;
+					const shaderStage_t* pickedStage = nullptr;
+					for (int st = 0; st < MAX_SHADER_STAGES; ++st) {
+						const shaderStage_t* stg = sh->stages[st];
+						if (!stg || !stg->active) continue;
+						if (stg->glow && stg->bundle[0].image[0] && stg->bundle[0].image[0]->imgName[0]) {
+							pickedStage = stg;
+							break;
+						}
+						if (!pickedStage && !stg->bundle[0].isLightmap && stg->bundle[0].image[0] && stg->bundle[0].image[0]->imgName[0]) {
+							pickedStage = stg;
+						}
+					}
+					if (!pickedStage) continue;
+					float tint[3] = { 1.0f, 1.0f, 1.0f };
+					if (pickedStage->bundle[0].rgbGen == CGEN_CONST) {
+						tint[0] = pickedStage->bundle[0].constantColor[0] * (1.0f / 255.0f);
+						tint[1] = pickedStage->bundle[0].constantColor[1] * (1.0f / 255.0f);
+						tint[2] = pickedStage->bundle[0].constantColor[2] * (1.0f / 255.0f);
+					}
+					byte* pic = nullptr;
+					int pw = 0, ph = 0;
+					R_LoadImage(pickedStage->bundle[0].image[0]->imgName, &pic, &pw, &ph);
+					if (pic) {
+						hasMeshColor = df3::volumetric::ExtractNozzleColorFromRgba8(pic, pw, ph, tint, meshColorRgb);
+						R_ImageFreePixels(pic);
+						if (hasMeshColor) break;
+					}
+				}
+
+				const bool isIon = hasSub(m.name, "ion");
+				const int style = isIon
+					? static_cast<int>(df3::volumetric::ThrusterStyle::IonCyan)
+					: static_cast<int>(df3::volumetric::ThrusterStyle::AfterburnerOrange);
+
+				for (const Island& isl : sortedIslands) {
+					float halfW = 8.0f, halfH = 8.0f, rectness = 0.0f;
+					df3::volumetric::ClassifyNozzleShape(
+						m.positions.data(), isl.vertIndices.data(), isl.vertIndices.size(),
+						halfW, halfH, rectness);
+
+					const float radRight = Com_Clamp(6.0f, 120.0f, halfW * 0.86f);
+					const float radUp    = Com_Clamp(6.0f, 45.0f, halfH * 0.88f);
+					const float minR = std::min(radRight, radUp);
+					const float maxR = std::max(radRight, radUp);
+
+					dfoRenderModel_t::AutoThruster at{};
+					at.localPos[0] = isl.mn[0] - 4.0f;
+					at.localPos[1] = 0.5f * (isl.mn[1] + isl.mx[1]);
+					at.localPos[2] = 0.5f * (isl.mn[2] + isl.mx[2]);
+					at.localDir[0] = -1.0f; at.localDir[1] = 0.0f; at.localDir[2] = 0.0f;
+					at.radius = 0.5f * (radRight + radUp);
+					at.radiusRight = radRight;
+					at.radiusUp = radUp;
+					at.rectness = rectness;
+					at.length = Com_Clamp(40.0f, 165.0f, minR * 5.2f + maxR * 0.55f);
+					at.throttle = (rectness > 0.5f) ? 0.82f : 0.85f;
+					at.style = style;
+					at.hasCustomColor = hasMeshColor;
+					if (hasMeshColor) {
+						at.colorRgb[0] = meshColorRgb[0];
+						at.colorRgb[1] = meshColorRgb[1];
+						at.colorRgb[2] = meshColorRgb[2];
+					}
+					rm->autoThrusters.push_back(at);
+				}
+			}
+			if (rm->autoThrusters.empty()) {
+				for (const auto& m : meshes) {
+					if (m.positions.size() < 9 || !hasSub(m.name, "pod")) continue;
+					bool hasEngineMat = false;
+					for (const auto& s : m.surfaces) {
+						if (s.material >= 0 && (size_t)s.material < dfoData.materials.size()
+							&& hasSub(dfoData.materials[(size_t)s.material], "engine")) {
+							hasEngineMat = true;
+							break;
+						}
+					}
+					if (!hasEngineMat) continue;
+					float mn[3] = { 1e9f, 1e9f, 1e9f }, mx[3] = { -1e9f, -1e9f, -1e9f };
+					for (size_t vi = 0; vi + 2 < m.positions.size(); vi += 3) {
+						for (int k = 0; k < 3; ++k) {
+							mn[k] = std::min(mn[k], m.positions[vi + k]);
+							mx[k] = std::max(mx[k], m.positions[vi + k]);
+						}
+					}
+					const float rad = Com_Clamp(12.0f, 28.0f, (mx[2] - mn[2]) * 0.14f);
+					dfoRenderModel_t::AutoThruster at{};
+					at.localPos[0] = mn[0] - 4.0f;
+					at.localPos[1] = 0.5f * (mn[1] + mx[1]);
+					at.localPos[2] = 0.5f * (mn[2] + mx[2]);
+					at.localDir[0] = -1.0f; at.localDir[1] = 0.0f; at.localDir[2] = 0.0f;
+					at.radius = rad; at.radiusRight = rad; at.radiusUp = rad; at.rectness = 0.0f;
+					at.length = rad * 6.8f; at.throttle = 0.90f;
+					at.style = static_cast<int>(df3::volumetric::ThrusterStyle::AfterburnerOrange);
+					rm->autoThrusters.push_back(at);
+				}
+			}
+		}
+	}
 
 	Q_strncpyz(mod->name, name, sizeof(mod->name));
 	mod->type = MOD_DFO;
@@ -2632,6 +2849,111 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 				}
 			}
 		}
+	}
+}
+
+void R_DfoEmitAutoThrusters(const refEntity_t* ent)
+{
+	if (!ent || ent->reType != RT_MODEL || ent->hModel <= 0 || (ent->renderfx & RF_FIRST_PERSON))
+		return;
+	const int mode = r_autoThrusters ? r_autoThrusters->integer : 1;
+	if (mode <= 0)
+		return;
+	model_t* mod = R_GetModelByHandle(ent->hModel);
+	if (!mod || mod->type != MOD_DFO || !mod->data.dfo)
+		return;
+	const dfoRenderModel_t* rm = static_cast<const dfoRenderModel_t*>(mod->data.dfo);
+	if (rm->autoThrusters.empty())
+		return;
+
+	// BUG-22: Track per-ship motion across frames so plumes ignite only while moving/flying.
+	float throttleScale = 1.0f;
+	if (mode == 1) {
+		const int nowMs = tr.refdef.time;
+		ShipMotionTrack* bestPrev = nullptr;
+		float bestDistSq = 512.0f * 512.0f;
+		for (auto& prev : gPrevShipMotion) {
+			if (prev.matched || prev.hModel != ent->hModel)
+				continue;
+			vec3_t delta;
+			VectorSubtract(ent->origin, prev.origin, delta);
+			const float dSq = DotProduct(delta, delta);
+			if (dSq < bestDistSq) {
+				bestDistSq = dSq;
+				bestPrev = &prev;
+			}
+		}
+
+		float smoothThrottle = 0.0f;
+		if (bestPrev) {
+			bestPrev->matched = true;
+			const float dt = static_cast<float>(nowMs - bestPrev->lastTimeMs) * 0.001f;
+			if (dt > 0.0005f && dt < 0.25f) {
+				const float speed = std::sqrt(bestDistSq) / dt;
+				const float target = (speed > 18.0f)
+					? Com_Clamp(0.45f, 1.35f, 0.45f + (speed - 18.0f) / 360.0f)
+					: 0.0f;
+				const float alpha = 1.0f - std::exp(-8.0f * dt);
+				smoothThrottle = bestPrev->smoothThrottle + (target - bestPrev->smoothThrottle) * alpha;
+			} else if (dt <= 0.0005f) {
+				smoothThrottle = bestPrev->smoothThrottle;
+			}
+		}
+
+		ShipMotionTrack cur{};
+		cur.hModel = ent->hModel;
+		VectorCopy(ent->origin, cur.origin);
+		cur.smoothThrottle = smoothThrottle;
+		cur.lastTimeMs = nowMs;
+		gCurShipMotion.push_back(cur);
+
+		if (smoothThrottle < 0.03f)
+			return;
+		throttleScale = smoothThrottle;
+	}
+
+	const float sx = (ent->modelScale[0] > 1e-4f) ? ent->modelScale[0] : 1.0f;
+	const float sy = (ent->modelScale[1] > 1e-4f) ? ent->modelScale[1] : 1.0f;
+	const float sz = (ent->modelScale[2] > 1e-4f) ? ent->modelScale[2] : 1.0f;
+	const float avgScale = (sx + sy + sz) * (1.0f / 3.0f);
+
+	for (size_t i = 0; i < rm->autoThrusters.size(); ++i) {
+		const auto& at = rm->autoThrusters[i];
+		const float lx = at.localPos[0] * sx;
+		const float ly = at.localPos[1] * sy;
+		const float lz = at.localPos[2] * sz;
+
+		refEntity_t thr;
+		Com_Memset(&thr, 0, sizeof(thr));
+		thr.reType = RT_THRUSTER;
+		for (int c = 0; c < 3; ++c) {
+			thr.origin[c] = ent->origin[c]
+				+ ent->axis[0][c] * lx
+				+ ent->axis[1][c] * ly
+				+ ent->axis[2][c] * lz;
+			thr.axis[0][c] = ent->axis[0][c] * at.localDir[0]
+				+ ent->axis[1][c] * at.localDir[1]
+				+ ent->axis[2][c] * at.localDir[2];
+		}
+		if (VectorNormalize(thr.axis[0]) < 1e-4f)
+			continue;
+		VectorCopy(ent->axis[1], thr.axis[1]);
+		VectorCopy(ent->axis[2], thr.axis[2]);
+		thr.radius = at.radius * avgScale;
+		thr.oldorigin[0] = (at.radiusRight > 0.0f ? at.radiusRight : at.radius) * sy;
+		thr.oldorigin[1] = (at.radiusUp > 0.0f ? at.radiusUp : at.radius) * sz;
+		thr.oldorigin[2] = at.rectness;
+		thr.saberLength = at.length * avgScale;
+		thr.skinNum = at.style;
+		if (at.hasCustomColor) {
+			thr.shaderRGBA[0] = static_cast<byte>(Com_Clamp(0.0f, 255.0f, at.colorRgb[0] * 255.0f));
+			thr.shaderRGBA[1] = static_cast<byte>(Com_Clamp(0.0f, 255.0f, at.colorRgb[1] * 255.0f));
+			thr.shaderRGBA[2] = static_cast<byte>(Com_Clamp(0.0f, 255.0f, at.colorRgb[2] * 255.0f));
+		}
+		thr.shaderTexCoord[0] = at.throttle * throttleScale;
+		thr.shaderTexCoord[1] = (i == 0 || i == rm->autoThrusters.size() - 1) ? 1.0f : 0.0f;
+		thr.shaderTime = static_cast<float>(i + 1) * 1.37f;
+		RE_AddRefEntityToScene(&thr);
 	}
 }
 

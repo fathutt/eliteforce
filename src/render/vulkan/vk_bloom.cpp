@@ -72,6 +72,7 @@ static std::vector<LoadedColorLut> s_colorLutCache;
 static df3::lut::PostProcessLevelConfig s_ppConfig;
 static df3::lut::PostProcessRuntimeState s_ppState;
 static float s_ppLastTimeSec = -1.0f;
+static int s_ppLastEvalFrame = -1;
 static uint32_t s_lutCacheGen = 0;
 
 static VkDescriptorSet s_activeLutDescA = VK_NULL_HANDLE;
@@ -1510,7 +1511,8 @@ void vk_restore_state_after_post_process( void )
 }
 
 // AO pass callbacks driven by the unified mid-frame rg::Graph in vk_frame.cpp (RG-28).
-static float s_aoPush[9];
+// ENG-65: 24 floats (96B <= 128B floor) carrying GTAO params + camera world basis.
+static float s_aoPush[24];
 
 qboolean vk_ao_prepare_push( void )
 {
@@ -1538,6 +1540,23 @@ qboolean vk_ao_prepare_push( void )
 	s_aoPush[6] = (float)r_aoSlices->integer;
 	s_aoPush[7] = (float)r_aoSteps->integer;
 	s_aoPush[8] = vk.aoScale;
+	s_aoPush[9] = 0.0f;
+	s_aoPush[10] = 0.0f;
+	s_aoPush[11] = 0.0f;
+	// Camera basis matching ao.frag view_position (x=+right, y=-up, z=+forward).
+	const orientationr_t &ori = backEnd.viewParms.ori;
+	s_aoPush[12] = -ori.axis[1][0];
+	s_aoPush[13] = -ori.axis[1][1];
+	s_aoPush[14] = -ori.axis[1][2];
+	s_aoPush[15] = 0.0f;
+	s_aoPush[16] = -ori.axis[2][0];
+	s_aoPush[17] = -ori.axis[2][1];
+	s_aoPush[18] = -ori.axis[2][2];
+	s_aoPush[19] = 0.0f;
+	s_aoPush[20] =  ori.axis[0][0];
+	s_aoPush[21] =  ori.axis[0][1];
+	s_aoPush[22] =  ori.axis[0][2];
+	s_aoPush[23] = 0.0f;
 	return qtrue;
 }
 
@@ -1590,8 +1609,9 @@ void vk_ao_debug( void )
 	// at a different size from the term the frame is multiplied by would be a
 	// picture of something nobody sees - and this view is what every check in
 	// the bench photographs.
+	const float debugPush[2] = { vk.aoScale, (float)r_aoDebug->integer };
 	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( vk.aoScale ), &vk.aoScale );
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( debugPush ), debugPush );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
 	// Everything the pass clobbered, put back: the drawing that follows is the
@@ -1705,25 +1725,11 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 
 	uint32_t mask = 0u;
 
-	// ENG-55: Update zonal post_process_volume morphing on real world views.
+	// ENG-55 / ENG-64: Ensure zonal post_process_volume morphing is current for this view.
 	const bool isRealWorldView = !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
 		&& backEnd.viewParms.portalView == PV_NONE;
 	if ( isRealWorldView ) {
-		const float nowSec = backEnd.refdef.floatTime;
-		const bool isCut = ( backEnd.refdef.rdflags & RDF_CAMERA_CUT ) != 0;
-		const float dtSec = ( s_ppLastTimeSec >= 0.0f && nowSec >= s_ppLastTimeSec )
-			? ( nowSec - s_ppLastTimeSec ) : 0.0f;
-		s_ppLastTimeSec = nowSec;
-
-		if ( r_postProcessVolumes && r_postProcessVolumes->integer != 0 ) {
-			df3::lut::EvaluatePostProcessState( s_ppConfig, backEnd.viewParms.ori.origin,
-				dtSec, isCut || !s_ppState.initialized, s_ppState );
-		} else {
-			df3::lut::PostProcessLevelConfig globalOnly{};
-			globalOnly.worldDefault = s_ppConfig.worldDefault;
-			df3::lut::EvaluatePostProcessState( globalOnly, backEnd.viewParms.ori.origin,
-				dtSec, true, s_ppState );
-		}
+		R_UpdatePostProcessStateForView();
 		s_activeBloomScale[0] = s_ppState.bloomScale;
 	} else {
 		s_activeBloomScale[0] = 1.0f;
@@ -2166,10 +2172,70 @@ void R_ParsePostProcessEntities( const char *entityString )
 	s_ppConfig = df3::lut::ParsePostProcessEntityString( entityString );
 	s_ppState = df3::lut::PostProcessRuntimeState{};
 	s_ppLastTimeSec = -1.0f;
-	if ( !s_ppConfig.worldDefault.lutName.empty() || !s_ppConfig.volumes.empty() ) {
-		CL_RefPrintf( PRINT_DEVELOPER, "ENG-55: post-process world LUT='%s' (%.2f), %zu volume(s)\n",
+	s_ppLastEvalFrame = -1;
+	if ( !s_ppConfig.worldDefault.lutName.empty() || !s_ppConfig.worldDefault.airParticlesPreset.empty() || !s_ppConfig.volumes.empty() ) {
+		CL_RefPrintf( PRINT_DEVELOPER, "ENG-55: post-process world LUT='%s' (%.2f), air='%s' (%.2f), %zu volume(s)\n",
 			s_ppConfig.worldDefault.lutName.c_str(), s_ppConfig.worldDefault.lutStrength,
+			s_ppConfig.worldDefault.airParticlesPreset.c_str(), s_ppConfig.worldDefault.airParticlesDensity,
 			s_ppConfig.volumes.size() );
+	}
+}
+
+void R_UpdatePostProcessStateForView( void )
+{
+	const bool isRealWorldView = !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
+		&& backEnd.viewParms.portalView == PV_NONE;
+	if ( !isRealWorldView ) {
+		return;
+	}
+	const float nowSec = backEnd.refdef.floatTime;
+	if ( s_ppState.initialized && s_ppLastEvalFrame == tr.frameCount && s_ppLastTimeSec == nowSec ) {
+		return;
+	}
+	const bool isCut = ( backEnd.refdef.rdflags & RDF_CAMERA_CUT ) != 0;
+	const float dtSec = ( s_ppLastTimeSec >= 0.0f && nowSec >= s_ppLastTimeSec )
+		? ( nowSec - s_ppLastTimeSec ) : 0.0f;
+	s_ppLastTimeSec = nowSec;
+	s_ppLastEvalFrame = tr.frameCount;
+
+	if ( r_postProcessVolumes && r_postProcessVolumes->integer != 0 ) {
+		df3::lut::EvaluatePostProcessState( s_ppConfig, backEnd.viewParms.ori.origin,
+			dtSec, isCut || !s_ppState.initialized, s_ppState );
+	} else {
+		df3::lut::PostProcessLevelConfig globalOnly{};
+		globalOnly.worldDefault = s_ppConfig.worldDefault;
+		df3::lut::EvaluatePostProcessState( globalOnly, backEnd.viewParms.ori.origin,
+			dtSec, true, s_ppState );
+	}
+}
+
+void R_GetPostProcessAirParticles(
+	const char **outPresetA,
+	const char **outPresetB,
+	float *outBlend,
+	float *outDensity,
+	float outColorSrgb[3],
+	float *outColorWeight )
+{
+	if ( outPresetA ) {
+		*outPresetA = s_ppState.initialized ? s_ppState.airParticlesA.c_str() : "";
+	}
+	if ( outPresetB ) {
+		*outPresetB = s_ppState.initialized ? s_ppState.airParticlesB.c_str() : "";
+	}
+	if ( outBlend ) {
+		*outBlend = s_ppState.initialized ? s_ppState.airParticlesBlend : 0.0f;
+	}
+	if ( outDensity ) {
+		*outDensity = s_ppState.initialized ? s_ppState.airParticlesDensity : 1.0f;
+	}
+	if ( outColorSrgb ) {
+		outColorSrgb[0] = s_ppState.airParticlesColor[0];
+		outColorSrgb[1] = s_ppState.airParticlesColor[1];
+		outColorSrgb[2] = s_ppState.airParticlesColor[2];
+	}
+	if ( outColorWeight ) {
+		*outColorWeight = s_ppState.initialized ? s_ppState.airParticlesColorWeight : 0.0f;
 	}
 }
 

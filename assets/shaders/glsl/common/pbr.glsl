@@ -220,20 +220,44 @@
 		return mix( nxy0, nxy1, u.z );
 	}
 
+	// ENG-65: Octahedral decode for GTAO world-space bent normals (Cigolle 2014).
+	vec3 OctDecodeNormal( vec2 f )
+	{
+		vec3 n = vec3( f.x, f.y, 1.0 - abs( f.x ) - abs( f.y ) );
+		float t = max( -n.z, 0.0 );
+		n.x += ( n.x >= 0.0 ) ? -t : t;
+		n.y += ( n.y >= 0.0 ) ? -t : t;
+		return normalize( n );
+	}
+
+	// ENG-65: Lagarde & de Rousiers (2014) rough-aware specular occlusion
+	// modulated by Jimenez (2016) bent-normal reflection visibility cone.
+	// Exact identity (1.0) on unoccluded surfaces (AO == 1.0).
+	float ComputeSpecularOcclusion( float NE, float AO, float roughness, vec3 R_world, vec3 bentN )
+	{
+		float cAo = clamp( AO, 0.0, 1.0 );
+		float cR  = clamp( roughness, 0.04, 1.0 );
+		float lagarde = clamp( pow( max( NE + cAo, 1e-5 ), exp2( -16.0 * cR - 1.0 ) ) - 1.0 + cAo, 0.0, 1.0 );
+		float bentVis = clamp( dot( R_world, bentN ) * 0.5 + 0.5, 0.0, 1.0 );
+		float coneTight = mix( 1.0, smoothstep( 0.15, 0.72, bentVis ), ( 1.0 - cAo ) * ( 1.0 - cR * 0.65 ) );
+		return clamp( lagarde * coneTight, 0.0, 1.0 );
+	}
+
 	// Specular + multiscatter IBL (Fdez-Aguera 2019, PBR-08) and diffuse
-	// irradiance sampling (IBL-01). When irradiance is non-zero and requested
-	// (dynamic USE_LIGHT_VECTOR entities), modulates directional irradiance by
-	// local lightgrid luminance so characters in shadows stay dark without
-	// double-counting baked ambient GI.
+	// irradiance sampling (IBL-01) with GTAO Bent Normals & Specular Occlusion (ENG-65).
 	void CalcIBLContribution(
-		in float roughness, in vec3 N, in vec3 E, in float NE,
+		in float roughness, in vec3 N, in vec3 bentN, in vec3 E, in float NE,
 		in vec3 diffuse, in vec3 specular, in vec2 dfg, in float AO,
 		in bool useDiffuseIBL, in vec3 gridAmbient,
 		out vec3 outSpecIBL, out vec3 outDiffAmbient )
 	{
-		vec3 R = reflect(-E, N);
-		R.y *= -1.0f;
-		vec3 N_cube = vec3( N.x, -N.y, N.z );
+		vec3 R_world = reflect( -E, N );
+		// Keep mirror reflections crisp along R_world while gently steering wide
+		// glossy lobes toward the unoccluded bent normal in occluded crevices.
+		float lobeBend = roughness * roughness * ( 1.0 - clamp( AO, 0.0, 1.0 ) ) * 0.65;
+		vec3 R_sample = normalize( mix( R_world, bentN, lobeBend ) );
+		vec3 R = vec3( R_sample.x, -R_sample.y, R_sample.z );
+		vec3 N_cube = vec3( bentN.x, -bentN.y, bentN.z );
 
 		vec3 prefilteredColor = textureLod( env_texture, R, roughness * 6.0 ).rgb;
 		vec3 irradianceColor  = texture( irradiance_texture, N_cube ).rgb;
@@ -253,6 +277,8 @@
 			? irradianceColor
 			: textureLod( env_texture, N_cube, 6.0 ).rgb;
 
+		float specAO = ComputeSpecularOcclusion( NE, AO, roughness, R_world, bentN );
+
 		vec3 kD = diffuse * max( vec3(1.0) - FssEss - FmsEms, vec3(0.0) );
 		if ( useDiffuseIBL ) {
 			// Dynamic entities use local lightgrid RGB directly so characters in warm
@@ -263,7 +289,7 @@
 			float specScale = ( irradLuma > 1e-5 )
 				? clamp( gridLuma / irradLuma, 0.0, 1.5 )
 				: clamp( gridLuma * 2.0, 0.0, 1.0 );
-			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * AO;
+			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * specAO;
 			outDiffAmbient = kD * gridAmbient * AO;
 		} else {
 			// World lightmapped surfaces: modulate specular IBL by local lightmap
@@ -274,7 +300,7 @@
 			float specScale = ( irradLuma > 1e-5 )
 				? clamp( gridLuma / irradLuma, 0.10, 1.5 )
 				: clamp( gridLuma * 2.0, 0.10, 1.0 );
-			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * AO;
+			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * specAO;
 			outDiffAmbient = gridAmbient * diffuse * AO;
 		}
 	}

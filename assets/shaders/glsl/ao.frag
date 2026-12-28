@@ -62,12 +62,32 @@ layout( push_constant ) uniform Push {
     // the same numbers, which is why a half-sized term is not an approximation
     // of a different quantity but the same integral evaluated in fewer places.
     float scale;
+    float pad0;
+    float pad1;
+    float pad2;
+
+    // ENG-65: Camera world-space basis matching view_position's reconstructed
+    // axes (x = +right, y = -up, z = +forward) so the bent normal leaves this
+    // pass directly in world space.
+    vec4 camRight;
+    vec4 camNegUp;
+    vec4 camForward;
 } pc;
 
-layout( location = 0 ) out vec2 out_ao;
+layout( location = 0 ) out vec4 out_ao;
 
 const float PI = 3.14159265359;
 const float MIN_ELEVATION = 0.03;
+
+vec2 oct_encode( vec3 n )
+{
+    n /= ( abs( n.x ) + abs( n.y ) + abs( n.z ) + 1e-6 );
+    if ( n.z < 0.0 ) {
+        vec2 s = vec2( ( n.x >= 0.0 ) ? 1.0 : -1.0, ( n.y >= 0.0 ) ? 1.0 : -1.0 );
+        n.xy = ( 1.0 - abs( n.yx ) ) * s;
+    }
+    return n.xy;
+}
 
 // The view-space position of a pixel, from its depth.
 //
@@ -169,7 +189,7 @@ void main()
     // one here is both correct and most of the cost of a frame of sky.
     // Nought, because depth runs backwards (vk_local.h): the far plane is 0.
     if ( depth <= 0.0 ) {
-        out_ao = vec2( 1.0, 0.0 );
+        out_ao = vec4( 1.0, 0.0, 0.0, 0.0 );
         return;
     }
 
@@ -204,6 +224,8 @@ void main()
     float noise = dither( pixel );
     float visibility = 0.0;
     float open_sky = 0.0;
+    vec3 bent_view = vec3( 0.0 );
+    float bent_weight = 0.0;
 
     for ( int slice = 0; slice < slice_count; ++slice ) {
         float phi = PI * ( float( slice ) + noise ) / float( slice_count );
@@ -425,6 +447,15 @@ void main()
 
         visibility += weight * proj_len * 0.25 * ( a1 + a2 );
 
+        // ENG-65: Jimenez et al. (SIGGRAPH 2016) slice bent normal: midpoint of
+        // the two clamped horizons lifts back to exact `n` when unoccluded
+        // (h1 = gamma - pi/2, h2 = gamma + pi/2) and steers away from occluders.
+        float bent_angle = 0.5 * ( h1 + h2 );
+        vec3 bent_slice = ( v * cos( bent_angle ) + tangent * sin( bent_angle ) ) * proj_len
+                        + slice_normal * dot( n, slice_normal );
+        bent_view += weight * bent_slice;
+        bent_weight += weight;
+
         // AND THE SAME SLICE WITH NOTHING IN FRONT OF IT, which is what this
         // one is divided by rather than by the sum of the weights.
         //
@@ -458,8 +489,17 @@ void main()
         visibility = pow( visibility, pc.strength );
     }
 
-    // The distance goes out with it, in the second channel, so that the blur
-    // that follows can tell one surface from another without a second texture
-    // and a second fetch per tap.
-    out_ao = vec2( visibility, p.z );
+    vec3 bn_view = ( bent_weight > 1e-6 && dot( bent_view, bent_view ) > 1e-8 )
+        ? normalize( bent_view )
+        : n;
+    vec3 bn_world = bn_view.x * pc.camRight.xyz
+                  + bn_view.y * pc.camNegUp.xyz
+                  + bn_view.z * pc.camForward.xyz;
+    float bn_len = length( bn_world );
+    bn_world = ( bn_len > 1e-5 ) ? ( bn_world / bn_len ) : vec3( 0.0, 0.0, 1.0 );
+    vec2 bn_oct = oct_encode( bn_world );
+
+    // Channels: r = visibility, g = view-space depth (for bilateral blur),
+    // ba = octahedral world-space bent normal (ENG-65).
+    out_ao = vec4( visibility, p.z, bn_oct.x, bn_oct.y );
 }

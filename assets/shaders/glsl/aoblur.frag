@@ -32,66 +32,73 @@
 
 layout( set = 0, binding = 0 ) uniform sampler2D ao_texture;
 
-layout( location = 0 ) out vec2 out_ao;
+layout( location = 0 ) out vec4 out_ao;
 
-// How far a neighbour's distance may differ, as a FRACTION of this pixel's own.
-//
-// Relative and not absolute, because "near enough to be the same surface" is
-// not a fixed number of world units: a tenth is the width of a doorway at arm's
-// length and the width of a hangar across a level. An absolute tolerance is
-// either useless close up or useless far away, and there is no value that is
-// neither.
 const float DEPTH_TOLERANCE = 0.1;
 
 const int RADIUS = 2;
+
+vec2 oct_encode( vec3 n )
+{
+    n /= ( abs( n.x ) + abs( n.y ) + abs( n.z ) + 1e-6 );
+    if ( n.z < 0.0 ) {
+        vec2 s = vec2( ( n.x >= 0.0 ) ? 1.0 : -1.0, ( n.y >= 0.0 ) ? 1.0 : -1.0 );
+        n.xy = ( 1.0 - abs( n.yx ) ) * s;
+    }
+    return n.xy;
+}
+
+vec3 oct_decode( vec2 f )
+{
+    vec3 n = vec3( f.x, f.y, 1.0 - abs( f.x ) - abs( f.y ) );
+    float t = max( -n.z, 0.0 );
+    n.x += ( n.x >= 0.0 ) ? -t : t;
+    n.y += ( n.y >= 0.0 ) ? -t : t;
+    return normalize( n );
+}
 
 void main()
 {
     ivec2 size = textureSize( ao_texture, 0 );
     ivec2 pixel = ivec2( gl_FragCoord.xy );
 
-    vec2 here = texelFetch( ao_texture, pixel, 0 ).rg;
+    vec4 here = texelFetch( ao_texture, pixel, 0 );
 
     float depth = here.y;
 
-    // NOTHING WAS DRAWN HERE. ao.frag answers one and writes a distance of zero
-    // where the depth buffer holds its clear value, and a relative tolerance
-    // against zero admits nothing and rejects nothing in a way that depends on
-    // the sign of a float. The sky is one; it stays one.
+    // Sky pixels have depth == 0.0 and stay untouched.
     if ( depth == 0.0 ) {
         out_ao = here;
         return;
     }
 
     float sum = 0.0;
+    vec3 sum_bent = vec3( 0.0 );
     float weight = 0.0;
 
     for ( int y = -RADIUS; y <= RADIUS; ++y ) {
         for ( int x = -RADIUS; x <= RADIUS; ++x ) {
             ivec2 at = pixel + ivec2( x, y );
 
-            // OFF THE EDGE OF THE FRAME IS NOT A NEIGHBOUR. texelFetch outside
-            // the image is undefined and this driver returns zero, which is a
-            // visibility of nought - so a border two pixels wide would come
-            // back darker than the picture, all the way round, and look
-            // exactly like a vignette somebody meant.
             if ( any( lessThan( at, ivec2( 0 ) ) ) || any( greaterThanEqual( at, size ) ) ) {
                 continue;
             }
 
-            vec2 tap = texelFetch( ao_texture, at, 0 ).rg;
+            vec4 tap = texelFetch( ao_texture, at, 0 );
 
             if ( abs( tap.y - depth ) > DEPTH_TOLERANCE * abs( depth ) ) {
                 continue;
             }
 
             sum += tap.x;
+            sum_bent += oct_decode( tap.ba );
             weight += 1.0;
         }
     }
 
-    // The centre tap is always taken, so the weight cannot be zero - but the
-    // guard costs nothing and the alternative is a division that produces a
-    // NaN which then multiplies the frame.
-    out_ao = vec2( ( weight > 0.0 ) ? ( sum / weight ) : here.x, depth );
+    float vis = ( weight > 0.0 ) ? ( sum / weight ) : here.x;
+    vec2 bent_oct = ( dot( sum_bent, sum_bent ) > 1e-8 )
+        ? oct_encode( normalize( sum_bent ) )
+        : here.ba;
+    out_ao = vec4( vis, depth, bent_oct.x, bent_oct.y );
 }

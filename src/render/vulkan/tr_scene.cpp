@@ -348,6 +348,13 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	}
 
 	r_numentities++;
+
+	// ENG-58: Emit auto-detected 3D ion thruster plumes AFTER committing this
+	// entity's slot so recursive RE_AddRefEntityToScene calls never overwrite
+	// backEndData->entities[r_numentities] (or leave an uninitialized tail slot).
+	if ( ent->reType == RT_MODEL && ent->hModel > 0 ) {
+		R_DfoEmitAutoThrusters( ent );
+	}
 }
 
 /************************************************************************************************
