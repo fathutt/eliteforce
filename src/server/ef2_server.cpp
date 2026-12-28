@@ -3318,6 +3318,7 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		}
 		snap.scale = (e->s.scale > 0.0f) ? e->s.scale : 1.0f;
 		snap.alpha = e->s.alpha;
+		snap.animationRate = (e->s.animationRate > 0.0f && std::isfinite(e->s.animationRate)) ? e->s.animationRate : 1.0f;
 		snap.anim = e->s.anim;
 		snap.frame = e->s.frame;
 		snap.torsoAnim = e->s.torso_anim;

@@ -1670,7 +1670,11 @@ static qboolean ApplyStageDef( shaderStage_t *stage, const df3::dfm::StageDef &s
 		case df3::dfm::MapKind::ClampImage:
 		case df3::dfm::MapKind::ScreenMap: {
 			imgFlags_t flags = baseFlags();
-			if ( sd.mapKind == df3::dfm::MapKind::ClampImage ) {
+			const bool isVfxSpriteCard =
+				( Q_stristr( sd.mapName.c_str(), "sprites/" ) != nullptr ||
+				  Q_stristr( sd.mapName.c_str(), "gfx/effects/" ) != nullptr ) &&
+				sd.tcMods.empty();
+			if ( sd.mapKind == df3::dfm::MapKind::ClampImage || isVfxSpriteCard ) {
 				flags |= IMGFLAG_CLAMPTOEDGE;
 			} else if ( sd.mapKind == df3::dfm::MapKind::ScreenMap ) {
 				stage->bundle[0].isScreenMap = qtrue;

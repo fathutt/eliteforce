@@ -58,7 +58,7 @@ campaign {
 				cookie_cone: 105
 				cookie_contrast: 0.78
 				cookie_volumetric: 0.95
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s02e03 {
@@ -85,7 +85,7 @@ campaign {
 				cookie_cone: 105
 				cookie_contrast: 0.75
 				cookie_volumetric: 0.80
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s02e04 {
@@ -147,7 +147,7 @@ campaign {
 				cookie_cone: 105
 				cookie_contrast: 0.78
 				cookie_volumetric: 0.85
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s02e09 {
@@ -174,7 +174,7 @@ campaign {
 				cookie_cone: 105
 				cookie_contrast: 0.80
 				cookie_volumetric: 0.90
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		hub {

@@ -273,7 +273,9 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 {
 	Clear();
 	std::vector<std::string> warnings;
-	if (!dfw::ReadBytes(dfwBytes.data(), dfwBytes.size(), world_, err, &warnings))
+	dfw::ReadOptions readOpts;
+	readOpts.skipGeometry = true;
+	if (!dfw::ReadBytes(dfwBytes.data(), dfwBytes.size(), world_, err, &warnings, readOpts))
 		return false;
 
 	ef2EntityString_ = BuildEf2EntitiesText(world_);

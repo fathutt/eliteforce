@@ -296,6 +296,14 @@ void AdvanceTrackTimeAndMarkers(const dfo_model::ModelDef& md,
 
     const bool safeDt = std::isfinite(dtSec) && (dtSec > 0.0f);
     const float stepDt = safeDt ? dtSec : 0.0f;
+    // FIX-08: EF2's Animate::NewAnim flips ANIM_TOGGLEBIT every time a looping
+    // locomotion clip restarts on EV_AnimDone; ignore pure toggle-bit restarts on
+    // looping clips so walking/running NPCs never hitch or crossfade over themselves.
+    const bool sameLoopingToggle =
+        tr.initialized && (animIdx == tr.animIdx) && loop && !explicitFrame && (animKey != tr.animKey);
+    if (sameLoopingToggle) {
+        tr.animKey = animKey;
+    }
     const bool changed = !tr.initialized || (animKey != tr.animKey);
     if (changed) {
         if (tr.initialized && !firstSpawn) {

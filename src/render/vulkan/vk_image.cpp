@@ -1792,13 +1792,17 @@ void vk_update_descriptor_set( image_t *image, qboolean mipmap ) {
 	sampler_def.address_mode = image->wrapClampMode;
 
 	df3::vk_sampler::ImageFilterClass cls{};
+	const char *imgNameStr = image->imgName ? image->imgName : "";
 	cls.hasMipmaps = ( mipmap != qfalse );
+	// FIX-08: Keep sky domes / rotating nebulae and soft VFX sprite cards smoothly filtered
+	// even under boomer-shooter NEAREST world albedo so nebulae never step and cards never box.
+	const bool isSmoothVfxOrSky = df3::vk_sampler::IsSmoothVfxOrSkyTextureName( imgNameStr );
 	cls.isNormalMap = ( image->type == PHYS_NORMAL || image->type == PHYS_NORMALHEIGHT ||
-		( image->flags & IMGFLAG_SMOOTH_FILTER ) != 0 );
+		( image->flags & IMGFLAG_SMOOTH_FILTER ) != 0 || isSmoothVfxOrSky );
 	cls.isLightmap = ( ( image->flags & IMGFLAG_LIGHTMAP ) != 0 );
 	cls.isCubemap = ( ( image->flags & IMGFLAG_CUBEMAP ) != 0 );
 	cls.is3DVolume = ( image->depth > 1 );
-	cls.isUiOrService = df3::vk_sampler::IsUiOrServiceTextureName( image->imgName ? image->imgName : "" );
+	cls.isUiOrService = df3::vk_sampler::IsUiOrServiceTextureName( imgNameStr );
 	cls.retroEffects = ( R_GetActiveRetroEffectsTier() > 0 );
 
 	const df3::vk_sampler::ResolvedGlFilter resolved = df3::vk_sampler::ResolveImageGlFilter(

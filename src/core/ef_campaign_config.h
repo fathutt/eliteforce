@@ -55,6 +55,7 @@ struct CampaignEpisode
 	std::string title;
 	std::string subtitle;
 	std::string startMap;
+	float playerViewheight = 0.0f;
 	std::vector<std::string> parts;
 	std::vector<std::string> legacyMaps;
 	bool isHub = false;

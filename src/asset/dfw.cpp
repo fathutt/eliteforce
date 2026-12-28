@@ -1697,7 +1697,8 @@ bool ReadBytes(const uint8_t* data,
 			   size_t size,
 			   World& out,
 			   std::string& err,
-			   std::vector<std::string>* warnings)
+			   std::vector<std::string>* warnings,
+			   const ReadOptions& options)
 {
 	out = World{};
 	err.clear();
@@ -2048,17 +2049,21 @@ bool ReadBytes(const uint8_t* data,
 				return false;
 			}
 
-			c.lods.resize(lodCount);
+			if (!options.skipGeometry)
+				c.lods.resize(lodCount);
 			std::vector<uint32_t> lodIndexCounts(lodCount, 0);
 			uint64_t totalLodIndices = 0;
 			for (uint32_t li = 0; li < lodCount; ++li)
 			{
-				if (!rc.F32(c.lods[li].maxError) || !rc.U32(lodIndexCounts[li]) ||
+				float lodMaxErr = 0.0f;
+				if (!rc.F32(lodMaxErr) || !rc.U32(lodIndexCounts[li]) ||
 					(lodIndexCounts[li] % 3) != 0 || lodIndexCounts[li] > kMaxClusterIndices)
 				{
 					err = "DFW CLST LOD descriptor invalid";
 					return false;
 				}
+				if (!options.skipGeometry)
+					c.lods[li].maxError = lodMaxErr;
 				totalLodIndices += lodIndexCounts[li];
 			}
 
@@ -2076,6 +2081,12 @@ bool ReadBytes(const uint8_t* data,
 			{
 				err = "DFW GEOM vertex or index stream truncated";
 				return false;
+			}
+
+			if (options.skipGeometry)
+			{
+				rg.pos += (size_t)neededGeomBytes;
+				continue;
 			}
 
 			// Read vertex streams from GEOM

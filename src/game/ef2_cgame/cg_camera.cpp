@@ -349,9 +349,9 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
     }
 
     if (changed) {
-        // CAM-02: crisp Nemesis-style hard-cut detection (>32u or >20 deg in one server tick)
-        // prevents interior room cuts from smearing through consoles and actors.
-        const bool jumpDist = gCam.hasRawCam && Dist3(rawOrg, gCam.lastRawCamOrg) > 32.0f;
+        // FIX-08: Allow fast flying EF2 camera splines (up to ~160u or 45 deg per 50ms tick)
+        // without falsely resetting the Catmull-Rom spline every tick.
+        const bool jumpDist = gCam.hasRawCam && Dist3(rawOrg, gCam.lastRawCamOrg) > 160.0f;
         float maxAngDelta = 0.0f;
         if (gCam.hasRawCam) {
             for (int i = 0; i < 3; ++i) {
@@ -359,7 +359,7 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
                                        std::fabs(df3::camera::AngleDeltaDeg(rawAng[i], gCam.lastRawCamAng[i])));
             }
         }
-        if (jumpDist || maxAngDelta > 20.0f) {
+        if (jumpDist || maxAngDelta > 45.0f) {
             ResetCutsceneSpline();
             gCam.cutsceneShotTimeSec = 0.0f;
             gCam.cutsceneDollyPushDeg = 0.0f;
@@ -721,20 +721,11 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         }
         gCam.cutsceneShotTimeSec += dt;
 
-        // CAM-02: Motivated Frakes dolly-push during active speaker dialog when script FOV is static.
-        const bool scriptFovStatic = std::fabs(ps.fov - gCam.lastScriptFov) < 0.05f;
-        const bool activeSpeech = (!ps.dialogSoundPath.empty() || ps.dialogEntNum >= 0);
-        if (activeSpeech && scriptFovStatic && targetFov >= 35.0f && targetFov <= 72.0f) {
-            gCam.cutsceneDollyPushDeg = std::min(2.8f, gCam.cutsceneDollyPushDeg + dt * (2.8f / 4.5f));
-        } else if (!scriptFovStatic) {
-            gCam.cutsceneDollyPushDeg *= std::exp(-dt * 4.0f);
-        }
+        // FIX-08: Respect hand-authored EF2 .cam paths and FOV ramps (e.g. Borg Sphere
+        // 90->150->175 flybys) without injecting synthetic drift or FOV push jitter.
+        gCam.cutsceneDollyPushDeg = 0.0f;
         gCam.lastScriptFov = ps.fov;
-        effectiveFov = std::clamp(effectiveFov - gCam.cutsceneDollyPushDeg, 24.0f, 82.0f);
-
-        float estFx = effectiveFov, estFy = 40.0f;
-        df3::camera::ComputeHorPlusFov(effectiveFov, viewportWidth, viewportHeight, aspectAdjust, estFx, estFy);
-        ApplyCinematicDrift(gCam.cutsceneShotTimeSec, estFx, gCam.trauma, outCam.viewAng);
+        effectiveFov = std::clamp(effectiveFov, 20.0f, 170.0f);
     } else {
         // 1. Stair-stepping & crouch height smoothing.
         if (gCam.hasPrevPs) {

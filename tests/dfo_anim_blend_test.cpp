@@ -838,6 +838,33 @@ void TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit()
     }
 }
 
+void TestLoopToggleBitPreservesWalkPhase()
+{
+    dfo_model::ModelDef md = BuildTestBip01Model();
+    df3::anim::AnimSystem sys;
+    df3::anim::EntityAnimInput in;
+    in.stateKey = 901;
+    in.modelIndex = 1;
+    in.rawLegsAnim = 3; // looping "walk" (duration 0.40s)
+    df3::anim::EntityAnimOutput out;
+
+    sys.BeginFrame(0.05f, 0);
+    CHECK(sys.EvaluateEntity(md, in, out));
+    sys.BeginFrame(0.05f, 50000);
+    CHECK(sys.EvaluateEntity(md, in, out));
+    sys.BeginFrame(0.05f, 100000);
+    CHECK(sys.EvaluateEntity(md, in, out));
+    const float phaseBeforeToggle = out.legsTimeSec;
+    CHECK(phaseBeforeToggle >= 0.09f && phaseBeforeToggle <= 0.11f);
+
+    // Server flips ANIM_TOGGLEBIT (0x2000) when restarting the same looping walk clip:
+    // phase must continue smoothly without resetting to 0 or self-crossfading.
+    in.rawLegsAnim = 3 | 0x2000;
+    sys.BeginFrame(0.05f, 150000);
+    CHECK(sys.EvaluateEntity(md, in, out));
+    CHECK(out.legsTimeSec > phaseBeforeToggle + 0.03f);
+}
+
 } // namespace
 
 int main()
@@ -851,6 +878,7 @@ int main()
     TestLoopFramePreLoopMarkerFiresOnce();
     TestFace01GazeSaccadesBrowsEmotionsAndMorphs();
     TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit();
+    TestLoopToggleBitPreservesWalkPhase();
     if (gFails != 0) {
         std::fprintf(stderr, "dfo_anim_blend_test: %d failure(s)\n", gFails);
         return 1;

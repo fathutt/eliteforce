@@ -474,6 +474,17 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	if ( enableCheats )
 		gEf2Server.SetCvar( "cheats", "1" );
 	gEf2Server.SetCvar( "spawntarget", spawnSpot );
+	{
+		// FIX-08: Allow per-episode player_viewheight override (e.g. EF2-scale s01e09_borg_sphere = 85 inside Season 1).
+		const df3::CampaignEpisode *ep = cfg.FindEpisodeForMap( mapClean.c_str() );
+		const float epVh = ( ep && ep->playerViewheight > 0.0f ) ? ep->playerViewheight : cfg.playerViewheight;
+		if ( epVh > 0.0f )
+		{
+			char vhBuf[32];
+			std::snprintf( vhBuf, sizeof( vhBuf ), "%.0f", epVh );
+			gEf2Server.SetCvar( "sv_defaultviewheight", vhBuf );
+		}
+	}
 
 	ef2_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
 	const std::string loadArg = spawnSpot.empty() ? mapClean : ( mapClean + "$" + spawnSpot );

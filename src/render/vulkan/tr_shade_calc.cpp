@@ -1008,25 +1008,21 @@ void RB_CalcTransformTexCoords( const texModInfo_t *tmi, float *src, float *dst 
 */
 void RB_CalcRotateTexCoords( float degsPerSecond, float *src, float *dst )
 {
-	double timeScale = tess.shaderTime; // -EC- set to double
-	double degs; // -EC- set to double
-	int64_t index;
-	float sinValue, cosValue;
+	// FIX-08: Use exact trig instead of 1024-step tr.sinTable so slow space nebulae
+	// (tcmod: rotate 1 deg/s) glide smoothly instead of jumping at ~2.8 FPS.
+	const double rad = ( -static_cast<double>( degsPerSecond ) * static_cast<double>( tess.shaderTime ) )
+		* ( M_PI / 180.0 );
+	const float sinValue = static_cast<float>( std::sin( rad ) );
+	const float cosValue = static_cast<float>( std::cos( rad ) );
 	texModInfo_t tmi;
-
-	degs = -degsPerSecond * timeScale;
-	index = degs * (FUNCTABLE_SIZE / 360.0f);
-
-	sinValue = tr.sinTable[index & FUNCTABLE_MASK];
-	cosValue = tr.sinTable[(index + FUNCTABLE_SIZE / 4) & FUNCTABLE_MASK];
 
 	tmi.matrix[0][0] = cosValue;
 	tmi.matrix[1][0] = -sinValue;
-	tmi.translate[0] = 0.5 - 0.5 * cosValue + 0.5 * sinValue;
+	tmi.translate[0] = 0.5f - 0.5f * cosValue + 0.5f * sinValue;
 
 	tmi.matrix[0][1] = sinValue;
 	tmi.matrix[1][1] = cosValue;
-	tmi.translate[1] = 0.5 - 0.5 * sinValue - 0.5 * cosValue;
+	tmi.translate[1] = 0.5f - 0.5f * sinValue - 0.5f * cosValue;
 
 	RB_CalcTransformTexCoords(&tmi, src, dst);
 }
@@ -1270,17 +1266,12 @@ void RB_CalcTransformTexMatrix( const texModInfo_t *tmi, float *matrix  )
 */
 void RB_CalcRotateTexMatrix( float degsPerSecond, float *matrix )
 {
-	float timeScale = tess.shaderTime;
-	float degs;
-	int index;
-	float sinValue, cosValue;
+	// FIX-08: Exact trig prevents 0.35 deg integer quantization jumps on space nebulae.
+	const double rad = ( -static_cast<double>( degsPerSecond ) * static_cast<double>( tess.shaderTime ) )
+		* ( M_PI / 180.0 );
+	const float sinValue = static_cast<float>( std::sin( rad ) );
+	const float cosValue = static_cast<float>( std::cos( rad ) );
 
-	degs = -degsPerSecond * timeScale;
-	index = degs * ( FUNCTABLE_SIZE / 360.0f );
-
-	sinValue = tr.sinTable[ index & FUNCTABLE_MASK ];
-	cosValue = tr.sinTable[ ( index + FUNCTABLE_SIZE / 4 ) & FUNCTABLE_MASK ];
-
-	matrix[0] = cosValue; matrix[2] = -sinValue; matrix[4] = 0.5 - 0.5 * cosValue + 0.5 * sinValue;
-	matrix[1] = sinValue; matrix[3] = cosValue;  matrix[5] = 0.5 - 0.5 * sinValue - 0.5 * cosValue;
+	matrix[0] = cosValue; matrix[2] = -sinValue; matrix[4] = 0.5f - 0.5f * cosValue + 0.5f * sinValue;
+	matrix[1] = sinValue; matrix[3] = cosValue;  matrix[5] = 0.5f - 0.5f * sinValue - 0.5f * cosValue;
 }

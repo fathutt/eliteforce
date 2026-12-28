@@ -90,6 +90,27 @@ inline bool IsUiOrServiceTextureName( std::string_view rawName ) noexcept {
 	return false;
 }
 
+// FIX-08: Classify rotating sky domes / space nebulae and soft VFX sprite cards
+// that must use smooth linear filtering so nebulae never step and cards never box.
+inline bool IsSmoothVfxOrSkyTextureName( std::string_view rawName ) noexcept {
+	if ( rawName.empty() ) {
+		return false;
+	}
+	std::string lower;
+	lower.reserve( rawName.size() );
+	for ( char ch : rawName ) {
+		lower.push_back( ch == '\\' ? '/' : static_cast<char>( std::tolower( static_cast<unsigned char>( ch ) ) ) );
+	}
+	auto startsWith = [&]( std::string_view prefix ) noexcept {
+		return lower.size() >= prefix.size() && lower.compare( 0, prefix.size(), prefix ) == 0;
+	};
+	return startsWith( "sprites/" ) || startsWith( "texture/sprites/" ) || startsWith( "textures/sprites/" ) ||
+	       startsWith( "gfx/effects/" ) || startsWith( "fx/" ) || startsWith( "models/fx/" ) ||
+	       startsWith( "model/fx/" ) || startsWith( "models/sky/" ) || startsWith( "model/sky/" ) ||
+	       startsWith( "sky/" ) || startsWith( "texture/sky/" ) || startsWith( "textures/sky/" ) ||
+	       startsWith( "texture/shaderfx/" ) || startsWith( "textures/shaderfx/" );
+}
+
 struct ResolvedGlFilter {
 	GlFilter magFilter = GlFilter::Linear;
 	GlFilter minFilter = GlFilter::Linear;

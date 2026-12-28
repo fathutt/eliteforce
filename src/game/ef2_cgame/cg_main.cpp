@@ -646,7 +646,10 @@ std::vector<const ef2_sv::EntitySnapshot *> gAttachedChildrenScratch;
 struct ResolvedEntXform
 {
 	vec3_t origin = { 0.0f, 0.0f, 0.0f };
+	// Unscaled orthonormal parent basis used for tag attachments (never double-scaled).
 	vec3_t axis[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+	// Scaled render basis (matches ent.axis) used for skinned scorch hit projection.
+	vec3_t renderAxis[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 	float scale = 1.0f;
 	int modelIndex = 0;
 	qhandle_t hModel = 0;
@@ -664,6 +667,129 @@ struct ResolvedEntXform
 };
 std::unordered_map<int, ResolvedEntXform> gResolvedParents;
 std::unordered_map<int, ResolvedEntXform> gSkyParentsScratch;
+
+// FIX-08: Sub-tick 60-144 FPS entity transform interpolation across 20 Hz server ticks
+// (smooths walking NPCs, flying ships/shuttles, moving skyportal nebulae, doors, lifts).
+struct EntityLerpState
+{
+	uint32_t spawnGen = 0;
+	int modelIndex = -1;
+	vec3_t prevOrg = { 0.0f, 0.0f, 0.0f };
+	vec3_t currOrg = { 0.0f, 0.0f, 0.0f };
+	vec3_t prevAng = { 0.0f, 0.0f, 0.0f };
+	vec3_t currAng = { 0.0f, 0.0f, 0.0f };
+	int prevFrame = 0;
+	int currFrame = 0;
+	float elapsedSec = 0.0f;
+	float stepSec = 0.05f;
+	uint64_t lastFrameSeq = 0;
+	bool initialized = false;
+};
+std::unordered_map<int, EntityLerpState> gEntityLerpMap;
+uint64_t gEntityLerpFrameSeq = 0;
+std::vector<size_t> gCachedCookieLightIndices;
+std::string gCachedCookieMap;
+vec3_t gCachedCookieViewOrg = { 0.0f, 0.0f, 0.0f };
+bool gHasCachedCookieOrigin = false;
+
+static float WrapAngleDeltaDeg( float fromDeg, float toDeg )
+{
+	float d = std::fmod( toDeg - fromDeg, 360.0f );
+	if ( d > 180.0f ) d -= 360.0f;
+	if ( d < -180.0f ) d += 360.0f;
+	return d;
+}
+
+static void EvaluateEntityLerpPose( const ef2_sv::EntitySnapshot &e,
+									float dtSec,
+									vec3_t outOrg,
+									vec3_t outAng,
+									int &outFrame,
+									int &outOldFrame,
+									float &outBacklerp )
+{
+	EntityLerpState &st = gEntityLerpMap[e.number];
+	const bool reset = !st.initialized || st.spawnGen != e.spawnGen || st.modelIndex != e.modelIndex ||
+		( gEntityLerpFrameSeq > st.lastFrameSeq + 2u );
+	st.lastFrameSeq = gEntityLerpFrameSeq;
+	if ( reset )
+	{
+		st.initialized = true;
+		st.spawnGen = e.spawnGen;
+		st.modelIndex = e.modelIndex;
+		VectorCopy( e.origin, st.prevOrg );
+		VectorCopy( e.origin, st.currOrg );
+		VectorCopy( e.angles, st.prevAng );
+		VectorCopy( e.angles, st.currAng );
+		st.prevFrame = e.frame;
+		st.currFrame = e.frame;
+		st.elapsedSec = 0.05f;
+		st.stepSec = 0.05f;
+		VectorCopy( e.origin, outOrg );
+		VectorCopy( e.angles, outAng );
+		outFrame = e.frame;
+		outOldFrame = e.frame;
+		outBacklerp = 0.0f;
+		return;
+	}
+
+	const float dx = e.origin[0] - st.currOrg[0];
+	const float dy = e.origin[1] - st.currOrg[1];
+	const float dz = e.origin[2] - st.currOrg[2];
+	const float distSq = dx * dx + dy * dy + dz * dz;
+	const float angDiff = std::max( {
+		std::fabs( WrapAngleDeltaDeg( st.currAng[0], e.angles[0] ) ),
+		std::fabs( WrapAngleDeltaDeg( st.currAng[1], e.angles[1] ) ),
+		std::fabs( WrapAngleDeltaDeg( st.currAng[2], e.angles[2] ) )
+	} );
+	const bool changed = ( distSq > 1e-4f ) || ( angDiff > 1e-3f ) || ( e.frame != st.currFrame );
+	if ( changed )
+	{
+		// Snap on teleports (>192u in one tick) or sudden camera-cut jumps.
+		if ( distSq > 192.0f * 192.0f )
+		{
+			VectorCopy( e.origin, st.prevOrg );
+			VectorCopy( e.origin, st.currOrg );
+			VectorCopy( e.angles, st.prevAng );
+			VectorCopy( e.angles, st.currAng );
+			st.prevFrame = e.frame;
+			st.currFrame = e.frame;
+			st.elapsedSec = 0.05f;
+			st.stepSec = 0.05f;
+		}
+		else
+		{
+			const float fracNow = ( st.stepSec > 1e-4f ) ? std::clamp( st.elapsedSec / st.stepSec, 0.0f, 1.0f ) : 1.0f;
+			for ( int a = 0; a < 3; ++a )
+			{
+				st.prevOrg[a] = st.prevOrg[a] + ( st.currOrg[a] - st.prevOrg[a] ) * fracNow;
+				st.prevAng[a] = st.prevAng[a] + WrapAngleDeltaDeg( st.prevAng[a], st.currAng[a] ) * fracNow;
+			}
+			VectorCopy( e.origin, st.currOrg );
+			VectorCopy( e.angles, st.currAng );
+			st.prevFrame = st.currFrame;
+			st.currFrame = e.frame;
+			if ( st.elapsedSec >= 0.015f && st.elapsedSec <= 0.12f )
+				st.stepSec = st.stepSec * 0.65f + st.elapsedSec * 0.35f;
+			else
+				st.stepSec = 0.05f;
+			st.elapsedSec = 0.0f;
+		}
+	}
+
+	if ( std::isfinite( dtSec ) && dtSec > 0.0f )
+		st.elapsedSec = std::min( st.elapsedSec + dtSec, st.stepSec * 1.5f );
+
+	const float frac = ( st.stepSec > 1e-4f ) ? std::clamp( st.elapsedSec / st.stepSec, 0.0f, 1.0f ) : 1.0f;
+	for ( int a = 0; a < 3; ++a )
+	{
+		outOrg[a] = st.prevOrg[a] + ( st.currOrg[a] - st.prevOrg[a] ) * frac;
+		outAng[a] = st.prevAng[a] + WrapAngleDeltaDeg( st.prevAng[a], st.currAng[a] ) * frac;
+	}
+	outFrame = st.currFrame;
+	outOldFrame = st.prevFrame;
+	outBacklerp = ( st.prevFrame != st.currFrame ) ? ( 1.0f - frac ) : 0.0f;
+}
 std::vector<ef2_sv::HitMarkEvent> gHitMarkScratch;
 uint32_t gScorchRng = 0x51A7F3C9u;
 bool gLastFarplaneFog = false;
@@ -868,6 +994,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	animIn.rawLegsFrame = e.frame;
 	animIn.rawTorsoAnim = resolvedTorsoRaw;
 	animIn.rawTorsoFrame = e.torsoFrame;
+	animIn.playbackRate = ( e.animationRate > 0.0f && std::isfinite( e.animationRate ) ) ? e.animationRate : 1.0f;
 	VectorCopy( e.origin, animIn.origin );
 	vec3_t entAxis[3];
 	AnglesToAxis( e.angles, entAxis );
@@ -1603,8 +1730,10 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 										bool inCameraCutscene )
 {
 	const df3::CampaignEpisode *ep = gCampaignConfig.FindEpisodeForMap( gLoadedMap.c_str() );
-	const bool skyCutscene = inCameraCutscene && sv && sv->World().IsLoaded() && sv->World().HasVisibleSky( viewOrg );
-	const bool wantFog = ep && ep->atmosphere.heightFogEnabled && !skyCutscene;
+	// FIX-08: Keep episode atmosphere consistent across cutscenes and gameplay (e.g. Borg Sphere
+	// m1l1a has a skyportal, so disabling heightFog during cutscenes caused a jarring visual pop).
+	(void)inCameraCutscene;
+	const bool wantFog = ep && ep->atmosphere.heightFogEnabled;
 
 	if ( wantFog )
 	{
@@ -1663,69 +1792,84 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 	if ( lights.empty() )
 		return;
 
-	constexpr float kMaxRange = 950.0f;
-	constexpr float kMaxRangeSq = kMaxRange * kMaxRange;
-	constexpr float kMinSpacingSq = 180.0f * 180.0f;
-
-	struct CandLight
+	// FIX-08: Cache picked cookie lights while camera stays within 32u to avoid per-frame
+	// light sorting, PVS scans, and shadow-map slot thrashing.
+	const float moveDx = viewOrg[0] - gCachedCookieViewOrg[0];
+	const float moveDy = viewOrg[1] - gCachedCookieViewOrg[1];
+	const float moveDz = viewOrg[2] - gCachedCookieViewOrg[2];
+	const bool needRepick = !gHasCachedCookieOrigin || gCachedCookieMap != gLoadedMap || hardCut ||
+		( moveDx * moveDx + moveDy * moveDy + moveDz * moveDz ) > ( 32.0f * 32.0f );
+	if ( needRepick )
 	{
-		size_t idx;
-		float distSq;
-	};
-	std::vector<CandLight> cands;
-	cands.reserve( 32 );
-	for ( size_t i = 0; i < lights.size(); ++i )
-	{
-		const dfw::Light &l = lights[i];
-		if ( l.intensity < 0.5f )
-			continue;
-		if ( l.position[2] < viewOrg[2] - 40.0f )
-			continue;
-		const float dx = l.position[0] - viewOrg[0];
-		const float dy = l.position[1] - viewOrg[1];
-		const float dz = l.position[2] - viewOrg[2];
-		const float dSq = dx * dx + dy * dy + dz * dz;
-		if ( dSq > kMaxRangeSq || dSq < 256.0f )
-			continue;
-		if ( !sv->World().InPVS( viewOrg, l.position ) )
-			continue;
-		cands.push_back( { i, dSq } );
-	}
-	if ( cands.empty() )
-		return;
+		gCachedCookieLightIndices.clear();
+		gCachedCookieMap = gLoadedMap;
+		VectorCopy( viewOrg, gCachedCookieViewOrg );
+		gHasCachedCookieOrigin = true;
 
-	std::sort( cands.begin(), cands.end(), []( const CandLight &a, const CandLight &b ) {
-		return a.distSq < b.distSq;
-	} );
+		constexpr float kMaxRange = 950.0f;
+		constexpr float kMaxRangeSq = kMaxRange * kMaxRange;
+		constexpr float kMinSpacingSq = 180.0f * 180.0f;
 
-	const int maxCount = std::clamp( atm.cookieMaxLights, 1, 8 );
-	std::vector<size_t> picked;
-	picked.reserve( (size_t)maxCount );
-	for ( const CandLight &c : cands )
-	{
-		const dfw::Light &l = lights[c.idx];
-		bool tooClose = false;
-		for ( size_t prev : picked )
+		struct CandLight
 		{
-			const dfw::Light &p = lights[prev];
-			const float dx = l.position[0] - p.position[0];
-			const float dy = l.position[1] - p.position[1];
-			const float dz = l.position[2] - p.position[2];
-			if ( dx * dx + dy * dy + dz * dz < kMinSpacingSq )
+			size_t idx;
+			float distSq;
+		};
+		std::vector<CandLight> cands;
+		cands.reserve( 32 );
+		for ( size_t i = 0; i < lights.size(); ++i )
+		{
+			const dfw::Light &l = lights[i];
+			if ( l.intensity < 0.5f )
+				continue;
+			if ( l.position[2] < viewOrg[2] - 40.0f )
+				continue;
+			const float dx = l.position[0] - viewOrg[0];
+			const float dy = l.position[1] - viewOrg[1];
+			const float dz = l.position[2] - viewOrg[2];
+			const float dSq = dx * dx + dy * dy + dz * dz;
+			if ( dSq > kMaxRangeSq || dSq < 256.0f )
+				continue;
+			if ( !sv->World().InPVS( viewOrg, l.position ) )
+				continue;
+			cands.push_back( { i, dSq } );
+		}
+		if ( !cands.empty() )
+		{
+			std::sort( cands.begin(), cands.end(), []( const CandLight &a, const CandLight &b ) {
+				return a.distSq < b.distSq;
+			} );
+
+			const int maxCount = std::clamp( atm.cookieMaxLights, 1, 8 );
+			for ( const CandLight &c : cands )
 			{
-				tooClose = true;
-				break;
+				const dfw::Light &l = lights[c.idx];
+				bool tooClose = false;
+				for ( size_t prev : gCachedCookieLightIndices )
+				{
+					const dfw::Light &p = lights[prev];
+					const float dx = l.position[0] - p.position[0];
+					const float dy = l.position[1] - p.position[1];
+					const float dz = l.position[2] - p.position[2];
+					if ( dx * dx + dy * dy + dz * dz < kMinSpacingSq )
+					{
+						tooClose = true;
+						break;
+					}
+				}
+				if ( tooClose )
+					continue;
+				gCachedCookieLightIndices.push_back( c.idx );
+				if ( (int)gCachedCookieLightIndices.size() >= maxCount )
+					break;
 			}
 		}
-		if ( tooClose )
-			continue;
-		picked.push_back( c.idx );
-		if ( (int)picked.size() >= maxCount )
-			break;
 	}
 
-	for ( size_t idx : picked )
+	for ( size_t idx : gCachedCookieLightIndices )
 	{
+		if ( idx >= lights.size() )
+			continue;
 		const dfw::Light &l = lights[idx];
 		refCookieLight_t cl{};
 		VectorCopy( l.position, cl.origin );
@@ -1773,6 +1917,11 @@ void Ef2Cg_Init()
 	gAtmHasSmoothCamZ = false;
 	gAtmSmoothCamZ = 0.0f;
 	gEntOverlays.clear();
+	gEntityLerpMap.clear();
+	gEntityLerpFrameSeq = 0;
+	gCachedCookieLightIndices.clear();
+	gCachedCookieMap.clear();
+	gHasCachedCookieOrigin = false;
 	Trap( CG_R_CLEARDFOSCORCH, 0 );
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	gWhiteShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)"white" );
@@ -1898,6 +2047,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	gResolvedParents.clear();
 	CG_Ragdoll_Step( dtSec );
 	CG_Anim_BeginFrame( dtSec, serverTimeUs );
+	++gEntityLerpFrameSeq;
 
 	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
 	if ( !sv || !sv->IsMapLoaded() )
@@ -2142,9 +2292,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			if ( !df3::cgame::ShouldIncludeInSkyboxPass( e.origin, skyOrigin, skyQueryOrg, e.modelPath, inSkyPvs ) )
 				continue;
 
+			vec3_t skyOrg, skyAng;
+			int skyFrame = e.frame, skyOldFrame = e.frame;
+			float skyBacklerp = 0.0f;
+			EvaluateEntityLerpPose( e, dtSec, skyOrg, skyAng, skyFrame, skyOldFrame, skyBacklerp );
+
 			ResolvedEntXform sx;
-			VectorCopy( e.origin, sx.origin );
-			AnglesToAxis( e.angles, sx.axis );
+			VectorCopy( skyOrg, sx.origin );
+			AnglesToAxis( skyAng, sx.axis );
+			std::memcpy( sx.renderAxis, sx.axis, sizeof( sx.renderAxis ) );
 			sx.scale = ( e.scale > 0.0f ) ? e.scale : 1.0f;
 			sx.modelIndex = e.modelIndex;
 			sx.anim = e.anim;
@@ -2152,6 +2308,12 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			sx.torsoAnim = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
 			sx.torsoFrame = e.torsoFrame;
 			sx.valid = true;
+
+			refEntity_t se{};
+			se.reType = RT_MODEL;
+			if ( !e.bmodel && e.modelIndex > 0 )
+				EvaluateEntityPose( *sv, e, e.modelIndex, false, se, &sx.worldBones );
+
 			skyParents.emplace( e.number, std::move( sx ) );
 
 			if ( ( e.renderfx & kEf2RfDontDraw ) || e.modelPath.empty() )
@@ -2159,12 +2321,10 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			const qhandle_t hModel = ResolveModelHandle( e.modelPath );
 			if ( hModel <= 0 )
 				continue;
-			refEntity_t se{};
-			se.reType = RT_MODEL;
 			se.hModel = hModel;
-			VectorCopy( e.origin, se.origin );
-			VectorCopy( e.origin, se.oldorigin );
-			AnglesToAxis( e.angles, se.axis );
+			VectorCopy( skyOrg, se.origin );
+			VectorCopy( skyOrg, se.oldorigin );
+			AnglesToAxis( skyAng, se.axis );
 			if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
 			{
 				VectorScale( se.axis[0], e.scale, se.axis[0] );
@@ -2172,6 +2332,9 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				VectorScale( se.axis[2], e.scale, se.axis[2] );
 				se.nonNormalizedAxes = qtrue;
 			}
+			se.frame = skyFrame;
+			se.oldframe = skyOldFrame;
+			se.backlerp = skyBacklerp;
 			se.skinNum = e.skinNum;
 			se.renderfx = RF_NOSHADOW | RF_LIGHTING_ORIGIN;
 			VectorCopy( skyOrigin, se.lightingOrigin );
@@ -2196,12 +2359,20 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			{
 				if ( const dfo_model::ModelDef *pmd = sv->Models().GetModel( parent.modelIndex ) )
 				{
-					const auto tagOr = pmd->EvaluateTagOrientation(
-						parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
-						nullptr, 0, -1, 0, 0.0f, true, false, 0, 0 );
-					vec3_t tagPos = { tagOr.origin[0] + e.attachOffset[0],
-									  tagOr.origin[1] + e.attachOffset[1],
-									  tagOr.origin[2] + e.attachOffset[2] };
+					const auto tagOr = ( parent.worldBones.size() >= pmd->skeleton.BoneCount() &&
+										 !parent.worldBones.empty() )
+						? pmd->EvaluateTagFromWorld( tagIdx, parent.scale, parent.worldBones )
+						: pmd->EvaluateTagOrientation(
+							parent.anim & kEf2AnimMask, parent.frame, tagIdx, parent.scale,
+							nullptr, 0, -1, 0, 0.0f, true, false, 0, 0 );
+					vec3_t tagPos;
+					for ( int k = 0; k < 3; ++k )
+					{
+						tagPos[k] = tagOr.origin[k] +
+							( tagOr.axis[0][k] * e.attachOffset[0] +
+							  tagOr.axis[1][k] * e.attachOffset[1] +
+							  tagOr.axis[2][k] * e.attachOffset[2] ) * parent.scale;
+					}
 					TransformByAxis( tagPos, parent.origin, parent.axis, 1.0f, attachOrg );
 					if ( e.attachUseAngles )
 					{
@@ -2334,9 +2505,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		if ( e.eType == kEf2EtDecal )
 			continue;
 
+		vec3_t lerpOrg, lerpAng;
+		int lerpFrame = e.frame, lerpOldFrame = e.frame;
+		float lerpBack = 0.0f;
+		EvaluateEntityLerpPose( e, dtSec, lerpOrg, lerpAng, lerpFrame, lerpOldFrame, lerpBack );
+
 		ResolvedEntXform xform;
-		VectorCopy( e.origin, xform.origin );
-		AnglesToAxis( e.angles, xform.axis );
+		VectorCopy( lerpOrg, xform.origin );
+		AnglesToAxis( lerpAng, xform.axis );
+		std::memcpy( xform.renderAxis, xform.axis, sizeof( xform.renderAxis ) );
 		xform.scale = ( e.scale > 0.0f ) ? e.scale : 1.0f;
 		xform.modelIndex = e.modelIndex;
 		xform.anim = e.anim;
@@ -2384,9 +2561,9 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 				ent.dfoEntityKey = e.number + 1;
 				if ( !appliedRagdollXform )
 				{
-					VectorCopy( e.origin, ent.origin );
-					VectorCopy( e.origin, ent.oldorigin );
-					AnglesToAxis( e.angles, ent.axis );
+					VectorCopy( lerpOrg, ent.origin );
+					VectorCopy( lerpOrg, ent.oldorigin );
+					AnglesToAxis( lerpAng, ent.axis );
 					if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
 					{
 						VectorScale( ent.axis[0], e.scale, ent.axis[0] );
@@ -2402,10 +2579,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 					pit->second.numBones = ent.numDfoBones;
 					pit->second.modelPath = e.modelPath;
 					VectorCopy( ent.origin, pit->second.origin );
-					std::memcpy( pit->second.axis, ent.axis, sizeof( ent.axis ) );
+					// Keep pit->second.axis unscaled orthonormal for child tag attachments;
+					// store the scaled render basis separately for skinned scorch projection.
+					std::memcpy( pit->second.renderAxis, ent.axis, sizeof( ent.axis ) );
+					if ( appliedRagdollXform )
+						std::memcpy( pit->second.axis, ent.axis, sizeof( ent.axis ) );
 				}
-				ent.frame = e.frame;
-				ent.oldframe = e.frame;
+				ent.frame = lerpFrame;
+				ent.oldframe = lerpOldFrame;
+				ent.backlerp = lerpBack;
 				ent.skinNum = e.skinNum;
 				ent.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
 				ent.shaderRGBA[0] = 255;
@@ -2558,9 +2740,16 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 						parent.numBoneOverrides > 0 ? parent.boneOverrides : nullptr, parent.numBoneOverrides,
 						-1, 0, 0.0f, true,
 						parent.torsoAnim != 0 && ( parent.torsoAnim & kEf2AnimMask ) > 0, parent.torsoAnim & kEf2AnimMask, parent.torsoFrame );
-				vec3_t tagPos = { tagOr.origin[0] + e.attachOffset[0],
-								  tagOr.origin[1] + e.attachOffset[1],
-								  tagOr.origin[2] + e.attachOffset[2] };
+				// FIX-08: EF2 attachOffset is defined in tag-local coordinates (tagOr.axis),
+				// e.g. hazardteam_monocle offset (-3.5, 0, 4) along Bip01 Head bone frame.
+				vec3_t tagPos;
+				for ( int k = 0; k < 3; ++k )
+				{
+					tagPos[k] = tagOr.origin[k] +
+						( tagOr.axis[0][k] * e.attachOffset[0] +
+						  tagOr.axis[1][k] * e.attachOffset[1] +
+						  tagOr.axis[2][k] * e.attachOffset[2] ) * parent.scale;
+				}
 				TransformByAxis( tagPos, parent.origin, parent.axis, 1.0f, attachOrg );
 				if ( e.attachUseAngles )
 				{
@@ -2789,7 +2978,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			sc.entityKey = hm.entityNum + 1;
 			sc.hModel = vx.hModel;
 			VectorCopy( vx.origin, sc.entOrigin );
-			std::memcpy( sc.entAxis, vx.axis, sizeof( sc.entAxis ) );
+			std::memcpy( sc.entAxis, vx.renderAxis, sizeof( sc.entAxis ) );
 			VectorCopy( hm.hitPos, sc.hitLocation );
 			VectorCopy( rayDir, sc.rayDirection );
 			sc.depth = 30.0f;

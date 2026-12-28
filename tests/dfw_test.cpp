@@ -839,6 +839,25 @@ void TestOrbitalPlanetSkyRoundTrip()
 	Check(orbSunBytes == orbSunBytes2, "P5-8 orbital+sunDir re-write is byte-identical");
 }
 
+void TestSkipGeometryReadOption()
+{
+	dfw::World src = MakeSampleWorld();
+	std::vector<uint8_t> bytes;
+	std::string err;
+	Check(dfw::WriteBytes(src, bytes, err), "FIX-08 skipGeometry WriteBytes succeeds");
+
+	dfw::World dst;
+	dfw::ReadOptions opts;
+	opts.skipGeometry = true;
+	Check(dfw::ReadBytes(bytes.data(), bytes.size(), dst, err, nullptr, opts), "FIX-08 skipGeometry ReadBytes succeeds");
+	Check(dst.clusters.size() == src.clusters.size(), "FIX-08 skipGeometry preserves CLST headers");
+	Check(dst.clusters[0].positions.empty() && dst.clusters[0].lods.empty(), "FIX-08 skipGeometry skips GEOM payload");
+	Check(dst.clusters[0].surfaceFlags == src.clusters[0].surfaceFlags, "FIX-08 skipGeometry keeps cluster surfaceFlags");
+	Check(dst.vis.numClusters == src.vis.numClusters && !dst.vis.bits.empty(), "FIX-08 skipGeometry preserves VIS_");
+	Check(dst.collision.brushes.size() == src.collision.brushes.size(), "FIX-08 skipGeometry preserves COLL");
+	Check(dst.entities == src.entities && dst.lights.size() == src.lights.size(), "FIX-08 skipGeometry preserves ENTS/LITS");
+}
+
 } // namespace
 
 int main()
@@ -851,6 +870,7 @@ int main()
 	TestIblProbesRoundTrip();
 	TestFmt15SchemaCleanups();
 	TestOrbitalPlanetSkyRoundTrip();
+	TestSkipGeometryReadOption();
 
 	if (gFailures != 0)
 	{

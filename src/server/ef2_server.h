@@ -70,6 +70,7 @@ struct EntitySnapshot
 	float absmax[3] = { 0.0f, 0.0f, 0.0f };
 	float scale = 1.0f;
 	float alpha = 1.0f;
+	float animationRate = 1.0f;
 	int anim = 0;
 	int frame = 0;
 	int torsoAnim = 0;

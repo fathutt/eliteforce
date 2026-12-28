@@ -413,7 +413,7 @@ void TestTngCinematographyLensesFraming180RuleAndCollision()
         CHECK(dist < 65.0f && dist > 12.0f);
     }
 
-    // 5. Cutscene Hard Cut detector triggers immediately on interior room cut (> 32u or > 20 deg).
+    // 5. Cutscene Hard Cut detector keeps fast flying .cam paths smooth while cutting on real shots (> 160u or > 45 deg).
     {
         CG_Camera_Init(nullptr);
         ef2_sv::PlayerSnapshot ps;
@@ -426,10 +426,16 @@ void TestTngCinematographyLensesFraming180RuleAndCollision()
         CameraFrameOutput cam{};
         CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 50000LL, cam);
 
-        // Interior room cut: 48u jump + 30 deg turn (previously missed by 256u/60deg threshold!).
+        // Fast continuous flyby step (48u + 15 deg in 50ms) must NOT falsely hard-cut.
         ps.cameraOrigin[0] = 148.0f;
-        ps.cameraAngles[1] = 40.0f;
+        ps.cameraAngles[1] = 25.0f;
         CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 100000LL, cam);
+        CHECK(!cam.hardCut);
+
+        // Real interior shot cut (> 160u or > 45 deg) triggers hardCut immediately.
+        ps.cameraOrigin[0] = 340.0f;
+        ps.cameraAngles[1] = 90.0f;
+        CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 150000LL, cam);
         CHECK(cam.hardCut);
     }
 }

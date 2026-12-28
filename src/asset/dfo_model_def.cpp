@@ -1155,7 +1155,9 @@ TagOrientation ModelDef::EvaluateTagFromWorld(int tagNum,
 			dfo_anim::EvaluatePoint(points[(size_t)extraPoints_[(size_t)extra]], worldBones, m);
 	}
 
-	const float s = ((entScale > 0.0f) ? entScale : 1.0f) * ((scale > 0.0f) ? scale : 1.0f);
+	// Match R_AddDfoSurfaces vertex space (entScale only; rendered DFO meshes are not
+	// rescaled by md->scale, so applying md->scale here would float attached headgear).
+	const float s = (entScale > 0.0f) ? entScale : 1.0f;
 	out.origin[0] = m.m[3] * s;
 	out.origin[1] = m.m[7] * s;
 	out.origin[2] = m.m[11] * s;
@@ -1276,7 +1278,7 @@ TagOrientation ModelDef::EvaluateTagOrientation(int animNum,
 			dfo_anim::EvaluatePoint(points[(size_t)extraPoints_[(size_t)extra]], world, m);
 	}
 
-	const float s = ((entScale > 0.0f) ? entScale : 1.0f) * ((scale > 0.0f) ? scale : 1.0f);
+	const float s = ((scale > 0.0f) ? scale : 1.0f) * ((entScale > 0.0f) ? entScale : 1.0f);
 	out.origin[0] = m.m[3] * s;
 	out.origin[1] = m.m[7] * s;
 	out.origin[2] = m.m[11] * s;

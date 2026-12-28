@@ -629,11 +629,19 @@ void QueryBvhBox(const std::vector<BvhNode>& nodes,
 bool WriteBytes(const World& world, std::vector<uint8_t>& out, std::string& err);
 bool WriteFile(const std::string& path, const World& world, std::string& err);
 
+struct ReadOptions
+{
+	// Skip GEOM vertex/index stream allocation & decoding while keeping CLST headers
+	// (materialIdx, bounds, surfaceFlags), VIS_, COLL, ENTS, and LITS intact (FIX-08).
+	bool skipGeometry = false;
+};
+
 bool ReadBytes(const uint8_t* data,
 			   size_t size,
 			   World& out,
 			   std::string& err,
-			   std::vector<std::string>* warnings = nullptr);
+			   std::vector<std::string>* warnings = nullptr,
+			   const ReadOptions& options = ReadOptions{});
 bool ReadFile(const std::string& path,
 			  World& out,
 			  std::string& err,

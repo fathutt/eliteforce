@@ -848,7 +848,9 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 	dfw::World w;
 	std::string err;
 	std::vector<std::string> warnings;
-	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings );
+	dfw::ReadOptions readOpts;
+	readOpts.skipGeometry = true;
+	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings, readOpts );
 	FS_FreeFile( rawBuf );
 
 	for ( const auto &warn : warnings )

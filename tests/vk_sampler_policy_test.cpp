@@ -133,6 +133,13 @@ int main() {
 		CHECK( !IsUiOrServiceTextureName( "gfx/effects/bryar_blob" ) );
 		CHECK( !IsUiOrServiceTextureName( "gfx/damage/burnmark1" ) );
 		CHECK( !IsUiOrServiceTextureName( "effect/explosion_flipbook" ) );
+
+		// FIX-08: Smooth sky/nebula and soft VFX sprite cards always filter linearly.
+		CHECK( IsSmoothVfxOrSkyTextureName( "sprites/flare_blue" ) );
+		CHECK( IsSmoothVfxOrSkyTextureName( "models/sky/nebula_purple" ) );
+		CHECK( IsSmoothVfxOrSkyTextureName( "texture/shaderfx/borg_beam" ) );
+		CHECK( !IsSmoothVfxOrSkyTextureName( "textures/borg/wall_panel01" ) );
+		CHECK( !IsSmoothVfxOrSkyTextureName( "models/char/munro_torso" ) );
 	}
 
 	// 4. Pure single-mip GL_NEAREST keeps anisotropy disabled and clamps maxLod.

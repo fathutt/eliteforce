@@ -311,6 +311,13 @@ bool LoadCampaignConfigFromBuffer(const char* text, size_t len, const std::strin
 			ReadFirstText(epNode.Kid("title"), ep.title);
 			ReadFirstText(epNode.Kid("subtitle"), ep.subtitle);
 			ReadFirstText(epNode.Kid("map"), ep.startMap, true);
+			if (const auto* n = epNode.Kid("player_viewheight"))
+			{
+				double v = 0.0;
+				if (!dfscript::Float(*n, v, err))
+					return false;
+				ep.playerViewheight = (float)v;
+			}
 			ReadItemsList(epNode.Kid("parts"), ep.parts, true);
 			ReadItemsList(epNode.Kid("legacy_maps"), ep.legacyMaps, true);
 			if (const auto* n = epNode.Kid("is_hub"))

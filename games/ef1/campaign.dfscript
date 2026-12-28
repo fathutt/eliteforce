@@ -5,7 +5,7 @@
 
 campaign {
 	base_game: ef2
-	player_viewheight: 50
+	player_viewheight: 58
 	season_number: 1
 	season: "SEASON 1"
 	heading: "SEASON 1 // USS VOYAGER"
@@ -56,7 +56,7 @@ campaign {
 				cookie_cone: 108
 				cookie_contrast: 0.82
 				cookie_volumetric: 1.15
-				cookie_max_lights: 5
+				cookie_max_lights: 2
 			}
 		}
 		s01e02 {
@@ -92,7 +92,7 @@ campaign {
 				cookie_cone: 105
 				cookie_contrast: 0.72
 				cookie_volumetric: 0.80
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s01e04 {
@@ -120,7 +120,7 @@ campaign {
 				cookie_cone: 105
 				cookie_contrast: 0.78
 				cookie_volumetric: 0.90
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s01e05 {
@@ -148,7 +148,7 @@ campaign {
 				cookie_cone: 110
 				cookie_contrast: 0.84
 				cookie_volumetric: 1.25
-				cookie_max_lights: 5
+				cookie_max_lights: 2
 			}
 		}
 		s01e06 {
@@ -174,7 +174,7 @@ campaign {
 				cookie_cone: 100
 				cookie_contrast: 0.75
 				cookie_volumetric: 0.80
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s01e07 {
@@ -210,7 +210,7 @@ campaign {
 				cookie_cone: 110
 				cookie_contrast: 0.80
 				cookie_volumetric: 1.00
-				cookie_max_lights: 4
+				cookie_max_lights: 2
 			}
 		}
 		s01e09 {
@@ -220,6 +220,7 @@ campaign {
 			title: "ENDGAME: THE BORG SPHERE"
 			subtitle: "Voyager Homecoming & Season 1 Finale"
 			map: s01e09_borg_sphere
+			player_viewheight: 85
 			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere, m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
 			legacy_maps: m0-intro, m1l1-borg_sphere, m1l2-borg_sphere
 			atmosphere {
@@ -238,7 +239,7 @@ campaign {
 				cookie_cone: 112
 				cookie_contrast: 0.84
 				cookie_volumetric: 1.30
-				cookie_max_lights: 5
+				cookie_max_lights: 2
 			}
 		}
 		hub {
