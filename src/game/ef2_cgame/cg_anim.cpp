@@ -26,7 +26,7 @@ constexpr int kAnimIndexMask = 0x1FF;
 constexpr int kAnimToggleBit = 1 << 9;
 constexpr int kFrameExplicitBit = 1 << 13;
 constexpr int kFrameMask = 0x1FFF;
-constexpr uint64_t kStaleEntityFrames = 300;
+constexpr double kStaleEntityTimeSec = 5.0;
 
 std::string ToLowerAscii(const char* s)
 {
@@ -787,6 +787,7 @@ void TrackState::Reset()
 void AnimSystem::Reset()
 {
     dtSec_ = 0.016f;
+    elapsedTimeSec_ = 0.0;
     timeUs_ = 0;
     frameSeq_ = 0;
     lastVmStepFrame_ = 0;
@@ -797,11 +798,12 @@ void AnimSystem::Reset()
 void AnimSystem::BeginFrame(float dtSec, int64_t timeUs)
 {
     dtSec_ = (std::isfinite(dtSec) && dtSec > 0.0f) ? std::min(dtSec, 0.1f) : 0.0f;
+    elapsedTimeSec_ += dtSec_;
     timeUs_ = timeUs;
     ++frameSeq_;
 
     for (auto it = entities_.begin(); it != entities_.end();) {
-        if (frameSeq_ > it->second.lastSeenFrame + kStaleEntityFrames) {
+        if (elapsedTimeSec_ - it->second.lastSeenTimeSec > kStaleEntityTimeSec) {
             it = entities_.erase(it);
         } else {
             ++it;
@@ -816,7 +818,7 @@ void AnimSystem::TriggerHitFlinch(int stateKey, float intensity, float dirSign)
         it->second.flinch.Trigger(intensity, dirSign);
     } else {
         EntityAnimState& st = entities_[stateKey];
-        st.lastSeenFrame = frameSeq_;
+        st.lastSeenTimeSec = elapsedTimeSec_;
         st.flinch.Trigger(intensity, dirSign);
     }
 }
@@ -852,7 +854,7 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
     out.facialMorphs = FacialMorphWeights{};
 
     EntityAnimState& st = entities_[in.stateKey];
-    st.lastSeenFrame = frameSeq_;
+    st.lastSeenTimeSec = elapsedTimeSec_;
 
     if (st.modelIndex != in.modelIndex || st.boneCount != md.skeleton.BoneCount()) {
         st.modelIndex = in.modelIndex;

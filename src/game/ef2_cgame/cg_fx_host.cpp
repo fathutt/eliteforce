@@ -2001,6 +2001,8 @@ void CG_Fx_StepEntity(
 				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 			ExecuteAnimPhase( sv, md, st, curFxId, std::to_string( curFrame ), entNum, isViewmodel,
 				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
+			ExecuteAnimPhase( sv, md, st, curFxId, "every", entNum, isViewmodel,
+				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 			prevAnimKey = curAnimKey;
 			prevFrame = curFrame;
 			return curFrame;
@@ -2019,11 +2021,11 @@ void CG_Fx_StepEntity(
 			for ( int f = stepStart; f <= curFrame; ++f ) {
 				ExecuteAnimPhase( sv, md, st, curFxId, std::to_string( f ), entNum, isViewmodel,
 					curAnim, f, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
+				// Fire "every" once per animation frame step, never per render frame (REF-01).
+				ExecuteAnimPhase( sv, md, st, curFxId, "every", entNum, isViewmodel,
+					curAnim, f, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 			}
 			prevFrame = curFrame;
-		} else {
-			ExecuteAnimPhase( sv, md, st, curFxId, "every", entNum, isViewmodel,
-				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 		}
 		return curFrame;
 	};
@@ -2210,7 +2212,7 @@ void CG_Fx_RenderAndStep(
 					cp.angles[a] += cp.avelocity[a] * dtSec;
 			}
 		} else if ( dtSec > 0.0f ) {
-			const float damp = ( cp.drag > 0.0f ) ? std::max( 0.0f, 1.0f - cp.drag * dtSec ) : 1.0f;
+			const float damp = ( cp.drag > 0.0f ) ? std::exp( -cp.drag * dtSec ) : 1.0f;
 			float nextOrg[3];
 			for ( int a = 0; a < 3; ++a ) {
 				cp.velocity[a] = ( cp.velocity[a] + cp.accel[a] * dtSec ) * damp;

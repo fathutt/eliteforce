@@ -304,7 +304,7 @@ private:
         int modelIndex = -1;
         size_t boneCount = 0;
         bool hasSpawned = false;
-        uint64_t lastSeenFrame = 0;
+        double lastSeenTimeSec = 0.0;
         int lastHealth = -1;
 
         TrackState legs;
@@ -333,6 +333,7 @@ private:
     };
 
     float dtSec_ = 0.016f;
+    double elapsedTimeSec_ = 0.0;
     int64_t timeUs_ = 0;
     uint64_t frameSeq_ = 0;
     uint64_t lastVmStepFrame_ = 0;

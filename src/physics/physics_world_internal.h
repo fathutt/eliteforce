@@ -119,6 +119,7 @@ struct PhysicsWorld::Impl {
 	bool initialized = false;
 	bool holdsGlobalRef = false;
 	WorldConfig config{};
+	float stepAccum = 0.0f;
 
 	std::unique_ptr<JPH::TempAllocatorImpl> tempAllocator;
 	std::unique_ptr<JPH::JobSystem> jobSystem;

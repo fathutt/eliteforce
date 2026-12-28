@@ -2156,7 +2156,7 @@ bool ReadBytes(const uint8_t* data,
 	}
 
 	// COLL
-	if (const TableRec* rec = findChunk(kChunkColl))
+	if (const TableRec* rec = findChunk(kChunkColl); rec && !options.skipCollision)
 	{
 		Reader r(data + rec->offset, rec->size);
 		uint32_t planeCount = 0;
@@ -2304,13 +2304,18 @@ bool ReadBytes(const uint8_t* data,
 	// Validate model spans against loaded clusters/brushes/colMeshes.
 	for (const auto& m : out.models)
 	{
-		if (m.firstCluster > out.clusters.size() || m.clusterCount > out.clusters.size() - m.firstCluster ||
-			m.firstBrush > out.collision.brushes.size() ||
-			m.brushCount > out.collision.brushes.size() - m.firstBrush ||
-			m.firstColMesh > out.collision.meshes.size() ||
-			m.colMeshCount > out.collision.meshes.size() - m.firstColMesh)
+		if (m.firstCluster > out.clusters.size() || m.clusterCount > out.clusters.size() - m.firstCluster)
 		{
-			err = "DFW MODL references out-of-range cluster/brush/colMesh slice";
+			err = "DFW MODL references out-of-range cluster slice";
+			return false;
+		}
+		if (!options.skipCollision &&
+			(m.firstBrush > out.collision.brushes.size() ||
+			 m.brushCount > out.collision.brushes.size() - m.firstBrush ||
+			 m.firstColMesh > out.collision.meshes.size() ||
+			 m.colMeshCount > out.collision.meshes.size() - m.firstColMesh))
+		{
+			err = "DFW MODL references out-of-range brush/colMesh slice";
 			return false;
 		}
 	}

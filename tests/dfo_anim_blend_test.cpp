@@ -865,6 +865,35 @@ void TestLoopToggleBitPreservesWalkPhase()
     CHECK(out.legsTimeSec > phaseBeforeToggle + 0.03f);
 }
 
+void TestRef01SpringBonePreservesInertiaAt240Fps()
+{
+    dfo_model::ModelDef md = BuildTestBip01Model();
+    dfo_anim::SpringBoneSolver solver;
+    solver.Init(md.skeleton);
+
+    std::vector<dfo_anim::Mat3x4> world;
+    std::vector<dfo_anim::Mat3x4> skin;
+    CHECK(md.EvaluatePoseAndSkinFractional(0, 0.0f, &world, &skin, nullptr, 0, true, false, -1, 0.0f, false));
+
+    const float axis[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    float org[3] = { 0.0f, 0.0f, 0.0f };
+    solver.Step(md.skeleton, world, 1.0f / 240.0f, org, axis);
+
+    // Move entity on a substeps==0 frame (dt = 1/240 < 1/120), then step to trigger a substep.
+    org[0] = 20.0f;
+    solver.Step(md.skeleton, world, 1.0f / 240.0f, org, axis);
+    std::vector<dfo_anim::Mat3x4> worldMoved = world;
+    solver.Step(md.skeleton, worldMoved, 1.0f / 240.0f, org, axis);
+
+    const int tail1 = md.skeleton.FindBone("Bip01 Tail1");
+    CHECK(tail1 >= 0);
+    // Tail bone should have deflected backward (rotated from rest) instead of discarding inertia.
+    const float dotFwd = world[(size_t)tail1].m[0] * worldMoved[(size_t)tail1].m[0] +
+                         world[(size_t)tail1].m[4] * worldMoved[(size_t)tail1].m[4] +
+                         world[(size_t)tail1].m[8] * worldMoved[(size_t)tail1].m[8];
+    CHECK(dotFwd < 0.9999f);
+}
+
 } // namespace
 
 int main()
@@ -879,6 +908,7 @@ int main()
     TestFace01GazeSaccadesBrowsEmotionsAndMorphs();
     TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit();
     TestLoopToggleBitPreservesWalkPhase();
+    TestRef01SpringBonePreservesInertiaAt240Fps();
     if (gFails != 0) {
         std::fprintf(stderr, "dfo_anim_blend_test: %d failure(s)\n", gFails);
         return 1;

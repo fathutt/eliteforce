@@ -588,6 +588,50 @@ void TestFix05FxScaleHiddenSendOncePortalAndMusic()
     }
 }
 
+void TestRef01SubTickFirstPersonAndCameraCutBit()
+{
+    CG_Camera_Init(nullptr);
+    ef2_sv::PlayerSnapshot ps;
+    ps.valid = true;
+    ps.origin[0] = 200.0f;
+    ps.origin[1] = 0.0f;
+    ps.origin[2] = 0.0f;
+    ps.prevOrigin[0] = 100.0f;
+    ps.prevOrigin[1] = 0.0f;
+    ps.prevOrigin[2] = 0.0f;
+    ps.hasPrevOrigin = true;
+    ps.tickAlpha = 0.5f;
+    ps.viewheight = 85.0f;
+    ps.viewangles[1] = 10.0f;
+    ps.liveViewAngles[1] = 25.0f;
+    ps.hasLiveViewAngles = true;
+
+    CameraFrameOutput cam{};
+    // Frame 0: initial spawn snaps cleanly.
+    ps.origin[0] = 100.0f;
+    ps.prevOrigin[0] = 100.0f;
+    CG_Camera_EvaluateFrame(ps, 1280, 720, 0.016f, 16000LL, cam);
+
+    // Frame 1: player moves 100 -> 200u; tickAlpha=0.5 interpolates halfway (150u) and uses liveViewAngles (25 deg).
+    ps.prevOrigin[0] = 100.0f;
+    ps.origin[0] = 200.0f;
+    ps.tickAlpha = 0.5f;
+    CG_Camera_EvaluateFrame(ps, 1280, 720, 0.016f, 32000LL, cam);
+    CHECK(Near(cam.viewOrg[0], 150.0f, 1.0f));
+    CHECK(Near(cam.viewAng[1], 25.0f, 1.0f));
+
+    // Authoritative CF_CAMERA_CUT_BIT toggle triggers hardCut even on a small move.
+    ps.useCamera = true;
+    ps.cinematic = true;
+    ps.cameraOrigin[0] = 10.0f;
+    ps.cameraCutBit = false;
+    CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 66000LL, cam);
+    ps.cameraOrigin[0] = 20.0f;
+    ps.cameraCutBit = true;
+    CG_Camera_EvaluateFrame(ps, 1280, 720, 0.05f, 116000LL, cam);
+    CHECK(cam.hardCut);
+}
+
 } // namespace
 
 int main()
@@ -601,6 +645,7 @@ int main()
     TestEf2SoundRoutingAndStitchedCulling();
     TestTngCinematographyLensesFraming180RuleAndCollision();
     TestFix05FxScaleHiddenSendOncePortalAndMusic();
+    TestRef01SubTickFirstPersonAndCameraCutBit();
     if (gFails != 0) {
         std::fprintf(stderr, "cg_camera_test: %d failure(s)\n", gFails);
         return 1;

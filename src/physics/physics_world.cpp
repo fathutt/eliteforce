@@ -200,13 +200,24 @@ void PhysicsWorld::Step(float dtSeconds) {
 	if (!IsInitialized() || dtSeconds <= 0.0f) {
 		return;
 	}
-	const float clampedDt = std::min(dtSeconds, 0.05f);
-	const int collisionSteps = clampedDt > (1.0f / 55.0f) ? 2 : 1;
-	m_impl->physicsSystem->Update(
-		clampedDt,
-		collisionSteps,
-		m_impl->tempAllocator.get(),
-		m_impl->jobSystem.get());
+	// Fixed 60 Hz accumulator for framerate-invariant Jolt ragdolls/constraints (REF-01).
+	constexpr float kFixedStep = 1.0f / 60.0f;
+	constexpr int kMaxSubsteps = 4;
+	const float clampedDt = std::min(dtSeconds, 0.10f);
+	m_impl->stepAccum += clampedDt;
+	int steps = 0;
+	while (m_impl->stepAccum >= kFixedStep && steps < kMaxSubsteps) {
+		m_impl->physicsSystem->Update(
+			kFixedStep,
+			1,
+			m_impl->tempAllocator.get(),
+			m_impl->jobSystem.get());
+		m_impl->stepAccum -= kFixedStep;
+		++steps;
+	}
+	if (steps == kMaxSubsteps && m_impl->stepAccum > kFixedStep) {
+		m_impl->stepAccum = 0.0f;
+	}
 }
 
 BodyId PhysicsWorld::CreateStaticBox(const float center[3],

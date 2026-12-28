@@ -299,6 +299,40 @@ void TestPlayerClipAndColMeshFloor()
 	ef2_sv::TraceHit flushHit;
 	col.TraceSubModel(flushStart, mins, maxs, flushEnd, 0, 1, nullptr, nullptr, flushHit);
 	Check(flushHit.fraction < 0.1f, "Exact-contact player AABB at z=0 does not tunnel through ColMesh floor");
+
+	// 4. AI-01: Overlapping solid leaf (area=-1, cluster=-1) must not mask a valid open leaf,
+	//    and unmanaged area pairs default to connected so cluster PVS governs AI sight/sound.
+	{
+		dfw::World aw;
+		aw.models.resize(1);
+		aw.areas.areaCount = 3;
+		// Put solid leaf BEFORE valid open leaves in cell list to prove PointAreaCluster skips it.
+		aw.areas.cells.push_back({ { -128, -128, -128 }, { 128, 128, 128 }, -1, -1 });
+		aw.areas.cells.push_back({ { -64, -64, -64 }, { 0, 64, 64 }, 1, 0 });
+		aw.areas.cells.push_back({ { 0, -64, -64 }, { 64, 64, 64 }, 2, 1 });
+		aw.vis.numClusters = 2;
+		aw.vis.rowBytes = 1;
+		aw.vis.bits = { 0x03u, 0x03u };
+
+		std::vector<uint8_t> aBytes;
+		std::string aErr;
+		Check(dfw::WriteBytes(aw, aBytes, aErr), "AI-01 area world WriteBytes succeeds");
+		ef2_sv::WorldCollision aCol;
+		Check(aCol.Load(aBytes, {}, aErr), "AI-01 area world Load succeeds");
+		int a1 = -1, c1 = -1, a2 = -1, c2 = -1;
+		const float p1[3] = { -32.0f, 0.0f, 0.0f };
+		const float p2[3] = { 32.0f, 0.0f, 0.0f };
+		aCol.PointAreaCluster(p1, a1, c1);
+		aCol.PointAreaCluster(p2, a2, c2);
+		Check(a1 == 1 && c1 == 0, "AI-01 PointAreaCluster skips solid leaf and resolves area 1");
+		Check(a2 == 2 && c2 == 1, "AI-01 PointAreaCluster resolves area 2");
+		Check(aCol.AreasConnected(1, 2), "AI-01 unmanaged areas default to connected");
+		Check(aCol.InPVS(p1, p2, false), "AI-01 InPVS succeeds across unmanaged open areas");
+		aCol.AdjustAreaPortalState(1, 2, false);
+		Check(!aCol.AreasConnected(1, 2), "AI-01 explicitly closed door disconnects areas 1 and 2");
+		aCol.AdjustAreaPortalState(1, 2, true);
+		Check(aCol.AreasConnected(1, 2), "AI-01 reopened door reconnects areas 1 and 2");
+	}
 }
 
 void TestLiveEf2CampaignMaps()

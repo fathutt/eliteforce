@@ -20,7 +20,7 @@ namespace
 {
 
 constexpr uint32_t kMaxCgameRagdolls = 32;
-constexpr uint64_t kStaleEntityFrames = 300;
+constexpr double kStaleEntityTimeSec = 5.0;
 constexpr int kEf2AnimMask = 0x1FF;
 
 struct EntRagdollTrack
@@ -28,17 +28,18 @@ struct EntRagdollTrack
 	int modelIndex = -1;
 	float lastOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	float lastVelocity[3] = { 0.0f, 0.0f, 0.0f };
+	double lastMoveTimeSec = 0.0;
 	bool hasLastOrigin = false;
 	bool wasAlive = false;
 	bool deadHandled = false;
-	uint64_t lastSeenFrame = 0;
+	double lastSeenTimeSec = 0.0;
 };
 
 df3::physics::RagdollSystem g_ragdollSys;
 std::unordered_map<int, EntRagdollTrack> g_entTracks;
 std::deque<std::vector<float>> g_skinArena;
 float g_lastDtSec = 0.016f;
-uint64_t g_frameSeq = 0;
+double g_elapsedTimeSec = 0.0;
 cvar_t *g_clRagdoll = nullptr;
 
 bool IsRagdollEnabled()
@@ -139,7 +140,7 @@ void CG_Ragdoll_Init( const char *mapName )
 {
 	g_entTracks.clear();
 	g_skinArena.clear();
-	g_frameSeq = 0;
+	g_elapsedTimeSec = 0.0;
 	g_lastDtSec = 0.016f;
 	g_ragdollSys.Shutdown();
 
@@ -159,8 +160,8 @@ void CG_Ragdoll_Shutdown()
 void CG_Ragdoll_Step( float dtSec )
 {
 	g_skinArena.clear();
-	++g_frameSeq;
 	g_lastDtSec = std::clamp( dtSec, 0.001f, 0.1f );
+	g_elapsedTimeSec += g_lastDtSec;
 
 	if ( !IsRagdollEnabled() )
 	{
@@ -173,7 +174,7 @@ void CG_Ragdoll_Step( float dtSec )
 
 	for ( auto it = g_entTracks.begin(); it != g_entTracks.end(); )
 	{
-		if ( g_frameSeq > it->second.lastSeenFrame + kStaleEntityFrames )
+		if ( g_elapsedTimeSec - it->second.lastSeenTimeSec > kStaleEntityTimeSec )
 		{
 			if ( g_ragdollSys.IsInitialized() )
 				g_ragdollSys.DestroyRagdoll( it->first );
@@ -200,7 +201,7 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 		return false;
 
 	EntRagdollTrack &track = g_entTracks[entNum];
-	track.lastSeenFrame = g_frameSeq;
+	track.lastSeenTimeSec = g_elapsedTimeSec;
 	if ( track.modelIndex != e.modelIndex )
 	{
 		if ( track.deadHandled )
@@ -209,29 +210,45 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 		track.hasLastOrigin = false;
 		track.wasAlive = false;
 		track.deadHandled = false;
+		track.lastMoveTimeSec = g_elapsedTimeSec;
 	}
 
+	// Compute framerate-invariant entity velocity across 20 Hz server origin updates (REF-01).
 	if ( track.hasLastOrigin )
 	{
 		const float dx = e.origin[0] - track.lastOrigin[0];
 		const float dy = e.origin[1] - track.lastOrigin[1];
 		const float dz = e.origin[2] - track.lastOrigin[2];
 		const float distSq = dx * dx + dy * dy + dz * dz;
-		// Ignore teleports/respawns (> 128 units in a single frame).
-		if ( distSq < 128.0f * 128.0f )
+		if ( distSq >= 128.0f * 128.0f )
 		{
-			const float invDt = 1.0f / std::max( g_lastDtSec, 0.004f );
+			track.lastVelocity[0] = track.lastVelocity[1] = track.lastVelocity[2] = 0.0f;
+			track.lastMoveTimeSec = g_elapsedTimeSec;
+		}
+		else if ( distSq > 1e-4f )
+		{
+			const float tickDt = std::clamp( static_cast<float>( g_elapsedTimeSec - track.lastMoveTimeSec ), 0.02f, 0.25f );
+			const float invDt = 1.0f / tickDt;
 			const float vx = std::clamp( dx * invDt, -500.0f, 500.0f );
 			const float vy = std::clamp( dy * invDt, -500.0f, 500.0f );
 			const float vz = std::clamp( dz * invDt, -500.0f, 500.0f );
-			track.lastVelocity[0] = track.lastVelocity[0] * 0.5f + vx * 0.5f;
-			track.lastVelocity[1] = track.lastVelocity[1] * 0.5f + vy * 0.5f;
-			track.lastVelocity[2] = track.lastVelocity[2] * 0.5f + vz * 0.5f;
+			const float alpha = 1.0f - std::exp( -tickDt / 0.08f );
+			track.lastVelocity[0] += ( vx - track.lastVelocity[0] ) * alpha;
+			track.lastVelocity[1] += ( vy - track.lastVelocity[1] ) * alpha;
+			track.lastVelocity[2] += ( vz - track.lastVelocity[2] ) * alpha;
+			track.lastMoveTimeSec = g_elapsedTimeSec;
 		}
-		else
+		else if ( ( g_elapsedTimeSec - track.lastMoveTimeSec ) > 0.08 )
 		{
-			track.lastVelocity[0] = track.lastVelocity[1] = track.lastVelocity[2] = 0.0f;
+			const float decay = std::exp( -g_lastDtSec / 0.12f );
+			track.lastVelocity[0] *= decay;
+			track.lastVelocity[1] *= decay;
+			track.lastVelocity[2] *= decay;
 		}
+	}
+	else
+	{
+		track.lastMoveTimeSec = g_elapsedTimeSec;
 	}
 	track.lastOrigin[0] = e.origin[0];
 	track.lastOrigin[1] = e.origin[1];

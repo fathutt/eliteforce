@@ -2284,7 +2284,7 @@ void S_StopBackgroundTrack( void )
 
 void SND_setup( void )
 {
-	s_soundpoolmegs = Cvar_Get( "s_soundpoolmegs", "25", CVAR_ARCHIVE,
+	s_soundpoolmegs = Cvar_Get( "s_soundpoolmegs", "256", CVAR_ARCHIVE,
 		"sound cache budget in MB trimmed at level end; negative caps it on every alloc" );
 	if ( Sys_LowPhysicalMemory() )
 		Cvar_Set( "s_soundpoolmegs", "0" );

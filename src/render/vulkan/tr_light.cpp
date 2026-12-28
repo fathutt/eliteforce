@@ -73,7 +73,10 @@ float QueryCharacterSunVisibility( const world_t *world, const trRefEntity_t *en
 	};
 
 	const float targetVis = ( traceLit( 12.0f ) ? 0.5f : 0.0f ) + ( traceLit( 28.0f ) ? 0.5f : 0.0f );
-	const void *key = ent->e.ghoul2;
+	// Key on dfoEntityKey when ghoul2 is null so EF2 direct-pose characters use temporal damping (REF-01).
+	const void *key = ent->e.ghoul2
+		? ent->e.ghoul2
+		: ( ent->e.dfoEntityKey ? reinterpret_cast<const void *>( static_cast<uintptr_t>( ent->e.dfoEntityKey ) ) : nullptr );
 	if ( !key ) {
 		return targetVis;
 	}

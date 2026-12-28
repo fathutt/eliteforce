@@ -157,10 +157,11 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 
 	outAiStateFile.clear();
 
-	// Borg enemies -> EF2 Borg drones (higher-poly) except unique EF1 boss/big variants.
+	// Borg enemies -> EF2 Borg drones (higher-poly) with combat Borg AI.
 	if (c == "npc_borg")
 	{
 		outEf2TikModel = "models/char/borg-sphere-drone-m1.tik";
+		outAiStateFile = "ai/brgdrn/ms_brgdrn.dfscript";
 		return true;
 	}
 	// Starfleet Hazard Team -> EF2 higher-quality Voyager-era Hazard Team models (owner decision 26.12).
@@ -204,10 +205,11 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		outEf2TikModel = "models/char/starfleet_crew-female-voyager.tik";
 		return true;
 	}
-	// Klingons -> EF2 Klingon mercenaries.
+	// Klingons -> EF2 Klingon mercenaries with combat AI.
 	if (c.find("klingon") != std::string::npos)
 	{
 		outEf2TikModel = "models/char/klingon-m9-merc-disruptor-m1.tik";
+		outAiStateFile = "ai/ef1_trooper.dfscript";
 		return true;
 	}
 	// Unique EF1 bridge crew, holodeck cast, aliens, and bosses -> native converted EF1 .mdr -> .dfo 2.0.
@@ -236,21 +238,21 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 		{ "npc_forgeboss",       "vohrsoth",       "ai/ef1_boss.dfscript" },
 		{ "npc_scavboss",        "hirogen_alpha",  "ai/ef1_boss.dfscript" },
 		{ "npc_biohulk",         "biohulk",        "ai/ef1_harvester.dfscript" },
-		{ "npc_hirogen",         "hirogen",        nullptr },
+		{ "npc_hirogen",         "hirogen",        "ai/ef1_trooper.dfscript" },
 		{ "npc_hirogen_alpha",   "hirogen_alpha",  "ai/ef1_boss.dfscript" },
-		{ "npc_malon",           "malon",          nullptr },
-		{ "npc_stasis",          "stasis",         nullptr },
-		{ "npc_etherian",        "stasis",         nullptr },
-		{ "npc_avatar",          "avatar",         nullptr },
-		{ "npc_warriorbot",      "warriorbot",     nullptr },
-		{ "npc_scoutbot",        "scoutbot",       nullptr },
-		{ "npc_headbot",         "headbot",        nullptr },
-		{ "npc_hunterseeker",    "hunterseeker",   nullptr },
-		{ "npc_parasite",        "parasite",       nullptr },
-		{ "npc_imperial",        "imperial",       nullptr },
-		{ "npc_imperial_blue",   "imperial_blue",  nullptr },
-		{ "npc_imperial_gold",   "imperial_gold",  nullptr },
-		{ "npc_imperial_raider", "imperial_raider",nullptr },
+		{ "npc_malon",           "malon",          "ai/ef1_trooper.dfscript" },
+		{ "npc_stasis",          "stasis",         "ai/ef1_trooper.dfscript" },
+		{ "npc_etherian",        "stasis",         "ai/ef1_trooper.dfscript" },
+		{ "npc_avatar",          "avatar",         "ai/ef1_trooper.dfscript" },
+		{ "npc_warriorbot",      "warriorbot",     "ai/ef1_trooper.dfscript" },
+		{ "npc_scoutbot",        "scoutbot",       "ai/ef1_trooper.dfscript" },
+		{ "npc_headbot",         "headbot",        "ai/ef1_trooper.dfscript" },
+		{ "npc_hunterseeker",    "hunterseeker",   "ai/ef1_trooper.dfscript" },
+		{ "npc_parasite",        "parasite",       "ai/ef1_reaver.dfscript" },
+		{ "npc_imperial",        "imperial",       "ai/ef1_trooper.dfscript" },
+		{ "npc_imperial_blue",   "imperial_blue",  "ai/ef1_trooper.dfscript" },
+		{ "npc_imperial_gold",   "imperial_gold",  "ai/ef1_trooper.dfscript" },
+		{ "npc_imperial_raider", "imperial_raider","ai/ef1_trooper.dfscript" },
 	};
 	for (const auto& u : kEf1Unique)
 	{
@@ -264,11 +266,13 @@ bool MapEf1NpcClass(const std::string& ef1Class, std::string& outEf2TikModel, st
 	if (c.find("borg") != std::string::npos)
 	{
 		outEf2TikModel = "models/char/borg-sphere-drone-m1.tik";
+		outAiStateFile = "ai/brgdrn/ms_brgdrn.dfscript";
 		return true;
 	}
 	if (c.find("turret") != std::string::npos)
 	{
 		outEf2TikModel = "models/ef1_char/scoutbot.tik";
+		outAiStateFile = "ai/ef1_trooper.dfscript";
 		return true;
 	}
 	// Generic fallback: Starfleet officer so no NPC spawn fails.
@@ -501,11 +505,12 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			continue;
 		}
 
-		// Map EF1 NPCs -> native EF1 .dfo 2.0 (unique EF1 cast/enemies) or EF2 Hazard Team models.
+		// Map EF1 NPCs -> real combat EF2 Actors for enemies/bosses, script_model for non-combat allies (AI-01).
 		std::string tikModel, aiState;
 		if (MapEf1NpcClass(cn, tikModel, aiState))
 		{
-			e.Set("classname", "script_model");
+			const bool isEnemyActor = !aiState.empty();
+			e.Set("classname", isEnemyActor ? "monster_generic" : "script_model");
 			e.Set("model", tikModel);
 			const bool isNativeEf1 = (tikModel.rfind("models/ef1_char/", 0) == 0);
 			// EF2 humanoids are ~90u tall vs Q3/EF1 56u corridors; native EF1 .mdr models are 1:1.
@@ -513,8 +518,17 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 				e.Set("scale", "0.68");
 			if (e.Has("origin") && !isNativeEf1)
 				e.Set("origin", ShiftOriginZ(e.Get("origin"), -24.0));
-			if (!aiState.empty())
-				e.Set("statefile", aiState);
+			if (isEnemyActor)
+			{
+				e.Set("actortype", "enemy");
+				e.Set("masterstatemap", aiState);
+				e.Set("aggressive", "1");
+				e.Erase("statefile");
+			}
+			if (!rawDeathScript.empty() && Lower(rawDeathScript) != "null")
+				e.Set("killthread", Ef1ScriptThreadName(rawDeathScript));
+			if (!rawUseScript.empty() && Lower(rawUseScript) != "null")
+				e.Set("usethread", Ef1ScriptThreadName(rawUseScript));
 			recordScript(rawSpawnScript);
 			recordScript(rawUseScript);
 			recordScript(rawDeathScript);
@@ -527,11 +541,13 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 		if (cn == "misc_model")
 			continue;
 
-		// Runtime EF1 .md3 props (misc_model_breakable, health/ammo/crystal stations, panels)
-		// -> converted native .dfo 2.0 script_model props.
+		// Runtime EF1 .md3 props (misc_model_breakable, health/ammo/crystal stations, panels).
+		// Promote health/ammo/crystal stations to interactive EF2 Dispenser entities (AI-01).
 		if (cn.rfind("misc_model_", 0) == 0)
 		{
 			std::string mdl = Lower(e.Get("model"));
+			const bool isHealthStation = (cn.find("_health") != std::string::npos);
+			const bool isAmmoStation = (cn.find("_ammo") != std::string::npos || cn.find("_crystal_station") != std::string::npos);
 			if (mdl.empty())
 			{
 				if (cn == "misc_model_borg_health") mdl = "models/mapobjects/borg/borg_health.md3";
@@ -546,7 +562,20 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			}
 			if (!mdl.empty() && mdl[0] != '*')
 			{
-				e.Set("classname", "script_model");
+				if (isHealthStation || isAmmoStation)
+				{
+					e.Set("classname", "Dispenser");
+					e.Set("dispenser_type", isHealthStation ? "health" : "ammo");
+					if (isAmmoStation)
+						e.Set("dispenser_subtype", "Plasma");
+					e.Set("dispenser_maxamount", "100");
+					e.Set("dispenser_rate", "25");
+					e.Set("dispenser_regenrate", "5");
+				}
+				else
+				{
+					e.Set("classname", "script_model");
+				}
 				e.Set("model", mdl);
 				e.Erase("health");
 				e.Erase("splashdamage");

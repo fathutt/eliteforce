@@ -900,6 +900,7 @@ typedef struct shader_s {
 	// A hand-built stand-in for light travelling through air: the beam under a
 	// lamp, the shaft through a window.
 	qboolean	fakeLightVolume;
+	qboolean	isCrtScreen;
 
 	// What the material said about that, if it said anything: 1 yes, -1 no,
 	// 0 nothing - decide from the shape. Parse-time only; nothing outside

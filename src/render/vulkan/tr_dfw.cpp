@@ -759,7 +759,9 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	dfw::World w;
 	std::string err;
 	std::vector<std::string> warnings;
-	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings );
+	dfw::ReadOptions readOpts;
+	readOpts.skipCollision = true;
+	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings, readOpts );
 	FS_FreeFile( rawBuf );
 
 	for ( const auto &warn : warnings )
@@ -776,8 +778,6 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	Q_strncpyz( worldData.name, dfwPath.c_str(), sizeof( worldData.name ) );
 	Q_strncpyz( worldData.baseName, baseName.c_str(), sizeof( worldData.baseName ) );
 	Q_strncpyz( tr.worldDir, ("maps/" + baseName).c_str(), sizeof( tr.worldDir ) );
-
-	byte *startMarker = (byte *)R_Hunk_Alloc( 0, h_low );
 
 	// Allocate heap-owned DFW render data before lighting so lightGrid arrays live here.
 	auto *dfwData = new dfwRenderData_s();
@@ -1291,7 +1291,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		}
 	}
 
-	worldData.dataSize = (int)( (byte *)R_Hunk_Alloc( 0, h_low ) - startMarker );
+	worldData.dataSize = fileLen;
 
 	// Seed tr.worldEntity with sensible map ambient/sun lighting so any
 	// nolightmap world cluster that specifies rgbGen lightingDiffuse (e.g.

@@ -1702,6 +1702,37 @@ NodeDescriptorType_t HelperNode::_DescriptorForString( const str &descriptor )
 //
 // Returns:     HelperNode* bestNode
 //
+namespace
+{
+bool TryComputeHelperPathLength( const Actor &self, FindMovementPath &find, const Vector &from, const Vector &to, float &outLen )
+{
+	if ( !self.GetActorFlag( ACTOR_FLAG_STRICTLY_FOLLOW_PATHS ) && gi.Nav_FindPath )
+	{
+		vec3_t navPts[ 64 ];
+		const int navCount = gi.Nav_FindPath( from, to, navPts, 64 );
+		if ( navCount >= 2 )
+		{
+			float total = 0.0f;
+			for ( int k = 1; k < navCount; ++k )
+			{
+				const float dx = navPts[ k ][ 0 ] - navPts[ k - 1 ][ 0 ];
+				const float dy = navPts[ k ][ 1 ] - navPts[ k - 1 ][ 1 ];
+				const float dz = navPts[ k ][ 2 ] - navPts[ k - 1 ][ 2 ];
+				total += sqrtf( dx * dx + dy * dy + dz * dz );
+			}
+			outLen = total;
+			return true;
+		}
+	}
+	Path *path = find.FindPath( from, to );
+	if ( !path )
+		return false;
+	outLen = path->Length();
+	delete path;
+	return true;
+}
+} // namespace
+
 HelperNode* HelperNode::FindClosestHelperNode( Actor &self , int mask , float maxDist , float minDistanceFromPlayer, bool unreserveCurrentNode )
 {
 	HelperNode      *node;
@@ -1772,15 +1803,7 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , int mask , float ma
 			if ( player->WithinDistance( node->origin , minDistanceFromPlayer ) )
 				continue;
 
-			path = find.FindPath( self.origin, node->origin );
-			
-			if ( path )
-				pathLen = path->Length();            
-			
-			delete path;
-			path = NULL;
-			
-			if ( pathLen < bestDist )
+			if ( TryComputeHelperPathLength( self, find, self.origin, node->origin, pathLen ) && pathLen < bestDist )
             {  
 				bestDist = pathLen;
 				bestNode = node;
@@ -1878,15 +1901,7 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , int mask , NodeDesc
 					continue;
 			}
 			
-			path = find.FindPath( self.origin, node->origin );
-			
-			if ( path )
-				pathLen = path->Length();            
-			
-			delete path;
-			path = NULL;
-			
-			if ( pathLen < bestDist )
+			if ( TryComputeHelperPathLength( self, find, self.origin, node->origin, pathLen ) && pathLen < bestDist )
             {  
 				bestDist = pathLen;
 				bestNode = node;
@@ -1971,15 +1986,7 @@ HelperNode* HelperNode::FindClosestHelperNodeAtDistanceFrom( Actor &self , Entit
 			if ( ent->WithinDistance( node->origin , minDistFromEnt ) )
 				continue;
 			
-			path = find.FindPath( self.origin, node->origin );
-			
-			if ( path )
-				pathLen = path->Length();            
-			
-			delete path;
-			path = NULL;
-			
-			if ( pathLen < bestDist )
+			if ( TryComputeHelperPathLength( self, find, self.origin, node->origin, pathLen ) && pathLen < bestDist )
 			{  
 				bestDist = pathLen;
 				bestNode = node;
@@ -2143,15 +2150,7 @@ HelperNode* HelperNode::FindHelperNodeClosestTo( Actor &self, Entity *ent , int 
 			if ( node->isReserved() )
 				continue;
 			
-			path = find.FindPath( ent->origin, node->origin );
-			
-			if ( path )
-				pathLen = path->Length();            
-			
-			delete path;
-			path = NULL;
-			
-			if ( pathLen < bestDist )
+			if ( TryComputeHelperPathLength( self, find, ent->origin, node->origin, pathLen ) && pathLen < bestDist )
             {  
 				bestDist = pathLen;
 				bestNode = node;
@@ -2303,15 +2302,8 @@ HelperNode* HelperNode::FindClosestHelperNodeThatCannotSeeEntity( Actor &self , 
 				continue;
 
 			
-			path = find.FindPath( self.origin, node->origin );
-			
-			if ( !path )
+			if ( !TryComputeHelperPathLength( self, find, self.origin, node->origin, pathLen ) )
 				continue;
-			
-			pathLen = path->Length();            
-			
-			delete path;
-			path = NULL;
 			
 			if ( pathLen < bestDist && !ent->WithinDistance( node->origin , minDist ) )
 			{  
@@ -2408,15 +2400,7 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , const str& customTy
 				if ( !self.WithinDistance( node->origin , maxDist ) )
 					continue;
 				
-				path = find.FindPath( self.origin, node->origin );
-				
-				if ( path )
-					pathLen = path->Length();            
-				
-				delete path;
-				path = NULL;
-				
-				if ( pathLen < bestDist )
+				if ( TryComputeHelperPathLength( self, find, self.origin, node->origin, pathLen ) && pathLen < bestDist )
 				{  
 					bestDist = pathLen;
 					bestNode = node;
@@ -2600,15 +2584,7 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , const str& targetNa
 		
 		if ( node && node->targetname == targetName )
 		{
-			path = find.FindPath( self.origin, node->origin );
-			
-			if ( path )
-				pathLen = path->Length();            
-			
-			delete path;
-			path = NULL;
-			
-			if ( pathLen < bestDist )
+			if ( TryComputeHelperPathLength( self, find, self.origin, node->origin, pathLen ) && pathLen < bestDist )
             {  
 				bestDist = pathLen;
 				bestNode = node;

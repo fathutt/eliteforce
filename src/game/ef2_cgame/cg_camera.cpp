@@ -133,6 +133,7 @@ struct CameraRuntimeState
     // Cutscene spline & exit blend.
     bool wasUseCamera = false;
     bool hasRawCam = false;
+    bool lastCameraCutBit = false;
     float lastRawCamOrg[3] = {0.0f, 0.0f, 0.0f};
     float lastRawCamAng[3] = {0.0f, 0.0f, 0.0f};
     float timeSinceSampleChange = 0.0f;
@@ -348,9 +349,14 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
         }
     }
 
+    const bool serverHardCut = gCam.hasRawCam && (ps.cameraCutBit != gCam.lastCameraCutBit);
+    if (serverHardCut) {
+        changed = true;
+    }
+
     if (changed) {
-        // FIX-08: Allow fast flying EF2 camera splines (up to ~160u or 45 deg per 50ms tick)
-        // without falsely resetting the Catmull-Rom spline every tick.
+        // FIX-08 / REF-01: Honor server CF_CAMERA_CUT_BIT immediately while allowing fast
+        // continuous EF2 camera splines (up to ~160u or 45 deg per 50ms tick).
         const bool jumpDist = gCam.hasRawCam && Dist3(rawOrg, gCam.lastRawCamOrg) > 160.0f;
         float maxAngDelta = 0.0f;
         if (gCam.hasRawCam) {
@@ -359,12 +365,13 @@ void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float
                                        std::fabs(df3::camera::AngleDeltaDeg(rawAng[i], gCam.lastRawCamAng[i])));
             }
         }
-        if (jumpDist || maxAngDelta > 45.0f) {
+        if (serverHardCut || jumpDist || maxAngDelta > 45.0f) {
             ResetCutsceneSpline();
             gCam.cutsceneShotTimeSec = 0.0f;
             gCam.cutsceneDollyPushDeg = 0.0f;
             outHardCut = true;
         }
+        gCam.lastCameraCutBit = ps.cameraCutBit;
 
         if (gCam.hasRawCam && !outHardCut && gCam.timeSinceSampleChange >= 0.02f &&
             gCam.timeSinceSampleChange <= 0.15f) {
@@ -781,9 +788,20 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         const float targetBobAmp = speedNorm * gCam.groundedFactor;
         gCam.bobAmpSmooth += (targetBobAmp - gCam.bobAmpSmooth) * df3::camera::ExpSmoothingAlpha(dt, 0.08f);
 
-        // Compute basis from raw viewangles for lateral strafe roll & bob placement.
+        // REF-01: Smooth sub-tick first-person origin + full-rate live look angles so
+        // 60-240 FPS movement, look, weapon sway, and visor lag never step at 20 Hz.
+        float renderOrg[3] = {ps.origin[0], ps.origin[1], ps.origin[2]};
+        if (ps.hasPrevOrigin && !teleported && Dist3(ps.prevOrigin, ps.origin) <= 128.0f) {
+            const float a = std::clamp(ps.tickAlpha, 0.0f, 1.0f);
+            for (int i = 0; i < 3; ++i) {
+                renderOrg[i] = ps.prevOrigin[i] + (ps.origin[i] - ps.prevOrigin[i]) * a;
+            }
+        }
+        const float* activeAng = (!ps.cinematic && ps.hasLiveViewAngles) ? ps.liveViewAngles : ps.viewangles;
+
+        // Compute basis from active viewangles for lateral strafe roll & bob placement.
         float eyeAxis[3][3];
-        CamAnglesToAxis(ps.viewangles, eyeAxis);
+        CamAnglesToAxis(activeAng, eyeAxis);
         const float rightVec[3] = {-eyeAxis[1][0], -eyeAxis[1][1], -eyeAxis[1][2]};
         const float sideVel = ps.velocity[0] * rightVec[0] + ps.velocity[1] * rightVec[1];
         const float targetStrafeRoll = std::clamp(sideVel / 320.0f, -1.0f, 1.0f) * 1.4f;
@@ -794,10 +812,10 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         const float camBobZ = std::sin(gCam.bobPhase * 2.0f) * 0.36f * gCam.bobAmpSmooth * bobZoomScale;
         const float camBobRight = std::sin(gCam.bobPhase) * 0.18f * gCam.bobAmpSmooth * bobZoomScale;
 
-        outCam.viewOrg[0] = ps.origin[0] + rightVec[0] * camBobRight;
-        outCam.viewOrg[1] = ps.origin[1] + rightVec[1] * camBobRight;
+        outCam.viewOrg[0] = renderOrg[0] + rightVec[0] * camBobRight;
+        outCam.viewOrg[1] = renderOrg[1] + rightVec[1] * camBobRight;
         outCam.viewOrg[2] =
-            ps.origin[2] + gCam.smoothViewheight + gCam.stepOffset + gCam.landDipPos + camBobZ;
+            renderOrg[2] + gCam.smoothViewheight + gCam.stepOffset + gCam.landDipPos + camBobZ;
 
         // 3. Angles: strafe roll + bob cadence + landing pitch + weapon kick + flinch + trauma shake.
         const float camBobPitch = std::cos(gCam.bobPhase * 2.0f) * 0.16f * gCam.bobAmpSmooth * bobZoomScale;
@@ -822,11 +840,11 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         }
 
         const float flinchZoomDamp = (shakeScale > 0.0f) ? shakeScale : 0.0f;
-        outCam.viewAng[0] = ps.viewangles[0] + camBobPitch + gCam.landPitchPos + gCam.camKickPitchPos +
+        outCam.viewAng[0] = activeAng[0] + camBobPitch + gCam.landPitchPos + gCam.camKickPitchPos +
                             gCam.flinchPitchPos * flinchZoomDamp + traumaPitch;
-        outCam.viewAng[1] = ps.viewangles[1] + gCam.camKickYawPos + traumaYaw;
+        outCam.viewAng[1] = activeAng[1] + gCam.camKickYawPos + traumaYaw;
         outCam.viewAng[2] =
-            ps.viewangles[2] + gCam.strafeRoll + camBobRoll + gCam.flinchRollPos * flinchZoomDamp + traumaRoll;
+            activeAng[2] + gCam.strafeRoll + camBobRoll + gCam.flinchRollPos * flinchZoomDamp + traumaRoll;
 
         // 4. Cutscene exit blend back into player eyes (0.35s EaseInOut + quaternion slerp, ENG-37).
         if (gCam.exitBlendRemain > 0.0f) {
@@ -848,9 +866,9 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
             df3_gcam::FpsCamInput fpsIn{};
             if (gCam.hasPrevPs && !teleported) {
                 fpsIn.lookYawDeltaDeg =
-                    std::clamp(df3::camera::AngleDeltaDeg(ps.viewangles[1], gCam.prevViewAngles[1]), -18.0f, 18.0f);
+                    std::clamp(df3::camera::AngleDeltaDeg(activeAng[1], gCam.prevViewAngles[1]), -18.0f, 18.0f);
                 fpsIn.lookPitchDeltaDeg =
-                    std::clamp(df3::camera::AngleDeltaDeg(ps.viewangles[0], gCam.prevViewAngles[0]), -18.0f, 18.0f);
+                    std::clamp(df3::camera::AngleDeltaDeg(activeAng[0], gCam.prevViewAngles[0]), -18.0f, 18.0f);
             }
             fpsIn.xyspeed = horizSpeed;
             fpsIn.leftVel = ps.velocity[0] * eyeAxis[1][0] + ps.velocity[1] * eyeAxis[1][1];
@@ -877,11 +895,12 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
         }
     }
 
-    // Update viewmodel mouse-delta sway spring from raw viewangle deltas.
+    // Update viewmodel mouse-delta sway spring from full-rate live look angles.
+    const float* swayAng = (!ps.cinematic && !ps.useCamera && ps.hasLiveViewAngles) ? ps.liveViewAngles : ps.viewangles;
     if (gCam.hasPrevPs && !teleported && !ps.useCamera) {
-        const float dYaw = std::clamp(df3::camera::AngleDeltaDeg(ps.viewangles[1], gCam.prevViewAngles[1]), -12.0f, 12.0f);
+        const float dYaw = std::clamp(df3::camera::AngleDeltaDeg(swayAng[1], gCam.prevViewAngles[1]), -12.0f, 12.0f);
         const float dPitch =
-            std::clamp(df3::camera::AngleDeltaDeg(ps.viewangles[0], gCam.prevViewAngles[0]), -12.0f, 12.0f);
+            std::clamp(df3::camera::AngleDeltaDeg(swayAng[0], gCam.prevViewAngles[0]), -12.0f, 12.0f);
         gCam.vmSwayYawPos = std::clamp(gCam.vmSwayYawPos - dYaw * 0.28f, -3.5f, 3.5f);
         gCam.vmSwayPitchPos = std::clamp(gCam.vmSwayPitchPos - dPitch * 0.28f, -3.0f, 3.0f);
     } else if (teleported || ps.useCamera) {
@@ -906,7 +925,7 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
     gCam.hasPrevPs = true;
     for (int i = 0; i < 3; ++i) {
         gCam.prevOrigin[i] = ps.origin[i];
-        gCam.prevViewAngles[i] = ps.viewangles[i];
+        gCam.prevViewAngles[i] = swayAng[i];
         gCam.lastOutputOrg[i] = outCam.viewOrg[i];
         gCam.lastOutputAng[i] = outCam.viewAng[i];
     }

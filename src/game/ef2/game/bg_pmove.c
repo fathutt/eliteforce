@@ -1902,8 +1902,9 @@ void PM_CheckCrouchJump(void)
 	//it back up if the player is crouch jumping
 	if(pm->ps->crouchjumpset == qtrue)
 	{
-		pm->ps->viewheight = pm->ps->pm_defaultviewheight;	
-		pm->maxs[ 2 ] = MAXS_Z;
+		const float ef1Stand = ( pm->ps->pm_defaultviewheight > 0 && pm->ps->pm_defaultviewheight < 64 );
+		pm->ps->viewheight = pm->ps->pm_defaultviewheight;
+		pm->maxs[ 2 ] = ef1Stand ? (float)( pm->ps->pm_defaultviewheight + 6 ) : (float)MAXS_Z;
 	}
 
 	if(pm->ps->groundPlane)

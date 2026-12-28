@@ -69,7 +69,9 @@ int64_t gAccumUsec = 0;
 signed char gFwdMove = 0;
 signed char gRightMove = 0;
 signed char gUpMove = 0;
+signed char gLatchedUpMove = 0;
 int gButtons = 0;
+int gLatchedButtons = 0;
 int gPulseButtons = 0;
 float gViewPitchDeg = 0.0f;
 float gViewYawDeg = 0.0f;
@@ -746,8 +748,16 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg )
 			if ( cmd.buttons & BUTTON_FORCEGRIP )   ef2Buttons |= ( 1 << 4 ); // BUTTON_HOLSTERWEAPON
 			if ( cmd.buttons & BUTTON_USE )         ef2Buttons |= ( 1 << 5 ); // BUTTON_USE
 			gButtons = ef2Buttons;
+			// Latch brief taps/jumps between 20 Hz ticks so 144-240 FPS frames never drop clicks (REF-01).
+			gLatchedButtons |= ef2Buttons;
+			if ( cmd.upmove > gLatchedUpMove )
+				gLatchedUpMove = cmd.upmove;
 			gViewPitchDeg = SHORT2ANGLE( cmd.angles[PITCH] );
 			gViewYawDeg = SHORT2ANGLE( cmd.angles[YAW] );
+			const int fps = ( sv_fps && sv_fps->integer > 0 ) ? sv_fps->integer : 20;
+			const int64_t tickUsec = (int64_t)std::clamp( 1000 / fps, 5, 100 ) * 1000LL;
+			const float alpha = ( tickUsec > 0 ) ? std::clamp( (float)gAccumUsec / (float)tickUsec, 0.0f, 1.0f ) : 1.0f;
+			gEf2Server.SetSubTickState( alpha, true, gViewPitchDeg, gViewYawDeg );
 		}
 		if ( !gGamestateSent )
 			SendGamestateToClient();
@@ -784,9 +794,12 @@ void SV_Frame( int64_t usec )
 	while ( gAccumUsec >= tickUsec )
 	{
 		gAccumUsec -= tickUsec;
-		const int stepButtons = gButtons | gPulseButtons;
+		const int stepButtons = gButtons | gLatchedButtons | gPulseButtons;
+		const signed char stepUp = ( gUpMove > 0 ) ? gUpMove : gLatchedUpMove;
+		gLatchedButtons = 0;
+		gLatchedUpMove = 0;
 		gPulseButtons = 0;
-		if ( !gEf2Server.RunFrame( tickMs, gFwdMove, gRightMove, stepButtons, gViewPitchDeg, gViewYawDeg, gUpMove ) )
+		if ( !gEf2Server.RunFrame( tickMs, gFwdMove, gRightMove, stepButtons, gViewPitchDeg, gViewYawDeg, stepUp ) )
 		{
 			const auto st = gEf2Server.GetStats();
 			Com_Printf( S_COLOR_RED "EF2 RunFrame error: %s\n", st.lastError.c_str() );
@@ -795,6 +808,9 @@ void SV_Frame( int64_t usec )
 		}
 		stepped = true;
 	}
+
+	const float alpha = ( tickUsec > 0 ) ? std::clamp( (float)gAccumUsec / (float)tickUsec, 0.0f, 1.0f ) : 1.0f;
+	gEf2Server.SetSubTickState( alpha, gClientConnected, gViewPitchDeg, gViewYawDeg );
 
 	if ( stepped )
 	{
@@ -824,10 +840,35 @@ void SV_Frame( int64_t usec )
 		}
 		if ( gClientConnected )
 		{
+			// Handle stufftext/stuffcmd/ingamecinematic directly in-process (REF-01:
+			// avoids per-frame 6.5 MB snapshot_t polling in ef2_cgame).
 			std::vector<std::string> cmds;
 			gEf2Server.DrainServerCommands( cmds );
 			for ( const auto &c : cmds )
 			{
+				size_t p = 0;
+				while ( p < c.size() && std::isspace( (unsigned char)c[p] ) ) ++p;
+				size_t e = p;
+				while ( e < c.size() && !std::isspace( (unsigned char)c[e] ) ) ++e;
+				const std::string verb = c.substr( p, e - p );
+				while ( e < c.size() && std::isspace( (unsigned char)c[e] ) ) ++e;
+				if ( !Q_stricmp( verb.c_str(), "stufftext" ) || !Q_stricmp( verb.c_str(), "stuffcmd" ) )
+				{
+					std::string arg = c.substr( e );
+					if ( arg.size() >= 2 && arg.front() == '"' && arg.back() == '"' )
+						arg = arg.substr( 1, arg.size() - 2 );
+					if ( !arg.empty() )
+					{
+						Cbuf_AddText( arg.c_str() );
+						Cbuf_AddText( "\n" );
+					}
+					continue;
+				}
+				if ( !Q_stricmp( verb.c_str(), "ingamecinematic" ) )
+				{
+					Cmd_ExecuteString( c.c_str() + p );
+					continue;
+				}
 				df3SvToClMsg_t smsg;
 				smsg.kind = df3SvToClKind::ServerCommand;
 				smsg.serverCommand.seq = ++gServerCmdSeq;

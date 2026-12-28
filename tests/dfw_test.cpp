@@ -856,6 +856,16 @@ void TestSkipGeometryReadOption()
 	Check(dst.vis.numClusters == src.vis.numClusters && !dst.vis.bits.empty(), "FIX-08 skipGeometry preserves VIS_");
 	Check(dst.collision.brushes.size() == src.collision.brushes.size(), "FIX-08 skipGeometry preserves COLL");
 	Check(dst.entities == src.entities && dst.lights.size() == src.lights.size(), "FIX-08 skipGeometry preserves ENTS/LITS");
+
+	// REF-01: skipCollision skips COLL while keeping render GEOM/CLST/ENTS/LITS intact.
+	dfw::World dstNoCol;
+	dfw::ReadOptions colOpts;
+	colOpts.skipCollision = true;
+	Check(dfw::ReadBytes(bytes.data(), bytes.size(), dstNoCol, err, nullptr, colOpts), "REF-01 skipCollision ReadBytes succeeds");
+	Check(dstNoCol.collision.planes.empty() && dstNoCol.collision.brushes.empty() && dstNoCol.collision.meshes.empty(),
+		  "REF-01 skipCollision leaves COLL empty");
+	Check(!dstNoCol.clusters.empty() && !dstNoCol.clusters[0].positions.empty(), "REF-01 skipCollision preserves GEOM");
+	Check(dstNoCol.entities == src.entities && dstNoCol.lights.size() == src.lights.size(), "REF-01 skipCollision preserves ENTS/LITS");
 }
 
 } // namespace

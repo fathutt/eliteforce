@@ -103,10 +103,16 @@ struct PlayerSnapshot
 {
 	bool valid = false;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float prevOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasPrevOrigin = false;
+	float tickAlpha = 1.0f;
 	float velocity[3] = { 0.0f, 0.0f, 0.0f };
 	float viewangles[3] = { 0.0f, 0.0f, 0.0f };
+	float liveViewAngles[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasLiveViewAngles = false;
 	float cameraOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	float cameraAngles[3] = { 0.0f, 0.0f, 0.0f };
+	bool cameraCutBit = false;
 	float blend[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	float letterbox = 0.0f;
 	bool cinematic = false;
@@ -231,6 +237,9 @@ public:
 
 	// Set a server cvar value (creates if missing).
 	void SetCvar(const std::string& name, const std::string& value);
+
+	// Publish sub-tick interpolation fraction and unquantized live look angles for smooth 60-240 FPS rendering (REF-01).
+	void SetSubTickState(float tickAlpha, bool hasLiveAngles, float livePitchDeg, float liveYawDeg);
 
 	// Save / restore level archive via ef2_fgame's Archiver.
 	bool WriteLevelSave(const std::string& saveName, std::string& err);

@@ -2608,7 +2608,10 @@ qboolean Player::checkcanstand( Conditional &condition )
 	// on a slope
 	tmporg[ 2 ] += 2.0f;
 	newmins[ 2 ] = MINS_Z;
-	newmaxs[ 2 ] = MAXS_Z;
+	const float standMaxZ = ( client && client->ps.pm_defaultviewheight > 0 && client->ps.pm_defaultviewheight < 64 )
+		? (float)( client->ps.pm_defaultviewheight + 6 )
+		: (float)MAXS_Z;
+	newmaxs[ 2 ] = standMaxZ;
 	
 	trace = G_Trace( tmporg, newmins, newmaxs, tmporg, this, edict->clipmask, true, "checkcanstand" );
 	if ( trace.startsolid )
@@ -5093,7 +5096,10 @@ void Player::ClientMoveDuck( usercmd_t *ucmd )
 		trace_t trace;
 		tmporg[ 2 ] += 2.0f;
 		newmins[ 2 ] = MINS_Z;
-		newmaxs[ 2 ] = MAXS_Z;
+		const float standMaxZ = ( client->ps.pm_defaultviewheight > 0 && client->ps.pm_defaultviewheight < 64 )
+			? (float)( client->ps.pm_defaultviewheight + 6 )
+			: (float)MAXS_Z;
+		newmaxs[ 2 ] = standMaxZ;
 		trace = G_Trace( tmporg, newmins, newmaxs, tmporg, this, edict->clipmask, true, "checkcanstand" );
 		if ( trace.startsolid )
 		{

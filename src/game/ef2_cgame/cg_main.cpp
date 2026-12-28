@@ -105,7 +105,7 @@ std::vector<ef2_sv::EntitySnapshot> gEntScratch;
 std::vector<ef2_sv::SoundEvent> gSoundScratch;
 std::vector<ef2_sv::ObjectiveSnapshot> gObjScratch;
 // Heap-allocated: snapshot_t embeds entityState_t[MAX_SNAPSHOT_ENTITIES] (~6.5 MB > 1 MB Win32 stack).
-std::unique_ptr<snapshot_t> gSnapScratch;
+// Direct in-process Ef2Server bridge (no 6.5 MB Q3 snapshot_t copy, REF-01).
 vec3_t gLastCamPos = { 0.0f, 0.0f, 0.0f };
 vec3_t gLastCamAng = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewOrg = { 0.0f, 0.0f, 0.0f };
@@ -1610,51 +1610,8 @@ void UpdateAmbientReverb( ef2_sv::Ef2Server *sv, const ef2_sv::PlayerSnapshot &p
 
 void PumpServerCommands()
 {
-	int curSnapNum = 0;
-	int64_t curSnapTime = 0;
-	Trap( CG_GETCURRENTSNAPSHOTNUMBER, (intptr_t)&curSnapNum, (intptr_t)&curSnapTime );
-	if ( curSnapNum <= 0 )
-		return;
-	if ( !gSnapScratch )
-		gSnapScratch = std::make_unique<snapshot_t>();
-	std::memset( gSnapScratch.get(), 0, sizeof( snapshot_t ) );
-	if ( !Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)gSnapScratch.get() ) )
-		return;
-
-	// Matches MAX_RELIABLE_COMMANDS in core/qcommon.h without breaching game->core layering.
-	constexpr int kMaxReliableCommands = 64;
-	if ( gLastServerCmdNum <= gSnapScratch->serverCommandSequence - kMaxReliableCommands )
-		gLastServerCmdNum = std::max( 0, gSnapScratch->serverCommandSequence - kMaxReliableCommands + 1 );
-
-	while ( gLastServerCmdNum < gSnapScratch->serverCommandSequence )
-	{
-		++gLastServerCmdNum;
-		if ( !Trap( CG_GETSERVERCOMMAND, (intptr_t)gLastServerCmdNum ) )
-			continue;
-		char cmd[256] = {};
-		Trap( CG_ARGV, 0, (intptr_t)cmd, (intptr_t)sizeof( cmd ) );
-		if ( !Q_stricmp( cmd, "stufftext" ) || !Q_stricmp( cmd, "stuffcmd" ) )
-		{
-			char args[1024] = {};
-			Trap( CG_ARGS, (intptr_t)args, (intptr_t)sizeof( args ) );
-			if ( args[0] )
-			{
-				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)args );
-				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)"\n" );
-			}
-		}
-		else if ( !Q_stricmp( cmd, "ingamecinematic" ) )
-		{
-			char arg1[256] = {};
-			Trap( CG_ARGV, 1, (intptr_t)arg1, (intptr_t)sizeof( arg1 ) );
-			if ( arg1[0] )
-			{
-				char fullCmd[300];
-				std::snprintf( fullCmd, sizeof( fullCmd ), "ingamecinematic %s\n", arg1 );
-				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)fullCmd );
-			}
-		}
-	}
+	// Server stufftext/stuffcmd/ingamecinematic commands are executed directly by
+	// sv_ef2_engine.cpp without allocating/zeroing a 6.5 MB snapshot_t per frame (REF-01).
 }
 
 void UpdateEf2AtmosphereAndLights( const ef2_sv::PlayerSnapshot &ps )
@@ -1930,17 +1887,6 @@ void Ef2Cg_Init()
 	CG_Anim_Init();
 	CG_Diegetic_Init( gSyscall, gWhiteShader );
 
-	{
-		int curSnapNum = 0;
-		int64_t curSnapTime = 0;
-		Trap( CG_GETCURRENTSNAPSHOTNUMBER, (intptr_t)&curSnapNum, (intptr_t)&curSnapTime );
-		if ( !gSnapScratch )
-			gSnapScratch = std::make_unique<snapshot_t>();
-		std::memset( gSnapScratch.get(), 0, sizeof( snapshot_t ) );
-		if ( curSnapNum > 0 && Trap( CG_GETSNAPSHOT, (intptr_t)curSnapNum, (intptr_t)gSnapScratch.get() ) )
-			gLastServerCmdNum = gSnapScratch->serverCommandSequence;
-	}
-
 	gCampaignConfig = df3::CampaignConfig{};
 	std::string mapName;
 	if ( ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer(); sv && sv->IsMapLoaded() )
@@ -2005,7 +1951,6 @@ void Ef2Cg_Shutdown()
 	gLastViewmodelAnimKey = -1;
 	gFrameSkinArena.clear();
 	gFrameSkinUsed = 0;
-	gSnapScratch.reset();
 	gFrameMorphArena.clear();
 	gFrameMorphUsed = 0;
 	gResolvedParents.clear();

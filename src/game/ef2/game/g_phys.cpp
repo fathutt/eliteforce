@@ -52,8 +52,8 @@ typedef struct
 	float		deltayaw;
 } pushed_t;
 
-pushed_t pushed[ MAX_GENTITIES ];
-pushed_t *pushed_p;
+static std::vector<pushed_t> pushed;
+static std::vector<int> sPushTouch;
 
 Entity *obstacle;
 
@@ -665,27 +665,22 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	pushed_t		*pusher_p;
 	float       radius;
 	int         i, num;
-	std::vector<int> touch( MAX_GENTITIES );
+	if ( sPushTouch.size() < MAX_GENTITIES )
+		sPushTouch.resize( MAX_GENTITIES );
 	gentity_t   *next;
 	
 	// save the pusher's original position
-	pusher_p = pushed_p;
-	pushed_p->ent				= pusher;
-	pushed_p->localorigin = pusher->GetLocalOrigin();
-	pushed_p->origin        = pusher->origin;
-	pushed_p->localangles	= pusher->localangles;
-	pushed_p->angles        = pusher->angles;
+	const size_t pusherIdx = pushed.size();
+	pushed.push_back( pushed_t{} );
+	pushed[ pusherIdx ].ent         = pusher;
+	pushed[ pusherIdx ].localorigin = pusher->GetLocalOrigin();
+	pushed[ pusherIdx ].origin      = pusher->origin;
+	pushed[ pusherIdx ].localangles = pusher->localangles;
+	pushed[ pusherIdx ].angles      = pusher->angles;
 	
 	if ( pusher->client )
 	{
-		pushed_p->deltayaw = pusher->client->ps.delta_angles[ YAW ];
-	}
-	
-	pushed_p++;
-	
-	if ( pushed_p >= &pushed[ MAX_GENTITIES ] )
-	{
-		gi.Error( ERR_FATAL, "Pushed too many entities." );
+		pushed[ pusherIdx ].deltayaw = pusher->client->ps.delta_angles[ YAW ];
 	}
 	
 	// move the pusher to it's final position
@@ -699,8 +694,8 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	}
 	
 	// change the move to worldspace
-	move  = pusher->origin - pusher_p->origin;
-	amove = pusher->angles - pusher_p->angles;
+	move  = pusher->origin - pushed[ pusherIdx ].origin;
+	amove = pusher->angles - pushed[ pusherIdx ].angles;
 	
 	// we need this for pushing things later
 	AnglesToAxis( amove, mat );
@@ -711,7 +706,7 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	
 	// Add in entities that are within the pusher
 	
-	num = gi.AreaEntities( mins, maxs, touch.data(), MAX_GENTITIES, qfalse );
+	num = gi.AreaEntities( mins, maxs, sPushTouch.data(), MAX_GENTITIES, qfalse );
 	
 	// Add in entities that are standing on the pusher
 	
@@ -730,13 +725,13 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 			
 			for( i = 0; i < num; i++ )
 			{
-				if ( touch [ i ] == check->edict - g_entities )
+				if ( sPushTouch[ i ] == check->edict - g_entities )
 					break;
 			}
 			
 			if ( i == num )
 			{
-				touch[ num ] = check->edict - g_entities;
+				sPushTouch[ num ] = check->edict - g_entities;
 				num++;
 			}
 		}
@@ -744,7 +739,7 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	
 	for( i = 0; i < num; i++ )
 	{
-		edict = &g_entities[ touch[ i ] ];
+		edict = &g_entities[ sPushTouch[ i ] ];
 		assert( edict );
 		assert( edict->inuse );
 		assert( edict->entity );
@@ -793,18 +788,13 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
             ( check->groundentity == pusher->edict )
 			)
 		{
-			pushed_p->localorigin = check->GetLocalOrigin();
-			pushed_p->localangles = check->localangles;
-			// move this entity
-			pushed_p->ent				= check;
-			pushed_p->origin        = check->origin;
-			pushed_p->angles        = check->angles;
-			pushed_p++;
-			
-			if ( pushed_p >= &pushed[ MAX_GENTITIES ] )
-			{
-				gi.Error( ERR_FATAL, "Pushed too many entities." );
-			}
+			pushed_t entry{};
+			entry.localorigin = check->GetLocalOrigin();
+			entry.localangles = check->localangles;
+			entry.ent         = check;
+			entry.origin      = check->origin;
+			entry.angles      = check->angles;
+			pushed.push_back( entry );
 			
 			// save off the origin
 			save = check->GetLocalOrigin();
@@ -876,7 +866,7 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 			block = G_TestEntityPosition( check );
 			if ( !block )
 			{
-				pushed_p--;
+				pushed.pop_back();
 				continue;
 			}
 		}
@@ -890,8 +880,9 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 		// move back any entities we already moved
 		// go backwards, so if the same entity was pushed
 		// twice, it goes back to the original position
-		for( p = pushed_p - 1; p >= pushed; p-- )
+		for( size_t idx = pushed.size(); idx-- > 0; )
 		{
+			p = &pushed[ idx ];
 			p->ent->angles       = p->angles;
 			p->ent->origin       = p->origin;
 			
@@ -905,8 +896,9 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 		}
 		
 		// Only "really" move it in order so that the bound coordinate system is correct
-		for( p = pushed; p < pushed_p; p++ )
+		for( size_t idx = 0; idx < pushed.size(); ++idx )
 		{
+			p = &pushed[ idx ];
 			p->ent->setAngles();
 			p->ent->setOrigin();
 		}
@@ -916,8 +908,9 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 		
 	//FIXME: is there a better way to handle this?
 	// see if anything we moved has touched a trigger
-	for( p = pushed_p - 1; p >= pushed; p-- )
+	for( size_t idx = pushed.size(); idx-- > 0; )
 	{
+		p = &pushed[ idx ];
 		if ( p->ent->flags & FL_TOUCH_TRIGGERS )
 		{
 			G_TouchTriggers( p->ent );
@@ -941,7 +934,7 @@ qboolean G_PushMove( Entity *ent, const Vector &move, const Vector &amove )
 	m = move;
 	a = amove;
 	
-	pushed_p = pushed;
+	pushed.clear();
 	
 	part = ent;
 	
@@ -1009,7 +1002,7 @@ void G_Physics_Pusher( Entity *ent )
 	// make sure all team slaves can move before commiting
 	// any moves or calling any think functions
 	// if the move is blocked, all moved objects will be backed out
-	pushed_p = pushed;
+	pushed.clear();
 	while( part )
 	{
 		move  = part->velocity  * level.frametime;

@@ -162,12 +162,177 @@ struct HostState
 	playerState_t* clients = nullptr;
 	int clientSize = 0;
 
-	// Linked entity state
+	// Linked entity state + 2D XY spatial hash grid (REF-01: avoids O(MAX_GENTITIES) trace scans).
+	static constexpr int kSpatialBuckets = 4096;
+	static constexpr float kSpatialCellSize = 512.0f;
+	static constexpr int kSpatialMaxCellsPerEnt = 16;
+	struct SpatialLink
+	{
+		bool inGrid = false;
+		bool isLarge = false;
+		int minX = 0;
+		int maxX = 0;
+		int minY = 0;
+		int maxY = 0;
+	};
 	std::vector<uint8_t> linkedFlags;
 	std::vector<int> entArea1;
 	std::vector<int> entArea2;
+	std::array<std::vector<int>, kSpatialBuckets> spatialBuckets;
+	std::vector<int> spatialLarge;
+	std::vector<SpatialLink> spatialLinks;
+	mutable std::vector<uint32_t> spatialVisited;
+	mutable uint32_t spatialStamp = 0;
+	float prevPlayerOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasPrevPlayerOrigin = false;
+	float subTickAlpha = 1.0f;
+	float liveViewAngles[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasLiveViewAngles = false;
 	mutable std::vector<uint8_t> entWasInUse;
 	mutable std::vector<int> entLastModelIndex;
+
+	static int SpatialCellCoord(float v)
+	{
+		return (int)std::floor(v / kSpatialCellSize);
+	}
+	static size_t SpatialBucketIndex(int cx, int cy)
+	{
+		const uint32_t h = ((uint32_t)cx * 73856093u) ^ ((uint32_t)cy * 19349663u);
+		return (size_t)(h & (uint32_t)(kSpatialBuckets - 1));
+	}
+	void SpatialClear()
+	{
+		for (auto& b : spatialBuckets)
+			b.clear();
+		spatialLarge.clear();
+		spatialLinks.clear();
+		spatialVisited.clear();
+		spatialStamp = 0;
+	}
+	static void EraseEntFromBucket(std::vector<int>& bucket, int entNum)
+	{
+		for (size_t i = 0; i < bucket.size(); ++i)
+		{
+			if (bucket[i] == entNum)
+			{
+				bucket[i] = bucket.back();
+				bucket.pop_back();
+				return;
+			}
+		}
+	}
+	void SpatialUnlink(int n)
+	{
+		if (n < 0 || (size_t)n >= spatialLinks.size())
+			return;
+		SpatialLink& sl = spatialLinks[(size_t)n];
+		if (!sl.inGrid)
+			return;
+		if (sl.isLarge)
+		{
+			EraseEntFromBucket(spatialLarge, n);
+		}
+		else
+		{
+			for (int cy = sl.minY; cy <= sl.maxY; ++cy)
+				for (int cx = sl.minX; cx <= sl.maxX; ++cx)
+					EraseEntFromBucket(spatialBuckets[SpatialBucketIndex(cx, cy)], n);
+		}
+		sl = SpatialLink{};
+	}
+	void SpatialUpdate(int n, const float absmin[3], const float absmax[3])
+	{
+		if (n < 0)
+			return;
+		if ((size_t)n >= spatialLinks.size())
+			spatialLinks.resize((size_t)std::max(numGEnts, n + 1));
+		const int minX = SpatialCellCoord(absmin[0]);
+		const int maxX = SpatialCellCoord(absmax[0]);
+		const int minY = SpatialCellCoord(absmin[1]);
+		const int maxY = SpatialCellCoord(absmax[1]);
+		const int64_t spanX = (int64_t)maxX - (int64_t)minX + 1;
+		const int64_t spanY = (int64_t)maxY - (int64_t)minY + 1;
+		const bool isLarge = (spanX <= 0 || spanY <= 0 || spanX * spanY > kSpatialMaxCellsPerEnt);
+		const SpatialLink& cur = spatialLinks[(size_t)n];
+		if (cur.inGrid && cur.isLarge == isLarge &&
+			(isLarge || (cur.minX == minX && cur.maxX == maxX && cur.minY == minY && cur.maxY == maxY)))
+		{
+			return;
+		}
+		SpatialUnlink(n);
+		SpatialLink& dst = spatialLinks[(size_t)n];
+		dst.inGrid = true;
+		dst.isLarge = isLarge;
+		dst.minX = minX;
+		dst.maxX = maxX;
+		dst.minY = minY;
+		dst.maxY = maxY;
+		if (isLarge)
+		{
+			spatialLarge.push_back(n);
+		}
+		else
+		{
+			for (int cy = minY; cy <= maxY; ++cy)
+				for (int cx = minX; cx <= maxX; ++cx)
+					spatialBuckets[SpatialBucketIndex(cx, cy)].push_back(n);
+		}
+	}
+	template <typename Fn>
+	void SpatialQueryBox(const float qMin[3], const float qMax[3], Fn&& visit) const
+	{
+		if ((int)spatialVisited.size() < numGEnts)
+			spatialVisited.resize((size_t)numGEnts, 0);
+		if (++spatialStamp == 0)
+		{
+			std::fill(spatialVisited.begin(), spatialVisited.end(), 0);
+			spatialStamp = 1;
+		}
+		const uint32_t stamp = spatialStamp;
+		auto tryVisit = [&](int idx) -> bool {
+			if (idx < 0 || idx >= numGEnts || (size_t)idx >= linkedFlags.size() || !linkedFlags[(size_t)idx])
+				return true;
+			if (spatialVisited[(size_t)idx] == stamp)
+				return true;
+			spatialVisited[(size_t)idx] = stamp;
+			return visit(idx);
+		};
+		for (int idx : spatialLarge)
+		{
+			if (!tryVisit(idx))
+				return;
+		}
+		const int minX = SpatialCellCoord(qMin[0]);
+		const int maxX = SpatialCellCoord(qMax[0]);
+		const int minY = SpatialCellCoord(qMin[1]);
+		const int maxY = SpatialCellCoord(qMax[1]);
+		const int64_t spanX = (int64_t)maxX - (int64_t)minX + 1;
+		const int64_t spanY = (int64_t)maxY - (int64_t)minY + 1;
+		if (spanX <= 0 || spanY <= 0 || spanX * spanY > 256)
+		{
+			// Very wide ray/query box: scan non-empty buckets directly rather than hashing thousands of cells.
+			for (const auto& bucket : spatialBuckets)
+			{
+				for (int idx : bucket)
+				{
+					if (!tryVisit(idx))
+						return;
+				}
+			}
+			return;
+		}
+		for (int cy = minY; cy <= maxY; ++cy)
+		{
+			for (int cx = minX; cx <= maxX; ++cx)
+			{
+				for (int idx : spatialBuckets[SpatialBucketIndex(cx, cy)])
+				{
+					if (!tryVisit(idx))
+						return;
+				}
+			}
+		}
+	}
 	mutable std::vector<uint32_t> entSpawnGen;
 	mutable uint32_t nextSpawnGen = 1;
 
@@ -1097,27 +1262,26 @@ void TraceInternal(trace_t* result,
 							  ? gHost->EntByNum(passEntityNum)->ownerNum
 							  : ENTITYNUM_NONE;
 
-	for (int i = 0; i < gHost->numGEnts && i < (int)gHost->linkedFlags.size(); ++i)
-	{
-		if (!gHost->linkedFlags[(size_t)i])
-			continue;
+	gHost->SpatialQueryBox(traceMin, traceMax, [&](int i) -> bool {
 		if (i == passEntityNum)
-			continue;
+			return true;
 		gentity_t* ent = gHost->EntByNum(i);
 		if (!ent || !ent->inuse)
-			continue;
+			return true;
 		if (passEntityNum != ENTITYNUM_NONE)
 		{
 			if (ent->ownerNum == passEntityNum)
-				continue;
+				return true;
 			if (passOwner != ENTITYNUM_NONE && (i == passOwner || ent->ownerNum == passOwner))
-				continue;
+				return true;
 		}
-		if (!fullTrace && (ent->contents & contentmask) == 0)
-			continue;
+		// Always honor contentmask even on fullTrace so SOLID_TRIGGER volumes never
+		// block MASK_SHOT / CombatSubsystem::_traceHitTarget sightlines (AI-01).
+		if ((ent->contents & contentmask) == 0)
+			return true;
 		if (ent->absmin[0] > traceMax[0] || ent->absmax[0] < traceMin[0] || ent->absmin[1] > traceMax[1] ||
 			ent->absmax[1] < traceMin[1] || ent->absmin[2] > traceMax[2] || ent->absmax[2] < traceMin[2])
-			continue;
+			return true;
 
 		if (ent->bmodel && ent->s.modelindex > 0)
 		{
@@ -1129,14 +1293,13 @@ void TraceInternal(trace_t* result,
 			if (hit.fraction == prevFrac && !hit.allsolid && !hit.startsolid)
 				hit.entityNum = prevEnt;
 		}
-		else if (ent->solid == SOLID_BBOX || (fullTrace && ent->solid != SOLID_NOT))
+		else if (ent->solid == SOLID_BBOX)
 		{
 			WorldCollision::TraceBox(start, mn, mx, end, ent->mins, ent->maxs, ent->currentOrigin, nullptr,
 									 ent->contents ? ent->contents : CONTENTS_BODY, i, hit);
 		}
-		if (hit.allsolid)
-			break;
-	}
+		return !hit.allsolid;
+	});
 
 	CopyHitToEf2Trace(hit, start, end, result);
 }
@@ -1157,21 +1320,23 @@ int Gi_pointcontents(const vec3_t point, int passEntityNum)
 {
 	if (!gHost || !point) return 0;
 	int mask = gHost->world.PointContents(point, 0);
-	for (int i = 0; i < gHost->numGEnts && i < (int)gHost->linkedFlags.size(); ++i)
-	{
-		if (!gHost->linkedFlags[(size_t)i] || i == passEntityNum)
-			continue;
+	const float qMin[3] = { point[0], point[1], point[2] };
+	const float qMax[3] = { point[0], point[1], point[2] };
+	gHost->SpatialQueryBox(qMin, qMax, [&](int i) -> bool {
+		if (i == passEntityNum)
+			return true;
 		gentity_t* ent = gHost->EntByNum(i);
 		if (!ent || !ent->inuse)
-			continue;
+			return true;
 		if (point[0] < ent->absmin[0] || point[0] > ent->absmax[0] || point[1] < ent->absmin[1] ||
 			point[1] > ent->absmax[1] || point[2] < ent->absmin[2] || point[2] > ent->absmax[2])
-			continue;
+			return true;
 		if (ent->bmodel && ent->s.modelindex > 0)
 			mask |= gHost->world.PointContents(point, ent->s.modelindex, ent->currentOrigin, ent->currentAngles);
 		else if (ent->contents)
 			mask |= ent->contents;
-	}
+		return true;
+	});
 	return mask;
 }
 
@@ -1314,6 +1479,7 @@ void Gi_linkentity(gentity_t* ent)
 	gHost->entArea1[(size_t)n] = a1;
 	gHost->entArea2[(size_t)n] = a2;
 	gHost->linkedFlags[(size_t)n] = 1;
+	gHost->SpatialUpdate(n, ent->absmin, ent->absmax);
 	ent->linked = qtrue;
 	++ent->linkcount;
 }
@@ -1324,6 +1490,7 @@ void Gi_unlinkentity(gentity_t* ent)
 	const int n = ent->s.number;
 	if (n >= 0 && n < (int)gHost->linkedFlags.size())
 		gHost->linkedFlags[(size_t)n] = 0;
+	gHost->SpatialUnlink(n);
 	ent->linked = qfalse;
 }
 
@@ -1331,16 +1498,16 @@ int Gi_AreaEntities(const vec3_t mins, const vec3_t maxs, int* list, int maxcoun
 {
 	if (!gHost || !mins || !maxs || !list || maxcount <= 0) return 0;
 	int count = 0;
-	for (int i = 0; i < gHost->numGEnts && i < (int)gHost->linkedFlags.size() && count < maxcount; ++i)
-	{
-		if (!gHost->linkedFlags[(size_t)i]) continue;
+	gHost->SpatialQueryBox(mins, maxs, [&](int i) -> bool {
 		gentity_t* ent = gHost->EntByNum(i);
-		if (!ent || !ent->inuse) continue;
+		if (!ent || !ent->inuse)
+			return true;
 		if (ent->absmin[0] > maxs[0] || ent->absmax[0] < mins[0] || ent->absmin[1] > maxs[1] ||
 			ent->absmax[1] < mins[1] || ent->absmin[2] > maxs[2] || ent->absmax[2] < mins[2])
-			continue;
+			return true;
 		list[count++] = i;
-	}
+		return count < maxcount;
+	});
 	return count;
 }
 
@@ -2882,6 +3049,13 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 		return false;
 
 	impl_->mapName = mapName;
+	impl_->SpatialClear();
+	impl_->linkedFlags.clear();
+	impl_->entArea1.clear();
+	impl_->entArea2.clear();
+	impl_->hasPrevPlayerOrigin = false;
+	impl_->subTickAlpha = 1.0f;
+	impl_->hasLiveViewAngles = false;
 	impl_->levelTimeMs = 100;
 	impl_->frameCount = 0;
 	impl_->clientConnected = false;
@@ -3013,6 +3187,12 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 	{
 		if (gentity_t* playerEnt = impl_->EntByNum(0))
 		{
+			if (playerEnt->inuse && playerEnt->client)
+			{
+				for (int a = 0; a < 3; ++a)
+					impl_->prevPlayerOrigin[a] = playerEnt->client->origin[a];
+				impl_->hasPrevPlayerOrigin = true;
+			}
 			usercmd_t cmd{};
 			cmd.serverTime = impl_->levelTimeMs;
 			cmd.msec = (byte)std::clamp(frameTimeMs, 1, 200);
@@ -3059,6 +3239,20 @@ void Ef2Server::SetCvar(const std::string& name, const std::string& value)
 {
 	if (impl_ && !name.empty())
 		impl_->SetCvar(name.c_str(), value.c_str());
+}
+
+void Ef2Server::SetSubTickState(float tickAlpha, bool hasLiveAngles, float livePitchDeg, float liveYawDeg)
+{
+	if (!impl_)
+		return;
+	impl_->subTickAlpha = std::clamp(std::isfinite(tickAlpha) ? tickAlpha : 1.0f, 0.0f, 1.0f);
+	impl_->hasLiveViewAngles = hasLiveAngles && std::isfinite(livePitchDeg) && std::isfinite(liveYawDeg);
+	if (impl_->hasLiveViewAngles)
+	{
+		impl_->liveViewAngles[0] = livePitchDeg;
+		impl_->liveViewAngles[1] = liveYawDeg;
+		impl_->liveViewAngles[2] = 0.0f;
+	}
 }
 
 bool Ef2Server::ConsoleCommand(const std::string& cmdLine)
@@ -3383,11 +3577,17 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 		return false;
 	const playerState_t& ps = *pe->client;
 	out.valid = true;
+	out.hasPrevOrigin = impl_->hasPrevPlayerOrigin;
+	out.tickAlpha = impl_->subTickAlpha;
+	out.hasLiveViewAngles = impl_->hasLiveViewAngles;
+	out.cameraCutBit = (ps.camera_flags & CF_CAMERA_CUT_BIT) != 0;
 	for (int a = 0; a < 3; ++a)
 	{
 		out.origin[a] = ps.origin[a];
+		out.prevOrigin[a] = impl_->hasPrevPlayerOrigin ? impl_->prevPlayerOrigin[a] : ps.origin[a];
 		out.velocity[a] = ps.velocity[a];
 		out.viewangles[a] = ps.viewangles[a];
+		out.liveViewAngles[a] = impl_->hasLiveViewAngles ? impl_->liveViewAngles[a] : ps.viewangles[a];
 		out.cameraOrigin[a] = ps.camera_origin[a];
 		out.cameraAngles[a] = ps.camera_angles[a];
 	}

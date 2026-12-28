@@ -787,9 +787,9 @@ void RB_RenderWorldEffects(void)
 	// Calculate Elapsed Time For Scale Purposes
 	//-------------------------------------------
 	mMillisecondsElapsed = backEnd.refdef.frametime;
-	if (mMillisecondsElapsed<1)
+	if (mMillisecondsElapsed<0.0f)
 	{
-		mMillisecondsElapsed = 1.0f;
+		mMillisecondsElapsed = 0.0f;
 	}
 	if (mMillisecondsElapsed>1000.0f)
 	{

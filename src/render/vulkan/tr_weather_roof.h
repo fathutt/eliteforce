@@ -401,7 +401,7 @@ public:
 			populated_ = true;
 		}
 
-		const float fadeStep = std::max( 0.01f, cfg_.fadeRate * dtSec );
+		const float fadeStep = std::max( 0.0f, cfg_.fadeRate * dtSec );
 		const float targetAlpha = cfg_.color[3];
 		const float fric = cfg_.frictionInv;
 		const bool hasLocalWind = ( localZones != nullptr && localZoneCount > 0 );

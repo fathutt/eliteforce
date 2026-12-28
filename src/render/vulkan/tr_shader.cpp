@@ -4268,6 +4268,31 @@ static void FinalizeShaderScratch( void )
 
 	// determine which stage iterator function is appropriate
 	ComputeStageIteratorFunc();
+
+	// Precompute CRT/LCARS screen classification once at shader load (REF-01: avoids
+	// 7 case-insensitive substring scans per draw call inside RB_StageIteratorGeneric).
+	shader.isCrtScreen = qfalse;
+	if ( !shader.isSky && shader.name[0] )
+	{
+		auto containsIcase = []( const char *haystack, const char *needle ) -> bool {
+			for ( const char *h = haystack; *h; ++h ) {
+				const char *a = h;
+				const char *b = needle;
+				while ( *a && *b && tolower( (unsigned char)*a ) == tolower( (unsigned char)*b ) ) {
+					++a; ++b;
+				}
+				if ( !*b ) return true;
+			}
+			return false;
+		};
+		const char *sn = shader.name;
+		if ( containsIcase( sn, "screen" ) || containsIcase( sn, "monitor" ) || containsIcase( sn, "terminal" )
+			|| containsIcase( sn, "display" ) || containsIcase( sn, "console" ) || containsIcase( sn, "viewscreen" )
+			|| containsIcase( sn, "lcars" ) )
+		{
+			shader.isCrtScreen = qtrue;
+		}
+	}
 }
 
 shader_t *FinishShader( void )

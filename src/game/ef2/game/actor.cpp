@@ -19332,7 +19332,19 @@ qboolean Actor::checkHavePathToEnemy()
 		FindMovementPath find;
 		Path *path;
 
-		_nextCheckForEnemyPath = G_Random() + DEFAULT_PATH_TO_ENEMY_INTERVAL;
+		_nextCheckForEnemyPath = level.time + G_Random() + DEFAULT_PATH_TO_ENEMY_INTERVAL;
+
+		// Prefer native Recast/Detour .dfnav corridor when available (AI-01).
+		if ( !GetActorFlag( ACTOR_FLAG_STRICTLY_FOLLOW_PATHS ) && gi.Nav_FindPath )
+		{
+			vec3_t navPts[ 64 ];
+			if ( gi.Nav_FindPath( origin, currentEnemy->origin, navPts, 64 ) >= 2 )
+			{
+				_havePathToEnemy = true;
+				return true;
+			}
+		}
+
 		// Set up our pathing heuristics
 		find.heuristic.self = this;
 		find.heuristic.setSize( size );

@@ -182,22 +182,80 @@ uint32_t TranslateDf3SurfaceFlagsToEf2(uint32_t df3)
 }
 
 // Reconstruct Q3/EF2 entity lump text from typed dfw::World::entityList with "*N" bmodels.
+// Promotes pre-AI-01 script_models carrying a statefile to combat Actors and station
+// props (_health/_ammo) to interactive Dispensers without hardcoding game names.
 std::string BuildEf2EntitiesText(const dfw::World& world)
 {
 	if (world.entityList.empty())
 		return world.entities;
+
+	auto findProp = [](const dfw::Entity& e, const char* key) -> std::string {
+		for (const dfw::EntityProp& p : e.props)
+			if (p.key == key)
+				return dfw::FormatEntityPropValue(p);
+		return {};
+	};
+	auto lowerStr = [](std::string s) {
+		for (char& c : s)
+			c = (char)std::tolower((unsigned char)c);
+		return s;
+	};
+
 	std::ostringstream os;
 	for (const dfw::Entity& e : world.entityList)
 	{
+		std::string cn = e.classname;
+		std::string upgradeState;
+		bool upgradeHealthDispenser = false;
+		bool upgradeAmmoDispenser = false;
+
+		if (cn == "script_model" && e.submodelIdx < 1)
+		{
+			const std::string mdl = lowerStr(findProp(e, "model"));
+			const std::string sf = findProp(e, "statefile");
+			if (!sf.empty())
+			{
+				cn = "monster_generic";
+				upgradeState = sf;
+			}
+			else if (mdl.find("_health.md3") != std::string::npos)
+			{
+				cn = "Dispenser";
+				upgradeHealthDispenser = true;
+			}
+			else if (mdl.find("_ammo.md3") != std::string::npos || mdl.find("crys_term.md3") != std::string::npos)
+			{
+				cn = "Dispenser";
+				upgradeAmmoDispenser = true;
+			}
+		}
+
 		os << "{\n";
-		os << "\"classname\" \"" << e.classname << "\"\n";
+		os << "\"classname\" \"" << cn << "\"\n";
 		if (e.submodelIdx >= 1)
 			os << "\"model\" \"*" << e.submodelIdx << "\"\n";
 		for (const dfw::EntityProp& p : e.props)
 		{
 			if (p.key == "classname" || (e.submodelIdx >= 1 && (p.key == "model" || p.key == "submodel")))
 				continue;
+			if (!upgradeState.empty() && p.key == "statefile")
+				continue;
 			os << "\"" << p.key << "\" \"" << dfw::FormatEntityPropValue(p) << "\"\n";
+		}
+		if (!upgradeState.empty())
+		{
+			os << "\"actortype\" \"enemy\"\n";
+			os << "\"aggressive\" \"1\"\n";
+			os << "\"masterstatemap\" \"" << upgradeState << "\"\n";
+		}
+		if (upgradeHealthDispenser || upgradeAmmoDispenser)
+		{
+			os << "\"dispenser_type\" \"" << (upgradeHealthDispenser ? "health" : "ammo") << "\"\n";
+			if (upgradeAmmoDispenser)
+				os << "\"dispenser_subtype\" \"Plasma\"\n";
+			os << "\"dispenser_maxamount\" \"100\"\n";
+			os << "\"dispenser_rate\" \"25\"\n";
+			os << "\"dispenser_regenrate\" \"5\"\n";
 		}
 		os << "}\n";
 	}
@@ -1124,6 +1182,8 @@ void WorldCollision::PointAreaCluster(const float p[3], int& outArea, int& outCl
 	outCluster = -1;
 	if (!loaded_ || world_.areas.cells.empty())
 		return;
+	// Skip solid/invalid leaf AABBs (area < 0 or cluster < 0) so overlapping solid
+	// leaves never overwrite a valid room area with 0 and falsely split AreasConnected.
 	if (!world_.areas.bvh.empty())
 	{
 		int stack[64];
@@ -1141,9 +1201,11 @@ void WorldCollision::PointAreaCluster(const float p[3], int& outArea, int& outCl
 				for (uint32_t i = 0; i < count; ++i)
 				{
 					const auto& c = world_.areas.cells[world_.areas.cellOrder[first + i]];
+					if (c.area < 0 || c.cluster < 0)
+						continue;
 					if (PointInAabb(p, c.mins, c.maxs))
 					{
-						outArea = std::max(0, c.area);
+						outArea = c.area;
 						outCluster = c.cluster;
 						return;
 					}
@@ -1159,9 +1221,11 @@ void WorldCollision::PointAreaCluster(const float p[3], int& outArea, int& outCl
 	}
 	for (const auto& c : world_.areas.cells)
 	{
+		if (c.area < 0 || c.cluster < 0)
+			continue;
 		if (PointInAabb(p, c.mins, c.maxs))
 		{
-			outArea = std::max(0, c.area);
+			outArea = c.area;
 			outCluster = c.cluster;
 			return;
 		}
@@ -1328,11 +1392,13 @@ void WorldCollision::RebuildAreaFlood()
 
 bool WorldCollision::AreasConnected(int area1, int area2) const
 {
-	if (numAreas_ <= 1)
+	if (numAreas_ <= 1 || area1 == area2)
 		return true;
 	if (area1 < 0 || area2 < 0 || area1 >= numAreas_ || area2 >= numAreas_)
 		return true;
-	return areaFlood_[(size_t)area1] == areaFlood_[(size_t)area2];
+	// DFW does not carry retail BSP areaportal adjacency; areas default to open (cluster
+	// PVS in world_.vis.bits isolates rooms/stitched sections) unless explicitly closed.
+	return areaPortals_[(size_t)area1 * (size_t)numAreas_ + (size_t)area2] >= 0;
 }
 
 void WorldCollision::WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) const
@@ -1358,17 +1424,8 @@ void WorldCollision::AdjustAreaPortalState(int area1, int area2, bool open)
 		return;
 	int& c12 = areaPortals_[(size_t)area1 * (size_t)numAreas_ + (size_t)area2];
 	int& c21 = areaPortals_[(size_t)area2 * (size_t)numAreas_ + (size_t)area1];
-	if (open)
-	{
-		++c12;
-		++c21;
-	}
-	else
-	{
-		c12 = std::max(0, c12 - 1);
-		c21 = std::max(0, c21 - 1);
-	}
-	RebuildAreaFlood();
+	c12 = open ? 1 : -1;
+	c21 = c12;
 }
 
 bool WorldCollision::NearestNavPoint(const float posZUp[3], float outZUp[3]) const

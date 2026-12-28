@@ -209,14 +209,18 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 		}
 	}
 
-	found = tryRead();	// try WAV
+	// Probe .ogg first when extension is omitted or migrated; fall back to .wav and .mp3 (REF-01).
+	found = tryRead();
 	if ( !found ) {
-		S_TryExtension( psFilename, iNameStrlen, "mp3" );
-		found = tryRead();	// try MP3
-
+		S_TryExtension( psFilename, iNameStrlen, "ogg" );
+		found = tryRead();
 		if ( !found ) {
-			S_TryExtension( psFilename, iNameStrlen, "ogg" );
-			found = tryRead();	// try Ogg
+			S_TryExtension( psFilename, iNameStrlen, "mp3" );
+			found = tryRead();
+		}
+		if ( !found ) {
+			S_TryExtension( psFilename, iNameStrlen, "wav" );
+			found = tryRead();
 		}
 
 		if ( !found && !Q_stricmpn( psFilename, "localization/", 13 ) )

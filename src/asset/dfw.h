@@ -634,6 +634,8 @@ struct ReadOptions
 	// Skip GEOM vertex/index stream allocation & decoding while keeping CLST headers
 	// (materialIdx, bounds, surfaceFlags), VIS_, COLL, ENTS, and LITS intact (FIX-08).
 	bool skipGeometry = false;
+	// Skip COLL collision planes/brushes/meshes/BVHs for renderer-only map loads (REF-01).
+	bool skipCollision = false;
 };
 
 bool ReadBytes(const uint8_t* data,

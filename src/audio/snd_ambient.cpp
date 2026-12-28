@@ -582,14 +582,19 @@ static void AS_PlayLocalSet( vec3_t listenerOrigin, vec3_t origin, const ambient
 		S_AddAmbientLoopingSound( origin, volume, set->loopedWave );
 	}
 
-	//Check the time to start another one-shot subwave
-	int64_t time = cl.serverTime;
-	if ( ( time - *lastTime ) < DF3_MsToUs( static_cast<int64_t>( Q_irand( set->time_start, set->time_end ) ) * 1000LL ) ) {
+	// Cache scheduled next-fire timestamp in *lastTime instead of re-rolling Q_irand every frame (REF-01).
+	const int64_t time = cl.serverTime;
+	const int64_t maxDelayUs = DF3_MsToUs( static_cast<int64_t>( std::max( set->time_start, set->time_end ) ) * 1000LL );
+	if ( *lastTime > 0 && time < *lastTime && ( *lastTime - time ) <= maxDelayUs ) {
 		return;
 	}
 
-	//Update the time
-	*lastTime = time;
+	const int64_t nextDelayUs = DF3_MsToUs( static_cast<int64_t>( Q_irand( set->time_start, set->time_end ) ) * 1000LL );
+	const bool firstInit = ( *lastTime == 0 );
+	*lastTime = time + std::max<int64_t>( nextDelayUs, 1000LL );
+	if ( firstInit ) {
+		return;
+	}
 
 	//Scale the volume ranges for the subwaves based on the overall master volume
 	float volScale = (float) volume / (float) MAX_SET_VOLUME;
@@ -621,14 +626,19 @@ static void AS_PlayAmbientSet( vec3_t origin, const ambientSet_t *set, int64_t *
 		S_AddAmbientLoopingSound( origin, (unsigned char) set->masterVolume, set->loopedWave );
 	}
 
-	//Check the time to start another one-shot subwave
-	int64_t time = cls.realtime;
-	if ( ( time - *lastTime ) < ( (int64_t)( Q_irand( set->time_start, set->time_end ) ) * DF3_USEC_PER_SEC ) ) {
+	// Cache scheduled next-fire timestamp in *lastTime instead of re-rolling Q_irand every frame (REF-01).
+	const int64_t time = cls.realtime;
+	const int64_t maxDelayUs = static_cast<int64_t>( std::max( set->time_start, set->time_end ) ) * DF3_USEC_PER_SEC;
+	if ( *lastTime > 0 && time < *lastTime && ( *lastTime - time ) <= maxDelayUs ) {
 		return;
 	}
 
-	//Update the time
-	*lastTime = time;
+	const int64_t nextDelayUs = static_cast<int64_t>( Q_irand( set->time_start, set->time_end ) ) * DF3_USEC_PER_SEC;
+	const bool firstInit = ( *lastTime == 0 );
+	*lastTime = time + std::max<int64_t>( nextDelayUs, 1000LL );
+	if ( firstInit ) {
+		return;
+	}
 
 	//Scale the volume ranges for the subwaves based on the overall master volume
 	float volScale = (float) set->masterVolume / (float) MAX_SET_VOLUME;

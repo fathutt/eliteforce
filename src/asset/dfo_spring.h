@@ -50,6 +50,7 @@ public:
 	{
 		chains_.clear();
 		colliders_.clear();
+		pendingMoveWorld_[0] = pendingMoveWorld_[1] = pendingMoveWorld_[2] = 0.0f;
 		hasPrevEntity_ = false;
 		substepAccum_ = 0.0f;
 	}
@@ -60,6 +61,7 @@ public:
 		{
 			c.initialized = false;
 		}
+		pendingMoveWorld_[0] = pendingMoveWorld_[1] = pendingMoveWorld_[2] = 0.0f;
 		hasPrevEntity_ = false;
 		substepAccum_ = 0.0f;
 	}
@@ -255,13 +257,15 @@ public:
 				if (Len3(dWorld) > params_.teleportDist)
 				{
 					teleported = true;
+					pendingMoveWorld_[0] = pendingMoveWorld_[1] = pendingMoveWorld_[2] = 0.0f;
 				}
 				else
 				{
-					// Project world displacement into model space via curAxis rows (orthonormal).
-					moveDeltaModel[0] = (dWorld[0] * curAxis[0] + dWorld[1] * curAxis[1] + dWorld[2] * curAxis[2]) * params_.inertiaScale;
-					moveDeltaModel[1] = (dWorld[0] * curAxis[3] + dWorld[1] * curAxis[4] + dWorld[2] * curAxis[5]) * params_.inertiaScale;
-					moveDeltaModel[2] = (dWorld[0] * curAxis[6] + dWorld[1] * curAxis[7] + dWorld[2] * curAxis[8]) * params_.inertiaScale;
+					// Accumulate entity displacement across frames so >120 FPS substeps==0 frames
+					// never discard movement inertia (REF-01).
+					pendingMoveWorld_[0] += dWorld[0];
+					pendingMoveWorld_[1] += dWorld[1];
+					pendingMoveWorld_[2] += dWorld[2];
 				}
 			}
 			std::memcpy(prevEntityOrigin_, curOrigin, sizeof(prevEntityOrigin_));
@@ -303,6 +307,14 @@ public:
 			{
 				substepAccum_ = 0.0f;
 			}
+		}
+
+		if (!teleported && substeps > 0)
+		{
+			moveDeltaModel[0] = (pendingMoveWorld_[0] * curAxis[0] + pendingMoveWorld_[1] * curAxis[1] + pendingMoveWorld_[2] * curAxis[2]) * params_.inertiaScale;
+			moveDeltaModel[1] = (pendingMoveWorld_[0] * curAxis[3] + pendingMoveWorld_[1] * curAxis[4] + pendingMoveWorld_[2] * curAxis[5]) * params_.inertiaScale;
+			moveDeltaModel[2] = (pendingMoveWorld_[0] * curAxis[6] + pendingMoveWorld_[1] * curAxis[7] + pendingMoveWorld_[2] * curAxis[8]) * params_.inertiaScale;
+			pendingMoveWorld_[0] = pendingMoveWorld_[1] = pendingMoveWorld_[2] = 0.0f;
 		}
 
 		const float dampFactor = std::exp(-params_.damping * kSubstep);
@@ -642,6 +654,7 @@ private:
 	std::vector<Chain> chains_;
 	std::vector<Collider> colliders_;
 	float prevEntityOrigin_[3] = { 0.0f, 0.0f, 0.0f };
+	float pendingMoveWorld_[3] = { 0.0f, 0.0f, 0.0f };
 	bool hasPrevEntity_ = false;
 	float substepAccum_ = 0.0f;
 };

@@ -1515,6 +1515,10 @@ void PathManager::UpdateNode( PathNode *node )
 
 MapCell *PathManager::GetMapCell( int x, int y )
 {
+	if ( x < 0 ) x = 0;
+	else if ( x >= PATHMAP_GRIDSIZE ) x = PATHMAP_GRIDSIZE - 1;
+	if ( y < 0 ) y = 0;
+	else if ( y >= PATHMAP_GRIDSIZE ) y = PATHMAP_GRIDSIZE - 1;
 	if ( _mapCells[x][y] == NULL )
 	{
 		_mapCells[x][y] = new MapCell();

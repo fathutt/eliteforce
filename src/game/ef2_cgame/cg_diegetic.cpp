@@ -315,8 +315,11 @@ void CG_Diegetic_BeginFrame(ef2_sv::Ef2Server* sv,
 	EnsureDfmapLoaded(sv);
 
 	df3::diegetic::VisorInput vin;
-	vin.viewYawDeg = ps.valid ? ps.viewangles[1] : 0.0f;
-	vin.viewPitchDeg = ps.valid ? ps.viewangles[0] : 0.0f;
+	const float* visorAng = (ps.valid && !ps.cinematic && !ps.useCamera && ps.hasLiveViewAngles)
+		? ps.liveViewAngles
+		: ps.viewangles;
+	vin.viewYawDeg = ps.valid ? visorAng[1] : 0.0f;
+	vin.viewPitchDeg = ps.valid ? visorAng[0] : 0.0f;
 	vin.velZ = ps.valid ? ps.velocity[2] : 0.0f;
 	vin.health = ps.valid ? ps.health : 100;
 	vin.maxHealth = 100;

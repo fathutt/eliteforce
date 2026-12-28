@@ -1042,6 +1042,17 @@ float EnemyManager::getEnemyCount()
 
 bool EnemyManager::CanGetToEntity(Entity *ent)
 {
+	if ( !ent )
+		return false;
+
+	// Prefer native Recast/Detour .dfnav corridor when available (AI-01).
+	if ( !act->GetActorFlag( ACTOR_FLAG_STRICTLY_FOLLOW_PATHS ) && gi.Nav_FindPath )
+	{
+		vec3_t navPts[ 64 ];
+		if ( gi.Nav_FindPath( act->origin, ent->origin, navPts, 64 ) >= 2 )
+			return true;
+	}
+
 	FindMovementPath	find;
 	Path				*path;
 	bool				success;
