@@ -30,7 +30,6 @@
 #include "actor.h"
 #include "g_utils.h"
 #include "weaputils.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 #include "spawners.h"
 
@@ -2170,12 +2169,7 @@ void TriggerChangeLevel::ChangeLevel( Event *ev )
 		return;
 	}
 	
-	// if noexit, do a ton of damage to other
-	if ( multiplayerManager.inMultiplayer() && multiplayerManager.checkFlag( MP_FLAG_SAME_LEVEL ) && ( other != world ) )
-	{
-		other->Damage( this, other, 10.0f * other->max_health, other->origin, vec_zero, vec_zero, 1000, 0, MOD_CRUSH );
-		return;
-	}
+	// if noexit, do a ton of damage to other (removed: SP only)
 	
 	// GEO-02: Seamless in-world transition when destination part lives inside the current stitched world.
 	if ( map.length() )
@@ -3242,11 +3236,7 @@ void TriggerReverb::ChangeReverb( Event *ev )
 		
 		client = ( Player * )other;
 		client->SetReverb( reverbtype, reverblevel );
-
-		if ( !multiplayerManager.inMultiplayer() )
-		{
-			gi.DPrintf( "reverb set to %s at level %.2f\n", EAXMode_NumToName( reverbtype ), reverblevel );
-		}
+		gi.DPrintf( "reverb set to %s at level %.2f\n", EAXMode_NumToName( reverbtype ), reverblevel );
 	}
 }
 
@@ -3261,11 +3251,7 @@ void TriggerReverb::AltChangeReverb( Event *ev )
 		
 		client = ( Player * )other;
 		client->SetReverb( altreverbtype, altreverblevel );
-
-		if ( !multiplayerManager.inMultiplayer() )
-		{
-			gi.DPrintf( "reverb set to %s at level %.2f\n", EAXMode_NumToName( altreverbtype ), altreverblevel );
-		}
+		gi.DPrintf( "reverb set to %s at level %.2f\n", EAXMode_NumToName( altreverbtype ), altreverblevel );
 	}
 }
 

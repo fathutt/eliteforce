@@ -23,7 +23,6 @@
 #include "inventoryitem.h"
 #include "scriptmaster.h"
 #include "health.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 
@@ -252,12 +251,6 @@ Item::Item()
 	setRespawn( false );
 	setRespawnTime( 20 );
 
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		setRespawn( true );
-		edict->s.renderfx |= RF_FULLBRIGHT;
-	}
-
 	//
 	// we want the bounds of this model auto-rotated
 	//
@@ -417,12 +410,6 @@ void Item::DropToFloor( Event *ev )
 	if ( !levelVars.VariableExists( fullname.c_str() ) )
 	{
 		levelVars.SetVariable( fullname.c_str(), 0 );
-	}
-
-	if ( multiplayerManager.inMultiplayer() && gi.Anim_NumForName( edict->s.modelindex, "idle_onground" ) >= 0 )
-	{
-		animate->RandomAnimate( "idle_onground" );
-		edict->s.eType = ET_MODELANIM;
 	}
 }
 
@@ -613,17 +600,6 @@ Item * Item::ItemPickup( Entity *other, qboolean add_to_inventory, qboolean chec
 		ExecuteThread( pickup_thread );
 	}
 	
-	
-	if ( item && multiplayerManager.checkFlag( MP_FLAG_INSTANT_ITEMS ) )
-	{
-		Event *ev;
-		
-		ev = new Event( EV_InventoryItem_Use );
-		ev->AddEntity( other );
-		
-		item->ProcessEvent( ev );
-	}
-	
 	return item;
 }
 
@@ -712,10 +688,7 @@ void Item::setRespawnTime( float time )
 
 float Item::RespawnTime( void )
 {
-	if ( multiplayerManager.inMultiplayer() )
-		return respawntime * multiplayerManager.getItemRespawnMultiplayer();
-	else
-		return respawntime;
+	return respawntime;
 }
 
 float Item::getAmount( void )
@@ -732,12 +705,6 @@ qboolean Item::Pickupable( Entity *other )
 {
 	if ( level.time < _nextPickupTime )
 		return false;
-
-	if ( multiplayerManager.inMultiplayer() && other->isSubclassOf( Player ) )
-	{
-		if ( !multiplayerManager.canPickup( (Player *)other, getMultiplayerItemType(), getName().c_str() ) )
-			return false;
-	}
 
 	if ( getSolidType() == SOLID_NOT )
 	{
@@ -1004,69 +971,20 @@ MultiplayerItem::MultiplayerItem()
 	edict->s.eType = ET_MODELANIM;
 }
 
-void MultiplayerItem::notifyMultiplayerItemTriggered( Event *ev )
+void MultiplayerItem::notifyMultiplayerItemTriggered( Event * )
 {
-	Entity *entity;
-
-	entity = ev->GetEntity( 1 );
-
-	if ( entity->isSubclassOf( Player ) )
-		multiplayerManager.itemTouched( (Player *)entity, this );
 }
 
-void MultiplayerItem::notifyMultiplayerItemDestroyed( Event *ev )
+void MultiplayerItem::notifyMultiplayerItemDestroyed( Event * )
 {
-	Entity *entity;
-
-	entity = ev->GetEntity( 1 );
-
-	if ( entity->isSubclassOf( Player ) )
-		multiplayerManager.itemDestroyed( (Player *)entity, this );
 }
 
-void MultiplayerItem::notifyMultiplayerItemUsed( Event *ev )
+void MultiplayerItem::notifyMultiplayerItemUsed( Event * )
 {
-	Entity *entity;
-
-	entity = ev->GetEntity( 1 );
-
-	multiplayerManager.itemUsed( entity, this );
 }
 
 void MultiplayerItem::damageEvent( Event *ev )
 {
-	Entity *attacker;
-	int meansOfDeath;
-	float originalDamage;
-	float realDamage;
-
-	// Get the parms
-
-	originalDamage = ev->GetFloat( 1 );
-	attacker       = ev->GetEntity( 3 );
-	meansOfDeath   = ev->GetInteger( 9 );
-
-	// See what the real damage done is
-
-	realDamage = originalDamage;
-
-	if ( attacker->isSubclassOf( Player ) )
-	{
-		realDamage = multiplayerManager.itemDamaged( this, (Player *)attacker, originalDamage, meansOfDeath );
-
-		// Change the event if the damage has changed
-
-		if ( realDamage != originalDamage )
-		{
-			ev->SetFloat( 1, realDamage );
-		}
-	}
-
-	if ( realDamage == 0.0f )
-		return;
-
-	// Do the real damage here
-
 	Entity::DamageEvent( ev );
 }
 

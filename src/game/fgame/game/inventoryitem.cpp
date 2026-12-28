@@ -17,7 +17,6 @@
 
 #include "_pch_cpp.h"
 #include "inventoryitem.h"
-#include "mp_manager.hpp"
 
 Event EV_InventoryItem_Use
 (
@@ -43,11 +42,6 @@ InventoryItem::InventoryItem()
 	}
 	
 	// All powerups are inventory items
-	/* if ( multiplayerManager.checkFlag( MP_FLAG_NO_POWERUPS ) )
-	{
-		PostEvent( EV_Remove, EV_REMOVE );
-		return;
-	} */
 }
 
 void InventoryItem::UseEvent( Event *ev )

@@ -20,7 +20,6 @@
 #include "player.h"
 #include "weaputils.h"
 #include <qcommon/gameplaymanager.h>
-#include "mp_manager.hpp"
 
 
 Entity * Player::FindClosestEntityInRadius( const float horizontalFOVDegrees, const float verticalFOVDegrees, const float maxDistance )
@@ -130,9 +129,6 @@ Entity* Player::FindHeadTarget( const Vector &origin, const Vector &forward, con
 	int numberOfCandidates=0;
 	float validTargetRadiusSquared = maxdist * maxdist;
 	float fovdot = cos( DEG2RAD( fov * 0.5f) );
-
-	if ( multiplayerManager.inMultiplayer() )
-		return NULL;
 
 	Container<Entity *> possibleHeadTargets;
 	finishableList.FreeObjectList();

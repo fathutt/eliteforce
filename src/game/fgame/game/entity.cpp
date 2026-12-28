@@ -50,7 +50,6 @@
 #include "soundman.h"
 #include "earthquake.h"
 #include <qcommon/qfiles.h>
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 
@@ -3353,10 +3352,10 @@ void Entity::DamageEvent
 	//	return;
 	//	}
 
-   if ( !multiplayerManager.inMultiplayer() && isSubclassOf( Player ) )
-      {
-      damage *= 0.15f;
-      }
+	if ( isSubclassOf( Player ) )
+		{
+		damage *= 0.15f;
+		}
 
    if ( deadflag )
       {
@@ -9608,34 +9607,8 @@ void Entity::TikiNote( Event *ev )
 // Returns:			None
 //----------------------------------------------------------------
 
-void Entity::MultiplayerEvent( Event *ev )
+void Entity::MultiplayerEvent( Event * )
 {
-	// Make sure we are in a multiplayer game
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		Event *event;
-		str eventName;
-		str token;
-		int i;
-
-		// Get the event name
-
-		eventName = ev->GetString( 1 );
-
-		event = new Event( eventName );
-
-		// Get all of the event parms
-
-		for ( i = 2 ; i <= ev->NumArgs() ; i++ )
-		{
-			event->AddToken( ev->GetToken( i ) );
-		}
-
-		// Process the event
-
-		ProcessEvent( event );
-	}
 }
 
 

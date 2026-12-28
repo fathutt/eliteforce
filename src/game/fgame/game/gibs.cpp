@@ -18,7 +18,6 @@
 #include "_pch_cpp.h"
 #include "gibs.h"
 #include "decals.h"
-#include "mp_manager.hpp"
 
 Event EV_ThrowGib
 (
@@ -127,9 +126,6 @@ void Gib::Stop( Event *ev )
 
 void Gib::Splat( Event *ev )
 {
-	if ( multiplayerManager.inMultiplayer() )
-		return;
-	
 	if ( sprayed > 3 )
 	{
 		//setSolidType(SOLID_NOT);

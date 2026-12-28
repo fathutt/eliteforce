@@ -17,7 +17,6 @@
 #include "_pch_cpp.h"
 #include "powerups.h"
 #include "player.h"
-#include "mp_manager.hpp"
 #include "weaputils.h"
 
 
@@ -59,11 +58,6 @@ CLASS_DECLARATION( Item, PowerupBase, NULL )
 
 PowerupBase::PowerupBase()
 {
-	/* if ( multiplayerManager.checkFlag( MP_FLAG_NO_POWERUPS ) )
-	{
-		PostEvent( EV_Remove, EV_REMOVE );
-		return;
-	} */
 
 	if ( LoadingSavegame )
 	{
@@ -144,12 +138,6 @@ Item *PowerupBase::ItemPickup( Entity *other, qboolean add_to_inventory, qboolea
 	if ( !Pickupable( other ) )
 		return NULL;
 
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		if ( !multiplayerManager.canPickup( (Player *)other, getMultiplayerItemType(), item_name ) )
-			return NULL;
-	}
-
 	player = ( Player * )other;
 
 	// Play pickup sound
@@ -188,20 +176,12 @@ Item *PowerupBase::ItemPickup( Entity *other, qboolean add_to_inventory, qboolea
 
 	givePlayerItem( player );
 
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		multiplayerManager.pickedupItem( (Player *)other, MP_ITEM_TYPE_POWERUP, item_name );
-	}
-
 	return NULL; // This doesn't create any items
 }
 
 float PowerupBase::RespawnTime( void )
 {
-	if ( multiplayerManager.inMultiplayer() )
-		return respawntime * multiplayerManager.getPowerupRespawnMultiplayer();
-	else
-		return respawntime;
+	return respawntime;
 }
 
 CLASS_DECLARATION( PowerupBase, Powerup, NULL )
@@ -821,7 +801,7 @@ bool HoldableItemProtection::use( void )
 {
 	Event *event;
 
-	if ( _owner && !multiplayerManager.checkFlag( MP_FLAG_NO_POWERUPS ) )
+	if ( _owner )
 	{
 		if ( !_owner->isSubclassOf( Player ) )
 			return false;
@@ -861,27 +841,8 @@ bool HoldableItemTransporter::use( void )
 		if ( !_owner->isSubclassOf( Player ) )
 			return false;
 
-		Player *player;
-
-		player = (Player *)_owner;
-
-		if ( multiplayerManager.inMultiplayer() )
-		{
-			spawnPoint = multiplayerManager.getSpawnPoint( player );
-
-			if ( spawnPoint )
-			{
-				if ( _modelToSpawn.length() > 0 )
-				{
-					SpawnEffect( _modelToSpawn, player->origin, vec_zero, 1.0f );
-				}
-
-				player->WarpToPoint( spawnPoint );
-
-				KillBox( player );
-				return true;
-			}
-		}
+		Player *player = (Player *)_owner;
+		(void)player;
 	}
 
 	return false;

@@ -22,7 +22,6 @@
 #include "actor.h"
 #include "vehicle.h"
 #include "weaputils.h"
-#include "mp_manager.hpp"
 
 /*
 
@@ -532,7 +531,7 @@ retry:
 		mask = MASK_SOLID;
 	}
 	
-	if ( ent->usesFullTrace() && ( !multiplayerManager.inMultiplayer() || multiplayerManager.fullCollision() ) )
+	if ( ent->usesFullTrace() )
 		trace = G_FullTrace( start, ent->mins, ent->maxs, end, ent, mask, false, "G_PushEntity" );
 	else
 		trace = G_Trace( start, ent->mins, ent->maxs, end, ent, mask, false, "G_PushEntity" );

@@ -30,7 +30,6 @@
 #include "camera.h"
 #include "level.h"
 #include <qcommon/alias.h>
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 #include <qcommon/stringresource.hpp>
 #include "teammateroster.hpp"
@@ -117,7 +116,6 @@ extern "C" void G_CleanupGame( qboolean restart )
 	}
 }
 
-int BotAIShutdown( int restart );
 /*
 =================
 G_ShutdownGame
@@ -133,11 +131,6 @@ extern "C" void G_ShutdownGame( void )
 		
 		// close the player log file if necessary
 		ClosePlayerLogFile();
-		
-		// shut down bots
-		if ( gi.Cvar_VariableIntegerValue( "bot_enable" ) ) {
-			BotAIShutdown( qfalse ); // BOTLIB was restart
-		}
 		
 		// clear out the behavior package list
 		ClearBehaviorPackageList();
@@ -199,9 +192,6 @@ extern "C" void G_InitGame( int startTime, int randomSeed )
 		L_InitEvents();
 		
 		sv_numtraces = 0;
-
-		// Initialize deathmatch manager
-		multiplayerManager.init();
 		
 		game.maxentities = maxentities->integer;
 		if (maxclients->integer * 8 > game.maxentities)
@@ -257,20 +247,11 @@ void G_AllocGameData( void )
 		g_entities[ i ].client = game.clients + i;
 		
 		G_InitClientPersistant (&game.clients[i]);
-
-		playersLastTeam[ i ] = "";
 	}
 	globals.num_entities = game.maxclients;
 	
 	// Tell the server about our data
 	gi.LocateGameData( g_entities, globals.num_entities, sizeof( gentity_t ), &game.clients[0].ps, sizeof( game.clients[0] ) );
-	
-	if ( gi.Cvar_VariableIntegerValue( "bot_enable" ) ) {
-		BotAISetup( 0);//restart );
-		BotAILoadMap( 0);//restart );
-		G_InitBots( 0);//restart );
-	}
-	
 }
 
 void G_DeAllocGameData( void )
@@ -1004,12 +985,8 @@ extern "C" qboolean G_LevelArchiveValid( const char *filename )
 
 extern "C" qboolean G_InMultiplayerGame( void )
 {
-	return multiplayerManager.inMultiplayer();
+	return qfalse;
 }
-
-// BOTLIB additions
-void SV_AddBot_f( void );
-int BotAIStartFrame(int time);
 //
 
 /*
@@ -1061,11 +1038,6 @@ extern "C" EF2_GAME_EXPORT game_export_t *GetGameAPI( game_import_t *import )
 	globals.ExtraEntitiesToSend			= G_ExtraEntitiesToSend;
 	
 	globals.GetEntityCurrentAnimFrame	= G_GetEntityCurrentAnimFrame;
-	
-	// the following are added for BOTLIB support
-	globals.AddBot_f					= SV_AddBot_f;
-	globals.BotAIStartFrame				= BotAIStartFrame;
-	// end botlib additions
 	
 	globals.GetTotalGameFrames			= G_GetTotalGameFrames;
 	
@@ -1143,15 +1115,6 @@ void G_MoveClientToIntermission( Entity *ent )
 	if ( ent->isClient() )
 	{
 		Player *player = ( Player * )ent;
-
-		if ( multiplayerManager.inMultiplayer() && ( level.m_intermission_angle != vec_zero ) && ( level.m_intermission_origin != vec_zero ) )
-		{
-			// Each client should now be at the intermission spot
-			player->setOrigin( level.m_intermission_origin );
-			player->setAngles( level.m_intermission_angle  );
-			player->SetViewAngles( level.m_intermission_angle  );
-			player->CameraCut();
-		}
 		
 		// Set a PMF flag to allow them to see the scoreboard
 		player->client->ps.pm_flags |= PMF_INTERMISSION;
@@ -1228,16 +1191,9 @@ void G_BeginIntermission( const char *map )
 	}
 	
 	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		level.intermissiontime = level.time + mp_intermissionTime->integer;
-	}
-	else
-	{
-		level.intermissiontime = level.time + 1.0f;
-		G_FadeOut( 1.0f );
-		G_FadeSound( 1.0f );
-	}
+	level.intermissiontime = level.time + 1.0f;
+	G_FadeOut( 1.0f );
+	G_FadeSound( 1.0f );
 	
 	level.nextmap = map;
 	
@@ -1316,74 +1272,8 @@ void G_ExitLevel( void )
 	Com_sprintf( command, sizeof( command ), "stopsound\n" );
 	gi.SendConsoleCommand( command );
 	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		if ( strlen( sv_nextmap->string ) )
-		{
-			// The nextmap cvar was set (possibly by a vote - so go ahead and use it)
-			level.nextmap = sv_nextmap->string;
-			gi.cvar_set( "nextmap", "" );
-		}
-		/* if ( strlen( sv_maplist->string ) ) // Use the next map in the maplist
-		{
-			char *s,*f,*t;
-			
-			f = NULL;
-			s = strdup( sv_maplist->string );
-			t = strtok( s, seps );
-			while ( t != NULL )
-            {
-				if ( !stricmp( t, level.mapname.c_str() ) )
-				{
-					// it's in the list, go to the next one
-					t = strtok( NULL, seps );
-					if ( t == NULL ) // end of list, go to first one
-					{
-						if ( f == NULL ) // there isn't a first one, same level
-						{
-							level.nextmap = level.mapname;
-						}
-						else
-						{
-							level.nextmap = f;
-						}
-					}
-					else
-					{
-						level.nextmap = t;
-					}
-					free( s );
-					goto out;
-				}
-				
-				// set the first map
-				if (!f)
-				{
-					f = t;
-				}
-				t = strtok(NULL, seps);
-            }
-			free( s );
-		} 
-out: */
-		// level.nextmap should be set now, but if it isn't use the same map
-		if ( level.nextmap.length() == 0 )
-		{
-			// Stay on the same map since no nextmap was set
-			Com_sprintf( command, sizeof( command ), "gamemap \"%s\"\n", level.mapname.c_str() );
-			gi.SendConsoleCommand( command );
-		}
-		else // use the level.nextmap variable
-		{
-			Com_sprintf( command, sizeof( command ), "gamemap \"%s\"\n", level.nextmap.c_str() );
-			gi.SendConsoleCommand( command );
-		}
-	}
-	else
-	{
-		Com_sprintf( command, sizeof( command ), "gamemap \"%s\"\n", level.nextmap.c_str() );
-		gi.SendConsoleCommand( command );
-	}
+	Com_sprintf( command, sizeof( command ), "gamemap \"%s\"\n", level.nextmap.c_str() );
+	gi.SendConsoleCommand( command );
 	
 	// Tell all the clients that the level is done
 	for( j = 0; j < game.maxclients; j++ )
@@ -1472,8 +1362,8 @@ extern "C" void G_RunFrame( int levelTime, int frameTime )
 		AI_DisplayInfo();
 		
 		// don't show entnums during deathmatch
-		showentnums = ( sv_showentnums->integer && ( !multiplayerManager.inMultiplayer() || sv_cheats->integer ) );
-		showactnums = ( sv_showactnums->integer && ( !multiplayerManager.inMultiplayer() || sv_cheats->integer ) );
+		showentnums = ( sv_showentnums->integer != 0 );
+		showactnums = ( sv_showactnums->integer != 0 );
 		
 		// Wake up any monsters in the area
 		AI_SenseEnemies();
@@ -1533,8 +1423,6 @@ extern "C" void G_RunFrame( int levelTime, int frameTime )
 				G_DrawDebugNumber( ent->origin + Vector( 0.0f, 0.0f, ent->maxs.z + 2.0f ), ent->entnum, 2.0f, 1.0f, 0.0f, 0.0f );
 			}
 		}
-		
-		multiplayerManager.update( level.frametime );
 		
 		// Process any pending events that got posted during the physics code.
 		L_ProcessPendingEvents();
@@ -1647,7 +1535,7 @@ extern "C" void G_ExtraEntitiesToSend( gentity_t *clientEntity, int *numExtraEnt
 	{
 		*numExtraEntities = 0;
 		
-		if ( !multiplayerManager.inMultiplayer() && clientEntity->entity && clientEntity->entity->isSubclassOf( Player ) )
+		if ( clientEntity->entity && clientEntity->entity->isSubclassOf( Player ) )
 		{
 			Player *player;
 			
@@ -1961,8 +1849,6 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 			return;
 		}
 		
-		multiplayerManager.changePlayerModel( player, s );
-		
 		strncpy( ent->client->pers.mp_playermodel, s, sizeof( ent->client->pers.mp_playermodel ) - 1 );
 		
 		// Low bandwidth
@@ -1988,10 +1874,6 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 		// print scoreboards, display models, and play custom sounds
 		playernum = ent - g_entities;
 		gi.setConfigstring( CS_PLAYERS + playernum, va( "name\\%s", ent->client->pers.netname ) );
-		//gi.setConfigstring( CS_PLAYERS + playernum, va( "%s", ent->client->pers.netname ) );
-
-		multiplayerManager.changePlayerName( player, ent->client->pers.netname );
-		
 		if ( player )
 		{
 			float fov;
@@ -2049,7 +1931,6 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 	}
 }
 
-qboolean G_BotConnect( int clientNum, qboolean restart );
 
 /*
 ===========
@@ -2108,20 +1989,10 @@ extern "C" const char *G_ClientConnect( int clientNum, qboolean firstTime, qbool
 			if ( !game.autosaved )
             {
 				G_InitClientPersistant( client );
-				playersLastTeam[ clientNum ] = "";
             }
 		}
 		
-		
-		if( isBot ) {
-			ent->svflags |= SVF_BOT;
-			//ent->inuse = qtrue;
-			if( !G_BotConnect( clientNum, !firstTime ) ) {
-				return "BotConnectfailed";
-			}
-		}
-		
-		
+		(void)isBot;
 		
 		G_ClientUserinfoChanged( ent, userinfo );
 		
@@ -2240,10 +2111,7 @@ void G_ClientDrawBoundingBoxes( void )
 	Vector	eye;
 	
 	// don't show bboxes during deathmatch
-	if (
-        ( !g_showgravpath->integer && !sv_showbboxes->integer ) ||
-        ( multiplayerManager.inMultiplayer() && !sv_cheats->integer )
-		)
+	if ( !g_showgravpath->integer && !sv_showbboxes->integer )
 	{
 		return;
 	}

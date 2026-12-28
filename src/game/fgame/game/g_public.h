@@ -499,17 +499,6 @@ typedef struct {
 	qboolean	   (*isDefined)(const char *propname);
 	const char *   (*getDefine)(const char *propname);
 
-	////////
-	//
-	// BOTLIB unfortunate botlib graffiti, the following functions are required
-	// for the executable to start a bot
-	//
-	////////
-	int			(*BotAIStartFrame)(int time);	// executable hook to bot AI code loop
-	void		(*AddBot_f)(void);				// used for sv_addbot_f
-
-
-	
 	int		(*GetTotalGameFrames)(void);
 	//
 	// global variables shared between game and server
@@ -530,11 +519,5 @@ typedef struct {
 } game_export_t;
 
 game_export_t *GetGameApi (game_import_t *import);
-
-int BotAISetup( int restart );
-int BotAIShutdown( int restart );
-int BotAILoadMap( int restart );
-void G_InitBots(qboolean restart);
-int BotAIShutdownClient(int client, qboolean restart);
 
 #endif // __G_PUBLIC_H__

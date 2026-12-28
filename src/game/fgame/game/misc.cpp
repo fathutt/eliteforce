@@ -31,7 +31,6 @@
 #include "g_utils.h"
 #include "weaputils.h"
 #include <qcommon/gameplaymanager.h>
-#include "mp_manager.hpp"
 
 /*****************************************************************************/
 /*QUAKED detail (0.5 0 1.0) ?
@@ -971,14 +970,7 @@ void Teleporter::StopTeleport( Event *ev )
 
 bool Teleporter::doFullTeleport( Entity *entity )
 {
-	if ( entity && entity->isSubclassOf( Player ) )
-	{
-		Player *player = (Player *)entity;
-
-		if ( multiplayerManager.inMultiplayer() && multiplayerManager.isPlayerSpectator( player ) )
-			return false;
-	}
-
+	(void)entity;
 	return true;
 }
 

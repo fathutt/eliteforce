@@ -29,7 +29,6 @@
 #include "inventoryitem.h"
 #include "player.h"
 #include "actor.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 #include "decals.h"
@@ -1896,7 +1895,7 @@ bool Sentient::useWeapon( const char *weaponname, weaponhand_t hand )
 		return false;
 	}
 
-	if ( deadflag || ( multiplayerManager.inMultiplayer() && this->isSubclassOf( Player ) && multiplayerManager.isPlayerSpectator( (Player *)this ) ) )
+	if ( deadflag )
 		return false;
 	
 	// Find the item in the sentient's inventory
@@ -2317,9 +2316,8 @@ void Sentient::ArmorDamage( float damage, Entity *inflictor, Entity *attacker, c
 		// Get real knockback value
 		knockback = player->GetKnockback( knockback, blocked );
 
-		//If we're not in multiplayer AND we don't have a ground entity
-		//cut our knockback in half
-		if ( !multiplayerManager.inMultiplayer() && !player->groundentity)
+		// If we don't have a ground entity, cut knockback in half.
+		if ( !player->groundentity )
 			knockback*=0.5;
 		
 	}
@@ -2345,10 +2343,7 @@ void Sentient::ArmorDamage( float damage, Entity *inflictor, Entity *attacker, c
 			
 			normalizedDirection = direction;
 			normalizedDirection.normalize();
-			if ( isClient() && ( attacker == this ) && multiplayerManager.inMultiplayer() )
-				momentum = normalizedDirection * ( 1000.0f * ( float )knockback / m ); // the rocket jump hack...
-			else
-				momentum = normalizedDirection * ( 500.0f * ( float )knockback / m );
+			momentum = normalizedDirection * ( 500.0f * ( float )knockback / m );
 			
 			if ( dflags & DAMAGE_BULLET )
             {
@@ -2849,7 +2844,7 @@ qboolean Sentient::ShouldBleed( int meansofdeath, qboolean dead	)
 	
 	// Don't let the player bleed in single player
 
-	if ( !multiplayerManager.inMultiplayer() && isSubclassOf( Player ) )
+	if ( isSubclassOf( Player ) )
 		return false;
 
 	// Make sure if we are dead we are allowed to bleed after death

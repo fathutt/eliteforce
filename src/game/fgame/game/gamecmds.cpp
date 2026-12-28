@@ -19,10 +19,8 @@
 #include "camera.h"
 #include "soundman.h"
 #include "navigate.h"
-#include "mp_manager.hpp"
 #include "CinematicArmature.h"
 #include <qcommon/gameplaymanager.h>
-#include "botmenudef.h"
 
 typedef struct
 {
@@ -245,14 +243,9 @@ void G_Say( const gentity_t *ent, bool team, qboolean arg0 )
 		}
 	}
 	
-	if ( ent && ent->entity && ent->entity->isSubclassOf( Player ) )
-	{
-		multiplayerManager.say( (Player *)ent->entity, text, team );
-	}
-	else
-	{
-		multiplayerManager.say( NULL, text, false );
-	}
+	(void)ent;
+	(void)team;
+	(void)text;
 }
 
 qboolean G_CameraCmd( const gentity_t *ent )
@@ -500,11 +493,9 @@ qboolean G_TellCmd( const gentity_t *ent )
 
 	}
 	
-	if ( ent->entity && ent->entity->isSubclassOf( Player ) )
-	{
-		multiplayerManager.tell( (Player *)ent->entity, text, entnum );
-	}
-
+	(void)ent;
+	(void)text;
+	(void)entnum;
 	return true;
 }
 
@@ -536,13 +527,8 @@ qboolean G_TauntCmd( const gentity_t *ent )
 	
 	if ( ent->entity && ent->entity->isSubclassOf( Player ) )
 	{
-		Player *player = (Player *)ent->entity;
-
-		if ( multiplayerManager.inMultiplayer() && !multiplayerManager.isPlayerSpectator( player ) )
-		{
-			//ent->entity->Sound( tauntName, CHAN_TAUNT, DEFAULT_VOL, LEVEL_WIDE_MIN_DIST );
-			ent->entity->Sound( tauntName, CHAN_TAUNT, DEFAULT_VOL, 250.0f );
-		}
+		(void)ent;
+		(void)tauntName;
 	}
 
 	return true;

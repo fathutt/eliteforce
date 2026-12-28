@@ -25,7 +25,6 @@
 
 #include "worldspawn.h"
 #include "scriptmaster.h"
-#include "mp_manager.hpp"
 
 #elif defined( CGAME_DLL )
 
@@ -2381,7 +2380,6 @@ inline qboolean Listener::CheckEventFlags( Event *event )
 
 		if (
 			( event->info.flags & EV_CHEAT ) &&
-			//( multiplayerManager.inMultiplayer() ) &&
 			( !sv_cheats->integer )
 			)
 		{

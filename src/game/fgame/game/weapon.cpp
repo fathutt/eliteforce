@@ -30,7 +30,6 @@
 #include "weaputils.h"
 #include "player.h"
 #include "decals.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 #include "g_local.h"
@@ -1834,12 +1833,7 @@ void Weapon::GetMuzzlePosition( Vector *position, Vector *forward, Vector *right
 	
 	// Do a trace to get our endpoint
 	
-	trace_t trace;
-	
-	if ( !multiplayerManager.inMultiplayer() || multiplayerManager.fullCollision() )
-		trace = G_FullTrace( vorg, vec_zero, vec_zero, endpoint, owner, MASK_SHOT, true, "Weapon::GetMuzzlePosition" );
-	else
-		trace = G_Trace( vorg, vec_zero, vec_zero, endpoint, owner, MASK_SHOT, true, "Weapon::GetMuzzlePosition" );
+	trace_t trace = G_FullTrace( vorg, vec_zero, vec_zero, endpoint, owner, MASK_SHOT, true, "Weapon::GetMuzzlePosition" );
 	
 	// Get the barrel tag from the viewmodel
 	
@@ -2310,7 +2304,7 @@ qboolean Weapon::UnlimitedAmmo( firemode_t mode )
 	if ( !ammorequired[mode] )
 		return true;
 	
-	if ( !owner->isClient() || ( owner->flags & FL_GODMODE ) || multiplayerManager.checkFlag( MP_FLAG_INFINITE_AMMO ) )
+	if ( !owner->isClient() || ( owner->flags & FL_GODMODE ) )
 	{
 		return true;
 	}
@@ -2598,11 +2592,6 @@ qboolean Weapon::Drop( void )
 	{
 		return false;
 	}
-
-	if ( multiplayerManager.inMultiplayer() && !multiplayerManager.checkRule( "weapon-candrop", true, NULL ) )
-	{
-		return false;
-	}
 	
 	DetachGun();
 
@@ -2714,17 +2703,6 @@ qboolean Weapon::Drop( void )
 	}
 	
 	owner = NULL;
-
-	if ( multiplayerManager.inMultiplayer() && gi.Anim_NumForName( edict->s.modelindex, "idle_onground" ) >= 0 )
-	{
-		animate->RandomAnimate( "idle_onground" );
-		edict->s.eType = ET_MODELANIM;
-	}
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		edict->s.renderfx |= RF_FULLBRIGHT;
-	}
 
 	// Fade out dropped weapons, to keep down the clutter
 	PostEvent( EV_FadeOut, 30.0f );
@@ -3128,7 +3106,7 @@ void Weapon::PickupWeapon( Event *ev )
 	hasweapon = sen->HasItem( item_name );
 	
 	
-	if ( hasweapon && !multiplayerManager.checkFlag( MP_FLAG_WEAPONS_STAY ) )
+	if ( hasweapon )
 	{
 		Event *event;
 		
@@ -3180,10 +3158,7 @@ void Weapon::ForceIdle( void )
 	
 	
 	int animNum = gi.Anim_NumForName( edict->s.modelindex, "idle_onground" );
-	if ( multiplayerManager.inMultiplayer() && animNum >= 0	&& animate->CurrentAnim() == animNum )
-	{
-		return;
-	}
+	(void)animNum;
 	
 	// If this is a switchmode weapon, we have a very different idle system
 	if ( switchmode )
@@ -3688,7 +3663,7 @@ qboolean Weapon::CheckReload( firemode_t mode )
 		ev1 = new Event( EV_Weapon_DoneReloading );
 		ev1->AddInteger( mode );
 
-		if ( animate->HasAnim( "reload_normal" ) && !multiplayerManager.skipWeaponReloads() )
+		if ( animate->HasAnim( "reload_normal" ) )
 		{
 			weaponstate = WEAPON_RELOADING;
 			animate->RandomAnimate( "reload_normal", ev1 );
@@ -3879,10 +3854,7 @@ void Weapon::WeaponSound( Event *ev )
 //======================
 qboolean Weapon::Removable( void )
 {
-	if ( multiplayerManager.checkFlag( MP_FLAG_WEAPONS_STAY ) && Respawnable() )
-		return false;
-	else
-		return true;
+	return true;
 }
 
 //======================
@@ -3906,28 +3878,8 @@ qboolean Weapon::Pickupable( Entity *other )
 		return NULL;
 	}
 
-	if ( multiplayerManager.inMultiplayer() && other->isSubclassOf( Player ) )
-	{
-		if ( !multiplayerManager.canPickup( (Player *)other, getMultiplayerItemType(), getName().c_str() ) )
-			return false;
-	}
-	
 	sen = ( Sentient * )other;
-	
-	//FIXME
-	// This should be in player
-	
-	// If we have the weapon and weapons stay, then don't pick it up
-	if ( ( multiplayerManager.checkFlag( MP_FLAG_WEAPONS_STAY ) ) && Respawnable() )
-	{
-		Weapon   *weapon;
-		
-		weapon = ( Weapon * )sen->FindItem( getName() );
-		
-		if ( weapon )
-			return false;
-	}
-	
+	(void)sen;
 	return true;
 }
 
@@ -5575,10 +5527,7 @@ void Weapon::processGameplayData( Event *ev )
 
 float Weapon::RespawnTime( void )
 {
-	if ( multiplayerManager.inMultiplayer() )
-		return respawntime * multiplayerManager.getWeaponRespawnMultiplayer();
-	else
-		return respawntime;
+	return respawntime;
 }
 
 void Weapon::SetArcProjectile( Event *ev )

@@ -24,7 +24,6 @@
 #include "decals.h"
 #include "weapon.h"
 #include "player.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 void FlashPlayers
@@ -2021,9 +2020,6 @@ Projectile *ProjectileAttack( const Vector &start, Vector &dir, Entity *owner, c
 				anglesToTarget = Vector::Identity();
 			}
 		}
-		
-		if ( multiplayerManager.inMultiplayer() )
-			multiplayerManager.playerFired( player );
 	}
 	
 	
@@ -2199,9 +2195,6 @@ float BulletAttack(
 		damage = player->getDamageDone( damage, meansofdeath, false );
 		
 		player->shotFired();
-		
-		if ( multiplayerManager.inMultiplayer() )
-			multiplayerManager.playerFired( player );
 	}
 	
 	for ( i=0; i<count; i++ )
@@ -2210,10 +2203,7 @@ float BulletAttack(
 			( right * G_CRandom() * spread.x ) +
             ( up    * G_CRandom() * spread.y );
 		
-		if ( !multiplayerManager.inMultiplayer() || multiplayerManager.fullCollision() )
-			trace = G_FullTrace( start, vec_zero, vec_zero, end, owner, MASK_SHOT, false, "BulletAttack" );
-		else
-			trace = G_Trace( start, vec_zero, vec_zero, end, owner, MASK_SHOT, false, "BulletAttack" );
+		trace = G_FullTrace( start, vec_zero, vec_zero, end, owner, MASK_SHOT, false, "BulletAttack" );
 		
 		// Do a bloodsplat for debugging
 		/*Decal *decal = new Decal;

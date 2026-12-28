@@ -23,7 +23,6 @@
 #include "g_spawn.h"
 #include "player.h"
 #include "characterstate.h"
-#include "mp_manager.hpp"
 #include "armor.h"
 #include "CinematicArmature.h"
 #include "earthquake.h"
@@ -158,10 +157,6 @@ void Level::update( int levelTime, int frameTime )
 		if ( ( ( level.time - level.intermissiontime ) > level.intermission_advancetime ) &&
 			 ( level.intermission_advancetime != 0 ) )
 		{
-			if ( multiplayerManager.inMultiplayer() )
-			{
-				level.exitintermission = true;
-			}
 		}
 	}
 }
@@ -179,17 +174,11 @@ void Level::EndIntermission()
 
 void Level::CleanUp( qboolean restart )
 {
+	(void)restart;
 	_cleanup = true;
 	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		multiplayerManager.cleanup( restart );
-	}
-	else
-	{
-		Player* p = GetPlayer(0);
-		if( p )	p->LevelCleanup();
-	}
+	Player* p = GetPlayer(0);
+	if( p )	p->LevelCleanup();
 
 	ClearCachedStatemaps();
 	ClearCachedFuzzyEngines();  
@@ -465,16 +454,6 @@ qboolean Level::inhibitEntity( int spawnflags )
 		return true;
 	}
 	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		if ( spawnflags & SPAWNFLAG_NOT_DEATHMATCH )
-		{
-			return true;
-		}
-		
-		return false;
-	}
-	
 	switch( skill->integer )
 	{
 	case 0 :
@@ -580,11 +559,6 @@ void Level::SpawnEntities( const char *themapname, const char *entities, int lev
 	if ( !world )
 		Com_Error( ERR_FATAL, "No world\n" );
 	
-	if ( g_gametype->integer == GT_MULTIPLAYER || g_gametype->integer == GT_BOT_SINGLE_PLAYER )
-	{
-		multiplayerManager.initMultiplayerGame();
-	}
-	
 	// parse ents
 	inhibit = 0;
 	for( entities = args.Parse( entities ); entities != NULL; entities = args.Parse( entities ) )
@@ -613,22 +587,6 @@ void Level::SpawnEntities( const char *themapname, const char *entities, int lev
 	
 	// Process the spawn events
 	L_ProcessPendingEvents();
-	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		multiplayerManager.initItems();
-	}
-
-	// Setup bots
-
-	if ( gi.Cvar_VariableIntegerValue( "bot_enable" ) && multiplayerManager.inMultiplayer() ) 
-	{
-		BotAIShutdown( 0 );
-
-		BotAISetup( 0 );
-		BotAILoadMap( 0 );
-		G_InitBots( 0 );
-	}
 	
 	if ( !LoadingServer || game.autosaved )
 	{

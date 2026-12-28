@@ -34,7 +34,6 @@
 #include "object.h"
 #include "characterstate.h"
 #include "weaputils.h"
-#include "mp_manager.hpp"
 #include "body.h"
 #include "equipment.h"
 #include "powerups.h"
@@ -1642,11 +1641,6 @@ qboolean Player::checkattackleft( Conditional &condition )
 		return qfalse;
 	}
 	
-	if ( multiplayerManager.inMultiplayer() && ( !multiplayerManager.isFightingAllowed() || multiplayerManager.isPlayerSpectator( this ) ) )
-	{
-		return qfalse;
-	}
-	
 	// Make sure we aren't leaning
 	
 	if ( client->ps.leanDelta != 0 )
@@ -1695,14 +1689,7 @@ qboolean Player::checkattackbuttonleft( Conditional &condition )
 		return qfalse;
 	}
 	
-	if ( multiplayerManager.inMultiplayer() && ( !multiplayerManager.isFightingAllowed() || multiplayerManager.isPlayerSpectator( this ) ) )
-	{
-		return qfalse;
-	}
-	else
-	{
-		return ( last_ucmd.buttons & BUTTON_ATTACKLEFT );
-	}
+	return ( last_ucmd.buttons & BUTTON_ATTACKLEFT );
 }
 
 qboolean Player::checkattackright( Conditional &condition )
@@ -1710,11 +1697,6 @@ qboolean Player::checkattackright( Conditional &condition )
 	Weapon *weapon;
 	
 	if ( level.playerfrozen || ( flags & FL_IMMOBILE ) )
-	{
-		return qfalse;
-	}
-	
-	if ( multiplayerManager.inMultiplayer() && ( !multiplayerManager.isFightingAllowed() || multiplayerManager.isPlayerSpectator( this ) ) )
 	{
 		return qfalse;
 	}
@@ -1773,14 +1755,7 @@ qboolean Player::checkattackbuttonright( Conditional &condition )
 		return qfalse;
 	}
 	
-	if ( multiplayerManager.inMultiplayer() && ( !multiplayerManager.isFightingAllowed() || multiplayerManager.isPlayerSpectator( this ) ) )
-	{
-		return qfalse;
-	}
-	else
-	{
-		return ( last_ucmd.buttons & BUTTON_ATTACKRIGHT );
-	}
+	return ( last_ucmd.buttons & BUTTON_ATTACKRIGHT );
 }
 
 qboolean Player::checksneak( Conditional &condition )
@@ -3352,11 +3327,6 @@ Player::~Player()
 	if ( TeamMateList.ObjectInList( player ) )
 		TeamMateList.RemoveObject( player );
 	
-	if ( edict->svflags & SVF_BOT )
-	{
-		BotAIShutdownClient( entnum, qfalse );
-	}
-	
 	edict->s.modelindex = 0;
 	
 	freeConditionals( legs_conditionals );
@@ -3367,11 +3337,6 @@ Player::~Player()
 	removeHoldableItem();
 	
 	clearFinishingMove(NULL);
-	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		multiplayerManager.removePlayer( this );
-	}
 }
 
 static qboolean logfile_started = false;
@@ -3416,16 +3381,9 @@ void Player::Init( void )
 	
 	setAlpha( 1.0f );
 	
-	if ( multiplayerManager.inMultiplayer() )
+	if ( !LoadingSavegame )
 	{
-		multiplayerManager.addPlayer( this );
-	}
-	else
-	{
-		if ( !LoadingSavegame )
-		{
-			ChooseSpawnPoint();
-		}
+		ChooseSpawnPoint();
 	}
 	
 	clearAllHuds();
@@ -3496,24 +3454,6 @@ void Player::InitSound( void )
 
 void Player::InitClient( void )
 {
-	// deathmatch wipes most client data every spawn
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		float savedTime;
-		char userinfo[ MAX_INFO_STRING ];
-		//char savedTeamName[ 16 ];
-		
-		savedTime = client->pers.enterTime;
-		//strcpy( savedTeamName, client->pers.lastTeam );
-		
-		memcpy( userinfo, client->pers.userinfo, sizeof( userinfo ) );
-		G_InitClientPersistant( client );
-		G_ClientUserinfoChanged( edict, userinfo );
-		
-		//strcpy( client->pers.lastTeam, savedTeamName );
-		client->pers.enterTime = savedTime;
-	}
-	
 	// save things that should be saved before memset-ing the client
 	// during loadgame, ps.stats is loaded before this point, so don't trample that data
 	int savedstats[ sizeof( client->ps.stats ) ]; // only a few hundred bytes
@@ -3751,31 +3691,9 @@ void Player::LevelCleanup( void )
 	client->ps.pm_flags &= ~PMF_NIGHTVISION;
 }
 
-void Player::Respawn( Event *ev )
+void Player::Respawn( Event * )
 {
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		assert ( deadflag == DEAD_DEAD );
-		
-		respawn_time = level.time;
-		
-		Init();
-		
-		// hold in place briefly
-		client->ps.pm_time = 50;
-		client->ps.pm_flags |= PMF_TIME_TELEPORT;
-		
-		return;
-	}
-	else
-	{
-#ifdef PRE_RELEASE_DEMO
-		gi.SendConsoleCommand( "forcemenu demomain; forcemenu loadsave\n" );
-#else
-//		gi.SendConsoleCommand( "forcemenu main; forcemenu loadsave\n" );
-#endif
-		logfile_started = false;
-	}
+	logfile_started = false;
 }
 
 void Player::SetDeltaAngles( void )
@@ -3822,18 +3740,11 @@ void Player::Dead( Event *ev )
 	if ( p_heuristics )
 		p_heuristics->SaveHeuristics( this );
 	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		multiplayerManager.playerDead( this );
-	}
-	else
-	{
-		//pick random player killed string.
-		int i = (rand() % 10) + 1;
-		str playerKilled = "PlayerKilled";
-		playerKilled += i;
-		G_MissionFailed(playerKilled);
-	}
+	//pick random player killed string.
+	int i = (rand() % 10) + 1;
+	str playerKilled = "PlayerKilled";
+	playerKilled += i;
+	G_MissionFailed(playerKilled);
 	
 	_updateGameFrames = false;
 }
@@ -3853,14 +3764,6 @@ void Player::Killed( Event *ev )
 	pain_type = (meansOfDeath_t)meansofdeath;
 
 	damage_from = direction;
-	
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		if ( attacker && attacker->isSubclassOf( Player ) )
-			multiplayerManager.playerKilled( this, (Player *)attacker, inflictor, meansofdeath );
-		else
-			multiplayerManager.playerKilled( this, NULL, inflictor, meansofdeath );
-	}
 
 	SpawnDamageEffect( (meansOfDeath_t)meansofdeath );
 
@@ -3902,25 +3805,6 @@ void Player::Killed( Event *ev )
 	dropRune();
 	dropPowerup();
 	removeHoldableItem();
-	
-	// In Deathmatch drop your weapon
-	
-	if ( multiplayerManager.inMultiplayer()	&& !multiplayerManager.checkFlag( MP_FLAG_NO_DROP_WEAPONS ) &&
-		 multiplayerManager.checkRule( "dropWeapons", true ) )
-	{
-		int i;
-		for ( i=0; i<MAX_ACTIVE_WEAPONS; i++ )
-		{
-			Weapon *weap = activeWeaponList[i];
-			
-			if ( weap )
-            {
-				weap->Drop();
-				activeWeaponList[i] = NULL;
-            }
-		}
-		
-	}
 
 	ClearNewActiveWeapon();
 	
@@ -4058,9 +3942,6 @@ void Player::DoUse( Event *ev )
 	Entity *bestActor;
 	
 
-	if ( multiplayerManager.inMultiplayer() && multiplayerManager.isPlayerSpectator( this ) )
-		return;
-
 	if ( ev->NumArgs() > 0 )
 		usingEntity = ev->GetEntity( 1 );
 	else
@@ -4189,12 +4070,7 @@ void Player::TouchStuff( const pmove_t *pm )
 	
 	if ( GetMovePlayerMoveType() != PM_NOCLIP )
 	{
-		// See if we should touch all triggers or just teleporters
-
-		if ( multiplayerManager.inMultiplayer() && multiplayerManager.isPlayerSpectator( this ) )
-			G_TouchTeleporters( this );
-		else
-			G_TouchTriggers( this );
+		G_TouchTriggers( this );
 	}
 	
 	// touch other objects
@@ -4274,7 +4150,7 @@ void Player::GetMoveInfo( pmove_t *pm )
 {
 	moveresult = pm->moveresult;
 	
-	if ( !deadflag || ( multiplayerManager.inMultiplayer() && multiplayerManager.isPlayerSpectator( this ) ) )
+	if ( !deadflag )
 	{
 		v_angle[ 0 ] = pm->ps->viewangles[ 0 ];
 		v_angle[ 1 ] = pm->ps->viewangles[ 1 ];
@@ -4357,19 +4233,7 @@ void Player::SetMoveInfo( pmove_t *pm, const usercmd_t *ucmd )
 
 pmtype_t Player::GetMovePlayerMoveType( void )
 {
-	if ( multiplayerManager.isPlayerSpectator( this, SPECTATOR_TYPE_FOLLOW ) )
-	{
-		return PM_SPECTATOR_FOLLOW;
-	}
-	else if ( multiplayerManager.isPlayerSpectator( this, SPECTATOR_TYPE_FREEFORM ) )
-	{
-		return PM_NOCLIP;
-	}
-	else if ( multiplayerManager.isPlayerSpectator( this ) )
-	{
-		return PM_SPECTATOR;
-	}
-	else if ( getMoveType() == MOVETYPE_NOCLIP )
+	if ( getMoveType() == MOVETYPE_NOCLIP )
 	{
 		return PM_NOCLIP;
 	}
@@ -5270,20 +5134,11 @@ void Player::ClientMove( usercmd_t *ucmd )
 	ApplyPowerupEffects( moveSpeed );
 	applyWeaponSpeedModifiers( &moveSpeed );
 	
-	if ( multiplayerManager.inMultiplayer() )
-		multiplayerManager.applySpeedModifiers( this, &moveSpeed );
-	
 	ApplyPowerupEffects( crouchSpeed );
 	applyWeaponSpeedModifiers( &crouchSpeed );
 	
-	if ( multiplayerManager.inMultiplayer() )
-		multiplayerManager.applySpeedModifiers( this, &crouchSpeed );
-	
 	ApplyPowerupEffects( airSpeed );
 	applyWeaponSpeedModifiers( &airSpeed );
-	
-	if ( multiplayerManager.inMultiplayer() )
-		multiplayerManager.applySpeedModifiers( this, &airSpeed );
 	
 	// Handle ducking
 	ClientMoveDuck(ucmd);
@@ -5409,17 +5264,11 @@ void Player::ClientThink( Event *ev )
 	else
 		client->ps.pm_airaccelerate = (int) sv_airaccelerate->value;
 	
-	if ( multiplayerManager.inMultiplayer() )
-		multiplayerManager.applyAirAccelerationModifiers( this, &client->ps.pm_airaccelerate );
-	
 	client->ps.pm_wateraccelerate = (int) sv_wateraccelerate->value;
 	client->ps.pm_stopspeed = (int) sv_stopspeed->value;
 	client->ps.pm_friction = (int) sv_friction->value;
 	client->ps.pm_waterfriction = (int) sv_waterfriction->value;
 	client->ps.jumpvelocity = (int) sv_jumpvelocity->value;
-	
-	if ( multiplayerManager.inMultiplayer() )
-		multiplayerManager.applyJumpModifiers( this, &client->ps.jumpvelocity );
 	
 	client->ps.crouchjumpvelocity = (int) sv_crouchjumpvelocity->value;
 	
@@ -5443,19 +5292,7 @@ void Player::ClientThink( Event *ev )
 		if ( (( level.time - level.intermissiontime ) > level.intermission_advancetime)
 			&& (level.intermission_advancetime != 0))
 		{
-			if ( multiplayerManager.inMultiplayer() )
-			{
-				//if ( new_buttons & BUTTON_ANY )
-				if ( ( new_buttons & BUTTON_ATTACKRIGHT ) || ( new_buttons & BUTTON_ATTACKLEFT ) )
-				{
-					level.exitintermission = true;
-				}
-			}
-			else
-			{
-				level.exitintermission = true;
-				
-			}
+			level.exitintermission = true;
 		}
 		
 		// Save cmd angles so that we can get delta angle movements next frame
@@ -5558,22 +5395,9 @@ void Player::ClientThink( Event *ev )
 	// If we're dying, check for respawn
 	if ( ( deadflag == DEAD_DEAD && ( level.time > respawn_time ) ) )
 	{
-		// wait for any button just going down
-		//if ( new_buttons || ( multiplayerManager.inMultiplayer() && multiplayerManager.checkFlag( MP_FLAG_FORCE_RESPAWN ) ) )
-		if ( ( ( new_buttons & BUTTON_ATTACKRIGHT ) || ( new_buttons & BUTTON_ATTACKLEFT ) ) || 
-			   ( multiplayerManager.inMultiplayer() && multiplayerManager.checkFlag( MP_FLAG_FORCE_RESPAWN ) ) )
+		if ( ( new_buttons & BUTTON_ATTACKRIGHT ) || ( new_buttons & BUTTON_ATTACKLEFT ) )
 		{
-			if ( multiplayerManager.inMultiplayer() )
-			{
-				//respawn_time = level.time ;
-				multiplayerManager.respawnPlayer( this, false );
-				//				ProcessEvent( EV_Player_Respawn );
-			}
-			
-			else
-			{
-				G_RestartLevelWithDelay( 1.0f );
-			}
+			G_RestartLevelWithDelay( 1.0f );
 		}
 	}
 	
@@ -5605,9 +5429,6 @@ void Player::ClientThink( Event *ev )
 	
 	if ( ( last_ucmd.buttons & BUTTON_TRANSFER_ENERGY ) != 0 )
 		transferEnergy();
-
-	if ( multiplayerManager.inMultiplayer() )
-		multiplayerManager.playerInput( this, new_buttons );
 	
 	// Check for incoming melee attacks and set the incomingMeleeAttack flag
 	incomingMeleeAttack = false;
@@ -5696,10 +5517,7 @@ void Player::GetViewTrace( trace_t& trace,  int contents, float maxDistance )
 	s.normalize();
 	endpoint = vorg + (s * maxDistance );
 	
-	if ( !multiplayerManager.inMultiplayer() || multiplayerManager.fullCollision() )
-		trace = G_FullTrace( vorg, vec_zero, vec_zero, endpoint, this, contents, true, "Player::GetViewEndPoint" );
-	else
-		trace = G_Trace( vorg, vec_zero, vec_zero, endpoint, this, contents, true, "Player::GetViewEndPoint" );
+	trace = G_FullTrace( vorg, vec_zero, vec_zero, endpoint, this, contents, true, "Player::GetViewEndPoint" );
 	
 	//endpoint = trace.endpos;
 	
@@ -6457,11 +6275,6 @@ void Player::EventUseItem( Event *ev )
 		return;
 	}
 
-	if ( multiplayerManager.inMultiplayer() && ( !multiplayerManager.isFightingAllowed() || multiplayerManager.isPlayerSpectator( this ) ) )
-	{
-		return;
-	}
-	
 	name = ev->GetString( 1 );
 	
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
@@ -6693,12 +6506,7 @@ void Player::GameVersion( Event *ev )
 void Player::SetFov( float newFov, bool forced )
 {
 	fov = newFov;
-	
-	if ( !forced && ( fov != sv_defaultFov->value ) && multiplayerManager.checkFlag( MP_FLAG_FIXED_FOV ) )
-	{
-		fov = sv_defaultFov->value;
-		return;
-	}
+	(void)forced;
 
 	//if ( !forced )
 	//{
@@ -6720,11 +6528,7 @@ void Player::SetFov( float newFov, bool forced )
 
 float Player::getDefaultFov( void )
 {
-	if ( multiplayerManager.inMultiplayer() && multiplayerManager.checkFlag( MP_FLAG_FIXED_FOV ) )
-		return sv_defaultFov->value;
-	else
-		//return _userFovChoice;
-		return userFov;
+	return userFov;
 }
 
 void Player::Fov( Event *ev )
@@ -6890,10 +6694,7 @@ void Player::ProcessPmoveEvents( int event )
 		else if ( event == EV_FALL_FATAL )
 			damage = 1000.0f;
 		
-		if ( !multiplayerManager.checkFlag( MP_FLAG_NO_FALLING ) )
-		{
-            Damage( world, world, damage, origin, vec_zero, vec_zero, 0, DAMAGE_NO_ARMOR, MOD_FALLING );
-		}
+		Damage( world, world, damage, origin, vec_zero, vec_zero, 0, DAMAGE_NO_ARMOR, MOD_FALLING );
 		break;
 	case EV_TERMINAL_VELOCITY:
 		Sound( "snd_fall", CHAN_VOICE );
@@ -7461,12 +7262,6 @@ void Player::ShakeCamera( void )
 		if ( health <= 0.0f )
 		{
 			damage_angles = vec_zero;
-		}
-		else if ( multiplayerManager.inMultiplayer() )
-		{
-			damage_angles[ YAW ]   = G_CRandom( 0.05f );
-			damage_angles[ PITCH ] = G_CRandom( 0.05f );
-			damage_angles[ ROLL ]  = G_CRandom( 0.05f );
 		}
 		else
 		{
@@ -8425,7 +8220,6 @@ void Player::PlayerAngles( void )
 		torsoAimAngles[YAW]   = LerpAngle( torsoAimAngles[YAW],   0.0f, 0.5f );
 	}
 
-	//if ( !multiplayerManager.inMultiplayer() )
 	{
 		// pull the head angles back out of the hierarchial chain
 		AnglesSubtract( headAngles, torsoAngles, temp );
@@ -8485,124 +8279,12 @@ void Player::UpdateStats( void )
 	float healthToDisplay;
 	float armorToDisplay;
 	
-	// Deathmatch stats for arena mode
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		/*
-		// Arena name configstring index
-		if ( current_arena )
-		{
-			client->ps.stats[STAT_ARENA] = CS_ARENA_INFO + current_arena->getID();
-		}
-		else
-		{
-			// CS_ARENA_INFO index holds the "No Arena" string
-			client->ps.stats[STAT_ARENA] = CS_ARENA_INFO;
-		}
-		
-		if ( current_team )
-		{
-			client->ps.stats[STAT_TEAM] = current_team->getIndex();
-		}
-		else
-		{
-			// CS_TEAM_INFO index holds the "No Team" string
-			client->ps.stats[STAT_TEAM] = CS_TEAM_INFO;
-		}
-		*/
-
-		//client->ps.stats[STAT_KILLS]		= multiplayerManager.getPoints( this );
-		//client->ps.stats[STAT_DEATHS]		= multiplayerManager.getDeaths( this );
-		//client->ps.stats[STAT_ARENA]		= multiplayerManager.getTeamPoints( this );
-
-		client->ps.stats[STAT_RED_TEAM_SCORE]  = multiplayerManager.getTeamPoints( "Red" );
-		client->ps.stats[STAT_BLUE_TEAM_SCORE] = multiplayerManager.getTeamPoints( "Blue" );
-
-		client->ps.stats[STAT_SCORE]  = multiplayerManager.getPoints( this );
-		client->ps.stats[STAT_KILLS]  = multiplayerManager.getKills( this );
-		client->ps.stats[STAT_DEATHS] = multiplayerManager.getDeaths( this );
-		
-		client->ps.stats[STAT_MP_GENERIC1] = multiplayerManager.getStat( this, STAT_MP_GENERIC1 );
-		client->ps.stats[STAT_MP_GENERIC2] = multiplayerManager.getStat( this, STAT_MP_GENERIC2 );
-		client->ps.stats[STAT_MP_GENERIC3] = multiplayerManager.getStat( this, STAT_MP_GENERIC3 );
-		client->ps.stats[STAT_MP_GENERIC4] = multiplayerManager.getStat( this, STAT_MP_GENERIC4 );
-		client->ps.stats[STAT_MP_GENERIC5] = multiplayerManager.getStat( this, STAT_MP_GENERIC5 );
-		client->ps.stats[STAT_MP_GENERIC6] = multiplayerManager.getStat( this, STAT_MP_GENERIC6 );
-		client->ps.stats[STAT_MP_GENERIC7] = multiplayerManager.getStat( this, STAT_MP_GENERIC7 );
-		client->ps.stats[STAT_MP_GENERIC8] = multiplayerManager.getStat( this, STAT_MP_GENERIC8 );
-
-		client->ps.stats[STAT_MP_SPECTATING_ENTNUM] = multiplayerManager.getStat( this, STAT_MP_SPECTATING_ENTNUM );
-		
-		client->ps.stats[STAT_MP_MODE_ICON]			= multiplayerManager.getIcon( this, STAT_MP_MODE_ICON );
-		client->ps.stats[STAT_MP_TEAM_ICON]			= multiplayerManager.getIcon( this, STAT_MP_TEAM_ICON );
-		client->ps.stats[STAT_MP_TEAMHUD_ICON]		= multiplayerManager.getIcon( this, STAT_MP_TEAMHUD_ICON );
-		client->ps.stats[STAT_MP_SPECIALTY_ICON]	= multiplayerManager.getIcon( this, STAT_MP_SPECIALTY_ICON );
-
-		client->ps.stats[STAT_MP_OTHERTEAM_ICON]	= multiplayerManager.getIcon( this, STAT_MP_OTHERTEAM_ICON );
-
-		if ( multiplayerManager.inMultiplayer() )
-			edict->s.infoIcon = multiplayerManager.getInfoIcon( this, last_ucmd.buttons );
-		else
-			edict->s.infoIcon = 0;
-
-		client->ps.stats[STAT_MP_AWARD_ICON]  = multiplayerManager.getIcon( this, STAT_MP_AWARD_ICON );
-		client->ps.stats[STAT_MP_AWARD_COUNT] = multiplayerManager.getStat( this, STAT_MP_AWARD_COUNT );
-
-		client->ps.stats[STAT_MP_STATE] = multiplayerManager.getStat( this, STAT_MP_STATE );
-		
-		if ( _holdableItem )
-			client->ps.stats[STAT_MP_HOLDABLEITEM_ICON]	= _holdableItem->getIcon();
-		else
-			client->ps.stats[STAT_MP_HOLDABLEITEM_ICON]	= -1;
-		
-		if ( _rune )
-			client->ps.stats[STAT_MP_RUNE_ICON]			= _rune->getIcon();
-		else
-			client->ps.stats[STAT_MP_RUNE_ICON]			= -1;
-		
-		if ( _powerup )
-			client->ps.stats[STAT_MP_POWERUP_ICON]		= _powerup->getIcon();
-		else
-			client->ps.stats[STAT_MP_POWERUP_ICON]		= -1;
-		
-		/* client->ps.stats[STAT_WON_MATCHES]     = num_won_matches;
-		client->ps.stats[STAT_LOST_MATCHES]    = num_lost_matches; */
-		
-		// Get queue position
-		//client->ps.stats[STAT_QUEUE_PLACE] = 0;
-		/*
-		if ( current_arena )
-		{
-			client->ps.stats[STAT_QUEUE_PLACE] = current_arena->GetLinePosition( this );
-		}
-		*/
-//		multiplayerManager.getStat( this, STAT_TIMELEFT_MINUTES );
-		client->ps.stats[STAT_TIMELEFT_SECONDS] = multiplayerManager.getStat( this, STAT_TIMELEFT_SECONDS );
-	}
-	
 	//
 	// Health
 	//
 
-	// Use my health/armor as the default to display
-
 	healthToDisplay = health;
 	armorToDisplay = GetArmorValue();
-
-	if ( multiplayerManager.inMultiplayer() && multiplayerManager.isPlayerSpectator( this, SPECTATOR_TYPE_FOLLOW ) )
-	{
-		Player *playerSpectating;
-
-		playerSpectating = multiplayerManager.getPlayerSpectating( this );
-
-		if ( playerSpectating )
-		{
-			// Display the health/armor of the player we are spectating instead of ours
-
-			healthToDisplay = playerSpectating->getHealth();
-			armorToDisplay = playerSpectating->GetArmorValue();
-		}
-	}
 
 	// Round health a little so that it doesn't mislead the player when it gets changed to an int
 
@@ -9015,14 +8697,7 @@ void Player::UpdateMusic( void )
 	
 	if ( action_level > 0.0f )
 	{
-		if ( multiplayerManager.inMultiplayer() )
-		{
-			action_level -= level.fixedframetime * 2.0f;
-		}
-		else
-		{
-			action_level -= level.fixedframetime * 15.0f;
-		}
+		action_level -= level.fixedframetime * 15.0f;
 
 		if ( action_level > 80.0f )
 		{
@@ -9272,20 +8947,6 @@ void Player::EndFrame( Event *ev )
 	
 	if ( _holdableItem )
 		_holdableItem->update( level.frametime );
-
-	if ( multiplayerManager.inMultiplayer() && ( _lastPainShaderMod != MOD_NONE ) && ( _nextPainShaderTime < level.time ) )
-	{
-		str painShader = getPainShader( _lastPainShaderMod, false );
-
-		clearCustomShader( "ArmorDeflection" );
-
-		if ( painShader.length() > 0 )
-		{
-			clearCustomShader( painShader );
-
-			_lastPainShaderMod = MOD_NONE;
-		}
-	}
 
 	if ( needToSendAllHudsToClient() )
 	{
@@ -9986,9 +9647,6 @@ void Player::NightvisionToggle( Event *ev )
 	if ( level.cinematic )
 		return;
 
-	if ( ( multiplayerManager.isPlayerSpectator( this ) ) && ( client->ps.pm_flags ^ PMF_NIGHTVISION ) )
-		return;
-
 	client->ps.pm_flags ^= PMF_NIGHTVISION;
 
 	Event *newEvent;
@@ -10305,22 +9963,7 @@ void Player::SpawnDamageEffect( meansOfDeath_t mod )
 	default:
 		break;
 	} */
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		if ( ( mod != MOD_NONE ) && ( mod != MOD_DEATH_QUAD ) && ( _nextPainShaderTime < level.time ) && !hasCustomShader() )
-		{
-			str painShader = getPainShader( mod, true );
-
-			if ( painShader.length() > 0 )
-			{
-				setCustomShader( painShader );
-
-				_lastPainShaderMod  = mod;
-				_nextPainShaderTime = level.time + 0.25f;
-			}
-		}
-	}
+	(void)mod;
 }
 
 void Player::ActivateDualWeapons( Event *ev )
@@ -10777,13 +10420,6 @@ void Player::ArmorDamage( Event *ev )
 
 	::Damage damage(ev);
 	
-	// Protect the player from errant damage before fighting
-	if ( multiplayerManager.inMultiplayer() && !multiplayerManager.isFightingAllowed() )
-		return;
-
-	if ( multiplayerManager.inMultiplayer() && multiplayerManager.isPlayerSpectator( this ) )
-		return;
-	
 	// Quick dirty hack to do no damage when you have the shield up.
 	if ( shield_active )
 	{
@@ -10827,14 +10463,7 @@ void Player::ArmorDamage( Event *ev )
 	if ( _rune )
 		damage.damage = _rune->getDamageTaken( damage.attacker, damage.damage, damage.meansofdeath );
 	
-	if ( multiplayerManager.inMultiplayer() && damage.attacker->isSubclassOf( Player ) )
-	{
-		damage.damage = multiplayerManager.playerDamaged( this, (Player *)damage.attacker, damage.damage, damage.meansofdeath );
-		
-		damage.knockback = (int)multiplayerManager.getModifiedKnockback( this, (Player *)damage.attacker, damage.knockback );
-	}
-	
-	if ( !multiplayerManager.inMultiplayer() && ( damage.meansofdeath != MOD_FALLING ) )
+	if ( damage.meansofdeath != MOD_FALLING )
 	{
 		GameplayManager *gpm;
 		float damageMultiplier;
@@ -10863,45 +10492,7 @@ void Player::ArmorDamage( Event *ev )
 	oldHealth = health;
 	
 	Sentient::ArmorDamage(damage);
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		float damageTaken;
-
-		damageTaken = oldHealth - health;
-
-		if ( damageTaken > 0.0f )
-		{
-			// Increase victim's action level
-
-			if ( damage.meansofdeath > MOD_LAST_SELF_INFLICTED )
-			{
-				IncreaseActionLevel( damageTaken );
-			}
-
-			if ( damage.attacker->isSubclassOf( Player ) )
-			{
-				Player *attackingPlayer = (Player *)damage.attacker;
-
-				// Tell the multiplayer system that the player took damage
-
-				multiplayerManager.playerTookDamage( this, attackingPlayer, damageTaken, damage.meansofdeath );
-
-				// Increase attacker's action level
-
-				if ( attackingPlayer != this )
-				{
-					attackingPlayer->IncreaseActionLevel( damageTaken );
-				}
-			}
-		}
-	}
-	
-	// If we're dead, go ahead and gib completely on Projectiles
-	if ( ( multiplayerManager.inMultiplayer() ) && ( health <= 0.0f ) && damage.inflictor->isSubclassOf( Projectile ) )
-	{
-		Gib();
-	}
+	(void)oldHealth;
 }
 
 void Player::DeadBody( Event *ev )
@@ -11859,9 +11450,6 @@ qboolean Player::ShouldSendToClient( Entity *entityToSend )
 {
 	// For now, early out if we don't have care about any view modes
 
-	if ( multiplayerManager.inMultiplayer() && client->pers.mp_lowBandwidth && entityToSend->isNetworkDetail() )
-		return false;
-
 	if ( !entityToSend->_affectingViewModes )
 		return true;
 
@@ -11881,10 +11469,8 @@ void Player::UpdateEntityStateForClient( entityState_t *state )
 	if ( !state )
 		return;
 
-	// Only update entity in multiplayer
-
-	if ( !multiplayerManager.inMultiplayer() )
-		return;
+	// Single-player only: skip MP low-bandwidth angle culling.
+	return;
 
 	// Only update entity in low bandwidth mode
 
@@ -11911,15 +11497,9 @@ void Player::UpdatePlayerStateForClient( playerState_t *state )
 	if ( !state )
 		return;
 
-	// Only update playerstate in multiplayer
-
-	if ( !multiplayerManager.inMultiplayer() )
-		return;
-
-	if ( !multiplayerManager.isPlayerSpectator( this, SPECTATOR_TYPE_FOLLOW ) && !mp_savingDemo )
-	{
-		VectorClear( state->viewangles );
-	}
+	// Single-player only: skip MP spectator viewangle override.
+	(void)state;
+	return;
 }
 
 //----------------------------------------------------------------
@@ -12440,71 +12020,28 @@ str	Player::GetCurrentCallVolume()
 // Multiplayer stuff
 //
 
-void Player::Score( Event *ev )
+void Player::Score( Event * )
 {
-	multiplayerManager.score( this );
 }
 
-void Player::joinTeam( Event *ev )
+void Player::joinTeam( Event * )
 {
-	str teamName;
-
-	teamName = ev->GetString( 1 );
-
-	multiplayerManager.joinTeam( this, teamName );
 }
 
-void Player::multiplayerCommand( Event *ev )
+void Player::multiplayerCommand( Event * )
 {
-	str command;
-	str parm;
-
-	command = ev->GetString( 1 );
-	parm    = ev->GetString( 2 );
-
-	multiplayerManager.playerCommand( this, command, parm );
 }
 
 void Player::Disconnect( void )
 {
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		multiplayerManager.removePlayer( this );
-	}
 }
 
-void Player::CallVote( Event *ev )
+void Player::CallVote( Event * )
 {
-	str command;
-	str arg;
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		command = ev->GetString( 1 );
-
-		if ( ev->NumArgs() > 1 )
-			arg = ev->GetString( 2 );
-
-		multiplayerManager.callVote( this, command, arg );
-	}
 }
 
-void Player::Vote( Event *ev )
+void Player::Vote( Event * )
 {
-	str vote;
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		if ( ev->NumArgs() != 1 )
-		{
-			multiplayerManager.HUDPrint( entnum, "$$Usage$$: vote <1|0|y|n>" );
-			return;
-		}
-
-		vote = ev->GetString( 1 );
-
-		multiplayerManager.vote( this, vote );
-	}
 }
 
 //
@@ -12701,11 +12238,6 @@ void Player::useHoldableItem( void )
 {
 	if ( _holdableItem )
 	{
-		if ( multiplayerManager.inMultiplayer() )
-		{
-			multiplayerManager.playerEventNotification( "use-HoldableItem", _holdableItem->getName(), this );
-		}
-
 		if ( _holdableItem->use() )
 		{
 			// Must check again if holdable item exists, because use might have caused the holdable item to be destroyed
@@ -12785,7 +12317,6 @@ void Player::dropRune( void )
 	}
 	else
 	{
-		multiplayerManager.playerCommand( this, "dropItem", "" );
 	}
 }
 
@@ -13439,36 +12970,8 @@ const str Player::getFreeInventorySlot()
 	return "";
 }
 
-void Player::usePlayer( Event *ev )
+void Player::usePlayer( Event * )
 {
-	Player *usingPlayer = NULL;
-	Equipment *equipment = NULL;
-	Entity *owner;
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		Entity *entity;
-
-		entity = ev->GetEntity( 1 );
-
-		if ( entity->isSubclassOf( Player ) )
-		{
-			usingPlayer = (Player *)entity;
-		}
-		else if ( entity->isSubclassOf( Equipment ) )
-		{
-			equipment = (Equipment *)entity;
-
-			owner = equipment->GetOwner();
-
-			if ( owner && owner->isSubclassOf( Player ) )
-			{
-				usingPlayer = (Player *)owner;
-			}
-		}
-
-		multiplayerManager.playerUsed( this, usingPlayer, equipment );
-	}
 }
 
 

@@ -23,7 +23,6 @@
 #include "scriptmaster.h"
 #include "player.h"
 #include "PlayerStart.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 char means_of_death_strings[ MOD_TOTAL_NUMBER ][ 32 ] =
@@ -1225,28 +1224,13 @@ char *ClientTeam( const gentity_t *ent )
 	if (!ent->client)
 		return value;
 	
-	if ( multiplayerManager.checkFlag( MP_FLAG_MODELTEAMS ) )
-		COM_StripExtension( Info_ValueForKey( ent->client->pers.userinfo, "model" ), value );
-	else if ( multiplayerManager.checkFlag( MP_FLAG_SKINTEAMS ) )
-		COM_StripExtension( Info_ValueForKey( ent->client->pers.userinfo, "skin" ), value );
-	
 	return( value );
 }
 
 qboolean OnSameTeam( const Entity *ent1, const Entity *ent2 )
 {
-	char	ent1Team [512];
-	char	ent2Team [512];
-	
-	if ( !multiplayerManager.checkFlag( MP_FLAG_MODELTEAMS | MP_FLAG_SKINTEAMS ) )
-		return false;
-	
-	strcpy (ent1Team, ClientTeam (ent1->edict));
-	strcpy (ent2Team, ClientTeam (ent2->edict));
-	
-	if ( !strcmp( ent1Team, ent2Team ) )
-		return true;
-	
+	(void)ent1;
+	(void)ent2;
 	return false;
 }
 
@@ -2299,9 +2283,6 @@ void G_FadeSound( float delaytime )
 void G_RestartLevelWithDelay( float delaytime )
 {
 	int i;
-	
-	if ( multiplayerManager.inMultiplayer() )
-		return;
 	
 	if ( level.died_already )
 		return;

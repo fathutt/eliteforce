@@ -19,7 +19,6 @@
 #include "_pch_cpp.h"
 #include "armor.h"
 #include "player.h"
-#include "mp_manager.hpp"
 
 extern cvar_t *g_armoradaptionlimit;
 extern Event EV_SetOriginEveryFrame;
@@ -110,12 +109,6 @@ Armor::Armor()
 	// all data will be setup by the archive function
 	if ( LoadingSavegame )
 		return;
-	
-	if ( multiplayerManager.checkFlag( MP_FLAG_NO_ARMOR ) )
-	{
-		PostEvent( EV_Remove, EV_REMOVE );
-		return;
-	}
 	
 	setName( "UnknownArmor" );
 	amount  = 0;	
@@ -817,12 +810,6 @@ float BasicArmor::ResolveDamage( float damage , int meansOfDeath , const Vector 
 		return damage;
 
 	// Determine which cutoff values to use
-
-	if ( multiplayerManager.inMultiplayer() )
-	{
-		highRangeCutoff = _highRangeCutoffMultiplayer;
-		midRangeCutoff  = _midRangeCutoffMultiplayer;
-	}
 	else
 	{
 		highRangeCutoff = _highRangeCutoffSinglePlayer;

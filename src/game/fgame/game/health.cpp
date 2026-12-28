@@ -23,7 +23,6 @@
 #include "health.h"
 #include "weaputils.h"
 #include "player.h"
-#include "mp_manager.hpp"
 #include <qcommon/gameplaymanager.h>
 
 CLASS_DECLARATION( InventoryItem, HealthInventoryItem, "" )
@@ -119,11 +118,6 @@ CLASS_DECLARATION( Item, Health, "health_020" )
 
 Health::Health()
 {
-	if ( multiplayerManager.checkFlag( MP_FLAG_NO_HEALTH ) )
-	{
-		PostEvent( EV_Remove, EV_REMOVE );
-		return;
-	}
 	
 	setAmount( 20 );
 	

@@ -27,7 +27,6 @@
 #include "earthquake.h"
 #include "specialfx.h"
 #include "soundman.h"
-#include "mp_manager.hpp"
 #include "groupcoordinator.hpp"
 
 WorldPtr  world;
