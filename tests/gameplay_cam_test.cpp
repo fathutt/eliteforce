@@ -460,6 +460,42 @@ static void TestHighFpsLateralOffsetStability()
 	}
 }
 
+static void TestHitstopAndRecoilRoll()
+{
+	// ENG-60: Hitstop micro-freeze activates with bounded punch, enforces cooldown,
+	// and cleanly releases back to scale 1.0.
+	HitstopState hs;
+	CHECK( hs.Trigger( 32.0f, 0.9f ) );
+	CHECK( !hs.Trigger( 32.0f, 0.9f ) ); // blocked by cooldown
+
+	float visScale = 1.0f, pitch = 0.0f, roll = 0.0f;
+	CHECK( hs.Step( 0.016f, visScale, pitch, roll ) );
+	CHECK( visScale < 0.25f );
+	CHECK( std::fabs( roll ) > 0.1f );
+
+	// Step past duration -> releases cleanly.
+	for ( int i = 0; i < 4; ++i ) {
+		hs.Step( 0.016f, visScale, pitch, roll );
+	}
+	CHECK_NEAR( visScale, 1.0f, 1e-4f );
+	CHECK_NEAR( roll, 0.0f, 1e-4f );
+
+	// Step past 180ms cooldown -> can trigger again with alternating roll sign.
+	for ( int i = 0; i < 15; ++i ) {
+		hs.Step( 0.016f, visScale, pitch, roll );
+	}
+	CHECK( hs.Trigger( 28.0f, 0.8f ) );
+
+	// 3-axis FPS recoil spring produces non-zero weapon roll impulse.
+	FpsCamState st;
+	FpsCamInput in;
+	FpsCamOutput cam;
+	FpsWeaponOutput weap;
+	TriggerFpsRecoil( st, FpsWeaponClass::HeavyEnergy, false, 1.0f );
+	StepFpsRig( st, in, 1.0f / 60.0f, cam, weap );
+	CHECK( std::fabs( st.recoilGunRoll.pos ) > 0.1f );
+}
+
 int main()
 {
 	TestSpringDtInvariance();
@@ -470,6 +506,7 @@ int main()
 	TestFpsSwayRecoilSprintAndBob();
 	TestViewPerspectivePolicy();
 	TestHighFpsLateralOffsetStability();
+	TestHitstopAndRecoilRoll();
 
 	if ( g_fails == 0 ) {
 		std::printf( "PASS: gameplay_cam_test (all P5-6 / P5-7 invariants)\n" );

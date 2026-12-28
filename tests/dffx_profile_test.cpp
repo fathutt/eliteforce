@@ -64,6 +64,15 @@ void TestProfileParsingAndCaps() {
 	Check( c1.saberRadialSteps > 0 && c1.saberRadialSteps <= c2.saberRadialSteps &&
 		c2.saberRadialSteps <= c3.saberRadialSteps && c4.saberRadialSteps == 0,
 		"saberRadialSteps refines DF1 -> DF2 -> DF3 and disables in DF4" );
+
+	// ENG-59..61: Boomer-shooter craft ladder (dithering, hitstop, micro-debris).
+	Check( c1.ditherMode == 3 && c2.ditherMode == 2 && c3.ditherMode == 1 && c4.ditherMode == 0,
+		"ditherMode descends Bayer6(3) -> Bayer7(2) -> anti-band(1) -> off(0)" );
+	Check( c1.hitstopMs == 0 && c2.hitstopMs > 0 && c3.hitstopMs >= c2.hitstopMs && c4.hitstopMs >= c3.hitstopMs,
+		"hitstopMs scales cleanly DF1 -> DF4" );
+	Check( c1.impactDebrisScale == 0 && c2.impactDebrisScale == 1 &&
+		c3.impactDebrisScale == 2 && c4.impactDebrisScale == 3,
+		"impactDebrisScale scales 0 -> 1 -> 2 -> 3 across DF1 -> DF4" );
 }
 
 void TestParserAndProfileAdaptation() {

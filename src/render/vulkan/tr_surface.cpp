@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfo.h"
 #include "tr_dfw.h"
+#include "tr_thruster_mesh.h"
 
 /*
 
@@ -408,6 +409,164 @@ static void RB_SurfaceBeam(void)
 
 	tess.numIndexes = 0;
 	tess.numVertexes = 0;
+}
+
+/*
+==============
+RB_SurfaceVolumetricCone
+
+ENG-58 (RT_THRUSTER) & ENG-59 (RT_LIGHT_CONE): Renders 3D tapered volumetric
+ion thruster plumes (Mach shock diamonds + outer bloom halo) and lamp/projector
+light cones using the shared saber_pipeline additive shader.
+==============
+*/
+static void RB_SurfaceVolumetricCone( qboolean isLightCone )
+{
+	if ( backEnd.depthPrepass || backEnd.refractionFill || vk.renderPassIndex == RENDER_PASS_SHADOW ) {
+		return;
+	}
+
+	const refEntity_t *e = &backEnd.currentEntity->e;
+	if ( vk.std_pipeline.volumetric_cone_pipeline == 0 || e->saberLength < 0.25f || e->radius <= 0.05f ) {
+		return;
+	}
+
+	vec3_t dirN;
+	VectorCopy( e->axis[0], dirN );
+	if ( VectorNormalize( dirN ) <= 1e-4f ) {
+		return;
+	}
+
+	const int retroTier = Com_Clampi( 0, 3, R_GetActiveRetroEffectsTier() );
+	const byte retroAlpha = static_cast<byte>( ( retroTier * 255 + 1 ) / 3 );
+
+	byte rgba[4];
+	float scalar = 1.0f;
+	if ( isLightCone ) {
+		rgba[0] = ( e->shaderRGBA[0] || e->shaderRGBA[1] || e->shaderRGBA[2] ) ? e->shaderRGBA[0] : 210;
+		rgba[1] = ( e->shaderRGBA[0] || e->shaderRGBA[1] || e->shaderRGBA[2] ) ? e->shaderRGBA[1] : 230;
+		rgba[2] = ( e->shaderRGBA[0] || e->shaderRGBA[1] || e->shaderRGBA[2] ) ? e->shaderRGBA[2] : 255;
+		rgba[3] = (byte)Com_Clamp( 0.0f, 255.0f, e->shaderTexCoord[1] * 255.0f ); // dust amount
+		scalar = Com_Clamp( 0.02f, 2.5f, ( e->shaderTexCoord[0] > 0.0f ) ? e->shaderTexCoord[0] : 0.35f );
+	} else {
+		const float throttle = Com_Clamp( 0.05f, 1.5f, ( e->shaderTexCoord[0] > 0.0f ) ? e->shaderTexCoord[0] : 0.85f );
+		const float flicker = df3::volumetric::EvalThrusterFlicker( backEnd.refdef.floatTime, e->shaderTime );
+		scalar = flicker * ( 0.45f + 0.85f * throttle );
+		if ( e->shaderRGBA[0] || e->shaderRGBA[1] || e->shaderRGBA[2] ) {
+			rgba[0] = e->shaderRGBA[0];
+			rgba[1] = e->shaderRGBA[1];
+			rgba[2] = e->shaderRGBA[2];
+		} else {
+			const df3::volumetric::ThrusterPalette pal = df3::volumetric::GetThrusterPalette( e->skinNum );
+			rgba[0] = (byte)Com_Clamp( 0.0f, 255.0f, pal.plumeRgb[0] * 255.0f );
+			rgba[1] = (byte)Com_Clamp( 0.0f, 255.0f, pal.plumeRgb[1] * 255.0f );
+			rgba[2] = (byte)Com_Clamp( 0.0f, 255.0f, pal.plumeRgb[2] * 255.0f );
+		}
+		rgba[3] = retroAlpha;
+	}
+
+	auto appendCone = [&]( const df3::volumetric::TaperedConeMesh &mesh, float shellLayer ) {
+		const int vBase = tess.numVertexes;
+		const int iBase = tess.numIndexes;
+		for ( int i = 0; i < mesh.numVerts; ++i ) {
+			const int vi = vBase + i;
+			tess.xyz[vi][0] = mesh.pos[i][0];
+			tess.xyz[vi][1] = mesh.pos[i][1];
+			tess.xyz[vi][2] = mesh.pos[i][2];
+			tess.xyz[vi][3] = 1.0f;
+
+			tess.svars.colors[0][vi][0] = rgba[0];
+			tess.svars.colors[0][vi][1] = rgba[1];
+			tess.svars.colors[0][vi][2] = rgba[2];
+			tess.svars.colors[0][vi][3] = rgba[3];
+
+			tess.svars.texcoords[0][vi][0] = mesh.axialT[i];
+			tess.svars.texcoords[0][vi][1] = shellLayer;
+
+			tess.normal[vi][0] = mesh.normal[i][0];
+			tess.normal[vi][1] = mesh.normal[i][1];
+			tess.normal[vi][2] = mesh.normal[i][2];
+			tess.normal[vi][3] = scalar;
+		}
+		for ( int i = 0; i < mesh.numIndices; ++i ) {
+			tess.indexes[iBase + i] = static_cast<glIndex_t>( vBase + static_cast<int>( mesh.indices[i] ) );
+		}
+		tess.numVertexes += mesh.numVerts;
+		tess.numIndexes  += mesh.numIndices;
+	};
+
+	tess.numVertexes = 0;
+	tess.numIndexes  = 0;
+
+	if ( isLightCone ) {
+		const float endR = ( e->oldorigin[0] > 0.5f ) ? e->oldorigin[0] : ( e->radius * 6.0f );
+		df3::volumetric::TaperedConeMesh cone{};
+		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, e->saberLength, e->radius, endR, cone ) ) {
+			appendCone( cone, 5.0f );
+		}
+	} else {
+		const float throttle = Com_Clamp( 0.05f, 1.5f, ( e->shaderTexCoord[0] > 0.0f ) ? e->shaderTexCoord[0] : 0.85f );
+		const float dynLen = e->saberLength * ( 0.35f + 0.65f * throttle );
+		df3::volumetric::TaperedConeMesh coreCone{};
+		df3::volumetric::TaperedConeMesh haloCone{};
+		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, dynLen, e->radius * 0.90f, e->radius * 0.18f, coreCone ) ) {
+			appendCone( coreCone, 3.0f );
+		}
+		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, dynLen * 1.18f, e->radius * 1.48f, e->radius * 0.52f, haloCone ) ) {
+			appendCone( haloCone, 4.0f );
+		}
+	}
+
+	if ( tess.numIndexes > 0 ) {
+		tess.svars.texcoordPtr[0] = tess.svars.texcoords[0];
+#ifdef USE_VBO
+		tess.vbo_dfw_world = nullptr;
+		tess.vbo_model = nullptr;
+		tess.ibo_model = nullptr;
+#endif
+		// Push fresh viewDepth + floatTime into u_global so soft depth fade and
+		// Mach diamond / dust animation never read stale uniforms from earlier draws.
+		{
+			vkUniformGlobal_t coneGlobal;
+			Com_Memset( &coneGlobal, 0, sizeof( coneGlobal ) );
+			coneGlobal.deform.time = backEnd.refdef.floatTime;
+			const float *p = backEnd.viewParms.projectionMatrix;
+			if ( p[11] != 0.0f ) {
+				coneGlobal.viewDepth[0] = -p[10] / p[11];
+				coneGlobal.viewDepth[1] = -p[14] / p[11];
+			}
+			coneGlobal.viewDepth[2] = backEnd.softParticlesReady ? 1.0f : 0.0f;
+			vk_push_uniform_global( &coneGlobal );
+		}
+		vk_bind_geometry( TESS_XYZ | TESS_RGBA0 | TESS_ST0 | TESS_NNN );
+
+		DrawItem item = {};
+		item.pipeline        = vk.std_pipeline.volumetric_cone_pipeline;
+		item.pipeline_layout = vk.pipeline_layout;
+		item.depthRange      = DEPTH_RANGE_NORMAL;
+		item.polygonOffset   = qfalse;
+		item.identifier      = isLightCone ? 29 : 28;
+		item.reset_uniform   = qtrue;
+
+		RB_AddDrawItemIndexBinding( item );
+		RB_AddDrawItemVertexBinding( item );
+		item.shade_offset[3] = 0;
+		item.shade_offset[4] = 0;
+		{
+			float proj[16];
+			Com_Memcpy( proj, backEnd.viewParms.projectionMatrix, sizeof( proj ) );
+			proj[5] = -proj[5];
+			myGlMultMatrix( backEnd.viewParms.world.modelViewMatrix, proj, item.mvp );
+		}
+		RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
+
+		if ( item.draw.params.indexed.num_indexes > 0 ) {
+			RB_AddDrawItem( backEndData->currentPass, item );
+		}
+	}
+
+	tess.numVertexes = 0;
+	tess.numIndexes  = 0;
 }
 
 /*
@@ -1072,6 +1231,8 @@ const char *RE_EntityTypeName( int type )
 		case RT_CYLINDER:		return "RT_CYLINDER";
 		case RT_LATHE:			return "RT_LATHE";
 		case RT_BEAM:			return "RT_BEAM";
+		case RT_THRUSTER:		return "RT_THRUSTER";
+		case RT_LIGHT_CONE:		return "RT_LIGHT_CONE";
 		case RT_PORTALSURFACE:	return "RT_PORTALSURFACE";
 		case RT_CLOUDS:			return "RT_CLOUDS";
 		default:				return "unknown";
@@ -1142,6 +1303,14 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 		break;
 	case RT_LINE:
 		RB_SurfaceLine();
+		break;
+	case RT_THRUSTER:
+		allow_merge = qfalse;
+		RB_SurfaceVolumetricCone( qfalse );
+		break;
+	case RT_LIGHT_CONE:
+		allow_merge = qfalse;
+		RB_SurfaceVolumetricCone( qtrue );
 		break;
 	case RT_CYLINDER:
 		RB_SurfaceCylinder();

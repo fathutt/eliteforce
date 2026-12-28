@@ -304,6 +304,9 @@ cvar_t	*r_lut;
 cvar_t	*r_lutIntensity;
 cvar_t	*r_postProcessVolumes;
 cvar_t	*r_retroEffects;
+cvar_t	*r_ditherMode;
+cvar_t	*r_crtScreens;
+cvar_t	*r_charRimFill;
 cvar_t	*r_hdrStats;
 cvar_t	*r_autoExposure;
 cvar_t	*r_autoExposureKey;
@@ -783,6 +786,8 @@ static consoleCommand_t	commands[] = {
 	{ "fog",				R_FogCommand_f },
 	{ "heightfog",			R_HeightFogCommand_f },
 	{ "skyplanet",			R_SkyPlanetCommand_f },
+	{ "thruster",			R_ThrusterCommand_f },
+	{ "lightcone",			R_LightConeCommand_f },
 	//{ "imagecacheinfo",		RE_RegisterImages_Info_f },
 	{ "modellist",			R_Modellist_f },
 	//{ "modelcacheinfo",		RE_RegisterModels_Info_f },
@@ -917,6 +922,15 @@ void R_Register( void )
 		{ &r_retroEffects, "r_retroEffects", "-1", CVAR_ARCHIVE_ND,
 			"retro pixelation tier for 3D VFX & saber (-1 auto from dffx profile, 0 smooth DF4, 1 DF3, 2 DF2, 3 DF1)",
 			-1, 3, qtrue },
+		{ &r_ditherMode, "r_ditherMode", "-1", CVAR_ARCHIVE_ND,
+			"ordered dithering mode (-1 auto from dffx profile, 0 off, 1 anti-banding, 2 Bayer 7-bit, 3 Bayer 6-bit)",
+			-1, 3, qtrue },
+		{ &r_crtScreens, "r_crtScreens", "1", CVAR_ARCHIVE_ND,
+			"live CRT scanline and phosphor modulation on terminal/monitor materials (0 off, 1 on)",
+			0, 1, qtrue },
+		{ &r_charRimFill, "r_charRimFill", "0.18", CVAR_ARCHIVE_ND,
+			"subtle shadow-only silhouette rim fill for character readability in darkness (0..1)",
+			0.0f, 1.0f, qfalse },
 		{ &r_hdrStats, "r_hdrStats", "0", 0,
 			"measure pre-tonemap HDR scene buffer (>1.0 fraction and percentiles): 0 off, 1 every frame",
 			0, 1, qtrue },
@@ -1307,9 +1321,9 @@ void R_Register( void )
 		{ &r_skySun, "r_skySun", "1", CVAR_ARCHIVE_ND,
 			"analytical HDR sun disc and Mie corona in sky shader: 0 off, 1 auto, 2 force", 0, 2, qtrue },
 		{ &r_skyPlanet, "r_skyPlanet", "0", CVAR_TEMP,
-			"SKY-15 procedural orbital planet sky: -1 disable, 0 auto from DFW, 1 force", -1, 1, qtrue },
+			"SKY-15 procedural orbital planet sky: -1 disable, 0 auto from DFW, 1 deep-space orbital, 2 ground-sky overlay", -1, 2, qtrue },
 		{ &r_skyPlanetPreset, "r_skyPlanetPreset", "", CVAR_TEMP,
-			"SKY-15 orbital planet preset (gas_amber, ecumenopolis, gas_teal, arid_red, terrestrial)" },
+			"SKY-15 orbital planet preset (gas_amber, gas_crimson, ice_moon, ecumenopolis, gas_teal, arid_red, terrestrial)" },
 		{ &r_skyPlanetDir, "r_skyPlanetDir", "", CVAR_TEMP,
 			"SKY-15 orbital planet direction override \"x y z\"" },
 		{ &r_skyPlanetRadius, "r_skyPlanetRadius", "0", CVAR_TEMP,

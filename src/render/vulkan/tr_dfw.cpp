@@ -1205,6 +1205,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		worldData.entityParsePoint = worldData.entityString;
 
 		R_ParsePostProcessEntities( worldData.entityString );
+		R_ParseWorldVolumetricEntities( worldData.entityString );
 		tr.distanceCull = ( w.info.distanceCull > 0.0f ) ? w.info.distanceCull : 6000.0f;
 	}
 

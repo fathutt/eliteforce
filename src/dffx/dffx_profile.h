@@ -46,6 +46,13 @@ struct ProfileCaps {
 	uint16_t fxPixelGrid = 64;
 	uint16_t saberAxialCells = 48;
 	uint8_t saberRadialSteps = 6;
+	// ENG-59..61: Boomer-shooter craft ladder across DF1 -> DF2 -> DF3 -> DF4.
+	//   ditherMode: 3 = Bayer 6-bit (DF1), 2 = Bayer 7-bit (DF2), 1 = anti-banding (DF3), 0 = off (DF4).
+	//   hitstopMs: client-side visual micro-freeze on heavy melee/crit impacts (ms).
+	//   impactDebrisScale: 0 = off (DF1), 1 = light (DF2), 2 = full (DF3), 3 = heavy (DF4).
+	uint8_t ditherMode = 1;
+	uint16_t hitstopMs = 32;
+	uint8_t impactDebrisScale = 2;
 };
 
 inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
@@ -64,7 +71,10 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			3u,    // retroPixelTier (chunky 2.5D)
 			24u,   // fxPixelGrid
 			20u,   // saberAxialCells
-			3u     // saberRadialSteps
+			3u,    // saberRadialSteps
+			3u,    // ditherMode (Bayer 4x4 6-bit)
+			0u,    // hitstopMs
+			0u     // impactDebrisScale
 		};
 	case Profile::DF2:
 		return ProfileCaps{
@@ -80,7 +90,10 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			2u,    // retroPixelTier (early 3D)
 			36u,   // fxPixelGrid
 			32u,   // saberAxialCells
-			4u     // saberRadialSteps
+			4u,    // saberRadialSteps
+			2u,    // ditherMode (Bayer 4x4 7-bit)
+			24u,   // hitstopMs
+			1u     // impactDebrisScale
 		};
 	case Profile::DF4:
 		return ProfileCaps{
@@ -96,7 +109,10 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			0u,    // retroPixelTier (smooth next-gen)
 			0u,    // fxPixelGrid
 			0u,    // saberAxialCells
-			0u     // saberRadialSteps
+			0u,    // saberRadialSteps
+			0u,    // ditherMode (10-bit HDR off)
+			40u,   // hitstopMs
+			3u     // impactDebrisScale
 		};
 	case Profile::DF3:
 	case Profile::Unspecified:
@@ -114,7 +130,10 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			1u,    // retroPixelTier (OT remaster crisp retro texels)
 			64u,   // fxPixelGrid
 			48u,   // saberAxialCells
-			6u     // saberRadialSteps
+			6u,    // saberRadialSteps
+			1u,    // ditherMode (subtle anti-banding)
+			32u,   // hitstopMs
+			2u     // impactDebrisScale
 		};
 	}
 }

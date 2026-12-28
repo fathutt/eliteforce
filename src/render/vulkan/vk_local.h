@@ -352,6 +352,7 @@ typedef enum {
 	TYPE_COLOR_RED,
 	TYPE_FOG_ONLY,
 	TYPE_FLARE,
+	TYPE_VOLUMETRIC_CONE,
 	TYPE_FX_PARTICLE,
 	TYPE_REFRACTION,
 
@@ -1207,6 +1208,7 @@ typedef struct {
 		uint32_t surface_beam_pipeline;
 		uint32_t surface_axis_pipeline;
 		uint32_t flare_pipeline;
+		uint32_t volumetric_cone_pipeline;
 		uint32_t fx_particle_pipeline[4][2]; // [FxBlend][depthHack] (FX-17 / VOL-12 / VOL-07)
 	} std_pipeline;
 
@@ -1245,6 +1247,8 @@ typedef struct {
 
 		VkShaderModule flare_fs;
 		VkShaderModule flare_vs;
+		VkShaderModule volumetric_cone_fs;
+		VkShaderModule volumetric_cone_vs;
 
 		VkShaderModule gamma_fs;
 		VkShaderModule tonemap_fs;

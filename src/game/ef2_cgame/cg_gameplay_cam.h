@@ -637,6 +637,7 @@ struct FpsCamState {
 	Spring1D recoilCamYaw;
 	Spring1D recoilGunBack;
 	Spring1D recoilGunPitch;
+	Spring1D recoilGunRoll;
 	Spring1D landCamDip;
 	Spring1D landGunDip;
 	float strafeRoll = 0.0f;
@@ -658,6 +659,7 @@ struct FpsCamState {
 		recoilCamYaw.Reset();
 		recoilGunBack.Reset();
 		recoilGunPitch.Reset();
+		recoilGunRoll.Reset();
 		landCamDip.Reset();
 		landGunDip.Reset();
 		strafeRoll = 0.0f;
@@ -679,6 +681,9 @@ inline void TriggerFpsRecoil( FpsCamState &st, FpsWeaponClass cls, bool altFire,
 	st.recoilCamYaw.ImpulsePeak( spec.camYawDeg * ClampF( yawSign, -1.0f, 1.0f ), kRecoilOmega );
 	st.recoilGunBack.ImpulsePeak( spec.gunBackUnits, kRecoilOmega );
 	st.recoilGunPitch.ImpulsePeak( spec.gunPitchDeg, kRecoilOmega );
+	// ENG-60: 3-axis roll snap matching yaw kick sign for crisp boomer-shooter punch.
+	const float rollKick = ClampF( ( -spec.gunBackUnits * 0.65f ) * ClampF( yawSign, -1.0f, 1.0f ), -3.2f, 3.2f );
+	st.recoilGunRoll.ImpulsePeak( rollKick, kRecoilOmega );
 	st.fireHoldSec = 0.30f;
 }
 
@@ -718,6 +723,7 @@ inline void StepFpsRig( FpsCamState &st, const FpsCamInput &in, float dtSec,
 	st.recoilCamYaw.Step( 0.0f, 24.0f, dt );
 	st.recoilGunBack.Step( 0.0f, 24.0f, dt );
 	st.recoilGunPitch.Step( 0.0f, 24.0f, dt );
+	st.recoilGunRoll.Step( 0.0f, 24.0f, dt );
 	st.landCamDip.Step( 0.0f, 18.0f, dt );
 	st.landGunDip.Step( 0.0f, 18.0f, dt );
 
@@ -794,11 +800,67 @@ inline void StepFpsRig( FpsCamState &st, const FpsCamInput &in, float dtSec,
 	weapOut.pitchDelta = ClampF( st.swayPitch.pos, -2.5f, 2.5f ) + fig8Pitch + idlePitch
 		+ st.recoilGunPitch.pos + ( 12.0f * t ) + ( -st.landGunDip.pos * 0.6f );
 	weapOut.yawDelta = ClampF( st.swayYaw.pos, -2.5f, 2.5f ) + fig8Yaw + idleYaw + ( 18.0f * t );
-	weapOut.rollDelta = fig8Roll + ( st.strafeRoll * 1.4f ) + ( -10.0f * t );
+	weapOut.rollDelta = fig8Roll + st.recoilGunRoll.pos + ( st.strafeRoll * 1.4f ) + ( -10.0f * t );
 	weapOut.fwdOffset = st.recoilGunBack.pos + ( -1.0f * t );
 	weapOut.leftOffset = ClampF( st.swayLeft.pos, -1.2f, 1.2f ) + fig8Left + ( 1.4f * t );
 	weapOut.upOffset = ClampF( st.swayUp.pos, -1.2f, 1.2f ) + fig8Up + st.landGunDip.pos + ( -1.8f * t );
 }
+
+// ============================================================================
+// ENG-60: Client-Side Visual Micro-Hitstop & Impact Punch (zero pmove/server impact)
+// ============================================================================
+
+struct HitstopState {
+	float remainingSec = 0.0f;
+	float totalSec = 0.0f;
+	float cooldownSec = 0.0f;
+	float punchDeg = 0.0f;
+	float rollSign = 1.0f;
+
+	void Reset() noexcept
+	{
+		remainingSec = 0.0f;
+		totalSec = 0.0f;
+		cooldownSec = 0.0f;
+		punchDeg = 0.0f;
+	}
+
+	bool Trigger( float durationMs, float impactPunchDeg ) noexcept
+	{
+		if ( durationMs <= 0.5f || cooldownSec > 0.0f )
+			return false;
+		const float dur = ClampF( durationMs * 0.001f, 0.012f, 0.055f );
+		remainingSec = dur;
+		totalSec = dur;
+		cooldownSec = 0.18f; // prevent rapid multi-hit stutter
+		punchDeg = ClampF( impactPunchDeg, 0.0f, 2.2f );
+		rollSign = -rollSign;
+		return true;
+	}
+
+	// Advances hitstop timer; returns true while micro-freeze is active and outputs
+	// visual time-damp scale (0.12 during freeze -> 1.0 normal) and micro-kick angles.
+	bool Step( float dtSec, float &outVisDtScale, float &outPitchKick, float &outRollKick ) noexcept
+	{
+		const float dt = ClampF( dtSec, 0.0f, 0.1f );
+		if ( cooldownSec > 0.0f ) {
+			cooldownSec = std::max( 0.0f, cooldownSec - dt );
+		}
+		if ( remainingSec <= 0.0f ) {
+			outVisDtScale = 1.0f;
+			outPitchKick = 0.0f;
+			outRollKick = 0.0f;
+			return false;
+		}
+		const float frac = ( totalSec > 1e-4f ) ? ClampF( remainingSec / totalSec, 0.0f, 1.0f ) : 0.0f;
+		const float env = std::sin( frac * ( kPi * 0.5f ) );
+		outVisDtScale = 0.12f;
+		outPitchKick = -punchDeg * 0.55f * env;
+		outRollKick = punchDeg * 0.85f * rollSign * env;
+		remainingSec = std::max( 0.0f, remainingSec - dt );
+		return true;
+	}
+};
 
 } // namespace df3_gcam
 

@@ -1505,6 +1505,10 @@ static void R_AddEntitySurface( const trRefdef_t *refdef, trRefEntity_t *ent, in
 	switch (ent->e.reType) {
 	case RT_PORTALSURFACE:
 		break;		// don't draw anything
+	case RT_THRUSTER:
+	case RT_LIGHT_CONE:
+		R_AddDrawSurf(&entitySurface, entityNum, tr.volumetricConeShader, 0, 0);
+		break;
 	case RT_SPRITE:
 	case RT_BEAM:
 	case RT_ORIENTED_QUAD:

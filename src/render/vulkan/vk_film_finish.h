@@ -42,6 +42,8 @@ struct FilmFinishInput {
 	float lutBlend = 0.0f;
 	float lutSizeA = 16.0f;
 	float lutSizeB = 16.0f;
+	// ENG-59: Ordered dithering mode (0 = off, 1 = subtle anti-banding, 2 = Bayer 7-bit, 3 = Bayer 6-bit).
+	int ditherMode = 0;
 };
 
 // Matches the 80-byte push constant block in assets/shaders/glsl/tonemap.frag.
@@ -50,7 +52,7 @@ struct alignas( 16 ) TonemapPushConstants {
 	float filmA[4]   = { 0.0f, 0.0f, 0.0f, 0.0f }; // halation, grain, grade, vignette
 	float filmB[4]   = { 0.0f, 1.0f, 0.0f, 0.0f }; // chromatic, vigXScale, invW, invH
 	float filmC[4]   = { 0.0f, 0.0f, 1.0f, 0.0f }; // filmMaster, grainFrame, aspect, lutIntensity
-	float filmD[4]   = { 0.0f, 16.0f, 16.0f, 0.0f }; // lutBlend, lutSizeA, lutSizeB, 0
+	float filmD[4]   = { 0.0f, 16.0f, 16.0f, 0.0f }; // lutBlend, lutSizeA, lutSizeB, ditherMode
 };
 static_assert( sizeof( TonemapPushConstants ) == 80, "TonemapPushConstants must be 80 bytes" );
 
@@ -94,6 +96,9 @@ inline TonemapPushConstants BuildTonemapPush( const FilmFinishInput &in ) noexce
 		out.filmD[0] = std::clamp( in.lutBlend, 0.0f, 1.0f );
 		out.filmD[1] = std::max( 2.0f, in.lutSizeA );
 		out.filmD[2] = std::max( 2.0f, in.lutSizeB );
+	}
+	if ( in.toneMapActive && !in.debugViewActive && in.ditherMode > 0 ) {
+		out.filmD[3] = static_cast<float>( std::clamp( in.ditherMode, 0, 3 ) );
 	}
 
 	if ( in.mode <= 0 || !in.toneMapActive || in.debugViewActive ) {

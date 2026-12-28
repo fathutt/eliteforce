@@ -172,6 +172,12 @@ if(TARGET Vulkan::Headers)
 		INCLUDES
 			"${CMAKE_SOURCE_DIR}/src"
 	)
+	df3_add_cxx_test(tr_thruster_mesh_test ASAN_NOWERROR CXX_STD 20
+		SOURCES
+			tr_thruster_mesh_test.cpp
+		INCLUDES
+			"${CMAKE_SOURCE_DIR}/src"
+	)
 	df3_add_cxx_test(vk_retire_queue_test ASAN_NOWERROR CXX_STD 20
 		SOURCES
 			vk_retire_queue_test.cpp

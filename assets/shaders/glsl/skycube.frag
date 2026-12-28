@@ -8,6 +8,8 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	vkUniformGlobal_t u_global;
 };
 
+#include "sky_planet_common.h"
+
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform samplerCube skybox;
 
 layout(location = 0) in vec3 frag_dir;
@@ -92,8 +94,9 @@ void main() {
 
 	float cloudCoverage = u_global.skyCloudParams.x;
 	float sunRadius = u_global.skySunDir.w;
+	float planetOverlay = u_global.skyOrbitalExtra.w;
 
-	if ( cloudCoverage <= 0.001 && sunRadius <= 0.0 ) {
+	if ( cloudCoverage <= 0.001 && sunRadius <= 0.0 && planetOverlay <= 0.5 ) {
 		out_color = vec4( col, 1.0 );
 		return;
 	}
@@ -112,6 +115,14 @@ void main() {
 		vec3 stars = evalNightStarLayer( dir, 90.0, 0.86 )
 		           + evalNightStarLayer( dir, 175.0, 0.91 ) * 0.65;
 		col += stars * ( 0.85 * nightMask );
+	}
+
+	// ENG-57: Optional orbital planet / moon rendered in ground-level skies behind
+	// host clouds with detached cloud deck, surface shadows, two-layer atmosphere,
+	// exterior limb halo, and daytime aerial perspective blending.
+	if ( planetOverlay > 0.5 ) {
+		vec3 planetSun = sunTint * max( mix( 2.4, 1.9, dayFactor ), 1.0 );
+		col = skyPlanetComposite( col, dir, sunDir, planetSun, true, dayFactor );
 	}
 
 	// SKY-11: 2.5D drifting cumulus + high wispy cirrus layers on curved dome.

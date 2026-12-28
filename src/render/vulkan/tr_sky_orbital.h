@@ -125,6 +125,33 @@ inline bool ResolvePreset( const char *name, OrbitalParams &out ) {
 		p.cloudCoverage = 0.08f;
 		p.spinSpeed = 0.010f;
 		p.style = static_cast<uint32_t>( PlanetStyle::AridRocky );
+	} else if ( StrEqualsIgnoreCase( name, "gas_crimson" ) ) {
+		// Rich crimson-terracotta gas giant with swirling amber-white cloud deck & glowing limb halo.
+		p.dir[0] = 0.56f; p.dir[1] = -0.30f; p.dir[2] = 0.58f;
+		p.angularRadiusDeg = 22.0f;
+		p.atmoRatio = 1.11f;
+		p.atmoColor[0] = 1.00f; p.atmoColor[1] = 0.44f; p.atmoColor[2] = 0.24f;
+		p.atmoThickness = 1.35f;
+		p.surfaceColorA[0] = 0.78f; p.surfaceColorA[1] = 0.24f; p.surfaceColorA[2] = 0.16f;
+		p.surfaceColorB[0] = 0.36f; p.surfaceColorB[1] = 0.10f; p.surfaceColorB[2] = 0.09f;
+		p.cloudCoverage = 0.52f;
+		p.spinSpeed = 0.014f;
+		p.style = static_cast<uint32_t>( PlanetStyle::GasGiant );
+	} else if ( StrEqualsIgnoreCase( name, "ice_moon" ) ) {
+		// Ringed icy moon with crisp cyan-blue limb atmosphere and drifting frost clouds.
+		p.dir[0] = 0.48f; p.dir[1] = 0.36f; p.dir[2] = 0.56f;
+		p.angularRadiusDeg = 14.0f;
+		p.atmoRatio = 1.10f;
+		p.atmoColor[0] = 0.48f; p.atmoColor[1] = 0.78f; p.atmoColor[2] = 1.00f;
+		p.atmoThickness = 1.15f;
+		p.surfaceColorA[0] = 0.68f; p.surfaceColorA[1] = 0.78f; p.surfaceColorA[2] = 0.88f;
+		p.surfaceColorB[0] = 0.34f; p.surfaceColorB[1] = 0.46f; p.surfaceColorB[2] = 0.62f;
+		p.cloudCoverage = 0.38f;
+		p.spinSpeed = 0.012f;
+		p.ringNormal[0] = -0.22f; p.ringNormal[1] = 0.34f; p.ringNormal[2] = 0.914f;
+		p.ringInner = 1.38f;
+		p.ringOuter = 2.15f;
+		p.style = static_cast<uint32_t>( PlanetStyle::AridRocky );
 	} else if ( StrEqualsIgnoreCase( name, "terrestrial" ) ) {
 		p.dir[0] = 0.72f; p.dir[1] = -0.30f; p.dir[2] = -0.28f;
 		p.angularRadiusDeg = 27.0f;
@@ -235,13 +262,35 @@ inline float EvalExteriorAtmosphere( const float rayDir[3],
 	};
 	const float dPerp = std::sqrt( p[0] * p[0] + p[1] * p[1] + p[2] * p[2] );
 	const float h = std::clamp( ( dPerp - 1.0f ) / ( atmoRadius - 1.0f ), 0.0f, 1.0f );
-	const float density = std::exp( -4.5f * h ) * ( 1.0f - h );
+	// ENG-57: Dual-exponential limb profile matching sky_planet_common.h.
+	const float innerBand = std::exp( -6.8f * h ) * ( 1.0f - h );
+	const float outerHalo = std::exp( -2.4f * h ) * ( 1.0f - h * h ) * 0.42f;
+	const float density = innerBand + outerHalo;
 
 	float limbN[3];
 	NormalizeOrDefault( p, limbN, 0.0f, 0.0f, 1.0f );
 	const float ndl = limbN[0] * sunDir[0] + limbN[1] * sunDir[1] + limbN[2] * sunDir[2];
-	const float sunWrap = Smoothstep( -0.38f, 0.42f, ndl );
+	const float sunWrap = Smoothstep( -0.42f, 0.42f, ndl );
 	return density * sunWrap * std::clamp( thickness, 0.0f, 2.0f );
+}
+
+// ENG-57: Pure CPU model of detached cloud shell shadow & daytime aerial perspective
+// blend matching sky_planet_common.h (unit-tested in sky_orbital_test.cpp).
+inline float EvalDetachedCloudShadow( float cloudDensity, float ndl ) noexcept {
+	const float d = std::clamp( cloudDensity, 0.0f, 1.0f );
+	return 1.0f - d * 0.58f * Smoothstep( -0.05f, 0.20f, ndl );
+}
+
+inline void EvalGroundOverlayAerialBlend( const float hostSkyRgb[3],
+                                          const float planetRgb[3],
+                                          float hostDayFactor,
+                                          float outRgb[3] ) noexcept {
+	const float dayFade = std::clamp( hostDayFactor * 0.88f, 0.0f, 0.88f );
+	const float planetScale = 1.0f - dayFade * 0.18f;
+	for ( int c = 0; c < 3; ++c ) {
+		outRgb[c] = std::max( hostSkyRgb[c], 0.0f ) * dayFade
+		          + std::max( planetRgb[c], 0.0f ) * planetScale;
+	}
 }
 
 // Analytical intersection of ray from origin with planetary ring plane + planet shadow test.

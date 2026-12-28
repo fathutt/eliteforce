@@ -109,6 +109,19 @@ float filmTriNoise( ivec2 p, uint frameSeed, uint salt ) {
 	return ( u1 + u2 ) - 1.0;
 }
 
+// ENG-59: 4x4 ordered Bayer threshold in [0, 1) for boomer-shooter retro dithering.
+float filmBayer4x4( ivec2 p ) {
+	int x = p.x & 3;
+	int y = p.y & 3;
+	const float kBayer[16] = float[16](
+		 0.0,  8.0,  2.0, 10.0,
+		12.0,  4.0, 14.0,  6.0,
+		 3.0, 11.0,  1.0,  9.0,
+		15.0,  7.0, 13.0,  5.0
+	);
+	return ( kBayer[y * 4 + x] + 0.5 ) * ( 1.0 / 16.0 );
+}
+
 void main() {
 	const bool filmOn = ( push.filmC.x > 0.5 );
 	const vec2 centered = frag_tex_coord - vec2( 0.5 );
@@ -188,7 +201,8 @@ void main() {
 	}
 
 	const bool lutOn = ( toneMap != 0 && push.filmC.w > 0.0001 );
-	if ( filmOn || lutOn ) {
+	const int ditherMode = ( toneMap != 0 ) ? int( floor( push.filmD.w + 0.5 ) ) : 0;
+	if ( filmOn || lutOn || ditherMode > 0 ) {
 		// Work in perceptual sRGB space matching gamma.frag, then return to linear.
 		vec3 s = filmLinearToSrgb( clamp( base, 0.0, 1.0 ) );
 
@@ -245,6 +259,18 @@ void main() {
 				vec3 grainVec = vec3( lumaN ) * 0.85 + chromaN * 0.15;
 				s = clamp( s + grainVec * ( 0.052 * grainStr * gWeight ), 0.0, 1.0 );
 			}
+		}
+
+		// 6. ENG-59: Ordered Bayer 4x4 / anti-banding dithering matching dffx ladder
+		//    (1 = subtle 8-bit anti-banding [DF3], 2 = Bayer 7-bit [DF2], 3 = Bayer 6-bit [DF1]).
+		if ( ditherMode == 1 ) {
+			ivec2 pix = ivec2( gl_FragCoord.xy );
+			float tn = filmTriNoise( pix, 0u, 9u );
+			s = clamp( s + vec3( tn * ( 0.55 / 255.0 ) ), 0.0, 1.0 );
+		} else if ( ditherMode >= 2 ) {
+			float levels = ( ditherMode >= 3 ) ? 47.0 : 95.0;
+			float bayer = filmBayer4x4( ivec2( gl_FragCoord.xy ) ) - 0.5;
+			s = clamp( floor( s * levels + bayer + 0.5 ) / levels, 0.0, 1.0 );
 		}
 
 		base = filmSrgbToLinear( s );

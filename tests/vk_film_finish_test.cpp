@@ -117,6 +117,19 @@ int main() {
 		CHECK( outHi[0] > outHi[2] ); // subtle warm film highlight shift
 	}
 
+	// 7. ENG-59: Ordered dithering mode packing into filmD[3], bypassed on debugView or toneMap=0.
+	{
+		FilmFinishInput inD{};
+		inD.mode = 0;
+		inD.toneMapActive = true;
+		inD.ditherMode = 3;
+		const TonemapPushConstants p3 = BuildTonemapPush( inD );
+		CHECK( p3.filmD[3] == 3.0f );
+
+		inD.debugViewActive = true;
+		CHECK( BuildTonemapPush( inD ).filmD[3] == 0.0f );
+	}
+
 	if ( g_failures > 0 ) {
 		std::fprintf( stderr, "vk_film_finish_test: %d failure(s)\n", g_failures );
 		return 1;

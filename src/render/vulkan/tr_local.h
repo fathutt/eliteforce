@@ -1761,6 +1761,7 @@ typedef struct trGlobals_s {
 	shader_t				*cinematicShader;
 	shader_t				*markerShader;	// carried by draw surfs that draw themselves
 	shader_t				*dfwSkyShader;	// SKY-09: internal sky surface shader for FMT-03 worlds without skyParms
+	shader_t				*volumetricConeShader; // ENG-58/59: additive 3D thruster plume & light cone pass (SS_BLEND1)
 	shader_t				*distortionShader;
 
 	shader_t				*flareShader;
@@ -2157,6 +2158,9 @@ extern cvar_t	*r_lut;					// ENG-55: override 3D .cube LUT name (empty = map/vol
 extern cvar_t	*r_lutIntensity;		// ENG-55: master 3D LUT color grading strength (0..1)
 extern cvar_t	*r_postProcessVolumes;	// ENG-55: enable zonal post_process_volume morphing (0/1)
 extern cvar_t	*r_retroEffects;		// ENG-56: retro pixelation tier for VFX & saber (-1 auto/dffx, 0 smooth DF4, 1 DF3, 2 DF2, 3 DF1)
+extern cvar_t	*r_ditherMode;			// ENG-59: ordered dithering (-1 auto/dffx, 0 off, 1 anti-banding, 2 Bayer 7-bit, 3 Bayer 6-bit)
+extern cvar_t	*r_crtScreens;			// ENG-59: live CRT scanline/phosphor effect on terminal/monitor materials (0/1)
+extern cvar_t	*r_charRimFill;			// ENG-59: subtle shadow-only character silhouette Rim-Fill (0..1)
 extern cvar_t	*r_hdrStats;
 extern cvar_t	*r_autoExposure;
 extern cvar_t	*r_autoExposureKey;
@@ -2273,6 +2277,10 @@ void		R_FillImage( image_t *image, byte *pic );
 image_t		*R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth );
 qboolean	R_GetActiveHeightFog( df3::godrays::HeightFogParams *out );
 void		R_ParsePostProcessEntities( const char *entityString );
+void		R_ParseWorldVolumetricEntities( const char *entityString );
+void		R_SubmitWorldVolumetricEntities( const refdef_t *fd );
+void		R_ThrusterCommand_f( void );
+void		R_LightConeCommand_f( void );
 void		R_ResetColorLutCache( void );
 void		R_GetPostProcessFogMod( float *outDensityScale, float outColorSrgb[3], float *outColorWeight );
 int			RE_ReloadColorLuts( void );

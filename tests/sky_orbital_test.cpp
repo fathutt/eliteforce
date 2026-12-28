@@ -166,6 +166,27 @@ static void TestEvalOrbitalSkySample() {
 	CHECK( std::fabs( rgbAway[0] - baseSky[0] ) < 1e-4f &&
 	       std::fabs( rgbAway[1] - baseSky[1] ) < 1e-4f &&
 	       std::fabs( rgbAway[2] - baseSky[2] ) < 1e-4f );
+	// 5. ENG-57: detached cloud shadow & daytime aerial perspective overlay invariants.
+	{
+		OrbitalParams crimson{};
+		CHECK( ResolvePreset( "gas_crimson", crimson ) );
+		CHECK( crimson.cloudCoverage > 0.4f && crimson.atmoRatio > 1.08f );
+		OrbitalParams ice{};
+		CHECK( ResolvePreset( "ice_moon", ice ) && ice.ringOuter > ice.ringInner );
+
+		const float shClear = EvalDetachedCloudShadow( 0.0f, 0.8f );
+		const float shDense = EvalDetachedCloudShadow( 1.0f, 0.8f );
+		CHECK( std::fabs( shClear - 1.0f ) < 1e-5f );
+		CHECK( shDense < 0.55f && shDense > 0.35f );
+
+		const float hostDaySky[3] = { 0.25f, 0.45f, 0.85f };
+		const float darkSide[3]   = { 0.01f, 0.01f, 0.01f };
+		float outDay[3] = {}, outNight[3] = {};
+		EvalGroundOverlayAerialBlend( hostDaySky, darkSide, 1.0f, outDay );
+		EvalGroundOverlayAerialBlend( hostDaySky, darkSide, 0.0f, outNight );
+		// Daytime blends dark side into blue sky; night preserves dark silhouette.
+		CHECK( outDay[2] > 0.65f && outNight[2] < 0.02f );
+	}
 }
 
 int main() {

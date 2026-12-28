@@ -698,6 +698,14 @@ private:
 				fi.lutBlend        = s_activeLutBlend;
 				fi.lutSizeA        = s_activeLutSizeA;
 				fi.lutSizeB        = s_activeLutSizeB;
+				if ( isWorldView ) {
+					const int dm = r_ditherMode ? r_ditherMode->integer : -1;
+					if ( dm >= 0 ) {
+						fi.ditherMode = Com_Clampi( 0, 3, dm );
+					} else if ( fi.mode > 0 ) {
+						fi.ditherMode = static_cast<int>( dffx::GetProfileCaps( dffx::Profile::DF3 ).ditherMode );
+					}
+				}
 
 				const df3::film::TonemapPushConstants tmPush = df3::film::BuildTonemapPush( fi );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,

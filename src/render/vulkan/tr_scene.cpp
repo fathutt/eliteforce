@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../core/profile.h"
 
 #include "tr_dfo.h"
+#include "tr_thruster_mesh.h"
 #include "tr_light_cookie.h"
 
 static	int			r_firstSceneDrawSurf;
@@ -266,6 +267,25 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
 
+	// ENG-58: Emit phase-locked dynamic light near ion thruster nozzle.
+	if ( ent->reType == RT_THRUSTER && ent->shaderTexCoord[1] > 0.0f && ent->saberLength >= 0.25f ) {
+		const float throttle = Com_Clamp( 0.05f, 1.5f, ( ent->shaderTexCoord[0] > 0.0f ) ? ent->shaderTexCoord[0] : 0.85f );
+		const float flicker = df3::volumetric::EvalThrusterFlicker( tr.refdef.floatTime, ent->shaderTime );
+		vec3_t lightPos;
+		VectorMA( ent->origin, ent->saberLength * 0.28f * throttle, ent->axis[0], lightPos );
+		float lr, lg, lb;
+		if ( ent->shaderRGBA[0] || ent->shaderRGBA[1] || ent->shaderRGBA[2] ) {
+			lr = ent->shaderRGBA[0] * ( 1.0f / 255.0f );
+			lg = ent->shaderRGBA[1] * ( 1.0f / 255.0f );
+			lb = ent->shaderRGBA[2] * ( 1.0f / 255.0f );
+		} else {
+			const df3::volumetric::ThrusterPalette pal = df3::volumetric::GetThrusterPalette( ent->skinNum );
+			lr = pal.dlightRgb[0]; lg = pal.dlightRgb[1]; lb = pal.dlightRgb[2];
+		}
+		const float rad = MAX( ent->radius * 7.5f, ent->saberLength * 1.4f ) * ( 0.6f + 0.4f * throttle ) * flicker;
+		const float amp = ( 0.45f + 0.65f * throttle ) * flicker;
+		RE_AddLightToScene( lightPos, rad, lr * amp, lg * amp, lb * amp );
+	}
 	// WHAT THE GAME HANDED US, once per distinct shape - r_debugEntities.
 	if ( r_debugEntities && r_debugEntities->integer && ent->reType == RT_MODEL ) {
 		static uint32_t seen[32];
@@ -760,6 +780,10 @@ void RE_RenderScene( const refdef_t *fd ) {
 		Com_Error(ERR_DROP, "R_RenderScene: NULL worldmodel");
 	}
 
+	if ( !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
+		R_SubmitWorldVolumetricEntities( fd );
+	}
+
 	RE_BeginScene( fd );
 
 	if ( vk.device == VK_NULL_HANDLE ) {
@@ -838,5 +862,145 @@ void RE_RenderScene( const refdef_t *fd ) {
 	tr.frontEndMsec += Sys_Milliseconds2()*Cvar_VariableValue( "timescale" ) - startTime;
 
 	RE_RenderWorldEffects();
+}
+
+// ENG-58 & ENG-59: Per-level misc_thruster & misc_light_cone registry + live preview commands.
+namespace {
+static df3::volumetric::WorldVolumetricConfig s_worldVolumetrics;
+static std::vector<df3::volumetric::WorldThrusterDef> s_previewThrusters;
+static std::vector<df3::volumetric::WorldLightConeDef> s_previewLightCones;
+static vec3_t s_lastWorldViewOrg = { 0.0f, 0.0f, 0.0f };
+static vec3_t s_lastWorldViewFwd = { 1.0f, 0.0f, 0.0f };
+static vec3_t s_lastWorldViewRight = { 0.0f, -1.0f, 0.0f };
+}
+
+void R_ParseWorldVolumetricEntities( const char *entityString )
+{
+	s_worldVolumetrics = df3::volumetric::ParseWorldVolumetricEntities( entityString );
+	s_previewThrusters.clear();
+	s_previewLightCones.clear();
+	if ( !s_worldVolumetrics.thrusters.empty() || !s_worldVolumetrics.lightCones.empty() ) {
+		CL_RefPrintf( PRINT_DEVELOPER, "ENG-58/59: parsed %zu thruster(s), %zu light cone(s)\n",
+			s_worldVolumetrics.thrusters.size(), s_worldVolumetrics.lightCones.size() );
+	}
+}
+
+void R_SubmitWorldVolumetricEntities( const refdef_t *fd )
+{
+	if ( !fd ) {
+		return;
+	}
+	VectorCopy( fd->vieworg, s_lastWorldViewOrg );
+	VectorCopy( fd->viewaxis[0], s_lastWorldViewFwd );
+	VectorCopy( fd->viewaxis[1], s_lastWorldViewRight );
+
+	auto submitThruster = []( const df3::volumetric::WorldThrusterDef &t ) {
+		refEntity_t ent;
+		Com_Memset( &ent, 0, sizeof( ent ) );
+		ent.reType = RT_THRUSTER;
+		VectorCopy( t.origin, ent.origin );
+		VectorCopy( t.dir, ent.axis[0] );
+		ent.radius = t.radius;
+		ent.saberLength = t.length;
+		ent.skinNum = t.style;
+		ent.shaderTexCoord[0] = t.throttle;
+		ent.shaderTexCoord[1] = t.emitDlight ? 1.0f : 0.0f;
+		ent.shaderTime = t.seed;
+		if ( t.hasCustomColor ) {
+			ent.shaderRGBA[0] = (byte)Com_Clamp( 0.0f, 255.0f, t.color[0] * 255.0f );
+			ent.shaderRGBA[1] = (byte)Com_Clamp( 0.0f, 255.0f, t.color[1] * 255.0f );
+			ent.shaderRGBA[2] = (byte)Com_Clamp( 0.0f, 255.0f, t.color[2] * 255.0f );
+			ent.shaderRGBA[3] = 255;
+		}
+		RE_AddRefEntityToScene( &ent );
+	};
+
+	auto submitLightCone = []( const df3::volumetric::WorldLightConeDef &c ) {
+		refEntity_t ent;
+		Com_Memset( &ent, 0, sizeof( ent ) );
+		ent.reType = RT_LIGHT_CONE;
+		VectorCopy( c.origin, ent.origin );
+		VectorCopy( c.dir, ent.axis[0] );
+		ent.radius = c.startRadius;
+		ent.oldorigin[0] = c.endRadius;
+		ent.saberLength = c.length;
+		ent.shaderTexCoord[0] = c.intensity;
+		ent.shaderTexCoord[1] = c.dustAmount;
+		ent.shaderTime = c.seed;
+		ent.shaderRGBA[0] = (byte)Com_Clamp( 0.0f, 255.0f, c.color[0] * 255.0f );
+		ent.shaderRGBA[1] = (byte)Com_Clamp( 0.0f, 255.0f, c.color[1] * 255.0f );
+		ent.shaderRGBA[2] = (byte)Com_Clamp( 0.0f, 255.0f, c.color[2] * 255.0f );
+		ent.shaderRGBA[3] = 255;
+		RE_AddRefEntityToScene( &ent );
+	};
+
+	for ( const auto &t : s_worldVolumetrics.thrusters ) submitThruster( t );
+	for ( const auto &t : s_previewThrusters ) submitThruster( t );
+	for ( const auto &c : s_worldVolumetrics.lightCones ) submitLightCone( c );
+	for ( const auto &c : s_previewLightCones ) submitLightCone( c );
+}
+
+void R_ThrusterCommand_f( void )
+{
+	const int argc = Cmd_Argc();
+	if ( argc < 2 || !Q_stricmp( Cmd_Argv( 1 ), "status" ) ) {
+		CL_RefPrintf( PRINT_ALL, "thruster: %zu map, %zu preview\n",
+			s_worldVolumetrics.thrusters.size(), s_previewThrusters.size() );
+		CL_RefPrintf( PRINT_ALL, "usage: thruster <add [ion_blue|ion_cyan|afterburner_orange|heavy_amber|crimson_plasma] [radius] [length] [throttle]|clear>\n" );
+		return;
+	}
+	const char *sub = Cmd_Argv( 1 );
+	if ( !Q_stricmp( sub, "clear" ) ) {
+		s_previewThrusters.clear();
+		CL_RefPrintf( PRINT_ALL, "thruster: cleared preview thrusters\n" );
+		return;
+	}
+	if ( !Q_stricmp( sub, "add" ) ) {
+		df3::volumetric::WorldThrusterDef t{};
+		VectorMA( s_lastWorldViewOrg, 140.0f, s_lastWorldViewFwd, t.origin );
+		VectorCopy( s_lastWorldViewRight, t.dir );
+		if ( VectorNormalize( t.dir ) < 1e-4f ) {
+			t.dir[0] = 1.0f; t.dir[1] = 0.0f; t.dir[2] = 0.0f;
+		}
+		t.style = ( argc >= 3 ) ? df3::volumetric::ParseThrusterStyleName( Cmd_Argv( 2 ) ) : 0;
+		t.radius = ( argc >= 4 ) ? Com_Clamp( 2.0f, 256.0f, std::strtof( Cmd_Argv( 3 ), nullptr ) ) : 18.0f;
+		t.length = ( argc >= 5 ) ? Com_Clamp( 4.0f, 1024.0f, std::strtof( Cmd_Argv( 4 ), nullptr ) ) : 110.0f;
+		t.throttle = ( argc >= 6 ) ? Com_Clamp( 0.05f, 1.5f, std::strtof( Cmd_Argv( 5 ), nullptr ) ) : 0.95f;
+		t.seed = (float)( s_previewThrusters.size() + 1 ) * 1.73f;
+		s_previewThrusters.push_back( t );
+		CL_RefPrintf( PRINT_ALL, "thruster: spawned preview #%zu (style=%i, r=%.1f, len=%.1f, throttle=%.2f)\n",
+			s_previewThrusters.size(), t.style, t.radius, t.length, t.throttle );
+	}
+}
+
+void R_LightConeCommand_f( void )
+{
+	const int argc = Cmd_Argc();
+	if ( argc < 2 || !Q_stricmp( Cmd_Argv( 1 ), "status" ) ) {
+		CL_RefPrintf( PRINT_ALL, "lightcone: %zu map, %zu preview\n",
+			s_worldVolumetrics.lightCones.size(), s_previewLightCones.size() );
+		CL_RefPrintf( PRINT_ALL, "usage: lightcone <add [startR] [endR] [length] [intensity]|clear>\n" );
+		return;
+	}
+	const char *sub = Cmd_Argv( 1 );
+	if ( !Q_stricmp( sub, "clear" ) ) {
+		s_previewLightCones.clear();
+		CL_RefPrintf( PRINT_ALL, "lightcone: cleared preview light cones\n" );
+		return;
+	}
+	if ( !Q_stricmp( sub, "add" ) ) {
+		df3::volumetric::WorldLightConeDef c{};
+		VectorMA( s_lastWorldViewOrg, 160.0f, s_lastWorldViewFwd, c.origin );
+		c.origin[2] += 110.0f;
+		c.dir[0] = 0.0f; c.dir[1] = 0.0f; c.dir[2] = -1.0f;
+		c.startRadius = ( argc >= 3 ) ? Com_Clamp( 1.0f, 256.0f, std::strtof( Cmd_Argv( 2 ), nullptr ) ) : 12.0f;
+		c.endRadius = ( argc >= 4 ) ? Com_Clamp( 2.0f, 512.0f, std::strtof( Cmd_Argv( 3 ), nullptr ) ) : 92.0f;
+		c.length = ( argc >= 5 ) ? Com_Clamp( 8.0f, 2048.0f, std::strtof( Cmd_Argv( 4 ), nullptr ) ) : 210.0f;
+		c.intensity = ( argc >= 6 ) ? Com_Clamp( 0.02f, 2.5f, std::strtof( Cmd_Argv( 5 ), nullptr ) ) : 0.42f;
+		c.seed = (float)( s_previewLightCones.size() + 1 ) * 2.31f;
+		s_previewLightCones.push_back( c );
+		CL_RefPrintf( PRINT_ALL, "lightcone: spawned preview #%zu (r=%.1f->%.1f, len=%.1f, int=%.2f)\n",
+			s_previewLightCones.size(), c.startRadius, c.endRadius, c.length, c.intensity );
+	}
 }
 

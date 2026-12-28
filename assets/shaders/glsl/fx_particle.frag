@@ -83,6 +83,18 @@ vec3 fx_blackbody_ramp( float temp ) {
 	return mix( cOrange, cCore, ( t - 0.68 ) / 0.32 );
 }
 
+float fx_bayer4x4( ivec2 p ) {
+	int x = p.x & 3;
+	int y = p.y & 3;
+	const float kB[16] = float[16](
+		 0.0,  8.0,  2.0, 10.0,
+		12.0,  4.0, 14.0,  6.0,
+		 3.0, 11.0,  1.0,  9.0,
+		15.0,  7.0, 13.0,  5.0
+	);
+	return ( kB[y * 4 + x] + 0.5 ) * ( 1.0 / 16.0 );
+}
+
 void main() {
 	vec2 uv = frag_uv;
 	// ENG-56: Quantize VFX sprite UVs to the active dffx profile pixel grid
@@ -227,6 +239,22 @@ void main() {
 			col.rgb *= soft;
 		} else {
 			col.a *= soft;
+		}
+	}
+
+	// ENG-59: Boomer-shooter alpha-dithered / contrast-eroded smoke & dust edges.
+	// On chunky DF1/DF2 tiers (retroGrid <= 40), soft semi-transparent smoke sprites
+	// use crisp 4x4 Bayer alpha-dithering; on DF3 they get tightened silhouette edges
+	// so smoke never looks like smooth cotton blur against crisp retro texels.
+	if ( retroGrid > 0.5 && !useProceduralWeather && !useBlackbody && u_global.softParticle.w < 0.5 ) {
+		if ( retroGrid <= 40.0 ) {
+			float bayer = fx_bayer4x4( ivec2( gl_FragCoord.xy ) );
+			if ( col.a < bayer * 0.85 ) {
+				discard;
+			}
+			col.a = smoothstep( 0.08, 0.45, col.a );
+		} else if ( col.a < 0.92 ) {
+			col.a = smoothstep( 0.05, 0.88, col.a ) * col.a;
 		}
 	}
 

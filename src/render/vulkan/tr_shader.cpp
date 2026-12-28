@@ -4841,6 +4841,13 @@ static void CreateInternalShaders( void )
 	shader.sky->cloudHeight = 512.0f;
 	tr.dfwSkyShader = FinishShader();
 
+	InitShader("<volumetric_cone>", lightmapsNone, stylesDefault);
+	stages[0].bundle[0].image[0] = tr.whiteImage;
+	stages[0].active = qtrue;
+	stages[0].stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
+	shader.sort = SS_BLEND1;
+	tr.volumetricConeShader = FinishShader();
+
 	// distortion shader is just a marker
 	InitShader("internal_distortion", lightmapsNone, stylesDefault);
 	stages[0].bundle[0].image[0] = tr.whiteImage;

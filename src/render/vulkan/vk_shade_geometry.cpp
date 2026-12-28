@@ -3536,6 +3536,43 @@ void RB_StageIteratorGeneric( void )
 		uniform_global.hologramColor[1]  = 0.72f;
 		uniform_global.hologramColor[2]  = 1.00f;
 		uniform_global.hologramColor[3]  = 0.78f;
+	} else if ( !backEnd.depthPrepass && !backEnd.refractionFill && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) ) {
+		// ENG-59: Auto-detect CRT / terminal / monitor screens for live scanlines.
+		auto containsIcase = []( const char *haystack, const char *needle ) -> bool {
+			if ( !haystack || !needle || !needle[0] ) return false;
+			for ( const char *h = haystack; *h; ++h ) {
+				const char *a = h;
+				const char *b = needle;
+				while ( *a && *b && tolower( (unsigned char)*a ) == tolower( (unsigned char)*b ) ) {
+					++a; ++b;
+				}
+				if ( !*b ) return true;
+			}
+			return false;
+		};
+		bool isCrt = false;
+		if ( r_crtScreens && r_crtScreens->integer && tess.shader && tess.shader->name[0]
+			&& !tess.shader->isSky ) {
+			const char *sn = tess.shader->name;
+			if ( containsIcase( sn, "screen" ) || containsIcase( sn, "monitor" ) || containsIcase( sn, "terminal" )
+				|| containsIcase( sn, "display" ) || containsIcase( sn, "console" ) || containsIcase( sn, "viewscreen" )
+				|| containsIcase( sn, "lcars" ) ) {
+				isCrt = true;
+			}
+		}
+		if ( isCrt ) {
+			uniform_global.hologramParams[0] = -1.0f;
+			uniform_global.hologramParams[1] = (float)backEnd.refdef.floatTime;
+		} else if ( r_charRimFill && r_charRimFill->value > 0.001f
+			&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
+			&& backEnd.currentEntity->e.reType == RT_MODEL
+			&& tess.vbo_model != nullptr ) {
+			// ENG-59: Shadow-only silhouette Rim-Fill for dark-room readability on .dfo characters.
+			uniform_global.hologramColor[0] = 0.56f;
+			uniform_global.hologramColor[1] = 0.72f;
+			uniform_global.hologramColor[2] = 0.92f;
+			uniform_global.hologramColor[3] = Com_Clamp( 0.0f, 1.0f, r_charRimFill->value );
+		}
 	}
 
 	// ENG-34: Single-pass dynamic PBR material overlay uniform setup.

@@ -183,6 +183,8 @@ typedef enum
 	RT_CYLINDER,
 	RT_LATHE,
 	RT_BEAM,
+	RT_THRUSTER,			// ENG-58: procedural 3D ion thruster plume + Mach shock diamonds + dlight
+	RT_LIGHT_CONE,			// ENG-59: procedural 3D volumetric lamp/projector light cone
 	RT_PORTALSURFACE,		// doesn't draw anything, just info for portals
 	RT_CLOUDS,
 

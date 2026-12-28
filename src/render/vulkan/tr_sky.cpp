@@ -350,25 +350,15 @@ static bool ResolveActiveOrbitalParams( df3::sky_orbital::OrbitalParams &out )
 	return true;
 }
 
-static void DrawSkyOrbital( const df3::sky_orbital::OrbitalParams &p )
+static void PopulateSkyOrbitalUniforms( vkUniformGlobal_t &skyGlobal,
+	const df3::sky_orbital::OrbitalParams &p, bool isGroundOverlay )
 {
-	vk_select_texture( 0 );
-	vk_bind( tr.whiteImage );
-
-	vkUniformGlobal_t skyGlobal;
-	Com_Memset( &skyGlobal, 0, sizeof( skyGlobal ) );
-
-	VectorCopy( p.sunDir, skyGlobal.skySunDir );
-	skyGlobal.skySunDir[3] = 0.015f;
-	VectorCopy( p.sunColor, skyGlobal.skySunColor );
-	skyGlobal.skySunColor[3] = 1.0f;
-
 	float center[3] = { 0.0f, 0.0f, 0.0f };
 	df3::sky_orbital::ComputePlanetCenter( p.dir, p.angularRadiusDeg, center );
 	skyGlobal.skyOrbitalPlanet[0] = center[0];
 	skyGlobal.skyOrbitalPlanet[1] = center[1];
 	skyGlobal.skyOrbitalPlanet[2] = center[2];
-	skyGlobal.skyOrbitalPlanet[3] = Com_Clamp( 1.01f, 1.25f, p.atmoRatio );
+	skyGlobal.skyOrbitalPlanet[3] = Com_Clamp( 1.015f, 1.25f, p.atmoRatio );
 
 	skyGlobal.skyOrbitalAtmo[0] = p.atmoColor[0];
 	skyGlobal.skyOrbitalAtmo[1] = p.atmoColor[1];
@@ -398,7 +388,23 @@ static void DrawSkyOrbital( const df3::sky_orbital::OrbitalParams &p )
 	skyGlobal.skyOrbitalExtra[0] = p.ringInner;
 	skyGlobal.skyOrbitalExtra[1] = Com_Clamp( 0.0f, 2.0f, p.starDensity );
 	skyGlobal.skyOrbitalExtra[2] = Com_Clamp( 0.02f, 0.5f, p.terminatorSoft );
-	skyGlobal.skyOrbitalExtra[3] = 0.0f;
+	skyGlobal.skyOrbitalExtra[3] = isGroundOverlay ? 1.0f : 0.0f;
+}
+
+static void DrawSkyOrbital( const df3::sky_orbital::OrbitalParams &p )
+{
+	vk_select_texture( 0 );
+	vk_bind( tr.whiteImage );
+
+	vkUniformGlobal_t skyGlobal;
+	Com_Memset( &skyGlobal, 0, sizeof( skyGlobal ) );
+
+	VectorCopy( p.sunDir, skyGlobal.skySunDir );
+	skyGlobal.skySunDir[3] = 0.015f;
+	VectorCopy( p.sunColor, skyGlobal.skySunColor );
+	skyGlobal.skySunColor[3] = 1.0f;
+
+	PopulateSkyOrbitalUniforms( skyGlobal, p, false );
 
 	vk_push_uniform_global( &skyGlobal );
 
@@ -445,7 +451,7 @@ void R_SkyPlanetCommand_f( void )
 			p.angularRadiusDeg,
 			p.ringOuter );
 		CL_RefPrintf( PRINT_ALL,
-			"usage: skyplanet <status|off|auto|preset <gas_amber|ecumenopolis|gas_teal|arid_red|terrestrial>|dir <x> <y> <z>|radius <deg>|sun <x> <y> <z>|rings <outerR>>\n" );
+			"usage: skyplanet <status|off|auto|preset|overlay <gas_amber|gas_crimson|ice_moon|ecumenopolis|gas_teal|arid_red|terrestrial>|dir <x> <y> <z>|radius <deg>|sun <x> <y> <z>|rings <outerR>>\n" );
 		return;
 	}
 
@@ -462,29 +468,30 @@ void R_SkyPlanetCommand_f( void )
 		Cvar_Set( "r_skyPlanetSpin", "-1" );
 		Cvar_Set( "r_skyPlanetRings", "-1" );
 		CL_RefPrintf( PRINT_ALL, "skyplanet: reset to DFW auto\n" );
-	} else if ( !Q_stricmp( sub, "preset" ) && argc >= 3 ) {
+	} else if ( ( !Q_stricmp( sub, "preset" ) || !Q_stricmp( sub, "overlay" ) ) && argc >= 3 ) {
 		df3::sky_orbital::OrbitalParams tmp{};
 		if ( !df3::sky_orbital::ResolvePreset( Cmd_Argv( 2 ), tmp ) ) {
 			CL_RefPrintf( PRINT_ALL, "skyplanet: unknown preset \"%s\"\n", Cmd_Argv( 2 ) );
 			return;
 		}
-		Cvar_Set( "r_skyPlanet", "1" );
+		const bool isOverlay = !Q_stricmp( sub, "overlay" );
+		Cvar_Set( "r_skyPlanet", isOverlay ? "2" : "1" );
 		Cvar_Set( "r_skyPlanetPreset", Cmd_Argv( 2 ) );
-		CL_RefPrintf( PRINT_ALL, "skyplanet: preset %s\n", Cmd_Argv( 2 ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: %s %s\n", isOverlay ? "overlay" : "preset", Cmd_Argv( 2 ) );
 	} else if ( !Q_stricmp( sub, "dir" ) && argc >= 5 ) {
-		Cvar_Set( "r_skyPlanet", "1" );
+		if ( !r_skyPlanet || r_skyPlanet->integer <= 0 ) Cvar_Set( "r_skyPlanet", "1" );
 		Cvar_Set( "r_skyPlanetDir", va( "%s %s %s", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) ) );
 		CL_RefPrintf( PRINT_ALL, "skyplanet: dir %s %s %s\n", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) );
 	} else if ( !Q_stricmp( sub, "radius" ) && argc >= 3 ) {
-		Cvar_Set( "r_skyPlanet", "1" );
+		if ( !r_skyPlanet || r_skyPlanet->integer <= 0 ) Cvar_Set( "r_skyPlanet", "1" );
 		Cvar_Set( "r_skyPlanetRadius", Cmd_Argv( 2 ) );
 		CL_RefPrintf( PRINT_ALL, "skyplanet: radius %s deg\n", Cmd_Argv( 2 ) );
 	} else if ( !Q_stricmp( sub, "sun" ) && argc >= 5 ) {
-		Cvar_Set( "r_skyPlanet", "1" );
+		if ( !r_skyPlanet || r_skyPlanet->integer <= 0 ) Cvar_Set( "r_skyPlanet", "1" );
 		Cvar_Set( "r_skyPlanetSunDir", va( "%s %s %s", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) ) );
 		CL_RefPrintf( PRINT_ALL, "skyplanet: sun %s %s %s\n", Cmd_Argv( 2 ), Cmd_Argv( 3 ), Cmd_Argv( 4 ) );
 	} else if ( !Q_stricmp( sub, "rings" ) && argc >= 3 ) {
-		Cvar_Set( "r_skyPlanet", "1" );
+		if ( !r_skyPlanet || r_skyPlanet->integer <= 0 ) Cvar_Set( "r_skyPlanet", "1" );
 		Cvar_Set( "r_skyPlanetRings", Cmd_Argv( 2 ) );
 		CL_RefPrintf( PRINT_ALL, "skyplanet: rings %s\n", Cmd_Argv( 2 ) );
 	} else {
@@ -689,6 +696,21 @@ static void DrawSkyFullscreen( image_t *cube )
 			skyGlobal.skyCloudParams[1] = backEnd.refdef.floatTime;
 			skyGlobal.skyCloudParams[2] = ( dfwCloudHeight > 64.0f ) ? Com_Clamp( 0.45f, 1.6f, 512.0f / dfwCloudHeight * 0.78f ) : 0.78f;
 			skyGlobal.skyCloudParams[3] = 1.15f; // silver-lining scattering weight
+		}
+
+		// ENG-57: Optional orbital planet / moon composited behind host sky clouds
+		// when r_skyPlanet == 2 (or DFW sky_orbital with starDensity <= 0.001 on a skybox map).
+		df3::sky_orbital::OrbitalParams overlayOrb{};
+		if ( ResolveActiveOrbitalParams( overlayOrb ) ) {
+			const bool wantOverlay = ( r_skyPlanet && r_skyPlanet->integer == 2 )
+				|| ( ( !r_skyPlanet || r_skyPlanet->integer == 0 ) && overlayOrb.starDensity <= 0.001f );
+			if ( wantOverlay ) {
+				if ( skyGlobal.skySunDir[3] == 0.0f ) {
+					VectorCopy( overlayOrb.sunDir, skyGlobal.skySunDir );
+					VectorCopy( overlayOrb.sunColor, skyGlobal.skySunColor );
+				}
+				PopulateSkyOrbitalUniforms( skyGlobal, overlayOrb, true );
+			}
 		}
 
 		vk_push_uniform_global( &skyGlobal );
@@ -1343,21 +1365,23 @@ void RB_StageIteratorSky( void )
 
 	{
 		df3::sky_orbital::OrbitalParams orbParams;
-		if ( !backEnd.skyRenderedThisView && ResolveActiveOrbitalParams( orbParams ) ) {
+		image_t *skyCube = R_DfwHasExplicitSkyCube( tr.world ) ? R_DfwGetSkyCube( tr.world ) : nullptr;
+		if ( skyCube == nullptr && tess.shader->sky != nullptr ) {
+			skyCube = tess.shader->sky->cube;
+		}
+		if ( skyCube == nullptr ) {
+			skyCube = R_DfwGetSkyCube( tr.world );
+		}
+		const bool hasOrb = ResolveActiveOrbitalParams( orbParams );
+		const bool wantGroundOverlay = hasOrb && ( skyCube != nullptr ) && (
+			( r_skyPlanet && r_skyPlanet->integer == 2 ) ||
+			( ( !r_skyPlanet || r_skyPlanet->integer == 0 ) && orbParams.starDensity <= 0.001f ) );
+		if ( !backEnd.skyRenderedThisView && hasOrb && !wantGroundOverlay ) {
 			DrawSkyOrbital( orbParams );
 			DrawSkyHorizonRings();
-		} else {
-			image_t *skyCube = R_DfwHasExplicitSkyCube( tr.world ) ? R_DfwGetSkyCube( tr.world ) : nullptr;
-			if ( skyCube == nullptr && tess.shader->sky != nullptr ) {
-				skyCube = tess.shader->sky->cube;
-			}
-			if ( skyCube == nullptr ) {
-				skyCube = R_DfwGetSkyCube( tr.world );
-			}
-			if ( skyCube != nullptr && !backEnd.skyRenderedThisView ) {
-				DrawSkyFullscreen( skyCube );
-				DrawSkyHorizonRings();
-			}
+		} else if ( skyCube != nullptr && !backEnd.skyRenderedThisView ) {
+			DrawSkyFullscreen( skyCube );
+			DrawSkyHorizonRings();
 		}
 	}
 
