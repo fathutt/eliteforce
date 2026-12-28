@@ -40,7 +40,7 @@ float fx_noise2( vec2 p ) {
 	return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );
 }
 
-vec4 fx_sample_flipbook( vec2 uv, float packedGrid, float frameFloat ) {
+vec4 fx_sample_flipbook( vec2 uv, float packedGrid, float frameFloat, float retroGrid ) {
 	float cols = mod( floor( packedGrid + 0.5 ), 256.0 );
 	float rows = floor( ( packedGrid + 0.5 ) / 256.0 );
 	if ( cols <= 1.0 && rows <= 1.0 ) {
@@ -57,8 +57,12 @@ vec4 fx_sample_flipbook( vec2 uv, float packedGrid, float frameFloat ) {
 	vec2 clampedUv = clamp( uv, vec2( 0.002 ), vec2( 0.998 ) );
 	vec2 invGrid = vec2( 1.0 / cols, 1.0 / rows );
 	vec2 cell0 = vec2( mod( f0, cols ), floor( f0 / cols ) );
-	vec2 cell1 = vec2( mod( f1, cols ), floor( f1 / cols ) );
 	vec4 s0 = texture( texture0, ( cell0 + clampedUv ) * invGrid );
+	// ENG-56: On chunky DF1/DF2 retro tiers (grid <= 40), snap frames crisply without crossfade blur.
+	if ( retroGrid > 0.5 && retroGrid <= 40.0 ) {
+		return s0;
+	}
+	vec2 cell1 = vec2( mod( f1, cols ), floor( f1 / cols ) );
 	vec4 s1 = texture( texture0, ( cell1 + clampedUv ) * invGrid );
 	return mix( s0, s1, blend );
 }
@@ -81,6 +85,13 @@ vec3 fx_blackbody_ramp( float temp ) {
 
 void main() {
 	vec2 uv = frag_uv;
+	// ENG-56: Quantize VFX sprite UVs to the active dffx profile pixel grid
+	// (DF1=24, DF2=36, DF3=64, DF4=0 smooth) so explosions, sparks, and weather
+	// share the exact retro texel language of world & character textures.
+	float retroGrid = u_global.softParticleNear.w;
+	if ( retroGrid > 0.5 ) {
+		uv = ( floor( uv * retroGrid ) + vec2( 0.5 ) ) / retroGrid;
+	}
 
 	int modeRaw = int( frag_fxParams.x + 0.5 );
 	int fxMode = modeRaw & 7;
@@ -149,7 +160,7 @@ void main() {
 			uv += vec2( nx, ny ) * ( distort * edgeMask );
 		}
 
-		vec4 tex = fx_sample_flipbook( uv, frag_fireParams.x, frag_fireParams.y );
+		vec4 tex = fx_sample_flipbook( uv, frag_fireParams.x, frag_fireParams.y, retroGrid );
 		col = tex * frag_color;
 
 		if ( useBlackbody ) {

@@ -12,6 +12,10 @@ layout(location = 0) out vec4 out_color;
 
 layout(constant_id = 4) const float factor = 0.5;
 
+layout(push_constant) uniform Push {
+	vec4 bloomScale; // x = zonal post_process_volume bloom scale (1.0 default)
+} push;
+
 void main()
 {
 	vec2 texel = 1.0 / max( vec2( textureSize( texture0, 0 ) ), vec2( 1.0 ) );
@@ -26,5 +30,6 @@ void main()
 	if ( dot( bloom, bloom ) == 0.0 ) {
 		discard;
 	}
-	out_color = vec4( bloom * factor, 0.0 );
+	float scale = ( push.bloomScale.x > 0.001 ) ? push.bloomScale.x : 1.0;
+	out_color = vec4( bloom * ( factor * scale ), 0.0 );
 }

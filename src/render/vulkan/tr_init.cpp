@@ -300,6 +300,10 @@ cvar_t	*r_filmGrain;
 cvar_t	*r_filmGrade;
 cvar_t	*r_filmVignette;
 cvar_t	*r_filmChromatic;
+cvar_t	*r_lut;
+cvar_t	*r_lutIntensity;
+cvar_t	*r_postProcessVolumes;
+cvar_t	*r_retroEffects;
 cvar_t	*r_hdrStats;
 cvar_t	*r_autoExposure;
 cvar_t	*r_autoExposureKey;
@@ -902,6 +906,17 @@ void R_Register( void )
 		{ &r_filmChromatic, "r_filmChromatic", "0.12", CVAR_ARCHIVE_ND,
 			"periphery-only lateral chromatic aberration strength (0..1, zero in center)",
 			0.0f, 1.0f, qfalse },
+		{ &r_lut, "r_lut", "", 0,
+			"override 3D .cube color grading LUT name (empty = worldspawn / post_process_volume)" },
+		{ &r_lutIntensity, "r_lutIntensity", "1.0", CVAR_ARCHIVE_ND,
+			"3D .cube LUT color grading blend intensity (0..1)",
+			0.0f, 1.0f, qfalse },
+		{ &r_postProcessVolumes, "r_postProcessVolumes", "1", CVAR_ARCHIVE_ND,
+			"enable zonal post_process_volume morphing (0 off, 1 on)",
+			0, 1, qtrue },
+		{ &r_retroEffects, "r_retroEffects", "-1", CVAR_ARCHIVE_ND,
+			"retro pixelation tier for 3D VFX & saber (-1 auto from dffx profile, 0 smooth DF4, 1 DF3, 2 DF2, 3 DF1)",
+			-1, 3, qtrue },
 		{ &r_hdrStats, "r_hdrStats", "0", 0,
 			"measure pre-tonemap HDR scene buffer (>1.0 fraction and percentiles): 0 off, 1 every frame",
 			0, 1, qtrue },
@@ -1992,6 +2007,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 			R_ImagePipeCancel();
 			R_ShutdownWorldEffects();
 			R_ShutdownFonts();
+			R_ResetColorLutCache();
 			vk_delete_textures();
 			if ( destroyWindow && !restarting ) {
 				WIN_VK_DestroyWindow();
@@ -2049,6 +2065,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		// stays alive across vid_restart without PD_Store/PD_Load persistence.
 
 		// THE MAP CHANGE KEEPS ITS PICTURES - LOAD-07.
+		R_ResetColorLutCache();
 		if ( destroyWindow || !r_keepImages->integer ) {
 			vk_delete_textures();
 		} else {
@@ -2080,6 +2097,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 
 static void RE_PurgeGameAssets( void )
 {
+	R_ResetColorLutCache();
 	if ( ( !r_nullGpu || !r_nullGpu->integer ) && vk.device != VK_NULL_HANDLE ) {
 		R_ImagePipeCancel();
 		vk_wait_idle();
@@ -2313,6 +2331,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.ReloadDflLighting                      = RE_ReloadDflLighting;
 	re.ReloadShaderPak                        = RE_ReloadShaderPak;
 	re.ReloadShaderSpvBatch                   = RE_ReloadShaderSpvBatch;
+	re.ReloadColorLuts                        = RE_ReloadColorLuts;
 
 	// All data that will be used in a level should be
 	// registered before rendering any frames to prevent disk hits,

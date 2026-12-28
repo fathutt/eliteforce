@@ -39,6 +39,13 @@ struct ProfileCaps {
 	bool allowBlackbody = true;
 	bool allowInnerGlow = true;
 	bool allowDebris = true;
+	// ENG-56: Retro texel quantization ladder across DF1 -> DF2 -> DF3 -> DF4.
+	//   retroPixelTier: 3 = chunky 2.5D (DF1), 2 = medium early-3D (DF2),
+	//                   1 = crisp OT remaster texels (DF3), 0 = smooth next-gen (DF4).
+	uint8_t retroPixelTier = 1;
+	uint16_t fxPixelGrid = 64;
+	uint16_t saberAxialCells = 48;
+	uint8_t saberRadialSteps = 6;
 };
 
 inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
@@ -53,7 +60,11 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			false, // allowDistortion
 			false, // allowBlackbody
 			false, // allowInnerGlow
-			false  // allowDebris
+			false, // allowDebris
+			3u,    // retroPixelTier (chunky 2.5D)
+			24u,   // fxPixelGrid
+			20u,   // saberAxialCells
+			3u     // saberRadialSteps
 		};
 	case Profile::DF2:
 		return ProfileCaps{
@@ -65,7 +76,11 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			false, // allowDistortion
 			false, // allowBlackbody
 			false, // allowInnerGlow
-			false  // allowDebris
+			false, // allowDebris
+			2u,    // retroPixelTier (early 3D)
+			36u,   // fxPixelGrid
+			32u,   // saberAxialCells
+			4u     // saberRadialSteps
 		};
 	case Profile::DF4:
 		return ProfileCaps{
@@ -77,7 +92,11 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			true,  // allowDistortion
 			true,  // allowBlackbody
 			true,  // allowInnerGlow
-			true   // allowDebris
+			true,  // allowDebris
+			0u,    // retroPixelTier (smooth next-gen)
+			0u,    // fxPixelGrid
+			0u,    // saberAxialCells
+			0u     // saberRadialSteps
 		};
 	case Profile::DF3:
 	case Profile::Unspecified:
@@ -91,9 +110,27 @@ inline constexpr ProfileCaps GetProfileCaps( Profile profile ) noexcept {
 			true,  // allowDistortion
 			true,  // allowBlackbody
 			true,  // allowInnerGlow
-			true   // allowDebris
+			true,  // allowDebris
+			1u,    // retroPixelTier (OT remaster crisp retro texels)
+			64u,   // fxPixelGrid
+			48u,   // saberAxialCells
+			6u     // saberRadialSteps
 		};
 	}
+}
+
+// Resolve ProfileCaps from a manual retro tier override (0=DF4 smooth .. 3=DF1 chunky).
+inline constexpr ProfileCaps GetProfileCapsForRetroTier( int tier ) noexcept {
+	if ( tier <= 0 ) {
+		return GetProfileCaps( Profile::DF4 );
+	}
+	if ( tier == 1 ) {
+		return GetProfileCaps( Profile::DF3 );
+	}
+	if ( tier == 2 ) {
+		return GetProfileCaps( Profile::DF2 );
+	}
+	return GetProfileCaps( Profile::DF1 );
 }
 
 inline Profile ParseProfile( std::string_view raw ) noexcept {

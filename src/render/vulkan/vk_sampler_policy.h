@@ -19,7 +19,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifndef DF3_RENDER_VULKAN_VK_SAMPLER_POLICY_H
 #define DF3_RENDER_VULKAN_VK_SAMPLER_POLICY_H
 
+#include <cctype>
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace df3::vk_sampler {
 
@@ -48,7 +51,44 @@ struct ImageFilterClass {
 	bool isLightmap = false;
 	bool isCubemap = false;
 	bool is3DVolume = false;
+	// ENG-56: Distinguish UI/fonts/service textures (always smooth) from non-mipmapped
+	// 3D VFX sprites (blaster bolts, sparks, explosions, decals) that follow retro NEAREST.
+	bool isUiOrService = false;
+	bool retroEffects = false;
 };
+
+// ENG-56: Classify whether an image name is UI/2D/font/service (must stay smooth LINEAR)
+// vs a 3D world/VFX sprite texture that should inherit retro NEAREST magnification.
+inline bool IsUiOrServiceTextureName( std::string_view rawName ) noexcept {
+	if ( rawName.empty() ) {
+		return true;
+	}
+	if ( rawName[0] == '*' ) {
+		return true;
+	}
+	std::string lower;
+	lower.reserve( rawName.size() );
+	for ( char ch : rawName ) {
+		lower.push_back( ch == '\\' ? '/' : static_cast<char>( std::tolower( static_cast<unsigned char>( ch ) ) ) );
+	}
+	auto startsWith = [&]( std::string_view prefix ) noexcept {
+		return lower.size() >= prefix.size() && lower.compare( 0, prefix.size(), prefix ) == 0;
+	};
+	if ( startsWith( "fonts/" ) || startsWith( "rml/" ) || startsWith( "menu/" ) ||
+	     startsWith( "menus/" ) || startsWith( "icons/" ) || startsWith( "ui/" ) ||
+	     startsWith( "luts/" ) || startsWith( "gfx/2d/" ) || startsWith( "gfx/hud/" ) ||
+	     startsWith( "gfx/menus/" ) || startsWith( "gfx/console/" ) ||
+	     startsWith( "assets/fonts/" ) || startsWith( "assets/rml/" ) || startsWith( "assets/icons/" ) ) {
+		return true;
+	}
+	if ( lower.find( "bluenoise" ) != std::string::npos ||
+	     lower.find( "smaa" ) != std::string::npos ||
+	     lower.find( "brdflut" ) != std::string::npos ||
+	     lower.find( "cursor" ) != std::string::npos ) {
+		return true;
+	}
+	return false;
+}
 
 struct ResolvedGlFilter {
 	GlFilter magFilter = GlFilter::Linear;
@@ -75,7 +115,21 @@ inline ResolvedGlFilter ResolveImageGlFilter(
 	GlFilter globalMin ) noexcept
 {
 	ResolvedGlFilter out{};
-	if ( !img.hasMipmaps || img.is3DVolume ) {
+	if ( img.is3DVolume ) {
+		out.magFilter = GlFilter::Linear;
+		out.minFilter = GlFilter::Linear;
+		out.noAnisotropy = true;
+		return out;
+	}
+	if ( !img.hasMipmaps ) {
+		// ENG-56: Non-mipmapped 3D VFX sprites (bolts, flashes, sparks, explosions)
+		// follow retro NEAREST magnification when retroEffects is active; UI/fonts stay smooth.
+		if ( !img.isUiOrService && img.retroEffects && globalMag == GlFilter::Nearest ) {
+			out.magFilter = GlFilter::Nearest;
+			out.minFilter = GlFilter::Linear;
+			out.noAnisotropy = true;
+			return out;
+		}
 		out.magFilter = GlFilter::Linear;
 		out.minFilter = GlFilter::Linear;
 		out.noAnisotropy = true;

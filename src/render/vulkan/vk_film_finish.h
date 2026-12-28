@@ -37,16 +37,22 @@ struct FilmFinishInput {
 	bool hasBloom = false;
 	bool toneMapActive = true;
 	bool debugViewActive = false;
+	// ENG-55: 3D .cube LUT color grading (0 = off / identity bypass).
+	float lutIntensity = 0.0f;
+	float lutBlend = 0.0f;
+	float lutSizeA = 16.0f;
+	float lutSizeB = 16.0f;
 };
 
-// Matches the 64-byte push constant block in assets/shaders/glsl/tonemap.frag.
+// Matches the 80-byte push constant block in assets/shaders/glsl/tonemap.frag.
 struct alignas( 16 ) TonemapPushConstants {
 	float tonemap[4] = { 1.0f, 0.0f, 0.0f, 0.0f }; // exposure, laGoggles, laTime, hasBloom
 	float filmA[4]   = { 0.0f, 0.0f, 0.0f, 0.0f }; // halation, grain, grade, vignette
 	float filmB[4]   = { 0.0f, 1.0f, 0.0f, 0.0f }; // chromatic, vigXScale, invW, invH
-	float filmC[4]   = { 0.0f, 0.0f, 1.0f, 0.0f }; // filmMaster, grainFrame, aspect, 0
+	float filmC[4]   = { 0.0f, 0.0f, 1.0f, 0.0f }; // filmMaster, grainFrame, aspect, lutIntensity
+	float filmD[4]   = { 0.0f, 16.0f, 16.0f, 0.0f }; // lutBlend, lutSizeA, lutSizeB, 0
 };
-static_assert( sizeof( TonemapPushConstants ) == 64, "TonemapPushConstants must be 64 bytes" );
+static_assert( sizeof( TonemapPushConstants ) == 80, "TonemapPushConstants must be 80 bytes" );
 
 inline float Smoothstep( float edge0, float edge1, float x ) noexcept {
 	const float denom = edge1 - edge0;
@@ -82,6 +88,13 @@ inline TonemapPushConstants BuildTonemapPush( const FilmFinishInput &in ) noexce
 	out.filmB[2] = 1.0f / static_cast<float>( w );
 	out.filmB[3] = 1.0f / static_cast<float>( h );
 	out.filmC[2] = aspect;
+
+	if ( in.toneMapActive && !in.debugViewActive && in.lutIntensity > 0.0001f ) {
+		out.filmC[3] = std::clamp( in.lutIntensity, 0.0f, 1.0f );
+		out.filmD[0] = std::clamp( in.lutBlend, 0.0f, 1.0f );
+		out.filmD[1] = std::max( 2.0f, in.lutSizeA );
+		out.filmD[2] = std::max( 2.0f, in.lutSizeB );
+	}
 
 	if ( in.mode <= 0 || !in.toneMapActive || in.debugViewActive ) {
 		out.filmC[0] = 0.0f;

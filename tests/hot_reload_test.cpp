@@ -58,6 +58,8 @@ static void testPathClassification() {
 	CHECK(ClassifyHotReloadPath("model/players/_humanoid/walk.clip.dfo") == HotReloadKind::None, ".clip.dfo ignored");
 	CHECK(ClassifyHotReloadPath("light/yavin1b.dfl") == HotReloadKind::LightingDfl, ".dfl");
 	CHECK(ClassifyHotReloadPath("level/yavin1b.dfw") == HotReloadKind::LevelDfw, ".dfw");
+	CHECK(ClassifyHotReloadPath("luts/imperial_cold.cube") == HotReloadKind::ColorLut, ".cube 3D LUT");
+	CHECK(ClassifyHotReloadPath("LUTS\\Borg_Cube.CUBE") == HotReloadKind::ColorLut, "uppercase .CUBE 3D LUT");
 
 	// ENG-21: sequence scripts under script(s)/ hot-reload; data manifests and legacy .ibi stay excluded
 	CHECK(ClassifyHotReloadPath("game.dfscript") == HotReloadKind::None, "game.dfscript ignored");

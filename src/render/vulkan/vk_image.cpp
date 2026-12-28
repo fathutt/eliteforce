@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_lut.h"
 #include "vk_sampler_policy.h"
 #include "tr_smaa_lut.h"
 #include "tr_godrays.h"
@@ -1797,6 +1798,8 @@ void vk_update_descriptor_set( image_t *image, qboolean mipmap ) {
 	cls.isLightmap = ( ( image->flags & IMGFLAG_LIGHTMAP ) != 0 );
 	cls.isCubemap = ( ( image->flags & IMGFLAG_CUBEMAP ) != 0 );
 	cls.is3DVolume = ( image->depth > 1 );
+	cls.isUiOrService = df3::vk_sampler::IsUiOrServiceTextureName( image->imgName ? image->imgName : "" );
+	cls.retroEffects = ( R_GetActiveRetroEffectsTier() > 0 );
 
 	const df3::vk_sampler::ResolvedGlFilter resolved = df3::vk_sampler::ResolveImageGlFilter(
 		cls,
@@ -3438,6 +3441,11 @@ static void R_CreateBuiltinImages( void ) {
 	{
 		byte whiteVoxel[4] = { 255, 255, 255, 255 };
 		tr.empty3dImage = R_CreateImage3D( "*empty3d", whiteVoxel, 1, 1, 1 );
+	}
+	{
+		df3::lut::Lut3DData idLut = df3::lut::BuildIdentityLut( 16 );
+		tr.identityLutImage = R_CreateImage3D( "*identityLut3d", idLut.rgba8.data(),
+			idLut.size, idLut.size, idLut.size );
 	}
 
 	// The sky binding on the uniform set has to point at a cube from the moment

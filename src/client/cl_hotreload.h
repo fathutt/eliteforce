@@ -20,6 +20,7 @@ enum class HotReloadKind : uint8_t {
 	LightingDfl,
 	LevelDfw,
 	ScriptDfscript,
+	ColorLut,
 };
 
 inline std::string ToLowerNormalizedPath(std::string_view path) {
@@ -88,6 +89,9 @@ inline HotReloadKind ClassifyHotReloadPath(std::string_view relativePath) {
 	}
 	if (PathEndsWith(p, ".dfw")) {
 		return HotReloadKind::LevelDfw;
+	}
+	if (PathEndsWith(p, ".cube")) {
+		return HotReloadKind::ColorLut;
 	}
 	return HotReloadKind::None;
 }

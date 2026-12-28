@@ -1745,6 +1745,8 @@ typedef struct trGlobals_s {
 	image_t					*emptyCubemap;
 	// P4-3 (ENG-36): 1x1x1 white 3D texture fallback when a map has no lightGridImage.
 	image_t					*empty3dImage;
+	// ENG-55: 16x16x16 identity 3D LUT fallback for tonemap.frag color grading slots.
+	image_t					*identityLutImage;
 	// The sky of the map that is loaded, gathered by R_BuildSkyCubemap, for
 	// water to reflect. Never NULL - it is emptyCubemap when there is no sky -
 	// and skyCubeIsMap is how the shader tells the two apart.
@@ -2151,6 +2153,10 @@ extern cvar_t	*r_filmGrain;			// P4-2: 24Hz dual-scale 35mm grain (0..1)
 extern cvar_t	*r_filmGrade;			// P4-2: neutral-black film grade (0..1)
 extern cvar_t	*r_filmVignette;		// P4-2: ultrawide-safe elliptical vignette (0..1)
 extern cvar_t	*r_filmChromatic;		// P4-2: periphery-only lateral chromatic aberration (0..1)
+extern cvar_t	*r_lut;					// ENG-55: override 3D .cube LUT name (empty = map/volume default)
+extern cvar_t	*r_lutIntensity;		// ENG-55: master 3D LUT color grading strength (0..1)
+extern cvar_t	*r_postProcessVolumes;	// ENG-55: enable zonal post_process_volume morphing (0/1)
+extern cvar_t	*r_retroEffects;		// ENG-56: retro pixelation tier for VFX & saber (-1 auto/dffx, 0 smooth DF4, 1 DF3, 2 DF2, 3 DF1)
 extern cvar_t	*r_hdrStats;
 extern cvar_t	*r_autoExposure;
 extern cvar_t	*r_autoExposureKey;
@@ -2266,6 +2272,11 @@ image_t		*R_AllocImage( const char *name, int width, int height, imgFlags_t flag
 void		R_FillImage( image_t *image, byte *pic );
 image_t		*R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth );
 qboolean	R_GetActiveHeightFog( df3::godrays::HeightFogParams *out );
+void		R_ParsePostProcessEntities( const char *entityString );
+void		R_ResetColorLutCache( void );
+void		R_GetPostProcessFogMod( float *outDensityScale, float outColorSrgb[3], float *outColorWeight );
+int			RE_ReloadColorLuts( void );
+int			R_GetActiveRetroEffectsTier( void );
 #ifdef USE_VK_PBR
 qboolean	vk_create_phyisical_texture( shaderStage_t *stage, const char *name, imgFlags_t flags );
 qboolean	vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFlags_t flags );

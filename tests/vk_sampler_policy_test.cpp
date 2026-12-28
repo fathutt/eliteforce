@@ -102,10 +102,37 @@ int main() {
 
 		ImageFilterClass ui{};
 		ui.hasMipmaps = false;
+		ui.isUiOrService = true;
 		const ResolvedGlFilter glUi = ResolveImageGlFilter( ui, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
 		CHECK( glUi.magFilter == GlFilter::Linear );
 		CHECK( glUi.minFilter == GlFilter::Linear );
 		CHECK( glUi.noAnisotropy );
+
+		// ENG-56: Non-mipmapped 3D VFX sprites (blaster bolts, sparks, explosions) follow
+		// retro NEAREST magnification when retroEffects is enabled, while UI/fonts stay smooth.
+		ImageFilterClass vfx{};
+		vfx.hasMipmaps = false;
+		vfx.isUiOrService = false;
+		vfx.retroEffects = true;
+		const ResolvedGlFilter glVfx = ResolveImageGlFilter( vfx, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( glVfx.magFilter == GlFilter::Nearest );
+		CHECK( glVfx.minFilter == GlFilter::Linear );
+		CHECK( glVfx.noAnisotropy );
+
+		// With retroEffects disabled (DF4 smooth preset), VFX stay smooth LINEAR.
+		vfx.retroEffects = false;
+		const ResolvedGlFilter glVfxSmooth = ResolveImageGlFilter( vfx, GlFilter::Nearest, GlFilter::NearestMipmapNearest );
+		CHECK( glVfxSmooth.magFilter == GlFilter::Linear );
+		CHECK( glVfxSmooth.minFilter == GlFilter::Linear );
+
+		// Name classifier distinguishes UI/service textures from 3D VFX sprites.
+		CHECK( IsUiOrServiceTextureName( "fonts/ergoec" ) );
+		CHECK( IsUiOrServiceTextureName( "gfx/2d/crosshair" ) );
+		CHECK( IsUiOrServiceTextureName( "rml/hud_bg.png" ) );
+		CHECK( IsUiOrServiceTextureName( "*white" ) );
+		CHECK( !IsUiOrServiceTextureName( "gfx/effects/bryar_blob" ) );
+		CHECK( !IsUiOrServiceTextureName( "gfx/damage/burnmark1" ) );
+		CHECK( !IsUiOrServiceTextureName( "effect/explosion_flipbook" ) );
 	}
 
 	// 4. Pure single-mip GL_NEAREST keeps anisotropy disabled and clamps maxLod.

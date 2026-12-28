@@ -1204,6 +1204,7 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 		worldData.entityString[w.entities.size()] = '\0';
 		worldData.entityParsePoint = worldData.entityString;
 
+		R_ParsePostProcessEntities( worldData.entityString );
 		tr.distanceCull = ( w.info.distanceCull > 0.0f ) ? w.info.distanceCull : 6000.0f;
 	}
 
@@ -2278,6 +2279,26 @@ qboolean R_GetActiveHeightFog( df3::godrays::HeightFogParams *out )
 	{
 		params = tr.world->heightFog;
 		active = true;
+	}
+
+	if ( active )
+	{
+		float fogScale = 1.0f;
+		float fogColorMod[3] = { 0.0f, 0.0f, 0.0f };
+		float fogColorW = 0.0f;
+		R_GetPostProcessFogMod( &fogScale, fogColorMod, &fogColorW );
+		params.density = Com_Clamp( 0.0f, 0.1f, params.density * fogScale );
+		if ( fogColorW > 0.001f )
+		{
+			for ( int c = 0; c < 3; ++c )
+			{
+				params.colorSrgb[c] = params.colorSrgb[c] + ( fogColorMod[c] - params.colorSrgb[c] ) * fogColorW;
+			}
+		}
+		if ( params.density <= 1e-6f )
+		{
+			active = false;
+		}
 	}
 
 	if ( active && out )

@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "dffx/dffx_profile.h"
 #include "tr_dfw.h"
 #include "tr_dfw_instancing.h"
 #include "tr_dissolve.h"
@@ -4161,6 +4162,13 @@ void RB_StageIteratorGeneric( void )
 				uniform_global.viewDepth[3] = applyAo ? r_aoAmount->value : 0.0f;
 				uniform_global.softParticleNear[1] = ( vk.aoScale > 0.0f ) ? vk.aoScale : 1.0f;
 				uniform_global.softParticleNear[2] = ( isGlowStage && vk.bloomActive ) ? 2.0f : 0.0f;
+				// ENG-56: dffx profile retro pixel grid for 3D VFX sprites (0 on 2D UI or DF4 smooth).
+				if ( !backEnd.projection2D ) {
+					const dffx::ProfileCaps fxCaps = dffx::GetProfileCapsForRetroTier( R_GetActiveRetroEffectsTier() );
+					uniform_global.softParticleNear[3] = static_cast<float>( fxCaps.fxPixelGrid );
+				} else {
+					uniform_global.softParticleNear[3] = 0.0f;
+				}
 			}
 		}
 

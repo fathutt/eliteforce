@@ -2,6 +2,8 @@
 
 layout(set = 0, binding = 0) uniform sampler2D texture0;
 layout(set = 1, binding = 0) uniform sampler2D texture1; // CoD:AW bloom mip 0 when hasBloom > 0.5
+layout(set = 2, binding = 0) uniform sampler3D u_lutA;   // ENG-55: primary 3D .cube LUT (identity fallback)
+layout(set = 3, binding = 0) uniform sampler3D u_lutB;   // ENG-55: target 3D .cube LUT during zone crossfade
 
 layout(location = 0) in vec2 frag_tex_coord;
 
@@ -14,17 +16,26 @@ layout(location = 0) out vec4 out_color;
 // and zero over there is a float called gamma.
 layout(constant_id = 11) const int toneMap = 0;
 
-// 64-byte push constant block matching df3::film::TonemapPushConstants.
+// 80-byte push constant block matching df3::film::TonemapPushConstants.
 // tonemap: x=exposure, y=laGoggles, z=laTime, w=hasBloom
 // filmA:   x=halation, y=grain, z=grade, w=vignette
 // filmB:   x=chromatic, y=vigXScale, z=invW, w=invH
-// filmC:   x=filmMaster, y=grainFrame, z=aspect, w=reserved
+// filmC:   x=filmMaster, y=grainFrame, z=aspect, w=lutIntensity
+// filmD:   x=lutBlend, y=lutSizeA, z=lutSizeB, w=reserved
 layout(push_constant) uniform Push {
 	vec4 tonemap;
 	vec4 filmA;
 	vec4 filmB;
 	vec4 filmC;
+	vec4 filmD;
 } push;
+
+vec3 sampleLut3D( sampler3D lutTex, vec3 srgb, float lutSize ) {
+	float sz = max( lutSize, 2.0 );
+	float scale = ( sz - 1.0 ) / sz;
+	float offset = 0.5 / sz;
+	return texture( lutTex, clamp( srgb, 0.0, 1.0 ) * scale + offset ).rgb;
+}
 
 vec3 hablePartial( vec3 x ) {
 	const float A = 0.15, B = 0.50, C = 0.10, D = 0.20, E = 0.02, F = 0.30;
@@ -176,13 +187,24 @@ void main() {
 		base = toneMapPBRNeutral( hdrIn );
 	}
 
-	if ( filmOn ) {
+	const bool lutOn = ( toneMap != 0 && push.filmC.w > 0.0001 );
+	if ( filmOn || lutOn ) {
 		// Work in perceptual sRGB space matching gamma.frag, then return to linear.
 		vec3 s = filmLinearToSrgb( clamp( base, 0.0, 1.0 ) );
 
+		// ENG-55: Per-level / zonal 3D .cube LUT color grading with smooth A->B crossfade.
+		if ( lutOn ) {
+			vec3 graded = sampleLut3D( u_lutA, s, push.filmD.y );
+			if ( push.filmD.x > 0.0001 ) {
+				vec3 gradedB = sampleLut3D( u_lutB, s, push.filmD.z );
+				graded = mix( graded, gradedB, clamp( push.filmD.x, 0.0, 1.0 ) );
+			}
+			s = mix( s, graded, clamp( push.filmC.w, 0.0, 1.0 ) );
+		}
+
 		// 3. Delicate film grade with soft highlight shoulder (above 0.65 only),
 		//    tamed digital primaries, and strictly neutral black point.
-		float gradeStr = push.filmA.z;
+		float gradeStr = filmOn ? push.filmA.z : 0.0;
 		if ( gradeStr > 0.0001 ) {
 			vec3 hiExcess = max( s - vec3( 0.65 ), vec3( 0.0 ) );
 			vec3 sh = s - hiExcess * hiExcess * ( 0.45 * gradeStr );
@@ -196,7 +218,7 @@ void main() {
 		}
 
 		// 4. Ultrawide-safe elliptical anamorphic vignette (clean center, soft corners).
-		float vigStr = push.filmA.w;
+		float vigStr = filmOn ? push.filmA.w : 0.0;
 		if ( vigStr > 0.0001 ) {
 			float vigR = length( vec2( centered.x * 2.0 * push.filmB.y, centered.y * 2.0 ) );
 			float vigMask = smoothstep( 0.82, 1.62, vigR );
@@ -205,7 +227,7 @@ void main() {
 
 		// 5. Organic 24Hz dual-scale 35mm film grain (1px + 2x2, 85% luma + 15% chroma),
 		//    living in shadows/midtones [0.02..0.70] and fading out in black and highlights.
-		float grainStr = push.filmA.y;
+		float grainStr = filmOn ? push.filmA.y : 0.0;
 		if ( grainStr > 0.0001 ) {
 			float gLuma = dot( s, vec3( 0.2126, 0.7152, 0.0722 ) );
 			float gWeight = smoothstep( 0.02, 0.12, gLuma ) * ( 1.0 - smoothstep( 0.50, 0.78, gLuma ) );

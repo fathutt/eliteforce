@@ -23,6 +23,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_film_finish.h"
+#include "vk_lut.h"
+#include "dffx/dffx_profile.h"
 #include "vk_backdrop_blur.h"
 #include "tr_underwater.h"
 #include "tr_motion_blur.h"
@@ -58,6 +60,109 @@ static float s_smaaWeightPush[4];
 static float s_smaaBlendPush[4];
 static df3::godrays::PushData s_godraysPush;
 static float s_godraysBlurPush[4];
+
+// ENG-55: 3D .cube LUT cache & zonal post_process_volume runtime state.
+struct LoadedColorLut {
+	std::string key;
+	image_t *img = nullptr;
+	int size = 16;
+	bool failed = false;
+};
+static std::vector<LoadedColorLut> s_colorLutCache;
+static df3::lut::PostProcessLevelConfig s_ppConfig;
+static df3::lut::PostProcessRuntimeState s_ppState;
+static float s_ppLastTimeSec = -1.0f;
+static uint32_t s_lutCacheGen = 0;
+
+static VkDescriptorSet s_activeLutDescA = VK_NULL_HANDLE;
+static VkDescriptorSet s_activeLutDescB = VK_NULL_HANDLE;
+static VkDescriptorSet s_identityLutDesc = VK_NULL_HANDLE;
+static float s_activeLutSizeA = 16.0f;
+static float s_activeLutSizeB = 16.0f;
+static float s_activeLutIntensity = 0.0f;
+static float s_activeLutBlend = 0.0f;
+static float s_activeBloomScale[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+
+static image_t *vk_ensure_identity_lut( void )
+{
+	if ( tr.identityLutImage && tr.identityLutImage->descriptor_set != VK_NULL_HANDLE ) {
+		return tr.identityLutImage;
+	}
+	return tr.empty3dImage;
+}
+
+static bool vk_read_cube_lut_from_vfs( const std::string &normName, df3::lut::Lut3DData &out, std::string &usedPath, std::string &err )
+{
+	if ( normName.empty() ) {
+		return false;
+	}
+	std::string candidates[4];
+	int count = 0;
+	const bool hasExt = ( normName.size() >= 5 && normName.compare( normName.size() - 5, 5, ".cube" ) == 0 );
+	const bool hasSlash = ( normName.find( '/' ) != std::string::npos );
+	if ( !hasSlash ) {
+		if ( !hasExt ) {
+			candidates[count++] = "luts/" + normName + ".cube";
+		}
+		candidates[count++] = "luts/" + normName;
+	}
+	if ( !hasExt ) {
+		candidates[count++] = normName + ".cube";
+	}
+	candidates[count++] = normName;
+
+	for ( int i = 0; i < count; ++i ) {
+		void *buf = nullptr;
+		const int len = FS_ReadFile( candidates[i].c_str(), &buf );
+		if ( len > 0 && buf ) {
+			const bool ok = df3::lut::ParseCubeLut(
+				std::string_view( static_cast<const char *>( buf ), static_cast<size_t>( len ) ),
+				out, err );
+			FS_FreeFile( buf );
+			usedPath = candidates[i];
+			return ok;
+		}
+		if ( buf ) {
+			FS_FreeFile( buf );
+		}
+	}
+	err = "file not found in VFS";
+	usedPath = candidates[0];
+	return false;
+}
+
+static const LoadedColorLut *vk_resolve_color_lut( const std::string &rawName )
+{
+	const std::string key = df3::lut::NormalizeLutName( rawName );
+	if ( key.empty() || key == "neutral" || key == "identity" ) {
+		return nullptr;
+	}
+	for ( const LoadedColorLut &e : s_colorLutCache ) {
+		if ( e.key == key ) {
+			return ( !e.failed && e.img && e.img->descriptor_set != VK_NULL_HANDLE ) ? &e : nullptr;
+		}
+	}
+
+	LoadedColorLut entry{};
+	entry.key = key;
+	df3::lut::Lut3DData parsed{};
+	std::string usedPath, err;
+	if ( vk_read_cube_lut_from_vfs( key, parsed, usedPath, err ) ) {
+		char imgName[MAX_QPATH];
+		Com_sprintf( imgName, sizeof( imgName ), "*lut3d_%u_%s", ++s_lutCacheGen, key.c_str() );
+		entry.img = R_CreateImage3D( imgName, parsed.rgba8.data(), parsed.size, parsed.size, parsed.size );
+		vk_flush_staging_buffer( qfalse );
+		entry.size = parsed.size;
+		entry.failed = ( entry.img == nullptr || entry.img->descriptor_set == VK_NULL_HANDLE );
+	} else {
+		entry.failed = true;
+		CL_RefPrintf( PRINT_WARNING, "ENG-55: failed to load 3D LUT '%s' (%s): %s\n",
+			key.c_str(), usedPath.c_str(), err.c_str() );
+	}
+	s_colorLutCache.push_back( std::move( entry ) );
+	const LoadedColorLut &stored = s_colorLutCache.back();
+	return ( !stored.failed && stored.img && stored.img->descriptor_set != VK_NULL_HANDLE ) ? &stored : nullptr;
+}
 
 // MIG-01: Resolve .dfm LiquidParams matching viewContents from loaded map shaders,
 // falling back to the canonical dfm::DefaultLiquidParams preset.
@@ -529,6 +634,8 @@ private:
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blend_pipeline );
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 				vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[0], 0, nullptr );
+			vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+				VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_activeBloomScale ), s_activeBloomScale );
 			vkCmdDraw( cmd, 4, 1, 0, 0 );
 			vkCmdEndRendering( cmd );
 			vk_gpu_zone_end();
@@ -562,12 +669,14 @@ private:
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
 			{
 				const bool hasBloom = ( ctx->srcMip != 0 );
-				VkDescriptorSet sets[2] = {
+				VkDescriptorSet sets[4] = {
 					vk.color_descriptor,
-					hasBloom ? vk.bloom_image_descriptor[0] : vk.color_descriptor
+					hasBloom ? vk.bloom_image_descriptor[0] : vk.color_descriptor,
+					s_activeLutDescA,
+					s_activeLutDescB
 				};
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
+					vk.pipeline_layout_blend, 0, 4, sets, 0, nullptr );
 
 				const bool isWorldView = ( ( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) == 0 );
 				df3::film::FilmFinishInput fi{};
@@ -585,6 +694,10 @@ private:
 				fi.hasBloom        = hasBloom;
 				fi.toneMapActive   = ( r_toneMap && r_toneMap->integer != 0 );
 				fi.debugViewActive = ( r_debugView && r_debugView->integer != 0 );
+				fi.lutIntensity    = isWorldView ? s_activeLutIntensity : 0.0f;
+				fi.lutBlend        = s_activeLutBlend;
+				fi.lutSizeA        = s_activeLutSizeA;
+				fi.lutSizeB        = s_activeLutSizeB;
 
 				const df3::film::TonemapPushConstants tmPush = df3::film::BuildTonemapPush( fi );
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
@@ -600,9 +713,14 @@ private:
 			vk_begin_scene_composite_pass( cmd );
 			vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
 			{
-				VkDescriptorSet sets[2] = { vk.tonemap.descriptor, vk.tonemap.descriptor };
+				VkDescriptorSet sets[4] = {
+					vk.tonemap.descriptor,
+					vk.tonemap.descriptor,
+					s_identityLutDesc,
+					s_identityLutDesc
+				};
 				vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-					vk.pipeline_layout_blend, 0, 2, sets, 0, nullptr );
+					vk.pipeline_layout_blend, 0, 4, sets, 0, nullptr );
 				const df3::film::TonemapPushConstants copyPush{};
 				vkCmdPushConstants( cmd, vk.pipeline_layout_blend,
 					VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( copyPush ), &copyPush );
@@ -1574,6 +1692,30 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 
 	uint32_t mask = 0u;
 
+	// ENG-55: Update zonal post_process_volume morphing on real world views.
+	const bool isRealWorldView = !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
+		&& backEnd.viewParms.portalView == PV_NONE;
+	if ( isRealWorldView ) {
+		const float nowSec = backEnd.refdef.floatTime;
+		const bool isCut = ( backEnd.refdef.rdflags & RDF_CAMERA_CUT ) != 0;
+		const float dtSec = ( s_ppLastTimeSec >= 0.0f && nowSec >= s_ppLastTimeSec )
+			? ( nowSec - s_ppLastTimeSec ) : 0.0f;
+		s_ppLastTimeSec = nowSec;
+
+		if ( r_postProcessVolumes && r_postProcessVolumes->integer != 0 ) {
+			df3::lut::EvaluatePostProcessState( s_ppConfig, backEnd.viewParms.ori.origin,
+				dtSec, isCut || !s_ppState.initialized, s_ppState );
+		} else {
+			df3::lut::PostProcessLevelConfig globalOnly{};
+			globalOnly.worldDefault = s_ppConfig.worldDefault;
+			df3::lut::EvaluatePostProcessState( globalOnly, backEnd.viewParms.ori.origin,
+				dtSec, true, s_ppState );
+		}
+		s_activeBloomScale[0] = s_ppState.bloomScale;
+	} else {
+		s_activeBloomScale[0] = 1.0f;
+	}
+
 	if ( !backEnd.doneForceSight && ( backEnd.refdef.rdflags & RDF_ForceSightOn )
 		&& backEnd.hasForceSight && vk.stencil_sample_view != VK_NULL_HANDLE
 		&& vk.stencil_sample_descriptor != VK_NULL_HANDLE
@@ -1716,7 +1858,8 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 			mask |= kPostMeasure;
 		}
 		s_tonemapExposure = wantTonemap
-			? ( vk.tonemap.exposure * (float)( 1 << tr.overbrightBits ) )
+			? ( vk.tonemap.exposure * (float)( 1 << tr.overbrightBits )
+				* ( isRealWorldView ? std::pow( 2.0f, s_ppState.exposureBias ) : 1.0f ) )
 			: 1.0f;
 		if ( wantTonemap || wantLAGoggles ) {
 			mask |= kPostTonemap;
@@ -1740,6 +1883,45 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 	}
 
 	vk_end_render_pass();
+
+	// ENG-55: Resolve 3D .cube LUT descriptors strictly outside any active render pass
+	// so one-shot 3D image uploads never conflict with dynamic rendering.
+	if ( mask & ( kPostTonemap | kPostSmaa | kPostUnderwater | kPostMotionBlur ) ) {
+		image_t *idImg = vk_ensure_identity_lut();
+		s_identityLutDesc = ( idImg && idImg->descriptor_set != VK_NULL_HANDLE )
+			? idImg->descriptor_set : tr.empty3dImage->descriptor_set;
+		s_activeLutDescA = s_identityLutDesc;
+		s_activeLutDescB = s_identityLutDesc;
+		s_activeLutSizeA = idImg ? (float)idImg->depth : 16.0f;
+		s_activeLutSizeB = s_activeLutSizeA;
+		s_activeLutIntensity = 0.0f;
+		s_activeLutBlend = 0.0f;
+
+		const float masterLutInt = r_lutIntensity ? Com_Clamp( 0.0f, 1.0f, r_lutIntensity->value ) : 1.0f;
+		if ( isRealWorldView && wantTonemap && masterLutInt > 0.0001f ) {
+			const std::string cvarOverride = ( r_lut && r_lut->string[0] )
+				? df3::lut::NormalizeLutName( r_lut->string ) : std::string();
+			std::string nameA = cvarOverride.empty() ? s_ppState.lutA : cvarOverride;
+			std::string nameB = cvarOverride.empty() ? s_ppState.lutB : std::string();
+			float blend = cvarOverride.empty() ? s_ppState.lutBlend : 0.0f;
+			float strength = cvarOverride.empty() ? s_ppState.lutStrength : 1.0f;
+
+			const LoadedColorLut *lutA = vk_resolve_color_lut( nameA );
+			const LoadedColorLut *lutB = ( blend > 0.0001f ) ? vk_resolve_color_lut( nameB ) : nullptr;
+			if ( lutA ) {
+				s_activeLutDescA = lutA->img->descriptor_set;
+				s_activeLutSizeA = (float)lutA->size;
+			}
+			if ( lutB ) {
+				s_activeLutDescB = lutB->img->descriptor_set;
+				s_activeLutSizeB = (float)lutB->size;
+			}
+			if ( lutA || lutB ) {
+				s_activeLutIntensity = Com_Clamp( 0.0f, 1.0f, strength * masterLutInt );
+				s_activeLutBlend = Com_Clamp( 0.0f, 1.0f, blend );
+			}
+		}
+	}
 
 	if ( s_postGraph.run( mask, vk.cmd->command_buffer ) ) {
 		if ( mask & kPostForceSight ) {
@@ -1963,4 +2145,85 @@ void vk_run_backdrop_blur( qboolean capture, float strength )
 	// Reopen 2D pass so RmlUi renders cleanly on top of the blurred freeze-frame.
 	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 	vk_restore_state_after_post_process();
+}
+
+// ENG-55: Level post-process entity parser, 3D LUT cache lifecycle, and fog modifier hook.
+void R_ParsePostProcessEntities( const char *entityString )
+{
+	s_ppConfig = df3::lut::ParsePostProcessEntityString( entityString );
+	s_ppState = df3::lut::PostProcessRuntimeState{};
+	s_ppLastTimeSec = -1.0f;
+	if ( !s_ppConfig.worldDefault.lutName.empty() || !s_ppConfig.volumes.empty() ) {
+		CL_RefPrintf( PRINT_DEVELOPER, "ENG-55: post-process world LUT='%s' (%.2f), %zu volume(s)\n",
+			s_ppConfig.worldDefault.lutName.c_str(), s_ppConfig.worldDefault.lutStrength,
+			s_ppConfig.volumes.size() );
+	}
+}
+
+void R_ResetColorLutCache( void )
+{
+	s_colorLutCache.clear();
+	s_activeLutDescA = VK_NULL_HANDLE;
+	s_activeLutDescB = VK_NULL_HANDLE;
+	s_identityLutDesc = VK_NULL_HANDLE;
+}
+
+void R_GetPostProcessFogMod( float *outDensityScale, float outColorSrgb[3], float *outColorWeight )
+{
+	if ( outDensityScale ) {
+		*outDensityScale = s_ppState.initialized ? s_ppState.heightFogScale : 1.0f;
+	}
+	if ( outColorSrgb ) {
+		outColorSrgb[0] = s_ppState.heightFogColor[0];
+		outColorSrgb[1] = s_ppState.heightFogColor[1];
+		outColorSrgb[2] = s_ppState.heightFogColor[2];
+	}
+	if ( outColorWeight ) {
+		*outColorWeight = s_ppState.initialized ? s_ppState.heightFogColorWeight : 0.0f;
+	}
+}
+
+int RE_ReloadColorLuts( void )
+{
+	int reloaded = 0;
+	if ( ( r_nullGpu && r_nullGpu->integer ) || vk.device == VK_NULL_HANDLE ) {
+		s_colorLutCache.clear();
+		return 0;
+	}
+	vk_wait_idle();
+	for ( LoadedColorLut &entry : s_colorLutCache ) {
+		df3::lut::Lut3DData parsed{};
+		std::string usedPath, err;
+		if ( vk_read_cube_lut_from_vfs( entry.key, parsed, usedPath, err ) ) {
+			if ( entry.img && !entry.failed && entry.size == parsed.size ) {
+				vk_upload_image_data( entry.img, 0, 0, parsed.size, parsed.size, 1,
+					parsed.rgba8.data(), parsed.size * parsed.size * parsed.size * 4, qfalse, 0 );
+			} else {
+				char imgName[MAX_QPATH];
+				Com_sprintf( imgName, sizeof( imgName ), "*lut3d_%u_%s", ++s_lutCacheGen, entry.key.c_str() );
+				entry.img = R_CreateImage3D( imgName, parsed.rgba8.data(), parsed.size, parsed.size, parsed.size );
+				entry.size = parsed.size;
+				entry.failed = ( entry.img == nullptr || entry.img->descriptor_set == VK_NULL_HANDLE );
+			}
+			if ( !entry.failed ) {
+				++reloaded;
+			}
+		} else {
+			CL_RefPrintf( PRINT_WARNING, "ENG-55: hot-reload failed for LUT '%s': %s\n",
+				entry.key.c_str(), err.c_str() );
+		}
+	}
+	if ( reloaded > 0 ) {
+		vk_flush_staging_buffer( qfalse );
+	}
+	return reloaded;
+}
+
+int R_GetActiveRetroEffectsTier( void )
+{
+	if ( r_retroEffects && r_retroEffects->integer >= 0 ) {
+		return Com_Clampi( 0, 3, r_retroEffects->integer );
+	}
+	// Auto mode (-1): read active generation's retro pixel tier from shared dffx::ProfileCaps.
+	return static_cast<int>( dffx::GetProfileCaps( dffx::Profile::DF3 ).retroPixelTier );
 }

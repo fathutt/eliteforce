@@ -52,6 +52,18 @@ void TestProfileParsingAndCaps() {
 	Check( c2.allowSoftParticles && !c2.allowDebris && !c2.allowDistortion && c2.maxEmissive <= 1.5f, "DF2 early-3D caps" );
 	Check( c3.allowSoftParticles && c3.allowDebris && c3.allowBlackbody && c3.allowInnerGlow && c3.maxFlipbookDim == 8, "DF3 OT remaster caps" );
 	Check( c4.maxFlipbookDim == 16 && c4.maxEmissive > c3.maxEmissive, "DF4 next-gen headroom" );
+
+	// ENG-56: Monotonic retro pixelation ladder DF1 (chunky) -> DF2 -> DF3 -> DF4 (smooth).
+	Check( c1.retroPixelTier == 3 && c2.retroPixelTier == 2 && c3.retroPixelTier == 1 && c4.retroPixelTier == 0,
+		"retroPixelTier descends DF1(3) -> DF2(2) -> DF3(1) -> DF4(0)" );
+	Check( c1.fxPixelGrid > 0 && c1.fxPixelGrid < c2.fxPixelGrid && c2.fxPixelGrid < c3.fxPixelGrid && c4.fxPixelGrid == 0,
+		"fxPixelGrid refines DF1 -> DF2 -> DF3 and disables in DF4" );
+	Check( c1.saberAxialCells > 0 && c1.saberAxialCells < c2.saberAxialCells &&
+		c2.saberAxialCells < c3.saberAxialCells && c4.saberAxialCells == 0,
+		"saberAxialCells refines DF1 -> DF2 -> DF3 and disables in DF4" );
+	Check( c1.saberRadialSteps > 0 && c1.saberRadialSteps <= c2.saberRadialSteps &&
+		c2.saberRadialSteps <= c3.saberRadialSteps && c4.saberRadialSteps == 0,
+		"saberRadialSteps refines DF1 -> DF2 -> DF3 and disables in DF4" );
 }
 
 void TestParserAndProfileAdaptation() {

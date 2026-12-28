@@ -282,6 +282,7 @@ void CL_HotReloadFrame( void ) {
 	std::vector<std::string> dflFiles;
 	std::vector<std::string> dfwFiles;
 	std::vector<std::string> dfscriptFiles;
+	bool wantColorLuts = false;
 
 	for ( const df3::FileChangeEvent &ev : events ) {
 		const std::string normRel = df3::ToLowerNormalizedPath( ev.relativePath );
@@ -328,6 +329,9 @@ void CL_HotReloadFrame( void ) {
 			case df3::HotReloadKind::LevelDfw:
 				dfwFiles.push_back( normRel );
 				break;
+			case df3::HotReloadKind::ColorLut:
+				wantColorLuts = true;
+				break;
 			case df3::HotReloadKind::ScriptDfscript:
 				dfscriptFiles.push_back( normRel );
 				break;
@@ -370,6 +374,12 @@ void CL_HotReloadFrame( void ) {
 		for ( const std::string &path : dfoFiles ) {
 			re.ReloadModelByPath( path.c_str() );
 		}
+	}
+
+	// 3c. Color grading 3D LUTs (.cube -> in-place 3D texture re-upload).
+	if ( wantColorLuts && cls.rendererStarted && re.ReloadColorLuts ) {
+		const int reloaded = re.ReloadColorLuts();
+		Com_Printf( "HotReload: reloaded %d 3D LUT(s)\n", reloaded );
 	}
 
 	// 4. RmlUi textures / stylesheets / documents.
