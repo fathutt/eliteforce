@@ -798,7 +798,7 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		glConfig->depthBits = 24;
 		glConfig->stencilBits = 0;
 		glConfig->maxTextureSize = 2048;
-		glConfig->renderer_string = "DF3 NullRenderer (--null-gpu)";
+		glConfig->renderer_string = "Hazard Engine NullRenderer (--null-gpu)";
 
 		IN_Init( screen );
 

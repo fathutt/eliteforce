@@ -18,8 +18,8 @@ later version".
 //      - Switches to EF1, verifies uss_voyager doors, s01e01_borg_prologue PVS,
 //        and s01e09_borg_sphere TransportOut / I-Mod / hiddenSurfaceMask!
 
-#include "src/server/ef2_server.h"
-#include "src/server/ef2_world_col.h"
+#include "src/server/hz_server.h"
+#include "src/server/hz_world_col.h"
 #include "src/asset/dfw.h"
 #include "src/core/ef_campaign_config.h"
 

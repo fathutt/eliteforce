@@ -1718,7 +1718,7 @@ void Com_Init( char *commandLine ) {
 					found, avail.c_str() );
 			} else {
 				DF3_GameDesc_Reset();
-				Com_SetWindowTitle( "DF3" );
+				Com_SetWindowTitle( "Hazard Engine" );
 				Com_Printf( "game: picker mode (%d game(s) discovered under data/: %s)\n",
 					found, Com_FormatDiscoveredGames().c_str() );
 			}
@@ -1926,7 +1926,7 @@ void Com_WriteConfigToFile( const char *filename ) {
 		return;
 	}
 
-	FS_Printf (f, "// written by DF3 when it exits - edit it while the game is not running\n");
+	FS_Printf (f, "// written by Hazard Engine when it exits - edit it while the game is not running\n");
 	Key_WriteBindings (f);
 	Cvar_WriteVariables (f);
 	if ( !FS_FCloseFileSync( f, qtrue ) ) {

@@ -8,7 +8,7 @@
 #include "render/common/tr_types.h"
 #include "src/asset/dfo_anim.h"
 #include "src/asset/dfo_model_def.h"
-#include "src/server/ef2_server.h"
+#include "src/server/hz_server.h"
 
 #include <vector>
 

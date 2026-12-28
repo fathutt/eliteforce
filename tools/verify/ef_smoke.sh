@@ -9,7 +9,7 @@ ROOT="$( cd "$HERE/../.." && pwd )"
 BUILD="${1:-/home/ivan/eliteforcebuild}"
 BASEPATH="${2:-/home/ivan/eliteforce}"
 OUT_DIR="${3:-/tmp/ef_smoke_run}"
-ENGINE="$BUILD/df3.x86_64"
+ENGINE="$BUILD/hazard"
 
 [ -x "$ENGINE" ] || { echo "FAIL: engine binary missing: $ENGINE" >&2; exit 2; }
 

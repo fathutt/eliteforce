@@ -15,14 +15,14 @@ later version".
 //   - Tricorder 3D Scanner + .dfmap Hologram (wireframe + entity scan pulses)
 //   - Starfleet PADD in Raised Hand (3D viewmodel + screen quad + UV cursor ray)
 
-#include "src/game/ef2_cgame/cg_diegetic.h"
+#include "src/game/cgame/cg_diegetic.h"
 
 #include "core/q_shared.h"
 #include "engine/api/cg_public.h"
 #include "render/common/tr_types.h"
 #include "src/asset/dfmap.h"
 #include "src/asset/dfo_model_def.h"
-#include "src/server/ef2_server.h"
+#include "src/server/hz_server.h"
 
 #include <algorithm>
 #include <cctype>

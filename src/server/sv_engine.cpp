@@ -22,8 +22,8 @@ later version".
 #include "core/game_desc.h"
 #include "core/level_state.h"
 #include "physics/sv_physics_bridge.h"
-#include "src/server/ef2_server.h"
-#include "src/server/ef2_diag.h"
+#include "src/server/hz_server.h"
+#include "src/server/hz_diag.h"
 
 #include <algorithm>
 #include <cmath>

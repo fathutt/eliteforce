@@ -1,12 +1,12 @@
-# Star Trek: Elite Force II -- 64-bit Single-Player fgame static library
-# Imported from vanilla Ritual Entertainment EF2 1.10 SDK (MP & BotLib removed per SCOPE.md).
+# Hazard Engine -- 64-bit Single-Player fgame module (Season 1 + Season 2)
+# Imported from vanilla Ritual Entertainment EF2 1.10 SDK (MP & BotLib removed).
 
-file(GLOB EF2_GAME_SOURCES CONFIGURE_DEPENDS
+file(GLOB HZ_GAME_SOURCES CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/game/*.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game/*.c"
 	)
 
-set(EF2_SHARED_SOURCES
+set(HZ_SHARED_SOURCES
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplaydatabase.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplayformulamanager.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplaymanager.cpp"
@@ -14,12 +14,12 @@ set(EF2_SHARED_SOURCES
 	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	)
 
-add_library(ef2_fgame SHARED
-	${EF2_GAME_SOURCES}
-	${EF2_SHARED_SOURCES}
+add_library(hazard_game SHARED
+	${HZ_GAME_SOURCES}
+	${HZ_SHARED_SOURCES}
 	)
 
-set_target_properties(ef2_fgame PROPERTIES
+set_target_properties(hazard_game PROPERTIES
 	CXX_STANDARD 20
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
@@ -30,7 +30,7 @@ set_target_properties(ef2_fgame PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 	)
 
-target_include_directories(ef2_fgame PRIVATE
+target_include_directories(hazard_game PRIVATE
 	"${CMAKE_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game"
@@ -38,36 +38,36 @@ target_include_directories(ef2_fgame PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/exec"
 	)
 
-# Isolated server host library: keeps EF2's legacy q_shared.h / g_public.h headers
-# strictly PRIVATE so df3.x86_64 never gets EF2 headers on its include path.
-add_library(ef2_server_host STATIC
-	"${CMAKE_SOURCE_DIR}/src/server/ef2_world_col.cpp"
-	"${CMAKE_SOURCE_DIR}/src/server/ef2_server.cpp"
+# Isolated server host library: keeps legacy fgame q_shared.h / g_public.h headers
+# strictly PRIVATE so hazard never gets conflicting legacy headers on its include path.
+add_library(hazard_server_host STATIC
+	"${CMAKE_SOURCE_DIR}/src/server/hz_world_col.cpp"
+	"${CMAKE_SOURCE_DIR}/src/server/hz_server.cpp"
 	)
-set_target_properties(ef2_server_host PROPERTIES
+set_target_properties(hazard_server_host PROPERTIES
 	CXX_STANDARD 20
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
 	)
-target_include_directories(ef2_server_host PRIVATE
+target_include_directories(hazard_server_host PRIVATE
 	"${CMAKE_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}"
 	"${CMAKE_CURRENT_SOURCE_DIR}/game"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared"
 	"${CMAKE_CURRENT_SOURCE_DIR}/exec"
 	)
-target_link_libraries(ef2_server_host PUBLIC ef2_fgame detour recast)
+target_link_libraries(hazard_server_host PUBLIC hazard_game detour recast)
 if(NOT MSVC)
-	target_compile_options(ef2_server_host PRIVATE -Wno-error)
+	target_compile_options(hazard_server_host PRIVATE -Wno-error)
 endif()
 
-target_compile_definitions(ef2_fgame PRIVATE
+target_compile_definitions(hazard_game PRIVATE
 	GAME_DLL
 	EF2_SINGLEPLAYER_ONLY=1
 	)
 
 if(NOT MSVC)
-	target_compile_definitions(ef2_fgame PRIVATE
+	target_compile_definitions(hazard_game PRIVATE
 		LINUX
 		stricmp=strcasecmp
 		strcmpi=strcasecmp
@@ -75,7 +75,7 @@ if(NOT MSVC)
 		_stricmp=strcasecmp
 		_strnicmp=strncasecmp
 		)
-	target_compile_options(ef2_fgame PRIVATE
+	target_compile_options(hazard_game PRIVATE
 		-Wno-write-strings
 		-Wno-deprecated
 		-Wno-deprecated-copy
@@ -108,13 +108,13 @@ if(NOT MSVC)
 		)
 else()
 	# Match Clang's -Wno-write-strings for legacy EF2 1.10 SDK string literals.
-	target_compile_definitions(ef2_fgame PRIVATE
+	target_compile_definitions(hazard_game PRIVATE
 		MSVC_BUILD
 		_CRT_SECURE_NO_WARNINGS
 		_CRT_NONSTDC_NO_DEPRECATE
 		NOMINMAX
 		)
-	target_compile_options(ef2_fgame PRIVATE
+	target_compile_options(hazard_game PRIVATE
 		/Zc:strictStrings-
 		/W0
 		)

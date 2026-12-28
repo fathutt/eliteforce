@@ -25,7 +25,7 @@ later version".
 #include "src/asset/dfo_facial.h"
 #include "src/asset/dfo_model_def.h"
 #include "src/asset/dfo_spring.h"
-#include "src/game/ef2_cgame/cg_anim.h"
+#include "src/game/cgame/cg_anim.h"
 
 #include <cmath>
 #include <cstdio>

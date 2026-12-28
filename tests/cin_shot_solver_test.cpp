@@ -12,7 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // trace wall-safety), AutoDirector montage + anti-monotony + 5s reaction cutaway,
 // 3-point PBR Hero Light Rig, Open-V staging, and seamless gameplay<->cutscene blend.
 
-#include "ef2_cgame/cin_shot_solver.h"
+#include "cgame/cin_shot_solver.h"
 
 #include <cmath>
 #include <cstdio>

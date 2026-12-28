@@ -261,11 +261,11 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	set(EngineFiles ${EngineFiles} ${EngineCommonSafeFiles})
 
 
-	# Server files (direct EF2 fgame integration via ef2_server_host, FGAME-02)
+	# Server files (direct game simulation host via hazard_server_host)
 	set(EngineServerFiles
 		"${SrcDir}/server/exe_headers.cpp"
 		"${SrcDir}/server/exe_headers.h"
-		"${SrcDir}/server/sv_ef2_engine.cpp"
+		"${SrcDir}/server/sv_engine.cpp"
 		)
 	source_group("server" FILES ${EngineServerFiles})
 	set(EngineFiles ${EngineFiles} ${EngineServerFiles})
@@ -390,8 +390,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 				COMMAND ${CMAKE_COMMAND} -E copy_if_different
 					"$<TARGET_FILE:OpenAL>" "$<TARGET_FILE_DIR:${ProjectName}>"
 				COMMAND ${CMAKE_COMMAND} -E copy_if_different
-					"$<TARGET_FILE:ef2_fgame>" "$<TARGET_FILE_DIR:${ProjectName}>"
-				COMMENT "OpenAL32.dll + ef2_fgame.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
+					"$<TARGET_FILE:hazard_game>" "$<TARGET_FILE_DIR:${ProjectName}>"
+				COMMENT "OpenAL32.dll + hazard_game.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
 
 			# AND THE ENTRY POINT NAMED, which SDL2 used to name for us.
 			#
@@ -478,8 +478,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		endif(EngineLibraries)
 	endfunction(add_engine_project)
 	if(BuildEngine)
-		add_engine_project(${Engine} "SP Client" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
-		target_link_libraries(${Engine} efsw detour df3physics df3_video_deps ef2_server_host)
+		add_engine_project(${Engine} "Hazard Engine" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
+		target_link_libraries(${Engine} efsw detour df3physics df3_video_deps hazard_server_host)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile

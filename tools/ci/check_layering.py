@@ -56,11 +56,11 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "core": ("src/core",),
     # REPO-01: code/client split into src/client, src/audio (snd_*) and
     # src/ui (cl_rml*). All three remain "engine" so cross-layer edges stay visible.
-    "game_host": ("src/server/ef2_",),
+    "game_host": ("src/server/hz_",),
     "engine": ("src/server", "src/client", "src/audio", "src/ui"),
     "api": ("src/engine/api",),
     "render": ("src/render/vulkan", "src/render/common"),
-    "game": ("src/game/ef2_cgame", "src/game/ef2"),
+    "game": ("src/game/cgame", "src/game/fgame"),
 }
 
 # What each layer is allowed to include from (itself always allowed).
@@ -119,7 +119,7 @@ def resolve(include: str, source: Path, root: Path) -> Path | None:
     # silently when the gamecode moved out of code/ would have been exactly the
     # sort of quiet gate this check exists to prevent.
     # REPO-01: code/ and shared/ were two include roots and are one now, src/.
-    for base in (root, root / "src", root / "src/game/ef2", root / "src/game/ef2/game", root / "src/game/ef2/shared"):
+    for base in (root, root / "src", root / "src/game/fgame", root / "src/game/fgame/game", root / "src/game/fgame/shared"):
         candidate = (base / include).resolve()
         if candidate.is_file():
             return candidate

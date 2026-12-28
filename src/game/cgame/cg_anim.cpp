@@ -9,7 +9,7 @@ later version".
 ===========================================================================
 */
 
-#include "src/game/ef2_cgame/cg_anim.h"
+#include "src/game/cgame/cg_anim.h"
 
 #include <algorithm>
 #include <cctype>

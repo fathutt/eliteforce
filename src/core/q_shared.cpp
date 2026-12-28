@@ -1155,13 +1155,13 @@ other.
 const char *Com_ProductName( void )
 {
 	static char product[80];
-	Com_sprintf( product, sizeof( product ), "df3_%s", q_gameId[0] ? q_gameId : "game" );
+	Com_sprintf( product, sizeof( product ), "hazard_%s", q_gameId[0] ? q_gameId : "game" );
 	return product;
 }
 
 const char *Com_WindowTitle( void )
 {
-	return q_windowTitle[0] ? q_windowTitle : "DF3";
+	return q_windowTitle[0] ? q_windowTitle : "Hazard Engine";
 }
 
 void Com_SetWindowTitle( const char *title )
@@ -1169,7 +1169,7 @@ void Com_SetWindowTitle( const char *title )
 	if ( title && title[0] ) {
 		Q_strncpyz( q_windowTitle, title, sizeof( q_windowTitle ) );
 	} else {
-		Q_strncpyz( q_windowTitle, "DF3", sizeof( q_windowTitle ) );
+		Q_strncpyz( q_windowTitle, "Hazard Engine", sizeof( q_windowTitle ) );
 	}
 }
 

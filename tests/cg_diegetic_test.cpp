@@ -11,7 +11,7 @@ later version".
 
 // Unit tests for Diegetic Starfleet Triad math & state transitions (UI-03).
 
-#include "src/game/ef2_cgame/cg_diegetic.h"
+#include "src/game/cgame/cg_diegetic.h"
 
 #include <array>
 #include <cmath>

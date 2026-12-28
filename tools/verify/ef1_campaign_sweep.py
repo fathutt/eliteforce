@@ -14,7 +14,7 @@ import sys
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run EF1 Voyager SP campaign sweep.")
-    ap.add_argument("--bin", default="/home/ivan/eliteforcebuild/df3.x86_64")
+    ap.add_argument("--bin", default="/home/ivan/eliteforcebuild/hazard")
     ap.add_argument("--basepath", default="/home/ivan/eliteforce")
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--wait-frames", type=int, default=15)

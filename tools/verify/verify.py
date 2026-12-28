@@ -395,6 +395,7 @@ def resolve_game(args) -> Path:
 # build; EternalJK is the fork the renderer came from, and until phase 2 lands
 # it is the only thing that can run it.
 ENGINE_NAMES = [
+    "hazard.exe", "hazard",
     "df3.x86_64.exe", "df3.x86_64", "df3.exe",
     "eternaljk.x86_64.exe", "eternaljk.x86.exe",
     "eternaljk.x86_64", "eternaljk.x86",

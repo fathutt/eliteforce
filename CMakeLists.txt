@@ -23,7 +23,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "10.9" CACHE STRING "Minimum OS X deployment ver
 
 set(InOpenJK ON)
 
-set(ProjectName "DF3" CACHE STRING "Project Name")
+set(ProjectName "HazardEngine" CACHE STRING "Project Name")
 project(${ProjectName})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -323,8 +323,8 @@ endif()
 # Binary names
 #
 #=============================================================================
-set(Engine "df3.${Architecture}")
-set(DF3Game "df3game${Architecture}")
+set(Engine "hazard")
+set(DF3Game "hazard_cgame")
 set(RDVulkanRenderer "rd-vulkan_${Architecture}")
 
 #=============================================================================
@@ -1021,7 +1021,7 @@ set_target_properties(dffx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(BuildGame)
 	add_subdirectory("${GameDir}")
 endif()
-add_subdirectory("src/game/ef2")
+add_subdirectory("src/game/fgame")
 add_subdirectory(${SrcDir})
 
 

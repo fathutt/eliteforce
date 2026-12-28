@@ -11,26 +11,26 @@ if(NOT InOpenJK)
 	message(FATAL_ERROR "Use the top-level cmake script!")
 endif(NOT InOpenJK)
 
-# Native Star Trek: Elite Force II client game module (FGAME-02 / M4 CGAME-01).
+# Native Hazard Engine client game module (Season 1 + Season 2).
 add_library(${DF3Game} STATIC
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_main.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_fx_host.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_ragdoll.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cam_spline.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_camera.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_anim.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/ef2_cgame/cg_diegetic.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_main.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_fx_host.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_ragdoll.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cam_spline.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_camera.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_anim.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_diegetic.cpp"
 	)
 set_target_properties(${DF3Game} PROPERTIES
 	CXX_STANDARD 20
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
 	COMPILE_DEFINITIONS "${SharedDefines}"
-	PROJECT_LABEL "EF2 Client Game"
+	PROJECT_LABEL "Hazard Client Game"
 	)
 target_include_directories(${DF3Game} PRIVATE
 	"${CMAKE_SOURCE_DIR}"
 	"${SrcDir}"
 	"${CMAKE_BINARY_DIR}/src"
 	)
-target_link_libraries(${DF3Game} PRIVATE ef2_server_host dffx df3physics)
+target_link_libraries(${DF3Game} PRIVATE hazard_server_host dffx df3physics)

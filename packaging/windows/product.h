@@ -40,21 +40,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // modules, loaded by name, and each .rc is compiled with its own module's
 // defines.
 
-#define DF3_ENGINE_DESCRIPTION   "DF3: Jedi Knight"
-#define DF3_ENGINE_INTERNAL      "df3"
-#define DF3_ENGINE_FILENAME      "df3.exe"
+#define DF3_ENGINE_DESCRIPTION   "Hazard Engine"
+#define DF3_ENGINE_INTERNAL      "hazard"
+#define DF3_ENGINE_FILENAME      "hazard.exe"
 #define DF3_ENGINE_ICON          "icons/df3.ico"
 
-#ifdef DF3_GAME_OUTCAST
-
-	#define DF3_GAME_DESCRIPTION     "DF3: Jedi Outcast gamecode"
-	#define DF3_GAME_INTERNAL        "jogame"
-	#define DF3_GAME_FILENAME        "jogamex86_64.dll"
-
-#else
-
-	#define DF3_GAME_DESCRIPTION     "DF3: Jedi Academy gamecode"
-	#define DF3_GAME_INTERNAL        "jagame"
-	#define DF3_GAME_FILENAME        "jagamex86_64.dll"
-
-#endif
+#define DF3_GAME_DESCRIPTION     "Hazard Engine Game"
+#define DF3_GAME_INTERNAL        "hazard_game"
+#define DF3_GAME_FILENAME        "hazard_game.dll"

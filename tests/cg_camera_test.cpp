@@ -18,10 +18,10 @@ later version".
 //   6. Teleport + cutscene entry/exit hardCut & blend transitions.
 //   7. Clock-consistent weapon kicks (snapshot ammo fire vs marker trigger).
 
-#include "src/game/ef2_cgame/cg_camera.h"
-#include "src/game/ef2_cgame/cg_fx_policy.h"
-#include "src/game/ef2_cgame/cg_sound_route.h"
-#include "src/server/ef2_server.h"
+#include "src/game/cgame/cg_camera.h"
+#include "src/game/cgame/cg_fx_policy.h"
+#include "src/game/cgame/cg_sound_route.h"
+#include "src/server/hz_server.h"
 
 #include <cmath>
 #include <cstdio>

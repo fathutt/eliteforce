@@ -41,7 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // nothing in the tree used it, and what it named was Jedi Academy rather than
 // this.
 #if defined(_DEBUG)
-	#define	JK_VERSION		"(debug)DF3: " GIT_TAG
+	#define	JK_VERSION		"(debug)Hazard Engine: " GIT_TAG
 #else
-	#define	JK_VERSION		"DF3: " GIT_TAG
+	#define	JK_VERSION		"Hazard Engine: " GIT_TAG
 #endif

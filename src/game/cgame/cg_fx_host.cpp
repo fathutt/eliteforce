@@ -9,16 +9,16 @@ later version".
 ===========================================================================
 */
 
-#include "src/game/ef2_cgame/cg_fx_host.h"
-#include "src/game/ef2_cgame/cg_fx_policy.h"
+#include "src/game/cgame/cg_fx_host.h"
+#include "src/game/cgame/cg_fx_policy.h"
 
 #include "core/q_shared.h"
 #include "dffx/dffx_curve.h"
 #include "dffx/dffx_parser.h"
 #include "render/common/tr_types.h"
 #include "src/asset/dfo_model_def.h"
-#include "src/server/ef2_diag.h"
-#include "src/server/ef2_server.h"
+#include "src/server/hz_diag.h"
+#include "src/server/hz_server.h"
 
 #include <algorithm>
 #include <cctype>

@@ -1,6 +1,6 @@
 // PHY-01: ef2_cgame cosmetic JoltPhysics ragdoll implementation.
 
-#include "src/game/ef2_cgame/cg_ragdoll.h"
+#include "src/game/cgame/cg_ragdoll.h"
 
 #include "core/q_shared.h"
 #include "core/qcommon.h"

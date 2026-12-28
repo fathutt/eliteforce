@@ -547,9 +547,9 @@ df3_add_cxx_test(dfo_model_def_test    ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
-df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
+df3_add_cxx_test(hz_server_test        PLAIN CXX_STD 20
 	SOURCES
-		ef2_server_test.cpp
+		hz_server_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
@@ -560,16 +560,16 @@ df3_add_cxx_test(ef2_server_test       PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-	LIBS ef2_server_host
+	LIBS hazard_server_host
 )
 if(NOT MSVC)
-	target_compile_options(ef2_server_test PRIVATE -Wno-error)
+	target_compile_options(hz_server_test PRIVATE -Wno-error)
 endif()
 if(WIN32)
-	add_custom_command(TARGET ef2_server_test POST_BUILD
+	add_custom_command(TARGET hz_server_test POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			"$<TARGET_FILE:ef2_fgame>" "$<TARGET_FILE_DIR:ef2_server_test>"
-		COMMENT "ef2_fgame.dll -> $<TARGET_FILE_DIR:ef2_server_test>")
+			"$<TARGET_FILE:hazard_game>" "$<TARGET_FILE_DIR:hz_server_test>"
+		COMMENT "hazard_game.dll -> $<TARGET_FILE_DIR:hz_server_test>")
 endif()
 df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
 	SOURCES
@@ -1010,15 +1010,15 @@ df3_add_cxx_test(dfo_anim_blend_test   ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_model_def.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cg_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_anim.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
 df3_add_cxx_test(cg_camera_test        ASAN CXX_STD 20
 	SOURCES
 		cg_camera_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cam_spline.cpp"
-		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cg_camera.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_camera.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
 	DEFINES ${_df3_test_arch_def}
 )
@@ -1026,7 +1026,7 @@ df3_add_cxx_test(cg_camera_test        ASAN CXX_STD 20
 df3_add_cxx_test(cin_shot_solver_test  ASAN CXX_STD 20
 	SOURCES
 		cin_shot_solver_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/game/ef2_cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game"
 )
 

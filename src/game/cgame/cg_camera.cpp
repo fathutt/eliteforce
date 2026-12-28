@@ -15,7 +15,7 @@ later version".
 #include "cin_shot_solver.h"
 #include "core/q_shared.h"
 #include "engine/api/cg_public.h"
-#include "src/server/ef2_server.h"
+#include "src/server/hz_server.h"
 
 #include <algorithm>
 #include <cctype>

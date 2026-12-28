@@ -10,7 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 // ENG-40 (P5-6 & P5-7): Unit tests for pure gameplay TPS/FPS camera & weapon inertia math.
 
-#include "ef2_cgame/cg_gameplay_cam.h"
+#include "cgame/cg_gameplay_cam.h"
 
 #include <cmath>
 #include <cstdio>

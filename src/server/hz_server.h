@@ -17,7 +17,7 @@ later version".
 // .dfnav Recast/Detour navigation, and dfo_model::ModelRegistry.
 
 #include "src/asset/dfo_model_def.h"
-#include "src/server/ef2_world_col.h"
+#include "src/server/hz_world_col.h"
 
 #include <array>
 #include <cstdint>

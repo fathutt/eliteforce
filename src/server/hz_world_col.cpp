@@ -9,7 +9,7 @@ later version".
 ===========================================================================
 */
 
-#include "src/server/ef2_world_col.h"
+#include "src/server/hz_world_col.h"
 
 #include <algorithm>
 #include <cmath>

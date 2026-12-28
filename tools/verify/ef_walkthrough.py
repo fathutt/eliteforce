@@ -696,7 +696,7 @@ def write_markdown_report(out_md: str, menu_res: dict, triages: dict[str, dict],
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Automated walkthrough & bug triage for EF2 + EF1.")
-    ap.add_argument("--bin", default="/home/ivan/eliteforcebuild/df3.x86_64")
+    ap.add_argument("--bin", default="/home/ivan/eliteforcebuild/hazard")
     ap.add_argument("--basepath", default="/home/ivan/eliteforce")
     ap.add_argument("--out", default="/tmp/ef_walkthrough_run")
     ap.add_argument("--game", choices=("all", "ef2", "ef1"), default="all")
