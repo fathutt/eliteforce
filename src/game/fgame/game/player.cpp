@@ -5486,14 +5486,14 @@ void Player::GetViewTrace( trace_t& trace,  int contents, float maxDistance )
 	{
 		viewAngles[2] -= client->ps.leanDelta / 2.0f;
 
-		AngleVectors( viewAngles, NULL, left, NULL );
+		AngleVectorsLeft( viewAngles, NULL, left, NULL );
 		VectorMA( vorg, client->ps.leanDelta, left, vorg );
 	}
 
 	// Add the damage angles
 	VectorSubtract( viewAngles, client->ps.damage_angles, viewAngles );
 	
-	AngleVectors(viewAngles, f,r,u);
+	AngleVectorsLeft(viewAngles, f,r,u);
 	
 	float xmax,ymax, fov_x, fov_y, x;
 	

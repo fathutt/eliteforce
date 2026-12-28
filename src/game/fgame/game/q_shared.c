@@ -1079,75 +1079,8 @@ void Com_PageInMemory ( const byte *buffer, int size )
 
 ============================================================================
 */
-// never goes past bounds or leaves without a terminating 0
-void Q_strcat( char *dest, int size, const char *src ) {
-	int		l1;
-
-	l1 = strlen( dest );
-	if ( l1 >= size ) {
-		Com_Error( ERR_FATAL, "Q_strcat: already overflowed" );
-	}
-	strncpy( dest + l1, src, size - 1 - l1 );
-	dest[ size - 1 ] = 0;
-}
-
-
-char *Q_strlwr( char *s1 ) {
-	char	*s;
-
-	s = s1;
-	while ( *s ) {
-		*s = tolower(*s);
-		s++;
-	}
-	return s1;
-}
-
-void Q_strncpyz( char *dest, const char *src, int destsize ) {
-	if ( !src ) {
-		Com_Error( ERR_FATAL, "Q_strncpyz: NULL src" );
-	}
-	if ( destsize < 1 ) {
-		Com_Error( ERR_FATAL,"Q_strncpyz: destsize < 1" );
-	}
-
-	strncpy( dest, src, destsize-1 );
-    dest[destsize-1] = 0;
-}
-
-int Q_stricmpn (const char *s1, const char *s2, int n) {
-	int		c1, c2;
-
-	do {
-		c1 = *s1++;
-		c2 = *s2++;
-
-		if (!n--) {
-			return 0;		// strings are equal until end point
-		}
-
-		if (c1 != c2) {
-			if ( ( c1 >= 'a' ) && ( c1 <= 'z' ) ) {
-				c1 -= ('a' - 'A');
-			}
-			if ( ( c2 >= 'a' ) && ( c2 <= 'z' ) ) {
-				c2 -= ('a' - 'A');
-			}
-			if (c1 < c2) {
-				return -1;		// strings less than
-			}
-         else if ( c1 > c2 ) {
-            return 1;      // strings greater than
-         }
-		}
-	} while (c1);
-
-	return 0;		// strings are equal
-}
-
-int Q_stricmp (const char *s1, const char *s2) {
-	return Q_stricmpn (s1, s2, 99999);
-}
+// Q_strcat, Q_strlwr, Q_strncpyz, Q_stricmpn, Q_stricmp, and Q_CleanStr live
+// in src/core/q_string.cpp (GAME-02).
 
 void Com_sprintf (char *dest, int size, const char *fmt, ...)
 {
@@ -1183,27 +1116,6 @@ void Com_BackslashToSlash( char *str )
 		   }
       }
    }
-
-char *Q_CleanStr( char *string ) {
-	char*	d;
-	char*	s;
-	int		c;
-
-	s = string;
-	d = string;
-	while ((c = *s) != 0 ) {
-		if ( Q_IsColorString( s ) ) {
-			s++;
-		}
-		else if ( ( c >= 0x20 ) && ( c <= 0x7E ) ) {
-			*d++ = c;
-		}
-		s++;
-	}
-	*d = '\0';
-
-	return string;
-}
 
 /*
 =====================================================================

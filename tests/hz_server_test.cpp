@@ -542,10 +542,53 @@ void TestLiveEf2CampaignMaps()
 	fs::remove_all(saveDir, ec);
 }
 
+extern "C" {
+void AngleVectors(const float angles[3], float forward[3], float right[3], float up[3]);
+void AngleVectorsLeft(const float angles[3], float forward[3], float left[3], float up[3]);
+void AnglesToAxis(const float angles[3], float axis[3][3]);
+float AngleNormalize360(float angle);
+float AngleNormalize180(float angle);
+float AngleDelta(float angle1, float angle2);
+float Q_rsqrt(float number);
+void ClearBounds(float mins[3], float maxs[3]);
+int BoundsClear(const float mins[3], const float maxs[3]);
+}
+
+void TestUnifiedCoreMath()
+{
+	// GAME-02: verify core AngleVectors (+right) vs Ritual AngleVectorsLeft (+left)
+	// and AnglesToAxis (+left in axis[1]) do not flip entity orientation.
+	const float ang[3] = { 0.0f, 0.0f, 0.0f };
+	float fwd[3], right[3], left[3], up[3];
+	AngleVectors(ang, fwd, right, up);
+	AngleVectorsLeft(ang, fwd, left, up);
+	Check(std::fabs(fwd[0] - 1.0f) < 1e-4f, "AngleVectors forward == +X at yaw=0");
+	Check(std::fabs(right[1] + 1.0f) < 1e-4f, "core AngleVectors right == -Y at yaw=0");
+	Check(std::fabs(left[1] - 1.0f) < 1e-4f, "AngleVectorsLeft left == +Y at yaw=0");
+	float axis[3][3];
+	AnglesToAxis(ang, axis);
+	Check(std::fabs(axis[1][1] - 1.0f) < 1e-4f, "AnglesToAxis axis[1] == +Y (+left) at yaw=0");
+
+	// Exact float wrap without 16-bit quantization and safe Q_rsqrt(0).
+	Check(std::fabs(AngleNormalize360(45.123f) - 45.123f) < 1e-4f,
+		  "AngleNormalize360 preserves float precision");
+	Check(std::fabs(AngleNormalize360(-30.5f) - 329.5f) < 1e-4f,
+		  "AngleNormalize360 wraps negative angles cleanly");
+	Check(std::fabs(AngleDelta(10.0f, 350.0f) - 20.0f) < 1e-4f,
+		  "AngleDelta wraps shortest arc across 0/360");
+	Check(Q_rsqrt(0.0f) == 0.0f, "Q_rsqrt(0) returns 0 without NaN/assert");
+	Check(std::fabs(Q_rsqrt(4.0f) - 0.5f) < 1e-5f, "Q_rsqrt(4) == 0.5");
+
+	float mins[3], maxs[3];
+	ClearBounds(mins, maxs);
+	Check(BoundsClear(mins, maxs) != 0, "BoundsClear matches core ClearBounds sentinel");
+}
+
 } // namespace
 
 int main()
 {
+	TestUnifiedCoreMath();
 	TestWorldCollisionBoxSweep();
 	TestPlayerClipAndColMeshFloor();
 	TestLiveEf2CampaignMaps();

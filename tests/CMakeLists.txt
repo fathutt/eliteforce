@@ -559,17 +559,15 @@ df3_add_cxx_test(hz_server_test        PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_color.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	DEFINES ${_df3_test_arch_def}
 	LIBS hazard_server_host
 )
 if(NOT MSVC)
 	target_compile_options(hz_server_test PRIVATE -Wno-error)
-endif()
-if(WIN32)
-	add_custom_command(TARGET hz_server_test POST_BUILD
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			"$<TARGET_FILE:hazard_game>" "$<TARGET_FILE_DIR:hz_server_test>"
-		COMMENT "hazard_game.dll -> $<TARGET_FILE_DIR:hz_server_test>")
 endif()
 df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
 	SOURCES

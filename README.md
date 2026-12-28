@@ -45,7 +45,7 @@ CC=clang CXX=clang++ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBuildT
 cmake --build build --parallel
 ```
 
-Produces `build/hazard` and `build/src/game/fgame/libhazard_game.so`.
+Produces `build/hazard` (single unified executable with statically linked game module).
 Requires `glslc` (for `assets/shaders.pak`) and `nasm` (for `libvpx`).
 
 ### Windows (MSVC + Ninja)
@@ -57,7 +57,7 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBuildTests=OFF
 cmake --build build --parallel
 ```
 
-Produces `build\hazard.exe`, `build\hazard_game.dll`, and `build\OpenAL32.dll`.
+Produces `build\hazard.exe` and `build\OpenAL32.dll`.
 
 ### CMake Options
 

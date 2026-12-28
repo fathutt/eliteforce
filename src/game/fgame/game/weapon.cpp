@@ -1804,7 +1804,7 @@ void Weapon::GetMuzzlePosition( Vector *position, Vector *forward, Vector *right
 	// Assign player based variables
 	
 	// Get our f, r, u vectors and set an endpoint
-	AngleVectors( pview, f, r, u );
+	AngleVectorsLeft( pview, f, r, u );
 	
 	// Create our point in worldspace.  Lots of hardcoded crap here.  
 	// This will only work correctly with the default FOV (since we don't have access any real numbers)
@@ -1882,7 +1882,7 @@ void Weapon::GetMuzzlePosition( Vector *position, Vector *forward, Vector *right
 	
 	// Now set a NEW f,r,u vector based on changed needed to hit the center of the screen
 	Vector f2 = trace.endpos - *position;
-	AngleVectors( f2.toAngles(), f, r, u );
+	AngleVectorsLeft( f2.toAngles(), f, r, u );
 	
 	if ( forward ) 
 		*forward = f;
@@ -2018,7 +2018,7 @@ void Weapon::Shoot( Event *ev )
 		if (g_aimviewangles->integer || ( player->client->ps.pm_type == PM_SECRET_MOVE_MODE ) ) // use viewangles to aim instead of player muzzle orientation thing
 		{
 			vec3_t fwd;
-			AngleVectors(owner->client->ps.viewangles,fwd,NULL,NULL);
+			AngleVectorsLeft(owner->client->ps.viewangles,fwd,NULL,NULL);
 			forward = fwd;
 		}
 		// Apply spread

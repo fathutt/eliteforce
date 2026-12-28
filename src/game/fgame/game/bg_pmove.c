@@ -2230,7 +2230,7 @@ void PM_UpdateLeanIn( playerState_t* ps, const usercmd_t* cmd )
 	VectorCopy( ps->viewangles, playerViewAngles );
 	playerViewAngles[ROLL] = 0;
 
-	AngleVectors( ps->viewangles, NULL, leftVector, NULL );
+	AngleVectorsLeft( ps->viewangles, NULL, leftVector, NULL );
 	VectorMA( viewOrigin, leanDelta, leftVector, leanTraceEnd );
 	
 	
@@ -2467,10 +2467,10 @@ void PmoveSingle (pmove_t *pmove)
 		{
 		PM_UpdateViewAngles( pm->ps, &pm->cmd );
 
-		AngleVectors( pm->ps->viewangles, pml.forward, pml.left, pml.up );
+		AngleVectorsLeft( pm->ps->viewangles, pml.forward, pml.left, pml.up );
 	   VectorClear( tempVec );
 	   tempVec[ YAW ] = pm->ps->viewangles[ YAW ];
-		AngleVectors( tempVec, pml.flat_forward, pml.flat_left, pml.flat_up );
+		AngleVectorsLeft( tempVec, pml.flat_forward, pml.flat_left, pml.flat_up );
 		}
 
 	if ( pm->ps->in_vehicle )

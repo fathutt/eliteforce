@@ -1126,7 +1126,7 @@ void Projectile::Think( void )
 						}
 					}
 				}
-				AngleVectors( angles, f, r, u );
+				AngleVectorsLeft( angles, f, r, u );
 				orientation[0][0] = f.x; orientation[0][1] = f.y; orientation[0][2] = f.z;
 				orientation[1][0] = r.x; orientation[1][1] = r.y; orientation[1][2] = r.z;
 				orientation[2][0] = u.x; orientation[2][1] = u.y; orientation[2][2] = u.z;

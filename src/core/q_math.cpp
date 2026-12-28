@@ -364,20 +364,10 @@ float Com_AbsClamp( float min, float max, float value )
 
 float Q_rsqrt( float number )
 {
-	byteAlias_t t;
-	float x2, y;
-	const float threehalfs = 1.5F;
-
-	x2 = number * 0.5F;
-	y  = number;
-	t.f  = number;
-	t.i  = 0x5f3759df - ( t.i >> 1 );               // what the fuck?
-	y  = t.f;
-	y  = y * ( threehalfs - ( x2 * y * y ) );   // 1st iteration
-												//	y  = y * ( threehalfs - ( x2 * y * y ) );   // 2nd iteration, this can be removed
-
-	assert( !Q_isnan(y) );
-	return y;
+	if ( number <= 0.0f ) {
+		return 0.0f;
+	}
+	return 1.0f / sqrtf( number );
 }
 
 float Q_fabs( float f )
@@ -514,7 +504,14 @@ returns angle normalized to the range [0 <= angle < 360]
 =================
 */
 float AngleNormalize360 ( float angle ) {
-	return (360.0f / 65536) * ((int)(angle * (65536 / 360.0f)) & 65535);
+	if ( !isfinite( angle ) ) {
+		return 0.0f;
+	}
+	angle = fmodf( angle, 360.0f );
+	if ( angle < 0.0f ) {
+		angle += 360.0f;
+	}
+	return angle;
 }
 
 /*

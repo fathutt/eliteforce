@@ -389,9 +389,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 			add_custom_command(TARGET ${ProjectName} POST_BUILD
 				COMMAND ${CMAKE_COMMAND} -E copy_if_different
 					"$<TARGET_FILE:OpenAL>" "$<TARGET_FILE_DIR:${ProjectName}>"
-				COMMAND ${CMAKE_COMMAND} -E copy_if_different
-					"$<TARGET_FILE:hazard_game>" "$<TARGET_FILE_DIR:${ProjectName}>"
-				COMMENT "OpenAL32.dll + hazard_game.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
+				COMMENT "OpenAL32.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
 
 			# AND THE ENTRY POINT NAMED, which SDL2 used to name for us.
 			#

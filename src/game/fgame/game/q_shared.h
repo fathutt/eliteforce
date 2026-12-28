@@ -594,7 +594,6 @@ void VectorInverse (vec3_t v);
 void Vector4Scale( const vec4_t in, vec_t scale, vec4_t out );
 void VectorRotate( const vec3_t in, const vec3_t matrix[3], vec3_t out );
 int Q_log2(int val);
-unsigned short NormalToLatLong( const vec3_t normal );
 
 
 int		Q_rand( int *seed );
@@ -1799,7 +1798,8 @@ SYSTEM MATH
 void MatrixMultiply( const float in1[3][3], const float in2[3][3], float out[3][3] );
 void AnglesToAxis( const vec3_t angles, vec3_t axis[3] );
 void AxisToAngles( vec3_t axis[3], vec3_t angles );
-void AngleVectors( const vec3_t angles, vec3_t forward, vec3_t left, vec3_t up);
+// Ritual EF2 2nd arg is +left (core AngleVectors returns +right).
+void AngleVectorsLeft( const vec3_t angles, vec3_t forward, vec3_t left, vec3_t up );
 void PerpendicularVector( vec3_t dst, const vec3_t src );
 void EulerToQuat( float ang[ 3 ], float q[ 4 ] );
 void MatToQuat( const float srcMatrix[ 3 ][ 3 ], float destQuat[ 4 ] );

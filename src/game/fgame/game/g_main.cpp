@@ -997,13 +997,7 @@ Returns a pointer to the structure with all entry points
 and global variables
 =================
 */
-#ifdef _WIN32
-#define EF2_GAME_EXPORT __declspec(dllexport)
-#else
-#define EF2_GAME_EXPORT __attribute__((visibility("default")))
-#endif
-
-extern "C" EF2_GAME_EXPORT game_export_t *GetGameAPI( game_import_t *import )
+extern "C" game_export_t *GetGameAPI( game_import_t *import )
 {
 	gi = *import;
 	
@@ -2210,18 +2204,6 @@ void Com_Error ( int level, const char *error, ... )
 	va_end (argptr);
 
 	gi.Error( level, "%s", text);
-}
-
-void Sys_Error( const char *error, ... )
-{
-	va_list	argptr;
-	char		text[4096];
-	
-	va_start (argptr, error);
-	vsprintf (text, error, argptr);
-	va_end (argptr);
-	
-	gi.Error (ERR_FATAL, "%s", text);
 }
 
 void Com_Printf( const char *msg, ... )

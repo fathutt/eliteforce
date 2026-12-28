@@ -11,10 +11,12 @@ set(HZ_SHARED_SOURCES
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplayformulamanager.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplaymanager.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/output.cpp"
-	"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	)
 
-add_library(hazard_game SHARED
+# GAME-02: object library linked directly into hazard / hazard.exe (no DLL boundary;
+# OBJECT prevents static-archive stripping of CLASS_DECLARATION self-registrars on
+# both Linux ld and MSVC, while core math/color/string/dfscript come from src/core/).
+add_library(hazard_game OBJECT
 	${HZ_GAME_SOURCES}
 	${HZ_SHARED_SOURCES}
 	)
@@ -24,10 +26,6 @@ set_target_properties(hazard_game PROPERTIES
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
 	C_STANDARD 11
-	C_VISIBILITY_PRESET hidden
-	CXX_VISIBILITY_PRESET hidden
-	VISIBILITY_INLINES_HIDDEN ON
-	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
 	)
 
 target_include_directories(hazard_game PRIVATE
@@ -56,7 +54,10 @@ target_include_directories(hazard_server_host PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared"
 	"${CMAKE_CURRENT_SOURCE_DIR}/exec"
 	)
-target_link_libraries(hazard_server_host PUBLIC hazard_game detour recast)
+target_link_libraries(hazard_server_host PUBLIC detour recast)
+# Propagate OBJECT files directly to linked executables so static archive
+# stripping never drops CLASS_DECLARATION self-registrars on ld or MSVC.
+target_sources(hazard_server_host INTERFACE $<TARGET_OBJECTS:hazard_game>)
 if(NOT MSVC)
 	target_compile_options(hazard_server_host PRIVATE -Wno-error)
 endif()
