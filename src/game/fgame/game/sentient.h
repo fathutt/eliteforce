@@ -62,6 +62,11 @@ extern Event EV_Weapon_AltDrawBowStrain;
 
 extern Event EV_Sentient_SetMyArmorAmount;
 
+// GAME-10: Externalized events for decomposed translation units
+extern Event EV_Sentient_HealAtInterval;
+extern Event EV_Sentient_OnFire;
+
+
 // Shutup compiler
 class Armor;
 class Weapon;

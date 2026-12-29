@@ -235,6 +235,14 @@ extern Event EV_StopStasis;
 extern Event EV_AddHealthOverTime;
 
 extern Event EV_SimplePlayDialog;
+
+// GAME-10: Externalized events for decomposed translation units
+extern Event EV_CinematicAnimDone;
+extern Event EV_DeathSink;
+extern Event EV_EntityRenderEffects;
+extern Event EV_MorphControl;
+extern Event EV_SetOriginEveryFrame;
+
 // Define ScriptMaster
 class ScriptMaster;
 

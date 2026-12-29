@@ -1728,4 +1728,11 @@ extern Event EV_Player_DualWield;
 extern Event EV_Player_SpawnActor;
 extern Event EV_Player_StopWatchingEntity;
 
+// GAME-10: Externalized events for decomposed translation units
+extern Event EV_Player_Dead;
+extern Event EV_Player_LogStats;
+extern Event EV_Player_Turn;
+extern Event EV_Player_TurnUpdate;
+
+
 #endif /* player.h */

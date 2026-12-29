@@ -32,6 +32,10 @@ extern Event EV_Projectile_Explode;
 extern Event EV_Projectile_UpdateBeam;
 extern Event EV_Actor_ProjectileClose;
 
+// GAME-10: Externalized events for decomposed translation units
+extern Event EV_Projectile_ClearOwner;
+
+
 //------------------------- CLASS ------------------------------
 //
 // Name:			Projectile

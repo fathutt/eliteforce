@@ -30,6 +30,20 @@ class Weapon;
 extern Event EV_Weapon_GiveStartingAmmo;
 extern Event EV_Weapon_GiveAmmoBoost;
 
+#define TargetIdleTime 0.2
+// GAME-10: Externalized events for decomposed translation units
+extern Event EV_Weapon_ClearViewShake;
+extern Event EV_Weapon_DoneFiring;
+extern Event EV_Weapon_DoneReloading;
+extern Event EV_Weapon_DoneReloadingBurst;
+extern Event EV_Weapon_DoneSwitchToMiddle;
+extern Event EV_Weapon_DoneSwitching;
+extern Event EV_Weapon_Idle;
+extern Event EV_Weapon_ReduceViewShake;
+extern Event EV_Weapon_StartViewShake;
+extern Event EV_Weapon_Zoom;
+
+
 typedef enum
 	{
 	FT_NONE,
