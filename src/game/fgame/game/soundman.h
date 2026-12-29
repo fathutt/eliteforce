@@ -21,44 +21,11 @@
 
 #include "g_local.h"
 #include "entity.h"
-#include "trigger.h"
 
 class SoundManager : public Listener
    {
    protected:
-      int               currentFacet;
-      Entity            *current;
       Container<Entity *> soundList;
-
-      void              AddSpeaker( Event *ev );
-      void              AddRandomSpeaker( Event *ev );
-      void              AddMusicTrigger( Event *ev );
-      void              AddReverbTrigger( Event *ev );
-      void              Replace( Event *ev );
-      void              Delete( Event *ev );
-      void              MovePlayer( Event *ev );
-      void              Next( Event *ev );
-      void              Previous( Event *ev );
-      void              ShowingSounds( Event *ev );
-      void              Show( Event *ev );
-      void              Hide( Event *ev );
-      void              Save( Event *ev );
-      void              UpdateEvent( Event *ev );
-      void              ResetEvent( Event *ev );
-      void              GlobalTranslateEvent( Event *ev );
-      void              SwitchFacetEvent( Event *ev );
-      void              PreviewReverbEvent( Event *ev );
-      void              ResetReverbEvent( Event *ev );
-
-      void              Show( void );
-      void              UpdateUI( void );
-      void              Save( void );
-      void              CurrentLostFocus( void );
-      void              CurrentGainsFocus( void );
-      void              UpdateSpeaker( TriggerSpeaker * speaker );
-      void              UpdateRandomSpeaker( RandomSpeaker * speaker );
-      void              UpdateTriggerMusic( TriggerMusic * music );
-      void              UpdateTriggerReverb( TriggerReverb * reverb );
 
    public:
       CLASS_PROTOTYPE( SoundManager );
@@ -79,12 +46,8 @@ inline void SoundManager::Archive
    {
    int               i;
    int               num;
-   int               currentFacet;
 
    Listener::Archive( arc );
-
-   arc.ArchiveInteger( &currentFacet );
-   arc.ArchiveObjectPointer( ( Class ** )&current );
 
    if ( arc.Saving() )
       {
@@ -105,4 +68,4 @@ inline void SoundManager::Archive
 
 extern SoundManager SoundMan;
 
-#endif /* camera.h */
+#endif /* __SOUND_MANAGER_H__ */

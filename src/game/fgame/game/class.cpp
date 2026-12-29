@@ -27,26 +27,10 @@
 #include <stdarg.h>
 
 
-#if defined( GAME_DLL )
-
 #include "g_local.h"
-
-#elif defined ( CGAME_DLL )
-
-#include "cg_local.h"
-#include "listener.h"
-#include <qcommon/qcommon.h>
-
-#else
-
-#include "listener.h"
-#include <qcommon/qcommon.h>
-
-#endif
 
 #include "class.h"
 #include "Linklist.h"
-#include <qcommon/output.h>
 
 int totalmemallocated = 0;
 int numclassesallocated = 0;
@@ -355,14 +339,7 @@ void * Class::operator new( size_t s )
 	// Preserve 16-byte / max_align_t alignment on x86_64 (matching debug layout).
 	const size_t headerSize = 16;
 	const size_t totalSize = headerSize + ( s > 0 ? s : 1 );
-	size_t *p;
-#if defined( GAME_DLL )
-	p = ( size_t * )gi.Malloc( (int)totalSize );
-#elif defined( CGAME_DLL )
-	p = ( size_t * )cgi.Malloc( (int)totalSize );
-#else
-	p = ( size_t * )Z_TagMalloc( (int)totalSize, TAG_CLIENT );
-#endif
+	size_t *p = ( size_t * )gi.Malloc( (int)totalSize );
 	p[ 0 ] = totalSize;
 	totalmemallocated += (int)totalSize;
 	numclassesallocated++;
@@ -377,13 +354,7 @@ void Class::operator delete( void *ptr )
 	size_t *p = ( size_t * )( (byte *)ptr - headerSize );
 	totalmemallocated -= (int)p[ 0 ];
 	numclassesallocated--;
-#if defined( GAME_DLL )
 	gi.Free( p );
-#elif defined( CGAME_DLL )
-	cgi.Free( p );
-#else
-	Z_Free( p );
-#endif
 }
 
 #else
@@ -397,14 +368,7 @@ void * Class::operator new( size_t s )
 	// Preserve 16-byte alignment on x86_64: 16-byte header (2 x uint64_t) + 4-byte tail sentinel.
 	const size_t headerSize = 16;
 	const size_t totalSize = headerSize + s + sizeof( int );
-	uint64_t *p;
-#if defined( GAME_DLL )
-	p = ( uint64_t * )gi.Malloc( (int)totalSize );
-#elif defined( CGAME_DLL )
-	p = ( uint64_t * )cgi.Malloc( (int)totalSize );
-#else
-	p = ( uint64_t * )Z_TagMalloc( (int)totalSize, TAG_CLIENT );
-#endif
+	uint64_t *p = ( uint64_t * )gi.Malloc( (int)totalSize );
 	memset( p, 0xaa, totalSize );
 #ifdef MEMORY_LEAK_TEST
 	p[ 0 ] = (uint64_t)(classindex++);
@@ -432,13 +396,7 @@ void Class::operator delete( void *ptr )
 	
 	totalmemallocated -= (int)totalSize;
 	numclassesallocated--;
-#if defined( GAME_DLL )
 	gi.Free( p );
-#elif defined( CGAME_DLL )
-	cgi.Free( p );
-#else
-	Z_Free( p );
-#endif
 }
 
 #endif
@@ -675,209 +633,6 @@ void ClassEvents( const char *classname, qboolean print_to_disk )
 	delete[] order;
 	delete[] set;
 }
-
-static int dump_numclasses;
-static int dump_numevents;
-void DumpClass( FILE * class_file, const char * className, int typeFlag )
-{
-	ClassDef		*c;
-	ResponseDef<Class> *r;
-	int			ev;
-	int			i;
-	int			num;
-	Event       **events;
-	
-	c = getClass( className );
-	if ( !c )
-	{
-		return;
-	}
-	
-	num = Event::NumEventCommands();
-	
-	events = new Event *[ num ];
-	memset( events, 0, sizeof( Event * ) * num );
-	
-	// gather event responses for this class
-	r = c->responses;
-	if ( r )
-	{
-		for( i = 0; r[ i ].event != NULL; i++ )
-		{
-			ev = ( int )*r[ i ].event;
-			if ( r[ i ].response )
-			{
-				events[ ev ] = r[ i ].event;
-			}
-		}
-	}
-	
-	CLASS_Print( class_file, "\n");
-	if ( c->classID[ 0 ] )
-	{
-		CLASS_Print( class_file, "<h2> <a name=\"%s\">%s (<i>%s</i>)</a>", c->classname, c->classname, c->classID );
-	}
-	else
-	{
-		CLASS_Print( class_file, "<h2> <a name=\"%s\">%s</a>", c->classname, c->classname );
-	}
-	
-	// print out lineage
-	for( c = c->super; c != NULL; c = c->super )
-	{
-		CLASS_Print( class_file, " -> <a href=\"#%s\">%s</a>", c->classname, c->classname );
-	}
-	CLASS_Print( class_file, "</h2>\n");
-	
-	dump_numclasses++;
-	
-	CLASS_Print( class_file, "<BLOCKQUOTE>\n");
-	for( i = 1; i < num; i++ )
-	{
-		int index;
-		
-		index = Event::MapSortedEventIndex( i );
-		if ( events[ index ] )
-		{
-			Event::PrintEventDocumentation( events[ index ], class_file, true, typeFlag );
-			dump_numevents++;
-		}
-	}
-	CLASS_Print( class_file, "</BLOCKQUOTE>\n");
-	delete[] events;
-}
-
-void DumpAllClasses( int typeFlag, int outputType, const char *filename )
-{
-	str defaultname;
-#if defined( GAME_DLL )
-	defaultname = "g_allclasses";
-#elif defined( CGAME_DLL )
-	defaultname = "cg_allclasses";
-#else
-	defaultname = "cl_allclasses";
-#endif
-	
-	if ( outputType == OUTPUT_HTML || !outputType )
-	{
-		HTMLDocFileOutput *hdout = new HTMLDocFileOutput();
-		if ( filename )
-			hdout->Write(filename, classlist, typeFlag);
-		else
-			hdout->Write(defaultname, classlist, typeFlag);
-		delete hdout;
-	}
-	
-	if ( outputType == OUTPUT_CMD || !outputType )
-	{
-		ToolDocFileOutput *dout = new ToolDocFileOutput();
-		if ( filename )
-			dout->Write(filename, classlist, typeFlag);
-		else
-			dout->Write(defaultname, classlist, typeFlag);
-		delete dout;
-	}
-
-/*
-   int i, j, num, smallest;
-	ClassDef *c;
-   FILE * class_file;
-   str class_filename;
-   str class_title;
-   str classes[ MAX_CLASSES ];
-
-#if defined( GAME_DLL )
-	class_filename = "g_allclasses.html";
-   class_title = "Game Module";
-#elif defined( CGAME_DLL )
-	class_filename = "cg_allclasses.html";
-   class_title = "Client Game Module";
-#else
-	class_filename = "cl_allclasses.html";
-   class_title = "Client Module";
-#endif
-
-	class_file = fopen( class_filename.c_str(), "w" );
-	if ( class_file == NULL )
-		return;
-
-   // construct the HTML header for the document
-   CLASS_Print( class_file, "<HTML>\n");
-   CLASS_Print( class_file, "<HEAD>\n");
-   CLASS_Print( class_file, "<Title>%s Classes</Title>\n", class_title.c_str() );
-   CLASS_Print( class_file, "</HEAD>\n");
-   CLASS_Print( class_file, "<BODY>\n");
-   CLASS_Print( class_file, "<H1>\n");
-   CLASS_Print( class_file, "<center>%s Classes</center>\n", class_title.c_str() );
-   CLASS_Print( class_file, "</H1>\n");
-#if defined( GAME_DLL )
-   //
-   // print out some commonly used classnames
-   //
-   CLASS_Print( class_file, "<h2>" );
-   CLASS_Print( class_file, "<a href=\"#Actor\">Actor</a>, " );
-   CLASS_Print( class_file, "<a href=\"#Animate\">Animate</a>, " );
-   CLASS_Print( class_file, "<a href=\"#Entity\">Entity</a>, " );
-   CLASS_Print( class_file, "<a href=\"#ScriptSlave\">ScriptSlave</a>, " );
-   CLASS_Print( class_file, "<a href=\"#ScriptThread\">ScriptThread</a>, " );
-   CLASS_Print( class_file, "<a href=\"#Sentient\">Sentient</a>, " );
-   CLASS_Print( class_file, "<a href=\"#Trigger\">Trigger</a>, " );
-   CLASS_Print( class_file, "<a href=\"#World\">World</a>" );
-   CLASS_Print( class_file, "</h2>" );
-#endif
-
-   dump_numclasses = 0;
-   dump_numevents = 0;
-
-   // get all the classes
-   num = 0;
-	for( c = classlist->next; c != classlist; c = c->next )
-		{
-      if ( num < MAX_CLASSES )
-         {
-         classes[ num++ ] = c->classname;
-         }
-		}
-
-   // go through and process each class from smallest to greatest
-   for( i = 0; i < num; i++ )
-      {
-      smallest = -1;
-      for( j = 0; j < num; j++ )
-         {
-         if ( classes[ j ].length() > 1 )
-            {
-            if ( smallest >= 0 )
-               {
-               if ( classes[ j ].icmp( classes[ smallest ] ) < 0 )
-                  {
-                  smallest = j;
-                  }
-               }
-            else
-               {
-               smallest = j;
-               }
-            }
-         }
-      DumpClass( class_file, classes[ smallest ], typeFlag );
-      // delete the name from the list
-      classes[ smallest ] = "";
-      }
-
-	if ( class_file != NULL )
-		{
-      CLASS_Print( class_file, "<H2>\n");
-      CLASS_Print( class_file, "%d %s Classes.<BR>%d %s Events.\n", dump_numclasses, class_title.c_str(), dump_numevents, class_title.c_str() );
-      CLASS_Print( class_file, "</H2>\n");
-      CLASS_Print( class_file, "</BODY>\n");
-      CLASS_Print( class_file, "</HTML>\n");
-		CLASS_DPrintf( "Dumped all classes to file %s\n", class_filename.c_str() );
-		fclose( class_file );
-		}
-*/
-}
-
 
 void ShutdownClasses( void )
 {

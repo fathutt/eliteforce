@@ -1981,10 +1981,6 @@ void ScriptThread::ObjectMoveDone
 		return;
 		}
 
-#if 0
-   gi.DPrintf( "Move done %d:'%s'\n", obj->entnum, obj->TargetName() );
-#endif
-
 	if ( WaitingFor( obj ) )
 		{
       waitingNumObjects--;

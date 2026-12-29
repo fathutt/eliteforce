@@ -10,7 +10,6 @@ set(HZ_SHARED_SOURCES
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplaydatabase.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplayformulamanager.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/gameplaymanager.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/shared/qcommon/output.cpp"
 	)
 
 # GAME-02: object library linked directly into hazard / hazard.exe (no DLL boundary;

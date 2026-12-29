@@ -1063,40 +1063,6 @@ void G_ClientEndServerFrames( void )
 	}
 }
 
-//==================
-//FindIntermissionPoint
-//==================
-void FindIntermissionPoint( void )
-{
-	Entity   *ent, *target;
-	vec3_t	dir;
-	
-	// find the intermission spot
-	ent = G_FindClass( NULL, "info_player_intermission" );
-	
-	if ( ent )
-	{
-		level.m_intermission_origin = ent->origin;
-		level.m_intermission_angle  = ent->angles;
-		
-		// if it has a target, look towards it
-		if ( ent->target )
-		{
-			target = G_FindTarget( NULL, ent->Target() );
-			if ( target )
-            {
-				VectorSubtract( target->origin, level.m_intermission_origin, dir );
-				vectoangles( dir, level.m_intermission_angle );
-			}
-		}
-	   }
-	else
-	{
-		level.m_intermission_origin = vec_zero;
-		level.m_intermission_angle  = vec_zero;
-	}
-}
-
 void G_MoveClientToIntermission( Entity *ent )
 {
 	assert( ent );
@@ -1112,53 +1078,6 @@ void G_MoveClientToIntermission( Entity *ent )
 		player->client->ps.pm_flags |= PMF_INTERMISSION;
 		player->flags |= FL_IMMOBILE;
 	}
-}
-
-// This is for multiplayer exiting
-void G_BeginIntermission2( void )
-{
-	gentity_t   *client;
-	Entity      *ent;
-	int         i;
-	
-	if ( level.intermissiontime )
-	{
-		// already activated
-		return;
-	}
-	
-	// Save the time intermission started
-	level.intermissiontime = level.time;
-	// Freeze all players
-	level.playerfrozen = true;
-	// Find an intermission spot
-	FindIntermissionPoint();
-	
-	// find an intermission spot
-	ent = G_FindClass( NULL, "info_player_intermission" );
-	
-	// Only do the camera stuff if the node exists.
-	if ( ent )
-	{
-		SetCamera( ent, CAMERA_SWITCHTIME );
-	}
-	
-	// Display scores for all the clients
-	for( i = 0; i < maxclients->integer; i++ )
-	{
-		client = g_entities + i;
-		if ( !client->inuse )
-		{
-			continue;
-		}
-		
-		ent = G_GetEntity( client->s.number );
-		G_MoveClientToIntermission( ent );
-	}
-	
-	// tell the script that the player's not ready so that if we return to this map,
-	// we can do something about it.
-	Director.PlayerNotReady();
 }
 
 void G_BeginIntermission( const char *map )
@@ -1832,35 +1751,6 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 				ent->client->pers.netname[ length + 2 ] = 0;
 			}
 		}
-		
-		// set deathmatch model
-		s = Info_ValueForKey( userinfo, "mp_playermodel" );
-		if ( !s )
-		{
-			assert( 0 );
-			return;
-		}
-		
-		strncpy( ent->client->pers.mp_playermodel, s, sizeof( ent->client->pers.mp_playermodel ) - 1 );
-		
-		// Low bandwidth
-		s = Info_ValueForKey( userinfo, "mp_lowBandwidth" );
-		if ( !s )
-		{
-			assert( 0 );
-			return;
-		}
-
-		ent->client->pers.mp_lowBandwidth = atoi( s );
-
-		// Persistant morph controllers
-		s = Info_ValueForKey( userinfo, "dm_morph_c1" );
-		if ( !s )
-		{
-			assert( 0 );
-			return;
-		}
-		strncpy( ent->client->pers.dm_morph_c1, s, sizeof( ent->client->pers.dm_morph_c1 ) - 1 );
 		
 		// send over a subset of the userinfo keys so other clients can
 		// print scoreboards, display models, and play custom sounds

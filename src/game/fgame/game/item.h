@@ -59,7 +59,6 @@ class Item : public Trigger
 		str						pickup_thread;
 		qboolean				no_remove;
 		int						bot_inventory_index;
-		MultiplayerItemType		_mpItemType;
 		int						_missingSkin;
 		
 		void					ItemTouch( Event *ev );
@@ -122,8 +121,6 @@ class Item : public Trigger
 
 		void					SetSkillLevel( float skillLevel );
 		float					GetSkillLevel();
-
-		MultiplayerItemType		getMultiplayerItemType( void );
 
 		void					iconNameEvent( Event *ev );
 		int						getIcon( void ) { return _iconIndex; }
@@ -194,26 +191,12 @@ inline void Item::Archive( Archiver &arc )
 	arc.ArchiveBoolean( &no_remove );
 
 	arc.ArchiveInteger( &bot_inventory_index );
-	ArchiveEnum( _mpItemType, MultiplayerItemType );
 	arc.ArchiveInteger( &_missingSkin );
 
 	arc.ArchiveBoolean( &has_been_looked_at );
 
 	arc.ArchiveFloat( &_nextPickupTime );
 }
-
-class MultiplayerItem : public Item
-{
-	public:
-		CLASS_PROTOTYPE( MultiplayerItem );
-									MultiplayerItem();
-
-		void						notifyMultiplayerItemTriggered( Event *ev );
-		void						notifyMultiplayerItemDestroyed( Event *ev );
-		void						notifyMultiplayerItemUsed( Event *ev );
-		void						damageEvent( Event *ev );
-		/* virtual */ void			cacheStrings( void );
-};
 
 class SecretItem : public Item
 {

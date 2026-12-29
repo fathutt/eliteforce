@@ -34,8 +34,6 @@
 
 #define STRING_PREALLOC_SIZE 16
 
-void TestStringClass( void );
-
 #if 1
 class __declspec( dllexport ) str
 #else

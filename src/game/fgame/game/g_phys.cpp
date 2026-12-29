@@ -270,16 +270,6 @@ int G_FlyMove( Entity *ent, const Vector &basevel, float time, int mask )
 	Vector	end;
 	float		time_left;
 	int		blocked;
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-	Vector   move;
-	Vector	v;
-#endif
-
-****************************************************************************/
-
 
 	edict = ent->edict;
 

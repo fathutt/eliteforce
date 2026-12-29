@@ -17,7 +17,6 @@
 #include "_pch_cpp.h"
 #include "gamecmds.h"
 #include "camera.h"
-#include "soundman.h"
 #include "navigate.h"
 #include "CinematicArmature.h"
 #include <qcommon/gameplaymanager.h>
@@ -31,27 +30,15 @@ typedef struct
 
 consolecmd_t G_ConsoleCmds[] =
 {
-	{ "vsay",				G_SayCmd,				true },
-	{ "vosay",				G_SayCmd,				true },
-	{ "tell",				G_TellCmd,				true },
-	{ "vtell",				G_TellCmd,				true },
-	{ "say",				G_SayCmd,				true },
-	{ "taunt",				G_TauntCmd,				true },
-	{ "vosay_team",			G_TeamSayCmd,			true },
-	{ "vsay_team",			G_TeamSayCmd,			true },
-	{ "tsay",				G_TeamSayCmd,			true },
-	{ "say_team",			G_TeamSayCmd,			true }, // added for BOTLIB
 	{ "eventlist",			G_EventListCmd,			false },
 	{ "pendingevents",		G_PendingEventsCmd,		false },
 	{ "eventhelp",			G_EventHelpCmd,			false },
 	{ "dumpevents",			G_DumpEventsCmd,		false },
 	{ "classevents",		G_ClassEventsCmd,		false },
 	{ "dumpclassevents",	G_DumpClassEventsCmd,	false },
-	{ "dumpallclasses",		G_DumpAllClassesCmd,	false },
 	{ "classlist",			G_ClassListCmd,			false },
 	{ "classtree",			G_ClassTreeCmd,			false },
 	{ "cam",				G_CameraCmd,			false },
-	{ "snd",				G_SoundCmd,				false },
 	{ "cin",				G_CinematicCmd,			false },
 //	{ "showvar",			G_ShowVarCmd,			false },
 	{ "script",				G_ScriptCmd,			false },
@@ -100,24 +87,8 @@ qboolean	G_ConsoleCommand( void )
 	result = false;
 	try
 	{
-		if ( dedicated->integer )
-		{
-			const char *cmd;
-
-			cmd = gi.argv( 0 );
-
-			if ( stricmp( cmd, "say" ) == 0 )
-			{
-				G_Say( NULL, false, false );
-				result = true;
-			}
-		}
-
-		if ( !result )
-		{
-			ent = &g_entities[ 0 ];
-			result = G_ProcessClientCommand( ent );
-		}
+		ent = &g_entities[ 0 ];
+		result = G_ProcessClientCommand( ent );
 	}
 	
 	catch( const char *error )
@@ -132,10 +103,9 @@ void G_ClientCommand( gentity_t *ent )
 {
 	try
 	{
-		if ( ent && !G_ProcessClientCommand( ent ) )
+		if ( ent )
 		{
-			// anything that doesn't match a command will be a chat
-			G_Say( ent, false, true );
+			G_ProcessClientCommand( ent );
 		}
 	}
 	
@@ -199,48 +169,6 @@ qboolean G_ProcessClientCommand( gentity_t *ent )
 	}
 	
 	return false;
-}
-
-/*
-==================
-Cmd_Say_f
-==================
-*/
-void G_Say( const gentity_t *ent, bool team, qboolean arg0 )
-{
-	str text;
-	const char	*p;
-	
-	if ( gi.argc() < 2 && !arg0 )
-	{
-		return;
-	}
-	
-	if ( arg0 )
-	{
-		text = gi.argv( 0 );
-		text += " ";
-		text += gi.args();
-	}
-	else
-	{
-		p = gi.args();
-		
-		if ( *p == '"' )
-		{
-			p++;
-			text = p;
-			text[ text.length() - 1 ] = 0;
-		}
-		else
-		{
-			text = p;
-		}
-	}
-	
-	(void)ent;
-	(void)team;
-	(void)text;
 }
 
 qboolean G_CameraCmd( const gentity_t *ent )
@@ -326,114 +254,6 @@ qboolean G_CinematicCmd( const gentity_t *ent )
 	}
 	
 	return true ;
-}
-
-qboolean G_SoundCmd( const gentity_t *ent )
-{
-	Event *ev;
-	const char *cmd;
-	int   i;
-	int   n;
-	
-	n = gi.argc();
-	if ( !n )
-	{
-		gi.WPrintf( "Usage: snd [command] [arg 1]...[arg n]\n" );
-		return true;
-	}
-	
-	cmd = gi.argv( 1 );
-	if ( Event::Exists( cmd ) )
-	{
-		ev = new Event( cmd );
-		ev->SetSource( EV_FROM_CONSOLE );
-		ev->SetConsoleEdict( NULL );
-		
-		for( i = 2; i < n; i++ )
-		{
-			ev->AddToken( gi.argv( i ) );
-		}
-		
-		SoundMan.ProcessEvent( ev );
-	}
-	else
-	{
-		gi.WPrintf( "Unknown sound command '%s'.\n", cmd );
-	}
-	
-	return true;
-}
-
-qboolean G_TellCmd( const gentity_t *ent )
-{
-	str text;
-	const char	*p;
-	int i;
-	int entnum;
-	
-	if ( gi.argc() < 3 )
-	{
-		return true;
-	}
-
-	entnum = atoi( gi.argv( 1 ) );
-	
-	for ( i = 2 ; i < gi.argc() ; i++ )
-	{
-		p = gi.argv( i );
-	
-		if ( *p == '"' )
-		{
-			p++;
-			text += p;
-			text[ text.length() - 1 ] = 0;
-		}
-		else
-		{
-			text += p;
-		}
-
-	}
-	
-	(void)ent;
-	(void)text;
-	(void)entnum;
-	return true;
-}
-
-qboolean G_SayCmd( const gentity_t *ent )
-{
-	G_Say( ent, false, false );
-
-	return true;
-}
-
-qboolean G_TeamSayCmd( const gentity_t *ent )
-{
-	G_Say( ent, true, false );
-
-	return true;
-}
-
-qboolean G_TauntCmd( const gentity_t *ent )
-{
-	str tauntName;
-	
-	if ( gi.argc() < 2 )
-	{
-		return true;
-	}
-	
-	tauntName = "taunt";
-	tauntName += gi.argv( 1 );
-	
-	if ( ent->entity && ent->entity->isSubclassOf( Player ) )
-	{
-		(void)ent;
-		(void)tauntName;
-	}
-
-	return true;
 }
 
 qboolean G_LocCmd( const gentity_t *ent )
@@ -624,39 +444,6 @@ qboolean G_DumpClassEventsCmd( const gentity_t *ent )
 		className = gi.argv( 1 );
 		ClassEvents( className, true );
 	}
-	return true;
-}
-
-qboolean G_DumpAllClassesCmd( const gentity_t *ent )
-{
-	const char *tmpstr = NULL;
-	const char *filename = NULL;
-	int typeFlag = EVENT_ALL;
-	int outputFlag = OUTPUT_ALL;
-	
-	if ( gi.argc() > 1 )
-	{   
-		tmpstr = gi.argv( 1 );
-		if ( !strcmp("tiki", tmpstr ) )
-			typeFlag = EVENT_TIKI_ONLY;
-		if ( !strcmp("script", tmpstr ) )
-			typeFlag = EVENT_SCRIPT_ONLY;
-	}
-	if ( gi.argc() > 2 )
-	{
-		tmpstr = gi.argv( 2 );
-		if ( !strcmp("html", tmpstr ) )
-			outputFlag = OUTPUT_HTML;
-		if ( !strcmp("cmdmap", tmpstr ) )
-			outputFlag = OUTPUT_CMD;
-	}
-	if ( gi.argc() > 3 )
-	{
-		filename = gi.argv( 3 );
-	}
-	
-	DumpAllClasses(typeFlag, outputFlag, filename);
-	
 	return true;
 }
 

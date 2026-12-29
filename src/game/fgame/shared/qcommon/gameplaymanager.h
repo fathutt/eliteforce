@@ -15,11 +15,6 @@ class GameplayManager;
 #include "gameplayformulamanager.h"
 #endif // GAME_DLL
 
-#ifdef CGAME_DLL
-#include "cg_local.h"
-#endif // CGAME_DLL
-
-
 #include "gameplaydatabase.h"
 
 //------------------------- CLASS ------------------------------

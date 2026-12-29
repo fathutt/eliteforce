@@ -604,155 +604,6 @@ void G_TraceEntities( const Vector &start, const Vector &mins, const Vector &max
 }
 
 /*
-================
-PlayersRangeFromSpot
-
-Returns the distance to the nearest player from the given spot
-================
-*/
-float	PlayersRangeFromSpot( const Entity *spot )
-{
-	Entity	*player;
-	float		bestplayerdistance;
-	Vector	v;
-	int		n;
-	float		playerdistance;
-	
-	bestplayerdistance = 9999999.0f;
-	for( n = 0; n < maxclients->integer; n++ )
-	{
-		if ( !g_entities[ n ].inuse || !g_entities[ n ].entity )
-		{
-			continue;
-		}
-		
-		player = g_entities[ n ].entity;
-		if ( player->health <= 0.0f )
-		{
-			continue;
-		}
-		
-		v = spot->origin - player->origin;
-		playerdistance = v.length();
-		
-		if ( playerdistance < bestplayerdistance )
-		{
-			bestplayerdistance = playerdistance;
-		}
-	}
-	
-	return bestplayerdistance;
-}
-
-/*
-================
-SelectRandomDeathmatchSpawnPoint
-
-go to a random point, but NOT the two points closest
-to other players
-================
-*/
-Entity *SelectRandomDeathmatchSpawnPoint( const str &spawnpoint_type )
-{
-	Entity	*spot, *spot1, *spot2;
-	int		count = 0;
-	int		selection;
-	float		range, range1, range2;
-	
-	spot = NULL;
-	range1 = range2 = 99999;
-	spot1 = spot2 = NULL;
-	
-	for( spot = G_FindClass( spot, spawnpoint_type ); spot ; spot = G_FindClass( spot, spawnpoint_type ) )
-	{
-		count++;
-		range = PlayersRangeFromSpot( spot );
-		if ( range < range1 )
-		{
-			range1 = range;
-			spot1 = spot;
-		}
-		else if (range < range2)
-		{
-			range2 = range;
-			spot2 = spot;
-		}
-	}
-	
-	if ( !count )
-	{
-		return NULL;
-	}
-	
-	if ( count <= 2 )
-	{
-		spot1 = spot2 = NULL;
-	}
-	else
-	{
-		count -= 2;
-	}
-	
-	selection = rand() % count;
-	
-	spot = NULL;
-	do
-	{
-		spot = G_FindClass( spot, spawnpoint_type );
-		
-		// if there are no more, break out
-		if ( !spot )
-			break;
-		
-		if ( ( spot == spot1 ) || ( spot == spot2 ) )
-		{
-			selection++;
-		}
-	}
-	while( selection-- );
-	
-	return spot;
-}
-
-/*
-================
-SelectFarthestDeathmatchSpawnPoint
-
-================
-*/
-Entity *SelectFarthestDeathmatchSpawnPoint( void )
-{
-	Entity	*bestspot;
-	float		bestdistance;
-	float		bestplayerdistance;
-	Entity	*spot;
-	
-	spot = NULL;
-	bestspot = NULL;
-	bestdistance = 0;
-	for( spot = G_FindClass( spot, "info_player_deathmatch" ); spot ; spot = G_FindClass( spot, "info_player_deathmatch" ) )
-	{
-		bestplayerdistance = PlayersRangeFromSpot( spot );
-		if ( bestplayerdistance > bestdistance )
-		{
-			bestspot = spot;
-			bestdistance = bestplayerdistance;
-		}
-	}
-	
-	if ( bestspot )
-	{
-		return bestspot;
-	}
-	
-	// if there is a player just spawned on each and every start spot
-	// we have no choice to turn one into a telefrag meltdown
-	spot = G_FindClass( NULL, "info_player_deathmatch" );
-	
-	return spot;
-}
-
-/*
 ===========
 SelectSpawnPoint
 
@@ -1917,18 +1768,6 @@ void G_BroadcastSound( Entity *soundent, const Vector &origin, float radius, int
 	float    dist2;
 	int		i;
 	int		n;
-
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-	
-#if 0
-	int		count;
-	  
-	count = 0;
-#endif
-		
-****************************************************************************/
-	
 	
 	//Putting in the mechanisims for a SoundType within Broadcast sound
 	//However it won't actually do anything yet.
@@ -1965,30 +1804,10 @@ Squirrel : #if 0 / 1 block demoted to comment
 					ev->AddVector( origin );
 					ev->AddInteger( soundType );
 					ent->PostEvent( ev, 0.0f );
-
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-					
-#if 0
-					count++;
-#endif
-					  
-****************************************************************************/
-					
 				}
 				
 			}
 		}
-		
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-		
-#if 0
-		gi.DPrintf( "Broadcast event %s to %d entities\n", ev->getName(), count );
-#endif
-		  
-****************************************************************************/
-		
 	}
 }
 
@@ -2002,17 +1821,6 @@ void G_BroadcastAlert( Entity *soundent, const Vector &origin, const Vector &ene
 	float    dist2;
 	int		i;
 	int		n;
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-	int		count;
-
-	count = 0;
-#endif
-
-****************************************************************************/
-
 	
 	//int	   soundType = SOUNDTYPE_ALERT;
 	
@@ -2048,29 +1856,9 @@ Squirrel : #if 0 / 1 block demoted to comment
 					ev->AddEntity( soundent );
 					ev->AddVector( enemy );
 					ent->PostEvent( ev, 0.0f );
-
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-						count++;
-#endif
-
-****************************************************************************/
-
 				}		
 			}
 		}
-
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-      gi.DPrintf( "Broadcast event %s to %d entities\n", ev->getName(), count );
-#endif
-
-****************************************************************************/
-
 	}
 }
 

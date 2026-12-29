@@ -26,14 +26,8 @@ void     G_InitConsoleCommands( void );
 
 qboolean G_ProcessClientCommand( gentity_t *ent );
 
-void     G_Say( const gentity_t *ent, bool team, qboolean arg0 );
 qboolean G_CameraCmd( const gentity_t *ent );
-qboolean G_SoundCmd( const gentity_t *ent );
 qboolean G_CinematicCmd( const gentity_t *ent );
-qboolean G_SayCmd( const gentity_t *ent );
-qboolean G_TellCmd( const gentity_t *ent );
-qboolean G_TauntCmd( const gentity_t *ent );
-qboolean G_TeamSayCmd( const gentity_t *ent );
 qboolean G_LocCmd( const gentity_t *ent );
 qboolean G_WarpCmd( const gentity_t *ent );
 qboolean G_MaskCmd( const gentity_t *ent );
@@ -43,7 +37,6 @@ qboolean G_EventHelpCmd( const gentity_t *ent );
 qboolean G_DumpEventsCmd( const gentity_t *ent );
 qboolean G_ClassEventsCmd( const gentity_t *ent );
 qboolean G_DumpClassEventsCmd( const gentity_t *ent );
-qboolean G_DumpAllClassesCmd( const gentity_t *ent );
 qboolean G_ClassListCmd( const gentity_t *ent );
 qboolean G_ClassTreeCmd( const gentity_t *ent );
 qboolean G_ShowVarCmd( const gentity_t *ent );

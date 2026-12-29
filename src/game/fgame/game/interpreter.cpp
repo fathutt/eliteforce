@@ -75,80 +75,12 @@ padded to 20 field width
 */
 const char *Interpreter::GlobalString( int ofs )
 {
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-	char	   *s;
-	int		i;
-	ddef_t	*def;
-	void	   *val;
-	static char	line[ 128 ];
-	
-	val = ( void * )&pr_globals[ ofs ];
-	def = ED_GlobalAtOfs( ofs );
-	if (!def)
-		snprintf (line, sizeof(line), "%i(???)", ofs);
-	else
-	{
-		s = PR_ValueString (def->type, val);
-		snprintf (line, sizeof(line), "%i(%s)%s", ofs, pr_strings + def->s_name, s);
-	}
-	
-	i = strlen(line);
-	for ( ; i<20 ; i++)
-		Q_strcat (line, sizeof(line), " ");
-	Q_strcat (line, sizeof(line), " ");
-		
-	return line;
-#else
-
-****************************************************************************/
-
 	return "";
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#endif
-
-****************************************************************************/
-
 }
 
 const char *Interpreter::GlobalStringNoContents( int ofs )
 {
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-	int		i;
-	ddef_t	*def;
-	static char	line[128];
-	
-	def = ED_GlobalAtOfs(ofs);
-	if (!def)
-		snprintf (line, sizeof(line), "%i(???)", ofs);
-	else
-		snprintf (line, sizeof(line), "%i(%s)", ofs, pr_strings + def->s_name);
-	
-	i = strlen(line);
-	for ( ; i<20 ; i++)
-		Q_strcat (line, sizeof(line), " ");
-	Q_strcat (line, sizeof(line), " ");
-		
-	return line;
-#else
-
-****************************************************************************/
-
 	return "";
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#endif
-
-****************************************************************************/
-
 }
 
 /*

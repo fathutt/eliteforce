@@ -166,13 +166,8 @@ void CVAR_Init( void )
 	precache						= gi.cvar( "sv_precache",					"1",		0 );
 	dedicated						= gi.cvar( "dedicated",						"0",		CVAR_LATCH );
 	skill							= gi.cvar( "skill",							"1",		CVAR_SERVERINFO|CVAR_LATCH );
-#ifdef DEDICATED
-	maxclients						= gi.cvar( "sv_maxclients",					"16",		CVAR_SERVERINFO | CVAR_LATCH );
-	sv_maxspeed						= gi.cvar( "sv_maxspeed",					"400",		0 );
-#else
 	maxclients						= gi.cvar( "sv_maxclients",					"1",		CVAR_SERVERINFO | CVAR_LATCH );
 	sv_maxspeed						= gi.cvar( "sv_maxspeed",					"350",		0 );
-#endif
 	maxentities						= gi.cvar( "maxentities",					"32768",		CVAR_LATCH );
 	password						= gi.cvar( "password",						"",			CVAR_USERINFO );
 	g_needpass						= gi.cvar( "g_needpass",					"0",		CVAR_SERVERINFO );

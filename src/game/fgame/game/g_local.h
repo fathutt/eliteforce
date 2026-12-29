@@ -63,14 +63,7 @@ typedef struct
 	{
 	char			userinfo[MAX_INFO_STRING];
 	char			netname[MAX_NETNAME];
-	char			mp_playermodel[MAX_QPATH];
-	char			dm_morph_c1[MAX_INFO_STRING];
-	//char			lastTeam[ 16 ];
 	float			enterTime;
-
-	qboolean		mp_lowBandwidth;
-	//qboolean		mp_savingDemo;
-	//float			userFov;
 
 	// values saved and restored from edicts when changing levels
 	int			health;
@@ -153,28 +146,6 @@ typedef enum
    torso,
    all
    } bodypart_t;
-
-//bot settings from i
-typedef struct bot_settings_s
-{
-	char characterfile[MAX_QPATH];
-	float skill;
-	char team[MAX_QPATH];
-} bot_settings_t;
-
-// for bot chats
-#define SAY_ALL		0
-#define SAY_TEAM	1
-#define SAY_TELL	2
-
-typedef enum
-{
-	MP_ITEM_TYPE_NORMAL,
-	MP_ITEM_TYPE_POWERUP,
-	MP_ITEM_TYPE_RUNE,
-	MP_ITEM_TYPE_WEAPON,
-	MP_ITEM_TYPE_ARMOR
-} MultiplayerItemType;
 
 #include "vector.h"
 #include "Linklist.h"

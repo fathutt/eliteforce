@@ -1715,11 +1715,7 @@ Player::Player()
 	_nextRegenTime			= 0;
 	_useEntityStartTimer	= 0.0f;
 	
-#ifdef DEDICATED
-	p_heuristics = 0;
-#else
 	p_heuristics = new PlayerHeuristics;
-#endif
 	
 	currentCallVolume = "";
 	
@@ -2257,7 +2253,6 @@ void Player::Dead( Event *ev )
 	// increase player's death count
 	if ( p_heuristics )
 		p_heuristics->IncrementNumberOfDeaths();	
-	++client->ps.stats[ STAT_DEATHS ];
 	
 	// Heuristics Stay Persistant Regardless of deaths.
 	if ( p_heuristics )
@@ -5797,13 +5792,6 @@ void Player::ShakeCamera( void )
 		client->ps.damage_angles[ PITCH ] += damage_angles[ PITCH ] * damage_count;
 		client->ps.damage_angles[ ROLL ]  += damage_angles[ ROLL ]  * damage_count;
 	}
-
-	if ( client->pers.mp_lowBandwidth )
-	{
-		client->ps.damage_angles[ YAW ]   = 0.0f;
-		client->ps.damage_angles[ PITCH ] = 0.0f;
-		client->ps.damage_angles[ ROLL ]  = 0.0f;
-	}
 }
 
 
@@ -6296,35 +6284,7 @@ void Player::SwingAngles( float destination, float swingTolerance, float clampTo
 	// so it doesn't seem so linear
 	swing = AngleSubtract( destination, *angle );
 	scale = fabs( swing );
-	
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-	
-#if 0
-	if ( scale < swingTolerance * 0.5 )
-	{
-		scale = 0.5;
-	}
-	else if ( scale < swingTolerance )
-	{
-		scale = 1.0;
-	}
-	else
-	{
-		scale = 2.0;
-	}
-#else
-	  
-****************************************************************************/
-	
 	scale = 1.0f;
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-	
-  #endif
-	  
-****************************************************************************/
-	
 	
 	// swing towards the destination angle
 	if ( swing >= 0.0f )

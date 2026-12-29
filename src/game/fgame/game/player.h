@@ -444,8 +444,6 @@ class Player : public Sentient
 		int					_itemIcon;
 		str					_itemText;
 
-		str					_voteText;
-
 		bool				_validPlayerModel;
 
 		int					_secretsFound;
@@ -1088,9 +1086,6 @@ class Player : public Sentient
 		void				clearItemText( void );
 		void				clearItemText( Event *ev );
 
-		void				setVoteText( const str &voteText );
-		void				clearVoteText( void );
-
 		void				shotFired( void );
 		void				shotHit( void );
 
@@ -1605,8 +1600,6 @@ inline void Player::Archive( Archiver &arc )
 
 	arc.ArchiveInteger( &_itemIcon );
 	arc.ArchiveString( &_itemText );
-
-	arc.ArchiveString( &_voteText );
 
 	arc.ArchiveBool( &_validPlayerModel );
 

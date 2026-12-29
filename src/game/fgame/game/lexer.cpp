@@ -40,37 +40,12 @@ type_t	type_function( ev_function,  &def_function, NULL, &type_void );
 
 int		type_size[6]      = { 1, 1, 1, 3, 1, 1 };
 
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#if 0
-
-def_t	   def_void          = { &type_void,      "temp" };
-def_t	   def_string        = { &type_string,    "temp" };
-def_t	   def_float         = { &type_float,     "temp" };
-def_t	   def_vector        = { &type_vector,    "temp" };
-def_t	   def_entity        = { &type_entity,    "temp" };
-def_t	   def_function      = { &type_function,  "temp" };
-
-#else
-
-****************************************************************************/
-
-
 def_t	   def_void;
 def_t	   def_string;
 def_t	   def_float;
 def_t	   def_vector;
 def_t	   def_entity;
 def_t	   def_function;
-
-/****************************************************************************
-Squirrel : #if 0 / 1 block demoted to comment
-
-#endif
-
-****************************************************************************/
-
 
 Lexer::Lexer( Program &prg ) 
 	: program( prg )

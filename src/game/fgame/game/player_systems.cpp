@@ -143,7 +143,6 @@ void Player::UpdateStats( void )
 	client->ps.activeItems[ ITEM_NAME_WEAPON_LEFT	]		= -1;
 	client->ps.activeItems[ ITEM_NAME_WEAPON_RIGHT	]		= -1;
 	client->ps.activeItems[ ITEM_NAME_WEAPON_DUAL	]		= -1;
-#ifndef DEDICATED	
 	//
 	// mission objectives
 	//
@@ -151,7 +150,6 @@ void Player::UpdateStats( void )
 	client->ps.stats[STAT_COMPLETE_OBJECTIVES]		= gi.MObjective_GetNumCompleteObjectives();
 	client->ps.stats[STAT_FAILED_OBJECTIVES]		= gi.MObjective_GetNumFailedObjectives();
 	client->ps.stats[STAT_INCOMPLETE_OBJECTIVES]	= gi.MObjective_GetNumIncompleteObjectives();
-#endif
 
 	// misc stats
 	if ( client->ps.stats[ STAT_SHOTS_FIRED ] > 0 )
@@ -315,15 +313,6 @@ void Player::UpdateStats( void )
 	else
 	{
 		client->ps.stats[ STAT_ITEMTEXT ] = -1;
-	}
-
-	if ( _voteText.length() > 0  )
-	{	
-		client->ps.stats[ STAT_VOTETEXT ] = G_FindConfigstringIndex( _voteText.c_str(), CS_GENERAL_STRINGS, MAX_GENERAL_STRINGS, true ) + CS_GENERAL_STRINGS;
-	}
-	else
-	{
-		client->ps.stats[ STAT_VOTETEXT ] = -1;
 	}
 	
 	if ( specialMoveEndTime > 0.0f )
@@ -3262,32 +3251,8 @@ qboolean Player::ShouldSendToClient( Entity *entityToSend )
 
 void Player::UpdateEntityStateForClient( entityState_t *state )
 {
-	int i;
-
-	if ( !state )
-		return;
-
 	// Single-player only: skip MP low-bandwidth angle culling.
-	return;
-
-	// Only update entity in low bandwidth mode
-
-	if ( !client->pers.mp_lowBandwidth )
-		return;
-
-	// Clear net angles if a client
-
-	if ( state->clientNum != ENTITYNUM_NONE )
-	{
-		VectorClear( state->netangles );
-	}
-
-	// Clear bone angles
-
-	for ( i = 0 ; i < NUM_BONE_CONTROLLERS ; i++ )
-	{
-		VectorClear( state->bone_angles[ i ] );
-	}
+	(void)state;
 }
 
 void Player::UpdatePlayerStateForClient( playerState_t *state )
@@ -5076,16 +5041,6 @@ void Player::loadUseItem( const str &item )
 void Player::setValidPlayerModel( Event *ev )
 {
 	_validPlayerModel = true;
-}
-
-void Player::setVoteText( const str &voteText )
-{
-	_voteText = voteText;
-}
-
-void Player::clearVoteText( void )
-{
-	_voteText = "";
 }
 
 void Player::incrementSecretsFound( void )

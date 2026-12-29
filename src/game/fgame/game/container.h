@@ -29,34 +29,12 @@
 
 #include <qcommon/platform.h>
 
-#if defined( GAME_DLL )
-//
-// game dll specific defines
-//
 #include "g_local.h"
 extern game_import_t gi;
 
 #define CONTAINER_Error gi.Error
 #define CONTAINER_DPrintf gi.DPrintf
 #define CONTAINER_WDPrintf gi.WDPrintf
-
-#elif defined ( CGAME_DLL )
-//
-// cgame dll specific defines
-//
-#define CONTAINER_Error cgi.Error
-#define CONTAINER_DPrintf cgi.DPrintf
-#define CONTAINER_WDPrintf cgi.WDPrintf
-
-#else
-
-//
-// client specific defines
-//
-#define CONTAINER_Error Com_Error
-#define CONTAINER_DPrintf Com_DPrintf
-#define CONTAINER_WDPrintf Com_WDPrintf
-#endif
 
 #include <stdlib.h>
 
@@ -513,109 +491,5 @@ Type& Container<Type>::operator[]( const int index ) const
 {
 	return ObjectAt( index + 1 );
 }
-
-#if 0
-#if defined( GAME_DLL )
-
-#include "str.h"
-void Container<str>::Archive
-	(
-   Archiver &arc
-	)
-	{
-   int i, num;
-
-   if ( arc.Loading() )
-      {
-      ClearObjectList();
-      arc.ArchiveInteger( &num );
-      Resize( num );
-      }
-   else
-      {
-      num = numobjects;
-      arc.ArchiveInteger( &num );
-      }
-   for( i = 1; i <= num; i++ )
-      {
-      arc.ArchiveString( AddressOfObjectAt( i ) );
-      }
-	}
-
-#include "vector.h"
-void Container<Vector>::Archive
-	(
-   Archiver &arc
-	)
-	{
-   int i, num;
-
-   if ( arc.Loading() )
-      {
-      ClearObjectList();
-      arc.ArchiveInteger( &num );
-      Resize( num );
-      }
-   else
-      {
-      num = numobjects;
-      arc.ArchiveInteger( &num );
-      }
-   for( i = 1; i <= num; i++ )
-      {
-      arc.ArchiveVector( AddressOfObjectAt( i ) );
-      }
-	}
-
-void Container<int>::Archive
-	(
-   Archiver &arc
-	)
-	{
-   int i, num;
-
-   if ( arc.Loading() )
-      {
-      ClearObjectList();
-      arc.ArchiveInteger( &num );
-      Resize( num );
-      }
-   else
-      {
-      num = numobjects;
-      arc.ArchiveInteger( &num );
-      }
-   for( i = 1; i <= num; i++ )
-      {
-      arc.ArchiveInteger( AddressOfObjectAt( i ) );
-      }
-	}
-
-void Container<float>::Archive
-	(
-   Archiver &arc
-	)
-	{
-   int i, num;
-
-   if ( arc.Loading() )
-      {
-      ClearObjectList();
-      arc.ArchiveInteger( &num );
-      Resize( num );
-      }
-   else
-      {
-      num = numobjects;
-      arc.ArchiveInteger( &num );
-      }
-   for( i = 1; i <= num; i++ )
-      {
-      arc.ArchiveFloat( AddressOfObjectAt( i ) );
-      }
-	}
-
-#endif
-#endif
 
 #endif /* container.h */

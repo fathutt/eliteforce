@@ -19,22 +19,8 @@
 //
 
 #include "listener.h"
-#include <qcommon/output.h>
-
-#if defined( GAME_DLL )
-
 #include "worldspawn.h"
 #include "scriptmaster.h"
-
-#elif defined( CGAME_DLL )
-
-#elif defined( UI_LIB )
-
-#else
-
-//#include "client.h"
-
-#endif
 
 
 Event EV_Remove
@@ -919,15 +905,7 @@ void Event::operator delete( void *ptr )
 	numFreeEvents++;
 }
 
-#if defined( GAME_DLL )
 #define INITIALLY_ALLOCATED_EVENTS 6000
-#elif defined ( CGAME_DLL )
-#define INITIALLY_ALLOCATED_EVENTS 512
-#elif defined ( UI_LIB )
-#define INITIALLY_ALLOCATED_EVENTS 192
-#else
-#define INITIALLY_ALLOCATED_EVENTS 192
-#endif
 
 void Event::InitializeEventLists( void )
 {
@@ -2130,15 +2108,7 @@ void Event::Error( const char *fmt, ... )
 	{
 	default :
 	case EV_FROM_CODE :
-#if defined( GAME_DLL )
 		EVENT_WDPrintf( "Game: '%s' : %s\n", getName(), text );
-#elif defined( CGAME_DLL )
-		EVENT_WDPrintf( "CGame: '%s' : %s\n", getName(), text );
-#elif defined( UI_LIB )
-		EVENT_WDPrintf( "UI_Lib: '%s' : %s\n", getName(), text );
-#else
-		EVENT_WDPrintf( "Client: '%s' : %s\n", getName(), text );
-#endif
 		break;
 #ifdef GAME_DLL
 	case EV_FROM_SCRIPT :
@@ -2981,24 +2951,12 @@ void L_InitEvents( void )
 	Event::numfirstsearch = 0;
 	Event_totalmemallocated = 0;
 	
-#if defined( GAME_DLL )
 	g_showevents = gi.cvar ( "g_showevents", "0", 0 );
 	// GEO-03: Scaled with MAX_GENTITIES (32768) so 7-part stitched worlds never truncate frame-0 spawn events.
 	g_eventlimit = gi.cvar ( "g_eventlimit", "131072", 0 );
 	g_timeevents = gi.cvar ( "g_timeevents", "0", 0 );
 	g_watch      = gi.cvar ( "g_watch", "0", 0 );
 	g_eventstats = gi.cvar ( "g_eventstats", "0", 0 );
-#elif defined( CGAME_DLL )
-	g_showevents = cgi.Cvar_Get ( "cg_showevents", "0", 0 );
-	g_eventlimit = cgi.Cvar_Get ( "cg_eventlimit", "500", 0 );
-	g_timeevents = cgi.Cvar_Get ( "cg_timeevents", "0", 0 );
-	g_eventstats = cgi.Cvar_Get ( "cg_eventstats", "0", 0 );
-#else
-	g_showevents = Cvar_Get ( "cl_showevents", "0", 0 );
-	g_eventlimit = Cvar_Get ( "cl_eventlimit", "500", 0 );
-	g_timeevents = Cvar_Get ( "cl_timeevents", "0", 0 );
-	g_eventstats = Cvar_Get ( "cl_eventstats", "0", 0 );
-#endif
 	
 	BuildEventResponses();
 	

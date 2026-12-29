@@ -2872,17 +2872,6 @@ void Entity::setOrigin
 
 	link();
 
-#if 0
-   if ( this->isClient() )
-      {
-      i = CurrentAnim();
-      j = CurrentFrame();
-
-      G_DrawCoordSystem( origin, orientation[0], orientation[1], orientation[2], 30 );
-      gi.Printf( "%s:legs anim:%s frame %i\n", this->getClassname(), gi.Anim_NameForNum( edict->s.modelindex, i ), j );
-      }
-#endif
-
 	if ( bind_info )
 		{
 		// Go through and set our children

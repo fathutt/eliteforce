@@ -113,8 +113,6 @@ Armor::Armor()
 	setName( "UnknownArmor" );
 	amount  = 0;	
 	SetMax ( 200 );
-
-	_mpItemType = MP_ITEM_TYPE_ARMOR;
 }
 
 

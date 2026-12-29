@@ -27,10 +27,6 @@ class Event;
 #ifndef __CLASS_H__
 #define __CLASS_H__
 
-#if defined( GAME_DLL )
-//
-// game dll specific defines
-//
 #include "g_local.h"
 #include "Linklist.h"
 
@@ -42,42 +38,10 @@ class Event;
 
 class Archiver;
 
-#elif defined ( CGAME_DLL )
-//
-// cgame dll specific defines
-//
-#include "../../DLLs/game/q_shared.h"
-#include "Linklist.h"
-
-#define CLASS_DPrintf cgi.DPrintf
-#define CLASS_Printf cgi.Printf
-#define CLASS_WDPrintf cgi.WDPrintf
-#define CLASS_WPrintf cgi.WPrintf
-#define CLASS_Error cgi.Error
-
-#else
-
-//
-// client specific defines
-//
-#include "../../DLLs/game/q_shared.h"
-#include "Linklist.h"
-
-#define CLASS_DPrintf Com_DPrintf
-#define CLASS_Printf Com_Printf
-#define CLASS_WDPrintf Com_WDPrintf
-#define CLASS_WPrintf Com_WPrintf
-#define CLASS_Error Com_Error
-#endif
-
-// Flags used for the Output class
+// Flags used for event documentation filtering
 #define EVENT_TIKI_ONLY		1
 #define EVENT_SCRIPT_ONLY	2
 #define EVENT_ALL				3
-
-#define OUTPUT_HTML	1
-#define OUTPUT_CMD	2
-#define OUTPUT_ALL	3
 
 #define MAX_CLASSES 1024
 
@@ -221,8 +185,6 @@ qboolean	checkInheritance( ClassDef * const superclass, const char * const subcl
 qboolean	checkInheritance( const char * const superclass, const char * const subclass );
 void     DisplayMemoryUsage( void );
 void     ClassEvents( const char *classname, qboolean dump = false );
-void     DumpAllClasses( int typeFlag = EVENT_ALL, int outputType = OUTPUT_ALL, const char *filename = NULL);
-void		DumpClass( FILE * class_file, const char * className, int typeFlag = 0);
 
 inline qboolean Class::inheritsFrom
 	(

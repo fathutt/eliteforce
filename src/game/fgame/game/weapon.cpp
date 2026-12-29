@@ -1338,8 +1338,6 @@ Weapon::Weapon()
 	
 	PostEvent( EV_Weapon_Idle, 0.0f );
 
-	_mpItemType = MP_ITEM_TYPE_WEAPON;
-
 	_controllingProjectile = false;
 	_controllingProjectileHidden = false;
 

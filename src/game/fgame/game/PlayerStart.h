@@ -44,31 +44,4 @@ inline void PlayerStart::Archive (Archiver &arc)
 	arc.ArchiveString(&thread);
    }
 
-class TestPlayerStart : public PlayerStart
-	{
-	public:
-		CLASS_PROTOTYPE( TestPlayerStart );
-	};
-
-class PlayerDeathmatchStart : public PlayerStart
-	{
-   private:
-      void           SetType( Event *ev );
-
-	public:
-      str			_type;
-
-      PlayerDeathmatchStart() {};
-
-		CLASS_PROTOTYPE( PlayerDeathmatchStart );
-
-	};
-
-class PlayerIntermission : public Camera
-	{
-	public:
-		CLASS_PROTOTYPE( PlayerIntermission );
-      PlayerIntermission();
-	};
-
 #endif /* PlayerStart.h */

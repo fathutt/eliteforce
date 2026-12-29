@@ -22,21 +22,11 @@
 // this has to be placed in front of the __LISTENER_H__
 // if it is not, listener.cpp will not compile
 //
-#if defined( GAME_DLL )
-//
-// game dll specific defines
-//
 #include "g_local.h"
-
-#endif
 
 #ifndef __LISTENER_H__
 #define __LISTENER_H__
 
-#if defined( GAME_DLL )
-//
-// game dll specific defines
-//
 #define EVENT_DebugPrintf gi.DebugPrintf
 #define EVENT_DPrintf gi.DPrintf
 #define EVENT_Printf gi.Printf
@@ -51,78 +41,6 @@
 class Entity;
 class CThread;
 class Archiver;
-
-#elif defined ( CGAME_DLL )
-//
-// cgame dll specific defines
-//
-#include <cgame/cg_local.h>
-#include "vector.h"
-#include "str.h"
-#include <qcommon/qcommon.h>
-
-#define EVENT_DebugPrintf cgi.DebugPrintf
-#define EVENT_DPrintf cgi.DPrintf
-#define EVENT_Printf cgi.Printf
-#define EVENT_WDPrintf cgi.WDPrintf
-#define EVENT_WPrintf cgi.WPrintf
-#define EVENT_time   ( ( ( float )cg.time / 1000.0f ) )
-#define EVENT_realtime   cgi.Milliseconds()
-#define EVENT_Error cgi.Error
-
-#define EVENT_FILENAME "cg_events.txt"
-
-#elif defined ( UI_LIB )
-
-#include <game/q_shared.h>
-#include "vector.h"
-#include "str.h"
-#include <qcommon/qcommon.h>
-#include "ui_local.h"
-
-#define EVENT_DebugPrintf Com_DebugPrintf
-#define EVENT_DPrintf Com_DPrintf
-#define EVENT_Printf Com_Printf
-#define EVENT_WDPrintf Com_WDPrintf
-#define EVENT_WPrintf Com_WPrintf
-//#define EVENT_time   ( ( ( float )cls.realtime / 1000.0f ) )
-//#define EVENT_realtime   Sys_Milliseconds()
-#define EVENT_time   ( ( ( float )cls.unscaledTime / 1000.0f ) )
-#define EVENT_realtime   ( cls.unscaledTime )
-#define EVENT_Error Com_Error
-
-#define EVENT_FILENAME "ui_events.txt"
-
-#else
-
-//
-// client specific defines
-//
-#include <game/q_shared.h>
-#include "vector.h"
-#include "str.h"
-#include <qcommon/qcommon.h>
-
-#define EVENT_DebugPrintf Com_DebugPrintf
-#define EVENT_DPrintf Com_DPrintf
-#define EVENT_Printf Com_Printf
-#define EVENT_WDPrintf Com_WDPrintf
-#define EVENT_WPrintf Com_WPrintf
-
-/**
- * EVENT_time looks like it should be an obsolute time. Possibly the time
- * from when the game started or when the level started. 
- * EVENT_time used to be set to cls.unscaledTime. The problem is that on a dedicated linux
- * server, cls is not defined nor is it needed. So Sys_Milliseconds replaces this, but I am not 
- * sure if this is the correct time to use since Sys_Milliseconds returns the real time, not the 
- * absolute time.
- */
-#define EVENT_time   ( ( ( float )Sys_Milliseconds() / 1000.0f ) )
-#define EVENT_realtime Sys_Milliseconds()
-#define EVENT_Error Com_Error
-
-#define EVENT_FILENAME "cl_events.txt"
-#endif
 
 #include "class.h"
 #include "container.h"

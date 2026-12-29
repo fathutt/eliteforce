@@ -509,9 +509,6 @@ typedef enum {
    ET_EVENTS
 } entityType_t;
 
-void	EvaluateTrajectory( const trajectory_t *tr, int atTime, vec3_t result );
-void	EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result );
-
 #define MAX_LETTERBOX_SIZE        0x7fff
 
 #define ITEM_NAME_AMMO_LEFT       0
@@ -519,45 +516,6 @@ void	EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t result 
 #define ITEM_NAME_WEAPON_LEFT     2
 #define ITEM_NAME_WEAPON_RIGHT    3
 #define ITEM_NAME_WEAPON_DUAL     4
-
-// added for bot code BOTLIB
-#define ARENAS_PER_TIER		4
-#define MAX_ARENAS			1024
-#define	MAX_ARENAS_TEXT		8192
-
-#define MAX_BOTS			1024
-#define MAX_BOTS_TEXT		8192
-
-typedef enum {
-	GTS_RED_CAPTURE,
-	GTS_BLUE_CAPTURE,
-	GTS_RED_RETURN,
-	GTS_BLUE_RETURN,
-	GTS_RED_TAKEN,
-	GTS_BLUE_TAKEN,
-	GTS_REDOBELISK_ATTACKED,
-	GTS_BLUEOBELISK_ATTACKED,
-	GTS_REDTEAM_SCORED,
-	GTS_BLUETEAM_SCORED,
-	GTS_REDTEAM_TOOK_LEAD,
-	GTS_BLUETEAM_TOOK_LEAD,
-	GTS_TEAMS_ARE_TIED,
-	GTS_KAMIKAZE
-} global_team_sound_t;
-
-//team task
-typedef enum {
-	TEAMTASK_NONE,
-	TEAMTASK_OFFENSE, 
-	TEAMTASK_DEFENSE,
-	TEAMTASK_PATROL,
-	TEAMTASK_FOLLOW,
-	TEAMTASK_RETRIEVE,
-	TEAMTASK_ESCORT,
-	TEAMTASK_CAMP
-} teamtask_t;
-
-// end bot additions
 
 typedef enum  { 
 	UNKNOWN,

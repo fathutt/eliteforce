@@ -130,7 +130,6 @@
 #define	GAME_HARD_LINKED
 #define	CGAME_HARD_LINKED
 #define	UI_HARD_LINKED
-#define	BOTLIB_HARD_LINKED
 
 #endif
 
@@ -147,7 +146,6 @@
 #define	GAME_HARD_LINKED
 #define	CGAME_HARD_LINKED
 #define	UI_HARD_LINKED
-#define	BOTLIB_HARD_LINKED
 
 void Sys_PumpEvents( void );
 
@@ -439,23 +437,12 @@ float Q_rsqrt( float f );		// reciprocal square root
 signed char ClampChar( int i );
 signed short ClampShort( int i );
 
-double		dEpsilon( void );
-double 		dIdentity( void );
-double		dSign( const double number );
-double		dClamp( const double value, const double min, const double max );
-double		dDistance (const double value1, const double value2 );
-qboolean	dCloseEnough( const double value1, const double value2, const double epsilon );
-qboolean	dSmallEnough( const double value, const double epsilon );
-
 float		fEpsilon( void );
 float 		fIdentity( void );
-float		fSign( const float number );
-float		fClamp( const float value, const float min, const float max );
 float		fDistance (const float value1, const float value2 );
 qboolean	fCloseEnough( const float value1, const float value2, const float epsilon );
 qboolean	fSmallEnough( const float value, const float epsilon );
 
-int			iSign( const int number);
 int			iClamp( const int value, const int min, const int max);
 
 
@@ -564,14 +551,6 @@ inline bool VectorFromString ( const char *ss, vec3_t v ) {
 
 #define	SnapVector(v) {v[0]=(int)v[0];v[1]=(int)v[1];v[2]=(int)v[2];}
 
-// just in case you do't want to use the macros
-vec_t _DotProduct( const vec3_t v1, const vec3_t v2 );
-void _VectorSubtract( const vec3_t veca, const vec3_t vecb, vec3_t out );
-void _VectorAdd( const vec3_t veca, const vec3_t vecb, vec3_t out );
-void _VectorCopy( const vec3_t in, vec3_t out );
-void _VectorScale( const vec3_t in, float scale, vec3_t out );
-void _VectorMA( const vec3_t veca, float scale, const vec3_t vecb, vec3_t vecc );
-
 unsigned ColorBytes3 (float r, float g, float b);
 unsigned ColorBytes4 (float r, float g, float b, float a);
 
@@ -591,7 +570,6 @@ vec_t VectorNormalize (vec3_t v);		// returns vector length
 void VectorNormalizeFast(vec3_t v);		// does NOT return vector length, uses rsqrt approximation
 vec_t VectorNormalize2( const vec3_t v, vec3_t out );
 void VectorInverse (vec3_t v);
-void Vector4Scale( const vec4_t in, vec_t scale, vec4_t out );
 void VectorRotate( const vec3_t in, const vec3_t matrix[3], vec3_t out );
 int Q_log2(int val);
 
@@ -602,16 +580,6 @@ float	Q_crandom( int *seed );
 
 #define random()	((rand () & 0x7fff) / ((float)0x7fff))
 #define crandom()	(2.0f * (random() - 0.5f))
-
-float randomrange( float min, float max );
-float crandomrange( float min, float max );
-float grandom( float average, float deviation );
-float erandom( float mean );
-
-void AccumulateTransform( vec3_t dstLocation, vec3_t dstAxes[3],
-						  const vec3_t childLocation, const vec3_t childAxes[3],
-						  const vec3_t parentLocation, const vec3_t parentAxes[3] );
-void AccumulatePosition( vec3_t dstOrigin, const vec3_t childOrigin, const vec3_t parentOrigin, const vec3_t parentAxes[3] );
 
 void vectoangles( const vec3_t value1, vec3_t angles);
 float vectoyaw( const vec3_t vec );
@@ -643,63 +611,25 @@ void RotatePointAroundVector( vec3_t dst, const vec3_t dir, const vec3_t point, 
 void RotateAroundDirection( vec3_t axis[3], float yaw );
 void MakeNormalVectors( const vec3_t forward, vec3_t right, vec3_t up );
 
-float noise(float vec[], int len);
-float noise1(float arg);
-float noise2(const float arg[2]);
-float noise3(const float arg[3]);
-// perpendicular vector could be replaced by this
-
 void  R_ConcatRotations ( const float in1[3][3], const float in2[3][3], float out[3][3] );
-void  R_ConcatTransforms ( const float in1[3][4], const float in2[3][4], float out[3][4] );
 float	anglemod(float a);
 float angledist( float ang );
-int   BoxOnPlaneSide2 ( const vec3_t emins, const vec3_t emaxs, const struct cplane_s *p );
-void  CalculateRotatedBounds( const vec3_t angles, vec3_t mins, vec3_t maxs );
 void  CalculateRotatedBounds2( float trans[3][3], vec3_t mins, vec3_t maxs );
-int   BoundingBoxToInteger( const vec3_t mins, const vec3_t maxs );
-void  IntegerToBoundingBox( int num, vec3_t mins, vec3_t maxs );
 void  MatrixTransformVector( const vec3_t in, const float mat[ 3 ][ 3 ], vec3_t out );
-void  Matrix4TransformVector( const vec3_t in, const float mat[ 4 ][ 4 ], vec3_t out );
-//void  MatrixToEulerAngles( float mat[ 3 ][ 3 ], vec3_t ang );
 void  TransposeMatrix( const float in[ 3 ][ 3 ], float out[ 3 ][ 3 ] );
-void  OrthoNormalize( float mat[3][3] );
-float NormalizeQuat( float q[ 4 ] );
-//void  MatToQuat( float srcMatrix[ 3 ][ 3 ], float destQuat[ 4 ] );
-void  RotateAxis( const float axis[ 3 ], float angle, float q[ 4 ] );
-void  MultQuat( const float q1[ 4 ], const float q2[ 4 ], float out[ 4 ] );
-//void  QuatToMat( float q[ 4 ], float m[ 3 ][ 3 ] );
-void  SlerpQuaternion( const float from[ 4 ], const float to[ 4 ], float t, float res[ 4 ] );
-//void  EulerToQuat( float ang[ 3 ], float q[ 4 ] );
 int	PlaneTypeForNormal ( const vec3_t normal );
-
-
 
 //=============================================
 
 float Com_Clamp( float min, float max, float value );
 
-void COM_FilePath (const char *in, char *out);
-void COM_FileBase (const char *in, char *out);
-void COM_FileName (const char *in, char *out);
-
-const char	*COM_SkipPath( const char *pathname );
 void	      COM_StripExtension( const char *in, char *out );
-void	      COM_DefaultExtension( char *path, int maxSize, const char *extension );
-void        Com_BackslashToSlash( char *str );
 
-void	      COM_BeginParseSession( void );
-int         COM_GetCurrentParseLine( void );
 const char	*COM_Parse( const char **data_p );
 char	      *COM_ParseExt( char **data_p, qboolean allowLineBreak );
 const char  *COM_GetToken(const char **data_p, qboolean crossline);
-int			COM_GetParseLineNumber(void);
-
-// data is an in/out parm, returns a parsed out token
 
 void	COM_MatchToken( char**buf_p, char *match );
-
-qboolean SkipBracedSection (char **program);
-void SkipRestOfLine ( char **data );
 
 void Parse1DMatrix (char **buf_p, int x, float *m);
 void Parse2DMatrix (char **buf_p, int y, int x, float *m);
@@ -744,18 +674,6 @@ char *Q_CleanStr( char *string );
 
 //=============================================
 
-extern qboolean bigendian;
-
-short	BigShort(short l);
-short	LittleShort(short l);
-int	BigLong (int l);
-int	LittleLong (int l);
-float	BigFloat (float l);
-float	LittleFloat (float l);
-unsigned short	LittleUnsignedShort(unsigned short l);
-unsigned short	BigUnsignedShort(unsigned short l);
-
-void	Swap_Init (void);
 const char *va(const char *format, ...);
 
 //=============================================
@@ -768,7 +686,6 @@ const char * EAXMode_NumToName( int num );
 unsigned int GenerateHashForName( const char* name, qboolean caseSensitive, unsigned int maxHash );
 
 int PlayerStat_NameToNum( const char * name );
-const char * PlayerStat_NumToName( int num );
 
 //
 // key / value info strings
@@ -776,10 +693,6 @@ const char * PlayerStat_NumToName( int num );
 const char *Info_ValueForKey( const char *s, const char *key );
 void        Info_RemoveKey( char *s, const char *key );
 void        Info_SetValueForKey( char *s, const char *key, const char *value );
-qboolean    Info_Validate( const char *s );
-void        Info_NextPair( const char **s, char key[MAX_INFO_KEY], char value[MAX_INFO_VALUE] );
-
-void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char *movieName );
 
 // this is only here so the functions in q_shared.c and bg_*.c can link
 void	Com_Error( int level, const char *error, ... );
@@ -1146,28 +1059,8 @@ typedef struct {
 	int			dataCount;
 } gameState_t;
 
-#define Square(x) ((x)*(x))   // added for bot code
-
 typedef enum {
    GT_SINGLE_PLAYER,
-   GT_MULTIPLAYER,
-   GT_BOT_SINGLE_PLAYER,
-
-   // BOTLIB =================   added to get bot code up, these are set by querying multiplayermanager when bot first loads
-	GT_FFA,				// free for all
-	GT_TOURNAMENT,		// one on one tournament
-
-	//-- team games go after this --
-
-	GT_TEAM,			// team deathmatch
-	GT_CTF,				// capture the flag
-#ifdef MISSIONPACK
-	GT_1FCTF,			// tikitech oneflag
-	GT_OBELISK,			// tikitech destruction
-	GT_HARVESTER,
-#endif
-// ============================
-
 	GT_MAX_GAME_TYPE
 } gametype_t;
 
@@ -1209,8 +1102,6 @@ typedef enum
 	STAT_ITEMICON,
 	STAT_ITEMTEXT,
 
-	STAT_VOTETEXT,
-
 	// Stats for the Mission Status Screen
 	STAT_ENEMIES_KILLED,		// Number of enemies the player has killed on this level
 	STAT_TEAMMATES_KILLED,		// Number of teammates the player has killed on this level.
@@ -1234,56 +1125,9 @@ typedef enum
 	STAT_ITEMS_TOTAL,			// Total Number of Items in the Level
 	STAT_ITEMS_FOUND,			// Number of Items found by the player
 
-	STAT_RED_TEAM_SCORE,
-	STAT_BLUE_TEAM_SCORE,
-	//STAT_ARENA,					// Current arena id number the player is in
-	STAT_TEAM,					// Current team number
-	//STAT_QUEUE_PLACE,			// Place in the Queue for Deathmatch
-	STAT_SCORE,					// Number of kills
-	STAT_KILLS,				// Number of deaths
-	STAT_DEATHS,				// Number of deaths
-//	STAT_TIMELEFT_MINUTES,		// Timeleft in minutes
-	STAT_TIMELEFT_SECONDS,		// Timeleft in seconds
-	STAT_WON_MATCHES,			// Num matches won (for arena mode)
-	STAT_LOST_MATCHES,			// Num matches lost (for arena mode)
-
-	STAT_MP_GENERIC1,
-	STAT_MP_GENERIC2,
-	STAT_MP_GENERIC3,
-	STAT_MP_GENERIC4,
-	STAT_MP_GENERIC5,
-	STAT_MP_GENERIC6,
-	STAT_MP_GENERIC7,
-	STAT_MP_GENERIC8,
-
-	STAT_MP_SPECTATING_ENTNUM,
-
-	STAT_MP_MODE_ICON,
-	STAT_MP_TEAM_ICON,
-	STAT_MP_TEAMHUD_ICON,
-	STAT_MP_OTHERTEAM_ICON,
-	STAT_MP_SPECIALTY_ICON,
-	STAT_MP_HOLDABLEITEM_ICON,
-	STAT_MP_RUNE_ICON,
-	STAT_MP_POWERUP_ICON,
-
-	STAT_MP_AWARD_ICON,
-	STAT_MP_AWARD_COUNT,
-
-	STAT_MP_STATE,
-
 	STAT_LAST_STAT				// Last stat
 		   
    } playerstat_t;
-
-typedef enum
-{
-	SPECTATOR_TYPE_NONE,
-	SPECTATOR_TYPE_NORMAL,
-	SPECTATOR_TYPE_FREEFORM,
-	SPECTATOR_TYPE_FOLLOW,
-	SPECTATOR_TYPE_ANY
-} SpectatorTypes;
 
 // bit field limits
 

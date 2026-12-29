@@ -183,9 +183,7 @@ void Level::CleanUp( qboolean restart )
 	ClearCachedStatemaps();
 	ClearCachedFuzzyEngines();  
 	_playerDeathThread = "";
-#ifndef DEDICATED
 	gi.MObjective_ClearObjectiveList();
-#endif
 	
 	AdaptiveArmor::ClearAdaptionList(); 
 	theCinematicArmature.clearCinematicsList();

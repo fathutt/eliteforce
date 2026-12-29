@@ -287,12 +287,7 @@ Item::Item()
 	maximum_amount = 1.0f;
 	playrespawn = false;
 
-	// this is an item entity
-
-	if ( g_gametype->integer == GT_SINGLE_PLAYER )
-		edict->s.eType = ET_MODELANIM;
-	else
-		edict->s.eType = ET_ITEM;
+	edict->s.eType = ET_MODELANIM;
 
 	// Set our default skill level 
 	_skillLevel = 1.0f;
@@ -307,8 +302,6 @@ Item::Item()
 	has_been_looked_at = false;
 
 	_nextPickupTime = 0.0f;
-
-	_mpItemType = MP_ITEM_TYPE_NORMAL;
 
 	_iconIndex = -1;
 
@@ -910,11 +903,6 @@ qboolean Item::IsItemCool( str * dialog, str * anim, qboolean * forced )
 	return coolitem;
 }
 
-MultiplayerItemType Item::getMultiplayerItemType( void )
-{
-	return _mpItemType;
-}
-
 void Item::iconNameEvent( Event *ev )
 {
 	str iconName;
@@ -954,42 +942,6 @@ void Item::cacheStrings( void )
 	G_FindConfigstringIndex( va( "$$PickedUp$$ %d $$Item-%s$$\n", (int)getAmount(), getName().c_str() ), CS_GENERAL_STRINGS, MAX_GENERAL_STRINGS, true );
 	G_FindConfigstringIndex( va( "$$PickedUp$$ %d $$Item-%s$$s\n", (int)getAmount(), getName().c_str() ), CS_GENERAL_STRINGS, MAX_GENERAL_STRINGS, true );
 	G_FindConfigstringIndex( va( "$$PickedUpThe$$ $$Item-%s$$\n", getName().c_str() ), CS_GENERAL_STRINGS, MAX_GENERAL_STRINGS, true );
-}
-
-CLASS_DECLARATION( Item, MultiplayerItem, NULL )
-{
-	{ &EV_Trigger_Effect,			&MultiplayerItem::notifyMultiplayerItemTriggered },
-	{ &EV_Killed,					&MultiplayerItem::notifyMultiplayerItemDestroyed },
-	{ &EV_Use,						&MultiplayerItem::notifyMultiplayerItemUsed },
-	{ &EV_Damage,					&MultiplayerItem::damageEvent },
-
-	{ NULL, NULL }
-};
-
-MultiplayerItem::MultiplayerItem()
-{
-	edict->s.eType = ET_MODELANIM;
-}
-
-void MultiplayerItem::notifyMultiplayerItemTriggered( Event * )
-{
-}
-
-void MultiplayerItem::notifyMultiplayerItemDestroyed( Event * )
-{
-}
-
-void MultiplayerItem::notifyMultiplayerItemUsed( Event * )
-{
-}
-
-void MultiplayerItem::damageEvent( Event *ev )
-{
-	Entity::DamageEvent( ev );
-}
-
-void MultiplayerItem::cacheStrings( void )
-{
 }
 
 CLASS_DECLARATION( Item, SecretItem, NULL )
