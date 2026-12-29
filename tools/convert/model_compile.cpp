@@ -450,11 +450,11 @@ void ComputeGltfWorldMatrices(const JsonValue* nodes,
 }
 
 // ---------------------------------------------------------------------------
-// MikkTSpace tangents for a Df2DfoMesh.
+// MikkTSpace tangents for a DfoMesh.
 
 struct MikkContext
 {
-	const Df2DfoMesh* mesh = nullptr;
+	const DfoMesh* mesh = nullptr;
 	std::vector<uint32_t> flatIndices; // concatenated indices of all surfaces
 	std::vector<float> tangents;       // 4 * nv
 	std::vector<uint8_t> written;      // nv
@@ -547,7 +547,7 @@ void MakeFallbackTangent(const float n[3], float outT[4])
 	outT[3] = 1.0f;
 }
 
-void ComputeMeshTangents(const Df2DfoMesh& mesh, std::vector<float>& outTangents)
+void ComputeMeshTangents(const DfoMesh& mesh, std::vector<float>& outTangents)
 {
 	const size_t nv = mesh.VertexCount();
 	outTangents.assign(nv * 4, 0.0f);
@@ -556,7 +556,7 @@ void ComputeMeshTangents(const Df2DfoMesh& mesh, std::vector<float>& outTangents
 
 	MikkContext mc;
 	mc.mesh = &mesh;
-	for (const Df2DfoSurface& s : mesh.surfaces)
+	for (const DfoSurface& s : mesh.surfaces)
 		mc.flatIndices.insert(mc.flatIndices.end(), s.indices.begin(), s.indices.end());
 	mc.tangents.assign(nv * 4, 0.0f);
 	mc.written.assign(nv, 0);
@@ -590,7 +590,7 @@ void ComputeMeshTangents(const Df2DfoMesh& mesh, std::vector<float>& outTangents
 	}
 }
 
-void OptimizeMeshBuffers(Df2DfoMesh& mesh,
+void OptimizeMeshBuffers(DfoMesh& mesh,
 						 dfo_df3::MeshSkin& skin,
 						 std::vector<float>& tangents,
 						 dfo_df3::MeshMorphs& morphs)
@@ -600,7 +600,7 @@ void OptimizeMeshBuffers(Df2DfoMesh& mesh,
 		return;
 
 	size_t totalIndices = 0;
-	for (Df2DfoSurface& s : mesh.surfaces)
+	for (DfoSurface& s : mesh.surfaces)
 	{
 		if (s.indices.empty())
 			continue;
@@ -614,7 +614,7 @@ void OptimizeMeshBuffers(Df2DfoMesh& mesh,
 
 	std::vector<uint32_t> allIdx;
 	allIdx.reserve(totalIndices);
-	for (const Df2DfoSurface& s : mesh.surfaces)
+	for (const DfoSurface& s : mesh.surfaces)
 		allIdx.insert(allIdx.end(), s.indices.begin(), s.indices.end());
 
 	std::vector<uint32_t> remap(nv);
@@ -622,7 +622,7 @@ void OptimizeMeshBuffers(Df2DfoMesh& mesh,
 	if (uniqueVerts == 0)
 		return;
 
-	for (Df2DfoSurface& s : mesh.surfaces)
+	for (DfoSurface& s : mesh.surfaces)
 	{
 		if (!s.indices.empty())
 			meshopt_remapIndexBuffer(s.indices.data(), s.indices.data(), s.indices.size(), remap.data());
@@ -702,7 +702,7 @@ bool ExtractBoltSocket(const GltfDoc& doc,
 					   bool skinnedModel,
 					   const std::vector<Mat4>& jointWorldsDf3,
 					   const std::vector<double>& jointWorldScales,
-					   Df2DfoPoint& outPt,
+					   DfoPoint& outPt,
 					   std::vector<std::string>& notes,
 					   std::string& err)
 {
@@ -880,7 +880,7 @@ bool ExtractBoltSocket(const GltfDoc& doc,
 		Mat3ToQuat(rBoltWorld, localQ);
 	}
 
-	outPt = Df2DfoPoint{};
+	outPt = DfoPoint{};
 	outPt.name = node.Str("name");
 	outPt.node = dominantNode;
 	for (int i = 0; i < 3; ++i)
@@ -929,7 +929,7 @@ struct ExtractedMesh
 	int gltfParent = -1;
 	bool defaultOff = false;
 	int dominantNode = -1;
-	Df2DfoMesh mesh;
+	DfoMesh mesh;
 	dfo_df3::MeshSkin skin;
 	std::vector<float> tangents;
 	dfo_df3::MeshMorphs morphs;
@@ -941,13 +941,13 @@ struct ExtractedMesh
 
 struct ExtractedLod
 {
-	std::vector<Df2DfoNode> nodes;
+	std::vector<DfoNode> nodes;
 	std::vector<float> nodeScales; // empty if all ~1.0, else nodes.size()
 	std::vector<int> gltfToDfoNode;
 	std::vector<Mat4> jointWorlds;
 	std::vector<double> jointWorldScales;
 	std::vector<float> inverseBindMatrices; // 16 * nodes.size() when skinned
-	std::vector<Df2DfoPoint> points;
+	std::vector<DfoPoint> points;
 	std::vector<ExtractedMesh> meshes;
 	std::vector<std::string> variantNames;
 	std::string skeletonName;
@@ -957,7 +957,7 @@ struct ExtractedLod
 	bool hasAnimatedTags = false;
 };
 
-void ComputeJointWorldFromNodes(const std::vector<Df2DfoNode>& nodes,
+void ComputeJointWorldFromNodes(const std::vector<DfoNode>& nodes,
 								const std::vector<float>& nodeScales,
 								std::vector<Mat4>& outWorlds,
 								std::vector<double>& outWorldScales)
@@ -1387,7 +1387,7 @@ bool ExtractMeshPrimitive(const GltfDoc& doc,
 		}
 
 		// Triangles: reverse glTF CCW -> DF3 CW (unless mirrored by a negative-det node transform).
-		Df2DfoSurface surf;
+		DfoSurface surf;
 		surf.indices.reserve(idxG.size());
 		for (size_t t = 0; t < idxG.size(); t += 3)
 		{
@@ -1652,7 +1652,7 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 		{
 			const int gn = jointGltf[j];
 			const JsonValue& jn = (*nodes)[(size_t)gn];
-			Df2DfoNode& dn = out.nodes[j];
+			DfoNode& dn = out.nodes[j];
 			dn.name = jn.Str("name");
 			if (dn.name.empty())
 				dn.name = "joint_" + std::to_string(j);
@@ -1715,7 +1715,7 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 	else
 	{
 		// Unskinned model (static MD3, tags-only MD3, *default GLM, static Blender GLB).
-		Df2DfoNode root;
+		DfoNode root;
 		root.name = (*nodes)[0].Str("name");
 		if (root.name.empty())
 			root.name = "root";
@@ -1752,7 +1752,7 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 			if (out.nodes.size() >= DF2DFO_MAX_NODES)
 				return err = "animated nodes exceed DF2DFO_MAX_NODES", false;
 			const JsonValue& n = (*nodes)[(size_t)gn];
-			Df2DfoNode dn;
+			DfoNode dn;
 			dn.name = n.Str("name");
 			if (dn.name.empty())
 				dn.name = "node_" + std::to_string(gn);
@@ -1787,7 +1787,7 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 				const std::string tagName = n.Str("name");
 				if (!tagName.empty() && seenPointNames.insert(tagName).second)
 				{
-					Df2DfoPoint pt;
+					DfoPoint pt;
 					pt.name = tagName;
 					if (out.gltfToDfoNode[i] >= 0)
 					{
@@ -1900,7 +1900,7 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 					Mat3ToQuat(rBoltWorld, localQ);
 				}
 
-				Df2DfoPoint pt;
+				DfoPoint pt;
 				pt.name = nodeName;
 				pt.node = parentBone;
 				for (int a = 0; a < 3; ++a)
@@ -1917,7 +1917,7 @@ bool ExtractLodFromGlb(const GltfDoc& doc,
 		{
 			if (isLod0)
 			{
-				Df2DfoPoint pt;
+				DfoPoint pt;
 				if (!ExtractBoltSocket(doc, n, gltfWorld[i], out.isSkinned, out.jointWorlds, out.jointWorldScales, pt,
 									   notes, err))
 					return false;
@@ -2084,7 +2084,7 @@ double SampleScalarLinear(const std::vector<double>& times, const std::vector<do
 }
 
 bool CompileAnimationsFromDoc(const GltfDoc& doc,
-							  const std::vector<Df2DfoNode>& nodes,
+							  const std::vector<DfoNode>& nodes,
 							  const std::vector<float>& nodeScales,
 							  const std::string& skeletonName,
 							  float skeletonScale,
@@ -2314,7 +2314,7 @@ bool CompileAnimationsFromDoc(const GltfDoc& doc,
 		{
 			const int nodeIdx = kv.first;
 			const ChannelData& cd = kv.second;
-			const Df2DfoNode& rest = nodes[(size_t)nodeIdx];
+			const DfoNode& rest = nodes[(size_t)nodeIdx];
 			const float restScale = (!nodeScales.empty()) ? nodeScales[(size_t)nodeIdx] : 1.0f;
 
 			// Build unified strictly increasing time grid.
@@ -2340,7 +2340,7 @@ bool CompileAnimationsFromDoc(const GltfDoc& doc,
 			if (times.size() > DF2DFO_MAX_KEYS)
 				return err = "clip `" + clipName + "` track exceeds DF2DFO_MAX_KEYS", false;
 
-			Df2DfoTrack tr;
+			DfoTrack tr;
 			tr.node = nodeIdx;
 			tr.times.reserve(times.size());
 			tr.t.reserve(times.size() * 3);
@@ -2373,7 +2373,7 @@ bool CompileAnimationsFromDoc(const GltfDoc& doc,
 
 				const float sc = (float)SampleScalarLinear(cd.sTimes, cd.sVals, tv, (double)restScale);
 				tr.scales.push_back(sc > 1e-6f ? sc : 1.0f);
-				// Note: Df2DfoTrack without `scales` defaults to 1.0f in the base container;
+				// Note: DfoTrack without `scales` defaults to 1.0f in the base container;
 				// keep explicit scales whenever either the clip varies or restScale != 1.0f.
 				if (std::fabs(sc - 1.0f) > 1e-5f)
 					allRestS = false;
@@ -2487,7 +2487,7 @@ bool IsRoffGlb(const std::vector<uint8_t>& glb)
 }
 
 bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
-					  Df2Dfo& outDfo,
+					  DfoAsset& outDfo,
 					  dfo_df3::Extension& outExt,
 					  std::vector<CompiledClip>& outEmbeddedClips,
 					  std::vector<std::string>& notes,
@@ -2736,7 +2736,7 @@ bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
 		float bmin[3], bmax[3];
 		df2Dfo_Bounds(outDfo, bmin, bmax);
 		float maxR = 0.0f;
-		for (const Df2DfoMesh& me : outDfo.geosets[0])
+		for (const DfoMesh& me : outDfo.geosets[0])
 		{
 			if (me.radius > maxR)
 				maxR = me.radius;
@@ -2781,7 +2781,7 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 
 	if (isRoff)
 	{
-		std::vector<Df2DfoNode> dfoNodes(1);
+		std::vector<DfoNode> dfoNodes(1);
 		dfoNodes[0].name = (*nodes)[0].Str("name", "roff");
 		if (dfoNodes[0].name.empty())
 			dfoNodes[0].name = "roff";
@@ -2827,7 +2827,7 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 		}
 	}
 
-	std::vector<Df2DfoNode> dfoNodes;
+	std::vector<DfoNode> dfoNodes;
 	std::vector<float> nodeScales;
 	std::vector<int> gltfToDfo(numGltf, -1);
 
@@ -2857,7 +2857,7 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 		{
 			const int gn = jointGltf[j];
 			const JsonValue& jn = (*nodes)[(size_t)gn];
-			Df2DfoNode& dn = dfoNodes[j];
+			DfoNode& dn = dfoNodes[j];
 			dn.name = jn.Str("name");
 			if (dn.name.empty())
 				dn.name = "joint_" + std::to_string(j);
@@ -2895,7 +2895,7 @@ bool CompileClipGlb(const std::vector<uint8_t>& glb,
 		for (size_t i = 0; i < numGltf; ++i)
 		{
 			const JsonValue& n = (*nodes)[i];
-			Df2DfoNode& dn = dfoNodes[i];
+			DfoNode& dn = dfoNodes[i];
 			dn.name = n.Str("name");
 			if (dn.name.empty())
 				dn.name = "node_" + std::to_string(i);

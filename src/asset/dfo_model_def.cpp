@@ -196,7 +196,7 @@ void ParseCommandBlock(const dfscript::Node& block, bool hasFramePrefix, std::ve
 	}
 }
 
-void ComputeMeshRestBounds(const Df2Dfo& dfo, float outMins[3], float outMaxs[3], bool& outValid)
+void ComputeMeshRestBounds(const DfoAsset& dfo, float outMins[3], float outMaxs[3], bool& outValid)
 {
 	outValid = false;
 	float mn[3] = { std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
@@ -1602,7 +1602,7 @@ int ModelRegistry::RegisterModel(const std::string& path, std::string* outErr)
 			*outErr = derr;
 		return 0;
 	}
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	std::vector<std::string> warnings;
 	if (!dfo_df3::Read(dfoBytes.data(), dfoBytes.size(), dfo, ext, warnings, derr, meshStem.c_str()))

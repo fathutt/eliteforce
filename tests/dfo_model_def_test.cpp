@@ -67,40 +67,40 @@ void QuatZ(float rad, float q[4])
 
 std::vector<uint8_t> BuildTestModelDfo()
 {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::InitModelDefaults(dfo);
 	dfo.compilerVersion = 1;
 	dfo.radius = 35.0f;
 
 	// 4-bone hierarchy: origin(0) -> Bip01 Pelvis(1) -> Bip01 Spine(2) -> tag_weapon_right(3)
-	Df2DfoNode n0;
+	DfoNode n0;
 	n0.name = "origin";
 	n0.parent = -1;
 
-	Df2DfoNode n1;
+	DfoNode n1;
 	n1.name = "Bip01 Pelvis";
 	n1.parent = 0;
 	n1.t[2] = 40.0f;
 
-	Df2DfoNode n2;
+	DfoNode n2;
 	n2.name = "Bip01 Spine";
 	n2.parent = 1;
 	n2.t[2] = 10.0f;
 
-	Df2DfoNode n3;
+	DfoNode n3;
 	n3.name = "tag_weapon_right";
 	n3.parent = 2;
 	n3.t[0] = 15.0f;
 
 	dfo.nodes = { n0, n1, n2, n3 };
 
-	Df2DfoPoint pt;
+	DfoPoint pt;
 	pt.name = "tag_weapon_right";
 	pt.node = 3;
 	dfo.points.push_back(pt);
 
 	// Extra socket not identical to any bone name
-	Df2DfoPoint ptExtra;
+	DfoPoint ptExtra;
 	ptExtra.name = "tag_muzzle_extra";
 	ptExtra.node = 3;
 	ptExtra.t[0] = 5.0f;
@@ -108,17 +108,17 @@ std::vector<uint8_t> BuildTestModelDfo()
 
 	// Two meshes/surfaces + 2 morph targets on mesh 0
 	dfo.geosets.resize(1);
-	Df2DfoMesh m0;
+	DfoMesh m0;
 	m0.name = "material1";
 	m0.node = 0;
 	m0.positions = { -10, -10, 0, 10, -10, 0, 0, 10, 60 };
 	m0.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
 	m0.uvs = { 0, 0, 1, 0, 0.5f, 1 };
-	Df2DfoSurface s0;
+	DfoSurface s0;
 	s0.indices = { 0, 1, 2 };
 	m0.surfaces.push_back(s0);
 
-	Df2DfoMesh m1 = m0;
+	DfoMesh m1 = m0;
 	m1.name = "material5";
 	dfo.geosets[0] = { m0, m1 };
 
@@ -158,7 +158,7 @@ std::vector<uint8_t> BuildTestClipDfo(const std::string& name,
 									  float deltaXPerFrame,
 									  bool withFrameMeta)
 {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::InitClipDefaults(dfo);
 	dfo.compilerVersion = 1;
 	dfo.clip.name = name;
@@ -166,15 +166,15 @@ std::vector<uint8_t> BuildTestClipDfo(const std::string& name,
 	dfo.clip.frames = 3;
 	dfo.clip.joints = 2;
 
-	Df2DfoNode bn0;
+	DfoNode bn0;
 	bn0.name = "Bip01 Pelvis";
 	bn0.parent = -1;
-	Df2DfoNode bn1;
+	DfoNode bn1;
 	bn1.name = "Bip01 Spine";
 	bn1.parent = -1;
 	dfo.nodes = { bn0, bn1 };
 
-	Df2DfoTrack tr0;
+	DfoTrack tr0;
 	tr0.node = 0;
 	tr0.times = { 0.0f, 0.05f, 0.10f };
 	tr0.t = { pelvisShiftX, 0.0f, 40.0f, pelvisShiftX + 2.0f, 0.0f, 40.0f, pelvisShiftX + 4.0f, 0.0f, 40.0f };
@@ -182,7 +182,7 @@ std::vector<uint8_t> BuildTestClipDfo(const std::string& name,
 
 	float qYaw[4];
 	QuatZ(spineYawRad, qYaw);
-	Df2DfoTrack tr1;
+	DfoTrack tr1;
 	tr1.node = 1;
 	tr1.times = { 0.0f, 0.05f, 0.10f };
 	tr1.t = { 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 10.0f };
@@ -244,7 +244,7 @@ void TestDf3cVersionsAndValidation()
 		  "DF3C v2 frameMeta");
 
 	// 3. Reject mismatched frameMeta count
-	Df2Dfo badDfo;
+	DfoAsset badDfo;
 	dfo_df3::InitClipDefaults(badDfo);
 	badDfo.clip.frames = 3;
 	dfo_df3::Extension badExt;

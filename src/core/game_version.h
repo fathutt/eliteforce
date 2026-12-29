@@ -37,11 +37,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define VERSION_STRING XSTRING(VERSION_MAJOR_RELEASE) ", " XSTRING(VERSION_MINOR_RELEASE) ", " XSTRING(VERSION_EXTERNAL_BUILD) ", " XSTRING(VERSION_INTERNAL_BUILD) // "a, b, c, d"
 #define VERSION_STRING_DOTTED XSTRING(VERSION_MAJOR_RELEASE) "." XSTRING(VERSION_MINOR_RELEASE) "." XSTRING(VERSION_EXTERNAL_BUILD) "." XSTRING(VERSION_INTERNAL_BUILD) // "a.b.c.d"
 
-// JK_VERSION_OLD is gone. It spelled the same four numbers as "JA: v1.0.1.1",
-// nothing in the tree used it, and what it named was Jedi Academy rather than
-// this.
+// HAZARD_VERSION replaces legacy JK_VERSION.
 #if defined(_DEBUG)
-	#define	JK_VERSION		"(debug)Hazard Engine: " GIT_TAG
+	#define	HAZARD_VERSION		"(debug)Hazard Engine: " GIT_TAG
 #else
-	#define	JK_VERSION		"Hazard Engine: " GIT_TAG
+	#define	HAZARD_VERSION		"Hazard Engine: " GIT_TAG
 #endif

@@ -42,11 +42,11 @@ constexpr float kBlinkDurationSec = 0.12f;
 constexpr float kBlinkIntervalMinSec = 3.0f;
 constexpr float kBlinkIntervalMaxSec = 5.0f;
 constexpr float kFlinchDecayTauSec = 0.055f;
-constexpr int kEf2AnimBlendBit = (1 << 10);
+constexpr int kHzAnimBlendBit = (1 << 10);
 
-inline int ResolveEf2TorsoAnim(int rawEf2TorsoAnim)
+inline int ResolveHzTorsoAnim(int rawEf2TorsoAnim)
 {
-    return (rawEf2TorsoAnim & kEf2AnimBlendBit) ? rawEf2TorsoAnim : 0;
+    return (rawEf2TorsoAnim & kHzAnimBlendBit) ? rawEf2TorsoAnim : 0;
 }
 
 inline float ExpAlpha(float dtSec, float tauSec)

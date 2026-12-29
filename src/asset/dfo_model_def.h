@@ -188,7 +188,7 @@ struct ModelDef
 	bool hasExplicitBounds = false;
 
 	dfo_anim::Skeleton skeleton;
-	std::vector<Df2DfoPoint> points;
+	std::vector<DfoPoint> points;
 	std::vector<SurfaceDef> surfaces;
 	std::vector<std::string> morphNames;
 	std::vector<ExpressionDef> expressions;

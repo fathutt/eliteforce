@@ -1129,7 +1129,7 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 	if ( !opts.dataDir.empty() )
 	{
 		struct CachedDfo {
-			Df2Dfo dfo;
+			DfoAsset dfo;
 			std::vector<BakeMat3x4> nodeWorld;
 			bool valid = false;
 		};

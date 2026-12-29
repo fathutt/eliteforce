@@ -1913,7 +1913,7 @@ void TestEf2TikPathIsolation(const std::filesystem::path& root)
 
     std::ifstream in(outDir / "model/char/starfleet_crew-female-voyager.dfo", std::ios::binary);
     std::vector<uint8_t> dfoBytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    Df2Dfo dfo;
+    DfoAsset dfo;
     dfo_df3::Extension ext;
     std::vector<std::string> warnings;
     CHECK(dfo_df3::Read(dfoBytes.data(), dfoBytes.size(), dfo, ext, warnings, err));

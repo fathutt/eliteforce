@@ -16,7 +16,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //
 // Zero engine dependencies: shared by df3 runtime, df3convert, and unit tests.
 // Every DF3-specific chunk is stored as a standard chunk inside the shared
-// .dfo 2.0 container (carried verbatim in Df2Dfo::unknown by DF1/DF2 tools):
+// .dfo 2.0 container (carried verbatim in DfoAsset::unknown by DF1/DF2 tools):
 //
 //   SKIN  v1: vertex skinning (per-mesh weight mode 0/1/2/4 influences per
 //             vertex, u16 joint indices + f32 weights) and optional per-node
@@ -103,25 +103,25 @@ constexpr uint32_t kClipKnownFlags = kClipLoop | kClipBackwards | kClipRoff;
 constexpr uint32_t kSkelCanonicalAxes = 1u << 0;
 constexpr uint32_t kSkelKnownFlags = kSkelCanonicalAxes;
 
-// Per-mesh skinning data aligned 1:1 with Df2Dfo::geosets[g][m].
+// Per-mesh skinning data aligned 1:1 with DfoAsset::geosets[g][m].
 // weightCount is 0 (unskinned / rigid to mesh.node), 1, 2, or 4.
 struct MeshSkin
 {
 	uint8_t weightCount = 0;
-	std::vector<uint16_t> joints; // weightCount * nv indices into Df2Dfo::nodes
+	std::vector<uint16_t> joints; // weightCount * nv indices into DfoAsset::nodes
 	std::vector<float> weights;   // weightCount * nv weights summing to 1.0 per vertex
 };
 
 struct SkinData
 {
-	// Either empty or 16 * Df2Dfo::nodes.size() floats (column-major 4x4 IBMs).
+	// Either empty or 16 * DfoAsset::nodes.size() floats (column-major 4x4 IBMs).
 	std::vector<float> inverseBindMatrices;
 	std::vector<std::vector<MeshSkin>> geosets;
 
 	bool Empty() const { return inverseBindMatrices.empty() && geosets.empty(); }
 };
 
-// Per-mesh MikkTSpace tangents aligned 1:1 with Df2Dfo::geosets[g][m].
+// Per-mesh MikkTSpace tangents aligned 1:1 with DfoAsset::geosets[g][m].
 // Empty vector means this mesh has no tangents; otherwise 4 * nv floats (xyz, +/-1).
 struct TangentData
 {
@@ -136,7 +136,7 @@ struct SubtreeNode
 	std::string name;
 	int32_t parent = -1;
 	uint32_t flags = 0;
-	int32_t dominantNode = -1; // -1 or index into Df2Dfo::nodes
+	int32_t dominantNode = -1; // -1 or index into DfoAsset::nodes
 };
 
 struct SubtreeData
@@ -163,7 +163,7 @@ struct VariantMaterialOverride
 {
 	uint32_t mesh = 0;     // mesh slot index in geoset[g]
 	uint32_t surface = 0;  // surface index in geoset[g][mesh]
-	int32_t material = -1; // index into Df2Dfo::materials (-1 = none)
+	int32_t material = -1; // index into DfoAsset::materials (-1 = none)
 };
 
 struct VariantDef
@@ -214,7 +214,7 @@ struct ClipMeta
 // Sparse vertex morph target delta (MDL-17 MRPH v1).
 struct MorphDelta
 {
-	uint32_t vertex = 0;                // index into Df2DfoMesh vertex array [0, nv)
+	uint32_t vertex = 0;                // index into DfoMesh vertex array [0, nv)
 	float dp[3] = { 0.0f, 0.0f, 0.0f }; // position delta in DF3 units
 	float dn[3] = { 0.0f, 0.0f, 0.0f }; // normal delta
 };
@@ -235,7 +235,7 @@ struct MeshMorphs
 
 struct MorphData
 {
-	// Aligned 1:1 with Df2Dfo::geosets[g][m].
+	// Aligned 1:1 with DfoAsset::geosets[g][m].
 	std::vector<std::vector<MeshMorphs>> geosets;
 
 	bool Empty() const { return geosets.empty(); }
@@ -252,24 +252,24 @@ struct Extension
 	MorphData morphs;
 };
 
-// Initialise DF3 profile ("DF3"\x01) and coordinate frame defaults on a Df2Dfo.
-void InitModelDefaults(Df2Dfo& dfo);
-void InitClipDefaults(Df2Dfo& dfo);
+// Initialise DF3 profile ("DF3"\x01) and coordinate frame defaults on a DfoAsset.
+void InitModelDefaults(DfoAsset& dfo);
+void InitClipDefaults(DfoAsset& dfo);
 
 // True if `id` is one of the DF3 extension FourCCs above.
 bool IsDf3Chunk(uint32_t id);
 
-// Validate DF3 extension data against the base Df2Dfo structure.
-bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err);
+// Validate DF3 extension data against the base DfoAsset structure.
+bool ValidateExtension(const DfoAsset& dfo, const Extension& ext, std::string& err);
 
 // Write a DF3-profile .dfo 2.0 file with all non-empty DF3 extension chunks.
 // Preserves any non-DF3 unknown chunks already in `dfo.unknown`.
-bool Write(const Df2Dfo& dfo, const Extension& ext, std::vector<uint8_t>& out, std::string& err);
+bool Write(const DfoAsset& dfo, const Extension& ext, std::vector<uint8_t>& out, std::string& err);
 
 // Read a DF3-profile .dfo 2.0 file, decode & validate all DF3 extension chunks,
 // and emit warnings (including `sourceName` if non-null) for any remaining
 // unknown chunks (BIBLE-30 / FMT-MIDDLE).
-bool Read(const uint8_t* pData, size_t size, Df2Dfo& dfo, Extension& ext, std::vector<std::string>& warnings,
+bool Read(const uint8_t* pData, size_t size, DfoAsset& dfo, Extension& ext, std::vector<std::string>& warnings,
 		  std::string& err, const char* sourceName = nullptr);
 
 // Fast INFO-only read requiring profile "DF3" rev <= kProfileRev.

@@ -13,40 +13,40 @@ later version".
 
 void CG_Anim_Init()
 {
-    ef2_sv::AnimRuntime_Init();
+    hz_sv::AnimRuntime_Init();
 }
 
 void CG_Anim_Shutdown()
 {
-    ef2_sv::AnimRuntime_Shutdown();
+    hz_sv::AnimRuntime_Shutdown();
 }
 
 void CG_Anim_BeginFrame(float dtSec, int64_t timeUs)
 {
-    ef2_sv::AnimRuntime_BeginFrame(dtSec, timeUs);
+    hz_sv::AnimRuntime_BeginFrame(dtSec, timeUs);
 }
 
 void CG_Anim_TriggerHitFlinch(int stateKey, float intensity, float dirSign)
 {
-    ef2_sv::AnimRuntime_TriggerHitFlinch(stateKey, intensity, dirSign);
+    hz_sv::AnimRuntime_TriggerHitFlinch(stateKey, intensity, dirSign);
 }
 
 void CG_Anim_TriggerViewmodelRecoil(float strength, bool altFire)
 {
-    ef2_sv::AnimRuntime_TriggerViewmodelRecoil(strength, altFire);
+    hz_sv::AnimRuntime_TriggerViewmodelRecoil(strength, altFire);
 }
 
-bool CG_Anim_GetFootProbeXY(const ef2_sv::Ef2Server& sv,
+bool CG_Anim_GetFootProbeXY(const hz_sv::HazardServer& sv,
                             int stateKey,
                             int modelIndex,
                             float outModelXY[2][2])
 {
-    return ef2_sv::AnimRuntime_GetFootProbeXY(sv, stateKey, modelIndex, outModelXY);
+    return hz_sv::AnimRuntime_GetFootProbeXY(sv, stateKey, modelIndex, outModelXY);
 }
 
-bool CG_Anim_EvaluateEntity(const ef2_sv::Ef2Server& sv,
-                            const ef2_sv::AnimEvalInput& in,
-                            ef2_sv::AnimEvalOutput& out)
+bool CG_Anim_EvaluateEntity(const hz_sv::HazardServer& sv,
+                            const hz_sv::AnimEvalInput& in,
+                            hz_sv::AnimEvalOutput& out)
 {
-    return ef2_sv::AnimRuntime_EvaluateEntity(sv, in, out);
+    return hz_sv::AnimRuntime_EvaluateEntity(sv, in, out);
 }

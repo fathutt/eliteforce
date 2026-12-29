@@ -17,7 +17,7 @@ void CG_Ragdoll_Step( float dtSec );
 // Returns true when ragdoll output was applied to `outRe` (`outAppliedTransform` is true
 // when `outRe.origin` and `outRe.axis` were populated by a rigid-capsule fallback).
 bool CG_Ragdoll_ApplyOrSpawn( int entNum,
-							  const ef2_sv::EntitySnapshot &e,
+							  const hz_sv::EntitySnapshot &e,
 							  const float *animWorldBones,
 							  int numWorldBones,
 							  refEntity_t &outRe,

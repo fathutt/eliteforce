@@ -72,7 +72,7 @@ void G2BoneAnglesToQuat(const float angles[3], BoneOrient up, BoneOrient left, B
 struct DfoModel
 {
 	std::string path;
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	dfo_anim::Skeleton skeleton;
 

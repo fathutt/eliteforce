@@ -17,9 +17,9 @@
 #============================================================================
 
 # Make sure the user is not executing this script directly
-if(NOT InOpenJK)
+if(NOT HAZARD_BUILD_ACTIVE)
 	message(FATAL_ERROR "Use the top-level cmake script!")
-endif(NOT InOpenJK)
+endif(NOT HAZARD_BUILD_ACTIVE)
 
 # The two gamecode projects are added from the top-level script now.
 # add_subdirectory cannot reach outside its own directory without being told
@@ -453,7 +453,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		endif()
 
 		# Hide symbols not explicitly marked public.
-		set_property(TARGET ${ProjectName} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK_VISIBILITY_FLAGS})
+		set_property(TARGET ${ProjectName} APPEND PROPERTY COMPILE_OPTIONS ${HAZARD_VISIBILITY_FLAGS})
 
 		set_target_properties(${ProjectName} PROPERTIES INCLUDE_DIRECTORIES "${EngineIncludeDirectories}")
 		set_target_properties(${ProjectName} PROPERTIES PROJECT_LABEL ${Label})
@@ -462,8 +462,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		endif(EngineLibraries)
 	endfunction(add_engine_project)
 	if(BuildEngine)
-		add_engine_project(${Engine} "Hazard Engine" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
-		target_link_libraries(${Engine} efsw detour df3physics hazard_server_host)
+		add_engine_project(${Engine} "Hazard Engine" ${SrcDir} ${HazardInstallDir} ${HazardClientComponent})
+		target_link_libraries(${Engine} efsw detour hz_physics hazard_server_host)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile
@@ -478,11 +478,11 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		endif()
 
 		if(BuildRdVulkan)
-			target_link_libraries(${Engine} ${RDVulkanRenderer})
+			target_link_libraries(${Engine} ${HazardVulkanRenderer})
 		endif()
 
 		if(BuildGame)
-			target_link_libraries(${Engine} ${DF3Game})
+			target_link_libraries(${Engine} ${HazardCGame})
 		endif()
 	endif(BuildEngine)
 

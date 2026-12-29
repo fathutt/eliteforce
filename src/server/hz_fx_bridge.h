@@ -18,22 +18,22 @@ later version".
 #include "dffx/dffx_host.h"
 #include "dffx/dffx_registry.h"
 
-namespace ef2_sv
+namespace hz_sv
 {
 
-class Ef2Server;
+class HazardServer;
 
-dffx::EffectId BuildModelInitEffect(const Ef2Server& sv,
+dffx::EffectId BuildModelInitEffect(const HazardServer& sv,
 									int modelIndex,
 									dffx::IHost& host,
 									dffx::EffectLibrary& library);
 
-dffx::EffectId BuildModelAnimEffect(const Ef2Server& sv,
+dffx::EffectId BuildModelAnimEffect(const HazardServer& sv,
 									int modelIndex,
 									int animIdx,
 									dffx::IHost& host,
 									dffx::EffectLibrary& library);
 
-} // namespace ef2_sv
+} // namespace hz_sv
 
 #endif // HZ_SERVER_FX_BRIDGE_H

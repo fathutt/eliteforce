@@ -20,7 +20,7 @@ later version".
 #include <unordered_map>
 #include <unordered_set>
 
-namespace ef2_diag
+namespace hz_diag
 {
 
 struct EntityAnimTrack
@@ -345,4 +345,4 @@ inline std::string FormatJson()
 	return os.str();
 }
 
-} // namespace ef2_diag
+} // namespace hz_diag

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated SP campaign sweep for Star Trek: Voyager - Elite Force (EF1-02).
 
-Loads all 10 stitched EF1 .dfw worlds (running on EF2 fgame rails with
+Loads all 10 stitched EF1 .dfw worlds (running on EF2 sim rails with
 transpiled Morpheus scripts and data/ef2 shared asset fallback) through
 df3.x86_64 --null-gpu in batches.
 """

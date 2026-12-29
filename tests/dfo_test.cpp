@@ -35,9 +35,9 @@ void Check(bool cond, const char* msg)
 	}
 }
 
-Df2Dfo MakeSampleModel()
+DfoAsset MakeSampleModel()
 {
-	Df2Dfo d;
+	DfoAsset d;
 	dfo_df3::InitModelDefaults(d);
 	d.compilerVersion = 3;
 	d.sourceHash = 0x1122334455667788ULL;
@@ -47,12 +47,12 @@ Df2Dfo MakeSampleModel()
 	d.insertOffset[2] = 0.0f;
 	d.materials = { "models/players/kyle/torso", "models/players/kyle/head" };
 
-	Df2DfoNode root;
+	DfoNode root;
 	root.name = "Hips";
 	root.parent = -1;
 	root.t[2] = 36.0f;
 
-	Df2DfoNode spine;
+	DfoNode spine;
 	spine.name = "Spine";
 	spine.parent = 0;
 	spine.t[2] = 12.0f;
@@ -63,40 +63,40 @@ Df2Dfo MakeSampleModel()
 	spine.ft[1] = 1.5f;
 	spine.pivot[2] = 2.0f;
 
-	Df2DfoNode arm;
+	DfoNode arm;
 	arm.name = "RightArm";
 	arm.parent = 1;
 	arm.t[0] = 8.0f;
 
 	d.nodes = { root, spine, arm };
 
-	Df2DfoMesh m0;
+	DfoMesh m0;
 	m0.name = "torso";
 	m0.node = 1;
 	m0.radius = 20.0f;
 	m0.positions = { 0.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, 10.0f, 5.0f };
 	m0.normals = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f };
 	m0.uvs = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f };
-	Df2DfoSurface s0;
+	DfoSurface s0;
 	s0.material = 0;
 	s0.indices = { 0, 1, 2 };
 	m0.surfaces.push_back(s0);
 
-	Df2DfoMesh m1;
+	DfoMesh m1;
 	m1.name = "head";
 	m1.node = 1;
 	m1.radius = 8.0f;
 	m1.positions = { 0.0f, 0.0f, 12.0f, 4.0f, 0.0f, 12.0f, 0.0f, 4.0f, 16.0f };
 	m1.normals = { 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	m1.uvs = { 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.5f };
-	Df2DfoSurface s1;
+	DfoSurface s1;
 	s1.material = 1;
 	s1.indices = { 0, 1, 2 };
 	m1.surfaces.push_back(s1);
 
 	d.geosets.push_back({ m0, m1 });
 
-	Df2DfoPoint pt;
+	DfoPoint pt;
 	pt.name = "*r_hand";
 	pt.node = 2;
 	pt.t[0] = 12.0f;
@@ -105,7 +105,7 @@ Df2Dfo MakeSampleModel()
 	return d;
 }
 
-dfo_df3::Extension MakeSampleModelExt(const Df2Dfo& d)
+dfo_df3::Extension MakeSampleModelExt(const DfoAsset& d)
 {
 	dfo_df3::Extension ext;
 
@@ -157,17 +157,17 @@ dfo_df3::Extension MakeSampleModelExt(const Df2Dfo& d)
 	return ext;
 }
 
-Df2Dfo MakeSampleClip()
+DfoAsset MakeSampleClip()
 {
-	Df2Dfo d;
+	DfoAsset d;
 	dfo_df3::InitClipDefaults(d);
 	d.compilerVersion = 5;
 	d.sourceHash = 0xCAFEBABE12345678ULL;
 
-	Df2DfoNode root;
+	DfoNode root;
 	root.name = "Hips";
 	root.parent = -1;
-	Df2DfoNode arm;
+	DfoNode arm;
 	arm.name = "RightArm";
 	arm.parent = 0;
 	arm.t[0] = 8.0f;
@@ -179,7 +179,7 @@ Df2Dfo MakeSampleClip()
 	d.clip.joints = 2;
 	d.clip.markers.push_back({ 0.05f, "blade_damage_on" });
 
-	Df2DfoTrack tr;
+	DfoTrack tr;
 	tr.node = 1;
 	tr.times = { 0.0f, 0.05f, 0.10f };
 	tr.t = { 8.0f, 0.0f, 0.0f, 9.0f, 0.0f, 0.0f, 10.0f, 0.0f, 0.0f };
@@ -192,7 +192,7 @@ Df2Dfo MakeSampleClip()
 
 void TestBaseContainer()
 {
-	const Df2Dfo model = MakeSampleModel();
+	const DfoAsset model = MakeSampleModel();
 	std::vector<uint8_t> bytes;
 	std::string err;
 	Check(df2Dfo_Write(model, bytes, err), "base model writes");
@@ -203,7 +203,7 @@ void TestBaseContainer()
 	Check(bytes[12] == 'D' && bytes[13] == 'F' && bytes[14] == '3' && bytes[15] == 1,
 		  "header bytes 12..15 carry DF3\\x01");
 
-	Df2Dfo back;
+	DfoAsset back;
 	Check(df2Dfo_Read(bytes.data(), bytes.size(), back, err, DF2DFO_PROFILE_DF3, DF2DFO_PROFILE_REV),
 		  "base model reads with DF3 profile filter");
 	std::vector<uint8_t> again;
@@ -221,7 +221,7 @@ void TestBaseContainer()
 	int cutsRead = 0;
 	for (size_t n = 0; n < bytes.size(); ++n)
 	{
-		Df2Dfo cut;
+		DfoAsset cut;
 		if (df2Dfo_Read(bytes.data(), n, cut, err))
 			++cutsRead;
 	}
@@ -248,7 +248,7 @@ void TestBaseContainer()
 		  "zero profile refused");
 
 	// Foreign profile ("DF2") reads without filter, refused by DF3 loader.
-	Df2Dfo df2 = model;
+	DfoAsset df2 = model;
 	df2.profile = DF2DFO_PROFILE_DF2;
 	df2.profileRev = 1;
 	std::vector<uint8_t> df2Bytes;
@@ -262,7 +262,7 @@ void TestBaseContainer()
 		  "dfo_df3::Read refuses DF2 profile loudly");
 
 	// Newer DF3 profile revision refused.
-	Df2Dfo rev2 = model;
+	DfoAsset rev2 = model;
 	rev2.profileRev = 2;
 	std::vector<uint8_t> rev2Bytes;
 	Check(df2Dfo_Write(rev2, rev2Bytes, err), "rev 2 writes via base writer");
@@ -288,8 +288,8 @@ void TestBaseContainer()
 		  "tampered INFO box refused");
 
 	// u32 indices and > 65535 vertices (NO-95).
-	Df2Dfo big = model;
-	Df2DfoMesh& bm = big.geosets[0][0];
+	DfoAsset big = model;
+	DfoMesh& bm = big.geosets[0][0];
 	const size_t kVerts = 70000;
 	bm.positions.assign(kVerts * 3, 0.0f);
 	bm.normals.assign(kVerts * 3, 0.0f);
@@ -308,7 +308,7 @@ void TestBaseContainer()
 		  "70000-vertex mesh reads back intact");
 
 	// Above NO-95 ceiling refused.
-	Df2Dfo over = model;
+	DfoAsset over = model;
 	const size_t kOver = (size_t)DF2DFO_MAX_VERTICES + 1;
 	over.geosets[0][0].positions.assign(kOver * 3, 0.0f);
 	over.geosets[0][0].normals.assign(kOver * 3, 0.0f);
@@ -318,14 +318,14 @@ void TestBaseContainer()
 		  "vertex count above NO-95 ceiling refused");
 
 	// Node cycle refused.
-	Df2Dfo cyc = model;
+	DfoAsset cyc = model;
 	cyc.nodes[0].parent = 2;
 	Check(!df2Dfo_Write(cyc, outOver, err), "node hierarchy cycle refused");
 }
 
 void TestDf3ModelExtensions()
 {
-	Df2Dfo model = MakeSampleModel();
+	DfoAsset model = MakeSampleModel();
 	// Also attach a foreign chunk (DF1M) to verify cross-project unknown preservation + warning.
 	model.unknown.emplace_back(DF2DFO_ID('D', 'F', '1', 'M'), std::vector<uint8_t>{ 10, 20, 30, 40, 50 });
 
@@ -335,7 +335,7 @@ void TestDf3ModelExtensions()
 	Check(dfo_df3::Write(model, ext, bytes, err), "dfo_df3::Write succeeds with SKIN+TANG+SUBT+SKEL+foreign");
 
 	// Generic DF2 reader sees all 5 extra chunks in `unknown` and preserves them byte-for-byte.
-	Df2Dfo generic;
+	DfoAsset generic;
 	Check(df2Dfo_Read(bytes.data(), bytes.size(), generic, err), "base df2Dfo_Read reads DF3 file");
 	Check(generic.unknown.size() == 5, "base df2Dfo_Read preserves DF1M + SKIN + TANG + SUBT + SKEL in unknown");
 	std::vector<uint8_t> genericAgain;
@@ -343,7 +343,7 @@ void TestDf3ModelExtensions()
 		  "DF2/DF1 round-trip preserves all DF3 chunks byte-for-byte");
 
 	// DF3 reader decodes all DF3 chunks, keeps only DF1M in unknown, and warns with filename + chunk id.
-	Df2Dfo back;
+	DfoAsset back;
 	dfo_df3::Extension backExt;
 	std::vector<std::string> warnings;
 	Check(dfo_df3::Read(bytes.data(), bytes.size(), back, backExt, warnings, err, "models/kyle.dfo"),
@@ -448,7 +448,7 @@ void TestDf3ModelExtensions()
 	}
 	// Duplicate SKIN chunk refused on read
 	{
-		Df2Dfo dup = generic;
+		DfoAsset dup = generic;
 		for (const auto& u : generic.unknown)
 		{
 			if (u.first == dfo_df3::kChunkSkin)
@@ -465,7 +465,7 @@ void TestDf3ModelExtensions()
 	}
 	// Truncated SKIN chunk payload refused
 	{
-		Df2Dfo trunc = generic;
+		DfoAsset trunc = generic;
 		for (auto& u : trunc.unknown)
 		{
 			if (u.first == dfo_df3::kChunkSkin && u.second.size() > 8)
@@ -478,7 +478,7 @@ void TestDf3ModelExtensions()
 	}
 	// Unsupported SKIN version refused
 	{
-		Df2Dfo badVer = generic;
+		DfoAsset badVer = generic;
 		for (auto& u : badVer.unknown)
 		{
 			if (u.first == dfo_df3::kChunkSkin && u.second.size() >= 4)
@@ -494,7 +494,7 @@ void TestDf3ModelExtensions()
 
 void TestClipsAndDf3ClipMeta()
 {
-	const Df2Dfo clip = MakeSampleClip();
+	const DfoAsset clip = MakeSampleClip();
 	dfo_df3::Extension ext;
 	ext.skeleton.name = "models/players/_humanoid";
 	ext.clipMeta.loopFrame = 1;
@@ -508,7 +508,7 @@ void TestClipsAndDf3ClipMeta()
 	std::string err;
 	Check(dfo_df3::Write(clip, ext, bytes, err), "clip + DF3C writes");
 
-	Df2Dfo back;
+	DfoAsset back;
 	dfo_df3::Extension backExt;
 	std::vector<std::string> warnings;
 	Check(dfo_df3::Read(bytes.data(), bytes.size(), back, backExt, warnings, err, "clips/attack1.dfo"),
@@ -527,28 +527,28 @@ void TestClipsAndDf3ClipMeta()
 		  "DF3C loopFrame, flags, and ROFF notes preserved");
 
 	// All-1 scales are stripped on write.
-	Df2Dfo unitScales = clip;
+	DfoAsset unitScales = clip;
 	unitScales.clip.tracks[0].scales = { 1.0f, 1.0f, 1.0f };
 	std::vector<uint8_t> bUnit;
 	Check(df2Dfo_Write(unitScales, bUnit, err), "unit-scales clip writes");
-	Df2Dfo noScales = clip;
+	DfoAsset noScales = clip;
 	noScales.clip.tracks[0].scales.clear();
 	std::vector<uint8_t> bNo;
 	Check(df2Dfo_Write(noScales, bNo, err) && bUnit == bNo, "all-1 scales dropped identically");
 
 	// Bad marker event name refused.
-	Df2Dfo badMarker = clip;
+	DfoAsset badMarker = clip;
 	badMarker.clip.markers[0].name = "Bad Event";
 	std::vector<uint8_t> dummy;
 	Check(!df2Dfo_Write(badMarker, dummy, err), "uppercase/space marker event name refused");
 
 	// Non-positive scale refused.
-	Df2Dfo badScale = clip;
+	DfoAsset badScale = clip;
 	badScale.clip.tracks[0].scales[1] = 0.0f;
 	Check(!df2Dfo_Write(badScale, dummy, err), "zero track scale refused");
 
 	// Non-rising times refused.
-	Df2Dfo badTime = clip;
+	DfoAsset badTime = clip;
 	badTime.clip.tracks[0].times[2] = badTime.clip.tracks[0].times[1];
 	Check(!df2Dfo_Write(badTime, dummy, err), "non-rising key times refused");
 
@@ -570,7 +570,7 @@ void TestClipsAndDf3ClipMeta()
 
 	// SKEL nodeScales + VARS round-trip & validation.
 	{
-		Df2Dfo model = MakeSampleModel();
+		DfoAsset model = MakeSampleModel();
 		model.materials.push_back("models/players/kyle/torso_alt");
 		dfo_df3::Extension mext;
 		mext.skeleton.name = "players/_humanoid/_humanoid";
@@ -586,7 +586,7 @@ void TestClipsAndDf3ClipMeta()
 
 		std::vector<uint8_t> mb;
 		Check(dfo_df3::Write(model, mext, mb, err), "model with SKEL nodeScales + VARS writes");
-		Df2Dfo mback;
+		DfoAsset mback;
 		dfo_df3::Extension mbackExt;
 		Check(dfo_df3::Read(mb.data(), mb.size(), mback, mbackExt, warnings, err, "model_vars.dfo"),
 			  "model with SKEL nodeScales + VARS reads");

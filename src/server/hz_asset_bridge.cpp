@@ -30,7 +30,7 @@ later version".
 #include <cstring>
 #include <unordered_map>
 
-namespace ef2_sv
+namespace hz_sv
 {
 namespace
 {
@@ -233,7 +233,7 @@ int FloorplanView::FloorForZ(float z) const
 	return best;
 }
 
-bool LoadFloorplanView(Ef2Server& sv, const std::string& mapName, FloorplanView& out)
+bool LoadFloorplanView(HazardServer& sv, const std::string& mapName, FloorplanView& out)
 {
 	out = FloorplanView{};
 	if (!sv.IsMapLoaded() || mapName.empty())
@@ -275,7 +275,7 @@ bool LoadFloorplanView(Ef2Server& sv, const std::string& mapName, FloorplanView&
 	return true;
 }
 
-void Lipsync_Start(Ef2Server& sv, int entityNum, const char* soundPath, int64_t nowUs)
+void Lipsync_Start(HazardServer& sv, int entityNum, const char* soundPath, int64_t nowUs)
 {
 	if (entityNum < 0 || !soundPath || !*soundPath)
 	{
@@ -291,18 +291,18 @@ void Lipsync_Start(Ef2Server& sv, int entityNum, const char* soundPath, int64_t 
 			std::string err;
 			if (df3::dfls::Decode(bytes.data(), bytes.size(), trk, err) && !trk.cues.empty())
 			{
-				if (ef2_diag::Enabled())
+				if (hz_diag::Enabled())
 				{
-					ef2_diag::Get().lipsyncDfls++;
+					hz_diag::Get().lipsyncDfls++;
 				}
 				g_activeLipsync[entityNum] = ActiveLipsync{ std::move(trk), nowUs, 0.0f };
 				return;
 			}
 		}
 	}
-	if (ef2_diag::Enabled())
+	if (hz_diag::Enabled())
 	{
-		ef2_diag::Get().lipsyncProcedural++;
+		hz_diag::Get().lipsyncProcedural++;
 	}
 	const float dur = std::clamp(sv.MeasureSoundLength(soundPath), 0.4f, 15.0f);
 	g_activeLipsync[entityNum] = ActiveLipsync{ df3::dfls::Track{}, nowUs, dur };
@@ -353,19 +353,19 @@ void Lipsync_Clear()
 	g_activeLipsync.clear();
 }
 
-const char* ModelName(const Ef2Server& sv, int modelIndex)
+const char* ModelName(const HazardServer& sv, int modelIndex)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->name.c_str() : "";
 }
 
-float ModelScale(const Ef2Server& sv, int modelIndex)
+float ModelScale(const HazardServer& sv, int modelIndex)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->scale : 1.0f;
 }
 
-bool ModelStaticBounds(const Ef2Server& sv, int modelIndex, float outMins[3], float outMaxs[3])
+bool ModelStaticBounds(const HazardServer& sv, int modelIndex, float outMins[3], float outMaxs[3])
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	if (!md)
@@ -377,7 +377,7 @@ bool ModelStaticBounds(const Ef2Server& sv, int modelIndex, float outMins[3], fl
 	return true;
 }
 
-bool ModelBoundsForScale(const Ef2Server& sv, int modelIndex, float scale, float outMins[3], float outMaxs[3])
+bool ModelBoundsForScale(const HazardServer& sv, int modelIndex, float scale, float outMins[3], float outMaxs[3])
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	if (!md)
@@ -388,37 +388,37 @@ bool ModelBoundsForScale(const Ef2Server& sv, int modelIndex, float scale, float
 	return true;
 }
 
-int ModelBoneCount(const Ef2Server& sv, int modelIndex)
+int ModelBoneCount(const HazardServer& sv, int modelIndex)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? static_cast<int>(md->skeleton.BoneCount()) : 0;
 }
 
-int ModelNumAnims(const Ef2Server& sv, int modelIndex)
+int ModelNumAnims(const HazardServer& sv, int modelIndex)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->NumAnims() : 0;
 }
 
-int ModelAnimNumFrames(const Ef2Server& sv, int modelIndex, int animIdx)
+int ModelAnimNumFrames(const HazardServer& sv, int modelIndex, int animIdx)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->AnimNumFrames(animIdx) : 0;
 }
 
-float ModelFrameTime(const Ef2Server& sv, int modelIndex, int animIdx, int frame)
+float ModelFrameTime(const HazardServer& sv, int modelIndex, int animIdx, int frame)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->FrameTime(animIdx, frame) : 0.05f;
 }
 
-const char* ModelAnimName(const Ef2Server& sv, int modelIndex, int animIdx)
+const char* ModelAnimName(const HazardServer& sv, int modelIndex, int animIdx)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->AnimNameForNum(animIdx) : nullptr;
 }
 
-const char* ModelAnimAlias(const Ef2Server& sv, int modelIndex, int animIdx)
+const char* ModelAnimAlias(const HazardServer& sv, int modelIndex, int animIdx)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	if (!md || animIdx < 0 || animIdx >= static_cast<int>(md->anims.size()))
@@ -428,13 +428,13 @@ const char* ModelAnimAlias(const Ef2Server& sv, int modelIndex, int animIdx)
 	return md->anims[static_cast<size_t>(animIdx)].alias.c_str();
 }
 
-int ModelMorphCount(const Ef2Server& sv, int modelIndex)
+int ModelMorphCount(const HazardServer& sv, int modelIndex)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	return md ? md->NumMorphs() : 0;
 }
 
-uint64_t ModelNoCustomShaderMask(const Ef2Server& sv, int modelIndex)
+uint64_t ModelNoCustomShaderMask(const HazardServer& sv, int modelIndex)
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	if (!md)
@@ -453,7 +453,7 @@ uint64_t ModelNoCustomShaderMask(const Ef2Server& sv, int modelIndex)
 	return mask;
 }
 
-const char* ResolveModelSoundAlias(const Ef2Server& sv, int modelIndex, const char* alias)
+const char* ResolveModelSoundAlias(const HazardServer& sv, int modelIndex, const char* alias)
 {
 	if (!alias || !*alias)
 	{
@@ -469,7 +469,7 @@ const char* ResolveModelSoundAlias(const Ef2Server& sv, int modelIndex, const ch
 	return sv.Models().GlobalAliases().FindRandom(alias);
 }
 
-const char* ResolveGlobalSoundAlias(const Ef2Server& sv, const char* alias)
+const char* ResolveGlobalSoundAlias(const HazardServer& sv, const char* alias)
 {
 	if (!alias || !*alias)
 	{
@@ -478,7 +478,7 @@ const char* ResolveGlobalSoundAlias(const Ef2Server& sv, const char* alias)
 	return sv.Models().GlobalAliases().FindRandom(alias);
 }
 
-bool EvaluateModelTagAny(const Ef2Server& sv,
+bool EvaluateModelTagAny(const HazardServer& sv,
 						 int modelIndex,
 						 int anim,
 						 int frame,
@@ -521,7 +521,7 @@ bool EvaluateModelTagAny(const Ef2Server& sv,
 	return true;
 }
 
-bool EvaluateModelTagByIndex(const Ef2Server& sv,
+bool EvaluateModelTagByIndex(const HazardServer& sv,
 							 int modelIndex,
 							 int anim,
 							 int frame,
@@ -585,7 +585,7 @@ bool EvaluateModelTagByIndex(const Ef2Server& sv,
 	return true;
 }
 
-bool EvaluateModelTagByName(const Ef2Server& sv,
+bool EvaluateModelTagByName(const HazardServer& sv,
 							int modelIndex,
 							int anim,
 							int frame,
@@ -605,7 +605,7 @@ bool EvaluateModelTagByName(const Ef2Server& sv,
 	const int tagIdx = md->TagNumForName(tagName);
 	if (tagIdx < 0)
 	{
-		ef2_diag::RecordTagMiss(md->name, tagName);
+		hz_diag::RecordTagMiss(md->name, tagName);
 		return false;
 	}
 	const auto tagOr = md->EvaluateTagOrientation(
@@ -706,7 +706,7 @@ void RagdollHost_DestroyRagdoll(int entityNum)
 	}
 }
 
-bool RagdollHost_SpawnOrFallback(const Ef2Server& sv, const RagdollSpawnRequest& req)
+bool RagdollHost_SpawnOrFallback(const HazardServer& sv, const RagdollSpawnRequest& req)
 {
 	if (!EnsureRagdollReady())
 	{
@@ -761,7 +761,7 @@ bool RagdollHost_ReadFallbackTransform(int entityNum, float outOrigin[3], float 
 	return g_ragdollSys.IsInitialized() && g_ragdollSys.ReadFallbackTransform(entityNum, outOrigin, outAxis);
 }
 
-bool RagdollHost_ReadSkinMatrices(const Ef2Server& sv,
+bool RagdollHost_ReadSkinMatrices(const HazardServer& sv,
 								  int entityNum,
 								  int modelIndex,
 								  const float entityOrigin[3],
@@ -1073,7 +1073,7 @@ void AnimRuntime_TriggerViewmodelRecoil(float strength, bool altFire)
 	df3::anim::SharedAnimSystem().TriggerViewmodelRecoil(strength, altFire);
 }
 
-bool AnimRuntime_GetFootProbeXY(const Ef2Server& sv, int stateKey, int modelIndex, float outModelXY[2][2])
+bool AnimRuntime_GetFootProbeXY(const HazardServer& sv, int stateKey, int modelIndex, float outModelXY[2][2])
 {
 	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
 	if (!md)
@@ -1083,7 +1083,7 @@ bool AnimRuntime_GetFootProbeXY(const Ef2Server& sv, int stateKey, int modelInde
 	return df3::anim::SharedAnimSystem().GetFootProbeXY(stateKey, *md, outModelXY);
 }
 
-bool AnimRuntime_EvaluateEntity(const Ef2Server& sv, const AnimEvalInput& in, AnimEvalOutput& out)
+bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in, AnimEvalOutput& out)
 {
 	out = AnimEvalOutput{};
 	const dfo_model::ModelDef* md = sv.Models().GetModel(in.modelIndex);
@@ -1167,7 +1167,7 @@ bool AnimRuntime_EvaluateEntity(const Ef2Server& sv, const AnimEvalInput& in, An
 	return true;
 }
 
-void AnimRuntime_ApplyFacialAndLipsyncMorphs(const Ef2Server& sv,
+void AnimRuntime_ApplyFacialAndLipsyncMorphs(const HazardServer& sv,
 											 int modelIndex,
 											 const AnimFacialMorphWeights& face,
 											 int viseme,
@@ -1188,4 +1188,4 @@ void AnimRuntime_ApplyFacialAndLipsyncMorphs(const Ef2Server& sv,
 										weights, anyNonZero);
 }
 
-} // namespace ef2_sv
+} // namespace hz_sv

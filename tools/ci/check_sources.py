@@ -23,11 +23,12 @@ class Watched:
         self.prefix = prefix
         self.skip = set(skip)
 
-    def listed(self, text: str) -> set[str]:
+    def listed(self, text: str, cmake_path: Path | None = None) -> set[str]:
         found = set()
         root_posix = self.root.as_posix()
+        here = cmake_path.parent.as_posix() if cmake_path is not None else self.cmake.parent.as_posix()
         for quoted in QUOTED.findall(text):
-            path = quoted
+            path = quoted.replace("${CMAKE_CURRENT_SOURCE_DIR}", here)
             for var, value in DIR_VARS.items():
                 path = path.replace("${%s}" % var, value)
             if path.startswith("./"):
@@ -61,16 +62,14 @@ SKIP_DIRS = {"third_party", ".git"}
 WATCHED = [
     Watched("src/render/vulkan/CMakeLists.txt", "src/render/vulkan", "${SrcDir}",
             skip={"shaders"}),
-    # The unified gamecode is listed in the ROOT CMakeLists.
-    Watched("CMakeLists.txt", "src/game/common/sim", "${GameCommonDir}"),
-    Watched("CMakeLists.txt", "src/game/common/cgame", "${GameCommonDir}"),
-    Watched("CMakeLists.txt", "src/game/common/script", "${GameCommonDir}"),
+    Watched("src/game/sim/CMakeLists.txt", "src/game/sim", "${GameDir}/sim"),
+    Watched("src/game/CMakeLists.txt", "src/game/cgame", "${GameDir}"),
     # tri_coll_test.cpp is an unused JA gamecode leftover pending src/ cleanup.
     Watched(["src/CMakeLists.txt", "src/render/vulkan/CMakeLists.txt",
              "src/game/CMakeLists.txt", "CMakeLists.txt",
              "tools/migrate/CMakeLists.txt", "tests/CMakeLists.txt"],
             "src/core", "${SrcDir}", skip={"tri_coll_test.cpp"}),
-    Watched("src/CMakeLists.txt", "src/asset", "${SrcDir}"),
+    Watched(["src/CMakeLists.txt", "tools/convert/CMakeLists.txt"], "src/asset", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/dffx", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/physics", "${SrcDir}"),
 ]
@@ -86,7 +85,6 @@ NOT_BUILT_BY_CMAKE = ("tools/", "tests/", "assets/", "assets/shaders/")
 DIR_VARS = {
     "SrcDir": "src",
     "GameDir": "src/game",
-    "GameCommonDir": "src/game/common",
     # packaging/windows is named as ${CMAKE_SOURCE_DIR}/packaging/... (REPO-01)
     "CMAKE_SOURCE_DIR": ".",
     "ThirdPartyDir": "third_party",
@@ -273,7 +271,7 @@ def main() -> int:
 
         listed = set()
         for cmake in watch.cmakes:
-            listed |= watch.listed(cmake.read_text(encoding="utf-8"))
+            listed |= watch.listed(cmake.read_text(encoding="utf-8"), cmake)
         sources = watch.on_disk()
 
         missing = sorted(sources - listed)

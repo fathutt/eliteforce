@@ -54,7 +54,7 @@ enum
     DF2DFO_TRACK_SCALES = 2,
 };
 
-struct Df2DfoNode
+struct DfoNode
 {
     std::string name;
     int32_t parent = -1;
@@ -69,7 +69,7 @@ struct Df2DfoNode
     float pivot[3] = {0, 0, 0};
 };
 
-struct Df2DfoSurface
+struct DfoSurface
 {
     int32_t material = -1;
     uint32_t faceFlags = 0;
@@ -80,7 +80,7 @@ struct Df2DfoSurface
     std::vector<uint32_t> indices;
 };
 
-struct Df2DfoMesh
+struct DfoMesh
 {
     std::string name;
     int32_t node = -1;
@@ -93,7 +93,7 @@ struct Df2DfoMesh
     std::vector<float> normals;   // 3 a vertex
     std::vector<float> uvs;       // 2 a vertex
     std::vector<float> intensity; // 1 a vertex, when bIntensity
-    std::vector<Df2DfoSurface> surfaces;
+    std::vector<DfoSurface> surfaces;
 
     size_t VertexCount() const
     {
@@ -101,7 +101,7 @@ struct Df2DfoMesh
     }
 };
 
-struct Df2DfoPoint
+struct DfoPoint
 {
     std::string name;
     int32_t node = -1;
@@ -109,7 +109,7 @@ struct Df2DfoPoint
     float q[4] = {0, 0, 0, 1};
 };
 
-struct Df2DfoMarker
+struct DfoMarker
 {
     float time = 0;
     std::string name; // the event (1.2)
@@ -117,7 +117,7 @@ struct Df2DfoMarker
 
 // One node's keys. Translation and rotation are the node's local transform,
 // as NODE gives the rest.
-struct Df2DfoTrack
+struct DfoTrack
 {
     int32_t node = -1;
     std::vector<float> times;  // 1 a key
@@ -131,7 +131,7 @@ struct Df2DfoTrack
     }
 };
 
-struct Df2DfoClip
+struct DfoClip
 {
     std::string name;
     uint32_t flags = 0;
@@ -139,11 +139,11 @@ struct Df2DfoClip
     float fps = 15.0F;
     uint32_t frames = 0;
     uint32_t joints = 0;
-    std::vector<Df2DfoMarker> markers;
-    std::vector<Df2DfoTrack> tracks;
+    std::vector<DfoMarker> markers;
+    std::vector<DfoTrack> tracks;
 };
 
-struct Df2Dfo
+struct DfoAsset
 {
     uint16_t minor = DF2DFO_MINOR;
     // Third header axis (BIBLE-30, FMT-PROFILE): 3-char ASCII profile tag
@@ -162,25 +162,25 @@ struct Df2Dfo
     float boundsMin[3] = {0, 0, 0};
     float boundsMax[3] = {0, 0, 0};
     std::vector<std::string> materials;
-    std::vector<Df2DfoNode> nodes;
-    std::vector<std::vector<Df2DfoMesh>> geosets;
-    std::vector<Df2DfoPoint> points;
+    std::vector<DfoNode> nodes;
+    std::vector<std::vector<DfoMesh>> geosets;
+    std::vector<DfoPoint> points;
     // A clip's file: bClip, and no geosets.
     bool bClip = false;
-    Df2DfoClip clip;
+    DfoClip clip;
     // Chunks this reader does not know, in file order: id and bytes.
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> unknown;
 };
 
 // The file's bytes. Refuses (false, err says why) a model the reader would
 // refuse, so a compiler cannot write what the engine will not load.
-bool df2Dfo_Write(const Df2Dfo& dfo, std::vector<uint8_t>& out, std::string& err);
+bool df2Dfo_Write(const DfoAsset& dfo, std::vector<uint8_t>& out, std::string& err);
 
 // Reads a whole file. False with err naming the first thing wrong; `out` is
 // then unspecified. When `pExpectedProfile` is non-null, refuses any other
 // profile (or a revision above `expectedMaxRev` when non-zero) right after
 // reading the header, before any chunk is decoded.
-bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err, const char* pExpectedProfile = nullptr,
+bool df2Dfo_Read(const uint8_t* pData, size_t size, DfoAsset& d, std::string& err, const char* pExpectedProfile = nullptr,
                  uint8_t expectedMaxRev = 0);
 
 // Printable 4-character name for a chunk id (non-printable bytes become '?').
@@ -188,7 +188,7 @@ void df2Dfo_ChunkName(uint32_t id, char out[5]);
 
 // The box of every vertex of every geoset in the model's frame, the nodes at
 // rest; zeros when there is none.
-void df2Dfo_Bounds(const Df2Dfo& d, float min[3], float max[3]);
+void df2Dfo_Bounds(const DfoAsset& d, float min[3], float max[3]);
 
 // Whether `s` is a marker's event name: 1 to 31 bytes of a-z, 0-9 and _.
 bool df2Dfo_IsEventName(const std::string& s);

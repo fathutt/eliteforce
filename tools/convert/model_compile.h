@@ -30,7 +30,7 @@ struct CompiledClip
 {
 	std::string name;
 	std::string fileStem; // lowercase ASCII safe filename stem (no extension)
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 };
 
@@ -53,7 +53,7 @@ std::string NormalizeMaterialName(const std::string& raw);
 // If LOD 0 also embeds glTF animations (e.g. animated MD3), they are emitted in
 // `outEmbeddedClips` sharing the compiled node hierarchy.
 bool CompileModelGlbs(const std::vector<std::vector<uint8_t>>& lodGlbs,
-					  Df2Dfo& outDfo,
+					  DfoAsset& outDfo,
 					  dfo_df3::Extension& outExt,
 					  std::vector<CompiledClip>& outEmbeddedClips,
 					  std::vector<std::string>& notes,

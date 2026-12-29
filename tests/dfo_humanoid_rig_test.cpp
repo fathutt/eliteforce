@@ -90,9 +90,9 @@ std::vector<uint8_t> PackGlb(const std::string& jsonStr, const std::vector<uint8
 
 void TestSkelCanonicalAxesFlag()
 {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::InitModelDefaults(dfo);
-	Df2DfoNode n;
+	DfoNode n;
 	n.name = "model_root";
 	n.parent = -1;
 	dfo.nodes.push_back(n);
@@ -106,7 +106,7 @@ void TestSkelCanonicalAxesFlag()
 	std::string err;
 	Check(dfo_df3::Write(dfo, ext, bytes, err), "Write with kSkelCanonicalAxes succeeds");
 
-	Df2Dfo dfo2;
+	DfoAsset dfo2;
 	dfo_df3::Extension ext2;
 	std::vector<std::string> warnings;
 	Check(dfo_df3::Read(bytes.data(), bytes.size(), dfo2, ext2, warnings, err, "mem"),
@@ -196,7 +196,7 @@ void TestEmptyBoltAndCanonicalAxesCompile()
 		"}";
 
 	const std::vector<uint8_t> glb = PackGlb(json, bin);
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	std::vector<df3convert::CompiledClip> clips;
 	std::vector<std::string> notes;
@@ -298,8 +298,8 @@ void TestCompiledDf3HumanoidDfo(const char* path)
 	Check(model.dfo.boundsMax[2] >= 70.0f && model.dfo.boundsMax[2] <= 74.0f, "Standing height ~72u (1.83m)");
 
 	// Key bolt evaluation in DF3 canonical space.
-	const Df2DfoPoint* headEyes = nullptr;
-	const Df2DfoPoint* rHand = nullptr;
+	const DfoPoint* headEyes = nullptr;
+	const DfoPoint* rHand = nullptr;
 	for (const auto& pt : model.dfo.points)
 	{
 		if (pt.name == "*head_eyes")
@@ -386,7 +386,7 @@ void TestRetargetedDf3Clips(const char* modelPathStr)
 		if (newBytes.empty() || !ReadFileBytes(oldPath, oldBytes))
 			continue;
 
-		Df2Dfo newRaw, oldRaw;
+		DfoAsset newRaw, oldRaw;
 		dfo_df3::Extension newExt, oldExt;
 		std::vector<std::string> wNew, wOld;
 		const std::string newPathStr = newPath.string();

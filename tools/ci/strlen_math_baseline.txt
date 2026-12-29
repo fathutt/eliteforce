@@ -4,9 +4,7 @@
 
    2 src/audio/snd_mem.cpp
    1 src/core/common.cpp
-   9 src/core/files.cpp
-   1 src/game/common/cgame/cg_players.cpp
-   3 src/game/common/cgame/cg_text.cpp
+   7 src/core/files.cpp
    1 src/platform/sdl/sdl_window.cpp
    1 src/platform/sys/con_tty.cpp
    1 tests/strip_ext_test.cpp

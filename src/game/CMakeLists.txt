@@ -7,30 +7,30 @@
 # later version".
 #============================================================================
 
-if(NOT InOpenJK)
+if(NOT HAZARD_BUILD_ACTIVE)
 	message(FATAL_ERROR "Use the top-level cmake script!")
-endif(NOT InOpenJK)
+endif(NOT HAZARD_BUILD_ACTIVE)
 
 # Native Hazard Engine client game module (Season 1 + Season 2).
-add_library(${DF3Game} STATIC
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_main.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_fx_host.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_ragdoll.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cam_spline.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_camera.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_anim.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/cgame/cg_diegetic.cpp"
+add_library(${HazardCGame} STATIC
+	"${GameDir}/cgame/cg_main.cpp"
+	"${GameDir}/cgame/cg_fx_host.cpp"
+	"${GameDir}/cgame/cg_ragdoll.cpp"
+	"${GameDir}/cgame/cam_spline.cpp"
+	"${GameDir}/cgame/cg_camera.cpp"
+	"${GameDir}/cgame/cg_anim.cpp"
+	"${GameDir}/cgame/cg_diegetic.cpp"
 	)
-set_target_properties(${DF3Game} PROPERTIES
+set_target_properties(${HazardCGame} PROPERTIES
 	CXX_STANDARD 20
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
 	COMPILE_DEFINITIONS "${SharedDefines}"
 	PROJECT_LABEL "Hazard Client Game"
 	)
-target_include_directories(${DF3Game} PRIVATE
+target_include_directories(${HazardCGame} PRIVATE
 	"${CMAKE_SOURCE_DIR}"
 	"${SrcDir}"
 	"${CMAKE_BINARY_DIR}/src"
 	)
-target_link_libraries(${DF3Game} PRIVATE hazard_server_host dffx df3physics)
+target_link_libraries(${HazardCGame} PRIVATE hazard_server_host dffx hz_physics)

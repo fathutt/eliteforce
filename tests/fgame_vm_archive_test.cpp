@@ -30,7 +30,7 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "archive.h"
 #include "class.h"
 #include "compiler.h"
-#include "g_main.h"
+#include "sim_main.h"
 #include "gamecvars.h"
 #include "interpreter.h"
 #include "listener.h"
@@ -92,7 +92,7 @@ cvar_t *StubCvar( const char *name, const char *value, int /*flags*/ ) {
 	auto &cv = gMemVfs.cvars[ key ];
 	if ( value ) {
 		cv.integer = std::atoi( value );
-		cv.value = static_cast<float>( std::atof( value ) );
+		cv.value = std::strtof( value, nullptr );
 	}
 	return &cv;
 }

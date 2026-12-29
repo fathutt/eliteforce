@@ -144,7 +144,7 @@ Mat3x4 MulMat3x4ByColMajor4x4(const Mat3x4& a, const float* b)
 	return r;
 }
 
-bool BuildTopoOrder(const std::vector<Df2DfoNode>& nodes, std::vector<int>& outOrder, std::string& err)
+bool BuildTopoOrder(const std::vector<DfoNode>& nodes, std::vector<int>& outOrder, std::string& err)
 {
 	const size_t n = nodes.size();
 	outOrder.clear();
@@ -223,7 +223,7 @@ int Skeleton::FindBone(const char* boneName) const
 	return -1;
 }
 
-bool Skeleton::FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Skeleton& out, std::string& err)
+bool Skeleton::FromDfo(const DfoAsset& dfo, const dfo_df3::Extension& ext, Skeleton& out, std::string& err)
 {
 	out = Skeleton{};
 	out.name = !ext.skeleton.name.empty() ? ext.skeleton.name : (dfo.nodes.empty() ? std::string() : dfo.nodes[0].name);
@@ -262,7 +262,7 @@ float Clip::LoopStartTime() const
 	return (duration > 0.0f && t < duration) ? t : 0.0f;
 }
 
-bool Clip::FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Clip& out, std::string& err)
+bool Clip::FromDfo(const DfoAsset& dfo, const dfo_df3::Extension& ext, Clip& out, std::string& err)
 {
 	if (!dfo.bClip)
 		return err = "expected a clip .dfo, got a model .dfo", false;
@@ -288,7 +288,7 @@ bool Clip::FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Clip& out, 
 	out.frameMeta = ext.clipMeta.frameMeta;
 
 	float maxTime = 0.0f;
-	for (const Df2DfoTrack& tr : out.tracks)
+	for (const DfoTrack& tr : out.tracks)
 	{
 		if (!tr.times.empty() && tr.times.back() > maxTime)
 			maxTime = tr.times.back();
@@ -302,7 +302,7 @@ bool Clip::FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Clip& out, 
 bool Clip::FromBytes(const uint8_t* data, size_t size, Clip& out, std::vector<std::string>& warnings, std::string& err,
 					 const char* sourceName)
 {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	if (!dfo_df3::Read(data, size, dfo, ext, warnings, err, sourceName))
 		return false;
@@ -415,14 +415,14 @@ void SampleClip(const Clip& clip,
 		if (boneMask && (size_t)bone < boneMask->size() && (*boneMask)[(size_t)bone] == 0)
 			continue;
 
-		const Df2DfoTrack& tr = clip.tracks[ti];
+		const DfoTrack& tr = clip.tracks[ti];
 		const size_t nk = tr.times.size();
 		if (nk == 0)
 			continue;
 
 		BonePose& dst = outLocal[(size_t)bone];
 		const int srcNode = tr.node;
-		const Df2DfoNode& srcRest = clip.sourceNodes[(size_t)srcNode];
+		const DfoNode& srcRest = clip.sourceNodes[(size_t)srcNode];
 
 		// Find keyframe bracket [lo, hi] and local interpolation factor `f`.
 		size_t lo = 0;
@@ -503,13 +503,13 @@ void CollectEvents(const Clip& clip,
 				   float prevTimeSec,
 				   float curTimeSec,
 				   bool wrapped,
-				   std::vector<const Df2DfoMarker*>& outMarkers,
+				   std::vector<const DfoMarker*>& outMarkers,
 				   std::vector<const dfo_df3::ClipNote*>& outNotes)
 {
 	outMarkers.clear();
 	outNotes.clear();
 	const float loopStart = clip.LoopStartTime();
-	for (const Df2DfoMarker& m : clip.markers)
+	for (const DfoMarker& m : clip.markers)
 	{
 		if (EventInWindow(m.time, prevTimeSec, curTimeSec, wrapped, loopStart))
 			outMarkers.push_back(&m);
@@ -622,7 +622,7 @@ void ComputeSkinMatrices(const Skeleton& skel,
 	}
 }
 
-void EvaluatePoint(const Df2DfoPoint& pt, const std::vector<Mat3x4>& worldMatrices, Mat3x4& outWorld)
+void EvaluatePoint(const DfoPoint& pt, const std::vector<Mat3x4>& worldMatrices, Mat3x4& outWorld)
 {
 	const Mat3x4 local = MatFromTRS(pt.t, pt.q, 1.0f);
 	if (pt.node >= 0 && (size_t)pt.node < worldMatrices.size())

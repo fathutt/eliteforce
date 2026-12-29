@@ -23,7 +23,7 @@ later version".
 #include <queue>
 #include <sstream>
 
-namespace ef2_sv
+namespace hz_sv
 {
 namespace
 {
@@ -1559,4 +1559,4 @@ bool WorldCollision::FindNavPath(const float startZUp[3],
 	return true;
 }
 
-} // namespace ef2_sv
+} // namespace hz_sv

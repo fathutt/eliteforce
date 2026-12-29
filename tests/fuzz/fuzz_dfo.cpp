@@ -33,7 +33,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
 	// 1. Generic .dfo 2.0 container path (any profile).
 	{
-		Df2Dfo base;
+		DfoAsset base;
 		std::string err;
 		if (df2Dfo_Read(data, size, base, err))
 		{
@@ -44,7 +44,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
 	// 2. Full DF3 profile + extension validation + skeleton/clip decoding.
 	{
-		Df2Dfo dfo;
+		DfoAsset dfo;
 		dfo_df3::Extension ext;
 		std::vector<std::string> warnings;
 		std::string err;

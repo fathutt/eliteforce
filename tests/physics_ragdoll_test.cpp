@@ -21,8 +21,8 @@ using namespace df3::physics;
 		}                                                                       \
 	} while (0)
 
-static Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz) {
-	Df2DfoNode n;
+static DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz) {
+	DfoNode n;
 	n.name = name;
 	n.parent = parent;
 	n.t[0] = tx; n.t[1] = ty; n.t[2] = tz;
@@ -30,7 +30,7 @@ static Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty,
 }
 
 static dfo_anim::Skeleton BuildHumanoidSkeleton() {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.nodes.push_back(MakeNode("model_root",   -1,  0.0f,  0.0f,   0.0f)); // 0
 	dfo.nodes.push_back(MakeNode("Hips",          0,  0.0f,  0.0f,  36.0f)); // 1
 	dfo.nodes.push_back(MakeNode("Spine",         1,  0.0f,  0.0f,   6.0f)); // 2
@@ -193,7 +193,7 @@ static void TestScaledCharacterAndBridgeBones() {
 }
 
 static void TestNonHumanoidRejectedCleanly() {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.nodes.push_back(MakeNode("droid_root", -1, 0, 0, 0));
 	dfo.nodes.push_back(MakeNode("droid_eye",   0, 0, 0, 8));
 	dfo_anim::Skeleton skel;
@@ -215,7 +215,7 @@ static void TestNonHumanoidRejectedCleanly() {
 }
 
 static dfo_anim::Skeleton BuildEf2Bip01Skeleton(bool includeSpine2) {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.nodes.push_back(MakeNode("origin",           -1,  0.0f,  0.0f,   0.0f)); // 0
 	dfo.nodes.push_back(MakeNode("Bip01",             0,  0.0f,  0.0f,   0.0f)); // 1
 	dfo.nodes.push_back(MakeNode("Bip01 Pelvis",      1,  0.0f,  0.0f,  36.0f)); // 2
@@ -356,7 +356,7 @@ static void TestEf2CommanderSpine1Alias() {
 }
 
 static void TestEf1TagOnlyRigidCapsuleFallback() {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.nodes.push_back(MakeNode("l_0",       -1, 0, 0, 0));
 	dfo.nodes.push_back(MakeNode("l_1",        0, 0, 0, 8));
 	dfo.nodes.push_back(MakeNode("l_2",        1, 0, 0, 8));

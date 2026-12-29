@@ -51,9 +51,9 @@ bool Near(float a, float b, float eps = 1e-3f)
 	return std::fabs(a - b) <= eps;
 }
 
-Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz)
+DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz)
 {
-	Df2DfoNode n;
+	DfoNode n;
 	n.name = name;
 	n.parent = parent;
 	n.t[0] = tx;
@@ -62,9 +62,9 @@ Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float 
 	return n;
 }
 
-Df2DfoPoint MakePoint(const char* name, int32_t node, float tx, float ty, float tz)
+DfoPoint MakePoint(const char* name, int32_t node, float tx, float ty, float tz)
 {
-	Df2DfoPoint p;
+	DfoPoint p;
 	p.name = name;
 	p.node = node;
 	p.t[0] = tx;
@@ -77,14 +77,14 @@ std::shared_ptr<const dfo_rt::DfoModel> BuildQuadModel()
 {
 	// 2-bone model with a 20x20 quad on plane X=0 facing +X (CW in DF3:
 	// (0,-10,-10), (0,-10,10), (0,10,10), (0,10,-10)).
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::InitModelDefaults(dfo);
 	dfo.materials = { "models/players/kyle/torso", "models/players/kyle/torso_blue" };
 	dfo.nodes.push_back(MakeNode("Hips", -1, 0, 0, 0));
 	dfo.nodes.push_back(MakeNode("Spine", 0, 0, 0, 10));
 	dfo.points.push_back(MakePoint("*r_hand", 1, 5, 0, 2));
 
-	Df2DfoMesh m0;
+	DfoMesh m0;
 	m0.name = "torso";
 	m0.node = 0;
 	m0.positions = {
@@ -100,12 +100,12 @@ std::shared_ptr<const dfo_rt::DfoModel> BuildQuadModel()
 		1, 0, 0,
 	};
 	m0.uvs = { 0, 0, 0, 1, 1, 1, 1, 0 };
-	Df2DfoSurface s0;
+	DfoSurface s0;
 	s0.material = 0;
 	s0.indices = { 0, 1, 2, 0, 2, 3 };
 	m0.surfaces.push_back(s0);
 
-	Df2DfoMesh m1 = m0;
+	DfoMesh m1 = m0;
 	m1.name = "l_arm";
 	dfo.geosets = { { m0, m1 } };
 
@@ -183,13 +183,13 @@ void TestG203AndG204CachesAndSubtreeVariants()
 	Check(inst.collisionRebuildCount == 1, "G2-04: repeated traces reuse cached vertices without re-skinning");
 
 	// Move skeleton via clip -> bone cache and collision cache both update.
-	Df2Dfo clipDfo;
+	DfoAsset clipDfo;
 	dfo_df3::InitClipDefaults(clipDfo);
 	clipDfo.nodes = model->dfo.nodes;
 	clipDfo.clip.name = "shift_x";
 	clipDfo.clip.fps = 20.0f;
 	clipDfo.clip.frames = 2;
-	Df2DfoTrack tr;
+	DfoTrack tr;
 	tr.node = 1; // Spine shifts +4 in X
 	tr.times = { 0.0f, 0.1f };
 	tr.t = { 4, 0, 10, 4, 0, 10 };
@@ -474,7 +474,7 @@ void TestEng02DirectPoseSkinMatricesGore()
 void TestG2BoneAnglesToQuatParity()
 {
 	dfo_anim::Skeleton skel;
-	Df2DfoNode root{};
+	DfoNode root{};
 	root.name = "lower_lumbar";
 	root.parent = -1;
 	skel.nodes.push_back(root);
@@ -587,13 +587,13 @@ void TestCrossfadePreservedOnSameTickAndLoopWrapSlerp()
 	Check(inst.Init(model), "crossfade/wrap model initializes");
 
 	// Build a 2-keyframe clip at 20 fps (t = 0.0 -> X=0, t = 0.05 -> X=10, duration = 0.05s).
-	Df2Dfo clipDfo;
+	DfoAsset clipDfo;
 	dfo_df3::InitClipDefaults(clipDfo);
 	clipDfo.nodes = model->dfo.nodes;
 	clipDfo.clip.name = "loop_x";
 	clipDfo.clip.fps = 20.0f;
 	clipDfo.clip.frames = 2;
-	Df2DfoTrack tr;
+	DfoTrack tr;
 	tr.node = 1; // Spine
 	tr.times = { 0.0f, 0.05f };
 	tr.t = { 0.0f, 0.0f, 10.0f, 10.0f, 0.0f, 10.0f };
@@ -640,13 +640,13 @@ void TestJob02ParallelPoseBatch()
 {
 	auto model = BuildQuadModel();
 
-	Df2Dfo clipDfo;
+	DfoAsset clipDfo;
 	dfo_df3::InitClipDefaults(clipDfo);
 	clipDfo.nodes = model->dfo.nodes;
 	clipDfo.clip.name = "job02_batch";
 	clipDfo.clip.fps = 20.0f;
 	clipDfo.clip.frames = 4;
-	Df2DfoTrack tr;
+	DfoTrack tr;
 	tr.node = 1;
 	tr.times = { 0.0f, 0.05f, 0.10f, 0.15f };
 	tr.t = {

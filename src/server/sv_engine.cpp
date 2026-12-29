@@ -9,7 +9,7 @@ later version".
 ===========================================================================
 */
 
-// Direct engine server integration over ef2_sv::Ef2Server (FGAME-02).
+// Direct engine server integration over hz_sv::HazardServer (FGAME-02).
 // Connects DF3's Com_Frame / LocalLink / console commands directly to
 // Star Trek: Elite Force II's 64-bit single-player fgame library.
 
@@ -55,7 +55,7 @@ cvar_t *sv_spawntarget = nullptr;
 cvar_t *sv_cheats = nullptr;
 cvar_t *ef_diag = nullptr;
 
-ef2_sv::Ef2Server gEf2Server;
+hz_sv::HazardServer gHazardServer;
 df3::CampaignConfig gActiveCampaignConfig;
 bool gSvInitialized = false;
 bool gClientConnected = false;
@@ -94,9 +94,9 @@ bool DispatchEf2PlayerCommand( const std::string &rawLine )
 	const std::string arg = rawLine.substr( i );
 
 	if ( verb == "weapnext" )
-		return gEf2Server.ConsoleCommand( "invnext" );
+		return gHazardServer.ConsoleCommand( "invnext" );
 	if ( verb == "weapprev" )
-		return gEf2Server.ConsoleCommand( "invprev" );
+		return gHazardServer.ConsoleCommand( "invprev" );
 	if ( verb == "reload" )
 	{
 		gPulseButtons |= ( 1 << 2 ); // BUTTON_RELOAD
@@ -113,29 +113,29 @@ bool DispatchEf2PlayerCommand( const std::string &rawLine )
 		{
 			for ( const std::string &w : gActiveCampaignConfig.weaponSlots[2] )
 			{
-				if ( gEf2Server.ConsoleCommand( "use " + w ) )
+				if ( gHazardServer.ConsoleCommand( "use " + w ) )
 					return true;
 			}
 		}
-		return gEf2Server.ConsoleCommand( "use Tricorder" );
+		return gHazardServer.ConsoleCommand( "use Tricorder" );
 	}
 	if ( verb == "weapon" || verb == "warpinv" )
 	{
 		if ( !arg.empty() && !std::isdigit( (unsigned char)arg[0] ) )
-			return gEf2Server.ConsoleCommand( "use " + arg );
+			return gHazardServer.ConsoleCommand( "use " + arg );
 		const int slot = std::atoi( arg.c_str() );
 		if ( slot >= 0 && (size_t)slot < gActiveCampaignConfig.weaponSlots.size() )
 		{
 			for ( const std::string &w : gActiveCampaignConfig.weaponSlots[(size_t)slot] )
 			{
-				if ( gEf2Server.ConsoleCommand( "use " + w ) )
+				if ( gHazardServer.ConsoleCommand( "use " + w ) )
 					return true;
 			}
 			return false;
 		}
-		return gEf2Server.ConsoleCommand( rawLine );
+		return gHazardServer.ConsoleCommand( rawLine );
 	}
-	return gEf2Server.ConsoleCommand( rawLine );
+	return gHazardServer.ConsoleCommand( rawLine );
 }
 
 std::string gSaveComment;
@@ -203,7 +203,7 @@ std::string ResolveEf2SaveDir()
 
 void SendGamestateToClient()
 {
-	const auto st = gEf2Server.GetStats();
+	const auto st = gHazardServer.GetStats();
 
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Gamestate;
@@ -225,9 +225,9 @@ void SendGamestateToClient()
 
 void SendSnapshotToClient()
 {
-	const auto st = gEf2Server.GetStats();
-	ef2_sv::PlayerSnapshot ps;
-	gEf2Server.GetPlayerSnapshot( ps );
+	const auto st = gHazardServer.GetStats();
+	hz_sv::PlayerSnapshot ps;
+	gHazardServer.GetPlayerSnapshot( ps );
 
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Snapshot;
@@ -284,9 +284,9 @@ void ResolveStitchedCampaignMap( const df3::CampaignConfig &cfg, const std::stri
 	}
 }
 
-ef2_sv::HostEnv MakeEngineHostEnv( const df3::CampaignConfig &cfg )
+hz_sv::HostEnv MakeEngineHostEnv( const df3::CampaignConfig &cfg )
 {
-	ef2_sv::HostEnv env;
+	hz_sv::HostEnv env;
 	env.defaultViewheight = cfg.playerViewheight;
 	env.cinematicSkipFallback = cfg.cinematicSkipFallback;
 	if ( const df3GameDesc_t *gd = DF3_GameDesc(); gd && gd->defaultName[0] )
@@ -439,7 +439,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 
 	// Clean up client/hunk state before loading next EF2 level (reuse initialized
 	// fgame across map transitions via ge->Cleanup instead of Shutdown+Init).
-	ef2_sv::SetActiveServer( nullptr );
+	hz_sv::SetActiveServer( nullptr );
 	LocalLink_Clear();
 
 	Com_Printf( "------ EF2 Server Initialization ------\n" );
@@ -460,7 +460,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	CL_SVModelInit();
 	S_SetMusicLevelName( mapClean.c_str() );
 
-	gEf2Server.SetLogCallback( []( int level, const std::string &line ) {
+	gHazardServer.SetLogCallback( []( int level, const std::string &line ) {
 		if ( level <= 1 )
 			Com_Printf( "%s", line.c_str() );
 		else if ( Cvar_VariableIntegerValue( "developer" ) )
@@ -468,21 +468,21 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	} );
 
 	std::string err;
-	if ( gEf2Server.IsInitialized() && gEf2Server.DataDir() != dataDir )
-		gEf2Server.Shutdown();
-	if ( !gEf2Server.IsInitialized() )
+	if ( gHazardServer.IsInitialized() && gHazardServer.DataDir() != dataDir )
+		gHazardServer.Shutdown();
+	if ( !gHazardServer.IsInitialized() )
 	{
-		gEf2Server.SetHostEnv( MakeEngineHostEnv( cfg ) );
-		if ( !gEf2Server.Init( dataDir, saveDir, err ) )
+		gHazardServer.SetHostEnv( MakeEngineHostEnv( cfg ) );
+		if ( !gHazardServer.Init( dataDir, saveDir, err ) )
 		{
-			Com_Printf( S_COLOR_RED "Ef2Server::Init failed: %s\n", err.c_str() );
+			Com_Printf( S_COLOR_RED "HazardServer::Init failed: %s\n", err.c_str() );
 			Cvar_Set( "sv_running", "0" );
 			return false;
 		}
 	}
 	if ( enableCheats )
-		gEf2Server.SetCvar( "cheats", "1" );
-	gEf2Server.SetCvar( "spawntarget", spawnSpot );
+		gHazardServer.SetCvar( "cheats", "1" );
+	gHazardServer.SetCvar( "spawntarget", spawnSpot );
 	{
 		// FIX-08: Allow per-episode player_viewheight override (e.g. EF2-scale s01e09_borg_sphere = 85 inside Season 1).
 		const df3::CampaignEpisode *ep = cfg.FindEpisodeForMap( mapClean.c_str() );
@@ -491,21 +491,21 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		{
 			char vhBuf[32];
 			std::snprintf( vhBuf, sizeof( vhBuf ), "%.0f", epVh );
-			gEf2Server.SetCvar( "sv_defaultviewheight", vhBuf );
+			gHazardServer.SetCvar( "sv_defaultviewheight", vhBuf );
 		}
 	}
 
-	ef2_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
+	hz_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
 	const std::string loadArg = spawnSpot.empty() ? mapClean : ( mapClean + "$" + spawnSpot );
-	if ( !gEf2Server.LoadMap( loadArg, err ) )
+	if ( !gHazardServer.LoadMap( loadArg, err ) )
 	{
-		Com_Printf( S_COLOR_RED "Ef2Server::LoadMap(%s) failed: %s\n", mapClean.c_str(), err.c_str() );
-		gEf2Server.Shutdown();
+		Com_Printf( S_COLOR_RED "HazardServer::LoadMap(%s) failed: %s\n", mapClean.c_str(), err.c_str() );
+		gHazardServer.Shutdown();
 		Cvar_Set( "sv_running", "0" );
 		return false;
 	}
 
-	ef2_sv::SetActiveServer( &gEf2Server );
+	hz_sv::SetActiveServer( &gHazardServer );
 	const bool wasConnected = gClientConnected;
 	gSvInitialized = true;
 	gClientConnected = wasConnected;
@@ -529,7 +529,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 
 	// Settle 2 ticks so initial Morpheus script spawns complete before first render.
 	for ( int i = 0; i < 2; ++i )
-		gEf2Server.RunFrame( 50, 0, 0, 0, 0.0f, 0.0f, 0 );
+		gHazardServer.RunFrame( 50, 0, 0, 0, 0.0f, 0.0f, 0 );
 
 	// If the local client stayed in CA_CONNECTED across CL_MapLoading(), push the
 	// new map's gamestate and initial snapshot immediately so cgame reloads the world.
@@ -539,7 +539,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		SendSnapshotToClient();
 	}
 
-	const auto st = gEf2Server.GetStats();
+	const auto st = gHazardServer.GetStats();
 	Com_Printf( "EF2 map '%s' live: activeEnts=%d models=%d\n",
 				mapClean.c_str(), st.activeEntities, st.registeredModels );
 	return true;
@@ -562,12 +562,12 @@ void SV_KillServer_f()
 
 void SV_Status_f()
 {
-	if ( !gEf2Server.IsMapLoaded() )
+	if ( !gHazardServer.IsMapLoaded() )
 	{
 		Com_Printf( "EF2 server is not running.\n" );
 		return;
 	}
-	const auto st = gEf2Server.GetStats();
+	const auto st = gHazardServer.GetStats();
 	Com_Printf( "map: %s  time: %dms  frames: %d  ents: %d/%d  models: %d  traces: %d  nav: %d/%d\n",
 				st.mapName.c_str(), st.levelTimeMs, st.frameCount,
 				st.activeEntities, st.numEntities, st.registeredModels,
@@ -576,23 +576,23 @@ void SV_Status_f()
 
 void SV_Save_f()
 {
-	if ( !gEf2Server.IsMapLoaded() )
+	if ( !gHazardServer.IsMapLoaded() )
 	{
 		Com_Printf( "Cannot save: no EF2 map running.\n" );
 		return;
 	}
 	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
 	std::string err;
-	if ( gEf2Server.WriteLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
+	if ( gHazardServer.WriteLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
 	{
 		const fs::path metaPath = fs::path( ResolveEf2SaveDir() ) / "saves" / ( std::string( slot ) + ".map" );
 		if ( FILE *mf = std::fopen( metaPath.string().c_str(), "wb" ) )
 		{
-			const std::string mn = gEf2Server.GetStats().mapName;
+			const std::string mn = gHazardServer.GetStats().mapName;
 			std::fwrite( mn.data(), 1, mn.size(), mf );
 			std::fclose( mf );
 		}
-		Com_Printf( "Saved EF2 game to saves/%s.sav (map=%s)\n", slot, gEf2Server.GetStats().mapName.c_str() );
+		Com_Printf( "Saved EF2 game to saves/%s.sav (map=%s)\n", slot, gHazardServer.GetStats().mapName.c_str() );
 	}
 	else
 		Com_Printf( S_COLOR_RED "Save failed: %s\n", err.c_str() );
@@ -600,8 +600,8 @@ void SV_Save_f()
 
 void SV_EfDiagDump_f()
 {
-	ef2_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
-	const std::string json = ef2_diag::FormatJson();
+	hz_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );
+	const std::string json = hz_diag::FormatJson();
 	std::fwrite( "EF_DIAG_JSON: ", 1, 14, stdout );
 	std::fwrite( json.data(), 1, json.size(), stdout );
 	std::fputc( '\n', stdout );
@@ -622,18 +622,18 @@ void SV_Load_f()
 		while ( !savedMap.empty() && ( savedMap.back() == '\r' || savedMap.back() == '\n' ) )
 			savedMap.pop_back();
 	}
-	if ( !savedMap.empty() && ( !gEf2Server.IsMapLoaded() || gEf2Server.GetStats().mapName != savedMap ) )
+	if ( !savedMap.empty() && ( !gHazardServer.IsMapLoaded() || gHazardServer.GetStats().mapName != savedMap ) )
 	{
 		if ( !SpawnEf2Map( savedMap.c_str(), false ) )
 			return;
 	}
-	if ( !gEf2Server.IsMapLoaded() )
+	if ( !gHazardServer.IsMapLoaded() )
 	{
 		Com_Printf( "Cannot load: load a map first or use map <name>.\n" );
 		return;
 	}
 	std::string err;
-	if ( gEf2Server.ReadLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
+	if ( gHazardServer.ReadLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
 		Com_Printf( "Loaded EF2 game from saves/%s.sav\n", slot );
 	else
 		Com_Printf( S_COLOR_RED "Load failed: %s\n", err.c_str() );
@@ -695,8 +695,8 @@ void SV_Shutdown( const char *finalmsg )
 		LocalLink_SendToClient( std::move( dmsg ) );
 	}
 
-	ef2_sv::SetActiveServer( nullptr );
-	gEf2Server.UnloadMap();
+	hz_sv::SetActiveServer( nullptr );
+	gHazardServer.UnloadMap();
 	CM_ClearMap();
 	gSvInitialized = false;
 	gClientConnected = false;
@@ -706,7 +706,7 @@ void SV_Shutdown( const char *finalmsg )
 
 void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg )
 {
-	if ( !gEf2Server.IsMapLoaded() )
+	if ( !gHazardServer.IsMapLoaded() )
 		return;
 
 	switch ( msg.kind )
@@ -765,7 +765,7 @@ void SV_ProcessLocalMessage( const df3ClToSvMsg_t &msg )
 			const int fps = ( sv_fps && sv_fps->integer > 0 ) ? sv_fps->integer : 20;
 			const int64_t tickUsec = (int64_t)std::clamp( 1000 / fps, 5, 100 ) * 1000LL;
 			const float alpha = ( tickUsec > 0 ) ? std::clamp( (float)gAccumUsec / (float)tickUsec, 0.0f, 1.0f ) : 1.0f;
-			gEf2Server.SetSubTickState( alpha, true, gViewPitchDeg, gViewYawDeg );
+			gHazardServer.SetSubTickState( alpha, true, gViewPitchDeg, gViewYawDeg );
 		}
 		if ( !gGamestateSent )
 			SendGamestateToClient();
@@ -783,7 +783,7 @@ void SV_Frame( int64_t usec )
 		return;
 	}
 
-	if ( !com_sv_running || !com_sv_running->integer || !gEf2Server.IsMapLoaded() )
+	if ( !com_sv_running || !com_sv_running->integer || !gHazardServer.IsMapLoaded() )
 		return;
 
 	if ( sv_paused && sv_paused->integer )
@@ -807,9 +807,9 @@ void SV_Frame( int64_t usec )
 		gLatchedButtons = 0;
 		gLatchedUpMove = 0;
 		gPulseButtons = 0;
-		if ( !gEf2Server.RunFrame( tickMs, gFwdMove, gRightMove, stepButtons, gViewPitchDeg, gViewYawDeg, stepUp ) )
+		if ( !gHazardServer.RunFrame( tickMs, gFwdMove, gRightMove, stepButtons, gViewPitchDeg, gViewYawDeg, stepUp ) )
 		{
-			const auto st = gEf2Server.GetStats();
+			const auto st = gHazardServer.GetStats();
 			Com_Printf( S_COLOR_RED "EF2 RunFrame error: %s\n", st.lastError.c_str() );
 			SV_Shutdown( "EF2 simulation error.\n" );
 			return;
@@ -818,15 +818,15 @@ void SV_Frame( int64_t usec )
 	}
 
 	const float alpha = ( tickUsec > 0 ) ? std::clamp( (float)gAccumUsec / (float)tickUsec, 0.0f, 1.0f ) : 1.0f;
-	gEf2Server.SetSubTickState( alpha, gClientConnected, gViewPitchDeg, gViewYawDeg );
+	gHazardServer.SetSubTickState( alpha, gClientConnected, gViewPitchDeg, gViewYawDeg );
 
 	if ( stepped )
 	{
 		float reqTimeScale = 1.0f;
-		if ( gEf2Server.ConsumeTimeScale( reqTimeScale ) )
+		if ( gHazardServer.ConsumeTimeScale( reqTimeScale ) )
 			Cvar_SetValue( "timescale", reqTimeScale );
 		std::vector<std::string> pendingConsole;
-		gEf2Server.DrainConsoleCommands( pendingConsole );
+		gHazardServer.DrainConsoleCommands( pendingConsole );
 		for ( const auto &c : pendingConsole )
 		{
 			std::string trimmed = c;
@@ -851,7 +851,7 @@ void SV_Frame( int64_t usec )
 			// Handle stufftext/stuffcmd/ingamecinematic directly in-process (REF-01:
 			// avoids per-frame 6.5 MB snapshot_t polling in ef2_cgame).
 			std::vector<std::string> cmds;
-			gEf2Server.DrainServerCommands( cmds );
+			gHazardServer.DrainServerCommands( cmds );
 			for ( const auto &c : cmds )
 			{
 				size_t p = 0;
@@ -890,7 +890,7 @@ void SV_Frame( int64_t usec )
 
 qboolean SV_GameCommand( void )
 {
-	if ( !gEf2Server.IsMapLoaded() )
+	if ( !gHazardServer.IsMapLoaded() )
 		return qfalse;
 	const char *cmd = Cmd_Argv( 0 );
 	if ( !cmd || !*cmd )
@@ -907,15 +907,15 @@ qboolean SV_GameCommand( void )
 
 qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, vec3_t origin, vec3_t angles )
 {
-	if ( !gEf2Server.IsMapLoaded() )
+	if ( !gHazardServer.IsMapLoaded() )
 		return qfalse;
-	const auto st = gEf2Server.GetStats();
+	const auto st = gHazardServer.GetStats();
 	if ( mapName && mapNameSize > 0 )
 		Q_strncpyz( mapName, st.mapName.c_str(), mapNameSize );
 	if ( serverId )
 		*serverId = gServerId;
-	ef2_sv::PlayerSnapshot ps;
-	if ( gEf2Server.GetPlayerSnapshot( ps ) && ps.valid )
+	hz_sv::PlayerSnapshot ps;
+	if ( gHazardServer.GetPlayerSnapshot( ps ) && ps.valid )
 	{
 		if ( origin )
 			VectorCopy( ps.origin, origin );
@@ -957,7 +957,7 @@ void SG_WipeSavegame( const char *name )
 
 qboolean SG_GameAllowedToSaveHere( qboolean /*inCamera*/ )
 {
-	return gEf2Server.IsMapLoaded() ? qtrue : qfalse;
+	return gHazardServer.IsMapLoaded() ? qtrue : qfalse;
 }
 
 int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment, char *sMapName )

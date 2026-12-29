@@ -17,7 +17,7 @@ later version".
 //      viewmodel recoil decay, and Bip01 * SpringBoneSolver capsule colliders.
 //   4. Procedural eye blink curve (~3-5s interval, 0.12s close/open) + facial
 //      bone fallback.
-//   5. Deterministic single-fire Df2DfoMarker / ClipNote crossing at 60/90/144 FPS.
+//   5. Deterministic single-fire DfoMarker / ClipNote crossing at 60/90/144 FPS.
 
 #include "src/asset/dfo.h"
 #include "src/asset/dfo_anim.h"
@@ -63,9 +63,9 @@ void QuatZ(float deg, float q[4])
     q[3] = std::cos(rad * 0.5f);
 }
 
-Df2DfoNode MakeNode(const char* name, int32_t parent, float x, float y, float z)
+DfoNode MakeNode(const char* name, int32_t parent, float x, float y, float z)
 {
-    Df2DfoNode n;
+    DfoNode n;
     n.name = name;
     n.parent = parent;
     n.t[0] = x;
@@ -87,7 +87,7 @@ std::shared_ptr<dfo_anim::Clip> MakeTwoKeyYawClip(const char* name, const char* 
     clip->sourceNodes.push_back(MakeNode(boneName, -1, 0.0f, 0.0f, 0.0f));
     clip->sourceRestScales.push_back(1.0f);
 
-    Df2DfoTrack tr;
+    DfoTrack tr;
     tr.node = 0;
     tr.times = { 0.0f, frameDur };
     tr.t = { posX0, 0.0f, 0.0f, posX1, 0.0f, 0.0f };
@@ -110,16 +110,16 @@ std::shared_ptr<dfo_anim::Clip> MakeMarkerLoopClip()
     clip->sourceNodes.push_back(MakeNode("Bip01 Pelvis", -1, 0.0f, 0.0f, 36.0f));
     clip->sourceRestScales.push_back(1.0f);
 
-    Df2DfoTrack tr;
+    DfoTrack tr;
     tr.node = 0;
     tr.times = { 0.0f, 0.20f, 0.40f };
     tr.t = { 0.0f, 0.0f, 36.0f, 0.0f, 0.0f, 37.0f, 0.0f, 0.0f, 36.0f };
     tr.q = { 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     clip->tracks.push_back(tr);
 
-    clip->markers.push_back(Df2DfoMarker{ 0.00f, "footstep_left" });
-    clip->markers.push_back(Df2DfoMarker{ 0.22f, "footstep_right" });
-    clip->markers.push_back(Df2DfoMarker{ 0.40f, "snd_step_end" });
+    clip->markers.push_back(DfoMarker{ 0.00f, "footstep_left" });
+    clip->markers.push_back(DfoMarker{ 0.22f, "footstep_right" });
+    clip->markers.push_back(DfoMarker{ 0.40f, "snd_step_end" });
     clip->notes.push_back(dfo_df3::ClipNote{ 0.11f, "fx muzzle" });
     return clip;
 }
@@ -129,7 +129,7 @@ dfo_model::ModelDef BuildTestBip01Model()
     dfo_model::ModelDef md;
     md.name = "model/char/test_bip01";
 
-    Df2Dfo dfo;
+    DfoAsset dfo;
     dfo_df3::InitModelDefaults(dfo);
     dfo.nodes.push_back(MakeNode("origin", -1, 0.0f, 0.0f, 0.0f));               // 0
     dfo.nodes.push_back(MakeNode("Bip01 Pelvis", 0, 0.0f, 0.0f, 36.0f));         // 1
@@ -610,8 +610,8 @@ void TestLoopFramePreLoopMarkerFiresOnce()
     clip->loopFrame = 2; // loopStart = 0.10s at 20 fps
     clip->markers.clear();
     clip->notes.clear();
-    clip->markers.push_back(Df2DfoMarker{ 0.05f, "preloop_intro" });
-    clip->markers.push_back(Df2DfoMarker{ 0.25f, "step_mid" });
+    clip->markers.push_back(DfoMarker{ 0.05f, "preloop_intro" });
+    clip->markers.push_back(DfoMarker{ 0.25f, "step_mid" });
 
     dfo_model::AnimDef a;
     a.alias = "run_loopframe";
@@ -832,9 +832,9 @@ void TestServerBoneOverrideModelSpaceAndEf2TorsoBlendBit()
     // 2. EF2 ClearTorsoAnim clears only ANIM_BLEND (1<<10), leaving old index bits intact.
     {
         const int staleWeaponTorso = 17; // ANIM_BLEND bit cleared -> must resolve to 0
-        const int activeWeaponTorso = 17 | df3::anim::kEf2AnimBlendBit;
-        CHECK(df3::anim::ResolveEf2TorsoAnim(staleWeaponTorso) == 0);
-        CHECK(df3::anim::ResolveEf2TorsoAnim(activeWeaponTorso) == activeWeaponTorso);
+        const int activeWeaponTorso = 17 | df3::anim::kHzAnimBlendBit;
+        CHECK(df3::anim::ResolveHzTorsoAnim(staleWeaponTorso) == 0);
+        CHECK(df3::anim::ResolveHzTorsoAnim(activeWeaponTorso) == activeWeaponTorso);
     }
 }
 
@@ -911,8 +911,8 @@ void TestAnim03TwoBoneFootIkAndSlopeTilt()
     // Populate lookup indices via FromDfo-equivalent ModelDef rebuild.
     dfo_model::ModelDef md;
     md.skeleton = skel;
-    // Build exact index lookup by round-tripping through Df2Dfo.
-    Df2Dfo raw{};
+    // Build exact index lookup by round-tripping through DfoAsset.
+    DfoAsset raw{};
     raw.nodes = skel.nodes;
     dfo_df3::Extension ext{};
     std::string err;

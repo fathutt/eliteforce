@@ -44,7 +44,7 @@ std::shared_ptr<dfo_rt::DfoModel> BuildFaceRigModel()
 	dfo_df3::InitModelDefaults(m->dfo);
 
 	auto addNode = [&](const char* name, int parent, float x, float y, float z) {
-		Df2DfoNode n;
+		DfoNode n;
 		n.name = name;
 		n.parent = parent;
 		n.t[0] = x;

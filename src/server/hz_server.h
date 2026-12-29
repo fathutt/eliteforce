@@ -9,8 +9,8 @@ later version".
 ===========================================================================
 */
 
-#ifndef DF3_SERVER_EF2_SERVER_H
-#define DF3_SERVER_EF2_SERVER_H
+#ifndef HZ_SERVER_HAZARD_SERVER_H
+#define HZ_SERVER_HAZARD_SERVER_H
 
 // Native single-player server host for Star Trek: Elite Force II fgame
 // (FGAME-02 / FGAME-03). Connects ef2_fgame directly to .dfw collision,
@@ -29,7 +29,7 @@ namespace dfo_model
 class ModelRegistry;
 } // namespace dfo_model
 
-namespace ef2_sv
+namespace hz_sv
 {
 
 struct ServerStats
@@ -209,14 +209,14 @@ struct HitMarkEvent
 	int meansOfDeath = 0;
 };
 
-class Ef2Server
+class HazardServer
 {
 public:
-	Ef2Server();
-	~Ef2Server();
+	HazardServer();
+	~HazardServer();
 
-	Ef2Server(const Ef2Server&) = delete;
-	Ef2Server& operator=(const Ef2Server&) = delete;
+	HazardServer(const HazardServer&) = delete;
+	HazardServer& operator=(const HazardServer&) = delete;
 
 	// Bind engine/test VFS, Cvar, and campaign defaults before Init().
 	void SetHostEnv(HostEnv env);
@@ -283,9 +283,9 @@ private:
 	Impl* impl_ = nullptr;
 };
 
-// Active engine-owned Ef2Server accessor (single-player process-local bridge).
-Ef2Server* ActiveServer();
-void SetActiveServer(Ef2Server* server);
+// Active engine-owned HazardServer accessor (single-player process-local bridge).
+HazardServer* ActiveServer();
+void SetActiveServer(HazardServer* server);
 
 // Active-server Recast/Detour .dfnav query bridge callable from ef2_fgame navigate.cpp.
 bool QueryActiveNavPath(const float startZUp[3],
@@ -293,6 +293,6 @@ bool QueryActiveNavPath(const float startZUp[3],
 						std::vector<std::array<float, 3>>& outWaypoints);
 bool QueryActiveNavNearest(const float posZUp[3], float outZUp[3]);
 
-} // namespace ef2_sv
+} // namespace hz_sv
 
-#endif // DF3_SERVER_EF2_SERVER_H
+#endif // HZ_SERVER_HAZARD_SERVER_H

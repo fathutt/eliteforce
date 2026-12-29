@@ -64,11 +64,11 @@ static void TestPackStaticAndSkinned()
 
 	for (int m = 0; m < 2; ++m)
 	{
-		Df2DfoMesh& me = model.dfo.geosets[0][m];
+		DfoMesh& me = model.dfo.geosets[0][m];
 		me.positions = { 0, 0, (float)m, 1, 0, (float)m, 0, 1, (float)m };
 		me.normals = { 0, 0, 1, 0, 0, 1, 0, 0, 1 };
 		me.uvs = { 0, 0, 1, 0, 0, 1 };
-		Df2DfoSurface s;
+		DfoSurface s;
 		s.indices = { 0, 1, 2 };
 		me.surfaces.push_back(s);
 	}

@@ -209,7 +209,7 @@ void TestSkinnedModelBoltsAndVariants()
 
 	const std::vector<uint8_t> glb = PackGlb(json, bin);
 
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	std::vector<df3convert::CompiledClip> embClips;
 	std::vector<std::string> notes;
@@ -268,7 +268,7 @@ void TestSkinnedModelBoltsAndVariants()
 	// Full binary write -> read round-trip through dfo_df3::Read.
 	std::vector<uint8_t> bytes;
 	Check(dfo_df3::Write(dfo, ext, bytes, err), "compiled model writes to .dfo 2.0");
-	Df2Dfo back;
+	DfoAsset back;
 	dfo_df3::Extension backExt;
 	std::vector<std::string> warnings;
 	Check(dfo_df3::Read(bytes.data(), bytes.size(), back, backExt, warnings, err, "hero.dfo"),
@@ -348,7 +348,7 @@ void TestRoffClipAndNotes()
 
 		std::vector<uint8_t> bytes;
 		Check(dfo_df3::Write(c.dfo, c.ext, bytes, err), "ROFF clip writes");
-		Df2Dfo back;
+		DfoAsset back;
 		dfo_df3::Extension backExt;
 		std::vector<std::string> warnings;
 		Check(dfo_df3::Read(bytes.data(), bytes.size(), back, backExt, warnings, err, "shuttle.dfo"),
@@ -358,7 +358,7 @@ void TestRoffClipAndNotes()
 
 void TestNegativeInputs()
 {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	std::vector<df3convert::CompiledClip> emb;
 	std::vector<std::string> notes;

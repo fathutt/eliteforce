@@ -54,7 +54,7 @@ struct Skeleton
 {
 	std::string name;
 	float globalScale = 1.0f;
-	std::vector<Df2DfoNode> nodes;
+	std::vector<DfoNode> nodes;
 	std::vector<float> restScales;          // nodes.size(), uniform rest scale per bone
 	std::vector<float> inverseBindMatrices; // empty or 16 * nodes.size() column-major IBMs
 	std::vector<int> topoOrder;             // parent-before-child evaluation order
@@ -64,7 +64,7 @@ struct Skeleton
 	size_t BoneCount() const { return nodes.size(); }
 
 	// Build a Skeleton from a parsed model or clip .dfo + DF3 extension.
-	static bool FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Skeleton& out, std::string& err);
+	static bool FromDfo(const DfoAsset& dfo, const dfo_df3::Extension& ext, Skeleton& out, std::string& err);
 
 private:
 	std::unordered_map<std::string, int> exactIndex_;
@@ -84,10 +84,10 @@ struct Clip
 	int32_t loopFrame = -1;
 	uint32_t flags = 0; // dfo_df3::kClipLoop / kClipBackwards / kClipRoff
 
-	std::vector<Df2DfoNode> sourceNodes;
+	std::vector<DfoNode> sourceNodes;
 	std::vector<float> sourceRestScales; // sourceNodes.size(), default 1.0f
-	std::vector<Df2DfoTrack> tracks;
-	std::vector<Df2DfoMarker> markers;
+	std::vector<DfoTrack> tracks;
+	std::vector<DfoMarker> markers;
 	std::vector<dfo_df3::ClipNote> notes;
 	float totalDelta[3] = { 0.0f, 0.0f, 0.0f };
 	bool hasTotalDelta = false;
@@ -100,7 +100,7 @@ struct Clip
 	// Loop restart time in seconds (0 if loopFrame <= 0).
 	float LoopStartTime() const;
 
-	static bool FromDfo(const Df2Dfo& dfo, const dfo_df3::Extension& ext, Clip& out, std::string& err);
+	static bool FromDfo(const DfoAsset& dfo, const dfo_df3::Extension& ext, Clip& out, std::string& err);
 	static bool FromBytes(const uint8_t* data, size_t size, Clip& out, std::vector<std::string>& warnings,
 						  std::string& err, const char* sourceName = nullptr);
 };
@@ -139,7 +139,7 @@ void CollectEvents(const Clip& clip,
 				   float prevTimeSec,
 				   float curTimeSec,
 				   bool wrapped,
-				   std::vector<const Df2DfoMarker*>& outMarkers,
+				   std::vector<const DfoMarker*>& outMarkers,
 				   std::vector<const dfo_df3::ClipNote*>& outNotes);
 
 // Frame-rate independent exponential smoothing factor: 1 - exp(-k * dt).
@@ -179,7 +179,7 @@ void ComputeSkinMatrices(const Skeleton& skel,
 						 std::vector<Mat3x4>& outSkin);
 
 // Evaluate a PNTS attachment socket in model space from the current world pose.
-void EvaluatePoint(const Df2DfoPoint& pt, const std::vector<Mat3x4>& worldMatrices, Mat3x4& outWorld);
+void EvaluatePoint(const DfoPoint& pt, const std::vector<Mat3x4>& worldMatrices, Mat3x4& outWorld);
 
 // Simple named resource caches (case-insensitive keys, zero engine dependency).
 class SkeletonCache

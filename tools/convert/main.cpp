@@ -137,7 +137,7 @@ int RunDfoInspect(int argc, char** argv)
 		return 1;
 	}
 
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	std::vector<std::string> warnings;
 	bool ok = false;
@@ -251,7 +251,7 @@ int RunModel(int argc, char** argv)
 		}
 	}
 
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::Extension ext;
 	std::vector<df3convert::CompiledClip> embeddedClips;
 	std::vector<std::string> notes;
@@ -473,7 +473,7 @@ int RunModelsBatch(int argc, char** argv)
 			continue;
 		}
 
-		Df2Dfo dfo;
+		DfoAsset dfo;
 		dfo_df3::Extension ext;
 		std::vector<df3convert::CompiledClip> embedded;
 		std::vector<std::string> notes;

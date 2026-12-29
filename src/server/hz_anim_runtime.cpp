@@ -609,10 +609,10 @@ void AdvanceTrackTimeAndMarkers(const dfo_model::ModelDef& md,
         }
 
         if (safeDt || tr.prevEventTimeSec < 0.0f) {
-            std::vector<const Df2DfoMarker*> markers;
+            std::vector<const DfoMarker*> markers;
             std::vector<const dfo_df3::ClipNote*> notes;
             dfo_anim::CollectEvents(clip, tr.prevEventTimeSec, evalT, wrapped, markers, notes);
-            for (const Df2DfoMarker* m : markers) {
+            for (const DfoMarker* m : markers) {
                 if (m && !m->name.empty()) {
                     outMarkers.push_back(FiredMarker{ m->time, m->name, false, fromTorso });
                 }
@@ -1923,7 +1923,7 @@ void RoffCatmullRomDeriv(const float p0[3], const float p1[3], const float p2[3]
 bool SampleRoffClip(const dfo_anim::Clip& clip, float timeSec, RoffSample& out)
 {
     if (clip.tracks.empty()) return false;
-    const Df2DfoTrack& tr = clip.tracks[0];
+    const DfoTrack& tr = clip.tracks[0];
     const size_t nKeys = tr.times.size();
     if (nKeys < 2) return false;
 

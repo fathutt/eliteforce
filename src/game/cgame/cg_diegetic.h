@@ -27,12 +27,12 @@ later version".
 #include <string_view>
 #include <vector>
 
-namespace ef2_sv
+namespace hz_sv
 {
-class Ef2Server;
+class HazardServer;
 struct EntitySnapshot;
 struct PlayerSnapshot;
-} // namespace ef2_sv
+} // namespace hz_sv
 
 namespace df3::diegetic
 {
@@ -704,8 +704,8 @@ bool CG_Diegetic_IsPaddOpen();
 void CG_Diegetic_SetVisorScreenShader(int shaderHandle);
 void CG_Diegetic_SetPaddScreenShader(int shaderHandle);
 
-void CG_Diegetic_BeginFrame(ef2_sv::Ef2Server* sv,
-							const ef2_sv::PlayerSnapshot& ps,
+void CG_Diegetic_BeginFrame(hz_sv::HazardServer* sv,
+							const hz_sv::PlayerSnapshot& ps,
 							const float camOrg[3],
 							const float camAxis[3][3],
 							float fovXDeg,
@@ -713,23 +713,23 @@ void CG_Diegetic_BeginFrame(ef2_sv::Ef2Server* sv,
 							float aspect,
 							float dtSec);
 
-void CG_Diegetic_RenderVisor(const ef2_sv::PlayerSnapshot& ps,
+void CG_Diegetic_RenderVisor(const hz_sv::PlayerSnapshot& ps,
 							 const float camOrg[3],
 							 const float camAxis[3][3],
 							 float fovXDeg,
 							 float aspect);
 
-void CG_Diegetic_RenderWeaponBarrel(const ef2_sv::Ef2Server* sv,
-									const ef2_sv::PlayerSnapshot& ps,
+void CG_Diegetic_RenderWeaponBarrel(const hz_sv::HazardServer* sv,
+									const hz_sv::PlayerSnapshot& ps,
 									int vmModelIndex,
 									int anim,
 									int frame,
 									const float vmOrigin[3],
 									const float vmAxis[3][3]);
 
-void CG_Diegetic_RenderTricorderHologram(ef2_sv::Ef2Server* sv,
-										 const ef2_sv::PlayerSnapshot& ps,
-										 const std::vector<ef2_sv::EntitySnapshot>& ents,
+void CG_Diegetic_RenderTricorderHologram(hz_sv::HazardServer* sv,
+										 const hz_sv::PlayerSnapshot& ps,
+										 const std::vector<hz_sv::EntitySnapshot>& ents,
 										 int vmModelIndex,
 										 int anim,
 										 int frame,

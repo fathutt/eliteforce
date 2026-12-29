@@ -19,9 +19,9 @@
 
 # The Vulkan 1.3 PBR renderer, linked directly into the DF3 engine binary.
 
-if(NOT InOpenJK)
+if(NOT HAZARD_BUILD_ACTIVE)
 	message(FATAL_ERROR "Use the top-level cmake script!")
-endif(NOT InOpenJK)
+endif(NOT HAZARD_BUILD_ACTIVE)
 
 if(NOT BuildRdVulkan)
 	return()
@@ -222,14 +222,14 @@ list(APPEND RDVulkanIncludeDirectories "${DF3_SHADER_GENERATED_DIR}")
 # against and comparing two renderers at runtime needs a loadable module.
 # rd-vanilla is gone.
 
-add_library(${RDVulkanRenderer} STATIC ${RDVulkanFiles})
+add_library(${HazardVulkanRenderer} STATIC ${RDVulkanFiles})
 
-set_target_properties(${RDVulkanRenderer} PROPERTIES
+set_target_properties(${HazardVulkanRenderer} PROPERTIES
 	COMPILE_DEFINITIONS "${RDVulkanDefines}"
 	INCLUDE_DIRECTORIES "${RDVulkanIncludeDirectories}"
 	PROJECT_LABEL "Vulkan Renderer")
-set_property(TARGET ${RDVulkanRenderer} APPEND PROPERTY
-	COMPILE_OPTIONS ${OPENJK_VISIBILITY_FLAGS})
+set_property(TARGET ${HazardVulkanRenderer} APPEND PROPERTY
+	COMPILE_OPTIONS ${HAZARD_VISIBILITY_FLAGS})
 # The renderer's own diagnostics - the vk_log.log operation trace and, where the
 # layers are installed, validation reporting - in an otherwise ordinary release
 # build. A debug build is not a substitute: it changes the CRT and the struct
@@ -248,15 +248,15 @@ set_property(TARGET ${RDVulkanRenderer} APPEND PROPERTY
 # is specifically requested.
 option(DF3_VK_TRACE "Compile the Vulkan renderer's operation trace into a release build" OFF)
 if(DF3_VK_TRACE)
-	target_compile_definitions(${RDVulkanRenderer} PRIVATE DF3_VK_TRACE=1)
+	target_compile_definitions(${HazardVulkanRenderer} PRIVATE DF3_VK_TRACE=1)
 endif()
 
 # DF3_NO_UPLOAD_QUEUE used to be here. It is r_uploadQueue now - a latched cvar -
 # because the lever exists for one person to pull on one machine, and that person
 # installs an artifact rather than building. See the note in vk_local.h.
 
-target_compile_features(${RDVulkanRenderer} PRIVATE cxx_std_20)
-target_link_libraries(${RDVulkanRenderer} ${RDVulkanLibraries} Vulkan::Headers)
+target_compile_features(${HazardVulkanRenderer} PRIVATE cxx_std_20)
+target_link_libraries(${HazardVulkanRenderer} ${RDVulkanLibraries} Vulkan::Headers)
 
 # --no-undefined would mean nothing here: a static library is an archive and has
 # nothing to resolve against. The same check happens when the engine links.
@@ -267,7 +267,7 @@ if(WIN32)
 	# the import library has to be named or the link fails on SymFromAddr and
 	# friends. This lived in the build harness until the harness went; nothing
 	# on Linux needs it, which is why nothing here noticed.
-	target_link_libraries(${RDVulkanRenderer} dbghelp)
+	target_link_libraries(${HazardVulkanRenderer} dbghelp)
 endif()
 
 if(MSVC)
@@ -281,7 +281,7 @@ if(MSVC)
 	# instead of a compiler-managed PDB, which is the same symbols to the linker
 	# and the difference between a build a compiler cache can reuse and one it
 	# cannot.
-	target_compile_options(${RDVulkanRenderer} PRIVATE /Z7)
+	target_compile_options(${HazardVulkanRenderer} PRIVATE /Z7)
 	# An archive is not linked, so link options on it would do nothing. The
 	# engine's own apply, and /Z7 above means the symbols are in the objects and
 	# travel into it.

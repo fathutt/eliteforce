@@ -104,12 +104,12 @@ bool ValidProfile(const std::string& profile, uint8_t rev)
 }
 
 // A point of node `node`'s frame in the model's, through the rest transforms.
-void ToModel(const Df2Dfo& d, int32_t node, const float* p, double out[3])
+void ToModel(const DfoAsset& d, int32_t node, const float* p, double out[3])
 {
     double v[3] = {p[0], p[1], p[2]};
     for (int32_t i = node, steps = 0; i >= 0 && steps <= (int32_t)d.nodes.size(); steps++)
     {
-        const Df2DfoNode& n = d.nodes[(size_t)i];
+        const DfoNode& n = d.nodes[(size_t)i];
         const double x = n.q[0], y = n.q[1], z = n.q[2], w = n.q[3];
         const double tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
         v[0] += w * tx + (y * tz - z * ty) + n.t[0];
@@ -124,7 +124,7 @@ void ToModel(const Df2Dfo& d, int32_t node, const float* p, double out[3])
 // Everything a reader checks, checked on the whole structure: the writer calls
 // it so that nothing is written that would be refused, the reader after
 // parsing.
-bool Validate(const Df2Dfo& d, std::string& err)
+bool Validate(const DfoAsset& d, std::string& err)
 {
     if (!ValidProfile(d.profile, d.profileRev))
         return err = "a .dfo without a valid 3-character profile and non-zero revision", false;
@@ -150,13 +150,13 @@ bool Validate(const Df2Dfo& d, std::string& err)
     // not reached yet.
     for (size_t i = 0; i < d.nodes.size(); i++)
     {
-        const Df2DfoNode& n = d.nodes[i];
+        const DfoNode& n = d.nodes[i];
         if (n.parent < -1 || n.parent >= numNodes || n.parent == (int32_t)i)
             return err = "node " + std::to_string(i) + " has no such parent", false;
     }
     for (size_t i = 0; i < d.nodes.size(); i++)
     {
-        const Df2DfoNode& n = d.nodes[i];
+        const DfoNode& n = d.nodes[i];
         if (!Finite(n.t, 3) || !Finite(n.q, 4))
             return err = "node " + std::to_string(i) + " has a transform that is not a number", false;
         // No cycle: the walk to the root takes at most as many steps as there
@@ -179,7 +179,7 @@ bool Validate(const Df2Dfo& d, std::string& err)
             return err = "more meshes in a geoset than a model may have", false;
         for (size_t m = 0; m < d.geosets[g].size(); m++)
         {
-            const Df2DfoMesh& me = d.geosets[g][m];
+            const DfoMesh& me = d.geosets[g][m];
             const std::string where = "geoset " + std::to_string(g) + " mesh " + std::to_string(m);
             const size_t nv = me.VertexCount();
             if (me.name.size() > 0xFFFF)
@@ -198,7 +198,7 @@ bool Validate(const Df2Dfo& d, std::string& err)
                 !Finite(me.intensity.data(), me.intensity.size()))
                 return err = where + ": a value that is not a number", false;
             size_t meshTris = 0;
-            for (const Df2DfoSurface& s : me.surfaces)
+            for (const DfoSurface& s : me.surfaces)
             {
                 if (s.material < -1 || s.material >= (int32_t)d.materials.size())
                     return err = where + ": a surface with no such material", false;
@@ -220,14 +220,14 @@ bool Validate(const Df2Dfo& d, std::string& err)
             }
         }
     }
-    for (const Df2DfoPoint& p : d.points)
+    for (const DfoPoint& p : d.points)
     {
         if (p.name.size() > 0xFFFF || p.node < -1 || p.node >= numNodes || !Finite(p.t, 3) || !Finite(p.q, 4))
             return err = "attachment point " + p.name + " has no such node or no transform", false;
     }
     if (d.bClip)
     {
-        const Df2DfoClip& c = d.clip;
+        const DfoClip& c = d.clip;
         if (!d.geosets.empty())
             return err = "a clip's file with geometry in it", false;
         if (c.name.size() > 0xFFFF)
@@ -236,7 +236,7 @@ bool Validate(const Df2Dfo& d, std::string& err)
             return err = "a clip with no frame rate", false;
         if (c.markers.size() > DF2DFO_MAX_MARKERS)
             return err = "more markers than a clip may have", false;
-        for (const Df2DfoMarker& m : c.markers)
+        for (const DfoMarker& m : c.markers)
         {
             if (!std::isfinite(m.time) || m.time < 0)
                 return err = "a marker at a time that is not one", false;
@@ -244,7 +244,7 @@ bool Validate(const Df2Dfo& d, std::string& err)
                 return err = "a marker whose event name is not one: `" + m.name.substr(0, 40) + "`", false;
         }
         std::vector<bool> seen(d.nodes.size(), false);
-        for (const Df2DfoTrack& tr : c.tracks)
+        for (const DfoTrack& tr : c.tracks)
         {
             const size_t n = tr.KeyCount();
             if (tr.node < 0 || tr.node >= numNodes || seen[(size_t)tr.node])
@@ -366,7 +366,7 @@ void ReadFloats(In& in, std::vector<float>& v, size_t n)
         v[i] = in.F32();
 }
 
-bool ReadInfoChunk(In& in, Df2Dfo& d)
+bool ReadInfoChunk(In& in, DfoAsset& d)
 {
     d.metresPerUnit = in.F32();
     d.upAxis = in.U8();
@@ -385,7 +385,7 @@ bool ReadInfoChunk(In& in, Df2Dfo& d)
     return !in.bBad;
 }
 
-bool ReadGeos(In& in, Df2Dfo& d)
+bool ReadGeos(In& in, DfoAsset& d)
 {
     const uint32_t numGeos = in.Count(4, DF2DFO_MAX_GEOSETS);
     d.geosets.resize(numGeos);
@@ -395,7 +395,7 @@ bool ReadGeos(In& in, Df2Dfo& d)
         d.geosets[g].resize(numMeshes);
         for (uint32_t m = 0; m < numMeshes && !in.bBad; m++)
         {
-            Df2DfoMesh& me = d.geosets[g][m];
+            DfoMesh& me = d.geosets[g][m];
             me.name = in.Str();
             me.node = in.I32();
             me.geometryMode = in.I32();
@@ -415,7 +415,7 @@ bool ReadGeos(In& in, Df2Dfo& d)
             uint32_t meshTris = 0;
             for (uint32_t s = 0; s < ns && !in.bBad; s++)
             {
-                Df2DfoSurface& su = me.surfaces[s];
+                DfoSurface& su = me.surfaces[s];
                 su.material = in.I32();
                 su.faceFlags = in.U32();
                 su.geometryMode = in.I32();
@@ -451,7 +451,7 @@ uint64_t df2Dfo_Hash(uint64_t h, const void* pData, size_t size)
     return h;
 }
 
-bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
+bool df2Dfo_Write(const DfoAsset& d, std::vector<uint8_t>& out, std::string& err)
 {
     if (!Validate(d, err))
         return false;
@@ -487,7 +487,7 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
     {
         Out o;
         o.U32((uint32_t)d.nodes.size());
-        for (const Df2DfoNode& n : d.nodes)
+        for (const DfoNode& n : d.nodes)
         {
             o.Str(n.name);
             o.I32(n.parent);
@@ -504,10 +504,10 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
     {
         Out o;
         o.U32((uint32_t)d.geosets.size());
-        for (const std::vector<Df2DfoMesh>& gs : d.geosets)
+        for (const std::vector<DfoMesh>& gs : d.geosets)
         {
             o.U32((uint32_t)gs.size());
-            for (const Df2DfoMesh& me : gs)
+            for (const DfoMesh& me : gs)
             {
                 o.Str(me.name);
                 o.I32(me.node);
@@ -526,7 +526,7 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
                     o.F32(f);
                 for (float f : me.intensity)
                     o.F32(f);
-                for (const Df2DfoSurface& s : me.surfaces)
+                for (const DfoSurface& s : me.surfaces)
                 {
                     o.I32(s.material);
                     o.U32(s.faceFlags);
@@ -543,13 +543,13 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
         chunks.emplace_back(kGeos, o.b);
     }
     bool bFrames = false;
-    for (const Df2DfoNode& n : d.nodes)
+    for (const DfoNode& n : d.nodes)
         bFrames |= n.bFrame;
     if (bFrames)
     {
         Out o;
         o.U32((uint32_t)d.nodes.size());
-        for (const Df2DfoNode& n : d.nodes)
+        for (const DfoNode& n : d.nodes)
         {
             o.U32(n.bFrame ? 1 : 0);
             if (!n.bFrame)
@@ -567,7 +567,7 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
     {
         Out o;
         o.U32((uint32_t)d.points.size());
-        for (const Df2DfoPoint& p : d.points)
+        for (const DfoPoint& p : d.points)
         {
             o.Str(p.name);
             o.I32(p.node);
@@ -581,7 +581,7 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
     if (d.bClip)
     {
         Out o;
-        const Df2DfoClip& c = d.clip;
+        const DfoClip& c = d.clip;
         o.Str(c.name);
         o.U32(c.flags);
         o.U32(c.typeMask);
@@ -589,13 +589,13 @@ bool df2Dfo_Write(const Df2Dfo& d, std::vector<uint8_t>& out, std::string& err)
         o.U32(c.frames);
         o.U32(c.joints);
         o.U32((uint32_t)c.markers.size());
-        for (const Df2DfoMarker& m : c.markers)
+        for (const DfoMarker& m : c.markers)
         {
             o.F32(m.time);
             o.Str(m.name);
         }
         o.U32((uint32_t)c.tracks.size());
-        for (const Df2DfoTrack& tr : c.tracks)
+        for (const DfoTrack& tr : c.tracks)
         {
             // Scales that are all 1 are the rest, and dropped as translations
             // equal to the rest are (22.09): the bit only when a key differs.
@@ -732,7 +732,7 @@ bool df2Dfo_ReadInfo(const uint8_t* pData, size_t size, uint32_t& compilerVersio
         if (ids[i] != kInfo)
             continue;
         In c(pData + offsets[i], sizes[i]);
-        Df2Dfo d;
+        DfoAsset d;
         if (!ReadInfoChunk(c, d))
             return false;
         compilerVersion = d.compilerVersion;
@@ -742,10 +742,10 @@ bool df2Dfo_ReadInfo(const uint8_t* pData, size_t size, uint32_t& compilerVersio
     return false;
 }
 
-bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err, const char* pExpectedProfile,
+bool df2Dfo_Read(const uint8_t* pData, size_t size, DfoAsset& d, std::string& err, const char* pExpectedProfile,
                  uint8_t expectedMaxRev)
 {
-    d = Df2Dfo();
+    d = DfoAsset();
     In in(pData, size);
     std::vector<uint32_t> ids;
     std::vector<size_t> offsets, sizes;
@@ -775,7 +775,7 @@ bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err,
             d.nodes.resize(n);
             for (uint32_t k = 0; k < n && !c.bBad; k++)
             {
-                Df2DfoNode& nd = d.nodes[k];
+                DfoNode& nd = d.nodes[k];
                 nd.name = c.Str();
                 nd.parent = c.I32();
                 nd.type = c.U32();
@@ -798,7 +798,7 @@ bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err,
                 return err = "a FRAM chunk that does not follow its NODE chunk node for node", false;
             for (uint32_t k = 0; k < n && !c.bBad; k++)
             {
-                Df2DfoNode& nd = d.nodes[k];
+                DfoNode& nd = d.nodes[k];
                 nd.bFrame = c.U32() != 0;
                 if (!nd.bFrame)
                     continue;
@@ -812,7 +812,7 @@ bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err,
         }
         else if (id == kClip)
         {
-            Df2DfoClip& cl = d.clip;
+            DfoClip& cl = d.clip;
             d.bClip = true;
             cl.name = c.Str();
             cl.flags = c.U32();
@@ -831,7 +831,7 @@ bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err,
             cl.tracks.resize(nt);
             for (uint32_t k = 0; k < nt && !c.bBad; k++)
             {
-                Df2DfoTrack& tr = cl.tracks[k];
+                DfoTrack& tr = cl.tracks[k];
                 tr.node = c.I32();
                 const uint32_t bits = c.U32();
                 // A bit this reader does not know is a field it cannot step
@@ -861,7 +861,7 @@ bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err,
             d.points.resize(n);
             for (uint32_t k = 0; k < n && !c.bBad; k++)
             {
-                Df2DfoPoint& p = d.points[k];
+                DfoPoint& p = d.points[k];
                 p.name = c.Str();
                 p.node = c.I32();
                 for (float& f : p.t)
@@ -905,13 +905,13 @@ bool df2Dfo_Read(const uint8_t* pData, size_t size, Df2Dfo& d, std::string& err,
     return true;
 }
 
-void df2Dfo_Bounds(const Df2Dfo& d, float min[3], float max[3])
+void df2Dfo_Bounds(const DfoAsset& d, float min[3], float max[3])
 {
     double lo[3] = {0, 0, 0}, hi[3] = {0, 0, 0};
     bool bAny = false;
-    for (const std::vector<Df2DfoMesh>& gs : d.geosets)
+    for (const std::vector<DfoMesh>& gs : d.geosets)
     {
-        for (const Df2DfoMesh& me : gs)
+        for (const DfoMesh& me : gs)
         {
             for (size_t v = 0; v + 3 <= me.positions.size(); v += 3)
             {

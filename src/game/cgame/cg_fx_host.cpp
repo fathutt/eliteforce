@@ -129,25 +129,25 @@ std::vector<std::string_view> SplitPipeMeta( std::string_view meta ) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Ef2DffxHost
+// HazardDffxHost
 
-void Ef2DffxHost::Configure( const FxHostCallbacks &cb, int32_t whiteShaderHandle ) {
+void HazardDffxHost::Configure( const FxHostCallbacks &cb, int32_t whiteShaderHandle ) {
 	cb_ = cb;
 	whiteShader_ = whiteShaderHandle;
 	ClearCaches();
 }
 
-void Ef2DffxHost::SetServerContext( ef2_sv::Ef2Server *sv, const std::vector<ef2_sv::EntitySnapshot> *ents ) {
+void HazardDffxHost::SetServerContext( hz_sv::HazardServer *sv, const std::vector<hz_sv::EntitySnapshot> *ents ) {
 	sv_ = sv;
 	ents_ = ents;
 }
 
-void Ef2DffxHost::SetViewState( const dffx::ViewState &vs, int64_t nowUs ) {
+void HazardDffxHost::SetViewState( const dffx::ViewState &vs, int64_t nowUs ) {
 	viewState_ = vs;
 	nowUs_ = nowUs;
 }
 
-void Ef2DffxHost::RegisterEntityPose(
+void HazardDffxHost::RegisterEntityPose(
 	int32_t entityId, int32_t modelIndex, int32_t anim, int32_t frame,
 	int32_t torsoAnim, int32_t torsoFrame, const float origin[3], const float axis[3][3], float scale )
 {
@@ -171,7 +171,7 @@ void Ef2DffxHost::RegisterEntityPose(
 	entityPoses_.emplace_back( entityId, pose );
 }
 
-void Ef2DffxHost::PruneEntityPoses( int64_t nowUs, int64_t maxAgeUs ) {
+void HazardDffxHost::PruneEntityPoses( int64_t nowUs, int64_t maxAgeUs ) {
 	for ( size_t i = 0; i < entityPoses_.size(); ) {
 		if ( nowUs - entityPoses_[i].second.lastSeenUs > maxAgeUs ) {
 			entityPoses_[i] = entityPoses_.back();
@@ -182,7 +182,7 @@ void Ef2DffxHost::PruneEntityPoses( int64_t nowUs, int64_t maxAgeUs ) {
 	}
 }
 
-void Ef2DffxHost::ClearCaches() {
+void HazardDffxHost::ClearCaches() {
 	materialCache_.clear();
 	modelCache_.clear();
 	modelScaleCache_.clear();
@@ -192,19 +192,19 @@ void Ef2DffxHost::ClearCaches() {
 	beamLightsThisFrame_ = 0;
 }
 
-void Ef2DffxHost::BeginFrameSubmitBudget() {
+void HazardDffxHost::BeginFrameSubmitBudget() {
 	submittedFxThisFrame_ = 0;
 	beamLightsThisFrame_ = 0;
 }
 
-float Ef2DffxHost::GetModelDefScale( int32_t modelHandle ) const {
+float HazardDffxHost::GetModelDefScale( int32_t modelHandle ) const {
 	for ( const auto &kv : modelScaleCache_ ) {
 		if ( kv.first == modelHandle ) return kv.second;
 	}
 	return 1.0f;
 }
 
-int32_t Ef2DffxHost::ResolveMaterialHandle( std::string_view rawName ) {
+int32_t HazardDffxHost::ResolveMaterialHandle( std::string_view rawName ) {
 	if ( rawName.empty() ) return 0;
 	const std::string key = NormalizeShaderKey( rawName );
 	for ( const auto &kv : materialCache_ ) {
@@ -215,7 +215,7 @@ int32_t Ef2DffxHost::ResolveMaterialHandle( std::string_view rawName ) {
 	return h;
 }
 
-int32_t Ef2DffxHost::ResolveModelHandle( std::string_view rawPath ) {
+int32_t HazardDffxHost::ResolveModelHandle( std::string_view rawPath ) {
 	if ( rawPath.empty() ) return 0;
 	const std::string key = NormalizeModelKey( rawPath );
 	for ( const auto &kv : modelCache_ ) {
@@ -243,7 +243,7 @@ int32_t Ef2DffxHost::ResolveModelHandle( std::string_view rawPath ) {
 	return h;
 }
 
-int32_t Ef2DffxHost::ResolveSoundHandle( std::string_view rawPath ) {
+int32_t HazardDffxHost::ResolveSoundHandle( std::string_view rawPath ) {
 	if ( rawPath.empty() ) return 0;
 	const std::string key = LowerAscii( rawPath );
 	for ( const auto &kv : soundCache_ ) {
@@ -254,21 +254,21 @@ int32_t Ef2DffxHost::ResolveSoundHandle( std::string_view rawPath ) {
 	return h;
 }
 
-dffx::MaterialHandle Ef2DffxHost::RegisterMaterial( std::string_view name ) {
+dffx::MaterialHandle HazardDffxHost::RegisterMaterial( std::string_view name ) {
 	return ResolveMaterialHandle( name );
 }
 
-dffx::ModelHandle Ef2DffxHost::RegisterModel( std::string_view name ) {
+dffx::ModelHandle HazardDffxHost::RegisterModel( std::string_view name ) {
 	return ResolveModelHandle( name );
 }
 
-dffx::SoundHandle Ef2DffxHost::RegisterSound( std::string_view name ) {
+dffx::SoundHandle HazardDffxHost::RegisterSound( std::string_view name ) {
 	return ResolveSoundHandle( name );
 }
 
-bool Ef2DffxHost::ReadTextFile( std::string_view path, std::string &outText ) {
+bool HazardDffxHost::ReadTextFile( std::string_view path, std::string &outText ) {
 	outText.clear();
-	ef2_sv::Ef2Server *sv = sv_ ? sv_ : ef2_sv::ActiveServer();
+	hz_sv::HazardServer *sv = sv_ ? sv_ : hz_sv::ActiveServer();
 	if ( !sv || path.empty() ) return false;
 	std::vector<uint8_t> bytes;
 	const std::string pStr( path );
@@ -279,7 +279,7 @@ bool Ef2DffxHost::ReadTextFile( std::string_view path, std::string &outText ) {
 	return true;
 }
 
-bool Ef2DffxHost::ResolveSocket( int32_t entityId, int32_t /*modelSlot*/, int32_t socketId,
+bool HazardDffxHost::ResolveSocket( int32_t entityId, int32_t /*modelSlot*/, int32_t socketId,
 	dffx::Vec3 &outOrigin, dffx::Mat3 &outAxis )
 {
 	if ( !sv_ ) return false;
@@ -299,7 +299,7 @@ bool Ef2DffxHost::ResolveSocket( int32_t entityId, int32_t /*modelSlot*/, int32_
 		return true;
 	}
 	float tagOrg[3], tagAxis[3][3];
-	if ( !ef2_sv::EvaluateModelTagByIndex( *sv_, pose->modelIndex, pose->anim & 0x1FF, pose->frame & 0x1FFF,
+	if ( !hz_sv::EvaluateModelTagByIndex( *sv_, pose->modelIndex, pose->anim & 0x1FF, pose->frame & 0x1FFF,
 			socketId, pose->scale, nullptr, 0,
 			( pose->torsoAnim & 0x1FF ) > 0, pose->torsoAnim & 0x1FF, pose->torsoFrame & 0x1FFF,
 			nullptr, 0, tagOrg, tagAxis ) ) {
@@ -314,7 +314,7 @@ bool Ef2DffxHost::ResolveSocket( int32_t entityId, int32_t /*modelSlot*/, int32_
 	return true;
 }
 
-bool Ef2DffxHost::GetEntityOrigin( int32_t entityId, dffx::Vec3 &outOrigin ) {
+bool HazardDffxHost::GetEntityOrigin( int32_t entityId, dffx::Vec3 &outOrigin ) {
 	for ( const auto &kv : entityPoses_ ) {
 		if ( kv.first == entityId ) {
 			outOrigin = dffx::Vec3( kv.second.origin );
@@ -324,11 +324,11 @@ bool Ef2DffxHost::GetEntityOrigin( int32_t entityId, dffx::Vec3 &outOrigin ) {
 	return false;
 }
 
-dffx::ViewState Ef2DffxHost::GetViewState() {
+dffx::ViewState HazardDffxHost::GetViewState() {
 	return viewState_;
 }
 
-void Ef2DffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, const dffx::Vec3 &maxs,
+void HazardDffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, const dffx::Vec3 &maxs,
 	const dffx::Vec3 &end, int32_t skipEntity, bool hitModels, dffx::TraceResult &out )
 {
 	out = dffx::TraceResult{};
@@ -357,11 +357,11 @@ void Ef2DffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, c
 		}
 	}
 
-	// 2. Fallback / refinement against Ef2Server BSP ColMesh & moving bmodel doors/entities.
+	// 2. Fallback / refinement against HazardServer BSP ColMesh & moving bmodel doors/entities.
 	if ( sv_ && sv_->IsMapLoaded() ) {
 		const float mn[3] = { mins.x, mins.y, mins.z };
 		const float mx[3] = { maxs.x, maxs.y, maxs.z };
-		ef2_sv::TraceHit hit;
+		hz_sv::TraceHit hit;
 		hit.fraction = out.fraction;
 		sv_->World().TraceSubModel( s, mn, mx, e, 0, 1 | ( 1 << 19 ), nullptr, nullptr, hit );
 		if ( hit.fraction < out.fraction ) {
@@ -380,7 +380,7 @@ void Ef2DffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, c
 				if ( ent.bmodel && ent.modelPath.size() >= 2 && ent.modelPath[0] == '*' ) {
 					const int subIdx = std::atoi( ent.modelPath.c_str() + 1 );
 					if ( subIdx > 0 ) {
-						ef2_sv::TraceHit bh;
+						hz_sv::TraceHit bh;
 						bh.fraction = out.fraction;
 						sv_->World().TraceSubModel( s, mn, mx, e, subIdx, 1 | ( 1 << 19 ), ent.origin, ent.angles, bh );
 						if ( bh.fraction < out.fraction ) {
@@ -390,9 +390,9 @@ void Ef2DffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, c
 							out.entityNum = ent.number;
 						}
 					}
-				} else if ( !ent.bmodel && ent.parent == ef2_sv::kEntityNumNone && ent.modelIndex > 0 && ent.number > 0 ) {
+				} else if ( !ent.bmodel && ent.parent == hz_sv::kEntityNumNone && ent.modelIndex > 0 && ent.number > 0 ) {
 					float mdMin[3], mdMax[3];
-					if ( ef2_sv::ModelStaticBounds( *sv_, ent.modelIndex, mdMin, mdMax ) ) {
+					if ( hz_sv::ModelStaticBounds( *sv_, ent.modelIndex, mdMin, mdMax ) ) {
 						const float sc = ( ent.scale > 0.0f ) ? ent.scale : 1.0f;
 						float tMin = 0.0f, tMax = out.fraction;
 						int hitAxis = -1;
@@ -435,15 +435,15 @@ void Ef2DffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, c
 	}
 }
 
-uint32_t Ef2DffxHost::PointContents( const dffx::Vec3 & /*pos*/ ) {
+uint32_t HazardDffxHost::PointContents( const dffx::Vec3 & /*pos*/ ) {
 	return 0;
 }
 
-void Ef2DffxHost::GetWindVector( const dffx::Vec3 & /*pos*/, dffx::Vec3 &outWind ) {
+void HazardDffxHost::GetWindVector( const dffx::Vec3 & /*pos*/, dffx::Vec3 &outWind ) {
 	outWind = dffx::Vec3{};
 }
 
-void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
+void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
 
@@ -504,7 +504,7 @@ void Ef2DffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 	cb_.addRefEntity( &re );
 }
 
-void Ef2DffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
+void HazardDffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
 
@@ -557,7 +557,7 @@ void Ef2DffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
 	cb_.addRefEntity( &re );
 }
 
-void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
+void HazardDffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
 
@@ -672,7 +672,7 @@ void Ef2DffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 	}
 }
 
-void Ef2DffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
+void HazardDffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
 	if ( !cb_.addRefEntity ) return;
 	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
@@ -696,7 +696,7 @@ void Ef2DffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
 	cb_.addRefEntity( &re );
 }
 
-void Ef2DffxHost::SubmitElectricity( const dffx::ElectricityDraw &draw ) {
+void HazardDffxHost::SubmitElectricity( const dffx::ElectricityDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
 
@@ -768,7 +768,7 @@ void Ef2DffxHost::SubmitElectricity( const dffx::ElectricityDraw &draw ) {
 	cb_.addRefEntity( &re );
 }
 
-void Ef2DffxHost::SubmitRibbonQuad( const dffx::RibbonQuadDraw &draw ) {
+void HazardDffxHost::SubmitRibbonQuad( const dffx::RibbonQuadDraw &draw ) {
 	if ( !cb_.addPoly ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
@@ -786,7 +786,7 @@ void Ef2DffxHost::SubmitRibbonQuad( const dffx::RibbonQuadDraw &draw ) {
 	cb_.addPoly( sh, 4, verts );
 }
 
-void Ef2DffxHost::SubmitModel( const dffx::ModelDraw &draw ) {
+void HazardDffxHost::SubmitModel( const dffx::ModelDraw &draw ) {
 	if ( !cb_.addRefEntity || draw.model <= 0 ) return;
 	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	++submittedFxThisFrame_;
@@ -816,13 +816,13 @@ void Ef2DffxHost::SubmitModel( const dffx::ModelDraw &draw ) {
 	cb_.addRefEntity( &re );
 }
 
-void Ef2DffxHost::SubmitLight( const dffx::LightDraw &draw ) {
+void HazardDffxHost::SubmitLight( const dffx::LightDraw &draw ) {
 	if ( !cb_.addLight || draw.radius <= 0.5f ) return;
 	const float org[3] = { draw.origin.x, draw.origin.y, draw.origin.z };
 	cb_.addLight( org, draw.radius, draw.r, draw.g, draw.b );
 }
 
-void Ef2DffxHost::SubmitDecal( const dffx::DecalDraw &draw ) {
+void HazardDffxHost::SubmitDecal( const dffx::DecalDraw &draw ) {
 	if ( !cb_.addDecal || draw.material <= 0 ) return;
 	refDecal_t dec{};
 	dec.hShader = draw.material;
@@ -841,7 +841,7 @@ void Ef2DffxHost::SubmitDecal( const dffx::DecalDraw &draw ) {
 	cb_.addDecal( &dec );
 }
 
-void Ef2DffxHost::PlaySound( const dffx::Vec3 &origin, int32_t entityId, int32_t channel,
+void HazardDffxHost::PlaySound( const dffx::Vec3 &origin, int32_t entityId, int32_t channel,
 	dffx::SoundHandle sound, bool /*lessAttenuation*/ )
 {
 	if ( !cb_.startSound || sound <= 0 ) return;
@@ -849,18 +849,18 @@ void Ef2DffxHost::PlaySound( const dffx::Vec3 &origin, int32_t entityId, int32_t
 	cb_.startSound( org, entityId, channel, sound );
 }
 
-void Ef2DffxHost::PlayLocalSound( dffx::SoundHandle sound, int32_t channel ) {
+void HazardDffxHost::PlayLocalSound( dffx::SoundHandle sound, int32_t channel ) {
 	if ( !cb_.startLocalSound || sound <= 0 ) return;
 	cb_.startLocalSound( sound, channel );
 }
 
-void Ef2DffxHost::AddLoopingSound( int32_t entityId, const float origin[3], dffx::SoundHandle sound ) {
+void HazardDffxHost::AddLoopingSound( int32_t entityId, const float origin[3], dffx::SoundHandle sound ) {
 	if ( !cb_.addLoopingSound || sound <= 0 ) return;
 	const float vel[3] = { 0.0f, 0.0f, 0.0f };
 	cb_.addLoopingSound( entityId, origin, vel, sound );
 }
 
-void Ef2DffxHost::CameraShake( const dffx::Vec3 &origin, float intensity, int32_t radius, int64_t durationUs ) {
+void HazardDffxHost::CameraShake( const dffx::Vec3 &origin, float intensity, int32_t radius, int64_t durationUs ) {
 	if ( cb_.cameraShake ) {
 		const float org[3] = { origin.x, origin.y, origin.z };
 		cb_.cameraShake( org, intensity, radius, durationUs );
@@ -938,7 +938,7 @@ struct EntityFxState {
 };
 
 struct FxRuntime {
-	Ef2DffxHost host;
+	HazardDffxHost host;
 	dffx::EffectLibrary library;
 	dffx::ParticlePool pool;
 	dffx::BoltCache boltCache;
@@ -985,7 +985,7 @@ dffx::ParseCallbacks MakeParseCallbacks() {
 }
 
 void ResolveTagWorldPose(
-	const ef2_sv::Ef2Server &sv,
+	const hz_sv::HazardServer &sv,
 	int modelIndex,
 	int anim, int frame, int torsoAnim, int torsoFrame,
 	const float entOrg[3], const float entAxis[3][3], float entScale,
@@ -997,7 +997,7 @@ void ResolveTagWorldPose(
 	if ( modelIndex <= 0 || tagName.empty() ) return;
 	const std::string tagStr( tagName );
 	float tagOrg[3], tagAxis[3][3];
-	if ( !ef2_sv::EvaluateModelTagByName( sv, modelIndex, anim & 0x1FF, frame & 0x1FFF,
+	if ( !hz_sv::EvaluateModelTagByName( sv, modelIndex, anim & 0x1FF, frame & 0x1FFF,
 			tagStr.c_str(), entScale,
 			( torsoAnim & 0x1FF ) > 0, torsoAnim & 0x1FF, torsoFrame & 0x1FFF,
 			tagOrg, tagAxis ) ) {
@@ -1048,7 +1048,7 @@ void SpawnBeamFromPrim( const dffx::PrimitiveDesc &p, const float start[3], cons
 	b.startUs = nowUs;
 	b.lifeUs = std::max<int64_t>( 85000, gFx.rng.Sample( p.lifeUs ) );
 	gFx.beams.push_back( b );
-	if ( ef2_diag::Enabled() ) ef2_diag::Get().fxBeamsSpawned++;
+	if ( hz_diag::Enabled() ) hz_diag::Get().fxBeamsSpawned++;
 }
 
 void SpawnParticleFromPrim(
@@ -1085,9 +1085,9 @@ void SpawnParticleFromPrim(
 	// on one point; attenuate per-card alpha so overlapping additive spikes do not white-out.
 	const float alphaScale = ( !isModel && isRelative && p.density.minVal >= 20.0f ) ? 0.35f : 1.0f;
 
-	if ( ef2_diag::Enabled() ) {
-		if ( isModel ) ef2_diag::Get().fxModelParticlesSpawned += count;
-		else ef2_diag::Get().fxSpritesSpawned += count;
+	if ( hz_diag::Enabled() ) {
+		if ( isModel ) hz_diag::Get().fxModelParticlesSpawned += count;
+		else hz_diag::Get().fxSpritesSpawned += count;
 	}
 
 	for ( int c = 0; c < count; ++c ) {
@@ -1207,7 +1207,7 @@ void SpawnLightFromPrim( const dffx::PrimitiveDesc &p, const float org[3], int64
 	sp.rgbStart = gFx.rng.Sample( p.rgbStart );
 	sp.rgbEnd = gFx.rng.Sample( p.rgbEnd );
 	gFx.pool.Spawn( sp );
-	if ( ef2_diag::Enabled() ) ef2_diag::Get().fxLightsSpawned++;
+	if ( hz_diag::Enabled() ) hz_diag::Get().fxLightsSpawned++;
 }
 
 void SpawnDecalFromPrim(
@@ -1267,38 +1267,38 @@ void SpawnDecalFromPrim(
 	gFx.host.SubmitDecal( dd );
 }
 
-dffx::EffectId LoadModelInitFx( ef2_sv::Ef2Server &sv, const std::string &modelName, int modelIndex ) {
+dffx::EffectId LoadModelInitFx( hz_sv::HazardServer &sv, const std::string &modelName, int modelIndex ) {
 	auto it = gFx.modelInitFxCache.find( modelIndex );
 	if ( it != gFx.modelInitFxCache.end() ) return it->second;
 
 	const std::string fxName = modelName + "/init";
 	dffx::EffectId id = CG_Fx_LoadEffect( fxName );
 	if ( id <= 0 ) {
-		id = ef2_sv::BuildModelInitEffect( sv, modelIndex, gFx.host, gFx.library );
+		id = hz_sv::BuildModelInitEffect( sv, modelIndex, gFx.host, gFx.library );
 	}
 	gFx.modelInitFxCache.emplace( modelIndex, id );
 	return id;
 }
 
-dffx::EffectId LoadModelAnimFx( ef2_sv::Ef2Server &sv, const std::string &modelName, int modelIndex, int animIdx ) {
+dffx::EffectId LoadModelAnimFx( hz_sv::HazardServer &sv, const std::string &modelName, int modelIndex, int animIdx ) {
 	const uint64_t key = AnimCacheKey( modelIndex, animIdx );
 	auto it = gFx.modelAnimFxCache.find( key );
 	if ( it != gFx.modelAnimFxCache.end() ) return it->second;
 
 	dffx::EffectId id = 0;
-	const int numAnims = ef2_sv::ModelNumAnims( sv, modelIndex );
+	const int numAnims = hz_sv::ModelNumAnims( sv, modelIndex );
 	if ( animIdx >= 0 && animIdx < numAnims ) {
-		const std::string animName = SanitizeAnimName( ef2_sv::ModelAnimAlias( sv, modelIndex, animIdx ) );
+		const std::string animName = SanitizeAnimName( hz_sv::ModelAnimAlias( sv, modelIndex, animIdx ) );
 		id = CG_Fx_LoadEffect( modelName + "/" + animName );
 		if ( id <= 0 ) {
-			id = ef2_sv::BuildModelAnimEffect( sv, modelIndex, animIdx, gFx.host, gFx.library );
+			id = hz_sv::BuildModelAnimEffect( sv, modelIndex, animIdx, gFx.host, gFx.library );
 		}
 	}
 	gFx.modelAnimFxCache.emplace( key, id );
 	return id;
 }
 
-void InitEntityStateFromEffect( ef2_sv::Ef2Server &sv, const std::string &modelName, int modelIndex, EntityFxState &st ) {
+void InitEntityStateFromEffect( hz_sv::HazardServer &sv, const std::string &modelName, int modelIndex, EntityFxState &st ) {
 	st.emitters.clear();
 	st.loopSoundPath.clear();
 	st.initFxId = LoadModelInitFx( sv, modelName, modelIndex );
@@ -1322,13 +1322,13 @@ void InitEntityStateFromEffect( ef2_sv::Ef2Server &sv, const std::string &modelN
 			em.prim = &p;
 			em.ownerFxId = st.initFxId;
 			st.emitters.push_back( std::move( em ) );
-			if ( ef2_diag::Enabled() ) ef2_diag::Get().fxEmittersCreated++;
+			if ( hz_diag::Enabled() ) hz_diag::Get().fxEmittersCreated++;
 		}
 	}
 }
 
 void ExecuteAnimPhase(
-	ef2_sv::Ef2Server &sv,
+	hz_sv::HazardServer &sv,
 	int modelIndex,
 	float modelScale,
 	EntityFxState &st,
@@ -1408,7 +1408,7 @@ void ExecuteAnimPhase(
 			std::string snd( arg );
 			if ( verb == "footstepsound" ) snd = "snd_step_metal";
 			if ( snd.find( '/' ) == std::string::npos && snd.find( '\\' ) == std::string::npos ) {
-				const char *aliased = ef2_sv::ResolveModelSoundAlias( sv, modelIndex, snd.c_str() );
+				const char *aliased = hz_sv::ResolveModelSoundAlias( sv, modelIndex, snd.c_str() );
 				if ( aliased && *aliased ) snd = aliased;
 			}
 			if ( verb == "loopsound" ) {
@@ -1562,7 +1562,7 @@ void DrawSegmentedBeam( const BeamFx &b ) {
 
 void CG_Fx_Init( const FxHostCallbacks &cb, int32_t whiteShaderHandle ) {
 	gFx.host.Configure( cb, whiteShaderHandle );
-	gFx.host.SetServerContext( ef2_sv::ActiveServer(), nullptr );
+	gFx.host.SetServerContext( hz_sv::ActiveServer(), nullptr );
 	gFx.library.Clear();
 	gFx.pool.Clear();
 	gFx.boltCache.Reset();
@@ -1645,7 +1645,7 @@ dffx::EffectId CG_Fx_LoadEffect( std::string_view effectName ) {
 }
 
 void CG_Fx_StepEntity(
-	ef2_sv::Ef2Server &sv,
+	hz_sv::HazardServer &sv,
 	int stateKey,
 	int entNum,
 	bool isViewmodel,
@@ -1655,7 +1655,7 @@ void CG_Fx_StepEntity(
 	const float entOrg[3],
 	const float entAxis[3][3],
 	float entScale,
-	const std::vector<ef2_sv::EntitySnapshot> *activeEnts,
+	const std::vector<hz_sv::EntitySnapshot> *activeEnts,
 	const float viewOrg[3],
 	const float viewAxis[3][3],
 	float dtSec,
@@ -1664,11 +1664,11 @@ void CG_Fx_StepEntity(
 	uint32_t spawnGen )
 {
 	if ( modelIndex <= 0 ) return;
-	const char *rawModelName = ef2_sv::ModelName( sv, modelIndex );
+	const char *rawModelName = hz_sv::ModelName( sv, modelIndex );
 	if ( !rawModelName || !*rawModelName ) return;
 	const std::string modelName( rawModelName );
-	const float modelScale = ef2_sv::ModelScale( sv, modelIndex );
-	const int totalAnims = ef2_sv::ModelNumAnims( sv, modelIndex );
+	const float modelScale = hz_sv::ModelScale( sv, modelIndex );
+	const int totalAnims = hz_sv::ModelNumAnims( sv, modelIndex );
 
 	gFx.host.SetServerContext( &sv, activeEnts );
 	dffx::ViewState vs{};
@@ -1723,8 +1723,8 @@ void CG_Fx_StepEntity(
 		if ( curAnim < 0 || curAnim >= totalAnims ) return 0;
 
 		sv.EnsureModelAnimLoaded( modelIndex, curAnim );
-		const int numFrames = std::max( 1, ef2_sv::ModelAnimNumFrames( sv, modelIndex, curAnim ) );
-		const float frameTime = std::max( 0.01f, ef2_sv::ModelFrameTime( sv, modelIndex, curAnim, 0 ) );
+		const int numFrames = std::max( 1, hz_sv::ModelAnimNumFrames( sv, modelIndex, curAnim ) );
+		const float frameTime = std::max( 0.01f, hz_sv::ModelFrameTime( sv, modelIndex, curAnim, 0 ) );
 		const bool explicitFrame = ( rawFrame & ( 1 << 13 ) ) != 0;
 
 		if ( curAnimKey != prevAnimKey ) {
@@ -1883,8 +1883,8 @@ void CG_Fx_SpawnEffect(
 }
 
 void CG_Fx_RenderAndStep(
-	ef2_sv::Ef2Server *sv,
-	const std::vector<ef2_sv::EntitySnapshot> *activeEnts,
+	hz_sv::HazardServer *sv,
+	const std::vector<hz_sv::EntitySnapshot> *activeEnts,
 	const float viewOrg[3],
 	const float viewAxis[3][3],
 	float fovX,

@@ -1,84 +1,10 @@
 # Paths check_names.py lets through for now. THIS LIST ONLY SHRINKS: an entry
 # that passes, or is gone, fails the check. Written by REPO-01 half B.
 
-# Raven's names - the open question of REPO-LAYOUT section 3. Not renamed until
-# the owner decides: the name is the key for comparing with the original.
-src/game/common/cgame/FX_ATSTMain.cpp
-src/game/common/cgame/FX_Blaster.cpp
-src/game/common/cgame/FX_Bowcaster.cpp
-src/game/common/cgame/FX_BryarPistol.cpp
-src/game/common/cgame/FX_Concussion.cpp
-src/game/common/cgame/FX_DEMP2.cpp
-src/game/common/cgame/FX_Disruptor.cpp
-src/game/common/cgame/FX_Emplaced.cpp
-src/game/common/cgame/FX_Flechette.cpp
-src/game/common/cgame/FX_HeavyRepeater.cpp
-src/game/common/cgame/FX_NoghriShot.cpp
-src/game/common/cgame/FX_RocketLauncher.cpp
-src/game/common/cgame/FX_TuskenShot.cpp
-src/game/common/cgame/FxPrimitives.cpp
-src/game/common/cgame/FxPrimitives.h
-src/game/common/cgame/FxScheduler.cpp
-src/game/common/cgame/FxScheduler.h
-src/game/common/cgame/FxSystem.cpp
-src/game/common/cgame/FxSystem.h
-src/game/common/cgame/FxTemplate.cpp
-src/game/common/cgame/FxUtil.cpp
-src/game/common/cgame/FxUtil.h
-src/game/common/sim/AI_Atst.cpp
-src/game/common/sim/AI_Default.cpp
-src/game/common/sim/AI_Droid.cpp
-src/game/common/sim/AI_ImperialProbe.cpp
-src/game/common/sim/AI_Grenadier.cpp
-src/game/common/sim/AI_Howler.cpp
-src/game/common/sim/AI_Interrogator.cpp
-src/game/common/sim/AI_Jedi.cpp
-src/game/common/sim/AI_Mark1.cpp
-src/game/common/sim/AI_Mark2.cpp
-src/game/common/sim/AI_MineMonster.cpp
-src/game/common/sim/AI_Remote.cpp
-src/game/common/sim/AI_Seeker.cpp
-src/game/common/sim/AI_Sentry.cpp
-src/game/common/sim/AI_Sniper.cpp
-src/game/common/sim/AI_Stormtrooper.cpp
-src/game/common/sim/AI_Utils.cpp
-src/game/common/sim/G_Timer.cpp
-src/game/common/sim/NPC.cpp
-src/game/common/sim/NPC_behavior.cpp
-src/game/common/sim/NPC_combat.cpp
-src/game/common/sim/NPC_goal.cpp
-src/game/common/sim/NPC_misc.cpp
-src/game/common/sim/NPC_move.cpp
-src/game/common/sim/NPC_reactions.cpp
-src/game/common/sim/NPC_senses.cpp
-src/game/common/sim/NPC_sounds.cpp
-src/game/common/sim/NPC_spawn.cpp
-src/game/common/sim/NPC_stats.cpp
-src/game/common/sim/NPC_utils.cpp
-src/game/common/sim/g_itemLoad.cpp
-src/game/common/sim/g_weaponLoad.cpp
-src/game/common/sim/wp_saberLoad.cpp
-src/game/common/sim/AI_Animal.cpp
-src/game/common/sim/AI_AssassinDroid.cpp
-src/game/common/sim/AI_BobaFett.cpp
-src/game/common/sim/AI_Civilian.cpp
-src/game/common/sim/AI_HazardTrooper.cpp
-src/game/common/sim/AI_Rancor.cpp
-src/game/common/sim/AI_RocketTrooper.cpp
-src/game/common/sim/AI_SaberDroid.cpp
-src/game/common/sim/AI_SandCreature.cpp
-src/game/common/sim/AI_Tusken.cpp
-src/game/common/sim/AI_Wampa.cpp
-src/game/common/sim/AnimalNPC.cpp
-src/game/common/sim/FighterNPC.cpp
-src/game/common/sim/SpeederNPC.cpp
-src/game/common/sim/WalkerNPC.cpp
-src/game/common/sim/bg_vehicleLoad.cpp
-src/game/common/sim/AI_GalakMech.cpp
+PORT_NOTES.md
+SCOPE.md
 src/render/vulkan/tr_WorldEffects.cpp
 src/render/vulkan/tr_WorldEffects.h
-
-# Fixtures that carry the name of the retail file they stand in for.
 
 # tools/winsymbol keeps the file name its MIT licence came with.
 tools/winsymbol/LICENSE.txt

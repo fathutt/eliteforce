@@ -941,7 +941,7 @@ void DfoModelInstance::EnsureCollisionCache(uint32_t lod)
 
 	for (size_t m = 0; m < gs.size(); ++m)
 	{
-		const Df2DfoMesh& me = gs[m];
+		const DfoMesh& me = gs[m];
 		const size_t nv = me.VertexCount();
 		auto& dst = collisionVerts[m];
 		dst.resize(nv * 3);
@@ -1035,7 +1035,7 @@ bool DfoModelInstance::TraceRay(const float start[3], const float end[3], float 
 		if (verts.empty())
 			continue;
 		uint32_t triCounter = 0;
-		for (const Df2DfoSurface& s : gs[m].surfaces)
+		for (const DfoSurface& s : gs[m].surfaces)
 		{
 			for (size_t i = 0; i + 2 < s.indices.size(); i += 3, ++triCounter)
 			{
@@ -1144,7 +1144,7 @@ bool DfoModelInstance::AddSkinGore(const SkinGoreDesc& desc)
 		const auto& verts = collisionVerts[m];
 		if (verts.empty())
 			continue;
-		for (const Df2DfoSurface& s : gs[m].surfaces)
+		for (const DfoSurface& s : gs[m].surfaces)
 		{
 			for (size_t i = 0; i + 2 < s.indices.size(); i += 3)
 			{
@@ -1255,7 +1255,7 @@ void DfoModelInstance::EvaluateGoreTriangles(const SkinGoreDecal& decal, std::ve
 		const auto& gs = model->dfo.geosets[lod];
 		if (meshSlot >= gs.size())
 			return false;
-		const Df2DfoMesh& me = gs[meshSlot];
+		const DfoMesh& me = gs[meshSlot];
 		const size_t nv = me.VertexCount();
 		if (vIdx >= nv)
 			return false;

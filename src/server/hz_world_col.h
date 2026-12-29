@@ -9,8 +9,8 @@ later version".
 ===========================================================================
 */
 
-#ifndef DF3_SERVER_EF2_WORLD_COL_H
-#define DF3_SERVER_EF2_WORLD_COL_H
+#ifndef HZ_SERVER_WORLD_COL_H
+#define HZ_SERVER_WORLD_COL_H
 
 // Standalone .dfw collision, PVS/area-portal visibility, and .dfnav
 // Recast/Detour navigation backend for the EF2 server host (FGAME-02/03).
@@ -23,10 +23,10 @@ later version".
 #include <string>
 #include <vector>
 
-namespace ef2_sv
+namespace hz_sv
 {
 
-// Must match GENTITYNUM_BITS (15) in src/game/fgame/game/q_shared.h.
+// Must match GENTITYNUM_BITS (15) in src/game/sim/sim_legacy_types.h.
 constexpr int kMaxEntities = 32768;
 constexpr int kEntityNumNone = kMaxEntities - 1;
 constexpr int kEntityNumWorld = kMaxEntities - 2;
@@ -124,6 +124,6 @@ private:
 	std::unique_ptr<Impl> impl_;
 };
 
-} // namespace ef2_sv
+} // namespace hz_sv
 
-#endif // DF3_SERVER_EF2_WORLD_COL_H
+#endif // HZ_SERVER_WORLD_COL_H

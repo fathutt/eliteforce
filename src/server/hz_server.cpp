@@ -29,15 +29,15 @@ later version".
 #include <set>
 #include <unordered_map>
 
-// Include only the EF2 game ABI header cleanly after STL headers (q_shared.h defines min/max macros).
-#include "src/game/fgame/game/g_public.h"
+// Include only the sim ABI header cleanly after STL headers (sim_legacy_types.h defines min/max macros).
+#include "src/game/sim/sim_public.h"
 #undef min
 #undef max
 
 // Exported by libef2_fgame.a (src/game/ef2/game/g_main.cpp).
 extern "C" game_export_t* GetGameAPI(game_import_t* import);
 
-namespace ef2_sv
+namespace hz_sv
 {
 namespace
 {
@@ -45,9 +45,9 @@ namespace
 namespace fs = std::filesystem;
 
 constexpr int kMaxConfigstrings = MAX_CONFIGSTRINGS;
-static_assert(MAX_GENTITIES == ef2_sv::kMaxEntities, "ef2_fgame MAX_GENTITIES mismatch");
-static_assert(ENTITYNUM_NONE == ef2_sv::kEntityNumNone, "ef2_fgame ENTITYNUM_NONE mismatch");
-static_assert(ENTITYNUM_WORLD == ef2_sv::kEntityNumWorld, "ef2_fgame ENTITYNUM_WORLD mismatch");
+static_assert(MAX_GENTITIES == hz_sv::kMaxEntities, "ef2_fgame MAX_GENTITIES mismatch");
+static_assert(ENTITYNUM_NONE == hz_sv::kEntityNumNone, "ef2_fgame ENTITYNUM_NONE mismatch");
+static_assert(ENTITYNUM_WORLD == hz_sv::kEntityNumWorld, "ef2_fgame ENTITYNUM_WORLD mismatch");
 constexpr int kMaxOpenFiles = 64;
 
 std::string ToLower(std::string s)
@@ -665,7 +665,7 @@ void Gi_WPrintf(const char* fmt, ...)
 	va_start(ap, fmt);
 	std::vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	ef2_diag::RecordScriptWarning(buf);
+	hz_diag::RecordScriptWarning(buf);
 	gHost->Log(2, std::string("WARN: ") + buf);
 }
 
@@ -677,7 +677,7 @@ void Gi_WDPrintf(const char* fmt, ...)
 	va_start(ap, fmt);
 	std::vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	ef2_diag::RecordScriptWarning(buf);
+	hz_diag::RecordScriptWarning(buf);
 	gHost->Log(2, std::string("WDBG: ") + buf);
 }
 
@@ -1688,16 +1688,16 @@ int Gi_Anim_NumForName(int mi, const char* name)
 {
 	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
 	const int r = (m && name) ? m->AnimNumForName(name) : -1;
-	if (r < 0 && m && name && *name && ef2_diag::Enabled())
-		ef2_diag::RecordAnimMiss(m->name, name);
+	if (r < 0 && m && name && *name && hz_diag::Enabled())
+		hz_diag::RecordAnimMiss(m->name, name);
 	return r;
 }
 int Gi_Anim_Random(int mi, const char* name)
 {
 	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
 	const int r = (m && name) ? m->AnimRandom(name) : -1;
-	if (r < 0 && m && name && *name && ef2_diag::Enabled())
-		ef2_diag::RecordAnimMiss(m->name, name);
+	if (r < 0 && m && name && *name && hz_diag::Enabled())
+		hz_diag::RecordAnimMiss(m->name, name);
 	return r;
 }
 int Gi_Anim_NumFrames(int mi, int animnum)
@@ -1817,8 +1817,8 @@ int Gi_Tag_NumForName(int mi, const char* name)
 {
 	const auto* m = gHost ? gHost->models.GetModel(mi) : nullptr;
 	const int r = (m && name) ? m->TagNumForName(name) : -1;
-	if (r < 0 && m && name && *name && ef2_diag::Enabled())
-		ef2_diag::RecordTagMiss(m->name, name);
+	if (r < 0 && m && name && *name && hz_diag::Enabled())
+		hz_diag::RecordTagMiss(m->name, name);
 	return r;
 }
 const char* Gi_Tag_NameForNum(int mi, int num)
@@ -2238,7 +2238,7 @@ float ResolveAndMeasureSoundLength(const HostState& host, const char* path)
 	}
 	if (dur <= 0.0f)
 	{
-		ef2_diag::RecordMissingSound(key);
+		hz_diag::RecordMissingSound(key);
 		dur = 1.0f; // safe fallback for missing retail sound files
 	}
 	host.soundLenCache[key] = dur;
@@ -2870,24 +2870,24 @@ void PopulateGameImport(HostState& h, game_import_t& gi)
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Ef2Server public implementation
+// HazardServer public implementation
 
-struct Ef2Server::Impl : public HostState {};
+struct HazardServer::Impl : public HostState {};
 
-Ef2Server::Ef2Server() : impl_(new Impl()) {}
-Ef2Server::~Ef2Server()
+HazardServer::HazardServer() : impl_(new Impl()) {}
+HazardServer::~HazardServer()
 {
 	Shutdown();
 	delete impl_;
 }
 
-void Ef2Server::SetHostEnv(HostEnv env)
+void HazardServer::SetHostEnv(HostEnv env)
 {
 	if (impl_)
 		impl_->env = std::move(env);
 }
 
-bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std::string& err)
+bool HazardServer::Init(const std::string& dataDir, const std::string& saveDir, std::string& err)
 {
 	Shutdown();
 	impl_->dataDir = dataDir;
@@ -3011,11 +3011,11 @@ bool Ef2Server::Init(const std::string& dataDir, const std::string& saveDir, std
 	return true;
 }
 
-bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
+bool HazardServer::LoadMap(const std::string& rawMapName, std::string& err)
 {
 	if (!impl_->initialized || !impl_->ge)
 	{
-		err = "Ef2Server not initialized";
+		err = "HazardServer not initialized";
 		return false;
 	}
 
@@ -3088,7 +3088,7 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 
 	gHost = impl_;
 	impl_->ge->error_message = nullptr;
-	ef2_diag::Reset(mapName);
+	hz_diag::Reset(mapName);
 	const std::string spawnMapArg = spawnSuffix.empty() ? mapName : (mapName + spawnSuffix);
 	impl_->ge->SpawnEntities(spawnMapArg.c_str(), impl_->world.EntityString().c_str(), impl_->levelTimeMs);
 	if (impl_->ge->error_message)
@@ -3163,7 +3163,7 @@ bool Ef2Server::LoadMap(const std::string& rawMapName, std::string& err)
 	return true;
 }
 
-bool Ef2Server::RunFrame(int frameTimeMs,
+bool HazardServer::RunFrame(int frameTimeMs,
 						 signed char forwardMove,
 						 signed char rightMove,
 						 int buttons,
@@ -3206,11 +3206,11 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 
 	impl_->ge->RunFrame(impl_->levelTimeMs, frameTimeMs);
 	++impl_->frameCount;
-	if (ef2_diag::Enabled())
+	if (hz_diag::Enabled())
 	{
-		ef2_diag::Get().serverTicks++;
+		hz_diag::Get().serverTicks++;
 		if (const gentity_t* pe = impl_->EntByNum(0); pe && pe->inuse && pe->client)
-			ef2_diag::RecordPlayerZ(pe->client->origin[2]);
+			hz_diag::RecordPlayerZ(pe->client->origin[2]);
 		for (int i = 1; i < impl_->numGEnts; ++i)
 		{
 			const gentity_t* e = impl_->EntByNum(i);
@@ -3220,7 +3220,7 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 			if (csIdx < impl_->configstrings.size() && !impl_->configstrings[csIdx].empty() &&
 				impl_->configstrings[csIdx][0] == '*')
 			{
-				ef2_diag::RecordDoorState(i, e->s.origin, e->s.angles);
+				hz_diag::RecordDoorState(i, e->s.origin, e->s.angles);
 			}
 		}
 	}
@@ -3233,13 +3233,13 @@ bool Ef2Server::RunFrame(int frameTimeMs,
 	return true;
 }
 
-void Ef2Server::SetCvar(const std::string& name, const std::string& value)
+void HazardServer::SetCvar(const std::string& name, const std::string& value)
 {
 	if (impl_ && !name.empty())
 		impl_->SetCvar(name.c_str(), value.c_str());
 }
 
-void Ef2Server::SetSubTickState(float tickAlpha, bool hasLiveAngles, float livePitchDeg, float liveYawDeg)
+void HazardServer::SetSubTickState(float tickAlpha, bool hasLiveAngles, float livePitchDeg, float liveYawDeg)
 {
 	if (!impl_)
 		return;
@@ -3253,7 +3253,7 @@ void Ef2Server::SetSubTickState(float tickAlpha, bool hasLiveAngles, float liveP
 	}
 }
 
-bool Ef2Server::ConsoleCommand(const std::string& cmdLine)
+bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 {
 	if (!impl_->initialized || !impl_->ge)
 		return false;
@@ -3285,7 +3285,7 @@ bool Ef2Server::ConsoleCommand(const std::string& cmdLine)
 	return false;
 }
 
-bool Ef2Server::WriteLevelSave(const std::string& saveName, std::string& err)
+bool HazardServer::WriteLevelSave(const std::string& saveName, std::string& err)
 {
 	if (!impl_->mapLoaded || !impl_->ge)
 	{
@@ -3303,7 +3303,7 @@ bool Ef2Server::WriteLevelSave(const std::string& saveName, std::string& err)
 	return true;
 }
 
-bool Ef2Server::ReadLevelSave(const std::string& saveName, std::string& err)
+bool HazardServer::ReadLevelSave(const std::string& saveName, std::string& err)
 {
 	if (!impl_->mapLoaded || !impl_->ge)
 	{
@@ -3321,7 +3321,7 @@ bool Ef2Server::ReadLevelSave(const std::string& saveName, std::string& err)
 	return true;
 }
 
-void Ef2Server::UnloadMap()
+void HazardServer::UnloadMap()
 {
 	if (!impl_ || !impl_->mapLoaded)
 		return;
@@ -3344,7 +3344,7 @@ void Ef2Server::UnloadMap()
 	impl_->mapName.clear();
 }
 
-void Ef2Server::Shutdown()
+void HazardServer::Shutdown()
 {
 	if (!impl_) return;
 	if (impl_->initialized && impl_->ge)
@@ -3379,10 +3379,10 @@ void Ef2Server::Shutdown()
 		gHost = nullptr;
 }
 
-bool Ef2Server::IsInitialized() const { return impl_->initialized; }
-bool Ef2Server::IsMapLoaded() const { return impl_->mapLoaded; }
-const std::string& Ef2Server::DataDir() const { return impl_->dataDir; }
-bool Ef2Server::ConsumeTimeScale(float& outTimeScale)
+bool HazardServer::IsInitialized() const { return impl_->initialized; }
+bool HazardServer::IsMapLoaded() const { return impl_->mapLoaded; }
+const std::string& HazardServer::DataDir() const { return impl_->dataDir; }
+bool HazardServer::ConsumeTimeScale(float& outTimeScale)
 {
 	if (!impl_ || !impl_->hasPendingTimeScale)
 		return false;
@@ -3391,7 +3391,7 @@ bool Ef2Server::ConsumeTimeScale(float& outTimeScale)
 	return true;
 }
 
-ServerStats Ef2Server::GetStats() const
+ServerStats HazardServer::GetStats() const
 {
 	ServerStats st;
 	st.levelTimeMs = impl_->levelTimeMs;
@@ -3414,7 +3414,7 @@ ServerStats Ef2Server::GetStats() const
 	return st;
 }
 
-void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
+void HazardServer::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 {
 	// Reuse existing EntitySnapshot slots & std::string heap capacities across frames
 	// instead of destroying/re-allocating ~7,500 strings every render frame (FIX-06).
@@ -3565,7 +3565,7 @@ void Ef2Server::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 	out.resize(writeIdx);
 }
 
-bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
+bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 {
 	out = PlayerSnapshot{};
 	if (!impl_ || !impl_->mapLoaded)
@@ -3670,7 +3670,7 @@ bool Ef2Server::GetPlayerSnapshot(PlayerSnapshot& out) const
 	return true;
 }
 
-void Ef2Server::GetObjectives(std::vector<ObjectiveSnapshot>& out) const
+void HazardServer::GetObjectives(std::vector<ObjectiveSnapshot>& out) const
 {
 	out.clear();
 	if (!impl_)
@@ -3688,9 +3688,9 @@ void Ef2Server::GetObjectives(std::vector<ObjectiveSnapshot>& out) const
 	}
 }
 
-dfo_model::ModelRegistry& Ef2Server::ModelsMutable() { return impl_->models; }
+dfo_model::ModelRegistry& HazardServer::ModelsMutable() { return impl_->models; }
 
-bool Ef2Server::EnsureModelAnimLoaded(int modelIndex, int animNum)
+bool HazardServer::EnsureModelAnimLoaded(int modelIndex, int animNum)
 {
 	if (!impl_ || animNum < 0) return false;
 	auto* m = impl_->models.GetModel(modelIndex);
@@ -3698,41 +3698,41 @@ bool Ef2Server::EnsureModelAnimLoaded(int modelIndex, int animNum)
 	return impl_->models.EnsureAnimClipLoaded(*m, animNum);
 }
 
-bool Ef2Server::ReadVfsFile(const std::string& relPath, std::vector<uint8_t>& out) const
+bool HazardServer::ReadVfsFile(const std::string& relPath, std::vector<uint8_t>& out) const
 {
 	if (!impl_) return false;
 	std::string dummyErr;
 	return impl_->ReadFileBytes(relPath, out, dummyErr);
 }
 
-float Ef2Server::MeasureSoundLength(const std::string& relPath) const
+float HazardServer::MeasureSoundLength(const std::string& relPath) const
 {
 	if (!impl_) return 0.0f;
 	return ResolveAndMeasureSoundLength(*impl_, relPath.c_str());
 }
 
-void Ef2Server::DrainSoundEvents(std::vector<SoundEvent>& out)
+void HazardServer::DrainSoundEvents(std::vector<SoundEvent>& out)
 {
 	out.clear();
 	if (!impl_) return;
 	out.swap(impl_->soundQueue);
 }
 
-void Ef2Server::DrainHitMarkEvents(std::vector<HitMarkEvent>& out)
+void HazardServer::DrainHitMarkEvents(std::vector<HitMarkEvent>& out)
 {
 	out.clear();
 	if (!impl_) return;
 	out.swap(impl_->hitMarkQueue);
 }
 
-void Ef2Server::DrainServerCommands(std::vector<std::string>& out)
+void HazardServer::DrainServerCommands(std::vector<std::string>& out)
 {
 	out.clear();
 	if (!impl_) return;
 	out.swap(impl_->serverCmdQueue);
 }
 
-void Ef2Server::DrainConsoleCommands(std::vector<std::string>& out)
+void HazardServer::DrainConsoleCommands(std::vector<std::string>& out)
 {
 	out.clear();
 	if (!impl_) return;
@@ -3745,18 +3745,18 @@ void Ef2Server::DrainConsoleCommands(std::vector<std::string>& out)
 
 namespace
 {
-Ef2Server* gActiveServer = nullptr;
+HazardServer* gActiveServer = nullptr;
 } // namespace
 
-Ef2Server* ActiveServer() { return gActiveServer; }
-void SetActiveServer(Ef2Server* server) { gActiveServer = server; }
+HazardServer* ActiveServer() { return gActiveServer; }
+void SetActiveServer(HazardServer* server) { gActiveServer = server; }
 
-const std::vector<std::string>& Ef2Server::LogLines() const { return impl_->logLines; }
-const WorldCollision& Ef2Server::World() const { return impl_->world; }
-int Ef2Server::PointContents(const float p[3]) const { return (p && IsMapLoaded()) ? impl_->world.PointContents(p, 0) : 0; }
-const dfo_model::ModelRegistry& Ef2Server::Models() const { return impl_->models; }
+const std::vector<std::string>& HazardServer::LogLines() const { return impl_->logLines; }
+const WorldCollision& HazardServer::World() const { return impl_->world; }
+int HazardServer::PointContents(const float p[3]) const { return (p && IsMapLoaded()) ? impl_->world.PointContents(p, 0) : 0; }
+const dfo_model::ModelRegistry& HazardServer::Models() const { return impl_->models; }
 
-void Ef2Server::SetLogCallback(std::function<void(int, const std::string&)> cb)
+void HazardServer::SetLogCallback(std::function<void(int, const std::string&)> cb)
 {
 	impl_->logCb = std::move(cb);
 }
@@ -3781,4 +3781,4 @@ bool QueryActiveNavNearest(const float posZUp[3], float outZUp[3])
 	return gHost->world.NearestNavPoint(posZUp, outZUp);
 }
 
-} // namespace ef2_sv
+} // namespace hz_sv

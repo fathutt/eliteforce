@@ -20,8 +20,8 @@ using namespace dfo_anim;
 		}                                                                       \
 	} while (0)
 
-static Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz) {
-	Df2DfoNode n;
+static DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz) {
+	DfoNode n;
 	n.name = name;
 	n.parent = parent;
 	n.t[0] = tx; n.t[1] = ty; n.t[2] = tz;
@@ -29,7 +29,7 @@ static Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty,
 }
 
 static Skeleton BuildTestHumanoidWithCloak() {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.nodes.push_back(MakeNode("model_root", -1, 0.0f, 0.0f, 0.0f));     // 0
 	dfo.nodes.push_back(MakeNode("Hips",        0, 0.0f, 0.0f, 36.0f));    // 1
 	dfo.nodes.push_back(MakeNode("Spine2",      1, 0.0f, 0.0f, 16.0f));    // 2

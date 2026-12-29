@@ -103,13 +103,13 @@ ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/pl
 # also dropped from this count the number would fall to zero and the gate would
 # be measuring nothing, which is bookkeeping rather than progress. The question
 # here has not changed: how much of the game side can the engine see.
-GAME = ("src/engine/api", "src/game/common")
+GAME = ("src/engine/api", "src/game/sim")
 
-# src/core/safe/files.cpp includes game/g_shared.h under DF3_GAME_MODULE - that
-# is, when it is compiled into the game library rather than into the engine. It is
-# one file built twice, not the engine reaching upwards, and counting it would
-# put the whole gamecode in the total and hide every real change underneath it.
-EXEMPT = ("src/core/safe/files.cpp",)
+# src/core/safe/files.cpp includes sim/g_shared.h under DF3_GAME_MODULE when compiled
+# into the game library rather than the engine.
+# src/server/hz_server.cpp is the isolated game_host C ABI bridge (see check_layering.py)
+# that hosts sim_public.h; engine callers such as sv_engine.cpp remain gated.
+EXEMPT = ("src/core/safe/files.cpp", "src/server/hz_server.cpp")
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
 SOURCE_SUFFIXES = {".cpp", ".c", ".h"}
@@ -117,7 +117,7 @@ SOURCE_SUFFIXES = {".cpp", ".c", ".h"}
 
 def resolve(root: Path, include: str, origin: Path) -> Path | None:
     """Where an #include lands, by the include paths the build actually sets."""
-    for base in (origin.parent, root, root / "src", root / "src/game/common"):
+    for base in (origin.parent, root, root / "src", root / "src/game/sim"):
         candidate = (base / include)
         if candidate.is_file():
             return candidate.resolve().relative_to(root.resolve())

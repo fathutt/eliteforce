@@ -23,7 +23,7 @@ constexpr uint32_t kMaxCgameDebrisPieces = 192;
 constexpr uint32_t kMaxCgameDebrisParticles = 768;
 constexpr size_t kMaxDebrisBurstsPerSec = 4;
 constexpr double kStaleEntityTimeSec = 5.0;
-constexpr int kEf2AnimMask = 0x1FF;
+constexpr int kHzAnimMask = 0x1FF;
 
 struct EntRagdollTrack
 {
@@ -110,15 +110,15 @@ void BuildEntityAxisFromAngles( const float angles[3], float outAxis[9] )
 	std::memcpy( outAxis, axis, 9 * sizeof( float ) );
 }
 
-void ComputeFallbackCapsuleDims( const ef2_sv::Ef2Server &sv,
-								 const ef2_sv::EntitySnapshot &e,
+void ComputeFallbackCapsuleDims( const hz_sv::HazardServer &sv,
+								 const hz_sv::EntitySnapshot &e,
 								 float &outHeight,
 								 float &outRadius )
 {
 	float mins[3] = { 0.0f, 0.0f, 0.0f };
 	float maxs[3] = { 0.0f, 0.0f, 0.0f };
 	const float entScale = ( e.scale > 0.0f ) ? e.scale : 1.0f;
-	ef2_sv::ModelBoundsForScale( sv, e.modelIndex, entScale, mins, maxs );
+	hz_sv::ModelBoundsForScale( sv, e.modelIndex, entScale, mins, maxs );
 
 	float h = maxs[2] - mins[2];
 	float r = 0.5f * std::max( maxs[0] - mins[0], maxs[1] - mins[1] );
@@ -140,7 +140,7 @@ void CG_Ragdoll_Init( const char *mapName )
 	g_debrisBurstTimes.clear();
 	g_elapsedTimeSec = 0.0;
 	g_lastDtSec = 0.016f;
-	ef2_sv::RagdollHost_Init( mapName, kMaxCgameRagdolls, kMaxCgameDebrisPieces, kMaxCgameDebrisParticles );
+	hz_sv::RagdollHost_Init( mapName, kMaxCgameRagdolls, kMaxCgameDebrisPieces, kMaxCgameDebrisParticles );
 }
 
 void CG_Ragdoll_Shutdown()
@@ -148,7 +148,7 @@ void CG_Ragdoll_Shutdown()
 	g_entTracks.clear();
 	g_skinArena.clear();
 	g_debrisBurstTimes.clear();
-	ef2_sv::RagdollHost_Shutdown();
+	hz_sv::RagdollHost_Shutdown();
 }
 
 void CG_Ragdoll_Step( float dtSec )
@@ -171,7 +171,7 @@ void CG_Ragdoll_Step( float dtSec )
 		{
 			if ( g_elapsedTimeSec - it->second.lastSeenTimeSec > kStaleEntityTimeSec )
 			{
-				ef2_sv::RagdollHost_DestroyRagdoll( it->first );
+				hz_sv::RagdollHost_DestroyRagdoll( it->first );
 				it = g_entTracks.erase( it );
 			}
 			else
@@ -181,18 +181,18 @@ void CG_Ragdoll_Step( float dtSec )
 		}
 	}
 
-	ef2_sv::RagdollHost_Step( g_lastDtSec, ragdollOn, debrisOn );
+	hz_sv::RagdollHost_Step( g_lastDtSec, ragdollOn, debrisOn );
 }
 
 bool CG_Ragdoll_ApplyOrSpawn( int entNum,
-							  const ef2_sv::EntitySnapshot &e,
+							  const hz_sv::EntitySnapshot &e,
 							  const float *animWorldBones,
 							  int numWorldBones,
 							  refEntity_t &outRe,
 							  bool &outAppliedTransform )
 {
 	outAppliedTransform = false;
-	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
+	hz_sv::HazardServer *sv = hz_sv::ActiveServer();
 	if ( !sv || entNum < 0 || e.bmodel || e.hidden || e.modelIndex <= 0 || !IsRagdollEnabled() )
 		return false;
 
@@ -201,7 +201,7 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 	if ( track.modelIndex != e.modelIndex )
 	{
 		if ( track.deadHandled )
-			ef2_sv::RagdollHost_DestroyRagdoll( entNum );
+			hz_sv::RagdollHost_DestroyRagdoll( entNum );
 		track.modelIndex = e.modelIndex;
 		track.hasLastOrigin = false;
 		track.wasAlive = false;
@@ -251,13 +251,13 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 	track.lastOrigin[2] = e.origin[2];
 	track.hasLastOrigin = true;
 
-	const std::string animLow = LowerStr( ef2_sv::ModelAnimName( *sv, e.modelIndex, e.anim & kEf2AnimMask ) );
+	const std::string animLow = LowerStr( hz_sv::ModelAnimName( *sv, e.modelIndex, e.anim & kHzAnimMask ) );
 	bool isDeadState = IsDeadStateAnim( animLow );
 	bool immediateDeath = IsImmediateCombatDeathAnim( animLow );
 
 	if ( e.number == 0 )
 	{
-		ef2_sv::PlayerSnapshot ps;
+		hz_sv::PlayerSnapshot ps;
 		if ( sv->GetPlayerSnapshot( ps ) && ps.valid && ps.health <= 0 )
 		{
 			isDeadState = true;
@@ -270,7 +270,7 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 		track.wasAlive = true;
 		if ( track.deadHandled )
 		{
-			ef2_sv::RagdollHost_DestroyRagdoll( entNum );
+			hz_sv::RagdollHost_DestroyRagdoll( entNum );
 			track.deadHandled = false;
 		}
 		return false;
@@ -286,7 +286,7 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 
 	if ( !track.deadHandled )
 	{
-		ef2_sv::RagdollSpawnRequest req;
+		hz_sv::RagdollSpawnRequest req;
 		req.entityNum = entNum;
 		req.modelIndex = e.modelIndex;
 		req.entityOrigin[0] = e.origin[0];
@@ -324,20 +324,20 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 		req.numWorldBones = numWorldBones;
 		ComputeFallbackCapsuleDims( *sv, e, req.fallbackHeight, req.fallbackRadius );
 
-		const bool spawned = ef2_sv::RagdollHost_SpawnOrFallback( *sv, req );
+		const bool spawned = hz_sv::RagdollHost_SpawnOrFallback( *sv, req );
 		track.deadHandled = true;
 		if ( !spawned )
 			return false;
 	}
 
-	if ( !ef2_sv::RagdollHost_HasRagdoll( entNum ) )
+	if ( !hz_sv::RagdollHost_HasRagdoll( entNum ) )
 		return false;
 
-	if ( ef2_sv::RagdollHost_HasFallbackBody( entNum ) )
+	if ( hz_sv::RagdollHost_HasFallbackBody( entNum ) )
 	{
 		float simOrg[3];
 		float simAxis[9];
-		if ( !ef2_sv::RagdollHost_ReadFallbackTransform( entNum, simOrg, simAxis ) )
+		if ( !hz_sv::RagdollHost_ReadFallbackTransform( entNum, simOrg, simAxis ) )
 			return false;
 
 		outRe.origin[0] = simOrg[0];
@@ -362,7 +362,7 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 	g_skinArena.emplace_back();
 	std::vector<float> &buf = g_skinArena.back();
 	int numBones = 0;
-	if ( !ef2_sv::RagdollHost_ReadSkinMatrices( *sv, entNum, e.modelIndex, e.origin, entAxis, e.scale, buf, numBones ) )
+	if ( !hz_sv::RagdollHost_ReadSkinMatrices( *sv, entNum, e.modelIndex, e.origin, entAxis, e.scale, buf, numBones ) )
 	{
 		g_skinArena.pop_back();
 		return false;
@@ -396,7 +396,7 @@ void CG_Debris_SpawnExplosion( const float origin[3],
 	const float *nrm = ( normal && std::isfinite( normal[0] ) && std::isfinite( normal[1] ) && std::isfinite( normal[2] ) )
 		? normal : defaultNormal;
 
-	ef2_sv::DebrisHost_SpawnExplosion(
+	hz_sv::DebrisHost_SpawnExplosion(
 		origin,
 		nrm,
 		std::clamp( radius, 16.0f, 160.0f ),
@@ -413,9 +413,9 @@ void CG_Debris_Render( const float viewOrg[3],
 	if ( !viewOrg || !resolveShader || !submitFx || !IsDebrisEnabled() )
 		return;
 
-	static std::vector<ef2_sv::DebrisRenderQuad> rawAlpha;
-	static std::vector<ef2_sv::DebrisRenderQuad> rawAdd;
-	ef2_sv::DebrisHost_CollectRenderQuads( viewOrg, rawAlpha, rawAdd );
+	static std::vector<hz_sv::DebrisRenderQuad> rawAlpha;
+	static std::vector<hz_sv::DebrisRenderQuad> rawAdd;
+	hz_sv::DebrisHost_CollectRenderQuads( viewOrg, rawAlpha, rawAdd );
 	if ( rawAlpha.empty() && rawAdd.empty() )
 		return;
 

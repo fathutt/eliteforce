@@ -100,8 +100,8 @@ src/core/         VFS, cvars, commands, collision, jobs, campaign config, dfscri
 src/dffx/         Engine-agnostic particle/beam/effect runtime
 src/engine/api/   Engine-to-game API headers (cg_public.h, hud.h, datapad.h, loadout.h)
 src/game/cgame/   Unified client game (camera director, animation/Foot IK, diegetic HUD, FX host, ragdolls)
-src/game/fgame/   64-bit single-player simulation & Morpheus script VM (hazard_game)
-src/physics/      Jolt Physics wrapper (rigid bodies, ragdolls, debris pool)
+src/game/sim/     64-bit single-player simulation & Morpheus script VM (hazard_game)
+src/physics/      Jolt Physics wrapper (hz_physics: rigid bodies, ragdolls, debris pool)
 src/platform/     SDL3 window/input, OpenAL Soft backend, OS layer
 src/render/       Vulkan 1.3 PBR renderer & shared renderer types
 src/server/       In-process single-player server host (sv_engine, hz_server, hz_world_col)

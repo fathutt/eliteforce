@@ -28,7 +28,7 @@
 # jogamex86_64. What the two games do not share is the retail assets, and those
 # are not in this package - the engine is pointed at them by fs_basepath, which
 # is exactly what the launcher sets.
-set(JAInstallDir "DF3")
+set(HazardInstallDir "DF3")
 set(JOInstallDir "DF3")
 
 # Install components.
@@ -40,7 +40,7 @@ set(JOInstallDir "DF3")
 # components. The same list left JOClientComponent out, so the Outcast engine
 # was built, installed by its own rule, and then not packaged. Both halves of
 # that were invisible: nobody runs cpack.
-set(JAClientComponent "JASPClient")
+set(HazardClientComponent "JASPClient")
 set(JOClientComponent "JOSPClient")
 
 # Component display names
@@ -51,7 +51,7 @@ set(CPACK_COMPONENT_JASPCLIENT_DESCRIPTION "Files required to play the Jedi Acad
 set(CPACK_COMPONENT_JOSPCLIENT_DISPLAY_NAME "Core")
 set(CPACK_COMPONENT_JOSPCLIENT_DESCRIPTION "Files required to play the Jedi Outcast single player game.")
 set(CPACK_COMPONENTS_ALL
-	${JAClientComponent}
+	${HazardClientComponent}
 	${JOClientComponent})
 
 set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
@@ -99,8 +99,8 @@ if(WIN32)
 		# no loss: the package unpacks over a retail install, which ships both.
 
 		install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
-				DESTINATION ${JAInstallDir}
-				COMPONENT ${JAClientComponent})
+				DESTINATION ${HazardInstallDir}
+				COMPONENT ${HazardClientComponent})
 	endif()
 
 	# There is no second engine block any more. One executable runs both games,

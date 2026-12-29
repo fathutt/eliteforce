@@ -18,9 +18,9 @@
 #============================================================================
 
 # Make sure the user is not executing this script directly
-if(NOT InOpenJK)
+if(NOT HAZARD_BUILD_ACTIVE)
 	message(FATAL_ERROR "Use the top-level cmake script!")
-endif(NOT InOpenJK)
+endif(NOT HAZARD_BUILD_ACTIVE)
 
 # Keep test executables out of the build root so tools/package/assemble.py
 # never mistakes them for shipped binaries.
@@ -592,11 +592,8 @@ df3_add_cxx_test(fgame_safeptr_test    PLAIN CXX_STD 20
 	INCLUDES
 		"${CMAKE_SOURCE_DIR}"
 		"${CMAKE_SOURCE_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/game"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/shared"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/exec"
-	DEFINES ${_df3_test_arch_def} GAME_DLL EF2_SINGLEPLAYER_ONLY=1
+		"${CMAKE_SOURCE_DIR}/src/game/sim"
+	DEFINES ${_df3_test_arch_def} HAZARD_SIM_MODULE HAZARD_SINGLEPLAYER=1
 	LIBS hazard_server_host
 )
 if(NOT MSVC)
@@ -624,11 +621,8 @@ df3_add_cxx_test(fgame_core_ub_test    PLAIN CXX_STD 20
 	INCLUDES
 		"${CMAKE_SOURCE_DIR}"
 		"${CMAKE_SOURCE_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/game"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/shared"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/exec"
-	DEFINES ${_df3_test_arch_def} GAME_DLL EF2_SINGLEPLAYER_ONLY=1
+		"${CMAKE_SOURCE_DIR}/src/game/sim"
+	DEFINES ${_df3_test_arch_def} HAZARD_SIM_MODULE HAZARD_SINGLEPLAYER=1
 	LIBS hazard_server_host
 )
 if(NOT MSVC)
@@ -656,11 +650,8 @@ df3_add_cxx_test(fgame_string_container_test    PLAIN CXX_STD 20
 	INCLUDES
 		"${CMAKE_SOURCE_DIR}"
 		"${CMAKE_SOURCE_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/game"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/shared"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/exec"
-	DEFINES ${_df3_test_arch_def} GAME_DLL EF2_SINGLEPLAYER_ONLY=1
+		"${CMAKE_SOURCE_DIR}/src/game/sim"
+	DEFINES ${_df3_test_arch_def} HAZARD_SIM_MODULE HAZARD_SINGLEPLAYER=1
 	LIBS hazard_server_host
 )
 if(NOT MSVC)
@@ -688,11 +679,8 @@ df3_add_cxx_test(fgame_vm_archive_test    PLAIN CXX_STD 20
 	INCLUDES
 		"${CMAKE_SOURCE_DIR}"
 		"${CMAKE_SOURCE_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/game"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/shared"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/exec"
-	DEFINES ${_df3_test_arch_def} GAME_DLL EF2_SINGLEPLAYER_ONLY=1
+		"${CMAKE_SOURCE_DIR}/src/game/sim"
+	DEFINES ${_df3_test_arch_def} HAZARD_SIM_MODULE HAZARD_SINGLEPLAYER=1
 	LIBS hazard_server_host
 )
 if(NOT MSVC)
@@ -720,11 +708,8 @@ df3_add_cxx_test(fgame_determinism_test    PLAIN CXX_STD 20
 	INCLUDES
 		"${CMAKE_SOURCE_DIR}"
 		"${CMAKE_SOURCE_DIR}/src"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/game"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/shared"
-		"${CMAKE_SOURCE_DIR}/src/game/fgame/exec"
-	DEFINES ${_df3_test_arch_def} GAME_DLL EF2_SINGLEPLAYER_ONLY=1
+		"${CMAKE_SOURCE_DIR}/src/game/sim"
+	DEFINES ${_df3_test_arch_def} HAZARD_SIM_MODULE HAZARD_SINGLEPLAYER=1
 	LIBS hazard_server_host
 )
 if(NOT MSVC)
@@ -1096,21 +1081,21 @@ df3_add_cxx_test(physics_world_test    ASAN CXX_STD 20
 	SOURCES
 		physics_world_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
+	LIBS hz_physics
 )
 df3_add_cxx_test(physics_colmesh_test  ASAN CXX_STD 20
 	SOURCES
 		physics_colmesh_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
+	LIBS hz_physics
 )
 df3_add_cxx_test(physics_debris_test   ASAN CXX_STD 20
 	SOURCES
 		physics_debris_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
+	LIBS hz_physics
 )
 df3_add_cxx_test(dfo_spring_test       ASAN CXX_STD 20
 	SOURCES
@@ -1128,7 +1113,7 @@ df3_add_cxx_test(physics_ragdoll_test  ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
+	LIBS hz_physics
 )
 df3_add_cxx_test(physics_unified_test  ASAN CXX_STD 20
 	SOURCES
@@ -1138,7 +1123,7 @@ df3_add_cxx_test(physics_unified_test  ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
+	LIBS hz_physics
 )
 df3_add_cxx_test(dfls_test             ASAN CXX_STD 20
 	SOURCES

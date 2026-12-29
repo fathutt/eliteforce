@@ -60,7 +60,7 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "engine": ("src/server", "src/client", "src/audio", "src/ui"),
     "api": ("src/engine/api",),
     "render": ("src/render/vulkan", "src/render/common"),
-    "game": ("src/game/cgame", "src/game/fgame"),
+    "game": ("src/game/cgame", "src/game/sim"),
 }
 
 # What each layer is allowed to include from (itself always allowed).
@@ -119,7 +119,7 @@ def resolve(include: str, source: Path, root: Path) -> Path | None:
     # silently when the gamecode moved out of code/ would have been exactly the
     # sort of quiet gate this check exists to prevent.
     # REPO-01: code/ and shared/ were two include roots and are one now, src/.
-    for base in (root, root / "src", root / "src/game/fgame", root / "src/game/fgame/game", root / "src/game/fgame/shared"):
+    for base in (root, root / "src", root / "src/game/sim"):
         candidate = (base / include).resolve()
         if candidate.is_file():
             return candidate

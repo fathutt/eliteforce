@@ -27,10 +27,10 @@ later version".
 #include <string_view>
 #include <vector>
 
-namespace ef2_sv {
-class Ef2Server;
+namespace hz_sv {
+class HazardServer;
 struct EntitySnapshot;
-} // namespace ef2_sv
+} // namespace hz_sv
 
 namespace cg_fx {
 
@@ -59,10 +59,10 @@ struct FxHostCallbacks {
 	std::function<bool( const float origin[3], const float dir[3], float maxDist, PhysicsRayHit &outHit )> raycast;
 };
 
-class Ef2DffxHost final : public dffx::IHost {
+class HazardDffxHost final : public dffx::IHost {
 public:
 	void Configure( const FxHostCallbacks &cb, int32_t whiteShaderHandle );
-	void SetServerContext( ef2_sv::Ef2Server *sv, const std::vector<ef2_sv::EntitySnapshot> *ents );
+	void SetServerContext( hz_sv::HazardServer *sv, const std::vector<hz_sv::EntitySnapshot> *ents );
 	void SetViewState( const dffx::ViewState &vs, int64_t nowUs );
 	void RegisterEntityPose( int32_t entityId, int32_t modelIndex, int32_t anim, int32_t frame,
 		int32_t torsoAnim, int32_t torsoFrame, const float origin[3], const float axis[3][3], float scale );
@@ -119,8 +119,8 @@ private:
 
 	FxHostCallbacks cb_{};
 	int32_t whiteShader_ = 0;
-	ef2_sv::Ef2Server *sv_ = nullptr;
-	const std::vector<ef2_sv::EntitySnapshot> *ents_ = nullptr;
+	hz_sv::HazardServer *sv_ = nullptr;
+	const std::vector<hz_sv::EntitySnapshot> *ents_ = nullptr;
 	dffx::ViewState viewState_{};
 	int64_t nowUs_ = 0;
 	std::vector<std::pair<std::string, int32_t>> materialCache_;
@@ -139,7 +139,7 @@ void CG_Fx_Clear();
 dffx::EffectId CG_Fx_LoadEffect( std::string_view effectName );
 
 void CG_Fx_StepEntity(
-	ef2_sv::Ef2Server &sv,
+	hz_sv::HazardServer &sv,
 	int stateKey,
 	int entNum,
 	bool isViewmodel,
@@ -149,7 +149,7 @@ void CG_Fx_StepEntity(
 	const float entOrg[3],
 	const float entAxis[3][3],
 	float entScale,
-	const std::vector<ef2_sv::EntitySnapshot> *activeEnts,
+	const std::vector<hz_sv::EntitySnapshot> *activeEnts,
 	const float viewOrg[3],
 	const float viewAxis[3][3],
 	float dtSec,
@@ -165,8 +165,8 @@ void CG_Fx_SpawnEffect(
 	int64_t nowUs );
 
 void CG_Fx_RenderAndStep(
-	ef2_sv::Ef2Server *sv,
-	const std::vector<ef2_sv::EntitySnapshot> *activeEnts,
+	hz_sv::HazardServer *sv,
+	const std::vector<hz_sv::EntitySnapshot> *activeEnts,
 	const float viewOrg[3],
 	const float viewAxis[3][3],
 	float fovX,

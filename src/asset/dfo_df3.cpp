@@ -176,7 +176,7 @@ std::vector<uint8_t> EncodeSkin(const SkinData& skin)
 	return w.b;
 }
 
-bool DecodeSkin(const uint8_t* data, size_t size, const Df2Dfo& dfo, SkinData& out, std::string& err)
+bool DecodeSkin(const uint8_t* data, size_t size, const DfoAsset& dfo, SkinData& out, std::string& err)
 {
 	out = SkinData();
 	Reader r(data, size);
@@ -253,7 +253,7 @@ std::vector<uint8_t> EncodeTangents(const TangentData& tang)
 	return w.b;
 }
 
-bool DecodeTangents(const uint8_t* data, size_t size, const Df2Dfo& dfo, TangentData& out, std::string& err)
+bool DecodeTangents(const uint8_t* data, size_t size, const DfoAsset& dfo, TangentData& out, std::string& err)
 {
 	out = TangentData();
 	Reader r(data, size);
@@ -553,7 +553,7 @@ std::vector<uint8_t> EncodeMorphs(const MorphData& md)
 	return w.b;
 }
 
-bool DecodeMorphs(const uint8_t* data, size_t size, const Df2Dfo& dfo, MorphData& out, std::string& err)
+bool DecodeMorphs(const uint8_t* data, size_t size, const DfoAsset& dfo, MorphData& out, std::string& err)
 {
 	out = MorphData();
 	Reader r(data, size);
@@ -612,9 +612,9 @@ bool DecodeMorphs(const uint8_t* data, size_t size, const Df2Dfo& dfo, MorphData
 
 } // namespace
 
-void InitModelDefaults(Df2Dfo& dfo)
+void InitModelDefaults(DfoAsset& dfo)
 {
-	dfo = Df2Dfo();
+	dfo = DfoAsset();
 	dfo.profile = kProfile;
 	dfo.profileRev = kProfileRev;
 	dfo.metresPerUnit = kMetresPerUnit;
@@ -624,7 +624,7 @@ void InitModelDefaults(Df2Dfo& dfo)
 	dfo.bClip = false;
 }
 
-void InitClipDefaults(Df2Dfo& dfo)
+void InitClipDefaults(DfoAsset& dfo)
 {
 	InitModelDefaults(dfo);
 	dfo.bClip = true;
@@ -636,7 +636,7 @@ bool IsDf3Chunk(uint32_t id)
 		   id == kChunkVars || id == kChunkMrph;
 }
 
-bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err)
+bool ValidateExtension(const DfoAsset& dfo, const Extension& ext, std::string& err)
 {
 	const int32_t numNodes = (int32_t)dfo.nodes.size();
 
@@ -932,14 +932,14 @@ bool ValidateExtension(const Df2Dfo& dfo, const Extension& ext, std::string& err
 	return true;
 }
 
-bool Write(const Df2Dfo& dfo, const Extension& ext, std::vector<uint8_t>& out, std::string& err)
+bool Write(const DfoAsset& dfo, const Extension& ext, std::vector<uint8_t>& out, std::string& err)
 {
 	if (dfo.profile != kProfile || dfo.profileRev == 0 || dfo.profileRev > kProfileRev)
 		return err = "dfo_df3::Write requires profile `DF3` rev 1", false;
 	if (!ValidateExtension(dfo, ext, err))
 		return false;
 
-	Df2Dfo copy = dfo;
+	DfoAsset copy = dfo;
 	// Strip any stale DF3 chunks before appending fresh encodings; keep all other
 	// unknown chunks (e.g. DF1/DF2 cross-project chunks) verbatim.
 	std::vector<std::pair<uint32_t, std::vector<uint8_t>>> preserved;
@@ -968,7 +968,7 @@ bool Write(const Df2Dfo& dfo, const Extension& ext, std::vector<uint8_t>& out, s
 	return df2Dfo_Write(copy, out, err);
 }
 
-bool Read(const uint8_t* pData, size_t size, Df2Dfo& dfo, Extension& ext, std::vector<std::string>& warnings,
+bool Read(const uint8_t* pData, size_t size, DfoAsset& dfo, Extension& ext, std::vector<std::string>& warnings,
 		  std::string& err, const char* sourceName)
 {
 	ext = Extension();

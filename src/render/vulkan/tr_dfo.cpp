@@ -580,7 +580,7 @@ void WeldDfoModelNormals(dfo_rt::DfoModel& model, float maxAngleDeg)
 
 	for (auto& gs : model.dfo.geosets)
 	{
-		for (Df2DfoMesh& me : gs)
+		for (DfoMesh& me : gs)
 		{
 			const size_t nv = me.VertexCount();
 			if (nv < 2 || me.normals.size() < nv * 3)
@@ -805,7 +805,7 @@ static void InitDfoClipRestPoseAndBounds(dfoRenderModel_t* dst, const std::strin
 			const auto* skinGs = (!dst->model->ext.skin.geosets.empty()) ? &dst->model->ext.skin.geosets[0] : nullptr;
 			for (size_t mIdx = 0; mIdx < gs.size(); ++mIdx)
 			{
-				const Df2DfoMesh& me = gs[mIdx];
+				const DfoMesh& me = gs[mIdx];
 				const size_t nv = me.VertexCount();
 				const dfo_df3::MeshSkin* sk = (skinGs && mIdx < skinGs->size()) ? &(*skinGs)[mIdx] : nullptr;
 				const uint8_t wc = (sk && sk->weightCount > 0) ? sk->weightCount : 0;
@@ -856,8 +856,8 @@ static void InitDfoClipRestPoseAndBounds(dfoRenderModel_t* dst, const std::strin
 
 // PHY-12 / MIG-11: Procedural faceted 3D debris and glass-shard models built in memory
 // as standard .dfo meshes (hard face normals for crisp specular glints, zero extra data/ files).
-static void AddFlatTri(Df2DfoMesh& mesh,
-                       Df2DfoSurface& surf,
+static void AddFlatTri(DfoMesh& mesh,
+                       DfoSurface& surf,
                        const float a[3],
                        const float b[3],
                        const float c[3])
@@ -893,8 +893,8 @@ static void AddFlatTri(Df2DfoMesh& mesh,
 	surf.indices.push_back(base + 2);
 }
 
-static void AddFlatQuad(Df2DfoMesh& mesh,
-                        Df2DfoSurface& surf,
+static void AddFlatQuad(DfoMesh& mesh,
+                        DfoSurface& surf,
                         const float a[3],
                         const float b[3],
                         const float c[3],
@@ -904,8 +904,8 @@ static void AddFlatQuad(Df2DfoMesh& mesh,
 	AddFlatTri(mesh, surf, a, c, d);
 }
 
-static void AddPrism(Df2DfoMesh& mesh,
-                     Df2DfoSurface& surf,
+static void AddPrism(DfoMesh& mesh,
+                     DfoSurface& surf,
                      const float (*polyXY)[2],
                      int count,
                      float halfZ)
@@ -942,17 +942,17 @@ static bool TryBuildBuiltinDebrisDfo(const std::string& key, std::vector<uint8_t
 		return false;
 
 	const std::string kind = key.substr(15);
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.materials.push_back("gfx/effects/solidWhite");
-	Df2DfoNode root;
+	DfoNode root;
 	root.name = "root";
 	root.parent = -1;
 	dfo.nodes.push_back(root);
 
-	Df2DfoMesh mesh;
+	DfoMesh mesh;
 	mesh.name = kind;
 	mesh.node = 0;
-	Df2DfoSurface surf;
+	DfoSurface surf;
 	surf.material = 0;
 
 	if (kind == "shard_tri")
@@ -1882,7 +1882,7 @@ static void SubmitDfoModelSurfaces(const dfoRenderModel_t* rm,
 			continue;
 		if (inst && m < inst->subtreeFlags.size() && !inst->IsSubtreeVisible((uint32_t)m))
 			continue;
-		const Df2DfoMesh& me = gs[m];
+		const DfoMesh& me = gs[m];
 		if (me.VertexCount() == 0 || me.surfaces.empty())
 			continue;
 
@@ -2209,10 +2209,10 @@ void RB_SurfaceDfo(const srfDfo_t* surf)
 	const auto& gs = rm->model->dfo.geosets[surf->lod];
 	if (surf->meshSlot >= gs.size())
 		return;
-	const Df2DfoMesh& me = gs[surf->meshSlot];
+	const DfoMesh& me = gs[surf->meshSlot];
 	if (surf->surfaceIndex >= me.surfaces.size())
 		return;
-	const Df2DfoSurface& ds = me.surfaces[surf->surfaceIndex];
+	const DfoSurface& ds = me.surfaces[surf->surfaceIndex];
 	const size_t nv = me.VertexCount();
 	const size_t nidx = ds.indices.size();
 	if (nv == 0 || nidx == 0)
@@ -2662,7 +2662,7 @@ void R_DfoSubmitInstancedBatch(qhandle_t hModel,
 	const auto& gs = rm->model->dfo.geosets[clampedLod];
 	for (size_t m = 0; m < gs.size(); ++m)
 	{
-		const Df2DfoMesh& me = gs[m];
+		const DfoMesh& me = gs[m];
 		if (me.VertexCount() == 0 || me.surfaces.empty())
 			continue;
 		for (size_t s = 0; s < me.surfaces.size(); ++s)

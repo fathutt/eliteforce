@@ -264,7 +264,7 @@ inline bool DfoPackModelGeometry(const dfo_rt::DfoModel& model, uint32_t maxBone
 		out.ranges[lod].resize(gs.size());
 		for (size_t mIdx = 0; mIdx < gs.size(); ++mIdx)
 		{
-			const Df2DfoMesh& me = gs[mIdx];
+			const DfoMesh& me = gs[mIdx];
 			const size_t nv = me.VertexCount();
 			out.ranges[lod][mIdx].resize(me.surfaces.size());
 
@@ -318,7 +318,7 @@ inline bool DfoPackModelGeometry(const dfo_rt::DfoModel& model, uint32_t maxBone
 
 			for (size_t sIdx = 0; sIdx < me.surfaces.size(); ++sIdx)
 			{
-				const Df2DfoSurface& ds = me.surfaces[sIdx];
+				const DfoSurface& ds = me.surfaces[sIdx];
 				DfoGpuSurfaceRange range;
 				range.firstIndex = static_cast<uint32_t>(out.indices.size());
 				range.numIndexes = static_cast<uint32_t>(ds.indices.size());

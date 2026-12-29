@@ -50,7 +50,7 @@ bool sHasLastPaddQuad = false;
 
 std::string sCachedDfmapName;
 bool sDfmapLoaded = false;
-ef2_sv::FloorplanView sFloorplan;
+hz_sv::FloorplanView sFloorplan;
 
 intptr_t DiegeticTrap(intptr_t cmd, intptr_t a1 = 0, intptr_t a2 = 0, intptr_t a3 = 0,
 					  intptr_t a4 = 0, intptr_t a5 = 0, intptr_t a6 = 0)
@@ -147,7 +147,7 @@ void SubmitLineRibbon3D(int shader,
 	SubmitQuad3D(shader, p0, p1, p2, p3, uv0, uv1, uv2, uv3, r, g, bl, alpha);
 }
 
-void EnsureDfmapLoaded(ef2_sv::Ef2Server* sv)
+void EnsureDfmapLoaded(hz_sv::HazardServer* sv)
 {
 	if (!sv || !sv->IsMapLoaded()) {
 		return;
@@ -157,8 +157,8 @@ void EnsureDfmapLoaded(ef2_sv::Ef2Server* sv)
 		return;
 	}
 	sCachedDfmapName = mapName;
-	sFloorplan = ef2_sv::FloorplanView{};
-	sDfmapLoaded = ef2_sv::LoadFloorplanView(*sv, mapName, sFloorplan);
+	sFloorplan = hz_sv::FloorplanView{};
+	sDfmapLoaded = hz_sv::LoadFloorplanView(*sv, mapName, sFloorplan);
 }
 
 void EnsurePaddModelLoaded()
@@ -182,7 +182,7 @@ void EnsurePaddModelLoaded()
 	}
 }
 
-bool ComputeBarrelAnchor(const ef2_sv::Ef2Server* sv,
+bool ComputeBarrelAnchor(const hz_sv::HazardServer* sv,
 						 int vmModelIndex,
 						 int anim,
 						 int frame,
@@ -195,7 +195,7 @@ bool ComputeBarrelAnchor(const ef2_sv::Ef2Server* sv,
 		static constexpr const char* kTagNames[3] = { "tag_barrel", "tag_muzzle", "tag_flash" };
 		float tagOrg[3];
 		float tagAxis[3][3];
-		if (ef2_sv::EvaluateModelTagAny(*sv, vmModelIndex, anim, frame, kTagNames, 3, tagOrg, tagAxis)) {
+		if (hz_sv::EvaluateModelTagAny(*sv, vmModelIndex, anim, frame, kTagNames, 3, tagOrg, tagAxis)) {
 			for (int c = 0; c < 3; ++c) {
 				outOrigin[c] = vmOrigin[c] +
 					tagOrg[0] * vmAxis[0][c] +
@@ -263,7 +263,7 @@ void CG_Diegetic_Reset()
 	sHasLastPaddQuad = false;
 	sCachedDfmapName.clear();
 	sDfmapLoaded = false;
-	sFloorplan = ef2_sv::FloorplanView{};
+	sFloorplan = hz_sv::FloorplanView{};
 }
 
 void CG_Diegetic_SetPaddOpen(bool open, bool focusZoom)
@@ -287,8 +287,8 @@ void CG_Diegetic_SetPaddScreenShader(int shaderHandle)
 	sPaddScreenShader = shaderHandle;
 }
 
-void CG_Diegetic_BeginFrame(ef2_sv::Ef2Server* sv,
-							const ef2_sv::PlayerSnapshot& ps,
+void CG_Diegetic_BeginFrame(hz_sv::HazardServer* sv,
+							const hz_sv::PlayerSnapshot& ps,
 							const float camOrg[3],
 							const float camAxis[3][3],
 							float /*fovXDeg*/,
@@ -348,7 +348,7 @@ void CG_Diegetic_BeginFrame(ef2_sv::Ef2Server* sv,
 	}
 }
 
-void CG_Diegetic_RenderVisor(const ef2_sv::PlayerSnapshot& ps,
+void CG_Diegetic_RenderVisor(const hz_sv::PlayerSnapshot& ps,
 							 const float camOrg[3],
 							 const float camAxis[3][3],
 							 float fovXDeg,
@@ -396,8 +396,8 @@ void CG_Diegetic_RenderVisor(const ef2_sv::PlayerSnapshot& ps,
 	// (no duplicate bilateral 3D bars overlapping the viewport or visor cluster).
 }
 
-void CG_Diegetic_RenderWeaponBarrel(const ef2_sv::Ef2Server* sv,
-									const ef2_sv::PlayerSnapshot& ps,
+void CG_Diegetic_RenderWeaponBarrel(const hz_sv::HazardServer* sv,
+									const hz_sv::PlayerSnapshot& ps,
 									int vmModelIndex,
 									int anim,
 									int frame,
@@ -462,9 +462,9 @@ void CG_Diegetic_RenderWeaponBarrel(const ef2_sv::Ef2Server* sv,
 	}
 }
 
-void CG_Diegetic_RenderTricorderHologram(ef2_sv::Ef2Server* sv,
-										 const ef2_sv::PlayerSnapshot& ps,
-										 const std::vector<ef2_sv::EntitySnapshot>& ents,
+void CG_Diegetic_RenderTricorderHologram(hz_sv::HazardServer* sv,
+										 const hz_sv::PlayerSnapshot& ps,
+										 const std::vector<hz_sv::EntitySnapshot>& ents,
 										 int vmModelIndex,
 										 int anim,
 										 int frame,
@@ -529,15 +529,15 @@ void CG_Diegetic_RenderTricorderHologram(ef2_sv::Ef2Server* sv,
 		int drawnEdges = 0;
 		constexpr int kMaxHoloEdges = 140;
 
-		for (const ef2_sv::FloorplanEdge& e : sFloorplan.edges) {
+		for (const hz_sv::FloorplanEdge& e : sFloorplan.edges) {
 			if (e.floorIdx != activeFloor) {
 				continue;
 			}
 			if (e.v0 >= sFloorplan.verts.size() || e.v1 >= sFloorplan.verts.size()) {
 				continue;
 			}
-			const ef2_sv::FloorplanVertex& v0 = sFloorplan.verts[e.v0];
-			const ef2_sv::FloorplanVertex& v1 = sFloorplan.verts[e.v1];
+			const hz_sv::FloorplanVertex& v0 = sFloorplan.verts[e.v0];
+			const hz_sv::FloorplanVertex& v1 = sFloorplan.verts[e.v1];
 			const float w0[2] = { v0.x, v0.y };
 			const float w1[2] = { v1.x, v1.y };
 			float l0[2], l1[2];
@@ -557,7 +557,7 @@ void CG_Diegetic_RenderTricorderHologram(ef2_sv::Ef2Server* sv,
 			}
 		}
 
-		for (const ef2_sv::FloorplanMarker& m : sFloorplan.markers) {
+		for (const hz_sv::FloorplanMarker& m : sFloorplan.markers) {
 			if (m.floorIdx != activeFloor) {
 				continue;
 			}
@@ -582,7 +582,7 @@ void CG_Diegetic_RenderTricorderHologram(ef2_sv::Ef2Server* sv,
 	const float pulseHeight = 0.85f + 0.35f * std::sin(sTricorder.pulsePhase);
 	const float playerXY[2] = { ps.origin[0], ps.origin[1] };
 	int blips = 0;
-	for (const ef2_sv::EntitySnapshot& ent : ents) {
+	for (const hz_sv::EntitySnapshot& ent : ents) {
 		if (ent.number == 0 || ent.hidden || ent.bmodel) {
 			continue;
 		}

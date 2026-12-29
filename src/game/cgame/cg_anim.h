@@ -9,8 +9,8 @@ later version".
 ===========================================================================
 */
 
-#ifndef DF3_EF2_CGAME_CG_ANIM_H
-#define DF3_EF2_CGAME_CG_ANIM_H
+#ifndef HZ_CGAME_CG_ANIM_H
+#define HZ_CGAME_CG_ANIM_H
 
 // Thin POD animation facade for ef2_cgame (delegates asset-level pose,
 // spring, facial, and IK evaluation to game_host hz_anim_runtime).
@@ -22,11 +22,11 @@ later version".
 namespace df3::anim
 {
 
-constexpr int kEf2AnimBlendBit = (1 << 10);
+constexpr int kHzAnimBlendBit = (1 << 10);
 
-inline int ResolveEf2TorsoAnim(int rawEf2TorsoAnim)
+inline int ResolveHzTorsoAnim(int rawEf2TorsoAnim)
 {
-    return (rawEf2TorsoAnim & kEf2AnimBlendBit) ? rawEf2TorsoAnim : 0;
+    return (rawEf2TorsoAnim & kHzAnimBlendBit) ? rawEf2TorsoAnim : 0;
 }
 
 } // namespace df3::anim
@@ -36,12 +36,12 @@ void CG_Anim_Shutdown();
 void CG_Anim_BeginFrame(float dtSec, int64_t timeUs);
 void CG_Anim_TriggerHitFlinch(int stateKey, float intensity = 1.0f, float dirSign = 1.0f);
 void CG_Anim_TriggerViewmodelRecoil(float strength = 1.0f, bool altFire = false);
-bool CG_Anim_GetFootProbeXY(const ef2_sv::Ef2Server& sv,
+bool CG_Anim_GetFootProbeXY(const hz_sv::HazardServer& sv,
                             int stateKey,
                             int modelIndex,
                             float outModelXY[2][2]);
-bool CG_Anim_EvaluateEntity(const ef2_sv::Ef2Server& sv,
-                            const ef2_sv::AnimEvalInput& in,
-                            ef2_sv::AnimEvalOutput& out);
+bool CG_Anim_EvaluateEntity(const hz_sv::HazardServer& sv,
+                            const hz_sv::AnimEvalInput& in,
+                            hz_sv::AnimEvalOutput& out);
 
-#endif // DF3_EF2_CGAME_CG_ANIM_H
+#endif // HZ_CGAME_CG_ANIM_H

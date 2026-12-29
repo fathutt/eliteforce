@@ -54,22 +54,22 @@ namespace
 {
 
 // EF2 entityType_t values (from src/game/ef2/game/bg_public.h).
-constexpr int kEf2EtBeam = 6;
-constexpr int kEf2EtMultiBeam = 7;
-constexpr int kEf2EtSprite = 8;
-constexpr int kEf2EtPortal = 9;
-constexpr int kEf2EtDecal = 16;
-constexpr int kEf2EfEffectCustom = 1 << 7; // EF_EFFECT_CUSTOM (src/game/ef2/game/bg_public.h)
-constexpr int kEf2RfDontDraw = 1 << 7;     // RF_DONTDRAW: hide mesh, still run client FX/sounds
-constexpr int kEf2RfSkyOrigin = 1 << 13;   // RF_SKYORIGIN (src/game/ef2/game/q_shared.h)
-constexpr int kEf2RfForceAlpha = 1 << 29;
-constexpr int kEf2RfForceAlphaEffects = 1 << 30;
-constexpr int kEf2EntNone = ef2_sv::kEntityNumNone;
-constexpr int kEf2TagMask = 0x3FF;       // TAG_MASK = (1<<10)-1 (bg_public.h)
-constexpr int kEf2AnimMask = 0x1FF;      // bits 0..8; bit 9=TOGGLEBIT, 10=BLEND, 12=SERVER_EXIT (bg_public.h)
-constexpr int kEf2AnimToggleBit = 1 << 9;
-constexpr int kEf2ContentsSlime = 1 << 4; // CONTENTS_SLIME (ef2 surfaceflags.h)
-constexpr int kEf2ContentsWater = 1 << 5; // CONTENTS_WATER (ef2 surfaceflags.h)
+constexpr int kHzEtBeam = 6;
+constexpr int kHzEtMultiBeam = 7;
+constexpr int kHzEtSprite = 8;
+constexpr int kHzEtPortal = 9;
+constexpr int kHzEtDecal = 16;
+constexpr int kHzEfEffectCustom = 1 << 7; // EF_EFFECT_CUSTOM (src/game/ef2/game/bg_public.h)
+constexpr int kHzRfDontDraw = 1 << 7;     // RF_DONTDRAW: hide mesh, still run client FX/sounds
+constexpr int kHzRfSkyOrigin = 1 << 13;   // RF_SKYORIGIN (src/game/ef2/game/q_shared.h)
+constexpr int kHzRfForceAlpha = 1 << 29;
+constexpr int kHzRfForceAlphaEffects = 1 << 30;
+constexpr int kHzEntNone = hz_sv::kEntityNumNone;
+constexpr int kHzTagMask = 0x3FF;       // TAG_MASK = (1<<10)-1 (bg_public.h)
+constexpr int kHzAnimMask = 0x1FF;      // bits 0..8; bit 9=TOGGLEBIT, 10=BLEND, 12=SERVER_EXIT (bg_public.h)
+constexpr int kHzAnimToggleBit = 1 << 9;
+constexpr int kHzContentsSlime = 1 << 4; // CONTENTS_SLIME (ef2 surfaceflags.h)
+constexpr int kHzContentsWater = 1 << 5; // CONTENTS_WATER (ef2 surfaceflags.h)
 
 using SyscallFn = intptr_t (QDECL *)( const intptr_t *args );
 SyscallFn gSyscall = nullptr;
@@ -103,11 +103,11 @@ std::string gLoadedMap;
 std::unordered_map<std::string, qhandle_t> gModelCache;
 std::unordered_map<std::string, qhandle_t> gShaderCache;
 std::unordered_map<std::string, sfxHandle_t> gSoundCache;
-std::vector<ef2_sv::EntitySnapshot> gEntScratch;
-std::vector<ef2_sv::SoundEvent> gSoundScratch;
-std::vector<ef2_sv::ObjectiveSnapshot> gObjScratch;
+std::vector<hz_sv::EntitySnapshot> gEntScratch;
+std::vector<hz_sv::SoundEvent> gSoundScratch;
+std::vector<hz_sv::ObjectiveSnapshot> gObjScratch;
 // Heap-allocated: snapshot_t embeds entityState_t[MAX_SNAPSHOT_ENTITIES] (~6.5 MB > 1 MB Win32 stack).
-// Direct in-process Ef2Server bridge (no 6.5 MB Q3 snapshot_t copy, REF-01).
+// Direct in-process HazardServer bridge (no 6.5 MB Q3 snapshot_t copy, REF-01).
 vec3_t gLastCamPos = { 0.0f, 0.0f, 0.0f };
 vec3_t gLastCamAng = { 0.0f, 0.0f, 0.0f };
 vec3_t gFrameViewOrg = { 0.0f, 0.0f, 0.0f };
@@ -117,7 +117,7 @@ int64_t gPrevFrameTimeUs = 0;
 df3::cgame::FxSoundThrottle gFxSoundThrottle;
 int gLastViewmodelAnimKey = -1;
 int gLastServerCmdNum = 0;
-ef2_sv::PlayerSnapshot gFramePlayerSnap;
+hz_sv::PlayerSnapshot gFramePlayerSnap;
 bool gHasDialogSpeakerPos = false;
 vec3_t gDialogSpeakerPos = { 0.0f, 0.0f, 0.0f };
 std::vector<std::string> gLoadedAmbientSets;
@@ -167,15 +167,15 @@ int gLastMusicMood = -1;
 std::string LowerAscii( std::string s );
 std::string TrimAscii( const std::string &s );
 
-void ApplyLipsyncToMorphs( const ef2_sv::Ef2Server &sv, int modelIndex, int entityNum,
-						   const ef2_sv::AnimFacialMorphWeights &face,
+void ApplyLipsyncToMorphs( const hz_sv::HazardServer &sv, int modelIndex, int entityNum,
+						   const hz_sv::AnimFacialMorphWeights &face,
 						   std::vector<float> &weights, bool &anyNonZero )
 {
-	ef2_sv::LipsyncSample sample{};
-	ef2_sv::Lipsync_Sample( entityNum, gCurFrameTimeUs, sample );
+	hz_sv::LipsyncSample sample{};
+	hz_sv::Lipsync_Sample( entityNum, gCurFrameTimeUs, sample );
 	const int prevVis = ( sample.prevViseme != sample.viseme ) ? sample.prevViseme : 0;
 	const float prevW = ( prevVis > 0 ) ? std::clamp( 1.0f - sample.weight, 0.0f, 1.0f ) : 0.0f;
-	ef2_sv::AnimRuntime_ApplyFacialAndLipsyncMorphs(
+	hz_sv::AnimRuntime_ApplyFacialAndLipsyncMorphs(
 		sv, modelIndex, face, sample.viseme, sample.weight, prevVis, prevW, weights, anyNonZero );
 }
 
@@ -191,7 +191,7 @@ const char *MusicMoodName( int mood )
 	return "normal";
 }
 
-void UpdateEf2Music( ef2_sv::Ef2Server &sv, const ef2_sv::PlayerSnapshot &ps )
+void UpdateEf2Music( hz_sv::HazardServer &sv, const hz_sv::PlayerSnapshot &ps )
 {
 	if ( ps.soundtrack.empty() )
 		return;
@@ -213,22 +213,22 @@ void UpdateEf2Music( ef2_sv::Ef2Server &sv, const ef2_sv::PlayerSnapshot &ps )
 		bool parsedDfscript = false;
 		if ( sv.ReadVfsFile( stem + ".dfscript", buf ) && !buf.empty() )
 		{
-			ef2_sv::DataTree doc;
-			if ( ef2_sv::ParseDataTree( reinterpret_cast<const char *>( buf.data() ), buf.size(),
+			hz_sv::DataTree doc;
+			if ( hz_sv::ParseDataTree( reinterpret_cast<const char *>( buf.data() ), buf.size(),
 										( stem + ".dfscript" ).c_str(), doc ) )
 			{
-				for ( const ef2_sv::DataNode &sec : doc.sections )
+				for ( const hz_sv::DataNode &sec : doc.sections )
 				{
 					if ( !sec.isBlock || sec.name != "music" ) continue;
-					if ( const ef2_sv::DataNode *p = sec.Kid( "path" ) )
+					if ( const hz_sv::DataNode *p = sec.Kid( "path" ) )
 						if ( !p->items.empty() ) gSoundtrack.baseDir = LowerAscii( p->items[0].text );
-					if ( const ef2_sv::DataNode *tr = sec.Kid( "tracks" ) )
+					if ( const hz_sv::DataNode *tr = sec.Kid( "tracks" ) )
 					{
-						for ( const ef2_sv::DataNode &k : tr->kids )
+						for ( const hz_sv::DataNode &k : tr->kids )
 						{
 							if ( k.isBlock )
 							{
-								if ( const ef2_sv::DataNode *fn = k.Kid( "file" ) )
+								if ( const hz_sv::DataNode *fn = k.Kid( "file" ) )
 									if ( !fn->items.empty() ) gSoundtrack.moodTracks[LowerAscii( k.name )] = LowerAscii( fn->items[0].text );
 							}
 							else if ( !k.items.empty() )
@@ -418,7 +418,7 @@ void ParseObjectivesListBuffer( const std::vector<uint8_t> &buf )
 	}
 }
 
-std::string ResolveObjectiveText( const ef2_sv::ObjectiveSnapshot &o )
+std::string ResolveObjectiveText( const hz_sv::ObjectiveSnapshot &o )
 {
 	if ( !o.description.empty() )
 		return ResolveLocString( o.description );
@@ -478,7 +478,7 @@ void ParseDefTable( const std::vector<uint8_t> &buf, bool asDialog )
 	}
 }
 
-void LoadEf2Localization( ef2_sv::Ef2Server &sv, const std::string &mapName )
+void LoadEf2Localization( hz_sv::HazardServer &sv, const std::string &mapName )
 {
 	gDialogText.clear();
 	gLocStrings.clear();
@@ -494,14 +494,14 @@ void LoadEf2Localization( ef2_sv::Ef2Server &sv, const std::string &mapName )
 	buf.clear();
 	if ( sv.ReadVfsFile( "global/objectiveslist.dfscript", buf ) )
 	{
-		ef2_sv::DataTree doc;
-		if ( ef2_sv::ParseDataTree( reinterpret_cast<const char *>( buf.data() ), buf.size(),
+		hz_sv::DataTree doc;
+		if ( hz_sv::ParseDataTree( reinterpret_cast<const char *>( buf.data() ), buf.size(),
 									"global/objectiveslist.dfscript", doc ) )
 		{
-			for ( const ef2_sv::DataNode &sec : doc.sections )
+			for ( const hz_sv::DataNode &sec : doc.sections )
 			{
 				if ( !sec.isBlock || sec.name != "objectives" ) continue;
-				for ( const ef2_sv::DataNode &kv : sec.kids )
+				for ( const hz_sv::DataNode &kv : sec.kids )
 				{
 					if ( !kv.isBlock && !kv.items.empty() )
 						gObjDescriptions[LowerAscii( kv.name )] = kv.items[0].text;
@@ -542,7 +542,7 @@ void MaybeDispatchSubtitle( const std::string &soundPath, bool inCamera, int64_t
 	gActiveSubText = it->second;
 	gSubtitleInCamera = inCamera;
 	Trap( CG_RML_SETSUBTITLE, (intptr_t)speaker.c_str(), (intptr_t)it->second.c_str(), inCamera ? 1 : 0 );
-	if ( ef2_diag::Enabled() ) ef2_diag::Get().subtitlesShown++;
+	if ( hz_diag::Enabled() ) hz_diag::Get().subtitlesShown++;
 	const int64_t durMs = std::clamp<int64_t>( (int64_t)it->second.size() * 65LL + 1500LL, 2500LL, 9000LL );
 	gSubtitleExpireUs = serverTimeUs + durMs * 1000LL;
 	gSubtitleActive = true;
@@ -554,9 +554,9 @@ size_t gFrameSkinUsed = 0;
 std::deque<std::vector<float>> gFrameMorphArena;
 size_t gFrameMorphUsed = 0;
 std::vector<std::array<float, 3>> gActivePortalCamOrgsScratch;
-std::vector<const ef2_sv::EntitySnapshot *> gActivePortalEntsScratch;
-std::vector<const ef2_sv::EntitySnapshot *> gSkyChildrenScratch;
-std::vector<const ef2_sv::EntitySnapshot *> gAttachedChildrenScratch;
+std::vector<const hz_sv::EntitySnapshot *> gActivePortalEntsScratch;
+std::vector<const hz_sv::EntitySnapshot *> gSkyChildrenScratch;
+std::vector<const hz_sv::EntitySnapshot *> gAttachedChildrenScratch;
 
 struct ResolvedEntXform
 {
@@ -575,7 +575,7 @@ struct ResolvedEntXform
 	int frame = 0;
 	int torsoAnim = 0;
 	int torsoFrame = 0;
-	ef2_sv::BoneOverrideDesc boneOverrides[ef2_sv::EntitySnapshot::kMaxBoneControllers];
+	hz_sv::BoneOverrideDesc boneOverrides[hz_sv::EntitySnapshot::kMaxBoneControllers];
 	int numBoneOverrides = 0;
 	std::vector<float> worldBones;
 	int numWorldBones = 0;
@@ -616,7 +616,7 @@ static float WrapAngleDeltaDeg( float fromDeg, float toDeg )
 	return d;
 }
 
-static void EvaluateEntityLerpPose( const ef2_sv::EntitySnapshot &e,
+static void EvaluateEntityLerpPose( const hz_sv::EntitySnapshot &e,
 									float dtSec,
 									vec3_t outOrg,
 									vec3_t outAng,
@@ -706,7 +706,7 @@ static void EvaluateEntityLerpPose( const ef2_sv::EntitySnapshot &e,
 	outOldFrame = st.prevFrame;
 	outBacklerp = ( st.prevFrame != st.currFrame ) ? ( 1.0f - frac ) : 0.0f;
 }
-std::vector<ef2_sv::HitMarkEvent> gHitMarkScratch;
+std::vector<hz_sv::HitMarkEvent> gHitMarkScratch;
 uint32_t gScorchRng = 0x51A7F3C9u;
 bool gLastFarplaneFog = false;
 float gLastFarplaneDist = 0.0f;
@@ -810,13 +810,13 @@ void TransformByAxis( const vec3_t localPt, const vec3_t origin, const vec3_t ax
 	}
 }
 
-void DispatchAnimMarkers( ef2_sv::Ef2Server &sv,
+void DispatchAnimMarkers( hz_sv::HazardServer &sv,
 						  int modelIndex,
-						  const ef2_sv::EntitySnapshot &e,
+						  const hz_sv::EntitySnapshot &e,
 						  bool isViewmodel,
 						  const vec3_t origin,
 						  const vec3_t axis[3],
-						  const std::vector<ef2_sv::AnimFiredMarker> &markers )
+						  const std::vector<hz_sv::AnimFiredMarker> &markers )
 {
 	for ( const auto &mk : markers )
 	{
@@ -828,7 +828,7 @@ void DispatchAnimMarkers( ef2_sv::Ef2Server &sv,
 			std::string resolved = sndName;
 			if ( resolved.find( '/' ) == std::string::npos )
 			{
-				const char *aliased = ef2_sv::ResolveModelSoundAlias( sv, modelIndex, resolved.c_str() );
+				const char *aliased = hz_sv::ResolveModelSoundAlias( sv, modelIndex, resolved.c_str() );
 				if ( aliased && *aliased )
 					resolved = aliased;
 			}
@@ -877,8 +877,8 @@ void DispatchAnimMarkers( ef2_sv::Ef2Server &sv,
 	}
 }
 
-void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
-						 const ef2_sv::EntitySnapshot &e,
+void EvaluateEntityPose( hz_sv::HazardServer &sv,
+						 const hz_sv::EntitySnapshot &e,
 						 int modelIdx,
 						 bool isViewmodel,
 						 refEntity_t &outRe,
@@ -887,16 +887,16 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 {
 	if ( modelIdx <= 0 )
 		return;
-	const char *modelNameCStr = ef2_sv::ModelName( sv, modelIdx );
+	const char *modelNameCStr = hz_sv::ModelName( sv, modelIdx );
 	if ( !modelNameCStr || !*modelNameCStr )
 		return;
-	const int numAnims = ef2_sv::ModelNumAnims( sv, modelIdx );
-	const int boneCount = ef2_sv::ModelBoneCount( sv, modelIdx );
-	const float modelScale = ef2_sv::ModelScale( sv, modelIdx );
+	const int numAnims = hz_sv::ModelNumAnims( sv, modelIdx );
+	const int boneCount = hz_sv::ModelBoneCount( sv, modelIdx );
+	const float modelScale = hz_sv::ModelScale( sv, modelIdx );
 
-	const int legsAnim = e.anim & kEf2AnimMask;
-	const int resolvedTorsoRaw = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
-	const int torsoAnim = resolvedTorsoRaw & kEf2AnimMask;
+	const int legsAnim = e.anim & kHzAnimMask;
+	const int resolvedTorsoRaw = df3::anim::ResolveHzTorsoAnim( e.torsoAnim );
+	const int torsoAnim = resolvedTorsoRaw & kHzAnimMask;
 	const int stateKey = isViewmodel ? -1 : e.number;
 	const bool hasTorso = ( resolvedTorsoRaw != 0 ) && torsoAnim > 0 && torsoAnim < numAnims;
 
@@ -904,7 +904,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	if ( hasTorso )
 		sv.EnsureModelAnimLoaded( modelIdx, torsoAnim );
 
-	ef2_sv::AnimEvalInput animIn{};
+	hz_sv::AnimEvalInput animIn{};
 	animIn.stateKey = stateKey;
 	animIn.modelIndex = modelIdx;
 	animIn.isViewmodel = isViewmodel;
@@ -927,7 +927,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	}
 	else if ( !isViewmodel && e.number > 0 )
 	{
-		if ( const char *an = ef2_sv::ModelAnimName( sv, modelIdx, legsAnim ) )
+		if ( const char *an = hz_sv::ModelAnimName( sv, modelIdx, legsAnim ) )
 		{
 			const std::string lowAn = LowerAscii( an );
 			animIn.dead = ( lowAn.rfind( "death", 0 ) == 0 || lowAn == "dead" ||
@@ -936,29 +936,29 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 			{
 				if ( lowAn.find( "pain" ) != std::string::npos || lowAn.find( "hurt" ) != std::string::npos )
 				{
-					animIn.facialEmotion = static_cast<int>( ef2_sv::AnimFacialEmotion::Pain );
+					animIn.facialEmotion = static_cast<int>( hz_sv::AnimFacialEmotion::Pain );
 					animIn.facialEmotionWeight = 0.85f;
 				}
 				else if ( lowAn.find( "fire" ) != std::string::npos || lowAn.find( "attack" ) != std::string::npos ||
 						  lowAn.find( "melee" ) != std::string::npos )
 				{
-					animIn.facialEmotion = static_cast<int>( ef2_sv::AnimFacialEmotion::Angry );
+					animIn.facialEmotion = static_cast<int>( hz_sv::AnimFacialEmotion::Angry );
 					animIn.facialEmotionWeight = 0.60f;
 				}
 				else if ( lowAn.find( "aim" ) != std::string::npos || lowAn.find( "combat" ) != std::string::npos ||
 						  lowAn.find( "rifle" ) != std::string::npos || lowAn.find( "phaser" ) != std::string::npos )
 				{
-					animIn.facialEmotion = static_cast<int>( ef2_sv::AnimFacialEmotion::Focused );
+					animIn.facialEmotion = static_cast<int>( hz_sv::AnimFacialEmotion::Focused );
 					animIn.facialEmotionWeight = 0.55f;
 				}
 				else if ( lowAn.find( "surpris" ) != std::string::npos || lowAn.find( "alarm" ) != std::string::npos )
 				{
-					animIn.facialEmotion = static_cast<int>( ef2_sv::AnimFacialEmotion::Surprised );
+					animIn.facialEmotion = static_cast<int>( hz_sv::AnimFacialEmotion::Surprised );
 					animIn.facialEmotionWeight = 0.75f;
 				}
 			}
 		}
-		if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kEf2EntNone )
+		if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kHzEntNone )
 		{
 			if ( gFramePlayerSnap.dialogEntNum == e.number &&
 				 df3::cgame::ShouldApplyDialogLookAt( e.origin, gFramePlayerSnap.origin, e.scale, gFramePlayerSnap.useCamera ) )
@@ -988,8 +988,8 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 
 	if ( !isViewmodel )
 	{
-		ef2_sv::LipsyncSample ls{};
-		if ( ef2_sv::Lipsync_Sample( e.number, gCurFrameTimeUs, ls ) )
+		hz_sv::LipsyncSample ls{};
+		if ( hz_sv::Lipsync_Sample( e.number, gCurFrameTimeUs, ls ) )
 		{
 			animIn.facialViseme = ls.viseme;
 			animIn.facialVisemeWeight = ls.weight;
@@ -997,7 +997,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	}
 
 	// ANIM-03: Probe floor height & normal beneath each foot for living bipedal NPCs within 1400u.
-	if ( !isViewmodel && !animIn.dead && e.number > 0 && e.parent == kEf2EntNone && !e.bmodel &&
+	if ( !isViewmodel && !animIn.dead && e.number > 0 && e.parent == kHzEntNone && !e.bmodel &&
 		 e.scale > 0.4f && e.scale < 2.0f && boneCount >= 6 && sv.World().IsLoaded() )
 	{
 		const float refDistSq = gFramePlayerSnap.valid
@@ -1020,7 +1020,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 					const float wy = e.origin[1] + entAxis[0][1] * lx + entAxis[1][1] * ly;
 					const float rayStart[3] = { wx, wy, e.origin[2] + 24.0f * sc };
 					const float rayEnd[3] = { wx, wy, e.origin[2] - 24.0f * sc };
-					ef2_sv::TraceHit hit{};
+					hz_sv::TraceHit hit{};
 					sv.World().TraceSubModel( rayStart, kZero, kZero, rayEnd, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
 					if ( !hit.startsolid && !hit.allsolid && hit.fraction < 1.0f && hit.planeNormal[2] > 0.55f )
 					{
@@ -1035,9 +1035,9 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 		}
 	}
 
-	ef2_sv::BoneOverrideDesc overrides[ef2_sv::EntitySnapshot::kMaxBoneControllers];
+	hz_sv::BoneOverrideDesc overrides[hz_sv::EntitySnapshot::kMaxBoneControllers];
 	int numOver = 0;
-	for ( int i = 0; i < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++i )
+	for ( int i = 0; i < hz_sv::EntitySnapshot::kMaxBoneControllers; ++i )
 	{
 		if ( e.boneTag[i] >= 0 )
 		{
@@ -1053,16 +1053,16 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	animIn.overrides = ( numOver > 0 ) ? overrides : nullptr;
 	animIn.numOverrides = numOver;
 
-	ef2_sv::AnimEvalOutput animOut;
+	hz_sv::AnimEvalOutput animOut;
 	const bool evaluated = CG_Anim_EvaluateEntity( sv, animIn, animOut );
 
 	if ( boneCount > 0 && evaluated )
 	{
-		if ( ef2_diag::Enabled() )
+		if ( hz_diag::Enabled() )
 		{
-			ef2_diag::RecordSkelEntityFrame( e.number, modelNameCStr, legsAnim, animOut.resolvedLegsFrame );
+			hz_diag::RecordSkelEntityFrame( e.number, modelNameCStr, legsAnim, animOut.resolvedLegsFrame );
 			if ( legsAnim < 0 || legsAnim >= numAnims )
-				ef2_diag::Get().animOutOfRange++;
+				hz_diag::Get().animOutOfRange++;
 		}
 		if ( outWorldBones )
 			*outWorldBones = std::move( animOut.worldBones );
@@ -1082,7 +1082,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 	}
 
 	// Evaluate EF2 morph controllers + live .dfls facial lip-sync visemes + procedural eye blink.
-	const int numMorphs = ef2_sv::ModelMorphCount( sv, modelIdx );
+	const int numMorphs = hz_sv::ModelMorphCount( sv, modelIdx );
 	if ( numMorphs > 0 )
 	{
 		bool anyNonZero = false;
@@ -1090,7 +1090,7 @@ void EvaluateEntityPose( ef2_sv::Ef2Server &sv,
 			gFrameMorphArena.emplace_back();
 		std::vector<float> &weights = gFrameMorphArena[gFrameMorphUsed];
 		weights.assign( (size_t)numMorphs, 0.0f );
-		for ( int m = 0; m < ef2_sv::EntitySnapshot::kMaxMorphControllers; ++m )
+		for ( int m = 0; m < hz_sv::EntitySnapshot::kMaxMorphControllers; ++m )
 		{
 			const int idx = e.morphIndex[m];
 			if ( idx >= 0 && idx < numMorphs && std::fabs( e.morphPercent[m] ) > 1e-4f )
@@ -1157,7 +1157,7 @@ void SubmitBeamQuad( const vec3_t start, const vec3_t end, float halfWidth, qhan
 	}
 }
 
-void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
+void SubmitBeamEntity( const hz_sv::EntitySnapshot &e )
 {
 	if ( e.alpha <= 0.01f )
 		return;
@@ -1188,13 +1188,13 @@ void SubmitBeamEntity( const ef2_sv::EntitySnapshot &e )
 	SubmitBeamQuad( e.origin, e.origin2, std::clamp( e.scale * 0.75f, 1.0f, 8.0f ), hShader, r, g, b, a );
 }
 
-void SubmitEntityWithCustomShader( ef2_sv::Ef2Server &sv,
-								   const ef2_sv::EntitySnapshot &e,
+void SubmitEntityWithCustomShader( hz_sv::HazardServer &sv,
+								   const hz_sv::EntitySnapshot &e,
 								   refEntity_t &ent )
 {
-	const bool hasCustom = ( ( e.eFlags & kEf2EfEffectCustom ) != 0 ) && !e.customShaderPath.empty();
-	const bool forceAlphaFx = ( e.renderfx & kEf2RfForceAlphaEffects ) != 0;
-	const bool forceAlphaModel = ( e.renderfx & kEf2RfForceAlpha ) != 0;
+	const bool hasCustom = ( ( e.eFlags & kHzEfEffectCustom ) != 0 ) && !e.customShaderPath.empty();
+	const bool forceAlphaFx = ( e.renderfx & kHzRfForceAlphaEffects ) != 0;
+	const bool forceAlphaModel = ( e.renderfx & kHzRfForceAlpha ) != 0;
 
 	if ( hasCustom && forceAlphaFx )
 	{
@@ -1229,7 +1229,7 @@ void SubmitEntityWithCustomShader( ef2_sv::Ef2Server &sv,
 			fx.shaderTime = e.shaderTime;
 			if ( !e.bmodel && e.modelIndex > 0 )
 			{
-				fx.dfoHiddenSurfaceMask |= ef2_sv::ModelNoCustomShaderMask( sv, e.modelIndex );
+				fx.dfoHiddenSurfaceMask |= hz_sv::ModelNoCustomShaderMask( sv, e.modelIndex );
 			}
 			// Additive custom shaders (transport, transport-borg) modulate brightness via RGB.
 			const byte a = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
@@ -1243,7 +1243,7 @@ void SubmitEntityWithCustomShader( ef2_sv::Ef2Server &sv,
 	}
 }
 
-void SubmitEntityLoopSound( const ef2_sv::EntitySnapshot &e, const vec3_t origin )
+void SubmitEntityLoopSound( const hz_sv::EntitySnapshot &e, const vec3_t origin )
 {
 	if ( e.loopSoundPath.empty() )
 		return;
@@ -1342,7 +1342,7 @@ cg_fx::FxHostCallbacks BuildFxHostCallbacks()
 	return cb;
 }
 
-void SubmitEntityDLight( const ef2_sv::EntitySnapshot &e )
+void SubmitEntityDLight( const hz_sv::EntitySnapshot &e )
 {
 	if ( e.constantLight == 0 )
 		return;
@@ -1358,7 +1358,7 @@ void SubmitEntityDLight( const ef2_sv::EntitySnapshot &e )
 	}
 }
 
-void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
+void Draw2DOverlays( const hz_sv::PlayerSnapshot &ps )
 {
 	if ( !gWhiteShader )
 		return;
@@ -1446,7 +1446,7 @@ void Draw2DOverlays( const ef2_sv::PlayerSnapshot &ps )
 	}
 }
 
-void InitAmbientSetsFromVfs( ef2_sv::Ef2Server *sv )
+void InitAmbientSetsFromVfs( hz_sv::HazardServer *sv )
 {
 	gLoadedAmbientSets.clear();
 	if ( !sv )
@@ -1484,7 +1484,7 @@ void InitAmbientSetsFromVfs( ef2_sv::Ef2Server *sv )
 	Trap( CG_AS_PARSESETS );
 }
 
-void UpdateAmbientReverb( ef2_sv::Ef2Server *sv, const ef2_sv::PlayerSnapshot &ps, vec3_t viewOrg )
+void UpdateAmbientReverb( hz_sv::HazardServer *sv, const hz_sv::PlayerSnapshot &ps, vec3_t viewOrg )
 {
 	if ( gLoadedAmbientSets.empty() )
 		return;
@@ -1496,9 +1496,9 @@ void UpdateAmbientReverb( ef2_sv::Ef2Server *sv, const ef2_sv::PlayerSnapshot &p
 	const char *chosen = nullptr;
 	if ( ps.valid )
 	{
-		// ef2_cgame never calls CG_CM_LOADMAP; query Ef2Server's loaded .dfw WorldCollision directly.
+		// ef2_cgame never calls CG_CM_LOADMAP; query HazardServer's loaded .dfw WorldCollision directly.
 		const int contents = ( sv && sv->IsMapLoaded() ) ? sv->PointContents( viewOrg ) : 0;
-		if ( ( contents & ( kEf2ContentsWater | kEf2ContentsSlime ) ) != 0 && hasSet( "underwater" ) )
+		if ( ( contents & ( kHzContentsWater | kHzContentsSlime ) ) != 0 && hasSet( "underwater" ) )
 			chosen = "underwater";
 		else if ( ps.reverbType > 0 && !ps.reverbZone.empty() )
 		{
@@ -1575,7 +1575,7 @@ void PumpServerCommands()
 	// sv_ef2_engine.cpp without allocating/zeroing a 6.5 MB snapshot_t per frame (REF-01).
 }
 
-void UpdateEf2AtmosphereAndLights( const ef2_sv::PlayerSnapshot &ps )
+void UpdateEf2AtmosphereAndLights( const hz_sv::PlayerSnapshot &ps )
 {
 	if ( !ps.valid )
 		return;
@@ -1641,7 +1641,7 @@ int ParseCookieStyleId( const std::string &name )
 	return 0;
 }
 
-void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
+void UpdateEpisodeAtmosphereAndCookies( const hz_sv::HazardServer *sv,
 										const vec3_t viewOrg,
 										float dtSec,
 										bool hardCut,
@@ -1722,7 +1722,7 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 		cands.reserve( 32 );
 		for ( size_t i = 0; i < lights.size(); ++i )
 		{
-			const ef2_sv::WorldLightDesc &l = lights[i];
+			const hz_sv::WorldLightDesc &l = lights[i];
 			if ( l.intensity < 0.5f )
 				continue;
 			if ( l.position[2] < viewOrg[2] - 40.0f )
@@ -1746,11 +1746,11 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 			const int maxCount = std::clamp( atm.cookieMaxLights, 1, 8 );
 			for ( const CandLight &c : cands )
 			{
-				const ef2_sv::WorldLightDesc &l = lights[c.idx];
+				const hz_sv::WorldLightDesc &l = lights[c.idx];
 				bool tooClose = false;
 				for ( size_t prev : gCachedCookieLightIndices )
 				{
-					const ef2_sv::WorldLightDesc &p = lights[prev];
+					const hz_sv::WorldLightDesc &p = lights[prev];
 					const float dx = l.position[0] - p.position[0];
 					const float dy = l.position[1] - p.position[1];
 					const float dz = l.position[2] - p.position[2];
@@ -1773,7 +1773,7 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 	{
 		if ( idx >= lights.size() )
 			continue;
-		const ef2_sv::WorldLightDesc &l = lights[idx];
+		const hz_sv::WorldLightDesc &l = lights[idx];
 		refCookieLight_t cl{};
 		VectorCopy( l.position, cl.origin );
 		cl.dir[0] = 0.0f;
@@ -1801,7 +1801,7 @@ void UpdateEpisodeAtmosphereAndCookies( const ef2_sv::Ef2Server *sv,
 	}
 }
 
-void Ef2Cg_Init()
+void HzCg_Init()
 {
 	gModelCache.clear();
 	gShaderCache.clear();
@@ -1832,7 +1832,7 @@ void Ef2Cg_Init()
 
 	gCampaignConfig = df3::CampaignConfig{};
 	std::string mapName;
-	if ( ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer(); sv && sv->IsMapLoaded() )
+	if ( hz_sv::HazardServer *sv = hz_sv::ActiveServer(); sv && sv->IsMapLoaded() )
 	{
 		std::vector<uint8_t> campBuf;
 		std::string campErr;
@@ -1849,7 +1849,7 @@ void Ef2Cg_Init()
 	if ( !mapName.empty() )
 	{
 		gLoadedMap = mapName;
-		if ( ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer(); sv && sv->IsMapLoaded() )
+		if ( hz_sv::HazardServer *sv = hz_sv::ActiveServer(); sv && sv->IsMapLoaded() )
 			LoadEf2Localization( *sv, mapName );
 		const std::string worldPath = "level/" + mapName + ".dfw";
 		Trap( CG_R_LOADWORLDMAP, (intptr_t)worldPath.c_str() );
@@ -1860,7 +1860,7 @@ void Ef2Cg_Init()
 	gSubtitleExpireUs = 0;
 	gObjToastExpireUs = 0;
 	gSubtitleActive = false;
-	ef2_sv::Lipsync_Clear();
+	hz_sv::Lipsync_Clear();
 	gSoundtrack = Ef2Soundtrack{};
 	gPlayingMusicTrack.clear();
 	gLastMusicMood = -1;
@@ -1869,7 +1869,7 @@ void Ef2Cg_Init()
 	gLastFarplaneColor[0] = gLastFarplaneColor[1] = gLastFarplaneColor[2] = -1.0f;
 }
 
-void Ef2Cg_Shutdown()
+void HzCg_Shutdown()
 {
 	CG_Diegetic_Shutdown();
 	cg_fx::CG_Fx_Shutdown();
@@ -1885,7 +1885,7 @@ void Ef2Cg_Shutdown()
 	gLastDynamicLights.fill( 1.0f );
 	gLoadedAmbientSets.clear();
 	gLastServerCmdNum = 0;
-	gFramePlayerSnap = ef2_sv::PlayerSnapshot{};
+	gFramePlayerSnap = hz_sv::PlayerSnapshot{};
 	gHasDialogSpeakerPos = false;
 	gModelCache.clear();
 	gShaderCache.clear();
@@ -1905,7 +1905,7 @@ void Ef2Cg_Shutdown()
 	gDialogText.clear();
 	gLocStrings.clear();
 	gObjDescriptions.clear();
-	ef2_sv::Lipsync_Clear();
+	hz_sv::Lipsync_Clear();
 	gSoundtrack = Ef2Soundtrack{};
 	gPlayingMusicTrack.clear();
 	gLastMusicMood = -1;
@@ -1920,7 +1920,7 @@ void Ef2Cg_Shutdown()
 	gWhiteShader = 0;
 }
 
-void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
+void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 {
 	const float dtSec = ( gPrevFrameTimeUs > 0 && serverTimeUs > gPrevFrameTimeUs )
 		? std::clamp( (float)( serverTimeUs - gPrevFrameTimeUs ) * 1e-6f, 0.0f, 0.1f )
@@ -1937,11 +1937,11 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	CG_Anim_BeginFrame( dtSec, serverTimeUs );
 	++gEntityLerpFrameSeq;
 
-	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
+	hz_sv::HazardServer *sv = hz_sv::ActiveServer();
 	if ( !sv || !sv->IsMapLoaded() )
 		return;
 
-	ef2_sv::PlayerSnapshot ps;
+	hz_sv::PlayerSnapshot ps;
 	sv->GetPlayerSnapshot( ps );
 	gFramePlayerSnap = ps;
 	PumpServerCommands();
@@ -1969,7 +1969,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 	sv->CollectActiveEntities( gEntScratch );
 	gHasDialogSpeakerPos = false;
-	const ef2_sv::EntitySnapshot *dialogSpeakerEnt = nullptr;
+	const hz_sv::EntitySnapshot *dialogSpeakerEnt = nullptr;
 	if ( ps.valid && ps.dialogEntNum >= 0 )
 	{
 		for ( const auto &e : gEntScratch )
@@ -1988,11 +1988,11 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	CG_Camera_EvaluateFrame( ps, rd.width, rd.height, dtSec, serverTimeUs, camOut );
 
 	auto worldWallTrace = []( const float start[3], const float end[3], float &outFrac, void *user ) -> bool {
-		const auto *srv = static_cast<const ef2_sv::Ef2Server *>( user );
+		const auto *srv = static_cast<const hz_sv::HazardServer *>( user );
 		if ( !srv || !srv->World().IsLoaded() )
 			return false;
 		static constexpr float kZero[3] = { 0.0f, 0.0f, 0.0f };
-		ef2_sv::TraceHit hit{};
+		hz_sv::TraceHit hit{};
 		srv->World().TraceSubModel( start, kZero, kZero, end, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
 		outFrac = hit.fraction;
 		return hit.fraction < 1.0f;
@@ -2075,11 +2075,11 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 	VectorCopy( viewOrg, gLastCamPos );
 	VectorCopy( viewAng, gLastCamAng );
-	if ( ef2_diag::Enabled() )
+	if ( hz_diag::Enabled() )
 	{
 		const bool diagCut = ps.valid && ( ps.cinematic || ps.useCamera || ps.letterbox > 0.01f );
 		const float zeroBlend[4] = { 0, 0, 0, 0 };
-		ef2_diag::RecordCutsceneFrame( diagCut, viewOrg, ps.valid ? ps.blend : zeroBlend );
+		hz_diag::RecordCutsceneFrame( diagCut, viewOrg, ps.valid ? ps.blend : zeroBlend );
 	}
 	VectorCopy( viewOrg, rd.vieworg );
 	AnglesToAxis( viewAng, rd.viewaxis );
@@ -2187,7 +2187,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	activePortalEnts.clear();
 	for ( const auto &e : gEntScratch )
 	{
-		if ( e.hidden || e.eType != kEf2EtPortal )
+		if ( e.hidden || e.eType != kHzEtPortal )
 			continue;
 		const float pMin[3] = { e.origin[0] - 64.0f, e.origin[1] - 64.0f, e.origin[2] - 64.0f };
 		const float pMax[3] = { e.origin[0] + 64.0f, e.origin[1] + 64.0f, e.origin[2] + 64.0f };
@@ -2225,7 +2225,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		size_t skyOriginCount = 0;
 		for ( const auto &e : gEntScratch )
 		{
-			if ( ( e.renderfx & kEf2RfSkyOrigin ) && skyOriginCount < 32 )
+			if ( ( e.renderfx & kHzRfSkyOrigin ) && skyOriginCount < 32 )
 			{
 				VectorCopy( e.origin, skyOriginCandidates[skyOriginCount] );
 				skyOriginSections[skyOriginCount] = sv->World().SectionIndexForPoint( e.origin );
@@ -2253,9 +2253,9 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		skyChildren.clear();
 		for ( const auto &e : gEntScratch )
 		{
-			if ( e.hidden || ( e.renderfx & kEf2RfSkyOrigin ) )
+			if ( e.hidden || ( e.renderfx & kHzRfSkyOrigin ) )
 				continue;
-			if ( e.parent != kEf2EntNone && e.parent >= 0 && e.parent != e.number )
+			if ( e.parent != kHzEntNone && e.parent >= 0 && e.parent != e.number )
 			{
 				skyChildren.push_back( &e );
 				continue;
@@ -2277,7 +2277,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			sx.modelIndex = e.modelIndex;
 			sx.anim = e.anim;
 			sx.frame = e.frame;
-			sx.torsoAnim = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
+			sx.torsoAnim = df3::anim::ResolveHzTorsoAnim( e.torsoAnim );
 			sx.torsoFrame = e.torsoFrame;
 			sx.valid = true;
 
@@ -2288,7 +2288,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 			skyParents.emplace( e.number, std::move( sx ) );
 
-			if ( ( e.renderfx & kEf2RfDontDraw ) || e.modelPath.empty() )
+			if ( ( e.renderfx & kHzRfDontDraw ) || e.modelPath.empty() )
 				continue;
 			const qhandle_t hModel = ResolveModelHandle( e.modelPath );
 			if ( hModel <= 0 )
@@ -2314,10 +2314,10 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			se.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
 			SubmitEntityWithCustomShader( *sv, e, se );
 		}
-		for ( const ef2_sv::EntitySnapshot *ep : skyChildren )
+		for ( const hz_sv::EntitySnapshot *ep : skyChildren )
 		{
 			const auto &e = *ep;
-			if ( ( e.renderfx & kEf2RfDontDraw ) || e.modelPath.empty() )
+			if ( ( e.renderfx & kHzRfDontDraw ) || e.modelPath.empty() )
 				continue;
 			auto pit = skyParents.find( e.parent );
 			if ( pit == skyParents.end() || !pit->second.valid )
@@ -2326,13 +2326,13 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			vec3_t attachOrg = { parent.origin[0], parent.origin[1], parent.origin[2] };
 			vec3_t attachAxis[3];
 			std::memcpy( attachAxis, parent.axis, sizeof( attachAxis ) );
-			const int tagIdx = e.tagNum & kEf2TagMask;
+			const int tagIdx = e.tagNum & kHzTagMask;
 			if ( parent.modelIndex > 0 && tagIdx >= 0 )
 			{
 				vec3_t tagOrg;
 				vec3_t tagAxis[3];
-				if ( ef2_sv::EvaluateModelTagByIndex(
-						 *sv, parent.modelIndex, parent.anim & kEf2AnimMask, parent.frame,
+				if ( hz_sv::EvaluateModelTagByIndex(
+						 *sv, parent.modelIndex, parent.anim & kHzAnimMask, parent.frame,
 						 tagIdx, parent.scale, nullptr, 0, false, 0, 0,
 						 parent.worldBones.empty() ? nullptr : parent.worldBones.data(), parent.numWorldBones,
 						 tagOrg, tagAxis ) )
@@ -2385,7 +2385,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 
 	// Submit RT_PORTALSURFACE markers for visible EF2 portal_surface entities (viewscreens, mirrors).
-	for ( const ef2_sv::EntitySnapshot *ep : activePortalEnts )
+	for ( const hz_sv::EntitySnapshot *ep : activePortalEnts )
 	{
 		const auto &e = *ep;
 		refEntity_t pe{};
@@ -2416,14 +2416,14 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	attachedChildren.clear();
 	for ( const auto &e : gEntScratch )
 	{
-		if ( e.hidden || e.eType == kEf2EtPortal || ( e.renderfx & kEf2RfSkyOrigin ) )
+		if ( e.hidden || e.eType == kHzEtPortal || ( e.renderfx & kHzRfSkyOrigin ) )
 			continue;
 		if ( !skyParents.empty() &&
 			 ( skyParents.find( e.number ) != skyParents.end() ||
 			   skyParents.find( e.parent ) != skyParents.end() ) )
 			continue;
 
-		if ( e.eType == kEf2EtBeam || e.eType == kEf2EtMultiBeam )
+		if ( e.eType == kHzEtBeam || e.eType == kHzEtMultiBeam )
 		{
 			const float bMin[3] = { std::min( e.origin[0], e.origin2[0] ),
 									std::min( e.origin[1], e.origin2[1] ),
@@ -2438,7 +2438,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			continue;
 		}
 
-		if ( e.parent != kEf2EntNone && e.parent >= 0 && e.parent != e.number )
+		if ( e.parent != kHzEntNone && e.parent >= 0 && e.parent != e.number )
 		{
 			attachedChildren.push_back( &e );
 			continue;
@@ -2451,7 +2451,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 
 		SubmitEntityDLight( e );
 
-		if ( e.eType == kEf2EtSprite )
+		if ( e.eType == kHzEtSprite )
 		{
 			if ( e.alpha <= 0.01f || e.modelPath.empty() )
 				continue;
@@ -2468,7 +2468,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&sp );
 			continue;
 		}
-		if ( e.eType == kEf2EtDecal )
+		if ( e.eType == kHzEtDecal )
 			continue;
 
 		vec3_t lerpOrg, lerpAng;
@@ -2484,10 +2484,10 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		xform.modelIndex = e.modelIndex;
 		xform.anim = e.anim;
 		xform.frame = e.frame;
-		xform.torsoAnim = df3::anim::ResolveEf2TorsoAnim( e.torsoAnim );
+		xform.torsoAnim = df3::anim::ResolveHzTorsoAnim( e.torsoAnim );
 		xform.torsoFrame = e.torsoFrame;
 		xform.numBoneOverrides = 0;
-		for ( int bi = 0; bi < ef2_sv::EntitySnapshot::kMaxBoneControllers; ++bi )
+		for ( int bi = 0; bi < hz_sv::EntitySnapshot::kMaxBoneControllers; ++bi )
 		{
 			if ( e.boneTag[bi] >= 0 )
 			{
@@ -2508,7 +2508,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		if ( !e.bmodel && e.modelIndex > 0 )
 			EvaluateEntityPose( *sv, e, e.modelIndex, false, ent, &xform.worldBones, &xform.numWorldBones );
 
-		const bool dontDraw = ( e.renderfx & kEf2RfDontDraw ) != 0;
+		const bool dontDraw = ( e.renderfx & kHzRfDontDraw ) != 0;
 		bool appliedRagdollXform = false;
 		if ( !dontDraw && !skipPlayerBody && !e.bmodel && e.modelIndex > 0 )
 		{
@@ -2590,11 +2590,11 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 					auto &ov = gEntOverlays[e.number];
 					if ( ov.hitRemainSec > 0.0f )
 						ov.hitRemainSec = std::max( 0.0f, ov.hitRemainSec - dtSec );
-					const int animKey = e.anim & ( kEf2AnimMask | kEf2AnimToggleBit );
+					const int animKey = e.anim & ( kHzAnimMask | kHzAnimToggleBit );
 					if ( animKey != ov.lastAnimKey )
 					{
 						ov.lastAnimKey = animKey;
-						if ( const char *an = ef2_sv::ModelAnimName( *sv, e.modelIndex, e.anim & kEf2AnimMask ) )
+						if ( const char *an = hz_sv::ModelAnimName( *sv, e.modelIndex, e.anim & kHzAnimMask ) )
 						{
 							const std::string lowAn = LowerAscii( an );
 							const std::string lowM = LowerAscii( e.modelPath );
@@ -2686,7 +2686,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 
 	// Pass 2: Attached child entities (NPC weapons/props + 1st-person player viewmodel).
-	for ( const ef2_sv::EntitySnapshot *ep : attachedChildren )
+	for ( const hz_sv::EntitySnapshot *ep : attachedChildren )
 	{
 		const auto &e = *ep;
 
@@ -2696,11 +2696,11 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			const qhandle_t hVm = ResolveModelHandle( e.viewmodelPath );
 			if ( hVm > 0 )
 			{
-				const int vmAnimKey = e.anim & ( kEf2AnimMask | kEf2AnimToggleBit );
+				const int vmAnimKey = e.anim & ( kHzAnimMask | kHzAnimToggleBit );
 				if ( vmAnimKey != gLastViewmodelAnimKey )
 				{
 					gLastViewmodelAnimKey = vmAnimKey;
-					if ( const char *an = ef2_sv::ModelAnimName( *sv, e.viewmodelIndex, e.anim & kEf2AnimMask ) )
+					if ( const char *an = hz_sv::ModelAnimName( *sv, e.viewmodelIndex, e.anim & kHzAnimMask ) )
 					{
 						const std::string lowAn = LowerAscii( an );
 						if ( lowAn.rfind( "fire", 0 ) == 0 || lowAn.rfind( "altfire", 0 ) == 0 ||
@@ -2745,17 +2745,17 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		vec3_t attachAxis[3];
 		std::memcpy( attachAxis, parent.axis, sizeof( attachAxis ) );
 
-		const int tagIdx = e.tagNum & kEf2TagMask;
+		const int tagIdx = e.tagNum & kHzTagMask;
 		if ( parent.modelIndex > 0 && tagIdx >= 0 )
 		{
 			vec3_t tagOrg;
 			vec3_t tagAxis[3];
-			if ( ef2_sv::EvaluateModelTagByIndex(
-					 *sv, parent.modelIndex, parent.anim & kEf2AnimMask, parent.frame,
+			if ( hz_sv::EvaluateModelTagByIndex(
+					 *sv, parent.modelIndex, parent.anim & kHzAnimMask, parent.frame,
 					 tagIdx, parent.scale,
 					 parent.numBoneOverrides > 0 ? parent.boneOverrides : nullptr, parent.numBoneOverrides,
-					 parent.torsoAnim != 0 && ( parent.torsoAnim & kEf2AnimMask ) > 0,
-					 parent.torsoAnim & kEf2AnimMask, parent.torsoFrame,
+					 parent.torsoAnim != 0 && ( parent.torsoAnim & kHzAnimMask ) > 0,
+					 parent.torsoAnim & kHzAnimMask, parent.torsoFrame,
 					 parent.worldBones.empty() ? nullptr : parent.worldBones.data(), parent.numWorldBones,
 					 tagOrg, tagAxis ) )
 			{
@@ -2789,7 +2789,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			}
 		}
 
-		const bool dontDrawChild = ( e.renderfx & kEf2RfDontDraw ) != 0;
+		const bool dontDrawChild = ( e.renderfx & kHzRfDontDraw ) != 0;
 		if ( !dontDrawChild )
 		{
 			const qhandle_t hModel = ResolveModelHandle( e.modelPath );
@@ -2852,7 +2852,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			const int df3Chan = isVoiceChan ? CHAN_VOICE : CHAN_AUTO;
 			Trap( CG_S_STOPENTITYSOUND, (intptr_t)sev.entityNum, (intptr_t)df3Chan );
 			if ( isVoiceChan && sev.entityNum >= 0 )
-				ef2_sv::Lipsync_Stop( sev.entityNum );
+				hz_sv::Lipsync_Stop( sev.entityNum );
 			continue;
 		}
 		const std::string lowSnd = LowerAscii( sev.soundPath );
@@ -2878,15 +2878,15 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		{
 			MaybeDispatchSubtitle( sev.soundPath, ps.cinematic || ps.useCamera, serverTimeUs );
 			if ( sev.entityNum >= 0 )
-				ef2_sv::Lipsync_Start( *sv, sev.entityNum, sev.soundPath.c_str(), serverTimeUs );
+				hz_sv::Lipsync_Start( *sv, sev.entityNum, sev.soundPath.c_str(), serverTimeUs );
 		}
 		const sfxHandle_t sfx = ResolveSoundHandle( sev.soundPath );
 		if ( sfx <= 0 )
 		{
-			ef2_diag::RecordMissingSound( sev.soundPath );
+			hz_diag::RecordMissingSound( sev.soundPath );
 			continue;
 		}
-		if ( ef2_diag::Enabled() ) ef2_diag::Get().soundsPlayed++;
+		if ( hz_diag::Enabled() ) hz_diag::Get().soundsPlayed++;
 		const bool isVoiceChan = ( sev.channel == 3 || sev.channel == 6 || sev.channel == 7 || isDialogPath );
 		if ( rOut.route == df3::cgame::SoundRoute::LocalGlobalVoice )
 		{
@@ -2909,7 +2909,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		gLastDialogPath = ps.dialogSoundPath;
 		MaybeDispatchSubtitle( ps.dialogSoundPath, ps.cinematic || ps.useCamera, serverTimeUs );
 		if ( ps.dialogEntNum >= 0 )
-			ef2_sv::Lipsync_Start( *sv, ps.dialogEntNum, ps.dialogSoundPath.c_str(), serverTimeUs );
+			hz_sv::Lipsync_Start( *sv, ps.dialogEntNum, ps.dialogSoundPath.c_str(), serverTimeUs );
 	}
 	else if ( gSubtitleActive && serverTimeUs > gSubtitleExpireUs )
 	{
@@ -3083,7 +3083,7 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 		Draw2DOverlays( ps );
 }
 
-void Ef2Cg_FillHudState( hudState_t *hud )
+void HzCg_FillHudState( hudState_t *hud )
 {
 	if ( !hud )
 		return;
@@ -3094,8 +3094,8 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 	hud->reserveAmmo = -1;
 	hud->altAmmo = -1;
 
-	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
-	ef2_sv::PlayerSnapshot ps;
+	hz_sv::HazardServer *sv = hz_sv::ActiveServer();
+	hz_sv::PlayerSnapshot ps;
 	if ( sv && sv->GetPlayerSnapshot( ps ) && ps.valid )
 	{
 		hud->mode = ( ps.cinematic || ps.useCamera || ps.letterbox > 0.01f ) ? 0 : 1;
@@ -3163,18 +3163,18 @@ void Ef2Cg_FillHudState( hudState_t *hud )
 	}
 }
 
-void Ef2Cg_FillDatapadState( datapadState_t *dp )
+void HzCg_FillDatapadState( datapadState_t *dp )
 {
 	if ( !dp )
 		return;
 	std::memset( dp, 0, sizeof( *dp ) );
 	dp->version = DATAPAD_VERSION;
 
-	ef2_sv::Ef2Server *sv = ef2_sv::ActiveServer();
+	hz_sv::HazardServer *sv = hz_sv::ActiveServer();
 	if ( !sv || !sv->IsMapLoaded() )
 		return;
 
-	ef2_sv::PlayerSnapshot ps;
+	hz_sv::PlayerSnapshot ps;
 	if ( sv->GetPlayerSnapshot( ps ) && ps.valid )
 	{
 		dp->health = ps.health;
@@ -3182,7 +3182,7 @@ void Ef2Cg_FillDatapadState( datapadState_t *dp )
 		dp->armor = ps.armor;
 	}
 
-	std::vector<ef2_sv::ObjectiveSnapshot> objs;
+	std::vector<hz_sv::ObjectiveSnapshot> objs;
 	sv->GetObjectives( objs );
 	for ( const auto &o : objs )
 	{
@@ -3215,18 +3215,18 @@ extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, int
 	switch ( command )
 	{
 	case CG_INIT:
-		Ef2Cg_Init();
+		HzCg_Init();
 		return 0;
 
 	case CG_SHUTDOWN:
-		Ef2Cg_Shutdown();
+		HzCg_Shutdown();
 		return 0;
 
 	case CG_CONSOLE_COMMAND:
 		return 0;
 
 	case CG_DRAW_ACTIVE_FRAME:
-		Ef2Cg_DrawActiveFrame( (int64_t)arg0 );
+		HzCg_DrawActiveFrame( (int64_t)arg0 );
 		return 0;
 
 	case CG_CROSSHAIR_PLAYER:
@@ -3243,11 +3243,11 @@ extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, int
 		return 0;
 
 	case CG_GET_HUD_STATE:
-		Ef2Cg_FillHudState( reinterpret_cast<hudState_t *>( arg0 ) );
+		HzCg_FillHudState( reinterpret_cast<hudState_t *>( arg0 ) );
 		return 1;
 
 	case CG_GET_DATAPAD_STATE:
-		Ef2Cg_FillDatapadState( reinterpret_cast<datapadState_t *>( arg0 ) );
+		HzCg_FillDatapadState( reinterpret_cast<datapadState_t *>( arg0 ) );
 		return 1;
 
 	case CG_SET_DIEGETIC_PADD:

@@ -23,7 +23,7 @@ later version".
 #include <string_view>
 #include <vector>
 
-namespace ef2_sv
+namespace hz_sv
 {
 namespace
 {
@@ -495,7 +495,7 @@ void BuildPrimitiveFromTikiArgs(const std::vector<std::string>& args,
 
 } // namespace
 
-dffx::EffectId BuildModelInitEffect(const Ef2Server& sv,
+dffx::EffectId BuildModelInitEffect(const HazardServer& sv,
 									int modelIndex,
 									dffx::IHost& host,
 									dffx::EffectLibrary& library)
@@ -563,7 +563,7 @@ dffx::EffectId BuildModelInitEffect(const Ef2Server& sv,
 	return id;
 }
 
-dffx::EffectId BuildModelAnimEffect(const Ef2Server& sv,
+dffx::EffectId BuildModelAnimEffect(const HazardServer& sv,
 									int modelIndex,
 									int animIdx,
 									dffx::IHost& host,
@@ -679,4 +679,4 @@ dffx::EffectId BuildModelAnimEffect(const Ef2Server& sv,
 	return id;
 }
 
-} // namespace ef2_sv
+} // namespace hz_sv

@@ -60,9 +60,9 @@ void AxisAngleQuat(float ax, float ay, float az, float rad, float out[4])
 	out[3] = std::cos(half);
 }
 
-Df2DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz)
+DfoNode MakeNode(const char* name, int32_t parent, float tx, float ty, float tz)
 {
-	Df2DfoNode n;
+	DfoNode n;
 	n.name = name;
 	n.parent = parent;
 	n.t[0] = tx;
@@ -75,7 +75,7 @@ void TestBindByNameAndForeignClip()
 {
 	// Target skeleton: 4 bones in NON-topological order (child "LeftFinger" at 0,
 	// parent "LeftHand" at 1, "Spine" at 2, root "Hips" at 3) plus rest scale 0.64 on Hips.
-	Df2Dfo skelDfo;
+	DfoAsset skelDfo;
 	dfo_df3::InitModelDefaults(skelDfo);
 	skelDfo.nodes.push_back(MakeNode("LeftFinger", 1, 2.0f, 0.0f, 0.0f));
 	skelDfo.nodes.push_back(MakeNode("LeftHand", 2, 10.0f, 0.0f, 0.0f));
@@ -105,7 +105,7 @@ void TestBindByNameAndForeignClip()
 
 	// Foreign clip: DIFFERENT bone order ("Hips" at 0, "LeftHand" at 1, extra "TailBone" at 2).
 	// Does NOT drive "Spine" or "LeftFinger" (they must remain in rest pose!).
-	Df2Dfo clipDfo;
+	DfoAsset clipDfo;
 	dfo_df3::InitClipDefaults(clipDfo);
 	clipDfo.nodes.push_back(MakeNode("Hips", -1, 0.0f, 0.0f, 36.0f));
 	clipDfo.nodes.push_back(MakeNode("LeftHand", 0, 10.0f, 0.0f, 0.0f));
@@ -119,7 +119,7 @@ void TestBindByNameAndForeignClip()
 	AxisAngleQuat(0.0f, 0.0f, 1.0f, 1.5707963f, q90);
 
 	// Track for LeftHand (source node 1 -> target bone 1, even though order differs)
-	Df2DfoTrack tHand;
+	DfoTrack tHand;
 	tHand.node = 1;
 	tHand.times = { 0.0f, 0.1f };
 	tHand.t = { 10.0f, 0.0f, 0.0f, 14.0f, 0.0f, 0.0f };
@@ -127,7 +127,7 @@ void TestBindByNameAndForeignClip()
 	clipDfo.clip.tracks.push_back(tHand);
 
 	// Extra track for TailBone (not in target skeleton -> safely ignored)
-	Df2DfoTrack tTail;
+	DfoTrack tTail;
 	tTail.node = 2;
 	tTail.times = { 0.0f, 0.1f };
 	tTail.q = { 0, 0, 0, 1, q90[0], q90[1], q90[2], q90[3] };
@@ -170,7 +170,7 @@ void TestBindByNameAndForeignClip()
 		  "undriven bones keep rest pose relative to parent");
 
 	// Collect events in normal and wrapped windows.
-	std::vector<const Df2DfoMarker*> evM;
+	std::vector<const DfoMarker*> evM;
 	std::vector<const dfo_df3::ClipNote*> evN;
 	dfo_anim::CollectEvents(clip, -1.0f, 0.06f, false, evM, evN);
 	Check(evM.size() == 1 && evM[0]->name == "footstep_left" && evN.size() == 1 &&

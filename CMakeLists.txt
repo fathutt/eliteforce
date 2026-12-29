@@ -21,7 +21,7 @@
 cmake_minimum_required(VERSION 3.1...3.31)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.9" CACHE STRING "Minimum OS X deployment version")
 
-set(InOpenJK ON)
+set(HAZARD_BUILD_ACTIVE ON)
 
 set(ProjectName "HazardEngine" CACHE STRING "Project Name")
 project(${ProjectName})
@@ -324,8 +324,8 @@ endif()
 #
 #=============================================================================
 set(Engine "hazard")
-set(DF3Game "hazard_cgame")
-set(RDVulkanRenderer "rd-vulkan_${Architecture}")
+set(HazardCGame "hazard_cgame")
+set(HazardVulkanRenderer "rd-vulkan_${Architecture}")
 
 #=============================================================================
 #
@@ -410,7 +410,7 @@ if(MSVC)
 	endforeach()
 
 	# We don't try to control symbol visibility under MSVC.
-	set(OPENJK_VISIBILITY_FLAGS "")
+	set(HAZARD_VISIBILITY_FLAGS "")
 elseif (("${CMAKE_C_COMPILER_ID}" STREQUAL "GNU") OR ("${CMAKE_C_COMPILER_ID}" MATCHES "Clang"))
 	# I hope this doesn't come back to bite me in the butt later on.
 	# Realistically though, can the C and CXX compilers be different?
@@ -420,7 +420,7 @@ elseif (("${CMAKE_C_COMPILER_ID}" STREQUAL "GNU") OR ("${CMAKE_C_COMPILER_ID}" M
 	# ZLib explicitly declares symbols hidden, rather than defaulting to hidden.
 	#
 	# Note that -fvisibility=hidden is stronger than -fvisibility-inlines-hidden.
-	set(OPENJK_VISIBILITY_FLAGS "-fvisibility=hidden")
+	set(HAZARD_VISIBILITY_FLAGS "-fvisibility=hidden")
 
 	# removes the -rdynamic flag at linking (which causes crashes for some reason)
 	set(CMAKE_SHARED_LIBRARY_LINK_C_FLAGS "")
@@ -531,7 +531,7 @@ endif()
 
 # Which build this is.
 #
-# The string ends up in JK_VERSION, which is what the console prints on the
+# The string ends up in HAZARD_VERSION, which is what the console prints on the
 # first line, what the menu draws in the corner, and what a bug report quotes.
 # It said vUNKNOWN in every build this project has ever produced.
 #
@@ -989,17 +989,17 @@ add_subdirectory(third_party/recastnavigation)
 add_subdirectory(third_party/jolt)
 
 # PHY-11 / PHY-07 / PHY-12: Engine-agnostic rigid-body physics wrapper (DF3 units, Z-up, Pimpl over Jolt).
-add_library(df3physics STATIC
+add_library(hz_physics STATIC
 	"${SrcDir}/physics/physics_world.cpp"
 	"${SrcDir}/physics/physics_colmesh.cpp"
 	"${SrcDir}/physics/debris_pool.cpp"
 	"${SrcDir}/physics/ragdoll_system.cpp"
 	"${SrcDir}/physics/sv_physics_bridge.cpp"
 )
-target_include_directories(df3physics PUBLIC "${SrcDir}")
-target_compile_features(df3physics PUBLIC cxx_std_20)
-set_target_properties(df3physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(df3physics PRIVATE jolt)
+target_include_directories(hz_physics PUBLIC "${SrcDir}")
+target_compile_features(hz_physics PUBLIC cxx_std_20)
+set_target_properties(hz_physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(hz_physics PRIVATE jolt)
 
 # FX-18 / FX-15 / FX-16: Shared, engine-agnostic effects core (DF1/DF2/DF3; zero cgame/Q3/Ghoul2).
 add_library(dffx STATIC
@@ -1016,7 +1016,7 @@ set_target_properties(dffx PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(BuildGame)
 	add_subdirectory("${GameDir}")
 endif()
-add_subdirectory("src/game/fgame")
+add_subdirectory("src/game/sim")
 add_subdirectory(${SrcDir})
 
 

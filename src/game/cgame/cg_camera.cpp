@@ -299,7 +299,7 @@ void TriggerWeaponKickInternal(float strength)
     df3_gcam::TriggerFpsRecoil(gCam.fpsRig, ClassifyEf2Weapon(gCam.prevWeaponName), s > 1.05f, gCam.kickJitterSign);
 }
 
-float ComputeTargetFov(const ef2_sv::PlayerSnapshot& ps, float cvarFov, float cvarZoomFov)
+float ComputeTargetFov(const hz_sv::PlayerSnapshot& ps, float cvarFov, float cvarZoomFov)
 {
     if (!ps.valid) {
         return cvarFov;
@@ -332,7 +332,7 @@ void ResetCutsceneSpline()
     gCam.splineT = 0.0f;
 }
 
-void EvaluateCutsceneSpline(const ef2_sv::PlayerSnapshot& ps, float dtSec, float outOrg[3], float outAng[3],
+void EvaluateCutsceneSpline(const hz_sv::PlayerSnapshot& ps, float dtSec, float outOrg[3], float outAng[3],
                             bool& outHardCut)
 {
     const float* rawOrg = ps.cameraOrigin;
@@ -576,7 +576,7 @@ void CG_Camera_AddTrauma(float amount)
     gCam.trauma = std::clamp(gCam.trauma + amount, 0.0f, 1.0f);
 }
 
-void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth, int viewportHeight, float dtSec,
+void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth, int viewportHeight, float dtSec,
                              int64_t timeUs, CameraFrameOutput& outCam)
 {
     (void)timeUs;
@@ -940,7 +940,7 @@ void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth
     gCam.wasUseCamera = ps.useCamera;
 }
 
-void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const CameraFrameOutput& cam,
+void CG_Camera_ComputeViewmodelPose(const hz_sv::PlayerSnapshot& ps, const CameraFrameOutput& cam,
                                     const float viewAxis[3][3], float dtSec, float outOrigin[3], float outAxis[3][3])
 {
     if (!std::isfinite(dtSec)) {
@@ -994,7 +994,7 @@ void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const Came
     CamMulAxis3x3(localAxis, viewAxis, outAxis);
 }
 
-bool CG_Camera_ApplyThirdPerson(const ef2_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
+bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
                                 int viewportWidth, int viewportHeight, float dtSec, CameraFrameOutput& ioCam)
 {
     bool tpsEnabled = false;

@@ -1900,7 +1900,7 @@ std::string SanitizeDfscriptKey(const std::string& s)
 
 bool ValidateDfoBytes(const std::vector<uint8_t>& bytes, std::string& err)
 {
-	Df2Dfo chkDfo;
+	DfoAsset chkDfo;
 	dfo_df3::Extension chkExt;
 	std::vector<std::string> warnings;
 	if (!dfo_df3::Read(bytes.data(), bytes.size(), chkDfo, chkExt, warnings, err, "DF3"))
@@ -2095,7 +2095,7 @@ bool ExportSkaClipStandalone(const Game& g,
 		return false;
 	}
 
-	Df2Dfo clipDfo;
+	DfoAsset clipDfo;
 	dfo_df3::InitClipDefaults(clipDfo);
 	clipDfo.compilerVersion = 1;
 	clipDfo.clip.name = clipStem;
@@ -2109,7 +2109,7 @@ bool ExportSkaClipStandalone(const Game& g,
 	clipDfo.clip.tracks.reserve(ska.boneNames.size());
 	for (size_t ci = 0; ci < ska.boneNames.size(); ++ci)
 	{
-		Df2DfoNode& cn = clipDfo.nodes[ci];
+		DfoNode& cn = clipDfo.nodes[ci];
 		cn.name = ska.boneNames[ci];
 		cn.parent = -1;
 		if (!ska.frames.empty() && ci < ska.frames[0].bones.size())
@@ -2118,7 +2118,7 @@ bool ExportSkaClipStandalone(const Game& g,
 			std::memcpy(cn.q, ska.frames[0].bones[ci].q, sizeof(cn.q));
 		}
 
-		Df2DfoTrack tr;
+		DfoTrack tr;
 		tr.node = (int32_t)ci;
 		tr.times.resize(ska.frames.size());
 		tr.t.resize(ska.frames.size() * 3u);
@@ -2223,7 +2223,7 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		if (!ParseEf2Tan(tanBytes.data(), tanBytes.size(), tan, err))
 			return false;
 
-		Df2Dfo dfo;
+		DfoAsset dfo;
 		dfo_df3::InitModelDefaults(dfo);
 		dfo.compilerVersion = 1;
 		dfo.radius = tik.radius;
@@ -2232,20 +2232,20 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		ext.skeleton.scale = (tik.scale > 0.0f) ? tik.scale : 1.0f;
 		ext.skeleton.flags = dfo_df3::kSkelCanonicalAxes;
 
-		Df2DfoNode root;
+		DfoNode root;
 		root.name = "origin";
 		root.parent = -1;
 		dfo.nodes.push_back(root);
 		for (const auto& tg : tan.tags)
 		{
-			Df2DfoNode tn;
+			DfoNode tn;
 			tn.name = tg.name;
 			tn.parent = 0;
 			std::memcpy(tn.t, tg.origin, sizeof(tn.t));
 			std::memcpy(tn.q, tg.q, sizeof(tn.q));
 			const int32_t ni = (int32_t)dfo.nodes.size();
 			dfo.nodes.push_back(tn);
-			Df2DfoPoint pt;
+			DfoPoint pt;
 			pt.name = tg.name;
 			pt.node = ni;
 			dfo.points.push_back(std::move(pt));
@@ -2338,13 +2338,13 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		{
 			if (surf.framePositions.empty() || surf.indices.empty())
 				continue;
-			Df2DfoMesh m;
+			DfoMesh m;
 			m.name = surf.name;
 			m.node = 0;
 			m.positions = surf.framePositions[0];
 			m.normals = surf.frameNormals[0];
 			m.uvs = surf.uvs;
-			Df2DfoSurface dsurf;
+			DfoSurface dsurf;
 			auto shIt = tik.surfaceShaders.find(surf.name);
 			if (shIt != tik.surfaceShaders.end() && !shIt->second.empty())
 				dsurf.material = registerMaterial(SelectSurfaceShaderSpec(g, tik, ctx.shaderByName, shIt->second));
@@ -2607,8 +2607,8 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		RigidInverseColMajor4x4(restWorld[bi], &ibms[bi * 16u]);
 	}
 
-	// 5. Assemble Df2Dfo + dfo_df3::Extension
-	Df2Dfo dfo;
+	// 5. Assemble DfoAsset + dfo_df3::Extension
+	DfoAsset dfo;
 	dfo_df3::InitModelDefaults(dfo);
 	dfo.compilerVersion = 1;
 	dfo.radius = tik.radius;
@@ -2630,7 +2630,7 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		std::memcpy(n.q, restLocal[bi].q, sizeof(n.q));
 		if (ToLower(n.name).rfind("tag_", 0) == 0)
 		{
-			Df2DfoPoint pt;
+			DfoPoint pt;
 			pt.name = n.name;
 			pt.node = (int32_t)bi;
 			dfo.points.push_back(std::move(pt));
@@ -2730,7 +2730,7 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 		if (surf.verts.empty() || surf.indices.empty())
 			continue;
 
-		Df2DfoMesh m;
+		DfoMesh m;
 		m.name = surf.name;
 		m.node = 0;
 
@@ -2833,7 +2833,7 @@ bool ConvertEf2TikModelWithCtx(const Game& g,
 			m.uvs[vi * 2u + 1] = sv.uv[1];
 		}
 
-		Df2DfoSurface dsurf;
+		DfoSurface dsurf;
 		auto shIt = tik.surfaceShaders.find(surf.name);
 		if (shIt != tik.surfaceShaders.end() && !shIt->second.empty())
 			dsurf.material = registerMaterial(SelectSurfaceShaderSpec(g, tik, ctx.shaderByName, shIt->second));
@@ -3000,27 +3000,27 @@ bool ConvertStandaloneTan(const Game& g,
 	if (!ParseEf2Tan(tanBytes.data(), tanBytes.size(), tan, err))
 		return false;
 
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::InitModelDefaults(dfo);
 	dfo.compilerVersion = 1;
 	dfo_df3::Extension ext;
 	ext.skeleton.scale = 1.0f;
 	ext.skeleton.flags = dfo_df3::kSkelCanonicalAxes;
 
-	Df2DfoNode root;
+	DfoNode root;
 	root.name = "origin";
 	root.parent = -1;
 	dfo.nodes.push_back(root);
 	for (const auto& tg : tan.tags)
 	{
-		Df2DfoNode tn;
+		DfoNode tn;
 		tn.name = tg.name;
 		tn.parent = 0;
 		std::memcpy(tn.t, tg.origin, sizeof(tn.t));
 		std::memcpy(tn.q, tg.q, sizeof(tn.q));
 		const int32_t ni = (int32_t)dfo.nodes.size();
 		dfo.nodes.push_back(tn);
-		Df2DfoPoint pt;
+		DfoPoint pt;
 		pt.name = tg.name;
 		pt.node = ni;
 		dfo.points.push_back(std::move(pt));
@@ -3033,13 +3033,13 @@ bool ConvertStandaloneTan(const Game& g,
 	{
 		if (surf.framePositions.empty() || surf.indices.empty())
 			continue;
-		Df2DfoMesh m;
+		DfoMesh m;
 		m.name = surf.name;
 		m.node = 0;
 		m.positions = surf.framePositions[0];
 		m.normals = surf.frameNormals[0];
 		m.uvs = surf.uvs;
-		Df2DfoSurface dsurf;
+		DfoSurface dsurf;
 		dsurf.indices = surf.indices;
 		m.surfaces.push_back(std::move(dsurf));
 

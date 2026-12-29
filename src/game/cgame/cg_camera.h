@@ -19,7 +19,7 @@ later version".
 #include <cmath>
 #include <cstdint>
 
-namespace ef2_sv
+namespace hz_sv
 {
 struct PlayerSnapshot;
 }
@@ -527,11 +527,11 @@ void CG_Camera_Init(intptr_t (*syscall)(const intptr_t*));
 void CG_Camera_Reset();
 
 // Evaluate smoothed world camera origin, angles, Hor+ FOV, zoom sensitivity, and cutscene spline/blend.
-void CG_Camera_EvaluateFrame(const ef2_sv::PlayerSnapshot& ps, int viewportWidth, int viewportHeight, float dtSec,
+void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth, int viewportHeight, float dtSec,
                              int64_t timeUs, CameraFrameOutput& outCam);
 
 // Optional P5-6 / ENG-40 third-person gameplay camera override (active when cg_thirdperson != 0).
-bool CG_Camera_ApplyThirdPerson(const ef2_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
+bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
                                 int viewportWidth, int viewportHeight, float dtSec, CameraFrameOutput& ioCam);
 
 // Optional CAM-02 procedural TNG dialogue director override for unscripted cinematic briefings.
@@ -545,7 +545,7 @@ bool CG_Camera_ComputeCutsceneHeroLights(const float headEyePos[3], const float 
                                          float outRadii[3]);
 
 // Evaluate first-person weapon viewmodel pose (inertia spring sway, Figure-8 bob, heave, kickback).
-void CG_Camera_ComputeViewmodelPose(const ef2_sv::PlayerSnapshot& ps, const CameraFrameOutput& cam,
+void CG_Camera_ComputeViewmodelPose(const hz_sv::PlayerSnapshot& ps, const CameraFrameOutput& cam,
                                     const float viewAxis[3][3], float dtSec, float outOrigin[3],
                                     float outAxis[3][3]);
 

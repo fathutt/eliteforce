@@ -587,7 +587,7 @@ void SplitModelSkin(const std::string& spec, std::string& outDir, std::string& o
 	}
 }
 
-bool WriteValidatedDfoAndScript(const Df2Dfo& dfo,
+bool WriteValidatedDfoAndScript(const DfoAsset& dfo,
 								const dfo_df3::Extension& ext,
 								const std::string& modelRelNoExt,
 								const std::string& dfscriptText,
@@ -600,7 +600,7 @@ bool WriteValidatedDfoAndScript(const Df2Dfo& dfo,
 		return false;
 	if (validate)
 	{
-		Df2Dfo chk;
+		DfoAsset chk;
 		dfo_df3::Extension chkExt;
 		std::vector<std::string> warnings;
 		if (!dfo_df3::Read(dfoBytes.data(), dfoBytes.size(), chk, chkExt, warnings, err, "DF3"))
@@ -642,7 +642,7 @@ bool ConvertOneMd3(const Game& g,
 	auto skinMap = ParseSkinFile(g, stemNoExt + ".skin");
 	if (skinMap.empty()) skinMap = ParseSkinFile(g, stemNoExt + "_default.skin");
 
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.profile = dfo_df3::kProfile;
 	dfo.profileRev = dfo_df3::kProfileRev;
 	dfo.metresPerUnit = dfo_df3::kMetresPerUnit;
@@ -650,7 +650,7 @@ bool ConvertOneMd3(const Game& g,
 	dfo.forwardAxis = dfo_df3::kForwardAxis;
 	dfo.rightAxis = dfo_df3::kRightAxis;
 
-	Df2DfoNode root;
+	DfoNode root;
 	root.name = "root";
 	root.parent = -1;
 	dfo.nodes.push_back(root);
@@ -670,7 +670,7 @@ bool ConvertOneMd3(const Game& g,
 		return idx;
 	};
 
-	std::vector<Df2DfoMesh> meshes;
+	std::vector<DfoMesh> meshes;
 	std::vector<dfo_df3::MeshSkin> meshSkins;
 	for (const auto& s : md3.surfaces)
 	{
@@ -681,7 +681,7 @@ bool ConvertOneMd3(const Game& g,
 		if (sh.empty() && !skinMap.empty()) sh = skinMap.begin()->second;
 		const uint32_t matIdx = internMat(sh);
 
-		Df2DfoMesh m;
+		DfoMesh m;
 		m.name = s.name.empty() ? "surface" : ToLower(s.name);
 		m.node = 0;
 		const size_t nv = (size_t)s.numVerts;
@@ -689,7 +689,7 @@ bool ConvertOneMd3(const Game& g,
 		m.normals.assign(s.normal.begin(), s.normal.begin() + (ptrdiff_t)(nv * 3u));
 		m.uvs.assign(s.st.begin(), s.st.begin() + (ptrdiff_t)(nv * 2u));
 
-		Df2DfoSurface surf;
+		DfoSurface surf;
 		surf.material = matIdx;
 		surf.indices = s.tris;
 		m.surfaces.push_back(std::move(surf));
@@ -714,7 +714,7 @@ bool ConvertOneMd3(const Game& g,
 	{
 		for (const auto& tg : md3.tags[0])
 		{
-			Df2DfoPoint pt;
+			DfoPoint pt;
 			pt.name = tg.name;
 			pt.node = 0;
 			MdrBoneMatrix tm;
@@ -859,7 +859,7 @@ bool ConvertOneEf1Npc(const Game& g,
 	const int headBoneIdx = hasHead ? (L + U) : -1;
 	const int totalBones = L + U + (hasHead ? 1 : 0);
 
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo.profile = dfo_df3::kProfile;
 	dfo.profileRev = dfo_df3::kProfileRev;
 	dfo.metresPerUnit = dfo_df3::kMetresPerUnit;
@@ -909,7 +909,7 @@ bool ConvertOneEf1Npc(const Game& g,
 	// Register tags as DFO points (including tag_weapon / tag_head / tag_torso / tag_mouth).
 	auto addTagPoint = [&](const std::string& name, int nodeIdx) {
 		if (nodeIdx < 0 || nodeIdx >= totalBones) return;
-		Df2DfoPoint pt;
+		DfoPoint pt;
 		pt.name = name;
 		pt.node = nodeIdx;
 		dfo.points.push_back(std::move(pt));
@@ -926,7 +926,7 @@ bool ConvertOneEf1Npc(const Game& g,
 		{
 			for (const auto& tg : headMd3.tags[0])
 			{
-				Df2DfoPoint pt;
+				DfoPoint pt;
 				pt.name = tg.name;
 				pt.node = headBoneIdx;
 				pt.t[0] = tg.origin[0]; pt.t[1] = tg.origin[1]; pt.t[2] = tg.origin[2];
@@ -946,7 +946,7 @@ bool ConvertOneEf1Npc(const Game& g,
 		return idx;
 	};
 
-	std::vector<Df2DfoMesh> meshes;
+	std::vector<DfoMesh> meshes;
 	std::vector<dfo_df3::MeshSkin> meshSkins;
 
 	auto appendMdrPart = [&](const ParsedMdr& part, int boneOffset, const std::map<std::string, std::string>& skin) {
@@ -959,7 +959,7 @@ bool ConvertOneEf1Npc(const Game& g,
 			if (sh.empty() && !skin.empty()) sh = skin.begin()->second;
 			const uint32_t matIdx = internMat(sh);
 
-			Df2DfoMesh m;
+			DfoMesh m;
 			m.name = s.name.empty() ? "surface" : ToLower(s.name);
 			m.node = boneOffset;
 			const size_t nv = s.verts.size();
@@ -1016,7 +1016,7 @@ bool ConvertOneEf1Npc(const Game& g,
 				m.uvs[vi * 2u + 0] = v.uv[0]; m.uvs[vi * 2u + 1] = v.uv[1];
 			}
 
-			Df2DfoSurface surf;
+			DfoSurface surf;
 			surf.material = matIdx;
 			surf.indices = s.indices;
 			m.surfaces.push_back(std::move(surf));
@@ -1046,7 +1046,7 @@ bool ConvertOneEf1Npc(const Game& g,
 			if (sh.empty() && !headSkin.empty()) sh = headSkin.begin()->second;
 			const uint32_t matIdx = internMat(sh);
 
-			Df2DfoMesh m;
+			DfoMesh m;
 			m.name = s.name.empty() ? "head" : ToLower(s.name);
 			m.node = headBoneIdx;
 			const size_t nv = (size_t)s.numVerts;
@@ -1074,7 +1074,7 @@ bool ConvertOneEf1Npc(const Game& g,
 				m.normals[vi * 3u + 0] = nx; m.normals[vi * 3u + 1] = ny; m.normals[vi * 3u + 2] = nz;
 			}
 
-			Df2DfoSurface surf;
+			DfoSurface surf;
 			surf.material = matIdx;
 			surf.indices = s.tris;
 			m.surfaces.push_back(std::move(surf));
@@ -1110,7 +1110,7 @@ bool ConvertOneEf1Npc(const Game& g,
 		const int nFrames = std::min(seq.numFrames, 240);
 		if (nFrames <= 0) return {};
 
-		Df2Dfo clipDfo;
+		DfoAsset clipDfo;
 		clipDfo.profile = dfo_df3::kProfile;
 		clipDfo.profileRev = dfo_df3::kProfileRev;
 		clipDfo.bClip = true;

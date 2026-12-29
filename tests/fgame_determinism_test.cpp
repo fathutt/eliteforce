@@ -23,7 +23,7 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "_pch_cpp.h"
 #include "archive.h"
-#include "g_utils.h"
+#include "sim_utils.h"
 #include "gamecvars.h"
 #include "level.h"
 
@@ -76,7 +76,7 @@ cvar_t *StubCvar( const char *name, const char *value, int /*flags*/ ) {
 	auto &cv = gMemVfs.cvars[ key ];
 	if ( value ) {
 		cv.integer = std::atoi( value );
-		cv.value = static_cast<float>( std::atof( value ) );
+		cv.value = std::strtof( value, nullptr );
 	}
 	return &cv;
 }

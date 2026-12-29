@@ -180,11 +180,11 @@ CFG
 
     forbid_log "\.pk3" "[$game] unexpected .pk3 reference in log" "$log"
     assert_log "paths[[:space:]]+[01] pack\(s\)" "[$game] expected <=1 pack (embedded assets.zip only)" "$log"
-    assert_log "Map: ${map} \(data:" "[$game] Ef2Server did not load map ${map}" "$log"
+    assert_log "Map: ${map} \(data:" "[$game] HazardServer did not load map ${map}" "$log"
     assert_log "Saved EF2 game to saves/rf_roundtrip\.sav \(map=${map}\)" "[$game] savegame failed" "$log"
     assert_log "Loaded EF2 game from saves/rf_roundtrip\.sav" "[$game] loadgame round-trip failed" "$log"
     assert_log "OpenAL: pool .*, 0 error\(s\)" "[$game] OpenAL errors or missing shutdown" "$log"
-    forbid_log "Failed to open savegame|Ef2Server::LoadMap.*failed|Assertion .* failed|AddressSanitizer|LeakSanitizer|runtime error:|VUID-" \
+    forbid_log "Failed to open savegame|HazardServer::LoadMap.*failed|Assertion .* failed|AddressSanitizer|LeakSanitizer|runtime error:|VUID-" \
         "[$game] save/load or runtime error detected" "$log"
     check_wav "$wav" "$game/$map"
 

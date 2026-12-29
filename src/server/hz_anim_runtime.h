@@ -21,10 +21,10 @@ later version".
 #include <string>
 #include <vector>
 
-namespace ef2_sv
+namespace hz_sv
 {
 
-class Ef2Server;
+class HazardServer;
 
 struct AnimFiredMarker
 {
@@ -124,9 +124,9 @@ void AnimRuntime_Shutdown();
 void AnimRuntime_BeginFrame(float dtSec, int64_t timeUs);
 void AnimRuntime_TriggerHitFlinch(int stateKey, float intensity = 1.0f, float dirSign = 1.0f);
 void AnimRuntime_TriggerViewmodelRecoil(float strength = 1.0f, bool altFire = false);
-bool AnimRuntime_GetFootProbeXY(const Ef2Server& sv, int stateKey, int modelIndex, float outModelXY[2][2]);
-bool AnimRuntime_EvaluateEntity(const Ef2Server& sv, const AnimEvalInput& in, AnimEvalOutput& out);
-void AnimRuntime_ApplyFacialAndLipsyncMorphs(const Ef2Server& sv,
+bool AnimRuntime_GetFootProbeXY(const HazardServer& sv, int stateKey, int modelIndex, float outModelXY[2][2]);
+bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in, AnimEvalOutput& out);
+void AnimRuntime_ApplyFacialAndLipsyncMorphs(const HazardServer& sv,
 											 int modelIndex,
 											 const AnimFacialMorphWeights& face,
 											 int viseme,
@@ -136,6 +136,6 @@ void AnimRuntime_ApplyFacialAndLipsyncMorphs(const Ef2Server& sv,
 											 std::vector<float>& weights,
 											 bool& anyNonZero);
 
-} // namespace ef2_sv
+} // namespace hz_sv
 
 #endif // HZ_SERVER_ANIM_RUNTIME_H

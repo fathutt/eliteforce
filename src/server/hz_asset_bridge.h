@@ -23,10 +23,10 @@ later version".
 #include <string_view>
 #include <vector>
 
-namespace ef2_sv
+namespace hz_sv
 {
 
-class Ef2Server;
+class HazardServer;
 
 struct ScriptHeaderInfo
 {
@@ -105,7 +105,7 @@ struct FloorplanView
 	int FloorForZ(float z) const;
 };
 
-bool LoadFloorplanView(Ef2Server& sv, const std::string& mapName, FloorplanView& out);
+bool LoadFloorplanView(HazardServer& sv, const std::string& mapName, FloorplanView& out);
 
 struct LipsyncSample
 {
@@ -115,7 +115,7 @@ struct LipsyncSample
 	float openness = 0.0f;
 };
 
-void Lipsync_Start(Ef2Server& sv, int entityNum, const char* soundPath, int64_t nowUs);
+void Lipsync_Start(HazardServer& sv, int entityNum, const char* soundPath, int64_t nowUs);
 void Lipsync_Stop(int entityNum);
 bool Lipsync_Sample(int entityNum, int64_t nowUs, LipsyncSample& outSample);
 void Lipsync_Clear();
@@ -128,22 +128,22 @@ struct BoneOverrideDesc
 	bool hasAngles = false;
 };
 
-const char* ModelName(const Ef2Server& sv, int modelIndex);
-float ModelScale(const Ef2Server& sv, int modelIndex);
-bool ModelStaticBounds(const Ef2Server& sv, int modelIndex, float outMins[3], float outMaxs[3]);
-bool ModelBoundsForScale(const Ef2Server& sv, int modelIndex, float scale, float outMins[3], float outMaxs[3]);
-int ModelBoneCount(const Ef2Server& sv, int modelIndex);
-int ModelNumAnims(const Ef2Server& sv, int modelIndex);
-int ModelAnimNumFrames(const Ef2Server& sv, int modelIndex, int animIdx);
-float ModelFrameTime(const Ef2Server& sv, int modelIndex, int animIdx, int frame);
-const char* ModelAnimName(const Ef2Server& sv, int modelIndex, int animIdx);
-const char* ModelAnimAlias(const Ef2Server& sv, int modelIndex, int animIdx);
-int ModelMorphCount(const Ef2Server& sv, int modelIndex);
-uint64_t ModelNoCustomShaderMask(const Ef2Server& sv, int modelIndex);
-const char* ResolveModelSoundAlias(const Ef2Server& sv, int modelIndex, const char* alias);
-const char* ResolveGlobalSoundAlias(const Ef2Server& sv, const char* alias);
+const char* ModelName(const HazardServer& sv, int modelIndex);
+float ModelScale(const HazardServer& sv, int modelIndex);
+bool ModelStaticBounds(const HazardServer& sv, int modelIndex, float outMins[3], float outMaxs[3]);
+bool ModelBoundsForScale(const HazardServer& sv, int modelIndex, float scale, float outMins[3], float outMaxs[3]);
+int ModelBoneCount(const HazardServer& sv, int modelIndex);
+int ModelNumAnims(const HazardServer& sv, int modelIndex);
+int ModelAnimNumFrames(const HazardServer& sv, int modelIndex, int animIdx);
+float ModelFrameTime(const HazardServer& sv, int modelIndex, int animIdx, int frame);
+const char* ModelAnimName(const HazardServer& sv, int modelIndex, int animIdx);
+const char* ModelAnimAlias(const HazardServer& sv, int modelIndex, int animIdx);
+int ModelMorphCount(const HazardServer& sv, int modelIndex);
+uint64_t ModelNoCustomShaderMask(const HazardServer& sv, int modelIndex);
+const char* ResolveModelSoundAlias(const HazardServer& sv, int modelIndex, const char* alias);
+const char* ResolveGlobalSoundAlias(const HazardServer& sv, const char* alias);
 
-bool EvaluateModelTagAny(const Ef2Server& sv,
+bool EvaluateModelTagAny(const HazardServer& sv,
 						 int modelIndex,
 						 int anim,
 						 int frame,
@@ -152,7 +152,7 @@ bool EvaluateModelTagAny(const Ef2Server& sv,
 						 float outOrigin[3],
 						 float outAxis[3][3]);
 
-bool EvaluateModelTagByIndex(const Ef2Server& sv,
+bool EvaluateModelTagByIndex(const HazardServer& sv,
 							 int modelIndex,
 							 int anim,
 							 int frame,
@@ -168,7 +168,7 @@ bool EvaluateModelTagByIndex(const Ef2Server& sv,
 							 float outOrigin[3],
 							 float outAxis[3][3]);
 
-bool EvaluateModelTagByName(const Ef2Server& sv,
+bool EvaluateModelTagByName(const HazardServer& sv,
 							int modelIndex,
 							int anim,
 							int frame,
@@ -209,11 +209,11 @@ void RagdollHost_Shutdown();
 void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled);
 void RagdollHost_ClearRagdolls();
 void RagdollHost_DestroyRagdoll(int entityNum);
-bool RagdollHost_SpawnOrFallback(const Ef2Server& sv, const RagdollSpawnRequest& req);
+bool RagdollHost_SpawnOrFallback(const HazardServer& sv, const RagdollSpawnRequest& req);
 bool RagdollHost_HasRagdoll(int entityNum);
 bool RagdollHost_HasFallbackBody(int entityNum);
 bool RagdollHost_ReadFallbackTransform(int entityNum, float outOrigin[3], float outAxis[9]);
-bool RagdollHost_ReadSkinMatrices(const Ef2Server& sv,
+bool RagdollHost_ReadSkinMatrices(const HazardServer& sv,
 								  int entityNum,
 								  int modelIndex,
 								  const float entityOrigin[3],
@@ -233,6 +233,6 @@ void DebrisHost_CollectRenderQuads(const float viewOrg[3],
 								   std::vector<DebrisRenderQuad>& outAlpha,
 								   std::vector<DebrisRenderQuad>& outAdditive);
 
-} // namespace ef2_sv
+} // namespace hz_sv
 
 #endif // HZ_SERVER_ASSET_BRIDGE_H

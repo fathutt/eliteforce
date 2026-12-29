@@ -149,7 +149,7 @@ void TestNaNAndZeroDtGuards()
     CHECK(Near(pos, 2.5f, 1e-5f) && Near(vel, -1.5f, 1e-5f));
 
     CG_Camera_Init(nullptr);
-    ef2_sv::PlayerSnapshot ps;
+    hz_sv::PlayerSnapshot ps;
     ps.valid = true;
     ps.origin[2] = 100.0f;
     ps.viewheight = 68.0f;
@@ -168,7 +168,7 @@ void TestNaNAndZeroDtGuards()
 void TestTeleportAndCutsceneHardCutAndBlend()
 {
     CG_Camera_Init(nullptr);
-    ef2_sv::PlayerSnapshot ps;
+    hz_sv::PlayerSnapshot ps;
     ps.valid = true;
     ps.origin[0] = 10.0f;
     ps.origin[1] = 20.0f;
@@ -220,7 +220,7 @@ void TestTeleportAndCutsceneHardCutAndBlend()
 void TestClockConsistentWeaponKicks()
 {
     CG_Camera_Init(nullptr);
-    ef2_sv::PlayerSnapshot ps;
+    hz_sv::PlayerSnapshot ps;
     ps.valid = true;
     ps.weaponName = "Phaser";
     ps.maxShotsLeft = 100;
@@ -416,7 +416,7 @@ void TestTngCinematographyLensesFraming180RuleAndCollision()
     // 5. Cutscene Hard Cut detector keeps fast flying .cam paths smooth while cutting on real shots (> 160u or > 45 deg).
     {
         CG_Camera_Init(nullptr);
-        ef2_sv::PlayerSnapshot ps;
+        hz_sv::PlayerSnapshot ps;
         ps.valid = true;
         ps.useCamera = true;
         ps.cinematic = true;
@@ -591,7 +591,7 @@ void TestFix05FxScaleHiddenSendOncePortalAndMusic()
 void TestRef01SubTickFirstPersonAndCameraCutBit()
 {
     CG_Camera_Init(nullptr);
-    ef2_sv::PlayerSnapshot ps;
+    hz_sv::PlayerSnapshot ps;
     ps.valid = true;
     ps.origin[0] = 200.0f;
     ps.origin[1] = 0.0f;

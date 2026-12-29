@@ -59,7 +59,7 @@ std::string ToLowerAscii(std::string s)
 	return s;
 }
 
-ef2_sv::HostEnv MakeTestHostEnv(
+hz_sv::HostEnv MakeTestHostEnv(
 	const fs::path& dataDir,
 	std::shared_ptr<std::unordered_map<std::string, std::string>> sharedCvars = nullptr)
 {
@@ -98,7 +98,7 @@ ef2_sv::HostEnv MakeTestHostEnv(
 
 	(*st->cvars)["com_game"] = ToLowerAscii(dataDir.filename().string());
 
-	ef2_sv::HostEnv env;
+	hz_sv::HostEnv env;
 	env.defaultViewheight = cfg.playerViewheight;
 	env.cinematicSkipFallback = cfg.cinematicSkipFallback;
 	env.defaultPlayerName = "Munro";
@@ -181,8 +181,8 @@ void TestWorldCollisionBoxSweep()
 	const float boxMaxs[3] = { 10.0f, 10.0f, 40.0f };
 	const float boxOrg[3] = { 0.0f, 0.0f, 0.0f };
 
-	ef2_sv::TraceHit hit;
-	ef2_sv::WorldCollision::TraceBox(start, mins, maxs, end, boxMins, boxMaxs, boxOrg, nullptr, 1, 42, hit);
+	hz_sv::TraceHit hit;
+	hz_sv::WorldCollision::TraceBox(start, mins, maxs, end, boxMins, boxMaxs, boxOrg, nullptr, 1, 42, hit);
 	Check(hit.entityNum == 42 && hit.fraction > 0.35f && hit.fraction < 0.45f,
 		  "WorldCollision::TraceBox hits front face of AABB");
 	Check(std::fabs(hit.planeNormal[0] + 1.0f) < 1e-3f, "WorldCollision::TraceBox normal points -X");
@@ -266,7 +266,7 @@ void TestPlayerClipAndColMeshFloor()
 	std::string err;
 	Check(dfw::WriteBytes(w, bytes, err), ("dfw::WriteBytes failed: " + err).c_str());
 
-	ef2_sv::WorldCollision col;
+	hz_sv::WorldCollision col;
 	Check(col.Load(bytes, {}, err), ("WorldCollision::Load failed: " + err).c_str());
 
 	// 1. Playerclip brush must translate DF3 bit 4 -> EF2 CONTENTS_PLAYERCLIP (1<<16), NOT SLIME (1<<4).
@@ -280,7 +280,7 @@ void TestPlayerClipAndColMeshFloor()
 	const float end[3] = { -70.0f, 0.0f, -32.0f };
 	const float mins[3] = { -15.0f, -15.0f, 0.0f };
 	const float maxs[3] = { 15.0f, 15.0f, 96.0f };
-	ef2_sv::TraceHit hit;
+	hz_sv::TraceHit hit;
 	col.TraceSubModel(start, mins, maxs, end, 0, 1 | (1 << 16), nullptr, nullptr, hit);
 	Check(!hit.allsolid && !hit.startsolid && hit.fraction > 0.45f && hit.fraction < 0.55f && hit.planeNormal[2] > 0.9f,
 		  "Swept player AABB rim stops cleanly on ColMesh floor instead of falling through");
@@ -291,13 +291,13 @@ void TestPlayerClipAndColMeshFloor()
 	//    and starting flush at z = 0.0 must not tunnel through.
 	const float invStart[3] = { -32.0f, 32.0f, 16.0f };
 	const float invEnd[3] = { -32.0f, 32.0f, -16.0f };
-	ef2_sv::TraceHit invHit;
+	hz_sv::TraceHit invHit;
 	col.TraceSubModel(invStart, mins, maxs, invEnd, 0, 1, nullptr, nullptr, invHit);
 	Check(invHit.fraction < 0.6f && invHit.planeNormal[2] > 0.9f,
 		  "Inverted-winding ColMesh floor stops swept player AABB");
 	const float flushStart[3] = { 0.0f, 0.0f, 0.0f };
 	const float flushEnd[3] = { 0.0f, 0.0f, -10.0f };
-	ef2_sv::TraceHit flushHit;
+	hz_sv::TraceHit flushHit;
 	col.TraceSubModel(flushStart, mins, maxs, flushEnd, 0, 1, nullptr, nullptr, flushHit);
 	Check(flushHit.fraction < 0.1f, "Exact-contact player AABB at z=0 does not tunnel through ColMesh floor");
 
@@ -318,7 +318,7 @@ void TestPlayerClipAndColMeshFloor()
 		std::vector<uint8_t> aBytes;
 		std::string aErr;
 		Check(dfw::WriteBytes(aw, aBytes, aErr), "AI-01 area world WriteBytes succeeds");
-		ef2_sv::WorldCollision aCol;
+		hz_sv::WorldCollision aCol;
 		Check(aCol.Load(aBytes, {}, aErr), "AI-01 area world Load succeeds");
 		int a1 = -1, c1 = -1, a2 = -1, c2 = -1;
 		const float p1[3] = { -32.0f, 0.0f, 0.0f };
@@ -344,15 +344,15 @@ void TestLiveEf2CampaignMaps()
 	if (!fs::is_regular_file(fs::path(dataDir) / "level/s02e01_sfa.dfw"))
 		return;
 
-	ef2_sv::Ef2Server sv;
+	hz_sv::HazardServer sv;
 	const std::string saveDir = (fs::temp_directory_path() / "ef2_server_test_saves").string();
 	std::string err;
 	sv.SetHostEnv(MakeTestHostEnv(dataDir));
-	Check(sv.Init(dataDir, saveDir, err), ("Ef2Server::Init failed: " + err).c_str());
+	Check(sv.Init(dataDir, saveDir, err), ("HazardServer::Init failed: " + err).c_str());
 	if (!sv.IsInitialized())
 		return;
 
-	Check(sv.LoadMap("s02e01_sfa", err), ("Ef2Server::LoadMap(s02e01_sfa) failed: " + err).c_str());
+	Check(sv.LoadMap("s02e01_sfa", err), ("HazardServer::LoadMap(s02e01_sfa) failed: " + err).c_str());
 	if (!sv.IsMapLoaded())
 		return;
 
@@ -367,7 +367,7 @@ void TestLiveEf2CampaignMaps()
 			break;
 		++okFrames;
 	}
-	Check(okFrames == 200, "Ef2Server ran 200 frames on s02e01_sfa without error");
+	Check(okFrames == 200, "HazardServer ran 200 frames on s02e01_sfa without error");
 
 	const auto st = sv.GetStats();
 	std::printf("ef2_server_test s02e01_sfa: frames=%d time=%dms activeEnts=%d linkedEnts=%d models=%d "
@@ -380,12 +380,12 @@ void TestLiveEf2CampaignMaps()
 	Check(st.registeredModels >= 5, "s02e01_sfa registered >= 5 DFO models");
 	Check(st.traceCount > 0, "s02e01_sfa executed world collision traces");
 
-	ef2_sv::PlayerSnapshot ps;
+	hz_sv::PlayerSnapshot ps;
 	Check(sv.GetPlayerSnapshot(ps) && ps.valid, "GetPlayerSnapshot returns valid player state");
 	uint8_t areaMask[32] = {};
 	sv.World().WriteAreaMask(ps.origin, areaMask);
 
-	std::vector<ef2_sv::SoundEvent> soundEvents;
+	std::vector<hz_sv::SoundEvent> soundEvents;
 	sv.DrainSoundEvents(soundEvents);
 	for (const auto& ev : soundEvents)
 	{
@@ -393,7 +393,7 @@ void TestLiveEf2CampaignMaps()
 			  ("SoundEvent leaked unlocalized path: " + ev.soundPath).c_str());
 	}
 
-	std::vector<ef2_sv::EntitySnapshot> snaps;
+	std::vector<hz_sv::EntitySnapshot> snaps;
 	sv.CollectActiveEntities(snaps);
 	Check(!snaps.empty(), "CollectActiveEntities returned snapshots");
 	int skinnedModelsChecked = 0;
@@ -443,7 +443,7 @@ void TestLiveEf2CampaignMaps()
 			break;
 		++postLoadFrames;
 	}
-	Check(postLoadFrames == 50, "Ef2Server ran 50 frames post-ReadLevelSave without error");
+	Check(postLoadFrames == 50, "HazardServer ran 50 frames post-ReadLevelSave without error");
 	sv.Shutdown();
 
 	// Verify EF1 game switch & EF1 -> EF2 Season handoff resets sv_defaultviewheight cleanly.
@@ -452,9 +452,9 @@ void TestLiveEf2CampaignMaps()
 	{
 		auto sharedCvars = std::make_shared<std::unordered_map<std::string, std::string>>();
 		sv.SetHostEnv(MakeTestHostEnv(ef1Dir, sharedCvars));
-		Check(sv.Init(ef1Dir.string(), saveDir, err), ("EF1 Ef2Server::Init failed: " + err).c_str());
+		Check(sv.Init(ef1Dir.string(), saveDir, err), ("EF1 HazardServer::Init failed: " + err).c_str());
 		Check(sv.LoadMap("uss_voyager", err), ("EF1 LoadMap(uss_voyager) failed: " + err).c_str());
-		std::vector<ef2_sv::EntitySnapshot> beforeSnaps, afterSnaps;
+		std::vector<hz_sv::EntitySnapshot> beforeSnaps, afterSnaps;
 		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
 		sv.CollectActiveEntities(beforeSnaps);
 		for (int f = 0; f < 30; ++f)
@@ -483,9 +483,9 @@ void TestLiveEf2CampaignMaps()
 			Check(sv.LoadMap("s01e01_borg_prologue", err),
 				  ("EF1 LoadMap(s01e01_borg_prologue) failed: " + err).c_str());
 			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
-			ef2_sv::PlayerSnapshot bps;
+			hz_sv::PlayerSnapshot bps;
 			sv.GetPlayerSnapshot(bps);
-			std::vector<ef2_sv::EntitySnapshot> bsnaps;
+			std::vector<hz_sv::EntitySnapshot> bsnaps;
 			sv.CollectActiveEntities(bsnaps);
 			const float viewOrg[3] = { bps.origin[0], bps.origin[1], bps.origin[2] + bps.viewheight };
 			int visibleBmodels = 0;
@@ -508,7 +508,7 @@ void TestLiveEf2CampaignMaps()
 				  ("EF1 LoadMap(s01e09_borg_sphere) failed: " + err).c_str());
 			for (int f = 0; f < 10; ++f)
 				sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
-			std::vector<ef2_sv::EntitySnapshot> s9snaps;
+			std::vector<hz_sv::EntitySnapshot> s9snaps;
 			sv.CollectActiveEntities(s9snaps);
 			bool checkedChangHidden = false;
 			for (const auto& s : s9snaps)
@@ -531,7 +531,7 @@ void TestLiveEf2CampaignMaps()
 			Check(sv.Init(dataDir, saveDir, err), ("EF2 post-EF1 Init failed: " + err).c_str());
 			Check(sv.LoadMap("uss_enterprise_e", err), ("EF2 LoadMap(uss_enterprise_e) failed: " + err).c_str());
 			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
-			ef2_sv::PlayerSnapshot eps;
+			hz_sv::PlayerSnapshot eps;
 			Check(sv.GetPlayerSnapshot(eps) && eps.valid, "uss_enterprise_e valid PlayerSnapshot");
 			Check(eps.viewheight > 60.0f,
 				  "sv_defaultviewheight resets from EF1 (50) back to EF2 default after Season 1 -> Season 2 handoff");

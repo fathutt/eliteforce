@@ -1656,7 +1656,7 @@ void Com_Init( char *commandLine ) {
 	COM_ParseInit();
 	DF3_InstallTerminateHandler();
 
-	Com_Printf( "%s %s %s\n", JK_VERSION, PLATFORM_STRING, SOURCE_DATE );
+	Com_Printf( "%s %s %s\n", HAZARD_VERSION, PLATFORM_STRING, SOURCE_DATE );
 
 	try {
 		Com_InitZoneMemory();
@@ -1843,7 +1843,7 @@ void Com_Init( char *commandLine ) {
 #endif
 		}
 
-		com_version = Cvar_Get ("version", JK_VERSION " " PLATFORM_STRING " " SOURCE_DATE, CVAR_ROM );
+		com_version = Cvar_Get ("version", HAZARD_VERSION " " PLATFORM_STRING " " SOURCE_DATE, CVAR_ROM );
 
 		// Native .def string table (text/<lang>/*.def), shared by all games.
 		SE_Init();

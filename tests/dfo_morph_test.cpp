@@ -87,20 +87,20 @@ std::vector<uint8_t> PackGlb(const std::string& jsonStr, const std::vector<uint8
 
 void TestMrphRoundtripAndValidation()
 {
-	Df2Dfo dfo;
+	DfoAsset dfo;
 	dfo_df3::InitModelDefaults(dfo);
-	Df2DfoNode root;
+	DfoNode root;
 	root.name = "root";
 	root.parent = -1;
 	dfo.nodes.push_back(root);
 
-	Df2DfoMesh me;
+	DfoMesh me;
 	me.name = "head";
 	me.node = 0;
 	me.positions = { 0, 0, 0,  1, 0, 0,  0, 1, 0 };
 	me.normals = { 0, 0, 1,  0, 0, 1,  0, 0, 1 };
 	me.uvs = { 0, 0,  1, 0,  0, 1 };
-	Df2DfoSurface s;
+	DfoSurface s;
 	s.material = 0;
 	s.indices = { 0, 1, 2 };
 	me.surfaces.push_back(s);
@@ -121,7 +121,7 @@ void TestMrphRoundtripAndValidation()
 	std::string err;
 	CHECK(dfo_df3::Write(dfo, ext, bytes, err));
 
-	Df2Dfo dfo2;
+	DfoAsset dfo2;
 	dfo_df3::Extension ext2;
 	std::vector<std::string> warnings;
 	CHECK(dfo_df3::Read(bytes.data(), bytes.size(), dfo2, ext2, warnings, err, "mem"));
@@ -239,7 +239,7 @@ void TestGltfMorphCompileAndRemap()
 	const std::vector<uint8_t> glb = PackGlb(json, bin);
 	const std::vector<std::vector<uint8_t>> inputs = { glb };
 
-	Df2Dfo outDfo;
+	DfoAsset outDfo;
 	dfo_df3::Extension outExt;
 	std::vector<df3convert::CompiledClip> clips;
 	std::vector<std::string> notes;
