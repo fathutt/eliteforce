@@ -95,7 +95,7 @@ void EV_Print( FILE *event_file, const char *fmt, ... )
 	char		text[ 1024 ];
 	
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	vsnprintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 	
 	if ( event_file )
@@ -1915,7 +1915,7 @@ void Event::SetupDocumentation( void )
 			//
 			// store off all the names
 			//
-			strcpy( argumentNames, argument_names );
+			Q_strncpyz( argumentNames, argument_names, sizeof( argumentNames ) );
 			namePtr = strtok( argumentNames, " " );
 			while ( namePtr != NULL )
             {
@@ -2123,7 +2123,7 @@ void Event::Error( const char *fmt, ... )
 	char				text[ 1024 ];
 	
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	vsnprintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 	
 	switch( GetSource() )

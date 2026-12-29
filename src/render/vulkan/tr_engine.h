@@ -18,16 +18,6 @@ Foundation.
 
 #pragma once
 
-
-// Multiplayer's collision trace is CM_BoxTrace(results, start, end, mins, maxs,
-// model, brushmask, capsule). Single-player's is SV_Trace, which takes the same
-// box and adds what Ghoul2 needs: which entity to ignore, the Ghoul2 collision
-// type and a level of detail. Note the argument order differs - end and mins
-// swap places - which is exactly the kind of thing that compiles either way.
-#define R_EngineBoxTrace( results, start, end, mins, maxs, brushmask ) \
-	SV_Trace( ( results ), ( start ), ( mins ), ( maxs ), ( end ), ENTITYNUM_NONE, \
-		( brushmask ), G2_NOCOLLIDE, 0 )
-
 // The cached map image. This was two layers of wrapping - a getter in the
 // refimport table around a getter in the client around the variable - because
 // a module cannot see another module's globals. It can now.

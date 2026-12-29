@@ -1,12 +1,11 @@
-// ARC-97: Unit tests verifying DebrisPool, PropWorld, and RagdollSystem unified
-// onto a single shared Jolt PhysicsWorld with isolated clear/teardown and single-step.
+// ARC-97: Unit tests verifying DebrisPool and RagdollSystem unified onto a
+// single shared Jolt PhysicsWorld with isolated clear/teardown and single-step.
 
 #include "asset/dfo_anim.h"
 #include "asset/dfw.h"
 #include "physics/debris_pool.h"
 #include "physics/physics_colmesh.h"
 #include "physics/physics_world.h"
-#include "physics/prop_world.h"
 #include "physics/ragdoll_system.h"
 
 #include <cmath>
@@ -91,26 +90,9 @@ static void TestUnifiedWorldSimulationAndIsolation() {
 	CHECK(world.GetStats().staticBodies == 1u);
 
 	DebrisPool debris;
-	PropWorld props;
 	RagdollSystem ragdolls;
 	CHECK(debris.InitShared(world, 64, 128));
-	CHECK(props.InitShared(world, 64));
 	CHECK(ragdolls.InitShared(world, 8));
-
-	// Register a decorative prop at z = 60.
-	PropDesc pd;
-	pd.entityNum = 10;
-	pd.origin[0] = 0.0f; pd.origin[1] = 0.0f; pd.origin[2] = 60.0f;
-	pd.halfExtents[0] = 10.0f; pd.halfExtents[1] = 10.0f; pd.halfExtents[2] = 10.0f;
-	CHECK(props.RegisterProp(pd));
-
-	// Verify PropWorld::Step() and RagdollSystem::Step() are no-ops in shared mode.
-	PropPose poseBefore{};
-	CHECK(props.ReadPose(10, poseBefore));
-	props.Step(1.0f / 60.0f);
-	PropPose poseAfterNoop{};
-	CHECK(props.ReadPose(10, poseAfterNoop));
-	CHECK(std::fabs(poseAfterNoop.origin[2] - poseBefore.origin[2]) < 1e-4f);
 
 	// Spawn a humanoid ragdoll nearby.
 	dfo_anim::Skeleton skel = BuildHumanoidSkeleton();
@@ -155,25 +137,14 @@ static void TestUnifiedWorldSimulationAndIsolation() {
 	CHECK(totalBounces >= 1);
 	CHECK(debris.ActivePieceCount() == 2u);
 
-	PropPose propPose{};
-	CHECK(props.ReadPose(10, propPose));
-	CHECK(propPose.origin[2] >= 5.0f && propPose.origin[2] <= 20.0f);
-
 	std::vector<dfo_anim::Mat3x4> ragdollMats;
 	const float idAxis[9] = {1, 0, 0,  0, 1, 0,  0, 0, 1};
 	CHECK(ragdolls.ReadModelBoneMatrices(20, rd.entityOrigin, idAxis, skel, ragdollMats));
 	CHECK(ragdollMats.size() == skel.BoneCount());
 
-	// Isolated clearing: ClearDynamic() MUST NOT destroy props or ragdolls!
+	// Isolated clearing: ClearDynamic() MUST NOT destroy ragdolls!
 	debris.ClearDynamic();
 	CHECK(debris.ActivePieceCount() == 0u);
-	CHECK(props.ReadPose(10, propPose));
-	CHECK(ragdolls.ReadModelBoneMatrices(20, rd.entityOrigin, idAxis, skel, ragdollMats));
-	CHECK(world.GetStats().staticBodies == 1u);
-
-	// Isolated clearing: ClearProps() MUST NOT destroy ragdolls!
-	props.ClearProps();
-	CHECK(props.PropCount() == 0u);
 	CHECK(ragdolls.ReadModelBoneMatrices(20, rd.entityOrigin, idAxis, skel, ragdollMats));
 	CHECK(world.GetStats().staticBodies == 1u);
 
@@ -185,7 +156,6 @@ static void TestUnifiedWorldSimulationAndIsolation() {
 
 	// Clean teardown order before world.Shutdown().
 	debris.Shutdown();
-	props.Shutdown();
 	ragdolls.Shutdown();
 	world.Shutdown();
 	CHECK(!world.IsInitialized());

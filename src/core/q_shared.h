@@ -168,7 +168,6 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 #endif
 
 #include "core/q_platform.h"
-#include "saved_game_helper_fwd.h"
 
 
 // ================================================================
@@ -332,18 +331,6 @@ typedef enum {
 #define	GIANTCHAR_WIDTH		32
 #define	GIANTCHAR_HEIGHT	48
 
-
-// Player weapons effects
-typedef enum
-{
-	SABER_RED,
-	SABER_ORANGE,
-	SABER_YELLOW,
-	SABER_GREEN,
-	SABER_BLUE,
-	SABER_PURPLE
-
-} saber_colors_t;
 
 #define MAX_BATTERIES	2500
 
@@ -549,19 +536,6 @@ COLLISION DETECTION
 
 #include "core/surfaceflags.h"			// shared with the q3map utility
 
-/*
-Ghoul2 Insert Start
-*/
-
-#if !defined(GHOUL2_SHARED_H_INC)
-	#include "dfo_g2_types.h"	//for CGhoul2Info_v
-#endif
-
-/*
-Ghoul2 Insert End
-*/
-
-#define MAX_G2_COLLISIONS 16
 // a trace is returned when a box is swept through the world
 typedef struct trace_s {
 	qboolean	allsolid;	// if true, plane is not valid
@@ -572,33 +546,6 @@ typedef struct trace_s {
 	int			surfaceFlags;	// surface hit
 	int			contents;	// contents on other side of surface hit
 	int			entityNum;	// entity the contacted sirface is a part of
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int8_t>(allsolid);
-		saved_game.write<int8_t>(startsolid);
-		saved_game.write<float>(fraction);
-		saved_game.write<float>(endpos);
-		saved_game.write<>(plane);
-		saved_game.write<int8_t>(surfaceFlags);
-		saved_game.write<int8_t>(contents);
-		saved_game.write<int32_t>(entityNum);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int8_t>(allsolid);
-		saved_game.read<int8_t>(startsolid);
-		saved_game.read<float>(fraction);
-		saved_game.read<float>(endpos);
-		saved_game.read<>(plane);
-		saved_game.read<int8_t>(surfaceFlags);
-		saved_game.read<int8_t>(contents);
-		saved_game.read<int32_t>(entityNum);
-	}
 } trace_t;
 
 // trace->entityNum can also be 0 to (MAX_GENTITIES-1)
@@ -727,49 +674,6 @@ constexpr bool DF3_IsValidStateSlot( int rawSlot ) {
 	return rawSlot >= 0 && rawSlot < static_cast<int>( df3StateSlot::Count );
 }
 
-typedef enum
-{
-	FP_FIRST = 0,//marker
-	FP_HEAL = 0,//instant
-	FP_LEVITATION,//hold/duration
-	FP_SPEED,//duration
-	FP_PUSH,//hold/duration
-	FP_PULL,//hold/duration
-	FP_TELEPATHY,//instant
-	FP_GRIP,//hold/duration
-	FP_LIGHTNING,//hold/duration
-	FP_SABERTHROW,
-	FP_SABER_DEFENSE,
-	FP_SABER_OFFENSE,
-
-	// Academy's five, present in both games, and this one is not cosmetic.
-	FP_RAGE,//duration - speed, invincibility and extra damage for short period, drains your health and leaves you weak and slow afterwards.
-	FP_PROTECT,//duration - protect against physical/energy (level 1 stops blaster/energy bolts, level 2 stops projectiles, level 3 protects against explosions)
-	FP_ABSORB,//duration - protect against dark force powers (grip, lightning, drain - maybe push/pull, too?)
-	FP_DRAIN,//hold/duration - drain force power for health
-	FP_SEE,//duration - detect/see hidden enemies
-
-	NUM_FORCE_POWERS
-} forcePowers_t;
-
-typedef enum
-{
-	SABER_NONE = 0,
-	SABER_SINGLE,
-	SABER_STAFF,
-	SABER_DAGGER,
-	SABER_BROAD,
-	SABER_PRONG,
-	SABER_ARC,
-	SABER_SAI,
-	SABER_CLAW,
-	SABER_LANCE,
-	SABER_STAR,
-	SABER_TRIDENT,
-	SABER_SITH_SWORD,
-	NUM_SABERS
-} saberType_t;
-
 //=========================================================
 
 // bit field limits
@@ -809,74 +713,6 @@ typedef enum
 	WHL_UNDER
 } waterHeightLevel_t;
 
-// MIG-04: Render-only saber trail positions/wall-marks live in client-side
-// df3::SaberTrailStore (cg_saber_trail.h); bladeInfo_t keeps only the gameplay
-// trail activation flag and duration written by sim.
-
-// !!!!!!!!!!!!! loadsave affecting struct !!!!!!!!!!!!!!!
-typedef struct bladeInfo_s
-{
-	qboolean	active;
-	saber_colors_t	color;
-	float		radius;
-	float		length;
-	float		lengthMax;
-	float		lengthOld;
-	vec3_t		muzzlePoint;
-	vec3_t		muzzlePointOld;
-	vec3_t		muzzleDir;
-	vec3_t		muzzleDirOld;
-	int			trailActive;
-	int64_t		trailDuration;
-	void		ActivateTrail ( int64_t duration )
-				{
-					trailActive = qtrue;
-					trailDuration = duration;
-				};
-	void		DeactivateTrail ( int64_t duration )
-				{
-					trailActive = qfalse;
-					trailDuration = duration;
-				};
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int32_t>(active);
-		saved_game.write<int32_t>(color);
-		saved_game.write<float>(radius);
-		saved_game.write<float>(length);
-		saved_game.write<float>(lengthMax);
-		saved_game.write<float>(lengthOld);
-		saved_game.write<float>(muzzlePoint);
-		saved_game.write<float>(muzzlePointOld);
-		saved_game.write<float>(muzzleDir);
-		saved_game.write<float>(muzzleDirOld);
-		saved_game.write<int32_t>(trailActive);
-		saved_game.write<int64_t>(trailDuration);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int32_t>(active);
-		saved_game.read<int32_t>(color);
-		saved_game.read<float>(radius);
-		saved_game.read<float>(length);
-		saved_game.read<float>(lengthMax);
-		saved_game.read<float>(lengthOld);
-		saved_game.read<float>(muzzlePoint);
-		saved_game.read<float>(muzzlePointOld);
-		saved_game.read<float>(muzzleDir);
-		saved_game.read<float>(muzzleDirOld);
-		saved_game.read<int32_t>(trailActive);
-		saved_game.read<int64_t>(trailDuration);
-	}
-} bladeInfo_t;
-
-#define MAX_BLADES 8
-
 // WHICH OF THE FIVE THE HEAD-UP DISPLAY IS IN.
 // ZERO IS "NOTHING TO SHOW", AND IT WAS THE OTHER WAY ROUND UNTIL A MUTATION
 // PROVED IT COULD NOT BE.
@@ -892,468 +728,9 @@ typedef enum
 	HUDMODE_NUM_MODES
 } hudMode_t;
 
-typedef enum
+// Clean single-player player state structure shared by engine client/server snapshots.
+typedef struct playerState_s
 {
-	SS_NONE = 0,
-	SS_FAST,
-	SS_MEDIUM,
-	SS_STRONG,
-	SS_DESANN,
-	SS_TAVION,
-	SS_DUAL,
-	SS_STAFF,
-	SS_NUM_SABER_STYLES
-} saber_styles_t;
-
-//SABER FLAGS
-//Old bools converted to a flag now
-#define SFL_NOT_LOCKABLE			(1<<0)//can't get into a saberlock
-#define SFL_NOT_THROWABLE			(1<<1)//can't be thrown - FIXME: maybe make this a max level of force saber throw that can be used with this saber?
-#define SFL_NOT_DISARMABLE			(1<<2)//can't be dropped
-#define SFL_NOT_ACTIVE_BLOCKING		(1<<3)//don't to try to block incoming shots with this saber
-#define SFL_TWO_HANDED				(1<<4)//uses both hands
-#define SFL_SINGLE_BLADE_THROWABLE	(1<<5)//can throw this saber if only the first blade is on
-#define SFL_RETURN_DAMAGE			(1<<6)//when returning from a saber throw, it keeps spinning and doing damage
-//NEW FLAGS
-#define SFL_ON_IN_WATER				(1<<7)//if set, weapon stays active even in water
-#define SFL_BOUNCE_ON_WALLS			(1<<8)//if set, the saber will bounce back when it hits solid architecture (good for real-sword type mods)
-#define SFL_BOLT_TO_WRIST			(1<<9)//if set, saber model is bolted to wrist, not in hand... useful for things like claws & shields, etc.
-//#define SFL_STICK_ON_IMPACT		(1<<?)//if set, the saber will stick in the wall when thrown and hits solid architecture (good for sabers that are meant to be thrown).
-//#define SFL_NO_ATTACK				(1<<?)//if set, you cannot attack with the saber (for sabers/weapons that are meant to be thrown only, not used as melee weapons).
-//Move Restrictions
-#define SFL_NO_PULL_ATTACK			(1<<10)//if set, cannot do pull+attack move (move not available in MP anyway)
-#define SFL_NO_BACK_ATTACK			(1<<11)//if set, cannot do back-stab moves
-#define SFL_NO_STABDOWN				(1<<12)//if set, cannot do stabdown move (when enemy is on ground)
-#define SFL_NO_WALL_RUNS			(1<<13)//if set, cannot side-run or forward-run on walls
-#define SFL_NO_WALL_FLIPS			(1<<14)//if set, cannot do backflip off wall or side-flips off walls
-#define SFL_NO_WALL_GRAB			(1<<15)//if set, cannot grab wall & jump off
-#define SFL_NO_ROLLS				(1<<16)//if set, cannot roll
-#define SFL_NO_FLIPS				(1<<17)//if set, cannot do flips
-#define SFL_NO_CARTWHEELS			(1<<18)//if set, cannot do cartwheels
-#define SFL_NO_KICKS				(1<<19)//if set, cannot do kicks (can't do kicks anyway if using a throwable saber/sword)
-#define SFL_NO_MIRROR_ATTACKS		(1<<20)//if set, cannot do the simultaneous attack left/right moves (only available in Dual Lightsaber Combat Style)
-#define SFL_NO_ROLL_STAB			(1<<21)//if set, cannot do roll-stab move at end of roll
-//SABER FLAGS2
-//Primary Blade Style
-#define SFL2_NO_WALL_MARKS			(1<<0)//if set, stops the saber from drawing marks on the world (good for real-sword type mods)
-#define SFL2_NO_DLIGHT				(1<<1)//if set, stops the saber from drawing a dynamic light (good for real-sword type mods)
-#define SFL2_NO_BLADE				(1<<2)//if set, stops the saber from drawing a blade (good for real-sword type mods)
-#define SFL2_NO_CLASH_FLARE			(1<<3)//if set, the saber will not do the big, white clash flare with other sabers
-#define SFL2_NO_DISMEMBERMENT		(1<<4)//if set, the saber never does dismemberment (good for pointed/blunt melee weapons)
-#define SFL2_NO_IDLE_EFFECT			(1<<5)//if set, the saber will not do damage or any effects when it is idle (not in an attack anim).  (good for real-sword type mods)
-#define SFL2_ALWAYS_BLOCK			(1<<6)//if set, the blades will always be blocking (good for things like shields that should always block)
-#define SFL2_NO_MANUAL_DEACTIVATE	(1<<7)//if set, the blades cannot manually be toggled on and off
-#define SFL2_TRANSITION_DAMAGE		(1<<8)//if set, the blade does damage in start, transition and return anims (like strong style does)
-//Secondary Blade Style
-#define SFL2_NO_WALL_MARKS2			(1<<9)//if set, stops the saber from drawing marks on the world (good for real-sword type mods)
-#define SFL2_NO_DLIGHT2				(1<<10)//if set, stops the saber from drawing a dynamic light (good for real-sword type mods)
-#define SFL2_NO_BLADE2				(1<<11)//if set, stops the saber from drawing a blade (good for real-sword type mods)
-#define SFL2_NO_CLASH_FLARE2		(1<<12)//if set, the saber will not do the big, white clash flare with other sabers
-#define SFL2_NO_DISMEMBERMENT2		(1<<13)//if set, the saber never does dismemberment (good for pointed/blunt melee weapons)
-#define SFL2_NO_IDLE_EFFECT2		(1<<14)//if set, the saber will not do damage or any effects when it is idle (not in an attack anim).  (good for real-sword type mods)
-#define SFL2_ALWAYS_BLOCK2			(1<<15)//if set, the blades will always be blocking (good for things like shields that should always block)
-#define SFL2_NO_MANUAL_DEACTIVATE2	(1<<16)//if set, the blades cannot manually be toggled on and off
-#define SFL2_TRANSITION_DAMAGE2		(1<<17)//if set, the blade does damage in start, transition and return anims (like strong style does)
-
-// !!!!!!!!!!!! loadsave affecting struct !!!!!!!!!!!!!!!!!!!!!!!!!!
-typedef struct saberInfo_s
-{
-	char		*name;						//entry in sabers.cfg, if any
-	char		*fullName;					//the "Proper Name" of the saber, shown in the UI
-	saberType_t	type;						//none, single or staff
-	char		*model;						//hilt model
-	char		*skin;						//hilt custom skin
-	int			soundOn;					//game soundindex for turning on sound
-	int			soundLoop;					//game soundindex for hum/loop sound
-	int			soundOff;					//game soundindex for turning off sound
-	int			numBlades;
-	bladeInfo_t	blade[MAX_BLADES];			//blade info - like length, trail, origin, dir, etc.
-	int			stylesLearned;				//styles you get when you get this saber, if any
-	int			stylesForbidden;			//styles you cannot use with this saber, if any
-	int			maxChain;					//how many moves can be chained in a row with this weapon (-1 is infinite, 0 is use default behavior)
-	int			forceRestrictions;			//force powers that cannot be used while this saber is on (bitfield) - FIXME: maybe make this a limit on the max level, per force power, that can be used with this type?
-	int			lockBonus;					//in saberlocks, this type of saber pushes harder or weaker
-	int			parryBonus;					//added to strength of parry with this saber
-	int			breakParryBonus;			//added to strength when hit a parry
-	int			breakParryBonus2;			//for bladeStyle2 (see bladeStyle2Start below)
-	int			disarmBonus;				//added to disarm chance when win saberlock or have a good parry (knockaway)
-	int			disarmBonus2;				//for bladeStyle2 (see bladeStyle2Start below)
-	saber_styles_t	singleBladeStyle;		//makes it so that you use a different style if you only have the first blade active
-	char		*brokenSaber1;				//if saber is actually hit by another saber, it can be cut in half/broken and will be replaced with this saber in your right hand
-	char		*brokenSaber2;				//if saber is actually hit by another saber, it can be cut in half/broken and will be replaced with this saber in your left hand
-//===NEW========================================================================================
-	//these values are global to the saber, like all of the ones above
-	int			saberFlags;					//from SFL_ list above
-	int			saberFlags2;				//from SFL2_ list above
-
-	//done in cgame (client-side code)
-	qhandle_t	spinSound;					//none - if set, plays this sound as it spins when thrown
-	qhandle_t	swingSound[3];				//none - if set, plays one of these 3 sounds when swung during an attack - NOTE: must provide all 3!!!
-	qhandle_t	fallSound[3];				//none - if set, plays one of these 3 sounds when weapon drops to the ground - NOTE: must provide all 3!!!
-
-	//done in game (server-side code)
-	float		moveSpeedScale;				//1.0 - you move faster/slower when using this saber
-	float		animSpeedScale;				//1.0 - plays normal attack animations faster/slower
-
-	//done in both cgame and game (BG code)
-	int	kataMove;				//LS_INVALID - if set, player will execute this move when they press both attack buttons at the same time
-	int	lungeAtkMove;			//LS_INVALID - if set, player will execute this move when they crouch+fwd+attack
-	int	jumpAtkUpMove;			//LS_INVALID - if set, player will execute this move when they jump+attack
-	int	jumpAtkFwdMove;			//LS_INVALID - if set, player will execute this move when they jump+fwd+attack
-	int	jumpAtkBackMove;		//LS_INVALID - if set, player will execute this move when they jump+back+attack
-	int	jumpAtkRightMove;		//LS_INVALID - if set, player will execute this move when they jump+rightattack
-	int	jumpAtkLeftMove;		//LS_INVALID - if set, player will execute this move when they jump+left+attack
-	int	readyAnim;				//-1 - anim to use when standing idle
-	int	drawAnim;				//-1 - anim to use when drawing weapon
-	int	putawayAnim;			//-1 - anim to use when putting weapon away
-	int	tauntAnim;				//-1 - anim to use when hit "taunt"
-	int	bowAnim;				//-1 - anim to use when hit "bow"
-	int	meditateAnim;			//-1 - anim to use when hit "meditate"
-	int	flourishAnim;			//-1 - anim to use when hit "flourish"
-	int	gloatAnim;				//-1 - anim to use when hit "gloat"
-
-	//***NOTE: you can only have a maximum of 2 "styles" of blades, so this next value, "bladeStyle2Start" is the number of the first blade to use these value on... all blades before this use the normal values above, all blades at and after this number use the secondary values below***
-	int			bladeStyle2Start;			//0 - if set, blades from this number and higher use the following values (otherwise, they use the normal values already set)
-
-	//***The following can be different for the extra blades - not setting them individually defaults them to the value for the whole saber (and first blade)***
-
-	//===PRIMARY BLADES=====================
-	//done in cgame (client-side code)
-	int			trailStyle;					//0 - default (0) is normal, 1 is a motion blur and 2 is no trail at all (good for real-sword type mods)
-	char		g2MarksShader[MAX_QPATH];	//none - if set, the game will use this shader for marks on enemies instead of the default "gfx/damage/saberglowmark"
-	char		g2WeaponMarkShader[MAX_QPATH];	//none - if set, the game will ry to project this shader onto the weapon when it damages a person (good for a blood splatter on the weapon)
-	//int		bladeShader;				//none - if set, overrides the shader used for the saber blade?
-	//int		trailShader;				//none - if set, overrides the shader used for the saber trail?
-	qhandle_t	hitSound[3];				//none - if set, plays one of these 3 sounds when saber hits a person - NOTE: must provide all 3!!!
-	qhandle_t	blockSound[3];				//none - if set, plays one of these 3 sounds when saber/sword hits another saber/sword - NOTE: must provide all 3!!!
-	qhandle_t	bounceSound[3];				//none - if set, plays one of these 3 sounds when saber/sword hits a wall and bounces off (must set bounceOnWall to 1 to use these sounds) - NOTE: must provide all 3!!!
-	int			blockEffect;				//none - if set, plays this effect when the saber/sword hits another saber/sword (instead of "saber/saber_block.efx")
-	int			hitPersonEffect;			//none - if set, plays this effect when the saber/sword hits a person (instead of "saber/blood_sparks_mp.efx")
-	int			hitOtherEffect;				//none - if set, plays this effect when the saber/sword hits something else damagable (instead of "saber/saber_cut.efx")
-	int			bladeEffect;				//none - if set, plays this effect at the blade tag
-
-	//done in game (server-side code)
-	float		knockbackScale;				//0 - if non-zero, uses damage done to calculate an appropriate amount of knockback
-	float		damageScale;				//1 - scale up or down the damage done by the saber
-	float		splashRadius;				//0 - radius of splashDamage
-	int			splashDamage;				//0 - amount of splashDamage, 100% at a distance of 0, 0% at a distance = splashRadius
-	float		splashKnockback;			//0 - amount of splashKnockback, 100% at a distance of 0, 0% at a distance = splashRadius
-
-	//===SECONDARY BLADES===================
-	//done in cgame (client-side code)
-	int			trailStyle2;				//0 - default (0) is normal, 1 is a motion blur and 2 is no trail at all (good for real-sword type mods)
-	char		g2MarksShader2[MAX_QPATH];	//none - if set, the game will use this shader for marks on enemies instead of the default "gfx/damage/saberglowmark"
-	char		g2WeaponMarkShader2[MAX_QPATH];	//none - if set, the game will ry to project this shader onto the weapon when it damages a person (good for a blood splatter on the weapon)
-	//int		bladeShader2;				//none - if set, overrides the shader used for the saber blade?
-	//int		trailShader2;				//none - if set, overrides the shader used for the saber trail?
-	qhandle_t	hit2Sound[3];				//none - if set, plays one of these 3 sounds when saber hits a person - NOTE: must provide all 3!!!
-	qhandle_t	block2Sound[3];				//none - if set, plays one of these 3 sounds when saber/sword hits another saber/sword - NOTE: must provide all 3!!!
-	qhandle_t	bounce2Sound[3];			//none - if set, plays one of these 3 sounds when saber/sword hits a wall and bounces off (must set bounceOnWall to 1 to use these sounds) - NOTE: must provide all 3!!!
-	int			blockEffect2;				//none - if set, plays this effect when the saber/sword hits another saber/sword (instead of "saber/saber_block.efx")
-	int			hitPersonEffect2;			//none - if set, plays this effect when the saber/sword hits a person (instead of "saber/blood_sparks_mp.efx")
-	int			hitOtherEffect2;			//none - if set, plays this effect when the saber/sword hits something else damagable (instead of "saber/saber_cut.efx")
-	int			bladeEffect2;				//none - if set, plays this effect at the blade tag
-
-	//done in game (server-side code)
-	float		knockbackScale2;			//0 - if non-zero, uses damage done to calculate an appropriate amount of knockback
-	float		damageScale2;				//1 - scale up or down the damage done by the saber
-	float		splashRadius2;				//0 - radius of splashDamage
-	int			splashDamage2;				//0 - amount of splashDamage, 100% at a distance of 0, 0% at a distance = splashRadius
-	float		splashKnockback2;			//0 - amount of splashKnockback, 100% at a distance of 0, 0% at a distance = splashRadius
-//=========================================================================================================================================
-	void		Activate( void )
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						blade[i].active = qtrue;
-					}
-				};
-
-	void		Deactivate( void )
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						blade[i].active = qfalse;
-					}
-				};
-
-	// Description: Activate a specific Blade of this Saber.
-	// Created: 10/03/02 by Aurelio Reis, Modified: 10/03/02 by Aurelio Reis.
-	//	[in]		int iBlade		Which Blade to activate.
-	//	[in]		bool bActive	Whether to activate it (default true), or deactivate it (false).
-	//	[return]	void
-	void		BladeActivate( int iBlade, qboolean bActive = qtrue )
-				{
-					// Validate blade ID/Index.
-					if ( iBlade < 0 || iBlade >= numBlades )
-						return;
-
-					blade[iBlade].active = bActive;
-				}
-
-	qboolean	Active()
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						if ( blade[i].active )
-						{
-							return qtrue;
-						}
-					}
-					return qfalse;
-				}
-	qboolean	ActiveManualOnly()
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						if ( bladeStyle2Start > 0 )
-						{
-							if ( i >= bladeStyle2Start )
-							{
-								if ( (saberFlags2&SFL2_NO_MANUAL_DEACTIVATE2) )
-								{//don't count this blade
-									continue;
-								}
-							}
-							else if ( (saberFlags2&SFL2_NO_MANUAL_DEACTIVATE) )
-							{//don't count this blade
-								continue;
-							}
-						}
-						else if ( (saberFlags2&SFL2_NO_MANUAL_DEACTIVATE) )
-						{//don't count any of these blades!
-							continue;
-						}
-						else if ( blade[i].active )
-						{
-							return qtrue;
-						}
-					}
-					return qfalse;
-				}
-	void		SetLength( float length )
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						blade[i].length = length;
-					}
-				}
-	float		Length()
-				{//return largest length
-					float len1 = 0;
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						if ( blade[i].length > len1 )
-						{
-							len1 = blade[i].length;
-						}
-					}
-					return len1;
-				};
-	float		LengthMax()
-				{
-					float len1 = 0;
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						if ( blade[i].lengthMax > len1 )
-						{
-							len1 = blade[i].lengthMax;
-						}
-					}
-					return len1;
-				};
-	void		ActivateTrail ( int64_t duration )
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						blade[i].ActivateTrail( duration );
-					}
-				};
-	void		DeactivateTrail ( int64_t duration )
-				{
-					for ( int i = 0; i < numBlades; i++ )
-					{
-						blade[i].DeactivateTrail( duration );
-					}
-				};
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write_string(name);
-		saved_game.write<int32_t>(type);
-		saved_game.write_string(model);
-		saved_game.write<int32_t>(soundOn);
-		saved_game.write<int32_t>(soundLoop);
-		saved_game.write<int32_t>(soundOff);
-		saved_game.write<int32_t>(numBlades);
-		saved_game.write<>(blade);
-		saved_game.write<int32_t>(stylesLearned);
-		saved_game.write<int32_t>(stylesForbidden);
-		saved_game.write<int32_t>(maxChain);
-		saved_game.write<int32_t>(forceRestrictions);
-		saved_game.write<int32_t>(lockBonus);
-		saved_game.write<int32_t>(parryBonus);
-		saved_game.write<int32_t>(breakParryBonus);
-		saved_game.write<int32_t>(breakParryBonus2);
-		saved_game.write<int32_t>(disarmBonus);
-		saved_game.write<int32_t>(disarmBonus2);
-		saved_game.write<int32_t>(singleBladeStyle);
-		saved_game.write<int32_t>(saberFlags);
-		saved_game.write<int32_t>(saberFlags2);
-		saved_game.write<int32_t>(spinSound);
-		saved_game.write<int32_t>(swingSound);
-		saved_game.write<int32_t>(fallSound);
-		saved_game.write<float>(moveSpeedScale);
-		saved_game.write<float>(animSpeedScale);
-		saved_game.write<int32_t>(kataMove);
-		saved_game.write<int32_t>(lungeAtkMove);
-		saved_game.write<int32_t>(jumpAtkUpMove);
-		saved_game.write<int32_t>(jumpAtkFwdMove);
-		saved_game.write<int32_t>(jumpAtkBackMove);
-		saved_game.write<int32_t>(jumpAtkRightMove);
-		saved_game.write<int32_t>(jumpAtkLeftMove);
-		saved_game.write<int32_t>(readyAnim);
-		saved_game.write<int32_t>(drawAnim);
-		saved_game.write<int32_t>(putawayAnim);
-		saved_game.write<int32_t>(tauntAnim);
-		saved_game.write<int32_t>(bowAnim);
-		saved_game.write<int32_t>(meditateAnim);
-		saved_game.write<int32_t>(flourishAnim);
-		saved_game.write<int32_t>(gloatAnim);
-		saved_game.write<int32_t>(bladeStyle2Start);
-		saved_game.write<int32_t>(trailStyle);
-		saved_game.write<int8_t>(g2MarksShader);
-		saved_game.write<int8_t>(g2WeaponMarkShader);
-		saved_game.write<int32_t>(hitSound);
-		saved_game.write<int32_t>(blockSound);
-		saved_game.write<int32_t>(bounceSound);
-		saved_game.write<int32_t>(blockEffect);
-		saved_game.write<int32_t>(hitPersonEffect);
-		saved_game.write<int32_t>(hitOtherEffect);
-		saved_game.write<int32_t>(bladeEffect);
-		saved_game.write<float>(knockbackScale);
-		saved_game.write<float>(damageScale);
-		saved_game.write<float>(splashRadius);
-		saved_game.write<int32_t>(splashDamage);
-		saved_game.write<float>(splashKnockback);
-		saved_game.write<int32_t>(trailStyle2);
-		saved_game.write<int8_t>(g2MarksShader2);
-		saved_game.write<int8_t>(g2WeaponMarkShader2);
-		saved_game.write<int32_t>(hit2Sound);
-		saved_game.write<int32_t>(block2Sound);
-		saved_game.write<int32_t>(bounce2Sound);
-		saved_game.write<int32_t>(blockEffect2);
-		saved_game.write<int32_t>(hitPersonEffect2);
-		saved_game.write<int32_t>(hitOtherEffect2);
-		saved_game.write<int32_t>(bladeEffect2);
-		saved_game.write<float>(knockbackScale2);
-		saved_game.write<float>(damageScale2);
-		saved_game.write<float>(splashRadius2);
-		saved_game.write<int32_t>(splashDamage2);
-		saved_game.write<float>(splashKnockback2);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read_string(name);
-		fullName = nullptr;
-		saved_game.read<int32_t>(type);
-		saved_game.read_string(model);
-		skin = nullptr;
-		saved_game.read<int32_t>(soundOn);
-		saved_game.read<int32_t>(soundLoop);
-		saved_game.read<int32_t>(soundOff);
-		saved_game.read<int32_t>(numBlades);
-		saved_game.read<>(blade);
-		saved_game.read<int32_t>(stylesLearned);
-		saved_game.read<int32_t>(stylesForbidden);
-		saved_game.read<int32_t>(maxChain);
-		saved_game.read<int32_t>(forceRestrictions);
-		saved_game.read<int32_t>(lockBonus);
-		saved_game.read<int32_t>(parryBonus);
-		saved_game.read<int32_t>(breakParryBonus);
-		saved_game.read<int32_t>(breakParryBonus2);
-		saved_game.read<int32_t>(disarmBonus);
-		saved_game.read<int32_t>(disarmBonus2);
-		saved_game.read<int32_t>(singleBladeStyle);
-		brokenSaber1 = nullptr;
-		brokenSaber2 = nullptr;
-		saved_game.read<int32_t>(saberFlags);
-		saved_game.read<int32_t>(saberFlags2);
-		saved_game.read<int32_t>(spinSound);
-		saved_game.read<int32_t>(swingSound);
-		saved_game.read<int32_t>(fallSound);
-		saved_game.read<float>(moveSpeedScale);
-		saved_game.read<float>(animSpeedScale);
-		saved_game.read<int32_t>(kataMove);
-		saved_game.read<int32_t>(lungeAtkMove);
-		saved_game.read<int32_t>(jumpAtkUpMove);
-		saved_game.read<int32_t>(jumpAtkFwdMove);
-		saved_game.read<int32_t>(jumpAtkBackMove);
-		saved_game.read<int32_t>(jumpAtkRightMove);
-		saved_game.read<int32_t>(jumpAtkLeftMove);
-		saved_game.read<int32_t>(readyAnim);
-		saved_game.read<int32_t>(drawAnim);
-		saved_game.read<int32_t>(putawayAnim);
-		saved_game.read<int32_t>(tauntAnim);
-		saved_game.read<int32_t>(bowAnim);
-		saved_game.read<int32_t>(meditateAnim);
-		saved_game.read<int32_t>(flourishAnim);
-		saved_game.read<int32_t>(gloatAnim);
-		saved_game.read<int32_t>(bladeStyle2Start);
-		saved_game.read<int32_t>(trailStyle);
-		saved_game.read<int8_t>(g2MarksShader);
-		saved_game.read<int8_t>(g2WeaponMarkShader);
-		saved_game.read<int32_t>(hitSound);
-		saved_game.read<int32_t>(blockSound);
-		saved_game.read<int32_t>(bounceSound);
-		saved_game.read<int32_t>(blockEffect);
-		saved_game.read<int32_t>(hitPersonEffect);
-		saved_game.read<int32_t>(hitOtherEffect);
-		saved_game.read<int32_t>(bladeEffect);
-		saved_game.read<float>(knockbackScale);
-		saved_game.read<float>(damageScale);
-		saved_game.read<float>(splashRadius);
-		saved_game.read<int32_t>(splashDamage);
-		saved_game.read<float>(splashKnockback);
-		saved_game.read<int32_t>(trailStyle2);
-		saved_game.read<int8_t>(g2MarksShader2);
-		saved_game.read<int8_t>(g2WeaponMarkShader2);
-		saved_game.read<int32_t>(hit2Sound);
-		saved_game.read<int32_t>(block2Sound);
-		saved_game.read<int32_t>(bounce2Sound);
-		saved_game.read<int32_t>(blockEffect2);
-		saved_game.read<int32_t>(hitPersonEffect2);
-		saved_game.read<int32_t>(hitOtherEffect2);
-		saved_game.read<int32_t>(bladeEffect2);
-		saved_game.read<float>(knockbackScale2);
-		saved_game.read<float>(damageScale2);
-		saved_game.read<float>(splashRadius2);
-		saved_game.read<int32_t>(splashDamage2);
-		saved_game.read<float>(splashKnockback2);
-	}
-} saberInfo_t;
-
-#define MAX_SABERS 2
-
-// playerState_t is the information needed by both the client and server
-// to predict player motion and actions
-// nothing outside of pmove should modify these, or some degree of prediction error
-// will occur
-
-// you can't add anything to this without modifying the code in msg.c
-
-// playerState_t is a full superset of entityState_t as it is used by players,
-// so if a playerState_t is transmitted, the entityState_t can be fully derived
-// from it.
-// !!!!!!!!!! LOADSAVE-affecting structure !!!!!!!!!!
-template<typename TSaberInfo>
-class PlayerStateBase
-{
-public:
 	int64_t	commandTime;		// cmd->serverTime of last executed command (usec)
 	int			pm_type;
 	int			bobCycle;			// for view bobbing and footstep generation
@@ -1369,587 +746,78 @@ public:
 	int			leanofs;
 	int			friction;
 	int			speed;
-	int			delta_angles[3];	// add to command angles to get view direction
-									// changed by spawns, rotating objects, and teleporters
+	int			delta_angles[3];
 
 	int			groundEntityNum;// ENTITYNUM_NONE = in air
-	int			legsAnim;		//
-	int64_t	legsAnimTimer;	// don't change low priority animations on legs until this runs out
-	int			torsoAnim;		//
-	int64_t	torsoAnimTimer;	// don't change low priority animations on torso until this runs out
-	int			movementDir;	// a number 0 to 7 that represents the relative angle
-								// of movement to the view angle (axial and diagonals)
-								// when at rest, the value will remain unchanged
-								// used to twist the legs during strafing
+	int			legsAnim;
+	int64_t	legsAnimTimer;
+	int			torsoAnim;
+	int64_t	torsoAnimTimer;
+	int			movementDir;
 
-	int			eFlags;			// copied to entityState_t->eFlags
+	int			eFlags;
 
-	int			eventSequence;	// pmove generated events
+	int			eventSequence;
 	int			events[MAX_PS_EVENTS];
 	int			eventParms[MAX_PS_EVENTS];
 
-	int			externalEvent;	// events set on player from another source
+	int			externalEvent;
 	int			externalEventParm;
 	int64_t	externalEventTime;
 
-	int			clientNum;		// ranges from 0 to MAX_CLIENTS-1
-	int			weapon;			// copied to entityState_t->weapon
+	int			clientNum;
+	int			weapon;
 	int			weaponstate;
 
 	int			batteryCharge;
 	int			batteryChargeSub;
 	int64_t		batteryRechargeTime;
 
-	vec3_t		viewangles;		// for fixed views
-	float		legsYaw;		// actual legs forward facing
+	vec3_t		viewangles;
+	float		legsYaw;
 	int			viewheight;
 
 	// damage feedback
-	int			damageEvent;							// when it changes, latch the other parms
+	int			damageEvent;
 	int			damageYaw;
 	int			damagePitch;
 	int			damageCount;
 
 	int			stats[MAX_STATS];
-	int			persistant[MAX_PERSISTANT];				// stats that aren't cleared on death
-	int64_t	powerups[MAX_POWERUPS];					// level.time that the powerup runs out (usec)
+	int			persistant[MAX_PERSISTANT];
+	int64_t	powerups[MAX_POWERUPS];
 	int			ammo[MAX_AMMO];
-	int			inventory[MAX_INVENTORY];							// Count of each inventory item.
-	char  		security_key_message[MAX_SECURITY_KEYS][MAX_SECURITY_KEY_MESSSAGE];	// Security key types
+	int			inventory[MAX_INVENTORY];
+	char  		security_key_message[MAX_SECURITY_KEYS][MAX_SECURITY_KEY_MESSSAGE];
 
 	vec3_t		serverViewOrg;
+	int			viewEntity;
 
-	qboolean	saberInFlight;
-	// ARC-08 CLOSED. There used to be a union here: Outcast kept the sabre as
-	// six scalars on the player - saberActive, saberColor, saberLength,
-	// saberLengthMax, saberLengthOld, saberModel - and Academy kept saber[] with
-	// its methods, and the structure carried both so that one binary could be
-	// compiled against it. The six are gone; both games now read saber[0].
-	int			viewEntity;		// For overriding player movement controls and vieworg
-	int			forcePowersActive;	//prediction needs to know this
-
-	//NEW vehicle stuff
-	// This has been localized to the vehicle stuff (NOTE: We can still use it later, I'm just commenting it to
-	// root out all the calls. We can store the data in vehicles and update by copying it here).
-	//int			vehicleIndex;	// Index into vehicleData table
-	//vec3_t		vehicleAngles;	// current angles of your vehicle
-	//int			vehicleArmor;	// current armor of your vehicle (explodes if drops to 0)
-
-	// !!
-	// not communicated over the net at all
-	// !!
-	//int			vehicleLastFXTime;				//timer for all cgame-FX...?
-	//int			vehicleExplodeTime;				//when it will go BOOM!
-
-	int64_t	useTime;	//not sent
-	int64_t	lastShotTime;//last time you shot your weapon
-	int64_t	lastOnGround;	//last time you were on the ground
-	int64_t	lastStationary;	//last time you were on the ground
+	int64_t	useTime;
+	int64_t	lastShotTime;
+	int64_t	lastOnGround;
+	int64_t	lastStationary;
 	int			weaponShotCount;
 
-	// The sabre, for both games (ARC-08). Outcast fills saber[0] with one blade
-	// in WP_SaberInitSingleBlade and leaves dualSabers false; everything that
-	// used to read a scalar now reads this through the methods below.
-	//
-	//FIXME: maybe allocate all these structures (saber, force powers, vehicles)
-	//			or descend them as classes - so not every client has all this info
-	TSaberInfo	saber[MAX_SABERS];
-	qboolean	dualSabers;
-	qboolean	SaberStaff( void ) { return (qboolean)( saber[0].type == SABER_STAFF || (dualSabers && saber[1].type == SABER_STAFF) ); };
-	qboolean	SaberActive() { return (qboolean)( saber[0].Active() || (dualSabers&&saber[1].Active()) ); };
-	void		SetSaberLength( float length )
-				{
-					saber[0].SetLength( length );
-					if ( dualSabers )
-					{
-						saber[1].SetLength( length );
-					}
-				}
-	float		SaberLength()
-				{//return largest length
-					float len1 = saber[0].Length();
-					if ( dualSabers && saber[1].Length() > len1 )
-					{
-						return saber[1].Length();
-					}
-					return len1;
-				};
-	float		SaberLengthMax()
-				{
-					if ( saber[0].LengthMax() > saber[1].LengthMax() )
-					{
-						return saber[0].LengthMax();
-					}
-					else if ( dualSabers )
-					{
-						return saber[1].LengthMax();
-					}
-					return 0.0f;
-				};
-
-	// Activate or deactivate a specific Blade of a Saber.
-	// Created: 10/03/02 by Aurelio Reis, Modified: 10/03/02 by Aurelio Reis.
-	//	[in]	int iSaber		Which Saber to modify.
-	//	[in]	int iBlade		Which blade to modify (0 - (NUM_BLADES - 1)).
-	//	[in]	bool bActive	Whether to make it active (default true) or inactive (false).
-	//	[return]	void
-	void		SaberBladeActivate( int iSaber, int iBlade, qboolean bActive = qtrue )
-	{
-		// Validate saber (if it's greater than or equal to zero, OR it above the first saber but we
-		// are not doing duel Sabers, leave, something is not right.
-		if ( iSaber < 0 || ( iSaber > 0  && !dualSabers ) )
-			return;
-
-		saber[iSaber].BladeActivate( iBlade, bActive );
-	}
-
-	// ARC-08. Outcast used to write ps.saberActive from an expression in four
-	// places, and an expression cannot be spelled as a choice between
-	// SaberActivate and SaberDeactivate without repeating the expression. This
-	// is that choice, made once.
-	void		SaberSetActive( qboolean active )
-				{
-					if ( active )
-					{
-						SaberActivate();
-					}
-					else
-					{
-						SaberDeactivate();
-					}
-				}
-	void		SaberActivate( void )
-				{
-					saber[0].Activate();
-					if ( dualSabers )
-					{
-						saber[1].Activate();
-					}
-				}
-	void		SaberDeactivate( void )
-				{
-					saber[0].Deactivate();
-					saber[1].Deactivate();
-				};
-	void		SaberActivateTrail ( int64_t duration )
-				{
-					saber[0].ActivateTrail( duration );
-					if ( dualSabers )
-					{
-						saber[1].ActivateTrail( duration );
-					}
-				};
-	void		SaberDeactivateTrail ( int64_t duration )
-				{
-					saber[0].DeactivateTrail( duration );
-					if ( dualSabers )
-					{
-						saber[1].DeactivateTrail( duration );
-					}
-				};
-	int			SaberDisarmBonus( int bladeNum )
-				{
-					int disarmBonus = 0;
-					if ( saber[0].Active() )
-					{
-						if ( saber[0].bladeStyle2Start > 0
-							&& bladeNum >= saber[0].bladeStyle2Start )
-						{
-							disarmBonus += saber[0].disarmBonus2;
-						}
-						else
-						{
-							disarmBonus += saber[0].disarmBonus;
-						}
-					}
-					if ( dualSabers && saber[1].Active() )
-					{//bonus for having 2 sabers
-						if ( saber[1].bladeStyle2Start > 0
-							&& bladeNum >= saber[1].bladeStyle2Start )
-						{
-                            disarmBonus += 1 + saber[1].disarmBonus2;
-						}
-						else
-						{
-                            disarmBonus += 1 + saber[1].disarmBonus;
-						}
-					}
-					return disarmBonus;
-				};
-	int			SaberParryBonus( void )
-				{
-					int parryBonus = 0;
-					if ( saber[0].Active() )
-					{
-						parryBonus += saber[0].parryBonus;
-					}
-					if ( dualSabers && saber[1].Active() )
-					{//bonus for having 2 sabers
-						parryBonus += 1 + saber[1].parryBonus;
-					}
-					return parryBonus;
-				};
-
-
-	short		saberMove;
-
-	short		saberMoveNext;		// -- Academy --
-
-	short		saberBounceMove;
-	short		saberBlocking;
-	short		saberBlocked;
-	short		leanStopDebounceTime;
-
-	int			saberEntityNum;
-	float		saberEntityDist;
-	int64_t	saberThrowTime;
-	int			saberEntityState;
-	int64_t	saberDamageDebounceTime;
-	int64_t	saberHitWallSoundDebounceTime;
-	int			saberEventFlags;
-	int64_t	saberBlockingTime;
-	int			saberAnimLevel;
-	int			saberAttackChainCount;
-	int64_t	saberLockTime;
-	int			saberLockEnemy;
-
-	int			saberStylesKnown;	// -- Academy --
-
-	int			forcePowersKnown;
-	int64_t	forcePowerDuration[NUM_FORCE_POWERS];	//for effects that have a duration
-	int64_t	forcePowerDebounce[NUM_FORCE_POWERS];	//for effects that must have an interval
-	int			forcePower;
-	int			forcePowerMax;
-	int64_t	forcePowerRegenDebounceTime;
-
-	int64_t	forcePowerRegenRate;				//default is 100ms -- Academy --
-	int			forcePowerRegenAmount;				//default is 1 -- Academy --
-
-	int			forcePowerLevel[NUM_FORCE_POWERS];		//so we know the max forceJump power you have
-	float		forceJumpZStart;					//So when you land, you don't get hurt as much
-	float		forceJumpCharge;					//you're current forceJump charge-up level, increases the longer you hold the force jump button down
-	int			forceGripEntityNum;					//what entity I'm gripping
-	vec3_t		forceGripOrg;						//where the gripped ent should be lifted to
-
-	int			forceDrainEntityNum;				//what entity I'm draining -- Academy --
-	vec3_t		forceDrainOrg;						//where the drained ent should be lifted to
-
-	int			forceHealCount;						//how many points of force heal have been applied so far
-
-	//new Jedi Academy force powers
-	int64_t	forceAllowDeactivateTime;
-	int64_t	forceRageDrainTime;
-	int64_t	forceRageRecoveryTime;
-	int			forceDrainEntNum;
-	int64_t	forceDrainTime;
-	int			forcePowersForced;					//client is being forced to use these powers (FIXME: and only these?)
-	int			pullAttackEntNum;
-	int64_t	pullAttackTime;
-	int			lastKickedEntNum;
-
-	int			taunting;							//replaced BUTTON_GESTURE
-
-	float		jumpZStart;							//So when you land, you don't get hurt as much
+	int			taunting;
+	float		jumpZStart;
 	vec3_t		moveDir;
 
-	float		waterheight;						//exactly what the z org of the water is (will be +4 above if under water, -4 below if not in water)
-	waterHeightLevel_t	waterHeightLevel;					//how high it really is
+	float		waterheight;
+	waterHeightLevel_t	waterHeightLevel;
 
-	//testing IK grabbing
-	qboolean	ikStatus;		//for IK
-	int			heldClient;		//for IK, who I'm grabbing, if anyone
-	int			heldByClient;	//for IK, someone is grabbing me
-	int			heldByBolt;		//for IK, what bolt I'm attached to on the holdersomeone is grabbing me by
-	int			heldByBone;		//for IK, what bone I'm being held by
+	qboolean	ikStatus;
+	int			heldClient;
+	int			heldByClient;
+	int			heldByBolt;
+	int			heldByBone;
 
-	//vehicle turn-around stuff... FIXME: only vehicles need this in SP...
 	int			vehTurnaroundIndex;
 	int64_t	vehTurnaroundTime;
 
-	//NOTE: not really used in SP, just for Fighter Vehicle damage stuff
 	int			brokenLimbs;
 	int64_t	electrifyTime;
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int64_t>(commandTime);
-		saved_game.write<int32_t>(pm_type);
-		saved_game.write<int32_t>(bobCycle);
-		saved_game.write<int32_t>(pm_flags);
-		saved_game.write<int64_t>(pm_time);
-		saved_game.write<float>(origin);
-		saved_game.write<float>(velocity);
-		saved_game.write<int64_t>(weaponTime);
-		saved_game.write<int64_t>(weaponChargeTime);
-		saved_game.write<int64_t>(rechargeTime);
-		saved_game.write<int32_t>(gravity);
-		saved_game.write<int32_t>(leanofs);
-		saved_game.write<int32_t>(friction);
-		saved_game.write<int32_t>(speed);
-		saved_game.write<int32_t>(delta_angles);
-		saved_game.write<int32_t>(groundEntityNum);
-		saved_game.write<int32_t>(legsAnim);
-		saved_game.write<int64_t>(legsAnimTimer);
-		saved_game.write<int32_t>(torsoAnim);
-		saved_game.write<int64_t>(torsoAnimTimer);
-		saved_game.write<int32_t>(movementDir);
-		saved_game.write<int32_t>(eFlags);
-		saved_game.write<int32_t>(eventSequence);
-		saved_game.write<int32_t>(events);
-		saved_game.write<int32_t>(eventParms);
-		saved_game.write<int32_t>(externalEvent);
-		saved_game.write<int32_t>(externalEventParm);
-		saved_game.write<int64_t>(externalEventTime);
-		saved_game.write<int32_t>(clientNum);
-		saved_game.write<int32_t>(weapon);
-		saved_game.write<int32_t>(weaponstate);
-		saved_game.write<int32_t>(batteryCharge);
-		saved_game.write<int32_t>(batteryChargeSub);
-		saved_game.write<int64_t>(batteryRechargeTime);
-		saved_game.write<float>(viewangles);
-		saved_game.write<float>(legsYaw);
-		saved_game.write<int32_t>(viewheight);
-		saved_game.write<int32_t>(damageEvent);
-		saved_game.write<int32_t>(damageYaw);
-		saved_game.write<int32_t>(damagePitch);
-		saved_game.write<int32_t>(damageCount);
-		saved_game.write<int32_t>(stats);
-		saved_game.write<int32_t>(persistant);
-		saved_game.write<int64_t>(powerups);
-		saved_game.write<int32_t>(ammo);
-		saved_game.write<int32_t>(inventory);
-		saved_game.write<int8_t>(security_key_message);
-		saved_game.write<float>(serverViewOrg);
-		saved_game.write<int32_t>(saberInFlight);
-
-		saved_game.write<int32_t>(viewEntity);
-		saved_game.write<int32_t>(forcePowersActive);
-
-		saved_game.write<int64_t>(useTime);
-		saved_game.write<int64_t>(lastShotTime);
-		saved_game.write<int64_t>(lastOnGround);
-		saved_game.write<int64_t>(lastStationary);
-		saved_game.write<int32_t>(weaponShotCount);
-
-		// ARC-08: both games keep the sabre here now, so both save it.
-		saved_game.write<>(saber);
-		saved_game.write<int32_t>(dualSabers);
-
-		saved_game.write<int16_t>(saberMove);
-
-		saved_game.write<int16_t>(saberMoveNext);
-
-		saved_game.write<int16_t>(saberBounceMove);
-		saved_game.write<int16_t>(saberBlocking);
-		saved_game.write<int16_t>(saberBlocked);
-		saved_game.write<int16_t>(leanStopDebounceTime);
-
-		saved_game.write<int32_t>(saberEntityNum);
-		saved_game.write<float>(saberEntityDist);
-		saved_game.write<int64_t>(saberThrowTime);
-		saved_game.write<int32_t>(saberEntityState);
-		saved_game.write<int64_t>(saberDamageDebounceTime);
-		saved_game.write<int64_t>(saberHitWallSoundDebounceTime);
-		saved_game.write<int32_t>(saberEventFlags);
-		saved_game.write<int64_t>(saberBlockingTime);
-		saved_game.write<int32_t>(saberAnimLevel);
-		saved_game.write<int32_t>(saberAttackChainCount);
-		saved_game.write<int64_t>(saberLockTime);
-		saved_game.write<int32_t>(saberLockEnemy);
-
-		saved_game.write<int32_t>(saberStylesKnown);
-
-		saved_game.write<int32_t>(forcePowersKnown);
-		saved_game.write<int64_t>(forcePowerDuration);
-		saved_game.write<int64_t>(forcePowerDebounce);
-		saved_game.write<int32_t>(forcePower);
-		saved_game.write<int32_t>(forcePowerMax);
-		saved_game.write<int64_t>(forcePowerRegenDebounceTime);
-
-		saved_game.write<int64_t>(forcePowerRegenRate);
-		saved_game.write<int32_t>(forcePowerRegenAmount);
-
-		saved_game.write<int32_t>(forcePowerLevel);
-		saved_game.write<float>(forceJumpZStart);
-		saved_game.write<float>(forceJumpCharge);
-		saved_game.write<int32_t>(forceGripEntityNum);
-		saved_game.write<float>(forceGripOrg);
-
-		saved_game.write<int32_t>(forceDrainEntityNum);
-		saved_game.write<float>(forceDrainOrg);
-
-		saved_game.write<int32_t>(forceHealCount);
-
-		saved_game.write<int64_t>(forceAllowDeactivateTime);
-		saved_game.write<int64_t>(forceRageDrainTime);
-		saved_game.write<int64_t>(forceRageRecoveryTime);
-		saved_game.write<int32_t>(forceDrainEntNum);
-		saved_game.write<int64_t>(forceDrainTime);
-		saved_game.write<int32_t>(forcePowersForced);
-		saved_game.write<int32_t>(pullAttackEntNum);
-		saved_game.write<int64_t>(pullAttackTime);
-		saved_game.write<int32_t>(lastKickedEntNum);
-
-		saved_game.write<int32_t>(taunting);
-		saved_game.write<float>(jumpZStart);
-		saved_game.write<float>(moveDir);
-		saved_game.write<float>(waterheight);
-		saved_game.write<int32_t>(waterHeightLevel);
-
-		saved_game.write<int32_t>(ikStatus);
-		saved_game.write<int32_t>(heldClient);
-		saved_game.write<int32_t>(heldByClient);
-		saved_game.write<int32_t>(heldByBolt);
-		saved_game.write<int32_t>(heldByBone);
-		saved_game.write<int32_t>(vehTurnaroundIndex);
-		saved_game.write<int64_t>(vehTurnaroundTime);
-		saved_game.write<int32_t>(brokenLimbs);
-		saved_game.write<int64_t>(electrifyTime);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int64_t>(commandTime);
-		saved_game.read<int32_t>(pm_type);
-		saved_game.read<int32_t>(bobCycle);
-		saved_game.read<int32_t>(pm_flags);
-		saved_game.read<int64_t>(pm_time);
-		saved_game.read<float>(origin);
-		saved_game.read<float>(velocity);
-		saved_game.read<int64_t>(weaponTime);
-		saved_game.read<int64_t>(weaponChargeTime);
-		saved_game.read<int64_t>(rechargeTime);
-		saved_game.read<int32_t>(gravity);
-		saved_game.read<int32_t>(leanofs);
-		saved_game.read<int32_t>(friction);
-		saved_game.read<int32_t>(speed);
-		saved_game.read<int32_t>(delta_angles);
-		saved_game.read<int32_t>(groundEntityNum);
-		saved_game.read<int32_t>(legsAnim);
-		saved_game.read<int64_t>(legsAnimTimer);
-		saved_game.read<int32_t>(torsoAnim);
-		saved_game.read<int64_t>(torsoAnimTimer);
-		saved_game.read<int32_t>(movementDir);
-		saved_game.read<int32_t>(eFlags);
-		saved_game.read<int32_t>(eventSequence);
-		saved_game.read<int32_t>(events);
-		saved_game.read<int32_t>(eventParms);
-		saved_game.read<int32_t>(externalEvent);
-		saved_game.read<int32_t>(externalEventParm);
-		saved_game.read<int64_t>(externalEventTime);
-		saved_game.read<int32_t>(clientNum);
-		saved_game.read<int32_t>(weapon);
-		saved_game.read<int32_t>(weaponstate);
-		saved_game.read<int32_t>(batteryCharge);
-		saved_game.read<int32_t>(batteryChargeSub);
-		saved_game.read<int64_t>(batteryRechargeTime);
-		saved_game.read<float>(viewangles);
-		saved_game.read<float>(legsYaw);
-		saved_game.read<int32_t>(viewheight);
-		saved_game.read<int32_t>(damageEvent);
-		saved_game.read<int32_t>(damageYaw);
-		saved_game.read<int32_t>(damagePitch);
-		saved_game.read<int32_t>(damageCount);
-		saved_game.read<int32_t>(stats);
-		saved_game.read<int32_t>(persistant);
-		saved_game.read<int64_t>(powerups);
-		saved_game.read<int32_t>(ammo);
-		saved_game.read<int32_t>(inventory);
-		saved_game.read<int8_t>(security_key_message);
-		saved_game.read<float>(serverViewOrg);
-		saved_game.read<int32_t>(saberInFlight);
-
-		saved_game.read<int32_t>(viewEntity);
-		saved_game.read<int32_t>(forcePowersActive);
-
-		saved_game.read<int64_t>(useTime);
-		saved_game.read<int64_t>(lastShotTime);
-		saved_game.read<int64_t>(lastOnGround);
-		saved_game.read<int64_t>(lastStationary);
-		saved_game.read<int32_t>(weaponShotCount);
-
-		// ARC-08: both games keep the sabre here now, so both read it.
-		saved_game.read<>(saber);
-		saved_game.read<int32_t>(dualSabers);
-
-		saved_game.read<int16_t>(saberMove);
-
-		saved_game.read<int16_t>(saberMoveNext);
-
-		saved_game.read<int16_t>(saberBounceMove);
-		saved_game.read<int16_t>(saberBlocking);
-		saved_game.read<int16_t>(saberBlocked);
-		saved_game.read<int16_t>(leanStopDebounceTime);
-
-		saved_game.read<int32_t>(saberEntityNum);
-		saved_game.read<float>(saberEntityDist);
-		saved_game.read<int64_t>(saberThrowTime);
-		saved_game.read<int32_t>(saberEntityState);
-		saved_game.read<int64_t>(saberDamageDebounceTime);
-		saved_game.read<int64_t>(saberHitWallSoundDebounceTime);
-		saved_game.read<int32_t>(saberEventFlags);
-		saved_game.read<int64_t>(saberBlockingTime);
-		saved_game.read<int32_t>(saberAnimLevel);
-		saved_game.read<int32_t>(saberAttackChainCount);
-		saved_game.read<int64_t>(saberLockTime);
-		saved_game.read<int32_t>(saberLockEnemy);
-
-		saved_game.read<int32_t>(saberStylesKnown);
-
-		saved_game.read<int32_t>(forcePowersKnown);
-		saved_game.read<int64_t>(forcePowerDuration);
-		saved_game.read<int64_t>(forcePowerDebounce);
-		saved_game.read<int32_t>(forcePower);
-		saved_game.read<int32_t>(forcePowerMax);
-		saved_game.read<int64_t>(forcePowerRegenDebounceTime);
-
-		saved_game.read<int64_t>(forcePowerRegenRate);
-		saved_game.read<int32_t>(forcePowerRegenAmount);
-
-		saved_game.read<int32_t>(forcePowerLevel);
-		saved_game.read<float>(forceJumpZStart);
-		saved_game.read<float>(forceJumpCharge);
-		saved_game.read<int32_t>(forceGripEntityNum);
-		saved_game.read<float>(forceGripOrg);
-
-		saved_game.read<int32_t>(forceDrainEntityNum);
-		saved_game.read<float>(forceDrainOrg);
-
-		saved_game.read<int32_t>(forceHealCount);
-
-		saved_game.read<int64_t>(forceAllowDeactivateTime);
-		saved_game.read<int64_t>(forceRageDrainTime);
-		saved_game.read<int64_t>(forceRageRecoveryTime);
-		saved_game.read<int32_t>(forceDrainEntNum);
-		saved_game.read<int64_t>(forceDrainTime);
-		saved_game.read<int32_t>(forcePowersForced);
-		saved_game.read<int32_t>(pullAttackEntNum);
-		saved_game.read<int64_t>(pullAttackTime);
-		saved_game.read<int32_t>(lastKickedEntNum);
-
-		saved_game.read<int32_t>(taunting);
-		saved_game.read<float>(jumpZStart);
-		saved_game.read<float>(moveDir);
-		saved_game.read<float>(waterheight);
-		saved_game.read<int32_t>(waterHeightLevel);
-
-		saved_game.read<int32_t>(ikStatus);
-		saved_game.read<int32_t>(heldClient);
-		saved_game.read<int32_t>(heldByClient);
-		saved_game.read<int32_t>(heldByBolt);
-		saved_game.read<int32_t>(heldByBone);
-		saved_game.read<int32_t>(vehTurnaroundIndex);
-		saved_game.read<int64_t>(vehTurnaroundTime);
-		saved_game.read<int32_t>(brokenLimbs);
-		saved_game.read<int64_t>(electrifyTime);
-	}
-}; // PlayerStateBase
-
-
-using playerState_t = PlayerStateBase<saberInfo_t>;
+} playerState_t;
 //====================================================================
 
 
@@ -2003,35 +871,6 @@ typedef struct usercmd_s {
 	int		angles[3];
 	byte	generic_cmd;
 	signed char	forwardmove, rightmove, upmove;
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int64_t>(serverTime);
-		saved_game.write<int32_t>(buttons);
-		saved_game.write<uint8_t>(weapon);
-		saved_game.skip(3);
-		saved_game.write<int32_t>(angles);
-		saved_game.write<uint8_t>(generic_cmd);
-		saved_game.write<int8_t>(forwardmove);
-		saved_game.write<int8_t>(rightmove);
-		saved_game.write<int8_t>(upmove);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int64_t>(serverTime);
-		saved_game.read<int32_t>(buttons);
-		saved_game.read<uint8_t>(weapon);
-		saved_game.skip(3);
-		saved_game.read<int32_t>(angles);
-		saved_game.read<uint8_t>(generic_cmd);
-		saved_game.read<int8_t>(forwardmove);
-		saved_game.read<int8_t>(rightmove);
-		saved_game.read<int8_t>(upmove);
-	}
 } usercmd_t;
 
 //===================================================================
@@ -2049,33 +888,12 @@ typedef enum {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 	TR_GRAVITY
 } trType_t;
 
-typedef struct trajectory_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
+typedef struct trajectory_s {
 	trType_t	trType;
 	int64_t	trTime;
 	int64_t	trDuration;			// if non 0, trTime + trDuration = stop time (usec)
 	vec3_t	trBase;
 	vec3_t	trDelta;			// velocity, etc
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int32_t>(trType);
-		saved_game.write<int64_t>(trTime);
-		saved_game.write<int64_t>(trDuration);
-		saved_game.write<float>(trBase);
-		saved_game.write<float>(trDelta);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int32_t>(trType);
-		saved_game.read<int64_t>(trTime);
-		saved_game.read<int64_t>(trDuration);
-		saved_game.read<float>(trBase);
-		saved_game.read<float>(trDelta);
-	}
 } trajectory_t;
 
 
@@ -2132,126 +950,15 @@ typedef struct entityState_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!
 
 	int		scale;			//Scale players
 
-	//FIXME: why did IMMERSION dupe these 2 fields here?  There's no reason for this!!!
-	qboolean	saberInFlight;
-	qboolean	saberActive;
+	vec3_t	vehicleAngles;
+	int		vehicleArmor;
+	int		m_iVehicleNum;
 
-	// Vehicle fields (Academy's Vehicle_t system, shared by both games since ARC-10;
-	// Outcast's legacy vehicleModel player-swap field has been removed).
-	//int		vehicleIndex;		// What kind of vehicle you're driving
-	vec3_t	vehicleAngles;		//
-	int		vehicleArmor;		// current armor of your vehicle (explodes if drops to 0)
-	// 0 if not in a vehicle, otherwise the client number.
-	int m_iVehicleNum;
+	vec3_t	modelScale;
+	int		radius;
+	int		boltInfo;
 
-/*
-Ghoul2 Insert Start
-*/
-	vec3_t	modelScale;		// used to scale models in any axis
-	int		radius;			// used for culling all the ghoul models attached to this ent NOTE - this is automatically scaled by Ghoul2 if/when you scale the model. This is a 100% size value
-	int		boltInfo;		// info used for bolting entities to Ghoul2 models - NOT used for bolting ghoul2 models to themselves, more for stuff like bolting effects to ghoul2 models
-/*
-Ghoul2 Insert End
-*/
-
-	qboolean	isPortalEnt;	// Academy only, and present in both layouts
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int32_t>(number);
-		saved_game.write<int32_t>(eType);
-		saved_game.write<int32_t>(eFlags);
-		saved_game.write<>(pos);
-		saved_game.write<>(apos);
-		saved_game.write<int64_t>(time);
-		saved_game.write<int64_t>(time2);
-		saved_game.write<float>(origin);
-		saved_game.write<float>(origin2);
-		saved_game.write<float>(angles);
-		saved_game.write<float>(angles2);
-		saved_game.write<int32_t>(otherEntityNum);
-		saved_game.write<int32_t>(otherEntityNum2);
-		saved_game.write<int32_t>(groundEntityNum);
-		saved_game.write<int32_t>(constantLight);
-		saved_game.write<int32_t>(loopSound);
-		saved_game.write<int32_t>(modelindex);
-		saved_game.write<int32_t>(modelindex2);
-		saved_game.write<int32_t>(modelindex3);
-		saved_game.write<int32_t>(clientNum);
-		saved_game.write<int32_t>(frame);
-		saved_game.write<int32_t>(solid);
-		saved_game.write<int32_t>(event);
-		saved_game.write<int32_t>(eventParm);
-		saved_game.write<int32_t>(powerups);
-		saved_game.write<int32_t>(weapon);
-		saved_game.write<int32_t>(legsAnim);
-		saved_game.write<int64_t>(legsAnimTimer);
-		saved_game.write<int32_t>(torsoAnim);
-		saved_game.write<int64_t>(torsoAnimTimer);
-		saved_game.write<int32_t>(scale);
-		saved_game.write<int32_t>(saberInFlight);
-		saved_game.write<int32_t>(saberActive);
-
-		saved_game.write<float>(vehicleAngles);
-		saved_game.write<int32_t>(vehicleArmor);
-		saved_game.write<int32_t>(m_iVehicleNum);
-
-		saved_game.write<float>(modelScale);
-		saved_game.write<int32_t>(radius);
-		saved_game.write<int32_t>(boltInfo);
-
-		saved_game.write<int32_t>(isPortalEnt);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int32_t>(number);
-		saved_game.read<int32_t>(eType);
-		saved_game.read<int32_t>(eFlags);
-		saved_game.read<>(pos);
-		saved_game.read<>(apos);
-		saved_game.read<int64_t>(time);
-		saved_game.read<int64_t>(time2);
-		saved_game.read<float>(origin);
-		saved_game.read<float>(origin2);
-		saved_game.read<float>(angles);
-		saved_game.read<float>(angles2);
-		saved_game.read<int32_t>(otherEntityNum);
-		saved_game.read<int32_t>(otherEntityNum2);
-		saved_game.read<int32_t>(groundEntityNum);
-		saved_game.read<int32_t>(constantLight);
-		saved_game.read<int32_t>(loopSound);
-		saved_game.read<int32_t>(modelindex);
-		saved_game.read<int32_t>(modelindex2);
-		saved_game.read<int32_t>(modelindex3);
-		saved_game.read<int32_t>(clientNum);
-		saved_game.read<int32_t>(frame);
-		saved_game.read<int32_t>(solid);
-		saved_game.read<int32_t>(event);
-		saved_game.read<int32_t>(eventParm);
-		saved_game.read<int32_t>(powerups);
-		saved_game.read<int32_t>(weapon);
-		saved_game.read<int32_t>(legsAnim);
-		saved_game.read<int64_t>(legsAnimTimer);
-		saved_game.read<int32_t>(torsoAnim);
-		saved_game.read<int64_t>(torsoAnimTimer);
-		saved_game.read<int32_t>(scale);
-		saved_game.read<int32_t>(saberInFlight);
-		saved_game.read<int32_t>(saberActive);
-
-		saved_game.read<float>(vehicleAngles);
-		saved_game.read<int32_t>(vehicleArmor);
-		saved_game.read<int32_t>(m_iVehicleNum);
-
-		saved_game.read<float>(modelScale);
-		saved_game.read<int32_t>(radius);
-		saved_game.read<int32_t>(boltInfo);
-
-		saved_game.read<int32_t>(isPortalEnt);
-	}
+	qboolean	isPortalEnt;
 } entityState_t;
 
 
@@ -2462,6 +1169,5 @@ void *Q_LinearSearch( const void *key, const void *ptr, size_t count,
 int Q_UTF8Encode( char *out, uint32_t cp );
 
 #define DF3_Q_SHARED_COMPLETE 1
-#include "dfo_g2_types.h"
 
 #endif	// __Q_SHARED_H

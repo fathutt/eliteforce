@@ -4519,8 +4519,8 @@ void Entity::RegisterAlias
 
 	for( i = 3 ; i <= ev->NumArgs() ; i++ )
 	{
-		strcat( parameters, ev->GetString( i ) );
-		strcat( parameters, " ");
+		Q_strcat( parameters, sizeof( parameters ), ev->GetString( i ) );
+		Q_strcat( parameters, sizeof( parameters ), " " );
 	}
 
    gi.Alias_Add( edict->s.modelindex, ev->GetString( 1 ), ev->GetString( 2 ),  parameters );

@@ -9,14 +9,10 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 };
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_DEPTH_BINDING) uniform sampler2D scene_depth_texture;
 
-// MIG-19 + ENG-31 + ENG-56 + ENG-58 + ENG-59:
-// Monolithic 3D volumetric plasma & cone fragment shader:
-//   Layer 0 (saber_core_pipeline, opaque): solid white-hot 3D lightsaber core
-//   Layer 1 (saber_pipeline, additive):    saturated inner lightsaber sheath
-//   Layer 2 (saber_pipeline, additive):    soft outer lightsaber HDR halo
-//   Layer 3 (saber_pipeline, additive):    ion thruster inner plume + Mach shock diamonds (ENG-58)
-//   Layer 4 (saber_pipeline, additive):    ion thruster soft outer HDR bloom plume (ENG-58)
-//   Layer 5 (saber_pipeline, additive):    volumetric lamp/projector light cone + dust (ENG-59)
+// ENG-58 / ENG-59: Monolithic 3D volumetric plasma & light-cone fragment shader:
+//   Layer 3 (additive): ion thruster inner plume + Mach shock diamonds (ENG-58)
+//   Layer 4 (additive): ion thruster soft outer HDR bloom plume (ENG-58)
+//   Layer 5 (additive): volumetric lamp/projector light cone + dust (ENG-59)
 layout(location = 0) in vec4 frag_color;
 layout(location = 1) in vec2 frag_uv;
 layout(location = 2) in vec4 frag_normal;
@@ -24,7 +20,7 @@ layout(location = 3) in vec3 frag_view_dir;
 
 layout(location = 0) out vec4 out_color;
 
-float saberHash( vec2 p ) {
+float coneHash( vec2 p ) {
 	p = fract( p * vec2( 127.1, 311.7 ) );
 	p += dot( p, p + 34.53 );
 	return fract( p.x * p.y );
@@ -69,7 +65,7 @@ void main() {
 			float cells = ( retroTier >= 3 ) ? 24.0 : ( ( retroTier == 2 ) ? 36.0 : 52.0 );
 			float qa = floor( axialT * cells - tFlow * 16.0 );
 			float qn = floor( ( N.x * 0.7 + N.y * 0.5 + N.z * 0.5 ) * 6.0 );
-			float n = saberHash( vec2( qa, qn ) );
+			float n = coneHash( vec2( qa, qn ) );
 			float amp = ( retroTier >= 3 ) ? 0.09 : ( ( retroTier == 2 ) ? 0.06 : 0.035 );
 			texelGrain = 1.0 + ( n - 0.5 ) * 2.0 * amp;
 		}
@@ -120,39 +116,6 @@ void main() {
 		out_color = vec4( frag_color.rgb * alpha, 1.0 );
 		return;
 	}
-	vec3 auraRgb = frag_color.rgb;
-	vec3 coreRgb = mix( auraRgb, vec3( 1.0 ), 0.94 );
 
-	// Subtle emitter ignition concentration near the hilt (axialT == 0).
-	float hiltBoost = exp( -axialT * 11.0 );
-
-	if ( shellLayer < 0.5 ) {
-		// Layer 0: Opaque 3D core (depthTest ON, depthWrite ON).
-		float nv = clamp( abs( dot( N, V ) ), 0.0, 1.0 );
-		float hotCore = smoothstep( 0.12, 0.55, nv );
-		vec3 rimCol  = auraRgb * 2.10;
-		vec3 ctrCol  = coreRgb * ( 3.70 + 0.50 * hiltBoost );
-		vec3 hdr     = mix( rimCol, ctrCol, hotCore ) * flicker;
-		out_color    = vec4( hdr, 1.0 );
-		return;
-	}
-
-	// Layers 1 & 2: Additive 3D plasma shells -- front-facing hemisphere only so
-	// backface never doubles energy and silhouette fades cleanly to zero.
-	float nv = dot( N, V );
-	if ( nv <= 0.0 ) {
-		discard;
-	}
-
-	if ( shellLayer < 1.5 ) {
-		// Layer 1: Tight saturated inner plasma sheath.
-		float profile = pow( nv, 2.25 ) * ( 1.08 + 0.32 * hiltBoost );
-		vec3 hdr = auraRgb * profile * flicker;
-		out_color = vec4( hdr, 1.0 );
-	} else {
-		// Layer 2: Slim soft outer HDR halo (feeds CoD:AW bloom cleanly).
-		float profile = pow( nv, 3.40 ) * ( 0.40 + 0.16 * hiltBoost );
-		vec3 hdr = auraRgb * profile * flicker;
-		out_color = vec4( hdr, 1.0 );
-	}
+	discard;
 }

@@ -888,7 +888,7 @@ qboolean G_SetWidgetTextOfPlayer( const gentity_t *ent, const char *widgetName, 
 	if ( strlen(widgetText) > 4095 )
 		assert(0);
 	
-	strcpy(tmpstr, widgetText);
+	Q_strncpyz( tmpstr, widgetText, sizeof( tmpstr ) );
 	
 	int i;
 	for ( i=0; i<strlen(widgetText); i++ )

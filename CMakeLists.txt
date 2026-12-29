@@ -977,9 +977,6 @@ FetchContent_MakeAvailable(OpenAL)
 
 set_directory_properties(PROPERTIES COMPILE_OPTIONS "${DF3_SAVED_COMPILE_OPTIONS}")
 
-# CIN-07: WebM + VP9 (libvpx v1.14.1, BSD-3) + nestegg (ISC) video stack.
-include(cmake/libvpx.cmake)
-
 # Always use bundled minizip (sets MINIZIP_{LIBRARIES,INCLUDE_DIR})
 add_subdirectory(third_party/minizip)
 
@@ -997,7 +994,6 @@ add_library(df3physics STATIC
 	"${SrcDir}/physics/physics_world.cpp"
 	"${SrcDir}/physics/physics_colmesh.cpp"
 	"${SrcDir}/physics/debris_pool.cpp"
-	"${SrcDir}/physics/prop_world.cpp"
 	"${SrcDir}/physics/ragdoll_system.cpp"
 	"${SrcDir}/physics/sv_physics_bridge.cpp"
 )

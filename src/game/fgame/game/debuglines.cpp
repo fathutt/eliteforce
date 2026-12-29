@@ -404,7 +404,7 @@ void G_DrawDebugNumber
 
    if ( precision > 0 )
       {
-      sprintf( format, "%%.%df", precision );
+      snprintf( format, sizeof( format ), "%%.%df", precision );
       text = va( format, number );
       }
    else

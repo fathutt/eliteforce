@@ -427,7 +427,7 @@ static void RB_SurfaceVolumetricCone( qboolean isLightCone )
 	}
 
 	const refEntity_t *e = &backEnd.currentEntity->e;
-	if ( vk.std_pipeline.volumetric_cone_pipeline == 0 || e->saberLength < 0.25f || e->radius <= 0.05f ) {
+	if ( vk.std_pipeline.volumetric_cone_pipeline == 0 || e->coneLength < 0.25f || e->radius <= 0.05f ) {
 		return;
 	}
 
@@ -501,12 +501,12 @@ static void RB_SurfaceVolumetricCone( qboolean isLightCone )
 	if ( isLightCone ) {
 		const float endR = ( e->oldorigin[0] > 0.5f ) ? e->oldorigin[0] : ( e->radius * 6.0f );
 		df3::volumetric::TaperedConeMesh cone{};
-		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, e->saberLength, e->radius, endR, cone ) ) {
+		if ( df3::volumetric::BuildTaperedConeMesh( e->origin, dirN, e->coneLength, e->radius, endR, cone ) ) {
 			appendCone( cone, 5.0f );
 		}
 	} else {
 		const float throttle = Com_Clamp( 0.05f, 1.5f, ( e->shaderTexCoord[0] > 0.0f ) ? e->shaderTexCoord[0] : 0.85f );
-		const float dynLen = e->saberLength * ( 0.42f + 0.58f * throttle );
+		const float dynLen = e->coneLength * ( 0.42f + 0.58f * throttle );
 		const bool hasShape = ( e->oldorigin[0] > 0.5f && e->oldorigin[1] > 0.5f );
 		const float halfW = hasShape ? e->oldorigin[0] : e->radius;
 		const float halfH = hasShape ? e->oldorigin[1] : e->radius;

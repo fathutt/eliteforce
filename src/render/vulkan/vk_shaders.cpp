@@ -154,8 +154,8 @@ static void vk_visit_shader_slots( VisitFn &&visit )
 
 	LOAD_NAMED( vk.shaders.flare_vs, flare_vert_spv, "flare vertex module" );
 	LOAD_NAMED( vk.shaders.flare_fs, flare_frag_spv, "flare fragment module" );
-	LOAD_NAMED( vk.shaders.volumetric_cone_vs, saber_vert_spv, "volumetric cone vertex module" );
-	LOAD_NAMED( vk.shaders.volumetric_cone_fs, saber_frag_spv, "volumetric cone fragment module" );
+	LOAD_NAMED( vk.shaders.volumetric_cone_vs, volumetric_cone_vert_spv, "volumetric cone vertex module" );
+	LOAD_NAMED( vk.shaders.volumetric_cone_fs, volumetric_cone_frag_spv, "volumetric cone fragment module" );
 	LOAD_NAMED( vk.shaders.fx_particle_vs, fx_particle_vert_spv, "instanced FX particle vertex module" );
 	LOAD_NAMED( vk.shaders.fx_particle_fs, fx_particle_frag_spv, "instanced FX particle fragment module" );
 

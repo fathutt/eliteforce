@@ -49,11 +49,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 struct usercmd_s;
 struct entityState_s;
 
-template<typename TSaberInfo>
-class PlayerStateBase;
-
-using playerState_t = PlayerStateBase<saberInfo_t>;
-
 struct df3SvToClMsg_t;
 struct df3ClToSvMsg_t;
 

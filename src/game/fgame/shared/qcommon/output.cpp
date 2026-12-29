@@ -251,7 +251,7 @@ void DocFileOutput::OutputArgument(EventArgDef *evarg)
 void DocFileOutput::Write(const char *filename, ClassDef *classlist, int ptypeFlag)
 {
 	char realname[255];
-	sprintf(realname,"%s.%s",filename,GetExtension());
+	snprintf( realname, sizeof( realname ), "%s.%s", filename, GetExtension() );
 	fileptr = fopen(realname,"w");
 	if ( !fileptr )
 		return;
@@ -777,7 +777,7 @@ void ToolDocFileOutput::OutputArgument(EventArgDef *evarg)
 	if ( strstr(evarg->getName(), "color_red") && evarg->getType() != IS_VECTOR )
 	{
 		char tmpstr[25], *sptr;
-		strcpy(tmpstr,evarg->getName());
+		Q_strncpyz( tmpstr, evarg->getName(), sizeof( tmpstr ) );
 		sptr = strtok(tmpstr,"_"); // color
 		sptr = strtok(NULL,"_"); // red
 		sptr = strtok(NULL,"_"); // potential name or NULL

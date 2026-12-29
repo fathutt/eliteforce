@@ -1895,7 +1895,7 @@ void ScriptThread::Execute
 				script.SkipToEOL();
 				break;
 				}
-			strcpy( args[ argc ], script.GetToken( false ) );
+			Q_strncpyz( args[ argc ], script.GetToken( false ), sizeof( args[ argc ] ) );
 			argv[ argc ] = args[ argc ];
 			argc++;
 			}
@@ -1933,7 +1933,7 @@ void ScriptThread::ScriptError
 	char		text[ 1024 ];
 
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	vsnprintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
    gi.DPrintf( "%s(%d):: %s\n", Filename(), linenumber, text );
@@ -2457,7 +2457,7 @@ void ScriptThread::ScriptCallback
 		}
 
 	slave = ev->GetEntity( 1 );
-	strcpy( name, ev->GetString( 2 ) );
+	Q_strncpyz( name, ev->GetString( 2 ), sizeof( name ) );
 	other = ev->GetEntity( 3 );
 
 	if ( !Goto( name ) )
@@ -2695,8 +2695,8 @@ void ScriptThread::RegisterAlias
 
 	for( i = 3 ; i <= ev->NumArgs() ; i++ )
 	{
-		strcat( parameters, ev->GetString( i ) );
-		strcat( parameters, " ");
+		Q_strcat( parameters, sizeof( parameters ), ev->GetString( i ) );
+		Q_strcat( parameters, sizeof( parameters ), " " );
 	}
 
    gi.GlobalAlias_Add( ev->GetString( 1 ), ev->GetString( 2 ),  parameters );

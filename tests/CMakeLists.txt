@@ -317,8 +317,6 @@ if(_df3_can_tsan)
 endif()
 
 df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.cpp)
-df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
-df3_add_cxx_test(save_cstring_test     ASAN CXX_STD 17 SOURCES save_cstring_test.cpp)
 set(_rml_text_libs "")
 set(_rml_text_defs "")
 if(BuildRmlUi AND TARGET RmlUi::Core)
@@ -988,13 +986,6 @@ df3_add_cxx_test(physics_debris_test   ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 	LIBS df3physics
 )
-df3_add_cxx_test(physics_props_test    ASAN CXX_STD 20
-	SOURCES
-		physics_props_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
-)
 df3_add_cxx_test(dfo_spring_test       ASAN CXX_STD 20
 	SOURCES
 		dfo_spring_test.cpp
@@ -1122,26 +1113,6 @@ df3_add_cxx_test(level_map_test        ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 
-df3_add_cxx_test(video_source_test     ASAN CXX_STD 20
-	SOURCES
-		video_source_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/asset/video_source.cpp"
-	INCLUDES "${CMAKE_SOURCE_DIR}"
-)
-
-df3_add_cxx_test(webm_video_test       ASAN CXX_STD 20
-	SOURCES
-		webm_video_test.cpp
-		"${CMAKE_SOURCE_DIR}/src/asset/video_source.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/video_source_webm.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/webm_video.cpp"
-		"${CMAKE_SOURCE_DIR}/src/asset/webm_vorbis.cpp"
-		"${CMAKE_SOURCE_DIR}/third_party/stb/stb_vorbis.c"
-	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/third_party"
-	LIBS df3_video_deps
-	ARGS "${CMAKE_SOURCE_DIR}/tests/fixtures/video"
-)
-
 # BLD-01 + BENCH-02: Verify stack-protector abort, _FORTIFY_SOURCE (Release), and -ffile-prefix-map.
 # Deliberately built without per-test ASAN so Release proves __stack_chk_fail directly.
 df3_add_cxx_test(hardening_test        OPT_EXTRA CXX_STD 20
@@ -1204,22 +1175,6 @@ df3_add_cxx_test(cin_timeline_test     ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/cin_timeline.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
-)
-df3_add_cxx_test(sparring_rules_test   ASAN CXX_STD 20
-	SOURCES
-		sparring_rules_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-)
-df3_add_cxx_test(zero_g_test           ASAN CXX_STD 20
-	SOURCES
-		zero_g_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
-	LIBS df3physics
-)
-df3_add_cxx_test(quicksave_rotation_test ASAN CXX_STD 20
-	SOURCES
-		quicksave_rotation_test.cpp
-	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
 df3_add_cxx_test(frame_inspector_test  ASAN CXX_STD 20
 	SOURCES

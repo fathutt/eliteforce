@@ -166,7 +166,7 @@ void Lexer::LexString( void )
 			pr_token[ len ] = 0;
 			pr_token_type = tt_immediate;
 			pr_immediate_type = &type_string;
-			strcpy( pr_immediate_string, pr_token );
+			Q_strncpyz( pr_immediate_string, pr_token, sizeof( pr_immediate_string ) );
 			
 			return;
 		}
@@ -317,7 +317,7 @@ void Lexer::LexPunctuation( void )
 		len = strlen( p );
 		if ( !strncmp( p, pr_file_p, len ) )
 		{
-			strcpy( pr_token, p );
+			Q_strncpyz( pr_token, p, sizeof( pr_token ) );
 			if ( p[ 0 ] == '{' )
             {
 				pr_bracelevel++;
@@ -519,7 +519,7 @@ void Lexer::ParseError( const char *error, ... )
 	char		string[ 1024 ];
 	
 	va_start( argptr, error );
-	vsprintf( string, error, argptr );
+	vsnprintf( string, sizeof( string ), error, argptr );
 	va_end( argptr );
 	
 	gi.Printf( "%s(%i) : %s\n", program.s_file.c_str(), source_line, string );
@@ -586,7 +586,7 @@ char *Lexer::ParseName( void )
 		ParseError( "name too long" );
 	}
 	
-	strcpy( ident, pr_token );
+	Q_strncpyz( ident, pr_token, sizeof( ident ) );
 	Lex();
 	
 	return ident;

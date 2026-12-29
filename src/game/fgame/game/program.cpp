@@ -495,13 +495,13 @@ def_t *Program::GetDef( type_t *type, const char *name, def_t *scope, bool alloc
 	//
 	if ( type->type == ev_vector )
 	   {
-		sprintf( element, "%s_x", name );
+		snprintf( element, sizeof( element ), "%s_x", name );
 		GetDef( &type_float, element, scope, true, lex );
 		
-		sprintf( element, "%s_y", name );
+		snprintf( element, sizeof( element ), "%s_y", name );
 		GetDef( &type_float, element, scope, true, lex );
 		
-		sprintf( element, "%s_z", name );
+		snprintf( element, sizeof( element ), "%s_z", name );
 		GetDef( &type_float, element, scope, true, lex  );
 	   }
 	else

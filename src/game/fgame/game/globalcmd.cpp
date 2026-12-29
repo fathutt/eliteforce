@@ -4070,7 +4070,7 @@ void CThread::GetIntegerFromString( Event *ev )
 	char		*text		= 0 ;
 	char		 buffer[256] ;
 	
-	strcpy( buffer, ev->GetString( 1 ) );
+	Q_strncpyz( buffer, ev->GetString( 1 ), sizeof( buffer ) );
 	text = buffer ;
 	
 	while ( text && *text )

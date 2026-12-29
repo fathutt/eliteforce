@@ -126,7 +126,7 @@ float GameplayFormulaOperand::getResult(const GameplayFormulaData& formulaData)
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 
 	char firstobj[255], *sptr;
-	strcpy(firstobj, _object.c_str());
+	Q_strncpyz( firstobj, _object.c_str(), sizeof( firstobj ) );
 	sptr = strchr(firstobj, '.');
 	sptr = 0;
 
@@ -191,7 +191,7 @@ bool GameplayFormulaOperand::parseOperand(Script &formulaFile, const str& consta
 	token = formulaFile.GetToken(false);
 	
 	char *sptr, tmpstr[255];
-	strcpy(tmpstr, token);
+	Q_strncpyz( tmpstr, token, sizeof( tmpstr ) );
 	sptr = strrchr(tmpstr,'.');
 	if ( sptr )
 	{

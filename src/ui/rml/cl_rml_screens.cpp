@@ -1292,16 +1292,11 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 			va( "%i/%i", state.health, state.maxHealth ) + "</span>"
 			"<span class=\"name\">SHIELDS</span><span class=\"value\">" +
 			va( "%i", state.armor ) + "</span>";
-		if ( state.maxForce > 0 ) {
-			s += Rml::String( "<span class=\"name\">FORCE</span><span class=\"value\">" ) +
-				va( "%i/%i", state.force, state.maxForce ) + "</span>";
-		}
 		status->SetInnerRML( s );
 	}
 
-	Com_Printf( "RmlUi: datapad %s, %i objective(s), %i weapon(s), %i power(s), %i item(s)\n",
-		page.c_str(), state.objectiveCount, state.weaponCount,
-		state.forceCount, state.inventoryCount );
+	Com_Printf( "RmlUi: datapad %s, %i objective(s), %i weapon(s), %i item(s)\n",
+		page.c_str(), state.objectiveCount, state.weaponCount, state.inventoryCount );
 }
 
 // The document named by cl_rmlMenu, loaded when the name changes and hidden when

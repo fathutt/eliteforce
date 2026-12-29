@@ -15,18 +15,14 @@ Foundation.
 #pragma once
 
 #include "../../core/q_shared.h"
-#include "../../core/rpg_rules.h"
 
-// Raised when a field's MEANING changes, not when one is added: the two sides
-// are built together, so this catches a stale game module in a mod directory
-// rather than a mismatch inside one build.
-#define DATAPAD_VERSION			2
+// Raised when a field's MEANING changes, not when one is added.
+#define DATAPAD_VERSION			3
 
 // Caps, and each is the game's own limit rounded up rather than a guess. The
 // count that comes back is what to read; the cap is only how much room there is.
 #define DATAPAD_MAX_OBJECTIVES	32
 #define DATAPAD_MAX_WEAPONS		16
-#define DATAPAD_MAX_FORCE		20
 #define DATAPAD_MAX_INVENTORY	16
 
 // A string-table key. The longest in either game is 32 characters; this is
@@ -81,16 +77,12 @@ typedef struct {
 	// difference worth carrying forward.
 	int		health, maxHealth;
 	int		armor;
-	int		force, maxForce;
 
 	int		objectiveCount;
 	datapadObjective_t	objectives[DATAPAD_MAX_OBJECTIVES];
 
 	int		weaponCount;
 	datapadEntry_t		weapons[DATAPAD_MAX_WEAPONS];
-
-	int		forceCount;
-	datapadEntry_t		force_powers[DATAPAD_MAX_FORCE];
 
 	int		inventoryCount;
 	datapadEntry_t		inventory[DATAPAD_MAX_INVENTORY];
@@ -99,15 +91,4 @@ typedef struct {
 	// silently: a screen quietly missing the objective the player is looking
 	// for is worse than one that says it cannot show it.
 	int		objectivesDropped;
-
-	// RPG-LAYER (FRC-10, FRC-11).
-	qboolean		inCombat;
-	qboolean		saberBranchUnlocked;
-	qboolean		workbenchUnlocked;
-	qboolean		ngPlusUnlocked;
-	df3RpgState_t	rpg;
-	int				xpCurLevel;
-	int				xpNextLevel;
-	int				secretsFound;
-	int				totalSecrets;
 } datapadState_t;

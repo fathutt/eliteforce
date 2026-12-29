@@ -192,7 +192,7 @@ inline str::str
 		{
       stringLength = strlen( text );
 		EnsureAlloced ( stringLength + 1 );
-		strcpy( data, text );
+		memcpy( data, text, stringLength + 1 );
       len = stringLength;
 		}
 	}
@@ -209,7 +209,7 @@ inline str::str
 	len = 0;
 
 	EnsureAlloced ( text.length() + 1);
-	strcpy( data, text.c_str() );
+	memcpy( data, text.c_str(), text.length() + 1 );
    len = text.length();
    }
 
@@ -278,16 +278,16 @@ inline str::str
    )
 
    {
-   char text[ 32 ];
+   char text[ 64 ];
    int stringLength;
 
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
 
-   sprintf( text, "%.3f", num );
+   snprintf( text, sizeof( text ), "%.3f", num );
    stringLength = strlen( text );
    EnsureAlloced( stringLength + 1 );
-   strcpy( data, text );
+   memcpy( data, text, stringLength + 1 );
    len = stringLength;
    }
 
@@ -303,10 +303,10 @@ inline str::str
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
 
-   sprintf( text, "%d", num );
+   snprintf( text, sizeof( text ), "%d", num );
    stringLength = strlen( text );
    EnsureAlloced( stringLength + 1 );
-   strcpy( data, text );
+   memcpy( data, text, stringLength + 1 );
    len = stringLength;
    }
 
@@ -322,10 +322,10 @@ inline str::str
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
 
-   sprintf( text, "%u", num );
+   snprintf( text, sizeof( text ), "%u", num );
    stringLength = strlen( text );
    EnsureAlloced( stringLength + 1 );
-   strcpy( data, text );
+   memcpy( data, text, stringLength + 1 );
    len = stringLength;
    }
 
@@ -348,11 +348,12 @@ inline void str::append
 
 	if ( text )
 		{
-		new_length = length();
-		new_length += strlen( text );
+		const int old_length = length();
+		const int add_length = strlen( text );
+		new_length = old_length + add_length;
 		EnsureAlloced( new_length + 1 );
 
-      strcat( data, text );
+      memcpy( data + old_length, text, add_length + 1 );
       len = new_length;
 		}
 	}
@@ -365,11 +366,12 @@ inline void str::append
 	{
    int new_length;
 
-   new_length = length();
-   new_length += text.length();
+   const int old_length = length();
+   const int add_length = text.length();
+   new_length = old_length + add_length;
    EnsureAlloced ( new_length + 1 );
 
-   strcat ( data, text.c_str () );
+   memcpy( data + old_length, text.c_str(), add_length + 1 );
    len = new_length;
 	}
 
@@ -407,7 +409,7 @@ inline str& str::operator=
 
 	{
    EnsureAlloced ( text.length() + 1, false );
-	strcpy( data, text.c_str() );
+	memcpy( data, text.c_str(), text.length() + 1 );
    len = text.length();
 	return *this;
    }
@@ -463,7 +465,7 @@ inline str& str::operator=
 
 	stringLength = strlen( text );
    EnsureAlloced ( stringLength + 1, false );
-	strcpy( data, text );
+	memcpy( data, text, stringLength + 1 );
    len = stringLength;
 	return *this;
 	}

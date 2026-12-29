@@ -269,11 +269,11 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
 
 	// ENG-58: Emit phase-locked dynamic light near ion thruster nozzle.
-	if ( ent->reType == RT_THRUSTER && ent->shaderTexCoord[1] > 0.0f && ent->saberLength >= 0.25f ) {
+	if ( ent->reType == RT_THRUSTER && ent->shaderTexCoord[1] > 0.0f && ent->coneLength >= 0.25f ) {
 		const float throttle = Com_Clamp( 0.05f, 1.5f, ( ent->shaderTexCoord[0] > 0.0f ) ? ent->shaderTexCoord[0] : 0.85f );
 		const float flicker = df3::volumetric::EvalThrusterFlicker( tr.refdef.floatTime, ent->shaderTime );
 		vec3_t lightPos;
-		VectorMA( ent->origin, ent->saberLength * 0.28f * throttle, ent->axis[0], lightPos );
+		VectorMA( ent->origin, ent->coneLength * 0.28f * throttle, ent->axis[0], lightPos );
 		float lr, lg, lb;
 		if ( ent->shaderRGBA[0] || ent->shaderRGBA[1] || ent->shaderRGBA[2] ) {
 			lr = ent->shaderRGBA[0] * ( 1.0f / 255.0f );
@@ -283,7 +283,7 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 			const df3::volumetric::ThrusterPalette pal = df3::volumetric::GetThrusterPalette( ent->skinNum );
 			lr = pal.dlightRgb[0]; lg = pal.dlightRgb[1]; lb = pal.dlightRgb[2];
 		}
-		const float rad = MAX( ent->radius * 7.5f, ent->saberLength * 1.4f ) * ( 0.6f + 0.4f * throttle ) * flicker;
+		const float rad = MAX( ent->radius * 7.5f, ent->coneLength * 1.4f ) * ( 0.6f + 0.4f * throttle ) * flicker;
 		const float amp = ( 0.45f + 0.65f * throttle ) * flicker;
 		RE_AddLightToScene( lightPos, rad, lr * amp, lg * amp, lb * amp );
 	}
@@ -1035,7 +1035,7 @@ void R_SubmitWorldVolumetricEntities( const refdef_t *fd )
 		VectorCopy( t.origin, ent.origin );
 		VectorCopy( t.dir, ent.axis[0] );
 		ent.radius = t.radius;
-		ent.saberLength = t.length;
+		ent.coneLength = t.length;
 		ent.skinNum = t.style;
 		ent.shaderTexCoord[0] = t.throttle;
 		ent.shaderTexCoord[1] = t.emitDlight ? 1.0f : 0.0f;
@@ -1057,7 +1057,7 @@ void R_SubmitWorldVolumetricEntities( const refdef_t *fd )
 		VectorCopy( c.dir, ent.axis[0] );
 		ent.radius = c.startRadius;
 		ent.oldorigin[0] = c.endRadius;
-		ent.saberLength = c.length;
+		ent.coneLength = c.length;
 		ent.shaderTexCoord[0] = c.intensity;
 		ent.shaderTexCoord[1] = c.dustAmount;
 		ent.shaderTime = c.seed;

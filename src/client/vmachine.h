@@ -47,9 +47,6 @@ typedef enum {
 	// The datapad, as data rather than as five pages of drawing.
 	CG_GET_DATAPAD_STATE,
 
-	CG_GET_LOADOUT,
-	CG_SET_LOADOUT,
-
 	// Dedicated HUD data channel separate from playerState_t::stats[] (UI-97).
 	CG_GET_HUD_STATE,
 

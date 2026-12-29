@@ -181,8 +181,8 @@ bool GameplayProperty::parseProperty(Parser &gameplayFile, const str& type)
 //--------------------------------------------------------------
 const str GameplayProperty::getFloatValueStr()
 {
-	char tmpstr[16];
-	sprintf(tmpstr, "%g", _valuefloat);
+	char tmpstr[32];
+	snprintf( tmpstr, sizeof( tmpstr ), "%g", _valuefloat );
 	return tmpstr;
 }
 
@@ -1274,7 +1274,7 @@ GameplayObject* GameplayDatabase::_createFromScope(const str& scope)
 	str scopename;
 	char tmpstr[255], *sptr;
 	//GameplayObject *newObj = 0;
-	strcpy(tmpstr, scope.c_str());
+	Q_strncpyz( tmpstr, scope.c_str(), sizeof( tmpstr ) );
 	sptr = strtok(tmpstr,".\n");
 	scopename += sptr;
 	GameplayObject *gpobject = 0;

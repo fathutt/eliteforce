@@ -2185,7 +2185,7 @@ void R_DfoEmitAutoThrusters(const refEntity_t* ent)
 		thr.oldorigin[0] = (at.radiusRight > 0.0f ? at.radiusRight : at.radius) * sy;
 		thr.oldorigin[1] = (at.radiusUp > 0.0f ? at.radiusUp : at.radius) * sz;
 		thr.oldorigin[2] = at.rectness;
-		thr.saberLength = at.length * avgScale;
+		thr.coneLength = at.length * avgScale;
 		thr.skinNum = at.style;
 		if (at.hasCustomColor) {
 			thr.shaderRGBA[0] = static_cast<byte>(Com_Clamp(0.0f, 255.0f, at.colorRgb[0] * 255.0f));

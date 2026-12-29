@@ -51,8 +51,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"	// CHC
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"
-#include "asset/video_source.h"
-#include "asset/video_source_webm.h"
 #include "asset/cin_timeline.h"
 #include "asset/space_cin.h"
 #include "../core/preload_cache.h"
@@ -74,8 +72,7 @@ typedef struct {
 	sfxHandle_t			hSFX;	// 0 = none
 	qboolean			decoupledAudio;	// CIN-16: OpenAL stem streams own audio & master clock
 	df3::cin::TimelineRunner *timeline;	// CIN-16: timed sound & UI-08 subtitle cues
-	df3::video::IFrameSource *source;	// CIN-06/07 WebM/VP9 frame source
-	df3::cin::SpaceScene *spaceScene;	// CIN-02: real-time 3D engine space cutscene
+	df3::cin::SpaceScene *spaceScene;	// CIN-02 / CIN-03: real-time 3D engine cutscene
 	qhandle_t			spaceSkyModel;
 	std::vector<qhandle_t> *spaceShotSkyModels;
 	std::vector<qhandle_t> *spaceActorModels;
@@ -201,36 +198,6 @@ static void CIN_TeardownTimelineAndStems( cin_cache &c )
 	}
 }
 
-static bool CIN_LoadTimelineFile( const char *videoPath, const df3MovieDesc_t *movie, df3::cin::Timeline &out )
-{
-	char candidate[MAX_OSPATH];
-	if ( movie && movie->timeline[0] ) {
-		Q_strncpyz( candidate, movie->timeline, sizeof( candidate ) );
-	} else if ( videoPath && videoPath[0] ) {
-		COM_StripExtension( videoPath, candidate, sizeof( candidate ) );
-		Q_strcat( candidate, sizeof( candidate ), ".dfscript" );
-	} else {
-		return false;
-	}
-
-	void *rawBuf = nullptr;
-	const int len = FS_ReadFile( candidate, &rawBuf );
-	if ( len <= 0 || !rawBuf ) {
-		return false;
-	}
-
-	std::string text( static_cast<const char *>( rawBuf ), static_cast<size_t>( len ) );
-	FS_FreeFile( rawBuf );
-
-	std::string err;
-	if ( !df3::cin::ParseTimeline( text.c_str(), candidate, out, err ) ) {
-		Com_Printf( S_COLOR_YELLOW "CIN-16: bad timeline %s: %s\n", candidate, err.c_str() );
-		return false;
-	}
-	Com_DPrintf( "CIN-16: loaded timeline %s (%zu cue(s))\n", candidate, out.cues.size() );
-	return true;
-}
-
 static int64_t CIN_ComputeMovieTimeUs( cin_cache &c, int64_t nowUs )
 {
 	if ( c.decoupledAudio ) {
@@ -284,38 +251,13 @@ CIN_StopCinematic
 ==================
 */
 
-static void CIN_SourceAudioCallback( const int16_t *samples, int numFrames,
-	int sampleRate, int channels, void *user )
+static void CIN_ResolveSceneName( const char *arg, char *out, size_t outSize )
 {
-	const cin_cache *cin = static_cast<const cin_cache *>( user );
-	if ( cin && cin->silent ) {
+	if ( !arg || !arg[0] ) {
+		if ( out && outSize > 0 ) out[0] = 0;
 		return;
 	}
-	if ( samples && numFrames > 0 && sampleRate > 0 && channels > 0 ) {
-		const float vol = s_volume ? s_volume->value : 1.0f;
-		S_RawSamples( numFrames, sampleRate, 2, channels, (const byte *)samples, vol, qfalse );
-	}
-}
-
-// Resolve video paths to .webm (DF-Shared-AV-Spec). Extensionless names and
-// legacy explicit .roq references both normalize to .webm.
-static void CIN_ResolveVideoPath( const char *arg, char *out, size_t outSize )
-{
-	if ( strstr( arg, "/" ) == nullptr && strstr( arg, "\\" ) == nullptr ) {
-		Com_sprintf( out, (int)outSize, "video/%s", arg );
-	} else {
-		Com_sprintf( out, (int)outSize, "%s", arg );
-	}
-
-	const char *ext = COM_GetExtension( out );
-	if ( !ext || !ext[0] ) {
-		COM_DefaultExtension( out, (int)outSize, ".webm" );
-		return;
-	}
-	if ( Q_stricmp( ext, "roq" ) == 0 || Q_stricmp( ext, "bik" ) == 0 ) {
-		COM_StripExtension( out, out, (int)outSize );
-		COM_DefaultExtension( out, (int)outSize, ".webm" );
-	}
+	Q_strncpyz( out, arg, (int)outSize );
 }
 
 static bool CIN_HasSpaceScene( const char *arg )
@@ -674,7 +616,7 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 				thr.oldorigin[0] = thr.radius * 1.15f;
 				thr.oldorigin[1] = thr.radius * 0.75f;
 				thr.oldorigin[2] = 0.25f;
-				thr.saberLength = shipRad * ( 0.48f + 0.35f * ev.throttle );
+				thr.coneLength = shipRad * ( 0.48f + 0.35f * ev.throttle );
 				thr.skinNum = sc.actors[i].thrusterStyle;
 				thr.shaderTexCoord[0] = std::clamp( ev.throttle, 0.2f, 1.8f );
 				thr.shaderTexCoord[1] = 1.0f;
@@ -901,8 +843,6 @@ static void CIN_ShutdownSource( int handle )
 	Q_strncpyz( chainedNext, c.spaceNextScene, sizeof( chainedNext ) );
 	c.spaceNextScene[0] = 0;
 
-	delete c.source;
-	c.source = nullptr;
 	delete c.spaceScene;
 	c.spaceScene = nullptr;
 	delete c.spaceShotSkyModels;
@@ -983,7 +923,7 @@ e_status CIN_RunCinematic( int handle )
 	}
 
 	cin_cache &c = cinTable[handle];
-	if ( !c.source && !c.spaceScene ) {
+	if ( !c.spaceScene ) {
 		return FMV_EOF;
 	}
 	if ( c.playonwalls < -1 ) {
@@ -1004,89 +944,43 @@ e_status CIN_RunCinematic( int handle )
 	c.lastTime = thisTime;
 
 	const int64_t movieTimeUs = CIN_ComputeMovieTimeUs( c, thisTime );
-	if ( c.spaceScene ) {
-		if ( sSpaceDir.paused ) {
-			// Freeze director playback clock while still rendering current frame live.
-			c.startTime += dtUs;
-		} else if ( std::fabs( sSpaceDir.rate - 1.0f ) > 1e-3f ) {
-			const int64_t scaledMs = static_cast<int64_t>( std::llround( (double)dtUs * (double)sSpaceDir.rate / (double)DF3_USEC_PER_MSEC ) );
-			c.spaceTimeMs = std::clamp<int64_t>( c.spaceTimeMs + scaledMs, 0, c.spaceScene->durationMs );
-			c.startTime = thisTime - c.spaceTimeMs * DF3_USEC_PER_MSEC;
-		} else {
-			c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
-		}
-		CIN_AdvanceTimeline( c, c.spaceTimeMs * DF3_USEC_PER_MSEC );
-		CIN_AdvanceSpaceSceneCues( c );
-		if ( !sSpaceDir.paused && c.spaceTimeMs >= c.spaceScene->durationMs ) {
-			if ( c.holdAtEnd ) {
-				c.spaceTimeMs = c.spaceScene->durationMs;
-				c.status = FMV_IDLE;
-			} else if ( c.looping ) {
-				c.startTime = thisTime;
-				c.spaceTimeMs = 0;
-				c.prevSpaceTimeMs = 0;
-				c.spaceVoicePrimed = qfalse;
-				c.status = FMV_PLAY;
-			} else {
-				CIN_ShutdownSource( handle );
-				return FMV_EOF;
-			}
-		}
-		return c.status;
+	if ( sSpaceDir.paused ) {
+		// Freeze director playback clock while still rendering current frame live.
+		c.startTime += dtUs;
+	} else if ( std::fabs( sSpaceDir.rate - 1.0f ) > 1e-3f ) {
+		const int64_t scaledMs = static_cast<int64_t>( std::llround( (double)dtUs * (double)sSpaceDir.rate / (double)DF3_USEC_PER_MSEC ) );
+		c.spaceTimeMs = std::clamp<int64_t>( c.spaceTimeMs + scaledMs, 0, c.spaceScene->durationMs );
+		c.startTime = thisTime - c.spaceTimeMs * DF3_USEC_PER_MSEC;
+	} else {
+		c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
 	}
-	bool updated = false;
-	const df3::video::StepResult st = c.source->Step(
-		movieTimeUs,
-		( c.silent || c.decoupledAudio ) ? nullptr : CIN_SourceAudioCallback,
-		&c,
-		&updated );
-
-	CIN_AdvanceTimeline( c, movieTimeUs );
-
-	if ( updated ) {
-		df3::video::Frame frame = {};
-		if ( c.source->GetCurrentFrame( &frame ) && frame.rgba ) {
-			c.buf = const_cast<byte *>( frame.rgba );
-			c.drawX = (long)frame.width;
-			c.drawY = (long)frame.height;
-			c.dirty = qtrue;
-		}
-		if ( c.holdAtStart && c.buf != nullptr ) {
-			c.status = FMV_IDLE;
-			return c.status;
-		}
-	}
-
-	if ( st == df3::video::StepResult::End ) {
+	CIN_AdvanceTimeline( c, c.spaceTimeMs * DF3_USEC_PER_MSEC );
+	CIN_AdvanceSpaceSceneCues( c );
+	if ( !sSpaceDir.paused && c.spaceTimeMs >= c.spaceScene->durationMs ) {
 		if ( c.holdAtEnd ) {
+			c.spaceTimeMs = c.spaceScene->durationMs;
 			c.status = FMV_IDLE;
-		} else if ( c.looping && c.source->Reset() ) {
+		} else if ( c.looping ) {
 			c.startTime = thisTime;
-			if ( c.timeline ) {
-				if ( c.timeline->HasActiveSubtitle() ) {
-					CL_RmlSetSubtitle( "", "", qfalse );
-				}
-				c.timeline->Reset();
-			}
+			c.spaceTimeMs = 0;
+			c.prevSpaceTimeMs = 0;
+			c.spaceVoicePrimed = qfalse;
 			c.status = FMV_PLAY;
 		} else {
 			CIN_ShutdownSource( handle );
 			return FMV_EOF;
 		}
-	} else if ( st == df3::video::StepResult::Error ) {
-		Com_Printf( S_COLOR_YELLOW "trFMV: frame source error on %s\n", c.fileName );
-		CIN_ShutdownSource( handle );
-		return FMV_EOF;
 	}
-
 	return c.status;
 }
 
 static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	int systemBits, const char *psAudioFile, const df3MovieDesc_t *movieDesc )
 {
+	(void)psAudioFile;
+	(void)movieDesc;
 	char name[MAX_OSPATH];
-	CIN_ResolveVideoPath( arg, name, sizeof( name ) );
+	CIN_ResolveSceneName( arg, name, sizeof( name ) );
 
 	if ( !( systemBits & CIN_system ) ) {
 		for ( int i = 0; i < MAX_VIDEO_HANDLES; i++ ) {
@@ -1103,97 +997,34 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	Com_Memset( &c, 0, sizeof( c ) );
 	Q_strncpyz( c.fileName, name, sizeof( c.fileName ) );
 
-	// CIN-02 / CIN-03: Prefer native real-time 3D engine space cutscene when cinematics/<name>.dfscript exists.
+	// CIN-02 / CIN-03: All cinematics render live in 3D from cinematics/<name>.dfscript.
 	df3::cin::SpaceScene parsedSpace;
 	char parsedPath[MAX_QPATH] = {};
-	if ( CIN_TryLoadSpaceScene( arg, parsedSpace, parsedPath, sizeof( parsedPath ) ) ) {
-		c.spaceScene = new df3::cin::SpaceScene( std::move( parsedSpace ) );
-		Q_strncpyz( c.spaceScriptPath, parsedPath, sizeof( c.spaceScriptPath ) );
-		CIN_ReloadSpaceAssets( c );
-		Q_strncpyz( c.spaceNextScene, c.spaceScene->nextScene.c_str(), sizeof( c.spaceNextScene ) );
-		c.spaceBeamShader = re.RegisterShader( "altphaserbeam01" );
-		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "beam-ctf-wide-blue" );
-		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "phaserbeam01" );
-		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "white" );
-		c.spaceSparkShader = re.RegisterShader( "flareshader" );
-		if ( !c.spaceSparkShader ) c.spaceSparkShader = c.spaceBeamShader;
-		sSpaceDir.paused = false;
-		sSpaceDir.rate = 1.0f;
-		sSpaceDir.freecam = false;
-		c.buf = reinterpret_cast<byte *>( 1 ); // Sentinel: frame is rendered live in 3D, not RGBA buffer.
-		c.drawX = cls.glconfig.vidWidth;
-		c.drawY = cls.glconfig.vidHeight;
-		c.dirty = qfalse;
-		c.status = FMV_PLAY;
-		CIN_SetExtents( handle, x, y, w, h );
-		CIN_SetLooping( handle, (qboolean)( ( systemBits & CIN_loop ) != 0 ) );
-		c.holdAtEnd = (qboolean)( ( systemBits & CIN_hold ) != 0 );
-		c.holdAtStart = (qboolean)( ( systemBits & CIN_holdFirst ) != 0 );
-		c.alterGameState = (qboolean)( ( systemBits & CIN_system ) != 0 );
-		c.playonwalls = c.alterGameState ? 1 : cl_inGameVideo->integer;
-		c.silent = (qboolean)( ( systemBits & CIN_silent ) != 0 );
-		c.shader = (qboolean)( ( systemBits & CIN_shader ) != 0 );
-		if ( c.alterGameState ) {
-			Con_Close();
-			CL_RmlSetSubtitle( "", "", qfalse );
-			S_StopBackgroundTrack();
-			if ( cls.uiStarted ) {
-				CL_RmlCloseImmediate();
-			}
-			cls.state = CA_CINEMATIC;
-		}
-		c.startTime = CIN_Now();
-		c.lastTime = c.startTime;
-		c.spaceTimeMs = 0;
-		c.prevSpaceTimeMs = 0;
-		c.spaceVoicePrimed = qfalse;
-		Con_Close();
-		if ( !c.silent && !c.spaceScene->audio.empty() ) {
-			S_RawReset();
-			c.decoupledAudio = S_CinAudioStart( "", c.spaceScene->audio.c_str(), "" );
-		}
-		CIN_AdvanceSpaceSceneCues( c );
-		Com_Printf( "CIN-02: playing real-time 3D scene '%s' (%lld ms, %zu ship(s), %zu credit(s), audio=%d)\n",
-			c.spaceScene->id.c_str(), (long long)c.spaceScene->durationMs,
-			c.spaceScene->actors.size(), c.spaceScene->credits.size(), (int)c.decoupledAudio );
-		return handle;
-	}
-
-	fileHandle_t iFile = 0;
-	const long totalSize = FS_FOpenFileRead( c.fileName, &iFile, qtrue );
-	if ( totalSize <= 0 || !iFile ) {
-		Com_Printf( S_COLOR_RED "ERROR: playCinematic: %s not found!\n", arg );
-		if ( iFile ) {
-			FS_FCloseFile( iFile );
-		}
+	if ( !CIN_TryLoadSpaceScene( arg, parsedSpace, parsedPath, sizeof( parsedPath ) ) ) {
+		Com_Printf( S_COLOR_RED "ERROR: playCinematic: 3D scene '%s' not found under cinematics/\n", arg );
 		c.fileName[0] = 0;
 		c.status = FMV_EOF;
 		return -1;
 	}
 
-	std::vector<uint8_t> bytes( static_cast<size_t>( totalSize ) );
-	FS_Read( bytes.data(), static_cast<int>( totalSize ), iFile );
-	FS_FCloseFile( iFile );
-
-	std::string err;
-	const df3::video::SourceOpener openers[1] = { df3::video::WebmSourceOpener() };
-	std::unique_ptr<df3::video::IFrameSource> src =
-		df3::video::OpenFromBytes( openers, 1, std::move( bytes ), err );
-	if ( !src ) {
-		Com_Printf( S_COLOR_RED "ERROR: playCinematic: %s: %s\n", name, err.c_str() );
-		c.fileName[0] = 0;
-		c.status = FMV_EOF;
-		return -1;
-	}
-
-	const df3::video::Info &info = src->GetInfo();
-	c.source = src.release();
-	c.drawX = (long)info.width;
-	c.drawY = (long)info.height;
-	c.buf = nullptr;
-	c.dirty = qtrue;
+	c.spaceScene = new df3::cin::SpaceScene( std::move( parsedSpace ) );
+	Q_strncpyz( c.spaceScriptPath, parsedPath, sizeof( c.spaceScriptPath ) );
+	CIN_ReloadSpaceAssets( c );
+	Q_strncpyz( c.spaceNextScene, c.spaceScene->nextScene.c_str(), sizeof( c.spaceNextScene ) );
+	c.spaceBeamShader = re.RegisterShader( "altphaserbeam01" );
+	if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "beam-ctf-wide-blue" );
+	if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "phaserbeam01" );
+	if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "white" );
+	c.spaceSparkShader = re.RegisterShader( "flareshader" );
+	if ( !c.spaceSparkShader ) c.spaceSparkShader = c.spaceBeamShader;
+	sSpaceDir.paused = false;
+	sSpaceDir.rate = 1.0f;
+	sSpaceDir.freecam = false;
+	c.buf = reinterpret_cast<byte *>( 1 ); // Sentinel: frame is rendered live in 3D.
+	c.drawX = cls.glconfig.vidWidth;
+	c.drawY = cls.glconfig.vidHeight;
+	c.dirty = qfalse;
 	c.status = FMV_PLAY;
-
 	CIN_SetExtents( handle, x, y, w, h );
 	CIN_SetLooping( handle, (qboolean)( ( systemBits & CIN_loop ) != 0 ) );
 	c.holdAtEnd = (qboolean)( ( systemBits & CIN_hold ) != 0 );
@@ -1202,24 +1033,6 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	c.playonwalls = c.alterGameState ? 1 : cl_inGameVideo->integer;
 	c.silent = (qboolean)( ( systemBits & CIN_silent ) != 0 );
 	c.shader = (qboolean)( ( systemBits & CIN_shader ) != 0 );
-	c.decoupledAudio = qfalse;
-	c.timeline = nullptr;
-
-	// CIN-16: Load optional companion .dfscript timeline and resolve decoupled stems.
-	df3::cin::Timeline parsedTimeline;
-	const bool hasTimeline = CIN_LoadTimelineFile( name, movieDesc, parsedTimeline );
-	std::string stemMusic = ( movieDesc && movieDesc->audioMusic[0] ) ? movieDesc->audioMusic : parsedTimeline.audio.music;
-	std::string stemSfx   = ( movieDesc && movieDesc->audioSfx[0] )   ? movieDesc->audioSfx   : parsedTimeline.audio.sfx;
-	std::string stemVoice = ( movieDesc && movieDesc->audioVoice[0] ) ? movieDesc->audioVoice : parsedTimeline.audio.voice;
-	const bool hasDecoupledStems = !stemMusic.empty() || !stemSfx.empty() || !stemVoice.empty();
-
-	const bool useDecoupledStems = hasDecoupledStems && !c.silent;
-	if ( psAudioFile && !useDecoupledStems ) {
-		c.hSFX = S_RegisterSound( psAudioFile );
-	} else {
-		c.hSFX = 0;
-	}
-
 	if ( c.alterGameState ) {
 		Con_Close();
 		CL_RmlSetSubtitle( "", "", qfalse );
@@ -1229,27 +1042,20 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 		}
 		cls.state = CA_CINEMATIC;
 	}
-
 	c.startTime = CIN_Now();
 	c.lastTime = c.startTime;
-
+	c.spaceTimeMs = 0;
+	c.prevSpaceTimeMs = 0;
+	c.spaceVoicePrimed = qfalse;
 	Con_Close();
-	if ( !c.silent ) {
+	if ( !c.silent && !c.spaceScene->audio.empty() ) {
 		S_RawReset();
-		if ( useDecoupledStems ) {
-			c.decoupledAudio = S_CinAudioStart(
-				stemMusic.c_str(), stemSfx.c_str(), stemVoice.c_str() );
-		}
+		c.decoupledAudio = S_CinAudioStart( "", c.spaceScene->audio.c_str(), "" );
 	}
-	if ( hasTimeline && !parsedTimeline.cues.empty() ) {
-		c.timeline = new df3::cin::TimelineRunner();
-		c.timeline->Load( std::move( parsedTimeline ) );
-	}
-	if ( c.hSFX && !c.decoupledAudio ) {
-		S_StartLocalSound( c.hSFX, CHAN_AUTO );
-	}
-	Com_DPrintf( "trFMV::play(), playing WebM %s (%ux%u, decoupled=%d)\n",
-		name, info.width, info.height, (int)c.decoupledAudio );
+	CIN_AdvanceSpaceSceneCues( c );
+	Com_Printf( "CIN-02: playing real-time 3D scene '%s' (%lld ms, %zu ship(s), %zu credit(s), audio=%d)\n",
+		c.spaceScene->id.c_str(), (long long)c.spaceScene->durationMs,
+		c.spaceScene->actors.size(), c.spaceScene->credits.size(), (int)c.decoupledAudio );
 	return handle;
 }
 
@@ -1346,7 +1152,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 	// in-game video instead of stopping at the video boundary, without
 	// swallowing SpaceScene title/credits sequences (e.g. opening_credits).
 	char sCheckPath[1024];
-	CIN_ResolveVideoPath( arg, sCheckPath, sizeof( sCheckPath ) );
+	CIN_ResolveSceneName( arg, sCheckPath, sizeof( sCheckPath ) );
 	if ( qbInGame && !CIN_HasSpaceScene( sCheckPath )
 		&& DF3_ShouldSkipQueuedVideo( Cvar_VariableIntegerValue( "skippingCinematic" ) != 0 ) )
 	{
@@ -1378,11 +1184,10 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 	Com_DPrintf("CL_PlayCinematic_f\n");
 
 	char sTemp[1024];
-	CIN_ResolveVideoPath( arg, sTemp, sizeof( sTemp ) );
+	CIN_ResolveSceneName( arg, sTemp, sizeof( sTemp ) );
 	arg = &sTemp[0];
 
-	extern qboolean S_FileExists( const char *psFilename );
-	if ( CIN_HasSpaceScene( arg ) || S_FileExists( arg ) )
+	if ( CIN_HasSpaceScene( arg ) )
 	{
 		SCR_StopCinematic();
 		// command-line hack to avoid problems when playing intro video before app is fully setup...
@@ -1541,7 +1346,6 @@ CL_CompleteCinematic
 */
 void CL_CompleteCinematic( char *args, int argNum ) {
 	if ( argNum == 2 ) {
-		Field_CompleteFilename( "video", "webm", qtrue, qfalse );
 		Field_CompleteFilename( "cinematics", "dfscript", qtrue, qfalse );
 	}
 }

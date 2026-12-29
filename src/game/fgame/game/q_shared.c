@@ -692,7 +692,7 @@ const char *va( const char *format, ... )
 	index++;
 
 	va_start (argptr, format);
-	vsprintf (buf, format,argptr);
+	vsnprintf (buf, sizeof( string[0] ), format, argptr);
 	va_end (argptr);
 
 	return buf;
@@ -1089,7 +1089,7 @@ void Com_sprintf (char *dest, int size, const char *fmt, ...)
 	va_list		argptr;
 
 	va_start (argptr,fmt);
-	len = vsprintf (bigbuffer,fmt,argptr);
+	len = vsnprintf (bigbuffer, sizeof( bigbuffer ), fmt, argptr);
 	va_end (argptr);
 	if (len >= size)
 		Com_WPrintf ("Com_sprintf: overflow of %i in %i\n", len, size);
@@ -1226,7 +1226,7 @@ void Info_RemoveKey (char *s, const char *key)
 
 		if (!strcmp (key, pkey) )
 		{
-			strcpy (start, s);	// remove this part
+			memmove (start, s, strlen( s ) + 1);	// remove this part (overlapping buffers)
 			return;
 		}
 
@@ -1290,7 +1290,7 @@ void Info_SetValueForKey( char *s, const char *key, const char *value ) {
 		return;
 	}
 
-	strcat (s, newi);
+	Q_strcat (s, MAX_INFO_STRING, newi);
 }
 
 /*
@@ -1359,7 +1359,7 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 
 	// Clean up the map name
 
-	strcpy( fixedName, fullName );
+	Q_strncpyz( fixedName, fullName, sizeof( fixedName ) );
 
 	Com_BackslashToSlash( fixedName );
 
@@ -1368,7 +1368,7 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 	movieNamePtr = strchr( fixedName, '#' );
 
 	if ( movieNamePtr )
-		strcpy( tempMovieName, movieNamePtr );
+		Q_strncpyz( tempMovieName, movieNamePtr, sizeof( tempMovieName ) );
 	else
 		tempMovieName[ 0 ] = '\0';
 
@@ -1386,7 +1386,7 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 	}
 	else
 	{
-		strcpy( tempMapName, fixedName );
+		Q_strncpyz( tempMapName, fixedName, sizeof( tempMapName ) );
 	}
 
 	// Get the spawn pos name
@@ -1399,7 +1399,7 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 		}
 		else
 		{
-			strcpy( tempSpawnposName, spawnposNamePtr );
+			Q_strncpyz( tempSpawnposName, spawnposNamePtr, sizeof( tempSpawnposName ) );
 		}
 	}
 	else
@@ -1410,11 +1410,11 @@ void ParseMapName( const char *fullName, char *mapName, char *spawnposName, char
 	// Update all parms
 
 	if ( mapName )
-		strcpy( mapName, tempMapName );
+		Q_strncpyz( mapName, tempMapName, MAX_QPATH );
 
 	if ( movieName )
-		strcpy( movieName, tempMovieName );
+		Q_strncpyz( movieName, tempMovieName, MAX_QPATH );
 
 	if ( spawnposName )
-		strcpy( spawnposName, tempSpawnposName );
+		Q_strncpyz( spawnposName, tempSpawnposName, MAX_QPATH );
 }

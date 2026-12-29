@@ -67,7 +67,7 @@ void G_Error( int level, const char *fmt, ... )
 	char		error[ 4096 ];
 	
 	va_start( argptr, fmt );
-	vsprintf( error, fmt, argptr );
+	vsnprintf( error, sizeof( error ), fmt, argptr );
 	va_end( argptr );
 	
 	assert( 0 );
@@ -1717,18 +1717,18 @@ void G_BuildUniqueName( const char *newName, char *name )
 
 	for ( i = 2 ; i <= 9 ; i++ )
 	{
-		sprintf( builtName, "%s%d", newName, i );
+		snprintf( builtName, sizeof( builtName ), "%s%d", newName, i );
 
 		if ( !G_duplicateName( builtName ) )
 		{
-			strcpy( name, builtName );
+			Q_strncpyz( name, builtName, MAX_NETNAME );
 			return;
 		}
 	}
 
-	sprintf( builtName, "%s?", newName );
+	snprintf( builtName, sizeof( builtName ), "%s?", newName );
 
-	strcpy( name, builtName );
+	Q_strncpyz( name, builtName, MAX_NETNAME );
 }
 
 /*
@@ -1781,7 +1781,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 
 		// Setup the name
 
-		strncpy( tempName, s, MAX_NETNAME - 1 - 3 );
+		Q_strncpyz( tempName, s, MAX_NETNAME - 3 );
 
 		// Make sure there is a valid name
 
@@ -1800,7 +1800,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 
 		if ( !validName )
 		{
-			strcpy( tempName, "RedShirt" );
+			Q_strncpyz( tempName, "RedShirt", sizeof( tempName ) );
 		}
 
 		if ( strcmp( ent->client->pers.netname, tempName ) != 0 )
@@ -2200,7 +2200,7 @@ void Com_Error ( int level, const char *error, ... )
 	char		text[4096];
 
 	va_start (argptr, error);
-	vsprintf (text, error, argptr);
+	vsnprintf (text, sizeof(text), error, argptr);
 	va_end (argptr);
 
 	gi.Error( level, "%s", text);
@@ -2212,7 +2212,7 @@ void Com_Printf( const char *msg, ... )
 	char		text[4096];
 	
 	va_start (argptr, msg);
-	vsprintf (text, msg, argptr);
+	vsnprintf (text, sizeof(text), msg, argptr);
 	va_end (argptr);
 	
 	gi.DPrintf ("%s", text);
@@ -2224,7 +2224,7 @@ void Com_WPrintf( const char *msg, ... )
 	char		text[4096];
 	
 	va_start (argptr, msg);
-	vsprintf (text, msg, argptr);
+	vsnprintf (text, sizeof(text), msg, argptr);
 	va_end (argptr);
 	
 	gi.WDPrintf ("%s", text);

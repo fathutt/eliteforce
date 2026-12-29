@@ -11,7 +11,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // SAV-22: Unit tests for forward-compatible savegame version checks,
 // optional trailing chunk framing/skipping, and MAP-04 fog-of-war FOWM codec.
 
-#include "core/saved_game_chunk.h"
 #include "core/saved_game_migration.h"
 
 #include <cstdio>
@@ -89,32 +88,11 @@ void TestFogOfWarCodec() {
 	       "Excessive cluster count rejected" );
 }
 
-void TestTrailingChunkBounds() {
-	// Verify DF3_SgChunk* helpers used by SavedGame::skip_chunk().
-	Check( DF3_SgChunkIsCompressed( 14u ) == 0, "Positive declared size is uncompressed" );
-	Check( DF3_SgChunkDataSize( 14u ) == 14u, "Uncompressed data size preserved" );
-	Check( DF3_SgChunkIsCompressed( static_cast<uint32_t>( -100 ) ) != 0, "Negative declared size is compressed" );
-	Check( DF3_SgChunkDataSize( static_cast<uint32_t>( -100 ) ) == 100u, "Compressed data size decoded" );
-
-	// Uncompressed chunk with 14-byte payload = 12 + 14 = 26 bytes total.
-	Check( DF3_SgChunkBytes( 0, 14, 0 ) == 26u, "Uncompressed 14 B chunk occupies 26 B" );
-	Check( DF3_SgChunkFits( 0, 14, 0, 26 ) != 0, "Exact remaining 26 B fits" );
-	Check( DF3_SgChunkFits( 0, 14, 0, 25 ) == 0, "Truncated 25 B rejected" );
-
-	// Compressed chunk with 100 B decoded, 20 B RLE = 16 + 20 = 36 B total.
-	Check( DF3_SgChunkBytes( 1, 100, 20 ) == 36u, "Compressed 20 B RLE chunk occupies 36 B" );
-	Check( DF3_SgChunkFits( 1, 100, 20, 36 ) != 0, "Exact compressed 36 B fits" );
-	Check( DF3_SgChunkFits( 1, 100, 20, 35 ) == 0, "Truncated compressed 35 B rejected" );
-	// Compressed bomb claiming 100 MiB from 20 B RLE (DF3_RleMaxDecodedSize(20) = 1280).
-	Check( DF3_SgChunkFits( 1, 100u * 1024u * 1024u, 20, 36 ) == 0, "RLE bomb rejected" );
-}
-
 } // namespace
 
 int main() {
 	TestVersionCompatibilityRange();
 	TestFogOfWarCodec();
-	TestTrailingChunkBounds();
 
 	if ( gFailures != 0 ) {
 		std::fprintf( stderr, "save_migration_test: %d failure(s)\n", gFailures );

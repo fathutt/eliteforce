@@ -2386,7 +2386,7 @@ void ScriptModel::SetModelEvent( Event *ev )
 	char	 modelname[256] ;
 	char	*tmpPtr ;
 	
-	strcpy(modelname, ev->GetString( 1 ) );
+	Q_strncpyz( modelname, ev->GetString( 1 ), sizeof( modelname ) );
 	tmpPtr = strstr(modelname, "*");
 	
 	if (tmpPtr)

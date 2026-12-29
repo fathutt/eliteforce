@@ -2927,11 +2927,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame );
 void RE_EndFrame( int *frontEndMsec, int *backEndMsec );
 void RE_TakeVideoFrame( int width, int height, byte *captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
 
-/*
-Ghoul2 Insert Start
-*/
-// tr_ghoul2.cpp
-void			Multiply_3x4Matrix( mdxaBone_t *out, mdxaBone_t *in2, mdxaBone_t *in );
 void R_BindAnimatedImage(const textureBundle_t *bundle);
 
 // Vulkan

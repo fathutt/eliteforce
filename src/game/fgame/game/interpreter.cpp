@@ -88,17 +88,17 @@ Squirrel : #if 0 / 1 block demoted to comment
 	val = ( void * )&pr_globals[ ofs ];
 	def = ED_GlobalAtOfs( ofs );
 	if (!def)
-		sprintf (line,"%i(???)", ofs);
+		snprintf (line, sizeof(line), "%i(???)", ofs);
 	else
 	{
 		s = PR_ValueString (def->type, val);
-		sprintf (line,"%i(%s)%s", ofs, pr_strings + def->s_name, s);
+		snprintf (line, sizeof(line), "%i(%s)%s", ofs, pr_strings + def->s_name, s);
 	}
 	
 	i = strlen(line);
 	for ( ; i<20 ; i++)
-		strcat (line," ");
-	strcat (line," ");
+		Q_strcat (line, sizeof(line), " ");
+	Q_strcat (line, sizeof(line), " ");
 		
 	return line;
 #else
@@ -127,14 +127,14 @@ Squirrel : #if 0 / 1 block demoted to comment
 	
 	def = ED_GlobalAtOfs(ofs);
 	if (!def)
-		sprintf (line,"%i(???)", ofs);
+		snprintf (line, sizeof(line), "%i(???)", ofs);
 	else
-		sprintf (line,"%i(%s)", ofs, pr_strings + def->s_name);
+		snprintf (line, sizeof(line), "%i(%s)", ofs, pr_strings + def->s_name);
 	
 	i = strlen(line);
 	for ( ; i<20 ; i++)
-		strcat (line," ");
-	strcat (line," ");
+		Q_strcat (line, sizeof(line), " ");
+	Q_strcat (line, sizeof(line), " ");
 		
 	return line;
 #else
@@ -292,7 +292,7 @@ void Interpreter::RunError( const char *error, ... )
 	char		string[ 1024 ];
 	
 	va_start( argptr, error );
-	vsprintf( string, error, argptr );
+	vsnprintf( string, sizeof( string ), error, argptr );
 	va_end( argptr );
 	
 	//PrintStatement( program->statements + pr_xstatement );
@@ -704,22 +704,22 @@ void Interpreter::Execute( Event *e )
 			break;
 			
 		case OP_ADD_FS:
-            sprintf( text, "%g", a->_float );
+            snprintf( text, sizeof( text ), "%g", a->_float );
             program->strings[ c->string ].s = text + program->strings[ b->string ].s;
 			break;
 			
 		case OP_ADD_SF:
-            sprintf( text, "%g", b->_float );
+            snprintf( text, sizeof( text ), "%g", b->_float );
             program->strings[ c->string ].s = program->strings[ a->string ].s + text;
 			break;
 			
 		case OP_ADD_VS:
-			sprintf( text, "(%g %g %g)", a->vector[0], a->vector[1], a->vector[2]);
+			snprintf( text, sizeof( text ), "(%g %g %g)", a->vector[0], a->vector[1], a->vector[2]);
 			program->strings[ c->string ].s = text + program->strings[ b->string ].s;
 			break;
 			
 		case OP_ADD_SV:
-			sprintf( text, "(%g %g %g)", b->vector[0], b->vector[1], b->vector[2]);
+			snprintf( text, sizeof( text ), "(%g %g %g)", b->vector[0], b->vector[1], b->vector[2]);
 			program->strings[ c->string ].s = program->strings[ a->string ].s + text ;
 			break ;
 			
@@ -925,11 +925,11 @@ void Interpreter::Execute( Event *e )
 			}
             if ( a->_float == ( float )( int )a->_float )
 			{
-				sprintf( text, "%d", ( int )a->_float );
+				snprintf( text, sizeof( text ), "%d", ( int )a->_float );
 			}
             else
 			{
-				sprintf( text, "%f", a->_float );
+				snprintf( text, sizeof( text ), "%f", a->_float );
 			}
             program->strings[ b->string ].s = text;
 			break;
@@ -1176,11 +1176,11 @@ void Interpreter::Execute( Event *e )
 
 			if ( a->_float == ( float )( int )a->_float )
 			{
-				sprintf( text, "%d", ( int )a->_float );
+				snprintf( text, sizeof( text ), "%d", ( int )a->_float );
 			}
 			else
 			{
-				sprintf( text, "%f", a->_float );
+				snprintf( text, sizeof( text ), "%f", a->_float );
 			}
 			localstack_type[ localstack_used ] = ev_string;
 			stridx = program->AllocString();

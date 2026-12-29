@@ -1058,7 +1058,7 @@ type_t *Compiler::ParseFunction( type_t *returntype, char parm_names[ MAX_PARMS 
 				
 				type = lex.ParseType();
 				name = lex.ParseName();
-				strcpy( parm_names[ newtype.num_parms ], name );
+				Q_strncpyz( parm_names[ newtype.num_parms ], name, MAX_NAME );
 				newtype.parm_types[ newtype.num_parms ] = type;
 				newtype.num_parms++;
 			}

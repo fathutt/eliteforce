@@ -247,9 +247,9 @@ void ActorThink::UpdateBossHealth( Actor &actor )
 			return;
 	}
 
-	char bosshealth_string[20];
+	char bosshealth_string[32];
 	
-	sprintf( bosshealth_string, "%.5f", actor.health / actor.max_boss_health );
+	snprintf( bosshealth_string, sizeof( bosshealth_string ), "%.5f", actor.health / actor.max_boss_health );
 	gi.cvar_set( "bosshealth", bosshealth_string );
 
 	gi.cvar_set( "bossname", actor.getName() );

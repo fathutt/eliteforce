@@ -135,7 +135,6 @@ list(APPEND RDVulkanFiles ${RDVulkanUtils})
 list(APPEND RDVulkanFiles "${CMAKE_SOURCE_DIR}/third_party/volk/volk.c")
 
 set(RDVulkanRdCommonFiles
-	"${SrcDir}/core/dfo_g2_types.h"
 	"${SrcDir}/render/common/image_header.h"
 	"${SrcDir}/render/common/image_header.cpp"
 	"${SrcDir}/render/common/tr_public.h"

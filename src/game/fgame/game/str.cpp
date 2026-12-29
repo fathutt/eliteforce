@@ -262,11 +262,11 @@ bool str::isNumeric( const char *str )
 
 str operator+( const str& a, const float b )
 {
-	char text[ 20 ];
+	char text[ 64 ];
 	
 	str result( a );
 	
-	sprintf( text, "%f", b );
+	snprintf( text, sizeof( text ), "%f", b );
 	result.append( text );
 	
 	return result;
@@ -274,11 +274,11 @@ str operator+( const str& a, const float b )
 
 str operator+( const str& a, const int b )
 {
-	char text[ 20 ];
+	char text[ 32 ];
 	
 	str result( a );
 	
-	sprintf( text, "%d", b );
+	snprintf( text, sizeof( text ), "%d", b );
 	result.append( text );
 	
 	return result;
@@ -286,11 +286,11 @@ str operator+( const str& a, const int b )
 
 str operator+( const str& a, const unsigned b )
 {
-	char text[ 20 ];
+	char text[ 32 ];
 	
 	str result( a );
 	
-	sprintf( text, "%u", b );
+	snprintf( text, sizeof( text ), "%u", b );
 	result.append( text );
 	
 	return result;
@@ -298,9 +298,9 @@ str operator+( const str& a, const unsigned b )
 
 str& str::operator+=( const float a )
 {
-	char text[ 20 ];
+	char text[ 64 ];
 	
-	sprintf( text, "%f", a );
+	snprintf( text, sizeof( text ), "%f", a );
 	append( text );
 	
 	return *this;
@@ -308,9 +308,9 @@ str& str::operator+=( const float a )
 
 str& str::operator+=( const int a )
 {
-	char text[ 20 ];
+	char text[ 32 ];
 	
-	sprintf( text, "%d", a );
+	snprintf( text, sizeof( text ), "%d", a );
 	append( text );
 	
 	return *this;
@@ -318,9 +318,9 @@ str& str::operator+=( const int a )
 
 str& str::operator+=( const unsigned a )
 {
-	char text[ 20 ];
+	char text[ 32 ];
 	
-	sprintf( text, "%u", a );
+	snprintf( text, sizeof( text ), "%u", a );
 	append( text );
 	
 	return *this;
@@ -408,7 +408,7 @@ void str::snprintf( char *dst, int size, const char *fmt, ... )
 	va_list		argptr;
 	
 	va_start (argptr,fmt);
-	len = vsprintf (buffer,fmt,argptr);
+	len = vsnprintf (buffer, sizeof( buffer ), fmt, argptr);
 	va_end (argptr);
 	
 	assert ( len < size );

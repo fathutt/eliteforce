@@ -503,7 +503,7 @@ void ScriptVariable::setIntValue( int newvalue )
 	char text[ 128 ];
 	
 	value = ( float )newvalue;
-	sprintf( text, "%d", newvalue );
+	snprintf( text, sizeof( text ), "%d", newvalue );
 	setString( text );
 }
 
@@ -517,7 +517,7 @@ void ScriptVariable::setFloatValue( float newvalue )
 	char text[ 128 ];
 	
 	value = newvalue;
-	sprintf( text, "%f", newvalue );
+	snprintf( text, sizeof( text ), "%f", newvalue );
 	setString( text );
 }
 
@@ -526,7 +526,7 @@ void ScriptVariable::setVectorValue( const Vector &newvector )
 	char text[ 128 ];
 	
 	vec = newvector;
-	sprintf( text, "(%f %f %f)", newvector.x, newvector.y, newvector.z );
+	snprintf( text, sizeof( text ), "(%f %f %f)", newvector.x, newvector.y, newvector.z );
 	setString( text );
 }
 

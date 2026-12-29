@@ -217,14 +217,10 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfw.h"
 		"${SrcDir}/asset/dfw.cpp"
 		"${SrcDir}/asset/dfmap.cpp"
-		"${SrcDir}/asset/video_source.cpp"
-		"${SrcDir}/asset/video_source_webm.cpp"
 		"${SrcDir}/asset/cin_timeline.h"
 		"${SrcDir}/asset/cin_timeline.cpp"
 		"${SrcDir}/asset/space_cin.h"
 		"${SrcDir}/asset/space_cin.cpp"
-		"${SrcDir}/asset/webm_video.cpp"
-		"${SrcDir}/asset/webm_vorbis.cpp"
 		"${SrcDir}/asset/dfl.h"
 		"${SrcDir}/asset/dfl.cpp"
 		"${SrcDir}/asset/dfls.h"
@@ -291,7 +287,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 
 
 	set(EngineRendererFiles
-		"${SrcDir}/core/dfo_g2_types.h"
 		"${SrcDir}/render/common/tr_public.h"
 		"${SrcDir}/render/common/tr_types.h"
 		)
@@ -477,7 +472,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	endfunction(add_engine_project)
 	if(BuildEngine)
 		add_engine_project(${Engine} "Hazard Engine" ${SrcDir} ${JAInstallDir} ${JAClientComponent})
-		target_link_libraries(${Engine} efsw detour df3physics df3_video_deps hazard_server_host)
+		target_link_libraries(${Engine} efsw detour df3physics hazard_server_host)
 
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile

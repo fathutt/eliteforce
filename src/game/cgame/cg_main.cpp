@@ -23,7 +23,6 @@ later version".
 #include "engine/api/cg_public.h"
 #include "engine/api/datapad.h"
 #include "engine/api/hud.h"
-#include "engine/api/loadout.h"
 #include "render/common/tr_types.h"
 #include "client/vmachine.h"
 #include "physics/physics_world.h"
@@ -3347,14 +3346,6 @@ extern "C" intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, int
 
 	case CG_GET_DATAPAD_STATE:
 		Ef2Cg_FillDatapadState( reinterpret_cast<datapadState_t *>( arg0 ) );
-		return 1;
-
-	case CG_GET_LOADOUT:
-		if ( arg0 )
-			std::memset( reinterpret_cast<void *>( arg0 ), 0, sizeof( loadout_t ) );
-		return 1;
-
-	case CG_SET_LOADOUT:
 		return 1;
 
 	case CG_SET_DIEGETIC_PADD:

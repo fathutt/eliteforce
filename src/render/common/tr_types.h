@@ -25,8 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __TR_TYPES_H
 #define __TR_TYPES_H
 
-#include "../../core/dfo_g2_types.h"
-
 #define	MAX_DLIGHTS		256			// PBR-59: dynamic lights in SSBO + 8-word (256-bit) cluster bitmask
 #define	REFENTITYNUM_BITS	11		// can't be increased without changing drawsurf bit packing
 #define	REFENTITYNUM_MASK	((1<<REFENTITYNUM_BITS) - 1)
@@ -238,7 +236,7 @@ typedef struct {
 	{
 		float		rotation;
 		float		endTime;
-		float		saberLength;
+		float		coneLength;
 	};
 
 	vec3_t		angles;				// rotation angles

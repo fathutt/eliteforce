@@ -3165,7 +3165,7 @@ void Weapon::ForceIdle( void )
 	{
 		if ( r < 5.0f )
 		{
-			sprintf(anim,"idle_rare_mode%d",(int)curmode+1);
+			snprintf( anim, sizeof( anim ), "idle_rare_mode%d", (int)curmode + 1 );
 			if ( animate->HasAnim( anim ) )
 			{
 				animate->RandomAnimate( anim );
@@ -3175,7 +3175,7 @@ void Weapon::ForceIdle( void )
 		
 		if ( r < 15.0f )
 		{
-			sprintf(anim,"idle_uncommon_mode%d",(int)curmode+1);
+			snprintf( anim, sizeof( anim ), "idle_uncommon_mode%d", (int)curmode + 1 );
 			if ( animate->HasAnim( anim ) )
 			{
 				animate->RandomAnimate( anim );
@@ -3183,7 +3183,7 @@ void Weapon::ForceIdle( void )
 			}
 		}
 		
-		sprintf(anim,"idle_common_mode%d",(int)curmode+1);
+		snprintf( anim, sizeof( anim ), "idle_common_mode%d", (int)curmode + 1 );
 		if ( animate->HasAnim( anim ) )
 		{
 			animate->RandomAnimate( anim );
@@ -4670,8 +4670,7 @@ void Weapon::SwitchMode( void )
 	Event *ev1;
 	ev1 = new Event( EV_Weapon_DoneSwitchToMiddle );
 	
-	strcpy(anim,"");
-	sprintf(anim,"switch_mode%d_neutral",(int)curmode+1);
+	snprintf( anim, sizeof( anim ), "switch_mode%d_neutral", (int)curmode + 1 );
 	
 	if ( animate->HasAnim( anim ) )
 	{
@@ -4697,8 +4696,7 @@ void Weapon::DoneSwitchToMiddle( Event *ev )
 	else
 		mode = (int)curmode + 1;
 	
-	strcpy(anim,"");
-	sprintf(anim,"switch_mode%d",mode);
+	snprintf( anim, sizeof( anim ), "switch_mode%d", mode );
 	
 	if ( animate->HasAnim( anim ) )
 	{

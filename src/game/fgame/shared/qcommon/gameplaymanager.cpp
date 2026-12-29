@@ -225,9 +225,9 @@ const str GameplayManager::getDefine(const str& propname)
 	if ( value == "" )
 	{
 		float floatval;
-		char tmpstr[16];
+		char tmpstr[32];
 		floatval = gpobject->getPropertyFloatValue("value");
-		sprintf(tmpstr, "%g", floatval);
+		snprintf( tmpstr, sizeof( tmpstr ), "%g", floatval );
 		value = tmpstr;
 	}
 
@@ -259,7 +259,7 @@ void GameplayManager::setFloatValue(const str& objname, const str& propname, flo
 	if ( valueChanged )
 	{
 		char message[256] ;
-		sprintf( message, "gdb_setfloatproperty %s %s %g\n", objname.c_str(), propname.c_str(), value );
+		snprintf( message, sizeof( message ), "gdb_setfloatproperty %s %s %g\n", objname.c_str(), propname.c_str(), value );
 		G_SendCommandToAllPlayers( message );
 	}
 #else
@@ -291,7 +291,7 @@ void GameplayManager::setStringValue(const str& objname, const str& propname, co
 	if ( valueChanged )
 	{
 		char message[256] ;
-		sprintf( message, "gdb_setstringproperty %s %s %s\n", objname.c_str(), propname.c_str(), valuestr.c_str()	);
+		snprintf( message, sizeof( message ), "gdb_setstringproperty %s %s %s\n", objname.c_str(), propname.c_str(), valuestr.c_str() );
 		G_SendCommandToAllPlayers( message );
 	}
 #else
@@ -517,15 +517,15 @@ void GameplayManager::processPendingMessages( void )
 		{
 			case VALUE_FLOAT:
 				floatValue	= pendingDelta.getFloatValue();
-				sprintf( message, "gdb_setfloatproperty %s %s %g\n", objName.c_str(), propName.c_str(), floatValue );
+				snprintf( message, sizeof( message ), "gdb_setfloatproperty %s %s %g\n", objName.c_str(), propName.c_str(), floatValue );
 				break ;
 			case VALUE_STRING:
 				stringValue	= pendingDelta.getStringValue();
-				sprintf( message, "gdb_setstringproperty %s %s %s\n", objName.c_str(), propName.c_str(), stringValue.c_str() );
+				snprintf( message, sizeof( message ), "gdb_setstringproperty %s %s %s\n", objName.c_str(), propName.c_str(), stringValue.c_str() );
 				break ;
 			case VALUE_VECTOR:
 				vectorValue = pendingDelta.getVectorValue();
-				sprintf( message, "gdb_setvectorproperty %s %s %g %g %g\n", objName.c_str(), propName.c_str(), vectorValue.x, vectorValue.y, vectorValue.z );
+				snprintf( message, sizeof( message ), "gdb_setvectorproperty %s %s %g %g %g\n", objName.c_str(), propName.c_str(), vectorValue.x, vectorValue.y, vectorValue.z );
 				break ;
 			default:
 				break ;

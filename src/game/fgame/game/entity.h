@@ -1025,7 +1025,7 @@ inline void Entity::setViewModel(const str &mdl)
 inline void Entity::SetModelEvent(Event *ev)
 	{
 	char modelname[256] ;
-	strcpy(modelname, ev->GetString( 1 ) );
+	Q_strncpyz( modelname, ev->GetString( 1 ), sizeof( modelname ) );
 	char *tmpPtr = strstr(modelname, "*");
 	if (tmpPtr)
 		{
