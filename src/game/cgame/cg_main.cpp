@@ -2658,6 +2658,22 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 					ent.renderfx |= RF_FORCE_SIGHT;
 					ent.forceSightColor = 1;
 				}
+				if ( !e.bmodel && !e.modelPath.empty() )
+				{
+					const std::string lowM = LowerAscii( e.modelPath );
+					const bool isSpaceShip =
+						( lowM.find( "vehicle/" ) != std::string::npos ||
+						  lowM.find( "dallas" ) != std::string::npos ||
+						  lowM.find( "borg-sphere" ) != std::string::npos ||
+						  lowM.find( "attrexian_station" ) != std::string::npos ||
+						  lowM.find( "station-ext" ) != std::string::npos ||
+						  lowM.find( "capital-ship" ) != std::string::npos ) &&
+						( lowM.find( "hovertruck" ) == std::string::npos ) &&
+						( lowM.find( "cockpit" ) == std::string::npos ) &&
+						( lowM.find( "interior" ) == std::string::npos );
+					if ( isSpaceShip )
+						ent.renderfx |= RF_SPACE_LIGHT;
+				}
 				if ( e.number > 0 && !e.bmodel && e.modelIndex > 0 )
 				{
 					auto &ov = gEntOverlays[e.number];

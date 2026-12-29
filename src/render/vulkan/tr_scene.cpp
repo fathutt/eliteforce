@@ -615,6 +615,29 @@ void RE_BeginScene( const refdef_t *fd ) {
 		tr.refdef.tacticalScanIntensity = 0.0f;
 	}
 
+	// CIN-03: per-frame 3-point space lighting rig for space cinematics & skyportals.
+	if ( fd->spaceLightEnable ) {
+		tr.refdef.spaceLightEnable = qtrue;
+		VectorCopy( fd->spaceKeyDir, tr.refdef.spaceKeyDir );
+		VectorCopy( fd->spaceKeyColor, tr.refdef.spaceKeyColor );
+		VectorCopy( fd->spaceFillColor, tr.refdef.spaceFillColor );
+		VectorCopy( fd->spaceRimColor, tr.refdef.spaceRimColor );
+	} else if ( ( fd->rdflags & RDF_SKYBOXPORTAL ) != 0 ) {
+		// Default orbital starlight + nebula rim for dark skyportal scenes (only fires in
+		// R_SetupEntityLighting when the skyroom lightgrid is near-zero).
+		tr.refdef.spaceLightEnable = qfalse;
+		VectorSet( tr.refdef.spaceKeyDir, 0.65f, -0.45f, 0.61f );
+		VectorSet( tr.refdef.spaceKeyColor, 1.30f, 1.24f, 1.12f );
+		VectorSet( tr.refdef.spaceFillColor, 0.24f, 0.30f, 0.44f );
+		VectorSet( tr.refdef.spaceRimColor, 0.45f, 0.62f, 0.92f );
+	} else {
+		tr.refdef.spaceLightEnable = qfalse;
+		VectorClear( tr.refdef.spaceKeyDir );
+		VectorClear( tr.refdef.spaceKeyColor );
+		VectorClear( tr.refdef.spaceFillColor );
+		VectorClear( tr.refdef.spaceRimColor );
+	}
+
 	// CAM-01: hard editorial cut snaps auto-exposure immediately instead of ramping from previous shot.
 	if ( ( fd->rdflags & RDF_CAMERA_CUT ) && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
 		vk.tonemap.exposure_known = qfalse;

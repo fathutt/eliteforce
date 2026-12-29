@@ -561,6 +561,8 @@ STRUCT (
 		// 3D Tactical scan sonar wave (RND-01): origin.xyz + w radius; params.rgb linear tint + w intensity [0..1].
 		VEC4				( tacticalScanOrigin )
 		VEC4				( tacticalScanParams )
+		// Localized ellipsoidal shield impact flare (CIN-03): xyz model-local hit unit dir, w angular spread.
+		VEC4				( overlayHitDir )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

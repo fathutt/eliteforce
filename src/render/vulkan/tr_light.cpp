@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_dfl_decode.h"
 #include "tr_char_shadows.h"
+#include "tr_pbr_specialty.h"
 #include "tr_dfw.h"
 #include "core/surfaceflags.h"
 
@@ -434,6 +435,27 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		ent->ambientLight[0] += minAdd;
 		ent->ambientLight[1] += minAdd;
 		ent->ambientLight[2] += minAdd;
+	}
+
+	// CIN-03: 3-point space lighting rig for space cinematics, skyportals, and orbital ships
+	// (prevents diffuse-lit ships/stations in empty skyrooms from rendering black).
+	const qboolean wantSpaceRig = ( refdef->spaceLightEnable
+		|| ( ( refdef->rdflags & RDF_SKYBOXPORTAL ) != 0 )
+		|| ( ( ent->e.renderfx & RF_SPACE_LIGHT ) != 0 ) ) ? qtrue : qfalse;
+	if ( wantSpaceRig ) {
+		df3::pbr_specialty::SpaceLightRigInput rig{};
+		rig.explicitEnable = ( refdef->spaceLightEnable != qfalse );
+		rig.isSkyPortal    = ( ( refdef->rdflags & RDF_SKYBOXPORTAL ) != 0 )
+			|| ( ( ent->e.renderfx & RF_SPACE_LIGHT ) != 0 );
+		if ( VectorLength( refdef->spaceKeyDir ) > 1e-3f ) {
+			VectorCopy( refdef->spaceKeyDir, rig.keyDir );
+			VectorCopy( refdef->spaceKeyColor, rig.keyColor );
+			VectorCopy( refdef->spaceFillColor, rig.fillColor );
+			VectorCopy( refdef->spaceRimColor, rig.rimColor );
+		}
+		if ( df3::pbr_specialty::ApplySpaceThreePointLight( rig, ent->ambientLight, ent->directedLight, ent->lightDir ) ) {
+			fixedLight = qtrue;
+		}
 	}
 
 	// Legacy RF_MORELIGHT cyan ambient injection (+16/+96/+150) removed:

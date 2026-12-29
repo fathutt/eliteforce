@@ -77,6 +77,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define RF_FORCE_ENT_ALPHA	0x800000 // override shader alpha settings
 #define RF_FORCE_SIGHT	   0x1000000 // MIG-07: write Force Sight stencil ID (1..4) in main pass
 #define RF_HOLOGRAM		   0x2000000 // CIN-15: 3D hologram projection (scanlines + Fresnel rim + flicker)
+#define RF_SPACE_LIGHT	   0x4000000 // CIN-03: 3-point orbital starlight fallback when lightgrid is dark
 
 // ENG-34: Dynamic single-pass PBR material overlay modes (mirror tr_material_overlay.h).
 #define DF3_OVERLAY_NONE       0
@@ -86,6 +87,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define DF3_OVERLAY_RAGE_DRAIN 4
 #define DF3_OVERLAY_SCORCH     5
 #define DF3_OVERLAY_TECH       6
+#define DF3_OVERLAY_SHIELD_HIT 7
 
 // ENG-34: Procedural Light Cookie / Gobo projection request.
 typedef struct refCookieLight_s {
@@ -223,6 +225,8 @@ typedef struct {
 	byte		overlayMode;		// ENG-34: DF3_OVERLAY_* single-pass PBR overlay mode (0 = off)
 	byte		overlayIntensity;	// ENG-34: 0..255 overlay strength
 	byte		overlayRGBA[4];		// ENG-34: optional custom sRGB tint (0,0,0 -> mode default)
+	float		overlayHitDir[3];	// CIN-03: model-local impact unit vector for DF3_OVERLAY_SHIELD_HIT
+	float		overlayHitSpread;	// CIN-03: angular splash radius [0.2..1.0] for shield ripple
 	float		shaderTexCoord[2];	// texture coordinates used by tcMod=vertex modifiers
 	float		shaderTime;			// subtracted from refdef time to control effect start times
 
@@ -299,6 +303,13 @@ typedef struct {
 	float		tacticalScanRadius;
 	float		tacticalScanIntensity;
 	float		tacticalScanColor[3];
+
+	// Per-frame 3-point space lighting rig for space cinematics & skyportals (CIN-03).
+	qboolean	spaceLightEnable;
+	vec3_t		spaceKeyDir;
+	vec3_t		spaceKeyColor;
+	vec3_t		spaceFillColor;
+	vec3_t		spaceRimColor;
 
 	// text messages for deform text shaders
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];

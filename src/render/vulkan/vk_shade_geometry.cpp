@@ -3537,25 +3537,48 @@ void RB_StageIteratorGeneric( void )
 		uniform_global.hologramColor[1]  = 0.72f;
 		uniform_global.hologramColor[2]  = 1.00f;
 		uniform_global.hologramColor[3]  = 0.78f;
-	} else if ( !backEnd.depthPrepass && !backEnd.refractionFill && !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) ) {
-		// ENG-59 / REF-01 / REF-03: CRT screens (hologramParams.x < 0) and character Rim-Fill
-		// (hologramColor.w > 0) write independent fields so both can compose cleanly.
-		const bool isCrt = ( r_crtScreens && r_crtScreens->integer && tess.shader && tess.shader->isCrtScreen );
-		if ( isCrt ) {
-			uniform_global.hologramParams[0] = -1.0f;
-			uniform_global.hologramParams[1] = (float)backEnd.refdef.floatTime;
+	} else if ( !backEnd.depthPrepass && !backEnd.refractionFill ) {
+		if ( !( backEnd.refdef.rdflags & RDF_NOWORLDMODEL ) ) {
+			// ENG-59 / REF-01 / REF-03: CRT screens (hologramParams.x < 0) and character Rim-Fill
+			// (hologramColor.w > 0) write independent fields so both can compose cleanly.
+			const bool isCrt = ( r_crtScreens && r_crtScreens->integer && tess.shader && tess.shader->isCrtScreen );
+			if ( isCrt ) {
+				uniform_global.hologramParams[0] = -1.0f;
+				uniform_global.hologramParams[1] = (float)backEnd.refdef.floatTime;
+			}
+			if ( r_charRimFill && r_charRimFill->value > 0.001f
+				&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
+				&& backEnd.currentEntity->e.reType == RT_MODEL
+				&& tess.vbo_model != nullptr
+				&& tess.vbo_model_skinned ) {
+				// ENG-59 / ENG-62 (BUG-21): Shadow-only silhouette Rim-Fill strictly for skinned characters
+				// (supports both direct-pose dfoSkinMatrices and legacy instances; excludes static props/ships).
+				uniform_global.hologramColor[0] = 0.56f;
+				uniform_global.hologramColor[1] = 0.72f;
+				uniform_global.hologramColor[2] = 0.92f;
+				uniform_global.hologramColor[3] = Com_Clamp( 0.0f, 1.0f, r_charRimFill->value );
+			}
 		}
-		if ( r_charRimFill && r_charRimFill->value > 0.001f
+		if ( uniform_global.hologramColor[3] <= 0.001f
 			&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
 			&& backEnd.currentEntity->e.reType == RT_MODEL
-			&& tess.vbo_model != nullptr
-			&& tess.vbo_model_skinned ) {
-			// ENG-59 / ENG-62 (BUG-21): Shadow-only silhouette Rim-Fill strictly for skinned characters
-			// (supports both direct-pose dfoSkinMatrices and legacy instances; excludes static props/ships).
-			uniform_global.hologramColor[0] = 0.56f;
-			uniform_global.hologramColor[1] = 0.72f;
-			uniform_global.hologramColor[2] = 0.92f;
-			uniform_global.hologramColor[3] = Com_Clamp( 0.0f, 1.0f, r_charRimFill->value );
+			&& tess.shader && !tess.shader->isSky
+			&& ( backEnd.refdef.spaceLightEnable
+				|| ( ( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL ) != 0 )
+				|| ( ( backEnd.currentEntity->e.renderfx & RF_SPACE_LIGHT ) != 0 ) ) ) {
+			// CIN-03: Subtle dark-side nebula/star rim edge on space ships & orbital stations.
+			const float rMax = MAX( backEnd.refdef.spaceRimColor[0],
+				MAX( backEnd.refdef.spaceRimColor[1], backEnd.refdef.spaceRimColor[2] ) );
+			if ( rMax > 0.01f ) {
+				uniform_global.hologramColor[0] = backEnd.refdef.spaceRimColor[0];
+				uniform_global.hologramColor[1] = backEnd.refdef.spaceRimColor[1];
+				uniform_global.hologramColor[2] = backEnd.refdef.spaceRimColor[2];
+			} else {
+				uniform_global.hologramColor[0] = 0.45f;
+				uniform_global.hologramColor[1] = 0.62f;
+				uniform_global.hologramColor[2] = 0.92f;
+			}
+			uniform_global.hologramColor[3] = 0.85f;
 		}
 	}
 
@@ -3584,6 +3607,14 @@ void RB_StageIteratorGeneric( void )
 				backEnd.currentEntity->e.shaderTime,
 				uniform_global.overlayParams,
 				uniform_global.overlayColor );
+			if ( oMode == DF3_OVERLAY_SHIELD_HIT ) {
+				uniform_global.overlayHitDir[0] = backEnd.currentEntity->e.overlayHitDir[0];
+				uniform_global.overlayHitDir[1] = backEnd.currentEntity->e.overlayHitDir[1];
+				uniform_global.overlayHitDir[2] = backEnd.currentEntity->e.overlayHitDir[2];
+				uniform_global.overlayHitDir[3] = ( backEnd.currentEntity->e.overlayHitSpread > 0.05f )
+					? backEnd.currentEntity->e.overlayHitSpread
+					: 0.55f;
+			}
 		}
 	}
 

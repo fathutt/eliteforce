@@ -86,6 +86,8 @@ typedef struct {
 	std::string			*spaceCreditSig;
 	std::string			*spaceSubText;
 	char				spaceNextScene[MAX_QPATH];
+	char				spaceScriptPath[MAX_QPATH];
+	qhandle_t			spaceSparkShader;
 } cin_cache;
 
 static cin_cache		cinTable[MAX_VIDEO_HANDLES];
@@ -93,6 +95,31 @@ static int				CL_handle = -1;
 static int64_t			CL_iPlaybackStartTime;	// so I can stop users quitting playback <1 second after it starts (usec)
 static std::deque<std::string> sOpeningMovieQueue;
 static bool sPlayingFromOpeningQueue = false;
+
+// CIN-03: Live Space Cutscene Director state (pause/seek/rate/shot/freecam/dumpkey).
+struct SpaceDirectorState {
+	bool  paused       = false;
+	float rate         = 1.0f;
+	bool  freecam      = false;
+	float freecamPos[3] = { 0.0f, 0.0f, 0.0f };
+	float freecamAxis[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+	float freecamFov   = 56.0f;
+	df3::cin::SpaceCameraEval lastCam{};
+	int64_t lastTimeMs = 0;
+};
+static SpaceDirectorState sSpaceDir;
+
+static int CIN_FindActiveSpaceHandle( void ) {
+	if ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES && cinTable[CL_handle].spaceScene ) {
+		return CL_handle;
+	}
+	for ( int i = 0; i < MAX_VIDEO_HANDLES; ++i ) {
+		if ( cinTable[i].spaceScene && cinTable[i].status != FMV_EOF ) {
+			return i;
+		}
+	}
+	return -1;
+}
 
 void CL_QueueOpeningMovies( const char *const *movies, int count )
 {
@@ -313,7 +340,7 @@ static bool CIN_HasSpaceScene( const char *arg )
 	return FS_ReadFile( cinPath, nullptr ) > 0;
 }
 
-static bool CIN_TryLoadSpaceScene( const char *arg, df3::cin::SpaceScene &outScene )
+static bool CIN_TryLoadSpaceScene( const char *arg, df3::cin::SpaceScene &outScene, char *outPath = nullptr, size_t outPathSize = 0 )
 {
 	if ( !arg || !arg[0] ) {
 		return false;
@@ -346,7 +373,38 @@ static bool CIN_TryLoadSpaceScene( const char *arg, df3::cin::SpaceScene &outSce
 		Com_Printf( S_COLOR_YELLOW "CIN-01: failed to parse %s: %s\n", cinPath, err.c_str() );
 		return false;
 	}
+	if ( outPath && outPathSize > 0 ) {
+		Q_strncpyz( outPath, cinPath, (int)outPathSize );
+	}
 	return true;
+}
+
+static void CIN_ReloadSpaceAssets( cin_cache &c )
+{
+	if ( !c.spaceScene ) {
+		return;
+	}
+	c.spaceSkyModel = c.spaceScene->skydome.empty() ? 0 : re.RegisterModel( c.spaceScene->skydome.c_str() );
+	if ( c.spaceShotSkyModels ) {
+		delete c.spaceShotSkyModels;
+		c.spaceShotSkyModels = nullptr;
+	}
+	if ( !c.spaceScene->shots.empty() ) {
+		c.spaceShotSkyModels = new std::vector<qhandle_t>();
+		c.spaceShotSkyModels->reserve( c.spaceScene->shots.size() );
+		for ( const auto &sh : c.spaceScene->shots ) {
+			c.spaceShotSkyModels->push_back( sh.skydome.empty() ? 0 : re.RegisterModel( sh.skydome.c_str() ) );
+		}
+	}
+	if ( c.spaceActorModels ) {
+		delete c.spaceActorModels;
+		c.spaceActorModels = nullptr;
+	}
+	c.spaceActorModels = new std::vector<qhandle_t>();
+	c.spaceActorModels->reserve( c.spaceScene->actors.size() );
+	for ( const auto &a : c.spaceScene->actors ) {
+		c.spaceActorModels->push_back( re.RegisterModel( a.model.c_str() ) );
+	}
 }
 
 static float CIN_ModelBoundingRadius( qhandle_t hModel )
@@ -370,20 +428,52 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		return;
 	}
 	const df3::cin::SpaceScene &sc = *c.spaceScene;
+
+	// 1. Evaluate all actors first so cameras, hardpoints, weapons & shield flares share exact transforms.
+	const size_t actorCount = c.spaceActorModels
+		? std::min( sc.actors.size(), c.spaceActorModels->size() )
+		: sc.actors.size();
+	std::vector<df3::cin::SpaceActorEval> actorEvals( sc.actors.size() );
+	std::vector<float> actorScales( sc.actors.size(), 1.0f );
+	struct ActorFrame {
+		float axis[3][3];
+	};
+	std::vector<ActorFrame> actorFrames( sc.actors.size() );
+	for ( size_t i = 0; i < sc.actors.size(); ++i ) {
+		df3::cin::EvaluateSpaceActor( sc.actors[i], c.spaceTimeMs, actorEvals[i] );
+		vec3_t ang = { actorEvals[i].angles[0], actorEvals[i].angles[1], actorEvals[i].angles[2] };
+		AnglesToAxis( ang, actorFrames[i].axis );
+		if ( c.spaceActorModels && i < actorCount && ( *c.spaceActorModels )[i] ) {
+			const qhandle_t hm = ( *c.spaceActorModels )[i];
+			actorScales[i] = ( actorEvals[i].scale > 0.0f )
+				? actorEvals[i].scale
+				: ( actorEvals[i].targetRadius / CIN_ModelBoundingRadius( hm ) );
+		}
+	}
+
+	// 2. Evaluate camera (with actor tracking/attach/flyby/DoF or director freecam override).
 	df3::cin::SpaceCameraEval cam;
-	df3::cin::EvaluateSpaceCamera( sc, c.spaceTimeMs, cam );
+	if ( sSpaceDir.freecam ) {
+		VectorCopy( sSpaceDir.freecamPos, cam.pos );
+		for ( int i = 0; i < 3; ++i ) {
+			VectorCopy( sSpaceDir.freecamAxis[i], cam.axis[i] );
+		}
+		cam.fov = sSpaceDir.freecamFov;
+	} else {
+		df3::cin::EvaluateSpaceCameraWithActors( sc, c.spaceTimeMs, actorEvals, cam );
+	}
+	sSpaceDir.lastCam = cam;
+	sSpaceDir.lastTimeMs = c.spaceTimeMs;
 
 	re.ClearScene();
 
 	refdef_t fd;
 	Com_Memset( &fd, 0, sizeof( fd ) );
-	fd.rdflags = RDF_NOWORLDMODEL;
+	fd.rdflags = RDF_NOWORLDMODEL | ( cam.hardCut ? RDF_CAMERA_CUT : 0 );
 	fd.x = 0;
 	fd.y = 0;
 	fd.width = cls.glconfig.vidWidth;
 	fd.height = cls.glconfig.vidHeight;
-	// Frame real-time 3D space cinematics to centered 16:9 on ultrawide (>16:9) monitors
-	// so 32:9 (5120x1440) displays get clean left/right pillarbox bars instead of vertical crop.
 	constexpr float kTargetAspect = 16.0f / 9.0f;
 	const float dispAspect = ( fd.height > 0 ) ? ( (float)fd.width / (float)fd.height ) : kTargetAspect;
 	if ( dispAspect > kTargetAspect + 0.01f && fd.height > 0 ) {
@@ -399,6 +489,65 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 	VectorCopy( cam.pos, fd.vieworg );
 	for ( int i = 0; i < 3; ++i ) {
 		VectorCopy( cam.axis[i], fd.viewaxis[i] );
+	}
+	if ( cam.dofEnable ) {
+		fd.dofEnable     = qtrue;
+		fd.dofFocusDist  = cam.dofFocusDist;
+		fd.dofFocusRange = 45.0f;
+		fd.dofAperture   = cam.dofAperture;
+		fd.dofMaxBlur    = 6.5f;
+	}
+
+	// CIN-03: 3-point space lighting rig (key starlight + planetary bounce + nebula rim).
+	const df3::cin::SpaceLightRig lightRig = df3::cin::EvaluateActiveSpaceLightRig( sc, c.spaceTimeMs );
+	if ( lightRig.enabled ) {
+		fd.spaceLightEnable = qtrue;
+		VectorCopy( lightRig.keyDir, fd.spaceKeyDir );
+		VectorCopy( lightRig.keyColor, fd.spaceKeyColor );
+		VectorCopy( lightRig.fillColor, fd.spaceFillColor );
+		VectorCopy( lightRig.rimColor, fd.spaceRimColor );
+	}
+
+	// Helper: resolve named .dfo tag or local hull offset on an actor into world coordinates.
+	auto resolveHardpoint = [&]( const std::string &actorId, const std::string &tagName,
+								 const float localOff[3], const float fallback[3], float outWorld[3] ) -> int {
+		const int idx = df3::cin::FindSpaceActorIndex( sc, actorId );
+		if ( idx < 0 || static_cast<size_t>( idx ) >= actorEvals.size() || !actorEvals[static_cast<size_t>( idx )].visible ) {
+			VectorCopy( fallback, outWorld );
+			return -1;
+		}
+		const size_t ui = static_cast<size_t>( idx );
+		float lp[3] = { localOff[0], localOff[1], localOff[2] };
+		if ( !tagName.empty() && c.spaceActorModels && ui < actorCount && ( *c.spaceActorModels )[ui] && re.LerpTag ) {
+			orientation_t tag{};
+			re.LerpTag( &tag, ( *c.spaceActorModels )[ui], 0, 0, 0.0f, tagName.c_str() );
+			const float tagLenSq = tag.origin[0] * tag.origin[0] + tag.origin[1] * tag.origin[1] + tag.origin[2] * tag.origin[2];
+			if ( tagLenSq > 1e-4f ) {
+				lp[0] = tag.origin[0] * actorScales[ui] + localOff[0];
+				lp[1] = tag.origin[1] * actorScales[ui] + localOff[1];
+				lp[2] = tag.origin[2] * actorScales[ui] + localOff[2];
+			}
+		}
+		const auto &ax = actorFrames[ui].axis;
+		for ( int k = 0; k < 3; ++k ) {
+			outWorld[k] = actorEvals[ui].pos[k]
+				+ ax[0][k] * lp[0]
+				+ ax[1][k] * lp[1]
+				+ ax[2][k] * lp[2];
+		}
+		return idx;
+	};
+
+	// Pre-collect localized shield hits (explicit shield_hit_N + auto-triggered torpedo impacts).
+	std::vector<df3::cin::SpaceShieldHitEval> activeShieldHits( sc.actors.size() );
+	for ( const auto &sh : sc.shieldHits ) {
+		const int idx = df3::cin::FindSpaceActorIndex( sc, sh.actor );
+		if ( idx < 0 || static_cast<size_t>( idx ) >= activeShieldHits.size() ) continue;
+		df3::cin::SpaceShieldHitEval sev;
+		df3::cin::EvaluateSpaceShieldHit( sh, c.spaceTimeMs, sev );
+		if ( sev.active && sev.intensity > activeShieldHits[static_cast<size_t>( idx )].intensity ) {
+			activeShieldHits[static_cast<size_t>( idx )] = sev;
+		}
 	}
 
 	// Render skydome centered on camera so stars/nebula surround the viewport.
@@ -431,32 +580,107 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		re.AddRefEntityToScene( &sky );
 	}
 
-	// Render animated 3D ships/stations scaled by explicit scale or targetRadius.
+	// Evaluate torpedoes early so impacting torpedoes drive localized shield flares on target actors.
+	struct ResolvedTorpedo {
+		const df3::cin::SpaceTorpedo *def;
+		df3::cin::SpaceTorpedoEval eval;
+		float fromWorld[3];
+		float toWorld[3];
+	};
+	std::vector<ResolvedTorpedo> activeTorps;
+	for ( const auto &torp : sc.torpedoes ) {
+		float fromW[3], toW[3];
+		const float zeroOff[3] = { 0.0f, 0.0f, 0.0f };
+		resolveHardpoint( torp.fromActor, torp.fromTag, zeroOff, torp.from, fromW );
+		const int tgtIdx = resolveHardpoint( torp.toActor, torp.toTag, zeroOff, torp.to, toW );
+		df3::cin::SpaceTorpedoEval tev;
+		df3::cin::EvaluateSpaceTorpedo( torp, fromW, toW, c.spaceTimeMs, tev );
+		if ( !tev.flying && !tev.impacting ) continue;
+
+		if ( tev.impacting && torp.triggerShieldHit && tgtIdx >= 0 && static_cast<size_t>( tgtIdx ) < activeShieldHits.size() ) {
+			const size_t ui = static_cast<size_t>( tgtIdx );
+			// Convert incoming impact direction into target actor's local frame.
+			vec3_t inDir = { fromW[0] - toW[0], fromW[1] - toW[1], fromW[2] - toW[2] };
+			VectorNormalize( inDir );
+			df3::cin::SpaceShieldHit synth{};
+			synth.actor = torp.toActor;
+			synth.atMs = torp.endMs;
+			synth.durationMs = std::max<int64_t>( torp.impactDurationMs, 650 );
+			for ( int k = 0; k < 3; ++k ) {
+				synth.hitLocal[k] = DotProduct( inDir, actorFrames[ui].axis[k] );
+				synth.color[k] = torp.shieldColor[k];
+			}
+			synth.spread = 0.62f;
+			df3::cin::SpaceShieldHitEval sev;
+			df3::cin::EvaluateSpaceShieldHit( synth, c.spaceTimeMs, sev );
+			if ( sev.active && sev.intensity > activeShieldHits[ui].intensity ) {
+				activeShieldHits[ui] = sev;
+			}
+		}
+		ResolvedTorpedo rt{};
+		rt.def = &torp;
+		rt.eval = tev;
+		VectorCopy( fromW, rt.fromWorld );
+		VectorCopy( toW, rt.toWorld );
+		activeTorps.push_back( rt );
+	}
+
+	// Render animated 3D ships/stations with localized shield impact flares & spline thrusters.
 	if ( c.spaceActorModels ) {
-		const size_t n = std::min( sc.actors.size(), c.spaceActorModels->size() );
-		for ( size_t i = 0; i < n; ++i ) {
+		for ( size_t i = 0; i < actorCount; ++i ) {
 			const qhandle_t hModel = ( *c.spaceActorModels )[i];
-			if ( !hModel ) continue;
-			df3::cin::SpaceActorEval ev;
-			df3::cin::EvaluateSpaceActor( sc.actors[i], c.spaceTimeMs, ev );
-			if ( !ev.visible ) continue;
+			if ( !hModel || !actorEvals[i].visible ) continue;
+			const auto &ev = actorEvals[i];
 
 			refEntity_t ent;
 			Com_Memset( &ent, 0, sizeof( ent ) );
 			ent.reType = RT_MODEL;
 			ent.hModel = hModel;
 			VectorCopy( ev.pos, ent.origin );
-			vec3_t ang = { ev.angles[0], ev.angles[1], ev.angles[2] };
-			AnglesToAxis( ang, ent.axis );
-			const float scale = ( ev.scale > 0.0f ) ? ev.scale : ( ev.targetRadius / CIN_ModelBoundingRadius( hModel ) );
-			VectorScale( ent.axis[0], scale, ent.axis[0] );
-			VectorScale( ent.axis[1], scale, ent.axis[1] );
-			VectorScale( ent.axis[2], scale, ent.axis[2] );
+			const float scale = actorScales[i];
+			VectorScale( actorFrames[i].axis[0], scale, ent.axis[0] );
+			VectorScale( actorFrames[i].axis[1], scale, ent.axis[1] );
+			VectorScale( actorFrames[i].axis[2], scale, ent.axis[2] );
 			ent.nonNormalizedAxes = qtrue;
 			ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 			VectorCopy( ev.pos, ent.lightingOrigin );
 			ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
+
+			if ( activeShieldHits[i].active && activeShieldHits[i].intensity > 0.01f ) {
+				const auto &sh = activeShieldHits[i];
+				ent.overlayMode = DF3_OVERLAY_SHIELD_HIT;
+				ent.overlayIntensity = (byte)std::clamp( (int)( sh.intensity * 255.0f ), 1, 255 );
+				ent.overlayRGBA[0] = (byte)std::clamp( (int)( sh.color[0] * 255.0f ), 0, 255 );
+				ent.overlayRGBA[1] = (byte)std::clamp( (int)( sh.color[1] * 255.0f ), 0, 255 );
+				ent.overlayRGBA[2] = (byte)std::clamp( (int)( sh.color[2] * 255.0f ), 0, 255 );
+				ent.overlayRGBA[3] = 255;
+				VectorCopy( sh.hitDirLocal, ent.overlayHitDir );
+				ent.overlayHitSpread = sh.spread;
+				ent.shaderTime = sh.phase;
+			}
 			re.AddRefEntityToScene( &ent );
+
+			// CIN-03: Couple spline throttle to aft procedural 3D ion thruster plume.
+			if ( sc.actors[i].thrusters ) {
+				refEntity_t thr;
+				Com_Memset( &thr, 0, sizeof( thr ) );
+				thr.reType = RT_THRUSTER;
+				const float shipRad = std::max( 16.0f, ev.targetRadius );
+				VectorMA( ev.pos, -shipRad * 0.72f, actorFrames[i].axis[0], thr.origin );
+				VectorNegate( actorFrames[i].axis[0], thr.axis[0] );
+				VectorCopy( actorFrames[i].axis[1], thr.axis[1] );
+				VectorCopy( actorFrames[i].axis[2], thr.axis[2] );
+				thr.radius = shipRad * 0.14f;
+				thr.oldorigin[0] = thr.radius * 1.15f;
+				thr.oldorigin[1] = thr.radius * 0.75f;
+				thr.oldorigin[2] = 0.25f;
+				thr.saberLength = shipRad * ( 0.48f + 0.35f * ev.throttle );
+				thr.skinNum = sc.actors[i].thrusterStyle;
+				thr.shaderTexCoord[0] = std::clamp( ev.throttle, 0.2f, 1.8f );
+				thr.shaderTexCoord[1] = 1.0f;
+				thr.shaderTime = static_cast<float>( i + 1 ) * 1.37f;
+				re.AddRefEntityToScene( &thr );
+			}
 		}
 	}
 
@@ -477,38 +701,104 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		re.AddLightToScene( pos, intensity, l.color[0], l.color[1], l.color[2] );
 	}
 
-	// Volumetric energy beams (phasers, Borg tractor/cutting beams, Forge dampening pulse):
-	// layered additive halo + plasma sheath + bright core + traveling midpoint dlight.
+	// CIN-03: Sweeping GPU-instanced EnergyBeam weapons (phasers, disruptors, tractor/cutting beams).
 	for ( const auto &b : sc.beams ) {
 		if ( c.spaceTimeMs < b.startMs || c.spaceTimeMs > b.endMs ) continue;
-		const float pulse = 0.82f + 0.18f * sinf( (float)c.spaceTimeMs * 0.018f );
-		const float pulse2 = 0.75f + 0.25f * sinf( (float)c.spaceTimeMs * 0.031f + 1.2f );
-		auto submitLayer = [&]( float radScale, float whiteBias, float alphaScale ) {
-			refEntity_t beam;
-			Com_Memset( &beam, 0, sizeof( beam ) );
-			beam.reType = RT_LINE;
-			VectorCopy( b.from, beam.origin );
-			VectorCopy( b.to, beam.oldorigin );
-			beam.radius = std::max( 0.75f, b.radius * radScale );
-			beam.customShader = c.spaceBeamShader;
-			const float r = b.color[0] + ( 1.0f - b.color[0] ) * whiteBias;
-			const float g = b.color[1] + ( 1.0f - b.color[1] ) * whiteBias;
-			const float bl = b.color[2] + ( 1.0f - b.color[2] ) * whiteBias;
-			beam.shaderRGBA[0] = (byte)std::clamp( (int)( r * 255.0f ), 0, 255 );
-			beam.shaderRGBA[1] = (byte)std::clamp( (int)( g * 255.0f ), 0, 255 );
-			beam.shaderRGBA[2] = (byte)std::clamp( (int)( bl * 255.0f ), 0, 255 );
-			beam.shaderRGBA[3] = (byte)std::clamp( (int)( alphaScale * 255.0f ), 0, 255 );
-			re.AddRefEntityToScene( &beam );
+		const float span = (float)std::max<int64_t>( 1, b.endMs - b.startMs );
+		const float u = std::clamp( (float)( c.spaceTimeMs - b.startMs ) / span, 0.0f, 1.0f );
+
+		float toOff[3] = { b.toOffset[0], b.toOffset[1], b.toOffset[2] };
+		if ( b.hasSweep ) {
+			for ( int k = 0; k < 3; ++k ) {
+				toOff[k] = b.toOffset[k] + ( b.toOffset1[k] - b.toOffset[k] ) * u;
+			}
+		}
+		float fromW[3], toW[3];
+		resolveHardpoint( b.fromActor, b.fromTag, b.fromOffset, b.from, fromW );
+		resolveHardpoint( b.toActor, b.toTag, toOff, b.to, toW );
+
+		const float pulse = 0.88f + 0.12f * sinf( (float)c.spaceTimeMs * 0.022f );
+		if ( re.AddFxInstances && c.spaceBeamShader ) {
+			refFxInstance_t inst{};
+			inst.posRadius[0] = fromW[0];
+			inst.posRadius[1] = fromW[1];
+			inst.posRadius[2] = fromW[2];
+			inst.posRadius[3] = std::max( 1.2f, b.radius * pulse );
+			inst.axisOrEnd[0] = toW[0];
+			inst.axisOrEnd[1] = toW[1];
+			inst.axisOrEnd[2] = toW[2];
+			inst.axisOrEnd[3] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+			inst.color[0]     = std::clamp( b.color[0], 0.0f, 1.0f );
+			inst.color[1]     = std::clamp( b.color[1], 0.0f, 1.0f );
+			inst.color[2]     = std::clamp( b.color[2], 0.0f, 1.0f );
+			inst.color[3]     = 0.96f;
+			inst.fxParams[0]  = ( b.style == 2 ) ? 4.2f : 6.8f;  // scroll rate
+			inst.fxParams[1]  = ( b.style == 1 ) ? 10.5f : 6.0f; // pulse freq
+			inst.fxParams[2]  = 1.40f;                           // HDR core boost
+			inst.fxParams[3]  = ( b.style == 2 ) ? 0.35f : 0.04f; // electrical arc chaos
+			re.AddFxInstances( c.spaceBeamShader, &inst, 1, RFX_FLAG_BLEND_ADDITIVE );
+		}
+
+		// Sliding impact + midpoint dlight so beam illuminates ship hulls dynamically.
+		vec3_t hitLight = {
+			fromW[0] * 0.25f + toW[0] * 0.75f,
+			fromW[1] * 0.25f + toW[1] * 0.75f,
+			fromW[2] * 0.25f + toW[2] * 0.75f
 		};
-		submitLayer( 2.35f * pulse, 0.0f, 0.36f * pulse2 );
-		submitLayer( 1.25f * pulse2, 0.25f, 0.72f * pulse );
-		submitLayer( 0.45f, 0.78f, 0.96f );
-		vec3_t mid = {
-			0.5f * ( b.from[0] + b.to[0] ),
-			0.5f * ( b.from[1] + b.to[1] ),
-			0.5f * ( b.from[2] + b.to[2] )
-		};
-		re.AddLightToScene( mid, 420.0f * pulse, b.color[0], b.color[1], b.color[2] );
+		re.AddLightToScene( hitLight, 380.0f * pulse, b.color[0], b.color[1], b.color[2] );
+	}
+
+	// CIN-03: Curved homing photon/quantum torpedoes + impact plasma burst.
+	for ( const auto &rt : activeTorps ) {
+		const auto &torp = *rt.def;
+		const auto &tev = rt.eval;
+		if ( tev.flying ) {
+			if ( re.AddFxInstances && c.spaceBeamShader ) {
+				refFxInstance_t tail{};
+				tail.posRadius[0] = tev.prevPos[0];
+				tail.posRadius[1] = tev.prevPos[1];
+				tail.posRadius[2] = tev.prevPos[2];
+				tail.posRadius[3] = std::max( 1.5f, torp.radius * 0.75f );
+				tail.axisOrEnd[0] = tev.pos[0];
+				tail.axisOrEnd[1] = tev.pos[1];
+				tail.axisOrEnd[2] = tev.pos[2];
+				tail.axisOrEnd[3] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+				tail.color[0] = torp.color[0];
+				tail.color[1] = torp.color[1];
+				tail.color[2] = torp.color[2];
+				tail.color[3] = 0.92f;
+				tail.fxParams[0] = 8.0f;
+				tail.fxParams[1] = 12.0f;
+				tail.fxParams[2] = 1.65f;
+				tail.fxParams[3] = 0.0f;
+				re.AddFxInstances( c.spaceBeamShader, &tail, 1, RFX_FLAG_BLEND_ADDITIVE );
+			}
+			refEntity_t core{};
+			core.reType = RT_SPRITE;
+			core.customShader = c.spaceSparkShader ? c.spaceSparkShader : c.spaceBeamShader;
+			VectorCopy( tev.pos, core.origin );
+			core.radius = torp.radius * 1.45f;
+			core.shaderRGBA[0] = (byte)std::clamp( (int)( ( torp.color[0] * 0.65f + 0.35f ) * 255.0f ), 0, 255 );
+			core.shaderRGBA[1] = (byte)std::clamp( (int)( ( torp.color[1] * 0.65f + 0.35f ) * 255.0f ), 0, 255 );
+			core.shaderRGBA[2] = (byte)std::clamp( (int)( ( torp.color[2] * 0.65f + 0.35f ) * 255.0f ), 0, 255 );
+			core.shaderRGBA[3] = 255;
+			re.AddRefEntityToScene( &core );
+			re.AddLightToScene( tev.pos, 260.0f, torp.color[0], torp.color[1], torp.color[2] );
+		} else if ( tev.impacting ) {
+			const float inv = 1.0f - tev.impactFrac;
+			const float flashRad = torp.impactRadius * ( 0.35f + 1.15f * tev.impactFrac );
+			refEntity_t flash{};
+			flash.reType = RT_SPRITE;
+			flash.customShader = c.spaceSparkShader ? c.spaceSparkShader : c.spaceBeamShader;
+			VectorCopy( tev.pos, flash.origin );
+			flash.radius = flashRad;
+			flash.shaderRGBA[0] = (byte)std::clamp( (int)( torp.color[0] * 255.0f ), 0, 255 );
+			flash.shaderRGBA[1] = (byte)std::clamp( (int)( torp.color[1] * 255.0f ), 0, 255 );
+			flash.shaderRGBA[2] = (byte)std::clamp( (int)( torp.color[2] * 255.0f ), 0, 255 );
+			flash.shaderRGBA[3] = (byte)std::clamp( (int)( inv * inv * 255.0f ), 0, 255 );
+			re.AddRefEntityToScene( &flash );
+			re.AddLightToScene( tev.pos, 480.0f * inv, torp.color[0], torp.color[1], torp.color[2] );
+		}
 	}
 
 	re.RenderScene( &fd );
@@ -707,6 +997,7 @@ e_status CIN_RunCinematic( int handle )
 	}
 
 	const int64_t thisTime = CIN_Now();
+	const int64_t dtUs = std::clamp<int64_t>( thisTime - c.lastTime, 0, 100LL * DF3_USEC_PER_MSEC );
 	if ( c.shader && std::llabs( thisTime - c.lastTime ) > 100LL * DF3_USEC_PER_MSEC ) {
 		c.startTime += thisTime - c.lastTime;
 	}
@@ -714,10 +1005,19 @@ e_status CIN_RunCinematic( int handle )
 
 	const int64_t movieTimeUs = CIN_ComputeMovieTimeUs( c, thisTime );
 	if ( c.spaceScene ) {
-		c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
-		CIN_AdvanceTimeline( c, movieTimeUs );
+		if ( sSpaceDir.paused ) {
+			// Freeze director playback clock while still rendering current frame live.
+			c.startTime += dtUs;
+		} else if ( std::fabs( sSpaceDir.rate - 1.0f ) > 1e-3f ) {
+			const int64_t scaledMs = static_cast<int64_t>( std::llround( (double)dtUs * (double)sSpaceDir.rate / (double)DF3_USEC_PER_MSEC ) );
+			c.spaceTimeMs = std::clamp<int64_t>( c.spaceTimeMs + scaledMs, 0, c.spaceScene->durationMs );
+			c.startTime = thisTime - c.spaceTimeMs * DF3_USEC_PER_MSEC;
+		} else {
+			c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
+		}
+		CIN_AdvanceTimeline( c, c.spaceTimeMs * DF3_USEC_PER_MSEC );
 		CIN_AdvanceSpaceSceneCues( c );
-		if ( c.spaceTimeMs >= c.spaceScene->durationMs ) {
+		if ( !sSpaceDir.paused && c.spaceTimeMs >= c.spaceScene->durationMs ) {
 			if ( c.holdAtEnd ) {
 				c.spaceTimeMs = c.spaceScene->durationMs;
 				c.status = FMV_IDLE;
@@ -803,28 +1103,23 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	Com_Memset( &c, 0, sizeof( c ) );
 	Q_strncpyz( c.fileName, name, sizeof( c.fileName ) );
 
-	// CIN-02: Prefer native real-time 3D engine space cutscene when cinematics/<name>.dfscript exists.
+	// CIN-02 / CIN-03: Prefer native real-time 3D engine space cutscene when cinematics/<name>.dfscript exists.
 	df3::cin::SpaceScene parsedSpace;
-	if ( CIN_TryLoadSpaceScene( arg, parsedSpace ) ) {
+	char parsedPath[MAX_QPATH] = {};
+	if ( CIN_TryLoadSpaceScene( arg, parsedSpace, parsedPath, sizeof( parsedPath ) ) ) {
 		c.spaceScene = new df3::cin::SpaceScene( std::move( parsedSpace ) );
-		c.spaceSkyModel = c.spaceScene->skydome.empty() ? 0 : re.RegisterModel( c.spaceScene->skydome.c_str() );
-		if ( !c.spaceScene->shots.empty() ) {
-			c.spaceShotSkyModels = new std::vector<qhandle_t>();
-			c.spaceShotSkyModels->reserve( c.spaceScene->shots.size() );
-			for ( const auto &sh : c.spaceScene->shots ) {
-				c.spaceShotSkyModels->push_back( sh.skydome.empty() ? 0 : re.RegisterModel( sh.skydome.c_str() ) );
-			}
-		}
-		c.spaceActorModels = new std::vector<qhandle_t>();
-		c.spaceActorModels->reserve( c.spaceScene->actors.size() );
-		for ( const auto &a : c.spaceScene->actors ) {
-			c.spaceActorModels->push_back( re.RegisterModel( a.model.c_str() ) );
-		}
+		Q_strncpyz( c.spaceScriptPath, parsedPath, sizeof( c.spaceScriptPath ) );
+		CIN_ReloadSpaceAssets( c );
 		Q_strncpyz( c.spaceNextScene, c.spaceScene->nextScene.c_str(), sizeof( c.spaceNextScene ) );
 		c.spaceBeamShader = re.RegisterShader( "altphaserbeam01" );
 		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "beam-ctf-wide-blue" );
 		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "phaserbeam01" );
 		if ( !c.spaceBeamShader ) c.spaceBeamShader = re.RegisterShader( "white" );
+		c.spaceSparkShader = re.RegisterShader( "flareshader" );
+		if ( !c.spaceSparkShader ) c.spaceSparkShader = c.spaceBeamShader;
+		sSpaceDir.paused = false;
+		sSpaceDir.rate = 1.0f;
+		sSpaceDir.freecam = false;
 		c.buf = reinterpret_cast<byte *>( 1 ); // Sentinel: frame is rendered live in 3D, not RGBA buffer.
 		c.drawX = cls.glconfig.vidWidth;
 		c.drawY = cls.glconfig.vidHeight;
@@ -1569,6 +1864,169 @@ qboolean CL_IsRunningInGameCinematic(void)
 qboolean CL_InGameCinematicOnStandBy(void)
 {
 	return qbInGameCinematicOnStandBy;
+}
+
+// CIN-03: Live Space Cutscene Director console commands & hot-reload support.
+static void Cmd_CinPause_f( void ) {
+	const int h = CIN_FindActiveSpaceHandle();
+	if ( h < 0 ) {
+		Com_Printf( "cin_pause: no active space cinematic\n" );
+		return;
+	}
+	if ( Cmd_Argc() >= 2 ) {
+		sSpaceDir.paused = ( atoi( Cmd_Argv( 1 ) ) != 0 );
+	} else {
+		sSpaceDir.paused = !sSpaceDir.paused;
+	}
+	Com_Printf( "CIN-03: space cinematic %s at %lld ms\n",
+		sSpaceDir.paused ? "PAUSED" : "RESUMED", (long long)cinTable[h].spaceTimeMs );
+}
+
+static void Cmd_CinSeek_f( void ) {
+	const int h = CIN_FindActiveSpaceHandle();
+	if ( h < 0 || !cinTable[h].spaceScene ) {
+		Com_Printf( "cin_seek: no active space cinematic\n" );
+		return;
+	}
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "usage: cin_seek <ms> (current=%lld / %lld ms)\n",
+			(long long)cinTable[h].spaceTimeMs, (long long)cinTable[h].spaceScene->durationMs );
+		return;
+	}
+	cin_cache &c = cinTable[h];
+	const int64_t targetMs = std::clamp<int64_t>( std::atoll( Cmd_Argv( 1 ) ), 0, c.spaceScene->durationMs );
+	c.spaceTimeMs = targetMs;
+	c.prevSpaceTimeMs = targetMs;
+	c.startTime = CIN_Now() - targetMs * DF3_USEC_PER_MSEC;
+	c.status = FMV_PLAY;
+	CIN_AdvanceSpaceSceneCues( c );
+	Com_Printf( "CIN-03: seek -> %lld ms\n", (long long)targetMs );
+}
+
+static void Cmd_CinRate_f( void ) {
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "cin_rate is %.2f (usage: cin_rate <0.05..4.0>)\n", sSpaceDir.rate );
+		return;
+	}
+	sSpaceDir.rate = std::clamp( (float)atof( Cmd_Argv( 1 ) ), 0.05f, 4.0f );
+	Com_Printf( "CIN-03: playback rate = %.2fx\n", sSpaceDir.rate );
+}
+
+static void Cmd_CinShot_f( void ) {
+	const int h = CIN_FindActiveSpaceHandle();
+	if ( h < 0 || !cinTable[h].spaceScene ) {
+		Com_Printf( "cin_shot: no active space cinematic\n" );
+		return;
+	}
+	cin_cache &c = cinTable[h];
+	const auto &shots = c.spaceScene->shots;
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "CIN-03: %zu shot(s) in '%s':\n", shots.size(), c.spaceScene->id.c_str() );
+		for ( size_t i = 0; i < shots.size(); ++i ) {
+			Com_Printf( "  [%zu] %s (%lld..%lld ms)\n", i, shots[i].id.c_str(),
+				(long long)shots[i].startMs, (long long)shots[i].endMs );
+		}
+		return;
+	}
+	const char *arg = Cmd_Argv( 1 );
+	int64_t seekMs = -1;
+	for ( const auto &sh : shots ) {
+		if ( !Q_stricmp( sh.id.c_str(), arg ) ) {
+			seekMs = sh.startMs;
+			break;
+		}
+	}
+	if ( seekMs < 0 && arg[0] >= '0' && arg[0] <= '9' ) {
+		const size_t idx = static_cast<size_t>( atoi( arg ) );
+		if ( idx < shots.size() ) {
+			seekMs = shots[idx].startMs;
+		}
+	}
+	if ( seekMs < 0 ) {
+		Com_Printf( "cin_shot: unknown shot '%s'\n", arg );
+		return;
+	}
+	c.spaceTimeMs = seekMs;
+	c.prevSpaceTimeMs = seekMs;
+	c.startTime = CIN_Now() - seekMs * DF3_USEC_PER_MSEC;
+	c.status = FMV_PLAY;
+	CIN_AdvanceSpaceSceneCues( c );
+	Com_Printf( "CIN-03: jumped to shot '%s' (%lld ms)\n", arg, (long long)seekMs );
+}
+
+static void Cmd_CinFreecam_f( void ) {
+	const int h = CIN_FindActiveSpaceHandle();
+	if ( h < 0 ) {
+		Com_Printf( "cin_freecam: no active space cinematic\n" );
+		return;
+	}
+	if ( Cmd_Argc() >= 7 ) {
+		// cin_freecam x y z lookX lookY lookZ [fov]
+		sSpaceDir.freecam = true;
+		sSpaceDir.freecamPos[0] = (float)atof( Cmd_Argv( 1 ) );
+		sSpaceDir.freecamPos[1] = (float)atof( Cmd_Argv( 2 ) );
+		sSpaceDir.freecamPos[2] = (float)atof( Cmd_Argv( 3 ) );
+		float look[3] = { (float)atof( Cmd_Argv( 4 ) ), (float)atof( Cmd_Argv( 5 ) ), (float)atof( Cmd_Argv( 6 ) ) };
+		df3::cin::BuildLookAtAxis( sSpaceDir.freecamPos, look, sSpaceDir.freecamAxis );
+		sSpaceDir.freecamFov = ( Cmd_Argc() >= 8 ) ? std::clamp( (float)atof( Cmd_Argv( 7 ) ), 20.0f, 110.0f ) : sSpaceDir.lastCam.fov;
+	} else {
+		sSpaceDir.freecam = ( Cmd_Argc() >= 2 ) ? ( atoi( Cmd_Argv( 1 ) ) != 0 ) : !sSpaceDir.freecam;
+		if ( sSpaceDir.freecam ) {
+			VectorCopy( sSpaceDir.lastCam.pos, sSpaceDir.freecamPos );
+			for ( int i = 0; i < 3; ++i ) {
+				VectorCopy( sSpaceDir.lastCam.axis[i], sSpaceDir.freecamAxis[i] );
+			}
+			sSpaceDir.freecamFov = sSpaceDir.lastCam.fov;
+		}
+	}
+	Com_Printf( "CIN-03: freecam %s\n", sSpaceDir.freecam ? "ON" : "OFF" );
+}
+
+static void Cmd_CinDumpKey_f( void ) {
+	const std::string snippet = df3::cin::FormatCameraKeySnippet(
+		sSpaceDir.lastTimeMs, sSpaceDir.lastCam.pos, sSpaceDir.lastCam.axis, sSpaceDir.lastCam.fov );
+	Com_Printf( "%s", snippet.c_str() );
+}
+
+qboolean CL_CinHotReloadSpaceScene( const char *vfsPath ) {
+	const int h = CIN_FindActiveSpaceHandle();
+	if ( h < 0 || !cinTable[h].spaceScene ) {
+		return qfalse;
+	}
+	cin_cache &c = cinTable[h];
+	if ( vfsPath && vfsPath[0] && c.spaceScriptPath[0] ) {
+		if ( Q_stricmp( vfsPath, c.spaceScriptPath ) != 0 ) {
+			return qfalse;
+		}
+	}
+	df3::cin::SpaceScene reloaded;
+	if ( !CIN_TryLoadSpaceScene( c.spaceScriptPath[0] ? c.spaceScriptPath : c.fileName, reloaded ) ) {
+		Com_Printf( S_COLOR_YELLOW "CIN-03: hot-reload failed for '%s', keeping previous scene\n", c.spaceScriptPath );
+		return qfalse;
+	}
+	*c.spaceScene = std::move( reloaded );
+	CIN_ReloadSpaceAssets( c );
+	c.spaceTimeMs = std::clamp<int64_t>( c.spaceTimeMs, 0, c.spaceScene->durationMs );
+	Com_Printf( "CIN-03: hot-reloaded space scene '%s' at %lld ms (%zu actor(s), %zu beam(s), %zu torpedo(es))\n",
+		c.spaceScene->id.c_str(), (long long)c.spaceTimeMs,
+		c.spaceScene->actors.size(), c.spaceScene->beams.size(), c.spaceScene->torpedoes.size() );
+	return qtrue;
+}
+
+static void Cmd_CinReload_f( void ) {
+	if ( !CL_CinHotReloadSpaceScene( nullptr ) ) {
+		Com_Printf( "cin_reload: no active space cinematic\n" );
+	}
+}
+
+void CL_CinDirectorInitCommands( void ) {
+	Cmd_AddCommand( "cin_pause", Cmd_CinPause_f );
+	Cmd_AddCommand( "cin_seek", Cmd_CinSeek_f );
+	Cmd_AddCommand( "cin_rate", Cmd_CinRate_f );
+	Cmd_AddCommand( "cin_shot", Cmd_CinShot_f );
+	Cmd_AddCommand( "cin_freecam", Cmd_CinFreecam_f );
+	Cmd_AddCommand( "cin_dumpkey", Cmd_CinDumpKey_f );
+	Cmd_AddCommand( "cin_reload", Cmd_CinReload_f );
 }
 
 

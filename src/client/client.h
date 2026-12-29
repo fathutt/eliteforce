@@ -380,6 +380,8 @@ void	SCR_DrawPic( float x, float y, float width, float height, qhandle_t hShader
 //
 void CL_PlayCinematic_f( void );
 void CL_PlayInGameCinematic_f(void);
+void CL_CinDirectorInitCommands( void );
+qboolean CL_CinHotReloadSpaceScene( const char *vfsPath );
 qboolean CL_CheckPendingCinematic(void);
 qboolean CL_IsRunningInGameCinematic(void);
 qboolean CL_InGameCinematicOnStandBy(void);

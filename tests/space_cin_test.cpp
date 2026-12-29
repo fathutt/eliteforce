@@ -250,6 +250,176 @@ void TestCatmullRomAndMontageCues()
 	CHECK(sub != nullptr && sub->text == "Forge");
 }
 
+void TestSpaceBattleChoreography()
+{
+	const char* script =
+		"@version 1\n"
+		"@kind data\n"
+		"cinematic {\n"
+		"  id: battle_test\n"
+		"  duration_ms: 8000\n"
+		"  camera_drift_deg: 0.0\n"
+		"  shot_0 {\n"
+		"    id: engage\n"
+		"    start_ms: 0\n"
+		"    end_ms: 8000\n"
+		"    key_dir: (0.8, -0.4, 0.44)\n"
+		"    key_color: (1.5, 1.3, 1.1)\n"
+		"    fill_color: (0.2, 0.3, 0.5)\n"
+		"    rim_color: (0.4, 0.7, 1.0)\n"
+		"  }\n"
+		"  camera_key_0 {\n"
+		"    at_ms: 0\n"
+		"    pos: (-200, -150, 60)\n"
+		"    look_at: (0, 0, 0)\n"
+		"    fov: 54\n"
+		"    mode: track_pair\n"
+		"    target_actor: hero\n"
+		"    secondary_actor: enemy\n"
+		"    dof_actor: hero\n"
+		"    dof_aperture: 2.0\n"
+		"  }\n"
+		"  camera_key_1 {\n"
+		"    at_ms: 4000\n"
+		"    cut: yes\n"
+		"    pos: (0, 0, 0)\n"
+		"    look_at: (100, 0, 0)\n"
+		"    fov: 58\n"
+		"    mode: attach\n"
+		"    target_actor: hero\n"
+		"    local_offset: (-60, 35, 20)\n"
+		"  }\n"
+		"  actor_0 {\n"
+		"    id: hero\n"
+		"    model: model/vehicle/enterprise.dfo\n"
+		"    start_ms: 0\n"
+		"    end_ms: 8000\n"
+		"    auto_bank: yes\n"
+		"    bank_scale: 1.5\n"
+		"    max_bank_deg: 50\n"
+		"    thrusters: yes\n"
+		"    thruster_style: 1\n"
+		"    path_0 {\n"
+		"      at_ms: 0\n"
+		"      pos: (0, 0, 0)\n"
+		"      throttle: 0.8\n"
+		"    }\n"
+		"    path_1 {\n"
+		"      at_ms: 2000\n"
+		"      pos: (200, 0, 10)\n"
+		"      throttle: 1.2\n"
+		"    }\n"
+		"    path_2 {\n"
+		"      at_ms: 4000\n"
+		"      pos: (300, 180, 20)\n"
+		"      throttle: 1.5\n"
+		"    }\n"
+		"    path_3 {\n"
+		"      at_ms: 8000\n"
+		"      pos: (200, 420, 30)\n"
+		"      throttle: 1.0\n"
+		"    }\n"
+		"  }\n"
+		"  actor_1 {\n"
+		"    id: enemy\n"
+		"    model: model/vehicle/borg_sphere.dfo\n"
+		"    start_ms: 0\n"
+		"    end_ms: 8000\n"
+		"    pos0: (400, 100, 0)\n"
+		"    pos1: (400, 100, 0)\n"
+		"  }\n"
+		"  beam_0 {\n"
+		"    start_ms: 1000\n"
+		"    end_ms: 3000\n"
+		"    from_actor: hero\n"
+		"    from_tag: tag_phaser_array\n"
+		"    to_actor: enemy\n"
+		"    to_offset: (-30, 0, 10)\n"
+		"    to_offset1: (30, 0, -10)\n"
+		"    color: (1.0, 0.55, 0.14)\n"
+		"    radius: 4.5\n"
+		"  }\n"
+		"  torpedo_0 {\n"
+		"    start_ms: 2000\n"
+		"    end_ms: 3500\n"
+		"    impact_duration_ms: 800\n"
+		"    from_actor: hero\n"
+		"    from_tag: tag_torpedo_fore\n"
+		"    to_actor: enemy\n"
+		"    arc_height: 45\n"
+		"    color: (1.0, 0.35, 0.10)\n"
+		"  }\n"
+		"  shield_hit_0 {\n"
+		"    actor: enemy\n"
+		"    at_ms: 3500\n"
+		"    duration_ms: 900\n"
+		"    hit_local: (-1, 0, 0)\n"
+		"    color: (0.2, 1.0, 0.4)\n"
+		"  }\n"
+		"}\n";
+
+	df3::cin::SpaceScene sc;
+	std::string err;
+	CHECK(df3::cin::ParseSpaceScene(script, "battle_test.dfscript", sc, err));
+	CHECK(df3::cin::FindSpaceActorIndex(sc, "hero") == 0);
+	CHECK(df3::cin::FindSpaceActorIndex(sc, "enemy") == 1);
+	CHECK(sc.torpedoes.size() == 1);
+	CHECK(sc.shieldHits.size() == 1);
+	CHECK(sc.beams.size() == 1 && sc.beams[0].hasSweep);
+
+	// Ship spline auto-banking during curved left turn (t=2500ms) produces non-zero roll + throttle > 1.0.
+	df3::cin::SpaceActorEval heroTurn;
+	df3::cin::EvaluateSpaceActor(sc.actors[0], 2500, heroTurn);
+	CHECK(heroTurn.visible);
+	CHECK(std::fabs(heroTurn.angles[2]) > 5.0f && std::fabs(heroTurn.angles[2]) <= 50.0f);
+	CHECK(heroTurn.throttle > 1.1f);
+
+	// 3-point space light rig resolves from active shot.
+	const df3::cin::SpaceLightRig rig = df3::cin::EvaluateActiveSpaceLightRig(sc, 2500);
+	CHECK(rig.enabled && rig.keyColor[0] > 1.4f && rig.rimColor[2] > 0.9f);
+
+	// Camera track_pair + rack focus DoF on hero.
+	std::vector<df3::cin::SpaceActorEval> evals(2);
+	df3::cin::EvaluateSpaceActor(sc.actors[0], 2000, evals[0]);
+	df3::cin::EvaluateSpaceActor(sc.actors[1], 2000, evals[1]);
+	df3::cin::SpaceCameraEval camPair;
+	df3::cin::EvaluateSpaceCameraWithActors(sc, 2000, evals, camPair);
+	CHECK(camPair.dofEnable && camPair.dofFocusDist > 100.0f && camPair.dofAperture > 1.5f);
+
+	// Attach camera follows hero position + offset at 5000ms.
+	df3::cin::EvaluateSpaceActor(sc.actors[0], 5000, evals[0]);
+	df3::cin::EvaluateSpaceActor(sc.actors[1], 5000, evals[1]);
+	df3::cin::SpaceCameraEval camAttach;
+	df3::cin::EvaluateSpaceCameraWithActors(sc, 5000, evals, camAttach);
+	const float dx = camAttach.pos[0] - evals[0].pos[0];
+	const float dy = camAttach.pos[1] - evals[0].pos[1];
+	const float dz = camAttach.pos[2] - evals[0].pos[2];
+	const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+	CHECK(dist > 60.0f && dist < 85.0f);
+
+	// Curved torpedo trajectory arcs upward above linear midpoint and impacts cleanly.
+	const float fromP[3] = { 0, 0, 0 };
+	const float toP[3] = { 200, 0, 0 };
+	df3::cin::SpaceTorpedoEval tMid, tImp;
+	df3::cin::EvaluateSpaceTorpedo(sc.torpedoes[0], fromP, toP, 2750, tMid);
+	CHECK(tMid.flying && !tMid.impacting && tMid.pos[2] > 35.0f);
+	df3::cin::EvaluateSpaceTorpedo(sc.torpedoes[0], fromP, toP, 3700, tImp);
+	CHECK(!tImp.flying && tImp.impacting && tImp.impactFrac > 0.2f && tImp.impactFrac < 0.3f);
+
+	// Shield hit ripples on impact and decays smoothly to zero.
+	df3::cin::SpaceShieldHitEval shEarly, shLate, shDone;
+	df3::cin::EvaluateSpaceShieldHit(sc.shieldHits[0], 3550, shEarly);
+	df3::cin::EvaluateSpaceShieldHit(sc.shieldHits[0], 4200, shLate);
+	df3::cin::EvaluateSpaceShieldHit(sc.shieldHits[0], 4600, shDone);
+	CHECK(shEarly.active && shEarly.intensity > 0.7f);
+	CHECK(shLate.active && shLate.intensity < shEarly.intensity);
+	CHECK(!shDone.active);
+
+	// cin_dumpkey produces valid parseable camera_key snippet.
+	const std::string dump = df3::cin::FormatCameraKeySnippet(1234, camPair.pos, camPair.axis, camPair.fov);
+	CHECK(dump.find("at_ms: 1234") != std::string::npos && dump.find("look_at:") != std::string::npos);
+}
+
 void TestOnDiskCinematics(const fs::path& dataRoot)
 {
 	if (!fs::is_directory(dataRoot))
@@ -314,6 +484,7 @@ int main(int argc, char** argv)
 {
 	TestBasicAndActor();
 	TestCatmullRomAndMontageCues();
+	TestSpaceBattleChoreography();
 
 	fs::path dataRoot;
 	if (argc > 1 && argv[1] && argv[1][0])

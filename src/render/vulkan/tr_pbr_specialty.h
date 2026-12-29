@@ -343,6 +343,57 @@ inline void MergeScreenLightCandidates(
 	}
 }
 
+// CIN-03: 3-point space lighting rig evaluator for orbital/skyportal ships and stations.
+// Guarantees crisp key starlight + subtle planetary bounce fill even in unlit skyrooms.
+struct SpaceLightRigInput {
+	bool  explicitEnable = false;
+	bool  isSkyPortal    = false;
+	float keyDir[3]      = { 0.65f, -0.45f, 0.61f };
+	float keyColor[3]    = { 1.35f, 1.28f, 1.16f };
+	float fillColor[3]   = { 0.22f, 0.28f, 0.42f };
+	float rimColor[3]    = { 0.48f, 0.64f, 0.96f };
+};
+
+inline bool ApplySpaceThreePointLight(
+	const SpaceLightRigInput &rig,
+	float ambientLight[3],
+	float directedLight[3],
+	float lightDir[3] )
+{
+	const float maxAmb = std::max( ambientLight[0], std::max( ambientLight[1], ambientLight[2] ) );
+	const float maxDir = std::max( directedLight[0], std::max( directedLight[1], directedLight[2] ) );
+	const bool darkSkyPortal = rig.isSkyPortal && ( maxAmb < 14.0f && maxDir < 14.0f );
+	if ( !rig.explicitEnable && !darkSkyPortal ) {
+		return false;
+	}
+
+	float kd[3] = { rig.keyDir[0], rig.keyDir[1], rig.keyDir[2] };
+	const float kLen = std::sqrt( kd[0] * kd[0] + kd[1] * kd[1] + kd[2] * kd[2] );
+	if ( kLen > 1e-4f ) {
+		kd[0] /= kLen; kd[1] /= kLen; kd[2] /= kLen;
+	} else {
+		kd[0] = 0.65f; kd[1] = -0.45f; kd[2] = 0.61f;
+	}
+
+	const float kc[3] = {
+		std::clamp( rig.keyColor[0], 0.0f, 3.0f ),
+		std::clamp( rig.keyColor[1], 0.0f, 3.0f ),
+		std::clamp( rig.keyColor[2], 0.0f, 3.0f )
+	};
+	const float fc[3] = {
+		std::clamp( rig.fillColor[0], 0.0f, 2.0f ),
+		std::clamp( rig.fillColor[1], 0.0f, 2.0f ),
+		std::clamp( rig.fillColor[2], 0.0f, 2.0f )
+	};
+
+	for ( int c = 0; c < 3; ++c ) {
+		ambientLight[c]  = fc[c] * 145.0f;
+		directedLight[c] = kc[c] * 185.0f;
+		lightDir[c]      = kd[c];
+	}
+	return true;
+}
+
 } // namespace df3::pbr_specialty
 
 #endif // HAZARD_TR_PBR_SPECIALTY_H

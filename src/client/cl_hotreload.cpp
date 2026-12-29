@@ -428,8 +428,13 @@ void CL_HotReloadFrame( void ) {
 		}
 	}
 
-	// 7. Sequence scripts (.dfscript, ENG-21): invalidate VM program cache and
-	// restart the active dev cinematic if its script changed.
+	// 7. Sequence scripts (.dfscript, ENG-21 & CIN-03): hot-reload active space cinematics
+	// in-place (works even in CA_CINEMATIC without sv_running), and invalidate server VM cache.
+	if ( !dfscriptFiles.empty() ) {
+		for ( const std::string &path : dfscriptFiles ) {
+			CL_CinHotReloadSpaceScene( path.c_str() );
+		}
+	}
 	if ( !queuedLevelReload && !dfscriptFiles.empty() &&
 	     com_sv_running && com_sv_running->integer &&
 	     Cvar_VariableIntegerValue( "devMode" ) != 0 ) {

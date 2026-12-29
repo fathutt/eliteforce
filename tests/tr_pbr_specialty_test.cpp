@@ -150,6 +150,31 @@ void TestTacticalScanAndClassifier() {
 	}
 }
 
+void TestSpaceThreePointLight() {
+	using namespace df3::pbr_specialty;
+	SpaceLightRigInput rig{};
+	rig.isSkyPortal = true;
+	rig.explicitEnable = false;
+
+	// Pitch-black skyportal lightgrid triggers 3-point space rig automatically.
+	float amb[3] = { 0.0f, 0.0f, 0.0f };
+	float dir[3] = { 0.0f, 0.0f, 0.0f };
+	float ldir[3] = { 0.0f, 0.0f, 1.0f };
+	Check( ApplySpaceThreePointLight( rig, amb, dir, ldir ), "dark skyportal receives 3-point space rig" );
+	Check( dir[0] > 180.0f && amb[2] > amb[0], "space rig provides warm key starlight and cool nebula fill" );
+
+	// Already-lit skyportal lightgrid is left untouched when explicitEnable == false.
+	float litAmb[3] = { 60.0f, 60.0f, 60.0f };
+	float litDir[3] = { 90.0f, 90.0f, 90.0f };
+	Check( !ApplySpaceThreePointLight( rig, litAmb, litDir, ldir ), "lit skyportal preserves baked lightgrid" );
+
+	// Explicit per-shot space light rig overrides regardless of prior grid values.
+	rig.explicitEnable = true;
+	rig.keyColor[0] = 2.0f; rig.keyColor[1] = 1.0f; rig.keyColor[2] = 0.5f;
+	Check( ApplySpaceThreePointLight( rig, litAmb, litDir, ldir ), "explicit shot space rig overrides light" );
+	Check( litDir[0] > litDir[2] * 3.0f, "explicit shot key color propagates accurately" );
+}
+
 } // namespace
 
 int main() {
@@ -157,6 +182,7 @@ int main() {
 	TestDeckAlertModes();
 	TestDualLobeSssAndCornea();
 	TestTacticalScanAndClassifier();
+	TestSpaceThreePointLight();
 
 	if ( g_failures > 0 ) {
 		std::fprintf( stderr, "tr_pbr_specialty_test: %d failure(s)\n", g_failures );

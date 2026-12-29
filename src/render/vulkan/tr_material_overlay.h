@@ -37,7 +37,8 @@ enum class OverlayMode : uint8_t {
 	Absorb    = 3, // Force Absorb cobalt-cyan inward Fresnel barrier + crest
 	RageDrain = 4, // Force Rage / Dark Side Drain pulsing crimson-amber veins
 	Scorch    = 5, // Plasma / saber scorch: charred crust + glowing ember rim
-	Tech      = 6  // Diegetic tech/shield hex-grid scan overlay + Fresnel rim
+	Tech      = 6, // Diegetic tech/shield hex-grid scan overlay + Fresnel rim
+	ShieldHit = 7  // Localized ellipsoidal starship shield impact flare + ripple (CIN-03)
 };
 
 struct OverlayRequest {
@@ -62,7 +63,7 @@ inline void BuildOverlayUniforms(
 	float outParams[4],
 	float outColor[4] )
 {
-	if ( modeByte == 0 || modeByte > static_cast<uint8_t>( OverlayMode::Tech ) || intensityByte == 0 ) {
+	if ( modeByte == 0 || modeByte > static_cast<uint8_t>( OverlayMode::ShieldHit ) || intensityByte == 0 ) {
 		outParams[0] = outParams[1] = outParams[2] = outParams[3] = 0.0f;
 		outColor[0]  = outColor[1]  = outColor[2]  = outColor[3]  = 0.0f;
 		return;
@@ -106,6 +107,11 @@ inline void BuildOverlayUniforms(
 			r = 0.18f; g = 0.84f; b = 1.00f;
 			rimPow = 2.8f;
 			hdrBoost = 1.6f;
+			break;
+		case OverlayMode::ShieldHit:
+			r = 0.22f; g = 0.72f; b = 1.00f;
+			rimPow = 2.2f;
+			hdrBoost = 2.2f;
 			break;
 		case OverlayMode::None:
 		default:

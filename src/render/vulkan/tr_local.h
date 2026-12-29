@@ -988,6 +988,13 @@ typedef struct trRefdef_s {
 	float				tacticalScanIntensity;
 	float				tacticalScanColor[3];
 
+	// Per-frame 3-point space lighting rig (CIN-03).
+	qboolean			spaceLightEnable;
+	vec3_t				spaceKeyDir;
+	vec3_t				spaceKeyColor;
+	vec3_t				spaceFillColor;
+	vec3_t				spaceRimColor;
+
 	// 1 bits will prevent the associated area from rendering at all
 	byte				areamask[MAX_MAP_AREA_BYTES];
 	qboolean			areamaskModified;			// qtrue if areamask changed since last scene
