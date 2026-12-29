@@ -767,13 +767,28 @@ void main() {
 				out_color.rgb += oTint * ( veins * 0.62 + oFres * 0.78 ) * pulse * oInt;
 				out_color.rgb += vec3( 1.10, 0.45, 0.08 ) * ( veins * veins ) * 0.30 * oInt;
 			} else if ( oMode == 5 ) {
-				// Mode 5: Plasma / Saber Scorch - localized charred patches + thin hot ember rim.
-				float nS = MacroValueNoise3D( op * 0.17 + vec3( 3.1, 7.7, 1.9 ) );
-				float charMask = smoothstep( 0.56, 0.69, nS );
-				float emberEdge = smoothstep( 0.51, 0.57, nS ) * ( 1.0 - smoothstep( 0.57, 0.64, nS ) );
-				float glowFlicker = 0.85 + 0.15 * sin( oTime * 14.0 + nS * 9.0 );
-				out_color.rgb *= mix( 1.0, 0.22, charMask * oInt );
-				out_color.rgb += oTint * ( emberEdge * 1.35 + oFres * 0.12 ) * glowFlicker * ( oInt * oInt );
+				if ( u_global.overlayHitDir.w > 1.5 ) {
+					// R1: HDR weapon barrel thermal heat glow ramp (cherry -> orange -> white-hot).
+					vec3 cCherry = vec3( 0.85, 0.08, 0.01 );
+					vec3 cOrange = vec3( 1.65, 0.48, 0.05 );
+					vec3 cHot    = vec3( 2.80, 2.20, 1.45 );
+					vec3 thermal = ( oInt < 0.5 )
+						? mix( cCherry, cOrange, oInt * 2.0 )
+						: mix( cOrange, cHot, ( oInt - 0.5 ) * 2.0 );
+					float muzzleGrad = smoothstep( -4.0, 18.0, op.x + op.y * 0.25 );
+					float heatMask = clamp( 0.35 + 0.65 * muzzleGrad + oFres * 0.45, 0.0, 1.35 );
+					float shimmer = 0.92 + 0.08 * sin( oTime * 22.0 + op.x * 0.6 );
+					out_color.rgb += thermal * ( heatMask * shimmer * oInt * oInt );
+				} else {
+					// Mode 5 / DMG-01: Cooling beam scorch charred crust + blackbody ember decay.
+					float nS = MacroValueNoise3D( op * 0.17 + vec3( 3.1, 7.7, 1.9 ) );
+					float charMask = smoothstep( 0.56, 0.69, nS );
+					float emberEdge = smoothstep( 0.51, 0.57, nS ) * ( 1.0 - smoothstep( 0.57, 0.64, nS ) );
+					float glowFlicker = 0.85 + 0.15 * sin( oTime * 14.0 + nS * 9.0 );
+					vec3 emberRamp = mix( vec3( 0.55, 0.05, 0.01 ), oTint * 1.35, clamp( oInt * 1.25, 0.0, 1.0 ) );
+					out_color.rgb *= mix( 1.0, 0.22, charMask * oInt );
+					out_color.rgb += emberRamp * ( emberEdge * 1.35 + oFres * 0.12 ) * glowFlicker * ( oInt * oInt );
+				}
 			} else if ( oMode == 6 ) {
 				// Mode 6: Diegetic Tech / Shield fine diagonal lattice + vertical scan sweep.
 				float g1 = abs( fract( ( op.x + op.z ) * 0.22 ) - 0.5 );
@@ -802,6 +817,23 @@ void main() {
 				float energy = ( splash * 1.35 + ring * ( 0.95 + hex * 0.85 ) + mask * oFres * ( 0.45 + 0.55 * hex ) ) * oInt;
 				out_color.rgb += oTint * energy;
 				out_color.rgb += vec3( 0.95, 0.98, 1.05 ) * ( splash * splash * 0.65 + ring * ring * 0.35 ) * oInt;
+			} else if ( oMode == 8 ) {
+				// Mode 8 (CLOAK-01): Optical cloak phase shimmer fallback on main pass.
+				float phaseRipple = 0.5 + 0.5 * sin( pbrWorldPos.z * 0.24 - oTime * 8.0 + op.x * 0.18 );
+				out_color.rgb += oTint * ( oFres * 0.85 + phaseRipple * 0.22 ) * oInt;
+			} else if ( oMode == 9 ) {
+				// Mode 9 (HOLO-01): Yellow-black glowing holodeck malfunction wireframe grid.
+				vec3 hp = abs( fract( pbrWorldPos * ( 1.0 / 32.0 ) ) - 0.5 );
+				float gridMain = max( max( smoothstep( 0.44, 0.49, hp.x ), smoothstep( 0.44, 0.49, hp.y ) ),
+									  smoothstep( 0.44, 0.49, hp.z ) );
+				vec3 hSub = abs( fract( pbrWorldPos * ( 1.0 / 8.0 ) ) - 0.5 );
+				float gridSub = max( max( smoothstep( 0.47, 0.498, hSub.x ), smoothstep( 0.47, 0.498, hSub.y ) ),
+									 smoothstep( 0.47, 0.498, hSub.z ) );
+				float flick = 0.86 + 0.14 * sin( oTime * 23.0 + pbrWorldPos.z * 0.15 );
+				float scanWave = 0.75 + 0.25 * sin( pbrWorldPos.z * 0.18 - oTime * 4.5 );
+				vec3 holoBlack = out_color.rgb * mix( 1.0, 0.06, oInt );
+				vec3 gridCol = oTint * ( gridMain * 1.45 + gridSub * 0.20 + oFres * 0.25 ) * flick * scanWave * oInt;
+				out_color.rgb = mix( out_color.rgb, holoBlack, oInt * 0.85 ) + gridCol;
 			}
 		}
 
@@ -862,12 +894,22 @@ void main() {
 		if ( u_global.softParticleNear.z > 0.0 ) {
 			out_color.rgb *= u_global.softParticleNear.z;
 		}
-		// ENG-34: lightweight non-PBR overlay fallback so unlit submeshes stay consistent.
+		// ENG-34 / HOLO-01 / R1: lightweight non-PBR overlay fallback so unlit submeshes stay consistent.
 		if ( u_global.overlayParams.x > 0.5 && u_global.overlayParams.y > 0.001 ) {
+			int oModeNP = int( u_global.overlayParams.x + 0.5 );
 			float oInt = clamp( u_global.overlayParams.y, 0.0, 1.0 );
 			float oTime = u_global.overlayParams.z + u_global.overlayParams.w;
-			float wave = 0.65 + 0.35 * sin( frag_local_pos.z * 0.25 - oTime * 5.0 );
-			out_color.rgb += u_global.overlayColor.rgb * 0.35 * wave * oInt;
+			if ( oModeNP == 9 ) {
+				vec3 hp = abs( fract( frag_local_pos * ( 1.0 / 32.0 ) ) - 0.5 );
+				float gridMain = max( max( smoothstep( 0.44, 0.49, hp.x ), smoothstep( 0.44, 0.49, hp.y ) ),
+									  smoothstep( 0.44, 0.49, hp.z ) );
+				float flick = 0.86 + 0.14 * sin( oTime * 23.0 + frag_local_pos.z * 0.15 );
+				out_color.rgb = mix( out_color.rgb, out_color.rgb * 0.06, oInt * 0.85 )
+					+ u_global.overlayColor.rgb * ( gridMain * 1.35 * flick * oInt );
+			} else {
+				float wave = 0.65 + 0.35 * sin( frag_local_pos.z * 0.25 - oTime * 5.0 );
+				out_color.rgb += u_global.overlayColor.rgb * 0.35 * wave * oInt;
+			}
 		}
 		// RND-01: lightweight non-PBR tactical scan wave fallback on world geometry.
 		if ( u_global.tacticalScanParams.w > 0.001 && u_global.tacticalScanOrigin.w > 1.0 ) {
@@ -912,24 +954,43 @@ void main() {
 		holoRgb += vec3( 0.45, 0.88, 1.0 ) * rim * 0.55 * scan;
 		out_color.rgb = holoRgb * u_global.hologramParams.x;
 		out_color.a = clamp( u_global.hologramColor.a * ( 0.55 + 0.45 * baseVal + rim * 0.4 ) * scan, 0.0, 1.0 );
+		if ( u_global.overlayParams.x > 8.5 && u_global.overlayParams.x < 9.5 && u_global.overlayParams.y > 0.001 ) {
+			float oInt = clamp( u_global.overlayParams.y, 0.0, 1.0 );
+			float oTime = u_global.overlayParams.z + u_global.overlayParams.w;
+			vec3 gp = abs( fract( frag_local_pos * ( 1.0 / 32.0 ) ) - 0.5 );
+			float gridMain = max( max( smoothstep( 0.44, 0.49, gp.x ), smoothstep( 0.44, 0.49, gp.y ) ),
+								  smoothstep( 0.44, 0.49, gp.z ) );
+			float gFlick = 0.86 + 0.14 * sin( oTime * 23.0 + frag_local_pos.z * 0.15 );
+			out_color.rgb = mix( out_color.rgb, out_color.rgb * 0.08, oInt * 0.80 )
+				+ u_global.overlayColor.rgb * ( gridMain * 1.40 * gFlick * oInt );
+		}
 	} else {
 		if ( u_global.hologramParams.x < 0.0 ) {
-			// ENG-59: Live CRT / terminal display scanlines, subtle rolling refresh bar,
-			// and phosphor subpixel triad modulation (preserves authentic screen colors).
-			float crtStr = clamp( -u_global.hologramParams.x, 0.0, 1.0 );
+			// ENG-59 / DMG-01: Live CRT scanlines (-1), damaged flicker (-1.5), or extinguished (-2.0).
+			float modeX = -u_global.hologramParams.x;
 			float cTime = u_global.hologramParams.y;
-			float scan = 0.82 + 0.18 * sin( gl_FragCoord.y * 2.1 + cTime * 6.0 );
-			float roll = 0.94 + 0.06 * sin( gl_FragCoord.y * 0.035 - cTime * 3.8 );
-			float flick = 0.96 + 0.04 * sin( cTime * 43.0 ) * cos( cTime * 17.3 );
-			float triad = sin( gl_FragCoord.x * 2.0943951 );
-			vec3 phosphor = vec3( 1.0 + 0.06 * triad, 1.0 - 0.03 * triad, 1.0 - 0.06 * triad );
-			vec3 crtRgb = out_color.rgb * ( scan * roll * flick ) * phosphor;
-			if ( dot( u_global.deckAlert.rgb, vec3( 1.0 ) ) > 0.005 ) {
-				float alertLuma = dot( crtRgb, vec3( 0.299, 0.587, 0.114 ) );
-				vec3 alertScreen = mix( crtRgb, u_global.deckAlert.rgb * ( 1.8 + alertLuma * 2.4 ), clamp( length( u_global.deckAlert.rgb ) * 1.4, 0.0, 0.65 ) );
-				crtRgb = alertScreen;
+			if ( modeX > 1.75 ) {
+				float spark = pow( max( sin( cTime * 27.0 + frag_local_pos.x * 0.4 ) * cos( cTime * 11.3 ), 0.0 ), 12.0 );
+				out_color.rgb = out_color.rgb * 0.08 + vec3( 0.25, 0.55, 0.95 ) * ( spark * 0.45 );
+			} else if ( modeX > 1.25 ) {
+				float flick = step( 0.35, fract( sin( floor( cTime * 18.0 ) * 12.9898 ) * 43758.5453 ) );
+				float scan = 0.82 + 0.18 * sin( gl_FragCoord.y * 2.1 + cTime * 6.0 );
+				out_color.rgb *= mix( 0.12, scan, flick );
+			} else {
+				float crtStr = clamp( modeX, 0.0, 1.0 );
+				float scan = 0.82 + 0.18 * sin( gl_FragCoord.y * 2.1 + cTime * 6.0 );
+				float roll = 0.94 + 0.06 * sin( gl_FragCoord.y * 0.035 - cTime * 3.8 );
+				float flick = 0.96 + 0.04 * sin( cTime * 43.0 ) * cos( cTime * 17.3 );
+				float triad = sin( gl_FragCoord.x * 2.0943951 );
+				vec3 phosphor = vec3( 1.0 + 0.06 * triad, 1.0 - 0.03 * triad, 1.0 - 0.06 * triad );
+				vec3 crtRgb = out_color.rgb * ( scan * roll * flick ) * phosphor;
+				if ( dot( u_global.deckAlert.rgb, vec3( 1.0 ) ) > 0.005 ) {
+					float alertLuma = dot( crtRgb, vec3( 0.299, 0.587, 0.114 ) );
+					vec3 alertScreen = mix( crtRgb, u_global.deckAlert.rgb * ( 1.8 + alertLuma * 2.4 ), clamp( length( u_global.deckAlert.rgb ) * 1.4, 0.0, 0.65 ) );
+					crtRgb = alertScreen;
+				}
+				out_color.rgb = mix( out_color.rgb, crtRgb, crtStr );
 			}
-			out_color.rgb = mix( out_color.rgb, crtRgb, crtStr );
 		}
 		if ( u_global.hologramColor.w > 0.001 ) {
 			// ENG-59: Shadow-only grazing Rim-Fill for character silhouette readability

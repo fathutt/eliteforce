@@ -830,7 +830,6 @@ typedef struct playerState_s
 #define	BUTTON_USE_FORCE	4
 #define	BUTTON_FORCE_DRAIN	8			// draining
 #define	BUTTON_BLOCKING		8
-#define	BUTTON_VEH_SPEED	8			// used for some horrible vehicle hack... :)
 #define	BUTTON_WALKING		16			// walking can't just be infered from MOVE_RUN because a key pressed late in the frame will
 										// only generate a small move value for that frame walking will use different animations and
 										// won't generate footsteps
@@ -949,10 +948,6 @@ typedef struct entityState_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!
 	int64_t	torsoAnimTimer;	// don't change low priority animations on torso until this runs out
 
 	int		scale;			//Scale players
-
-	vec3_t	vehicleAngles;
-	int		vehicleArmor;
-	int		m_iVehicleNum;
 
 	vec3_t	modelScale;
 	int		radius;

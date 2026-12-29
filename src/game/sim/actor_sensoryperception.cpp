@@ -17,6 +17,8 @@
 #include "actor_sensoryperception.h"
 #include "player.h"
 #include "object.h"
+#include "cloak_system.h"
+#include "eps_grid.h"
 
 //======================================
 // SensoryPerception Implementation
@@ -536,10 +538,11 @@ qboolean SensoryPerception::WithinVisionDistance( const Entity *ent )
 	
 	
 	// Use whichever is less : the actor's vision distance or the distance of the farplane (fog)
-	if ( ( world->farplane_distance != 0.0f ) && ( world->farplane_distance < _vision_distance ) )
+	const float effectiveVision = GetVisionDistance();
+	if ( ( world->farplane_distance != 0.0f ) && ( world->farplane_distance < effectiveVision ) )
 		distance = world->farplane_distance;
 	else
-		distance = _vision_distance;
+		distance = effectiveVision;
 	
 	return act->WithinDistance( ent, distance );
 }
@@ -552,10 +555,11 @@ qboolean SensoryPerception::WithinVisionDistance( const Vector &pos )
 		gi.Error( ERR_DROP, "SensoryPerception::WithinVisionDistance -- actor is NULL" );
 	
 	// Use whichever is less : the actor's vision distance or the distance of the farplane (fog)
-	if ( ( world->farplane_distance != 0.0f ) && ( world->farplane_distance < _vision_distance ) )
+	const float effectiveVision = GetVisionDistance();
+	if ( ( world->farplane_distance != 0.0f ) && ( world->farplane_distance < effectiveVision ) )
 		distance = world->farplane_distance;
 	else
-		distance = _vision_distance;
+		distance = effectiveVision;
 	
 	return act->WithinDistance( pos, distance );   
 }
@@ -651,6 +655,16 @@ qboolean SensoryPerception::CanSeeEntity( Entity *start, const Entity *target, q
 	// Check if This Actor can even see at all
 	if ( !ShouldRespondToStimuli( STIMULI_SIGHT ) )
 		return false;
+
+	{
+		const auto& cloak = hz_sim::CloakSystemManager::Get();
+		if ( cloak.GetState( target->entnum ) == hz_sim::CloakState::Cloaked &&
+			 !cloak.IsTachyonTagged( target->entnum ) &&
+			 !act->WithinDistance( target, 96.0f ) )
+		{
+			return false;
+		}
+	}
 	
 	// Check for FOV
 	if ( useFOV )
@@ -728,6 +742,16 @@ qboolean SensoryPerception::CanSeeEntity( const Vector &start , const Entity *ta
 	// Check if This Actor can even see at all
 	if ( !ShouldRespondToStimuli( STIMULI_SIGHT ) )
 		return false;
+
+	{
+		const auto& cloak = hz_sim::CloakSystemManager::Get();
+		if ( cloak.GetState( target->entnum ) == hz_sim::CloakState::Cloaked &&
+			 !cloak.IsTachyonTagged( target->entnum ) &&
+			 !act->WithinDistance( target, 96.0f ) )
+		{
+			return false;
+		}
+	}
 	
 	
 	// Check for FOV
@@ -791,6 +815,16 @@ qboolean SensoryPerception::CanSeeEntityComplex(Entity *start, Entity *target, q
 	// Check if This Actor can even see at all
 	if ( !ShouldRespondToStimuli( STIMULI_SIGHT ) )
 		return false;
+
+	{
+		const auto& cloak = hz_sim::CloakSystemManager::Get();
+		if ( cloak.GetState( target->entnum ) == hz_sim::CloakState::Cloaked &&
+			 !cloak.IsTachyonTagged( target->entnum ) &&
+			 !act->WithinDistance( target, 96.0f ) )
+		{
+			return false;
+		}
+	}
 	
 	if ( !act )
 		gi.Error( ERR_DROP, "SensoryPerception::CanSeeEntityComplex -- actor is NULL" );
@@ -820,6 +854,16 @@ qboolean SensoryPerception::CanSeeEntityComplex( Vector &start, Entity *target, 
 	// Check if This Actor can even see at all
 	if ( !ShouldRespondToStimuli( STIMULI_SIGHT ) )
 		return false;
+
+	{
+		const auto& cloak = hz_sim::CloakSystemManager::Get();
+		if ( cloak.GetState( target->entnum ) == hz_sim::CloakState::Cloaked &&
+			 !cloak.IsTachyonTagged( target->entnum ) &&
+			 !act->WithinDistance( target, 96.0f ) )
+		{
+			return false;
+		}
+	}
 	
 	if ( !act )
 		gi.Error( ERR_DROP, "SensoryPerception::CanSeeEntityComplex -- actor is NULL" );
@@ -1036,6 +1080,11 @@ void SensoryPerception::SetVisionDistance( float vision_distance )
 //
 float SensoryPerception::GetVisionDistance()
 {
+	if ( act && ( act->actortype == IS_ENEMY || act->actortype == IS_MONSTER ) &&
+		 hz_sim::EpsGridManager::Get().IsBlackout() )
+	{
+		return _vision_distance * 0.55f;
+	}
 	return _vision_distance;
 }
 

@@ -16,8 +16,8 @@
 //
 #include "_pch_cpp.h"
 
-#define SAVEGAME_VERSION 9
-#define PERSISTANT_VERSION 1
+#define SAVEGAME_VERSION 10
+#define PERSISTANT_VERSION 2
 
 #include "sim_utils.h"
 #include "gamecmds.h"
@@ -33,6 +33,175 @@
 #include "gameplaymanager.h"
 
 #include "teammateroster.h"
+#include "borg_adapt.h"
+#include "borg_alcove.h"
+#include "zerog_system.h"
+#include "hull_breach.h"
+#include "eps_grid.h"
+#include "transporter_enhancer.h"
+#include "dmg_cascade.h"
+#include "squad_command.h"
+#include "cloak_system.h"
+#include "phaser_modes.h"
+#include "progression_system.h"
+#include "hub_schedule.h"
+#include "hub_dialogue.h"
+#include "holodeck_sim.h"
+
+void Hz_ResetPlayerReviveBackup();
+void Hz_ArchivePlayerReviveBackup( Archiver& arc );
+
+namespace
+{
+void Hz_ResetLevelManagers()
+{
+	hz_sim::BorgAdaptationManager::Get().Reset();
+	hz_sim::BorgAlcoveRegistry::Get().Reset();
+	hz_sim::ZeroGSystem::Get().Reset();
+	hz_sim::HullBreachManager::Get().Reset();
+	hz_sim::EpsGridManager::Get().Reset();
+	hz_sim::TransporterEnhancerManager::Get().Reset();
+	hz_sim::DmgCascadeManager::Get().Reset();
+	hz_sim::ResetStunnedActors();
+	Hz_ResetPlayerReviveBackup();
+	hz_sim::SquadCommandManager::Get().Reset();
+	hz_sim::CloakSystemManager::Get().Reset();
+	hz_sim::ProgressionSystem::Get().ResetScannedEntities();
+	hz_sim::HubScheduleManager::Get().Reset();
+	hz_sim::HubDialogueManager::Get().Reset();
+	hz_sim::HolodeckSimManager::Get().Reset();
+}
+
+void Hz_ResetAllManagers()
+{
+	Hz_ResetLevelManagers();
+	hz_sim::ProgressionSystem::Get().Reset();
+}
+
+void Hz_ArchiveLevelManagers( Archiver& arc )
+{
+	hz_sim::BorgAdaptationManager::Get().Archive( arc );
+	hz_sim::BorgAlcoveRegistry::Get().Archive( arc );
+	hz_sim::ZeroGSystem::Get().Archive( arc );
+	hz_sim::HullBreachManager::Get().Archive( arc );
+	hz_sim::EpsGridManager::Get().Archive( arc );
+	hz_sim::TransporterEnhancerManager::Get().Archive( arc );
+	hz_sim::DmgCascadeManager::Get().Archive( arc );
+	hz_sim::ArchiveStunnedActors( arc );
+	Hz_ArchivePlayerReviveBackup( arc );
+	hz_sim::SquadCommandManager::Get().Archive( arc );
+	hz_sim::CloakSystemManager::Get().Archive( arc );
+	hz_sim::ProgressionSystem::Get().Archive( arc );
+	hz_sim::HubScheduleManager::Get().Archive( arc );
+	hz_sim::HubDialogueManager::Get().Archive( arc );
+	hz_sim::HolodeckSimManager::Get().Archive( arc );
+}
+
+qboolean Hz_HandleSimConsoleCommand()
+{
+	const char* cmd = gi.argv( 0 );
+	if ( !cmd || !*cmd )
+	{
+		return false;
+	}
+	if ( !Q_stricmp( cmd, "squad_stance" ) )
+	{
+		if ( gi.argc() >= 2 )
+		{
+			const char* arg = gi.argv( 1 );
+			int stance = 0;
+			if ( !Q_stricmp( arg, "formup" ) || !Q_stricmp( arg, "0" ) ) stance = 0;
+			else if ( !Q_stricmp( arg, "search" ) || !Q_stricmp( arg, "searchanddestroy" ) || !Q_stricmp( arg, "1" ) ) stance = 1;
+			else if ( !Q_stricmp( arg, "secure" ) || !Q_stricmp( arg, "2" ) ) stance = 2;
+			else if ( !Q_stricmp( arg, "recall" ) || !Q_stricmp( arg, "3" ) ) stance = 3;
+			else stance = atoi( arg );
+			if ( Player* pl = GetPlayer( 0 ) )
+			{
+				pl->SetSquadStanceCmd( stance );
+			}
+			else
+			{
+				hz_sim::SquadCommandManager::Get().SetStance( static_cast<hz_sim::SquadStance>( stance & 3 ) );
+			}
+		}
+		return true;
+	}
+	if ( !Q_stricmp( cmd, "squad_context" ) )
+	{
+		if ( Player* pl = GetPlayer( 0 ) )
+		{
+			pl->ExecuteSquadContextTrace();
+		}
+		return true;
+	}
+	if ( !Q_stricmp( cmd, "squad_revive" ) )
+	{
+		if ( Player* pl = GetPlayer( 0 ) )
+		{
+			pl->ReviveNearestDownedAlly();
+		}
+		return true;
+	}
+	if ( !Q_stricmp( cmd, "holodeck_mode" ) )
+	{
+		if ( gi.argc() >= 2 )
+		{
+			const char* arg = gi.argv( 1 );
+			int m = 0;
+			if ( !Q_stricmp( arg, "idle" ) || !Q_stricmp( arg, "0" ) ) m = 0;
+			else if ( !Q_stricmp( arg, "combat" ) || !Q_stricmp( arg, "1" ) ) m = 1;
+			else if ( !Q_stricmp( arg, "zerog" ) || !Q_stricmp( arg, "2" ) ) m = 2;
+			else if ( !Q_stricmp( arg, "borg" ) || !Q_stricmp( arg, "3" ) ) m = 3;
+			else m = atoi( arg ) & 3;
+			hz_sim::HolodeckSimManager::Get().SetMode( static_cast<hz_sim::HolodeckMode>( m ) );
+		}
+		return true;
+	}
+	if ( !Q_stricmp( cmd, "holodeck_malfunction" ) )
+	{
+		if ( gi.argc() >= 2 )
+		{
+			hz_sim::HolodeckSimManager::Get().SetMalfunction( atoi( gi.argv( 1 ) ) != 0 );
+		}
+		return true;
+	}
+	return false;
+}
+} // namespace
+
+static qboolean G_HzConsoleCommand( void )
+{
+	try
+	{
+		if ( Hz_HandleSimConsoleCommand() )
+		{
+			return true;
+		}
+	}
+	catch ( const char* error )
+	{
+		G_ExitWithError( error );
+		return true;
+	}
+	return G_ConsoleCommand();
+}
+
+static void G_HzClientCommand( gentity_t* ent )
+{
+	try
+	{
+		if ( ent && ent->entity && Hz_HandleSimConsoleCommand() )
+		{
+			return;
+		}
+	}
+	catch ( const char* error )
+	{
+		G_ExitWithError( error );
+		return;
+	}
+	G_ClientCommand( ent );
+}
 
 Vector			vec_origin = Vector(0, 0, 0);
 Vector			vec_zero = Vector(0, 0, 0);
@@ -106,6 +275,12 @@ extern "C" void G_CleanupGame( qboolean restart )
 		gi.DPrintf ("==== CleanupGame ====\n");
 		
 		level.CleanUp( restart );
+		if ( !restart )
+		{
+			LoadingSavegame = false;
+			LoadingServer = false;
+			Hz_ResetLevelManagers();
+		}
 	}
 	
 	catch( const char *error )
@@ -134,6 +309,9 @@ extern "C" void G_ShutdownGame( void )
 		ClearBehaviorPackageList();
 		
 		level.CleanUp( false );
+		LoadingSavegame = false;
+		LoadingServer = false;
+		Hz_ResetAllManagers();
 		
 		L_ShutdownEvents();
 		
@@ -187,6 +365,14 @@ extern "C" void G_InitGame( int startTime, int randomSeed )
 		level.startTime = startTime;
 		
 		G_InitConsoleCommands();
+		gi.AddCommand( "squad_stance" );
+		gi.AddCommand( "squad_context" );
+		gi.AddCommand( "squad_revive" );
+		gi.AddCommand( "holodeck_mode" );
+		gi.AddCommand( "holodeck_malfunction" );
+		LoadingSavegame = false;
+		LoadingServer = false;
+		Hz_ResetAllManagers();
 		L_InitEvents();
 		
 		sv_numtraces = 0;
@@ -276,6 +462,11 @@ extern "C" void G_SpawnEntities( const char *mapname, const char *entities, int 
 {
 	try
 	{
+		if ( !LoadingServer )
+		{
+			Hz_ResetLevelManagers();
+			hz_sim::HubScheduleManager::Get().LoadDefaultScript();
+		}
 		level.NewMap( mapname, entities, levelTime );
 	}
 	
@@ -390,6 +581,7 @@ qboolean G_ArchivePersistant( const char *name, qboolean loading, qboolean suble
 	
 	arc.ArchiveObject( &gameVars );
 	G_ArchivePersistantData( arc, sublevelTransition );
+	hz_sim::ProgressionSystem::Get().ArchivePersistant( arc );
 	
 	arc.Close();
 	return true;
@@ -862,12 +1054,15 @@ qboolean G_ArchiveLevel( const char *filename, qboolean autosave, qboolean loadi
 		
 		// Archive the gameplay manager's database deltas.
 		GameplayManager::getTheGameplayManager()->Archive( arc );
+
+		Hz_ArchiveLevelManagers( arc );
 		
 		arc.Close();
 		
 		if ( arc.Loading() )
 		{
 			LoadingSavegame = false;
+			LoadingServer = false;
 			
 			// call the precache scripts
 			level.Precache();
@@ -1016,9 +1211,9 @@ extern "C" game_export_t *GetGameAPI( game_import_t *import )
 	globals.ClientUserinfoChanged		= G_ClientUserinfoChanged;
 	globals.ClientDisconnect			= G_ClientDisconnect;
 	globals.ClientBegin					= G_ClientBegin;
-	globals.ClientCommand				= G_ClientCommand;
+	globals.ClientCommand				= G_HzClientCommand;
 	
-	globals.ConsoleCommand				= G_ConsoleCommand;
+	globals.ConsoleCommand				= G_HzConsoleCommand;
 	globals.RunFrame					= G_RunFrame;
 	globals.SendEntity					= G_SendEntity;
 	globals.UpdateEntityStateForClient	= G_UpdateEntityStateForClient;
@@ -1332,6 +1527,20 @@ extern "C" void G_RunFrame( int levelTime, int frameTime )
 		
 		// Process any pending events that got posted during the physics code.
 		L_ProcessPendingEvents();
+
+		{
+			const float dt = ( level.frametime > 0.0f )
+				? level.frametime
+				: ( static_cast<float>( frameTime ) * 0.001f );
+			hz_sim::HullBreachManager::Get().Tick( dt );
+			hz_sim::DmgCascadeManager::Get().Tick( levelTime );
+			hz_sim::CloakSystemManager::Get().Tick( dt );
+			hz_sim::SquadCommandManager::Get().Tick( dt );
+			if ( Player* pl = GetPlayer( 0 ) )
+			{
+				pl->UpdateSquadAndProgressionFrame( dt );
+			}
+		}
 		
 		// build the playerstate_t structures for all players
 		G_ClientEndServerFrames();

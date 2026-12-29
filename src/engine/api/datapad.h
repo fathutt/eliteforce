@@ -56,6 +56,30 @@ typedef struct {
 } datapadEntry_t;
 
 typedef struct {
+	int		totalBudgetMW;
+	int		alloc[4];				// Forcefields, Gravity, LightingSensors, TurretsMedbays
+	int		blackoutActive;
+} datapadEps_t;
+
+typedef struct {
+	int		techData;
+	int		bioData;
+	int		tactData;
+	unsigned int unlockedModulesMask;
+	unsigned int equippedModulesMask;
+	unsigned int perksMask;
+	unsigned int squadPerksMask;
+} datapadProg_t;
+
+typedef struct {
+	int		active;
+	char	speaker[32];
+	char	prompt[256];
+	int		choiceCount;
+	char	choices[4][96];
+} datapadDialog_t;
+
+typedef struct {
 	int		version;
 
 	int		health, maxHealth;
@@ -71,4 +95,8 @@ typedef struct {
 	datapadEntry_t		inventory[DATAPAD_MAX_INVENTORY];
 
 	int		objectivesDropped;
+
+	datapadEps_t	eps;
+	datapadProg_t	prog;
+	datapadDialog_t	dialog;
 } datapadState_t;

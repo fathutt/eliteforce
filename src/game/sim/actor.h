@@ -542,6 +542,9 @@ class Actor : public Sentient
 		float							_nextPathDistanceToFollowTargetCheck;
 		bool							_checkedChance;
 		bool							_levelAIOff;
+		bool							_downedState = false;
+		bool							_stunnedUnconscious = false;
+		float							_nextZeroGWarnTime = 0.0f;
 
 		//------------------------------------------------------
 		// Helper Classes
@@ -1215,6 +1218,14 @@ class Actor : public Sentient
 		void								AnimateOnce( Event *ev );
 
 		void								SetDeathKnockbackValues( Event *ev );
+
+		bool								IsScriptedPriorityLocked() const;
+		bool								IsBorgActor() const;
+		void								UpdateHazardCloakAndZeroG( float dt );
+		void								EnterUnconsciousStun( float durationSec );
+		void								EnterActorDowned();
+		void								ReviveActorFromDowned();
+		bool								IsActorDowned() const { return _downedState; }
 		
 
 		//-----------------------------------------------------------------

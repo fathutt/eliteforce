@@ -1320,6 +1320,52 @@ df3_add_cxx_test(gtao_bent_normal_test ASAN CXX_STD 20
 		gtao_bent_normal_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(weapon_overheat_test  ASAN CXX_STD 20
+	SOURCES
+		weapon_overheat_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/weapon_overheat.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/phaser_modes.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+df3_add_cxx_test(borg_adapt_test       ASAN CXX_STD 20
+	SOURCES
+		borg_adapt_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/borg_adapt.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/borg_alcove.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+df3_add_cxx_test(zerog_eps_trans_test  ASAN CXX_STD 20
+	SOURCES
+		zerog_eps_trans_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/zerog_system.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/hull_breach.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/eps_grid.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/transporter_enhancer.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+df3_add_cxx_test(squad_cloak_prog_test ASAN CXX_STD 20
+	SOURCES
+		squad_cloak_prog_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/squad_command.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/cloak_system.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/progression_system.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/hub_schedule.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/hub_dialogue.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/holodeck_sim.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+df3_add_cxx_test(dmg_cascade_test      ASAN CXX_STD 20
+	SOURCES
+		dmg_cascade_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/dmg_cascade.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+)
+df3_add_cxx_test(ui_squad_hud_test     ASAN CXX_STD 20
+	SOURCES
+		ui_squad_hud_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	DEFINES ${_df3_test_arch_def}
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

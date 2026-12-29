@@ -20,6 +20,7 @@ add_library(${HazardCGame} STATIC
 	"${GameDir}/cgame/cg_camera.cpp"
 	"${GameDir}/cgame/cg_anim.cpp"
 	"${GameDir}/cgame/cg_diegetic.cpp"
+	"${GameDir}/cgame/cg_dmg_cascade.cpp"
 	)
 set_target_properties(${HazardCGame} PROPERTIES
 	CXX_STANDARD 20

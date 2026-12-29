@@ -126,6 +126,54 @@ std::vector<std::string_view> SplitPipeMeta( std::string_view meta ) {
 	return parts;
 }
 
+std::vector<std::pair<int32_t, uint8_t>> gVacuumMatMode;
+bool gInVacuum = false;
+int64_t gLastVacuumQueryUs = -1;
+
+uint8_t ClassifyVacuumMaterialKey( std::string_view key ) {
+	const bool isProtected =
+		key.find( "spark" ) != std::string_view::npos ||
+		key.find( "elec" ) != std::string_view::npos ||
+		key.find( "arc" ) != std::string_view::npos ||
+		key.find( "phaser" ) != std::string_view::npos ||
+		key.find( "beam" ) != std::string_view::npos ||
+		key.find( "flare" ) != std::string_view::npos ||
+		key.find( "glow" ) != std::string_view::npos ||
+		key.find( "flash" ) != std::string_view::npos ||
+		key.find( "energy" ) != std::string_view::npos ||
+		key.find( "shield" ) != std::string_view::npos ||
+		key.find( "trans" ) != std::string_view::npos;
+	if ( key.find( "vapor" ) != std::string_view::npos ||
+		 key.find( "steam" ) != std::string_view::npos ||
+		 key.find( "cryo" ) != std::string_view::npos ||
+		 key.find( "airleak" ) != std::string_view::npos ) {
+		return 2; // Cold vapor
+	}
+	if ( key.find( "spark" ) != std::string_view::npos ||
+		 key.find( "elec" ) != std::string_view::npos ||
+		 key.find( "arc" ) != std::string_view::npos ) {
+		return 3; // Cold spark
+	}
+	if ( !isProtected &&
+		 ( key.find( "fire" ) != std::string_view::npos ||
+		   key.find( "flame" ) != std::string_view::npos ||
+		   key.find( "smoke" ) != std::string_view::npos ||
+		   key.find( "burn" ) != std::string_view::npos ||
+		   key.find( "ember" ) != std::string_view::npos ||
+		   key.find( "ash" ) != std::string_view::npos ||
+		   key.find( "blastcloud" ) != std::string_view::npos ) ) {
+		return 1; // Suppress fire/smoke in vacuum
+	}
+	return 0;
+}
+
+uint8_t LookupVacuumMatMode( int32_t handle ) {
+	for ( const auto &kv : gVacuumMatMode ) {
+		if ( kv.first == handle ) return kv.second;
+	}
+	return 0;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -140,6 +188,11 @@ void HazardDffxHost::Configure( const FxHostCallbacks &cb, int32_t whiteShaderHa
 void HazardDffxHost::SetServerContext( hz_sv::HazardServer *sv, const std::vector<hz_sv::EntitySnapshot> *ents ) {
 	sv_ = sv;
 	ents_ = ents;
+	if ( sv_ && ( gLastVacuumQueryUs < 0 || gLastVacuumQueryUs != nowUs_ ) ) {
+		gLastVacuumQueryUs = nowUs_;
+		hz_sv::PlayerSnapshot ps;
+		gInVacuum = ( sv_->GetPlayerSnapshot( ps ) && ps.valid && ps.inVacuum );
+	}
 }
 
 void HazardDffxHost::SetViewState( const dffx::ViewState &vs, int64_t nowUs ) {
@@ -184,6 +237,9 @@ void HazardDffxHost::PruneEntityPoses( int64_t nowUs, int64_t maxAgeUs ) {
 
 void HazardDffxHost::ClearCaches() {
 	materialCache_.clear();
+	gVacuumMatMode.clear();
+	gInVacuum = false;
+	gLastVacuumQueryUs = -1;
 	modelCache_.clear();
 	modelScaleCache_.clear();
 	soundCache_.clear();
@@ -212,6 +268,12 @@ int32_t HazardDffxHost::ResolveMaterialHandle( std::string_view rawName ) {
 	}
 	const int32_t h = cb_.registerShader ? cb_.registerShader( key ) : 0;
 	materialCache_.emplace_back( key, h );
+	if ( h > 0 ) {
+		const uint8_t vMode = ClassifyVacuumMaterialKey( key );
+		if ( vMode != 0 ) {
+			gVacuumMatMode.emplace_back( h, vMode );
+		}
+	}
 	return h;
 }
 
@@ -446,6 +508,10 @@ void HazardDffxHost::GetWindVector( const dffx::Vec3 & /*pos*/, dffx::Vec3 &outW
 void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+	const uint8_t vacMode = gInVacuum ? LookupVacuumMatMode( sh ) : 0;
+	if ( gInVacuum && ( vacMode == 1 || draw.erosion > 0.05f ) ) {
+		return; // ZEROG-01: suppress flame/smoke billboards in vacuum
+	}
 
 	const bool useAlpha = ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u;
 	const float a = useAlpha ? std::clamp( draw.color.a, 0.0f, 1.0f ) : 1.0f;
@@ -463,7 +529,8 @@ void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 		inst.color[1] = std::max( 0.0f, draw.color.g );
 		inst.color[2] = std::max( 0.0f, draw.color.b );
 		inst.color[3] = a;
-		inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD );
+		const int extraFlags = ( gInVacuum && ( vacMode == 2 || vacMode == 3 ) ) ? ( 16 << 3 ) : 0;
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD | extraFlags );
 		inst.fxParams[1] = dffx::ComputeSoftParticleDist( RFX_MODE_BILLBOARD, inst.posRadius[3], draw.softDistance );
 		inst.fxParams[2] = 1.0f;
 		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
@@ -507,6 +574,9 @@ void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 void HazardDffxHost::SubmitOrientedQuad( const dffx::OrientedQuadDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+	if ( gInVacuum && LookupVacuumMatMode( sh ) == 1 ) {
+		return;
+	}
 
 	const bool useAlpha = ( draw.flags & dffx::prim_flags::kUseAlpha ) != 0u;
 	const float a = useAlpha ? std::clamp( draw.color.a, 0.0f, 1.0f ) : 1.0f;
@@ -1065,6 +1135,9 @@ void SpawnParticleFromPrim(
 	const bool isModel = ( ( p.flags & dffx::prim_flags::kUseModel ) != 0u ) || ( mdl > 0 && mat <= 0 );
 	if ( ( isModel && mdl <= 0 ) || ( !isModel && mat <= 0 ) ) {
 		return;
+	}
+	if ( gInVacuum && !isModel && LookupVacuumMatMode( mat ) == 1 ) {
+		return; // ZEROG-01: suppress flame/smoke spawn in vacuum
 	}
 	if ( p.name.find( '|' ) != std::string::npos && p.chaos > 0.0f && p.chaos < 0.999f && gFx.rng.NextUnit() > p.chaos ) {
 		return;

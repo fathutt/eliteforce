@@ -26,6 +26,8 @@
 #include "gameplaymanager.h"
 
 #include "sim_local.h"
+#include "progression_system.h"
+#include "zerog_system.h"
 
 Event EV_Item_Pickup
 (
@@ -373,8 +375,13 @@ void Item::DropToFloor( Event * )
 	addOrigin( Vector(0, 0, 1) );
 	
 	save = origin;
+	const float posArr[3] = { origin.x, origin.y, origin.z };
 	
-	if ( gravity > 0.0f )
+	if ( hz_sim::ZeroGSystem::Get().IsPointInZeroG( posArr ) )
+	{
+		setMoveType( MOVETYPE_NONE );
+	}
+	else if ( gravity > 0.0f )
 	{
 		if ( !droptofloor( 8192.0f ) )
 		{
@@ -979,6 +986,7 @@ Item* SecretItem::ItemPickup( Entity *other, qboolean = true, qboolean = true )
 		Player *player = (Player *)other;
 
 		player->incrementSecretsFound();
+		hz_sim::ProgressionSystem::Get().AddResearchData( hz_sim::ResearchCategory::Tech, 2 );
 	}
 
 	return NULL;

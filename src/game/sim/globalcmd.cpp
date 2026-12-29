@@ -1609,7 +1609,7 @@ void CThread::Break( Event * )
 #if defined(_MSC_VER)
 	__debugbreak();
 #elif defined(_WIN32)
-	__asm int 3
+	__builtin_trap();
 #else
 		assert( 0 );
 #endif

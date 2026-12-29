@@ -155,6 +155,58 @@
 		{
 			margin-right: 0dp;
 		}
+
+		div.eps-row, div.prog-row
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			padding: 4dp 10dp;
+			margin-bottom: 4dp;
+		}
+
+		div.prog-hdr
+		{
+			padding: 4dp 8dp;
+			margin-bottom: 5dp;
+			background-color: rgba(16, 30, 52, 210);
+			border-left: 6dp #e09830;
+			font-size: 11dp;
+			color: #ffd88c;
+		}
+
+		span.padd-btn
+		{
+			display: inline-block;
+			padding: 2dp 7dp;
+			margin-left: 4dp;
+			background-color: rgba(24, 42, 72, 220);
+			border: 1dp #6386bc;
+			border-radius: 4dp;
+			font-size: 10dp;
+			color: #e8f2ff;
+		}
+
+		span.padd-btn:hover
+		{
+			background-color: #f0aa3c;
+			border-color: #ffe2a4;
+			color: #050a14;
+		}
+
+		span.padd-badge
+		{
+			font-size: 10dp;
+			color: #62e698;
+		}
+
+		div#eps-profiles
+		{
+			display: flex;
+			flex-direction: row;
+			margin-top: 6dp;
+		}
 	</style>
 </head>
 <body fullscreen="1">
@@ -170,6 +222,8 @@
 				<div class="tab" id="datapad_weapons" data-l10n="ENGINE_UI_WEAPONS">ENGINE_UI_WEAPONS</div>
 				<div class="tab" id="datapad_inventory" data-l10n="ENGINE_UI_INVENTORY">ENGINE_UI_INVENTORY</div>
 				<div class="tab" id="datapad_map" data-l10n="ENGINE_UI_DATAPAD_MAP">ENGINE_UI_DATAPAD_MAP</div>
+				<div class="tab" id="datapad_eps">EPS GRID</div>
+				<div class="tab" id="datapad_research">RESEARCH</div>
 			</div>
 
 			<div id="datapad"></div>

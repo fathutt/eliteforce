@@ -1681,7 +1681,9 @@ static bool CanCastDfoEntityShadow(const trRefEntity_t* ent)
 		return false;
 	if (!r_characterShadows || !r_characterShadows->integer)
 		return false;
-	if (ent->e.renderfx & (RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW | RF_VOLUMETRIC | RF_HOLOGRAM | RF_ALPHA_FADE))
+	if (ent->e.renderfx & (RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW | RF_VOLUMETRIC | RF_HOLOGRAM | RF_ALPHA_FADE | RF_DISTORTION))
+		return false;
+	if (ent->e.overlayMode == DF3_OVERLAY_CLOAK)
 		return false;
 	if ((ent->e.renderfx & RF_FORCE_ENT_ALPHA) && ent->e.shaderRGBA[3] < 128)
 		return false;
@@ -2063,6 +2065,23 @@ void R_AddDfoSurfaces(trRefEntity_t* ent, int entityNum)
 			{
 				if (skinPoseIndex >= 0 && (size_t)skinPoseIndex < gFramePoses.size())
 					store.rt.skinMatrices = gFramePoses[(size_t)skinPoseIndex].skinMatrices;
+				// Sync scorch subtree visibility cleanly with dfoHiddenSurfaceMask every frame
+				// (restores flags when dfoHiddenSurfaceMask clears or entityKey is reused).
+				if (!store.rt.subtreeFlags.empty())
+				{
+					const size_t nSub = std::min<size_t>(store.rt.subtreeFlags.size(), 64u);
+					const auto& baseNodes = rm->model->ext.subtree.nodes;
+					for (size_t m = 0; m < nSub; ++m)
+					{
+						const uint8_t baseFlag = (m < baseNodes.size())
+							? static_cast<uint8_t>(baseNodes[m].flags & 0xFFu)
+							: 0u;
+						if ((ent->e.dfoHiddenSurfaceMask & (1ULL << m)) != 0)
+							store.rt.subtreeFlags[m] = static_cast<uint8_t>(baseFlag | dfo_df3::kSubtDefaultOff);
+						else
+							store.rt.subtreeFlags[m] = baseFlag;
+					}
+				}
 				for (const dfo_rt::SkinGoreDecal& decal : store.rt.goreDecals)
 				{
 					if (decal.triangles.empty())
@@ -2780,21 +2799,78 @@ void RB_SurfaceDfoGore(const srfDfoGore_t* surf)
 		RB_CHECKOVERFLOW(3, 3);
 		const int baseV = tess.numVertexes;
 		const int baseI = tess.numIndexes;
+
+		const float e1[3] = {
+			gt.pos[1][0] - gt.pos[0][0],
+			gt.pos[1][1] - gt.pos[0][1],
+			gt.pos[1][2] - gt.pos[0][2]
+		};
+		const float e2[3] = {
+			gt.pos[2][0] - gt.pos[0][0],
+			gt.pos[2][1] - gt.pos[0][1],
+			gt.pos[2][2] - gt.pos[0][2]
+		};
+		const float du1 = gt.uv[1][0] - gt.uv[0][0];
+		const float dv1 = gt.uv[1][1] - gt.uv[0][1];
+		const float du2 = gt.uv[2][0] - gt.uv[0][0];
+		const float dv2 = gt.uv[2][1] - gt.uv[0][1];
+		const float det = du1 * dv2 - du2 * dv1;
+		float triT[3] = { 1.0f, 0.0f, 0.0f };
+		float triB[3] = { 0.0f, 1.0f, 0.0f };
+		const bool hasUvBasis = (std::fabs(det) > 1e-8f);
+		if (hasUvBasis)
+		{
+			const float invDet = 1.0f / det;
+			triT[0] = (e1[0] * dv2 - e2[0] * dv1) * invDet;
+			triT[1] = (e1[1] * dv2 - e2[1] * dv1) * invDet;
+			triT[2] = (e1[2] * dv2 - e2[2] * dv1) * invDet;
+			triB[0] = (e2[0] * du1 - e1[0] * du2) * invDet;
+			triB[1] = (e2[1] * du1 - e1[1] * du2) * invDet;
+			triB[2] = (e2[2] * du1 - e1[2] * du2) * invDet;
+		}
+
 		for (int k = 0; k < 3; ++k)
 		{
 			const int d = baseV + k;
-			tess.xyz[d][0] = gt.pos[k][0] + gt.normal[k][0] * kGoreNormalOffset;
-			tess.xyz[d][1] = gt.pos[k][1] + gt.normal[k][1] * kGoreNormalOffset;
-			tess.xyz[d][2] = gt.pos[k][2] + gt.normal[k][2] * kGoreNormalOffset;
+			vec3_t nrm = { gt.normal[k][0], gt.normal[k][1], gt.normal[k][2] };
+			if (VectorNormalize(nrm) < 1e-5f)
+			{
+				VectorSet(nrm, 0.0f, 0.0f, 1.0f);
+			}
+
+			vec3_t tang;
+			float hand = 1.0f;
+			if (hasUvBasis)
+			{
+				const float ndt = DotProduct(nrm, triT);
+				tang[0] = triT[0] - nrm[0] * ndt;
+				tang[1] = triT[1] - nrm[1] * ndt;
+				tang[2] = triT[2] - nrm[2] * ndt;
+				if (VectorNormalize(tang) < 1e-5f)
+				{
+					PerpendicularVector(tang, nrm);
+				}
+				vec3_t nCrossT;
+				CrossProduct(nrm, tang, nCrossT);
+				hand = (DotProduct(nCrossT, triB) < 0.0f) ? -1.0f : 1.0f;
+			}
+			else
+			{
+				PerpendicularVector(tang, nrm);
+			}
+
+			tess.xyz[d][0] = gt.pos[k][0] + nrm[0] * kGoreNormalOffset;
+			tess.xyz[d][1] = gt.pos[k][1] + nrm[1] * kGoreNormalOffset;
+			tess.xyz[d][2] = gt.pos[k][2] + nrm[2] * kGoreNormalOffset;
 			tess.xyz[d][3] = 1.0f;
-			tess.normal[d][0] = gt.normal[k][0];
-			tess.normal[d][1] = gt.normal[k][1];
-			tess.normal[d][2] = gt.normal[k][2];
+			tess.normal[d][0] = nrm[0];
+			tess.normal[d][1] = nrm[1];
+			tess.normal[d][2] = nrm[2];
 			tess.normal[d][3] = 0.0f;
-			tess.qtangent[d][0] = 1.0f;
-			tess.qtangent[d][1] = 0.0f;
-			tess.qtangent[d][2] = 0.0f;
-			tess.qtangent[d][3] = 1.0f;
+			tess.qtangent[d][0] = tang[0];
+			tess.qtangent[d][1] = tang[1];
+			tess.qtangent[d][2] = tang[2];
+			tess.qtangent[d][3] = hand;
 			tess.texCoords[0][d][0] = gt.uv[k][0];
 			tess.texCoords[0][d][1] = gt.uv[k][1];
 			tess.vertexColors[d][0] = ge.rgba[0];

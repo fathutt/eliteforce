@@ -274,53 +274,6 @@ const Keys kSaberKeys = {
 	"flags",
 };
 
-// KEYS(vehicles.*)
-const Keys kVehicleKeys = {
-	"name",
-	"type",
-	"model",
-	"skin",
-	"npc",
-	"speed_max",
-	"speed_min",
-	"acceleration",
-	"deceleration",
-	"strafe_perc",
-	"turning_speed",
-	"hover_height",
-	"hover_strength",
-	"mass",
-	"health",
-	"shields",
-	"width",
-	"height",
-	"camera_range",
-	"camera_pitch",
-	"weapon_1",
-	"weapon_2",
-	"sound_on",
-	"sound_off",
-	"sound_loop",
-	"flags",
-};
-
-// KEYS(vehicle_weapons.*)
-const Keys kVehicleWeaponKeys = {
-	"name",
-	"is_projectile",
-	"has_gravity",
-	"damage",
-	"splash_damage",
-	"splash_radius",
-	"speed",
-	"ammo_per_shot",
-	"delay",
-	"muzzle_fx",
-	"shot_fx",
-	"impact_fx",
-	"flags",
-};
-
 // KEYS(templates.*)
 const Keys kTemplateKeys = {
 	"class",
@@ -364,8 +317,6 @@ const Keys kTopSections = {
 	"items",
 	"force",
 	"sabers",
-	"vehicles",
-	"vehicle_weapons",
 	"templates",
 };
 
@@ -1313,77 +1264,7 @@ bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 		}
 	}
 
-	// 7. Optional `vehicle_weapons` section (strict AST-02).
-	std::set<std::string> vehWeaponNames;
-	if ( const dfscript::Node* pVW = doc.Section( "vehicle_weapons" ) ) {
-		for ( const dfscript::Node& obj : pVW->kids ) {
-			if ( !obj.bBlock ) {
-				err = obj.Where() + ": `" + obj.name + "` in `vehicle_weapons` must be a block";
-				return false;
-			}
-			if ( !dfscript::CheckKeys( obj, kVehicleWeaponKeys, err ) ) {
-				return false;
-			}
-			if ( obj.IsBase() ) {
-				continue;
-			}
-			if ( !RequireKeys( obj, {"name", "damage", "speed"}, err ) ) {
-				return false;
-			}
-			if ( !ValidateDifficultyNumbers( obj, {"damage", "splash_damage", "splash_radius", "ammo_per_shot", "delay"},
-											 {"speed"}, difficulties, difficultyIdx, err ) ) {
-				return false;
-			}
-			if ( !ValidateBoolKeys( obj, {"is_projectile", "has_gravity"}, err ) ) {
-				return false;
-			}
-			vehWeaponNames.insert( obj.name );
-			out.counts.vehicleWeapons++;
-		}
-	}
-
-	// 8. Optional `vehicles` section (strict AST-02).
-	if ( const dfscript::Node* pVeh = doc.Section( "vehicles" ) ) {
-		for ( const dfscript::Node& obj : pVeh->kids ) {
-			if ( !obj.bBlock ) {
-				err = obj.Where() + ": `" + obj.name + "` in `vehicles` must be a block";
-				return false;
-			}
-			if ( !dfscript::CheckKeys( obj, kVehicleKeys, err ) ) {
-				return false;
-			}
-			if ( obj.IsBase() ) {
-				continue;
-			}
-			if ( !RequireKeys( obj, {"type", "model", "speed_max"}, err ) ) {
-				return false;
-			}
-			if ( !ValidateDifficultyNumbers(
-					 obj, {"health", "shields", "width", "height", "mass"},
-					 {"speed_max", "speed_min", "acceleration", "deceleration", "strafe_perc",
-					  "turning_speed", "hover_height", "hover_strength", "camera_range", "camera_pitch"},
-					 difficulties, difficultyIdx, err ) ) {
-				return false;
-			}
-			if ( !vehWeaponNames.empty() ) {
-				for ( const char* wk : {"weapon_1", "weapon_2"} ) {
-					if ( const dfscript::Node* pw = obj.Kid( wk ) ) {
-						std::string wname;
-						if ( !dfscript::Word( *pw, wname, err ) ) {
-							return false;
-						}
-						if ( wname != "none" && !vehWeaponNames.count( wname ) ) {
-							err = pw->Where() + ": `" + wk + "` references unknown vehicle_weapon `" + wname + "`";
-							return false;
-						}
-					}
-				}
-			}
-			out.counts.vehicles++;
-		}
-	}
-
-	// 9. Optional `templates` section (actor/NPC templates, strict AST-02).
+	// 7. Optional `templates` section (actor/NPC templates, strict AST-02).
 	if ( const dfscript::Node* pTpl = doc.Section( "templates" ) ) {
 		for ( const dfscript::Node& obj : pTpl->kids ) {
 			if ( !obj.bBlock ) {

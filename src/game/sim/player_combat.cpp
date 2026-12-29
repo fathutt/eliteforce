@@ -20,6 +20,218 @@
 #include "player.h"
 #include "weaputils.h"
 #include "gameplaymanager.h"
+#include "ammo.h"
+#include "armor.h"
+#include "doors.h"
+#include "puzzleobject.h"
+#include "trigger.h"
+#include "teammateroster.h"
+#include "squad_command.h"
+#include "cloak_system.h"
+#include "progression_system.h"
+#include "zerog_system.h"
+#include "transporter_enhancer.h"
+#include "weapon_overheat.h"
+#include "phaser_modes.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace
+{
+struct SavedItemEntry
+{
+	std::string model;
+	int amount = 1;
+};
+
+struct SavedAmmoEntry
+{
+	std::string name;
+	int amount = 0;
+	int maxAmount = 0;
+};
+
+struct SavedWeaponRuntime
+{
+	std::string name;
+	hz_sim::WeaponThermalState thermal;
+	int freqBand = 0;
+	int phaserMode = 1;
+};
+
+struct PlayerReviveBackup
+{
+	bool valid = false;
+	std::vector<SavedItemEntry> items;
+	std::vector<SavedAmmoEntry> ammo;
+	std::vector<SavedWeaponRuntime> weaponRuntime;
+	std::string rightWeapon;
+	std::string leftWeapon;
+	std::string dualWeapon;
+};
+
+PlayerReviveBackup gReviveBackup;
+bool gPassiveContextOwned = false;
+
+void ResolveContextFromPlayerLook(
+	Player& pl,
+	hz_sim::SquadContextKind& outKind,
+	float outPos[3],
+	int& outTargetEntNum,
+	Actor*& outDownedAlly )
+{
+	trace_t tr;
+	pl.GetViewTrace( tr, MASK_SHOT | MASK_USABLE, 2048.0f );
+	outPos[0] = tr.endpos[0];
+	outPos[1] = tr.endpos[1];
+	outPos[2] = tr.endpos[2];
+
+	outKind = hz_sim::SquadContextKind::HoldPosition;
+	outTargetEntNum = -1;
+	outDownedAlly = nullptr;
+
+	if ( tr.ent && tr.ent->entity && tr.ent->entity != world )
+	{
+		Entity* hit = tr.ent->entity;
+		outTargetEntNum = hit->entnum;
+		if ( hit->isSubclassOf( Actor ) )
+		{
+			Actor* act = static_cast<Actor*>( hit );
+			if ( act->actortype == IS_TEAMMATE && act->IsActorDowned() )
+			{
+				outKind = hz_sim::SquadContextKind::ReviveAlly;
+				outDownedAlly = act;
+			}
+			else if ( act->actortype == IS_ENEMY || act->actortype == IS_MONSTER )
+			{
+				outKind = hz_sim::SquadContextKind::EngageTarget;
+			}
+		}
+		else if ( hit->isSubclassOf( Door ) )
+		{
+			outKind = hz_sim::SquadContextKind::BreachDoor;
+		}
+		else if ( hit->isSubclassOf( PuzzleObject ) || hit->isSubclassOf( UseObject ) || hit->isSubclassOf( Trigger ) )
+		{
+			outKind = hz_sim::SquadContextKind::HackRepairConsole;
+		}
+	}
+
+	if ( outKind == hz_sim::SquadContextKind::HoldPosition )
+	{
+		std::vector<hz_sim::BreachHazardSphere> hazards;
+		hz_sim::ZeroGSystem::Get().GetActiveBreachHazards( hazards );
+		for ( const hz_sim::BreachHazardSphere& h : hazards )
+		{
+			const float dx = outPos[0] - h.origin[0];
+			const float dy = outPos[1] - h.origin[1];
+			const float dz = outPos[2] - h.origin[2];
+			const float r = h.radius + 96.0f;
+			if ( dx * dx + dy * dy + dz * dz <= r * r )
+			{
+				outKind = hz_sim::SquadContextKind::SealBreach;
+				outTargetEntNum = h.id;
+				break;
+			}
+		}
+	}
+}
+} // namespace
+
+void Hz_ResetPlayerReviveBackup()
+{
+	gReviveBackup = PlayerReviveBackup{};
+	gPassiveContextOwned = false;
+}
+
+void Hz_ArchivePlayerReviveBackup( Archiver& arc )
+{
+	arc.ArchiveBool( &gReviveBackup.valid );
+	str rw = gReviveBackup.rightWeapon.c_str();
+	str lw = gReviveBackup.leftWeapon.c_str();
+	str dw = gReviveBackup.dualWeapon.c_str();
+	arc.ArchiveString( &rw );
+	arc.ArchiveString( &lw );
+	arc.ArchiveString( &dw );
+	if ( arc.Loading() )
+	{
+		gReviveBackup.rightWeapon = rw.c_str();
+		gReviveBackup.leftWeapon = lw.c_str();
+		gReviveBackup.dualWeapon = dw.c_str();
+	}
+
+	int itemCount = static_cast<int>( gReviveBackup.items.size() );
+	arc.ArchiveInteger( &itemCount );
+	if ( arc.Loading() )
+	{
+		gReviveBackup.items.clear();
+		if ( !arc.NoErrors() || itemCount < 0 || itemCount > 256 )
+		{
+			return;
+		}
+		gReviveBackup.items.resize( static_cast<size_t>( itemCount ) );
+	}
+	for ( int i = 0; i < itemCount; ++i )
+	{
+		str m = gReviveBackup.items[static_cast<size_t>( i )].model.c_str();
+		arc.ArchiveString( &m );
+		arc.ArchiveInteger( &gReviveBackup.items[static_cast<size_t>( i )].amount );
+		if ( arc.Loading() )
+		{
+			gReviveBackup.items[static_cast<size_t>( i )].model = m.c_str();
+		}
+	}
+
+	int ammoCount = static_cast<int>( gReviveBackup.ammo.size() );
+	arc.ArchiveInteger( &ammoCount );
+	if ( arc.Loading() )
+	{
+		gReviveBackup.ammo.clear();
+		if ( !arc.NoErrors() || ammoCount < 0 || ammoCount > 128 )
+		{
+			return;
+		}
+		gReviveBackup.ammo.resize( static_cast<size_t>( ammoCount ) );
+	}
+	for ( int i = 0; i < ammoCount; ++i )
+	{
+		str n = gReviveBackup.ammo[static_cast<size_t>( i )].name.c_str();
+		arc.ArchiveString( &n );
+		arc.ArchiveInteger( &gReviveBackup.ammo[static_cast<size_t>( i )].amount );
+		arc.ArchiveInteger( &gReviveBackup.ammo[static_cast<size_t>( i )].maxAmount );
+		if ( arc.Loading() )
+		{
+			gReviveBackup.ammo[static_cast<size_t>( i )].name = n.c_str();
+		}
+	}
+
+	int wrCount = static_cast<int>( gReviveBackup.weaponRuntime.size() );
+	arc.ArchiveInteger( &wrCount );
+	if ( arc.Loading() )
+	{
+		gReviveBackup.weaponRuntime.clear();
+		if ( !arc.NoErrors() || wrCount < 0 || wrCount > 128 )
+		{
+			return;
+		}
+		gReviveBackup.weaponRuntime.resize( static_cast<size_t>( wrCount ) );
+	}
+	for ( int i = 0; i < wrCount; ++i )
+	{
+		SavedWeaponRuntime& wr = gReviveBackup.weaponRuntime[static_cast<size_t>( i )];
+		str wn = wr.name.c_str();
+		arc.ArchiveString( &wn );
+		hz_sim::ArchiveThermalState( arc, wr.thermal );
+		arc.ArchiveInteger( &wr.freqBand );
+		arc.ArchiveInteger( &wr.phaserMode );
+		if ( arc.Loading() )
+		{
+			wr.name = wn.c_str();
+		}
+	}
+}
 
 Entity * Player::FindClosestEntityInRadius( const float horizontalFOVDegrees, const float verticalFOVDegrees, const float maxDistance )
 {
@@ -509,4 +721,342 @@ void Player::AcquireHeadTarget( void )
 			}
 		}
 	}
+}
+
+void Player::SetSquadStanceCmd( int stance )
+{
+	const int clamped = std::clamp( stance, 0, 3 );
+	hz_sim::SquadCommandManager::Get().SetStance( static_cast<hz_sim::SquadStance>( clamped ) );
+}
+
+bool Player::ReviveNearestDownedAlly( void )
+{
+	for ( int i = 1; i <= ActiveList.NumObjects(); ++i )
+	{
+		Actor* act = ActiveList.ObjectAt( i );
+		if ( !act || act->deadflag || !act->IsActorDowned() )
+		{
+			continue;
+		}
+		if ( ( act->origin - origin ).lengthSquared() <= 96.0f * 96.0f )
+		{
+			act->ReviveActorFromDowned();
+			Sound( "snd_hypospray", CHAN_ITEM );
+			return true;
+		}
+	}
+	return false;
+}
+
+bool Player::ExecuteSquadContextTrace( void )
+{
+	hz_sim::SquadContextKind kind = hz_sim::SquadContextKind::HoldPosition;
+	float hitPos[3]{};
+	int targetEntNum = -1;
+	Actor* downedAlly = nullptr;
+	ResolveContextFromPlayerLook( *this, kind, hitPos, targetEntNum, downedAlly );
+
+	if ( downedAlly && ( downedAlly->origin - origin ).lengthSquared() <= 96.0f * 96.0f )
+	{
+		downedAlly->ReviveActorFromDowned();
+		Sound( "snd_hypospray", CHAN_ITEM );
+	}
+
+	auto& sq = hz_sim::SquadCommandManager::Get();
+	gPassiveContextOwned = false;
+	sq.SetContextTarget( kind, hitPos, targetEntNum );
+	return sq.ExecuteContextAction();
+}
+
+void Player::ProcessTricorderScanProgression( void )
+{
+	const bool scannerActive = ( ( client && ( client->ps.pm_flags & PMF_SCANNER ) ) || getViewMode() != 0 );
+	if ( !scannerActive )
+	{
+		return;
+	}
+
+	auto& prog = hz_sim::ProgressionSystem::Get();
+	const float range = 512.0f * prog.GetTachyonRangeMultiplier();
+
+	trace_t tr;
+	GetViewTrace( tr, MASK_SHOT | MASK_USABLE, range );
+	if ( tr.ent && tr.ent->entity && tr.ent->entity != world )
+	{
+		Entity* ent = tr.ent->entity;
+		hz_sim::ResearchCategory cat = hz_sim::ResearchCategory::Tech;
+		if ( ent->isSubclassOf( Actor ) )
+		{
+			Actor* act = static_cast<Actor*>( ent );
+			if ( act->IsBorgActor() )
+			{
+				cat = hz_sim::ResearchCategory::Tech;
+			}
+			else if ( act->actortype == IS_ENEMY || act->actortype == IS_MONSTER )
+			{
+				cat = hz_sim::ResearchCategory::Tactical;
+			}
+			else
+			{
+				cat = hz_sim::ResearchCategory::Bio;
+			}
+		}
+		prog.RecordTricorderScan( ent->entnum, cat, 1 );
+	}
+
+	auto& cloak = hz_sim::CloakSystemManager::Get();
+	Entity* nearEnt = nullptr;
+	while ( ( nearEnt = findradius( nearEnt, origin, range ) ) != nullptr )
+	{
+		if ( nearEnt == this || !nearEnt->isSubclassOf( Actor ) || nearEnt->deadflag )
+		{
+			continue;
+		}
+		if ( cloak.IsCloakCapable( nearEnt->entnum ) || cloak.GetState( nearEnt->entnum ) != hz_sim::CloakState::Revealed )
+		{
+			cloak.TriggerTachyonTag( nearEnt->entnum, 8.0f );
+			cloak.SyncEntityFlags( nearEnt->entnum, nearEnt->edict->s.eFlags, nearEnt->edict->s.renderfx, nearEnt->edict->s.alpha );
+		}
+	}
+}
+
+bool Player::HandleDownedOnKilled( void )
+{
+	auto& sq = hz_sim::SquadCommandManager::Get();
+	if ( !sq.CanEnterPlayerDowned() || !sq.EnterPlayerDowned() )
+	{
+		return false;
+	}
+
+	CancelEventsOfType( EV_Player_Dead );
+	deadflag = DEAD_NO;
+	health = 1.0f;
+	takedamage = DAMAGE_NO;
+	setMoveType( MOVETYPE_NONE );
+	setContents( CONTENTS_BODY );
+	edict->svflags &= ~SVF_DEADMONSTER;
+	edict->clipmask = MASK_PLAYERSOLID;
+	if ( client )
+	{
+		client->ps.pm_flags |= PMF_NO_MOVE;
+	}
+	ChangeMusic( "suspense", "normal", false );
+
+	if ( gReviveBackup.valid && inventory.NumObjects() == 0 )
+	{
+		for ( const SavedItemEntry& entry : gReviveBackup.items )
+		{
+			if ( !entry.model.empty() )
+			{
+				giveItem( entry.model.c_str(), entry.amount, false );
+			}
+		}
+		for ( const SavedAmmoEntry& a : gReviveBackup.ammo )
+		{
+			if ( !a.name.empty() )
+			{
+				GiveAmmo( a.name.c_str(), a.amount, false, a.maxAmount );
+			}
+		}
+		if ( !gReviveBackup.dualWeapon.empty() )
+		{
+			useWeapon( gReviveBackup.dualWeapon.c_str(), WEAPON_DUAL );
+		}
+		else
+		{
+			if ( !gReviveBackup.rightWeapon.empty() )
+			{
+				useWeapon( gReviveBackup.rightWeapon.c_str(), WEAPON_RIGHT );
+			}
+			if ( !gReviveBackup.leftWeapon.empty() )
+			{
+				useWeapon( gReviveBackup.leftWeapon.c_str(), WEAPON_LEFT );
+			}
+		}
+		for ( int i = 1; i <= inventory.NumObjects(); ++i )
+		{
+			Entity* ent = G_GetEntity( inventory.ObjectAt( i ) );
+			if ( ent && ent->isSubclassOf( Weapon ) )
+			{
+				Weapon* w = static_cast<Weapon*>( ent );
+				for ( const SavedWeaponRuntime& wr : gReviveBackup.weaponRuntime )
+				{
+					if ( !Q_stricmp( w->getName().c_str(), wr.name.c_str() ) )
+					{
+						w->GetThermalStateMutable() = wr.thermal;
+						w->SetFreqBand( wr.freqBand );
+						w->SetPhaserMode( static_cast<hz_sim::PhaserMode>( std::clamp( wr.phaserMode, 0, 3 ) ) );
+						break;
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
+void Player::UpdateSquadAndProgressionFrame( float dt )
+{
+	auto& sq = hz_sim::SquadCommandManager::Get();
+
+	if ( deadflag == DEAD_DYING && !sq.IsPlayerDowned() )
+	{
+		if ( HandleDownedOnKilled() )
+		{
+			return;
+		}
+	}
+
+	if ( sq.IsPlayerDowned() )
+	{
+		if ( client )
+		{
+			client->ps.pm_flags |= PMF_NO_MOVE;
+		}
+		health = 1.0f;
+
+		bool inRange = false;
+		const int revEnt = sq.GetReviverEntNum();
+		if ( revEnt >= 0 && revEnt < MAX_GENTITIES )
+		{
+			gentity_t* ge = &g_entities[revEnt];
+			if ( ge && ge->inuse && ge->entity && ge->entity->isSubclassOf( Actor ) && !ge->entity->deadflag )
+			{
+				Actor* revActor = static_cast<Actor*>( ge->entity );
+				const Vector delta = origin - revActor->origin;
+				const float dist = delta.length();
+				inRange = ( dist <= 96.0f );
+				if ( !inRange && !revActor->IsActorDowned() )
+				{
+					revActor->followTarget.specifiedFollowTarget = this;
+					revActor->followTarget.minRangeIdle = 48.0f;
+					revActor->followTarget.maxRangeIdle = 96.0f;
+					if ( dist > 1.0f && revActor->velocity.lengthSquared() < 100.0f )
+					{
+						Vector stepDir = delta;
+						stepDir.z = 0.0f;
+						stepDir.normalize();
+						revActor->velocity = stepDir * 220.0f;
+					}
+				}
+			}
+		}
+
+		if ( sq.TickDownedAndRevive( dt, inRange ) )
+		{
+			health = std::min( max_health, std::max( health, static_cast<float>( hz_sim::kRevivePlayerHealth ) ) );
+			takedamage = DAMAGE_AIM;
+			deadflag = DEAD_NO;
+			setMoveType( MOVETYPE_WALK );
+			setContents( CONTENTS_BODY );
+			edict->svflags &= ~SVF_DEADMONSTER;
+			edict->clipmask = MASK_PLAYERSOLID;
+			if ( client )
+			{
+				client->ps.pm_flags &= ~PMF_NO_MOVE;
+			}
+			_updateGameFrames = true;
+			Event* armorEv = new Event( EV_Sentient_GiveArmor );
+			armorEv->AddString( "BasicArmor" );
+			armorEv->AddFloat( static_cast<float>( hz_sim::kRevivePlayerShields ) );
+			ProcessEvent( armorEv );
+			ChangeMusic( "normal", "normal", false );
+			Sound( "snd_hypospray", CHAN_ITEM );
+		}
+		else if ( sq.DidPlayerBleedOut() )
+		{
+			sq.ClearPlayerDownedState();
+			health = 0.0f;
+			deadflag = DEAD_DEAD;
+			G_MissionFailed( "PlayerKilled1" );
+		}
+		return;
+	}
+
+	if ( !deadflag && health > 0.0f )
+	{
+		gReviveBackup.items.clear();
+		gReviveBackup.weaponRuntime.clear();
+		for ( int i = 1; i <= inventory.NumObjects(); ++i )
+		{
+			Entity* ent = G_GetEntity( inventory.ObjectAt( i ) );
+			if ( ent && ent->isSubclassOf( Item ) )
+			{
+				Item* it = static_cast<Item*>( ent );
+				SavedItemEntry entry;
+				entry.model = it->model.c_str();
+				entry.amount = std::max( 1, static_cast<int>( it->getAmount() ) );
+				gReviveBackup.items.push_back( std::move( entry ) );
+				if ( ent->isSubclassOf( Weapon ) )
+				{
+					Weapon* w = static_cast<Weapon*>( ent );
+					SavedWeaponRuntime wr;
+					wr.name = w->getName().c_str();
+					wr.thermal = w->GetThermalState();
+					wr.freqBand = w->GetFreqBand();
+					wr.phaserMode = static_cast<int>( w->GetPhaserMode() );
+					gReviveBackup.weaponRuntime.push_back( std::move( wr ) );
+				}
+			}
+		}
+		gReviveBackup.ammo.clear();
+		for ( int i = 1; i <= ammo_inventory.NumObjects(); ++i )
+		{
+			Ammo* a = ammo_inventory.ObjectAt( i );
+			if ( a )
+			{
+				SavedAmmoEntry ae;
+				ae.name = a->getName().c_str();
+				ae.amount = a->getAmount();
+				ae.maxAmount = a->getMaxAmount();
+				gReviveBackup.ammo.push_back( std::move( ae ) );
+			}
+		}
+		Weapon* dw = GetActiveWeapon( WEAPON_DUAL );
+		Weapon* rw = GetActiveWeapon( WEAPON_RIGHT );
+		Weapon* lw = GetActiveWeapon( WEAPON_LEFT );
+		gReviveBackup.dualWeapon = dw ? dw->getName().c_str() : "";
+		gReviveBackup.rightWeapon = rw ? rw->getName().c_str() : "";
+		gReviveBackup.leftWeapon = lw ? lw->getName().c_str() : "";
+		gReviveBackup.valid = true;
+
+		const auto& prog = hz_sim::ProgressionSystem::Get();
+		const float regenRate = prog.GetBioRegenRatePerSec();
+		if ( regenRate > 0.0f && health < max_health && canRegenerate() )
+		{
+			AddHealth( regenRate * dt, max_health );
+		}
+
+		const float posArr[3] = { origin.x, origin.y, origin.z };
+		if ( client && hz_sim::ZeroGSystem::Get().IsPointInZeroG( posArr ) )
+		{
+			const float magMult = prog.GetMagBootSpeedMultiplier();
+			if ( magMult > 1.0f )
+			{
+				client->ps.speed = static_cast<int>( static_cast<float>( client->ps.speed ) * magMult );
+			}
+		}
+
+		ProcessTricorderScanProgression();
+
+		// Passively refresh HUD [F]/[V] contextual prompt target from player look trace
+		// only when aiming at a real contextual target; never clobber explicit orders/tests.
+		hz_sim::SquadContextKind passiveKind = hz_sim::SquadContextKind::HoldPosition;
+		float passivePos[3]{};
+		int passiveEntNum = -1;
+		Actor* passiveAlly = nullptr;
+		ResolveContextFromPlayerLook( *this, passiveKind, passivePos, passiveEntNum, passiveAlly );
+		if ( passiveKind != hz_sim::SquadContextKind::HoldPosition )
+		{
+			sq.SetContextTarget( passiveKind, passivePos, passiveEntNum );
+			gPassiveContextOwned = true;
+		}
+		else if ( gPassiveContextOwned )
+		{
+			sq.SetContextTarget( hz_sim::SquadContextKind::None, passivePos, -1 );
+			gPassiveContextOwned = false;
+		}
+	}
+
+	TeammateRoster::getInstance()->update();
 }

@@ -31,7 +31,6 @@
 		body.zoom-nvg div#pane-nvg { display: block; }
 		body.zoom-thermal div#pane-thermal { display: block; }
 		body.overlay-turret div#pane-turret { display: block; }
-		body.overlay-force-sight div#pane-force-sight { display: block; }
 		body.overlay-tricorder div#pane-tricorder { display: block; }
 
 		div.bracket

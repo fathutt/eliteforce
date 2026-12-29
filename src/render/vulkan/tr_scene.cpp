@@ -718,6 +718,8 @@ void RE_BeginScene( const refdef_t *fd ) {
 
 			for ( int si = 0; si < tr.world->numScreenLights; ++si ) {
 				const auto &sl = tr.world->screenLights[si];
+				if ( sl.state >= 2 )
+					continue;
 				const float dx = sl.origin[0] - fd->vieworg[0];
 				const float dy = sl.origin[1] - fd->vieworg[1];
 				const float dz = sl.origin[2] - fd->vieworg[2];
@@ -742,10 +744,15 @@ void RE_BeginScene( const refdef_t *fd ) {
 			}
 			for ( int bi = 0; bi < bestCount && r_numdlights < MAX_DLIGHTS - 12; ++bi ) {
 				const auto &sl = tr.world->screenLights[bestIdx[bi]];
+				float stateScale = 1.0f;
+				if ( sl.state == 1 ) {
+					const float s = std::sin( tr.refdef.floatTime * 37.0f + static_cast<float>( bestIdx[bi] ) * 3.1f );
+					stateScale = ( s > 0.1f ) ? 0.55f : 0.08f;
+				}
 				RE_AddLightToScene( sl.origin, sl.radius,
-					sl.color[0] * screenScale * alertEval.crtTintRgb[0],
-					sl.color[1] * screenScale * alertEval.crtTintRgb[1],
-					sl.color[2] * screenScale * alertEval.crtTintRgb[2] );
+					sl.color[0] * screenScale * stateScale * alertEval.crtTintRgb[0],
+					sl.color[1] * screenScale * stateScale * alertEval.crtTintRgb[1],
+					sl.color[2] * screenScale * stateScale * alertEval.crtTintRgb[2] );
 			}
 		}
 	}

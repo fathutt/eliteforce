@@ -1148,9 +1148,11 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	if ( !index && !dfwData->clusters.empty() )
 	{
 		std::vector<df3::pbr_specialty::ScreenLightCandidate> rawScreens;
+		std::vector<uint32_t> rawClusterIdx;
 		for ( size_t clIdx = 0; clIdx < dfwData->clusters.size(); ++clIdx )
 		{
-			const dfwCluster_t &cl = dfwData->clusters[clIdx];
+			dfwCluster_t &cl = dfwData->clusters[clIdx];
+			cl.crtState = 0;
 			if ( !cl.shader || !cl.shader->isCrtScreen || cl.numVertices == 0 )
 				continue;
 			// Skip tiny decorative pips or massive non-console sky/backdrop geometry.
@@ -1187,9 +1189,49 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 			cand.radius = std::clamp( 88.0f + diag * 0.45f, 96.0f, 168.0f );
 			df3::pbr_specialty::ClassifyScreenLightTint( cl.shader->name, cand.color );
 			rawScreens.push_back( cand );
+			rawClusterIdx.push_back( static_cast<uint32_t>( clIdx ) );
 		}
+		// Spatial merge without a 64-light ceiling so large ship decks track all console lights.
+		constexpr size_t kMaxDfwScreenLights = 512;
+		constexpr float kMergeDistSq = 72.0f * 72.0f;
 		std::vector<df3::pbr_specialty::ScreenLightCandidate> merged;
-		df3::pbr_specialty::MergeScreenLightCandidates( rawScreens, 72.0f, merged );
+		std::vector<uint32_t> mergedClusterIdx;
+		std::vector<int> mergeCounts;
+		for ( size_t ri = 0; ri < rawScreens.size(); ++ri )
+		{
+			const auto &cand = rawScreens[ri];
+			int mergedIdx = -1;
+			for ( size_t mi = 0; mi < merged.size(); ++mi )
+			{
+				const float ddx = cand.origin[0] - merged[mi].origin[0];
+				const float ddy = cand.origin[1] - merged[mi].origin[1];
+				const float ddz = cand.origin[2] - merged[mi].origin[2];
+				if ( ddx * ddx + ddy * ddy + ddz * ddz <= kMergeDistSq )
+				{
+					mergedIdx = static_cast<int>( mi );
+					break;
+				}
+			}
+			if ( mergedIdx >= 0 )
+			{
+				const int prev = mergeCounts[static_cast<size_t>( mergedIdx )];
+				const float inv = 1.0f / static_cast<float>( prev + 1 );
+				auto &dst = merged[static_cast<size_t>( mergedIdx )];
+				for ( int k = 0; k < 3; ++k )
+				{
+					dst.origin[k] = ( dst.origin[k] * static_cast<float>( prev ) + cand.origin[k] ) * inv;
+					dst.color[k]  = ( dst.color[k]  * static_cast<float>( prev ) + cand.color[k] )  * inv;
+				}
+				dst.radius = std::max( dst.radius, cand.radius );
+				mergeCounts[static_cast<size_t>( mergedIdx )] = prev + 1;
+			}
+			else if ( merged.size() < kMaxDfwScreenLights )
+			{
+				merged.push_back( cand );
+				mergedClusterIdx.push_back( rawClusterIdx[ri] );
+				mergeCounts.push_back( 1 );
+			}
+		}
 		if ( !merged.empty() )
 		{
 			worldData.numScreenLights = static_cast<int>( merged.size() );
@@ -1200,6 +1242,8 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 				VectorCopy( merged[si].origin, worldData.screenLights[si].origin );
 				VectorCopy( merged[si].color, worldData.screenLights[si].color );
 				worldData.screenLights[si].radius = merged[si].radius;
+				worldData.screenLights[si].state = 0;
+				worldData.screenLights[si].clusterIndex = mergedClusterIdx[si];
 			}
 			CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: %i emissive console bounce light(s)\n", worldData.numScreenLights );
 		}
@@ -1760,6 +1804,19 @@ void RB_SurfaceDfwCluster( const dfwCluster_t *cl )
 	const dfwLodRange_t &lod = cl->lods[lodIdx];
 	if ( lod.numIndexes == 0 )
 		return;
+
+	if ( tess.shader && tess.shader->isCrtScreen )
+	{
+		if ( ( tess.numVertexes > 0 || tess.multiDrawPrimitives > 0 ) && tess.dfwCrtState != cl->crtState )
+		{
+			RB_EndSurface();
+			RB_BeginSurface( tess.shader, tess.fogNum, tess.cubemapIndex );
+		}
+		if ( tess.numVertexes == 0 && tess.multiDrawPrimitives == 0 )
+		{
+			tess.dfwCrtState = cl->crtState;
+		}
+	}
 
 #ifdef USE_VBO
 	if ( tess.shader && tess.shader->isSky && tess.allowVBO )

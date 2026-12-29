@@ -132,7 +132,16 @@ source_group("renderer\\utils" FILES ${RDVulkanUtils})
 list(APPEND RDVulkanFiles ${RDVulkanUtils})
 
 # volk owns every entry point, so it is compiled in rather than linked against.
-list(APPEND RDVulkanFiles "${CMAKE_SOURCE_DIR}/third_party/volk/volk.c")
+list(APPEND RDVulkanFiles
+	"${CMAKE_SOURCE_DIR}/third_party/volk/volk.c"
+	"${CMAKE_SOURCE_DIR}/third_party/bc7enc_rdo/bc7decomp.cpp")
+if(MSVC)
+	set_source_files_properties("${CMAKE_SOURCE_DIR}/third_party/bc7enc_rdo/bc7decomp.cpp"
+		PROPERTIES COMPILE_OPTIONS /W0)
+else()
+	set_source_files_properties("${CMAKE_SOURCE_DIR}/third_party/bc7enc_rdo/bc7decomp.cpp"
+		PROPERTIES COMPILE_OPTIONS -w)
+endif()
 
 set(RDVulkanRdCommonFiles
 	"${SrcDir}/render/common/image_header.h"

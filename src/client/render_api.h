@@ -110,6 +110,7 @@ typedef struct {
 	void	(*AddCookieLightToScene)( const refCookieLight_t *light );
 	void	(*AddDfoEntityScorch)( const refDfoScorch_t *scorch );
 	void	(*ClearDfoEntityScorches)( int entityKey );
+	void	(*ExtinguishScreenLightAt)( const vec3_t origin, float radius );
 	void	(*RenderScene)( const refdef_t *fd );
 	qboolean(*GetLighting)( const vec3_t org, vec3_t ambientLight, vec3_t directedLight, vec3_t lightDir);
 

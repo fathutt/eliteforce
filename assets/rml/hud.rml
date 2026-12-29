@@ -591,7 +591,8 @@
 
 		body.mode-none div#monocle-visor,
 		body.mode-none div#hud-crosshair,
-		body.mode-none div#hud-use
+		body.mode-none div#hud-use,
+		body.mode-none div#hud-ctx-marker
 		{
 			display: none;
 		}
@@ -780,6 +781,315 @@
 			letter-spacing: 1dp;
 			color: #9ec0f2;
 		}
+
+		/* UI-04 Thermal, Zero-G, Squad & Sensor telemetry widgets inside #monocle-visor. */
+		div#visor-env-pills
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: flex-end;
+			margin-bottom: 4dp;
+		}
+
+		span.env-pill
+		{
+			display: none;
+			margin-left: 4dp;
+			padding: 1dp 6dp;
+			border-radius: 4dp;
+			font-size: 8.5dp;
+			letter-spacing: 1dp;
+			background-color: rgba(16, 32, 54, 200);
+			border: 1dp rgba(96, 184, 236, 160);
+			color: #9cdbff;
+		}
+
+		body.env-vacuum span#pill-vacuum
+		{
+			display: inline-block;
+			background-color: rgba(68, 18, 16, 220);
+			border-color: #f05a42;
+			color: #ffb4a6;
+		}
+
+		body.env-o2 span#pill-o2
+		{
+			display: inline-block;
+		}
+
+		span#pill-o2.low
+		{
+			background-color: rgba(74, 22, 18, 225);
+			border-color: #ff5844;
+			color: #ff9c8a;
+		}
+
+		body.env-zerog span#pill-zerog
+		{
+			display: inline-block;
+			border-color: #62e2c4;
+			color: #a4ffe8;
+		}
+
+		div#visor-weapon-meta
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 3dp;
+			font-size: 8.5dp;
+			letter-spacing: 0.8dp;
+		}
+
+		span#hud-weap-mode
+		{
+			color: #a4d2ff;
+		}
+
+		span#hud-weap-freq
+		{
+			color: #f2be62;
+		}
+
+		span#hud-adapted-warn
+		{
+			display: none;
+			padding: 0dp 4dp;
+			background-color: rgba(24, 96, 48, 220);
+			border: 1dp #42f284;
+			border-radius: 3dp;
+			color: #9cffbf;
+		}
+
+		body.weap-adapted span#hud-adapted-warn
+		{
+			display: inline-block;
+		}
+
+		div#row-thermal
+		{
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			margin-top: 3dp;
+			height: 11dp;
+		}
+
+		div#hud-thermal-track
+		{
+			position: relative;
+			width: 146dp;
+			height: 7dp;
+			background-color: rgba(34, 42, 58, 175);
+			border-top: 1dp rgba(226, 152, 46, 140);
+			border-bottom: 1dp rgba(226, 152, 46, 140);
+			margin-right: 5dp;
+		}
+
+		div#hud-thermal-fill
+		{
+			width: 0%;
+			height: 100%;
+			background-color: #f09e34;
+		}
+
+		body.weap-overheat div#hud-thermal-fill
+		{
+			background-color: #ff4a36;
+		}
+
+		body.weap-vent-penalty div#hud-thermal-fill
+		{
+			background-color: #c83228;
+		}
+
+		div#hud-thermal-sweet
+		{
+			display: none;
+			position: absolute;
+			top: -1dp;
+			height: 9dp;
+			left: 42%;
+			width: 24%;
+			border-left: 2dp #58f0ff;
+			border-right: 2dp #58f0ff;
+			background-color: rgba(88, 240, 255, 65);
+		}
+
+		body.weap-overheat div#hud-thermal-sweet
+		{
+			display: block;
+		}
+
+		span#hud-thermal-state
+		{
+			font-size: 8dp;
+			letter-spacing: 0.6dp;
+			color: #ffd082;
+		}
+
+		body.weap-overheat span#hud-thermal-state,
+		body.weap-vent-penalty span#hud-thermal-state
+		{
+			color: #ff8a78;
+		}
+
+		div#visor-tactical-counters
+		{
+			display: none;
+			flex-direction: row;
+			justify-content: flex-end;
+			margin-top: 4dp;
+			font-size: 8.5dp;
+			letter-spacing: 0.8dp;
+		}
+
+		body.has-tactical-counters div#visor-tactical-counters
+		{
+			display: flex;
+		}
+
+		span.tac-pill
+		{
+			display: none;
+			margin-left: 5dp;
+			padding: 1dp 6dp;
+			border-radius: 4dp;
+			background-color: rgba(14, 34, 52, 200);
+			border: 1dp #5ec8ec;
+			color: #b4f0ff;
+		}
+
+		body.has-tachyon span#hud-tachyon-pill { display: inline-block; }
+		body.has-enhancers span#hud-enhancer-pill { display: inline-block; }
+
+		/* Compact 3-member Hazard Team squad card inside #monocle-visor. */
+		div#visor-squad
+		{
+			box-sizing: border-box;
+			display: none;
+			position: absolute;
+			right: 12dp;
+			top: 25%;
+			width: 228dp;
+			padding: 5dp 8dp;
+			background-color: rgba(6, 15, 28, 160);
+			border-right: 4dp #6386bc;
+			border-top: 1dp rgba(88, 178, 232, 130);
+			border-bottom: 1dp rgba(232, 158, 54, 130);
+			border-top-left-radius: 6dp;
+			border-bottom-right-radius: 8dp;
+		}
+
+		body.squad-active div#visor-squad
+		{
+			display: block;
+		}
+
+		div#visor-squad-header
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 3dp;
+			font-size: 8.5dp;
+			letter-spacing: 1dp;
+			color: #9ec8f8;
+		}
+
+		span#hud-squad-stance
+		{
+			padding: 0dp 5dp;
+			background-color: rgba(28, 48, 82, 210);
+			border-left: 3dp #e09830;
+			color: #ffd88c;
+		}
+
+		div.squad-row
+		{
+			display: none;
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			padding: 1.5dp 4dp;
+			margin-bottom: 2dp;
+			background-color: rgba(14, 24, 42, 170);
+			border-left: 3dp #46c878;
+			font-size: 8.5dp;
+		}
+
+		div.squad-row.visible { display: flex; }
+		div.squad-row.injured { border-left-color: #f0a838; }
+		div.squad-row.downed  { border-left-color: #ff4a36; background-color: rgba(64, 16, 14, 205); }
+		div.squad-row.dead    { border-left-color: #5a6470; color: #7a8694; }
+		div.squad-row.scripted { border-left-color: #6ab4f0; }
+
+		span.sq-role { color: #8ec0f2; width: 26dp; }
+		span.sq-name { color: #f2f6ff; width: 82dp; }
+		span.sq-hp   { color: #ffca68; width: 42dp; text-align: right; }
+		span.sq-stat { color: #86f2b4; width: 34dp; text-align: right; }
+
+		div#hud-downed-banner
+		{
+			display: none;
+			margin-top: 3dp;
+			padding: 3dp 6dp;
+			background-color: rgba(96, 18, 16, 225);
+			border: 1dp #ff5a44;
+			border-radius: 4dp;
+			font-size: 8.5dp;
+			color: #ffe2dc;
+			text-align: center;
+		}
+
+		body.player-downed div#hud-downed-banner
+		{
+			display: block;
+		}
+
+		/* Contextual 3D tactical marker projection ([F]). */
+		div#hud-ctx-marker
+		{
+			display: none;
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 120dp;
+			margin-left: -60dp;
+			margin-top: -14dp;
+			text-align: center;
+		}
+
+		body.ctx-marker-active div#hud-ctx-marker
+		{
+			display: block;
+		}
+
+		div#hud-ctx-diamond
+		{
+			width: 12dp;
+			height: 12dp;
+			margin-left: 54dp;
+			margin-bottom: 3dp;
+			background-color: rgba(242, 168, 48, 225);
+			border: 1.5dp #ffffff;
+			transform: rotate(45deg);
+		}
+
+		div#hud-ctx-label
+		{
+			display: inline-block;
+			padding: 2dp 7dp;
+			background-color: rgba(8, 18, 34, 210);
+			border-left: 4dp #e09830;
+			border-right: 4dp #5ec8ec;
+			border-radius: 4dp;
+			font-size: 8.5dp;
+			letter-spacing: 0.8dp;
+			color: #ffeaad;
+		}
 	</style>
 </head>
 <body class="mode-foot">
@@ -809,6 +1119,11 @@
 
 	<div id="hud-use" data-l10n="ENGINE_HUD_USE">ENGINE_HUD_USE</div>
 
+	<div id="hud-ctx-marker">
+		<div id="hud-ctx-diamond"></div>
+		<div id="hud-ctx-label">[F/V] ORDER</div>
+	</div>
+
 	<div id="monocle-visor">
 		<div id="visor-rim-ca-r"></div>
 		<div id="visor-rim-ca-c"></div>
@@ -819,10 +1134,42 @@
 			<div id="hud-obj-text"></div>
 		</div>
 
+		<div id="visor-squad">
+			<div id="visor-squad-header">
+				<span>HAZARD SQUAD</span>
+				<span id="hud-squad-stance">FORM UP</span>
+			</div>
+			<div class="squad-row" id="squad-row-0">
+				<span class="sq-role" id="sq-role-0">TAC</span>
+				<span class="sq-name" id="sq-name-0"></span>
+				<span class="sq-hp" id="sq-hp-0">100</span>
+				<span class="sq-stat" id="sq-stat-0">RDY</span>
+			</div>
+			<div class="squad-row" id="squad-row-1">
+				<span class="sq-role" id="sq-role-1">TAC</span>
+				<span class="sq-name" id="sq-name-1"></span>
+				<span class="sq-hp" id="sq-hp-1">100</span>
+				<span class="sq-stat" id="sq-stat-1">RDY</span>
+			</div>
+			<div class="squad-row" id="squad-row-2">
+				<span class="sq-role" id="sq-role-2">TAC</span>
+				<span class="sq-name" id="sq-name-2"></span>
+				<span class="sq-hp" id="sq-hp-2">100</span>
+				<span class="sq-stat" id="sq-stat-2">RDY</span>
+			</div>
+			<div id="hud-downed-banner">DOWNED // BLEEDOUT <span id="hud-bleedout-pct">100</span>% -- [F] CALL MEDIC</div>
+		</div>
+
 		<div id="hud-right">
 			<div id="visor-header">
 				<span class="visor-tag">OPTIC-R // VISOR</span>
 				<span class="visor-channel">CH-04</span>
+			</div>
+
+			<div id="visor-env-pills">
+				<span class="env-pill" id="pill-vacuum">VACUUM</span>
+				<span class="env-pill" id="pill-o2">O2 100%</span>
+				<span class="env-pill" id="pill-zerog">MAG-LOCK</span>
 			</div>
 
 			<div id="mode-foot">
@@ -846,6 +1193,11 @@
 				<div id="hud-weapon-bar">
 					<div id="hud-weapon">STARFLEET ISSUE</div>
 				</div>
+				<div id="visor-weapon-meta">
+					<span id="hud-weap-mode">KILL</span>
+					<span id="hud-weap-freq">FREQ 0</span>
+					<span id="hud-adapted-warn">ADAPTED</span>
+				</div>
 				<div class="lcars-row" id="row-ammo">
 					<div class="am-cap-l"></div>
 					<div class="am-track"><div id="hud-ammo-fill"></div></div>
@@ -859,6 +1211,17 @@
 					<div class="bt-div"></div>
 					<div class="bt-num-box"><span id="hud-reserve" class="visor-ca">--</span></div>
 					<div class="bt-elbow">R</div>
+				</div>
+				<div id="row-thermal">
+					<div id="hud-thermal-track">
+						<div id="hud-thermal-fill"></div>
+						<div id="hud-thermal-sweet"></div>
+					</div>
+					<span id="hud-thermal-state">NOMINAL</span>
+				</div>
+				<div id="visor-tactical-counters">
+					<span class="tac-pill" id="hud-tachyon-pill">TACHYON <span id="hud-tachyon-count">0</span></span>
+					<span class="tac-pill" id="hud-enhancer-pill">ENHANCERS <span id="hud-enhancer-count">0</span>/3</span>
 				</div>
 			</div>
 

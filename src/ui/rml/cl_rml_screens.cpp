@@ -90,8 +90,17 @@ void CL_RmlStepRow( const char *id, int direction )
 }
 
 static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
+void CL_RmlBuildDialogue( Rml::ElementDocument *doc );
 static void CL_RmlBuildBinds( Rml::ElementDocument *doc );
 static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting );
+static bool s_dialogNeedsRefresh = false;
+
+bool CL_RmlConsumeDialogRefresh( void )
+{
+	const bool was = s_dialogNeedsRefresh;
+	s_dialogNeedsRefresh = false;
+	return was;
+}
 
 static void CL_RmlScheduleRebuild( unsigned flag, const char *focusId = nullptr )
 {
@@ -177,7 +186,7 @@ qboolean CL_RmlActivate( const char *id )
 	// screen, which is what the old menu system's scripts were.
 	if ( !strncmp( id, "datapad_", 8 ) ) {
 		static const char *pages[] = {
-			"objectives", "weapons", "inventory", "map"
+			"objectives", "weapons", "inventory", "map", "eps", "research"
 		};
 
 		for ( size_t i = 0; i < ARRAY_LEN( pages ); i++ ) {
@@ -186,6 +195,69 @@ qboolean CL_RmlActivate( const char *id )
 				return qtrue;
 			}
 		}
+	}
+
+	// EPS Power Grid interactive allocation & presets (EPS-01).
+	if ( !strncmp( id, "eps_minus_", 10 ) || !strncmp( id, "eps_plus_", 9 ) ) {
+		const bool isPlus = ( id[4] == 'p' );
+		const int ch = atoi( isPlus ? ( id + 9 ) : ( id + 10 ) );
+		if ( ch >= 0 && ch < 4 ) {
+			Cmd_ExecuteString( va( "eps_alloc delta %d %d", ch, isPlus ? 5 : -5 ) );
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+	if ( !strncmp( id, "eps_prof_", 9 ) ) {
+		const int prof = atoi( id + 9 );
+		if ( prof >= 0 && prof < 4 ) {
+			Cmd_ExecuteString( va( "eps_profile %d", prof ) );
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// Research & Weapon Modules / Officer Perks (PROG-01).
+	if ( !strncmp( id, "prog_mod_buy_", 13 ) ) {
+		const int idx = atoi( id + 13 );
+		if ( idx >= 0 && idx < 8 ) {
+			Cmd_ExecuteString( va( "prog_unlock_module %u", (unsigned)( 1u << idx ) ) );
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+	if ( !strncmp( id, "prog_mod_eq_", 12 ) ) {
+		const int idx = atoi( id + 12 );
+		if ( idx >= 0 && idx < 8 ) {
+			Cmd_ExecuteString( va( "prog_equip_module %u", (unsigned)( 1u << idx ) ) );
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+	if ( !strncmp( id, "prog_perk_buy_", 14 ) ) {
+		const int idx = atoi( id + 14 );
+		if ( idx >= 0 && idx < 12 ) {
+			Cmd_ExecuteString( va( "prog_unlock_perk %u", (unsigned)( 1u << idx ) ) );
+			CL_RmlScheduleRebuild( RML_DIRTY_DATAPAD, id );
+		}
+		return qtrue;
+	}
+
+	// Branching NPC Dialogue choice selection (HUB-03).
+	if ( !strncmp( id, "dialog_choice_", 14 ) ) {
+		const int choice = atoi( id + 14 );
+		if ( choice >= 0 && choice < 4 ) {
+			Cmd_ExecuteString( va( "dialog_choice %d", choice ) );
+			datapadState_t dp{};
+			VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&dp );
+			if ( dp.version == DATAPAD_VERSION && dp.dialog.active ) {
+				s_dialogNeedsRefresh = true;
+			} else {
+				rml_menu_depth = 0;
+				rml_menu_navigating = qtrue;
+				Cvar_Set( "cl_rmlMenu", "" );
+			}
+		}
+		return qtrue;
 	}
 
 	// MAP-04: datapad level map toolbar controls (zoom, floor, center).
@@ -1232,7 +1304,9 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 	const Rml::String page = host->GetAttribute<Rml::String>( "page",
 		( rml_datapadPage == 1 ) ? "weapons" :
 		( rml_datapadPage == 2 ) ? "inventory" :
-		( rml_datapadPage == 3 ) ? "map" : "objectives" );
+		( rml_datapadPage == 3 ) ? "map" :
+		( rml_datapadPage == 4 ) ? "eps" :
+		( rml_datapadPage == 5 ) ? "research" : "objectives" );
 
 	Rml::String html;
 
@@ -1254,6 +1328,92 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 			"</span><span id=\"map_meta\">" + CL_RmlEsc( mapStatus ) +
 			"</span></div>"
 			"<levelmap id=\"datapad_levelmap\"></levelmap>";
+	} else if ( page == "eps" ) {
+		static const char *const kEpsNames[4] = {
+			"FORCEFIELDS", "GRAVITY", "LIGHTING / SENSORS", "TURRETS / MEDBAYS"
+		};
+		const int usedMW = state.eps.alloc[0] + state.eps.alloc[1] + state.eps.alloc[2] + state.eps.alloc[3];
+		html = Rml::String( "<div class=\"prog-hdr\">EPS BUDGET: " ) +
+			va( "%d / %d MW", usedMW, state.eps.totalBudgetMW ) +
+			( state.eps.blackoutActive ? "  [BLACKOUT]" : "  [ONLINE]" ) +
+			"</div>";
+		for ( int i = 0; i < 4; ++i ) {
+			const int mw = state.eps.alloc[i];
+			html += Rml::String( "<div class=\"opt eps-row\" id=\"eps_row_" ) + va( "%d", i ) + "\">"
+				"<span class=\"name\">" + kEpsNames[i] + "</span>"
+				"<span class=\"value\">" + va( "%d MW", mw ) + "</span>"
+				"<span>"
+				"<span class=\"padd-btn\" id=\"eps_minus_" + va( "%d", i ) + "\">-5</span>"
+				"<span class=\"padd-btn\" id=\"eps_plus_" + va( "%d", i ) + "\">+5</span>"
+				"</span></div>";
+		}
+		html += "<div id=\"eps-profiles\">"
+			"<span class=\"padd-btn\" id=\"eps_prof_0\">BALANCED</span>"
+			"<span class=\"padd-btn\" id=\"eps_prof_1\">COMBAT</span>"
+			"<span class=\"padd-btn\" id=\"eps_prof_2\">LIFE SUPPORT</span>"
+			"<span class=\"padd-btn\" id=\"eps_prof_3\">BLACKOUT</span>"
+			"</div>";
+	} else if ( page == "research" ) {
+		static const struct { const char *name; const char *cat; int cost; } kMods[8] = {
+			{ "Auto-Remodulator",     "TECH", 3 },
+			{ "Cutting Crystal",      "TECH", 3 },
+			{ "Wide-Phaser Lens",     "TECH", 2 },
+			{ "Cascade Resonator",    "TACT", 4 },
+			{ "Piercing Capacitor",   "TACT", 4 },
+			{ "Zero-G Gyro",          "TECH", 2 },
+			{ "Quantum Warhead",      "TACT", 5 },
+			{ "Cryo Heat Sink",       "TECH", 3 },
+		};
+		static const struct { const char *name; const char *branch; const char *cat; int cost; } kPerks[12] = {
+			{ "Combat Reflex",        "TACTICS", "TACT", 2 },
+			{ "Adaptive Shielding",   "TACTICS", "TACT", 3 },
+			{ "Suppressive Fire",     "TACTICS", "TACT", 3 },
+			{ "Tactical Reload",      "TACTICS", "TACT", 4 },
+			{ "Thermal Venting",      "ENG",     "TECH", 2 },
+			{ "Mag-Boot Efficiency",  "ENG",     "TECH", 2 },
+			{ "EPS Overclock",        "ENG",     "TECH", 3 },
+			{ "Reinforced Armor",     "ENG",     "TECH", 4 },
+			{ "Tachyon Boost",        "SCI",     "BIO",  2 },
+			{ "Bio Regeneration",     "SCI",     "BIO",  3 },
+			{ "Deep Scan",            "SCI",     "BIO",  2 },
+			{ "Stasis Amplifier",     "SCI",     "BIO",  4 },
+		};
+		html = Rml::String( "<div class=\"prog-hdr\">SCAN DATA -- TECH: " ) +
+			va( "%d | BIO: %d | TACT: %d</div>", state.prog.techData, state.prog.bioData, state.prog.tactData );
+		html += "<div class=\"group\">WEAPON MODULES</div>";
+		for ( int i = 0; i < 8; ++i ) {
+			const unsigned int bit = 1u << i;
+			const bool unlocked = ( state.prog.unlockedModulesMask & bit ) != 0;
+			const bool equipped = ( state.prog.equippedModulesMask & bit ) != 0;
+			html += Rml::String( "<div class=\"opt prog-row\" id=\"prog_mod_row_" ) + va( "%d", i ) + "\">"
+				"<span class=\"name\">" + kMods[i].name + "</span>";
+			if ( unlocked ) {
+				html += Rml::String( "<span class=\"padd-btn\" id=\"prog_mod_eq_" ) + va( "%d", i ) + "\">" +
+					( equipped ? "EQUIPPED" : "EQUIP" ) + "</span>";
+			} else {
+				html += Rml::String( "<span class=\"padd-btn\" id=\"prog_mod_buy_" ) + va( "%d", i ) + "\">" +
+					va( "RESEARCH (%s %d)", kMods[i].cat, kMods[i].cost ) + "</span>";
+			}
+			html += "</div>";
+		}
+		html += "<div class=\"group\">OFFICER PERKS</div>";
+		for ( int i = 0; i < 12; ++i ) {
+			const unsigned int bit = 1u << i;
+			const bool unlocked = ( state.prog.perksMask & bit ) != 0;
+			html += Rml::String( "<div class=\"opt prog-row\" id=\"prog_perk_row_" ) + va( "%d", i ) + "\">"
+				"<span class=\"name\">[" + kPerks[i].branch + "] " + kPerks[i].name + "</span>";
+			if ( unlocked ) {
+				html += "<span class=\"padd-badge\">ACTIVE</span>";
+			} else {
+				html += Rml::String( "<span class=\"padd-btn\" id=\"prog_perk_buy_" ) + va( "%d", i ) + "\">" +
+					va( "UNLOCK (%s %d)", kPerks[i].cat, kPerks[i].cost ) + "</span>";
+			}
+			html += "</div>";
+		}
+		if ( state.prog.squadPerksMask != 0 ) {
+			html += Rml::String( "<div class=\"desc\">SQUAD PERKS MASK: 0x" ) +
+				va( "%X</div>", state.prog.squadPerksMask );
+		}
 	} else {
 		for ( int i = 0; i < state.objectiveCount; i++ ) {
 			const char *mark =
@@ -1295,6 +1455,42 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 		page.c_str(), state.objectiveCount, state.weaponCount, state.inventoryCount );
 }
 
+void CL_RmlBuildDialogue( Rml::ElementDocument *doc )
+{
+	if ( !doc ) {
+		return;
+	}
+	Rml::Element *host = doc->GetElementById( "dialogue_choices" );
+	if ( !host ) {
+		return;
+	}
+	datapadState_t state{};
+	if ( cls.cgameStarted ) {
+		VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&state );
+	}
+	const bool valid = ( state.version == DATAPAD_VERSION && state.dialog.active != 0 );
+	CL_RmlSetText( doc, "dlg-speaker", ( valid && state.dialog.speaker[0] ) ? state.dialog.speaker : "CREW" );
+	CL_RmlSetText( doc, "dlg-prompt", valid ? state.dialog.prompt : "" );
+	Rml::String html;
+	if ( valid ) {
+		const int count = std::clamp( state.dialog.choiceCount, 0, 4 );
+		for ( int i = 0; i < count; ++i ) {
+			html += Rml::String( "<div class=\"opt\" id=\"dialog_choice_" ) + va( "%d", i ) + "\">" +
+				va( "[%d] ", i + 1 ) + CL_RmlEsc( state.dialog.choices[i] ) + "</div>";
+		}
+	}
+	host->SetInnerRML( html );
+}
+
+void CL_RmlRefreshDialogue( Rml::ElementDocument *doc )
+{
+	if ( !doc ) {
+		return;
+	}
+	CL_RmlBuildDialogue( doc );
+	CL_RmlCollectRows( doc );
+}
+
 // The document named by cl_rmlMenu, loaded when the name changes and hidden when
 // it empties. One at a time: this is a screen standing in for the old one, and
 // two screens standing in for one screen is not a thing to make possible by
@@ -1329,6 +1525,7 @@ void CL_RmlAssembleMenu( Rml::ElementDocument *doc, qboolean resetForceSpent )
 
 	CL_RmlBuildSaves( doc );
 	CL_RmlBuildDatapad( doc );
+	CL_RmlBuildDialogue( doc );
 	CL_RmlBuildBinds( doc );
 	CL_RmlBuildFailure( doc );
 	CL_RmlBuildError( doc );

@@ -113,3 +113,118 @@ inline float DF3_HudVisorHitChromatic( float hitIntensity, bool enabled )
 	}
 	return std::clamp( hitIntensity, 0.0f, 1.0f ) * 0.38f;
 }
+
+inline int DF3_HudClampPct( int pct )
+{
+	if ( pct < 0 ) {
+		return 0;
+	}
+	if ( pct > 100 ) {
+		return 100;
+	}
+	return pct;
+}
+
+inline const char *DF3_HudWeaponModeLabel( int mode )
+{
+	switch ( mode ) {
+	case 0: return "STUN";
+	case 1: return "KILL";
+	case 2: return "WIDE";
+	case 3: return "OVERLOAD";
+	default: return "STD";
+	}
+}
+
+inline const char *DF3_HudThermalStateLabel( int overheatState, int heatPct )
+{
+	if ( overheatState == 2 ) {
+		return "VENT LOCK";
+	}
+	if ( overheatState == 1 ) {
+		return "ACTIVE COOL";
+	}
+	if ( heatPct >= 75 ) {
+		return "HIGH HEAT";
+	}
+	return "NOMINAL";
+}
+
+inline void DF3_HudClampSweetSpot( int startPct, int endPct, int &outLeftPct, int &outWidthPct )
+{
+	const int s = DF3_HudClampPct( startPct );
+	const int e = std::max( s, DF3_HudClampPct( endPct ) );
+	outLeftPct = s;
+	outWidthPct = std::max( 2, e - s );
+}
+
+inline const char *DF3_HudZeroGModeLabel( int zeroGMode )
+{
+	switch ( zeroGMode ) {
+	case 1: return "MAG-LOCK";
+	case 2: return "EVA";
+	default: return nullptr;
+	}
+}
+
+inline void DF3_HudFormatO2( int o2Pct, char *out, size_t outSize )
+{
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	std::snprintf( out, outSize, "O2 %d%%", DF3_HudClampPct( o2Pct ) );
+}
+
+inline const char *DF3_HudSquadStanceLabel( int stance )
+{
+	switch ( stance ) {
+	case 0: return "FORM UP";
+	case 1: return "SEARCH";
+	case 2: return "SECURE";
+	case 3: return "RECALL";
+	default: return "FORM UP";
+	}
+}
+
+inline const char *DF3_HudSquadRoleTag( int role )
+{
+	switch ( role ) {
+	case 0: return "ENG";
+	case 1: return "MED";
+	default: return "TAC";
+	}
+}
+
+inline const char *DF3_HudSquadStatusLabel( int status )
+{
+	switch ( status ) {
+	case 1: return "INJ";
+	case 2: return "DOWN";
+	case 3: return "KIA";
+	case 4: return "BUSY";
+	case 5: return "MED";
+	default: return "RDY";
+	}
+}
+
+inline const char *DF3_HudContextMarkerLabel( int kind )
+{
+	switch ( kind ) {
+	case 1: return "REVIVE ALLY";
+	case 2: return "REPAIR / HACK";
+	case 3: return "SEAL BREACH";
+	case 4: return "ENGAGE TARGET";
+	case 5: return "HOLD POSITION";
+	case 6: return "BREACH DOOR";
+	case 7: return "PLACE ENHANCER";
+	default: return nullptr;
+	}
+}
+
+inline void DF3_HudClampMarkerScreen( float nx, float ny, float &outLeftPct, float &outTopPct )
+{
+	const float cx = std::isfinite( nx ) ? std::clamp( nx, 0.05f, 0.95f ) : 0.5f;
+	const float cy = std::isfinite( ny ) ? std::clamp( ny, 0.08f, 0.92f ) : 0.5f;
+	outLeftPct = cx * 100.0f;
+	outTopPct = cy * 100.0f;
+}

@@ -280,11 +280,14 @@ void WriteVersionHeaderArchive( const char *path, int savegameVersion ) {
 void TestSavegameVersionAndArchiveUseTypes() {
 	WriteVersionHeaderArchive( "mem://ver8.arc", 8 );
 	WriteVersionHeaderArchive( "mem://ver9.arc", 9 );
+	WriteVersionHeaderArchive( "mem://ver10.arc", 10 );
 
-	Check( !G_LevelArchiveValid( "mem://ver8.arc" ),
+	Check( G_LevelArchiveValid( "mem://ver8.arc" ) == 0,
 		"G_LevelArchiveValid rejects legacy SAVEGAME_VERSION 8" );
-	Check( G_LevelArchiveValid( "mem://ver9.arc" ) != 0,
-		"G_LevelArchiveValid accepts SAVEGAME_VERSION 9" );
+	Check( G_LevelArchiveValid( "mem://ver9.arc" ) == 0,
+		"G_LevelArchiveValid rejects legacy SAVEGAME_VERSION 9" );
+	Check( G_LevelArchiveValid( "mem://ver10.arc" ) != 0,
+		"G_LevelArchiveValid accepts SAVEGAME_VERSION 10" );
 
 	{
 		Archiver saveArc;

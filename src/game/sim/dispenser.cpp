@@ -19,8 +19,11 @@
 
 #include "_pch_cpp.h"
 #include "dispenser.h"
+#include "eps_grid.h"
 #include "sentient.h"
 #include "player.h"
+#include "weapon.h"
+#include "weapon_overheat.h"
 
 Event EV_Dispenser_SetMaxAmount
 (
@@ -219,7 +222,8 @@ void Dispenser::Think( void )
 
 	if ( _regenRate > 0.0f )
 	{
-		_amount += _regenRate * level.frametime;
+		const float epsScale = hz_sim::EpsGridManager::Get().GetMedbayRegenScale();
+		_amount += _regenRate * epsScale * level.frametime;
 
 		if ( _amount > _maxAmount )
 		{
@@ -400,9 +404,52 @@ bool Dispenser::dispenseStuff( Sentient *sent )
 		}
 		else if ( currentDispenseType == DISPENSE_TYPE_AMMO )
 		{
-			int ammoGiven;
-			ammoGiven = (int) sent->GiveAmmo( _dispenseSubtype, (int)amountToGive, false );
-			amountToGive = ammoGiven;
+			int budget = static_cast<int>( amountToGive );
+			int totalGiven = 0;
+
+			// R1: Prioritize replenishing finite special-charge pools for owned heavy/exotic weapons.
+			Item *cur = nullptr;
+			const int itemCount = sent->NumInventoryItems();
+			for ( int idx = 0; idx < itemCount && budget > 0; ++idx )
+			{
+				cur = sent->NextItem( cur );
+				if ( !cur )
+				{
+					break;
+				}
+				if ( !cur->isSubclassOf( Weapon ) )
+				{
+					continue;
+				}
+				Weapon *weap = static_cast<Weapon *>( cur );
+				if ( !hz_sim::IsSpecialChargeWeapon( *weap ) )
+				{
+					continue;
+				}
+				for ( int m = 0; m < MAX_FIREMODES && budget > 0; ++m )
+				{
+					const str ammoType = weap->GetAmmoType( static_cast<firemode_t>( m ) );
+					if ( !ammoType.length() || !Q_stricmp( ammoType.c_str(), "None" ) )
+					{
+						continue;
+					}
+					const int maxCnt = sent->MaxAmmoCount( ammoType );
+					const int curCnt = sent->AmmoCount( ammoType );
+					if ( maxCnt > 0 && curCnt < maxCnt )
+					{
+						const int given = sent->GiveAmmo( ammoType, budget, false );
+						totalGiven += given;
+						budget -= given;
+					}
+				}
+			}
+
+			if ( budget > 0 && _dispenseSubtype.length() > 0 )
+			{
+				totalGiven += sent->GiveAmmo( _dispenseSubtype, budget, false );
+			}
+
+			amountToGive = static_cast<float>( totalGiven );
 		}
 	}
 

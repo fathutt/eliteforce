@@ -281,6 +281,9 @@ struct BarrelChargeInput
 	bool firingPrimary = false;
 	bool firingAlt = false;
 	bool reloading = false;
+	float weaponHeat = 0.0f;
+	bool weaponOverheated = false;
+	int weaponOverheatState = 0;
 };
 
 struct BarrelChargeState
@@ -289,6 +292,8 @@ struct BarrelChargeState
 	float altFrac = 0.0f;
 	float heatPulse = 0.0f;
 	float reloadPhase = 0.0f;
+	float weaponHeat = 0.0f;
+	bool weaponOverheated = false;
 	bool lowAmmo = false;
 	bool empty = false;
 };
@@ -320,15 +325,23 @@ inline void StepBarrelCharge(BarrelChargeState& st, const BarrelChargeInput& in,
 		st.altFrac = 0.0f;
 	}
 
+	st.weaponHeat = std::clamp(in.weaponHeat, 0.0f, 1.0f);
+	st.weaponOverheated = in.weaponOverheated || (in.weaponOverheatState != 0);
+	if (st.weaponHeat > 0.01f) {
+		st.heatPulse = std::max(st.heatPulse, st.weaponHeat);
+	}
 	if (in.firingPrimary || in.firingAlt) {
 		st.heatPulse = std::min(1.0f, st.heatPulse + (in.firingAlt ? 0.85f : 0.48f));
 	}
 	if (dt > 0.0f) {
 		st.heatPulse *= std::exp(-dt / 0.18f);
+		if (st.weaponHeat > 0.01f) {
+			st.heatPulse = std::max(st.heatPulse, st.weaponHeat);
+		}
 		if (st.heatPulse < 0.005f) {
 			st.heatPulse = 0.0f;
 		}
-		if (in.reloading || st.lowAmmo) {
+		if (in.reloading || st.lowAmmo || st.weaponOverheated) {
 			st.reloadPhase = std::fmod(st.reloadPhase + dt * 6.5f, 2.0f * kPi);
 		} else {
 			st.reloadPhase = 0.0f;
@@ -354,16 +367,17 @@ inline void BuildBarrelChargeSegments(const BarrelChargeState& st,
 		const float threshold = (float)i + 0.05f;
 		seg.lit = !st.empty && (litExact > threshold);
 
-		if (reloading) {
+		if (reloading || st.weaponOverheated) {
 			const float waveIdx = (0.5f + 0.5f * std::sin(st.reloadPhase - (float)i * 0.7f));
-			seg.rgba[0] = (uint8_t)std::clamp((int)(235.0f * waveIdx), 24, 255);
-			seg.rgba[1] = (uint8_t)std::clamp((int)(180.0f * waveIdx), 40, 255);
-			seg.rgba[2] = 64;
-			seg.rgba[3] = (uint8_t)std::clamp((int)(210.0f * waveIdx), 50, 255);
+			seg.rgba[0] = (uint8_t)std::clamp((int)(255.0f * waveIdx), 48, 255);
+			seg.rgba[1] = (uint8_t)std::clamp((int)((st.weaponOverheated ? 120.0f : 180.0f) * waveIdx), 30, 255);
+			seg.rgba[2] = st.weaponOverheated ? 28 : 64;
+			seg.rgba[3] = (uint8_t)std::clamp((int)(225.0f * waveIdx), 60, 255);
 		} else if (seg.lit) {
-			const float r = st.lowAmmo ? (0.95f * pulse) : (0.15f + 0.80f * st.heatPulse);
-			const float g = st.lowAmmo ? 0.28f : (0.86f - 0.18f * st.heatPulse);
-			const float b = st.lowAmmo ? 0.18f : (1.00f - 0.45f * st.heatPulse);
+			const float h = std::max(st.heatPulse, st.weaponHeat);
+			const float r = st.lowAmmo ? (0.95f * pulse) : (0.15f + 0.85f * h);
+			const float g = st.lowAmmo ? 0.28f : (0.86f - 0.36f * h);
+			const float b = st.lowAmmo ? 0.18f : (1.00f - 0.85f * h);
 			seg.rgba[0] = (uint8_t)std::clamp((int)(r * 255.0f), 0, 255);
 			seg.rgba[1] = (uint8_t)std::clamp((int)(g * 255.0f), 0, 255);
 			seg.rgba[2] = (uint8_t)std::clamp((int)(b * 255.0f), 0, 255);

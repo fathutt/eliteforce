@@ -1005,6 +1005,9 @@ void Actor::Archive( Archiver &arc )
 	arc.ArchiveFloat( &lastPathCheck_Flee );
 	arc.ArchiveFloat( &lastPathCheck_Patrol );
 	arc.ArchiveBoolean( &testing );
+	arc.ArchiveBool( &_downedState );
+	arc.ArchiveBool( &_stunnedUnconscious );
+	arc.ArchiveFloat( &_nextZeroGWarnTime );
 
 	if ( isThinkOn() )
 		Wakeup();

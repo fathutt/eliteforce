@@ -39,6 +39,11 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "teammateroster.h"
 #include "talk.h"
 #include "equipment.h"
+#include "cloak_system.h"
+#include "squad_command.h"
+#include "zerog_system.h"
+#include <algorithm>
+#include <cctype>
 
 //
 // Name:        FallToDeathEvent()
@@ -1739,3 +1744,201 @@ void Actor::SetAimLeadFactors( Event *ev )
 	minLeadFactor = ev->GetFloat( 1 );
 	maxLeadFactor = ev->GetFloat( 2 );
 	}
+
+namespace
+{
+bool StrContainsNoCase( const char* haystack, const char* needle )
+{
+	if ( !haystack || !needle || !*needle )
+	{
+		return false;
+	}
+	for ( const char* p = haystack; *p; ++p )
+	{
+		size_t i = 0;
+		while ( needle[i] != '\0' && p[i] != '\0' &&
+				std::tolower( static_cast<unsigned char>( p[i] ) ) ==
+				std::tolower( static_cast<unsigned char>( needle[i] ) ) )
+		{
+			++i;
+		}
+		if ( needle[i] == '\0' )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+} // namespace
+
+bool Actor::IsScriptedPriorityLocked() const
+{
+	if ( mode == ACTOR_MODE_SCRIPT || GetActorFlag( ACTOR_FLAG_DIALOG_PLAYING ) )
+	{
+		return true;
+	}
+	if ( currentMasterState && !Q_stricmp( currentMasterState->getName(), "SCRIPTED" ) )
+	{
+		return true;
+	}
+	return false;
+}
+
+bool Actor::IsBorgActor() const
+{
+	return StrContainsNoCase( getArchetype().c_str(), "borg" ) ||
+		   StrContainsNoCase( model.c_str(), "borg" ) ||
+		   StrContainsNoCase( targetname.c_str(), "borg" );
+}
+
+void Actor::EnterUnconsciousStun( float durationSec )
+{
+	if ( deadflag )
+	{
+		return;
+	}
+	_stunnedUnconscious = true;
+	health = std::max( health, 1.0f );
+	SetActorFlag( ACTOR_FLAG_STUNNED, true );
+	stunned_end_time = level.time + durationSec;
+	takedamage = DAMAGE_NO;
+	enemyManager->ClearCurrentEnemy();
+	EndAllBehaviors();
+	TurnAIOff();
+	startStasis();
+	PostEvent( EV_StopStasis, durationSec );
+}
+
+void Actor::EnterActorDowned()
+{
+	_downedState = true;
+	deadflag = DEAD_NO;
+	health = 1.0f;
+	takedamage = DAMAGE_NO;
+	velocity = vec_zero;
+	edict->s.eFlags |= hz_sim::kEfActorDowned;
+	enemyManager->ClearCurrentEnemy();
+	EndAllBehaviors();
+	TurnAIOff();
+	const int slot = hz_sim::SquadCommandManager::Get().FindSlotByEntNum( entnum );
+	if ( slot >= 0 )
+	{
+		hz_sim::SquadCommandManager::Get().SetMemberDowned( slot, true );
+	}
+}
+
+void Actor::ReviveActorFromDowned()
+{
+	if ( !_downedState )
+	{
+		return;
+	}
+	_downedState = false;
+	deadflag = DEAD_NO;
+	health = std::max( 45.0f, max_health * 0.45f );
+	takedamage = DAMAGE_AIM;
+	edict->s.eFlags &= ~hz_sim::kEfActorDowned;
+	TurnAIOn();
+	const int slot = hz_sim::SquadCommandManager::Get().FindSlotByEntNum( entnum );
+	if ( slot >= 0 )
+	{
+		hz_sim::SquadCommandManager::Get().SetMemberDowned( slot, false );
+	}
+}
+
+void Actor::UpdateHazardCloakAndZeroG( float dt )
+{
+	auto& cloak = hz_sim::CloakSystemManager::Get();
+	cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
+
+	const bool isMoving = ( velocity.lengthSquared() > 25.0f ) || GetActorFlag( ACTOR_FLAG_HAVE_MOVED );
+	if ( cloak.StepAcousticTrail( entnum, dt, isMoving ) )
+	{
+		vec3_t soundPos = { origin.x, origin.y, origin.z };
+		gi.Sound( &soundPos, entnum, CHAN_BODY, "snd_step", 0.22f, 220.0f, 1.0f, qfalse );
+	}
+
+	const float pos[3] = { origin.x, origin.y, origin.z };
+	const auto& zg = hz_sim::ZeroGSystem::Get();
+	const bool inZeroG = zg.IsPointInZeroG( pos );
+	const bool inVacuum = zg.IsPointInVacuum( pos );
+
+	const bool hasMagBoots = IsBorgActor() || ( actortype == IS_TEAMMATE || actortype == IS_FRIEND );
+	if ( zg.ShouldEntityFloat( pos, hasMagBoots ) )
+	{
+		float pullVel[3]{};
+		if ( zg.ComputeBreachPull( pos, pullVel ) )
+		{
+			velocity.x += pullVel[0] * std::max( dt, 0.01f );
+			velocity.y += pullVel[1] * std::max( dt, 0.01f );
+			velocity.z += pullVel[2] * std::max( dt, 0.01f );
+		}
+		// Counteract gravity for unbooted actors floating in Zero-G zones.
+		if ( !deadflag )
+		{
+			groundentity = nullptr;
+			velocity.z = std::clamp( velocity.z + ( sv_gravity->value * 0.90f * std::max( dt, 0.01f ) ), -80.0f, 36.0f );
+		}
+	}
+
+	if ( IsBorgActor() )
+	{
+		if ( inZeroG || inVacuum )
+		{
+			edict->s.eFlags |= hz_sim::kEfMagBootsActive;
+		}
+		else
+		{
+			edict->s.eFlags &= ~hz_sim::kEfMagBootsActive;
+		}
+	}
+	else if ( actortype == IS_TEAMMATE || actortype == IS_FRIEND )
+	{
+		if ( inZeroG || inVacuum )
+		{
+			edict->s.eFlags |= ( hz_sim::kEfMagBootsActive | hz_sim::kEfSuitShieldActive );
+			if ( level.time >= _nextZeroGWarnTime )
+			{
+				_nextZeroGWarnTime = level.time + 12.0f;
+				Chatter( "snd_suit_warning", 100.0f, 0.8f );
+			}
+			std::vector<hz_sim::BreachHazardSphere> hazards;
+			zg.GetActiveBreachHazards( hazards );
+			for ( const hz_sim::BreachHazardSphere& h : hazards )
+			{
+				const Vector delta = origin - Vector( h.origin[0], h.origin[1], h.origin[2] );
+				const float safeDist = h.radius + 96.0f;
+				const float distSq = delta.lengthSquared();
+				if ( distSq < safeDist * safeDist && distSq > 1.0f )
+				{
+					Vector away = delta;
+					away.z = 0.0f;
+					away.normalize();
+					velocity += away * ( 180.0f * std::max( dt, 0.01f ) );
+				}
+			}
+		}
+		else
+		{
+			edict->s.eFlags &= ~( hz_sim::kEfMagBootsActive | hz_sim::kEfSuitShieldActive );
+		}
+	}
+
+	if ( actortype == IS_TEAMMATE )
+	{
+		auto& sq = hz_sim::SquadCommandManager::Get();
+		const int slot = sq.FindSlotByEntNum( entnum );
+		if ( slot >= 0 )
+		{
+			sq.SetMemberScripted( slot, IsScriptedPriorityLocked() );
+		}
+		if ( _downedState )
+		{
+			edict->s.eFlags |= hz_sim::kEfActorDowned;
+		}
+		else
+		{
+			edict->s.eFlags &= ~hz_sim::kEfActorDowned;
+		}
+	}
+}

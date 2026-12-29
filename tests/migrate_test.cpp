@@ -1515,7 +1515,7 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
     CHECK(ConvertSabersToDfscript(saberSrc, out, err));
     CHECK(validateSection(out, desc) && desc.counts.sabers == 1);
 
-    // 4. Vehicle weapons (.vwp), vehicles (.veh), and NPCs (.npc) converters,
+    // 4. Legacy vehicle converters are disabled (REF-08); NPCs (.npc) converter stays active,
     // plus validation of the migrated games/shared/template/**/*.dfscript files.
     {
         const std::string vwpText =
@@ -1526,8 +1526,7 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
             "  speed 4000\n"
             "  damage 25\n"
             "}\n";
-        CHECK(ConvertVehicleWeaponsToDfscript(vwpText, out, err));
-        CHECK(validateSection(out, desc) && desc.counts.vehicleWeapons == 1);
+        CHECK(!ConvertVehicleWeaponsToDfscript(vwpText, out, err));
 
         const std::string vehText =
             "atst_drivable {\n"
@@ -1538,8 +1537,7 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
             "  armor 800\n"
             "  weap1 atst_drivable_main\n"
             "}\n";
-        CHECK(ConvertVehiclesToDfscript(vehText, out, err));
-        CHECK(validateSection(out, desc) && desc.counts.vehicles == 1);
+        CHECK(!ConvertVehiclesToDfscript(vehText, out, err));
 
         const std::string npcText =
             "atst_drivable {\n"

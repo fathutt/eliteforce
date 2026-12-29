@@ -349,6 +349,44 @@ void main()
 		return;
 	}
 
+	// CLOAK-01: Optical cloaking HDR background refraction + velocity-scaled Fresnel motion ripple.
+	if ( u_global.overlayParams.x > 7.5 && u_global.overlayParams.x < 8.5 )
+	{
+		vec3 V = normalize( u_camera.viewOrigin.xyz - var_WorldPos );
+		vec3 N = normalize( var_WorldNormal );
+		if ( dot( N, V ) < 0.0 )
+			N = -N;
+
+		float NdotV = clamp( dot( N, V ), 0.001, 1.0 );
+		float rimPow = max( u_global.overlayColor.w, 2.0 );
+		float fresnel = pow( 1.0 - NdotV, rimPow );
+
+		float cloakInt = clamp( u_global.overlayParams.y, 0.0, 1.0 );
+		float t = u_global.overlayParams.z + u_global.overlayParams.w;
+
+		float waveA = sin( var_WorldPos.z * 0.22 - t * 7.5 + var_WorldPos.x * 0.09 );
+		float waveB = cos( ( var_WorldPos.x - var_WorldPos.y ) * 0.18 + t * 5.2 );
+		float rippleAmt = ( 0.15 + 0.85 * cloakInt ) * ( 0.35 + 0.65 * fresnel );
+		vec2 rippleUv = vec2( waveA, waveB ) * ( 0.0075 * rippleAmt );
+
+		float fade = EdgeFade( uvG + rippleUv );
+		vec2 sampleR = mix( baseUV, uvR + rippleUv * 0.86, fade );
+		vec2 sampleG = mix( baseUV, uvG + rippleUv,        fade );
+		vec2 sampleB = mix( baseUV, uvB + rippleUv * 1.14, fade );
+
+		float blurLod = clamp( cloakInt * 0.35, 0.0, 0.5 );
+		vec3 bgHDR;
+		bgHDR.r = textureLod( texture0, sampleR, blurLod ).r;
+		bgHDR.g = textureLod( texture0, sampleG, blurLod ).g;
+		bgHDR.b = textureLod( texture0, sampleB, blurLod ).b;
+
+		float rippleRing = pow( 0.5 + 0.5 * waveA * waveB, 4.0 );
+		vec3 cloakRim = u_global.overlayColor.rgb * ( fresnel * ( 0.12 + 0.72 * cloakInt ) + rippleRing * 0.28 * cloakInt );
+		vec3 finalColor = bgHDR + cloakRim;
+		out_color = vec4( max( finalColor, vec3( 0.0 ) ), frag_color0.a );
+		return;
+	}
+
 	// Legacy distortion / RF_DISTORTION path (unchanged).
 	float fade = EdgeFade( uvG );
 

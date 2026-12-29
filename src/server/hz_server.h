@@ -101,6 +101,34 @@ struct EntitySnapshot
 	bool sendOnce = false;
 	uint32_t spawnGen = 0;
 	uint64_t hiddenSurfaceMask = 0;
+	int cloakState = 0; // 0=Revealed, 1=Flickering, 2=Cloaked
+	bool tachyonTagged = false;
+	bool magBootsActive = false;
+	bool suitShieldActive = false;
+	bool actorDowned = false;
+};
+
+struct SquadMemberSnapshot
+{
+	char name[16] = {};
+	int role = 2;
+	int healthPct = 100;
+	int shieldPct = 100;
+	int status = 0;
+};
+
+struct DmgPanelEventSnapshot
+{
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float radius = 96.0f;
+};
+
+struct HullBreachSnapshot
+{
+	int id = 0;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	int stage = 0;
+	float pullRadius = 512.0f;
 };
 
 struct PlayerSnapshot
@@ -153,6 +181,66 @@ struct PlayerSnapshot
 	float reverbLevel = 0.0f;
 	std::string reverbZone;
 	std::array<float, 32> dynamicLights{};
+
+	// Thermal, weapon mode & shield adaptation (R1 / PHASER-01 / BORG-01).
+	float weaponHeat = 0.0f;
+	bool weaponOverheated = false;
+	int weaponOverheatState = 0; // 0=nominal, 1=overheated, 2=vent_penalty
+	float weaponVentProgress = 0.0f;
+	float coolWinMin = 0.42f;
+	float coolWinMax = 0.66f;
+	int weaponMode = 1;
+	int weaponFreqBand = 0;
+	bool shieldAdaptedWarn = false;
+	bool collectiveSyncPulse = false;
+	float collectiveSyncOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	float collectiveSyncRadius = 1024.0f;
+	int collectiveSyncFreqBand = 0;
+
+	// Zero-G / vacuum (ZEROG-01).
+	int zeroGMode = 0;
+	bool inVacuum = false;
+	float o2Pct = 100.0f;
+	bool helmetSealed = false;
+
+	// Squad telemetry & contextual marker (SQUAD-01).
+	SquadMemberSnapshot squadMembers[3]{};
+	int squadStance = 0;
+	int downedBleedoutPct = 0;
+	bool ctxMarkerValid = false;
+	int ctxMarkerKind = 0;
+	float ctxMarkerPos[3] = { 0.0f, 0.0f, 0.0f };
+	float ctxMarkerScreenX = 0.5f;
+	float ctxMarkerScreenY = 0.5f;
+
+	// EPS Power Grid (EPS-01).
+	int epsBudgetMW = 100;
+	int epsAlloc[4] = { 25, 25, 25, 25 };
+	bool epsBlackout = false;
+
+	// Starfleet Progression (PROG-01).
+	int techData = 0;
+	int bioData = 0;
+	int tactData = 0;
+	uint32_t unlockedModulesMask = 0;
+	uint32_t equippedModulesMask = 0;
+	uint32_t perksMask = 0;
+	uint32_t squadPerksMask = 0;
+
+	// Cloak / Tachyon & Pattern Enhancers (CLOAK-01 / TRANS-01).
+	int tachyonTargetsVisible = 0;
+	int enhancersPlaced = 0;
+
+	// Hub Branching Dialogue (HUB-03).
+	bool dialogActive = false;
+	std::string dialogSpeaker;
+	std::string dialogPrompt;
+	int dialogChoiceCount = 0;
+	std::array<std::string, 4> dialogChoices{};
+
+	// Holodeck Simulation (HOLO-01).
+	int holoMode = 0;
+	bool holoMalfunction = false;
 };
 
 struct VfsOps
@@ -265,6 +353,8 @@ public:
 	void GetObjectives(std::vector<ObjectiveSnapshot>& out) const;
 	void DrainSoundEvents(std::vector<SoundEvent>& out);
 	void DrainHitMarkEvents(std::vector<HitMarkEvent>& out);
+	void DrainDmgPanelEvents(std::vector<DmgPanelEventSnapshot>& out);
+	void GetHullBreaches(std::vector<HullBreachSnapshot>& out) const;
 	void DrainServerCommands(std::vector<std::string>& out);
 	void DrainConsoleCommands(std::vector<std::string>& out);
 	const std::vector<std::string>& LogLines() const;
@@ -292,6 +382,9 @@ bool QueryActiveNavPath(const float startZUp[3],
 						const float endZUp[3],
 						std::vector<std::array<float, 3>>& outWaypoints);
 bool QueryActiveNavNearest(const float posZUp[3], float outZUp[3]);
+
+// Shared Jolt physics step for cgame-side debris pools when active (hz_asset_bridge.cpp).
+bool StepSharedPhysics(float dtSec);
 
 } // namespace hz_sv
 

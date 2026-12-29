@@ -19,7 +19,11 @@ Foundation.
 #include "client/vmachine.h"
 #include "audio/snd_public.h"
 #include "core/game_desc.h"
+#include "engine/api/datapad.h"
 #include <cmath>
+
+extern void CL_RmlRefreshDialogue( Rml::ElementDocument *doc );
+extern bool CL_RmlConsumeDialogRefresh( void );
 
 extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
 
@@ -740,6 +744,11 @@ void CL_RmlGoto( const char *document )
 	Cvar_Set( "cl_rmlMenu", document );
 }
 
+static qboolean CL_RmlIsDialogueDoc( const char *docPath )
+{
+	return ( docPath && docPath[0] && !Q_stricmp( docPath, "rml/dialogue.rml" ) ) ? qtrue : qfalse;
+}
+
 static void CL_RmlSyncDiegeticPadd( void );
 
 // Back one, or out.
@@ -750,10 +759,16 @@ static void CL_RmlSyncDiegeticPadd( void );
 void CL_RmlBack( void )
 {
 	const char *to = "";
+	const bool closingDialogue = CL_RmlIsDialogueDoc( rml_menu_name ) ||
+		( cl_rmlMenu && CL_RmlIsDialogueDoc( cl_rmlMenu->string ) );
 
 	if ( rml_menu_depth > 0 ) {
 		rml_menu_depth--;
 		to = rml_menu_back[rml_menu_depth];
+	}
+
+	if ( closingDialogue && cls.state == CA_ACTIVE ) {
+		Cmd_ExecuteString( "dialog_choice -1" );
 	}
 
 	CL_RmlPlayUiSound( RmlUiSfx::Back );
@@ -1069,6 +1084,7 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		{ "mainMenu",			"rml/main.rml" },
 		{ "ingame",				"rml/ingame.rml" },
 		{ "datapad",			"rml/datapad.rml" },
+		{ "dialogue",			"rml/dialogue.rml" },
 		{ "ingamesavemenu",		"rml/save.rml" },
 		{ "ingameloadmenu",		"rml/load.rml" },
 		{ "controls",			"rml/controls.rml" },
@@ -1276,7 +1292,7 @@ qboolean CL_RmlWantsBackdropBlur( void )
 		return qfalse;
 	}
 	const char *menuStr = ( cl_rmlMenu && cl_rmlMenu->string[0] ) ? cl_rmlMenu->string : rml_menu_name;
-	if ( CL_RmlIsDiegeticPaddDoc( menuStr ) ) {
+	if ( CL_RmlIsDiegeticPaddDoc( menuStr ) || CL_RmlIsDialogueDoc( menuStr ) ) {
 		return qfalse;
 	}
 	const qboolean menuActive = ( ( cl_rmlMenu && cl_rmlMenu->string[0] )
@@ -1430,6 +1446,28 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 			return qtrue;
 		}
 		return qfalse;
+	}
+
+	if ( CL_RmlIsDialogueDoc( rml_menu_name ) ) {
+		int numChoice = -1;
+		if ( key >= A_1 && key <= A_4 ) {
+			numChoice = key - A_1;
+		} else if ( key == A_KP_1 ) {
+			numChoice = 0;
+		} else if ( key == A_KP_2 ) {
+			numChoice = 1;
+		} else if ( key == A_KP_3 ) {
+			numChoice = 2;
+		} else if ( key == A_KP_4 ) {
+			numChoice = 3;
+		}
+		if ( numChoice >= 0 ) {
+			const char *choiceId = va( "dialog_choice_%d", numChoice );
+			if ( rml_menu->GetElementById( choiceId ) && CL_RmlActivate( choiceId ) ) {
+				CL_RmlPlayUiSound( RmlUiSfx::Click );
+			}
+			return qtrue;
+		}
 	}
 
 	switch ( key )
@@ -1845,6 +1883,36 @@ qboolean CL_RmlEnsureContext( void )
 void CL_RmlFrame( void )
 {
 	CL_RmlCheckLanguageReload();
+
+	// HUB-03: Automatically present/refresh/close non-blocking branching dialogue overlay
+	// whenever HubDialogueManager activates or advances a conversation node.
+	if ( rml_active && cls.state == CA_ACTIVE && cls.cgameStarted && cl_rmlMenu ) {
+		static std::string s_lastDlgSig;
+		datapadState_t dp{};
+		VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&dp );
+		const bool dlgActive = ( dp.version == DATAPAD_VERSION && dp.dialog.active != 0 );
+		const char *curMenu = cl_rmlMenu->string[0] ? cl_rmlMenu->string : rml_menu_name;
+		if ( dlgActive ) {
+			const std::string sig = std::string( dp.dialog.speaker ) + "|" + dp.dialog.prompt + "|" +
+				std::to_string( dp.dialog.choiceCount );
+			if ( !curMenu[0] && !rml_menu && !rml_menu_closing ) {
+				s_lastDlgSig = sig;
+				CL_RmlSetActiveMenu( "dialogue" );
+			} else if ( rml_menu && CL_RmlIsDialogueDoc( rml_menu_name ) &&
+						( CL_RmlConsumeDialogRefresh() || sig != s_lastDlgSig ) ) {
+				s_lastDlgSig = sig;
+				CL_RmlRefreshDialogue( rml_menu );
+			}
+		} else {
+			s_lastDlgSig.clear();
+			if ( CL_RmlIsDialogueDoc( curMenu ) ) {
+				rml_menu_depth = 0;
+				rml_menu_navigating = qtrue;
+				Cvar_Set( "cl_rmlMenu", "" );
+			}
+		}
+	}
+
 	const qboolean wantTest = ( cl_rmlTest && cl_rmlTest->integer ) ? qtrue : qfalse;
 	const qboolean wantInspector = ( cl_inspector && cl_inspector->integer ) ? qtrue : qfalse;
 	// rml_menu_closing is in here for a reason that is easy to lose: on the way
@@ -1972,6 +2040,8 @@ void CL_RmlFrame( void )
 		? cl_rmlMenu->string : rml_menu_name;
 	const qboolean isDiegeticPadd = ( cls.state == CA_ACTIVE &&
 		CL_RmlIsDiegeticPaddDoc( activeMenuDoc ) ) ? qtrue : qfalse;
+	const qboolean isDialogue = ( cls.state == CA_ACTIVE &&
+		CL_RmlIsDialogueDoc( activeMenuDoc ) ) ? qtrue : qfalse;
 	const qboolean hideHudForMenu = ( wantBlur || isDiegeticPadd ) ? qtrue : qfalse;
 	if ( rml_menu ) {
 		rml_menu->SetClass( "backdrop-blur", wantBlur ? true : false );
@@ -1989,9 +2059,9 @@ void CL_RmlFrame( void )
 		}
 	}
 	if ( rml_subtitles ) {
-		if ( hideHudForMenu && rml_subtitles->IsVisible() ) {
+		if ( hideHudForMenu && !isDialogue && rml_subtitles->IsVisible() ) {
 			rml_subtitles->Hide();
-		} else if ( !hideHudForMenu && wantSubtitles && !rml_subtitles->IsVisible() ) {
+		} else if ( ( !hideHudForMenu || isDialogue ) && wantSubtitles && !rml_subtitles->IsVisible() ) {
 			rml_subtitles->Show();
 		}
 	}
@@ -2010,10 +2080,10 @@ void CL_RmlFrame( void )
 		CL_RmlConsole();
 	}
 
-	// AND THE GAME STOPS WHILE A SCREEN IS UP.
+	// AND THE GAME STOPS WHILE A SCREEN IS UP (except non-blocking branching dialogue).
 	{
 		const qboolean want = ( ( rml_menu || rml_menu_closing ) &&
-			cls.state == CA_ACTIVE ) ? qtrue : qfalse;
+			cls.state == CA_ACTIVE && !isDialogue ) ? qtrue : qfalse;
 
 		if ( want != rml_paused ) {
 			rml_paused = want;

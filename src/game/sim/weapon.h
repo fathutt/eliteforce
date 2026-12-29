@@ -26,9 +26,13 @@ class Weapon;
 #include "item.h"
 #include "ammo.h"
 #include "sentient.h"
+#include "weapon_overheat.h"
+#include "phaser_modes.h"
 
 extern Event EV_Weapon_GiveStartingAmmo;
 extern Event EV_Weapon_GiveAmmoBoost;
+extern Event EV_Weapon_CyclePhaserMode;
+extern Event EV_Weapon_Remodulate;
 
 #define TargetIdleTime 0.2
 // GAME-10: Externalized events for decomposed translation units
@@ -334,6 +338,11 @@ class Weapon : public Item
 
 		bool			_allowAutoSwitch;
 
+		hz_sim::WeaponThermalState thermalState_;
+		hz_sim::PhaserMode phaserMode_;
+		int freqBand_;
+		bool lastReloadButton_;
+
 		float			_nextSwitchTime;
 
 		void			SetMaxRangeEvent( Event *ev );
@@ -624,6 +633,17 @@ class Weapon : public Item
 		void					setNextSwitchTime( Event *ev );
 		void					setNextSwitchTime( float time );
 
+		const hz_sim::WeaponThermalState& GetThermalState( void ) const { return thermalState_; }
+		hz_sim::WeaponThermalState& GetThermalStateMutable( void ) { return thermalState_; }
+		hz_sim::PhaserMode		GetPhaserMode( void ) const { return phaserMode_; }
+		void					SetPhaserMode( hz_sim::PhaserMode mode ) { phaserMode_ = mode; }
+		void					CycleSpecialPhaserMode( void );
+		void					CyclePhaserModeEvent( Event *ev );
+		int						GetFreqBand( void ) const { return freqBand_; }
+		void					SetFreqBand( int band );
+		void					Remodulate( void );
+		void					RemodulateEvent( Event *ev );
+
 		/* virtual */ void		ArchivePersistantData( Archiver &arc );
    };
 
@@ -911,6 +931,14 @@ inline void Weapon::Archive( Archiver &arc )
 	arc.ArchiveBool( &_allowAutoSwitch );
 
 	arc.ArchiveFloat( &_nextSwitchTime );
+
+	hz_sim::ArchiveThermalState( arc, thermalState_ );
+	ArchiveEnum( phaserMode_, hz_sim::PhaserMode );
+	arc.ArchiveInteger( &freqBand_ );
+	if ( arc.Loading() )
+	{
+		lastReloadButton_ = false;
+	}
    }
 
 inline void Weapon::ArchivePersistantData( Archiver &arc )
@@ -921,6 +949,8 @@ inline void Weapon::ArchivePersistantData( Archiver &arc )
 	{
 		arc.ArchiveInteger( &ammo_in_clip[i] );
 	}
+	ArchiveEnum( phaserMode_, hz_sim::PhaserMode );
+	arc.ArchiveInteger( &freqBand_ );
 }
 
 typedef SafePtr<Weapon> WeaponPtr;

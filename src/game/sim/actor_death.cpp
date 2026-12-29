@@ -34,6 +34,12 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "teammateroster.h"
 #include "talk.h"
 #include "equipment.h"
+#include "cloak_system.h"
+#include "holodeck_sim.h"
+#include "phaser_modes.h"
+#include "progression_system.h"
+#include "squad_command.h"
+#include "weapon_overheat.h"
 
 void Actor::Dead( Event * )
 	{
@@ -166,6 +172,53 @@ void Actor::Killed( Event *ev )
 
 	if ( ev->NumArgs() > 5 )
 		weapon = (Weapon *)ev->GetEntity( 6 );
+
+	bool phaserStunHit = ( means_of_death == MOD_STASIS || hz_sim::IsStunDamageActive() );
+	if ( !phaserStunHit && means_of_death == MOD_PHASER )
+	{
+		if ( weapon )
+		{
+			phaserStunHit = ( weapon->GetPhaserMode() == hz_sim::PhaserMode::Stun ) ||
+							!Q_stricmp( weapon->getName().c_str(), "Phaser-stx" );
+		}
+		else if ( attacker && attacker->isSubclassOf( Sentient ) )
+		{
+			Sentient* s = static_cast<Sentient*>( attacker );
+			const weaponhand_t hands[3] = { WEAPON_RIGHT, WEAPON_LEFT, WEAPON_DUAL };
+			for ( weaponhand_t h : hands )
+			{
+				if ( Weapon* aw = s->GetActiveWeapon( h ) )
+				{
+					if ( aw->GetPhaserMode() == hz_sim::PhaserMode::Stun )
+					{
+						phaserStunHit = true;
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	if ( phaserStunHit || hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal() )
+	{
+		EnterUnconsciousStun( 12.0f * hz_sim::ProgressionSystem::Get().GetStasisDurationMultiplier() );
+		return;
+	}
+
+	if ( actortype == IS_TEAMMATE && !fallingDeath &&
+		 means_of_death != MOD_SUICIDE && means_of_death != MOD_GIB &&
+		 !_downedState && hz_sim::SquadCommandManager::Get().FindSlotByEntNum( entnum ) >= 0 )
+	{
+		EnterActorDowned();
+		return;
+	}
+
+	{
+		auto& cloak = hz_sim::CloakSystemManager::Get();
+		cloak.SetCloaked( entnum, false );
+		cloak.SetTachyonTagged( entnum, false );
+		cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
+	}
 
 	// Update boss health if necessary
 
@@ -453,6 +506,26 @@ void Actor::Killed( Event *ev )
 
 	SpawnItems();
 	DropItemsOnDeath();
+
+	if ( actortype == IS_ENEMY || actortype == IS_MONSTER )
+	{
+		const Weapon* killerWeap = weapon;
+		if ( !killerWeap && attacker && attacker->isSubclassOf( Sentient ) )
+		{
+			Sentient* sAtt = static_cast<Sentient*>( attacker );
+			killerWeap = sAtt->GetActiveWeapon( WEAPON_DUAL );
+			if ( !killerWeap )
+			{
+				killerWeap = sAtt->GetActiveWeapon( WEAPON_RIGHT );
+			}
+			if ( !killerWeap )
+			{
+				killerWeap = sAtt->GetActiveWeapon( WEAPON_LEFT );
+			}
+		}
+		const float dropPos[3] = { centroid.x, centroid.y, centroid.z };
+		hz_sim::TryDropSpecialChargeAmmo( killerWeap, dropPos );
+	}
 
 	if ( means_of_death == MOD_GIB )
 		{

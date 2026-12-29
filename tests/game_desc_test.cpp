@@ -255,29 +255,33 @@ void TestGameDescStrictAst02()
 			   Has( err, "damage" ) );
 	}
 
-	// 6. AST-02 refusal: vehicle referencing unknown vehicle_weapon.
+	// 6. AST-02 refusal: legacy vehicles / vehicle_weapons sections are rejected (REF-08).
 	{
-		std::string bad = validBase +
+		std::string badVeh = validBase +
+			"\nvehicles {\n"
+			"  swoop {\n"
+			"    type: VH_SPEEDER\n"
+			"    model: swoop\n"
+			"    speed_max: 900\n"
+			"  }\n"
+			"}\n";
+		std::map<std::string, std::string> files = {{"game.dfscript", badVeh}};
+		df3GameDesc_t desc;
+		std::string err;
+		CHECK( !DF3_GameDesc_LoadFromReader( "game.dfscript", MapReader( files ), desc, err ) &&
+			   Has( err, "vehicles" ) );
+
+		std::string badVW = validBase +
 			"\nvehicle_weapons {\n"
 			"  laser {\n"
 			"    name: laser\n"
 			"    damage: 25\n"
 			"    speed: 2000\n"
 			"  }\n"
-			"}\n"
-			"vehicles {\n"
-			"  swoop {\n"
-			"    type: VH_SPEEDER\n"
-			"    model: swoop\n"
-			"    speed_max: 900\n"
-			"    weapon_1: missing_gun\n"
-			"  }\n"
 			"}\n";
-		std::map<std::string, std::string> files = {{"game.dfscript", bad}};
-		df3GameDesc_t desc;
-		std::string err;
+		files["game.dfscript"] = badVW;
 		CHECK( !DF3_GameDesc_LoadFromReader( "game.dfscript", MapReader( files ), desc, err ) &&
-			   Has( err, "missing_gun" ) );
+			   Has( err, "vehicle_weapons" ) );
 	}
 
 	// 7. Full multi-section load with %base + @extend + difficulty blocks + force + sabers + templates.

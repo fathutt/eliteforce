@@ -25,7 +25,6 @@ Foundation.
 typedef enum {
 	HUDSEL_NONE = 0,
 	HUDSEL_WEAPON,
-	HUDSEL_FORCE,
 	HUDSEL_INVENTORY
 } hudSelectKind_t;
 
@@ -35,6 +34,16 @@ typedef enum {
 #define HUD_BOSS_NAME_MAX	64
 #define HUD_WEAPON_NAME_MAX	64
 #define HUD_OBJECTIVE_MAX	128
+#define HUD_SQUAD_NAME_MAX	16
+#define HUD_SQUAD_MAX		3
+
+typedef struct {
+	char	name[HUD_SQUAD_NAME_MAX];
+	int		role;
+	int		healthPct;
+	int		shieldPct;
+	int		status;
+} hudSquadMember_t;
 
 typedef struct {
 	int		version;
@@ -50,15 +59,9 @@ typedef struct {
 	int		reserveAmmo;		// secondary energy/reserve pool (-1 when unused)
 	int		reserveMax;
 	int		altAmmo;			// alt-fire shots (-1 when unused)
-	int		forcePower;			// ps->forcePower
-	int		forceKnown;			// ps->forcePowersKnown bitmask
 
 	// Mode-specific gauges (0..100, or -1 when not applicable).
-	int		modeValue;			// emplaced/turret/vehicle hull or shield percent
-	int		vehSpeed;
-	int		vehTurbo;
-	int		vehAmmo0;
-	int		vehAmmo1;
+	int		modeValue;			// emplaced/turret hull or shield percent
 
 	// Selection overlay (replaces STAT_HUD_SELECT / "selcursor").
 	int		selectKind;			// hudSelectKind_t
@@ -71,11 +74,10 @@ typedef struct {
 	int		batteryMax;
 	int		zoomMode;
 	int		zoomFov;			// current zoom FOV in degrees
-	int		zoomCharge;			// disruptor alt-fire charge percent (0..100)
+	int		zoomCharge;			// sniper/disruptor alt-fire charge percent (0..100)
 	int		viewYaw;			// normalized heading in degrees [0..359]
 	int		useableHint;
 	int		turretOverlay;
-	int		forceSight;
 	unsigned int viewModeMask;	// EF2 tricorder active viewMode bitmask (bits >= 1)
 	int		bossActive;
 	int		bossHealth;
@@ -89,4 +91,34 @@ typedef struct {
 	float	visorLagX;			// degrees of horizontal lag (negative/positive)
 	float	visorLagY;			// degrees of vertical lag + landing heave
 	float	visorHitIntensity;	// 0..1 shield/health impact ripple intensity
+
+	// Energy weapon thermal and active-cooling telemetry (R1).
+	int		weaponHeatPct;
+	int		weaponOverheatState;
+	int		weaponVentPct;
+	int		coolWinStartPct;
+	int		coolWinEndPct;
+
+	// Zero-G / vacuum telemetry (ZEROG-01).
+	int		zeroGMode;			// 0=grav, 1=maglock, 2=eva
+	int		inVacuum;
+	int		o2Pct;
+
+	// Weapon mode & adaptation telemetry (PHASER-01 / BORG-01).
+	int		weaponMode;
+	int		weaponFreqBand;
+	int		shieldAdaptedWarn;
+
+	// Squad & contextual marker telemetry (SQUAD-01).
+	hudSquadMember_t squad[HUD_SQUAD_MAX];
+	int		squadStance;
+	int		downedBleedoutPct;
+	int		ctxMarkerValid;
+	int		ctxMarkerKind;
+	float	ctxMarkerX;
+	float	ctxMarkerY;
+
+	// Tachyon scan & transporter enhancers telemetry (CLOAK-01 / TRANS-01).
+	int		tachyonTargetsVisible;
+	int		enhancersPlaced;
 } hudState_t;

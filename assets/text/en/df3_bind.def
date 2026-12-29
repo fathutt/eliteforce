@@ -52,3 +52,13 @@ SAVE_QUICK "quick save"
 LOAD_QUICK "quick load"
 UIMENU_INGAMESAVEMENU "save game"
 UIMENU_INGAMELOADMENU "load game"
+
+# Tactical
+MAGLOCK "toggle mag-boots"
+PHASER_MODE "cycle phaser mode"
+REMODULATE "remodulate frequency"
+SQUAD_CONTEXT "squad context order"
+SQUAD_FORMUP "squad form up"
+SQUAD_SEARCH "squad search"
+SQUAD_SECURE "squad secure"
+SQUAD_RECALL "squad recall"

@@ -25,11 +25,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../server/exe_headers.h"
 
 #include <atomic>
+#include <limits>
+#include <string>
 
 #include "tr_common.h"
 #include "../common/image_header.h"
 #include "asset/dfm.h"
 #include "asset/ktx2.h"
+#include "bc7enc_rdo/bc7decomp.h"
 
 const int MAX_IMAGE_LOADERS = 10;
 struct ImageLoaderMap
@@ -639,6 +642,130 @@ void R_RegisterBatchReport( void )
 
 static std::atomic<int> tr_imageFromData{ 0 };
 
+// Software KTX2 -> RGBA8 decoder for callers of R_LoadImage (sky cubemap faces,
+// CPU image queries). Allocates strictly via R_ImageAllocPixels (LOAD-01).
+static void LoadKTX2FromBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height )
+{
+	*pic = nullptr;
+	*width = 0;
+	*height = 0;
+
+	if ( buffer == nullptr || len <= 0 )
+	{
+		return;
+	}
+
+	df3::ktx2::Image img{};
+	std::string err;
+	if ( !df3::ktx2::Parse( buffer, static_cast<size_t>( len ), img, err ) )
+	{
+		R_ImageDecodePrintf( PRINT_WARNING, "KTX2: failed to parse '%s': %s\n",
+			name ? name : "", err.c_str() );
+		return;
+	}
+	if ( img.IsCubemap() || img.depth != 0 || img.levels.empty() )
+	{
+		R_ImageDecodePrintf( PRINT_WARNING, "KTX2: '%s' is not a 2D image (faces=%u depth=%u levels=%zu)\n",
+			name ? name : "", img.faceCount, img.depth, img.levels.size() );
+		return;
+	}
+
+	const df3::ktx2::MipLevel &mip0 = img.levels[0];
+	if ( mip0.width == 0 || mip0.height == 0 ||
+		mip0.width > df3::ktx2::kMaxDimension || mip0.height > df3::ktx2::kMaxDimension )
+	{
+		return;
+	}
+	const uint8_t *src = mip0.FaceData( 0, 0, img.faceCount );
+	if ( src == nullptr )
+	{
+		return;
+	}
+	const size_t totalPx = static_cast<size_t>( mip0.width ) * static_cast<size_t>( mip0.height );
+	if ( totalPx > ( std::numeric_limits<size_t>::max() / 4u ) )
+	{
+		return;
+	}
+	const size_t outBytes = totalPx * 4u;
+
+	if ( img.vkFormat == df3::ktx2::kVkFormatR8G8B8A8Unorm || img.vkFormat == df3::ktx2::kVkFormatR8G8B8A8Srgb )
+	{
+		if ( mip0.faceBytes < outBytes )
+		{
+			return;
+		}
+		byte *dst = static_cast<byte *>( R_ImageAllocPixels( outBytes ) );
+		if ( dst == nullptr )
+		{
+			return;
+		}
+		Com_Memcpy( dst, src, outBytes );
+		*pic = dst;
+		*width = static_cast<int>( mip0.width );
+		*height = static_cast<int>( mip0.height );
+		return;
+	}
+
+	if ( img.vkFormat == df3::ktx2::kVkFormatBc7UnormBlock || img.vkFormat == df3::ktx2::kVkFormatBc7SrgbBlock )
+	{
+		const uint32_t bxCount = ( mip0.width + 3u ) / 4u;
+		const uint32_t byCount = ( mip0.height + 3u ) / 4u;
+		const size_t needed = static_cast<size_t>( bxCount ) * static_cast<size_t>( byCount ) * 16u;
+		if ( mip0.faceBytes < needed )
+		{
+			return;
+		}
+		byte *dst = static_cast<byte *>( R_ImageAllocPixels( outBytes ) );
+		if ( dst == nullptr )
+		{
+			return;
+		}
+		bc7decomp::color_rgba blk[16];
+		for ( uint32_t by = 0; by < byCount; ++by )
+		{
+			for ( uint32_t bx = 0; bx < bxCount; ++bx )
+			{
+				const uint8_t *bPtr = src + ( static_cast<size_t>( by ) * bxCount + bx ) * 16u;
+				if ( !bc7decomp::unpack_bc7( bPtr, blk ) )
+				{
+					R_ImageFreePixels( dst );
+					R_ImageDecodePrintf( PRINT_WARNING, "KTX2: invalid BC7 block in '%s'\n", name ? name : "" );
+					return;
+				}
+				for ( uint32_t py = 0; py < 4u; ++py )
+				{
+					const uint32_t y = by * 4u + py;
+					if ( y >= mip0.height )
+					{
+						break;
+					}
+					for ( uint32_t px = 0; px < 4u; ++px )
+					{
+						const uint32_t x = bx * 4u + px;
+						if ( x >= mip0.width )
+						{
+							break;
+						}
+						const size_t di = ( static_cast<size_t>( y ) * mip0.width + x ) * 4u;
+						const bc7decomp::color_rgba &c = blk[py * 4u + px];
+						dst[di + 0u] = c.r;
+						dst[di + 1u] = c.g;
+						dst[di + 2u] = c.b;
+						dst[di + 3u] = c.a;
+					}
+				}
+			}
+		}
+		*pic = dst;
+		*width = static_cast<int>( mip0.width );
+		*height = static_cast<int>( mip0.height );
+		return;
+	}
+
+	R_ImageDecodePrintf( PRINT_WARNING, "KTX2: unsupported software-decode VkFormat %u for '%s'\n",
+		img.vkFormat, name ? name : "" );
+}
+
 int R_ImageDataLoadCount( void )
 {
 	return tr_imageFromData.load( std::memory_order_relaxed );
@@ -804,7 +931,8 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 				if ( hdr != DF3_IMGHDR_NONE )
 				{
 					Q_strncpyz( f->name, name, sizeof( f->name ) );
-					f->decode = tryLoader ? (void *)tryLoader->bufferLoader : nullptr;
+					f->decode = tryLoader ? (void *)tryLoader->bufferLoader
+						: ( ( hdr == DF3_IMGHDR_KTX2 ) ? (void *)LoadKTX2FromBuffer : nullptr );
 					f->slot = R_ImageFormatSlot( name );
 					f->len = f->loc.len;
 					f->headerFormat = hdr;
@@ -833,7 +961,8 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageF
 		}
 
 		Q_strncpyz( f->name, name, sizeof( f->name ) );
-		f->decode = tryLoader ? (void *)tryLoader->bufferLoader : nullptr;
+		f->decode = tryLoader ? (void *)tryLoader->bufferLoader
+			: ( ( tr_imageHeaderFormat == DF3_IMGHDR_KTX2 ) ? (void *)LoadKTX2FromBuffer : nullptr );
 		f->slot = R_ImageFormatSlot( name );
 
 		// Recorded by R_ImageReadFile, which has just run on this file. Read

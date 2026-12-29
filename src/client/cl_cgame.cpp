@@ -188,6 +188,11 @@ intptr_t QDECL CL_CgameSystemCalls( const intptr_t *args ) {
 			re.ClearDfoEntityScorches( args[1] );
 		}
 		return 0;
+	case CG_R_EXTINGUISH_SCREEN_LIGHT:
+		if ( re.ExtinguishScreenLightAt ) {
+			re.ExtinguishScreenLightAt( (const float *) VMA(1), VMF(2) );
+		}
+		return 0;
 	case CG_R_RENDERSCENE:
 		re.RenderScene( (const refdef_t *) VMA(1) );
 		return 0;

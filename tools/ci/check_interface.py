@@ -93,7 +93,9 @@ from pathlib import Path
 # contract replacing the 6 STAT_HUD_* hacks in playerState_t::stats[] and the
 # cgame->server "selcursor" command round-trip, unblocking UI-68/72/22/19/94.
 # REF-06: Moved cgameExport_t into cg_public.h and trimmed remaining JA/JO fields/comments (352 -> 333).
-CEILING = 333
+# M0: Added pure-POD EF tactical telemetry to hud.h/datapad.h and CG_R_EXTINGUISH_SCREEN_LIGHT to cg_public.h (333 -> 402).
+# M5: Removed obsolete JA fields from hud.h (402 -> 394).
+CEILING = 394
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")

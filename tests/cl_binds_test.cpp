@@ -158,7 +158,7 @@ void ExpectBind( const char *cmd, const char *k1, const char *k2 )
 void CheckInvariantsForGame( const char *gameName )
 {
 	static const char *const kForbidden[] = {
-		"V", "ALT", "CAPSLOCK", "T",
+		"ALT", "CAPSLOCK",
 		"UPARROW", "DOWNARROW", "LEFTARROW", "RIGHTARROW",
 		"PGUP", "PGDN", "END", "/"
 	};
@@ -216,6 +216,14 @@ void CheckInvariantsForGame( const char *gameName )
 	ExpectBind( "datapad", "TAB", "m" );
 	ExpectBind( "save quick", "F5", nullptr );
 	ExpectBind( "load quick", "F9", nullptr );
+	ExpectBind( "maglock", "b", nullptr );
+	ExpectBind( "phaser_mode", "t", nullptr );
+	ExpectBind( "remodulate", "z", nullptr );
+	ExpectBind( "squad_context", "v", nullptr );
+	ExpectBind( "squad_formup", "F1", nullptr );
+	ExpectBind( "squad_search", "F2", nullptr );
+	ExpectBind( "squad_secure", "F3", nullptr );
+	ExpectBind( "squad_recall", "F4", nullptr );
 
 	// Verify UI_BindApplyDefaults populates bindings cleanly.
 	g_keyToBind.clear();

@@ -104,6 +104,7 @@ void main() {
 	bool useInnerGlow = ( ( fxFlags & 2 ) != 0 );
 	bool useProceduralWeather = ( ( fxFlags & 4 ) != 0 );
 	bool useProceduralAirMote = ( ( fxFlags & 8 ) != 0 );
+	bool useColdVapor = ( ( fxFlags & 16 ) != 0 );
 
 	// ENG-56: Quantize VFX sprite UVs to the active dffx profile pixel grid
 	// (DF1=24, DF2=36, DF3=64, DF4=0 smooth). Keep EnergyBeam (mode 4) razor-smooth.
@@ -172,6 +173,22 @@ void main() {
 		vec3 hdrRgb = ( beamHue * ( body * 0.95 + halo ) * texMod + coreHue * ( core * coreBoost ) ) * pulse * endFade;
 		float a = frag_color.a;
 		col = vec4( hdrRgb * a, clamp( ( core + body * 0.7 + halo ) * endFade * a, 0.0, 1.0 ) );
+	} else if ( useColdVapor ) {
+		// ZEROG-01: Vacuum cold vapor / escaping air plume and cold electric spark suppression.
+		if ( fxMode == 3 ) {
+			float cx = ( uv.x - 0.5 ) * 2.0;
+			float across = exp( -cx * cx * 6.0 );
+			float tail = smoothstep( 0.0, 0.12, uv.y ) * pow( clamp( 1.0 - uv.y, 0.0, 1.0 ), 0.9 );
+			float mask = across * tail;
+			col = vec4( frag_color.rgb * mask, frag_color.a * mask );
+		} else {
+			vec2 p = ( uv - vec2( 0.5 ) ) * 2.0;
+			float r = length( p );
+			float n = fx_noise2( uv * 4.2 + vec2( frag_fxParams.w * 2.1, -frag_fireParams.y * 1.9 ) );
+			float vaporMask = smoothstep( 1.0, 0.18, r ) * ( 0.45 + 0.55 * n );
+			float rim = exp( -pow( ( r - 0.58 ) * 3.5, 2.0 ) ) * 0.25;
+			col = vec4( frag_color.rgb * ( 0.85 + rim ), frag_color.a * vaporMask );
+		}
 	} else if ( useProceduralAirMote ) {
 		// P5-10 (ENG-64): Soft circular atmospheric dust/mist/spore/ember/snow mote
 		// (zero texture overhead; honestly lit RGB arrives in frag_color).

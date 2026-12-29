@@ -325,6 +325,9 @@ void CG_Diegetic_BeginFrame(hz_sv::HazardServer* sv,
 		}
 		bin.altAmmo = ps.shotsRight;
 		bin.altAmmoMax = 100;
+		bin.weaponHeat = ps.weaponHeat;
+		bin.weaponOverheated = ps.weaponOverheated;
+		bin.weaponOverheatState = ps.weaponOverheatState;
 	}
 	df3::diegetic::StepBarrelCharge(sBarrel, bin, dtSec);
 
@@ -416,7 +419,7 @@ void CG_Diegetic_RenderWeaponBarrel(const hz_sv::HazardServer* sv,
 	ComputeBarrelAnchor(sv, vmModelIndex, anim, frame, vmOrigin, vmAxis, anchorOrg, anchorAxis);
 
 	std::array<df3::diegetic::BarrelSegment, df3::diegetic::kBarrelSegmentCount> segs;
-	df3::diegetic::BuildBarrelChargeSegments(sBarrel, anchorOrg, anchorAxis, false, segs);
+	df3::diegetic::BuildBarrelChargeSegments(sBarrel, anchorOrg, anchorAxis, sBarrel.weaponOverheated, segs);
 
 	const int segShader = (sHoloShader > 0) ? sHoloShader : sWhiteShader;
 	const float halfLen = 0.14f;
@@ -451,13 +454,14 @@ void CG_Diegetic_RenderWeaponBarrel(const hz_sv::HazardServer* sv,
 					 seg.rgba[0], seg.rgba[1], seg.rgba[2], seg.rgba[3]);
 	}
 
-	if (sBarrel.heatPulse > 0.15f) {
+	const float glowLvl = std::max(sBarrel.heatPulse, ps.weaponHeat);
+	if (glowLvl > 0.12f) {
 		vec3_t lightOrg = { anchorOrg[0], anchorOrg[1], anchorOrg[2] };
-		const float r = 0.25f + 0.75f * sBarrel.heatPulse;
-		const float g = 0.65f * (1.0f - 0.4f * sBarrel.heatPulse);
-		const float b = 1.0f - 0.6f * sBarrel.heatPulse;
+		const float r = 0.35f + 0.65f * glowLvl;
+		const float g = 0.58f * (1.0f - 0.45f * glowLvl);
+		const float b = 0.90f * (1.0f - 0.85f * glowLvl);
 		DiegeticTrap(CG_R_ADDLIGHTTOSCENE, reinterpret_cast<intptr_t>(lightOrg),
-					 FloatBits(28.0f * sBarrel.heatPulse),
+					 FloatBits(32.0f * glowLvl),
 					 FloatBits(r), FloatBits(g), FloatBits(b));
 	}
 }

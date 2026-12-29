@@ -18,7 +18,10 @@
 
 #include "_pch_cpp.h"
 #include "armor.h"
+#include "borg_adapt.h"
 #include "player.h"
+#include "progression_system.h"
+#include "weapon.h"
 
 extern cvar_t *g_armoradaptionlimit;
 extern Event EV_SetOriginEveryFrame;
@@ -365,33 +368,90 @@ AdaptiveArmor::~AdaptiveArmor()
 //
 float AdaptiveArmor::ResolveDamage( float damage , int meansOfDeath , const Vector &direction , const Vector &position , Entity *attacker )
 {
-	int DamageTotal;
-	
-	if (!_CanAdaptTo( meansOfDeath ) )
-		return damage;
-	
-	if ( attacker->isSubclassOf( Player ) )
+	Weapon *activeWeapon = nullptr;
+	if ( attacker && attacker->isSubclassOf( Sentient ) )
 	{
-		if ( !_AdaptionInList( meansOfDeath ) )
-			_AddAdaption( meansOfDeath , damage );
-		else
-			_UpdateAdaption( meansOfDeath , damage );
+		Sentient *sent = static_cast<Sentient *>( attacker );
+		activeWeapon = sent->GetActiveWeapon( WEAPON_DUAL );
+		if ( !activeWeapon )
+		{
+			activeWeapon = sent->GetActiveWeapon( WEAPON_RIGHT );
+		}
+		if ( !activeWeapon )
+		{
+			activeWeapon = sent->GetActiveWeapon( WEAPON_LEFT );
+		}
 	}
-	
-	DamageTotal = (int)_GetDamageTotal( meansOfDeath );
-	
-	_adaptionLimit = g_armoradaptionlimit->value;
-	if ( DamageTotal > _adaptionLimit )
-	{		
+
+	const char *weaponClass = activeWeapon ? activeWeapon->getName().c_str() : MOD_NumToName( meansOfDeath );
+	const int freqBand = activeWeapon ? activeWeapon->GetFreqBand() : 0;
+
+	bool bypass = !_CanAdaptTo( meansOfDeath ) || hz_sim::IsAdaptationBypassWeapon( weaponClass, meansOfDeath );
+	if ( !bypass && weaponClass && !Q_stricmp( weaponClass, "I-Mod" ) &&
+		 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_PIERCING_IMOD ) )
+	{
+		bypass = true;
+	}
+	if ( bypass )
+	{
+		return damage;
+	}
+
+	const float posArr[3] = {
+		owner ? owner->origin.x : position.x,
+		owner ? owner->origin.y : position.y,
+		owner ? owner->origin.z : position.z,
+	};
+
+	auto &mgr = hz_sim::BorgAdaptationManager::Get();
+	if ( mgr.IsAdaptedAt( weaponClass, freqBand, posArr ) )
+	{
+		mgr.RecordShieldBlocked( posArr, freqBand );
 		if ( meansOfDeath == MOD_EXPLOSION || meansOfDeath == MOD_VAPORIZE_COMP )
+		{
 			_fxTime = _fxTimeExplosive;
+		}
 		else
+		{
 			_fxTime = _fxTimeNormal;
-		
-		_PlayAdaptionFX( direction , position );
+		}
+		_PlayAdaptionFX( direction, position );
+		if ( owner )
+		{
+			owner->SetOffsetColor( 0.16f, 1.0f, 0.43f, 0.30f );
+		}
+		if ( activeWeapon && attacker && attacker->isSubclassOf( Player ) &&
+			 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_AUTO_REMODULATOR ) )
+		{
+			activeWeapon->Remodulate();
+		}
 		return 0.0f;
 	}
-		
+
+	if ( !attacker || attacker->isSubclassOf( Player ) || attacker->isSubclassOf( Sentient ) )
+	{
+		if ( mgr.RecordHit( weaponClass, freqBand, damage, false, posArr ) )
+		{
+			const float syncRadius = mgr.GetSyncRadius();
+			const float syncRadiusSq = syncRadius * syncRadius;
+			for ( int i = 1; i <= ActiveList.NumObjects(); ++i )
+			{
+				Actor *act = ActiveList.ObjectAt( i );
+				if ( !act || act->deadflag )
+				{
+					continue;
+				}
+				const float dx = act->origin.x - posArr[0];
+				const float dy = act->origin.y - posArr[1];
+				const float dz = act->origin.z - posArr[2];
+				if ( dx * dx + dy * dy + dz * dz <= syncRadiusSq )
+				{
+					act->InContext( "enemyadapted", 0 );
+				}
+			}
+		}
+	}
+
 	return damage;
 }
 
@@ -568,9 +628,11 @@ void AdaptiveArmor::_PlayAdaptionFX(const Vector &direction , const Vector &posi
 	}
 		
 	theFX = SpawnEffect(_AdaptionFX, fxOrigin , dir , _fxTime );	
-	theFX->bind( owner );
-
-	theFX->PostEvent( EV_SetOriginEveryFrame , FRAMETIME );	
+	if ( theFX )
+	{
+		theFX->bind( owner );
+		theFX->PostEvent( EV_SetOriginEveryFrame , FRAMETIME );
+	}
 }
 
 qboolean AdaptiveArmor::_CanAdaptTo( int MOD )
@@ -624,8 +686,10 @@ void AdaptiveArmor::ClearAdaptionList()
 	}
 	
     _AdaptionList.FreeObjectList();	
-	
-	
+	if ( !LoadingSavegame )
+	{
+		hz_sim::BorgAdaptationManager::Get().Reset();
+	}
 }
 
 //--------------------------------------------------------------
@@ -641,16 +705,44 @@ void AdaptiveArmor::ClearAdaptionList()
 //--------------------------------------------------------------
 bool AdaptiveArmor::CanBeDamagedBy( int meansOfDeath )
 {
-	float DamageTotal;
-	
-	if ( !_AdaptionInList( meansOfDeath ) )
+	if ( !_CanAdaptTo( meansOfDeath ) || hz_sim::IsAdaptationBypassWeapon( nullptr, meansOfDeath ) )
+	{
 		return true;
-	
-	DamageTotal = _GetDamageTotal( meansOfDeath );
-	if ( DamageTotal > ADAPTION_LIMIT )
-		return false;
-	
-	return true;
+	}
+
+	Weapon *activeWeapon = nullptr;
+	Player *pl = GetPlayer( 0 );
+	if ( pl )
+	{
+		activeWeapon = pl->GetActiveWeapon( WEAPON_DUAL );
+		if ( !activeWeapon )
+		{
+			activeWeapon = pl->GetActiveWeapon( WEAPON_RIGHT );
+		}
+		if ( !activeWeapon )
+		{
+			activeWeapon = pl->GetActiveWeapon( WEAPON_LEFT );
+		}
+	}
+
+	const char *weaponClass = activeWeapon ? activeWeapon->getName().c_str() : MOD_NumToName( meansOfDeath );
+	const int freqBand = activeWeapon ? activeWeapon->GetFreqBand() : 0;
+	if ( hz_sim::IsAdaptationBypassWeapon( weaponClass, meansOfDeath ) )
+	{
+		return true;
+	}
+	if ( weaponClass && !Q_stricmp( weaponClass, "I-Mod" ) &&
+		 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_PIERCING_IMOD ) )
+	{
+		return true;
+	}
+
+	const float posArr[3] = {
+		owner ? owner->origin.x : 0.0f,
+		owner ? owner->origin.y : 0.0f,
+		owner ? owner->origin.z : 0.0f,
+	};
+	return !hz_sim::BorgAdaptationManager::Get().IsAdaptedAt( weaponClass, freqBand, posArr );
 }
 
 void AdaptiveArmor::AddGameVar( const str &name , float value )

@@ -155,6 +155,7 @@ bool DebrisPool::Init(uint32_t maxPieces, uint32_t maxParticles) {
 	m_ownedWorld = std::move(world);
 	m_world = m_ownedWorld.get();
 	m_ownsWorld = true;
+	m_gravityScale = 1.0f;
 	m_pieces.assign(m_maxPieces, DebrisPiece{});
 	m_particles.clear();
 	m_particles.reserve(m_maxParticles);
@@ -171,6 +172,7 @@ bool DebrisPool::InitShared(PhysicsWorld& world, uint32_t maxPieces, uint32_t ma
 	m_rngState = 0xDF30BEEFu;
 	m_world = &world;
 	m_ownsWorld = false;
+	m_gravityScale = 1.0f;
 	m_pieces.assign(m_maxPieces, DebrisPiece{});
 	m_particles.clear();
 	m_particles.reserve(m_maxParticles);
@@ -202,6 +204,18 @@ void DebrisPool::ClearDynamic() {
 		m_pieces[i] = DebrisPiece{};
 	}
 	m_particles.clear();
+}
+
+void DebrisPool::SetGravityScale(float scale) {
+	const float clamped = std::clamp(scale, 0.0f, 4.0f);
+	const bool enteringZeroG = (m_gravityScale > 0.01f && clamped <= 0.01f);
+	m_gravityScale = clamped;
+	if (m_ownsWorld && IsInitialized()) {
+		m_world->SetGravity(0.0f, 0.0f, kDefaultGravityUnits * m_gravityScale);
+		if (enteringZeroG) {
+			m_world->WakeDynamicBodies(14.0f, 0.45f);
+		}
+	}
 }
 
 bool DebrisPool::LoadLevelCollision(const std::vector<dfw::Model>& models,
@@ -280,7 +294,14 @@ void DebrisPool::ActivatePieceBody(DebrisPiece& p) {
 	std::memcpy(desc.angularVelocity, p.pendingAngularVel, sizeof(desc.angularVelocity));
 	desc.layer = Layer::Debris;
 	desc.material = MaterialForKind(p.kind);
-	desc.allowSleeping = true;
+	const float effGrav = std::min(p.gravityScale, m_gravityScale);
+	if (effGrav <= 0.01f) {
+		desc.allowSleeping = false;
+		desc.material.linearDamping = 0.01f;
+		desc.material.angularDamping = 0.01f;
+	} else {
+		desc.allowSleeping = true;
+	}
 
 	const float sx = std::max(p.scale[0], 0.8f);
 	const float sy = std::max(p.scale[1], 0.8f);
@@ -340,6 +361,7 @@ bool DebrisPool::SpawnPiece(const DebrisSpawnDesc& desc) {
 	p.lifetimeSec = std::max(desc.lifetimeSec, 0.25f);
 	p.delaySec = std::max(desc.delaySec, 0.0f);
 	p.heat = std::clamp(desc.heat, 0.0f, 1.0f);
+	p.gravityScale = std::clamp(desc.gravityScale, 0.0f, 4.0f);
 	p.alpha = desc.tintRGBA[3];
 	p.scaleFade = 1.0f;
 	p.customModel = desc.customModel;
@@ -511,6 +533,61 @@ void DebrisPool::SpawnBreakableChunks(const float origin[3],
 		}
 		PushParticle(pt);
 	}
+}
+
+void DebrisPool::SpawnBreakableChunks(const float origin[3],
+                                      const float dir[3],
+                                      DebrisKind kind,
+                                      int count,
+                                      float speed,
+                                      float baseScale) {
+	if (!IsInitialized() || !origin || count <= 0) {
+		return;
+	}
+	const float extent = 14.0f * std::max(baseScale, 0.5f);
+	const float mins[3] = { origin[0] - extent, origin[1] - extent, origin[2] - extent };
+	const float maxs[3] = { origin[0] + extent, origin[1] + extent, origin[2] + extent };
+	const float defaultDir[3] = { 0.0f, 0.0f, 1.0f };
+	const float metalTint[4] = { 0.36f, 0.42f, 0.48f, 1.0f };
+	SpawnBreakableChunks(origin, dir ? dir : defaultDir, mins, maxs, speed, count, kind,
+	                     baseScale, 0, 0, (kind == DebrisKind::Metal) ? metalTint : nullptr);
+}
+
+bool DebrisPool::SpawnHullSectionPiece(const float origin[3],
+                                       const float velocity[3],
+                                       float scale,
+                                       int32_t customModel,
+                                       float lifetimeSec) {
+	if (!IsInitialized() || !origin) {
+		return false;
+	}
+	const float s = std::clamp(scale, 0.25f, 8.0f);
+	DebrisSpawnDesc d;
+	std::memcpy(d.position, origin, sizeof(d.position));
+	if (velocity) {
+		std::memcpy(d.linearVelocity, velocity, sizeof(d.linearVelocity));
+	} else {
+		d.linearVelocity[0] = RandRange(-80.0f, 80.0f);
+		d.linearVelocity[1] = RandRange(-80.0f, 80.0f);
+		d.linearVelocity[2] = RandRange(30.0f, 110.0f);
+	}
+	d.angularVelocity[0] = RandRange(-4.5f, 4.5f);
+	d.angularVelocity[1] = RandRange(-4.5f, 4.5f);
+	d.angularVelocity[2] = RandRange(-4.5f, 4.5f);
+	d.scale[0] = 18.0f * s;
+	d.scale[1] = 14.0f * s;
+	d.scale[2] = 4.0f * s;
+	d.tintRGBA[0] = 0.45f;
+	d.tintRGBA[1] = 0.48f;
+	d.tintRGBA[2] = 0.52f;
+	d.tintRGBA[3] = 1.0f;
+	d.kind = DebrisKind::Metal;
+	d.shape = DebrisShape::MetalPlate;
+	d.heat = 0.65f;
+	d.gravityScale = m_gravityScale;
+	d.customModel = customModel;
+	d.lifetimeSec = std::max(lifetimeSec, 1.0f);
+	return SpawnPiece(d);
 }
 
 void DebrisPool::SpawnExplosionBurst(const float origin[3],
@@ -851,6 +928,42 @@ void DebrisPool::SpawnGlassShatter(const float verts[4][3],
 	}
 }
 
+void DebrisPool::SpawnGlassShatter(const float origin[3],
+                                   const float normal[3],
+                                   float radius,
+                                   int count) {
+	(void)count;
+	if (!IsInitialized() || !origin || radius <= 1.0f) {
+		return;
+	}
+	float n[3] = {
+		normal ? normal[0] : 0.0f,
+		normal ? normal[1] : 1.0f,
+		normal ? normal[2] : 0.0f
+	};
+	VecNormalizeOrDefault(n, 0.0f, 1.0f, 0.0f);
+	float up[3] = { 0.0f, 0.0f, 1.0f };
+	if (std::fabs(n[2]) > 0.92f) {
+		up[0] = 1.0f; up[1] = 0.0f; up[2] = 0.0f;
+	}
+	float u[3], v[3];
+	Cross3(up, n, u);
+	VecNormalizeOrDefault(u, 1.0f, 0.0f, 0.0f);
+	Cross3(n, u, v);
+	VecNormalizeOrDefault(v, 0.0f, 0.0f, 1.0f);
+
+	const float r = std::clamp(radius, 8.0f, 256.0f);
+	float verts[4][3];
+	for (int k = 0; k < 3; ++k) {
+		verts[0][k] = origin[k] - u[k] * r - v[k] * r;
+		verts[1][k] = origin[k] + u[k] * r - v[k] * r;
+		verts[2][k] = origin[k] + u[k] * r + v[k] * r;
+		verts[3][k] = origin[k] - u[k] * r + v[k] * r;
+	}
+	const float dmgDir[3] = { n[0] * 240.0f, n[1] * 240.0f, n[2] * 240.0f };
+	SpawnGlassShatter(verts, n, origin, dmgDir, r);
+}
+
 void DebrisPool::EmitBounceEffects(const DebrisPiece& p, float impactSpeed) {
 	if (p.kind == DebrisKind::GlassShard) {
 		const int count = (impactSpeed > 140.0f) ? 3 : 1;
@@ -931,6 +1044,22 @@ bool DebrisPool::PreStep(float dtSeconds) {
 		}
 		if (p.bodySpawned) {
 			std::memcpy(p.prevVelocity, p.linearVelocity, sizeof(p.prevVelocity));
+			const float effScale = std::min(p.gravityScale, m_gravityScale);
+			if (effScale < 0.999f) {
+				const float worldGravZ = m_world->GetGravityZ();
+				if (std::fabs(worldGravZ) > 1e-3f) {
+					const float dv[3] = { 0.0f, 0.0f, -worldGravZ * (1.0f - effScale) * dt };
+					m_world->ApplyVelocityChange(p.body, dv);
+				}
+				if (effScale <= 0.01f && VecLenSq(p.linearVelocity) < 9.0f) {
+					const float drift[3] = {
+						RandRange(-6.0f, 6.0f) * dt,
+						RandRange(-6.0f, 6.0f) * dt,
+						RandRange(2.0f, 10.0f) * dt
+					};
+					m_world->ApplyVelocityChange(p.body, drift);
+				}
+			}
 			anyActiveBodies = true;
 		}
 	}
@@ -970,9 +1099,10 @@ void DebrisPool::PostStep(float dtSeconds,
 				// Detect collision impulse by comparing velocity jump against pure gravity change.
 				if (physicsStepDt > 0.0f && st.active) {
 					const float curGravZ = m_world->GetGravityZ();
+					const float effScale = std::min(p.gravityScale, m_gravityScale);
 					const float dvx = p.linearVelocity[0] - p.prevVelocity[0];
 					const float dvy = p.linearVelocity[1] - p.prevVelocity[1];
-					const float dvz = (p.linearVelocity[2] - p.prevVelocity[2]) - (curGravZ * physicsStepDt);
+					const float dvz = (p.linearVelocity[2] - p.prevVelocity[2]) - (curGravZ * effScale * physicsStepDt);
 					const float deltaV = std::sqrt(dvx * dvx + dvy * dvy + dvz * dvz);
 					if (deltaV > 85.0f && p.bounceCount < 4) {
 						++p.bounceCount;
@@ -1048,7 +1178,8 @@ void DebrisPool::PostStep(float dtSeconds,
 	}
 
 	// 4. Advance secondary FX-17 particles (sparks, smoke, dust, glass glints).
-	const float particleGravZ = m_world ? m_world->GetGravityZ() : kDefaultGravityUnits;
+	const float particleGravZ = (m_world ? m_world->GetGravityZ() : kDefaultGravityUnits) * m_gravityScale;
+	const float dragScale = (m_gravityScale <= 0.01f) ? 0.25f : 1.0f;
 	for (size_t i = 0; i < m_particles.size(); ) {
 		DebrisParticle& pt = m_particles[i];
 		pt.ageSec += dt;
@@ -1058,7 +1189,7 @@ void DebrisPool::PostStep(float dtSeconds,
 			continue;
 		}
 		std::memcpy(pt.prevPosition, pt.position, sizeof(pt.prevPosition));
-		const float damp = std::max(0.0f, 1.0f - pt.drag * dt);
+		const float damp = std::max(0.0f, 1.0f - pt.drag * dragScale * dt);
 		pt.velocity[0] *= damp;
 		pt.velocity[1] *= damp;
 		pt.velocity[2] = pt.velocity[2] * damp + (particleGravZ * pt.gravityScale) * dt;

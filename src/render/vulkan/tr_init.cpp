@@ -2422,6 +2422,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.AddCookieLightToScene                  = RE_AddCookieLightToScene;
 	re.AddDfoEntityScorch                     = RE_AddDfoEntityScorch;
 	re.ClearDfoEntityScorches                 = RE_ClearDfoEntityScorches;
+	re.ExtinguishScreenLightAt                = RE_ExtinguishScreenLightAt;
 	re.RenderScene                            = RE_RenderScene;
 	re.GetLighting                            = RE_GetLighting;
 

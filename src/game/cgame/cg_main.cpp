@@ -24,12 +24,14 @@ later version".
 #include "engine/api/datapad.h"
 #include "engine/api/hud.h"
 #include "core/render_types.h"
+#include "physics/debris_pool.h"
 #include "physics/physics_world.h"
 #include "physics/sv_physics_bridge.h"
 #include "src/core/ef_campaign_config.h"
 #include "src/game/cgame/cg_anim.h"
 #include "src/game/cgame/cg_camera.h"
 #include "src/game/cgame/cg_diegetic.h"
+#include "src/game/cgame/cg_dmg_cascade.h"
 #include "src/game/cgame/cg_fx_host.h"
 #include "src/game/cgame/cg_fx_policy.h"
 #include "src/game/cgame/cg_ragdoll.h"
@@ -133,9 +135,28 @@ struct EntOverlayTracker
 	int lastAnimKey = -1;
 	float hitRemainSec = 0.0f;
 	uint8_t hitMode = 0;
+	float prevOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	bool hasPrevOrigin = false;
+	uint64_t prevHiddenMask = 0;
 };
 std::unordered_map<int, EntOverlayTracker> gEntOverlays;
 df3::CampaignConfig gCampaignConfig;
+
+cg_dmg::CgDmgCascade gDmgCascade;
+df3::physics::DebrisPool gDmgDebrisPool;
+std::vector<hz_sv::DmgPanelEventSnapshot> gDmgPanelScratch;
+std::vector<hz_sv::HullBreachSnapshot> gHullBreachScratch;
+bool gPrevZeroG = false;
+bool gPrevWeaponOverheated = false;
+float gSteamVentTimer = 0.0f;
+float gSteamVentAccum = 0.0f;
+bool gPrevSyncPulse = false;
+float gSyncPulseTimer = 0.0f;
+vec3_t gSyncPulseOrigin = { 0.0f, 0.0f, 0.0f };
+float gSyncPulseRadius = 1024.0f;
+float gWarpPulseSec = 0.0f;
+float gLastFovX = 80.0f;
+float gLastFovY = 50.0f;
 
 int64_t gCurFrameTimeUs = 0;
 
@@ -1358,6 +1379,447 @@ void SubmitEntityDLight( const hz_sv::EntitySnapshot &e )
 	}
 }
 
+void EmitSparkOrVaporInstances( const float origin[3], const float normal[3], int count, bool inVacuum, bool vaporPlume )
+{
+	const qhandle_t hSpr = ResolveShaderHandle( vaporPlume ? "steam" : "spark" );
+	const qhandle_t sh = ( hSpr > 0 ) ? hSpr : gWhiteShader;
+	if ( sh <= 0 || !origin )
+		return;
+	const int nCount = std::clamp( count, 1, 24 );
+	const float nx = normal ? normal[0] : 0.0f;
+	const float ny = normal ? normal[1] : 0.0f;
+	const float nz = normal ? normal[2] : 1.0f;
+	const int extraFlags = ( inVacuum || vaporPlume ) ? ( 16 << 3 ) : 0;
+
+	for ( int i = 0; i < nCount; ++i )
+	{
+		const float seed = static_cast<float>( ( gFrameTimeUs + i * 7919LL ) % 10000LL ) * 0.0006283f;
+		const float sx = std::cos( seed * 3.1f + (float)i );
+		const float sy = std::sin( seed * 4.7f - (float)i );
+		const float sz = std::sin( seed * 2.3f + (float)i * 1.3f );
+		refFxInstance_t inst{};
+		if ( vaporPlume )
+		{
+			inst.posRadius[0] = origin[0] + nx * ( 4.0f + (float)i * 3.0f ) + sx * 4.0f;
+			inst.posRadius[1] = origin[1] + ny * ( 4.0f + (float)i * 3.0f ) + sy * 4.0f;
+			inst.posRadius[2] = origin[2] + nz * ( 4.0f + (float)i * 3.0f ) + sz * 4.0f;
+			inst.posRadius[3] = 8.0f + (float)( i % 4 ) * 3.5f;
+			inst.color[0] = 0.72f;
+			inst.color[1] = 0.88f;
+			inst.color[2] = 1.00f;
+			inst.color[3] = 0.36f;
+			inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD | extraFlags );
+			inst.fxParams[1] = 10.0f;
+			inst.fxParams[2] = 1.0f;
+			inst.fxParams[3] = gFrameTimeSec;
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)sh, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ALPHA );
+		}
+		else
+		{
+			const float len = 14.0f + (float)( i % 5 ) * 5.0f;
+			inst.posRadius[0] = origin[0];
+			inst.posRadius[1] = origin[1];
+			inst.posRadius[2] = origin[2];
+			inst.posRadius[3] = 1.4f;
+			inst.axisOrEnd[0] = origin[0] + ( nx * 0.7f + sx * 0.6f ) * len;
+			inst.axisOrEnd[1] = origin[1] + ( ny * 0.7f + sy * 0.6f ) * len;
+			inst.axisOrEnd[2] = origin[2] + ( nz * 0.7f + sz * 0.6f ) * len;
+			inst.axisOrEnd[3] = 0.35f;
+			inst.color[0] = inVacuum ? 0.65f : 1.55f;
+			inst.color[1] = inVacuum ? 0.90f : 1.15f;
+			inst.color[2] = inVacuum ? 1.45f : 0.45f;
+			inst.color[3] = 0.95f;
+			inst.fxParams[0] = static_cast<float>( RFX_MODE_VELOCITY_STREAK | extraFlags );
+			inst.fxParams[1] = 6.0f;
+			inst.fxParams[2] = 1.0f;
+			inst.fxParams[3] = gFrameTimeSec;
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)sh, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ADDITIVE );
+		}
+	}
+}
+
+void InitDmgCascadeBridge()
+{
+	gDmgCascade.Reset();
+	cg_dmg::DmgCascadeCallbacks cb;
+	cb.extinguishScreenLight = []( const float origin[3], float radius, void * ) {
+		if ( !origin )
+			return;
+		vec3_t org = { origin[0], origin[1], origin[2] };
+		Trap( CG_R_EXTINGUISH_SCREEN_LIGHT, (intptr_t)org, FloatAsInt( radius ) );
+	};
+	cb.emitSparks = []( const float origin[3], const float normal[3], int count, bool inVacuum, void * ) {
+		EmitSparkOrVaporInstances( origin, normal, count, inVacuum, false );
+	};
+	cb.emitGasJet = []( const float origin[3], const float normal[3], float intensity, void * ) {
+		const int count = std::clamp( (int)std::lround( intensity * 4.0f ), 2, 12 );
+		EmitSparkOrVaporInstances( origin, normal, count, true, true );
+	};
+	cb.addWorldDecal = []( const float origin[3], const float normal[3], float radius, bool coolingEmber, void * ) {
+		const qhandle_t hBurn = ResolveShaderHandle( "blastmark2" );
+		const qhandle_t hGlow = ResolveShaderHandle( "assaultmark-glow" );
+		if ( hBurn > 0 )
+		{
+			refDecal_t d{};
+			d.hShader = hBurn;
+			VectorCopy( origin, d.origin );
+			VectorCopy( normal, d.dir );
+			d.radius = std::max( 2.0f, radius );
+			d.rgba[0] = d.rgba[1] = d.rgba[2] = 1.0f;
+			d.rgba[3] = 0.90f;
+			d.alphaFade = qtrue;
+			d.durationMs = -1;
+			Trap( CG_R_ADDDECAL, (intptr_t)&d );
+		}
+		if ( coolingEmber && hGlow > 0 )
+		{
+			refDecal_t g{};
+			g.hShader = hGlow;
+			VectorCopy( origin, g.origin );
+			VectorCopy( normal, g.dir );
+			g.radius = std::max( 2.0f, radius * 0.8f );
+			g.rgba[0] = 1.0f;
+			g.rgba[1] = 0.55f;
+			g.rgba[2] = 0.16f;
+			g.rgba[3] = 1.0f;
+			g.alphaFade = qfalse;
+			g.durationMs = 2000;
+			g.fadeMs = 1600;
+			Trap( CG_R_ADDDECAL, (intptr_t)&g );
+		}
+	};
+	cb.addGlassCrackDecal = []( const float origin[3], const float normal[3], float radius, void * ) {
+		qhandle_t hCrack = ResolveShaderHandle( "textures/common/fracture_small" );
+		if ( hCrack <= 0 )
+			hCrack = ResolveShaderHandle( "textures/common/crack1" );
+		if ( hCrack <= 0 )
+			hCrack = ResolveShaderHandle( "disblastmark" );
+		if ( hCrack <= 0 )
+			hCrack = ResolveShaderHandle( "blastmark2" );
+		if ( hCrack > 0 )
+		{
+			refDecal_t d{};
+			d.hShader = hCrack;
+			VectorCopy( origin, d.origin );
+			VectorCopy( normal, d.dir );
+			d.radius = std::max( 4.0f, radius );
+			d.rgba[0] = 0.82f;
+			d.rgba[1] = 0.94f;
+			d.rgba[2] = 1.00f;
+			d.rgba[3] = 0.95f;
+			d.alphaFade = qtrue;
+			d.durationMs = -1;
+			Trap( CG_R_ADDDECAL, (intptr_t)&d );
+		}
+	};
+	cb.addDfoScorch = []( int entityKey, const float hitPos[3], const float rayDir[3], float size, bool coolingEmber, void * ) {
+		auto pit = gResolvedParents.find( entityKey - 1 );
+		if ( pit == gResolvedParents.end() || !pit->second.valid || pit->second.hModel <= 0 )
+			return;
+		const ResolvedEntXform &vx = pit->second;
+		const qhandle_t hBurn = ResolveShaderHandle( "blastmark2" );
+		const qhandle_t hGlow = ResolveShaderHandle( "assaultmark-glow" );
+		refDfoScorch_t sc{};
+		sc.entityKey = entityKey;
+		sc.hModel = vx.hModel;
+		VectorCopy( vx.origin, sc.entOrigin );
+		std::memcpy( sc.entAxis, vx.renderAxis, sizeof( sc.entAxis ) );
+		VectorCopy( hitPos, sc.hitLocation );
+		VectorCopy( rayDir, sc.rayDirection );
+		sc.depth = 32.0f;
+		sc.skinMatrices = vx.skinMatrices;
+		sc.numBones = vx.numBones;
+		if ( hBurn > 0 )
+		{
+			sc.shader = hBurn;
+			sc.sizeU = sc.sizeV = std::max( 4.0f, size );
+			sc.fadeRGB = qfalse;
+			sc.tint[0] = sc.tint[1] = sc.tint[2] = 1.0f;
+			sc.tint[3] = 0.92f;
+			Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
+		}
+		if ( coolingEmber && hGlow > 0 )
+		{
+			sc.shader = hGlow;
+			sc.sizeU = sc.sizeV = std::max( 3.0f, size * 0.8f );
+			sc.lifeTimeMs = 2200;
+			sc.fadeOutMs = 1800;
+			sc.fadeRGB = qtrue;
+			sc.tint[0] = 1.0f;
+			sc.tint[1] = 0.52f;
+			sc.tint[2] = 0.14f;
+			sc.tint[3] = 1.0f;
+			Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
+		}
+	};
+	cb.addDfoHullCrater = []( int entityKey, const float hitPos[3], const float rayDir[3], float size, void * ) {
+		auto pit = gResolvedParents.find( entityKey - 1 );
+		if ( pit == gResolvedParents.end() || !pit->second.valid || pit->second.hModel <= 0 )
+			return;
+		const ResolvedEntXform &vx = pit->second;
+		qhandle_t hCrater = ResolveShaderHandle( "hull_crater" );
+		if ( hCrater <= 0 )
+			hCrater = ResolveShaderHandle( "blastmark2" );
+		const qhandle_t hGlow = ResolveShaderHandle( "assaultmark-glow" );
+		refDfoScorch_t sc{};
+		sc.entityKey = entityKey;
+		sc.hModel = vx.hModel;
+		VectorCopy( vx.origin, sc.entOrigin );
+		std::memcpy( sc.entAxis, vx.renderAxis, sizeof( sc.entAxis ) );
+		VectorCopy( hitPos, sc.hitLocation );
+		VectorCopy( rayDir, sc.rayDirection );
+		sc.depth = 36.0f;
+		sc.skinMatrices = vx.skinMatrices;
+		sc.numBones = vx.numBones;
+		if ( hCrater > 0 )
+		{
+			sc.shader = hCrater;
+			sc.sizeU = sc.sizeV = std::max( 6.0f, size );
+			sc.fadeRGB = qfalse;
+			sc.tint[0] = sc.tint[1] = sc.tint[2] = 1.0f;
+			sc.tint[3] = 0.96f;
+			Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
+		}
+		if ( hGlow > 0 )
+		{
+			sc.shader = hGlow;
+			sc.sizeU = sc.sizeV = std::max( 4.0f, size * 0.72f );
+			sc.lifeTimeMs = 2400;
+			sc.fadeOutMs = 1900;
+			sc.fadeRGB = qtrue;
+			sc.tint[0] = 1.0f;
+			sc.tint[1] = 0.50f;
+			sc.tint[2] = 0.12f;
+			sc.tint[3] = 1.0f;
+			Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
+		}
+	};
+	cb.screenShake = []( float intensity, int /*durationMs*/, void * ) {
+		CG_Camera_AddTrauma( std::clamp( intensity, 0.0f, 1.0f ) );
+	};
+	cg_dmg::BindDebrisPoolCallbacks( cb, &gDmgDebrisPool );
+	gDmgCascade.SetCallbacks( cb );
+}
+
+void RenderDmgDebrisPool( const vec3_t viewOrg, bool inVacuum )
+{
+	if ( !gDmgDebrisPool.IsInitialized() )
+		return;
+	if ( gDmgDebrisPool.ActivePieceCount() == 0 && gDmgDebrisPool.ActiveParticleCount() == 0 )
+		return;
+
+	const qhandle_t shAlpha = gWhiteShader;
+	const qhandle_t hSpark = ResolveShaderHandle( "spark" );
+	const qhandle_t shAdd = ( hSpark > 0 ) ? hSpark : gWhiteShader;
+	if ( shAlpha <= 0 )
+		return;
+
+	constexpr float kMaxDrawDistSq = 3500.0f * 3500.0f;
+	for ( const df3::physics::DebrisPiece &p : gDmgDebrisPool.Pieces() )
+	{
+		if ( !p.active || !p.bodySpawned || p.alpha <= 0.02f || p.scaleFade <= 0.05f )
+			continue;
+		const float dx = p.position[0] - viewOrg[0];
+		const float dy = p.position[1] - viewOrg[1];
+		const float dz = p.position[2] - viewOrg[2];
+		if ( dx * dx + dy * dy + dz * dz > kMaxDrawDistSq )
+			continue;
+
+		const float qx = p.rotationXYZW[0], qy = p.rotationXYZW[1], qz = p.rotationXYZW[2], qw = p.rotationXYZW[3];
+		const float nzX = 2.0f * ( qx * qz + qw * qy );
+		const float nzY = 2.0f * ( qy * qz - qw * qx );
+		const float nzZ = 1.0f - 2.0f * ( qx * qx + qy * qy );
+		const float rxX = 1.0f - 2.0f * ( qy * qy + qz * qz );
+		const float rxY = 2.0f * ( qx * qy + qw * qz );
+
+		refFxInstance_t inst{};
+		inst.posRadius[0] = p.position[0];
+		inst.posRadius[1] = p.position[1];
+		inst.posRadius[2] = p.position[2];
+		inst.posRadius[3] = std::max( 1.2f, std::max( p.scale[0], p.scale[1] ) * p.scaleFade );
+		inst.axisOrEnd[0] = nzX;
+		inst.axisOrEnd[1] = nzY;
+		inst.axisOrEnd[2] = nzZ;
+		inst.axisOrEnd[3] = std::atan2( rxY, rxX );
+		const bool isGlass = ( p.kind == df3::physics::DebrisKind::GlassShard );
+		inst.color[0] = ( isGlass ? 0.72f : 0.36f ) * p.tintRGBA[0] + p.heat * 1.1f;
+		inst.color[1] = ( isGlass ? 0.90f : 0.40f ) * p.tintRGBA[1] + p.heat * 0.4f;
+		inst.color[2] = ( isGlass ? 1.00f : 0.45f ) * p.tintRGBA[2] + p.heat * 0.1f;
+		inst.color[3] = std::clamp( p.alpha, 0.0f, 1.0f );
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_ORIENTED_QUAD );
+		inst.fxParams[1] = -1.0f;
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = p.ageSec;
+		Trap( CG_R_ADDFXINSTANCES, (intptr_t)shAlpha, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ALPHA );
+	}
+
+	for ( const df3::physics::DebrisParticle &pt : gDmgDebrisPool.Particles() )
+	{
+		if ( pt.lifetimeSec <= 1e-4f || pt.ageSec >= pt.lifetimeSec )
+			continue;
+		if ( inVacuum && pt.kind == df3::physics::ParticleKind::Smoke )
+			continue;
+		const float t = std::clamp( pt.ageSec / pt.lifetimeSec, 0.0f, 1.0f );
+		const float fade = std::clamp( pt.color[3] * ( 1.0f - t ), 0.0f, 1.0f );
+		if ( fade <= 0.01f )
+			continue;
+
+		refFxInstance_t inst{};
+		inst.posRadius[0] = pt.position[0];
+		inst.posRadius[1] = pt.position[1];
+		inst.posRadius[2] = pt.position[2];
+		inst.posRadius[3] = std::max( 0.5f, pt.radius + ( pt.endRadius - pt.radius ) * t );
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = pt.ageSec;
+
+		if ( pt.kind == df3::physics::ParticleKind::Spark )
+		{
+			const float spd = std::sqrt( pt.velocity[0] * pt.velocity[0] + pt.velocity[1] * pt.velocity[1] + pt.velocity[2] * pt.velocity[2] );
+			const float inv = ( spd > 1e-3f ) ? ( std::clamp( spd * 0.03f, 3.0f, 28.0f ) / spd ) : 0.0f;
+			inst.axisOrEnd[0] = pt.position[0] - pt.velocity[0] * inv;
+			inst.axisOrEnd[1] = pt.position[1] - pt.velocity[1] * inv;
+			inst.axisOrEnd[2] = pt.position[2] - pt.velocity[2] * inv;
+			inst.axisOrEnd[3] = inst.posRadius[3] * 0.35f;
+			inst.color[0] = pt.color[0] * 1.4f;
+			inst.color[1] = pt.color[1] * 1.3f;
+			inst.color[2] = pt.color[2] * 1.2f;
+			inst.color[3] = fade;
+			inst.fxParams[0] = static_cast<float>( RFX_MODE_VELOCITY_STREAK | ( inVacuum ? ( 16 << 3 ) : 0 ) );
+			inst.fxParams[1] = 8.0f;
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)shAdd, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ADDITIVE );
+		}
+		else
+		{
+			inst.color[0] = pt.color[0];
+			inst.color[1] = pt.color[1];
+			inst.color[2] = pt.color[2];
+			inst.color[3] = fade;
+			inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD | ( 16 << 3 ) );
+			inst.fxParams[1] = 8.0f;
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)shAlpha, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ALPHA );
+		}
+	}
+}
+
+void EmitWeaponSteamVent( const vec3_t origin, const vec3_t dir, bool inVacuum )
+{
+	vec3_t ventPos;
+	VectorMA( origin, 10.0f, dir, ventPos );
+	EmitSparkOrVaporInstances( ventPos, dir, inVacuum ? 5 : 8, true, true );
+}
+
+void RenderBorgSyncRing( const vec3_t origin, float curRadius, float alpha )
+{
+	const qhandle_t hBeam = ResolveShaderHandle( "phaserbeam01" );
+	const qhandle_t sh = ( hBeam > 0 ) ? hBeam : gWhiteShader;
+	if ( sh <= 0 || curRadius < 4.0f || alpha <= 0.01f )
+		return;
+
+	constexpr int kSegs = 20;
+	const byte aByte = (byte)std::clamp( (int)( alpha * 235.0f ), 0, 255 );
+	for ( int i = 0; i < kSegs; ++i )
+	{
+		const float a0 = ( 6.2831853f * i ) / kSegs;
+		const float a1 = ( 6.2831853f * ( i + 1 ) ) / kSegs;
+		vec3_t p0 = { origin[0] + std::cos( a0 ) * curRadius, origin[1] + std::sin( a0 ) * curRadius, origin[2] + 36.0f };
+		vec3_t p1 = { origin[0] + std::cos( a1 ) * curRadius, origin[1] + std::sin( a1 ) * curRadius, origin[2] + 36.0f };
+		SubmitBeamQuad( p0, p1, 4.5f, sh, 40, 255, 110, aByte );
+	}
+	vec3_t org = { origin[0], origin[1], origin[2] + 36.0f };
+	Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)org, FloatAsInt( std::min( curRadius * 0.45f, 360.0f ) ),
+		  FloatAsInt( 0.15f * alpha ), FloatAsInt( 1.25f * alpha ), FloatAsInt( 0.35f * alpha ) );
+}
+
+void RenderPatternEnhancerFilaments( const std::vector<hz_sv::EntitySnapshot> &ents )
+{
+	std::array<vec3_t, 8> pts{};
+	int count = 0;
+	for ( const auto &e : ents )
+	{
+		if ( e.hidden || e.modelPath.empty() )
+			continue;
+		const std::string lowM = LowerAscii( e.modelPath );
+		if ( lowM.find( "enhancer" ) != std::string::npos || lowM.find( "tripod" ) != std::string::npos )
+		{
+			pts[count][0] = e.origin[0];
+			pts[count][1] = e.origin[1];
+			pts[count][2] = e.origin[2] + 28.0f;
+			if ( ++count >= 8 )
+				break;
+		}
+	}
+	if ( count < 2 )
+		return;
+	const qhandle_t hBeam = ResolveShaderHandle( "phaserbeam01" );
+	const qhandle_t sh = ( hBeam > 0 ) ? hBeam : gWhiteShader;
+	if ( sh <= 0 )
+		return;
+	constexpr float kMaxLinkDistSq = 768.0f * 768.0f;
+	for ( int i = 0; i < count; ++i )
+	{
+		for ( int j = i + 1; j < count; ++j )
+		{
+			if ( DistanceSquared( pts[i], pts[j] ) <= kMaxLinkDistSq )
+			{
+				SubmitBeamQuad( pts[i], pts[j], 1.6f, sh, 64, 210, 255, 175 );
+			}
+		}
+	}
+}
+
+void SubmitHubAmbientShuttle( const vec3_t skyOrigin, float timeSec )
+{
+	const std::string lowMap = LowerAscii( gLoadedMap );
+	const bool isHub = ( lowMap.find( "enterprise" ) != std::string::npos ||
+						 lowMap.find( "voyager" ) != std::string::npos );
+	if ( !isHub )
+		return;
+
+	qhandle_t hShuttle = ResolveModelHandle( "model/vehicle/e-shuttle-low.dfo" );
+	if ( hShuttle <= 0 )
+		hShuttle = ResolveModelHandle( "model/mapobjects/cargo/shuttle.dfo" );
+	if ( hShuttle <= 0 )
+		return;
+
+	// Orbital flyby every 22s crossing outside hub bridge/lounge windows.
+	const float cycle = std::fmod( std::max( timeSec, 0.0f ), 22.0f );
+	if ( cycle > 14.0f )
+		return;
+	const float t = cycle / 14.0f;
+	const float ang = -0.95f + t * 1.90f;
+	const float orbitR = 540.0f;
+	vec3_t pos = {
+		skyOrigin[0] + std::cos( ang ) * orbitR,
+		skyOrigin[1] + std::sin( ang ) * orbitR,
+		skyOrigin[2] + 42.0f + std::sin( t * 3.14159f ) * 28.0f
+	};
+	vec3_t dir = { -std::sin( ang ), std::cos( ang ), 0.0f };
+	vec3_t shuttleAng = { 0.0f, ang * ( 180.0f / 3.14159265f ) + 90.0f, -12.0f };
+
+	refEntity_t sh{};
+	sh.reType = RT_MODEL;
+	sh.hModel = hShuttle;
+	VectorCopy( pos, sh.origin );
+	VectorCopy( pos, sh.oldorigin );
+	AnglesToAxis( shuttleAng, sh.axis );
+	VectorScale( sh.axis[0], 0.35f, sh.axis[0] );
+	VectorScale( sh.axis[1], 0.35f, sh.axis[1] );
+	VectorScale( sh.axis[2], 0.35f, sh.axis[2] );
+	sh.nonNormalizedAxes = qtrue;
+	sh.renderfx = RF_NOSHADOW | RF_LIGHTING_ORIGIN | RF_SPACE_LIGHT;
+	VectorCopy( skyOrigin, sh.lightingOrigin );
+	sh.shaderRGBA[0] = sh.shaderRGBA[1] = sh.shaderRGBA[2] = sh.shaderRGBA[3] = 255;
+	Trap( CG_R_ADDREFENTITYTOSCENE, (intptr_t)&sh );
+
+	const qhandle_t hBeam = ResolveShaderHandle( "phaserbeam01" );
+	if ( hBeam > 0 )
+	{
+		vec3_t trailEnd;
+		VectorMA( pos, -42.0f, dir, trailEnd );
+		SubmitBeamQuad( pos, trailEnd, 2.2f, hBeam, 110, 195, 255, 190 );
+	}
+}
+
 void Draw2DOverlays( const hz_sv::PlayerSnapshot &ps )
 {
 	if ( !gWhiteShader )
@@ -1826,6 +2288,15 @@ void HzCg_Init()
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
 	gWhiteShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)"white" );
 	cg_fx::CG_Fx_Init( BuildFxHostCallbacks(), gWhiteShader );
+	InitDmgCascadeBridge();
+	gDmgDebrisPool.Shutdown();
+	gPrevZeroG = false;
+	gPrevWeaponOverheated = false;
+	gSteamVentTimer = 0.0f;
+	gSteamVentAccum = 0.0f;
+	gPrevSyncPulse = false;
+	gSyncPulseTimer = 0.0f;
+	gWarpPulseSec = 0.0f;
 	CG_Camera_Init( gSyscall );
 	CG_Anim_Init();
 	CG_Diegetic_Init( gSyscall, gWhiteShader );
@@ -1849,6 +2320,13 @@ void HzCg_Init()
 	if ( !mapName.empty() )
 	{
 		gLoadedMap = mapName;
+		const std::string lowLoaded = LowerAscii( mapName );
+		if ( lowLoaded.find( "uss_enterprise_e" ) != std::string::npos ||
+			 lowLoaded.find( "uss_voyager" ) != std::string::npos ||
+			 lowLoaded.find( "s02e05_enterprise_siege" ) != std::string::npos )
+		{
+			gWarpPulseSec = 2.5f;
+		}
 		if ( hz_sv::HazardServer *sv = hz_sv::ActiveServer(); sv && sv->IsMapLoaded() )
 			LoadEf2Localization( *sv, mapName );
 		const std::string worldPath = "level/" + mapName + ".dfw";
@@ -1871,6 +2349,13 @@ void HzCg_Init()
 
 void HzCg_Shutdown()
 {
+	gDmgDebrisPool.Shutdown();
+	gDmgCascade.Reset();
+	gSteamVentTimer = 0.0f;
+	gSteamVentAccum = 0.0f;
+	gPrevSyncPulse = false;
+	gSyncPulseTimer = 0.0f;
+	gWarpPulseSec = 0.0f;
 	CG_Diegetic_Shutdown();
 	cg_fx::CG_Fx_Shutdown();
 	CG_Ragdoll_Shutdown();
@@ -1933,9 +2418,6 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	gFrameSkinUsed = 0;
 	gFrameMorphUsed = 0;
 	gResolvedParents.clear();
-	CG_Ragdoll_Step( dtSec );
-	CG_Anim_BeginFrame( dtSec, serverTimeUs );
-	++gEntityLerpFrameSeq;
 
 	hz_sv::HazardServer *sv = hz_sv::ActiveServer();
 	if ( !sv || !sv->IsMapLoaded() )
@@ -1944,6 +2426,40 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	hz_sv::PlayerSnapshot ps;
 	sv->GetPlayerSnapshot( ps );
 	gFramePlayerSnap = ps;
+
+	if ( !gDmgDebrisPool.IsInitialized() )
+	{
+		if ( df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
+			gDmgDebrisPool.InitShared( *pw, 128, 512 );
+	}
+	const bool isZeroG = ps.valid && ( ps.zeroGMode != 0 || ps.inVacuum );
+	if ( isZeroG != gPrevZeroG )
+	{
+		gPrevZeroG = isZeroG;
+		cg_dmg::SyncDebrisPoolZeroG( &gDmgDebrisPool, isZeroG );
+		if ( df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
+			pw->SetGravity( 0.0f, 0.0f, isZeroG ? 0.0f : df3::physics::kDefaultGravityUnits );
+	}
+	const uint32_t dmgActivePieces = gDmgDebrisPool.IsInitialized() ? gDmgDebrisPool.ActivePieceCount() : 0u;
+	const bool hasDmgDebris = gDmgDebrisPool.IsInitialized() &&
+		( dmgActivePieces > 0u || gDmgDebrisPool.ActiveParticleCount() > 0u );
+	uint32_t preDynamicBodies = 0u;
+	if ( hasDmgDebris )
+	{
+		gDmgDebrisPool.PreStep( dtSec );
+		if ( const df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
+			preDynamicBodies = pw->GetStats().dynamicBodies;
+	}
+	CG_Ragdoll_Step( dtSec );
+	if ( hasDmgDebris )
+	{
+		if ( dmgActivePieces > 0u && preDynamicBodies <= dmgActivePieces )
+			hz_sv::StepSharedPhysics( dtSec );
+		gDmgDebrisPool.PostStep( dtSec, std::clamp( dtSec, 0.0f, 0.05f ), nullptr );
+	}
+
+	CG_Anim_BeginFrame( dtSec, serverTimeUs );
+	++gEntityLerpFrameSeq;
 	PumpServerCommands();
 
 	refdef_t rd{};
@@ -2089,6 +2605,15 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	gFrameBeamLights = 0;
 	rd.fov_x = camOut.fovX;
 	rd.fov_y = camOut.fovY;
+	if ( gWarpPulseSec > 0.0f )
+	{
+		gWarpPulseSec = std::max( 0.0f, gWarpPulseSec - dtSec );
+		const float wp = std::clamp( gWarpPulseSec / 2.5f, 0.0f, 1.0f );
+		rd.fov_x = std::clamp( rd.fov_x + wp * 10.0f, 45.0f, 125.0f );
+		rd.rdflags |= RDF_HYPERSPACE;
+	}
+	gLastFovX = rd.fov_x;
+	gLastFovY = rd.fov_y;
 
 	// 0 = all areas visible to BSP PVS + frustum culling (EF2 open archways span areas).
 	std::memset( rd.areamask, 0, sizeof( rd.areamask ) );
@@ -2141,6 +2666,11 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		rd.deckAlertMode = gDeckAlertModeSmooth;
 		rd.deckAlertIntensity = gDeckAlertIntensity;
+		if ( ps.valid && ps.epsBlackout )
+		{
+			rd.deckAlertMode = 3;
+			rd.deckAlertIntensity = 1.0f;
+		}
 
 		const bool inCutsceneLocal = !ps.valid || ps.cinematic || ps.useCamera || ( ps.letterbox > 0.01f );
 		const std::string lowWep = ps.valid ? LowerAscii( ps.weaponName ) : std::string();
@@ -2374,6 +2904,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			ce.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
 			SubmitEntityWithCustomShader( *sv, e, ce );
 		}
+		SubmitHubAmbientShuttle( skyOrigin, gFrameTimeSec );
 		refdef_t skyRd = rd;
 		// RDF_DRAWSKYBOX must be set on the portal pass so tr_shade.cpp draws
 		// non-sky geometry inside the 3D skybox (stardome, exterior ships, etc.).
@@ -2558,7 +3089,21 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				ent.oldframe = lerpOldFrame;
 				ent.backlerp = lerpBack;
 				ent.skinNum = e.skinNum;
-				ent.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
+				ent.dfoHiddenSurfaceMask = e.hiddenSurfaceMask | gDmgCascade.GetDetachedSurfaceMask( e.number + 1 );
+				{
+					auto &ovTrack = gEntOverlays[e.number];
+					if ( ovTrack.prevHiddenMask != e.hiddenSurfaceMask )
+					{
+						const uint64_t newlyHidden = e.hiddenSurfaceMask & ~ovTrack.prevHiddenMask;
+						ovTrack.prevHiddenMask = e.hiddenSurfaceMask;
+						if ( newlyHidden != 0 && gDmgDebrisPool.IsInitialized() )
+						{
+							const float pieceVel[3] = { 65.0f, -45.0f, 75.0f };
+							gDmgDebrisPool.SpawnHullSectionPiece( ent.origin, pieceVel, std::max( e.scale, 1.0f ) );
+							EmitSparkOrVaporInstances( ent.origin, ent.axis[2], 14, ps.valid && ps.inVacuum, false );
+						}
+					}
+				}
 				ent.shaderRGBA[0] = 255;
 				ent.shaderRGBA[1] = 255;
 				ent.shaderRGBA[2] = 255;
@@ -2568,6 +3113,11 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				{
 					ent.renderfx |= RF_FORCE_SIGHT;
 					ent.forceSightColor = 1;
+				}
+				if ( ps.valid && ps.holoMalfunction && ( e.bmodel || ( ent.renderfx & RF_HOLOGRAM ) != 0 ) )
+				{
+					ent.overlayMode = DF3_OVERLAY_HOLO_GRID;
+					ent.overlayIntensity = 225;
 				}
 				if ( !e.bmodel && !e.modelPath.empty() )
 				{
@@ -2588,6 +3138,17 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				if ( e.number > 0 && !e.bmodel && e.modelIndex > 0 )
 				{
 					auto &ov = gEntOverlays[e.number];
+					float entSpeed = 0.0f;
+					if ( ov.hasPrevOrigin && dtSec > 1e-4f )
+					{
+						const float ddx = ent.origin[0] - ov.prevOrigin[0];
+						const float ddy = ent.origin[1] - ov.prevOrigin[1];
+						const float ddz = ent.origin[2] - ov.prevOrigin[2];
+						entSpeed = std::sqrt( ddx * ddx + ddy * ddy + ddz * ddz ) / dtSec;
+					}
+					VectorCopy( ent.origin, ov.prevOrigin );
+					ov.hasPrevOrigin = true;
+
 					if ( ov.hitRemainSec > 0.0f )
 						ov.hitRemainSec = std::max( 0.0f, ov.hitRemainSec - dtSec );
 					const int animKey = e.anim & ( kHzAnimMask | kHzAnimToggleBit );
@@ -2610,14 +3171,55 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 						}
 					}
 
-					if ( ov.hitRemainSec > 0.01f && ov.hitMode == DF3_OVERLAY_SHOCK )
+					const bool cloakActive = ( e.cloakState == 2 );
+					const bool cloakFlicker = ( e.cloakState == 1 );
+					if ( cloakActive || ( cloakFlicker && std::sin( gFrameTimeSec * 24.0f ) > 0.0f ) )
 					{
-						ent.overlayMode = DF3_OVERLAY_SHOCK;
+						ent.renderfx |= RF_DISTORTION;
+						ent.overlayMode = DF3_OVERLAY_CLOAK;
+						const int velInt = cloakFlicker
+							? 210
+							: std::clamp( 48 + (int)( entSpeed * 0.65f ), 48, 255 );
+						ent.overlayIntensity = (byte)velInt;
+						ent.shaderTime = gFrameTimeSec;
+					}
+
+					if ( e.tachyonTagged && ( ps.viewModeMask & ~1u ) != 0 )
+					{
+						ent.renderfx |= RF_FORCE_SIGHT;
+						ent.forceSightColor = 1;
+						ent.overlayMode = DF3_OVERLAY_TECH;
+						ent.overlayIntensity = 200;
+						ent.overlayRGBA[0] = 48;
+						ent.overlayRGBA[1] = 232;
+						ent.overlayRGBA[2] = 255;
+						ent.overlayRGBA[3] = 255;
+					}
+					else if ( ov.hitRemainSec > 0.01f && ( ov.hitMode == DF3_OVERLAY_SHOCK || ov.hitMode == DF3_OVERLAY_SHIELD_HIT ) )
+					{
+						ent.overlayMode = ov.hitMode;
 						ent.overlayIntensity = (byte)std::clamp(
-							(int)( ( ov.hitRemainSec / 0.75f ) * 220.0f ), 0, 220 );
-						ent.overlayRGBA[0] = 64;
+							(int)( ( ov.hitRemainSec / 0.75f ) * 235.0f ), 0, 235 );
+						ent.overlayRGBA[0] = 40;
 						ent.overlayRGBA[1] = 255;
-						ent.overlayRGBA[2] = 150;
+						ent.overlayRGBA[2] = 110;
+						ent.overlayRGBA[3] = 255;
+						if ( ov.hitMode == DF3_OVERLAY_SHIELD_HIT )
+						{
+							ent.overlayHitDir[0] = 1.0f;
+							ent.overlayHitDir[1] = 0.0f;
+							ent.overlayHitDir[2] = 0.0f;
+							ent.overlayHitSpread = 0.65f;
+							ent.shaderTime = 1.0f - ( ov.hitRemainSec / 0.75f );
+						}
+					}
+					else if ( e.suitShieldActive && !cloakActive )
+					{
+						ent.overlayMode = DF3_OVERLAY_TECH;
+						ent.overlayIntensity = 185;
+						ent.overlayRGBA[0] = 56;
+						ent.overlayRGBA[1] = 208;
+						ent.overlayRGBA[2] = 255;
 						ent.overlayRGBA[3] = 255;
 					}
 					else if ( ( ent.renderfx & RF_FORCE_SIGHT ) != 0 )
@@ -2722,6 +3324,33 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				CG_Camera_ComputeViewmodelPose( ps, camOut, rd.viewaxis, dtSec, vm.origin, vm.axis );
 				VectorCopy( vm.origin, vm.oldorigin );
 				vm.shaderRGBA[0] = vm.shaderRGBA[1] = vm.shaderRGBA[2] = vm.shaderRGBA[3] = 255;
+				if ( ps.weaponHeat > 0.08f || ps.weaponOverheated )
+				{
+					const float heat = ps.weaponOverheated ? 1.0f : std::clamp( ps.weaponHeat, 0.0f, 1.0f );
+					vm.overlayMode = DF3_OVERLAY_SCORCH;
+					vm.overlayIntensity = (byte)std::clamp( (int)( heat * 255.0f ), 0, 255 );
+					vm.overlayRGBA[0] = 255;
+					vm.overlayRGBA[1] = (byte)std::clamp( (int)( 165.0f - heat * 75.0f ), 40, 255 );
+					vm.overlayRGBA[2] = 36;
+					vm.overlayRGBA[3] = 255;
+					vm.shaderTime = gFrameTimeSec;
+				}
+				if ( ps.weaponOverheated && !gPrevWeaponOverheated )
+				{
+					gSteamVentTimer = 0.45f;
+					gSteamVentAccum = 0.06f;
+				}
+				gPrevWeaponOverheated = ps.weaponOverheated;
+				if ( gSteamVentTimer > 0.0f )
+				{
+					gSteamVentTimer = std::max( 0.0f, gSteamVentTimer - dtSec );
+					gSteamVentAccum += dtSec;
+					if ( gSteamVentAccum >= 0.06f )
+					{
+						gSteamVentAccum = 0.0f;
+						EmitWeaponSteamVent( vm.origin, vm.axis[0], ps.inVacuum );
+					}
+				}
 				SubmitEntityWithCustomShader( *sv, e, vm );
 				SubmitEntityLoopSound( e, vm.origin );
 				CG_Diegetic_RenderWeaponBarrel( sv, ps, e.viewmodelIndex, e.anim, e.frame, vm.origin, vm.axis );
@@ -2829,6 +3458,54 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 										  e.sendOnce, e.spawnGen );
 			}
 		}
+	}
+
+	sv->DrainDmgPanelEvents( gDmgPanelScratch );
+	for ( const auto &dpe : gDmgPanelScratch )
+	{
+		const float upN[3] = { 0.0f, 0.0f, 1.0f };
+		gDmgCascade.TriggerPanelExplosion( dpe.origin, upN, dpe.radius, ps.valid && ps.inVacuum );
+	}
+	sv->GetHullBreaches( gHullBreachScratch );
+	for ( const auto &hb : gHullBreachScratch )
+	{
+		float bNrm[3] = { rd.vieworg[0] - hb.origin[0], rd.vieworg[1] - hb.origin[1], rd.vieworg[2] - hb.origin[2] };
+		const float bLen = std::sqrt( bNrm[0] * bNrm[0] + bNrm[1] * bNrm[1] + bNrm[2] * bNrm[2] );
+		if ( bLen > 1e-3f )
+		{
+			bNrm[0] /= bLen; bNrm[1] /= bLen; bNrm[2] /= bLen;
+		}
+		else
+		{
+			bNrm[0] = 0.0f; bNrm[1] = 1.0f; bNrm[2] = 0.0f;
+		}
+		gDmgCascade.SyncHullBreachStage( hb.id, hb.stage, hb.origin, bNrm, 48.0f, rd.time );
+		if ( hb.stage == 3 )
+		{
+			vec3_t ffOrg = { hb.origin[0], hb.origin[1], hb.origin[2] };
+			Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)ffOrg, FloatAsInt( 140.0f ),
+				  FloatAsInt( 0.14f ), FloatAsInt( 0.55f ), FloatAsInt( 1.05f ) );
+		}
+	}
+	gDmgCascade.StepJets( rd.time );
+	RenderDmgDebrisPool( rd.vieworg, ps.valid && ps.inVacuum );
+	RenderPatternEnhancerFilaments( gEntScratch );
+
+	const bool curSyncPulse = ps.valid && ps.collectiveSyncPulse;
+	if ( curSyncPulse && !gPrevSyncPulse )
+	{
+		gSyncPulseTimer = 0.65f;
+		VectorCopy( ps.collectiveSyncOrigin, gSyncPulseOrigin );
+		gSyncPulseRadius = ( ps.collectiveSyncRadius > 32.0f ) ? ps.collectiveSyncRadius : 1024.0f;
+	}
+	gPrevSyncPulse = curSyncPulse;
+	if ( gSyncPulseTimer > 0.0f )
+	{
+		const float frac = 1.0f - ( gSyncPulseTimer / 0.65f );
+		const float ringR = 48.0f + frac * gSyncPulseRadius;
+		const float ringA = std::clamp( gSyncPulseTimer / 0.65f, 0.0f, 1.0f );
+		RenderBorgSyncRing( gSyncPulseOrigin, ringR, ringA );
+		gSyncPulseTimer = std::max( 0.0f, gSyncPulseTimer - dtSec );
 	}
 
 	cg_fx::CG_Fx_RenderAndStep( sv, &gEntScratch, rd.vieworg, rd.viewaxis, fovX, dtSec, serverTimeUs, false );
@@ -2977,11 +3654,6 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		const qhandle_t hGlow = ResolveShaderHandle( "assaultmark-glow" );
 		for ( const auto &hm : gHitMarkScratch )
 		{
-			auto pit = gResolvedParents.find( hm.entityNum );
-			if ( pit == gResolvedParents.end() || !pit->second.valid || pit->second.hModel <= 0 )
-				continue;
-			const ResolvedEntXform &vx = pit->second;
-
 			vec3_t rayDir = { hm.hitDir[0], hm.hitDir[1], hm.hitDir[2] };
 			float rLen = VectorLength( rayDir );
 			if ( rLen < 1e-4f )
@@ -2992,10 +3664,39 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			if ( rLen < 1e-4f )
 				continue;
 			VectorScale( rayDir, 1.0f / rLen, rayDir );
+			const float dmgScale = std::clamp( 0.85f + hm.damage * 0.012f, 0.85f, 1.45f );
+
+			auto pit = gResolvedParents.find( hm.entityNum );
+			if ( pit == gResolvedParents.end() || !pit->second.valid || pit->second.hModel <= 0 )
+			{
+				const vec3_t negN = { -rayDir[0], -rayDir[1], -rayDir[2] };
+				gDmgCascade.EmitBeamScorch( hm.hitPos, negN, 0, 10.0f * dmgScale, ps.valid && ps.inVacuum );
+				continue;
+			}
+			const ResolvedEntXform &vx = pit->second;
 
 			gScorchRng = gScorchRng * 1664525u + 1013904223u;
 			const float theta = (float)( gScorchRng & 0xFFFFu ) * ( 6.2831853f / 65536.0f );
-			const float dmgScale = std::clamp( 0.85f + hm.damage * 0.012f, 0.85f, 1.45f );
+
+			const std::string lowM = LowerAscii( vx.modelPath );
+			const bool borgHit = ( lowM.find( "borg" ) != std::string::npos );
+			if ( borgHit && ps.valid && ps.shieldAdaptedWarn )
+			{
+				auto &ov = gEntOverlays[hm.entityNum];
+				ov.hitRemainSec = 0.75f;
+				ov.hitMode = (uint8_t)DF3_OVERLAY_SHIELD_HIT;
+			}
+
+			const bool isHeroShip = ( lowM.find( "enterprise" ) != std::string::npos ||
+									  lowM.find( "voyager" ) != std::string::npos ||
+									  lowM.find( "dallas" ) != std::string::npos ||
+									  lowM.find( "borg-sphere" ) != std::string::npos ||
+									  lowM.find( "capital-ship" ) != std::string::npos );
+			if ( isHeroShip || hm.damage >= 40.0f )
+			{
+				const vec3_t negN = { -rayDir[0], -rayDir[1], -rayDir[2] };
+				gDmgCascade.EmitHullCrater( hm.hitPos, negN, hm.entityNum + 1, 22.0f * dmgScale, rd.time );
+			}
 
 			refDfoScorch_t sc{};
 			sc.entityKey = hm.entityNum + 1;
@@ -3025,8 +3726,6 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			}
 			if ( hGlow > 0 )
 			{
-				const std::string lowM = LowerAscii( vx.modelPath );
-				const bool borgHit = ( lowM.find( "borg" ) != std::string::npos );
 				sc.shader = hGlow;
 				sc.sizeU = 8.0f * dmgScale;
 				sc.sizeV = 8.0f * dmgScale;
@@ -3123,7 +3822,58 @@ void HzCg_FillHudState( hudState_t *hud )
 			hud->altAmmo = ps.shotsRight;
 
 		hud->viewModeMask = ps.viewModeMask;
-		hud->forceSight = ( ( ps.viewModeMask & ~1u ) != 0 ) ? 1 : 0;
+
+		hud->weaponHeatPct = std::clamp( (int)std::lround( ps.weaponHeat * 100.0f ), 0, 100 );
+		hud->weaponOverheatState = ps.weaponOverheatState;
+		hud->weaponVentPct = std::clamp( (int)std::lround( ps.weaponVentProgress * 100.0f ), 0, 100 );
+		hud->coolWinStartPct = std::clamp( (int)std::lround( ps.coolWinMin * 100.0f ), 0, 100 );
+		hud->coolWinEndPct = std::clamp( (int)std::lround( ps.coolWinMax * 100.0f ), 0, 100 );
+
+		hud->zeroGMode = ps.zeroGMode;
+		hud->inVacuum = ps.inVacuum ? 1 : 0;
+		hud->o2Pct = std::clamp( (int)std::lround( ps.o2Pct ), 0, 100 );
+
+		hud->weaponMode = ps.weaponMode;
+		hud->weaponFreqBand = ps.weaponFreqBand;
+		hud->shieldAdaptedWarn = ps.shieldAdaptedWarn ? 1 : 0;
+
+		for ( int si = 0; si < HUD_SQUAD_MAX; ++si )
+		{
+			Q_strncpyz( hud->squad[si].name, ps.squadMembers[si].name, sizeof( hud->squad[si].name ) );
+			hud->squad[si].role = ps.squadMembers[si].role;
+			hud->squad[si].healthPct = ps.squadMembers[si].healthPct;
+			hud->squad[si].shieldPct = ps.squadMembers[si].shieldPct;
+			hud->squad[si].status = ps.squadMembers[si].status;
+		}
+		hud->squadStance = ps.squadStance;
+		hud->downedBleedoutPct = ps.downedBleedoutPct;
+		hud->ctxMarkerKind = ps.ctxMarkerKind;
+		hud->ctxMarkerX = 0.5f;
+		hud->ctxMarkerY = 0.5f;
+		if ( ps.ctxMarkerValid && !ps.cinematic && !ps.useCamera )
+		{
+			vec3_t delta;
+			VectorSubtract( ps.ctxMarkerPos, gFrameViewOrg, delta );
+			const float fwd = DotProduct( delta, gFrameViewAxis[0] );
+			if ( fwd > 1.0f )
+			{
+				const float left = DotProduct( delta, gFrameViewAxis[1] );
+				const float up = DotProduct( delta, gFrameViewAxis[2] );
+				const float tanX = std::tan( std::clamp( gLastFovX, 20.0f, 150.0f ) * 0.5f * ( 3.14159265f / 180.0f ) );
+				const float tanY = std::tan( std::clamp( gLastFovY, 15.0f, 120.0f ) * 0.5f * ( 3.14159265f / 180.0f ) );
+				const float sx = 0.5f - 0.5f * ( left / ( fwd * std::max( tanX, 0.01f ) ) );
+				const float sy = 0.5f - 0.5f * ( up / ( fwd * std::max( tanY, 0.01f ) ) );
+				if ( std::isfinite( sx ) && std::isfinite( sy ) )
+				{
+					hud->ctxMarkerValid = 1;
+					hud->ctxMarkerX = std::clamp( sx, 0.04f, 0.96f );
+					hud->ctxMarkerY = std::clamp( sy, 0.04f, 0.96f );
+				}
+			}
+		}
+
+		hud->tachyonTargetsVisible = ps.tachyonTargetsVisible;
+		hud->enhancersPlaced = ps.enhancersPlaced;
 
 		if ( !ps.weaponName.empty() )
 		{
@@ -3180,6 +3930,26 @@ void HzCg_FillDatapadState( datapadState_t *dp )
 		dp->health = ps.health;
 		dp->maxHealth = 100;
 		dp->armor = ps.armor;
+
+		dp->eps.totalBudgetMW = ps.epsBudgetMW;
+		for ( int i = 0; i < 4; ++i )
+			dp->eps.alloc[i] = ps.epsAlloc[i];
+		dp->eps.blackoutActive = ps.epsBlackout ? 1 : 0;
+
+		dp->prog.techData = ps.techData;
+		dp->prog.bioData = ps.bioData;
+		dp->prog.tactData = ps.tactData;
+		dp->prog.unlockedModulesMask = ps.unlockedModulesMask;
+		dp->prog.equippedModulesMask = ps.equippedModulesMask;
+		dp->prog.perksMask = ps.perksMask;
+		dp->prog.squadPerksMask = ps.squadPerksMask;
+
+		dp->dialog.active = ps.dialogActive ? 1 : 0;
+		Q_strncpyz( dp->dialog.speaker, ps.dialogSpeaker.c_str(), sizeof( dp->dialog.speaker ) );
+		Q_strncpyz( dp->dialog.prompt, ps.dialogPrompt.c_str(), sizeof( dp->dialog.prompt ) );
+		dp->dialog.choiceCount = std::clamp( ps.dialogChoiceCount, 0, 4 );
+		for ( int i = 0; i < dp->dialog.choiceCount; ++i )
+			Q_strncpyz( dp->dialog.choices[i], ps.dialogChoices[i].c_str(), sizeof( dp->dialog.choices[i] ) );
 	}
 
 	std::vector<hz_sv::ObjectiveSnapshot> objs;

@@ -512,6 +512,60 @@ void RE_GetBModelVerts( int bmodelIndex, vec3_t *verts, vec3_t normal )
 		VectorCopy( faceNormal, normal );
 }
 
+void RE_ExtinguishScreenLightAt( const vec3_t origin, float radius )
+{
+	if ( !tr.world || !origin || radius <= 0.0f )
+		return;
+
+	const float rSq = radius * radius;
+	if ( tr.world->screenLights && tr.world->numScreenLights > 0 )
+	{
+		for ( int i = 0; i < tr.world->numScreenLights; ++i )
+		{
+			auto &sl = tr.world->screenLights[i];
+			const float dx = sl.origin[0] - origin[0];
+			const float dy = sl.origin[1] - origin[1];
+			const float dz = sl.origin[2] - origin[2];
+			if ( dx * dx + dy * dy + dz * dz <= rSq )
+			{
+				sl.state = 2;
+				if ( tr.world->clusters && sl.clusterIndex < (uint32_t)tr.world->numWorldClusters )
+				{
+					tr.world->clusters[sl.clusterIndex].crtState = 2;
+				}
+			}
+		}
+	}
+
+	if ( tr.world->clusters && tr.world->numWorldClusters > 0 )
+	{
+		for ( int ci = 0; ci < tr.world->numWorldClusters; ++ci )
+		{
+			dfwCluster_t &cl = tr.world->clusters[ci];
+			if ( !cl.shader || !cl.shader->isCrtScreen )
+				continue;
+			float dSq = 0.0f;
+			for ( int k = 0; k < 3; ++k )
+			{
+				if ( origin[k] < cl.bounds[0][k] )
+				{
+					const float d = cl.bounds[0][k] - origin[k];
+					dSq += d * d;
+				}
+				else if ( origin[k] > cl.bounds[1][k] )
+				{
+					const float d = origin[k] - cl.bounds[1][k];
+					dSq += d * d;
+				}
+			}
+			if ( dSq <= rSq )
+			{
+				cl.crtState = 2;
+			}
+		}
+	}
+}
+
 /*
 =================
 R_inPVS

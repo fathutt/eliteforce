@@ -3543,7 +3543,14 @@ void RB_StageIteratorGeneric( void )
 			// (hologramColor.w > 0) write independent fields so both can compose cleanly.
 			const bool isCrt = ( r_crtScreens && r_crtScreens->integer && tess.shader && tess.shader->isCrtScreen );
 			if ( isCrt ) {
-				uniform_global.hologramParams[0] = -1.0f;
+				const uint8_t crtState = ( tess.surfType == SF_DFW_CLUSTER ) ? tess.dfwCrtState : 0;
+				if ( crtState >= 2 ) {
+					uniform_global.hologramParams[0] = -2.0f;
+				} else if ( crtState == 1 ) {
+					uniform_global.hologramParams[0] = -1.5f;
+				} else {
+					uniform_global.hologramParams[0] = -1.0f;
+				}
 				uniform_global.hologramParams[1] = (float)backEnd.refdef.floatTime;
 			}
 			if ( r_charRimFill && r_charRimFill->value > 0.001f
@@ -3582,10 +3589,12 @@ void RB_StageIteratorGeneric( void )
 		}
 	}
 
-	// ENG-34: Single-pass dynamic PBR material overlay uniform setup.
+	// ENG-34 / HOLO-01: Single-pass dynamic PBR material overlay uniform setup.
+	const bool allowOverlayOnEntity = !isHologramEnt
+		|| ( backEnd.currentEntity && backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_HOLO_GRID );
 	if ( r_materialOverlays && r_materialOverlays->integer
 		&& backEnd.currentEntity && backEnd.currentEntity != &tr.worldEntity
-		&& !isHologramEnt && !backEnd.depthPrepass && !backEnd.refractionFill )
+		&& allowOverlayOnEntity && !backEnd.depthPrepass && !backEnd.refractionFill )
 	{
 		uint8_t oMode = backEnd.currentEntity->e.overlayMode;
 		uint8_t oInt  = backEnd.currentEntity->e.overlayIntensity;
@@ -3614,6 +3623,10 @@ void RB_StageIteratorGeneric( void )
 				uniform_global.overlayHitDir[3] = ( backEnd.currentEntity->e.overlayHitSpread > 0.05f )
 					? backEnd.currentEntity->e.overlayHitSpread
 					: 0.55f;
+			} else if ( oMode == DF3_OVERLAY_SCORCH &&
+						( backEnd.currentEntity->e.renderfx & RF_FIRST_PERSON ) != 0 ) {
+				// Signal HDR barrel heat glow ramp (R1) vs hull/armor ember scorch.
+				uniform_global.overlayHitDir[3] = 2.0f;
 			}
 		}
 	}
@@ -3672,12 +3685,11 @@ void RB_StageIteratorGeneric( void )
 		tess_flags |= pStage->tessFlags;
 
 		// refraction
-#ifdef RF_DISTORTION
 		if ( vk.refractionActive &&
-			( tess.shader->useDistortion == qtrue || backEnd.currentEntity->e.renderfx & RF_DISTORTION ) )
-#else
-		if ( vk.refractionActive && tess.shader->useDistortion == qtrue )
-#endif
+			( tess.shader->useDistortion == qtrue ||
+			  ( backEnd.currentEntity &&
+				( ( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) ||
+				  backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_CLOAK ) ) ) )
 		{
 			is_refraction = qtrue;
 		}
@@ -3837,9 +3849,10 @@ void RB_StageIteratorGeneric( void )
 					def.state_bits = ( def.state_bits & ~( GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS | GLS_DEPTHMASK_TRUE ) )
 						| GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
 				} else if ( backEnd.currentEntity &&
-							( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) &&
+							( ( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) ||
+							  backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_CLOAK ) &&
 							!( backEnd.currentEntity->e.renderfx & RF_ALPHA_FADE ) ) {
-					// MIG-08: cloaked entities refract cleanly with depth write.
+					// MIG-08 / CLOAK-01: cloaked entities refract cleanly with depth write.
 					def.state_bits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA | GLS_DEPTHMASK_TRUE;
 				}
 			}
@@ -3888,6 +3901,7 @@ void RB_StageIteratorGeneric( void )
 				  tr.models[backEnd.currentEntity->e.hModel]->type == MOD_BRUSH ) ? qtrue : qfalse;
 			if ( backEnd.currentEntity != &tr.worldEntity && !tess.vbo_model &&
 				 tess.surfType != SF_DFO && tess.surfType != SF_DFW_INSTANCES &&
+				 !( tess.surfType == SF_DFO_GORE && pStage->normalMapType == PHYS_NORMALHEIGHT ) &&
 				 !( isBrushEntity && tess.surfType == SF_DFW_CLUSTER ) )
 				def.vk_light_flags = 0;
 		
@@ -4042,6 +4056,36 @@ void RB_StageIteratorGeneric( void )
 					uniform_global.refraction[2] = (float)( vk.refraction_extract_mips - 1 );
 				else
 					uniform_global.refraction[2] = 0.0f;
+
+				// CLOAK-01: Pack velocity-scaled optical cloak parameters into existing
+				// overlayParams/overlayColor fields (zero vkUniformGlobal_t layout change).
+				if ( backEnd.currentEntity &&
+					 ( backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_CLOAK ||
+					   ( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) ) )
+				{
+					const uint8_t rawInt = backEnd.currentEntity->e.overlayIntensity;
+					const float cloakRipple = ( backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_CLOAK )
+						? Com_Clamp( 0.0f, 1.0f, static_cast<float>( rawInt ) * ( 1.0f / 255.0f ) )
+						: 0.35f;
+					if ( backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_CLOAK ) {
+						static const uint8_t kNoTint[4] = { 0, 0, 0, 0 };
+						const uint8_t effInt = ( rawInt > 0 ) ? rawInt : 1;
+						df3::material_overlay::BuildOverlayUniforms(
+							DF3_OVERLAY_CLOAK, effInt,
+							backEnd.currentEntity->e.overlayRGBA[0] ||
+							backEnd.currentEntity->e.overlayRGBA[1] ||
+							backEnd.currentEntity->e.overlayRGBA[2]
+								? backEnd.currentEntity->e.overlayRGBA
+								: kNoTint,
+							(float)backEnd.refdef.floatTime,
+							backEnd.currentEntity->e.shaderTime,
+							uniform_global.overlayParams,
+							uniform_global.overlayColor );
+						uniform_global.overlayParams[1] = cloakRipple;
+						uniform_global.refraction[0] = REFRACTION_BASE_THICKNESS * ( 0.75f + 1.65f * cloakRipple ) * r_refractionScale->value;
+						uniform_global.refraction[3] = r_refractionChromatic->value * ( 0.45f + 1.80f * cloakRipple );
+					}
+				}
 			}
 		}
 
@@ -4257,9 +4301,14 @@ void RB_StageIteratorGeneric( void )
 					&& ( pStage->stateBits & GLS_BLEND_BITS ) == 0 );
 				uniform_global.viewDepth[3] = applyAo ? r_aoAmount->value : 0.0f;
 				uniform_global.softParticleNear[1] = ( vk.aoScale > 0.0f ) ? vk.aoScale : 1.0f;
+				const bool isAdditiveScorch = ( ( tess.surfType == SF_DECAL || tess.surfType == SF_DFO_GORE )
+					&& ( pStage->stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_ONE
+					&& !backEnd.projection2D );
 				uniform_global.softParticleNear[2] = ( pStage->glowHdrScale > 0.0f )
 					? pStage->glowHdrScale
-					: ( ( isGlowStage && vk.bloomActive ) ? 2.0f : 0.0f );
+					: ( ( ( isGlowStage || isAdditiveScorch ) && vk.bloomActive )
+						? ( isAdditiveScorch ? 1.75f : 2.0f )
+						: 0.0f );
 				// ENG-56: dffx profile retro pixel grid for 3D VFX sprites (0 on 2D UI or DF4 smooth).
 				if ( !backEnd.projection2D ) {
 					const dffx::ProfileCaps fxCaps = dffx::GetProfileCapsForRetroTier( R_GetActiveRetroEffectsTier() );

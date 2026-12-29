@@ -85,8 +85,6 @@ typedef struct df3GameDescCounts_s
 	int items;
 	int force;
 	int sabers;
-	int vehicles;
-	int vehicleWeapons;
 	int templates;
 } df3GameDescCounts_t;
 
@@ -142,7 +140,7 @@ typedef struct df3GameDesc_s
 
 // Parse and strictly validate a game description from entryPath using read.
 // Validates all sections present (game, campaign, weapons, items, force, sabers,
-// vehicles, vehicle_weapons, templates) against DF3-Game-Description-Keys.md.
+// templates) against DF3-Game-Description-Keys.md.
 // difficultyIdx selects which difficulty value to verify/pick (0..2, default 1).
 bool DF3_GameDesc_LoadFromReader( const std::string& entryPath,
 								  const dfscript::ReadFn& read,

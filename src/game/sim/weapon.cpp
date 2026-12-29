@@ -32,6 +32,9 @@
 #include "player.h"
 #include "decals.h"
 #include "gameplaymanager.h"
+#include "borg_adapt.h"
+#include "progression_system.h"
+#include "zerog_system.h"
 
 #include "sim_local.h"
 
@@ -265,6 +268,11 @@ Weapon::Weapon()
 	edict->s.renderfx |= RF_CHILDREN_DONT_INHERIT_ALPHA;
 
 	_nextSwitchTime = 0.0f;
+
+	phaserMode_ = hz_sim::PhaserMode::Kill;
+	freqBand_ = 0;
+	lastReloadButton_ = false;
+	turnThinkOn();
 }
 
 //======================
@@ -487,6 +495,7 @@ void Weapon::DetachFromOwner( void )
 void Weapon::AttachToOwner( weaponhand_t hand )
 {
 	AttachGun( hand , false );
+	turnThinkOn();
 	
 	if ( targetidle )
 		PostEvent(EV_Weapon_TargetIdleThink, TargetIdleTime);
@@ -1546,6 +1555,34 @@ void Weapon::Think( void )
 			ChangeSkin( _fullAmmoSkin, false );
 		}
 	}
+
+	if ( hz_sim::IsThermalFedWeapon( *this ) )
+	{
+		const float pos[3] = {
+			owner ? owner->centroid.x : origin.x,
+			owner ? owner->centroid.y : origin.y,
+			owner ? owner->centroid.z : origin.z,
+		};
+		const bool inVacuum = hz_sim::ZeroGSystem::Get().IsPointInVacuum( pos );
+		const bool cryo = hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_CRYO_HEAT_SINK );
+
+		if ( owner && owner->isSubclassOf( Player ) )
+		{
+			Player* pl = static_cast<Player*>( static_cast<Sentient*>( owner ) );
+			if ( pl->IsActiveWeapon( this ) )
+			{
+				const bool reloadPressed = pl->isButtonDown( BUTTON_RELOAD );
+				if ( reloadPressed && !lastReloadButton_ && thermalState_.phase == hz_sim::ThermalPhase::Overheated )
+				{
+					hz_sim::TryActiveCool( thermalState_ );
+				}
+				lastReloadButton_ = reloadPressed;
+			}
+		}
+
+		hz_sim::UpdateThermalState( thermalState_, level.frametime, false, inVacuum,
+									cryo ? 0.75f : 1.0f, cryo ? 1.30f : 1.0f );
+	}
 }
 
 bool Weapon::shouldAutoSwitch( firemode_t mode )
@@ -1711,4 +1748,40 @@ void Weapon::setNextSwitchTime( float time )
 void Weapon::setNextSwitchTime( Event *ev )
 {
 	setNextSwitchTime( ev->GetFloat( 1 ) );
+}
+
+void Weapon::CycleSpecialPhaserMode( void )
+{
+	if ( !hz_sim::IsPhaserWeaponName( getName().c_str() ) )
+	{
+		return;
+	}
+	phaserMode_ = hz_sim::CyclePhaserMode( phaserMode_ );
+}
+
+void Weapon::CyclePhaserModeEvent( Event * )
+{
+	CycleSpecialPhaserMode();
+}
+
+void Weapon::SetFreqBand( int band )
+{
+	const int count = hz_sim::kNumWeaponFreqBands;
+	freqBand_ = ( ( band % count ) + count ) % count;
+}
+
+void Weapon::Remodulate( void )
+{
+	const float pos[3] = {
+		owner ? owner->centroid.x : origin.x,
+		owner ? owner->centroid.y : origin.y,
+		owner ? owner->centroid.z : origin.z,
+	};
+	freqBand_ = hz_sim::BorgAdaptationManager::Get().NextUnadaptedBandAt(
+		getName().c_str(), freqBand_, pos );
+}
+
+void Weapon::RemodulateEvent( Event * )
+{
+	Remodulate();
 }

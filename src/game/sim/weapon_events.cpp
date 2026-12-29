@@ -986,6 +986,22 @@ Event EV_Weapon_NextSwitchTime
 	"time",
 	"Sets the next switch time."
 );
+Event EV_Weapon_CyclePhaserMode
+(
+	"cyclephasermode",
+	EV_DEFAULT,
+	NULL,
+	NULL,
+	"Cycles the special phaser fire mode (Stun, Kill, Wide-Beam, Overload)."
+);
+Event EV_Weapon_Remodulate
+(
+	"remodulate",
+	EV_DEFAULT,
+	NULL,
+	NULL,
+	"Remodulates the weapon to the next unadapted frequency band."
+);
 
 CLASS_DECLARATION( Item, Weapon, NULL )
 {
@@ -1120,6 +1136,8 @@ CLASS_DECLARATION( Item, Weapon, NULL )
 	{ &EV_Weapon_SetPlayMissSound,				&Weapon::SetPlayMissSound },
 
 	{ &EV_Weapon_NextSwitchTime,				&Weapon::setNextSwitchTime },
+	{ &EV_Weapon_CyclePhaserMode,				&Weapon::CyclePhaserModeEvent },
+	{ &EV_Weapon_Remodulate,					&Weapon::RemodulateEvent },
 
 	// These anim events are overridden from Entity
 	{ &EV_Anim,									&Weapon::PassToAnimate },

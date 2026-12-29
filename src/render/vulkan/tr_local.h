@@ -1314,6 +1314,7 @@ typedef struct dfwCluster_s {
 	vec3_t			bounds[2];
 	int				viewCount;
 	int				lightCount;
+	uint8_t			crtState;		// DMG-01: 0=active, 1=damaged/flicker, 2=extinguished
 	struct {
 		uint32_t		num_stages;
 		spriteStage_t	*stage;
@@ -1404,9 +1405,11 @@ typedef struct world_s {
 
 	// RND-01: Auto-harvested emissive display/terminal console bounce lights.
 	struct screenLight_s {
-		vec3_t	origin;
-		vec3_t	color;
-		float	radius;
+		vec3_t		origin;
+		vec3_t		color;
+		float		radius;
+		uint8_t		state;			// DMG-01: 0=active, 1=damaged/flicker, 2=extinguished
+		uint32_t	clusterIndex;	// associated dfwCluster_t index (UINT32_MAX if none)
 	};
 	int			numScreenLights;
 	screenLight_s *screenLights;
@@ -2434,6 +2437,7 @@ struct shaderCommands_s
 	float			shaderTime;
 	int				fogNum;
 	bool			entityMergable;
+	uint8_t			dfwCrtState;	// DMG-01: per-batch CRT state for SF_DFW_CLUSTER
 	int				cubemapIndex;
 	int				numIndexes;
 	int				numVertexes;
@@ -2585,6 +2589,7 @@ void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, fl
 void RE_AddCookieLightToScene( const refCookieLight_t *light );
 void RE_AddDfoEntityScorch( const refDfoScorch_t *scorch );
 void RE_ClearDfoEntityScorches( int entityKey );
+void RE_ExtinguishScreenLightAt( const vec3_t origin, float radius );
 void RE_RenderScene( const refdef_t *fd );
 void RE_BeginScene( const refdef_t *fd );
 void RE_EndScene( void );

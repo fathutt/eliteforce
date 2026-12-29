@@ -40,6 +40,8 @@
 #include "teammateroster.h"
 #include "talk.h"
 #include "equipment.h"
+#include "cloak_system.h"
+#include "eps_grid.h"
 
 Container<Actor *> SleepList;                   //All actors in the level that are asleep
 Container<Actor *> ActiveList;                  //All actors in the level that are active
@@ -783,6 +785,8 @@ Actor::~Actor()
 	{
 		StopDialog();
 	}
+
+	hz_sim::CloakSystemManager::Get().RemoveActor( entnum );
 		
    if ( SleepList.ObjectInList( actor ) )
       {
@@ -1801,6 +1805,13 @@ void Actor::Think( void	)
 		LevelAIOff();
 	else
 		LevelAIOn();
+
+	UpdateHazardCloakAndZeroG( level.frametime );
+	if ( GetActorFlag( ACTOR_FLAG_TURRET_MODE ) && !hz_sim::EpsGridManager::Get().AreTurretsPowered() )
+		{
+		enemyManager->ClearCurrentEnemy();
+		combatSubsystem->StopFireWeapon();
+		}
 
 	/*
 	Vector BS( 0 , 0 , 100 );

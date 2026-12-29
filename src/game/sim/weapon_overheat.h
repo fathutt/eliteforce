@@ -1,0 +1,95 @@
+/*
+===========================================================================
+Copyright (C) 2026 Hazard Engine contributors
+
+Hazard Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#ifndef HZ_SIM_WEAPON_OVERHEAT_H
+#define HZ_SIM_WEAPON_OVERHEAT_H
+
+#include <cstdint>
+#include <vector>
+
+class Archiver;
+class Player;
+class Weapon;
+
+namespace hz_sim
+{
+
+enum class ThermalPhase : uint8_t
+{
+	Nominal = 0,
+	Overheated = 1,
+	VentSuccess = 2,
+	VentPenalty = 3,
+};
+
+struct WeaponThermalState
+{
+	float heat = 0.0f;
+	ThermalPhase phase = ThermalPhase::Nominal;
+	float ventProgress = 0.0f;
+	float ventDurationSec = 2.2f;
+	float graceTimer = 0.0f;
+	float coolWinMin = 0.42f;
+	float coolWinMax = 0.66f;
+	bool overloadLocked = false;
+};
+
+struct ActiveWeaponThermalTelemetry
+{
+	bool valid = false;
+	bool isThermal = false;
+	float heat = 0.0f;
+	uint8_t phase = 0;
+	float ventProgress = 0.0f;
+	float coolWinMin = 0.42f;
+	float coolWinMax = 0.66f;
+	bool inVacuum = false;
+	uint8_t phaserMode = 1;
+	int freqBand = 0;
+};
+
+struct SpecialChargeDropSpec
+{
+	const char* modelPath = "models/item/ammo_fed_small.tik";
+	const char* ammoName = "Fed";
+	int amount = 25;
+};
+
+bool IsThermalFedWeaponName( const char* classname );
+bool IsSpecialChargeWeaponName( const char* classname );
+bool IsThermalFedWeapon( const Weapon& weapon );
+bool IsSpecialChargeWeapon( const Weapon& weapon );
+bool IsPhaserWeaponName( const char* classname );
+bool IsThermalLocked( const WeaponThermalState& state );
+
+void UpdateThermalState( WeaponThermalState& state,
+						 float dt,
+						 bool firing,
+						 bool inVacuum,
+						 float heatGenMult = 1.0f,
+						 float coolWindowMult = 1.0f );
+
+bool TryActiveCool( WeaponThermalState& state );
+void AddThermalHeat( WeaponThermalState& state, float amount, bool inVacuum, float heatGenMult = 1.0f );
+void TriggerOverloadThermal( WeaponThermalState& state );
+
+SpecialChargeDropSpec SelectSpecialChargeDropSpec( const char* killerWeaponName, const char* ammoType );
+bool TryDropSpecialChargeAmmo( const Weapon* killerWeapon, const float origin[3] );
+
+ActiveWeaponThermalTelemetry GetWeaponThermalTelemetry( const Weapon* weapon );
+ActiveWeaponThermalTelemetry GetActiveWeaponThermal( const Player* player );
+
+bool SerializeThermalState( const WeaponThermalState& state, std::vector<uint8_t>& out );
+bool DeserializeThermalState( WeaponThermalState& state, const uint8_t* data, size_t size );
+void ArchiveThermalState( Archiver& arc, WeaponThermalState& state );
+
+} // namespace hz_sim
+
+#endif // HZ_SIM_WEAPON_OVERHEAT_H

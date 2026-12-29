@@ -114,6 +114,7 @@ struct PlayParams
 	bool     fixedOrigin   = true;
 	bool     isAmbientLoop = false;
 	bool     sendReverb    = true;
+	bool     bypassHelmetFilter = false;
 	uint32_t tag           = 0;                    // caller handle (e.g. sfxHandle_t)
 };
 
@@ -190,6 +191,11 @@ int64_t GetCinStreamTimeUs( int streamIdx );
 void         SetReverbPreset( ReverbPreset preset, float wetGain = 0.7f, float transitionSec = 0.35f );
 ReverbPreset GetReverbPreset();
 bool         IsEfxActive();
+
+// Suit/helmet lowpass acoustic filter (ZEROG-01; safe no-op if EFX filter unavailable)
+void         SetHelmetFilter( bool active );
+bool         IsHelmetFilterActive();
+inline void  AL_SetHelmetFilter( bool active ) { SetHelmetFilter( active ); }
 
 // Per-frame pump: reclaims stopped sources, refills music callbacks, reclaims raw buffers,
 // and steps smooth EFX reverb zone transitions.

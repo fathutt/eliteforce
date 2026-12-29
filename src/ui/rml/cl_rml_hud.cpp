@@ -76,12 +76,11 @@ typedef struct hudTrace_s
 	int		health;
 	int		armor;
 	int		ammo;
-	int		force;
 	int		value;
-	int		veh;
-	int		guns;
 	int		bacta;
 	int		battery;
+	int		heat;
+	int		o2;
 } hudTrace_t;
 
 static hudTrace_t	s_hudTrace;
@@ -91,7 +90,7 @@ static int			s_selTraceLastKind = -1;
 static int			s_selTraceLastItem = -1;
 static int			s_zoomTraceLastMode = -1;
 static int			s_zoomTraceLastTurret = -1;
-static int			s_zoomTraceLastSight = -1;
+static int			s_zoomTraceLastTricorder = -1;
 
 static qboolean CL_RmlHudGet( hudState_t *out )
 {
@@ -104,10 +103,9 @@ static qboolean CL_RmlHudGet( hudState_t *out )
 	out->reserveAmmo = -1;
 	out->altAmmo = -1;
 	out->modeValue = -1;
-	out->vehSpeed = -1;
-	out->vehTurbo = -1;
-	out->vehAmmo0 = -1;
-	out->vehAmmo1 = -1;
+	out->o2Pct = 100;
+	out->coolWinStartPct = 42;
+	out->coolWinEndPct = 66;
 	if ( !cls.cgameStarted ) {
 		return qfalse;
 	}
@@ -134,7 +132,7 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		rml_zoom_tried = qfalse;
 		s_zoomTraceLastMode = -1;
 		s_zoomTraceLastTurret = -1;
-		s_zoomTraceLastSight = -1;
+		s_zoomTraceLastTricorder = -1;
 	}
 	if ( !wantHud && rml_select ) {
 		rml_select->Close();
@@ -200,12 +198,11 @@ static void CL_RmlHudTrace( void )
 		&& s_hudTrace.health == s_hudTraceLast.health
 		&& s_hudTrace.armor == s_hudTraceLast.armor
 		&& s_hudTrace.ammo == s_hudTraceLast.ammo
-		&& s_hudTrace.force == s_hudTraceLast.force
 		&& s_hudTrace.value == s_hudTraceLast.value
-		&& s_hudTrace.veh == s_hudTraceLast.veh
-		&& s_hudTrace.guns == s_hudTraceLast.guns
 		&& s_hudTrace.bacta == s_hudTraceLast.bacta
-		&& s_hudTrace.battery == s_hudTraceLast.battery )
+		&& s_hudTrace.battery == s_hudTraceLast.battery
+		&& s_hudTrace.heat == s_hudTraceLast.heat
+		&& s_hudTrace.o2 == s_hudTraceLast.o2 )
 	{
 		return;
 	}
@@ -213,12 +210,12 @@ static void CL_RmlHudTrace( void )
 	s_hudTraceLast = s_hudTrace;
 	s_hudTraceSeen = qtrue;
 
-	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d "
-		"veh=%d guns=%d bacta=%d battery=%d\n",
+	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d value=%d "
+		"bacta=%d battery=%d heat=%d o2=%d\n",
 		s_hudTrace.mode,
-		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
-		s_hudTrace.value, s_hudTrace.veh, s_hudTrace.guns,
-		s_hudTrace.bacta, s_hudTrace.battery );
+		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo,
+		s_hudTrace.value, s_hudTrace.bacta, s_hudTrace.battery,
+		s_hudTrace.heat, s_hudTrace.o2 );
 }
 
 static void CL_RmlSetMeter( Rml::ElementDocument *doc, const char *fillId, int pct, bool low )
@@ -247,20 +244,20 @@ void CL_RmlZoom( void )
 
 	const char *zoomName = DF3_HudZoomModeName( hud.zoomMode );
 	const bool tricorderOn = ( hud.viewModeMask & ~1u ) != 0;
-	const bool anyOverlay = ( zoomName != nullptr ) || ( hud.turretOverlay != 0 ) || ( hud.forceSight != 0 ) || tricorderOn;
+	const bool anyOverlay = ( zoomName != nullptr ) || ( hud.turretOverlay != 0 ) || tricorderOn;
 
 	if ( cl_hudTrace && cl_hudTrace->integer
 		&& ( hud.zoomMode != s_zoomTraceLastMode
 			|| hud.turretOverlay != s_zoomTraceLastTurret
-			|| hud.forceSight != s_zoomTraceLastSight ) )
+			|| ( tricorderOn ? 1 : 0 ) != s_zoomTraceLastTricorder ) )
 	{
 		s_zoomTraceLastMode = hud.zoomMode;
 		s_zoomTraceLastTurret = hud.turretOverlay;
-		s_zoomTraceLastSight = hud.forceSight;
-		Com_Printf( "DF3ZOOM mode=%s turret=%d sight=%d\n",
+		s_zoomTraceLastTricorder = tricorderOn ? 1 : 0;
+		Com_Printf( "DF3ZOOM mode=%s turret=%d tricorder=%d\n",
 			zoomName ? zoomName : "none",
 			hud.turretOverlay ? 1 : 0,
-			hud.forceSight ? 1 : 0 );
+			tricorderOn ? 1 : 0 );
 	}
 
 	if ( !rml_zoom && !anyOverlay ) {
@@ -302,7 +299,6 @@ void CL_RmlZoom( void )
 	rml_zoom->SetClass( "zoom-nvg", hud.zoomMode == 3 );
 	rml_zoom->SetClass( "zoom-thermal", hud.zoomMode == 4 );
 	rml_zoom->SetClass( "overlay-turret", hud.turretOverlay != 0 );
-	rml_zoom->SetClass( "overlay-force-sight", hud.forceSight != 0 && !tricorderOn );
 	rml_zoom->SetClass( "overlay-tricorder", tricorderOn );
 
 	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
@@ -405,7 +401,6 @@ void CL_RmlSelect( void )
 
 	switch ( kind ) {
 	case HUDSEL_WEAPON:		kindName = "weapon";	break;
-	case HUDSEL_FORCE:		kindName = "force";		break;
 	case HUDSEL_INVENTORY:	kindName = "inventory";	break;
 	default:				kindName = nullptr;		break;
 	}
@@ -414,7 +409,6 @@ void CL_RmlSelect( void )
 	// gives: a class left behind would show two overlays at once, and no class
 	// at all is the document's own way of showing nothing.
 	rml_select->SetClass( "sel-weapon", kindName && !strcmp( kindName, "weapon" ) );
-	rml_select->SetClass( "sel-force", kindName && !strcmp( kindName, "force" ) );
 	rml_select->SetClass( "sel-inventory", kindName && !strcmp( kindName, "inventory" ) );
 
 	if ( !kindName ) {
@@ -638,7 +632,115 @@ void CL_RmlHud( void )
 	} else {
 		CL_RmlHudNumber( rml_hud, "hud-ammo", hud.ammo );
 	}
-	CL_RmlHudNumber( rml_hud, "hud-force", hud.forcePower );
+
+	// UI-04 Thermal / Phaser Mode / Shield Adaptation telemetry.
+	{
+		const bool overheated = ( hud.weaponOverheatState == 1 );
+		const bool ventPenalty = ( hud.weaponOverheatState == 2 );
+		const int barPct = ( overheated || ventPenalty )
+			? DF3_HudClampPct( hud.weaponVentPct )
+			: DF3_HudClampPct( hud.weaponHeatPct );
+		rml_hud->SetClass( "weap-overheat", overheated );
+		rml_hud->SetClass( "weap-vent-penalty", ventPenalty );
+		rml_hud->SetClass( "weap-adapted", hud.shieldAdaptedWarn != 0 );
+		CL_RmlSetMeter( rml_hud, "hud-thermal-fill", barPct, overheated || ventPenalty || hud.weaponHeatPct >= 75 );
+		if ( Rml::Element *sweet = rml_hud->GetElementById( "hud-thermal-sweet" ) ) {
+			int leftPct = 42, widthPct = 24;
+			DF3_HudClampSweetSpot( hud.coolWinStartPct, hud.coolWinEndPct, leftPct, widthPct );
+			sweet->SetProperty( "left", va( "%d%%", leftPct ) );
+			sweet->SetProperty( "width", va( "%d%%", widthPct ) );
+		}
+		CL_RmlSetText( rml_hud, "hud-thermal-state",
+			DF3_HudThermalStateLabel( hud.weaponOverheatState, hud.weaponHeatPct ) );
+		CL_RmlSetText( rml_hud, "hud-weap-mode", DF3_HudWeaponModeLabel( hud.weaponMode ) );
+		CL_RmlSetText( rml_hud, "hud-weap-freq", va( "FREQ %d", hud.weaponFreqBand ) );
+	}
+
+	// UI-04 Zero-G / Vacuum / O2 pills.
+	{
+		const bool showO2 = ( hud.inVacuum != 0 ) || ( hud.o2Pct < 100 );
+		const char *zgLabel = DF3_HudZeroGModeLabel( hud.zeroGMode );
+		rml_hud->SetClass( "env-vacuum", hud.inVacuum != 0 );
+		rml_hud->SetClass( "env-o2", showO2 );
+		rml_hud->SetClass( "env-zerog", zgLabel != nullptr );
+		if ( showO2 ) {
+			char o2Buf[24];
+			DF3_HudFormatO2( hud.o2Pct, o2Buf, sizeof( o2Buf ) );
+			CL_RmlSetText( rml_hud, "pill-o2", o2Buf );
+			if ( Rml::Element *pO2 = rml_hud->GetElementById( "pill-o2" ) ) {
+				pO2->SetClass( "low", hud.o2Pct <= 25 );
+			}
+		}
+		if ( zgLabel ) {
+			CL_RmlSetText( rml_hud, "pill-zerog", zgLabel );
+		}
+	}
+
+	// UI-04 Tachyon & Enhancer counters.
+	{
+		const bool hasTachyon = hud.tachyonTargetsVisible > 0;
+		const bool hasEnhancers = hud.enhancersPlaced > 0;
+		rml_hud->SetClass( "has-tachyon", hasTachyon );
+		rml_hud->SetClass( "has-enhancers", hasEnhancers );
+		rml_hud->SetClass( "has-tactical-counters", hasTachyon || hasEnhancers );
+		if ( hasTachyon ) {
+			CL_RmlHudNumber( rml_hud, "hud-tachyon-count", hud.tachyonTargetsVisible );
+		}
+		if ( hasEnhancers ) {
+			CL_RmlHudNumber( rml_hud, "hud-enhancer-count", hud.enhancersPlaced );
+		}
+	}
+
+	// UI-04 Compact 3-member Hazard Team squad telemetry & downed bleedout prompt.
+	{
+		bool anyMember = false;
+		for ( int i = 0; i < HUD_SQUAD_MAX; ++i ) {
+			const hudSquadMember_t &m = hud.squad[i];
+			const bool vis = ( m.name[0] != '\0' );
+			if ( vis ) {
+				anyMember = true;
+			}
+			if ( Rml::Element *row = rml_hud->GetElementById( va( "squad-row-%d", i ) ) ) {
+				row->SetClass( "visible", vis );
+				row->SetClass( "injured", vis && m.status == 1 );
+				row->SetClass( "downed", vis && m.status == 2 );
+				row->SetClass( "dead", vis && m.status == 3 );
+				row->SetClass( "scripted", vis && m.status == 4 );
+			}
+			if ( vis ) {
+				CL_RmlSetText( rml_hud, va( "sq-role-%d", i ), DF3_HudSquadRoleTag( m.role ) );
+				CL_RmlSetText( rml_hud, va( "sq-name-%d", i ), m.name );
+				CL_RmlSetText( rml_hud, va( "sq-hp-%d", i ),
+					va( "%d/%d", DF3_HudClampPct( m.healthPct ), DF3_HudClampPct( m.shieldPct ) ) );
+				CL_RmlSetText( rml_hud, va( "sq-stat-%d", i ), DF3_HudSquadStatusLabel( m.status ) );
+			}
+		}
+		const bool downed = ( hud.downedBleedoutPct > 0 );
+		rml_hud->SetClass( "squad-active", anyMember || downed );
+		rml_hud->SetClass( "player-downed", downed );
+		CL_RmlSetText( rml_hud, "hud-squad-stance", DF3_HudSquadStanceLabel( hud.squadStance ) );
+		if ( downed ) {
+			CL_RmlHudNumber( rml_hud, "hud-bleedout-pct", DF3_HudClampPct( hud.downedBleedoutPct ) );
+		}
+	}
+
+	// UI-04 Contextual 3D diamond [F] tactical marker projection.
+	{
+		const char *ctxLabel = ( hud.ctxMarkerValid != 0 )
+			? DF3_HudContextMarkerLabel( hud.ctxMarkerKind )
+			: nullptr;
+		const bool showMarker = ( ctxLabel != nullptr ) && ( hud.mode != HUDMODE_NONE );
+		rml_hud->SetClass( "ctx-marker-active", showMarker );
+		if ( showMarker ) {
+			float leftPct = 50.0f, topPct = 50.0f;
+			DF3_HudClampMarkerScreen( hud.ctxMarkerX, hud.ctxMarkerY, leftPct, topPct );
+			if ( Rml::Element *mk = rml_hud->GetElementById( "hud-ctx-marker" ) ) {
+				mk->SetProperty( "left", va( "%.1f%%", leftPct ) );
+				mk->SetProperty( "top", va( "%.1f%%", topPct ) );
+			}
+			CL_RmlSetText( rml_hud, "hud-ctx-label", va( "[F/V] %s", ctxLabel ) );
+		}
+	}
 
 	{
 		Rml::Element *row = rml_hud->GetElementById( "row-health" );
@@ -673,38 +775,15 @@ void CL_RmlHud( void )
 		}
 	}
 
-	if ( hud.mode == HUDMODE_VEHICLE ) {
-		if ( hud.vehSpeed < 0 && hud.vehTurbo < 0 ) {
-			CL_RmlSetText( rml_hud, "hud-speed", "--" );
-			CL_RmlSetText( rml_hud, "hud-turbo", "--" );
-		} else {
-			CL_RmlHudNumber( rml_hud, "hud-speed", hud.vehSpeed < 0 ? 0 : hud.vehSpeed );
-			CL_RmlHudNumber( rml_hud, "hud-turbo", hud.vehTurbo < 0 ? 0 : hud.vehTurbo );
-		}
-
-		if ( hud.vehAmmo0 < 0 && hud.vehAmmo1 < 0 ) {
-			CL_RmlSetText( rml_hud, "hud-vguns", "--" );
-		} else {
-			CL_RmlSetText( rml_hud, "hud-vguns", va( "%d%% / %d%%",
-				hud.vehAmmo0 < 0 ? 0 : hud.vehAmmo0,
-				hud.vehAmmo1 < 0 ? 0 : hud.vehAmmo1 ) );
-		}
-	}
-
 	s_hudTrace.mode		= modeName ? modeName : "none";
 	s_hudTrace.health	= rml_hud->GetElementById( "hud-health" ) ? hud.health : -1;
 	s_hudTrace.armor	= rml_hud->GetElementById( "hud-armor" ) ? hud.armor : -1;
 	s_hudTrace.ammo		= hud.ammo;
-	s_hudTrace.force	= hud.forceKnown ? hud.forcePower : -1;
 	s_hudTrace.value	= hud.modeValue;
-	s_hudTrace.veh		= ( hud.vehSpeed < 0 && hud.vehTurbo < 0 ) ? -1
-		: ( ( ( ( hud.vehTurbo < 0 ? 0 : hud.vehTurbo ) & 0xff ) << 8 )
-			| ( ( hud.vehSpeed < 0 ? 0 : hud.vehSpeed ) & 0xff ) );
-	s_hudTrace.guns		= ( hud.vehAmmo0 < 0 && hud.vehAmmo1 < 0 ) ? -1
-		: ( ( ( ( hud.vehAmmo1 < 0 ? 0 : hud.vehAmmo1 ) & 0xff ) << 8 )
-			| ( ( hud.vehAmmo0 < 0 ? 0 : hud.vehAmmo0 ) & 0xff ) );
 	s_hudTrace.bacta	= hud.bactaCount;
 	s_hudTrace.battery	= battPct;
+	s_hudTrace.heat		= hud.weaponHeatPct;
+	s_hudTrace.o2		= hud.o2Pct;
 
 	CL_RmlHudTrace();
 }

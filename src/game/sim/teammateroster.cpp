@@ -16,6 +16,9 @@
 
 #include "teammateroster.h"
 #include "gameplaymanager.h"
+#include "squad_command.h"
+
+#include <algorithm>
 
 TeammateRoster* TeammateRoster::_instance = 0;
 
@@ -139,6 +142,12 @@ void TeammateRoster::addTeammate( const Entity* entity, int index)
 	//get the archetype
 	teammateData.archeType = entity->getArchetype();
 	teammateData.active = true;
+
+	if ( index < hz_sim::kMaxSquadMembers )
+	{
+		const char* displayName = entity->targetname.length() ? entity->targetname.c_str() : teammateData.archeType.c_str();
+		hz_sim::SquadCommandManager::Get().AssignRosterMember( index, entity->edict->s.number, displayName );
+	}
 }
 
 //-----------------------------------------------------
@@ -165,6 +174,10 @@ void TeammateRoster::removeTeammate(int index)
 	teammateData.active					= false;
 
 	removeTeammateDataFromDatabase(index);
+	if ( index < hz_sim::kMaxSquadMembers )
+	{
+		hz_sim::SquadCommandManager::Get().ClearRosterMember( index );
+	}
 }
 
 //-----------------------------------------------------
@@ -297,6 +310,46 @@ void TeammateRoster::update(void)
 		gpm->setStringValue(objectRenderName, "animation", animation, true);
 		
 		gpm->setStringValue(objectName, "StatusShader", shader, true);
+
+		if ( i < hz_sim::kMaxSquadMembers && _teammateList[i].entNum != ENTITYNUM_NONE )
+		{
+			gentity_t* ge = &g_entities[_teammateList[i].entNum];
+			if ( ge && ge->inuse && ge->entity )
+			{
+				Entity* mate = ge->entity;
+				auto& sq = hz_sim::SquadCommandManager::Get();
+				hz_sim::SquadMemberTelemetry tel{};
+				const char* nm = mate->targetname.length() ? mate->targetname.c_str() : _teammateList[i].archeType.c_str();
+				Q_strncpyz( tel.name, nm, sizeof( tel.name ) );
+				tel.role = hz_sim::SquadCommandManager::InferRoleFromName( nm );
+				const float maxHp = std::max( 1.0f, mate->max_health );
+				tel.healthPct = std::clamp( static_cast<int>( ( mate->health / maxHp ) * 100.0f + 0.5f ), 0, 100 );
+				tel.shieldPct = 100;
+				const hz_sim::SquadMemberRuntime* rt = sq.GetMemberRuntime( i );
+				if ( mate->deadflag )
+				{
+					tel.status = hz_sim::SQUAD_STATUS_DEAD;
+					sq.SetMemberDead( i, true );
+				}
+				else if ( rt && rt->downed )
+				{
+					tel.status = hz_sim::SQUAD_STATUS_DOWNED;
+				}
+				else if ( sq.IsPlayerDowned() && sq.GetReviverSlot() == i )
+				{
+					tel.status = hz_sim::SQUAD_STATUS_REVIVING;
+				}
+				else if ( sq.IsMemberScripted( i ) )
+				{
+					tel.status = hz_sim::SQUAD_STATUS_SCRIPTED;
+				}
+				else
+				{
+					tel.status = ( status == HEALTHY_STATUS ) ? hz_sim::SQUAD_STATUS_READY : hz_sim::SQUAD_STATUS_INJURED;
+				}
+				sq.SetMemberTelemetry( i, tel );
+			}
+		}
 	}
 }
 

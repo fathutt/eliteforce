@@ -1,0 +1,94 @@
+<!-- Hub NPC Branching Dialogue Overlay (HUB-03).
+     Sits cleanly above subtitles.rml (bottom >= 126dp) without blurring or pausing
+     so live NPC animations, FACE-01 expressions, .dfls lipsync, and subtitles continue. -->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>Dialogue</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			background-color: transparent;
+			font-family: franklin_medium;
+			font-size: 12dp;
+			color: #eef4ff;
+		}
+
+		div#dlg-box
+		{
+			box-sizing: border-box;
+			position: absolute;
+			left: 56dp;
+			right: 56dp;
+			bottom: 128dp;
+			padding: 8dp 14dp 10dp 14dp;
+			background-color: rgba(6, 14, 28, 208);
+			border-left: 12dp #6386bc;
+			border-right: 10dp #e09830;
+			border-top: 2dp #6f92c8;
+			border-bottom: 2dp #4c6ea4;
+			border-radius: 10dp;
+		}
+
+		div#dlg-header
+		{
+			display: flex;
+			flex-direction: row;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 4dp;
+			padding-bottom: 3dp;
+			border-bottom: 1dp rgba(110, 152, 212, 95);
+		}
+
+		span#dlg-speaker
+		{
+			font-size: 12dp;
+			letter-spacing: 1.4dp;
+			color: #f4ba58;
+		}
+
+		span#dlg-hint
+		{
+			font-size: 9.5dp;
+			letter-spacing: 1dp;
+			color: #8eb4e6;
+		}
+
+		div#dlg-prompt
+		{
+			font-size: 12.5dp;
+			color: #f4f8ff;
+			margin-bottom: 7dp;
+		}
+
+		div#dialogue_choices div.opt
+		{
+			padding: 4dp 10dp;
+			margin-bottom: 4dp;
+			font-size: 11.5dp;
+		}
+
+		div#dialogue_choices div.opt:last-child
+		{
+			margin-bottom: 0dp;
+		}
+	</style>
+</head>
+<body fullscreen="0">
+<div id="stage">
+<div id="page">
+	<div id="dlg-box">
+		<div id="dlg-header">
+			<span id="dlg-speaker">CREW</span>
+			<span id="dlg-hint">SELECT [1-4]</span>
+		</div>
+		<div id="dlg-prompt"></div>
+		<div id="dialogue_choices"></div>
+	</div>
+</div>
+</div>
+</body>
+</rml>

@@ -29,6 +29,136 @@
 #include "player.h"
 #include "sim_utils.h"
 #include "gameplaymanager.h"
+#include "eps_grid.h"
+
+#include <cctype>
+#include <unordered_set>
+
+namespace
+{
+
+std::unordered_set<int> g_epsDroppedForcefields;
+
+bool ContainsIgnoreCase( const char* haystack, const char* needle )
+{
+	if ( !haystack || !needle || !*needle )
+	{
+		return false;
+	}
+	for ( const char* p = haystack; *p; ++p )
+	{
+		const char* a = p;
+		const char* b = needle;
+		while ( *a && *b &&
+				std::tolower( static_cast<unsigned char>( *a ) ) ==
+				std::tolower( static_cast<unsigned char>( *b ) ) )
+		{
+			++a;
+			++b;
+		}
+		if ( *b == '\0' )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool IsForcefieldEntity( const Entity* ent )
+{
+	if ( !ent )
+	{
+		return false;
+	}
+	if ( ContainsIgnoreCase( ent->targetname.c_str(), "forcefield" ) ||
+		 ContainsIgnoreCase( ent->targetname.c_str(), "ff_" ) )
+	{
+		return true;
+	}
+	if ( ContainsIgnoreCase( ent->model.c_str(), "forcefield" ) ||
+		 ContainsIgnoreCase( ent->model.c_str(), "ff_" ) )
+	{
+		return true;
+	}
+	return false;
+}
+
+void ApplyEpsForcefieldPower( Entity* ent, bool powered )
+{
+	if ( !ent )
+	{
+		return;
+	}
+	if ( !powered )
+	{
+		if ( ent->getSolidType() != SOLID_NOT || !ent->hidden() )
+		{
+			g_epsDroppedForcefields.insert( ent->entnum );
+			ent->setSolidType( SOLID_NOT );
+			ent->hideModel();
+		}
+	}
+	else if ( g_epsDroppedForcefields.erase( ent->entnum ) > 0 )
+	{
+		ent->setSolidType( SOLID_BSP );
+		ent->showModel();
+	}
+}
+
+} // namespace
+
+void G_ResetForcefieldDoorTracking( void )
+{
+	g_epsDroppedForcefields.clear();
+}
+
+void G_ArchiveForcefieldDoorTracking( Archiver& arc )
+{
+	if ( arc.Saving() )
+	{
+		int count = static_cast<int>( g_epsDroppedForcefields.size() );
+		arc.ArchiveInteger( &count );
+		for ( int entNum : g_epsDroppedForcefields )
+		{
+			int val = entNum;
+			arc.ArchiveInteger( &val );
+		}
+	}
+	else
+	{
+		g_epsDroppedForcefields.clear();
+		int count = 0;
+		arc.ArchiveInteger( &count );
+		if ( count < 0 || count > MAX_GENTITIES )
+		{
+			count = 0;
+		}
+		for ( int i = 0; i < count; ++i )
+		{
+			int val = -1;
+			arc.ArchiveInteger( &val );
+			if ( val >= 0 && val < MAX_GENTITIES )
+			{
+				g_epsDroppedForcefields.insert( val );
+			}
+		}
+	}
+}
+
+void G_SyncForcefieldDoors( bool powered )
+{
+	static constexpr const char* kClasses[] = { "NormalDoor", "func_door", "script_object" };
+	for ( const char* cls : kClasses )
+	{
+		for ( Entity* ent = G_FindClass( nullptr, cls ); ent; ent = G_FindClass( ent, cls ) )
+		{
+			if ( IsForcefieldEntity( ent ) )
+			{
+				ApplyEpsForcefieldPower( ent, powered );
+			}
+		}
+	}
+}
 
 Event EV_Door_StopSound
 (
@@ -638,6 +768,13 @@ void Door::DoorUse( Event *ev )
 		return;
 	}
 
+	if ( ( _forcefieldNumber >= 0.0f || IsForcefieldEntity( this ) ) &&
+		 !hz_sim::EpsGridManager::Get().AreForcefieldsPowered() )
+	{
+		ApplyEpsForcefieldPower( this, false );
+		return;
+	}
+
 	// only allow use when not triggerd by other events
 	if ( health || ( spawnflags & ( DOOR_AUTO_OPEN | DOOR_TARGETED ) ) )
 	{
@@ -825,6 +962,13 @@ void Door::TryOpen( Event *ev )
 
 	if ( !other || other->deadflag )
 	{
+		return;
+	}
+
+	if ( ( _forcefieldNumber >= 0.0f || IsForcefieldEntity( this ) ) &&
+		 !hz_sim::EpsGridManager::Get().AreForcefieldsPowered() )
+	{
+		ApplyEpsForcefieldPower( this, false );
 		return;
 	}
 

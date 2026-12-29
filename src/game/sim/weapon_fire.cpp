@@ -24,6 +24,8 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "player.h"
 #include "decals.h"
 #include "gameplaymanager.h"
+#include "progression_system.h"
+#include "zerog_system.h"
 #include "sim_local.h"
 
 //======================
@@ -46,6 +48,8 @@ void Weapon::UseAmmo( int amount, firemode_t mode )
 		return;
 	}
 
+	const bool thermalPrimary = hz_sim::IsThermalFedWeapon( *this ) && ( mode == FIRE_MODE1 );
+
 	// Determine which clip to use
 
 	if ( usesameclip )
@@ -57,10 +61,17 @@ void Weapon::UseAmmo( int amount, firemode_t mode )
 
 	if ( ammo_clip_size[clipToUse] )
 	{
+		if ( thermalPrimary && ammo_in_clip[clipToUse] <= 0 )
+		{
+			return;
+		}
 		ammo_in_clip[clipToUse] -= amount;
 		if (ammo_in_clip[clipToUse] < 0)
 		{
-			warning("UseAmmo","Used more ammo than in clip.\n");
+			if ( !thermalPrimary )
+			{
+				warning("UseAmmo","Used more ammo than in clip.\n");
+			}
 			ammo_in_clip[clipToUse] = 0;
 		}
 		owner->AmmoAmountInClipChanged( ammo_type[mode], ammo_in_clip[clipToUse] );
@@ -70,6 +81,10 @@ void Weapon::UseAmmo( int amount, firemode_t mode )
 		assert( owner );
 		if ( owner && owner->isClient() && !UnlimitedAmmo( mode ) )
 		{
+			if ( thermalPrimary && AmmoAvailable( mode ) <= 0 )
+			{
+				return;
+			}
 			// Remove ammo from the player's inventory
 			owner->UseAmmo( ammo_type[mode], ammorequired[mode] );
 		}
@@ -356,6 +371,13 @@ void Weapon::Shoot( Event *ev )
 	// Set the fire timer if we have one
 	if ( fire_timer[mode] > 0.0 )
 		next_fire_time[mode] = fire_timer[mode] + level.time;
+
+	const bool isThermal = hz_sim::IsThermalFedWeapon( *this );
+	if ( isThermal && hz_sim::IsThermalLocked( thermalState_ ) )
+	{
+		ForceIdle();
+		return;
+	}
 	
 	// Set accuracy spread
 	//bulletspread[mode].x = 50.0f * accuracy[mode][aimtype];
@@ -439,6 +461,63 @@ void Weapon::Shoot( Event *ev )
 	}
 	
 	PostEvent( EV_Weapon_StartViewShake, level.frametime * 2 );
+
+	bool isThermalInVacuum = false;
+	float thermalHeatMult = 1.0f;
+	if ( isThermal )
+	{
+		const float vacPos[3] = {
+			owner ? owner->centroid.x : origin.x,
+			owner ? owner->centroid.y : origin.y,
+			owner ? owner->centroid.z : origin.z,
+		};
+		isThermalInVacuum = hz_sim::ZeroGSystem::Get().IsPointInVacuum( vacPos );
+		if ( hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_CRYO_HEAT_SINK ) )
+		{
+			thermalHeatMult = 0.75f;
+		}
+
+		if ( hz_sim::IsPhaserWeaponName( getName().c_str() ) && mode == FIRE_MODE1 )
+		{
+			if ( phaserMode_ == hz_sim::PhaserMode::Overload )
+			{
+				hz_sim::ExecutePhaserOverload( this, owner, pos, forward );
+				ForceIdle();
+				return;
+			}
+			hz_sim::AddThermalHeat( thermalState_, hz_sim::PhaserModeHeatPerShot( phaserMode_ ),
+									isThermalInVacuum, thermalHeatMult );
+			if ( phaserMode_ == hz_sim::PhaserMode::WideBeam )
+			{
+				hz_sim::ExecutePhaserWideBeam( this, owner, pos, forward, bulletdamage[mode] );
+			}
+			else if ( phaserMode_ == hz_sim::PhaserMode::Stun )
+			{
+				hz_sim::ExecutePhaserStunShot( this, owner, pos, forward, right, up,
+											   bulletrange[mode], bulletdamage[mode] );
+			}
+			else
+			{
+				hz_sim::ExecutePhaserKillCutter( this, owner, pos, forward, right, up,
+												 bulletrange[mode], bulletdamage[mode] );
+			}
+			if ( hz_sim::IsThermalLocked( thermalState_ ) )
+			{
+				ForceIdle();
+			}
+			if ( !quiet && next_noise_time <= level.time )
+			{
+				BroadcastSound();
+				next_noise_time = level.time + 1.0f;
+			}
+			return;
+		}
+
+		const bool isImod = ( Q_stricmp( getName().c_str(), "I-Mod" ) == 0 );
+		const float perShotHeat = ( mode == FIRE_MODE1 ) ? ( isImod ? 0.09f : 0.07f )
+														 : ( isImod ? 0.16f : 0.14f );
+		hz_sim::AddThermalHeat( thermalState_, perShotHeat, isThermalInVacuum, thermalHeatMult );
+	}
 	
 	Vector testForward;
 	pos.AngleVectors( &testForward );
@@ -539,6 +618,29 @@ void Weapon::Shoot( Event *ev )
 			owner,
 			this
 			);
+
+		if ( isThermal )
+		{
+			const trace_t hitTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * range,
+											   owner, MASK_SHOT, false, "ThermalExtra" );
+			if ( hitTr.ent && hitTr.ent->entity )
+			{
+				if ( Q_stricmp( getName().c_str(), "I-Mod" ) == 0 &&
+					 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_PIERCING_IMOD ) )
+				{
+					const Vector pierceStart = Vector( hitTr.endpos ) + forward * 32.0f;
+					const float remainRange = range - Vector( pierceStart - pos ).length();
+					if ( remainRange > 32.0f )
+					{
+						BulletAttack( pierceStart, forward, right, up, remainRange,
+									  bulletdamage[mode] * 0.85f, bulletknockback[mode], 0,
+									  GetMeansOfDeath( mode ), spread, 1, owner, this );
+					}
+				}
+				hz_sim::TriggerCascadeResonatorArc( this, owner, hitTr.ent->entity,
+													 Vector( hitTr.endpos ), bulletdamage[mode] );
+			}
+		}
 	}
 	else if ( firetype[mode] == FT_EXPLOSION )
 	{
@@ -642,6 +744,11 @@ void Weapon::Shoot( Event *ev )
 			next_noise_time = level.time + 1.0f;
 		}
 	}
+
+	if ( isThermal && hz_sim::IsThermalLocked( thermalState_ ) )
+	{
+		ForceIdle();
+	}
 }
 
 //======================
@@ -731,6 +838,11 @@ qboolean Weapon::HasAmmo( firemode_t mode, int numShots )
 	{
 		return true;
 	}
+
+	if ( hz_sim::IsThermalFedWeapon( *this ) && mode == FIRE_MODE1 )
+	{
+		return true;
+	}
 	
 	if ( burstmode[mode] && burstcount <= 0 ) 
 	{
@@ -807,6 +919,18 @@ qboolean Weapon::ReadyToFire( firemode_t mode, qboolean playsound )
 	{
 		if ( weaponstate != WEAPON_READY )
 			return false;
+	}
+
+	if ( hz_sim::IsThermalFedWeapon( *this ) )
+	{
+		if ( hz_sim::IsThermalLocked( thermalState_ ) )
+		{
+			return false;
+		}
+		if ( mode == FIRE_MODE1 )
+		{
+			return true;
+		}
 	}
 
 	// If the weapon doesn't take ammo, we're always ready.
@@ -911,6 +1035,11 @@ void Weapon::Fire( firemode_t mode )
 	
 	if ( next_fire_time[mode] > level.time )
 		return;
+
+	if ( hz_sim::IsThermalFedWeapon( *this ) && hz_sim::IsThermalLocked( thermalState_ ) )
+		return;
+
+	turnThinkOn();
 	
 	// Set the fire timer if we have one
 	if ( fire_timer[mode] > 0.0f )
@@ -967,7 +1096,7 @@ void Weapon::Fire( firemode_t mode )
 		animate->RandomAnimate( fireAnimName.c_str(), done_event );
 		return;
 	}
-	else if ( !HasAmmo( mode ) && hasNoAmmoMode( mode ) )
+	else if ( !HasAmmo( mode ) && hasNoAmmoMode( mode ) && !( hz_sim::IsThermalFedWeapon( *this ) && mode == FIRE_MODE1 ) )
 	{
 		fireAnimName += "_noammo";
 	}
@@ -1265,6 +1394,18 @@ qboolean Weapon::CheckReload( firemode_t mode )
 
 	if ( weaponstate != WEAPON_READY )
 		return false;
+
+	if ( hz_sim::IsThermalFedWeapon( *this ) )
+	{
+		if ( hz_sim::IsThermalLocked( thermalState_ ) )
+		{
+			return false;
+		}
+		if ( mode == FIRE_MODE1 && AmmoAvailable( mode ) < ammorequired[mode] )
+		{
+			return false;
+		}
+	}
 	
 	// If we're a burst mode weapon, see if we need to "reload"
 
@@ -1354,6 +1495,19 @@ qboolean Weapon::ForceReload( void )
 	// Only primary mode can reload
 	firemode_t mode = FIRE_MODE1;
 	firemode_t clipToUse;
+
+	if ( hz_sim::IsThermalFedWeapon( *this ) )
+	{
+		if ( thermalState_.phase == hz_sim::ThermalPhase::Overheated )
+		{
+			hz_sim::TryActiveCool( thermalState_ );
+			return true;
+		}
+		if ( thermalState_.phase == hz_sim::ThermalPhase::VentPenalty )
+		{
+			return false;
+		}
+	}
 	
 	// Weapon has to be in the ready state
 

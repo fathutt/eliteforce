@@ -73,6 +73,7 @@ struct PoolSlot
 	bool     fixedOrigin   = true;
 	bool     isAmbientLoop = false;
 	bool     sendReverb    = true;
+	bool     bypassHelmetFilter = false;
 	bool     touched       = false;
 };
 
@@ -132,10 +133,16 @@ struct EfxState
 	LPALDELETEAUXILIARYEFFECTSLOTS deleteSlots     = nullptr;
 	LPALAUXILIARYEFFECTSLOTI       sloti           = nullptr;
 	LPALAUXILIARYEFFECTSLOTF       slotf           = nullptr;
+	LPALGENFILTERS                 genFilters      = nullptr;
+	LPALDELETEFILTERS              deleteFilters   = nullptr;
+	LPALFILTERI                    filteri         = nullptr;
+	LPALFILTERF                    filterf         = nullptr;
 
 	ALuint       effect            = 0;
 	ALuint       slot              = 0;
+	ALuint       helmetFilter      = 0;
 	bool         available         = false;
+	bool         filterAvailable   = false;
 	bool         isEaxReverb       = false;
 	ReverbPreset targetPreset      = ReverbPreset::None;
 	EFXEAXREVERBPROPERTIES startProps  = EFX_REVERB_PRESET_GENERIC;
@@ -156,6 +163,7 @@ DeviceInfo  g_info         = {};
 Stats       g_stats        = {};
 bool        g_initialized  = false;
 bool        g_active       = true;
+bool        g_helmetFilter = false;
 uint64_t    g_playStamp    = 0;
 float       g_listenerPos[3] = { 0.0f, 0.0f, 0.0f };
 
@@ -337,6 +345,8 @@ void ShutdownEfx()
 {
 	if ( g_efx.available )
 	{
+		if ( g_efx.helmetFilter && g_efx.deleteFilters )
+			g_efx.deleteFilters( 1, &g_efx.helmetFilter );
 		if ( g_efx.slot )
 		{
 			if ( g_efx.sloti )
@@ -348,6 +358,24 @@ void ShutdownEfx()
 			g_efx.deleteEffects( 1, &g_efx.effect );
 	}
 	g_efx = {};
+}
+
+bool ShouldFilterSlot( const PoolSlot &slot )
+{
+	return g_helmetFilter && !slot.bypassHelmetFilter && !( slot.relative && !slot.sendReverb );
+}
+
+void ApplyHelmetFilterToSlot( const PoolSlot &slot )
+{
+	if ( !g_efx.available || !g_efx.filterAvailable || !slot.source )
+		return;
+
+	const ALint filterId = ShouldFilterSlot( slot )
+		? static_cast<ALint>( g_efx.helmetFilter )
+		: AL_FILTER_NULL;
+	alSourcei( slot.source, AL_DIRECT_FILTER, filterId );
+	const ALint auxSlot = slot.sendReverb ? static_cast<ALint>( g_efx.slot ) : AL_EFFECTSLOT_NULL;
+	alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, auxSlot, 0, filterId );
 }
 
 bool TryInitEfx()
@@ -412,6 +440,31 @@ bool TryInitEfx()
 	g_efx.curWet       = 0.0f;
 	g_efx.targetWet    = 0.0f;
 	UploadEfxProps( g_efx.curProps, 0.0f );
+
+	g_efx.genFilters    = reinterpret_cast<LPALGENFILTERS>( alGetProcAddress( "alGenFilters" ) );
+	g_efx.deleteFilters = reinterpret_cast<LPALDELETEFILTERS>( alGetProcAddress( "alDeleteFilters" ) );
+	g_efx.filteri       = reinterpret_cast<LPALFILTERI>( alGetProcAddress( "alFilteri" ) );
+	g_efx.filterf       = reinterpret_cast<LPALFILTERF>( alGetProcAddress( "alFilterf" ) );
+	if ( g_efx.genFilters && g_efx.deleteFilters && g_efx.filteri && g_efx.filterf )
+	{
+		alGetError();
+		g_efx.genFilters( 1, &g_efx.helmetFilter );
+		if ( alGetError() == AL_NO_ERROR && g_efx.helmetFilter )
+		{
+			g_efx.filteri( g_efx.helmetFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS );
+			g_efx.filterf( g_efx.helmetFilter, AL_LOWPASS_GAIN, 0.72f );
+			g_efx.filterf( g_efx.helmetFilter, AL_LOWPASS_GAINHF, 0.14f );
+			if ( alGetError() == AL_NO_ERROR )
+			{
+				g_efx.filterAvailable = true;
+			}
+			else
+			{
+				g_efx.deleteFilters( 1, &g_efx.helmetFilter );
+				g_efx.helmetFilter = 0;
+			}
+		}
+	}
 	return true;
 }
 
@@ -468,7 +521,10 @@ void ResetSlotToIdle( PoolSlot &slot )
 		alSourceStop( slot.source );
 		alSourcei( slot.source, AL_BUFFER, 0 );
 		if ( g_efx.available )
+		{
+			alSourcei( slot.source, AL_DIRECT_FILTER, AL_FILTER_NULL );
 			alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
+		}
 		alSourcei( slot.source, AL_LOOPING, AL_FALSE );
 		alSourcef( slot.source, AL_GAIN, 0.0f );
 		alSourcei( slot.source, AL_SOURCE_RELATIVE, AL_FALSE );
@@ -496,6 +552,7 @@ void ResetSlotToIdle( PoolSlot &slot )
 	slot.fixedOrigin   = true;
 	slot.isAmbientLoop = false;
 	slot.sendReverb    = true;
+	slot.bypassHelmetFilter = false;
 	slot.touched       = false;
 }
 
@@ -704,6 +761,7 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 	g_info  = {};
 	g_stats = {};
 	g_active = true;
+	g_helmetFilter = false;
 	g_playStamp = 0;
 	g_listenerPos[0] = g_listenerPos[1] = g_listenerPos[2] = 0.0f;
 
@@ -882,7 +940,10 @@ void Shutdown()
 				alSourceStop( slot.source );
 				alSourcei( slot.source, AL_BUFFER, 0 );
 				if ( g_efx.available )
+				{
+					alSourcei( slot.source, AL_DIRECT_FILTER, AL_FILTER_NULL );
 					alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
+				}
 				alDeleteSources( 1, &slot.source );
 				slot.source = 0;
 			}
@@ -967,6 +1028,7 @@ void Shutdown()
 
 	g_initialized = false;
 	g_active      = true;
+	g_helmetFilter = false;
 }
 
 bool IsInitialized() { return g_initialized; }
@@ -1275,6 +1337,7 @@ int PlaySource( const PlayParams &params, StompPredicate stomp )
 	slot.fixedOrigin   = params.fixedOrigin;
 	slot.isAmbientLoop = params.isAmbientLoop;
 	slot.sendReverb    = params.sendReverb;
+	slot.bypassHelmetFilter = params.bypassHelmetFilter;
 	slot.touched       = true;
 
 	alSourcei( slot.source, AL_BUFFER, (ALint)slot.buffer );
@@ -1302,8 +1365,15 @@ int PlaySource( const PlayParams &params, StompPredicate stomp )
 
 	if ( g_efx.available )
 	{
-		const ALint auxSlot = slot.sendReverb ? (ALint)g_efx.slot : AL_EFFECTSLOT_NULL;
-		alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, auxSlot, 0, AL_FILTER_NULL );
+		if ( g_efx.filterAvailable )
+		{
+			ApplyHelmetFilterToSlot( slot );
+		}
+		else
+		{
+			const ALint auxSlot = slot.sendReverb ? (ALint)g_efx.slot : AL_EFFECTSLOT_NULL;
+			alSource3i( slot.source, AL_AUXILIARY_SEND_FILTER, auxSlot, 0, AL_FILTER_NULL );
+		}
 	}
 
 	if ( g_active )
@@ -1683,6 +1753,26 @@ ReverbPreset GetReverbPreset()
 bool IsEfxActive()
 {
 	return g_initialized && g_efx.available;
+}
+
+void SetHelmetFilter( bool active )
+{
+	if ( g_helmetFilter == active )
+		return;
+	g_helmetFilter = active;
+	if ( !g_initialized || !g_efx.available || !g_efx.filterAvailable )
+		return;
+	for ( const PoolSlot &slot : g_pool )
+	{
+		if ( slot.active )
+			ApplyHelmetFilterToSlot( slot );
+	}
+	CheckAlError( "SetHelmetFilter" );
+}
+
+bool IsHelmetFilterActive()
+{
+	return g_helmetFilter;
 }
 
 void Update( float dtSeconds )

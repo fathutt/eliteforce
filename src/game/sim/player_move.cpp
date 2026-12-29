@@ -335,6 +335,52 @@ void PM_FlyMove( void ) {
 }
 
 /*
+===================
+PM_EvaMove
+
+Zero-G 6-DOF EVA thruster flight along view forward/right/up with damping.
+===================
+*/
+void PM_EvaMove( void )
+{
+	float speed = VectorLength( pm->ps->velocity );
+	if ( speed < 1.0f )
+	{
+		VectorCopy( vec3_origin, pm->ps->velocity );
+	}
+	else
+	{
+		const float friction = pm->ps->pm_friction * 0.45f;
+		const float control = speed < pm->ps->pm_stopspeed ? pm->ps->pm_stopspeed : speed;
+		float newspeed = speed - control * friction * pml.frametime;
+		if ( newspeed < 0.0f )
+		{
+			newspeed = 0.0f;
+		}
+		VectorScale( pm->ps->velocity, newspeed / speed, pm->ps->velocity );
+	}
+
+	const float scale = PM_CmdScale( &pm->cmd );
+	const float fmove = pm->cmd.forwardmove;
+	const float smove = pm->cmd.rightmove;
+	const float umove = pm->cmd.upmove;
+	pm->ps->pm_runtime = 0;
+
+	vec3_t wishvel;
+	for ( int i = 0; i < 3; ++i )
+	{
+		wishvel[i] = ( pml.forward[i] * fmove ) - ( pml.left[i] * smove ) + ( pml.up[i] * umove );
+	}
+
+	vec3_t wishdir;
+	VectorCopy( wishvel, wishdir );
+	const float wishspeed = VectorNormalize( wishdir ) * scale;
+
+	PM_Accelerate( wishdir, wishspeed, pm->ps->pm_accelerate * 0.65f );
+	PM_SlideMove( qfalse );
+}
+
+/*
 =============
 PM_CheckStuckJump
 =============
@@ -1808,6 +1854,10 @@ void PmoveSingle (pmove_t *pmove)
 	if ( pm->ps->pm_flags & PMF_FLIGHT )
 		// flight powerup doesn't allow jump and has different friction
 		PM_FlyMove();
+   else if ( ( pm->ps->pm_flags & PMF_NO_GRAVITY ) && ( pm->ps->gravity == 0 ) && !pml.walking && !pm->ps->in_vehicle )
+      {
+		PM_EvaMove();
+      }
    else if ( pm->ps->pm_flags & PMF_TIME_WATERJUMP )
       {
 		PM_WaterJumpMove();
@@ -1843,8 +1893,9 @@ void PmoveSingle (pmove_t *pmove)
 	PM_GroundTrace( qfalse );
 	PM_SetWaterLevel();
 
-   // don't fall down stairs or do really short falls
-   if ( !pml.walking && ( walking || ( ( pml.previous_velocity[ 2 ] >= 0.0f ) && ( pm->ps->velocity[ 2 ] <= 0.0f ) ) ) )
+   // don't fall down stairs or do really short falls (disabled in zero-G EVA)
+   if ( !( ( pm->ps->pm_flags & PMF_NO_GRAVITY ) && ( pm->ps->gravity == 0 ) ) &&
+        !pml.walking && ( walking || ( ( pml.previous_velocity[ 2 ] >= 0.0f ) && ( pm->ps->velocity[ 2 ] <= 0.0f ) ) ) )
       {
 	   vec3_t   point;
 	   trace_t  trace;
@@ -1907,7 +1958,7 @@ void PmoveSingle (pmove_t *pmove)
 		}
 	}
 
-	if ( PM_ShouldCrashLand() )
+	if ( !( ( pm->ps->pm_flags & PMF_NO_GRAVITY ) && ( pm->ps->gravity == 0 ) ) && PM_ShouldCrashLand() )
 	{
 		// just hit the ground
 		if ( pm->debugLevel )

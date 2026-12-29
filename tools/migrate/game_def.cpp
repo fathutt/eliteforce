@@ -718,151 +718,18 @@ bool ConvertSabersToDfscript( const std::string& input, std::string& out, std::s
 
 bool ConvertVehiclesToDfscript( const std::string& input, std::string& out, std::string& err )
 {
-	std::vector<RawBlock> blocks;
-	if ( !ParseBraceBlocks( input, blocks, err ) ) {
-		return false;
-	}
-	out = "@version 1\n@kind data\n\nvehicles {\n";
-	std::set<std::string> used;
-	int idx = 0;
-	for ( const RawBlock& blk : blocks ) {
-		BlockWriter w;
-		std::string blockId = blk.name;
-		for ( const auto& kv : blk.pairs ) {
-			const std::string& k = kv.first;
-			const std::string v = CleanValue( kv.second );
-			if ( k == "name" ) {
-				w.Set( "name", v );
-				if ( blockId.empty() ) {
-					blockId = v;
-				}
-			} else if ( k == "type" ) {
-				w.Set( "type", LowerAscii( v ) );
-			} else if ( k == "model" ) {
-				w.Set( "model", v );
-			} else if ( k == "skin" ) {
-				w.Set( "skin", v );
-			} else if ( k == "npc" ) {
-				w.Set( "npc", v );
-			} else if ( k == "speedmax" && LooksFloat( v ) ) {
-				w.Set( "speed_max", v );
-			} else if ( k == "speedmin" && LooksFloat( v ) ) {
-				w.Set( "speed_min", v );
-			} else if ( k == "acceleration" && LooksFloat( v ) ) {
-				w.Set( "acceleration", v );
-			} else if ( k == "decelidle" && LooksFloat( v ) ) {
-				w.Set( "deceleration", v );
-			} else if ( k == "strafeperc" && LooksFloat( v ) ) {
-				w.Set( "strafe_perc", v );
-			} else if ( k == "turningspeed" && LooksFloat( v ) ) {
-				w.Set( "turning_speed", v );
-			} else if ( k == "hoverheight" && LooksFloat( v ) ) {
-				w.Set( "hover_height", v );
-			} else if ( k == "hoverstrength" && LooksFloat( v ) ) {
-				w.Set( "hover_strength", v );
-			} else if ( k == "mass" && LooksInt( v ) ) {
-				w.Set( "mass", v );
-			} else if ( ( k == "armor" || k == "health" ) && LooksInt( v ) ) {
-				w.Set( "health", v );
-			} else if ( k == "shields" && LooksInt( v ) ) {
-				w.Set( "shields", v );
-			} else if ( k == "width" && LooksInt( v ) ) {
-				w.Set( "width", v );
-			} else if ( k == "height" && LooksInt( v ) ) {
-				w.Set( "height", v );
-			} else if ( k == "camerarange" && LooksFloat( v ) ) {
-				w.Set( "camera_range", v );
-			} else if ( k == "camerapitch" && LooksFloat( v ) ) {
-				w.Set( "camera_pitch", v );
-			} else if ( k == "weap1" ) {
-				w.Set( "weapon_1", LowerAscii( v ) );
-			} else if ( k == "weap2" ) {
-				w.Set( "weapon_2", LowerAscii( v ) );
-			} else if ( k == "soundon" ) {
-				w.Set( "sound_on", v );
-			} else if ( k == "soundoff" ) {
-				w.Set( "sound_off", v );
-			} else if ( k == "soundloop" ) {
-				w.Set( "sound_loop", v );
-			}
-		}
-		if ( !w.Has( "type" ) || !w.Has( "model" ) ) {
-			continue;
-		}
-		if ( !w.Has( "speed_max" ) ) {
-			w.Set( "speed_max", "0" );
-		}
-		const std::string name = UniqueName( used, SanitiseId( blockId, "vehicle_" + std::to_string( ++idx ) ) );
-		w.Emit( out, name );
-	}
-	out += "}\n";
-	return true;
+	(void)input;
+	out.clear();
+	err = "vehicles section removed in REF-08";
+	return false;
 }
 
 bool ConvertVehicleWeaponsToDfscript( const std::string& input, std::string& out, std::string& err )
 {
-	std::vector<RawBlock> blocks;
-	if ( !ParseBraceBlocks( input, blocks, err ) ) {
-		return false;
-	}
-	out = "@version 1\n@kind data\n\nvehicle_weapons {\n";
-	std::set<std::string> used;
-	int idx = 0;
-	for ( const RawBlock& blk : blocks ) {
-		BlockWriter w;
-		std::string blockId = blk.name;
-		for ( const auto& kv : blk.pairs ) {
-			const std::string& k = kv.first;
-			const std::string v = CleanValue( kv.second );
-			if ( k == "name" ) {
-				w.Set( "name", v );
-				if ( blockId.empty() ) {
-					blockId = v;
-				}
-			} else if ( k == "projectile" ) {
-				std::string b;
-				if ( ToBoolYesNo( kv.second, b ) ) {
-					w.Set( "is_projectile", b );
-				}
-			} else if ( k == "hasgravity" ) {
-				std::string b;
-				if ( ToBoolYesNo( kv.second, b ) ) {
-					w.Set( "has_gravity", b );
-				}
-			} else if ( k == "damage" && LooksInt( v ) ) {
-				w.Set( "damage", v );
-			} else if ( k == "splashdamage" && LooksInt( v ) ) {
-				w.Set( "splash_damage", v );
-			} else if ( k == "splashradius" && LooksInt( v ) ) {
-				w.Set( "splash_radius", v );
-			} else if ( k == "speed" && LooksFloat( v ) ) {
-				w.Set( "speed", v );
-			} else if ( k == "ammopershot" && LooksInt( v ) ) {
-				w.Set( "ammo_per_shot", v );
-			} else if ( k == "delay" && LooksInt( v ) ) {
-				w.Set( "delay", v );
-			} else if ( k == "muzzlefx" ) {
-				w.Set( "muzzle_fx", v );
-			} else if ( k == "shotfx" ) {
-				w.Set( "shot_fx", v );
-			} else if ( k == "impactfx" ) {
-				w.Set( "impact_fx", v );
-			}
-		}
-		if ( !w.Has( "name" ) ) {
-			w.Set( "name", blockId );
-		}
-		if ( !w.Has( "damage" ) ) {
-			w.Set( "damage", "0" );
-		}
-		if ( !w.Has( "speed" ) ) {
-			w.Set( "speed", "0" );
-		}
-		const std::string name = UniqueName( used, SanitiseId( blockId, "vwp_" + std::to_string( ++idx ) ) );
-		w.Emit( out, name );
-	}
-	out += "}\n";
-	return true;
+	(void)input;
+	out.clear();
+	err = "vehicle_weapons section removed in REF-08";
+	return false;
 }
 
 bool ConvertActorsToDfscript( const std::string& input, std::string& out, std::string& err )

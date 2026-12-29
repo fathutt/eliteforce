@@ -1,0 +1,1093 @@
+/*
+===========================================================================
+Copyright (C) 2026 Hazard Engine contributors
+
+Hazard Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "zerog_system.h"
+#include "eps_grid.h"
+#include "hull_breach.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#ifdef HAZARD_SIM_MODULE
+#include "_pch_cpp.h"
+#include "archive.h"
+#include "entity.h"
+#include "player.h"
+#include "scriptslave.h"
+#include "trigger.h"
+#endif
+
+namespace hz_sim
+{
+namespace
+{
+
+bool PointInBox( const float p[3], const float mins[3], const float maxs[3] )
+{
+	return p[0] >= mins[0] && p[0] <= maxs[0] &&
+		   p[1] >= mins[1] && p[1] <= maxs[1] &&
+		   p[2] >= mins[2] && p[2] <= maxs[2];
+}
+
+template <typename T>
+void WritePod( std::vector<uint8_t>& out, const T& val )
+{
+	const uint8_t* p = reinterpret_cast<const uint8_t*>( &val );
+	out.insert( out.end(), p, p + sizeof( T ) );
+}
+
+template <typename T>
+bool ReadPod( const std::vector<uint8_t>& in, size_t& offset, T& val )
+{
+	if ( offset + sizeof( T ) > in.size() )
+	{
+		return false;
+	}
+	std::memcpy( &val, in.data() + offset, sizeof( T ) );
+	offset += sizeof( T );
+	return true;
+}
+
+} // namespace
+
+ZeroGSystem& ZeroGSystem::Get()
+{
+	static ZeroGSystem instance;
+	return instance;
+}
+
+void ZeroGSystem::Reset()
+{
+	globalZeroG_ = false;
+	globalVacuum_ = false;
+	zones_.clear();
+	generators_.clear();
+	hazards_.clear();
+	playerState_ = PlayerZeroGState{};
+}
+
+ZeroGZoneBox* ZeroGSystem::FindZone( int zoneId )
+{
+	for ( ZeroGZoneBox& z : zones_ )
+	{
+		if ( z.zoneId == zoneId )
+		{
+			return &z;
+		}
+	}
+	return nullptr;
+}
+
+const ZeroGZoneBox* ZeroGSystem::FindZone( int zoneId ) const
+{
+	for ( const ZeroGZoneBox& z : zones_ )
+	{
+		if ( z.zoneId == zoneId )
+		{
+			return &z;
+		}
+	}
+	return nullptr;
+}
+
+void ZeroGSystem::RegisterZone( int zoneId, const float mins[3], const float maxs[3], bool gravityEnabled, bool inVacuum, bool active )
+{
+	ZeroGZoneBox* existing = FindZone( zoneId );
+	ZeroGZoneBox& z = existing ? *existing : zones_.emplace_back();
+	z.zoneId = zoneId;
+	z.hasBounds = ( mins != nullptr && maxs != nullptr );
+	if ( z.hasBounds )
+	{
+		z.mins[0] = std::min( mins[0], maxs[0] );
+		z.mins[1] = std::min( mins[1], maxs[1] );
+		z.mins[2] = std::min( mins[2], maxs[2] );
+		z.maxs[0] = std::max( mins[0], maxs[0] );
+		z.maxs[1] = std::max( mins[1], maxs[1] );
+		z.maxs[2] = std::max( mins[2], maxs[2] );
+	}
+	z.gravityEnabled = gravityEnabled;
+	z.inVacuum = inVacuum;
+	z.active = active;
+}
+
+void ZeroGSystem::SetZoneActive( int zoneId, bool active )
+{
+	if ( ZeroGZoneBox* z = FindZone( zoneId ) )
+	{
+		z->active = active;
+	}
+}
+
+void ZeroGSystem::SetZoneGravity( int zoneId, bool enabled )
+{
+	if ( zoneId <= 0 )
+	{
+		globalZeroG_ = !enabled;
+		return;
+	}
+	ZeroGZoneBox* z = FindZone( zoneId );
+	if ( !z )
+	{
+		ZeroGZoneBox box;
+		box.zoneId = zoneId;
+		box.hasBounds = false;
+		box.gravityEnabled = enabled;
+		box.inVacuum = globalVacuum_;
+		box.active = true;
+		zones_.push_back( box );
+		globalZeroG_ = !enabled;
+		return;
+	}
+	z->gravityEnabled = enabled;
+	if ( !z->hasBounds )
+	{
+		globalZeroG_ = !enabled;
+	}
+}
+
+void ZeroGSystem::SetZoneVacuum( int zoneId, bool inVacuum )
+{
+	if ( zoneId <= 0 )
+	{
+		globalVacuum_ = inVacuum;
+		return;
+	}
+	ZeroGZoneBox* z = FindZone( zoneId );
+	if ( !z )
+	{
+		ZeroGZoneBox box;
+		box.zoneId = zoneId;
+		box.hasBounds = false;
+		box.gravityEnabled = !globalZeroG_;
+		box.inVacuum = inVacuum;
+		box.active = true;
+		zones_.push_back( box );
+		globalVacuum_ = inVacuum;
+		return;
+	}
+	z->inVacuum = inVacuum;
+	if ( !z->hasBounds )
+	{
+		globalVacuum_ = inVacuum;
+	}
+}
+
+bool ZeroGSystem::IsZoneZeroG( int zoneId ) const
+{
+	if ( !EpsGridManager::Get().IsGravityPowered() )
+	{
+		return true;
+	}
+	if ( const ZeroGZoneBox* z = FindZone( zoneId ) )
+	{
+		return z->active && !z->gravityEnabled;
+	}
+	return globalZeroG_;
+}
+
+bool ZeroGSystem::IsZoneVacuum( int zoneId ) const
+{
+	if ( const ZeroGZoneBox* z = FindZone( zoneId ) )
+	{
+		return z->active && z->inVacuum;
+	}
+	return globalVacuum_;
+}
+
+bool ZeroGSystem::IsPointInZeroG( const float origin[3] ) const
+{
+	if ( !EpsGridManager::Get().IsGravityPowered() || globalZeroG_ )
+	{
+		return true;
+	}
+	if ( !origin )
+	{
+		return false;
+	}
+	for ( const ZeroGZoneBox& z : zones_ )
+	{
+		if ( z.active && z.hasBounds && !z.gravityEnabled && PointInBox( origin, z.mins, z.maxs ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool ZeroGSystem::IsPointInVacuum( const float origin[3] ) const
+{
+	if ( globalVacuum_ )
+	{
+		return true;
+	}
+	if ( !origin )
+	{
+		return false;
+	}
+	for ( const ZeroGZoneBox& z : zones_ )
+	{
+		if ( z.active && z.hasBounds && z.inVacuum && PointInBox( origin, z.mins, z.maxs ) )
+		{
+			return true;
+		}
+	}
+	for ( const BreachHazardSphere& h : hazards_ )
+	{
+		if ( !h.active )
+		{
+			continue;
+		}
+		const float dx = origin[0] - h.origin[0];
+		const float dy = origin[1] - h.origin[1];
+		const float dz = origin[2] - h.origin[2];
+		if ( dx * dx + dy * dy + dz * dz <= h.radius * h.radius )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void ZeroGSystem::SyncGeneratorToZone( const GravityGeneratorState& gen )
+{
+	const bool gravOn = gen.enabled && !gen.damaged;
+	SetZoneGravity( gen.zoneId, gravOn );
+}
+
+void ZeroGSystem::RegisterGravityGenerator( int id, const float origin[3], int zoneId, bool enabled, float maxHealth )
+{
+	for ( GravityGeneratorState& g : generators_ )
+	{
+		if ( g.id == id )
+		{
+			g.zoneId = zoneId;
+			if ( origin )
+			{
+				g.origin[0] = origin[0];
+				g.origin[1] = origin[1];
+				g.origin[2] = origin[2];
+			}
+			return;
+		}
+	}
+	GravityGeneratorState st;
+	st.id = id;
+	st.zoneId = zoneId;
+	st.maxHealth = std::max( 1.0f, maxHealth );
+	st.health = st.maxHealth;
+	st.enabled = enabled;
+	if ( origin )
+	{
+		st.origin[0] = origin[0];
+		st.origin[1] = origin[1];
+		st.origin[2] = origin[2];
+	}
+	generators_.push_back( st );
+	SyncGeneratorToZone( generators_.back() );
+}
+
+void ZeroGSystem::SetGravityGeneratorEnabled( int id, bool enabled )
+{
+	for ( GravityGeneratorState& g : generators_ )
+	{
+		if ( g.id == id )
+		{
+			g.enabled = enabled && !g.damaged;
+			SyncGeneratorToZone( g );
+			return;
+		}
+	}
+}
+
+bool ZeroGSystem::DamageGravityGenerator( int id, float damage )
+{
+	if ( damage <= 0.0f )
+	{
+		return false;
+	}
+	for ( GravityGeneratorState& g : generators_ )
+	{
+		if ( g.id == id )
+		{
+			g.health = std::max( 0.0f, g.health - damage );
+			if ( g.health <= 0.0f )
+			{
+				g.damaged = true;
+				g.enabled = false;
+				SyncGeneratorToZone( g );
+			}
+			return g.damaged;
+		}
+	}
+	return false;
+}
+
+bool ZeroGSystem::RepairGravityGenerator( int id, float amount )
+{
+	if ( amount <= 0.0f )
+	{
+		return false;
+	}
+	for ( GravityGeneratorState& g : generators_ )
+	{
+		if ( g.id == id )
+		{
+			if ( !g.damaged && g.health >= g.maxHealth )
+			{
+				return false;
+			}
+			g.health = std::min( g.maxHealth, g.health + amount );
+			if ( g.health >= g.maxHealth * 0.5f )
+			{
+				g.damaged = false;
+				g.enabled = true;
+				SyncGeneratorToZone( g );
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+const GravityGeneratorState* ZeroGSystem::GetGravityGenerator( int id ) const
+{
+	for ( const GravityGeneratorState& g : generators_ )
+	{
+		if ( g.id == id )
+		{
+			return &g;
+		}
+	}
+	return nullptr;
+}
+
+void ZeroGSystem::UpdatePlayerO2( float& o2Pct, bool inVacuum, float dt ) const
+{
+	if ( dt <= 0.0f )
+	{
+		return;
+	}
+	if ( inVacuum )
+	{
+		o2Pct = std::max( 0.0f, o2Pct - 3.5f * dt );
+	}
+	else
+	{
+		o2Pct = std::min( 100.0f, o2Pct + 15.0f * dt );
+	}
+}
+
+void ZeroGSystem::RegisterBreachHazard( int id, const float origin[3], float radius, bool active )
+{
+	for ( BreachHazardSphere& h : hazards_ )
+	{
+		if ( h.id == id )
+		{
+			if ( origin )
+			{
+				h.origin[0] = origin[0];
+				h.origin[1] = origin[1];
+				h.origin[2] = origin[2];
+			}
+			h.radius = radius;
+			h.active = active;
+			return;
+		}
+	}
+	BreachHazardSphere h;
+	h.id = id;
+	if ( origin )
+	{
+		h.origin[0] = origin[0];
+		h.origin[1] = origin[1];
+		h.origin[2] = origin[2];
+	}
+	h.radius = radius;
+	h.active = active;
+	hazards_.push_back( h );
+}
+
+void ZeroGSystem::GetActiveBreachHazards( std::vector<BreachHazardSphere>& out ) const
+{
+	out.clear();
+	for ( const BreachHazardSphere& h : hazards_ )
+	{
+		if ( h.active )
+		{
+			out.push_back( h );
+		}
+	}
+}
+
+bool ZeroGSystem::ComputeBreachPull( const float pos[3], float outVel[3] ) const
+{
+	if ( !outVel )
+	{
+		return false;
+	}
+	outVel[0] = outVel[1] = outVel[2] = 0.0f;
+	if ( !pos )
+	{
+		return false;
+	}
+	if ( HullBreachManager::Get().ComputeVacuumPullAt( pos, outVel ) )
+	{
+		return true;
+	}
+	bool pulled = false;
+	for ( const BreachHazardSphere& h : hazards_ )
+	{
+		if ( !h.active || h.radius <= 0.0f )
+		{
+			continue;
+		}
+		const float dx = h.origin[0] - pos[0];
+		const float dy = h.origin[1] - pos[1];
+		const float dz = h.origin[2] - pos[2];
+		const float distSq = dx * dx + dy * dy + dz * dz;
+		if ( distSq <= 1e-4f || distSq > h.radius * h.radius )
+		{
+			continue;
+		}
+		const float dist = std::sqrt( distSq );
+		const float falloff = 1.0f - ( dist / h.radius );
+		const float speed = kDefaultPullStrength * falloff;
+		outVel[0] += ( dx / dist ) * speed;
+		outVel[1] += ( dy / dist ) * speed;
+		outVel[2] += ( dz / dist ) * speed;
+		pulled = true;
+	}
+	return pulled;
+}
+
+void ZeroGSystem::ToggleMagLock()
+{
+	playerState_.magLockPreferred = !playerState_.magLockPreferred;
+	if ( !playerState_.magLockPreferred )
+	{
+		playerState_.magLocked = false;
+		if ( playerState_.inZeroG )
+		{
+			playerState_.mode = ZeroGMode::Eva;
+		}
+	}
+}
+
+void ZeroGSystem::SetMagLockPreferred( bool preferred )
+{
+	playerState_.magLockPreferred = preferred;
+	if ( !preferred )
+	{
+		playerState_.magLocked = false;
+	}
+}
+
+bool ZeroGSystem::IsMagLockPreferred() const
+{
+	return playerState_.magLockPreferred;
+}
+
+void ZeroGSystem::SetPlayerHelmetSealed( bool sealed )
+{
+	playerState_.helmetSealed = sealed;
+}
+
+const PlayerZeroGState& ZeroGSystem::GetPlayerState() const
+{
+	return playerState_;
+}
+
+PlayerZeroGState& ZeroGSystem::GetPlayerStateMutable()
+{
+	return playerState_;
+}
+
+bool ZeroGSystem::ComputeMagLeapVelocity( const float start[3], const float target[3], bool gyroEquipped, float outVel[3] ) const
+{
+	if ( !start || !target || !outVel )
+	{
+		return false;
+	}
+	const float dx = target[0] - start[0];
+	const float dy = target[1] - start[1];
+	const float dz = target[2] - start[2];
+	const float dist = std::sqrt( dx * dx + dy * dy + dz * dz );
+	if ( dist < 1.0f || dist > kMagLeapMaxRange )
+	{
+		return false;
+	}
+	const float speed = kMagLeapBaseSpeed * ( gyroEquipped ? 1.25f : 1.0f );
+	outVel[0] = ( dx / dist ) * speed;
+	outVel[1] = ( dy / dist ) * speed;
+	outVel[2] = ( dz / dist ) * speed;
+	return true;
+}
+
+bool ZeroGSystem::ShouldEntityFloat( const float pos[3], bool hasMagBoots ) const
+{
+	return IsPointInZeroG( pos ) && !hasMagBoots;
+}
+
+bool ZeroGSystem::ShouldSuppressFireOrSmokeAt( const float pos[3] ) const
+{
+	return IsPointInVacuum( pos );
+}
+
+bool ZeroGSystem::TryFieldRepairAt( const float origin[3], float amount, float maxRadius )
+{
+	if ( !origin || amount <= 0.0f )
+	{
+		return false;
+	}
+	if ( HullBreachManager::Get().TryFieldRepairAt( origin, amount, maxRadius ) )
+	{
+		return true;
+	}
+	int bestGenId = -1;
+	float bestDistSq = maxRadius * maxRadius;
+	for ( const GravityGeneratorState& g : generators_ )
+	{
+		if ( !g.damaged && g.health >= g.maxHealth )
+		{
+			continue;
+		}
+		const float dx = origin[0] - g.origin[0];
+		const float dy = origin[1] - g.origin[1];
+		const float dz = origin[2] - g.origin[2];
+		const float d2 = dx * dx + dy * dy + dz * dz;
+		if ( d2 <= bestDistSq )
+		{
+			bestDistSq = d2;
+			bestGenId = g.id;
+		}
+	}
+	if ( bestGenId >= 0 && RepairGravityGenerator( bestGenId, amount ) )
+	{
+		return true;
+	}
+	return EpsGridManager::Get().TryFieldRepairTerminalAt( origin, amount, maxRadius );
+}
+
+void ZeroGSystem::SerializeState( std::vector<uint8_t>& out ) const
+{
+	out.clear();
+	WritePod( out, globalZeroG_ );
+	WritePod( out, globalVacuum_ );
+	WritePod( out, playerState_ );
+
+	const uint32_t zCount = static_cast<uint32_t>( zones_.size() );
+	WritePod( out, zCount );
+	for ( const ZeroGZoneBox& z : zones_ )
+	{
+		WritePod( out, z );
+	}
+	const uint32_t gCount = static_cast<uint32_t>( generators_.size() );
+	WritePod( out, gCount );
+	for ( const GravityGeneratorState& g : generators_ )
+	{
+		WritePod( out, g );
+	}
+	const uint32_t hCount = static_cast<uint32_t>( hazards_.size() );
+	WritePod( out, hCount );
+	for ( const BreachHazardSphere& h : hazards_ )
+	{
+		WritePod( out, h );
+	}
+}
+
+bool ZeroGSystem::DeserializeState( const std::vector<uint8_t>& in )
+{
+	size_t off = 0;
+	bool gZero = false;
+	bool gVac = false;
+	PlayerZeroGState pst{};
+	uint32_t zCount = 0;
+	if ( !ReadPod( in, off, gZero ) || !ReadPod( in, off, gVac ) || !ReadPod( in, off, pst ) || !ReadPod( in, off, zCount ) || zCount > 4096u )
+	{
+		return false;
+	}
+	std::vector<ZeroGZoneBox> zones;
+	zones.reserve( zCount );
+	for ( uint32_t i = 0; i < zCount; ++i )
+	{
+		ZeroGZoneBox z;
+		if ( !ReadPod( in, off, z ) )
+		{
+			return false;
+		}
+		zones.push_back( z );
+	}
+	uint32_t gCount = 0;
+	if ( !ReadPod( in, off, gCount ) || gCount > 4096u )
+	{
+		return false;
+	}
+	std::vector<GravityGeneratorState> gens;
+	gens.reserve( gCount );
+	for ( uint32_t i = 0; i < gCount; ++i )
+	{
+		GravityGeneratorState g;
+		if ( !ReadPod( in, off, g ) )
+		{
+			return false;
+		}
+		gens.push_back( g );
+	}
+	uint32_t hCount = 0;
+	if ( !ReadPod( in, off, hCount ) || hCount > 4096u )
+	{
+		return false;
+	}
+	std::vector<BreachHazardSphere> hazards;
+	hazards.reserve( hCount );
+	for ( uint32_t i = 0; i < hCount; ++i )
+	{
+		BreachHazardSphere h;
+		if ( !ReadPod( in, off, h ) )
+		{
+			return false;
+		}
+		hazards.push_back( h );
+	}
+	globalZeroG_ = gZero;
+	globalVacuum_ = gVac;
+	playerState_ = pst;
+	zones_ = std::move( zones );
+	generators_ = std::move( gens );
+	hazards_ = std::move( hazards );
+	return true;
+}
+
+void ZeroGSystem::Archive( Archiver& arc )
+{
+#ifdef HAZARD_SIM_MODULE
+	arc.ArchiveBool( &globalZeroG_ );
+	arc.ArchiveBool( &globalVacuum_ );
+	int pMode = static_cast<int>( playerState_.mode );
+	arc.ArchiveInteger( &pMode );
+	arc.ArchiveBool( &playerState_.magLocked );
+	arc.ArchiveBool( &playerState_.magLockPreferred );
+	arc.ArchiveFloat( &playerState_.o2Pct );
+	arc.ArchiveBool( &playerState_.inVacuum );
+	arc.ArchiveBool( &playerState_.inZeroG );
+	arc.ArchiveBool( &playerState_.helmetSealed );
+	arc.ArchiveFloat( &playerState_.magLeapCooldown );
+	arc.ArchiveBool( &playerState_.magLeaping );
+	arc.ArchiveFloat( &playerState_.o2DamageAccum );
+	if ( arc.Loading() )
+	{
+		playerState_.mode = static_cast<ZeroGMode>( std::clamp( pMode, 0, 2 ) );
+	}
+
+	int zCount = static_cast<int>( zones_.size() );
+	arc.ArchiveInteger( &zCount );
+	if ( arc.Loading() )
+	{
+		zCount = std::clamp( zCount, 0, 4096 );
+		zones_.resize( static_cast<size_t>( zCount ) );
+	}
+	for ( int i = 0; i < zCount; ++i )
+	{
+		ZeroGZoneBox& z = zones_[static_cast<size_t>( i )];
+		arc.ArchiveInteger( &z.zoneId );
+		for ( int k = 0; k < 3; ++k )
+		{
+			arc.ArchiveFloat( &z.mins[k] );
+			arc.ArchiveFloat( &z.maxs[k] );
+		}
+		arc.ArchiveBool( &z.hasBounds );
+		arc.ArchiveBool( &z.gravityEnabled );
+		arc.ArchiveBool( &z.inVacuum );
+		arc.ArchiveBool( &z.active );
+	}
+
+	int gCount = static_cast<int>( generators_.size() );
+	arc.ArchiveInteger( &gCount );
+	if ( arc.Loading() )
+	{
+		gCount = std::clamp( gCount, 0, 4096 );
+		generators_.resize( static_cast<size_t>( gCount ) );
+	}
+	for ( int i = 0; i < gCount; ++i )
+	{
+		GravityGeneratorState& g = generators_[static_cast<size_t>( i )];
+		arc.ArchiveInteger( &g.id );
+		arc.ArchiveInteger( &g.zoneId );
+		for ( int k = 0; k < 3; ++k )
+		{
+			arc.ArchiveFloat( &g.origin[k] );
+		}
+		arc.ArchiveFloat( &g.health );
+		arc.ArchiveFloat( &g.maxHealth );
+		arc.ArchiveBool( &g.enabled );
+		arc.ArchiveBool( &g.damaged );
+	}
+
+	int hCount = static_cast<int>( hazards_.size() );
+	arc.ArchiveInteger( &hCount );
+	if ( arc.Loading() )
+	{
+		hCount = std::clamp( hCount, 0, 4096 );
+		hazards_.resize( static_cast<size_t>( hCount ) );
+	}
+	for ( int i = 0; i < hCount; ++i )
+	{
+		BreachHazardSphere& h = hazards_[static_cast<size_t>( i )];
+		arc.ArchiveInteger( &h.id );
+		for ( int k = 0; k < 3; ++k )
+		{
+			arc.ArchiveFloat( &h.origin[k] );
+		}
+		arc.ArchiveFloat( &h.radius );
+		arc.ArchiveBool( &h.active );
+	}
+#else
+	(void)arc;
+#endif
+}
+
+} // namespace hz_sim
+
+#ifdef HAZARD_SIM_MODULE
+
+static Event EV_ZeroG_SetGravityEnabled
+(
+	"setGravityEnabled",
+	EV_DEFAULT,
+	"b",
+	"enabled",
+	"Enables or disables gravity in this zone or generator."
+);
+static Event EV_ZeroG_SetVacuum
+(
+	"setVacuum",
+	EV_DEFAULT,
+	"b",
+	"inVacuum",
+	"Sets vacuum decompression state for this zone."
+);
+static Event EV_ZeroG_Repair
+(
+	"repair",
+	EV_DEFAULT,
+	"F",
+	"amount",
+	"Repairs a damaged gravity generator."
+);
+static Event EV_ZeroG_ZoneId
+(
+	"zoneId",
+	EV_DEFAULT,
+	"i",
+	"id",
+	"Associates a gravity generator with a zero-G zone ID."
+);
+static Event EV_ZeroG_Enable
+(
+	"enable",
+	EV_DEFAULT,
+	NULL,
+	NULL,
+	"Enables the zero-G zone or gravity generator."
+);
+static Event EV_ZeroG_Disable
+(
+	"disable",
+	EV_DEFAULT,
+	NULL,
+	NULL,
+	"Disables the zero-G zone or gravity generator."
+);
+static Event EV_ZeroG_ZonePostSpawn
+(
+	"zerog_zone_postspawn",
+	EV_CODEONLY,
+	NULL,
+	NULL,
+	"Registers zero-G zone bounds after spawnargs are applied."
+);
+static Event EV_ZeroG_GenPostSpawn
+(
+	"gravgen_postspawn",
+	EV_CODEONLY,
+	NULL,
+	NULL,
+	"Registers gravity generator after spawnargs are applied."
+);
+
+class ZeroGZone : public Trigger
+{
+public:
+	CLASS_PROTOTYPE( ZeroGZone );
+
+	ZeroGZone();
+	void PostSpawn( Event* ev );
+	void SetGravityEnabled( Event* ev );
+	void SetVacuum( Event* ev );
+	void EnableZone( Event* ev );
+	void DisableZone( Event* ev );
+	void OnActivate( Event* ev );
+	virtual void Archive( Archiver& arc );
+
+private:
+	void SyncToSystem();
+	bool gravityEnabled_ = false;
+	bool inVacuum_ = false;
+	bool active_ = true;
+	bool hasExplicitVacuum_ = false;
+	bool hasExplicitActive_ = false;
+};
+
+CLASS_DECLARATION( Trigger, ZeroGZone, "func_zerog_zone" )
+{
+	{ &EV_ZeroG_ZonePostSpawn,     &ZeroGZone::PostSpawn },
+	{ &EV_ZeroG_SetGravityEnabled, &ZeroGZone::SetGravityEnabled },
+	{ &EV_ZeroG_SetVacuum,         &ZeroGZone::SetVacuum },
+	{ &EV_ZeroG_Enable,            &ZeroGZone::EnableZone },
+	{ &EV_ZeroG_Disable,           &ZeroGZone::DisableZone },
+	{ &EV_Activate,                &ZeroGZone::OnActivate },
+	{ NULL, NULL }
+};
+
+ZeroGZone::ZeroGZone()
+{
+	if ( LoadingSavegame )
+	{
+		return;
+	}
+	gravityEnabled_ = false;
+	inVacuum_ = false;
+	active_ = true;
+	setSolidType( SOLID_TRIGGER );
+	PostEvent( EV_ZeroG_ZonePostSpawn, EV_POSTSPAWN );
+}
+
+void ZeroGZone::PostSpawn( Event* )
+{
+	if ( !hasExplicitVacuum_ )
+	{
+		inVacuum_ = ( spawnflags & 1 ) != 0;
+	}
+	if ( !hasExplicitActive_ )
+	{
+		active_ = ( spawnflags & 2 ) == 0;
+	}
+	SyncToSystem();
+}
+
+void ZeroGZone::SyncToSystem()
+{
+	const float mn[3] = { absmin.x, absmin.y, absmin.z };
+	const float mx[3] = { absmax.x, absmax.y, absmax.z };
+	hz_sim::ZeroGSystem::Get().RegisterZone( entnum, mn, mx, gravityEnabled_, inVacuum_, active_ );
+}
+
+void ZeroGZone::SetGravityEnabled( Event* ev )
+{
+	gravityEnabled_ = ( ev->NumArgs() > 0 ) ? ( ev->GetBoolean( 1 ) != qfalse ) : true;
+	SyncToSystem();
+}
+
+void ZeroGZone::SetVacuum( Event* ev )
+{
+	hasExplicitVacuum_ = true;
+	inVacuum_ = ( ev->NumArgs() > 0 ) ? ( ev->GetBoolean( 1 ) != qfalse ) : true;
+	SyncToSystem();
+}
+
+void ZeroGZone::EnableZone( Event* )
+{
+	hasExplicitActive_ = true;
+	active_ = true;
+	SyncToSystem();
+}
+
+void ZeroGZone::DisableZone( Event* )
+{
+	hasExplicitActive_ = true;
+	active_ = false;
+	SyncToSystem();
+}
+
+void ZeroGZone::OnActivate( Event* )
+{
+	active_ = !active_;
+	SyncToSystem();
+}
+
+void ZeroGZone::Archive( Archiver& arc )
+{
+	Trigger::Archive( arc );
+	arc.ArchiveBool( &gravityEnabled_ );
+	arc.ArchiveBool( &inVacuum_ );
+	arc.ArchiveBool( &active_ );
+	if ( arc.Loading() )
+	{
+		SyncToSystem();
+	}
+}
+
+class GravityGenerator : public ScriptSlave
+{
+public:
+	CLASS_PROTOTYPE( GravityGenerator );
+
+	GravityGenerator();
+	void PostSpawn( Event* ev );
+	void SetGravityEnabled( Event* ev );
+	void SetZoneId( Event* ev );
+	void EnableGen( Event* ev );
+	void DisableGen( Event* ev );
+	void RepairEvent( Event* ev );
+	void OnUse( Event* ev );
+	void OnActivate( Event* ev );
+	void OnDamage( Event* ev );
+	void OnKilled( Event* ev );
+	virtual void Archive( Archiver& arc );
+
+private:
+	int zoneId_ = 0;
+	bool enabled_ = true;
+};
+
+CLASS_DECLARATION( ScriptSlave, GravityGenerator, "func_gravity_generator" )
+{
+	{ &EV_ZeroG_GenPostSpawn,      &GravityGenerator::PostSpawn },
+	{ &EV_ZeroG_SetGravityEnabled, &GravityGenerator::SetGravityEnabled },
+	{ &EV_ZeroG_ZoneId,            &GravityGenerator::SetZoneId },
+	{ &EV_ZeroG_Enable,            &GravityGenerator::EnableGen },
+	{ &EV_ZeroG_Disable,           &GravityGenerator::DisableGen },
+	{ &EV_ZeroG_Repair,            &GravityGenerator::RepairEvent },
+	{ &EV_Use,                     &GravityGenerator::OnUse },
+	{ &EV_Activate,                &GravityGenerator::OnActivate },
+	{ &EV_Damage,                  &GravityGenerator::OnDamage },
+	{ &EV_Killed,                  &GravityGenerator::OnKilled },
+	{ NULL, NULL }
+};
+
+GravityGenerator::GravityGenerator()
+{
+	if ( LoadingSavegame )
+	{
+		return;
+	}
+	takedamage = DAMAGE_YES;
+	health = 100.0f;
+	max_health = 100.0f;
+	setContents( CONTENTS_SOLID | CONTENTS_USABLE );
+	PostEvent( EV_ZeroG_GenPostSpawn, EV_POSTSPAWN );
+}
+
+void GravityGenerator::PostSpawn( Event* )
+{
+	if ( health <= 0.0f )
+	{
+		health = 100.0f;
+	}
+	max_health = health;
+	const float pos[3] = { origin.x, origin.y, origin.z };
+	hz_sim::ZeroGSystem::Get().RegisterGravityGenerator( entnum, pos, zoneId_, enabled_, max_health );
+}
+
+void GravityGenerator::SetGravityEnabled( Event* ev )
+{
+	enabled_ = ( ev->NumArgs() > 0 ) ? ( ev->GetBoolean( 1 ) != qfalse ) : true;
+	hz_sim::ZeroGSystem::Get().SetGravityGeneratorEnabled( entnum, enabled_ );
+}
+
+void GravityGenerator::SetZoneId( Event* ev )
+{
+	if ( ev->NumArgs() > 0 )
+	{
+		zoneId_ = ev->GetInteger( 1 );
+		const float pos[3] = { origin.x, origin.y, origin.z };
+		hz_sim::ZeroGSystem::Get().RegisterGravityGenerator( entnum, pos, zoneId_, enabled_, max_health );
+	}
+}
+
+void GravityGenerator::EnableGen( Event* )
+{
+	enabled_ = true;
+	hz_sim::ZeroGSystem::Get().SetGravityGeneratorEnabled( entnum, true );
+}
+
+void GravityGenerator::DisableGen( Event* )
+{
+	enabled_ = false;
+	hz_sim::ZeroGSystem::Get().SetGravityGeneratorEnabled( entnum, false );
+}
+
+void GravityGenerator::RepairEvent( Event* ev )
+{
+	const float amount = ( ev->NumArgs() > 0 ) ? ev->GetFloat( 1 ) : 100.0f;
+	hz_sim::ZeroGSystem::Get().RepairGravityGenerator( entnum, amount );
+	if ( const hz_sim::GravityGeneratorState* st = hz_sim::ZeroGSystem::Get().GetGravityGenerator( entnum ) )
+	{
+		health = st->health;
+		enabled_ = st->enabled;
+	}
+}
+
+void GravityGenerator::OnUse( Event* )
+{
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	const hz_sim::GravityGeneratorState* st = zg.GetGravityGenerator( entnum );
+	if ( st && st->damaged )
+	{
+		zg.RepairGravityGenerator( entnum, 50.0f );
+		if ( const hz_sim::GravityGeneratorState* updated = zg.GetGravityGenerator( entnum ) )
+		{
+			health = updated->health;
+			enabled_ = updated->enabled;
+		}
+		return;
+	}
+	enabled_ = !enabled_;
+	zg.SetGravityGeneratorEnabled( entnum, enabled_ );
+}
+
+void GravityGenerator::OnActivate( Event* ev )
+{
+	OnUse( ev );
+}
+
+void GravityGenerator::OnDamage( Event* ev )
+{
+	const float dmgVal = ( ev->NumArgs() >= 1 ) ? ev->GetFloat( 1 ) : 25.0f;
+	const float pos[3] = { origin.x, origin.y, origin.z };
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	zg.RegisterGravityGenerator( entnum, pos, zoneId_, enabled_, max_health );
+	zg.DamageGravityGenerator( entnum, dmgVal );
+	if ( const hz_sim::GravityGeneratorState* st = zg.GetGravityGenerator( entnum ) )
+	{
+		health = st->health;
+		enabled_ = st->enabled;
+	}
+}
+
+void GravityGenerator::OnKilled( Event* )
+{
+	const float pos[3] = { origin.x, origin.y, origin.z };
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	zg.RegisterGravityGenerator( entnum, pos, zoneId_, enabled_, max_health );
+	zg.DamageGravityGenerator( entnum, max_health + 100.0f );
+	health = 0.0f;
+	enabled_ = false;
+}
+
+void GravityGenerator::Archive( Archiver& arc )
+{
+	ScriptSlave::Archive( arc );
+	arc.ArchiveInteger( &zoneId_ );
+	arc.ArchiveBool( &enabled_ );
+}
+
+#endif // HAZARD_SIM_MODULE

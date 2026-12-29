@@ -690,6 +690,17 @@ void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled)
 	}
 }
 
+bool StepSharedPhysics(float dtSec)
+{
+	if (dtSec <= 0.0f || !DF3_Physics_EnsureReady())
+	{
+		return false;
+	}
+	const float physDt = std::clamp(dtSec, 0.0f, 0.05f);
+	DF3_Physics_Step(physDt);
+	return true;
+}
+
 void RagdollHost_ClearRagdolls()
 {
 	if (g_ragdollSys.IsInitialized())

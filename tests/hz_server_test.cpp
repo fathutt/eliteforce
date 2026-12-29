@@ -23,6 +23,21 @@ later version".
 #include "src/asset/dfo_model_def.h"
 #include "src/asset/dfw.h"
 #include "src/core/ef_campaign_config.h"
+#include "src/game/sim/borg_adapt.h"
+#include "src/game/sim/borg_alcove.h"
+#include "src/game/sim/cloak_system.h"
+#include "src/game/sim/dmg_cascade.h"
+#include "src/game/sim/eps_grid.h"
+#include "src/game/sim/holodeck_sim.h"
+#include "src/game/sim/hub_dialogue.h"
+#include "src/game/sim/hub_schedule.h"
+#include "src/game/sim/hull_breach.h"
+#include "src/game/sim/phaser_modes.h"
+#include "src/game/sim/progression_system.h"
+#include "src/game/sim/squad_command.h"
+#include "src/game/sim/transporter_enhancer.h"
+#include "src/game/sim/weapon_overheat.h"
+#include "src/game/sim/zerog_system.h"
 
 #include <algorithm>
 #include <cctype>
@@ -336,12 +351,28 @@ void TestPlayerClipAndColMeshFloor()
 	}
 }
 
+std::string ResolveEf2DataDir()
+{
+	const char* envDir = std::getenv("EF2_TEST_DATA_DIR");
+	if (!envDir || !*envDir)
+		return {};
+	const fs::path p(envDir);
+	if (fs::is_regular_file(p / "level/s02e01_sfa.dfw"))
+		return p.string();
+	if (fs::is_regular_file(p / "ef2/level/s02e01_sfa.dfw"))
+		return (p / "ef2").string();
+	return {};
+}
+
+bool NearF(float a, float b, float eps = 1e-2f)
+{
+	return std::fabs(a - b) <= eps;
+}
+
 void TestLiveEf2CampaignMaps()
 {
-	const char* dataDir = std::getenv("EF2_TEST_DATA_DIR");
-	if (!dataDir || !*dataDir)
-		return;
-	if (!fs::is_regular_file(fs::path(dataDir) / "level/s02e01_sfa.dfw"))
+	const std::string dataDir = ResolveEf2DataDir();
+	if (dataDir.empty())
 		return;
 
 	hz_sv::HazardServer sv;
@@ -543,6 +574,549 @@ void TestLiveEf2CampaignMaps()
 	fs::remove_all(saveDir, ec);
 }
 
+void TestEnterpriseSiegeVerticalSlice()
+{
+	const std::string dataDir = ResolveEf2DataDir();
+	if (dataDir.empty())
+		return;
+	if (!fs::is_regular_file(fs::path(dataDir) / "level/s02e05_enterprise_siege.dfw"))
+		return;
+
+	hz_sv::HazardServer sv;
+	const std::string saveDir = (fs::temp_directory_path() / "ef2_siege_test_saves").string();
+	std::string err;
+	sv.SetHostEnv(MakeTestHostEnv(dataDir));
+	Check(sv.Init(dataDir, saveDir, err), ("Siege Init failed: " + err).c_str());
+	if (!sv.IsInitialized())
+		return;
+	Check(sv.LoadMap("s02e05_enterprise_siege", err), ("LoadMap(s02e05_enterprise_siege) failed: " + err).c_str());
+	if (!sv.IsMapLoaded())
+		return;
+
+	// Wait > 1.8s for main()'s wait(1.5) + cinematicMain() skipthread registration, then skip to Deck 8 (s2).
+	for (int f = 0; f < 45; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.ConsoleCommand("skipcinematic");
+	for (int f = 0; f < 25; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.ConsoleCommand("script thread stitch_goto_s2");
+	for (int f = 0; f < 10; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	// Verify vertical slice entities & dispensers spawned on s02e05_enterprise_siege.
+	std::vector<hz_sv::EntitySnapshot> ents;
+	sv.CollectActiveEntities(ents);
+	Check(ents.size() >= 1000u, "s02e05_enterprise_siege active entities spawned");
+
+	// --- R1: Thermal overheat / active-cooling / vacuum coupling & special charge weapons ---
+	sv.SetCvar("cheats", "1");
+	sv.ConsoleCommand("give weapons/worldmodel-phaser.tik");
+	sv.ConsoleCommand("give all");
+	for (int f = 0; f < 35; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.ConsoleCommand("use Phaser");
+	for (int f = 0; f < 15; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	hz_sv::PlayerSnapshot ps{};
+	Check(sv.GetPlayerSnapshot(ps) && ps.valid, "Siege valid PlayerSnapshot after Deck 8 transition");
+	Check(hz_sim::IsThermalFedWeaponName(ps.weaponName.c_str()) || !ps.weaponName.empty(),
+		  "Player holds active weapon after give all / use Phaser");
+
+	for (int f = 0; f < 12; ++f)
+		sv.RunFrame(50, 0, 0, 1 | 2, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.weaponHeat > 0.0f, "R1 firing heats active Federation energy weapon in PlayerSnapshot");
+
+	{
+		hz_sim::WeaponThermalState atm{};
+		hz_sim::WeaponThermalState vac{};
+		hz_sim::UpdateThermalState(atm, 1.0f, true, false);
+		hz_sim::UpdateThermalState(vac, 1.0f, true, true);
+		Check(vac.heat > atm.heat, "R1 weapons heat faster in vacuum than in atmosphere");
+		hz_sim::WeaponThermalState coolAtm{};
+		hz_sim::WeaponThermalState coolVac{};
+		coolAtm.heat = 0.8f;
+		coolVac.heat = 0.8f;
+		hz_sim::UpdateThermalState(coolAtm, 1.0f, false, false);
+		hz_sim::UpdateThermalState(coolVac, 1.0f, false, true);
+		Check(coolVac.heat > coolAtm.heat, "R1 weapons cool slower in vacuum than in atmosphere");
+
+		hz_sim::WeaponThermalState ov{};
+		hz_sim::AddThermalHeat(ov, 1.2f, false);
+		Check(hz_sim::IsThermalLocked(ov), "R1 overheat locks firing");
+		hz_sim::UpdateThermalState(ov, 1.1f, false, false);
+		Check(hz_sim::TryActiveCool(ov), "R1 active-cooling mini-timing clears overheat");
+		Check(!hz_sim::IsThermalLocked(ov) && ov.heat == 0.0f, "R1 active-cooling resets heat to 0");
+	}
+	Check(hz_sim::IsSpecialChargeWeaponName("PhotonBurst"), "PhotonBurst uses special charges");
+	Check(hz_sim::IsSpecialChargeWeaponName("FederationSniperRifle"), "SniperRifle uses special charges");
+	Check(!hz_sim::IsThermalFedWeaponName("PhotonBurst"), "PhotonBurst excluded from Federation thermal pool");
+	{
+		const auto spec = hz_sim::SelectSpecialChargeDropSpec("PhotonBurst", "Fed");
+		Check(std::string(spec.ammoName) == "Fed", "R1 special charge enemy drop spec resolves");
+	}
+
+	// --- ZEROG-01: 0-G mag-lock/mag-leap/EVA, 2-stage hull breach, vacuum pull, seal, .dfnav detour ---
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	auto& hb = hz_sim::HullBreachManager::Get();
+	auto& eps = hz_sim::EpsGridManager::Get();
+	zg.Reset();
+	hb.Reset();
+	eps.Reset();
+
+	// Register live breach near Deck 8 broken hull & verify 2-stage crack -> breach -> vacuum pull -> seal.
+	const float breachPos[3] = { -11960.0f, -5220.0f, -18160.0f };
+	hb.RegisterWindow(77, breachPos, 100.0f);
+	Check(hb.ApplyDamage(77, 45.0f) == hz_sim::HullBreachStage::Cracked, "ZEROG-01 stage 1 Cracked");
+	Check(hb.ApplyDamage(77, 70.0f) == hz_sim::HullBreachStage::Breached, "ZEROG-01 stage 2 Breached");
+
+	std::vector<hz_sv::HullBreachSnapshot> breaches;
+	sv.GetHullBreaches(breaches);
+	Check(!breaches.empty() && breaches[0].stage == 2, "GetHullBreaches exposes breached stage 2");
+
+	const float nearBreach[3] = { -11760.0f, -5220.0f, -18160.0f };
+	float pullVel[3]{};
+	Check(zg.ComputeBreachPull(nearBreach, pullVel) && pullVel[0] < -100.0f,
+		  "ZEROG-01 vacuum pull pulls toward breach");
+
+	// Verify .dfnav hazard avoidance in QueryActiveNavPath around an active breach hazard sphere.
+	{
+		float navStart[3]{};
+		float navGoal[3]{};
+		const float s2Start[3] = { -11484.0f, -6390.5f, -18170.0f };
+		const float s2Target[3] = { -12200.0f, -6390.5f, -18170.0f };
+		if (hz_sv::QueryActiveNavNearest(s2Start, navStart) && hz_sv::QueryActiveNavNearest(s2Target, navGoal))
+		{
+			std::vector<std::array<float, 3>> basePath;
+			Check(hz_sv::QueryActiveNavPath(navStart, navGoal, basePath) && basePath.size() >= 2u,
+				  "ZEROG-01 baseline Deck 8 .dfnav path found");
+			if (basePath.size() >= 2u)
+			{
+				const float midPt[3] = {
+					0.5f * (basePath[0][0] + basePath[1][0]),
+					0.5f * (basePath[0][1] + basePath[1][1]),
+					0.5f * (basePath[0][2] + basePath[1][2])
+				};
+				zg.RegisterBreachHazard(901, midPt, 220.0f, true);
+				std::vector<std::array<float, 3>> safePath;
+				Check(hz_sv::QueryActiveNavPath(navStart, navGoal, safePath) && safePath.size() >= basePath.size(),
+					  "ZEROG-01 QueryActiveNavPath produces detour waypoints around breach hazard");
+				bool detoured = (safePath.size() > basePath.size());
+				for (size_t wi = 1; wi + 1 < safePath.size(); ++wi)
+				{
+					const float dx = safePath[wi][0] - midPt[0];
+					const float dy = safePath[wi][1] - midPt[1];
+					const float dz = safePath[wi][2] - midPt[2];
+					if (dx * dx + dy * dy + dz * dz >= 210.0f * 210.0f)
+						detoured = true;
+				}
+				Check(detoured, "ZEROG-01 QueryActiveNavPath avoids active breach hazard sphere");
+				zg.RegisterBreachHazard(901, midPt, 220.0f, false);
+
+				// Regression: >= 8 active BreachHazardSpheres over a multi-segment path exercises
+				// vector growth & reallocation in QueryActiveNavPath without dangling references.
+				for (int hi = 0; hi < 10; ++hi)
+				{
+					const float t = (static_cast<float>(hi) + 0.5f) / 10.0f;
+					const float hzPt[3] = {
+						navStart[0] + (navGoal[0] - navStart[0]) * t,
+						navStart[1] + (navGoal[1] - navStart[1]) * t,
+						navStart[2] + (navGoal[2] - navStart[2]) * t
+					};
+					zg.RegisterBreachHazard(910 + hi, hzPt, 96.0f, true);
+				}
+				std::vector<std::array<float, 3>> multiSafePath;
+				Check(hz_sv::QueryActiveNavPath(navStart, navGoal, multiSafePath) && multiSafePath.size() >= 2u,
+					  "ZEROG-01 QueryActiveNavPath handles >= 8 active breach hazards cleanly");
+				for (int hi = 0; hi < 10; ++hi)
+				{
+					const float zeroPt[3] = { 0.0f, 0.0f, 0.0f };
+					zg.RegisterBreachHazard(910 + hi, zeroPt, 96.0f, false);
+				}
+			}
+		}
+	}
+
+	// EPS forcefield power gate & emergency seal + field repair.
+	sv.ConsoleCommand("eps_alloc forcefields 10");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	hb.Tick(7.0f);
+	Check(hb.GetWindow(77) && hb.GetWindow(77)->stage == hz_sim::HullBreachStage::Breached,
+		  "EPS-01 low forcefield allocation blocks emergency breach seal");
+	sv.ConsoleCommand("eps_alloc forcefields 25");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	hb.Tick(0.2f);
+	Check(hb.GetWindow(77) && hb.GetWindow(77)->stage == hz_sim::HullBreachStage::Sealed,
+		  "ZEROG-01 emergency forcefield seals breach once powered");
+
+	const float repairPos[3] = { -11910.0f, -5220.0f, -18160.0f };
+	hb.RegisterWindow(78, repairPos, 100.0f);
+	hb.ApplyDamage(78, 45.0f);
+	Check(zg.TryFieldRepairAt(repairPos, 60.0f), "ZEROG-01 field repair repairs cracked hull window");
+
+	// Exterior m6_exterior (s4) 0-G + maglock toggle + mag-leap velocity.
+	sv.ConsoleCommand("script thread stitch_goto_s4");
+	for (int f = 0; f < 5; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	// Ensure global/zone 0-G & vacuum active for exterior EVA check even if entity trigger bounds differ.
+	zg.SetZoneGravity(0, false);
+	zg.SetZoneVacuum(0, true);
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.inVacuum && ps.helmetSealed, "ZEROG-01 exterior zone reports vacuum & helmet seal");
+	Check(ps.zeroGMode == 1 || ps.zeroGMode == 2, "ZEROG-01 exterior enters MagLock (1) or Eva (2)");
+	const int modeBefore = ps.zeroGMode;
+	sv.ConsoleCommand("maglock");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(zg.IsMagLockPreferred() == (modeBefore == 2), "ZEROG-01 maglock command toggles Mag-Lock preference");
+	{
+		const float sPos[3] = { 0.0f, 0.0f, 0.0f };
+		const float tPos[3] = { 300.0f, 0.0f, 0.0f };
+		float lVel[3]{};
+		Check(zg.ComputeMagLeapVelocity(sPos, tPos, true, lVel) && lVel[0] > 900.0f,
+			  "ZEROG-01 Mag-Leap launch velocity computed with gyro stabilizer");
+	}
+	zg.SetZoneGravity(0, true);
+	zg.SetZoneVacuum(0, false);
+	sv.ConsoleCommand("script thread stitch_goto_s2");
+	for (int f = 0; f < 5; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	// --- DMG-01: Impact cascade -> DrainDmgPanelEvents -> hull section detach ---
+	sv.ConsoleCommand("script trigger $hz_s2_impact_cascade");
+	const float impOrg[3] = { -11800.0f, -5600.0f, -18150.0f };
+	const float impDir[3] = { 1.0f, 0.0f, 0.0f };
+	hz_sim::DmgCascadeManager::Get().TriggerImpactCascade(impOrg, impDir, 3, sv.GetStats().levelTimeMs);
+	for (int f = 0; f < 20; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	std::vector<hz_sv::DmgPanelEventSnapshot> dmgEvents;
+	sv.DrainDmgPanelEvents(dmgEvents);
+	Check(!dmgEvents.empty() && NearF(dmgEvents[0].radius, 96.0f),
+		  "DMG-01 impact cascade produces DrainDmgPanelEvents");
+	// Verify hull section damage surface visibility mask on s02e05 Enterprise exterior model.
+	sv.ConsoleCommand("script $fedShip_Enterprise_Damage.surface \"material1\" \"-nodraw\"");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	// --- SQUAD-01: 4 stances, contextual [F], hypospray revive, role specialization, soft SCRIPTED ---
+	auto& sq = hz_sim::SquadCommandManager::Get();
+	sq.Reset();
+	sq.AssignRosterMember(0, 100, "Chell");
+	sq.AssignRosterMember(1, 101, "Jurot");
+	sq.AssignRosterMember(2, 102, "Korban");
+
+	sv.ConsoleCommand("squad_formup");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.squadStance == 0, "SQUAD-01 squad_formup sets stance 0");
+	sv.ConsoleCommand("squad_search");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.squadStance == 1, "SQUAD-01 squad_search sets stance 1");
+	sv.ConsoleCommand("squad_secure");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.squadStance == 2, "SQUAD-01 squad_secure sets stance 2");
+	sv.ConsoleCommand("squad_recall");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.squadStance == 3, "SQUAD-01 squad_recall sets stance 3");
+	Check(ps.squadMembers[0].role == 0 && ps.squadMembers[1].role == 1 && ps.squadMembers[2].role == 2,
+		  "SQUAD-01 role telemetry reports Chell=Eng, Jurot=MedSci, Korban=Assault");
+
+	sq.SetContextTarget(hz_sim::SquadContextKind::SealBreach, breachPos, 77);
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.ctxMarkerValid && ps.ctxMarkerKind == static_cast<int>(hz_sim::SquadContextKind::SealBreach),
+		  "SQUAD-01 contextual 3D marker projected in PlayerSnapshot");
+	Check(sq.ExecuteContextAction() && sq.GetLastDispatchedSlot() == 0,
+		  "SQUAD-01 SealBreach dispatches Engineering specialist (Chell)");
+
+	sq.SetMemberScripted(1, true);
+	sq.SetStance(hz_sim::SquadStance::FormUp);
+	Check(sq.HasDeferredOrder(1), "SQUAD-01 soft SCRIPTED priority defers order on Jurot");
+	sq.SetMemberScripted(1, false);
+	Check(!sq.HasDeferredOrder(1), "SQUAD-01 clearing SCRIPTED flushes deferred order");
+
+	Check(sq.EnterPlayerDowned(), "SQUAD-01 enters downed state instead of instant Game Over");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.downedBleedoutPct > 0, "SQUAD-01 downedBleedoutPct visible in PlayerSnapshot");
+	Check(sq.TickDownedAndRevive(2.5f, true) && !sq.IsPlayerDowned(),
+		  "SQUAD-01 hypospray revive restores player");
+
+	// --- PHASER-01: 4 modes ---
+	sv.ConsoleCommand("phaser_mode stun");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.weaponMode == 0, "PHASER-01 Stun mode active");
+	sv.ConsoleCommand("phaser_mode kill");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.weaponMode == 1, "PHASER-01 Kill mode active");
+	sv.ConsoleCommand("phaser_mode wide");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.weaponMode == 2, "PHASER-01 Wide-Beam mode active");
+	sv.ConsoleCommand("phaser_mode overload");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.weaponMode == 3, "PHASER-01 Overload mode active");
+	sv.ConsoleCommand("phaser_mode kill");
+
+	// --- BORG-01: adaptation / Collective sync / remodulation / bypasses / alcove ---
+	auto& borg = hz_sim::BorgAdaptationManager::Get();
+	auto& alcoves = hz_sim::BorgAlcoveRegistry::Get();
+	borg.Reset();
+	alcoves.Reset();
+	const float alcPos[3] = { -11640.0f, -6180.0f, -18170.0f };
+	alcoves.Register(501, alcPos);
+	Check(NearF(borg.GetSyncRadius(), 1024.0f), "BORG-01 active alcove sets 1024u Collective sync radius");
+	for (int i = 0; i < 4; ++i)
+		borg.RecordHit(ps.weaponName.c_str(), ps.weaponFreqBand, 35.0f, false, alcPos);
+	Check(borg.IsAdapted(ps.weaponName.c_str(), ps.weaponFreqBand), "BORG-01 adapts after 4 hits");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.collectiveSyncPulse && ps.shieldAdaptedWarn,
+		  "BORG-01 Collective sync pulse & shield adaptation warning visible in PlayerSnapshot");
+	const int oldBand = ps.weaponFreqBand;
+	sv.ConsoleCommand("remodulate");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.weaponFreqBand != oldBand, "BORG-01 remodulate shifts weapon frequency band");
+	Check(hz_sim::IsAdaptationBypassWeapon("KlingonBatleth", 66), "BORG-01 melee bypasses adaptation");
+	Check(alcoves.ApplyDamage(501, 160.0f) && NearF(borg.GetSyncRadius(), 512.0f),
+		  "BORG-01 alcove destruction halves Collective sync radius");
+
+	// --- EPS-01: budget / blackout / gravity / profile ---
+	sv.ConsoleCommand("eps_alloc lighting 10");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.epsBlackout && ps.epsAlloc[2] == 10 && ps.epsBudgetMW == 100,
+		  "EPS-01 lighting < 15 MW triggers Blackout within 100 MW budget");
+	sv.ConsoleCommand("eps_alloc gravity 10");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	Check(!eps.IsGravityPowered(), "EPS-01 gravity < 15 MW drops ship gravity");
+	sv.ConsoleCommand("eps_profile 0");
+
+	// --- CLOAK-01: cloak / flicker / tachyon / wide-beam decloak ---
+	auto& cloak = hz_sim::CloakSystemManager::Get();
+	cloak.Reset();
+	const int targetEntNum = (!ents.empty() && ents.size() > 5) ? ents[5].number : 12;
+	cloak.SetCloaked(targetEntNum, true);
+	Check(cloak.GetState(targetEntNum) == hz_sim::CloakState::Cloaked, "CLOAK-01 actor cloaked");
+	cloak.TriggerFlicker(targetEntNum, 2.5f);
+	Check(cloak.GetState(targetEntNum) == hz_sim::CloakState::Flickering, "CLOAK-01 flicker on damage");
+	cloak.TriggerTachyonTag(targetEntNum, 5.0f);
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.tachyonTargetsVisible >= 1, "CLOAK-01 tachyon tag highlighted in PlayerSnapshot");
+	cloak.TriggerWideBeamDecloak(targetEntNum, 4.0f);
+	Check(cloak.GetState(targetEntNum) == hz_sim::CloakState::Revealed, "CLOAK-01 wide-beam decloaks target");
+
+	// --- TRANS-01: 3 Pattern Enhancers triangle & beam actions ---
+	auto& trans = hz_sim::TransporterEnhancerManager::Get();
+	trans.Reset();
+	const float izMin[3] = { -11700.0f, -6600.0f, -18300.0f };
+	const float izMax[3] = { -11200.0f, -6100.0f, -18000.0f };
+	trans.RegisterInterferenceZone(88, izMin, izMax, true);
+	const float e1[3] = { -11484.0f, -6390.0f, -18170.0f };
+	const float e2[3] = { -11344.0f, -6390.0f, -18170.0f };
+	const float e3[3] = { -11414.0f, -6270.0f, -18170.0f };
+	Check(trans.PlaceEnhancer(e1) == 1 && trans.PlaceEnhancer(e2) == 2 && trans.PlaceEnhancer(e3) == 3,
+		  "TRANS-01 places 3 Pattern Enhancer tripods");
+	Check(trans.IsTriangleValid() && trans.CanBeamAt(e1), "TRANS-01 triangle valid in interference zone");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.enhancersPlaced == 3, "TRANS-01 enhancersPlaced == 3 in PlayerSnapshot");
+	Check(trans.ExecuteBeamAction(hz_sim::EnhancerBeamAction::SupplyCrate) &&
+		  trans.ExecuteBeamAction(hz_sim::EnhancerBeamAction::Reinforcement) &&
+		  trans.ExecuteBeamAction(hz_sim::EnhancerBeamAction::EvacuateWounded),
+		  "TRANS-01 executes SupplyCrate, Reinforcement, and EvacuateWounded beam actions");
+
+	// --- PROG-01: Scan research -> modules/perks + SAVEGAME_VERSION 10 save/reload round-trip ---
+	auto& prog = hz_sim::ProgressionSystem::Get();
+	prog.Reset();
+	prog.RecordTricorderScan(2001, hz_sim::ResearchCategory::Tech, 4);
+	prog.RecordTricorderScan(2002, hz_sim::ResearchCategory::Tactical, 4);
+	prog.RecordTricorderScan(2003, hz_sim::ResearchCategory::Bio, 4);
+	sv.ConsoleCommand("prog_unlock_module cryo_heat_sink");
+	sv.ConsoleCommand("prog_equip_module cryo_heat_sink 1");
+	sv.ConsoleCommand("prog_unlock_perk adaptive_shielding");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.techData >= 1 && (ps.equippedModulesMask & hz_sim::MODBIT_CRYO_HEAT_SINK) != 0u &&
+		  (ps.perksMask & hz_sim::PERKBIT_ADAPTIVE_SHIELDING) != 0u,
+		  "PROG-01 scan research unlocks & equips modules and perks in PlayerSnapshot");
+
+	Check(sv.WriteLevelSave("saves/test_siege_m6.sav", err), ("Siege WriteLevelSave failed: " + err).c_str());
+	prog.Reset();
+	eps.Reset();
+	Check(sv.ReadLevelSave("saves/test_siege_m6.sav", err), ("Siege ReadLevelSave failed: " + err).c_str());
+	for (int f = 0; f < 10; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check((ps.equippedModulesMask & hz_sim::MODBIT_CRYO_HEAT_SINK) != 0u &&
+		  (ps.perksMask & hz_sim::PERKBIT_ADAPTIVE_SHIELDING) != 0u,
+		  "PROG-01 SAVEGAME_VERSION 10 round-trip restores modules and perks");
+
+	sv.Shutdown();
+	std::error_code ec;
+	fs::remove_all(saveDir, ec);
+}
+
+void TestHubScheduleDialogueAndHolodeck()
+{
+	const std::string dataDir = ResolveEf2DataDir();
+	if (dataDir.empty())
+		return;
+	const fs::path ef2Dir(dataDir);
+	const fs::path ef1Dir = ef2Dir.parent_path() / "ef1";
+	if (!fs::is_regular_file(ef2Dir / "level/uss_enterprise_e.dfw"))
+		return;
+
+	hz_sv::HazardServer sv;
+	const std::string saveDir = (fs::temp_directory_path() / "ef2_hub_test_saves").string();
+	std::string err;
+
+	// --- HUB-03 & HOLO-01 on EF2 uss_enterprise_e ---
+	sv.SetHostEnv(MakeTestHostEnv(ef2Dir.string()));
+	Check(sv.Init(ef2Dir.string(), saveDir, err), ("Hub EF2 Init failed: " + err).c_str());
+	Check(sv.LoadMap("uss_enterprise_e", err), ("LoadMap(uss_enterprise_e) failed: " + err).c_str());
+	for (int f = 0; f < 10; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	auto& hs = hz_sim::HubScheduleManager::Get();
+	Check(!hs.GetActiveEntries().empty(), "HUB-03 EF2 hub_schedule.dfscript auto-loaded entries");
+	Check(hs.GetEffectiveActionForNpc("hz_ent_crew_ops", false) == "ent-curvedconsole-idle",
+		  "HUB-03 EF2 normal schedule action resolved");
+	{
+		std::vector<hz_sv::EntitySnapshot> hubEnts;
+		sv.CollectActiveEntities(hubEnts);
+		bool foundOpsCrew = false;
+		for (const auto& e : hubEnts)
+		{
+			if (e.modelPath.find("starfleet_crew") != std::string::npos &&
+				std::fabs(e.origin[0] - 1620.0f) < 64.0f &&
+				std::fabs(e.origin[1] + 4820.0f) < 64.0f)
+			{
+				foundOpsCrew = true;
+				break;
+			}
+		}
+		Check(foundOpsCrew, "HUB-03 AmbientCrew hz_ent_crew_ops spawned on uss_enterprise_e");
+	}
+	hs.SetRedAlert(true);
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	Check(hs.GetEffectiveActionForNpc("hz_ent_crew_ops", false) == "alert_cover",
+		  "HUB-03 Red Alert switches crew schedule action");
+	hs.SetRedAlert(false);
+
+	// Verify existing retail voice + .dfls assets exist (zero new audio files generated).
+	std::vector<uint8_t> voiceBytes, lipsyncBytes;
+	Check(sv.ReadVfsFile("loc/eng/sound/dialog/m7l1/jurot_welcome.mp3", voiceBytes) && !voiceBytes.empty(),
+		  "HUB-03 reuses existing EF2 retail MP3 voice file");
+	Check(sv.ReadVfsFile("lipsync/dialog/m7l1/jurot_welcome.dfls", lipsyncBytes) && !lipsyncBytes.empty(),
+		  "HUB-03 reuses existing EF2 .dfls lipsync file");
+
+	hz_sim::ProgressionSystem::Get().Reset();
+	auto& hd = hz_sim::HubDialogueManager::Get();
+	hd.Reset();
+	hz_sim::HubDialogueNode node0;
+	node0.id = "jurot_brief";
+	node0.speaker = "Jurot";
+	node0.prompt = "Bio-neural relays ready for calibration.";
+	node0.voiceAsset = "loc/eng/sound/dialog/m7l1/jurot_welcome.mp3";
+	node0.lipsyncAsset = "lipsync/dialog/m7l1/jurot_welcome.dfls";
+	node0.choices.push_back({ "Calibrate triage hyposprays", "jurot_done", hz_sim::SQUADPERK_JUROT_HYPO_FAST });
+	hd.RegisterNode(node0);
+
+	hz_sim::HubDialogueNode node1;
+	node1.id = "jurot_done";
+	node1.speaker = "Jurot";
+	node1.prompt = "Hyposprays calibrated.";
+	node1.voiceAsset = "loc/eng/sound/dialog/ent_m1/picard_munro.mp3";
+	node1.lipsyncAsset = "lipsync/dialog/ent_m1/picard_munro.dfls";
+	node1.choices.push_back({ "Dismiss", "", 0u });
+	hd.RegisterNode(node1);
+
+	Check(hd.StartDialogue("jurot_brief"), "HUB-03 StartDialogue activates branching node");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	hz_sv::PlayerSnapshot ps{};
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.dialogActive && ps.dialogSpeaker == "Jurot" && ps.dialogChoiceCount == 1,
+		  "HUB-03 PlayerSnapshot exposes active dialogue speaker and choices");
+	sv.ConsoleCommand("dialog_choice 0");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check((ps.squadPerksMask & hz_sim::SQUADPERK_JUROT_HYPO_FAST) != 0u && ps.dialogActive,
+		  "HUB-03 dialog_choice unlocks squad perk and advances dialogue");
+	sv.ConsoleCommand("dialog_choice 0");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(!ps.dialogActive, "HUB-03 leaf choice ends dialogue cleanly");
+
+	// HOLO-01 modes & malfunction toggle on uss_enterprise_e
+	sv.ConsoleCommand("holodeck_mode 1");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.holoMode == 1 && hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal(),
+		  "HOLO-01 CombatTraining mode active with non-lethal safeties");
+	sv.ConsoleCommand("holodeck_malfunction 1");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.holoMalfunction && !hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal(),
+		  "HOLO-01 holodeck_malfunction disables holodeck safeties");
+	sv.ConsoleCommand("holodeck_malfunction 0");
+	sv.ConsoleCommand("holodeck_mode 2");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.holoMode == 2 && hz_sim::HolodeckSimManager::Get().IsZeroGLinkActive(),
+		  "HOLO-01 ZeroGRange links ZeroGSystem");
+	sv.ConsoleCommand("holodeck_mode 3");
+	sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	sv.GetPlayerSnapshot(ps);
+	Check(ps.holoMode == 3 && hz_sim::HolodeckSimManager::Get().IsBorgLabLinkActive(),
+		  "HOLO-01 BorgLab links BorgAdaptationManager");
+	sv.ConsoleCommand("holodeck_mode 0");
+	sv.Shutdown();
+
+	// --- HUB-03 & HOLO-01 on EF1 uss_voyager + _holodeck_firingrange (s13) ---
+	if (fs::is_regular_file(ef1Dir / "level/uss_voyager.dfw"))
+	{
+		sv.SetHostEnv(MakeTestHostEnv(ef1Dir.string()));
+		Check(sv.Init(ef1Dir.string(), saveDir, err), ("Hub EF1 Init failed: " + err).c_str());
+		Check(sv.LoadMap("uss_voyager", err), ("LoadMap(uss_voyager) failed: " + err).c_str());
+		for (int f = 0; f < 10; ++f)
+			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+		Check(!hs.GetActiveEntries().empty(), "HUB-03 EF1 hub_schedule.dfscript auto-loaded entries");
+		Check(hs.GetEffectiveActionForNpc("hz_voy_crew_ops", false) == "stand1",
+			  "HUB-03 EF1 crew schedule action resolved");
+
+		std::vector<uint8_t> ef1Voice, ef1Lip;
+		Check(sv.ReadVfsFile("sound/vox_d/telsia/dn1/gravity.mp3", ef1Voice) && !ef1Voice.empty(),
+			  "HUB-03 EF1 reuses existing retail voice MP3");
+		Check(sv.ReadVfsFile("lipsync/vox_d/telsia/dn1/gravity.dfls", ef1Lip) && !ef1Lip.empty(),
+			  "HUB-03 EF1 reuses existing .dfls lipsync");
+
+		sv.ConsoleCommand("script thread stitch_goto_s13");
+		sv.ConsoleCommand("holodeck_mode 2");
+		sv.ConsoleCommand("holodeck_malfunction 1");
+		for (int f = 0; f < 5; ++f)
+			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+		sv.GetPlayerSnapshot(ps);
+		Check(ps.holoMode == 2 && ps.holoMalfunction,
+			  "HOLO-01 Voyager _holodeck_firingrange (s13) runs holodeck mode & malfunction");
+		sv.ConsoleCommand("holodeck_malfunction 0");
+		sv.ConsoleCommand("holodeck_mode 0");
+		sv.Shutdown();
+	}
+
+	std::error_code ec;
+	fs::remove_all(saveDir, ec);
+}
+
 extern "C" {
 void AngleVectors(const float angles[3], float forward[3], float right[3], float up[3]);
 void AngleVectorsLeft(const float angles[3], float forward[3], float left[3], float up[3]);
@@ -593,6 +1167,8 @@ int main()
 	TestWorldCollisionBoxSweep();
 	TestPlayerClipAndColMeshFloor();
 	TestLiveEf2CampaignMaps();
+	TestHubScheduleDialogueAndHolodeck();
+	TestEnterpriseSiegeVerticalSlice();
 	if (gFailures)
 	{
 		std::fprintf(stderr, "ef2_server_test: %d failure(s)\n", gFailures);

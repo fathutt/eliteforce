@@ -48,6 +48,7 @@ struct DebrisSpawnDesc {
 	float lifetimeSec = 3.0f;
 	float delaySec = 0.0f; // > 0 holds shard in place briefly (glass crack propagation)
 	float heat = 0.0f;     // [0..1] glowing hot explosion shrapnel (emits smoke/sparks)
+	float gravityScale = 1.0f; // 0 = zero-G drift (ZEROG-01 / DMG-01 Tier 3)
 	int32_t customModel = 0;
 	int32_t materialTag = 0;
 };
@@ -68,6 +69,7 @@ struct DebrisPiece {
 	float lifetimeSec = 3.0f;
 	float delaySec = 0.0f;
 	float heat = 0.0f;
+	float gravityScale = 1.0f;
 	float alpha = 1.0f;
 	float scaleFade = 1.0f;
 	float trailAccum = 0.0f;
@@ -118,6 +120,10 @@ public:
 	// Clear active pieces & particles without discarding static level collision.
 	void ClearDynamic();
 
+	// ZEROG-01: Control gravity scale (0 = zero-G drift & tumble).
+	void SetGravityScale(float scale);
+	float GravityScale() const { return m_gravityScale; }
+
 	// Load static level collision from DFW MODL + COLL (PHY-07).
 	bool LoadLevelCollision(const std::vector<dfw::Model>& models,
 	                        const dfw::CollisionData& collision,
@@ -141,6 +147,21 @@ public:
 	                          int32_t materialTag,
 	                          const float tintRGBA[4] = nullptr);
 
+	// DMG-01 Tier 2: Convenience burst for exploding LCARS/EPS/ceiling panels.
+	void SpawnBreakableChunks(const float origin[3],
+	                          const float dir[3],
+	                          DebrisKind kind,
+	                          int count = 12,
+	                          float speed = 220.0f,
+	                          float baseScale = 1.0f);
+
+	// DMG-01 Tier 3: Spawn a tumbling detached hero hull section piece.
+	bool SpawnHullSectionPiece(const float origin[3],
+	                           const float velocity[3],
+	                           float scale,
+	                           int32_t customModel = 0,
+	                           float lifetimeSec = 6.0f);
+
 	// Spawn a modern 3D explosion debris burst: tumbling shrapnel/rock, glowing hot
 	// pieces trailing smoke/sparks, plus an immediate spark & smoke cloud.
 	void SpawnExplosionBurst(const float origin[3],
@@ -159,6 +180,12 @@ public:
 	                       const float dmgPt[3],
 	                       const float dmgDir[3],
 	                       float dmgRadius);
+
+	// ZEROG-01 Stage 2: Convenience pane shatter centered at origin along normal.
+	void SpawnGlassShatter(const float origin[3],
+	                       const float normal[3],
+	                       float radius,
+	                       int count = 16);
 
 	// Split step for shared PhysicsWorld mode: PreStep activates delayed shards and snapshots
 	// velocities before PhysicsWorld::Step(); PostStep reads back transforms, detects bounces,
@@ -197,6 +224,7 @@ private:
 	uint32_t m_maxPieces = 256;
 	uint32_t m_maxParticles = 1024;
 	uint32_t m_rngState = 0xDF30BEEFu;
+	float m_gravityScale = 1.0f;
 };
 
 } // namespace df3::physics

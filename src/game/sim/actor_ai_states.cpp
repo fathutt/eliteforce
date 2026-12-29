@@ -34,6 +34,9 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "teammateroster.h"
 #include "talk.h"
 #include "equipment.h"
+#include "hull_breach.h"
+#include "squad_command.h"
+#include "zerog_system.h"
 
 //===================================================================================
 // Stimuli Control 
@@ -350,6 +353,13 @@ void Actor::SetMasterState( const str &state_name )
 		{
 		gi.WDPrintf( "Master State %s not found\n", state_name.c_str() );
 		}
+
+	if ( actortype == IS_TEAMMATE )
+		{
+		const int slot = hz_sim::SquadCommandManager::Get().FindSlotByEntNum( entnum );
+		if ( slot >= 0 )
+			hz_sim::SquadCommandManager::Get().SetMemberScripted( slot, IsScriptedPriorityLocked() );
+		}
 	}
 
 //
@@ -501,8 +511,70 @@ void Actor::ProcessActorStateMachine( void )
 
 	count = 0;
 
-	if ( deadflag || !currentState )
+	if ( deadflag || !currentState || _downedState || _stunnedUnconscious )
 		return;
+
+	if ( actortype == IS_TEAMMATE && !IsScriptedPriorityLocked() )
+		{
+		auto& sq = hz_sim::SquadCommandManager::Get();
+		const int slot = sq.FindSlotByEntNum( entnum );
+		const hz_sim::SquadMemberRuntime* rt = ( slot >= 0 ) ? sq.GetMemberRuntime( slot ) : nullptr;
+		const auto stance = rt ? rt->activeStance : sq.GetStance();
+		const auto ctx = rt ? rt->activeContext : hz_sim::SquadContextKind::None;
+
+		if ( stance == hz_sim::SquadStance::FormUp || stance == hz_sim::SquadStance::Recall )
+			{
+			if ( Player *pl = GetPlayer( 0 ) )
+				followTarget.specifiedFollowTarget = pl;
+			if ( stance == hz_sim::SquadStance::Recall )
+				enemyManager->ClearCurrentEnemy();
+			}
+		else
+			{
+			followTarget.specifiedFollowTarget = NULL;
+			}
+
+		if ( rt && ctx != hz_sim::SquadContextKind::None )
+			{
+			Vector targetPos( rt->orderPos[0], rt->orderPos[1], rt->orderPos[2] );
+			Entity* ctxEnt = ( rt->orderTargetEntNum >= 0 && rt->orderTargetEntNum < MAX_GENTITIES )
+				? g_entities[rt->orderTargetEntNum].entity
+				: nullptr;
+			if ( ctxEnt && ctxEnt != world && !ctxEnt->deadflag )
+				targetPos = ctxEnt->origin;
+
+			if ( ctx == hz_sim::SquadContextKind::EngageTarget && ctxEnt && !ctxEnt->deadflag )
+				{
+				enemyManager->SetCurrentEnemy( ctxEnt );
+				}
+			else if ( ctx != hz_sim::SquadContextKind::EngageTarget )
+				{
+				const Vector delta = targetPos - origin;
+				const float distSq = delta.lengthSquared();
+				if ( ctx == hz_sim::SquadContextKind::SealBreach && distSq <= 96.0f * 96.0f )
+					{
+					const float repairPos[3] = { targetPos.x, targetPos.y, targetPos.z };
+					hz_sim::HullBreachManager::Get().ForceSeal( rt->orderTargetEntNum );
+					hz_sim::HullBreachManager::Get().TryFieldRepairAt( repairPos, 100.0f, 128.0f );
+					hz_sim::ZeroGSystem::Get().TryFieldRepairAt( repairPos, 100.0f, 128.0f );
+					}
+				else if ( ctx == hz_sim::SquadContextKind::ReviveAlly && ctxEnt && ctxEnt->isSubclassOf( Actor ) && distSq <= 96.0f * 96.0f )
+					{
+					static_cast<Actor*>( ctxEnt )->ReviveActorFromDowned();
+					}
+				else if ( distSq > 72.0f * 72.0f && velocity.lengthSquared() < 120.0f * 120.0f )
+					{
+					Vector dir = delta;
+					dir.z = 0.0f;
+					if ( dir.lengthSquared() > 1.0f )
+						{
+						dir.normalize();
+						velocity = dir * 210.0f;
+						}
+					}
+				}
+			}
+		}
 
 	if ( ( mode != ACTOR_MODE_AI ) && ( mode != ACTOR_MODE_IDLE ) )
 		return;

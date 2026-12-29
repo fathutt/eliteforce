@@ -36,6 +36,8 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "gamecmds.h"
 #include "teammateroster.h"
 #include "gameplaymanager.h"
+#include "squad_command.h"
+#include "zerog_system.h"
 
 void Player::DoUse( Event *ev )
 {
@@ -68,6 +70,18 @@ void Player::DoUse( Event *ev )
 		event->AddEntity( this );		
 		vehicle->ProcessEvent( event );
 		return;
+	}
+
+	// Downed squad revive priority: ensure nearby doors/terminals cannot swallow F.
+	{
+		auto& squad = hz_sim::SquadCommandManager::Get();
+		if ( health <= 0.0f && squad.HasPriorityContextTarget() )
+		{
+			if ( squad.ExecuteContextAction() )
+			{
+				return;
+			}
+		}
 	}
 	
 	start = origin;
@@ -126,7 +140,45 @@ void Player::DoUse( Event *ev )
 
 		entityActuallyUsed = true;
 	}
-	
+
+	trace_t viewTrace{};
+	GetViewTrace( viewTrace, MASK_USABLE, 96.0f );
+	if ( !entityActuallyUsed && viewTrace.fraction < 1.0f && viewTrace.ent && viewTrace.ent->inuse &&
+		 viewTrace.ent->entity && viewTrace.ent->entity != world && viewTrace.ent->entity != usingEntity )
+	{
+		Entity* targetEnt = viewTrace.ent->entity;
+		if ( !targetEnt->isSubclassOf( Weapon ) && !targetEnt->isSubclassOf( Projectile ) &&
+			 targetEnt->getSolidType() != SOLID_NOT )
+		{
+			event = new Event( EV_Use );
+			event->AddEntity( usingEntity );
+			targetEnt->ProcessEvent( event );
+			entityActuallyUsed = true;
+		}
+	}
+
+	if ( !entityActuallyUsed )
+	{
+		const Vector& repairVec = ( viewTrace.fraction < 1.0f ) ? Vector( viewTrace.endpos ) : end;
+		const float repairPt[3] = { repairVec.x, repairVec.y, repairVec.z };
+		if ( hz_sim::ZeroGSystem::Get().TryFieldRepairAt( repairPt, 35.0f, 96.0f ) )
+		{
+			entityActuallyUsed = true;
+		}
+	}
+
+	if ( !entityActuallyUsed )
+	{
+		auto& squad = hz_sim::SquadCommandManager::Get();
+		if ( squad.HasPriorityContextTarget() || health <= 0.0f )
+		{
+			if ( squad.ExecuteContextAction() )
+			{
+				entityActuallyUsed = true;
+			}
+		}
+	}
+
 	// If we didn't use any object in the world, use our holdable item (if any)
 	
 	if ( !entityActuallyUsed )

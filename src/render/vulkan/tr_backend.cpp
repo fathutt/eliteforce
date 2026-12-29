@@ -229,7 +229,9 @@ static qboolean RB_IsDistortion( const shader_t *shader )
 {
 	return (qboolean)( vk.refractionActive
 		&& ( shader->useDistortion == qtrue
-			|| ( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) ) ) );
+			|| ( backEnd.currentEntity
+				&& ( ( backEnd.currentEntity->e.renderfx & RF_DISTORTION )
+					|| backEnd.currentEntity->e.overlayMode == DF3_OVERLAY_CLOAK ) ) ) );
 }
 
 static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float originalTime ) 

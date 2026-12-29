@@ -70,6 +70,14 @@ static const uiBind_t ui_binds[] = {
 	{ "load quick",                  "quick load",            "Game",        "F9",            nullptr },
 	{ "uimenu ingamesavemenu",       "save game",             "Game",        "F11",           nullptr },
 	{ "uimenu ingameloadmenu",       "load game",             "Game",        "F10",           nullptr },
+	{ "maglock",                     "toggle mag-boots",      "Tactical",    "b",             nullptr },
+	{ "phaser_mode",                 "cycle phaser mode",     "Tactical",    "t",             nullptr },
+	{ "remodulate",                  "remodulate frequency",  "Tactical",    "z",             nullptr },
+	{ "squad_context",               "squad context order",   "Tactical",    "v",             nullptr },
+	{ "squad_formup",                "squad form up",         "Tactical",    "F1",            nullptr },
+	{ "squad_search",                "squad search",          "Tactical",    "F2",            nullptr },
+	{ "squad_secure",                "squad secure",          "Tactical",    "F3",            nullptr },
+	{ "squad_recall",                "squad recall",          "Tactical",    "F4",            nullptr },
 };
 
 

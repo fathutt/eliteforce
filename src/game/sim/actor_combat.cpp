@@ -34,6 +34,69 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "teammateroster.h"
 #include "talk.h"
 #include "equipment.h"
+#include "cloak_system.h"
+#include "eps_grid.h"
+#include "holodeck_sim.h"
+#include "phaser_modes.h"
+#include "progression_system.h"
+#include "squad_command.h"
+
+namespace
+{
+bool WeaponOrAttackerInPhaserMode( const Entity* weaponEnt, Entity* attackerEnt, hz_sim::PhaserMode targetMode )
+{
+	if ( weaponEnt && weaponEnt->isSubclassOf( Weapon ) )
+	{
+		return static_cast<const Weapon*>( weaponEnt )->GetPhaserMode() == targetMode;
+	}
+	if ( attackerEnt && attackerEnt->isSubclassOf( Sentient ) )
+	{
+		Sentient* s = static_cast<Sentient*>( attackerEnt );
+		const weaponhand_t hands[3] = { WEAPON_RIGHT, WEAPON_LEFT, WEAPON_DUAL };
+		for ( weaponhand_t h : hands )
+		{
+			if ( Weapon* w = s->GetActiveWeapon( h ) )
+			{
+				if ( w->GetPhaserMode() == targetMode )
+				{
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+bool IsPhaserStunDamage( int mod, const Entity* weaponEnt, Entity* attackerEnt )
+{
+	if ( mod == MOD_STASIS || hz_sim::IsStunDamageActive() )
+	{
+		return true;
+	}
+	if ( mod == MOD_PHASER )
+	{
+		if ( WeaponOrAttackerInPhaserMode( weaponEnt, attackerEnt, hz_sim::PhaserMode::Stun ) )
+		{
+			return true;
+		}
+		if ( weaponEnt && weaponEnt->isSubclassOf( Weapon ) )
+		{
+			const Weapon* w = static_cast<const Weapon*>( weaponEnt );
+			if ( !Q_stricmp( w->getName().c_str(), "Phaser-stx" ) )
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool IsPhaserWideBeamDamage( int mod, const Entity* weaponEnt, Entity* attackerEnt )
+{
+	return ( mod == MOD_PHASER ) &&
+		   WeaponOrAttackerInPhaserMode( weaponEnt, attackerEnt, hz_sim::PhaserMode::WideBeam );
+}
+} // namespace
 
 //
 // Name:        AttackEntity()
@@ -382,7 +445,16 @@ void Actor::StunEvent( Event *ev	)
 void Actor::CheckStun( void )
 	{
 	if ( GetActorFlag( ACTOR_FLAG_STUNNED ) && ( stunned_end_time <= level.time ) )
+		{
 		SetActorFlag( ACTOR_FLAG_STUNNED, false );
+		if ( _stunnedUnconscious )
+			{
+			_stunnedUnconscious = false;
+			takedamage = DAMAGE_AIM;
+			stopStasis();
+			TurnAIOn();
+			}
+		}
 	}
 
 qboolean Actor::RespondToHitscan( void )
@@ -754,6 +826,51 @@ void Actor::ArmorDamage( Event *ev )
 		return;
 		}*/
 	
+
+	if ( damage.attacker && damage.attacker->isSubclassOf( Player ) )
+	{
+		damage.damage *= hz_sim::ProgressionSystem::Get().GetDamageOutputMultiplier();
+	}
+	else if ( damage.attacker && damage.attacker->isSubclassOf( Actor ) &&
+			  static_cast<const Actor*>( damage.attacker )->actortype == IS_TEAMMATE )
+	{
+		auto& sq = hz_sim::SquadCommandManager::Get();
+		const int slot = sq.FindSlotByEntNum( damage.attacker->entnum );
+		if ( slot >= 0 )
+		{
+			damage.damage *= sq.GetSquadDamageMultiplier( slot );
+		}
+	}
+
+	auto& cloak = hz_sim::CloakSystemManager::Get();
+	if ( damage.damage > 0.0f && ( cloak.GetState( entnum ) != hz_sim::CloakState::Revealed || cloak.IsCloakCapable( entnum ) ) )
+	{
+		if ( IsPhaserWideBeamDamage( damage.meansofdeath, damage.weapon, damage.attacker ) )
+		{
+			cloak.TriggerWideBeamDecloak( entnum, 4.0f );
+		}
+		else
+		{
+			cloak.TriggerFlicker( entnum, 2.5f );
+		}
+		cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
+	}
+
+	if ( IsPhaserStunDamage( damage.meansofdeath, damage.weapon, damage.attacker ) && !deadflag )
+	{
+		if ( damage.damage >= health || damage.damage >= 10.0f )
+		{
+			const float stunSec = 12.0f * hz_sim::ProgressionSystem::Get().GetStasisDurationMultiplier();
+			EnterUnconsciousStun( stunSec );
+			return;
+		}
+	}
+
+	if ( hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal() && damage.damage >= health && !deadflag )
+	{
+		EnterUnconsciousStun( 12.0f );
+		return;
+	}
 
 	Sentient::ArmorDamage(damage);
 	sensoryPerception->Stimuli( STIMULI_PAIN , enemy );
@@ -1310,6 +1427,11 @@ void Actor::MeleeEvent( Event *ev )
 	if ( _useWeaponDamage != WEAPON_ERROR )
 		weap = GetActiveWeapon(_useWeaponDamage);
 
+	if ( currentEnemy && currentEnemy->isSubclassOf( Player ) )
+		{
+		damage *= hz_sim::ProgressionSystem::Get().GetIncomingDamageMultiplier();
+		}
+
 	if ( weap )
 		success = MeleeAttack( pos, end, damage, this, attack_means_of_death, attack_width, attack_min_height, attack_max_height, knockback, true, NULL, weap );
 	else
@@ -1375,6 +1497,8 @@ void Actor::ChargeWater( Event *ev )
 				if ( dist < radius )
 					{
 					real_damage = damage - ( damage * ( dist / radius ) );
+					if ( ent->isSubclassOf( Player ) )
+						real_damage *= hz_sim::ProgressionSystem::Get().GetIncomingDamageMultiplier();
 					ent->Damage( this, this, real_damage, origin, dir, vec_zero, 0, 0, MOD_ELECTRICWATER );
 					}
 				}
@@ -1599,7 +1723,11 @@ void Actor::DamageEnemy( Event *ev )
 		knockback = ev->GetFloat( 3 );
 
 	if ( damage > 0.0f )
+		{
+		if ( currentEnemy->isSubclassOf( Player ) )
+			damage *= hz_sim::ProgressionSystem::Get().GetIncomingDamageMultiplier();
 		currentEnemy->Damage( this, this, damage, vec_zero, dir, vec_zero, (int)knockback, 0, MOD_CRUSH );
+		}
 
 	}
 
@@ -1633,6 +1761,11 @@ void Actor::DamageSelf( Event *ev )
 
 void Actor::FireWeapon( Event * )
 	{
+	if ( GetActorFlag( ACTOR_FLAG_TURRET_MODE ) && !hz_sim::EpsGridManager::Get().AreTurretsPowered() )
+		{
+		combatSubsystem->StopFireWeapon();
+		return;
+		}
 	combatSubsystem->FireWeapon();
 	}
 

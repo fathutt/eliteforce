@@ -953,6 +953,7 @@ static void S_StartOneShot( const vec3_t origin, int entityNum, soundChannel_t e
 	p.fixedOrigin   = ( origin != nullptr );
 	p.isAmbientLoop = false;
 	p.sendReverb    = !isLocalUI;
+	p.bypassHelmetFilter = isLocalUI;
 	p.tag           = (uint32_t)sfxHandle;
 
 	if ( !relative )
@@ -1098,6 +1099,7 @@ void S_StopSounds( void )
 	df3::al::StopAllPoolSources();
 	df3::al::ResetRawStream();
 	df3::al::SetReverbPreset( df3::al::ReverbPreset::None, 0.0f, 0.0f );
+	df3::al::SetHelmetFilter( false );
 	memset( s_slotMasterScale, 0, sizeof( s_slotMasterScale ) );
 	memset( s_entityVoiceStartMs, 0, sizeof( s_entityVoiceStartMs ) );
 	memset( s_entityVoiceSfx, 0, sizeof( s_entityVoiceSfx ) );
@@ -1317,6 +1319,7 @@ static void S_ReconcileLoopSounds( void )
 			p.fixedOrigin   = true;
 			p.isAmbientLoop = ( ls.isAmbient != qfalse );
 			p.sendReverb    = !S_IsLocalNonDiegeticChannel( ls.entchan );
+			p.bypassHelmetFilter = S_IsLocalNonDiegeticChannel( ls.entchan );
 			p.tag           = (uint32_t)( ls.sfx - s_knownSfx );
 
 			const int slot = df3::al::PlaySource( p, nullptr );
@@ -1603,6 +1606,13 @@ void S_Respatialize( int entityNum, const vec3_t head, vec3_t axis[3], qboolean 
 	}
 
 	S_ReconcileLoopSounds();
+}
+
+void S_SetHelmetFilter( bool active )
+{
+	if ( !s_soundStarted )
+		return;
+	df3::al::SetHelmetFilter( active );
 }
 
 static qboolean S_MusicWouldFightACinematic( void );

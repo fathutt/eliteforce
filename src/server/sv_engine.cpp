@@ -22,6 +22,7 @@ later version".
 #include "core/game_desc.h"
 #include "core/level_state.h"
 #include "physics/sv_physics_bridge.h"
+#include "audio/snd_public.h"
 #include "src/server/hz_server.h"
 #include "src/server/hz_diag.h"
 
@@ -97,6 +98,14 @@ bool DispatchEf2PlayerCommand( const std::string &rawLine )
 		return gHazardServer.ConsoleCommand( "invnext" );
 	if ( verb == "weapprev" )
 		return gHazardServer.ConsoleCommand( "invprev" );
+	if ( verb == "squad_formup" )
+		return gHazardServer.ConsoleCommand( "squad_stance 0" );
+	if ( verb == "squad_search" )
+		return gHazardServer.ConsoleCommand( "squad_stance 1" );
+	if ( verb == "squad_secure" )
+		return gHazardServer.ConsoleCommand( "squad_stance 2" );
+	if ( verb == "squad_recall" )
+		return gHazardServer.ConsoleCommand( "squad_stance 3" );
 	if ( verb == "reload" )
 	{
 		gPulseButtons |= ( 1 << 2 ); // BUTTON_RELOAD
@@ -247,6 +256,7 @@ void SendSnapshotToClient()
 		msg.snapshot.ps.stats[0] = ps.health;
 		msg.snapshot.ps.stats[2] = ps.armor;
 	}
+	S_SetHelmetFilter( ps.valid && ( ps.inVacuum || ps.helmetSealed ) );
 
 	LocalLink_SendToClient( std::move( msg ) );
 }
@@ -696,6 +706,7 @@ void SV_Shutdown( const char *finalmsg )
 	}
 
 	hz_sv::SetActiveServer( nullptr );
+	S_SetHelmetFilter( false );
 	gHazardServer.UnloadMap();
 	CM_ClearMap();
 	gSvInitialized = false;

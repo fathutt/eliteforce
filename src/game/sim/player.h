@@ -1131,6 +1131,14 @@ class Player : public Sentient
 
 		void				setBackupModel( Event *ev );
 		void				setBackupModel( const str &modelName );
+
+		// M3 Squad, Downed/Revive & Progression integration
+		void				UpdateSquadAndProgressionFrame( float dt );
+		bool				HandleDownedOnKilled( void );
+		bool				ExecuteSquadContextTrace( void );
+		void				SetSquadStanceCmd( int stance );
+		bool				ReviveNearestDownedAlly( void );
+		void				ProcessTricorderScanProgression( void );
 	};
 
 inline bool Player::IsNewActiveWeapon()

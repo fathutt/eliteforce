@@ -36,6 +36,10 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "gamecmds.h"
 #include "teammateroster.h"
 #include "gameplaymanager.h"
+#include "hull_breach.h"
+#include "progression_system.h"
+#include "zerog_system.h"
+#include <algorithm>
 
 usercmd_t Player::GetLastUcmd(void) 
 {
@@ -802,13 +806,133 @@ void Player::ClientMove( usercmd_t *ucmd )
 	
 	// Gravity modifier
 	client->ps.gravity = (int)(sv_currentGravity->value * gravity);
-	
-	// Perform the move
+
+	// Perform ground trace first so Mag-Lock sees current ground contact.
 	CheckGround();
+
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	hz_sim::PlayerZeroGState& pst = zg.GetPlayerStateMutable();
+	const float playerPos[3] = { origin.x, origin.y, origin.z };
+	pst.inZeroG = zg.IsPointInZeroG( playerPos );
+	pst.inVacuum = zg.IsPointInVacuum( playerPos );
+	pst.magLeapCooldown = std::max( 0.0f, pst.magLeapCooldown - level.frametime );
+
+	zg.UpdatePlayerO2( pst.o2Pct, pst.inVacuum, level.frametime );
+	if ( pst.inVacuum && pst.o2Pct <= 0.0f && !( flags & FL_GODMODE ) && health > 0.0f )
+	{
+		pst.o2DamageAccum += level.frametime;
+		if ( pst.o2DamageAccum >= 1.0f )
+		{
+			pst.o2DamageAccum -= 1.0f;
+			Damage( world, world, 4.0f, origin, vec_zero, vec_zero, 0, DAMAGE_NO_ARMOR, MOD_DROWN );
+		}
+	}
+	else
+	{
+		pst.o2DamageAccum = 0.0f;
+	}
+
+	if ( !pst.magLocked && getMoveType() != MOVETYPE_NOCLIP )
+	{
+		float pullVel[3]{};
+		if ( zg.ComputeBreachPull( playerPos, pullVel ) )
+		{
+			velocity.x += pullVel[0] * level.frametime;
+			velocity.y += pullVel[1] * level.frametime;
+			velocity.z += pullVel[2] * level.frametime;
+		}
+	}
+
+	const bool wasMagLeaping = pst.magLeaping;
+	if ( getMoveType() == MOVETYPE_NOCLIP || !pst.inZeroG )
+	{
+		pst.mode = hz_sim::ZeroGMode::Gravity;
+		pst.magLocked = false;
+		pst.magLeaping = false;
+	}
+	else
+	{
+		const trace_t magTrace = G_Trace(
+			origin, mins, maxs, origin - Vector( 0.0f, 0.0f, hz_sim::ZeroGSystem::kMagLockMaxSurfaceDist ),
+			this, edict->clipmask, true, "ZeroGMagLock" );
+		const bool nearSurface = ( groundentity != nullptr ) ||
+								 ( magTrace.fraction < 1.0f && magTrace.plane.normal[2] >= MIN_WALK_NORMAL );
+
+		if ( pst.magLeaping )
+		{
+			pst.mode = hz_sim::ZeroGMode::Eva;
+			pst.magLocked = false;
+			client->ps.pm_flags |= PMF_NO_GRAVITY;
+			client->ps.gravity = 0;
+		}
+		else if ( pst.magLockPreferred && nearSurface )
+		{
+			pst.mode = hz_sim::ZeroGMode::MagLock;
+			pst.magLocked = true;
+			if ( ucmd->upmove >= 10 && !( client->ps.pm_flags & PMF_JUMP_HELD ) && pst.magLeapCooldown <= 0.0f )
+			{
+				Vector eye = origin;
+				eye.z += viewheight;
+				Vector fwd;
+				v_angle.AngleVectors( &fwd );
+				const trace_t leapTrace = G_Trace(
+					eye, vec_zero, vec_zero, eye + fwd * hz_sim::ZeroGSystem::kMagLeapMaxRange,
+					this, MASK_PLAYERSOLID, false, "MagLeap" );
+				if ( leapTrace.fraction < 1.0f )
+				{
+					const float targetPt[3] = { leapTrace.endpos[0], leapTrace.endpos[1], leapTrace.endpos[2] };
+					const bool gyro = hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_ZEROG_GYRO );
+					float launchVel[3]{};
+					if ( zg.ComputeMagLeapVelocity( playerPos, targetPt, gyro, launchVel ) )
+					{
+						velocity.setXYZ( launchVel[0], launchVel[1], launchVel[2] );
+						pst.magLeaping = true;
+						pst.magLocked = false;
+						pst.mode = hz_sim::ZeroGMode::Eva;
+						pst.magLeapCooldown = 0.35f;
+						client->ps.pm_flags |= ( PMF_NO_GRAVITY | PMF_JUMP_HELD );
+						client->ps.gravity = 0;
+						ucmd->upmove = 0;
+						groundentity = nullptr;
+					}
+				}
+			}
+			if ( pst.magLocked && !groundentity && magTrace.fraction < 1.0f && ucmd->upmove < 10 )
+			{
+				velocity.z -= 120.0f * level.frametime;
+			}
+		}
+		else
+		{
+			pst.mode = hz_sim::ZeroGMode::Eva;
+			pst.magLocked = false;
+			client->ps.pm_flags |= PMF_NO_GRAVITY;
+			client->ps.gravity = 0;
+		}
+	}
+
+	// Apply progression mag-boot speed multiplier when Mag-Lock is active.
+	if ( pst.mode == hz_sim::ZeroGMode::MagLock )
+	{
+		client->ps.speed = (int)( (float)client->ps.speed * hz_sim::ProgressionSystem::Get().GetMagBootSpeedMultiplier() );
+	}
+
+	// Perform the move
 	SetMoveInfo( &pm, ucmd );
 	Pmove( &pm );
 	GetMoveInfo( &pm );
 	ProcessPmoveEvents( pm.pmoveEvent );
+
+	if ( wasMagLeaping && pst.magLeaping &&
+		 ( groundentity != nullptr || moveresult == MOVERESULT_HITWALL || pm.numtouch > 0 ) )
+	{
+		pst.magLeaping = false;
+		pst.magLocked = true;
+		pst.magLockPreferred = true;
+		pst.mode = hz_sim::ZeroGMode::MagLock;
+		velocity = vec_zero;
+		client->ps.velocity[0] = client->ps.velocity[1] = client->ps.velocity[2] = 0.0f;
+	}
 	
 	// Animation driven stuff happens here
 	if ( ( getMoveType() == MOVETYPE_NOCLIP ) || !( client->ps.pm_flags & PMF_NO_PREDICTION ) )
@@ -1003,6 +1127,18 @@ void Player::ClientThink( Event * )
 			 ( ( weap->GetFireType( FIRE_MODE2 ) == FT_CONTROL_ZOOM ) && ( new_buttons & BUTTON_ATTACKRIGHT ) ) )
 		{
 			weap->changeZoomStage( 40.0f, 10.0f );
+		}
+
+		if ( ( last_ucmd.buttons & ( BUTTON_ATTACKLEFT | BUTTON_ATTACKRIGHT ) ) &&
+			 ( weap->getName().icmpn( "Tricorder", 9 ) == 0 || weap->getName().icmpn( "Phaser", 6 ) == 0 ) )
+		{
+			trace_t vt{};
+			GetViewTrace( vt, MASK_SHOT, 256.0f );
+			if ( vt.fraction < 1.0f && ( !vt.ent || !vt.ent->entity || !vt.ent->entity->isSubclassOf( Actor ) ) )
+			{
+				const float hitPt[3] = { vt.endpos[0], vt.endpos[1], vt.endpos[2] };
+				hz_sim::ZeroGSystem::Get().TryFieldRepairAt( hitPt, 45.0f * level.frametime, 96.0f );
+			}
 		}
 	}
 	

@@ -86,6 +86,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define DF3_OVERLAY_SCORCH     5
 #define DF3_OVERLAY_TECH       6
 #define DF3_OVERLAY_SHIELD_HIT 7
+#define DF3_OVERLAY_CLOAK      8
+#define DF3_OVERLAY_HOLO_GRID  9
 
 // ENG-34: Procedural Light Cookie / Gobo projection request.
 typedef struct refCookieLight_s {
