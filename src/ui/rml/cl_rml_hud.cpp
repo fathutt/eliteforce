@@ -738,7 +738,8 @@ void CL_RmlHud( void )
 				mk->SetProperty( "left", va( "%.1f%%", leftPct ) );
 				mk->SetProperty( "top", va( "%.1f%%", topPct ) );
 			}
-			CL_RmlSetText( rml_hud, "hud-ctx-label", va( "[F/V] %s", ctxLabel ) );
+			CL_RmlSetText( rml_hud, "hud-ctx-label",
+				va( "[%s] %s", DF3_HudContextMarkerKey( hud.ctxMarkerKind ), ctxLabel ) );
 		}
 	}
 

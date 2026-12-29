@@ -48,6 +48,11 @@
 #include "hub_schedule.h"
 #include "hub_dialogue.h"
 #include "holodeck_sim.h"
+#include "ship_deck_graph.h"
+#include "combat_hit_pipeline.h"
+#include "focus_interactable.h"
+#include "ai_unified.h"
+#include "actor_acting.h"
 
 void Hz_ResetPlayerReviveBackup();
 void Hz_ArchivePlayerReviveBackup( Archiver& arc );
@@ -71,6 +76,12 @@ void Hz_ResetLevelManagers()
 	hz_sim::HubScheduleManager::Get().Reset();
 	hz_sim::HubDialogueManager::Get().Reset();
 	hz_sim::HolodeckSimManager::Get().Reset();
+	hz_sim::ShipDeckGraph::Get().Reset();
+	hz_sim::ShipCrisisDirector::Get().Reset();
+	hz_sim::CombatHitPipeline::Get().Reset();
+	hz_sim::FocusInteractableManager::Get().Reset();
+	hz_sim::UnifiedAiSystem::Get().Reset();
+	hz_sim::ActorActingManager::Get().Reset();
 }
 
 void Hz_ResetAllManagers()
@@ -96,6 +107,10 @@ void Hz_ArchiveLevelManagers( Archiver& arc )
 	hz_sim::HubScheduleManager::Get().Archive( arc );
 	hz_sim::HubDialogueManager::Get().Archive( arc );
 	hz_sim::HolodeckSimManager::Get().Archive( arc );
+	hz_sim::ShipDeckGraph::Get().Archive( arc );
+	hz_sim::ShipCrisisDirector::Get().Archive( arc );
+	hz_sim::UnifiedAiSystem::Get().Archive( arc );
+	hz_sim::ActorActingManager::Get().Archive( arc );
 }
 
 qboolean Hz_HandleSimConsoleCommand()
@@ -171,6 +186,18 @@ qboolean Hz_HandleSimConsoleCommand()
 		if ( gi.argc() >= 2 )
 		{
 			level.SetActiveStitchSection( atoi( gi.argv( 1 ) ) );
+		}
+		return true;
+	}
+	if ( !Q_stricmp( cmd, "crisis_mode" ) )
+	{
+		if ( gi.argc() >= 2 )
+		{
+			const char* arg = gi.argv( 1 );
+			hz_sim::CrisisMode cm = hz_sim::CrisisMode::Off;
+			if ( !Q_stricmp( arg, "siege" ) || !Q_stricmp( arg, "1" ) ) cm = hz_sim::CrisisMode::Siege;
+			else if ( !Q_stricmp( arg, "derelict" ) || !Q_stricmp( arg, "2" ) ) cm = hz_sim::CrisisMode::Derelict;
+			hz_sim::ShipCrisisDirector::Get().SetMode( cm );
 		}
 		return true;
 	}
@@ -1547,9 +1574,14 @@ extern "C" void G_RunFrame( int levelTime, int frameTime )
 			hz_sim::DmgCascadeManager::Get().Tick( levelTime );
 			hz_sim::CloakSystemManager::Get().Tick( dt );
 			hz_sim::SquadCommandManager::Get().Tick( dt );
+			hz_sim::UnifiedAiSystem::Get().Tick( level.time );
 			if ( Player* pl = GetPlayer( 0 ) )
 			{
 				pl->UpdateSquadAndProgressionFrame( dt );
+				const float pPos[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
+				auto& director = hz_sim::ShipCrisisDirector::Get();
+				director.SetPausedForScripted( level.cinematic != 0 );
+				director.Tick( dt, levelTime, pPos, hz_sim::EpsGridManager::Get().AreForcefieldsPowered() );
 			}
 		}
 		

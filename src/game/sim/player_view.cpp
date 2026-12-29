@@ -15,6 +15,7 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "_pch_cpp.h"
 #include "entity.h"
 #include "player.h"
+#include "zerog_system.h"
 #include "worldspawn.h"
 #include "weapon.h"
 #include "trigger.h"
@@ -407,8 +408,19 @@ void Player::GetPlayerView( Vector *pos, Vector *angle )
 {
 	if ( pos )
 	{
-		*pos = origin;
-		pos->z += viewheight;
+		const auto& zg = hz_sim::ZeroGSystem::Get().GetPlayerState();
+		if ( zg.magLocked )
+		{
+			const float orgArr[3] = { origin.x, origin.y, origin.z };
+			float eyeArr[3]{};
+			hz_sim::ZeroGSystem::ComputeMagEyePos( orgArr, zg.magNormal, static_cast<float>( viewheight ), eyeArr );
+			pos->setXYZ( eyeArr[0], eyeArr[1], eyeArr[2] );
+		}
+		else
+		{
+			*pos = origin;
+			pos->z += viewheight;
+		}
 	}
 	
 	if ( angle )

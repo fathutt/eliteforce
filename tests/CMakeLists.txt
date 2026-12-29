@@ -1358,6 +1358,8 @@ df3_add_cxx_test(zerog_eps_trans_test  ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/game/sim/zerog_system.cpp"
 		"${CMAKE_SOURCE_DIR}/src/game/sim/hull_breach.cpp"
 		"${CMAKE_SOURCE_DIR}/src/game/sim/eps_grid.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/ship_deck_graph.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/dmg_cascade.cpp"
 		"${CMAKE_SOURCE_DIR}/src/game/sim/transporter_enhancer.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 )
@@ -1404,6 +1406,55 @@ df3_add_cxx_test(wave1_acceptance_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
 	LIBS detour recast dffx
 	ARGS "${CMAKE_SOURCE_DIR}"
+)
+set(_hz_wave2a_sim_srcs
+	"${CMAKE_SOURCE_DIR}/src/game/sim/ship_deck_graph.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/combat_hit_pipeline.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/focus_interactable.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/ai_unified.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/actor_acting.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/borg_adapt.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/borg_alcove.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/squad_command.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/progression_system.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/cloak_system.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/dmg_cascade.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/zerog_system.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/hull_breach.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/eps_grid.cpp"
+)
+df3_add_cxx_test(arch02_pillars_test   ASAN CXX_STD 20
+	SOURCES
+		arch02_pillars_test.cpp
+		${_hz_wave2a_sim_srcs}
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(ai02_unified_test     ASAN CXX_STD 20
+	SOURCES
+		ai02_unified_test.cpp
+		${_hz_wave2a_sim_srcs}
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(zerog02_wallwalk_test ASAN CXX_STD 20
+	SOURCES
+		zerog02_wallwalk_test.cpp
+		${_hz_wave2a_sim_srcs}
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_camera.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
+	DEFINES ${_df3_test_arch_def}
+)
+df3_add_cxx_test(act01_acting_ik_test  ASAN CXX_STD 20
+	SOURCES
+		act01_acting_ik_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/actor_acting.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_model_def.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/server/hz_anim_runtime.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

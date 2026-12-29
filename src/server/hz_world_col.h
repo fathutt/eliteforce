@@ -54,6 +54,13 @@ struct WorldLightDesc
 	float range = 0.0f;
 };
 
+struct NavHazardZone
+{
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float radius = 0.0f;
+	float costMultiplier = 8.0f;
+};
+
 class WorldCollision
 {
 public:
@@ -112,11 +119,13 @@ public:
 	void WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) const;
 	void BoxAreas(const float mins[3], const float maxs[3], int& outArea1, int& outArea2) const;
 
-	// Recast/Detour .dfnav pathfinding queries (FGAME-03).
+	// Recast/Detour .dfnav pathfinding queries (FGAME-03 / AI-02).
 	bool HasNavMesh() const;
 	bool FindNavPath(const float startZUp[3],
 					 const float endZUp[3],
-					 std::vector<std::array<float, 3>>& outWaypoints) const;
+					 std::vector<std::array<float, 3>>& outWaypoints,
+					 const NavHazardZone* hazards = nullptr,
+					 int numHazards = 0) const;
 	bool NearestNavPoint(const float posZUp[3], float outZUp[3]) const;
 
 private:

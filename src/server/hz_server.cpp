@@ -48,6 +48,10 @@ later version".
 #include "src/game/sim/transporter_enhancer.h"
 #include "src/game/sim/cloak_system.h"
 #include "src/game/sim/dmg_cascade.h"
+#include "src/game/sim/ship_deck_graph.h"
+#include "src/game/sim/focus_interactable.h"
+#include "src/game/sim/ai_unified.h"
+#include "src/game/sim/actor_acting.h"
 #undef min
 #undef max
 
@@ -3803,6 +3807,37 @@ void HazardServer::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		snap.magBootsActive = (e->s.eFlags & hz_sim::kEfMagBootsActive) != 0;
 		snap.suitShieldActive = (e->s.eFlags & hz_sim::kEfSuitShieldActive) != 0;
 		snap.actorDowned = (e->s.eFlags & hz_sim::kEfActorDowned) != 0;
+		// ACT-01: reset reused slot acting fields and populate from ActorActingManager.
+		snap.actingPose = 0;
+		snap.emotionTag = 0;
+		snap.emotionWeight = 0.0f;
+		snap.facialProfileFlags = hz_sim::ActorActingManager::InferFacialProfileFlags(snap.modelPath.c_str());
+		snap.hasHandIk = false;
+		snap.handIkSide = 1;
+		snap.handIkWorldPos[0] = snap.handIkWorldPos[1] = snap.handIkWorldPos[2] = 0.0f;
+		snap.handIkWorldNormal[0] = 0.0f;
+		snap.handIkWorldNormal[1] = 0.0f;
+		snap.handIkWorldNormal[2] = 1.0f;
+		snap.lcarsTapRateHz = 0.0f;
+		snap.hasGazeOverride = false;
+		snap.gazeWorldPos[0] = snap.gazeWorldPos[1] = snap.gazeWorldPos[2] = 0.0f;
+		if (const auto* act = hz_sim::ActorActingManager::Get().FindActor(snap.number))
+		{
+			snap.actingPose = static_cast<int>(act->actingPose);
+			snap.emotionTag = static_cast<int>(act->emotionTag);
+			snap.emotionWeight = act->emotionWeight;
+			snap.facialProfileFlags |= act->facialProfileFlags;
+			snap.hasHandIk = act->hasHandIk;
+			snap.handIkSide = static_cast<int>(act->handIkSide);
+			for (int k = 0; k < 3; ++k)
+			{
+				snap.handIkWorldPos[k] = act->handIkWorldPos[k];
+				snap.handIkWorldNormal[k] = act->handIkWorldNormal[k];
+				snap.gazeWorldPos[k] = act->gazeWorldPos[k];
+			}
+			snap.lcarsTapRateHz = act->lcarsTapRateHz;
+			snap.hasGazeOverride = act->hasGazeOverride;
+		}
 		// FIX-05: Mark SVF_SENDONCE entities as sent once delivered to cgame so
 		// G_RunFrame removes one-shot explosions instead of looping them forever.
 		if ((e->svflags & SVF_SENDONCE) && !(e->svflags & SVF_NOCLIENT))
@@ -3939,6 +3974,19 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		out.inVacuum = out.inVacuum || zg.inVacuum;
 		out.o2Pct = zg.o2Pct;
 		out.helmetSealed = zg.helmetSealed || out.inVacuum;
+		hz_sim::ZeroGSystem::NormalizeOrUp(zg.magNormal, out.magNormal);
+	}
+	{
+		const auto& deck = hz_sim::ShipDeckGraph::Get();
+		out.deckAlertLevel = static_cast<int>(deck.GetAlertAtPoint(out.origin));
+		out.sectorPressure = deck.GetPressureAtPoint(out.origin);
+		const auto& crisis = hz_sim::ShipCrisisDirector::Get();
+		const auto& tele = crisis.GetTelegraph();
+		if (crisis.GetPhase() == hz_sim::CrisisPhase::Telegraph)
+		{
+			out.crisisTelegraphKind = static_cast<int>(tele.pendingKind);
+			out.crisisTelegraphSec = tele.remainingSec;
+		}
 	}
 	{
 		const auto& borg = hz_sim::BorgAdaptationManager::Get();
@@ -3969,27 +4017,49 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		}
 		out.squadStance = static_cast<int>(sq.GetStance());
 		out.downedBleedoutPct = sq.IsPlayerDowned() ? sq.GetPlayerBleedoutPct() : 0;
-		out.ctxMarkerKind = static_cast<int>(sq.GetContextKind());
-		out.ctxMarkerValid = sq.HasPriorityContextTarget() && (out.ctxMarkerKind != 0);
+
+		const float* eyeAng = out.useCamera ? out.cameraAngles : out.liveViewAngles;
+		const float eyePos[3] = {
+			out.useCamera ? out.cameraOrigin[0] : out.origin[0],
+			out.useCamera ? out.cameraOrigin[1] : out.origin[1],
+			out.useCamera ? out.cameraOrigin[2] : (out.origin[2] + out.viewheight),
+		};
+		constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+		const float pr = eyeAng[0] * kDegToRad;
+		const float yr = eyeAng[1] * kDegToRad;
+		const float rr = eyeAng[2] * kDegToRad;
+		const float sp = std::sin(pr), cp = std::cos(pr);
+		const float sy = std::sin(yr), cy = std::cos(yr);
+		const float sr = std::sin(rr), cr = std::cos(rr);
+		const float fwd[3] = { cp * cy, cp * sy, -sp };
+		const float right[3] = { -sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp };
+		const float up[3] = { cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp };
+
+		// ARCH-02 Pillar 5: unified Triad focus arbitration across SquadContextKind (1..7)
+		// and FocusInteractableManager interactables (8..15).
+		const std::string lowWep = ToLower(out.weaponName);
+		const bool holdingTricorder = (lowWep.find("tricorder") != std::string::npos);
+		const bool holdingPhaser = (lowWep.find("phaser") != std::string::npos);
+		const hz_sim::FocusedTargetState focused = hz_sim::FocusInteractableManager::Get().ResolveFocus(
+			eyePos, fwd, holdingTricorder, holdingPhaser, out.zeroGMode != 0);
+		if (focused.valid && focused.kind != hz_sim::FocusInteractKind::None)
+		{
+			out.ctxMarkerValid = true;
+			out.ctxMarkerKind = static_cast<int>(focused.kind);
+			out.ctxMarkerPos[0] = focused.worldPos[0];
+			out.ctxMarkerPos[1] = focused.worldPos[1];
+			out.ctxMarkerPos[2] = focused.worldPos[2];
+			out.focusProgressPct = focused.progressPct;
+		}
+		else
+		{
+			out.ctxMarkerKind = static_cast<int>(sq.GetContextKind());
+			out.ctxMarkerValid = sq.HasPriorityContextTarget() && (out.ctxMarkerKind != 0);
+			if (out.ctxMarkerValid)
+				sq.GetContextTargetPos(out.ctxMarkerPos);
+		}
 		if (out.ctxMarkerValid)
 		{
-			sq.GetContextTargetPos(out.ctxMarkerPos);
-			const float* eyeAng = out.useCamera ? out.cameraAngles : out.liveViewAngles;
-			const float eyePos[3] = {
-				out.useCamera ? out.cameraOrigin[0] : out.origin[0],
-				out.useCamera ? out.cameraOrigin[1] : out.origin[1],
-				out.useCamera ? out.cameraOrigin[2] : (out.origin[2] + out.viewheight),
-			};
-			constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
-			const float pr = eyeAng[0] * kDegToRad;
-			const float yr = eyeAng[1] * kDegToRad;
-			const float rr = eyeAng[2] * kDegToRad;
-			const float sp = std::sin(pr), cp = std::cos(pr);
-			const float sy = std::sin(yr), cy = std::cos(yr);
-			const float sr = std::sin(rr), cr = std::cos(rr);
-			const float fwd[3] = { cp * cy, cp * sy, -sp };
-			const float right[3] = { -sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp };
-			const float up[3] = { cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp };
 			const float dx = out.ctxMarkerPos[0] - eyePos[0];
 			const float dy = out.ctxMarkerPos[1] - eyePos[1];
 			const float dz = out.ctxMarkerPos[2] - eyePos[2];
@@ -4186,13 +4256,45 @@ bool QueryActiveNavPath(const float startZUp[3],
 	if (!gHost || !gHost->world.HasNavMesh())
 		return false;
 	++gHost->navQueries;
-	const bool ok = gHost->world.FindNavPath(startZUp, endZUp, outWaypoints);
+
+	// AI-02: merge UnifiedAiSystem NavCostField hazards + active ZeroG vacuum breaches
+	// so Detour pathfinding itself routes around plasma fires, forcefields, and breaches.
+	std::vector<NavHazardZone> navHazards;
+	for (const auto& uh : hz_sim::UnifiedAiSystem::Get().GetHazards())
+	{
+		if (!uh.active || uh.radius <= 1.0f)
+			continue;
+		NavHazardZone z{};
+		z.origin[0] = uh.origin[0];
+		z.origin[1] = uh.origin[1];
+		z.origin[2] = uh.origin[2];
+		z.radius = uh.radius;
+		z.costMultiplier = std::max(1.5f, uh.costMultiplier);
+		navHazards.push_back(z);
+	}
+	std::vector<hz_sim::BreachHazardSphere> hazards;
+	hz_sim::ZeroGSystem::Get().GetActiveBreachHazards(hazards);
+	for (const auto& bh : hazards)
+	{
+		if (!bh.active || bh.radius <= 1.0f)
+			continue;
+		NavHazardZone z{};
+		z.origin[0] = bh.origin[0];
+		z.origin[1] = bh.origin[1];
+		z.origin[2] = bh.origin[2];
+		z.radius = bh.radius;
+		z.costMultiplier = 10.0f;
+		navHazards.push_back(z);
+	}
+
+	const bool ok = gHost->world.FindNavPath(
+		startZUp, endZUp, outWaypoints,
+		navHazards.empty() ? nullptr : navHazards.data(),
+		(int)navHazards.size());
 	if (!ok)
 		return false;
 	++gHost->navHits;
 
-	std::vector<hz_sim::BreachHazardSphere> hazards;
-	hz_sim::ZeroGSystem::Get().GetActiveBreachHazards(hazards);
 	if (!hazards.empty() && !outWaypoints.empty())
 	{
 		constexpr float kSafetyPad = 48.0f;

@@ -35,6 +35,7 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "talk.h"
 #include "equipment.h"
 #include "cloak_system.h"
+#include "combat_hit_pipeline.h"
 #include "eps_grid.h"
 #include "holodeck_sim.h"
 #include "phaser_modes.h"
@@ -843,33 +844,39 @@ void Actor::ArmorDamage( Event *ev )
 	}
 
 	auto& cloak = hz_sim::CloakSystemManager::Get();
-	if ( damage.damage > 0.0f && ( cloak.GetState( entnum ) != hz_sim::CloakState::Revealed || cloak.IsCloakCapable( entnum ) ) )
+	hz_sim::DamageImpulse impulse;
+	impulse.attackerEntNum = damage.attacker ? damage.attacker->entnum : -1;
+	impulse.targetEntNum = entnum;
+	impulse.origin[0] = damage.position.x;
+	impulse.origin[1] = damage.position.y;
+	impulse.origin[2] = damage.position.z;
+	impulse.dir[0] = damage.direction.x;
+	impulse.dir[1] = damage.direction.y;
+	impulse.dir[2] = damage.direction.z;
+	impulse.baseDamage = damage.damage;
+	impulse.knockback = static_cast<float>( damage.knockback );
+	impulse.meansOfDeath = damage.meansofdeath;
+	impulse.channel = hz_sim::CombatHitPipeline::ClassifyDamageChannel(
+		damage.meansofdeath,
+		IsPhaserStunDamage( damage.meansofdeath, damage.weapon, damage.attacker ),
+		IsPhaserWideBeamDamage( damage.meansofdeath, damage.weapon, damage.attacker ),
+		false );
+	impulse.material = hz_sim::SurfaceMaterialKind::Flesh;
+	impulse.targetIsCloaked = ( cloak.GetState( entnum ) != hz_sim::CloakState::Revealed || cloak.IsCloakCapable( entnum ) );
+	impulse.holodeckNonLethal = hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal();
+	const hz_sim::HitResolutionResult hitRes = hz_sim::CombatHitPipeline::Get().Resolve( impulse, level.inttime );
+	if ( hitRes.triggeredDecloak )
 	{
-		if ( IsPhaserWideBeamDamage( damage.meansofdeath, damage.weapon, damage.attacker ) )
-		{
-			cloak.TriggerWideBeamDecloak( entnum, 4.0f );
-		}
-		else
-		{
-			cloak.TriggerFlicker( entnum, 2.5f );
-		}
 		cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
 	}
-
-	if ( IsPhaserStunDamage( damage.meansofdeath, damage.weapon, damage.attacker ) && !deadflag )
+	if ( hitRes.triggeredStun && !deadflag )
 	{
-		if ( damage.damage >= health || damage.damage >= 10.0f )
+		if ( damage.damage >= health || ( impulse.channel == hz_sim::DamageChannel::Stun && damage.damage >= 10.0f ) )
 		{
 			const float stunSec = 12.0f * hz_sim::ProgressionSystem::Get().GetStasisDurationMultiplier();
 			EnterUnconsciousStun( stunSec );
 			return;
 		}
-	}
-
-	if ( hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal() && damage.damage >= health && !deadflag )
-	{
-		EnterUnconsciousStun( 12.0f );
-		return;
 	}
 
 	Sentient::ArmorDamage(damage);

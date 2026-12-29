@@ -67,7 +67,7 @@ uint32_t Crc32(const uint8_t* data, size_t size)
 		crc ^= (uint32_t)data[i];
 		for (int b = 0; b < 8; ++b)
 		{
-			const uint32_t mask = -(crc & 1u);
+			const uint32_t mask = 0u - (crc & 1u);
 			crc = (crc >> 1) ^ (0xEDB88320u & mask);
 		}
 	}

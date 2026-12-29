@@ -16,6 +16,7 @@
 
 #include "sim_legacy_types.h"
 #include "player_move_local.h"
+#include "zerog_system.h"
 pmove_t	*pm;
 pml_t		pml;
 qboolean slopeSlideFlag = qfalse;
@@ -332,6 +333,87 @@ void PM_FlyMove( void ) {
 	// move
 	PM_StepSlideMove( qtrue );
 	//VectorMA( pm->ps->origin, pml.frametime, pm->ps->velocity, pm->ps->origin );
+}
+
+/*
+===================
+PM_MagWalkMove
+
+ZEROG-02: arbitrary-normal wall/ceiling mag-boot walking projected onto magNormal.
+===================
+*/
+void PM_MagWalkMove( void )
+{
+	float magUp[3];
+	hz_sim::ZeroGSystem::NormalizeOrUp( pm->ps->magNormal, magUp );
+
+	// Friction along tangent plane.
+	float tanVel[3];
+	hz_sim::ZeroGSystem::ProjectWishOntoPlane( pm->ps->velocity, magUp, tanVel );
+	const float speed = VectorLength( tanVel );
+	if ( speed < 1.0f )
+	{
+		VectorClear( tanVel );
+	}
+	else
+	{
+		const float control = speed < pm->ps->pm_stopspeed ? pm->ps->pm_stopspeed : speed;
+		const float drop = control * pm->ps->pm_friction * pml.frametime;
+		float newSpeed = speed - drop;
+		if ( newSpeed < 0.0f ) newSpeed = 0.0f;
+		VectorScale( tanVel, newSpeed / speed, tanVel );
+	}
+	VectorCopy( tanVel, pm->ps->velocity );
+
+	float fwd[3], left[3], up[3];
+	hz_sim::ZeroGSystem::ComputeMagBasis( magUp, pm->ps->viewangles, fwd, left, up );
+	float flatFwd[3], flatLeft[3];
+	hz_sim::ZeroGSystem::ProjectWishOntoPlane( fwd, magUp, flatFwd );
+	hz_sim::ZeroGSystem::ProjectWishOntoPlane( left, magUp, flatLeft );
+	VectorNormalize( flatFwd );
+	VectorNormalize( flatLeft );
+
+	const float scale = PM_CmdScale( &pm->cmd );
+	const float fmove = pm->cmd.forwardmove;
+	const float smove = pm->cmd.rightmove;
+	vec3_t wishvel;
+	for ( int i = 0; i < 3; ++i )
+	{
+		wishvel[i] = flatFwd[i] * fmove - flatLeft[i] * smove;
+	}
+	vec3_t wishdir;
+	VectorCopy( wishvel, wishdir );
+	float wishspeed = VectorNormalize( wishdir ) * scale;
+	if ( wishspeed > pm->ps->speed )
+	{
+		wishspeed = pm->ps->speed;
+	}
+	PM_Accelerate( wishdir, wishspeed, pm->ps->pm_accelerate );
+
+	// Adhesion pull along -magNormal keeps boots glued across seams and slopes.
+	for ( int i = 0; i < 3; ++i )
+	{
+		pm->ps->velocity[i] -= magUp[i] * 140.0f * pml.frametime;
+	}
+	PM_SlideMove( qfalse );
+
+	// Snap closely onto surface along -magNormal so micro-steps don't detach.
+	vec3_t snapEnd;
+	for ( int i = 0; i < 3; ++i )
+	{
+		snapEnd[i] = pm->ps->origin[i] - magUp[i] * 4.0f;
+	}
+	trace_t snapTrace;
+	pm->trace( &snapTrace, pm->ps->origin, pm->mins, pm->maxs, snapEnd, pm->ps->clientNum, pm->tracemask, qtrue );
+	if ( snapTrace.fraction < 1.0f && !snapTrace.allsolid )
+	{
+		VectorCopy( snapTrace.endpos, pm->ps->origin );
+		pml.groundTrace = snapTrace;
+		pm->ps->groundTrace = snapTrace;
+		pm->ps->groundEntityNum = snapTrace.entityNum;
+		pml.walking = qtrue;
+		pml.groundPlane = qtrue;
+	}
 }
 
 /*
@@ -1183,6 +1265,15 @@ void PM_CheckDuck
    )
 
    {
+	if ( pm->ps->pm_flags & PMF_ZEROG_SYMMETRIC_HULL )
+	{
+		const float r = hz_sim::ZeroGSystem::kZeroGHullHalfExtent;
+		pm->mins[0] = -r; pm->mins[1] = -r; pm->mins[2] = -r;
+		pm->maxs[0] =  r; pm->maxs[1] =  r; pm->maxs[2] =  r;
+		pm->ps->viewheight = static_cast<int>( r * 0.75f );
+		return;
+	}
+
 	pm->mins[ 0 ] = kDefaultPlayerHull.minsX;
 	pm->mins[ 1 ] = kDefaultPlayerHull.minsY;
 	pm->mins[ 2 ] = kDefaultPlayerHull.minsZ;
@@ -1850,6 +1941,10 @@ void PmoveSingle (pmove_t *pmove)
 	if ( pm->ps->pm_flags & PMF_FLIGHT )
 		// flight powerup doesn't allow jump and has different friction
 		PM_FlyMove();
+   else if ( ( pm->ps->pm_flags & PMF_MAG_LOCK ) && !pm->ps->in_vehicle )
+      {
+		PM_MagWalkMove();
+      }
    else if ( ( pm->ps->pm_flags & PMF_NO_GRAVITY ) && ( pm->ps->gravity == 0 ) && !pml.walking && !pm->ps->in_vehicle )
       {
 		PM_EvaMove();
@@ -1889,8 +1984,9 @@ void PmoveSingle (pmove_t *pmove)
 	PM_GroundTrace( qfalse );
 	PM_SetWaterLevel();
 
-   // don't fall down stairs or do really short falls (disabled in zero-G EVA)
-   if ( !( ( pm->ps->pm_flags & PMF_NO_GRAVITY ) && ( pm->ps->gravity == 0 ) ) &&
+   // don't fall down stairs or do really short falls (disabled in zero-G EVA / mag-lock)
+   if ( !( pm->ps->pm_flags & PMF_MAG_LOCK ) &&
+        !( ( pm->ps->pm_flags & PMF_NO_GRAVITY ) && ( pm->ps->gravity == 0 ) ) &&
         !pml.walking && ( walking || ( ( pml.previous_velocity[ 2 ] >= 0.0f ) && ( pm->ps->velocity[ 2 ] <= 0.0f ) ) ) )
       {
 	   vec3_t   point;

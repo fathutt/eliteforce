@@ -987,7 +987,25 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 				}
 			}
 		}
-		if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kHzEntNone )
+		if ( !animIn.dead && e.emotionWeight > 0.01f )
+		{
+			animIn.facialEmotion = e.emotionTag;
+			animIn.facialEmotionWeight = e.emotionWeight;
+		}
+		animIn.actingPose = e.actingPose;
+		animIn.facialProfileFlags = e.facialProfileFlags;
+		animIn.hasHandIk = e.hasHandIk;
+		animIn.handIkSide = e.handIkSide;
+		VectorCopy( e.handIkWorldPos, animIn.handIkWorldPos );
+		VectorCopy( e.handIkWorldNormal, animIn.handIkWorldNormal );
+		animIn.lcarsTapRateHz = e.lcarsTapRateHz;
+
+		if ( !animIn.dead && e.hasGazeOverride )
+		{
+			animIn.hasLookAt = true;
+			VectorCopy( e.gazeWorldPos, animIn.lookAtWorld );
+		}
+		else if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kHzEntNone )
 		{
 			if ( gFramePlayerSnap.dialogEntNum == e.number &&
 				 df3::cgame::ShouldApplyDialogLookAt( e.origin, gFramePlayerSnap.origin, e.scale, gFramePlayerSnap.useCamera ) )
@@ -1022,6 +1040,7 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 		{
 			animIn.facialViseme = ls.viseme;
 			animIn.facialVisemeWeight = ls.weight;
+			animIn.facialVoiceEnergy = ls.openness;
 		}
 	}
 
@@ -1108,6 +1127,16 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 			outRe.numDfoBones = animOut.numBones;
 		}
 		DispatchAnimMarkers( sv, modelIdx, e, isViewmodel, e.origin, entAxis, animOut.firedMarkers );
+		if ( animOut.lcarsTapFired && !isViewmodel && e.hasHandIk && gFramePlayerSnap.valid &&
+			 DistanceSquared( e.handIkWorldPos, gFramePlayerSnap.origin ) < 320.0f * 320.0f )
+		{
+			const sfxHandle_t tapSfx = ResolveSoundHandle( "sound/ships/enterprise/ent_console_beep.wav" );
+			if ( tapSfx > 0 )
+			{
+				vec3_t tapOrg = { e.handIkWorldPos[0], e.handIkWorldPos[1], e.handIkWorldPos[2] };
+				Trap( CG_S_STARTSOUND, (intptr_t)tapOrg, (intptr_t)e.number, CHAN_AUTO, (intptr_t)tapSfx );
+			}
+		}
 	}
 
 	// Evaluate EF2 morph controllers + live .dfls facial lip-sync visemes + procedural eye blink.
@@ -2607,7 +2636,10 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		hz_diag::RecordCutsceneFrame( diagCut, viewOrg, ps.valid ? ps.blend : zeroBlend );
 	}
 	VectorCopy( viewOrg, rd.vieworg );
-	AnglesToAxis( viewAng, rd.viewaxis );
+	if ( camOut.hasViewAxis )
+		AxisCopy( camOut.viewAxis, rd.viewaxis );
+	else
+		AnglesToAxis( viewAng, rd.viewaxis );
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
 	gFrameTimeUs = serverTimeUs;
@@ -2661,6 +2693,13 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			{
 				detectedAlert = std::max( detectedAlert, 1 );
 			}
+		}
+		if ( ps.valid && ps.deckAlertLevel > 0 )
+		{
+			if ( ps.deckAlertLevel == 3 )
+				detectedAlert = 3;
+			else if ( detectedAlert < ps.deckAlertLevel )
+				detectedAlert = ps.deckAlertLevel;
 		}
 		if ( detectedAlert > 0 )
 		{

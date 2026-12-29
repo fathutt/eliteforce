@@ -36,6 +36,8 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "equipment.h"
 #include "hull_breach.h"
 #include "squad_command.h"
+#include "ai_unified.h"
+#include "actor_acting.h"
 #include "zerog_system.h"
 
 //===================================================================================
@@ -572,6 +574,67 @@ void Actor::ProcessActorStateMachine( void )
 						velocity = dir * 210.0f;
 						}
 					}
+				}
+			}
+		}
+
+	if ( !IsScriptedPriorityLocked() && ( mode == ACTOR_MODE_AI || mode == ACTOR_MODE_IDLE ) )
+		{
+		hz_sim::AiDecisionContext aiCtx;
+		aiCtx.entNum = entnum;
+		aiCtx.groupId = ( actortype == IS_TEAMMATE )
+			? hz_sim::UnifiedAiSystem::kPlayerSquadGroupId
+			: GetGroupID();
+		aiCtx.faction = hz_sim::UnifiedAiSystem::InferFactionFromName(
+			targetname.c_str(), actortype == IS_TEAMMATE );
+		aiCtx.origin[0] = origin.x;
+		aiCtx.origin[1] = origin.y;
+		aiCtx.origin[2] = origin.z;
+		aiCtx.healthPct = ( max_health > 0.0f ) ? ( health * 100.0f / max_health ) : 100.0f;
+		aiCtx.shieldPct = aiCtx.healthPct;
+		aiCtx.isPlayerAlly = ( actortype == IS_TEAMMATE );
+		aiCtx.nowSec = level.time;
+		if ( Entity* curEnemy = enemyManager ? enemyManager->GetCurrentEnemy() : nullptr )
+			{
+			aiCtx.hasThreat = true;
+			aiCtx.threatEntNum = curEnemy->entnum;
+			aiCtx.threatPos[0] = curEnemy->origin.x;
+			aiCtx.threatPos[1] = curEnemy->origin.y;
+			aiCtx.threatPos[2] = curEnemy->origin.z;
+			}
+		else if ( actortype == IS_TEAMMATE )
+			{
+			if ( Player* pl = GetPlayer( 0 ) )
+				{
+				Vector fwd;
+				pl->GetVAngles().AngleVectors( &fwd );
+				aiCtx.threatPos[0] = pl->origin.x;
+				aiCtx.threatPos[1] = pl->origin.y;
+				aiCtx.threatPos[2] = pl->origin.z;
+				aiCtx.playerAimDir[0] = fwd.x;
+				aiCtx.playerAimDir[1] = fwd.y;
+				aiCtx.playerAimDir[2] = fwd.z;
+				float stepOut[3]{};
+				aiCtx.playerAimingThroughMe = hz_sim::UnifiedAiSystem::ComputeLineOfFireSidestep(
+					aiCtx.threatPos, aiCtx.playerAimDir, aiCtx.origin, stepOut );
+				}
+			}
+		const hz_sim::AiActorIntent intent = hz_sim::UnifiedAiSystem::Get().EvaluateActorIntent( aiCtx );
+		if ( intent.actingPose != hz_sim::ActingPoseKind::None )
+			{
+			hz_sim::ActorActingManager::Get().SetActingPose( entnum, intent.actingPose );
+			}
+		if ( intent.emotionTag != 0 )
+			{
+			hz_sim::ActorActingManager::Get().SetEmotion( entnum, intent.emotionTag, 0.75f );
+			}
+		if ( intent.avoidingLineOfFire && intent.hasMoveTarget && velocity.lengthSquared() < 120.0f * 120.0f )
+			{
+			Vector stepDir( intent.moveTarget[0] - origin.x, intent.moveTarget[1] - origin.y, 0.0f );
+			if ( stepDir.lengthSquared() > 1.0f )
+				{
+				stepDir.normalize();
+				velocity = stepDir * intent.moveSpeed;
 				}
 			}
 		}

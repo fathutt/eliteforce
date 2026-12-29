@@ -1,0 +1,852 @@
+/*
+===========================================================================
+Copyright (C) 2026 Hazard Engine contributors
+
+Hazard Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+===========================================================================
+*/
+
+#include "ai_unified.h"
+#include "cloak_system.h"
+#include "eps_grid.h"
+#include "ship_deck_graph.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <sstream>
+
+#ifdef HAZARD_SIM_MODULE
+#include "_pch_cpp.h"
+#include "archive.h"
+#endif
+
+namespace hz_sim
+{
+namespace
+{
+
+std::string ToLowerStr( const char* s )
+{
+	std::string out;
+	if ( !s )
+	{
+		return out;
+	}
+	for ( const unsigned char* p = reinterpret_cast<const unsigned char*>( s ); *p; ++p )
+	{
+		out.push_back( static_cast<char>( std::tolower( *p ) ) );
+	}
+	return out;
+}
+
+bool ParseFactionName( const std::string& name, AiFaction& out )
+{
+	if ( name == "generic" ) { out = AiFaction::Generic; return true; }
+	if ( name == "borg" ) { out = AiFaction::Borg; return true; }
+	if ( name == "romulan" ) { out = AiFaction::Romulan; return true; }
+	if ( name == "klingon" ) { out = AiFaction::Klingon; return true; }
+	if ( name == "hirogen" ) { out = AiFaction::Hirogen; return true; }
+	if ( name == "swarm" || name == "exomorph" ) { out = AiFaction::Swarm; return true; }
+	if ( name == "hazard_team" || name == "starfleet_hazard" ) { out = AiFaction::HazardTeam; return true; }
+	if ( name == "ambient_crew" || name == "starfleet_crew" ) { out = AiFaction::AmbientCrew; return true; }
+	return false;
+}
+
+float DistSq3( const float a[3], const float b[3] )
+{
+	const float dx = a[0] - b[0];
+	const float dy = a[1] - b[1];
+	const float dz = a[2] - b[2];
+	return dx * dx + dy * dy + dz * dz;
+}
+
+} // namespace
+
+UnifiedAiSystem::UnifiedAiSystem()
+{
+	LoadDefaultFactionProfiles();
+}
+
+UnifiedAiSystem& UnifiedAiSystem::Get()
+{
+	static UnifiedAiSystem instance;
+	return instance;
+}
+
+void UnifiedAiSystem::Reset()
+{
+	hazards_.clear();
+	coverSlots_.clear();
+	sounds_.clear();
+	groups_.clear();
+	LoadDefaultFactionProfiles();
+}
+
+void UnifiedAiSystem::LoadDefaultFactionProfiles()
+{
+	for ( size_t i = 0; i < profiles_.size(); ++i )
+	{
+		profiles_[i] = FactionAiProfile{};
+		profiles_[i].faction = static_cast<AiFaction>( i );
+	}
+
+	// Borg Collective: relentless mag-boot advance, never hides, shares targets across sector.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::Borg )];
+		p.coverPreference = 0.0f;
+		p.flankPreference = 0.25f;
+		p.hazardAvoidance = 0.20f;
+		p.blackoutVisionScale = 0.90f;
+		p.hasMagBoots = true;
+		p.collectiveThreatShare = true;
+		p.neverTakesCover = true;
+	}
+	// Romulan Tal Shiar: pair suppression + cloaked flanking, falls back to cover on decloak.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::Romulan )];
+		p.coverPreference = 0.80f;
+		p.flankPreference = 0.90f;
+		p.cloakFlankWeight = 0.95f;
+		p.hazardAvoidance = 0.90f;
+		p.blackoutVisionScale = 0.45f;
+		p.flushCoverDelaySec = 4.0f;
+	}
+	// Klingons: aggressive push, flush grenades, melee charge when shields collapse.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::Klingon )];
+		p.coverPreference = 0.35f;
+		p.flankPreference = 0.65f;
+		p.meleeOnShieldBreak = 0.95f;
+		p.hazardAvoidance = 0.55f;
+		p.flushCoverDelaySec = 3.2f;
+	}
+	// Hirogen hunters: sniper reposition + cloak ambush.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::Hirogen )];
+		p.coverPreference = 0.75f;
+		p.flankPreference = 0.80f;
+		p.cloakFlankWeight = 0.60f;
+		p.usesSniperReposition = true;
+		p.blackoutVisionScale = 0.70f;
+	}
+	// Exomorph / Attrexian swarm: fast wave pressure, bypasses cover.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::Swarm )];
+		p.coverPreference = 0.05f;
+		p.flankPreference = 0.85f;
+		p.meleeOnShieldBreak = 0.80f;
+		p.neverTakesCover = true;
+	}
+	// Hazard Team allies: smart cover, mag-boots, rear guard, line-of-fire awareness.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::HazardTeam )];
+		p.coverPreference = 0.85f;
+		p.flankPreference = 0.55f;
+		p.hazardAvoidance = 0.95f;
+		p.blackoutVisionScale = 0.75f;
+		p.hasMagBoots = true;
+		p.collectiveThreatShare = true;
+	}
+	// AmbientCrew: non-combat smart-object routines & fast hazard evacuation.
+	{
+		auto& p = profiles_[static_cast<size_t>( AiFaction::AmbientCrew )];
+		p.coverPreference = 0.90f;
+		p.flankPreference = 0.0f;
+		p.hazardAvoidance = 1.0f;
+	}
+}
+
+bool UnifiedAiSystem::LoadFactionProfilesFromText( const char* text )
+{
+	if ( !text )
+	{
+		return false;
+	}
+	std::istringstream iss( text );
+	std::string line;
+	AiFaction cur = AiFaction::Generic;
+	bool inBlock = false;
+	bool parsedAny = false;
+
+	while ( std::getline( iss, line ) )
+	{
+		const size_t c = line.find( "//" );
+		if ( c != std::string::npos ) line.erase( c );
+		std::istringstream ls( line );
+		std::string key;
+		if ( !( ls >> key ) ) continue;
+
+		if ( key == "faction" )
+		{
+			std::string name;
+			if ( ls >> name && ParseFactionName( name, cur ) )
+			{
+				inBlock = true;
+				parsedAny = true;
+			}
+			continue;
+		}
+		if ( key == "}" )
+		{
+			inBlock = false;
+			continue;
+		}
+		if ( !inBlock ) continue;
+
+		FactionAiProfile& p = profiles_[static_cast<size_t>( cur )];
+		if ( key == "cover_preference" ) ls >> p.coverPreference;
+		else if ( key == "flank_preference" ) ls >> p.flankPreference;
+		else if ( key == "cloak_flank_weight" ) ls >> p.cloakFlankWeight;
+		else if ( key == "melee_on_shield_break" ) ls >> p.meleeOnShieldBreak;
+		else if ( key == "hazard_avoidance" ) ls >> p.hazardAvoidance;
+		else if ( key == "blackout_vision_scale" ) ls >> p.blackoutVisionScale;
+		else if ( key == "flush_cover_delay" ) ls >> p.flushCoverDelaySec;
+		else if ( key == "mag_boots" ) { int v = 0; if ( ls >> v ) p.hasMagBoots = ( v != 0 ); }
+		else if ( key == "collective_share" ) { int v = 0; if ( ls >> v ) p.collectiveThreatShare = ( v != 0 ); }
+		else if ( key == "never_cover" ) { int v = 0; if ( ls >> v ) p.neverTakesCover = ( v != 0 ); }
+	}
+	return parsedAny;
+}
+
+const FactionAiProfile& UnifiedAiSystem::GetFactionProfile( AiFaction faction ) const
+{
+	const size_t idx = static_cast<size_t>( faction );
+	return ( idx < profiles_.size() ) ? profiles_[idx] : profiles_[0];
+}
+
+AiFaction UnifiedAiSystem::InferFactionFromName( const char* nameOrArchetype, bool isAlly )
+{
+	const std::string low = ToLowerStr( nameOrArchetype );
+	if ( low.find( "borg" ) != std::string::npos ) return AiFaction::Borg;
+	if ( low.find( "romulan" ) != std::string::npos ) return AiFaction::Romulan;
+	if ( low.find( "klingon" ) != std::string::npos || low.find( "korban" ) != std::string::npos )
+	{
+		return isAlly ? AiFaction::HazardTeam : AiFaction::Klingon;
+	}
+	if ( low.find( "hirogen" ) != std::string::npos ) return AiFaction::Hirogen;
+	if ( low.find( "exo" ) != std::string::npos || low.find( "bug" ) != std::string::npos ||
+		 low.find( "swarm" ) != std::string::npos || low.find( "stalker" ) != std::string::npos )
+	{
+		return AiFaction::Swarm;
+	}
+	if ( isAlly )
+	{
+		if ( low.find( "crew" ) != std::string::npos || low.find( "ambient" ) != std::string::npos )
+		{
+			return AiFaction::AmbientCrew;
+		}
+		return AiFaction::HazardTeam;
+	}
+	return AiFaction::Generic;
+}
+
+void UnifiedAiSystem::RegisterHazard( const NavHazardVolume& hazard )
+{
+	for ( NavHazardVolume& h : hazards_ )
+	{
+		if ( h.id == hazard.id )
+		{
+			h = hazard;
+			return;
+		}
+	}
+	hazards_.push_back( hazard );
+}
+
+void UnifiedAiSystem::ClearHazard( int id )
+{
+	hazards_.erase(
+		std::remove_if( hazards_.begin(), hazards_.end(),
+						[id]( const NavHazardVolume& h ) { return h.id == id; } ),
+		hazards_.end() );
+}
+
+const std::vector<NavHazardVolume>& UnifiedAiSystem::GetHazards() const
+{
+	return hazards_;
+}
+
+float UnifiedAiSystem::EvaluatePointHazardCost( const float pos[3], AiFaction faction ) const
+{
+	if ( !pos ) return 0.0f;
+	const FactionAiProfile& prof = GetFactionProfile( faction );
+	float penalty = 0.0f;
+	for ( const NavHazardVolume& h : hazards_ )
+	{
+		if ( !h.active || h.radius <= 1e-3f ) continue;
+		if ( h.kind == NavHazardKind::VacuumBreach && prof.hasMagBoots )
+		{
+			// Borg & Hazard Team in mag-boots resist vacuum pull.
+			continue;
+		}
+		const float d2 = DistSq3( pos, h.origin );
+		if ( d2 < h.radius * h.radius )
+		{
+			const float d = std::sqrt( d2 );
+			const float falloff = 1.0f - ( d / h.radius );
+			penalty += h.costMultiplier * falloff * prof.hazardAvoidance;
+		}
+	}
+	return penalty;
+}
+
+float UnifiedAiSystem::EvaluateSegmentCost( const float a[3], const float b[3], AiFaction faction ) const
+{
+	if ( !a || !b ) return 0.0f;
+	const float baseLen = std::sqrt( DistSq3( a, b ) );
+	const float mid[3] = { 0.5f * ( a[0] + b[0] ), 0.5f * ( a[1] + b[1] ), 0.5f * ( a[2] + b[2] ) };
+	const float hCost = EvaluatePointHazardCost( mid, faction ) + 0.5f * EvaluatePointHazardCost( b, faction );
+	return baseLen * ( 1.0f + hCost );
+}
+
+bool UnifiedAiSystem::ComputeHazardDetourPoint( const float from[3], const float to[3], AiFaction faction, float outPoint[3] ) const
+{
+	if ( !from || !to || !outPoint ) return false;
+	const FactionAiProfile& prof = GetFactionProfile( faction );
+	const float mid[3] = { 0.5f * ( from[0] + to[0] ), 0.5f * ( from[1] + to[1] ), 0.5f * ( from[2] + to[2] ) };
+	for ( const NavHazardVolume& h : hazards_ )
+	{
+		if ( !h.active || h.radius <= 1e-3f ) continue;
+		if ( h.kind == NavHazardKind::VacuumBreach && prof.hasMagBoots ) continue;
+		const float d2 = DistSq3( mid, h.origin );
+		if ( d2 < h.radius * h.radius )
+		{
+			// Sidestep perpendicular to segment outside the hazard radius.
+			float dx = to[0] - from[0];
+			float dy = to[1] - from[1];
+			const float len = std::sqrt( dx * dx + dy * dy );
+			float px = 0.0f, py = 1.0f;
+			if ( len > 1e-3f )
+			{
+				px = -dy / len;
+				py = dx / len;
+			}
+			const float push = h.radius + 48.0f;
+			outPoint[0] = h.origin[0] + px * push;
+			outPoint[1] = h.origin[1] + py * push;
+			outPoint[2] = mid[2];
+			return true;
+		}
+	}
+	return false;
+}
+
+void UnifiedAiSystem::RegisterCoverSlot( int id, const float origin[3], const float coverNormal[3] )
+{
+	for ( CoverSlot& c : coverSlots_ )
+	{
+		if ( c.id == id )
+		{
+			if ( origin ) std::memcpy( c.origin, origin, sizeof( c.origin ) );
+			if ( coverNormal ) std::memcpy( c.coverNormal, coverNormal, sizeof( c.coverNormal ) );
+			c.active = true;
+			return;
+		}
+	}
+	CoverSlot slot;
+	slot.id = id;
+	if ( origin ) std::memcpy( slot.origin, origin, sizeof( slot.origin ) );
+	if ( coverNormal ) std::memcpy( slot.coverNormal, coverNormal, sizeof( slot.coverNormal ) );
+	coverSlots_.push_back( slot );
+}
+
+void UnifiedAiSystem::ClearCoverSlots()
+{
+	coverSlots_.clear();
+}
+
+int UnifiedAiSystem::ReserveBestCover( int entNum, const float actorPos[3], const float threatPos[3], float maxRange, float outPos[3] )
+{
+	if ( !actorPos || !threatPos ) return -1;
+	int bestIdx = -1;
+	float bestScore = -1e9f;
+	const float maxRangeSq = maxRange * maxRange;
+
+	for ( size_t i = 0; i < coverSlots_.size(); ++i )
+	{
+		const CoverSlot& c = coverSlots_[i];
+		if ( !c.active ) continue;
+		if ( c.reservedByEntNum >= 0 && c.reservedByEntNum != entNum ) continue;
+		const float d2 = DistSq3( actorPos, c.origin );
+		if ( d2 > maxRangeSq ) continue;
+
+		// Directional cover check: coverNormal should face toward threat (shielding actor behind it).
+		float tx = threatPos[0] - c.origin[0];
+		float ty = threatPos[1] - c.origin[1];
+		const float tLen = std::sqrt( tx * tx + ty * ty );
+		float align = 0.0f;
+		if ( tLen > 1e-3f )
+		{
+			align = ( tx * c.coverNormal[0] + ty * c.coverNormal[1] ) / tLen;
+		}
+		if ( align < 0.25f ) continue;
+
+		const float hazPen = EvaluatePointHazardCost( c.origin, AiFaction::Generic ) * 60.0f;
+		const float score = align * 200.0f - std::sqrt( d2 ) * 0.4f - hazPen;
+		if ( score > bestScore )
+		{
+			bestScore = score;
+			bestIdx = static_cast<int>( i );
+		}
+	}
+
+	if ( bestIdx >= 0 )
+	{
+		ReleaseCoverForEntity( entNum );
+		coverSlots_[static_cast<size_t>( bestIdx )].reservedByEntNum = entNum;
+		if ( outPos )
+		{
+			std::memcpy( outPos, coverSlots_[static_cast<size_t>( bestIdx )].origin, sizeof( float ) * 3 );
+		}
+		return coverSlots_[static_cast<size_t>( bestIdx )].id;
+	}
+	return -1;
+}
+
+void UnifiedAiSystem::ReleaseCoverForEntity( int entNum )
+{
+	for ( CoverSlot& c : coverSlots_ )
+	{
+		if ( c.reservedByEntNum == entNum )
+		{
+			c.reservedByEntNum = -1;
+		}
+	}
+}
+
+void UnifiedAiSystem::ReportSoundStimulus( const float origin[3], float radius, int sourceEntNum, float nowSec, float durationSec )
+{
+	if ( !origin || radius <= 0.0f ) return;
+	SoundStimulus st;
+	std::memcpy( st.origin, origin, sizeof( st.origin ) );
+	st.radius = radius;
+	st.sourceEntNum = sourceEntNum;
+	st.expireTimeSec = nowSec + std::max( 0.25f, durationSec );
+	if ( sounds_.size() >= 64 )
+	{
+		sounds_.erase( sounds_.begin() );
+	}
+	sounds_.push_back( st );
+}
+
+bool UnifiedAiSystem::QueryAudibleThreat( const float listenerPos[3], float nowSec, float outPos[3], int* outSourceEnt ) const
+{
+	if ( !listenerPos ) return false;
+	for ( auto it = sounds_.rbegin(); it != sounds_.rend(); ++it )
+	{
+		if ( it->expireTimeSec < nowSec ) continue;
+		if ( DistSq3( listenerPos, it->origin ) <= it->radius * it->radius )
+		{
+			if ( outPos ) std::memcpy( outPos, it->origin, sizeof( float ) * 3 );
+			if ( outSourceEnt ) *outSourceEnt = it->sourceEntNum;
+			return true;
+		}
+	}
+	return false;
+}
+
+float UnifiedAiSystem::ComputeEffectiveVisionRange( float baseRange,
+													const float observerPos[3],
+													const float targetPos[3],
+													int targetEntNum,
+													AiFaction observerFaction ) const
+{
+	float range = std::max( 0.0f, baseRange );
+	const FactionAiProfile& prof = GetFactionProfile( observerFaction );
+
+	// Deck Blackout cuts visual detection based on faction sensor capability.
+	const DeckAlertLevel alert = ShipDeckGraph::Get().GetAlertAtPoint( targetPos ? targetPos : observerPos );
+	if ( alert == DeckAlertLevel::Blackout || EpsGridManager::Get().IsBlackout() )
+	{
+		range *= prof.blackoutVisionScale;
+	}
+
+	// CloakSystemManager visibility gate (tachyon-tagged targets bypass stealth).
+	if ( targetEntNum >= 0 )
+	{
+		const auto& cloak = CloakSystemManager::Get();
+		const CloakState cs = cloak.GetState( targetEntNum );
+		if ( cs == CloakState::Cloaked && !cloak.IsTachyonTagged( targetEntNum ) )
+		{
+			range = std::min( range, 96.0f );
+		}
+		else if ( cs == CloakState::Flickering && !cloak.IsTachyonTagged( targetEntNum ) )
+		{
+			range *= 0.65f;
+		}
+	}
+	return range;
+}
+
+AiGroupBlackboard& UnifiedAiSystem::FindOrCreateGroup( int groupId )
+{
+	for ( AiGroupBlackboard& g : groups_ )
+	{
+		if ( g.groupId == groupId ) return g;
+	}
+	AiGroupBlackboard g;
+	g.groupId = groupId;
+	groups_.push_back( std::move( g ) );
+	return groups_.back();
+}
+
+const AiGroupBlackboard* UnifiedAiSystem::FindGroupConst( int groupId ) const
+{
+	for ( const AiGroupBlackboard& g : groups_ )
+	{
+		if ( g.groupId == groupId ) return &g;
+	}
+	return nullptr;
+}
+
+void UnifiedAiSystem::UpsertGroupMember( int groupId, int entNum, AiFaction faction, const float origin[3] )
+{
+	AiGroupBlackboard& g = FindOrCreateGroup( groupId );
+	for ( AiGroupMemberState& m : g.members )
+	{
+		if ( m.entNum == entNum )
+		{
+			m.faction = faction;
+			if ( origin ) std::memcpy( m.origin, origin, sizeof( m.origin ) );
+			return;
+		}
+	}
+	AiGroupMemberState m;
+	m.entNum = entNum;
+	m.faction = faction;
+	if ( origin ) std::memcpy( m.origin, origin, sizeof( m.origin ) );
+	g.members.push_back( m );
+}
+
+void UnifiedAiSystem::RemoveGroupMember( int entNum )
+{
+	ReleaseCoverForEntity( entNum );
+	for ( AiGroupBlackboard& g : groups_ )
+	{
+		g.members.erase(
+			std::remove_if( g.members.begin(), g.members.end(),
+							[entNum]( const AiGroupMemberState& m ) { return m.entNum == entNum; } ),
+			g.members.end() );
+	}
+}
+
+void UnifiedAiSystem::ShareThreatWithGroup( int groupId, int threatEntNum, const float threatPos[3], float nowSec )
+{
+	if ( !threatPos ) return;
+	AiGroupBlackboard& g = FindOrCreateGroup( groupId );
+	g.hasSharedThreat = true;
+	g.sharedThreatEntNum = threatEntNum;
+	std::memcpy( g.sharedThreatPos, threatPos, sizeof( g.sharedThreatPos ) );
+	g.sharedThreatTimeSec = nowSec;
+}
+
+bool UnifiedAiSystem::GetSharedGroupThreat( int groupId, float nowSec, float outPos[3], int* outEntNum ) const
+{
+	const AiGroupBlackboard* g = FindGroupConst( groupId );
+	if ( !g || !g->hasSharedThreat || ( nowSec - g->sharedThreatTimeSec ) > 8.0f )
+	{
+		return false;
+	}
+	if ( outPos ) std::memcpy( outPos, g->sharedThreatPos, sizeof( float ) * 3 );
+	if ( outEntNum ) *outEntNum = g->sharedThreatEntNum;
+	return true;
+}
+
+AiGroupRole UnifiedAiSystem::AssignTacticalRole( int groupId, int entNum, AiFaction faction )
+{
+	if ( faction == AiFaction::AmbientCrew )
+	{
+		return AiGroupRole::AmbientWork;
+	}
+	AiGroupBlackboard& g = FindOrCreateGroup( groupId );
+	int suppressors = 0;
+	int flankers = 0;
+	AiGroupMemberState* self = nullptr;
+	for ( AiGroupMemberState& m : g.members )
+	{
+		if ( m.entNum == entNum )
+		{
+			self = &m;
+		}
+		else if ( m.role == AiGroupRole::Suppress || m.role == AiGroupRole::HoldCover )
+		{
+			++suppressors;
+		}
+		else if ( m.role == AiGroupRole::Flank )
+		{
+			++flankers;
+		}
+	}
+	const FactionAiProfile& prof = GetFactionProfile( faction );
+	AiGroupRole role = AiGroupRole::Suppress;
+	if ( suppressors > 0 && flankers <= suppressors && prof.flankPreference >= 0.5f )
+	{
+		role = AiGroupRole::Flank;
+	}
+	else if ( !prof.neverTakesCover && prof.coverPreference >= 0.7f )
+	{
+		role = AiGroupRole::HoldCover;
+	}
+	if ( self )
+	{
+		self->role = role;
+	}
+	return role;
+}
+
+AiCalloutKind UnifiedAiSystem::RequestGroupCallout( int groupId, AiCalloutKind desired, float nowSec )
+{
+	if ( desired == AiCalloutKind::None ) return AiCalloutKind::None;
+	AiGroupBlackboard& g = FindOrCreateGroup( groupId );
+	if ( nowSec < g.nextCalloutTimeSec )
+	{
+		return AiCalloutKind::None;
+	}
+	g.nextCalloutTimeSec = nowSec + 3.5f;
+	return desired;
+}
+
+bool UnifiedAiSystem::ComputeLineOfFireSidestep( const float playerPos[3],
+												 const float playerAimDir[3],
+												 const float allyPos[3],
+												 float outTargetPos[3] )
+{
+	if ( !playerPos || !playerAimDir || !allyPos || !outTargetPos ) return false;
+	const float rx = allyPos[0] - playerPos[0];
+	const float ry = allyPos[1] - playerPos[1];
+	const float aLen = std::sqrt( playerAimDir[0] * playerAimDir[0] + playerAimDir[1] * playerAimDir[1] );
+	if ( aLen < 1e-4f ) return false;
+	const float ax = playerAimDir[0] / aLen;
+	const float ay = playerAimDir[1] / aLen;
+	const float along = rx * ax + ry * ay;
+	if ( along < 24.0f || along > 384.0f ) return false;
+
+	const float perpX = -ay;
+	const float perpY = ax;
+	const float lateral = rx * perpX + ry * perpY;
+	if ( std::fabs( lateral ) > 36.0f ) return false;
+
+	const float sideSign = ( lateral >= 0.0f ) ? 1.0f : -1.0f;
+	outTargetPos[0] = allyPos[0] + perpX * sideSign * 64.0f;
+	outTargetPos[1] = allyPos[1] + perpY * sideSign * 64.0f;
+	outTargetPos[2] = allyPos[2];
+	return true;
+}
+
+AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx )
+{
+	AiActorIntent intent;
+	// Invariant: SCRIPTED scenes and dialogues always keep strict priority.
+	if ( ctx.scriptedLocked )
+	{
+		intent.action = AiActionKind::ScriptedOverride;
+		return intent;
+	}
+
+	const FactionAiProfile& prof = GetFactionProfile( ctx.faction );
+	UpsertGroupMember( ctx.groupId, ctx.entNum, ctx.faction, ctx.origin );
+
+	// 1. Hazard evasion (fires, breaches for non-mag-boot actors).
+	const float curHazard = EvaluatePointHazardCost( ctx.origin, ctx.faction );
+	if ( curHazard >= 1.5f )
+	{
+		intent.action = AiActionKind::ReactHazard;
+		intent.role = ( ctx.faction == AiFaction::AmbientCrew ) ? AiGroupRole::Evacuate : AiGroupRole::HoldCover;
+		intent.hasMoveTarget = true;
+		float escape[3]{ ctx.origin[0] + 160.0f, ctx.origin[1], ctx.origin[2] };
+		ComputeHazardDetourPoint( ctx.origin, escape, ctx.faction, escape );
+		std::memcpy( intent.moveTarget, escape, sizeof( intent.moveTarget ) );
+		intent.moveSpeed = 260.0f;
+		intent.emotionTag = 4; // Fear / Alert
+		intent.callout = RequestGroupCallout( ctx.groupId, AiCalloutKind::HazardWarning, ctx.nowSec );
+		return intent;
+	}
+
+	// 2. AmbientCrew non-combat smart-object loop (evacuates on Red Alert).
+	if ( ctx.faction == AiFaction::AmbientCrew )
+	{
+		const DeckAlertLevel alert = ShipDeckGraph::Get().GetAlertAtPoint( ctx.origin );
+		if ( alert == DeckAlertLevel::RedAlert || alert == DeckAlertLevel::Blackout )
+		{
+			intent.action = AiActionKind::ReactHazard;
+			intent.role = AiGroupRole::Evacuate;
+			intent.emotionTag = 4;
+			return intent;
+		}
+		if ( ctx.hasSmartObject )
+		{
+			intent.action = AiActionKind::OperateSmartObject;
+			intent.role = AiGroupRole::AmbientWork;
+			intent.hasMoveTarget = true;
+			std::memcpy( intent.moveTarget, ctx.smartObjectPos, sizeof( intent.moveTarget ) );
+			intent.hasLookTarget = true;
+			std::memcpy( intent.lookTarget, ctx.smartObjectPos, sizeof( intent.lookTarget ) );
+			intent.moveSpeed = 120.0f;
+			intent.actingPose = ActingPoseKind::ConsoleWork;
+		}
+		return intent;
+	}
+
+	// 3. Friendly ally line-of-fire avoidance (never block player's aim).
+	if ( ctx.isPlayerAlly && ctx.playerAimingThroughMe )
+	{
+		float sidestep[3]{};
+		if ( ComputeLineOfFireSidestep( ctx.threatPos, ctx.playerAimDir, ctx.origin, sidestep ) )
+		{
+			intent.action = AiActionKind::AvoidLineOfFire;
+			intent.avoidingLineOfFire = true;
+			intent.hasMoveTarget = true;
+			std::memcpy( intent.moveTarget, sidestep, sizeof( intent.moveTarget ) );
+			intent.moveSpeed = 240.0f;
+			return intent;
+		}
+	}
+
+	// 4. Explicit player squad tactical order (SQUAD-01 unified into GroupCoordinator).
+	if ( ctx.isPlayerAlly && ctx.hasSquadOrder )
+	{
+		intent.action = AiActionKind::ExecuteSquadTask;
+		intent.role = AiGroupRole::Engineer;
+		intent.hasMoveTarget = true;
+		std::memcpy( intent.moveTarget, ctx.squadOrderPos, sizeof( intent.moveTarget ) );
+		intent.moveSpeed = 235.0f;
+		intent.actingPose = ActingPoseKind::TricorderScan;
+		return intent;
+	}
+
+	// 5. Combat decision tree driven by faction profile + GroupBlackboard.
+	float threatPos[3]{};
+	bool haveThreat = ctx.hasThreat;
+	if ( haveThreat )
+	{
+		std::memcpy( threatPos, ctx.threatPos, sizeof( threatPos ) );
+		if ( prof.collectiveThreatShare )
+		{
+			ShareThreatWithGroup( ctx.groupId, ctx.threatEntNum, threatPos, ctx.nowSec );
+		}
+	}
+	else
+	{
+		haveThreat = GetSharedGroupThreat( ctx.groupId, ctx.nowSec, threatPos ) ||
+					 QueryAudibleThreat( ctx.origin, ctx.nowSec, threatPos );
+	}
+
+	if ( !haveThreat )
+	{
+		return intent;
+	}
+
+	intent.hasLookTarget = true;
+	std::memcpy( intent.lookTarget, threatPos, sizeof( intent.lookTarget ) );
+	const AiGroupRole role = AssignTacticalRole( ctx.groupId, ctx.entNum, ctx.faction );
+	intent.role = role;
+
+	// Klingon / Swarm melee charge on shield break.
+	if ( prof.meleeOnShieldBreak >= 0.7f && ctx.shieldPct <= 15.0f )
+	{
+		intent.action = AiActionKind::MeleeCharge;
+		intent.role = AiGroupRole::MeleeCharge;
+		intent.hasMoveTarget = true;
+		std::memcpy( intent.moveTarget, threatPos, sizeof( intent.moveTarget ) );
+		intent.moveSpeed = 290.0f;
+		intent.fireWeapon = true;
+		intent.emotionTag = 3; // Angry
+		intent.callout = RequestGroupCallout( ctx.groupId, AiCalloutKind::ShieldsDown, ctx.nowSec );
+		return intent;
+	}
+
+	// Flush entrenched player with grenade / disruptor.
+	if ( !prof.neverTakesCover && ctx.threatBehindCoverSec >= prof.flushCoverDelaySec )
+	{
+		intent.action = AiActionKind::FlushGrenade;
+		intent.role = AiGroupRole::FlushGrenade;
+		intent.requestGrenade = true;
+		intent.fireWeapon = true;
+		intent.callout = RequestGroupCallout( ctx.groupId, AiCalloutKind::FlushCover, ctx.nowSec );
+		return intent;
+	}
+
+	// Romulan / Hirogen cloaked flank.
+	if ( role == AiGroupRole::Flank && prof.cloakFlankWeight >= 0.5f )
+	{
+		intent.action = AiActionKind::FlankCloaked;
+		intent.requestCloak = true;
+		float dx = threatPos[0] - ctx.origin[0];
+		float dy = threatPos[1] - ctx.origin[1];
+		const float len = std::max( 1.0f, std::sqrt( dx * dx + dy * dy ) );
+		intent.hasMoveTarget = true;
+		intent.moveTarget[0] = threatPos[0] - ( dy / len ) * 180.0f;
+		intent.moveTarget[1] = threatPos[1] + ( dx / len ) * 180.0f;
+		intent.moveTarget[2] = threatPos[2];
+		intent.moveSpeed = 250.0f;
+		intent.callout = RequestGroupCallout( ctx.groupId, AiCalloutKind::Flanking, ctx.nowSec );
+		return intent;
+	}
+
+	// Cover reservation when shields are low or faction favors cover.
+	if ( !prof.neverTakesCover && ( ctx.shieldPct < 40.0f || role == AiGroupRole::HoldCover ) )
+	{
+		float coverPos[3]{};
+		if ( ReserveBestCover( ctx.entNum, ctx.origin, threatPos, 640.0f, coverPos ) >= 0 )
+		{
+			intent.action = AiActionKind::UseCover;
+			intent.hasMoveTarget = true;
+			std::memcpy( intent.moveTarget, coverPos, sizeof( intent.moveTarget ) );
+			intent.moveSpeed = 230.0f;
+			intent.fireWeapon = ( ctx.shieldPct >= 25.0f );
+			return intent;
+		}
+	}
+
+	// Default: Borg relentless advance or squad suppression fire.
+	intent.action = prof.neverTakesCover ? AiActionKind::MoveTactical : AiActionKind::SuppressFire;
+	intent.hasMoveTarget = prof.neverTakesCover;
+	if ( intent.hasMoveTarget )
+	{
+		std::memcpy( intent.moveTarget, threatPos, sizeof( intent.moveTarget ) );
+		intent.moveSpeed = ( ctx.faction == AiFaction::Borg ) ? 150.0f : 240.0f;
+	}
+	intent.fireWeapon = true;
+	return intent;
+}
+
+void UnifiedAiSystem::Tick( float nowSec )
+{
+	sounds_.erase(
+		std::remove_if( sounds_.begin(), sounds_.end(),
+						[nowSec]( const SoundStimulus& s ) { return s.expireTimeSec < nowSec; } ),
+		sounds_.end() );
+}
+
+void UnifiedAiSystem::Archive( Archiver& arc )
+{
+#ifdef HAZARD_SIM_MODULE
+	int hCount = static_cast<int>( hazards_.size() );
+	arc.ArchiveInteger( &hCount );
+	if ( arc.Loading() )
+	{
+		hCount = std::clamp( hCount, 0, 512 );
+		hazards_.resize( static_cast<size_t>( hCount ) );
+	}
+	for ( int i = 0; i < hCount; ++i )
+	{
+		NavHazardVolume& h = hazards_[static_cast<size_t>( i )];
+		arc.ArchiveInteger( &h.id );
+		int k = static_cast<int>( h.kind );
+		arc.ArchiveInteger( &k );
+		if ( arc.Loading() ) h.kind = static_cast<NavHazardKind>( std::clamp( k, 0, 3 ) );
+		for ( int c = 0; c < 3; ++c ) arc.ArchiveFloat( &h.origin[c] );
+		arc.ArchiveFloat( &h.radius );
+		arc.ArchiveFloat( &h.costMultiplier );
+		arc.ArchiveBool( &h.active );
+	}
+#else
+	(void)arc;
+#endif
+}
+
+} // namespace hz_sim

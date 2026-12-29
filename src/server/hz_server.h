@@ -106,6 +106,19 @@ struct EntitySnapshot
 	bool magBootsActive = false;
 	bool suitShieldActive = false;
 	bool actorDowned = false;
+
+	// ACT-01: procedural acting, emotion, Vulcan/species facial profile, LCARS Hand IK, gaze override.
+	int actingPose = 0;
+	int emotionTag = 0;
+	float emotionWeight = 0.0f;
+	uint32_t facialProfileFlags = 0;
+	bool hasHandIk = false;
+	int handIkSide = 1;
+	float handIkWorldPos[3] = { 0.0f, 0.0f, 0.0f };
+	float handIkWorldNormal[3] = { 0.0f, 0.0f, 1.0f };
+	float lcarsTapRateHz = 0.0f;
+	bool hasGazeOverride = false;
+	float gazeWorldPos[3] = { 0.0f, 0.0f, 0.0f };
 };
 
 struct SquadMemberSnapshot
@@ -197,11 +210,19 @@ struct PlayerSnapshot
 	float collectiveSyncRadius = 1024.0f;
 	int collectiveSyncFreqBand = 0;
 
-	// Zero-G / vacuum (ZEROG-01).
+	// Zero-G / vacuum (ZEROG-01 / ZEROG-02).
 	int zeroGMode = 0;
 	bool inVacuum = false;
 	float o2Pct = 100.0f;
 	bool helmetSealed = false;
+	float magNormal[3] = { 0.0f, 0.0f, 1.0f };
+
+	// ShipDeckGraph + ShipCrisisDirector + FocusInteractable (ARCH-02).
+	int deckAlertLevel = 0; // 0=Normal, 1=Yellow, 2=Red, 3=Blackout
+	int crisisTelegraphKind = 0;
+	float crisisTelegraphSec = 0.0f;
+	float sectorPressure = 1.0f;
+	int focusProgressPct = 0;
 
 	// Squad telemetry & contextual marker (SQUAD-01).
 	SquadMemberSnapshot squadMembers[3]{};

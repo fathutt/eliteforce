@@ -159,6 +159,9 @@ struct CameraRuntimeState
     float exitStartAng[3] = {0.0f, 0.0f, 0.0f};
     float exitStartFov = 90.0f;
 
+    // ZEROG-02: Smooth quaternion up-alignment for arbitrary-normal wall & ceiling mag-boot walking.
+    float magUpQuat[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+
     // ENG-40 / ENG-42: DF3 tactile FPS weapon inertia + context-aware TPS camera state.
     df3_gcam::FpsCamState fpsRig{};
     df3_gcam::FpsWeaponOutput fpsWeapOut{};
@@ -800,10 +803,45 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         const float* activeAng = (!ps.cinematic && ps.hasLiveViewAngles) ? ps.liveViewAngles : ps.viewangles;
 
         // Compute basis from active viewangles for lateral strafe roll & bob placement.
+        // ZEROG-02: SLERP magUpQuat toward ps.magNormal while mag-locked/Zero-G, or identity in 1g.
+        float targetUpQuat[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        if (ps.zeroGMode != 0) {
+            df3::camera::BuildUpAlignmentQuatXYZW(ps.magNormal, targetUpQuat);
+        }
+        if (teleported || !gCam.hasPrevPs) {
+            for (int k = 0; k < 4; ++k) {
+                gCam.magUpQuat[k] = targetUpQuat[k];
+            }
+        } else {
+            const float upAlpha = df3::camera::ExpSmoothingAlpha(dt, 0.14f);
+            float blendedUp[4];
+            df3_cam::QuatSlerp(gCam.magUpQuat, targetUpQuat, upAlpha, blendedUp);
+            for (int k = 0; k < 4; ++k) {
+                gCam.magUpQuat[k] = blendedUp[k];
+            }
+        }
+        const bool nonVerticalUp = (std::fabs(gCam.magUpQuat[3]) < 0.99995f);
+        float magUp[3] = {0.0f, 0.0f, 1.0f};
+        if (nonVerticalUp) {
+            constexpr float kWorldUp[3] = {0.0f, 0.0f, 1.0f};
+            df3::camera::RotateVecByQuatXYZW(gCam.magUpQuat, kWorldUp, magUp);
+        }
+        for (int k = 0; k < 3; ++k) {
+            outCam.magUp[k] = magUp[k];
+        }
+
         float eyeAxis[3][3];
-        CamAnglesToAxis(activeAng, eyeAxis);
+        if (nonVerticalUp) {
+            float localQ[4], worldQ[4];
+            df3_cam::QuakeEulerDegToQuat(activeAng, localQ);
+            df3_cam::QuatMultiply(gCam.magUpQuat, localQ, worldQ);
+            df3::camera::QuatToViewAxisXYZW(worldQ, eyeAxis);
+        } else {
+            CamAnglesToAxis(activeAng, eyeAxis);
+        }
         const float rightVec[3] = {-eyeAxis[1][0], -eyeAxis[1][1], -eyeAxis[1][2]};
-        const float sideVel = ps.velocity[0] * rightVec[0] + ps.velocity[1] * rightVec[1];
+        const float sideVel =
+            ps.velocity[0] * rightVec[0] + ps.velocity[1] * rightVec[1] + ps.velocity[2] * rightVec[2];
         const float targetStrafeRoll = std::clamp(sideVel / 320.0f, -1.0f, 1.0f) * 1.4f;
         gCam.strafeRoll += (targetStrafeRoll - gCam.strafeRoll) * df3::camera::ExpSmoothingAlpha(dt, 0.085f);
 
@@ -811,11 +849,11 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         const float bobZoomScale = zoomed ? 0.20f : 1.0f;
         const float camBobZ = std::sin(gCam.bobPhase * 2.0f) * 0.36f * gCam.bobAmpSmooth * bobZoomScale;
         const float camBobRight = std::sin(gCam.bobPhase) * 0.18f * gCam.bobAmpSmooth * bobZoomScale;
+        const float eyeAlongUp = gCam.smoothViewheight + gCam.stepOffset + gCam.landDipPos + camBobZ;
 
-        outCam.viewOrg[0] = renderOrg[0] + rightVec[0] * camBobRight;
-        outCam.viewOrg[1] = renderOrg[1] + rightVec[1] * camBobRight;
-        outCam.viewOrg[2] =
-            renderOrg[2] + gCam.smoothViewheight + gCam.stepOffset + gCam.landDipPos + camBobZ;
+        outCam.viewOrg[0] = renderOrg[0] + rightVec[0] * camBobRight + magUp[0] * eyeAlongUp;
+        outCam.viewOrg[1] = renderOrg[1] + rightVec[1] * camBobRight + magUp[1] * eyeAlongUp;
+        outCam.viewOrg[2] = renderOrg[2] + rightVec[2] * camBobRight + magUp[2] * eyeAlongUp;
 
         // 3. Angles: strafe roll + bob cadence + landing pitch + weapon kick + flinch + trauma shake.
         const float camBobPitch = std::cos(gCam.bobPhase * 2.0f) * 0.16f * gCam.bobAmpSmooth * bobZoomScale;
@@ -892,6 +930,15 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
             float estFx = effectiveFov, estFy = 40.0f;
             df3::camera::ComputeHorPlusFov(effectiveFov, viewportWidth, viewportHeight, aspectAdjust, estFx, estFy);
             ApplyCinematicDrift(gCam.accumTimeSec, estFx, gCam.trauma, outCam.viewAng);
+        }
+
+        // ZEROG-02: publish full orthonormal viewAxis when magUpQuat is rotated off world +Z.
+        if (nonVerticalUp && !outCam.inCutsceneBlend) {
+            float localQ[4], finalQ[4];
+            df3_cam::QuakeEulerDegToQuat(outCam.viewAng, localQ);
+            df3_cam::QuatMultiply(gCam.magUpQuat, localQ, finalQ);
+            df3::camera::QuatToViewAxisXYZW(finalQ, outCam.viewAxis);
+            outCam.hasViewAxis = true;
         }
     }
 

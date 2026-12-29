@@ -64,6 +64,115 @@ ZeroGSystem& ZeroGSystem::Get()
 	return instance;
 }
 
+void ZeroGSystem::NormalizeOrUp( const float in[3], float out[3] )
+{
+	if ( !out ) return;
+	if ( !in )
+	{
+		out[0] = 0.0f; out[1] = 0.0f; out[2] = 1.0f;
+		return;
+	}
+	const float len = std::sqrt( in[0] * in[0] + in[1] * in[1] + in[2] * in[2] );
+	if ( len < 1e-4f )
+	{
+		out[0] = 0.0f; out[1] = 0.0f; out[2] = 1.0f;
+		return;
+	}
+	out[0] = in[0] / len;
+	out[1] = in[1] / len;
+	out[2] = in[2] / len;
+}
+
+void ZeroGSystem::BuildUpAlignmentQuat( const float magNormal[3], float outQuat[4] )
+{
+	if ( !outQuat ) return;
+	float n[3];
+	NormalizeOrUp( magNormal, n );
+	// Shortest-arc quaternion rotating world +Z (0,0,1) onto n.
+	const float dot = n[2];
+	if ( dot > 0.9999f )
+	{
+		outQuat[0] = 0.0f; outQuat[1] = 0.0f; outQuat[2] = 0.0f; outQuat[3] = 1.0f;
+		return;
+	}
+	if ( dot < -0.9999f )
+	{
+		// Exact 180-deg inverted ceiling: clean roll around world X axis.
+		outQuat[0] = 1.0f; outQuat[1] = 0.0f; outQuat[2] = 0.0f; outQuat[3] = 0.0f;
+		return;
+	}
+	// cross((0,0,1), n) = (-n.y, n.x, 0)
+	const float qx = -n[1];
+	const float qy = n[0];
+	const float qz = 0.0f;
+	const float qw = 1.0f + dot;
+	const float qLen = std::sqrt( qx * qx + qy * qy + qz * qz + qw * qw );
+	outQuat[0] = qx / qLen;
+	outQuat[1] = qy / qLen;
+	outQuat[2] = qz / qLen;
+	outQuat[3] = qw / qLen;
+}
+
+void ZeroGSystem::RotateVecByQuat( const float q[4], const float v[3], float out[3] )
+{
+	if ( !q || !v || !out ) return;
+	// v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v)
+	const float tx = 2.0f * ( q[1] * v[2] - q[2] * v[1] );
+	const float ty = 2.0f * ( q[2] * v[0] - q[0] * v[2] );
+	const float tz = 2.0f * ( q[0] * v[1] - q[1] * v[0] );
+	out[0] = v[0] + q[3] * tx + ( q[1] * tz - q[2] * ty );
+	out[1] = v[1] + q[3] * ty + ( q[2] * tx - q[0] * tz );
+	out[2] = v[2] + q[3] * tz + ( q[0] * ty - q[1] * tx );
+}
+
+void ZeroGSystem::ComputeMagBasis( const float magNormal[3],
+								   const float viewAnglesDeg[3],
+								   float outFwd[3],
+								   float outLeft[3],
+								   float outUp[3] )
+{
+	constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+	const float pitch = ( viewAnglesDeg ? viewAnglesDeg[0] : 0.0f ) * kDegToRad;
+	const float yaw   = ( viewAnglesDeg ? viewAnglesDeg[1] : 0.0f ) * kDegToRad;
+	const float cp = std::cos( pitch ), sp = std::sin( pitch );
+	const float cy = std::cos( yaw ),   sy = std::sin( yaw );
+	// Local tangent frame before aligning +Z onto magNormal (+left convention).
+	const float localFwd[3]  = { cp * cy, cp * sy, -sp };
+	const float localLeft[3] = { -sy, cy, 0.0f };
+	const float localUp[3]   = { 0.0f, 0.0f, 1.0f };
+	float q[4];
+	BuildUpAlignmentQuat( magNormal, q );
+	if ( outFwd )  RotateVecByQuat( q, localFwd, outFwd );
+	if ( outLeft ) RotateVecByQuat( q, localLeft, outLeft );
+	if ( outUp )   RotateVecByQuat( q, localUp, outUp );
+}
+
+void ZeroGSystem::ComputeMagEyePos( const float origin[3],
+									const float magNormal[3],
+									float viewheight,
+									float outEye[3] )
+{
+	if ( !origin || !outEye ) return;
+	float n[3];
+	NormalizeOrUp( magNormal, n );
+	outEye[0] = origin[0] + n[0] * viewheight;
+	outEye[1] = origin[1] + n[1] * viewheight;
+	outEye[2] = origin[2] + n[2] * viewheight;
+}
+
+void ZeroGSystem::ProjectWishOntoPlane( const float wishVel[3],
+										const float planeNormal[3],
+										float outVel[3] )
+{
+	if ( !wishVel || !outVel ) return;
+	float n[3];
+	NormalizeOrUp( planeNormal, n );
+	const float d = wishVel[0] * n[0] + wishVel[1] * n[1] + wishVel[2] * n[2];
+	outVel[0] = wishVel[0] - n[0] * d;
+	outVel[1] = wishVel[1] - n[1] * d;
+	outVel[2] = wishVel[2] - n[2] * d;
+}
+
 void ZeroGSystem::Reset()
 {
 	globalZeroG_ = false;
@@ -682,9 +791,16 @@ void ZeroGSystem::Archive( Archiver& arc )
 	arc.ArchiveFloat( &playerState_.magLeapCooldown );
 	arc.ArchiveBool( &playerState_.magLeaping );
 	arc.ArchiveFloat( &playerState_.o2DamageAccum );
+	for ( int c = 0; c < 3; ++c )
+	{
+		arc.ArchiveFloat( &playerState_.magNormal[c] );
+		arc.ArchiveFloat( &playerState_.magLeapTargetNormal[c] );
+	}
+	arc.ArchiveBool( &playerState_.hasMagLeapTargetNormal );
 	if ( arc.Loading() )
 	{
 		playerState_.mode = static_cast<ZeroGMode>( std::clamp( pMode, 0, 2 ) );
+		NormalizeOrUp( playerState_.magNormal, playerState_.magNormal );
 	}
 
 	int zCount = static_cast<int>( zones_.size() );

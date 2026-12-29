@@ -19,6 +19,7 @@
 #include "object.h"
 #include "cloak_system.h"
 #include "eps_grid.h"
+#include "ai_unified.h"
 
 //======================================
 // SensoryPerception Implementation
@@ -1080,10 +1081,13 @@ void SensoryPerception::SetVisionDistance( float vision_distance )
 //
 float SensoryPerception::GetVisionDistance()
 {
-	if ( act && ( act->actortype == IS_ENEMY || act->actortype == IS_MONSTER ) &&
-		 hz_sim::EpsGridManager::Get().IsBlackout() )
+	if ( act )
 	{
-		return _vision_distance * 0.55f;
+		const float obsPos[3] = { act->origin.x, act->origin.y, act->origin.z };
+		const hz_sim::AiFaction faction = hz_sim::UnifiedAiSystem::InferFactionFromName(
+			act->targetname.c_str(), act->actortype == IS_TEAMMATE );
+		return hz_sim::UnifiedAiSystem::Get().ComputeEffectiveVisionRange(
+			_vision_distance, obsPos, obsPos, -1, faction );
 	}
 	return _vision_distance;
 }

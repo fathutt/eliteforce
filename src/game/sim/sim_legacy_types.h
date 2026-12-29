@@ -1254,6 +1254,7 @@ typedef struct playerState_s {
    int         feetfalling;
    vec3_t      falldir;
 	trace_t		groundTrace;
+	vec3_t		magNormal;		// ZEROG-02: surface normal for arbitrary-plane mag-boot walking
 
 	int			clientNum;		// ranges from 0 to MAX_CLIENTS-1
 

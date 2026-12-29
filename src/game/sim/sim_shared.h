@@ -151,6 +151,8 @@ typedef enum {
 #define PMF_ENEMY_TARGETED							( 1<<16 )	// An enemy is targeted.
 #define PMF_RADAR_MODE								( 1<<17 )	// the mode of the radar ( simple: 0, detailed : 1)
 #define PMF_DISABLE_INVENTORY						( 1<<18 )	// disables the player's inventory
+#define PMF_MAG_LOCK								( 1<<19 )	// ZEROG-02: mag-boot locked to arbitrary surface normal
+#define PMF_ZEROG_SYMMETRIC_HULL					( 1<<20 )	// ZEROG-02: centered symmetric hull in zero-G
 #define PMF_SCANNER									( 1<<22 )	// has a scanner
 #define PMF_ZOOM									( 1<<23 )	// zoom is active
 #define	PMF_LEAN_LEFT								( 1<<24 )	// player is leaning left

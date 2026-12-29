@@ -102,6 +102,14 @@ struct AnimEvalInput
 	float facialVisemeWeight = 0.0f;
 	int facialEmotion = 0;
 	float facialEmotionWeight = 0.0f;
+	float facialVoiceEnergy = 0.0f;
+	uint32_t facialProfileFlags = 0;
+	int actingPose = 0;
+	bool hasHandIk = false;
+	int handIkSide = 1;
+	float handIkWorldPos[3] = { 0.0f, 0.0f, 0.0f };
+	float handIkWorldNormal[3] = { 0.0f, 0.0f, 1.0f };
+	float lcarsTapRateHz = 0.0f;
 	AnimFootIkInput footIk{};
 };
 
@@ -115,6 +123,7 @@ struct AnimEvalOutput
 	int resolvedLegsFrame = 0;
 	int resolvedTorsoFrame = 0;
 	float blinkWeight = 0.0f;
+	bool lcarsTapFired = false;
 	AnimFacialMorphWeights facialMorphs{};
 	std::vector<AnimFiredMarker> firedMarkers;
 };

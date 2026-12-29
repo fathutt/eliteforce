@@ -217,8 +217,30 @@ inline const char *DF3_HudContextMarkerLabel( int kind )
 	case 5: return "HOLD POSITION";
 	case 6: return "BREACH DOOR";
 	case 7: return "PLACE ENHANCER";
+	case 8: return "USE";
+	case 9: return "TALK";
+	case 10: return "TRICORDER SCAN";
+	case 11: return "TRICORDER REPAIR";
+	case 12: return "TRICORDER HACK";
+	case 13: return "PHASER CUT";
+	case 14: return "PHASER WELD";
+	case 15: return "MAG-LEAP";
 	default: return nullptr;
 	}
+}
+
+inline const char *DF3_HudContextMarkerKey( int kind )
+{
+	if ( kind >= 1 && kind <= 7 ) {
+		return "F/V";
+	}
+	if ( kind == 8 || kind == 9 || kind == 15 ) {
+		return "E";
+	}
+	if ( kind >= 10 && kind <= 14 ) {
+		return "LMB";
+	}
+	return "F";
 }
 
 inline void DF3_HudClampMarkerScreen( float nx, float ny, float &outLeftPct, float &outTopPct )

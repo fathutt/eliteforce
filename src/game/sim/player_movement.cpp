@@ -846,32 +846,74 @@ void Player::ClientMove( usercmd_t *ucmd )
 		pst.mode = hz_sim::ZeroGMode::Gravity;
 		pst.magLocked = false;
 		pst.magLeaping = false;
+		pst.hasMagLeapTargetNormal = false;
+		pst.magNormal[0] = 0.0f;
+		pst.magNormal[1] = 0.0f;
+		pst.magNormal[2] = 1.0f;
+		client->ps.pm_flags &= ~( PMF_MAG_LOCK | PMF_ZEROG_SYMMETRIC_HULL );
+		client->ps.magNormal[0] = 0.0f;
+		client->ps.magNormal[1] = 0.0f;
+		client->ps.magNormal[2] = 1.0f;
 	}
 	else
 	{
-		const trace_t magTrace = G_Trace(
-			origin, mins, maxs, origin - Vector( 0.0f, 0.0f, hz_sim::ZeroGSystem::kMagLockMaxSurfaceDist ),
+		client->ps.pm_flags |= PMF_ZEROG_SYMMETRIC_HULL;
+		float curUp[3];
+		hz_sim::ZeroGSystem::NormalizeOrUp( pst.magNormal, curUp );
+		trace_t magTrace = G_Trace(
+			origin, mins, maxs,
+			origin - Vector( curUp[0], curUp[1], curUp[2] ) * hz_sim::ZeroGSystem::kMagLockMaxSurfaceDist,
 			this, edict->clipmask, true, "ZeroGMagLock" );
+		// Fallback radial wall/ceiling probe so mag-boots latch onto nearby walls or ceilings.
+		if ( magTrace.fraction >= 1.0f && pst.magLockPreferred && !pst.magLeaping )
+		{
+			static const float kDirs[6][3] = {
+				{ 0, 0, -1 }, { 0, 0, 1 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }
+			};
+			for ( int di = 0; di < 6; ++di )
+			{
+				const trace_t probe = G_Trace(
+					origin, mins, maxs,
+					origin + Vector( kDirs[di][0], kDirs[di][1], kDirs[di][2] ) * hz_sim::ZeroGSystem::kMagLockMaxSurfaceDist,
+					this, edict->clipmask, true, "ZeroGMagProbe" );
+				if ( probe.fraction < magTrace.fraction )
+				{
+					magTrace = probe;
+				}
+			}
+		}
+		const float hitNormLen = VectorLength( magTrace.plane.normal );
 		const bool nearSurface = ( groundentity != nullptr ) ||
-								 ( magTrace.fraction < 1.0f && magTrace.plane.normal[2] >= MIN_WALK_NORMAL );
+								 ( magTrace.fraction < 1.0f && hitNormLen > 0.5f );
 
 		if ( pst.magLeaping )
 		{
 			pst.mode = hz_sim::ZeroGMode::Eva;
 			pst.magLocked = false;
+			client->ps.pm_flags &= ~PMF_MAG_LOCK;
 			client->ps.pm_flags |= PMF_NO_GRAVITY;
 			client->ps.gravity = 0;
 		}
 		else if ( pst.magLockPreferred && nearSurface )
 		{
+			if ( magTrace.fraction < 1.0f && hitNormLen > 0.5f )
+			{
+				hz_sim::ZeroGSystem::NormalizeOrUp( magTrace.plane.normal, pst.magNormal );
+			}
 			pst.mode = hz_sim::ZeroGMode::MagLock;
 			pst.magLocked = true;
+			client->ps.pm_flags |= PMF_MAG_LOCK;
+			client->ps.pm_flags |= PMF_NO_GRAVITY;
+			client->ps.gravity = 0;
 			if ( ucmd->upmove >= 10 && !( client->ps.pm_flags & PMF_JUMP_HELD ) && pst.magLeapCooldown <= 0.0f )
 			{
-				Vector eye = origin;
-				eye.z += viewheight;
-				Vector fwd;
-				v_angle.AngleVectors( &fwd );
+				float eyeArr[3]{};
+				hz_sim::ZeroGSystem::ComputeMagEyePos( playerPos, pst.magNormal, static_cast<float>( viewheight ), eyeArr );
+				const Vector eye( eyeArr[0], eyeArr[1], eyeArr[2] );
+				float fwdArr[3]{}, leftArr[3]{}, upArr[3]{};
+				const float angArr[3] = { v_angle.x, v_angle.y, v_angle.z };
+				hz_sim::ZeroGSystem::ComputeMagBasis( pst.magNormal, angArr, fwdArr, leftArr, upArr );
+				const Vector fwd( fwdArr[0], fwdArr[1], fwdArr[2] );
 				const trace_t leapTrace = G_Trace(
 					eye, vec_zero, vec_zero, eye + fwd * hz_sim::ZeroGSystem::kMagLeapMaxRange,
 					this, MASK_PLAYERSOLID, false, "MagLeap" );
@@ -887,6 +929,9 @@ void Player::ClientMove( usercmd_t *ucmd )
 						pst.magLocked = false;
 						pst.mode = hz_sim::ZeroGMode::Eva;
 						pst.magLeapCooldown = 0.35f;
+						hz_sim::ZeroGSystem::NormalizeOrUp( leapTrace.plane.normal, pst.magLeapTargetNormal );
+						pst.hasMagLeapTargetNormal = true;
+						client->ps.pm_flags &= ~PMF_MAG_LOCK;
 						client->ps.pm_flags |= ( PMF_NO_GRAVITY | PMF_JUMP_HELD );
 						client->ps.gravity = 0;
 						ucmd->upmove = 0;
@@ -894,18 +939,18 @@ void Player::ClientMove( usercmd_t *ucmd )
 					}
 				}
 			}
-			if ( pst.magLocked && !groundentity && magTrace.fraction < 1.0f && ucmd->upmove < 10 )
-			{
-				velocity.z -= 120.0f * level.frametime;
-			}
 		}
 		else
 		{
 			pst.mode = hz_sim::ZeroGMode::Eva;
 			pst.magLocked = false;
+			client->ps.pm_flags &= ~PMF_MAG_LOCK;
 			client->ps.pm_flags |= PMF_NO_GRAVITY;
 			client->ps.gravity = 0;
 		}
+		client->ps.magNormal[0] = pst.magNormal[0];
+		client->ps.magNormal[1] = pst.magNormal[1];
+		client->ps.magNormal[2] = pst.magNormal[2];
 	}
 
 	// Apply progression mag-boot speed multiplier when Mag-Lock is active.
@@ -927,6 +972,17 @@ void Player::ClientMove( usercmd_t *ucmd )
 		pst.magLocked = true;
 		pst.magLockPreferred = true;
 		pst.mode = hz_sim::ZeroGMode::MagLock;
+		if ( pst.hasMagLeapTargetNormal )
+		{
+			pst.magNormal[0] = pst.magLeapTargetNormal[0];
+			pst.magNormal[1] = pst.magLeapTargetNormal[1];
+			pst.magNormal[2] = pst.magLeapTargetNormal[2];
+			pst.hasMagLeapTargetNormal = false;
+		}
+		client->ps.magNormal[0] = pst.magNormal[0];
+		client->ps.magNormal[1] = pst.magNormal[1];
+		client->ps.magNormal[2] = pst.magNormal[2];
+		client->ps.pm_flags |= PMF_MAG_LOCK;
 		velocity = vec_zero;
 		client->ps.velocity[0] = client->ps.velocity[1] = client->ps.velocity[2] = 0.0f;
 	}

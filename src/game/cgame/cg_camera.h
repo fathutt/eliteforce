@@ -503,12 +503,76 @@ private:
     TngShotKind currentKind_ = TngShotKind::TwoShot;
 };
 
+// ZEROG-02: Shortest-arc quaternion (x,y,z,w) rotating world +Z onto targetUp,
+// with clean antipodal 180-deg roll for inverted ceiling mag-boot walking.
+inline void BuildUpAlignmentQuatXYZW(const float targetUp[3], float outQuat[4])
+{
+    if (!outQuat) {
+        return;
+    }
+    float nx = 0.0f, ny = 0.0f, nz = 1.0f;
+    if (targetUp) {
+        const float len = std::sqrt(targetUp[0] * targetUp[0] + targetUp[1] * targetUp[1] + targetUp[2] * targetUp[2]);
+        if (std::isfinite(len) && len > 1e-4f) {
+            nx = targetUp[0] / len;
+            ny = targetUp[1] / len;
+            nz = targetUp[2] / len;
+        }
+    }
+    if (nz > 0.9999f) {
+        outQuat[0] = 0.0f;
+        outQuat[1] = 0.0f;
+        outQuat[2] = 0.0f;
+        outQuat[3] = 1.0f;
+        return;
+    }
+    if (nz < -0.9999f) {
+        outQuat[0] = 1.0f;
+        outQuat[1] = 0.0f;
+        outQuat[2] = 0.0f;
+        outQuat[3] = 0.0f;
+        return;
+    }
+    const float qx = -ny;
+    const float qy = nx;
+    const float qz = 0.0f;
+    const float qw = 1.0f + nz;
+    const float qLen = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+    outQuat[0] = qx / qLen;
+    outQuat[1] = qy / qLen;
+    outQuat[2] = qz / qLen;
+    outQuat[3] = qw / qLen;
+}
+
+inline void RotateVecByQuatXYZW(const float q[4], const float v[3], float out[3])
+{
+    const float tx = 2.0f * (q[1] * v[2] - q[2] * v[1]);
+    const float ty = 2.0f * (q[2] * v[0] - q[0] * v[2]);
+    const float tz = 2.0f * (q[0] * v[1] - q[1] * v[0]);
+    out[0] = v[0] + q[3] * tx + (q[1] * tz - q[2] * ty);
+    out[1] = v[1] + q[3] * ty + (q[2] * tx - q[0] * tz);
+    out[2] = v[2] + q[3] * tz + (q[0] * ty - q[1] * tx);
+}
+
+inline void QuatToViewAxisXYZW(const float q[4], float outAxis[3][3])
+{
+    constexpr float kFwd[3] = {1.0f, 0.0f, 0.0f};
+    constexpr float kLeft[3] = {0.0f, 1.0f, 0.0f};
+    constexpr float kUp[3] = {0.0f, 0.0f, 1.0f};
+    RotateVecByQuatXYZW(q, kFwd, outAxis[0]);
+    RotateVecByQuatXYZW(q, kLeft, outAxis[1]);
+    RotateVecByQuatXYZW(q, kUp, outAxis[2]);
+}
+
 } // namespace df3::camera
 
 struct CameraFrameOutput
 {
     float viewOrg[3] = {0.0f, 0.0f, 64.0f};
     float viewAng[3] = {0.0f, 0.0f, 0.0f};
+    float viewAxis[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    bool hasViewAxis = false;
+    float magUp[3] = {0.0f, 0.0f, 1.0f};
     float fovX = 90.0f;
     float fovY = 58.7f;
     float baseFovDeg = 90.0f;

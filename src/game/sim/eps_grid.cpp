@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "eps_grid.h"
+#include "ship_deck_graph.h"
 
 #include <algorithm>
 #include <cstring>
@@ -70,6 +71,7 @@ void EpsGridManager::Reset()
 
 void EpsGridManager::SyncWorldSystems() const
 {
+	ShipDeckGraph::Get().SyncGlobalEpsToSectors( alloc_, IsBlackout() );
 #ifdef HAZARD_SIM_MODULE
 	G_SyncForcefieldDoors( AreForcefieldsPowered() );
 #endif

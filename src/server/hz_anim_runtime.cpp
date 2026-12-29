@@ -689,6 +689,15 @@ void BlinkState::Seed(int key)
     weight = 0.0f;
 }
 
+void BlinkState::TriggerImmediate()
+{
+    if (!blinking) {
+        blinking = true;
+        blinkElapsedSec = 0.0f;
+        timerSec = 0.0f;
+    }
+}
+
 float BlinkState::Step(float dtSec, bool dead)
 {
     if (dead) {
@@ -962,6 +971,14 @@ void RigBoneCache::Init(const dfo_anim::Skeleton& skel)
     clavicleR = FindFirstBone(skel, { "Bip01 R Clavicle", "RightShoulder", "mixamorig:RightShoulder" });
     upperArmL = FindFirstBone(skel, { "Bip01 L UpperArm", "LeftArm", "mixamorig:LeftArm" });
     upperArmR = FindFirstBone(skel, { "Bip01 R UpperArm", "RightArm", "mixamorig:RightArm" });
+    forearm[0] = FindFirstBone(skel, { "Bip01 L Forearm", "LeftForeArm", "mixamorig:LeftForeArm", "lradius" });
+    forearm[1] = FindFirstBone(skel, { "Bip01 R Forearm", "RightForeArm", "mixamorig:RightForeArm", "rradius" });
+    hand[0] = FindFirstBone(skel, { "Bip01 L Hand", "LeftHand", "mixamorig:LeftHand", "lhand" });
+    hand[1] = FindFirstBone(skel, { "Bip01 R Hand", "RightHand", "mixamorig:RightHand", "rhand" });
+    hasArmIkRig[0] = (upperArmL >= 0 && forearm[0] >= 0 && hand[0] >= 0 &&
+                      IsBoneAncestor(skel, upperArmL, forearm[0]) && IsBoneAncestor(skel, forearm[0], hand[0]));
+    hasArmIkRig[1] = (upperArmR >= 0 && forearm[1] >= 0 && hand[1] >= 0 &&
+                      IsBoneAncestor(skel, upperArmR, forearm[1]) && IsBoneAncestor(skel, forearm[1], hand[1]));
     thigh[0] = FindFirstBone(skel, { "Bip01 L Thigh", "LeftUpLeg", "mixamorig:LeftUpLeg", "lfemuryz", "lfemur" });
     thigh[1] = FindFirstBone(skel, { "Bip01 R Thigh", "RightUpLeg", "mixamorig:RightUpLeg", "rfemuryz", "rfemur" });
     calf[0] = FindFirstBone(skel, { "Bip01 L Calf", "LeftLeg", "mixamorig:LeftLeg", "ltibia" });
@@ -1210,6 +1227,274 @@ bool SolveTwoBoneFootIK(const dfo_anim::Skeleton& skel,
     return true;
 }
 
+void ArmIkState::Reset()
+{
+    smoothWeight[0] = smoothWeight[1] = 0.0f;
+    tapTimerSec = 0.0f;
+    lastTapCycle = -1;
+}
+
+void ApplyActingPoseLayer(const dfo_anim::Skeleton& skel,
+                          const RigBoneCache& bones,
+                          int actingPose,
+                          float actingTimeSec,
+                          float voiceEnergy,
+                          const dfo_model::BoneOverride* overrides,
+                          int numOverrides,
+                          std::vector<dfo_anim::BonePose>& localPoses,
+                          std::vector<float>& worldQuats)
+{
+    if (actingPose <= 0 || localPoses.size() != skel.nodes.size()) {
+        return;
+    }
+    auto applySafe = [&](int bi, float p, float y, float r) {
+        if (bi >= 0 && !HasActiveServerOverride(overrides, numOverrides, bi)) {
+            ApplyModelDeltaToBone(skel, bi, p, y, r, localPoses, worldQuats);
+        }
+    };
+    const float t = std::isfinite(actingTimeSec) ? actingTimeSec : 0.0f;
+    const float ve = std::clamp(std::isfinite(voiceEnergy) ? voiceEnergy : 0.0f, 0.0f, 1.0f);
+
+    switch (actingPose) {
+    case 1: { // ConsoleWork: subtle forward lean + arms raised over inclined LCARS panel.
+        const float sway = std::sin(t * 1.1f) * 2.5f;
+        applySafe(bones.spine[1], 5.0f, sway * 0.4f, 0.0f);
+        applySafe(bones.spine[2], 7.0f, sway * 0.6f, 0.0f);
+        applySafe(bones.upperArmL, -22.0f, 10.0f, -8.0f);
+        applySafe(bones.upperArmR, -24.0f, -10.0f, 8.0f);
+        applySafe(bones.forearm[0], -28.0f, 12.0f, 0.0f);
+        applySafe(bones.forearm[1], -30.0f, -12.0f, 0.0f);
+        break;
+    }
+    case 2: { // PaddHold: left hand holds PADD at chest height, right hand poised to tap.
+        const float nod = std::sin(t * 0.85f) * 2.0f;
+        applySafe(bones.spine[2], 3.5f, 0.0f, 0.0f);
+        applySafe(bones.neck, 6.0f + nod, 0.0f, 0.0f);
+        applySafe(bones.upperArmL, -26.0f, 18.0f, -12.0f);
+        applySafe(bones.forearm[0], -42.0f, 22.0f, 14.0f);
+        applySafe(bones.upperArmR, -16.0f, -12.0f, 6.0f);
+        applySafe(bones.forearm[1], -28.0f, -18.0f, 0.0f);
+        break;
+    }
+    case 3: { // AtEase: Starfleet parade rest / relaxed shoulders.
+        applySafe(bones.spine[2], -2.5f, 0.0f, 0.0f);
+        applySafe(bones.clavicleL, -3.0f, -4.0f, 0.0f);
+        applySafe(bones.clavicleR, -3.0f, 4.0f, 0.0f);
+        applySafe(bones.upperArmL, 12.0f, -10.0f, -6.0f);
+        applySafe(bones.upperArmR, 12.0f, 10.0f, 6.0f);
+        applySafe(bones.forearm[0], -18.0f, -16.0f, 0.0f);
+        applySafe(bones.forearm[1], -18.0f, 16.0f, 0.0f);
+        break;
+    }
+    case 4: { // ArmsCrossed: squared shoulders, forearms folded across chest.
+        applySafe(bones.spine[2], -1.5f, 0.0f, 0.0f);
+        applySafe(bones.upperArmL, -18.0f, 26.0f, -16.0f);
+        applySafe(bones.upperArmR, -18.0f, -26.0f, 16.0f);
+        applySafe(bones.forearm[0], -34.0f, 42.0f, 10.0f);
+        applySafe(bones.forearm[1], -34.0f, -42.0f, -10.0f);
+        break;
+    }
+    case 5: { // TricorderScan: left hand steady tricorder, slow scanning yaw.
+        const float scanYaw = std::sin(t * 0.95f) * 14.0f;
+        applySafe(bones.spine[1], 2.0f, scanYaw * 0.35f, 0.0f);
+        applySafe(bones.spine[2], 3.0f, scanYaw * 0.65f, 0.0f);
+        applySafe(bones.upperArmL, -30.0f, 16.0f, -8.0f);
+        applySafe(bones.forearm[0], -44.0f, 18.0f, 10.0f);
+        applySafe(bones.upperArmR, -20.0f, -14.0f, 6.0f);
+        applySafe(bones.forearm[1], -32.0f, -18.0f, 0.0f);
+        break;
+    }
+    case 6: { // BriefingGesture: voice-energy driven conversational open-hand gesturing.
+        const float g = 0.25f + 0.75f * ve;
+        const float waveA = std::sin(t * 2.8f) * g;
+        const float waveB = std::cos(t * 2.1f) * g;
+        applySafe(bones.spine[2], 2.0f * g, waveA * 4.0f, 0.0f);
+        applySafe(bones.upperArmR, -20.0f * g - waveA * 8.0f, -12.0f * g, 6.0f * g);
+        applySafe(bones.forearm[1], -32.0f * g - waveB * 12.0f, -14.0f * g, 0.0f);
+        applySafe(bones.upperArmL, -10.0f * g + waveB * 5.0f, 8.0f * g, -4.0f * g);
+        applySafe(bones.forearm[0], -18.0f * g, 10.0f * g, 0.0f);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+bool SolveTwoBoneArmIK(const dfo_anim::Skeleton& skel,
+                       const RigBoneCache& bones,
+                       const ArmIkInput& in,
+                       ArmIkState& st,
+                       float dtSec,
+                       bool firstSpawn,
+                       std::vector<dfo_anim::BonePose>& localPoses,
+                       bool* outTapFired)
+{
+    if (outTapFired) {
+        *outTapFired = false;
+    }
+    if (localPoses.size() != skel.nodes.size()) {
+        return false;
+    }
+
+    const float blendA = firstSpawn ? 1.0f : ExpAlpha(dtSec, 0.08f);
+    const float wTarget = (in.enabled && std::isfinite(in.weight)) ? std::clamp(in.weight, 0.0f, 1.0f) : 0.0f;
+    for (int s = 0; s < 2; ++s) {
+        const bool sideWanted = in.enabled && bones.hasArmIkRig[s] && (in.side == s || in.side == 2);
+        const float tgt = sideWanted ? wTarget : 0.0f;
+        st.smoothWeight[s] += (tgt - st.smoothWeight[s]) * blendA;
+        if (st.smoothWeight[s] < 1e-3f) {
+            st.smoothWeight[s] = 0.0f;
+        }
+    }
+    if (st.smoothWeight[0] <= 0.0f && st.smoothWeight[1] <= 0.0f) {
+        return false;
+    }
+
+    if (std::isfinite(dtSec) && dtSec > 0.0f) {
+        st.tapTimerSec += dtSec;
+    }
+
+    float panelN[3] = { in.targetModelNormal[0], in.targetModelNormal[1], in.targetModelNormal[2] };
+    if (!VecNorm3(panelN)) {
+        panelN[0] = 0.0f;
+        panelN[1] = 0.0f;
+        panelN[2] = 1.0f;
+    }
+    // Build orthonormal tangent basis across the inclined LCARS panel for finger patrol.
+    float refAxis[3] = { 0.0f, 1.0f, 0.0f };
+    if (std::fabs(VecDot3(panelN, refAxis)) > 0.9f) {
+        refAxis[0] = 1.0f;
+        refAxis[1] = 0.0f;
+        refAxis[2] = 0.0f;
+    }
+    float tanU[3], tanV[3];
+    VecCross3(refAxis, panelN, tanU);
+    VecNorm3(tanU);
+    VecCross3(panelN, tanU, tanV);
+    VecNorm3(tanV);
+
+    const float tapHz = (std::isfinite(in.tapRateHz) && in.tapRateHz > 0.05f) ? std::clamp(in.tapRateHz, 0.2f, 6.0f) : 0.0f;
+    const float tapPhase = (tapHz > 0.0f) ? (st.tapTimerSec * tapHz * 2.0f * kPi) : 0.0f;
+    if (tapHz > 0.0f) {
+        const int curCycle = static_cast<int>(std::floor(st.tapTimerSec * tapHz));
+        if (st.lastTapCycle >= 0 && curCycle > st.lastTapCycle && outTapFired) {
+            *outTapFired = true;
+        }
+        st.lastTapCycle = curCycle;
+    }
+
+    std::vector<dfo_anim::Mat3x4> modelBones;
+    dfo_anim::ComputeWorldMatrices(skel, localPoses, modelBones);
+    std::vector<float> worldQuats;
+    RecomputeWorldQuats(skel, localPoses, worldQuats);
+
+    bool solvedAny = false;
+    for (int s = 0; s < 2; ++s) {
+        const float w = st.smoothWeight[s];
+        if (w <= 1e-3f || !bones.hasArmIkRig[s]) {
+            continue;
+        }
+        const int shIdx = (s == 0) ? bones.upperArmL : bones.upperArmR;
+        const int elIdx = bones.forearm[s];
+        const int wrIdx = bones.hand[s];
+
+        const float S[3] = {
+            modelBones[static_cast<size_t>(shIdx)].m[3],
+            modelBones[static_cast<size_t>(shIdx)].m[7],
+            modelBones[static_cast<size_t>(shIdx)].m[11],
+        };
+        const float E[3] = {
+            modelBones[static_cast<size_t>(elIdx)].m[3],
+            modelBones[static_cast<size_t>(elIdx)].m[7],
+            modelBones[static_cast<size_t>(elIdx)].m[11],
+        };
+        const float W[3] = {
+            modelBones[static_cast<size_t>(wrIdx)].m[3],
+            modelBones[static_cast<size_t>(wrIdx)].m[7],
+            modelBones[static_cast<size_t>(wrIdx)].m[11],
+        };
+
+        const float u[3] = { E[0] - S[0], E[1] - S[1], E[2] - S[2] };
+        const float v[3] = { W[0] - E[0], W[1] - E[1], W[2] - E[2] };
+        const float l1 = VecLen3(u);
+        const float l2 = VecLen3(v);
+        if (l1 <= 1.0f || l2 <= 1.0f) {
+            continue;
+        }
+
+        // Offset target slightly per hand and apply procedural LCARS tap oscillation.
+        const float sideSign = (s == 0) ? 1.0f : -1.0f;
+        const float phaseOff = (s == 0) ? 0.0f : kPi;
+        const float tapLift = (tapHz > 0.0f) ? (std::max(0.0f, std::sin(tapPhase + phaseOff)) * 2.2f) : 0.0f;
+        const float patrolU = (tapHz > 0.0f) ? (std::sin(st.tapTimerSec * 0.7f + phaseOff) * 3.8f) : 0.0f;
+        const float patrolV = (in.side == 2)
+            ? (sideSign * 5.5f)
+            : ((tapHz > 0.0f) ? (std::cos(st.tapTimerSec * 0.5f) * 2.4f) : 0.0f);
+
+        float T[3];
+        for (int k = 0; k < 3; ++k) {
+            const float rawT = in.targetModelPos[k] + tanU[k] * patrolU + tanV[k] * patrolV + panelN[k] * tapLift;
+            T[k] = W[k] + (rawT - W[k]) * w;
+        }
+
+        float dVec[3] = { T[0] - S[0], T[1] - S[1], T[2] - S[2] };
+        float d = VecLen3(dVec);
+        if (d < 1e-4f) {
+            continue;
+        }
+        const float minD = std::fabs(l1 - l2) + 0.5f;
+        const float maxD = (l1 + l2) * 0.992f;
+        const float targetDir[3] = { dVec[0] / d, dVec[1] / d, dVec[2] / d };
+        d = std::clamp(d, minD, maxD);
+
+        const float uUnit[3] = { u[0] / l1, u[1] / l1, u[2] / l1 };
+        const float vUnit[3] = { v[0] / l2, v[1] / l2, v[2] / l2 };
+        const float curBend = std::acos(std::clamp(VecDot3(uUnit, vUnit), -1.0f, 1.0f));
+        const float cosInt = std::clamp((l1 * l1 + l2 * l2 - d * d) / (2.0f * l1 * l2), -1.0f, 1.0f);
+        const float desiredBend = kPi - std::acos(cosInt);
+
+        // Outward & downward natural elbow pole so elbows never invert upward through chest.
+        float bendAxis[3];
+        VecCross3(uUnit, vUnit, bendAxis);
+        if (VecLen3(bendAxis) < 0.04f) {
+            const float pole[3] = { -0.25f, sideSign * 0.65f, -0.72f };
+            VecCross3(targetDir, pole, bendAxis);
+            if (!VecNorm3(bendAxis)) {
+                bendAxis[0] = 0.0f;
+                bendAxis[1] = sideSign;
+                bendAxis[2] = 0.0f;
+            }
+        } else {
+            VecNorm3(bendAxis);
+        }
+
+        float qElbow[4];
+        AxisAngleQuat(bendAxis, desiredBend - curBend, qElbow);
+
+        float vRot[3];
+        RotateVecByQuat(qElbow, v, vRot);
+        float aMid[3] = { u[0] + vRot[0], u[1] + vRot[1], u[2] + vRot[2] };
+        if (VecNorm3(aMid)) {
+            float qShoulder[4];
+            ShortestArcQuat(aMid, targetDir, qShoulder);
+            ApplyModelQuatDeltaToBone(skel, elIdx, qElbow, localPoses, worldQuats);
+            ApplyModelQuatDeltaToBone(skel, shIdx, qShoulder, localPoses, worldQuats);
+
+            // Subtle wrist alignment toward the inclined LCARS panel surface normal.
+            const float palmUp[3] = { 0.0f, 0.0f, 1.0f };
+            float qPanel[4];
+            ShortestArcQuat(palmUp, panelN, qPanel);
+            const float* qCurHand = &worldQuats[static_cast<size_t>(wrIdx) * 4u];
+            float qHandTarget[4], qHandFinal[4];
+            MulQuat(qPanel, qCurHand, qHandTarget);
+            SlerpQuat(qCurHand, qHandTarget, 0.45f * w, qHandFinal);
+            SetBoneModelWorldQuat(skel, wrIdx, qHandFinal, localPoses, worldQuats);
+            solvedAny = true;
+        }
+    }
+    return solvedAny;
+}
+
 void TrackState::Reset()
 {
     initialized = false;
@@ -1348,10 +1633,14 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         st.speechCadenceSec = 0.0f;
         st.flinch = HitFlinchState{};
         st.footIk.Reset();
+        st.armIk.Reset();
         st.idleTimeSec = 0.0f;
+        st.actingTimeSec = 0.0f;
         st.smoothAimPitchDeg = 0.0f;
         st.smoothLookYawDeg = 0.0f;
         st.smoothLookPitchDeg = 0.0f;
+        st.lastTargetLookYawDeg = 0.0f;
+        st.hadLookTarget = false;
     }
 
     const bool firstSpawn = !st.hasSpawned;
@@ -1446,7 +1735,7 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
     // Cache pre-procedural pose in PoseBlender for smooth interrupt crossfading.
     st.blender.current = st.scratchLocal;
 
-    // 3. Apply procedural upper-body layers (or viewmodel recoil spring).
+    // CharacterPoseStack Stages 2..5: Acting -> Procedural Body -> Server Overrides -> Gaze/Head.
     float rawTargetLookYaw = 0.0f;
     float rawTargetLookPitch = 0.0f;
     bool hasValidLookTarget = false;
@@ -1473,7 +1762,15 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
     } else if (!in.dead) {
         RecomputeWorldQuats(md.skeleton, st.scratchLocal, st.scratchWorldQuats);
 
-        // 3a. 0.25 Hz subtle idle breathing on spine & clavicles.
+        // Stage 2 (ACT-01): Procedural upper-body Starfleet acting poses.
+        st.actingTimeSec += dtSec_;
+        if (in.actingPose > 0) {
+            ApplyActingPoseLayer(md.skeleton, st.bones, in.actingPose, st.actingTimeSec,
+                                 in.facialVoiceEnergy, in.overrides, in.numOverrides,
+                                 st.scratchLocal, st.scratchWorldQuats);
+        }
+
+        // Stage 3a: 0.25 Hz subtle idle breathing on spine & clavicles.
         st.idleTimeSec += dtSec_;
         bool idleActive = false;
         if (st.legs.initialized && st.legs.animIdx >= 0 && st.legs.animIdx < md.NumAnims()) {
@@ -1568,25 +1865,40 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
                 }
             }
         }
+        // ACT-01 3-Point Gaze Director: trigger natural blink on large gaze shifts (> 22 deg)
+        // and add subtle voice-energy conversational head nods while speaking.
+        if (hasValidLookTarget && st.hadLookTarget &&
+            std::fabs(targetLookYaw - st.lastTargetLookYawDeg) > 22.0f) {
+            st.blink.TriggerImmediate();
+            out.blinkWeight = std::max(out.blinkWeight, 0.25f);
+        }
+        st.lastTargetLookYawDeg = targetLookYaw;
+        st.hadLookTarget = hasValidLookTarget;
+
+        const float voiceNodPitch = (in.facialVoiceEnergy > 0.12f)
+            ? (std::sin(st.actingTimeSec * 4.2f) * 3.2f * std::clamp(in.facialVoiceEnergy, 0.0f, 1.0f))
+            : 0.0f;
+
         if (firstSpawn) {
             st.smoothLookYawDeg = targetLookYaw;
             st.smoothLookPitchDeg = targetLookPitch;
         } else {
-            const float lookAlpha = ExpAlpha(dtSec_, 0.09f);
+            const float lookAlpha = ExpAlpha(dtSec_, 0.11f);
             st.smoothLookYawDeg += (targetLookYaw - st.smoothLookYawDeg) * lookAlpha;
             st.smoothLookPitchDeg += (targetLookPitch - st.smoothLookPitchDeg) * lookAlpha;
         }
-        if (std::fabs(st.smoothLookYawDeg) > 0.05f || std::fabs(st.smoothLookPitchDeg) > 0.05f) {
+        const float effLookPitch = st.smoothLookPitchDeg + voiceNodPitch;
+        if (std::fabs(st.smoothLookYawDeg) > 0.05f || std::fabs(effLookPitch) > 0.05f) {
             if (st.bones.spine[2] >= 0 && !HasActiveServerOverride(in.overrides, in.numOverrides, st.bones.spine[2])) {
-                ApplyModelDeltaToBone(md.skeleton, st.bones.spine[2], st.smoothLookPitchDeg * 0.12f,
+                ApplyModelDeltaToBone(md.skeleton, st.bones.spine[2], effLookPitch * 0.12f,
                                       st.smoothLookYawDeg * 0.15f, 0.0f, st.scratchLocal, st.scratchWorldQuats);
             }
             if (st.bones.neck >= 0 && !HasActiveServerOverride(in.overrides, in.numOverrides, st.bones.neck)) {
-                ApplyModelDeltaToBone(md.skeleton, st.bones.neck, st.smoothLookPitchDeg * 0.38f,
+                ApplyModelDeltaToBone(md.skeleton, st.bones.neck, effLookPitch * 0.38f,
                                       st.smoothLookYawDeg * 0.35f, 0.0f, st.scratchLocal, st.scratchWorldQuats);
             }
             if (st.bones.head >= 0 && !HasActiveServerOverride(in.overrides, in.numOverrides, st.bones.head)) {
-                ApplyModelDeltaToBone(md.skeleton, st.bones.head, st.smoothLookPitchDeg * 0.50f,
+                ApplyModelDeltaToBone(md.skeleton, st.bones.head, effLookPitch * 0.50f,
                                       st.smoothLookYawDeg * 0.50f, 0.0f, st.scratchLocal, st.scratchWorldQuats);
             }
         }
@@ -1709,15 +2021,18 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
             tgt.eyeLookU = std::max(0.0f, st.eyeGaze.smoothGazeY);
             tgt.eyeLookD = std::max(0.0f, -st.eyeGaze.smoothGazeY);
 
-            // Subtle eyelid follow when looking down.
-            tgt.blinkL = std::max(tgt.blinkL, tgt.eyeLookD * 0.22f);
-            tgt.blinkR = std::max(tgt.blinkR, tgt.eyeLookD * 0.22f);
+            // Subtle eyelid follow when looking down (e.g. reading LCARS console or PADD).
+            tgt.blinkL = std::max(tgt.blinkL, tgt.eyeLookD * 0.28f);
+            tgt.blinkR = std::max(tgt.blinkR, tgt.eyeLookD * 0.28f);
 
-            // Speech prosody gently lifts brows with natural per-actor asymmetry.
-            if (in.facialViseme > 0 && in.facialVisemeWeight > 0.05f) {
+            // Speech prosody & voice-energy FACS microexpressions (ACT-01).
+            const float voiceE = std::clamp(std::isfinite(in.facialVoiceEnergy) ? in.facialVoiceEnergy : 0.0f, 0.0f, 1.0f);
+            const float speechAmp = std::max((in.facialViseme > 0 ? in.facialVisemeWeight : 0.0f), voiceE);
+            if (speechAmp > 0.05f) {
                 st.speechCadenceSec += dtSec_;
                 const float pulse = 0.5f + 0.5f * std::sin(st.speechCadenceSec * 5.2f);
-                tgt.browUp = std::clamp((0.14f + 0.20f * pulse) * in.facialVisemeWeight, 0.0f, 0.45f);
+                tgt.browUp = std::clamp((0.14f + 0.24f * pulse) * speechAmp, 0.0f, 0.52f);
+                tgt.jawWide = std::max(tgt.jawWide, voiceE * 0.26f);
             }
             tgt.browUp = std::max(tgt.browUp, tgt.eyeLookU * 0.18f);
 
@@ -1787,6 +2102,26 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
                 break;
             }
 
+            // ACT-01 Species facial profile: canonical asymmetric Vulcan brow & stoic restraint.
+            if ((in.facialProfileFlags & 1u) != 0u) {
+                const float curiosity = std::clamp(
+                    std::max({ tgt.browUp, tgt.surprise * 0.8f, voiceE * 0.65f, 0.28f }), 0.0f, 0.85f);
+                tgt.browUp = std::max(tgt.browUp, curiosity);
+                if (bias >= 0.0f) {
+                    tgt.browDownL = std::max(tgt.browDownL, curiosity * 0.55f);
+                    tgt.browDownR *= 0.20f;
+                } else {
+                    tgt.browDownR = std::max(tgt.browDownR, curiosity * 0.55f);
+                    tgt.browDownL *= 0.20f;
+                }
+                tgt.smile *= 0.25f;
+                tgt.angry *= 0.60f;
+            }
+            if ((in.facialProfileFlags & 2u) != 0u) {
+                tgt.browDownL = std::max(tgt.browDownL, 0.25f);
+                tgt.browDownR = std::max(tgt.browDownR, 0.25f);
+            }
+
             // Automatic pain wince during additive hit-flinch.
             if (st.flinch.amplitude > 0.05f) {
                 const float pw = std::clamp(st.flinch.amplitude * 0.85f, 0.0f, 1.0f);
@@ -1821,14 +2156,43 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         out.facialMorphs = st.smoothFace;
     }
 
-    // 5b. ANIM-03: 2-bone analytic Foot IK for living grounded bipeds.
+    // Stage 6 (ANIM-03 / ACT-01): 2-bone analytic Foot IK + LCARS/PADD Arm/Hand IK.
     if (!in.isViewmodel && !in.dead && st.bones.hasFootIkRig && in.footIk.enabled) {
         SolveTwoBoneFootIK(md.skeleton, st.bones, in.footIk, st.footIk, dtSec_, firstSpawn, st.scratchLocal);
     } else if (in.dead) {
         st.footIk.Reset();
     }
 
-    // 6. Compute world matrices, step cosmetic spring bones, and build skin matrices.
+    if (!in.isViewmodel && !in.dead && in.hasHandIk && (st.bones.hasArmIkRig[0] || st.bones.hasArmIkRig[1])) {
+        const float relW[3] = {
+            in.handIkWorldPos[0] - in.origin[0],
+            in.handIkWorldPos[1] - in.origin[1],
+            in.handIkWorldPos[2] - in.origin[2],
+        };
+        ArmIkInput armIn{};
+        armIn.enabled = true;
+        armIn.side = std::clamp(in.handIkSide, 0, 2);
+        armIn.targetModelPos[0] = relW[0] * in.axis[0][0] + relW[1] * in.axis[0][1] + relW[2] * in.axis[0][2];
+        armIn.targetModelPos[1] = relW[0] * in.axis[1][0] + relW[1] * in.axis[1][1] + relW[2] * in.axis[1][2];
+        armIn.targetModelPos[2] = relW[0] * in.axis[2][0] + relW[1] * in.axis[2][1] + relW[2] * in.axis[2][2];
+        armIn.targetModelNormal[0] =
+            in.handIkWorldNormal[0] * in.axis[0][0] + in.handIkWorldNormal[1] * in.axis[0][1] + in.handIkWorldNormal[2] * in.axis[0][2];
+        armIn.targetModelNormal[1] =
+            in.handIkWorldNormal[0] * in.axis[1][0] + in.handIkWorldNormal[1] * in.axis[1][1] + in.handIkWorldNormal[2] * in.axis[1][2];
+        armIn.targetModelNormal[2] =
+            in.handIkWorldNormal[0] * in.axis[2][0] + in.handIkWorldNormal[1] * in.axis[2][1] + in.handIkWorldNormal[2] * in.axis[2][2];
+        armIn.tapRateHz = in.lcarsTapRateHz;
+        armIn.weight = 1.0f;
+        SolveTwoBoneArmIK(md.skeleton, st.bones, armIn, st.armIk, dtSec_, firstSpawn, st.scratchLocal, &out.lcarsTapFired);
+    } else if (in.dead) {
+        st.armIk.Reset();
+    } else if (!in.isViewmodel && (st.armIk.smoothWeight[0] > 0.0f || st.armIk.smoothWeight[1] > 0.0f)) {
+        ArmIkInput armOff{};
+        armOff.enabled = false;
+        SolveTwoBoneArmIK(md.skeleton, st.bones, armOff, st.armIk, dtSec_, firstSpawn, st.scratchLocal, nullptr);
+    }
+
+    // Stage 8: Compute world matrices, step cosmetic spring bones, and build skin matrices.
     dfo_anim::ComputeWorldMatrices(md.skeleton, st.scratchLocal, out.worldBones);
     if (st.springSolver.HasChains() && !in.isViewmodel) {
         float axisFlat[9];

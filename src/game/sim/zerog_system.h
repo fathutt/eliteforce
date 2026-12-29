@@ -68,6 +68,9 @@ struct PlayerZeroGState
 	float magLeapCooldown = 0.0f;
 	bool magLeaping = false;
 	float o2DamageAccum = 0.0f;
+	float magNormal[3] = { 0.0f, 0.0f, 1.0f };
+	float magLeapTargetNormal[3] = { 0.0f, 0.0f, 1.0f };
+	bool hasMagLeapTargetNormal = false;
 };
 
 class ZeroGSystem
@@ -77,6 +80,24 @@ public:
 	static constexpr float kMagLeapMaxRange = 768.0f;
 	static constexpr float kMagLeapBaseSpeed = 850.0f;
 	static constexpr float kDefaultPullStrength = 650.0f;
+	static constexpr float kZeroGHullHalfExtent = 18.0f;
+
+	// ZEROG-02: arbitrary-normal wall/ceiling mag-boot math helpers.
+	static void NormalizeOrUp( const float in[3], float out[3] );
+	static void BuildUpAlignmentQuat( const float magNormal[3], float outQuat[4] );
+	static void RotateVecByQuat( const float q[4], const float v[3], float out[3] );
+	static void ComputeMagBasis( const float magNormal[3],
+								 const float viewAnglesDeg[3],
+								 float outFwd[3],
+								 float outLeft[3],
+								 float outUp[3] );
+	static void ComputeMagEyePos( const float origin[3],
+								  const float magNormal[3],
+								  float viewheight,
+								  float outEye[3] );
+	static void ProjectWishOntoPlane( const float wishVel[3],
+									  const float planeNormal[3],
+									  float outVel[3] );
 
 	static ZeroGSystem& Get();
 

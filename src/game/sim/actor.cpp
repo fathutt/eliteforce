@@ -41,6 +41,8 @@
 #include "talk.h"
 #include "equipment.h"
 #include "cloak_system.h"
+#include "actor_acting.h"
+#include "ai_unified.h"
 #include "eps_grid.h"
 
 Container<Actor *> SleepList;                   //All actors in the level that are asleep
@@ -790,6 +792,8 @@ Actor::~Actor()
 	}
 
 	hz_sim::CloakSystemManager::Get().RemoveActor( entnum );
+	hz_sim::ActorActingManager::Get().RemoveActor( entnum );
+	hz_sim::UnifiedAiSystem::Get().RemoveGroupMember( entnum );
 		
    if ( SleepList.ObjectInList( actor ) )
       {

@@ -1518,7 +1518,9 @@ bool WorldCollision::NearestNavPoint(const float posZUp[3], float outZUp[3]) con
 
 bool WorldCollision::FindNavPath(const float startZUp[3],
 								 const float endZUp[3],
-								 std::vector<std::array<float, 3>>& outWaypoints) const
+								 std::vector<std::array<float, 3>>& outWaypoints,
+								 const NavHazardZone* hazards,
+								 int numHazards) const
 {
 	outWaypoints.clear();
 	if (!impl_->hasNav)
@@ -1537,24 +1539,121 @@ bool WorldCollision::FindNavPath(const float startZUp[3],
 	if (dtStatusFailed(impl_->navQuery.findNearestPoly(eR, ext, &filter, &eRef, eNear)) || eRef == 0)
 		return false;
 
-	dtPolyRef polys[256];
-	int npolys = 0;
-	if (dtStatusFailed(impl_->navQuery.findPath(sRef, eRef, sNear, eNear, &filter, polys, &npolys, 256)) || npolys <= 0)
+	auto runStraight = [&](dtPolyRef refA, const float posA[3], dtPolyRef refB, const float posB[3],
+						   std::vector<std::array<float, 3>>& outPts) -> bool {
+		outPts.clear();
+		dtPolyRef polys[256];
+		int npolys = 0;
+		if (dtStatusFailed(impl_->navQuery.findPath(refA, refB, posA, posB, &filter, polys, &npolys, 256)) || npolys <= 0)
+			return false;
+		float straight[256 * 3];
+		int nstraight = 0;
+		if (dtStatusFailed(impl_->navQuery.findStraightPath(posA, posB, polys, npolys, straight, nullptr, nullptr, &nstraight, 256)) ||
+			nstraight <= 0)
+			return false;
+		outPts.reserve((size_t)nstraight);
+		for (int i = 0; i < nstraight; ++i)
+		{
+			std::array<float, 3> wp;
+			dfnav::RecastToZUp(&straight[i * 3], wp.data());
+			outPts.push_back(wp);
+		}
+		return true;
+	};
+
+	if (!runStraight(sRef, sNear, eRef, eNear, outWaypoints))
 		return false;
 
-	float straight[256 * 3];
-	int nstraight = 0;
-	if (dtStatusFailed(impl_->navQuery.findStraightPath(sNear, eNear, polys, npolys, straight, nullptr, nullptr, &nstraight,
-												  256)) ||
-		nstraight <= 0)
-		return false;
-
-	outWaypoints.reserve((size_t)nstraight);
-	for (int i = 0; i < nstraight; ++i)
+	// AI-02: evaluate navmesh-following 2-leg detour when the direct path crosses an active hazard zone.
+	if (hazards && numHazards > 0 && outWaypoints.size() >= 2)
 	{
-		std::array<float, 3> wp;
-		dfnav::RecastToZUp(&straight[i * 3], wp.data());
-		outWaypoints.push_back(wp);
+		auto evalPathCost = [&](const std::vector<std::array<float, 3>>& pts, int& outWorstHazard) -> float {
+			outWorstHazard = -1;
+			float worstPen = 0.0f;
+			float total = 0.0f;
+			for (size_t i = 0; i + 1 < pts.size(); ++i)
+			{
+				const auto& a = pts[i];
+				const auto& b = pts[i + 1];
+				const float abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+				const float len2 = abx * abx + aby * aby + abz * abz;
+				const float len = std::sqrt(len2);
+				total += len;
+				if (len2 < 1e-4f)
+					continue;
+				for (int h = 0; h < numHazards; ++h)
+				{
+					const auto& hz = hazards[h];
+					if (hz.radius <= 1.0f || hz.costMultiplier <= 1.01f)
+						continue;
+					const float t = std::clamp(((hz.origin[0] - a[0]) * abx + (hz.origin[1] - a[1]) * aby + (hz.origin[2] - a[2]) * abz) / len2, 0.0f, 1.0f);
+					const float dx = (a[0] + t * abx) - hz.origin[0];
+					const float dy = (a[1] + t * aby) - hz.origin[1];
+					const float dz = (a[2] + t * abz) - hz.origin[2];
+					const float safeR = hz.radius + 32.0f;
+					if (dx * dx + dy * dy + dz * dz < safeR * safeR)
+					{
+						const float pen = len * (hz.costMultiplier - 1.0f);
+						total += pen;
+						if (pen > worstPen)
+						{
+							worstPen = pen;
+							outWorstHazard = h;
+						}
+					}
+				}
+			}
+			return total;
+		};
+
+		int hitIdx = -1;
+		float bestCost = evalPathCost(outWaypoints, hitIdx);
+		if (hitIdx >= 0)
+		{
+			const auto& hz = hazards[hitIdx];
+			float dirX = endZUp[0] - startZUp[0];
+			float dirY = endZUp[1] - startZUp[1];
+			const float dLen = std::sqrt(dirX * dirX + dirY * dirY);
+			if (dLen > 1e-3f)
+			{
+				dirX /= dLen;
+				dirY /= dLen;
+			}
+			else
+			{
+				dirX = 1.0f;
+				dirY = 0.0f;
+			}
+			const float perpX = -dirY;
+			const float perpY = dirX;
+			const float offset = hz.radius + 72.0f;
+			for (int side = -1; side <= 1; side += 2)
+			{
+				const float candZUp[3] = {
+					hz.origin[0] + perpX * offset * (float)side,
+					hz.origin[1] + perpY * offset * (float)side,
+					hz.origin[2],
+				};
+				float candR[3], candNear[3];
+				dfnav::ZUpToRecast(candZUp, candR);
+				dtPolyRef midRef = 0;
+				if (dtStatusFailed(impl_->navQuery.findNearestPoly(candR, ext, &filter, &midRef, candNear)) || midRef == 0)
+					continue;
+				std::vector<std::array<float, 3>> leg1, leg2;
+				if (!runStraight(sRef, sNear, midRef, candNear, leg1) || !runStraight(midRef, candNear, eRef, eNear, leg2))
+					continue;
+				std::vector<std::array<float, 3>> combined = std::move(leg1);
+				for (size_t k = 1; k < leg2.size(); ++k)
+					combined.push_back(leg2[k]);
+				int dummyHit = -1;
+				const float candCost = evalPathCost(combined, dummyHit);
+				if (candCost + 1.0f < bestCost)
+				{
+					bestCost = candCost;
+					outWaypoints.swap(combined);
+				}
+			}
+		}
 	}
 	return true;
 }

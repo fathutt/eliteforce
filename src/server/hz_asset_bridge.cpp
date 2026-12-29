@@ -1124,6 +1124,14 @@ bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in,
 	coreIn.facialVisemeWeight = in.facialVisemeWeight;
 	coreIn.facialEmotion = in.facialEmotion;
 	coreIn.facialEmotionWeight = in.facialEmotionWeight;
+	coreIn.facialVoiceEnergy = in.facialVoiceEnergy;
+	coreIn.facialProfileFlags = in.facialProfileFlags;
+	coreIn.actingPose = in.actingPose;
+	coreIn.hasHandIk = in.hasHandIk;
+	coreIn.handIkSide = in.handIkSide;
+	std::memcpy(coreIn.handIkWorldPos, in.handIkWorldPos, sizeof(coreIn.handIkWorldPos));
+	std::memcpy(coreIn.handIkWorldNormal, in.handIkWorldNormal, sizeof(coreIn.handIkWorldNormal));
+	coreIn.lcarsTapRateHz = in.lcarsTapRateHz;
 	coreIn.footIk.enabled = in.footIk.enabled;
 	for (int i = 0; i < 2; ++i)
 	{
@@ -1169,6 +1177,7 @@ bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in,
 	out.resolvedLegsFrame = coreOut.resolvedLegsFrame;
 	out.resolvedTorsoFrame = coreOut.resolvedTorsoFrame;
 	out.blinkWeight = coreOut.blinkWeight;
+	out.lcarsTapFired = coreOut.lcarsTapFired;
 	out.facialMorphs = ConvertMorphWeights(coreOut.facialMorphs);
 	out.firedMarkers.reserve(coreOut.firedMarkers.size());
 	for (const auto& mk : coreOut.firedMarkers)

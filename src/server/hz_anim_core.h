@@ -120,6 +120,7 @@ struct BlinkState
     float weight = 0.0f;
 
     void Seed(int key);
+    void TriggerImmediate();
     float Step(float dtSec, bool dead);
 };
 
@@ -193,6 +194,9 @@ struct RigBoneCache
     int clavicleR = -1;
     int upperArmL = -1;
     int upperArmR = -1;
+    int forearm[2] = { -1, -1 }; // 0=L, 1=R
+    int hand[2] = { -1, -1 };    // 0=L, 1=R
+    bool hasArmIkRig[2] = { false, false };
     int thigh[2] = { -1, -1 };
     int calf[2] = { -1, -1 };
     int foot[2] = { -1, -1 };
@@ -220,6 +224,25 @@ struct FootIkState
     float smoothNormal[2][3] = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f } };
     float lastFootModelXY[2][2] = { { 0.0f, 5.0f }, { 0.0f, -5.0f } };
     bool hasLastFootXY = false;
+
+    void Reset();
+};
+
+struct ArmIkInput
+{
+    bool enabled = false;
+    int side = 1; // 0=L, 1=R, 2=both
+    float targetModelPos[3] = { 0.0f, 0.0f, 0.0f };
+    float targetModelNormal[3] = { 0.0f, 0.0f, 1.0f };
+    float tapRateHz = 2.4f;
+    float weight = 1.0f;
+};
+
+struct ArmIkState
+{
+    float smoothWeight[2] = { 0.0f, 0.0f };
+    float tapTimerSec = 0.0f;
+    int lastTapCycle = -1;
 
     void Reset();
 };
@@ -269,6 +292,14 @@ struct EntityAnimInput
     float facialVisemeWeight = 0.0f;
     int facialEmotion = 0;
     float facialEmotionWeight = 0.0f;
+    float facialVoiceEnergy = 0.0f;
+    uint32_t facialProfileFlags = 0;
+    int actingPose = 0;
+    bool hasHandIk = false;
+    int handIkSide = 1;
+    float handIkWorldPos[3] = { 0.0f, 0.0f, 0.0f };
+    float handIkWorldNormal[3] = { 0.0f, 0.0f, 1.0f };
+    float lcarsTapRateHz = 0.0f;
     FootIkInput footIk{};
 };
 
@@ -289,6 +320,7 @@ struct EntityAnimOutput
     int resolvedLegsFrame = 0;
     int resolvedTorsoFrame = 0;
     float blinkWeight = 0.0f;
+    bool lcarsTapFired = false;
     dfo_anim::FacialMorphHints facialMorphHints{};
     FacialMorphWeights facialMorphs{};
     std::vector<FiredMarker> firedMarkers;
@@ -310,6 +342,25 @@ bool SolveTwoBoneFootIK(const dfo_anim::Skeleton& skel,
                         float dtSec,
                         bool firstSpawn,
                         std::vector<dfo_anim::BonePose>& localPoses);
+
+bool SolveTwoBoneArmIK(const dfo_anim::Skeleton& skel,
+                       const RigBoneCache& bones,
+                       const ArmIkInput& in,
+                       ArmIkState& st,
+                       float dtSec,
+                       bool firstSpawn,
+                       std::vector<dfo_anim::BonePose>& localPoses,
+                       bool* outTapFired = nullptr);
+
+void ApplyActingPoseLayer(const dfo_anim::Skeleton& skel,
+                          const RigBoneCache& bones,
+                          int actingPose,
+                          float actingTimeSec,
+                          float voiceEnergy,
+                          const dfo_model::BoneOverride* overrides,
+                          int numOverrides,
+                          std::vector<dfo_anim::BonePose>& localPoses,
+                          std::vector<float>& worldQuats);
 
 class AnimSystem
 {
@@ -347,12 +398,16 @@ private:
         FacialMorphWeights smoothFace;
         HitFlinchState flinch;
         FootIkState footIk;
+        ArmIkState armIk;
 
         float idleTimeSec = 0.0f;
+        float actingTimeSec = 0.0f;
         float speechCadenceSec = 0.0f;
         float smoothAimPitchDeg = 0.0f;
         float smoothLookYawDeg = 0.0f;
         float smoothLookPitchDeg = 0.0f;
+        float lastTargetLookYawDeg = 0.0f;
+        bool hadLookTarget = false;
 
         std::vector<dfo_anim::BonePose> scratchLocal;
         std::vector<dfo_anim::BonePose> scratchTarget;
