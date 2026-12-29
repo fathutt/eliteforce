@@ -280,7 +280,7 @@ LexPunctuation
 */
 void Lexer::LexPunctuation( void )
 {
-	int	len;
+	size_t	len;
 	const char	**ptr;
 	const char  *p;
 	

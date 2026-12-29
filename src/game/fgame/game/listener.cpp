@@ -1102,7 +1102,7 @@ void Event::ListCommands( const char *mask )
 	l = 0;
 	if ( mask )
 	{
-		l = strlen( mask );
+		l = static_cast<int>( strlen( mask ) );
 	}
 	
 	hidden = 0;
@@ -1277,7 +1277,7 @@ void Event::PendingEvents( const char *mask )
 	l = 0;
 	if ( mask )
 	{
-		l = strlen( mask );
+		l = static_cast<int>( strlen( mask ) );
 	}
 	
 	assert( EventQueue );
@@ -1525,7 +1525,7 @@ void Event::ListDocumentation( const char *mask, qboolean print_to_disk	)
 	l = 0;
 	if ( mask )
 	{
-		l = strlen( mask );
+		l = static_cast<int>( strlen( mask ) );
 	}
 	
 	
@@ -1893,7 +1893,7 @@ void Event::SetupDocumentation( void )
 			int         specLength, index;
 			Container<str> argNames;
 			
-			specLength = strlen( formatspec );
+			specLength = static_cast<int>( strlen( formatspec ) );
 			specPtr = formatspec;
 			//
 			// store off all the names

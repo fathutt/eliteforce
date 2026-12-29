@@ -191,7 +191,7 @@ inline str::str
 
 	if ( text )
 		{
-      stringLength = strlen( text );
+      stringLength = static_cast<int>( strlen( text ) );
 		EnsureAlloced ( stringLength + 1 );
 		memcpy( data, text, stringLength + 1 );
       len = stringLength;
@@ -407,7 +407,7 @@ inline void str::append
 	if ( text )
 		{
 		const int old_length = length();
-		const int add_length = strlen( text );
+		const int add_length = static_cast<int>( strlen( text ) );
 		new_length = old_length + add_length;
 		EnsureAlloced( new_length + 1 );
 
@@ -542,7 +542,7 @@ inline str& str::operator=
       // Great, we're aliasing.  We're copying from inside ourselves.
       // This means that I don't have to ensure that anything is alloced,
       // though I'll assert just in case.
-      int diff = text - data;
+      int diff = static_cast<int>( text - data );
       int i;
 
       assert ( strlen ( text ) < (unsigned) len );
@@ -559,7 +559,7 @@ inline str& str::operator=
       return *this;
       }
 
-	stringLength = strlen( text );
+	stringLength = static_cast<int>( strlen( text ) );
    EnsureAlloced ( stringLength + 1, false );
 	memcpy( data, text, stringLength + 1 );
    len = stringLength;

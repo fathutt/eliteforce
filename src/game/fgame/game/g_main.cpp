@@ -1739,7 +1739,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 
 		if ( strstr( ent->client->pers.netname, "^" ) )
 		{
-			int length = strlen( ent->client->pers.netname );
+			int length = static_cast<int>( strlen( ent->client->pers.netname ) );
 
 			if ( ( length < 2 ) || ( ent->client->pers.netname[ length - 2 ] != '^' ) || ( ent->client->pers.netname[ length - 1 ] != '8' ) )
 			{

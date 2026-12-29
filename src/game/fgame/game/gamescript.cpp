@@ -301,7 +301,7 @@ void GameScript::FindLabels( void )
 	scriptmarker_t mark;
 	const char		*tok;
 	script_label_t *label;
-	int				len;
+	size_t			len;
 	
 	FreeLabels();
 	

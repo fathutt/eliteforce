@@ -118,7 +118,7 @@ qboolean FileRead::Open( const char *name )
 		return false;
 	}
 	// create our own space
-	buffer = ( byte * )gi.Malloc( length );
+	buffer = ( byte * )gi.Malloc( static_cast<int>( length ) );
 	// copy the file over to our space
 	memcpy( buffer, tempbuf, length );
 	// free the file
@@ -512,7 +512,7 @@ void Archiver::ArchiveData( int, void *data, size_t size )
 		
 		if ( !fileerror && size )
 		{
-			gi.FS_Write( data, size, file );
+			gi.FS_Write( data, static_cast<int>( size ), file );
 		}
 	}
 }
@@ -804,8 +804,8 @@ Class * Archiver::ReadObject( void )
 	ClassDef	*cls;
 	Class		*obj;
 	str		classname;
-	long		objstart;
-	long		endpos;
+	size_t	objstart;
+	size_t	endpos;
 	int      index;
 	size_t	size;
 	qboolean isent;
@@ -864,11 +864,11 @@ Class * Archiver::ReadObject( void )
 	if ( !fileerror )
 	{
 		endpos = readfile.Pos();
-		if ( endpos < objstart || static_cast<size_t>( endpos - objstart ) > size )
+		if ( endpos < objstart || ( endpos - objstart ) > size )
 		{
 			FileError( "Object read past end of object's data" );
 		}
-		else if ( static_cast<size_t>( endpos - objstart ) < size )
+		else if ( ( endpos - objstart ) < size )
 		{
 			FileError( "Object didn't read entire data from file" );
 		}
@@ -892,8 +892,8 @@ void Archiver::ArchiveObject( Class *obj )
 	if ( archivemode == ARCHIVE_READ )
 	{
 		ClassDef	*cls;
-		long		objstart;
-		long		endpos;
+		size_t	objstart;
+		size_t	endpos;
 		int      type;
 		
 		CheckRead();
@@ -946,11 +946,11 @@ void Archiver::ArchiveObject( Class *obj )
 		if ( !fileerror )
 		{
 			endpos = readfile.Pos();
-			if ( endpos < objstart || static_cast<size_t>( endpos - objstart ) > size )
+			if ( endpos < objstart || ( endpos - objstart ) > size )
 			{
 				FileError( "Object read past end of object's data" );
 			}
-			else if ( static_cast<size_t>( endpos - objstart ) < size )
+			else if ( ( endpos - objstart ) < size )
 			{
 				FileError( "Object didn't read entire data from file" );
 			}

@@ -96,7 +96,7 @@ void Interpreter::PrintStatement( const dstatement_t *s )
 	{
 		Com_Printf( "%s ", pr_opcodes[ s->op ].name );
 		
-		i = strlen( pr_opcodes[ s->op ].name );
+		i = static_cast<int>( strlen( pr_opcodes[ s->op ].name ) );
 		for( ; i < 10; i++ )
 		{
 			Com_Printf( " " );

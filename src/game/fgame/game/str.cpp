@@ -219,8 +219,8 @@ Checks a string to see if it contains only numerical values.
 */
 bool str::isNumeric( const char *str )
 {
-	int len;
-	int i;
+	size_t len;
+	size_t i;
 	bool dot;
 	
 	if ( *str == '-' )

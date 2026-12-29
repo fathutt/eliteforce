@@ -892,8 +892,8 @@ qboolean KillBox( Entity *ent )
 
 qboolean IsNumeric( const char *str )
 {
-	int len;
-	int i;
+	size_t len;
+	size_t i;
 	qboolean dot;
 	
 	if ( *str == '-' )
