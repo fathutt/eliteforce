@@ -149,7 +149,7 @@ struct PlayerSnapshot
 	float letterbox = 0.0f;
 	bool cinematic = false;
 	bool useCamera = false;
-	float viewheight = 68.0f;
+	float viewheight = 85.0f;
 	float fov = 80.0f;
 	int health = 100;
 	int armor = 0;

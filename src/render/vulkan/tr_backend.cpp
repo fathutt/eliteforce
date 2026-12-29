@@ -380,6 +380,9 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 
 	// FX-17: draw Vulkan SSBO-instanced FX billboards & ribbons once opaque depth
 	// is resolved (scene_depth_texture ready for soft particles).
+	// Restore world entity/time so the last drawn entity cannot poison FX animation time.
+	backEnd.currentEntity = &tr.worldEntity;
+	backEnd.refdef.floatTime = originalTime;
 	RB_DrawFxInstancedBatches();
 }
 

@@ -30,17 +30,18 @@ constexpr uint32_t kSurfSky = 0x4u;
 
 struct RawTri
 {
-	float v[3][2];
+	float v[3][3];
 	float z;
 	int32_t cluster;
 };
 
 struct RawEdge
 {
-	float a[2];
-	float b[2];
+	float a[3];
+	float b[3];
 	float z;
 	int32_t cluster;
+	uint16_t flags = 0;
 };
 
 bool PointInBox(const float p[3], const float mins[3], const float maxs[3])
@@ -121,7 +122,8 @@ struct VertexKey
 {
 	int32_t qx;
 	int32_t qy;
-	bool operator==(const VertexKey& o) const { return qx == o.qx && qy == o.qy; }
+	int32_t qz;
+	bool operator==(const VertexKey& o) const { return qx == o.qx && qy == o.qy && qz == o.qz; }
 };
 
 struct VertexKeyHash
@@ -130,7 +132,8 @@ struct VertexKeyHash
 	{
 		const uint64_t a = (uint32_t)k.qx;
 		const uint64_t b = (uint32_t)k.qy;
-		return (size_t)((a * 0x9E3779B185EBCA87ULL) ^ (b * 0xC2B2AE3D27D4EB4FULL));
+		const uint64_t c = (uint32_t)k.qz;
+		return (size_t)((a * 0x9E3779B185EBCA87ULL) ^ (b * 0xC2B2AE3D27D4EB4FULL) ^ (c * 0x165667B19E3779F9ULL));
 	}
 };
 
@@ -257,9 +260,9 @@ bool ExtractFromNavMesh(const dfw::World& world,
 			for (int k = 1; k + 1 < poly.vertCount; ++k)
 			{
 				RawTri rt;
-				rt.v[0][0] = pts[0][0];     rt.v[0][1] = pts[0][1];
-				rt.v[1][0] = pts[k][0];     rt.v[1][1] = pts[k][1];
-				rt.v[2][0] = pts[k + 1][0]; rt.v[2][1] = pts[k + 1][1];
+				rt.v[0][0] = pts[0][0];     rt.v[0][1] = pts[0][1];     rt.v[0][2] = pts[0][2];
+				rt.v[1][0] = pts[k][0];     rt.v[1][1] = pts[k][1];     rt.v[1][2] = pts[k][2];
+				rt.v[2][0] = pts[k + 1][0]; rt.v[2][1] = pts[k + 1][1]; rt.v[2][2] = pts[k + 1][2];
 				rt.z = cz;
 				rt.cluster = cluster;
 				tris.push_back(rt);
@@ -272,8 +275,8 @@ bool ExtractFromNavMesh(const dfw::World& world,
 					continue;
 				const int next = (k + 1) % poly.vertCount;
 				RawEdge re;
-				re.a[0] = pts[k][0];    re.a[1] = pts[k][1];
-				re.b[0] = pts[next][0]; re.b[1] = pts[next][1];
+				re.a[0] = pts[k][0];    re.a[1] = pts[k][1];    re.a[2] = pts[k][2];
+				re.b[0] = pts[next][0]; re.b[1] = pts[next][1]; re.b[2] = pts[next][2];
 				re.z = 0.5f * (pts[k][2] + pts[next][2]);
 				re.cluster = cluster;
 				edges.push_back(re);
@@ -324,7 +327,7 @@ void ExtractFromColMeshes(const dfw::World& world,
 		if (it != tmpVertMap.end())
 			return it->second;
 		const uint32_t idx = (uint32_t)tmpVerts.size();
-		tmpVerts.push_back({ x, y });
+		tmpVerts.push_back({ x, y, z });
 		tmpVertMap.emplace(k, idx);
 		return idx;
 	};
@@ -379,9 +382,9 @@ void ExtractFromColMeshes(const dfw::World& world,
 			const int32_t cluster = FindWorldCluster(world, cx, cy, cz + 24.0f);
 
 			RawTri rt;
-			rt.v[0][0] = p0[0]; rt.v[0][1] = p0[1];
-			rt.v[1][0] = p1[0]; rt.v[1][1] = p1[1];
-			rt.v[2][0] = p2[0]; rt.v[2][1] = p2[1];
+			rt.v[0][0] = p0[0]; rt.v[0][1] = p0[1]; rt.v[0][2] = p0[2];
+			rt.v[1][0] = p1[0]; rt.v[1][1] = p1[1]; rt.v[1][2] = p1[2];
+			rt.v[2][0] = p2[0]; rt.v[2][1] = p2[1]; rt.v[2][2] = p2[2];
 			rt.z = cz;
 			rt.cluster = cluster;
 			tris.push_back(rt);
@@ -413,11 +416,148 @@ void ExtractFromColMeshes(const dfw::World& world,
 		const dfmap::Vertex& va = tmpVerts[kv.first.a];
 		const dfmap::Vertex& vb = tmpVerts[kv.first.b];
 		RawEdge re;
-		re.a[0] = va.x; re.a[1] = va.y;
-		re.b[0] = vb.x; re.b[1] = vb.y;
+		re.a[0] = va.x; re.a[1] = va.y; re.a[2] = va.z;
+		re.b[0] = vb.x; re.b[1] = vb.y; re.b[2] = vb.z;
 		re.z = kv.second.z;
 		re.cluster = kv.second.cluster;
 		edges.push_back(re);
+	}
+}
+
+void ExtractSilhouetteEdges(const dfw::World& world,
+							uint32_t maxEdges,
+							std::vector<RawEdge>& outEdges)
+{
+	if (world.clusters.empty() || maxEdges == 0u)
+		return;
+
+	constexpr float kGridSnap = 64.0f;
+	constexpr float kInvSnap = 1.0f / kGridSnap;
+	constexpr float kMinEdgeLenSq = 96.0f * 96.0f;
+
+	std::unordered_map<VertexKey, uint32_t, VertexKeyHash> vmap;
+	std::vector<dfmap::Vertex> verts;
+	auto intern = [&](float x, float y, float z) -> uint32_t {
+		const VertexKey k{
+			(int32_t)std::lround(x * kInvSnap),
+			(int32_t)std::lround(y * kInvSnap),
+			(int32_t)std::lround(z * kInvSnap)
+		};
+		auto it = vmap.find(k);
+		if (it != vmap.end())
+			return it->second;
+		const uint32_t idx = (uint32_t)verts.size();
+		verts.push_back({ x, y, z });
+		vmap.emplace(k, idx);
+		return idx;
+	};
+
+	struct SilEdgeAcc
+	{
+		uint32_t count = 0;
+		float n0[3] = { 0.0f, 0.0f, 0.0f };
+		float n1[3] = { 0.0f, 0.0f, 0.0f };
+	};
+	std::unordered_map<EdgePairKey, SilEdgeAcc, EdgePairHash> edgeMap;
+
+	for (const dfw::Cluster& cl : world.clusters)
+	{
+		if (cl.modelIdx != 0u || cl.lods.empty())
+			continue;
+		if ((cl.surfaceFlags & (dfw::kSurfSky | dfw::kSurfNoDraw)) != 0u)
+			continue;
+		const auto& idx = cl.lods[0].indices;
+		const size_t vc = cl.positions.size() / 3u;
+		for (size_t t = 0; t + 2 < idx.size(); t += 3u)
+		{
+			const uint32_t i0 = idx[t + 0];
+			const uint32_t i1 = idx[t + 1];
+			const uint32_t i2 = idx[t + 2];
+			if (i0 >= vc || i1 >= vc || i2 >= vc)
+				continue;
+			const float* p0 = &cl.positions[i0 * 3];
+			const float* p1 = &cl.positions[i1 * 3];
+			const float* p2 = &cl.positions[i2 * 3];
+			const float ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+			const float vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+			float nx = uy * vz - uz * vy;
+			float ny = uz * vx - ux * vz;
+			float nz = ux * vy - uy * vx;
+			const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+			if (len < 1e-3f)
+				continue;
+			nx /= len; ny /= len; nz /= len;
+
+			const uint32_t tv[3] = {
+				intern(p0[0], p0[1], p0[2]),
+				intern(p1[0], p1[1], p1[2]),
+				intern(p2[0], p2[1], p2[2])
+			};
+			for (int e = 0; e < 3; ++e)
+			{
+				uint32_t a = tv[e], b = tv[(e + 1) % 3];
+				if (a == b)
+					continue;
+				if (a > b)
+					std::swap(a, b);
+				SilEdgeAcc& acc = edgeMap[{ a, b }];
+				if (acc.count == 0u)
+				{
+					acc.n0[0] = nx; acc.n0[1] = ny; acc.n0[2] = nz;
+				}
+				else if (acc.count == 1u)
+				{
+					acc.n1[0] = nx; acc.n1[1] = ny; acc.n1[2] = nz;
+				}
+				acc.count += 1u;
+			}
+		}
+	}
+
+	struct RankedEdge
+	{
+		uint32_t a, b;
+		float lenSq;
+	};
+	std::vector<RankedEdge> ranked;
+	ranked.reserve(edgeMap.size());
+	for (const auto& kv : edgeMap)
+	{
+		const SilEdgeAcc& acc = kv.second;
+		bool keep = (acc.count == 1u);
+		if (acc.count == 2u)
+		{
+			const float dot = acc.n0[0] * acc.n1[0] + acc.n0[1] * acc.n1[1] + acc.n0[2] * acc.n1[2];
+			if (dot < 0.72f)
+				keep = true;
+		}
+		if (!keep)
+			continue;
+		const dfmap::Vertex& va = verts[kv.first.a];
+		const dfmap::Vertex& vb = verts[kv.first.b];
+		const float dx = vb.x - va.x, dy = vb.y - va.y, dz = vb.z - va.z;
+		const float lenSq = dx * dx + dy * dy + dz * dz;
+		if (lenSq < kMinEdgeLenSq)
+			continue;
+		ranked.push_back({ kv.first.a, kv.first.b, lenSq });
+	}
+	if (ranked.size() > maxEdges)
+	{
+		std::partial_sort(ranked.begin(), ranked.begin() + maxEdges, ranked.end(),
+						  [](const RankedEdge& l, const RankedEdge& r) { return l.lenSq > r.lenSq; });
+		ranked.resize(maxEdges);
+	}
+	for (const RankedEdge& r : ranked)
+	{
+		const dfmap::Vertex& va = verts[r.a];
+		const dfmap::Vertex& vb = verts[r.b];
+		RawEdge re;
+		re.a[0] = va.x; re.a[1] = va.y; re.a[2] = va.z;
+		re.b[0] = vb.x; re.b[1] = vb.y; re.b[2] = vb.z;
+		re.z = 0.5f * (va.z + vb.z);
+		re.cluster = -1;
+		re.flags = dfmap::kEdgeFlagExteriorSilhouette;
+		outEdges.push_back(re);
 	}
 }
 
@@ -496,17 +636,22 @@ bool BuildFloorplanFromWorld(const dfw::World& world,
 	dfmap::Floorplan plan;
 	plan.floors = ClusterFloors(allZ, opt.floorGapZ, opt.maxFloors);
 
+	const bool is3D = (opt.mode == FloorplanMode::Mode3D);
+	if (is3D && opt.includeSilhouette && plan.floors.size() >= 2u && !world.clusters.empty())
+		ExtractSilhouetteEdges(world, opt.maxSilhouetteEdges, rawEdges);
+
 	const float invSnap = (opt.vertexSnap > 0.0f) ? (1.0f / opt.vertexSnap) : 2.0f;
 	std::unordered_map<VertexKey, uint32_t, VertexKeyHash> vertMap;
 	vertMap.reserve(rawTris.size());
 
-	auto internVert = [&](float x, float y) -> uint32_t {
-		const VertexKey k{ (int32_t)std::lround(x * invSnap), (int32_t)std::lround(y * invSnap) };
+	auto internVert = [&](float x, float y, float z) -> uint32_t {
+		const int32_t qz = is3D ? (int32_t)std::lround(z * invSnap) : 0;
+		const VertexKey k{ (int32_t)std::lround(x * invSnap), (int32_t)std::lround(y * invSnap), qz };
 		auto it = vertMap.find(k);
 		if (it != vertMap.end())
 			return it->second;
 		const uint32_t idx = (uint32_t)plan.verts.size();
-		plan.verts.push_back({ x, y });
+		plan.verts.push_back({ x, y, is3D ? z : 0.0f });
 		vertMap.emplace(k, idx);
 		return idx;
 	};
@@ -514,9 +659,9 @@ bool BuildFloorplanFromWorld(const dfw::World& world,
 	plan.tris.reserve(rawTris.size());
 	for (const RawTri& rt : rawTris)
 	{
-		const uint32_t i0 = internVert(rt.v[0][0], rt.v[0][1]);
-		const uint32_t i1 = internVert(rt.v[1][0], rt.v[1][1]);
-		const uint32_t i2 = internVert(rt.v[2][0], rt.v[2][1]);
+		const uint32_t i0 = internVert(rt.v[0][0], rt.v[0][1], rt.v[0][2]);
+		const uint32_t i1 = internVert(rt.v[1][0], rt.v[1][1], rt.v[1][2]);
+		const uint32_t i2 = internVert(rt.v[2][0], rt.v[2][1], rt.v[2][2]);
 		if (i0 == i1 || i1 == i2 || i2 == i0)
 			continue;
 		dfmap::Tri t;
@@ -531,14 +676,17 @@ bool BuildFloorplanFromWorld(const dfw::World& world,
 	plan.edges.reserve(rawEdges.size());
 	for (const RawEdge& re : rawEdges)
 	{
-		const uint32_t v0 = internVert(re.a[0], re.a[1]);
-		const uint32_t v1 = internVert(re.b[0], re.b[1]);
+		const uint32_t v0 = internVert(re.a[0], re.a[1], re.a[2]);
+		const uint32_t v1 = internVert(re.b[0], re.b[1], re.b[2]);
 		if (v0 == v1)
 			continue;
 		dfmap::Edge e;
 		e.v0 = v0;
 		e.v1 = v1;
-		e.floorIdx = (int16_t)dfmap::FloorForZ(plan, re.z);
+		e.floorIdx = (re.flags & dfmap::kEdgeFlagExteriorSilhouette)
+			? (int16_t)-1
+			: (int16_t)dfmap::FloorForZ(plan, re.z);
+		e.flags = re.flags;
 		e.cluster = re.cluster;
 		plan.edges.push_back(e);
 	}

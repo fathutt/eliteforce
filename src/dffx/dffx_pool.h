@@ -83,6 +83,9 @@ struct ParticleSpawn {
 	float distortion = 0.0f;
 	float emissive = 1.0f;
 	float softDistance = 0.0f;
+	float blackbody = 0.0f;
+	float innerGlowStart = 0.0f;
+	float innerGlowEnd = 0.0f;
 };
 
 // Structure-of-Arrays pool for active particles (8,192 initial, growable to 16,384).
@@ -161,9 +164,10 @@ private:
 	std::vector<int32_t>  entityId_, modelSlot_, socketId_;
 	std::vector<EffectId> deathFxId_, impactFxId_;
 
-	// VOL-12 sprite HDR fire / flipbook parameters
+	// VOL-12 / FX-19 sprite HDR fire / flipbook / blackbody / inner-glow parameters
 	std::vector<uint16_t> fbCols_, fbRows_;
 	std::vector<float>    fbFps_, erosionStart_, erosionEnd_, distortion_, emissive_, softDist_;
+	std::vector<float>    blackbody_, innerGlowStart_, innerGlowEnd_;
 };
 
 } // namespace dffx

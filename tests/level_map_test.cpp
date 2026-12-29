@@ -106,6 +106,33 @@ int main()
 	fog.Reset( 10 );
 	CHECK( fog.RevealedCount() == 0, "reset clears fog on map change" );
 
+	// 6. HUB-02: 3D isometric ship projection & orbit controls.
+	df3MapView_t v3;
+	v3.mode3D = true;
+	v3.centerX = 100.0f;
+	v3.centerY = 200.0f;
+	v3.centerZ = 0.0f;
+	v3.zoom = 0.5f;
+	v3.yawDeg = 0.0f;
+	v3.pitchDeg = 90.0f;
+	float sx3 = 0.0f, sy3 = 0.0f;
+	DF3_MapWorld3DToScreen( v3, 10.0f, 20.0f, 400.0f, 200.0f, 140.0f, 260.0f, 500.0f, sx3, sy3 );
+	CHECK( std::fabs( sx3 - 230.0f ) < 0.01f && std::fabs( sy3 - 90.0f ) < 0.01f,
+		"3D projection at yaw=0 pitch=90 matches 2D top-down projection" );
+
+	v3.yawDeg = 35.0f;
+	v3.pitchDeg = 32.0f;
+	float upperX = 0.0f, upperY = 0.0f, lowerX = 0.0f, lowerY = 0.0f;
+	DF3_MapWorld3DToScreen( v3, 0.0f, 0.0f, 400.0f, 400.0f, 100.0f, 200.0f, 216.0f, upperX, upperY );
+	DF3_MapWorld3DToScreen( v3, 0.0f, 0.0f, 400.0f, 400.0f, 100.0f, 200.0f, -216.0f, lowerX, lowerY );
+	CHECK( upperY < lowerY, "3D isometric projects higher Z deck above lower Z deck" );
+
+	DF3_MapAdjustOrbit( v3, -45.0f, 100.0f );
+	CHECK( v3.yawDeg >= 0.0f && v3.yawDeg < 360.0f && std::fabs( v3.pitchDeg - 89.0f ) < 0.01f,
+		"orbit wraps yaw and clamps pitch to [10, 89]" );
+	DF3_MapAdjustOrbit( v3, 0.0f, -200.0f );
+	CHECK( std::fabs( v3.pitchDeg - 10.0f ) < 0.01f, "orbit clamps min pitch to 10 deg" );
+
 	if ( g_failures != 0 ) {
 		std::fprintf( stderr, "level_map_test: %d failure(s)\n", g_failures );
 		return 1;

@@ -3034,6 +3034,8 @@ int EfStitchCmd(int argc, char** argv)
     bool isEf1 = false;
     bool isHub = false;
     bool skipCompile = false;
+    bool hasExplicitScale = false;
+    float partScale = 1.0f;
     size_t hubDecks = 0;
 
     for (int i = 2; i < argc; ++i)
@@ -3044,6 +3046,11 @@ int EfStitchCmd(int argc, char** argv)
         else if (!strcmp(argv[i], "--out-data") && i + 1 < argc) outData = argv[++i];
         else if (!strcmp(argv[i], "--out-src") && i + 1 < argc) outSrcDir = argv[++i];
         else if (!strcmp(argv[i], "--ef1")) isEf1 = true;
+        else if (!strcmp(argv[i], "--scale") && i + 1 < argc)
+        {
+            partScale = strtof(argv[++i], nullptr);
+            hasExplicitScale = true;
+        }
         else if (!strcmp(argv[i], "--hub")) isHub = true;
         else if (!strcmp(argv[i], "--hub-decks") && i + 1 < argc) hubDecks = (size_t)strtoul(argv[++i], nullptr, 10);
         else if (!strcmp(argv[i], "--skip-compile")) skipCompile = true;
@@ -3053,9 +3060,16 @@ int EfStitchCmd(int argc, char** argv)
             return 2;
         }
     }
+    if (!hasExplicitScale && isEf1)
+        partScale = kEf1ToEf2Scale;
+    if (!std::isfinite(partScale) || partScale <= 0.0f)
+    {
+        fprintf(stderr, "df3migrate stitch: invalid --scale %g\n", partScale);
+        return 2;
+    }
     if (retailDir.empty() || mapsCsv.empty() || outName.empty() || (outData.empty() && !skipCompile))
     {
-        fprintf(stderr, "usage: df3migrate stitch --retail DIR --maps m1,m2[,...] --out-name NAME [--out-data DIR] [--out-src DIR] [--ef1] [--hub] [--hub-decks N] [--skip-compile]\n");
+        fprintf(stderr, "usage: df3migrate stitch --retail DIR --maps m1,m2[,...] --out-name NAME [--out-data DIR] [--out-src DIR] [--ef1] [--scale S] [--hub] [--hub-decks N] [--skip-compile]\n");
         return 2;
     }
 
@@ -3118,6 +3132,7 @@ int EfStitchCmd(int argc, char** argv)
         }
         StitchPart part;
         part.mapName = m;
+        part.scale = partScale;
         BspExtractStats est;
         if (!ExtractBspToLevelSource(bspBytes.data(), bspBytes.size(), part.src, nullptr, &est, err, true))
         {
@@ -3169,17 +3184,17 @@ int EfStitchCmd(int argc, char** argv)
         const fs::path manPath = fs::path(outSrcDir) / "stitch_manifest.json";
         if (FILE* mf = fopen(manPath.string().c_str(), "wb"))
         {
-            fprintf(mf, "{\n  \"world\": \"%s\",\n  \"game\": \"%s\",\n  \"hub\": %s,\n  \"startTarget\": \"%s\",\n  \"parts\": [\n",
-                    outName.c_str(), isEf1 ? "ef1" : "ef2", isHub ? "true" : "false", startTarget.c_str());
+            fprintf(mf, "{\n  \"world\": \"%s\",\n  \"game\": \"%s\",\n  \"hub\": %s,\n  \"scale\": %.6g,\n  \"startTarget\": \"%s\",\n  \"parts\": [\n",
+                    outName.c_str(), isEf1 ? "ef1" : "ef2", isHub ? "true" : "false", partScale, startTarget.c_str());
             for (size_t i = 0; i < sstats.placements.size(); ++i)
             {
                 const auto& pl = sstats.placements[i];
                 fprintf(mf,
-                        "    {\"index\": %u, \"map\": \"%s\", \"id\": \"%s\", \"prefix\": \"%s\", "
+                        "    {\"index\": %u, \"map\": \"%s\", \"id\": \"%s\", \"prefix\": \"%s\", \"scale\": %.6g, "
                         "\"offset\": [%.6g, %.6g, %.6g], "
                         "\"playableMins\": [%.6g, %.6g, %.6g], \"playableMaxs\": [%.6g, %.6g, %.6g], "
                         "\"entryOrigin\": [%.6g, %.6g, %.6g], \"entryAngle\": %.6g}%s\n",
-                        pl.index, pl.mapName.c_str(), pl.cleanName.c_str(), pl.prefix.c_str(),
+                        pl.index, pl.mapName.c_str(), pl.cleanName.c_str(), pl.prefix.c_str(), pl.scale,
                         pl.offset[0], pl.offset[1], pl.offset[2],
                         pl.playableMins[0], pl.playableMins[1], pl.playableMins[2],
                         pl.playableMaxs[0], pl.playableMaxs[1], pl.playableMaxs[2],

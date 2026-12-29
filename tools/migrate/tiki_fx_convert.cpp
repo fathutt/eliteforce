@@ -19,6 +19,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
 #include <sstream>
 #include <string>
 #include <unordered_set>
@@ -476,6 +477,134 @@ bool IsZeroVec3( const float a[3], const float b[3] ) {
 	return true;
 }
 
+enum class FxCategory {
+	Generic = 0,
+	Spark,
+	Explosion,
+	WeaponImpact,
+	Smoke
+};
+
+bool ContainsToken( std::string_view hay, std::initializer_list<const char *> tokens ) {
+	for ( const char *tok : tokens ) {
+		if ( hay.find( tok ) != std::string_view::npos ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+std::string BuildPrimLookupKey(
+	std::string_view contextHint,
+	std::string_view metaName,
+	const TikiFxParams &p )
+{
+	std::string s = LowerAscii( contextHint );
+	s.push_back( ' ' );
+	s += LowerAscii( metaName );
+	for ( const std::string &a : p.assets ) {
+		s.push_back( ' ' );
+		s += LowerAscii( a );
+	}
+	return s;
+}
+
+FxCategory ClassifyTikiFx(
+	std::string_view contextHint,
+	std::string_view metaName,
+	const TikiFxParams &p,
+	bool isTraceImpact )
+{
+	std::string assetsLow;
+	for ( const std::string &a : p.assets ) {
+		assetsLow.push_back( ' ' );
+		assetsLow += LowerAscii( a );
+	}
+	const std::string key = BuildPrimLookupKey( contextHint, metaName, p );
+
+	if ( ContainsToken( assetsLow, { "smoke", "dust", "puff", "blastcloud" } ) &&
+		 !ContainsToken( assetsLow, { "steam", "vapor", "cryo", "airleak", "fire", "explo" } ) ) {
+		return FxCategory::Smoke;
+	}
+	if ( ContainsToken( assetsLow, { "spark", "yellowsparkle", "elec", "arc" } ) ||
+		 ContainsToken( key, { "fx-spark", "sparks" } ) ) {
+		return FxCategory::Spark;
+	}
+	if ( !isTraceImpact &&
+		 ( ContainsToken( assetsLow, { "explo", "detonat", "blast", "firepart", "fireexplosion", "flame" } ) ||
+		   ContainsToken( key, { "explo", "detonat", "blast", "quantumexplosion", "scavexplosion", "imodexplosion", "surfaceexplosion" } ) ) &&
+		 !ContainsToken( key, { "shield", "teleport", "blood", "debris" } ) ) {
+		return FxCategory::Explosion;
+	}
+	if ( isTraceImpact ||
+		 ContainsToken( key, { "impact", "flash", "phaser", "prifle", "compression", "imod", "tetryon", "photonburst", "radgun", "disruptor", "arc_welder", "hit" } ) ) {
+		return FxCategory::WeaponImpact;
+	}
+	return FxCategory::Generic;
+}
+
+bool IsBurstPhase( std::string_view metaName ) {
+	const std::string low = LowerAscii( metaName );
+	return low.rfind( "entry|", 0 ) == 0 || low.rfind( "0|", 0 ) == 0;
+}
+
+void EmitSparkBurstLayer(
+	std::ostringstream &out,
+	int &primIdx,
+	const std::string &metaName,
+	int minCount,
+	int maxCount,
+	const std::string &mat,
+	bool isTraceImpact,
+	const float rgb[3] )
+{
+	out << "\tprim_" << primIdx++ << " {\n";
+	out << "\t\ttype: tail\n";
+	out << "\t\tname: " << SanitizeAsciiToken( metaName ) << "\n";
+	out << "\t\tcount: " << minCount << ", " << maxCount << "\n";
+	out << "\t\tlife: 360, 620\n";
+	out << "\t\tvelocity: (-150, -150, 30), (150, 150, 220)\n";
+	out << "\t\taccel: (0, 0, -520)\n";
+	out << "\t\tbounce: 0.45\n";
+	out << "\t\tsize {\n\t\t\tstart: 2.2\n\t\t\tend: 0.45\n\t\t\tflags: linear\n\t\t}\n";
+	out << "\t\tlength {\n\t\t\tstart: 14\n\t\t\tend: 4\n\t\t\tflags: linear\n\t\t}\n";
+	out << "\t\talpha {\n\t\t\tstart: 1\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+	out << "\t\trgb {\n";
+	EmitVec3Range( out, "\tstart", rgb, rgb );
+	EmitVec3Range( out, "\tend", rgb, rgb );
+	out << "\t\t}\n";
+	out << "\t\temissive: 2.4\n";
+	out << "\t\tsoft_distance: -1\n";
+	out << "\t\tflags: use_alpha, apply_physics\n";
+	if ( isTraceImpact ) {
+		out << "\t\tspawn_flags: org2_from_trace, trace_impact_fx\n";
+	}
+	if ( !mat.empty() ) {
+		out << "\t\tmaterials: " << mat << "\n";
+	}
+	out << "\t}\n";
+}
+
+void EmitCompanionLightLayer(
+	std::ostringstream &out,
+	int &primIdx,
+	const std::string &lightName,
+	int lifeMs,
+	float radius,
+	const float rgb[3] )
+{
+	out << "\tprim_" << primIdx++ << " {\n";
+	out << "\t\ttype: light\n";
+	out << "\t\tname: " << SanitizeAsciiToken( lightName ) << "\n";
+	out << "\t\tlife: " << lifeMs << "\n";
+	out << "\t\tsize {\n\t\t\tstart: " << FmtFloat( radius ) << "\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+	out << "\t\trgb {\n";
+	EmitVec3Range( out, "\tstart", rgb, rgb );
+	EmitVec3Range( out, "\tend", rgb, rgb );
+	out << "\t\t}\n";
+	out << "\t}\n";
+}
+
 void EmitTikiPrimitive(
 	std::ostringstream &out,
 	int &primIdx,
@@ -484,17 +613,32 @@ void EmitTikiPrimitive(
 	const TikiFxParams &p,
 	bool isEmitter,
 	bool isBeam,
-	bool isTraceImpact )
+	bool isTraceImpact,
+	std::string_view contextHint = {} )
 {
+	const FxCategory cat = ( primType == "particle" && !p.isModelAsset && !p.isDecal && !isEmitter && !isBeam )
+		? ClassifyTikiFx( contextHint, metaName, p, isTraceImpact )
+		: FxCategory::Generic;
+	const bool isMovingSpark = ( cat == FxCategory::Spark ) &&
+		( p.hasRandVel || std::fabs( p.speedMin ) > 1e-4f || std::fabs( p.speedMax ) > 1e-4f || p.collision || p.bounceFactor > 1e-4f );
+	const std::string emitType = isMovingSpark ? "tail" : primType;
+	const bool burstPhase = IsBurstPhase( metaName );
+
 	out << "\tprim_" << primIdx++ << " {\n";
-	out << "\t\ttype: " << primType << "\n";
+	out << "\t\ttype: " << emitType << "\n";
 	out << "\t\tname: " << SanitizeAsciiToken( metaName ) << "\n";
 
+	int outCountMin = p.countMin;
+	int outCountMax = p.countMax;
+	if ( isMovingSpark ) {
+		outCountMin = std::max( outCountMin, burstPhase ? 8 : 4 );
+		outCountMax = std::max( outCountMax, burstPhase ? 16 : 8 );
+	}
 	if ( isEmitter && p.hasSpawnRate ) {
 		out << "\t\tdensity: " << FmtFloat( p.spawnRate ) << "\n";
 	} else if ( !isBeam ) {
-		out << "\t\tcount: " << p.countMin;
-		if ( p.countMax != p.countMin ) out << ", " << p.countMax;
+		out << "\t\tcount: " << outCountMin;
+		if ( outCountMax != outCountMin ) out << ", " << outCountMax;
 		out << "\n";
 	}
 
@@ -542,7 +686,7 @@ void EmitTikiPrimitive(
 		// Store drag in st_scale for particles (beams use st_scale = 1).
 		out << "\t\tst_scale: " << FmtFloat( p.drag ) << "\n";
 	}
-	if ( primType == "electricity" ) {
+	if ( emitType == "electricity" ) {
 		out << "\t\tchaos: " << FmtFloat( p.maxOffset ) << "\n";
 	} else {
 		out << "\t\tchaos: " << FmtFloat( p.randomChance ) << "\n";
@@ -559,26 +703,28 @@ void EmitTikiPrimitive(
 	}
 
 	// Curves: size (world units for sprites/lights, model scale for use_model, half-width for beams),
-	// length (beamLength), alpha, rgb
+	// length (beamLength or tail streak length), alpha, rgb
 	const float avgLife = 0.5f * ( p.lifeMin + p.lifeMax );
 	float sizeMul = 1.0f;
 	if ( isBeam ) {
 		sizeMul = 0.5f;
-	} else if ( !p.isModelAsset && !p.isDecal && primType != "light" ) {
+	} else if ( isMovingSpark ) {
+		sizeMul = 8.0f;
+	} else if ( !p.isModelAsset && !p.isDecal && emitType != "light" ) {
 		sizeMul = 24.0f;
 	}
-	const float sMin = ( primType == "decal" ) ? p.decalRadius
-		: std::max( isBeam ? 0.5f : ( ( !p.isModelAsset && primType != "light" ) ? 1.5f : 0.05f ), p.scaleMin * sizeMul );
-	const float sMax = ( primType == "decal" ) ? p.decalRadius : std::max( sMin, p.scaleMax * sizeMul );
-	const float sRate = ( primType == "decal" ) ? 0.0f : ( p.scaleRate * sizeMul );
-	const float endScaleMin = ( primType == "decal" ) ? p.decalRadius
-		: std::max( ( !p.isModelAsset && !isBeam && primType != "light" ) ? 0.5f : 0.01f, sMin + sRate * avgLife );
-	const float endScaleMax = ( primType == "decal" ) ? p.decalRadius : std::max( endScaleMin, sMax + sRate * avgLife );
+	const float sMin = ( emitType == "decal" ) ? p.decalRadius
+		: std::max( isBeam ? 0.5f : ( ( !p.isModelAsset && emitType != "light" ) ? 1.5f : 0.05f ), p.scaleMin * sizeMul );
+	const float sMax = ( emitType == "decal" ) ? p.decalRadius : std::max( sMin, p.scaleMax * sizeMul );
+	const float sRate = ( emitType == "decal" ) ? 0.0f : ( p.scaleRate * sizeMul );
+	const float endScaleMin = ( emitType == "decal" ) ? p.decalRadius
+		: std::max( ( !p.isModelAsset && !isBeam && emitType != "light" ) ? 0.5f : 0.01f, sMin + sRate * avgLife );
+	const float endScaleMax = ( emitType == "decal" ) ? p.decalRadius : std::max( endScaleMin, sMax + sRate * avgLife );
 	out << "\t\tsize {\n";
 	out << "\t\t\tstart: " << FmtFloat( sMin );
 	if ( std::fabs( sMax - sMin ) > 1e-4f ) out << ", " << FmtFloat( sMax );
 	out << "\n";
-	if ( primType != "decal" && std::fabs( p.scaleRate ) > 1e-4f ) {
+	if ( emitType != "decal" && std::fabs( p.scaleRate ) > 1e-4f ) {
 		out << "\t\t\tend: " << FmtFloat( endScaleMin );
 		if ( std::fabs( endScaleMax - endScaleMin ) > 1e-4f ) out << ", " << FmtFloat( endScaleMax );
 		out << "\n\t\t\tflags: linear\n";
@@ -593,6 +739,12 @@ void EmitTikiPrimitive(
 		out << "\t\tlength {\n";
 		out << "\t\t\tstart: " << FmtFloat( p.beamLength ) << "\n";
 		out << "\t\t\tend: " << FmtFloat( p.beamLength ) << "\n";
+		out << "\t\t}\n";
+	} else if ( emitType == "tail" ) {
+		out << "\t\tlength {\n";
+		out << "\t\t\tstart: 12\n";
+		out << "\t\t\tend: 3\n";
+		out << "\t\t\tflags: linear\n";
 		out << "\t\t}\n";
 	}
 
@@ -610,6 +762,22 @@ void EmitTikiPrimitive(
 		EmitVec3Range( out, "\tstart", p.colorMin, p.colorMax );
 		EmitVec3Range( out, "\tend", p.colorMin, p.colorMax );
 		out << "\t\t}\n";
+	}
+
+	if ( cat == FxCategory::Explosion ) {
+		out << "\t\terosion: 0.05, 0.9\n";
+		out << "\t\tdistortion: 0.03\n";
+		out << "\t\temissive: 2.5\n";
+		out << "\t\tblackbody: 0.9\n";
+		out << "\t\tsoft_distance: 24\n";
+	} else if ( cat == FxCategory::Smoke ) {
+		out << "\t\tinner_glow: 0.65, 0\n";
+		out << "\t\tsoft_distance: 28\n";
+	} else if ( isMovingSpark || cat == FxCategory::WeaponImpact ) {
+		out << "\t\temissive: 2.4\n";
+		out << "\t\tsoft_distance: -1\n";
+	} else if ( isBeam ) {
+		out << "\t\temissive: 2.2\n";
 	}
 
 	std::vector<std::string> flags;
@@ -645,6 +813,7 @@ void EmitTikiPrimitive(
 		out << "\n";
 	}
 
+	std::string primaryMat;
 	if ( !p.assets.empty() ) {
 		std::vector<std::string> models;
 		std::vector<std::string> mats;
@@ -666,22 +835,109 @@ void EmitTikiPrimitive(
 			out << "\n";
 		}
 		if ( !mats.empty() ) {
+			primaryMat = mats[0];
 			out << "\t\tmaterials: ";
 			for ( size_t k = 0; k < mats.size(); ++k ) {
 				if ( k > 0 ) out << ", ";
 				out << mats[k];
 			}
 			out << "\n";
-		} else if ( primType == "decal" && !p.decalShader.empty() ) {
+		} else if ( emitType == "decal" && !p.decalShader.empty() ) {
+			primaryMat = p.decalShader;
 			out << "\t\tmaterials: " << p.decalShader << "\n";
 		}
-	} else if ( primType == "decal" && !p.decalShader.empty() ) {
+	} else if ( emitType == "decal" && !p.decalShader.empty() ) {
+		primaryMat = p.decalShader;
 		out << "\t\tmaterials: " << p.decalShader << "\n";
 	} else if ( isBeam ) {
+		primaryMat = "phaserbeam01.spr";
 		out << "\t\tmaterials: phaserbeam01.spr\n";
 	}
 
 	out << "\t}\n";
+
+	// FX-02 multi-layer GPU-instanced companions for bursts, explosions, and weapon impacts.
+	const float sparkRgb[3] = {
+		p.hasColor ? p.colorMin[0] : 1.0f,
+		p.hasColor ? p.colorMin[1] : 0.78f,
+		p.hasColor ? p.colorMin[2] : 0.35f
+	};
+	if ( cat == FxCategory::Explosion && burstPhase && !primaryMat.empty() ) {
+		// Core HDR flash
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << SanitizeAsciiToken( metaName ) << "\n";
+		out << "\t\tcount: 1\n";
+		out << "\t\tlife: 140\n";
+		out << "\t\tsize {\n\t\t\tstart: " << FmtFloat( std::max( 10.0f, sMin * 0.9f ) ) << "\n\t\t\tend: " << FmtFloat( std::max( 24.0f, sMax * 1.6f ) ) << "\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 1\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\temissive: 3.2\n";
+		out << "\t\tsoft_distance: -1\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << primaryMat << "\n";
+		out << "\t}\n";
+
+		// Shockwave ring
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: oriented_particle\n";
+		out << "\t\tname: " << SanitizeAsciiToken( metaName ) << "\n";
+		out << "\t\tcount: 1\n";
+		out << "\t\tlife: 260\n";
+		out << "\t\tangle: (0, 0, 0)\n";
+		out << "\t\tsize {\n\t\t\tstart: " << FmtFloat( std::max( 8.0f, sMin * 0.5f ) ) << "\n\t\t\tend: " << FmtFloat( std::max( 48.0f, sMax * 2.5f ) ) << "\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 0.75\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\temissive: 2\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << primaryMat << "\n";
+		out << "\t}\n";
+
+		// Flying ember velocity streaks
+		EmitSparkBurstLayer( out, primIdx, metaName, 8, 12, primaryMat, false, sparkRgb );
+
+		// Inner-glow smoke plume
+		const float smokeRgb[3] = { 0.45f, 0.45f, 0.45f };
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << SanitizeAsciiToken( metaName ) << "\n";
+		out << "\t\tcount: 4, 6\n";
+		out << "\t\tlife: 900, 1400\n";
+		out << "\t\tvelocity: (-24, -24, 18), (24, 24, 58)\n";
+		out << "\t\tsize {\n\t\t\tstart: " << FmtFloat( std::max( 14.0f, sMin ) ) << "\n\t\t\tend: " << FmtFloat( std::max( 38.0f, sMax * 2.2f ) ) << "\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 0.65\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\trgb {\n";
+		EmitVec3Range( out, "\tstart", smokeRgb, smokeRgb );
+		EmitVec3Range( out, "\tend", smokeRgb, smokeRgb );
+		out << "\t\t}\n";
+		out << "\t\tinner_glow: 1, 0\n";
+		out << "\t\tsoft_distance: 28\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << primaryMat << "\n";
+		out << "\t}\n";
+
+		if ( !p.hasDlight ) {
+			EmitCompanionLightLayer( out, primIdx, "companion_dlight|" + metaName, 220, 192.0f, sparkRgb );
+		}
+	} else if ( isMovingSpark && burstPhase && !primaryMat.empty() ) {
+		// Core HDR flash + point light for spark bursts
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << SanitizeAsciiToken( metaName ) << "\n";
+		out << "\t\tcount: 1\n";
+		out << "\t\tlife: 110\n";
+		out << "\t\tsize {\n\t\t\tstart: " << FmtFloat( std::max( 6.0f, sMin * 1.4f ) ) << "\n\t\t\tend: 2\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 1\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\temissive: 2.8\n";
+		out << "\t\tsoft_distance: -1\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << primaryMat << "\n";
+		out << "\t}\n";
+		if ( !p.hasDlight ) {
+			EmitCompanionLightLayer( out, primIdx, "companion_dlight|" + metaName, 140, 96.0f, sparkRgb );
+		}
+	} else if ( isTraceImpact && !isMovingSpark && !primaryMat.empty() ) {
+		// Weapon trace impact spark streaks alongside impact flash
+		EmitSparkBurstLayer( out, primIdx, metaName, 6, 10, primaryMat, true, sparkRgb );
+	}
 
 	if ( p.hasDlight ) {
 		out << "\tprim_" << primIdx++ << " {\n";
@@ -696,7 +952,7 @@ void EmitTikiPrimitive(
 		out << "\t}\n";
 	}
 
-	if ( p.isDecal && primType != "decal" && !p.decalShader.empty() ) {
+	if ( p.isDecal && emitType != "decal" && !p.decalShader.empty() ) {
 		out << "\tprim_" << primIdx++ << " {\n";
 		out << "\t\ttype: decal\n";
 		out << "\t\tname: companion_decal|" << SanitizeAsciiToken( metaName ) << "\n";
@@ -896,27 +1152,27 @@ bool ConvertModelDfscriptToDffx(
 					const TikiFxParams p = ParseTikiFxParams( args, 3 );
 					const std::string meta = frameSpec + "|tagspawn|" + args[2];
 					const std::string pType = ( p.isDecal && p.assets.empty() ) ? "decal" : ( p.align ? "oriented_particle" : "particle" );
-					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, false, false );
+					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, false, false, modelStem );
 				} else if ( verb == "originspawn" || verb == "spawn" ) {
 					const TikiFxParams p = ParseTikiFxParams( args, 2 );
 					const std::string meta = frameSpec + "|originspawn|";
 					const std::string pType = ( p.isDecal && p.assets.empty() ) ? "decal" : ( p.align ? "oriented_particle" : "particle" );
-					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, false, false );
+					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, false, false, modelStem );
 				} else if ( verb == "tagbeamspawn" && args.size() >= 3 ) {
 					const TikiFxParams p = ParseTikiFxParams( args, 3 );
 					const std::string meta = frameSpec + "|tagbeamspawn|" + args[2];
 					const std::string pType = ( p.numSegments > 1 || p.maxOffset > 1e-4f ) ? "electricity" : "line";
-					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, true, false );
+					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, true, false, modelStem );
 				} else if ( verb == "originbeamspawn" ) {
 					const TikiFxParams p = ParseTikiFxParams( args, 2 );
 					const std::string meta = frameSpec + "|originbeamspawn|";
 					const std::string pType = ( p.numSegments > 1 || p.maxOffset > 1e-4f ) ? "electricity" : "line";
-					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, true, false );
+					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, true, false, modelStem );
 				} else if ( verb == "tagtraceimpactspawn" && args.size() >= 3 ) {
 					const TikiFxParams p = ParseTikiFxParams( args, 3 );
 					const std::string meta = frameSpec + "|tagtraceimpactspawn|" + args[2];
 					const std::string pType = p.align ? "oriented_particle" : "particle";
-					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, false, true );
+					EmitTikiPrimitive( out, primIdx, meta, pType, p, false, false, true, modelStem );
 				} else if ( verb == "tagdlight" && args.size() >= 7 ) {
 					TikiFxParams p;
 					TryParseFloat( args[3], p.colorMin[0] );
@@ -1038,40 +1294,164 @@ bool ConvertDfmFxToDffx(
 	if ( cleanName.size() > 4 && LowerAscii( cleanName ).compare( cleanName.size() - 4, 4, ".dfm" ) == 0 ) {
 		cleanName.resize( cleanName.size() - 4 );
 	}
+	const std::string lowName = LowerAscii( cleanName );
 
 	const bool isAdditive = ( dfmText.find( "sort: additive" ) != std::string_view::npos ) ||
 							( dfmText.find( "blend: one one" ) != std::string_view::npos );
-	const bool isExplosion = LowerAscii( cleanName ).find( "explosion" ) != std::string::npos ||
-							 LowerAscii( cleanName ).find( "flash" ) != std::string::npos;
-	const bool isBeam = LowerAscii( cleanName ).find( "beam" ) != std::string::npos;
-
-	const int lifeMs = isExplosion ? 450 : 600;
-	const float startSize = isExplosion ? 18.0f : 10.0f;
-	const float endSize = isExplosion ? 42.0f : 18.0f;
+	const bool isBeam = lowName.find( "beam" ) != std::string::npos;
+	const bool isHitOrSpark = ContainsToken( lowName, { "spark", "hit", "flash", "arc", "short" } ) && !isBeam;
+	const bool isSmoke = ContainsToken( lowName, { "smokepuff", "smoke", "puff" } ) &&
+						 !ContainsToken( lowName, { "explo", "detonat", "blast" } );
+	const bool isExplosion = !isHitOrSpark && !isBeam &&
+							 ContainsToken( lowName, { "explosion", "detonat", "blast", "quantum", "photon", "scav", "imod", "surface", "electrical" } );
 
 	std::ostringstream out;
 	out << "@version 1\n@kind data\n\n";
+	out << "# FX-02: upgraded DFM effect\n";
 	out << "effect {\n";
-	out << "\tprim_0 {\n";
-	out << "\t\ttype: " << ( isBeam ? "line" : "particle" ) << "\n";
-	out << "\t\tname: " << cleanName << "\n";
-	out << "\t\tcount: 1\n";
-	out << "\t\tlife: " << lifeMs << "\n";
-	out << "\t\tsize {\n";
-	out << "\t\t\tstart: " << FmtFloat( startSize ) << "\n";
-	out << "\t\t\tend: " << FmtFloat( endSize ) << "\n";
-	out << "\t\t\tflags: linear\n";
-	out << "\t\t}\n";
-	out << "\t\talpha {\n";
-	out << "\t\t\tstart: 1\n";
-	out << "\t\t\tend: 0\n";
-	out << "\t\t\tflags: linear\n";
-	out << "\t\t}\n";
-	if ( !isAdditive ) {
+	int primIdx = 0;
+
+	if ( isExplosion ) {
+		const bool isElectric = ContainsToken( lowName, { "electrical", "quantum", "imod" } );
+		const float coreRgb[3] = { isElectric ? 0.55f : 1.0f, isElectric ? 0.85f : 0.72f, isElectric ? 1.0f : 0.30f };
+		const float smokeRgb[3] = { 0.45f, 0.45f, 0.45f };
+
+		// 1. Core HDR flash
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << cleanName << "_core\n";
+		out << "\t\tcount: 1\n";
+		out << "\t\tlife: 160\n";
+		out << "\t\tsize {\n\t\t\tstart: 16\n\t\t\tend: 36\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 1\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\temissive: 3.2\n";
+		out << "\t\tsoft_distance: -1\n";
 		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
+
+		// 2. Blackbody fireball cloud
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << cleanName << "_fireball\n";
+		out << "\t\tcount: 4, 6\n";
+		out << "\t\tlife: 480\n";
+		out << "\t\tvelocity: (-45, -45, 10), (45, 45, 75)\n";
+		out << "\t\tsize {\n\t\t\tstart: 20\n\t\t\tend: 52\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 1\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\terosion: 0.05, 0.9\n";
+		out << "\t\tdistortion: 0.03\n";
+		out << "\t\temissive: 2.5\n";
+		out << "\t\tblackbody: 0.9\n";
+		out << "\t\tsoft_distance: 24\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
+
+		// 3. Expanding shockwave ring
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: oriented_particle\n";
+		out << "\t\tname: " << cleanName << "_shockwave\n";
+		out << "\t\tcount: 1\n";
+		out << "\t\tlife: 280\n";
+		out << "\t\tangle: (0, 0, 0)\n";
+		out << "\t\tsize {\n\t\t\tstart: 10\n\t\t\tend: 72\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 0.8\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\temissive: 2\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
+
+		// 4. Flying physics-bouncing velocity-streak sparks
+		EmitSparkBurstLayer( out, primIdx, cleanName + "_sparks", 10, 16, cleanName, false, coreRgb );
+
+		// 5. Inner-glow smoke plume
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << cleanName << "_smoke\n";
+		out << "\t\tcount: 4, 6\n";
+		out << "\t\tlife: 950, 1400\n";
+		out << "\t\tvelocity: (-25, -25, 24), (25, 25, 65)\n";
+		out << "\t\tsize {\n\t\t\tstart: 22\n\t\t\tend: 58\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 0.65\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\trgb {\n";
+		EmitVec3Range( out, "\tstart", smokeRgb, smokeRgb );
+		EmitVec3Range( out, "\tend", smokeRgb, smokeRgb );
+		out << "\t\t}\n";
+		out << "\t\tinner_glow: 1, 0\n";
+		out << "\t\tsoft_distance: 28\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
+
+		// 6. Dynamic point light flash
+		EmitCompanionLightLayer( out, primIdx, cleanName + "_light", 240, 220.0f, coreRgb );
+	} else if ( isHitOrSpark ) {
+		const bool isCool = ContainsToken( lowName, { "quantum", "elec", "arc", "blue" } );
+		const float coreRgb[3] = { isCool ? 0.55f : 1.0f, isCool ? 0.85f : 0.82f, isCool ? 1.0f : 0.45f };
+
+		// 1. Core HDR flash
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << cleanName << "_core\n";
+		out << "\t\tcount: 1\n";
+		out << "\t\tlife: 140\n";
+		out << "\t\tsize {\n\t\t\tstart: 12\n\t\t\tend: 24\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 1\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\temissive: 2.8\n";
+		out << "\t\tsoft_distance: -1\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
+
+		// 2. Velocity-streak sparks
+		EmitSparkBurstLayer( out, primIdx, cleanName + "_sparks", 8, 14, cleanName, false, coreRgb );
+
+		// 3. Faint inner-glow smoke wisp
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: particle\n";
+		out << "\t\tname: " << cleanName << "_wisp\n";
+		out << "\t\tcount: 2\n";
+		out << "\t\tlife: 600\n";
+		out << "\t\tvelocity: (-12, -12, 15), (12, 12, 40)\n";
+		out << "\t\tsize {\n\t\t\tstart: 10\n\t\t\tend: 26\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\talpha {\n\t\t\tstart: 0.35\n\t\t\tend: 0\n\t\t\tflags: linear\n\t\t}\n";
+		out << "\t\tinner_glow: 0.45, 0\n";
+		out << "\t\tsoft_distance: 20\n";
+		out << "\t\tflags: use_alpha\n";
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
+
+		// 4. Short-lived dynamic light
+		EmitCompanionLightLayer( out, primIdx, cleanName + "_light", 150, 128.0f, coreRgb );
+	} else {
+		out << "\tprim_" << primIdx++ << " {\n";
+		out << "\t\ttype: " << ( isBeam ? "line" : "particle" ) << "\n";
+		out << "\t\tname: " << cleanName << "\n";
+		out << "\t\tcount: " << ( isSmoke ? "3, 5" : "1" ) << "\n";
+		out << "\t\tlife: " << ( isSmoke ? 750 : 600 ) << "\n";
+		out << "\t\tsize {\n";
+		out << "\t\t\tstart: " << FmtFloat( isSmoke ? 12.0f : 10.0f ) << "\n";
+		out << "\t\t\tend: " << FmtFloat( isSmoke ? 28.0f : 18.0f ) << "\n";
+		out << "\t\t\tflags: linear\n";
+		out << "\t\t}\n";
+		out << "\t\talpha {\n";
+		out << "\t\t\tstart: " << ( isSmoke ? "0.6" : "1" ) << "\n";
+		out << "\t\t\tend: 0\n";
+		out << "\t\t\tflags: linear\n";
+		out << "\t\t}\n";
+		if ( isSmoke ) {
+			out << "\t\tinner_glow: 0.35, 0\n";
+			out << "\t\tsoft_distance: 24\n";
+		} else if ( isBeam ) {
+			out << "\t\temissive: 2.2\n";
+		}
+		if ( !isAdditive || isSmoke ) {
+			out << "\t\tflags: use_alpha\n";
+		}
+		out << "\t\tmaterials: " << cleanName << "\n";
+		out << "\t}\n";
 	}
-	out << "\t\tmaterials: " << cleanName << "\n";
-	out << "\t}\n";
 	out << "}\n";
 
 	outDffxText = out.str();

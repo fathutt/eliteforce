@@ -230,9 +230,8 @@ Player::Player()
 	
 	_doDamageScreenFlash = false;
 	
-	const float standMaxZ = ( sv_defaultviewheight && sv_defaultviewheight->value > 0.0f && sv_defaultviewheight->value < 64.0f )
-		? ( sv_defaultviewheight->value + 6.0f ) : (float)MAXS_Z;
-	Vector maxs(MAXS_X,MAXS_Y,standMaxZ),mins(MINS_X,MINS_Y,MINS_Z);
+	Vector maxs( kDefaultPlayerHull.maxsX, kDefaultPlayerHull.maxsY, kDefaultPlayerHull.standMaxZ );
+	Vector mins( kDefaultPlayerHull.minsX, kDefaultPlayerHull.minsY, kDefaultPlayerHull.minsZ );
 
 	setSize( mins, maxs );
 	
@@ -356,9 +355,8 @@ void Player::InitEdict( void )
 	// entity state stuff
 	setSolidType( SOLID_BBOX );
 	setMoveType( MOVETYPE_WALK );
-	const float standMaxZ = ( sv_defaultviewheight && sv_defaultviewheight->value > 0.0f && sv_defaultviewheight->value < 64.0f )
-		? ( sv_defaultviewheight->value + 6.0f ) : (float)MAXS_Z;
-	setSize( Vector( MINS_X, MINS_Y, 0.0f ), Vector( MAXS_X, MAXS_Y, standMaxZ ) );
+	setSize( Vector( kDefaultPlayerHull.minsX, kDefaultPlayerHull.minsY, kDefaultPlayerHull.minsZ ),
+			 Vector( kDefaultPlayerHull.maxsX, kDefaultPlayerHull.maxsY, kDefaultPlayerHull.standMaxZ ) );
 	edict->clipmask	 = MASK_PLAYERSOLID;
 	edict->svflags		&= ~SVF_DEADMONSTER;
 	edict->svflags    &= ~SVF_HIDEOWNER;
@@ -419,8 +417,10 @@ void Player::InitClient( void )
 	client->ps.vehicleoffset[2] = 0;
 	client->ps.in_vehicle = false;
 
-	client->ps.viewheight = (int) sv_defaultviewheight->value;
-	client->ps.pm_defaultviewheight = (int) sv_defaultviewheight->value;
+	const int defaultVh = ( sv_defaultviewheight && sv_defaultviewheight->value >= 64.0f )
+		? (int)sv_defaultviewheight->value : kDefaultPlayerHull.standViewHeight;
+	client->ps.viewheight = defaultVh;
+	client->ps.pm_defaultviewheight = defaultVh;
 }
 
 void Player::InitState( void )

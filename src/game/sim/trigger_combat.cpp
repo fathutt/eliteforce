@@ -481,16 +481,33 @@ void TriggerChangeLevel::ChangeLevel( Event *ev )
 			Entity *traveler = ( other && other->isSubclassOf( Player ) ) ? other : g_entities[0].entity;
 			if ( traveler && traveler->isSubclassOf( Player ) )
 			{
+				const int targetSec = gi.GetStitchSectionForPoint
+					? gi.GetStitchSectionForPoint( dest->origin ) : -1;
+				Entity *arrival = dest;
+				if ( spawnspot.length() )
+				{
+					Entity *spotEnt = nullptr;
+					if ( targetSec > 0 )
+					{
+						char prefSpot[MAX_QPATH + 16];
+						Com_sprintf( prefSpot, sizeof( prefSpot ), "s%d_%s", targetSec, spawnspot.c_str() );
+						spotEnt = G_FindTarget( NULL, prefSpot );
+					}
+					if ( !spotEnt )
+						spotEnt = G_FindTarget( NULL, spawnspot.c_str() );
+					if ( spotEnt )
+						arrival = spotEnt;
+				}
 				Player *pl = static_cast<Player *>( traveler );
-				pl->setOrigin( dest->origin );
-				pl->setAngles( dest->angles );
+				pl->setOrigin( arrival->origin );
+				pl->setAngles( arrival->angles );
 				pl->NoLerpThisFrame();
 				if ( pl->client )
 				{
 					pl->client->ps.pm_flags |= PMF_TIME_TELEPORT;
 					for ( int i = 0; i < 3; ++i )
-						pl->client->ps.delta_angles[i] = ANGLE2SHORT( dest->angles[i] - pl->client->cmd_angles[i] );
-					VectorCopy( dest->angles, pl->client->ps.viewangles );
+						pl->client->ps.delta_angles[i] = ANGLE2SHORT( arrival->angles[i] - pl->client->cmd_angles[i] );
+					VectorCopy( arrival->angles, pl->client->ps.viewangles );
 				}
 				pl->CameraCut();
 				// FIX-05: Exit any lingering cutscene camera/letterbox/fadeout when a
@@ -518,6 +535,10 @@ void TriggerChangeLevel::ChangeLevel( Event *ev )
 				}
 				gi.cvar_set( "bosshealth", "0" );
 				gi.cvar_set( "bossname", "" );
+				if ( targetSec >= 0 )
+				{
+					level.SetActiveStitchSection( targetSec );
+				}
 				char enterThread[MAX_QPATH + 16];
 				Com_sprintf( enterThread, sizeof( enterThread ), "stitch_enter_%s", mapId );
 				ExecuteThread( enterThread, true, this );

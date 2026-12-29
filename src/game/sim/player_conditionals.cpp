@@ -1097,11 +1097,8 @@ qboolean Player::checkcanstand( Conditional & )
 	// reason crouching causes the trace to start allsolid if you're 
 	// on a slope
 	tmporg[ 2 ] += 2.0f;
-	newmins[ 2 ] = MINS_Z;
-	const float standMaxZ = ( client && client->ps.pm_defaultviewheight > 0 && client->ps.pm_defaultviewheight < 64 )
-		? (float)( client->ps.pm_defaultviewheight + 6 )
-		: (float)MAXS_Z;
-	newmaxs[ 2 ] = standMaxZ;
+	newmins[ 2 ] = kDefaultPlayerHull.minsZ;
+	newmaxs[ 2 ] = kDefaultPlayerHull.standMaxZ;
 	
 	trace = G_Trace( tmporg, newmins, newmaxs, tmporg, this, edict->clipmask, true, "checkcanstand" );
 	if ( trace.startsolid )

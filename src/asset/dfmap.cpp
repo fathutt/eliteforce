@@ -74,8 +74,13 @@ uint32_t Crc32(const uint8_t* data, size_t size)
 	return ~crc;
 }
 
-bool Write(const Floorplan& plan, std::vector<uint8_t>& out, std::string& err)
+bool Write(const Floorplan& plan, std::vector<uint8_t>& out, std::string& err, uint32_t version)
 {
+	if (version != kVersionV1 && version != kVersion)
+	{
+		err = "dfmap: unsupported write version";
+		return false;
+	}
 	if (plan.floors.size() > kMaxFloors || plan.verts.size() > kMaxVerts ||
 		plan.tris.size() > kMaxTris || plan.edges.size() > kMaxEdges ||
 		plan.markers.size() > kMaxMarkers)
@@ -102,9 +107,10 @@ bool Write(const Floorplan& plan, std::vector<uint8_t>& out, std::string& err)
 		}
 	}
 
+	const size_t vertBytes = (version == kVersionV1) ? 8u : 12u;
 	const size_t payloadBytes =
 		plan.floors.size() * 12u +
-		plan.verts.size() * 8u +
+		plan.verts.size() * vertBytes +
 		plan.tris.size() * 20u +
 		plan.edges.size() * 16u +
 		plan.markers.size() * 52u;
@@ -114,7 +120,7 @@ bool Write(const Floorplan& plan, std::vector<uint8_t>& out, std::string& err)
 
 	// Header (56 bytes; CRC patched after payload is written).
 	PutU32(out, kMagic);
-	PutU32(out, kVersion);
+	PutU32(out, version);
 	for (int i = 0; i < 3; ++i)
 		PutF32(out, plan.boundsMin[i]);
 	for (int i = 0; i < 3; ++i)
@@ -136,6 +142,8 @@ bool Write(const Floorplan& plan, std::vector<uint8_t>& out, std::string& err)
 	{
 		PutF32(out, v.x);
 		PutF32(out, v.y);
+		if (version != kVersionV1)
+			PutF32(out, v.z);
 	}
 	for (const Tri& t : plan.tris)
 	{
@@ -151,7 +159,7 @@ bool Write(const Floorplan& plan, std::vector<uint8_t>& out, std::string& err)
 		PutU32(out, e.v0);
 		PutU32(out, e.v1);
 		PutU16(out, (uint16_t)e.floorIdx);
-		PutU16(out, 0u);
+		PutU16(out, e.flags);
 		PutU32(out, (uint32_t)e.cluster);
 	}
 	for (const Marker& m : plan.markers)
@@ -192,7 +200,7 @@ bool Read(const uint8_t* data, size_t size, Floorplan& outPlan, std::string& err
 		err = "dfmap: bad magic";
 		return false;
 	}
-	if (version != kVersion)
+	if (version != kVersionV1 && version != kVersion)
 	{
 		err = "dfmap: unsupported version";
 		return false;
@@ -218,9 +226,10 @@ bool Read(const uint8_t* data, size_t size, Floorplan& outPlan, std::string& err
 		return false;
 	}
 
+	const size_t vertBytes = (version == kVersionV1) ? 8u : 12u;
 	const size_t expectedPayload =
 		(size_t)numFloors * 12u +
-		(size_t)numVerts * 8u +
+		(size_t)numVerts * vertBytes +
 		(size_t)numTris * 20u +
 		(size_t)numEdges * 16u +
 		(size_t)numMarkers * 52u;
@@ -252,7 +261,8 @@ bool Read(const uint8_t* data, size_t size, Floorplan& outPlan, std::string& err
 	{
 		plan.verts[i].x = GetF32(p + 0);
 		plan.verts[i].y = GetF32(p + 4);
-		p += 8;
+		plan.verts[i].z = (version == kVersionV1) ? 0.0f : GetF32(p + 8);
+		p += vertBytes;
 	}
 
 	plan.tris.resize(numTris);
@@ -279,6 +289,7 @@ bool Read(const uint8_t* data, size_t size, Floorplan& outPlan, std::string& err
 		e.v0 = GetU32(p + 0);
 		e.v1 = GetU32(p + 4);
 		e.floorIdx = (int16_t)GetU16(p + 8);
+		e.flags = GetU16(p + 10);
 		e.cluster = (int32_t)GetU32(p + 12);
 		if (e.v0 >= numVerts || e.v1 >= numVerts)
 		{
@@ -307,10 +318,10 @@ bool Read(const uint8_t* data, size_t size, Floorplan& outPlan, std::string& err
 	return true;
 }
 
-bool WriteFile(const std::string& path, const Floorplan& plan, std::string& err)
+bool WriteFile(const std::string& path, const Floorplan& plan, std::string& err, uint32_t version)
 {
 	std::vector<uint8_t> bytes;
-	if (!Write(plan, bytes, err))
+	if (!Write(plan, bytes, err, version))
 		return false;
 	std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
 	if (!ofs)

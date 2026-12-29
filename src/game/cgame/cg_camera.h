@@ -99,7 +99,7 @@ inline float StepCrouchHeight(float currentViewheight, float targetViewheight, b
                               float tauSec = 0.055f)
 {
     if (!std::isfinite(targetViewheight)) {
-        return std::isfinite(currentViewheight) ? currentViewheight : 68.0f;
+        return std::isfinite(currentViewheight) ? currentViewheight : 85.0f;
     }
     if (snap || !std::isfinite(currentViewheight)) {
         return targetViewheight;
@@ -244,10 +244,10 @@ enum class TngShotKind
 struct TngDialogueInput
 {
     int speakerId = -1;
-    float speakerEye[3] = {0.0f, 0.0f, 58.0f};
+    float speakerEye[3] = {0.0f, 0.0f, 85.0f};
     float speakerFwd[3] = {1.0f, 0.0f, 0.0f};
     int listenerId = -1;
-    float listenerEye[3] = {120.0f, 0.0f, 58.0f};
+    float listenerEye[3] = {120.0f, 0.0f, 85.0f};
     float listenerFwd[3] = {-1.0f, 0.0f, 0.0f};
     bool speakerTalking = false;
     float dtSec = 0.016f;

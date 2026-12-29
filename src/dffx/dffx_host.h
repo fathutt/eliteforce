@@ -53,6 +53,8 @@ struct BillboardDraw {
 	float erosion = 0.0f;
 	float distortion = 0.0f;
 	float softDistance = 0.0f;
+	float blackbody = 0.0f;
+	float innerGlow = 0.0f;
 	bool portal = false;
 };
 
@@ -64,6 +66,7 @@ struct OrientedQuadDraw {
 	Color4f color{};
 	MaterialHandle material = 0;
 	uint32_t flags = 0;
+	bool velocityStreak = false;
 	bool portal = false;
 };
 
@@ -76,6 +79,7 @@ struct LineDraw {
 	Color4f color{};
 	MaterialHandle material = 0;
 	uint32_t flags = 0;
+	bool velocityStreak = false;
 	bool portal = false;
 };
 
@@ -88,6 +92,7 @@ struct CylinderDraw {
 	Color4f color{};
 	MaterialHandle material = 0;
 	uint32_t flags = 0;
+	bool velocityStreak = false;
 	bool portal = false;
 };
 
@@ -99,6 +104,7 @@ struct ElectricityDraw {
 	Color4f color{};
 	MaterialHandle material = 0;
 	uint32_t flags = 0;
+	bool velocityStreak = false;
 	bool portal = false;
 };
 

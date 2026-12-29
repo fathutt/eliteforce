@@ -12,9 +12,11 @@ later version".
 // Unit tests for EF1 ICARUS v1.57 .ibi -> Morpheus .scr transpiler and
 // EF1 -> EF2 entity/NPC mapper (EF1-01 / EF1-02).
 
+#include "tools/migrate/bsp_level.h"
 #include "tools/migrate/ef1_entity_map.h"
 #include "tools/migrate/ef1_icarus.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -229,10 +231,134 @@ void TestEf1EntityMapper()
 	CHECK(res.mappedEntities.find("\"damage\" \"500\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"origin\" \"0 0 8\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"origin\" \"128 0 8\"") != std::string::npos);
-	CHECK(res.mappedEntities.find("\"scale\" \"0.68\"") != std::string::npos);
+	CHECK(res.mappedEntities.find("\"origin\" \"256 0 8\"") != std::string::npos);
+	CHECK(res.mappedEntities.find("\"scale\" \"0.68\"") == std::string::npos);
+	CHECK(res.mappedEntities.find("\"scale\" \"1.45\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"targetname\" \"alienboss\"") != std::string::npos);
 	CHECK(res.mappedEntities.find("\"soundSet\"") == std::string::npos);
 	CHECK(res.mappedEntities.find("\"classname\" \"func_explodingwall\"") != std::string::npos);
+}
+
+void TestScaleLevelSource()
+{
+	auto nearF = [](float a, float b, float eps = 1e-3f) { return std::fabs(a - b) <= eps; };
+
+	df3convert::LevelSource src;
+	src.info.boundsMin[0] = -100.0f; src.info.boundsMin[1] = -100.0f; src.info.boundsMin[2] = 0.0f;
+	src.info.boundsMax[0] = 100.0f;  src.info.boundsMax[1] = 100.0f;  src.info.boundsMax[2] = 128.0f;
+	src.info.distanceCull = 1000.0f;
+
+	df3convert::ModelBrushRange md;
+	md.mins[0] = -10.0f; md.mins[1] = -20.0f; md.mins[2] = 0.0f;
+	md.maxs[0] = 10.0f;  md.maxs[1] = 20.0f;  md.maxs[2] = 80.0f;
+	src.models.push_back(md);
+
+	dfw::AreaCell cell;
+	cell.mins[0] = 0.0f; cell.mins[1] = 0.0f; cell.mins[2] = 0.0f;
+	cell.maxs[0] = 100.0f; cell.maxs[1] = 100.0f; cell.maxs[2] = 100.0f;
+	src.areaCells.push_back(cell);
+
+	dfw::FogVolume fog;
+	fog.mins[0] = 10.0f; fog.mins[1] = 0.0f; fog.mins[2] = 0.0f;
+	fog.maxs[0] = 50.0f; fog.maxs[1] = 50.0f; fog.maxs[2] = 40.0f;
+	fog.hasSurface = true;
+	fog.surfacePlane[2] = 1.0f;
+	fog.surfacePlane[3] = 40.0f;
+	fog.depthForOpaque = 200.0f;
+	src.fogs.push_back(fog);
+
+	dfw::Flare flare;
+	flare.origin[0] = 10.0f; flare.origin[1] = -20.0f; flare.origin[2] = 30.0f;
+	src.flares.push_back(flare);
+
+	df3convert::SceneMesh mesh;
+	mesh.positions = { 10.0f, 20.0f, 30.0f };
+	mesh.normals = { 0.0f, 0.0f, 1.0f };
+	src.meshes.push_back(mesh);
+
+	df3convert::AuthoredColMesh cm;
+	cm.vertices = { -10.0f, 0.0f, 64.0f };
+	src.extraColMeshes.push_back(cm);
+
+	dfw::ColPlane pl;
+	pl.normal[0] = 0.0f; pl.normal[1] = 0.0f; pl.normal[2] = 1.0f;
+	pl.dist = 100.0f;
+	src.planes.push_back(pl);
+
+	dfw::ColBrush br;
+	br.mins[0] = -10.0f; br.mins[1] = -10.0f; br.mins[2] = 0.0f;
+	br.maxs[0] = 10.0f;  br.maxs[1] = 10.0f;  br.maxs[2] = 100.0f;
+	src.brushes.push_back(br);
+
+	dfw::Light ptLight;
+	ptLight.type = dfw::LightType::Point;
+	ptLight.position[0] = 100.0f; ptLight.position[1] = 0.0f; ptLight.position[2] = 64.0f;
+	ptLight.range = 200.0f;
+	ptLight.intensity = 10.0f;
+	src.lights.push_back(ptLight);
+
+	dfw::Light sunLight;
+	sunLight.type = dfw::LightType::Directional;
+	sunLight.intensity = 5.0f;
+	src.lights.push_back(sunLight);
+
+	src.entities =
+		"{\n"
+		"\"classname\" \"worldspawn\"\n"
+		"\"distancecull\" \"1000\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"info_player_start\"\n"
+		"\"origin\" \"100 0 8\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"func_door\"\n"
+		"\"model\" \"*1\"\n"
+		"\"speed\" \"100\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"func_door\"\n"
+		"\"model\" \"*2\"\n"
+		"\"lip\" \"8\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"func_plat\"\n"
+		"\"model\" \"*3\"\n"
+		"\"height\" \"100\"\n"
+		"\"speed\" \"200\"\n"
+		"}\n"
+		"{\n"
+		"\"classname\" \"func_rotating\"\n"
+		"\"model\" \"*4\"\n"
+		"\"speed\" \"90\"\n"
+		"}\n";
+
+	CHECK(df3migrate::ScaleLevelSource(src, df3migrate::kEf1ToEf2Scale));
+	CHECK(nearF(src.info.boundsMax[2], 128.0f * 1.45f));
+	CHECK(nearF(src.info.distanceCull, 1450.0f));
+	CHECK(nearF(src.models[0].maxs[2], 80.0f * 1.45f));
+	CHECK(nearF(src.areaCells[0].maxs[0], 145.0f));
+	CHECK(nearF(src.fogs[0].surfacePlane[3], 40.0f * 1.45f));
+	CHECK(nearF(src.fogs[0].depthForOpaque, 290.0f));
+	CHECK(nearF(src.flares[0].origin[2], 30.0f * 1.45f));
+	CHECK(nearF(src.meshes[0].positions[0], 14.5f));
+	CHECK(nearF(src.meshes[0].normals[2], 1.0f));
+	CHECK(nearF(src.extraColMeshes[0].vertices[2], 64.0f * 1.45f));
+	CHECK(nearF(src.planes[0].dist, 145.0f));
+	CHECK(nearF(src.planes[0].normal[2], 1.0f));
+	CHECK(nearF(src.brushes[0].maxs[2], 145.0f));
+	CHECK(nearF(src.lights[0].position[0], 145.0f));
+	CHECK(nearF(src.lights[0].range, 290.0f));
+	CHECK(nearF(src.lights[0].intensity, 10.0f * 1.45f * 1.45f));
+	CHECK(nearF(src.lights[1].intensity, 5.0f));
+	CHECK(src.entities.find("\"distancecull\" \"1450\"") != std::string::npos);
+	CHECK(src.entities.find("\"origin\" \"145 0 11.6\"") != std::string::npos);
+	CHECK(src.entities.find("\"lip\" \"12\"") != std::string::npos);
+	CHECK(src.entities.find("\"lip\" \"11.6\"") != std::string::npos);
+	CHECK(src.entities.find("\"height\" \"145\"") != std::string::npos);
+	CHECK(src.entities.find("\"speed\" \"145\"") != std::string::npos);
+	CHECK(src.entities.find("\"speed\" \"290\"") != std::string::npos);
+	CHECK(src.entities.find("\"speed\" \"90\"") != std::string::npos);
 }
 
 } // namespace
@@ -241,6 +367,7 @@ int main()
 {
 	TestIcarusDecodeAndTranspile();
 	TestEf1EntityMapper();
+	TestScaleLevelSource();
 	if (gFailures)
 	{
 		std::fprintf(stderr, "ef1_icarus_test: %d of %d checks failed\n", gFailures, gChecks);

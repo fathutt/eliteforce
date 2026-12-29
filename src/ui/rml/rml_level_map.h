@@ -25,9 +25,13 @@ constexpr float DF3_MAP_MAX_ZOOM = 2.00f;
 typedef struct df3MapView_s {
 	float	centerX = 0.0f;
 	float	centerY = 0.0f;
+	float	centerZ = 0.0f;
 	float	zoom = 0.14f;	// screen dp per world unit
+	float	yawDeg = 35.0f;	// 3D isometric azimuth (degrees)
+	float	pitchDeg = 32.0f;	// 3D isometric elevation (degrees)
 	int		floorIndex = -1;	// -1 = auto-follow player Z
 	bool	followPlayer = true;
+	bool	mode3D = false;
 } df3MapView_t;
 
 inline void DF3_MapClampZoom( df3MapView_t &v )
@@ -71,13 +75,72 @@ inline void DF3_MapWorldToScreen( const df3MapView_t &v, float boxX, float boxY,
 	outY = boxY + boxH * 0.5f - ( wy - v.centerY ) * v.zoom;
 }
 
+// Isometric 3D world (X, Y, Z) -> screen 2D (+X right, +Y down).
+// At yawDeg=0, pitchDeg=90 this reduces identically to DF3_MapWorldToScreen.
+inline void DF3_MapWorld3DToScreen( const df3MapView_t &v, float boxX, float boxY,
+	float boxW, float boxH, float wx, float wy, float wz,
+	float &outX, float &outY, float *outDepth = nullptr )
+{
+	constexpr float kDegToRad = 0.017453292519943295f;
+	const float yaw = v.yawDeg * kDegToRad;
+	const float pitch = v.pitchDeg * kDegToRad;
+	const float cy = std::cos( yaw );
+	const float sy = std::sin( yaw );
+	const float cp = std::cos( pitch );
+	const float sp = std::sin( pitch );
+
+	const float dx = wx - v.centerX;
+	const float dy = wy - v.centerY;
+	const float dz = wz - v.centerZ;
+
+	const float rx = dx * cy + dy * sy;
+	const float ry = -dx * sy + dy * cy;
+	const float screenRight = rx;
+	const float screenUp = ry * sp + dz * cp;
+	const float depth = ry * cp - dz * sp;
+
+	outX = boxX + boxW * 0.5f + screenRight * v.zoom;
+	outY = boxY + boxH * 0.5f - screenUp * v.zoom;
+	if ( outDepth ) {
+		*outDepth = depth;
+	}
+}
+
+inline void DF3_MapAdjustOrbit( df3MapView_t &v, float dYawDeg, float dPitchDeg )
+{
+	v.yawDeg = std::fmod( v.yawDeg + dYawDeg, 360.0f );
+	if ( v.yawDeg < 0.0f ) {
+		v.yawDeg += 360.0f;
+	}
+	v.pitchDeg += dPitchDeg;
+	if ( v.pitchDeg < 10.0f ) {
+		v.pitchDeg = 10.0f;
+	} else if ( v.pitchDeg > 89.0f ) {
+		v.pitchDeg = 89.0f;
+	}
+}
+
 inline void DF3_MapPanByScreenDelta( df3MapView_t &v, float dx, float dy )
 {
 	if ( v.zoom <= 0.0f ) {
 		return;
 	}
-	v.centerX -= dx / v.zoom;
-	v.centerY += dy / v.zoom;
+	if ( v.mode3D ) {
+		constexpr float kDegToRad = 0.017453292519943295f;
+		const float yaw = v.yawDeg * kDegToRad;
+		const float pitch = v.pitchDeg * kDegToRad;
+		const float cy = std::cos( yaw );
+		const float sy = std::sin( yaw );
+		const float sp = std::sin( pitch );
+		const float invSp = ( sp > 0.15f ) ? ( 1.0f / sp ) : 1.0f;
+		const float worldRight = -dx / v.zoom;
+		const float worldUp = ( dy / v.zoom ) * invSp;
+		v.centerX += worldRight * cy - worldUp * sy;
+		v.centerY += worldRight * sy + worldUp * cy;
+	} else {
+		v.centerX -= dx / v.zoom;
+		v.centerY += dy / v.zoom;
+	}
 	v.followPlayer = false;
 }
 

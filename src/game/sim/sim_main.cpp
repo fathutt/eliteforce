@@ -16,7 +16,8 @@
 //
 #include "_pch_cpp.h"
 
-#define SAVEGAME_VERSION 10
+#define SAVEGAME_VERSION 11
+#define MIN_COMPAT_SAVEGAME_VERSION 10
 #define PERSISTANT_VERSION 2
 
 #include "sim_utils.h"
@@ -162,6 +163,14 @@ qboolean Hz_HandleSimConsoleCommand()
 		if ( gi.argc() >= 2 )
 		{
 			hz_sim::HolodeckSimManager::Get().SetMalfunction( atoi( gi.argv( 1 ) ) != 0 );
+		}
+		return true;
+	}
+	if ( !Q_stricmp( cmd, "setactivesection" ) )
+	{
+		if ( gi.argc() >= 2 )
+		{
+			level.SetActiveStitchSection( atoi( gi.argv( 1 ) ) );
 		}
 		return true;
 	}
@@ -370,6 +379,7 @@ extern "C" void G_InitGame( int startTime, int randomSeed )
 		gi.AddCommand( "squad_revive" );
 		gi.AddCommand( "holodeck_mode" );
 		gi.AddCommand( "holodeck_malfunction" );
+		gi.AddCommand( "setactivesection" );
 		LoadingSavegame = false;
 		LoadingServer = false;
 		Hz_ResetAllManagers();
@@ -654,7 +664,7 @@ qboolean LevelArchiveValid( Archiver &arc )
 		return false;
 	}
 	
-	if ( savegame_version < SAVEGAME_VERSION )
+	if ( savegame_version < MIN_COMPAT_SAVEGAME_VERSION )
 	{
 		gi.Printf( "Savegame from an older version (%d) of %s.\n", version, GAME_NAME );
 		return false;
@@ -664,6 +674,7 @@ qboolean LevelArchiveValid( Archiver &arc )
 		gi.Printf( "Savegame from version %d of %s.\n", version, GAME_NAME );
 		return false;
 	}
+	level.loadingSavegameVersion = savegame_version;
 	return true;
 }
 

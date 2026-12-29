@@ -5,7 +5,6 @@ status: pending
 effort: xl
 tags: ["camp", "кампании-ef1+ef2"]
 phase: "m08-light-release"
-dependencies: ["SCALE-01", "STITCH-01"]
 ---
 
 ## Задача

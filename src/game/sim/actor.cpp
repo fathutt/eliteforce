@@ -63,7 +63,8 @@ CLASS_DECLARATION( Sentient, Actor, "monster_generic" )
 		{ &EV_Actor_Wakeup, 							&Actor::Wakeup									},
 		{ &EV_Actor_SetTargetType,						&Actor::SetTargetType							},
 		{ &EV_Actor_Start,								&Actor::Start									},
-		{ &EV_Pain, 									&Actor::Pain									},
+		{ &EV_Damage,									&Actor::StitchGuardedArmorDamage				},
+		{ &EV_Pain, 									&Actor::StitchGuardedPain						},
 		{ &EV_Killed,									&Actor::Killed									},
 		{ &EV_Actor_Dead,								&Actor::Dead									},
 		{ &EV_Actor_Suicide,							&Actor::Suicide 								},
@@ -118,8 +119,8 @@ CLASS_DECLARATION( Sentient, Actor, "monster_generic" )
 		{ &EV_Actor_ReleaseNode,						&Actor::ReleaseNodeEvent						},
 		{ &EV_Actor_IfCanHideAt,						&Actor::IfCanHideAtEvent						},
 		{ &EV_Actor_IfEnemyWithin,						&Actor::IfEnemyWithinEvent						},
-		{ &EV_HeardSound,								&Actor::HeardSound								},
-		{ &EV_Actor_BroadcastAlert, 					&Actor::BroadcastAlert							},
+		{ &EV_HeardSound,								&Actor::StitchGuardedHeardSound					},
+		{ &EV_Actor_BroadcastAlert, 					&Actor::StitchGuardedBroadcastAlert				},
 		{ &EV_Actor_Melee,								&Actor::MeleeEvent								},
 		{ &EV_Actor_PainThreshold,						&Actor::SetPainThresholdEvent					},
 		{ &EV_Actor_SetKillThread,						&Actor::SetKillThreadEvent						},
@@ -323,13 +324,13 @@ CLASS_DECLARATION( Sentient, Actor, "monster_generic" )
 		{ &EV_Actor_SetPlayPainSoundInterval,			&Actor::SetPlayPainSoundInterval				},
 		
 
-		{ &EV_Sentient_GroupMemberInjured,				&Actor::GroupMemberInjured						},
+		{ &EV_Sentient_GroupMemberInjured,				&Actor::StitchGuardedGroupMemberInjured			},
 		{ &EV_Actor_EvaluateEnemies,					&Actor::EvaluateEnemies							},
 		{ &EV_Actor_ForgetEnemies,						&Actor::ForgetEnemies							},
 		{ &EV_Actor_SetPostureStateMap,					&Actor::LoadPostureStateMachine					},
 		{ &EV_Posture_Anim_Done,						&Actor::PostureAnimDone							},
-		{ &EV_Actor_SendEventToGroup,					&Actor::SendEventToGroup						},
-		{ &EV_Actor_GroupAttack,						&Actor::GroupAttack								},
+		{ &EV_Actor_SendEventToGroup,					&Actor::StitchGuardedSendEventToGroup			},
+		{ &EV_Actor_GroupAttack,						&Actor::StitchGuardedGroupAttack				},
 		{ &EV_Actor_GroupActorType,						&Actor::GroupActorType							},
 		{ &EV_Actor_SetMasterState,						&Actor::SetMasterState							},
 		{ &EV_Actor_PrintDebugMessage,					&Actor::PrintDebugMessage						},
@@ -720,6 +721,8 @@ Actor::Actor()
    SetActorFlag( ACTOR_FLAG_IMMEDIATE_ACTIVATE,			false );
    SetActorFlag( ACTOR_FLAG_CANNOT_USE,					false );
    SetActorFlag( ACTOR_FLAG_CANNOT_FREEZE,				false );
+   SetActorFlag( ACTOR_FLAG_STITCH_DORMANT,				false );
+   stitchSection = -1;
    
 
    SetNotifyFlag( NOTIFY_FLAG_DAMAGED,                 false );
@@ -892,6 +895,9 @@ void Actor::Wakeup( void )
    {
 	Actor *actor;
 
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+
 	// See if already awake
 	if ( isThinkOn() && !LoadingSavegame )
 		return;
@@ -917,6 +923,114 @@ void Actor::Wakeup( void )
 
 	}
 
+void Actor::UpdateStitchSectionFromOrigin( void )
+	{
+	if ( gi.GetStitchSectionForPoint )
+		{
+		stitchSection = gi.GetStitchSectionForPoint( origin );
+		}
+	}
+
+void Actor::SyncStitchDormancy( void )
+	{
+	if ( stitchSection < 0 )
+		{
+		UpdateStitchSectionFromOrigin();
+		}
+	if ( stitchSection < 0 || inheritsFrom( "AmbientCrew" ) )
+		{
+		if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+			{
+			SetActorFlag( ACTOR_FLAG_STITCH_DORMANT, false );
+			flags &= ~FL_PARTIAL_IMMOBILE;
+			total_delta = vec_zero;
+			if ( !deadflag && actortype != IS_INANIMATE )
+				Wakeup();
+			}
+		return;
+		}
+	const bool shouldHibernate = ( stitchSection != level.activeStitchSection );
+	const bool wasDormant = ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) != qfalse );
+	if ( shouldHibernate )
+		{
+		if ( !wasDormant )
+			{
+			SetActorFlag( ACTOR_FLAG_STITCH_DORMANT, true );
+			flags |= FL_PARTIAL_IMMOBILE;
+			velocity = vec_zero;
+			total_delta = vec_zero;
+			Sleep();
+			}
+		}
+	else if ( wasDormant )
+		{
+		SetActorFlag( ACTOR_FLAG_STITCH_DORMANT, false );
+		flags &= ~FL_PARTIAL_IMMOBILE;
+		velocity = vec_zero;
+		total_delta = vec_zero;
+		if ( !deadflag && actortype != IS_INANIMATE )
+			{
+			Wakeup();
+			}
+		}
+	}
+
+void Actor::StitchGuardedArmorDamage( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		{
+		Entity *inflictor = ( ev->NumArgs() >= 2 ) ? ev->GetEntity( 2 ) : NULL;
+		Entity *attacker = ( ev->NumArgs() >= 3 ) ? ev->GetEntity( 3 ) : NULL;
+		const bool playerAttack = ( attacker && attacker->isSubclassOf( Player ) ) ||
+								  ( inflictor && inflictor->isSubclassOf( Player ) );
+		if ( !playerAttack )
+			return;
+		}
+	ArmorDamage( ev );
+	}
+
+void Actor::StitchGuardedHeardSound( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+	HeardSound( ev );
+	}
+
+void Actor::StitchGuardedBroadcastAlert( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+	BroadcastAlert( ev );
+	}
+
+void Actor::StitchGuardedPain( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+	Pain( ev );
+	}
+
+void Actor::StitchGuardedGroupMemberInjured( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+	GroupMemberInjured( ev );
+	}
+
+void Actor::StitchGuardedGroupAttack( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+	GroupAttack( ev );
+	}
+
+void Actor::StitchGuardedSendEventToGroup( Event *ev )
+	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+	SendEventToGroup( ev );
+	}
+
 //
 // Name:        Start()
 // Parameters:  Event *ev
@@ -928,10 +1042,6 @@ void Actor::Start( Event * )
 	if ( target.length() > 0 )
 		PostEvent( EV_ActorRegisterSelf, FRAMETIME );
 
-	// add them to the active list (they will be removed by sleep).
-	//if ( !ActiveList.ObjectInList( ( Actor * )this ) )
-	//	ActiveList.AddObject( ( Actor * )this );
-
 	// Align our movement and anim dirs
 	Vector animDir;
 	angles.AngleVectors( &animDir );
@@ -941,16 +1051,21 @@ void Actor::Start( Event * )
 
 	_dropActorToGround();
 
-	//if ( (!behavior || ( currentBehavior == "Idle" )) && max_inactive_time > 0.0f )
-	//	Sleep();	
-	//else
-	//	Wakeup();
-
-	//Let's go ahead and wakeup,
-	//but let's try to fall asleep immediately after so we don't burn a lot of
-	//cpu waiting for our inactivetime to kick in
-	Wakeup();
-	enemyManager->TrySleep();
+	UpdateStitchSectionFromOrigin();
+	if ( stitchSection > 0 && stitchSection != level.activeStitchSection && !inheritsFrom( "AmbientCrew" ) )
+		{
+		SetActorFlag( ACTOR_FLAG_STITCH_DORMANT, true );
+		flags |= FL_PARTIAL_IMMOBILE;
+		velocity = vec_zero;
+		total_delta = vec_zero;
+		Sleep();
+		}
+	else
+		{
+		SetActorFlag( ACTOR_FLAG_STITCH_DORMANT, false );
+		Wakeup();
+		enemyManager->TrySleep();
+		}
 	
 	SetActorFlag( ACTOR_FLAG_STARTED, true );
 
@@ -1263,6 +1378,8 @@ void Actor::TurnAIOff( void )
 
 void Actor::ActivateAI( void )
 	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
 	if ( !statemap && !fuzzyEngine && !masterstatemap)
 		return;
 	
@@ -1303,20 +1420,7 @@ void AI_SenseEnemies	( void )
 		{
 		actor = SleepList.ObjectAt( i );
 
-		/*
-		//First Check if the player is in PVS -- If so we want to wake up anyway
-		//Assuming, of course, the scriptor did not turn the AI off explicitly
-		if ( player )
-			{
-			if ( actor->GetActorFlag(ACTOR_FLAG_AI_ON) && gi.inPVS( actor->centroid , player->centroid ) )
-				{
-				actor->Wakeup();
-				actor->ActivateAI();
-				}
-			}
-		*/
-
-		if ( actor )
+		if ( actor && !actor->GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
 			actor->sensoryPerception->SenseEnemies();
 		}
 
@@ -1768,6 +1872,9 @@ void Actor::SetupTriggerField( Event *ev )
 
 void Actor::TriggerTouched( Event *ev )
 	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+
 	Entity *other;
 
 	other = ev->GetEntity( 1 );
@@ -1793,6 +1900,16 @@ void Actor::ClearOnUseThread( Event * )
 void Actor::Think( void	)
 	{
 	if ( !Director.PlayerReady() )
+		{
+		last_time_active = level.time;
+		return;
+		}
+	if ( stitchSection < 0 || ( origin - last_origin ).lengthSquared() > 2000.0f * 2000.0f )
+		{
+		UpdateStitchSectionFromOrigin();
+		SyncStitchDormancy();
+		}
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
 		{
 		last_time_active = level.time;
 		return;
@@ -1926,6 +2043,9 @@ void Actor::GetStateAnims( Container<const char *> *c )
 
 void Actor::Touched(	Event *ev )
 	{
+	if ( GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
+
 	Entity *other;
 
 	other = ev->GetEntity( 1 );

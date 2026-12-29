@@ -549,6 +549,8 @@ typedef struct
 	void		(*SV_GetServerinfo)( char *buffer, int bufferSize );
 	// DF3 Recast/Detour .dfnav path query (returns waypoint count <= maxPoints, 0 if unavailable).
 	int (*Nav_FindPath)( const vec3_t start, const vec3_t end, vec3_t *outPoints, int maxPoints );
+	// STITCH-01: Resolve stitched world section index (-1 if non-stitched or outside bounds).
+	int (*GetStitchSectionForPoint)( const vec3_t point );
    } game_import_t;
 
 //

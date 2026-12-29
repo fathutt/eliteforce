@@ -239,6 +239,12 @@ void ActorThink::DoMove( Actor &actor )
 //----------------------------------------------------------------
 void ActorThink::UpdateBossHealth( Actor &actor )
 {
+	// STITCH-01: Do not update HUD boss bar for dormant/inactive stitched sections.
+	if ( actor.GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) ||
+		 ( actor.stitchSection >= 0 && actor.stitchSection != level.activeStitchSection ) )
+	{
+		return;
+	}
 	// FIX-05: Stitched worlds keep actors from distant map sections alive 10000+ units away;
 	// only update the global HUD boss bar when the actor belongs to the player's active section.
 	if ( Player *pl = GetPlayer( 0 ) )
@@ -463,6 +469,8 @@ void ActorThink::ActorStateUpdate( Actor &actor )
 //----------------------------------------------------------------
 void DefaultThink::Think( Actor &actor )
 {
+	if ( actor.GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
 	if ( actor.flags & FL_IMMOBILE )
 	{
 		// Update boss health if necessary
@@ -571,6 +579,8 @@ void SimplifiedThink::DoArchive( Archiver &arc )
 //----------------------------------------------------------------
 void SimplifiedThink::Think( Actor &actor )
 {
+	if ( actor.GetActorFlag( ACTOR_FLAG_STITCH_DORMANT ) )
+		return;
 	// Update the hate list
 	actor.enemyManager->TrivialUpdate();
 

@@ -889,7 +889,7 @@ void PM_NoclipMove
 	float		wishspeed;
 	float		scale;
 
-	pm->ps->viewheight = pm->ps->pm_defaultviewheight;
+	pm->ps->viewheight = kDefaultPlayerHull.standViewHeight;
 
 	// friction
 
@@ -1183,28 +1183,25 @@ void PM_CheckDuck
    )
 
    {
-	const float ef1Stand = ( pm->ps->pm_defaultviewheight > 0 && pm->ps->pm_defaultviewheight < 64 );
-	const float standMaxZ = ef1Stand ? (float)( pm->ps->pm_defaultviewheight + 6 ) : (float)MAXS_Z;
-	pm->mins[ 0 ] = MINS_X;
-	pm->mins[ 1 ] = MINS_Y;
-	pm->mins[ 2 ] = MINS_Z;
-	pm->maxs[ 0 ] = MAXS_X;
-	pm->maxs[ 1 ] = MAXS_Y;
-	pm->maxs[ 2 ] = standMaxZ;
+	pm->mins[ 0 ] = kDefaultPlayerHull.minsX;
+	pm->mins[ 1 ] = kDefaultPlayerHull.minsY;
+	pm->mins[ 2 ] = kDefaultPlayerHull.minsZ;
+	pm->maxs[ 0 ] = kDefaultPlayerHull.maxsX;
+	pm->maxs[ 1 ] = kDefaultPlayerHull.maxsY;
+	pm->maxs[ 2 ] = kDefaultPlayerHull.standMaxZ;
 
-	pm->ps->viewheight = pm->ps->pm_defaultviewheight;
+	pm->ps->viewheight = kDefaultPlayerHull.standViewHeight;
 	
 	if ( pm->ps->pm_type == PM_DEAD )
       {
-		pm->maxs[ 2 ] = DEAD_MINS_Z;
+		pm->maxs[ 2 ] = kDefaultPlayerHull.deadMaxZ;
 		return;
 	   }
 
 	if ( pm->ps->pm_flags & PMF_DUCKED )
 	   {
-		
-			pm->maxs[ 2 ] = ef1Stand ? 32.0f : (float)CROUCH_MAXS_Z;
-			pm->ps->viewheight = ef1Stand ? 26 : CROUCH_VIEWHEIGHT;
+		pm->maxs[ 2 ] = kDefaultPlayerHull.crouchMaxZ;
+		pm->ps->viewheight = kDefaultPlayerHull.crouchViewHeight;
 	   }
    }
 
@@ -1241,9 +1238,8 @@ void PM_CheckCrouchJump(void)
 	//it back up if the player is crouch jumping
 	if( pm->ps->crouchjumpset )
 	{
-		const float ef1Stand = ( pm->ps->pm_defaultviewheight > 0 && pm->ps->pm_defaultviewheight < 64 );
-		pm->ps->viewheight = pm->ps->pm_defaultviewheight;
-		pm->maxs[ 2 ] = ef1Stand ? (float)( pm->ps->pm_defaultviewheight + 6 ) : (float)MAXS_Z;
+		pm->ps->viewheight = kDefaultPlayerHull.standViewHeight;
+		pm->maxs[ 2 ] = kDefaultPlayerHull.standMaxZ;
 	}
 
 	if(pm->ps->groundPlane)

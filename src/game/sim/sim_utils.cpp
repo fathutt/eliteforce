@@ -1249,6 +1249,18 @@ void G_ArchiveClient( Archiver &arc, gclient_t *client )
 	arc.ArchiveVec3( ps.viewangles );
 	arc.ArchiveInteger( &ps.viewheight );
 
+	if ( arc.Loading() )
+	{
+		if ( ps.pm_defaultviewheight != kDefaultPlayerHull.standViewHeight )
+		{
+			ps.pm_defaultviewheight = kDefaultPlayerHull.standViewHeight;
+		}
+		if ( !( ps.pm_flags & PMF_DUCKED ) && ps.viewheight < 64 )
+		{
+			ps.viewheight = kDefaultPlayerHull.standViewHeight;
+		}
+	}
+
 	for ( i = 0; i < MAX_STATS; i++ )
 		arc.ArchiveInteger( &ps.stats[ i ] );
 	for ( i = 0; i < MAX_ACTIVE_ITEMS; i++ )

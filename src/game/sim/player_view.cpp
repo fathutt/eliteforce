@@ -533,7 +533,9 @@ void Player::SetPlayerViewUsingActorController( Camera *camera )
 		// Go a little above the view height
 		
 		actor_camera->origin = origin;
-		actor_camera->origin[2] += client->ps.pm_defaultviewheight + 10.f;
+		const int baseVh = ( client->ps.pm_defaultviewheight >= 64 )
+			? client->ps.pm_defaultviewheight : kDefaultPlayerHull.standViewHeight;
+		actor_camera->origin[2] += baseVh + 10.f;
 		
 		// Shift the camera back just a little
 		
@@ -587,16 +589,18 @@ void Player::SetPlayerViewUsingEntityWatchingController( void )
 	// Find the focal point ( either the actor's watch offset or top of the bounding box)
 	
 	Vector focal_point;
+	const int baseVh = ( client->ps.pm_defaultviewheight >= 64 )
+		? client->ps.pm_defaultviewheight : kDefaultPlayerHull.standViewHeight;
 	if ( entity_to_watch->watch_offset != vec_zero )
 	{
 		MatrixTransformVector( entity_to_watch->watch_offset, entity_to_watch->orientation, focal_point );
 		focal_point += entity_to_watch->origin;
-		focal_point[2] += client->ps.pm_defaultviewheight + 18.0f;
+		focal_point[2] += baseVh + 18.0f;
 	}
 	else
 	{
 		focal_point = entity_to_watch->origin;
-		focal_point[2] += client->ps.pm_defaultviewheight + 18.0f;
+		focal_point[2] += baseVh + 18.0f;
 	}
 
 	if ( client->ps.useCameraFocalPoint )

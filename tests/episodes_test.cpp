@@ -55,7 +55,8 @@ int main(int argc, char** argv)
 
 	CHECK(ef1.baseGame == "ef2");
 	CHECK(ef2.baseGame.empty());
-	CHECK(ef1.playerViewheight == 58.0f);
+	CHECK(ef1.playerViewheight == 85.0f);
+	CHECK(ef2.playerViewheight == 85.0f);
 	CHECK(ef1.seasonNumber == 1);
 	CHECK(ef2.seasonNumber == 2);
 	CHECK(ef1.hubCvar == "ef1_hub_episode");
@@ -146,7 +147,7 @@ int main(int argc, char** argv)
 	CHECK(borgSphere && !borgSphere->atmosphere.cookieType.empty());
 	CHECK(borgSphere && borgSphere->atmosphere.cookieVolumetric > 0.0f);
 	CHECK(borgSphere && borgSphere->atmosphere.cookieMaxLights == 2);
-	CHECK(borgSphere && borgSphere->playerViewheight == 85.0f);
+	CHECK(borgSphere && borgSphere->playerViewheight == 0.0f);
 
 	const auto* borgCube = DF3_FindEpisodeForMap(&ef1, "s01e05_borg_cube");
 	CHECK(borgCube && borgCube->atmosphere.heightFogEnabled);

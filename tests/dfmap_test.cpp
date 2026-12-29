@@ -127,16 +127,56 @@ int main()
 	CHECK( navPlan.floors.size() == 2, "navmesh floorplan has 2 floors" );
 	CHECK( !navPlan.tris.empty() && !navPlan.edges.empty(), "navmesh floorplan emitted tris and wall edges" );
 
-	// 3. Test dfmap binary serialization round-trip + CRC corruption rejection.
+	// 3. Test dfmap v2 binary serialization round-trip + CRC corruption rejection + v1 backward compatibility.
+	CHECK( dfmap::kVersion == 2u, "default dfmap format version is v2" );
+	CHECK( df3convert::FloorplanBuildOptions{}.maxFloors == 32u, "default maxFloors raised to 32 for multi-deck hubs" );
+	CHECK( !navPlan.verts.empty() && std::fabs( navPlan.verts.back().z - 240.0f ) < 250.0f,
+		"v2 vertices store 3D Z coordinates" );
+
+	// Add an exterior silhouette edge and verify v2 flag preservation.
+	if ( navPlan.verts.size() >= 2 )
+	{
+		dfmap::Edge silEdge;
+		silEdge.v0 = 0;
+		silEdge.v1 = 1;
+		silEdge.floorIdx = -1;
+		silEdge.flags = dfmap::kEdgeFlagExteriorSilhouette;
+		silEdge.cluster = -1;
+		navPlan.edges.push_back( silEdge );
+	}
+
 	std::vector<uint8_t> bytes;
-	CHECK( dfmap::Write( navPlan, bytes, err ), "dfmap::Write succeeds" );
+	CHECK( dfmap::Write( navPlan, bytes, err ), "dfmap::Write v2 succeeds" );
 	dfmap::Floorplan decoded;
-	CHECK( dfmap::Read( bytes.data(), bytes.size(), decoded, err ), "dfmap::Read round-trip succeeds" );
+	CHECK( dfmap::Read( bytes.data(), bytes.size(), decoded, err ), "dfmap::Read v2 round-trip succeeds" );
 	CHECK( decoded.floors.size() == navPlan.floors.size(), "floors count preserved" );
 	CHECK( decoded.verts.size() == navPlan.verts.size(), "verts count preserved" );
 	CHECK( decoded.tris.size() == navPlan.tris.size(), "tris count preserved" );
 	CHECK( decoded.edges.size() == navPlan.edges.size(), "edges count preserved" );
 	CHECK( decoded.markers.size() == navPlan.markers.size(), "markers count preserved" );
+	CHECK( !decoded.edges.empty() && ( decoded.edges.back().flags & dfmap::kEdgeFlagExteriorSilhouette ) != 0,
+		"v2 silhouette edge flag preserved" );
+
+	// Verify v1 backward compatibility.
+	std::vector<uint8_t> v1Bytes;
+	CHECK( dfmap::Write( colPlan, v1Bytes, err, dfmap::kVersionV1 ), "dfmap::Write v1 succeeds" );
+	dfmap::Floorplan v1Decoded;
+	CHECK( dfmap::Read( v1Bytes.data(), v1Bytes.size(), v1Decoded, err ), "dfmap::Read v1 backward-compat succeeds" );
+	CHECK( v1Decoded.verts.size() == colPlan.verts.size() && v1Decoded.edges.size() == colPlan.edges.size(),
+		"v1 decoded verts and edges match" );
+
+	// Verify > 12 floors supported with default FloorplanBuildOptions (e.g. 15-deck hub).
+	dfw::World multiDeck;
+	for ( int d = 0; d < 15; ++d )
+		multiDeck.collision.meshes.push_back( MakeFlatFloorQuad( -64.0f, -64.0f, 64.0f, 64.0f, -(float)d * 216.0f ) );
+	dfw::Model mdm;
+	mdm.firstColMesh = 0;
+	mdm.colMeshCount = (uint32_t)multiDeck.collision.meshes.size();
+	multiDeck.models.push_back( mdm );
+	dfmap::Floorplan mdPlan;
+	CHECK( df3convert::BuildFloorplanFromWorld( multiDeck, nullptr, {}, mdPlan, nullptr, err ),
+		"15-deck floorplan builds with default maxFloors=32" );
+	CHECK( mdPlan.floors.size() == 15u, "all 15 floors preserved without merging" );
 
 	// Flip a payload byte and verify CRC rejects it.
 	bytes.back() ^= 0x5Au;

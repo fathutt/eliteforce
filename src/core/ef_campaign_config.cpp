@@ -248,6 +248,7 @@ bool LoadCampaignConfigFromBuffer(const char* text, size_t len, const std::strin
 	}
 
 	ReadFirstText(camp->Kid("base_game"), out.baseGame, true);
+	out.playerViewheight = 85.0f;
 	if (const auto* n = camp->Kid("player_viewheight"))
 	{
 		double v = 0.0;

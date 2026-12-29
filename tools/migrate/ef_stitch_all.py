@@ -33,6 +33,12 @@ RETAIL_EF2 = Path("/mnt/f/eliteforce/retail/ef2/base")
 GROUPS_JSON = REPO_ROOT / "tools/migrate/ef_stitch_groups.json"
 BRIDGE_PY = REPO_ROOT / "tools/blender_bridge.py"
 BAKE_PY = REPO_ROOT / "tools/migrate/ef_batch_bake.py"
+FX02_PY = REPO_ROOT / "tools/migrate/ef_fx02_upgrade.py"
+ART02_PY = REPO_ROOT / "tools/migrate/ef_art02_geo.py"
+
+sys.path.insert(0, str(REPO_ROOT / "tools/migrate"))
+import ef_hub02_layout as hub02
+import ef_stitch_scripts as stitch_scripts
 
 
 def run_cmd(cmd: list[str], label: str) -> str:
@@ -113,33 +119,11 @@ def restore_glb_lights(dst_glb: Path, src_gltf: dict) -> tuple[int, int]:
     return len(old_light_nodes), len(src_lights)
 
 
-def build_stitch_helper_block(parts: list[dict]) -> str:
-    helper_lines = [
-        "# --- GEO-02 seamless stitched section teleporters & entry threads ---",
-    ]
-    for p in parts:
-        idx = int(p["index"])
-        cid = p["id"]
-        ox, oy, oz = p["entryOrigin"]
-        ang = p["entryAngle"]
-        helper_lines.extend([
-            f"void stitch_enter_{cid}()",
-            "{",
-            f"    print( \"[stitch] entered section {cid}\\n\" );",
-            "}",
-            "",
-            f"void stitch_goto_s{idx}()",
-            "{",
-            f"    $player.warp( '{ox:.2f} {oy:.2f} {oz:.2f}' );",
-            f"    $player.playerviewangles( '0 {ang:.1f} 0' );",
-            f"    thread stitch_enter_{cid}();",
-            "}",
-            "",
-        ])
-    return "\n".join(helper_lines)
+def build_stitch_helper_block(parts: list[dict], world_id: str = "") -> str:
+    return stitch_scripts.build_stitch_helper_block(parts, {}, {}, world_id)
 
 
-def update_stitch_warp_coords(scr_path: Path, manifest: dict) -> bool:
+def update_stitch_warp_coords(scr_path: Path, manifest: dict, world_id: str = "") -> bool:
     """Update only the GEO-02 stitch_goto_s<k> trailer in an existing script, preserving M8 edits."""
     if not scr_path.is_file():
         return False
@@ -148,133 +132,40 @@ def update_stitch_warp_coords(scr_path: Path, manifest: dict) -> bool:
     pos = text.find(marker)
     if pos < 0:
         return False
-    updated = text[:pos].rstrip() + "\n\n" + build_stitch_helper_block(manifest["parts"])
+    updated = text[:pos].rstrip() + "\n\n" + build_stitch_helper_block(manifest["parts"], world_id)
     scr_path.write_text(updated, encoding="utf-8")
     return True
 
 
-def strip_dfscript_header(text: str) -> str:
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        s = lines[i].strip()
-        if not s or s.startswith("@version") or s.startswith("@kind"):
-            i += 1
-        else:
-            break
-    return "\n".join(lines[i:])
-
-
-def merge_world_scripts(game: str, src_game: str, world_id: str, manifest: dict):
-    groot = DATA_ROOT / game
-    sroot = DATA_ROOT / src_game
-    parts = manifest["parts"]
-    part0 = parts[0]["map"]
-
-    # 1. maps/<world>.dfscript: Part 0 verbatim + seamless warp/entry threads for all parts.
-    p0_scr = sroot / "maps" / f"{part0}.dfscript"
-    base_body = ""
-    if p0_scr.is_file():
-        base_body = strip_dfscript_header(p0_scr.read_text(encoding="utf-8", errors="replace"))
-    else:
-        base_body = "void main()\n{\n    waitforplayer();\n}\n"
-
-    # Trigger EF1 info_player_start target offline so ef2_server needs zero EF1 special-casing.
-    start_target = manifest.get("startTarget", "").strip()
-    if src_game == "ef1" and start_target and f'trigger( "${start_target}" )' not in base_body:
-        base_body = re.sub(
-            r'(wait[Ff]or[Pp]layer\s*\(\s*\)\s*;)',
-            rf'\1\n\ttrigger( "${start_target}" );',
-            base_body,
-            count=1,
-        )
-
-    # Build Morpheus warp + section-entry helpers for every stitched part.
-    helper_block = "\n" + build_stitch_helper_block(parts)
-
-    # Declare prototypes at top so any order works cleanly in Morpheus compiler.
-    proto_lines = []
-    for p in parts:
-        idx = int(p["index"])
-        cid = p["id"]
-        proto_lines.append(f"void stitch_enter_{cid}();")
-        proto_lines.append(f"void stitch_goto_s{idx}();")
-
-    merged_scr = (
-        "@version 1\n@kind script\n\n"
-        f"# GEO-02 stitched world: {game}/{world_id} ({len(parts)} parts)\n"
-        + "\n".join(proto_lines) + "\n\n"
-        + base_body.rstrip() + "\n"
-        + helper_block
+def merge_world_scripts(
+    game: str,
+    src_game: str,
+    world_id: str,
+    manifest: dict,
+    data_root: Path = DATA_ROOT,
+    groups: dict | None = None,
+) -> list[str]:
+    ext_redirects = stitch_scripts.build_external_redirects(groups) if groups else {}
+    out_scr = stitch_scripts.merge_world_scripts(
+        game, src_game, world_id, manifest, data_root, ext_redirects
     )
-    out_scr = groot / "maps" / f"{world_id}.dfscript"
-    out_scr.parent.mkdir(parents=True, exist_ok=True)
-    out_scr.write_text(merged_scr, encoding="utf-8")
-
-    # 2. text/en/dialog_<world>.def: merge all part dialog definitions (preserving order, dedup keys).
-    seen_keys = set()
-    dlg_lines = []
-    for p in parts:
-        pm = p["map"]
-        dp = sroot / "text/en" / f"dialog_{pm}.def"
-        if not dp.is_file():
-            continue
-        for line in dp.read_text(encoding="utf-8", errors="replace").splitlines():
-            s = line.strip()
-            if not s or s.startswith("//") or s.startswith("#"):
-                continue
-            m = re.match(r'^(\S+)\s+(.*)$', s)
-            if m:
-                k = m.group(1).lower()
-                if k not in seen_keys:
-                    seen_keys.add(k)
-                    dlg_lines.append(line)
-    if dlg_lines:
-        out_dlg = groot / "text/en" / f"dialog_{world_id}.def"
-        out_dlg.parent.mkdir(parents=True, exist_ok=True)
-        out_dlg.write_text("\n".join(dlg_lines) + "\n", encoding="utf-8")
-
-    # 3. music/<world>.dfscript: copy part 0 soundtrack if present.
-    p0_mus = sroot / "music" / f"{part0}.dfscript"
-    if p0_mus.is_file():
-        out_mus = groot / "music" / f"{world_id}.dfscript"
-        out_mus.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(p0_mus, out_mus)
-
-    # 4. precache/<world>.dfscript: union of all parts' precache lists.
-    pre_seen = set()
-    pre_lines = []
-    for p in parts:
-        pm = p["map"]
-        pp = sroot / "precache" / f"{pm}.dfscript"
-        if not pp.is_file():
-            continue
-        body = strip_dfscript_header(pp.read_text(encoding="utf-8", errors="replace"))
-        for line in body.splitlines():
-            s = line.strip()
-            if not s or s.startswith("#"):
-                continue
-            kl = s.lower()
-            if kl not in pre_seen:
-                pre_seen.add(kl)
-                pre_lines.append(line)
-    if pre_lines:
-        out_pre = groot / "precache" / f"{world_id}.dfscript"
-        out_pre.parent.mkdir(parents=True, exist_ok=True)
-        out_pre.write_text(
-            "@version 1\n@kind script\n\n" + "\n".join(pre_lines) + "\n",
-            encoding="utf-8",
-        )
+    if groups:
+        ent_path = data_root / game / "level/src" / world_id / "entities.src"
+        return stitch_scripts.audit_world_transitions(game, world_id, ent_path, out_scr, groups)
+    return []
 
 
-def process_world(game: str, group: dict, args) -> dict:
+def process_world(game: str, group: dict, args, groups: dict | None = None) -> dict:
     wid = group["id"]
     maps = group["maps"]
     src_game = group.get("source", game)
     is_hub = bool(group.get("hub", False))
     hub_decks = int(group.get("hubDecks", 0))
+    part_scale = 1.45 if src_game == "ef1" else 1.0
     retail = RETAIL_EF1 if src_game == "ef1" else RETAIL_EF2
-    groot = DATA_ROOT / game
+    data_root = Path(args.data_root)
+    build_dir = Path(args.build_dir)
+    groot = data_root / game
     src_dir = groot / "level/src" / wid
     dfw_path = groot / "level" / f"{wid}.dfw"
     nav_path = groot / "level" / f"{wid}.dfnav"
@@ -289,11 +180,12 @@ def process_world(game: str, group: dict, args) -> dict:
     else:
         # 1. Export stitched level/src/<world>/ + stitch_manifest.json
         stitch_cmd = [
-            str(BUILD_DIR / "df3migrate"), "stitch",
+            str(build_dir / "df3migrate"), "stitch",
             "--retail", str(retail),
             "--maps", ",".join(maps),
             "--out-name", wid,
             "--out-src", str(src_dir),
+            "--scale", f"{part_scale:.6g}",
             "--skip-compile",
         ]
         if src_game == "ef1":
@@ -304,27 +196,49 @@ def process_world(game: str, group: dict, args) -> dict:
                 stitch_cmd.extend(["--hub-decks", str(hub_decks)])
         out_stitch = run_cmd(stitch_cmd, f"stitch {game}/{wid}")
 
+    # 1b. Optional FX-02 world fake-glow card stripping -> misc_light_cone + lights
+    if args.fx02_world_cards and FX02_PY.is_file():
+        run_cmd([
+            sys.executable, str(FX02_PY),
+            "--mode", "world-cards",
+            "--game", game,
+            "--data", str(data_root),
+            "--worlds", wid,
+        ], f"fx02-world-cards {game}/{wid}")
+
+    # 1c. HUB-02 canonical MSD layout + 3-layer network (before Blender + convert + bake)
+    if is_hub and not args.skip_hub_layout and not args.from_src:
+        hub02.apply_hub02_layout(data_root, game, wid, GROUPS_JSON)
+
     # 2. Blender 5.2 headless pass (mesh cleanup, seam weld, UV1 lightmap unwrap)
     # Save pristine KHR_lights_punctual before Blender so its 54.35^2 RAW-export dimming is undone.
     if not args.skip_blender:
-        pre_blender_gltf, _ = read_glb_chunks(scene_glb)
-        blender_cmd = [
-            sys.executable, str(BRIDGE_PY), "clean-uv",
-            str(scene_glb), str(scene_glb),
-            "--weld-distance", "0.001",
-            "--uv-angle", "66.0",
-            "--uv-margin", "0.02",
-            "--lm-chunk-m", "55.0",
-            "--skip-uv-mats", "skies/,sky/,skyportal,water_,lakewater,wfall,caulk,nodraw,clip,forcefield",
-        ]
-        if args.no_uv1:
-            blender_cmd.append("--no-uv1")
-        run_cmd(blender_cmd, f"blender {game}/{wid}")
-        restore_glb_lights(scene_glb, pre_blender_gltf)
+        if args.art02_geo and ART02_PY.is_file():
+            run_cmd([
+                sys.executable, str(ART02_PY),
+                "--mode", "worlds",
+                "--game", game,
+                "--worlds", wid,
+            ], f"art02-geo {game}/{wid}")
+        else:
+            pre_blender_gltf, _ = read_glb_chunks(scene_glb)
+            blender_cmd = [
+                sys.executable, str(BRIDGE_PY), "clean-uv",
+                str(scene_glb), str(scene_glb),
+                "--weld-distance", "0.001",
+                "--uv-angle", "66.0",
+                "--uv-margin", "0.02",
+                "--lm-chunk-m", "55.0",
+                "--skip-uv-mats", "skies/,sky/,skyportal,stars_bk,water_,lakewater,wfall,caulk,nodraw,clip,forcefield",
+            ]
+            if args.no_uv1:
+                blender_cmd.append("--no-uv1")
+            run_cmd(blender_cmd, f"blender {game}/{wid}")
+            restore_glb_lights(scene_glb, pre_blender_gltf)
 
     # 3. Compile Blender-processed level/src/<world> -> .dfw + .dfnav
     conv_cmd = [
-        str(BUILD_DIR / "df3convert"), "level",
+        str(build_dir / "df3convert"), "level",
         "--in", str(src_dir),
         "--out", str(dfw_path),
         "--nav-out", str(nav_path),
@@ -333,7 +247,7 @@ def process_world(game: str, group: dict, args) -> dict:
 
     # 4. Build 2D tactical floorplan (.dfmap)
     fp_cmd = [
-        str(BUILD_DIR / "df3convert"), "floorplan",
+        str(build_dir / "df3convert"), "floorplan",
         "--in", str(dfw_path),
         "--nav", str(nav_path),
         "--out", str(map_path),
@@ -343,15 +257,23 @@ def process_world(game: str, group: dict, args) -> dict:
             run_cmd(fp_cmd, f"floorplan {game}/{wid}")
         except RuntimeError:
             # Fallback to ColMesh-only floorplan if nav had 0 walkable polys
-            run_cmd([str(BUILD_DIR / "df3convert"), "floorplan",
+            run_cmd([str(build_dir / "df3convert"), "floorplan",
                      "--in", str(dfw_path), "--out", str(map_path)], f"floorplan-col {game}/{wid}")
 
     # 5. Merge runtime scripts, dialogs, music, precache (guarded by --skip-scripts to preserve M8 edits)
     manifest = json.loads((src_dir / "stitch_manifest.json").read_text(encoding="utf-8"))
     if not args.skip_scripts:
-        merge_world_scripts(game, src_game, wid, manifest)
+        trans_issues = merge_world_scripts(game, src_game, wid, manifest, data_root, groups)
+        for iss in trans_issues:
+            print(f"  TRANSITION WARN: {iss}", file=sys.stderr)
+        if is_hub and not args.skip_hub_layout:
+            hub02.update_world_script_rebind_block(
+                groot / "maps" / f"{wid}.dfscript",
+                wid,
+                f"maps/generated/{wid}_hub_rebind.dfscript",
+            )
     else:
-        update_stitch_warp_coords(groot / "maps" / f"{wid}.dfscript", manifest)
+        update_stitch_warp_coords(groot / "maps" / f"{wid}.dfscript", manifest, wid)
 
     # 6. Optional HDR lightmap + directional deluxe + lightgrid + SKY-12 IBL bake
     bake_info = "skipped"
@@ -397,7 +319,14 @@ def main() -> int:
                     help="Preserve existing maps/*.dfscript, dialog, music, and precache files")
     ap.add_argument("--skip-blender", action="store_true")
     ap.add_argument("--skip-bake", action="store_true")
+    ap.add_argument("--skip-hub-layout", action="store_true")
     ap.add_argument("--no-uv1", action="store_true")
+    ap.add_argument("--fx02-world-cards", action="store_true",
+                    help="Run FX-02 world-cards stripping before Blender/convert")
+    ap.add_argument("--art02-geo", action="store_true",
+                    help="Use ART-02 Blender world geometry pass instead of basic clean-uv")
+    ap.add_argument("--data-root", default=str(DATA_ROOT))
+    ap.add_argument("--build-dir", default=str(BUILD_DIR))
     args = ap.parse_args()
 
     groups = json.loads(GROUPS_JSON.read_text(encoding="utf-8"))
@@ -417,12 +346,12 @@ def main() -> int:
     if args.jobs <= 1 or len(work) <= 1:
         for game, grp in work:
             try:
-                results.append(process_world(game, grp, args))
+                results.append(process_world(game, grp, args, groups))
             except Exception as exc:
                 failed.append(f"{game}/{grp['id']}: {exc}")
     else:
         with ThreadPoolExecutor(max_workers=args.jobs) as ex:
-            futs = {ex.submit(process_world, g, grp, args): (g, grp["id"]) for g, grp in work}
+            futs = {ex.submit(process_world, g, grp, args, groups): (g, grp["id"]) for g, grp in work}
             for fut in as_completed(futs):
                 g, wid = futs[fut]
                 try:

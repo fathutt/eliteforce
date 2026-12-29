@@ -122,6 +122,14 @@ int gLastServerCmdNum = 0;
 hz_sv::PlayerSnapshot gFramePlayerSnap;
 bool gHasDialogSpeakerPos = false;
 vec3_t gDialogSpeakerPos = { 0.0f, 0.0f, 0.0f };
+float gDialogSpeakerEyeOffset = 85.0f;
+
+static float SpeakerEyeOffset( const hz_sv::EntitySnapshot &ent )
+{
+	const float sc = std::max( ent.scale, 0.5f );
+	const bool isEf1Char = ( ent.modelPath.find( "ef1_char/" ) != std::string::npos );
+	return ( isEf1Char ? 58.0f : 85.0f ) * sc;
+}
 std::vector<std::string> gLoadedAmbientSets;
 std::array<float, 32> gLastDynamicLights{};
 int gLastWeatherType = 0;
@@ -995,7 +1003,7 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 				animIn.hasLookAt = true;
 				animIn.lookAtWorld[0] = gDialogSpeakerPos[0];
 				animIn.lookAtWorld[1] = gDialogSpeakerPos[1];
-				animIn.lookAtWorld[2] = gDialogSpeakerPos[2] + 58.0f;
+				animIn.lookAtWorld[2] = gDialogSpeakerPos[2] + gDialogSpeakerEyeOffset;
 			}
 			else if ( DistanceSquared( e.origin, gFramePlayerSnap.origin ) < 224.0f * 224.0f )
 			{
@@ -2493,6 +2501,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			if ( e.number == ps.dialogEntNum )
 			{
 				VectorCopy( e.origin, gDialogSpeakerPos );
+				gDialogSpeakerEyeOffset = SpeakerEyeOffset( e );
 				gHasDialogSpeakerPos = true;
 				dialogSpeakerEnt = &e;
 				break;
@@ -2525,7 +2534,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		dIn.speakerId = dialogSpeakerEnt->number;
 		dIn.speakerEye[0] = dialogSpeakerEnt->origin[0];
 		dIn.speakerEye[1] = dialogSpeakerEnt->origin[1];
-		dIn.speakerEye[2] = dialogSpeakerEnt->origin[2] + 58.0f;
+		dIn.speakerEye[2] = dialogSpeakerEnt->origin[2] + SpeakerEyeOffset( *dialogSpeakerEnt );
 		vec3_t spAxis[3];
 		AnglesToAxis( dialogSpeakerEnt->angles, spAxis );
 		VectorCopy( spAxis[0], dIn.speakerFwd );
@@ -3757,7 +3766,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		const float headEye[3] = {
 			dialogSpeakerEnt->origin[0],
 			dialogSpeakerEnt->origin[1],
-			dialogSpeakerEnt->origin[2] + 58.0f * std::max( dialogSpeakerEnt->scale, 0.5f ),
+			dialogSpeakerEnt->origin[2] + SpeakerEyeOffset( *dialogSpeakerEnt ),
 		};
 		const float dx = headEye[0] - rd.vieworg[0];
 		const float dy = headEye[1] - rd.vieworg[1];

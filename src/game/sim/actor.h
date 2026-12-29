@@ -545,6 +545,7 @@ class Actor : public Sentient
 		bool							_downedState = false;
 		bool							_stunnedUnconscious = false;
 		float							_nextZeroGWarnTime = 0.0f;
+		int								stitchSection = -1;
 
 		//------------------------------------------------------
 		// Helper Classes
@@ -579,6 +580,16 @@ class Actor : public Sentient
 		// Class Prototype
 		//------------------------------------------------------
 		CLASS_PROTOTYPE( Actor );
+
+		void								UpdateStitchSectionFromOrigin( void );
+		void								SyncStitchDormancy( void );
+		void								StitchGuardedArmorDamage( Event *ev );
+		void								StitchGuardedHeardSound( Event *ev );
+		void								StitchGuardedBroadcastAlert( Event *ev );
+		void								StitchGuardedPain( Event *ev );
+		void								StitchGuardedGroupMemberInjured( Event *ev );
+		void								StitchGuardedGroupAttack( Event *ev );
+		void								StitchGuardedSendEventToGroup( Event *ev );
 
 		//-------------------------------------------------------
 		// Initialization functions

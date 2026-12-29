@@ -5,7 +5,7 @@
 
 campaign {
 	base_game: ef2
-	player_viewheight: 58
+	player_viewheight: 85
 	season_number: 1
 	season: "SEASON 1"
 	heading: "SEASON 1 // USS VOYAGER"
@@ -228,7 +228,6 @@ campaign {
 			title: "ENDGAME: THE BORG SPHERE"
 			subtitle: "Voyager Homecoming & Season 1 Finale"
 			map: s01e09_borg_sphere
-			player_viewheight: 85
 			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere, m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
 			legacy_maps: m0-intro, m1l1-borg_sphere, m1l2-borg_sphere
 			ambient_set: "borg_corridor", "borgchasm"

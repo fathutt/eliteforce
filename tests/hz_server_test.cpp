@@ -51,6 +51,10 @@ later version".
 #include <unordered_map>
 #include <vector>
 
+#include "src/game/sim/sim_legacy_types.h"
+#include "src/game/sim/sim_public.h"
+#include "src/game/sim/sim_shared.h"
+
 namespace
 {
 
@@ -487,6 +491,11 @@ void TestLiveEf2CampaignMaps()
 		Check(sv.LoadMap("uss_voyager", err), ("EF1 LoadMap(uss_voyager) failed: " + err).c_str());
 		std::vector<hz_sv::EntitySnapshot> beforeSnaps, afterSnaps;
 		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+		{
+			hz_sv::PlayerSnapshot vps;
+			Check(sv.GetPlayerSnapshot(vps) && vps.valid, "uss_voyager valid PlayerSnapshot");
+			Check(vps.viewheight == 85.0f, "uss_voyager uses unified EF2 viewheight 85");
+		}
 		sv.CollectActiveEntities(beforeSnaps);
 		for (int f = 0; f < 30; ++f)
 			sv.RunFrame(50, 127, 0, 0, 0.0f, 0.0f);
@@ -516,6 +525,7 @@ void TestLiveEf2CampaignMaps()
 			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
 			hz_sv::PlayerSnapshot bps;
 			sv.GetPlayerSnapshot(bps);
+			Check(bps.viewheight == 85.0f, "s01e01_borg_prologue uses unified EF2 viewheight 85");
 			std::vector<hz_sv::EntitySnapshot> bsnaps;
 			sv.CollectActiveEntities(bsnaps);
 			const float viewOrg[3] = { bps.origin[0], bps.origin[1], bps.origin[2] + bps.viewheight };
@@ -564,8 +574,8 @@ void TestLiveEf2CampaignMaps()
 			sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
 			hz_sv::PlayerSnapshot eps;
 			Check(sv.GetPlayerSnapshot(eps) && eps.valid, "uss_enterprise_e valid PlayerSnapshot");
-			Check(eps.viewheight > 60.0f,
-				  "sv_defaultviewheight resets from EF1 (50) back to EF2 default after Season 1 -> Season 2 handoff");
+			Check(eps.viewheight == 85.0f,
+				  "sv_defaultviewheight stays unified at EF2 85 after Season 1 -> Season 2 handoff");
 			sv.Shutdown();
 		}
 	}
@@ -617,6 +627,10 @@ void TestEnterpriseSiegeVerticalSlice()
 	sv.ConsoleCommand("use Phaser");
 	for (int f = 0; f < 15; ++f)
 		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	// Deck 8 s2_main() starts s2_cinematicAttack_Start() which immobilizes player briefly.
+	sv.ConsoleCommand("script noncinematic");
+	sv.ConsoleCommand("script releaseplayer");
+	sv.ConsoleCommand("script $player immobilize 0");
 
 	hz_sv::PlayerSnapshot ps{};
 	Check(sv.GetPlayerSnapshot(ps) && ps.valid, "Siege valid PlayerSnapshot after Deck 8 transition");
@@ -1159,16 +1173,511 @@ void TestUnifiedCoreMath()
 	Check(BoundsClear(mins, maxs) != 0, "BoundsClear matches core ClearBounds sentinel");
 }
 
+void TestPlayerHullConfigInvariants()
+{
+	Check(kDefaultPlayerHull.minsX == -22.0f && kDefaultPlayerHull.maxsX == 22.0f,
+		  "PlayerHullConfig X width is [-22, 22]");
+	Check(kDefaultPlayerHull.minsY == -22.0f && kDefaultPlayerHull.maxsY == 22.0f,
+		  "PlayerHullConfig Y width is [-22, 22]");
+	Check(kDefaultPlayerHull.minsZ == 0.0f && kDefaultPlayerHull.standMaxZ == 96.0f,
+		  "PlayerHullConfig standing Z range is [0, 96]");
+	Check(kDefaultPlayerHull.standViewHeight == 85,
+		  "PlayerHullConfig unified standViewHeight is 85");
+	Check(kDefaultPlayerHull.crouchMaxZ == 49.0f && kDefaultPlayerHull.crouchViewHeight == 43,
+		  "PlayerHullConfig crouch hull is [0, 49] with viewheight 43");
+	Check(kDefaultPlayerHull.deadMaxZ == 32.0f && kDefaultPlayerHull.deadViewHeight == 90,
+		  "PlayerHullConfig dead hull is 32 with viewheight 90");
+	Check(kDefaultPlayerHull.stepSize == 33.0f && STEPSIZE == kDefaultPlayerHull.stepSize,
+		  "PlayerHullConfig stepSize and STEPSIZE macro match 33.0f");
+	hz_sv::PlayerSnapshot defaultSnap;
+	Check(defaultSnap.viewheight == 85.0f, "PlayerSnapshot default viewheight is 85.0f");
+}
+
+void TestStitchSectionDormancyAndSaveUpgrade()
+{
+	const std::string dataDir = ResolveEf2DataDir();
+	if (dataDir.empty())
+		return;
+
+	const fs::path tmpDir = fs::temp_directory_path() / "hz_stitch_dormancy_test";
+	const fs::path saveDir = tmpDir / "saves";
+	std::error_code ec;
+	fs::remove_all(tmpDir, ec);
+	fs::create_directories(tmpDir / "level", ec);
+	fs::create_directories(tmpDir / "maps", ec);
+	fs::create_directories(saveDir, ec);
+
+	// Build a synthetic 2-section .dfw:
+	//   Section 0: [-1000..1000, -1000..1000, -64..256] with floor at z=0
+	//   Section 1: [3000..5000, -1000..1000, -64..256] with floor at z=0
+	dfw::World w;
+	w.info.boundsMin[0] = -1000.0f; w.info.boundsMin[1] = -1000.0f; w.info.boundsMin[2] = -64.0f;
+	w.info.boundsMax[0] =  5000.0f; w.info.boundsMax[1] =  1000.0f; w.info.boundsMax[2] =  256.0f;
+
+	dfw::Material mat;
+	mat.name = "texture/common/clip";
+	mat.contentFlags = 1u; // DF3 CONTENTS_SOLID
+	w.materials.push_back(mat);
+
+	auto addBoxBrush = [&](float mnX, float mnY, float mnZ, float mxX, float mxY, float mxZ) {
+		const uint32_t firstSide = (uint32_t)w.collision.brushSides.size();
+		auto pushPlane = [&](float nx, float ny, float nz, float dist) {
+			dfw::ColPlane pl;
+			pl.normal[0] = nx; pl.normal[1] = ny; pl.normal[2] = nz; pl.dist = dist;
+			const uint32_t pi = (uint32_t)w.collision.planes.size();
+			w.collision.planes.push_back(pl);
+			dfw::ColBrushSide bs;
+			bs.planeNum = pi;
+			bs.materialIdx = 0;
+			w.collision.brushSides.push_back(bs);
+		};
+		pushPlane( 1, 0, 0,  mxX); pushPlane(-1, 0, 0, -mnX);
+		pushPlane( 0, 1, 0,  mxY); pushPlane( 0,-1, 0, -mnY);
+		pushPlane( 0, 0, 1,  mxZ); pushPlane( 0, 0,-1, -mnZ);
+		dfw::ColBrush b;
+		b.firstSide = firstSide;
+		b.sideCount = 6;
+		b.contentFlags = 1u;
+		b.mins[0] = mnX; b.mins[1] = mnY; b.mins[2] = mnZ;
+		b.maxs[0] = mxX; b.maxs[1] = mxY; b.maxs[2] = mxZ;
+		w.collision.brushes.push_back(b);
+	};
+
+	addBoxBrush(-1000.0f, -1000.0f, -64.0f, 1000.0f, 1000.0f, 0.0f);
+	addBoxBrush( 3000.0f, -1000.0f, -64.0f, 5000.0f, 1000.0f, 0.0f);
+
+	dfw::Model m0;
+	for (int a = 0; a < 3; ++a) { m0.mins[a] = w.info.boundsMin[a]; m0.maxs[a] = w.info.boundsMax[a]; }
+	m0.firstBrush = 0;
+	m0.brushCount = 2;
+	m0.contents = 1u;
+	w.models.push_back(m0);
+
+	auto makeEnt = [](std::initializer_list<std::pair<const char*, const char*>> kvs) {
+		dfw::Entity e;
+		for (const auto& kv : kvs)
+		{
+			if (std::string(kv.first) == "classname")
+			{
+				e.classname = kv.second;
+				continue;
+			}
+			dfw::EntityProp p;
+			p.key = kv.first;
+			p.type = dfw::EntityPropType::String;
+			p.strVal = kv.second;
+			e.props.push_back(std::move(p));
+		}
+		return e;
+	};
+	w.entityList.push_back(makeEnt({ { "classname", "worldspawn" } }));
+	w.entityList.push_back(makeEnt({ { "classname", "info_player_start" }, { "origin", "0 0 8" } }));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "func_teleportdest" },
+		{ "targetname", "stitch_map_part0" },
+		{ "origin", "0 0 8" },
+		{ "stitch_part", "0" },
+		{ "stitch_mins", "-1000 -1000 -64" },
+		{ "stitch_maxs", "1000 1000 256" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "func_teleportdest" },
+		{ "targetname", "stitch_map_part1" },
+		{ "origin", "4000 0 8" },
+		{ "stitch_part", "1" },
+		{ "stitch_mins", "3000 -1000 -64" },
+		{ "stitch_maxs", "5000 1000 256" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "trigger_changelevel" },
+		{ "targetname", "trig_to_part1" },
+		{ "origin", "150 0 8" },
+		{ "map", "part1" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "info_notnull" },
+		{ "targetname", "node0" },
+		{ "origin", "400 0 8" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "info_notnull" },
+		{ "targetname", "node1" },
+		{ "origin", "4400 0 8" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "info_notnull" },
+		{ "targetname", "node_crew" },
+		{ "origin", "4180 0 8" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "actor" },
+		{ "targetname", "sec0_actor" },
+		{ "model", "char/hazardteam_sf-munro.tik" },
+		{ "origin", "200 0 8" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "actor" },
+		{ "targetname", "sec1_actor" },
+		{ "model", "char/hazardteam_sf-munro.tik" },
+		{ "origin", "4200 0 8" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "AmbientCrew" },
+		{ "targetname", "sec1_crew" },
+		{ "model", "char/starfleet_crew-male.tik" },
+		{ "origin", "4100 0 8" },
+	}));
+
+	std::string writeErr;
+	const fs::path dfwFile = tmpDir / "level/test_stitch_dormancy.dfw";
+	Check(dfw::WriteFile(dfwFile.string(), w, writeErr), ("WriteFile test_stitch_dormancy.dfw: " + writeErr).c_str());
+
+	{
+		std::ofstream scr(tmpDir / "maps/test_stitch_dormancy.dfscript", std::ios::binary);
+		scr << "@version 1\n@kind script\n\n"
+			<< "void stitch_enter_part1()\n{\n"
+			<< "    stuffcmd( \"setactivesection 1\\n\" );\n"
+			<< "}\n\n"
+			<< "void main()\n{\n"
+			<< "    waitForPlayer();\n"
+			<< "    wait( 0.05 );\n"
+			<< "    $sec0_actor.ai_off();\n"
+			<< "    $sec1_actor.ai_off();\n"
+			<< "    $sec1_crew.ai_off();\n"
+			<< "    $sec0_actor.walkto( \"$node0\", \"walk\" );\n"
+			<< "    $sec1_actor.walkto( \"$node1\", \"walk\" );\n"
+			<< "    $sec1_crew.walkto( \"$node_crew\", \"walk\" );\n"
+			<< "}\n";
+	}
+
+	// Overlay tmpDir over ef2Dir so .tik models & global scripts load normally.
+	hz_sv::HostEnv env = MakeTestHostEnv(dataDir);
+	auto baseExists = env.vfs.exists;
+	auto baseRead = env.vfs.readFile;
+	env.vfs.exists = [tmpDir, baseExists](const char* rel) -> bool {
+		if (rel && fs::is_regular_file(tmpDir / ToLowerAscii(rel)))
+			return true;
+		return baseExists(rel);
+	};
+	env.vfs.readFile = [tmpDir, baseRead](const char* rel, std::vector<uint8_t>& out) -> bool {
+		if (rel)
+		{
+			const fs::path p = tmpDir / ToLowerAscii(rel);
+			if (fs::is_regular_file(p))
+			{
+				std::ifstream f(p, std::ios::binary | std::ios::ate);
+				const auto sz = f.tellg();
+				f.seekg(0, std::ios::beg);
+				out.resize((size_t)sz);
+				return sz == 0 || static_cast<bool>(f.read(reinterpret_cast<char*>(out.data()), sz));
+			}
+		}
+		return baseRead(rel, out);
+	};
+
+	hz_sv::HazardServer sv;
+	std::string err;
+	sv.SetHostEnv(env);
+	Check(sv.Init(dataDir, saveDir.string(), err), ("Dormancy Init failed: " + err).c_str());
+	Check(sv.LoadMap("test_stitch_dormancy", err), ("LoadMap(test_stitch_dormancy) failed: " + err).c_str());
+
+	const float pSec0[3] = { 200.0f, 0.0f, 8.0f };
+	const float pSec1[3] = { 4200.0f, 0.0f, 8.0f };
+	Check(sv.World().SectionIndexForPoint(pSec0) == 0, "SectionIndexForPoint identifies section 0");
+	Check(sv.World().SectionIndexForPoint(pSec1) == 1, "SectionIndexForPoint identifies section 1");
+
+	// Run 25 frames in section 0:
+	// - sec0_actor (section 0) walks from x=200 toward x=400
+	// - sec1_actor (section 1) MUST stay dormant at x=4200 (0 movement)
+	// - sec1_crew (AmbientCrew in section 1) is exempt and remains active
+	for (int f = 0; f < 25; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	auto findEntX = [&](const std::string& modelSub, float nearX) -> float {
+		std::vector<hz_sv::EntitySnapshot> snaps;
+		sv.CollectActiveEntities(snaps);
+		float bestDist = 1e9f;
+		float bestX = nearX;
+		for (const auto& s : snaps)
+		{
+			if (s.modelPath.find(modelSub) == std::string::npos)
+				continue;
+			const float d = std::fabs(s.origin[0] - nearX);
+			if (d < bestDist)
+			{
+				bestDist = d;
+				bestX = s.origin[0];
+			}
+		}
+		return bestX;
+	};
+
+	const float sec0X_phase0 = findEntX("hazardteam_sf-munro", 200.0f);
+	const float sec1X_phase0 = findEntX("hazardteam_sf-munro", 4200.0f);
+	const float crewX_phase0 = findEntX("starfleet_crew-male", 4100.0f);
+	Check(sec0X_phase0 > 205.0f, "Active section 0 actor walks during section 0");
+	Check(std::fabs(sec1X_phase0 - 4200.0f) < 0.5f, "Dormant section 1 actor skips Think/movement while section 0 is active");
+	Check(crewX_phase0 > 4105.0f, "AmbientCrew in section 1 stays exempt and active");
+
+	// Cross-section non-player damage & mass-alert must not wake or hurt dormant section 1 actor.
+	sv.ConsoleCommand("script $sec1_actor.hurt( 500 )");
+	sv.ConsoleCommand("script $sec0_actor.broadcastalert( 99999 )");
+	for (int f = 0; f < 5; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+	const float sec1X_afterStimuli = findEntX("hazardteam_sf-munro", 4200.0f);
+	Check(std::fabs(sec1X_afterStimuli - 4200.0f) < 0.5f,
+		  "Cross-section non-player stimuli/damage keep dormant section 1 actor isolated");
+
+	// Trigger section 1 activation via setactivesection / trigger_changelevel.
+	const float sec0X_preTransition = findEntX("hazardteam_sf-munro", sec0X_phase0);
+	Check(sv.ConsoleCommand("setactivesection 1"), "setactivesection console command accepted");
+	sv.ConsoleCommand("script trigger( \"$trig_to_part1\" )");
+	for (int f = 0; f < 25; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	const float sec0X_phase1 = findEntX("hazardteam_sf-munro", sec0X_preTransition);
+	const float sec1X_phase1 = findEntX("hazardteam_sf-munro", 4200.0f);
+	Check(sec1X_phase1 > 4205.0f, "Section 1 actor wakes up and walks once section 1 is entered");
+	Check(std::fabs(sec0X_phase1 - sec0X_preTransition) < 0.5f, "Section 0 actor hibernates after entering section 1");
+
+	// Save & reload round-trip preserves activeStitchSection == 1 and section isolation.
+	Check(sv.WriteLevelSave("saves/test_dormancy.sav", err), ("WriteLevelSave dormancy failed: " + err).c_str());
+	Check(sv.ReadLevelSave("saves/test_dormancy.sav", err), ("ReadLevelSave dormancy failed: " + err).c_str());
+	for (int f = 0; f < 10; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	const float sec0X_postLoad = findEntX("hazardteam_sf-munro", sec0X_phase1);
+	Check(std::fabs(sec0X_postLoad - sec0X_phase1) < 0.5f,
+		  "SAVEGAME_VERSION 11 round-trip preserves section 0 dormancy");
+
+	sv.Shutdown();
+	fs::remove_all(tmpDir, ec);
+}
+
+void TestHub02ThreeLayerNetworkAndTurbolift()
+{
+	const std::string dataDir = ResolveEf2DataDir();
+	if (dataDir.empty())
+		return;
+
+	const fs::path tmpDir = fs::temp_directory_path() / "hz_hub02_network_test";
+	const fs::path saveDir = tmpDir / "saves";
+	std::error_code ec;
+	fs::remove_all(tmpDir, ec);
+	fs::create_directories(tmpDir / "level", ec);
+	fs::create_directories(tmpDir / "maps", ec);
+	fs::create_directories(saveDir, ec);
+
+	dfw::World w;
+	w.info.boundsMin[0] = -1024.0f; w.info.boundsMin[1] = -1024.0f; w.info.boundsMin[2] = -512.0f;
+	w.info.boundsMax[0] =  1024.0f; w.info.boundsMax[1] =  1024.0f; w.info.boundsMax[2] =  256.0f;
+
+	dfw::Material mat;
+	mat.name = "texture/common/clip";
+	mat.contentFlags = 1u;
+	w.materials.push_back(mat);
+
+	auto addBoxBrush = [&](float mnX, float mnY, float mnZ, float mxX, float mxY, float mxZ, uint32_t cflags = 1u) {
+		const uint32_t firstSide = (uint32_t)w.collision.brushSides.size();
+		auto pushPlane = [&](float nx, float ny, float nz, float dist) {
+			dfw::ColPlane pl;
+			pl.normal[0] = nx; pl.normal[1] = ny; pl.normal[2] = nz; pl.dist = dist;
+			const uint32_t pi = (uint32_t)w.collision.planes.size();
+			w.collision.planes.push_back(pl);
+			dfw::ColBrushSide bs;
+			bs.planeNum = pi;
+			bs.materialIdx = 0;
+			w.collision.brushSides.push_back(bs);
+		};
+		pushPlane( 1, 0, 0,  mxX); pushPlane(-1, 0, 0, -mnX);
+		pushPlane( 0, 1, 0,  mxY); pushPlane( 0,-1, 0, -mnY);
+		pushPlane( 0, 0, 1,  mxZ); pushPlane( 0, 0,-1, -mnZ);
+		dfw::ColBrush b;
+		b.firstSide = firstSide;
+		b.sideCount = 6;
+		b.contentFlags = cflags;
+		b.mins[0] = mnX; b.mins[1] = mnY; b.mins[2] = mnZ;
+		b.maxs[0] = mxX; b.maxs[1] = mxY; b.maxs[2] = mxZ;
+		w.collision.brushes.push_back(b);
+	};
+
+	// Model 0: Deck 1 (z=0), Deck 2 (z=-192), and 52u Jefferies crawl corridor (z=0..52)
+	addBoxBrush(-512.0f, -512.0f, -16.0f, 512.0f, 512.0f, 0.0f);
+	addBoxBrush(-512.0f, -512.0f, -208.0f, 512.0f, 512.0f, -192.0f);
+	addBoxBrush( 128.0f,  -48.0f,   52.0f, 384.0f,  48.0f,  68.0f);
+
+	dfw::Model m0;
+	for (int a = 0; a < 3; ++a) { m0.mins[a] = w.info.boundsMin[a]; m0.maxs[a] = w.info.boundsMax[a]; }
+	m0.firstBrush = 0;
+	m0.brushCount = 3;
+	m0.contents = 1u;
+	w.models.push_back(m0);
+
+	// Model 1 (*1): Deck 1 landing door
+	addBoxBrush(200.0f, -48.0f, 0.0f, 216.0f, 48.0f, 104.0f);
+	dfw::Model m1;
+	m1.mins[0] = 200.0f; m1.mins[1] = -48.0f; m1.mins[2] = 0.0f;
+	m1.maxs[0] = 216.0f; m1.maxs[1] =  48.0f; m1.maxs[2] = 104.0f;
+	m1.firstBrush = 3; m1.brushCount = 1; m1.contents = 1u;
+	w.models.push_back(m1);
+
+	// Model 2 (*2): Deck 2 landing door
+	addBoxBrush(200.0f, -48.0f, -192.0f, 216.0f, 48.0f, -88.0f);
+	dfw::Model m2;
+	m2.mins[0] = 200.0f; m2.mins[1] = -48.0f; m2.mins[2] = -192.0f;
+	m2.maxs[0] = 216.0f; m2.maxs[1] =  48.0f; m2.maxs[2] = -88.0f;
+	m2.firstBrush = 4; m2.brushCount = 1; m2.contents = 1u;
+	w.models.push_back(m2);
+
+	// Model 3 (*3): Origin-relative physical turbolift cab
+	addBoxBrush(-64.0f, -64.0f, -16.0f, 64.0f, 64.0f, 0.0f);
+	dfw::Model m3;
+	m3.mins[0] = -64.0f; m3.mins[1] = -64.0f; m3.mins[2] = -16.0f;
+	m3.maxs[0] =  64.0f; m3.maxs[1] =  64.0f; m3.maxs[2] = 0.0f;
+	m3.firstBrush = 5; m3.brushCount = 1; m3.contents = 1u;
+	w.models.push_back(m3);
+
+	// Model 4 (*4): Jefferies vertical ladder trigger
+	addBoxBrush(320.0f, -16.0f, -192.0f, 352.0f, 16.0f, 48.0f, 0x2000u);
+	dfw::Model m4;
+	m4.mins[0] = 320.0f; m4.mins[1] = -16.0f; m4.mins[2] = -192.0f;
+	m4.maxs[0] = 352.0f; m4.maxs[1] =  16.0f; m4.maxs[2] = 48.0f;
+	m4.firstBrush = 6; m4.brushCount = 1; m4.contents = 0x2000u;
+	w.models.push_back(m4);
+
+	auto makeEnt = [](std::initializer_list<std::pair<const char*, const char*>> kvs, int32_t subIdx = -1) {
+		dfw::Entity e;
+		e.submodelIdx = subIdx;
+		for (const auto& kv : kvs)
+		{
+			if (std::string(kv.first) == "classname") { e.classname = kv.second; continue; }
+			dfw::EntityProp p;
+			p.key = kv.first; p.type = dfw::EntityPropType::String; p.strVal = kv.second;
+			e.props.push_back(std::move(p));
+		}
+		return e;
+	};
+	w.entityList.push_back(makeEnt({ { "classname", "worldspawn" } }));
+	w.entityList.push_back(makeEnt({ { "classname", "info_player_start" }, { "origin", "0 0 8" } }));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "func_teleportdest" }, { "targetname", "stitch_map_deck1" },
+		{ "origin", "0 0 8" }, { "stitch_part", "0" },
+		{ "stitch_mins", "-512 -512 -16" }, { "stitch_maxs", "512 512 128" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "func_teleportdest" }, { "targetname", "stitch_map_deck2" },
+		{ "origin", "0 0 -184" }, { "stitch_part", "1" },
+		{ "stitch_mins", "-512 -512 -208" }, { "stitch_maxs", "512 512 -64" },
+	}));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "func_door" }, { "targetname", "tl_door_s0" }, { "angle", "0" }, { "wait", "-1" },
+	}, 1));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "func_door" }, { "targetname", "tl_door_s1" }, { "angle", "0" }, { "wait", "-1" },
+	}, 2));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "script_object" }, { "targetname", "hz_turbolift_cab" }, { "origin", "300 0 0" },
+	}, 3));
+	w.entityList.push_back(makeEnt({
+		{ "classname", "trigger_ladder" }, { "targetname", "hz_jeff_ladder_0" },
+		{ "ladder_bottom", "336 0 -188" }, { "ladder_top", "336 0 4" },
+	}, 4));
+
+	std::string writeErr;
+	const fs::path dfwFile = tmpDir / "level/test_hub02_network.dfw";
+	Check(dfw::WriteFile(dfwFile.string(), w, writeErr), ("WriteFile test_hub02_network.dfw: " + writeErr).c_str());
+
+	{
+		std::ofstream scr(tmpDir / "maps/test_hub02_network.dfscript", std::ios::binary);
+		scr << "@version 1\n@kind script\n\n"
+			<< "void turbolift_travel_to( float targetDeck )\n{\n"
+			<< "    if ( targetDeck == 2 )\n    {\n"
+			<< "        $tl_door_s0.close();\n"
+			<< "        $tl_door_s0.lock();\n"
+			<< "        $hz_turbolift_cab.time( 0.4 );\n"
+			<< "        $hz_turbolift_cab.movetopos( '300 0 -192' );\n"
+			<< "        waitfor( $hz_turbolift_cab );\n"
+			<< "        $tl_door_s1.unlock();\n"
+			<< "        $tl_door_s1.open( $player );\n"
+			<< "        stuffcmd( \"setactivesection 1\\n\" );\n"
+			<< "    }\n"
+			<< "}\n\n"
+			<< "void test_ride_deck2()\n{\n"
+			<< "    thread turbolift_travel_to( 2 );\n"
+			<< "}\n\n"
+			<< "void main()\n{\n"
+			<< "    waitForPlayer();\n"
+			<< "}\n";
+	}
+
+	hz_sv::HostEnv env = MakeTestHostEnv(dataDir);
+	auto baseExists = env.vfs.exists;
+	auto baseRead = env.vfs.readFile;
+	env.vfs.exists = [tmpDir, baseExists](const char* rel) -> bool {
+		if (rel && fs::is_regular_file(tmpDir / ToLowerAscii(rel)))
+			return true;
+		return baseExists(rel);
+	};
+	env.vfs.readFile = [tmpDir, baseRead](const char* rel, std::vector<uint8_t>& out) -> bool {
+		if (rel)
+		{
+			const fs::path p = tmpDir / ToLowerAscii(rel);
+			if (fs::is_regular_file(p))
+			{
+				std::ifstream f(p, std::ios::binary | std::ios::ate);
+				const auto sz = f.tellg();
+				f.seekg(0, std::ios::beg);
+				out.resize((size_t)sz);
+				return sz == 0 || static_cast<bool>(f.read(reinterpret_cast<char*>(out.data()), sz));
+			}
+		}
+		return baseRead(rel, out);
+	};
+
+	hz_sv::HazardServer sv;
+	std::string err;
+	sv.SetHostEnv(env);
+	Check(sv.Init(dataDir, saveDir.string(), err), ("Hub02 network Init failed: " + err).c_str());
+	Check(sv.LoadMap("test_hub02_network", err), ("LoadMap(test_hub02_network) failed: " + err).c_str());
+	for (int f = 0; f < 4; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	auto findCabZ = [&]() -> float {
+		std::vector<hz_sv::EntitySnapshot> snaps;
+		sv.CollectActiveEntities(snaps);
+		for (const auto& s : snaps)
+		{
+			if (std::fabs(s.origin[0] - 300.0f) < 1.0f && std::fabs(s.origin[1]) < 1.0f)
+				return s.origin[2];
+		}
+		return 9999.0f;
+	};
+	Check(std::fabs(findCabZ() - 0.0f) < 0.5f, "HUB-02 physical turbolift cab starts at Deck 1 (z=0)");
+
+	sv.ConsoleCommand("script thread test_ride_deck2");
+	for (int f = 0; f < 20; ++f)
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+
+	Check(std::fabs(findCabZ() + 192.0f) < 0.5f,
+		  "HUB-02 turbolift_travel_to(2) moves physical script_object cab along Z to Deck 2 (-192)");
+
+	sv.Shutdown();
+	fs::remove_all(tmpDir, ec);
+}
+
 } // namespace
 
 int main()
 {
 	TestUnifiedCoreMath();
+	TestPlayerHullConfigInvariants();
 	TestWorldCollisionBoxSweep();
 	TestPlayerClipAndColMeshFloor();
 	TestLiveEf2CampaignMaps();
 	TestHubScheduleDialogueAndHolodeck();
 	TestEnterpriseSiegeVerticalSlice();
+	TestStitchSectionDormancyAndSaveUpgrade();
+	TestHub02ThreeLayerNetworkAndTurbolift();
 	if (gFailures)
 	{
 		std::fprintf(stderr, "ef2_server_test: %d failure(s)\n", gFailures);

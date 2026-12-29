@@ -12,6 +12,7 @@ later version".
 #include "tools/migrate/ef_stitch.h"
 
 #include "src/core/surfaceflags.h"
+#include "tools/migrate/bsp_level.h"
 
 #include <algorithm>
 #include <array>
@@ -23,6 +24,7 @@ later version".
 #include <map>
 #include <sstream>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace df3migrate
 {
@@ -228,9 +230,80 @@ void ComputePlayableBounds(const df3convert::LevelSource& src, float mins[3], fl
 	for (int a = 0; a < 3; ++a) { mins[a] = -128.0f; maxs[a] = 128.0f; }
 }
 
-// Compute complete 3D bounds including outer SURF_SKY/skyportal geometry, models,
-// areaCells, and entity origins so stitched parts never overlap in world or PVS space.
-void ComputeFullBounds(const df3convert::LevelSource& src, float mins[3], float maxs[3])
+bool StartsWithLower(const std::string& raw, const std::string& prefixLower)
+{
+	if (raw.size() < prefixLower.size())
+		return false;
+	for (size_t i = 0; i < prefixLower.size(); ++i)
+	{
+		if (std::tolower(static_cast<unsigned char>(raw[i])) != prefixLower[i])
+			return false;
+	}
+	return true;
+}
+
+bool IsGlobalUtilityThread(const std::string& name, const std::unordered_set<std::string>& extraAllowlist)
+{
+	const std::string l = Lower(name);
+	if (l.empty())
+		return true;
+	if (extraAllowlist.count(l) != 0)
+		return true;
+	static const char* const kExact[] = {
+		"null", "none", "default", "levelcomplete", "setmodelvelocity", "threadlockeddoor",
+		"tricorderbasecancel", "tricorderbasesetpuzzletype", "tricordermodsolve",
+		"justloadeddeckthread", "endturboliftride", "entturboliftcheck", "entturboliftsetup",
+		"turboliftdeckchangego", "turboliftdeckchangewait", "turboliftleave",
+		"workuntilused", "workusethread", "talkuntildone", "setupbutton", "setupfollowai",
+		"followaion", "followaioff", "setupprimarydoor", "setupswitchdoor", "setupswitchlever",
+		"setuplockedlight", "setupunlockedlight", "handlelocked", "checklocked",
+		"changedoorlock", "closedoors", "movedoors", "moveswitch", "moveswitchdoor",
+		"resetbutton", "resetallbuttons", "resetmanualdoor", "resetswitchlever",
+		"initdrullshuttle", "closeshuttledoor", "openshuttledoor", "cycleshuttledoor",
+		"closedrullshuttledoor", "opendrullshuttledoor", "cycledrullshuttledoor",
+		"gotodeck1", "gotodeck7a", "gotodeck7b", "gotodeck7c", "gotodeck8", "gotodeck11", "gotodeck16"
+	};
+	for (const char* ex : kExact)
+	{
+		if (l == ex)
+			return true;
+	}
+	static const char* const kPrefixes[] = {
+		"global", "ef1_common_", "tricorder", "followai", "drullturret",
+		"flyingmodeldamagethread", "cinematicent", "cinematicshuttle",
+		"checkfordeckchangeigm", "trirte", "doornormal", "doormanual",
+		"doorbarrier", "switchdoor", "switchlever", "shuttleintdoor"
+	};
+	for (const char* pfx : kPrefixes)
+	{
+		if (l.rfind(pfx, 0) == 0)
+			return true;
+	}
+	return false;
+}
+
+void PrefixIfLocal(EntKV& e, const std::string& key, const std::string& prefix,
+				   const std::unordered_set<std::string>& extraAllowlist, bool checkAllowlist)
+{
+	if (prefix.empty() || !e.Has(key))
+		return;
+	const std::string val = e.Get(key);
+	if (val.empty() || StartsWithLower(val, prefix))
+		return;
+	if (checkAllowlist && IsGlobalUtilityThread(val, extraAllowlist))
+		return;
+	e.Set(key, prefix + val);
+}
+
+// Compute complete 3D bounds including outer SURF_SKY/skyportal geometry, models
+// (evaluating origin-brush submodels at ent.origin + local mins/maxs), areaCells,
+// and entity origins so stitched parts never overlap in world or PVS space.
+void ComputeFullBounds(const df3convert::LevelSource& src,
+					   const std::vector<EntKV>& ents,
+					   const std::vector<bool>& submodelHasOrigin,
+					   const std::vector<std::array<float, 3>>& submodelOrigins,
+					   float mins[3],
+					   float maxs[3])
 {
 	for (int a = 0; a < 3; ++a)
 	{
@@ -253,14 +326,30 @@ void ComputeFullBounds(const df3convert::LevelSource& src, float mins[3], float 
 
 	for (const auto& m : src.meshes)
 	{
+		const bool addOrig = (m.modelIdx > 0 && m.modelIdx < submodelHasOrigin.size() && submodelHasOrigin[m.modelIdx]);
+		const float ox = addOrig ? submodelOrigins[m.modelIdx][0] : 0.0f;
+		const float oy = addOrig ? submodelOrigins[m.modelIdx][1] : 0.0f;
+		const float oz = addOrig ? submodelOrigins[m.modelIdx][2] : 0.0f;
 		for (size_t i = 0; i + 2 < m.positions.size(); i += 3)
-			expandPt(m.positions[i], m.positions[i + 1], m.positions[i + 2]);
+			expandPt(m.positions[i] + ox, m.positions[i + 1] + oy, m.positions[i + 2] + oz);
 	}
-	for (const auto& md : src.models)
-		expandBox(md.mins, md.maxs);
+	for (size_t mi = 0; mi < src.models.size(); ++mi)
+	{
+		const auto& md = src.models[mi];
+		if (mi > 0 && mi < submodelHasOrigin.size() && submodelHasOrigin[mi])
+		{
+			const float emin[3] = { md.mins[0] + submodelOrigins[mi][0], md.mins[1] + submodelOrigins[mi][1], md.mins[2] + submodelOrigins[mi][2] };
+			const float emax[3] = { md.maxs[0] + submodelOrigins[mi][0], md.maxs[1] + submodelOrigins[mi][1], md.maxs[2] + submodelOrigins[mi][2] };
+			expandBox(emin, emax);
+		}
+		else
+		{
+			expandBox(md.mins, md.maxs);
+		}
+	}
 	for (const auto& ac : src.areaCells)
 		expandBox(ac.mins, ac.maxs);
-	for (const auto& e : ParseEnts(src.entities))
+	for (const auto& e : ents)
 	{
 		float org[3];
 		if (e.Has("origin") && ParseVec3(e.Get("origin"), org))
@@ -535,6 +624,74 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 	for (size_t i = 0; i < parts.size(); ++i)
 		partByMap[CleanMapKey(parts[i].mapName)] = i;
 
+	std::unordered_set<std::string> extraAllowlist;
+	for (const auto& s : opt.globalThreadAllowlist)
+		extraAllowlist.insert(Lower(s));
+
+	std::unordered_map<std::string, std::string> externalRedirects;
+	for (const auto& kv : opt.externalMapRedirects)
+		externalRedirects[CleanMapKey(kv.first)] = kv.second;
+
+	// Apply per-part scaling cleanly before computing bounds or scanning submodels.
+	std::vector<df3convert::LevelSource> scaledStorage;
+	std::vector<const df3convert::LevelSource*> partSrcs(parts.size(), nullptr);
+	scaledStorage.reserve(parts.size());
+	for (size_t i = 0; i < parts.size(); ++i)
+	{
+		const float sc = parts[i].scale;
+		if (!std::isfinite(sc) || sc <= 0.0f)
+		{
+			err = "StitchLevelSources: invalid scale on part '" + parts[i].mapName + "'";
+			return false;
+		}
+		if (std::fabs(sc - 1.0f) > 1e-6f)
+		{
+			scaledStorage.push_back(parts[i].src);
+			if (!ScaleLevelSource(scaledStorage.back(), sc))
+			{
+				err = "StitchLevelSources: failed to scale part '" + parts[i].mapName + "'";
+				return false;
+			}
+			partSrcs[i] = &scaledStorage.back();
+		}
+		else
+		{
+			partSrcs[i] = &parts[i].src;
+		}
+	}
+
+	// Pre-scan entities to identify origin-brush submodels (*k with entity "origin").
+	std::vector<std::vector<EntKV>> partEnts(parts.size());
+	std::vector<std::vector<bool>> submodelHasOrigin(parts.size());
+	std::vector<std::vector<std::array<float, 3>>> submodelOrigins(parts.size());
+	for (size_t i = 0; i < parts.size(); ++i)
+	{
+		const auto& src = *partSrcs[i];
+		partEnts[i] = ParseEnts(src.entities);
+		submodelHasOrigin[i].assign(src.models.size(), false);
+		submodelOrigins[i].assign(src.models.size(), { 0.0f, 0.0f, 0.0f });
+		for (const auto& e : partEnts[i])
+		{
+			if (!e.Has("origin"))
+				continue;
+			const std::string mdl = e.Get("model");
+			if (mdl.size() >= 2 && mdl[0] == '*')
+			{
+				char* endPtr = nullptr;
+				const long idx = std::strtol(mdl.c_str() + 1, &endPtr, 10);
+				if (endPtr != mdl.c_str() + 1 && idx >= 1 && (size_t)idx < src.models.size())
+				{
+					float org[3] = { 0.0f, 0.0f, 0.0f };
+					if (ParseVec3(e.Get("origin"), org))
+					{
+						submodelHasOrigin[i][(size_t)idx] = true;
+						submodelOrigins[i][(size_t)idx] = { org[0], org[1], org[2] };
+					}
+				}
+			}
+		}
+	}
+
 	// Compute both playable bounds (for spawn/manifest) and full 3D bounds (including
 	// SURF_SKY, skyportal, models, areaCells, entities) so stitched parts never overlap.
 	// Part 0 stays at (0,0,0) so its retail script/camera coordinates stay exact.
@@ -542,8 +699,9 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 	std::vector<std::array<float, 3>> fmins(parts.size()), fmaxs(parts.size());
 	for (size_t i = 0; i < parts.size(); ++i)
 	{
-		ComputePlayableBounds(parts[i].src, pmins[i].data(), pmaxs[i].data());
-		ComputeFullBounds(parts[i].src, fmins[i].data(), fmaxs[i].data());
+		ComputePlayableBounds(*partSrcs[i], pmins[i].data(), pmaxs[i].data());
+		ComputeFullBounds(*partSrcs[i], partEnts[i], submodelHasOrigin[i], submodelOrigins[i],
+						  fmins[i].data(), fmaxs[i].data());
 	}
 
 	std::vector<std::array<float, 3>> offsets(parts.size(), { 0.0f, 0.0f, 0.0f });
@@ -666,7 +824,7 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 		}
 	}
 
-	out.info = parts[0].src.info;
+	out.info = partSrcs[0]->info;
 	df3convert::ModelBrushRange worldModel;
 	for (int a = 0; a < 3; ++a)
 	{
@@ -682,13 +840,57 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 	uint32_t clusterBase = 0;
 
 	std::vector<std::vector<uint32_t>> matRemap(parts.size());
-	std::vector<uint32_t> planeBases(parts.size(), 0);
-	std::vector<uint32_t> sideBases(parts.size(), 0);
+	std::vector<std::vector<uint32_t>> shiftedPlaneMap(parts.size());
+	std::vector<std::vector<uint32_t>> unshiftedPlaneMap(parts.size());
+
+	constexpr uint32_t kInvalidPlane = std::numeric_limits<uint32_t>::max();
+	auto getMappedPlane = [&](size_t pi, uint32_t localIdx, bool unshifted) -> uint32_t {
+		const auto& src = *partSrcs[pi];
+		if (localIdx >= src.planes.size())
+			return localIdx;
+		auto& pmap = unshifted ? unshiftedPlaneMap[pi] : shiftedPlaneMap[pi];
+		if (pmap[localIdx] != kInvalidPlane)
+			return pmap[localIdx];
+		auto pl = src.planes[localIdx];
+		if (!unshifted)
+		{
+			const float* off = offsets[pi].data();
+			pl.dist += pl.normal[0] * off[0] + pl.normal[1] * off[1] + pl.normal[2] * off[2];
+		}
+		const uint32_t outIdx = (uint32_t)out.planes.size();
+		out.planes.push_back(pl);
+		pmap[localIdx] = outIdx;
+		return outIdx;
+	};
+
+	auto emitBrushWithSides = [&](size_t pi, dfw::ColBrush b, bool unshifted) {
+		const auto& src = *partSrcs[pi];
+		const float* off = offsets[pi].data();
+		const uint32_t newFirstSide = (uint32_t)out.brushSides.size();
+		for (uint32_t si = 0; si < b.sideCount && (b.firstSide + si) < src.brushSides.size(); ++si)
+		{
+			auto bs = src.brushSides[b.firstSide + si];
+			bs.planeNum = getMappedPlane(pi, bs.planeNum, unshifted);
+			if (bs.materialIdx < matRemap[pi].size())
+				bs.materialIdx = matRemap[pi][bs.materialIdx];
+			out.brushSides.push_back(bs);
+		}
+		b.firstSide = newFirstSide;
+		if (!unshifted)
+		{
+			for (int a = 0; a < 3; ++a)
+			{
+				b.mins[a] += off[a];
+				b.maxs[a] += off[a];
+			}
+		}
+		out.brushes.push_back(b);
+	};
 
 	// Pass 1: accumulate world brushes first so model 0's [firstBrush, brushCount) is contiguous.
 	for (size_t pi = 0; pi < parts.size(); ++pi)
 	{
-		const auto& src = parts[pi].src;
+		const auto& src = *partSrcs[pi];
 		const float* off = offsets[pi].data();
 
 		matRemap[pi].resize(src.materials.size());
@@ -710,36 +912,14 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 			}
 		}
 
-		planeBases[pi] = (uint32_t)out.planes.size();
-		for (auto pl : src.planes)
-		{
-			pl.dist += pl.normal[0] * off[0] + pl.normal[1] * off[1] + pl.normal[2] * off[2];
-			out.planes.push_back(pl);
-		}
-
-		sideBases[pi] = (uint32_t)out.brushSides.size();
-		for (auto bs : src.brushSides)
-		{
-			bs.planeNum += planeBases[pi];
-			if (bs.materialIdx < matRemap[pi].size())
-				bs.materialIdx = matRemap[pi][bs.materialIdx];
-			out.brushSides.push_back(bs);
-		}
+		shiftedPlaneMap[pi].assign(src.planes.size(), kInvalidPlane);
+		unshiftedPlaneMap[pi].assign(src.planes.size(), kInvalidPlane);
 
 		if (!src.models.empty())
 		{
 			const auto& wm = src.models[0];
 			for (uint32_t bi = 0; bi < wm.brushCount && (wm.firstBrush + bi) < src.brushes.size(); ++bi)
-			{
-				auto b = src.brushes[wm.firstBrush + bi];
-				b.firstSide += sideBases[pi];
-				for (int a = 0; a < 3; ++a)
-				{
-					b.mins[a] += off[a];
-					b.maxs[a] += off[a];
-				}
-				out.brushes.push_back(b);
-			}
+				emitBrushWithSides(pi, src.brushes[wm.firstBrush + bi], false);
 			out.models[0].contents |= wm.contents;
 			for (int a = 0; a < 3; ++a)
 			{
@@ -760,7 +940,7 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 
 	for (size_t pi = 0; pi < parts.size(); ++pi)
 	{
-		const auto& src = parts[pi].src;
+		const auto& src = *partSrcs[pi];
 		const float* off = offsets[pi].data();
 		const uint32_t subModelOffset = (uint32_t)out.models.size() - 1u;
 		const uint32_t fogBase = (uint32_t)out.fogs.size();
@@ -773,24 +953,19 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 
 		for (size_t mi = 1; mi < src.models.size(); ++mi)
 		{
+			const bool hasOrig = submodelHasOrigin[pi][mi];
 			auto m = src.models[mi];
 			const uint32_t newFirstBrush = (uint32_t)out.brushes.size();
 			for (uint32_t bi = 0; bi < m.brushCount && (m.firstBrush + bi) < src.brushes.size(); ++bi)
+				emitBrushWithSides(pi, src.brushes[m.firstBrush + bi], hasOrig);
+			m.firstBrush = newFirstBrush;
+			if (!hasOrig)
 			{
-				auto b = src.brushes[m.firstBrush + bi];
-				b.firstSide += sideBases[pi];
 				for (int a = 0; a < 3; ++a)
 				{
-					b.mins[a] += off[a];
-					b.maxs[a] += off[a];
+					m.mins[a] += off[a];
+					m.maxs[a] += off[a];
 				}
-				out.brushes.push_back(b);
-			}
-			m.firstBrush = newFirstBrush;
-			for (int a = 0; a < 3; ++a)
-			{
-				m.mins[a] += off[a];
-				m.maxs[a] += off[a];
 			}
 			out.models.push_back(m);
 		}
@@ -803,6 +978,9 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 		{
 			if (mesh.positions.empty() || mesh.indices.empty())
 				continue;
+			const uint32_t origModelIdx = mesh.modelIdx;
+			const bool meshHasOrig = (origModelIdx > 0 && origModelIdx < submodelHasOrigin[pi].size() &&
+									  submodelHasOrigin[pi][origModelIdx]);
 			if (mesh.modelIdx > 0)
 				mesh.modelIdx += subModelOffset;
 			if (mesh.fogNum >= 0)
@@ -826,11 +1004,14 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 			if (it == mergedIdx.end())
 			{
 				mesh.name = "p" + std::to_string(pi) + "_m" + std::to_string(mesh.modelIdx) + "_" + std::to_string(mergedIdx.size());
-				for (size_t vi = 0; vi + 2 < mesh.positions.size(); vi += 3)
+				if (!meshHasOrig)
 				{
-					mesh.positions[vi + 0] += off[0];
-					mesh.positions[vi + 1] += off[1];
-					mesh.positions[vi + 2] += off[2];
+					for (size_t vi = 0; vi + 2 < mesh.positions.size(); vi += 3)
+					{
+						mesh.positions[vi + 0] += off[0];
+						mesh.positions[vi + 1] += off[1];
+						mesh.positions[vi + 2] += off[2];
+					}
 				}
 				mergedIdx.emplace(key, out.meshes.size());
 				out.meshes.push_back(std::move(mesh));
@@ -842,9 +1023,9 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 				dst.positions.reserve(dst.positions.size() + mesh.positions.size());
 				for (size_t vi = 0; vi + 2 < mesh.positions.size(); vi += 3)
 				{
-					dst.positions.push_back(mesh.positions[vi + 0] + off[0]);
-					dst.positions.push_back(mesh.positions[vi + 1] + off[1]);
-					dst.positions.push_back(mesh.positions[vi + 2] + off[2]);
+					dst.positions.push_back(mesh.positions[vi + 0] + (meshHasOrig ? 0.0f : off[0]));
+					dst.positions.push_back(mesh.positions[vi + 1] + (meshHasOrig ? 0.0f : off[1]));
+					dst.positions.push_back(mesh.positions[vi + 2] + (meshHasOrig ? 0.0f : off[2]));
 				}
 				if (hasN) dst.normals.insert(dst.normals.end(), mesh.normals.begin(), mesh.normals.end());
 				if (hasU0) dst.uv0.insert(dst.uv0.end(), mesh.uv0.begin(), mesh.uv0.end());
@@ -858,13 +1039,19 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 
 		for (auto cm : src.extraColMeshes)
 		{
+			const uint32_t origModelIdx = cm.modelIdx;
+			const bool cmHasOrig = (origModelIdx > 0 && origModelIdx < submodelHasOrigin[pi].size() &&
+									submodelHasOrigin[pi][origModelIdx]);
 			if (cm.modelIdx > 0) cm.modelIdx += subModelOffset;
 			if (cm.materialIdx < matRemap[pi].size()) cm.materialIdx = matRemap[pi][cm.materialIdx];
-			for (size_t vi = 0; vi + 2 < cm.vertices.size(); vi += 3)
+			if (!cmHasOrig)
 			{
-				cm.vertices[vi + 0] += off[0];
-				cm.vertices[vi + 1] += off[1];
-				cm.vertices[vi + 2] += off[2];
+				for (size_t vi = 0; vi + 2 < cm.vertices.size(); vi += 3)
+				{
+					cm.vertices[vi + 0] += off[0];
+					cm.vertices[vi + 1] += off[1];
+					cm.vertices[vi + 2] += off[2];
+				}
 			}
 			out.extraColMeshes.push_back(std::move(cm));
 		}
@@ -899,7 +1086,16 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 				f.mins[a] += off[a];
 				f.maxs[a] += off[a];
 			}
+			if (f.hasSurface)
+				f.surfacePlane[3] += f.surfacePlane[0] * off[0] + f.surfacePlane[1] * off[1] + f.surfacePlane[2] * off[2];
 			out.fogs.push_back(std::move(f));
+		}
+
+		for (auto fl : src.flares)
+		{
+			for (int a = 0; a < 3; ++a)
+				fl.origin[a] += off[a];
+			out.flares.push_back(std::move(fl));
 		}
 
 		uint32_t maxArea = 0;
@@ -933,7 +1129,7 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 
 		const std::string prefix = (pi == 0) ? "" : ("s" + std::to_string(pi) + "_");
 		const std::string mapId = StitchMapId(parts[pi].mapName);
-		const auto ents = ParseEnts(src.entities);
+		const auto& ents = partEnts[pi];
 
 		float localSpawn[3] = { 0.0f, 0.0f, 0.0f };
 		float spawnAngle = 0.0f;
@@ -945,6 +1141,7 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 		place.mapName = parts[pi].mapName;
 		place.cleanName = mapId;
 		place.prefix = prefix;
+		place.scale = parts[pi].scale;
 		for (int a = 0; a < 3; ++a)
 		{
 			place.offset[a] = off[a];
@@ -1019,9 +1216,17 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 			}
 			if (!prefix.empty())
 			{
-				if (e.Has("targetname")) e.Set("targetname", prefix + e.Get("targetname"));
-				if (e.Has("target")) e.Set("target", prefix + e.Get("target"));
-				if (e.Has("killtarget")) e.Set("killtarget", prefix + e.Get("killtarget"));
+				PrefixIfLocal(e, "targetname", prefix, extraAllowlist, false);
+				PrefixIfLocal(e, "target", prefix, extraAllowlist, false);
+				PrefixIfLocal(e, "killtarget", prefix, extraAllowlist, false);
+				PrefixIfLocal(e, "thread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "killthread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "usethread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "spawnthread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "changethread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "pickup_thread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "endthread", prefix, extraAllowlist, true);
+				PrefixIfLocal(e, "skipthread", prefix, extraAllowlist, true);
 			}
 			if (cn == "info_player_start" && pi > 0)
 			{
@@ -1033,14 +1238,27 @@ bool StitchLevelSources(const std::vector<StitchPart>& parts,
 			}
 			if (cn == "trigger_changelevel" || cn == "target_level_change")
 			{
-				const std::string dest = CleanMapKey(e.Has("map") ? e.Get("map") : e.Get("mapname"));
+				std::string dest = CleanMapKey(e.Has("map") ? e.Get("map") : e.Get("mapname"));
+				if (dest == "brig" && partByMap.count("_brig"))
+					dest = "_brig";
 				if (cn == "target_level_change")
 					e.Set("classname", "trigger_changelevel");
-				if (!dest.empty())
-					e.Set("map", dest);
 				auto it = partByMap.find(dest);
-				if (it != partByMap.end() && it->second != pi)
-					seamlessLinks++;
+				if (it != partByMap.end())
+				{
+					if (!dest.empty())
+						e.Set("map", dest);
+					if (it->second != pi)
+						seamlessLinks++;
+				}
+				else
+				{
+					auto rIt = externalRedirects.find(dest);
+					if (rIt != externalRedirects.end() && !rIt->second.empty())
+						e.Set("map", rIt->second);
+					else if (!dest.empty())
+						e.Set("map", dest);
+				}
 			}
 			EmitEnt(entOut, e);
 		}

@@ -65,6 +65,7 @@ void ParticlePool::ResizeStorage( uint32_t newCap ) {
 	fbCols_.resize( newCap ); fbRows_.resize( newCap );
 	fbFps_.resize( newCap ); erosionStart_.resize( newCap ); erosionEnd_.resize( newCap );
 	distortion_.resize( newCap ); emissive_.resize( newCap ); softDist_.resize( newCap );
+	blackbody_.resize( newCap ); innerGlowStart_.resize( newCap ); innerGlowEnd_.resize( newCap );
 }
 
 uint32_t ParticlePool::Spawn( const ParticleSpawn &desc ) {
@@ -124,6 +125,9 @@ uint32_t ParticlePool::Spawn( const ParticleSpawn &desc ) {
 	distortion_[i] = desc.distortion;
 	emissive_[i] = desc.emissive;
 	softDist_[i] = desc.softDistance;
+	blackbody_[i] = desc.blackbody;
+	innerGlowStart_[i] = desc.innerGlowStart;
+	innerGlowEnd_[i] = desc.innerGlowEnd;
 	return i;
 }
 
@@ -166,6 +170,9 @@ void ParticlePool::SwapRemove( uint32_t idx ) noexcept {
 	fbCols_[idx] = fbCols_[last]; fbRows_[idx] = fbRows_[last];
 	fbFps_[idx] = fbFps_[last]; erosionStart_[idx] = erosionStart_[last]; erosionEnd_[idx] = erosionEnd_[last];
 	distortion_[idx] = distortion_[last]; emissive_[idx] = emissive_[last]; softDist_[idx] = softDist_[last];
+	blackbody_[idx] = blackbody_[last];
+	innerGlowStart_[idx] = innerGlowStart_[last];
+	innerGlowEnd_[idx] = innerGlowEnd_[last];
 }
 
 uint32_t ParticlePool::StepAndEmit(
@@ -263,6 +270,8 @@ uint32_t ParticlePool::StepAndEmit(
 			d.erosion = erosionStart_[i] + ( erosionEnd_[i] - erosionStart_[i] ) * lifeT;
 			d.distortion = distortion_[i];
 			d.softDistance = softDist_[i];
+			d.blackbody = blackbody_[i];
+			d.innerGlow = innerGlowStart_[i] + ( innerGlowEnd_[i] - innerGlowStart_[i] ) * lifeT;
 			d.portal = portal;
 			host.SubmitBillboard( d );
 			++submitted;
@@ -303,7 +312,12 @@ uint32_t ParticlePool::StepAndEmit(
 			float dx = oldX_[i] - posX_[i];
 			float dy = oldY_[i] - posY_[i];
 			float dz = oldZ_[i] - posZ_[i];
-			const float dLen = std::sqrt( dx * dx + dy * dy + dz * dz );
+			float dLen = std::sqrt( dx * dx + dy * dy + dz * dz );
+			if ( dLen <= 1e-5f ) {
+				// Frame 0 right after Spawn(): orient tail opposite initial velocity.
+				dx = -velX_[i]; dy = -velY_[i]; dz = -velZ_[i];
+				dLen = std::sqrt( dx * dx + dy * dy + dz * dz );
+			}
 			if ( dLen > 1e-5f ) {
 				dx /= dLen; dy /= dLen; dz /= dLen;
 			}
@@ -311,11 +325,12 @@ uint32_t ParticlePool::StepAndEmit(
 			d.start = pos;
 			d.end = { posX_[i] + dx * length, posY_[i] + dy * length, posZ_[i] + dz * length };
 			d.widthStart = size;
-			d.widthEnd = size;
+			d.widthEnd = std::max( 0.15f, size * 0.25f );
 			d.stScale = stScale_[i];
 			d.color = col;
 			d.material = material_[i];
 			d.flags = fl;
+			d.velocityStreak = true;
 			d.portal = portal;
 			host.SubmitLine( d );
 			++submitted;

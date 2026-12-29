@@ -18,7 +18,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <vector>
@@ -244,6 +247,163 @@ int ILog2(uint32_t v)
 	return r;
 }
 
+struct OffMeshLadderLink
+{
+	float startRc[3] = {};
+	float endRc[3] = {};
+	float rad = 32.0f;
+	uint32_t userId = 0;
+};
+
+bool TryParseEntityVec3(const dfw::Entity& ent, const char* key, float out[3])
+{
+	for (const dfw::EntityProp& p : ent.props)
+	{
+		if (p.key != key)
+			continue;
+		if (p.type == dfw::EntityPropType::Vec3 || p.type == dfw::EntityPropType::Vec4)
+		{
+			out[0] = p.vecVal[0];
+			out[1] = p.vecVal[1];
+			out[2] = p.vecVal[2];
+			return true;
+		}
+		if (p.type == dfw::EntityPropType::String)
+		{
+			if (std::sscanf(p.strVal.c_str(), "%f %f %f", &out[0], &out[1], &out[2]) == 3)
+				return true;
+		}
+	}
+	return false;
+}
+
+const char* FindEntityStr(const dfw::Entity& ent, const char* key)
+{
+	for (const dfw::EntityProp& p : ent.props)
+	{
+		if (p.key == key && !p.strVal.empty())
+			return p.strVal.c_str();
+	}
+	return nullptr;
+}
+
+void ExtractLadderLinks(const dfw::World& world, const NavBuildOptions& opt, std::vector<OffMeshLadderLink>& outLinks)
+{
+	outLinks.clear();
+	if (!opt.enableLadderLinks)
+		return;
+
+	const float linkRad = std::max(32.0f, opt.agentRadius * 2.5f);
+	uint32_t nextId = 1;
+	for (const dfw::Entity& ent : world.entityList)
+	{
+		if (ent.classname != "trigger_ladder" && ent.classname != "func_ladder" &&
+			ent.classname != "info_ladder_link")
+		{
+			continue;
+		}
+
+		float botZUp[3] = {};
+		float topZUp[3] = {};
+		const bool hasBot = TryParseEntityVec3(ent, "ladder_bottom", botZUp);
+		const bool hasTop = TryParseEntityVec3(ent, "ladder_top", topZUp);
+		if (hasBot && hasTop)
+		{
+			OffMeshLadderLink link;
+			dfnav::ZUpToRecast(botZUp, link.startRc);
+			dfnav::ZUpToRecast(topZUp, link.endRc);
+			link.rad = linkRad;
+			link.userId = nextId++;
+			outLinks.push_back(link);
+			continue;
+		}
+
+		float org[3] = { 0.0f, 0.0f, 0.0f };
+		const bool hasOrg = TryParseEntityVec3(ent, "origin", org);
+		float bmin[3] = {}, bmax[3] = {};
+		bool hasBounds = false;
+
+		const char* mdl = FindEntityStr(ent, "model");
+		if (mdl && mdl[0] == '*')
+		{
+			const unsigned long idx = std::strtoul(mdl + 1, nullptr, 10);
+			if (idx > 0 && idx < world.models.size())
+			{
+				for (int a = 0; a < 3; ++a)
+				{
+					bmin[a] = world.models[idx].mins[a] + (hasOrg ? org[a] : 0.0f);
+					bmax[a] = world.models[idx].maxs[a] + (hasOrg ? org[a] : 0.0f);
+				}
+				hasBounds = true;
+			}
+		}
+		if (!hasBounds)
+		{
+			float mn[3] = {}, mx[3] = {};
+			if (TryParseEntityVec3(ent, "mins", mn) && TryParseEntityVec3(ent, "maxs", mx))
+			{
+				for (int a = 0; a < 3; ++a)
+				{
+					bmin[a] = mn[a] + (hasOrg ? org[a] : 0.0f);
+					bmax[a] = mx[a] + (hasOrg ? org[a] : 0.0f);
+				}
+				hasBounds = true;
+			}
+		}
+		if (!hasBounds || (bmax[2] - bmin[2]) < 32.0f)
+			continue;
+
+		float yawDeg = 0.0f;
+		if (const char* angStr = FindEntityStr(ent, "angle"))
+		{
+			yawDeg = std::strtof(angStr, nullptr);
+		}
+		else
+		{
+			float angles[3] = {};
+			if (TryParseEntityVec3(ent, "angles", angles))
+				yawDeg = angles[1];
+		}
+		const float yawRad = yawDeg * 0.017453292519943295f;
+		const float stepOff = std::max(18.0f, opt.agentRadius * 1.5f);
+		const float cx = 0.5f * (bmin[0] + bmax[0]) + std::cos(yawRad) * stepOff;
+		const float cy = 0.5f * (bmin[1] + bmax[1]) + std::sin(yawRad) * stepOff;
+		botZUp[0] = cx; botZUp[1] = cy; botZUp[2] = bmin[2] + 4.0f;
+		topZUp[0] = cx; topZUp[1] = cy; topZUp[2] = bmax[2] + 4.0f;
+
+		OffMeshLadderLink link;
+		dfnav::ZUpToRecast(botZUp, link.startRc);
+		dfnav::ZUpToRecast(topZUp, link.endRc);
+		link.rad = linkRad;
+		link.userId = nextId++;
+		outLinks.push_back(link);
+	}
+}
+
+void MarkCrawlSpans(rcHeightfield& hf, int crawlMinCells, int standMinCells)
+{
+	if (crawlMinCells >= standMinCells)
+		return;
+	const int w = hf.width;
+	const int h = hf.height;
+	for (int y = 0; y < h; ++y)
+	{
+		for (int x = 0; x < w; ++x)
+		{
+			for (rcSpan* s = hf.spans[x + y * w]; s != nullptr; s = s->next)
+			{
+				if (s->area == RC_NULL_AREA)
+					continue;
+				const int bot = (int)s->smax;
+				const int top = s->next ? (int)s->next->smin : 0x7fffffff;
+				const int gap = top - bot;
+				if (gap >= crawlMinCells && gap < standMinCells)
+					s->area = DFNAV_AREA_CRAWL;
+			}
+		}
+	}
+}
+
 bool BuildTileData(int tx,
 				   int ty,
 				   const float tileBMin[3],
@@ -252,14 +412,19 @@ bool BuildTileData(int tx,
 				   const NavBuildOptions& opt,
 				   const NavGeom& geom,
 				   const std::vector<int>& tileTris,
+				   const std::vector<OffMeshLadderLink>& allLadders,
 				   unsigned char*& outData,
 				   int& outDataSize,
 				   int& outPolyCount,
+				   int& outCrawlPolyCount,
+				   int& outLadderCount,
 				   int& outVertCount)
 {
 	outData = nullptr;
 	outDataSize = 0;
 	outPolyCount = 0;
+	outCrawlPolyCount = 0;
+	outLadderCount = 0;
 	outVertCount = 0;
 	if (tileTris.empty())
 		return true;
@@ -331,10 +496,23 @@ bool BuildTileData(int tx,
 	}
 
 	rcFilterLowHangingWalkableObstacles(&ctx, cfg.walkableClimb, *solid);
-	rcFilterLedgeSpans(&ctx, cfg.walkableHeight, cfg.walkableClimb, *solid);
-	rcFilterWalkableLowHeightSpans(&ctx, cfg.walkableHeight, *solid);
 
-	if (!rcBuildCompactHeightfield(&ctx, cfg.walkableHeight, cfg.walkableClimb, *solid, *chf) ||
+	const int standMinCells = cfg.walkableHeight;
+	int filterHeight = standMinCells;
+	if (opt.enableCrawlZones && opt.crawlAgentHeight > 0.0f && opt.crawlAgentHeight < opt.agentHeight)
+	{
+		const int crawlMinCells = std::max(1, (int)std::floor(opt.crawlAgentHeight / cfg.ch));
+		if (crawlMinCells < standMinCells)
+		{
+			MarkCrawlSpans(*solid, crawlMinCells, standMinCells);
+			filterHeight = crawlMinCells;
+		}
+	}
+
+	rcFilterLedgeSpans(&ctx, filterHeight, cfg.walkableClimb, *solid);
+	rcFilterWalkableLowHeightSpans(&ctx, filterHeight, *solid);
+
+	if (!rcBuildCompactHeightfield(&ctx, filterHeight, cfg.walkableClimb, *solid, *chf) ||
 		!rcErodeWalkableArea(&ctx, cfg.walkableRadius, *chf) ||
 		!rcBuildDistanceField(&ctx, *chf) ||
 		!rcBuildRegions(&ctx, *chf, cfg.borderSize, cfg.minRegionArea, cfg.mergeRegionArea) ||
@@ -357,6 +535,7 @@ bool BuildTileData(int tx,
 		return false;
 	}
 
+	int crawlPolys = 0;
 	for (int i = 0; i < pmesh->npolys; ++i)
 	{
 		if (pmesh->areas[i] == RC_WALKABLE_AREA)
@@ -364,6 +543,38 @@ bool BuildTileData(int tx,
 			pmesh->areas[i] = kNavPolyAreaGround;
 			pmesh->flags[i] = kNavPolyFlagWalk;
 		}
+		else if (pmesh->areas[i] == DFNAV_AREA_CRAWL)
+		{
+			pmesh->areas[i] = DFNAV_AREA_CRAWL;
+			pmesh->flags[i] = kNavPolyFlagCrawl;
+			++crawlPolys;
+		}
+	}
+
+	std::vector<float> conVerts;
+	std::vector<float> conRads;
+	std::vector<unsigned short> conFlags;
+	std::vector<unsigned char> conAreas;
+	std::vector<unsigned char> conDirs;
+	std::vector<unsigned int> conIds;
+	for (const OffMeshLadderLink& lk : allLadders)
+	{
+		if (lk.startRc[0] < tileBMin[0] || lk.startRc[0] >= tileBMax[0] ||
+			lk.startRc[2] < tileBMin[2] || lk.startRc[2] >= tileBMax[2])
+		{
+			continue;
+		}
+		conVerts.push_back(lk.startRc[0]);
+		conVerts.push_back(lk.startRc[1]);
+		conVerts.push_back(lk.startRc[2]);
+		conVerts.push_back(lk.endRc[0]);
+		conVerts.push_back(lk.endRc[1]);
+		conVerts.push_back(lk.endRc[2]);
+		conRads.push_back(lk.rad);
+		conFlags.push_back(kNavPolyFlagWalk | kNavPolyFlagLadder);
+		conAreas.push_back(kNavPolyAreaLadder);
+		conDirs.push_back(1u); // DT_OFFMESH_CON_BIDIR
+		conIds.push_back(lk.userId);
 	}
 
 	dtNavMeshCreateParams params{};
@@ -379,6 +590,16 @@ bool BuildTileData(int tx,
 	params.detailVertsCount = dmesh->nverts;
 	params.detailTris = dmesh->tris;
 	params.detailTriCount = dmesh->ntris;
+	if (!conRads.empty())
+	{
+		params.offMeshConVerts = conVerts.data();
+		params.offMeshConRad = conRads.data();
+		params.offMeshConFlags = conFlags.data();
+		params.offMeshConAreas = conAreas.data();
+		params.offMeshConDir = conDirs.data();
+		params.offMeshConUserID = conIds.data();
+		params.offMeshConCount = (int)conRads.size();
+	}
 	params.walkableHeight = opt.agentHeight;
 	params.walkableRadius = opt.agentRadius;
 	params.walkableClimb = opt.agentMaxClimb;
@@ -395,6 +616,8 @@ bool BuildTileData(int tx,
 	if (ok)
 	{
 		outPolyCount = pmesh->npolys;
+		outCrawlPolyCount = crawlPolys;
+		outLadderCount = (int)conRads.size();
 		outVertCount = pmesh->nverts;
 	}
 	cleanup();
@@ -433,6 +656,9 @@ bool BuildNavMeshFromWorld(const dfw::World& world,
 	const uint32_t triCount = (uint32_t)(geom.tris.size() / 3);
 	if (triCount == 0)
 		return err = "nav_build: world model 0 has no solid collision geometry", false;
+
+	std::vector<OffMeshLadderLink> ladderLinks;
+	ExtractLadderLinks(world, opt, ladderLinks);
 
 	// Pad vertical bounds slightly so top floors and bottom slabs stay strictly inside grid.
 	geom.bmin[1] -= opt.cellHeight * 2.0f;
@@ -512,6 +738,8 @@ bool BuildNavMeshFromWorld(const dfw::World& world,
 
 	uint32_t builtTiles = 0;
 	uint32_t totalPolys = 0;
+	uint32_t totalCrawlPolys = 0;
+	uint32_t totalLadderLinks = 0;
 	uint32_t totalVerts = 0;
 	for (int ty = 0; ty < th; ++ty)
 	{
@@ -526,8 +754,9 @@ bool BuildNavMeshFromWorld(const dfw::World& world,
 							   geom.bmin[2] + (ty + 1) * tileWorldSize };
 
 			unsigned char* data = nullptr;
-			int dataSize = 0, nPolys = 0, nVerts = 0;
-			if (!BuildTileData(tx, ty, tbmin, tbmax, baseCfg, opt, geom, tileTris, data, dataSize, nPolys, nVerts))
+			int dataSize = 0, nPolys = 0, nCrawl = 0, nLadders = 0, nVerts = 0;
+			if (!BuildTileData(tx, ty, tbmin, tbmax, baseCfg, opt, geom, tileTris, ladderLinks,
+							   data, dataSize, nPolys, nCrawl, nLadders, nVerts))
 				return err = "nav_build: tile build failed at (" + std::to_string(tx) + "," + std::to_string(ty) + ")",
 					   false;
 			if (!data || dataSize == 0)
@@ -540,6 +769,8 @@ bool BuildNavMeshFromWorld(const dfw::World& world,
 			}
 			++builtTiles;
 			totalPolys += (uint32_t)nPolys;
+			totalCrawlPolys += (uint32_t)nCrawl;
+			totalLadderLinks += (uint32_t)nLadders;
 			totalVerts += (uint32_t)nVerts;
 		}
 	}
@@ -556,6 +787,8 @@ bool BuildNavMeshFromWorld(const dfw::World& world,
 		stats->tileGridY = (uint32_t)th;
 		stats->builtTiles = builtTiles;
 		stats->totalPolys = totalPolys;
+		stats->crawlPolys = totalCrawlPolys;
+		stats->ladderLinks = totalLadderLinks;
 		stats->totalVerts = totalVerts;
 	}
 	return true;

@@ -850,6 +850,19 @@ int RunFloorplan(int argc, char** argv)
 			opt.floorGapZ = std::strtof(argv[++i], nullptr);
 		else if (std::strcmp(argv[i], "--max-floors") == 0 && i + 1 < argc)
 			opt.maxFloors = (uint32_t)std::strtoul(argv[++i], nullptr, 10);
+		else if (std::strcmp(argv[i], "--mode") == 0 && i + 1 < argc)
+		{
+			const char* m = argv[++i];
+			if (std::strcmp(m, "2d") == 0)
+				opt.mode = df3convert::FloorplanMode::Mode2D;
+			else if (std::strcmp(m, "3d") == 0)
+				opt.mode = df3convert::FloorplanMode::Mode3D;
+			else
+			{
+				std::fprintf(stderr, "df3convert floorplan: --mode must be 2d or 3d\n");
+				return 2;
+			}
+		}
 		else
 		{
 			std::fprintf(stderr, "df3convert floorplan: unknown argument '%s'\n", argv[i]);
@@ -861,7 +874,7 @@ int RunFloorplan(int argc, char** argv)
 	{
 		std::fprintf(stderr,
 					 "usage: df3convert floorplan --in <map.dfw> [--nav <map.dfnav>] --out <map.dfmap>\n"
-					 "                            [--floor-gap <units>] [--max-floors <N>]\n");
+					 "                            [--floor-gap <units>] [--max-floors <N>] [--mode 2d|3d]\n");
 		return 2;
 	}
 
@@ -893,14 +906,15 @@ int RunFloorplan(int argc, char** argv)
 		return 1;
 	}
 
-	if (!dfmap::WriteFile(outPath, plan, err))
+	const uint32_t outVer = (opt.mode == df3convert::FloorplanMode::Mode2D) ? dfmap::kVersionV1 : dfmap::kVersion;
+	if (!dfmap::WriteFile(outPath, plan, err, outVer))
 	{
 		std::fprintf(stderr, "df3convert floorplan: write failed: %s\n", err.c_str());
 		return 1;
 	}
 
-	std::printf("df3convert floorplan: wrote %s (src=%s floors=%u verts=%u tris=%u edges=%u markers=%u)\n",
-				outPath.c_str(), stats.usedNavMesh ? "nav" : "colmesh",
+	std::printf("df3convert floorplan: wrote %s (v%u src=%s floors=%u verts=%u tris=%u edges=%u markers=%u)\n",
+				outPath.c_str(), outVer, stats.usedNavMesh ? "nav" : "colmesh",
 				stats.floors, stats.verts, stats.tris, stats.edges, stats.markers);
 	return 0;
 }
@@ -933,7 +947,7 @@ int main(int argc, char** argv)
 					 "                            [--lods 1..4] [--weld-angle <deg>] [--lm-density <units_per_texel>] "
 					 "[--no-auto-uv1]\n"
 					 "       df3convert nav       --in <map.dfw> --out <map.dfnav>\n"
-					 "       df3convert floorplan --in <map.dfw> [--nav <map.dfnav>] --out <map.dfmap>\n"
+					 "       df3convert floorplan --in <map.dfw> [--nav <map.dfnav>] --out <map.dfmap> [--mode 2d|3d]\n"
 					 "       df3convert model    --in <model.glb> --out <model.dfo> [--lod1..3 <p>] [--no-auto-lods] "
 					 "[--clip-out-dir <dir>]\n"
 					 "       df3convert clip     --in <file.anim.glb> --out <clip.dfo | out_dir>\n"

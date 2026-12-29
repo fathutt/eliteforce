@@ -57,21 +57,31 @@ movement on the server game.
 #define	MAX_CLIP_PLANES	   5
 #define	MIN_WALK_NORMAL	   0.65f		   // can't walk on very steep slopes
 
-#define	STEPSIZE		         33.0f
-
-#define  MINS_X               -22
-#define  MINS_Y               -22
-#define  MAXS_X               22
-#define  MAXS_Y               22
-
-#define	MINS_Z				   0
-#define  MAXS_Z               96
-
-#define  DEAD_MINS_Z          32
-#define  CROUCH_MAXS_Z        49
-//#define	DEFAULT_VIEWHEIGHT	85
-#define  CROUCH_VIEWHEIGHT	   ( CROUCH_MAXS_Z - 6 )
-#define	DEAD_VIEWHEIGHT		( MAXS_Z - 6 )
+#ifdef __cplusplus
+#define STEPSIZE          kDefaultPlayerHull.stepSize
+#define MINS_X            kDefaultPlayerHull.minsX
+#define MINS_Y            kDefaultPlayerHull.minsY
+#define MAXS_X            kDefaultPlayerHull.maxsX
+#define MAXS_Y            kDefaultPlayerHull.maxsY
+#define MINS_Z            kDefaultPlayerHull.minsZ
+#define MAXS_Z            kDefaultPlayerHull.standMaxZ
+#define DEAD_MINS_Z       kDefaultPlayerHull.deadMaxZ
+#define CROUCH_MAXS_Z     kDefaultPlayerHull.crouchMaxZ
+#define CROUCH_VIEWHEIGHT kDefaultPlayerHull.crouchViewHeight
+#define DEAD_VIEWHEIGHT   kDefaultPlayerHull.deadViewHeight
+#else
+#define STEPSIZE          33.0f
+#define MINS_X            -22
+#define MINS_Y            -22
+#define MAXS_X            22
+#define MAXS_Y            22
+#define MINS_Z            0
+#define MAXS_Z            96
+#define DEAD_MINS_Z       32
+#define CROUCH_MAXS_Z     49
+#define CROUCH_VIEWHEIGHT ( CROUCH_MAXS_Z - 6 )
+#define DEAD_VIEWHEIGHT   ( MAXS_Z - 6 )
+#endif
 
 #define  WATER_TURBO_SPEED    1.35f
 #define  WATER_TURBO_TIME     1200
@@ -472,6 +482,20 @@ typedef enum
 
 #ifdef __cplusplus
    }
+
+struct PlayerHullConfig
+{
+	float minsX = -22.0f, minsY = -22.0f, minsZ = 0.0f;
+	float maxsX =  22.0f, maxsY =  22.0f;
+	float standMaxZ        = 96.0f;
+	int   standViewHeight  = 85;
+	float crouchMaxZ       = 49.0f;
+	int   crouchViewHeight = 43;
+	float deadMaxZ         = 32.0f;
+	int   deadViewHeight   = 90;
+	float stepSize         = 33.0f;
+};
+inline constexpr PlayerHullConfig kDefaultPlayerHull{};
 #endif
 
 #endif // __BG_PUBLIC_H__

@@ -509,7 +509,7 @@ void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
 	const uint8_t vacMode = gInVacuum ? LookupVacuumMatMode( sh ) : 0;
-	if ( gInVacuum && ( vacMode == 1 || draw.erosion > 0.05f ) ) {
+	if ( gInVacuum && ( vacMode == 1 || draw.erosion > 0.05f || ( draw.blackbody > 0.05f && vacMode == 0 ) ) ) {
 		return; // ZEROG-01: suppress flame/smoke billboards in vacuum
 	}
 
@@ -519,6 +519,8 @@ void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 
 	// RND-01: GPU-instanced SSBO path (32,768 budget, HDR bloom, flipbook, soft depth-fade).
 	if ( cb_.addFxInstances ) {
+		const auto bm = df3::cgame::BuildBillboardShaderMode(
+			draw.blackbody, draw.innerGlow, draw.erosion, vacMode, gInVacuum );
 		refFxInstance_t inst{};
 		inst.posRadius[0] = draw.origin.x;
 		inst.posRadius[1] = draw.origin.y;
@@ -529,8 +531,7 @@ void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 		inst.color[1] = std::max( 0.0f, draw.color.g );
 		inst.color[2] = std::max( 0.0f, draw.color.b );
 		inst.color[3] = a;
-		const int extraFlags = ( gInVacuum && ( vacMode == 2 || vacMode == 3 ) ) ? ( 16 << 3 ) : 0;
-		inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD | extraFlags );
+		inst.fxParams[0] = static_cast<float>( static_cast<uint32_t>( RFX_MODE_BILLBOARD ) | bm.modeAndFlags );
 		inst.fxParams[1] = dffx::ComputeSoftParticleDist( RFX_MODE_BILLBOARD, inst.posRadius[3], draw.softDistance );
 		inst.fxParams[2] = 1.0f;
 		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
@@ -540,7 +541,7 @@ void HazardDffxHost::SubmitBillboard( const dffx::BillboardDraw &draw ) {
 			inst.fireParams[0] = static_cast<float>( cols + rows * 256u );
 			inst.fireParams[1] = draw.flipbookFrame;
 		}
-		inst.fireParams[2] = std::clamp( draw.erosion, 0.0f, 1.0f );
+		inst.fireParams[2] = bm.fireParamZ;
 		inst.fireParams[3] = std::max( 0.0f, draw.distortion );
 		int32_t flags = 0;
 		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
@@ -636,50 +637,53 @@ void HazardDffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 		: 1.0f;
 	if ( a <= 0.005f ) return;
 
-	// RND-01: GPU-instanced Star Trek EnergyBeam (incandescent core + halo + pulse + sliding dlight).
+	// RND-01 / FX-02: GPU-instanced VelocityStreak (sparks) or EnergyBeam (phasers).
 	if ( cb_.addFxInstances ) {
 		const float dx = draw.end.x - draw.start.x;
 		const float dy = draw.end.y - draw.start.y;
 		const float dz = draw.end.z - draw.start.z;
 		if ( dx * dx + dy * dy + dz * dz < 0.25f ) return;
 
-		const float w0 = std::clamp( draw.widthStart, 0.5f, 32.0f );
-		const float w1 = std::clamp( draw.widthEnd > 0.0f ? draw.widthEnd : draw.widthStart, 0.5f, 32.0f );
+		const uint8_t vacMode = gInVacuum ? LookupVacuumMatMode( sh ) : 0;
+		const auto lm = df3::cgame::BuildLineShaderMode(
+			draw.velocityStreak, draw.widthStart, draw.widthEnd, vacMode, gInVacuum );
 		const float stScale = ( draw.stScale > 0.001f ) ? draw.stScale : 1.0f;
 
 		refFxInstance_t inst{};
 		inst.posRadius[0] = draw.start.x;
 		inst.posRadius[1] = draw.start.y;
 		inst.posRadius[2] = draw.start.z;
-		inst.posRadius[3] = w0;
+		inst.posRadius[3] = lm.widthStart;
 		inst.axisOrEnd[0] = draw.end.x;
 		inst.axisOrEnd[1] = draw.end.y;
 		inst.axisOrEnd[2] = draw.end.z;
-		inst.axisOrEnd[3] = w1;
+		inst.axisOrEnd[3] = lm.widthEnd;
 		inst.color[0] = std::max( 0.0f, draw.color.r );
 		inst.color[1] = std::max( 0.0f, draw.color.g );
 		inst.color[2] = std::max( 0.0f, draw.color.b );
 		inst.color[3] = a;
-		inst.fxParams[0] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+		inst.fxParams[0] = static_cast<float>( lm.modeAndFlags );
 		inst.fxParams[1] = -1.0f;
 		inst.fxParams[2] = stScale;
 		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
-		inst.fireParams[0] = stScale;
-		inst.fireParams[1] = 1.35f; // HDR core boost (keeps stacked dual-layer phasers saturated)
-		inst.fireParams[2] = 24.0f; // traveling plasma pulse speed
-		inst.fireParams[3] = 0.0f;  // smooth beam (no arc chaos)
+		if ( !draw.velocityStreak ) {
+			inst.fireParams[0] = stScale;
+			inst.fireParams[1] = 1.35f; // HDR core boost (keeps stacked dual-layer phasers saturated)
+			inst.fireParams[2] = 24.0f; // traveling plasma pulse speed
+			inst.fireParams[3] = 0.0f;  // smooth beam (no arc chaos)
+		}
 
 		int32_t flags = RFX_FLAG_BLEND_ADDITIVE;
 		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
 		if ( draw.portal ) flags |= RFX_FLAG_PORTAL;
 		cb_.addFxInstances( sh, &inst, 1, flags );
 
-		if ( !draw.portal && cb_.addLight && beamLightsThisFrame_ < df3::cgame::kMaxBeamLightsPerFrame ) {
+		if ( lm.emitSlideLight && !draw.portal && cb_.addLight && beamLightsThisFrame_ < df3::cgame::kMaxBeamLightsPerFrame ) {
 			const float sPt[3] = { draw.start.x, draw.start.y, draw.start.z };
 			const float ePt[3] = { draw.end.x, draw.end.y, draw.end.z };
 			const float vOrg[3] = { viewState_.origin.x, viewState_.origin.y, viewState_.origin.z };
 			const float rgb[3] = { inst.color[0], inst.color[1], inst.color[2] };
-			const auto sl = df3::cgame::ComputeBeamSlideLight( sPt, ePt, vOrg, std::max( w0, w1 ), rgb, a );
+			const auto sl = df3::cgame::ComputeBeamSlideLight( sPt, ePt, vOrg, std::max( lm.widthStart, lm.widthEnd ), rgb, a );
 			if ( sl.valid ) {
 				++beamLightsThisFrame_;
 				cb_.addLight( sl.origin, sl.radius, sl.rgb[0], sl.rgb[1], sl.rgb[2] );
@@ -743,10 +747,56 @@ void HazardDffxHost::SubmitLine( const dffx::LineDraw &draw ) {
 }
 
 void HazardDffxHost::SubmitCylinder( const dffx::CylinderDraw &draw ) {
-	if ( !cb_.addRefEntity ) return;
-	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	const int32_t sh = ( draw.material > 0 ) ? draw.material : whiteShader_;
 	if ( sh <= 0 ) return;
+
+	const float a = std::clamp( draw.color.a, 0.0f, 1.0f );
+	if ( a <= 0.005f ) return;
+
+	// FX-02: Route cylinder emitters to GPU-instanced RFX_MODE_ENERGY_BEAM SSBO.
+	if ( cb_.addFxInstances ) {
+		const float len = std::max( 0.5f, draw.length );
+		float ax = draw.axis.x, ay = draw.axis.y, az = draw.axis.z;
+		const float axLen = std::sqrt( ax * ax + ay * ay + az * az );
+		if ( axLen > 1e-4f ) {
+			ax /= axLen; ay /= axLen; az /= axLen;
+		} else {
+			ax = 0.0f; ay = 0.0f; az = 1.0f;
+		}
+		const float r0 = std::clamp( draw.radiusStart, 0.35f, 64.0f );
+		const float r1 = std::clamp( draw.radiusEnd > 0.0f ? draw.radiusEnd : r0, 0.35f, 64.0f );
+
+		refFxInstance_t inst{};
+		inst.posRadius[0] = draw.origin.x;
+		inst.posRadius[1] = draw.origin.y;
+		inst.posRadius[2] = draw.origin.z;
+		inst.posRadius[3] = r0;
+		inst.axisOrEnd[0] = draw.origin.x + ax * len;
+		inst.axisOrEnd[1] = draw.origin.y + ay * len;
+		inst.axisOrEnd[2] = draw.origin.z + az * len;
+		inst.axisOrEnd[3] = r1;
+		inst.color[0] = std::max( 0.0f, draw.color.r );
+		inst.color[1] = std::max( 0.0f, draw.color.g );
+		inst.color[2] = std::max( 0.0f, draw.color.b );
+		inst.color[3] = a;
+		inst.fxParams[0] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+		inst.fxParams[1] = -1.0f;
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = static_cast<float>( nowUs_ % 3600000000LL ) * 1e-6f;
+		inst.fireParams[0] = 1.0f;
+		inst.fireParams[1] = 1.35f;
+		inst.fireParams[2] = 24.0f;
+		inst.fireParams[3] = 0.0f;
+
+		int32_t flags = RFX_FLAG_BLEND_ADDITIVE;
+		if ( draw.flags & dffx::prim_flags::kDepthHack ) flags |= RFX_FLAG_DEPTH_HACK;
+		if ( draw.portal ) flags |= RFX_FLAG_PORTAL;
+		cb_.addFxInstances( sh, &inst, 1, flags );
+		return;
+	}
+
+	if ( !cb_.addRefEntity ) return;
+	if ( !df3::cgame::AllowFxRefEntity( submittedFxThisFrame_ ) ) return;
 	++submittedFxThisFrame_;
 
 	refEntity_t re{};
@@ -960,24 +1010,36 @@ struct BeamFx {
 struct ComplexParticleFx {
 	bool isModel = false;
 	bool isOriented = false;
+	bool isTail = false;
 	bool relative = false;
 	int ownerEntNum = -1;
 	float localOffset[3] = { 0, 0, 0 };
 	dffx::ModelHandle model = 0;
 	dffx::MaterialHandle material = 0;
 	float origin[3] = { 0, 0, 0 };
+	float oldOrigin[3] = { 0, 0, 0 };
 	float velocity[3] = { 0, 0, 0 };
 	float accel[3] = { 0, 0, 0 };
 	float angles[3] = { 0, 0, 0 };
 	float avelocity[3] = { 0, 0, 0 };
 	float sizeStart = 1.0f;
 	float sizeEnd = 1.0f;
+	float lengthStart = 12.0f;
+	float lengthEnd = 4.0f;
 	float drag = 0.0f;
 	float bounce = 0.0f;
 	bool collision = false;
 	float color[3] = { 1, 1, 1 };
 	float alphaStart = 1.0f;
 	float alphaEnd = 0.0f;
+	float emissive = 1.0f;
+	float blackbody = 0.0f;
+	float innerGlowStart = 0.0f;
+	float innerGlowEnd = 0.0f;
+	float erosionStart = 0.0f;
+	float erosionEnd = 0.0f;
+	float distortion = 0.0f;
+	float softDistance = 0.0f;
 	int64_t startUs = 0;
 	int64_t lifeUs = 250000;
 };
@@ -1209,35 +1271,53 @@ void SpawnParticleFromPrim(
 		const dffx::Vec3 c1 = gFx.rng.Sample( p.rgbEnd );
 
 		if ( useComplex ) {
-			if ( gFx.complexParticles.size() >= 1024 ) break;
+			if ( gFx.complexParticles.size() >= 2048 ) break;
 			ComplexParticleFx cp;
 			cp.isModel = isModel;
 			cp.isOriented = has3DAngles;
+			cp.isTail = ( !isModel && p.type == dffx::PrimType::Tail );
 			cp.relative = isRelative;
 			cp.ownerEntNum = isRelative ? ownerEntNum : -1;
 			std::memcpy( cp.localOffset, spawnOff, sizeof( float ) * 3 );
 			cp.model = mdl;
 			cp.material = mat;
 			std::memcpy( cp.origin, spawnOrg, sizeof( float ) * 3 );
+			std::memcpy( cp.oldOrigin, spawnOrg, sizeof( float ) * 3 );
 			std::memcpy( cp.velocity, spawnVel, sizeof( float ) * 3 );
 			cp.accel[0] = ac.x; cp.accel[1] = ac.y; cp.accel[2] = ac.z + gFx.rng.Sample( p.gravity );
 			cp.angles[0] = ang.x; cp.angles[1] = ang.y; cp.angles[2] = ang.z;
 			cp.avelocity[0] = avel.x; cp.avelocity[1] = avel.y; cp.avelocity[2] = avel.z;
 			cp.sizeStart = s0;
 			cp.sizeEnd = s1;
+			cp.lengthStart = std::max( 1.0f, gFx.rng.Sample( p.lengthStart ) * effScale );
+			cp.lengthEnd = std::max( 1.0f, gFx.rng.Sample( p.lengthEnd ) * effScale );
 			cp.drag = p.stScale;
 			cp.bounce = gFx.rng.Sample( p.bounce );
 			cp.collision = hasPhysics;
 			cp.color[0] = c0.x; cp.color[1] = c0.y; cp.color[2] = c0.z;
 			cp.alphaStart = a0;
 			cp.alphaEnd = a1;
+			cp.emissive = p.emissive;
+			cp.blackbody = p.blackbody;
+			cp.innerGlowStart = p.innerGlowStart;
+			cp.innerGlowEnd = p.innerGlowEnd;
+			cp.erosionStart = p.erosionStart;
+			cp.erosionEnd = p.erosionEnd;
+			cp.distortion = p.distortion;
+			cp.softDistance = p.softDistance;
 			cp.startUs = nowUs;
 			cp.lifeUs = lifeUs;
 			gFx.complexParticles.push_back( cp );
 		} else {
-			if ( gFx.pool.Count() >= 1024u ) break;
+			if ( gFx.pool.Count() >= 4096u ) break;
 			dffx::ParticleSpawn sp{};
-			sp.type = ( p.type == dffx::PrimType::OrientedParticle ) ? dffx::PrimType::OrientedParticle : dffx::PrimType::Particle;
+			if ( p.type == dffx::PrimType::OrientedParticle ) {
+				sp.type = dffx::PrimType::OrientedParticle;
+			} else if ( p.type == dffx::PrimType::Tail ) {
+				sp.type = dffx::PrimType::Tail;
+			} else {
+				sp.type = dffx::PrimType::Particle;
+			}
 			sp.flags = p.flags;
 			sp.material = mat;
 			sp.startTimeUs = nowUs;
@@ -1246,11 +1326,14 @@ void SpawnParticleFromPrim(
 			sp.velocity = dffx::Vec3( spawnVel );
 			sp.accel = ac;
 			sp.gravity = gFx.rng.Sample( p.gravity );
+			sp.elasticity = gFx.rng.Sample( p.bounce );
 			sp.endOrNormal = dffx::Vec3( dir );
 			sp.rotationDeg = ang.z;
 			sp.rotationDeltaDegPerSec = gFx.rng.Sample( p.rotationDelta );
 			sp.sizeStart = s0;
 			sp.sizeEnd = s1;
+			sp.lengthStart = std::max( 1.0f, gFx.rng.Sample( p.lengthStart ) * effScale );
+			sp.lengthEnd = std::max( 1.0f, gFx.rng.Sample( p.lengthEnd ) * effScale );
 			sp.alphaStart = a0;
 			sp.alphaEnd = a1;
 			sp.rgbStart = c0;
@@ -1263,6 +1346,9 @@ void SpawnParticleFromPrim(
 			sp.distortion = p.distortion;
 			sp.emissive = p.emissive;
 			sp.softDistance = p.softDistance;
+			sp.blackbody = p.blackbody;
+			sp.innerGlowStart = p.innerGlowStart;
+			sp.innerGlowEnd = p.innerGlowEnd;
 			gFx.pool.Spawn( sp );
 		}
 	}
@@ -1516,7 +1602,9 @@ void ExecuteAnimPhase(
 				VectorCopy( entOrg, org );
 				VectorCopy( entAxis[0], dir );
 			}
-			const float maxLen = std::max( 16.0f, p.lengthStart.maxVal );
+			const float maxLen = ( p.type == dffx::PrimType::Tail && p.lengthStart.maxVal < 64.0f )
+				? 2048.0f
+				: std::max( 16.0f, p.lengthStart.maxVal );
 			if ( isViewmodel ) {
 				TraceBeamEndpoint( viewOrg, viewFwd, maxLen, 0, endPt );
 			} else {
@@ -1540,7 +1628,9 @@ void ExecuteAnimPhase(
 			if ( VectorNormalize( traceDir ) < 1e-4f ) {
 				traceDir[0] = 1.0f; traceDir[1] = 0.0f; traceDir[2] = 0.0f;
 			}
-			const float maxLen = std::max( 16.0f, p.lengthStart.maxVal );
+			const float maxLen = ( p.type == dffx::PrimType::Tail && p.lengthStart.maxVal < 64.0f )
+				? 2048.0f
+				: std::max( 16.0f, p.lengthStart.maxVal );
 			const float *sPt = isViewmodel ? viewOrg : org;
 			const dffx::Vec3 s( sPt );
 			const dffx::Vec3 e{ sPt[0] + traceDir[0] * maxLen, sPt[1] + traceDir[1] * maxLen, sPt[2] + traceDir[2] * maxLen };
@@ -1922,8 +2012,23 @@ void CG_Fx_SpawnEffect(
 		switch ( p.type ) {
 		case dffx::PrimType::Particle:
 		case dffx::PrimType::OrientedParticle:
+		case dffx::PrimType::Tail:
 			SpawnParticleFromPrim( p, origin, ax[0], 0, nowUs );
 			break;
+		case dffx::PrimType::Cylinder: {
+			dffx::CylinderDraw cd{};
+			cd.origin = dffx::Vec3( origin );
+			cd.axis = dffx::Vec3( ax[0] );
+			cd.radiusStart = std::max( 0.5f, gFx.rng.Sample( p.sizeStart ) );
+			cd.radiusEnd = std::max( 0.5f, gFx.rng.Sample( p.size2Start ) );
+			cd.length = std::max( 1.0f, gFx.rng.Sample( p.lengthStart ) );
+			const dffx::Vec3 col = gFx.rng.Sample( p.rgbStart );
+			cd.color = { col.x, col.y, col.z, std::clamp( gFx.rng.Sample( p.alphaStart ), 0.0f, 1.0f ) };
+			cd.material = p.materials.Pick( gFx.rng );
+			cd.flags = p.flags;
+			gFx.host.SubmitCylinder( cd );
+			break;
+		}
 		case dffx::PrimType::Line:
 		case dffx::PrimType::Electricity: {
 			float endPt[3];
@@ -2030,6 +2135,7 @@ void CG_Fx_RenderAndStep(
 					cp.angles[a] += cp.avelocity[a] * dtSec;
 			}
 		} else if ( dtSec > 0.0f ) {
+			std::memcpy( cp.oldOrigin, cp.origin, sizeof( float ) * 3 );
 			const float damp = ( cp.drag > 0.0f ) ? std::exp( -cp.drag * dtSec ) : 1.0f;
 			float nextOrg[3];
 			for ( int a = 0; a < 3; ++a ) {
@@ -2063,6 +2169,7 @@ void CG_Fx_RenderAndStep(
 		const float t = static_cast<float>( age ) / static_cast<float>( std::max<int64_t>( 1, cp.lifeUs ) );
 		const float alpha = cp.alphaStart + ( cp.alphaEnd - cp.alphaStart ) * t;
 		const float curSize = std::max( 0.05f, cp.sizeStart + ( cp.sizeEnd - cp.sizeStart ) * t );
+		const float em = std::max( 0.0f, cp.emissive );
 
 		if ( cp.isModel ) {
 			float mAxis[3][3];
@@ -2074,6 +2181,29 @@ void CG_Fx_RenderAndStep(
 			md.color = { cp.color[0], cp.color[1], cp.color[2], alpha };
 			md.model = cp.model;
 			gFx.host.SubmitModel( md );
+		} else if ( cp.isTail ) {
+			float dx = cp.oldOrigin[0] - cp.origin[0];
+			float dy = cp.oldOrigin[1] - cp.origin[1];
+			float dz = cp.oldOrigin[2] - cp.origin[2];
+			float dLen = std::sqrt( dx * dx + dy * dy + dz * dz );
+			if ( dLen <= 1e-5f ) {
+				dx = -cp.velocity[0]; dy = -cp.velocity[1]; dz = -cp.velocity[2];
+				dLen = std::sqrt( dx * dx + dy * dy + dz * dz );
+			}
+			if ( dLen > 1e-5f ) {
+				dx /= dLen; dy /= dLen; dz /= dLen;
+			}
+			const float curLen = std::max( 1.0f, cp.lengthStart + ( cp.lengthEnd - cp.lengthStart ) * t );
+			dffx::LineDraw ld{};
+			ld.start = dffx::Vec3( cp.origin );
+			ld.end = { cp.origin[0] + dx * curLen, cp.origin[1] + dy * curLen, cp.origin[2] + dz * curLen };
+			ld.widthStart = curSize;
+			ld.widthEnd = std::max( 0.15f, curSize * 0.25f );
+			ld.color = { cp.color[0] * em, cp.color[1] * em, cp.color[2] * em, alpha };
+			ld.material = cp.material;
+			ld.flags = dffx::prim_flags::kUseAlpha;
+			ld.velocityStreak = true;
+			gFx.host.SubmitLine( ld );
 		} else if ( cp.isOriented ) {
 			float qAxis[3][3];
 			AnglesToAxis( cp.angles, qAxis );
@@ -2082,7 +2212,7 @@ void CG_Fx_RenderAndStep(
 			oq.normal = dffx::Vec3( qAxis[0] );
 			oq.radius = curSize;
 			oq.rotationDeg = cp.angles[2];
-			oq.color = { cp.color[0], cp.color[1], cp.color[2], alpha };
+			oq.color = { cp.color[0] * em, cp.color[1] * em, cp.color[2] * em, alpha };
 			oq.material = cp.material;
 			oq.flags = dffx::prim_flags::kUseAlpha;
 			gFx.host.SubmitOrientedQuad( oq );
@@ -2091,9 +2221,14 @@ void CG_Fx_RenderAndStep(
 			bd.origin = dffx::Vec3( cp.origin );
 			bd.radius = curSize;
 			bd.rotationDeg = cp.angles[2];
-			bd.color = { cp.color[0], cp.color[1], cp.color[2], alpha };
+			bd.color = { cp.color[0] * em, cp.color[1] * em, cp.color[2] * em, alpha };
 			bd.material = cp.material;
 			bd.flags = dffx::prim_flags::kUseAlpha;
+			bd.erosion = cp.erosionStart + ( cp.erosionEnd - cp.erosionStart ) * t;
+			bd.distortion = cp.distortion;
+			bd.softDistance = cp.softDistance;
+			bd.blackbody = cp.blackbody;
+			bd.innerGlow = cp.innerGlowStart + ( cp.innerGlowEnd - cp.innerGlowStart ) * t;
 			gFx.host.SubmitBillboard( bd );
 		}
 		++i;

@@ -297,7 +297,7 @@ void ResolveStitchedCampaignMap( const df3::CampaignConfig &cfg, const std::stri
 hz_sv::HostEnv MakeEngineHostEnv( const df3::CampaignConfig &cfg )
 {
 	hz_sv::HostEnv env;
-	env.defaultViewheight = cfg.playerViewheight;
+	env.defaultViewheight = ( cfg.playerViewheight >= 64.0f ) ? cfg.playerViewheight : 85.0f;
 	env.cinematicSkipFallback = cfg.cinematicSkipFallback;
 	if ( const df3GameDesc_t *gd = DF3_GameDesc(); gd && gd->defaultName[0] )
 		env.defaultPlayerName = gd->defaultName;
@@ -494,15 +494,11 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		gHazardServer.SetCvar( "cheats", "1" );
 	gHazardServer.SetCvar( "spawntarget", spawnSpot );
 	{
-		// FIX-08: Allow per-episode player_viewheight override (e.g. EF2-scale s01e09_borg_sphere = 85 inside Season 1).
-		const df3::CampaignEpisode *ep = cfg.FindEpisodeForMap( mapClean.c_str() );
-		const float epVh = ( ep && ep->playerViewheight > 0.0f ) ? ep->playerViewheight : cfg.playerViewheight;
-		if ( epVh > 0.0f )
-		{
-			char vhBuf[32];
-			std::snprintf( vhBuf, sizeof( vhBuf ), "%.0f", epVh );
-			gHazardServer.SetCvar( "sv_defaultviewheight", vhBuf );
-		}
+		// SCALE-01: Unified EF2 player viewheight (85) across both Season 1 and Season 2.
+		const float vh = ( cfg.playerViewheight >= 64.0f ) ? cfg.playerViewheight : 85.0f;
+		char vhBuf[32];
+		std::snprintf( vhBuf, sizeof( vhBuf ), "%.0f", vh );
+		gHazardServer.SetCvar( "sv_defaultviewheight", vhBuf );
 	}
 
 	hz_diag::SetEnabled( ef_diag && ef_diag->integer != 0 );

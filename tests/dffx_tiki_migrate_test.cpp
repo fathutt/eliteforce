@@ -15,6 +15,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "dffx/dffx_parser.h"
 #include "dffx/dffx_pool.h"
 #include "dffx/dffx_registry.h"
+#include "render/vulkan/tr_fx_batch.h"
+#include "src/game/cgame/cg_fx_policy.h"
 #include "tools/migrate/tiki_fx_convert.h"
 
 #include <cmath>
@@ -38,6 +40,9 @@ public:
 	int billboards = 0;
 	int lights = 0;
 	int lines = 0;
+	int velocityStreaks = 0;
+	dffx::BillboardDraw lastBillboard{};
+	dffx::LineDraw lastLine{};
 	std::vector<std::string> materials;
 	std::vector<std::string> models;
 	std::vector<std::string> sounds;
@@ -70,9 +75,16 @@ public:
 	uint32_t PointContents( const dffx::Vec3 & ) override { return 0; }
 	void GetWindVector( const dffx::Vec3 &, dffx::Vec3 &w ) override { w = {}; }
 
-	void SubmitBillboard( const dffx::BillboardDraw & ) override { ++billboards; }
+	void SubmitBillboard( const dffx::BillboardDraw &d ) override {
+		++billboards;
+		lastBillboard = d;
+	}
 	void SubmitOrientedQuad( const dffx::OrientedQuadDraw & ) override {}
-	void SubmitLine( const dffx::LineDraw & ) override { ++lines; }
+	void SubmitLine( const dffx::LineDraw &d ) override {
+		++lines;
+		if ( d.velocityStreak ) ++velocityStreaks;
+		lastLine = d;
+	}
 	void SubmitCylinder( const dffx::CylinderDraw & ) override {}
 	void SubmitElectricity( const dffx::ElectricityDraw & ) override {}
 	void SubmitRibbonQuad( const dffx::RibbonQuadDraw & ) override {}
@@ -159,19 +171,23 @@ model {
 			const dffx::EffectId fireId = lib.Allocate( "model/actorweapons/fed-phaser/fire", &fireDesc );
 			CHECK( fireId > 0 && fireDesc != nullptr );
 			CHECK( dffx::ParseEffectDfscript( outputs[1].dffxText, outputs[1].relPath, cb, *fireDesc, err ) );
-			// c0 sound + c1 emitteron + c2 particle + c3 particle + c3 companion dlight + c4 electricity + c5 emitteroff = 7
-			CHECK( fireDesc->primitives.size() == 7 );
-			if ( fireDesc->primitives.size() == 7 ) {
+			// FX-02: c0 sound + c1 emitteron + c2 tail sparks + c3 impact flash + c3 tail spark burst + c3 companion dlight + c4 electricity + c5 emitteroff = 8
+			CHECK( fireDesc->primitives.size() == 8 );
+			if ( fireDesc->primitives.size() == 8 ) {
 				CHECK( fireDesc->primitives[0].type == dffx::PrimType::Sound );
-				CHECK( fireDesc->primitives[2].type == dffx::PrimType::Particle );
+				CHECK( fireDesc->primitives[2].type == dffx::PrimType::Tail );
 				CHECK( ( fireDesc->primitives[2].flags & dffx::prim_flags::kApplyPhysics ) != 0 );
 				CHECK( std::fabs( fireDesc->primitives[2].bounce.minVal - 0.45f ) < 1e-4f );
-				CHECK( std::fabs( fireDesc->primitives[2].chaos - 1.0f ) < 1e-4f );
+				CHECK( fireDesc->primitives[2].emissive > 1.5f );
+				CHECK( fireDesc->primitives[2].softDistance < 0.0f );
 				CHECK( fireDesc->primitives[3].type == dffx::PrimType::Particle );
 				CHECK( ( fireDesc->primitives[3].spawnFlags & dffx::spawn_flags::kOrg2FromTrace ) != 0 );
-				CHECK( fireDesc->primitives[4].type == dffx::PrimType::Light );
-				CHECK( fireDesc->primitives[5].type == dffx::PrimType::Electricity );
-				CHECK( fireDesc->primitives[5].chaos > 5.0f );
+				CHECK( fireDesc->primitives[4].type == dffx::PrimType::Tail );
+				CHECK( ( fireDesc->primitives[4].spawnFlags & dffx::spawn_flags::kOrg2FromTrace ) != 0 );
+				CHECK( ( fireDesc->primitives[4].spawnFlags & dffx::spawn_flags::kTraceImpactFx ) != 0 );
+				CHECK( fireDesc->primitives[5].type == dffx::PrimType::Light );
+				CHECK( fireDesc->primitives[6].type == dffx::PrimType::Electricity );
+				CHECK( fireDesc->primitives[6].chaos > 5.0f );
 			}
 
 			// 2. Spawn parsed primitives into dffx::ParticlePool and step until expiration (no leaks).
@@ -181,7 +197,7 @@ model {
 			const dffx::EffectDesc *loadedFire = lib.Get( fireId );
 			CHECK( loadedFire != nullptr );
 			for ( const dffx::PrimitiveDesc &p : loadedFire->primitives ) {
-				if ( p.type == dffx::PrimType::Particle || p.type == dffx::PrimType::Light ) {
+				if ( p.type == dffx::PrimType::Particle || p.type == dffx::PrimType::Tail || p.type == dffx::PrimType::Light ) {
 					dffx::ParticleSpawn sp{};
 					sp.type = p.type;
 					sp.flags = p.flags;
@@ -189,21 +205,32 @@ model {
 					sp.material = p.materials.Empty() ? 1 : p.materials.Pick( rng );
 					sp.startTimeUs = 1000000;
 					sp.lifeUs = p.lifeUs.minVal;
+					sp.velocity = { 120.0f, 0.0f, 40.0f };
 					sp.sizeStart = p.sizeStart.minVal;
 					sp.sizeEnd = p.sizeEnd.minVal;
+					sp.lengthStart = p.lengthStart.minVal;
+					sp.lengthEnd = p.lengthEnd.minVal;
 					sp.alphaStart = p.alphaStart.minVal;
 					sp.alphaEnd = p.alphaEnd.minVal;
 					sp.rgbStart = p.rgbStart.minVal;
 					sp.rgbEnd = p.rgbEnd.minVal;
+					sp.emissive = p.emissive;
+					sp.blackbody = p.blackbody;
+					sp.innerGlowStart = p.innerGlowStart;
+					sp.innerGlowEnd = p.innerGlowEnd;
 					pool.Spawn( sp );
 				}
 			}
-			CHECK( pool.Count() == 3 );
+			CHECK( pool.Count() == 4 );
 
 			boltCache.BeginFrame( 1 );
 			const uint32_t submitted = pool.StepAndEmit( 1100000, 16000, false, host, boltCache, rng );
-			CHECK( submitted == 3 );
-			CHECK( host.billboards == 2 );
+			CHECK( submitted == 4 );
+			CHECK( host.billboards == 1 );
+			CHECK( host.lines == 2 );
+			CHECK( host.velocityStreaks == 2 );
+			CHECK( host.lastLine.velocityStreak );
+			CHECK( host.lastLine.widthEnd < host.lastLine.widthStart );
 			CHECK( host.lights == 1 );
 
 			// Advance past max lifeUs (1.2s) -> all particles expire cleanly.
@@ -214,7 +241,7 @@ model {
 		}
 	}
 
-	// 3. Standalone FX model alias + non-ASCII sanitization + EF1 .dfm FX conversion.
+	// 3. Standalone FX model alias + multi-layer explosion & EF1 .dfm FX conversion.
 	{
 		const char *fxModel = R"(@version 1
 @kind data
@@ -238,6 +265,18 @@ model {
 		if ( outputs.size() == 2 ) {
 			CHECK( outputs[0].relPath == "model/fx/fx-test-burst/idle.dffx" );
 			CHECK( outputs[1].relPath == "fx-test-burst.dffx" );
+			dffx::EffectDesc burstFx;
+			CHECK( dffx::ParseEffectDfscript( outputs[0].dffxText, outputs[0].relPath, {}, burstFx, err ) );
+			CHECK( burstFx.primitives.size() == 6 );
+			bool hasBb = false, hasIg = false, hasShock = false, hasTail = false, hasLight = false;
+			for ( const auto &pr : burstFx.primitives ) {
+				if ( pr.blackbody > 0.5f ) hasBb = true;
+				if ( pr.innerGlowStart > 0.5f ) hasIg = true;
+				if ( pr.type == dffx::PrimType::OrientedParticle ) hasShock = true;
+				if ( pr.type == dffx::PrimType::Tail ) hasTail = true;
+				if ( pr.type == dffx::PrimType::Light ) hasLight = true;
+			}
+			CHECK( hasBb && hasIg && hasShock && hasTail && hasLight );
 		}
 
 		const char *ef1Dfm = R"(@version 2
@@ -257,11 +296,83 @@ material {
 
 		dffx::EffectDesc fx;
 		CHECK( dffx::ParseEffectDfscript( dffxOut, "quantumexplosion.dffx", {}, fx, err ) );
-		CHECK( fx.primitives.size() == 1 );
-		if ( fx.primitives.size() == 1 ) {
+		CHECK( fx.primitives.size() == 6 );
+		if ( fx.primitives.size() == 6 ) {
 			CHECK( fx.primitives[0].type == dffx::PrimType::Particle );
-			CHECK( fx.primitives[0].materials.Size() == 1 );
+			CHECK( fx.primitives[0].emissive >= 2.5f );
+			CHECK( fx.primitives[1].blackbody > 0.5f );
+			CHECK( fx.primitives[2].type == dffx::PrimType::OrientedParticle );
+			CHECK( fx.primitives[3].type == dffx::PrimType::Tail );
+			CHECK( fx.primitives[4].innerGlowStart > 0.5f );
+			CHECK( fx.primitives[5].type == dffx::PrimType::Light );
 		}
+
+		std::string hitOut;
+		CHECK( df3migrate::ConvertDfmFxToDffx( ef1Dfm, "quantumhit.dfm", hitOut, err ) );
+		dffx::EffectDesc hitFx;
+		CHECK( dffx::ParseEffectDfscript( hitOut, "quantumhit.dffx", {}, hitFx, err ) );
+		CHECK( hitFx.primitives.size() == 4 );
+		if ( hitFx.primitives.size() == 4 ) {
+			CHECK( hitFx.primitives[1].type == dffx::PrimType::Tail );
+			CHECK( hitFx.primitives[3].type == dffx::PrimType::Light );
+		}
+	}
+
+	// 4. FX-02 runtime plumbing: blackbody/innerGlow pool interpolation + tr_fx_batch flag parity.
+	{
+		dffx::ParticlePool pool( 64, 128 );
+		dffx::ParticleSpawn bb{};
+		bb.type = dffx::PrimType::Particle;
+		bb.flags = dffx::prim_flags::kUseAlpha;
+		bb.material = 1;
+		bb.startTimeUs = 1000000;
+		bb.lifeUs = 1000000;
+		bb.blackbody = 0.85f;
+		bb.erosionStart = 0.1f;
+		bb.erosionEnd = 0.9f;
+		pool.Spawn( bb );
+
+		TestMockHost host;
+		dffx::BoltCache bc;
+		dffx::Rng rng( 7 );
+		bc.BeginFrame( 1 );
+		CHECK( pool.StepAndEmit( 1500000, 16000, false, host, bc, rng ) == 1 );
+		CHECK( std::fabs( host.lastBillboard.blackbody - 0.85f ) < 1e-4f );
+		CHECK( std::fabs( host.lastBillboard.erosion - 0.5f ) < 1e-4f );
+
+		const auto bmBb = df3::cgame::BuildBillboardShaderMode(
+			host.lastBillboard.blackbody, 0.0f, 0.0f, 0, false );
+		CHECK( bmBb.modeAndFlags == df3::fx::kFxFlagBlackbody );
+		CHECK( std::fabs( bmBb.fireParamZ - 0.85f ) < 1e-4f );
+		df3::fx::FxMode unpackedMode = df3::fx::FxMode::OrientedQuad;
+		uint32_t unpackedFlags = 0u;
+		df3::fx::UnpackFxModeAndFlags( static_cast<float>( bmBb.modeAndFlags ), unpackedMode, unpackedFlags );
+		CHECK( unpackedMode == df3::fx::FxMode::Billboard );
+		CHECK( unpackedFlags == df3::fx::kFxFlagBlackbody );
+
+		pool.Clear();
+		dffx::ParticleSpawn ig{};
+		ig.type = dffx::PrimType::Particle;
+		ig.flags = dffx::prim_flags::kUseAlpha;
+		ig.material = 1;
+		ig.startTimeUs = 1000000;
+		ig.lifeUs = 1000000;
+		ig.innerGlowStart = 1.2f;
+		ig.innerGlowEnd = 0.0f;
+		pool.Spawn( ig );
+
+		bc.BeginFrame( 2 );
+		CHECK( pool.StepAndEmit( 1500000, 16000, false, host, bc, rng ) == 1 );
+		CHECK( std::fabs( host.lastBillboard.innerGlow - 0.6f ) < 1e-4f );
+		const auto bmIg = df3::cgame::BuildBillboardShaderMode(
+			0.0f, host.lastBillboard.innerGlow, 0.0f, 0, false );
+		CHECK( bmIg.modeAndFlags == df3::fx::kFxFlagInnerGlow );
+		CHECK( std::fabs( bmIg.fireParamZ - 0.6f ) < 1e-4f );
+
+		const auto lmStreak = df3::cgame::BuildLineShaderMode( true, 2.0f, 0.0f, 0, false );
+		CHECK( lmStreak.modeAndFlags == static_cast<uint32_t>( df3::fx::FxMode::VelocityStreak ) );
+		CHECK( lmStreak.widthEnd < lmStreak.widthStart );
+		CHECK( !lmStreak.emitSlideLight );
 	}
 
 	if ( g_failures > 0 ) {

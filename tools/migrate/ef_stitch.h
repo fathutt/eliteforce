@@ -19,6 +19,7 @@ later version".
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace df3migrate
@@ -30,12 +31,15 @@ struct StitchPart
 	df3convert::LevelSource src;
 	bool hasExplicitOffset = false;
 	float offset[3] = { 0.0f, 0.0f, 0.0f };
+	float scale = 1.0f;
 };
 
 struct StitchOptions
 {
 	bool isHub = false;
 	size_t hubDeckCount = 0; // first N parts stack vertically as ship decks; remainder pack in XY grid
+	std::vector<std::string> globalThreadAllowlist;
+	std::vector<std::pair<std::string, std::string>> externalMapRedirects;
 };
 
 struct StitchPartPlacement
@@ -44,6 +48,7 @@ struct StitchPartPlacement
 	std::string mapName;
 	std::string cleanName;
 	std::string prefix;
+	float scale = 1.0f;
 	float offset[3] = { 0.0f, 0.0f, 0.0f };
 	float playableMins[3] = { 0.0f, 0.0f, 0.0f };
 	float playableMaxs[3] = { 0.0f, 0.0f, 0.0f };

@@ -1520,7 +1520,34 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         if (in.hasLookAt && std::isfinite(in.lookAtWorld[0]) && std::isfinite(in.lookAtWorld[1]) &&
             std::isfinite(in.lookAtWorld[2]) && std::isfinite(in.origin[0]) && std::isfinite(in.origin[1]) &&
             std::isfinite(in.origin[2])) {
-            const float entEyeZ = in.origin[2] + 58.0f;
+            float eyeOffsetZ = 85.0f;
+            if (st.bones.head >= 0 && static_cast<size_t>(st.bones.head) < md.skeleton.nodes.size() &&
+                st.scratchWorldQuats.size() >= md.skeleton.nodes.size() * 4u) {
+                float hz = 0.0f;
+                int cur = st.bones.head;
+                int guard = 0;
+                while (cur >= 0 && static_cast<size_t>(cur) < md.skeleton.nodes.size() && guard++ < 64) {
+                    const int par = md.skeleton.nodes[static_cast<size_t>(cur)].parent;
+                    const float* qPar = (par >= 0 && static_cast<size_t>(par) < md.skeleton.nodes.size())
+                        ? &st.scratchWorldQuats[static_cast<size_t>(par) * 4u]
+                        : nullptr;
+                    const float* lt = st.scratchLocal[static_cast<size_t>(cur)].t;
+                    if (qPar) {
+                        const float qx = qPar[0], qy = qPar[1], qz = qPar[2], qw = qPar[3];
+                        const float tx = 2.0f * (qy * lt[2] - qz * lt[1]);
+                        const float ty = 2.0f * (qz * lt[0] - qx * lt[2]);
+                        const float tz = 2.0f * (qx * lt[1] - qy * lt[0]);
+                        hz += lt[2] + qw * tz + (qx * ty - qy * tx);
+                    } else {
+                        hz += lt[2];
+                    }
+                    cur = par;
+                }
+                if (std::isfinite(hz) && hz > 20.0f) {
+                    eyeOffsetZ = hz;
+                }
+            }
+            const float entEyeZ = in.origin[2] + eyeOffsetZ;
             const float dWorld[3] = {
                 in.lookAtWorld[0] - in.origin[0],
                 in.lookAtWorld[1] - in.origin[1],

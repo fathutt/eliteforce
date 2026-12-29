@@ -27,6 +27,7 @@
 #include "cinematic_armature.h"
 #include "earthquake.h"
 #include "teammateroster.h"
+#include "actor.h"
 
 Level level;
 
@@ -135,6 +136,8 @@ void Level::Init( void )
 	 _saveOrientation = true;
 
 	 currentInstanceNumber = 0;
+	 activeStitchSection = 0;
+	 loadingSavegameVersion = 11;
 }
 
 //-----------------------------------------------------
@@ -802,6 +805,15 @@ void Level::Archive( Archiver &arc )
 
 	arc.ArchiveVector( & m_intermission_origin );
 	arc.ArchiveVector( & m_intermission_angle );
+	// Keep SAVEGAME_VERSION 10 saves loadable cleanly while upgrading to 11.
+	if ( arc.Saving() || loadingSavegameVersion >= 11 )
+	{
+		arc.ArchiveInteger( & activeStitchSection );
+	}
+	else
+	{
+		activeStitchSection = 0;
+	}
 
 	unsigned rngSeedLo = static_cast<unsigned>( _rngSeed & 0xffffffffULL );
 	unsigned rngSeedHi = static_cast<unsigned>( _rngSeed >> 32 );
@@ -1342,4 +1354,25 @@ void Level::setPlayerDeathThread( const str &threadName )
 str	Level::getPlayerDeathThread( void )
 {
 	return _playerDeathThread;
+}
+
+void Level::SetActiveStitchSection( int section )
+{
+	if ( section < 0 )
+	{
+		return;
+	}
+	activeStitchSection = section;
+
+	gentity_t *ed = active_edicts.next;
+	while ( ed && ed != &active_edicts )
+	{
+		gentity_t *next = ed->next;
+		if ( ed->inuse && ed->entity && ed->entity->isSubclassOf( Actor ) )
+		{
+			Actor *act = static_cast<Actor *>( ed->entity );
+			act->SyncStitchDormancy();
+		}
+		ed = next;
+	}
 }

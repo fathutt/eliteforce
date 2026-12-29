@@ -2660,6 +2660,38 @@ int Gi_Nav_FindPath(const vec3_t start, const vec3_t end, vec3_t* outPoints, int
 	return count;
 }
 
+int Gi_GetStitchSectionForPoint(const vec3_t point)
+{
+	if (!gHost || !point)
+		return -1;
+	return gHost->world.SectionIndexForPoint(point);
+}
+
+void DrainPendingSectionCommands(HazardServer& sv, std::deque<std::string>& pending)
+{
+	if (pending.empty())
+		return;
+	std::vector<std::string> cmds;
+	std::deque<std::string> keep;
+	while (!pending.empty())
+	{
+		std::string s = std::move(pending.front());
+		pending.pop_front();
+		std::string trimmed = s;
+		while (!trimmed.empty() && std::isspace((unsigned char)trimmed.front()))
+			trimmed.erase(trimmed.begin());
+		while (!trimmed.empty() && std::isspace((unsigned char)trimmed.back()))
+			trimmed.pop_back();
+		if (ToLower(trimmed).rfind("setactivesection", 0) == 0)
+			cmds.push_back(std::move(trimmed));
+		else
+			keep.push_back(std::move(s));
+	}
+	pending.swap(keep);
+	for (const std::string& cmd : cmds)
+		sv.ConsoleCommand(cmd);
+}
+
 void PopulateGameImport(HostState& h, game_import_t& gi)
 {
 	std::memset(&gi, 0, sizeof(gi));
@@ -2885,6 +2917,7 @@ void PopulateGameImport(HostState& h, game_import_t& gi)
 	gi.DropClient = Gi_DropClient;
 	gi.SV_GetServerinfo = Gi_SV_GetServerinfo;
 	gi.Nav_FindPath = Gi_Nav_FindPath;
+	gi.GetStitchSectionForPoint = Gi_GetStitchSectionForPoint;
 }
 
 } // namespace
@@ -3021,7 +3054,7 @@ bool HazardServer::Init(const std::string& dataDir, const std::string& saveDir, 
 		return false;
 	}
 
-	const float vh = (impl_->env.defaultViewheight > 0.0f) ? impl_->env.defaultViewheight : 85.0f;
+	const float vh = (impl_->env.defaultViewheight >= 64.0f) ? impl_->env.defaultViewheight : 85.0f;
 	char vhBuf[32];
 	std::snprintf(vhBuf, sizeof(vhBuf), "%.0f", vh);
 	impl_->SetCvar("sv_defaultviewheight", vhBuf);
@@ -3228,6 +3261,7 @@ bool HazardServer::RunFrame(int frameTimeMs,
 	}
 
 	impl_->ge->RunFrame(impl_->levelTimeMs, frameTimeMs);
+	DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
 	++impl_->frameCount;
 	{
 		hz_sim::BorgSyncPulse pulse{};
@@ -3474,7 +3508,10 @@ bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 		}
 	}
 	if (impl_->ge->ConsoleCommand() != qfalse)
+	{
+		DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
 		return true;
+	}
 	// Forward player-scoped commands (skipcinematic, use, weapnext, give, god, noclip).
 	if (impl_->mapLoaded && impl_->ge->ClientCommand)
 	{
@@ -3803,7 +3840,7 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 	out.letterbox = (float)ps.stats[STAT_LETTERBOX] / 100.0f;
 	out.cinematic = ps.stats[STAT_CINEMATIC] != 0;
 	out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
-	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 68.0f;
+	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 85.0f;
 	out.fov = (ps.fov > 10.0f && ps.fov <= 175.0f) ? ps.fov : 80.0f;
 	out.health = ps.stats[STAT_HEALTH];
 	out.armor = ps.stats[STAT_ARMOR_LEVEL];

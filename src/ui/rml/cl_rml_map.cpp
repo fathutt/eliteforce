@@ -30,7 +30,7 @@ namespace {
 constexpr int kBatchMaxVerts = 900;
 constexpr int kBatchMaxIndexes = 5400;
 // Keep total emitted map primitives well below MAX_RENDER_COMMANDS (512 KB) even
-// on 1 MB+ stitched .dfmap files like uss_enterprise_e and s02e01_sfa.
+// on 1 MB+ multi-deck .dfmap files.
 constexpr int kMaxMapTris = 2200;
 constexpr int kMaxMapEdges = 2600;
 
@@ -183,9 +183,19 @@ void EnsureLevelMapLoaded( void )
 	std::string err;
 	if ( dfmap::Read( (const uint8_t *)buf, (size_t)len, s_floorplan, err ) ) {
 		s_mapLoaded = true;
-		Com_DPrintf( "RmlUi: loaded %s (floors=%zu tris=%zu edges=%zu markers=%zu)\n",
+		bool hasSilhouette = false;
+		for ( const dfmap::Edge &e : s_floorplan.edges ) {
+			if ( ( e.flags & dfmap::kEdgeFlagExteriorSilhouette ) != 0 ) {
+				hasSilhouette = true;
+				break;
+			}
+		}
+		if ( hasSilhouette || s_floorplan.floors.size() >= 3u ) {
+			s_view.mode3D = true;
+		}
+		Com_DPrintf( "RmlUi: loaded %s (floors=%zu tris=%zu edges=%zu markers=%zu mode3d=%d)\n",
 			vfsPath, s_floorplan.floors.size(), s_floorplan.tris.size(),
-			s_floorplan.edges.size(), s_floorplan.markers.size() );
+			s_floorplan.edges.size(), s_floorplan.markers.size(), s_view.mode3D ? 1 : 0 );
 	} else {
 		Com_Printf( S_COLOR_YELLOW "RmlUi: bad floorplan %s: %s\n", vfsPath, err.c_str() );
 	}
@@ -218,15 +228,24 @@ public:
 		if ( event == Rml::EventId::Dragstart ) {
 			m_dragLastX = event.GetParameter<float>( "mouse_x", 0.0f );
 			m_dragLastY = event.GetParameter<float>( "mouse_y", 0.0f );
+			m_dragOrbit = ( event.GetParameter<int>( "button", 0 ) == 1 ) ||
+						  ( event.GetParameter<int>( "shift_key", 0 ) != 0 );
 			m_dragging = true;
 		} else if ( event == Rml::EventId::Drag && m_dragging ) {
 			const float mx = event.GetParameter<float>( "mouse_x", m_dragLastX );
 			const float my = event.GetParameter<float>( "mouse_y", m_dragLastY );
-			DF3_MapPanByScreenDelta( s_view, mx - m_dragLastX, my - m_dragLastY );
+			const float dx = mx - m_dragLastX;
+			const float dy = my - m_dragLastY;
+			if ( m_dragOrbit && s_view.mode3D ) {
+				DF3_MapAdjustOrbit( s_view, dx * 0.45f, dy * 0.35f );
+			} else {
+				DF3_MapPanByScreenDelta( s_view, dx, dy );
+			}
 			m_dragLastX = mx;
 			m_dragLastY = my;
 		} else if ( event == Rml::EventId::Dragend ) {
 			m_dragging = false;
+			m_dragOrbit = false;
 		} else if ( event == Rml::EventId::Mousescroll ) {
 			const float delta = event.GetParameter<float>( "wheel_delta_y", 0.0f );
 			if ( delta < 0.0f ) {
@@ -254,10 +273,22 @@ public:
 		if ( s_view.followPlayer && cl.frame.valid ) {
 			s_view.centerX = cl.frame.ps.origin[0];
 			s_view.centerY = cl.frame.ps.origin[1];
+			s_view.centerZ = cl.frame.ps.origin[2];
 		}
 
 		const int activeFloor = EffectiveActiveFloor();
+		const float activeFloorZ = ( activeFloor >= 0 && activeFloor < (int)s_floorplan.floors.size() )
+			? s_floorplan.floors[(size_t)activeFloor].meanZ
+			: s_view.centerZ;
 		const bool revealAll = ( cg_mapRevealAll && cg_mapRevealAll->integer != 0 );
+
+		auto projectPt = [&]( float wx, float wy, float wz, float &ox, float &oy ) {
+			if ( s_view.mode3D ) {
+				DF3_MapWorld3DToScreen( s_view, pos.x, pos.y, size.x, size.y, wx, wy, wz, ox, oy );
+			} else {
+				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, wx, wy, ox, oy );
+			}
+		};
 
 		CL_RmlMapBeginScissor( pos.x, pos.y, size.x, size.y );
 		MapBatch2D batch;
@@ -270,10 +301,10 @@ public:
 			return ( ax1 < minX || ax0 > maxX || ay1 < minY || ay0 > maxY );
 		};
 
-		// Subtle tactical grid centered on view.
+		// Subtle tactical grid centered on view (flat 2D mode or active deck Z plane).
 		const float gridStepWorld = 256.0f;
 		const float gridStepPx = gridStepWorld * s_view.zoom;
-		if ( gridStepPx >= 14.0f ) {
+		if ( !s_view.mode3D && gridStepPx >= 14.0f ) {
 			const float minWx = s_view.centerX - ( size.x * 0.5f ) / s_view.zoom;
 			const float maxWx = s_view.centerX + ( size.x * 0.5f ) / s_view.zoom;
 			const float minWy = s_view.centerY - ( size.y * 0.5f ) / s_view.zoom;
@@ -282,8 +313,8 @@ public:
 			const float startY = std::floor( minWy / gridStepWorld ) * gridStepWorld;
 			for ( float wx = startX; wx <= maxWx; wx += gridStepWorld ) {
 				float sx = 0.0f, sy0 = 0.0f, sy1 = 0.0f;
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, wx, minWy, sx, sy0 );
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, wx, maxWy, sx, sy1 );
+				projectPt( wx, minWy, activeFloorZ, sx, sy0 );
+				projectPt( wx, maxWy, activeFloorZ, sx, sy1 );
 				float q[4][2];
 				if ( DF3_MapLineQuad( sx, sy0, sx, sy1, 0.5f, q ) ) {
 					batch.PushQuad( q, 34, 58, 76, 48 );
@@ -291,8 +322,8 @@ public:
 			}
 			for ( float wy = startY; wy <= maxWy; wy += gridStepWorld ) {
 				float sx0 = 0.0f, sx1 = 0.0f, sy = 0.0f;
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, minWx, wy, sx0, sy );
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, maxWx, wy, sx1, sy );
+				projectPt( minWx, wy, activeFloorZ, sx0, sy );
+				projectPt( maxWx, wy, activeFloorZ, sx1, sy );
 				float q[4][2];
 				if ( DF3_MapLineQuad( sx0, sy, sx1, sy, 0.5f, q ) ) {
 					batch.PushQuad( q, 34, 58, 76, 48 );
@@ -300,9 +331,7 @@ public:
 			}
 		}
 
-		// Two passes: active floor drawn first (never starved), background floor capped.
-		// Reverse pass order if background is needed under active: allocate budget to active
-		// first, and draw background with the remaining conservative budget.
+		// Two passes: active floor drawn second (never starved), background floor + hull silhouette capped.
 		int triBudget = kMaxMapTris;
 		int edgeBudget = kMaxMapEdges;
 		int activeTris = 0;
@@ -313,12 +342,45 @@ public:
 			}
 		}
 		for ( const dfmap::Edge &e : s_floorplan.edges ) {
-			if ( e.floorIdx == activeFloor && s_fog.IsRevealed( e.cluster, revealAll ) ) {
+			if ( ( e.flags & dfmap::kEdgeFlagExteriorSilhouette ) == 0 &&
+				 e.floorIdx == activeFloor && s_fog.IsRevealed( e.cluster, revealAll ) ) {
 				++activeEdges;
 			}
 		}
+		const int remainingEdgeBudget = std::max( 0, edgeBudget - std::min( edgeBudget, activeEdges ) );
+		int silhouetteCap = s_view.mode3D ? std::min( 600, remainingEdgeBudget ) : 0;
 		int bgTriCap = std::max( 0, triBudget - std::min( triBudget, activeTris ) );
-		int bgEdgeCap = std::max( 0, edgeBudget - std::min( edgeBudget, activeEdges ) );
+		int bgEdgeCap = std::max( 0, remainingEdgeBudget - silhouetteCap );
+
+		if ( silhouetteCap > 0 ) {
+			int silEmitted = 0;
+			for ( const dfmap::Edge &e : s_floorplan.edges ) {
+				if ( silEmitted >= silhouetteCap ) {
+					break;
+				}
+				if ( ( e.flags & dfmap::kEdgeFlagExteriorSilhouette ) == 0 ) {
+					continue;
+				}
+				const dfmap::Vertex &v0 = s_floorplan.verts[e.v0];
+				const dfmap::Vertex &v1 = s_floorplan.verts[e.v1];
+				float x0, y0, x1, y1;
+				projectPt( v0.x, v0.y, v0.z, x0, y0 );
+				projectPt( v1.x, v1.y, v1.z, x1, y1 );
+				if ( rectOutside( std::min( x0, x1 ), std::min( y0, y1 ), std::max( x0, x1 ), std::max( y0, y1 ) ) ) {
+					continue;
+				}
+				const float dx = x1 - x0;
+				const float dy = y1 - y0;
+				if ( dx * dx + dy * dy < 1.0f ) {
+					continue;
+				}
+				float q[4][2];
+				if ( DF3_MapLineQuad( x0, y0, x1, y1, 0.55f, q ) ) {
+					batch.PushQuad( q, 64, 154, 198, 72 );
+					++silEmitted;
+				}
+			}
+		}
 
 		for ( int pass = 0; pass < 2; ++pass ) {
 			const bool drawActive = ( pass == 1 );
@@ -348,10 +410,16 @@ public:
 				const dfmap::Vertex &v0 = s_floorplan.verts[t.i0];
 				const dfmap::Vertex &v1 = s_floorplan.verts[t.i1];
 				const dfmap::Vertex &v2 = s_floorplan.verts[t.i2];
+				const float fallbackZ = ( t.floorIdx >= 0 && t.floorIdx < (int16_t)s_floorplan.floors.size() )
+					? s_floorplan.floors[(size_t)t.floorIdx].meanZ
+					: 0.0f;
+				const float z0 = ( v0.z != 0.0f || v1.z != 0.0f || v2.z != 0.0f ) ? v0.z : fallbackZ;
+				const float z1 = ( v0.z != 0.0f || v1.z != 0.0f || v2.z != 0.0f ) ? v1.z : fallbackZ;
+				const float z2 = ( v0.z != 0.0f || v1.z != 0.0f || v2.z != 0.0f ) ? v2.z : fallbackZ;
 				float x0, y0, x1, y1, x2, y2;
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v0.x, v0.y, x0, y0 );
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v1.x, v1.y, x1, y1 );
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v2.x, v2.y, x2, y2 );
+				projectPt( v0.x, v0.y, z0, x0, y0 );
+				projectPt( v1.x, v1.y, z1, x1, y1 );
+				projectPt( v2.x, v2.y, z2, x2, y2 );
 				const float bx0 = std::min( x0, std::min( x1, x2 ) );
 				const float by0 = std::min( y0, std::min( y1, y2 ) );
 				const float bx1 = std::max( x0, std::max( x1, x2 ) );
@@ -372,6 +440,9 @@ public:
 				if ( edgesEmitted >= edgeCap ) {
 					break;
 				}
+				if ( ( e.flags & dfmap::kEdgeFlagExteriorSilhouette ) != 0 ) {
+					continue;
+				}
 				if ( ( e.floorIdx == activeFloor ) != drawActive ) {
 					continue;
 				}
@@ -380,9 +451,14 @@ public:
 				}
 				const dfmap::Vertex &v0 = s_floorplan.verts[e.v0];
 				const dfmap::Vertex &v1 = s_floorplan.verts[e.v1];
+				const float fallbackZ = ( e.floorIdx >= 0 && e.floorIdx < (int16_t)s_floorplan.floors.size() )
+					? s_floorplan.floors[(size_t)e.floorIdx].meanZ
+					: 0.0f;
+				const float z0 = ( v0.z != 0.0f || v1.z != 0.0f ) ? v0.z : fallbackZ;
+				const float z1 = ( v0.z != 0.0f || v1.z != 0.0f ) ? v1.z : fallbackZ;
 				float x0, y0, x1, y1;
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v0.x, v0.y, x0, y0 );
-				DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, v1.x, v1.y, x1, y1 );
+				projectPt( v0.x, v0.y, z0, x0, y0 );
+				projectPt( v1.x, v1.y, z1, x1, y1 );
 				const float bx0 = std::min( x0, x1 );
 				const float by0 = std::min( y0, y1 );
 				const float bx1 = std::max( x0, x1 );
@@ -411,7 +487,7 @@ public:
 				continue;
 			}
 			float mx = 0.0f, my = 0.0f;
-			DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y, m.x, m.y, mx, my );
+			projectPt( m.x, m.y, m.z, mx, my );
 			const bool sameFloor = ( m.floorIdx == activeFloor );
 			const byte alpha = sameFloor ? ( revealed ? 245 : 150 ) : 95;
 			if ( m.kind == dfmap::MarkerKind::Exit ) {
@@ -425,25 +501,44 @@ public:
 
 		// Player directional arrow marker + subtle tactical scan ring.
 		if ( cl.frame.valid ) {
+			const float pwx = cl.frame.ps.origin[0];
+			const float pwy = cl.frame.ps.origin[1];
+			const float pwz = cl.frame.ps.origin[2];
 			float px = 0.0f, py = 0.0f;
-			DF3_MapWorldToScreen( s_view, pos.x, pos.y, size.x, size.y,
-				cl.frame.ps.origin[0], cl.frame.ps.origin[1], px, py );
+			projectPt( pwx, pwy, pwz, px, py );
 			const float ringR = std::clamp( 256.0f * s_view.zoom, 12.0f, 96.0f );
 			constexpr int kRingSegs = 24;
 			for ( int i = 0; i < kRingSegs; ++i ) {
 				const float a0 = ( 6.2831853f * i ) / kRingSegs;
 				const float a1 = ( 6.2831853f * ( i + 1 ) ) / kRingSegs;
+				float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+				projectPt( pwx + std::cos( a0 ) * 256.0f, pwy + std::sin( a0 ) * 256.0f, pwz, x0, y0 );
+				projectPt( pwx + std::cos( a1 ) * 256.0f, pwy + std::sin( a1 ) * 256.0f, pwz, x1, y1 );
+				if ( !s_view.mode3D ) {
+					x0 = px + std::cos( a0 ) * ringR;
+					y0 = py + std::sin( a0 ) * ringR;
+					x1 = px + std::cos( a1 ) * ringR;
+					y1 = py + std::sin( a1 ) * ringR;
+				}
 				float q[4][2];
-				if ( DF3_MapLineQuad(
-						px + std::cos( a0 ) * ringR, py + std::sin( a0 ) * ringR,
-						px + std::cos( a1 ) * ringR, py + std::sin( a1 ) * ringR,
-						0.6f, q ) ) {
+				if ( DF3_MapLineQuad( x0, y0, x1, y1, 0.6f, q ) ) {
 					batch.PushQuad( q, 96, 198, 248, 85 );
 				}
 			}
 			const float yawRad = cl.frame.ps.viewangles[YAW] * ( 3.14159265f / 180.0f );
-			const float fx = std::cos( yawRad );
-			const float fy = -std::sin( yawRad ); // +Y world is up on screen (-Y screen)
+			float fx = std::cos( yawRad );
+			float fy = -std::sin( yawRad );
+			if ( s_view.mode3D ) {
+				float tx = 0.0f, ty = 0.0f;
+				projectPt( pwx + std::cos( yawRad ) * 64.0f, pwy + std::sin( yawRad ) * 64.0f, pwz, tx, ty );
+				const float dx = tx - px;
+				const float dy = ty - py;
+				const float len = std::sqrt( dx * dx + dy * dy );
+				if ( len > 1e-4f ) {
+					fx = dx / len;
+					fy = dy / len;
+				}
+			}
 			const float rx = -fy;
 			const float ry =  fx;
 			const float tipX = px + fx * 9.0f;
@@ -461,6 +556,7 @@ public:
 
 private:
 	bool	m_dragging = false;
+	bool	m_dragOrbit = false;
 	float	m_dragLastX = 0.0f;
 	float	m_dragLastY = 0.0f;
 };
@@ -525,7 +621,14 @@ void CL_RmlMapAction( const char *action )
 		if ( cl.frame.valid ) {
 			s_view.centerX = cl.frame.ps.origin[0];
 			s_view.centerY = cl.frame.ps.origin[1];
+			s_view.centerZ = cl.frame.ps.origin[2];
 		}
+	} else if ( !strcmp( action, "toggle_3d" ) ) {
+		s_view.mode3D = !s_view.mode3D;
+	} else if ( !strcmp( action, "orbit_left" ) ) {
+		DF3_MapAdjustOrbit( s_view, -15.0f, 0.0f );
+	} else if ( !strcmp( action, "orbit_right" ) ) {
+		DF3_MapAdjustOrbit( s_view, 15.0f, 0.0f );
 	} else if ( !strcmp( action, "floor_up" ) && !s_floorplan.floors.empty() ) {
 		int cur = EffectiveActiveFloor();
 		if ( cur + 1 < (int)s_floorplan.floors.size() ) {

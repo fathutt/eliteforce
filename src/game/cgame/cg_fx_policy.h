@@ -414,6 +414,79 @@ inline ExplosionDebrisSpec ClassifyExplosionDebris(std::string_view fxName)
     return out;
 }
 
+// FX-02: Pure GPU FX mode/flag packing matching tr_fx_batch.h and fx_particle.frag
+// without adding a game -> render include edge (layering_baseline.txt = 0).
+inline constexpr uint32_t kFxShaderFlagBlackbody = 8u;   // bit 3 (pre-shifted for modeRaw >> 3)
+inline constexpr uint32_t kFxShaderFlagInnerGlow = 16u;  // bit 4 (pre-shifted for modeRaw >> 3)
+inline constexpr uint32_t kFxShaderFlagColdVapor = 128u; // bit 7 (16 << 3 in fx_particle.frag)
+
+struct BillboardShaderMode
+{
+    uint32_t modeAndFlags = 0u;
+    float fireParamZ = 0.0f;
+};
+
+inline BillboardShaderMode BuildBillboardShaderMode(
+    float blackbody,
+    float innerGlow,
+    float erosion,
+    uint8_t vacMode,
+    bool inVacuum)
+{
+    BillboardShaderMode out{};
+    if (inVacuum && (vacMode == 2 || vacMode == 3)) {
+        out.modeAndFlags = kFxShaderFlagColdVapor;
+        out.fireParamZ = std::clamp(erosion, 0.0f, 1.0f);
+        return out;
+    }
+    if (blackbody > 0.0f) {
+        out.modeAndFlags = kFxShaderFlagBlackbody;
+        out.fireParamZ = (erosion > 0.0f)
+            ? std::clamp(erosion, 0.0f, 1.0f)
+            : std::clamp(blackbody, 0.0f, 1.0f);
+        return out;
+    }
+    if (innerGlow > 0.0f) {
+        out.modeAndFlags = kFxShaderFlagInnerGlow;
+        out.fireParamZ = std::max(0.0f, innerGlow);
+        return out;
+    }
+    out.modeAndFlags = 0u;
+    out.fireParamZ = std::clamp(erosion, 0.0f, 1.0f);
+    return out;
+}
+
+struct LineShaderMode
+{
+    uint32_t modeAndFlags = 4u; // RFX_MODE_ENERGY_BEAM
+    float widthStart = 1.0f;
+    float widthEnd = 1.0f;
+    bool emitSlideLight = true;
+};
+
+inline LineShaderMode BuildLineShaderMode(
+    bool velocityStreak,
+    float rawWidthStart,
+    float rawWidthEnd,
+    uint8_t vacMode,
+    bool inVacuum)
+{
+    LineShaderMode out{};
+    if (velocityStreak) {
+        const uint32_t coldFlag = (inVacuum && vacMode == 3) ? kFxShaderFlagColdVapor : 0u;
+        out.modeAndFlags = 3u | coldFlag; // RFX_MODE_VELOCITY_STREAK
+        out.widthStart = std::clamp(rawWidthStart, 0.35f, 32.0f);
+        out.widthEnd = std::clamp(rawWidthEnd > 0.0f ? rawWidthEnd : (out.widthStart * 0.25f), 0.15f, 32.0f);
+        out.emitSlideLight = false;
+        return out;
+    }
+    out.modeAndFlags = 4u; // RFX_MODE_ENERGY_BEAM
+    out.widthStart = std::clamp(rawWidthStart, 0.5f, 32.0f);
+    out.widthEnd = std::clamp(rawWidthEnd > 0.0f ? rawWidthEnd : rawWidthStart, 0.5f, 32.0f);
+    out.emitSlideLight = true;
+    return out;
+}
+
 } // namespace df3::cgame
 
 #endif // DF3_EF2_CGAME_CG_FX_POLICY_H

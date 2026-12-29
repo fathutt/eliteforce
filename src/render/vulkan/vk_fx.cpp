@@ -11,6 +11,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "vk_fx.h"
 #include "vk_local.h"
 
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -48,9 +49,21 @@ image_t *ResolveShaderImage( const shader_t *sh ) {
 	if ( sh && sh->stages[0] ) {
 		const textureBundle_t &b = sh->stages[0]->bundle[0];
 		if ( b.numImageAnimations > 0 && b.image[0] != nullptr ) {
-			const int idx = ( b.numImageAnimations > 1 && b.imageAnimationSpeed > 0.0f )
-				? ( static_cast<int>( backEnd.refdef.floatTime * b.imageAnimationSpeed ) % b.numImageAnimations )
-				: 0;
+			const int count = ( b.numImageAnimations > MAX_IMAGE_ANIMATIONS )
+				? MAX_IMAGE_ANIMATIONS : b.numImageAnimations;
+			int idx = 0;
+			if ( count > 1 && b.imageAnimationSpeed > 0.0f ) {
+				const double phase = std::fmod(
+					static_cast<double>( backEnd.refdef.floatTime ) * static_cast<double>( b.imageAnimationSpeed ),
+					static_cast<double>( count ) );
+				idx = static_cast<int>( phase );
+				if ( idx < 0 ) {
+					idx += count;
+				}
+				if ( idx >= count ) {
+					idx %= count;
+				}
+			}
 			if ( b.image[idx] != nullptr ) {
 				return b.image[idx];
 			}

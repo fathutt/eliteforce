@@ -829,6 +829,24 @@ df3_add_cxx_test(nav_build_test        ASAN CXX_STD 20
 	INCLUDES "${CMAKE_SOURCE_DIR}"
 	LIBS detour recast
 )
+
+set(_hub02_libs detour recast)
+set(_hub02_defs "")
+if(BuildBake)
+	list(APPEND _hub02_libs df3_bake_lib)
+	list(APPEND _hub02_defs HUB02_HAVE_BAKE=1)
+endif()
+df3_add_cxx_test(hub02_layout_test     ASAN CXX_STD 20
+	SOURCES
+		hub02_layout_test.cpp
+		"${CMAKE_SOURCE_DIR}/tools/convert/nav_build.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}"
+	DEFINES ${_hub02_defs}
+	LIBS ${_hub02_libs}
+	ARGS "${CMAKE_SOURCE_DIR}"
+)
 set(_hot_reload_libs "")
 set(_hot_reload_defs "")
 if(BuildRmlUi AND TARGET RmlUi::Core)
@@ -1365,6 +1383,27 @@ df3_add_cxx_test(ui_squad_hud_test     ASAN CXX_STD 20
 		ui_squad_hud_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 	DEFINES ${_df3_test_arch_def}
+)
+df3_add_cxx_test(wave1_acceptance_test ASAN CXX_STD 20
+	SOURCES
+		wave1_acceptance_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/ef1_icarus.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/ef1_entity_map.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/ef_stitch.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/convert/nav_build.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/tiki_fx_convert.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/efx_convert.cpp"
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}"
+		"${CMAKE_SOURCE_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
+	LIBS detour recast dffx
+	ARGS "${CMAKE_SOURCE_DIR}"
 )
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

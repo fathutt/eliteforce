@@ -35,6 +35,7 @@ sys.path.insert(0, str(REPO_ROOT / "tools"))
 sys.path.insert(0, str(REPO_ROOT / "tools/migrate"))
 import blender_bridge as bb
 import ef_dfo_io as dio
+import ef_fx02_upgrade as fx02
 
 
 # ---------------------------------------------------------------------------
@@ -58,6 +59,7 @@ bpy.ops.import_scene.gltf(filepath=in_glb)
 
 skip_uv_mats = tuple(m.lower() for m in cfg.get("skip_uv_mats", []))
 fake_light_mats = tuple(m.lower() for m in cfg.get("fake_light_mats", []))
+preserve_light_mats = tuple(m.lower() for m in cfg.get("preserve_light_mats", []))
 terrain_mats = ("swamp", "dirt", "rock", "grass", "cliff", "sand", "snow", "terrain",
                 "foliage", "tree", "leaf", "bark", "mud", "water", "sky", "lcars", "glass")
 has_lights = bool(cfg.get("has_lights", False))
@@ -74,14 +76,18 @@ split_chunks = 0
 unwrapped = 0
 wn_applied = 0
 
-# 1. Strip fake additive light-volume / flare meshes when real LITS exist.
+# 1. Strip fake additive light-volume / flare meshes when real LITS exist (preserving forcefields/panels).
 if has_lights and fake_light_mats:
     for obj in list(bpy.context.scene.objects):
         if obj.type != "MESH" or obj.data is None:
             continue
         me = obj.data
         mat_names = [m.name.lower() if m else "" for m in me.materials]
-        fake_idx = {i for i, mn in enumerate(mat_names) if any(fk in mn for fk in fake_light_mats)}
+        fake_idx = {
+            i for i, mn in enumerate(mat_names)
+            if any(fk in mn for fk in fake_light_mats)
+            and not any(pr in mn for pr in preserve_light_mats)
+        }
         if not fake_idx:
             continue
         if len(fake_idx) == len(mat_names) and len(mat_names) > 0:
@@ -552,13 +558,7 @@ print(f"blender art02-models: processed={len(jobs)}")
 # ---------------------------------------------------------------------------
 # World mode driver
 
-FAKE_LIGHT_MATS = [
-    "lights/volume_",
-    "light_volume_",
-    "singularity/flare_",
-    "singularity/redflare",
-    "fake_light",
-]
+FAKE_LIGHT_MATS = list(fx02.FAKE_CONE_TOKENS) + list(fx02.FAKE_FLARE_TOKENS)
 
 SKIP_UV_MATS = [
     "skies/", "sky/", "skyportal", "water_", "lakewater", "wfall",
@@ -567,13 +567,18 @@ SKIP_UV_MATS = [
 
 
 def upgrade_one_world(game: str, wid: str, blender: Path, stage_root: Path, force: bool) -> dict:
-    scene_glb = DATA_ROOT / game / "level/src" / wid / "scene.glb"
+    src_dir = DATA_ROOT / game / "level/src" / wid
+    scene_glb = src_dir / "scene.glb"
     if not scene_glb.is_file():
         raise FileNotFoundError(f"Missing {scene_glb}")
 
     orig_gltf, _ = bb.read_glb(scene_glb)
     if not force and orig_gltf.get("asset", {}).get("extras", {}).get("art02_geo"):
         return {"game": game, "id": wid, "status": "skipped_already_art02"}
+
+    # FX-02: Replace decorative glow/flare/lightcone cards with misc_light_cone + KHR lights.
+    fx02.upgrade_world_fake_glow_cards(src_dir, dry_run=False, force=force)
+    orig_gltf, _ = bb.read_glb(scene_glb)
 
     has_lights = len(orig_gltf.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights", [])) > 0
     job_dir = Path(tempfile.mkdtemp(prefix=f"art02w_{os.getpid()}_", dir=str(stage_root)))
@@ -588,6 +593,7 @@ def upgrade_one_world(game: str, wid: str, blender: Path, stage_root: Path, forc
         cfg = {
             "has_lights": has_lights,
             "fake_light_mats": FAKE_LIGHT_MATS,
+            "preserve_light_mats": list(fx02.PRESERVE_MAT_TOKENS),
             "skip_uv_mats": SKIP_UV_MATS,
             "lm_chunk_m": 55.0,
             "uv_angle_deg": 66.0,
@@ -620,6 +626,10 @@ def upgrade_one_world(game: str, wid: str, blender: Path, stage_root: Path, forc
         gltf, bin_blob = bb.read_glb(out_stage)
         gltf, bin_blob = bb.strip_embedded_images_and_compact(gltf, bin_blob)
         restored = bb.transplant_df3_extras(gltf, orig_gltf)
+        # Restore pristine KHR_lights_punctual intensities/nodes before writing so Blender cannot dim lights.
+        orig_khr = orig_gltf.get("extensions", {}).get("KHR_lights_punctual", {})
+        if orig_khr.get("lights"):
+            gltf.setdefault("extensions", {})["KHR_lights_punctual"] = orig_khr
         gltf.setdefault("asset", {}).setdefault("extras", {})["art02_geo"] = 1
 
         tmp_out = scene_glb.with_suffix(".glb.tmp")

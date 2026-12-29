@@ -10,11 +10,14 @@ later version".
 */
 
 #include "tools/migrate/ef1_entity_map.h"
+#include "tools/migrate/bsp_level.h"
 #include "tools/migrate/ef1_icarus.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <sstream>
@@ -48,6 +51,21 @@ std::string ShiftOriginZ(const std::string& originStr, double dz)
 	z += dz;
 	char buf[96];
 	std::snprintf(buf, sizeof(buf), "%.6g %.6g %.6g", x, y, z);
+	return buf;
+}
+
+std::string MultiplyScaleStr(const std::string& rawScale, double factor)
+{
+	double cur = 1.0;
+	if (!rawScale.empty())
+	{
+		char* end = nullptr;
+		const double parsed = std::strtod(rawScale.c_str(), &end);
+		if (end && end != rawScale.c_str() && std::isfinite(parsed) && parsed > 0.0)
+			cur = parsed;
+	}
+	char buf[64];
+	std::snprintf(buf, sizeof(buf), "%.6g", cur * factor);
 	return buf;
 }
 
@@ -513,10 +531,11 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 			e.Set("classname", isEnemyActor ? "monster_generic" : "script_model");
 			e.Set("model", tikModel);
 			const bool isNativeEf1 = (tikModel.rfind("models/ef1_char/", 0) == 0);
-			// EF2 humanoids are ~90u tall vs Q3/EF1 56u corridors; native EF1 .mdr models are 1:1.
-			if (!e.Has("scale") && !isNativeEf1)
-				e.Set("scale", "0.68");
-			if (e.Has("origin") && !isNativeEf1)
+			// SCALE-01: EF2 humanoids spawn at native 1.0 inside 1.45x EF1 corridors;
+			// native EF1 .mdr models scale up by 1.45x. Shift all Q3 +24 origins to floor z=0.
+			if (isNativeEf1)
+				e.Set("scale", MultiplyScaleStr(e.Get("scale"), kEf1ToEf2Scale));
+			if (e.Has("origin"))
 				e.Set("origin", ShiftOriginZ(e.Get("origin"), -24.0));
 			if (isEnemyActor)
 			{
@@ -577,6 +596,7 @@ Ef1EntityMapResult MapEf1EntitiesToEf2(const std::string& rawEntities, const std
 					e.Set("classname", "script_model");
 				}
 				e.Set("model", mdl);
+				e.Set("scale", MultiplyScaleStr(e.Get("scale"), kEf1ToEf2Scale));
 				e.Erase("health");
 				e.Erase("splashdamage");
 				e.Erase("splashradius");

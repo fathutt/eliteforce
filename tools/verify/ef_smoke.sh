@@ -137,7 +137,7 @@ wait 80
 skipcinematic
 wait 40
 skipcinematic
-wait 40
+wait 180
 screenshot_tga ef2_sfa
 wait 5
 devmap s02e05_enterprise_siege

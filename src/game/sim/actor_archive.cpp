@@ -138,7 +138,8 @@ char actor_flag_strings[ ACTOR_FLAG_MAX ][ 32 ] =
    "immediateactivate",
    "cannotdisintegrate",
    "cannotuse",
-   "cannotfreeze"
+   "cannotfreeze",
+   "stitch_dormant"
 
    };
 
@@ -1008,6 +1009,14 @@ void Actor::Archive( Archiver &arc )
 	arc.ArchiveBool( &_downedState );
 	arc.ArchiveBool( &_stunnedUnconscious );
 	arc.ArchiveFloat( &_nextZeroGWarnTime );
+	if ( arc.Saving() || level.loadingSavegameVersion >= 11 )
+	{
+		arc.ArchiveInteger( &stitchSection );
+	}
+	else
+	{
+		stitchSection = -1;
+	}
 
 	if ( isThinkOn() )
 		Wakeup();

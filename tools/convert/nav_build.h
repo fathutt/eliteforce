@@ -26,7 +26,12 @@ namespace df3convert
 {
 
 constexpr uint16_t kNavPolyFlagWalk = 0x01;
+constexpr uint16_t kNavPolyFlagCrawl = 0x02;
+constexpr uint16_t kNavPolyFlagLadder = 0x04;
 constexpr uint8_t kNavPolyAreaGround = 0;
+constexpr uint8_t DFNAV_AREA_CRAWL = 1;
+constexpr uint8_t kNavPolyAreaCrawl = DFNAV_AREA_CRAWL;
+constexpr uint8_t kNavPolyAreaLadder = 2;
 
 struct NavBuildOptions
 {
@@ -34,6 +39,7 @@ struct NavBuildOptions
 	float cellSize = 6.0f;
 	float cellHeight = 4.0f;
 	float agentHeight = 64.0f;
+	float crawlAgentHeight = 46.0f; // crouch/crawl Jefferies tube clearance (crouchMaxZ=49)
 	float agentRadius = 12.0f;
 	float agentMaxClimb = 20.0f;
 	float agentMaxSlope = 46.0f;
@@ -44,6 +50,8 @@ struct NavBuildOptions
 	float edgeMaxError = 1.3f;
 	float detailSampleDist = 36.0f;
 	float detailSampleMaxError = 4.0f;
+	bool enableCrawlZones = true;
+	bool enableLadderLinks = true;
 };
 
 struct NavBuildStats
@@ -55,6 +63,8 @@ struct NavBuildStats
 	uint32_t tileGridY = 0;
 	uint32_t builtTiles = 0;
 	uint32_t totalPolys = 0;
+	uint32_t crawlPolys = 0;
+	uint32_t ladderLinks = 0;
 	uint32_t totalVerts = 0;
 };
 

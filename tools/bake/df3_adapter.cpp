@@ -1317,13 +1317,66 @@ bool BuildSceneFromDfw( const dfw::World &world, const Df3AdapterOptions &opts, 
 		}
 	}
 
-	// 4. Compute lightgrid bounds from world model 0 bounds (q3map2 convention).
+	// 4. Compute lightgrid bounds from worldspawn "_lightgrid_bounds", non-annex stitch
+	// sections (excluding is_holodeck_annex = 1), or world model 0 bounds.
 	float mins[3] = { world.info.boundsMin[0], world.info.boundsMin[1], world.info.boundsMin[2] };
 	float maxs[3] = { world.info.boundsMax[0], world.info.boundsMax[1], world.info.boundsMax[2] };
 	if ( !world.models.empty() )
 	{
 		std::memcpy( mins, world.models[0].mins, sizeof( mins ) );
 		std::memcpy( maxs, world.models[0].maxs, sizeof( maxs ) );
+	}
+	bool hasExplicitLightgridBounds = false;
+	for ( const auto &e : entities )
+	{
+		if ( ToLower( e.Get( "classname" ) ) == "worldspawn" && e.Has( "_lightgrid_bounds" ) )
+		{
+			float b0[3] = {}, b1[3] = {};
+			std::istringstream lgss( e.Get( "_lightgrid_bounds" ) );
+			if ( ( lgss >> b0[0] >> b0[1] >> b0[2] >> b1[0] >> b1[1] >> b1[2] ) &&
+				 b1[0] > b0[0] && b1[1] > b0[1] && b1[2] > b0[2] )
+			{
+				std::memcpy( mins, b0, sizeof( mins ) );
+				std::memcpy( maxs, b1, sizeof( maxs ) );
+				hasExplicitLightgridBounds = true;
+			}
+			break;
+		}
+	}
+	if ( !hasExplicitLightgridBounds )
+	{
+		bool sawAnnex = false;
+		bool hasNonAnnexBounds = false;
+		float naMin[3] = { 1e30f, 1e30f, 1e30f };
+		float naMax[3] = { -1e30f, -1e30f, -1e30f };
+		for ( const auto &e : entities )
+		{
+			if ( ToLower( e.Get( "classname" ) ) != "func_teleportdest" )
+				continue;
+			if ( ParseInt( e.Get( "is_holodeck_annex", "0" ), 0 ) != 0 )
+			{
+				sawAnnex = true;
+				continue;
+			}
+			if ( e.Has( "stitch_mins" ) && e.Has( "stitch_maxs" ) )
+			{
+				float smin[3] = {}, smax[3] = {};
+				if ( ParseVec3( e.Get( "stitch_mins" ), smin ) && ParseVec3( e.Get( "stitch_maxs" ), smax ) )
+				{
+					for ( int a = 0; a < 3; ++a )
+					{
+						naMin[a] = std::min( naMin[a], smin[a] );
+						naMax[a] = std::max( naMax[a], smax[a] );
+					}
+					hasNonAnnexBounds = true;
+				}
+			}
+		}
+		if ( sawAnnex && hasNonAnnexBounds && naMax[0] > naMin[0] && naMax[1] > naMin[1] && naMax[2] > naMin[2] )
+		{
+			std::memcpy( mins, naMin, sizeof( mins ) );
+			std::memcpy( maxs, naMax, sizeof( maxs ) );
+		}
 	}
 	bool validBounds = ( maxs[0] > mins[0] && maxs[1] > mins[1] && maxs[2] > mins[2] );
 	if ( validBounds )

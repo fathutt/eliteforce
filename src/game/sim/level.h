@@ -188,6 +188,8 @@ class Level : public Class
 
 		Vector         m_intermission_origin;
 		Vector         m_intermission_angle;
+		int            activeStitchSection;
+		int            loadingSavegameVersion;
 
 		CLASS_PROTOTYPE( Level );
 
@@ -236,6 +238,7 @@ class Level : public Class
 
 	  void			setPlayerDeathThread( const str &threadName );
 	  str			getPlayerDeathThread( void );
+	  void			SetActiveStitchSection( int section );
 	};
 
 extern Level level;
