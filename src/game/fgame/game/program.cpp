@@ -20,7 +20,7 @@
 #include "program.h"
 #include "compiler.h"
 
-inline void type_t::Archive( Archiver &arc )
+void type_t::Archive( Archiver &arc )
 {
 	int i;
 
@@ -77,7 +77,7 @@ inline void type_t::Archive( Archiver &arc )
 }
 
 
-inline void def_t::Archive( Archiver &arc )
+void def_t::Archive( Archiver &arc )
 {
 	Class::Archive( arc );
 
@@ -94,7 +94,7 @@ inline void def_t::Archive( Archiver &arc )
 	//arc.ArchiveObjectPointer( ( Class ** )&type );
 }
 
-inline void dfunction_t::Archive( Archiver &arc )
+void dfunction_t::Archive( Archiver &arc )
 {
 	Class::Archive( arc );
 
@@ -128,7 +128,7 @@ inline void dfunction_t::Archive( Archiver &arc )
 //type_t *forceTypeSave;
 //def_t *forceDefSave;
 
-inline void Program::Archive( Archiver &arc )
+void Program::Archive( Archiver &arc )
 {
 	int i, num;
 	type_t *curtype, *newtype;

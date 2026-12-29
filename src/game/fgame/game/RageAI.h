@@ -158,7 +158,7 @@ class PackageManager
 	public:
 		PackageManager();
 		PackageManager( Actor *actor );
-	   ~PackageManager();
+		virtual ~PackageManager();
 	
 		void RegisterPackage( const str &packageName );
 		void UnregisterPackage( const str &packageName );
@@ -199,7 +199,7 @@ class Personality
    public: 
 		      Personality();
 				Personality( Actor *actor );
-			  ~Personality();
+			  virtual ~Personality();
 
       void  SetBehaviorTendency( const str& packageName , float tendency );
       void  SetTendency ( const str& tendencyName , float tendencyValue );

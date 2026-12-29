@@ -165,8 +165,7 @@ void ClassDef::BuildResponseList( void )
 	}
 	
 	num = Event::NumEventCommands();
-	responseLookup = ( Response ** )new char[ sizeof( Response * ) * num ];
-	memset( responseLookup, 0, sizeof( Response * ) * num );
+	responseLookup = new Response *[ num ]();
 	
 	set = new qboolean[ num ];
 	memset( set, 0, sizeof( qboolean ) * num );
@@ -353,31 +352,30 @@ CLASS_DECLARATION( NULL, Class, NULL )
 
 void * Class::operator new( size_t s )
 {
-	int *p;
-	
-	if ( s == 0 )
-		return 0;
-	
-	s += sizeof( int );
+	// Preserve 16-byte / max_align_t alignment on x86_64 (matching debug layout).
+	const size_t headerSize = 16;
+	const size_t totalSize = headerSize + ( s > 0 ? s : 1 );
+	size_t *p;
 #if defined( GAME_DLL )
-	p = ( int * )gi.Malloc( s );
+	p = ( size_t * )gi.Malloc( (int)totalSize );
 #elif defined( CGAME_DLL )
-	p = ( int * )cgi.Malloc( s );
+	p = ( size_t * )cgi.Malloc( (int)totalSize );
 #else
-	p = ( int * )Z_TagMalloc( s, TAG_CLIENT );
+	p = ( size_t * )Z_TagMalloc( (int)totalSize, TAG_CLIENT );
 #endif
-	*p = s;
-	totalmemallocated += s;
+	p[ 0 ] = totalSize;
+	totalmemallocated += (int)totalSize;
 	numclassesallocated++;
-	return p + 1;
+	return (byte *)p + headerSize;
 }
 
 void Class::operator delete( void *ptr )
 {
-	int *p;
-	
-	p = ( ( int * )ptr ) - 1;
-	totalmemallocated -= *p;
+	if ( !ptr )
+		return;
+	const size_t headerSize = 16;
+	size_t *p = ( size_t * )( (byte *)ptr - headerSize );
+	totalmemallocated -= (int)p[ 0 ];
 	numclassesallocated--;
 #if defined( GAME_DLL )
 	gi.Free( p );

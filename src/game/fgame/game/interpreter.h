@@ -66,7 +66,7 @@ class Interpreter : public Listener
       void                 StackTrace( void );
       void                 Profile( void );
       void                 RunError( const char *error, ... );
-	  inline void			NullEntityError( const dstatement_t* statement ); //should be const but can't be
+	  void			NullEntityError( const dstatement_t* statement ); //should be const but can't be
       void                 ThreadCall( const Interpreter *source, dfunction_t	*newf, int args );
       int                  EnterFunction( dfunction_t *func );
       int                  LeaveFunction( void );

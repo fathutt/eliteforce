@@ -213,7 +213,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor &self )
 		if ( _spotted )
 			{
 			transitionToState( COVERCOMBAT_WRW_SPOTTED );
-			BEHAVIOR_EVALUATING;
+			return BEHAVIOR_EVALUATING;
 			}
 
 		stateResult = evaluateStateChangePostureDuck();
@@ -300,7 +300,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor &self )
 		if ( _spotted )
 			{
 			transitionToState( COVERCOMBAT_WRW_SPOTTED );
-			BEHAVIOR_EVALUATING;
+			return BEHAVIOR_EVALUATING;
 			}
 
 		stateResult = evaluateRotate();
@@ -344,7 +344,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor &self )
 		if ( _spotted )
 			{
 			transitionToState( COVERCOMBAT_WRW_SPOTTED );
-			BEHAVIOR_EVALUATING;
+			return BEHAVIOR_EVALUATING;
 			}
 
 		stateResult = evaluateStateDucked();
@@ -362,7 +362,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor &self )
 		if ( _spotted )
 			{
 			transitionToState( COVERCOMBAT_WRW_SPOTTED );
-			BEHAVIOR_EVALUATING;
+			return BEHAVIOR_EVALUATING;
 			}
 
 		stateResult = evaluateRotate();

@@ -15,7 +15,7 @@
 // DESCRIPTION:
 
 #include "teammateroster.hpp"
-#include "GameplayManager.h"
+#include <qcommon/gameplaymanager.h>
 
 TeammateRoster* TeammateRoster::_instance = 0;
 

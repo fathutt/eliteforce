@@ -32,7 +32,7 @@ class HeadWatcher
    public:
        HeadWatcher();
        HeadWatcher( Actor *actor );
-      ~HeadWatcher();
+      virtual ~HeadWatcher();
 
       void SetWatchTarget( Entity *ent );
       void SetWatchTarget( const str &targetName );

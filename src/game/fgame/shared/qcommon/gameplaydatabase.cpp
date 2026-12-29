@@ -1329,7 +1329,7 @@ GameplayObject* GameplayDatabase::_createFromScope(const str& scope)
 bool GameplayDatabase::_addToHashTable(GameplayObject *object)
 {
 	if ( !object )
-		false;
+		return false;
 
 	bool collisionFlag = false;
 

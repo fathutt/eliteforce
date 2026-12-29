@@ -36,7 +36,7 @@ class CombatSubsystem
 	public:
 		CombatSubsystem();
 		CombatSubsystem( Actor *actor );
-		~CombatSubsystem();
+		virtual ~CombatSubsystem();
 		
 		bool CanAttackTarget			 ( Entity *target							);
 		bool CanAttackTargetFrom		 ( Entity *target , const Vector &startPos );		      		

@@ -84,7 +84,7 @@ void BSpline::Clear( void )
 	has_orientation = false;
 }
 
-inline float BSpline::EvalNormal( float u, Vector& pos, Vector& orient )
+float BSpline::EvalNormal( float u, Vector& pos, Vector& orient )
 {
 	int		segment_id;
 	float		B[ 4 ];
@@ -145,7 +145,7 @@ inline float BSpline::EvalNormal( float u, Vector& pos, Vector& orient )
 	return speed;
 }
 
-inline float BSpline::EvalLoop( float t, Vector& pos, Vector& orient )
+float BSpline::EvalLoop( float t, Vector& pos, Vector& orient )
 {
 	Vector	retval;
 	Vector   ang;
@@ -208,7 +208,7 @@ inline float BSpline::EvalLoop( float t, Vector& pos, Vector& orient )
 	return speed;
 }
 
-inline float BSpline::EvalClamp( float t, Vector& pos, Vector& orient )
+float BSpline::EvalClamp( float t, Vector& pos, Vector& orient )
 {
 	Vector	retval;
 	Vector   ang;

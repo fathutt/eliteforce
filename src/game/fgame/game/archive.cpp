@@ -391,7 +391,7 @@ qboolean Archiver::Create( const char *name, qboolean file_harderror )
 	return true;
 }
 
-inline void Archiver::CheckRead( void )
+void Archiver::CheckRead( void )
 {
 	assert( archivemode == ARCHIVE_READ );
 	if ( !fileerror && ( archivemode != ARCHIVE_READ ) )
@@ -400,7 +400,7 @@ inline void Archiver::CheckRead( void )
 	}
 }
 
-inline void Archiver::CheckWrite( void )
+void Archiver::CheckWrite( void )
 {
 	assert( archivemode == ARCHIVE_WRITE );
 	if ( !fileerror && ( archivemode != ARCHIVE_WRITE ) )
@@ -409,7 +409,7 @@ inline void Archiver::CheckWrite( void )
 	}
 }
 
-inline size_t Archiver::ReadSize( void )
+size_t Archiver::ReadSize( void )
 {
 	size_t s;
 	
@@ -422,7 +422,7 @@ inline size_t Archiver::ReadSize( void )
 	return s;
 }
 
-inline void Archiver::CheckSize( int type, size_t size )
+void Archiver::CheckSize( int type, size_t size )
 {
 	size_t s;
 	
@@ -437,12 +437,12 @@ inline void Archiver::CheckSize( int type, size_t size )
 	}
 }
 
-inline void Archiver::WriteSize( size_t size )
+void Archiver::WriteSize( size_t size )
 {
 	gi.FS_Write( &size, sizeof( size ), file );
 }
 
-inline int Archiver::ReadType( void )
+int Archiver::ReadType( void )
 {
 	int t;
 	
@@ -456,12 +456,12 @@ inline int Archiver::ReadType( void )
 	return ARC_NULL;
 }
 
-inline void Archiver::WriteType( int type )
+void Archiver::WriteType( int type )
 {
 	gi.FS_Write( &type, sizeof( type ), file );
 }
 
-inline void Archiver::CheckType( int type )
+void Archiver::CheckType( int type )
 {
 	int t;
 	
@@ -485,7 +485,7 @@ inline void Archiver::CheckType( int type )
 
 //#define ARCHIVE_USE_TYPES 1
 
-inline void Archiver::ArchiveData( int type, void *data, size_t size )
+void Archiver::ArchiveData( int type, void *data, size_t size )
 {
 	if ( archivemode == ARCHIVE_READ )
 	{

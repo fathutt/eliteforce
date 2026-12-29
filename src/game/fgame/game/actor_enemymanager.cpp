@@ -980,7 +980,9 @@ void EnemyManager::TrySleep( void )
 				// and this was ruining the framerate... I do not believe this is going to have any 
 				// detrimental side effects. 
 				//
-				if ( ( act->mode == ACTOR_MODE_IDLE ) && !(player->flags & FL_NOTARGET) && gi.inPVS( player->centroid, act->centroid ) || act->sensoryPerception->WithinVisionDistance(player) || gi.inPVS( player->centroid, act->centroid ) )
+				if ( ( ( act->mode == ACTOR_MODE_IDLE ) && !(player->flags & FL_NOTARGET) && gi.inPVS( player->centroid, act->centroid ) ) ||
+					act->sensoryPerception->WithinVisionDistance(player) ||
+					gi.inPVS( player->centroid, act->centroid ) )
 				{
 					act->last_time_active = level.time;
 				}

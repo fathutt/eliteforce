@@ -4495,7 +4495,7 @@ void Entity::SetControllerTag
 // Returns:		None
 // 
 //===============================================================
-inline void Entity::SetFullTraceEvent
+void Entity::SetFullTraceEvent
 (
 	Event *ev
 )
@@ -6334,7 +6334,7 @@ void Entity::AddToSoundManager
    SoundMan.AddEntity( this );
 	}
 
-inline qboolean Entity::HitSky
+qboolean Entity::HitSky
 	(
 	const trace_t *trace
 	)
@@ -6529,7 +6529,7 @@ void Entity::DetachAllChildren(Event *ev)
 		}
 	}
 
-inline void Entity::Archive( Archiver &arc )
+void Entity::Archive( Archiver &arc )
 {
 	int tempInt;
 	qboolean is_archived;
@@ -6874,7 +6874,7 @@ inline void Entity::Archive( Archiver &arc )
 
 // Animate interface
 
-inline int Entity::CurrentFrame
+int Entity::CurrentFrame
 	(
    bodypart_t part
 	)
@@ -6886,7 +6886,7 @@ inline int Entity::CurrentFrame
 		return 0;
 	}
 
-inline int Entity::CurrentAnim
+int Entity::CurrentAnim
 	(
    bodypart_t part
 	)
@@ -6960,7 +6960,7 @@ void Entity::ExecuteProgram
 
 // BindInfo interface
 
-inline BindInfo *CreateBindInfo( void )
+BindInfo *CreateBindInfo( void )
 	{
 	BindInfo *new_bind_info;
 
@@ -7765,7 +7765,7 @@ qboolean Entity::MorphChannelMatches
 	return false;
 	}
 
-inline MorphInfo *CreateMorphInfo( void )
+MorphInfo *CreateMorphInfo( void )
 	{
 	MorphInfo *new_morph_info;
 

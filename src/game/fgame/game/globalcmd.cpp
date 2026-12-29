@@ -2934,7 +2934,7 @@ void CThread::ProcessCommand( int argc, const char **argv )
 	}
 }
 
-inline void CThread::Archive( Archiver &arc )
+void CThread::Archive( Archiver &arc )
 {
 	int exists;
 	

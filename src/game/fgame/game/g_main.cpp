@@ -64,15 +64,13 @@ Abort the server with a game error
 void G_Error( int level, const char *fmt, ... )
 {
 	va_list	argptr;
-	char		error[ 4096 ];
+	thread_local char error[ 4096 ];
 	
 	va_start( argptr, fmt );
 	vsnprintf( error, sizeof( error ), fmt, argptr );
 	va_end( argptr );
 	
-	assert( 0 );
-	
-	throw error;
+	throw static_cast<const char *>( error );
 }
 
 /*

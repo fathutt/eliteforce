@@ -44,7 +44,7 @@ class EnemyManager
 	public: 
 		 EnemyManager();
 		 EnemyManager( Actor *actor );
-		~EnemyManager();
+		 virtual ~EnemyManager();
 
 		void			FindHighestHateEnemy();
 		void			FindNextEnemy();

@@ -216,7 +216,7 @@ BehaviorReturnCode_t	Talk::Evaluate
 			animDone = false;		
 		}
 
-	if ( !self.GetActorFlag(ACTOR_FLAG_PLAYING_DIALOG_ANIM) && !self.GetActorFlag(ACTOR_FLAG_DIALOG_PLAYING) && !self.talkMode == TALK_HEADWATCH )
+	if ( !self.GetActorFlag(ACTOR_FLAG_PLAYING_DIALOG_ANIM) && !self.GetActorFlag(ACTOR_FLAG_DIALOG_PLAYING) && self.talkMode != TALK_HEADWATCH )
 		{
 		self.SetAnim( "idle" );
 		animDone = true;

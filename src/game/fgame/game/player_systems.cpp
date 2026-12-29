@@ -4362,7 +4362,7 @@ void Player::addFinishingMove( Event *ev )
 		fm->direction = 1;
 	else if ( dirstr == "left" )
 		fm->direction = 2;
-	else if ( dirstr = "right" )
+	else if ( dirstr == "right" )
 		fm->direction = 3;
 	else 
 		fm->direction = 0; // Front default

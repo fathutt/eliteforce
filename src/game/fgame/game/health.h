@@ -38,6 +38,7 @@ class HealthInventoryItem : public Item
 	public:
 		CLASS_PROTOTYPE( HealthInventoryItem );
 	
+		using Item::Use;
 		virtual void		processGameplayData( Event *ev );
 		void				Use( Event *ev );
 

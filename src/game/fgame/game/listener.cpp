@@ -2308,7 +2308,7 @@ void Event::Archive( Archiver &arc )
 		if ( arc.Loading() )
 			returntype = new EventArgDef;
 		
-		arc.ArchiveObject( ( Class * )&returntype );
+		arc.ArchiveObject( ( Class * )returntype );
 	}	
 }
 
@@ -2356,7 +2356,7 @@ qboolean Listener::EventPending( Event &ev )
 	return false;
 }
 
-inline qboolean Listener::CheckEventFlags( Event *event )
+qboolean Listener::CheckEventFlags( Event *event )
 {
 #ifdef GAME_DLL
 	// Special handling of console events

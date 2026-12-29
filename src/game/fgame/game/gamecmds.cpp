@@ -187,7 +187,7 @@ qboolean G_ProcessClientCommand( gentity_t *ent )
 			ev->AddToken( gi.argv( i ) );
 		}
 		
-		if ( !Q_stricmpn( cmd, "ai_", 2 ) )
+		if ( !Q_stricmpn( cmd, "ai_", 3 ) )
 		{
 			return thePathManager.ProcessEvent( ev );
 		}

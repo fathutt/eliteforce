@@ -68,7 +68,7 @@ class MovementSubsystem
 	public:
 		 MovementSubsystem();
 		 MovementSubsystem( Actor *actor );
-		~MovementSubsystem();
+		 virtual ~MovementSubsystem();
 
 		qboolean					CanMoveTo( const Vector &pos );
 		bool						CanWalkTowardsPoint( const Vector &goalPoint, const int mask = -1);

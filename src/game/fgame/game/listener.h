@@ -195,8 +195,24 @@ class EventVar : public Class
                            {
                            type        = ev.type;
                            dirtyFlags  = ev.dirtyFlags;
+                           stringValue = ev.stringValue;
+                           vectorValue = ev.vectorValue;
                            intValue    = ev.intValue;
                            floatValue  = ev.floatValue;
+                           };
+
+                        EventVar &operator=( const EventVar &ev )
+                           {
+                           if ( this != &ev )
+                              {
+                              type        = ev.type;
+                              dirtyFlags  = ev.dirtyFlags;
+                              stringValue = ev.stringValue;
+                              vectorValue = ev.vectorValue;
+                              intValue    = ev.intValue;
+                              floatValue  = ev.floatValue;
+                              }
+                           return *this;
                            };
 
                         EventVar( const char *text );

@@ -35,7 +35,7 @@ class SensoryPerception
 	public:
 		   SensoryPerception();
 			SensoryPerception(Actor *actor );
-		  ~SensoryPerception();		
+		   virtual ~SensoryPerception();		
 		  
 			// Sense functions
          void SenseEnemies();

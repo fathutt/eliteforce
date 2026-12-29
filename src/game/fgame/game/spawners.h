@@ -123,6 +123,7 @@ class RandomSpawn : public Spawn
 
 	public:
       CLASS_PROTOTYPE( RandomSpawn );
+      using Spawn::Think;
 
 
 							RandomSpawn();

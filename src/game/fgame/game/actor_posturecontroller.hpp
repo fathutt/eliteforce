@@ -42,7 +42,7 @@ class PostureController
 	public:
 						PostureController();
 						PostureController( Actor *actor );
-					   ~PostureController();
+					   virtual ~PostureController();
 
 		virtual void	Archive( Archiver &arc );		 
 		void			DoArchive( Archiver &arc , Actor *actor );

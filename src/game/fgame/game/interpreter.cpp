@@ -29,7 +29,7 @@ CLASS_DECLARATION( Listener, Interpreter, NULL )
 	{ NULL, NULL }
 };
 
-inline void Interpreter::Archive( Archiver &arc )
+void Interpreter::Archive( Archiver &arc )
 {
 	int i;
 
@@ -220,8 +220,24 @@ void Interpreter::StackTrace( void )
 		return;
 	}
 	
-	pr_stack[ pr_depth ].f = pr_xfunction;
-	for( i = pr_depth; i >= 0; i-- )
+	if ( pr_depth < MAX_STACK_DEPTH )
+	{
+		pr_stack[ pr_depth ].f = pr_xfunction;
+		i = pr_depth;
+	}
+	else
+	{
+		if ( !pr_xfunction )
+		{
+			Com_Printf( "<NO FUNCTION>\n" );
+		}
+		else
+		{
+			Com_Printf( "%12s : %s\n", pr_xfunction->s_file.c_str(), pr_xfunction->s_name.c_str() );
+		}
+		i = MAX_STACK_DEPTH - 1;
+	}
+	for( ; i >= 0; i-- )
 	{
 		f = pr_stack[ i ].f;
 		
@@ -310,7 +326,7 @@ Interpreter::EntityError
 Prints an error message and stack trace when an entity error is found.
 ====================
 */
-inline void Interpreter::NullEntityError( const dstatement_t* statement )
+void Interpreter::NullEntityError( const dstatement_t* statement )
 {
 	str filename( program->filenames[ statement->file - 1 ] );
 	Com_Printf( "===============================================\n\n" );
