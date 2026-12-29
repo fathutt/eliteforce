@@ -82,52 +82,11 @@ found:
     return index;
 }
 
-#if 0
-bool vk_try_merge_surface_sprite_cmd(vk_ss_group_t *group, int firstInstance, int instanceCount)
-{
-	uint32_t i;
-	int new_start, new_end, start, end;
-
-    new_start = firstInstance;
-    new_end = firstInstance + instanceCount;
-
-    for ( i = 0; i < group->num_commands; i++ )
-	{
-        vk_ss_group_cmd_t *cmd = &group->cmd[i];
-        start = cmd->firstInstance;
-        end = cmd->firstInstance + cmd->numInstances;
-
-        if ( new_end == start ) // merge before
-		{
-            cmd->firstInstance = new_start;
-            cmd->numInstances += instanceCount;
-            return true;
-        }
-		else if ( new_start == end )  // merge after
-		{
-            cmd->numInstances += instanceCount;
-            return true;
-        }
-		else if ( new_start >= start && new_end <= end ) // skip
-		{
-            return true;
-        }
-    }
-
-    return false;
-}
-#endif
-
 void vk_push_surface_sprites_cmd( const vk_ss_group_def_t *def, int firstInstance, int instanceCount ) 
 {
 	uint32_t group_id = vk_find_ss_group_ext( def );
 
 	vk_ss_group_t *group = &tr.ss.groups[group_id];
-    
-#if 0
-	if ( vk_try_merge_surface_sprite_cmd( group, firstInstance, instanceCount ) ) 
-        return;
-#endif
 
 	if ( group->num_commands < SS_MAX_GROUP_CMD ) 
 	{

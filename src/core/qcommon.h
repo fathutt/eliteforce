@@ -733,10 +733,6 @@ inline int Round(float value)
 	return((int)floorf(value + 0.5f));
 }
 
-// Persistent data store API
-bool PD_Store ( const char *name, const void *data, size_t size );
-const void *PD_Load ( const char *name, size_t *size );
-
 uint32_t ConvertUTF8ToUTF32( const char *utf8CurrentChar, const char **utf8NextChar );
 int      Q_UTF8SeqLen( const char *s );
 int      Q_UTF8PrevOffset( const char *s, int offset );

@@ -60,8 +60,6 @@
 #include "program.h"
 #include "lexer.h"
 
-#define	MAX_ERRORS		10
-
 typedef struct
    {
 	int				code;		               // first statement
@@ -81,7 +79,8 @@ typedef struct
    def_t		*type_c;
    } opcode_t;
 
-extern	opcode_t	pr_opcodes[ 99 ];		      // sized by initialization
+extern	opcode_t	pr_opcodes[];		      // sized by initialization
+extern	const size_t	pr_opcode_count;
 
 enum 
    {
@@ -162,7 +161,9 @@ enum
 	OP_OR,
 	
 	OP_BITAND,
-	OP_BITOR
+	OP_BITOR,
+
+	OP_COUNT
    };
 
 class Compiler

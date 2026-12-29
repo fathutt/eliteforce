@@ -20,8 +20,6 @@
 
 #include "program.h"
 
-#define	MAX_FRAMES	256
-
 extern	int		type_size[ 6 ];
 
 extern	type_t	type_void;

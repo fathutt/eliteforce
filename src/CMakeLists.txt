@@ -187,7 +187,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/sstring.h"
 		"${SrcDir}/core/stringed_ingame.cpp"
 		"${SrcDir}/core/stringed_ingame.h"
-		"${SrcDir}/core/persistence.cpp"
 		"${SrcDir}/core/tags.h"
 		"${SrcDir}/core/z_memman_pc.cpp"
 		"${SrcDir}/core/qfiles.h"
@@ -241,7 +240,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/asset/dfnav.cpp"
 		"${SrcDir}/asset/ktx2.h"
 		"${SrcDir}/asset/ktx2.cpp"
-		"${SrcDir}/core/scope_guard.h"
 
 		${SharedCommonFiles}
 		)

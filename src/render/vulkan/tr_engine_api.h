@@ -137,9 +137,6 @@ void		WIN_VK_DestroyWindow( void );
 
 // --- the rest --------------------------------------------------------------
 
-bool		PD_Store( const char *name, const void *data, size_t size );
-const void	*PD_Load( const char *name, size_t *size );
-
 // The cached map image and the flags beside it. These were getters in the table
 // because a module cannot see another module's globals; here they are globals,
 // and the accessors that wrapped them are gone with the table.

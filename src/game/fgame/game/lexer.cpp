@@ -48,13 +48,17 @@ def_t	   def_entity;
 def_t	   def_function;
 
 Lexer::Lexer( Program &prg ) 
-	: program( prg )
+	: pr_token{}
+	, pr_token_type( tt_eof )
+	, pr_immediate_type( NULL )
+	, pr_immediate{}
+	, pr_immediate_string{}
+	, program( prg )
 {
 	source_line = 0;
 	pr_file_p = NULL;
 	pr_line_start = NULL;
 	pr_bracelevel = 0;
-	pr_immediate_type = NULL;
 }
 
 /*
@@ -145,7 +149,11 @@ void Lexer::LexString( void )
 			
 			return;
 		}
-		
+
+		if ( len >= ( int )sizeof( pr_token ) - 1 )
+		{
+			ParseError( "String too long" );
+		}
 		pr_token[ len ] = c;
 		len++;
 	}
@@ -166,6 +174,10 @@ float Lexer::LexNumber( void )
 	c = *pr_file_p;
 	do
 	{
+		if ( len >= ( int )sizeof( pr_token ) - 1 )
+		{
+			ParseError( "Number too long" );
+		}
 		pr_token[ len ] = c;
 		len++;
 		pr_file_p++;
@@ -224,6 +236,10 @@ void Lexer::LexEntity( void )
 	c = *pr_file_p;
 	do
 	{
+		if ( len >= ( int )sizeof( pr_token ) - 1 )
+		{
+			ParseError( "Entity name too long" );
+		}
 		pr_token[ len ] = c;
 		len++;
 		pr_file_p++;
@@ -262,6 +278,10 @@ void Lexer::LexName( void )
 	c = *pr_file_p;
 	do
 	{
+		if ( len >= ( int )sizeof( pr_token ) - 1 )
+		{
+			ParseError( "Identifier too long" );
+		}
 		pr_token[ len ] = c;
 		len++;
 		pr_file_p++;
@@ -390,6 +410,10 @@ void Lexer::LexPreprocessor( void )
 	c = *pr_file_p;
 	do
 	{
+		if ( len >= ( int )sizeof( pr_token ) - 1 )
+		{
+			ParseError( "Preprocessor directive too long" );
+		}
 		pr_token[ len ] = c;
 		len++;
 		pr_file_p++;

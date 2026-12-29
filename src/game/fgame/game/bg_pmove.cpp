@@ -1190,7 +1190,7 @@ void PM_CheckCrouchJump(void)
 		 ( ( ( pm->ps->pm_flags & PMF_DUCKED ) && ( pm->ps->pm_flags & PMF_TIME_JUMP_START ) ) || 
 		   ( !( pm->ps->pm_flags & PMF_TIME_JUMP_START ) && ( pm->ps->pm_flags & PMF_JUMP_HELD ) ) ) )
 	{
- 		if(pm->ps->crouchjumpset == qfalse)
+ 		if( !pm->ps->crouchjumpset )
 		{
 			pm->ps->pm_flags |= PMF_TIME_CROUCH_JUMP;
 			pm->ps->crouchjumpset = qtrue;
@@ -1202,7 +1202,7 @@ void PM_CheckCrouchJump(void)
 	//crouch jump is active. Since CheckDuck sets the 
 	//default height down if duck is pressed, this moves
 	//it back up if the player is crouch jumping
-	if(pm->ps->crouchjumpset == qtrue)
+	if( pm->ps->crouchjumpset )
 	{
 		const float ef1Stand = ( pm->ps->pm_defaultviewheight > 0 && pm->ps->pm_defaultviewheight < 64 );
 		pm->ps->viewheight = pm->ps->pm_defaultviewheight;

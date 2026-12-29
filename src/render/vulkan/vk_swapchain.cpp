@@ -317,19 +317,6 @@ void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 		VK_CHECK( vkCreateSemaphore( vk.device, &s, nullptr, &vk.swapchain_rendering_finished[i] ) );
 		VK_SET_OBJECT_NAME( vk.swapchain_rendering_finished[i], va( "swapchain_rendering_finished semaphore %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );
 	}
-#if 0
-    if ( vk.initSwapchainLayout != VK_IMAGE_LAYOUT_UNDEFINED ) {
-        VkCommandBuffer command_buffer = vk_begin_command_buffer();
-
-        for (i = 0; i < vk.swapchain_image_count; i++) {
-            vk_record_image_layout_transition( command_buffer, vk.swapchain_images[i], VK_IMAGE_ASPECT_COLOR_BIT,
-                VK_IMAGE_LAYOUT_UNDEFINED,
-                vk.initSwapchainLayout, 0, 0 );
-        }
-        
-        vk_end_command_buffer( command_buffer, __func__ );
-    }
-#endif
 	for ( i = 0; i < vk.swapchain_image_count; i++ ) {
 		if ( vk.initSwapchainLayout != VK_IMAGE_LAYOUT_UNDEFINED ) {
 			// The Vulkan spec states : Use of a presentable image must occur only after the image is returned by vkAcquireNextImageKHR,

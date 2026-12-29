@@ -15,6 +15,7 @@
 // DESCRIPTION:
 // 
 
+#include <iterator>
 #include "_pch_cpp.h"
 #include "compiler.h"
 
@@ -79,7 +80,7 @@ opcode_t pr_opcodes[] =
 	
 	{ "!",				"NOT_F",		-1, false,	&def_float,		&def_void,		&def_float },
 	{ "!",				"NOT_V",		-1, false,	&def_vector,	&def_void,		&def_float },
-	{ "!",				"NOT_S",		-1, false,	&def_vector,	&def_void,		&def_float },
+	{ "!",				"NOT_S",		-1, false,	&def_string,	&def_void,		&def_float },
 	{ "!",				"NOT_ENT",		-1, false,	&def_entity,	&def_void,		&def_float },
 	{ "!",				"NOT_FNC",		-1, false,	&def_function,	&def_void,		&def_float },
 	
@@ -108,6 +109,9 @@ opcode_t pr_opcodes[] =
 	
 	{ NULL,				NULL,			0,	false,	NULL,			NULL,			NULL }
 };
+
+const size_t pr_opcode_count = std::size( pr_opcodes );
+static_assert( std::size( pr_opcodes ) == OP_COUNT + 1 );
 
 def_t	def_ret;
 def_t	junkdef;

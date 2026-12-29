@@ -120,16 +120,27 @@ PrintStatement
 void Interpreter::PrintStatement( const dstatement_t *s )
 {
 	int i;
-	
-	if ( ( unsigned )s->op < ( sizeof( pr_opcodes ) / sizeof( pr_opcodes[ 0 ] ) ) )
+
+	if ( !s )
 	{
-		Com_Printf( "%s ", pr_opcodes[ s->op ].name );
-		
-		i = static_cast<int>( strlen( pr_opcodes[ s->op ].name ) );
-		for( ; i < 10; i++ )
-		{
-			Com_Printf( " " );
-		}
+		return;
+	}
+
+	if ( ( unsigned )s->op >= ( unsigned )OP_COUNT ||
+		( size_t )s->op >= pr_opcode_count ||
+		!pr_opcodes[ s->op ].name ||
+		!pr_opcodes[ s->op ].opname )
+	{
+		Com_Printf( "<BAD_OP:%u>\n", ( unsigned )s->op );
+		return;
+	}
+
+	Com_Printf( "%s ", pr_opcodes[ s->op ].name );
+
+	i = static_cast<int>( strlen( pr_opcodes[ s->op ].name ) );
+	for( ; i < 10; i++ )
+	{
+		Com_Printf( " " );
 	}
 	
 	if ( ( s->op == OP_IF ) || ( s->op == OP_IFNOT ) )

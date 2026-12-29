@@ -164,12 +164,6 @@ void dfunction_t::Archive( Archiver &arc )
 		arc.ArchiveByte( &parm_type[i] );
 }
 
-// These two pointers are dummy pointers for load/save games.  They MUST stay global because of how
-//   loadgames change the pointer at a later time, hence if they are on the stack it will corrupt the stack.
-
-//type_t *forceTypeSave;
-//def_t *forceDefSave;
-
 void Program::Archive( Archiver &arc )
 {
 	int i, num;
@@ -177,36 +171,6 @@ void Program::Archive( Archiver &arc )
 	def_t *curdef, *newdef;
 
 	Class::Archive( arc );
-
-	/* // Force all of the defs to have indexes
-
-	forceDefSave = &def_void;
-	arc.ArchiveObjectPointer( ( Class ** )&forceDefSave );
-	forceDefSave = &def_string;
-	arc.ArchiveObjectPointer( ( Class ** )&forceDefSave );
-	forceDefSave = &def_float;
-	arc.ArchiveObjectPointer( ( Class ** )&forceDefSave );
-	forceDefSave = &def_vector;
-	arc.ArchiveObjectPointer( ( Class ** )&forceDefSave );
-	forceDefSave = &def_entity;
-	arc.ArchiveObjectPointer( ( Class ** )&forceDefSave );
-	forceDefSave = &def_function;
-	arc.ArchiveObjectPointer( ( Class ** )&forceDefSave );
-
-	// Force all of the types to have indexes
-
-	forceTypeSave = &type_void;
-	arc.ArchiveObjectPointer( ( Class ** )&forceTypeSave );
-	forceTypeSave = &type_string;
-	arc.ArchiveObjectPointer( ( Class ** )&forceTypeSave );
-	forceTypeSave = &type_float;
-	arc.ArchiveObjectPointer( ( Class ** )&forceTypeSave );
-	forceTypeSave = &type_vector;
-	arc.ArchiveObjectPointer( ( Class ** )&forceTypeSave );
-	forceTypeSave = &type_entity;
-	arc.ArchiveObjectPointer( ( Class ** )&forceTypeSave );
-	forceTypeSave = &type_function;
-	arc.ArchiveObjectPointer( ( Class ** )&forceTypeSave ); */
 
 	// NOTE: must archive global data for pointer fixups
 	arc.ArchiveObject( &def_void );

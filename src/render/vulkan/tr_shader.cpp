@@ -4044,14 +4044,6 @@ static void TrimRedundantStageWork( void )
 			if (stages[i].bundle[n].image[0] != nullptr) {
 				lastStage[n] = &stages[i];
 			}
-			// collapsed multi-stage shaders during glow pass: blackimage texture is
-			// used on a non-glow bundle and ComputeTexCoords(), ComputeColors() are
-			// skipped.
-#if 0
-			if ( !stages[i].bundle[n].glow && stages[i + 1].bundle[n].glow ) {
-				continue;
-			}
-#endif
 			if ( EqualTCgen( n, lastStage[ n ], &stages[ i+1 ] ) && (lastStage[n]->tessFlags & (TESS_ST0 << n) ) ) {
 				stages[i + 1].tessFlags &= ~(TESS_ST0 << n);
 			}

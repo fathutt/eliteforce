@@ -638,6 +638,91 @@ void TestMorpheusVmBoundsChecks() {
 	}
 }
 
+bool RunLexerOversizedTokenCheck( const std::string &source ) {
+	constexpr uint64_t kCanary = 0xCAFEBABE12345678ULL;
+	struct GuardedLexer {
+		Program prog;
+		Lexer lex;
+		uint64_t canary;
+		GuardedLexer() : lex( prog ), canary( kCanary ) {}
+	};
+
+	GuardedLexer g;
+	g.lex.SetSource( source.c_str() );
+	bool threwParseError = false;
+	try {
+		g.lex.Lex();
+	} catch ( const char * ) {
+		threwParseError = true;
+	}
+	return threwParseError && g.canary == kCanary;
+}
+
+void TestRef05VmCleanupAndBounds() {
+	Check( pr_opcodes[ OP_NOT_S ].type_a == &def_string,
+		"REF-05: pr_opcodes[OP_NOT_S].type_a == &def_string" );
+
+	const std::string oversizedStr = "\"" + std::string( 2500, 'x' ) + "\"";
+	const std::string oversizedName( 2500, 'a' );
+	const std::string oversizedNum( 2500, '1' );
+
+#if !defined(_WIN32)
+	Check( RunIsolatedChild(
+			[ & ]() -> bool {
+				return RunLexerOversizedTokenCheck( oversizedStr );
+			},
+			"REF-05 LexString oversized token rejection" ),
+		"REF-05: Lexer::LexString rejects > 2048-char string literal via ParseError" );
+	Check( RunIsolatedChild(
+			[ & ]() -> bool {
+				return RunLexerOversizedTokenCheck( oversizedName );
+			},
+			"REF-05 LexName oversized token rejection" ),
+		"REF-05: Lexer::LexName rejects > 2048-char identifier via ParseError" );
+	Check( RunIsolatedChild(
+			[ & ]() -> bool {
+				return RunLexerOversizedTokenCheck( oversizedNum );
+			},
+			"REF-05 LexNumber oversized token rejection" ),
+		"REF-05: Lexer::LexNumber rejects > 2048-char number via ParseError" );
+
+	Check( RunIsolatedChild(
+			[]() -> bool {
+				Interpreter interp;
+				dstatement_t s65{};
+				s65.op = 65; // null sentinel entry in pr_opcodes
+				interp.PrintStatement( &s65 );
+				dstatement_t s90{};
+				s90.op = 90; // past pr_opcodes table end (< old 99 bound)
+				interp.PrintStatement( &s90 );
+				dstatement_t sOob{};
+				sOob.op = 999;
+				interp.PrintStatement( &sOob );
+				return true;
+			},
+			"REF-05 PrintStatement invalid opcode bounds" ),
+		"REF-05: Interpreter::PrintStatement handles invalid opcode indices safely" );
+#else
+	Check( RunLexerOversizedTokenCheck( oversizedStr ),
+		"REF-05: Lexer::LexString rejects > 2048-char string literal via ParseError" );
+	Check( RunLexerOversizedTokenCheck( oversizedName ),
+		"REF-05: Lexer::LexName rejects > 2048-char identifier via ParseError" );
+	Check( RunLexerOversizedTokenCheck( oversizedNum ),
+		"REF-05: Lexer::LexNumber rejects > 2048-char number via ParseError" );
+
+	Interpreter interp;
+	dstatement_t s65{};
+	s65.op = 65;
+	interp.PrintStatement( &s65 );
+	dstatement_t s90{};
+	s90.op = 90;
+	interp.PrintStatement( &s90 );
+	dstatement_t sOob{};
+	sOob.op = 999;
+	interp.PrintStatement( &sOob );
+#endif
+}
+
 } // namespace
 
 int main() {
@@ -649,6 +734,7 @@ int main() {
 	TestEventPoolAndNullDelete();
 	TestTypeAndEventPointerArchive();
 	TestMorpheusVmBoundsChecks();
+	TestRef05VmCleanupAndBounds();
 
 	L_ShutdownEvents();
 

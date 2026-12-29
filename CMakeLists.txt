@@ -604,7 +604,6 @@ set(SharedCommonFiles
 	"${SrcDir}/core/q_string.cpp"
 	"${SrcDir}/core/q_platform.h"
 	"${SrcDir}/core/channels.h"
-	"${SrcDir}/core/statindex.h"
 	"${SrcDir}/core/surfaceflags.h"
 	"${SrcDir}/core/persindex.h"
 	"${SrcDir}/core/invindex.h"
