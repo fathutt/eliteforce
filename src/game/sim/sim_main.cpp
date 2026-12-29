@@ -53,6 +53,7 @@
 #include "focus_interactable.h"
 #include "ai_unified.h"
 #include "actor_acting.h"
+#include "campaign_mechanics.h"
 
 void Hz_ResetPlayerReviveBackup();
 void Hz_ArchivePlayerReviveBackup( Archiver& arc );
@@ -82,6 +83,7 @@ void Hz_ResetLevelManagers()
 	hz_sim::FocusInteractableManager::Get().Reset();
 	hz_sim::UnifiedAiSystem::Get().Reset();
 	hz_sim::ActorActingManager::Get().Reset();
+	hz_sim::CampaignMechanicsManager::Get().Reset();
 }
 
 void Hz_ResetAllManagers()
@@ -505,6 +507,11 @@ extern "C" void G_SpawnEntities( const char *mapname, const char *entities, int 
 			hz_sim::HubScheduleManager::Get().LoadDefaultScript();
 		}
 		level.NewMap( mapname, entities, levelTime );
+		if ( !LoadingServer )
+		{
+			hz_sim::CampaignMechanicsManager::Get().ConfigureForMap( mapname );
+			hz_sim::CampaignMechanicsManager::Get().BindSpawnedWorldEntities();
+		}
 	}
 	
 	catch( const char *error )

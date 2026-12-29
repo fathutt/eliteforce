@@ -598,7 +598,8 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
 bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTraceFn traceWall, void* traceUser,
                                 int viewportWidth, int viewportHeight, float dtSec, CameraFrameOutput& ioCam);
 
-// Optional CAM-02 procedural TNG dialogue director override for unscripted cinematic briefings.
+// Optional CAM-02 / CAM-03 procedural TNG dialogue director override for cutscenes & briefings.
+bool CG_Camera_ShouldOverrideDialogueCam(const hz_sv::PlayerSnapshot& ps, const float speakerPos[3]);
 bool CG_Camera_ApplyDialogueDirector(const df3::camera::TngDialogueInput& in, int viewportWidth, int viewportHeight,
                                      CameraFrameOutput& ioCam);
 void CG_Camera_ResetDialogueDirector();

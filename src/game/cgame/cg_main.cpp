@@ -1041,6 +1041,14 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 			animIn.facialViseme = ls.viseme;
 			animIn.facialVisemeWeight = ls.weight;
 			animIn.facialVoiceEnergy = ls.openness;
+			// CAM-03 + ACT-01: Active dialogue speakers without an explicit pose use
+			// voice-driven BriefingGesture so cutscene conversations look directed & alive.
+			if ( animIn.actingPose == 0 && !animIn.dead && e.number > 0 &&
+				 gFramePlayerSnap.valid && gFramePlayerSnap.dialogEntNum == e.number &&
+				 ls.openness > 0.08f )
+			{
+				animIn.actingPose = 6; // ActingPoseKind::BriefingGesture
+			}
 		}
 	}
 
@@ -2181,6 +2189,32 @@ void UpdateEpisodeAtmosphereAndCookies( const hz_sv::HazardServer *sv,
 		rd.heightFogEnable = qfalse;
 	}
 
+	// ENV-01: publish per-episode 3D LUT, 3D air particles, and procedural starfield / warp streaks.
+	if ( ep )
+	{
+		const auto &atm = ep->atmosphere;
+		if ( !atm.lutName.empty() )
+		{
+			Q_strncpyz( rd.lutName, atm.lutName.c_str(), sizeof( rd.lutName ) );
+			rd.lutIntensity = std::clamp( atm.lutIntensity, 0.0f, 1.0f );
+		}
+		if ( !atm.airParticlesPreset.empty() )
+		{
+			Q_strncpyz( rd.airParticlesPreset, atm.airParticlesPreset.c_str(), sizeof( rd.airParticlesPreset ) );
+			rd.airParticlesDensity = std::clamp( atm.airParticlesDensity, 0.0f, 2.0f );
+		}
+		if ( !atm.skyOrbitalPreset.empty() )
+		{
+			rd.skyOrbitalOverride = qtrue;
+			Q_strncpyz( rd.skyOrbitalPreset, atm.skyOrbitalPreset.c_str(), sizeof( rd.skyOrbitalPreset ) );
+		}
+		if ( atm.skyWarpSpeed > 0.001f )
+		{
+			rd.skyWarpSpeed = std::clamp( atm.skyWarpSpeed, 0.0f, 1.0f );
+			VectorCopy( atm.skyWarpDir, rd.skyWarpDir );
+		}
+	}
+
 	if ( !ep || ep->atmosphere.cookieType.empty() || !sv || !sv->World().IsLoaded() )
 		return;
 
@@ -2555,9 +2589,11 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	if ( !inCutscene )
 		CG_Camera_ApplyThirdPerson( ps, worldWallTrace, sv, rd.width, rd.height, dtSec, camOut );
 
-	// CAM-02: Procedural TNG dialogue director for unscripted cinematic briefings
-	// (hub/EF1 conversations when ps.cinematic is active without a hand-authored .cam).
-	if ( ps.valid && ps.cinematic && !ps.useCamera && dialogSpeakerEnt && dialogSpeakerEnt->number > 0 )
+	// CAM-02 / CAM-03: Aggressive TNG feature-film dialogue director across both EF1 & EF2
+	// cutscenes and briefings (overrides dated 4:3 interior .cam shots while preserving wide
+	// space flybys & CIN-03 space battles).
+	if ( ps.valid && dialogSpeakerEnt && dialogSpeakerEnt->number > 0 &&
+		 CG_Camera_ShouldOverrideDialogueCam( ps, dialogSpeakerEnt->origin ) )
 	{
 		df3::camera::TngDialogueInput dIn{};
 		dIn.speakerId = dialogSpeakerEnt->number;
@@ -2568,14 +2604,41 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		AnglesToAxis( dialogSpeakerEnt->angles, spAxis );
 		VectorCopy( spAxis[0], dIn.speakerFwd );
 
-		dIn.listenerId = 0;
-		dIn.listenerEye[0] = ps.origin[0];
-		dIn.listenerEye[1] = ps.origin[1];
-		dIn.listenerEye[2] = ps.origin[2] + ps.viewheight;
+		// Pick best conversational listener: player if nearby (< 280u), otherwise closest humanoid NPC.
+		int bestListenerId = 0;
+		float bestListenerEye[3] = { ps.origin[0], ps.origin[1], ps.origin[2] + ps.viewheight };
 		vec3_t liAxis[3];
 		AnglesToAxis( ps.viewangles, liAxis );
-		VectorCopy( liAxis[0], dIn.listenerFwd );
+		float bestListenerFwd[3] = { liAxis[0][0], liAxis[0][1], liAxis[0][2] };
+		const float playerDistSq = DistanceSquared( dialogSpeakerEnt->origin, ps.origin );
+		if ( playerDistSq > 280.0f * 280.0f )
+		{
+			float bestDistSq = 280.0f * 280.0f;
+			for ( const auto &cand : gEntScratch )
+			{
+				if ( cand.hidden || cand.bmodel || cand.number <= 0 || cand.number == dialogSpeakerEnt->number ||
+					 cand.parent != kHzEntNone || cand.scale < 0.5f || cand.scale > 1.8f )
+					continue;
+				const float d2 = DistanceSquared( dialogSpeakerEnt->origin, cand.origin );
+				if ( d2 > 24.0f * 24.0f && d2 < bestDistSq )
+				{
+					bestDistSq = d2;
+					bestListenerId = cand.number;
+					bestListenerEye[0] = cand.origin[0];
+					bestListenerEye[1] = cand.origin[1];
+					bestListenerEye[2] = cand.origin[2] + SpeakerEyeOffset( cand );
+					vec3_t ca[3];
+					AnglesToAxis( cand.angles, ca );
+					bestListenerFwd[0] = ca[0][0];
+					bestListenerFwd[1] = ca[0][1];
+					bestListenerFwd[2] = ca[0][2];
+				}
+			}
+		}
 
+		dIn.listenerId = bestListenerId;
+		VectorCopy( bestListenerEye, dIn.listenerEye );
+		VectorCopy( bestListenerFwd, dIn.listenerFwd );
 		dIn.speakerTalking = !ps.dialogSoundPath.empty();
 		dIn.dtSec = dtSec;
 		dIn.traceUser = sv;
@@ -2652,6 +2715,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		const float wp = std::clamp( gWarpPulseSec / 2.5f, 0.0f, 1.0f );
 		rd.fov_x = std::clamp( rd.fov_x + wp * 10.0f, 45.0f, 125.0f );
 		rd.rdflags |= RDF_HYPERSPACE;
+		rd.skyWarpSpeed = std::max( rd.skyWarpSpeed, std::clamp( 0.45f + wp * 0.55f, 0.0f, 1.0f ) );
 	}
 	gLastFovX = rd.fov_x;
 	gLastFovY = rd.fov_y;

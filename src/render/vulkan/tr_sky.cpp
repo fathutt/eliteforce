@@ -268,8 +268,12 @@ static bool ResolveActiveOrbitalParams( df3::sky_orbital::OrbitalParams &out )
 
 	dfw::OrbitalPlanetData dfwOrb{};
 	const bool hasDfw = ( R_DfwGetSkyOrbital( tr.world, &dfwOrb ) != qfalse );
+	const bool hasRefdef = ( backEnd.refdef.skyOrbitalOverride != qfalse && backEnd.refdef.skyOrbitalPreset[0] != '\0' );
+	const bool warpForced = ( r_skyWarp && r_skyWarp->value > 0.001f ) ||
+		( backEnd.refdef.skyWarpSpeed > 0.001f ) ||
+		( ( backEnd.refdef.rdflags & RDF_HYPERSPACE ) != 0 );
 	const bool forced = ( r_skyPlanet && r_skyPlanet->integer > 0 );
-	if ( !hasDfw && !forced ) {
+	if ( !hasDfw && !hasRefdef && !forced && !warpForced ) {
 		return false;
 	}
 
@@ -306,6 +310,10 @@ static bool ResolveActiveOrbitalParams( df3::sky_orbital::OrbitalParams &out )
 		if ( DotProduct( dfwOrb.sunDir, dfwOrb.sunDir ) > 1e-6f ) {
 			VectorCopy( dfwOrb.sunDir, out.sunDir );
 		}
+	} else if ( hasRefdef && df3::sky_orbital::ResolvePreset( backEnd.refdef.skyOrbitalPreset, out ) ) {
+		// Resolved from per-episode / hub refdef skyOrbitalPreset (ENV-01).
+	} else if ( warpForced && !forced ) {
+		df3::sky_orbital::ResolvePreset( "warp_cruise", out );
 	} else {
 		df3::sky_orbital::ResolvePreset( "gas_amber", out );
 	}
@@ -345,8 +353,26 @@ static bool ResolveActiveOrbitalParams( df3::sky_orbital::OrbitalParams &out )
 		}
 	}
 
+	// ENV-01: resolve GPU warp starfield streak speed & travel axis (manual cvar > hyperspace > refdef > preset).
+	if ( backEnd.refdef.skyWarpSpeed > 0.001f ) {
+		out.warpSpeed = Com_Clamp( 0.0f, 1.0f, backEnd.refdef.skyWarpSpeed );
+		if ( DotProduct( backEnd.refdef.skyWarpDir, backEnd.refdef.skyWarpDir ) > 1e-6f ) {
+			VectorCopy( backEnd.refdef.skyWarpDir, out.warpDir );
+		}
+	}
+	if ( ( backEnd.refdef.rdflags & RDF_HYPERSPACE ) != 0 ) {
+		out.warpSpeed = std::max( out.warpSpeed, 0.92f );
+	}
+	if ( r_skyWarp && r_skyWarp->value >= 0.0f ) {
+		out.warpSpeed = Com_Clamp( 0.0f, 1.0f, r_skyWarp->value );
+	}
+	if ( r_skyWarpDir && ParseVec3String( r_skyWarpDir->string, parsed ) ) {
+		VectorCopy( parsed, out.warpDir );
+	}
+
 	df3::sky_orbital::NormalizeOrDefault( out.dir, out.dir, 0.70f, -0.35f, -0.25f );
 	df3::sky_orbital::NormalizeOrDefault( out.sunDir, out.sunDir, -0.55f, 0.65f, 0.52f );
+	df3::sky_orbital::NormalizeOrDefault( out.warpDir, out.warpDir, 1.0f, 0.0f, 0.0f );
 	return true;
 }
 
@@ -354,7 +380,7 @@ static void PopulateSkyOrbitalUniforms( vkUniformGlobal_t &skyGlobal,
 	const df3::sky_orbital::OrbitalParams &p, bool isGroundOverlay )
 {
 	float center[3] = { 0.0f, 0.0f, 0.0f };
-	df3::sky_orbital::ComputePlanetCenter( p.dir, p.angularRadiusDeg, center );
+	df3::sky_orbital::ComputePlanetCenter( p.dir, p.hasPlanet ? p.angularRadiusDeg : 0.0f, center );
 	skyGlobal.skyOrbitalPlanet[0] = center[0];
 	skyGlobal.skyOrbitalPlanet[1] = center[1];
 	skyGlobal.skyOrbitalPlanet[2] = center[2];
@@ -389,6 +415,16 @@ static void PopulateSkyOrbitalUniforms( vkUniformGlobal_t &skyGlobal,
 	skyGlobal.skyOrbitalExtra[1] = Com_Clamp( 0.0f, 2.0f, p.starDensity );
 	skyGlobal.skyOrbitalExtra[2] = Com_Clamp( 0.02f, 0.5f, p.terminatorSoft );
 	skyGlobal.skyOrbitalExtra[3] = isGroundOverlay ? 1.0f : 0.0f;
+
+	skyGlobal.skyWarpParams[0] = p.warpDir[0];
+	skyGlobal.skyWarpParams[1] = p.warpDir[1];
+	skyGlobal.skyWarpParams[2] = p.warpDir[2];
+	skyGlobal.skyWarpParams[3] = Com_Clamp( 0.0f, 1.0f, p.warpSpeed );
+
+	skyGlobal.skyNebulaTint[0] = p.nebulaTint[0];
+	skyGlobal.skyNebulaTint[1] = p.nebulaTint[1];
+	skyGlobal.skyNebulaTint[2] = p.nebulaTint[2];
+	skyGlobal.skyNebulaTint[3] = backEnd.refdef.floatTime;
 }
 
 static void DrawSkyOrbital( const df3::sky_orbital::OrbitalParams &p )
@@ -494,6 +530,9 @@ void R_SkyPlanetCommand_f( void )
 		if ( !r_skyPlanet || r_skyPlanet->integer <= 0 ) Cvar_Set( "r_skyPlanet", "1" );
 		Cvar_Set( "r_skyPlanetRings", Cmd_Argv( 2 ) );
 		CL_RefPrintf( PRINT_ALL, "skyplanet: rings %s\n", Cmd_Argv( 2 ) );
+	} else if ( !Q_stricmp( sub, "warp" ) && argc >= 3 ) {
+		Cvar_Set( "r_skyWarp", Cmd_Argv( 2 ) );
+		CL_RefPrintf( PRINT_ALL, "skyplanet: warp speed %s\n", Cmd_Argv( 2 ) );
 	} else {
 		CL_RefPrintf( PRINT_ALL, "skyplanet: unrecognized arguments (run 'skyplanet status' for usage)\n" );
 	}

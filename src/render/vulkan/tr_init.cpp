@@ -60,6 +60,8 @@ cvar_t	*r_skyPlanetRadius;
 cvar_t	*r_skyPlanetSunDir;
 cvar_t	*r_skyPlanetSpin;
 cvar_t	*r_skyPlanetRings;
+cvar_t	*r_skyWarp;
+cvar_t	*r_skyWarpDir;
 cvar_t	*r_dynamiclight;
 // rjr - removed for hacking
 
@@ -1373,6 +1375,10 @@ void R_Register( void )
 			"SKY-15 orbital planet axial spin speed rad/s (<0 = default)", -1, 5, qfalse },
 		{ &r_skyPlanetRings, "r_skyPlanetRings", "-1", CVAR_TEMP,
 			"SKY-15 orbital planet ring outer radius (<0 = default, 0 = off, >1.35 = on)", -1, 5, qfalse },
+		{ &r_skyWarp, "r_skyWarp", "-1", CVAR_TEMP,
+			"ENV-01 procedural GPU warp starfield streak speed (<0 auto/refdef, 0 off, 0..1 warp)", -1, 1, qfalse },
+		{ &r_skyWarpDir, "r_skyWarpDir", "", CVAR_TEMP,
+			"ENV-01 procedural GPU warp starfield flight axis override \"x y z\"" },
 		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "draw only surfaces at or below this sort key, which is how a sorting question gets an answer" },
 		// NOT LATCHED, AND IT NEVER NEEDED TO BE. Every read of this cvar is
 		// in a frame: R_AddWorldSurface asks it per surface per frame, the

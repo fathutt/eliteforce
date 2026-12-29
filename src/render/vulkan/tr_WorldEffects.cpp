@@ -796,6 +796,11 @@ void RB_RenderAirParticles( void )
 		R_GetPostProcessAirParticles( &nameA, &nameB, &blend, &volDensity, tintColor, &tintWeight );
 		presetA = df3::air_particles::ParsePresetName( nameA ? nameA : "" );
 		presetB = df3::air_particles::ParsePresetName( nameB ? nameB : "" );
+		if ( presetA == df3::air_particles::Preset::None && presetB == df3::air_particles::Preset::None &&
+		     backEnd.refdef.airParticlesPreset[0] != '\0' ) {
+			presetA = df3::air_particles::ParsePresetName( backEnd.refdef.airParticlesPreset );
+			volDensity = ( backEnd.refdef.airParticlesDensity > 0.0f ) ? backEnd.refdef.airParticlesDensity : 1.0f;
+		}
 		effectiveDensity = Com_Clamp( 0.0f, 2.0f, volDensity * cvarDensity );
 		if ( ( presetA == df3::air_particles::Preset::None && presetB == df3::air_particles::Preset::None ) ||
 		     effectiveDensity <= 0.001f ) {

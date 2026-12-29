@@ -638,6 +638,21 @@ void RE_BeginScene( const refdef_t *fd ) {
 		VectorClear( tr.refdef.spaceRimColor );
 	}
 
+	// ENV-01: per-frame procedural starfield/warp/airParticles/LUT defaults from cgame campaign manifest
+	// (explicit user console cvars r_skyPlanet*/r_skyWarp/r_airParticlesPreset/r_lut always win).
+	tr.refdef.skyOrbitalOverride = fd->skyOrbitalOverride;
+	Q_strncpyz( tr.refdef.skyOrbitalPreset, fd->skyOrbitalPreset, sizeof( tr.refdef.skyOrbitalPreset ) );
+	tr.refdef.skyWarpSpeed = Com_Clamp( 0.0f, 1.0f, fd->skyWarpSpeed );
+	if ( DotProduct( fd->skyWarpDir, fd->skyWarpDir ) > 1e-6f ) {
+		VectorCopy( fd->skyWarpDir, tr.refdef.skyWarpDir );
+	} else {
+		VectorSet( tr.refdef.skyWarpDir, 1.0f, 0.0f, 0.0f );
+	}
+	Q_strncpyz( tr.refdef.airParticlesPreset, fd->airParticlesPreset, sizeof( tr.refdef.airParticlesPreset ) );
+	tr.refdef.airParticlesDensity = ( fd->airParticlesDensity > 0.0f ) ? Com_Clamp( 0.0f, 2.0f, fd->airParticlesDensity ) : 1.0f;
+	Q_strncpyz( tr.refdef.lutName, fd->lutName, sizeof( tr.refdef.lutName ) );
+	tr.refdef.lutIntensity = ( fd->lutIntensity > 0.0f ) ? Com_Clamp( 0.0f, 1.0f, fd->lutIntensity ) : 0.75f;
+
 	// CAM-01: hard editorial cut snaps auto-exposure immediately instead of ramping from previous shot.
 	if ( ( fd->rdflags & RDF_CAMERA_CUT ) && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
 		vk.tonemap.exposure_known = qfalse;

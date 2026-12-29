@@ -34,6 +34,12 @@ campaign {
 			parts: m2l0-sfa, m2l1-sfa, m2l2-sfa
 			legacy_maps: m2l3-sfa
 			ambient_set: "sfa_campus", "outdoor"
+			atmosphere {
+				lut: "starfleet_clean"
+				lut_intensity: 0.60
+				air_particles: "dust_motes"
+				air_particles_density: 0.45
+			}
 		}
 		s02e02 {
 			number: 2
@@ -61,6 +67,11 @@ campaign {
 				cookie_contrast: 0.78
 				cookie_volumetric: 0.95
 				cookie_max_lights: 2
+				lut: "deep_space_noir"
+				lut_intensity: 0.78
+				air_particles: "dust_motes"
+				air_particles_density: 0.85
+				sky_orbital_preset: "deep_space"
 			}
 		}
 		s02e03 {
@@ -89,6 +100,11 @@ campaign {
 				cookie_contrast: 0.75
 				cookie_volumetric: 0.80
 				cookie_max_lights: 2
+				lut: "deep_space_noir"
+				lut_intensity: 0.70
+				air_particles: "mist_motes"
+				air_particles_density: 0.65
+				sky_orbital_preset: "gas_teal"
 			}
 		}
 		s02e04 {
@@ -100,6 +116,12 @@ campaign {
 			map: s02e04_drull_ruins1
 			parts: m5l1a-drull_ruins1, m5l1b-drull_ruins1, m5l2a-drull_ruins1, m5l2b-drull_ruins1, m5l2c-drull_ruins1
 			ambient_set: "drull_ruins_hall", "canyon"
+			atmosphere {
+				lut: "alien_desert"
+				lut_intensity: 0.72
+				air_particles: "dust_motes"
+				air_particles_density: 0.80
+			}
 		}
 		s02e05 {
 			number: 5
@@ -110,6 +132,13 @@ campaign {
 			map: s02e05_enterprise_siege
 			parts: m6l0-attack, m6-deck1_bridge_redalert, m6-deck8_redalert, m6-deck16_engineering, m6-exterior
 			ambient_set: "ent_corridor", "corridor"
+			atmosphere {
+				lut: "deep_space_noir"
+				lut_intensity: 0.76
+				air_particles: "ash_embers"
+				air_particles_density: 0.70
+				sky_orbital_preset: "deep_space"
+			}
 		}
 		s02e06 {
 			number: 6
@@ -120,6 +149,12 @@ campaign {
 			map: s02e06_attrexian_colony
 			parts: m7l1a-attrexian_colony, m7l1b-attrexian_colony, m7l2a-attrexian_colony, m7l2b-attrexian_colony, m7l2c-attrexian_colony
 			ambient_set: "attrexian_colony", "outdoor"
+			atmosphere {
+				lut: "alien_desert"
+				lut_intensity: 0.68
+				air_particles: "ash_embers"
+				air_particles_density: 0.65
+			}
 		}
 		s02e07 {
 			number: 7
@@ -130,6 +165,12 @@ campaign {
 			map: s02e07_drull_ruins2
 			parts: m8l1a-drull_ruins2, m8l1b-drull_ruins2, m8l2a-drull_ruins2, m8l2b-drull_ruins2
 			ambient_set: "drull_ruins_hall", "canyon"
+			atmosphere {
+				lut: "alien_desert"
+				lut_intensity: 0.74
+				air_particles: "jungle_spores"
+				air_particles_density: 0.75
+			}
 		}
 		s02e08 {
 			number: 8
@@ -156,6 +197,11 @@ campaign {
 				cookie_contrast: 0.78
 				cookie_volumetric: 0.85
 				cookie_max_lights: 2
+				lut: "klingon_amber"
+				lut_intensity: 0.76
+				air_particles: "ash_embers"
+				air_particles_density: 0.75
+				sky_orbital_preset: "arid_red"
 			}
 		}
 		s02e09 {
@@ -184,6 +230,11 @@ campaign {
 				cookie_contrast: 0.80
 				cookie_volumetric: 0.90
 				cookie_max_lights: 2
+				lut: "romulan_teal"
+				lut_intensity: 0.78
+				air_particles: "mist_motes"
+				air_particles_density: 0.70
+				sky_orbital_preset: "romulan_space"
 			}
 		}
 		hub {
@@ -195,6 +246,15 @@ campaign {
 			parts: ent-deck1_bridge, ent-deck7a, ent-deck7b, ent-deck7c, ent-deck8, ent-deck11, ent-deck16_engineering, ent-training1, ent-training2, ent-training3, ent-training4
 			ambient_set: "ent_corridor", "corridor"
 			is_hub: yes
+			atmosphere {
+				lut: "starfleet_clean"
+				lut_intensity: 0.62
+				air_particles: "dust_motes"
+				air_particles_density: 0.42
+				sky_orbital_preset: "warp_cruise"
+				sky_warp_speed: 0.62
+				sky_warp_dir: "1.0 0.0 0.0"
+			}
 		}
 	}
 

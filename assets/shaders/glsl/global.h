@@ -563,6 +563,11 @@ STRUCT (
 		VEC4				( tacticalScanParams )
 		// Localized ellipsoidal shield impact flare (CIN-03): xyz model-local hit unit dir, w angular spread.
 		VEC4				( overlayHitDir )
+		// Procedural deep-space nebula & warp starfield streaks in skyorbital.frag (ENV-01):
+		// skyWarpParams: xyz unit ship travel axis, w warp speed [0..1] (0 = static starfield).
+		// skyNebulaTint: rgb linear galactic nebula tint, w elapsed warp time (s).
+		VEC4				( skyWarpParams )
+		VEC4				( skyNebulaTint )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

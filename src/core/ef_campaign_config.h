@@ -44,6 +44,15 @@ struct CampaignAtmosphere
 	float cookieContrast = 0.80f;
 	float cookieVolumetric = 0.0f;
 	int cookieMaxLights = 5;
+
+	// ENV-01: per-episode 3D .cube LUT, 3D air particles, and procedural starfield / warp sky.
+	std::string lutName;
+	float lutIntensity = 0.72f;
+	std::string airParticlesPreset;
+	float airParticlesDensity = 1.0f;
+	std::string skyOrbitalPreset;
+	float skyWarpSpeed = 0.0f;
+	float skyWarpDir[3] = { 1.0f, 0.0f, 0.0f };
 };
 
 struct CampaignEpisode

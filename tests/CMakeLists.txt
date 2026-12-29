@@ -1413,6 +1413,9 @@ set(_hz_wave2a_sim_srcs
 	"${CMAKE_SOURCE_DIR}/src/game/sim/focus_interactable.cpp"
 	"${CMAKE_SOURCE_DIR}/src/game/sim/ai_unified.cpp"
 	"${CMAKE_SOURCE_DIR}/src/game/sim/actor_acting.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/campaign_mechanics.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/hub_schedule.cpp"
+	"${CMAKE_SOURCE_DIR}/src/game/sim/transporter_enhancer.cpp"
 	"${CMAKE_SOURCE_DIR}/src/game/sim/borg_adapt.cpp"
 	"${CMAKE_SOURCE_DIR}/src/game/sim/borg_alcove.cpp"
 	"${CMAKE_SOURCE_DIR}/src/game/sim/squad_command.cpp"
@@ -1455,6 +1458,18 @@ df3_add_cxx_test(act01_acting_ik_test  ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/server/hz_anim_runtime.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(wave2b_camp_env_cam_test ASAN CXX_STD 20
+	SOURCES
+		wave2b_camp_env_cam_test.cpp
+		${_hz_wave2a_sim_srcs}
+		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_camera.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
+	DEFINES ${_df3_test_arch_def}
+	ARGS "${CMAKE_SOURCE_DIR}"
 )
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

@@ -995,6 +995,15 @@ typedef struct trRefdef_s {
 	vec3_t				spaceFillColor;
 	vec3_t				spaceRimColor;
 
+	qboolean			skyOrbitalOverride;
+	char				skyOrbitalPreset[32];
+	float				skyWarpSpeed;
+	vec3_t				skyWarpDir;
+	char				airParticlesPreset[32];
+	float				airParticlesDensity;
+	char				lutName[32];
+	float				lutIntensity;
+
 	// 1 bits will prevent the associated area from rendering at all
 	byte				areamask[MAX_MAP_AREA_BYTES];
 	qboolean			areamaskModified;			// qtrue if areamask changed since last scene
@@ -1932,6 +1941,8 @@ extern cvar_t	*r_skyPlanetRadius;		// SKY-15: angular half-angle override in deg
 extern cvar_t	*r_skyPlanetSunDir;		// SKY-15: orbital sun direction override "x y z"
 extern cvar_t	*r_skyPlanetSpin;		// SKY-15: axial spin speed override rad/s (<0 = default)
 extern cvar_t	*r_skyPlanetRings;		// SKY-15: planetary ring outer radius (<0 = default, 0 = off)
+extern cvar_t	*r_skyWarp;				// ENV-01: GPU warp starfield streak speed (<0 = auto, 0..1 = manual)
+extern cvar_t	*r_skyWarpDir;			// ENV-01: GPU warp flight axis override "x y z"
 void R_SkyPlanetCommand_f( void );
 extern cvar_t	*r_dynamiclight;		// dynamic lights enabled/disabled
 // rjr - removed for hacking

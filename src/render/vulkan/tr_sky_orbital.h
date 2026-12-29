@@ -41,6 +41,10 @@ struct OrbitalParams {
 	float ringInner        = 1.35f; // In planet radii
 	float ringOuter        = 0.0f;  // <= ringInner disables rings
 	uint32_t style         = static_cast<uint32_t>( PlanetStyle::GasGiant );
+	bool hasPlanet         = true;  // false for pure deep_space / borg_nebula / warp_cruise
+	float nebulaTint[3]    = { 0.011f, 0.016f, 0.032f };
+	float warpSpeed        = 0.0f;  // [0..1] GPU warp starfield streak speed
+	float warpDir[3]       = { 1.0f, 0.0f, 0.0f };
 };
 
 inline void NormalizeOrDefault( const float in[3], float out[3], float dx, float dy, float dz ) {
@@ -163,18 +167,65 @@ inline bool ResolvePreset( const char *name, OrbitalParams &out ) {
 		p.cloudCoverage = 0.48f;
 		p.spinSpeed = 0.012f;
 		p.style = static_cast<uint32_t>( PlanetStyle::Terrestrial );
+	} else if ( StrEqualsIgnoreCase( name, "deep_space" ) ) {
+		p.hasPlanet = false;
+		p.angularRadiusDeg = 0.0f;
+		p.starDensity = 1.35f;
+		p.nebulaTint[0] = 0.010f; p.nebulaTint[1] = 0.016f; p.nebulaTint[2] = 0.036f;
+	} else if ( StrEqualsIgnoreCase( name, "borg_nebula" ) ) {
+		p.hasPlanet = false;
+		p.angularRadiusDeg = 0.0f;
+		p.starDensity = 1.25f;
+		p.nebulaTint[0] = 0.008f; p.nebulaTint[1] = 0.044f; p.nebulaTint[2] = 0.018f;
+	} else if ( StrEqualsIgnoreCase( name, "romulan_space" ) ) {
+		p.hasPlanet = false;
+		p.angularRadiusDeg = 0.0f;
+		p.starDensity = 1.30f;
+		p.nebulaTint[0] = 0.007f; p.nebulaTint[1] = 0.032f; p.nebulaTint[2] = 0.038f;
+	} else if ( StrEqualsIgnoreCase( name, "delta_quadrant" ) ) {
+		p.hasPlanet = true;
+		p.dir[0] = 0.52f; p.dir[1] = 0.44f; p.dir[2] = 0.30f;
+		p.angularRadiusDeg = 13.5f;
+		p.atmoRatio = 1.10f;
+		p.atmoColor[0] = 0.42f; p.atmoColor[1] = 0.72f; p.atmoColor[2] = 1.00f;
+		p.atmoThickness = 1.20f;
+		p.surfaceColorA[0] = 0.46f; p.surfaceColorA[1] = 0.62f; p.surfaceColorA[2] = 0.78f;
+		p.surfaceColorB[0] = 0.24f; p.surfaceColorB[1] = 0.30f; p.surfaceColorB[2] = 0.52f;
+		p.cloudCoverage = 0.42f;
+		p.spinSpeed = 0.011f;
+		p.starDensity = 1.40f;
+		p.nebulaTint[0] = 0.022f; p.nebulaTint[1] = 0.014f; p.nebulaTint[2] = 0.046f;
+		p.ringNormal[0] = -0.22f; p.ringNormal[1] = 0.34f; p.ringNormal[2] = 0.914f;
+		p.ringInner = 1.38f;
+		p.ringOuter = 2.15f;
+		p.style = static_cast<uint32_t>( PlanetStyle::AridRocky );
+	} else if ( StrEqualsIgnoreCase( name, "warp_cruise" ) ) {
+		p.hasPlanet = false;
+		p.angularRadiusDeg = 0.0f;
+		p.starDensity = 1.35f;
+		p.nebulaTint[0] = 0.008f; p.nebulaTint[1] = 0.016f; p.nebulaTint[2] = 0.040f;
+		p.warpSpeed = 0.62f;
+		p.warpDir[0] = 1.0f; p.warpDir[1] = 0.0f; p.warpDir[2] = 0.0f;
 	} else {
 		return false;
 	}
 	NormalizeOrDefault( p.dir, p.dir, 1.0f, 0.0f, 0.0f );
 	NormalizeOrDefault( p.sunDir, p.sunDir, -0.55f, 0.65f, 0.52f );
+	NormalizeOrDefault( p.warpDir, p.warpDir, 1.0f, 0.0f, 0.0f );
 	out = p;
 	return true;
 }
 
 // Places a unit-radius planet sphere along unitDir so it subtends angularRadiusDeg.
 // Center distance d = 1 / sin(rad); ray origin is at (0, 0, 0).
+// Returns (0,0,0) when angularRadiusDeg <= 0.01 (pure deep_space / warp_cruise mode).
 inline void ComputePlanetCenter( const float unitDir[3], float angularRadiusDeg, float outCenter[3] ) {
+	if ( angularRadiusDeg <= 0.01f ) {
+		outCenter[0] = 0.0f;
+		outCenter[1] = 0.0f;
+		outCenter[2] = 0.0f;
+		return;
+	}
 	float d[3];
 	NormalizeOrDefault( unitDir, d, 1.0f, 0.0f, 0.0f );
 	const float deg = std::clamp( angularRadiusDeg, 2.0f, 80.0f );
@@ -215,6 +266,36 @@ inline float Smoothstep( float edge0, float edge1, float x ) {
 	}
 	const float t = std::clamp( ( x - edge0 ) / denom, 0.0f, 1.0f );
 	return t * t * ( 3.0f - 2.0f * t );
+}
+
+// ENV-01: Pure CPU twin of skyorbital.frag cylindrical warp basis & pole attenuation.
+inline void BuildWarpBasis( const float warpDirIn[3], float outFwd[3], float outRight[3], float outUp[3] ) {
+	NormalizeOrDefault( warpDirIn, outFwd, 1.0f, 0.0f, 0.0f );
+	const float refUp[3] = { 0.0f, ( std::fabs( outFwd[2] ) < 0.92f ) ? 0.0f : 1.0f,
+	                         ( std::fabs( outFwd[2] ) < 0.92f ) ? 1.0f : 0.0f };
+	const float rawR[3] = {
+		outFwd[1] * refUp[2] - outFwd[2] * refUp[1],
+		outFwd[2] * refUp[0] - outFwd[0] * refUp[2],
+		outFwd[0] * refUp[1] - outFwd[1] * refUp[0]
+	};
+	NormalizeOrDefault( rawR, outRight, 0.0f, 1.0f, 0.0f );
+	outUp[0] = outRight[1] * outFwd[2] - outRight[2] * outFwd[1];
+	outUp[1] = outRight[2] * outFwd[0] - outRight[0] * outFwd[2];
+	outUp[2] = outRight[0] * outFwd[1] - outRight[1] * outFwd[0];
+}
+
+// Evaluates finite, pole-safe warp streak envelope factor in [0, 1] for unit rayDir.
+inline float EvalWarpPoleAttenuation( const float rayDir[3], const float warpDir[3], float warpSpeed ) {
+	if ( !std::isfinite( warpSpeed ) || warpSpeed <= 0.001f ) {
+		return 0.0f;
+	}
+	float r[3], w[3];
+	NormalizeOrDefault( rayDir, r, 1.0f, 0.0f, 0.0f );
+	NormalizeOrDefault( warpDir, w, 1.0f, 0.0f, 0.0f );
+	const float cosT = std::clamp( r[0] * w[0] + r[1] * w[1] + r[2] * w[2], -1.0f, 1.0f );
+	const float sinT = std::sqrt( std::max( 1.0f - cosT * cosT, 1e-5f ) );
+	const float poleMask = Smoothstep( 0.035f, 0.24f, sinT );
+	return poleMask * std::clamp( warpSpeed, 0.0f, 1.0f );
 }
 
 // Day/night terminator lighting factor in [0, 1] matching skyorbital.frag.

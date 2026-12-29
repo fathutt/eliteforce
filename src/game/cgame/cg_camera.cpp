@@ -495,8 +495,8 @@ void CG_Camera_Init(intptr_t (*syscall)(const intptr_t*))
                 reinterpret_cast<intptr_t>("cg_fovAspectAdjust"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
                 reinterpret_cast<intptr_t>("Hor+ FOV scaling across widescreen aspect ratios"));
         CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarCinematicDirector),
-                reinterpret_cast<intptr_t>("cg_cinematicDirector"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
-                reinterpret_cast<intptr_t>("TNG procedural dialogue camera director (CAM-02)"));
+                reinterpret_cast<intptr_t>("cg_cinematicDirector"), reinterpret_cast<intptr_t>("2"), CVAR_ARCHIVE,
+                reinterpret_cast<intptr_t>("TNG cutscene director (0 off, 1 unscripted only, 2 aggressive CAM-03)"));
         CamTrap(CG_CVAR_REGISTER, reinterpret_cast<intptr_t>(&gCvarFirstPersonModern),
                 reinterpret_cast<intptr_t>("cg_firstPersonModern"), reinterpret_cast<intptr_t>("1"), CVAR_ARCHIVE,
                 reinterpret_cast<intptr_t>("modern tactile FPS camera and weapon inertia (ENG-40)"));
@@ -527,6 +527,38 @@ void CG_Camera_Reset()
 void CG_Camera_ResetDialogueDirector()
 {
     gCam.dialogueDirector.Reset();
+}
+
+bool CG_Camera_ShouldOverrideDialogueCam(const hz_sv::PlayerSnapshot& ps, const float speakerPos[3])
+{
+    if (!ps.valid || !speakerPos) {
+        return false;
+    }
+    int mode = 2;
+    if (gCvarsRegistered && gCamSyscall) {
+        CamTrap(CG_CVAR_UPDATE, reinterpret_cast<intptr_t>(&gCvarCinematicDirector));
+        mode = gCvarCinematicDirector.integer;
+    }
+    if (mode <= 0) {
+        return false;
+    }
+    const bool inCut = (ps.cinematic || ps.useCamera || ps.letterbox > 0.01f);
+    if (!inCut) {
+        return false;
+    }
+    if (!ps.useCamera) {
+        return true;
+    }
+    if (mode < 2) {
+        return false;
+    }
+    // CAM-03: Override close/interior 4:3 retail dialogue .cam shots (<= 460u from speaker,
+    // non-flyby FOV < 105 deg) while preserving wide space-ship flybys & CIN-03 space battles.
+    if (ps.fov >= 105.0f) {
+        return false;
+    }
+    const float camDist = Dist3(ps.cameraOrigin, speakerPos);
+    return (camDist <= 460.0f);
 }
 
 bool CG_Camera_ApplyDialogueDirector(const df3::camera::TngDialogueInput& in, int viewportWidth, int viewportHeight,

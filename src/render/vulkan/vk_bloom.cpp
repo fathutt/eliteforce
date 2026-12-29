@@ -1927,6 +1927,11 @@ qboolean vk_run_post_process( qboolean reopenFor2D )
 			std::string nameB = cvarOverride.empty() ? s_ppState.lutB : std::string();
 			float blend = cvarOverride.empty() ? s_ppState.lutBlend : 0.0f;
 			float strength = cvarOverride.empty() ? s_ppState.lutStrength : 1.0f;
+			if ( cvarOverride.empty() && nameA.empty() && backEnd.refdef.lutName[0] != '\0' ) {
+				nameA = df3::lut::NormalizeLutName( backEnd.refdef.lutName );
+				strength = ( backEnd.refdef.lutIntensity > 0.0f )
+					? Com_Clamp( 0.0f, 1.0f, backEnd.refdef.lutIntensity ) : 0.75f;
+			}
 
 			const LoadedColorLut *lutA = vk_resolve_color_lut( nameA );
 			const LoadedColorLut *lutB = ( blend > 0.0001f ) ? vk_resolve_color_lut( nameB ) : nullptr;

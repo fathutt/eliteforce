@@ -58,6 +58,11 @@ campaign {
 				cookie_contrast: 0.82
 				cookie_volumetric: 1.15
 				cookie_max_lights: 2
+				lut: "borg_emerald"
+				lut_intensity: 0.78
+				air_particles: "jungle_spores"
+				air_particles_density: 0.65
+				sky_orbital_preset: "borg_nebula"
 			}
 		}
 		s01e02 {
@@ -69,6 +74,13 @@ campaign {
 			map: s01e02_voyager_boarded
 			parts: voy1, voy2, voy3, voy4, voy5
 			ambient_set: "voyhalls", "corridor"
+			atmosphere {
+				lut: "deep_space_noir"
+				lut_intensity: 0.68
+				air_particles: "ash_embers"
+				air_particles_density: 0.55
+				sky_orbital_preset: "delta_quadrant"
+			}
 		}
 		s01e03 {
 			number: 3
@@ -96,6 +108,11 @@ campaign {
 				cookie_contrast: 0.72
 				cookie_volumetric: 0.80
 				cookie_max_lights: 2
+				lut: "romulan_teal"
+				lut_intensity: 0.65
+				air_particles: "mist_motes"
+				air_particles_density: 0.75
+				sky_orbital_preset: "deep_space"
 			}
 		}
 		s01e04 {
@@ -125,6 +142,11 @@ campaign {
 				cookie_contrast: 0.78
 				cookie_volumetric: 0.90
 				cookie_max_lights: 2
+				lut: "klingon_amber"
+				lut_intensity: 0.70
+				air_particles: "dust_motes"
+				air_particles_density: 0.85
+				sky_orbital_preset: "deep_space"
 			}
 		}
 		s01e05 {
@@ -154,6 +176,11 @@ campaign {
 				cookie_contrast: 0.84
 				cookie_volumetric: 1.25
 				cookie_max_lights: 2
+				lut: "borg_emerald"
+				lut_intensity: 0.82
+				air_particles: "jungle_spores"
+				air_particles_density: 0.75
+				sky_orbital_preset: "borg_nebula"
 			}
 		}
 		s01e06 {
@@ -181,6 +208,11 @@ campaign {
 				cookie_contrast: 0.75
 				cookie_volumetric: 0.80
 				cookie_max_lights: 2
+				lut: "deep_space_noir"
+				lut_intensity: 0.75
+				air_particles: "dust_motes"
+				air_particles_density: 0.70
+				sky_orbital_preset: "gas_teal"
 			}
 		}
 		s01e07 {
@@ -192,6 +224,13 @@ campaign {
 			map: s01e07_cargo_outbreak
 			parts: voy15, voy16, voy17
 			ambient_set: "voyhalls", "corridor"
+			atmosphere {
+				lut: "starfleet_clean"
+				lut_intensity: 0.65
+				air_particles: "dust_motes"
+				air_particles_density: 0.55
+				sky_orbital_preset: "delta_quadrant"
+			}
 		}
 		s01e08 {
 			number: 8
@@ -219,6 +258,11 @@ campaign {
 				cookie_contrast: 0.80
 				cookie_volumetric: 1.00
 				cookie_max_lights: 2
+				lut: "klingon_amber"
+				lut_intensity: 0.76
+				air_particles: "ash_embers"
+				air_particles_density: 0.90
+				sky_orbital_preset: "gas_crimson"
 			}
 		}
 		s01e09 {
@@ -248,6 +292,11 @@ campaign {
 				cookie_contrast: 0.84
 				cookie_volumetric: 1.30
 				cookie_max_lights: 2
+				lut: "borg_emerald"
+				lut_intensity: 0.80
+				air_particles: "jungle_spores"
+				air_particles_density: 0.70
+				sky_orbital_preset: "borg_nebula"
 			}
 		}
 		hub {
@@ -260,6 +309,15 @@ campaign {
 			legacy_maps: brig
 			ambient_set: "voyhalls", "corridor"
 			is_hub: yes
+			atmosphere {
+				lut: "starfleet_clean"
+				lut_intensity: 0.62
+				air_particles: "dust_motes"
+				air_particles_density: 0.42
+				sky_orbital_preset: "warp_cruise"
+				sky_warp_speed: 0.58
+				sky_warp_dir: "1.0 0.0 0.0"
+			}
 		}
 	}
 

@@ -189,6 +189,7 @@ set(HZ_SIM_SOURCES
 	"${GameDir}/sim/weapon_events.cpp"
 	"${GameDir}/sim/weapon_fire.cpp"
 	"${GameDir}/sim/weapon_overheat.cpp"
+	"${GameDir}/sim/campaign_mechanics.cpp"
 	"${GameDir}/sim/work.cpp"
 	"${GameDir}/sim/worldspawn.cpp"
 	"${GameDir}/sim/zerog_system.cpp"

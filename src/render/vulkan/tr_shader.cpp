@@ -4185,6 +4185,63 @@ static void FinalizeShaderScratch( void )
 
 	SetSortAndFogPass( stage );
 
+#ifdef USE_VBO_SS
+	// ENV-01: Auto-populate 3D vertical grass surfaceSprites on outdoor terrain grass/moss
+	// materials (SFA, Drull, Attrexian, Holodeck Temple/Western) without re-baking .dfw.
+	if ( !shader.isSky && !shader.polygonOffset && shader.lightmapIndex[0] >= 0 &&
+		 shader.surface_sprites.num_stages == 0 && stage > 0 && stage < MAX_SHADER_STAGES &&
+		 shader.name[0] )
+	{
+		char lowName[MAX_QPATH];
+		Q_strncpyz( lowName, shader.name, sizeof( lowName ) );
+		Q_strlwr( lowName );
+		const bool isOutdoorGrass =
+			( strstr( lowName, "sfgrass" ) != nullptr ||
+			  strstr( lowName, "newgrass" ) != nullptr ||
+			  strstr( lowName, "1_grass" ) != nullptr ||
+			  strstr( lowName, "t_grass" ) != nullptr ||
+			  strstr( lowName, "grassdirt" ) != nullptr ||
+			  strstr( lowName, "mossground" ) != nullptr ) &&
+			strstr( lowName, "trim" ) == nullptr &&
+			strstr( lowName, "wall" ) == nullptr &&
+			strstr( lowName, "models/" ) == nullptr;
+		if ( isOutdoorGrass )
+		{
+			image_t *grassImg = R_FindImageFile( "texture/env/grass_tuft",
+				IMGFLAG_MIPMAP | IMGFLAG_PICMIP | IMGFLAG_CLAMPTOEDGE, 0 );
+			if ( grassImg && grassImg != tr.defaultImage )
+			{
+				shaderStage_t *ssStage = &stages[stage];
+				Com_Memset( ssStage, 0, sizeof( *ssStage ) );
+				ssStage->active = qtrue;
+				ssStage->numTexBundles = 1;
+				ssStage->bundle[0].image[0] = grassImg;
+				ssStage->bundle[0].tcGen = TCGEN_TEXTURE;
+				ssStage->bundle[0].rgbGen = CGEN_EXACT_VERTEX;
+				ssStage->bundle[0].alphaGen = AGEN_IDENTITY;
+				ssStage->stateBits = GLS_ATEST_GE_80 | GLS_DEPTHMASK_TRUE;
+				ssStage->ss = (surfaceSprite_t *)R_Hunk_Alloc( sizeof( surfaceSprite_t ), h_low );
+				Com_Memset( ssStage->ss, 0, sizeof( *ssStage->ss ) );
+				ssStage->ss->type = SURFSPRITE_VERTICAL;
+				ssStage->ss->width = 16.0f;
+				ssStage->ss->height = 14.0f;
+				ssStage->ss->density = 2.2f;
+				ssStage->ss->wind = 0.35f;
+				ssStage->ss->windIdle = 0.25f;
+				ssStage->ss->fadeDist = 720.0f;
+				ssStage->ss->fadeMax = 960.0f;
+				ssStage->ss->fadeScale = 0.5f;
+				ssStage->ss->fxAlphaStart = 1.0f;
+				ssStage->ss->fxAlphaEnd = 0.0f;
+				ssStage->ss->facing = SURFSPRITE_FACING_NORMAL;
+				ssStage->ss->cards = 2;
+				shader.surface_sprites.num_stages = 1;
+				stage++;
+			}
+		}
+	}
+#endif
+
 	shader.tessFlags = TESS_XYZ;
 	stages[0].tessFlags = TESS_RGBA0 | TESS_ST0;
 

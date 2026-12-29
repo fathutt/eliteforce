@@ -311,6 +311,16 @@ typedef struct {
 	vec3_t		spaceFillColor;
 	vec3_t		spaceRimColor;
 
+	// Per-frame procedural starfield, orbital planet, warp streaks, air particles & LUT (ENV-01).
+	qboolean	skyOrbitalOverride;
+	char		skyOrbitalPreset[32];
+	float		skyWarpSpeed;
+	vec3_t		skyWarpDir;
+	char		airParticlesPreset[32];
+	float		airParticlesDensity;
+	char		lutName[32];
+	float		lutIntensity;
+
 	// text messages for deform text shaders
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 } refdef_t;

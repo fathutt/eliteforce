@@ -389,6 +389,16 @@ bool LoadCampaignConfigFromBuffer(const char* text, size_t len, const std::strin
 					if (!dfscript::Int(*n, ep.atmosphere.cookieMaxLights, err))
 						return false;
 				}
+				ReadFirstText(atm->Kid("lut"), ep.atmosphere.lutName, true);
+				if (!parseFloat("lut_intensity", ep.atmosphere.lutIntensity))
+					return false;
+				ReadFirstText(atm->Kid("air_particles"), ep.atmosphere.airParticlesPreset, true);
+				if (!parseFloat("air_particles_density", ep.atmosphere.airParticlesDensity))
+					return false;
+				ReadFirstText(atm->Kid("sky_orbital_preset"), ep.atmosphere.skyOrbitalPreset, true);
+				if (!parseFloat("sky_warp_speed", ep.atmosphere.skyWarpSpeed))
+					return false;
+				parseRgb("sky_warp_dir", ep.atmosphere.skyWarpDir);
 			}
 			out.episodes.push_back(std::move(ep));
 		}

@@ -189,12 +189,47 @@ static void TestEvalOrbitalSkySample() {
 	}
 }
 
+void TestDeepSpaceAndWarpStreaks() {
+	OrbitalParams ds{}, bn{}, dq{}, wc{};
+	CHECK( ResolvePreset( "deep_space", ds ) && !ds.hasPlanet && ds.starDensity > 1.0f );
+	CHECK( ResolvePreset( "borg_nebula", bn ) && !bn.hasPlanet && bn.nebulaTint[1] > bn.nebulaTint[0] * 2.0f );
+	CHECK( ResolvePreset( "delta_quadrant", dq ) && dq.hasPlanet && dq.ringOuter > dq.ringInner );
+	CHECK( ResolvePreset( "warp_cruise", wc ) && !wc.hasPlanet && wc.warpSpeed > 0.5f );
+
+	float zeroCenter[3] = { 9.0f, 9.0f, 9.0f };
+	ComputePlanetCenter( ds.dir, 0.0f, zeroCenter );
+	CHECK( zeroCenter[0] == 0.0f && zeroCenter[1] == 0.0f && zeroCenter[2] == 0.0f );
+
+	// Warp basis orthonormality for axial and vertical flight axes.
+	const float axes[2][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+	for ( const auto &ax : axes ) {
+		float fwd[3], right[3], up[3];
+		BuildWarpBasis( ax, fwd, right, up );
+		const float lf = std::sqrt( fwd[0]*fwd[0] + fwd[1]*fwd[1] + fwd[2]*fwd[2] );
+		const float lr = std::sqrt( right[0]*right[0] + right[1]*right[1] + right[2]*right[2] );
+		const float lu = std::sqrt( up[0]*up[0] + up[1]*up[1] + up[2]*up[2] );
+		const float dfr = fwd[0]*right[0] + fwd[1]*right[1] + fwd[2]*right[2];
+		const float dfu = fwd[0]*up[0] + fwd[1]*up[1] + fwd[2]*up[2];
+		CHECK( std::fabs( lf - 1.0f ) < 1e-4f && std::fabs( lr - 1.0f ) < 1e-4f && std::fabs( lu - 1.0f ) < 1e-4f );
+		CHECK( std::fabs( dfr ) < 1e-4f && std::fabs( dfu ) < 1e-4f );
+	}
+
+	// Pole guard suppresses aliasing at the forward vanishing pole and peaks perpendicular to travel.
+	const float warpDir[3] = { 1.0f, 0.0f, 0.0f };
+	const float rayPole[3] = { 1.0f, 0.0f, 0.0f };
+	const float raySide[3] = { 0.0f, 1.0f, 0.0f };
+	CHECK( EvalWarpPoleAttenuation( raySide, warpDir, 0.0f ) == 0.0f );
+	CHECK( EvalWarpPoleAttenuation( rayPole, warpDir, 0.8f ) < 0.01f );
+	CHECK( EvalWarpPoleAttenuation( raySide, warpDir, 0.8f ) > 0.79f );
+}
+
 int main() {
 	TestPlanetCenterAndRaySphere();
 	TestTerminatorAndAtmosphere();
 	TestRingsAndShadow();
 	TestPresets();
 	TestEvalOrbitalSkySample();
+	TestDeepSpaceAndWarpStreaks();
 	std::printf( "sky_orbital_test: PASS\n" );
 	return 0;
 }
