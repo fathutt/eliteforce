@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __UI_PUBLIC_H__
 
 
-#include "../../client/keycodes.h"
+#include "../../core/keycodes.h"
 
 
 #define UI_API_VERSION	3

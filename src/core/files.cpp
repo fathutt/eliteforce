@@ -50,9 +50,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <unordered_set>
 #include <vector>
 
-#ifndef FINAL_BUILD
-#include "../client/client.h"
-#endif
 #include <minizip/unzip.h>
 
 // for rmdir and fsync/_commit
@@ -2907,7 +2904,7 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 	// PRECACE CHECKER!
 #ifndef FINAL_BUILD
-	if (com_sv_running && com_sv_running->integer && cls.state >= CA_ACTIVE) {	//com_cl_running
+	if (com_sv_running && com_sv_running->integer && CL_IsClientActive()) {	//com_cl_running
 		if (strncmp(qpath,"menu/",5) ) {
 			Com_DPrintf( S_COLOR_MAGENTA"FS_ReadFile: %s NOT PRECACHED!\n", qpath );
 		}
@@ -4325,21 +4322,6 @@ void FS_Restart( qboolean inPlace ) {
 	Q_strncpyz(lastValidBase, fs_basepath->string, sizeof(lastValidBase));
 	Q_strncpyz(lastValidGame, fs_gamedirvar->string, sizeof(lastValidGame));
 
-}
-
-/*
-=================
-FS_ConditionalRestart
-
-Restart if necessary
-=================
-*/
-qboolean FS_ConditionalRestart( void ) {
-	if(fs_gamedirvar->modified) {
-		FS_Restart();
-		return qtrue;
-	}
-	return qfalse;
 }
 
 /*

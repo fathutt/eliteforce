@@ -99,7 +99,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# Client files
 	set(EngineClientFiles
 		"${SrcDir}/client/keys.h"
-		"${SrcDir}/client/keycodes.h"
+		"${SrcDir}/core/keycodes.h"
 
 		"${SrcDir}/client/cl_cgame.cpp"
 		"${SrcDir}/client/cl_cin.cpp"

@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <cmath>
 #include "core/qcommon.h"
 #include "core/q_shared.h"
-#include "client/client.h"
+#include "core/keycodes.h"
 #include "platform/sys/sys_local.h"
 #include "platform/openal/al_sound.h"
 
@@ -512,7 +512,11 @@ static void IN_DeactivateMouse( void )
 
 		// Don't warp the mouse unless the cursor is within the window
 		if( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS )
-			SDL_WarpMouseInWindow( SDL_window, cls.glconfig.vidWidth / 2, cls.glconfig.vidHeight / 2 );
+		{
+			df3ClientInputState_t st{};
+			CL_GetInputState( &st );
+			SDL_WarpMouseInWindow( SDL_window, st.vidWidth / 2, st.vidHeight / 2 );
+		}
 
 		mouseActive = qfalse;
 		s_mouseFracX = 0.0f;
@@ -546,9 +550,11 @@ static void IN_PushKey_f( void )
 	// binding only runs when nothing is catching keys - see CL_ParseBinding -
 	// so a lane that says "the binding did not fire" is otherwise unable to
 	// distinguish a broken translation from a console somebody left open.
+	df3ClientInputState_t st{};
+	CL_GetInputState( &st );
 	Com_Printf( "in_pushkey: %s as scancode 0x%02x sym 0x%02x, catcher %i state %i\n",
 		SDL_GetKeyName( sym ), (unsigned)scancode, (unsigned)sym,
-		Con_IsOpen() ? 1 : 0, (int)cls.state );
+		st.consoleOpen ? 1 : 0, st.connState );
 
 	memset( &ev, 0, sizeof( ev ) );
 	ev.type = SDL_EVENT_KEY_DOWN;
@@ -717,7 +723,7 @@ static void IN_ProcessEvents( void )
 
 				if ( key == A_BACKSPACE )
 					Sys_QueEvent( 0, SE_CHAR, CTRL('h'), qfalse, 0, nullptr);
-				else if ( ( ( e.key.mod & SDL_KMOD_CTRL ) != 0 || kg.keys[A_CTRL].down ) && key >= A_CAP_A && key <= A_CAP_Z )
+				else if ( ( ( e.key.mod & SDL_KMOD_CTRL ) != 0 || CL_IsCtrlKeyDown() ) && key >= A_CAP_A && key <= A_CAP_Z )
 					Sys_QueEvent( 0, SE_CHAR, CTRL(tolower(key)), qfalse, 0, nullptr );
 
 				lastKeyDown = key;
@@ -859,16 +865,14 @@ static void IN_ProcessEvents( void )
 }
 
 void IN_Frame (void) {
-	qboolean loading;
+	df3ClientInputState_t st{};
+	CL_GetInputState( &st );
 
-	// If not DISCONNECTED (main menu) or ACTIVE (in game), we're loading
-	loading = (qboolean)( cls.state != CA_DISCONNECTED && cls.state != CA_ACTIVE );
-
-	if( !cls.glconfig.isFullscreen && Con_IsOpen() && !CL_ConsoleWantsMouse() )
+	if( !st.isFullscreen && st.consoleOpen && !st.consoleWantsMouse )
 	{
 		IN_DeactivateMouse( );
 	}
-	else if( !cls.glconfig.isFullscreen && loading && !cls.cursorActive )
+	else if( !st.isFullscreen && st.isLoading && !st.cursorActive )
 	{
 		// Loading in windowed mode
 		IN_DeactivateMouse( );

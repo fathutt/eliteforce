@@ -321,8 +321,14 @@ char *_D_Z_Filename_WithoutPath(const char *psFilename)
 }
 #endif
 
-#include "../render/common/tr_public.h"	// sorta hack sorta not
-extern refexport_t re;
+static zReclaimHook_t g_zReclaimImagesHook = nullptr;
+static zReclaimHook_t g_zReclaimModelsHook = nullptr;
+
+void Z_SetRendererReclaimHooks( zReclaimHook_t reclaimImages, zReclaimHook_t reclaimModels )
+{
+	g_zReclaimImagesHook = reclaimImages;
+	g_zReclaimModelsHook = reclaimModels;
+}
 
 #ifdef DEBUG_ZONE_ALLOCS
 void *_D_Z_Malloc ( int64_t iSize, memtag_t eTag, qboolean bZeroit, const char *psFile, int iLine)
@@ -434,13 +440,13 @@ void *Z_Malloc(int64_t iSize, memtag_t eTag, qboolean bZeroit, int iAlign)
 				continue;
 			}
 
-			if (re.RegisterImages_LevelLoadEnd && re.RegisterImages_LevelLoadEnd())
+			if (g_zReclaimImagesHook && g_zReclaimImagesHook())
 			{
 				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
 				continue;
 			}
 
-			if (re.RegisterModels_LevelLoadEnd && re.RegisterModels_LevelLoadEnd(qtrue))
+			if (g_zReclaimModelsHook && g_zReclaimModelsHook())
 			{
 				gbMemFreeupOccured.store( true, std::memory_order_relaxed );
 				continue;
@@ -1174,17 +1180,10 @@ Touch all known used data to make sure it is paged in
 ===============
 */
 void Com_TouchMemory( void ) {
-	//int		start, end;
 	int64_t		i, j;
-	unsigned int		sum;
-	//int		totalTouched;
+	volatile unsigned int sum = 0;
 
 	Z_Validate();
-
-	//start = Sys_Milliseconds();
-
-	sum = 0;
-	//totalTouched=0;
 
 	std::lock_guard<std::recursive_mutex> lock( g_zoneMutex );
 	zoneHeader_t *pMemory = TheZone.Header.pNext;
@@ -1193,15 +1192,10 @@ void Com_TouchMemory( void ) {
 		byte *pMem = (byte *) &pMemory[1];
 		j = pMemory->iSize >> 2;
 		for (i=0; i<j; i+=64){
-			sum += ((unsigned int*)pMem)[i];
+			sum = sum + ((unsigned int*)pMem)[i];
 		}
-		//totalTouched+=pMemory->iSize;
 		pMemory = pMemory->pNext;
 	}
-
-	//end = Sys_Milliseconds();
-
-	//Com_Printf( "Com_TouchMemory: %i bytes, %i msec\n", totalTouched, end - start );
 }
 
 

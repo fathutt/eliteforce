@@ -423,7 +423,7 @@ void PlayerHeuristics::ClosePlayerHeuristicFile()
 	if ( heuristicFile )
 	{
 		gi.FS_FCloseFile( heuristicFile );
-		heuristicFile = NULL;
+		heuristicFile = 0;
 	}
 }
 

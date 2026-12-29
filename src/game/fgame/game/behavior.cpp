@@ -3326,7 +3326,7 @@ PathNode *FindEnemy::FindClosestSightNode
       }
 
    // greater than ( 8192 * sqr(2) ) ^ 2 -- maximum squared distance
-	bestdist = 999999999;
+	bestdist = 1e9f;
 	bestnode = NULL;
 
 	for ( int i = 1 ; i <= thePathManager.NumberOfSpecialNodes(); i++ )   

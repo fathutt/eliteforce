@@ -1,9 +1,4 @@
 # Inherited layer violations. This file may shrink, never grow.
 # Regenerate only when removing entries: tools/ci/check_layering.py --write-baseline
 src/client/client.h:30: engine -> render  (#include "../render/common/tr_public.h")
-src/core/common.cpp:34: core -> engine  (#include "client/cl_binds.h")
-src/core/common.cpp:50: core -> render  (#include "../render/common/tr_public.h")
-src/core/files.cpp:52: core -> engine  (#include "../client/client.h")
-src/core/z_memman_pc.cpp:323: core -> render  (#include "../render/common/tr_public.h")
-src/platform/sdl/sdl_input.cpp:26: platform -> engine  (#include "client/client.h")
 src/platform/sdl/sdl_window.cpp:26: platform -> render  (#include "render/common/tr_types.h")

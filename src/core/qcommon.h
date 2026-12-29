@@ -277,8 +277,6 @@ void	FS_Shutdown( qboolean inPlace = qfalse );
 
 void	FS_Restart( qboolean inPlace = qfalse );
 
-qboolean FS_ConditionalRestart( void );
-
 char	**FS_ListFiles( const char *directory, const char *extension, int *numfiles );
 // directory should not have either a leading or trailing /
 // if extension is "/", only subdirectories will be returned
@@ -593,6 +591,11 @@ void *S_Malloc( int64_t iSize );								// NOT 0 filled memory only for small al
 void Com_InitZoneMemory(void);
 void Com_InitZoneMemoryVars(void);
 
+typedef qboolean (*zReclaimHook_t)( void );
+void Z_SetRendererReclaimHooks( zReclaimHook_t reclaimImages, zReclaimHook_t reclaimModels );
+
+typedef void (*hunkClearHook_t)( void );
+void Hunk_SetRendererClearHooks( hunkClearHook_t onBegin, hunkClearHook_t onEnd );
 void Hunk_Clear( void );
 
 
@@ -624,6 +627,30 @@ void CL_InitKeyCommands( void );
 // config files, but the rest of client startup will happen later
 
 void CL_Init( void );
+void UI_BindApplyDefaults( void );
+qboolean CL_IsClientActive( void );
+qboolean CL_IsCtrlKeyDown( void );
+
+typedef struct {
+	int			connState;
+	qboolean	isLoading;
+	qboolean	isFullscreen;
+	qboolean	cursorActive;
+	qboolean	consoleOpen;
+	qboolean	consoleWantsMouse;
+	int			vidWidth;
+	int			vidHeight;
+} df3ClientInputState_t;
+
+void CL_GetInputState( df3ClientInputState_t *out );
+qboolean Con_IsOpen( void );
+const char *Key_KeynumToString( int keynum );
+int Key_StringToKeynum( char *str );
+void Key_ClearStates( void );
+extern cvar_t *cl_consoleKeys;
+extern cvar_t *cl_consoleUseScanCode;
+extern cvar_t *cl_consoleShiftRequirement;
+
 void CL_Disconnect( void );
 void CL_Shutdown( void );
 void CL_Frame( int64_t usec );

@@ -2931,6 +2931,14 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 
 	cg_fx::CG_Fx_RenderAndStep( sv, &gEntScratch, rd.vieworg, rd.viewaxis, fovX, dtSec, serverTimeUs, false );
+	CG_Debris_Render(
+		rd.vieworg,
+		[]( const char *name ) -> int32_t {
+			return ResolveShaderHandle( name ? std::string( name ) : std::string() );
+		},
+		[]( int32_t shader, const void *instances, int32_t count, int32_t flags ) {
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)shader, (intptr_t)instances, (intptr_t)count, (intptr_t)flags );
+		} );
 
 	// Dispatch EF2 spatial/local sounds into OpenAL Soft, subtitles, and .dfls lip-sync.
 	Trap( CG_S_RESPATIALIZE, 0, (intptr_t)rd.vieworg, (intptr_t)rd.viewaxis, 0 );

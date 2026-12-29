@@ -11,6 +11,7 @@ later version".
 
 #include "src/game/cgame/cg_fx_host.h"
 #include "src/game/cgame/cg_fx_policy.h"
+#include "src/game/cgame/cg_ragdoll.h"
 
 #include "core/q_shared.h"
 #include "dffx/dffx_curve.h"
@@ -2121,6 +2122,12 @@ void CG_Fx_StepEntity(
 	if ( sendOnce ) {
 		if ( !gFx.sendOnceGuard.TryConsume( stateKey, spawnGen ) )
 			return;
+		const df3::cgame::ExplosionDebrisSpec deb = df3::cgame::ClassifyExplosionDebris( md->name );
+		if ( deb.spawn ) {
+			const float scaleMul = std::clamp( entScale > 1e-4f ? entScale : 1.0f, 0.5f, 3.0f );
+			CG_Debris_SpawnExplosion( entOrg, entAxis[2], deb.radius * scaleMul, deb.intensity,
+				deb.metal, deb.hotEmbers, deb.pieceCount );
+		}
 		EntityFxState tmpSt;
 		tmpSt.modelIndex = modelIndex;
 		const int curAnim = rawAnim & 0x1FF;
@@ -2271,6 +2278,12 @@ void CG_Fx_SpawnEffect(
 
 	const float defaultAxis[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 	const float ( &ax )[3][3] = axis ? *reinterpret_cast<const float ( * )[3][3]>( axis ) : defaultAxis;
+
+	const df3::cgame::ExplosionDebrisSpec deb = df3::cgame::ClassifyExplosionDebris( fx->name );
+	if ( deb.spawn ) {
+		CG_Debris_SpawnExplosion( origin, ax[0], deb.radius, deb.intensity,
+			deb.metal, deb.hotEmbers, deb.pieceCount );
+	}
 
 	for ( const dffx::PrimitiveDesc &p : fx->primitives ) {
 		switch ( p.type ) {

@@ -168,7 +168,7 @@ static void get_mvp_transform( float *mvp )
 	}
 }
 
-static pushConst push_constants = { 0 };
+static pushConst push_constants = {};
 
 pushConst *vk_get_push_constant() {
 	return &push_constants;
@@ -3179,7 +3179,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 
 		vk_set_fog_params( &uniform, &fog_stage );
 		
-		DrawItem item = { 0 };
+		DrawItem item = {};
 
 		if ( backEnd.viewParms.portalView == PV_MIRROR ) {
 			item.pipeline = firstStage->vk_mirror_pipeline[fog_stage];

@@ -30,7 +30,6 @@ void     G_Say( const gentity_t *ent, bool team, qboolean arg0 );
 qboolean G_CameraCmd( const gentity_t *ent );
 qboolean G_SoundCmd( const gentity_t *ent );
 qboolean G_CinematicCmd( const gentity_t *ent );
-qboolean G_VTaunt( const gentity_t *ent ); // BOTLIB
 qboolean G_SayCmd( const gentity_t *ent );
 qboolean G_TellCmd( const gentity_t *ent );
 qboolean G_TauntCmd( const gentity_t *ent );

@@ -402,8 +402,15 @@ static inline int64_t Prof_GpuNanoseconds( uint64_t begin, uint64_t end,
 	}
 
 	// The multiply in floating point and the result in integers, so the rest of
-	// the profile stays integer nanoseconds.
-	return (int64_t)( (double)delta * (double)period + 0.5 );
+	// the profile stays integer nanoseconds. Saturate on >= 2^63 to avoid signed
+	// float-to-int64 overflow UB on 64-bit wraparound deltas.
+	{
+		const double ns = (double)delta * (double)period + 0.5;
+		if ( ns >= 9223372036854775808.0 ) {
+			return INT64_MAX;
+		}
+		return (int64_t)ns;
+	}
 }
 
 

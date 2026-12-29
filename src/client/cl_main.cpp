@@ -840,6 +840,9 @@ CL_ShutdownRef
 ============
 */
 static void CL_ShutdownRef( qboolean restarting ) {
+	Z_SetRendererReclaimHooks( nullptr, nullptr );
+	Hunk_SetRendererClearHooks( nullptr, nullptr );
+
 	if ( re.Shutdown ) {
 		re.Shutdown( qtrue, restarting );
 	}
@@ -1020,6 +1023,48 @@ extern cvar_t *Cvar_Set2( const char *var_name, const char *value, qboolean forc
 
 extern "C" refexport_t *GetRefAPI( int apiVersion );
 
+static qboolean CL_ReclaimImagesHook( void ) {
+	return re.RegisterImages_LevelLoadEnd ? re.RegisterImages_LevelLoadEnd() : qfalse;
+}
+
+static qboolean CL_ReclaimModelsHook( void ) {
+	return re.RegisterModels_LevelLoadEnd ? re.RegisterModels_LevelLoadEnd( qtrue ) : qfalse;
+}
+
+static void CL_HunkClearBeginHook( void ) {
+	if ( re.RE_HunkClearBegin ) {
+		re.RE_HunkClearBegin();
+	}
+}
+
+static void CL_HunkClearEndHook( void ) {
+	if ( re.RE_HunkClear ) {
+		re.RE_HunkClear();
+	}
+}
+
+qboolean CL_IsClientActive( void ) {
+	return ( cls.state >= CA_ACTIVE ) ? qtrue : qfalse;
+}
+
+qboolean CL_IsCtrlKeyDown( void ) {
+	return kg.keys[A_CTRL].down ? qtrue : qfalse;
+}
+
+void CL_GetInputState( df3ClientInputState_t *out ) {
+	if ( !out ) {
+		return;
+	}
+	out->connState = (int)cls.state;
+	out->isLoading = ( cls.state != CA_DISCONNECTED && cls.state != CA_ACTIVE ) ? qtrue : qfalse;
+	out->isFullscreen = cls.glconfig.isFullscreen ? qtrue : qfalse;
+	out->cursorActive = cls.cursorActive ? qtrue : qfalse;
+	out->consoleOpen = Con_IsOpen();
+	out->consoleWantsMouse = CL_ConsoleWantsMouse();
+	out->vidWidth = cls.glconfig.vidWidth;
+	out->vidHeight = cls.glconfig.vidHeight;
+}
+
 void CL_InitRef( void ) {
 	Com_Printf( "----- Initializing Renderer ----\n" );
 	Com_Printf( "renderer: rd-vulkan, built in\n" );
@@ -1030,6 +1075,8 @@ void CL_InitRef( void ) {
 	}
 
 	re = *ret;
+	Z_SetRendererReclaimHooks( CL_ReclaimImagesHook, CL_ReclaimModelsHook );
+	Hunk_SetRendererClearHooks( CL_HunkClearBeginHook, CL_HunkClearEndHook );
 
 	Com_Printf( "-------------------------------\n");
 

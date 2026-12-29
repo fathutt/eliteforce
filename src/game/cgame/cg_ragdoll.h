@@ -25,3 +25,20 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 							  const std::vector<dfo_anim::Mat3x4> &animWorldBones,
 							  refEntity_t &outRe,
 							  bool &outAppliedTransform );
+
+// ENV-01: Client-side JoltPhysics 3D explosion shrapnel + spark/smoke pool
+// sharing the same PhysicsWorld and .dfw collision mesh as ragdolls.
+using DebrisResolveShaderFn = int32_t (*)( const char *name );
+using DebrisSubmitFxFn = void (*)( int32_t shader, const void *instances, int32_t count, int32_t flags );
+
+void CG_Debris_SpawnExplosion( const float origin[3],
+							   const float normal[3],
+							   float radius,
+							   float intensity,
+							   bool metal,
+							   bool hotEmbers,
+							   int pieceCount );
+
+void CG_Debris_Render( const float viewOrg[3],
+					   DebrisResolveShaderFn resolveShader,
+					   DebrisSubmitFxFn submitFx );

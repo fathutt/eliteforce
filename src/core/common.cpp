@@ -31,7 +31,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "terminate_handler.h"
 #include "journal_tape.h"
 #include "q_shared.h"
-#include "client/cl_binds.h"
 #include "qcommon.h"
 #include "local_link.h"
 #include "df_paths.h"
@@ -46,9 +45,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <windows.h>
 #endif
 
-// Because renderer.
-#include "../render/common/tr_public.h"
-extern refexport_t re;
+static hunkClearHook_t g_hunkClearBeginHook = nullptr;
+static hunkClearHook_t g_hunkClearEndHook = nullptr;
+
+void Hunk_SetRendererClearHooks( hunkClearHook_t onBegin, hunkClearHook_t onEnd )
+{
+	g_hunkClearBeginHook = onBegin;
+	g_hunkClearEndHook = onEnd;
+}
 
 static fileHandle_t	logfile;
 static fileHandle_t	speedslog;
@@ -1021,8 +1025,8 @@ void Hunk_Clear( void )
 	// Before the free, not after: the renderer keeps device objects whose only
 	// bookkeeping is hunk-allocated, and once the hunk is gone nothing knows
 	// they exist. See the note above RE_HunkClearBegin.
-	if(re.RE_HunkClearBegin)
-		re.RE_HunkClearBegin();
+	if ( g_hunkClearBeginHook )
+		g_hunkClearBeginHook();
 
 	Z_TagFree(TAG_HUNKALLOC);
 	Z_TagFree(TAG_HUNKMISCMODELS);
@@ -1030,8 +1034,8 @@ void Hunk_Clear( void )
 extern void CIN_CloseAllVideos();
 	CIN_CloseAllVideos();
 
-	if(re.RE_HunkClear)
-		re.RE_HunkClear();
+	if ( g_hunkClearEndHook )
+		g_hunkClearEndHook();
 }
 
 

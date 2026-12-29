@@ -339,6 +339,81 @@ inline BeamSlideLight ComputeBeamSlideLight(
     return out;
 }
 
+// ENV-01: Classifies explosion/detonation FX and one-shot model names that should
+// emit physical JoltPhysics 3D shrapnel and spark/smoke bursts via DebrisPool.
+struct ExplosionDebrisSpec
+{
+    bool spawn = false;
+    bool metal = true;
+    bool hotEmbers = true;
+    float radius = 48.0f;
+    float intensity = 1.0f;
+    int pieceCount = 12;
+};
+
+inline ExplosionDebrisSpec ClassifyExplosionDebris(std::string_view fxName)
+{
+    ExplosionDebrisSpec out{};
+    if (fxName.empty())
+        return out;
+
+    auto containsLower = [&](std::string_view needle) -> bool {
+        if (needle.empty() || fxName.size() < needle.size())
+            return false;
+        for (size_t i = 0; i + needle.size() <= fxName.size(); ++i) {
+            bool ok = true;
+            for (size_t j = 0; j < needle.size(); ++j) {
+                const char a = static_cast<char>(std::tolower(static_cast<unsigned char>(fxName[i + j])));
+                if (a != needle[j]) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok)
+                return true;
+        }
+        return false;
+    };
+
+    if (containsLower("trail") || containsLower("muzzle") || containsLower("beam") ||
+        containsLower("steam") || containsLower("blood") || containsLower("shield")) {
+        return out;
+    }
+
+    const bool directBoom = containsLower("explo") || containsLower("detonat") ||
+                            containsLower("blast") || containsLower("grenade") ||
+                            containsLower("bomb") || containsLower("warhead") ||
+                            containsLower("shatter") || containsLower("rubble") ||
+                            containsLower("destruct");
+    const bool ordnanceHit = (containsLower("torpedo") || containsLower("photon") || containsLower("quantum")) &&
+                             (containsLower("hit") || containsLower("impact") || containsLower("boom") || containsLower("burst"));
+    if (!directBoom && !ordnanceHit)
+        return out;
+
+    out.spawn = true;
+    out.metal = !(containsLower("rock") || containsLower("stone") || containsLower("rubble") ||
+                  containsLower("concrete") || containsLower("wall") || containsLower("dirt") ||
+                  containsLower("earth") || containsLower("ground") || containsLower("wood"));
+    out.hotEmbers = !containsLower("shatter");
+
+    if (containsLower("large") || containsLower("big") || containsLower("huge") ||
+        containsLower("heavy") || containsLower("mega") || containsLower("torpedo") ||
+        containsLower("quantum") || containsLower("photon")) {
+        out.radius = 72.0f;
+        out.intensity = 1.35f;
+        out.pieceCount = 18;
+    } else if (containsLower("small") || containsLower("mini") || containsLower("minor")) {
+        out.radius = 32.0f;
+        out.intensity = 0.75f;
+        out.pieceCount = 8;
+    } else {
+        out.radius = 48.0f;
+        out.intensity = 1.0f;
+        out.pieceCount = 12;
+    }
+    return out;
+}
+
 } // namespace df3::cgame
 
 #endif // DF3_EF2_CGAME_CG_FX_POLICY_H

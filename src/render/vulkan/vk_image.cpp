@@ -789,7 +789,7 @@ static void vk_upload_cube( image_t *image ) {
 	image->mipLevels = numMips;
 
 	vk_create_image( image, image->width, image->height, numMips );
-	vk_clear_cube_color( image, { 1.0, 1.0, 1.0, 1.0 } );
+	vk_clear_cube_color( image, { { 1.0f, 1.0f, 1.0f, 1.0f } } );
 }
 
 void vk_upload_image( image_t *image, byte *pic ) {

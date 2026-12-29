@@ -659,6 +659,34 @@ void TestRnd01BeamSlideLight()
     CHECK(!faded.valid);
 }
 
+void TestEnv01ExplosionDebrisPolicy()
+{
+    using df3::cgame::ClassifyExplosionDebris;
+    using df3::cgame::ExplosionDebrisSpec;
+
+    const ExplosionDebrisSpec med = ClassifyExplosionDebris("models/fx/fx-explosion-medium.dfo");
+    CHECK(med.spawn);
+    CHECK(med.metal);
+    CHECK(med.hotEmbers);
+    CHECK(med.pieceCount >= 8 && med.pieceCount <= 24);
+
+    const ExplosionDebrisSpec big = ClassifyExplosionDebris("fx/fx-photon-torpedo-explosion-large.dffx");
+    CHECK(big.spawn);
+    CHECK(big.radius > med.radius);
+    CHECK(big.pieceCount > med.pieceCount);
+
+    const ExplosionDebrisSpec rock = ClassifyExplosionDebris("fx/rock_wall_shatter_blast");
+    CHECK(rock.spawn);
+    CHECK(!rock.metal);
+
+    // Non-explosion FX (trails, muzzle flashes, beams, ambient steam) must not emit shrapnel.
+    CHECK(!ClassifyExplosionDebris("fx/fx-photon-trail").spawn);
+    CHECK(!ClassifyExplosionDebris("fx/fx-phaser-muzzle-flash").spawn);
+    CHECK(!ClassifyExplosionDebris("fx/fx-steam-vent").spawn);
+    CHECK(!ClassifyExplosionDebris("fx/fx-torpedo-fly-beam").spawn);
+    CHECK(!ClassifyExplosionDebris("").spawn);
+}
+
 } // namespace
 
 int main()
@@ -674,6 +702,7 @@ int main()
     TestFix05FxScaleHiddenSendOncePortalAndMusic();
     TestRef01SubTickFirstPersonAndCameraCutBit();
     TestRnd01BeamSlideLight();
+    TestEnv01ExplosionDebrisPolicy();
     if (gFails != 0) {
         std::fprintf(stderr, "cg_camera_test: %d failure(s)\n", gFails);
         return 1;

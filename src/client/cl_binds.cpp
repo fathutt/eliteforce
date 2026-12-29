@@ -13,7 +13,7 @@ Foundation.
 #include "client.h"
 #include "cl_binds.h"
 #include "core/game_desc.h"
-#include "keycodes.h"
+#include "core/keycodes.h"
 
 // The key table lives in cl_keys.cpp and its header has no include guard, so it
 // is declared rather than included: including it twice in one translation unit

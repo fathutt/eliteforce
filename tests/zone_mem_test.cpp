@@ -15,7 +15,6 @@ Foundation.
 
 #include "core/q_shared.h"
 #include "core/qcommon.h"
-#include "render/common/tr_public.h"
 
 #include <atomic>
 #include <cstdarg>
@@ -27,7 +26,6 @@ Foundation.
 #include <vector>
 
 // Minimal engine stubs required to link src/core/z_memman_pc.cpp standalone.
-refexport_t re = {};
 qboolean gbInsideLoadSound = qfalse;
 
 extern "C" void Z_SetRawAllocForTest( void *(*fn)( size_t bytes, bool zero ) );
