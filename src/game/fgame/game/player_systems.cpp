@@ -1689,7 +1689,10 @@ void Player::ArchivePersistantData( Archiver &arc, qboolean sublevelTransition )
 
 	arc.ArchiveInteger( &_skillLevel );
 
-	arc.ArchiveRaw( client->ps.stats, sizeof( client->ps.stats ) );
+	for ( int i = 0; i < MAX_STATS; i++ )
+	{
+		arc.ArchiveInteger( &client->ps.stats[ i ] );
+	}
 }
 
 const str Player::getPainShader( meansOfDeath_t mod, bool takeArmorIntoAccount )

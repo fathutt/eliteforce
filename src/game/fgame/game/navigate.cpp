@@ -509,13 +509,18 @@ void PathNode::Archive( Archiver &arc )
 	arc.ArchiveInteger( &numChildren );
 	if ( arc.Loading() )
 	{
+		if ( !arc.NoErrors() || numChildren < 0 || numChildren > 10000 )
+		{
+			if ( arc.NoErrors() )
+				arc.FileError( "PathNode::Archive: invalid connection count %d.", numChildren );
+			return;
+		}
 		for( i = 0; i < numChildren; i++ )
 		{
+			if ( !arc.NoErrors() )
+				return;
 			PathNodeConnection *newConnection = new PathNodeConnection();
-			arc.ArchiveInteger( &newConnection->targetNodeIndex );
-			arc.ArchiveShort( &newConnection->moveCost );
-			arc.ArchiveRaw( newConnection->maxheight, sizeof( newConnection->maxheight ) );
-			arc.ArchiveInteger( &newConnection->door );
+			newConnection->Archive( arc );
 			_connections.AddObject( newConnection );
 		}
 	}
@@ -523,10 +528,7 @@ void PathNode::Archive( Archiver &arc )
 	{
 		for( i = 0; i < numChildren; i++ )
 		{
-			arc.ArchiveInteger( &_connections[i]->targetNodeIndex );
-			arc.ArchiveShort( &_connections[i]->moveCost );
-			arc.ArchiveRaw( _connections[i]->maxheight, sizeof( _connections[i]->maxheight ) );
-			arc.ArchiveInteger( &_connections[i]->door );
+			_connections[i]->Archive( arc );
 		}
 	}
 	

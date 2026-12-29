@@ -6580,7 +6580,10 @@ void Entity::Archive( Archiver &arc )
 	arc.ArchiveInteger( &movetype );
 	arc.ArchiveInteger( &mass );
 	arc.ArchiveFloat( &gravity );
-	arc.ArchiveRaw( orientation, sizeof( orientation ) );
+	for( int i = 0; i < 3; i++ )
+	{
+		arc.ArchiveVec3( orientation[ i ] );
+	}
 
 	arc.ArchiveVector( &localangles );
 
@@ -6610,7 +6613,7 @@ void Entity::Archive( Archiver &arc )
 		}
 	}
 
-	arc.ArchiveRaw( &groundplane, sizeof( groundplane ) );
+	G_ArchiveCPlane( arc, groundplane );
 	arc.ArchiveInteger( &groundcontents );
 
 	arc.ArchiveInteger( &numsurfaces );

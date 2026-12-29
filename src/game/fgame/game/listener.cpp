@@ -18,6 +18,10 @@
 // It is instanced in each one of these directories because of the way that SourceSafe works.
 //
 
+#include <cstddef>
+#include <memory>
+#include <vector>
+
 #include "listener.h"
 #include "worldspawn.h"
 #include "scriptmaster.h"
@@ -850,42 +854,53 @@ CLASS_DECLARATION( Class, Event, NULL )
 	{ NULL, NULL }
 };
 
-// Free Event Management routines
-static Event *RealAllocateEvent( void )
+// Free Event Management routines (typed block pool)
+namespace {
+constexpr size_t kInitialEventPoolCount = 6000;
+constexpr size_t kGrowEventPoolCount = 256;
+
+struct EventPoolBlock
 {
-	Event *event;
-	
-	event = ( Event * )::new char[ sizeof( Event ) ];
-	Event_totalmemallocated += sizeof( Event );
-	
-	return event;
+	struct alignas( Event ) Slot
+	{
+		std::byte storage[ sizeof( Event ) ];
+	};
+	std::unique_ptr<Slot[]> slots;
+	size_t count = 0;
+};
+
+std::vector<EventPoolBlock> s_eventBlocks;
+std::vector<void *> s_freeEventSlots;
+
+void AllocateEventBlock( size_t count )
+{
+	EventPoolBlock block;
+	block.slots = std::make_unique<EventPoolBlock::Slot[]>( count );
+	block.count = count;
+	s_freeEventSlots.reserve( s_freeEventSlots.size() + count );
+	for ( size_t i = 0; i < count; i++ )
+	{
+		s_freeEventSlots.push_back( &block.slots[ i ] );
+	}
+	s_eventBlocks.push_back( std::move( block ) );
+	Event_totalmemallocated += static_cast<int>( count * sizeof( EventPoolBlock::Slot ) );
+	numFreeEvents += static_cast<int>( count );
+}
 }
 
-static void RealDeallocateEvent( Event * event )
+void * Event::operator new( size_t s )
 {
-	::delete[] reinterpret_cast<char *>( event );
-	Event_totalmemallocated -= sizeof( Event );
-}
-
-void * Event::operator new( size_t )
-{
-	Event * newevent;
-	
 	assert( sizeof( Event ) == s );
-	
-	// if the list is empty create a new one
-	if ( LL_Empty( FreeEvents, next, prev ) )
+	(void)s;
+
+	if ( s_freeEventSlots.empty() )
 	{
-		// this is here to let us know that it is happening
-		assert( 0 );
-		newevent = RealAllocateEvent();
+		AllocateEventBlock( kGrowEventPoolCount );
 	}
-	else
-	{
-		newevent = FreeEvents->next;
-		LL_Remove( newevent, next, prev );
-		numFreeEvents--;
-	}
+
+	Event *newevent = static_cast<Event *>( s_freeEventSlots.back() );
+	s_freeEventSlots.pop_back();
+	numFreeEvents--;
 	
 	// add it to the active list of events
 	LL_Add( ActiveEvents, newevent, next, prev );
@@ -898,27 +913,28 @@ void * Event::operator new( size_t )
 
 void Event::operator delete( void *ptr )
 {
-	Event * event;
-	
-	event = ( Event * )ptr;
+	if ( !ptr )
+	{
+		return;
+	}
+
+	Event *event = static_cast<Event *>( ptr );
 	
 	// clear out any safe pointers we have setup
 	event->ClearSafePointers();
 	
 	LL_Remove( event, next, prev );
-	LL_Add( FreeEvents, event, next, prev );
+	s_freeEventSlots.push_back( ptr );
 	numFreeEvents++;
 }
 
-#define INITIALLY_ALLOCATED_EVENTS 6000
-
 void Event::InitializeEventLists( void )
 {
-	Event * newevent;
-	int i;
-	
 	numEvents = 0;
 	numFreeEvents = 0;
+	Event_totalmemallocated = 0;
+	s_freeEventSlots.clear();
+	s_eventBlocks.clear();
 	//
 	// initialize lists
 	//
@@ -929,12 +945,7 @@ void Event::InitializeEventLists( void )
 	//
 	// allocate the initial allottment of events
 	//
-	for( i = 0; i < INITIALLY_ALLOCATED_EVENTS; i++ )
-	{
-		newevent = RealAllocateEvent();
-		LL_Add( FreeEvents, newevent, next, prev );
-		numFreeEvents++;
-	}
+	AllocateEventBlock( kInitialEventPoolCount );
 }
 
 void Event::ShutdownEventLists( void )
@@ -953,12 +964,9 @@ void Event::ShutdownEventLists( void )
 		next = event->next;
 		delete event;
 	}
-	// free free events
-	for( event = FreeEvents->next; event != FreeEvents; event = next )
-	{
-		next = event->next;
-		RealDeallocateEvent( event );
-	}
+	s_freeEventSlots.clear();
+	s_eventBlocks.clear();
+	Event_totalmemallocated = 0;
 	
 	assert( Event_totalmemallocated == 0 );
 	
@@ -2194,7 +2202,32 @@ void Event::Archive( Archiver &arc )
 		*this = Event( name );
 	}
 	
-	arc.ArchiveRaw( &info, sizeof( info ) );
+	if ( arc.Saving() )
+	{
+		unsigned inuse = info.inuse;
+		unsigned source = info.source;
+		unsigned infoFlags = info.flags;
+		unsigned linenumber = info.linenumber;
+		arc.ArchiveUnsigned( &inuse );
+		arc.ArchiveUnsigned( &source );
+		arc.ArchiveUnsigned( &infoFlags );
+		arc.ArchiveUnsigned( &linenumber );
+	}
+	else
+	{
+		unsigned inuse = 0;
+		unsigned source = 0;
+		unsigned infoFlags = 0;
+		unsigned linenumber = 0;
+		arc.ArchiveUnsigned( &inuse );
+		arc.ArchiveUnsigned( &source );
+		arc.ArchiveUnsigned( &infoFlags );
+		arc.ArchiveUnsigned( &linenumber );
+		info.inuse = inuse;
+		info.source = source;
+		info.flags = infoFlags;
+		info.linenumber = linenumber;
+	}
 	arc.ArchiveInteger( &threadnum );
 	arc.ArchiveShort( &anim_number );
 	arc.ArchiveShort( &anim_frame );
@@ -2216,14 +2249,25 @@ void Event::Archive( Archiver &arc )
 		}
 	}
 	arc.ArchiveInteger( &num );
-	if ( arc.Loading() && num )
+	if ( arc.Loading() )
 	{
-		data = new Container<EventVar>;
-		data->Resize( num );
+		if ( !arc.NoErrors() || num < 0 || num > 100000 )
+		{
+			if ( arc.NoErrors() )
+				arc.FileError( "Event::Archive: invalid data count %d.", num );
+			return;
+		}
+		if ( num )
+		{
+			data = new Container<EventVar>;
+			data->Resize( num );
+		}
 	}
 	
 	for( i = 1; i <= num; i++ )
 	{
+		if ( !arc.NoErrors() )
+			return;
 		if ( arc.Saving() )
 		{
 			var = data->ObjectAt( i );
@@ -2248,14 +2292,25 @@ void Event::Archive( Archiver &arc )
 		}
 	}
 	arc.ArchiveInteger( &num );
-	if ( arc.Loading() && num )
+	if ( arc.Loading() )
 	{
-		definition = new Container<EventArgDef>;
-		definition->Resize( num );
+		if ( !arc.NoErrors() || num < 0 || num > 100000 )
+		{
+			if ( arc.NoErrors() )
+				arc.FileError( "Event::Archive: invalid definition count %d.", num );
+			return;
+		}
+		if ( num )
+		{
+			definition = new Container<EventArgDef>;
+			definition->Resize( num );
+		}
 	}
 	
 	for( i = 1; i <= num; i++ )
 	{
+		if ( !arc.NoErrors() )
+			return;
 		if ( arc.Saving() )
 		{
 			def = definition->ObjectAt( i );
@@ -2904,8 +2959,22 @@ void L_UnarchiveEvents( Archiver &arc )
 	L_ClearEventList();
 	
 	arc.ArchiveInteger( &numEvents );
+	if ( !arc.NoErrors() || numEvents < 0 || numEvents > 1000000 )
+	{
+		if ( arc.NoErrors() )
+		{
+			arc.FileError( "L_UnarchiveEvents: invalid numEvents %d.", numEvents );
+		}
+		numEvents = 0;
+		return;
+	}
 	for( i = 0; i < numEvents; i++ )
 	{
+		if ( !arc.NoErrors() )
+		{
+			numEvents = i;
+			return;
+		}
 		e = new Event();
 		LL_Remove( e, next, prev );
 		arc.ArchiveEvent( e );

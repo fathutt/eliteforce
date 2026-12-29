@@ -52,7 +52,17 @@ inline void GameScriptMarker::Archive
    arc.ArchiveBoolean( &scriptmarker.tokenready );
    arc.ArchiveInteger( &scriptmarker.offset );
    arc.ArchiveInteger( &scriptmarker.line );
-   arc.ArchiveRaw( scriptmarker.token, sizeof( scriptmarker.token ) );
+   if ( arc.Saving() )
+      {
+      str tokenStr( scriptmarker.token );
+      arc.ArchiveString( &tokenStr );
+      }
+   else
+      {
+      str tokenStr;
+      arc.ArchiveString( &tokenStr );
+      Q_strncpyz( scriptmarker.token, tokenStr.c_str(), sizeof( scriptmarker.token ) );
+      }
    }
 
 class GameScript : public Script

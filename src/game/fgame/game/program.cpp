@@ -15,10 +15,27 @@
 // DESCRIPTION:
 // 
 
+#include <bit>
 #include "src/core/dfscript.h"
 #include "_pch_cpp.h"
 #include "program.h"
 #include "compiler.h"
+
+namespace {
+static_assert( sizeof( float ) == sizeof( int ) );
+static_assert( sizeof( func_t ) == sizeof( int ) );
+
+inline bool CheckProgramRegOffset( const char *fn, int offset, int slots = 1 )
+{
+	if ( offset < 0 || offset + slots > MAX_REGS )
+	{
+		gi.Error( ERR_DROP, "Program::%s: register offset %d (slots=%d) out of range [0, %d)",
+			fn, offset, slots, MAX_REGS );
+		return false;
+	}
+	return true;
+}
+}
 
 void type_t::Archive( Archiver &arc )
 {
@@ -30,27 +47,30 @@ void type_t::Archive( Archiver &arc )
 
 	if ( arc.Loading() )
 	{
-		bool onList;
+		bool onList = false;
 
 		arc.ArchiveBool( &onList );
+		if ( !arc.NoErrors() )
+		{
+			return;
+		}
 
 		if ( !onList )
 		{
 			def = new def_t;
-
 			arc.ArchiveObject( ( Class * )def );
 		}
 		else
 		{
 			arc.ArchiveObjectPointer( ( Class ** )&def );
 		}
-
 	}
 	else
 	{
-		arc.ArchiveBool( &def->_onDefList );
+		bool onList = def ? def->_onDefList : true;
+		arc.ArchiveBool( &onList );
 
-		if ( !def->_onDefList )
+		if ( !onList )
 		{
 			arc.ArchiveObject( ( Class * )def );
 		}
@@ -59,18 +79,21 @@ void type_t::Archive( Archiver &arc )
 			arc.ArchiveObjectPointer( ( Class ** )&def );
 		}
 	}
-
-	/* if ( arc.Loading() )
-		def = new def_t;
-
-	arc.ArchiveObject( ( Class * )def ); */
-
-	arc.ArchiveObjectPointer( ( Class ** )&def );
 
 	arc.ArchiveObjectPointer( ( Class ** )&aux_type );
 
 	arc.ArchiveInteger( &num_parms );
 	arc.ArchiveInteger( &min_parms );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
+	if ( num_parms < -1 || num_parms > MAX_PARMS )
+	{
+		arc.FileError( "type_t::Archive: invalid num_parms %d.", num_parms );
+		num_parms = 0;
+		return;
+	}
 
 	for ( i = 0; i < num_parms; i++ )
 		arc.ArchiveObjectPointer( ( Class ** )&parm_types[i] );
@@ -111,15 +134,34 @@ void dfunction_t::Archive( Archiver &arc )
 
 	arc.ArchiveInteger( &numparms );
 	arc.ArchiveInteger( &minparms );
-
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
 	if ( arc.Loading() )
 	{
+		if ( numparms < 0 || numparms > MAX_PARMS )
+		{
+			arc.FileError( "dfunction_t::Archive: invalid numparms %d.", numparms );
+			numparms = 0;
+			return;
+		}
+		if ( parm_total < 0 || parm_total > LOCALSTACK_SIZE || locals < 0 || locals > LOCALSTACK_SIZE ||
+			( first_statement >= 0 && locals < parm_total ) )
+		{
+			arc.FileError( "dfunction_t::Archive: invalid parm_total=%d locals=%d.", parm_total, locals );
+			parm_total = 0;
+			locals = 0;
+			return;
+		}
 		memset( &parm_size, 0, sizeof( parm_size[0] ) * MAX_PARMS );
 		memset( &parm_type, 0, sizeof( parm_type[0] ) * MAX_PARMS );
 	}
 
-	arc.ArchiveRaw( parm_size, sizeof( parm_size[0] ) * numparms );
-	arc.ArchiveRaw( parm_type, sizeof( parm_type[0] ) * numparms );
+	for ( int i = 0; i < numparms; i++ )
+		arc.ArchiveByte( &parm_size[i] );
+	for ( int i = 0; i < numparms; i++ )
+		arc.ArchiveByte( &parm_type[i] );
 }
 
 // These two pointers are dummy pointers for load/save games.  They MUST stay global because of how
@@ -185,25 +227,51 @@ void Program::Archive( Archiver &arc )
 	arc.ArchiveObject( &type_function );
 
 	arc.ArchiveInteger( &numpr_globals );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
+	if ( numpr_globals < 0 || numpr_globals > MAX_REGS )
+	{
+		arc.FileError( "Program::Archive: invalid numpr_globals %d.", numpr_globals );
+		numpr_globals = 0;
+		return;
+	}
 
 	if ( arc.Loading() )
 	{
 		memset( pr_globals, 0, sizeof( pr_globals[0] ) * MAX_REGS );
 	}
 
-	arc.ArchiveRaw( pr_globals, sizeof( pr_globals[0] ) * numpr_globals );
+	for ( i = 0; i < numpr_globals; i++ )
+	{
+		arc.ArchiveFloat( &pr_globals[i] );
+	}
 
 	arc.ArchiveInteger( &locals_start );
 	arc.ArchiveInteger( &locals_end );
 
 	int numStrings = (int)strings.size();
 	arc.ArchiveInteger( &numStrings );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
 	if ( arc.Loading() )
 	{
+		if ( numStrings < 0 || numStrings > 1000000 )
+		{
+			arc.FileError( "Program::Archive: invalid numStrings %d.", numStrings );
+			return;
+		}
 		strings.assign( (size_t)(std::max)( numStrings, MAX_STRINGS ), localstr_t() );
 	}
 	for ( i = 0; i < numStrings; i++ ) 
 	{
+		if ( !arc.NoErrors() )
+		{
+			return;
+		}
 		arc.ArchiveBool( &strings[i].inuse );
 
 		if ( strings[i].inuse )
@@ -217,22 +285,53 @@ void Program::Archive( Archiver &arc )
 	}
 
 	arc.ArchiveInteger( &numstatements );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
+	if ( numstatements < 0 || numstatements > MAX_STATEMENTS )
+	{
+		arc.FileError( "Program::Archive: invalid numstatements %d.", numstatements );
+		numstatements = 0;
+		return;
+	}
 	if ( statements.size() < (size_t)MAX_STATEMENTS )
 	{
 		statements.resize( MAX_STATEMENTS );
 	}
-	if ( numstatements > 0 )
+	for ( i = 0; i < numstatements; i++ )
 	{
-		arc.ArchiveRaw( statements.data(), sizeof( statements[0] ) * numstatements );
+		arc.ArchiveUnsignedShort( &statements[i].op );
+		arc.ArchiveShort( &statements[i].a );
+		arc.ArchiveShort( &statements[i].b );
+		arc.ArchiveShort( &statements[i].c );
+		arc.ArchiveUnsignedShort( &statements[i].linenumber );
+		arc.ArchiveUnsignedShort( &statements[i].file );
 	}
 
 	arc.ArchiveInteger( &numfunctions );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
 	if ( arc.Loading() )
 	{
+		if ( numfunctions < 0 || numfunctions > 100000 )
+		{
+			arc.FileError( "Program::Archive: invalid numfunctions %d.", numfunctions );
+			numfunctions = 0;
+			return;
+		}
 		functions.resize( (size_t)(std::max)( numfunctions, 1 ) );
 	}
 	for ( i = 0; i < numfunctions; i++ )
+	{
+		if ( !arc.NoErrors() )
+		{
+			return;
+		}
 		arc.ArchiveObject( ( Class * )&functions[i] );
+	}
 
 	// archive types
 	if ( arc.Saving() ) 
@@ -248,6 +347,10 @@ void Program::Archive( Archiver &arc )
 	}
 
 	arc.ArchiveInteger( &num );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
 
 	if ( arc.Saving() ) 
 	{
@@ -263,10 +366,19 @@ void Program::Archive( Archiver &arc )
 	}
 	else 
 	{
+		if ( num < 0 || num > 1000000 )
+		{
+			arc.FileError( "Program::Archive: invalid type count %d.", num );
+			return;
+		}
 		curtype = types;
 
 		for ( i = 0; i < num; i++ ) 
 		{
+			if ( !arc.NoErrors() )
+			{
+				return;
+			}
 			newtype = new type_t;
 			arc.ArchiveObject( ( Class * )newtype );
 			newtype->next = NULL;
@@ -283,16 +395,29 @@ void Program::Archive( Archiver &arc )
 	}
 
 	arc.ArchiveInteger( &num );
+	if ( !arc.NoErrors() )
+	{
+		return;
+	}
 
 	if ( arc.Saving() ) {
 		for ( curdef = def_head.next; curdef; curdef = curdef->next )
 			arc.ArchiveObject( ( Class * )curdef );
 	}
 	else {
+		if ( num < 0 || num > 1000000 )
+		{
+			arc.FileError( "Program::Archive: invalid def count %d.", num );
+			return;
+		}
 		def_tail = &def_head;
 		curdef = def_tail;
 
 		for ( i = 0; i < num; i++ ) {
+			if ( !arc.NoErrors() )
+			{
+				return;
+			}
 			newdef = new def_t;
 			arc.ArchiveObject( ( Class * )newdef );
 			newdef->next = NULL;
@@ -353,6 +478,7 @@ def_t::def_t()
 	scope       = NULL;
 	initialized = false;
 	caseSensitive = true;
+	_onDefList  = false;
 }
 
 /*
@@ -1043,134 +1169,157 @@ Program::~Program()
 // Stuff From .h File
 float Program::getFloat( int offset )
 {
+	if ( !CheckProgramRegOffset( "getFloat", offset ) )
+	{
+		return 0.0f;
+	}
 	return pr_globals[ offset ];
 }
 
 int Program::getInteger( int offset )
 {
-	return *( int * )&pr_globals[ offset ];
+	if ( !CheckProgramRegOffset( "getInteger", offset ) )
+	{
+		return 0;
+	}
+	return std::bit_cast<int>( pr_globals[ offset ] );
 }
 
 float *Program::getVector( int offset )
 {
+	if ( !CheckProgramRegOffset( "getVector", offset, 3 ) )
+	{
+		return pr_globals;
+	}
 	return &pr_globals[ offset ];
 }
 
 const char *Program::getString( int offset )
 {
-	return strings[ *( int * )&pr_globals[ offset ] ].s.c_str();
-	//   return ( ( str * )&pr_globals[ offset ] ] ] )->c_str();
-	//   return ( ( str * )( &pr_globals[ offset ] ) )->getString();
+	if ( !CheckProgramRegOffset( "getString", offset ) )
+	{
+		return "";
+	}
+	const int strIdx = std::bit_cast<int>( pr_globals[ offset ] );
+	if ( strIdx < 0 || static_cast<size_t>( strIdx ) >= strings.size() )
+	{
+		gi.Error( ERR_DROP, "Program::getString: string index %d out of range [0, %zu)", strIdx, strings.size() );
+		return "";
+	}
+	return strings[ strIdx ].s.c_str();
 }
 
 func_t Program::getFunction( int offset )
 {
-	return *( func_t * )&pr_globals[ offset ];
+	if ( !CheckProgramRegOffset( "getFunction", offset ) )
+	{
+		return 0;
+	}
+	return std::bit_cast<func_t>( pr_globals[ offset ] );
 }
 
 Entity *Program::getEntity( int offset )
 {
-	Entity *ent;
-	int entnum;
-	
-	entnum = *( int * )&pr_globals[ offset ];
-	
+	const int entnum = getInteger( offset );
 	if ( entnum > 0 )
 	{
-		ent = G_GetEntity( entnum - 1 );
-		return ent;
+		return G_GetEntity( entnum - 1 );
 	}
-	
 	return NULL;
 }
 
 TargetList *Program::getTargetList( int offset )
 {
-	int entnum;
-	
-	entnum = *( int * )&pr_globals[ offset ];
-	
+	const int entnum = getInteger( offset );
 	if ( entnum < 0 )
 	{
 		return world->GetTargetList( -entnum );
 	}
-	
 	return NULL;
 }
 
 gentity_t *Program::getEdict( int offset )
 {
-	int entnum;
-	Entity *ent;
-	
-	entnum = *( int * )&pr_globals[ offset ];
-	
+	const int entnum = getInteger( offset );
 	if ( entnum > 0 )
 	{
-		ent = G_GetEntity( entnum - 1 );
+		Entity *ent = G_GetEntity( entnum - 1 );
 		if ( ent )
 		{
 			return ent->edict;
 		}
 	}
-	else if ( entnum < 0 )
-	{
-	}
-	
 	return NULL;
 }
 
 void Program::setFunction( int offset, func_t func )
 {
-	*( func_t * )&pr_globals[ offset ] = func;
+	if ( !CheckProgramRegOffset( "setFunction", offset ) )
+	{
+		return;
+	}
+	pr_globals[ offset ] = std::bit_cast<float>( func );
 }
 
 void Program::setEntity( int offset, const Entity *ent )
 {
-	if ( ent )
-	{
-		*( int * )&pr_globals[ offset ] = ent->entnum + 1;
-	}
-	else
-	{
-		*( int * )&pr_globals[ offset ] = 0;
-	}
+	setInteger( offset, ent ? ( ent->entnum + 1 ) : 0 );
 }
 
 void Program::setTargetList( int offset, const TargetList *list )
 {
-	if ( list )
-	{
-		*( int * )&pr_globals[ offset ] = -list->index;
-	}
-	else
-	{
-		*( int * )&pr_globals[ offset ] = 0;
-	}
+	setInteger( offset, list ? -list->index : 0 );
 }
 
 void Program::setString( int offset, const char *text )
 {
-	strings[ offset ].s = text;
-	*( int * )&pr_globals[ offset ] = offset;
+	if ( !CheckProgramRegOffset( "setString", offset ) )
+	{
+		return;
+	}
+	if ( static_cast<size_t>( offset ) >= strings.size() )
+	{
+		gi.Error( ERR_DROP, "Program::setString: string offset %d out of range [0, %zu)", offset, strings.size() );
+		return;
+	}
+	strings[ offset ].s = text ? text : "";
+	pr_globals[ offset ] = std::bit_cast<float>( offset );
 }
 
 void Program::setFloat( int offset, float value )
 {
+	if ( !CheckProgramRegOffset( "setFloat", offset ) )
+	{
+		return;
+	}
 	pr_globals[ offset ] = value;
 }
 
 void Program::setInteger( int offset, int value )
 {
-	*( int * )&pr_globals[ offset ] = value;
+	if ( !CheckProgramRegOffset( "setInteger", offset ) )
+	{
+		return;
+	}
+	pr_globals[ offset ] = std::bit_cast<float>( value );
 }
 
 void Program::setVector( int offset, const Vector &vec )
 {
-	*( Vector * )&pr_globals[ offset ] = vec;
+	if ( !CheckProgramRegOffset( "setVector", offset, 3 ) )
+	{
+		return;
+	}
+	pr_globals[ offset + 0 ] = vec.x;
+	pr_globals[ offset + 1 ] = vec.y;
+	pr_globals[ offset + 2 ] = vec.z;
 }
 
 const char *Program::GetFilename( int num )
 {
+	if ( num < 1 || num > filenames.NumObjects() )
+	{
+		return "";
+	}
 	return filenames.ObjectAt( num );
 }

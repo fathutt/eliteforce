@@ -1279,7 +1279,7 @@ inline void Player::Archive( Archiver &arc )
 
 	arc.ArchiveString( &currentCallVolume );
 
-	arc.ArchiveRaw( blend, sizeof( blend ) );
+	arc.ArchiveVec4( blend );
 	arc.ArchiveFloat( &fov );
 	arc.ArchiveFloat( &_userFovChoice );
 
@@ -1353,7 +1353,33 @@ inline void Player::Archive( Archiver &arc )
 
 	arc.ArchiveBool( &hardimpact );
 
-	arc.ArchiveRaw( &last_ucmd, sizeof( last_ucmd ) );
+	arc.ArchiveInteger( &last_ucmd.serverTime );
+	arc.ArchiveByte( &last_ucmd.msec );
+	arc.ArchiveShort( &last_ucmd.buttons );
+	arc.ArchiveByte( &last_ucmd.weapon );
+	for ( int idx = 0; idx < 3; idx++ )
+		arc.ArchiveShort( &last_ucmd.angles[ idx ] );
+	for ( int idx = 0; idx < 3; idx++ )
+		arc.ArchiveShort( &last_ucmd.deltaAngles[ idx ] );
+	for ( int idx = 0; idx < 2; idx++ )
+		arc.ArchiveShort( &last_ucmd.choffset[ idx ] );
+	arc.ArchiveVec3( last_ucmd.realvieworigin );
+	arc.ArchiveVec3( last_ucmd.realviewangles );
+	arc.ArchiveBoolean( &last_ucmd.thirdperson );
+	{
+		char fm = static_cast<char>( last_ucmd.forwardmove );
+		char rm = static_cast<char>( last_ucmd.rightmove );
+		char um = static_cast<char>( last_ucmd.upmove );
+		char ln = static_cast<char>( last_ucmd.lean );
+		arc.ArchiveChar( &fm );
+		arc.ArchiveChar( &rm );
+		arc.ArchiveChar( &um );
+		arc.ArchiveChar( &ln );
+		last_ucmd.forwardmove = static_cast<signed char>( fm );
+		last_ucmd.rightmove = static_cast<signed char>( rm );
+		last_ucmd.upmove = static_cast<signed char>( um );
+		last_ucmd.lean = static_cast<signed char>( ln );
+	}
 
 	//arc.ArchiveVector( &base_righthand_pos );
 	//arc.ArchiveVector( &base_lefthand_pos );

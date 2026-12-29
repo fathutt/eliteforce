@@ -123,7 +123,8 @@ inline const char *Interpreter::ThreadName
 
 inline const char *Interpreter::Filename( void )
 {
-	if ( instruction_pointer < 0 )
+	if ( !program || instruction_pointer < 0 || instruction_pointer >= program->numstatements ||
+		static_cast<size_t>( instruction_pointer ) >= program->statements.size() )
 		return "";
 	else
 		return program->GetFilename( program->statements[ instruction_pointer ].file );

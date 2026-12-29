@@ -1142,6 +1142,173 @@ CThread *ExecuteThread( const str &thread_name, qboolean start, Entity *currentE
 	return NULL;
 }
 
+void G_ArchiveCPlane( Archiver &arc, cplane_t &plane )
+{
+	arc.ArchiveVec3( plane.normal );
+	arc.ArchiveFloat( &plane.dist );
+	arc.ArchiveByte( &plane.type );
+	arc.ArchiveByte( &plane.signbits );
+	if ( arc.Loading() )
+	{
+		plane.pad[ 0 ] = 0;
+		plane.pad[ 1 ] = 0;
+	}
+}
+
+static void G_ArchiveTrace( Archiver &arc, trace_t &tr )
+{
+	arc.ArchiveBoolean( &tr.allsolid );
+	arc.ArchiveBoolean( &tr.startsolid );
+	arc.ArchiveFloat( &tr.fraction );
+	arc.ArchiveVec3( tr.endpos );
+	G_ArchiveCPlane( arc, tr.plane );
+	arc.ArchiveInteger( &tr.surfaceFlags );
+	arc.ArchiveInteger( &tr.contents );
+	arc.ArchiveInteger( &tr.entityNum );
+
+	int entIdx = -1;
+	if ( arc.Saving() && tr.ent )
+	{
+		entIdx = static_cast<int>( tr.ent - g_entities );
+	}
+	arc.ArchiveInteger( &entIdx );
+	if ( arc.Loading() )
+	{
+		tr.ent = ( entIdx >= 0 && entIdx < game.maxentities ) ? &g_entities[ entIdx ] : NULL;
+	}
+
+	arc.ArchiveBoolean( &tr.intersect.valid );
+	arc.ArchiveInteger( &tr.intersect.surface );
+	arc.ArchiveInteger( &tr.intersect.bone );
+	arc.ArchiveVec3( tr.intersect.position );
+	arc.ArchiveVec3( tr.intersect.normal );
+	arc.ArchiveFloat( &tr.intersect.damage_multiplier );
+}
+
+void G_ArchiveClient( Archiver &arc, gclient_t *client )
+{
+	int i;
+	playerState_t &ps = client->ps;
+
+	arc.ArchiveInteger( &ps.commandTime );
+	arc.ArchiveInteger( &ps.pm_type );
+	arc.ArchiveInteger( &ps.bobCycle );
+	arc.ArchiveInteger( &ps.pm_flags );
+	arc.ArchiveInteger( &ps.pm_time );
+	arc.ArchiveInteger( &ps.pm_runtime );
+
+	arc.ArchiveVec3( ps.origin );
+	arc.ArchiveVec3( ps.velocity );
+	arc.ArchiveInteger( &ps.gravity );
+	arc.ArchiveInteger( &ps.speed );
+	arc.ArchiveInteger( &ps.jumpvelocity );
+	arc.ArchiveInteger( &ps.crouchjumpvelocity );
+	arc.ArchiveBoolean( &ps.crouchjumpset );
+	arc.ArchiveInteger( &ps.pm_stopspeed );
+	arc.ArchiveInteger( &ps.pm_airaccelerate );
+	arc.ArchiveInteger( &ps.pm_wateraccelerate );
+	arc.ArchiveInteger( &ps.pm_friction );
+	arc.ArchiveInteger( &ps.pm_waterfriction );
+	arc.ArchiveInteger( &ps.pm_accelerate );
+	arc.ArchiveInteger( &ps.pm_defaultviewheight );
+
+	for ( i = 0; i < 3; i++ )
+		arc.ArchiveInteger( &ps.delta_angles[ i ] );
+
+	arc.ArchiveFloat( &ps.leanDelta );
+	arc.ArchiveInteger( &ps.groundEntityNum );
+	arc.ArchiveBoolean( &ps.walking );
+	arc.ArchiveBoolean( &ps.jumped );
+	arc.ArchiveBoolean( &ps.groundPlane );
+	arc.ArchiveBoolean( &ps.instantJump );
+	arc.ArchiveBoolean( &ps.strafeJumpingAllowed );
+	arc.ArchiveInteger( &ps.feetfalling );
+	arc.ArchiveVec3( ps.falldir );
+	G_ArchiveTrace( arc, ps.groundTrace );
+
+	arc.ArchiveInteger( &ps.clientNum );
+	arc.ArchiveVec3( ps.viewangles );
+	arc.ArchiveInteger( &ps.viewheight );
+
+	for ( i = 0; i < MAX_STATS; i++ )
+		arc.ArchiveInteger( &ps.stats[ i ] );
+	for ( i = 0; i < MAX_ACTIVE_ITEMS; i++ )
+		arc.ArchiveInteger( &ps.activeItems[ i ] );
+	for ( i = 0; i < MAX_INVENTORY; i++ )
+		arc.ArchiveInteger( &ps.inventory_name_index[ i ] );
+	for ( i = 0; i < MAX_INVENTORY; i++ )
+		arc.ArchiveInteger( &ps.inventory_weapon_ammo_index[ i ] );
+	for ( i = 0; i < MAX_INVENTORY; i++ )
+		arc.ArchiveInteger( &ps.inventory_weapon_required_ammo[ i ] );
+	for ( i = 0; i < MAX_INVENTORY; i++ )
+		arc.ArchiveInteger( &ps.ammo_in_clip[ i ] );
+	for ( i = 0; i < MAX_AMMO; i++ )
+		arc.ArchiveInteger( &ps.ammo_name_index[ i ] );
+	for ( i = 0; i < MAX_AMMOCOUNT; i++ )
+		arc.ArchiveInteger( &ps.ammo_amount[ i ] );
+	for ( i = 0; i < MAX_AMMOCOUNT; i++ )
+		arc.ArchiveInteger( &ps.max_ammo_amount[ i ] );
+
+	arc.ArchiveInteger( &ps.current_music_mood );
+	arc.ArchiveInteger( &ps.fallback_music_mood );
+	arc.ArchiveFloat( &ps.music_volume );
+	arc.ArchiveFloat( &ps.music_volume_fade_time );
+	arc.ArchiveBoolean( &ps.allowMusicDucking );
+
+	arc.ArchiveInteger( &ps.reverb_type );
+	arc.ArchiveFloat( &ps.reverb_level );
+
+	arc.ArchiveVec4( ps.blend );
+	arc.ArchiveFloat( &ps.fov );
+
+	arc.ArchiveVec3( ps.camera_origin );
+	arc.ArchiveVec3( ps.cameraFocalPoint );
+	arc.ArchiveBoolean( &ps.useCameraFocalPoint );
+	arc.ArchiveVec3( ps.camera_angles );
+	arc.ArchiveFloat( &ps.camera_time );
+
+	arc.ArchiveVec3( ps.camera_offset );
+	arc.ArchiveVec3( ps.damage_angles );
+	arc.ArchiveInteger( &ps.camera_flags );
+	arc.ArchiveVec3( ps.vehicleoffset );
+	arc.ArchiveBoolean( &ps.in_vehicle );
+
+	arc.ArchiveInteger( &ps.dialogEntnum );
+	arc.ArchiveInteger( &ps.dialogSoundIndex );
+	arc.ArchiveInteger( &ps.dialogTextSoundIndex );
+
+	arc.ArchiveInteger( &ps.objectiveNameIndex );
+	arc.ArchiveUnsigned( &ps.objectiveStates );
+	arc.ArchiveUnsigned( &ps.informationStates );
+	arc.ArchiveUnsigned( &ps.missionStatus );
+	arc.ArchiveUnsigned( &ps.viewMode );
+	arc.ArchiveInteger( &ps.ping );
+
+	arc.ArchiveInteger( &client->ping );
+
+	if ( arc.Saving() )
+	{
+		str userinfoStr( client->pers.userinfo );
+		arc.ArchiveString( &userinfoStr );
+		str netnameStr( client->pers.netname );
+		arc.ArchiveString( &netnameStr );
+	}
+	else
+	{
+		str userinfoStr;
+		arc.ArchiveString( &userinfoStr );
+		Q_strncpyz( client->pers.userinfo, userinfoStr.c_str(), sizeof( client->pers.userinfo ) );
+		str netnameStr;
+		arc.ArchiveString( &netnameStr );
+		Q_strncpyz( client->pers.netname, netnameStr.c_str(), sizeof( client->pers.netname ) );
+	}
+	arc.ArchiveFloat( &client->pers.enterTime );
+	arc.ArchiveInteger( &client->pers.health );
+	arc.ArchiveInteger( &client->pers.max_health );
+
+	arc.ArchiveVec3( client->cmd_angles );
+}
+
 /*
 ==============
 G_ArchiveEdict
@@ -1160,7 +1327,7 @@ void G_ArchiveEdict( Archiver &arc, gentity_t *edict )
 	
 	if ( edict->client )
 	{
-		arc.ArchiveRaw( edict->client, sizeof( *edict->client ) );
+		G_ArchiveClient( arc, edict->client );
 	}
 
 	// Don't archive int number;
@@ -1272,9 +1439,16 @@ void G_ArchiveEdict( Archiver &arc, gentity_t *edict )
 		arc.ArchiveVec4( edict->s.bone_quat[ i ] );
 	}
 	
-	arc.ArchiveRaw( &edict->s.morph_controllers, sizeof( edict->s.morph_controllers ) );
+	for ( i = 0; i < NUM_MORPH_CONTROLLERS; i++ )
+	{
+		arc.ArchiveInteger( &edict->s.morph_controllers[ i ].index );
+		arc.ArchiveFloat( &edict->s.morph_controllers[ i ].percent );
+	}
 	
-	arc.ArchiveRaw( &edict->s.surfaces, sizeof( edict->s.surfaces ) );
+	for ( i = 0; i < MAX_MODEL_SURFACES; i++ )
+	{
+		arc.ArchiveByte( &edict->s.surfaces[ i ] );
+	}
 	
 	arc.ArchiveInteger( &edict->s.clientNum );
 	arc.ArchiveInteger( &edict->s.groundEntityNum );
@@ -1291,12 +1465,18 @@ void G_ArchiveEdict( Archiver &arc, gentity_t *edict )
 
 	arc.ArchiveInteger( &edict->s.infoIcon );
 	
-	arc.ArchiveRaw( &edict->s.effectsAnims, sizeof( edict->s.effectsAnims ) );
+	for ( i = 0; i < NUM_EFFECTS_ANIMS; i++ )
+	{
+		arc.ArchiveInteger( &edict->s.effectsAnims[ i ] );
+	}
 	
 	arc.ArchiveInteger( &edict->s.bindparent );
 	
 	arc.ArchiveVec4( edict->s.quat );
-	arc.ArchiveRaw( &edict->s.mat, sizeof( edict->s.mat ) );
+	for ( i = 0; i < 3; i++ )
+	{
+		arc.ArchiveVec3( edict->s.mat[ i ] );
+	}
 	
 	arc.ArchiveInteger( &edict->svflags );
 	

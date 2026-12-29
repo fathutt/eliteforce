@@ -15,8 +15,18 @@
 // DESCRIPTION:
 // Class for archiving objects
 //
+#include <cstdint>
+#include <string>
 #include "_pch_cpp.h"
 #include "archive.h"
+
+static_assert( sizeof( int ) == 4 );
+static_assert( sizeof( unsigned ) == 4 );
+static_assert( sizeof( short ) == 2 );
+static_assert( sizeof( unsigned short ) == 2 );
+
+static constexpr uint64_t kMaxArchiveStringLen = 16u * 1024u * 1024u;
+static constexpr int kMaxArchiveClassCount = 1000000;
 
 enum
 {
@@ -33,9 +43,12 @@ static const char *typenames[] =
 	"safepointer", "event", "eventpointer", "quaternion", "entity", "bool"
 };
 
-#define ArchiveHeader   ( *( int * )"EF2" )
-#define ArchiveVersion	2                       // This must be changed any time the format changes!
-#define ArchiveInfo     "EF2 Archive Version 2" // This must be changed any time the format changes!
+static constexpr uint32_t kArchiveHeader =
+	static_cast<uint32_t>( 'E' ) |
+	( static_cast<uint32_t>( 'F' ) << 8 ) |
+	( static_cast<uint32_t>( '2' ) << 16 );
+#define ArchiveVersion	3                       // This must be changed any time the format changes!
+#define ArchiveInfo     "EF2 Archive Version 3" // This must be changed any time the format changes!
 
 CLASS_DECLARATION( Class, FileRead, NULL )
 {
@@ -101,7 +114,8 @@ qboolean FileRead::Seek( size_t newpos )
 
 qboolean FileRead::Open( const char *name )
 {
-	byte  *tempbuf;
+	byte *tempbuf;
+	int fileLen;
 	assert( name );
 	
 	assert( !buffer );
@@ -112,15 +126,19 @@ qboolean FileRead::Open( const char *name )
 		return false;
 	}
 	
-	length = gi.FS_ReadFile( name, ( void ** )&tempbuf, true );
-	if ( length == ( size_t )( -1 ) )
+	fileLen = gi.FS_ReadFile( name, ( void ** )&tempbuf, true );
+	if ( fileLen < 0 )
 	{
 		return false;
 	}
+	length = static_cast<size_t>( fileLen );
 	// create our own space
-	buffer = ( byte * )gi.Malloc( static_cast<int>( length ) );
+	buffer = ( byte * )gi.Malloc( length > 0 ? static_cast<int>( length ) : 1 );
 	// copy the file over to our space
-	memcpy( buffer, tempbuf, length );
+	if ( length > 0 )
+	{
+		memcpy( buffer, tempbuf, length );
+	}
 	// free the file
 	gi.FS_FreeFile( tempbuf );
 	
@@ -136,7 +154,7 @@ qboolean FileRead::Read( void *dest, size_t size )
 	assert( buffer );
 	assert( pos );
 	
-	if ( !dest )
+	if ( !dest || !buffer || !pos )
 	{
 		return false;
 	}
@@ -146,7 +164,8 @@ qboolean FileRead::Read( void *dest, size_t size )
 		return false;
 	}
 	
-	if ( ( pos + size ) > ( buffer + length ) )
+	const size_t currentPos = static_cast<size_t>( pos - buffer );
+	if ( currentPos > length || size > ( length - currentPos ) )
 	{
 		return false;
 	}
@@ -217,6 +236,16 @@ void Archiver::FileError( const char *fmt, ... )
 	}
 }
 
+int Archiver::RegisterClassPointer( Class *obj )
+{
+	auto [it, inserted] = classpointerMap.emplace( obj, classpointerList.NumObjects() + 1 );
+	if ( inserted )
+	{
+		classpointerList.AddObject( obj );
+	}
+	return it->second;
+}
+
 void Archiver::Close( void )
 {
 	if ( file )
@@ -226,7 +255,7 @@ void Archiver::Close( void )
 			int numobjects;
 			
 			// write out the number of classpointers
-			gi.FS_FSeek( file, numclassespos, FS_SEEK_SET );
+			gi.FS_FSeek( file, static_cast<long>( numclassespos ), FS_SEEK_SET );
 			numclassespos = gi.FS_FTell( file );
 			numobjects = classpointerList.NumObjects();
 			ArchiveInteger( &numobjects );
@@ -234,6 +263,8 @@ void Archiver::Close( void )
 		
 		gi.FS_FCloseFile( file );
 		file = 0;
+		classpointerMap.clear();
+		classpointerList.FreeObjectList();
 	}
 	
 	readfile.Close();
@@ -243,32 +274,53 @@ void Archiver::Close( void )
 		int i, num;
 		Class * classptr;
 		pointer_fixup_t *fixup;
+		bool badFixup = false;
+		int badIndex = 0;
 		
 		num = fixupList.NumObjects();
 		for( i = 1; i <= num; i++ )
 		{
 			fixup = fixupList.ObjectAt( i );
-			classptr = classpointerList.ObjectAt( fixup->index );
-			
-			// Make sure the ptr isn't screwed up
-			assert( !( ( classptr == NULL ) && ( fixup->index != ARCHIVE_NULL_POINTER ) ) );
-			
-			if ( fixup->type == pointer_fixup_normal )
-            {
-				Class ** fixupptr;
-				fixupptr = ( Class ** )fixup->ptr;
-				*fixupptr = classptr;
-            }
-			else if ( fixup->type == pointer_fixup_safe )
-            {
-				SafePtrBase * fixupptr;
-				fixupptr = ( SafePtrBase * )fixup->ptr;
-				fixupptr->InitSafePtr( classptr );
-            }
+			if ( !fixup )
+			{
+				continue;
+			}
+			if ( !fileerror && !badFixup )
+			{
+				if ( fixup->index <= 0 || fixup->index > classpointerList.NumObjects() )
+				{
+					badFixup = true;
+					badIndex = fixup->index;
+				}
+				else
+				{
+					classptr = classpointerList.ObjectAt( fixup->index );
+					if ( classptr == NULL )
+					{
+						badFixup = true;
+						badIndex = fixup->index;
+					}
+					else if ( fixup->type == pointer_fixup_normal )
+					{
+						Class ** fixupptr = ( Class ** )fixup->ptr;
+						*fixupptr = classptr;
+					}
+					else if ( fixup->type == pointer_fixup_safe )
+					{
+						SafePtrBase * fixupptr = ( SafePtrBase * )fixup->ptr;
+						fixupptr->InitSafePtr( classptr );
+					}
+				}
+			}
 			delete fixup;
 		}
 		fixupList.FreeObjectList();
 		classpointerList.FreeObjectList();
+		classpointerMap.clear();
+		if ( badFixup && !fileerror )
+		{
+			FileError( "Invalid pointer fixup index %d.", badIndex );
+		}
 	}
 }
 
@@ -280,10 +332,10 @@ void Archiver::Close( void )
 
 qboolean Archiver::Read( const char *name, qboolean file_harderror )
 {
-	unsigned header;
-	unsigned version;
+	unsigned header = 0;
+	unsigned version = 0;
 	str		info;
-	int      num;
+	int      num = 0;
 	int      i;
 	Class    *null;
 	
@@ -301,6 +353,8 @@ qboolean Archiver::Read( const char *name, qboolean file_harderror )
 	archivemode = ARCHIVE_READ;
 	
 	filename = name;
+	classpointerMap.clear();
+	classpointerList.FreeObjectList();
 	
 	if ( !readfile.Open( filename.c_str() ) )
 	{
@@ -312,18 +366,26 @@ qboolean Archiver::Read( const char *name, qboolean file_harderror )
 	}
 	
 	ArchiveUnsigned( &header );
-	if ( header != static_cast<unsigned int>( ArchiveHeader ) )
+	if ( fileerror || header != kArchiveHeader )
 	{
 		readfile.Close();
-		FileError( "Not a valid archive." );
+		if ( !fileerror )
+		{
+			FileError( "Not a valid archive." );
+		}
 		return false;
 	}
 	
 	ArchiveUnsigned( &version );
+	if ( fileerror )
+	{
+		readfile.Close();
+		return false;
+	}
 	if ( version > static_cast<unsigned int>( ArchiveVersion ) )
 	{
 		readfile.Close();
-		FileError( "Archive is from version %.2f.  Check http://www.ritual.com for an update.", version );
+		FileError( "Archive is from version %u.", version );
 		return false;
 	}
 	
@@ -335,10 +397,24 @@ qboolean Archiver::Read( const char *name, qboolean file_harderror )
 	}
 	
 	ArchiveString( &info );
+	if ( fileerror )
+	{
+		readfile.Close();
+		return false;
+	}
 	gi.DPrintf( "%s\n", info.c_str() );
 	
 	// setup out class pointers
 	ArchiveInteger( &num );
+	if ( fileerror || num < 0 || num > kMaxArchiveClassCount || static_cast<uint64_t>( num ) > readfile.Length() )
+	{
+		readfile.Close();
+		if ( !fileerror )
+		{
+			FileError( "Invalid class pointer count %d.", num );
+		}
+		return false;
+	}
 	classpointerList.Resize( num );
 	null = NULL;
 	for( i = 1; i <= num; i++ )
@@ -370,6 +446,8 @@ qboolean Archiver::Create( const char *name, qboolean file_harderror )
 	archivemode = ARCHIVE_WRITE;
 	
 	filename = name;
+	classpointerMap.clear();
+	classpointerList.FreeObjectList();
 	
 	file = gi.FS_FOpenFileWrite( filename.c_str() );
 	if ( !file )
@@ -378,7 +456,7 @@ qboolean Archiver::Create( const char *name, qboolean file_harderror )
 		return false;
 	}
 	
-	header = ArchiveHeader;
+	header = kArchiveHeader;
 	ArchiveUnsigned( &header );
 	version = ArchiveVersion;
 	ArchiveUnsigned( &version );
@@ -409,46 +487,53 @@ void Archiver::CheckWrite( void )
 	}
 }
 
-size_t Archiver::ReadSize( void )
+uint64_t Archiver::ReadSize( void )
 {
-	size_t s;
+	uint64_t s = 0;
 	
-	s = 0;
 	if ( !fileerror )
 	{
-		readfile.Read( &s, sizeof( s ) );
+		if ( !readfile.Read( &s, sizeof( s ) ) )
+		{
+			FileError( "Unexpected end of archive reading size." );
+			return 0;
+		}
 	}
 	
 	return s;
 }
 
-void Archiver::CheckSize( int type, size_t size )
+void Archiver::CheckSize( int type, uint64_t size )
 {
-	size_t s;
+	uint64_t s;
 	
 	if ( !fileerror )
 	{
 		s = ReadSize();
 		
-		if ( size != s )
+		if ( !fileerror && size != s )
 		{
-			FileError( "Invalid data size of %d on %s.", s, typenames[ type ] );
+			FileError( "Invalid data size of %llu on %s.", static_cast<unsigned long long>( s ), typenames[ type ] );
 		}
 	}
 }
 
-void Archiver::WriteSize( size_t size )
+void Archiver::WriteSize( uint64_t size )
 {
 	gi.FS_Write( &size, sizeof( size ), file );
 }
 
 int Archiver::ReadType( void )
 {
-	int t;
+	int32_t t = ARC_NULL;
 	
 	if ( !fileerror )
 	{
-		readfile.Read( &t, sizeof( t ) );
+		if ( !readfile.Read( &t, sizeof( t ) ) )
+		{
+			FileError( "Unexpected end of archive reading type." );
+			return ARC_NULL;
+		}
 		
 		return t;
 	}
@@ -458,7 +543,8 @@ int Archiver::ReadType( void )
 
 void Archiver::WriteType( int type )
 {
-	gi.FS_Write( &type, sizeof( type ), file );
+	const int32_t t = static_cast<int32_t>( type );
+	gi.FS_Write( &t, sizeof( t ), file );
 }
 
 void Archiver::CheckType( int type )
@@ -470,7 +556,7 @@ void Archiver::CheckType( int type )
 	if ( !fileerror )
 	{
 		t = ReadType();
-		if ( t != type )
+		if ( !fileerror && t != type )
 		{
 			FileError( "Expecting %s", typenames[ type ] );
 		}
@@ -483,9 +569,9 @@ void Archiver::CheckType( int type )
 
 *****************************************************************************************/
 
-//#define ARCHIVE_USE_TYPES 1
+#define ARCHIVE_USE_TYPES 1
 
-void Archiver::ArchiveData( int, void *data, size_t size )
+void Archiver::ArchiveData( int type, void *data, size_t size )
 {
 	if ( archivemode == ARCHIVE_READ )
 	{
@@ -498,7 +584,10 @@ void Archiver::ArchiveData( int, void *data, size_t size )
 		
 		if ( !fileerror && size )
 		{
-			readfile.Read( data, size );
+			if ( !readfile.Read( data, size ) )
+			{
+				FileError( "Unexpected end of archive reading %s.", typenames[ type ] );
+			}
 		}
 	}
 	else
@@ -565,6 +654,12 @@ void Archiver::ArchiveObjectPointer( Class ** ptr )
 		if ( !ptr )
 		{
 			FileError( "NULL pointer in ArchiveObjectPointer." );
+			return;
+		}
+		if ( fileerror )
+		{
+			*ptr = NULL;
+			return;
 		}
 		
 		//
@@ -590,7 +685,7 @@ void Archiver::ArchiveObjectPointer( Class ** ptr )
 	{
 		if ( *ptr )
 		{
-			index = classpointerList.AddUniqueObject( *ptr );
+			index = RegisterClassPointer( *ptr );
 		}
 		else
 		{
@@ -616,6 +711,12 @@ void Archiver::ArchiveSafePointer( SafePtrBase * ptr )
 		if ( !ptr )
 		{
 			FileError( "NULL pointer in ReadSafePointer." );
+			return;
+		}
+		if ( fileerror )
+		{
+			ptr->InitSafePtr( NULL );
+			return;
 		}
 		
 		//
@@ -645,7 +746,7 @@ void Archiver::ArchiveSafePointer( SafePtrBase * ptr )
 			Class * obj;
 			
 			obj = ptr->Pointer();
-			index = classpointerList.AddUniqueObject( obj );
+			index = RegisterClassPointer( obj );
 		}
 		else
 		{
@@ -694,7 +795,7 @@ void Archiver::ArchiveEvent( Event * ev )
 
 void Archiver::ArchiveEventPointer( Event ** ev )
 {
-	int index;
+	int index = ARCHIVE_NULL_POINTER;
 	
 	if ( archivemode == ARCHIVE_READ )
 	{
@@ -708,15 +809,20 @@ void Archiver::ArchiveEventPointer( Event ** ev )
 		
 		if ( !fileerror )
 		{
+			if ( *ev )
+			{
+				delete *ev;
+				*ev = NULL;
+			}
 			if ( index == ARCHIVE_POINTER_VALID )
-            {
+			{
 				*ev = new Event;
 				(*ev)->Archive( *this );
-            }
-			else
-            {
-				(*ev) = NULL;
-            }
+			}
+			else if ( index != ARCHIVE_NULL_POINTER )
+			{
+				FileError( "Invalid EventPointer index %d.", index );
+			}
 		}
 	}
 	else
@@ -745,18 +851,10 @@ void Archiver::ArchiveEventPointer( Event ** ev )
 	}
 }
 
-void Archiver::ArchiveRaw( void *data, size_t size )
-{
-	ArchiveData( ARC_Raw, data, size );
-}
-
 void Archiver::ArchiveString( str * string )
 {
 	if ( archivemode == ARCHIVE_READ )
 	{
-		size_t	s;
-		char		*data;
-		
 #ifndef NDEBUG
 		CheckRead();
 #endif
@@ -766,21 +864,28 @@ void Archiver::ArchiveString( str * string )
 		
 		if ( !fileerror )
 		{
-			s = ReadSize();
+			const uint64_t s = ReadSize();
 			if ( !fileerror )
 			{
-				data = new char[ s + 1 ];
-				if ( data )
+				const size_t remaining = readfile.Length() - readfile.Pos();
+				if ( s > kMaxArchiveStringLen || s > static_cast<uint64_t>( remaining ) )
 				{
-					if ( s )
+					FileError( "Invalid string length %llu.", static_cast<unsigned long long>( s ) );
+					return;
+				}
+				if ( s > 0 )
+				{
+					std::string data( static_cast<size_t>( s ), '\0' );
+					if ( !readfile.Read( data.data(), static_cast<size_t>( s ) ) )
 					{
-						readfile.Read( data, s );
+						FileError( "Unexpected end of archive reading string." );
+						return;
 					}
-					data[ s ] = 0;
-					
-					*string = data;
-					
-					delete [] data;
+					*string = data.c_str();
+				}
+				else
+				{
+					*string = "";
 				}
 			}
 		}
@@ -793,9 +898,12 @@ void Archiver::ArchiveString( str * string )
 #ifdef ARCHIVE_USE_TYPES
 		WriteType( ARC_String );
 #endif
-		WriteSize( string->length() );
-		//gi.FS_Write( string->m_data->data, string->length(), file );
-		gi.FS_Write( string->c_str(), string->length(), file );
+		const uint64_t len = static_cast<uint64_t>( string->length() );
+		WriteSize( len );
+		if ( len > 0 )
+		{
+			gi.FS_Write( string->c_str(), static_cast<int>( len ), file );
+		}
 	}
 }
 
@@ -806,26 +914,40 @@ Class * Archiver::ReadObject( void )
 	str		classname;
 	size_t	objstart;
 	size_t	endpos;
-	int      index;
-	size_t	size;
+	int      index = 0;
+	uint64_t	size = 0;
 	qboolean isent;
 	int      type;
 	
 	CheckRead();
 	
 	type = ReadType();
+	if ( fileerror )
+	{
+		return NULL;
+	}
 	if ( ( type != ARC_Object ) && ( type != ARC_Entity ) )
 	{
 		FileError( "Expecting %s or %s", typenames[ ARC_Object ], typenames[ ARC_Entity ] );
+		return NULL;
 	}
 	
 	size = ReadSize();
+	if ( fileerror )
+	{
+		return NULL;
+	}
 	ArchiveString( &classname );
+	if ( fileerror )
+	{
+		return NULL;
+	}
 	
 	cls = getClass( classname.c_str() );
 	if ( !cls )
 	{
 		FileError( "Invalid class %s.", classname.c_str() );
+		return NULL;
 	}
 	
 	isent = checkInheritance( &Entity::ClassInfo, cls );
@@ -834,6 +956,7 @@ Class * Archiver::ReadObject( void )
 		if ( !isent )
 		{
 			FileError( "Non-Entity class object '%s' saved as an Entity based object.", classname.c_str() );
+			return NULL;
 		}
 		
 		ArchiveInteger( &level.spawn_entnum );
@@ -845,16 +968,31 @@ Class * Archiver::ReadObject( void )
 	else if ( isent )
 	{
 		FileError( "Entity class object '%s' saved as non-Entity based object.", classname.c_str() );
+		return NULL;
 	}
 	
 	ArchiveInteger( &index );
+	if ( fileerror )
+	{
+		return NULL;
+	}
+	if ( index <= 0 || index > classpointerList.NumObjects() )
+	{
+		FileError( "Invalid class pointer index %d.", index );
+		return NULL;
+	}
 	objstart = readfile.Pos();
-	
+	if ( size > static_cast<uint64_t>( readfile.Length() - objstart ) )
+	{
+		FileError( "Object size %llu exceeds remaining archive data.", static_cast<unsigned long long>( size ) );
+		return NULL;
+	}
 	
 	obj = ( Class * )cls->newInstance();
 	if ( !obj )
 	{
 		FileError( "Failed to on new instance of class %s.", classname.c_str() );
+		return NULL;
 	}
 	else
 	{
@@ -864,11 +1002,11 @@ Class * Archiver::ReadObject( void )
 	if ( !fileerror )
 	{
 		endpos = readfile.Pos();
-		if ( endpos < objstart || ( endpos - objstart ) > size )
+		if ( endpos < objstart || static_cast<uint64_t>( endpos - objstart ) > size )
 		{
 			FileError( "Object read past end of object's data" );
 		}
-		else if ( ( endpos - objstart ) < size )
+		else if ( static_cast<uint64_t>( endpos - objstart ) < size )
 		{
 			FileError( "Object didn't read entire data from file" );
 		}
@@ -885,8 +1023,8 @@ Class * Archiver::ReadObject( void )
 void Archiver::ArchiveObject( Class *obj )
 {
 	str		classname;
-	int      index;
-	size_t	size;
+	int      index = 0;
+	uint64_t	size = 0;
 	qboolean isent;
 	
 	if ( archivemode == ARCHIVE_READ )
@@ -898,23 +1036,38 @@ void Archiver::ArchiveObject( Class *obj )
 		
 		CheckRead();
 		type = ReadType();
+		if ( fileerror )
+		{
+			return;
+		}
 		if ( ( type != ARC_Object ) && ( type != ARC_Entity ) )
 		{
 			FileError( "Expecting %s or %s", typenames[ ARC_Object ], typenames[ ARC_Entity ] );
+			return;
 		}
 		
 		size = ReadSize();
+		if ( fileerror )
+		{
+			return;
+		}
 		ArchiveString( &classname );
+		if ( fileerror )
+		{
+			return;
+		}
 		
 		cls = getClass( classname.c_str() );
 		if ( !cls )
 		{
 			FileError( "Invalid class %s.", classname.c_str() );
+			return;
 		}
 		
 		if ( obj->classinfo() != cls )
 		{
 			FileError( "Archive has a '%s' object, but was expecting a '%s' object.", classname.c_str(), obj->getClassname() );
+			return;
 		}
 		
 		isent = obj->isSubclassOf( Entity );
@@ -922,9 +1075,10 @@ void Archiver::ArchiveObject( Class *obj )
 		{
 			int entnum;
 			if ( !isent )
-            {
+			{
 				FileError( "Non-Entity class object '%s' saved as an Entity based object.", classname.c_str() );
-            }
+				return;
+			}
 			
 			ArchiveInteger( &entnum );
 			( ( Entity * )obj )->SetEntNum( entnum );
@@ -936,21 +1090,36 @@ void Archiver::ArchiveObject( Class *obj )
 		else if ( isent )
 		{
 			FileError( "Entity class object '%s' saved as non-Entity based object.", classname.c_str() );
+			return;
 		}
 		
 		ArchiveInteger( &index );
+		if ( fileerror )
+		{
+			return;
+		}
+		if ( index <= 0 || index > classpointerList.NumObjects() )
+		{
+			FileError( "Invalid class pointer index %d.", index );
+			return;
+		}
 		objstart = readfile.Pos();
+		if ( size > static_cast<uint64_t>( readfile.Length() - objstart ) )
+		{
+			FileError( "Object size %llu exceeds remaining archive data.", static_cast<unsigned long long>( size ) );
+			return;
+		}
 		
 		obj->Archive( *this );
 		
 		if ( !fileerror )
 		{
 			endpos = readfile.Pos();
-			if ( endpos < objstart || ( endpos - objstart ) > size )
+			if ( endpos < objstart || static_cast<uint64_t>( endpos - objstart ) > size )
 			{
 				FileError( "Object read past end of object's data" );
 			}
-			else if ( ( endpos - objstart ) < size )
+			else if ( static_cast<uint64_t>( endpos - objstart ) < size )
 			{
 				FileError( "Object didn't read entire data from file" );
 			}
@@ -963,14 +1132,15 @@ void Archiver::ArchiveObject( Class *obj )
 	}
 	else
 	{
-		long		sizepos;
-		long		objstart = 0;
-		long		endpos;
+		int64_t	sizepos;
+		int64_t	objstart = 0;
+		int64_t	endpos;
 		
 		assert( obj );
 		if ( !obj )
 		{
 			FileError( "NULL object in WriteObject" );
+			return;
 		}
 		
 		isent = obj->isSubclassOf( Entity );
@@ -1003,7 +1173,7 @@ void Archiver::ArchiveObject( Class *obj )
 		}
 		
 		// write out pointer index for this class pointer
-		index = classpointerList.AddUniqueObject( obj );
+		index = RegisterClassPointer( obj );
 		ArchiveInteger( &index );
 		
 		if ( !fileerror )
@@ -1015,13 +1185,13 @@ void Archiver::ArchiveObject( Class *obj )
 		if ( !fileerror )
 		{
 			endpos = gi.FS_FTell( file );
-			size = endpos - objstart;
-			gi.FS_FSeek( file, sizepos, FS_SEEK_SET );
+			size = static_cast<uint64_t>( endpos - objstart );
+			gi.FS_FSeek( file, static_cast<long>( sizepos ), FS_SEEK_SET );
 			WriteSize( size );
 			
 			if ( !fileerror )
 			{
-				gi.FS_FSeek( file, endpos, FS_SEEK_SET );
+				gi.FS_FSeek( file, static_cast<long>( endpos ), FS_SEEK_SET );
 			}
 		}
 	}

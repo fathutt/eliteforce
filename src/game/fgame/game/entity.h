@@ -305,7 +305,10 @@ inline BindInfo::BindInfo()
 inline void BindInfo::Archive(Archiver &arc)
 	{
 	arc.ArchiveInteger( &numchildren );
-	arc.ArchiveRaw( children, sizeof( children ) );
+	for( int i = 0; i < MAX_MODEL_CHILDREN; i++ )
+		{
+		arc.ArchiveInteger( &children[ i ] );
+		}
 	arc.ArchiveString( &moveteam );
 	arc.ArchiveObjectPointer( ( Class ** )&teamchain );
 	arc.ArchiveObjectPointer( ( Class ** )&teammaster );

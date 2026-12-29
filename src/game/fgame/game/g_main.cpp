@@ -16,7 +16,7 @@
 //
 #include "_pch_cpp.h"
 
-#define SAVEGAME_VERSION 8
+#define SAVEGAME_VERSION 9
 #define PERSISTANT_VERSION 1
 
 #include "g_utils.h"
@@ -442,12 +442,16 @@ LevelArchiveValid
 */
 qboolean LevelArchiveValid( Archiver &arc )
 {
-	int      version;
-	int      savegame_version;
+	int      version = 0;
+	int      savegame_version = 0;
 	
 	// read the version number
 	arc.ArchiveInteger( &version );
 	arc.ArchiveInteger( &savegame_version );
+	if ( !arc.NoErrors() )
+	{
+		return false;
+	}
 	
 	if ( version < GAME_API_VERSION )
 	{
@@ -622,17 +626,19 @@ void ArchiveAliases( Archiver &arc )
 	}
 	else
 	{
+		another = 0;
 		arc.ArchiveByte( &another );
 		
-		while( another )
+		while( another && arc.NoErrors() )
 		{
 			arc.ArchiveString( &model_name );
 			
 			model_index = gi.modelindex( model_name.c_str() );
 			
+			another = 0;
 			arc.ArchiveByte( &another );
 			
-			while( another )
+			while( another && arc.NoErrors() )
 			{
 				str parms;
 
@@ -658,9 +664,10 @@ void ArchiveAliases( Archiver &arc )
 
 				gi.Alias_UpdateDialog( model_index, alias_name.c_str(), number_of_times_played, been_played_this_loop, last_time_played );
 				
+				another = 0;
 				arc.ArchiveByte( &another );
 				
-				while( another )
+				while( another && arc.NoErrors() )
 				{
 					// Read in actor infos
 					
@@ -671,12 +678,15 @@ void ArchiveAliases( Archiver &arc )
 					
 					gi.Alias_AddActorDialog( model_index, alias_name.c_str(), actor_number, number_of_times_played, been_played_this_loop, last_time_played );
 					
+					another = 0;
 					arc.ArchiveByte( &another );
 				}
 				
+				another = 0;
 				arc.ArchiveByte( &another );
 			}
 			
+			another = 0;
 			arc.ArchiveByte( &another );
 		}
 	}
@@ -962,7 +972,7 @@ extern "C" qboolean G_LevelArchiveValid( const char *filename )
 		
 		Archiver arc;
 		
-		if ( !arc.Read( filename ) )
+		if ( !arc.Read( filename, false ) )
 		{
 			return false;
 		}

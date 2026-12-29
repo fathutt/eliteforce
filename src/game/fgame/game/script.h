@@ -149,6 +149,13 @@ inline void Script::Archive
       //
       // restore the script pointer
       //
+      if ( !arc.NoErrors() || pos < 0 || pos > length )
+         {
+         if ( arc.NoErrors() )
+            arc.FileError( "Script::Archive: invalid offset %d (length %d).", pos, length );
+         script_p = buffer;
+         return;
+         }
       script_p = buffer + pos;
       }
 
@@ -156,7 +163,17 @@ inline void Script::Archive
 	//Container<macro *> macrolist;
 
    arc.ArchiveInteger( &line );
-   arc.ArchiveRaw( token, sizeof( token ) );
+   if ( arc.Saving() )
+      {
+      str tokenStr( token );
+      arc.ArchiveString( &tokenStr );
+      }
+   else
+      {
+      str tokenStr;
+      arc.ArchiveString( &tokenStr );
+      Q_strncpyz( token, tokenStr.c_str(), sizeof( token ) );
+      }
 
    //qboolean		releaseBuffer;
 

@@ -20,6 +20,8 @@
 
 class Archiver;
 
+void        G_ArchiveCPlane( Archiver &arc, cplane_t &plane );
+void        G_ArchiveClient( Archiver &arc, gclient_t *client );
 void        G_ArchiveEdict( Archiver &arc, gentity_t *edict );
 
 #include "entity.h"

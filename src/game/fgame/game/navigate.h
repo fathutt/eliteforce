@@ -78,7 +78,8 @@ public:
 	{
 		arc.ArchiveInteger( &targetNodeIndex );
 		arc.ArchiveShort( &moveCost );
-		arc.ArchiveRaw( maxheight, sizeof( maxheight ) );
+		for( int i = 0; i < NUM_WIDTH_VALUES; i++ )
+			arc.ArchiveByte( &maxheight[ i ] );
 		arc.ArchiveInteger( &door );
 	}
 };

@@ -19,6 +19,15 @@
 #ifndef __ARCHIVE_H__
 #define __ARCHIVE_H__
 
+#pragma push_macro("min")
+#pragma push_macro("max")
+#undef min
+#undef max
+#include <cstdint>
+#include <unordered_map>
+#pragma pop_macro("max")
+#pragma pop_macro("min")
+
 #include "g_local.h"
 #include "class.h"
 #include "str.h"
@@ -72,6 +81,7 @@ class Archiver : public Class
 	{
    private:
       Container<Class *>         classpointerList;
+      std::unordered_map<const Class *, int> classpointerMap;
       Container<pointer_fixup_t *> fixupList;
 
 	protected:
@@ -80,19 +90,21 @@ class Archiver : public Class
 		fileHandle_t   file;
       FileRead       readfile;
 		int				archivemode;
-      int            numclassespos;
+      int64_t        numclassespos;
       qboolean       harderror;
+
+		int				RegisterClassPointer( Class *obj );
 
 		void				CheckRead( void );
 		void				CheckType( int type );
 		int            ReadType( void );
-		size_t			ReadSize( void );
-		void				CheckSize( int type, size_t size );
+		uint64_t			ReadSize( void );
+		void				CheckSize( int type, uint64_t size );
 		void				ArchiveData( int type, void *data, size_t size );
 
 		void				CheckWrite( void );
 		void				WriteType( int type );
-		void				WriteSize( size_t size );
+		void				WriteSize( uint64_t size );
 
 	public:
       CLASS_PROTOTYPE( Archiver );
@@ -133,7 +145,6 @@ class Archiver : public Class
 		void  			ArchiveVec3( vec3_t vec );
 		void  			ArchiveVec4( vec4_t vec );
 
-		void				ArchiveRaw( void *data, size_t size );
 		void				ArchiveObject( Class *obj );
 
 	};
@@ -194,6 +205,12 @@ inline void Container<str>::Archive
       {
       ClearObjectList();
       arc.ArchiveInteger( &num );
+      if ( !arc.NoErrors() || num < 0 || num > 1000000 )
+         {
+         if ( arc.NoErrors() )
+            arc.FileError( "Invalid Container<str> count %d.", num );
+         return;
+         }
       Resize( num );
       }
    else
@@ -203,6 +220,8 @@ inline void Container<str>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( !arc.NoErrors() )
+         return;
       if ( arc.Loading() )
          AddObject( str() );
       arc.ArchiveString( AddressOfObjectAt( i ) );
@@ -221,6 +240,12 @@ inline void Container<Vector>::Archive
       {
       ClearObjectList();
       arc.ArchiveInteger( &num );
+      if ( !arc.NoErrors() || num < 0 || num > 1000000 )
+         {
+         if ( arc.NoErrors() )
+            arc.FileError( "Invalid Container<Vector> count %d.", num );
+         return;
+         }
       Resize( num );
       }
    else
@@ -230,6 +255,8 @@ inline void Container<Vector>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( !arc.NoErrors() )
+         return;
       if ( arc.Loading() )
          AddObject( Vector() );
       arc.ArchiveVector( AddressOfObjectAt( i ) );
@@ -248,6 +275,12 @@ inline void Container<int>::Archive
       {
       ClearObjectList();
       arc.ArchiveInteger( &num );
+      if ( !arc.NoErrors() || num < 0 || num > 1000000 )
+         {
+         if ( arc.NoErrors() )
+            arc.FileError( "Invalid Container<int> count %d.", num );
+         return;
+         }
       Resize( num );
       }
    else
@@ -257,6 +290,8 @@ inline void Container<int>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( !arc.NoErrors() )
+         return;
       if ( arc.Loading() )
          AddObject( 0 );
       arc.ArchiveInteger( AddressOfObjectAt( i ) );
@@ -275,6 +310,12 @@ inline void Container<float>::Archive
       {
       ClearObjectList();
       arc.ArchiveInteger( &num );
+      if ( !arc.NoErrors() || num < 0 || num > 1000000 )
+         {
+         if ( arc.NoErrors() )
+            arc.FileError( "Invalid Container<float> count %d.", num );
+         return;
+         }
       Resize( num );
       }
    else
@@ -284,6 +325,8 @@ inline void Container<float>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( !arc.NoErrors() )
+         return;
       if ( arc.Loading() )
          AddObject( 0.0f );
       arc.ArchiveFloat( AddressOfObjectAt( i ) );
@@ -320,11 +363,19 @@ inline void Container<Class*>::Archive
 	if ( arc.Loading() )	
 		{
 		ClearObjectList();
+		if ( !arc.NoErrors() || numObjects < 0 || numObjects > 1000000 )
+			{
+			if ( arc.NoErrors() )
+				arc.FileError( "Invalid Container<Class*> count %d.", numObjects );
+			return;
+			}
 		Resize( numObjects );
 		}
 
 	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
 	{
+		if ( !arc.NoErrors() )
+			return;
 		if ( arc.Loading() )
 			AddObject( nullptr );
 		arc.ArchiveObjectPointer( AddressOfObjectAt( objectIdx ) );
@@ -357,11 +408,19 @@ inline void Container<Class>::Archive
 	if ( arc.Loading() )	
 		{
 		ClearObjectList();
+		if ( !arc.NoErrors() || numObjects < 0 || numObjects > 1000000 )
+			{
+			if ( arc.NoErrors() )
+				arc.FileError( "Invalid Container<Class> count %d.", numObjects );
+			return;
+			}
 		Resize( numObjects );
 		}
 
 	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
 	{
+		if ( !arc.NoErrors() )
+			return;
 		if ( arc.Loading() )
 			AddObject( Class() );
 		arc.ArchiveObject( AddressOfObjectAt( objectIdx ) );
@@ -424,11 +483,19 @@ inline void Container<Entity*>::Archive
 	if ( arc.Loading() )
 		{
 		ClearObjectList();
+		if ( !arc.NoErrors() || numObjects < 0 || numObjects > 1000000 )
+			{
+			if ( arc.NoErrors() )
+				arc.FileError( "Invalid Container<Entity*> count %d.", numObjects );
+			return;
+			}
 		Resize( numObjects );
 		}
 
 	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
 	{
+		if ( !arc.NoErrors() )
+			return;
 		if ( arc.Loading() )
 			AddObject( nullptr );
 		Entity** entity = AddressOfObjectAt( objectIdx );
@@ -460,12 +527,20 @@ inline void Container<EntityPtr>::Archive
 	else
 	{
 		arc.ArchiveInteger( &numEntries );
+		if ( !arc.NoErrors() || numEntries < 0 || numEntries > 1000000 )
+		{
+			if ( arc.NoErrors() )
+				arc.FileError( "Invalid Container<EntityPtr> count %d.", numEntries );
+			return;
+		}
 
 		ClearObjectList();
 		Resize( numEntries );
 
 		for ( i = 1 ; i <= numEntries ; i++ )
 		{
+			if ( !arc.NoErrors() )
+				return;
 			AddObject( eptr );
 			eptrptr = &ObjectAt( i );
 			arc.ArchiveSafePointer( eptrptr );		

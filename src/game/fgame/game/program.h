@@ -142,7 +142,19 @@ typedef struct statement_s
 class dfunction_t : public Class
    {
 public:
-	dfunction_t()	{ };
+	dfunction_t()
+		: eventnum( 0 )
+		, first_statement( 0 )
+		, parm_start( 0 )
+		, parm_total( 0 )
+		, locals( 0 )
+		, profile( 0 )
+		, numparms( 0 )
+		, minparms( 0 )
+		, parm_size{}
+		, parm_type{}
+	{
+	}
 	CLASS_PROTOTYPE( dfunction_t );
 
 	virtual void	Archive( Archiver &arc );
