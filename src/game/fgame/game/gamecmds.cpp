@@ -291,9 +291,9 @@ qboolean G_WarpCmd( const gentity_t *ent )
 			}
 			else if ( gi.argc() == 4 )
 			{
-				pos[ 0 ] = atof( gi.argv( 1 ) );
-				pos[ 1 ] = atof( gi.argv( 2 ) );
-				pos[ 2 ] = atof( gi.argv( 3 ) );
+				pos[ 0 ] = Q_atof( gi.argv( 1 ) );
+				pos[ 1 ] = Q_atof( gi.argv( 2 ) );
+				pos[ 2 ] = Q_atof( gi.argv( 3 ) );
 			}
 			else
 			{
@@ -497,7 +497,7 @@ qboolean G_ScriptCmd( const gentity_t *ent )
 	{
 		if ( argc < 32 )
 		{
-			strncpy( args[ argc ], gi.argv( i ), 64 );
+			Q_strncpyz( args[ argc ], gi.argv( i ), sizeof( args[ argc ] ) );
 			argv[ argc ] = args[ argc ];
 			argc++;
 		}
@@ -748,7 +748,7 @@ qboolean G_SetGameplayFloatCmd( const gentity_t *ent )
 
 	objname = gi.argv( 1 );
 	propname = gi.argv( 2 );
-	value = (double)atof(gi.argv( 3 ));
+	value = Q_atof(gi.argv( 3 ));
 	if ( gi.argc() > 4 )
 		create = gi.argv( 4 );
 

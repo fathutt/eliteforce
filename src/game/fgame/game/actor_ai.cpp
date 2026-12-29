@@ -1141,7 +1141,7 @@ qboolean Actor::checkWantsToExecutePackage( Conditional &condition )
    float interval;
 
    if ( condition.numParms() > 0 )
-      interval = atof( condition.getParm( 1 ) );
+      interval = Q_atof( condition.getParm( 1 ) );
    else
       interval = 0.0f;
 
@@ -1153,7 +1153,7 @@ qboolean Actor::checkExecutedPackageInLastTimeFrame( Conditional &condition )
    float interval;
 
    if ( condition.numParms() > 0 )
-      interval = atof( condition.getParm( 1 ) );
+      interval = Q_atof( condition.getParm( 1 ) );
    else
       interval = 0.0f;
 
@@ -1165,7 +1165,7 @@ qboolean Actor::checkIsAggressive( Conditional &condition )
    {  
    float baseLine;
 
-   baseLine = atof(condition.getParm( 1 ));
+   baseLine = Q_atof(condition.getParm( 1 ));
 
    return ( baseLine <= personality->GetAggressiveness() );
       
@@ -1246,7 +1246,7 @@ void Actor::_notifyGroupOfEnemy()
 
 qboolean Actor::checkPatrolWaypointNodeInDistance( Conditional &condition )
    {
-   float distance = atof(condition.getParm( 1 ) );
+   float distance = Q_atof(condition.getParm( 1 ) );
 
    Entity* ent_in_range;
    Vector NodeToSelf;
@@ -1300,7 +1300,7 @@ qboolean Actor::checkPatrolWaypointNodeInDistance( Conditional &condition )
 qboolean Actor::checkPathNodeTypeInDistance( Conditional &condition )
    {  
    str nodeType = condition.getParm( 1 );
-   float distance = atof(condition.getParm( 2 ));
+   float distance = Q_atof(condition.getParm( 2 ));
 
    if ( !Q_stricmp( "work" , nodeType.c_str() ) )
       return _WorkNodeInDistance( distance );
@@ -1598,7 +1598,7 @@ void Actor::CinematicAnimDone( void )
 
 qboolean Actor::checkForwardDirectionClear( Conditional &condition )
    {
-   return checkForwardDirectionClear(atof(condition.getParm( 1 ) ));
+   return checkForwardDirectionClear(Q_atof(condition.getParm( 1 ) ));
    }
 
 qboolean Actor::checkForwardDirectionClear(float dist)
@@ -1631,7 +1631,7 @@ qboolean Actor::checkForwardDirectionClear(float dist)
 
 qboolean Actor::checkRearDirectionClear( Conditional &condition )
    {
-   return checkRearDirectionClear(atof(condition.getParm( 1 ) ));
+   return checkRearDirectionClear(Q_atof(condition.getParm( 1 ) ));
    }
 
 qboolean Actor::checkRearDirectionClear(float dist)
@@ -1666,7 +1666,7 @@ qboolean Actor::checkRearDirectionClear(float dist)
 
 qboolean Actor::checkLeftDirectionClear( Conditional &condition )
    {
-   return checkLeftDirectionClear(atof(condition.getParm( 1 ) ));
+   return checkLeftDirectionClear(Q_atof(condition.getParm( 1 ) ));
    }
 
 qboolean Actor::checkLeftDirectionClear(float dist)
@@ -1703,7 +1703,7 @@ qboolean Actor::checkLeftDirectionClear(float dist)
 
 qboolean Actor::checkRightDirectionClear( Conditional &condition )
    {
-   return checkRightDirectionClear(atof(condition.getParm( 1 ) ));
+   return checkRightDirectionClear(Q_atof(condition.getParm( 1 ) ));
    }
 
 qboolean Actor::checkRightDirectionClear(float dist)
@@ -2034,7 +2034,7 @@ qboolean Actor::checkGroupMememberRange( Conditional &condition )
    Vector actToSelf;
 
    
-   reqDist = atof(condition.getParm( 1 ));
+   reqDist = Q_atof(condition.getParm( 1 ));
 
    for( int i = 1; i <= ActiveList.NumObjects(); i++ )   
       {
@@ -3082,7 +3082,7 @@ qboolean Actor::checkDamageThresholdExceeded()
 //--------------------------------------------------------------
 qboolean Actor::checkhealthpercent( Conditional &condition )
 {
-	float percent = (.01 ) * atof( condition.getParm( 1 ) );
+	float percent = (.01 ) * Q_atof( condition.getParm( 1 ) );
 	
 	return ( health <= ( percent * max_health ) );
 }
@@ -3100,7 +3100,7 @@ qboolean Actor::checkhealthpercent( Conditional &condition )
 qboolean Actor::checkHelperNodeWithFlagInRange( Conditional &condition )
 {
 	str flagName = condition.getParm( 1 );
-	float range = atof(condition.getParm( 2 ) );
+	float range = Q_atof(condition.getParm( 2 ) );
 
 	return checkHelperNodeWithFlagInRange( flagName , range );
 }
@@ -3338,7 +3338,7 @@ void Actor::GroupActorType( Event *ev )
 //--------------------------------------------------------------
 qboolean Actor::checkEnemyWithinRange( Conditional &condition )
 {
-	return checkEnemyWithinRange( atof(condition.getParm( 1 ) ) , atof(condition.getParm(2) ) );		
+	return checkEnemyWithinRange( Q_atof(condition.getParm( 1 ) ) , Q_atof(condition.getParm(2) ) );		
 }
 
 //--------------------------------------------------------------
@@ -3363,8 +3363,8 @@ qboolean Actor::checkEnemyWithinRange( float min , float max )
 
 qboolean Actor::checkhealthpercentinrange( Conditional &condition )
 {
-	float minpercent = (.01 ) * atof( condition.getParm( 1 ) );
-	float maxpercent = (.01 ) * atof( condition.getParm( 2 ) );
+	float minpercent = (.01 ) * Q_atof( condition.getParm( 1 ) );
+	float maxpercent = (.01 ) * Q_atof( condition.getParm( 2 ) );
 	
 	return ( (health >= ( minpercent * max_health ) && (health <= ( maxpercent * max_health ) ) ) );
 }
@@ -3596,7 +3596,7 @@ qboolean Actor::checkPosture( const str &postureName )
 
 qboolean Actor::checkAnyEnemyInRange( Conditional &condition )
 {
-	float range = atof( condition.getParm( 1 ) );
+	float range = Q_atof( condition.getParm( 1 ) );
 	return checkAnyEnemyInRange( range );
 }
 
@@ -3669,7 +3669,7 @@ qboolean Actor::checkValidCoverNodeInRange( Conditional &condition )
 {
 	float minDistanceFromPlayer = 96.0f;
 
-	float maxDistanceFromSelf = atof(condition.getParm( 1 ));
+	float maxDistanceFromSelf = Q_atof(condition.getParm( 1 ));
 
 	if ( GetActorFlag(ACTOR_FLAG_USE_FOLLOWRANGE_FOR_NODES) )
 		{
@@ -3685,10 +3685,10 @@ qboolean Actor::checkValidCoverNodeInRange( Conditional &condition )
 		}
 
 
-	float minDistanceFromCurrentEnemy = atof(condition.getParm( 2 ));
+	float minDistanceFromCurrentEnemy = Q_atof(condition.getParm( 2 ));
 
 	if ( condition.numParms() > 2 )
-		minDistanceFromPlayer = atof(condition.getParm(3) );
+		minDistanceFromPlayer = Q_atof(condition.getParm(3) );
 
 	return checkValidCoverNodeInRange( maxDistanceFromSelf , minDistanceFromCurrentEnemy, minDistanceFromPlayer );
 }
@@ -3724,7 +3724,7 @@ qboolean Actor::checkValidCoverNodeInRange( float maxDistanceFromSelf, float min
 qboolean Actor::checkValidCombatNodeInRange( Conditional &condition )
 {
 	float minDistanceFromPlayer = 96.0f;
-	float maxDistanceFromSelf = atof(condition.getParm( 1 ));
+	float maxDistanceFromSelf = Q_atof(condition.getParm( 1 ));
 
 	if ( GetActorFlag(ACTOR_FLAG_USE_FOLLOWRANGE_FOR_NODES) )
 		{
@@ -3738,7 +3738,7 @@ qboolean Actor::checkValidCombatNodeInRange( Conditional &condition )
 
 	int unreserveCurrentNode = true; // this is int to avoid compiler warning C4800 :(
 	if ( condition.numParms() > 1 )
-		minDistanceFromPlayer = atof(condition.getParm( 2 ) );
+		minDistanceFromPlayer = Q_atof(condition.getParm( 2 ) );
 	if( condition.numParms() > 2 )
 		unreserveCurrentNode = atoi( condition.getParm( 3 ) );
 
@@ -3842,7 +3842,7 @@ qboolean Actor::checkShouldDoAction( const str &tendencyName )
 qboolean Actor::checkValidWorkNodeInRange( Conditional &condition )
 {
 	int unreserveCurrentNode = true; // this is int to avoid compiler warning C4800 :(
-	float maxDistanceFromSelf = atof(condition.getParm( 1 ));
+	float maxDistanceFromSelf = Q_atof(condition.getParm( 1 ));
 	if( condition.numParms() > 1 )
 		unreserveCurrentNode = atoi( condition.getParm( 2 ) );
 	return checkValidWorkNodeInRange( maxDistanceFromSelf, (unreserveCurrentNode != 0) );
@@ -3869,7 +3869,7 @@ qboolean Actor::checkValidWorkNodeInRange( float maxDistanceFromSelf, bool unres
 
 qboolean Actor::checkValidHibernateNodeInRange( Conditional &condition )
 {
-	float maxDistanceFromSelf = atof( condition.getParm( 1 ) );
+	float maxDistanceFromSelf = Q_atof( condition.getParm( 1 ) );
 	return checkValidHibernateNodeInRange( maxDistanceFromSelf );
 }
 
@@ -3894,7 +3894,7 @@ qboolean Actor::checkValidHibernateNodeInRange( float maxDistanceFromSelf )
 
 qboolean Actor::checkValidPatrolNodeInRange( Conditional &condition )
 {
-	float maxDistanceFromSelf = atof(condition.getParm( 1 ));
+	float maxDistanceFromSelf = Q_atof(condition.getParm( 1 ));
 	return checkValidPatrolNodeInRange( maxDistanceFromSelf );
 }
 
@@ -3915,7 +3915,7 @@ qboolean Actor::checkValidPatrolNodeInRange( float maxDistanceFromSelf )
 
 qboolean Actor::checkValidSniperNodeInRange( Conditional &condition )
 {
-	float maxDistanceFromSelf = atof(condition.getParm( 1 ));
+	float maxDistanceFromSelf = Q_atof(condition.getParm( 1 ));
 	return checkValidSniperNodeInRange( maxDistanceFromSelf );
 }
 
@@ -3937,7 +3937,7 @@ qboolean Actor::checkValidSniperNodeInRange( float maxDistanceFromSelf )
 qboolean Actor::checkValidCustomNodeInRange( Conditional &condition )
 {
 	str customType = condition.getParm( 1 );
-	float maxDistanceFromSelf = atof( condition.getParm( 2 ) );
+	float maxDistanceFromSelf = Q_atof( condition.getParm( 2 ) );
 
 	return checkValidCustomNodeInRange( customType , maxDistanceFromSelf );
 }
@@ -4762,7 +4762,7 @@ qboolean Actor::checkTalking()
 
 qboolean Actor::checkEnemiesNearby(Conditional &condition )
 {
-	float dist = atof(condition.getParm(1) );
+	float dist = Q_atof(condition.getParm(1) );
 	return checkEnemiesNearby(dist);
 }
 

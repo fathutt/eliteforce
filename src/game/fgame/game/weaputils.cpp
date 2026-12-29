@@ -1384,7 +1384,7 @@ void Projectile::SetAvelocity( Event *ev )
 		}
 		else
 		{
-			avelocity[j++] = (float)atof( vel.c_str() );
+			avelocity[j++] = Q_atof( vel.c_str() );
 		}
 	}
 }

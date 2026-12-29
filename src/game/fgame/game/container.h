@@ -49,7 +49,12 @@ class Container
 
 	public:
 					Container();
+					Container( const Container& other );
+					Container( Container&& other ) noexcept;
 					~Container();
+
+		Container&	operator=( const Container& other );
+		Container&	operator=( Container&& other ) noexcept;
 
 		void		FreeObjectList( void );
 		void		ClearObjectList( void );
@@ -67,7 +72,6 @@ class Container
 		void		InsertObjectAt( int index, const Type& obj );
 		void		RemoveObjectAt( int index );
 		void		RemoveObject( const Type& obj );
-		void		Sort( int ( __cdecl *compare )( const void *elem1, const void *elem2 ) );
 		Type&		operator[]( const int index ) const;
 #if defined( GAME_DLL )
       void     Archive( Archiver &arc );
@@ -82,9 +86,72 @@ Container<Type>::Container()
 	}
 
 template< class Type >
+Container<Type>::Container( const Container& other )
+	: objlist( NULL ), numobjects( 0 ), maxobjects( 0 )
+	{
+	if ( other.numobjects > 0 && other.objlist )
+		{
+		maxobjects = other.numobjects;
+		objlist = new Type[ maxobjects ];
+		numobjects = other.numobjects;
+		for ( int i = 0; i < numobjects; i++ )
+			{
+			objlist[ i ] = other.objlist[ i ];
+			}
+		}
+	}
+
+template< class Type >
+Container<Type>::Container( Container&& other ) noexcept
+	: objlist( other.objlist ), numobjects( other.numobjects ), maxobjects( other.maxobjects )
+	{
+	other.objlist = NULL;
+	other.numobjects = 0;
+	other.maxobjects = 0;
+	}
+
+template< class Type >
 Container<Type>::~Container()
 	{
 	FreeObjectList();
+	}
+
+template< class Type >
+Container<Type>& Container<Type>::operator=( const Container& other )
+	{
+	if ( this == &other )
+		{
+		return *this;
+		}
+	FreeObjectList();
+	if ( other.numobjects > 0 && other.objlist )
+		{
+		maxobjects = other.numobjects;
+		objlist = new Type[ maxobjects ];
+		numobjects = other.numobjects;
+		for ( int i = 0; i < numobjects; i++ )
+			{
+			objlist[ i ] = other.objlist[ i ];
+			}
+		}
+	return *this;
+	}
+
+template< class Type >
+Container<Type>& Container<Type>::operator=( Container&& other ) noexcept
+	{
+	if ( this == &other )
+		{
+		return *this;
+		}
+	FreeObjectList();
+	objlist = other.objlist;
+	numobjects = other.numobjects;
+	maxobjects = other.maxobjects;
+	other.objlist = NULL;
+	other.numobjects = 0;
+	other.maxobjects = 0;
+	return *this;
 	}
 
 template< class Type >
@@ -185,12 +252,10 @@ void Container<Type>::SetObjectAt
 	)
 
 	{
-	if ( !objlist )
-		return;
-
-	if ( ( index <= 0 ) || ( index > numobjects ) )
+	if ( !objlist || ( index <= 0 ) || ( index > numobjects ) )
 		{
 		CONTAINER_Error( ERR_DROP, "Container::SetObjectAt : index out of range" );
+		return;
 		}
 
 	objlist[ index - 1 ] = obj;
@@ -242,9 +307,11 @@ void Container<Type>::AddObjectAt
 	)
 
 	{
-   //
-   // this should only be used when reconstructing a list that has to be identical to the original
-   //
+	if ( index <= 0 )
+		{
+		CONTAINER_Error( ERR_DROP, "Container::AddObjectAt : index out of range" );
+		return;
+		}
    if ( index > maxobjects )
       {
       Resize( index );
@@ -324,7 +391,7 @@ Type& Container<Type>::ObjectAt
 	) const
 
 	{
-	if ( ( index <= 0 ) || ( index > numobjects ) )
+	if ( !objlist || ( index <= 0 ) || ( index > numobjects ) )
 		{
 		CONTAINER_Error( ERR_DROP, "Container::ObjectAt : index out of range" );
 		}
@@ -339,17 +406,10 @@ Type * Container<Type>::AddressOfObjectAt
 	)
 
 	{
-   //
-   // this should only be used when reconstructing a list that has to be identical to the original
-   //
-   if ( index > maxobjects )
-      {
-      CONTAINER_Error( ERR_DROP, "Container::AddressOfObjectAt : index is greater than maxobjects" );
-      }
-   if ( index > numobjects )
-      {
-      numobjects = index;
-      }
+	if ( !objlist || ( index <= 0 ) || ( index > numobjects ) )
+		{
+		return nullptr;
+		}
 	return &objlist[ index - 1 ];
 	}
 
@@ -363,63 +423,47 @@ void Container<Type>::InsertObjectAt
 	{
 	if ( ( index <= 0 ) || ( index > numobjects + 1 ) )
 		{
-		CONTAINER_Error( ERR_DROP, "Container::RemoveObjectAt : index out of range" );
+		CONTAINER_Error( ERR_DROP, "Container::InsertObjectAt : index out of range" );
 		return;
 		}
-	
-	numobjects++;
-	int arrayIndex=index-1;
 
-	if (numobjects > maxobjects)
+	Type copyObj( obj );
+	const int newNum = numobjects + 1;
+	const int arrayIndex = index - 1;
+
+	if ( newNum > maxobjects )
 		{
-		maxobjects = numobjects;
-		if ( !objlist )
+		int newMax = maxobjects > 0 ? maxobjects * 2 : 10;
+		if ( newMax < newNum )
 			{
-			objlist = new Type[ maxobjects ];
-			assert(arrayIndex < maxobjects);
-			assert(arrayIndex >= 0);
-			objlist[ arrayIndex ] = obj;
-			return;
+			newMax = newNum;
 			}
-		else
+		Type *temp = objlist;
+		objlist = new Type[ newMax ];
+		maxobjects = newMax;
+		if ( temp )
 			{
-			Type *temp = objlist;
-			if ( maxobjects < numobjects )
+			for ( int i = 0; i < arrayIndex; i++ )
 				{
-				maxobjects = numobjects;
-				}
-
-			objlist = new Type[ maxobjects ];
-			int i;
-			for( i = arrayIndex - 1; i >= 0 ; i-- )
-				{
-				assert(i < maxobjects);
-				assert(i >= 0);
 				objlist[ i ] = temp[ i ];
 				}
-
-			assert(arrayIndex < maxobjects);
-			assert(arrayIndex >= 0);
-			objlist[ arrayIndex ] = obj;
-			for( i = numobjects - 1; i > arrayIndex; i-- )
+			for ( int i = newNum - 1; i > arrayIndex; i-- )
 				{
-				assert(i < maxobjects);
-				assert(i >= 0);
-				objlist[ i ] = temp[ i-1 ];
+				objlist[ i ] = temp[ i - 1 ];
 				}
 			delete[] temp;
 			}
+		objlist[ arrayIndex ] = copyObj;
 		}
 	else
 		{
-			for( int i = numobjects - 1; i > arrayIndex; i-- )
+		for ( int i = newNum - 1; i > arrayIndex; i-- )
 			{
-			assert(i < maxobjects);
-			assert(i >= 0);
 			objlist[ i ] = objlist[ i - 1 ];
 			}
-		objlist[ arrayIndex ] = obj;
+		objlist[ arrayIndex ] = copyObj;
 		}
+	numobjects = newNum;
 	}
 
 template< class Type >
@@ -468,22 +512,6 @@ void Container<Type>::RemoveObject
 		}
 
 	RemoveObjectAt( index );
-	}
-
-template< class Type >
-void Container<Type>::Sort
-	(
-	int ( __cdecl *compare )( const void *elem1, const void *elem2 )
-	)
-
-	{
-	if ( !objlist )
-		{
-      CONTAINER_WDPrintf( "Container::Sort : Empty list\n" );
-		return;
-		}
-
-	qsort( ( void * )objlist, ( size_t )numobjects, sizeof( Type ), compare );
 	}
 
 template< class Type >

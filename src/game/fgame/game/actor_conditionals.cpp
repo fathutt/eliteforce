@@ -355,7 +355,7 @@ qboolean Actor::checkenemyinfov( Conditional &condition )
 
 	if ( condition.numParms() > 0 )
 		{
-		check_fov = (float)atof( condition.getParm( 1 ) );
+		check_fov = Q_atof( condition.getParm( 1 ) );
 		check_fovdot = (float) cos( check_fov * 0.5 * M_PI / 180.0 );
 
 		return sensoryPerception->InFOV( currentEnemy->centroid, check_fov, check_fovdot );
@@ -398,11 +398,11 @@ qboolean Actor::checkenemyrelativeyaw( Conditional &condition )
 
    currentEnemy = GetPlayer(0);
 	
-	check_yaw_min = (float)atof( condition.getParm( 1 ) );
+	check_yaw_min = Q_atof( condition.getParm( 1 ) );
 
 	if ( condition.numParms() > 1 )
 		{
-		check_yaw_max = atof( condition.getParm( 2 ) );
+		check_yaw_max = Q_atof( condition.getParm( 2 ) );
 		use_range = true;
 		}
 	else
@@ -461,8 +461,8 @@ qboolean Actor::checkenemyyawrange ( Conditional &condition )
 	if ( !currentEnemy )
 		return false;
 	
-	check_yaw_min = (float)atof( condition.getParm( 1 ) );
-	check_yaw_max = (float)atof( condition.getParm( 2 ) );
+	check_yaw_min = Q_atof( condition.getParm( 1 ) );
+	check_yaw_max = Q_atof( condition.getParm( 2 ) );
 	
 	//Normalize the Angles
 	check_yaw_min = AngleNormalize180(check_yaw_min);
@@ -538,7 +538,7 @@ qboolean Actor::checkpainyaw( Conditional &condition )
    {
 	float check_yaw;
 
-	check_yaw = (float)atof( condition.getParm( 1 ) );
+	check_yaw = Q_atof( condition.getParm( 1 ) );
 
 	if ( pain_angles[YAW] <= check_yaw )
 		return true;
@@ -550,7 +550,7 @@ qboolean Actor::checkpainpitch( Conditional &condition )
    {
 	float check_pitch;
 
-	check_pitch = (float)atof( condition.getParm( 1 ) );
+	check_pitch = Q_atof( condition.getParm( 1 ) );
 
 	if ( pain_angles[PITCH] <= check_pitch )
 		return true;
@@ -681,15 +681,15 @@ qboolean Actor::checkenemyrange ( Conditional &condition )
 	if ( !currentEnemy )
 		return false;
 
-	range = (float)atof( condition.getParm( 1 ) );
+	range = Q_atof( condition.getParm( 1 ) );
 
 	if ( condition.numParms() > 1 )
-		max_height = (float)atof( condition.getParm( 2 ) );
+		max_height = Q_atof( condition.getParm( 2 ) );
    else
 		max_height = 0;
 
 	if ( condition.numParms() > 2 )
-		min_height = (float)atof( condition.getParm( 3 ) );
+		min_height = Q_atof( condition.getParm( 3 ) );
    else
 		min_height = -max_height;
 
@@ -731,10 +731,10 @@ qboolean Actor::checkparentrange( Conditional &condition )
 	if ( !spawnparent ) return false;
 
 
-	range = (float)atof( condition.getParm( 1 ) );
+	range = Q_atof( condition.getParm( 1 ) );
 
 	if ( condition.numParms() == 2 )
-		height = (float)atof( condition.getParm( 2 ) );
+		height = Q_atof( condition.getParm( 2 ) );
    else
 		height = 0.0f;
 
@@ -759,10 +759,10 @@ qboolean Actor::checkplayerrange( Conditional &condition )
 
 	Player *player;
 
-	range = (float)atof( condition.getParm( 1 ) );
+	range = Q_atof( condition.getParm( 1 ) );
 
 	if ( condition.numParms() == 2 )
-		height = (float)atof( condition.getParm( 2 ) );
+		height = Q_atof( condition.getParm( 2 ) );
    else
 		height = 0.0f;
 
@@ -819,11 +819,11 @@ qboolean Actor::checkmovingactorrange( Conditional &condition )
 
 
 	// Get distances
-	range = (float)atof( condition.getParm( 1 ) );
+	range = Q_atof( condition.getParm( 1 ) );
 
 	if ( condition.numParms() == 2 )
       {
-		height = (float)atof( condition.getParm( 2 ) );
+		height = Q_atof( condition.getParm( 2 ) );
       }
 
 	r2 = range * range;
@@ -968,7 +968,7 @@ qboolean Actor::checkchance( Conditional &condition )
 	float percent_chance;
 	bool checkedChance = false;
 
-	percent_chance = (float)atof( condition.getParm( 1 ) );
+	percent_chance = Q_atof( condition.getParm( 1 ) );
 
 	//Stupid crazy conversion here, not because I am stupid, but becaus"e the 
 	//compiler is...
@@ -995,7 +995,7 @@ qboolean Actor::checkstatetime( Conditional &condition )
 	{
 	float time_to_wait;
 
-	time_to_wait = (float)atof( condition.getParm( 1 ) );
+	time_to_wait = Q_atof( condition.getParm( 1 ) );
 
 	return ( state_time + time_to_wait < level.time );
 	}
@@ -1202,7 +1202,7 @@ qboolean Actor::checktwitch( Conditional &condition )
 
 qboolean Actor::checkhealth( Conditional &condition )
 	{
-	return ( health < (float)atof( condition.getParm( 1 ) ) );
+	return ( health < Q_atof( condition.getParm( 1 ) ) );
 	}
 
 qboolean Actor::checkonground( Conditional &condition )
@@ -1309,7 +1309,7 @@ qboolean Actor::checkincomingprojectile( Conditional &condition )
 
 	if ( condition.numParms() == 1 )
       {
-		time = (float)atof( condition.getParm( 1 ) );
+		time = Q_atof( condition.getParm( 1 ) );
       }
 
 	if ( incoming_proj && ( incoming_time <= level.time ) )
@@ -1535,7 +1535,7 @@ qboolean Actor::checkVarTimeDifference( Conditional &condition )
 {
 	StateVar	*checkVar = NULL;
 	str varName			 = condition.getParm( 1 );
-	float varTime		 = atof(condition.getParm( 2 ));
+	float varTime		 = Q_atof(condition.getParm( 2 ));
 	
 	for (int i = 1; i <= stateVarList.NumObjects() ; i++ )
 		{
@@ -1668,7 +1668,7 @@ qboolean Actor::checkCanWalkForward( Conditional &condition )
 	endpos.z += 50.0f; // Pull it off the ground a little
 
    rangestr = condition.getParm( 1 );
-   range = (float)atof( rangestr.c_str() );
+   range = Q_atof( rangestr.c_str() );
 
 	endpos *= range;
 	

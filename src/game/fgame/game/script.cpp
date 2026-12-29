@@ -623,7 +623,9 @@ const char *Script::GetMacroString( const char *theMacroName )
 	
 	char tmpstr[255], *sptr = tmpstr;
 	Q_strncpyz( tmpstr, theMacroName, sizeof( tmpstr ) );
-	tmpstr[strlen(tmpstr)-1] = 0;
+	const size_t tmp_len = strlen( tmpstr );
+	if ( tmp_len > 0 )
+		tmpstr[ tmp_len - 1 ] = 0;
 	sptr++;
 	
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
@@ -680,9 +682,9 @@ char *Script::EvaluateMacroString( const char *theMacroString )
 		if ( haveoper )
 		{ 
 			if ( buffer[0] == '$' )
-				val = atof(GetMacroString(buffer));
+				val = Q_atof(GetMacroString(buffer));
 			else
-				val = atof(buffer);
+				val = Q_atof(buffer);
 			
 			value = EvaluateMacroMath(value, val, oper);
 			oper = newoper;
@@ -976,7 +978,7 @@ int Script::GetInteger( qboolean crossline )
 double Script::GetDouble( qboolean crossline )
 {
 	GetToken( crossline );
-	return atof( token );
+	return Q_atof( token );
 }
 
 /*

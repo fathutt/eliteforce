@@ -1725,7 +1725,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 			if ( G_duplicateName( tempName ) )
 				G_BuildUniqueName( tempName, ent->client->pers.netname );
 			else
-				strncpy( ent->client->pers.netname, tempName, MAX_NETNAME - 1 - 3 );
+				Q_strncpyz( ent->client->pers.netname, tempName, MAX_NETNAME - 3 );
 		}
 
 		// Strip out bad characters
@@ -1763,7 +1763,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 
 			// Fov
 			
-			fov = (float)atof( Info_ValueForKey( userinfo, "userFov" ) );
+			fov = Q_atof( Info_ValueForKey( userinfo, "userFov" ) );
 			if ( fov < 1.0f )
             {
 				fov = sv_defaultFov->value;
@@ -1801,7 +1801,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 		}
 		
 		// save off the userinfo in case we want to check something later
-		strncpy( ent->client->pers.userinfo, userinfo, sizeof( ent->client->pers.userinfo ) - 1 );
+		Q_strncpyz( ent->client->pers.userinfo, userinfo, sizeof( ent->client->pers.userinfo ) );
 
 		Info_SetValueForKey(ent->client->pers.userinfo, "name", ent->client->pers.netname);
 		gi.setUserinfo(playernum, ent->client->pers.userinfo);

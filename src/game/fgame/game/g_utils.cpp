@@ -1327,7 +1327,7 @@ void G_ArchiveEdict( Archiver &arc, gentity_t *edict )
 	
 	tempStr = str( edict->entname );
 	arc.ArchiveString( &tempStr );
-	strncpy( edict->entname, tempStr.c_str(), sizeof( edict->entname ) - 1 );
+	Q_strncpyz( edict->entname, tempStr.c_str(), sizeof( edict->entname ) );
 	
 	arc.ArchiveInteger( &edict->clipmask );
 	

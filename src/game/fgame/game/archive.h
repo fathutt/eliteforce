@@ -203,6 +203,8 @@ inline void Container<str>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( arc.Loading() )
+         AddObject( str() );
       arc.ArchiveString( AddressOfObjectAt( i ) );
       }
 	}
@@ -228,6 +230,8 @@ inline void Container<Vector>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( arc.Loading() )
+         AddObject( Vector() );
       arc.ArchiveVector( AddressOfObjectAt( i ) );
       }
 	}
@@ -253,6 +257,8 @@ inline void Container<int>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( arc.Loading() )
+         AddObject( 0 );
       arc.ArchiveInteger( AddressOfObjectAt( i ) );
       }
 	}
@@ -278,6 +284,8 @@ inline void Container<float>::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( arc.Loading() )
+         AddObject( 0.0f );
       arc.ArchiveFloat( AddressOfObjectAt( i ) );
       }
 	}
@@ -310,10 +318,15 @@ inline void Container<Class*>::Archive
 	arc.ArchiveInteger( &numObjects );
 
 	if ( arc.Loading() )	
+		{
+		ClearObjectList();
 		Resize( numObjects );
+		}
 
 	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
 	{
+		if ( arc.Loading() )
+			AddObject( nullptr );
 		arc.ArchiveObjectPointer( AddressOfObjectAt( objectIdx ) );
 		arc.ArchiveObject( ObjectAt( objectIdx ) );
 	}
@@ -342,10 +355,15 @@ inline void Container<Class>::Archive
 	arc.ArchiveInteger( &numObjects );
 
 	if ( arc.Loading() )	
+		{
+		ClearObjectList();
 		Resize( numObjects );
+		}
 
 	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
 	{
+		if ( arc.Loading() )
+			AddObject( Class() );
 		arc.ArchiveObject( AddressOfObjectAt( objectIdx ) );
 	}
 }
@@ -404,10 +422,15 @@ inline void Container<Entity*>::Archive
 	arc.ArchiveInteger( &numObjects );
 
 	if ( arc.Loading() )
+		{
+		ClearObjectList();
 		Resize( numObjects );
+		}
 
 	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
 	{
+		if ( arc.Loading() )
+			AddObject( nullptr );
 		Entity** entity = AddressOfObjectAt( objectIdx );
 		arc.ArchiveObjectPointer( (Class**)entity );
 	}

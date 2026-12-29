@@ -32,7 +32,6 @@ class FindEnemyMovement;
 #include "weapon.h"
 #include "sentient.h"
 #include "container.h"
-#include "stack.h"
 #include "navigate.h"
 #include "behavior.h"
 #include "behaviors_general.h"

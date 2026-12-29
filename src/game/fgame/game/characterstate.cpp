@@ -151,7 +151,7 @@ Expression::Expression( Script &script, FuzzyVar &fuzzyVar )
 	int start;
 	
 	value = script.GetToken( true );
-	points = (float)atof(value.c_str());
+	points = Q_atof(value.c_str());
 	
 	if ( !script.TokenAvailable( false ) || Q_stricmp( script.GetToken( false ), ":" ) )
 	{
@@ -561,13 +561,13 @@ void State::readTime( Script &script )
 	if ( script.TokenAvailable( false ) && script.AtString( false ) )
 	{
 		token   = script.GetToken( false );
-		minTime = (float)atof( token.c_str() );
+		minTime = Q_atof( token.c_str() );
 	}
 	
 	if ( script.TokenAvailable( false ) && script.AtString( false ) )
 	{
 		token   = script.GetToken( false );
-		maxTime = (float)atof( token.c_str() );
+		maxTime = Q_atof( token.c_str() );
 	}
 	else
 	{
@@ -586,7 +586,7 @@ void State::readTime( Script &script )
 		
 		// Grab Min Time
 		token = script.GetToken( false );
-		minTime = (float)atof( token.c_str() );
+		minTime = Q_atof( token.c_str() );
 		
 		// Set a default value for maxTime
 		maxTime = minTime;
@@ -596,7 +596,7 @@ void State::readTime( Script &script )
 		if ( !Q_stricmp( token.c_str(), "," ))
 		{
 			token = script.GetToken( false );
-			maxTime = (float)atof( token.c_str() );		
+			maxTime = Q_atof( token.c_str() );		
 			
 			// Grab Closing Paren
 			token = script.GetToken( false );

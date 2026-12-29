@@ -927,7 +927,9 @@ class Quat
 		float			lengthSquared( void ) const;
 		const Quat &	normalize( void );
 		Quat			operator-() const;
-		Vector			toAngles( void );
+		Vector			toAngles( void ) const;
+		static float	Dot( const Quat &a, const Quat &b );
+		static Quat		Slerp( const Quat &q1, const Quat &q2, float t );
 	};
 
 inline Quat::Quat(): x( 0 ), y( 0 ), z( 0 ), w( 0 )
@@ -1037,10 +1039,12 @@ inline int operator!=( const Quat &a, const Quat &b )
 
 inline float Quat::length( void	) const
 {
-	float	length;
-	
-	length = ( x * x ) + ( y * y ) + ( z * z ) + ( w * w );
-	return sqrt( length );
+	return sqrt( lengthSquared() );
+}
+
+inline float Quat::lengthSquared( void ) const
+{
+	return ( x * x ) + ( y * y ) + ( z * z ) + ( w * w );
 }
 
 inline const Quat & Quat::normalize( void )
@@ -1062,14 +1066,56 @@ inline Quat Quat::operator-() const
 	return Quat( -x, -y, -z, -w );
 }
 
-inline Vector Quat::toAngles( void )
+inline Vector Quat::toAngles( void ) const
 {
 	float m[ 3 ][ 3 ];
+	float q[ 4 ] = { x, y, z, w };
 	vec3_t angles;
 	
-	QuatToMat( this->vec4(), m );
+	QuatToMat( q, m );
 	MatrixToEulerAngles( m, angles );
 	return Vector( angles );
+}
+
+inline float Quat::Dot( const Quat &a, const Quat &b )
+{
+	return ( a.x * b.x ) + ( a.y * b.y ) + ( a.z * b.z ) + ( a.w * b.w );
+}
+
+inline Quat Quat::Slerp( const Quat &q1, const Quat &q2, float t )
+{
+	if ( t <= 0.0f )
+	{
+		return q1;
+	}
+	if ( t >= 1.0f )
+	{
+		return q2;
+	}
+	float cosOmega = Quat::Dot( q1, q2 );
+	Quat q2Adj( q2 );
+	if ( cosOmega < 0.0f )
+	{
+		cosOmega = -cosOmega;
+		q2Adj = -q2Adj;
+	}
+	if ( cosOmega > 0.99999f )
+	{
+		Quat res = ( ( 1.0f - t ) * q1 ) + ( t * q2Adj );
+		res.normalize();
+		return res;
+	}
+	const float omega = acosf( cosOmega );
+	const float sinOmega = sinf( omega );
+	if ( fabsf( sinOmega ) < 1e-6f )
+	{
+		Quat res = ( ( 1.0f - t ) * q1 ) + ( t * q2Adj );
+		res.normalize();
+		return res;
+	}
+	const float s1 = sinf( ( 1.0f - t ) * omega ) / sinOmega;
+	const float s2 = sinf( t * omega ) / sinOmega;
+	return ( s1 * q1 ) + ( s2 * q2Adj );
 }
 
 

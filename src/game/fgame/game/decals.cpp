@@ -58,7 +58,7 @@ void Decal::setOrientation( const str &deg )
 	if ( !deg.icmp( "random" ) )
 		ang[2] = random() * 360.0f;
 	else
-		ang[2] = (float)atof( deg );
+		ang[2] = Q_atof( deg );
 	
 	setAngles( ang );
 }

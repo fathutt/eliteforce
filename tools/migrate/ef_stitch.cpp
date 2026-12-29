@@ -502,7 +502,8 @@ bool FindPartSpawn(const std::vector<EntKV>& ents, const float pmin[3], const fl
 	}
 	if (best && ParseVec3(best->Get("origin"), outOrigin))
 	{
-		outAngle = best->Has("angle") ? (float)std::atof(best->Get("angle").c_str()) : 0.0f;
+		float parsedAngle = best->Has("angle") ? std::strtof(best->Get("angle").c_str(), nullptr) : 0.0f;
+		outAngle = std::isfinite(parsedAngle) ? parsedAngle : 0.0f;
 		return true;
 	}
 	outOrigin[0] = 0.5f * (pmin[0] + pmax[0]);

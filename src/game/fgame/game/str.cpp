@@ -363,7 +363,9 @@ void str::EnsureAlloced( int amount, bool keepold )
 	
 	if ( wasalloced && keepold )
 	{
-		strncpy ( newbuffer, data, old_size );
+		const int copyLen = ( len >= 0 && len < old_size ) ? ( len + 1 ) : old_size;
+		memcpy( newbuffer, data, static_cast<size_t>( copyLen ) );
+		newbuffer[ copyLen - 1 ] = '\0';
 	}
 	
 	// Delete old buffer if necessary
@@ -389,15 +391,20 @@ void str::BackSlashesToSlashes( void )
 
 void str::snprintf( char *dst, int size, const char *fmt, ... )
 {
-	char buffer[0x10000];
-	int		len;
 	va_list		argptr;
-	
+
+	if ( !dst || size <= 0 )
+	{
+		return;
+	}
+
 	va_start (argptr,fmt);
-	len = vsnprintf (buffer, sizeof( buffer ), fmt, argptr);
+	const int len = vsnprintf (dst, static_cast<size_t>( size ), fmt, argptr);
 	va_end (argptr);
-	
-	assert ( len < size );
-	
-	strncpy (dst, buffer, size-1);
+
+	if ( len < 0 )
+	{
+		dst[0] = '\0';
+	}
+	dst[size - 1] = '\0';
 }

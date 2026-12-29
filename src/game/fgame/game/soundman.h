@@ -62,6 +62,8 @@ inline void SoundManager::Archive
       }
    for( i = 1; i <= num; i++ )
       {
+      if ( arc.Loading() )
+         soundList.AddObject( nullptr );
       arc.ArchiveObjectPointer( ( Class ** )soundList.AddressOfObjectAt( i ) );
       }
    }

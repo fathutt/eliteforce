@@ -295,6 +295,8 @@ inline void TargetList::Archive( Archiver &arc )
 
 	for ( i = 1; i <= num; i++ )
 	{
+		if ( arc.Loading() )
+			list.AddObject( nullptr );
 		arc.ArchiveObjectPointer( ( Class ** )list.AddressOfObjectAt( i ) );
 	}
 

@@ -317,7 +317,7 @@ qboolean Player::checkcanturn( Conditional &condition )
 	Vector oldang( v_angle );
 	qboolean result;
 	
-	yaw = (float)atof( condition.getParm( 1 ) );
+	yaw = Q_atof( condition.getParm( 1 ) );
 	
 	v_angle[ YAW ] = (float)( ( int )( anglemod( v_angle[ YAW ] + yaw ) / 22.5f ) * 22.5f );
 	SetViewAngles( v_angle );
@@ -553,7 +553,7 @@ qboolean Player::checkpaindirection( Conditional &condition )
 
 qboolean Player::checkaccumulatedpain( Conditional &condition )
 {
-	float threshold = (float)atof( condition.getParm( 1 ) );
+	float threshold = Q_atof( condition.getParm( 1 ) );
 	
 	if ( accumulated_pain >= threshold )
 	{
@@ -568,7 +568,7 @@ qboolean Player::checkaccumulatedpain( Conditional &condition )
 
 qboolean Player::checkpainthreshold( Conditional &condition )
 {
-	float threshold = (float)atof( condition.getParm( 1 ) );
+	float threshold = Q_atof( condition.getParm( 1 ) );
 	
 	if ( (  pain >= threshold ) && ( level.time > nextpaintime ) )
 	{
@@ -1040,7 +1040,7 @@ qboolean Player::checkattackblocked( Conditional &condition )
 
 qboolean Player::checkblockdelay( Conditional &condition )
 {
-	float t = (float)atof ( condition.getParm( 1 ) );
+	float t = Q_atof( condition.getParm( 1 ) );
 	return ( level.time > ( attack_blocked_time + t ) );
 }
 
@@ -1151,7 +1151,7 @@ qboolean Player::checkchance( Conditional &condition )
 {
 	float percent_chance;
 	
-	percent_chance = (float)atof( condition.getParm( 1 ) );
+	percent_chance = Q_atof( condition.getParm( 1 ) );
 	
 	return ( G_Random() < percent_chance );
 }
@@ -1190,7 +1190,7 @@ qboolean Player::checkinvehicle( Conditional &condition )
 qboolean Player::checksolidforward( Conditional &condition )
 {
 	// Trace out forward to see if there is a solid ahead
-	float dist = (float)atof( condition.getParm( 1 ) );
+	float dist = Q_atof( condition.getParm( 1 ) );
 	Vector end( centroid + ( yaw_forward * dist ) );
 	
 	trace_t trace = G_Trace( centroid, Vector( mins.x, mins.y, -8.0f ), Vector( maxs.x, maxs.y, 8.0f ),

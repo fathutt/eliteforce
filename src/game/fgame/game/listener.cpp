@@ -233,7 +233,7 @@ float EventVar::GetFloat( Event &ev )
 		switch( type )
 		{
 		case IS_STRING :
-            floatValue = (float)atof( stringValue.c_str() );
+            floatValue = Q_atof( stringValue.c_str() );
             break;
 			
 		case IS_VECTOR :
@@ -619,15 +619,20 @@ void EventArgDef::Setup( const char *eventName, const char *argName, const char 
 			tokptr++;
 			// copy off the range spec
 			// skip the ']'
-			strncpy( scratch, tokptr, endptr - tokptr );
+			size_t len = static_cast<size_t>( endptr - tokptr );
+			if ( len >= sizeof( scratch ) )
+            {
+				len = sizeof( scratch ) - 1;
+            }
+			memcpy( scratch, tokptr, len );
 			// terminate the range
-			scratch[ endptr - tokptr ] = 0;
+			scratch[ len ] = 0;
 			// see if there is one or two parameters here
 			tokptr = strchr( scratch, ',' );
 			if ( !tokptr )
             {
 				// just one parameter
-				minRange[ index >> 1 ] = (float)atof( scratch );
+				minRange[ index >> 1 ] = Q_atof( scratch );
 				minRangeDefault[ index >> 1 ] = false;
 				index++;
 				// skip the second parameter
@@ -639,7 +644,7 @@ void EventArgDef::Setup( const char *eventName, const char *argName, const char 
 				// skip the first paremeter
 				index++;
 				tokptr++;
-				maxRange[ index >> 1 ] = (float)atof( scratch );
+				maxRange[ index >> 1 ] = Q_atof( scratch );
 				maxRangeDefault[ index >> 1 ] = false;
 				index++;
             }
@@ -654,14 +659,14 @@ void EventArgDef::Setup( const char *eventName, const char *argName, const char 
 					second = false;
 				// zero out the ','
 				*tokptr = 0;
-				minRange[ index >> 1 ] = (float)atof( scratch );
+				minRange[ index >> 1 ] = Q_atof( scratch );
 				minRangeDefault[ index >> 1 ] = false;
 				index++;
 				// skip over the nul character
 				tokptr++;
 				if ( second )
 				{
-					maxRange[ index >> 1 ] = (float)atof( tokptr );
+					maxRange[ index >> 1 ] = Q_atof( tokptr );
 					maxRangeDefault[ index >> 1 ] = false;
 				}
 				index++;
@@ -994,7 +999,7 @@ void Event::SortEventList( void )
 {
 	dirtylist = false;
 	
-	if ( sortedList && commandList )
+	if ( sortedList && commandList && sortedList->NumObjects() > 1 )
 	{
 		qsort( ( void * )sortedList->AddressOfObjectAt( 1 ),
 			( size_t )sortedList->NumObjects(),

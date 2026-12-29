@@ -123,11 +123,14 @@ inline void GravPath::Archive
    arc.ArchiveInteger( &num );
    if ( arc.Loading() )
       {
+      pathlist.ClearObjectList();
       pathlist.Resize( num );
       }
 
    for ( i = 1; i <= num; i++ )
       {
+      if ( arc.Loading() )
+         pathlist.AddObject( GravPathNodePtr() );
       tempPtr = pathlist.AddressOfObjectAt( i );
       arc.ArchiveSafePointer( tempPtr );
       }

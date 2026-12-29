@@ -175,7 +175,7 @@ float Lexer::LexNumber( void )
 	   
 	pr_token[ len ] = 0;
 	   
-	return ( float )atof( pr_token );
+	return Q_atof( pr_token );
 }
 
 /*

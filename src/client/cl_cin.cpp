@@ -1712,7 +1712,7 @@ static void Cmd_CinRate_f( void ) {
 		Com_Printf( "cin_rate is %.2f (usage: cin_rate <0.05..4.0>)\n", sSpaceDir.rate );
 		return;
 	}
-	sSpaceDir.rate = std::clamp( (float)atof( Cmd_Argv( 1 ) ), 0.05f, 4.0f );
+	sSpaceDir.rate = std::clamp( Q_atof( Cmd_Argv( 1 ) ), 0.05f, 4.0f );
 	Com_Printf( "CIN-03: playback rate = %.2fx\n", sSpaceDir.rate );
 }
 
@@ -1767,12 +1767,12 @@ static void Cmd_CinFreecam_f( void ) {
 	if ( Cmd_Argc() >= 7 ) {
 		// cin_freecam x y z lookX lookY lookZ [fov]
 		sSpaceDir.freecam = true;
-		sSpaceDir.freecamPos[0] = (float)atof( Cmd_Argv( 1 ) );
-		sSpaceDir.freecamPos[1] = (float)atof( Cmd_Argv( 2 ) );
-		sSpaceDir.freecamPos[2] = (float)atof( Cmd_Argv( 3 ) );
-		float look[3] = { (float)atof( Cmd_Argv( 4 ) ), (float)atof( Cmd_Argv( 5 ) ), (float)atof( Cmd_Argv( 6 ) ) };
+		sSpaceDir.freecamPos[0] = Q_atof( Cmd_Argv( 1 ) );
+		sSpaceDir.freecamPos[1] = Q_atof( Cmd_Argv( 2 ) );
+		sSpaceDir.freecamPos[2] = Q_atof( Cmd_Argv( 3 ) );
+		float look[3] = { Q_atof( Cmd_Argv( 4 ) ), Q_atof( Cmd_Argv( 5 ) ), Q_atof( Cmd_Argv( 6 ) ) };
 		df3::cin::BuildLookAtAxis( sSpaceDir.freecamPos, look, sSpaceDir.freecamAxis );
-		sSpaceDir.freecamFov = ( Cmd_Argc() >= 8 ) ? std::clamp( (float)atof( Cmd_Argv( 7 ) ), 20.0f, 110.0f ) : sSpaceDir.lastCam.fov;
+		sSpaceDir.freecamFov = ( Cmd_Argc() >= 8 ) ? std::clamp( Q_atof( Cmd_Argv( 7 ) ), 20.0f, 110.0f ) : sSpaceDir.lastCam.fov;
 	} else {
 		sSpaceDir.freecam = ( Cmd_Argc() >= 2 ) ? ( atoi( Cmd_Argv( 1 ) ) != 0 ) : !sSpaceDir.freecam;
 		if ( sSpaceDir.freecam ) {

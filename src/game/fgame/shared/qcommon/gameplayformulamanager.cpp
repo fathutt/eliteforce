@@ -178,7 +178,7 @@ float GameplayFormulaOperand::getResult(const GameplayFormulaData& formulaData)
 bool GameplayFormulaOperand::parseOperand(Script &formulaFile, const str& constant)
 {
 	const char *token;
-	_constant = (float)atof(constant);
+	_constant = Q_atof(constant);
 
 	if ( !formulaFile.TokenAvailable(false) )
 		return false;

@@ -297,14 +297,17 @@ varargs versions of all text functions.
 FIXME: make this buffer size safe someday
 ============
 */
+#define FGAME_VA_BUFFERS 8
+#define FGAME_VA_STRING 16384
+
 const char *va( const char *format, ... )
 {
 	va_list		argptr;
-	static char		string[2][16384];	// in case va is called by nested functions
-	static int		index = 0;
+	static char		string[FGAME_VA_BUFFERS][FGAME_VA_STRING];
+	static unsigned int	index = 0;
 	char	*buf;
 
-	buf = string[index & 1];
+	buf = string[index & (FGAME_VA_BUFFERS - 1)];
 	index++;
 
 	va_start (argptr, format);
@@ -619,7 +622,7 @@ void Com_sprintf (char *dest, int size, const char *fmt, ...)
 	va_end (argptr);
 	if (len >= size)
 		Com_WPrintf ("Com_sprintf: overflow of %i in %i\n", len, size);
-	strncpy (dest, bigbuffer, size-1);
+	Q_strncpyz (dest, bigbuffer, size);
 }
 
 /*

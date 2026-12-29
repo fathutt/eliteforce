@@ -62,7 +62,7 @@ CLASS_DECLARATION( Class, CameraKeyFrame, NULL )
 CameraKeyFrame::CameraKeyFrame()
 :
 _position( Vector( 0.0f, 0.0f, 0.0f ) ),
-_orientation( Quaternion( 0.0f, 0.0f, 0.0f, 1.0f ) ),
+_orientation( Quat( 0.0f, 0.0f, 0.0f, 1.0f ) ),
 _fovDegrees( 90.0f ),
 _seconds( 0.0f )
 {
@@ -73,7 +73,7 @@ _seconds( 0.0f )
 // Name:		CameraKeyFrame
 // Class:		CameraKeyFrame
 //				
-// Description:	Constructor( Vector, Quaternion, float )
+// Description:	Constructor( Vector, Quat, float )
 //				
 // Parameters:	position		XYZ coordinates of camera
 //				orientation		camera orientation as a quaternion
@@ -82,7 +82,7 @@ _seconds( 0.0f )
 // Returns:		n/a
 //				
 //-----------------------------------------------------------------------------------------------
-CameraKeyFrame::CameraKeyFrame( const Vector& position, const Quaternion& orientation, const float fovDegrees, const float seconds )
+CameraKeyFrame::CameraKeyFrame( const Vector& position, const Quat& orientation, const float fovDegrees, const float seconds )
 :
 _position( position ),
 _orientation( orientation ),
@@ -176,7 +176,7 @@ bool CameraKeyFrame::ParseFrameInfoBlock( Script& cameraPathFile, float& totalPa
 			float y = cameraPathFile.GetFloat( false );
 			float z = cameraPathFile.GetFloat( false );
 			float w = cameraPathFile.GetFloat( false );
-			_orientation.SetFromXYZW( x, y, z, w );
+			_orientation.set( x, y, z, w );
 		}
 		else // unknown token
 		{
@@ -216,8 +216,8 @@ const CameraKeyFrame& CameraKeyFrame::Interpolate( const CameraKeyFrame& before,
 	/// Set up some convenience references
 	const Vector& pos1 = before.GetPosition();
 	const Vector& pos2 = after.GetPosition();
-	const Quaternion& quat1 = before.GetOrientation();
-	const Quaternion& quat2 = after.GetOrientation();
+	const Quat& quat1 = before.GetOrientation();
+	const Quat& quat2 = after.GetOrientation();
 	float fov1 = before.GetFOV();
 	float fov2 = after.GetFOV();
 
@@ -225,12 +225,12 @@ const CameraKeyFrame& CameraKeyFrame::Interpolate( const CameraKeyFrame& before,
 
 	_position = pos1 + ( pos2 - pos1 ) * fraction; // linear componentwise interpolation
 
-	_orientation = CalcSlerp( quat1, quat2, (double) fraction ); // (hyper)spherical linear interpolation
+	_orientation = Quat::Slerp( quat1, quat2, fraction ); // (hyper)spherical linear interpolation
 	_fovDegrees = fov1 + (fraction * (fov2 - fov1) ); // linear float interpolation
 
 	/// Check if the caller has requested the quaternion to be renormalized after interpolation (a good idea, but costly)
 	if( normalizeQuaternion )
-		_orientation.Normalize();
+		_orientation.normalize();
 
 	return( *this );
 }
@@ -252,9 +252,7 @@ const CameraKeyFrame& CameraKeyFrame::Interpolate( const CameraKeyFrame& before,
 //-----------------------------------------------------------------------------------------------
 const Vector CameraKeyFrame::GetEulerAngles( void ) const
 {
-	Vector eulerAngles;
-	_orientation.GetToEuler( eulerAngles );
-	return eulerAngles;
+	return _orientation.toAngles();
 }
 
 
@@ -287,11 +285,10 @@ const CameraKeyFrame& CameraKeyFrame::TransformToPlaybackOffsets( const float ya
 	_position = rotated;
 
 	/// Rotate <_orientation> in a like manner
-	Vector eulerOrientation;
-	_orientation.GetToEuler( eulerOrientation );
+	Vector eulerOrientation = _orientation.toAngles();
 	eulerOrientation.y += yawOffsetDegrees;
-	_orientation.SetFromEuler( eulerOrientation );
-	_orientation.Normalize();
+	_orientation = Quat( eulerOrientation );
+	_orientation.normalize();
 
 	/// Translate <_position> by <originOffset>
 	_position += originOffset; // see how easy things can be in C++?
@@ -478,27 +475,27 @@ bool CameraKeyFramePath::LoadFromDfscript( const void* pathNodePtr )
 		if ( !k.bBlock || fi >= _numKeyFrames )
 			continue;
 		Vector pos( 0.0f, 0.0f, 0.0f );
-		Quaternion quat( 0.0f, 0.0f, 0.0f, 1.0f );
+		Quat quat( 0.0f, 0.0f, 0.0f, 1.0f );
 		float fov = 90.0f;
 		if ( const dfscript::Node* pn = k.Kid( "position" ) )
 		{
 			if ( !pn->items.empty() && pn->items[0].bVector && pn->items[0].vec.size() >= 3 )
-				pos = Vector( (float)std::atof( pn->items[0].vec[0].c_str() ),
-							  (float)std::atof( pn->items[0].vec[1].c_str() ),
-							  (float)std::atof( pn->items[0].vec[2].c_str() ) );
+				pos = Vector( Q_atof( pn->items[0].vec[0].c_str() ),
+							  Q_atof( pn->items[0].vec[1].c_str() ),
+							  Q_atof( pn->items[0].vec[2].c_str() ) );
 		}
 		if ( const dfscript::Node* qn = k.Kid( "quaternion" ) )
 		{
 			if ( !qn->items.empty() && qn->items[0].bVector && qn->items[0].vec.size() >= 4 )
-				quat.SetFromXYZW( (float)std::atof( qn->items[0].vec[0].c_str() ),
-								  (float)std::atof( qn->items[0].vec[1].c_str() ),
-								  (float)std::atof( qn->items[0].vec[2].c_str() ),
-								  (float)std::atof( qn->items[0].vec[3].c_str() ) );
+				quat.set( Q_atof( qn->items[0].vec[0].c_str() ),
+						  Q_atof( qn->items[0].vec[1].c_str() ),
+						  Q_atof( qn->items[0].vec[2].c_str() ),
+						  Q_atof( qn->items[0].vec[3].c_str() ) );
 		}
 		if ( const dfscript::Node* fn = k.Kid( "fov" ) )
 		{
 			if ( !fn->items.empty() )
-				fov = (float)std::atof( fn->items[0].text.c_str() );
+				fov = Q_atof( fn->items[0].text.c_str() );
 		}
 		_keyFrameArray[fi] = CameraKeyFrame( pos, quat, fov, _totalSeconds );
 		_totalSeconds += DEFAULT_KEY_FRAME_LENGTH_SECONDS;

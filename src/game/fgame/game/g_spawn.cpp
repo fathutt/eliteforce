@@ -267,7 +267,8 @@ ClassDef *SpawnArgs::getClassDef( qboolean *tikiWasStatic )
 			//
 			// get handle to def file
 			//
-			if ( ( strlen( model ) >= 3 ) && ( !strcmpi( &model[ strlen(model) - 3 ], "tik" ) ) )
+			const size_t model_len = strlen( model );
+			if ( ( model_len >= 3 ) && ( !strcmpi( &model[ model_len - 3 ], "tik" ) ) )
             {
 				modelindex = modelIndex( model );
 				

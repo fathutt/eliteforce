@@ -2382,7 +2382,7 @@ void Sentient::ArmorDamage( float damage, Entity *inflictor, Entity *attacker, c
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 	float clashchance = 0.0f;
 	if ( gpm->isDefined("clash_chance") )
-		clashchance = atof(gpm->getDefine("clash_chance"));
+		clashchance = Q_atof(gpm->getDefine("clash_chance"));
 	
 	// Consider attacker == inflictor, so we don't clash vs. projectiles.
 	if ( in_melee_attack && G_Random() < clashchance && attacker == inflictor)

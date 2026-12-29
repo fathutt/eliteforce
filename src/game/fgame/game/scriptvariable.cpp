@@ -490,7 +490,7 @@ void ScriptVariable::setString( const char *value )
 void ScriptVariable::setStringValue( const char *newvalue )
 {
 	setString( newvalue );
-	value = (float)atof( string.c_str() );
+	value = Q_atof( string.c_str() );
 }
 
 int ScriptVariable::intValue( void )

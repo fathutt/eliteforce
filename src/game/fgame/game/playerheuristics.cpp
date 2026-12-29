@@ -300,7 +300,7 @@ void PlayerHeuristics::ReadInHeuristicData( Script& script, str& levelName )
 				else if ( !Q_stricmp( token.c_str(), "TimeOnLevel:" ) )
 				{
 					heuristic = script.GetToken(false);
-					timeOnLevel = (float)atof(heuristic.c_str());
+					timeOnLevel = Q_atof(heuristic.c_str());
 				}
 				else if ( !Q_stricmp( token.c_str(), "PlayerHealth:" ) )
 				{
@@ -325,7 +325,7 @@ void PlayerHeuristics::ReadInHeuristicData( Script& script, str& levelName )
 				else if ( !Q_stricmp( token.c_str(), "SkillLevel:" ) )
 				{
 					heuristic = script.GetToken(false);
-					skillLevel = atof(heuristic.c_str());
+					skillLevel = Q_atof(heuristic.c_str());
 				}
 			}
 			return;

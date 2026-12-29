@@ -35,7 +35,7 @@
 
 /// Included headers
 #include "class.h"
-#include <qcommon/quaternion.h>
+#include "vector.h"
 
 /// forward class declarations
 class CameraPath;
@@ -55,14 +55,14 @@ class CameraKeyFrame : public Class
 	/// Member variables
 private:
 	Vector						_position;		// the camera's position in xyz coordinates
-	Quaternion					_orientation;	// the camera's orientation, as a quaternion
+	Quat						_orientation;	// the camera's orientation, as a quaternion
 	float						_fovDegrees;	// the camera's horizontal field of view
 	float						_seconds;		// time (path start = 0) at which the key frame occurs
 
 	/// Accessors / Mutators
 public:
 	inline const Vector&		GetPosition( void ) const { return _position; }
-	inline const Quaternion&	GetOrientation( void ) const { return _orientation; }
+	inline const Quat&			GetOrientation( void ) const { return _orientation; }
 	inline const float			GetFOV( void ) const { return _fovDegrees; }
 	inline const float			GetSeconds( void ) const { return _seconds; }
 
@@ -70,7 +70,7 @@ public:
 public:
 	CLASS_PROTOTYPE( CameraKeyFrame );
 								CameraKeyFrame(); // default constructor
-								CameraKeyFrame( const Vector& position, const Quaternion& orientation, const float fovDegrees, const float seconds );
+								CameraKeyFrame( const Vector& position, const Quat& orientation, const float fovDegrees, const float seconds );
 	/// Interface methods
 public:
 	bool						ParseFrameInfo( int frameNumber, Script& cameraPathFile, float& frameLengthInSeconds );
@@ -113,7 +113,10 @@ inline void CameraKeyFrame::Archive
 
 	if ( arc.Saving() )
 	{
-		_orientation.GetToXYZW( x, y, z, w );
+		x = _orientation.x;
+		y = _orientation.y;
+		z = _orientation.z;
+		w = _orientation.w;
 	}
 
 	arc.ArchiveFloat( &x );
@@ -123,7 +126,7 @@ inline void CameraKeyFrame::Archive
 
 	if ( arc.Loading() )
 	{
-		_orientation.SetFromXYZW( x, y, z, w );
+		_orientation.set( x, y, z, w );
 	}
 
 	arc.ArchiveFloat( &_fovDegrees );

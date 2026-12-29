@@ -7663,10 +7663,9 @@ void Actor::RealSpawnGib( qboolean use_tag, Event *ev	)
 			{
 			current_surface_name = gi.Surface_NumToName( edict->s.modelindex, current_surface );
 
-			if ( current_arg_str[ strlen( current_arg_str ) - 1 ] == '*' )
-				surface_length = strlen( current_arg_str ) - 1;
-			else
-				surface_length = strlen( current_arg_str );
+			surface_length = strlen( current_arg_str );
+			if ( surface_length > 0 && current_arg_str[ surface_length - 1 ] == '*' )
+				surface_length--;
 
 			if ( Q_stricmpn( current_surface_name, current_arg_str, surface_length ) == 0 )
 				{
@@ -7777,10 +7776,9 @@ void Actor::RealSpawnGib( qboolean use_tag, Event *ev	)
 		{
 		current_arg_str = ev->GetString( current_arg );
 
-		if ( current_arg_str[ strlen( current_arg_str ) - 1 ] == '*' )
-			surface_length = strlen( current_arg_str ) - 1;
-		else
-			surface_length = strlen( current_arg_str );
+		surface_length = strlen( current_arg_str );
+		if ( surface_length > 0 && current_arg_str[ surface_length - 1 ] == '*' )
+			surface_length--;
 
 		for( current_surface = 0 ; current_surface < numsurfaces ; current_surface++ )
 			{

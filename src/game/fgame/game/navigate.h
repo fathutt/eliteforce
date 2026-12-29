@@ -20,10 +20,10 @@
 #ifndef __NAVIGATE_H__
 #define __NAVIGATE_H__
 
+#include <vector>
 #include "g_local.h"
 #include "class.h"
 #include "entity.h"
-#include "stack.h"
 #include "container.h"
 #include "doors.h"
 #include <qcommon/qfiles.h>
@@ -248,7 +248,7 @@ template<class Heuristic>
 class PathFinder : public Class
 	{
 	private:
-	   Stack<PathNode *>	stack;
+	   std::vector<PathNode *>	stack;
 	   PathNode				*OPEN;
 	   PathNode				*CLOSED;
 		PathNode				*endnode;
@@ -339,7 +339,7 @@ void PathFinder<Heuristic>::ClearPath
 	)
 
 	{
-	stack.Clear();
+	stack.clear();
 	ClearOPEN();
 	ClearCLOSED();
 	}
@@ -666,13 +666,14 @@ void PathFinder<Heuristic>::PropagateDown
 			// reset parent to new path.
 			// Now the _connections's branch need to be
 			// checked out. Remember the new cost must be propagated down.
-			stack.Push( child );
+			stack.push_back( child );
 			}
 		}
 
-	while( !stack.Empty() )
+	while( !stack.empty() )
 		{
-    	parent = stack.Pop();
+    	parent = stack.back();
+    	stack.pop_back();
 		n = parent->NumberOfConnections();
 		for( c = 0; c < n; c++ )
     		{
@@ -687,7 +688,7 @@ void PathFinder<Heuristic>::PropagateDown
 				child->g = movecost;
 				child->f = child->g + child->h;
     			child->Parent = parent;
-    			stack.Push( child );
+    			stack.push_back( child );
     			}
     		}
 		}

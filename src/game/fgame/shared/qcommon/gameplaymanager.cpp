@@ -610,7 +610,7 @@ extern "C" void GetGameplayStringProperty(const char* objectName, const char* pr
 
 	str stringValue = gpm->getStringValue(objectName, propertyName);
 
-	strncpy(buffer, stringValue.c_str(), length);
+	Q_strncpyz(buffer, stringValue.c_str(), length);
 }
 
 //-----------------------------------------------------
@@ -801,7 +801,7 @@ void SetGameplayFloatProperty( void )
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 	if ( !gpm ) return ;
 
-	float floatValue = atof( floatStringValue );
+	float floatValue = Q_atof( floatStringValue );
 	gpm->setFloatValue( objectName, propertyName, floatValue, true );
 }
 

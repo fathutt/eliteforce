@@ -2144,7 +2144,7 @@ void Entity::ClassnameEvent
    )
 
    {
-	strncpy( edict->entname, ev->GetString( 1 ), sizeof( edict->entname ) - 1 );
+	Q_strncpyz( edict->entname, ev->GetString( 1 ), sizeof( edict->entname ) );
 	}
 
 void Entity::SpawnFlagsEvent
@@ -4069,7 +4069,7 @@ void Entity::setGameplayHealth( Event *ev )
 	str healthstr = ev->GetString( 1 );
 	float healthmod = 1.0f;
 	if ( gpm->getDefine(healthstr) != "" )
-		healthmod = (float)atof(gpm->getDefine(healthstr));
+		healthmod = Q_atof(gpm->getDefine(healthstr));
 	GameplayFormulaData fd(this);
 	float finalhealth = gpm->calculate("Health", fd, healthmod);
 	Event *newev = new Event(EV_SetHealth);
@@ -5190,7 +5190,8 @@ void Entity::SurfaceCommand
 	qboolean mult = false;
 
 
-	if ( surf_name[ strlen( surf_name ) - 1 ] == '*' )
+	const size_t surf_len = surf_name ? strlen( surf_name ) : 0;
+	if ( surf_len > 0 && surf_name[ surf_len - 1 ] == '*' )
 		{
 		mult = true;
 		surface_num = 0;
@@ -5260,7 +5261,7 @@ void Entity::SurfaceCommand
 			{
 			current_surface_name = gi.Surface_NumToName( edict->s.modelindex, surface_num );
 
-			if ( Q_stricmpn( current_surface_name, surf_name, strlen( surf_name ) - 1) != 0 )
+			if ( Q_stricmpn( current_surface_name, surf_name, surf_len - 1 ) != 0 )
 				continue;
 			}
 

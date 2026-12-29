@@ -24,6 +24,7 @@
 
 #include <qcommon/platform.h>
 #include <assert.h>
+#include <cstdio>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -54,6 +55,7 @@ class str : public Class
 								str();
 								str( const char *text );
 								str( const str& text );
+								str( str&& text ) noexcept;
 								str( const str text, int start, int end );
 								str( const char ch );
                         str( const int num );
@@ -71,6 +73,7 @@ class str : public Class
 					char&		operator[]( int index );
 
 					str&		operator=( const str& text );
+					str&		operator=( str&& text ) noexcept;
 					str&		operator=( const char *text );
 
 		friend	str		operator+( const str& a, const str& b );
@@ -206,10 +209,35 @@ inline str::str
 	data[ 0 ] = 0;
 	len = 0;
 
-	EnsureAlloced ( text.length() + 1);
+	EnsureAlloced ( text.length() + 1, false );
 	memcpy( data, text.c_str(), text.length() + 1 );
    len = text.length();
    }
+
+inline str::str
+	(
+	str&& text
+	) noexcept
+
+	{
+	if ( text.data == text.buffer )
+		{
+		data = buffer;
+		alloced = STRING_PREALLOC_SIZE;
+		len = text.len;
+		memcpy( buffer, text.buffer, static_cast<size_t>( len ) + 1 );
+		}
+	else
+		{
+		data = text.data;
+		alloced = text.alloced;
+		len = text.len;
+		}
+	text.data = text.buffer;
+	text.alloced = STRING_PREALLOC_SIZE;
+	text.len = 0;
+	text.buffer[ 0 ] = '\0';
+	}
 
 inline str::str
 	(
@@ -262,8 +290,10 @@ inline str::str
    {
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
+	data[ 0 ] = 0;
+	len = 0;
 
-   EnsureAlloced ( 2 );
+   EnsureAlloced ( 2, false );
 
    data[ 0 ] = ch;
    data[ 1 ] = 0;
@@ -281,10 +311,20 @@ inline str::str
 
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
+	data[ 0 ] = 0;
+	len = 0;
 
-   snprintf( text, sizeof( text ), "%.3f", num );
-   stringLength = strlen( text );
-   EnsureAlloced( stringLength + 1 );
+   stringLength = std::snprintf( text, sizeof( text ), "%.3f", num );
+   if ( stringLength < 0 )
+      {
+      text[ 0 ] = '\0';
+      stringLength = 0;
+      }
+   else if ( stringLength >= static_cast<int>( sizeof( text ) ) )
+      {
+      stringLength = static_cast<int>( sizeof( text ) ) - 1;
+      }
+   EnsureAlloced( stringLength + 1, false );
    memcpy( data, text, stringLength + 1 );
    len = stringLength;
    }
@@ -300,10 +340,20 @@ inline str::str
 
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
+	data[ 0 ] = 0;
+	len = 0;
 
-   snprintf( text, sizeof( text ), "%d", num );
-   stringLength = strlen( text );
-   EnsureAlloced( stringLength + 1 );
+   stringLength = std::snprintf( text, sizeof( text ), "%d", num );
+   if ( stringLength < 0 )
+      {
+      text[ 0 ] = '\0';
+      stringLength = 0;
+      }
+   else if ( stringLength >= static_cast<int>( sizeof( text ) ) )
+      {
+      stringLength = static_cast<int>( sizeof( text ) ) - 1;
+      }
+   EnsureAlloced( stringLength + 1, false );
    memcpy( data, text, stringLength + 1 );
    len = stringLength;
    }
@@ -319,10 +369,20 @@ inline str::str
 
 	data = buffer;
 	alloced = STRING_PREALLOC_SIZE;
+	data[ 0 ] = 0;
+	len = 0;
 
-   snprintf( text, sizeof( text ), "%u", num );
-   stringLength = strlen( text );
-   EnsureAlloced( stringLength + 1 );
+   stringLength = std::snprintf( text, sizeof( text ), "%u", num );
+   if ( stringLength < 0 )
+      {
+      text[ 0 ] = '\0';
+      stringLength = 0;
+      }
+   else if ( stringLength >= static_cast<int>( sizeof( text ) ) )
+      {
+      stringLength = static_cast<int>( sizeof( text ) ) - 1;
+      }
+   EnsureAlloced( stringLength + 1, false );
    memcpy( data, text, stringLength + 1 );
    len = stringLength;
    }
@@ -406,11 +466,49 @@ inline str& str::operator=
 	)
 
 	{
+	if ( this == &text )
+		{
+		return *this;
+		}
    EnsureAlloced ( text.length() + 1, false );
 	memcpy( data, text.c_str(), text.length() + 1 );
    len = text.length();
 	return *this;
    }
+
+inline str& str::operator=
+	(
+	str&& text
+	) noexcept
+
+	{
+	if ( this == &text )
+		{
+		return *this;
+		}
+	if ( data != buffer )
+		{
+		delete [] data;
+		}
+	if ( text.data == text.buffer )
+		{
+		data = buffer;
+		alloced = STRING_PREALLOC_SIZE;
+		len = text.len;
+		memcpy( buffer, text.buffer, static_cast<size_t>( len ) + 1 );
+		}
+	else
+		{
+		data = text.data;
+		alloced = text.alloced;
+		len = text.len;
+		}
+	text.data = text.buffer;
+	text.alloced = STRING_PREALLOC_SIZE;
+	text.len = 0;
+	text.buffer[ 0 ] = '\0';
+	return *this;
+	}
 
 inline str& str::operator=
 	(

@@ -229,7 +229,7 @@ void Actor::AddDialogParms( DialogNode_t *dialog_node, Event *ev )
 			token = ev->GetString( current_parm );
 			current_parm++;
 
-			temp_float = (float)atof(token);
+			temp_float = Q_atof(token);
 
 			if ( ( temp_float >= 0.0f ) && ( temp_float <= 1.0f ) )
 				dialog_node->random_percent = temp_float;

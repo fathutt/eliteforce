@@ -850,7 +850,7 @@ void ScriptSlave::setDamage( Event *ev )
 	str damagestr = ev->GetString( 1 );
 	float damagemod = 1.0f;
 	if ( gpm->getDefine(damagestr) != "" )
-		damagemod = (float)atof(gpm->getDefine(damagestr));
+		damagemod = Q_atof(gpm->getDefine(damagestr));
 	GameplayFormulaData fd(this, 0, 0, "");
 	float finaldamage = gpm->calculate("OffensiveDamage", fd, damagemod);
 	Event *newev = new Event(EV_ScriptSlave_SetDamageSpawn);
@@ -2009,7 +2009,7 @@ void ScriptSlave::FollowPath( Event *ev )
 		}
 		else if ( IsNumeric( token ) )
 		{
-			starttime = (float)atof( token );
+			starttime = Q_atof( token );
 		}
 		else
 		{
