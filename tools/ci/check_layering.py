@@ -70,11 +70,11 @@ ALLOWED: dict[str, set[str]] = {
     "dffx": {"asset"},
     "physics": {"asset"},
     "core": {"platform", "asset"},
-    "game_host": {"asset", "physics", "dffx", "api", "game"},
+    "game_host": {"core", "asset", "physics", "dffx", "api", "game"},
     "engine": {"core", "platform", "api", "asset", "physics", "game_host"},
     "api": {"core", "engine", "platform", "asset"},
     "render": {"core", "engine", "platform", "api", "asset", "dffx"},
-    "game": {"render", "core", "engine", "platform", "api", "asset", "dffx", "physics", "game_host"},
+    "game": {"core", "api", "dffx", "physics", "game_host"},
 }
 
 # Known violations we inherit and are paying down. Every entry must name the

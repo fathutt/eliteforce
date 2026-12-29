@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <stdlib.h>
 
 #include "tr_local.h"
-#include "render/common/tr_public.h"
+#include "client/render_api.h"
 #include "vk_device_pick.h"
 
 unsigned char s_intensitytable[256];

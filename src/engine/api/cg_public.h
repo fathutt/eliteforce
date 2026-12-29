@@ -118,9 +118,18 @@ typedef enum {
 	CG_RML_SETSUBTITLE,
 } cgameImport_t;
 
-// There used to be a second copy of the whole list here, every entry suffixed
-// _JK2, in Jedi Outcast's order - and a 360-line switch in cl_cgame.cpp that
-// translated one into the other on every system call the JK2 cgame made.
+typedef enum {
+	CG_INIT,
+	CG_SHUTDOWN,
+	CG_CONSOLE_COMMAND,
+	CG_DRAW_ACTIVE_FRAME,
+	CG_CROSSHAIR_PLAYER,
+	CG_CAMERA_POS,
+	CG_CAMERA_ANG,
+	CG_GET_DATAPAD_STATE,
+	CG_GET_HUD_STATE,
+	CG_SET_DIEGETIC_PADD
+} cgameExport_t;
 
 //----------------------------------------------
 

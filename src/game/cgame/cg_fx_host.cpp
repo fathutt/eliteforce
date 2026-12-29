@@ -16,9 +16,10 @@ later version".
 #include "core/q_shared.h"
 #include "dffx/dffx_curve.h"
 #include "dffx/dffx_parser.h"
-#include "render/common/tr_types.h"
-#include "src/asset/dfo_model_def.h"
+#include "core/render_types.h"
+#include "src/server/hz_asset_bridge.h"
 #include "src/server/hz_diag.h"
+#include "src/server/hz_fx_bridge.h"
 #include "src/server/hz_server.h"
 
 #include <algorithm>
@@ -294,22 +295,19 @@ bool Ef2DffxHost::ResolveSocket( int32_t entityId, int32_t /*modelSlot*/, int32_
 	outOrigin = dffx::Vec3( pose->origin );
 	outAxis = dffx::Mat3::FromFloat3x3( pose->axis );
 
-	const dfo_model::ModelDef *md = sv_->Models().GetModel( pose->modelIndex );
-	if ( !md || socketId < 0 ) {
+	if ( socketId < 0 ) {
 		return true;
 	}
-	const auto tagOr = md->EvaluateTagOrientation(
-		pose->anim & 0x1FF, pose->frame & 0x1FFF, socketId, pose->scale, nullptr, 0,
-		-1, 0, 0.0f, true,
-		( pose->torsoAnim & 0x1FF ) > 0, pose->torsoAnim & 0x1FF, pose->torsoFrame & 0x1FFF );
-	float worldOrg[3];
-	TransformByAxis( tagOr.origin, pose->origin, pose->axis, 1.0f, worldOrg );
-	float tagAxis[3][3], worldAxis[3][3];
-	for ( int r = 0; r < 3; ++r ) {
-		for ( int c = 0; c < 3; ++c ) {
-			tagAxis[r][c] = tagOr.axis[r][c];
-		}
+	float tagOrg[3], tagAxis[3][3];
+	if ( !ef2_sv::EvaluateModelTagByIndex( *sv_, pose->modelIndex, pose->anim & 0x1FF, pose->frame & 0x1FFF,
+			socketId, pose->scale, nullptr, 0,
+			( pose->torsoAnim & 0x1FF ) > 0, pose->torsoAnim & 0x1FF, pose->torsoFrame & 0x1FFF,
+			nullptr, 0, tagOrg, tagAxis ) ) {
+		return true;
 	}
+	float worldOrg[3];
+	TransformByAxis( tagOrg, pose->origin, pose->axis, 1.0f, worldOrg );
+	float worldAxis[3][3];
 	MulAxis3x3( tagAxis, pose->axis, worldAxis );
 	outOrigin = dffx::Vec3( worldOrg );
 	outAxis = dffx::Mat3::FromFloat3x3( worldAxis );
@@ -393,15 +391,16 @@ void Ef2DffxHost::TraceWorld( const dffx::Vec3 &start, const dffx::Vec3 &mins, c
 						}
 					}
 				} else if ( !ent.bmodel && ent.parent == ef2_sv::kEntityNumNone && ent.modelIndex > 0 && ent.number > 0 ) {
-					if ( const dfo_model::ModelDef *md = sv_->Models().GetModel( ent.modelIndex ) ) {
+					float mdMin[3], mdMax[3];
+					if ( ef2_sv::ModelStaticBounds( *sv_, ent.modelIndex, mdMin, mdMax ) ) {
 						const float sc = ( ent.scale > 0.0f ) ? ent.scale : 1.0f;
 						float tMin = 0.0f, tMax = out.fraction;
 						int hitAxis = -1;
 						float hitSign = 1.0f;
 						bool missed = false;
 						for ( int a = 0; a < 3; ++a ) {
-							const float bMin = ent.origin[a] + md->boundsMin[a] * sc;
-							const float bMax = ent.origin[a] + md->boundsMax[a] * sc;
+							const float bMin = ent.origin[a] + mdMin[a] * sc;
+							const float bMax = ent.origin[a] + mdMax[a] * sc;
 							if ( std::fabs( delta[a] ) < 1e-6f ) {
 								if ( s[a] < bMin || s[a] > bMax ) { missed = true; break; }
 							} else {
@@ -985,444 +984,9 @@ dffx::ParseCallbacks MakeParseCallbacks() {
 	return cb;
 }
 
-// Inline .dfscript fallback parser (used only if a .dffx file is absent from VFS).
-namespace fallback {
-
-bool IsParenTok( const std::string &s ) {
-	return s == "(" || s == ")" || s == "%28" || s == "%29";
-}
-
-float ParseFloatTok( const std::vector<std::string> &args, size_t &idx, float defVal, dffx::Rng &rng ) {
-	if ( idx >= args.size() ) return defVal;
-	const std::string low = LowerAscii( args[idx] );
-	if ( low == "random" && idx + 1 < args.size() ) {
-		++idx;
-		return rng.NextUnit() * std::strtof( args[idx++].c_str(), nullptr );
-	}
-	if ( low == "crandom" && idx + 1 < args.size() ) {
-		++idx;
-		return ( rng.NextUnit() * 2.0f - 1.0f ) * std::strtof( args[idx++].c_str(), nullptr );
-	}
-	if ( ( low == "range" || low == "randomrange" ) && idx + 2 < args.size() ) {
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		return a + rng.NextUnit() * ( b - a );
-	}
-	if ( low == "crandomrange" && idx + 2 < args.size() ) {
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		const float m = a + rng.NextUnit() * ( b - a );
-		return ( rng.NextUnit() < 0.5f ) ? -m : m;
-	}
-	if ( low == "grandom" && idx + 2 < args.size() ) {
-		++idx;
-		const float mean = std::strtof( args[idx++].c_str(), nullptr );
-		const float spread = std::strtof( args[idx++].c_str(), nullptr );
-		return mean + ( rng.NextUnit() - rng.NextUnit() ) * spread;
-	}
-	return std::strtof( args[idx++].c_str(), nullptr );
-}
-
-void ParseRangeTok( const std::vector<std::string> &args, size_t &idx, float defVal, float &lo, float &hi ) {
-	if ( idx >= args.size() || IsParenTok( args[idx] ) ) {
-		lo = hi = defVal;
-		return;
-	}
-	const std::string low = LowerAscii( args[idx] );
-	if ( low == "random" && idx + 1 < args.size() ) {
-		++idx;
-		const float r = std::strtof( args[idx++].c_str(), nullptr );
-		lo = std::min( 0.0f, r );
-		hi = std::max( 0.0f, r );
-	} else if ( low == "crandom" && idx + 1 < args.size() ) {
-		++idx;
-		const float r = std::fabs( std::strtof( args[idx++].c_str(), nullptr ) );
-		lo = -r; hi = r;
-	} else if ( ( low == "range" || low == "randomrange" ) && idx + 2 < args.size() ) {
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		lo = std::min( a, b ); hi = std::max( a, b );
-	} else if ( low == "crandomrange" && idx + 2 < args.size() ) {
-		++idx;
-		const float a = std::strtof( args[idx++].c_str(), nullptr );
-		const float b = std::strtof( args[idx++].c_str(), nullptr );
-		const float r = std::max( std::fabs( a ), std::fabs( b ) );
-		lo = -r; hi = r;
-	} else if ( low == "grandom" && idx + 2 < args.size() ) {
-		++idx;
-		const float m = std::strtof( args[idx++].c_str(), nullptr );
-		const float s = std::fabs( std::strtof( args[idx++].c_str(), nullptr ) ) * 2.0f;
-		lo = m - s; hi = m + s;
-	} else {
-		lo = hi = std::strtof( args[idx++].c_str(), nullptr );
-	}
-}
-
-void BuildPrimitiveFromTikiArgs( const std::vector<std::string> &args, size_t startIdx,
-	const std::string &metaName, dffx::PrimType primType, bool isBeam, bool isTraceImpact,
-	std::vector<dffx::PrimitiveDesc> &outList )
-{
-	dffx::PrimitiveDesc d;
-	d.name = metaName;
-	d.type = primType;
-	d.lifeNamed = true;
-	d.chaos = ( primType == dffx::PrimType::Electricity ) ? 0.0f : 1.0f;
-	d.flags |= dffx::prim_flags::kUseAlpha;
-	if ( isTraceImpact ) {
-		d.spawnFlags |= dffx::spawn_flags::kOrg2FromTrace | dffx::spawn_flags::kTraceImpactFx;
-	}
-
-	float scaleLo = 1.0f, scaleHi = 1.0f, scaleRate = 0.0f;
-	float lifeLo = 0.25f, lifeHi = 0.25f;
-	float speedLo = 0.0f, speedHi = 0.0f;
-	float rvLo[3] = {}, rvHi[3] = {};
-	bool hasRv = false, hasModel = false, fade = false, hasDlight = false;
-	float dlColor[3] = { 1, 1, 1 }, dlRad = 128.0f;
-	float beamLen = 1500.0f;
-	float spread[2] = { 0, 0 };
-	int numSegs = 1;
-	float minOff = 0.0f, maxOff = 0.0f;
-	std::vector<std::string> assets;
-
-	dffx::Rng localRng( 12345 );
-	size_t i = startIdx;
-	while ( i < args.size() ) {
-		if ( IsParenTok( args[i] ) ) { ++i; continue; }
-		const std::string key = LowerAscii( args[i++] );
-		if ( key == "beamshader" || key == "model" || key == "shader" || key == "sprite" ) {
-			if ( i < args.size() && !IsParenTok( args[i] ) ) {
-				const std::string first = args[i++];
-				assets.push_back( first );
-				const std::string low = LowerAscii( first );
-				if ( low.size() > 4 && ( low.compare( low.size() - 4, 4, ".tik" ) == 0 ||
-										 low.compare( low.size() - 4, 4, ".dfo" ) == 0 ) ) {
-					hasModel = true;
-				}
-				while ( key == "model" && i < args.size() && !IsParenTok( args[i] ) ) {
-					const std::string c = LowerAscii( args[i] );
-					if ( c.find( ".spr" ) != std::string::npos || c.find( ".tik" ) != std::string::npos ||
-						 c.find( ".dfo" ) != std::string::npos || c.find( '/' ) != std::string::npos ) {
-						assets.push_back( args[i++] );
-					} else break;
-				}
-			}
-		} else if ( key == "scale" ) {
-			ParseRangeTok( args, i, 1.0f, scaleLo, scaleHi );
-			scaleLo = std::max( 0.02f, scaleLo );
-			scaleHi = std::max( scaleLo, scaleHi );
-		} else if ( key == "scalerate" ) {
-			scaleRate = ParseFloatTok( args, i, 0.0f, localRng );
-		} else if ( key == "life" ) {
-			ParseRangeTok( args, i, 0.25f, lifeLo, lifeHi );
-			lifeLo = std::clamp( lifeLo, 0.02f, 12.0f );
-			lifeHi = std::clamp( lifeHi, lifeLo, 12.0f );
-		} else if ( key == "spawnrate" ) {
-			d.density.Set( std::clamp( ParseFloatTok( args, i, 20.0f, localRng ), 0.5f, 120.0f ) );
-		} else if ( key == "tbc_spawnrate" ) {
-			const float r = std::clamp( ParseFloatTok( args, i, 20.0f, localRng ), 0.5f, 120.0f );
-			for ( int k = 0; k < 3; ++k ) ParseFloatTok( args, i, 0.0f, localRng );
-			d.density.Set( std::max( d.density.minVal, r ) );
-		} else if ( key == "beamlength" || key == "tracelength" ) {
-			beamLen = std::clamp( ParseFloatTok( args, i, 1500.0f, localRng ), 16.0f, 8000.0f );
-		} else if ( key == "spread" ) {
-			spread[0] = ParseFloatTok( args, i, 0.0f, localRng );
-			spread[1] = ParseFloatTok( args, i, 0.0f, localRng );
-		} else if ( key == "count" ) {
-			float lo = 1.0f, hi = 1.0f;
-			ParseRangeTok( args, i, 1.0f, lo, hi );
-			d.spawnCount.Set( std::clamp( static_cast<int>( lo ), 1, 64 ),
-							  std::clamp( static_cast<int>( hi ), 1, 64 ) );
-		} else if ( key == "alpha" ) {
-			const float a = std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f );
-			d.alphaStart.Set( a );
-			d.alphaEnd.Set( a );
-		} else if ( key == "color" ) {
-			dffx::Vec3 col{
-				std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f ),
-				std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f ),
-				std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f )
-			};
-			d.rgbStart.Set( col ); d.rgbEnd.Set( col );
-		} else if ( key == "colorrange" ) {
-			dffx::Vec3 c0{
-				std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f ),
-				std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f ),
-				std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f )
-			};
-			dffx::Vec3 c1{
-				std::clamp( ParseFloatTok( args, i, c0.x, localRng ), 0.0f, 1.0f ),
-				std::clamp( ParseFloatTok( args, i, c0.y, localRng ), 0.0f, 1.0f ),
-				std::clamp( ParseFloatTok( args, i, c0.z, localRng ), 0.0f, 1.0f )
-			};
-			d.rgbStart.Set( c0, c1 ); d.rgbEnd.Set( c0, c1 );
-		} else if ( key == "velocity" ) {
-			ParseRangeTok( args, i, 0.0f, speedLo, speedHi );
-		} else if ( key == "offset" || key == "offsetalongaxis" ) {
-			float mn[3], mx[3];
-			for ( int a = 0; a < 3; ++a ) ParseRangeTok( args, i, 0.0f, mn[a], mx[a] );
-			d.origin1.Set( dffx::Vec3( mn ), dffx::Vec3( mx ) );
-		} else if ( key == "randvel" || key == "randvelaxis" ) {
-			hasRv = true;
-			if ( key == "randvel" ) d.spawnFlags |= dffx::spawn_flags::kVelIsAbsolute;
-			for ( int a = 0; a < 3; ++a ) ParseRangeTok( args, i, 0.0f, rvLo[a], rvHi[a] );
-		} else if ( key == "accel" ) {
-			dffx::Vec3 ac{
-				ParseFloatTok( args, i, 0.0f, localRng ),
-				ParseFloatTok( args, i, 0.0f, localRng ),
-				ParseFloatTok( args, i, 0.0f, localRng )
-			};
-			d.accel.Set( ac );
-		} else if ( key == "avelocity" || key == "setspinrate" ) {
-			float mn[3], mx[3];
-			for ( int a = 0; a < 3; ++a ) ParseRangeTok( args, i, 0.0f, mn[a], mx[a] );
-			d.angleDelta.Set( dffx::Vec3( mn ), dffx::Vec3( mx ) );
-			d.rotationDelta.Set( mn[2], mx[2] );
-		} else if ( key == "particlespin" ) {
-			float lo = 0, hi = 0;
-			ParseRangeTok( args, i, 0.0f, lo, hi );
-			d.rotationDelta.Set( lo, hi );
-		} else if ( key == "dofade" ) {
-			fade = true;
-			for ( int k = 0; k < 3; ++k ) ParseFloatTok( args, i, 0.0f, localRng );
-		} else if ( key == "fade" ) {
-			fade = true;
-		} else if ( key == "randomchance" ) {
-			d.chaos = std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f );
-		} else if ( key == "bouncefactor" ) {
-			d.bounce.Set( std::clamp( ParseFloatTok( args, i, 0.0f, localRng ), 0.0f, 1.0f ) );
-			d.flags |= dffx::prim_flags::kApplyPhysics;
-		} else if ( key == "collision" ) {
-			d.flags |= dffx::prim_flags::kApplyPhysics;
-		} else if ( key == "numsegments" ) {
-			numSegs = std::clamp( static_cast<int>( ParseFloatTok( args, i, 1.0f, localRng ) ), 1, 16 );
-		} else if ( key == "minoffset" ) {
-			minOff = std::fabs( ParseFloatTok( args, i, 0.0f, localRng ) );
-		} else if ( key == "maxoffset" ) {
-			maxOff = std::fabs( ParseFloatTok( args, i, 0.0f, localRng ) );
-		} else if ( key == "dlight" ) {
-			for ( int c = 0; c < 3; ++c ) dlColor[c] = std::clamp( ParseFloatTok( args, i, 1.0f, localRng ), 0.0f, 1.0f );
-			dlRad = std::clamp( ParseFloatTok( args, i, 128.0f, localRng ), 16.0f, 768.0f );
-			hasDlight = true;
-		} else if ( key == "inwardsphere" ) {
-			d.radius.Set( std::fabs( ParseFloatTok( args, i, 32.0f, localRng ) ) );
-			d.spawnFlags |= dffx::spawn_flags::kOrgOnSphere;
-		} else if ( key == "drag" ) {
-			d.stScale = std::clamp( ParseFloatTok( args, i, 0.0f, localRng ), 0.0f, 20.0f );
-		} else if ( key == "wavy" ) {
-			const float amp = std::fabs( ParseFloatTok( args, i, 2.0f, localRng ) );
-			if ( numSegs < 4 ) numSegs = 6;
-			maxOff = std::max( maxOff, amp * 3.0f );
-		} else if ( key == "startoff" ) {
-			d.name += "|startoff";
-		} else if ( key == "angles" || key == "direction" ) {
-			float mn[3], mx[3];
-			for ( int a = 0; a < 3; ++a ) ParseRangeTok( args, i, 0.0f, mn[a], mx[a] );
-			d.angle.Set( dffx::Vec3( mn ), dffx::Vec3( mx ) );
-		} else if ( key == "tbc_direction" ) {
-			float lo, hi;
-			for ( int a = 0; a < 3; ++a ) ParseRangeTok( args, i, 0.0f, lo, hi );
-			ParseFloatTok( args, i, 0.0f, localRng );
-			ParseFloatTok( args, i, 0.0f, localRng );
-		} else if ( key == "scaledelay" || key == "fadedelay" || key == "scalemax" || key == "scalemin" ) {
-			ParseFloatTok( args, i, 0.0f, localRng );
-		} else if ( key == "fadein" || key == "fadeout" ) {
-			if ( i < args.size() && !IsParenTok( args[i] ) &&
-				 ( std::isdigit( static_cast<unsigned char>( args[i][0] ) ) || args[i][0] == '.' || args[i][0] == '-' ) ) {
-				ParseFloatTok( args, i, 0.0f, localRng );
-			}
-		} else if ( key == "anim" ) {
-			if ( i < args.size() && !IsParenTok( args[i] ) ) ++i;
-		}
-	}
-
-	d.lifeUs.Set( static_cast<int32_t>( lifeLo * 1000000.0f ), static_cast<int32_t>( lifeHi * 1000000.0f ) );
-	if ( hasRv || std::fabs( speedLo ) > 1e-4f || std::fabs( speedHi ) > 1e-4f ) {
-		d.velocity.Set( { speedLo + rvLo[0], rvLo[1], rvLo[2] }, { speedHi + rvHi[0], rvHi[1], rvHi[2] } );
-	}
-
-	const float mul = isBeam ? 0.5f : ( hasModel ? 1.0f : 24.0f );
-	const float avgLife = 0.5f * ( lifeLo + lifeHi );
-	const float s0 = std::max( isBeam ? 0.5f : ( hasModel ? 0.05f : 1.5f ), scaleLo * mul );
-	const float s1 = std::max( s0, scaleHi * mul );
-	const float e0 = std::max( isBeam ? 0.5f : ( hasModel ? 0.05f : 0.5f ), s0 + scaleRate * mul * avgLife );
-	const float e1 = std::max( e0, s1 + scaleRate * mul * avgLife );
-	d.sizeStart.Set( s0, s1 );
-	d.sizeEnd.Set( e0, e1 );
-	if ( std::fabs( scaleRate ) > 1e-4f ) {
-		d.sizeFlags |= dffx::curve_flags::kLinear;
-		d.flags |= ( dffx::curve_flags::kLinear << dffx::prim_flags::kSizeShift );
-	}
-
-	d.lengthStart.Set( beamLen );
-	d.lengthEnd.Set( beamLen );
-	if ( isTraceImpact && ( spread[0] > 0.0f || spread[1] > 0.0f ) ) {
-		d.variance.Set( spread[0], spread[1] );
-	} else if ( isBeam ) {
-		d.variance.Set( static_cast<float>( numSegs ) );
-		d.density.Set( minOff );
-		if ( maxOff > 1e-4f ) d.chaos = maxOff;
-	}
-
-	if ( fade || ( !isBeam && d.alphaStart.minVal < 0.999f ) ) {
-		d.alphaEnd.Set( fade ? 0.0f : d.alphaStart.minVal );
-		d.alphaFlags |= dffx::curve_flags::kLinear;
-		d.flags |= ( dffx::curve_flags::kLinear << dffx::prim_flags::kAlphaShift );
-	}
-
-	if ( hasModel ) {
-		d.flags |= dffx::prim_flags::kUseModel;
-		for ( const auto &a : assets ) d.models.Add( gFx.host.RegisterModel( a ) );
-	} else if ( !assets.empty() ) {
-		for ( const auto &a : assets ) d.materials.Add( gFx.host.RegisterMaterial( a ) );
-	} else if ( isBeam ) {
-		d.materials.Add( gFx.host.RegisterMaterial( "phaserbeam01" ) );
-	}
-
-	outList.push_back( std::move( d ) );
-
-	if ( hasDlight ) {
-		dffx::PrimitiveDesc dl;
-		dl.type = dffx::PrimType::Light;
-		dl.name = "companion_dlight|" + metaName;
-		dl.lifeUs = outList.back().lifeUs;
-		dl.sizeStart.Set( dlRad );
-		dl.sizeEnd.Set( 0.0f );
-		dl.sizeFlags = dffx::curve_flags::kLinear;
-		dl.flags |= ( dffx::curve_flags::kLinear << dffx::prim_flags::kSizeShift );
-		dl.rgbStart.Set( dffx::Vec3( dlColor ) );
-		dl.rgbEnd.Set( dffx::Vec3( dlColor ) );
-		outList.push_back( std::move( dl ) );
-	}
-}
-
-dffx::EffectId BuildInitEffectFromModel( const dfo_model::ModelDef &md ) {
-	std::vector<const dfo_model::Command *> initCmds;
-	md.CollectInitCommands( true, initCmds );
-	if ( initCmds.empty() ) return 0;
-
-	dffx::EffectDesc *fx = nullptr;
-	const std::string key = "__inline_init:" + md.name;
-	const dffx::EffectId id = gFx.library.Allocate( key, &fx );
-	if ( !fx ) return 0;
-
-	for ( const dfo_model::Command *cmd : initCmds ) {
-		if ( !cmd || cmd->args.size() < 2 ) continue;
-		const std::string verb = LowerAscii( cmd->args[0] );
-		if ( verb == "tagbeamemitter" && cmd->args.size() >= 3 ) {
-			std::string endTag;
-			size_t blockStart = 3;
-			if ( cmd->args.size() >= 4 && LowerAscii( cmd->args[3] ).rfind( "tag_", 0 ) == 0 ) {
-				endTag = cmd->args[3];
-				blockStart = 4;
-			}
-			const std::string meta = "init|" + verb + "|" + cmd->args[1] + "|" + cmd->args[2] + "|" + endTag;
-			BuildPrimitiveFromTikiArgs( cmd->args, blockStart, meta, dffx::PrimType::Electricity, true, false, fx->primitives );
-		} else if ( verb == "originbeamemitter" && cmd->args.size() >= 2 ) {
-			const std::string meta = "init|" + verb + "||" + cmd->args[1] + "|";
-			BuildPrimitiveFromTikiArgs( cmd->args, 2, meta, dffx::PrimType::Electricity, true, false, fx->primitives );
-		} else if ( verb == "tagemitter" && cmd->args.size() >= 3 ) {
-			const std::string meta = "init|" + verb + "|" + cmd->args[1] + "|" + cmd->args[2] + "|";
-			BuildPrimitiveFromTikiArgs( cmd->args, 3, meta, dffx::PrimType::Emitter, false, false, fx->primitives );
-		} else if ( verb == "originemitter" && cmd->args.size() >= 2 ) {
-			const std::string meta = "init|" + verb + "||" + cmd->args[1] + "|";
-			BuildPrimitiveFromTikiArgs( cmd->args, 2, meta, dffx::PrimType::Emitter, false, false, fx->primitives );
-		} else if ( ( verb == "sound" || verb == "loopsound" ) && cmd->args.size() >= 2 ) {
-			dffx::PrimitiveDesc sd;
-			sd.type = dffx::PrimType::Sound;
-			sd.name = "init|" + verb + "|" + cmd->args[1];
-			sd.sounds.Add( gFx.host.RegisterSound( cmd->args[1] ) );
-			fx->primitives.push_back( std::move( sd ) );
-		}
-	}
-	return id;
-}
-
-dffx::EffectId BuildAnimEffectFromModel( const dfo_model::ModelDef &md, int animIdx ) {
-	if ( animIdx < 0 || animIdx >= static_cast<int>( md.anims.size() ) ) return 0;
-	const auto &cmds = md.anims[static_cast<size_t>( animIdx )].clientCmds;
-	if ( cmds.empty() ) return 0;
-
-	dffx::EffectDesc *fx = nullptr;
-	const std::string key = "__inline_anim:" + md.name + ":" + std::to_string( animIdx );
-	const dffx::EffectId id = gFx.library.Allocate( key, &fx );
-	if ( !fx ) return 0;
-
-	for ( const dfo_model::Command &cmd : cmds ) {
-		if ( cmd.args.size() < 2 ) continue;
-		const std::string frameSpec = LowerAscii( cmd.args[0] );
-		const std::string verb = LowerAscii( cmd.args[1] );
-		if ( ( verb == "tagspawn" || verb == "sfx" ) && cmd.args.size() >= 3 ) {
-			BuildPrimitiveFromTikiArgs( cmd.args, 3, frameSpec + "|tagspawn|" + cmd.args[2],
-				dffx::PrimType::Particle, false, false, fx->primitives );
-		} else if ( verb == "originspawn" || verb == "spawn" ) {
-			BuildPrimitiveFromTikiArgs( cmd.args, 2, frameSpec + "|originspawn|",
-				dffx::PrimType::Particle, false, false, fx->primitives );
-		} else if ( verb == "tagbeamspawn" && cmd.args.size() >= 3 ) {
-			BuildPrimitiveFromTikiArgs( cmd.args, 3, frameSpec + "|tagbeamspawn|" + cmd.args[2],
-				dffx::PrimType::Electricity, true, false, fx->primitives );
-		} else if ( verb == "originbeamspawn" ) {
-			BuildPrimitiveFromTikiArgs( cmd.args, 2, frameSpec + "|originbeamspawn|",
-				dffx::PrimType::Electricity, true, false, fx->primitives );
-		} else if ( verb == "tagtraceimpactspawn" && cmd.args.size() >= 3 ) {
-			BuildPrimitiveFromTikiArgs( cmd.args, 3, frameSpec + "|tagtraceimpactspawn|" + cmd.args[2],
-				dffx::PrimType::Particle, false, true, fx->primitives );
-		} else if ( verb == "tagdlight" && cmd.args.size() >= 7 ) {
-			dffx::PrimitiveDesc dl;
-			dl.type = dffx::PrimType::Light;
-			dl.name = frameSpec + "|tagdlight|" + cmd.args[2];
-			dffx::Vec3 col{
-				std::clamp( std::strtof( cmd.args[3].c_str(), nullptr ), 0.0f, 1.0f ),
-				std::clamp( std::strtof( cmd.args[4].c_str(), nullptr ), 0.0f, 1.0f ),
-				std::clamp( std::strtof( cmd.args[5].c_str(), nullptr ), 0.0f, 1.0f )
-			};
-			const float rad = std::clamp( std::strtof( cmd.args[6].c_str(), nullptr ), 32.0f, 768.0f );
-			const float lifeSec = ( cmd.args.size() >= 8 ) ? std::clamp( std::strtof( cmd.args[7].c_str(), nullptr ), 0.04f, 2.0f ) : 0.08f;
-			dl.lifeUs.Set( static_cast<int32_t>( lifeSec * 1000000.0f ) );
-			dl.sizeStart.Set( rad ); dl.sizeEnd.Set( 0.0f );
-			dl.sizeFlags = dffx::curve_flags::kLinear;
-			dl.flags = dffx::curve_flags::kLinear << dffx::prim_flags::kSizeShift;
-			dl.rgbStart.Set( col ); dl.rgbEnd.Set( col );
-			fx->primitives.push_back( std::move( dl ) );
-		} else if ( ( verb == "sound" || verb == "loopsound" ) && cmd.args.size() >= 3 ) {
-			dffx::PrimitiveDesc sd;
-			sd.type = dffx::PrimType::Sound;
-			sd.name = frameSpec + "|" + verb + "|" + cmd.args[2];
-			sd.sounds.Add( gFx.host.RegisterSound( cmd.args[2] ) );
-			fx->primitives.push_back( std::move( sd ) );
-		} else if ( verb == "stoploopsound" ) {
-			dffx::PrimitiveDesc sd;
-			sd.type = dffx::PrimType::Emitter;
-			sd.name = frameSpec + "|stoploopsound|";
-			fx->primitives.push_back( std::move( sd ) );
-		} else if ( ( verb == "emitteron" || verb == "emitteroff" ) && cmd.args.size() >= 3 ) {
-			dffx::PrimitiveDesc ed;
-			ed.type = dffx::PrimType::Emitter;
-			ed.name = frameSpec + "|" + verb + "|" + cmd.args[2];
-			fx->primitives.push_back( std::move( ed ) );
-		} else if ( verb == "footstepsound" || verb == "footstep" ) {
-			dffx::PrimitiveDesc sd;
-			sd.type = dffx::PrimType::Sound;
-			sd.name = frameSpec + "|footstepsound|snd_step_metal";
-			sd.sounds.Add( gFx.host.RegisterSound( "snd_step_metal" ) );
-			fx->primitives.push_back( std::move( sd ) );
-		} else if ( verb.find( '/' ) != std::string::npos || verb.rfind( "snd_", 0 ) == 0 ) {
-			dffx::PrimitiveDesc sd;
-			sd.type = dffx::PrimType::Sound;
-			sd.name = frameSpec + "|sound|" + cmd.args[1];
-			sd.sounds.Add( gFx.host.RegisterSound( cmd.args[1] ) );
-			fx->primitives.push_back( std::move( sd ) );
-		}
-	}
-	return id;
-}
-
-} // namespace fallback
-
 void ResolveTagWorldPose(
-	const dfo_model::ModelDef *md,
+	const ef2_sv::Ef2Server &sv,
+	int modelIndex,
 	int anim, int frame, int torsoAnim, int torsoFrame,
 	const float entOrg[3], const float entAxis[3][3], float entScale,
 	std::string_view tagName,
@@ -1430,24 +994,17 @@ void ResolveTagWorldPose(
 {
 	VectorCopy( entOrg, outOrg );
 	VectorCopy( entAxis[0], outDir );
-	if ( !md || tagName.empty() ) return;
+	if ( modelIndex <= 0 || tagName.empty() ) return;
 	const std::string tagStr( tagName );
-	const int tagIdx = md->TagNumForName( tagStr );
-	if ( tagIdx < 0 ) {
-		ef2_diag::RecordTagMiss( md->name, tagStr.c_str() );
+	float tagOrg[3], tagAxis[3][3];
+	if ( !ef2_sv::EvaluateModelTagByName( sv, modelIndex, anim & 0x1FF, frame & 0x1FFF,
+			tagStr.c_str(), entScale,
+			( torsoAnim & 0x1FF ) > 0, torsoAnim & 0x1FF, torsoFrame & 0x1FFF,
+			tagOrg, tagAxis ) ) {
 		return;
 	}
-	const auto tagOr = md->EvaluateTagOrientation(
-		anim & 0x1FF, frame & 0x1FFF, tagIdx, entScale, nullptr, 0,
-		-1, 0, 0.0f, true,
-		( torsoAnim & 0x1FF ) > 0, torsoAnim & 0x1FF, torsoFrame & 0x1FFF );
-	TransformByAxis( tagOr.origin, entOrg, entAxis, 1.0f, outOrg );
-	float tagAxis[3][3], worldAxis[3][3];
-	for ( int r = 0; r < 3; ++r ) {
-		for ( int c = 0; c < 3; ++c ) {
-			tagAxis[r][c] = tagOr.axis[r][c];
-		}
-	}
+	TransformByAxis( tagOrg, entOrg, entAxis, 1.0f, outOrg );
+	float worldAxis[3][3];
 	MulAxis3x3( tagAxis, entAxis, worldAxis );
 	VectorCopy( worldAxis[0], outDir );
 }
@@ -1710,41 +1267,41 @@ void SpawnDecalFromPrim(
 	gFx.host.SubmitDecal( dd );
 }
 
-dffx::EffectId LoadModelInitFx( ef2_sv::Ef2Server &sv, const dfo_model::ModelDef &md, int modelIndex ) {
+dffx::EffectId LoadModelInitFx( ef2_sv::Ef2Server &sv, const std::string &modelName, int modelIndex ) {
 	auto it = gFx.modelInitFxCache.find( modelIndex );
 	if ( it != gFx.modelInitFxCache.end() ) return it->second;
 
-	const std::string fxName = md.name + "/init";
+	const std::string fxName = modelName + "/init";
 	dffx::EffectId id = CG_Fx_LoadEffect( fxName );
 	if ( id <= 0 ) {
-		id = fallback::BuildInitEffectFromModel( md );
+		id = ef2_sv::BuildModelInitEffect( sv, modelIndex, gFx.host, gFx.library );
 	}
 	gFx.modelInitFxCache.emplace( modelIndex, id );
-	(void)sv;
 	return id;
 }
 
-dffx::EffectId LoadModelAnimFx( const dfo_model::ModelDef &md, int modelIndex, int animIdx ) {
+dffx::EffectId LoadModelAnimFx( ef2_sv::Ef2Server &sv, const std::string &modelName, int modelIndex, int animIdx ) {
 	const uint64_t key = AnimCacheKey( modelIndex, animIdx );
 	auto it = gFx.modelAnimFxCache.find( key );
 	if ( it != gFx.modelAnimFxCache.end() ) return it->second;
 
 	dffx::EffectId id = 0;
-	if ( animIdx >= 0 && animIdx < static_cast<int>( md.anims.size() ) ) {
-		const std::string animName = SanitizeAnimName( md.anims[static_cast<size_t>( animIdx )].alias );
-		id = CG_Fx_LoadEffect( md.name + "/" + animName );
+	const int numAnims = ef2_sv::ModelNumAnims( sv, modelIndex );
+	if ( animIdx >= 0 && animIdx < numAnims ) {
+		const std::string animName = SanitizeAnimName( ef2_sv::ModelAnimAlias( sv, modelIndex, animIdx ) );
+		id = CG_Fx_LoadEffect( modelName + "/" + animName );
 		if ( id <= 0 ) {
-			id = fallback::BuildAnimEffectFromModel( md, animIdx );
+			id = ef2_sv::BuildModelAnimEffect( sv, modelIndex, animIdx, gFx.host, gFx.library );
 		}
 	}
 	gFx.modelAnimFxCache.emplace( key, id );
 	return id;
 }
 
-void InitEntityStateFromEffect( ef2_sv::Ef2Server &sv, const dfo_model::ModelDef &md, int modelIndex, EntityFxState &st ) {
+void InitEntityStateFromEffect( ef2_sv::Ef2Server &sv, const std::string &modelName, int modelIndex, EntityFxState &st ) {
 	st.emitters.clear();
 	st.loopSoundPath.clear();
-	st.initFxId = LoadModelInitFx( sv, md, modelIndex );
+	st.initFxId = LoadModelInitFx( sv, modelName, modelIndex );
 	if ( st.initFxId <= 0 ) return;
 
 	const dffx::EffectDesc *fx = gFx.library.Get( st.initFxId );
@@ -1772,7 +1329,8 @@ void InitEntityStateFromEffect( ef2_sv::Ef2Server &sv, const dfo_model::ModelDef
 
 void ExecuteAnimPhase(
 	ef2_sv::Ef2Server &sv,
-	const dfo_model::ModelDef *md,
+	int modelIndex,
+	float modelScale,
 	EntityFxState &st,
 	dffx::EffectId fxId,
 	std::string_view wantedPhase,
@@ -1801,7 +1359,7 @@ void ExecuteAnimPhase(
 				VectorCopy( entOrg, org );
 				if ( parts.size() >= 4 && !parts[3].empty() ) {
 					float dir[3];
-					ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, parts[3], org, dir );
+					ResolveTagWorldPose( sv, modelIndex, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, parts[3], org, dir );
 				}
 				SpawnLightFromPrim( p, org, nowUs );
 			}
@@ -1813,7 +1371,7 @@ void ExecuteAnimPhase(
 				VectorCopy( entOrg, org );
 				VectorCopy( entAxis[0], dir );
 				if ( parts.size() >= 4 && !parts[3].empty() ) {
-					ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, parts[3], org, dir );
+					ResolveTagWorldPose( sv, modelIndex, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, parts[3], org, dir );
 				}
 				if ( parts[2] == "tagtraceimpactspawn" ) {
 					vec3_t traceDir = {
@@ -1850,8 +1408,7 @@ void ExecuteAnimPhase(
 			std::string snd( arg );
 			if ( verb == "footstepsound" ) snd = "snd_step_metal";
 			if ( snd.find( '/' ) == std::string::npos && snd.find( '\\' ) == std::string::npos ) {
-				const char *aliased = md ? md->aliases.FindRandom( snd ) : nullptr;
-				if ( !aliased ) aliased = sv.Models().GlobalAliases().FindRandom( snd );
+				const char *aliased = ef2_sv::ResolveModelSoundAlias( sv, modelIndex, snd.c_str() );
 				if ( aliased && *aliased ) snd = aliased;
 			}
 			if ( verb == "loopsound" ) {
@@ -1881,7 +1438,7 @@ void ExecuteAnimPhase(
 		} else if ( verb == "tagbeamspawn" || verb == "originbeamspawn" ) {
 			float org[3], dir[3], endPt[3];
 			if ( verb == "tagbeamspawn" ) {
-				ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
+				ResolveTagWorldPose( sv, modelIndex, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
 			} else {
 				VectorCopy( entOrg, org );
 				VectorCopy( entAxis[0], dir );
@@ -1895,7 +1452,7 @@ void ExecuteAnimPhase(
 			SpawnBeamFromPrim( p, org, endPt, nowUs );
 		} else if ( verb == "tagtraceimpactspawn" ) {
 			float org[3], dir[3], hitPt[3], hitN[3] = { 0.0f, 0.0f, 1.0f };
-			ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
+			ResolveTagWorldPose( sv, modelIndex, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
 			float traceDir[3] = {
 				isViewmodel ? viewFwd[0] : dir[0],
 				isViewmodel ? viewFwd[1] : dir[1],
@@ -1923,13 +1480,13 @@ void ExecuteAnimPhase(
 					SpawnDecalFromPrim( p, hitPt, traceDir, true, hitN, isViewmodel ? 0 : entNum );
 				}
 			} else {
-				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, md ? md->scale : 1.0f );
+				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, modelScale );
 				SpawnParticleFromPrim( p, hitPt, traceDir, 0, nowUs, fxScale, entNum );
 			}
 		} else if ( verb == "tagspawn" || verb == "originspawn" ) {
 			float org[3], dir[3];
 			if ( verb == "tagspawn" ) {
-				ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
+				ResolveTagWorldPose( sv, modelIndex, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
 			} else {
 				VectorCopy( entOrg, org );
 				VectorCopy( entAxis[0], dir );
@@ -1937,13 +1494,13 @@ void ExecuteAnimPhase(
 			if ( p.type == dffx::PrimType::Decal ) {
 				SpawnDecalFromPrim( p, org, dir, false, dir, isViewmodel ? 0 : entNum );
 			} else {
-				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, md ? md->scale : 1.0f );
+				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, modelScale );
 				SpawnParticleFromPrim( p, org, dir, 0, nowUs, fxScale, entNum );
 			}
 		} else if ( verb == "tagdlight" || verb == "dlight" ) {
 			float org[3], dir[3];
 			if ( verb == "tagdlight" ) {
-				ResolveTagWorldPose( md, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
+				ResolveTagWorldPose( sv, modelIndex, anim, frame, torsoAnim, torsoFrame, entOrg, entAxis, entScale, arg, org, dir );
 			} else {
 				VectorCopy( entOrg, org );
 			}
@@ -2107,8 +1664,11 @@ void CG_Fx_StepEntity(
 	uint32_t spawnGen )
 {
 	if ( modelIndex <= 0 ) return;
-	const dfo_model::ModelDef *md = sv.Models().GetModel( modelIndex );
-	if ( !md ) return;
+	const char *rawModelName = ef2_sv::ModelName( sv, modelIndex );
+	if ( !rawModelName || !*rawModelName ) return;
+	const std::string modelName( rawModelName );
+	const float modelScale = ef2_sv::ModelScale( sv, modelIndex );
+	const int totalAnims = ef2_sv::ModelNumAnims( sv, modelIndex );
 
 	gFx.host.SetServerContext( &sv, activeEnts );
 	dffx::ViewState vs{};
@@ -2122,7 +1682,7 @@ void CG_Fx_StepEntity(
 	if ( sendOnce ) {
 		if ( !gFx.sendOnceGuard.TryConsume( stateKey, spawnGen ) )
 			return;
-		const df3::cgame::ExplosionDebrisSpec deb = df3::cgame::ClassifyExplosionDebris( md->name );
+		const df3::cgame::ExplosionDebrisSpec deb = df3::cgame::ClassifyExplosionDebris( modelName );
 		if ( deb.spawn ) {
 			const float scaleMul = std::clamp( entScale > 1e-4f ? entScale : 1.0f, 0.5f, 3.0f );
 			CG_Debris_SpawnExplosion( entOrg, entAxis[2], deb.radius * scaleMul, deb.intensity,
@@ -2131,12 +1691,12 @@ void CG_Fx_StepEntity(
 		EntityFxState tmpSt;
 		tmpSt.modelIndex = modelIndex;
 		const int curAnim = rawAnim & 0x1FF;
-		if ( curAnim >= 0 && curAnim < md->NumAnims() ) {
+		if ( curAnim >= 0 && curAnim < totalAnims ) {
 			sv.EnsureModelAnimLoaded( modelIndex, curAnim );
-			const dffx::EffectId curFxId = LoadModelAnimFx( *md, modelIndex, curAnim );
-			ExecuteAnimPhase( sv, md, tmpSt, curFxId, "entry", entNum, isViewmodel,
+			const dffx::EffectId curFxId = LoadModelAnimFx( sv, modelName, modelIndex, curAnim );
+			ExecuteAnimPhase( sv, modelIndex, modelScale, tmpSt, curFxId, "entry", entNum, isViewmodel,
 				curAnim, 0, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
-			ExecuteAnimPhase( sv, md, tmpSt, curFxId, "0", entNum, isViewmodel,
+			ExecuteAnimPhase( sv, modelIndex, modelScale, tmpSt, curFxId, "0", entNum, isViewmodel,
 				curAnim, 0, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 		}
 		gFx.entStates.erase( stateKey );
@@ -2153,34 +1713,34 @@ void CG_Fx_StepEntity(
 		st.lastTorsoFrame = -1;
 		st.animTimeSec = 0.0f;
 		st.torsoTimeSec = 0.0f;
-		InitEntityStateFromEffect( sv, *md, modelIndex, st );
+		InitEntityStateFromEffect( sv, modelName, modelIndex, st );
 	}
 
 	auto runAnimTrack = [&]( int curRawAnim, int rawFrame, int &prevAnimKey, int &prevFrame, float &animTimeSec ) -> int {
 		const int curAnim = curRawAnim & 0x1FF;
 		const int curAnimKey = curRawAnim & ( 0x1FF | ( 1 << 9 ) );
 		const int prevAnim = prevAnimKey & 0x1FF;
-		if ( curAnim < 0 || curAnim >= md->NumAnims() ) return 0;
+		if ( curAnim < 0 || curAnim >= totalAnims ) return 0;
 
 		sv.EnsureModelAnimLoaded( modelIndex, curAnim );
-		const int numFrames = std::max( 1, md->AnimNumFrames( curAnim ) );
-		const float frameTime = std::max( 0.01f, md->FrameTime( curAnim, 0 ) );
+		const int numFrames = std::max( 1, ef2_sv::ModelAnimNumFrames( sv, modelIndex, curAnim ) );
+		const float frameTime = std::max( 0.01f, ef2_sv::ModelFrameTime( sv, modelIndex, curAnim, 0 ) );
 		const bool explicitFrame = ( rawFrame & ( 1 << 13 ) ) != 0;
 
 		if ( curAnimKey != prevAnimKey ) {
-			if ( prevAnimKey >= 0 && prevAnim >= 0 && prevAnim < md->NumAnims() ) {
-				const dffx::EffectId prevFxId = LoadModelAnimFx( *md, modelIndex, prevAnim );
-				ExecuteAnimPhase( sv, md, st, prevFxId, "exit", entNum, isViewmodel,
+			if ( prevAnimKey >= 0 && prevAnim >= 0 && prevAnim < totalAnims ) {
+				const dffx::EffectId prevFxId = LoadModelAnimFx( sv, modelName, modelIndex, prevAnim );
+				ExecuteAnimPhase( sv, modelIndex, modelScale, st, prevFxId, "exit", entNum, isViewmodel,
 					prevAnim, prevFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 			}
 			animTimeSec = 0.0f;
 			const int curFrame = explicitFrame ? std::clamp( rawFrame & 0x1FFF, 0, numFrames - 1 ) : 0;
-			const dffx::EffectId curFxId = LoadModelAnimFx( *md, modelIndex, curAnim );
-			ExecuteAnimPhase( sv, md, st, curFxId, "entry", entNum, isViewmodel,
+			const dffx::EffectId curFxId = LoadModelAnimFx( sv, modelName, modelIndex, curAnim );
+			ExecuteAnimPhase( sv, modelIndex, modelScale, st, curFxId, "entry", entNum, isViewmodel,
 				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
-			ExecuteAnimPhase( sv, md, st, curFxId, std::to_string( curFrame ), entNum, isViewmodel,
+			ExecuteAnimPhase( sv, modelIndex, modelScale, st, curFxId, std::to_string( curFrame ), entNum, isViewmodel,
 				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
-			ExecuteAnimPhase( sv, md, st, curFxId, "every", entNum, isViewmodel,
+			ExecuteAnimPhase( sv, modelIndex, modelScale, st, curFxId, "every", entNum, isViewmodel,
 				curAnim, curFrame, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 			prevAnimKey = curAnimKey;
 			prevFrame = curFrame;
@@ -2194,14 +1754,14 @@ void CG_Fx_StepEntity(
 			animTimeSec += dtSec;
 			curFrame = static_cast<int>( animTimeSec / frameTime ) % numFrames;
 		}
-		const dffx::EffectId curFxId = LoadModelAnimFx( *md, modelIndex, curAnim );
+		const dffx::EffectId curFxId = LoadModelAnimFx( sv, modelName, modelIndex, curAnim );
 		if ( curFrame != prevFrame ) {
 			const int stepStart = ( curFrame > prevFrame && ( curFrame - prevFrame ) <= 4 ) ? ( prevFrame + 1 ) : curFrame;
 			for ( int f = stepStart; f <= curFrame; ++f ) {
-				ExecuteAnimPhase( sv, md, st, curFxId, std::to_string( f ), entNum, isViewmodel,
+				ExecuteAnimPhase( sv, modelIndex, modelScale, st, curFxId, std::to_string( f ), entNum, isViewmodel,
 					curAnim, f, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 				// Fire "every" once per animation frame step, never per render frame (REF-01).
-				ExecuteAnimPhase( sv, md, st, curFxId, "every", entNum, isViewmodel,
+				ExecuteAnimPhase( sv, modelIndex, modelScale, st, curFxId, "every", entNum, isViewmodel,
 					curAnim, f, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 			}
 			prevFrame = curFrame;
@@ -2226,14 +1786,14 @@ void CG_Fx_StepEntity(
 		if ( !em.enabled || !em.prim ) continue;
 		const dffx::PrimitiveDesc &p = *em.prim;
 		float org[3], dir[3];
-		ResolveTagWorldPose( md, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
+		ResolveTagWorldPose( sv, modelIndex, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
 			entOrg, entAxis, entScale, em.tagName, org, dir );
 
 		if ( em.isBeam ) {
 			float endPt[3];
 			if ( !em.endTagName.empty() ) {
 				float dummyDir[3];
-				ResolveTagWorldPose( md, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
+				ResolveTagWorldPose( sv, modelIndex, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
 					entOrg, entAxis, entScale, em.endTagName, endPt, dummyDir );
 			} else if ( isViewmodel ) {
 				TraceBeamEndpoint( viewOrg, viewAxis[0], std::max( 16.0f, p.lengthStart.maxVal ), 0, endPt );
@@ -2259,7 +1819,7 @@ void CG_Fx_StepEntity(
 			const int toSpawn = std::min( static_cast<int>( em.spawnAccum ), 6 );
 			if ( toSpawn > 0 ) {
 				em.spawnAccum -= static_cast<float>( toSpawn );
-				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, md->scale );
+				const float fxScale = df3::cgame::ComputeFxScaleFactor( entScale, modelScale );
 				SpawnParticleFromPrim( p, org, dir, toSpawn, nowUs, fxScale, entNum );
 			}
 		}

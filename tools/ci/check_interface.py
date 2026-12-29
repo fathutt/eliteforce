@@ -92,9 +92,8 @@ from pathlib import Path
 # Up by 77 lines for src/engine/api/hud.h (UI-97): pure POD hudState_t pull
 # contract replacing the 6 STAT_HUD_* hacks in playerState_t::stats[] and the
 # cgame->server "selcursor" command round-trip, unblocking UI-68/72/22/19/94.
-# REF-06: Dropped loadout.h, rpg_rules.h, and Force/RPG fields from datapad.h
-# (957 -> 352 lines across 4 headers).
-CEILING = 352
+# REF-06: Moved cgameExport_t into cg_public.h and trimmed remaining JA/JO fields/comments (352 -> 333).
+CEILING = 333
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")

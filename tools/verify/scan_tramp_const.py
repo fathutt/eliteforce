@@ -69,7 +69,7 @@ def engine_decls():
         for m in RX_DECL.finditer(s):
             out.setdefault(m.group(1), set()).add((p, ' '.join(m.group(2).split())))
 
-    rp = 'src/render/common/tr_public.h'
+    rp = 'src/client/render_api.h'
     try:
         s = re.sub(r'//[^\n]*', '', open(rp, errors='replace').read())
         end = s.index('} refexport_t;')

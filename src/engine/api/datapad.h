@@ -45,36 +45,19 @@ typedef struct {
 	char	text[DATAPAD_TEXT_LEN];	// already looked up; see the note above
 } datapadObjective_t;
 
-// One selectable thing on one of the three grids.
-//
-// "level" carries the only number the three pages disagree about: for a force
-// power it is 1 to 3, for an item it is how many the player is carrying, and
-// for a weapon it is 1. Named for the force power because that is the one where
-// zero and one are different states rather than a count.
+// One selectable entry on the weapons or inventory grid.
 typedef struct {
 	int		index;					// the game's own number for it
 	int		level;
 	int		ammo;					// rounds left, or -1 where the idea does not apply
-	qboolean	enabled;			// selectable: has ammo, or is a power that is known
+	qboolean	enabled;
 	char	icon[MAX_QPATH];
 	char	key[DATAPAD_KEY_LEN];	// string-table key for the description
-
-	// A SECOND key, and only the force page has one. A power's description is
-	// two entries in the table - what the power is, and what this level of it
-	// does - and the old screen printed them one after the other. Two keys
-	// rather than one string because the level changes and the power does not,
-	// and because a screen that wants to lay them out differently should not
-	// have to take them apart again.
-	char	keyLevel[DATAPAD_KEY_LEN];
 } datapadEntry_t;
 
 typedef struct {
 	int		version;
 
-	// The head-up display page, which is the same numbers the head-up display
-	// itself draws. Armour is here for both games although Academy's datapad
-	// does not draw it today - that is a defect in the old screen rather than a
-	// difference worth carrying forward.
 	int		health, maxHealth;
 	int		armor;
 
@@ -87,8 +70,5 @@ typedef struct {
 	int		inventoryCount;
 	datapadEntry_t		inventory[DATAPAD_MAX_INVENTORY];
 
-	// More objectives than there was room for. Said rather than dropped
-	// silently: a screen quietly missing the objective the player is looking
-	// for is worse than one that says it cannot show it.
 	int		objectivesDropped;
 } datapadState_t;

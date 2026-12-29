@@ -1,4 +1,2 @@
 # Inherited layer violations. This file may shrink, never grow.
 # Regenerate only when removing entries: tools/ci/check_layering.py --write-baseline
-src/client/client.h:30: engine -> render  (#include "../render/common/tr_public.h")
-src/platform/sdl/sdl_window.cpp:26: platform -> render  (#include "render/common/tr_types.h")

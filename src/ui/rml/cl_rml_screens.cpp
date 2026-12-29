@@ -1195,10 +1195,6 @@ static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *en
 			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->level ) + "</span>";
 		}
 
-		if ( e->keyLevel[0] ) {
-			html += Rml::String( "<div class=\"desc\">" ) + CL_RmlEsc( CL_RmlText( e->keyLevel ) ) + "</div>";
-		}
-
 		html += "</div>";
 	}
 

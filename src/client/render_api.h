@@ -24,8 +24,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #pragma once
 
-#include "tr_types.h"
-#include "../../core/qcommon.h"
+#include "core/render_types.h"
+#include "core/qcommon.h"
 #include "platform/sys/sys_public.h"		// window_t, windowDesc_t, VkInstance
 
 #define	REF_API_VERSION		21

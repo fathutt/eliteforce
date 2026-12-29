@@ -12,6 +12,7 @@ later version".
 #include "src/server/hz_server.h"
 #include "src/server/hz_diag.h"
 #include "src/asset/dfls.h"
+#include "src/asset/dfo_model_def.h"
 #include "src/core/dfscript.h"
 
 #include <algorithm>
@@ -28,11 +29,8 @@ later version".
 #include <set>
 #include <unordered_map>
 
-// Include EF2 game API types cleanly after STL headers (EF2 q_shared.h defines min/max macros).
-#include "src/game/fgame/game/q_shared.h"
-#include "src/game/fgame/game/bg_public.h"
+// Include only the EF2 game ABI header cleanly after STL headers (q_shared.h defines min/max macros).
 #include "src/game/fgame/game/g_public.h"
-#include "src/game/fgame/shared/qcommon/alias.h"
 #undef min
 #undef max
 

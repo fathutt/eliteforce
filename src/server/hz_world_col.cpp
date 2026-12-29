@@ -11,6 +11,11 @@ later version".
 
 #include "src/server/hz_world_col.h"
 
+#include "DetourNavMesh.h"
+#include "DetourNavMeshQuery.h"
+#include "src/asset/dfnav.h"
+#include "src/asset/dfw.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -325,6 +330,62 @@ bool RayTriangleIntersect(const float orig[3],
 
 } // namespace
 
+struct WorldCollision::Impl
+{
+	dfw::World world;
+	std::string ef2EntityString;
+	std::vector<WorldLightDesc> lights;
+	bool loaded = false;
+
+	int numAreas = 0;
+	std::vector<int> areaPortals;
+	std::vector<int> areaFlood;
+	struct SkyBox
+	{
+		float mins[3];
+		float maxs[3];
+	};
+	std::vector<SkyBox> skyBoxes;
+	struct SectionBox
+	{
+		int partIndex = -1;
+		float mins[3];
+		float maxs[3];
+	};
+	std::vector<SectionBox> sectionBoxes;
+
+	dtNavMesh navMesh;
+	mutable dtNavMeshQuery navQuery;
+	bool hasNav = false;
+
+	void RebuildAreaFlood();
+	void TraceBrush(const dfw::ColBrush& brush,
+					const float start[3],
+					const float end[3],
+					const float mins[3],
+					const float maxs[3],
+					int contentMask,
+					int entityNum,
+					TraceHit& ioHit) const;
+	void TraceColMesh(const dfw::ColMesh& mesh,
+					  const float start[3],
+					  const float end[3],
+					  const float mins[3],
+					  const float maxs[3],
+					  int contentMask,
+					  int entityNum,
+					  TraceHit& ioHit) const;
+};
+
+WorldCollision::WorldCollision() : impl_(std::make_unique<Impl>()) {}
+WorldCollision::~WorldCollision() = default;
+
+bool WorldCollision::IsLoaded() const { return impl_->loaded; }
+int WorldCollision::NumSubModels() const { return (int)impl_->world.models.size(); }
+const std::string& WorldCollision::EntityString() const { return impl_->ef2EntityString; }
+const std::vector<WorldLightDesc>& WorldCollision::Lights() const { return impl_->lights; }
+bool WorldCollision::HasNavMesh() const { return impl_->hasNav; }
+
 bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 						  const std::vector<uint8_t>* dfnavBytes,
 						  std::string& err)
@@ -333,42 +394,52 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 	std::vector<std::string> warnings;
 	dfw::ReadOptions readOpts;
 	readOpts.skipGeometry = true;
-	if (!dfw::ReadBytes(dfwBytes.data(), dfwBytes.size(), world_, err, &warnings, readOpts))
+	if (!dfw::ReadBytes(dfwBytes.data(), dfwBytes.size(), impl_->world, err, &warnings, readOpts))
 		return false;
 
-	ef2EntityString_ = BuildEf2EntitiesText(world_);
+	impl_->ef2EntityString = BuildEf2EntitiesText(impl_->world);
+	impl_->lights.reserve(impl_->world.lights.size());
+	for (const auto& l : impl_->world.lights)
+	{
+		WorldLightDesc d{};
+		std::memcpy(d.position, l.position, sizeof(d.position));
+		std::memcpy(d.color, l.color, sizeof(d.color));
+		d.intensity = l.intensity;
+		d.range = l.range;
+		impl_->lights.push_back(d);
+	}
 
 	// Remap DF3 RBSP collision flags in-place to EF2 fgame surfaceflags.h layout.
-	for (auto& b : world_.collision.brushes)
+	for (auto& b : impl_->world.collision.brushes)
 		b.contentFlags = TranslateDf3ContentsToEf2(b.contentFlags);
-	for (auto& bs : world_.collision.brushSides)
+	for (auto& bs : impl_->world.collision.brushSides)
 		bs.surfaceFlags = TranslateDf3SurfaceFlagsToEf2(bs.surfaceFlags);
-	for (auto& cm : world_.collision.meshes)
+	for (auto& cm : impl_->world.collision.meshes)
 	{
 		cm.contentFlags = TranslateDf3ContentsToEf2(cm.contentFlags);
 		cm.surfaceFlags = TranslateDf3SurfaceFlagsToEf2(cm.surfaceFlags);
 	}
-	for (auto& mod : world_.models)
+	for (auto& mod : impl_->world.models)
 		mod.contents = TranslateDf3ContentsToEf2(mod.contents);
 
-	numAreas_ = (int)world_.areas.areaCount;
-	for (const auto& c : world_.areas.cells)
-		if (c.area + 1 > numAreas_)
-			numAreas_ = c.area + 1;
-	if (numAreas_ < 1)
-		numAreas_ = 1;
-	areaPortals_.assign((size_t)numAreas_ * (size_t)numAreas_, 0);
-	areaFlood_.assign((size_t)numAreas_, 0);
-	RebuildAreaFlood();
+	impl_->numAreas = (int)impl_->world.areas.areaCount;
+	for (const auto& c : impl_->world.areas.cells)
+		if (c.area + 1 > impl_->numAreas)
+			impl_->numAreas = c.area + 1;
+	if (impl_->numAreas < 1)
+		impl_->numAreas = 1;
+	impl_->areaPortals.assign((size_t)impl_->numAreas * (size_t)impl_->numAreas, 0);
+	impl_->areaFlood.assign((size_t)impl_->numAreas, 0);
+	impl_->RebuildAreaFlood();
 
 	// Cache sky-surface cluster bounds so cgame skips the 3D skybox pass indoors (FIX-06).
-	skyBoxes_.clear();
-	for (const auto& cl : world_.clusters)
+	impl_->skyBoxes.clear();
+	for (const auto& cl : impl_->world.clusters)
 	{
 		bool isSky = (cl.surfaceFlags & dfw::kSurfSky) != 0;
-		if (!isSky && cl.materialIdx < world_.materials.size())
+		if (!isSky && cl.materialIdx < impl_->world.materials.size())
 		{
-			const auto& mat = world_.materials[cl.materialIdx];
+			const auto& mat = impl_->world.materials[cl.materialIdx];
 			isSky = (mat.surfaceFlags & dfw::kSurfSky) != 0 ||
 					mat.name.find("skyportal") != std::string::npos;
 		}
@@ -376,20 +447,20 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 			continue;
 		if (cl.maxs[0] < cl.mins[0] || cl.maxs[1] < cl.mins[1] || cl.maxs[2] < cl.mins[2])
 			continue;
-		SkyBox sb;
+		Impl::SkyBox sb;
 		std::memcpy(sb.mins, cl.mins, sizeof(sb.mins));
 		std::memcpy(sb.maxs, cl.maxs, sizeof(sb.maxs));
-		skyBoxes_.push_back(sb);
+		impl_->skyBoxes.push_back(sb);
 	}
 
 	// Cache stitched section AABBs emitted on stitch_map_* markers so cgame picks
 	// the section-local RF_SKYORIGIN even on huge exterior maps (FIX-06).
-	sectionBoxes_.clear();
-	for (const dfw::Entity& ent : world_.entityList)
+	impl_->sectionBoxes.clear();
+	for (const dfw::Entity& ent : impl_->world.entityList)
 	{
 		int partIdx = -1;
 		bool hasMin = false, hasMax = false;
-		SectionBox sb{};
+		Impl::SectionBox sb{};
 		for (const dfw::EntityProp& prop : ent.props)
 		{
 			if (prop.key == "stitch_part")
@@ -421,46 +492,47 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 		if (partIdx >= 0 && hasMin && hasMax)
 		{
 			sb.partIndex = partIdx;
-			sectionBoxes_.push_back(sb);
+			impl_->sectionBoxes.push_back(sb);
 		}
 	}
 
 	if (dfnavBytes && !dfnavBytes->empty())
 	{
 		std::string navErr;
-		if (dfnav::Read(dfnavBytes->data(), dfnavBytes->size(), navMesh_, navErr))
+		if (dfnav::Read(dfnavBytes->data(), dfnavBytes->size(), impl_->navMesh, navErr))
 		{
-			if (dtStatusSucceed(navQuery_.init(&navMesh_, 2048)))
-				hasNav_ = true;
+			if (dtStatusSucceed(impl_->navQuery.init(&impl_->navMesh, 2048)))
+				impl_->hasNav = true;
 		}
 	}
 
-	loaded_ = true;
+	impl_->loaded = true;
 	return true;
 }
 
 void WorldCollision::Clear()
 {
-	world_ = dfw::World{};
-	ef2EntityString_.clear();
-	loaded_ = false;
-	numAreas_ = 0;
-	areaPortals_.clear();
-	areaFlood_.clear();
-	skyBoxes_.clear();
-	sectionBoxes_.clear();
-	hasNav_ = false;
+	impl_->world = dfw::World{};
+	impl_->ef2EntityString.clear();
+	impl_->lights.clear();
+	impl_->loaded = false;
+	impl_->numAreas = 0;
+	impl_->areaPortals.clear();
+	impl_->areaFlood.clear();
+	impl_->skyBoxes.clear();
+	impl_->sectionBoxes.clear();
+	impl_->hasNav = false;
 }
 
 bool WorldCollision::SubModelBounds(int subModelIdx, float outMins[3], float outMaxs[3]) const
 {
-	if (!loaded_ || subModelIdx < 0 || subModelIdx >= (int)world_.models.size())
+	if (!impl_->loaded || subModelIdx < 0 || subModelIdx >= (int)impl_->world.models.size())
 	{
 		outMins[0] = outMins[1] = outMins[2] = 0.0f;
 		outMaxs[0] = outMaxs[1] = outMaxs[2] = 0.0f;
 		return false;
 	}
-	const auto& m = world_.models[(size_t)subModelIdx];
+	const auto& m = impl_->world.models[(size_t)subModelIdx];
 	for (int a = 0; a < 3; ++a)
 	{
 		outMins[a] = m.mins[a];
@@ -471,28 +543,28 @@ bool WorldCollision::SubModelBounds(int subModelIdx, float outMins[3], float out
 
 int WorldCollision::SubModelContents(int subModelIdx) const
 {
-	if (!loaded_ || subModelIdx < 0 || subModelIdx >= (int)world_.models.size())
+	if (!impl_->loaded || subModelIdx < 0 || subModelIdx >= (int)impl_->world.models.size())
 		return 0;
-	const auto& m = world_.models[(size_t)subModelIdx];
+	const auto& m = impl_->world.models[(size_t)subModelIdx];
 	int mask = (int)m.contents;
 	for (uint32_t i = 0; i < m.brushCount; ++i)
 	{
 		const uint32_t bi = m.firstBrush + i;
-		if (bi < world_.collision.brushes.size())
-			mask |= (int)world_.collision.brushes[bi].contentFlags;
+		if (bi < impl_->world.collision.brushes.size())
+			mask |= (int)impl_->world.collision.brushes[bi].contentFlags;
 	}
 	for (uint32_t i = 0; i < m.colMeshCount; ++i)
 	{
 		const uint32_t mi = m.firstColMesh + i;
-		if (mi < world_.collision.meshes.size())
-			mask |= (int)world_.collision.meshes[mi].contentFlags;
+		if (mi < impl_->world.collision.meshes.size())
+			mask |= (int)impl_->world.collision.meshes[mi].contentFlags;
 	}
 	return mask;
 }
 
 int WorldCollision::PointContents(const float p[3], int subModelIdx, const float* origin, const float* angles) const
 {
-	if (!loaded_ || subModelIdx < 0 || subModelIdx >= (int)world_.models.size())
+	if (!impl_->loaded || subModelIdx < 0 || subModelIdx >= (int)impl_->world.models.size())
 		return 0;
 
 	float pt[3] = { p[0], p[1], p[2] };
@@ -510,8 +582,8 @@ int WorldCollision::PointContents(const float p[3], int subModelIdx, const float
 			return false;
 		for (uint32_t s = 0; s < b.sideCount; ++s)
 		{
-			const auto& side = world_.collision.brushSides[b.firstSide + s];
-			const auto& pl = world_.collision.planes[side.planeNum];
+			const auto& side = impl_->world.collision.brushSides[b.firstSide + s];
+			const auto& pl = impl_->world.collision.planes[side.planeNum];
 			if (pt[0] * pl.normal[0] + pt[1] * pl.normal[1] + pt[2] * pl.normal[2] > pl.dist)
 				return false;
 		}
@@ -519,14 +591,14 @@ int WorldCollision::PointContents(const float p[3], int subModelIdx, const float
 	};
 
 	int mask = 0;
-	if (subModelIdx == 0 && !world_.collision.brushBvh.empty())
+	if (subModelIdx == 0 && !impl_->world.collision.brushBvh.empty())
 	{
 		int stack[64];
 		int sp = 0;
 		stack[sp++] = 0;
 		while (sp > 0)
 		{
-			const auto& node = world_.collision.brushBvh[(size_t)stack[--sp]];
+			const auto& node = impl_->world.collision.brushBvh[(size_t)stack[--sp]];
 			if (!PointInAabb(pt, node.mins, node.maxs))
 				continue;
 			if (node.left < 0)
@@ -535,7 +607,7 @@ int WorldCollision::PointContents(const float p[3], int subModelIdx, const float
 				const uint32_t count = (uint32_t)node.right;
 				for (uint32_t i = 0; i < count; ++i)
 				{
-					const auto& b = world_.collision.brushes[world_.collision.brushOrder[first + i]];
+					const auto& b = impl_->world.collision.brushes[impl_->world.collision.brushOrder[first + i]];
 					if (testBrush(b))
 						mask |= (int)b.contentFlags;
 				}
@@ -552,34 +624,34 @@ int WorldCollision::PointContents(const float p[3], int subModelIdx, const float
 		return mask;
 	}
 
-	const auto& m = world_.models[(size_t)subModelIdx];
+	const auto& m = impl_->world.models[(size_t)subModelIdx];
 	for (uint32_t i = 0; i < m.brushCount; ++i)
 	{
 		const uint32_t bi = m.firstBrush + i;
-		if (bi < world_.collision.brushes.size() && testBrush(world_.collision.brushes[bi]))
-			mask |= (int)world_.collision.brushes[bi].contentFlags;
+		if (bi < impl_->world.collision.brushes.size() && testBrush(impl_->world.collision.brushes[bi]))
+			mask |= (int)impl_->world.collision.brushes[bi].contentFlags;
 	}
 	return mask;
 }
 
 int WorldCollision::PointBrushNum(const float p[3]) const
 {
-	if (!loaded_ || world_.models.empty())
+	if (!impl_->loaded || impl_->world.models.empty())
 		return -1;
-	const auto& m = world_.models[0];
+	const auto& m = impl_->world.models[0];
 	for (uint32_t i = 0; i < m.brushCount; ++i)
 	{
 		const uint32_t bi = m.firstBrush + i;
-		if (bi >= world_.collision.brushes.size())
+		if (bi >= impl_->world.collision.brushes.size())
 			break;
-		const auto& b = world_.collision.brushes[bi];
+		const auto& b = impl_->world.collision.brushes[bi];
 		if (!PointInAabb(p, b.mins, b.maxs))
 			continue;
 		bool inside = true;
 		for (uint32_t s = 0; s < b.sideCount; ++s)
 		{
-			const auto& side = world_.collision.brushSides[b.firstSide + s];
-			const auto& pl = world_.collision.planes[side.planeNum];
+			const auto& side = impl_->world.collision.brushSides[b.firstSide + s];
+			const auto& pl = impl_->world.collision.planes[side.planeNum];
 			if (p[0] * pl.normal[0] + p[1] * pl.normal[1] + p[2] * pl.normal[2] > pl.dist)
 			{
 				inside = false;
@@ -592,14 +664,14 @@ int WorldCollision::PointBrushNum(const float p[3]) const
 	return -1;
 }
 
-void WorldCollision::TraceBrush(const dfw::ColBrush& b,
-								const float start[3],
-								const float end[3],
-								const float mins[3],
-								const float maxs[3],
-								int contentMask,
-								int entityNum,
-								TraceHit& ioHit) const
+void WorldCollision::Impl::TraceBrush(const dfw::ColBrush& b,
+									  const float start[3],
+									  const float end[3],
+									  const float mins[3],
+									  const float maxs[3],
+									  int contentMask,
+									  int entityNum,
+									  TraceHit& ioHit) const
 {
 	if ((b.contentFlags & (uint32_t)contentMask) == 0)
 		return;
@@ -615,8 +687,8 @@ void WorldCollision::TraceBrush(const dfw::ColBrush& b,
 
 	for (uint32_t s = 0; s < b.sideCount; ++s)
 	{
-		const auto& side = world_.collision.brushSides[b.firstSide + s];
-		const auto& pl = world_.collision.planes[side.planeNum];
+		const auto& side = world.collision.brushSides[b.firstSide + s];
+		const auto& pl = world.collision.planes[side.planeNum];
 
 		// Most negative corner along plane normal gives Minkowski expansion offset.
 		const float ox = (pl.normal[0] < 0.0f) ? maxs[0] : mins[0];
@@ -690,14 +762,14 @@ void WorldCollision::TraceBrush(const dfw::ColBrush& b,
 	}
 }
 
-void WorldCollision::TraceColMesh(const dfw::ColMesh& mesh,
-								  const float start[3],
-								  const float end[3],
-								  const float mins[3],
-								  const float maxs[3],
-								  int contentMask,
-								  int entityNum,
-								  TraceHit& ioHit) const
+void WorldCollision::Impl::TraceColMesh(const dfw::ColMesh& mesh,
+										const float start[3],
+										const float end[3],
+										const float mins[3],
+										const float maxs[3],
+										int contentMask,
+										int entityNum,
+										TraceHit& ioHit) const
 {
 	if ((mesh.contentFlags & (uint32_t)contentMask) == 0 || mesh.indices.empty())
 		return;
@@ -973,7 +1045,7 @@ void WorldCollision::TraceSubModel(const float start[3],
 								   const float* angles,
 								   TraceHit& ioHit) const
 {
-	if (!loaded_ || subModelIdx < 0 || subModelIdx >= (int)world_.models.size())
+	if (!impl_->loaded || subModelIdx < 0 || subModelIdx >= (int)impl_->world.models.size())
 		return;
 
 	const bool hasOrigin = origin != nullptr;
@@ -992,14 +1064,14 @@ void WorldCollision::TraceSubModel(const float start[3],
 	const float prevFrac = ioHit.fraction;
 	const int entNum = (subModelIdx == 0) ? kEntityNumWorld : ioHit.entityNum;
 
-	if (subModelIdx == 0 && !world_.collision.brushBvh.empty())
+	if (subModelIdx == 0 && !impl_->world.collision.brushBvh.empty())
 	{
 		int stack[64];
 		int sp = 0;
 		stack[sp++] = 0;
 		while (sp > 0)
 		{
-			const auto& node = world_.collision.brushBvh[(size_t)stack[--sp]];
+			const auto& node = impl_->world.collision.brushBvh[(size_t)stack[--sp]];
 			if (!SweepAabbHitsBox(sLoc, eLoc, mins, maxs, node.mins, node.maxs, ioHit.fraction))
 				continue;
 			if (node.left < 0)
@@ -1007,8 +1079,8 @@ void WorldCollision::TraceSubModel(const float start[3],
 				const uint32_t first = (uint32_t)(~node.left);
 				const uint32_t count = (uint32_t)node.right;
 				for (uint32_t i = 0; i < count; ++i)
-					TraceBrush(world_.collision.brushes[world_.collision.brushOrder[first + i]], sLoc, eLoc, mins, maxs,
-							   contentMask, entNum, ioHit);
+					impl_->TraceBrush(impl_->world.collision.brushes[impl_->world.collision.brushOrder[first + i]],
+									  sLoc, eLoc, mins, maxs, contentMask, entNum, ioHit);
 			}
 			else if (sp + 2 <= 64)
 			{
@@ -1016,13 +1088,13 @@ void WorldCollision::TraceSubModel(const float start[3],
 				stack[sp++] = node.left;
 			}
 		}
-		if (!world_.collision.meshBvh.empty())
+		if (!impl_->world.collision.meshBvh.empty())
 		{
 			sp = 0;
 			stack[sp++] = 0;
 			while (sp > 0)
 			{
-				const auto& node = world_.collision.meshBvh[(size_t)stack[--sp]];
+				const auto& node = impl_->world.collision.meshBvh[(size_t)stack[--sp]];
 				if (!SweepAabbHitsBox(sLoc, eLoc, mins, maxs, node.mins, node.maxs, ioHit.fraction))
 					continue;
 				if (node.left < 0)
@@ -1030,8 +1102,8 @@ void WorldCollision::TraceSubModel(const float start[3],
 					const uint32_t first = (uint32_t)(~node.left);
 					const uint32_t count = (uint32_t)node.right;
 					for (uint32_t i = 0; i < count; ++i)
-						TraceColMesh(world_.collision.meshes[world_.collision.meshOrder[first + i]], sLoc, eLoc, mins,
-									 maxs, contentMask, entNum, ioHit);
+						impl_->TraceColMesh(impl_->world.collision.meshes[impl_->world.collision.meshOrder[first + i]],
+											sLoc, eLoc, mins, maxs, contentMask, entNum, ioHit);
 				}
 				else if (sp + 2 <= 64)
 				{
@@ -1043,18 +1115,18 @@ void WorldCollision::TraceSubModel(const float start[3],
 	}
 	else
 	{
-		const auto& m = world_.models[(size_t)subModelIdx];
+		const auto& m = impl_->world.models[(size_t)subModelIdx];
 		for (uint32_t i = 0; i < m.brushCount; ++i)
 		{
 			const uint32_t bi = m.firstBrush + i;
-			if (bi < world_.collision.brushes.size())
-				TraceBrush(world_.collision.brushes[bi], sLoc, eLoc, mins, maxs, contentMask, entNum, ioHit);
+			if (bi < impl_->world.collision.brushes.size())
+				impl_->TraceBrush(impl_->world.collision.brushes[bi], sLoc, eLoc, mins, maxs, contentMask, entNum, ioHit);
 		}
 		for (uint32_t i = 0; i < m.colMeshCount; ++i)
 		{
 			const uint32_t mi = m.firstColMesh + i;
-			if (mi < world_.collision.meshes.size())
-				TraceColMesh(world_.collision.meshes[mi], sLoc, eLoc, mins, maxs, contentMask, entNum, ioHit);
+			if (mi < impl_->world.collision.meshes.size())
+				impl_->TraceColMesh(impl_->world.collision.meshes[mi], sLoc, eLoc, mins, maxs, contentMask, entNum, ioHit);
 		}
 	}
 
@@ -1180,18 +1252,18 @@ void WorldCollision::PointAreaCluster(const float p[3], int& outArea, int& outCl
 {
 	outArea = 0;
 	outCluster = -1;
-	if (!loaded_ || world_.areas.cells.empty())
+	if (!impl_->loaded || impl_->world.areas.cells.empty())
 		return;
 	// Skip solid/invalid leaf AABBs (area < 0 or cluster < 0) so overlapping solid
 	// leaves never overwrite a valid room area with 0 and falsely split AreasConnected.
-	if (!world_.areas.bvh.empty())
+	if (!impl_->world.areas.bvh.empty())
 	{
 		int stack[64];
 		int sp = 0;
 		stack[sp++] = 0;
 		while (sp > 0)
 		{
-			const auto& node = world_.areas.bvh[(size_t)stack[--sp]];
+			const auto& node = impl_->world.areas.bvh[(size_t)stack[--sp]];
 			if (!PointInAabb(p, node.mins, node.maxs))
 				continue;
 			if (node.left < 0)
@@ -1200,7 +1272,7 @@ void WorldCollision::PointAreaCluster(const float p[3], int& outArea, int& outCl
 				const uint32_t count = (uint32_t)node.right;
 				for (uint32_t i = 0; i < count; ++i)
 				{
-					const auto& c = world_.areas.cells[world_.areas.cellOrder[first + i]];
+					const auto& c = impl_->world.areas.cells[impl_->world.areas.cellOrder[first + i]];
 					if (c.area < 0 || c.cluster < 0)
 						continue;
 					if (PointInAabb(p, c.mins, c.maxs))
@@ -1219,7 +1291,7 @@ void WorldCollision::PointAreaCluster(const float p[3], int& outArea, int& outCl
 		}
 		return;
 	}
-	for (const auto& c : world_.areas.cells)
+	for (const auto& c : impl_->world.areas.cells)
 	{
 		if (c.area < 0 || c.cluster < 0)
 			continue;
@@ -1236,9 +1308,9 @@ void WorldCollision::BoxAreas(const float mins[3], const float maxs[3], int& out
 {
 	outArea1 = -1;
 	outArea2 = -1;
-	if (!loaded_ || world_.areas.cells.empty())
+	if (!impl_->loaded || impl_->world.areas.cells.empty())
 		return;
-	for (const auto& c : world_.areas.cells)
+	for (const auto& c : impl_->world.areas.cells)
 	{
 		if (c.area < 0 || !AabbOverlap(mins, maxs, c.mins, c.maxs))
 			continue;
@@ -1254,37 +1326,37 @@ void WorldCollision::BoxAreas(const float mins[3], const float maxs[3], int& out
 
 bool WorldCollision::InPVS(const float p1[3], const float p2[3], bool ignorePortals) const
 {
-	if (!loaded_)
+	if (!impl_->loaded)
 		return true;
 	int a1 = 0, c1 = -1, a2 = 0, c2 = -1;
 	PointAreaCluster(p1, a1, c1);
 	PointAreaCluster(p2, a2, c2);
 	if (!ignorePortals && !AreasConnected(a1, a2))
 		return false;
-	if (world_.vis.bits.empty() || world_.vis.rowBytes == 0 || c1 < 0 || c2 < 0 ||
-		(uint32_t)c1 >= world_.vis.numClusters || (uint32_t)c2 >= world_.vis.numClusters)
+	if (impl_->world.vis.bits.empty() || impl_->world.vis.rowBytes == 0 || c1 < 0 || c2 < 0 ||
+		(uint32_t)c1 >= impl_->world.vis.numClusters || (uint32_t)c2 >= impl_->world.vis.numClusters)
 		return true;
-	const uint8_t* row = world_.vis.bits.data() + (size_t)c1 * (size_t)world_.vis.rowBytes;
+	const uint8_t* row = impl_->world.vis.bits.data() + (size_t)c1 * (size_t)impl_->world.vis.rowBytes;
 	return (row[c2 >> 3] & (1u << (c2 & 7))) != 0;
 }
 
 bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const float maxs[3]) const
 {
-	if (!loaded_ || world_.areas.cells.empty() || world_.vis.bits.empty() ||
-		world_.vis.rowBytes == 0 || world_.vis.numClusters == 0)
+	if (!impl_->loaded || impl_->world.areas.cells.empty() || impl_->world.vis.bits.empty() ||
+		impl_->world.vis.rowBytes == 0 || impl_->world.vis.numClusters == 0)
 		return true;
 	int viewArea = 0, viewCluster = -1;
 	PointAreaCluster(viewOrg, viewArea, viewCluster);
-	if (viewCluster < 0 || (uint32_t)viewCluster >= world_.vis.numClusters)
+	if (viewCluster < 0 || (uint32_t)viewCluster >= impl_->world.vis.numClusters)
 		return true;
-	const uint8_t* row = world_.vis.bits.data() + (size_t)viewCluster * (size_t)world_.vis.rowBytes;
+	const uint8_t* row = impl_->world.vis.bits.data() + (size_t)viewCluster * (size_t)impl_->world.vis.rowBytes;
 	constexpr float kPad = 4.0f;
 	const float qMin[3] = { mins[0] - kPad, mins[1] - kPad, mins[2] - kPad };
 	const float qMax[3] = { maxs[0] + kPad, maxs[1] + kPad, maxs[2] + kPad };
 
 	bool anyValidCell = false;
 	auto checkCell = [&](const dfw::AreaCell& c) -> bool {
-		if (c.cluster < 0 || (uint32_t)c.cluster >= world_.vis.numClusters)
+		if (c.cluster < 0 || (uint32_t)c.cluster >= impl_->world.vis.numClusters)
 			return false;
 		if (!AabbOverlap(qMin, qMax, c.mins, c.maxs))
 			return false;
@@ -1292,14 +1364,14 @@ bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const
 		return (row[c.cluster >> 3] & (1u << (c.cluster & 7))) != 0;
 	};
 
-	if (!world_.areas.bvh.empty())
+	if (!impl_->world.areas.bvh.empty())
 	{
 		int stack[64];
 		int sp = 0;
 		stack[sp++] = 0;
 		while (sp > 0)
 		{
-			const auto& node = world_.areas.bvh[(size_t)stack[--sp]];
+			const auto& node = impl_->world.areas.bvh[(size_t)stack[--sp]];
 			if (!AabbOverlap(qMin, qMax, node.mins, node.maxs))
 				continue;
 			if (node.left < 0)
@@ -1308,7 +1380,7 @@ bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const
 				const uint32_t count = (uint32_t)node.right;
 				for (uint32_t i = 0; i < count; ++i)
 				{
-					if (checkCell(world_.areas.cells[world_.areas.cellOrder[first + i]]))
+					if (checkCell(impl_->world.areas.cells[impl_->world.areas.cellOrder[first + i]]))
 						return true;
 				}
 			}
@@ -1321,7 +1393,7 @@ bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const
 	}
 	else
 	{
-		for (const auto& c : world_.areas.cells)
+		for (const auto& c : impl_->world.areas.cells)
 		{
 			if (checkCell(c))
 				return true;
@@ -1333,16 +1405,16 @@ bool WorldCollision::BoxInPVS(const float viewOrg[3], const float mins[3], const
 
 bool WorldCollision::HasVisibleSky(const float viewOrg[3]) const
 {
-	if (!loaded_ || skyBoxes_.empty())
+	if (!impl_->loaded || impl_->skyBoxes.empty())
 		return false;
-	if (world_.areas.cells.empty() || world_.vis.bits.empty() ||
-		world_.vis.rowBytes == 0 || world_.vis.numClusters == 0)
+	if (impl_->world.areas.cells.empty() || impl_->world.vis.bits.empty() ||
+		impl_->world.vis.rowBytes == 0 || impl_->world.vis.numClusters == 0)
 		return true;
 	int viewArea = 0, viewCluster = -1;
 	PointAreaCluster(viewOrg, viewArea, viewCluster);
-	if (viewCluster < 0 || (uint32_t)viewCluster >= world_.vis.numClusters)
+	if (viewCluster < 0 || (uint32_t)viewCluster >= impl_->world.vis.numClusters)
 		return true;
-	for (const auto& sb : skyBoxes_)
+	for (const auto& sb : impl_->skyBoxes)
 	{
 		if (BoxInPVS(viewOrg, sb.mins, sb.maxs))
 			return true;
@@ -1352,9 +1424,9 @@ bool WorldCollision::HasVisibleSky(const float viewOrg[3]) const
 
 int WorldCollision::SectionIndexForPoint(const float p[3]) const
 {
-	if (!loaded_ || sectionBoxes_.empty())
+	if (!impl_->loaded || impl_->sectionBoxes.empty())
 		return -1;
-	for (const auto& sb : sectionBoxes_)
+	for (const auto& sb : impl_->sectionBoxes)
 	{
 		if (PointInAabb(p, sb.mins, sb.maxs))
 			return sb.partIndex;
@@ -1362,27 +1434,27 @@ int WorldCollision::SectionIndexForPoint(const float p[3]) const
 	return -1;
 }
 
-void WorldCollision::RebuildAreaFlood()
+void WorldCollision::Impl::RebuildAreaFlood()
 {
-	std::fill(areaFlood_.begin(), areaFlood_.end(), 0);
+	std::fill(areaFlood.begin(), areaFlood.end(), 0);
 	int floodId = 0;
-	for (int i = 0; i < numAreas_; ++i)
+	for (int i = 0; i < numAreas; ++i)
 	{
-		if (areaFlood_[(size_t)i] != 0)
+		if (areaFlood[(size_t)i] != 0)
 			continue;
 		++floodId;
 		std::queue<int> q;
-		areaFlood_[(size_t)i] = floodId;
+		areaFlood[(size_t)i] = floodId;
 		q.push(i);
 		while (!q.empty())
 		{
 			const int cur = q.front();
 			q.pop();
-			for (int j = 0; j < numAreas_; ++j)
+			for (int j = 0; j < numAreas; ++j)
 			{
-				if (areaFlood_[(size_t)j] == 0 && areaPortals_[(size_t)cur * (size_t)numAreas_ + (size_t)j] > 0)
+				if (areaFlood[(size_t)j] == 0 && areaPortals[(size_t)cur * (size_t)numAreas + (size_t)j] > 0)
 				{
-					areaFlood_[(size_t)j] = floodId;
+					areaFlood[(size_t)j] = floodId;
 					q.push(j);
 				}
 			}
@@ -1392,26 +1464,26 @@ void WorldCollision::RebuildAreaFlood()
 
 bool WorldCollision::AreasConnected(int area1, int area2) const
 {
-	if (numAreas_ <= 1 || area1 == area2)
+	if (impl_->numAreas <= 1 || area1 == area2)
 		return true;
-	if (area1 < 0 || area2 < 0 || area1 >= numAreas_ || area2 >= numAreas_)
+	if (area1 < 0 || area2 < 0 || area1 >= impl_->numAreas || area2 >= impl_->numAreas)
 		return true;
 	// DFW does not carry retail BSP areaportal adjacency; areas default to open (cluster
-	// PVS in world_.vis.bits isolates rooms/stitched sections) unless explicitly closed.
-	return areaPortals_[(size_t)area1 * (size_t)numAreas_ + (size_t)area2] >= 0;
+	// PVS in world.vis.bits isolates rooms/stitched sections) unless explicitly closed.
+	return impl_->areaPortals[(size_t)area1 * (size_t)impl_->numAreas + (size_t)area2] >= 0;
 }
 
 void WorldCollision::WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) const
 {
 	// Quake3/DF3 renderer convention: bit == 0 means visible, bit == 1 means culled.
 	std::memset(outMask, 0, 32);
-	if (!loaded_ || numAreas_ <= 1 || !viewOrg)
+	if (!impl_->loaded || impl_->numAreas <= 1 || !viewOrg)
 		return;
 	int area = -1, cluster = -1;
 	PointAreaCluster(viewOrg, area, cluster);
-	if (area < 0 || area >= numAreas_)
+	if (area < 0 || area >= impl_->numAreas)
 		return;
-	for (int a = 0; a < numAreas_ && a < 256; ++a)
+	for (int a = 0; a < impl_->numAreas && a < 256; ++a)
 	{
 		if (!AreasConnected(area, a))
 			outMask[a >> 3] |= (uint8_t)(1u << (a & 7));
@@ -1420,17 +1492,17 @@ void WorldCollision::WriteAreaMask(const float viewOrg[3], uint8_t outMask[32]) 
 
 void WorldCollision::AdjustAreaPortalState(int area1, int area2, bool open)
 {
-	if (area1 < 0 || area2 < 0 || area1 >= numAreas_ || area2 >= numAreas_ || area1 == area2)
+	if (area1 < 0 || area2 < 0 || area1 >= impl_->numAreas || area2 >= impl_->numAreas || area1 == area2)
 		return;
-	int& c12 = areaPortals_[(size_t)area1 * (size_t)numAreas_ + (size_t)area2];
-	int& c21 = areaPortals_[(size_t)area2 * (size_t)numAreas_ + (size_t)area1];
+	int& c12 = impl_->areaPortals[(size_t)area1 * (size_t)impl_->numAreas + (size_t)area2];
+	int& c21 = impl_->areaPortals[(size_t)area2 * (size_t)impl_->numAreas + (size_t)area1];
 	c12 = open ? 1 : -1;
 	c21 = c12;
 }
 
 bool WorldCollision::NearestNavPoint(const float posZUp[3], float outZUp[3]) const
 {
-	if (!hasNav_)
+	if (!impl_->hasNav)
 		return false;
 	float posR[3];
 	dfnav::ZUpToRecast(posZUp, posR);
@@ -1438,7 +1510,7 @@ bool WorldCollision::NearestNavPoint(const float posZUp[3], float outZUp[3]) con
 	dtQueryFilter filter;
 	dtPolyRef ref = 0;
 	float nearestR[3] = { 0, 0, 0 };
-	if (dtStatusFailed(navQuery_.findNearestPoly(posR, ext, &filter, &ref, nearestR)) || ref == 0)
+	if (dtStatusFailed(impl_->navQuery.findNearestPoly(posR, ext, &filter, &ref, nearestR)) || ref == 0)
 		return false;
 	dfnav::RecastToZUp(nearestR, outZUp);
 	return true;
@@ -1449,7 +1521,7 @@ bool WorldCollision::FindNavPath(const float startZUp[3],
 								 std::vector<std::array<float, 3>>& outWaypoints) const
 {
 	outWaypoints.clear();
-	if (!hasNav_)
+	if (!impl_->hasNav)
 		return false;
 
 	float sR[3], eR[3];
@@ -1460,19 +1532,19 @@ bool WorldCollision::FindNavPath(const float startZUp[3],
 	dtQueryFilter filter;
 	dtPolyRef sRef = 0, eRef = 0;
 	float sNear[3], eNear[3];
-	if (dtStatusFailed(navQuery_.findNearestPoly(sR, ext, &filter, &sRef, sNear)) || sRef == 0)
+	if (dtStatusFailed(impl_->navQuery.findNearestPoly(sR, ext, &filter, &sRef, sNear)) || sRef == 0)
 		return false;
-	if (dtStatusFailed(navQuery_.findNearestPoly(eR, ext, &filter, &eRef, eNear)) || eRef == 0)
+	if (dtStatusFailed(impl_->navQuery.findNearestPoly(eR, ext, &filter, &eRef, eNear)) || eRef == 0)
 		return false;
 
 	dtPolyRef polys[256];
 	int npolys = 0;
-	if (dtStatusFailed(navQuery_.findPath(sRef, eRef, sNear, eNear, &filter, polys, &npolys, 256)) || npolys <= 0)
+	if (dtStatusFailed(impl_->navQuery.findPath(sRef, eRef, sNear, eNear, &filter, polys, &npolys, 256)) || npolys <= 0)
 		return false;
 
 	float straight[256 * 3];
 	int nstraight = 0;
-	if (dtStatusFailed(navQuery_.findStraightPath(sNear, eNear, polys, npolys, straight, nullptr, nullptr, &nstraight,
+	if (dtStatusFailed(impl_->navQuery.findStraightPath(sNear, eNear, polys, npolys, straight, nullptr, nullptr, &nstraight,
 												  256)) ||
 		nstraight <= 0)
 		return false;

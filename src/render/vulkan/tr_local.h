@@ -71,9 +71,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_shared.h"
 #include "core/qfiles.h"
 #include "asset/dfm.h"
-#include "render/common/tr_public.h"
+#include "client/render_api.h"
 #include "tr_common.h"
-// After tr_types.h has been pulled in, because every entry tests what that
+// After render_types.h has been pulled in, because every entry tests what that
 // header did or did not define. Temporary; see the file for its lifetime.
 // After the shim, because it is guarded on what the shim decided.
 #include "tr_mem.h"

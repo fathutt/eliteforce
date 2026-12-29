@@ -38,6 +38,9 @@ target_include_directories(hazard_game PRIVATE
 add_library(hazard_server_host STATIC
 	"${CMAKE_SOURCE_DIR}/src/server/hz_world_col.cpp"
 	"${CMAKE_SOURCE_DIR}/src/server/hz_server.cpp"
+	"${CMAKE_SOURCE_DIR}/src/server/hz_asset_bridge.cpp"
+	"${CMAKE_SOURCE_DIR}/src/server/hz_fx_bridge.cpp"
+	"${CMAKE_SOURCE_DIR}/src/server/hz_anim_runtime.cpp"
 	)
 set_target_properties(hazard_server_host PROPERTIES
 	CXX_STANDARD 20
@@ -51,7 +54,7 @@ target_include_directories(hazard_server_host PRIVATE
 	"${CMAKE_CURRENT_SOURCE_DIR}/shared"
 	"${CMAKE_CURRENT_SOURCE_DIR}/exec"
 	)
-target_link_libraries(hazard_server_host PUBLIC detour recast)
+target_link_libraries(hazard_server_host PUBLIC detour recast dffx df3physics)
 # Propagate OBJECT files directly to linked executables so static archive
 # stripping never drops CLASS_DECLARATION self-registrars on ld or MSVC.
 target_sources(hazard_server_host INTERFACE $<TARGET_OBJECTS:hazard_game>)

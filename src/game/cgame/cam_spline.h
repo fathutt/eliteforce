@@ -17,8 +17,6 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // Zero engine or renderer dependencies so every math primitive can be verified
 // under ASan/UBSan in headless C++ unit tests.
 
-#include "asset/dfo_anim.h"
-
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -55,26 +53,6 @@ void EvalQuatSlerpEuler( const float startDeg[3], const float endDeg[3], float t
 // Evaluate uniform Catmull-Rom spline segment between p1 and p2 given neighbors p0, p3 for u in [0, 1].
 void EvalCatmullRomVec3( const float p0[3], const float p1[3], const float p2[3], const float p3[3],
                          float u, float out[3] );
-
-// Continuous evaluation result of a single-node .dfo kClipRoff animation clip (MDL-07).
-struct RoffSample
-{
-	float posDelta[3] = { 0.0f, 0.0f, 0.0f };     // displacement from key 0 (DF3 units)
-	float vel[3]      = { 0.0f, 0.0f, 0.0f };     // instantaneous velocity (units/sec)
-	float rotDelta[3] = { 0.0f, 0.0f, 0.0f };     // relative Euler delta from key 0 (degrees)
-	float angVel[3]   = { 0.0f, 0.0f, 0.0f };     // instantaneous angular velocity (deg/sec)
-	float quat[4]     = { 0.0f, 0.0f, 0.0f, 1.0f };
-	float durationSec = 0.0f;
-	bool  finished    = false;
-};
-
-// Sample a kClipRoff clip continuously at timeSec using Catmull-Rom translation & slerp rotation.
-bool SampleRoffClip( const dfo_anim::Clip& clip, float timeSec, RoffSample& out );
-
-// Collect note track strings whose timestamps lie in (prevTimeSec, curTimeSec].
-// When prevTimeSec < 0, notes at time == 0 are also included.
-void CollectRoffNotesInWindow( const dfo_anim::Clip& clip, float prevTimeSec, float curTimeSec,
-                               std::vector<const char*>& outNotes );
 
 // Deterministic dt-independent camera shake layer (CAM-03).
 // Evaluates smooth multi-frequency trauma decay from elapsed time only (identical at any FPS).

@@ -26,35 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __VMACHINE_H__
 
 #include "../core/q_shared.h"
-
-/*
-==================================================================
-
-functions exported to the main executable
-
-==================================================================
-*/
-
-typedef enum {
-	CG_INIT,
-	CG_SHUTDOWN,
-	CG_CONSOLE_COMMAND,
-	CG_DRAW_ACTIVE_FRAME,
-	CG_CROSSHAIR_PLAYER,
-	CG_CAMERA_POS,
-	CG_CAMERA_ANG,
-
-	// The datapad, as data rather than as five pages of drawing.
-	CG_GET_DATAPAD_STATE,
-
-	// Dedicated HUD data channel separate from playerState_t::stats[] (UI-97).
-	CG_GET_HUD_STATE,
-
-	// Diegetic Starfleet PADD viewmodel state sync (UI-03):
-	// arg0 = open (0/1), arg1 = focusZoom (0/1).
-	CG_SET_DIEGETIC_PADD
-
-} cgameExport_t;
+#include "engine/api/cg_public.h"
 
 /*
 ==============================================================

@@ -20,6 +20,7 @@ later version".
 
 #include "src/server/hz_server.h"
 #include "src/server/hz_world_col.h"
+#include "src/asset/dfo_model_def.h"
 #include "src/asset/dfw.h"
 #include "src/core/ef_campaign_config.h"
 

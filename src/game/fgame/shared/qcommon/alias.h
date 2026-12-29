@@ -19,6 +19,8 @@
 #ifndef __ALIAS_H__
 #define __ALIAS_H__
 
+#include <game/g_public.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -36,59 +38,8 @@ void     Alias_Clear( void );
 
 //
 // private implementation
+// AliasActorNode_t, AliasListNode_t, AliasList_t are defined in game/g_public.h.
 //
-#define MAX_ALIAS_NAME_LENGTH 32
-#define MAX_REAL_NAME_LENGTH 128
-#define MAX_ANIM_NAME_LENGTH 128
-#define MAX_ALIASLIST_NAME_LENGTH MAX_QPATH
-
-typedef struct AliasActorNode_s
-	{
-   int actor_number;
-
-	int  number_of_times_played;
-	byte been_played_this_loop;
-	int  last_time_played;
-
-   struct AliasActorNode_s * next;
-   } AliasActorNode_t;
-
-typedef struct AliasListNode_s
-	{
-   char alias_name[MAX_ALIAS_NAME_LENGTH];
-   char real_name[MAX_REAL_NAME_LENGTH];
-	char anim_name[MAX_ANIM_NAME_LENGTH];
-   float weight;
-	qboolean loop_anim;
-
-	// Static alias info
-
-	byte  global_flag;
-	byte  stop_flag;
-	float timeout;
-	int   maximum_use;
-
-	// Global alias info
-
-	int  number_of_times_played;
-	byte been_played_this_loop;
-	int  last_time_played;
-
-	// Actor infos
-
-	AliasActorNode_t *actor_list;
-
-   struct AliasListNode_s * next;
-   } AliasListNode_t;
-
-typedef struct AliasList_s
-   {
-   char name[ MAX_ALIASLIST_NAME_LENGTH ];
-   qboolean    dirty;
-   int         num_in_list;
-   AliasListNode_t ** sorted_list;
-   AliasListNode_t * data_list;
-   } AliasList_t;
 
 void Alias_ListClearActors( const AliasList_t * list );
 AliasList_t * AliasList_New( const char * name );

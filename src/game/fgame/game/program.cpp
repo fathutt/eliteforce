@@ -16,7 +16,7 @@
 // 
 
 #include <bit>
-#include "src/core/dfscript.h"
+#include "src/server/hz_asset_bridge.h"
 #include "_pch_cpp.h"
 #include "program.h"
 #include "compiler.h"
@@ -933,18 +933,17 @@ void Program::Compile( const char *filename )
 	
 	const char *compileSrc = src;
 	const size_t srcLen = strlen( src );
-	if ( srcLen >= 8 && strncmp( src, "@version", 8 ) == 0 )
+	const ef2_sv::ScriptHeaderInfo hdr = ef2_sv::ParseScriptHeader( src, srcLen, filename );
+	if ( hdr.hasHeader )
 	{
-		dfscript::File hdr;
-		std::string dfErr;
-		if ( !dfscript::Parse( src, srcLen, filename, hdr, dfErr ) )
+		if ( !hdr.ok )
 		{
 			s_file = oldfile;
 			gi.FS_FreeFile( src );
-			gi.WPrintf( "dfscript header error in %s: %s\n", filename, dfErr.c_str() );
+			gi.WPrintf( "dfscript header error in %s: %s\n", filename, hdr.error.c_str() );
 			throw "Error";
 		}
-		if ( hdr.kind == dfscript::Kind::Script && hdr.bodyOffset <= srcLen )
+		if ( hdr.isScript && hdr.bodyOffset <= srcLen )
 			compileSrc = src + hdr.bodyOffset;
 	}
 

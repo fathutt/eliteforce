@@ -29,7 +29,7 @@ namespace df3::material_overlay {
 
 // Dynamic single-pass PBR material overlay modes rendered in
 // assets/shaders/glsl/gen_frag.tmpl (ENG-34). Written from scratch under GPLv2.
-// Numeric values MUST match DF3_OVERLAY_* constants in src/render/common/tr_types.h.
+// Numeric values MUST match DF3_OVERLAY_* constants in src/core/render_types.h.
 enum class OverlayMode : uint8_t {
 	None      = 0,
 	Shock     = 1, // Force Lightning / electroshock crackling surface filaments

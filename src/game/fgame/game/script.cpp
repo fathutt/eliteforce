@@ -22,7 +22,7 @@
 // make this behaviour toggleable.
 //
 
-#include "src/core/dfscript.h"
+#include "src/server/hz_asset_bridge.h"
 #include "_pch_cpp.h"
 #include "script.h"
 #include <qcommon/gameplaymanager.h>
@@ -1066,12 +1066,10 @@ void Script::Parse( const char *data, int length, const char *name )
 	filename = name;
 
 	// Strip validated DF3 .dfscript (@version 1 / @kind script) header when present.
-	if ( data && length >= 8 && strncmp( data, "@version", 8 ) == 0 )
+	if ( data && length >= 8 )
 	{
-		dfscript::File hdr;
-		std::string dfErr;
-		if ( dfscript::Parse( data, (size_t)length, name ? name : "<script>", hdr, dfErr ) &&
-			 hdr.kind == dfscript::Kind::Script && hdr.bodyOffset <= (size_t)length )
+		const ef2_sv::ScriptHeaderInfo hdr = ef2_sv::ParseScriptHeader( data, (size_t)length, name ? name : "<script>" );
+		if ( hdr.hasHeader && hdr.ok && hdr.isScript && hdr.bodyOffset <= (size_t)length )
 		{
 			script_p = buffer + hdr.bodyOffset;
 			line = hdr.bodyLine > 0 ? hdr.bodyLine : 1;

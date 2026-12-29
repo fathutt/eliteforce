@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../core/q_shared.h"
 #include "../core/qcommon.h"
 #include "../core/level_state.h"
-#include "../render/common/tr_public.h"
+#include "client/render_api.h"
 #include "keys.h"
 #include "audio/snd_public.h"
 #include "../engine/api/cg_public.h"

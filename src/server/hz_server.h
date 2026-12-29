@@ -16,7 +16,6 @@ later version".
 // (FGAME-02 / FGAME-03). Connects ef2_fgame directly to .dfw collision,
 // .dfnav Recast/Detour navigation, and dfo_model::ModelRegistry.
 
-#include "src/asset/dfo_model_def.h"
 #include "src/server/hz_world_col.h"
 
 #include <array>
@@ -24,6 +23,11 @@ later version".
 #include <functional>
 #include <string>
 #include <vector>
+
+namespace dfo_model
+{
+class ModelRegistry;
+} // namespace dfo_model
 
 namespace ef2_sv
 {

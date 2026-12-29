@@ -3,6 +3,7 @@
 #define __BG_PMOVE_LOCAL_H__
 
 #include "q_shared.h"
+#include "g_public.h"
 #include "bg_public.h"
 
 // pmove, just to make sure we don't have

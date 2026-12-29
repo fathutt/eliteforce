@@ -15,7 +15,6 @@
 // Global commands for scripts
 //
 
-#include "src/core/dfscript.h"
 #include "_pch_cpp.h"
 #include "globalcmd.h"
 #include "scriptmaster.h"

@@ -130,6 +130,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/client/cl_ui.cpp"
 		"${SrcDir}/client/client.h"
 		"${SrcDir}/client/client_ui.h"
+		"${SrcDir}/client/render_api.h"
 
 		"${SrcDir}/audio/dfmusic.cpp"
 		"${SrcDir}/audio/dfmusic.h"
@@ -191,6 +192,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/z_memman_pc.cpp"
 		"${SrcDir}/core/qfiles.h"
 		"${SrcDir}/core/qcommon.h"
+		"${SrcDir}/core/render_types.h"
 		"${SrcDir}/core/game_version.h"
 
 		"${SrcDir}/core/jobs.cpp"
@@ -281,15 +283,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		)
 	source_group("game" FILES ${EngineGameFiles})
 	set(EngineFiles ${EngineFiles} ${EngineGameFiles})
-
-
-
-	set(EngineRendererFiles
-		"${SrcDir}/render/common/tr_public.h"
-		"${SrcDir}/render/common/tr_types.h"
-		)
-	source_group("renderer" FILES ${EngineRendererFiles})
-	set(EngineFiles ${EngineFiles} ${EngineRendererFiles})
 
 
 	# The animation name table. Which game's is decided per engine, inside

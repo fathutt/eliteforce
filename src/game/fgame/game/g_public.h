@@ -23,6 +23,112 @@
 
 #define	GAME_API_VERSION	4
 
+// Shared server-to-game configstring slot layout.
+#define	CS_SOUNDTRACK			8
+#define	CS_FOGINFO  			9
+#define	CS_SKYINFO  			10
+#define	CS_GAME_VERSION			11
+#define	CS_LEVEL_START_TIME		12
+#define	CS_TERRAININFO  		13
+#define	CS_ENTITYFADEINFO		14
+#define	CS_DEBUGINFO			15
+#define	CS_MODELS				32
+#define	CS_SOUNDS				(CS_MODELS+MAX_MODELS)
+#define	CS_IMAGES				(CS_SOUNDS+MAX_SOUNDS)
+#define	CS_LIGHTSTYLES			(CS_IMAGES+MAX_IMAGES)
+#define	CS_PLAYERS				(CS_LIGHTSTYLES+MAX_LIGHTSTYLES)
+#define	CS_ITEMS				(CS_PLAYERS+MAX_CLIENTS)
+#define	CS_AMMO					(CS_ITEMS+MAX_ITEMS)
+#define	CS_LOCATIONS			(CS_AMMO+MAX_AMMO)
+#define	CS_NUM_ARENAS			(CS_LOCATIONS+MAX_LOCATIONS)
+#define	CS_ARENA_INFO			(CS_NUM_ARENAS+1)
+#define	CS_NUM_TEAMS			(CS_ARENA_INFO+MAX_ARENA_INFO)
+#define	CS_TEAM_INFO			(CS_NUM_TEAMS+1)
+#define	CS_ARCHETYPE			(CS_TEAM_INFO + MAX_TEAM_INFO)
+#define	CS_FAILEDREASON			(CS_ARCHETYPE + MAX_ARCHETYPES)
+#define CS_OBJECTIVE_NAME		(CS_FAILEDREASON+1)
+#define	CS_BOTINFO				(CS_OBJECTIVE_NAME + MAX_OBJECTIVE_NAMES)
+#define CS_GENERAL_STRINGS		(CS_BOTINFO + 2)
+#define	CS_MAX					(CS_GENERAL_STRINGS + MAX_GENERAL_STRINGS)
+
+#if (CS_MAX) > MAX_CONFIGSTRINGS
+#error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
+#endif
+
+// Shared model alias archive ABI (Alias_GetList).
+#define MAX_ALIAS_NAME_LENGTH 32
+#define MAX_REAL_NAME_LENGTH 128
+#define MAX_ANIM_NAME_LENGTH 128
+#define MAX_ALIASLIST_NAME_LENGTH MAX_QPATH
+
+typedef struct AliasActorNode_s
+	{
+	int actor_number;
+	int number_of_times_played;
+	byte been_played_this_loop;
+	int last_time_played;
+	struct AliasActorNode_s *next;
+	} AliasActorNode_t;
+
+typedef struct AliasListNode_s
+	{
+	char alias_name[MAX_ALIAS_NAME_LENGTH];
+	char real_name[MAX_REAL_NAME_LENGTH];
+	char anim_name[MAX_ANIM_NAME_LENGTH];
+	float weight;
+	qboolean loop_anim;
+	byte global_flag;
+	byte stop_flag;
+	float timeout;
+	int maximum_use;
+	int number_of_times_played;
+	byte been_played_this_loop;
+	int last_time_played;
+	AliasActorNode_t *actor_list;
+	struct AliasListNode_s *next;
+	} AliasListNode_t;
+
+typedef struct AliasList_s
+	{
+	char name[MAX_ALIASLIST_NAME_LENGTH];
+	qboolean dirty;
+	int num_in_list;
+	AliasListNode_t **sorted_list;
+	AliasListNode_t *data_list;
+	} AliasList_t;
+
+// Shared server-to-game entity/camera/inventory ABI constants.
+#define CF_CAMERA_CUT_BIT              ( 1 << 7 )
+
+typedef enum {
+	ET_MODELANIM,
+	ET_PLAYER,
+	ET_ITEM,
+	ET_GENERAL,
+	ET_MISSILE,
+	ET_MOVER,
+	ET_BEAM,
+	ET_MULTIBEAM,
+	ET_SPRITE,
+	ET_PORTAL,
+	ET_EVENT_ONLY,
+	ET_RAIN,
+	ET_LEAF,
+	ET_SPEAKER,
+	ET_PUSH_TRIGGER,
+	ET_TELEPORT_TRIGGER,
+	ET_DECAL,
+	ET_EMITTER,
+	ET_ROPE,
+	ET_EVENTS
+} entityType_t;
+
+#define ITEM_NAME_AMMO_LEFT       0
+#define ITEM_NAME_AMMO_RIGHT      1
+#define ITEM_NAME_WEAPON_LEFT     2
+#define ITEM_NAME_WEAPON_RIGHT    3
+#define ITEM_NAME_WEAPON_DUAL     4
+
 #define	FRAMETIME   		( level.fixedframetime )
 
 // entity->svFlags

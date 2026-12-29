@@ -28,38 +28,6 @@ extern "C" {
 
 #define DEFAULT_GRAVITY 800
 
-// CS_SERVERINFO and CS_SYSTEMINFO and CS_NAME are defined in q_shared.h
-#define	CS_SOUNDTRACK			8
-#define	CS_FOGINFO  			9
-#define	CS_SKYINFO  			10
-#define	CS_GAME_VERSION			11
-#define	CS_LEVEL_START_TIME		12		// so the timer only shows the current level
-#define	CS_TERRAININFO  		13
-#define	CS_ENTITYFADEINFO		14
-#define	CS_DEBUGINFO			15
-#define	CS_MODELS				32
-#define	CS_SOUNDS				(CS_MODELS+MAX_MODELS)
-#define	CS_IMAGES				(CS_SOUNDS+MAX_SOUNDS)
-#define	CS_LIGHTSTYLES			(CS_IMAGES+MAX_IMAGES)
-#define	CS_PLAYERS				(CS_LIGHTSTYLES+MAX_LIGHTSTYLES)
-#define	CS_ITEMS				(CS_PLAYERS+MAX_CLIENTS) // strings for item names
-#define	CS_AMMO					(CS_ITEMS+MAX_ITEMS)     // strings for ammo names
-#define	CS_LOCATIONS			(CS_AMMO+MAX_AMMO)
-#define	CS_NUM_ARENAS			(CS_LOCATIONS+MAX_LOCATIONS)
-#define	CS_ARENA_INFO			(CS_NUM_ARENAS+1)
-#define	CS_NUM_TEAMS			(CS_ARENA_INFO+MAX_ARENA_INFO)
-#define	CS_TEAM_INFO			(CS_NUM_TEAMS+1)
-#define	CS_ARCHETYPE			(CS_TEAM_INFO + MAX_TEAM_INFO)
-#define	CS_FAILEDREASON			(CS_ARCHETYPE + MAX_ARCHETYPES)
-#define CS_OBJECTIVE_NAME		(CS_FAILEDREASON+1)
-#define	CS_BOTINFO				(CS_OBJECTIVE_NAME + MAX_OBJECTIVE_NAMES) // used for bot code
-#define CS_GENERAL_STRINGS		(CS_BOTINFO + 2)
-#define	CS_MAX					(CS_GENERAL_STRINGS + MAX_GENERAL_STRINGS) // 2 because that's what q3ta defined, haven't looked why yet
-
-#if (CS_MAX) > MAX_CONFIGSTRINGS
-#error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
-#endif
-
 // BOTLIB needed for bot code
 typedef enum {
 	TEAM_FREE,
@@ -313,7 +281,6 @@ typedef enum {
 #define CF_CAMERA_ANGLES_IGNORE_PITCH  ( 1 << 1 )
 #define CF_CAMERA_ANGLES_IGNORE_YAW    ( 1 << 2 )
 #define CF_CAMERA_ANGLES_ALLOWOFFSET   ( 1 << 3 )
-#define CF_CAMERA_CUT_BIT              ( 1 << 7 ) // this bit gets toggled everytime we do a hard camera cut
 
 typedef enum {
 	MOD_NONE,
@@ -484,38 +451,8 @@ extern char context_strings[CONTEXT_TOTAL_NUMBER][32];
 #define TF_NO_FRIENDLY_FIRE	2
 
 //
-// entityState_t->eType
-//
-typedef enum {
-   ET_MODELANIM,
-	ET_PLAYER,
-	ET_ITEM,
-	ET_GENERAL,
-	ET_MISSILE,
-	ET_MOVER,
-	ET_BEAM,
-   ET_MULTIBEAM,
-   ET_SPRITE,
-	ET_PORTAL,
-	ET_EVENT_ONLY,
-   ET_RAIN,
-   ET_LEAF,
-	ET_SPEAKER,
-	ET_PUSH_TRIGGER,
-	ET_TELEPORT_TRIGGER,
-   ET_DECAL,
-   ET_EMITTER,
-   ET_ROPE,
-   ET_EVENTS
-} entityType_t;
-
+// entityType_t and ITEM_NAME_* are defined in g_public.h.
 #define MAX_LETTERBOX_SIZE        0x7fff
-
-#define ITEM_NAME_AMMO_LEFT       0
-#define ITEM_NAME_AMMO_RIGHT      1
-#define ITEM_NAME_WEAPON_LEFT     2
-#define ITEM_NAME_WEAPON_RIGHT    3
-#define ITEM_NAME_WEAPON_DUAL     4
 
 typedef enum  { 
 	UNKNOWN,

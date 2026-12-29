@@ -18,9 +18,8 @@ Foundation.
 
 #define HUD_STATE_VERSION	2
 
-// Special ammo values when the corner does not show a round count.
+// Special ammo value when the corner does not show a round count.
 #define HUD_AMMO_NONE		(-1)
-#define HUD_AMMO_SABER		(-2)
 
 // Selection overlay kinds.
 typedef enum {
@@ -46,14 +45,12 @@ typedef struct {
 	int		maxHealth;
 	int		armor;
 	int		maxArmor;
-	int		ammo;				// >= 0 rounds/shots, HUD_AMMO_NONE (-1), HUD_AMMO_SABER (-2)
+	int		ammo;				// >= 0 rounds/shots, HUD_AMMO_NONE (-1)
 	int		ammoMax;
 	int		reserveAmmo;		// secondary energy/reserve pool (-1 when unused)
 	int		reserveMax;
 	int		altAmmo;			// alt-fire shots (-1 when unused)
-	int		saberStyle;			// ps->saberAnimLevel
 	int		forcePower;			// ps->forcePower
-	int		forceMax;			// ps->forcePowerMax
 	int		forceKnown;			// ps->forcePowersKnown bitmask
 
 	// Mode-specific gauges (0..100, or -1 when not applicable).

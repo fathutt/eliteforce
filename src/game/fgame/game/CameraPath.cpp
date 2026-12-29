@@ -30,7 +30,7 @@
 //						Quaternion), and field-of-fiew (as a Scalar).
 //
 
-#include "src/core/dfscript.h"
+#include "src/server/hz_asset_bridge.h"
 #include <cstdlib>
 #include "_pch_cpp.h"
 #include "CameraPath.h"
@@ -447,20 +447,20 @@ bool CameraKeyFramePath::ParsePathInfo( Script& cameraPathFile )
 
 bool CameraKeyFramePath::LoadFromDfscript( const void* pathNodePtr )
 {
-	const dfscript::Node* pathNode = static_cast<const dfscript::Node*>( pathNodePtr );
-	if ( !pathNode || !pathNode->bBlock )
+	const ef2_sv::DataNode* pathNode = static_cast<const ef2_sv::DataNode*>( pathNodePtr );
+	if ( !pathNode || !pathNode->isBlock )
 		return false;
 
 	int count = 0;
-	if ( const dfscript::Node* fc = pathNode->Kid( "framecount" ) )
+	if ( const ef2_sv::DataNode* fc = pathNode->Kid( "framecount" ) )
 	{
 		if ( !fc->items.empty() )
 			count = std::atoi( fc->items[0].text.c_str() );
 	}
 	if ( count <= 0 )
 	{
-		for ( const dfscript::Node& k : pathNode->kids )
-			if ( k.bBlock ) ++count;
+		for ( const ef2_sv::DataNode& k : pathNode->kids )
+			if ( k.isBlock ) ++count;
 	}
 	if ( count <= 0 )
 		return false;
@@ -470,29 +470,29 @@ bool CameraKeyFramePath::LoadFromDfscript( const void* pathNodePtr )
 	CreateFrames( _numKeyFrames );
 
 	int fi = 0;
-	for ( const dfscript::Node& k : pathNode->kids )
+	for ( const ef2_sv::DataNode& k : pathNode->kids )
 	{
-		if ( !k.bBlock || fi >= _numKeyFrames )
+		if ( !k.isBlock || fi >= _numKeyFrames )
 			continue;
 		Vector pos( 0.0f, 0.0f, 0.0f );
 		Quat quat( 0.0f, 0.0f, 0.0f, 1.0f );
 		float fov = 90.0f;
-		if ( const dfscript::Node* pn = k.Kid( "position" ) )
+		if ( const ef2_sv::DataNode* pn = k.Kid( "position" ) )
 		{
-			if ( !pn->items.empty() && pn->items[0].bVector && pn->items[0].vec.size() >= 3 )
+			if ( !pn->items.empty() && pn->items[0].isVector && pn->items[0].vec.size() >= 3 )
 				pos = Vector( Q_atof( pn->items[0].vec[0].c_str() ),
 							  Q_atof( pn->items[0].vec[1].c_str() ),
 							  Q_atof( pn->items[0].vec[2].c_str() ) );
 		}
-		if ( const dfscript::Node* qn = k.Kid( "quaternion" ) )
+		if ( const ef2_sv::DataNode* qn = k.Kid( "quaternion" ) )
 		{
-			if ( !qn->items.empty() && qn->items[0].bVector && qn->items[0].vec.size() >= 4 )
+			if ( !qn->items.empty() && qn->items[0].isVector && qn->items[0].vec.size() >= 4 )
 				quat.set( Q_atof( qn->items[0].vec[0].c_str() ),
 						  Q_atof( qn->items[0].vec[1].c_str() ),
 						  Q_atof( qn->items[0].vec[2].c_str() ),
 						  Q_atof( qn->items[0].vec[3].c_str() ) );
 		}
-		if ( const dfscript::Node* fn = k.Kid( "fov" ) )
+		if ( const ef2_sv::DataNode* fn = k.Kid( "fov" ) )
 		{
 			if ( !fn->items.empty() )
 				fov = Q_atof( fn->items[0].text.c_str() );
@@ -729,21 +729,20 @@ bool CameraPath::LoadKeyFramedCameraFile( const str& fileName )
 		const int len = gi.FS_ReadFile( filePathName.c_str(), (void **)&raw, true );
 		if ( len >= 8 && raw && strncmp( raw, "@version", 8 ) == 0 )
 		{
-			dfscript::File doc;
-			std::string dfErr;
-			const bool parsed = dfscript::Parse( raw, (size_t)len, filePathName.c_str(), doc, dfErr );
+			ef2_sv::DataTree doc;
+			const bool parsed = ef2_sv::ParseDataTree( raw, (size_t)len, filePathName.c_str(), doc );
 			gi.FS_FreeFile( raw );
-			if ( !parsed || doc.kind != dfscript::Kind::Data )
+			if ( !parsed || !doc.isData )
 			{
-				gi.Printf( "CameraPath: invalid dfscript %s: %s\n", filePathName.c_str(), dfErr.c_str() );
+				gi.Printf( "CameraPath: invalid dfscript %s: %s\n", filePathName.c_str(), doc.error.c_str() );
 				return false;
 			}
-			const dfscript::Node* sec = nullptr;
-			for ( const dfscript::Node& s : doc.sections )
+			const ef2_sv::DataNode* sec = nullptr;
+			for ( const ef2_sv::DataNode& s : doc.sections )
 			{
-				if ( s.bBlock && s.name == "keyframe_camera" ) { sec = &s; break; }
+				if ( s.isBlock && s.name == "keyframe_camera" ) { sec = &s; break; }
 			}
-			const dfscript::Node* p0 = sec ? sec->Kid( "path_0" ) : nullptr;
+			const ef2_sv::DataNode* p0 = sec ? sec->Kid( "path_0" ) : nullptr;
 			if ( !p0 ) return false;
 			_keyFramePath = new CameraKeyFramePath;
 			if ( !_keyFramePath->LoadFromDfscript( p0 ) )

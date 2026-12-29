@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../core/file_loc.h"
 #include "tr_engine_api.h"
 
-#include "../common/tr_public.h"
+#include "client/render_api.h"
 #include "tr_font.h"
 
 

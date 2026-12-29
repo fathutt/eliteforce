@@ -137,8 +137,8 @@ list(APPEND RDVulkanFiles "${CMAKE_SOURCE_DIR}/third_party/volk/volk.c")
 set(RDVulkanRdCommonFiles
 	"${SrcDir}/render/common/image_header.h"
 	"${SrcDir}/render/common/image_header.cpp"
-	"${SrcDir}/render/common/tr_public.h"
-	"${SrcDir}/render/common/tr_types.h"
+	"${SrcDir}/client/render_api.h"
+	"${SrcDir}/core/render_types.h"
 	"${SrcDir}/render/vulkan/tr_common.h"
 	"${SrcDir}/render/vulkan/tr_font.h"
 	"${SrcDir}/render/vulkan/tr_font_sdf.cpp"

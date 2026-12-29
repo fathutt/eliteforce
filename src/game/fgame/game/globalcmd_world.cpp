@@ -1,5 +1,5 @@
 // GAME-11: Decomposed from globalcmd.cpp
-#include "src/core/dfscript.h"
+#include "src/server/hz_asset_bridge.h"
 #include "_pch_cpp.h"
 #include "globalcmd.h"
 #include "scriptmaster.h"
@@ -759,32 +759,31 @@ void CThread::Parse( const char *filename )
 		const int len = gi.FS_ReadFile( filename, (void **)&raw, true );
 		if ( len >= 8 && raw && strncmp( raw, "@version", 8 ) == 0 )
 		{
-			dfscript::File doc;
-			std::string dfErr;
-			if ( dfscript::Parse( raw, (size_t)len, filename, doc, dfErr ) && doc.kind == dfscript::Kind::Data )
+			ef2_sv::DataTree doc;
+			if ( ef2_sv::ParseDataTree( raw, (size_t)len, filename, doc ) )
 			{
 				const int spawnEv = Event::FindEvent( "spawn" );
-				for ( const dfscript::Node &sec : doc.sections )
+				for ( const ef2_sv::DataNode &sec : doc.sections )
 				{
-					if ( !sec.bBlock || !spawnEv ) continue;
+					if ( !sec.isBlock || !spawnEv ) continue;
 					const bool isCam = ( sec.name == "camera_path" );
 					const bool isSnd = ( sec.name == "sound_manager" );
 					if ( !isCam && !isSnd ) continue;
-					for ( const dfscript::Node &entry : sec.kids )
+					for ( const ef2_sv::DataNode &entry : sec.kids )
 					{
-						if ( !entry.bBlock ) continue;
+						if ( !entry.isBlock ) continue;
 						std::string cls = isCam ? "SplinePath" : "";
-						if ( const dfscript::Node *cn = entry.Kid( "classname" ) )
+						if ( const ef2_sv::DataNode *cn = entry.Kid( "classname" ) )
 							if ( !cn->items.empty() ) cls = cn->items[0].text;
 						if ( cls.empty() ) continue;
 						Event *sev = new Event( spawnEv );
 						sev->AddToken( cls.c_str() );
-						for ( const dfscript::Node &prop : entry.kids )
+						for ( const ef2_sv::DataNode &prop : entry.kids )
 						{
-							if ( prop.bBlock || prop.name == "classname" || prop.items.empty() ) continue;
+							if ( prop.isBlock || prop.name == "classname" || prop.items.empty() ) continue;
 							sev->AddToken( prop.name.c_str() );
-							const dfscript::Item &it = prop.items[0];
-							if ( it.bVector )
+							const ef2_sv::DataItem &it = prop.items[0];
+							if ( it.isVector )
 							{
 								std::string joined;
 								for ( size_t vi = 0; vi < it.vec.size(); ++vi )
