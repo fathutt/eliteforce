@@ -6,6 +6,8 @@ class GameplayManager;
 #ifndef __GAMEPLAYMANAGER_H__
 #define __GAMEPLAYMANAGER_H__
 
+#include <memory>
+
 #ifdef GAME_DLL
 #include <game/g_local.h>
 #include <game/actor.h>
@@ -56,13 +58,16 @@ class GameplayManager : public Listener
 		bool			setBase(const str& objname, const str& baseobj);
 		bool			clearPropertyOverrides(const str& objname);
 
-	protected:
-						GameplayManager();
 		virtual		   ~GameplayManager();
 
+	protected:
+						GameplayManager();
+
 	private:
-		static GameplayManager *_theGameplayManager;		// singleton
+		static std::unique_ptr<GameplayManager> _theGameplayManager;		// singleton
 		GameplayDatabase		_gameplayDatabase;
+
+#include <memory>
 
 #ifdef GAME_DLL
 	//------------------------------------------------------------

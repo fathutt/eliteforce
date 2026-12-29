@@ -21,7 +21,7 @@
 #define __BEHAVIORS_SPECIFIC_H__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_idle_util.h"
 #include "work.hpp"
 #include "patrol.hpp"
 #include "helper_node.h"

@@ -26,7 +26,7 @@ class CloseInOnPlayer;
 #define __CLOSE_IN_ON_PLAYER_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -104,7 +104,7 @@ class CloseInOnPlayer : public Behavior
 	private: 
 		closeInOnPlayerStates_t					_state;
 		EntityPtr								_player;
-		Actor								   *_self;
+		SafePtr<Actor> _self;
 
 };
 
@@ -138,7 +138,7 @@ inline void CloseInOnPlayer::Archive( Archiver &arc	)
    // Archive Member Variables
 	ArchiveEnum					( _state, closeInOnPlayerStates_t);
 	arc.ArchiveSafePointer		( &_player						);
-	arc.ArchiveObjectPointer	( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 }  
 
 #endif /* CLOSE_IN_ON_PLAYER_HPP */

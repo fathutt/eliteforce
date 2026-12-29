@@ -14,7 +14,6 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "_pch_cpp.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"
@@ -1372,123 +1371,47 @@ void Actor::NotifyTorsoBehavior( Event * )
 //
 void Actor::InitThinkStrategy()
 	{
-	thinkStrategy = NULL;
-	thinkStrategy = new DefaultThink();
-
-	if ( !thinkStrategy )
-		gi.Error( ERR_FATAL, "Actor Could not create thinkStrategy" );
-
+	thinkStrategy = std::make_unique<DefaultThink>();
 	}
 
-
-//
-// Name:        InitStrategos()
-// Parameters:  None
-// Description: Initalizes the actor's Strategos
-//
 void Actor::InitStrategos()
 	{
-	strategos = NULL;
-	strategos = new DefaultStrategos ( this );
-
-	if ( !strategos )
-		gi.Error( ERR_FATAL, "Actor Could not create strategos" );
+	strategos = std::make_unique<DefaultStrategos>( this );
 	}
 
-
-//
-// Name:        InitEnemyManager()
-// Parameters:  None
-// Description: Initalizes the actor's EnemyManager
-//
 void Actor::InitEnemyManager()
 	{
-	enemyManager = NULL;
-	enemyManager = new EnemyManager( this );
-
-	if ( !enemyManager )
-		gi.Error( ERR_FATAL, "Actor Could not create enemyManager" );
+	enemyManager = std::make_unique<EnemyManager>( this );
 	}
 
-
-//
-// Name:        InitPackageManager()
-// Parameters:  None
-// Description: Initalizes the actor's PackageManager
-//
 void Actor::InitPackageManager()
 	{
-	packageManager = NULL;
-	packageManager = new PackageManager( this );
-		
-	if ( !packageManager )
-		gi.Error( ERR_FATAL, "Actor Could not create packageManager" );
+	packageManager = std::make_unique<PackageManager>( this );
 	}
 
-
-//
-// Name:        InitMovementSubsystem()
-// Parameters:  None
-// Description: Initalizes the actor's MovementSubsystem
-//
 void Actor::InitMovementSubsystem()
 	{
-	movementSubsystem = NULL;
-	movementSubsystem = new MovementSubsystem( this );
-
-	if ( !movementSubsystem )
-		gi.Error( ERR_FATAL, "Actor Could not create movementSubsystem" );
-
+	movementSubsystem = std::make_unique<MovementSubsystem>( this );
 	}
 
-
-//
-// Name:        InitPersonality()
-// Parameters:  None
-// Description: Initialize the actor's Personality
-//
 void Actor::InitPersonality()
 	{
-	personality = NULL;
-	personality = new Personality( this );
-
-	if ( !personality )
-		gi.Error( ERR_FATAL, "Actor Could not create personality" );
+	personality = std::make_unique<Personality>( this );
 	}
 
-
-//
-// Name:        InitCombatSubsystem()
-// Parameters:  None
-// Description: Initialize the actor's CombatSubsystem
-//
 void Actor::InitCombatSubsystem()
 	{
-	combatSubsystem = NULL;
-	combatSubsystem = new CombatSubsystem( this );
-
-	if ( !combatSubsystem )
-		gi.Error( ERR_FATAL, "Actor Could not create personality" );
-
+	combatSubsystem = std::make_unique<CombatSubsystem>( this );
 	}
 
 void Actor::InitHeadWatcher()
    {
-   headWatcher = NULL;
-   headWatcher = new HeadWatcher( this );
-
-  	if ( !headWatcher )
-		gi.Error( ERR_FATAL, "Actor Could not create personality" );
-
+   headWatcher = std::make_unique<HeadWatcher>( this );
    }
 
 void Actor::InitPostureController()
 {
-	postureController = NULL;
-	postureController = new PostureController( this );
-
-	if ( !postureController )
-		gi.Error( ERR_FATAL, "Actor Could not create postureController" );
+	postureController = std::make_unique<PostureController>( this );
 }
 
 void Actor::_notifyGroupOfDamage()
@@ -2147,11 +2070,8 @@ void Actor::SelectClosestEnemy( Event * )
 
 const str Actor::GetStateVar( const str& varName )
 {
-	StateVar			*checkVar = 0;
-		
-	for (int i = 1; i <= stateVarList.NumObjects() ; i++ )
+	for ( const auto& checkVar : stateVarList )
 		{
-		checkVar = stateVarList.ObjectAt( i );
 		if( checkVar->varName == varName )
 			{
 				return checkVar->varValue;
@@ -2308,29 +2228,10 @@ void Actor::ClearCurrentEnemy( Event * )
 //
 void Actor::InitGameComponent()
    {
-	//Here is where the subclass of actorgamecomponents gets set.  If you change the 
-	//game (i.e. a mod or new game ) Change this here too
-	
-	gameComponent = NULL;
-	gameComponent = new EFGameComponent( this );
-
-	if ( !gameComponent )
-		gi.Error( ERR_FATAL, "Actor Could not create gameComponent" );
-	
+	gameComponent = std::make_unique<EFGameComponent>( this );
 	}
 
-
-//
-// Name:        InitSensoryPerception()
-// Parameters:  None
-// Description: Initalizes the actor's SensoryPerception
-//
 void Actor::InitSensoryPerception()
 	{
-	sensoryPerception = NULL;
-	sensoryPerception = new SensoryPerception( this );
-
-	if ( !sensoryPerception )
-		gi.Error( ERR_FATAL, "Actor Could not create sensoryPerception" );
-
+	sensoryPerception = std::make_unique<SensoryPerception>( this );
 	}

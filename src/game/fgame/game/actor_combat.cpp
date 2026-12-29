@@ -14,7 +14,6 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "_pch_cpp.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"
@@ -257,17 +256,6 @@ void Actor::Pain( Event *ev )
 		showPain = false;
 
 
-	// Add to the players action level and (hit) count
-
-	/* if ( damage && !deadflag && ent && ent->isSubclassOf( Player ) )
-		{
-		Player *player = (Player *)ent;
-
-		//player->IncreaseActionLevel( damage / 4.0f );
-		if ( player->p_heuristics )
-			player->p_heuristics->IncrementShotsHit();		
-		} */
-	
 	if ( deadflag )
 		{
 		// Do gib stuff

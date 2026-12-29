@@ -707,18 +707,6 @@ qboolean G_ArchiveLevel( const char *filename, qboolean autosave, qboolean loadi
 		Archiver arc;
 		gentity_t  *edict;
 		
-		// Heuristic Stuff /////////////////////////////////////
-		edict = &g_entities[ 0 ];
-		
-		if ( edict->inuse && edict->entity )
-		{
-			Player *player = (Player *)edict->entity;
-			if ( player->p_heuristics )
-				player->p_heuristics->SaveHeuristics( player );			
-		}
-		//////////////////////////////////////////////
-		
-		
 		if ( loading )
 		{
 			LoadingSavegame = true;

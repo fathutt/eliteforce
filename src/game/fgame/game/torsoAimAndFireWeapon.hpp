@@ -27,7 +27,7 @@ class TorsoAimAndFireWeapon;
 #define __TORSO_AIM_AND_FIRE_WEAPON___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_combat_assist.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -144,7 +144,7 @@ class TorsoAimAndFireWeapon : public Behavior
 		str								_postFireAnim;
 		bool							_fireFailed;
 		bool							_endOnAimFail;
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 		
 
 	};
@@ -191,7 +191,7 @@ inline void TorsoAimAndFireWeapon::Archive( Archiver &arc	)
 	arc.ArchiveBool( &_fireFailed );
 	arc.ArchiveBool( &_endOnAimFail );
 	
-	arc.ArchiveObjectPointer( ( Class ** )&_self				);
+	arc.ArchiveSafePointer( &_self );
 }
 
 

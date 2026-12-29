@@ -293,35 +293,6 @@ typedef enum
    VAR_NORMAL
    } variableType_t;
 
-class TriggerSetVariable : public Trigger
-	{
-	private:
-      str            variableName;
-      str            variableValue;
-      variableType_t variableType;
-	public:
-      CLASS_PROTOTYPE( TriggerSetVariable );
-
-		TriggerSetVariable();
-
-      void           SetVariableName( Event * ev );
-      void           SetVariableValue( Event * ev );
-      void           SetVariable( Event * ev );
-      virtual void   Archive(	Archiver &arc );
-	};
-
-inline void TriggerSetVariable::Archive
-	(
-	Archiver &arc
-	)
-   {
-   Trigger::Archive( arc );
-
-   arc.ArchiveString( &variableName );
-   arc.ArchiveString( &variableValue );
-   ArchiveEnum( variableType, variableType_t );
-   }
-
 class TriggerRelay : public Trigger
 	{
 	public:
@@ -456,44 +427,6 @@ class TriggerSpeaker : public TriggerPlaySound
 				         TriggerSpeaker();
 	};
 
-class RandomSpeaker : public TriggerSpeaker
-	{
-	protected:
-      friend class SoundManager;
-
-      float chance;
-      float mindelay;
-      float maxdelay;
-
-	public:
-      CLASS_PROTOTYPE( RandomSpeaker );
-
-				         RandomSpeaker();
-      void           TriggerSound( Event *ev );
-      void           SetMinDelay( Event *ev );
-      void           SetMaxDelay( Event *ev );
-      void           SetChance( Event *ev );
-
-      void           SetMinDelay( float value );
-      void           SetMaxDelay( float value );
-      void           SetChance( float value );
-      void           ScheduleSound( void );
-
-      virtual void   Archive(	Archiver &arc );
-	};
-
-inline void RandomSpeaker::Archive
-	(
-	Archiver &arc
-	)
-   {
-   TriggerSpeaker::Archive( arc );
-
-   arc.ArchiveFloat( &chance );
-   arc.ArchiveFloat( &mindelay );
-   arc.ArchiveFloat( &maxdelay );
-   }
-
 class TriggerChangeLevel : public Trigger
 	{
 	protected:
@@ -577,193 +510,6 @@ inline void TriggerHurt::Archive
    TriggerUse::Archive( arc );
 
    arc.ArchiveFloat( &damage );
-   }
-
-class TriggerDamageTargets : public Trigger
-	{
-	protected:
-		float		    damage;
-
-	  void		    DamageTargets( Event *ev );
-      void		    SetDamage( Event *ev );
-	  void			setDamage( Event *ev ); // Gameplay version
-
-	public:
-      CLASS_PROTOTYPE( TriggerDamageTargets );
-
-		             TriggerDamageTargets();
-		void	       PassDamage( Event *ev );
-      virtual void Archive(	Archiver &arc );
-	};
-
-inline void TriggerDamageTargets::Archive
-	(
-	Archiver &arc
-	)
-
-   {
-   Trigger::Archive( arc );
-
-   arc.ArchiveFloat( &damage );
-   }
-
-class TriggerCameraUse : public TriggerUse
-	{
-	public:
-      CLASS_PROTOTYPE( TriggerCameraUse );
-
-		void TriggerCamera( Event * ev );
-	};
-
-class TriggerBox : public Trigger
-	{
-	public:
-      CLASS_PROTOTYPE( TriggerBox );
-
-      void           SetMins( Event *ev );
-      void           SetMaxs( Event *ev );
-	};
-
-class TriggerMusic : public Trigger
-	{
-	private:
-      friend class   SoundManager;
-
-      qboolean       oneshot;
-		str				current;
-		str				fallback;
-		str				altcurrent;
-		str				altfallback;
-	public:
-      CLASS_PROTOTYPE( TriggerMusic );
-
-							TriggerMusic();
-		void				SetCurrentMood( Event *ev );
-		void				SetFallbackMood( Event *ev );
-		void				SetAltCurrentMood( Event *ev );
-		void				SetAltFallbackMood( Event *ev );
-		void				ChangeMood(	Event *ev );
-		void				AltChangeMood(	Event *ev );
-      void           SetOneShot( Event *ev );
-
-      void           SetMood( const str &crnt, const str &fback );
-      void           SetAltMood( const str &crnt, const str &fback );
-      void           SetOneShot( qboolean once );
-
-		virtual void Archive(	Archiver &arc );
-	};
-
-inline void TriggerMusic::Archive
-	(
-	Archiver &arc
-	)
-
-   {
-   Trigger::Archive( arc );
-
-   arc.ArchiveBoolean( &oneshot );
-   arc.ArchiveString( &current );
-	arc.ArchiveString( &fallback );
-   arc.ArchiveString( &altcurrent );
-	arc.ArchiveString( &altfallback );
-   }
-
-class TriggerReverb : public Trigger
-	{
-	private:
-      friend class   SoundManager;
-
-      qboolean       oneshot;
-		int				reverbtype;
-		int				altreverbtype;
-      float          reverblevel;
-      float          altreverblevel;
-	public:
-      CLASS_PROTOTYPE( TriggerReverb );
-
-							TriggerReverb();
-		void				SetReverbLevel( Event *ev );
-		void				SetReverbType( Event *ev );
-		void				SetAltReverbType( Event *ev );
-		void				SetAltReverbLevel( Event *ev );
-		void				ChangeReverb(	Event *ev );
-		void				AltChangeReverb(	Event *ev );
-      void           SetOneShot( Event *ev );
-
-      void           SetReverb( int type, float level );
-      void           SetAltReverb( int type, float level );
-      void           SetOneShot( qboolean once );
-
-		virtual void Archive(	Archiver &arc );
-	};
-
-inline void TriggerReverb::Archive
-	(
-	Archiver &arc
-	)
-
-   {
-   Trigger::Archive( arc );
-
-   arc.ArchiveBoolean( &oneshot );
-   arc.ArchiveInteger( &reverbtype );
-	arc.ArchiveInteger( &altreverbtype );
-   arc.ArchiveFloat( &reverblevel );
-	arc.ArchiveFloat( &altreverblevel );
-   }
-
-class TriggerByPushObject : public TriggerOnce
-	{
-   private:
-      str               triggername;
-
-      void              setTriggerName( Event *event );
-
-	public:
-      CLASS_PROTOTYPE( TriggerByPushObject );
-
-      virtual qboolean  respondTo( Entity *other );
-      virtual Entity    *getActivator( Entity *other );
-
-		virtual void      Archive(	Archiver &arc );
-	};
-
-inline void TriggerByPushObject::Archive
-	(
-	Archiver &arc
-	)
-
-   {
-   TriggerOnce::Archive( arc );
-
-	arc.ArchiveString( &triggername );
-   }
-
-class TriggerGivePowerup : public Trigger
-	{
-	private:
-      qboolean       oneshot;
-		str				powerup_name;
-	public:
-      CLASS_PROTOTYPE( TriggerGivePowerup );
-
-							TriggerGivePowerup();
-		void				SetOneShot( Event *ev );
-		void				SetPowerupName( Event *ev );
-		void				GivePowerup( Event *ev );
-		virtual void   Archive(	Archiver &arc );
-	};
-
-inline void TriggerGivePowerup::Archive
-	(
-	Archiver &arc
-	)
-
-   {
-   Trigger::Archive( arc );
-
-   arc.ArchiveBoolean( &oneshot );
-   arc.ArchiveString( &powerup_name );
    }
 
 class TriggerGroupEvent : public Trigger
@@ -939,47 +685,6 @@ inline void TriggerEntryAndExit::Archive( Archiver &arc )
    arc.ArchiveFloat( &_triggernumber );
    }
 
-
-
-//------------------------- CLASS ------------------------------
-//
-// Name:          TriggerVolume
-// Base Class:    Trigger
-//
-// Description:   A TriggerVolume is a normal trigger that responds
-//				  to both entrance (EV_Touch) and exit (EV_LostTouch)
-//				  events.  It is meant to be a base class for other
-//				  triggers that use this functionality.
-//
-// Method of Use: Inheritance by other triggers
-//--------------------------------------------------------------
-class TriggerVolume : public Trigger
-{
-public:
-	CLASS_PROTOTYPE( TriggerVolume );
-	~TriggerVolume()	{ }
-
-	void				HandleTouchEvent( Event *ev );
-	void				HandleContactEvent( Event *ev );
-	void				HandleLostContactEvent( Event *ev );
-	void				HandleSetExitThreadEvent( Event *ev );
-	void				HandleSetEntryThreadEvent( Event *ev );
-
-	virtual void Archive( Archiver &arc );
-
-private:
-	str					_entryThread ;
-	str					_exitThread ;
-};
-
-inline void TriggerVolume::Archive( Archiver &arc )
-{
-   Trigger::Archive( arc );
-
-   arc.ArchiveString( &_entryThread );
-   arc.ArchiveString( &_exitThread );
-}
-
 class TriggerLadder : public Trigger
 {
 public:
@@ -987,5 +692,24 @@ public:
 
 	void				handleTouchEvent( Event *ev );
 };
+
+
+// GAME-11: Shared trigger events across trigger_*.cpp
+extern Event EV_TriggerPush_SetPushSpeed;
+extern Event EV_Trigger_CheckEntList;
+extern Event EV_Trigger_TriggerExit;
+extern Event EV_Trigger_SetPassEvent;
+extern Event EV_Trigger_SetGroupNumber;
+extern Event EV_Trigger_SetRequiredEntity;
+extern Event EV_Trigger_CheckReady;
+extern Event EV_Trigger_SetEntryThread;
+extern Event EV_Trigger_SetExitThread;
+extern Event EV_Trigger_AltSetEntryThread;
+extern Event EV_Trigger_AltSetExitThread;
+extern Event EV_Trigger_Hack_SetTriggerParms;
+extern Event EV_Trigger_Hack_GetForceFieldNumber;
+extern Event EV_Trigger_Hack_GetTriggerNumber;
+extern Event EV_Trigger_SetEnter;
+extern Event EV_Trigger_EntityExit;
 
 #endif /* trigger.h */

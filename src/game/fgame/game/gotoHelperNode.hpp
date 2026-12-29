@@ -26,7 +26,7 @@ class GotoHelperNode;
 #define __GOTO_HELPER_NODE___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -113,7 +113,7 @@ class GotoHelperNode : public Behavior
 	//-------------------------------------
 	private: 
 		GotoHelperNodeStates_t			_state;		 				
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 
 		static const float				NODE_RADIUS;
 
@@ -152,7 +152,7 @@ inline void GotoHelperNode::Archive( Archiver &arc	)
 	// Archive Member Variables
 	//
 	ArchiveEnum				( _state, GotoHelperNodeStates_t   );	
-	arc.ArchiveObjectPointer( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 }
 
 #endif /* __GOTO_HELPER_NODE___ */

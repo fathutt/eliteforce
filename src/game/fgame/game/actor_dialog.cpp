@@ -20,7 +20,6 @@
 //#include "g_local.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"

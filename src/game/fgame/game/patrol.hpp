@@ -25,6 +25,9 @@ class Patrol;
 #ifndef __PATROL_HPP__
 #define __PATROL_HPP__
 
+#include "behavior.h"
+#include "behaviors_movement.h"
+
 //------------------------- CLASS ------------------------------
 //
 // Name:          Patrol

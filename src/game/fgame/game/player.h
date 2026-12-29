@@ -37,12 +37,14 @@ class HoldableItem;
 #include "navigate.h"
 #include "misc.h"
 #include "bspline.h"
+#include <memory>
+#include <vector>
+
 #include "camera.h"
 #include "specialfx.h"
 #include "characterstate.h"
 #include "actor.h"
 #include "vehicle.h"
-#include "playerheuristics.h"
 
 extern Event EV_Player_EndLevel;
 extern Event EV_Player_GiveCheat;
@@ -59,7 +61,6 @@ extern Event EV_Player_DoStats;
 extern Event EV_Player_DeadBody;
 extern Event EV_Weapon_DonePutaway;
 extern Event EV_Weapon_TargetIdleThink;
-extern Event EV_Driver_AnimDone;
 extern Event EV_Weapon_DoneAnimating;
 extern Event EV_Player_DoUse;
 extern Event EV_ViewThing_SpawnFromTS;
@@ -193,7 +194,6 @@ class Player : public Sentient
 	private:
 		friend class		Camera;
 		friend class		Vehicle;
-		friend class		HorseVehicle;
 
 		static movecontrolfunc_t MoveStartFuncs[];
 
@@ -216,7 +216,7 @@ class Player : public Sentient
 		qboolean			shield_active;
 
 		qboolean						dual_wield_active;
-		Container<WeaponSetItem *>	dual_wield_weaponlist;
+		std::vector<std::unique_ptr<WeaponSetItem>>	dual_wield_weaponlist;
 
 		WeaponPtr			holsteredWeapons[MAX_ACTIVE_WEAPONS];
 
@@ -388,7 +388,7 @@ class Player : public Sentient
 		Container<Conditional *>	legs_conditionals;
 		Container<Conditional *>	torso_conditionals;
 		Container<ActorPtr>			finishableList;
-		Container<FinishingMove *>	finishingMoveList;
+		std::vector<std::unique_ptr<FinishingMove>>	finishingMoveList;
 
 		SafePtr<Powerup>		_powerup;
 		SafePtr<Rune>			_rune;
@@ -400,7 +400,7 @@ class Player : public Sentient
 		bool				_doDamageScreenFlash;
 		bool				_isThirdPerson;
 
-		Actor*				_finishActor;
+		ActorPtr			_finishActor;
 		str					_finishState;
 		bool				_doingFinishingMove;
 
@@ -602,7 +602,6 @@ class Player : public Sentient
 		void				TurnUpdate( Event *ev );
 		void				TurnLegs( Event *ev );
 		void				DontTurnLegs( Event *ev );
-		void				PassEventToVehicle( Event *ev );
 
 		// Init Functions
 		void				Init( void );
@@ -618,7 +617,6 @@ class Player : public Sentient
 		void				InitState( void );
 		void				InitHealth( void );
 		void				InitInventory( void );
-		void				InitStats( void );
 		void				ChooseSpawnPoint( void );
 		void				EndLevel( Event *ev );
 		void				Respawn( Event *ev );
@@ -928,13 +926,8 @@ class Player : public Sentient
 		void				SetProjDetonate(qboolean value);
 		void				ProjDetonate(Event *ev);
 
-		//Player Heuristics
-		PlayerHeuristics	*p_heuristics;
-		void				ShowHeuristics( Event *ev );
-
-		void				ReloadTiki( Event *ev );
-
 		//Objective Updates
+		void				ReloadTiki( Event *ev );
 		void				LoadObjectives( Event* ev );
 		void				SetObjectiveComplete( Event *ev );
 		void				SetObjectiveFailed( Event *ev );
@@ -1168,7 +1161,6 @@ inline void Player::Archive( Archiver &arc )
 	{
 	str tempStr;
 	int i, num;
-	WeaponSetItem *tempDualWeapon;
 
 	Sentient::Archive( arc );
 
@@ -1240,24 +1232,24 @@ inline void Player::Archive( Archiver &arc )
 	arc.ArchiveBoolean( &dual_wield_active );
 
 	if ( arc.Saving() )
-		num = dual_wield_weaponlist.NumObjects();
+		num = (int)dual_wield_weaponlist.size();
 	else
-		dual_wield_weaponlist.ClearObjectList();
+		dual_wield_weaponlist.clear();
 
 	arc.ArchiveInteger( &num );
 
-	for( i = 1; i <= num; i++ )
+	for( i = 0; i < num; i++ )
 		{
 		if ( arc.Saving() )
 			{
-			tempDualWeapon = dual_wield_weaponlist.ObjectAt( i );
+			dual_wield_weaponlist[ i ]->Archive( arc );
 			}
 		else
 			{
-			tempDualWeapon = new WeaponSetItem;
-			dual_wield_weaponlist.AddObject( tempDualWeapon );
+			auto tempDualWeapon = std::make_unique<WeaponSetItem>();
+			tempDualWeapon->Archive( arc );
+			dual_wield_weaponlist.push_back( std::move( tempDualWeapon ) );
 			}
-		tempDualWeapon->Archive( arc );
 		}
 
 	for( i = 0; i < MAX_ACTIVE_WEAPONS; i++ )
@@ -1518,29 +1510,24 @@ inline void Player::Archive( Archiver &arc )
 
 	if ( arc.Saving() )
 		{
-		numEntries = finishingMoveList.NumObjects();
+		numEntries = (int)finishingMoveList.size();
 		arc.ArchiveInteger( &numEntries );
 
-		FinishingMove * eptr;
-		for ( int i = 1 ; i <= numEntries ; i++ )
+		for ( const auto& fm : finishingMoveList )
 			{
-			eptr = finishingMoveList.ObjectAt( i );
-			arc.ArchiveObjectPointer( (Class **)&eptr );			
+			arc.ArchiveObject( fm.get() );
 			}
 		}
 	else
 		{
-		FinishingMove *eptr = NULL;
-		FinishingMove **eptrptr;
+		finishingMoveList.clear();
 		arc.ArchiveInteger( &numEntries );
 
-		finishingMoveList.Resize( numEntries );
-
-		for ( int i = 1 ; i <= numEntries ; i++ )
+		for ( int i = 0 ; i < numEntries ; i++ )
 			{
-			finishingMoveList.AddObject( eptr );
-			eptrptr = &finishingMoveList.ObjectAt( i );
-			arc.ArchiveObjectPointer( (Class **)eptrptr );		
+			auto fm = std::make_unique<FinishingMove>();
+			arc.ArchiveObject( fm.get() );
+			finishingMoveList.push_back( std::move( fm ) );
 			}
 		}
 
@@ -1552,7 +1539,7 @@ inline void Player::Archive( Archiver &arc )
 	arc.ArchiveBool( &_canTransferEnergy );
 	arc.ArchiveBool( &_doDamageScreenFlash );
 	arc.ArchiveBool( &_isThirdPerson );
-	arc.ArchiveObjectPointer( (Class **)&_finishActor );
+	arc.ArchiveSafePointer( &_finishActor );
 	arc.ArchiveString( &_finishState );
 	arc.ArchiveBool( &_doingFinishingMove );
 

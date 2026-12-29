@@ -27,7 +27,7 @@ class Talk;
 #define __TALK_HPP___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behavior_watch.h"
 
 //------------------------- CLASS ------------------------------
 //

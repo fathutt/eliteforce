@@ -427,8 +427,7 @@ void Player::handleUseEntity(Entity *ent, float real_dist)
 		{
 			// Our count is 0, we can't use this entity anymore,
 			// so delete the useData for him.
-			delete ent->useData;
-			ent->useData = NULL;
+			ent->useData.reset();
 			clearActionType();
 			return;
 		}
@@ -916,12 +915,6 @@ void Player::setTargeted( bool targeted )
 		{
 		gi.SendServerCommand( entnum, "stufftext \"ui_removehud targetedhud\"\n");
 		}
-}
-
-void Player::PassEventToVehicle( Event *ev )
-{
-	if ( vehicle )
-		vehicle->HandleEvent( ev );
 }
 
 void Player::UseSpecifiedEntity( Event *ev )
@@ -1847,13 +1840,12 @@ void Player::pointOfView( Event *ev )
 
 void Player::HandleFinishableList()
 {
-	int i,j;
+	int i;
 	for ( i=1; i<=finishableList.NumObjects(); i++ )
 	{
 		Actor *act = finishableList.ObjectAt(i);
-		for ( j=1; j<=finishingMoveList.NumObjects(); j++ )
+		for ( const auto &fm : finishingMoveList )
 		{
-			FinishingMove *fm = finishingMoveList.ObjectAt(j);
 			float fovdot = cos( DEG2RAD( fm->coneangle * 0.5f) );
 			Vector delta = ( act->origin ) - origin;
 			if ( delta.length() > fm->distance )
@@ -1920,7 +1912,7 @@ void Player::addFinishingMove( Event *ev )
 	if ( ev->NumArgs() > 5 )
 		chance = ev->GetFloat( 6 );
 
-	FinishingMove *fm = new FinishingMove();
+	auto fm = std::make_unique<FinishingMove>();
 	fm->statename = state;
 	if ( dirstr == "front" )
 		fm->direction = 0;
@@ -1937,30 +1929,12 @@ void Player::addFinishingMove( Event *ev )
 	fm->enemyyaw = eyaw;
 	fm->chance = chance;
 
-	finishingMoveList.AddObject(fm);
+	finishingMoveList.push_back( std::move( fm ) );
 }
 
-//--------------------------------------------------------------
-//
-// Name:			clearFinishingMove
-// Class:			Player
-//
-// Description:		Clears the finishing move list.
-//
-// Parameters:		Event *ev -- no params
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 void Player::clearFinishingMove( Event * )
 {
-	int i;
-	for ( i=1; i<=finishingMoveList.NumObjects(); i++ )
-	{
-		FinishingMove *fm = finishingMoveList.ObjectAt(i);
-		delete fm;
-	}
-	finishingMoveList.FreeObjectList();
+	finishingMoveList.clear();
 }
 
 //--------------------------------------------------------------

@@ -44,6 +44,8 @@ class Entity;
 #define __ENTITY_H__
 
 #include "program.h"
+#include <memory>
+
 #include "g_local.h"
 #include "class.h"
 #include "vector.h"
@@ -272,11 +274,11 @@ class BindInfo
 
 	// Team variables
 	str				moveteam;
-	Entity			*teamchain;
-	Entity 			*teammaster;
+	EntityPtr		teamchain;
+	EntityPtr		teammaster;
 
 	// Binding variables
-	Entity 			*bindmaster;
+	EntityPtr		bindmaster;
 	qboolean		bind_use_my_angles;
 	//Vector		localorigin;
 	//Vector		localangles;
@@ -318,14 +320,14 @@ inline void BindInfo::Archive(Archiver &arc)
 		arc.ArchiveInteger( &children[ i ] );
 		}
 	arc.ArchiveString( &moveteam );
-	arc.ArchiveObjectPointer( ( Class ** )&teamchain );
-	arc.ArchiveObjectPointer( ( Class ** )&teammaster );
-	arc.ArchiveObjectPointer( ( Class ** )&bindmaster );
+	arc.ArchiveSafePointer( &teamchain );
+	arc.ArchiveSafePointer( &teammaster );
+	arc.ArchiveSafePointer( &bindmaster );
 	arc.ArchiveBoolean( &bind_use_my_angles );
 	arc.ArchiveBoolean( &detach_at_death );
 	}
 
-BindInfo *CreateBindInfo( void );
+std::unique_ptr<BindInfo> CreateBindInfo( void );
 
 typedef struct 
 	{
@@ -478,11 +480,11 @@ class Entity : public Listener
 
 		Animate						*animate;
 		Mover						*mover;
-		BindInfo					*bind_info;
+		std::unique_ptr<BindInfo>	bind_info;
 		MorphInfo					*morph_info;
 		Program						*ObjectProgram;
 		DamageModificationSystem	*damageModSystem;
-		UseData						*useData;
+		std::unique_ptr<UseData>	useData;
 
 		void				Setup();
 

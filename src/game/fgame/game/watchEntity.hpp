@@ -26,7 +26,6 @@ class WatchEntity;
 #define __WATCH_ENTITY_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "rotateToEntity.hpp"
 
 //------------------------- CLASS ------------------------------

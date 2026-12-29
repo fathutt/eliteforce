@@ -108,7 +108,7 @@ class ScriptThread : public Listener
 		Container<int>			updateList;
 		float						waitUntil;
 		str						waitingFor;
-		ScriptThread			*waitingForThread;
+		SafePtr<ScriptThread>	waitingForThread;
       str						waitingForVariable;
       str						waitingForDeath;
       qboolean             waitingForPlayer;
@@ -267,7 +267,7 @@ inline void ScriptThread::Archive
 
    arc.ArchiveFloat( &waitUntil );
    arc.ArchiveString( &waitingFor );
-   arc.ArchiveObjectPointer( ( Class ** )&waitingForThread );
+   arc.ArchiveSafePointer( &waitingForThread );
    arc.ArchiveString( &waitingForVariable );
    arc.ArchiveString( &waitingForDeath );
    arc.ArchiveBoolean( &waitingForPlayer );
@@ -284,7 +284,7 @@ class ThreadMarker : public Class
 		qboolean					doneProcessing;
 		float						waitUntil;
 		str						waitingFor;
-		ScriptThread			*waitingForThread;
+		SafePtr<ScriptThread>	waitingForThread;
       str						waitingForVariable;
       str						waitingForDeath;
       qboolean             waitingForPlayer;
@@ -304,7 +304,7 @@ inline void ThreadMarker::Archive
    arc.ArchiveBoolean( &doneProcessing );
    arc.ArchiveFloat( &waitUntil );
    arc.ArchiveString( &waitingFor );
-   arc.ArchiveObjectPointer( ( Class ** )&waitingForThread );
+   arc.ArchiveSafePointer( &waitingForThread );
    arc.ArchiveString( &waitingForVariable );
    arc.ArchiveString( &waitingForDeath );
    arc.ArchiveBoolean( &waitingForPlayer );
@@ -316,7 +316,7 @@ inline void ThreadMarker::Archive
 class ScriptMaster : public Listener
 	{
 	protected:
-		CThread							    *currentThread;
+		ThreadPtr						    currentThread;
 		Container<CThread *>			    Threads;		
 		int								    threadIndex;
       qboolean                       player_ready;
@@ -366,7 +366,7 @@ inline void ScriptMaster::Archive
 
    Listener::Archive( arc );
 
-   arc.ArchiveObjectPointer( ( Class ** )&currentThread );
+   arc.ArchiveSafePointer( &currentThread );
 
    if ( arc.Saving() )
       num = Threads.NumObjects();

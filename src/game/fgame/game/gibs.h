@@ -28,7 +28,7 @@ class Gib : public Entity
    private:
       int      sprayed;
       float    scale;
-      Entity   *blood;
+      EntityPtr blood;
 		str		blood_splat_name;
 		float		blood_splat_size;
 		str		blood_spurt_name;
@@ -61,7 +61,7 @@ inline void Gib::Archive
 
    arc.ArchiveBoolean( &sprayed );
    arc.ArchiveFloat( &scale );
-   arc.ArchiveObjectPointer( ( Class ** )&blood );
+   arc.ArchiveSafePointer( &blood );
    arc.ArchiveString( &blood_splat_name );
    arc.ArchiveFloat( &blood_splat_size );
    arc.ArchiveString( &blood_spurt_name );

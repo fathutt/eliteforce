@@ -30,7 +30,7 @@ class PowerupBase : public Item
 {
 	protected:
 
-		Sentient				*_owner;
+		SentientPtr				_owner;
 		str						_modelName;
 
 		str						_modelToAttachOnUse;
@@ -86,7 +86,7 @@ inline void PowerupBase::Archive( Archiver &arc )
 {
 	Item::Archive( arc );
 
-	arc.ArchiveObjectPointer( ( Class ** )&_owner );
+	arc.ArchiveSafePointer( &_owner );
 	arc.ArchiveString( &_modelName );
 	arc.ArchiveString( &_modelToAttachOnUse );
 	arc.ArchiveString( &_modelToAttachOnUseTag );

@@ -214,7 +214,7 @@ void HealthInventoryItem::processGameplayData( Event * )
 	if ( useanim.length() || usethread.length() || usetype.length() )
 	{
 		if ( !useData )
-			useData = new UseData();
+			useData = std::make_unique<UseData>();
 		
 		useData->setUseAnim(useanim);
 		useData->setUseThread(usethread);

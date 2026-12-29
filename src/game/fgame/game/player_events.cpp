@@ -213,14 +213,6 @@ Event EV_Player_ActorInfo
 	"actor_number",
 	"Prints info on the specified actor."
 );
-Event EV_Player_ShowHeuristics
-(
-	"showheuristics",
-	EV_CHEAT,
-	NULL,
-	NULL,
-	"Shows the current heuristic numbers"
-);
 Event EV_Player_KillEnt
 (
 	"killent",
@@ -1318,7 +1310,6 @@ CLASS_DECLARATION( Sentient, Player, "player" )
 	{ &EV_Player_ResetState,								&Player::ResetState },
 	{ &EV_Player_WhatIs,									&Player::WhatIs },
 	{ &EV_Player_ActorInfo,									&Player::ActorInfo },
-	{ &EV_Player_ShowHeuristics,							&Player::ShowHeuristics	},
 	{ &EV_Player_KillEnt,									&Player::KillEnt },
 	{ &EV_Player_RemoveEnt,									&Player::RemoveEnt },
 	{ &EV_Player_KillClass,									&Player::KillClass },
@@ -1457,9 +1448,6 @@ CLASS_DECLARATION( Sentient, Player, "player" )
 
 	{ &EV_Player_AddHud,									&Player::addHud },
 	{ &EV_Player_RemoveHud,									&Player::removeHud },
-		   
-	//Vehicle Event Handoff
-	{ &EV_Driver_AnimDone,									&Player::PassEventToVehicle },
 
 	{ &EV_Warp,												&Player::warp },
 	{ &EV_Player_KillAllDialog,								&Player::killAllDialog	},

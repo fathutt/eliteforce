@@ -26,7 +26,6 @@ class GotoHelperNodeNearestEnemy;
 #define __GOTO_HELPER_NODE_NEAREST_ENEMY__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "gotoHelperNode.hpp"
 
 //------------------------- CLASS ------------------------------
@@ -118,7 +117,7 @@ class GotoHelperNodeNearestEnemy : public Behavior
 		HelperNodePtr					_node;
 		EntityPtr						_currentEnemy;
 
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 
 
 	};
@@ -147,7 +146,7 @@ inline void GotoHelperNodeNearestEnemy::Archive( Archiver &arc	)
 	ArchiveEnum				( _state, GotoHelperNodeStates_t   );
 	arc.ArchiveSafePointer	( &_node						);
 	arc.ArchiveSafePointer	( &_currentEnemy					);
-	arc.ArchiveObjectPointer( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 }
 
 #endif /* __GOTO_HELPER_NODE_NEAREST_ENEMY__ */

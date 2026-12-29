@@ -28,14 +28,15 @@ class FindEnemyMovement;
 #ifndef __ACTOR_H__
 #define __ACTOR_H__
 
+#include <memory>
+#include <vector>
+
 #include "g_local.h"
 #include "weapon.h"
 #include "sentient.h"
 #include "container.h"
 #include "navigate.h"
 #include "behavior.h"
-#include "behaviors_general.h"
-#include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "characterstate.h"
 #include "actorstrategies.h"
@@ -290,7 +291,7 @@ class Actor : public Sentient
 		str							ondamage_thread;
 		str							alert_thread;
 		str							idle_thread;
-		Container<threadlist_t *>	threadList;
+		std::vector<std::unique_ptr<threadlist_t>>	threadList;
 		
 		//----------------------------------------------------------
 		// Pain and Miscellaneous Damage
@@ -525,7 +526,7 @@ class Actor : public Sentient
 		// Like other stuff, we need to take a long look
 		// at these things
 		//-----------------------------------------------------
-		Container<StateVar *>			stateVarList;
+		std::vector<std::unique_ptr<StateVar>>	stateVarList;
 		EntityPtr						trigger;				
 		str								command;		
 		str								idle_state_name;
@@ -558,17 +559,17 @@ class Actor : public Sentient
 		// We need a couple more of these, specifically one 
 		// for dialog, and another for "thread" management
 		//------------------------------------------------------
-		ActorThink						*thinkStrategy;
-		ActorGameComponent				*gameComponent;
-		SensoryPerception				*sensoryPerception;
-		Strategos						*strategos;
-		EnemyManager					*enemyManager;
-		PackageManager					*packageManager;
-		MovementSubsystem				*movementSubsystem;
-		Personality						*personality;
-		CombatSubsystem					*combatSubsystem;
-		HeadWatcher						*headWatcher;
-		PostureController				*postureController;
+		std::unique_ptr<ActorThink>			thinkStrategy;
+		std::unique_ptr<ActorGameComponent>	gameComponent;
+		std::unique_ptr<SensoryPerception>	sensoryPerception;
+		std::unique_ptr<Strategos>			strategos;
+		std::unique_ptr<EnemyManager>		enemyManager;
+		std::unique_ptr<PackageManager>		packageManager;
+		std::unique_ptr<MovementSubsystem>	movementSubsystem;
+		std::unique_ptr<Personality>		personality;
+		std::unique_ptr<CombatSubsystem>	combatSubsystem;
+		std::unique_ptr<HeadWatcher>		headWatcher;
+		std::unique_ptr<PostureController>	postureController;
 		
 		//------------------------------------------------------
 		// 1st Playable Hack

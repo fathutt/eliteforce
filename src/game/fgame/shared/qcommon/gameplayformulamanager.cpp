@@ -223,77 +223,27 @@ bool GameplayFormulaOperand::parseOperand(Script &formulaFile, const str& consta
 //--------------------------------------------------------------
 GameplayFormula::GameplayFormula()
 {
-	_operandList.ClearObjectList();
 }
 
-//--------------------------------------------------------------
-//
-// Name:			~GameplayFormula
-// Class:			GameplayFormula
-//
-// Description:		Destructor
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 GameplayFormula::~GameplayFormula()
 {
-	int i;
-	for ( i=1; i<=_operandList.NumObjects(); i++ )
-	{
-		GameplayFormulaOperand *gpfo = _operandList.ObjectAt(i);
-		delete gpfo;
-	}
-
-	_operandList.ClearObjectList();
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			getResult
-// Class:			GameplayFormula
-//
-// Description:		Gets the result of a formula given it's the data
-//
-// Parameters:		const GameplayFormulaData& formulaData -- Data to use
-//
-// Returns:			float -- The result, or 1.0 if there's a problem
-//
-//--------------------------------------------------------------
 float GameplayFormula::getResult(const GameplayFormulaData& formulaData)
 {
 	float finalResult = 1.0f;
 
-	int i;
-	for ( i=1; i<=_operandList.NumObjects(); i++ )
+	for ( const auto& gpfo : _operandList )
 	{
-		GameplayFormulaOperand *gpfo = _operandList.ObjectAt(i);
 		finalResult *= gpfo->getResult(formulaData);
 	}
 
 	return finalResult;
 }
 
-//--------------------------------------------------------------
-//
-// Name:			paraseFormula
-// Class:			GameplayFormula
-//
-// Description:		Parses the formula
-//
-// Parameters:		Script &formulaFile -- The file to parse
-//					const str& name -- The token
-//
-// Returns:			
-//
-//--------------------------------------------------------------
 bool GameplayFormula::parseFormula(Script &formulaFile, const str& name)
 {
 	const char *token;
-	GameplayFormulaOperand *gpfo;
 	
 	if ( name != "FORMULA" )
 		return false;
@@ -317,12 +267,11 @@ bool GameplayFormula::parseFormula(Script &formulaFile, const str& name)
 		if ( token[0] == '}' )
 			return true;
 
-		gpfo = new GameplayFormulaOperand();
+		auto gpfo = std::make_unique<GameplayFormulaOperand>();
 		if ( gpfo->parseOperand(formulaFile, token) )
-			_operandList.AddObject(gpfo);
+			_operandList.push_back(std::move(gpfo));
 		else
 		{
-			delete gpfo;
 			return false;
 		}
 	}
@@ -331,88 +280,22 @@ bool GameplayFormula::parseFormula(Script &formulaFile, const str& name)
 	return false;
 }
 
-
-////////////////////////////////////////////////////////////////
-//
-//		GameplayFormulaManager CLASS
-//
-////////////////////////////////////////////////////////////////
-
-//--------------------------------------------------------------
-//
-// Name:			GameplayFormulaManager
-// Class:			GameplayFormulaManager
-//
-// Description:		Constructor
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 GameplayFormulaManager::GameplayFormulaManager()
 {
-	_variableList.ClearObjectList();
-	_formulaList.ClearObjectList();
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			~GameplayFormulaManager
-// Class:			GameplayFormulaManager
-//
-// Description:		Destructor
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 GameplayFormulaManager::~GameplayFormulaManager()
 {
-	int i;
-	for ( i=1; i<=_variableList.NumObjects(); i++ )
-	{
-		GameplayFormulaVariable *gpfv = _variableList.ObjectAt(i);
-		delete gpfv;
-	}
-
-	for ( i=1; i<=_formulaList.NumObjects(); i++ )
-	{
-		GameplayFormula *gpf = _formulaList.ObjectAt(i);
-		delete gpf;
-	}
-
-	_variableList.FreeObjectList();
-	_formulaList.FreeObjectList();
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			getFormulaResult
-// Class:			GameplayFormulaManager
-//
-// Description:		Gets the result of a formula given it's name and the data
-//
-// Parameters:		const str& formulaName -- Name of the formula to use
-//					const GameplayFormulaData& formulaData -- Data to use
-//
-// Returns:			float -- The result, or 1.0 if there's a problem
-//
-//--------------------------------------------------------------
 float GameplayFormulaManager::getFormulaResult(const str& formulaName, const GameplayFormulaData& formulaData)
 {
 	float finalResult = 1.0f;
 
-	int i;
-	for ( i=1; i<=_formulaList.NumObjects(); i++ )
+	for ( const auto& gpf : _formulaList )
 	{
-		GameplayFormula *gpf = _formulaList.ObjectAt(i);
 		if ( gpf->getName() == formulaName )
 		{
-			// Found the matching formula, get the result.
 			finalResult = gpf->getResult(formulaData);
 			return finalResult;
 		}
@@ -421,24 +304,10 @@ float GameplayFormulaManager::getFormulaResult(const str& formulaName, const Gam
 	return finalResult;
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			parseFile
-// Class:			GameplayFormulaManager
-//
-// Description:		Reads and parses the formula file
-//
-// Parameters:		const str& filename -- Name of the file
-//
-// Returns:			bool -- sucessful parse or not
-//
-//--------------------------------------------------------------
 bool GameplayFormulaManager::parseFile(const str& filename)
 {
 	Script			formulaFile;
 	const char		*token;
-	GameplayFormula	*gpformula;
 
 	if ( !gi.FS_Exists(filename.c_str()) )
 		return false;
@@ -453,12 +322,11 @@ bool GameplayFormulaManager::parseFile(const str& filename)
 		if ( strcmp(token, "FORMULA") )
 			return false;
 
-		gpformula = new GameplayFormula();
+		auto gpformula = std::make_unique<GameplayFormula>();
 		if ( gpformula->parseFormula(formulaFile, token) )
-			_formulaList.AddObject(gpformula);
+			_formulaList.push_back(std::move(gpformula));
 		else
 		{
-			delete gpformula;
 			return false;
 		}
 	}
@@ -481,10 +349,8 @@ bool GameplayFormulaManager::parseFile(const str& filename)
 //--------------------------------------------------------------
 bool GameplayFormulaManager::hasFormula(const str& formulaName)
 {
-	int i;
-	for ( i=1; i<=_formulaList.NumObjects(); i++ )
+	for ( const auto& gpf : _formulaList )
 	{
-		GameplayFormula *gpf = _formulaList.ObjectAt(i);
 		if ( gpf->getName() == formulaName )
 			return true;
 	}

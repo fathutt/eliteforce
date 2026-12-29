@@ -69,15 +69,3 @@ inline void Rain::Archive
       }
    }
 
-
-class PuffDaddy : public Entity
-   {
-   private:
-      void Touch( Event *ev );
-      void Idle( Event *ev );
-
-   public:
-      CLASS_PROTOTYPE( PuffDaddy );
-      PuffDaddy();
-   };
-

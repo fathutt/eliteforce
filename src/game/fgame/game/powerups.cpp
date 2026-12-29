@@ -270,7 +270,7 @@ void Powerup::update( float frameTime )
 	{
 		if ( _owner->isSubclassOf( Player ) )
 		{
-			Player *player = (Player *)_owner;
+			Player *player = (Player *)(Sentient *)_owner;
 			player->setItemText( getIcon(), va( "$$Item-%s$$ $$TimeRanOut$$", getName().c_str() ) );
 		}
 
@@ -283,7 +283,7 @@ void Powerup::update( float frameTime )
 	if ( _owner && _owner->isSubclassOf( Player ) )
 	{
 		str shaderName;
-		Player *player = (Player *)_owner;
+		Player *player = (Player *)(Sentient *)_owner;
 
 		getShaderToDisplayOnUse( shaderName );
 

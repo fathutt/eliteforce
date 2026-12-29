@@ -85,7 +85,7 @@ class ScriptSlave : public Trigger
 		Vector				TotalRotation;
 		Vector				ForwardDir;
 		float				speed;
-		Waypoint			*waypoint;
+		SafePtr<Waypoint>	waypoint;
 		float				traveltime;
 		BSpline				*splinePath;
 		float				splineTime;
@@ -276,7 +276,7 @@ inline void ScriptSlave::Archive( Archiver &arc )
 
 	arc.ArchiveVector( &ForwardDir );
 	arc.ArchiveFloat( &speed );
-	arc.ArchiveObjectPointer( ( Class ** )&waypoint );
+	arc.ArchiveSafePointer( &waypoint );
 	arc.ArchiveFloat( &traveltime );
 
 	if ( arc.Saving() )
@@ -390,5 +390,9 @@ inline void ScriptSkyOrigin::Archive( Archiver &arc )
 	arc.ArchiveFloat( &translation_multiplier );
 	arc.ArchiveFloat( &max_distance );
 }
+
+
+extern Event EV_ScriptSlave_MoveDone;
+extern Event EV_ScriptSlave_FollowingPath;
 
 #endif /* scriptslave.h */

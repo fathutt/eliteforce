@@ -1122,26 +1122,20 @@ qboolean Player::checkdualwield( Conditional & )
 
 qboolean Player::checkdualweapons( Conditional &condition )
 {
-	int i,j;
-	
-	for ( i=1; i<=condition.numParms(); i++ )
+	for ( int i = 1; i <= condition.numParms(); i++ )
 	{
-		str weaponName;
-		weaponName = condition.getParm( i );
-		
-		for ( j=1; j<=dual_wield_weaponlist.NumObjects(); j++ )
+		str weaponName = condition.getParm( i );
+		bool found = false;
+		for ( const auto &dw : dual_wield_weaponlist )
 		{
-			WeaponSetItem *dw;
-			dw = dual_wield_weaponlist.ObjectAt( j );
-			
 			if ( dw->name == weaponName )
-            {
-				goto out;
-            }
+			{
+				found = true;
+				break;
+			}
 		}
-		return qfalse;
-out:
-		;
+		if ( !found )
+			return qfalse;
 	}
 	
 	return qtrue;

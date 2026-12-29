@@ -141,14 +141,6 @@ inline void RandomSpawn::Archive
    arc.ArchiveFloat( &max_time );
    }
 
-class ReSpawn : public Spawn
-	{
-   protected:
-		virtual void	DoSpawn( Event *ev );
- 	public:
-      CLASS_PROTOTYPE( ReSpawn );
-	};
-
 class SpawnOutOfSight : public Spawn
 	{
 	private:

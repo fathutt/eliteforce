@@ -1379,7 +1379,7 @@ void Entity::buildUseData
 {
 	if ( useData ) return ;
 
-	useData = new UseData();
+	useData = std::make_unique<UseData>();
 }
 
 

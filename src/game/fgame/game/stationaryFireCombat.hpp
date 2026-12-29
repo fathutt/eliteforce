@@ -27,7 +27,7 @@ class StationaryFireCombat;
 #define __STATIONARY_FIRE_COMBAT___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_combat_assist.h"
 #include "gotoHelperNode.hpp"
 #include "rotateToEntity.hpp"
 
@@ -150,7 +150,7 @@ class StationaryFireCombat : public Behavior
 		EntityPtr						_currentEnemy;
 		bool							_animDone;	
 		bool							_canAttack;
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 		
 
 	};
@@ -187,7 +187,7 @@ inline void StationaryFireCombat::Archive( Archiver &arc	)
 	arc.ArchiveSafePointer	( &_currentEnemy					);
 	arc.ArchiveBool			( &_animDone						);
 	arc.ArchiveBool			( &_canAttack						);
-	arc.ArchiveObjectPointer( ( Class ** )&_self				);
+	arc.ArchiveSafePointer( &_self );
 }
 
 

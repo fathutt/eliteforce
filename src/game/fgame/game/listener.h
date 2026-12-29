@@ -1349,4 +1349,18 @@ inline qboolean Listener::ValidEvent
 	return ( c->responseLookup[ ev ] != NULL );
 	}
 
+
+// GAME-11: Shared Event/Listener globals between event.cpp and listener.cpp
+extern "C" { extern int numEvents; extern int numFreeEvents; }
+extern cvar_t *g_showevents;
+extern cvar_t *g_eventlimit;
+extern cvar_t *g_timeevents;
+extern cvar_t *g_watch;
+extern cvar_t *g_eventstats;
+extern Event *FreeEvents;
+extern Event *EventQueue;
+extern Event *ActiveEvents;
+extern int Event_totalmemallocated;
+void EV_Print( FILE *event_file, const char *fmt, ... );
+
 #endif

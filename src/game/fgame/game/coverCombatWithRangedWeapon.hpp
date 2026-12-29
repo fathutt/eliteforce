@@ -26,7 +26,8 @@ class CoverCombatWithRangedWeapon;
 #define __COVERCOMBAT_WITH_RANGEDWEAPON_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
+#include "behaviors_combat_assist.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -188,7 +189,7 @@ class CoverCombatWithRangedWeapon : public Behavior
 	private: 
 		coverCombatStates_t				_state;
 		HelperNodePtr					_node; 		
-		Actor						   *_self;
+		SafePtr<Actor> _self;
 		EntityPtr						_currentEnemy;
 		bool							_finishedPostureTransition;
 		bool							_spotted;
@@ -311,7 +312,7 @@ inline void CoverCombatWithRangedWeapon::Archive( Archiver &arc	)
 	//
 	ArchiveEnum				( _state, coverCombatStates_t   );
 	arc.ArchiveSafePointer	( &_node						);
-	arc.ArchiveObjectPointer( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 	arc.ArchiveSafePointer	( &_currentEnemy				);
 	arc.ArchiveBool			( &_finishedPostureTransition	);
 	arc.ArchiveBool			( &_spotted						);

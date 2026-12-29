@@ -26,7 +26,8 @@ class GeneralCombatWithMeleeWeapon;
 #define __GENERALCOMBAT_WITH_MELEEWEAPON_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
+#include "behaviors_combat_assist.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -145,7 +146,7 @@ class GeneralCombatWithMeleeWeapon : public Behavior
 	  float 							_exitHoldTime;
 	  float								_exitBlockTime;
 
-	  Actor*							_self;
+	  SafePtr<Actor> _self;
 
 	  // Components
 	  RotateToEntity					_rotate;
@@ -185,7 +186,7 @@ inline void GeneralCombatWithMeleeWeapon::Archive( Archiver &arc	)
 	arc.ArchiveFloat 		( &_exitHoldTime		  );
 	arc.ArchiveFloat 		( &_exitBlockTime		  );
 
-	arc.ArchiveObjectPointer ( ( Class ** )&_self	  );
+	arc.ArchiveSafePointer( &_self );
 
 	// Archive Components
 	arc.ArchiveObject		( &_rotate				  );

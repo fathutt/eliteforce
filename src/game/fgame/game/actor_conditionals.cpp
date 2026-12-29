@@ -20,7 +20,6 @@
 //#include "g_local.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"
@@ -1497,60 +1496,33 @@ qboolean Actor::checkname( Conditional &condition )
 
 qboolean Actor::checkVar( Conditional &condition )
 	{
-	StateVar	*checkVar = 0;
 	str varName			 = condition.getParm( 1 );
 	str varValue		 = condition.getParm( 2 );
 	
-	for (int i = 1; i <= stateVarList.NumObjects() ; i++ )
+	for ( const auto& checkVar : stateVarList )
 		{
-		checkVar = stateVarList.ObjectAt( i );
 		if( !stricmp ( checkVar->varName, varName ) )
 			{
-			if (checkVar->varValue == varValue ) 
-				return true;
-			else
-				return false;			
+			return (checkVar->varValue == varValue) ? true : false;
 			}
 		}
 	
-	//Need to throw and exception here, the var in question is not in the list
-	//gi.WDPrintf( "Var %s is not in stateVarList\n", varName.c_str() );
 	return false;
 	}
 
-
-//--------------------------------------------------------------
-// Name:		checkVarTimeDifference
-// Class:		Actor
-//
-// Description:	Checks if the difference between the statevar's time
-//				and the current level time is greater than or equal to
-//				the time specified in the conditional
-//
-// Parameters:	Conditional &condition
-//
-// Returns:		None
-//--------------------------------------------------------------
 qboolean Actor::checkVarTimeDifference( Conditional &condition )
 {
-	StateVar	*checkVar = NULL;
 	str varName			 = condition.getParm( 1 );
 	float varTime		 = Q_atof(condition.getParm( 2 ));
 	
-	for (int i = 1; i <= stateVarList.NumObjects() ; i++ )
+	for ( const auto& checkVar : stateVarList )
 		{
-		checkVar = stateVarList.ObjectAt( i );
 		if( !stricmp ( checkVar->varName, varName ) )
 			{
-			if ( level.time - checkVar->varTime >= varTime )
-				return true;
-			else
-				return false;
+			return ( level.time - checkVar->varTime >= varTime ) ? true : false;
 			}
 		}
 	
-	//Need to throw and exception here, the var in question is not in the list
-	//gi.WDPrintf( "Var %s is not in stateVarList\n", varName.c_str() );
 	return false;
 }
 

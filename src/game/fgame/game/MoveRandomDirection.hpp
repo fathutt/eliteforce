@@ -27,7 +27,7 @@ class MoveRandomDirection;
 #define __MOVE_RANDOM_DIRECTION___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
 
 
 #define MIN_RANDOM_DIRECTION_DESTINATION 64.0f

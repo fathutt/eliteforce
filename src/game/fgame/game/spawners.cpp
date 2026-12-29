@@ -642,38 +642,6 @@ void RandomSpawn::Think( Event * )
 }
 
 /*****************************************************************************/
-/*QUAKED func_respawn(0 0.25 0.5) (-8 -8 -8) (8 8 8)
-When the thing that is spawned is killed, this func_respawn will get
-triggered.
-"modelName"   The name of the TIKI file you wish to spawn. (Required)
-"key"         The item needed to activate this. (default nothing)
-******************************************************************************/
-
-
-CLASS_DECLARATION( Spawn, ReSpawn, "func_respawn" )
-{
-	{ NULL, NULL }
-};
-
-void ReSpawn::DoSpawn( Event * )
-{
-	Entity      *spawn;
-	SpawnArgs   args;
-	
-	SetArgs( args );
-	
-	// This will trigger the func_respawn when the thing dies
-	args.setArg( "targetname", TargetName() );
-	args.setArg( "target", TargetName() );
-	
-	spawn = args.Spawn();
-	if ( spawn )
-	{
-		// make sure spawned entity starts falling if necessary
-		spawn->velocity = Vector(0, 0, -1);
-	}
-}
-
 /*****************************************************************************/
 /*QUAKED func_spawnoutofsight(0 0.25 0.5) (-8 -8 -8) (8 8 8)
 Will only spawn something out of sight of the players.  

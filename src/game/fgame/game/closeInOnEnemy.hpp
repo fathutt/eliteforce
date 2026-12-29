@@ -26,7 +26,7 @@ class CloseInOnEnemy;
 #define __CLOSE_IN_ON_ENEMY_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -104,7 +104,7 @@ class CloseInOnEnemy : public Behavior
 	private: 
 		closeInOnEnemyStates_t					_state;
 		EntityPtr								_currentEnemy;
-		Actor								   *_self;
+		SafePtr<Actor> _self;
 
 };
 
@@ -138,7 +138,7 @@ inline void CloseInOnEnemy::Archive( Archiver &arc	)
    // Archive Member Variables
 	ArchiveEnum					( _state, closeInOnEnemyStates_t);
 	arc.ArchiveSafePointer		( &_currentEnemy				);
-	arc.ArchiveObjectPointer	( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 }  
 
 #endif /* CLOSE_IN_ON_ENEMY_HPP */

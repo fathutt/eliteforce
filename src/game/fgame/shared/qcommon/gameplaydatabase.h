@@ -27,6 +27,9 @@ class GameplayProperty;
 
 #define HASH_SIZE 256
 
+#include <memory>
+#include <vector>
+
 #include <game/class.h>
 #include <game/listener.h>
 #include <game/str.h>
@@ -174,8 +177,8 @@ private:
 	GameplayObject* _baseObject;
 	GameplayObject* _nextHashObject;
 
-	Container<GameplayProperty *> _propertyList;
-	Container<GameplayObject *> _subObjectList;
+	std::vector<std::unique_ptr<GameplayProperty>> _propertyList;
+	std::vector<std::unique_ptr<GameplayObject>> _subObjectList;
 
 public:
 
@@ -196,8 +199,8 @@ public:
 	const str& getName()									{ return _name; }
 	const str& getCategory()								{ return _category; }
 	const str& getFullScopeName()							{ return _fullScopeName; }
-	const Container<GameplayObject *>& getSubObjectList()	{ return _subObjectList; };
-	const Container<GameplayProperty *>& getPropertyList()	{ return _propertyList; };
+	const std::vector<std::unique_ptr<GameplayObject>>& getSubObjectList()	{ return _subObjectList; };
+	const std::vector<std::unique_ptr<GameplayProperty>>& getPropertyList()	{ return _propertyList; };
 	GameplayObject* getBaseObject()							{ return _baseObject; }
 	GameplayObject* getNextObject()							{ return _nextHashObject; }
 	GameplayObject* getSubObject(const str& subobjname);
@@ -243,7 +246,7 @@ class GameplayDatabase  : public Listener
 {
 private:
 	Container<PendingDelta>	_pendingDeltaList ;
-	Container<GameplayObject *> _objectList;
+	std::vector<std::unique_ptr<GameplayObject>> _objectList;
 	GameplayObject* _hashTable[HASH_SIZE];
 
 	// Saved off last object reference

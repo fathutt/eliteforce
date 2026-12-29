@@ -68,7 +68,7 @@ public:
 	Vector			dlight_color;
 	Vector			addvelocity;
 	meansOfDeath_t	meansofdeath;
-	FuncBeam		*m_beam;
+	SafePtr<FuncBeam>	m_beam;
 	int				projFlags;
 	str				bouncesound;
 	str				impactmarkshader;
@@ -188,7 +188,7 @@ inline void Projectile::Archive ( Archiver &arc )
 	arc.ArchiveVector( &dlight_color );
 	arc.ArchiveVector( &addvelocity );
 	ArchiveEnum( meansofdeath, meansOfDeath_t );
-	arc.ArchiveObjectPointer( ( Class ** )&m_beam );
+	arc.ArchiveSafePointer( &m_beam );
 	arc.ArchiveInteger( &projFlags );
 	arc.ArchiveString( &bouncesound );
 	arc.ArchiveString( &impactmarkshader );

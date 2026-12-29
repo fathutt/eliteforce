@@ -27,7 +27,7 @@ class SnipeEnemy;
 #define __SNIPE_ENEMY___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_combat_assist.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -141,7 +141,7 @@ class SnipeEnemy : public Behavior
 		bool							_fireFailed;
 		Vector							_lastGoodPosition;
 		Vector							_targetSpread;
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 		
 
 	};
@@ -185,7 +185,7 @@ inline void SnipeEnemy::Archive( Archiver &arc	)
 	arc.ArchiveString( &_postFireAnim );
 	arc.ArchiveBool( &_fireFailed );
 	
-	arc.ArchiveObjectPointer( ( Class ** )&_self				);
+	arc.ArchiveSafePointer( &_self );
 }
 
 

@@ -14,7 +14,6 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "_pch_cpp.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"
@@ -185,13 +184,7 @@ void Actor::Killed( Event *ev )
 	//We dont who the attacker is. 
 	if(actortype == IS_TEAMMATE)
 	{
-		Player* player;
-		player = GetPlayer(0);
-
-		if(player->p_heuristics)
-		{
-			player->p_heuristics->IncrementTeammatesKilled();
-		}
+		Player* player = GetPlayer(0);
 		if( player->client )
 		{
 			++player->client->ps.stats[ STAT_TEAMMATES_KILLED ];
@@ -221,10 +214,6 @@ void Actor::Killed( Event *ev )
 
 		if(actortype == IS_ENEMY)
 			{
-			if(player->p_heuristics)
-				{
-				player->p_heuristics->IncrementEnemiesKilled();
-				}
 			if( player->client )
 				{
 				++player->client->ps.stats[ STAT_ENEMIES_KILLED ];

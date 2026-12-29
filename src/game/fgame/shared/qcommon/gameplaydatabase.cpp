@@ -267,22 +267,8 @@ GameplayObject::GameplayObject() :
 	_baseObject(0),
 	_nextHashObject(0)
 {
-	_propertyList.ClearObjectList();
-	_subObjectList.ClearObjectList();
 }
 
-//--------------------------------------------------------------
-//
-// Name:			GameplayObject
-// Class:			GameplayObject
-//
-// Description:		Constructor -- Overload with depth
-//
-// Parameters:		int depth
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 GameplayObject::GameplayObject(int depth) : 
 	_name(""),
 	_category(""),
@@ -292,41 +278,11 @@ GameplayObject::GameplayObject(int depth) :
 	_baseObject(0),
 	_nextHashObject(0)
 {
-	_propertyList.ClearObjectList();
-	_subObjectList.ClearObjectList();
 }
 
-//--------------------------------------------------------------
-//
-// Name:			~GameplayObject
-// Class:			GameplayObject
-//
-// Description:		Destructor
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 GameplayObject::~GameplayObject()
 {
-	int i;
-	for ( i=1; i<=_propertyList.NumObjects(); i++ )
-	{
-		GameplayProperty *gp = _propertyList.ObjectAt(i);
-		delete gp;
-	}
-
-	for ( i=1; i<=_subObjectList.NumObjects(); i++ )
-	{
-		GameplayObject *go = _subObjectList.ObjectAt(i);
-		delete go;
-	}
-
 	_baseObject = 0; // Note: This pointer will get deleted by the database.
-
-	_subObjectList.FreeObjectList();
-	_propertyList.FreeObjectList();
 }
 
 //--------------------------------------------------------------
@@ -345,7 +301,6 @@ GameplayObject::~GameplayObject()
 bool GameplayObject::parseObject(Parser &gameplayFile, const str& name)
 {
 	const char *token;
-	GameplayProperty *gpproperty;
 	
 	if ( name != "OBJECT" )
 		return false;
@@ -379,27 +334,24 @@ bool GameplayObject::parseObject(Parser &gameplayFile, const str& name)
 		// We have a suboject
 		if ( !strcmp(token, "OBJECT") )
 		{
-			GameplayObject *gpobject;
-			gpobject = new GameplayObject(_depth+1);
+			auto gpobject = std::make_unique<GameplayObject>(_depth+1);
 			gpobject->setFullScopeName(_fullScopeName + ".");
 			if ( gpobject->parseObject(gameplayFile, token) )
 			{
-				_subObjectList.AddObject(gpobject);
+				_subObjectList.push_back(std::move(gpobject));
 			}
 			else
 			{
-				delete gpobject;
 				return false;
 			}
 		}
 		else
 		{
-			gpproperty = new GameplayProperty();
+			auto gpproperty = std::make_unique<GameplayProperty>();
 			if ( gpproperty->parseProperty(gameplayFile, token) )
-				_propertyList.AddObject(gpproperty);
+				_propertyList.push_back(std::move(gpproperty));
 			else
 			{
-				delete gpproperty;
 				return false;
 			}
 		}
@@ -409,31 +361,15 @@ bool GameplayObject::parseObject(Parser &gameplayFile, const str& name)
 	return false;
 }
 
-//--------------------------------------------------------------
-//
-// Name:			getProperty
-// Class:			GameplayObject
-//
-// Description:		Gets the property by name, if it exists.
-//
-// Parameters:		const str& propname -- Property name to look up
-//
-// Returns:			Pointer to the property or 0 if not found
-//
-//--------------------------------------------------------------
 GameplayProperty* GameplayObject::getProperty(const str& propname)
 {
-	int i;
-	GameplayProperty *gpprop;
-
 	if ( propname == "" )
 		return 0;
 
-	for ( i=1; i<=_propertyList.NumObjects(); i++ )
+	for ( const auto& gpprop : _propertyList )
 	{
-		gpprop = _propertyList.ObjectAt(i);
 		if ( gpprop->getName() == propname )
-			return gpprop;
+			return gpprop.get();
 	}
 
 	return 0;
@@ -530,10 +466,10 @@ bool GameplayObject::setFloatValue(const str& propname, float value, bool create
 	{
 		if ( !create ) return false ;
 
-
-		gpprop = new GameplayProperty();
-		gpprop->setName(propname);
-		_propertyList.AddObject(gpprop);
+		auto newprop = std::make_unique<GameplayProperty>();
+		newprop->setName(propname);
+		gpprop = newprop.get();
+		_propertyList.push_back(std::move(newprop));
 	}
 
 	bool valueChanged = gpprop->setFloatValue(value);
@@ -546,21 +482,6 @@ bool GameplayObject::setFloatValue(const str& propname, float value, bool create
 	return valueChanged ;
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			setStringValue
-// Class:			GameplayObject
-//
-// Description:		Sets float value of a property.
-//
-// Parameters:		const str& propname -- Property name
-//					const str& value -- string value
-//					bool create -- whether or not to create properties that are not found
-//
-// Returns:			bool -- true if the value was changed or created.
-//
-//--------------------------------------------------------------
 bool GameplayObject::setStringValue(const str& propname, const str& valuestr, bool create)
 {
 	GameplayProperty *gpprop = getProperty(propname);
@@ -568,9 +489,10 @@ bool GameplayObject::setStringValue(const str& propname, const str& valuestr, bo
 	{
 		if ( !create ) return false;
 
-		gpprop = new GameplayProperty();
-		gpprop->setName(propname);
-		_propertyList.AddObject(gpprop);
+		auto newprop = std::make_unique<GameplayProperty>();
+		newprop->setName(propname);
+		gpprop = newprop.get();
+		_propertyList.push_back(std::move(newprop));
 	}
 
 	bool valueChanged = gpprop->setStringValue(valuestr);
@@ -583,20 +505,6 @@ bool GameplayObject::setStringValue(const str& propname, const str& valuestr, bo
 	return valueChanged ;
 }
 
-//--------------------------------------------------------------
-//
-// Name:			setVectorValue
-// Class:			GameplayObject
-//
-// Description:		Sets vector value of a property.
-//
-// Parameters:		const str& propname -- Property name
-//					Vector value -- value
-//					bool create -- whether or not to create properties that are not found
-//
-// Returns:			bool -- true if the value was changed or created.
-//
-//--------------------------------------------------------------
 bool GameplayObject::setVectorValue(const str& propname, const Vector& value, bool create)
 {
 	GameplayProperty *gpprop = getProperty(propname);
@@ -604,10 +512,10 @@ bool GameplayObject::setVectorValue(const str& propname, const Vector& value, bo
 	{
 		if ( !create ) return false ;
 
-
-		gpprop = new GameplayProperty();
-		gpprop->setName(propname);
-		_propertyList.AddObject(gpprop);
+		auto newprop = std::make_unique<GameplayProperty>();
+		newprop->setName(propname);
+		gpprop = newprop.get();
+		_propertyList.push_back(std::move(newprop));
 	}
 
 	bool valueChanged = gpprop->setVectorValue(value);
@@ -668,43 +576,22 @@ bool GameplayObject::getModified(const str& propname)
 //--------------------------------------------------------------
 GameplayObject* GameplayObject::getSubObject(const str& subobjname)
 {
-	int i;
-	for ( i=1; i<=_subObjectList.NumObjects(); i++ )
+	for ( const auto& go : _subObjectList )
 	{
-		GameplayObject *go = _subObjectList.ObjectAt(i);
 		if ( go->getName() == subobjname )
-			return go;
+			return go.get();
 	}
 
 	return 0;
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			hasProperty
-// Class:			GameplayObject
-//
-// Description:		Checks to see if the property exists
-//
-// Parameters:		const str& propname -- Property name to look up
-//					bool localonly (default false) -- Specifies whether
-//						or not to check local properties only.
-//
-// Returns:			bool
-//
-//--------------------------------------------------------------
 bool GameplayObject::hasProperty(const str& propname, bool localonly)
 {
-	int i;
-	GameplayProperty *gpprop;
-
 	if ( propname == "" )
 		return false;
 
-	for ( i=1; i<=_propertyList.NumObjects(); i++ )
+	for ( const auto& gpprop : _propertyList )
 	{
-		gpprop = _propertyList.ObjectAt(i);
 		if ( gpprop->getName() == propname )
 			return true;
 	}
@@ -715,67 +602,33 @@ bool GameplayObject::hasProperty(const str& propname, bool localonly)
 	return false;
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			removeProperty
-// Class:			GameplayObject
-//
-// Description:		Removes the property from this object
-//
-// Parameters:		const str& propname -- Property to remove
-//
-// Returns:			bool - success or not
-//
-//--------------------------------------------------------------
 bool GameplayObject::removeProperty(const str& propname)
 {
-	int i;
-	GameplayProperty *gpprop;
-
 	if ( propname == "" )
 		return false;
 
-	for ( i=1; i<=_propertyList.NumObjects(); i++ )
+	for ( auto it = _propertyList.begin(); it != _propertyList.end(); ++it )
 	{
-		gpprop = _propertyList.ObjectAt(i);
-		if ( gpprop->getName() == propname )
+		if ( (*it)->getName() == propname )
 		{
-			_propertyList.RemoveObjectAt(i);
-			delete gpprop;
+			_propertyList.erase(it);
 			return true;
 		}
-	}	
+	}
 
 	// Not found
 	return false;
 }
 
-
-//===============================================================
-// Name:		getNumberOfModifiedProperties
-// Class:		GameplayObject
-//
-// Description: Retrieves the number of properties that have been
-//				modified from their initial value loaded from disk.
-//				This includes properties created at runtime.
-// 
-// Parameters:	None
-//
-// Returns:		int -- number of properties that have been modified.
-// 
-//===============================================================
 int GameplayObject::getNumberOfModifiedProperties
 (
 	void
 )
 {
 	int numModifiedProperties	= 0 ;
-	int numProperties			= _propertyList.NumObjects();
 
-	for ( int propertyIdx = 1; propertyIdx <= numProperties; ++propertyIdx )
+	for ( const auto& property : _propertyList )
 	{
-		GameplayProperty *property = _propertyList.ObjectAt( propertyIdx );
 		if ( property->isModified() )
 		{
 			numModifiedProperties++ ;
@@ -812,14 +665,12 @@ void GameplayObject::Archive(Archiver &arc)
 	{
 		// Get the number of modified properties and total properties
 		int numModifiedProperties	= getNumberOfModifiedProperties();
-		int numProperties			= _propertyList.NumObjects();
 
 		// Save our name and number of modified properties
 		arc.ArchiveString( &_fullScopeName );
 		arc.ArchiveInteger( &numModifiedProperties );
-		for ( int modifiedIdx = 1; modifiedIdx <= numProperties; ++modifiedIdx )
+		for ( const auto& property : _propertyList )
 		{
-			GameplayProperty *property = _propertyList.ObjectAt( modifiedIdx );
 			if ( property->isModified() )
 			{
 				property->Archive( arc );
@@ -858,57 +709,18 @@ GameplayDatabase::GameplayDatabase() :
 {
 	for ( int i=0; i<HASH_SIZE; i++ )
 		_hashTable[i] = 0;
-
-	_objectList.ClearObjectList();
 }
 
-//--------------------------------------------------------------
-//
-// Name:			~GameplayDatabase
-// Class:			GameplayDatabase
-//
-// Description:		Destructor
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 GameplayDatabase::~GameplayDatabase()
 {
-	int i;
-
-	// Empty the hash table
-	for ( i=0; i<HASH_SIZE; i++ )
+	for ( int i=0; i<HASH_SIZE; i++ )
 		_hashTable[i] = 0;
-
-	// Delete the objects
-	for ( i=1; i<=_objectList.NumObjects(); i++ )
-	{
-		GameplayObject *go = _objectList.ObjectAt(i);
-		delete go;
-	}
-	_objectList.FreeObjectList();
 }
 
-
-//--------------------------------------------------------------
-//
-// Name:			parseFile
-// Class:			GameplayDatabase
-//
-// Description:		Reads and parses the database file
-//
-// Parameters:		const str& filename -- Name of the file
-//
-// Returns:			bool -- sucessful parse or not
-//
-//--------------------------------------------------------------
 bool GameplayDatabase::parseFile(const str& filename)
 {
 	Parser			gameplayFile;
 	const char		*token;
-	GameplayObject	*gpobject;
 
 #ifdef GAME_DLL
 	if ( !gi.FS_Exists(filename.c_str()) )
@@ -928,14 +740,13 @@ bool GameplayDatabase::parseFile(const str& filename)
 		if ( strcmp(token, "OBJECT") )
 			return false;
 
-		gpobject = new GameplayObject();
+		auto gpobject = std::make_unique<GameplayObject>();
 		if ( gpobject->parseObject(gameplayFile, token) )
 		{
-			_objectList.AddObject(gpobject);
+			_objectList.push_back(std::move(gpobject));
 		}
 		else
 		{
-			delete gpobject;
 			return false;
 		}
 	}
@@ -1025,12 +836,8 @@ GameplayObject* GameplayDatabase::getObject(const str& objname)
 //--------------------------------------------------------------
 GameplayObject* GameplayDatabase::getSubObject(const str& objname, const str& subobjname)
 {
-	int i;
-	GameplayObject *gpobject;
-
-	for ( i=1; i<=_objectList.NumObjects(); i++ )
+	for ( const auto& gpobject : _objectList )
 	{
-		gpobject = _objectList.ObjectAt(i);
 		if ( gpobject->getName() == objname )
 			return gpobject->getSubObject(subobjname);
 	}
@@ -1194,43 +1001,24 @@ bool GameplayDatabase::setVectorValue(const str& objname, const str& propname, c
 //--------------------------------------------------------------
 void GameplayDatabase::_linkSubObjectsToBase()
 {
-	int i;
-	for ( i=1; i<=_objectList.NumObjects(); i++ )
+	for ( const auto& go : _objectList )
 	{
-		GameplayObject *go = _objectList.ObjectAt(i);
-		_linkToBase(go);
+		_linkToBase(go.get());
 	}
 }
 
-//--------------------------------------------------------------
-//
-// Name:			_linkToBase
-// Class:			GameplayDatabase
-//
-// Description:		Links the subojects in each object to the parent
-//					(inherited) object.
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 void GameplayDatabase::_linkToBase(GameplayObject *object)
 {
-	int j;
-
-	// Go through all the sub objects
-	const Container<GameplayObject *>& subObjectList = object->getSubObjectList();
-	for ( j=1; j<=subObjectList.NumObjects(); j++ )
+	const auto& subObjectList = object->getSubObjectList();
+	for ( const auto& subobj : subObjectList )
 	{
-		GameplayObject *subobj = subObjectList.ObjectAt(j);
 		GameplayObject *baseObj = getObject(subobj->getName());
 		if ( !baseObj )
 			assert(0); // Suboject found with no base
 		else
 			subobj->setBaseObject(baseObj);
 
-		_linkToBase(subobj);
+		_linkToBase(subobj.get());
 	}
 }
 
@@ -1283,11 +1071,12 @@ GameplayObject* GameplayDatabase::_createFromScope(const str& scope)
 	gpobject = getRootObject(sptr);
 	if ( !gpobject )
 	{
-		gpobject = new GameplayObject;
-		gpobject->setName(sptr);
-		gpobject->setFullScopeName(scopename);
+		auto newobj = std::make_unique<GameplayObject>();
+		newobj->setName(sptr);
+		newobj->setFullScopeName(scopename);
+		gpobject = newobj.get();
 		_addToHashTable(gpobject);
-		_objectList.AddObject(gpobject);
+		_objectList.push_back(std::move(newobj));
 	}
 	
 	sptr = strtok(NULL,".\n");
@@ -1298,11 +1087,12 @@ GameplayObject* GameplayDatabase::_createFromScope(const str& scope)
 		gpobject = gpobject->getSubObject(sptr);
 		if ( !gpobject )
 		{
-			gpobject = new GameplayObject;
-			gpobject->setName(sptr);
-			gpobject->setFullScopeName(scopename);
+			auto newobj = std::make_unique<GameplayObject>();
+			newobj->setName(sptr);
+			newobj->setFullScopeName(scopename);
+			gpobject = newobj.get();
 			_addToHashTable(gpobject);
-			_objectList.AddObject(gpobject);
+			_objectList.push_back(std::move(newobj));
 		}
 
 		sptr = strtok(NULL,".\n");
@@ -1337,11 +1127,10 @@ bool GameplayDatabase::_addToHashTable(GameplayObject *object)
 
 	// Go through and hash all the object's children (since order doesn't matter
 	// to the hash table).
-	const Container<GameplayObject *>& subObjectList = object->getSubObjectList();
-	for ( int j=1; j<=subObjectList.NumObjects(); j++ )
+	const auto& subObjectList = object->getSubObjectList();
+	for ( const auto& subobj : subObjectList )
 	{
-		GameplayObject *subobj = subObjectList.ObjectAt(j);
-		if ( _addToHashTable(subobj) )
+		if ( _addToHashTable(subobj.get()) )
 			collisionFlag = true;
 	}
 
@@ -1386,11 +1175,9 @@ bool GameplayDatabase::_addToHashTable(GameplayObject *object)
 //--------------------------------------------------------------
 void GameplayDatabase::_buildHashTable()
 {
-	int i;
-	for ( i=1; i<=_objectList.NumObjects(); i++ )
+	for ( const auto& go : _objectList )
 	{
-		GameplayObject *go = _objectList.ObjectAt(i);
-		_addToHashTable(go);
+		_addToHashTable(go.get());
 	}
 }
 
@@ -1438,8 +1225,6 @@ bool GameplayDatabase::setBase(const str& objname, const str& baseobj)
 //--------------------------------------------------------------
 bool GameplayDatabase::clearPropertyOverrides(const str& objname)
 {
-	int i = 0;
-
 	// Get the object
 	GameplayObject *obj = 0;
 	obj = getObject(objname);
@@ -1452,11 +1237,9 @@ bool GameplayDatabase::clearPropertyOverrides(const str& objname)
 	if ( !baseobj )
 		return true; // No base, return successful
 
-	const Container<GameplayProperty *>& proplist = baseobj->getPropertyList();
-	for ( i=1; i<=proplist.NumObjects(); i++ )
+	const auto& proplist = baseobj->getPropertyList();
+	for ( const auto& gp : proplist )
 	{
-		GameplayProperty *gp = proplist.ObjectAt(i);
-		
 		// Check for local properties only in the object.
 		if ( obj->hasProperty(gp->getName(), true) )
 			obj->removeProperty(gp->getName());
@@ -1465,29 +1248,12 @@ bool GameplayDatabase::clearPropertyOverrides(const str& objname)
 	return true;
 }
 
-
-//===============================================================
-// Name:		getNumberOfModifiedObjects
-// Class:		GameplayDatabase
-//
-// Description: Retrieves the number of objects in the database
-//				that have their modified flag set.  This is used
-//				to determine how many objects in the database
-//				we're going to have to save out.
-// 
-// Parameters:	None
-//
-// Returns:		int -- the number of modified objects.
-// 
-//===============================================================
 int GameplayDatabase::getNumberOfModifiedObjects( void )
 {
 	int numberOfModifiedObjects	= 0 ;
-	int numObjects				= _objectList.NumObjects();
 
-	for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
+	for ( const auto& object : _objectList )
 	{
-		GameplayObject *object = _objectList.ObjectAt( objectIdx );
 		if ( object->isModified() )
 		{
 			numberOfModifiedObjects++ ;
@@ -1497,33 +1263,17 @@ int GameplayDatabase::getNumberOfModifiedObjects( void )
 	return numberOfModifiedObjects ;
 }
 
-
 #ifdef GAME_DLL
-//--------------------------------------------------------------
-//
-// Name:			Archive
-// Class:			GameplayDatabase
-//
-// Description:		Archive function.
-//
-// Parameters:		Archiver &arc -- Archive reference
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 void GameplayDatabase::Archive(Archiver &arc)
 {
-	GameplayObject	*object					= 0 ;
-	int				 numModifiedObjects		= getNumberOfModifiedObjects();
-	int				 numObjects				= _objectList.NumObjects();
+	int numModifiedObjects = getNumberOfModifiedObjects();
 
 	arc.ArchiveInteger( &numModifiedObjects );
 
 	if ( arc.Saving() )
 	{
-		for ( int objectIdx = 1; objectIdx <= numObjects; ++objectIdx )
+		for ( const auto& object : _objectList )
 		{
-			object					= _objectList.ObjectAt( objectIdx );
 			object->Archive( arc );
 		}
 	}

@@ -204,11 +204,13 @@ extern "C"
    {
 #endif
 
+#ifndef __cplusplus
 #ifndef min
 #define min(a,b)  (((a) < (b)) ? (a) : (b))
 #endif
 #ifndef max
 #define max(a,b)  (((a) > (b)) ? (a) : (b))
+#endif
 #endif
 
 #define bound(a,minval,maxval)  ( ((a) > (minval)) ? ( ((a) < (maxval)) ? (a) : (maxval) ) : (minval) )
@@ -1766,6 +1768,18 @@ typedef enum {
 
 #ifdef __cplusplus
 }
+
+template <typename A, typename B>
+inline constexpr auto min( const A& a, const B& b )
+   {
+   return ( a < b ) ? a : b;
+   }
+
+template <typename A, typename B>
+inline constexpr auto max( const A& a, const B& b )
+   {
+   return ( a > b ) ? a : b;
+   }
 #endif
 
 #endif	// __Q_SHARED_H__

@@ -20,7 +20,6 @@
 //#include "g_local.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"
@@ -779,7 +778,6 @@ Actor::~Actor()
 	{
 	Actor *actor;
 	actor = this;
-	int i;
 
 	if ( groupcoordinator )
 		groupcoordinator->RemoveEntityFromGroup( this , GetGroupID() );
@@ -803,22 +801,6 @@ Actor::~Actor()
       {
       TeamMateList.RemoveObject( actor );
       }
-   
-   for( i=stateVarList.NumObjects(); i>0; i-- )
-		{
-		StateVar *var = stateVarList.ObjectAt( i );
-		delete var;
-		}
-
-    stateVarList.FreeObjectList();
-
-   for ( i = threadList.NumObjects(); i > 0; i-- )
-		{
-		threadlist_t *threadEntry = threadList.ObjectAt( i );
-		delete threadEntry;
-		}
-
-	threadList.FreeObjectList();   
 
 	if ( behavior )
 		{
@@ -842,72 +824,6 @@ Actor::~Actor()
 		{
       delete torsoBehavior;
 		torsoBehavior = NULL;
-		}
-
-	if ( thinkStrategy )
-		{
-		delete thinkStrategy;
-		thinkStrategy = NULL;
-		}
-	
-	if ( gameComponent )
-		{
-		delete gameComponent;
-		gameComponent = NULL;
-		}
-
-	if ( sensoryPerception )
-		{
-		delete sensoryPerception;
-		sensoryPerception = NULL;
-		}
-
-	if ( strategos )
-		{
-		delete strategos;
-		strategos = NULL;
-		}
-	
-	if ( enemyManager )
-		{
-		delete enemyManager;
-		enemyManager = NULL;
-		}
-
-	if ( packageManager )
-		{
-		delete packageManager;
-		packageManager = NULL;
-		}
-
-	if ( movementSubsystem )
-		{
-		delete movementSubsystem;
-		movementSubsystem = NULL;
-		}
-
-	if ( personality )
-		{
-		delete personality;
-		personality = NULL;
-		}
-	
-	if ( combatSubsystem )
-		{
-		delete combatSubsystem;
-		combatSubsystem = NULL;
-		}
-   
-   if ( headWatcher )
-      {
-      delete headWatcher;
-      headWatcher = NULL;
-      }
-
-	if ( postureController )
-		{
-		delete postureController;
-		postureController = NULL;
 		}
 
 	freeConditionals( conditionals );
@@ -1635,49 +1551,37 @@ void Actor::AddCustomThread( Event *ev )
 
 void Actor::AddCustomThread( const str& threadType , const str& threadName )
 {
-	threadlist_t* threadListEntry;
-
 	//First Search the container to see if we already have a custom thread with 
 	//the specified type.  If we don't great, we'll just add this thing. If we do
 	//then we are going to replace the threadName with the one passed in
-	if ( threadList.NumObjects() )
+	for ( const auto &threadListEntry : threadList )
 		{
-		for ( int i = 1; i <= threadList.NumObjects() ; i++ )
+		if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
 			{
-			threadListEntry = threadList.ObjectAt( i );
-			if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
-				{
-				threadListEntry->threadName = threadName;
-				return;
-				}
+			threadListEntry->threadName = threadName;
+			return;
 			}
 		}
 
 	//Since we didn't find a matching threadType, we'll just add what we need.
-	threadListEntry = new threadlist_t;
+	auto threadListEntry = std::make_unique<threadlist_t>();
 
 	threadListEntry->threadType = threadType;
 	threadListEntry->threadName = threadName;
 
-	threadList.AddObject( threadListEntry );	
+	threadList.push_back( std::move( threadListEntry ) );
 
 }
 
 bool Actor::HaveCustomThread( const str& threadType )
 {
-	threadlist_t* threadListEntry;
-
 	// Search the container to see if we have a threadType entry matching the
 	// threadType we're looking for.
-	if ( threadList.NumObjects() )
+	for ( const auto &threadListEntry : threadList )
 		{
-		for ( int i = 1; i <= threadList.NumObjects() ; i++ )
+		if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
 			{
-			threadListEntry = threadList.ObjectAt( i );
-			if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
-				{
-				return true;
-				}
+			return true;
 			}
 		}
 
@@ -1686,24 +1590,18 @@ bool Actor::HaveCustomThread( const str& threadType )
 
 void Actor::RunCustomThread( const str& threadType )
 {
-
-	threadlist_t* threadListEntry;
 	str	threadName;
 
 	// Search the container to see if we have a threadType entry matching the
 	// threadType we're looking for.
-	if ( threadList.NumObjects() )
+	for ( const auto &threadListEntry : threadList )
 		{
-		for ( int i = 1; i <= threadList.NumObjects() ; i++ )
+		if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
 			{
-			threadListEntry = threadList.ObjectAt( i );
-			if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
+			threadName = threadListEntry->threadName;
+			if ( threadName.length() )
 				{
-				threadName = threadListEntry->threadName;
-				if ( threadName.length() )
-					{
-					ExecuteThread(threadName,true,this);
-					}				
+				ExecuteThread(threadName,true,this);
 				}
 			}
 		}
@@ -1711,20 +1609,15 @@ void Actor::RunCustomThread( const str& threadType )
 
 const str Actor::GetCustomThread( const str& threadType )
 {
-	threadlist_t* threadListEntry;
 	str threadName;
 
 	// Search the container to see if we have a threadType entry matching the
 	// threadType we're looking for.
-	if ( threadList.NumObjects() )
+	for ( const auto &threadListEntry : threadList )
 		{
-		for ( int i = 1; i <= threadList.NumObjects() ; i++ )
+		if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
 			{
-			threadListEntry = threadList.ObjectAt( i );
-			if ( !stricmp(threadListEntry->threadType.c_str() , threadType.c_str() ) )
-				{
-				return threadListEntry->threadName;
-				}
+			return threadListEntry->threadName;
 			}
 		}
 
@@ -1806,29 +1699,9 @@ void Actor::SendCommand( Event *ev )
 void Actor::SetSimplifiedThink( Event *ev )
 	{
 	if ( ( ev->NumArgs() > 0 ) && ( ev->GetBoolean( 1 ) == false ) )
-	{
-		if ( thinkStrategy != NULL )
-			{
-			delete thinkStrategy;
-			thinkStrategy = NULL;
-			}
-
-		thinkStrategy = new DefaultThink();
-	}
+		thinkStrategy = std::make_unique<DefaultThink>();
 	else
-	{
-		if ( thinkStrategy != NULL )
-			{
-			delete thinkStrategy;
-			thinkStrategy = NULL;
-			}
-
-		thinkStrategy = new SimplifiedThink( (Actor *)this );
-	}
-
-	if ( !thinkStrategy )
-		gi.Error( ERR_FATAL, "Actor Could not create thinkStrategy" );
-
+		thinkStrategy = std::make_unique<SimplifiedThink>( (Actor *)this );
 	}
 
 void Actor::UpdateBossHealth( Event *ev )

@@ -26,7 +26,6 @@ class PlayAnim;
 #define __PLAY_ANIM_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 
 //------------------------- CLASS ------------------------------
 //

@@ -26,7 +26,8 @@ class GeneralCombatWithRangedWeapon;
 #define __GENERALCOMBAT_WITH_RANGEDWEAPON_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
+#include "behaviors_combat_assist.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -213,7 +214,7 @@ class GeneralCombatWithRangedWeapon : public Behavior
 	//-------------------------------------
 	private: 
 		generalCombatStates_t			_state;		
-		Actor						   *_self;
+		SafePtr<Actor> _self;
 		EntityPtr						_currentEnemy;
 		bool							_finishedPostureTransition;
 		bool							_randomAdvanceLockOut;
@@ -272,7 +273,7 @@ inline void GeneralCombatWithRangedWeapon::Archive( Archiver &arc	)
 	// Archive Member Variables
 	//
 	ArchiveEnum					( _state, generalCombatStates_t   );
-	arc.ArchiveObjectPointer	( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 	arc.ArchiveSafePointer		( &_currentEnemy );
 	arc.ArchiveBool				( &_finishedPostureTransition );
 	arc.ArchiveBool				( &_randomAdvanceLockOut );

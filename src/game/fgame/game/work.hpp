@@ -26,7 +26,6 @@ class Work;
 #define __WORK_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "gotoHelperNode.hpp"
 
 //------------------------- CLASS ------------------------------
@@ -145,7 +144,7 @@ class Work : public Behavior
 		unsigned int							_state;
 		bool									_animDone;
 		float									_endTime;
-		Actor*									_self;
+		SafePtr<Actor> _self;
 		
 	};
 
@@ -171,7 +170,7 @@ inline void Work::Archive( Archiver &arc	)
 	arc.ArchiveUnsigned			( &_state				);
 	arc.ArchiveBool				( &_animDone			);
 	arc.ArchiveFloat			( &_endTime				);
-	arc.ArchiveObjectPointer	( ( Class ** )&_self	);
+	arc.ArchiveSafePointer( &_self );
 }
 
 #endif /* __WORK_HPP__ */

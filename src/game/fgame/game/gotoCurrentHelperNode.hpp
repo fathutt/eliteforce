@@ -26,7 +26,7 @@ class GotoCurrentHelperNode;
 #define __GOTO_CURRENT_HELPER_NODE__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
 
 //------------------------- CLASS ------------------------------
 //

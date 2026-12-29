@@ -26,8 +26,8 @@ class WeaponDualWield;
 class WeaponDualWield : public Weapon
 {
 private:
-	Weapon			*_leftweapon;
-	Weapon			*_rightweapon;
+	SafePtr<Weapon>	_leftweapon;
+	SafePtr<Weapon>	_rightweapon;
 	
 protected:
 	void			PassToAnimate( Event *ev );
@@ -51,8 +51,8 @@ inline void WeaponDualWield::Archive( Archiver &arc )
 {
 	Weapon::Archive( arc );
 
-	arc.ArchiveObjectPointer( (Class **)&_leftweapon );
-	arc.ArchiveObjectPointer( (Class **)&_rightweapon );
+	arc.ArchiveSafePointer( &_leftweapon );
+	arc.ArchiveSafePointer( &_rightweapon );
 }
 
 #endif

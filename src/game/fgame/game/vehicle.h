@@ -17,7 +17,6 @@
 //
 
 class Vehicle;
-class HorseVehicle;
 
 #ifndef __VEHICLE_H__
 #define __VEHICLE_H__
@@ -42,100 +41,13 @@ extern Event EV_Vehicle_ShowWeapon;
 extern Event EV_Vehicle_SetSpeed;
 extern Event EV_Vehicle_SetTurnRate;
 
-extern Event EV_FollowPath_SetWayPointName;
-
-typedef enum
-	{
-	CROSSHAIR_MODE_STRAIGHT,
-	CROSSHAIR_MODE_RIGHT,
-	CROSSHAIR_MODE_LEFT
-	} crosshairMode_t;
-
-typedef enum
-	{
-	JUMPMODE_START,
-	JUMPMODE_HOLD,
-	JUMPMODE_LAND,
-	JUMPMODE_DONE
-	} jumpMode_t;
-
-typedef enum
-	{
-	DUCKMODE_START,
-	DUCKMODE_HOLD,
-	DUCKMODE_FINISH,
-	DUCKMODE_DONE
-	} duckMode_t;
-
-
-//================================================
-// VehicleMoveMode Classes
-//
-// The move mode classes provide a way for all new
-// vehicles to easily change they're movement 
-// strategy
-//=================================================
-class VehicleMoveMode : public Listener
-	{
-	public:
-			CLASS_PROTOTYPE( VehicleMoveMode );
-			VehicleMoveMode ();
-
-		virtual void Move( Vehicle *vehicle );	
-		virtual void HandleEvent( Event *ev );
-	};
-
-class HVMoveMode_Standard : public VehicleMoveMode
-	{
-	public:
-			  HVMoveMode_Standard ();
-		void Move( Vehicle *vehicle );
-	};
-
-class HVMoveMode_Strafe  : public VehicleMoveMode
-	{
-	public:
-			  HVMoveMode_Strafe ();
-		void Move( Vehicle *vehicle );
-	};
-
-class HVMoveMode_Locked : public VehicleMoveMode
-	{
-	public:
-			  HVMoveMode_Locked ();
-		void Move( Vehicle *vehicle );
-
-	};
-
-class HVMoveMode_FollowPath : public VehicleMoveMode
-	{
-	public:
-		CLASS_PROTOTYPE( HVMoveMode_FollowPath );
-
-			  HVMoveMode_FollowPath ();
-		void Move( Vehicle *vehicle );
-	   void SetWaypointName ( Event *ev );
-		void HandleEvent ( Event *ev );
-
-	private:
-		void     _SetWayPoint( const str& name );
-		void     _RunThread( const str &thread_name );
-
-	private:
-		WayPointNode*	  _currentWaypoint;
-		str				  _currentWaypointName;
-		qboolean			  _pathcompleted;	
-
-	};
-
-
 //================================================
 // Old Vehicle Base class -- Needs to be changed
 //================================================
 class VehicleBase : public ScriptModel
 	{
 	public:
-		VehicleBase *vlink;
+		SafePtr<VehicleBase> vlink;
 		Vector		 offset;
 
       CLASS_PROTOTYPE( VehicleBase );
@@ -151,26 +63,9 @@ inline void VehicleBase::Archive
    {
    ScriptModel::Archive( arc );
 
-   arc.ArchiveObjectPointer( ( Class ** )&vlink );
+   arc.ArchiveSafePointer( &vlink );
    arc.ArchiveVector( &offset );
    }
-
-
-/*QUAKED script_wheelsback (0 .5 .8) ?
-*/
-class BackWheels : public VehicleBase
-	{
-	public:
-      CLASS_PROTOTYPE( BackWheels );
-	};
-
-/*QUAKED script_wheelsfront (0 .5 .8) ?
-*/
-class FrontWheels : public VehicleBase
-	{
-	public:
-      CLASS_PROTOTYPE( FrontWheels );
-	};
 
 
 class Vehicle : public VehicleBase
@@ -347,112 +242,6 @@ inline void Vehicle::Archive( Archiver &arc )
 	
 	arc.ArchiveBool(&_disableInventory);
 }
-
-class DrivableVehicle : public Vehicle
-	{
-	public:
-
-      CLASS_PROTOTYPE( DrivableVehicle );
-
-								DrivableVehicle();
-
-		virtual void		Killed( Event *ev );
-	};
-
-
-//=================================================
-// Horse Vehicle
-// A lot of this functionality needs to be redone
-// in a cleaner vehicle base class
-//=================================================
-
-class HorseVehicle : public DrivableVehicle
-	{
-   public:
-
-		CLASS_PROTOTYPE( HorseVehicle );
-   						  HorseVehicle();							 
-							 ~HorseVehicle();
-		//Virtual Functions
-		qboolean	Drive( usercmd_t *ucmd );
-		void		Postthink( void );
-		void		DriverUse( Event *ev );
-		
-		//Other Functions
-		void     SetVehicleMoveMode( Event *ev );
-		void     SetForcedForwardSpeed ( Event *ev );
-		void     SetWaypointName( Event *ev );
-		void     SetMinYawThreshold( Event *ev );
-		void     SetMaxYawThreshold( Event *ev );
-		void     SetMinPitchThreshold( Event *ev );
-		void     SetMaxPitchThreshold( Event *ev );
-		void     PassToMoveMode( Event *ev );
-		void     AnimDone( Event *ev );
-		void     DriverAnimDone ( Event *ev );
-		void     HandleEvent ( Event *ev );
-
-
-
-	private:
-		void     _SetSpeed( Event *ev );
-
-		void     _PlayMovementSound();
-		void     _AnimateVehicle(const str &anim, qboolean useEvent = false );
-		void     _AnimateDriver( const str &anim, qboolean useEvent = false );
-		void     _PositionDriverModel();
-		void     _InitializeJump();
-		void     _HandleJump();
-		void     _InitializeDuck();		
-		void     _HandleDuck();
-		void     _SetMoveMode( const str &modeName );
-		void     _SetCrossHairMode();
-		void     _SetBaseYaw();
-		
-		
-	
-	//Member Vars
-	private:		
-		
-		float            _baseYaw;
-
-		float				  _driverYaw;
-		float				  _lastYaw;
-		float				  _minYawThreshold;
-		float				  _maxYawThreshold;
-		
-		float				  _driverPitch;
-		float				  _lastPitch;
-		float				  _minPitchThreshold;
-		float				  _maxPitchThreshold;
-
-		float				  _forcedForwardSpeed;
-		float				  _jumptime;
-		
-		qboolean			  _jumpflag;
-		qboolean			  _jumped;
-		float				  _jumpSpeed;
-
-		qboolean         _animDone;
-		qboolean         _driverAnimDone;
-
-		float            _holdtime;
-		jumpMode_t       _jumpmode;
-		duckMode_t       _duckmode;
-	
-		qboolean         _duckflag;
-		qboolean         _ducked;
-		qboolean         _duckheld;
-
-		crosshairMode_t  _currentCrosshairMode;
-		crosshairMode_t  _newCrosshairMode;
-
-
-		
-		VehicleMoveMode* _moveMode;
-
-	};
-
-
 
 typedef SafePtr<Vehicle> VehiclePtr;
 

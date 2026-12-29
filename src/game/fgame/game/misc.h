@@ -36,14 +36,6 @@ class InfoNull : public Listener
 		InfoNull();
 	};
 
-class FuncRemove : public Entity
-	{
-	public:
-      CLASS_PROTOTYPE( FuncRemove );
-
-		FuncRemove();
-	};
-
 class MiscModel : public Entity
 	{
 	public:
@@ -421,69 +413,6 @@ inline void PushObject::Archive
    arc.ArchiveFloat( &attack_finished );
    arc.ArchiveInteger( &dmg );
    arc.ArchiveString( &pushsound );
-   }
-
-class FallingRock : public Entity
-	{
-   private:
-      int            active;
-      Vector         start_origin;
-      Vector         last_bounce_origin;
-      Entity         *current;
-      Entity         *activator;
-      Vector         bounce_dir;
-      Vector         rotateaxis;
-      float          attack_finished;
-      float          wait;
-      float          speed;
-      int            dmg;
-      str            bouncesound;
-
-      void           Touch( Event *ev );
-      void           Bounce( Event *ev );
-      void           Rotate( Event *ev );
-      void           Activate( Event *ev );
-      void           NextBounce( void );
-      void           StartFalling( Event *ev );
-      void           SetWait( Event *ev );
-      void           SetSpeed( Event *ev );
-      void           SetDmg( Event *ev );
-      Entity         *SetNextBounceDir( void );
-      void           SetBounceSound( const str &sound );
-      void           SetBounceSound( Event *ev );
-	  void			setDamage( Event *ev );
-      virtual void   Archive( Archiver &arc );
-
-   public:
-      CLASS_PROTOTYPE( FallingRock );
-
-                     FallingRock();
-   };
-
-inline void FallingRock::Archive
-	(
-	Archiver &arc
-	)
-
-   {
-   Entity::Archive( arc );
-
-   arc.ArchiveInteger( &active );
-   arc.ArchiveVector( &start_origin );
-   arc.ArchiveVector( &last_bounce_origin );
-   arc.ArchiveObjectPointer( ( Class ** )&current );
-   arc.ArchiveObjectPointer( ( Class ** )&activator );
-   arc.ArchiveVector( &bounce_dir );
-   arc.ArchiveVector( &rotateaxis );
-   arc.ArchiveFloat( &attack_finished );
-   arc.ArchiveFloat( &wait );
-   arc.ArchiveFloat( &speed );
-   arc.ArchiveInteger( &dmg );
-   arc.ArchiveString( &bouncesound );
-   if ( arc.Loading() )
-      {
-      SetBounceSound( bouncesound );
-      }
    }
 
 #endif /* misc.h */

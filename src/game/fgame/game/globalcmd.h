@@ -79,14 +79,16 @@ extern Event EV_ScriptThread_FloorEvent ;
 extern Event EV_ScriptThread_CeilEvent ;
 extern Event EV_ScriptThread_RoundEvent ;
 
+class TargetList;
+
 class CThread : public Interpreter
 {
 	private:
-		float				waitUntil;
-		CThread				*waitingForThread;
-		str					waitingForDeath;
-		qboolean			waitingForPlayer;
-		TargetList			*waitingFor;
+		float					waitUntil;
+		SafePtr<CThread>		waitingForThread;
+		str						waitingForDeath;
+		qboolean				waitingForPlayer;
+		SafePtr<TargetList>		waitingFor;
 		int					waitingNumObjects;
 		EntityPtr			currentEntity;
 
@@ -285,5 +287,10 @@ inline qboolean CThread::WaitingOnPlayer( void )
 {
 	return waitingForPlayer;
 }
+
+
+extern Event EV_Script_NewOrders;
+extern Event EV_ScriptThread_CreateCinematic;
+extern Event EV_ScriptThread_GetTime;
 
 #endif

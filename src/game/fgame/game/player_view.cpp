@@ -1841,13 +1841,6 @@ void Player::StopCoolItem( Event * )
 	}
 }
 
-void Player::ShowHeuristics( Event * )
-{
-	
-	if ( p_heuristics )
-		p_heuristics->ShowHeuristics( this );
-}
-	
 void Player::ReloadTiki( Event *ev )
 {
 	(void)ev;

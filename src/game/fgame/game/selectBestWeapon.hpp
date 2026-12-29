@@ -26,7 +26,6 @@ class SelectBestWeapon;
 #define __SELECT_BEST_WEAPON_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -120,7 +119,7 @@ class SelectBestWeapon : public Behavior
 	//-------------------------------------
 	private: 
 		selectBestWeaponStates_t	_state;
-		Actor					   *_self;
+		SafePtr<Actor> _self;
 		WeaponPtr					_bestWeapon;
 		str							_currentWeaponName;
 		str							_bestWeaponName;
@@ -150,7 +149,7 @@ inline void SelectBestWeapon::Archive( Archiver &arc	)
 	// Archive Member Variables
 	//
 	ArchiveEnum				( _state, selectBestWeaponStates_t   );
-	arc.ArchiveObjectPointer( ( Class ** )&_self			);
+	arc.ArchiveSafePointer( &_self );
 	arc.ArchiveSafePointer	( &_bestWeapon );
 	arc.ArchiveString		( &_currentWeaponName );
 	arc.ArchiveString		( &_bestWeaponName );

@@ -154,8 +154,6 @@ Player::Player()
 	_nextRegenTime			= 0;
 	_useEntityStartTimer	= 0.0f;
 	
-	p_heuristics = new PlayerHeuristics;
-	
 	currentCallVolume = "";
 	
 	//Add the player to the teammates list 
@@ -273,12 +271,6 @@ Player::Player()
 
 Player::~Player()
 {	
-	if ( p_heuristics )
-	{
-		p_heuristics->SaveHeuristics( this );	
-		delete p_heuristics;
-	}
-	
 	Sentient *player;
 	player = this;
 	
@@ -312,7 +304,6 @@ void Player::Init( void )
 	InitInventory();
 	InitHealth();
 	//InitArmorValue();
-	InitStats();
 	
 	_dialogEntnum = ENTITYNUM_NONE;
 	_dialogSoundIndex = -1;
@@ -541,15 +532,6 @@ void Player::InitView( void )
 	damage_blend	= vec_zero;
 }
 
-void Player::InitStats( void )
-{
-	if ( p_heuristics )
-	{
-		p_heuristics->LoadHeuristics();
-		p_heuristics->ClearLevelStatistics();
-	}
-}
-
 void Player::ChooseSpawnPoint( void )
 {
 	str thread;
@@ -642,17 +624,6 @@ void Player::Dead( Event * )
 	}
 	
 	deadflag = DEAD_DEAD;
-	
-	// stop animating
-	//animate->StopAnimating( legs );
-	
-	// increase player's death count
-	if ( p_heuristics )
-		p_heuristics->IncrementNumberOfDeaths();	
-	
-	// Heuristics Stay Persistant Regardless of deaths.
-	if ( p_heuristics )
-		p_heuristics->SaveHeuristics( this );
 	
 	//pick random player killed string.
 	int i = G_RandomInt( 10 ) + 1;

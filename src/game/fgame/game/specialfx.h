@@ -65,48 +65,6 @@ inline void Fulcrum::Archive
    arc.ArchiveString( &movesound );
    }
 
-
-class RunThrough : public Entity
-	{
-   private:
-      Vector      offset;
-      float       speed;
-      float       chance;
-      float       delay;
-      float       lasttriggertime;
-      float       lip;
-      str         spawnmodel;
-
-      void        SetSpeed( Event *ev );
-      void        SetChance( Event *ev );
-      void        SetDelay( Event *ev );
-      void        SetLip( Event *ev );
-      void        SetSpawnModel( Event *ev );
-      void        SetOffset( Event *ev );
-      void        Touched( Event *ev );
-	public:
-      CLASS_PROTOTYPE( RunThrough );
-                  RunThrough();
-
-      virtual void Archive( Archiver &arc );
-	};
-
-inline void RunThrough::Archive
-	(
-	Archiver &arc
-	)
-   {
-   Entity::Archive( arc );
-
-   arc.ArchiveVector( &offset );
-   arc.ArchiveFloat( &speed );
-   arc.ArchiveFloat( &chance );
-   arc.ArchiveFloat( &delay );
-   arc.ArchiveFloat( &lasttriggertime );
-   arc.ArchiveFloat( &lip );
-   arc.ArchiveString( &spawnmodel );
-   }
-
 class SinkObject : public ScriptSlave
 	{
    private:

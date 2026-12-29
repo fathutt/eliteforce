@@ -26,7 +26,8 @@ class CorridorCombatWithRangedWeapon;
 #define __CORRIDORCOMBAT_WITH_RANGEDWEAPON_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_movement.h"
+#include "behaviors_combat_assist.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -231,7 +232,7 @@ class CorridorCombatWithRangedWeapon : public Behavior
 	private: 
 		corridorCombatStates_t			_state;
 		HelperNodePtr					_node; 		
-		Actor						   *_self;
+		SafePtr<Actor> _self;
 		EntityPtr						_currentEnemy;
 		bool							_finishedPostureTransition;		
 		float							_nextFireTime;
@@ -280,7 +281,7 @@ inline void CorridorCombatWithRangedWeapon::Archive( Archiver &arc	)
 	//
 	ArchiveEnum				( _state, corridorCombatStates_t);
 	arc.ArchiveSafePointer	( &_node						);
-	arc.ArchiveObjectPointer( ( Class ** )&_self			);		
+	arc.ArchiveSafePointer( &_self );		
 	arc.ArchiveSafePointer	( &_currentEnemy				);
 	arc.ArchiveBool			( &_finishedPostureTransition	);	
 	arc.ArchiveFloat		( &_nextFireTime				);

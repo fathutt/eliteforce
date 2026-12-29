@@ -235,9 +235,6 @@ Entity::~Entity()
 	if ( mover )
 		delete mover;
 	
-	if ( bind_info )
-		delete bind_info;
-	
 	if ( morph_info )
 		delete morph_info;
 	
@@ -245,12 +242,6 @@ Entity::~Entity()
 	
 	if ( damageModSystem )
 		delete damageModSystem;
-	
-	if ( useData )
-	{
-		delete useData;
-		useData = NULL;
-	}
 	
 	// Note, the ObjectProgram deletion is handled elsewhere
 
@@ -2357,7 +2348,7 @@ void Entity::Archive( Archiver &arc )
 		arc.ArchiveBool( &exists );
 		if ( exists )
 			{
-			useData = new UseData();
+			useData = std::make_unique<UseData>();
 			useData->Archive(arc);
 			}
 		}
@@ -2410,14 +2401,7 @@ void Entity::PassToAnimate
 
 // BindInfo interface
 
-BindInfo *CreateBindInfo( void )
+std::unique_ptr<BindInfo> CreateBindInfo( void )
 	{
-	BindInfo *new_bind_info;
-
-	new_bind_info = new BindInfo;
-
-	if ( !new_bind_info )
-		gi.Error( ERR_DROP, "Couldn't alloc BindInfo" );
-
-	return new_bind_info;
+	return std::make_unique<BindInfo>();
 	}

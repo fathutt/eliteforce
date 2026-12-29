@@ -27,7 +27,7 @@ class StationaryFireCombatEX;
 #define __STATIONARY_FIRE_COMBAT_EX___
 
 #include "behavior.h"
-#include "behaviors_general.h"
+#include "behaviors_combat_assist.h"
 #include "gotoHelperNode.hpp"
 #include "rotateToEntity.hpp"
 
@@ -152,7 +152,7 @@ class StationaryFireCombatEX : public Behavior
 		str								_fireAnim;	
 		str								_postFireAnim;
 
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 		
 
 	};
@@ -191,7 +191,7 @@ inline void StationaryFireCombatEX::Archive( Archiver &arc	)
 	arc.ArchiveString		( &_fireAnim						);
 	arc.ArchiveString		( &_postFireAnim					);
 
-	arc.ArchiveObjectPointer( ( Class ** )&_self				);
+	arc.ArchiveSafePointer( &_self );
 }
 
 

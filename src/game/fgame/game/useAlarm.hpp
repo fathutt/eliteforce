@@ -26,8 +26,8 @@ class UseAlarm;
 #define __USE_ALARM_HPP__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "gotoHelperNode.hpp"
+#include "rotateToEntity.hpp"
 
 //------------------------- CLASS ------------------------------
 //
@@ -118,7 +118,7 @@ class UseAlarm : public Behavior
 		HelperNodePtr							_node;            
 		unsigned int							_state;
 		bool									_animDone;
-		Actor*									_self;
+		SafePtr<Actor> _self;
 		
 	};
 
@@ -139,7 +139,7 @@ inline void UseAlarm::Archive( Archiver &arc	)
 	arc.ArchiveSafePointer		( &_node				);
 	arc.ArchiveUnsigned			( &_state				);
 	arc.ArchiveBool				( &_animDone			);
-	arc.ArchiveObjectPointer	( ( Class ** )&_self	);
+	arc.ArchiveSafePointer( &_self );
 }
 
 #endif /* __USE_ALARM__ */

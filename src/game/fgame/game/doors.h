@@ -148,33 +148,6 @@ inline void Door::Archive( Archiver &arc )
 	arc.ArchiveBoolean( &locked );
 }
 
-class RotatingDoor : public Door
-{
-	protected:
-		float		angle;
-		Vector		startangle;
-		int			init_door_direction;
-
-	public:
-		CLASS_PROTOTYPE( RotatingDoor );
-
-							RotatingDoor();
-
-		void				DoOpen( Event *ev );
-		void				DoClose( Event *ev );
-		void				OpenAngle( Event *ev );
-		virtual void		Archive( Archiver &arc );
-};
-
-inline void RotatingDoor::Archive( Archiver &arc )
-{
-	Door::Archive( arc );
-
-	arc.ArchiveFloat( &angle );
-	arc.ArchiveVector( &startangle );
-	arc.ArchiveInteger( &init_door_direction );
-}
-
 class SlidingDoor : public Door
 {
 	protected:
@@ -209,82 +182,6 @@ inline void SlidingDoor::Archive( Archiver &arc )
 	arc.ArchiveVector( &pos2 );
 	arc.ArchiveFloat( &basespeed );
 	arc.ArchiveVector( &movedir );
-}
-
-class ScriptDoor : public Door
-{
-	protected:
-		bool	_toggle;
-		bool	_targeted;
-		float	_openPercentage;
-		float	_currentPercentage;
-		float	_totalMove;
-		float	_currentMove;
-		float	_baseSpeed;
-		float	_speed;
-		Vector	_originalPos;
-		Vector	_currentPos;
-		Vector	_destinationPos;
-		Vector	_moveDir;
-
-	public:
-		CLASS_PROTOTYPE( ScriptDoor );
-
-						ScriptDoor();
-
-		void			SetToggle( Event *ev );
-		void			SetToggle( bool toggle );
-
-		void			SetTargeted( Event *ev );
-		void			SetTargeted( bool targeted );
-
-		void			SetOpenPercentage( Event *ev );
-		void			SetOpenPercentage( float openPercentage );
-
-		void			SetMoveDir( Event *ev );
-		void			SetMoveDir( float moveDir );
-
-		void			DoClose( Event *ev );
-		void			DoClose();
-
-		void			DoOpen( Event *ev );
-		void			DoOpen();
-
-		void			ScriptDoorGetState( Event *ev );
-
-		void			SetUpMovement( Event *ev );
-		void			SetUpMovement();
-
-		void			SetUpScriptDoor( Event *ev );
-		void			SetUpScriptDoor();
-
-		void			ScriptDoorUse ( Event *ev );
-		void			ScriptDoorOpen ( Event *ev );
-		void			ScriptDoorClose ( Event *ev );
-		void			ScriptDoorFieldTouched ( Event *ev );
-
-		void			ScriptDoorForceOpen ( Event *ev );
-		void			ScriptDoorForceClose ( Event *ev );
-
-		virtual void	Archive( Archiver &arc );
-};
-
-inline void ScriptDoor::Archive( Archiver &arc )
-{
-	Door::Archive( arc );
-
-	arc.ArchiveBool		( &_toggle			);
-	arc.ArchiveBool		( &_targeted		);
-	arc.ArchiveFloat	( &_openPercentage	);
-	arc.ArchiveFloat	( &_currentPercentage );
-	arc.ArchiveFloat	( &_totalMove		);
-	arc.ArchiveFloat	( &_currentMove );
-	arc.ArchiveFloat	( &_baseSpeed );
-	arc.ArchiveFloat	( &_speed );
-	arc.ArchiveVector	( &_originalPos		);
-	arc.ArchiveVector	( &_currentPos );
-	arc.ArchiveVector	( &_destinationPos );
-	arc.ArchiveVector	( &_moveDir );
 }
 
 #endif /* doors.h */

@@ -719,15 +719,11 @@ void Player::UseDualWield( Event * )
 {
 	// This is triggered by the state machine.
 	// If there is a weapon in the dual wield list, use it, then remove it from the list.
-	if ( dual_wield_weaponlist.NumObjects() )
+	if ( !dual_wield_weaponlist.empty() )
 	{
-		WeaponSetItem *dw;
-		
-		dw = dual_wield_weaponlist.ObjectAt( 1 );
-		
+		auto dw = std::move( dual_wield_weaponlist.front() );
+		dual_wield_weaponlist.erase( dual_wield_weaponlist.begin() );
 		useWeapon( dw->name, dw->hand );
-		dual_wield_weaponlist.RemoveObjectAt( 1 );
-		delete dw;
 	}
 	else
 	{
@@ -765,41 +761,39 @@ void Player::DualWield( Event *ev )
 		return;
 	}
 	
-	WeaponSetItem *dualweap;
-	
 	// Putaway the old weapons, and add the new ones to the dual_wield list
 	if ( !leftactweap )
 	{
-		dualweap = new WeaponSetItem;
+		auto dualweap = std::make_unique<WeaponSetItem>();
 		dualweap->name = leftweap;
 		dualweap->hand = WEAPON_LEFT;
-		dual_wield_weaponlist.AddObject( dualweap );
+		dual_wield_weaponlist.push_back( std::move( dualweap ) );
 	}
 	else if ( leftweap.icmp( leftactweap->getName() ) )
 	{
 		leftactweap->SetPutAway( true );
 		
-		dualweap = new WeaponSetItem;
+		auto dualweap = std::make_unique<WeaponSetItem>();
 		dualweap->name = leftweap;
 		dualweap->hand = WEAPON_LEFT;
-		dual_wield_weaponlist.AddObject( dualweap );
+		dual_wield_weaponlist.push_back( std::move( dualweap ) );
 	}
 	
 	if ( !rightactweap )
 	{
-		dualweap = new WeaponSetItem;
+		auto dualweap = std::make_unique<WeaponSetItem>();
 		dualweap->name = rightweap;
 		dualweap->hand = WEAPON_RIGHT;
-		dual_wield_weaponlist.AddObject( dualweap );
+		dual_wield_weaponlist.push_back( std::move( dualweap ) );
 	}
 	else if ( rightweap.icmp( rightactweap->getName() ) )
 	{
 		rightactweap->SetPutAway( true );
 		
-		dualweap = new WeaponSetItem;
+		auto dualweap = std::make_unique<WeaponSetItem>();
 		dualweap->name = rightweap;
 		dualweap->hand = WEAPON_RIGHT;
-		dual_wield_weaponlist.AddObject( dualweap );
+		dual_wield_weaponlist.push_back( std::move( dualweap ) );
 	}
 	
 	dual_wield_active = true;
@@ -982,14 +976,10 @@ void Player::WeaponCommand( Event *ev )
 
 void Player::ActivateDualWeapons( Event * )
 {
-	int i;
-	
 	Weapon *weapon = 0;
-	for ( i=dual_wield_weaponlist.NumObjects(); i>=1; i-- )
+	while ( !dual_wield_weaponlist.empty() )
 	{
-		WeaponSetItem   *dw;
-		
-		dw = dual_wield_weaponlist.ObjectAt( i );
+		auto dw = std::move( dual_wield_weaponlist.back() );
 		
 		weapon = ( Weapon * )FindItem( dw->name, weapon );
 		
@@ -1001,8 +991,7 @@ void Player::ActivateDualWeapons( Event * )
 		}
 		
 		ChangeWeapon( weapon, dw->hand );
-		dual_wield_weaponlist.RemoveObjectAt( i );
-		delete dw;
+		dual_wield_weaponlist.pop_back();
 	}
 	
 	// Clear out the newActiveWeapon
@@ -2077,22 +2066,11 @@ const str Player::getFreeInventorySlot()
 
 void Player::shotFired( void )
 {
-	if ( p_heuristics )
-	{
-		p_heuristics->IncrementShotsFired();
-	}
-	
 	++client->ps.stats[ STAT_SHOTS_FIRED ];
-
 }
 
 void Player::shotHit( void )
 {
-	if ( p_heuristics )
-	{
-		p_heuristics->IncrementShotsHit();
-	}
-
 	++client->ps.stats[ STAT_SHOTS_HIT ];
 }
 

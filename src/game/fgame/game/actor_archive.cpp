@@ -14,7 +14,6 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "_pch_cpp.h"
 #include "actor.h"
 #include "behavior.h"
-#include "behaviors_general.h"
 #include "behaviors_specific.h"
 #include "scriptmaster.h"
 #include "doors.h"
@@ -261,8 +260,6 @@ void Actor::Archive( Archiver &arc )
 	qboolean eBehavior_bool;
 	qboolean tBehavior_bool;
 	int num;
-	StateVar *stateVar;
-	threadlist_t* threadListEntry;
 	int i;
 
 
@@ -879,14 +876,12 @@ void Actor::Archive( Archiver &arc )
 
 	if ( arc.Saving() )
 	{
-		num = stateVarList.NumObjects();
+		num = (int)stateVarList.size();
 
 		arc.ArchiveInteger( &num );
 
-		for( i = 1 ; i <= num ; i++ )
+		for ( const auto& stateVar : stateVarList )
 		{
-			stateVar = stateVarList.ObjectAt( i );
-
 			arc.ArchiveString( &stateVar->varName );
 			arc.ArchiveString( &stateVar->varValue );
 			arc.ArchiveFloat( &stateVar->varTime );
@@ -894,45 +889,45 @@ void Actor::Archive( Archiver &arc )
 	}
 	else
 	{
+		stateVarList.clear();
 		arc.ArchiveInteger( &num );
 
-		for( i = 1 ; i <= num ; i++ )
+		for( i = 0 ; i < num ; i++ )
 		{
-			stateVar = new StateVar;
-			stateVarList.AddObject( stateVar );
+			auto stateVar = std::make_unique<StateVar>();
 
 			arc.ArchiveString( &stateVar->varName );
 			arc.ArchiveString( &stateVar->varValue );
 			arc.ArchiveFloat( &stateVar->varTime );
+			stateVarList.push_back( std::move( stateVar ) );
 		}
 	}
 
 	
 	if ( arc.Saving() )
 	{
-		num = threadList.NumObjects();
+		num = (int)threadList.size();
 
 		arc.ArchiveInteger( &num );
 
-		for( i = 1 ; i <= num ; i++ )
+		for ( const auto& threadListEntry : threadList )
 		{
-			threadListEntry = threadList.ObjectAt( i );
-
 			arc.ArchiveString( &threadListEntry->threadType );
 			arc.ArchiveString( &threadListEntry->threadName );
 		}
 	}
 	else
 	{
+		threadList.clear();
 		arc.ArchiveInteger( &num );
 
-		for ( i = 1; i <= num; i++ )
+		for ( i = 0; i < num; i++ )
 		{
-			threadListEntry = new threadlist_t;
-			threadList.AddObject( threadListEntry );
+			auto threadListEntry = std::make_unique<threadlist_t>();
 
 			arc.ArchiveString( &threadListEntry->threadType );
 			arc.ArchiveString( &threadListEntry->threadName );			
+			threadList.push_back( std::move( threadListEntry ) );
 		}
 	}
 
@@ -997,10 +992,9 @@ void Actor::Archive( Archiver &arc )
 		arc.ArchiveBool( &simplifiedThink );
 
 		if ( simplifiedThink )
-		{
-			delete thinkStrategy;
-			thinkStrategy = new SimplifiedThink( (Actor *)this );
-		}
+			thinkStrategy = std::make_unique<SimplifiedThink>( (Actor *)this );
+		else
+			thinkStrategy = std::make_unique<DefaultThink>();
 
 		thinkStrategy->DoArchive     ( arc );
 	}
@@ -1652,15 +1646,13 @@ void Actor::SetNotifyFlag( Event *ev )
 
 void Actor::SetVar( Event *ev	)
 	{
-	StateVar *checkVar = 0;
 	str varName			 = ev->GetString(1);
 	str varValue		 = ev->GetString(2);
 	
 	//First Check if we already have the Var and it just needs
 	//to have its value updated
-	for (int i = 1; i <= stateVarList.NumObjects(); i++ )
+	for ( const auto& checkVar : stateVarList )
 		{
-		checkVar = stateVarList.ObjectAt(i);
 		if( !stricmp( checkVar->varName, varName ) )
 			{
 			checkVar->varValue = varValue;
@@ -1669,34 +1661,22 @@ void Actor::SetVar( Event *ev	)
 		}
 	
 	//Didn't find one, so we have to create a new one.
-	checkVar = new StateVar;
+	auto checkVar = std::make_unique<StateVar>();
 	checkVar->varName = varName;
 	checkVar->varValue = varValue;
 	
-	stateVarList.AddObject( checkVar );
+	stateVarList.push_back( std::move( checkVar ) );
 
 	}
 
-//--------------------------------------------------------------
-// Name:		SetVarTime
-// Class:		Actor
-//
-// Description:	Sets the level time into a state var
-//
-// Parameters:	Event *ev
-//
-// Returns:		None
-//--------------------------------------------------------------
 void Actor::SetVarTime( Event *ev )
 {
-	StateVar *checkVar = 0;
 	str varName			 = ev->GetString(1);	
 	
 	//First Check if we already have the Var and it just needs
 	//to have its value updated
-	for (int i = 1; i <= stateVarList.NumObjects(); i++ )
+	for ( const auto& checkVar : stateVarList )
 		{
-		checkVar = stateVarList.ObjectAt(i);
 		if( !stricmp( checkVar->varName, varName ) )
 			{
 			checkVar->varTime = level.time;
@@ -1705,11 +1685,11 @@ void Actor::SetVarTime( Event *ev )
 		}
 	
 	//Didn't find one, so we have to create a new one.
-	checkVar = new StateVar;
+	auto checkVar = std::make_unique<StateVar>();
 	checkVar->varName = varName;
 	checkVar->varTime = level.time;
 	
-	stateVarList.AddObject( checkVar );	
+	stateVarList.push_back( std::move( checkVar ) );
 }
 
 void Actor::SpawnActorAboveEnemy( Event *ev )

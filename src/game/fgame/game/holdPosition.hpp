@@ -27,7 +27,6 @@ class HoldPosition;
 #define __HOLD_POSITION__
 
 #include "behavior.h"
-#include "behaviors_general.h"
 
 //------------------------- CLASS ------------------------------
 //
@@ -125,7 +124,7 @@ class HoldPosition : public Behavior
 	//-------------------------------------
 	private: 
 		HoldPositionStates_t			_state;	
-		Actor						   *_self;		
+		SafePtr<Actor> _self;		
 		
 
 	};
@@ -146,7 +145,7 @@ inline void HoldPosition::Archive( Archiver &arc	)
 	// Archive Member Variables
 	//
 	ArchiveEnum				( _state, HoldPositionStates_t	);
-	arc.ArchiveObjectPointer( ( Class ** )&_self				);
+	arc.ArchiveSafePointer( &_self );
 
 	arc.ArchiveString( &_legAnim );
 	arc.ArchiveString( &_torsoAnim );

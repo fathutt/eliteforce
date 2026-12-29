@@ -13,6 +13,9 @@ class GameplayFormulaOperand;
 #ifndef __GAMEPLAY_FORMULA_MANAGER_H__
 #define __GAMEPLAY_FORMULA_MANAGER_H__
 
+#include <memory>
+#include <vector>
+
 #include <game/g_local.h>
 #include <game/actor.h>
 #include <game/weapon.h>
@@ -142,7 +145,7 @@ class GameplayFormula : public Class
 {
 private:
 	str	_name;
-	Container<GameplayFormulaOperand *>	_operandList;
+	std::vector<std::unique_ptr<GameplayFormulaOperand>>	_operandList;
 
 public:
 	GameplayFormula();
@@ -177,8 +180,8 @@ public:
 class GameplayFormulaManager : public Class
 {
 private:
-	Container<GameplayFormulaVariable *>	_variableList;
-	Container<GameplayFormula *>			_formulaList;
+	std::vector<std::unique_ptr<GameplayFormulaVariable>>	_variableList;
+	std::vector<std::unique_ptr<GameplayFormula>>			_formulaList;
 public:
 	GameplayFormulaManager();
 	virtual ~GameplayFormulaManager();

@@ -362,7 +362,7 @@ class CinematicCut : public Listener
 		void					 _handleCutEvent( Event *event );
 
 	private:
-		CinematicCamera			*_cinematicCamera ;
+		SafePtr<CinematicCamera>	 _cinematicCamera ;
 		bool					 _lerpFlag ;
 		int						 _frame ;
 		int						 _fadeOut ;
@@ -389,7 +389,7 @@ inline void CinematicCut::Archive
 {
 	Listener::Archive( arc );
 
-	arc.ArchiveObjectPointer( ( Class**) &_cinematicCamera );
+	arc.ArchiveSafePointer( &_cinematicCamera );
 	arc.ArchiveBool( &_lerpFlag );
 	arc.ArchiveInteger( &_frame );
 	arc.ArchiveInteger( &_fadeOut );
@@ -719,7 +719,7 @@ class CinematicArmature : public Listener
 
 	private:
 		Container<CinematicPtr>	 _cinematicList ;
-		Cinematic				*_cinematic ;
+		CinematicPtr			 _cinematic ;
 		static bool				 _debug ;
 };
 
@@ -756,7 +756,7 @@ inline void CinematicArmature::Archive
 		}
 	}
 
-	arc.ArchiveObjectPointer( (Class**) &_cinematic );
+	arc.ArchiveSafePointer( &_cinematic );
 	arc.ArchiveBool( &_debug );
 }
 

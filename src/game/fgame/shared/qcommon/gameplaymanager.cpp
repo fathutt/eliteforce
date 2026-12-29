@@ -22,7 +22,7 @@
 //#include <qcommon/qcommon.h>
 
 // The Singleton
-GameplayManager *GameplayManager::_theGameplayManager = 0; 
+std::unique_ptr<GameplayManager> GameplayManager::_theGameplayManager; 
 
 //--------------------------------------------------------------
 //
@@ -71,70 +71,30 @@ GameplayManager::~GameplayManager()
 //--------------------------------------------------------------
 void GameplayManager::shutdown()
 {
-	if ( _theGameplayManager )
-	{
-		delete _theGameplayManager;
-		_theGameplayManager = 0;
-	}
+	_theGameplayManager.reset();
 }
 
-//--------------------------------------------------------------
-// Name:			IsReady (static)
-// Class:			GameplayManager
-//
-// Description:		Determines if the GPM variable has been created yet
-//
-// Parameters:		None
-//
-// Returns:			bool -- Is ready or not 
-//
-//--------------------------------------------------------------
 bool GameplayManager::isReady()
 {
-	if ( _theGameplayManager )
-		return true;
-
-	return false;
+	return _theGameplayManager != nullptr;
 }
 
-//--------------------------------------------------------------
-// Name:			getTheGameplayManager (static)
-// Class:			GameplayManager
-//
-// Description:		Interface function to the GameplayManager singleton
-//
-// Parameters:		None
-//
-// Returns:			Pointer to the GameplayManager singleton
-//
-//--------------------------------------------------------------
 GameplayManager* GameplayManager::getTheGameplayManager()
 {
 	if ( _theGameplayManager )
-		return _theGameplayManager;
+		return _theGameplayManager.get();
 
 	assert(0); // Something called this function before create();
 
 	return 0;
 }
 
-//--------------------------------------------------------------
-// Name:			Create (static)
-// Class:			GameplayManager
-//
-// Description:		Creates the GPM singleton.
-//
-// Parameters:		None
-//
-// Returns:			None
-//
-//--------------------------------------------------------------
 void GameplayManager::create()
 {
 	if ( _theGameplayManager )
 		shutdown();
 
-	_theGameplayManager = new GameplayManager;
+	_theGameplayManager.reset( new GameplayManager );
 	if (!_theGameplayManager)
 	{
 		// This probably won't happen unless we're out of memory
