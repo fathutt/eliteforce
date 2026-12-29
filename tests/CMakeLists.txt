@@ -576,6 +576,38 @@ df3_add_cxx_test(hz_server_test        PLAIN CXX_STD 20
 if(NOT MSVC)
 	target_compile_options(hz_server_test PRIVATE -Wno-error)
 endif()
+
+df3_add_cxx_test(fgame_safeptr_test    PLAIN CXX_STD 20
+	SOURCES
+		fgame_safeptr_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_df3.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_anim.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfo_model_def.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_color.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}"
+		"${CMAKE_SOURCE_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/game/fgame"
+		"${CMAKE_SOURCE_DIR}/src/game/fgame/game"
+		"${CMAKE_SOURCE_DIR}/src/game/fgame/shared"
+		"${CMAKE_SOURCE_DIR}/src/game/fgame/exec"
+	DEFINES ${_df3_test_arch_def} GAME_DLL EF2_SINGLEPLAYER_ONLY=1
+	LIBS hazard_server_host
+)
+if(NOT MSVC)
+	target_compile_definitions(fgame_safeptr_test PRIVATE LINUX stricmp=strcasecmp strcmpi=strcasecmp strnicmp=strncasecmp _stricmp=strcasecmp _strnicmp=strncasecmp)
+	target_compile_options(fgame_safeptr_test PRIVATE -Wno-error -Wno-write-strings -Wno-deprecated -Wno-invalid-offsetof)
+else()
+	target_compile_definitions(fgame_safeptr_test PRIVATE MSVC_BUILD _CRT_SECURE_NO_WARNINGS NOMINMAX)
+endif()
 df3_add_cxx_test(ef1_icarus_test       ASAN CXX_STD 20
 	SOURCES
 		ef1_icarus_test.cpp

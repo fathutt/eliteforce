@@ -1684,4 +1684,28 @@ inline void Player::SetCamera( Camera *ent, float switchTime )
 		}
 	}
 
+// Cross-TU constants, helpers & events shared across player*.cpp translation units (GAME-03).
+#define SLOPE_45_MIN          0.7071f
+#define SLOPE_45_MAX          0.831f
+#define SLOPE_22_MIN          SLOPE_45_MAX
+#define SLOPE_22_MAX          0.95f
+#define PUSH_OBJECT_DISTANCE  16.0f
+#define R_ARM_NAME            "Bip01 R UpperArm"
+#define L_ARM_NAME            "Bip01 L UpperArm"
+#define MELEE_ATTACK_LEFT     (1<<0)
+#define MELEE_ATTACK_RIGHT    (1<<1)
+
+extern const float standardTorsoMult;
+qboolean TryPush( int entnum, vec3_t move_origin, vec3_t move_end );
+extern Event EV_Player_AnimLoop_Legs;
+extern Event EV_Player_AnimLoop_Torso;
+extern Event EV_Player_ChangeCharFadeIn;
+extern Event EV_Player_ClearDialog;
+extern Event EV_Player_ClearItemText;
+extern Event EV_Player_ClearTextDialog;
+extern Event EV_Player_Done;
+extern Event EV_Player_DualWield;
+extern Event EV_Player_SpawnActor;
+extern Event EV_Player_StopWatchingEntity;
+
 #endif /* player.h */

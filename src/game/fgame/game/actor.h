@@ -1526,6 +1526,34 @@ typedef PathFinder<FindCoverMovement> FindCoverPath;
 typedef PathFinder<FindFleeMovement> FindFleePath;
 typedef PathFinder<FindEnemyMovement> FindEnemyPath;
 
-
+// Cross-TU globals & events shared across actor*.cpp translation units (GAME-03).
+extern char actor_flag_strings[ ACTOR_FLAG_MAX ][ 32 ];
+extern char actor_notify_strings[ ACTOR_FLAG_MAX ][ 32 ];
+extern Event EV_ActorRegisterParts;
+extern Event EV_ActorTriggerTouched;
+extern Event EV_Actor_Anim;
+extern Event EV_Actor_Attack;
+extern Event EV_Actor_AttackPlayer;
+extern Event EV_Actor_BroadcastDialog;
+extern Event EV_Actor_ControlLost;
+extern Event EV_Actor_DialogAnimDone;
+extern Event EV_Actor_DialogDone;
+extern Event EV_Actor_EndBehavior;
+extern Event EV_Actor_EndEyeBehavior;
+extern Event EV_Actor_EndHeadBehavior;
+extern Event EV_Actor_EndTorsoBehavior;
+extern Event EV_Actor_FailMission;
+extern Event EV_Actor_FuzzyEngine;
+extern Event EV_Actor_Idle;
+extern Event EV_Actor_MasterStateMap;
+extern Event EV_Actor_SetActorFlag;
+extern Event EV_Actor_SetActorType;
+extern Event EV_Actor_SetEmotion;
+extern Event EV_Actor_SetHeadTwitch;
+extern Event EV_Actor_Statemap;
+extern Event EV_Actor_Suicide;
+extern Event EV_Actor_Wakeup;
+extern Event EV_Anim_Done;
+extern Event EV_ContextDialog_IgnoreNextContext;
 
 #endif /* actor.h */

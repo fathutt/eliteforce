@@ -144,7 +144,7 @@ class SafePtrBase
                   SafePtrBase();
 		virtual     ~SafePtrBase();
 		void	      InitSafePtr( Class *newptr );
-      Class       *Pointer( void );
+      Class       *Pointer( void ) const;
       void	      Clear( void );
 	};
 
@@ -325,7 +325,7 @@ inline SafePtrBase::~SafePtrBase()
 inline Class * SafePtrBase::Pointer
    (
    void
-   )
+   ) const
 
 	{
    return ptr;
@@ -360,16 +360,18 @@ class SafePtr : public SafePtrBase
 	public:
 		SafePtr( T* objptr = 0 );
 		SafePtr( const SafePtr& obj );
+		SafePtr( SafePtr&& obj ) noexcept;
 
 		SafePtr& operator=( const SafePtr& obj );
+		SafePtr& operator=( SafePtr&& obj ) noexcept;
 		SafePtr& operator=( T * const obj );
 
-		template<class U> friend int operator==( SafePtr<U> a, U *b );
-		template<class U> friend int operator!=( SafePtr<U> a, U *b );
-		template<class U> friend int operator==( U *a, SafePtr<U> b );
-		template<class U> friend int operator!=( U *a, SafePtr<U> b );
-		template<class U> friend int operator==( SafePtr<U> a, SafePtr<U> b );
-		template<class U> friend int operator!=( SafePtr<U> a, SafePtr<U> b );
+		template<class U> friend int operator==( const SafePtr<U>& a, U *b );
+		template<class U> friend int operator!=( const SafePtr<U>& a, U *b );
+		template<class U> friend int operator==( U *a, const SafePtr<U>& b );
+		template<class U> friend int operator!=( U *a, const SafePtr<U>& b );
+		template<class U> friend int operator==( const SafePtr<U>& a, const SafePtr<U>& b );
+		template<class U> friend int operator!=( const SafePtr<U>& a, const SafePtr<U>& b );
 
       operator	T*() const;
 		T* operator->() const;
@@ -389,9 +391,27 @@ inline SafePtr<T>::SafePtr( const SafePtr& obj )
 	}
 
 template<class T>
+inline SafePtr<T>::SafePtr( SafePtr&& obj ) noexcept
+	{
+   InitSafePtr( obj.ptr );
+   obj.Clear();
+	}
+
+template<class T>
 inline SafePtr<T>& SafePtr<T>::operator=( const SafePtr& obj )
 	{
    InitSafePtr( obj.ptr );
+	return *this;
+	}
+
+template<class T>
+inline SafePtr<T>& SafePtr<T>::operator=( SafePtr&& obj ) noexcept
+	{
+   if ( this != &obj )
+      {
+      InitSafePtr( obj.ptr );
+      obj.Clear();
+      }
 	return *this;
 	}
 
@@ -405,7 +425,7 @@ inline SafePtr<T>& SafePtr<T>::operator=( T * const obj )
 template<class T>
 inline int operator==
 	(
-	SafePtr<T> a,
+	const SafePtr<T>& a,
 	T* b
 	)
 
@@ -416,7 +436,7 @@ inline int operator==
 template<class T>
 inline int operator!=
 	(
-	SafePtr<T> a,
+	const SafePtr<T>& a,
 	T* b
 	)
 
@@ -428,7 +448,7 @@ template<class T>
 inline int operator==
 	(
 	T* a,
-	SafePtr<T> b
+	const SafePtr<T>& b
 	)
 
 	{
@@ -439,7 +459,7 @@ template<class T>
 inline int operator!=
 	(
 	T* a,
-	SafePtr<T> b
+	const SafePtr<T>& b
 	)
 
 	{
@@ -449,8 +469,8 @@ inline int operator!=
 template<class T>
 inline int operator==
 	(
-	SafePtr<T> a,
-	SafePtr<T> b
+	const SafePtr<T>& a,
+	const SafePtr<T>& b
 	)
 
 	{
@@ -460,8 +480,8 @@ inline int operator==
 template<class T>
 inline int operator!=
 	(
-	SafePtr<T> a,
-	SafePtr<T> b
+	const SafePtr<T>& a,
+	const SafePtr<T>& b
 	)
 
 	{

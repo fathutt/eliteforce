@@ -3031,6 +3031,9 @@ inline void HelicopterFlyToWaypoint::Archive
 //I know, I know... It hurts me too, but until I get all this behavior transition stuff squared away
 //there's not much that can be done about it.
 //
+// Shared helper used across decomposed behavior_*.cpp translation units (GAME-03).
+Vector ChooseRandomDirection( Actor &self, const Vector &previousdir, float *time, int dist, qboolean use_z = false );
+
 #include "PlayAnim.hpp"
 
 #endif /* behavior.h */
