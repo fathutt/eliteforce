@@ -230,6 +230,13 @@ df3_add_cxx_test(tr_material_overlay_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src"
 )
 
+df3_add_cxx_test(tr_pbr_specialty_test ASAN CXX_STD 20
+	SOURCES
+		tr_pbr_specialty_test.cpp
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+)
+
 df3_add_cxx_test(surface_sprite_cards_test ASAN CXX_STD 20
 	SOURCES
 		surface_sprite_cards_test.cpp

@@ -554,6 +554,13 @@ STRUCT (
 		VEC4				( skyOrbitalNight )
 		VEC4				( skyOrbitalRing )
 		VEC4				( skyOrbitalExtra )
+		// Local room IBL sphere parallax (RND-01): xyz = probe origin, w = radius (w <= 0 off).
+		VEC4				( cubemapParallax )
+		// Dynamic deck alert lighting (RND-01): rgb = linear architectural wash, w = ambient dim [0..0.75] (0 = normal).
+		VEC4				( deckAlert )
+		// 3D Tactical scan sonar wave (RND-01): origin.xyz + w radius; params.rgb linear tint + w intensity [0..1].
+		VEC4				( tacticalScanOrigin )
+		VEC4				( tacticalScanParams )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

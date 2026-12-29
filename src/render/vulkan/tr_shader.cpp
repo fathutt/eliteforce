@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_local.h"
 #include "tr_decal_pool.h"
+#include "tr_pbr_specialty.h"
 #include "asset/dfm.h"
 #include "core/dfm_load.h"
 #include <algorithm>
@@ -4243,6 +4244,12 @@ static void FinalizeShaderScratch( void )
 			shader.isCrtScreen = qtrue;
 		}
 	}
+	bool skinMat = false, eyeMat = false;
+	if ( !shader.isSky && !shader.isCrtScreen && shader.name[0] ) {
+		df3::pbr_specialty::ClassifySurfaceSpecialty( shader.name, skinMat, eyeMat );
+	}
+	shader.isSkinSurface = skinMat ? qtrue : qfalse;
+	shader.isEyeSurface  = eyeMat ? qtrue : qfalse;
 }
 
 shader_t *FinishShader( void )

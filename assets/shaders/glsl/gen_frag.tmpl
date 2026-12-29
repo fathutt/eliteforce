@@ -634,6 +634,7 @@ void main() {
 
 		vec3 iblSpec = vec3( 0.0 );
 		vec3 diffAmbient = ambientColor * diffuse.rgb;
+		vec3 pbrWorldPos = u_camera.viewOrigin.xyz - viewDir;
 
 		#ifndef USE_LIGHT_DYNAMIC
 			if ( env_texture_set > -1 ) {
@@ -644,7 +645,7 @@ void main() {
 				#endif
 				// Pass un-occluded ambientColor so AO is applied once inside CalcIBLContribution.
 				vec3 rawAmbient = ( AO > 1e-4 ) ? ( ambientColor / AO ) : vec3( 0.0 );
-				CalcIBLContribution( roughness, N, bentN, E, NE, diffuse.rgb, specular.rgb, dfg, AO,
+				CalcIBLContribution( roughness, pbrWorldPos, N, bentN, E, NE, diffuse.rgb, specular.rgb, dfg, AO,
 					useDiffuseIBL, rawAmbient, iblSpec, diffAmbient );
 			}
 
@@ -664,11 +665,67 @@ void main() {
 			diffAmbient *= charContactAo;
 		#endif
 
+		// RND-01: Dynamic deck alert ambient attenuation & blackout dimming (0 = no-op).
+		if ( u_global.deckAlert.w > 0.001 ) {
+			float alertDim = clamp( u_global.deckAlert.w, 0.0, 0.75 );
+			diffAmbient *= ( 1.0 - alertDim );
+			iblSpec     *= ( 1.0 - alertDim * 0.65 );
+			if ( alertDim > 0.25 ) {
+				out_color.rgb *= ( 1.0 - ( alertDim - 0.25 ) * 0.85 );
+			}
+		}
+
 		out_color.rgb += diffAmbient + iblSpec;
 
 		#ifdef VK_DLIGHT_GPU
 			out_color.rgb += CalcDynamicLightContribution(roughness, N, E, u_camera.viewOrigin.xyz, viewDir, NE, diffuse.rgb, specular.rgb, var_Normal.xyz, Ess);
 		#endif
+
+		// RND-01: Wet cornea tear-film clearcoat catchlight on close-up character eyes.
+		if ( u_global.macroVariation.w > 0.25 ) {
+			float corneaMask = ( u_global.macroVariation.w > 0.75 )
+				? 1.0
+				: ( 1.0 - smoothstep( 0.09, 0.16, roughness ) );
+			if ( corneaMask > 0.01 ) {
+				vec3 catchDir = normalize( mix( L, normalize( E + vec3( 0.18, 0.12, 0.72 ) ), 0.55 ) );
+				vec3 cH = normalize( catchDir + E );
+				float cNH = clamp( dot( N, cH ), 0.0, 1.0 );
+				float cVH = clamp( dot( E, cH ), 0.0, 1.0 );
+				float cNL = clamp( dot( N, catchDir ), 0.0, 1.0 );
+				float cF = 0.025 + 0.975 * Pow5( max( 1.0 - cVH, 0.0 ) );
+				float cD = D_GGX( cNH, 0.0022 );
+				float sceneLuma = clamp( dot( lightColor + ambientColor, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.08, 1.2 );
+				float catchEnergy = min( cD * cF * cNL * 0.09, 2.2 ) * sceneLuma;
+				out_color.rgb += vec3( 0.96, 0.98, 1.02 ) * catchEnergy * corneaMask;
+			}
+		}
+
+		// RND-01: Dynamic deck alert architectural wash on bulkheads & metallic trims.
+		if ( dot( u_global.deckAlert.rgb, vec3( 1.0 ) ) > 0.001 ) {
+			float fresAlert = pow( 1.0 - clamp( NE, 0.0, 1.0 ), 2.2 );
+			float washFactor = clamp( 0.45 + 0.35 * max( N.z, 0.0 ) + 0.35 * fresAlert, 0.0, 1.25 );
+			out_color.rgb += diffuse.rgb * u_global.deckAlert.rgb * washFactor;
+			out_color.rgb += specular.rgb * u_global.deckAlert.rgb * ( 0.45 * fresAlert );
+		}
+
+		// RND-01: 3D Tactical scan sonar wave & world-space wireframe contour grid.
+		if ( u_global.tacticalScanParams.w > 0.001 && u_global.tacticalScanOrigin.w > 1.0 ) {
+			float scanDist = length( pbrWorldPos - u_global.tacticalScanOrigin.xyz );
+			float waveR = u_global.tacticalScanOrigin.w;
+			float ringDelta = abs( scanDist - waveR );
+			float ring = exp( -( ringDelta * ringDelta ) / 420.0 );
+			float trail = smoothstep( waveR - 320.0, waveR, scanDist ) * ( 1.0 - smoothstep( waveR, waveR + 32.0, scanDist ) );
+			float scannedZone = 1.0 - smoothstep( waveR - 12.0, waveR + 20.0, scanDist );
+			float rangeFade = 1.0 - smoothstep( 520.0, 780.0, scanDist );
+			vec3 gp = abs( fract( pbrWorldPos * ( 1.0 / 32.0 ) ) - 0.5 );
+			float grid = max( max( smoothstep( 0.43, 0.49, gp.x ), smoothstep( 0.43, 0.49, gp.y ) ),
+							  smoothstep( 0.43, 0.49, gp.z ) );
+			float edgeFres = pow( 1.0 - clamp( NE, 0.0, 1.0 ), 2.4 );
+			float scanMask = ( ring * 1.45 + trail * ( grid * 0.65 + edgeFres * 0.35 + 0.08 )
+				+ scannedZone * ( grid * 0.22 + edgeFres * 0.16 ) )
+				* rangeFade * clamp( u_global.tacticalScanParams.w, 0.0, 1.0 );
+			out_color.rgb += u_global.tacticalScanParams.rgb * scanMask;
+		}
 
 		// ENG-34: Single-pass dynamic PBR material overlays (shock/protect/absorb/
 		// rage-drain/scorch/tech). Zero cost when overlayParams.x == 0.
@@ -791,6 +848,15 @@ void main() {
 			float wave = 0.65 + 0.35 * sin( frag_local_pos.z * 0.25 - oTime * 5.0 );
 			out_color.rgb += u_global.overlayColor.rgb * 0.35 * wave * oInt;
 		}
+		// RND-01: lightweight non-PBR tactical scan wave fallback on world geometry.
+		if ( u_global.tacticalScanParams.w > 0.001 && u_global.tacticalScanOrigin.w > 1.0 ) {
+			float scanDist = length( frag_local_pos - u_global.tacticalScanOrigin.xyz );
+			float waveR = u_global.tacticalScanOrigin.w;
+			float ringDelta = abs( scanDist - waveR );
+			float ring = exp( -( ringDelta * ringDelta ) / 260.0 );
+			float rangeFade = 1.0 - smoothstep( 520.0, 780.0, scanDist );
+			out_color.rgb += u_global.tacticalScanParams.rgb * ( ring * 0.85 * rangeFade * clamp( u_global.tacticalScanParams.w, 0.0, 1.0 ) );
+		}
 	#endif
 
 	#if defined(USE_FOG)
@@ -837,6 +903,11 @@ void main() {
 			float triad = sin( gl_FragCoord.x * 2.0943951 );
 			vec3 phosphor = vec3( 1.0 + 0.06 * triad, 1.0 - 0.03 * triad, 1.0 - 0.06 * triad );
 			vec3 crtRgb = out_color.rgb * ( scan * roll * flick ) * phosphor;
+			if ( dot( u_global.deckAlert.rgb, vec3( 1.0 ) ) > 0.005 ) {
+				float alertLuma = dot( crtRgb, vec3( 0.299, 0.587, 0.114 ) );
+				vec3 alertScreen = mix( crtRgb, u_global.deckAlert.rgb * ( 1.8 + alertLuma * 2.4 ), clamp( length( u_global.deckAlert.rgb ) * 1.4, 0.0, 0.65 ) );
+				crtRgb = alertScreen;
+			}
 			out_color.rgb = mix( out_color.rgb, crtRgb, crtStr );
 		}
 		if ( u_global.hologramColor.w > 0.001 ) {

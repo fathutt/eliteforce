@@ -902,6 +902,8 @@ typedef struct shader_s {
 	// lamp, the shaft through a window.
 	qboolean	fakeLightVolume;
 	qboolean	isCrtScreen;
+	qboolean	isSkinSurface;
+	qboolean	isEyeSurface;
 
 	// What the material said about that, if it said anything: 1 yes, -1 no,
 	// 0 nothing - decide from the shape. Parse-time only; nothing outside
@@ -976,6 +978,15 @@ typedef struct trRefdef_s {
 
 	// Per-frame right-visor impact chromatic aberration pulse (0..0.5, REF-04).
 	float				visorHitChromatic;
+
+	// Per-frame dynamic deck alert lighting & 3D tactical scan wave (RND-01).
+	int					deckAlertMode;
+	float				deckAlertIntensity;
+	qboolean			tacticalScanEnable;
+	vec3_t				tacticalScanOrigin;
+	float				tacticalScanRadius;
+	float				tacticalScanIntensity;
+	float				tacticalScanColor[3];
 
 	// 1 bits will prevent the associated area from rendering at all
 	byte				areamask[MAX_MAP_AREA_BYTES];
@@ -1383,6 +1394,15 @@ typedef struct world_s {
 	// ENG-34: Static map lights carrying a "cookie" / "gobo" key parsed at load.
 	int			numCookieLights;
 	refCookieLight_t *cookieLights;
+
+	// RND-01: Auto-harvested emissive display/terminal console bounce lights.
+	struct screenLight_s {
+		vec3_t	origin;
+		vec3_t	color;
+		float	radius;
+	};
+	int			numScreenLights;
+	screenLight_s *screenLights;
 
 	// P4-3 (ENG-36): Optional worldspawn exponential volumetric height fog.
 	df3::godrays::HeightFogParams heightFog;
@@ -2134,6 +2154,10 @@ extern cvar_t	*r_retroEffects;		// ENG-56: retro pixelation tier for VFX & saber
 extern cvar_t	*r_ditherMode;			// ENG-59: ordered dithering (-1 auto/dffx, 0 off, 1 anti-banding, 2 Bayer 7-bit, 3 Bayer 6-bit)
 extern cvar_t	*r_crtScreens;			// ENG-59: live CRT scanline/phosphor effect on terminal/monitor materials (0/1)
 extern cvar_t	*r_charRimFill;			// ENG-59: subtle shadow-only character silhouette Rim-Fill (0..1)
+extern cvar_t	*r_skinSss;				// RND-01: automatic dual-lobe skin SSS & cornea catchlight scale on characters (0..2)
+extern cvar_t	*r_screenLights;		// RND-01: dynamic console/terminal screen bounce lights multiplier (0..2)
+extern cvar_t	*r_deckAlert;			// RND-01: deck alert lighting override (-1=game, 0=normal, 1=caution, 2=red, 3=blackout)
+extern cvar_t	*r_tacticalScan;		// RND-01: force 3D tactical scan sonar wave override (0=game, 1=force active)
 extern cvar_t	*r_autoThrusters;		// ENG-58: auto .dfo ship thrusters (0 off, 1 moving ships only, 2 always on)
 extern cvar_t	*r_airParticles;		// P5-10 (ENG-64): atmospheric camera-centered 3D air particles (0/1)
 extern cvar_t	*r_airParticlesPreset;	// P5-10 (ENG-64): debug preset override (empty = map/volume default)

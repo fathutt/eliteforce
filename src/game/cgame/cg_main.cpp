@@ -78,6 +78,12 @@ constexpr int kEf2ContentsWater = 1 << 5; // CONTENTS_WATER (ef2 surfaceflags.h)
 using SyscallFn = intptr_t (QDECL *)( const intptr_t *args );
 SyscallFn gSyscall = nullptr;
 
+float gFrameTimeSec = 0.0f;
+int gDeckAlertModeSmooth = 0;
+float gDeckAlertIntensity = 0.0f;
+bool gFrameTricorderScan = false;
+float gTricorderScanBlend = 0.0f;
+
 intptr_t Trap( intptr_t cmd, intptr_t a1 = 0, intptr_t a2 = 0, intptr_t a3 = 0,
 			   intptr_t a4 = 0, intptr_t a5 = 0, intptr_t a6 = 0, intptr_t a7 = 0,
 			   intptr_t a8 = 0, intptr_t a9 = 0 )
@@ -2182,6 +2188,83 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 			: 0.0f;
 	}
 
+	// RND-01: Detect active Starfleet deck alert from audible looping alarm emitters
+	// and drive 3D Tricorder tactical scan wave when Tricorder or scan viewMode is active.
+	{
+		gFrameTimeSec = static_cast<float>( serverTimeUs ) * 1e-6f;
+		int detectedAlert = 0;
+		for ( const auto &e : gEntScratch )
+		{
+			if ( e.hidden || e.loopSoundPath.empty() )
+				continue;
+			const float d2 = DistanceSquared( e.origin, rd.vieworg );
+			if ( d2 > 1400.0f * 1400.0f )
+				continue;
+			const std::string lowSnd = LowerAscii( e.loopSoundPath );
+			if ( lowSnd.find( "redalert" ) != std::string::npos ||
+				 lowSnd.find( "red_alert" ) != std::string::npos ||
+				 lowSnd.find( "klaxon" ) != std::string::npos )
+			{
+				detectedAlert = 2;
+				break;
+			}
+			if ( lowSnd.find( "yellowalert" ) != std::string::npos ||
+				 lowSnd.find( "yellow_alert" ) != std::string::npos )
+			{
+				detectedAlert = std::max( detectedAlert, 1 );
+			}
+		}
+		if ( detectedAlert > 0 )
+		{
+			gDeckAlertModeSmooth = detectedAlert;
+			gDeckAlertIntensity = std::min( 1.0f, gDeckAlertIntensity + dtSec * 2.5f );
+		}
+		else
+		{
+			gDeckAlertIntensity = std::max( 0.0f, gDeckAlertIntensity - dtSec * 1.5f );
+			if ( gDeckAlertIntensity <= 0.001f )
+				gDeckAlertModeSmooth = 0;
+		}
+		rd.deckAlertMode = gDeckAlertModeSmooth;
+		rd.deckAlertIntensity = gDeckAlertIntensity;
+
+		const bool inCutsceneLocal = !ps.valid || ps.cinematic || ps.useCamera || ( ps.letterbox > 0.01f );
+		const std::string lowWep = ps.valid ? LowerAscii( ps.weaponName ) : std::string();
+		gFrameTricorderScan = ps.valid && !inCutsceneLocal &&
+			( lowWep.find( "tricorder" ) != std::string::npos || ( ( ps.viewModeMask & ~1u ) != 0u ) );
+		gTricorderScanBlend = gFrameTricorderScan
+			? std::min( 1.0f, gTricorderScanBlend + dtSec * 4.0f )
+			: std::max( 0.0f, gTricorderScanBlend - dtSec * 4.5f );
+
+		if ( gTricorderScanBlend > 0.01f )
+		{
+			constexpr float kScanPeriod = 2.6f;
+			constexpr float kScanMaxRad = 740.0f;
+			const float phase = std::fmod( std::max( gFrameTimeSec, 0.0f ), kScanPeriod ) / kScanPeriod;
+			const auto smooth = []( float e0, float e1, float x ) -> float {
+				const float t = std::clamp( ( x - e0 ) / ( e1 - e0 ), 0.0f, 1.0f );
+				return t * t * ( 3.0f - 2.0f * t );
+			};
+			const float waveEnv = smooth( 0.0f, 0.08f, phase ) * ( 1.0f - smooth( 0.78f, 1.0f, phase ) );
+			rd.tacticalScanEnable = qtrue;
+			VectorCopy( rd.vieworg, rd.tacticalScanOrigin );
+			rd.tacticalScanRadius = 18.0f + phase * kScanMaxRad;
+			rd.tacticalScanIntensity = gTricorderScanBlend * waveEnv;
+			rd.tacticalScanColor[0] = 0.14f;
+			rd.tacticalScanColor[1] = 0.92f;
+			rd.tacticalScanColor[2] = 1.15f;
+
+			// Subtle handheld cyan tricorder fill light in front of camera.
+			vec3_t triLightOrg;
+			VectorMA( rd.vieworg, 22.0f, rd.viewaxis[0], triLightOrg );
+			triLightOrg[2] -= 6.0f;
+			Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)triLightOrg, FloatAsInt( 128.0f ),
+				  FloatAsInt( 0.12f * gTricorderScanBlend ),
+				  FloatAsInt( 0.52f * gTricorderScanBlend ),
+				  FloatAsInt( 0.68f * gTricorderScanBlend ) );
+		}
+	}
+
 	// Collect visible EF2 portal_surface camera origins first so both the 3D skybox
 	// pass (e.g. Bridge viewscreen looking into space) and main-scene PVS checks agree.
 	auto &activePortalCamOrgs = gActivePortalCamOrgsScratch;
@@ -2616,7 +2699,47 @@ void Ef2Cg_DrawActiveFrame( int64_t serverTimeUs )
 					else if ( ( ent.renderfx & RF_FORCE_SIGHT ) != 0 )
 					{
 						ent.overlayMode = DF3_OVERLAY_TECH;
-						ent.overlayIntensity = 175;
+						ent.overlayIntensity = 185;
+						ent.overlayRGBA[0] = 255;
+						ent.overlayRGBA[1] = 200;
+						ent.overlayRGBA[2] = 64;
+						ent.overlayRGBA[3] = 255;
+					}
+					else if ( gTricorderScanBlend > 0.05f )
+					{
+						const float d2 = DistanceSquared( ent.origin, rd.vieworg );
+						if ( d2 <= 740.0f * 740.0f )
+						{
+							const std::string lowM = LowerAscii( e.modelPath );
+							const bool isHostile = ( lowM.find( "borg" ) != std::string::npos ||
+													 lowM.find( "exomorph" ) != std::string::npos ||
+													 lowM.find( "romulan" ) != std::string::npos ||
+													 lowM.find( "idryll" ) != std::string::npos ||
+													 lowM.find( "attrexian_enemy" ) != std::string::npos ||
+													 lowM.find( "scavenger" ) != std::string::npos ||
+													 lowM.find( "klingon" ) != std::string::npos ||
+													 lowM.find( "hirogen" ) != std::string::npos ||
+													 lowM.find( "malon" ) != std::string::npos ||
+													 lowM.find( "harvester" ) != std::string::npos );
+							const bool isAlly = !isHostile && ( lowM.find( "hazardteam" ) != std::string::npos ||
+																lowM.find( "starfleet" ) != std::string::npos ||
+																lowM.find( "munro" ) != std::string::npos ||
+																lowM.find( "picard" ) != std::string::npos ||
+																lowM.find( "tuvok" ) != std::string::npos ||
+																lowM.find( "telsia" ) != std::string::npos ||
+																lowM.find( "chell" ) != std::string::npos ||
+																lowM.find( "jurot" ) != std::string::npos ||
+																lowM.find( "chang" ) != std::string::npos );
+							ent.overlayMode = DF3_OVERLAY_TECH;
+							ent.overlayIntensity = (byte)std::clamp( (int)( gTricorderScanBlend * 175.0f ), 0, 175 );
+							if ( isHostile ) {
+								ent.overlayRGBA[0] = 255; ent.overlayRGBA[1] = 84; ent.overlayRGBA[2] = 52; ent.overlayRGBA[3] = 255;
+							} else if ( isAlly ) {
+								ent.overlayRGBA[0] = 64; ent.overlayRGBA[1] = 240; ent.overlayRGBA[2] = 148; ent.overlayRGBA[3] = 255;
+							} else {
+								ent.overlayRGBA[0] = 60; ent.overlayRGBA[1] = 224; ent.overlayRGBA[2] = 255; ent.overlayRGBA[3] = 255;
+							}
+						}
 					}
 				}
 				SubmitEntityWithCustomShader( *sv, e, ent );

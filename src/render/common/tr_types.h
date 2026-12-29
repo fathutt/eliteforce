@@ -289,6 +289,17 @@ typedef struct {
 	// Per-frame right-visor impact chromatic aberration pulse (0..0.5, REF-04).
 	float		visorHitChromatic;
 
+	// Per-frame dynamic deck alert lighting state (RND-01: 0=normal, 1=caution, 2=red, 3=blackout).
+	int			deckAlertMode;
+	float		deckAlertIntensity;
+
+	// Per-frame 3D tactical scanner wave (RND-01).
+	qboolean	tacticalScanEnable;
+	vec3_t		tacticalScanOrigin;
+	float		tacticalScanRadius;
+	float		tacticalScanIntensity;
+	float		tacticalScanColor[3];
+
 	// text messages for deform text shaders
 //	char		text[MAX_RENDER_STRINGS][MAX_RENDER_STRING_LENGTH];
 } refdef_t;

@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_dfo.h"
 #include "tr_thruster_mesh.h"
 #include "tr_light_cookie.h"
+#include "tr_pbr_specialty.h"
 
 static	int			r_firstSceneDrawSurf;
 static	int			r_firstSceneLitSurf;
@@ -570,6 +571,50 @@ void RE_BeginScene( const refdef_t *fd ) {
 		? Com_Clamp( 0.0f, 0.5f, fd->visorHitChromatic )
 		: 0.0f;
 
+	// RND-01: per-frame dynamic deck alert mode & 3D tactical scan sonar wave.
+	const qboolean allowDeckFx = !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ? qtrue : qfalse;
+	if ( allowDeckFx ) {
+		const int cvarAlert = r_deckAlert ? r_deckAlert->integer : -1;
+		if ( cvarAlert >= 0 ) {
+			tr.refdef.deckAlertMode = Com_Clamp( 0, 3, cvarAlert );
+			tr.refdef.deckAlertIntensity = ( tr.refdef.deckAlertMode > 0 ) ? 1.0f : 0.0f;
+		} else {
+			tr.refdef.deckAlertMode = Com_Clamp( 0, 3, fd->deckAlertMode );
+			tr.refdef.deckAlertIntensity = Com_Clamp( 0.0f, 1.0f, fd->deckAlertIntensity );
+		}
+
+		const qboolean forceScan = ( r_tacticalScan && r_tacticalScan->integer > 0 ) ? qtrue : qfalse;
+		if ( forceScan ) {
+			float rad = 0.0f, eff = 0.0f;
+			df3::pbr_specialty::EvaluateTacticalScanWave( fd->time * 0.001f, 1.0f, rad, eff );
+			tr.refdef.tacticalScanEnable    = qtrue;
+			VectorCopy( fd->vieworg, tr.refdef.tacticalScanOrigin );
+			tr.refdef.tacticalScanRadius    = rad;
+			tr.refdef.tacticalScanIntensity = eff;
+			tr.refdef.tacticalScanColor[0]  = 0.14f;
+			tr.refdef.tacticalScanColor[1]  = 0.92f;
+			tr.refdef.tacticalScanColor[2]  = 1.15f;
+		} else if ( fd->tacticalScanEnable && fd->tacticalScanIntensity > 0.001f && fd->tacticalScanRadius > 1.0f ) {
+			tr.refdef.tacticalScanEnable    = qtrue;
+			VectorCopy( fd->tacticalScanOrigin, tr.refdef.tacticalScanOrigin );
+			tr.refdef.tacticalScanRadius    = fd->tacticalScanRadius;
+			tr.refdef.tacticalScanIntensity = Com_Clamp( 0.0f, 1.0f, fd->tacticalScanIntensity );
+			tr.refdef.tacticalScanColor[0]  = MAX( fd->tacticalScanColor[0], 0.0f );
+			tr.refdef.tacticalScanColor[1]  = MAX( fd->tacticalScanColor[1], 0.0f );
+			tr.refdef.tacticalScanColor[2]  = MAX( fd->tacticalScanColor[2], 0.0f );
+		} else {
+			tr.refdef.tacticalScanEnable    = qfalse;
+			tr.refdef.tacticalScanRadius    = 0.0f;
+			tr.refdef.tacticalScanIntensity = 0.0f;
+		}
+	} else {
+		tr.refdef.deckAlertMode         = 0;
+		tr.refdef.deckAlertIntensity    = 0.0f;
+		tr.refdef.tacticalScanEnable    = qfalse;
+		tr.refdef.tacticalScanRadius    = 0.0f;
+		tr.refdef.tacticalScanIntensity = 0.0f;
+	}
+
 	// CAM-01: hard editorial cut snaps auto-exposure immediately instead of ramping from previous shot.
 	if ( ( fd->rdflags & RDF_CAMERA_CUT ) && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
 		vk.tonemap.exposure_known = qfalse;
@@ -620,6 +665,65 @@ void RE_BeginScene( const refdef_t *fd ) {
 	{
 		for ( int i = 0; i < tr.world->numCookieLights; i++ ) {
 			RE_AddCookieLightToScene( &tr.world->cookieLights[i] );
+		}
+	}
+
+	// RND-01: Dynamic deck alert overhead beacon & closest console screen bounce lights
+	// (budget-capped to preserve headroom for gameplay weapon/explosion dlights).
+	if ( allowDeckFx ) {
+		const df3::pbr_specialty::DeckAlertEval alertEval = df3::pbr_specialty::EvaluateDeckAlert(
+			static_cast<df3::pbr_specialty::DeckAlertMode>( tr.refdef.deckAlertMode ),
+			tr.refdef.deckAlertIntensity,
+			tr.refdef.floatTime );
+
+		if ( alertEval.pulseLightRadius > 1.0f && r_numdlights < MAX_DLIGHTS - 8 ) {
+			vec3_t beaconOrg;
+			VectorMA( fd->vieworg, 56.0f, fd->viewaxis[0], beaconOrg );
+			beaconOrg[2] += 42.0f;
+			RE_AddLightToScene( beaconOrg, alertEval.pulseLightRadius,
+				alertEval.pulseLightRgb[0], alertEval.pulseLightRgb[1], alertEval.pulseLightRgb[2] );
+		}
+
+		const float screenScale = ( r_screenLights ? Com_Clamp( 0.0f, 2.0f, r_screenLights->value ) : 1.0f )
+			* alertEval.screenLightScale;
+		if ( screenScale > 0.01f && tr.world && tr.world->numScreenLights > 0 && r_numdlights < MAX_DLIGHTS - 16 ) {
+			constexpr int kMaxActiveScreenLights = 6;
+			constexpr float kMaxScreenDistSq = 560.0f * 560.0f;
+			int bestIdx[kMaxActiveScreenLights];
+			float bestDistSq[kMaxActiveScreenLights];
+			int bestCount = 0;
+
+			for ( int si = 0; si < tr.world->numScreenLights; ++si ) {
+				const auto &sl = tr.world->screenLights[si];
+				const float dx = sl.origin[0] - fd->vieworg[0];
+				const float dy = sl.origin[1] - fd->vieworg[1];
+				const float dz = sl.origin[2] - fd->vieworg[2];
+				const float d2 = dx * dx + dy * dy + dz * dz;
+				if ( d2 > kMaxScreenDistSq )
+					continue;
+				int pos = bestCount;
+				if ( bestCount < kMaxActiveScreenLights ) {
+					bestCount++;
+				} else if ( d2 < bestDistSq[kMaxActiveScreenLights - 1] ) {
+					pos = kMaxActiveScreenLights - 1;
+				} else {
+					continue;
+				}
+				while ( pos > 0 && d2 < bestDistSq[pos - 1] ) {
+					bestIdx[pos] = bestIdx[pos - 1];
+					bestDistSq[pos] = bestDistSq[pos - 1];
+					--pos;
+				}
+				bestIdx[pos] = si;
+				bestDistSq[pos] = d2;
+			}
+			for ( int bi = 0; bi < bestCount && r_numdlights < MAX_DLIGHTS - 12; ++bi ) {
+				const auto &sl = tr.world->screenLights[bestIdx[bi]];
+				RE_AddLightToScene( sl.origin, sl.radius,
+					sl.color[0] * screenScale * alertEval.crtTintRgb[0],
+					sl.color[1] * screenScale * alertEval.crtTintRgb[1],
+					sl.color[2] * screenScale * alertEval.crtTintRgb[2] );
+			}
 		}
 	}
 

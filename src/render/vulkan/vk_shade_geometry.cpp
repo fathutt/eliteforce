@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_dissolve.h"
 #include "tr_liquid_waves.h"
 #include "tr_material_overlay.h"
+#include "tr_pbr_specialty.h"
 #include "tr_surface_sprite_cards.h"
 #include "vk_draw_state.h"
 
@@ -4023,24 +4024,68 @@ void RB_StageIteratorGeneric( void )
 			: 0.0f;
 		VectorCopy4( pStage->specularScale, uniform_global.specularScale );
 
-		// PBR-12: per-pixel wrap + backlit SSS parameters (0 = disabled).
+		// PBR-12 / RND-01: per-pixel dual-lobe dermal SSS parameters (explicit .dfm or
+		// automatic warm skin scatter on skinned character heads/faces).
+		const float skinSssScale = r_skinSss ? Com_Clamp( 0.0f, 2.0f, r_skinSss->value ) : 1.0f;
 		if ( tess.shader->hasSssParams && tess.shader->sssParams.strength > 0.0f ) {
 			VectorCopy( tess.shader->sssParams.color, uniform_global.sssParams );
 			uniform_global.sssParams[3] = Com_Clamp( 0.0f, 1.0f, tess.shader->sssParams.strength );
+		} else if ( tess.vbo_model_skinned && tess.shader->isSkinSurface && skinSssScale > 0.001f
+			&& !backEnd.projection2D && !backEnd.depthPrepass ) {
+			uniform_global.sssParams[0] = 0.88f;
+			uniform_global.sssParams[1] = 0.30f;
+			uniform_global.sssParams[2] = 0.16f;
+			uniform_global.sssParams[3] = Com_Clamp( 0.0f, 1.0f, 0.52f * skinSssScale );
 		} else {
 			Com_Memset( uniform_global.sssParams, 0, sizeof( uniform_global.sssParams ) );
 		}
 
 		// P3-1 (ENG-28): world-space architectural macro variation anti-tiling (0 = disabled).
+		// RND-01: macroVariation.w carries cornea catchlight hint on skinned characters
+		// (1.0 explicit eye shader, 0.5 merged face atlas so roughness<=0.09 eyeballs catchlight).
 		if ( tess.shader->hasMacroVariation && tess.shader->macroVariation.strength > 0.0f ) {
 			const float scaleM = MAX( tess.shader->macroVariation.scaleMeters, 1.0f );
 			const float periodUnits = scaleM * 39.3701f;
 			uniform_global.macroVariation[0] = Com_Clamp( 0.0f, 1.0f, tess.shader->macroVariation.strength );
 			uniform_global.macroVariation[1] = 1.0f / periodUnits;
 			uniform_global.macroVariation[2] = 1.0f / ( periodUnits * 0.375f );
-			uniform_global.macroVariation[3] = 0.0f;
 		} else {
-			Com_Memset( uniform_global.macroVariation, 0, sizeof( uniform_global.macroVariation ) );
+			uniform_global.macroVariation[0] = 0.0f;
+			uniform_global.macroVariation[1] = 0.0f;
+			uniform_global.macroVariation[2] = 0.0f;
+		}
+		if ( tess.vbo_model_skinned && skinSssScale > 0.001f && !backEnd.projection2D && !backEnd.depthPrepass ) {
+			uniform_global.macroVariation[3] = tess.shader->isEyeSurface ? 1.0f
+				: ( tess.shader->isSkinSurface ? 0.5f : 0.0f );
+		} else {
+			uniform_global.macroVariation[3] = 0.0f;
+		}
+
+		// RND-01: Per-frame dynamic deck alert lighting & 3D tactical scan wave (strictly off on 2D/sky/prepass).
+		if ( !backEnd.projection2D && !backEnd.depthPrepass && !backEnd.refractionFill
+			&& !tess.shader->isSky && !( backEnd.refdef.rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) )
+		{
+			if ( backEnd.refdef.deckAlertMode > 0 && backEnd.refdef.deckAlertIntensity > 0.001f ) {
+				const df3::pbr_specialty::DeckAlertEval ae = df3::pbr_specialty::EvaluateDeckAlert(
+					static_cast<df3::pbr_specialty::DeckAlertMode>( backEnd.refdef.deckAlertMode ),
+					backEnd.refdef.deckAlertIntensity,
+					backEnd.refdef.floatTime );
+				uniform_global.deckAlert[0] = ae.washRgb[0];
+				uniform_global.deckAlert[1] = ae.washRgb[1];
+				uniform_global.deckAlert[2] = ae.washRgb[2];
+				uniform_global.deckAlert[3] = ae.ambientDim;
+			}
+			if ( backEnd.refdef.tacticalScanEnable && backEnd.refdef.tacticalScanIntensity > 0.001f
+				&& backEnd.refdef.tacticalScanRadius > 1.0f ) {
+				uniform_global.tacticalScanOrigin[0] = backEnd.refdef.tacticalScanOrigin[0];
+				uniform_global.tacticalScanOrigin[1] = backEnd.refdef.tacticalScanOrigin[1];
+				uniform_global.tacticalScanOrigin[2] = backEnd.refdef.tacticalScanOrigin[2];
+				uniform_global.tacticalScanOrigin[3] = backEnd.refdef.tacticalScanRadius;
+				uniform_global.tacticalScanParams[0] = backEnd.refdef.tacticalScanColor[0];
+				uniform_global.tacticalScanParams[1] = backEnd.refdef.tacticalScanColor[1];
+				uniform_global.tacticalScanParams[2] = backEnd.refdef.tacticalScanColor[2];
+				uniform_global.tacticalScanParams[3] = backEnd.refdef.tacticalScanIntensity;
+			}
 		}
 
 		// Liquid parameters (VOL-05 + VOL-23). Driven by material LiquidParams
@@ -4245,9 +4290,12 @@ void RB_StageIteratorGeneric( void )
 			}
 
 			const cubemap_t *cm = nullptr;
+			qboolean isLocalProbe = qfalse;
 			if ( backEnd.viewParms.targetCube == nullptr ) {
-				if ( has_cubemap )
+				if ( has_cubemap ) {
 					cm = &tr.cubemaps[tess.cubemapIndex - 1];
+					isLocalProbe = qtrue;
+				}
 #ifdef VK_CUBEMAP
 				else if ( tr.skyIblCubemap.prefiltered_image != nullptr )
 					cm = &tr.skyIblCubemap;
@@ -4256,10 +4304,19 @@ void RB_StageIteratorGeneric( void )
 			if ( cm == nullptr || cm->prefiltered_image == nullptr ) {
 				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, tr.emptyCubemap );
 				vk_update_pbr_descriptor( VK_DESC_PBR_IRRADIANCE_BINDING, tr.emptyCubemap );
+				Com_Memset( uniform_global.cubemapParallax, 0, sizeof( uniform_global.cubemapParallax ) );
 			} else {
 				vk_update_pbr_descriptor( VK_DESC_PBR_CUBEMAP_BINDING, cm->prefiltered_image );
 				vk_update_pbr_descriptor( VK_DESC_PBR_IRRADIANCE_BINDING,
 					cm->irradiance_image ? cm->irradiance_image : tr.emptyCubemap );
+				if ( isLocalProbe && cm->parallaxRadius > 0.5f ) {
+					uniform_global.cubemapParallax[0] = cm->origin[0];
+					uniform_global.cubemapParallax[1] = cm->origin[1];
+					uniform_global.cubemapParallax[2] = cm->origin[2];
+					uniform_global.cubemapParallax[3] = cm->parallaxRadius;
+				} else {
+					Com_Memset( uniform_global.cubemapParallax, 0, sizeof( uniform_global.cubemapParallax ) );
+				}
 			}
 		
 			if ( def.vk_light_flags & LIGHTDEF_USE_LIGHTMAP && def.vk_pbr_flags & PBR_HAS_DELUXEMAP )

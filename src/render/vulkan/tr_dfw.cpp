@@ -17,6 +17,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tr_dfo.h"
 #include "tr_dfl_decode.h"
 #include "tr_sky_horizon.h"
+#include "tr_pbr_specialty.h"
 #include "asset/dfl.h"
 #include "asset/dfw.h"
 #include "asset/ktx2.h"
@@ -1140,6 +1141,69 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 
 	worldData.clusters = dfwData->clusters.empty() ? nullptr : dfwData->clusters.data();
 	worldData.numWorldClusters = (int)dfwData->clusters.size();
+
+	// RND-01: Harvest emissive console/terminal screen clusters into spatially merged bounce lights.
+	worldData.numScreenLights = 0;
+	worldData.screenLights = nullptr;
+	if ( !index && !dfwData->clusters.empty() )
+	{
+		std::vector<df3::pbr_specialty::ScreenLightCandidate> rawScreens;
+		for ( size_t clIdx = 0; clIdx < dfwData->clusters.size(); ++clIdx )
+		{
+			const dfwCluster_t &cl = dfwData->clusters[clIdx];
+			if ( !cl.shader || !cl.shader->isCrtScreen || cl.numVertices == 0 )
+				continue;
+			// Skip tiny decorative pips or massive non-console sky/backdrop geometry.
+			const float dx = cl.bounds[1][0] - cl.bounds[0][0];
+			const float dy = cl.bounds[1][1] - cl.bounds[0][1];
+			const float dz = cl.bounds[1][2] - cl.bounds[0][2];
+			const float diag = std::sqrt( dx * dx + dy * dy + dz * dz );
+			if ( diag < 14.0f || diag > 420.0f )
+				continue;
+
+			float nx = 0.0f, ny = 0.0f, nz = 0.0f;
+			const uint32_t totalNormVerts = static_cast<uint32_t>( dfwData->cpuNormals.size() / 3 );
+			const uint32_t maxV = std::min<uint32_t>( cl.baseVertex + cl.numVertices, totalNormVerts );
+			for ( uint32_t vi = cl.baseVertex; vi < maxV; ++vi )
+			{
+				nx += dfwData->cpuNormals[static_cast<size_t>( vi ) * 3 + 0];
+				ny += dfwData->cpuNormals[static_cast<size_t>( vi ) * 3 + 1];
+				nz += dfwData->cpuNormals[static_cast<size_t>( vi ) * 3 + 2];
+			}
+			const float nLen = std::sqrt( nx * nx + ny * ny + nz * nz );
+			if ( nLen > 1e-3f )
+			{
+				nx /= nLen; ny /= nLen; nz /= nLen;
+			}
+			else
+			{
+				nx = 0.0f; ny = 0.0f; nz = 1.0f;
+			}
+
+			df3::pbr_specialty::ScreenLightCandidate cand{};
+			cand.origin[0] = ( cl.bounds[0][0] + cl.bounds[1][0] ) * 0.5f + nx * 20.0f;
+			cand.origin[1] = ( cl.bounds[0][1] + cl.bounds[1][1] ) * 0.5f + ny * 20.0f;
+			cand.origin[2] = ( cl.bounds[0][2] + cl.bounds[1][2] ) * 0.5f + nz * 20.0f;
+			cand.radius = std::clamp( 88.0f + diag * 0.45f, 96.0f, 168.0f );
+			df3::pbr_specialty::ClassifyScreenLightTint( cl.shader->name, cand.color );
+			rawScreens.push_back( cand );
+		}
+		std::vector<df3::pbr_specialty::ScreenLightCandidate> merged;
+		df3::pbr_specialty::MergeScreenLightCandidates( rawScreens, 72.0f, merged );
+		if ( !merged.empty() )
+		{
+			worldData.numScreenLights = static_cast<int>( merged.size() );
+			worldData.screenLights = (world_t::screenLight_s *)R_Hunk_Alloc(
+				worldData.numScreenLights * (int)sizeof( world_t::screenLight_s ), h_low );
+			for ( size_t si = 0; si < merged.size(); ++si )
+			{
+				VectorCopy( merged[si].origin, worldData.screenLights[si].origin );
+				VectorCopy( merged[si].color, worldData.screenLights[si].color );
+				worldData.screenLights[si].radius = merged[si].radius;
+			}
+			CL_RefPrintf( PRINT_ALL, "R_LoadWorldMap: %i emissive console bounce light(s)\n", worldData.numScreenLights );
+		}
+	}
 
 	// 5. Submodels (*0..*N)
 	const int numModels = std::max( 1, (int)w.models.size() );

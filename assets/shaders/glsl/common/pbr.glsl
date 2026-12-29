@@ -101,8 +101,8 @@
 		return Diffuse_Burley( diffuse, roughness, NE, NL, LH );
 	}
 
-	// PBR-12 / PBR-56: per-pixel wrap-diffuse + backlit translucency for skin & foliage.
-	// Uses WrapLambert() across the shadow terminator and adds view-aligned backlit scatter.
+	// PBR-12 / RND-01: dual-lobe warm dermal wrap-diffuse + backlit translucency
+	// for close-up skin & foliage across both baked and GPU dynamic lights.
 	vec3 CalcSubsurface( in vec3 diffuse, in vec3 N, in vec3 L, in vec3 E )
 	{
 		float strength = u_global.sssParams.w;
@@ -110,10 +110,13 @@
 			return vec3( 0.0 );
 		}
 		float rawNL = dot( N, L );
-		float wrap = WrapLambert( rawNL, 0.55 );
-		float wrapExtra = max( wrap - max( rawNL, 0.0 ), 0.0 );
-		float backLight = pow( clamp( dot( E, -L ), 0.0, 1.0 ), 3.0 ) * 0.45 * ( 1.0 - max( rawNL, 0.0 ) * 0.5 );
-		return diffuse * u_global.sssParams.rgb * ( ( wrapExtra + backLight ) * strength * ( 1.0 / M_PI ) );
+		float clampedNL = max( rawNL, 0.0 );
+		float narrowWrap = max( WrapLambert( rawNL, 0.35 ) - clampedNL, 0.0 );
+		float wideWrap   = max( WrapLambert( rawNL, 0.78 ) - clampedNL, 0.0 );
+		vec3 wideTint = mix( u_global.sssParams.rgb, u_global.sssParams.rgb * vec3( 1.0, 0.62, 0.42 ), 0.45 );
+		float backLight = pow( clamp( dot( E, -L ), 0.0, 1.0 ), 3.0 ) * 0.42 * ( 1.0 - clampedNL * 0.55 );
+		vec3 wrapScatter = u_global.sssParams.rgb * ( narrowWrap * 0.65 ) + wideTint * ( wideWrap * 0.45 );
+		return diffuse * ( wrapScatter + u_global.sssParams.rgb * backLight ) * ( strength * ( 1.0 / M_PI ) );
 	}
 
 	vec3 F_Schlick( in vec3 SpecularColor, in float VH )
@@ -243,10 +246,34 @@
 		return clamp( lagarde * coneTight, 0.0, 1.0 );
 	}
 
+	// RND-01: Local-room sphere parallax correction for IBL reflections.
+	vec3 ParallaxCorrectCubemapDir( in vec3 worldPos, in vec3 R, in vec4 probeSphere )
+	{
+		float rad = probeSphere.w;
+		if ( rad <= 0.5 ) {
+			return R;
+		}
+		vec3 p = worldPos - probeSphere.xyz;
+		float b = dot( p, R );
+		float c = dot( p, p ) - rad * rad;
+		float disc = b * b - c;
+		if ( disc < 0.0 ) {
+			return R;
+		}
+		float t = -b + sqrt( disc );
+		if ( t <= 0.0 ) {
+			return R;
+		}
+		vec3 hit = p + R * t;
+		float len = length( hit );
+		return ( len > 1e-4 ) ? ( hit / len ) : R;
+	}
+
 	// Specular + multiscatter IBL (Fdez-Aguera 2019, PBR-08) and diffuse
-	// irradiance sampling (IBL-01) with GTAO Bent Normals & Specular Occlusion (ENG-65).
+	// irradiance sampling (IBL-01) with GTAO Bent Normals & Specular Occlusion (ENG-65)
+	// plus per-room sphere parallax correction (RND-01).
 	void CalcIBLContribution(
-		in float roughness, in vec3 N, in vec3 bentN, in vec3 E, in float NE,
+		in float roughness, in vec3 worldPos, in vec3 N, in vec3 bentN, in vec3 E, in float NE,
 		in vec3 diffuse, in vec3 specular, in vec2 dfg, in float AO,
 		in bool useDiffuseIBL, in vec3 gridAmbient,
 		out vec3 outSpecIBL, out vec3 outDiffAmbient )
@@ -256,6 +283,7 @@
 		// glossy lobes toward the unoccluded bent normal in occluded crevices.
 		float lobeBend = roughness * roughness * ( 1.0 - clamp( AO, 0.0, 1.0 ) ) * 0.65;
 		vec3 R_sample = normalize( mix( R_world, bentN, lobeBend ) );
+		R_sample = ParallaxCorrectCubemapDir( worldPos, R_sample, u_global.cubemapParallax );
 		vec3 R = vec3( R_sample.x, -R_sample.y, R_sample.z );
 		vec3 N_cube = vec3( bentN.x, -bentN.y, bentN.z );
 
@@ -293,13 +321,13 @@
 			outDiffAmbient = kD * gridAmbient * AO;
 		} else {
 			// World lightmapped surfaces: modulate specular IBL by local lightmap
-			// luminance so a global outdoor sky IBL fallback (SKY-12) does not
-			// over-brighten shadowed indoor metal while staying ~1.0 in lit areas
-			// and local probes.
+			// luminance; local room probes (cubemapParallax.w > 0.5) keep a stronger
+			// metallic floor so indoor bulkheads reflect local room fixtures crisply.
+			float minWorldSpec = ( u_global.cubemapParallax.w > 0.5 ) ? 0.24 : 0.10;
 			float gridLuma = dot( gridAmbient, vec3( 0.2126, 0.7152, 0.0722 ) );
 			float specScale = ( irradLuma > 1e-5 )
-				? clamp( gridLuma / irradLuma, 0.10, 1.5 )
-				: clamp( gridLuma * 2.0, 0.10, 1.0 );
+				? clamp( gridLuma / irradLuma, minWorldSpec, 1.5 )
+				: clamp( gridLuma * 2.0, minWorldSpec, 1.0 );
 			outSpecIBL = ( prefilteredColor * FssEss + msEnv * FmsEms ) * specScale * specAO;
 			outDiffAmbient = gridAmbient * diffuse * AO;
 		}
@@ -492,7 +520,7 @@
 							light.shadow.w, light.shadow.y, light.shadow.z );
 					}
 
-					outColor += light.color * M_PI * reflectance * attenuation * NL * shadow * cookie;
+					outColor += light.color * M_PI * ( reflectance * NL + CalcSubsurface( diffuse, N, L, E ) ) * attenuation * shadow * cookie;
 				}
 			}
 

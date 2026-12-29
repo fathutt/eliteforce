@@ -309,6 +309,10 @@ cvar_t	*r_retroEffects;
 cvar_t	*r_ditherMode;
 cvar_t	*r_crtScreens;
 cvar_t	*r_charRimFill;
+cvar_t	*r_skinSss;
+cvar_t	*r_screenLights;
+cvar_t	*r_deckAlert;
+cvar_t	*r_tacticalScan;
 cvar_t	*r_autoThrusters;
 cvar_t	*r_airParticles;
 cvar_t	*r_airParticlesPreset;
@@ -943,6 +947,18 @@ void R_Register( void )
 		{ &r_charRimFill, "r_charRimFill", "0", CVAR_ARCHIVE_ND,
 			"subtle shadow-only silhouette rim fill for skinned characters in darkness (0..1; 0 = off)",
 			0.0f, 1.0f, qfalse },
+		{ &r_skinSss, "r_skinSss", "1.0", CVAR_ARCHIVE_ND,
+			"close-up character skin subsurface scatter and cornea catchlight strength (0..2)",
+			0.0f, 2.0f, qfalse },
+		{ &r_screenLights, "r_screenLights", "1.0", CVAR_ARCHIVE_ND,
+			"dynamic emissive terminal/console screen bounce lights scale (0..2)",
+			0.0f, 2.0f, qfalse },
+		{ &r_deckAlert, "r_deckAlert", "-1", 0,
+			"deck alert lighting override (-1 game, 0 normal, 1 caution/yellow, 2 red alert, 3 blackout)",
+			-1, 3, qtrue },
+		{ &r_tacticalScan, "r_tacticalScan", "0", 0,
+			"force 3D tactical scan sonar wave overlay (0 game-driven, 1 force active)",
+			0, 1, qtrue },
 		{ &r_autoThrusters, "r_autoThrusters", "1", CVAR_ARCHIVE_ND,
 			"automatic 3D ion thruster plumes on .dfo spacecraft (0 off, 1 moving/flying ships, 2 always on)",
 			0, 2, qtrue },
