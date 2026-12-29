@@ -467,6 +467,7 @@ class Player : public Sentient
 		Vector				_flagAttachAngles;
 
 		bool				_cameraCutThisFrame;
+		qboolean			_logfile_started;
 
 	// Conditional Functions
 	public:

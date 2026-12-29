@@ -342,7 +342,7 @@ void MatToQuat
 	{
 	double  	trace, s;
 	int     	i, j, k;
-	static int 	next[3] = {Y, Z, X};
+	static constexpr int next[3] = {Y, Z, X};
 
 	trace = srcMatrix[X][X] + srcMatrix[Y][Y]+ srcMatrix[Z][Z];
 
@@ -450,14 +450,13 @@ void AxisToAngles( vec3_t axis[3], vec3_t angles ) {
 
 void AngleVectorsLeft( const vec3_t angles, vec3_t forward, vec3_t left, vec3_t up ) {
 	float		angle;
-	static float		sr, sp, sy, cr, cp, cy;
 
 	angle = angles[YAW] * ( M_PI * 2.0f / 360.0f );
-	sy = sin(angle);
-	cy = cos(angle);
+	const float sy = sin(angle);
+	const float cy = cos(angle);
 	angle = angles[PITCH] * ( M_PI * 2.0f / 360.0f );
-	sp = sin(angle);
-	cp = cos(angle);
+	const float sp = sin(angle);
+	const float cp = cos(angle);
 
 	if (forward)
 	{
@@ -469,8 +468,8 @@ void AngleVectorsLeft( const vec3_t angles, vec3_t forward, vec3_t left, vec3_t 
    if ( left || up )
    {
    	angle = angles[ROLL] * ( M_PI * 2.0f / 360.0f );
-   	sr = sin(angle);
-   	cr = cos(angle);
+   	const float sr = sin(angle);
+   	const float cr = cos(angle);
 
 	   if (left)
 	   {

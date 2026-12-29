@@ -6458,7 +6458,7 @@ void Entity::DeathSink
 	{
 	// Sink just a little
 
-	origin[2] -= 1.0f;
+	origin[2] -= 20.0f * FRAMETIME;
 	setOrigin( origin );
 
 	// Make sure the sink happens again next frame

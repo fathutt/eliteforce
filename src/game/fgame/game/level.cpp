@@ -39,6 +39,8 @@ CLASS_DECLARATION( Class, Level, NULL )
 
 Level::Level()
 {
+	_rngSeed = Pcg32Rng::kDefaultSeed;
+	_playerLogFile = 0;
 	Init();
 }
 
@@ -47,8 +49,15 @@ Level::~Level()
    _earthquakes.FreeObjectList();
 }
 
+void Level::SeedRng( uint64_t seed )
+{
+	_rngSeed = seed;
+	rng.Seed( _rngSeed );
+}
+
 void Level::Init( void )
 {
+	rng.Seed( _rngSeed );
 	spawn_entnum = -1;
 	
 	restart = false;;
@@ -176,6 +185,7 @@ void Level::CleanUp( qboolean restart )
 {
 	(void)restart;
 	_cleanup = true;
+	ClosePlayerLogFile();
 	
 	Player* p = GetPlayer(0);
 	if( p )	p->LevelCleanup();
@@ -788,8 +798,25 @@ void Level::Archive( Archiver &arc )
 	arc.ArchiveVector( & m_intermission_origin );
 	arc.ArchiveVector( & m_intermission_angle );
 
+	unsigned rngSeedLo = static_cast<unsigned>( _rngSeed & 0xffffffffULL );
+	unsigned rngSeedHi = static_cast<unsigned>( _rngSeed >> 32 );
+	unsigned rngStateLo = static_cast<unsigned>( rng.state & 0xffffffffULL );
+	unsigned rngStateHi = static_cast<unsigned>( rng.state >> 32 );
+	unsigned rngIncLo = static_cast<unsigned>( rng.inc & 0xffffffffULL );
+	unsigned rngIncHi = static_cast<unsigned>( rng.inc >> 32 );
+	arc.ArchiveUnsigned( &rngSeedLo );
+	arc.ArchiveUnsigned( &rngSeedHi );
+	arc.ArchiveUnsigned( &rngStateLo );
+	arc.ArchiveUnsigned( &rngStateHi );
+	arc.ArchiveUnsigned( &rngIncLo );
+	arc.ArchiveUnsigned( &rngIncHi );
+
 	if ( arc.Loading() )
 	{
+		_rngSeed = ( static_cast<uint64_t>( rngSeedHi ) << 32 ) | rngSeedLo;
+		rng.state = ( static_cast<uint64_t>( rngStateHi ) << 32 ) | rngStateLo;
+		rng.inc = ( static_cast<uint64_t>( rngIncHi ) << 32 ) | rngIncLo;
+
 		str temp_soundtrack;
 
 		// Change the sound track to the one just loaded

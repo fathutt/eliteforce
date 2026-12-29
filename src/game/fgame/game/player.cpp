@@ -1858,8 +1858,6 @@ Player::~Player()
 	clearFinishingMove(NULL);
 }
 
-static qboolean logfile_started = false;
-
 void Player::Init( void )
 {
 
@@ -1887,7 +1885,7 @@ void Player::Init( void )
 	
 	LoadStateTable();
 	
-	logfile_started = false;
+	_logfile_started = false;
 	
 	removePowerup();
 	removeRune();
@@ -2212,7 +2210,7 @@ void Player::LevelCleanup( void )
 
 void Player::Respawn( Event * )
 {
-	logfile_started = false;
+	_logfile_started = false;
 }
 
 void Player::SetDeltaAngles( void )
@@ -2259,7 +2257,7 @@ void Player::Dead( Event * )
 		p_heuristics->SaveHeuristics( this );
 	
 	//pick random player killed string.
-	int i = (rand() % 10) + 1;
+	int i = G_RandomInt( 10 ) + 1;
 	str playerKilled = "PlayerKilled";
 	playerKilled += i;
 	G_MissionFailed(playerKilled);
@@ -3926,10 +3924,10 @@ void Player::ClientThink( Event * )
 	
 	if ( g_logstats->integer )
 	{
-		if ( !logfile_started )
+		if ( !_logfile_started )
 		{
 			ProcessEvent( EV_Player_LogStats );
-			logfile_started = true;
+			_logfile_started = true;
 		}
 	}
 	
@@ -4479,7 +4477,7 @@ void Player::TurnUpdate( Event *ev )
 
 	// Remove some time
 
-	timeleft -= 0.05f;
+	timeleft -= level.frametime;
 
 	// Turn the specified amount
 
@@ -4493,7 +4491,7 @@ void Player::TurnUpdate( Event *ev )
 		ev = new Event( EV_Player_TurnUpdate );
 		ev->AddFloat( yaw );
 		ev->AddFloat( timeleft );
-		PostEvent( ev, 0.05f );
+		PostEvent( ev, level.frametime );
 	}
 }
 
@@ -5353,7 +5351,7 @@ void Player::WorldEffects( void )
 					Sound( "snd_drown", CHAN_LOCAL );
 					BroadcastSound();
 				}
-				else if ( rand() & 1 )
+				else if ( G_RandomInt( 2 ) )
 				{
 					Sound( "snd_choke", CHAN_LOCAL );
 					BroadcastSound();
@@ -5645,14 +5643,15 @@ void Player::DamageFeedback( void )
 	if ( damage_count > 0 )
 	{
 		// decay damage_count over time
+		const float dtScale = level.frametime / 0.05f;
 
 		if ( damage_count * 0.1f < 0.25f )
 		{
-			damage_count -= 0.25f;
+			damage_count -= 0.25f * dtScale;
 		}
 		else
 		{
-			damage_count *= 0.9f;
+			damage_count *= powf( 0.9f, dtScale );
 		}
 
 		if ( damage_count < 0.1f )

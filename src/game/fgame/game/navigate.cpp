@@ -204,7 +204,8 @@ void PathManager::ResetNodes(	void )
 	}
 	_specialPathNodes.FreeObjectList();
 
-
+	_pathNodesChecksum = vec_zero;
+	_numLoadNodes = 0;
 }
 
 /*****************************************************************************/
@@ -322,14 +323,9 @@ CLASS_DECLARATION( Listener, PathNode, "info_pathnode" )
 	{ NULL, NULL }
 };
 
-static Vector     pathNodesChecksum;
-static int        numLoadNodes = 0;
-//static int			numNodes = 0;
-//static PathNode	*NodeList = NULL;
-
 PathNode::PathNode()
 {
-	numLoadNodes++;
+	thePathManager.IncrementLoadNodes();
 	if ( !thePathManager.IsLoadingArchive() )
 	{
 		// our archive function will take care of this stuff
@@ -386,7 +382,7 @@ void PathNode::SetNodeFlags( Event *ev )
 void PathNode::SetOriginEvent( Event *ev )
 {
 	setOrigin( ev->GetVector( 1 ) );
-	pathNodesChecksum += origin;
+	thePathManager.AddChecksum( origin );
 }
 
 void PathNode::SetAngle( Event *ev )
@@ -1028,6 +1024,8 @@ CLASS_DECLARATION( Listener, PathManager, NULL )
 
 PathManager::PathManager()
 {
+	_pathNodesChecksum = vec_zero;
+	_numLoadNodes = 0;
 	_loadingArchive = false;
 	_pathNodesCalculated = true;
 }
@@ -1122,12 +1120,12 @@ int PathManager::NumNodes( void )
 
 int PathManager::NumLoadNodes( void )
 {
-	return numLoadNodes;
+	return _numLoadNodes;
 }
 
 void PathManager::Checksum( Vector &checksum )
 {
-	checksum = pathNodesChecksum;
+	checksum = _pathNodesChecksum;
 }
 
 void PathManager::Archive( Archiver &arc )
@@ -1284,7 +1282,7 @@ void PathManager::SetNodeFlagsEvent( Event *ev )
 void PathManager::Init( const char *mapname )
 {
 	(void)mapname;
-	pathNodesChecksum = vec_zero;
+	_pathNodesChecksum = vec_zero;
 	_pathNodesCalculated = true;
 
 	gi.AddCommand( "ai_savepaths" );
@@ -1304,7 +1302,7 @@ void PathManager::Init( const char *mapname )
 	ai_timepaths = gi.cvar( "ai_timepaths", "0", 0 );
 	ai_advanced_pathfinding = gi.cvar( "ai_advanced_pathfinding", "1", 0 );
 
-	numLoadNodes = 0;
+	_numLoadNodes = 0;
 	_loadingArchive = false;
 	thePathManager.ResetNodes();
 }

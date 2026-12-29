@@ -17,11 +17,10 @@
 #include "_pch_cpp.h"
 #include "playerheuristics.h"
 
-static fileHandle_t heuristicFile = 0;
-static str heuristicFileName = "";
-
 PlayerHeuristics::PlayerHeuristics()
 {
+	_heuristicFile = 0;
+	_heuristicFileName = "";
 	//Single Player Stats
 	shotsFired        = 0;
 	shotsHit          = 0;
@@ -57,6 +56,8 @@ PlayerHeuristics::PlayerHeuristics()
 
 PlayerHeuristics::PlayerHeuristics( const PlayerHeuristics &pHeuristic )
 {
+	_heuristicFile = 0;
+	_heuristicFileName = pHeuristic._heuristicFileName;
 	//Single Player Stats
 	shotsFired				= pHeuristic.shotsFired;
 	shotsHit				= pHeuristic.shotsHit;
@@ -92,7 +93,7 @@ PlayerHeuristics::PlayerHeuristics( const PlayerHeuristics &pHeuristic )
 
 PlayerHeuristics::~PlayerHeuristics()
 {
-	
+	ClosePlayerHeuristicFile();
 }
 
 void PlayerHeuristics::ShowHeuristics( const Player *player )
@@ -146,10 +147,10 @@ void PlayerHeuristics::SaveHeuristics( const Player *player )
 	ping = player->client->ping;
 	skillLevel = CalculateSkillLevel();
 	
-	script.LoadFile( heuristicFileName );
+	script.LoadFile( _heuristicFileName );
 	
 	OpenPlayerHeuristicFile();
-	if ( !heuristicFile )
+	if ( !_heuristicFile )
 	{
 		script.Close();
 		return;
@@ -248,7 +249,7 @@ void PlayerHeuristics::LoadHeuristics()
 	
 	//skillLevel = 0;
 	
-	script.LoadFile( heuristicFileName );
+	script.LoadFile( _heuristicFileName );
 	
 	ReadInHeuristicData(script, level.mapname);
 	
@@ -375,8 +376,8 @@ void PlayerHeuristics::WriteOutHeuristicData( const str &levelName )
 	s+= levelName + "_end";
 	s+= "\n\n";
 	
-	gi.FS_Write( s, s.length(), heuristicFile );
-	gi.FS_Flush( heuristicFile );
+	gi.FS_Write( s, s.length(), _heuristicFile );
+	gi.FS_Flush( _heuristicFile );
 	
 }
 
@@ -399,7 +400,7 @@ void PlayerHeuristics::CreateInitialHeuristicFile()
 	skillLevel = 0;
 	
 	OpenPlayerHeuristicFile();
-	if ( !heuristicFile )
+	if ( !_heuristicFile )
 	{
 		return;
 	}
@@ -412,18 +413,18 @@ void PlayerHeuristics::CreateInitialHeuristicFile()
 
 void PlayerHeuristics::OpenPlayerHeuristicFile()
 {
-	if ( !heuristicFile )
+	if ( !_heuristicFile )
 	{
-		heuristicFile = gi.FS_FOpenFileWrite( heuristicFileName.c_str() );
+		_heuristicFile = gi.FS_FOpenFileWrite( _heuristicFileName.c_str() );
 	}      
 }
 
 void PlayerHeuristics::ClosePlayerHeuristicFile()
 {
-	if ( heuristicFile )
+	if ( _heuristicFile )
 	{
-		gi.FS_FCloseFile( heuristicFile );
-		heuristicFile = 0;
+		gi.FS_FCloseFile( _heuristicFile );
+		_heuristicFile = 0;
 	}
 }
 
@@ -434,9 +435,9 @@ void PlayerHeuristics::CheckForHeuristicFile()
 	
 	s = "heuristics";
 	filename = gi.GetArchiveFileName( NULL, s, "log", qtrue );
-	heuristicFileName = filename.c_str();
+	_heuristicFileName = filename.c_str();
 	
-	filesize = gi.FS_ReadFile( heuristicFileName.c_str(), NULL, true );
+	filesize = gi.FS_ReadFile( _heuristicFileName.c_str(), NULL, true );
 	if ( filesize <= 0 ) //File Does Not Exsist
 		CreateInitialHeuristicFile();
 }

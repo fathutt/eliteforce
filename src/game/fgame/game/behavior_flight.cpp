@@ -2723,7 +2723,7 @@ BehaviorReturnCode_t	Land::Evaluate
 
 	self.setAngles( self.angles );
 
-	self.velocity.z -= 20.0f;
+	self.velocity.z -= 400.0f * level.frametime;
 
 	if ( self.velocity.z < -200.0f )
       {
@@ -2813,7 +2813,7 @@ BehaviorReturnCode_t	VerticalTakeOff::Evaluate
 
 	self.setAngles( self.angles );
 
-	self.velocity.z += 20.0f;
+	self.velocity.z += 400.0f * level.frametime;
 
 	if ( self.velocity.z > 200.0f )
       {

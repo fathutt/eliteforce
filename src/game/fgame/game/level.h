@@ -34,14 +34,67 @@ enum fadetype_t      { fadein, fadeout };
 enum fadestyle_t     { alphablend, additive };
 enum letterboxdir_t  { letterbox_in, letterbox_out };
 
+struct Pcg32Rng
+{
+	uint64_t state;
+	uint64_t inc;
+
+	static constexpr uint64_t kDefaultSeed = 0x853c49e6748fea9bULL;
+	static constexpr uint64_t kDefaultStream = 0x6d1f1ce5ca5cadeULL;
+	static constexpr uint64_t kMultiplier = 6364136223846793005ULL;
+
+	void Seed( uint64_t initState, uint64_t initSeq = kDefaultStream )
+	{
+		state = 0ULL;
+		inc = ( initSeq << 1u ) | 1ULL;
+		NextUInt32();
+		state += initState;
+		NextUInt32();
+	}
+
+	uint32_t NextUInt32()
+	{
+		const uint64_t oldstate = state;
+		state = oldstate * kMultiplier + inc;
+		const uint32_t xorshifted = static_cast<uint32_t>( ( ( oldstate >> 18u ) ^ oldstate ) >> 27u );
+		const uint32_t rot = static_cast<uint32_t>( oldstate >> 59u );
+		return ( xorshifted >> rot ) | ( xorshifted << ( ( 32u - rot ) & 31u ) );
+	}
+
+	uint32_t NextBounded( uint32_t bound )
+	{
+		if ( bound <= 1u )
+		{
+			return 0u;
+		}
+		const uint32_t threshold = ( ~bound + 1u ) % bound;
+		for ( ;; )
+		{
+			const uint32_t r = NextUInt32();
+			if ( r >= threshold )
+			{
+				return r % bound;
+			}
+		}
+	}
+
+	float NextFloat()
+	{
+		return static_cast<float>( NextUInt32() >> 8u ) * ( 1.0f / 16777216.0f );
+	}
+};
+
 class Level : public Class
 {
 	private:
 		Container< SafePtr<Earthquake> >	_earthquakes;
 
 		int									_totalEnemiesSpawned;
+		uint64_t							_rngSeed;
 
 	public:
+		Pcg32Rng		rng;
+		fileHandle_t	_playerLogFile;
 		const char		*current_map;
 		const char		*current_entities;      
 						
@@ -142,6 +195,7 @@ class Level : public Class
 					 ~Level();
 
       void           Init( void );
+      void           SeedRng( uint64_t seed );
       void           CleanUp( qboolean restart );
 
       void           ResetEdicts( void );

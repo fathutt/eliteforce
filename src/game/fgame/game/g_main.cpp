@@ -172,7 +172,7 @@ extern "C" void G_InitGame( int startTime, int randomSeed )
 	// If we get an error, call the server's error function
 	try
 	{
-		srand( randomSeed );
+		G_SeedRandom( static_cast<unsigned int>( randomSeed ) );
 		
 		// setup all the cvars the game needs
 		CVAR_Init();

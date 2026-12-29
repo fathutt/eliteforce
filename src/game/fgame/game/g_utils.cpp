@@ -23,7 +23,27 @@
 #include "scriptmaster.h"
 #include "player.h"
 #include "PlayerStart.h"
+#include "level.h"
 #include <qcommon/gameplaymanager.h>
+
+float G_RandomFloat( void )
+{
+	return level.rng.NextFloat();
+}
+
+int G_RandomInt( int max )
+{
+	if ( max <= 0 )
+	{
+		return 0;
+	}
+	return static_cast<int>( level.rng.NextBounded( static_cast<uint32_t>( max ) ) );
+}
+
+void G_SeedRandom( unsigned int seed )
+{
+	level.SeedRng( static_cast<uint64_t>( seed ) );
+}
 
 char means_of_death_strings[ MOD_TOTAL_NUMBER ][ 32 ] =
 {

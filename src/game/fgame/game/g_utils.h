@@ -188,7 +188,7 @@ inline float G_Random
 	)
 
 	{
-	return ( ( float )( rand() & 0x7fff ) ) / ( ( float )0x8000 );
+	return G_RandomFloat();
 	}
 
 /*

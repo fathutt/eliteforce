@@ -5184,7 +5184,7 @@ void Weapon::reduceViewShake( Event * )
 
 	// Reduce the viewShake
 
-	viewShake *= 0.75;
+	viewShake *= powf( 0.75f, FRAMETIME / 0.05f );
 
 	// Determine if we should do reduce the viewShake next frame
 

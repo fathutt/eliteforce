@@ -75,13 +75,14 @@ void StationaryVehicle::Postthink()
 {
 	if(drivable)
 	{
-		turnangle  = turnangle   * 0.25f + turnimpulse;
-		pitchangle = pitchangle  * 0.25f + pitchimpulse;
+		const float dtScale = level.frametime / 0.05f;
+		turnangle  = turnangle   * powf( 0.25f, dtScale ) + turnimpulse;
+		pitchangle = pitchangle  * powf( 0.25f, dtScale ) + pitchimpulse;
 		
 		float turn = turnangle	 *	( 1.0f / 200.0f );
 		float pitch = pitchangle *	( 1.0f / 200.0f );
 
-		avelocity *= 0.05f;
+		avelocity *= powf( 0.05f, dtScale );
 		avelocity.y += turn  * 200.0f;
 		avelocity.x += pitch * 200.0f;
 		

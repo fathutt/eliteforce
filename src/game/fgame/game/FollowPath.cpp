@@ -1152,8 +1152,8 @@ Steering::ReturnValue FollowPath::AvoidObstacle(Actor &self, const trace_t &trac
 		break;
 	case STEER_RANDOMLY:
 		{
-			int random = rand() % 2;
-			if ( random )
+			int randomChoice = G_RandomInt( 2 );
+			if ( randomChoice )
 			{
 				passOnLeft = false;
 			}

@@ -482,8 +482,6 @@ void Player::GetStateAnims( Container<const char *> *c )
 	statemap_Torso->GetAllAnims( c );
 }
 
-static fileHandle_t logfile = 0;
-
 static void OpenPlayerLogFile( void )
 {
 	str s,filename;
@@ -492,19 +490,19 @@ static void OpenPlayerLogFile( void )
 	s += level.mapname;
 	filename = gi.GetArchiveFileName( NULL, s, "log", qtrue );
 	
-	logfile = gi.FS_FOpenFileWrite( filename.c_str() );	
+	level._playerLogFile = gi.FS_FOpenFileWrite( filename.c_str() );	
 }
 
 void Player::LogStats( Event *ev )
 {
 	str s;
 	
-	if ( !logfile )
+	if ( !level._playerLogFile )
 	{
 		OpenPlayerLogFile();
 	}
 	
-	if ( !logfile )
+	if ( !level._playerLogFile )
 	{
 		return;
 	}
@@ -522,8 +520,8 @@ void Player::LogStats( Event *ev )
 	s += va( "%.2f\t", health );
 	s += va( "%d\t%d\t%d\t%d\t%d\t%d\t%d\n", b,p,g,r,f,m,gp );
 	
-	gi.FS_Write( s, s.length(), logfile );
-	gi.FS_Flush( logfile );
+	gi.FS_Write( s, s.length(), level._playerLogFile );
+	gi.FS_Flush( level._playerLogFile );
 	
 	Event *ev1 = new Event( ev );
 	PostEvent( ev1, 1.0f );
@@ -531,10 +529,10 @@ void Player::LogStats( Event *ev )
 
 void ClosePlayerLogFile( void )
 {
-	if ( logfile )
+	if ( level._playerLogFile )
 	{
-		gi.FS_FCloseFile( logfile );
-		logfile = 0;
+		gi.FS_FCloseFile( level._playerLogFile );
+		level._playerLogFile = 0;
 	}
 }
 

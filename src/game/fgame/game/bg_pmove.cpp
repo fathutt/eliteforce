@@ -45,7 +45,6 @@ qboolean slopeSlideFlag = qfalse;
 
 // movement parameters
 const float	pm_swimScale         = 0.50f;
-const float	pm_wadeScale         = 0.70f;
 const float	pm_slipperyfriction  = 0.25f;
 const float pm_leaninspeed		 = 75.0f;
 const float pm_leanoutspeed		 = 150.0f;

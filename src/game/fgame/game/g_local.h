@@ -50,9 +50,6 @@
 
 #define SOUND_RADIUS          1500.0f    // Sound travel distance for AI
 
-#define	random()					((rand () & 0x7fff) / ((float)0x7fff))
-#define	crandom()				(2.0f * (random() - 0.5f))
-
 // predefine Entity so that we can add it to gentity_t without any errors
 class Entity;
 

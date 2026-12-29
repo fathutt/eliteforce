@@ -578,8 +578,12 @@ int		Q_rand( int *seed );
 float	Q_random( int *seed );
 float	Q_crandom( int *seed );
 
-#define random()	((rand () & 0x7fff) / ((float)0x7fff))
-#define crandom()	(2.0f * (random() - 0.5f))
+float	G_RandomFloat( void );
+int		G_RandomInt( int max );
+void	G_SeedRandom( unsigned int seed );
+
+#define random()	G_RandomFloat()
+#define crandom()	(2.0f * (G_RandomFloat() - 0.5f))
 
 void vectoangles( const vec3_t value1, vec3_t angles);
 float vectoyaw( const vec3_t vec );

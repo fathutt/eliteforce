@@ -917,14 +917,15 @@ void Vehicle::Postthink( void )
 		
 		turn = turnangle * ( 1.0f / 200.0f );
 		
+		const float dtScale = level.frametime / 0.05f;
 		if ( groundentity )
 		{
 			float dot;
 			Vector newvel;
 			Vector flatvel;
 			
-			velocity[ 0 ] *= 0.925f;
-			velocity[ 1 ] *= 0.925f;
+			velocity[ 0 ] *= powf( 0.925f, dtScale );
+			velocity[ 1 ] *= powf( 0.925f, dtScale );
 			flatvel = Vector( orientation[ 0 ] );
 			velocity += flatvel * currentspeed;
 			flatvel[ 2 ] = 0;
@@ -946,7 +947,7 @@ void Vehicle::Postthink( void )
 			velocity[ 1 ] = newvel[ 1 ];
 			velocity[ 2 ] += dot * jumpimpulse;
 			
-			avelocity *= 0.05f;
+			avelocity *= powf( 0.05f, dtScale );
 			if ( steerinplace )
             {
 				if ( dot < 350.0f )
@@ -960,7 +961,7 @@ void Vehicle::Postthink( void )
 		}
 		else
 		{
-			avelocity *= 0.1f;
+			avelocity *= powf( 0.1f, dtScale );
 		}
 		angles += avelocity * level.frametime;
 		setAngles( angles );

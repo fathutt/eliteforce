@@ -1136,7 +1136,7 @@ void G_Physics_Toss( Entity *ent )
 		{
 			mask = MASK_MONSTERSOLID;
 		}
-		G_FlyMove( ent, basevel, FRAMETIME, mask );
+		G_FlyMove( ent, basevel, level.frametime, mask );
 		if ( ent->flags & FL_TOUCH_TRIGGERS )
 		{
 			G_TouchTriggers( ent );

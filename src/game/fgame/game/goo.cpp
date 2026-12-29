@@ -50,7 +50,7 @@ void GooDebris::Prethink( Event *ev )
 	
 	if ( ( level.time - this->edict->spawntime ) > 5.0f )
 	{
-		edict->s.scale *= 0.95f;
+		edict->s.scale *= powf( 0.95f, level.frametime / 0.05f );
 	}
 	
 	if ( edict->s.scale < 0.1f )

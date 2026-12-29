@@ -2953,10 +2953,6 @@ void ScriptThread::Spawn
    var->setIntValue( ent->entnum );
    }
 
-//FIXME
-//Move this to someplace Level class.
-static float last_fraction = 1.0f/8.0f;
-
 void ScriptThread::Letterbox
    (
    Event *ev

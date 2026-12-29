@@ -2069,13 +2069,10 @@ void CThread::Spawn( Event *ev )
 	ev->ReturnEntity( ent );
 }
 
-//FIXME
-//Move this to someplace Level class.
-static float last_fraction = 1.0f/8.0f;
-
 void CThread::Letterbox( Event *ev )
 {
 	float time;
+	float fraction;
 	
 	if ( ev->NumArgs() < 1 )
 	{
@@ -2083,22 +2080,22 @@ void CThread::Letterbox( Event *ev )
 		return;
 	}
 	
-	last_fraction = 1.0f/8.0f;
+	fraction = 1.0f/8.0f;
 	
 	time = ev->GetFloat( 1 );
 	
 	if ( ev->NumArgs() > 1 )
 	{
-		last_fraction = ev->GetFloat( 2 );
+		fraction = ev->GetFloat( 2 );
 	}
 	
 	// this is now handled server side
-	//gi.SendServerCommand( NULL, va( "letterbox %0.2f 1 %0.2f",time,last_fraction ) );
+	//gi.SendServerCommand( NULL, va( "letterbox %0.2f 1 %0.2f",time,fraction ) );
 	level.m_letterbox_time_start = time;
 	level.m_letterbox_dir = letterbox_in;
 	
 	level.m_letterbox_time = time;
-	level.m_letterbox_fraction = last_fraction;
+	level.m_letterbox_fraction = fraction;
 }
 
 void CThread::ClearLetterbox( Event *ev )
@@ -2108,12 +2105,11 @@ void CThread::ClearLetterbox( Event *ev )
 	time = ev->GetFloat( 1 );
 	
 	// this is now handled server side
-	//gi.SendServerCommand( NULL, va( "letterbox %0.2f -1 %0.2f",time,last_fraction ) );
+	//gi.SendServerCommand( NULL, va( "letterbox %0.2f -1 %0.2f",time,level.m_letterbox_fraction ) );
 	level.m_letterbox_time_start = time;
 	level.m_letterbox_dir = letterbox_out;
 	
 	level.m_letterbox_time = time;
-	level.m_letterbox_fraction = last_fraction;
 }
 
 void CThread::FadeIn( Event *ev )

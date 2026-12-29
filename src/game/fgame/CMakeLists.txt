@@ -3,7 +3,6 @@
 
 file(GLOB HZ_GAME_SOURCES CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/game/*.cpp"
-	"${CMAKE_CURRENT_SOURCE_DIR}/game/*.c"
 	)
 
 set(HZ_SHARED_SOURCES
@@ -24,7 +23,6 @@ set_target_properties(hazard_game PROPERTIES
 	CXX_STANDARD 20
 	CXX_STANDARD_REQUIRED ON
 	CXX_EXTENSIONS OFF
-	C_STANDARD 11
 	)
 
 target_include_directories(hazard_game PRIVATE

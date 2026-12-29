@@ -211,6 +211,8 @@ public:
 	void					ResetNodes( void );
 	int						NumNodes( void );
 	int						NumLoadNodes( void );
+	void					IncrementLoadNodes( void ) { _numLoadNodes++; }
+	void					AddChecksum( const Vector &origin ) { _pathNodesChecksum += origin; }
 	bool					IsLoadingArchive( void ) const { return _loadingArchive; }
 	void					SetPathNodesCalculated( const bool pathNodesCalculated ) { _pathNodesCalculated = pathNodesCalculated; }
 	bool					GetPathNodesCalculated( void ) const { return _pathNodesCalculated; }
@@ -235,6 +237,8 @@ private:
 
 	Container<PathNode *>	_pathNodes;
 	Container<PathNode *>	_specialPathNodes;
+	Vector					_pathNodesChecksum;
+	int						_numLoadNodes;
 	bool					_loadingArchive;
 	bool					_pathNodesCalculated;
 };

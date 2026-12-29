@@ -123,6 +123,10 @@ class PlayerHeuristics : public Class
 		//Skill Level
 		float		skillLevel;
 
+	private:
+		fileHandle_t	_heuristicFile;
+		str				_heuristicFileName;
+
 };
 
 

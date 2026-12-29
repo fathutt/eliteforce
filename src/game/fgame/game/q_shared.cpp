@@ -21,7 +21,7 @@
 #pragma optimize( "", off )
 #endif
 
-static char musicmoods[ mood_totalnumber ][ 16 ] =
+static const char musicmoods[ mood_totalnumber ][ 16 ] =
 {
 	"none",
 	"normal",
@@ -41,7 +41,7 @@ static char musicmoods[ mood_totalnumber ][ 16 ] =
 	"aux7"
 };
 
-static char eaxmodes[ eax_totalnumber ][ 16 ] =
+static const char eaxmodes[ eax_totalnumber ][ 16 ] =
 {
 	"generic",
 	"paddedcell",
@@ -141,7 +141,7 @@ const char * EAXMode_NumToName( int num )
 		return eaxmodes[ num ];
 }
 
-static char playerStatNames[ STAT_LAST_STAT ][ 32 ] =
+static const char playerStatNames[ STAT_LAST_STAT ][ 32 ] =
 {
 	"health",
 	"dead_yaw",
