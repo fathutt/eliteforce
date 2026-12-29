@@ -1880,7 +1880,7 @@ protected:
 	HelperNodePtr			FindNextNode( Actor &self );
 	HelperNodePtr			FindNearestNode( Actor &self );
 	void					SetNode( Actor &self, HelperNodePtr node );
-	const bool				AdvanceNode( Actor &self );
+	bool				AdvanceNode( Actor &self );
 	const Vector			ComputeTargetPoint( const HelperNodePtr lastNode, const HelperNodePtr currentNode, const HelperNodePtr nextNode ) const;
 
 private:					

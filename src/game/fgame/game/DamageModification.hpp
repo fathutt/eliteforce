@@ -128,14 +128,14 @@ protected:
 
 public:
 	DamageModifier()
-		: _type(UNDEFINED),
-		_multiplier(0.0f)
+		: _multiplier(0.0f),
+		_type(UNDEFINED)
 		{ }
 	DamageModifier(DamageModifierType type, float multiplier, float chance, float painBaseLine )
-		: _type(type),
-		_multiplier(multiplier),
+		: _multiplier(multiplier),
 		_chance(chance),
-		_painBaseLine(painBaseLine)		
+		_painBaseLine(painBaseLine),
+		_type(type)
 		{ }
 
 	virtual ~DamageModifier() { }

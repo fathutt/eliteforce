@@ -570,7 +570,7 @@ void Actor::PlayRadiusDialog( Sentient* user )
 	PlayDialog( user, DEFAULT_VOL, -1.0f, real_dialog.c_str() , NULL );
 	}
 
-void Actor::StopDialog(	Event *ev )
+void Actor::StopDialog(	Event * )
 	{
 	StopDialog();
 	}
@@ -787,7 +787,7 @@ void Actor::SetActorToActorDamageModifier( Event *ev )
 
 	}
 
-void Actor::ReturnProjectile(	Event *ev )
+void Actor::ReturnProjectile(	Event * )
 	{
 	// Get our current enemy
 	Entity *currentEnemy;
@@ -840,7 +840,7 @@ void Actor::FreeDialogList( void )
 
 
 
-void Actor::DialogDone( Event *ev )
+void Actor::DialogDone( Event * )
    {
 	SetActorFlag( ACTOR_FLAG_DIALOG_PLAYING, false );
 	SetActorFlag( ACTOR_FLAG_RADIUS_DIALOG_PLAYING, false );
@@ -887,7 +887,7 @@ void Actor::SetMouthAngle( Event *ev )
 		}
 	}
 
-void Actor::DialogAnimDone( Event *ev )
+void Actor::DialogAnimDone( Event * )
 	{
 	SetAnim( "idle" );
 	}
@@ -1221,7 +1221,7 @@ qboolean Actor::InLimbo( void	)
 //
 //***********************************************************************************************
 
-void Actor::IgnorePainFromActors( Event *ev )
+void Actor::IgnorePainFromActors( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_IGNORE_PAIN_FROM_ACTORS, true );
 	}
@@ -1264,7 +1264,7 @@ void Actor::IgnoreWater( Event *ev )
 	SetActorFlag( ACTOR_FLAG_IGNORE_WATER, ev->GetBoolean( 1 ) );
 	}
 
-void Actor::SetNotAllowedToKill( Event *ev )
+void Actor::SetNotAllowedToKill( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_ALLOWED_TO_KILL, false );
 	}
@@ -1309,7 +1309,7 @@ void Actor::AddSpawnItem( Event *ev )
 	spawn_items.AddObject( spawn_item_name );
 	}
 
-void Actor::ClearSpawnItems( Event *ev )
+void Actor::ClearSpawnItems( Event * )
 	{
 	spawn_items.ClearObjectList();
 	}
@@ -1320,14 +1320,6 @@ void Actor::SpawnItems( void )
 	int i;
 	qboolean spawn_random = false;
 	str spawn_item_name;
-	Player *player;
-	float health_chance;
-	//float water_chance;
-	float plasma_chance;
-	float bullets_chance;
-	float player_health;
-	int player_plasma;
-	int player_bullets;
 
 	if ( spawn_chance == 0.0f ) return ;
 
@@ -1356,35 +1348,7 @@ void Actor::SpawnItems( void )
 
 	if ( spawn_random )
 		{
-		if ( G_Random( 100.0f ) < spawn_chance )
-			{
-			// Set up default chances
-
-			health_chance  = 1.0f;
-			//water_chance   = 1.0f;
-			plasma_chance  = 1.0f;
-			bullets_chance = 1.0f;
-
-			// See what he player needs
-
-			player = (Player *)g_entities[ 0 ].entity;
-
-			player_health  = player->health;
-			player_plasma  = player->AmmoCount( "Plasma" );
-			player_bullets = player->AmmoCount( "Bullet" );
-
-			// See if the player is low on health
-
-			if ( player_health <= 50.0f )
-				health_chance *= ( 60.0f - player_health ) / 10.0f;
-
-			if ( player_plasma <= 20.0f )
-				plasma_chance *= ( 30.0f - player_plasma ) / 10.0f;
-
-			if ( player_bullets <= 50.0f )
-				bullets_chance *= ( 60.0f - player_bullets ) / 10.0f;
-
-			}
+		(void)G_Random( 100.0f );
 		}
 	}
 
@@ -1499,7 +1463,7 @@ void Actor::SetStickToGround( Event *ev )
 	movementSubsystem->SetStickToGround( ev->GetBoolean( 1 ) );
 }
 
-const bool Actor::GetStickToGround( void ) const
+bool Actor::GetStickToGround( void ) const
 {
 	return movementSubsystem->GetStickToGround();
 }
@@ -1710,7 +1674,7 @@ qboolean Actor::GetNotifyFlag( int flag )
 
 
 
-void Actor::SetBounceOff( Event *ev )
+void Actor::SetBounceOff( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_BOUNCE_OFF, true );
 	}
@@ -1737,12 +1701,12 @@ void Actor::SetBounceOffEffect( Event *ev )
 	bounce_off_effect = ev->GetString( 1 );
 	}
 
-void Actor::GotoNextStage( Event *ev )
+void Actor::GotoNextStage( Event * )
 	{
 	stage++;
 	}
 
-void Actor::GotoPrevStage( Event *ev )
+void Actor::GotoPrevStage( Event * )
 	{
 	stage--;
 
@@ -1774,7 +1738,7 @@ void Actor::GetStage( Event *ev )
 	ev->ReturnFloat( (float)stage );
 	}
 
-void Actor::NotifyOthersAtDeath( Event *ev )
+void Actor::NotifyOthersAtDeath( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_NOTIFY_OTHERS_AT_DEATH, true );
 	}
@@ -1865,27 +1829,27 @@ void Actor::Throw( Event *ev )
 		}
 	}
 
-void Actor::SolidMask( Event *ev )
+void Actor::SolidMask( Event * )
 	{
 	edict->clipmask = MASK_MONSTERSOLID;
 	}
 
-void Actor::IgnoreMonsterClip( Event *ev )
+void Actor::IgnoreMonsterClip( Event * )
 	{
 	edict->clipmask &= ~CONTENTS_MONSTERCLIP;
 	}
 
-void Actor::NotSolidMask( Event *ev )
+void Actor::NotSolidMask( Event * )
 	{
 	edict->clipmask = MASK_SOLID;
 	}
 
-void Actor::NoMask( Event *ev )
+void Actor::NoMask( Event * )
 	{
 	edict->clipmask = 0;
 	}
 
-void Actor::ResetMoveDir( Event *ev )
+void Actor::ResetMoveDir( Event * )
    {
    Vector newForward;
    angles.AngleVectors( &newForward );
@@ -2106,7 +2070,7 @@ void Actor::ClearStateFlags( void )
 	movementSubsystem->clearBlockingEntity();
 	}
 
-void Actor::NoChatterEvent( Event *ev )
+void Actor::NoChatterEvent( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_NOCHATTER, true );
 	}
@@ -2146,7 +2110,7 @@ void Actor::Chatter( const char *snd, float chance, float volume,	int channel	)
 		}
 	}
 
-void Actor::ActivateEvent(	Event *ev )
+void Actor::ActivateEvent(	Event * )
 	{
 	if ( ( deadflag ) && ( actortype != IS_INANIMATE ) )
 		{
@@ -2217,7 +2181,7 @@ void Actor::SetOnUseThread( Event *ev )
 	onuse_thread_name = ev->GetString( 1 );
 	}
 
-void Actor::ClearOnUseThread( Event *ev )
+void Actor::ClearOnUseThread( Event * )
 	{
 	onuse_thread_name = "";
 	}
@@ -3028,7 +2992,7 @@ void Actor::SetFlagOnEnemy( Event *ev )
 		act->SetActorFlag( flag, flag_bool );	
 	}
 
-void Actor::TurnOnEnemyAI(	Event *ev )
+void Actor::TurnOnEnemyAI(	Event * )
 	{
 	Actor* act = 0;
 	
@@ -3047,7 +3011,7 @@ void Actor::TurnOnEnemyAI(	Event *ev )
 		act->TurnAIOn();
 	}
 
-void Actor::TurnOffEnemyAI( Event *ev )
+void Actor::TurnOffEnemyAI( Event * )
 	{
 	Actor* act = 0;
 
@@ -3290,7 +3254,7 @@ void Actor::SetVisionDistance( Event *ev )
    sensoryPerception->SetVisionDistance( ev->GetFloat( 1 ) );
 	}
 
-void Actor::ClearCurrentEnemy( Event *ev )
+void Actor::ClearCurrentEnemy( Event * )
 	{
 	enemyManager->ClearCurrentEnemy();
 	}
@@ -3512,7 +3476,6 @@ void Actor::FireProjectile( Event *ev )
 
 
 		// Add projectile to world
-		Vector targetVelocity = currentEnemy->velocity;
 		Vector targetPos = currentEnemy->centroid;
 		Vector newTargetPos = targetPos;
 
@@ -4017,13 +3980,13 @@ void Actor::ChargeWater( Event *ev )
 		}
 	}
 
-void Actor::DamageOnceStart( Event *ev )
+void Actor::DamageOnceStart( Event * )
    {
 	SetActorFlag( ACTOR_FLAG_DAMAGE_ONCE_ON, true );
 	SetActorFlag( ACTOR_FLAG_DAMAGE_ONCE_DAMAGED, false );
 	}
 
-void Actor::DamageOnceStop( Event *ev )
+void Actor::DamageOnceStop( Event * )
    {
 	SetActorFlag( ACTOR_FLAG_DAMAGE_ONCE_ON, false );
 	}
@@ -4281,12 +4244,12 @@ qboolean Actor::TakeDamage ( void )
 	}
 
 
-void Actor::FireWeapon( Event *ev )
+void Actor::FireWeapon( Event * )
 	{
 	combatSubsystem->FireWeapon();
 	}
 
-void Actor::StopFireWeapon( Event *ev )
+void Actor::StopFireWeapon( Event * )
 	{
 	combatSubsystem->StopFireWeapon();
 	}

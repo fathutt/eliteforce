@@ -126,7 +126,7 @@ void PowerupBase::getShaderToDisplayOnUse( str &modelName )
 	modelName = _shaderToDisplayOnUse;
 }
 
-Item *PowerupBase::ItemPickup( Entity *other, qboolean add_to_inventory, qboolean )
+Item *PowerupBase::ItemPickup( Entity *other, qboolean, qboolean )
 {
 	Player *player;
 	str      realname;
@@ -491,7 +491,7 @@ void Rune::cacheStrings( void )
 	G_FindConfigstringIndex( va( "$$Dropping$$ $$Item-%s$$", getName().c_str() ), CS_GENERAL_STRINGS, MAX_GENERAL_STRINGS, true );
 }
 
-void Rune::respawnAtOriginalOrigin( Event *ev )
+void Rune::respawnAtOriginalOrigin( Event * )
 {
 	if ( _originalOriginSet )
 	{

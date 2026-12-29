@@ -3451,7 +3451,7 @@ Actor::~Actor()
 // Parameters:  Event *ev
 // Description: Event Interface for Sleep()
 //
-void Actor::Sleep( Event *ev )
+void Actor::Sleep( Event * )
    {
    Sleep();
    }
@@ -3488,7 +3488,7 @@ void Actor::Sleep( void )
 // Parameters:  Event *ev
 // Description: Event interface for Wakeup()
 //
-void Actor::Wakeup( Event *ev )
+void Actor::Wakeup( Event * )
    {
    Wakeup();
    }
@@ -3534,7 +3534,7 @@ void Actor::Wakeup( void )
 // Parameters:  Event *ev
 // Description: Handles some initialization of the Actor
 //
-void Actor::Start( Event *ev )
+void Actor::Start( Event * )
 	{
 	// Register with other parts of self if there are any
 	if ( target.length() > 0 )
@@ -3968,7 +3968,7 @@ void Actor::ResetEyeEvent(	Event *ev )
 // Parameters:  Event *ev
 // Description: Resets the torso
 //
-void Actor::ResetTorsoEvent( Event *ev	)
+void Actor::ResetTorsoEvent( Event *	)
 	{
 	/*
    Event *event;
@@ -4701,7 +4701,6 @@ void Actor::LoadStateMap( Event *ev	)
 	{
 	str anim_name;
 	qboolean loading;
-	qboolean packageChange;
 
 	// Load the new state map
 
@@ -4710,13 +4709,6 @@ void Actor::LoadStateMap( Event *ev	)
 	freeConditionals( conditionals );
 	//conditionals.FreeObjectList();
 	statemap = GetStatemap( statemap_name, ( Condition<Class> * )Conditions, &conditionals, false );
-
-	// Check if we're changing behavior packages
-	packageChange = false;
-	if ( ev->NumArgs() > 3 )
-		{
-		packageChange = ev->GetBoolean( 4 );
-		}
 
 
 	// Set the first state
@@ -5902,7 +5894,7 @@ void Actor::SetTorsoBehavior(	Behavior *newTorsoBehavior, Event *startevent, CTh
 // Parameters:  Event *ev
 // Description: Calls EndBehavior
 //
-void Actor::EndBehaviorEvent( Event *ev )
+void Actor::EndBehaviorEvent( Event * )
 	{
 	EndBehavior();
 	}
@@ -5913,7 +5905,7 @@ void Actor::EndBehaviorEvent( Event *ev )
 // Parameters:  Event *ev
 // Description: Calls EndHeadBehavior
 //
-void Actor::EndHeadBehaviorEvent( Event *ev )
+void Actor::EndHeadBehaviorEvent( Event * )
 	{
 	EndHeadBehavior();
 	}
@@ -5924,7 +5916,7 @@ void Actor::EndHeadBehaviorEvent( Event *ev )
 // Parameters:  Event *ev
 // Description: Calls EndEyeBehavior
 //
-void Actor::EndEyeBehaviorEvent( Event *ev )
+void Actor::EndEyeBehaviorEvent( Event * )
 	{
    EndEyeBehavior();
 	}
@@ -5935,7 +5927,7 @@ void Actor::EndEyeBehaviorEvent( Event *ev )
 // Parameters:  Event *ev
 // Description: Calls EndTorsoBehavior
 //
-void Actor::EndTorsoBehaviorEvent( Event *ev	)
+void Actor::EndTorsoBehaviorEvent( Event *	)
 	{
    EndTorsoBehavior();
 	}
@@ -5946,7 +5938,7 @@ void Actor::EndTorsoBehaviorEvent( Event *ev	)
 // Parameters:  Event *ev
 // Description: Tells the current behavior that the anim is done
 //
-void Actor::NotifyBehavior( Event *ev )
+void Actor::NotifyBehavior( Event * )
 	{
 	if ( behavior )
 		{
@@ -5961,7 +5953,7 @@ void Actor::NotifyBehavior( Event *ev )
 // Parameters:  Event *ev
 // Description: Tells the current head behavior that the anim is done
 //
-void Actor::NotifyHeadBehavior( Event *ev	)	
+void Actor::NotifyHeadBehavior( Event *	)	
 	{
 	if ( headBehavior )
 		{
@@ -5976,7 +5968,7 @@ void Actor::NotifyHeadBehavior( Event *ev	)
 // Parameters:  Event *ev
 // Description: Tells the current eye behavior that the anim is done
 //
-void Actor::NotifyEyeBehavior( Event *ev )
+void Actor::NotifyEyeBehavior( Event * )
 	{
 	if ( eyeBehavior )
 		{
@@ -5991,7 +5983,7 @@ void Actor::NotifyEyeBehavior( Event *ev )
 // Parameters:  Event *ev
 // Description: Tells the current torso behavior that the anim is done
 //
-void Actor::NotifyTorsoBehavior( Event *ev )
+void Actor::NotifyTorsoBehavior( Event * )
 	{
 	if ( torsoBehavior )
 		{
@@ -6039,7 +6031,7 @@ void Actor::SetDialogMode( Event *ev )
 
 
 
-void Actor::RunAlertThread ( Event *ev	)
+void Actor::RunAlertThread ( Event *	)
 	{
 	if (alert_thread.length() )
 		RunThread(alert_thread);
@@ -6069,7 +6061,7 @@ void Actor::RunDamageThread ( void )
 //
 //***********************************************************************************************
 
-qboolean Actor::CloseToEnemy ( const Vector &pos, float howclose	)
+qboolean Actor::CloseToEnemy ( const Vector &, float howclose	)
 	{
 		// Get our current enemy
 	Entity *currentEnemy;
@@ -6428,12 +6420,12 @@ void Actor::ChangeAnim( void )
 	
 	}
 
-void Actor::AnimDone( Event *ev )
+void Actor::AnimDone( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_ANIM_DONE, true );
 	}
 
-void Actor::TorsoAnimDone(	Event *ev )	
+void Actor::TorsoAnimDone(	Event * )	
 	{
 	SetActorFlag( ACTOR_FLAG_TORSO_ANIM_DONE, true );
 	}
@@ -6726,7 +6718,7 @@ void Actor::IfEnemyWithinEvent( Event *ev	)
 //
 //***********************************************************************************************
 
-void Actor::NoPainSounds( Event *ev	)
+void Actor::NoPainSounds( Event *	)
 	{
 	SetActorFlag( ACTOR_FLAG_NO_PAIN_SOUNDS, true );
 	}
@@ -6819,7 +6811,6 @@ void Actor::BroadcastAlert( Event *ev )
 void Actor::Pain( Event *ev )
 	{
 	float damage;
-	Entity *ent;
 	int mod;
 	Vector direction;
 	Vector position;
@@ -6829,7 +6820,6 @@ void Actor::Pain( Event *ev )
 
 
 	damage		= ev->GetFloat( 1 );
-	ent			= ev->GetEntity( 2 );
 	mod			= ev->GetInteger( 3 );
 	position		= ev->GetVector( 4 );
 	direction	= ev->GetVector( 5 );
@@ -6993,7 +6983,7 @@ void Actor::CheckStun( void )
 		SetActorFlag( ACTOR_FLAG_STUNNED, false );
 	}
 
-void Actor::Dead( Event *ev )
+void Actor::Dead( Event * )
 	{
    Vector   min, max;
 
@@ -7981,7 +7971,7 @@ void Actor::SpawnBlood(	Event *ev )
 	PostEvent( attach_event, 0.0f );
 	}
 
-void Actor::RemoveUselessBody( Event *ev )
+void Actor::RemoveUselessBody( Event * )
    {
 
    PostEvent( EV_FadeOut, 5.0f );
@@ -7997,7 +7987,7 @@ void Actor::SetKillThreadEvent( Event *ev )
    kill_thread = ev->GetString( 1 );
    }
 
-void Actor::DeathFadeEvent( Event *ev )
+void Actor::DeathFadeEvent( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_DEATHFADE, true );
 	}
@@ -8007,17 +7997,17 @@ void Actor::setDeathEffect( Event *ev )
 	_deathEffect = ev->GetString( 1 );
 }
 
-void Actor::DeathShrinkEvent(	Event *ev )
+void Actor::DeathShrinkEvent(	Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_DEATHSHRINK, true );
 	}
 
-void Actor::DeathSinkEvent( Event *ev )
+void Actor::DeathSinkEvent( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_DEATHSINK, true );
 	}
 
-void Actor::StaySolidEvent( Event *ev )
+void Actor::StaySolidEvent( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_STAYSOLID, true );
 	}
@@ -8075,7 +8065,7 @@ void Actor::SetDeathSize( Event *ev	)
 		setSize( death_min, death_max );
 	}
 
-void Actor::FadeEvent( Event *ev	)
+void Actor::FadeEvent( Event *	)
 	{
 	SetActorFlag( ACTOR_FLAG_FADING_OUT, true );
 
@@ -8108,12 +8098,12 @@ void Actor::FadeEvent( Event *ev	)
 //
 //***********************************************************************************************
 
-void Actor::SimplePathfinding( Event *ev )
+void Actor::SimplePathfinding( Event * )
 	{
 	SetActorFlag( ACTOR_FLAG_SIMPLE_PATHFINDING, true );
 	}
 
-void Actor::SetCanWalkOnOthers( Event *ev )
+void Actor::SetCanWalkOnOthers( Event * )
    {
    SetActorFlag( ACTOR_FLAG_CAN_WALK_ON_OTHERS, true );
    }
@@ -8128,7 +8118,7 @@ void Actor::ForwardSpeedEvent( Event *ev )
    movementSubsystem->setForwardSpeed( ev->GetFloat( 1 ) );
    }
 
-void Actor::SwimEvent( Event *ev )
+void Actor::SwimEvent( Event * )
    {
    flags &= ~FL_FLY;
    flags |= FL_SWIM;
@@ -8158,7 +8148,7 @@ void Actor::FlyEvent( Event *ev )
 		}
    }
 
-void Actor::NotLandEvent( Event *ev )
+void Actor::NotLandEvent( Event * )
    {
    flags &= FL_SWIM | FL_FLY;
    }
@@ -8342,7 +8332,7 @@ void Actor::ShowInfo(void)
 //
 //***********************************************************************************************
 
-void Actor::TurnAIOn(Event *ev)
+void Actor::TurnAIOn(Event *)
 	{
    TurnAIOn();
 	}
@@ -8363,7 +8353,7 @@ void Actor::TurnAIOn( void	)
 	
 	}
 
-void Actor::TurnAIOff( Event *ev	)
+void Actor::TurnAIOff( Event *	)
 	{
    TurnAIOff();
 	}
@@ -8422,9 +8412,6 @@ void Actor::SetIdleThread( Event *ev )
 void AI_SenseEnemies	( void )
 	{
 	Actor    *actor;
-	Player	 *player;
-
-	player = GetPlayer( 0 );
 	
 	// process the list in reverse order in case SleepList is changed
 	for( int i = SleepList.NumObjects(); i > 0; i-- )

@@ -88,11 +88,11 @@ HoldPosition::~HoldPosition()
 // Returns:     None
 //
 //--------------------------------------------------------------
-void HoldPosition::SetArgs( Event *ev )
+void HoldPosition::SetArgs( Event * )
 {
 }
 
-void HoldPosition::AnimDone( Event *ev )
+void HoldPosition::AnimDone( Event * )
 {
 	_animDone = true;
 }
@@ -127,7 +127,7 @@ void HoldPosition::Begin( Actor &self )
 // Returns:     BehaviorReturnCode_t
 //
 //--------------------------------------------------------------
-BehaviorReturnCode_t HoldPosition::Evaluate( Actor &self )
+BehaviorReturnCode_t HoldPosition::Evaluate( Actor & )
 {
 	BehaviorReturnCode_t stateResult;
 
@@ -207,7 +207,7 @@ BehaviorReturnCode_t HoldPosition::Evaluate( Actor &self )
 // Returns:     None
 //
 //--------------------------------------------------------------
-void HoldPosition::End(Actor &self)
+void HoldPosition::End(Actor &)
 {
 	_self->SetIgnoreWatchTarget( false );
 }
@@ -293,7 +293,7 @@ BehaviorReturnCode_t HoldPosition::evaluateStateHold()
 	return BEHAVIOR_EVALUATING;
 }
 
-void HoldPosition::failureStateHold( const str& failureReason )
+void HoldPosition::failureStateHold( const str& )
 {
 }
 
@@ -316,7 +316,7 @@ BehaviorReturnCode_t HoldPosition::evaluateStateTwitch()
 	return BEHAVIOR_EVALUATING;
 }
 
-void HoldPosition::	failureStateTwitch( const str& failureReason )
+void HoldPosition::	failureStateTwitch( const str& )
 {
 }
 
@@ -354,6 +354,6 @@ BehaviorReturnCode_t HoldPosition::evaluateStateWeaponTwitch()
 	return BEHAVIOR_EVALUATING;
 }
 
-void HoldPosition::	failureStateWeaponTwitch( const str& failureReason )
+void HoldPosition::	failureStateWeaponTwitch( const str& )
 {
 }

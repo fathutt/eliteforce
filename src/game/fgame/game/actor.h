@@ -1143,7 +1143,7 @@ class Actor : public Sentient
 		void								SetActorFlag( const str &flag_name, qboolean flag_value );
 		void								SetStickToGround( const bool stick );
 		void								SetStickToGround( Event *ev );
-		const bool							GetStickToGround( void ) const;
+		bool							GetStickToGround( void ) const;
 		void								SetActorFlag( int flag, qboolean flag_value );
 		void								SetActorFlag( Event *ev );
 		qboolean							GetActorFlag( const int flag ) const;

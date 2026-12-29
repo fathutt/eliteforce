@@ -124,7 +124,7 @@ void PlayAnim::Begin( Actor &self )
 // Returns:     BehaviorReturnCode_t
 //
 //--------------------------------------------------------------
-BehaviorReturnCode_t	PlayAnim::Evaluate( Actor &self )
+BehaviorReturnCode_t	PlayAnim::Evaluate( Actor & )
 {
 
 	BehaviorReturnCode_t stateResult;
@@ -385,7 +385,7 @@ BehaviorReturnCode_t PlayAnim::evaluateStateSetup()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void PlayAnim::failureStateSetup( const str& failureReason )
+void PlayAnim::failureStateSetup( const str& )
 {
 }
 
@@ -436,7 +436,7 @@ BehaviorReturnCode_t PlayAnim::evaluateStateAnimate()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void PlayAnim::failureStateAnimate( const str& failureReason )
+void PlayAnim::failureStateAnimate( const str& )
 {
 }
 

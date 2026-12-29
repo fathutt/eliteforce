@@ -701,7 +701,7 @@ void HelperNode::SetWaitForAnim( Event *ev )
 //
 // Returns:     None
 //
-void HelperNode::SetCriticalChange( Event *ev )
+void HelperNode::SetCriticalChange( Event * )
 {
 	SetCriticalChange( true );
 }
@@ -1741,7 +1741,6 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , int mask , float ma
 	float            bestDist;
 	float            activationRange;
 	FindMovementPath find;
-	Path            *path;
 	int              nodeID;
 	
 	
@@ -1846,7 +1845,6 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , int mask , NodeDesc
 	float            bestDist;
 	float            activationRange;
 	FindMovementPath find;
-	Path            *path;
 	int              nodeID;
 	
 	
@@ -1932,7 +1930,6 @@ HelperNode* HelperNode::FindClosestHelperNodeAtDistanceFrom( Actor &self , Entit
 	float            bestDist;
 	float            activationRange;
 	FindMovementPath find;
-	Path            *path;
 	int              nodeID;
 	
 	
@@ -2093,7 +2090,6 @@ HelperNode* HelperNode::FindHelperNodeClosestTo( Actor &self, Entity *ent , int 
 	float            bestDist;
 	float            activationRange;
 	FindMovementPath find;
-	Path            *path;
 	int              nodeID;
 	
 	
@@ -2231,7 +2227,7 @@ HelperNode* HelperNode::FindClosestHelperNodeWithoutPathing( Actor &self, float 
 	return bestNode;
 }
 
-HelperNode* HelperNode::FindClosestHelperNodeThatCannotSeeEntity( Actor &self , int mask , unsigned int clipMask , float maxDist , float minDist , Entity *ent , float minDistFromPlayer )
+HelperNode* HelperNode::FindClosestHelperNodeThatCannotSeeEntity( Actor &self , int mask , unsigned int , float maxDist , float minDist , Entity *ent , float minDistFromPlayer )
 {
 	HelperNode			*node;
 	HelperNode			*bestNode;      
@@ -2239,7 +2235,6 @@ HelperNode* HelperNode::FindClosestHelperNodeThatCannotSeeEntity( Actor &self , 
 	float				bestDist;
 	float				activationRange;
 	FindMovementPath	find;
-	Path				*path;
 	int					nodeID;
 	trace_t				trace;
 	
@@ -2351,7 +2346,6 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , const str& customTy
 	float            pathLen;
 	float            bestDist;
 	FindMovementPath find;
-	Path            *path;
 	int              nodeID;
 	
 	
@@ -2553,7 +2547,6 @@ HelperNode* HelperNode::FindClosestHelperNode( Actor &self , const str& targetNa
 	float            pathLen;
 	float            bestDist;   
 	FindMovementPath find;
-	Path            *path;   
 	
 	// Set up our pathing heuristics
 	find.heuristic.self = &self;

@@ -52,19 +52,19 @@ class PowerupBase : public Item
 		virtual void			amountEvent( Event *ev );
 
 		virtual void			update( float frameTime ) { specificUpdate( frameTime ); }
-		virtual void			specificUpdate( float frameTime ) {};
+		virtual void			specificUpdate( float ) {};
 
 		virtual float			getMoveMultiplier( void ) { return 1.0f; };
-		virtual float			getDamageDone( float damage, int meansOfDeath ) { return damage; };
-		virtual float			getDamageTaken( Entity *attacker, float damage, int meansOfDeath ) { return damage; };
+		virtual float			getDamageDone( float damage, int ) { return damage; };
+		virtual float			getDamageTaken( Entity *, float damage, int ) { return damage; };
 
 		virtual meansOfDeath_t	changetMeansOfDeath( meansOfDeath_t meansOfDeath ) { return meansOfDeath; };
 
-		virtual void			spawn( const Vector &origin ) {};
+		virtual void			spawn( const Vector & ) {};
 
 		/* virtual */ Item *	ItemPickup( Entity *other, qboolean add_to_inventory, qboolean );
 
-		virtual	void			givePlayerItem( Player *player ) {};
+		virtual	void			givePlayerItem( Player * ) {};
 
 		/* virtual */ float		RespawnTime( void );
 

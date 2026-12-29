@@ -49,10 +49,10 @@ public:
 								FollowNode( void );
 								FollowNode( const Vector &position, const bool isTemporary=false, const bool isJumpNode=false, const float jumpAngle=45.0f  );
 	Vector const &				GetPosition( void ) const { return _position; }
-	const bool					GetIsTemporary( void ) const { return _isTemporary; }
-	const bool					GetIsJumpNode( void ) const { return _isJumpNode; }
+	bool					GetIsTemporary( void ) const { return _isTemporary; }
+	bool					GetIsJumpNode( void ) const { return _isJumpNode; }
 	void						SetIsJumpNode( const bool isJumpNode ) { _isJumpNode = isJumpNode; }
-	const float					GetJumpAngle( void ) const { return _jumpAngle; }
+	float					GetJumpAngle( void ) const { return _jumpAngle; }
 	void						SetJumpAngle( const float jumpAngle ) 
 								{ 
 									_jumpAngle = jumpAngle; 
@@ -114,8 +114,8 @@ public:
 	void								InsertNode(FollowNodePtr node, const int index);
 	FollowNodePtr						GetPreviousNode(const FollowNodePtr node) const;
 	FollowNodePtr						GetNextNode(const FollowNodePtr node) const;
-	const	Steering::ReturnValue		Evaluate( Actor &self, const Vector &goalPosition );
-	unsigned int const					SetPath( Actor &self, const Vector &from, const Vector &to );
+	Steering::ReturnValue		Evaluate( Actor &self, const Vector &goalPosition );
+	unsigned int					SetPath( Actor &self, const Vector &from, const Vector &to );
 	void								Clear();
 	void								Draw( void ) const;
 
@@ -123,18 +123,18 @@ public:
 	FollowNodePtr						GetCurrentNode(void) const { return _currentNode; }
 	int									GetCurrentNodeIndex(void) const { return GetNodeIndex( GetCurrentNode() ); }
 	FollowNodePtr						GetNodeAt(const int index) const { return _nodes.ObjectAt(index); }
-	int const							GetNodeIndex(const FollowNodePtr node) const { return _nodes.IndexOfObject(node); }
+	int							GetNodeIndex(const FollowNodePtr node) const { return _nodes.IndexOfObject(node); }
 	FollowNodePtr						FirstNode(void) const { return _nodes.ObjectAt(1); }
 	FollowNodePtr						LastNode(void) const { return _nodes.ObjectAt(NumNodes()); }
-	int const							NumNodes(void) const { return _nodes.NumObjects(); }
+	int							NumNodes(void) const { return _nodes.NumObjects(); }
 	
 	virtual void						Archive( Archiver &arc );
 	   
 private:
 	void								BuildFromPathNodes(Path *path, const Actor &self);
-	const bool							FindNewCurrentNode( const Actor &self );
-	const Steering::ReturnValue			AdvanceCurrentNode( const Actor &self );
-	const Steering::ReturnValue			RetreatCurrentNode( Actor &self, const Vector &goalPosition );
+	bool							FindNewCurrentNode( const Actor &self );
+	Steering::ReturnValue			AdvanceCurrentNode( const Actor &self );
+	Steering::ReturnValue			RetreatCurrentNode( Actor &self, const Vector &goalPosition );
 	
 	Container<FollowNode *>				_nodes;
 	FollowNodePtr						_currentNode;
@@ -202,16 +202,16 @@ public:
 								FollowPath();
 								virtual						~FollowPath() { DeleteTemporaryPathNodes(); }
 	virtual const Vector &		GetGoalPosition(void) const { assert (false); return vec_zero; }
-	virtual const float 		GetGoalRadius(void) const { assert (false); return 0.0f; }
+	virtual float 		GetGoalRadius(void) const { assert (false); return 0.0f; }
 	virtual FollowNodePath &	GetPath(void) { return _path; }
-	virtual const float			GetRadius (void) const { return _radius; }
+	virtual float			GetRadius (void) const { return _radius; }
 	virtual void				SetRadius (const float radius) { _radius = radius; }
-	virtual const float			GetAvoidanceDistance (void) const { return _avoidanceDistance; }
+	virtual float			GetAvoidanceDistance (void) const { return _avoidanceDistance; }
 	virtual void				SetAvoidanceDistance (const float avoidanceDistance) { _avoidanceDistance = avoidanceDistance; }
 	virtual void				SetSteeringForceAndDesiredHeading( Actor &self, const Vector &steeringForce );
 	
 	virtual void				Begin( Actor &self );
-	virtual const ReturnValue	Evaluate( Actor &self );
+	virtual ReturnValue	Evaluate( Actor &self );
 	virtual void				ShowInfo( Actor &self );
 	
 	virtual void				Archive( Archiver &arc );
@@ -219,16 +219,16 @@ public:
 	
 protected:
 	virtual void				DeleteTemporaryPathNodes(void);
-	virtual const bool			ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const;
-	virtual const bool			DoneTurning( Actor &self ) const;
-	virtual const ReturnValue	GotoCurrentNode( Actor &self );
-	virtual const ReturnValue	GotoGoal( Actor &self );
-	virtual const bool			BuildAvoidancePath(Actor  &self, const bool passOnTheLeft, const Vector &obstaclePosition, const float avoidanceRadius, const bool pursueGoal );
-	virtual const ReturnValue	AvoidObstacle( Actor &self, const trace_t & trace, const bool pursueGoal=false );
-	virtual const bool			TraceBlockedByEntity(Actor &self, const trace_t & trace ) const;
-	virtual const bool			CheckBlocked(Actor &self);
-	virtual const ReturnValue	ReturnBlockingObject(const trace_t &trace) const;
-	virtual const bool			AtDestination(Actor &self) const;
+	virtual bool			ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const;
+	virtual bool			DoneTurning( Actor &self ) const;
+	virtual ReturnValue	GotoCurrentNode( Actor &self );
+	virtual ReturnValue	GotoGoal( Actor &self );
+	virtual bool			BuildAvoidancePath(Actor  &self, const bool passOnTheLeft, const Vector &obstaclePosition, const float avoidanceRadius, const bool pursueGoal );
+	virtual ReturnValue	AvoidObstacle( Actor &self, const trace_t & trace, const bool pursueGoal=false );
+	virtual bool			TraceBlockedByEntity(Actor &self, const trace_t & trace ) const;
+	virtual bool			CheckBlocked(Actor &self);
+	virtual ReturnValue	ReturnBlockingObject(const trace_t &trace) const;
+	virtual bool			AtDestination(Actor &self) const;
 	virtual void				SteerToCurrentNode(Actor &self);
 	virtual void				SteerToGoal( Actor &self );
 	virtual void				FreePath( void ) { _path.Clear(); }

@@ -61,7 +61,7 @@ G_Error
 Abort the server with a game error
 ===============
 */
-void G_Error( int level, const char *fmt, ... )
+void G_Error( int, const char *fmt, ... )
 {
 	va_list	argptr;
 	thread_local char error[ 4096 ];
@@ -1165,7 +1165,6 @@ G_ExitLevel
 */
 void G_ExitLevel( void )
 {
-	static const char *seps = " ,\n\r";
 	char command[ 256 ];
 	int j;
 	gentity_t *ent;
@@ -1544,7 +1543,7 @@ called when a client has finished connecting, and is ready
 to be placed into the game.  This will happen every level load.
 ============
 */
-extern "C" void G_ClientBegin( gentity_t *ent, const usercmd_t *cmd )
+extern "C" void G_ClientBegin( gentity_t *ent, const usercmd_t * )
 {
 	try
 	{
@@ -1559,11 +1558,9 @@ extern "C" void G_ClientBegin( gentity_t *ent, const usercmd_t *cmd )
 		}
 		else
 		{
-			Player *player;
-			
 			// a spawn point will completely reinitialize the entity
 			level.spawn_entnum = ent->s.number;
-			player = new Player;
+			new Player;
 		}
 		
 		if ( level.intermissiontime && ent->entity )
@@ -1667,7 +1664,7 @@ extern "C" void G_ClientUserinfoChanged( gentity_t *ent, const char *userinfo )
 	//Event       *ev;
 	bool			autoSwitchWeapons;
 	char tempName[ MAX_NETNAME ];
-	int i;
+	size_t i;
 	bool validName;
 	
 	try

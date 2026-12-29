@@ -255,7 +255,7 @@ FollowNodePtr FollowNodePath::GetNextNode(const FollowNodePtr node ) const
 // Returns:			Steering::ReturnValue used to return success 
 //					or reason for failure
 //----------------------------------------------------------------
-const	Steering::ReturnValue FollowNodePath::Evaluate( Actor &self, const Vector &goalPosition )
+Steering::ReturnValue FollowNodePath::Evaluate( Actor &self, const Vector &goalPosition )
 {
 	Steering::ReturnValue returnValue = Steering::EVALUATING;
 	if (
@@ -295,7 +295,7 @@ const	Steering::ReturnValue FollowNodePath::Evaluate( Actor &self, const Vector 
 //
 // Returns:			bool that is false if no path is created
 //----------------------------------------------------------------
-unsigned int const FollowNodePath::SetPath(Actor &self, const Vector &from, const Vector &to)
+unsigned int FollowNodePath::SetPath(Actor &self, const Vector &from, const Vector &to)
 {
 	// Prefer native Recast/Detour .dfnav corridor when available and not locked to authored pathnodes.
 	if ( !self.GetActorFlag( ACTOR_FLAG_STRICTLY_FOLLOW_PATHS ) && gi.Nav_FindPath )
@@ -451,7 +451,7 @@ void FollowNodePath::Draw( void ) const
 //
 // Returns:			bool that is false if no path is created
 //----------------------------------------------------------------
-void FollowNodePath::BuildFromPathNodes(Path *path, const Actor &self)
+void FollowNodePath::BuildFromPathNodes(Path *path, const Actor &)
 {
 	assert(path->NumNodes() > 0);
 	
@@ -497,7 +497,7 @@ void FollowNodePath::BuildFromPathNodes(Path *path, const Actor &self)
 //
 // Returns:			bool that is true if a new current node is set
 //----------------------------------------------------------------
-const bool FollowNodePath::FindNewCurrentNode(const Actor &self)
+bool FollowNodePath::FindNewCurrentNode(const Actor &self)
 {
 	int mask;
 	int currentNodeIndex = GetNodeIndex( GetCurrentNode() );
@@ -539,7 +539,7 @@ const bool FollowNodePath::FindNewCurrentNode(const Actor &self)
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue FollowNodePath::AdvanceCurrentNode( Actor const &self )
+Steering::ReturnValue FollowNodePath::AdvanceCurrentNode( Actor const &self )
 {
 	if ( GetCurrentNode() != NULL )
 	{
@@ -578,7 +578,7 @@ const Steering::ReturnValue FollowNodePath::AdvanceCurrentNode( Actor const &sel
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue FollowNodePath::RetreatCurrentNode(Actor &self, const Vector &goalPosition)
+Steering::ReturnValue FollowNodePath::RetreatCurrentNode(Actor &self, const Vector &goalPosition)
 {
 	int mask;
 
@@ -702,7 +702,7 @@ void FollowPath::SetSteeringForceAndDesiredHeading( Actor &self, const Vector &s
 // Returns:			bool - true if the Actor is facing the desired 
 //					direction
 //----------------------------------------------------------------
-const bool FollowPath::DoneTurning( Actor &self ) const
+bool FollowPath::DoneTurning( Actor &self ) const
 {
 	Vector deltaHeading( _desiredHeading - self.movementSubsystem->getMoveDir().toAngles() );
 	deltaHeading.EulerNormalize();
@@ -721,7 +721,7 @@ const bool FollowPath::DoneTurning( Actor &self ) const
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue FollowPath::GotoCurrentNode( Actor &self ) 
+Steering::ReturnValue FollowPath::GotoCurrentNode( Actor &self ) 
 {
 	float traceLength = min(Vector::DistanceXY( self.origin, GetCurrentNode()->GetPosition() ), GetAvoidanceDistance() );
 	Vector traceEnd = self.origin + ( self.movementSubsystem->getMoveDir() * traceLength );
@@ -752,7 +752,7 @@ const Steering::ReturnValue FollowPath::GotoCurrentNode( Actor &self )
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue FollowPath::GotoGoal( Actor &self ) 
+Steering::ReturnValue FollowPath::GotoGoal( Actor &self ) 
 {
 	float traceLength = min(Vector::DistanceXY( self.origin, GetGoalPosition() ), GetAvoidanceDistance() );
 	Vector traceEnd = self.origin + ( self.movementSubsystem->getMoveDir() * traceLength );
@@ -793,7 +793,7 @@ const Steering::ReturnValue FollowPath::GotoGoal( Actor &self )
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue FollowPath::Evaluate( Actor &self )
+Steering::ReturnValue FollowPath::Evaluate( Actor &self )
 {
 	ResetForces();
 
@@ -961,7 +961,7 @@ void FollowPath::DeleteTemporaryPathNodes(void)
 //
 // Returns:			bool that is true if the trace reaches the goal
 //----------------------------------------------------------------
-const bool FollowPath::ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const
+bool FollowPath::ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const
 {
 	// Totally clear path
 	bool traceToGoalIsClear = traceToGoal.fraction == 1.0f;																			
@@ -993,7 +993,7 @@ const bool FollowPath::ClearTraceToGoal( Actor &self, const trace_t &traceToGoal
 // Returns:			bool that is true if a path is successfully 
 //					created
 //----------------------------------------------------------------
-const bool FollowPath::BuildAvoidancePath(Actor  &self, const bool passOnTheLeft, const Vector &obstaclePosition, const float avoidanceRadius, const bool pursueGoal )
+bool FollowPath::BuildAvoidancePath(Actor  &self, const bool passOnTheLeft, const Vector &obstaclePosition, const float avoidanceRadius, const bool pursueGoal )
 {
 	DeleteTemporaryPathNodes();
 	Vector myPosition(self.origin);
@@ -1129,7 +1129,7 @@ const bool FollowPath::BuildAvoidancePath(Actor  &self, const bool passOnTheLeft
 //
 //
 //-----------------------------------------------------------------------------
-const Steering::ReturnValue FollowPath::AvoidObstacle(Actor &self, const trace_t &trace, const bool pursueGoal )	
+Steering::ReturnValue FollowPath::AvoidObstacle(Actor &self, const trace_t &trace, const bool pursueGoal )	
 {
 	Entity *hitEntity = G_GetEntity( trace.entityNum );
 	assert( hitEntity->entnum != ENTITYNUM_WORLD );
@@ -1199,7 +1199,7 @@ const Steering::ReturnValue FollowPath::AvoidObstacle(Actor &self, const trace_t
 //
 // Returns:			bool that is true if there is a blocking Entity
 //----------------------------------------------------------------
-const bool FollowPath::TraceBlockedByEntity(Actor &self, const trace_t & trace ) const
+bool FollowPath::TraceBlockedByEntity(Actor &self, const trace_t & trace ) const
 {
 	if ( !trace.startsolid && (trace.fraction == 1.0f || trace.entityNum == ENTITYNUM_WORLD)) 
 	{
@@ -1267,7 +1267,7 @@ const bool FollowPath::TraceBlockedByEntity(Actor &self, const trace_t & trace )
 //
 // Returns:			bool that is true if the Actor is blocked 
 //----------------------------------------------------------------
-const bool FollowPath::CheckBlocked( Actor &self )
+bool FollowPath::CheckBlocked( Actor &self )
 {
 	trace_t trace = self.Trace( GetAvoidanceDistance() , "FollowPath" );
 	
@@ -1298,7 +1298,7 @@ const bool FollowPath::CheckBlocked( Actor &self )
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue	FollowPath::ReturnBlockingObject(const trace_t &trace) const
+Steering::ReturnValue	FollowPath::ReturnBlockingObject(const trace_t &trace) const
 {
 	if (trace.entityNum == ENTITYNUM_WORLD)
 	{
@@ -1324,6 +1324,8 @@ const Steering::ReturnValue	FollowPath::ReturnBlockingObject(const trace_t &trac
 			case IS_TEAMMATE:
 				return Steering::FAILED_BLOCKED_BY_TEAMMATE;
 				break;
+			default:
+				break;
 			}
 		}
 	}
@@ -1342,7 +1344,7 @@ const Steering::ReturnValue	FollowPath::ReturnBlockingObject(const trace_t &trac
 //
 // Returns:			bool that is true if the Actor is at the goal
 //----------------------------------------------------------------
-const bool FollowPath::AtDestination(Actor &self) const
+bool FollowPath::AtDestination(Actor &self) const
 {
 	//float dist = Vector::DistanceXY(GetGoalPosition(), self.origin);
 	//gi.WDPrintf( "Distance: %f , %d\n" , dist , self.entnum );

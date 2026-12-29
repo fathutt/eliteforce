@@ -42,7 +42,7 @@
 #include "teammateroster.hpp"
 #include <qcommon/gameplaymanager.h>
 
-qboolean Player::checkturnleft( Conditional &condition )
+qboolean Player::checkturnleft( Conditional & )
 {
 	float yaw;
 	
@@ -51,7 +51,7 @@ qboolean Player::checkturnleft( Conditional &condition )
 	return ( angledist( old_v_angle[ YAW ] - yaw ) < -8.0f );
 }
 
-qboolean Player::checkturnright( Conditional &condition )
+qboolean Player::checkturnright( Conditional & )
 {
 	float yaw;
 	
@@ -60,27 +60,27 @@ qboolean Player::checkturnright( Conditional &condition )
 	return ( angledist( old_v_angle[ YAW ] - yaw ) > 8.0f );
 }
 
-qboolean Player::checkforward( Conditional &condition )
+qboolean Player::checkforward( Conditional & )
 {
 	return last_ucmd.forwardmove > 0;
 }
 
-qboolean Player::checkbackward( Conditional &condition )
+qboolean Player::checkbackward( Conditional & )
 {
 	return last_ucmd.forwardmove < 0;
 }
 
-qboolean Player::checkstrafeleft( Conditional &condition )
+qboolean Player::checkstrafeleft( Conditional & )
 {
 	return last_ucmd.rightmove < 0;
 }
 
-qboolean Player::checkstraferight( Conditional &condition )
+qboolean Player::checkstraferight( Conditional & )
 {
 	return last_ucmd.rightmove > 0;
 }
 
-qboolean Player::checkleanleft(Conditional &condition)
+qboolean Player::checkleanleft(Conditional &)
 {
 	if( client->ps.leanDelta > 0 )
 	{
@@ -90,7 +90,7 @@ qboolean Player::checkleanleft(Conditional &condition)
 	return qfalse;
 }
 
-qboolean Player::checkleanright( Conditional &condition )
+qboolean Player::checkleanright( Conditional & )
 {
 	
 	if(client->ps.leanDelta < 0)
@@ -101,7 +101,7 @@ qboolean Player::checkleanright( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkduck( Conditional &condition )
+qboolean Player::checkduck( Conditional & )
 {
 	if ( client->ps.pm_flags & PMF_DUCKED )
 		return qtrue;
@@ -109,7 +109,7 @@ qboolean Player::checkduck( Conditional &condition )
 		return qfalse;
 }
 
-qboolean Player::checkrise( Conditional &condition )
+qboolean Player::checkrise( Conditional & )
 {
 	if ( ( do_rise ) && ( velocity.z > 32.0f ) )
 	{
@@ -120,7 +120,7 @@ qboolean Player::checkrise( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkjump( Conditional &condition )
+qboolean Player::checkjump( Conditional & )
 {
 	if ( sv_instantjump->integer )
 		return client->ps.jumped;
@@ -128,7 +128,7 @@ qboolean Player::checkjump( Conditional &condition )
 		return last_ucmd.upmove > 0;
 }
 
-qboolean Player::checkcrouch( Conditional &condition )
+qboolean Player::checkcrouch( Conditional & )
 {
 	if ( last_ucmd.upmove < 0 ) // check for downward movement
 		return qtrue;
@@ -136,12 +136,12 @@ qboolean Player::checkcrouch( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkjumpflip( Conditional &condition )
+qboolean Player::checkjumpflip( Conditional & )
 {
 	return velocity.z < ( sv_currentGravity->value * 0.5f );
 }
 
-qboolean Player::checkanimdone_legs( Conditional &condition )
+qboolean Player::checkanimdone_legs( Conditional & )
 {
 	if ( ( edict->s.anim & ANIM_BLEND ) == 0 )
 		return true;
@@ -149,7 +149,7 @@ qboolean Player::checkanimdone_legs( Conditional &condition )
 	return animdone_Legs;
 }
 
-qboolean Player::checkanimdone_torso( Conditional &condition )
+qboolean Player::checkanimdone_torso( Conditional & )
 {
 	if ( ( edict->s.torso_anim & ANIM_BLEND ) == 0 )
 		return true;
@@ -157,7 +157,7 @@ qboolean Player::checkanimdone_torso( Conditional &condition )
 	return animdone_Torso;
 }
 
-qboolean Player::checkattackleft( Conditional &condition )
+qboolean Player::checkattackleft( Conditional & )
 {
 	if ( level.playerfrozen || ( flags & FL_IMMOBILE ) )
 	{
@@ -205,7 +205,7 @@ qboolean Player::checkattackleft( Conditional &condition )
 	}
 }
 
-qboolean Player::checkattackbuttonleft( Conditional &condition )
+qboolean Player::checkattackbuttonleft( Conditional & )
 {
 	if ( level.playerfrozen || ( flags & FL_IMMOBILE ) )
 	{
@@ -215,7 +215,7 @@ qboolean Player::checkattackbuttonleft( Conditional &condition )
 	return ( last_ucmd.buttons & BUTTON_ATTACKLEFT );
 }
 
-qboolean Player::checkattackright( Conditional &condition )
+qboolean Player::checkattackright( Conditional & )
 {
 	Weapon *weapon;
 	
@@ -271,7 +271,7 @@ qboolean Player::checkattackright( Conditional &condition )
 	}
 }
 
-qboolean Player::checkattackbuttonright( Conditional &condition )
+qboolean Player::checkattackbuttonright( Conditional & )
 {
 	if ( level.playerfrozen || ( flags & FL_IMMOBILE ) )
 	{
@@ -281,22 +281,22 @@ qboolean Player::checkattackbuttonright( Conditional &condition )
 	return ( last_ucmd.buttons & BUTTON_ATTACKRIGHT );
 }
 
-qboolean Player::checksneak( Conditional &condition )
+qboolean Player::checksneak( Conditional & )
 {
 	return qfalse; //( last_ucmd.buttons & BUTTON_SNEAK ) != 0;
 }
 
-qboolean Player::checkrun( Conditional &condition )
+qboolean Player::checkrun( Conditional & )
 {
 	return ( last_ucmd.buttons & BUTTON_RUN ) != 0;
 }
 
-qboolean Player::checkwasrunning( Conditional &condition )
+qboolean Player::checkwasrunning( Conditional & )
 {
 	return ( pm_lastruntime > MINIMUM_RUNNING_TIME );
 }
 
-qboolean Player::checkholsterweapon( Conditional &condition )
+qboolean Player::checkholsterweapon( Conditional & )
 {
 	if(client->ps.pm_flags & PMF_DISABLE_INVENTORY || _disableUseWeapon)
 	{
@@ -306,7 +306,7 @@ qboolean Player::checkholsterweapon( Conditional &condition )
 	return ( last_ucmd.buttons & BUTTON_HOLSTERWEAPON ) != 0;
 }
 
-qboolean Player::checkuse( Conditional &condition )
+qboolean Player::checkuse( Conditional & )
 {
 	return ( last_ucmd.buttons & BUTTON_USE ) != 0;
 }
@@ -346,12 +346,12 @@ qboolean Player::checkblocked( Conditional &condition )
 	return test_moveresult >= MOVERESULT_BLOCKED;
 }
 
-qboolean Player::checkonground( Conditional &condition )
+qboolean Player::checkonground( Conditional & )
 {
 	return client->ps.walking;
 }
 
-qboolean Player::check22degreeslope( Conditional &condition )
+qboolean Player::check22degreeslope( Conditional & )
 {
 	if ( client->ps.walking && client->ps.groundPlane && ( client->ps.groundTrace.plane.normal[ 2 ] < SLOPE_22_MAX ) &&
 		( client->ps.groundTrace.plane.normal[ 2 ] >= SLOPE_22_MIN ) )
@@ -362,7 +362,7 @@ qboolean Player::check22degreeslope( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::check45degreeslope( Conditional &condition )
+qboolean Player::check45degreeslope( Conditional & )
 {
 	if ( client->ps.walking && client->ps.groundPlane && ( client->ps.groundTrace.plane.normal[ 2 ] < SLOPE_45_MAX ) &&
 		( client->ps.groundTrace.plane.normal[ 2 ] >= SLOPE_45_MIN ) )
@@ -373,7 +373,7 @@ qboolean Player::check45degreeslope( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkrightleghigh( Conditional &condition )
+qboolean Player::checkrightleghigh( Conditional & )
 {
 	float groundyaw;
 	float yawdelta;
@@ -386,7 +386,7 @@ qboolean Player::checkrightleghigh( Conditional &condition )
 	return ( which == 3 );
 }
 
-qboolean Player::checkleftleghigh( Conditional &condition )
+qboolean Player::checkleftleghigh( Conditional & )
 {
 	float groundyaw;
 	float yawdelta;
@@ -399,7 +399,7 @@ qboolean Player::checkleftleghigh( Conditional &condition )
 	return ( which == 1 );
 }
 
-qboolean Player::checkfacingupslope( Conditional &condition )
+qboolean Player::checkfacingupslope( Conditional & )
 {
 	float groundyaw;
 	float yawdelta;
@@ -412,7 +412,7 @@ qboolean Player::checkfacingupslope( Conditional &condition )
 	return ( which == 2 );
 }
 
-qboolean Player::checkfacingdownslope( Conditional &condition )
+qboolean Player::checkfacingdownslope( Conditional & )
 {
 	float groundyaw;
 	float yawdelta;
@@ -425,33 +425,33 @@ qboolean Player::checkfacingdownslope( Conditional &condition )
 	return ( ( which == 0 ) || ( which == 4 ) );
 }
 
-qboolean Player::checkfalling( Conditional &condition )
+qboolean Player::checkfalling( Conditional & )
 {
 	return falling;
 }
 
-qboolean Player::checkgroundentity( Conditional &condition )
+qboolean Player::checkgroundentity( Conditional & )
 {
 	return ( groundentity != NULL );
 }
 
-qboolean Player::checkhardimpact( Conditional &condition )
+qboolean Player::checkhardimpact( Conditional & )
 {
 	return hardimpact;
 }
 
-qboolean Player::checkcanfall( Conditional &condition )
+qboolean Player::checkcanfall( Conditional & )
 {
 	return canfall;
 }
 
-qboolean Player::checkatdoor( Conditional &condition )
+qboolean Player::checkatdoor( Conditional & )
 {
 	// Check if the player is at a door
 	return ( atobject && atobject->isSubclassOf( Door ) );
 }
 
-qboolean Player::checkatuseanim( Conditional &condition )
+qboolean Player::checkatuseanim( Conditional & )
 {
 	// Check if the player is at a useanim
 	if ( atobject && atobject->isSubclassOf( UseAnim ) )
@@ -462,7 +462,7 @@ qboolean Player::checkatuseanim( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checktouchuseanim( Conditional &condition )
+qboolean Player::checktouchuseanim( Conditional & )
 {
 	if ( toucheduseanim )
 	{
@@ -472,12 +472,12 @@ qboolean Player::checktouchuseanim( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkuseanimfinished( Conditional &condition )
+qboolean Player::checkuseanimfinished( Conditional & )
 {
 	return ( useanim_numloops <= 0 );
 }
 
-qboolean Player::checkatuseobject( Conditional &condition )
+qboolean Player::checkatuseobject( Conditional & )
 {
 	// Check if the player is at a useanim
 	if ( atobject && atobject->isSubclassOf( UseObject ) )
@@ -488,7 +488,7 @@ qboolean Player::checkatuseobject( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkloopuseobject( Conditional &condition )
+qboolean Player::checkloopuseobject( Conditional & )
 {
 	// Check if the player is at a useanim
 	if ( useitem_in_use && useitem_in_use->isSubclassOf( UseObject ) )
@@ -499,7 +499,7 @@ qboolean Player::checkloopuseobject( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkdead( Conditional &condition )
+qboolean Player::checkdead( Conditional & )
 {
 	return ( deadflag );
 }
@@ -509,12 +509,12 @@ qboolean Player::checkhealth( Conditional &condition )
 	return health < atoi( condition.getParm( 1 ) );
 }
 
-qboolean Player::checkpain( Conditional &condition )
+qboolean Player::checkpain( Conditional & )
 {
 	return ( ( pain != 0 ) || ( knockdown != 0 ) );
 }
 
-qboolean Player::checkknockdown( Conditional &condition )
+qboolean Player::checkknockdown( Conditional & )
 {
 	if ( knockdown )
 	{
@@ -627,12 +627,12 @@ qboolean Player::checkhasweapon( Conditional &condition )
 	return WeaponsOut();
 }
 
-qboolean Player::checkhasdualweapon( Conditional & condition )
+qboolean Player::checkhasdualweapon( Conditional & )
 {
 	return IsDualWeaponActive();
 }
 
-qboolean Player::checknewweapon( Conditional &condition )
+qboolean Player::checknewweapon( Conditional & )
 {
 	Weapon * weapon;
 	
@@ -782,7 +782,7 @@ qboolean Player::checkweaponactive( Conditional &condition )
 	return ( weapon && !strcmp( weaponName, weapon->item_name ) );
 }
 
-qboolean Player::checkweaponreload( Conditional &condition )
+qboolean Player::checkweaponreload( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
 	if ( weapon && weapon->weaponstate == WEAPON_RELOADING )
@@ -790,7 +790,7 @@ qboolean Player::checkweaponreload( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkweaponswitchmode( Conditional &condition )
+qboolean Player::checkweaponswitchmode( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
 	if ( weapon && weapon->weaponstate == WEAPON_SWITCHINGMODE )
@@ -816,7 +816,7 @@ qboolean Player::checkweaponinmode( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkweapondonefiring( Conditional &condition )
+qboolean Player::checkweapondonefiring( Conditional & )
 {
 	Weapon      *weapon = GetActiveWeapon( WEAPON_DUAL );
 	
@@ -925,7 +925,7 @@ qboolean Player::checkdualweaponreadytofire( Conditional &condition )
 	return( ready );
 }
 
-qboolean Player::checkweaponlowered( Conditional &condition )
+qboolean Player::checkweaponlowered( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
 	
@@ -951,7 +951,7 @@ qboolean Player::checkweaponfiretimer( Conditional &condition )
 	return qtrue;
 }
 
-qboolean Player::checkweaponfullclip( Conditional &condition )
+qboolean Player::checkweaponfullclip( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
 	
@@ -961,12 +961,12 @@ qboolean Player::checkweaponfullclip( Conditional &condition )
 	return weapon->HasFullClip();
 }
 
-qboolean Player::checkweaponforcereload( Conditional &condition )
+qboolean Player::checkweaponforcereload( Conditional & )
 {
 	return ( last_ucmd.buttons & BUTTON_RELOAD ) != 0;
 }
 
-qboolean Player::checkweaponcanreload( Conditional &condition )
+qboolean Player::checkweaponcanreload( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
 	
@@ -977,33 +977,33 @@ qboolean Player::checkweaponcanreload( Conditional &condition )
 }
 
 // Check to see if any of the active weapons need to be put away
-qboolean Player::checkputawayleft( Conditional &condition )
+qboolean Player::checkputawayleft( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_LEFT );
 	
 	return weapon && weapon->GetPutaway();
 }
 
-qboolean Player::checkputawayright( Conditional &condition )
+qboolean Player::checkputawayright( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_RIGHT );
 	
 	return weapon && weapon->GetPutaway();
 }
 
-qboolean Player::checkputawayboth( Conditional &condition )
+qboolean Player::checkputawayboth( Conditional & )
 {
 	Weapon *weapon = GetActiveWeapon( WEAPON_DUAL );
 	
 	return weapon && weapon->GetPutaway();
 }
 
-qboolean Player::checktargetacquired( Conditional &condition )
+qboolean Player::checktargetacquired( Conditional & )
 {
 	return (targetEnemy != NULL);
 }
 
-qboolean Player::returntrue( Conditional &condition )
+qboolean Player::returntrue( Conditional & )
 {
 	return qtrue;
 }
@@ -1025,7 +1025,7 @@ qboolean Player::checkstatename( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkattackblocked( Conditional &condition )
+qboolean Player::checkattackblocked( Conditional & )
 {
 	if ( attack_blocked )
 	{
@@ -1044,7 +1044,7 @@ qboolean Player::checkblockdelay( Conditional &condition )
 	return ( level.time > ( attack_blocked_time + t ) );
 }
 
-qboolean Player::checkpush( Conditional &condition )
+qboolean Player::checkpush( Conditional & )
 {
 	// Check if the player is at a pushobject
 	if ( atobject && atobject->isSubclassOf( PushObject ) && ( atobject_dist < ( PUSH_OBJECT_DISTANCE + 15.0f ) ) )
@@ -1058,7 +1058,7 @@ qboolean Player::checkpush( Conditional &condition )
 	return qfalse;
 }
 
-qboolean Player::checkpull( Conditional &condition )
+qboolean Player::checkpull( Conditional & )
 {
 	// Check if the player is at a pushobject
 	if ( atobject && atobject->isSubclassOf( PushObject ) && ( atobject_dist < ( PUSH_OBJECT_DISTANCE + 15.0f ) ) )
@@ -1082,12 +1082,12 @@ qboolean Player::checkcharavailable( Conditional &condition )
 	return false;
 }
 
-qboolean Player::checkOnLadder( Conditional &condition )
+qboolean Player::checkOnLadder( Conditional & )
 {
 	return _onLadder;
 }
 
-qboolean Player::checkcanstand( Conditional &condition )
+qboolean Player::checkcanstand( Conditional & )
 {
 	Vector newmins( mins );
 	Vector newmaxs( maxs );
@@ -1113,7 +1113,7 @@ qboolean Player::checkcanstand( Conditional &condition )
 	return qtrue;
 }
 
-qboolean Player::checkdualwield( Conditional &condition )
+qboolean Player::checkdualwield( Conditional & )
 {
 	// Only start the dual wield state if dual wield is set and the hands have no weapons
 	
@@ -1156,12 +1156,12 @@ qboolean Player::checkchance( Conditional &condition )
 	return ( G_Random() < percent_chance );
 }
 
-qboolean Player::checkturnedleft( Conditional &condition )
+qboolean Player::checkturnedleft( Conditional & )
 {
 	return yawing_left;
 }
 
-qboolean Player::checkturnedright( Conditional &condition )
+qboolean Player::checkturnedright( Conditional & )
 {
 	return yawing_right;
 }
@@ -1199,7 +1199,7 @@ qboolean Player::checksolidforward( Conditional &condition )
 	return ( trace.fraction < 0.7f );
 }
 
-qboolean Player::checkweaponsholstered( Conditional &condition )
+qboolean Player::checkweaponsholstered( Conditional & )
 {
 	
 	if (
@@ -1216,24 +1216,24 @@ qboolean Player::checkweaponsholstered( Conditional &condition )
 	}
 }
 
-qboolean Player::checkfakeplayeractive( Conditional &condition )
+qboolean Player::checkfakeplayeractive( Conditional & )
 {
 	return fakePlayer_active;
 }
 
-qboolean Player::checkspecialmovecharge( Conditional &condition )
+qboolean Player::checkspecialmovecharge( Conditional & )
 {
 	if ( specialMoveCharge >= specialMoveEndTime )
 		return true;
 	return false;
 }
 
-qboolean Player::checkstancechangedtorso( Conditional &condition )
+qboolean Player::checkstancechangedtorso( Conditional & )
 {
 	return changedStanceTorso;
 }
 
-qboolean Player::checkstancechangedlegs( Conditional &condition )
+qboolean Player::checkstancechangedlegs( Conditional & )
 {
 	return changedStanceLegs;
 }
@@ -1260,13 +1260,13 @@ qboolean Player::checkpoints( Conditional &condition )
 	return false;
 }
 
-qboolean Player::checkincomingmeleeattack( Conditional &condition )
+qboolean Player::checkincomingmeleeattack( Conditional & )
 {
 	return incomingMeleeAttack;
 }
 
 
-qboolean Player::checkfinishingmove( Conditional &condition )
+qboolean Player::checkfinishingmove( Conditional & )
 {
 	if ( _finishActor )
 		return true;
@@ -1285,7 +1285,7 @@ qboolean Player::checkfinishingmove( Conditional &condition )
 // Returns:			qboolean
 //
 //--------------------------------------------------------------
-qboolean Player::checkatuseentity(Conditional &condition)
+qboolean Player::checkatuseentity(Conditional &)
 {
 	// Check if the player is at a useentity
 	if ( atobject )
@@ -1311,7 +1311,7 @@ qboolean Player::checkatuseentity(Conditional &condition)
 // Returns:			qboolean
 //
 //--------------------------------------------------------------
-qboolean Player::checkusingentity(Conditional &condition)
+qboolean Player::checkusingentity(Conditional &)
 {
 	return _usingEntity;
 }
@@ -1328,7 +1328,7 @@ qboolean Player::checkusingentity(Conditional &condition)
 // Returns:			qboolean
 //
 //--------------------------------------------------------------
-qboolean Player::checkthirdperson(Conditional &condition)
+qboolean Player::checkthirdperson(Conditional &)
 {
 	return _isThirdPerson;
 }
@@ -1468,7 +1468,7 @@ qboolean Player::checkHasAnim( Conditional &condition )
 		return true;
 }
 
-qboolean Player::checkIsWeaponControllingProjectile( Conditional &condition )
+qboolean Player::checkIsWeaponControllingProjectile( Conditional & )
 {
 	Weapon *weapon;
 

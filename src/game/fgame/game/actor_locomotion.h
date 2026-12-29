@@ -152,7 +152,7 @@ class MovementSubsystem
 		MovementType_t				getMovementType();
 
 		void						SetStickToGround( const bool stick );
-		const bool					GetStickToGround( void ) const;
+		bool					GetStickToGround( void ) const;
 
 		void						setUseCodeDrivenSpeed( bool useCode );
 		bool						getUseCodeDrivenSpeed();

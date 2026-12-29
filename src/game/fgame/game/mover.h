@@ -47,7 +47,7 @@ class Mover : public Listener
 		void					MoveDone( Event *ev );
 		void					MoveTo( const Vector &tdest, const Vector &angdest, float tspeed, Event &event );
 		void					LinearInterpolate( const Vector &tdest, const Vector &angdest, float time, Event &event );
-		const int				GetMoveFlags( void ) const { return moveflags; }
+		int				GetMoveFlags( void ) const { return moveflags; }
 		void					SetMoveFlags( const int moveFlags ) { moveflags = moveFlags; }
 		void					SetEndEvent( const int endEvent );
 		void					SetFinalDestination( const Vector &finalDestination) { finaldest = finalDestination; }

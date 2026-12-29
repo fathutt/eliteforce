@@ -106,7 +106,7 @@ opcode_t pr_opcodes[] =
 	{ "&",				"BITAND",		3,	false,	&def_float,		&def_float,		&def_float },
 	{ "|",				"BITOR",		3,	false,	&def_float,		&def_float,		&def_float },
 	
-	{ NULL }
+	{ NULL,				NULL,			0,	false,	NULL,			NULL,			NULL }
 };
 
 def_t	def_ret;

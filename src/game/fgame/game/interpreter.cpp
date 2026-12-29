@@ -73,12 +73,12 @@ Returns a string with a description and the contents of a global,
 padded to 20 field width
 ============
 */
-const char *Interpreter::GlobalString( int ofs )
+const char *Interpreter::GlobalString( int )
 {
 	return "";
 }
 
-const char *Interpreter::GlobalStringNoContents( int ofs )
+const char *Interpreter::GlobalStringNoContents( int )
 {
 	return "";
 }
@@ -558,7 +558,7 @@ void Interpreter::DoMove( void )
 ExecuteProgram
 ====================
 */
-void Interpreter::Execute( Event *e )
+void Interpreter::Execute( Event * )
 {
 	eval_t	      *a;
 	eval_t	      *b;

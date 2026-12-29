@@ -95,7 +95,7 @@ void FollowPathToEntity::SetGoal(Entity *entity, const float radius, Actor &self
 //
 // Returns:			bool that is true if the trace reaches the goal
 //----------------------------------------------------------------
-const bool FollowPathToEntity::ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const
+bool FollowPathToEntity::ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const
 {
 	assert (_targetEntity != NULL);
 
@@ -120,7 +120,7 @@ const bool FollowPathToEntity::ClearTraceToGoal( Actor &self, const trace_t &tra
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue FollowPathToEntity::Evaluate( Actor &self)
+Steering::ReturnValue FollowPathToEntity::Evaluate( Actor &self)
 {
 	if (Vector::Distance( _oldGoalPosition, GetGoalPosition()) > GetAvoidanceDistance() )
 	{

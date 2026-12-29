@@ -357,7 +357,6 @@ Path *PathFinder<Heuristic>::FindPath
 	PathNode	*node;
    int start = 0;
    int end;
-   int count;
    qboolean checktime;
 
    checktime = false;
@@ -386,10 +385,8 @@ Path *PathFinder<Heuristic>::FindPath
 
 	node = ReturnBestNode();
    
-   count = 0;
 	while( node && !heuristic.done( node, endnode ) )
 		{
-		count++;
       GenerateSuccessors( node );
 		node = ReturnBestNode();
 		}
@@ -642,8 +639,8 @@ void PathFinder<Heuristic>::PropagateDown
 
 	{
 	int			c;
-	unsigned		g;
-	unsigned		movecost;
+	int			g;
+	int			movecost;
 	PathNode		*child;
 	PathNode		*parent;
 	PathNodeConnection	*path;

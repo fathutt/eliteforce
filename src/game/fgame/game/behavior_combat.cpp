@@ -103,7 +103,7 @@ BehaviorReturnCode_t	Wander::Evaluate
 
 void Wander::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -959,7 +959,7 @@ void TurnToEnemy::Begin
 
 void TurnToEnemy::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -1038,7 +1038,7 @@ BehaviorReturnCode_t	TurnToEnemy::Evaluate
 
 void TurnToEnemy::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1082,7 +1082,7 @@ void PickupEntity::Begin
 
 void PickupEntity::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -1092,7 +1092,7 @@ void PickupEntity::AnimDone
 
 BehaviorReturnCode_t	PickupEntity::Evaluate
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1149,7 +1149,7 @@ void ThrowEntity::Begin
 
 void ThrowEntity::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -1159,7 +1159,7 @@ void ThrowEntity::AnimDone
 
 BehaviorReturnCode_t	ThrowEntity::Evaluate
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1542,7 +1542,7 @@ void BurrowAttack::SpawnArm
 
 void BurrowAttack::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1581,7 +1581,7 @@ void CircleEnemy::Begin
 
 float CircleEnemy::GetAngleDiff
 	(
-	const Actor &self,
+	const Actor &,
 	const Actor *center_actor,
 	const Vector &origin
 	)
@@ -1725,7 +1725,7 @@ BehaviorReturnCode_t	CircleEnemy::Evaluate
 
 void CircleEnemy::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1874,7 +1874,7 @@ BehaviorReturnCode_t	CircleCurrentEnemy::Evaluate
 
 void CircleCurrentEnemy::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1988,7 +1988,7 @@ float ChaoticDodge::GetNewYaw
 
 void ChaoticDodge::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2015,7 +2015,7 @@ ShockWater::ShockWater()
 
 void ShockWater::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2113,7 +2113,7 @@ BehaviorReturnCode_t	ShockWater::Evaluate
 
 void ShockWater::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2169,7 +2169,7 @@ void Shock::SetArgs
 
 void Shock::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2186,7 +2186,6 @@ BehaviorReturnCode_t	Shock::Evaluate
 	Vector end_pos;
 	trace_t  trace;
 	Vector dir;
-	float yaw_diff;
 
 	Entity *currentEnemy;
 	currentEnemy = self.enemyManager->GetCurrentEnemy();
@@ -2207,8 +2206,6 @@ BehaviorReturnCode_t	Shock::Evaluate
 
 		dir = currentEnemy->centroid - self.centroid;
 		angles = dir.toAngles();
-
-		yaw_diff = AngleNormalize180( angles[YAW] - self.angles[YAW] );
 
 		//if ( ( yaw_diff < 60.0f ) && ( yaw_diff > -60.0f ) )
 		//	{
@@ -2264,7 +2261,7 @@ BehaviorReturnCode_t	Shock::Evaluate
 
 void Shock::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2315,7 +2312,7 @@ void MultiShock::SetArgs
 
 void MultiShock::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2444,7 +2441,7 @@ BehaviorReturnCode_t	MultiShock::Evaluate
 
 void MultiShock::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2499,7 +2496,7 @@ void ShockDown::SetArgs
 
 void ShockDown::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2568,7 +2565,7 @@ BehaviorReturnCode_t	ShockDown::Evaluate
 
 void ShockDown::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2747,7 +2744,7 @@ BehaviorReturnCode_t	CircleAttack::Evaluate
 
 void CircleAttack::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{

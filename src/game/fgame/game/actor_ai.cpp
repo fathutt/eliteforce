@@ -1171,12 +1171,12 @@ qboolean Actor::checkIsAggressive( Conditional &condition )
       
    }
 
-qboolean Actor::checkInConeOfFire( Conditional &condition )
+qboolean Actor::checkInConeOfFire( Conditional & )
    {
    return GetActorFlag( ACTOR_FLAG_IN_CONE_OF_FIRE );
    }
 
-qboolean Actor::checkInPlayerConeOfFire( Conditional &condition )
+qboolean Actor::checkInPlayerConeOfFire( Conditional & )
 {
 	return GetActorFlag( ACTOR_FLAG_IN_PLAYER_CONE_OF_FIRE );
 }
@@ -1563,7 +1563,7 @@ qboolean Actor::_WorkNodeInDistance( float dist )
    return false;
    }
 
-void Actor::ClearArmorAdaptions( Event *ev )
+void Actor::ClearArmorAdaptions( Event * )
    {
    AdaptiveArmor::ClearAdaptionList();
    }
@@ -1739,7 +1739,7 @@ qboolean Actor::checkRightDirectionClear(float dist)
    
    }
 
-qboolean Actor::checkbehaviorsuccess( Conditional &condition )
+qboolean Actor::checkbehaviorsuccess( Conditional & )
    {
    if ( behaviorCode == BEHAVIOR_SUCCESS )
       return true;
@@ -1747,7 +1747,7 @@ qboolean Actor::checkbehaviorsuccess( Conditional &condition )
    return false;
    }
 
-qboolean Actor::checkbehaviorfailed( Conditional &condition )
+qboolean Actor::checkbehaviorfailed( Conditional & )
    {
    if ( behaviorCode == BEHAVIOR_FAILED                              ||
         behaviorCode == BEHAVIOR_FAILED_STEERING_BLOCKED_BY_ENEMY    ||
@@ -2112,7 +2112,7 @@ qboolean Actor::checkActorType( Conditional &condition )
 	return false;
 }
 
-qboolean Actor::checkIsTeammate( Conditional &condition )
+qboolean Actor::checkIsTeammate( Conditional & )
 {
 	if ( actortype == IS_TEAMMATE )
 		return true;
@@ -2120,17 +2120,17 @@ qboolean Actor::checkIsTeammate( Conditional &condition )
 		return false;
 }
 
-qboolean Actor::checkHaveActiveWeapon( Conditional &condition )
+qboolean Actor::checkHaveActiveWeapon( Conditional & )
 {
 	return combatSubsystem->HaveWeapon();
 }
 
-qboolean Actor::checkWeaponIsMelee( Conditional &condition )
+qboolean Actor::checkWeaponIsMelee( Conditional & )
 {
 	return combatSubsystem->WeaponIsFireType( FT_MELEE );
 }
 
-qboolean Actor::checkWeaponChanged( Conditional &condition )
+qboolean Actor::checkWeaponChanged( Conditional & )
 {
 	return ( state_flags & STATE_FLAG_CHANGED_WEAPON );
 }
@@ -2218,7 +2218,7 @@ bool Actor::canBeDamagedBy(meansOfDeath_t MeansOfDeath)
 //	
 // Returns:		None
 //--------------------------------------------------------------
-void Actor::ForceSetClip( Event *ev )
+void Actor::ForceSetClip( Event * )
 {
 	edict->contents = CONTENTS_SETCLIP ;
 	edict->clipmask = MASK_SETCLIP ;
@@ -2279,7 +2279,7 @@ qboolean Actor::checkCountOfIdenticalNamesInGroup( const str &checkName , int ch
 	return false;
 }
 
-qboolean Actor::checkCanAttackEnemy(Conditional &condition)
+qboolean Actor::checkCanAttackEnemy(Conditional &)
 {
 	return checkCanAttackEnemy();
 }
@@ -2420,14 +2420,12 @@ void Actor::ChildUseBehaviorPackage( Event *ev )
 //--------------------------------------------------------------
 Actor* Actor::GetAttachedChildActor( const str& childName )
 {
-	int num;
 	Entity *child = 0;
 	Actor *childActor = 0;
 
 	if ( !bind_info )
 		return NULL;
 
-	num			= bind_info->numchildren;	
 	child		= NULL;
 	childActor	= NULL;
 
@@ -2542,7 +2540,7 @@ void Actor::ChildSetAnim( const str &childName , const str &animName )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Actor::WhatsWrong( Event *ev )
+void Actor::WhatsWrong( Event * )
 {
 	gi.Printf( "\n------------------------------------------" );
 
@@ -2569,7 +2567,7 @@ void Actor::WhatsWrong( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Actor::WhatAreYouDoing( Event *ev )
+void Actor::WhatAreYouDoing( Event * )
 {
 	str tName;
 	tName = targetname;
@@ -2813,7 +2811,7 @@ void Actor::UseWeaponDamage( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Actor::HelperNodeCommand( Event *ev )
+void Actor::HelperNodeCommand( Event * )
 {
 }
 
@@ -2833,13 +2831,13 @@ void Actor::SetIgnoreNextContext( Event *ev )
 	_nextContextToIgnore = ev->GetString( 2 );
 }
 
-void Actor::EvaluateEnemies( Event *ev )
+void Actor::EvaluateEnemies( Event * )
 {
 	if ( !enemyManager->IsLockedOnCurrentEnemy() )		
 		enemyManager->FindHighestHateEnemy();		
 }
 
-void Actor::ForgetEnemies( Event* ev )
+void Actor::ForgetEnemies( Event* )
 {
 	if( enemyManager )
 	{
@@ -2993,7 +2991,7 @@ void Actor::LoadPostureStateMachine( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Actor::PostureAnimDone( Event *ev )
+void Actor::PostureAnimDone( Event * )
 {
 	SetActorFlag(ACTOR_FLAG_POSTURE_ANIM_DONE , true );
 }
@@ -3031,7 +3029,7 @@ qboolean Actor::checkRequestedPosture( Conditional &condition )
 //
 // Returns:		true or false
 //--------------------------------------------------------------
-qboolean Actor::checkPostureAnimDone( Conditional &condition )
+qboolean Actor::checkPostureAnimDone( Conditional & )
 {
 	return GetActorFlag(ACTOR_FLAG_POSTURE_ANIM_DONE );
 }
@@ -3046,7 +3044,7 @@ qboolean Actor::checkPostureAnimDone( Conditional &condition )
 //
 // Returns:		true or false
 //--------------------------------------------------------------
-qboolean Actor::checkDamageThresholdExceeded( Conditional &condition )
+qboolean Actor::checkDamageThresholdExceeded( Conditional & )
 {
 	return checkDamageThresholdExceeded();
 }
@@ -3378,7 +3376,7 @@ void Actor::PrintDebugMessage( Event *ev )
 		
 }
 
-qboolean Actor::checkAttacked( Conditional &condition )
+qboolean Actor::checkAttacked( Conditional & )
 {
 	return checkAttacked();
 }
@@ -3388,7 +3386,7 @@ qboolean Actor::checkAttacked()
 	return state_flags & STATE_FLAG_ATTACKED;	
 }
 
-qboolean Actor::checkAttackedByPlayer( Conditional &condition )
+qboolean Actor::checkAttackedByPlayer( Conditional & )
 {
 	return checkAttackedByPlayer();
 }
@@ -3398,7 +3396,7 @@ qboolean Actor::checkAttackedByPlayer()
 	return state_flags & STATE_FLAG_ATTACKED_BY_PLAYER;
 }
 
-qboolean Actor::checkShowPain( Conditional &condition )
+qboolean Actor::checkShowPain( Conditional & )
 {
 	return checkShowPain();
 }
@@ -3450,7 +3448,7 @@ qboolean Actor::checkPropEnemyRange( const str& objname , const str& propname )
 	return EntityInRange( currentEnemy, range, 0, 0 , false );	
 }
 
-void Actor::processGameplayData( Event *ev )
+void Actor::processGameplayData( Event * )
 {
 
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
@@ -3470,12 +3468,12 @@ void Actor::processGameplayData( Event *ev )
 		sensoryPerception->SetVisionDistance( gpm->getFloatValue( objname , "visiondistance" ) );
 }
 
-void Actor::SelectNextEnemy( Event* ev )
+void Actor::SelectNextEnemy( Event* )
 {
 	enemyManager->FindNextEnemy();
 }
 
-void Actor::SelectClosestEnemy( Event *ev )
+void Actor::SelectClosestEnemy( Event * )
 {
 	enemyManager->FindClosestEnemy();
 }
@@ -3546,7 +3544,7 @@ void Actor::SetGroupDeathThread( Event *ev )
 	groupcoordinator->SetGroupDeathThread( ev->GetString( 1 ) , GetGroupID() );
 }
 
-qboolean Actor::checkHaveBestWeapon( Conditional &condition )
+qboolean Actor::checkHaveBestWeapon( Conditional & )
 {
 	return checkHaveBestWeapon();
 }
@@ -3642,7 +3640,7 @@ const str Actor::GetStateVar( const str& varName )
 	return "";
 }
 
-void Actor::ClearTorsoAnim( Event *ev )
+void Actor::ClearTorsoAnim( Event * )
 {
 	ClearTorsoAnim();
 }
@@ -3783,7 +3781,7 @@ qboolean Actor::checkValidCombatNodeInRange( float maxDistanceFromSelf , float m
 	return false;
 }
 
-qboolean Actor::checkEnemyCanSeeCurrentNode( Conditional &condition )
+qboolean Actor::checkEnemyCanSeeCurrentNode( Conditional & )
 {
 	return checkEnemyCanSeeCurrentNode();
 }
@@ -3957,7 +3955,7 @@ qboolean Actor::checkValidCustomNodeInRange( const str &customType , float maxDi
 	return false;
 }
 
-qboolean Actor::checkSpecifiedFollowTargetOutOfRange( Conditional &condition )
+qboolean Actor::checkSpecifiedFollowTargetOutOfRange( Conditional & )
 {
 	return checkSpecifiedFollowTargetOutOfRange();
 }
@@ -4197,7 +4195,7 @@ const str Actor::FindDialog( Sentient *user, DialogType_t dialogType , const str
 }
 
 
-qboolean Actor::checkHaveArmor( Conditional &condition )
+qboolean Actor::checkHaveArmor( Conditional & )
 {
 	return checkHaveArmor();
 }
@@ -4213,7 +4211,7 @@ qboolean Actor::checkHaveArmor()
 	return true;
 }
 
-qboolean Actor::checkWithinFollowRangeMin( Conditional &condition )
+qboolean Actor::checkWithinFollowRangeMin( Conditional & )
 {
 	return checkWithinFollowRangeMin();
 }
@@ -4307,7 +4305,7 @@ void Actor::SetTalkWatchMode( Event *ev )
 		useConvAnims = ev->GetBoolean(2);
 }
 
-qboolean Actor::checkAllowedToMeleeEnemy( Conditional &condition )
+qboolean Actor::checkAllowedToMeleeEnemy( Conditional & )
 {
 	return checkAllowedToMeleeEnemy();
 }
@@ -4389,19 +4387,17 @@ void Actor::FailMission( Event *ev )
 	G_MissionFailed(reason);
 }
 
-void Actor::DebugEvent( Event *ev )
+void Actor::DebugEvent( Event * )
 {
 	//Here to catch when a state hits a debug event
-	int x;
-	x = 0;
 }
 
-qboolean Actor::checkSteeringFailed( Conditional &condition )
+qboolean Actor::checkSteeringFailed( Conditional & )
 {
 	return ( state_flags & STATE_FLAG_STEERING_FAILED );
 }
 
-qboolean Actor::checkHavePathToEnemy( Conditional &condition )
+qboolean Actor::checkHavePathToEnemy( Conditional & )
 {
 	return checkHavePathToEnemy();
 }
@@ -4458,7 +4454,7 @@ qboolean Actor::checkHavePathToEnemy()
 	return _havePathToEnemy;
 }
 
-void Actor::UnreserveCurrentHelperNode( Event *ev )
+void Actor::UnreserveCurrentHelperNode( Event * )
 {
 	UnreserveCurrentHelperNode();
 }
@@ -4469,7 +4465,7 @@ void Actor::UnreserveCurrentHelperNode()
 		currentHelperNode.node->UnreserveNode();
 }
 
-qboolean Actor::checkBlockedByEnemy( Conditional &condition )
+qboolean Actor::checkBlockedByEnemy( Conditional & )
 {
 	if ( !(state_flags & STATE_FLAG_BLOCKED_BY_ENTITY) )
 		return false;
@@ -4501,7 +4497,7 @@ void Actor::ProjectileClose( Event *ev )
 		}
 }
 
-qboolean Actor::checkEnemyProjectileClose( Conditional &condition )
+qboolean Actor::checkEnemyProjectileClose( Conditional & )
 {
 	return checkEnemyProjectileClose();
 }
@@ -4511,7 +4507,7 @@ qboolean Actor::checkEnemyProjectileClose()
 	return ( state_flags & STATE_FLAG_ENEMY_PROJECTILE_CLOSE );
 }
 
-void Actor::SaveOffLastHitBone( Event *ev )
+void Actor::SaveOffLastHitBone( Event * )
 {
 	saved_bone_hit = last_bone_hit;
 }
@@ -4571,7 +4567,7 @@ void Actor::SetActivationDelay( float delay )
 	activationDelay = delay;
 }
 
-void Actor::SetActivationStart( Event *ev )
+void Actor::SetActivationStart( Event * )
 {
 	SetActivationStart();
 }
@@ -4581,7 +4577,7 @@ void Actor::SetActivationStart()
 	activationStart = level.time;
 }
 
-qboolean Actor::checkActivationDelayTime( Conditional &condition )
+qboolean Actor::checkActivationDelayTime( Conditional & )
 {
 	return checkActivationDelayTime();
 }
@@ -4747,7 +4743,7 @@ void Actor::SetBounceOffVelocity( Event *ev )
 	bounce_off_velocity = ev->GetFloat( 1 );
 }
 
-qboolean Actor::checkTalking( Conditional &condition )
+qboolean Actor::checkTalking( Conditional & )
 {
 	return checkTalking();
 }

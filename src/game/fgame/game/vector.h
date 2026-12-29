@@ -45,6 +45,7 @@ public:
 	float		z;
 	
 	Vector();
+	Vector( const Vector & ) = default;
 	Vector( const vec3_t src );
 	Vector( const float x, const float y, const float z );
 	explicit	Vector( const char *text );
@@ -905,6 +906,7 @@ class Quat
 		float			w;
 
 						Quat();
+						Quat( const Quat & ) = default;
 						Quat( Vector angles );
 						Quat( float scrMatrix[ 3 ][ 3 ] );
 						Quat( const float x, const float y, const float z, const float w );

@@ -651,7 +651,6 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	Vector		org, org2, move2;
 	Vector	   norm;
 	float			mat[ 3 ][ 3 ];
-	pushed_t		*pusher_p;
 	float       radius;
 	int         i, num;
 	if ( sPushTouch.size() < MAX_GENTITIES )
@@ -1565,9 +1564,9 @@ Trajectory::Trajectory( const Vector &launchPoint, const Vector &targetPoint, co
 	_launchPoint( launchPoint ),
 	_targetPoint( targetPoint ),
 	_launchAngle( launchAngle ),
-	_gravity( gravity ),
 	_travelTime( -1.0f ),
-	_initialVelocity( Vector::Identity() )
+	_initialVelocity( Vector::Identity() ),
+	_gravity( gravity )
 {
 	assert( gravity <= 0.0f );
 	const Vector direction( targetPoint - launchPoint );
@@ -1618,9 +1617,9 @@ Trajectory::Trajectory( const Vector &launchPoint, const Vector &targetPoint, co
 Trajectory::Trajectory( const Vector &launchPoint, const Vector &targetPoint, const float initialSpeed, const float gravity, const bool useHighTrajectory ):
 	_launchPoint( launchPoint ),
 	_targetPoint( targetPoint ),
-	_gravity( gravity ),
 	_travelTime( -1.0f ),
-	_initialVelocity( Vector::Identity() )
+	_initialVelocity( Vector::Identity() ),
+	_gravity( gravity )
 {
 	// Complex formula with multipage derivation. Math by Squirrel
 	const Vector direction( targetPoint - launchPoint );

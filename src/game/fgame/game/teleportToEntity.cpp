@@ -72,7 +72,7 @@ void AnimatedTeleportToPlayer::SetArgs( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void AnimatedTeleportToPlayer::Begin( Actor &self )
+void AnimatedTeleportToPlayer::Begin( Actor & )
 {
 	_state = ANIM_TELEPORT_BEGIN;
 }
@@ -222,7 +222,7 @@ BehaviorReturnCode_t AnimatedTeleportToPlayer::Evaluate ( Actor &self )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void AnimatedTeleportToPlayer::End( Actor &self )
+void AnimatedTeleportToPlayer::End( Actor & )
 {
 }
 
@@ -241,7 +241,7 @@ void AnimatedTeleportToPlayer::End( Actor &self )
 //
 // Returns:		true or false
 //--------------------------------------------------------------
-bool AnimatedTeleportToPlayer::testPosition( Actor &self, int test_pos, Vector &good_position, Entity* player, bool use_player_dir )
+bool AnimatedTeleportToPlayer::testPosition( Actor &self, int, Vector &good_position, Entity* player, bool use_player_dir )
 {
 	Vector test_position;
 	Vector player_angles;

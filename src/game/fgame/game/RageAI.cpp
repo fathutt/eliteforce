@@ -21,7 +21,7 @@
 #include "RageAI.h"
 #include "player.h"
 
-void Strategos::DoArchive( Archiver &arc , Actor *actor )
+void Strategos::DoArchive( Archiver &arc , Actor * )
 {
 	Archive( arc );
 }
@@ -84,7 +84,7 @@ DefaultStrategos::~DefaultStrategos()
 //              qboolean canSee
 // Description: Adjusts hate based on the canSee value
 //
-void DefaultStrategos::NotifySightStatusChanged( Entity *enemy , qboolean canSee )
+void DefaultStrategos::NotifySightStatusChanged( Entity * , qboolean )
 {
 	//if ( canSee )
 	//	act->enemyManager->AdjustHate( enemy , GetSightBasedHate() );
@@ -100,7 +100,7 @@ void DefaultStrategos::NotifySightStatusChanged( Entity *enemy , qboolean canSee
 //              float damage
 // Description: Adjusts hate based on the damage value
 //
-void DefaultStrategos::NotifyDamageChanged( Entity *enemy , float damage )
+void DefaultStrategos::NotifyDamageChanged( Entity * , float )
 {
 	//act->enemyManager->AdjustHate( enemy , damage );
 }

@@ -44,12 +44,12 @@ public:
 								FollowPathToEntity();
 	virtual void				SetGoal( Entity *ent, const float radius, Actor &self );
 	virtual const Vector &		GetGoalPosition(void) const { assert (_targetEntity != NULL); return _targetEntity->origin; }
-	virtual const float 		GetGoalRadius(void) const { return Vector(_targetEntity->mins).lengthXY(); }
-	virtual const ReturnValue	Evaluate( Actor &self );
+	virtual float 		GetGoalRadius(void) const { return Vector(_targetEntity->mins).lengthXY(); }
+	virtual ReturnValue	Evaluate( Actor &self );
 	virtual void				Archive( Archiver &arc );
 	
 protected:
-	virtual const bool			ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const;
+	virtual bool			ClearTraceToGoal( Actor &self, const trace_t &traceToGoal, const float radius ) const;
 	
 private:
 	EntityPtr					_targetEntity;

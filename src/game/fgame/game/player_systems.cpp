@@ -537,7 +537,7 @@ void Player::UpdateReverb( void )
 	client->ps.reverb_level = reverb_level;
 }
 
-void Player::EndAnim_Legs( Event *ev )
+void Player::EndAnim_Legs( Event * )
 {
 	if ( vehicle )
 		return;
@@ -547,7 +547,7 @@ void Player::EndAnim_Legs( Event *ev )
 	EvaluateState();
 }
 
-void Player::EndAnim_Torso( Event *ev )
+void Player::EndAnim_Torso( Event * )
 {
 	if ( vehicle )
 		return;
@@ -697,7 +697,7 @@ Called for each player at the end of the server frame
 and right after spawning
 =================
 */
-void Player::EndFrame( Event *ev )
+void Player::EndFrame( Event * )
 {
 	AutoAim();
 	
@@ -771,7 +771,7 @@ void Player::GibEvent( Event *ev )
 	}
 }
 
-void Player::GotKill( Event *ev )
+void Player::GotKill( Event * )
 {
 }
 
@@ -1098,7 +1098,7 @@ void Player::SetViewAngles( Vector newViewangles )
 	leftfoot_pos += origin;
 }
 
-void Player::DumpState( Event *ev )
+void Player::DumpState( Event * )
 {
 	gi.DPrintf( "Legs: %s Torso: %s\n", currentState_Legs ? currentState_Legs->getName() : "NULL", currentState_Torso->getName() );
 }
@@ -1114,7 +1114,7 @@ void Player::TouchedUseAnim( Entity * ent )
 	toucheduseanim = ent;
 }
 
-void Player::ClearTarget( Event *ev )
+void Player::ClearTarget( Event * )
 {
 	targetEnemy = NULL;
 }
@@ -1124,7 +1124,7 @@ void Player::AdjustTorso( Event *ev )
 	adjust_torso = ev->GetBoolean( 1 );
 }
 
-void Player::UseDualWield( Event *ev )
+void Player::UseDualWield( Event * )
 {
 	// This is triggered by the state machine.
 	// If there is a weapon in the dual wield list, use it, then remove it from the list.
@@ -1214,7 +1214,7 @@ void Player::DualWield( Event *ev )
 	dual_wield_active = true;
 }
 
-void Player::EvaluateTorsoAnim( Event *ev )
+void Player::EvaluateTorsoAnim( Event * )
 {
 	str torsoAnim( currentState_Torso->getTorsoAnim( *this, &torso_conditionals ) );
 	if ( !animate->HasAnim(torsoAnim) )
@@ -1284,7 +1284,7 @@ void Player::EnterVehicle( Event *ev )
 	}
 }
 
-void Player::ExitVehicle( Event *ev )
+void Player::ExitVehicle( Event * )
 {
 	flags &= ~FL_PARTIAL_IMMOBILE;
 	setMoveType( MOVETYPE_WALK );
@@ -1429,7 +1429,7 @@ void Player::setTargeted( bool targeted )
 		}
 }
 
-void Player::NightvisionToggle( Event *ev )
+void Player::NightvisionToggle( Event * )
 {
 	if ( level.cinematic )
 		return;
@@ -1445,7 +1445,7 @@ void Player::NightvisionToggle( Event *ev )
 	ProcessEvent( newEvent );
 }
 
-void Player::HolsterToggle( Event *ev )
+void Player::HolsterToggle( Event * )
 {
 	if ( WeaponsOut() )
 	{
@@ -1494,7 +1494,7 @@ void Player::WatchEntity( Event *ev )
 	entity_to_watch = ev->GetEntity( 1 );
 }
 
-void Player::StopWatchingEntity( Event *ev )
+void Player::StopWatchingEntity( Event * )
 {
 	StopWatchingEntity();
 }
@@ -1582,7 +1582,7 @@ qboolean TryPush( int entnum, vec3_t move_origin, vec3_t move_end )
 	return false;
 }
 
-void Player::PlayerDone( Event *ev )
+void Player::PlayerDone( Event * )
 {
 	// This is used to let scripts know that the player is done doing something
 	
@@ -1753,7 +1753,7 @@ void Player::SpawnDamageEffect( meansOfDeath_t mod )
 	(void)mod;
 }
 
-void Player::ActivateDualWeapons( Event *ev )
+void Player::ActivateDualWeapons( Event * )
 {
 	int i;
 	
@@ -1990,7 +1990,7 @@ void Player::AmmoAmountChanged( Ammo * ammo, int ammo_in_clip )
 	}
 }
 
-void Player::StartCoolItem( Event *ev )
+void Player::StartCoolItem( Event * )
 {
 	// turn off ai off during the cinematic
 	level.ai_on = false;
@@ -2016,7 +2016,7 @@ void Player::StartCoolItem( Event *ev )
 	SetCamera( cool_camera, 1.0f );
 }
 
-void Player::ShowCoolItem( Event *ev )
+void Player::ShowCoolItem( Event * )
 {
 	Entity *fx;
 	Vector org;
@@ -2045,7 +2045,7 @@ void Player::ShowCoolItem( Event *ev )
 	}
 }
 
-void Player::HideCoolItem( Event *ev )
+void Player::HideCoolItem( Event * )
 {
 	Entity *fx;
 	Vector org;
@@ -2086,7 +2086,7 @@ void Player::StartCoolItemAnim( void )
 	}
 }
 
-void Player::StopCoolItem( Event *ev )
+void Player::StopCoolItem( Event * )
 {
 	if ( cool_item && cool_anim.length() )
 	{
@@ -2143,7 +2143,7 @@ void Player::Loaded( void )
 {
 }
 
-void Player::PlayerShowModel( Event *ev )
+void Player::PlayerShowModel( Event * )
 {
 	Entity::showModel();
 }
@@ -2282,7 +2282,7 @@ void Player::ArmorDamage( Event *ev )
 	(void)oldHealth;
 }
 
-void Player::DeadBody( Event *ev )
+void Player::DeadBody( Event * )
 {
 	// Spawn a dead body at the spot
 	Body *body;
@@ -2320,7 +2320,7 @@ void Player::DeadBody( Event *ev )
 	}
 }
 
-void Player::ShowHeuristics( Event *ev )
+void Player::ShowHeuristics( Event * )
 {
 	
 	if ( p_heuristics )
@@ -2348,7 +2348,7 @@ void Player::SetAimType( Event *ev )
 	weapon->SetAimType( ev );
 }
 
-void Player::ReloadWeapon( Event *ev )
+void Player::ReloadWeapon( Event * )
 {
 	Weapon* weapon = 0;
 	weapon = GetActiveWeapon( WEAPON_DUAL );
@@ -2378,7 +2378,7 @@ void Player::AnimateWeapon( Event *ev )
 	weapon->playAnim( ev->GetString( 1 ), animatingFlag );
 }
 
-void Player::SwitchWeaponMode( Event *ev )
+void Player::SwitchWeaponMode( Event * )
 {
 	Weapon* weapon = 0;
 	weapon = GetActiveWeapon( WEAPON_DUAL );
@@ -2580,7 +2580,7 @@ void Player::handlePickupItem( Item *item )
 // Returns:			None
 //
 //--------------------------------------------------------------
-void Player::doUseEntity( Event *ev )
+void Player::doUseEntity( Event * )
 {
 	Entity *ent = NULL;
 	Event *event = NULL;
@@ -2623,7 +2623,7 @@ void Player::doUseEntity( Event *ev )
 // Returns:			None
 //
 //--------------------------------------------------------------
-void Player::doneUseEntity( Event *ev )
+void Player::doneUseEntity( Event * )
 {
 	_usingEntity = false;
 	level.playerfrozen = false;
@@ -2738,7 +2738,7 @@ void Player::handleTextDialogSetup( const str& soundName )
 }
 
 
-void Player::ClearDialog( Event *ev )
+void Player::ClearDialog( Event * )
 {
 	ClearDialog();
 }
@@ -2762,7 +2762,7 @@ void Player::ClearDialog( void )
 //
 // Returns:		
 //-----------------------------------------------------
-void Player::ClearTextDialog( Event* ev )
+void Player::ClearTextDialog( Event* )
 {
 	ClearTextDialog();
 }
@@ -3081,13 +3081,13 @@ void Player::SetObjectiveShow( Event* ev )
 		Sound( "snd_objectivechanged", CHAN_LOCAL );
 }
 
-void Player::SpecialMoveChargeStart( Event* ev )
+void Player::SpecialMoveChargeStart( Event* )
 {
 	specialMoveCharge = level.time;
 	specialMoveEndTime = level.time + specialMoveChargeTime;
 }
 
-void Player::SpecialMoveChargeEnd( Event* ev )
+void Player::SpecialMoveChargeEnd( Event* )
 {
 	specialMoveCharge = 0.0f;
 	specialMoveChargeTime = 0.0f;
@@ -3685,7 +3685,7 @@ void Player::ChangeStance(Event *ev)
 //
 // Returns:			None
 //----------------------------------------------------------------
-void Player::ClearStanceTorso(Event *ev)
+void Player::ClearStanceTorso(Event *)
 {
 	changedStanceTorso = false;
 }
@@ -3700,7 +3700,7 @@ void Player::ClearStanceTorso(Event *ev)
 //
 // Returns:			None
 //----------------------------------------------------------------
-void Player::ClearStanceLegs(Event *ev)
+void Player::ClearStanceLegs(Event *)
 {
 	changedStanceLegs = false;
 }
@@ -3715,7 +3715,7 @@ void Player::ClearStanceLegs(Event *ev)
 //
 // Returns:			None
 //----------------------------------------------------------------
-void Player::ClearIncomingMelee(Event *ev)
+void Player::ClearIncomingMelee(Event *)
 {
 	incomingMeleeAttack = false;
 }
@@ -3918,7 +3918,7 @@ void Player::removePowerup( void )
 	}
 }
 
-void Player::removePowerupEvent( Event *ev )
+void Player::removePowerupEvent( Event * )
 {
 	removePowerup();
 }
@@ -4059,7 +4059,7 @@ meansOfDeath_t Player::changetMeansOfDeath( meansOfDeath_t meansOfDeath )
 	return realMeansOfDeath;
 }
 
-void Player::dropRune( Event *ev )
+void Player::dropRune( Event * )
 {
 	if ( _rune )
 	{
@@ -4351,7 +4351,7 @@ void Player::addFinishingMove( Event *ev )
 // Returns:			None
 //
 //--------------------------------------------------------------
-void Player::clearFinishingMove( Event *ev )
+void Player::clearFinishingMove( Event * )
 {
 	int i;
 	for ( i=1; i<=finishingMoveList.NumObjects(); i++ )
@@ -4374,7 +4374,7 @@ void Player::clearFinishingMove( Event *ev )
 // Returns:			None
 //
 //--------------------------------------------------------------
-void Player::doFinishingMove( Event *ev )
+void Player::doFinishingMove( Event * )
 {
 	movecontrol = MOVECONTROL_ABSOLUTE;
 	
@@ -4668,7 +4668,7 @@ void Player::skillChanged(const str& objname)
 // Returns:			None
 //
 //--------------------------------------------------------------
-void Player::equipItems( Event *ev )
+void Player::equipItems( Event * )
 {
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 
@@ -4749,7 +4749,7 @@ void Player::usePlayer( Event * )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::addRosterTeammate1( Event* ev )
+void Player::addRosterTeammate1( Event* )
 {
 }
 
@@ -4765,7 +4765,7 @@ void Player::addRosterTeammate1( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::addRosterTeammate2( Event* ev )
+void Player::addRosterTeammate2( Event* )
 {
 }
 
@@ -4781,7 +4781,7 @@ void Player::addRosterTeammate2( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::addRosterTeammate3( Event* ev )
+void Player::addRosterTeammate3( Event* )
 {
 
 }
@@ -4798,7 +4798,7 @@ void Player::addRosterTeammate3( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::addRosterTeammate4( Event* ev )
+void Player::addRosterTeammate4( Event* )
 {
 
 }
@@ -4815,7 +4815,7 @@ void Player::addRosterTeammate4( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::removeRosterTeammate1( Event* ev )
+void Player::removeRosterTeammate1( Event* )
 {
 }
 
@@ -4831,7 +4831,7 @@ void Player::removeRosterTeammate1( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::removeRosterTeammate2( Event* ev )
+void Player::removeRosterTeammate2( Event* )
 {
 }
 
@@ -4847,7 +4847,7 @@ void Player::removeRosterTeammate2( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::removeRosterTeammate3( Event* ev )
+void Player::removeRosterTeammate3( Event* )
 {
 }
 
@@ -4863,7 +4863,7 @@ void Player::removeRosterTeammate3( Event* ev )
 //
 // Returns:		None
 //-----------------------------------------------------
-void Player::removeRosterTeammate4( Event* ev )
+void Player::removeRosterTeammate4( Event* )
 {
 }
 
@@ -4876,12 +4876,12 @@ bool Player::isButtonDown( int button )
 		return false;
 }
 
-void Player::notifyPlayerOfMultiplayerEvent( const char *eventName, const char *eventItemName, Player *eventPlayer )
+void Player::notifyPlayerOfMultiplayerEvent( const char *, const char *, Player * )
 {
 	// Put stuff here :)
 }
 
-void Player::touchingLadder( Trigger *ladder, const Vector &normal, float top )
+void Player::touchingLadder( Trigger *, const Vector &normal, float top )
 {
 	// Make sure we are allowed to get on the ladder time wise
 
@@ -4946,7 +4946,7 @@ void Player::clearItemText( void )
 	CancelEventsOfType( EV_Player_ClearItemText );
 }
 
-void Player::clearItemText( Event *ev )
+void Player::clearItemText( Event * )
 {
 	clearItemText();
 }
@@ -5038,7 +5038,7 @@ void Player::loadUseItem( const str &item )
 	}
 }
 
-void Player::setValidPlayerModel( Event *ev )
+void Player::setValidPlayerModel( Event * )
 {
 	_validPlayerModel = true;
 }
@@ -5150,7 +5150,7 @@ void Player::removeHudFromClient( const str &hudName )
 	gi.SendServerCommand( entnum, commandString.c_str() );
 }
 
-void Player::killAllDialog( Event *ev )
+void Player::killAllDialog( Event * )
 {
 	killAllDialog();
 }

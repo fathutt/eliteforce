@@ -43,7 +43,7 @@ AmmoEntity::AmmoEntity()
 	_lastPrintTime = 0.0f;
 }
 
-Item *AmmoEntity::ItemPickup( Entity *other, qboolean add_to_inventory, qboolean )
+Item *AmmoEntity::ItemPickup( Entity *other, qboolean, qboolean )
 {
 	Sentient *player;
 	str      realname;

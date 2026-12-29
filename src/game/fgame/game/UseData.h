@@ -57,8 +57,8 @@ class UseData : public Class
 	public:
 		UseData()
 			:_useAnim(""),
-			 _useType(""),
 			 _useThread(""),
+			 _useType(""),
 			 _useMaxDist(64.0f),
 			 _useCount(-1)
 		{ }

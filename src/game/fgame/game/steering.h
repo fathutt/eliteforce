@@ -55,7 +55,7 @@ class Steering : public Listener
 											Steering();
       virtual void					ShowInfo( Actor &self );
 		virtual void					Begin( Actor &self );
-		virtual const ReturnValue	Evaluate( Actor &self );
+		virtual ReturnValue	Evaluate( Actor &self );
 		virtual void					End( Actor &self );
 
       virtual void					ResetForces( void );
@@ -66,7 +66,7 @@ class Steering : public Listener
 		virtual void					SetPosition( const Vector &pos );
 		virtual const Vector &		GetMoveDirection( void ) const;
 		virtual void					SetMoveDirection( const Vector &dir );
-		virtual const float			GetMaxSpeed( void ) const;
+		virtual float			GetMaxSpeed( void ) const;
 		virtual void					SetMaxSpeed( float speed );
 		virtual void					DrawForces( void );
 	   virtual void					Archive( Archiver &arc );
@@ -110,7 +110,7 @@ class Jump : public Steering
 		void								SetEntity( Entity *ent_to_jump_to );
 		void								SetLaunchAngle( const float launchAngle) { _launchAngle = launchAngle; }
 		void								Begin( Actor &self );
-		virtual const ReturnValue			Evaluate( Actor &self );
+		virtual ReturnValue			Evaluate( Actor &self );
 		void								End( Actor &self );
 		virtual void						Archive( Archiver &arc );
 

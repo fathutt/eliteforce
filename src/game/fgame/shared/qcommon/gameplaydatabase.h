@@ -117,9 +117,9 @@ public:
 		:	_name(""),
 			_valuestr(""),
 			_valuefloat(1.0f),
+			_valuevector(vec_zero),
 			_modified(false),
-			_type(VALUE_FLOAT),
-			_valuevector(vec_zero)
+			_type(VALUE_FLOAT)
 		{}
 
 	virtual ~GameplayProperty() {}

@@ -113,7 +113,7 @@ void CoverCombatWithRangedWeapon::SetArgs( Event *ev )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::AnimDone( Event *ev )
+void CoverCombatWithRangedWeapon::AnimDone( Event * )
 {
 }
 
@@ -128,7 +128,7 @@ void CoverCombatWithRangedWeapon::AnimDone( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::PostureDone( Event *ev )
+void CoverCombatWithRangedWeapon::PostureDone( Event * )
 {
 	_finishedPostureTransition = true;
 }
@@ -160,7 +160,7 @@ void CoverCombatWithRangedWeapon::Begin( Actor &self )
 //
 // Returns:     BehaviorReturnCode_t 
 //--------------------------------------------------------------
-BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor &self )
+BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor & )
 {
 	BehaviorReturnCode_t stateResult;
 
@@ -416,7 +416,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::Evaluate( Actor &self )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::End(Actor &self)
+void CoverCombatWithRangedWeapon::End(Actor &)
 {   
 	if ( !_self )
 		return;
@@ -710,7 +710,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateMoveToCover()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateMoveToCover( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateMoveToCover( const str & )
 {
 }
 
@@ -768,7 +768,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateChangePostureDuck
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateChangePostureDuck( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateChangePostureDuck( const str & )
 {
 }
 
@@ -825,7 +825,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateChangePostureStan
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateChangePostureStand( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateChangePostureStand( const str & )
 {
 }
 
@@ -881,7 +881,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateSpotted()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateSpotted( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateSpotted( const str & )
 {
 }
 
@@ -928,7 +928,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateDucked()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateDucked( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateDucked( const str & )
 {
 }
 
@@ -977,7 +977,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateStanding()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateStanding( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateStanding( const str & )
 {
 }
 
@@ -1120,7 +1120,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateFireStanding()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateFireStanding( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateFireStanding( const str & )
 {
 
 }
@@ -1169,7 +1169,7 @@ BehaviorReturnCode_t CoverCombatWithRangedWeapon::evaluateStateFirePauseStanding
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CoverCombatWithRangedWeapon::failureStateFirePauseStanding( const str &failureReason )
+void CoverCombatWithRangedWeapon::failureStateFirePauseStanding( const str & )
 {
 }
 
@@ -1200,7 +1200,7 @@ void CoverCombatWithRangedWeapon::setTorsoAnim()
 //
 // Returns:		true or false;
 //--------------------------------------------------------------
-bool CoverCombatWithRangedWeapon::CanExecute( Actor &self , float maxDistance )
+bool CoverCombatWithRangedWeapon::CanExecute( Actor &self , float )
 {
 	//HelperNode* node;
 	Entity* currentEnemy;

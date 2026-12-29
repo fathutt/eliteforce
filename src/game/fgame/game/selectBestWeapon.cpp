@@ -76,7 +76,7 @@ SelectBestWeapon::~SelectBestWeapon()
 //
 // Returns:     None
 //--------------------------------------------------------------
-void SelectBestWeapon::SetArgs( Event *ev )
+void SelectBestWeapon::SetArgs( Event * )
 {
 }
 
@@ -92,7 +92,7 @@ void SelectBestWeapon::SetArgs( Event *ev )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void SelectBestWeapon::AnimDone( Event *ev )
+void SelectBestWeapon::AnimDone( Event * )
 {
 	_animDone = true;
 }
@@ -124,7 +124,7 @@ void SelectBestWeapon::Begin( Actor &self )
 //
 // Returns:     BehaviorReturnCode_t 
 //--------------------------------------------------------------
-BehaviorReturnCode_t SelectBestWeapon::Evaluate( Actor &self )
+BehaviorReturnCode_t SelectBestWeapon::Evaluate( Actor & )
 {
 	BehaviorReturnCode_t stateResult;
 
@@ -223,7 +223,7 @@ BehaviorReturnCode_t SelectBestWeapon::Evaluate( Actor &self )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void SelectBestWeapon::End(Actor &self)
+void SelectBestWeapon::End(Actor &)
 {   
 }
 
@@ -400,7 +400,7 @@ BehaviorReturnCode_t SelectBestWeapon::evaluateStateSelectWeapon()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void SelectBestWeapon::failureStateSelectWeapon(const str& failureReason)
+void SelectBestWeapon::failureStateSelectWeapon(const str&)
 {
 }
 
@@ -451,7 +451,7 @@ BehaviorReturnCode_t SelectBestWeapon::evaluateStatePutAwayCurrentWeapon()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void SelectBestWeapon::failureStatePutAwayCurrentWeapon(const str& failureReason)
+void SelectBestWeapon::failureStatePutAwayCurrentWeapon(const str&)
 {
 }
 
@@ -501,7 +501,7 @@ BehaviorReturnCode_t SelectBestWeapon::evaluateStatePullOutNewWeapon()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void SelectBestWeapon::failureStatePullOutNewWeapon(const str& failureReason)
+void SelectBestWeapon::failureStatePullOutNewWeapon(const str&)
 {
 }
 
@@ -521,7 +521,7 @@ BehaviorReturnCode_t SelectBestWeapon::evaluateStateReadyNewWeapon()
 	return BEHAVIOR_EVALUATING;
 }
 
-void SelectBestWeapon::failureStateReadyNewWeapon( const str &failureReason )
+void SelectBestWeapon::failureStateReadyNewWeapon( const str & )
 {
 }
 

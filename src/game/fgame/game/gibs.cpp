@@ -116,7 +116,7 @@ Gib::Gib()
 	scale             = 2.0f;
 }
 
-void Gib::Stop( Event *ev )
+void Gib::Stop( Event * )
 {
 	//setSolidType( SOLID_NOT );
 	if ( blood )
@@ -124,7 +124,7 @@ void Gib::Stop( Event *ev )
 	blood = NULL;
 }
 
-void Gib::Splat( Event *ev )
+void Gib::Splat( Event * )
 {
 	if ( sprayed > 3 )
 	{
@@ -262,7 +262,7 @@ void Gib::Throw( Event *ev )
 	PostEvent( EV_FadeOut, 10.0f + G_Random( 5.0f ) );
 }
 
-void CreateGibs( Entity * ent, float damage, float scale, int num, const char * modelname )
+void CreateGibs( Entity *, float, float, int, const char * )
 {
 	
 }

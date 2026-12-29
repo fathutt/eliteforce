@@ -541,7 +541,7 @@ void PathNode::Archive( Archiver &arc )
 	}
 }
 
-void PathNode::FindEntities( Event *ev )
+void PathNode::FindEntities( Event * )
 {
 	for( int i = 0; i < NumberOfConnections(); i++ )
 	{
@@ -566,7 +566,7 @@ void PathNode::FindEntities( Event *ev )
 }
 
 qboolean PathNode::TestMove( Entity *ent, const Vector &original_start, const Vector &original_end, const Vector &min,
-		const Vector &max, qboolean allowdoors, qboolean fulltest )
+		const Vector &max, qboolean, qboolean fulltest )
 {
 	// NOTE: TestMove may allow wide paths to succeed when they shouldn't since it
 	// may place the lower node above obstacles that actors can't step over.
@@ -807,7 +807,7 @@ Door *PathNode::CheckDoor( const Vector &pos )
 	return NULL;
 }
 
-qboolean PathNode::CheckMove( const Vector &pos, const Vector &min, const Vector &max )
+qboolean PathNode::CheckMove( const Vector &, const Vector &, const Vector & )
 {
 	return true;
 }
@@ -1078,7 +1078,7 @@ PathNode *PathManager::NearestNode( const Vector &pos, Entity *ent, const bool u
 	return bestnode;
 }
 
-void PathManager::Teleport( const Entity *teleportee, const Vector &from, const Vector &to )
+void PathManager::Teleport( const Entity *, const Vector &from, const Vector &to )
 {
 	PathNode	*node1;
 	PathNode	*node2;
@@ -1168,7 +1168,7 @@ void PathManager::Archive( Archiver &arc )
 	}
 }
 
-void PathManager::ClearNodes( Event *ev )
+void PathManager::ClearNodes( Event * )
 {
 	for( int i = 0; i < _pathNodes.NumObjects(); i++ )
 	{

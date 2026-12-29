@@ -142,7 +142,7 @@ Armor::~Armor()
 //
 // Returns:     float newDamage -- The new damage after armor factor is taken into account
 //
-float Armor::ResolveDamage( float damage , int meansOfDeath , const Vector &direction , const Vector &position , Entity *attacker )
+float Armor::ResolveDamage( float , int , const Vector & , const Vector & , Entity * )
 {
 	gi.Error( ERR_FATAL, "Armor::ResolveDamage -- Do Not Use Armor Base Class -- You MUST use a subclassed" );
 	return 0.0f;
@@ -159,7 +159,7 @@ float Armor::ResolveDamage( float damage , int meansOfDeath , const Vector &dire
 //
 // Returns:		true or false
 //--------------------------------------------------------------
-bool Armor::CanBeDamagedBy( int meansOfDeath )
+bool Armor::CanBeDamagedBy( int )
 {
 	gi.Error( ERR_FATAL, "Armor::CanBeDamagedBy -- Do Not Use Armor Base Class -- You MUST use a subclassed" );
 	return true;
@@ -178,7 +178,7 @@ bool Armor::CanBeDamagedBy( int meansOfDeath )
 // Returns:     NULL -- This function doesn't actually return the armor, instead
 //              it has the entity picking it up process and armor event
 //
-Item *Armor::ItemPickup( Entity *other, qboolean add_to_inventory, qboolean )
+Item *Armor::ItemPickup( Entity *other, qboolean, qboolean )
 {
 	Sentient *sent;
 	str      realname;
@@ -718,7 +718,7 @@ void AdaptiveArmor::LoadAdaptionData( const str &name )
 			for( i=_AdaptionList.NumObjects(); i>0; i-- )
 			{
 			adaption = _AdaptionList.ObjectAt( i );
-			if ( adaption->MODIndex == theMOD )
+			if ( adaption->MODIndex == static_cast<int>( theMOD ) )
 				{
 				adaption->adapted = true;
 				}
@@ -729,7 +729,7 @@ void AdaptiveArmor::LoadAdaptionData( const str &name )
 	}		
 }
 
-void AdaptiveArmor::LoadDataFromGameVars( Event *ev )
+void AdaptiveArmor::LoadDataFromGameVars( Event * )
 {
 	LoadDataFromGameVars();
 }
@@ -794,7 +794,7 @@ BasicArmor::BasicArmor()
 //
 // Returns:     float newDamage -- The new damage after armor factor is taken into account
 //
-float BasicArmor::ResolveDamage( float damage , int meansOfDeath , const Vector &direction , const Vector &position , Entity *attacker )
+float BasicArmor::ResolveDamage( float damage , int meansOfDeath , const Vector & , const Vector & , Entity * )
 {
 	float tempDamage;
 	float damageAbsorbed;
@@ -872,7 +872,7 @@ void BasicArmor::Add( int num )
 //
 // Returns:		true or false
 //--------------------------------------------------------------
-bool BasicArmor::CanBeDamagedBy( int meansOfDeath )
+bool BasicArmor::CanBeDamagedBy( int )
 {
 	return true;
 }
@@ -957,7 +957,7 @@ bool ShieldArmor::CanBeUsed()
 //
 // Returns:     float newDamage -- The new damage after armor factor is taken into account
 //
-float ShieldArmor::ResolveDamage( float damage , int meansOfDeath , const Vector &direction , const Vector &position , Entity *attacker )
+float ShieldArmor::ResolveDamage( float damage , int meansOfDeath , const Vector &direction , const Vector &position , Entity * )
 {
 	//Shield Armor basically acts as a "life meter" for a shield.  If the armor is actor 
 	//and he have an armor value greater than 0, then we take 0 damage.  The as soon as the 
@@ -1029,7 +1029,7 @@ float ShieldArmor::ResolveDamage( float damage , int meansOfDeath , const Vector
 //
 // Returns:		true or false
 //--------------------------------------------------------------
-bool ShieldArmor::CanBeDamagedBy( int meansOfDeath )
+bool ShieldArmor::CanBeDamagedBy( int )
 {
 	return true;
 }

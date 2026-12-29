@@ -55,7 +55,7 @@ consolecmd_t G_ConsoleCmds[] =
 	{ "swapItem",			G_SwapItemCmd,			false },
 	{ "dropItem",			G_DropItemCmd,			false },
 	{ "dialogrunthread",	G_DialogRunThread,		false },
-	{ NULL,					NULL,					NULL }
+	{ NULL,					NULL,					false }
 };
 
 void G_InitConsoleCommands( void )
@@ -171,7 +171,7 @@ qboolean G_ProcessClientCommand( gentity_t *ent )
 	return false;
 }
 
-qboolean G_CameraCmd( const gentity_t *ent )
+qboolean G_CameraCmd( const gentity_t * )
 {
 	Event *ev;
 	const char *cmd;
@@ -222,7 +222,7 @@ qboolean G_CameraCmd( const gentity_t *ent )
 // Returns:		qboolean -- true if processed.
 // 
 //===============================================================
-qboolean G_CinematicCmd( const gentity_t *ent )
+qboolean G_CinematicCmd( const gentity_t * )
 {
 	Event		*ev ;
 	const char	*cmd ;
@@ -351,7 +351,7 @@ qboolean G_MaskCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_EventListCmd( const gentity_t *ent )
+qboolean G_EventListCmd( const gentity_t * )
 {
 	const char *mask;
 	
@@ -366,7 +366,7 @@ qboolean G_EventListCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_PendingEventsCmd( const gentity_t *ent )
+qboolean G_PendingEventsCmd( const gentity_t * )
 {
 	const char *mask;
 	
@@ -381,7 +381,7 @@ qboolean G_PendingEventsCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_EventHelpCmd( const gentity_t *ent )
+qboolean G_EventHelpCmd( const gentity_t * )
 {
 	const char *mask;
 	
@@ -396,7 +396,7 @@ qboolean G_EventHelpCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_DumpEventsCmd( const gentity_t *ent )
+qboolean G_DumpEventsCmd( const gentity_t * )
 {
 	const char *mask;
 	
@@ -411,7 +411,7 @@ qboolean G_DumpEventsCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_ClassEventsCmd( const gentity_t *ent )
+qboolean G_ClassEventsCmd( const gentity_t * )
 {
 	const char *className;
 	
@@ -429,7 +429,7 @@ qboolean G_ClassEventsCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_DumpClassEventsCmd( const gentity_t *ent )
+qboolean G_DumpClassEventsCmd( const gentity_t * )
 {
 	const char *className;
 	
@@ -447,7 +447,7 @@ qboolean G_DumpClassEventsCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_ClassListCmd( const gentity_t *ent )
+qboolean G_ClassListCmd( const gentity_t * )
 {
 	listAllClasses();
 	
@@ -486,7 +486,7 @@ qboolean G_ShowVarCmd( gentity_t *ent )
 	return true;
 } */
 
-qboolean G_ScriptCmd( const gentity_t *ent )
+qboolean G_ScriptCmd( const gentity_t * )
 {
 	int i, argc;
 	const char *argv[ 32 ];
@@ -510,7 +510,7 @@ qboolean G_ScriptCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_ClientRunThreadCmd( const gentity_t *ent )
+qboolean G_ClientRunThreadCmd( const gentity_t * )
 {
 	str		threadName;
 	CThread	*thread;
@@ -540,7 +540,7 @@ qboolean G_ClientRunThreadCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_ClientSetVarCmd( const gentity_t *ent )
+qboolean G_ClientSetVarCmd( const gentity_t * )
 {
 	str		varName;
 	str		value;
@@ -587,7 +587,7 @@ qboolean G_SendCommandToAllPlayers( const char *command )
 {
 	bool retVal = true ;
 
-	for( unsigned int clientIdx = 0; clientIdx < maxclients->integer; ++clientIdx )
+	for( int clientIdx = 0; clientIdx < maxclients->integer; ++clientIdx )
 	{
 		gentity_t *ent = g_entities + clientIdx ;
 		if ( !ent->inuse || !ent->client || !ent->entity ) continue;
@@ -677,7 +677,7 @@ qboolean G_SetWidgetTextOfPlayer( const gentity_t *ent, const char *widgetName, 
 	
 	Q_strncpyz( tmpstr, widgetText, sizeof( tmpstr ) );
 	
-	int i;
+	size_t i;
 	for ( i=0; i<strlen(widgetText); i++ )
 	{
 		if ( tmpstr[i] == '\n' )
@@ -707,7 +707,7 @@ void PrintVariableList( ScriptVariableList * list )
 	gi.Printf( "%d variables\n", list->NumVariables() );
 }
 
-qboolean G_LevelVarsCmd( const gentity_t *ent )
+qboolean G_LevelVarsCmd( const gentity_t * )
 {
 	gi.Printf( "Level Variables\n" );
 	PrintVariableList( &levelVars );
@@ -715,7 +715,7 @@ qboolean G_LevelVarsCmd( const gentity_t *ent )
 	return true;
 }
 
-qboolean G_GameVarsCmd( const gentity_t *ent )
+qboolean G_GameVarsCmd( const gentity_t * )
 {
 	gi.Printf( "Game Variables\n" );
 	PrintVariableList( &gameVars );
@@ -735,7 +735,7 @@ qboolean G_GameVarsCmd( const gentity_t *ent )
 // Returns:			qboolean
 //
 //--------------------------------------------------------------
-qboolean G_SetGameplayFloatCmd( const gentity_t *ent )
+qboolean G_SetGameplayFloatCmd( const gentity_t * )
 {
 	str objname;
 	str propname;
@@ -775,7 +775,7 @@ qboolean G_SetGameplayFloatCmd( const gentity_t *ent )
 // Returns:			qboolean
 //
 //--------------------------------------------------------------
-qboolean G_SetGameplayStringCmd( const gentity_t *ent )
+qboolean G_SetGameplayStringCmd( const gentity_t * )
 {
 	str objname;
 	str propname;

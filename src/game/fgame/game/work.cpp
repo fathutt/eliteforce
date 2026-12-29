@@ -99,7 +99,7 @@ void Work::SetArgs ( Event *ev)
 //
 // Returns:     None
 //--------------------------------------------------------------
-void Work::AnimDone( Event *ev )
+void Work::AnimDone( Event * )
 {
 	switch( _state )
 		{
@@ -124,7 +124,7 @@ void Work::AnimDone( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::HandleNodeCommand( Event *ev )
+void Work::HandleNodeCommand( Event * )
 {
 	switch( _state )
 		{
@@ -377,7 +377,7 @@ BehaviorReturnCode_t	Work::Evaluate ( Actor &self )
 //
 // Returns:      None
 //--------------------------------------------------------------
-void Work::End ( Actor &self	)
+void Work::End ( Actor &	)
 {
 	if ( _node )
 	{
@@ -568,7 +568,7 @@ BehaviorReturnCode_t Work::evaluateStateFindNode()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateFindNode( const str& failureReason )
+void Work::failureStateFindNode( const str& )
 {
 }
 
@@ -616,7 +616,7 @@ BehaviorReturnCode_t Work::evaluateStateMoveToNode()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateMoveToNode( const str& failureReason )
+void Work::failureStateMoveToNode( const str& )
 {
 }
 
@@ -668,7 +668,7 @@ BehaviorReturnCode_t Work::evaluateStateAtNode()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAtNode( const str& failureReason )
+void Work::failureStateAtNode( const str& )
 {
 }
 
@@ -723,7 +723,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateWaitOnTime()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateWaitOnTime( const str& failureReason )
+void Work::failureStateAnimateWaitOnTime( const str& )
 {
 }
 
@@ -773,7 +773,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateWaitOnAnim()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateWaitOnAnim( const str& failureReason )
+void Work::failureStateAnimateWaitOnAnim( const str& )
 {
 }
 
@@ -823,7 +823,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateWaitOnSignal()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateWaitOnSignal( const str& failureReason )
+void Work::failureStateAnimateWaitOnSignal( const str& )
 {
 }
 
@@ -869,7 +869,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateConstant()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateConstant( const str& failureReason )
+void Work::failureStateAnimateConstant( const str& )
 {
 }
 
@@ -931,7 +931,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateListWaitOnTime()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateListWaitOnTime( const str& failureReason )
+void Work::failureStateAnimateListWaitOnTime( const str& )
 {
 }
 
@@ -993,7 +993,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateListWaitOnAnim()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateListWaitOnAnim( const str& failureReason )
+void Work::failureStateAnimateListWaitOnAnim( const str& )
 {
 }
 
@@ -1055,7 +1055,7 @@ BehaviorReturnCode_t Work::evaluateStateAnimateListWaitOnSignal()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void Work::failureStateAnimateListWaitOnSignal( const str& failureReason )
+void Work::failureStateAnimateListWaitOnSignal( const str& )
 {
 }
 

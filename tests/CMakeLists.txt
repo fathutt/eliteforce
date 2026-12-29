@@ -571,9 +571,6 @@ df3_add_cxx_test(hz_server_test        PLAIN CXX_STD 20
 	DEFINES ${_df3_test_arch_def}
 	LIBS hazard_server_host
 )
-if(NOT MSVC)
-	target_compile_options(hz_server_test PRIVATE -Wno-error)
-endif()
 
 df3_add_cxx_test(fgame_safeptr_test    PLAIN CXX_STD 20
 	SOURCES
@@ -602,7 +599,6 @@ df3_add_cxx_test(fgame_safeptr_test    PLAIN CXX_STD 20
 )
 if(NOT MSVC)
 	target_compile_definitions(fgame_safeptr_test PRIVATE LINUX stricmp=strcasecmp strcmpi=strcasecmp strnicmp=strncasecmp _stricmp=strcasecmp _strnicmp=strncasecmp)
-	target_compile_options(fgame_safeptr_test PRIVATE -Wno-error -Wno-write-strings -Wno-deprecated -Wno-invalid-offsetof)
 else()
 	target_compile_definitions(fgame_safeptr_test PRIVATE MSVC_BUILD _CRT_SECURE_NO_WARNINGS NOMINMAX)
 endif()
@@ -634,7 +630,6 @@ df3_add_cxx_test(fgame_core_ub_test    PLAIN CXX_STD 20
 )
 if(NOT MSVC)
 	target_compile_definitions(fgame_core_ub_test PRIVATE LINUX stricmp=strcasecmp strcmpi=strcasecmp strnicmp=strncasecmp _stricmp=strcasecmp _strnicmp=strncasecmp)
-	target_compile_options(fgame_core_ub_test PRIVATE -Wno-error -Wno-write-strings -Wno-deprecated -Wno-invalid-offsetof)
 else()
 	target_compile_definitions(fgame_core_ub_test PRIVATE MSVC_BUILD _CRT_SECURE_NO_WARNINGS NOMINMAX)
 endif()
@@ -666,7 +661,6 @@ df3_add_cxx_test(fgame_string_container_test    PLAIN CXX_STD 20
 )
 if(NOT MSVC)
 	target_compile_definitions(fgame_string_container_test PRIVATE LINUX stricmp=strcasecmp strcmpi=strcasecmp strnicmp=strncasecmp _stricmp=strcasecmp _strnicmp=strncasecmp)
-	target_compile_options(fgame_string_container_test PRIVATE -Wno-error -Wno-write-strings -Wno-deprecated -Wno-invalid-offsetof)
 else()
 	target_compile_definitions(fgame_string_container_test PRIVATE MSVC_BUILD _CRT_SECURE_NO_WARNINGS NOMINMAX)
 endif()

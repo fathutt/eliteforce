@@ -650,7 +650,7 @@ const char *Script::GetMacroString( const char *theMacroName )
 // Returns:			None
 //
 //================================================================
-void Script::AddMacro(const char *name, const char *value)
+void Script::AddMacro(const char *, const char *)
 {
 
 }
@@ -667,7 +667,7 @@ char *Script::EvaluateMacroString( const char *theMacroString )
 	static char evalText[255];
 	char buffer[255], *bufferptr = buffer, oper = '+', newoper = '+';
 	bool haveoper = false;
-	int i;
+	size_t i;
 	float value = 0.0f, val = 0.0f;
 	memset(buffer, 0, 255);
 	

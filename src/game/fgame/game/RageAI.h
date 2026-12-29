@@ -51,22 +51,22 @@ class Strategos
    {
 	public:
 			 Strategos()             { }
-			 Strategos( Actor *act ) { }
+			 Strategos( Actor * ) { }
 		virtual ~Strategos()             { }
 		
 		virtual void Evaluate() {	}
-		virtual void NotifySightStatusChanged ( Entity *enemy , qboolean canSee ) {	}		
-		virtual void NotifyDamageChanged( Entity *enemy , float damage ) { }
+		virtual void NotifySightStatusChanged ( Entity * , qboolean ) {	}		
+		virtual void NotifyDamageChanged( Entity * , float ) { }
 		
-		virtual void Attack ( Entity *enemy ) {	}
+		virtual void Attack ( Entity * ) {	}
 		virtual void DoArchive( Archiver &arc , Actor *act );
 		/* virtual */ void Archive( Archiver &arc );
-		virtual void SetBehaviorPackage( const str &packageName )    {  }
+		virtual void SetBehaviorPackage( const str & )    {  }
 
       virtual float GetCheckYawMin() { assert( 0 ); return 0; }
       virtual float GetCheckYawMax() { assert( 0 ); return 0; }
 	  virtual float GetCheckInConeDistMax() { assert( 0 ); return 0; }
-	  virtual void  SetCheckInConeDistMax( float distance ) { assert( 0 ); }
+	  virtual void  SetCheckInConeDistMax( float ) { assert( 0 ); }
 				
 		//Accessors and Mutators
 		void  SetEvaluateInterval( float interval ) { _evaluateInterval = interval;	}

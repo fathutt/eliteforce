@@ -704,7 +704,7 @@ Sentient::~Sentient()
 
 
 // HACK HACK HACK
-void Sentient::UpdateOffsetColor( Event *ev )
+void Sentient::UpdateOffsetColor( Event * )
 {
 	G_SetConstantLight( &edict->s.constantLight, &offset_color[ 0 ], &offset_color[ 1 ], &offset_color[ 2 ], NULL );
 	offset_color -= offset_delta;
@@ -846,7 +846,6 @@ void Sentient::SetBloodModel( Event *ev )
 
 void Sentient::StartChargeFire( Event *ev )
 {
-	Weapon * activeWeapon;
 	firemode_t     mode=FIRE_MODE1;
 	weaponhand_t   hand=WEAPON_RIGHT;
 	
@@ -869,7 +868,6 @@ void Sentient::StartChargeFire( Event *ev )
 	}
 	
 	// start charging the active weapon
-	activeWeapon = activeWeaponList[ (int)hand ];
 	
     // Save off firing animation and frame
 	/*firing_anim  = ev->GetAnimationNumber();
@@ -889,7 +887,7 @@ void Sentient::StartChargeFire( Event *ev )
 }
 
 
-void Sentient::BeginAttack( Event *ev )
+void Sentient::BeginAttack( Event * )
 {
 	if ( !inheritsFrom( "Player" ) )
 	{
@@ -917,7 +915,7 @@ void Sentient::BeginAttack( Event *ev )
 	animate->SetAnimationRate( animationRate );
 }
 
-void Sentient::EndAttack( Event *ev )
+void Sentient::EndAttack( Event * )
 {
 	animate->RestoreAnimationRate();
 }
@@ -1333,7 +1331,7 @@ void Sentient::DetachAllActiveWeapons( void )
 	}
 }
 
-void Sentient::FreeInventory( Event *ev )
+void Sentient::FreeInventory( Event * )
 {
 	FreeInventory();
 }
@@ -2135,7 +2133,7 @@ void Sentient::ArmorDamage( Event *ev )
 }
 
 void Sentient::ArmorDamage( float damage, Entity *inflictor, Entity *attacker, const Vector &position, const Vector &direction, 
-		const Vector &normal, int knockback, int dflags, int meansofdeath, int surfaceNumber, int boneNumber, Entity *weapon , bool showPain )
+		const Vector &, int knockback, int dflags, int meansofdeath, int surfaceNumber, int boneNumber, Entity *weapon , bool showPain )
 {
 	Vector			momentum;
 	Event			*event;
@@ -2563,11 +2561,11 @@ void Sentient::ArmorDamage( float damage, Entity *inflictor, Entity *attacker, c
 				
 				event->AddString( "FadeOut" );
 				
-				if (  ( meansofdeath == MOD_VAPORIZE_DISRUPTOR ) )
+				if ( meansofdeath == MOD_VAPORIZE_DISRUPTOR )
 					event->AddString( "Disruptor" );
-				else if (  ( meansofdeath == MOD_VAPORIZE_PHOTON ) )
+				else if ( meansofdeath == MOD_VAPORIZE_PHOTON )
 					event->AddString( "Photon" );
-				else if (  ( meansofdeath == MOD_SNIPER ) )
+				else if ( meansofdeath == MOD_SNIPER )
 					event->AddString( "Sniper" );
 				else
 					event->AddString( "Phaser" );
@@ -3136,12 +3134,12 @@ void Sentient::setModel( const char *mdl )
 	AttachAllActiveWeapons();
 }
 
-void Sentient::TurnOffShadow( Event *ev )
+void Sentient::TurnOffShadow( Event * )
 {
 	edict->s.renderfx &= ~RF_SHADOW;
 }
 
-void Sentient::TurnOnShadow( Event *ev )
+void Sentient::TurnOnShadow( Event * )
 {
 	edict->s.renderfx |= RF_SHADOW;
 }
@@ -3281,7 +3279,7 @@ void Sentient::Archive( Archiver &arc )
 	arc.ArchiveFloat( &next_bleed_time );
 }
 
-void Sentient::ArchivePersistantData( Archiver &arc, qboolean sublevelTransition )
+void Sentient::ArchivePersistantData( Archiver &arc, qboolean )
 {
 	int i;
 	int num;
@@ -3844,7 +3842,7 @@ void Sentient::JumpXY( Event *ev )
 	velocity[ 2 ] = sv_currentGravity->integer * time * 0.5f;
 }
 
-void Sentient::MeleeAttackStart( Event *ev )
+void Sentient::MeleeAttackStart( Event * )
 {
 	int i;
 	Entity *victim;
@@ -3869,7 +3867,7 @@ void Sentient::MeleeAttackStart( Event *ev )
 	SetMeleeAttack(true);
 }
 
-void Sentient::MeleeAttackEnd( Event *ev )
+void Sentient::MeleeAttackEnd( Event * )
 {
 	SetMeleeAttack(false);
 }
@@ -3879,32 +3877,32 @@ void Sentient::SetMeleeAttack(bool value)
 	in_melee_attack = value;
 }
 
-void Sentient::RangedAttackStart( Event *ev )
+void Sentient::RangedAttackStart( Event * )
 {
 	in_ranged_attack = true;
 }
 
-void Sentient::RangedAttackEnd( Event *ev )
+void Sentient::RangedAttackEnd( Event * )
 {
 	in_ranged_attack = false;
 }
 
-void Sentient::BlockStart( Event *ev )
+void Sentient::BlockStart( Event * )
 {
 	in_block = true;
 }
 
-void Sentient::BlockEnd( Event *ev )
+void Sentient::BlockEnd( Event * )
 {
 	in_block = false;
 }
 
-void Sentient::StunStart( Event *ev )
+void Sentient::StunStart( Event * )
 {
 	in_stun = true;
 }
 
-void Sentient::StunEnd( Event *ev )
+void Sentient::StunEnd( Event * )
 {
 	in_stun = false;
 }
@@ -3957,7 +3955,7 @@ void Sentient::SetMaxMouthAngle( Event *ev )
 //
 // Returns:			None
 //----------------------------------------------------------------
-void Sentient::CatchOnFire( Event *ev )
+void Sentient::CatchOnFire( Event * )
 {
 	TryLightOnFire(MOD_FIRE, NULL);
 }
@@ -4085,7 +4083,7 @@ void Sentient::TryLightOnFire( int meansofdeath, Entity *attacker )
 	}
 }
 
-void Sentient::OnFire( Event *ev )
+void Sentient::OnFire( Event * )
 {
 	float damage;
 	
@@ -4128,7 +4126,7 @@ void Sentient::OnFire( Event *ev )
 	PostEvent( EV_Sentient_OnFire, FRAMETIME );
 }
 
-void Sentient::StopOnFire( Event *ev )
+void Sentient::StopOnFire( Event * )
 {
 	int i;
 	const char *tag_name;
@@ -4242,11 +4240,11 @@ void Sentient::SetMaxGibs( Event *ev )
 	max_gibs = ev->GetInteger( 1 );
 }
 
-void Sentient::GetStateAnims( Container<const char *> *c )
+void Sentient::GetStateAnims( Container<const char *> * )
 {
 }
 
-void Sentient::CheckAnimations( Event *ev )
+void Sentient::CheckAnimations( Event * )
 {
 	int i,j;
 	Container<const char *>co;
@@ -4272,7 +4270,7 @@ void Sentient::CheckAnimations( Event *ev )
             }
 			else if ( !strnicmp( c, cs, strlen( cs ) ) ) // partial match
             {
-				int state_len = strlen( cs );
+				size_t state_len = strlen( cs );
 				
 				// Animation in tik file is longer than the state machine's anim
 				if ( strlen( c ) > state_len )
@@ -4305,27 +4303,21 @@ out:
 	}
 }
 
-void Sentient::SetStateFile( Event *ev )
+void Sentient::SetStateFile( Event * )
 {
-	Event *temp=ev;
-	if (ev != NULL)
-	{
-		temp=NULL;
-	}
-	
 	// This function is not defined for a Sentient
 	// If Sentient was an abstract class then this would be pure virtual
 }
 
-void Sentient::ReceivedItem( Item * item )
+void Sentient::ReceivedItem( Item * )
 {
 }
 
-void Sentient::RemovedItem( Item * item )
+void Sentient::RemovedItem( Item * )
 {
 }
 
-void Sentient::AmmoAmountChanged( Ammo * ammo, int ammo_in_clip )
+void Sentient::AmmoAmountChanged( Ammo *, int )
 {
 }
 
@@ -4817,7 +4809,7 @@ void Sentient::DisplayFireEffect( Event *ev )
 		_displayFireEffect = true;
 }
 
-void Sentient::ClearDamageThreshold( Event *ev )
+void Sentient::ClearDamageThreshold( Event * )
 {
 	ClearDamageThreshold();
 }

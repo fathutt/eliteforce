@@ -1296,7 +1296,7 @@ float Level::getEarthquakeMagnitudeAtPosition( const Vector &origin )
 	return totalMagnitude;
 }
 
-void Level::enemySpawned( Entity *enemy )
+void Level::enemySpawned( Entity * )
 {
 	_totalEnemiesSpawned++;
 	levelVars.SetVariable( "total_enemies_spawned", _totalEnemiesSpawned );

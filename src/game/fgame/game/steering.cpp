@@ -40,7 +40,7 @@ _maxSpeed(320)
 }
 
 //-----------------------------------------------------------------------------
-void Steering::ShowInfo(Actor &self)
+void Steering::ShowInfo(Actor &)
 {
    gi.Printf( "steeringforce: ( %f, %f, %f )\n", _steeringForce.x, _steeringForce.y, _steeringForce.z );
    gi.Printf( "origin: ( %f, %f, %f )\n", _origin.x, _origin.y, _origin.z );
@@ -49,18 +49,18 @@ void Steering::ShowInfo(Actor &self)
 }
 
 //-----------------------------------------------------------------------------
-void Steering::Begin(Actor &self)
+void Steering::Begin(Actor &)
 {
 }
 
 //-----------------------------------------------------------------------------
-const Steering::ReturnValue Steering::Evaluate(Actor &self)
+Steering::ReturnValue Steering::Evaluate(Actor &)
 {
 	return Steering::FAILED;
 }
 
 //-----------------------------------------------------------------------------
-void Steering::End(Actor &self)
+void Steering::End(Actor &)
 {
 }
 
@@ -113,7 +113,7 @@ void Steering::SetMoveDirection(const Vector &dir)
 }
 
 //-----------------------------------------------------------------------------
-const float Steering::GetMaxSpeed(void) const
+float Steering::GetMaxSpeed(void) const
 {
 	return _maxSpeed;
 }
@@ -149,9 +149,9 @@ CLASS_DECLARATION( Steering, Jump, NULL )
 
 //-----------------------------------------------------------------------------
 Jump::Jump():
-_launchAngle( 0.0f ),
 _endtime( 0.0f ),
-_state( 0.0f )
+_launchAngle( 0.0f ),
+_state( 0 )
 {
 }
 
@@ -181,7 +181,7 @@ void Jump::Begin(Actor &self)
 	_state = 0;
 }
 //-----------------------------------------------------------------------------
-const Steering::ReturnValue Jump::Evaluate(Actor &self)
+Steering::ReturnValue Jump::Evaluate(Actor &self)
 {
 	if (self.GetActorFlag( ACTOR_FLAG_ANIM_DONE ))
 	{

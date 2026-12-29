@@ -125,6 +125,8 @@ void GeneralCombatWithRangedWeapon::AnimDone( Event *ev )
 		case GC_WRW_STRAFE:			
 			_strafeComponent.AnimDone( ev );			
 		break;
+		default:
+		break;
 		}
 }
 
@@ -139,7 +141,7 @@ void GeneralCombatWithRangedWeapon::AnimDone( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::PostureDone( Event *ev )
+void GeneralCombatWithRangedWeapon::PostureDone( Event * )
 {
 	_finishedPostureTransition = true;
 }
@@ -506,6 +508,9 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::Evaluate( Actor &self )
 		if ( stateResult == BEHAVIOR_SUCCESS )
 			transitionToState( GC_WRW_STAND );
 	break;
+
+	default:
+	break;
 	}
 
 
@@ -524,7 +529,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::Evaluate( Actor &self )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::End(Actor &self)
+void GeneralCombatWithRangedWeapon::End(Actor &)
 {   
 	if ( !_self )
 		return;
@@ -802,7 +807,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateChangePostureTo
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateChangePostureToAdvance( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateChangePostureToAdvance( const str& )
 {
 }
 
@@ -861,7 +866,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateChangePostureTo
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateChangePostureToRetreat( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateChangePostureToRetreat( const str& )
 {
 }
 
@@ -1022,7 +1027,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateAdvanceFiring()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateAdvanceFiring( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateAdvanceFiring( const str& )
 {
 }
 
@@ -1182,7 +1187,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateRetreatFiring()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateRetreatFiring( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateRetreatFiring( const str& )
 {
 }
 
@@ -1243,7 +1248,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateStrafe()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateStrafe( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateStrafe( const str& )
 {
 	_nextStrafeAttemptTime = level.time + G_Random( 1.0 ) + 3.0f;	
 }
@@ -1305,7 +1310,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateChangePostureDu
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateChangePostureDuck( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateChangePostureDuck( const str& )
 {
 }
 
@@ -1355,7 +1360,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateDucked()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateDucked( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateDucked( const str& )
 {
 }
 
@@ -1415,7 +1420,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateDuckedFiring()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateDuckedFiring( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateDuckedFiring( const str& )
 {
 }
 
@@ -1476,7 +1481,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateChangePostureSt
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateChangePostureStand( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateChangePostureStand( const str& )
 {
 }
 
@@ -1526,7 +1531,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateStand()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateStand( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateStand( const str& )
 {
 }
 
@@ -1585,7 +1590,7 @@ BehaviorReturnCode_t GeneralCombatWithRangedWeapon::evaluateStateStandFiring()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void GeneralCombatWithRangedWeapon::failureStateStandFiring( const str& failureReason )
+void GeneralCombatWithRangedWeapon::failureStateStandFiring( const str& )
 {
 }
 

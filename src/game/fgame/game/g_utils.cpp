@@ -662,7 +662,6 @@ qboolean M_CheckBottom( Entity *ent )
 	Vector	mins, maxs, start, stop;
 	trace_t	trace;
 	int		x, y;
-	float		mid, bottom;
 	
 	mins = ent->origin + ( ent->mins * 0.5f );
 	maxs = ent->origin + ( ent->maxs * 0.5f );
@@ -708,8 +707,6 @@ realcheck:
 	{
 		return false;
 	}
-	
-	mid = bottom = trace.endpos[ 2 ];
 	
 	// the corners must be within 16 of the midpoint
 	/*
@@ -2062,7 +2059,7 @@ void G_FadeSound( float delaytime )
 	
 	// Fade the screen out
 	time = delaytime * 1000.0f;
-	gi.SendServerCommand( NULL, va( "fadesound %0.2f", time ) );
+	gi.SendServerCommand( 0, va( "fadesound %0.2f", time ) );
 }
 
 //

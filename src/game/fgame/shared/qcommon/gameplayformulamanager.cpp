@@ -125,10 +125,8 @@ float GameplayFormulaOperand::getResult(const GameplayFormulaData& formulaData)
 	str name;
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 
-	char firstobj[255], *sptr;
+	char firstobj[255];
 	Q_strncpyz( firstobj, _object.c_str(), sizeof( firstobj ) );
-	sptr = strchr(firstobj, '.');
-	sptr = 0;
 
 	// Defines are a special case
 	if ( !strcmp(firstobj,"Defines") )

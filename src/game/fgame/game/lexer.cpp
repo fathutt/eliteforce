@@ -510,7 +510,7 @@ Issues an error if the current token isn't equal to string
 Gets the next token
 =============
 */
-void Lexer::Expect( char *string )
+void Lexer::Expect( const char *string )
 {
 	if ( strcmp( string, pr_token ) )
 	{

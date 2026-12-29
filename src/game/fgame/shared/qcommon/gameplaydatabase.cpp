@@ -222,6 +222,8 @@ void GameplayProperty::Archive(Archiver &arc)
 		case VALUE_VECTOR:
 			arc.ArchiveVector( &_valuevector );
 			break ;
+		default:
+			break ;
 		}
 	}
 }
@@ -261,9 +263,9 @@ GameplayObject::GameplayObject() :
 	_category(""),
 	_fullScopeName(""),
 	_depth(0),
+	_modified( false ),
 	_baseObject(0),
-	_nextHashObject(0),
-	_modified( false )
+	_nextHashObject(0)
 {
 	_propertyList.ClearObjectList();
 	_subObjectList.ClearObjectList();
@@ -286,9 +288,9 @@ GameplayObject::GameplayObject(int depth) :
 	_category(""),
 	_fullScopeName(""),
 	_depth(depth),
+	_modified( false ),
 	_baseObject(0),
-	_nextHashObject(0),
-	_modified( false )
+	_nextHashObject(0)
 {
 	_propertyList.ClearObjectList();
 	_subObjectList.ClearObjectList();
@@ -1560,6 +1562,8 @@ void GameplayDatabase::Archive(Archiver &arc)
 						arc.ArchiveVector( &vectorValue );
 //						setVectorValue( scopedObjectName, propertyName, vectorValue, true );
 						_pendingDeltaList.AddObject( PendingDelta( scopedObjectName, propertyName, vectorValue ) );
+						break ;
+					default:
 						break ;
 				}
 			}

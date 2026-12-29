@@ -442,7 +442,7 @@ PathNode *Path::NextNode( float dist )
 	return s;
 }
 
-void Path::DrawPath( float r, float g, float b, float time )
+void Path::DrawPath( float r, float g, float b, float )
 {
 	Vector	s;
 	Vector	e;

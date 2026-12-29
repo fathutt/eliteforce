@@ -2174,7 +2174,7 @@ void Player::ChooseSpawnPoint( void )
 	}
 }
 
-void Player::EndLevel( Event *ev )
+void Player::EndLevel( Event * )
 {
 	// this happens here to avoid the last frame (displayed while loading) from being fullbright or whatever
 	setViewMode( "none" );
@@ -2226,7 +2226,7 @@ void Player::SetDeltaAngles( void )
 	}
 }
 
-void Player::Dead( Event *ev )
+void Player::Dead( Event * )
 {
 	
 	CancelEventsOfType( EV_Player_Dead );
@@ -2269,13 +2269,9 @@ void Player::Dead( Event *ev )
 
 void Player::Killed( Event *ev )
 {
-	Entity   *attacker;
-	Entity   *inflictor;
 	int      meansofdeath;
 	Vector direction;
 	
-	attacker     = ev->GetEntity( 1 );
-	inflictor    = ev->GetEntity( 3 );
 	meansofdeath = ev->GetInteger( 4 );
 	direction    = ev->GetVector( 7 );
 	
@@ -2336,12 +2332,10 @@ void Player::Killed( Event *ev )
 void Player::Pain( Event *ev )
 {
 	float		damage,yawdiff;
-	Entity	*attacker;
 	int      meansofdeath;
 	Vector   dir,pos,attack_angle;
 	
 	damage	      = ev->GetFloat( 1 );
-	attacker       = ev->GetEntity( 2 );
 	meansofdeath   = ev->GetInteger( 3 );
 	pos            = ev->GetVector( 4 );
 	dir            = ev->GetVector( 5 );
@@ -3507,7 +3501,7 @@ void Player::ClientMoveDuck( usercmd_t *ucmd )
 //
 //	Returns:		None
 //-----------------------------------------------
-void Player::ClientMoveLean( usercmd_t *ucmd )
+void Player::ClientMoveLean( usercmd_t * )
 {
 /*
 	client->ps.pm_flags &= ~(PMF_LEAN_RIGHT | PMF_LEAN_LEFT);
@@ -3722,7 +3716,7 @@ This will be called once for each client frame, which will
 usually be a couple times for each server frame.
 ==============
 */
-void Player::ClientThink( Event *ev )
+void Player::ClientThink( Event * )
 {
 	// sanity check the command time to prevent speedup cheating
 	if ( current_ucmd->serverTime > level.inttime )
@@ -4212,7 +4206,7 @@ void Player::LoadStateTable()
 	SetState("STAND", "START");
 }
 
-void Player::ResetState( Event *ev )
+void Player::ResetState( Event * )
 {
 	movecontrol = MOVECONTROL_USER;
 	LoadStateTable();
@@ -4317,7 +4311,7 @@ void Player::StartLoopUseAnim( void )
 	useanim_numloops--;
 }
 
-void Player::FinishUseAnim( Event *ev )
+void Player::FinishUseAnim( Event * )
 {
 	UseAnim  *ua;
 	
@@ -4384,7 +4378,7 @@ void Player::SetupUseObject()
 	}
 }
 
-void Player::StartUseObject( Event *ev )
+void Player::StartUseObject( Event * )
 {
 	UseObject  *uo;
 	
@@ -4395,7 +4389,7 @@ void Player::StartUseObject( Event *ev )
 	uo->Start();
 }
 
-void Player::FinishUseObject( Event *ev )
+void Player::FinishUseObject( Event * )
 {
 	UseObject  *uo;
 	
@@ -4863,9 +4857,6 @@ void Player::GiveCheat( Event *ev )
 
 void Player::GiveAllCheat( Event *ev )
 {
-	char  *buffer;
-	char  *buf;
-	char	com_token[MAX_STRING_CHARS];
 	int numEvents;
 	float postTime;
 
@@ -4949,7 +4940,7 @@ void Player::GodCheat( Event *ev )
 	}
 }
 
-void Player::Kill( Event *ev )
+void Player::Kill( Event * )
 {
 	if ( ( level.time - respawn_time ) < 5.0f )
 	{
@@ -4961,7 +4952,7 @@ void Player::Kill( Event *ev )
 	Damage( this, this, 10.0f, origin, vec_zero, vec_zero, 0, DAMAGE_NO_PROTECTION, MOD_SUICIDE );
 }
 
-void Player::NoTargetCheat( Event *ev )
+void Player::NoTargetCheat( Event * )
 {
 	const char *msg;
 	
@@ -4990,7 +4981,7 @@ void Player::NoTargetCheat( Event *ev )
 // Returns:			None
 //
 //--------------------------------------------------------------
-void Player::NoclipCheat( Event *ev	)
+void Player::NoclipCheat( Event *	)
 {
 	const char *msg;
 	
@@ -5016,7 +5007,7 @@ void Player::NoclipCheat( Event *ev	)
 	gi.SendServerCommand( edict-g_entities, "print \"%s\"", msg );
 }
 
-void Player::GameVersion( Event *ev )
+void Player::GameVersion( Event * )
 {
 	gi.SendServerCommand( edict-g_entities, "print \"%s : %s\n\"", GAME_NAME, __DATE__ );
 }

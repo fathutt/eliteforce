@@ -343,10 +343,6 @@ void CombatSubsystem::AimWeaponTag(const Vector &targetPos )
 	
 	Vector mypos, myforward, myleft, myup;
 	_activeWeapon.weapon->GetTag( WEAPONBONE_BARREL_TAG, &mypos, &myforward, &myleft, &myup );
-	
-	Vector tagforwardPos = gunPos + (100.0f * myforward);
-	Vector tagleftPos = gunPos + (100.0f * myleft);
-	Vector tagupPos = gunPos + (100.0f * myup);
 	//G_DebugLine( gunPos, tagforwardPos,	0.9f, 0.0f, 0.0f, 1.0f );
 	//G_DebugLine( gunPos, tagleftPos,		0.0f, 0.9f, 0.0f, 1.0f );
 	//G_DebugLine( gunPos, tagupPos,		0.0f, 0.0f, 0.9f, 1.0f );

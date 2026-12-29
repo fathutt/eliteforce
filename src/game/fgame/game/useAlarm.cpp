@@ -98,7 +98,7 @@ void UseAlarm::SetArgs ( Event *ev)
 //
 // Returns:     None
 //--------------------------------------------------------------
-void UseAlarm::AnimDone( Event *ev )
+void UseAlarm::AnimDone( Event * )
 {
 	switch( _state )
 		{
@@ -119,7 +119,7 @@ void UseAlarm::AnimDone( Event *ev )
 //
 // Returns:		None
 //--------------------------------------------------------------
-void UseAlarm::HandleNodeCommand( Event *ev )
+void UseAlarm::HandleNodeCommand( Event * )
 {
 }
 
@@ -149,7 +149,7 @@ void UseAlarm::Begin( Actor &self )
 //
 // Returns:     True or False
 //--------------------------------------------------------------
-BehaviorReturnCode_t UseAlarm::Evaluate ( Actor &self )
+BehaviorReturnCode_t UseAlarm::Evaluate ( Actor & )
 {      
 	BehaviorReturnCode_t stateResult;
 
@@ -246,7 +246,7 @@ BehaviorReturnCode_t UseAlarm::Evaluate ( Actor &self )
 //
 // Returns:      None
 //--------------------------------------------------------------
-void UseAlarm::End ( Actor &self	)
+void UseAlarm::End ( Actor &	)
 {
 	if ( _node )
 	{
@@ -404,7 +404,7 @@ BehaviorReturnCode_t UseAlarm::evaluateStateFindNode()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void UseAlarm::failureStateFindNode( const str& failureReason )
+void UseAlarm::failureStateFindNode( const str& )
 {
 }
 
@@ -452,7 +452,7 @@ BehaviorReturnCode_t UseAlarm::evaluateStateMoveToNode()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void UseAlarm::failureStateMoveToNode( const str& failureReason )
+void UseAlarm::failureStateMoveToNode( const str& )
 {
 }
 
@@ -503,7 +503,7 @@ BehaviorReturnCode_t UseAlarm::evaluateStateAtNode()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void UseAlarm::failureStateAtNode( const str& failureReason )
+void UseAlarm::failureStateAtNode( const str& )
 {
 }
 
@@ -563,7 +563,7 @@ BehaviorReturnCode_t UseAlarm::evaluateStateWaitOnAnim()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void UseAlarm::failureStateWaitOnAnim( const str& failureReason )
+void UseAlarm::failureStateWaitOnAnim( const str& )
 {
 }
 
@@ -616,7 +616,7 @@ BehaviorReturnCode_t UseAlarm::evaluateStateRotateToEnemy()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void UseAlarm::failureStateRotateToEnemy( const str &failureReason )
+void UseAlarm::failureStateRotateToEnemy( const str & )
 {
 
 }

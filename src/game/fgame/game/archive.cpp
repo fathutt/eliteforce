@@ -312,7 +312,7 @@ qboolean Archiver::Read( const char *name, qboolean file_harderror )
 	}
 	
 	ArchiveUnsigned( &header );
-	if ( header != ArchiveHeader )
+	if ( header != static_cast<unsigned int>( ArchiveHeader ) )
 	{
 		readfile.Close();
 		FileError( "Not a valid archive." );
@@ -320,14 +320,14 @@ qboolean Archiver::Read( const char *name, qboolean file_harderror )
 	}
 	
 	ArchiveUnsigned( &version );
-	if ( version > ArchiveVersion )
+	if ( version > static_cast<unsigned int>( ArchiveVersion ) )
 	{
 		readfile.Close();
 		FileError( "Archive is from version %.2f.  Check http://www.ritual.com for an update.", version );
 		return false;
 	}
 	
-	if ( version < ArchiveVersion )
+	if ( version < static_cast<unsigned int>( ArchiveVersion ) )
 	{
 		readfile.Close();
 		FileError( "Archive is out of date." );
@@ -485,7 +485,7 @@ void Archiver::CheckType( int type )
 
 //#define ARCHIVE_USE_TYPES 1
 
-void Archiver::ArchiveData( int type, void *data, size_t size )
+void Archiver::ArchiveData( int, void *data, size_t size )
 {
 	if ( archivemode == ARCHIVE_READ )
 	{
@@ -864,11 +864,11 @@ Class * Archiver::ReadObject( void )
 	if ( !fileerror )
 	{
 		endpos = readfile.Pos();
-		if ( ( endpos - objstart ) > size )
+		if ( endpos < objstart || static_cast<size_t>( endpos - objstart ) > size )
 		{
 			FileError( "Object read past end of object's data" );
 		}
-		else if ( ( endpos - objstart ) < size )
+		else if ( static_cast<size_t>( endpos - objstart ) < size )
 		{
 			FileError( "Object didn't read entire data from file" );
 		}
@@ -946,11 +946,11 @@ void Archiver::ArchiveObject( Class *obj )
 		if ( !fileerror )
 		{
 			endpos = readfile.Pos();
-			if ( ( endpos - objstart ) > size )
+			if ( endpos < objstart || static_cast<size_t>( endpos - objstart ) > size )
 			{
 				FileError( "Object read past end of object's data" );
 			}
-			else if ( ( endpos - objstart ) < size )
+			else if ( static_cast<size_t>( endpos - objstart ) < size )
 			{
 				FileError( "Object didn't read entire data from file" );
 			}

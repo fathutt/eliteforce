@@ -49,7 +49,7 @@ void Teleport::ShowInfo
 
 void Teleport::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -241,7 +241,7 @@ BehaviorReturnCode_t	Teleport::Evaluate
 
 void Teleport::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -270,7 +270,7 @@ void TeleportToPlayer::ShowInfo
 
 void TeleportToPlayer::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -280,7 +280,7 @@ void TeleportToPlayer::Begin
 qboolean	TeleportToPlayer::TestPosition
 	(
 	Actor &self,
-	int test_pos,
+	int,
 	Vector &good_position,
 	Entity* player,
 	qboolean	use_player_dir
@@ -413,7 +413,7 @@ BehaviorReturnCode_t	TeleportToPlayer::Evaluate
 
 void TeleportToPlayer::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -453,7 +453,7 @@ void TeleportToPosition::SetArgs
 
 void TeleportToPosition::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -566,7 +566,7 @@ BehaviorReturnCode_t	TeleportToPosition::Evaluate
 
 void TeleportToPosition::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -924,7 +924,7 @@ BehaviorReturnCode_t	Levitate::Evaluate
 
 void Levitate::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1433,7 +1433,7 @@ BehaviorReturnCode_t	FlyCircleAroundWaypoint::Evaluate
 	return BEHAVIOR_EVALUATING;
 	}
 
-WayPointNode *FlyCircleAroundWaypoint::GetWayPoint( Actor &self )
+WayPointNode *FlyCircleAroundWaypoint::GetWayPoint( Actor & )
 	{
 	Entity* ent_in_range;
 	gentity_t *ed;
@@ -2302,7 +2302,7 @@ WayPointNode *HelicopterStrafeAttack::GetWayPointNearestPlayer( Actor &self)
 	return (WayPointNode*)best_ent;
 	}
 
-WayPointNode *HelicopterStrafeAttack::GetWayPoint( Actor &self , const str &name )
+WayPointNode *HelicopterStrafeAttack::GetWayPoint( Actor & , const str &name )
 	{
 	Entity* ent_in_range;
 	gentity_t *ed;
@@ -2356,7 +2356,7 @@ void HelicopterStrafeAttack::LerpToNewAngle( Actor &self )
 
 void HelicopterStrafeAttack::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2490,7 +2490,7 @@ BehaviorReturnCode_t	HelicopterFlyToWaypoint::Evaluate
 	return BEHAVIOR_EVALUATING;
 	}
 
-WayPointNode *HelicopterFlyToWaypoint::GetWayPoint( Actor &self )
+WayPointNode *HelicopterFlyToWaypoint::GetWayPoint( Actor & )
 	{
 	Entity* ent_in_range;
 	gentity_t *ed;
@@ -2728,6 +2728,8 @@ BehaviorReturnCode_t	GetWithinRangeOfPlayer::Evaluate
 			case Steering::FAILED:
 			// lint -fallthrough
 				return BEHAVIOR_FAILED;
+				break;
+			default:
 				break;
 			}
 		}

@@ -44,7 +44,7 @@ InventoryItem::InventoryItem()
 	// All powerups are inventory items
 }
 
-void InventoryItem::UseEvent( Event *ev )
+void InventoryItem::UseEvent( Event * )
 {
 }
 

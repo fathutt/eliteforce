@@ -202,7 +202,7 @@ Expression::Expression( Script &script, FuzzyVar &fuzzyVar )
 }
 
 
-bool Expression::getResult( const State &state, Entity &ent, const Container<Conditional *> *sent_conditionals )
+bool Expression::getResult( const State &, Entity &ent, const Container<Conditional *> *sent_conditionals )
 {
 	int i;
 	condition_t *cond;
@@ -222,7 +222,7 @@ bool Expression::getResult( const State &state, Entity &ent, const Container<Con
 	return true;
 }
 
-bool Expression::getResult( const FuzzyVar &fVar, Entity &ent, const Container<Conditional *> *sent_conditionals )
+bool Expression::getResult( const FuzzyVar &, Entity &ent, const Container<Conditional *> *sent_conditionals )
 {
 	int i;
 	condition_t *cond;

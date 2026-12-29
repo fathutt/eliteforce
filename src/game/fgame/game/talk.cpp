@@ -56,7 +56,7 @@ void Talk::SetUser
 
 void Talk::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -64,7 +64,7 @@ void Talk::AnimDone
 	animDone = true;
 	}
 
-void Talk::GreetingDone( Event *ev )
+void Talk::GreetingDone( Event * )
 {
 	mode = TALK_MODE_TURN_TO;
 }
@@ -77,11 +77,9 @@ void Talk::Begin
 	{
 	Vector dir;
 	Vector angles;
-	const char *anim_name;
 	oldAnimName = "";
 	
 
-	anim_name = self.animname;
 	last_headwatch_target = self.headWatcher->GetWatchTarget();
 	animDone = true;
 	move_allowed = true;

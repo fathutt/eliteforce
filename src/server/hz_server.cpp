@@ -1232,7 +1232,7 @@ void TraceInternal(trace_t* result,
 				   const vec3_t end,
 				   int passEntityNum,
 				   int contentmask,
-				   bool fullTrace)
+				   bool /*fullTrace*/)
 {
 	if (!result) return;
 	static const float kZero[3] = { 0.0f, 0.0f, 0.0f };

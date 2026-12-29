@@ -307,7 +307,7 @@ bool CinematicArmature::loadCinematic( const str &cinematicName )
 // Returns:		None
 // 
 //===============================================================
-void CinematicArmature::debugCinematics( Event *ev )
+void CinematicArmature::debugCinematics( Event * )
 {
 	_debug = !_debug ;
 }
@@ -367,20 +367,20 @@ CinematicActor::CinematicActor( void ) :
 	_tiki(""),
 	_anim(""),
 	_moveAnim("walk"),
+	_origin(0.0f, 0.0f, 0.0f),
+	_actor( 0 ),
+	_yaw( 0.0f ),
 	_snapToSpot( false ),
 	_ignorePain( true ),
 	_ignoreSight( true ),
 	_ignoreSound( true ),
-	_origin(0.0f, 0.0f, 0.0f),
-	_yaw( 0.0f ),
 	_isAtSpot( false ),
 	_isAnimDone( false ),
 	_hasActorControl( false ),
 	_rootActor( false ),
 	_removeAfter( false ),
 	_afterBehavior( CINEMATIC_ACTOR_AFTER_BEHAVIOR_LEAVE_WITH_AI ),
-	_state( CINEMATIC_ACTOR_STATE_INACTIVE ),
-	_actor( 0 )
+	_state( CINEMATIC_ACTOR_STATE_INACTIVE )
 {
 }
 
@@ -481,7 +481,7 @@ void CinematicActor::setAfterBehavior( const str &actorBehaviorName )
 // Returns:		None
 // 
 //===============================================================
-void CinematicActor::actorControlLostEvent( Event *ev )
+void CinematicActor::actorControlLostEvent( Event * )
 {
 	_hasActorControl = false ;
 }
@@ -499,7 +499,7 @@ void CinematicActor::actorControlLostEvent( Event *ev )
 // Returns:		None
 // 
 //===============================================================
-void CinematicActor::actorBehaviorFinishedEvent( Event *ev )
+void CinematicActor::actorBehaviorFinishedEvent( Event * )
 {
 	assert( _actor );
 
@@ -1027,14 +1027,14 @@ CinematicCamera::CinematicCamera( void ) :
 	_moveType( CAMERA_MOVE_TYPE_FOLLOW_ANIM ),
 	_lookType( CAMERA_LOOK_TYPE_WATCH_ANIM ),
 	_camera( 0 ),
+	_originOffset( 0.0f, 0.0f, 0.0f ),
+	_yawOffset( 0.0f ),
 	_playing( false ),
 	_selfRemoving( true ),
 	_name( "" ),
 	_camFile( "" ),
 	_moveActor( "" ),
-	_lookActor( "" ),
-	_originOffset( 0.0f, 0.0f, 0.0f ),
-	_yawOffset( 0.0f )
+	_lookActor( "" )
 {
 }
 
@@ -1274,7 +1274,7 @@ void CinematicCamera::_spawn( void )
 // Returns:		None
 // 
 //===============================================================
-void CinematicCamera::_handleStopPlayingEvent( Event *ev )
+void CinematicCamera::_handleStopPlayingEvent( Event * )
 {
 	_playing = false ;
 }
@@ -1530,7 +1530,7 @@ bool CinematicCut::parse( Script &cinematicFile )
 // Returns:		
 // 
 //===============================================================
-void CinematicCut::_handleFadeOutEvent( Event *ev )
+void CinematicCut::_handleFadeOutEvent( Event * )
 {
 	level.m_fade_color		= Vector( 0.0f, 0.0f, 0.0f );
 	level.m_fade_time_start	= _fadeOut * 0.05 ;
@@ -1554,7 +1554,7 @@ void CinematicCut::_handleFadeOutEvent( Event *ev )
 // Returns:		None
 // 
 //===============================================================
-void CinematicCut::_handleCutEvent( Event *ev )
+void CinematicCut::_handleCutEvent( Event * )
 {
 	if ( _cinematicCamera )
 	{
@@ -1600,8 +1600,8 @@ CLASS_DECLARATION( Listener, CinematicOrigin, NULL )
 //===============================================================
 CinematicOrigin::CinematicOrigin( void ) :
 	_origin( 0.0f, 0.0f, 0.0f ),
-	_yaw( 0.0f ),
-	_name( "" )
+	_name( "" ),
+	_yaw( 0.0f )
 {
 }
 

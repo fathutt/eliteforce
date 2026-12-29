@@ -107,7 +107,7 @@ void SnipeEnemy::SetArgs( Event *ev )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void SnipeEnemy::AnimDone( Event *ev )
+void SnipeEnemy::AnimDone( Event * )
 {
 	_animDone = true;
 }
@@ -145,7 +145,7 @@ void SnipeEnemy::Begin( Actor &self )
 //
 // Returns:     BehaviorReturnCode_t 
 //--------------------------------------------------------------
-BehaviorReturnCode_t SnipeEnemy::Evaluate( Actor &self )
+BehaviorReturnCode_t SnipeEnemy::Evaluate( Actor & )
 {
 	BehaviorReturnCode_t stateResult;
 
@@ -259,7 +259,7 @@ BehaviorReturnCode_t SnipeEnemy::Evaluate( Actor &self )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void SnipeEnemy::End(Actor &self)
+void SnipeEnemy::End(Actor &)
 { 
 	if ( !_self )
 		return;
@@ -493,8 +493,7 @@ void SnipeEnemy::updateEnemy()
 		currentEnemy = _self->enemyManager->GetCurrentEnemy();
 		if ( !currentEnemy )
 			{
-			Player* player;
-			player = GetPlayer( 0 );
+			(void)GetPlayer( 0 );
 			}
 			
 		}
@@ -564,8 +563,6 @@ void SnipeEnemy::AdjustTorsoAngles( const Vector &tagPos , const Vector &watchPo
 	Vector dir;
 	Vector angles;
 	Vector anglesDiff;
-   float  yawChange;
-   float  pitchChange;
 
    
 	dir = watchPosition - tagPos;
@@ -576,9 +573,6 @@ void SnipeEnemy::AdjustTorsoAngles( const Vector &tagPos , const Vector &watchPo
 
 	anglesDiff[YAW]   = AngleNormalize180( anglesDiff[YAW] );
 	anglesDiff[PITCH] = AngleNormalize180( anglesDiff[PITCH] );
-
-	yawChange = anglesDiff[YAW];
-	pitchChange = anglesDiff[PITCH];
 
 	// Make sure we don't turn torso too far	
 	if ( anglesDiff[YAW] < -_maxTorsoYaw )
@@ -732,7 +726,7 @@ BehaviorReturnCode_t SnipeEnemy::evaluateStatePreFire()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void SnipeEnemy::failureStatePreFire( const str& failureReason )
+void SnipeEnemy::failureStatePreFire( const str& )
 {
 
 }
@@ -777,12 +771,10 @@ void SnipeEnemy::setupStateAttack()
 //--------------------------------------------------------------
 BehaviorReturnCode_t SnipeEnemy::evaluateStateAttack()
 {
-	BehaviorReturnCode_t result;
-
 	if ( _fireFailed )
 		return BEHAVIOR_FAILED;
 
-	result = _fireWeapon.Evaluate( *_self );
+	(void)_fireWeapon.Evaluate( *_self );
 	if ( _self->shotsFiredThisVolley >= _shots )
 		return BEHAVIOR_SUCCESS;
 
@@ -849,7 +841,7 @@ BehaviorReturnCode_t SnipeEnemy::evaluateStatePostFire()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void SnipeEnemy::failureStatePostFire( const str& failureReason )
+void SnipeEnemy::failureStatePostFire( const str& )
 {
 
 }

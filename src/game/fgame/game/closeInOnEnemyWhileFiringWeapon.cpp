@@ -133,7 +133,7 @@ void CloseInOnEnemyWhileFiringWeapon::Begin( Actor &self )
 // Returns:     BehaviorReturnCode_t
 //
 //--------------------------------------------------------------
-BehaviorReturnCode_t CloseInOnEnemyWhileFiringWeapon::Evaluate( Actor &self )
+BehaviorReturnCode_t CloseInOnEnemyWhileFiringWeapon::Evaluate( Actor & )
 {
 
 	BehaviorReturnCode_t stateResult;
@@ -205,7 +205,7 @@ BehaviorReturnCode_t CloseInOnEnemyWhileFiringWeapon::Evaluate( Actor &self )
 // Returns:     None
 //
 //--------------------------------------------------------------
-void CloseInOnEnemyWhileFiringWeapon::End(Actor &self)
+void CloseInOnEnemyWhileFiringWeapon::End(Actor &)
 {   
 	_chaseEnemy.End( *_self );
 	_fireWeapon.End( *_self );
@@ -389,7 +389,7 @@ BehaviorReturnCode_t CloseInOnEnemyWhileFiringWeapon::evaluateStateSetupApproach
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CloseInOnEnemyWhileFiringWeapon::failureStateSetupApproach( const str& failureReason )
+void CloseInOnEnemyWhileFiringWeapon::failureStateSetupApproach( const str& )
 {
 }
 
@@ -453,7 +453,7 @@ BehaviorReturnCode_t CloseInOnEnemyWhileFiringWeapon::evaluateStateApproachFire(
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CloseInOnEnemyWhileFiringWeapon::failureStateApproachFire( const str& failureReason )
+void CloseInOnEnemyWhileFiringWeapon::failureStateApproachFire( const str& )
 {
 }
 
@@ -515,6 +515,6 @@ BehaviorReturnCode_t CloseInOnEnemyWhileFiringWeapon::evaluateStateApproachFireP
 //
 // Returns:		None
 //--------------------------------------------------------------
-void CloseInOnEnemyWhileFiringWeapon::failureStateApproachFirePause( const str& failureReason )
+void CloseInOnEnemyWhileFiringWeapon::failureStateApproachFirePause( const str& )
 {
 }

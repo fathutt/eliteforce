@@ -110,7 +110,7 @@ void TorsoAimAndFireWeapon::SetArgs( Event *ev )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void TorsoAimAndFireWeapon::AnimDone( Event *ev )
+void TorsoAimAndFireWeapon::AnimDone( Event * )
 {
 
 	/*if ( _state == TORSO_AIM_AND_FIRE_POST_FIRE )
@@ -285,7 +285,7 @@ BehaviorReturnCode_t TorsoAimAndFireWeapon::Evaluate( Actor &self )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void TorsoAimAndFireWeapon::End(Actor &self)
+void TorsoAimAndFireWeapon::End(Actor &)
 { 
 	if ( !_self )
 		return;
@@ -549,8 +549,7 @@ void TorsoAimAndFireWeapon::updateEnemy()
 		currentEnemy = _self->enemyManager->GetCurrentEnemy();
 		if ( !currentEnemy )
 			{
-			Player* player;
-			player = GetPlayer( 0 );
+			(void)GetPlayer( 0 );
 			
 			/*
 			if ( player && GetSelf()->enemyManager->Hates(player) && _forceAttack )
@@ -638,8 +637,6 @@ void TorsoAimAndFireWeapon::AdjustTorsoAngles( const Vector &tagPos , const Vect
 	Vector dir;
 	Vector angles;
 	Vector anglesDiff;
-   float  yawChange;
-   float  pitchChange;
 
    
 	dir = watchPosition - tagPos;
@@ -650,9 +647,6 @@ void TorsoAimAndFireWeapon::AdjustTorsoAngles( const Vector &tagPos , const Vect
 
 	anglesDiff[YAW]   = AngleNormalize180( anglesDiff[YAW] );
 	anglesDiff[PITCH] = AngleNormalize180( anglesDiff[PITCH] );
-
-	yawChange = anglesDiff[YAW];
-	pitchChange = anglesDiff[PITCH];
 
 	// Make sure we don't turn torso too far	
 	if ( anglesDiff[YAW] < -_maxTorsoYaw )
@@ -803,7 +797,7 @@ BehaviorReturnCode_t TorsoAimAndFireWeapon::evaluateStatePreFire()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void TorsoAimAndFireWeapon::failureStatePreFire( const str& failureReason )
+void TorsoAimAndFireWeapon::failureStatePreFire( const str& )
 {
 
 }
@@ -855,10 +849,8 @@ void TorsoAimAndFireWeapon::setupStateAttack()
 //--------------------------------------------------------------
 BehaviorReturnCode_t TorsoAimAndFireWeapon::evaluateStateAttack()
 {
-	BehaviorReturnCode_t result;
-		
 	/*if ( _self->combatSubsystem->CanAttackEnemy() || _forceAttack )
-		result = _fireWeapon.Evaluate( *_self );
+		(void)_fireWeapon.Evaluate( *_self );
 	else
 		{
 		_fireWeapon.End( *_self );
@@ -885,7 +877,7 @@ BehaviorReturnCode_t TorsoAimAndFireWeapon::evaluateStateAttack()
 	if ( _fireFailed )
 		return BEHAVIOR_FAILED;
 
-	result = _fireWeapon.Evaluate( *_self );
+	(void)_fireWeapon.Evaluate( *_self );
 	if ( _self->shotsFiredThisVolley >= _shots )
 		return BEHAVIOR_SUCCESS;
 
@@ -956,7 +948,7 @@ BehaviorReturnCode_t TorsoAimAndFireWeapon::evaluateStatePostFire()
 //
 // Returns:		None
 //--------------------------------------------------------------
-void TorsoAimAndFireWeapon::failureStatePostFire( const str& failureReason )
+void TorsoAimAndFireWeapon::failureStatePostFire( const str& )
 {
 
 }

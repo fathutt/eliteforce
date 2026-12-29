@@ -684,8 +684,8 @@ CLASS_DECLARATION( Class, CameraPath, NULL )
 //-----------------------------------------------------------------------------------------------
 CameraPath::CameraPath( const str& fileName )
 :
-_fileName( str( "" ) ),
 _isLoaded( false ),
+_fileName( str( "" ) ),
 _keyFramePath( NULL ),
 _yawPlaybackOffsetDegrees( 0.0f ),
 _originPlaybackOffset( Vector( 0.0f, 0.0f, 0.0f ) )
@@ -828,6 +828,7 @@ bool CameraPath::ParsePathInfo( Script& cameraPathFile )
 	/// Read the path number
 	int pathNumber = cameraPathFile.GetInteger( false );
 	assert( pathNumber == 0 ); // FIXME: this is only temporary, until we allow more than one path per .kfc
+	(void)pathNumber;
 
 	/// Create a new key frame camera path and pass parsing duties on to it
 	_keyFramePath = new CameraKeyFramePath;

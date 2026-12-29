@@ -62,7 +62,7 @@ GoDirectlyToPoint::GoDirectlyToPoint()
 //
 // Returns:			None
 //----------------------------------------------------------------
-void GoDirectlyToPoint::Begin(Actor &self)
+void GoDirectlyToPoint::Begin(Actor &)
 {
 }
 
@@ -77,7 +77,7 @@ void GoDirectlyToPoint::Begin(Actor &self)
 //
 // Returns:			Steering::ReturnValue returns reason for failure
 //----------------------------------------------------------------
-const Steering::ReturnValue GoDirectlyToPoint::Evaluate( Actor &self )
+Steering::ReturnValue GoDirectlyToPoint::Evaluate( Actor &self )
 {
 	ResetForces();
 
@@ -130,7 +130,7 @@ void GoDirectlyToPoint::ShowInfo( Actor &self )
 //
 // Returns:			bool that is true if the Actor is at the goal
 //----------------------------------------------------------------
-const bool GoDirectlyToPoint::AtDestination(const Actor &self) const
+bool GoDirectlyToPoint::AtDestination(const Actor &self) const
 {
 	//Check if we are in range 
 	if ((Vector::DistanceXY( _destination, self.origin ) ) <= _radius )

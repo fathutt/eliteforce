@@ -1752,7 +1752,7 @@ BehaviorReturnCode_t	FlyStrafe::Evaluate
 
 void FlyStrafe::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2738,7 +2738,7 @@ BehaviorReturnCode_t	Land::Evaluate
 
 void Land::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2828,7 +2828,7 @@ BehaviorReturnCode_t	VerticalTakeOff::Evaluate
 
 void VerticalTakeOff::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{

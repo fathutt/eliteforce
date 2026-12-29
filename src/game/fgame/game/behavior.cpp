@@ -72,7 +72,7 @@ Behavior::Behavior()
 
 void Behavior::ShowInfo
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -89,7 +89,7 @@ void Behavior::ShowInfo
 
 void Behavior::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -97,7 +97,7 @@ void Behavior::Begin
 
 BehaviorReturnCode_t	Behavior::Evaluate
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -106,7 +106,7 @@ BehaviorReturnCode_t	Behavior::Evaluate
 
 void Behavior::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -183,7 +183,7 @@ BehaviorReturnCode_t	Idle::Evaluate
 
 void Idle::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -308,7 +308,7 @@ void Pain::Begin
 
 void Pain::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 	{
 	anim_done = true;
@@ -480,7 +480,7 @@ void Turn::SetArgs
 
 void Turn::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -501,7 +501,7 @@ BehaviorReturnCode_t	Turn::Evaluate
 
 void Turn::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -548,7 +548,7 @@ void Aim::ShowInfo
 
 void Aim::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -593,7 +593,7 @@ BehaviorReturnCode_t	Aim::Evaluate
 
 void Aim::End
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -654,7 +654,7 @@ void TurnTo::SetTarget
 
 void TurnTo::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -855,7 +855,7 @@ void RotateToEnemy::SetArgs
 
 void RotateToEnemy::Begin
    (
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -892,7 +892,7 @@ BehaviorReturnCode_t RotateToEnemy::Evaluate
 
 void RotateToEnemy::End
    (
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -1824,7 +1824,7 @@ void HeadAndEyeWatch::Begin
 
 BehaviorReturnCode_t	HeadAndEyeWatch::Evaluate
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -2373,7 +2373,7 @@ void GotoPathNode::SetArgs
 
 void GotoPathNode::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -2914,7 +2914,7 @@ void FindCover::ShowInfo
 
 void FindCover::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -3156,7 +3156,7 @@ void FindFlee::ShowInfo
 
 void FindFlee::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -3287,7 +3287,7 @@ void FindEnemy::ShowInfo
 
 void FindEnemy::Begin
 	(
-	Actor &self
+	Actor &
 	)
 
 	{
@@ -3594,7 +3594,7 @@ void AimAndShoot::SetArgs
 
 void AimAndShoot::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{
@@ -3800,7 +3800,7 @@ void AimAndMelee::SetArgs
 
 void AimAndMelee::AnimDone
 	(
-	Event *ev
+	Event *
 	)
 
 	{

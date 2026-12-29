@@ -1124,7 +1124,7 @@ const Vector MovementSubsystem::SteerTowardsPoint( const Vector &targetPosition,
 //
 // Returns:     True or False
 //
-qboolean MovementSubsystem::_canMoveSimplePath( const Vector &mins, const Vector &maxs , const Vector &pos ) const
+qboolean MovementSubsystem::_canMoveSimplePath( const Vector &, const Vector & , const Vector &pos ) const
 {
 	trace_t trace = act->Trace( act->origin + _step, pos + _step, "Actor::_canMoveSimplePath" );
 	if ( trace.fraction == 1.0f )
@@ -2104,7 +2104,7 @@ void MovementSubsystem::SetStickToGround( const bool stick )
 	_stickToGround = stick;
 }
 
-const bool MovementSubsystem::GetStickToGround( void ) const
+bool MovementSubsystem::GetStickToGround( void ) const
 {
 	return _stickToGround;
 }

@@ -120,7 +120,7 @@ void WatchEntity::SetArgs( Event *ev )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void WatchEntity::AnimDone( Event *ev )
+void WatchEntity::AnimDone( Event * )
 {
 	_animDone = true;
 }
@@ -216,7 +216,7 @@ BehaviorReturnCode_t WatchEntity::Evaluate( Actor &self )
 //
 // Returns:     None
 //--------------------------------------------------------------
-void WatchEntity::End(Actor &self)
+void WatchEntity::End(Actor &)
 {
 //	self.movementSubsystem->setTurnSpeed(_oldTurnSpeed);
 }
@@ -341,7 +341,7 @@ BehaviorReturnCode_t WatchEntity::evaluateStateRotate( Actor &self )
 	return BEHAVIOR_EVALUATING;
 }
 
-void WatchEntity::rotateFailed( Actor &self )
+void WatchEntity::rotateFailed( Actor & )
 {
 }
 
@@ -376,7 +376,7 @@ BehaviorReturnCode_t WatchEntity::evaluateStateHold( Actor &self )
 	return BEHAVIOR_EVALUATING;
 }
 
-void WatchEntity::holdFailed( Actor &self )
+void WatchEntity::holdFailed( Actor & )
 {
 }
 

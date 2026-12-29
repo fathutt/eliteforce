@@ -63,8 +63,8 @@ private:
 public:
 	inline const Vector&		GetPosition( void ) const { return _position; }
 	inline const Quat&			GetOrientation( void ) const { return _orientation; }
-	inline const float			GetFOV( void ) const { return _fovDegrees; }
-	inline const float			GetSeconds( void ) const { return _seconds; }
+	inline float			GetFOV( void ) const { return _fovDegrees; }
+	inline float			GetSeconds( void ) const { return _seconds; }
 
 	/// Construction / Destruction
 public:
@@ -151,9 +151,9 @@ private:
 
 	/// Accessors / Mutators
 public:
-	inline const bool			IsLoaded( void ) const { return _isLoaded; }
+	inline bool			IsLoaded( void ) const { return _isLoaded; }
 private:
-	inline const int			GetNumKeyFrames( void ) const { return _numKeyFrames; }
+	inline int			GetNumKeyFrames( void ) const { return _numKeyFrames; }
 
 	/// Construction / Destruction
 public:
@@ -232,7 +232,7 @@ private:
 
 	/// Accessors / Mutators
 public:
-	inline const bool			IsLoaded( void ) const { return _isLoaded; }
+	inline bool			IsLoaded( void ) const { return _isLoaded; }
 
 	/// Construction / Destruction
 public:

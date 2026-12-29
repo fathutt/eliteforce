@@ -48,13 +48,13 @@ public:
 								GoDirectlyToPoint();
 	virtual						~GoDirectlyToPoint() { }
 	virtual void				Begin( Actor &self );
-	virtual const ReturnValue	Evaluate( Actor &self );
+	virtual ReturnValue	Evaluate( Actor &self );
 	virtual void				ShowInfo( Actor &self );
 
 	void						SetDestination( const Vector &destination ) { _destination = destination; }
 	void						SetRadius( const float radius ) { _radius = radius; }
 	virtual void				Archive( Archiver &arc );
-	const bool					AtDestination( const Actor &self ) const;
+	bool					AtDestination( const Actor &self ) const;
 
 private:
 	Vector						_destination;

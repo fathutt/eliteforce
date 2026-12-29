@@ -41,7 +41,7 @@ public:
 							FollowPathToPoint();
 	virtual void			SetGoal( const Vector &targetPoint, const float radius, Actor &self );
 	virtual const Vector &	GetGoalPosition( void ) const { return _targetPoint; }
-	virtual const float 	GetGoalRadius(void) const { return 16.0f; }
+	virtual float 	GetGoalRadius(void) const { return 16.0f; }
 	virtual void			Archive( Archiver &arc );
 	   
 private:
