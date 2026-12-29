@@ -356,6 +356,7 @@ class Event : public Class
 		static int			   compareEvents( const void *arg1, const void *arg2 );
 		static void			   SortEventList( void );
 		static void			   PrintEvent( Event *ev );
+		void				   InitNodeLinks( void );
 
 	public:
 		CLASS_PROTOTYPE( Event );
@@ -793,22 +794,58 @@ inline void Event::operator=
    const Event &ev
    )
    {
+   if ( this == &ev )
+      {
+      return;
+      }
+
+   if ( data )
+      {
+      delete data;
+      data = nullptr;
+      }
+   if ( definition )
+      {
+      delete definition;
+      definition = nullptr;
+      }
+   if ( returntype )
+      {
+      delete returntype;
+      returntype = nullptr;
+      }
+
    eventnum = ev.eventnum;
    info = ev.info;
    if ( ev.data )
       {
-      int i;
-
+      const int num = ev.data->NumObjects();
       data = new Container<EventVar>;
-      data->Resize( ev.data->NumObjects() );
-      for( i = 1; i < ev.data->NumObjects(); i++ )
+      data->Resize( num );
+      for( int i = 1; i <= num; i++ )
          {
          data->AddObject( ev.data->ObjectAt( i ) );
          }
       }
+   if ( ev.definition )
+      {
+      const int num = ev.definition->NumObjects();
+      definition = new Container<EventArgDef>;
+      definition->Resize( num );
+      for( int i = 1; i <= num; i++ )
+         {
+         definition->AddObject( ev.definition->ObjectAt( i ) );
+         }
+      }
+   if ( ev.returntype )
+      {
+      returntype = new EventArgDef( *ev.returntype );
+      }
    name = ev.name;
-   definition = NULL;
-	threadnum = ev.threadnum;
+   formatspec = ev.formatspec;
+   argument_names = ev.argument_names;
+   documentation = ev.documentation;
+   threadnum = ev.threadnum;
    anim_number = ev.anim_number;
    anim_frame = ev.anim_frame;
    m_sourceobject = ev.m_sourceobject;

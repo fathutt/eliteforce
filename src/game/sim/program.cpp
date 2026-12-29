@@ -264,6 +264,10 @@ void Program::Archive( Archiver &arc )
 	}
 	for ( i = 0; i < numstatements; i++ )
 	{
+		if ( !arc.NoErrors() )
+		{
+			return;
+		}
 		arc.ArchiveUnsignedShort( &statements[i].op );
 		arc.ArchiveShort( &statements[i].a );
 		arc.ArchiveShort( &statements[i].b );

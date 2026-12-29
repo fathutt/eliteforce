@@ -34,6 +34,7 @@ extern Event EV_Trigger_SetNoise;
 extern Event EV_Trigger_SetKey;
 extern Event EV_Trigger_SetThread;
 extern Event EV_Trigger_Effect;
+extern Event EV_Trigger_Effect_Alt;
 extern Event EV_Trigger_StartThread;
 extern Event EV_Trigger_SetKey;
 extern Event EV_Trigger_SetTriggerable;
@@ -425,6 +426,44 @@ class TriggerSpeaker : public TriggerPlaySound
 				         TriggerSpeaker();
 	};
 
+class RandomSpeaker : public TriggerSpeaker
+	{
+	protected:
+      friend class SoundManager;
+
+      float chance;
+      float mindelay;
+      float maxdelay;
+
+	public:
+      CLASS_PROTOTYPE( RandomSpeaker );
+
+				         RandomSpeaker();
+      void           TriggerSound( Event *ev );
+      void           SetMinDelay( Event *ev );
+      void           SetMaxDelay( Event *ev );
+      void           SetChance( Event *ev );
+
+      void           SetMinDelay( float value );
+      void           SetMaxDelay( float value );
+      void           SetChance( float value );
+      void           ScheduleSound( void );
+
+      virtual void   Archive(	Archiver &arc );
+	};
+
+inline void RandomSpeaker::Archive
+	(
+	Archiver &arc
+	)
+   {
+   TriggerSpeaker::Archive( arc );
+
+   arc.ArchiveFloat( &chance );
+   arc.ArchiveFloat( &mindelay );
+   arc.ArchiveFloat( &maxdelay );
+   }
+
 class TriggerChangeLevel : public Trigger
 	{
 	protected:
@@ -507,6 +546,94 @@ inline void TriggerHurt::Archive
    TriggerUse::Archive( arc );
 
    arc.ArchiveFloat( &damage );
+   }
+
+class TriggerMusic : public Trigger
+	{
+	private:
+      friend class   SoundManager;
+
+      qboolean       oneshot;
+		str				current;
+		str				fallback;
+		str				altcurrent;
+		str				altfallback;
+	public:
+      CLASS_PROTOTYPE( TriggerMusic );
+
+							TriggerMusic();
+		void				SetCurrentMood( Event *ev );
+		void				SetFallbackMood( Event *ev );
+		void				SetAltCurrentMood( Event *ev );
+		void				SetAltFallbackMood( Event *ev );
+		void				ChangeMood(	Event *ev );
+		void				AltChangeMood(	Event *ev );
+      void           SetOneShot( Event *ev );
+
+      void           SetMood( const str &crnt, const str &fback );
+      void           SetAltMood( const str &crnt, const str &fback );
+      void           SetOneShot( qboolean once );
+
+		virtual void Archive(	Archiver &arc );
+	};
+
+inline void TriggerMusic::Archive
+	(
+	Archiver &arc
+	)
+
+   {
+   Trigger::Archive( arc );
+
+   arc.ArchiveBoolean( &oneshot );
+   arc.ArchiveString( &current );
+	arc.ArchiveString( &fallback );
+   arc.ArchiveString( &altcurrent );
+	arc.ArchiveString( &altfallback );
+   }
+
+class TriggerReverb : public Trigger
+	{
+	private:
+      friend class   SoundManager;
+
+      qboolean       oneshot;
+		int				reverbtype;
+		int				altreverbtype;
+      float          reverblevel;
+      float          altreverblevel;
+	public:
+      CLASS_PROTOTYPE( TriggerReverb );
+
+							TriggerReverb();
+		void				SetReverbLevel( Event *ev );
+		void				SetReverbType( Event *ev );
+		void				SetAltReverbType( Event *ev );
+		void				SetAltReverbLevel( Event *ev );
+		void				ChangeReverb(	Event *ev );
+		void				AltChangeReverb(	Event *ev );
+      void           SetOneShot( Event *ev );
+
+      void           SetReverb( int type, float level );
+      void           SetAltReverb( int type, float level );
+      void           SetOneShot( qboolean once );
+
+		virtual void Archive(	Archiver &arc );
+	};
+
+inline void TriggerReverb::Archive
+	(
+	Archiver &arc
+	)
+
+   {
+   Trigger::Archive( arc );
+
+   arc.ArchiveBoolean( &oneshot );
+   arc.ArchiveInteger( &reverbtype );
+	arc.ArchiveInteger( &altreverbtype );
+   arc.ArchiveFloat( &reverblevel );
+	arc.ArchiveFloat( &altreverblevel );
    }
 
 class TriggerGroupEvent : public Trigger

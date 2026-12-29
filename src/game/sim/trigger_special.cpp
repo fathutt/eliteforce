@@ -999,3 +999,510 @@ void TriggerLadder::handleTouchEvent( Event *ev )
 
 	player->touchingLadder( this, triggerDir, absmax[2] );
 }
+
+/*****************************************************************************/
+/*QUAKED sound_randomspeaker (0 0.75 0.75) (-8 -8 -8) (8 8 8) x x x x x x x
+
+play a sound at random times
+
+"mindelay"  minimum delay between sound triggers (default 3)
+"maxdelay"  maximum delay between sound triggers (default 10)
+"chance"    chance that sound will play when fired (default 1)
+"volume"    volume of sound (default 1)
+"min_dist"  minimum distance for sound (default 128)
+"noise"     sound to play
+"channel"   channel on which to play sound
+(0 auto, 1 weapon, 2 voice, 3 item, 4 body, 8 don't use PHS) (voice is default)
+
+******************************************************************************/
+
+Event EV_TriggerRandomSpeaker_TriggerSound
+(
+	"triggersound",
+	EV_SCRIPTONLY,
+	NULL,
+	NULL,
+	"Triggers the sound to play and schedules the next time to play."
+);
+Event EV_Trigger_SetMinDelay
+(
+	"mindelay",
+	EV_SCRIPTONLY,
+	"f",
+	"min_delay",
+	"Sets the minimum time between playings."
+);
+Event EV_Trigger_SetMaxDelay
+(
+	"maxdelay",
+	EV_SCRIPTONLY,
+	"f",
+	"max_delay",
+	"Sets the maximum time between playings."
+);
+Event EV_Trigger_SetChance
+(
+	"chance",
+	EV_DEFAULT,
+	"f[0,1]",
+	"newChance",
+	"Sets the chance that the sound will play when triggered."
+);
+
+CLASS_DECLARATION( TriggerSpeaker, RandomSpeaker, "sound_randomspeaker" )
+{
+	{ &EV_Trigger_Effect,					&RandomSpeaker::TriggerSound },
+	{ &EV_Trigger_SetMinDelay,				&RandomSpeaker::SetMinDelay },
+	{ &EV_Trigger_SetMaxDelay,				&RandomSpeaker::SetMaxDelay },
+	{ &EV_Trigger_SetChance,				&RandomSpeaker::SetChance },
+	{ &EV_Touch,							NULL },
+
+	{ NULL, NULL }
+};
+
+void RandomSpeaker::TriggerSound( Event *ev )
+{
+	ScheduleSound();
+	if ( G_Random( 1.0f ) <= chance )
+		TriggerPlaySound::ToggleSound( ev );
+}
+
+void RandomSpeaker::ScheduleSound( void )
+{
+	CancelEventsOfType( EV_Trigger_Effect );
+	PostEvent( EV_Trigger_Effect, mindelay + G_Random( maxdelay - mindelay ) );
+}
+
+void RandomSpeaker::SetMinDelay( Event *ev )
+{
+	mindelay = ev->GetFloat( 1 );
+}
+
+void RandomSpeaker::SetMaxDelay( Event *ev )
+{
+	maxdelay = ev->GetFloat( 1 );
+}
+
+void RandomSpeaker::SetChance( Event *ev )
+{
+	chance = ev->GetFloat( 1 );
+}
+
+void RandomSpeaker::SetMinDelay( float newMinDelay )
+{
+	mindelay = newMinDelay;
+}
+
+void RandomSpeaker::SetMaxDelay( float newMaxDelay )
+{
+	maxdelay = newMaxDelay;
+}
+
+void RandomSpeaker::SetChance( float newChance )
+{
+	chance = newChance;
+}
+
+RandomSpeaker::RandomSpeaker()
+{
+	if ( LoadingSavegame )
+	{
+		// Archive function will setup all necessary data
+		return;
+	}
+	ambient = false;
+	chance = 1.0f;
+	mindelay = 3;
+	maxdelay = 10;
+
+	ScheduleSound();
+}
+
+/*****************************************************************************/
+/*QUAKED trigger_music (1 0 0) ? x x NOT_PLAYERS MONSTERS PROJECTILES
+
+Variable sized repeatable trigger to change the music mood in the game
+
+If "delay" is set, the trigger waits some time after activating before firing.
+"current" mood to use when triggered
+"fallback" mood to use if current mood is not supported
+"altcurrent" alternate mood to use when triggered
+"altfallback" alternate mood to use if altcurrent mood is not supported
+"edgeTriggerable" trigger only fires when entering a trigger
+"multiFaceted" if 1, then trigger is North/South separate triggerable
+if 2, then trigger East/West separate triggerable
+
+"thread" name of thread to trigger.  This can be in a different script file as well
+by using the '::' notation.
+"wait" : Seconds between triggerings. (1.0 default)
+"cnt" how many times it can be triggered (infinite default)
+"oneshot" make this a one time trigger
+
+"triggerable" turn trigger on
+"nottriggerable" turn trigger off
+
+If NOT_PLAYERS is set, the trigger does not respond to players
+If MONSTERS is set, the trigger will respond to monsters
+If PROJECTILES is set, the trigger will respond to projectiles (rockets, grenades, etc.)
+
+NORMAL, ACTION, SUSPENSE, MYSTERY, and SURPRISE are the moods that can be triggered
+
+******************************************************************************/
+
+Event EV_TriggerMusic_CurrentMood
+(
+	"current",
+	EV_SCRIPTONLY,
+	"s",
+	"current_mood",
+	"Sets the current mood to use when triggered."
+);
+Event EV_TriggerMusic_FallbackMood
+(
+	"fallback",
+	EV_SCRIPTONLY,
+	"s",
+	"fallback_mood",
+	"Sets the fallback mood to use when triggered."
+);
+Event EV_TriggerMusic_AltCurrentMood
+(
+	"altcurrent",
+	EV_SCRIPTONLY,
+	"s",
+	"alternate_current_mood",
+	"Sets the alternate current mood to use when triggered."
+);
+Event EV_TriggerMusic_AltFallbackMood
+(
+	"altfallback",
+	EV_SCRIPTONLY,
+	"s",
+	"alterante_fallback_mood",
+	"Sets the alternate fallback mood to use when triggered."
+);
+Event EV_TriggerMusic_OneShot
+(
+	"oneshot",
+	EV_SCRIPTONLY,
+	NULL,
+	NULL,
+	"Make this a one time trigger."
+);
+
+CLASS_DECLARATION( Trigger, TriggerMusic, "trigger_music" )
+{
+	{ &EV_TriggerMusic_CurrentMood,				&TriggerMusic::SetCurrentMood },
+	{ &EV_TriggerMusic_FallbackMood,			&TriggerMusic::SetFallbackMood },
+	{ &EV_TriggerMusic_AltCurrentMood,			&TriggerMusic::SetAltCurrentMood },
+	{ &EV_TriggerMusic_AltFallbackMood,			&TriggerMusic::SetAltFallbackMood },
+	{ &EV_TriggerMusic_OneShot,					&TriggerMusic::SetOneShot },
+	{ &EV_Trigger_Effect,						&TriggerMusic::ChangeMood },
+	{ &EV_Trigger_Effect_Alt,					&TriggerMusic::AltChangeMood },
+
+	{ NULL, NULL }
+};
+
+TriggerMusic::TriggerMusic()
+{
+	if ( LoadingSavegame )
+	{
+		// Archive function will setup all necessary data
+		return;
+	}
+	removable         = false;
+	triggerActivated	= false;
+	activator			= NULL;
+	trigger_time		= 0.0f;
+	edgeTriggered     = true;
+
+	setMoveType( MOVETYPE_NONE );
+	setSolidType( SOLID_TRIGGER );
+
+	setContents( 0 );
+	edict->svflags |= SVF_NOCLIENT;
+
+	delay = 0;
+	wait  = 1.0f;
+	health = 0;
+	max_health = 0;
+
+	trigger_time = (float)0;
+
+	SetOneShot( false );
+
+	noise = "";
+	respondto = spawnflags ^ TRIGGER_PLAYERS;
+
+	current  = "normal";
+	fallback = "normal";
+
+	altcurrent  = "normal";
+	altfallback = "normal";
+
+	// setup sound based on spawn flags
+	if ( spawnflags & 1 )
+		current = "normal";
+	else if ( spawnflags & 2 )
+		current = "action";
+	else if ( spawnflags & 32 )
+		current = "suspense";
+	else if ( spawnflags & 64 )
+		current = "mystery";
+	else if ( spawnflags & 128 )
+		current = "surprise";
+}
+
+void TriggerMusic::SetMood( const str &crnt, const str &fback )
+{
+	current = crnt;
+	fallback = fback;
+}
+
+void TriggerMusic::SetAltMood( const str &crnt, const str &fback )
+{
+	altcurrent = crnt;
+	altfallback = fback;
+}
+
+void TriggerMusic::SetCurrentMood( Event *ev )
+{
+	current = ev->GetString( 1 );
+}
+
+void TriggerMusic::SetFallbackMood( Event *ev )
+{
+	fallback = ev->GetString( 1 );
+}
+
+void TriggerMusic::SetAltCurrentMood( Event *ev )
+{
+	altcurrent = ev->GetString( 1 );
+}
+
+void TriggerMusic::SetAltFallbackMood( Event *ev )
+{
+	altfallback = ev->GetString( 1 );
+}
+
+void TriggerMusic::ChangeMood( Event * )
+{
+	ChangeMusic( current.c_str(), fallback.c_str(), false );
+}
+
+void TriggerMusic::AltChangeMood( Event * )
+{
+	ChangeMusic( altcurrent.c_str(), altfallback.c_str(), false );
+}
+
+void TriggerMusic::SetOneShot( qboolean once )
+{
+	trigger_time = 0.0f;
+	oneshot = once;
+	if ( oneshot )
+		count = 1;
+	else
+		count = -1;
+}
+
+void TriggerMusic::SetOneShot( Event * )
+{
+	SetOneShot( true );
+}
+
+/*****************************************************************************/
+/*QUAKED trigger_reverb (1 0 0) ? x x NOT_PLAYERS MONSTERS PROJECTILES
+
+Variable sized repeatable trigger to change the reverb level in the game
+
+If "delay" is set, the trigger waits some time after activating before firing.
+"reverbtype" what kind of reverb should be used
+"reverblevel" how much of the reverb effect should be applied
+"altreverbtype" what kind of reverb should be used
+"altreverblevel" how much of the reverb effect should be applied
+"edgeTriggerable" trigger only fires when entering a trigger
+"multiFaceted" if 1, then trigger is North/South separate triggerable
+if 2, then trigger East/West separate triggerable
+
+"thread" name of thread to trigger.  This can be in a different script file as well
+by using the '::' notation.
+"wait" : Seconds between triggerings. (1.0 default)
+"cnt" how many times it can be triggered (infinite default)
+"oneshot" make this a one time trigger
+
+"triggerable" turn trigger on
+"nottriggerable" turn trigger off
+
+If NOT_PLAYERS is set, the trigger does not respond to players
+If MONSTERS is set, the trigger will respond to monsters
+If PROJECTILES is set, the trigger will respond to projectiles (rockets, grenades, etc.)
+
+******************************************************************************/
+
+Event EV_TriggerReverb_ReverbType
+(
+	"reverbtype",
+	EV_SCRIPTONLY,
+	"i",
+	"reverbType",
+	"Sets the reverb type."
+);
+Event EV_TriggerReverb_ReverbLevel
+(
+	"reverblevel",
+	EV_SCRIPTONLY,
+	"f",
+	"reverbLevel",
+	"Sets the reverb level to be used when triggered."
+);
+Event EV_TriggerReverb_AltReverbType
+(
+	"altreverbtype",
+	EV_SCRIPTONLY,
+	"i",
+	"reverbType",
+	"Sets the reverb type."
+);
+Event EV_TriggerReverb_AltReverbLevel
+(
+	"altreverblevel",
+	EV_SCRIPTONLY,
+	"f",
+	"reverbLevel",
+	"Sets the reverb level to be used when triggered."
+);
+Event EV_TriggerReverb_OneShot
+(
+	"oneshot",
+	EV_SCRIPTONLY,
+	NULL,
+	NULL,
+	"Make this a one time trigger."
+);
+
+CLASS_DECLARATION( Trigger, TriggerReverb, "trigger_music" )
+{
+	{ &EV_TriggerReverb_ReverbType,				&TriggerReverb::SetReverbType },
+	{ &EV_TriggerReverb_ReverbLevel,			&TriggerReverb::SetReverbLevel },
+	{ &EV_TriggerReverb_AltReverbType,			&TriggerReverb::SetAltReverbType },
+	{ &EV_TriggerReverb_AltReverbLevel,			&TriggerReverb::SetAltReverbLevel },
+	{ &EV_TriggerReverb_OneShot,				&TriggerReverb::SetOneShot },
+	{ &EV_Trigger_Effect,						&TriggerReverb::ChangeReverb },
+	{ &EV_Trigger_Effect_Alt,					&TriggerReverb::AltChangeReverb },
+
+	{ NULL, NULL }
+};
+
+TriggerReverb::TriggerReverb()
+{
+	if ( LoadingSavegame )
+	{
+		// Archive function will setup all necessary data
+		return;
+	}
+	removable         = false;
+	triggerActivated	= false;
+	activator			= NULL;
+	trigger_time		= (float)0;
+	edgeTriggered     = true;
+
+	setMoveType( MOVETYPE_NONE );
+	setSolidType( SOLID_TRIGGER );
+
+	setContents( 0 );
+	edict->svflags |= SVF_NOCLIENT;
+
+	delay = 0;
+	wait  = 1.0f;
+	health = 0;
+	max_health = 0;
+
+	trigger_time = (float)0;
+
+	SetOneShot( false );
+
+	noise = "";
+	respondto = spawnflags ^ TRIGGER_PLAYERS;
+
+	reverbtype = 0;
+	altreverbtype = 0;
+	reverblevel = 0.5f;
+	altreverblevel = 0.5f;
+}
+
+void TriggerReverb::SetReverb( int type, float level )
+{
+	reverbtype = type;
+	reverblevel = level;
+}
+
+void TriggerReverb::SetAltReverb( int type, float level )
+{
+	altreverbtype = type;
+	altreverblevel = level;
+}
+
+void TriggerReverb::SetReverbType( Event *ev )
+{
+	reverbtype = ev->GetInteger( 1 );
+}
+
+void TriggerReverb::SetReverbLevel( Event *ev )
+{
+	reverblevel = ev->GetFloat( 1 );
+}
+
+void TriggerReverb::SetAltReverbType( Event *ev )
+{
+	altreverbtype = ev->GetInteger( 1 );
+}
+
+void TriggerReverb::SetAltReverbLevel( Event *ev )
+{
+	altreverblevel = ev->GetFloat( 1 );
+}
+
+void TriggerReverb::ChangeReverb( Event *ev )
+{
+	Entity * other;
+
+	other = ev->GetEntity( 1 );
+	if ( other && other->isClient() )
+	{
+		Player *client;
+
+		client = ( Player * )other;
+		client->SetReverb( reverbtype, reverblevel );
+		gi.DPrintf( "reverb set to %s at level %.2f\n", EAXMode_NumToName( reverbtype ), reverblevel );
+	}
+}
+
+void TriggerReverb::AltChangeReverb( Event *ev )
+{
+	Entity * other;
+
+	other = ev->GetEntity( 1 );
+	if ( other && other->isClient() )
+	{
+		Player *client;
+
+		client = ( Player * )other;
+		client->SetReverb( altreverbtype, altreverblevel );
+		gi.DPrintf( "reverb set to %s at level %.2f\n", EAXMode_NumToName( altreverbtype ), altreverblevel );
+	}
+}
+
+void TriggerReverb::SetOneShot( qboolean once )
+{
+	trigger_time = 0.0f;
+	oneshot = once;
+	if ( oneshot )
+		count = 1;
+	else
+		count = -1;
+}
+
+void TriggerReverb::SetOneShot( Event * )
+{
+	SetOneShot( true );
+}

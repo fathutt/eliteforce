@@ -687,6 +687,14 @@ void Level::Archive( Archiver &arc )
 		SafePtr<Earthquake> *entityPointer;
 
 		arc.ArchiveInteger( &num );
+		if ( !arc.NoErrors() || num < 0 || num > 1000000 )
+		{
+			if ( arc.NoErrors() )
+			{
+				arc.FileError( "Level::Archive: invalid earthquake count %d", num );
+			}
+			return;
+		}
 
 		_earthquakes.ClearObjectList();
 		_earthquakes.Resize( num );

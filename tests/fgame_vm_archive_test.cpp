@@ -11,6 +11,7 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 // GAME-08: Red-to-green acceptance tests for Morpheus VM, Event pool, and Archiver hardening.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -33,6 +34,7 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "sim_main.h"
 #include "gamecvars.h"
 #include "interpreter.h"
+#include "level.h"
 #include "listener.h"
 #include "program.h"
 
@@ -185,6 +187,25 @@ void StubFSFreeFile( void *buf ) {
 	std::free( buf );
 }
 
+void StubSetConfigstring( int /*index*/, const char * /*val*/ ) {}
+
+void StubLoadLevelStrings( const char * /*levelName*/ ) {}
+
+void StubGetLevelDefs( const char * /*name*/,
+	const char **environmentName,
+	const char **levelName,
+	const char **sublevelName ) {
+	if ( environmentName ) {
+		*environmentName = "";
+	}
+	if ( levelName ) {
+		*levelName = "";
+	}
+	if ( sublevelName ) {
+		*sublevelName = "";
+	}
+}
+
 void InitGameImportStubs() {
 	gMemVfs.files.clear();
 	gMemVfs.openWrites.clear();
@@ -200,6 +221,9 @@ void InitGameImportStubs() {
 	gi.DebugPrintf = StubPrintf;
 	gi.Error = StubError;
 	gi.cvar = StubCvar;
+	gi.setConfigstring = StubSetConfigstring;
+	gi.SR_LoadLevelStrings = StubLoadLevelStrings;
+	gi.GetLevelDefs = StubGetLevelDefs;
 
 	gi.FS_FOpenFileWrite = StubFSOpenWrite;
 	gi.FS_Write = StubFSWrite;
@@ -211,6 +235,8 @@ void InitGameImportStubs() {
 
 	scr_printfunccalls = StubCvar( "scr_printfunccalls", "0", 0 );
 	scr_printeventcalls = StubCvar( "scr_printeventcalls", "0", 0 );
+	sv_fps = StubCvar( "sv_fps", "20", 0 );
+	dedicated = StubCvar( "dedicated", "0", 0 );
 }
 
 #if !defined(_WIN32)
@@ -723,6 +749,133 @@ void TestRef05VmCleanupAndBounds() {
 #endif
 }
 
+void TestGate2RepairRegressions() {
+	// 1. Event::operator= multi-arg preservation & self-assignment.
+	{
+		Event s;
+		s.AddInteger( 11 );
+		s.AddString( "warp" );
+
+		Event dst;
+		dst.AddInteger( 99 );
+		dst = s;
+
+		Check( dst.NumArgs() == 2,
+			"Gate2: Event::operator= preserves all arguments (NumArgs == 2)" );
+		Check( dst.NumArgs() >= 1 && dst.GetInteger( 1 ) == 11,
+			"Gate2: Event::operator= preserves first integer argument" );
+		Check( dst.NumArgs() >= 2 && std::strcmp( dst.GetString( 2 ), "warp" ) == 0,
+			"Gate2: Event::operator= preserves second string argument" );
+
+		Event &dstAlias = dst;
+		dst = dstAlias;
+		Check( dst.NumArgs() == 2 &&
+			dst.GetInteger( 1 ) == 11 &&
+			std::strcmp( dst.GetString( 2 ), "warp" ) == 0,
+			"Gate2: Event::operator= self-assignment preserves all arguments" );
+	}
+
+	// 2. Level::Archive _earthquakes bounds validation (-5 and 2000000000).
+	{
+		size_t hdrSize = 0;
+		{
+			Archiver hdrArc;
+			Check( hdrArc.Create( "mem://lvl_hdr.arc", false ) != 0,
+				"Archiver::Create succeeds for level header size probe" );
+			hdrArc.Close();
+			hdrSize = gMemVfs.files[ "mem://lvl_hdr.arc" ].size();
+		}
+
+		level.Init();
+		{
+			Archiver saveArc;
+			Check( saveArc.Create( "mem://lvl_base.arc", false ) != 0,
+				"Archiver::Create succeeds for Level::Archive base" );
+			level.Archive( saveArc );
+			saveArc.Close();
+		}
+
+		const auto &baseBytes = gMemVfs.files[ "mem://lvl_base.arc" ];
+		// Level::Archive starts with Class::Archive (empty), then ARC_Integer tag (4B) + int num (4B).
+		const size_t countOfs = hdrSize + 4;
+		const uint8_t zero4[ 4 ] = { 0, 0, 0, 0 };
+		Check( countOfs + 4 <= baseBytes.size() &&
+			std::memcmp( baseBytes.data() + countOfs, zero4, 4 ) == 0,
+			"Test setup located _earthquakes count in Level archive" );
+
+		auto runPatchedEarthquakeCount = [ & ]( int32_t badCount ) -> bool {
+			std::vector<uint8_t> patched = baseBytes;
+			std::memcpy( patched.data() + countOfs, &badCount, sizeof( badCount ) );
+			gMemVfs.files[ "mem://lvl_bad_eq.arc" ] = std::move( patched );
+
+			Archiver loadArc;
+			if ( !loadArc.Read( "mem://lvl_bad_eq.arc", false ) ) {
+				return true;
+			}
+			level.Archive( loadArc );
+			loadArc.Close();
+			return !loadArc.NoErrors();
+		};
+
+#if !defined(_WIN32)
+		Check( RunIsolatedChild(
+				[ & ]() -> bool {
+					return runPatchedEarthquakeCount( -5 );
+				},
+				"Gate2 Level::Archive negative _earthquakes count" ),
+			"Gate2: Level::Archive rejects negative _earthquakes count cleanly" );
+		Check( RunIsolatedChild(
+				[ & ]() -> bool {
+					return runPatchedEarthquakeCount( 2000000000 );
+				},
+				"Gate2 Level::Archive oversized _earthquakes count" ),
+			"Gate2: Level::Archive rejects oversized _earthquakes count cleanly" );
+#else
+		Check( runPatchedEarthquakeCount( -5 ),
+			"Gate2: Level::Archive rejects negative _earthquakes count cleanly" );
+		Check( runPatchedEarthquakeCount( 2000000000 ),
+			"Gate2: Level::Archive rejects oversized _earthquakes count cleanly" );
+#endif
+	}
+
+	// 3. EF2 live sound trigger classes registered.
+	Check( getClass( "RandomSpeaker" ) != nullptr,
+		"Gate2: RandomSpeaker class is registered" );
+	Check( getClass( "TriggerMusic" ) != nullptr,
+		"Gate2: TriggerMusic class is registered" );
+	Check( getClass( "TriggerReverb" ) != nullptr,
+		"Gate2: TriggerReverb class is registered" );
+
+	// 4. EulerToQuat zero-angle & non-zero unit quaternion checks.
+	{
+		float zeroAng[ 3 ] = { 0.0f, 0.0f, 0.0f };
+		float qZero[ 4 ] = { 9.0f, 9.0f, 9.0f, 9.0f };
+		EulerToQuat( zeroAng, qZero );
+		Check( std::fabs( qZero[ 0 ] ) < 1e-6f &&
+			std::fabs( qZero[ 1 ] ) < 1e-6f &&
+			std::fabs( qZero[ 2 ] ) < 1e-6f &&
+			std::fabs( qZero[ 3 ] - 1.0f ) < 1e-6f,
+			"Gate2: EulerToQuat({0,0,0}) produces identity quaternion {0,0,0,1}" );
+
+		float negZeroAng[ 3 ] = { -0.0f, 0.0f, -0.0f };
+		float qNegZero[ 4 ] = { 9.0f, 9.0f, 9.0f, 9.0f };
+		EulerToQuat( negZeroAng, qNegZero );
+		Check( std::fabs( qNegZero[ 0 ] ) < 1e-6f &&
+			std::fabs( qNegZero[ 1 ] ) < 1e-6f &&
+			std::fabs( qNegZero[ 2 ] ) < 1e-6f &&
+			std::fabs( qNegZero[ 3 ] - 1.0f ) < 1e-6f,
+			"Gate2: EulerToQuat({-0,0,-0}) produces identity quaternion {0,0,0,1}" );
+
+		float rotAng[ 3 ] = { 15.0f, 45.0f, -30.0f };
+		float qRot[ 4 ] = {};
+		EulerToQuat( rotAng, qRot );
+		const float normSq = qRot[ 0 ] * qRot[ 0 ] + qRot[ 1 ] * qRot[ 1 ] +
+			qRot[ 2 ] * qRot[ 2 ] + qRot[ 3 ] * qRot[ 3 ];
+		Check( std::fabs( normSq - 1.0f ) < 1e-4f,
+			"Gate2: EulerToQuat(non-zero) produces unit quaternion" );
+	}
+}
+
 } // namespace
 
 int main() {
@@ -735,6 +888,7 @@ int main() {
 	TestTypeAndEventPointerArchive();
 	TestMorpheusVmBoundsChecks();
 	TestRef05VmCleanupAndBounds();
+	TestGate2RepairRegressions();
 
 	L_ShutdownEvents();
 

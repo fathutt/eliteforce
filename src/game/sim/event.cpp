@@ -20,6 +20,7 @@
 //
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -840,23 +841,69 @@ struct EventPoolBlock
 	size_t count = 0;
 };
 
-std::vector<EventPoolBlock> s_eventBlocks;
-std::vector<void *> s_freeEventSlots;
+std::vector<EventPoolBlock> &EventBlocks()
+{
+	static std::vector<EventPoolBlock> blocks;
+	return blocks;
+}
+
+std::vector<void *> &FreeEventSlots()
+{
+	static std::vector<void *> slots;
+	return slots;
+}
+
+bool IsInEventPool( const Event *ev )
+{
+	const auto addr = reinterpret_cast<std::uintptr_t>( ev );
+	for ( const auto &block : EventBlocks() )
+	{
+		const auto begin = reinterpret_cast<std::uintptr_t>( block.slots.get() );
+		const auto end = begin + block.count * sizeof( EventPoolBlock::Slot );
+		if ( addr >= begin && addr < end )
+		{
+			return true;
+		}
+	}
+	return false;
+}
 
 void AllocateEventBlock( size_t count )
 {
 	EventPoolBlock block;
 	block.slots = std::make_unique<EventPoolBlock::Slot[]>( count );
 	block.count = count;
-	s_freeEventSlots.reserve( s_freeEventSlots.size() + count );
+	auto &freeSlots = FreeEventSlots();
+	freeSlots.reserve( freeSlots.size() + count );
 	for ( size_t i = 0; i < count; i++ )
 	{
-		s_freeEventSlots.push_back( &block.slots[ i ] );
+		freeSlots.push_back( &block.slots[ i ] );
 	}
-	s_eventBlocks.push_back( std::move( block ) );
+	EventBlocks().push_back( std::move( block ) );
 	Event_totalmemallocated += static_cast<int>( count * sizeof( EventPoolBlock::Slot ) );
 	numFreeEvents += static_cast<int>( count );
 }
+}
+
+void Event::InitNodeLinks( void )
+{
+	formatspec = NULL;
+	argument_names = NULL;
+	anim_number = 0;
+	anim_frame = 0;
+	if ( IsInEventPool( this ) )
+	{
+		LL_Add( ActiveEvents, this, next, prev );
+		time = EVENT_time;
+		flags = 0;
+	}
+	else
+	{
+		next = this;
+		prev = this;
+		time = 0.0f;
+		flags = 0;
+	}
 }
 
 void * Event::operator new( size_t s )
@@ -864,22 +911,16 @@ void * Event::operator new( size_t s )
 	assert( sizeof( Event ) == s );
 	(void)s;
 
-	if ( s_freeEventSlots.empty() )
+	auto &freeSlots = FreeEventSlots();
+	if ( freeSlots.empty() )
 	{
 		AllocateEventBlock( kGrowEventPoolCount );
 	}
 
-	Event *newevent = static_cast<Event *>( s_freeEventSlots.back() );
-	s_freeEventSlots.pop_back();
+	void *slot = freeSlots.back();
+	freeSlots.pop_back();
 	numFreeEvents--;
-	
-	// add it to the active list of events
-	LL_Add( ActiveEvents, newevent, next, prev );
-	
-	newevent->time = EVENT_time;
-	newevent->flags = 0;
-	
-	return newevent;
+	return slot;
 }
 
 void Event::operator delete( void *ptr )
@@ -889,13 +930,7 @@ void Event::operator delete( void *ptr )
 		return;
 	}
 
-	Event *event = static_cast<Event *>( ptr );
-	
-	// clear out any safe pointers we have setup
-	event->ClearSafePointers();
-	
-	LL_Remove( event, next, prev );
-	s_freeEventSlots.push_back( ptr );
+	FreeEventSlots().push_back( ptr );
 	numFreeEvents++;
 }
 
@@ -904,8 +939,8 @@ void Event::InitializeEventLists( void )
 	numEvents = 0;
 	numFreeEvents = 0;
 	Event_totalmemallocated = 0;
-	s_freeEventSlots.clear();
-	s_eventBlocks.clear();
+	FreeEventSlots().clear();
+	EventBlocks().clear();
 	//
 	// initialize lists
 	//
@@ -935,8 +970,8 @@ void Event::ShutdownEventLists( void )
 		next = event->next;
 		delete event;
 	}
-	s_freeEventSlots.clear();
-	s_eventBlocks.clear();
+	FreeEventSlots().clear();
+	EventBlocks().clear();
 	Event_totalmemallocated = 0;
 	
 	assert( Event_totalmemallocated == 0 );
@@ -1582,6 +1617,7 @@ void Event::initCommandList( void )
 
 Event::Event()
 {
+	InitNodeLinks();
 	info.inuse = 0;
 	info.source = EV_FROM_CODE;
 	info.flags = 0;
@@ -1597,6 +1633,7 @@ Event::Event()
 
 Event::Event( int num )
 {
+	InitNodeLinks();
 	if ( !commandList )
 	{
 		initCommandList();
@@ -1633,6 +1670,7 @@ Event::Event( const Event &ev )
 	int num;
 	int i;
 	
+	InitNodeLinks();
 	//eventnum = ( int )ev;
 	eventnum = ev.eventnum;
 	assert( ( eventnum > 0 ) && ( eventnum <= commandList->NumObjects() ) );
@@ -1667,6 +1705,7 @@ Event::Event( Event *ev )
 	int num;
 	int i;
 	
+	InitNodeLinks();
 	assert( ev );
 	if ( !ev )
 	{
@@ -1705,6 +1744,7 @@ Event::Event( const char *command, int flags, const char *theFormatspec, const c
 {
 	str *t;
 	
+	InitNodeLinks();
 	if ( !commandList )
 	{
 		initCommandList();
@@ -1777,6 +1817,7 @@ Event::Event( const char *command, int flags, const char *theFormatspec, const c
 
 Event::Event( const char *command )
 {
+	InitNodeLinks();
 	if ( !commandList )
 	{
 		initCommandList();
@@ -1807,6 +1848,7 @@ Event::Event( const char *command )
 
 Event::Event( const str &command )
 {
+	InitNodeLinks();
 	if ( !commandList )
 	{
 		initCommandList();
@@ -1837,6 +1879,14 @@ Event::Event( const str &command )
 
 Event::~Event()
 {
+	if ( this != &FreeEventHead && this != &EventQueueHead && this != &ActiveEventHead && this != &NullEvent )
+	{
+		if ( next && prev )
+		{
+			LL_Remove( this, next, prev );
+		}
+	}
+
 	if ( data )
 	{
 		delete data;

@@ -67,8 +67,6 @@ class GameplayManager : public Listener
 		static std::unique_ptr<GameplayManager> _theGameplayManager;		// singleton
 		GameplayDatabase		_gameplayDatabase;
 
-#include <memory>
-
 #ifdef HAZARD_SIM_MODULE
 	//------------------------------------------------------------
 	//            F O R M U L A   S T U F F

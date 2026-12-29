@@ -415,10 +415,8 @@ void EulerToQuat
 
 	{
 	float mat[ 3 ][ 3 ];
-   int *i;
 
-   i = ( int * )ang;
-   if ( !i[ 0 ] && !i[ 1 ] && !i[ 2 ] )
+	if ( ang[ 0 ] == 0.0f && ang[ 1 ] == 0.0f && ang[ 2 ] == 0.0f )
       {
       q[ 0 ] = 0;
       q[ 1 ] = 0;
