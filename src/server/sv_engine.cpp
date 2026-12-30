@@ -66,6 +66,8 @@ int gServerId = 0;
 int gServerCmdSeq = 0;
 int gLastClientCmdNum = 0;
 int gSnapshotMsgNum = 0;
+int gServerTimeMs = 0;
+std::string gActiveMapName;
 int64_t gAccumUsec = 0;
 int64_t gLastSnapTimeUs = 0;
 
@@ -244,7 +246,7 @@ fs::path ResolveExistingSavePath( const char *name, const char *ext )
 
 void SendGamestateToClient()
 {
-	const auto st = gHazardServer.GetStats();
+	const std::string mapName = !gActiveMapName.empty() ? gActiveMapName : gHazardServer.GetStats().mapName;
 
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Gamestate;
@@ -257,7 +259,7 @@ void SendGamestateToClient()
 	msg.gamestate->levelState.systemInfo = sysInfo;
 
 	char srvInfo[MAX_INFO_STRING] = {};
-	Info_SetValueForKey( srvInfo, "mapname", st.mapName.c_str() );
+	Info_SetValueForKey( srvInfo, "mapname", mapName.c_str() );
 	Info_SetValueForKey( srvInfo, "sv_maxclients", "1" );
 	msg.gamestate->levelState.serverInfo = srvInfo;
 
@@ -268,14 +270,14 @@ void SendGamestateToClient()
 
 void SendSnapshotToClient()
 {
-	const auto st = gHazardServer.GetStats();
 	hz_sv::PlayerSnapshot ps;
 	gHazardServer.GetPlayerSnapshot( ps );
 
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Snapshot;
 	msg.snapshot.reliableAcknowledge = gLastClientCmdNum;
-	int64_t snapTimeUs = (int64_t)st.levelTimeMs * 1000LL;
+	// ARCH-04: use tracked server time directly to avoid per-tick O(N) entity scan in GetStats().
+	int64_t snapTimeUs = (int64_t)gServerTimeMs * 1000LL;
 	if ( snapTimeUs < gLastSnapTimeUs )
 		snapTimeUs = gLastSnapTimeUs;
 	gLastSnapTimeUs = snapTimeUs;
@@ -575,6 +577,8 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats, bool isTransition = fal
 	gServerCmdSeq = 0;
 	gLastClientCmdNum = 0;
 	gSnapshotMsgNum = 0;
+	gServerTimeMs = 0;
+	gActiveMapName.clear();
 	gAccumUsec = 0;
 	gLastSnapTimeUs = 0;
 	gFwdMove = 0;
@@ -594,6 +598,10 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats, bool isTransition = fal
 	for ( int i = 0; i < 2; ++i )
 		gHazardServer.RunFrame( 50, 0, 0, 0, 0.0f, 0.0f, 0 );
 
+	const auto st = gHazardServer.GetStats();
+	gServerTimeMs = st.levelTimeMs;
+	gActiveMapName = st.mapName;
+
 	// If the local client stayed in CA_CONNECTED across CL_MapLoading(), push the
 	// new map's gamestate and initial snapshot immediately so cgame reloads the world.
 	if ( gClientConnected )
@@ -602,7 +610,6 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats, bool isTransition = fal
 		SendSnapshotToClient();
 	}
 
-	const auto st = gHazardServer.GetStats();
 	Com_Printf( "EF2 map '%s' live: activeEnts=%d models=%d\n",
 				mapClean.c_str(), st.activeEntities, st.registeredModels );
 	return true;
@@ -663,13 +670,13 @@ void SV_Save_f()
 		std::error_code ec;
 		if ( metaPath.has_parent_path() )
 			fs::create_directories( metaPath.parent_path(), ec );
+		const std::string mn = !gActiveMapName.empty() ? gActiveMapName : gHazardServer.GetStats().mapName;
 		if ( FILE *mf = std::fopen( metaPath.string().c_str(), "wb" ) )
 		{
-			const std::string mn = gHazardServer.GetStats().mapName;
 			std::fwrite( mn.data(), 1, mn.size(), mf );
 			std::fclose( mf );
 		}
-		Com_Printf( "Saved EF2 game to saves/%s.sav (map=%s)\n", slot, gHazardServer.GetStats().mapName.c_str() );
+		Com_Printf( "Saved EF2 game to saves/%s.sav (map=%s)\n", slot, mn.c_str() );
 	}
 	else
 		Com_Printf( S_COLOR_RED "Save failed: %s\n", err.c_str() );
@@ -707,7 +714,8 @@ void SV_Load_f()
 				savedMap.pop_back();
 		}
 	}
-	if ( !savedMap.empty() && ( !gHazardServer.IsMapLoaded() || gHazardServer.GetStats().mapName != savedMap ) )
+	if ( !savedMap.empty() && ( !gHazardServer.IsMapLoaded() ||
+		 ( !gActiveMapName.empty() ? gActiveMapName : gHazardServer.GetStats().mapName ) != savedMap ) )
 	{
 		if ( !SpawnEf2Map( savedMap.c_str(), false, false ) )
 			return;
@@ -726,8 +734,11 @@ void SV_Load_f()
 	std::string err;
 	if ( gHazardServer.ReadLevelSave( relSav, err ) )
 	{
-		// Re-sync client snapshot clock after ReadLevelSave restores levelTimeMs so
-		// cl.frame.serverTime never jumps backwards past cl.oldFrameServerTime.
+		// Re-sync tracked server time and client snapshot clock after ReadLevelSave
+		// restores levelTimeMs so cl.frame.serverTime never jumps backwards.
+		const auto st = gHazardServer.GetStats();
+		gServerTimeMs = st.levelTimeMs;
+		gActiveMapName = st.mapName;
 		gAccumUsec = 0;
 		gLastSnapTimeUs = 0;
 		if ( gClientConnected )
@@ -813,6 +824,8 @@ void SV_Shutdown( const char *finalmsg )
 	gSvInitialized = false;
 	gClientConnected = false;
 	gGamestateSent = false;
+	gServerTimeMs = 0;
+	gActiveMapName.clear();
 	gLastSnapTimeUs = 0;
 	Cvar_Set( "sv_running", "0" );
 }
@@ -927,6 +940,7 @@ void SV_Frame( int64_t usec )
 			SV_Shutdown( "EF2 simulation error.\n" );
 			return;
 		}
+		gServerTimeMs += tickMs;
 		stepped = true;
 	}
 
@@ -1022,9 +1036,9 @@ qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, 
 {
 	if ( !gHazardServer.IsMapLoaded() )
 		return qfalse;
-	const auto st = gHazardServer.GetStats();
+	const std::string mn = !gActiveMapName.empty() ? gActiveMapName : gHazardServer.GetStats().mapName;
 	if ( mapName && mapNameSize > 0 )
-		Q_strncpyz( mapName, st.mapName.c_str(), mapNameSize );
+		Q_strncpyz( mapName, mn.c_str(), mapNameSize );
 	if ( serverId )
 		*serverId = gServerId;
 	hz_sv::PlayerSnapshot ps;

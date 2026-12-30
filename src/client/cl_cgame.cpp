@@ -32,8 +32,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "ui/rml/cl_rml.h"
 #include "vmachine.h"
 
-vm_t	cgvm;
-
 extern void S_UpdateAmbientSet ( const char *name, vec3_t origin );
 extern void AS_ParseSets( void );
 extern void	AS_AddPrecacheEntry( const char *name );
@@ -230,13 +228,9 @@ CL_InitCGame
 Should only be called by CL_StartHunkUsers
 ====================
 */
-extern qboolean Sys_LowPhysicalMemory();
 void CL_InitCGame( void ) {
 	const char			*info;
 	const char			*mapname;
-	//int		t1, t2;
-
-	//t1 = Sys_Milliseconds();
 
 	// put away the console
 	Con_Close();
@@ -286,9 +280,6 @@ void CL_InitCGame( void ) {
 	// will cause the server to send us the first snapshot
 	cls.state = CA_PRIMED;
 
-	//t2 = Sys_Milliseconds();
-
-	//Com_Printf( "CL_InitCGame: %5.2f seconds\n", (t2-t1)/1000.0 );
 	Com_LoadPhase( "uploading images and paging memory in" );
 	// have the renderer touch all its images, so they are present
 	// on the card even if the driver does deferred loading
@@ -299,10 +290,7 @@ void CL_InitCGame( void ) {
 	FS_PreloadClearRetained();
 
 	// make sure everything is paged in
-//	if (!Sys_LowPhysicalMemory())
-	{
-		Com_TouchMemory();
-	}
+	Com_TouchMemory();
 
 	// clear anything that got printed
 	Con_ClearNotify ();

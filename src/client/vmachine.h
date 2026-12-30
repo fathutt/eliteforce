@@ -21,30 +21,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// vmachine.h -- virtual machine header for client
+// vmachine.h -- direct in-process cgame dispatch wrapper
 #ifndef __VMACHINE_H__
 #define __VMACHINE_H__
+
+#include <cstddef>
+#include <utility>
 
 #include "../core/q_shared.h"
 #include "engine/api/cg_public.h"
 
-/*
-==============================================================
-
-VIRTUAL MACHINE
-
-==============================================================
-*/
 typedef struct vm_s {
-	// NOTE: arm64 mac has a different calling convention for fixed parameters vs. variadic parameters.
-	//       As the cgame entryPoints (vmMain) in jk2 and jka use fixed arg0 to arg7 we can't use "..." around here or we end up with undefined behavior.
-	//       See: https://developer.apple.com/documentation/apple-silicon/addressing-architectural-differences-in-your-macos-code
+	// Fixed-arity signature avoids arm64 fixed-vs-variadic ABI mismatch.
 	intptr_t	(*entryPoint)( int callNum, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7 );
 } vm_t;
 
 extern vm_t cgvm;
 
-intptr_t	VM_CallArray( int callnum, const intptr_t args[8] );
 void		CL_ShutdownCGame( void );
 
 namespace df3_vm_detail {
@@ -56,13 +49,21 @@ namespace df3_vm_detail {
 	inline intptr_t ToArg( const T *p ) { return reinterpret_cast<intptr_t>( p ); }
 	template <typename T>
 	inline intptr_t ToArg( T v ) { return static_cast<intptr_t>( v ); }
+
+	template <size_t... Is, typename... Args>
+	inline intptr_t DispatchDirect( int callnum, std::index_sequence<Is...>, Args... args ) {
+		if ( !cgvm.entryPoint ) {
+			return -1;
+		}
+		return cgvm.entryPoint( callnum, ToArg( args )..., ( (void)Is, intptr_t{ 0 } )... );
+	}
 }
 
 template <typename... Args>
 inline intptr_t VM_Call( int callnum, Args... rest ) {
 	static_assert( sizeof...( rest ) <= 8, "VM_Call accepts at most 8 arguments" );
-	intptr_t args[8] = { df3_vm_detail::ToArg( rest )... };
-	return VM_CallArray( callnum, args );
+	return df3_vm_detail::DispatchDirect(
+		callnum, std::make_index_sequence<8 - sizeof...( rest )>{}, rest... );
 }
 
 #endif //__VMACHINE_H__

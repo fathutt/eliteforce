@@ -104,6 +104,7 @@ set(HZ_SIM_SOURCES
 	"${GameDir}/sim/hub_dialogue.cpp"
 	"${GameDir}/sim/hub_schedule.cpp"
 	"${GameDir}/sim/hull_breach.cpp"
+	"${GameDir}/sim/hz_sim_bridge.cpp"
 	"${GameDir}/sim/interpreter.cpp"
 	"${GameDir}/sim/inventoryitem.cpp"
 	"${GameDir}/sim/item.cpp"

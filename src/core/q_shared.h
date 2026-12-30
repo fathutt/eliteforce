@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_math.h"
 #include "core/q_color.h"
 #include "core/q_string.h"
-// The numbers that differ between Jedi Outcast and Jedi Academy, in one table.
+// Per-game entity and asset capacity limits.
 #include "core/game_limits.h"
 #include <cstdint>
 
@@ -77,14 +77,11 @@ inline constexpr float DF3_UsRatio( int64_t num, int64_t den ) { return static_c
 
 #endif
 
-// Gore: model decals, the marks a blaster leaves. Unconditional now.
-#define _G2_GORE
-
 // The engine's own name, and where it keeps the player's things.
-const char *Com_ProductName( void );	// "df3_jo" / "df3_ja"
+const char *Com_ProductName( void );
 const char *Com_WindowTitle( void );
 void		Com_SetWindowTitle( const char *title );
-const char *Com_GameId( void );			// directory id under data/ and user/ ("ja", "jo", ...)
+const char *Com_GameId( void );			// active game directory id under data/ ("ef2", "ef1")
 void		Com_SetGameId( const char *id );
 void		Com_ClearGameId( void );
 qboolean	Com_GameChosen( void );		// qtrue once com_game has been selected
@@ -108,12 +105,6 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 #define ARRAY_LEN( x ) ( sizeof( x ) / sizeof( *(x) ) )
 #define STRING( a ) #a
 #define XSTRING( a ) STRING( a )
-
-#ifndef FINAL_BUILD
-#ifdef _WIN32
-#define G2_PERFORMANCE_ANALYSIS
-#endif
-#endif
 
 #include <assert.h>
 #include <math.h>
@@ -622,9 +613,6 @@ typedef struct {
 
 #define MAX_WORLD_FX		DF3_MAX_WORLD_FX
 
-/*
-Ghoul2 Insert Start
-*/
 #define	MAX_CHARSKINS		64		// character skins
 
 // Typed server->client level state slots (ARC-93).
@@ -1062,13 +1050,7 @@ typedef struct stringID_table_s
 int GetIDForString ( const stringID_table_t *table, const char *string );
 const char *GetStringForID( const stringID_table_t *table, int id );
 
-// The name of an animation, for a diagnostic print, WITHOUT subscripting the
-// table by the enumerator. animTableOutcast[anim].name is correct only while
-// the table is dense AND in enum order, which is true today and stops being
-// true the moment the two games' anims.h become one union - see CI-34. Every
-// caller of this is inside a Com_Printf or gi.Printf, so it never returns NULL:
-// a null pointer through %s is undefined behaviour, and a wrong animation name
-// in a debug line is not worth a crash.
+// Safe diagnostic lookup by animation ID; never returns NULL so callers can pass it to %s.
 const char *Anim_NameForID( const stringID_table_t *table, int id );
 
 #define iSG_COMMENT_SIZE		64
@@ -1083,12 +1065,7 @@ const char *Anim_NameForID( const stringID_table_t *table, int id );
 
 
 
-/*
-Ghoul2 Insert Start
-*/
-
-// For ghoul2 axis use
-
+// Axis orientation enum (matched by dfo_rt::BoneOrient).
 enum Eorientations
 {
 	ORIGIN = 0,
@@ -1099,9 +1076,6 @@ enum Eorientations
 	NEGATIVE_Z,
 	NEGATIVE_Y
 };
-/*
-Ghoul2 Insert End
-*/
 
 #define MAX_PARSEFILES	16
 typedef struct parseData_s

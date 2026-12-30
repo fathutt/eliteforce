@@ -166,7 +166,6 @@ std::unordered_map<int, EntOverlayTracker> gEntOverlays;
 df3::CampaignConfig gCampaignConfig;
 
 cg_dmg::CgDmgCascade gDmgCascade;
-df3::physics::DebrisPool gDmgDebrisPool;
 std::vector<hz_sv::DmgPanelEventSnapshot> gDmgPanelScratch;
 std::vector<hz_sv::HullBreachSnapshot> gHullBreachScratch;
 bool gPrevZeroG = false;
@@ -1702,111 +1701,19 @@ void InitDmgCascadeBridge()
 			Trap( CG_R_ADDDFOSCORCH, (intptr_t)&sc );
 		}
 	};
+	cb.spawnBreakableDebris = []( const float origin[3], const float dir[3], int count, bool inVacuum, void * ) {
+		hz_sv::DebrisHost_SpawnBreakableChunks( origin, dir, count, inVacuum );
+	};
+	cb.spawnGlassShatter = []( const float origin[3], const float normal[3], float radius, void * ) {
+		hz_sv::DebrisHost_SpawnGlassShatter( origin, normal, radius );
+	};
+	cb.spawnHullSectionDebris = []( const float origin[3], const float velocity[3], float scale, void * ) {
+		hz_sv::DebrisHost_SpawnHullSectionPiece( origin, velocity, scale );
+	};
 	cb.screenShake = []( float intensity, int /*durationMs*/, void * ) {
 		CG_Camera_AddTrauma( std::clamp( intensity, 0.0f, 1.0f ) );
 	};
-	cg_dmg::BindDebrisPoolCallbacks( cb, &gDmgDebrisPool );
 	gDmgCascade.SetCallbacks( cb );
-}
-
-void RenderDmgDebrisPool( const vec3_t viewOrg, bool inVacuum )
-{
-	if ( !gDmgDebrisPool.IsInitialized() )
-		return;
-	if ( gDmgDebrisPool.ActivePieceCount() == 0 && gDmgDebrisPool.ActiveParticleCount() == 0 )
-		return;
-
-	const qhandle_t shAlpha = gWhiteShader;
-	const qhandle_t hSpark = ResolveShaderHandle( "spark" );
-	const qhandle_t shAdd = ( hSpark > 0 ) ? hSpark : gWhiteShader;
-	if ( shAlpha <= 0 )
-		return;
-
-	constexpr float kMaxDrawDistSq = 3500.0f * 3500.0f;
-	for ( const df3::physics::DebrisPiece &p : gDmgDebrisPool.Pieces() )
-	{
-		if ( !p.active || !p.bodySpawned || p.alpha <= 0.02f || p.scaleFade <= 0.05f )
-			continue;
-		const float dx = p.position[0] - viewOrg[0];
-		const float dy = p.position[1] - viewOrg[1];
-		const float dz = p.position[2] - viewOrg[2];
-		if ( dx * dx + dy * dy + dz * dz > kMaxDrawDistSq )
-			continue;
-
-		const float qx = p.rotationXYZW[0], qy = p.rotationXYZW[1], qz = p.rotationXYZW[2], qw = p.rotationXYZW[3];
-		const float nzX = 2.0f * ( qx * qz + qw * qy );
-		const float nzY = 2.0f * ( qy * qz - qw * qx );
-		const float nzZ = 1.0f - 2.0f * ( qx * qx + qy * qy );
-		const float rxX = 1.0f - 2.0f * ( qy * qy + qz * qz );
-		const float rxY = 2.0f * ( qx * qy + qw * qz );
-
-		refFxInstance_t inst{};
-		inst.posRadius[0] = p.position[0];
-		inst.posRadius[1] = p.position[1];
-		inst.posRadius[2] = p.position[2];
-		inst.posRadius[3] = std::max( 1.2f, std::max( p.scale[0], p.scale[1] ) * p.scaleFade );
-		inst.axisOrEnd[0] = nzX;
-		inst.axisOrEnd[1] = nzY;
-		inst.axisOrEnd[2] = nzZ;
-		inst.axisOrEnd[3] = std::atan2( rxY, rxX );
-		const bool isGlass = ( p.kind == df3::physics::DebrisKind::GlassShard );
-		inst.color[0] = ( isGlass ? 0.72f : 0.36f ) * p.tintRGBA[0] + p.heat * 1.1f;
-		inst.color[1] = ( isGlass ? 0.90f : 0.40f ) * p.tintRGBA[1] + p.heat * 0.4f;
-		inst.color[2] = ( isGlass ? 1.00f : 0.45f ) * p.tintRGBA[2] + p.heat * 0.1f;
-		inst.color[3] = std::clamp( p.alpha, 0.0f, 1.0f );
-		inst.fxParams[0] = static_cast<float>( RFX_MODE_ORIENTED_QUAD );
-		inst.fxParams[1] = -1.0f;
-		inst.fxParams[2] = 1.0f;
-		inst.fxParams[3] = p.ageSec;
-		Trap( CG_R_ADDFXINSTANCES, (intptr_t)shAlpha, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ALPHA );
-	}
-
-	for ( const df3::physics::DebrisParticle &pt : gDmgDebrisPool.Particles() )
-	{
-		if ( pt.lifetimeSec <= 1e-4f || pt.ageSec >= pt.lifetimeSec )
-			continue;
-		if ( inVacuum && pt.kind == df3::physics::ParticleKind::Smoke )
-			continue;
-		const float t = std::clamp( pt.ageSec / pt.lifetimeSec, 0.0f, 1.0f );
-		const float fade = std::clamp( pt.color[3] * ( 1.0f - t ), 0.0f, 1.0f );
-		if ( fade <= 0.01f )
-			continue;
-
-		refFxInstance_t inst{};
-		inst.posRadius[0] = pt.position[0];
-		inst.posRadius[1] = pt.position[1];
-		inst.posRadius[2] = pt.position[2];
-		inst.posRadius[3] = std::max( 0.5f, pt.radius + ( pt.endRadius - pt.radius ) * t );
-		inst.fxParams[2] = 1.0f;
-		inst.fxParams[3] = pt.ageSec;
-
-		if ( pt.kind == df3::physics::ParticleKind::Spark )
-		{
-			const float spd = std::sqrt( pt.velocity[0] * pt.velocity[0] + pt.velocity[1] * pt.velocity[1] + pt.velocity[2] * pt.velocity[2] );
-			const float inv = ( spd > 1e-3f ) ? ( std::clamp( spd * 0.03f, 3.0f, 28.0f ) / spd ) : 0.0f;
-			inst.axisOrEnd[0] = pt.position[0] - pt.velocity[0] * inv;
-			inst.axisOrEnd[1] = pt.position[1] - pt.velocity[1] * inv;
-			inst.axisOrEnd[2] = pt.position[2] - pt.velocity[2] * inv;
-			inst.axisOrEnd[3] = inst.posRadius[3] * 0.35f;
-			inst.color[0] = pt.color[0] * 1.4f;
-			inst.color[1] = pt.color[1] * 1.3f;
-			inst.color[2] = pt.color[2] * 1.2f;
-			inst.color[3] = fade;
-			inst.fxParams[0] = static_cast<float>( RFX_MODE_VELOCITY_STREAK | ( inVacuum ? ( 16 << 3 ) : 0 ) );
-			inst.fxParams[1] = 8.0f;
-			Trap( CG_R_ADDFXINSTANCES, (intptr_t)shAdd, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ADDITIVE );
-		}
-		else
-		{
-			inst.color[0] = pt.color[0];
-			inst.color[1] = pt.color[1];
-			inst.color[2] = pt.color[2];
-			inst.color[3] = fade;
-			inst.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD | ( 16 << 3 ) );
-			inst.fxParams[1] = 8.0f;
-			Trap( CG_R_ADDFXINSTANCES, (intptr_t)shAlpha, (intptr_t)&inst, 1, RFX_FLAG_BLEND_ALPHA );
-		}
-	}
 }
 
 void EmitWeaponSteamVent( const vec3_t origin, const vec3_t dir, bool inVacuum )
@@ -2738,7 +2645,6 @@ void HzCg_Init()
 	gWhiteShader = (qhandle_t)Trap( CG_R_REGISTERSHADER, (intptr_t)"white" );
 	cg_fx::CG_Fx_Init( BuildFxHostCallbacks(), gWhiteShader );
 	InitDmgCascadeBridge();
-	gDmgDebrisPool.Shutdown();
 	gPrevZeroG = false;
 	gPrevMissionFailed = false;
 	gWasDialogueDirectorActive = false;
@@ -2814,7 +2720,6 @@ void HzCg_Init()
 
 void HzCg_Shutdown()
 {
-	gDmgDebrisPool.Shutdown();
 	gDmgCascade.Reset();
 	gPrevMissionFailed = false;
 	gWasDialogueDirectorActive = false;
@@ -2893,9 +2798,8 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	if ( !sv || !sv->IsMapLoaded() )
 		return;
 
-	hz_sv::PlayerSnapshot ps;
-	sv->GetPlayerSnapshot( ps );
-	gFramePlayerSnap = ps;
+	sv->GetPlayerSnapshot( gFramePlayerSnap );
+	const hz_sv::PlayerSnapshot &ps = gFramePlayerSnap;
 
 	const bool missionFailedNow = ps.valid && ps.missionFailed;
 	if ( missionFailedNow && !gPrevMissionFailed )
@@ -2908,38 +2812,13 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 	gPrevMissionFailed = missionFailedNow;
 
-	if ( !gDmgDebrisPool.IsInitialized() )
-	{
-		if ( df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
-			gDmgDebrisPool.InitShared( *pw, 128, 512 );
-	}
 	const bool isZeroG = ps.valid && ( ps.zeroGMode != 0 || ps.inVacuum );
 	if ( isZeroG != gPrevZeroG )
 	{
 		gPrevZeroG = isZeroG;
-		cg_dmg::SyncDebrisPoolZeroG( &gDmgDebrisPool, isZeroG );
-		if ( df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
-			pw->SetGravity( 0.0f, 0.0f, isZeroG ? 0.0f : df3::physics::kDefaultGravityUnits );
+		hz_sv::DebrisHost_SetZeroG( isZeroG );
 	}
-	if ( dtSec > 0.0f )
-	{
-		const uint32_t dmgActivePieces = gDmgDebrisPool.IsInitialized() ? gDmgDebrisPool.ActivePieceCount() : 0u;
-		const bool hasDmgDebris = gDmgDebrisPool.IsInitialized() &&
-			( dmgActivePieces > 0u || gDmgDebrisPool.ActiveParticleCount() > 0u );
-		if ( hasDmgDebris )
-			gDmgDebrisPool.PreStep( dtSec );
-		const bool ragdollSteppedJolt = CG_Ragdoll_Step( dtSec );
-		if ( hasDmgDebris )
-		{
-			if ( dmgActivePieces > 0u && !ragdollSteppedJolt )
-				hz_sv::StepSharedPhysics( dtSec );
-			gDmgDebrisPool.PostStep( dtSec, std::clamp( dtSec, 0.0f, 0.05f ), nullptr );
-		}
-	}
-	else
-	{
-		CG_Ragdoll_Step( 0.0f );
-	}
+	CG_Ragdoll_Step( dtSec > 0.0f ? dtSec : 0.0f );
 
 	CG_Anim_BeginFrame( dtSec, serverTimeUs );
 	++gEntityLerpFrameSeq;
@@ -3750,10 +3629,10 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 					{
 						const uint64_t newlyHidden = e.hiddenSurfaceMask & ~ovTrack.prevHiddenMask;
 						ovTrack.prevHiddenMask = e.hiddenSurfaceMask;
-						if ( newlyHidden != 0 && dtSec > 0.0f && gDmgDebrisPool.IsInitialized() )
+						if ( newlyHidden != 0 && dtSec > 0.0f )
 						{
 							const float pieceVel[3] = { 65.0f, -45.0f, 75.0f };
-							gDmgDebrisPool.SpawnHullSectionPiece( ent.origin, pieceVel, std::max( e.scale, 1.0f ) );
+							hz_sv::DebrisHost_SpawnHullSectionPiece( ent.origin, pieceVel, std::max( e.scale, 1.0f ) );
 							EmitSparkOrVaporInstances( ent.origin, ent.axis[2], 14, ps.valid && ps.inVacuum, false );
 						}
 					}
@@ -4250,7 +4129,6 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 	}
 	gDmgCascade.StepJets( rd.time );
-	RenderDmgDebrisPool( rd.vieworg, ps.valid && ps.inVacuum );
 	RenderPatternEnhancerFilaments( gEntScratch );
 
 	const bool curSyncPulse = ps.valid && ps.collectiveSyncPulse;
@@ -4556,9 +4434,12 @@ void HzCg_FillHudState( hudState_t *hud )
 	hud->altAmmo = -1;
 
 	hz_sv::HazardServer *sv = hz_sv::ActiveServer();
-	hz_sv::PlayerSnapshot ps;
-	if ( sv && sv->GetPlayerSnapshot( ps ) && ps.valid )
+	const hz_sv::PlayerSnapshot *psPtr = gFramePlayerSnap.valid
+		? &gFramePlayerSnap
+		: ( sv ? sv->GetCachedPlayerSnapshot() : nullptr );
+	if ( psPtr && psPtr->valid )
 	{
+		const hz_sv::PlayerSnapshot &ps = *psPtr;
 		hud->mode = ( ps.cinematic || ps.useCamera || ps.letterbox > 0.01f ) ? 0 : 1;
 		hud->health = ps.health;
 		hud->maxHealth = 100;
@@ -4722,9 +4603,12 @@ void HzCg_FillDatapadState( datapadState_t *dp )
 	if ( !sv || !sv->IsMapLoaded() )
 		return;
 
-	hz_sv::PlayerSnapshot ps;
-	if ( sv->GetPlayerSnapshot( ps ) && ps.valid )
+	const hz_sv::PlayerSnapshot *psPtr = gFramePlayerSnap.valid
+		? &gFramePlayerSnap
+		: sv->GetCachedPlayerSnapshot();
+	if ( psPtr && psPtr->valid )
 	{
+		const hz_sv::PlayerSnapshot &ps = *psPtr;
 		dp->health = ps.health;
 		dp->maxHealth = 100;
 		dp->armor = ps.armor;
@@ -4796,6 +4680,11 @@ void HzCg_FillDatapadState( datapadState_t *dp )
 }
 
 } // namespace
+
+const hz_sv::PlayerSnapshot &CG_GetFramePlayerSnapshot()
+{
+	return gFramePlayerSnap;
+}
 
 extern "C" void QDECL dllEntry( intptr_t (QDECL *syscallptr)( const intptr_t *args ) )
 {

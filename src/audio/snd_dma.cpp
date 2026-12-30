@@ -1152,20 +1152,57 @@ static qboolean S_LoopSoundIsSilent( sfx_t *sfx )
 	return qtrue;
 }
 
+// Rank loop sounds for eviction when MAX_LOOP_SOUNDS (64) is saturated on
+// large stitched maps: local/listener loops always win, otherwise smaller
+// range-normalized squared distance to the listener wins.
+static float S_LoopSoundEvictionMetric( const vec3_t origin, int entnum, soundChannel_t chan, qboolean isAmbient )
+{
+	if ( ( !isAmbient && entnum == listener_number ) || S_IsLocalNonDiegeticChannel( chan ) )
+		return -1.0f;
+
+	float refDist = SOUND_FULLVOLUME, maxDist = SOUND_FULLVOLUME + ( 1.0f / SOUND_ATTENUATE );
+	S_ChannelAttenuation( chan, &refDist, &maxDist );
+
+	const float dx = origin[0] - listener_origin[0];
+	const float dy = origin[1] - listener_origin[1];
+	const float dz = origin[2] - listener_origin[2];
+	const float d2 = dx * dx + dy * dy + dz * dz;
+	const float invMax2 = ( maxDist > 1.0f ) ? ( 1.0f / ( maxDist * maxDist ) ) : 1.0f;
+	return d2 * invMax2;
+}
+
+static int S_FindLoopSoundSlot( const vec3_t origin, int entnum, soundChannel_t chan, qboolean isAmbient )
+{
+	if ( numLoopSounds < MAX_LOOP_SOUNDS )
+		return numLoopSounds;
+
+	const float newMetric = S_LoopSoundEvictionMetric( origin, entnum, chan, isAmbient );
+	int farthestIdx = -1;
+	float farthestMetric = newMetric;
+	for ( int i = 0; i < MAX_LOOP_SOUNDS; i++ )
+	{
+		const loopSound_t &cur = loopSounds[i];
+		const float curMetric = S_LoopSoundEvictionMetric( cur.origin, cur.entnum, cur.entchan, cur.isAmbient );
+		if ( curMetric > farthestMetric )
+		{
+			farthestMetric = curMetric;
+			farthestIdx = i;
+		}
+	}
+	return farthestIdx;
+}
+
 void S_AddLoopingSound( int entityNum, const vec3_t origin, const vec3_t /*velocity*/,
 	sfxHandle_t sfxHandle, soundChannel_t chan )
 {
 	if ( !s_soundStarted || s_soundMuted )
 		return;
-	if ( numLoopSounds >= MAX_LOOP_SOUNDS )
-	{
-#ifndef FINAL_BUILD
-		Com_Printf( "S_AddLoopingSound: MAX_LOOP_SOUNDS\n" );
-#endif
-		return;
-	}
 	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		Com_Error( ERR_DROP, "S_AddLoopingSound: handle %i out of range", sfxHandle );
+
+	const int slot = S_FindLoopSoundSlot( origin, entityNum, chan, qfalse );
+	if ( slot < 0 )
+		return;
 
 	sfx_t *sfx = &s_knownSfx[sfxHandle];
 	if ( !sfx->bInMemory )
@@ -1175,7 +1212,10 @@ void S_AddLoopingSound( int entityNum, const vec3_t origin, const vec3_t /*veloc
 	if ( S_LoopSoundIsSilent( sfx ) )
 		return;
 
-	loopSound_t &ls = loopSounds[numLoopSounds++];
+	if ( slot == numLoopSounds )
+		numLoopSounds++;
+
+	loopSound_t &ls = loopSounds[slot];
 	VectorCopy( origin, ls.origin );
 	ls.sfx       = sfx;
 	ls.volume    = SOUND_MAXVOL;
@@ -1188,10 +1228,12 @@ void S_AddAmbientLoopingSound( const vec3_t origin, unsigned char volume, sfxHan
 {
 	if ( !s_soundStarted || s_soundMuted )
 		return;
-	if ( numLoopSounds >= MAX_LOOP_SOUNDS )
-		return;
 	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
 		Com_Error( ERR_DROP, "S_AddAmbientLoopingSound: handle %i out of range", sfxHandle );
+
+	const int slot = S_FindLoopSoundSlot( origin, -1, CHAN_AMBIENT, qtrue );
+	if ( slot < 0 )
+		return;
 
 	sfx_t *sfx = &s_knownSfx[sfxHandle];
 	if ( !sfx->bInMemory )
@@ -1201,7 +1243,10 @@ void S_AddAmbientLoopingSound( const vec3_t origin, unsigned char volume, sfxHan
 	if ( S_LoopSoundIsSilent( sfx ) )
 		return;
 
-	loopSound_t &ls = loopSounds[numLoopSounds++];
+	if ( slot == numLoopSounds )
+		numLoopSounds++;
+
+	loopSound_t &ls = loopSounds[slot];
 	VectorCopy( origin, ls.origin );
 	ls.sfx       = sfx;
 	ls.volume    = volume;

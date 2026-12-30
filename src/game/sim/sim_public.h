@@ -635,4 +635,218 @@ typedef struct {
 
 game_export_t *GetGameApi (game_import_t *import);
 
+// =========================================================================
+// ARCH-04: Pure C/POD server-to-sim bridge ABI (implemented in hz_sim_bridge.cpp).
+// Keeps src/server/hz_server.cpp strictly isolated from internal sim/ headers.
+// =========================================================================
+
+#define HZ_SIM_PMF_LEVELEXIT        ( 1 << 12 )
+#define HZ_SIM_PMF_ZOOM             ( 1 << 23 )
+#define HZ_SIM_PMF_NIGHTVISION      ( 1 << 27 )
+
+#define HZ_SIM_EF_CLOAK_ACTIVE      ( 1 << 16 )
+#define HZ_SIM_EF_CLOAK_FLICKER     ( 1 << 17 )
+#define HZ_SIM_EF_TACHYON_TAGGED    ( 1 << 18 )
+#define HZ_SIM_EF_MAG_BOOTS_ACTIVE  ( 1 << 19 )
+#define HZ_SIM_EF_SUIT_SHIELD       ( 1 << 20 )
+#define HZ_SIM_EF_ACTOR_DOWNED      ( 1 << 21 )
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct
+{
+	int active;
+	float origin[3];
+	float radius;
+	int freqBand;
+} HzSimBorgPulseOut;
+
+typedef struct
+{
+	int actingPose;
+	int emotionTag;
+	float emotionWeight;
+	unsigned int facialProfileFlags;
+	int hasHandIk;
+	int handIkSide;
+	float handIkWorldPos[3];
+	float handIkWorldNormal[3];
+	float lcarsTapRateHz;
+	int hasGazeOverride;
+	float gazeWorldPos[3];
+} HzSimActorActingOut;
+
+typedef struct
+{
+	char name[16];
+	int role;
+	int healthPct;
+	int shieldPct;
+	int status;
+} HzSimSquadMemberOut;
+
+typedef struct
+{
+	float origin[3];
+	float eyePos[3];
+	float eyeFwd[3];
+	float eyeRight[3];
+	float eyeUp[3];
+	float fov;
+	int levelTimeMs;
+	int adaptedWarnExpireMs;
+	const char *weaponName;
+} HzSimPlayerQueryIn;
+
+typedef struct
+{
+	float weaponHeat;
+	int weaponOverheated;
+	int weaponOverheatState;
+	float weaponVentProgress;
+	float coolWinMin;
+	float coolWinMax;
+	int weaponMode;
+	int weaponFreqBand;
+
+	int zeroGMode;
+	int inVacuum;
+	float o2Pct;
+	int helmetSealed;
+	float magNormal[3];
+
+	int deckAlertLevel;
+	float sectorPressure;
+	int crisisTelegraphKind;
+	float crisisTelegraphSec;
+	int holoDecoyActive;
+	float holoDecoyPos[3];
+	float holoDecoyYaw;
+	float holoDecoyRemainingSec;
+	int tacticalTurretActive;
+	float tacticalTurretPos[3];
+	float tacticalTurretYaw;
+	int supplyCrateActive;
+	float supplyCratePos[3];
+	float thermalCoreCooldownSec;
+	float replicatorBuffRemainingSec;
+
+	int shieldAdaptedWarn;
+
+	HzSimSquadMemberOut squadMembers[3];
+	int squadStance;
+	int downedBleedoutPct;
+	int ctxMarkerValid;
+	int ctxMarkerKind;
+	float ctxMarkerPos[3];
+	float ctxMarkerScreenX;
+	float ctxMarkerScreenY;
+	int focusProgressPct;
+	float focusCooldownSec;
+	char useableHint[96];
+
+	int epsBudgetMW;
+	int epsAlloc[4];
+	int epsBlackout;
+
+	int techData;
+	int bioData;
+	int tactData;
+	unsigned int unlockedModulesMask;
+	unsigned int equippedModulesMask;
+	unsigned int perksMask;
+	unsigned int squadPerksMask;
+
+	int tachyonTargetsVisible;
+	int enhancersPlaced;
+
+	int dialogActive;
+	char dialogSpeaker[64];
+	char dialogPrompt[256];
+	int dialogChoiceCount;
+	char dialogChoices[4][128];
+
+	int holoMode;
+	int holoMalfunction;
+	int missionFailed;
+} HzSimPlayerTelemetryOut;
+
+typedef struct
+{
+	float from[3];
+	float to[3];
+	int powered;
+	int kind;
+} HzSimEpsConduitOut;
+
+typedef struct
+{
+	float pos[3];
+	float fuseSec;
+} HzSimThermalCoreOut;
+
+typedef struct
+{
+	char name[64];
+	char displayName[64];
+	char icon[64];
+	int ammo;
+	int maxAmmo;
+	int active;
+	int available;
+} HzSimWeaponSlotOut;
+
+typedef struct
+{
+	char name[64];
+	char icon[64];
+	int count;
+} HzSimInventorySlotOut;
+
+typedef struct
+{
+	float origin[3];
+	float radius;
+} HzSimDmgPanelEventOut;
+
+typedef struct
+{
+	int id;
+	float origin[3];
+	int stage;
+	float pullRadius;
+} HzSimHullBreachOut;
+
+typedef struct
+{
+	float origin[3];
+	float radius;
+	float costMultiplier;
+	int isBreach;
+} HzSimNavHazardOut;
+
+void HzSim_ResetWeaponOverheat( void );
+int HzSim_HandleUseRisingEdge( const float eye[3], const float fwd[3], float nowSec );
+void HzSim_PollBorgPulses( HzSimBorgPulseOut *outPulse, int *outAdaptedWarn );
+int HzSim_HandleConsoleCommand( int argc, const char *const *argv, int levelTimeMs, int *outClearAdaptedWarn );
+void HzSim_GetLevelFlags( int *outMissionFailed, int *outCinematic );
+unsigned int HzSim_InferFacialProfileFlags( const char *modelPath );
+int HzSim_GetActorActingState( int entNum, HzSimActorActingOut *out );
+void HzSim_FillPlayerSimTelemetry( const HzSimPlayerQueryIn *in, HzSimPlayerTelemetryOut *out );
+int HzSim_GetEpsConduits( HzSimEpsConduitOut *out, int maxCount );
+int HzSim_GetThermalCores( HzSimThermalCoreOut *out, int maxCount );
+void HzSim_GetPlayerInventory( const char *activeWeaponName,
+							   HzSimWeaponSlotOut *outWeapons, int maxWeapons, int *outWeaponCount,
+							   int *outActiveWeaponIndex, unsigned int *outWeaponsMask,
+							   HzSimInventorySlotOut *outInv, int maxInv, int *outInvCount );
+int HzSim_DrainDmgPanelEvents( HzSimDmgPanelEventOut *out, int maxCount );
+int HzSim_GetHullBreaches( HzSimHullBreachOut *out, int maxCount );
+int HzSim_GetNavHazards( HzSimNavHazardOut *out, int maxCount );
+
+#ifdef __cplusplus
+}
+#endif
+
 #endif // __G_PUBLIC_H__

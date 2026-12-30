@@ -28,57 +28,82 @@ constexpr int kFrameExplicitBit = 1 << 13;
 constexpr int kFrameMask = 0x1FFF;
 constexpr double kStaleEntityTimeSec = 5.0;
 
-std::string ToLowerAscii(const char* s)
+inline char LowerAsciiChar(char c)
 {
-    if (!s) {
-        return {};
-    }
-    std::string out(s);
-    for (char& c : out) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return out;
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c;
 }
 
-bool StartsWith(const std::string& s, const char* prefix)
+bool StartsWithIcaseAscii(const char* hay, const char* prefix)
 {
-    const size_t n = std::strlen(prefix);
-    return s.size() >= n && s.compare(0, n, prefix) == 0;
+    if (!hay || !prefix) {
+        return false;
+    }
+    while (*prefix) {
+        if (LowerAsciiChar(*hay++) != LowerAsciiChar(*prefix++)) {
+            return false;
+        }
+    }
+    return true;
 }
 
-bool ContainsAny(const std::string& s, std::initializer_list<const char*> needles)
+bool ContainsIcaseAscii(const char* hay, const char* needle)
 {
-    for (const char* n : needles) {
-        if (s.find(n) != std::string::npos) {
+    if (!hay || !needle) {
+        return false;
+    }
+    if (!*needle) {
+        return true;
+    }
+    for (const char* p = hay; *p; ++p) {
+        const char* h = p;
+        const char* n = needle;
+        while (*h && *n && LowerAsciiChar(*h) == LowerAsciiChar(*n)) {
+            ++h;
+            ++n;
+        }
+        if (!*n) {
             return true;
         }
     }
     return false;
 }
 
-bool IsOneShotClipName(const std::string& low)
+bool ContainsAnyIcaseAscii(const char* hay, std::initializer_list<const char*> needles)
 {
-    if (low.empty()) {
-        return false;
+    for (const char* n : needles) {
+        if (ContainsIcaseAscii(hay, n)) {
+            return true;
+        }
     }
-    return StartsWith(low, "death") || StartsWith(low, "dead") || StartsWith(low, "pain") ||
-           StartsWith(low, "raise") || StartsWith(low, "putaway") || StartsWith(low, "reload") ||
-           StartsWith(low, "draw") || StartsWith(low, "holster") || StartsWith(low, "land") ||
-           StartsWith(low, "jump") || StartsWith(low, "twitch") || StartsWith(low, "flinch") ||
-           StartsWith(low, "stun");
+    return false;
 }
 
-bool IsPainAnimName(const std::string& low)
+bool IsOneShotClipName(const char* name)
 {
-    return StartsWith(low, "pain") || StartsWith(low, "flinch") || StartsWith(low, "hit");
-}
-
-bool IsIdleAnimName(const std::string& low)
-{
-    if (low.empty() || StartsWith(low, "death") || StartsWith(low, "dead")) {
+    if (!name || !*name) {
         return false;
     }
-    return ContainsAny(low, { "idle", "stand", "calm", "wait", "breathe", "talk", "alert" });
+    return StartsWithIcaseAscii(name, "death") || StartsWithIcaseAscii(name, "dead") ||
+           StartsWithIcaseAscii(name, "pain") || StartsWithIcaseAscii(name, "raise") ||
+           StartsWithIcaseAscii(name, "putaway") || StartsWithIcaseAscii(name, "reload") ||
+           StartsWithIcaseAscii(name, "draw") || StartsWithIcaseAscii(name, "holster") ||
+           StartsWithIcaseAscii(name, "land") || StartsWithIcaseAscii(name, "jump") ||
+           StartsWithIcaseAscii(name, "twitch") || StartsWithIcaseAscii(name, "flinch") ||
+           StartsWithIcaseAscii(name, "stun");
+}
+
+bool IsPainAnimName(const char* name)
+{
+    return StartsWithIcaseAscii(name, "pain") || StartsWithIcaseAscii(name, "flinch") ||
+           StartsWithIcaseAscii(name, "hit");
+}
+
+bool IsIdleAnimName(const char* name)
+{
+    if (!name || !*name || StartsWithIcaseAscii(name, "death") || StartsWithIcaseAscii(name, "dead")) {
+        return false;
+    }
+    return ContainsAnyIcaseAscii(name, { "idle", "stand", "calm", "wait", "breathe", "talk", "alert" });
 }
 
 uint32_t NextXorshift32(uint32_t& state)
@@ -492,12 +517,12 @@ void AdvanceTrackTimeAndMarkers(const dfo_model::ModelDef& md,
     const dfo_model::AnimDef& animDef = md.anims[static_cast<size_t>(animIdx)];
     const float frameTime = std::max(0.005f, md.FrameTime(animIdx, 0));
     const int numFrames = std::max(1, md.AnimNumFrames(animIdx));
-    const std::string lowAlias = ToLowerAscii(animDef.alias.c_str());
+    const char* aliasStr = animDef.alias.c_str();
 
     bool loop = true;
     if (animDef.clip && animDef.clip->IsLooping()) {
         loop = true;
-    } else if (explicitFrame || IsOneShotClipName(lowAlias)) {
+    } else if (explicitFrame || IsOneShotClipName(aliasStr)) {
         loop = false;
     }
 
@@ -531,7 +556,7 @@ void AdvanceTrackTimeAndMarkers(const dfo_model::ModelDef& md,
             tr.blendDuration = std::clamp(rawBlend, kMinCrossfadeSec, kMaxCrossfadeSec);
             tr.blendElapsed = 0.0f;
 
-            if (IsPainAnimName(lowAlias)) {
+            if (IsPainAnimName(aliasStr)) {
                 outTriggeredPain = true;
             }
         } else {
@@ -1774,11 +1799,11 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         st.idleTimeSec += dtSec_;
         bool idleActive = false;
         if (st.legs.initialized && st.legs.animIdx >= 0 && st.legs.animIdx < md.NumAnims()) {
-            idleActive = IsIdleAnimName(ToLowerAscii(md.anims[static_cast<size_t>(st.legs.animIdx)].alias.c_str()));
+            idleActive = IsIdleAnimName(md.anims[static_cast<size_t>(st.legs.animIdx)].alias.c_str());
         }
         if (!idleActive && hasTorso && st.torso.initialized && st.torso.animIdx >= 0 &&
             st.torso.animIdx < md.NumAnims()) {
-            idleActive = IsIdleAnimName(ToLowerAscii(md.anims[static_cast<size_t>(st.torso.animIdx)].alias.c_str()));
+            idleActive = IsIdleAnimName(md.anims[static_cast<size_t>(st.torso.animIdx)].alias.c_str());
         }
         if (idleActive) {
             const float breathDeg = EvalIdleBreathingPitchDeg(st.idleTimeSec);

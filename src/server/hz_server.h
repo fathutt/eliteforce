@@ -436,9 +436,11 @@ public:
 	bool IsSaveAllowed(bool inCamera = false) const;
 	const std::string& DataDir() const;
 	bool ConsumeTimeScale(float& outTimeScale);
+	int LevelTimeMs() const;
 	ServerStats GetStats() const;
 	void CollectActiveEntities(std::vector<EntitySnapshot>& out) const;
 	bool GetPlayerSnapshot(PlayerSnapshot& out) const;
+	const PlayerSnapshot* GetCachedPlayerSnapshot() const;
 	void GetObjectives(std::vector<ObjectiveSnapshot>& out) const;
 	void DrainSoundEvents(std::vector<SoundEvent>& out);
 	void DrainHitMarkEvents(std::vector<HitMarkEvent>& out);

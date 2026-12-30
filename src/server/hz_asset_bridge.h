@@ -222,6 +222,10 @@ bool RagdollHost_ReadSkinMatrices(const HazardServer& sv,
 								  std::vector<float>& outSkinMatrices,
 								  int& outNumBones);
 
+// Unified Jolt world step & single shared DebrisPool helpers (ARCH-04).
+void Physics_StepWorld(float dtSec, bool ragdollEnabled = true, bool debrisEnabled = true);
+void Physics_SpawnPanelCascadeDebris(const float origin[3], const float normal[3], float radius, bool inVacuum);
+
 void DebrisHost_SpawnExplosion(const float origin[3],
 							   const float normal[3],
 							   float radius,
@@ -229,6 +233,10 @@ void DebrisHost_SpawnExplosion(const float origin[3],
 							   bool metal,
 							   bool hotEmbers,
 							   int pieceCount);
+void DebrisHost_SpawnBreakableChunks(const float origin[3], const float dir[3], int count, bool inVacuum);
+void DebrisHost_SpawnGlassShatter(const float origin[3], const float normal[3], float radius);
+void DebrisHost_SpawnHullSectionPiece(const float origin[3], const float velocity[3], float scale);
+void DebrisHost_SetZeroG(bool inZeroG);
 void DebrisHost_CollectRenderQuads(const float viewOrg[3],
 								   std::vector<DebrisRenderQuad>& outAlpha,
 								   std::vector<DebrisRenderQuad>& outAdditive);

@@ -29,6 +29,8 @@ later version".
 #include <cstring>
 #include <unordered_map>
 
+const hz_sv::PlayerSnapshot &CG_GetFramePlayerSnapshot();
+
 namespace cg_fx {
 
 namespace {
@@ -190,8 +192,8 @@ void HazardDffxHost::SetServerContext( hz_sv::HazardServer *sv, const std::vecto
 	ents_ = ents;
 	if ( sv_ && ( gLastVacuumQueryUs < 0 || gLastVacuumQueryUs != nowUs_ ) ) {
 		gLastVacuumQueryUs = nowUs_;
-		hz_sv::PlayerSnapshot ps;
-		gInVacuum = ( sv_->GetPlayerSnapshot( ps ) && ps.valid && ps.inVacuum );
+		const hz_sv::PlayerSnapshot &ps = CG_GetFramePlayerSnapshot();
+		gInVacuum = ( ps.valid && ps.inVacuum );
 	}
 }
 

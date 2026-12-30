@@ -15,6 +15,8 @@
 #include <unordered_map>
 #include <vector>
 
+const hz_sv::PlayerSnapshot &CG_GetFramePlayerSnapshot();
+
 namespace
 {
 
@@ -61,34 +63,72 @@ bool IsDebrisEnabled()
 	return g_clDebris && g_clDebris->integer != 0;
 }
 
-std::string LowerStr( const char *s )
+inline char LowerAsciiChar( char c )
 {
-	if ( !s )
-		return {};
-	std::string out( s );
-	for ( char &c : out )
-		c = static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
-	return out;
+	return ( c >= 'A' && c <= 'Z' ) ? static_cast<char>( c + ( 'a' - 'A' ) ) : c;
 }
 
-bool StartsWith( const std::string &s, const char *prefix )
+bool EqualsIcaseAscii( const char *a, const char *b )
 {
-	const size_t n = std::strlen( prefix );
-	return s.size() >= n && s.compare( 0, n, prefix ) == 0;
+	if ( !a || !b )
+		return false;
+	while ( *a && *b )
+	{
+		if ( LowerAsciiChar( *a++ ) != LowerAsciiChar( *b++ ) )
+			return false;
+	}
+	return *a == '\0' && *b == '\0';
+}
+
+bool StartsWithIcaseAscii( const char *hay, const char *prefix )
+{
+	if ( !hay || !prefix )
+		return false;
+	while ( *prefix )
+	{
+		if ( LowerAsciiChar( *hay++ ) != LowerAsciiChar( *prefix++ ) )
+			return false;
+	}
+	return true;
+}
+
+bool ContainsIcaseAscii( const char *hay, const char *needle )
+{
+	if ( !hay || !needle )
+		return false;
+	if ( !*needle )
+		return true;
+	for ( const char *p = hay; *p; ++p )
+	{
+		const char *h = p;
+		const char *n = needle;
+		while ( *h && *n && LowerAsciiChar( *h ) == LowerAsciiChar( *n ) )
+		{
+			++h;
+			++n;
+		}
+		if ( !*n )
+			return true;
+	}
+	return false;
 }
 
 // Combat death anims that always trigger ragdoll even if the actor died on its first visible frame.
-bool IsImmediateCombatDeathAnim( const std::string &low )
+bool IsImmediateCombatDeathAnim( const char *name )
 {
-	if ( low.empty() )
+	if ( !name || !*name )
 		return false;
-	if ( low == "long_death" || low == "m6_death" || low == "injured-death" || low == "informantdeath" )
+	if ( EqualsIcaseAscii( name, "long_death" ) || EqualsIcaseAscii( name, "m6_death" ) ||
+		 EqualsIcaseAscii( name, "injured-death" ) || EqualsIcaseAscii( name, "informantdeath" ) )
+	{
 		return true;
-	if ( !StartsWith( low, "death" ) )
+	}
+	if ( !StartsWithIcaseAscii( name, "death" ) )
 		return false;
-	if ( low == "death_spawn" || low == "death_alcove" || low == "death-window" ||
-		 StartsWith( low, "death-hanging" ) || StartsWith( low, "death_gib" ) ||
-		 low == "death_a_idle" || low == "death_b_idle" )
+	if ( EqualsIcaseAscii( name, "death_spawn" ) || EqualsIcaseAscii( name, "death_alcove" ) ||
+		 EqualsIcaseAscii( name, "death-window" ) || StartsWithIcaseAscii( name, "death-hanging" ) ||
+		 StartsWithIcaseAscii( name, "death_gib" ) || EqualsIcaseAscii( name, "death_a_idle" ) ||
+		 EqualsIcaseAscii( name, "death_b_idle" ) )
 	{
 		return false;
 	}
@@ -96,12 +136,12 @@ bool IsImmediateCombatDeathAnim( const std::string &low )
 }
 
 // Any dead-state anim (includes post-death idle loops so an active ragdoll stays active).
-bool IsDeadStateAnim( const std::string &low )
+bool IsDeadStateAnim( const char *name )
 {
-	if ( IsImmediateCombatDeathAnim( low ) )
+	if ( IsImmediateCombatDeathAnim( name ) )
 		return true;
-	return low == "dead" || low == "death_a_idle" || low == "death_b_idle" ||
-		   StartsWith( low, "dead_ground" );
+	return EqualsIcaseAscii( name, "dead" ) || EqualsIcaseAscii( name, "death_a_idle" ) ||
+		   EqualsIcaseAscii( name, "death_b_idle" ) || StartsWithIcaseAscii( name, "dead_ground" );
 }
 
 void BuildEntityAxisFromAngles( const float angles[3], float outAxis[9] )
@@ -273,14 +313,14 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 	track.lastOrigin[2] = e.origin[2];
 	track.hasLastOrigin = true;
 
-	const std::string animLow = LowerStr( hz_sv::ModelAnimName( *sv, e.modelIndex, e.anim & kHzAnimMask ) );
-	bool isDeadState = IsDeadStateAnim( animLow );
-	bool immediateDeath = IsImmediateCombatDeathAnim( animLow );
+	const char *animName = hz_sv::ModelAnimName( *sv, e.modelIndex, e.anim & kHzAnimMask );
+	bool isDeadState = IsDeadStateAnim( animName );
+	bool immediateDeath = IsImmediateCombatDeathAnim( animName );
 
 	if ( e.number == 0 )
 	{
-		hz_sv::PlayerSnapshot ps;
-		if ( sv->GetPlayerSnapshot( ps ) && ps.valid && ps.health <= 0 )
+		const hz_sv::PlayerSnapshot &ps = CG_GetFramePlayerSnapshot();
+		if ( ps.valid && ps.health <= 0 )
 		{
 			isDeadState = true;
 			immediateDeath = true;
@@ -323,13 +363,13 @@ bool CG_Ragdoll_ApplyOrSpawn( int entNum,
 		req.initialVelocity[1] = track.lastVelocity[1];
 		req.initialVelocity[2] = track.lastVelocity[2];
 
-		if ( animLow.find( "knockback" ) != std::string::npos )
+		if ( ContainsIcaseAscii( animName, "knockback" ) )
 		{
 			req.deathImpulse[0] = -entAxis[0] * 140.0f;
 			req.deathImpulse[1] = -entAxis[1] * 140.0f;
 			req.deathImpulse[2] = -entAxis[2] * 140.0f + 45.0f;
 		}
-		else if ( animLow.find( "knockforward" ) != std::string::npos )
+		else if ( ContainsIcaseAscii( animName, "knockforward" ) )
 		{
 			req.deathImpulse[0] = entAxis[0] * 140.0f;
 			req.deathImpulse[1] = entAxis[1] * 140.0f;

@@ -380,10 +380,6 @@ cvar_t	*com_ansiColor = nullptr;
 #endif
 cvar_t	*com_busyWait;
 
-#ifdef G2_PERFORMANCE_ANALYSIS
-cvar_t	*com_G2Report;
-#endif
-
 cvar_t *com_affinity;
 
 cvar_t	*com_timestamps;
@@ -1811,11 +1807,6 @@ void Com_Init( char *commandLine ) {
 		com_speeds = Cvar_Get ("com_speeds", "0", 0,
 		"print how long each part of the frame took" );
 
-#ifdef G2_PERFORMANCE_ANALYSIS
-		com_G2Report = Cvar_Get("com_G2Report", "0", 0,
-		"print what the Ghoul2 model system is holding" );
-#endif
-
 		cl_paused	   = Cvar_Get ("cl_paused", "0", CVAR_ROM);
 		sv_paused	   = Cvar_Get ("sv_paused", "0", CVAR_ROM,
 		"written by the engine: 1 while the server is paused" );
@@ -2109,11 +2100,6 @@ void Com_SetOrgAngles(vec3_t org,vec3_t angles)
 	VectorCopy(org,corg);
 	VectorCopy(angles,cangles);
 }
-
-#ifdef G2_PERFORMANCE_ANALYSIS
-void G2Time_ResetTimers(void);
-void G2Time_ReportTimers(void);
-#endif
 
 // WHERE A MAP LOAD SPENT ITS TIME
 
@@ -2538,15 +2524,6 @@ void Com_Frame( void ) {
 		Com_HandleFrameException( "unknown non-std exception" );
 		return;
 	}
-
-#ifdef G2_PERFORMANCE_ANALYSIS
-	if (com_G2Report && com_G2Report->integer)
-	{
-		re.G2Time_ReportTimers();
-	}
-
-	re.G2Time_ResetTimers();
-#endif
 }
 
 /*

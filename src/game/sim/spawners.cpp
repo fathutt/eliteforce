@@ -25,6 +25,7 @@
 "attackMode" Attacking mode of the spawned actor (default 0)
 ******************************************************************************/
 
+#include <array>
 #include <vector>
 #include "_pch_cpp.h"
 //#include "g_local.h"
@@ -498,7 +499,7 @@ bool Spawn::checkStuck( Entity *spawn )
 {
 	int i;
 	int num;
-	std::vector<int> touch( MAX_GENTITIES );
+	std::array<int, 1024> touch;
 	gentity_t *hit;
 	Vector min;
 	Vector max;
@@ -506,7 +507,8 @@ bool Spawn::checkStuck( Entity *spawn )
 	min = origin + spawn->mins;
 	max = origin + spawn->maxs;
 
-	num = gi.AreaEntities( min, max, touch.data(), MAX_GENTITIES, qfalse );
+	const int maxTouch = static_cast<int>( touch.size() );
+	num = gi.AreaEntities( min, max, touch.data(), maxTouch, qfalse );
 
 	for( i = 0; i < num; i++ )
 	{

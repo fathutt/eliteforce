@@ -99,9 +99,12 @@ std::unordered_map<int, ActiveLipsync> g_activeLipsync;
 
 df3::physics::RagdollSystem g_ragdollSys;
 df3::physics::DebrisPool g_debrisPool;
+constexpr uint32_t kMinUnifiedDebrisPieces = 320;
+constexpr uint32_t kMinUnifiedDebrisParticles = 1280;
 uint32_t g_maxRagdolls = 32;
-uint32_t g_maxDebrisPieces = 192;
-uint32_t g_maxDebrisParticles = 768;
+uint32_t g_maxDebrisPieces = kMinUnifiedDebrisPieces;
+uint32_t g_maxDebrisParticles = kMinUnifiedDebrisParticles;
+bool g_debrisInVacuum = false;
 
 constexpr int kRfxModeBillboard = 0;
 constexpr int kRfxModeOrientedQuad = 1;
@@ -625,8 +628,10 @@ bool EvaluateModelTagByName(const HazardServer& sv,
 void RagdollHost_Init(const char* mapName, uint32_t maxRagdolls, uint32_t maxDebrisPieces, uint32_t maxDebrisParticles)
 {
 	g_maxRagdolls = maxRagdolls;
-	g_maxDebrisPieces = maxDebrisPieces;
-	g_maxDebrisParticles = maxDebrisParticles;
+	// Keep at least 320 pieces so explosions and panel/console cascades share one pool (ARCH-04).
+	g_maxDebrisPieces = std::max(maxDebrisPieces, kMinUnifiedDebrisPieces);
+	g_maxDebrisParticles = std::max(maxDebrisParticles, kMinUnifiedDebrisParticles);
+	g_debrisInVacuum = false;
 	g_ragdollSys.Shutdown();
 	g_debrisPool.Shutdown();
 
@@ -641,11 +646,12 @@ void RagdollHost_Init(const char* mapName, uint32_t maxRagdolls, uint32_t maxDeb
 
 void RagdollHost_Shutdown()
 {
+	g_debrisInVacuum = false;
 	g_ragdollSys.Shutdown();
 	g_debrisPool.Shutdown();
 }
 
-void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled)
+void Physics_StepWorld(float dtSec, bool ragdollEnabled, bool debrisEnabled)
 {
 	if (ragdollEnabled)
 	{
@@ -665,7 +671,7 @@ void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled)
 	{
 		g_debrisPool.ClearDynamic();
 	}
-	if (!ragdollEnabled && !debrisEnabled)
+	if (dtSec <= 0.0f)
 	{
 		return;
 	}
@@ -673,7 +679,9 @@ void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled)
 	const bool stepDebris = debrisEnabled && g_debrisPool.IsInitialized() &&
 		(g_debrisPool.ActivePieceCount() > 0 || g_debrisPool.ActiveParticleCount() > 0);
 	const bool stepRagdoll = ragdollEnabled && g_ragdollSys.IsInitialized() && g_ragdollSys.ActiveCount() > 0;
-	if (!stepDebris && !stepRagdoll)
+	df3::physics::PhysicsWorld* world = DF3_Physics_EnsureReady();
+	const bool hasDynamicBodies = world && world->GetStats().dynamicBodies > 0;
+	if (!stepDebris && !stepRagdoll && !hasDynamicBodies)
 	{
 		return;
 	}
@@ -688,6 +696,11 @@ void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled)
 	{
 		g_debrisPool.PostStep(dtSec, physDt, nullptr);
 	}
+}
+
+void RagdollHost_Step(float dtSec, bool ragdollEnabled, bool debrisEnabled)
+{
+	Physics_StepWorld(dtSec, ragdollEnabled, debrisEnabled);
 }
 
 bool StepSharedPhysics(float dtSec)
@@ -814,6 +827,32 @@ bool RagdollHost_ReadSkinMatrices(const HazardServer& sv,
 	return true;
 }
 
+void Physics_SpawnPanelCascadeDebris(const float origin[3], const float normal[3], float radius, bool inVacuum)
+{
+	if (!origin || !EnsureDebrisReady())
+	{
+		return;
+	}
+	const float defaultNormal[3] = { 0.0f, 0.0f, 1.0f };
+	const float* nrm = (normal && std::isfinite(normal[0]) && std::isfinite(normal[1]) && std::isfinite(normal[2]))
+		? normal : defaultNormal;
+	const float clampedRadius = std::clamp(radius, 12.0f, 160.0f);
+	const int count = std::clamp(static_cast<int>(clampedRadius * 0.25f), 6, 16);
+	const float speed = std::clamp(160.0f + clampedRadius * 1.5f, 180.0f, 320.0f);
+	const float scale = std::clamp(clampedRadius / 32.0f, 0.7f, 1.6f);
+
+	const float prevScale = g_debrisPool.GravityScale();
+	if (inVacuum && prevScale > 0.01f)
+	{
+		g_debrisPool.SetGravityScale(0.0f);
+	}
+	g_debrisPool.SpawnBreakableChunks(origin, nrm, df3::physics::DebrisKind::Metal, count, speed, scale);
+	if (inVacuum && prevScale > 0.01f)
+	{
+		g_debrisPool.SetGravityScale(prevScale);
+	}
+}
+
 void DebrisHost_SpawnExplosion(const float origin[3],
 							   const float normal[3],
 							   float radius,
@@ -835,6 +874,55 @@ void DebrisHost_SpawnExplosion(const float origin[3],
 		hotEmbers,
 		pieceCount,
 		0);
+}
+
+void DebrisHost_SpawnBreakableChunks(const float origin[3], const float dir[3], int count, bool inVacuum)
+{
+	if (!origin || !EnsureDebrisReady())
+	{
+		return;
+	}
+	const float defaultDir[3] = { 0.0f, 0.0f, 1.0f };
+	const float* d = dir ? dir : defaultDir;
+	const float prevScale = g_debrisPool.GravityScale();
+	if (inVacuum && prevScale > 0.01f)
+	{
+		g_debrisPool.SetGravityScale(0.0f);
+	}
+	g_debrisPool.SpawnBreakableChunks(origin, d, df3::physics::DebrisKind::Metal, count, 240.0f, 1.0f);
+	if (inVacuum && prevScale > 0.01f)
+	{
+		g_debrisPool.SetGravityScale(prevScale);
+	}
+}
+
+void DebrisHost_SpawnGlassShatter(const float origin[3], const float normal[3], float radius)
+{
+	if (!origin || !EnsureDebrisReady())
+	{
+		return;
+	}
+	const float defaultNormal[3] = { 0.0f, 0.0f, 1.0f };
+	g_debrisPool.SpawnGlassShatter(origin, normal ? normal : defaultNormal, radius);
+}
+
+void DebrisHost_SpawnHullSectionPiece(const float origin[3], const float velocity[3], float scale)
+{
+	if (!origin || !velocity || !EnsureDebrisReady())
+	{
+		return;
+	}
+	g_debrisPool.SpawnHullSectionPiece(origin, velocity, scale);
+}
+
+void DebrisHost_SetZeroG(bool inZeroG)
+{
+	g_debrisInVacuum = inZeroG;
+	if (g_debrisPool.IsInitialized())
+	{
+		g_debrisPool.SetGravityScale(inZeroG ? 0.0f : 1.0f);
+	}
+	DF3_Physics_SetZeroGravity(inZeroG);
 }
 
 void DebrisHost_CollectRenderQuads(const float viewOrg[3],
@@ -880,10 +968,11 @@ void DebrisHost_CollectRenderQuads(const float viewOrg[3],
 		const float rollRad = std::atan2(rxY, rxX);
 
 		const float rad = std::max(1.2f, std::max(p.scale[0], p.scale[1]) * p.scaleFade);
+		const bool isGlass = (p.kind == df3::physics::DebrisKind::GlassShard);
 		const bool isMetal = (p.kind == df3::physics::DebrisKind::Metal);
-		const float baseR = isMetal ? 0.34f : 0.30f;
-		const float baseG = isMetal ? 0.37f : 0.27f;
-		const float baseB = isMetal ? 0.42f : 0.24f;
+		const float baseR = isGlass ? 0.72f : (isMetal ? 0.34f : 0.30f);
+		const float baseG = isGlass ? 0.90f : (isMetal ? 0.37f : 0.27f);
+		const float baseB = isGlass ? 1.00f : (isMetal ? 0.42f : 0.24f);
 
 		DebrisRenderQuad chunk{};
 		chunk.posRadius[0] = p.position[0];
@@ -927,6 +1016,10 @@ void DebrisHost_CollectRenderQuads(const float viewOrg[3],
 	for (const df3::physics::DebrisParticle& pt : g_debrisPool.Particles())
 	{
 		if (pt.lifetimeSec <= 1e-4f || pt.ageSec >= pt.lifetimeSec)
+		{
+			continue;
+		}
+		if (g_debrisInVacuum && pt.kind == df3::physics::ParticleKind::Smoke)
 		{
 			continue;
 		}

@@ -15,6 +15,7 @@
 // DESCRIPTION:
 //
 
+#include <array>
 #include <vector>
 #include "_pch_cpp.h"
 #include "sim_utils.h"
@@ -875,7 +876,7 @@ qboolean KillBox( Entity *ent )
 {
 	int		   i;
 	int	   	num;
-	std::vector<int> touch( MAX_GENTITIES );
+	std::array<int, 1024> touch;
 	gentity_t   *hit;
 	Vector      min;
 	Vector      max;
@@ -886,7 +887,8 @@ qboolean KillBox( Entity *ent )
 	min = ent->origin + ent->mins;
 	max = ent->origin + ent->maxs;
 	
-	num = gi.AreaEntities( min, max, touch.data(), MAX_GENTITIES, qfalse );
+	const int maxTouch = static_cast<int>( touch.size() );
+	num = gi.AreaEntities( min, max, touch.data(), maxTouch, qfalse );
 	
 	for( i = 0; i < num; i++ )
 	{

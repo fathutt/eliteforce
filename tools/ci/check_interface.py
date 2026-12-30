@@ -109,9 +109,18 @@ ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/pl
 # here has not changed: how much of the game side can the engine see.
 GAME = ("src/engine/api", "src/game/sim")
 
-# src/server/hz_server.cpp is the isolated game_host C ABI bridge (see check_layering.py)
-# that hosts sim_public.h; engine callers such as sv_engine.cpp remain gated.
-EXEMPT = ("src/server/hz_server.cpp",)
+# ARCH-04: Strict allowlist replacing the old blanket EXEMPT on src/server/hz_server.cpp.
+# hz_server.cpp may ONLY include the single C ABI header src/game/sim/sim_public.h
+# (which itself may only transitively pull sim_legacy_types.h and surfaceflags.h).
+# Any other include from hz_server.cpp into src/game/sim/ or src/engine/api/ fails this gate.
+HOST_BRIDGE_ALLOWLIST: dict[str, set[str]] = {
+    "src/server/hz_server.cpp": {"src/game/sim/sim_public.h"},
+}
+HOST_BRIDGE_TRANSITIVE_ALLOWLIST: set[str] = {
+    "src/game/sim/sim_public.h",
+    "src/game/sim/sim_legacy_types.h",
+    "src/game/sim/surfaceflags.h",
+}
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
 SOURCE_SUFFIXES = {".cpp", ".c", ".h"}
@@ -140,6 +149,8 @@ def main() -> int:
         return 2
 
     edges: list[tuple[str, str]] = []
+    bridge_edges: list[tuple[str, str]] = []
+    bridge_violations: list[str] = []
     files_checked = 0
     for directory in ENGINE:
         for path in (root / directory).rglob("*"):
@@ -147,16 +158,50 @@ def main() -> int:
                 continue
             files_checked += 1
             rel = path.resolve().relative_to(root.resolve()).as_posix()
-            if rel in EXEMPT:
-                continue
+            allowed_bridge = HOST_BRIDGE_ALLOWLIST.get(rel)
             for include in INCLUDE.findall(path.read_text(errors="replace")):
                 target = resolve(root, include, path)
                 if target and is_game(target):
-                    edges.append((rel, target.as_posix()))
+                    target_rel = target.as_posix()
+                    if allowed_bridge is not None:
+                        if target_rel in allowed_bridge:
+                            bridge_edges.append((rel, target_rel))
+                        else:
+                            bridge_violations.append(
+                                f"{rel} -> {target_rel} (only {', '.join(sorted(allowed_bridge))} allowed)"
+                            )
+                    else:
+                        edges.append((rel, target_rel))
 
     if files_checked < 10:
         print(f"check_interface: only {files_checked} engine file(s) scanned (expected >= 10)",
               file=sys.stderr)
+        return 1
+
+    # Verify host bridge headers themselves never pull internal src/game/sim/*.h files.
+    bridge_seen: set[str] = set()
+    bridge_queue = [Path(target) for _, target in bridge_edges]
+    while bridge_queue:
+        bpath = bridge_queue.pop()
+        bkey = bpath.as_posix()
+        if bkey in bridge_seen:
+            continue
+        bridge_seen.add(bkey)
+        if bkey not in HOST_BRIDGE_TRANSITIVE_ALLOWLIST:
+            bridge_violations.append(
+                f"host bridge header transitively includes disallowed game header: {bkey}"
+            )
+            continue
+        btext = (root / bpath).read_text(errors="replace")
+        for include in INCLUDE.findall(btext):
+            target = resolve(root, include, root / bpath)
+            if target and is_game(target) and target.as_posix() not in bridge_seen:
+                bridge_queue.append(target)
+
+    if bridge_violations:
+        print("error: disallowed host-bridge include(s) into game layer:", file=sys.stderr)
+        for v in sorted(set(bridge_violations)):
+            print(f"  {v}", file=sys.stderr)
         return 1
 
     reachable: dict[str, int] = {}

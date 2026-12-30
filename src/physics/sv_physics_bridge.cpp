@@ -132,6 +132,14 @@ void DF3_Physics_SetMap(const char* mapName, bool forceReload) {
 	}
 }
 
+void DF3_Physics_SetZeroGravity(bool zeroG) {
+	df3::physics::PhysicsWorld* world = DF3_Physics_EnsureReady();
+	if (!world) {
+		return;
+	}
+	world->SetGravity(0.0f, 0.0f, zeroG ? 0.0f : df3::physics::kDefaultGravityUnits);
+}
+
 void DF3_Physics_Step(float dtSeconds) {
 	if (!g_physicsWorld.IsInitialized() || dtSeconds <= 0.0f) {
 		return;

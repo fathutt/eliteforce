@@ -19,5 +19,6 @@ using ReadMapBytesFn = bool (*)(const char* relPath, std::vector<uint8_t>& outBy
 void DF3_Physics_SetReadMapBytesCallback(df3::physics::ReadMapBytesFn fn);
 void DF3_Physics_SetMap(const char* mapName, bool forceReload = false);
 df3::physics::PhysicsWorld* DF3_Physics_EnsureReady();
+void DF3_Physics_SetZeroGravity(bool zeroG);
 void DF3_Physics_Step(float dtSeconds);
 void DF3_Physics_Shutdown();

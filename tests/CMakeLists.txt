@@ -566,6 +566,7 @@ df3_add_cxx_test(hz_server_test        PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
@@ -587,6 +588,7 @@ df3_add_cxx_test(fgame_safeptr_test    PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
@@ -616,6 +618,7 @@ df3_add_cxx_test(fgame_core_ub_test    PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
@@ -645,6 +648,7 @@ df3_add_cxx_test(fgame_string_container_test    PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
@@ -674,6 +678,7 @@ df3_add_cxx_test(fgame_vm_archive_test    PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
@@ -703,6 +708,7 @@ df3_add_cxx_test(fgame_determinism_test    PLAIN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/asset/dfmap.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/ef_campaign_config.cpp"
 		"${CMAKE_SOURCE_DIR}/src/core/q_math.cpp"
@@ -1480,6 +1486,7 @@ df3_add_cxx_test(wave_a_audit_fixes_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
 		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_camera.cpp"
 		"${CMAKE_SOURCE_DIR}/src/server/hz_world_col.cpp"
+		"${CMAKE_SOURCE_DIR}/src/core/cm_dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
 		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
@@ -1539,6 +1546,12 @@ df3_add_cxx_test(ux01_visual_controls_test ASAN CXX_STD 20
 	SOURCES
 		ux01_visual_controls_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(arch04_perf_layering_test ASAN CXX_STD 20
+	SOURCES
+		arch04_perf_layering_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+	ARGS "${CMAKE_SOURCE_DIR}"
 )
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

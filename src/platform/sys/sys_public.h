@@ -62,10 +62,6 @@ sysEvent_t	Sys_GetEvent( void );
 
 void	Sys_Init (void);
 
-// game dll loading
-using GetGameAPIProc = void *(void *);
-
-void	*Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI );
 void	* QDECL Sys_LoadDll(const char *name, qboolean useSystemLib);
 void	Sys_UnloadDll( void *dllHandle );
 

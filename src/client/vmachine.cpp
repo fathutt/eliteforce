@@ -21,21 +21,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// vmachine.cpp -- wrapper to fake virtual machine for client
+// vmachine.cpp -- in-process cgame entry point storage (ARCH-04: VM_Call dispatches inline)
 
 #include "vmachine.h"
 
-/*
-==============================================================
-
-VIRTUAL MACHINE
-
-==============================================================
-*/
-intptr_t VM_CallArray( int callnum, const intptr_t args[8] )
-{
-	if ( cgvm.entryPoint ) {
-		return cgvm.entryPoint( callnum, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7] );
-	}
-	return -1;
-}
+vm_t cgvm = {};

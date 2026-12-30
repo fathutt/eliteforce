@@ -29,35 +29,10 @@ later version".
 #include <set>
 #include <unordered_map>
 
-// Include sim player/weapon headers (matching hazard_game's class layout) and M1/M2/M3
-// managers cleanly after STL headers (sim_legacy_types.h defines min/max macros).
-#ifndef HAZARD_SIM_MODULE
-#define HAZARD_SIM_MODULE 1
-#endif
-#include "src/game/sim/player.h"
-#include "src/game/sim/inventoryitem.h"
-#include "src/game/sim/weapon_overheat.h"
-#include "src/game/sim/phaser_modes.h"
-#include "src/game/sim/borg_adapt.h"
-#include "src/game/sim/zerog_system.h"
-#include "src/game/sim/hull_breach.h"
-#include "src/game/sim/eps_grid.h"
-#include "src/game/sim/squad_command.h"
-#include "src/game/sim/progression_system.h"
-#include "src/game/sim/hub_dialogue.h"
-#include "src/game/sim/holodeck_sim.h"
-#include "src/game/sim/transporter_enhancer.h"
-#include "src/game/sim/cloak_system.h"
-#include "src/game/sim/dmg_cascade.h"
-#include "src/game/sim/ship_deck_graph.h"
-#include "src/game/sim/focus_interactable.h"
-#include "src/game/sim/ai_unified.h"
-#include "src/game/sim/actor_acting.h"
-#include "src/game/sim/combat_hit_pipeline.h"
-#undef min
-#undef max
+// ARCH-04: Single C ABI boundary header (no internal src/game/sim/*.h includes).
+#include "src/game/sim/sim_public.h"
 
-// Exported by libef2_fgame.a (src/game/ef2/game/g_main.cpp).
+// Exported by hazard_game (src/game/sim/sim_main.cpp).
 extern "C" game_export_t* GetGameAPI(game_import_t* import);
 
 namespace hz_sv
@@ -78,20 +53,6 @@ std::string ToLower(std::string s)
 	for (char& c : s)
 		c = (c == '\\') ? '/' : (char)std::tolower((unsigned char)c);
 	return s;
-}
-
-std::string PrettyItemName(const std::string& raw)
-{
-	std::string out;
-	out.reserve(raw.size() + 8);
-	for (size_t i = 0; i < raw.size(); ++i)
-	{
-		const char c = raw[i];
-		if (i > 0 && std::isupper((unsigned char)c) && std::islower((unsigned char)raw[i - 1]))
-			out.push_back(' ');
-		out.push_back(c);
-	}
-	return out;
 }
 
 std::string CleanRelPath(const char* raw)
@@ -457,13 +418,18 @@ struct HostState
 	mutable std::unordered_map<std::string, float> soundLenCache;
 	bool hasPendingTimeScale = false;
 	float pendingTimeScale = 1.0f;
-	hz_sim::BorgSyncPulse latchedSyncPulse{};
+	HzSimBorgPulseOut latchedSyncPulse{};
 	int syncPulseExpireMs = 0;
 	int adaptedWarnExpireMs = 0;
 	// ANIM-04: rising-edge +use tracker for 1st-person hand interaction gestures.
 	bool prevUseButtonDown = false;
 	int lastInteractSeq = 0;
 	int lastInteractKind = 0;
+	// ARCH-04: per-model facial profile flags cache (indexed by modelIndex) + per-tick PlayerSnapshot cache.
+	std::vector<uint32_t> modelFacialProfileFlags;
+	mutable PlayerSnapshot cachedPlayerSnap;
+	mutable bool playerSnapDirty = true;
+	mutable bool playerSnapValid = false;
 
 	StringPool strPool;
 	std::vector<std::string> logLines;
@@ -1588,7 +1554,7 @@ void Gi_linkentity(gentity_t* ent)
 		gHost->entArea2.resize((size_t)gHost->numGEnts, -1);
 	}
 
-	const float* org = (ent->svflags & SVF_USE_CURRENT_ORIGIN) ? ent->currentOrigin : ent->s.origin;
+	const float* org = (ent->svFlags & SVF_USE_CURRENT_ORIGIN) ? ent->currentOrigin : ent->s.origin;
 	const bool rotated = (std::fabs(ent->currentAngles[0]) > 1e-4f ||
 						  std::fabs(ent->currentAngles[1]) > 1e-4f ||
 						  std::fabs(ent->currentAngles[2]) > 1e-4f);
@@ -1712,7 +1678,14 @@ int Gi_modelindex(const char* name)
 	std::string err;
 	const int idx = gHost->models.RegisterModel(name, &err);
 	if (idx > 0 && idx < MAX_MODELS && (size_t)(CS_MODELS + idx) < gHost->configstrings.size())
+	{
 		gHost->configstrings[(size_t)(CS_MODELS + idx)] = name;
+		if ((size_t)idx >= gHost->modelFacialProfileFlags.size())
+		{
+			gHost->modelFacialProfileFlags.resize((size_t)idx + 1u, 0u);
+			gHost->modelFacialProfileFlags[(size_t)idx] = HzSim_InferFacialProfileFlags(name);
+		}
+	}
 	return idx;
 }
 
@@ -3304,19 +3277,24 @@ bool HazardServer::LoadMap(const std::string& rawMapName, std::string& err)
 	impl_->soundQueue.clear();
 	impl_->serverCmdQueue.clear();
 	impl_->pendingConsoleCmds.clear();
-	impl_->latchedSyncPulse = hz_sim::BorgSyncPulse{};
+	impl_->latchedSyncPulse = HzSimBorgPulseOut{};
 	impl_->syncPulseExpireMs = 0;
 	impl_->adaptedWarnExpireMs = 0;
 	impl_->prevUseButtonDown = false;
 	impl_->lastInteractSeq = 0;
 	impl_->lastInteractKind = 0;
-	hz_sim::WeaponOverheatSystem::Get().Reset();
+	impl_->modelFacialProfileFlags.clear();
+	impl_->cachedPlayerSnap = PlayerSnapshot{};
+	impl_->playerSnapDirty = true;
+	impl_->playerSnapValid = false;
+	HzSim_ResetWeaponOverheat();
 	for (auto& m : impl_->csIndexMaps) m.clear();
 	for (auto& s : impl_->configstrings) s.clear();
 	// Reserve CS_MODELS / ModelRegistry indices 1..(numSub-1) for inline brush models
 	// so "*N" never collides with TIKI models and runs foreign init_server commands (FIX-05).
 	const int numSub = impl_->world.NumSubModels();
 	impl_->models.ReserveBrushSlots(numSub);
+	impl_->modelFacialProfileFlags.assign((size_t)std::max(numSub, 1), 0u);
 	for (int sm = 1; sm < numSub && (size_t)(CS_MODELS + sm) < impl_->configstrings.size(); ++sm)
 		impl_->configstrings[(size_t)(CS_MODELS + sm)] = "*" + std::to_string(sm);
 	impl_->SetCvar("mapname", mapName.c_str());
@@ -3395,6 +3373,7 @@ bool HazardServer::LoadMap(const std::string& rawMapName, std::string& err)
 	}
 
 	impl_->mapLoaded = true;
+	impl_->playerSnapDirty = true;
 	return true;
 }
 
@@ -3425,7 +3404,7 @@ bool HazardServer::RunFrame(int frameTimeMs,
 			if (playerEnt->inuse && playerEnt->client)
 			{
 				for (int a = 0; a < 3; ++a)
-					impl_->prevPlayerOrigin[a] = playerEnt->client->ps.origin[a];
+					impl_->prevPlayerOrigin[a] = playerEnt->client->origin[a];
 				impl_->hasPrevPlayerOrigin = true;
 			}
 			usercmd_t cmd{};
@@ -3440,56 +3419,18 @@ bool HazardServer::RunFrame(int frameTimeMs,
 			{
 				// Record rising-edge +use interaction for 1st-person hand gesture (ANIM-04).
 				++impl_->lastInteractSeq;
-				impl_->lastInteractKind = 8; // FocusInteractKind::Use default
+				impl_->lastInteractKind = 8;
 				if (playerEnt->inuse && playerEnt->client)
 				{
 					const float eye[3] = {
-						playerEnt->client->ps.origin[0],
-						playerEnt->client->ps.origin[1],
-						playerEnt->client->ps.origin[2] + (float)playerEnt->client->ps.viewheight
+						playerEnt->client->origin[0],
+						playerEnt->client->origin[1],
+						playerEnt->client->origin[2] + (float)playerEnt->client->viewheight
 					};
 					float fwd[3] = {};
-					AngleVectorsLeft(playerEnt->client->ps.viewangles, fwd, nullptr, nullptr);
-					bool holdingTricorder = false;
-					bool holdingPhaser = false;
-					if (Player* pl = GetPlayer(0))
-					{
-						Weapon* aw = pl->GetActiveWeapon(WEAPON_DUAL);
-						if (!aw) aw = pl->GetActiveWeapon(WEAPON_RIGHT);
-						if (!aw) aw = pl->GetActiveWeapon(WEAPON_LEFT);
-						if (aw)
-						{
-							const std::string lowW = ToLower(aw->getName().c_str());
-							holdingTricorder = (lowW.find("tricorder") != std::string::npos);
-							holdingPhaser = (lowW.find("phaser") != std::string::npos);
-						}
-					}
-					const bool inZeroG = (static_cast<int>(hz_sim::ZeroGSystem::Get().GetPlayerState().mode) != 0);
+					AngleVectorsLeft(playerEnt->client->viewangles, fwd, nullptr, nullptr);
 					const float nowSec = (float)impl_->levelTimeMs * 0.001f;
-					const hz_sim::FocusedTargetState f = hz_sim::FocusInteractableManager::Get().ResolveFocus(
-						eye, fwd, holdingTricorder, holdingPhaser, inZeroG, nowSec);
-					if (f.valid && f.kind != hz_sim::FocusInteractKind::None)
-					{
-						impl_->lastInteractKind = static_cast<int>(f.kind);
-						if (f.kind == hz_sim::FocusInteractKind::TricorderHack && f.entNum > 0)
-						{
-							hz_sim::UnifiedAiSystem::Get().HackTurretToFriendly(f.entNum, 45.0f);
-						}
-						else if (f.deckNodeId > 0)
-						{
-							hz_sim::DeckInteractResult useRes{};
-							if (hz_sim::ShipDeckGraph::Get().UseInteractiveNode(f.deckNodeId, nowSec, useRes))
-							{
-								if (Player* pl = GetPlayer(0))
-								{
-									if (useRes.healthGain > 0)
-										pl->health = std::min(pl->max_health, pl->health + (float)useRes.healthGain);
-									if (useRes.armorGain > 0)
-										pl->SetArmorValue(std::min(100, pl->GetArmorValue() + useRes.armorGain));
-								}
-							}
-						}
-					}
+					impl_->lastInteractKind = HzSim_HandleUseRisingEdge(eye, fwd, nowSec);
 				}
 			}
 			impl_->prevUseButtonDown = useDown;
@@ -3503,22 +3444,25 @@ bool HazardServer::RunFrame(int frameTimeMs,
 	DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
 	++impl_->frameCount;
 	{
-		hz_sim::BorgSyncPulse pulse{};
-		if (hz_sim::BorgAdaptationManager::Get().ConsumeLastSyncPulse(pulse))
+		HzSimBorgPulseOut pulse{};
+		int adaptedWarn = 0;
+		HzSim_PollBorgPulses(&pulse, &adaptedWarn);
+		if (pulse.active)
 		{
 			impl_->latchedSyncPulse = pulse;
 			impl_->syncPulseExpireMs = impl_->levelTimeMs + 900;
 		}
-		if (hz_sim::BorgAdaptationManager::Get().ConsumeShieldAdaptedWarn())
+		if (adaptedWarn)
 		{
 			impl_->adaptedWarnExpireMs = impl_->levelTimeMs + 1500;
 		}
 	}
+	impl_->playerSnapDirty = true;
 	if (hz_diag::Enabled())
 	{
 		hz_diag::Get().serverTicks++;
 		if (const gentity_t* pe = impl_->EntByNum(0); pe && pe->inuse && pe->client)
-			hz_diag::RecordPlayerZ(pe->client->ps.origin[2]);
+			hz_diag::RecordPlayerZ(pe->client->origin[2]);
 		for (int i = 1; i < impl_->numGEnts; ++i)
 		{
 			const gentity_t* e = impl_->EntByNum(i);
@@ -3559,6 +3503,17 @@ void HazardServer::SetSubTickState(float tickAlpha, bool hasLiveAngles, float li
 		impl_->liveViewAngles[1] = liveYawDeg;
 		impl_->liveViewAngles[2] = 0.0f;
 	}
+	if (!impl_->playerSnapDirty && impl_->playerSnapValid)
+	{
+		impl_->cachedPlayerSnap.tickAlpha = impl_->subTickAlpha;
+		impl_->cachedPlayerSnap.hasLiveViewAngles = impl_->hasLiveViewAngles;
+		for (int a = 0; a < 3; ++a)
+		{
+			impl_->cachedPlayerSnap.liveViewAngles[a] = impl_->hasLiveViewAngles
+				? impl_->liveViewAngles[a]
+				: impl_->cachedPlayerSnap.viewangles[a];
+		}
+	}
 }
 
 bool HazardServer::ConsoleCommand(const std::string& cmdLine)
@@ -3595,373 +3550,30 @@ bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 	}
 	if (!impl_->cmdArgs.empty())
 	{
-		const std::string cmdLower = ToLower(impl_->cmdArgs[0]);
-		auto findPlayerWeapon = [&]() -> Weapon* {
-			Player* pl = GetPlayer(0);
-			if (!pl) return nullptr;
-			if (Weapon* w = pl->GetActiveWeapon(WEAPON_DUAL)) return w;
-			if (Weapon* w = pl->GetActiveWeapon(WEAPON_RIGHT)) return w;
-			return pl->GetActiveWeapon(WEAPON_LEFT);
-		};
-		auto parseBitOrId = [](const std::string& tok, bool isPerk) -> uint32_t {
-			if (tok.empty()) return 0u;
-			if (std::isdigit((unsigned char)tok[0]))
-				return (uint32_t)std::strtoul(tok.c_str(), nullptr, 0);
-			const std::string low = ToLower(tok);
-			if (!isPerk)
-			{
-				size_t cnt = 0;
-				const auto* defs = hz_sim::ProgressionSystem::GetAllWeaponModules(cnt);
-				for (size_t k = 0; k < cnt; ++k)
-				{
-					if (ToLower(defs[k].id) == low || ToLower(defs[k].name) == low)
-						return defs[k].bit;
-				}
-			}
-			else
-			{
-				size_t cnt = 0;
-				const auto* defs = hz_sim::ProgressionSystem::GetAllOfficerPerks(cnt);
-				for (size_t k = 0; k < cnt; ++k)
-				{
-					if (ToLower(defs[k].id) == low || ToLower(defs[k].name) == low)
-						return defs[k].bit;
-				}
-			}
-			return 0u;
-		};
-
-		if (cmdLower == "maglock")
+		std::vector<const char*> argvPtrs;
+		argvPtrs.reserve(impl_->cmdArgs.size());
+		for (const std::string& arg : impl_->cmdArgs)
+			argvPtrs.push_back(arg.c_str());
+		int clearAdaptedWarn = 0;
+		if (HzSim_HandleConsoleCommand((int)argvPtrs.size(), argvPtrs.data(), impl_->levelTimeMs, &clearAdaptedWarn) != 0)
 		{
-			hz_sim::ZeroGSystem::Get().ToggleMagLock();
-			return true;
-		}
-		if (cmdLower == "bash" || cmdLower == "melee_bash")
-		{
-			if (Player* pl = GetPlayer(0))
-				pl->ExecuteKineticBash();
-			return true;
-		}
-		if (cmdLower == "shield_discharge")
-		{
-			if (Player* pl = GetPlayer(0))
-				pl->ExecuteShieldDischarge();
-			return true;
-		}
-		if (cmdLower == "eva_dash")
-		{
-			if (Player* pl = GetPlayer(0))
-				pl->ExecuteEvaDash();
-			return true;
-		}
-		if (cmdLower == "overload_toss")
-		{
-			Player* pl = GetPlayer(0);
-			Weapon* w = findPlayerWeapon();
-			if (pl && w)
-			{
-				const float eye[3] = {
-					pl->origin.x,
-					pl->origin.y,
-					pl->origin.z + (float)pl->viewheight
-				};
-				float fwd[3] = {};
-				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
-				const bool inVac = hz_sim::ZeroGSystem::Get().IsPointInVacuum(eye);
-				hz_sim::ThermalCoreEvent ev{};
-				hz_sim::WeaponOverheatSystem::Get().TryEjectThermalCore(
-					w->getName().c_str(), w->GetThermalStateMutable(), eye, fwd, 560.0f, inVac, ev);
-			}
-			return true;
-		}
-		if (cmdLower == "deck_alert")
-		{
-			auto& deck = hz_sim::ShipDeckGraph::Get();
-			if (impl_->cmdArgs.size() >= 2)
-			{
-				const std::string a = ToLower(impl_->cmdArgs[1]);
-				if (a == "normal" || a == "0") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Normal);
-				else if (a == "yellow" || a == "1") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Yellow);
-				else if (a == "red" || a == "2") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Red);
-				else if (a == "blackout" || a == "3") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Blackout);
-				else if (a == "blue" || a == "bluealert" || a == "4") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::BlueAlert);
-				else deck.CycleShipAlertMode();
-			}
-			else
-			{
-				deck.CycleShipAlertMode();
-			}
-			return true;
-		}
-		if (cmdLower == "deck_use")
-		{
-			if (Player* pl = GetPlayer(0))
-			{
-				const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
-				hz_sim::DeckInteractResult res{};
-				const float nowSec = (float)impl_->levelTimeMs * 0.001f;
-				if (hz_sim::ShipDeckGraph::Get().UseNearestInteractiveNode(pOrg, 140.0f, nowSec, res))
-				{
-					if (res.healthGain > 0)
-						pl->health = std::min(pl->max_health, pl->health + (float)res.healthGain);
-					if (res.armorGain > 0)
-						pl->SetArmorValue(std::min(100, pl->GetArmorValue() + res.armorGain));
-				}
-			}
-			return true;
-		}
-		if (cmdLower == "holo_decoy")
-		{
-			if (Player* pl = GetPlayer(0))
-			{
-				float fwd[3] = {};
-				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
-				const float dPos[3] = {
-					pl->origin.x + fwd[0] * 110.0f,
-					pl->origin.y + fwd[1] * 110.0f,
-					pl->origin.z
-				};
-				hz_sim::UnifiedAiSystem::Get().DeployHoloDecoy(dPos, pl->client->ps.viewangles[1], 10.0f);
-			}
-			return true;
-		}
-		if (cmdLower == "hack_turret")
-		{
-			if (Player* pl = GetPlayer(0))
-			{
-				int bestEnt = -1;
-				float bestDistSq = 320.0f * 320.0f;
-				for (int i = 1; i < impl_->numGEnts; ++i)
-				{
-					gentity_t* ge = impl_->EntByNum(i);
-					if (!ge || !ge->inuse || !ge->entity)
-						continue;
-					const std::string cn = ToLower(ge->entity->getClassname());
-					if (cn.find("turret") == std::string::npos && cn.find("sentry") == std::string::npos &&
-						cn.find("drone") == std::string::npos)
-						continue;
-					const float dx = ge->s.origin[0] - pl->origin.x;
-					const float dy = ge->s.origin[1] - pl->origin.y;
-					const float dz = ge->s.origin[2] - pl->origin.z;
-					const float d2 = dx * dx + dy * dy + dz * dz;
-					if (d2 < bestDistSq)
-					{
-						bestDistSq = d2;
-						bestEnt = i;
-					}
-				}
-				if (bestEnt > 0)
-					hz_sim::UnifiedAiSystem::Get().HackTurretToFriendly(bestEnt, 45.0f);
-			}
-			return true;
-		}
-		if (cmdLower == "trans_turret" || cmdLower == "trans_supply" || cmdLower == "trans_blink")
-		{
-			if (Player* pl = GetPlayer(0))
-			{
-				float fwd[3] = {};
-				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
-				const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
-				const float dist = (cmdLower == "trans_blink") ? 520.0f : 180.0f;
-				const float aimPos[3] = {
-					pOrg[0] + fwd[0] * dist,
-					pOrg[1] + fwd[1] * dist,
-					pOrg[2]
-				};
-				auto act = hz_sim::TacticalTransportAction::BeamAutoTurret;
-				if (cmdLower == "trans_supply") act = hz_sim::TacticalTransportAction::BeamSupplyCrate;
-				else if (cmdLower == "trans_blink") act = hz_sim::TacticalTransportAction::SiteToSiteBlink;
-				hz_sim::TacticalTransportResult res{};
-				const float nowSec = (float)impl_->levelTimeMs * 0.001f;
-				if (hz_sim::TransporterEnhancerManager::Get().TriggerTacticalTransport(
-						act, pOrg, aimPos, pl->client->ps.viewangles[1], nowSec, res))
-				{
-					if (act == hz_sim::TacticalTransportAction::BeamSupplyCrate)
-					{
-						pl->health = std::min(pl->max_health, pl->health + res.healthRestored);
-					}
-					else if (act == hz_sim::TacticalTransportAction::SiteToSiteBlink)
-					{
-						pl->setOrigin(Vector(res.targetPos[0], res.targetPos[1], res.targetPos[2]));
-					}
-				}
-			}
-			return true;
-		}
-		if (cmdLower == "squad_combo")
-		{
-			if (Player* pl = GetPlayer(0))
-			{
-				auto ab = hz_sim::SquadComboAbility::ChellEpsOverload;
-				if (impl_->cmdArgs.size() >= 2)
-				{
-					const std::string a = ToLower(impl_->cmdArgs[1]);
-					if (a == "jurot" || a == "tachyon" || a == "2") ab = hz_sim::SquadComboAbility::JurotTachyonWave;
-					else if (a == "korban" || a == "suppress" || a == "3") ab = hz_sim::SquadComboAbility::KorbanSuppressFire;
-				}
-				float fwd[3] = {};
-				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
-				int bestEnt = -1;
-				float bestScore = -1.0f;
-				float bestPos[3] = { pl->origin.x + fwd[0] * 240.0f, pl->origin.y + fwd[1] * 240.0f, pl->origin.z + 40.0f };
-				for (int i = 1; i < impl_->numGEnts; ++i)
-				{
-					gentity_t* ge = impl_->EntByNum(i);
-					if (!ge || !ge->inuse || !ge->entity || ge->entity->health <= 0.0f)
-						continue;
-					const float dx = ge->s.origin[0] - pl->origin.x;
-					const float dy = ge->s.origin[1] - pl->origin.y;
-					const float dz = ge->s.origin[2] - pl->origin.z;
-					const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-					if (dist < 16.0f || dist > 1024.0f) continue;
-					const float dot = (dx * fwd[0] + dy * fwd[1] + dz * fwd[2]) / dist;
-					if (dot > 0.75f && dot > bestScore)
-					{
-						bestScore = dot;
-						bestEnt = i;
-						bestPos[0] = ge->s.origin[0];
-						bestPos[1] = ge->s.origin[1];
-						bestPos[2] = ge->s.origin[2];
-					}
-				}
-				if (bestEnt > 0)
-				{
-					const float nowSec = (float)impl_->levelTimeMs * 0.001f;
-					hz_sim::SquadCommandManager::Get().OrderSquadComboAbility(ab, bestEnt, bestPos, nowSec);
-				}
-			}
-			return true;
-		}
-		if (cmdLower == "phaser_mode")
-		{
-			if (Weapon* w = findPlayerWeapon())
-			{
-				if (impl_->cmdArgs.size() >= 2)
-				{
-					const std::string mArg = ToLower(impl_->cmdArgs[1]);
-					int mode = (int)hz_sim::PhaserMode::Kill;
-					if (mArg == "stun" || mArg == "0") mode = 0;
-					else if (mArg == "kill" || mArg == "1") mode = 1;
-					else if (mArg == "wide" || mArg == "widebeam" || mArg == "2") mode = 2;
-					else if (mArg == "overload" || mArg == "3") mode = 3;
-					else mode = std::atoi(mArg.c_str()) & 3;
-					w->SetPhaserMode(static_cast<hz_sim::PhaserMode>(mode));
-				}
-				else
-				{
-					w->CycleSpecialPhaserMode();
-				}
-				impl_->SetCvar("hz_phaser_mode", std::to_string((int)w->GetPhaserMode()).c_str());
-			}
-			return true;
-		}
-		if (cmdLower == "remodulate")
-		{
-			if (Weapon* w = findPlayerWeapon())
-				w->Remodulate();
-			impl_->adaptedWarnExpireMs = 0;
-			return true;
-		}
-		if (cmdLower == "squad_formup" || cmdLower == "squad_search" ||
-			cmdLower == "squad_secure" || cmdLower == "squad_recall")
-		{
-			int stance = 0;
-			if (cmdLower == "squad_search") stance = 1;
-			else if (cmdLower == "squad_secure") stance = 2;
-			else if (cmdLower == "squad_recall") stance = 3;
-			if (Player* pl = GetPlayer(0))
-				pl->SetSquadStanceCmd(stance);
-			else
-				hz_sim::SquadCommandManager::Get().SetStance(static_cast<hz_sim::SquadStance>(stance));
-			return true;
-		}
-		if (cmdLower == "eps_alloc" && impl_->cmdArgs.size() >= 3)
-		{
-			auto parseCh = [](const std::string& s) -> int {
-				const std::string l = ToLower(s);
-				if (l == "forcefields" || l == "0") return 0;
-				if (l == "gravity" || l == "1") return 1;
-				if (l == "lighting" || l == "sensors" || l == "lightingsensors" || l == "2") return 2;
-				if (l == "turrets" || l == "medbays" || l == "turretsmedbays" || l == "3") return 3;
-				return std::atoi(l.c_str());
-			};
-			auto& eps = hz_sim::EpsGridManager::Get();
-			if (ToLower(impl_->cmdArgs[1]) == "delta" && impl_->cmdArgs.size() >= 4)
-			{
-				const int ch = parseCh(impl_->cmdArgs[2]);
-				const int d = std::atoi(impl_->cmdArgs[3].c_str());
-				if (ch >= 0 && ch < 4)
-				{
-					const auto chan = static_cast<hz_sim::EpsChannel>(ch);
-					eps.SetChannelAllocation(chan, eps.GetChannelAllocation(chan) + d);
-				}
-			}
-			else
-			{
-				const int ch = parseCh(impl_->cmdArgs[1]);
-				const int mw = std::atoi(impl_->cmdArgs[2].c_str());
-				if (ch >= 0 && ch < 4)
-					eps.SetChannelAllocation(static_cast<hz_sim::EpsChannel>(ch), mw);
-			}
-			return true;
-		}
-		if (cmdLower == "eps_profile" && impl_->cmdArgs.size() >= 2)
-		{
-			const int p = std::clamp(std::atoi(impl_->cmdArgs[1].c_str()), 0, 3);
-			hz_sim::EpsGridManager::Get().ApplyProfile(static_cast<hz_sim::EpsProfile>(p));
-			return true;
-		}
-		if (cmdLower == "eps_cycle")
-		{
-			hz_sim::EpsGridManager::Get().CycleProfile();
-			return true;
-		}
-		if (cmdLower == "prog_unlock_module" && impl_->cmdArgs.size() >= 2)
-		{
-			const uint32_t bit = parseBitOrId(impl_->cmdArgs[1], false);
-			if (bit != 0u)
-				hz_sim::ProgressionSystem::Get().PurchaseModule(bit);
-			return true;
-		}
-		if (cmdLower == "prog_equip_module" && impl_->cmdArgs.size() >= 2)
-		{
-			const uint32_t bit = parseBitOrId(impl_->cmdArgs[1], false);
-			if (bit != 0u)
-			{
-				auto& prog = hz_sim::ProgressionSystem::Get();
-				const bool equip = (impl_->cmdArgs.size() >= 3)
-					? (std::atoi(impl_->cmdArgs[2].c_str()) != 0)
-					: !prog.IsModuleEquipped(bit);
-				prog.EquipModule(bit, equip);
-			}
-			return true;
-		}
-		if (cmdLower == "prog_unlock_perk" && impl_->cmdArgs.size() >= 2)
-		{
-			const uint32_t bit = parseBitOrId(impl_->cmdArgs[1], true);
-			if (bit != 0u)
-				hz_sim::ProgressionSystem::Get().PurchasePerk(bit);
-			return true;
-		}
-		if (cmdLower == "dialog_choice" && impl_->cmdArgs.size() >= 2)
-		{
-			const int idx = std::atoi(impl_->cmdArgs[1].c_str());
-			if (idx < 0)
-				hz_sim::HubDialogueManager::Get().EndDialogue();
-			else
-				hz_sim::HubDialogueManager::Get().SelectChoice(idx);
+			if (clearAdaptedWarn)
+				impl_->adaptedWarnExpireMs = 0;
+			impl_->playerSnapDirty = true;
 			return true;
 		}
 	}
 	if (impl_->ge->ConsoleCommand() != qfalse)
 	{
 		DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
+		impl_->playerSnapDirty = true;
 		return true;
 	}
 	// Forward player-scoped commands (skipcinematic, use, weapnext, give, god, noclip).
 	if (impl_->mapLoaded && impl_->ge->ClientCommand)
 	{
 		impl_->ge->ClientCommand(0);
+		impl_->playerSnapDirty = true;
 		return true;
 	}
 	return false;
@@ -4134,6 +3746,7 @@ bool HazardServer::ReadLevelSave(const std::string& saveName, std::string& err)
 	// Restore objectives/missionInfos wiped by level.CleanUp() inside G_ArchiveLevel.
 	const fs::path baseDir = fs::path(impl_->saveDir.empty() ? impl_->dataDir : impl_->saveDir);
 	ReadSaveMetaFile(baseDir / (cleanSave + ".hzmeta"), *impl_);
+	impl_->playerSnapDirty = true;
 	return true;
 }
 
@@ -4170,9 +3783,10 @@ void HazardServer::AcknowledgeSentEntities()
 	for (int i = 0; i < impl_->numGEnts; ++i)
 	{
 		gentity_t* e = impl_->EntByNum(i);
-		if (e && e->inuse && (e->svflags & SVF_SENDONCE) && !(e->svflags & SVF_NOCLIENT))
-			e->svflags |= SVF_SENT;
+		if (e && e->inuse && (e->svFlags & SVF_SENDONCE) && !(e->svFlags & SVF_NOCLIENT))
+			e->svFlags |= SVF_SENT;
 	}
+	impl_->playerSnapDirty = true;
 }
 
 void HazardServer::UnloadMap()
@@ -4203,13 +3817,17 @@ void HazardServer::UnloadMap()
 	impl_->serverCmdDropCount = 0;
 	impl_->soundDropCount = 0;
 	impl_->hitMarkDropCount = 0;
-	impl_->latchedSyncPulse = hz_sim::BorgSyncPulse{};
+	impl_->latchedSyncPulse = HzSimBorgPulseOut{};
 	impl_->syncPulseExpireMs = 0;
 	impl_->adaptedWarnExpireMs = 0;
 	impl_->prevUseButtonDown = false;
 	impl_->lastInteractSeq = 0;
 	impl_->lastInteractKind = 0;
-	hz_sim::WeaponOverheatSystem::Get().Reset();
+	impl_->modelFacialProfileFlags.clear();
+	impl_->cachedPlayerSnap = PlayerSnapshot{};
+	impl_->playerSnapDirty = true;
+	impl_->playerSnapValid = false;
+	HzSim_ResetWeaponOverheat();
 	impl_->mapName.clear();
 }
 
@@ -4242,6 +3860,10 @@ void HazardServer::Shutdown()
 	impl_->serverCmdDropCount = 0;
 	impl_->soundDropCount = 0;
 	impl_->hitMarkDropCount = 0;
+	impl_->modelFacialProfileFlags.clear();
+	impl_->cachedPlayerSnap = PlayerSnapshot{};
+	impl_->playerSnapDirty = true;
+	impl_->playerSnapValid = false;
 	if (gHost == impl_)
 		gHost = nullptr;
 }
@@ -4255,12 +3877,15 @@ bool HazardServer::IsSaveAllowed(bool inCamera) const
 	const gentity_t* pe = impl_->EntByNum(0);
 	if (!pe || !pe->inuse || !pe->client)
 		return false;
-	const playerState_t& ps = pe->client->ps;
+	const playerState_t& ps = *pe->client;
 	if (ps.stats[STAT_HEALTH] <= 0)
 		return false;
-	if (level.mission_failed != qfalse || (ps.missionStatus & MISSION_FAILED) != 0)
+	int missionFailed = 0;
+	int cinematic = 0;
+	HzSim_GetLevelFlags(&missionFailed, &cinematic);
+	if (missionFailed != 0 || (ps.missionStatus & MISSION_FAILED) != 0)
 		return false;
-	if (inCamera && level.cinematic != qfalse)
+	if (inCamera && cinematic != 0)
 		return false;
 	return true;
 }
@@ -4272,6 +3897,11 @@ bool HazardServer::ConsumeTimeScale(float& outTimeScale)
 	outTimeScale = impl_->pendingTimeScale;
 	impl_->hasPendingTimeScale = false;
 	return true;
+}
+
+int HazardServer::LevelTimeMs() const
+{
+	return impl_ ? impl_->levelTimeMs : 0;
 }
 
 ServerStats HazardServer::GetStats() const
@@ -4336,7 +3966,7 @@ void HazardServer::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		snap.hidden = false;
 		snap.number = e->s.number;
 		snap.spawnGen = impl_->entSpawnGen[(size_t)i];
-		snap.sendOnce = (e->svflags & SVF_SENDONCE) != 0;
+		snap.sendOnce = (e->svFlags & SVF_SENDONCE) != 0;
 		snap.eType = e->s.eType;
 		snap.modelIndex = e->s.modelindex;
 		snap.viewmodelIndex = e->s.viewmodelindex;
@@ -4439,19 +4069,22 @@ void HazardServer::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		}
 		// RF_DONTDRAW suppresses mesh drawing only; keep entity in snapshot so
 		// ghost FX entities (e.g. fx-beamsparkle.tik) still run client emitters/sounds.
-		snap.hidden = (e->svflags & SVF_NOCLIENT) != 0;
-		snap.cloakState = ((e->s.eFlags & hz_sim::kEfCloakActive) != 0)
-			? (((e->s.eFlags & hz_sim::kEfCloakFlicker) != 0) ? 1 : 2)
+		snap.hidden = (e->svFlags & SVF_NOCLIENT) != 0;
+		snap.cloakState = ((e->s.eFlags & HZ_SIM_EF_CLOAK_ACTIVE) != 0)
+			? (((e->s.eFlags & HZ_SIM_EF_CLOAK_FLICKER) != 0) ? 1 : 2)
 			: 0;
-		snap.tachyonTagged = (e->s.eFlags & hz_sim::kEfTachyonTagged) != 0;
-		snap.magBootsActive = (e->s.eFlags & hz_sim::kEfMagBootsActive) != 0;
-		snap.suitShieldActive = (e->s.eFlags & hz_sim::kEfSuitShieldActive) != 0;
-		snap.actorDowned = (e->s.eFlags & hz_sim::kEfActorDowned) != 0;
-		// ACT-01: reset reused slot acting fields and populate from ActorActingManager.
+		snap.tachyonTagged = (e->s.eFlags & HZ_SIM_EF_TACHYON_TAGGED) != 0;
+		snap.magBootsActive = (e->s.eFlags & HZ_SIM_EF_MAG_BOOTS_ACTIVE) != 0;
+		snap.suitShieldActive = (e->s.eFlags & HZ_SIM_EF_SUIT_SHIELD) != 0;
+		snap.actorDowned = (e->s.eFlags & HZ_SIM_EF_ACTOR_DOWNED) != 0;
+		// ACT-01 / ARCH-04: use cached per-modelIndex facialProfileFlags (zero alloc per frame).
 		snap.actingPose = 0;
 		snap.emotionTag = 0;
 		snap.emotionWeight = 0.0f;
-		snap.facialProfileFlags = hz_sim::ActorActingManager::InferFacialProfileFlags(snap.modelPath.c_str());
+		snap.facialProfileFlags = (!snap.bmodel && snap.modelIndex > 0 &&
+								   (size_t)snap.modelIndex < impl_->modelFacialProfileFlags.size())
+									  ? impl_->modelFacialProfileFlags[(size_t)snap.modelIndex]
+									  : 0u;
 		snap.hasHandIk = false;
 		snap.handIkSide = 1;
 		snap.handIkWorldPos[0] = snap.handIkWorldPos[1] = snap.handIkWorldPos[2] = 0.0f;
@@ -4461,216 +4094,203 @@ void HazardServer::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 		snap.lcarsTapRateHz = 0.0f;
 		snap.hasGazeOverride = false;
 		snap.gazeWorldPos[0] = snap.gazeWorldPos[1] = snap.gazeWorldPos[2] = 0.0f;
-		if (const auto* act = hz_sim::ActorActingManager::Get().FindActor(snap.number))
+		HzSimActorActingOut act{};
+		if (HzSim_GetActorActingState(snap.number, &act) != 0)
 		{
-			snap.actingPose = static_cast<int>(act->actingPose);
-			snap.emotionTag = static_cast<int>(act->emotionTag);
-			snap.emotionWeight = act->emotionWeight;
-			snap.facialProfileFlags |= act->facialProfileFlags;
-			snap.hasHandIk = act->hasHandIk;
-			snap.handIkSide = static_cast<int>(act->handIkSide);
+			snap.actingPose = act.actingPose;
+			snap.emotionTag = act.emotionTag;
+			snap.emotionWeight = act.emotionWeight;
+			snap.facialProfileFlags |= act.facialProfileFlags;
+			snap.hasHandIk = act.hasHandIk != 0;
+			snap.handIkSide = act.handIkSide;
 			for (int k = 0; k < 3; ++k)
 			{
-				snap.handIkWorldPos[k] = act->handIkWorldPos[k];
-				snap.handIkWorldNormal[k] = act->handIkWorldNormal[k];
-				snap.gazeWorldPos[k] = act->gazeWorldPos[k];
+				snap.handIkWorldPos[k] = act.handIkWorldPos[k];
+				snap.handIkWorldNormal[k] = act.handIkWorldNormal[k];
+				snap.gazeWorldPos[k] = act.gazeWorldPos[k];
 			}
-			snap.lcarsTapRateHz = act->lcarsTapRateHz;
-			snap.hasGazeOverride = act->hasGazeOverride;
+			snap.lcarsTapRateHz = act.lcarsTapRateHz;
+			snap.hasGazeOverride = act.hasGazeOverride != 0;
 		}
 	}
 	out.resize(writeIdx);
 }
 
-bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
+const PlayerSnapshot* HazardServer::GetCachedPlayerSnapshot() const
 {
-	out = PlayerSnapshot{};
 	if (!impl_ || !impl_->mapLoaded)
-		return false;
-	const gentity_t* pe = impl_->EntByNum(0);
-	if (!pe || !pe->inuse || !pe->client)
-		return false;
-	const playerState_t& ps = pe->client->ps;
-	out.valid = true;
-	out.hasPrevOrigin = impl_->hasPrevPlayerOrigin;
-	out.tickAlpha = impl_->subTickAlpha;
-	out.hasLiveViewAngles = impl_->hasLiveViewAngles;
-	out.cameraCutBit = (ps.camera_flags & CF_CAMERA_CUT_BIT) != 0;
-	for (int a = 0; a < 3; ++a)
-	{
-		out.origin[a] = ps.origin[a];
-		out.prevOrigin[a] = impl_->hasPrevPlayerOrigin ? impl_->prevPlayerOrigin[a] : ps.origin[a];
-		out.velocity[a] = ps.velocity[a];
-		out.viewangles[a] = ps.viewangles[a];
-		out.liveViewAngles[a] = impl_->hasLiveViewAngles ? impl_->liveViewAngles[a] : ps.viewangles[a];
-		out.cameraOrigin[a] = ps.camera_origin[a];
-		out.cameraAngles[a] = ps.camera_angles[a];
-	}
-	for (int a = 0; a < 4; ++a)
-		out.blend[a] = ps.blend[a];
-	out.letterbox = (float)ps.stats[STAT_LETTERBOX] / 100.0f;
-	out.cinematic = ps.stats[STAT_CINEMATIC] != 0;
-	out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
-	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 85.0f;
-	out.fov = (ps.fov >= 5.0f && ps.fov <= 175.0f) ? ps.fov : 80.0f;
-	out.health = ps.stats[STAT_HEALTH];
-	out.armor = ps.stats[STAT_ARMOR_LEVEL];
-	out.ammo = ps.stats[STAT_AMMO_LEFT];
-	out.maxAmmo = ps.stats[STAT_MAXAMMO_LEFT];
-	out.clipAmmo = ps.stats[STAT_CLIPAMMO_LEFT];
-	out.maxClipAmmo = ps.stats[STAT_MAXCLIPAMMO_LEFT];
-	out.shotsLeft = ps.stats[STAT_NUM_SHOTS_LEFT];
-	out.maxShotsLeft = ps.stats[STAT_MAX_NUM_SHOTS_LEFT];
-	out.shotsRight = ps.stats[STAT_NUM_SHOTS_RIGHT];
-	out.pmFlags = ps.pm_flags;
-	out.viewModeMask = ps.viewMode;
-	out.dialogEntNum = ps.dialogEntnum;
-	if (ps.dialogSoundIndex > 0 && (CS_SOUNDS + ps.dialogSoundIndex) < (int)impl_->configstrings.size())
-		out.dialogSoundPath = impl_->configstrings[(size_t)(CS_SOUNDS + ps.dialogSoundIndex)];
-	out.bossHealth = ps.stats[STAT_BOSSHEALTH];
-	if (ps.stats[STAT_BOSSNAME_CONFIGINDEX] > 0 &&
-		ps.stats[STAT_BOSSNAME_CONFIGINDEX] < (int)impl_->configstrings.size())
-		out.bossName = impl_->configstrings[(size_t)ps.stats[STAT_BOSSNAME_CONFIGINDEX]];
-	int weapIdx = ps.activeItems[ITEM_NAME_WEAPON_DUAL];
-	if (weapIdx <= 0)
-		weapIdx = ps.activeItems[ITEM_NAME_WEAPON_LEFT];
-	if (weapIdx <= 0)
-		weapIdx = ps.activeItems[ITEM_NAME_WEAPON_RIGHT];
-	if (weapIdx > 0 && (CS_ITEMS + weapIdx) < (int)impl_->configstrings.size())
-		out.weaponName = impl_->configstrings[(size_t)(CS_ITEMS + weapIdx)];
-	if (CS_SOUNDTRACK < (int)impl_->configstrings.size())
-		out.soundtrack = impl_->configstrings[CS_SOUNDTRACK];
-	if (CS_FOGINFO < (int)impl_->configstrings.size() && !impl_->configstrings[CS_FOGINFO].empty())
-	{
-		int cull = 0, fog = 0;
-		float dist = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
-		if (std::sscanf(impl_->configstrings[CS_FOGINFO].c_str(), "%d %d %f %f %f %f", &cull, &fog, &dist, &r, &g, &b) == 6)
-		{
-			out.farplaneFog = (fog != 0 || cull != 0) && dist > 16.0f;
-			out.farplaneDist = dist;
-			out.farplaneColor[0] = r;
-			out.farplaneColor[1] = g;
-			out.farplaneColor[2] = b;
-		}
-	}
-	else if (impl_->farplaneDist > 16)
-	{
-		out.farplaneFog = impl_->farplaneCull;
-		out.farplaneDist = (float)impl_->farplaneDist;
-	}
-	out.windDirection[0] = impl_->windDirection[0];
-	out.windDirection[1] = impl_->windDirection[1];
-	out.windDirection[2] = impl_->windDirection[2];
-	out.windIntensity = impl_->windIntensity;
-	static_assert(MAX_LIGHTING_GROUPS == 32, "PlayerSnapshot::dynamicLights size must match MAX_LIGHTING_GROUPS");
-	out.weatherType = impl_->weatherType;
-	out.weatherIntensity = impl_->weatherIntensity;
-	out.reverbType = ps.reverb_type;
-	out.reverbLevel = ps.reverb_level;
-	{
-		// Matches eaxmodes[] in src/game/ef2/game/q_shared.c (not exported from libef2_fgame.so).
-		static constexpr const char* kEaxModeNames[] = {
-			"generic", "paddedcell", "room", "bathroom", "livingroom",
-			"stoneroom", "auditorium", "concerthall", "cave", "arena",
-			"hangar", "carpetedhallway", "hallway", "stonecorridor", "alley",
-			"forest", "city", "mountains", "quarry", "plain",
-			"parkinglot", "sewerpipe", "underwater", "drugged", "dizzy",
-			"psychotic"
-		};
-		static_assert(std::size(kEaxModeNames) == eax_totalnumber, "kEaxModeNames must match eax_totalnumber");
-		if (ps.reverb_type >= 0 && ps.reverb_type < eax_totalnumber)
-			out.reverbZone = kEaxModeNames[ps.reverb_type];
-	}
-	out.dynamicLights = impl_->dynamicLights;
-	out.musicMood = ps.current_music_mood;
-	out.fallbackMusicMood = ps.fallback_music_mood;
+		return nullptr;
 
-	// M1/M2/M3 system snapshots (Thermal, Weapon Mode, Borg Adapt, Zero-G, Squad, EPS, Prog, Cloak, Enhancers, Hub Dialogue, Holodeck).
-	if (const hz_sim::ActiveWeaponThermalTelemetry therm = hz_sim::GetActiveWeaponThermal(GetPlayer(0)); therm.valid)
+	if (impl_->playerSnapDirty)
 	{
-		out.weaponHeat = therm.heat;
-		out.weaponOverheated = (therm.phase == static_cast<uint8_t>(hz_sim::ThermalPhase::Overheated) ||
-								therm.phase == static_cast<uint8_t>(hz_sim::ThermalPhase::VentPenalty));
-		if (therm.phase == static_cast<uint8_t>(hz_sim::ThermalPhase::VentPenalty))
-			out.weaponOverheatState = 2;
-		else if (therm.phase == static_cast<uint8_t>(hz_sim::ThermalPhase::Overheated))
-			out.weaponOverheatState = 1;
-		else
-			out.weaponOverheatState = 0;
-		out.weaponVentProgress = therm.ventProgress;
-		out.coolWinMin = therm.coolWinMin;
-		out.coolWinMax = therm.coolWinMax;
-		out.weaponMode = static_cast<int>(therm.phaserMode);
-		out.weaponFreqBand = therm.freqBand;
-		out.inVacuum = therm.inVacuum;
-	}
-	{
-		const auto& zg = hz_sim::ZeroGSystem::Get().GetPlayerState();
-		out.zeroGMode = static_cast<int>(zg.mode);
-		out.inVacuum = out.inVacuum || zg.inVacuum;
-		out.o2Pct = zg.o2Pct;
-		out.helmetSealed = zg.helmetSealed || out.inVacuum;
-		hz_sim::ZeroGSystem::NormalizeOrUp(zg.magNormal, out.magNormal);
-	}
-	{
-		const auto& deck = hz_sim::ShipDeckGraph::Get();
-		out.deckAlertLevel = static_cast<int>(deck.GetAlertAtPoint(out.origin));
-		out.sectorPressure = deck.GetPressureAtPoint(out.origin);
-		std::vector<hz_sim::EpsConduitLink> links;
-		deck.ExportEpsConduitLinks(links);
-		out.epsConduits.clear();
-		out.epsConduits.reserve(links.size());
-		for (const auto& lnk : links)
+		PlayerSnapshot& out = impl_->cachedPlayerSnap;
+		out = PlayerSnapshot{};
+		const gentity_t* pe = impl_->EntByNum(0);
+		if (!pe || !pe->inuse || !pe->client)
 		{
-			PlayerSnapshot::EpsConduitSnapshot snap{};
-			for (int k = 0; k < 3; ++k)
+			impl_->playerSnapValid = false;
+			impl_->playerSnapDirty = false;
+			return nullptr;
+		}
+		const playerState_t& ps = *pe->client;
+		out.valid = true;
+		out.hasPrevOrigin = impl_->hasPrevPlayerOrigin;
+		out.tickAlpha = impl_->subTickAlpha;
+		out.hasLiveViewAngles = impl_->hasLiveViewAngles;
+		out.cameraCutBit = (ps.camera_flags & CF_CAMERA_CUT_BIT) != 0;
+		for (int a = 0; a < 3; ++a)
+		{
+			out.origin[a] = ps.origin[a];
+			out.prevOrigin[a] = impl_->hasPrevPlayerOrigin ? impl_->prevPlayerOrigin[a] : ps.origin[a];
+			out.velocity[a] = ps.velocity[a];
+			out.viewangles[a] = ps.viewangles[a];
+			out.liveViewAngles[a] = impl_->hasLiveViewAngles ? impl_->liveViewAngles[a] : ps.viewangles[a];
+			out.cameraOrigin[a] = ps.camera_origin[a];
+			out.cameraAngles[a] = ps.camera_angles[a];
+		}
+		for (int a = 0; a < 4; ++a)
+			out.blend[a] = ps.blend[a];
+		out.letterbox = (float)ps.stats[STAT_LETTERBOX] / 100.0f;
+		out.cinematic = ps.stats[STAT_CINEMATIC] != 0;
+		out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
+		out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 85.0f;
+		out.fov = (ps.fov >= 5.0f && ps.fov <= 175.0f) ? ps.fov : 80.0f;
+		out.health = ps.stats[STAT_HEALTH];
+		out.armor = ps.stats[STAT_ARMOR_LEVEL];
+		out.ammo = ps.stats[STAT_AMMO_LEFT];
+		out.maxAmmo = ps.stats[STAT_MAXAMMO_LEFT];
+		out.clipAmmo = ps.stats[STAT_CLIPAMMO_LEFT];
+		out.maxClipAmmo = ps.stats[STAT_MAXCLIPAMMO_LEFT];
+		out.shotsLeft = ps.stats[STAT_NUM_SHOTS_LEFT];
+		out.maxShotsLeft = ps.stats[STAT_MAX_NUM_SHOTS_LEFT];
+		out.shotsRight = ps.stats[STAT_NUM_SHOTS_RIGHT];
+		out.pmFlags = ps.pm_flags;
+		out.viewModeMask = ps.viewMode;
+		out.dialogEntNum = ps.dialogEntnum;
+		if (ps.dialogSoundIndex > 0 && (CS_SOUNDS + ps.dialogSoundIndex) < (int)impl_->configstrings.size())
+			out.dialogSoundPath = impl_->configstrings[(size_t)(CS_SOUNDS + ps.dialogSoundIndex)];
+		out.bossHealth = ps.stats[STAT_BOSSHEALTH];
+		if (ps.stats[STAT_BOSSNAME_CONFIGINDEX] > 0 &&
+			ps.stats[STAT_BOSSNAME_CONFIGINDEX] < (int)impl_->configstrings.size())
+			out.bossName = impl_->configstrings[(size_t)ps.stats[STAT_BOSSNAME_CONFIGINDEX]];
+		int weapIdx = ps.activeItems[ITEM_NAME_WEAPON_DUAL];
+		if (weapIdx <= 0)
+			weapIdx = ps.activeItems[ITEM_NAME_WEAPON_LEFT];
+		if (weapIdx <= 0)
+			weapIdx = ps.activeItems[ITEM_NAME_WEAPON_RIGHT];
+		if (weapIdx > 0 && (CS_ITEMS + weapIdx) < (int)impl_->configstrings.size())
+			out.weaponName = impl_->configstrings[(size_t)(CS_ITEMS + weapIdx)];
+		if (CS_SOUNDTRACK < (int)impl_->configstrings.size())
+			out.soundtrack = impl_->configstrings[CS_SOUNDTRACK];
+		if (CS_FOGINFO < (int)impl_->configstrings.size() && !impl_->configstrings[CS_FOGINFO].empty())
+		{
+			int cull = 0, fog = 0;
+			float dist = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f;
+			if (std::sscanf(impl_->configstrings[CS_FOGINFO].c_str(), "%d %d %f %f %f %f", &cull, &fog, &dist, &r, &g, &b) == 6)
 			{
-				snap.from[k] = lnk.from[k];
-				snap.to[k] = lnk.to[k];
+				out.farplaneFog = (fog != 0 || cull != 0) && dist > 16.0f;
+				out.farplaneDist = dist;
+				out.farplaneColor[0] = r;
+				out.farplaneColor[1] = g;
+				out.farplaneColor[2] = b;
 			}
-			snap.powered = lnk.powered;
-			snap.kind = lnk.kind;
-			out.epsConduits.push_back(snap);
 		}
-		const auto& decoy = hz_sim::UnifiedAiSystem::Get().GetActiveHoloDecoy();
-		out.holoDecoyActive = decoy.active;
-		for (int k = 0; k < 3; ++k) out.holoDecoyPos[k] = decoy.pos[k];
-		out.holoDecoyYaw = decoy.yawDeg;
-		out.holoDecoyRemainingSec = decoy.active ? decoy.remainingSec : 0.0f;
-		const auto& trans = hz_sim::TransporterEnhancerManager::Get();
-		const auto& tur = trans.GetTacticalTurret();
-		out.tacticalTurretActive = tur.active;
-		for (int k = 0; k < 3; ++k) out.tacticalTurretPos[k] = tur.pos[k];
-		out.tacticalTurretYaw = tur.yawDeg;
-		const auto& crate = trans.GetActiveSupplyCrate();
-		out.supplyCrateActive = crate.active;
-		for (int k = 0; k < 3; ++k) out.supplyCratePos[k] = crate.pos[k];
-		const auto& cores = hz_sim::WeaponOverheatSystem::Get().GetActiveThermalCores();
-		out.thermalCores.clear();
-		out.thermalCores.reserve(cores.size());
-		for (const auto& c : cores)
+		else if (impl_->farplaneDist > 16)
 		{
-			PlayerSnapshot::ThermalCoreSnapshot cs{};
-			for (int k = 0; k < 3; ++k) cs.pos[k] = c.pos[k];
-			cs.fuseSec = c.fuseSec;
-			out.thermalCores.push_back(cs);
+			out.farplaneFog = impl_->farplaneCull;
+			out.farplaneDist = (float)impl_->farplaneDist;
 		}
-		out.thermalCoreCooldownSec = hz_sim::WeaponOverheatSystem::Get().GetThermalCoreCooldownSec();
-		const float snapNowSec = (float)impl_->levelTimeMs * 0.001f;
-		out.replicatorBuffRemainingSec = (deck.GetReplicatorCoolBuffMult(snapNowSec) > 1.01f) ? 1.0f : 0.0f;
-		const auto& crisis = hz_sim::ShipCrisisDirector::Get();
-		const auto& tele = crisis.GetTelegraph();
-		if (crisis.GetPhase() == hz_sim::CrisisPhase::Telegraph)
+		out.windDirection[0] = impl_->windDirection[0];
+		out.windDirection[1] = impl_->windDirection[1];
+		out.windDirection[2] = impl_->windDirection[2];
+		out.windIntensity = impl_->windIntensity;
+		static_assert(MAX_LIGHTING_GROUPS == 32, "PlayerSnapshot::dynamicLights size must match MAX_LIGHTING_GROUPS");
+		out.weatherType = impl_->weatherType;
+		out.weatherIntensity = impl_->weatherIntensity;
+		out.reverbType = ps.reverb_type;
+		out.reverbLevel = ps.reverb_level;
 		{
-			out.crisisTelegraphKind = static_cast<int>(tele.pendingKind);
-			out.crisisTelegraphSec = tele.remainingSec;
+			static constexpr const char* kEaxModeNames[] = {
+				"generic", "paddedcell", "room", "bathroom", "livingroom",
+				"stoneroom", "auditorium", "concerthall", "cave", "arena",
+				"hangar", "carpetedhallway", "hallway", "stonecorridor", "alley",
+				"forest", "city", "mountains", "quarry", "plain",
+				"parkinglot", "sewerpipe", "underwater", "drugged", "dizzy",
+				"psychotic"
+			};
+			static_assert(std::size(kEaxModeNames) == eax_totalnumber, "kEaxModeNames must match eax_totalnumber");
+			if (ps.reverb_type >= 0 && ps.reverb_type < eax_totalnumber)
+				out.reverbZone = kEaxModeNames[ps.reverb_type];
 		}
-	}
-	{
-		const auto& borg = hz_sim::BorgAdaptationManager::Get();
-		out.shieldAdaptedWarn = borg.HasShieldAdaptedWarn() ||
-			(impl_->levelTimeMs < impl_->adaptedWarnExpireMs) ||
-			(!out.weaponName.empty() && borg.IsAdaptedAt(out.weaponName.c_str(), out.weaponFreqBand, out.origin));
+		out.dynamicLights = impl_->dynamicLights;
+		out.musicMood = ps.current_music_mood;
+		out.fallbackMusicMood = ps.fallback_music_mood;
+
+		// Build eye basis for sim focus arbitration and query unified sim telemetry once per tick.
+		const float* eyeAng = out.useCamera ? out.cameraAngles : out.liveViewAngles;
+		constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+		const float pr = eyeAng[0] * kDegToRad;
+		const float yr = eyeAng[1] * kDegToRad;
+		const float rr = eyeAng[2] * kDegToRad;
+		const float sp = std::sin(pr), cp = std::cos(pr);
+		const float sy = std::sin(yr), cy = std::cos(yr);
+		const float sr = std::sin(rr), cr = std::cos(rr);
+
+		HzSimPlayerQueryIn qIn{};
+		for (int a = 0; a < 3; ++a)
+			qIn.origin[a] = out.origin[a];
+		qIn.eyePos[0] = out.useCamera ? out.cameraOrigin[0] : out.origin[0];
+		qIn.eyePos[1] = out.useCamera ? out.cameraOrigin[1] : out.origin[1];
+		qIn.eyePos[2] = out.useCamera ? out.cameraOrigin[2] : (out.origin[2] + out.viewheight);
+		qIn.eyeFwd[0] = cp * cy;
+		qIn.eyeFwd[1] = cp * sy;
+		qIn.eyeFwd[2] = -sp;
+		qIn.eyeRight[0] = -sr * sp * cy + cr * sy;
+		qIn.eyeRight[1] = -sr * sp * sy - cr * cy;
+		qIn.eyeRight[2] = -sr * cp;
+		qIn.eyeUp[0] = cr * sp * cy + sr * sy;
+		qIn.eyeUp[1] = cr * sp * sy - sr * cy;
+		qIn.eyeUp[2] = cr * cp;
+		qIn.fov = out.fov;
+		qIn.levelTimeMs = impl_->levelTimeMs;
+		qIn.adaptedWarnExpireMs = impl_->adaptedWarnExpireMs;
+		qIn.weaponName = out.weaponName.c_str();
+
+		HzSimPlayerTelemetryOut tel{};
+		HzSim_FillPlayerSimTelemetry(&qIn, &tel);
+
+		out.weaponHeat = tel.weaponHeat;
+		out.weaponOverheated = tel.weaponOverheated != 0;
+		out.weaponOverheatState = tel.weaponOverheatState;
+		out.weaponVentProgress = tel.weaponVentProgress;
+		out.coolWinMin = tel.coolWinMin;
+		out.coolWinMax = tel.coolWinMax;
+		out.weaponMode = tel.weaponMode;
+		out.weaponFreqBand = tel.weaponFreqBand;
+
+		out.zeroGMode = tel.zeroGMode;
+		out.inVacuum = tel.inVacuum != 0;
+		out.o2Pct = tel.o2Pct;
+		out.helmetSealed = tel.helmetSealed != 0;
+		for (int k = 0; k < 3; ++k) out.magNormal[k] = tel.magNormal[k];
+
+		out.deckAlertLevel = tel.deckAlertLevel;
+		out.sectorPressure = tel.sectorPressure;
+		out.crisisTelegraphKind = tel.crisisTelegraphKind;
+		out.crisisTelegraphSec = tel.crisisTelegraphSec;
+		out.holoDecoyActive = tel.holoDecoyActive != 0;
+		for (int k = 0; k < 3; ++k) out.holoDecoyPos[k] = tel.holoDecoyPos[k];
+		out.holoDecoyYaw = tel.holoDecoyYaw;
+		out.holoDecoyRemainingSec = tel.holoDecoyRemainingSec;
+		out.tacticalTurretActive = tel.tacticalTurretActive != 0;
+		for (int k = 0; k < 3; ++k) out.tacticalTurretPos[k] = tel.tacticalTurretPos[k];
+		out.tacticalTurretYaw = tel.tacticalTurretYaw;
+		out.supplyCrateActive = tel.supplyCrateActive != 0;
+		for (int k = 0; k < 3; ++k) out.supplyCratePos[k] = tel.supplyCratePos[k];
+		out.thermalCoreCooldownSec = tel.thermalCoreCooldownSec;
+		out.replicatorBuffRemainingSec = tel.replicatorBuffRemainingSec;
+
+		out.shieldAdaptedWarn = tel.shieldAdaptedWarn != 0;
 		if (impl_->levelTimeMs < impl_->syncPulseExpireMs && impl_->latchedSyncPulse.active)
 		{
 			out.collectiveSyncPulse = true;
@@ -4680,302 +4300,178 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 			out.collectiveSyncRadius = impl_->latchedSyncPulse.radius;
 			out.collectiveSyncFreqBand = impl_->latchedSyncPulse.freqBand;
 		}
-	}
-	{
-		const auto& sq = hz_sim::SquadCommandManager::Get();
-		hz_sim::SquadMemberTelemetry members[hz_sim::kMaxSquadMembers]{};
-		sq.GetTelemetry(members);
+
 		for (int i = 0; i < 3; ++i)
 		{
-			std::snprintf(out.squadMembers[i].name, sizeof(out.squadMembers[i].name), "%s", members[i].name);
-			out.squadMembers[i].role = static_cast<int>(members[i].role);
-			out.squadMembers[i].healthPct = members[i].healthPct;
-			out.squadMembers[i].shieldPct = members[i].shieldPct;
-			out.squadMembers[i].status = members[i].status;
+			std::snprintf(out.squadMembers[i].name, sizeof(out.squadMembers[i].name), "%s", tel.squadMembers[i].name);
+			out.squadMembers[i].role = tel.squadMembers[i].role;
+			out.squadMembers[i].healthPct = tel.squadMembers[i].healthPct;
+			out.squadMembers[i].shieldPct = tel.squadMembers[i].shieldPct;
+			out.squadMembers[i].status = tel.squadMembers[i].status;
 		}
-		out.squadStance = static_cast<int>(sq.GetStance());
-		out.downedBleedoutPct = sq.IsPlayerDowned() ? sq.GetPlayerBleedoutPct() : 0;
-
-		const float* eyeAng = out.useCamera ? out.cameraAngles : out.liveViewAngles;
-		const float eyePos[3] = {
-			out.useCamera ? out.cameraOrigin[0] : out.origin[0],
-			out.useCamera ? out.cameraOrigin[1] : out.origin[1],
-			out.useCamera ? out.cameraOrigin[2] : (out.origin[2] + out.viewheight),
-		};
-		constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
-		const float pr = eyeAng[0] * kDegToRad;
-		const float yr = eyeAng[1] * kDegToRad;
-		const float rr = eyeAng[2] * kDegToRad;
-		const float sp = std::sin(pr), cp = std::cos(pr);
-		const float sy = std::sin(yr), cy = std::cos(yr);
-		const float sr = std::sin(rr), cr = std::cos(rr);
-		const float fwd[3] = { cp * cy, cp * sy, -sp };
-		const float right[3] = { -sr * sp * cy + cr * sy, -sr * sp * sy - cr * cy, -sr * cp };
-		const float up[3] = { cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp };
-
-		// ARCH-02 Pillar 5: unified Triad focus arbitration across SquadContextKind (1..7)
-		// and FocusInteractableManager interactables (8..15).
-		const std::string lowWep = ToLower(out.weaponName);
-		const bool holdingTricorder = (lowWep.find("tricorder") != std::string::npos);
-		const bool holdingPhaser = (lowWep.find("phaser") != std::string::npos);
-		const hz_sim::FocusedTargetState focused = hz_sim::FocusInteractableManager::Get().ResolveFocus(
-			eyePos, fwd, holdingTricorder, holdingPhaser, out.zeroGMode != 0);
-		if (focused.valid && focused.kind != hz_sim::FocusInteractKind::None)
-		{
-			out.ctxMarkerValid = true;
-			out.ctxMarkerKind = static_cast<int>(focused.kind);
-			out.ctxMarkerPos[0] = focused.worldPos[0];
-			out.ctxMarkerPos[1] = focused.worldPos[1];
-			out.ctxMarkerPos[2] = focused.worldPos[2];
-			out.focusProgressPct = focused.progressPct;
-		}
-		else
-		{
-			out.ctxMarkerKind = static_cast<int>(sq.GetContextKind());
-			out.ctxMarkerValid = sq.HasPriorityContextTarget() && (out.ctxMarkerKind != 0);
-			if (out.ctxMarkerValid)
-				sq.GetContextTargetPos(out.ctxMarkerPos);
-		}
+		out.squadStance = tel.squadStance;
+		out.downedBleedoutPct = tel.downedBleedoutPct;
+		out.ctxMarkerValid = tel.ctxMarkerValid != 0;
+		out.ctxMarkerKind = tel.ctxMarkerKind;
+		for (int k = 0; k < 3; ++k) out.ctxMarkerPos[k] = tel.ctxMarkerPos[k];
+		out.ctxMarkerScreenX = tel.ctxMarkerScreenX;
+		out.ctxMarkerScreenY = tel.ctxMarkerScreenY;
+		out.focusProgressPct = tel.focusProgressPct;
+		out.focusCooldownSec = tel.focusCooldownSec;
+		if (tel.useableHint[0] != '\0')
+			out.useableHint = tel.useableHint;
 		out.lastInteractSeq = impl_->lastInteractSeq;
 		out.lastInteractKind = impl_->lastInteractKind;
-		if (out.ctxMarkerValid)
+
+		out.epsBudgetMW = tel.epsBudgetMW;
+		for (int i = 0; i < 4; ++i) out.epsAlloc[i] = tel.epsAlloc[i];
+		out.epsBlackout = tel.epsBlackout != 0;
+
+		out.techData = tel.techData;
+		out.bioData = tel.bioData;
+		out.tactData = tel.tactData;
+		out.unlockedModulesMask = tel.unlockedModulesMask;
+		out.equippedModulesMask = tel.equippedModulesMask;
+		out.perksMask = tel.perksMask;
+		out.squadPerksMask = tel.squadPerksMask;
+
+		out.tachyonTargetsVisible = tel.tachyonTargetsVisible;
+		out.enhancersPlaced = tel.enhancersPlaced;
+
+		out.dialogActive = tel.dialogActive != 0;
+		if (out.dialogActive)
 		{
-			out.focusCooldownSec = focused.valid ? focused.cooldownRemainingSec : 0.0f;
-			if (focused.valid && focused.detailLabel[0] != '\0')
-			{
-				if (focused.cooldownRemainingSec > 0.1f)
-				{
-					char buf[96];
-					std::snprintf(buf, sizeof(buf), "%s (%.0fs)", focused.detailLabel, focused.cooldownRemainingSec);
-					out.useableHint = buf;
-				}
-				else
-				{
-					out.useableHint = focused.detailLabel;
-				}
-			}
-			else
-			{
-				switch (static_cast<hz_sim::FocusInteractKind>(out.ctxMarkerKind))
-				{
-				case hz_sim::FocusInteractKind::SquadRevive:        out.useableHint = "REVIVE"; break;
-				case hz_sim::FocusInteractKind::SquadHackRepair:    out.useableHint = "REPAIR"; break;
-				case hz_sim::FocusInteractKind::SquadSealBreach:    out.useableHint = "SEAL BREACH"; break;
-				case hz_sim::FocusInteractKind::SquadEngage:        out.useableHint = "ENGAGE"; break;
-				case hz_sim::FocusInteractKind::SquadHold:          out.useableHint = "HOLD"; break;
-				case hz_sim::FocusInteractKind::SquadBreachDoor:    out.useableHint = "BREACH"; break;
-				case hz_sim::FocusInteractKind::SquadPlaceEnhancer: out.useableHint = "ENHANCER"; break;
-				case hz_sim::FocusInteractKind::Use:                out.useableHint = "USE"; break;
-				case hz_sim::FocusInteractKind::Talk:               out.useableHint = "TALK"; break;
-				case hz_sim::FocusInteractKind::TricorderScan:      out.useableHint = "SCAN"; break;
-				case hz_sim::FocusInteractKind::TricorderRepair:    out.useableHint = "REPAIR"; break;
-				case hz_sim::FocusInteractKind::TricorderHack:      out.useableHint = "HACK"; break;
-				case hz_sim::FocusInteractKind::PhaserCut:          out.useableHint = "CUT"; break;
-				case hz_sim::FocusInteractKind::PhaserWeld:         out.useableHint = "WELD"; break;
-				case hz_sim::FocusInteractKind::MagLeap:            out.useableHint = "MAG-LEAP"; break;
-				default: break;
-				}
-			}
-			const float dx = out.ctxMarkerPos[0] - eyePos[0];
-			const float dy = out.ctxMarkerPos[1] - eyePos[1];
-			const float dz = out.ctxMarkerPos[2] - eyePos[2];
-			const float zFwd = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
-			const float xRight = dx * right[0] + dy * right[1] + dz * right[2];
-			const float yUp = dx * up[0] + dy * up[1] + dz * up[2];
-			if (zFwd > 1.0f)
-			{
-				const float tanHalfX = std::tan(std::clamp(out.fov, 30.0f, 140.0f) * 0.5f * kDegToRad);
-				const float tanHalfY = tanHalfX * 0.5625f;
-				const float ndcX = xRight / (zFwd * tanHalfX);
-				const float ndcY = yUp / (zFwd * tanHalfY);
-				out.ctxMarkerScreenX = std::clamp(0.5f + 0.5f * ndcX, 0.06f, 0.94f);
-				out.ctxMarkerScreenY = std::clamp(0.5f - 0.5f * ndcY, 0.08f, 0.92f);
-			}
-			else
-			{
-				out.ctxMarkerScreenX = (xRight >= 0.0f) ? 0.92f : 0.08f;
-				out.ctxMarkerScreenY = 0.84f;
-			}
-		}
-	}
-	{
-		const auto& eps = hz_sim::EpsGridManager::Get();
-		out.epsBudgetMW = eps.GetBudgetMW();
-		for (int i = 0; i < 4; ++i)
-			out.epsAlloc[i] = eps.GetChannelAllocation(static_cast<hz_sim::EpsChannel>(i));
-		out.epsBlackout = eps.IsBlackout();
-	}
-	{
-		const auto& prog = hz_sim::ProgressionSystem::Get();
-		out.techData = prog.GetResearchData(hz_sim::ResearchCategory::Tech);
-		out.bioData = prog.GetResearchData(hz_sim::ResearchCategory::Bio);
-		out.tactData = prog.GetResearchData(hz_sim::ResearchCategory::Tactical);
-		out.unlockedModulesMask = prog.GetUnlockedModulesMask();
-		out.equippedModulesMask = prog.GetEquippedModulesMask();
-		out.perksMask = prog.GetPerksMask();
-		out.squadPerksMask = prog.GetSquadPerksMask();
-	}
-	out.tachyonTargetsVisible = hz_sim::CloakSystemManager::Get().GetTachyonTaggedCount();
-	out.enhancersPlaced = hz_sim::TransporterEnhancerManager::Get().GetPlacedCount();
-	{
-		const auto& dlg = hz_sim::HubDialogueManager::Get();
-		out.dialogActive = dlg.IsActive();
-		if (const auto* node = dlg.GetCurrentNode(); node && out.dialogActive)
-		{
-			out.dialogSpeaker = node->speaker;
-			out.dialogPrompt = node->prompt;
-			out.dialogChoiceCount = std::min(4, (int)node->choices.size());
+			out.dialogSpeaker = tel.dialogSpeaker;
+			out.dialogPrompt = tel.dialogPrompt;
+			out.dialogChoiceCount = std::clamp(tel.dialogChoiceCount, 0, 4);
 			for (int i = 0; i < out.dialogChoiceCount; ++i)
-				out.dialogChoices[(size_t)i] = node->choices[(size_t)i].text;
+				out.dialogChoices[(size_t)i] = tel.dialogChoices[i];
 		}
-	}
-	{
-		const auto& holo = hz_sim::HolodeckSimManager::Get();
-		out.holoMode = static_cast<int>(holo.GetMode());
-		out.holoMalfunction = holo.IsMalfunction();
-	}
-	// Owned weapons & inventory items (CAMP-02).
-	if (Player* pl = GetPlayer(0))
-	{
-		struct RawWeaponEntry
-		{
-			int order = 0;
-			int seq = 0;
-			PlayerSnapshot::WeaponSlotSnapshot slot;
-		};
-		std::vector<RawWeaponEntry> rawWeapons;
-		std::set<std::string> seenWeapons;
-		std::unordered_map<std::string, size_t> invIndexByName;
-		Item* cur = nullptr;
-		const int invTotal = pl->NumInventoryItems();
-		for (int i = 0; i < invTotal; ++i)
-		{
-			cur = pl->NextItem(cur);
-			if (!cur)
-				break;
-			const std::string rawName = cur->getName().c_str();
-			if (rawName.empty())
-				continue;
-			const std::string lowName = ToLower(rawName);
-			std::string iconPath;
-			const int iconIdx = cur->getIcon();
-			if (iconIdx > 0 && (CS_IMAGES + iconIdx) < (int)impl_->configstrings.size())
-				iconPath = impl_->configstrings[(size_t)(CS_IMAGES + iconIdx)];
 
-			if (cur->isSubclassOf(Weapon))
+		out.holoMode = tel.holoMode;
+		out.holoMalfunction = tel.holoMalfunction != 0;
+
+		// EPS conduits & active thermal cores.
+		{
+			HzSimEpsConduitOut conduits[128];
+			const int nCond = HzSim_GetEpsConduits(conduits, 128);
+			out.epsConduits.clear();
+			out.epsConduits.reserve((size_t)nCond);
+			for (int i = 0; i < nCond; ++i)
 			{
-				if (!seenWeapons.insert(lowName).second)
-					continue;
-				Weapon* w = static_cast<Weapon*>(cur);
-				RawWeaponEntry entry;
-				entry.order = w->GetOrder();
-				entry.seq = i;
-				entry.slot.name = rawName;
-				entry.slot.displayName = PrettyItemName(rawName);
-				entry.slot.icon = std::move(iconPath);
-				entry.slot.active = (pl->IsActiveWeapon(w) != qfalse);
-				entry.slot.available = (w->HasAmmo(FIRE_MODE1) != qfalse) ||
-									   (w->HasAmmo(FIRE_MODE2) != qfalse) ||
-									   (w->GetUseNoAmmo() != qfalse);
-
-				const str ammoType = w->GetAmmoType(FIRE_MODE1);
-				const int reqAmmo = w->GetRequiredAmmo(FIRE_MODE1);
-				const bool usesAmmo = (reqAmmo > 0) && (ammoType.length() > 0) &&
-									  (ToLower(ammoType.c_str()) != "none");
-				if (usesAmmo)
+				PlayerSnapshot::EpsConduitSnapshot snap{};
+				for (int k = 0; k < 3; ++k)
 				{
-					const int clipSz = w->GetClipSize(FIRE_MODE1);
-					const int res = std::max(0, pl->AmmoCount(ammoType));
-					const int resMax = std::max(0, pl->MaxAmmoCount(ammoType));
-					if (clipSz > 0)
-					{
-						const int clip = std::max(0, w->ClipAmmo(FIRE_MODE1));
-						entry.slot.ammo = (res > 0) ? (clip + res) : clip;
-						entry.slot.maxAmmo = (resMax > 0) ? (clipSz + resMax) : clipSz;
-					}
-					else
-					{
-						entry.slot.ammo = res;
-						entry.slot.maxAmmo = resMax;
-					}
+					snap.from[k] = conduits[i].from[k];
+					snap.to[k] = conduits[i].to[k];
 				}
-				rawWeapons.push_back(std::move(entry));
+				snap.powered = conduits[i].powered != 0;
+				snap.kind = conduits[i].kind;
+				out.epsConduits.push_back(snap);
 			}
-			else if (cur->isSubclassOf(InventoryItem))
+
+			HzSimThermalCoreOut cores[32];
+			const int nCores = HzSim_GetThermalCores(cores, 32);
+			out.thermalCores.clear();
+			out.thermalCores.reserve((size_t)nCores);
+			for (int i = 0; i < nCores; ++i)
 			{
-				const int amt = std::max(1, (int)std::lround(cur->getAmount()));
-				if (auto it = invIndexByName.find(lowName); it != invIndexByName.end())
-				{
-					out.ownedInventory[it->second].count += amt;
-				}
-				else if (out.ownedInventory.size() < 16)
-				{
-					invIndexByName[lowName] = out.ownedInventory.size();
-					PlayerSnapshot::InventorySlotSnapshot invSlot;
-					invSlot.name = rawName;
-					invSlot.count = amt;
-					invSlot.icon = std::move(iconPath);
-					out.ownedInventory.push_back(std::move(invSlot));
-				}
+				PlayerSnapshot::ThermalCoreSnapshot cs{};
+				for (int k = 0; k < 3; ++k) cs.pos[k] = cores[i].pos[k];
+				cs.fuseSec = cores[i].fuseSec;
+				out.thermalCores.push_back(cs);
 			}
 		}
 
-		std::stable_sort(rawWeapons.begin(), rawWeapons.end(),
-			[](const RawWeaponEntry& a, const RawWeaponEntry& b) {
-				const int ao = (a.order > 0) ? a.order : 10000;
-				const int bo = (b.order > 0) ? b.order : 10000;
-				if (ao != bo) return ao < bo;
-				return a.seq < b.seq;
-			});
-
-		const size_t wepCap = std::min<size_t>(rawWeapons.size(), 16u);
-		out.ownedWeapons.reserve(wepCap);
-		for (size_t wi = 0; wi < wepCap; ++wi)
+		// Owned weapons & inventory items (CAMP-02).
 		{
-			out.ownedWeapons.push_back(std::move(rawWeapons[wi].slot));
-			out.weaponsMask |= (1u << (wi + 1));
-			if (out.ownedWeapons.back().active && out.activeWeaponIndex < 0)
-				out.activeWeaponIndex = (int)wi;
-		}
-		if (out.activeWeaponIndex < 0 && !out.weaponName.empty())
-		{
-			const std::string activeLow = ToLower(out.weaponName);
-			for (size_t wi = 0; wi < out.ownedWeapons.size(); ++wi)
+			HzSimWeaponSlotOut weps[16];
+			HzSimInventorySlotOut inv[16];
+			int nWep = 0, activeIdx = -1, nInv = 0;
+			unsigned int wepMask = 0u;
+			HzSim_GetPlayerInventory(out.weaponName.c_str(), weps, 16, &nWep, &activeIdx, &wepMask, inv, 16, &nInv);
+			out.ownedWeapons.clear();
+			out.ownedWeapons.reserve((size_t)nWep);
+			for (int wi = 0; wi < nWep; ++wi)
 			{
-				if (ToLower(out.ownedWeapons[wi].name) == activeLow)
-				{
-					out.ownedWeapons[wi].active = true;
-					out.activeWeaponIndex = (int)wi;
-					break;
-				}
+				PlayerSnapshot::WeaponSlotSnapshot slot;
+				slot.name = weps[wi].name;
+				slot.displayName = weps[wi].displayName;
+				slot.icon = weps[wi].icon;
+				slot.ammo = weps[wi].ammo;
+				slot.maxAmmo = weps[wi].maxAmmo;
+				slot.active = weps[wi].active != 0;
+				slot.available = weps[wi].available != 0;
+				out.ownedWeapons.push_back(std::move(slot));
+			}
+			out.activeWeaponIndex = activeIdx;
+			out.weaponsMask = wepMask;
+			out.ownedInventory.clear();
+			out.ownedInventory.reserve((size_t)nInv);
+			for (int ii = 0; ii < nInv; ++ii)
+			{
+				PlayerSnapshot::InventorySlotSnapshot slot;
+				slot.name = inv[ii].name;
+				slot.icon = inv[ii].icon;
+				slot.count = inv[ii].count;
+				out.ownedInventory.push_back(std::move(slot));
 			}
 		}
+
+		// Optical zoom mode & FOV (1=binoculars, 2=disruptor/sniper, 3=nvg).
+		{
+			const bool pmZoom = (ps.pm_flags & HZ_SIM_PMF_ZOOM) != 0;
+			const bool pmNvg = (ps.pm_flags & HZ_SIM_PMF_NIGHTVISION) != 0;
+			const bool fovZoomed = !out.cinematic && !out.useCamera && (out.fov >= 5.0f && out.fov < 65.0f);
+			if (pmZoom || fovZoomed)
+			{
+				const std::string lowWep = ToLower(out.weaponName);
+				out.zoomFov = out.fov;
+				if (lowWep.find("tricorder") != std::string::npos || lowWep.find("binoc") != std::string::npos)
+					out.zoomMode = 1;
+				else
+					out.zoomMode = 2;
+			}
+			else if (pmNvg && !out.cinematic && !out.useCamera)
+			{
+				out.zoomMode = 3;
+				out.zoomFov = out.fov;
+			}
+		}
+		if (out.useableHint.empty() && (ps.pm_flags & HZ_SIM_PMF_LEVELEXIT) != 0)
+			out.useableHint = "USE";
+		out.missionFailed = (tel.missionFailed != 0) || ((ps.missionStatus & MISSION_FAILED) != 0);
+		if (CS_FAILEDREASON < (int)impl_->configstrings.size())
+			out.missionFailedReason = impl_->configstrings[CS_FAILEDREASON];
+
+		impl_->playerSnapValid = true;
+		impl_->playerSnapDirty = false;
 	}
-	// Optical zoom mode & FOV (matches zoom.rml / DF3_HudZoomModeName: 1=binoculars, 2=disruptor/sniper, 3=nvg).
+
+	if (!impl_->playerSnapValid)
+		return nullptr;
+
+	// Refresh cheap sub-tick scalars without rebuilding the cached snapshot.
+	impl_->cachedPlayerSnap.tickAlpha = impl_->subTickAlpha;
+	impl_->cachedPlayerSnap.hasLiveViewAngles = impl_->hasLiveViewAngles;
+	for (int a = 0; a < 3; ++a)
 	{
-		const bool pmZoom = (ps.pm_flags & PMF_ZOOM) != 0;
-		const bool pmNvg = (ps.pm_flags & PMF_NIGHTVISION) != 0;
-		const bool fovZoomed = !out.cinematic && !out.useCamera && (out.fov >= 5.0f && out.fov < 65.0f);
-		if (pmZoom || fovZoomed)
-		{
-			const std::string lowWep = ToLower(out.weaponName);
-			out.zoomFov = out.fov;
-			if (lowWep.find("tricorder") != std::string::npos || lowWep.find("binoc") != std::string::npos)
-				out.zoomMode = 1;
-			else
-				out.zoomMode = 2;
-		}
-		else if (pmNvg && !out.cinematic && !out.useCamera)
-		{
-			out.zoomMode = 3;
-			out.zoomFov = out.fov;
-		}
+		impl_->cachedPlayerSnap.liveViewAngles[a] = impl_->hasLiveViewAngles
+			? impl_->liveViewAngles[a]
+			: impl_->cachedPlayerSnap.viewangles[a];
 	}
-	if (out.useableHint.empty() && (ps.pm_flags & PMF_LEVELEXIT) != 0)
-		out.useableHint = "USE";
-	out.missionFailed = (level.mission_failed != qfalse) || ((ps.missionStatus & MISSION_FAILED) != 0);
-	if (CS_FAILEDREASON < (int)impl_->configstrings.size())
-		out.missionFailedReason = impl_->configstrings[CS_FAILEDREASON];
+	return &impl_->cachedPlayerSnap;
+}
+
+bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
+{
+	const PlayerSnapshot* cached = GetCachedPlayerSnapshot();
+	if (!cached)
+	{
+		out = PlayerSnapshot{};
+		return false;
+	}
+	out = *cached;
 	return true;
 }
 
@@ -5038,16 +4534,16 @@ void HazardServer::DrainDmgPanelEvents(std::vector<DmgPanelEventSnapshot>& out)
 {
 	out.clear();
 	if (!impl_ || !impl_->mapLoaded) return;
-	std::vector<hz_sim::DmgPanelEvent> evs;
-	hz_sim::DmgCascadeManager::Get().PopPendingExtinguishEvents(evs);
-	out.reserve(evs.size());
-	for (const auto& ev : evs)
+	HzSimDmgPanelEventOut evs[64];
+	const int n = HzSim_DrainDmgPanelEvents(evs, 64);
+	out.reserve((size_t)n);
+	for (int i = 0; i < n; ++i)
 	{
 		DmgPanelEventSnapshot snap;
-		snap.origin[0] = ev.origin[0];
-		snap.origin[1] = ev.origin[1];
-		snap.origin[2] = ev.origin[2];
-		snap.radius = ev.radius;
+		snap.origin[0] = evs[i].origin[0];
+		snap.origin[1] = evs[i].origin[1];
+		snap.origin[2] = evs[i].origin[2];
+		snap.radius = evs[i].radius;
 		out.push_back(snap);
 	}
 }
@@ -5056,17 +4552,18 @@ void HazardServer::GetHullBreaches(std::vector<HullBreachSnapshot>& out) const
 {
 	out.clear();
 	if (!impl_ || !impl_->mapLoaded) return;
-	const auto& windows = hz_sim::HullBreachManager::Get().GetWindows();
-	out.reserve(windows.size());
-	for (const auto& w : windows)
+	HzSimHullBreachOut windows[64];
+	const int n = HzSim_GetHullBreaches(windows, 64);
+	out.reserve((size_t)n);
+	for (int i = 0; i < n; ++i)
 	{
 		HullBreachSnapshot snap;
-		snap.id = w.id;
-		snap.origin[0] = w.origin[0];
-		snap.origin[1] = w.origin[1];
-		snap.origin[2] = w.origin[2];
-		snap.stage = static_cast<int>(w.stage);
-		snap.pullRadius = w.pullRadius;
+		snap.id = windows[i].id;
+		snap.origin[0] = windows[i].origin[0];
+		snap.origin[1] = windows[i].origin[1];
+		snap.origin[2] = windows[i].origin[2];
+		snap.stage = windows[i].stage;
+		snap.pullRadius = windows[i].pullRadius;
 		out.push_back(snap);
 	}
 }
@@ -5131,32 +4628,34 @@ bool QueryActiveNavPath(const float startZUp[3],
 
 	// AI-02: merge UnifiedAiSystem NavCostField hazards + active ZeroG vacuum breaches
 	// so Detour pathfinding itself routes around plasma fires, forcefields, and breaches.
+	HzSimNavHazardOut rawHazards[128];
+	const int nRaw = HzSim_GetNavHazards(rawHazards, 128);
 	std::vector<NavHazardZone> navHazards;
-	for (const auto& uh : hz_sim::UnifiedAiSystem::Get().GetHazards())
+	navHazards.reserve((size_t)nRaw);
+	struct BreachSphere
 	{
-		if (!uh.active || uh.radius <= 1.0f)
-			continue;
-		NavHazardZone z{};
-		z.origin[0] = uh.origin[0];
-		z.origin[1] = uh.origin[1];
-		z.origin[2] = uh.origin[2];
-		z.radius = uh.radius;
-		z.costMultiplier = std::max(1.5f, uh.costMultiplier);
-		navHazards.push_back(z);
-	}
-	std::vector<hz_sim::BreachHazardSphere> hazards;
-	hz_sim::ZeroGSystem::Get().GetActiveBreachHazards(hazards);
-	for (const auto& bh : hazards)
+		float origin[3];
+		float radius;
+	};
+	std::vector<BreachSphere> hazards;
+	for (int i = 0; i < nRaw; ++i)
 	{
-		if (!bh.active || bh.radius <= 1.0f)
-			continue;
 		NavHazardZone z{};
-		z.origin[0] = bh.origin[0];
-		z.origin[1] = bh.origin[1];
-		z.origin[2] = bh.origin[2];
-		z.radius = bh.radius;
-		z.costMultiplier = 10.0f;
+		z.origin[0] = rawHazards[i].origin[0];
+		z.origin[1] = rawHazards[i].origin[1];
+		z.origin[2] = rawHazards[i].origin[2];
+		z.radius = rawHazards[i].radius;
+		z.costMultiplier = rawHazards[i].costMultiplier;
 		navHazards.push_back(z);
+		if (rawHazards[i].isBreach != 0)
+		{
+			BreachSphere bs{};
+			bs.origin[0] = z.origin[0];
+			bs.origin[1] = z.origin[1];
+			bs.origin[2] = z.origin[2];
+			bs.radius = z.radius;
+			hazards.push_back(bs);
+		}
 	}
 
 	const bool ok = gHost->world.FindNavPath(
@@ -5176,7 +4675,7 @@ bool QueryActiveNavPath(const float startZUp[3],
 			auto& wp = outWaypoints[wi];
 			for (const auto& h : hazards)
 			{
-				if (!h.active || h.radius <= 1.0f)
+				if (h.radius <= 1.0f)
 					continue;
 				const float safeR = h.radius + kSafetyPad;
 				const float dx = wp[0] - h.origin[0];
@@ -5216,7 +4715,7 @@ bool QueryActiveNavPath(const float startZUp[3],
 			const std::array<float, 3> b = outWaypoints[wi + 1];
 			for (const auto& h : hazards)
 			{
-				if (!h.active || h.radius <= 1.0f || filtered.size() >= 64)
+				if (h.radius <= 1.0f || filtered.size() >= 64)
 					continue;
 				const float safeR = h.radius + kSafetyPad;
 				const float abx = b[0] - a[0];
