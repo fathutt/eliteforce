@@ -16,6 +16,7 @@
 //
 
 #include "_pch_cpp.h"
+#include <string>
 #include "globalcmd.h"
 #include "scriptmaster.h"
 #include "player.h"
