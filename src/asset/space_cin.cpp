@@ -555,10 +555,11 @@ bool ParseSpaceScene(const char* text, const char* path, SpaceScene& out, std::s
 				else if (f.name == "title") c.title = NodeText(f);
 				else if (f.name == "subtitle") c.subtitle = NodeText(f);
 				else if (f.name == "role") c.role = NodeText(f);
+				else if (f.name == "icon") c.icon = NodeText(f);
 				else if (f.name == "style") c.style = NodeText(f);
 				else if (f.name == "align") c.align = NodeText(f);
 			}
-			if (!c.title.empty() || !c.subtitle.empty() || !c.role.empty())
+			if (!c.title.empty() || !c.subtitle.empty() || !c.role.empty() || !c.icon.empty())
 				out.credits.push_back(std::move(c));
 		}
 	}

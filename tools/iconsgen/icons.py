@@ -468,10 +468,11 @@ SHEETS = (
 )
 
 # Per-sprite longer-side MSDF/RGBA resolution overrides. Wide emblems such as
-# the 2.5:1 opening crawl logo need more texels than 64px UI icons so edges
-# stay razor-sharp when animated from full-screen down to the vanishing point.
+# the opening title logo and Starfleet delta need more texels than 64px UI icons
+# so edges stay razor-sharp when displayed large over space and bridge cutscenes.
 SIZE_OVERRIDES = {
-    "icon-title-logo": 256,
+    "icon-title-logo": 320,
+    "icon-starfleet-delta": 128,
 }
 
 

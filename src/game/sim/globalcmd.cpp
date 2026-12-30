@@ -803,6 +803,23 @@ Event EV_ScriptThread_CenterPrint
 	"stuffToPrint",
 	"prints the included message in the middle of all player's screens"
 );
+// UI-05: Timed vector MSDF logo / title card overlay from in-level Morpheus cutscenes.
+Event EV_ScriptThread_TitleCard
+(
+	"titlecard",
+	EV_SCRIPTONLY,
+	"fssSSSS",
+	"duration_sec role title subtitle style align icon",
+	"displays a timed vector title/credits card with optional MSDF logo icon over the scene"
+);
+Event EV_ScriptThread_TitleCardClear
+(
+	"titlecard_clear",
+	EV_SCRIPTONLY,
+	NULL,
+	NULL,
+	"clears any active timed title/credits card"
+);
 Event EV_ScriptThread_IsActorDead
 (
 	"isactordead",
@@ -1202,6 +1219,8 @@ CLASS_DECLARATION( Interpreter, CThread, NULL )
 	{ &EV_GetStringVar,								&CThread::GetStringVar },
 
 	{ &EV_ScriptThread_CenterPrint,					&CThread::CenterPrint },
+	{ &EV_ScriptThread_TitleCard,					&CThread::TitleCard },
+	{ &EV_ScriptThread_TitleCardClear,				&CThread::TitleCardClear },
 	{ &EV_ScriptThread_IsActorDead,					&CThread::isActorDead		},
 	{ &EV_ScriptThread_IsActorAlive,				&CThread::isActorAlive		},
 	{ &EV_ScriptThread_SendClientCommand,			&CThread::SendClientCommand		},
@@ -1561,6 +1580,60 @@ void CThread::EventWaitForPlayer( Event * )
 void CThread::CPrint( Event *ev )
 {
 	gi.centerprintf( &g_entities[ 0 ], CENTERPRINT_IMPORTANCE_NORMAL, ev->GetString( 1 ) );
+}
+
+static void AppendQuotedConsoleArg( std::string &dst, const char *raw )
+{
+	dst.push_back( ' ' );
+	dst.push_back( '"' );
+	if ( raw )
+	{
+		for ( const char *p = raw; *p; ++p )
+		{
+			// Strip command separators/quotes so script text cannot inject console commands.
+			if ( *p == '"' || *p == ';' || *p == '\n' || *p == '\r' )
+			{
+				dst.push_back( ' ' );
+			}
+			else
+			{
+				dst.push_back( *p );
+			}
+		}
+	}
+	dst.push_back( '"' );
+}
+
+void CThread::TitleCard( Event *ev )
+{
+	const int durMs = (int)( ev->GetFloat( 1 ) * 1000.0f );
+	if ( durMs <= 0 )
+	{
+		gi.SendConsoleCommand( "cin_title_clear\n" );
+		return;
+	}
+	const int n = ev->NumArgs();
+	const char *role = ( n >= 2 ) ? (const char *)ev->GetString( 2 ) : "";
+	const char *title = ( n >= 3 ) ? (const char *)ev->GetString( 3 ) : "";
+	const char *sub = ( n >= 4 ) ? (const char *)ev->GetString( 4 ) : "";
+	const char *style = ( n >= 5 ) ? (const char *)ev->GetString( 5 ) : "cinema";
+	const char *align = ( n >= 6 ) ? (const char *)ev->GetString( 6 ) : "center";
+	const char *icon = ( n >= 7 ) ? (const char *)ev->GetString( 7 ) : "";
+
+	std::string cmd = "cin_title " + std::to_string( durMs );
+	AppendQuotedConsoleArg( cmd, role );
+	AppendQuotedConsoleArg( cmd, title );
+	AppendQuotedConsoleArg( cmd, sub );
+	AppendQuotedConsoleArg( cmd, style );
+	AppendQuotedConsoleArg( cmd, align );
+	AppendQuotedConsoleArg( cmd, icon );
+	cmd.push_back( '\n' );
+	gi.SendConsoleCommand( cmd.c_str() );
+}
+
+void CThread::TitleCardClear( Event * )
+{
+	gi.SendConsoleCommand( "cin_title_clear\n" );
 }
 
 void CThread::Print( Event *ev )

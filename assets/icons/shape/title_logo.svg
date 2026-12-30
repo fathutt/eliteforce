@@ -1,24 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 100">
-  <!-- Geometric stacked STAR WARS emblem for opening crawl MSDF atlas (UI-84).
-       Outer contours are wound clockwise in Y-down space; counters are wound
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 100">
+  <!-- Geometric two-line STAR TREK / ELITE FORCE emblem for MSDF icon atlas (UI-05).
+       Outer contours are wound clockwise in Y-down space; inner counters are wound
        counter-clockwise so non-zero winding and MSDF hole-subtraction match. -->
-  <!-- Top row: S T A R (y: 6..46) -->
-  <!-- S -->
-  <path fill="#ffffff" d="M 8 6 H 62 V 16 H 22 V 21 H 62 V 46 H 8 V 36 H 48 V 31 H 8 Z"/>
-  <!-- T -->
-  <path fill="#ffffff" d="M 68 6 H 124 V 16 H 103 V 46 H 89 V 16 H 68 Z"/>
-  <!-- A (outer clockwise, inner counter counter-clockwise) -->
-  <path fill="#ffffff" d="M 146 6 H 164 L 184 46 H 168 L 163 36 H 147 L 142 46 H 126 Z M 155 16 L 150 27 H 160 Z"/>
-  <!-- R (outer clockwise, upper bowl counter counter-clockwise) -->
-  <path fill="#ffffff" d="M 190 6 H 234 L 242 14 V 26 L 234 32 L 242 46 H 226 L 219 34 H 204 V 46 H 190 Z M 204 15 V 25 H 226 V 15 Z"/>
 
-  <!-- Bottom row: W A R S (y: 54..94) -->
-  <!-- W -->
-  <path fill="#ffffff" d="M 8 54 H 22 L 28 78 L 35 54 H 47 L 54 78 L 60 54 H 74 L 63 94 H 49 L 41 69 L 33 94 H 19 Z"/>
-  <!-- A (outer clockwise, inner counter counter-clockwise) -->
-  <path fill="#ffffff" d="M 96 54 H 114 L 134 94 H 118 L 113 84 H 97 L 92 94 H 76 Z M 105 64 L 100 75 H 110 Z"/>
-  <!-- R (outer clockwise, upper bowl counter counter-clockwise) -->
-  <path fill="#ffffff" d="M 140 54 H 180 L 188 62 V 74 L 180 80 L 188 94 H 172 L 165 82 H 154 V 94 H 140 Z M 154 63 V 73 H 172 V 63 Z"/>
-  <!-- S -->
-  <path fill="#ffffff" d="M 194 54 H 242 V 64 H 208 V 69 H 242 V 94 H 194 V 84 H 228 V 79 H 194 Z"/>
+  <!-- Top row: S T A R   T R E K (y: 8..36, centered across x: 46..314) -->
+  <!-- S (46..72) -->
+  <path fill="#ffffff" d="M 46 8 H 72 V 14 H 53 V 19 H 72 V 36 H 46 V 30 H 65 V 25 H 46 Z"/>
+  <!-- T (77..103) -->
+  <path fill="#ffffff" d="M 77 8 H 103 V 14 H 93 V 36 H 87 V 14 H 77 Z"/>
+  <!-- A (107..137, outer CW, inner triangle CCW) -->
+  <path fill="#ffffff" d="M 118 8 H 126 L 137 36 H 130 L 127 29 H 117 L 114 36 H 107 Z M 122 15 L 119 23 H 125 Z"/>
+  <!-- R (142..168, outer CW, inner bowl CCW) -->
+  <path fill="#ffffff" d="M 142 8 H 164 L 168 12 V 21 L 164 25 L 168 36 H 161 L 157 26 H 149 V 36 H 142 Z M 149 14 V 20 H 161 V 14 Z"/>
+
+  <!-- T (192..218) -->
+  <path fill="#ffffff" d="M 192 8 H 218 V 14 H 208 V 36 H 202 V 14 H 192 Z"/>
+  <!-- R (223..249, outer CW, inner bowl CCW) -->
+  <path fill="#ffffff" d="M 223 8 H 245 L 249 12 V 21 L 245 25 L 249 36 H 242 L 238 26 H 230 V 36 H 223 Z M 230 14 V 20 H 242 V 14 Z"/>
+  <!-- E (255..280) -->
+  <path fill="#ffffff" d="M 255 8 H 280 V 14 H 262 V 19 H 276 V 25 H 262 V 30 H 280 V 36 H 255 Z"/>
+  <!-- K (286..314) -->
+  <path fill="#ffffff" d="M 286 8 H 293 V 19 L 305 8 H 314 L 300 22 L 314 36 H 305 L 293 24 V 36 H 286 Z"/>
+
+  <!-- Accent divider bar (y: 41..44) -->
+  <path fill="#ffffff" d="M 16 41 H 344 V 44 H 16 Z"/>
+
+  <!-- Bottom row: E L I T E   F O R C E (y: 50..92, x: 14..346) -->
+  <!-- E (14..42) -->
+  <path fill="#ffffff" d="M 14 50 H 42 V 58 H 23 V 67 H 38 V 75 H 23 V 84 H 42 V 92 H 14 Z"/>
+  <!-- L (48..74) -->
+  <path fill="#ffffff" d="M 48 50 H 57 V 84 H 74 V 92 H 48 Z"/>
+  <!-- I (80..90) -->
+  <path fill="#ffffff" d="M 80 50 H 90 V 92 H 80 Z"/>
+  <!-- T (96..126) -->
+  <path fill="#ffffff" d="M 96 50 H 126 V 58 H 116 V 92 H 106 V 58 H 96 Z"/>
+  <!-- E (132..160) -->
+  <path fill="#ffffff" d="M 132 50 H 160 V 58 H 141 V 67 H 156 V 75 H 141 V 84 H 160 V 92 H 132 Z"/>
+
+  <!-- F (182..210) -->
+  <path fill="#ffffff" d="M 182 50 H 210 V 58 H 191 V 68 H 206 V 76 H 191 V 92 H 182 Z"/>
+  <!-- O (216..248, outer CW, inner box CCW) -->
+  <path fill="#ffffff" d="M 222 50 H 242 L 248 56 V 86 L 242 92 H 222 L 216 86 V 56 Z M 225 58 V 84 H 239 V 58 Z"/>
+  <!-- R (254..284, outer CW, inner bowl CCW) -->
+  <path fill="#ffffff" d="M 254 50 H 278 L 284 56 V 69 L 278 75 L 284 92 H 274 L 269 76 H 263 V 92 H 254 Z M 263 58 V 68 H 275 V 58 Z"/>
+  <!-- C (290..318) -->
+  <path fill="#ffffff" d="M 296 50 H 318 V 58 H 299 V 84 H 318 V 92 H 296 L 290 86 V 56 Z"/>
+  <!-- E (324..352) -->
+  <path fill="#ffffff" d="M 324 50 H 352 V 58 H 333 V 67 H 348 V 75 H 333 V 84 H 352 V 92 H 324 Z"/>
 </svg>

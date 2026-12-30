@@ -478,6 +478,61 @@ void TestOnDiskCinematics(const fs::path& dataRoot)
 	}
 }
 
+void TestVectorLogoCreditCard()
+{
+	// UI-05: vector MSDF logo cards (both icon+text cinema cards and icon-only logo cards).
+	const char* script =
+		"@version 1\n"
+		"@kind data\n"
+		"cinematic {\n"
+		"  id: logo_test\n"
+		"  duration_ms: 8000\n"
+		"  camera_key_0 {\n"
+		"    at_ms: 0\n"
+		"    pos: (0, 0, 0)\n"
+		"    look_at: (100, 0, 0)\n"
+		"    fov: 50\n"
+		"  }\n"
+		"  credit_0 {\n"
+		"    start_ms: 500\n"
+		"    end_ms: 3500\n"
+		"    icon: icon-title-logo\n"
+		"    style: cinema\n"
+		"    align: center\n"
+		"  }\n"
+		"  credit_1 {\n"
+		"    start_ms: 4000\n"
+		"    end_ms: 7500\n"
+		"    role: \"STARRING\"\n"
+		"    title: \"ALEX MUNRO\"\n"
+		"    icon: icon-starfleet-delta\n"
+		"    style: cinema\n"
+		"    align: bottom-left\n"
+		"  }\n"
+		"}\n";
+
+	df3::cin::SpaceScene sc;
+	std::string err;
+	CHECK(df3::cin::ParseSpaceScene(script, "logo_test.dfscript", sc, err));
+	CHECK(sc.credits.size() == 2);
+	if (sc.credits.size() == 2)
+	{
+		CHECK(sc.credits[0].icon == "icon-title-logo");
+		CHECK(sc.credits[0].style == "cinema");
+		CHECK(sc.credits[0].title.empty());
+		CHECK(sc.credits[1].icon == "icon-starfleet-delta");
+		CHECK(sc.credits[1].title == "ALEX MUNRO");
+	}
+	std::vector<df3::cin::SpaceCreditEval> eval;
+	df3::cin::EvaluateSpaceCredits(sc, 2000, eval);
+	CHECK(eval.size() == 1);
+	if (eval.size() == 1 && eval[0].card)
+	{
+		CHECK(eval[0].card->icon == "icon-title-logo");
+		CHECK(eval[0].opacity > 0.9f);
+	}
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -485,6 +540,7 @@ int main(int argc, char** argv)
 	TestBasicAndActor();
 	TestCatmullRomAndMontageCues();
 	TestSpaceBattleChoreography();
+	TestVectorLogoCreditCard();
 
 	fs::path dataRoot;
 	if (argc > 1 && argv[1] && argv[1][0])

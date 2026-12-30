@@ -841,10 +841,11 @@ static void CIN_AdvanceSpaceSceneCues( cin_cache &c )
 			}
 		} else {
 			const df3::cin::SpaceCreditCard *card = evalCredits.front().card;
-			*c.spaceCreditSig = card->title;
+			*c.spaceCreditSig = card->title + "|" + card->icon;
 			CL_RmlSetCreditsCard( card->role.c_str(), card->title.c_str(),
 				card->subtitle.c_str(), card->style.c_str(),
-				card->align.c_str(), evalCredits.front().opacity );
+				card->align.c_str(), evalCredits.front().opacity,
+				card->icon.c_str() );
 		}
 	}
 }

@@ -143,9 +143,21 @@ static bool						rml_credits_dirty = false;
 static std::string				rml_cred_role;
 static std::string				rml_cred_title;
 static std::string				rml_cred_sub;
+static std::string				rml_cred_icon;
 static std::string				rml_cred_style = "starring";
 static std::string				rml_cred_align = "bottom-left";
 static float					rml_cred_opacity = 0.0f;
+static bool						rml_cred_show_skip = true;
+// Timed title/logo card state driven by cin_title / Morpheus titlecard (UI-05).
+static bool						rml_cred_timed_active = false;
+static int						rml_cred_timed_start_ms = 0;
+static int						rml_cred_timed_dur_ms = 0;
+static std::string				rml_cred_timed_role;
+static std::string				rml_cred_timed_title;
+static std::string				rml_cred_timed_sub;
+static std::string				rml_cred_timed_style;
+static std::string				rml_cred_timed_align;
+static std::string				rml_cred_timed_icon;
 
 // How many rows of scrollback the panel shows.
 
@@ -414,6 +426,26 @@ void CL_RmlInit( void )
 		if ( cfg && !cfg->turbolift.stops.empty() ) {
 			Cvar_Set( "cl_rmlMenu", "rml/turbolift.rml" );
 		}
+	} );
+
+	// UI-05: Timed vector MSDF logo / title card over in-level or console-blocked cutscenes.
+	// Usage: cin_title <duration_ms> <role> <title> [subtitle] [style] [align] [icon]
+	Cmd_AddCommand( "cin_title", []() {
+		if ( Cmd_Argc() < 4 ) {
+			Com_Printf( "usage: cin_title <duration_ms> <role> <title> [subtitle] [style] [align] [icon]\n" );
+			return;
+		}
+		const int durMs = atoi( Cmd_Argv( 1 ) );
+		const char *role = Cmd_Argv( 2 );
+		const char *title = Cmd_Argv( 3 );
+		const char *sub = ( Cmd_Argc() > 4 ) ? Cmd_Argv( 4 ) : "";
+		const char *style = ( Cmd_Argc() > 5 ) ? Cmd_Argv( 5 ) : "cinema";
+		const char *align = ( Cmd_Argc() > 6 ) ? Cmd_Argv( 6 ) : "center";
+		const char *icon = ( Cmd_Argc() > 7 ) ? Cmd_Argv( 7 ) : "";
+		CL_RmlShowTimedCreditsCard( durMs, role, title, sub, style, align, icon );
+	} );
+	Cmd_AddCommand( "cin_title_clear", []() {
+		CL_RmlClearTimedCreditsCard();
 	} );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
@@ -1742,8 +1774,29 @@ static void CL_RmlMenu( void )
 
 static int rml_lastLangGen = -1;
 
-void CL_RmlSetCreditsCard( const char *role, const char *title,
-	const char *subtitle, const char *style, const char *align, float opacity )
+static std::string CL_RmlSanitizeIconName( const char *raw )
+{
+	if ( !raw || !raw[0] ) {
+		return {};
+	}
+	std::string out;
+	out.reserve( 48 );
+	for ( const char *p = raw; *p && out.size() < 48; ++p ) {
+		const unsigned char ch = (unsigned char)*p;
+		if ( ( ch >= 'a' && ch <= 'z' ) || ( ch >= '0' && ch <= '9' ) || ch == '-' || ch == '_' ) {
+			out.push_back( (char)ch );
+		} else if ( ch >= 'A' && ch <= 'Z' ) {
+			out.push_back( (char)( ch - 'A' + 'a' ) );
+		} else {
+			return {};
+		}
+	}
+	return out;
+}
+
+static void CL_RmlApplyCreditsCardState( const char *role, const char *title,
+	const char *subtitle, const char *style, const char *align, float opacity,
+	const char *icon, bool showSkip )
 {
 	if ( !rml_active ) {
 		return;
@@ -1751,40 +1804,107 @@ void CL_RmlSetCreditsCard( const char *role, const char *title,
 	const std::string nRole = role ? role : "";
 	const std::string nTitle = title ? title : "";
 	const std::string nSub = subtitle ? subtitle : "";
+	const std::string nIcon = CL_RmlSanitizeIconName( icon );
 	const std::string nStyle = ( style && style[0] ) ? style : "starring";
 	const std::string nAlign = ( align && align[0] ) ? align : "bottom-left";
 	const float nOp = ( opacity < 0.0f ) ? 0.0f : ( opacity > 1.0f ? 1.0f : opacity );
-	const bool nVis = ( nOp > 0.005f ) && ( !nRole.empty() || !nTitle.empty() || !nSub.empty() );
+	const bool nVis = ( nOp > 0.005f ) && ( !nRole.empty() || !nTitle.empty() || !nSub.empty() || !nIcon.empty() );
 
 	if ( nRole != rml_cred_role || nTitle != rml_cred_title || nSub != rml_cred_sub ||
-		nStyle != rml_cred_style || nAlign != rml_cred_align ||
+		nIcon != rml_cred_icon || nStyle != rml_cred_style || nAlign != rml_cred_align ||
+		showSkip != rml_cred_show_skip ||
 		std::fabs( nOp - rml_cred_opacity ) > 0.005f || nVis != rml_credits_visible ) {
 		rml_cred_role = nRole;
 		rml_cred_title = nTitle;
 		rml_cred_sub = nSub;
+		rml_cred_icon = nIcon;
 		rml_cred_style = nStyle;
 		rml_cred_align = nAlign;
 		rml_cred_opacity = nOp;
+		rml_cred_show_skip = showSkip;
 		rml_credits_visible = nVis;
 		rml_credits_dirty = true;
 	}
 }
 
+void CL_RmlSetCreditsCard( const char *role, const char *title,
+	const char *subtitle, const char *style, const char *align, float opacity,
+	const char *icon )
+{
+	// Direct SpaceScene credit updates supersede any timed in-level card.
+	rml_cred_timed_active = false;
+	CL_RmlApplyCreditsCardState( role, title, subtitle, style, align, opacity, icon, true );
+}
+
+void CL_RmlShowTimedCreditsCard( int durationMs, const char *role, const char *title,
+	const char *subtitle, const char *style, const char *align, const char *icon )
+{
+	if ( !rml_active ) {
+		return;
+	}
+	if ( durationMs <= 0 ) {
+		CL_RmlClearTimedCreditsCard();
+		return;
+	}
+	rml_cred_timed_active = true;
+	rml_cred_timed_start_ms = cls.realtime;
+	rml_cred_timed_dur_ms = ( durationMs > 30000 ) ? 30000 : durationMs;
+	rml_cred_timed_role = role ? role : "";
+	rml_cred_timed_title = title ? title : "";
+	rml_cred_timed_sub = subtitle ? subtitle : "";
+	rml_cred_timed_style = ( style && style[0] ) ? style : "cinema";
+	rml_cred_timed_align = ( align && align[0] ) ? align : "center";
+	rml_cred_timed_icon = CL_RmlSanitizeIconName( icon );
+}
+
+void CL_RmlClearTimedCreditsCard( void )
+{
+	if ( !rml_cred_timed_active ) {
+		return;
+	}
+	rml_cred_timed_active = false;
+	CL_RmlApplyCreditsCardState( "", "", "", "cinema", "center", 0.0f, "", false );
+}
+
+static void CL_RmlTickTimedCredits( void )
+{
+	if ( !rml_cred_timed_active ) {
+		return;
+	}
+	const int elapsed = cls.realtime - rml_cred_timed_start_ms;
+	if ( elapsed < 0 || elapsed >= rml_cred_timed_dur_ms ) {
+		CL_RmlClearTimedCreditsCard();
+		return;
+	}
+	const int fadeInMs = std::min( 450, std::max( 1, rml_cred_timed_dur_ms / 4 ) );
+	const int fadeOutMs = std::min( 550, std::max( 1, rml_cred_timed_dur_ms / 4 ) );
+	float alpha = 1.0f;
+	if ( elapsed < fadeInMs ) {
+		alpha = (float)elapsed / (float)fadeInMs;
+	} else if ( elapsed > rml_cred_timed_dur_ms - fadeOutMs ) {
+		alpha = (float)( rml_cred_timed_dur_ms - elapsed ) / (float)fadeOutMs;
+	}
+	CL_RmlApplyCreditsCardState(
+		rml_cred_timed_role.c_str(), rml_cred_timed_title.c_str(),
+		rml_cred_timed_sub.c_str(), rml_cred_timed_style.c_str(),
+		rml_cred_timed_align.c_str(), alpha, rml_cred_timed_icon.c_str(), false );
+}
+
 void CL_RmlCrawlStart( const char *introKey, const char *logoSprite,
 	const char *titleKey, const char *bodyKey )
 {
-	CL_RmlSetCreditsCard( introKey, titleKey, bodyKey,
-		( logoSprite && logoSprite[0] ) ? logoSprite : "starring",
-		"bottom-left", 1.0f );
+	CL_RmlSetCreditsCard( introKey, titleKey, bodyKey, "cinema", "center", 1.0f, logoSprite );
 }
 
 void CL_RmlCrawlStop( void )
 {
+	rml_cred_timed_active = false;
 	rml_credits_visible = false;
 	rml_credits_dirty = true;
 	rml_cred_role.clear();
 	rml_cred_title.clear();
 	rml_cred_sub.clear();
+	rml_cred_icon.clear();
 	rml_cred_opacity = 0.0f;
 	if ( rml_credits && rml_credits->IsVisible() ) {
 		rml_credits->Hide();
@@ -1820,14 +1940,30 @@ static void CL_RmlCredits( void )
 		CL_RmlSetText( rml_credits, "cred-role", rml_cred_role.c_str() );
 		CL_RmlSetText( rml_credits, "cred-title", rml_cred_title.c_str() );
 		CL_RmlSetText( rml_credits, "cred-sub", rml_cred_sub.c_str() );
+		if ( Rml::Element *el = rml_credits->GetElementById( "cred-icon" ) ) {
+			const bool hasIcon = !rml_cred_icon.empty();
+			el->SetClass( "hidden", !hasIcon );
+			el->SetClass( "icon-wide", hasIcon && rml_cred_icon.find( "logo" ) != std::string::npos );
+			if ( hasIcon ) {
+				el->SetProperty( "decorator", va( "image(%s)", rml_cred_icon.c_str() ) );
+			} else {
+				el->RemoveProperty( "decorator" );
+			}
+		}
 		if ( Rml::Element *el = rml_credits->GetElementById( "cred-role" ) ) {
 			el->SetClass( "hidden", rml_cred_role.empty() );
+		}
+		if ( Rml::Element *el = rml_credits->GetElementById( "cred-title" ) ) {
+			el->SetClass( "hidden", rml_cred_title.empty() );
 		}
 		if ( Rml::Element *el = rml_credits->GetElementById( "cred-sub" ) ) {
 			el->SetClass( "hidden", rml_cred_sub.empty() );
 		}
+		if ( Rml::Element *el = rml_credits->GetElementById( "cred-skip" ) ) {
+			el->SetClass( "hidden", !rml_cred_show_skip );
+		}
 		if ( Rml::Element *card = rml_credits->GetElementById( "cred-card" ) ) {
-			for ( const char *st : { "style-title", "style-starring", "style-crew", "style-card", "style-logo" } ) {
+			for ( const char *st : { "style-title", "style-starring", "style-crew", "style-card", "style-logo", "style-cinema" } ) {
 				card->SetClass( st, false );
 			}
 			for ( const char *al : { "align-bottom-left", "align-center", "align-top-left", "align-bottom-right" } ) {
@@ -1948,11 +2084,13 @@ void CL_RmlFrame( void )
 	// THE FIFTH WANT. Only while there is a game to draw over and a snapshot to
 	// read: cl.frame.ps is what the display shows, and an invalid frame is one
 	// whose numbers mean nothing yet.
+	CL_RmlTickTimedCredits();
+
 	const qboolean wantHud = ( cl_hud && cl_hud->integer &&
 		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
 	const qboolean wantSubtitles = ( ( cls.state == CA_ACTIVE || cls.state == CA_CINEMATIC ) &&
 		!rml_sub_text.empty() ) ? qtrue : qfalse;
-	const qboolean wantCredits = ( ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() ) &&
+	const qboolean wantCredits = ( ( cls.state == CA_ACTIVE || cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic() ) &&
 		rml_credits_visible ) ? qtrue : qfalse;
 
 	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
@@ -1967,8 +2105,14 @@ void CL_RmlFrame( void )
 	// is the state the return below fires on, so a teardown at the bottom would
 	// never run and the display would still be there over the main menu.
 	CL_RmlHudResetOnLeave( wantHud, wantSubtitles );
-	if ( !wantCredits && rml_credits && rml_credits->IsVisible() ) {
-		rml_credits->Hide();
+	if ( !wantCredits ) {
+		if ( cls.state != CA_ACTIVE && cls.state != CA_CINEMATIC && !CL_IsRunningInGameCinematic() ) {
+			rml_cred_timed_active = false;
+			rml_credits_visible = false;
+		}
+		if ( rml_credits && rml_credits->IsVisible() ) {
+			rml_credits->Hide();
+		}
 	}
 	if ( !wantInspector && rml_inspector ) {
 		rml_inspector->Close();
@@ -2403,7 +2547,9 @@ void CL_RmlLoadingDone( void ) {}
 void CL_RmlCrawlStart( const char *, const char *, const char *, const char * ) {}
 void CL_RmlCrawlStop( void ) {}
 qboolean CL_RmlCrawlActive( void ) { return qfalse; }
-void CL_RmlSetCreditsCard( const char *, const char *, const char *, const char *, const char *, float ) {}
+void CL_RmlSetCreditsCard( const char *, const char *, const char *, const char *, const char *, float, const char * ) {}
+void CL_RmlShowTimedCreditsCard( int, const char *, const char *, const char *, const char *, const char *, const char * ) {}
+void CL_RmlClearTimedCreditsCard( void ) {}
 qboolean CL_RmlSetSubtitle( const char *, const char *, qboolean ) { return qfalse; }
 int CL_RmlMapExportFog( const char *, int *outNumClusters, unsigned char *, int ) {
 	if ( outNumClusters ) *outNumClusters = 0;

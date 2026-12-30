@@ -113,7 +113,9 @@ class CThread : public Interpreter
 		void					EventWaitDialogLength( Event *ev );
 		void					EventWaitForAnimation( Event *ev );
 		void					EventWaitForPlayer( Event *ev );
-		void					CPrint( Event *ev );								
+		void					CPrint( Event *ev );
+		void					TitleCard( Event *ev );
+		void					TitleCardClear( Event *ev );
 		void					Print( Event *ev );
 		void					PrintInt( Event *ev );
 		void					PrintFloat( Event *ev );

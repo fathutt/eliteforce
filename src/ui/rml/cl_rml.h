@@ -109,13 +109,17 @@ void CL_RmlConnectDone( void );
 qboolean CL_RmlLoading( void );
 void CL_RmlLoadingDone( void );
 
-// Opening title/crawl screen (UI-84) & CIN-02 vector credits overlay (credits.rml).
+// Opening title/crawl screen (UI-84), CIN-02 vector credits & UI-05 MSDF logo/title cards.
 void CL_RmlCrawlStart( const char *introKey, const char *logoSprite,
 	const char *titleKey, const char *bodyKey );
 void CL_RmlCrawlStop( void );
 qboolean CL_RmlCrawlActive( void );
 void CL_RmlSetCreditsCard( const char *role, const char *title,
-	const char *subtitle, const char *style, const char *align, float opacity );
+	const char *subtitle, const char *style, const char *align, float opacity,
+	const char *icon = nullptr );
+void CL_RmlShowTimedCreditsCard( int durationMs, const char *role, const char *title,
+	const char *subtitle, const char *style, const char *align, const char *icon = nullptr );
+void CL_RmlClearTimedCreditsCard( void );
 
 // Subtitle overlay (UI-08): sets or clears the RmlUi subtitle document.
 // Returns qtrue when RmlUi handled the subtitle; qfalse falls back to legacy captions.

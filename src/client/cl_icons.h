@@ -15,13 +15,14 @@ typedef struct {
 } df3IconSprite_t;
 
 static const df3IconSprite_t df3_icon_sprites[] = {
-	{ "check", "icons/shape", 0.51757812f, 0.00000000f, 0.65820312f, 0.28125000f },
-	{ "chevron-left", "icons/shape", 0.66015625f, 0.00000000f, 0.80078125f, 0.28125000f },
-	{ "chevron-right", "icons/shape", 0.80273438f, 0.00000000f, 0.94335938f, 0.28125000f },
-	{ "close", "icons/shape", 0.00000000f, 0.43359375f, 0.14062500f, 0.71484375f },
-	{ "cursor", "icons/shape", 0.14257812f, 0.43359375f, 0.28320312f, 0.71484375f },
-	{ "dot", "icons/shape", 0.28515625f, 0.43359375f, 0.42578125f, 0.71484375f },
-	{ "title-logo", "icons/shape", 0.00000000f, 0.00000000f, 0.51562500f, 0.42968750f },
+	{ "check", "icons/shape", 0.00000000f, 0.53515625f, 0.14062500f, 0.81640625f },
+	{ "chevron-left", "icons/shape", 0.14257812f, 0.53515625f, 0.28320312f, 0.81640625f },
+	{ "chevron-right", "icons/shape", 0.28515625f, 0.53515625f, 0.42578125f, 0.81640625f },
+	{ "close", "icons/shape", 0.42773438f, 0.53515625f, 0.56835938f, 0.81640625f },
+	{ "cursor", "icons/shape", 0.57031250f, 0.53515625f, 0.71093750f, 0.81640625f },
+	{ "dot", "icons/shape", 0.71289062f, 0.53515625f, 0.85351562f, 0.81640625f },
+	{ "starfleet-delta", "icons/shape", 0.00000000f, 0.00000000f, 0.26562500f, 0.53125000f },
+	{ "title-logo", "icons/shape", 0.26757812f, 0.00000000f, 0.90820312f, 0.37890625f },
 	{ "health", "icons/colour", 0.00000000f, 0.00000000f, 0.56250000f, 0.28125000f },
 	{ "shield", "icons/colour", 0.00000000f, 0.28515625f, 0.56250000f, 0.56640625f },
 };

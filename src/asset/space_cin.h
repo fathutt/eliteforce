@@ -168,6 +168,7 @@ struct SpaceCreditCard
 	std::string title;
 	std::string subtitle;
 	std::string role;
+	std::string icon;
 	std::string style = "starring";
 	std::string align = "bottom-left";
 };

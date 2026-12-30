@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Starfleet 24th-century delta chevron emblem for MSDF icon atlas (UI-05).
+       Outer contour wound clockwise in Y-down space; inner boomerang cutout
+       gives the classic split-delta look cleanly under MSDF rendering. -->
+  <path fill="#ffffff" d="M 50 4 C 60 28 74 58 84 92 C 72 78 60 72 48 73 C 38 74 28 80 18 90 C 26 58 38 28 50 4 Z M 50 32 C 44 46 39 58 35 68 C 43 63 53 62 63 66 C 59 55 55 44 50 32 Z"/>
+</svg>
