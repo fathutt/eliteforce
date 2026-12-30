@@ -672,6 +672,8 @@ struct CameraFrameOutput
     bool inCutsceneBlend = false;
     bool inThirdPerson = false;
     float playerAutoAlpha = 1.0f;
+    bool isSliding = false;
+    float slideFrac = 0.0f;
 };
 
 using CameraWallTraceFn = bool (*)(const float start[3], const float end[3], float& outFrac, void* user);

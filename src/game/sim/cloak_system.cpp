@@ -75,6 +75,14 @@ void CloakSystemManager::SetCloaked( int entNum, bool cloaked )
 		return;
 	}
 	CloakActorState& a = FindOrCreate( entNum );
+	if ( a.cloakDestroyed )
+	{
+		a.baseCloakCapable = false;
+		a.state = CloakState::Revealed;
+		a.revealTimer = 0.0f;
+		a.acousticTimer = 0.0f;
+		return;
+	}
 	a.baseCloakCapable = cloaked || a.baseCloakCapable;
 	a.state = cloaked ? CloakState::Cloaked : CloakState::Revealed;
 	a.revealTimer = 0.0f;
@@ -91,6 +99,10 @@ void CloakSystemManager::TriggerFlicker( int entNum, float durationSec )
 		return;
 	}
 	CloakActorState& a = FindOrCreate( entNum );
+	if ( a.cloakDestroyed )
+	{
+		return;
+	}
 	if ( a.state == CloakState::Revealed && a.revealTimer > 0.0f )
 	{
 		return;
@@ -110,7 +122,27 @@ void CloakSystemManager::TriggerWideBeamDecloak( int entNum, float durationSec )
 	}
 	CloakActorState& a = FindOrCreate( entNum );
 	a.state = CloakState::Revealed;
-	a.revealTimer = std::max( a.revealTimer, std::max( 0.0f, durationSec ) );
+	a.revealTimer = a.cloakDestroyed ? 0.0f : std::max( a.revealTimer, std::max( 0.0f, durationSec ) );
+}
+
+void CloakSystemManager::DisableCloakPermanently( int entityNum )
+{
+	if ( entityNum < 0 )
+	{
+		return;
+	}
+	CloakActorState& a = FindOrCreate( entityNum );
+	a.cloakDestroyed = true;
+	a.baseCloakCapable = false;
+	a.state = CloakState::Revealed;
+	a.revealTimer = 0.0f;
+	a.acousticTimer = 0.0f;
+}
+
+bool CloakSystemManager::IsCloakDestroyed( int entityNum ) const
+{
+	const CloakActorState* a = FindConst( entityNum );
+	return a ? a->cloakDestroyed : false;
 }
 
 void CloakSystemManager::SetTachyonTagged( int entNum, bool tagged )
@@ -216,7 +248,7 @@ void CloakSystemManager::SyncEntityFlags( int entNum, int& eFlags, int& renderfx
 		renderfx |= kRfForceAlphaBit;
 		alpha = 0.45f;
 	}
-	else if ( a->baseCloakCapable )
+	else if ( a->baseCloakCapable || a->cloakDestroyed )
 	{
 		renderfx &= ~kRfForceAlphaBit;
 		alpha = 1.0f;
@@ -243,7 +275,13 @@ void CloakSystemManager::Tick( float dt )
 	}
 	for ( CloakActorState& a : actors_ )
 	{
-		if ( a.revealTimer > 0.0f )
+		if ( a.cloakDestroyed )
+		{
+			a.state = CloakState::Revealed;
+			a.revealTimer = 0.0f;
+			a.baseCloakCapable = false;
+		}
+		else if ( a.revealTimer > 0.0f )
 		{
 			a.revealTimer = std::max( 0.0f, a.revealTimer - dt );
 			if ( a.revealTimer == 0.0f && a.baseCloakCapable )
@@ -291,6 +329,7 @@ void CloakSystemManager::Archive( Archiver& arc )
 		arc.ArchiveFloat( &a.acousticTimer );
 		arc.ArchiveBool( &a.tachyonTagged );
 		arc.ArchiveBool( &a.baseCloakCapable );
+		arc.ArchiveBool( &a.cloakDestroyed );
 		if ( arc.Loading() )
 		{
 			a.state = static_cast<CloakState>( std::clamp( stInt, 0, 2 ) );

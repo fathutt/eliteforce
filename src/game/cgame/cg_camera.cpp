@@ -27,6 +27,7 @@ later version".
 namespace
 {
 
+constexpr uint32_t kPmFlagDucked = 1u << 0;
 constexpr uint32_t kPmFlagTimeTeleport = 1u << 4;
 constexpr uint32_t kPmFlagNoGravity = 1u << 13;
 constexpr uint32_t kPmFlagZoom = 1u << 23;
@@ -87,11 +88,14 @@ struct CameraRuntimeState
     float stepOffset = 0.0f;
     float smoothViewheight = 68.0f;
 
-    // Movement feel (bob, strafe roll, landing).
+    // Movement feel (bob, strafe roll, landing, MOV-01 tactical slide).
     float bobPhase = 0.0f;
     float bobAmpSmooth = 0.0f;
     float groundedFactor = 1.0f;
     float strafeRoll = 0.0f;
+    bool slideActive = false;
+    float slideFrac = 0.0f;
+    float slideRollSign = 1.0f;
     bool wasAirborne = false;
     float airTimeSec = 0.0f;
     float landDipPos = 0.0f;
@@ -890,11 +894,34 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         const float targetStrafeRoll = std::clamp(sideVel / 320.0f, -1.0f, 1.0f) * 1.4f;
         gCam.strafeRoll += (targetStrafeRoll - gCam.strafeRoll) * df3::camera::ExpSmoothingAlpha(dt, 0.085f);
 
+        // MOV-01: Smooth tactical slide camera drop (-18u along up) and subtle roll (~5.0 deg).
+        const bool ducked = (pmFlags & kPmFlagDucked) != 0;
+        const bool canSlideSurface = (ps.zeroGMode != 2) && ((ps.zeroGMode == 1) || (!noGrav && std::fabs(velAlongUp) < 65.0f));
+        const float slideSpeedThresh = gCam.slideActive ? 155.0f : 220.0f;
+        const bool slidingNow = ducked && canSlideSurface && !ps.cinematic && (horizSpeed >= slideSpeedThresh);
+        if (slidingNow && !gCam.slideActive) {
+            gCam.slideRollSign = (sideVel < -10.0f) ? -1.0f : 1.0f;
+        }
+        gCam.slideActive = slidingNow;
+        if (teleported) {
+            gCam.slideFrac = slidingNow ? 1.0f : 0.0f;
+        } else {
+            const float slideAlpha = df3::camera::ExpSmoothingAlpha(dt, slidingNow ? 0.065f : 0.095f);
+            gCam.slideFrac += ((slidingNow ? 1.0f : 0.0f) - gCam.slideFrac) * slideAlpha;
+            if (gCam.slideFrac < 1e-4f) {
+                gCam.slideFrac = 0.0f;
+            }
+        }
+        outCam.isSliding = gCam.slideActive;
+        outCam.slideFrac = gCam.slideFrac;
+
         const bool zoomed = (pmFlags & kPmFlagZoom) != 0;
-        const float bobZoomScale = zoomed ? 0.20f : 1.0f;
+        const float bobZoomScale = (zoomed ? 0.20f : 1.0f) * (1.0f - 0.85f * gCam.slideFrac);
         const float camBobZ = std::sin(gCam.bobPhase * 2.0f) * 0.36f * gCam.bobAmpSmooth * bobZoomScale;
         const float camBobRight = std::sin(gCam.bobPhase) * 0.18f * gCam.bobAmpSmooth * bobZoomScale;
-        const float eyeAlongUp = gCam.smoothViewheight + gCam.stepOffset + gCam.landDipPos + camBobZ;
+        const float slideDropZ = -18.0f * gCam.slideFrac;
+        const float slideRollDeg = 5.0f * gCam.slideFrac * gCam.slideRollSign;
+        const float eyeAlongUp = gCam.smoothViewheight + gCam.stepOffset + gCam.landDipPos + camBobZ + slideDropZ;
 
         outCam.viewOrg[0] = renderOrg[0] + rightVec[0] * camBobRight + magUp[0] * eyeAlongUp;
         outCam.viewOrg[1] = renderOrg[1] + rightVec[1] * camBobRight + magUp[1] * eyeAlongUp;
@@ -926,8 +953,8 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         outCam.viewAng[0] = activeAng[0] + camBobPitch + gCam.landPitchPos + gCam.camKickPitchPos +
                             gCam.flinchPitchPos * flinchZoomDamp + traumaPitch;
         outCam.viewAng[1] = activeAng[1] + gCam.camKickYawPos + traumaYaw;
-        outCam.viewAng[2] =
-            activeAng[2] + gCam.strafeRoll + camBobRoll + gCam.flinchRollPos * flinchZoomDamp + traumaRoll;
+        outCam.viewAng[2] = activeAng[2] + gCam.strafeRoll + slideRollDeg + camBobRoll +
+                            gCam.flinchRollPos * flinchZoomDamp + traumaRoll;
 
         // 4. Cutscene exit blend back into player eyes (0.35s EaseInOut + quaternion slerp, ENG-37).
         if (gCam.exitBlendRemain > 0.0f) {

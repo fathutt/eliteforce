@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "combat_hit_pipeline.h"
+#include "ai_unified.h"
 #include "borg_adapt.h"
 #include "cloak_system.h"
 #include "dmg_cascade.h"
@@ -20,6 +21,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <sstream>
@@ -68,6 +70,33 @@ ScorchEffectKind ParseScorchName( const std::string& name )
 	if ( name == "shield_ripple" ) return ScorchEffectKind::ShieldRipple;
 	if ( name == "skin_burn" ) return ScorchEffectKind::SkinBurn;
 	return ScorchEffectKind::None;
+}
+
+std::string ToLowerAscii( const char* s )
+{
+	std::string out;
+	if ( !s )
+	{
+		return out;
+	}
+	for ( const unsigned char* p = reinterpret_cast<const unsigned char*>( s ); *p; ++p )
+	{
+		out.push_back( static_cast<char>( std::tolower( *p ) ) );
+	}
+	return out;
+}
+
+bool IsReflectiveMaterialName( const char* materialName )
+{
+	const std::string low = ToLowerAscii( materialName );
+	if ( low.empty() )
+	{
+		return false;
+	}
+	return low.find( "forcefield" ) != std::string::npos ||
+		   low.find( "shield" ) != std::string::npos ||
+		   low.find( "mirror" ) != std::string::npos ||
+		   low.find( "energy" ) != std::string::npos;
 }
 
 } // namespace
@@ -293,6 +322,134 @@ DamageChannel CombatHitPipeline::ClassifyDamageChannel( int meansOfDeath,
 	return DamageChannel::Energy;
 }
 
+bool CombatHitPipeline::EvaluateBeamRicochet( const float start[3],
+											  const float dir[3],
+											  const float hitPos[3],
+											  const float hitNormal[3],
+											  uint32_t surfaceFlags,
+											  const char* materialName,
+											  int bounceIndex,
+											  float baseDamage,
+											  BeamRicochetResult& out )
+{
+	out = BeamRicochetResult{};
+	if ( !start || !dir || !hitPos || !hitNormal )
+	{
+		return false;
+	}
+	if ( bounceIndex < 0 || bounceIndex >= kMaxBeamRicochetBounces || !( baseDamage > 0.0f ) )
+	{
+		return false;
+	}
+	const bool isReflective = ( ( surfaceFlags & kSurfForceField ) != 0u ) ||
+							  IsReflectiveMaterialName( materialName );
+	if ( !isReflective )
+	{
+		return false;
+	}
+
+	const float dLen = std::sqrt( dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2] );
+	const float nLen = std::sqrt( hitNormal[0] * hitNormal[0] + hitNormal[1] * hitNormal[1] + hitNormal[2] * hitNormal[2] );
+	if ( !( dLen > 1e-5f ) || !( nLen > 1e-5f ) )
+	{
+		return false;
+	}
+	const float d[3] = { dir[0] / dLen, dir[1] / dLen, dir[2] / dLen };
+	const float n[3] = { hitNormal[0] / nLen, hitNormal[1] / nLen, hitNormal[2] / nLen };
+
+	const float dDotN = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+	const float absDot = std::fabs( dDotN );
+	if ( absDot > kBeamRicochetMaxAbsDot || absDot <= kBeamRicochetMinAbsDot )
+	{
+		return false;
+	}
+
+	float r[3] = {
+		d[0] - 2.0f * dDotN * n[0],
+		d[1] - 2.0f * dDotN * n[1],
+		d[2] - 2.0f * dDotN * n[2],
+	};
+	const float rLen = std::sqrt( r[0] * r[0] + r[1] * r[1] + r[2] * r[2] );
+	if ( !( rLen > 1e-5f ) )
+	{
+		return false;
+	}
+	r[0] /= rLen;
+	r[1] /= rLen;
+	r[2] /= rLen;
+
+	out.reflected = true;
+	out.nextOrigin[0] = hitPos[0] + n[0] * kBeamRicochetNormalOffset;
+	out.nextOrigin[1] = hitPos[1] + n[1] * kBeamRicochetNormalOffset;
+	out.nextOrigin[2] = hitPos[2] + n[2] * kBeamRicochetNormalOffset;
+	out.nextDir[0] = r[0];
+	out.nextDir[1] = r[1];
+	out.nextDir[2] = r[2];
+	out.nextDamage = baseDamage * kBeamRicochetDamageRetention;
+	out.nextBounceIndex = bounceIndex + 1;
+
+	std::memcpy( out.incomingSegment.start, start, sizeof( out.incomingSegment.start ) );
+	std::memcpy( out.incomingSegment.end, hitPos, sizeof( out.incomingSegment.end ) );
+	std::memcpy( out.incomingSegment.dir, d, sizeof( out.incomingSegment.dir ) );
+	out.incomingSegment.damage = baseDamage;
+	out.incomingSegment.bounceIndex = bounceIndex;
+	return true;
+}
+
+bool CombatHitPipeline::EvaluateEnemyWeakModule( const char* enemyClassOrModel,
+												 float hitRelHeight01,
+												 bool frontHit,
+												 EnemyWeakModule& outModule,
+												 float& outBonusDamageMult )
+{
+	outModule = EnemyWeakModule::None;
+	outBonusDamageMult = 1.0f;
+	if ( !enemyClassOrModel || std::isnan( hitRelHeight01 ) )
+	{
+		return false;
+	}
+	const std::string low = ToLowerAscii( enemyClassOrModel );
+	if ( low.empty() )
+	{
+		return false;
+	}
+
+	// Check Borg before generic "drone" so "borg_drone" maps to BorgShieldNode.
+	if ( low.find( "borg" ) != std::string::npos )
+	{
+		if ( frontHit && hitRelHeight01 >= 0.56f && hitRelHeight01 <= 0.80f )
+		{
+			outModule = EnemyWeakModule::BorgShieldNode;
+			outBonusDamageMult = 1.35f;
+			return true;
+		}
+		return false;
+	}
+	if ( low.find( "romulan" ) != std::string::npos || low.find( "attrex" ) != std::string::npos )
+	{
+		if ( hitRelHeight01 >= 0.36f && hitRelHeight01 <= 0.56f )
+		{
+			outModule = EnemyWeakModule::RomulanCloakGenerator;
+			outBonusDamageMult = 1.25f;
+			return true;
+		}
+		return false;
+	}
+	if ( low.find( "turret" ) != std::string::npos ||
+		 low.find( "sentry" ) != std::string::npos ||
+		 low.find( "drone" ) != std::string::npos )
+	{
+		if ( hitRelHeight01 >= 0.62f )
+		{
+			outModule = EnemyWeakModule::TurretOpticalSensor;
+			outBonusDamageMult = 1.40f;
+			return true;
+		}
+		return false;
+	}
+	return false;
+}
+
 HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, int currentTimeMs )
 {
 	HitResolutionResult res;
@@ -311,13 +468,45 @@ HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, in
 		  impulse.channel == DamageChannel::Bypass );
 
 	float dmg = std::max( 0.0f, impulse.baseDamage ) * resp.damageScale;
+	const float nowSec = static_cast<float>( currentTimeMs ) * 0.001f;
 
-	// 1. Borg adaptive shield check (typed channel + freqBand, zero string heuristics).
+	// 0. Enemy weak-point module destruction (evaluated before Borg shield block so chest node shatters adaptation).
+	if ( dmg > 0.0f && impulse.targetClassOrModel && impulse.targetClassOrModel[0] && impulse.hitRelHeight01 >= 0.0f )
+	{
+		if ( EvaluateEnemyWeakModule( impulse.targetClassOrModel,
+									  impulse.hitRelHeight01,
+									  impulse.frontHit,
+									  res.weakModule,
+									  res.weakModuleDamageMult ) )
+		{
+			dmg *= res.weakModuleDamageMult;
+			if ( impulse.targetEntNum >= 0 )
+			{
+				if ( res.weakModule == EnemyWeakModule::BorgShieldNode )
+				{
+					BorgAdaptationManager::Get().BreakDroneAdaptation( impulse.targetEntNum, 12.0f, nowSec );
+				}
+				else if ( res.weakModule == EnemyWeakModule::RomulanCloakGenerator )
+				{
+					CloakSystemManager::Get().DisableCloakPermanently( impulse.targetEntNum );
+					res.triggeredDecloak = true;
+				}
+				else if ( res.weakModule == EnemyWeakModule::TurretOpticalSensor )
+				{
+					UnifiedAiSystem::Get().TriggerTurretBlindBerserk( impulse.targetEntNum, 8.0f );
+				}
+			}
+		}
+	}
+
+	// 1. Borg adaptive shield check (typed channel + freqBand + per-drone broken shield bypass).
 	if ( ( impulse.targetIsBorg || resp.borgAdaptable ) && dmg > 0.0f )
 	{
 		auto& borg = BorgAdaptationManager::Get();
 		const char* wclass = ( impulse.weaponClass && impulse.weaponClass[0] ) ? impulse.weaponClass : "energy";
-		if ( !bypassAdaptation && borg.IsAdaptedAt( wclass, impulse.freqBand, impulse.origin ) )
+		const bool droneBroken = ( impulse.targetEntNum >= 0 ) &&
+								 borg.IsDroneAdaptationBroken( impulse.targetEntNum, nowSec );
+		if ( !bypassAdaptation && !droneBroken && borg.IsAdaptedAt( wclass, impulse.freqBand, impulse.origin ) )
 		{
 			borg.RecordShieldBlocked( impulse.origin, impulse.freqBand );
 			res.blockedByBorgAdaptation = true;
@@ -325,14 +514,15 @@ HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, in
 			res.finalDamage = 0.0f;
 			return res;
 		}
-		if ( borg.RecordHit( wclass, impulse.freqBand, dmg, bypassAdaptation, impulse.origin ) )
+		if ( !droneBroken && borg.RecordHit( wclass, impulse.freqBand, dmg, bypassAdaptation, impulse.origin ) )
 		{
 			res.triggeredBorgAdaptation = true;
 		}
 	}
 
 	// 2. Cloak decloak / flicker on hit (especially Wide-Beam sweep).
-	if ( impulse.targetIsCloaked && resp.decloakOnHit )
+	if ( impulse.targetIsCloaked && resp.decloakOnHit &&
+		 res.weakModule != EnemyWeakModule::RomulanCloakGenerator )
 	{
 		if ( impulse.targetEntNum >= 0 )
 		{

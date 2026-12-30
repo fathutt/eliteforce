@@ -76,6 +76,8 @@ struct FirstPersonBodyInput
 	bool inThirdPerson = false;
 	bool alive = true;
 	bool magLocked = false;
+	bool sliding = false;
+	float slideFrac = 0.0f;
 	float playerOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	float velocity[3] = { 0.0f, 0.0f, 0.0f };
 	float viewPitchDeg = 0.0f; // positive = looking down in Quake/EF2 convention
@@ -90,6 +92,7 @@ struct FirstPersonBodyPose
 	float bodyYawDeg = 0.0f;
 	float torsoTwistDeg = 0.0f;
 	float backOffsetUnits = 0.0f;
+	float slidePitchOffsetDeg = 0.0f;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
 	float axis[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 };
@@ -168,9 +171,18 @@ public:
 		}
 
 		// Dynamic backward pull keeps collar/chest clear at eye level while letting legs/boots
-		// read naturally when looking down.
+		// read naturally when looking down. Tactical slide shifts body forward & reclines torso.
 		const float lookDownFrac = SmoothStep01((in.viewPitchDeg - 15.0f) / 45.0f);
-		const float backOffset = kBackOffsetLevel + (kBackOffsetLookDown - kBackOffsetLevel) * lookDownFrac;
+		float backOffset = kBackOffsetLevel + (kBackOffsetLookDown - kBackOffsetLevel) * lookDownFrac;
+		const float rawSlide = std::isfinite(in.slideFrac) && in.slideFrac > 0.0f
+			? in.slideFrac
+			: (in.sliding ? 1.0f : 0.0f);
+		const float slideBlend = SmoothStep01(rawSlide);
+		if (slideBlend > 1e-4f)
+		{
+			const float slideBack = 1.5f + (-2.0f - 1.5f) * lookDownFrac;
+			backOffset = backOffset + (slideBack - backOffset) * slideBlend;
+		}
 
 		// Build orthonormal body basis aligned to surface normal (supports 180-deg ceiling walk).
 		float fwd[3] = {};
@@ -213,12 +225,40 @@ public:
 		out.bodyYawDeg = bodyYawDeg_;
 		out.torsoTwistDeg = std::clamp(WrapAngle180(in.viewYawDeg - bodyYawDeg_), -kTurnThresholdDeg, kTurnThresholdDeg);
 		out.backOffsetUnits = backOffset;
+		out.slidePitchOffsetDeg = -28.0f * slideBlend;
+		for (int i = 0; i < 3; ++i)
+		{
+			out.origin[i] = in.playerOrigin[i] - fwd[i] * backOffset;
+		}
+
+		// Recline upper body during tactical slide so outstretched legs/boots enter lower frame.
+		if (slideBlend > 1e-4f)
+		{
+			const float tiltRad = out.slidePitchOffsetDeg * kDegToRad;
+			const float ct = std::cos(tiltRad);
+			const float st = std::sin(tiltRad);
+			float newFwd[3] = {};
+			float newUp[3] = {};
+			for (int i = 0; i < 3; ++i)
+			{
+				newFwd[i] = fwd[i] * ct - up[i] * st;
+				newUp[i] = fwd[i] * st + up[i] * ct;
+			}
+			const float defUp[3] = { 0.0f, 0.0f, 1.0f };
+			NormalizeVec3(newFwd, defFwd);
+			NormalizeVec3(newUp, defUp);
+			for (int i = 0; i < 3; ++i)
+			{
+				fwd[i] = newFwd[i];
+				up[i] = newUp[i];
+			}
+		}
+
 		for (int i = 0; i < 3; ++i)
 		{
 			out.axis[0][i] = fwd[i];
 			out.axis[1][i] = left[i];
 			out.axis[2][i] = up[i];
-			out.origin[i] = in.playerOrigin[i] - fwd[i] * backOffset;
 		}
 		return out;
 	}

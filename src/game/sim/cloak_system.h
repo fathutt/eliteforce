@@ -45,6 +45,7 @@ struct CloakActorState
 	float acousticTimer = 0.0f;
 	bool tachyonTagged = false;
 	bool baseCloakCapable = false;
+	bool cloakDestroyed = false;
 };
 
 class CloakSystemManager
@@ -56,6 +57,8 @@ public:
 	void SetCloaked( int entNum, bool cloaked );
 	void TriggerFlicker( int entNum, float durationSec = 2.5f );
 	void TriggerWideBeamDecloak( int entNum, float durationSec = 4.0f );
+	void DisableCloakPermanently( int entityNum );
+	bool IsCloakDestroyed( int entityNum ) const;
 	void SetTachyonTagged( int entNum, bool tagged );
 	void TriggerTachyonTag( int entNum, float durationSec = 8.0f );
 	CloakState GetState( int entNum ) const;

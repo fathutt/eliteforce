@@ -23,6 +23,7 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "gameplaymanager.h"
 #include "combat_hit_pipeline.h"
 #include "dmg_cascade.h"
+#include "phaser_modes.h"
 #include "progression_system.h"
 #include "surfaceflags.h"
 #include "zerog_system.h"
@@ -30,6 +31,7 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <string>
 
 namespace
@@ -132,6 +134,90 @@ void ResolveWorldWeaponImpact( Weapon* weap,
 			sLastWorldDebrisCascadeMs = level.inttime;
 			hz_sim::DmgCascadeManager::Get().TriggerImpactCascade( impulse.origin, impulse.dir, 1, level.inttime );
 		}
+	}
+}
+
+void TryTraceEnergyBeamRicochet( Weapon* weap,
+								 Entity* owner,
+								 const Vector& startPos,
+								 const Vector& startDir,
+								 float range,
+								 float baseDamage,
+								 float knockback,
+								 int mod,
+								 bool isStun,
+								 const trace_t& firstTr )
+{
+	if ( firstTr.fraction >= 1.0f || ( firstTr.surfaceFlags & ( SURF_NOIMPACT | SURF_SKY ) ) )
+	{
+		return;
+	}
+	Vector curStart = startPos;
+	Vector curDir = startDir;
+	trace_t curTr = firstTr;
+	float curDamage = baseDamage;
+	float remainRange = std::max( 64.0f, range * ( 1.0f - firstTr.fraction ) );
+
+	for ( int bounce = 0; bounce < hz_sim::kMaxBeamRicochetBounces; ++bounce )
+	{
+		Entity* hitEnt = ( curTr.ent && curTr.ent->entity ) ? curTr.ent->entity : nullptr;
+		std::string matHint;
+		if ( hitEnt && hitEnt != world )
+		{
+			matHint += hitEnt->targetname.c_str();
+			matHint.push_back( ' ' );
+			matHint += hitEnt->model.c_str();
+			matHint.push_back( ' ' );
+			matHint += hitEnt->getClassname();
+		}
+		const uint32_t ricFlags = ( ( curTr.surfaceFlags & SURF_RICOCHET ) != 0 ) ? hz_sim::kSurfForceField : 0u;
+		const float sArr[3] = { curStart.x, curStart.y, curStart.z };
+		const float dArr[3] = { curDir.x, curDir.y, curDir.z };
+		const float pArr[3] = { curTr.endpos[0], curTr.endpos[1], curTr.endpos[2] };
+		const float nArr[3] = { curTr.plane.normal[0], curTr.plane.normal[1], curTr.plane.normal[2] };
+
+		hz_sim::BeamRicochetResult ric{};
+		if ( !hz_sim::CombatHitPipeline::EvaluateBeamRicochet(
+				 sArr, dArr, pArr, nArr, ricFlags, matHint.c_str(), bounce, curDamage, ric ) )
+		{
+			break;
+		}
+
+		const Vector nextPos( ric.nextOrigin[0], ric.nextOrigin[1], ric.nextOrigin[2] );
+		const Vector nextDir( ric.nextDir[0], ric.nextDir[1], ric.nextDir[2] );
+		const Vector nextEnd = nextPos + nextDir * std::max( 128.0f, remainRange );
+		const trace_t nextTr = G_FullTrace( nextPos, vec_zero, vec_zero, nextEnd,
+											hitEnt ? hitEnt : owner, MASK_SHOT, false, "BeamRicochet" );
+		if ( nextTr.fraction >= 1.0f || ( nextTr.surfaceFlags & ( SURF_NOIMPACT | SURF_SKY ) ) )
+		{
+			break;
+		}
+
+		Entity* bouncedEnt = ( nextTr.ent && nextTr.ent->entity ) ? nextTr.ent->entity : nullptr;
+		if ( bouncedEnt && bouncedEnt != world && bouncedEnt->takedamage != DAMAGE_NO )
+		{
+			if ( isStun )
+			{
+				hz_sim::SetStunDamageActive( true );
+			}
+			bouncedEnt->Damage( weap, owner, ric.nextDamage, Vector( nextTr.endpos ), nextDir,
+								Vector( nextTr.plane.normal ), static_cast<int>( knockback ), 0,
+								mod, nextTr.intersect.surface, nextTr.intersect.bone, weap );
+			if ( isStun )
+			{
+				hz_sim::SetStunDamageActive( false );
+			}
+		}
+		else
+		{
+			ResolveWorldWeaponImpact( weap, owner, nextTr, nextDir, ric.nextDamage, knockback, mod, isStun );
+		}
+
+		curStart = nextPos;
+		curDir = nextDir;
+		curTr = nextTr;
+		curDamage = ric.nextDamage;
+		remainRange = std::max( 64.0f, remainRange * ( 1.0f - nextTr.fraction ) );
 	}
 }
 
@@ -581,6 +667,17 @@ void Weapon::Shoot( Event *ev )
 			owner ? owner->centroid.z : origin.z,
 		};
 		isThermalInVacuum = hz_sim::ZeroGSystem::Get().IsPointInVacuum( vacPos );
+		if ( owner && owner->isSubclassOf( Player ) )
+		{
+			float pVel[3] = { owner->velocity.x, owner->velocity.y, owner->velocity.z };
+			const float aimDir[3] = { forward.x, forward.y, forward.z };
+			if ( hz_sim::ZeroGSystem::Get().ApplyEvaWeaponRecoil( getName().c_str(), aimDir, pVel ) )
+			{
+				owner->velocity.x = pVel[0];
+				owner->velocity.y = pVel[1];
+				owner->velocity.z = pVel[2];
+			}
+		}
 		if ( owner && owner->isSubclassOf( Player ) &&
 			 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_CRYO_HEAT_SINK ) )
 		{
@@ -608,6 +705,8 @@ void Weapon::Shoot( Event *ev )
 				const trace_t phTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * bulletrange[mode],
 												  owner, MASK_SHOT, false, "PhaserWorldHit" );
 				ResolveWorldWeaponImpact( this, owner, phTr, forward, bulletdamage[mode], 0.0f, MOD_PHASER, true );
+				TryTraceEnergyBeamRicochet( this, owner, pos, forward, bulletrange[mode],
+											bulletdamage[mode], 0.0f, MOD_PHASER, true, phTr );
 			}
 			else
 			{
@@ -616,6 +715,8 @@ void Weapon::Shoot( Event *ev )
 				const trace_t phTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * bulletrange[mode],
 												  owner, MASK_SHOT, false, "PhaserWorldHit" );
 				ResolveWorldWeaponImpact( this, owner, phTr, forward, bulletdamage[mode], 20.0f, MOD_PHASER, false );
+				TryTraceEnergyBeamRicochet( this, owner, pos, forward, bulletrange[mode],
+											bulletdamage[mode], 20.0f, MOD_PHASER, false, phTr );
 			}
 			if ( hz_sim::IsThermalLocked( thermalState_ ) )
 			{
@@ -742,6 +843,9 @@ void Weapon::Shoot( Event *ev )
 
 		if ( isThermal )
 		{
+			TryTraceEnergyBeamRicochet( this, owner, pos, forward, range,
+										bulletdamage[mode], bulletknockback[mode],
+										GetMeansOfDeath( mode ), false, hitTr );
 			if ( hitTr.ent && hitTr.ent->entity )
 			{
 				if ( owner && owner->isSubclassOf( Player ) &&

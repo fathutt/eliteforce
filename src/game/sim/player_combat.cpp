@@ -35,6 +35,7 @@
 #include "phaser_modes.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -1076,4 +1077,190 @@ void Player::UpdateSquadAndProgressionFrame( float dt )
 	}
 
 	TeammateRoster::getInstance()->update();
+}
+
+bool Player::ExecuteKineticBash( void )
+{
+	if ( deadflag || health <= 0.0f )
+	{
+		return false;
+	}
+
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	const auto& pst = zg.GetPlayerState();
+	const float posArr[3] = { origin.x, origin.y, origin.z };
+	float eyeArr[3]{};
+	float fwdArr[3]{};
+	if ( pst.magLocked )
+	{
+		hz_sim::ZeroGSystem::ComputeMagEyePos( posArr, pst.magNormal, static_cast<float>( viewheight ), eyeArr );
+		float leftArr[3]{}, upArr[3]{};
+		const float angArr[3] = { v_angle.x, v_angle.y, v_angle.z };
+		hz_sim::ZeroGSystem::ComputeMagBasis( pst.magNormal, angArr, fwdArr, leftArr, upArr );
+	}
+	else
+	{
+		eyeArr[0] = origin.x;
+		eyeArr[1] = origin.y;
+		eyeArr[2] = origin.z + static_cast<float>( viewheight );
+		Vector fwd;
+		v_angle.AngleVectors( &fwd );
+		fwdArr[0] = fwd.x;
+		fwdArr[1] = fwd.y;
+		fwdArr[2] = fwd.z;
+	}
+
+	hz_sim::KineticBashResult res{};
+	if ( !zg.TryKineticBash( eyeArr, fwdArr, level.time, res ) )
+	{
+		return false;
+	}
+
+	const Vector eyeVec( res.origin[0], res.origin[1], res.origin[2] );
+	const Vector aimVec( res.dir[0], res.dir[1], res.dir[2] );
+	const Vector liftUp = pst.inZeroG ? Vector( 0.0f, 0.0f, 0.0f ) : Vector( 0.0f, 0.0f, 0.22f );
+
+	// Cone sweep + direct center trace for kinetic melee impact (bypasses Borg shields via MOD_MELEE).
+	Entity* cur = nullptr;
+	while ( ( cur = findradius( cur, eyeVec, res.range + 28.0f ) ) != nullptr )
+	{
+		if ( cur == this || cur == world || cur->deadflag || cur->takedamage == DAMAGE_NO )
+		{
+			continue;
+		}
+		if ( cur->isSubclassOf( Actor ) )
+		{
+			const Actor* act = static_cast<const Actor*>( cur );
+			if ( act->actortype == IS_TEAMMATE )
+			{
+				continue;
+			}
+		}
+
+		Vector toEnt = cur->centroid - eyeVec;
+		const float dist = toEnt.length();
+		if ( dist > res.range + 28.0f )
+		{
+			continue;
+		}
+		Vector dirToEnt = ( dist > 1e-3f ) ? ( toEnt * ( 1.0f / dist ) ) : aimVec;
+		if ( DotProduct( aimVec, dirToEnt ) < 0.35f && dist > 36.0f )
+		{
+			continue;
+		}
+
+		const trace_t los = G_Trace( eyeVec, vec_zero, vec_zero, cur->centroid, this, MASK_SHOT, false, "KineticBash" );
+		if ( los.fraction < 1.0f && ( !los.ent || los.ent->entity != cur ) )
+		{
+			continue;
+		}
+
+		Vector pushDir = dirToEnt + liftUp;
+		pushDir.normalize();
+		cur->velocity += pushDir * res.knockbackSpeed;
+		cur->Damage( this, this, res.damage, cur->centroid, pushDir, -pushDir,
+					 static_cast<int>( res.knockbackSpeed ), 0, MOD_MELEE );
+	}
+	return true;
+}
+
+bool Player::ExecuteShieldDischarge( void )
+{
+	if ( deadflag || health <= 0.0f )
+	{
+		return false;
+	}
+
+	auto& zg = hz_sim::ZeroGSystem::Get();
+	const auto& pst = zg.GetPlayerState();
+	const bool inOpenEva = ( pst.mode == hz_sim::ZeroGMode::EvaFreeFloat );
+
+	Vector fwd;
+	v_angle.AngleVectors( &fwd );
+	const float posArr[3] = { origin.x, origin.y, origin.z };
+	const float aimArr[3] = { fwd.x, fwd.y, fwd.z };
+	float armorAmt = static_cast<float>( GetArmorValue() );
+
+	hz_sim::ShieldDischargeResult res{};
+	if ( !zg.TryShieldDischarge( posArr, aimArr, armorAmt, inOpenEva, level.time, res ) )
+	{
+		return false;
+	}
+
+	SetArmorValue( static_cast<int>( std::lround( armorAmt ) ) );
+	if ( inOpenEva )
+	{
+		velocity.x += res.evaRecoilVel[0];
+		velocity.y += res.evaRecoilVel[1];
+		velocity.z += res.evaRecoilVel[2];
+		if ( client )
+		{
+			velocity.copyTo( client->ps.velocity );
+		}
+	}
+
+	const Vector liftUp = pst.inZeroG ? Vector( 0.0f, 0.0f, 0.0f ) : Vector( 0.0f, 0.0f, 0.25f );
+	Entity* cur = nullptr;
+	while ( ( cur = findradius( cur, origin, res.radius ) ) != nullptr )
+	{
+		if ( cur == this || cur == world || cur->deadflag || cur->takedamage == DAMAGE_NO )
+		{
+			continue;
+		}
+		if ( cur->isSubclassOf( Actor ) )
+		{
+			const Actor* act = static_cast<const Actor*>( cur );
+			if ( act->actortype == IS_TEAMMATE )
+			{
+				continue;
+			}
+		}
+
+		Vector delta = cur->centroid - centroid;
+		const float dist = delta.length();
+		if ( dist > res.radius )
+		{
+			continue;
+		}
+		const float falloff = std::clamp( 1.0f - ( dist / std::max( 1.0f, res.radius ) ) * 0.5f, 0.35f, 1.0f );
+		Vector pushDir = ( dist > 1e-3f ) ? ( delta * ( 1.0f / dist ) ) : fwd;
+		pushDir += liftUp;
+		pushDir.normalize();
+
+		const float impulse = res.knockbackSpeed * falloff;
+		cur->velocity += pushDir * impulse;
+		cur->Damage( this, this, res.damage * falloff, cur->centroid, pushDir, -pushDir,
+					 static_cast<int>( impulse ), 0, MOD_IMPACT );
+	}
+	return true;
+}
+
+bool Player::ExecuteEvaDash( void )
+{
+	if ( deadflag || health <= 0.0f )
+	{
+		return false;
+	}
+
+	Vector fwd, left, up;
+	v_angle.AngleVectors( &fwd, &left, &up );
+	const Vector wish = fwd * static_cast<float>( last_ucmd.forwardmove ) -
+						left * static_cast<float>( last_ucmd.rightmove ) +
+						up * static_cast<float>( last_ucmd.upmove );
+	const float wishArr[3] = { wish.x, wish.y, wish.z };
+	const float fwdArr[3] = { fwd.x, fwd.y, fwd.z };
+	float delta[3]{};
+	if ( !hz_sim::ZeroGSystem::Get().TryEvaDash( wishArr, delta, level.time, fwdArr ) )
+	{
+		return false;
+	}
+
+	velocity.x += delta[0];
+	velocity.y += delta[1];
+	velocity.z += delta[2];
+	if ( client )
+	{
+		velocity.copyTo( client->ps.velocity );
+	}
+	return true;
 }

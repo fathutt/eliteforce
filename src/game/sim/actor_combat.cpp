@@ -31,6 +31,8 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "teammateroster.h"
 #include "talk.h"
 #include "equipment.h"
+#include "ai_unified.h"
+#include "borg_adapt.h"
 #include "cloak_system.h"
 #include "combat_hit_pipeline.h"
 #include "eps_grid.h"
@@ -40,7 +42,9 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "squad_command.h"
 #include "zerog_system.h"
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace
 {
@@ -96,6 +100,41 @@ bool IsPhaserWideBeamDamage( int mod, const Entity* weaponEnt, Entity* attackerE
 {
 	return ( mod == MOD_PHASER ) &&
 		   WeaponOrAttackerInPhaserMode( weaponEnt, attackerEnt, hz_sim::PhaserMode::WideBeam );
+}
+
+Entity* FindNearestLivingActorForBerserk( const Actor* self )
+{
+	if ( !self )
+	{
+		return nullptr;
+	}
+	Entity* best = nullptr;
+	float bestDistSq = 1536.0f * 1536.0f;
+	for ( int e = 0; e < globals.num_entities; ++e )
+	{
+		const gentity_t* ge = &g_entities[e];
+		if ( !ge->inuse || !ge->entity || ge->entity == self )
+		{
+			continue;
+		}
+		Entity* cand = ge->entity;
+		if ( !cand->isSubclassOf( Actor ) && !cand->isSubclassOf( Player ) )
+		{
+			continue;
+		}
+		if ( cand->deadflag || cand->health <= 0.0f )
+		{
+			continue;
+		}
+		const Vector d = cand->centroid - self->centroid;
+		const float d2 = d * d;
+		if ( d2 < bestDistSq )
+		{
+			bestDistSq = d2;
+			best = cand;
+		}
+	}
+	return best;
 }
 } // namespace
 
@@ -862,14 +901,59 @@ void Actor::ArmorDamage( Event *ev )
 		IsPhaserWideBeamDamage( damage.meansofdeath, damage.weapon, damage.attacker ),
 		false );
 	impulse.material = hz_sim::SurfaceMaterialKind::Flesh;
+	impulse.targetIsBorg = IsBorgActor();
 	impulse.targetIsCloaked = ( cloak.GetState( entnum ) != hz_sim::CloakState::Revealed || cloak.IsCloakCapable( entnum ) );
 	impulse.targetHasMagBoots = ( IsBorgActor() || actortype == IS_TEAMMATE );
 	impulse.inZeroG = hz_sim::ZeroGSystem::Get().IsPointInZeroG( impulse.origin );
 	impulse.holodeckNonLethal = hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal();
+	if ( damage.weapon && damage.weapon->isSubclassOf( Weapon ) )
+	{
+		const Weapon* hitWeap = static_cast<const Weapon*>( static_cast<const Entity*>( damage.weapon ) );
+		impulse.weaponClass = hitWeap->getName().c_str();
+		impulse.freqBand = hitWeap->GetFreqBand();
+	}
+
+	// COMB-01: evaluate enemy weak-point module (Borg shield node, Romulan cloak belt, Turret optics).
+	const float heightSpan = std::max( 1.0f, absmax.z - absmin.z );
+	impulse.hitRelHeight01 = std::clamp( ( damage.position.z - absmin.z ) / heightSpan, 0.0f, 1.0f );
+	Vector actorFwd;
+	angles.AngleVectors( &actorFwd );
+	const Vector hitOffset = damage.position - centroid;
+	const float hitOffLenSq = hitOffset.x * hitOffset.x + hitOffset.y * hitOffset.y;
+	if ( hitOffLenSq > 1.0f )
+	{
+		impulse.frontHit = ( hitOffset.x * actorFwd.x + hitOffset.y * actorFwd.y ) >= 0.0f;
+	}
+	else
+	{
+		impulse.frontHit = ( damage.direction.x * actorFwd.x + damage.direction.y * actorFwd.y ) <= 0.15f;
+	}
+	std::string weakTag;
+	if ( IsBorgActor() )
+	{
+		weakTag = "borg";
+	}
+	else
+	{
+		weakTag = model.c_str();
+		weakTag.push_back( ' ' );
+		weakTag += getArchetype().c_str();
+		weakTag.push_back( ' ' );
+		weakTag += targetname.c_str();
+	}
+	impulse.targetClassOrModel = weakTag.c_str();
+
 	const hz_sim::HitResolutionResult hitRes = hz_sim::CombatHitPipeline::Get().Resolve( impulse, level.inttime );
 	if ( hitRes.blockedByBorgAdaptation )
 	{
 		return;
+	}
+	if ( hitRes.weakModule == hz_sim::EnemyWeakModule::TurretOpticalSensor )
+	{
+		if ( Entity* berserkTarget = FindNearestLivingActorForBerserk( this ) )
+		{
+			enemyManager->SetCurrentEnemy( berserkTarget );
+		}
 	}
 	if ( impulse.baseDamage > 0.0f && hitRes.finalDamage >= 0.0f &&
 		 std::fabs( hitRes.finalDamage - impulse.baseDamage ) > 1e-3f )
@@ -990,10 +1074,21 @@ void Actor::FireProjectile( Event *ev )
 
 	// Get our current enemy
 	Entity *currentEnemy;
-	currentEnemy = enemyManager->GetCurrentEnemy();
+	if ( hz_sim::UnifiedAiSystem::Get().IsTurretBlindBerserk( entnum ) )
+	{
+		currentEnemy = FindNearestLivingActorForBerserk( this );
+		if ( currentEnemy )
+		{
+			enemyManager->SetCurrentEnemy( currentEnemy );
+		}
+	}
+	else
+	{
+		currentEnemy = enemyManager->GetCurrentEnemy();
 
-	if ( !currentEnemy )
-		enemyManager->FindHighestHateEnemy();
+		if ( !currentEnemy )
+			enemyManager->FindHighestHateEnemy();
+	}
 
 	if ( !currentEnemy )
 		return;

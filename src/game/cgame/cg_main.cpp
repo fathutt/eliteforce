@@ -2783,6 +2783,8 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		fbaIn.inThirdPerson = camOut.inThirdPerson;
 		fbaIn.alive = ps.valid && ( ps.health > 0 );
 		fbaIn.magLocked = ps.valid && ( ps.zeroGMode == 1 );
+		fbaIn.sliding = camOut.isSliding;
+		fbaIn.slideFrac = camOut.slideFrac;
 		if ( ps.valid )
 		{
 			VectorCopy( ps.origin, fbaIn.playerOrigin );

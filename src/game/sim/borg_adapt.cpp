@@ -13,6 +13,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -127,10 +128,12 @@ void BorgAdaptationManager::Reset()
 {
 	records_.clear();
 	sectors_.clear();
+	brokenDrones_.clear();
 	lastSyncPulse_ = BorgSyncPulse{};
 	shieldAdaptedWarn_ = false;
 	syncRadiusBase_ = 1024.0f;
 	syncRadiusScale_ = 1.0f;
+	currentTimeSec_ = 0.0f;
 }
 
 bool BorgAdaptationManager::IsAdapted( const char* weaponClass, int freqBand ) const
@@ -172,6 +175,79 @@ bool BorgAdaptationManager::IsAdaptedAt( const char* weaponClass, int freqBand, 
 		}
 	}
 	return false;
+}
+
+bool BorgAdaptationManager::IsAdaptedForEntity( int entityNum,
+												const char* weaponClass,
+												int freqBand,
+												const float origin[3],
+												float nowSec ) const
+{
+	if ( entityNum >= 0 && IsDroneAdaptationBroken( entityNum, nowSec ) )
+	{
+		return false;
+	}
+	return IsAdaptedAt( weaponClass, freqBand, origin );
+}
+
+void BorgAdaptationManager::BreakDroneAdaptation( int entityNum, float durationSec, float nowSec )
+{
+	if ( entityNum < 0 || !( durationSec > 0.0f ) )
+	{
+		return;
+	}
+	float baseTime = currentTimeSec_;
+	if ( nowSec >= 0.0f && !std::isnan( nowSec ) )
+	{
+		baseTime = nowSec;
+		currentTimeSec_ = std::max( currentTimeSec_, nowSec );
+	}
+#ifdef HAZARD_SIM_MODULE
+	else
+	{
+		baseTime = level.time;
+		currentTimeSec_ = level.time;
+	}
+#endif
+	const float expire = baseTime + durationSec;
+	for ( BrokenDroneAdaptation& entry : brokenDrones_ )
+	{
+		if ( entry.entityNum == entityNum )
+		{
+			entry.expireTimeSec = std::max( entry.expireTimeSec, expire );
+			return;
+		}
+	}
+	brokenDrones_.push_back( BrokenDroneAdaptation{ entityNum, expire } );
+}
+
+bool BorgAdaptationManager::IsDroneAdaptationBroken( int entityNum, float nowSec ) const
+{
+	if ( entityNum < 0 || std::isnan( nowSec ) )
+	{
+		return false;
+	}
+	for ( const BrokenDroneAdaptation& entry : brokenDrones_ )
+	{
+		if ( entry.entityNum == entityNum )
+		{
+			return nowSec < entry.expireTimeSec;
+		}
+	}
+	return false;
+}
+
+void BorgAdaptationManager::SetCurrentTime( float nowSec )
+{
+	if ( !std::isnan( nowSec ) && nowSec >= 0.0f )
+	{
+		currentTimeSec_ = nowSec;
+	}
+}
+
+float BorgAdaptationManager::GetCurrentTime() const
+{
+	return currentTimeSec_;
 }
 
 bool BorgAdaptationManager::RecordHit( const char* weaponClass,
@@ -524,6 +600,7 @@ void BorgAdaptationManager::Archive( Archiver& arc )
 	if ( arc.Loading() )
 	{
 		lastSyncPulse_ = BorgSyncPulse{};
+		brokenDrones_.clear();
 	}
 #else
 	(void)arc;

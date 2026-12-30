@@ -347,48 +347,52 @@ void PM_MagWalkMove( void )
 	float magUp[3];
 	hz_sim::ZeroGSystem::NormalizeOrUp( pm->ps->magNormal, magUp );
 
-	// Friction along tangent plane.
-	float tanVel[3];
-	hz_sim::ZeroGSystem::ProjectWishOntoPlane( pm->ps->velocity, magUp, tanVel );
-	const float speed = VectorLength( tanVel );
-	if ( speed < 1.0f )
+	// MOV-01: Preserve tactical slide momentum on mag-locked walls/ceilings.
+	if ( !hz_sim::ZeroGSystem::Get().IsSliding() )
 	{
-		VectorClear( tanVel );
-	}
-	else
-	{
-		const float control = speed < pm->ps->pm_stopspeed ? pm->ps->pm_stopspeed : speed;
-		const float drop = control * pm->ps->pm_friction * pml.frametime;
-		float newSpeed = speed - drop;
-		if ( newSpeed < 0.0f ) newSpeed = 0.0f;
-		VectorScale( tanVel, newSpeed / speed, tanVel );
-	}
-	VectorCopy( tanVel, pm->ps->velocity );
+		// Friction along tangent plane.
+		float tanVel[3];
+		hz_sim::ZeroGSystem::ProjectWishOntoPlane( pm->ps->velocity, magUp, tanVel );
+		const float speed = VectorLength( tanVel );
+		if ( speed < 1.0f )
+		{
+			VectorClear( tanVel );
+		}
+		else
+		{
+			const float control = speed < pm->ps->pm_stopspeed ? pm->ps->pm_stopspeed : speed;
+			const float drop = control * pm->ps->pm_friction * pml.frametime;
+			float newSpeed = speed - drop;
+			if ( newSpeed < 0.0f ) newSpeed = 0.0f;
+			VectorScale( tanVel, newSpeed / speed, tanVel );
+		}
+		VectorCopy( tanVel, pm->ps->velocity );
 
-	float fwd[3], left[3], up[3];
-	hz_sim::ZeroGSystem::ComputeMagBasis( magUp, pm->ps->viewangles, fwd, left, up );
-	float flatFwd[3], flatLeft[3];
-	hz_sim::ZeroGSystem::ProjectWishOntoPlane( fwd, magUp, flatFwd );
-	hz_sim::ZeroGSystem::ProjectWishOntoPlane( left, magUp, flatLeft );
-	VectorNormalize( flatFwd );
-	VectorNormalize( flatLeft );
+		float fwd[3], left[3], up[3];
+		hz_sim::ZeroGSystem::ComputeMagBasis( magUp, pm->ps->viewangles, fwd, left, up );
+		float flatFwd[3], flatLeft[3];
+		hz_sim::ZeroGSystem::ProjectWishOntoPlane( fwd, magUp, flatFwd );
+		hz_sim::ZeroGSystem::ProjectWishOntoPlane( left, magUp, flatLeft );
+		VectorNormalize( flatFwd );
+		VectorNormalize( flatLeft );
 
-	const float scale = PM_CmdScale( &pm->cmd );
-	const float fmove = pm->cmd.forwardmove;
-	const float smove = pm->cmd.rightmove;
-	vec3_t wishvel;
-	for ( int i = 0; i < 3; ++i )
-	{
-		wishvel[i] = flatFwd[i] * fmove - flatLeft[i] * smove;
+		const float scale = PM_CmdScale( &pm->cmd );
+		const float fmove = pm->cmd.forwardmove;
+		const float smove = pm->cmd.rightmove;
+		vec3_t wishvel;
+		for ( int i = 0; i < 3; ++i )
+		{
+			wishvel[i] = flatFwd[i] * fmove - flatLeft[i] * smove;
+		}
+		vec3_t wishdir;
+		VectorCopy( wishvel, wishdir );
+		float wishspeed = VectorNormalize( wishdir ) * scale;
+		if ( wishspeed > pm->ps->speed )
+		{
+			wishspeed = pm->ps->speed;
+		}
+		PM_Accelerate( wishdir, wishspeed, pm->ps->pm_accelerate );
 	}
-	vec3_t wishdir;
-	VectorCopy( wishvel, wishdir );
-	float wishspeed = VectorNormalize( wishdir ) * scale;
-	if ( wishspeed > pm->ps->speed )
-	{
-		wishspeed = pm->ps->speed;
-	}
-	PM_Accelerate( wishdir, wishspeed, pm->ps->pm_accelerate );
 
 	// Adhesion pull along -magNormal keeps boots glued across seams and slopes.
 	for ( int i = 0; i < 3; ++i )
@@ -790,6 +794,13 @@ void PM_WalkMove
 			}
 			return;
 		}
+
+	// MOV-01: Tactical slide bypasses normal walk friction/accel while preserving step-slide.
+	if ( hz_sim::ZeroGSystem::Get().IsSliding() )
+	{
+		PM_StepSlideMove( !( pm->ps->pm_flags & PMF_NO_GRAVITY ) );
+		return;
+	}
 
 	PM_Friction();
 
@@ -2016,7 +2027,8 @@ void PmoveSingle (pmove_t *pmove)
 	// If the player is off the ground cap his xy velocity so he can't strafe-jump and use other cheats
 	//   to go too fast
 
-	if ( !pm->ps->strafeJumpingAllowed && ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) && ( pm->ps->groundEntityNum == ENTITYNUM_WORLD ) )
+	if ( !pm->ps->strafeJumpingAllowed && !hz_sim::ZeroGSystem::Get().IsSliding() &&
+		 ( pm->ps->groundEntityNum != ENTITYNUM_NONE ) && ( pm->ps->groundEntityNum == ENTITYNUM_WORLD ) )
 	{
 		float speed;
 		vec3_t xyVelocity;

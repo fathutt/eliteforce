@@ -14,8 +14,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "ship_deck_graph.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
+#include <string>
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
@@ -182,6 +184,7 @@ void ZeroGSystem::Reset()
 	hazards_.clear();
 	tempOutages_.clear();
 	playerState_ = PlayerZeroGState{};
+	tacticalMove_ = TacticalMoveState{};
 }
 
 ZeroGZoneBox* ZeroGSystem::FindZone( int zoneId )
@@ -759,6 +762,414 @@ bool ZeroGSystem::TryFieldRepairAt( const float origin[3], float amount, float m
 		return true;
 	}
 	return EpsGridManager::Get().TryFieldRepairTerminalAt( origin, amount, maxRadius );
+}
+
+namespace
+{
+
+void NormalizeDirOrFallback( const float in[3], const float fallback[3], float out[3] )
+{
+	if ( in )
+	{
+		const float len = std::sqrt( in[0] * in[0] + in[1] * in[1] + in[2] * in[2] );
+		if ( std::isfinite( len ) && len > 1e-4f )
+		{
+			out[0] = in[0] / len;
+			out[1] = in[1] / len;
+			out[2] = in[2] / len;
+			return;
+		}
+	}
+	if ( fallback )
+	{
+		const float len = std::sqrt( fallback[0] * fallback[0] + fallback[1] * fallback[1] + fallback[2] * fallback[2] );
+		if ( std::isfinite( len ) && len > 1e-4f )
+		{
+			out[0] = fallback[0] / len;
+			out[1] = fallback[1] / len;
+			out[2] = fallback[2] / len;
+			return;
+		}
+	}
+	out[0] = 1.0f;
+	out[1] = 0.0f;
+	out[2] = 0.0f;
+}
+
+bool CooldownReady( float lastTimeSec, float nowSec, float cooldownSec )
+{
+	if ( !std::isfinite( nowSec ) )
+	{
+		return false;
+	}
+	if ( nowSec < lastTimeSec )
+	{
+		return true;
+	}
+	return ( nowSec - lastTimeSec ) >= cooldownSec;
+}
+
+} // namespace
+
+bool ZeroGSystem::IsSliding() const
+{
+	return tacticalMove_.sliding;
+}
+
+float ZeroGSystem::GetSlideFrac() const
+{
+	return tacticalMove_.slideFrac;
+}
+
+float ZeroGSystem::GetSlideRollDeg() const
+{
+	return kSlideMaxRollDeg * tacticalMove_.slideFrac * tacticalMove_.slideRollSign;
+}
+
+const TacticalMoveState& ZeroGSystem::GetTacticalMoveState() const
+{
+	return tacticalMove_;
+}
+
+bool ZeroGSystem::StepSlide( bool groundedOrMagLocked,
+							 bool wantsCrouch,
+							 bool wantsJump,
+							 const float surfaceNormal[3],
+							 float ioVelocity[3],
+							 float dtSec,
+							 float* outHullHeight,
+							 bool* outJumpCancelled )
+{
+	if ( outJumpCancelled )
+	{
+		*outJumpCancelled = false;
+	}
+	const float dt = std::clamp( std::isfinite( dtSec ) ? dtSec : 0.0f, 0.0f, 0.1f );
+	float up[3];
+	NormalizeOrUp( surfaceNormal, up );
+
+	float vel[3] = {
+		ioVelocity ? ioVelocity[0] : 0.0f,
+		ioVelocity ? ioVelocity[1] : 0.0f,
+		ioVelocity ? ioVelocity[2] : 0.0f
+	};
+	const float vn = vel[0] * up[0] + vel[1] * up[1] + vel[2] * up[2];
+	const float vt[3] = {
+		vel[0] - up[0] * vn,
+		vel[1] - up[1] * vn,
+		vel[2] - up[2] * vn
+	};
+	const float horizSpeed = std::sqrt( vt[0] * vt[0] + vt[1] * vt[1] + vt[2] * vt[2] );
+
+	if ( tacticalMove_.sliding )
+	{
+		if ( wantsJump )
+		{
+			if ( ioVelocity )
+			{
+				const float boosted = std::max( horizSpeed, tacticalMove_.slideSpeed ) + kSlideJumpBoostSpeed;
+				ioVelocity[0] = up[0] * vn + tacticalMove_.slideDir[0] * boosted;
+				ioVelocity[1] = up[1] * vn + tacticalMove_.slideDir[1] * boosted;
+				ioVelocity[2] = up[2] * vn + tacticalMove_.slideDir[2] * boosted;
+			}
+			tacticalMove_.sliding = false;
+			tacticalMove_.slideRemainingSec = 0.0f;
+			tacticalMove_.slideCooldownSec = kSlideCooldownSec;
+			if ( outJumpCancelled )
+			{
+				*outJumpCancelled = true;
+			}
+		}
+		else if ( !wantsCrouch || !groundedOrMagLocked )
+		{
+			tacticalMove_.sliding = false;
+			tacticalMove_.slideRemainingSec = 0.0f;
+			tacticalMove_.slideCooldownSec = kSlideCooldownSec;
+		}
+		else
+		{
+			tacticalMove_.slideRemainingSec -= dt;
+			tacticalMove_.slideSpeed *= std::exp( -kSlideFrictionDecay * dt );
+
+			float projDir[3];
+			ProjectWishOntoPlane( tacticalMove_.slideDir, up, projDir );
+			const float dLen = std::sqrt( projDir[0] * projDir[0] + projDir[1] * projDir[1] + projDir[2] * projDir[2] );
+			if ( dLen > 1e-4f )
+			{
+				tacticalMove_.slideDir[0] = projDir[0] / dLen;
+				tacticalMove_.slideDir[1] = projDir[1] / dLen;
+				tacticalMove_.slideDir[2] = projDir[2] / dLen;
+			}
+			if ( ioVelocity )
+			{
+				ioVelocity[0] = up[0] * vn + tacticalMove_.slideDir[0] * tacticalMove_.slideSpeed;
+				ioVelocity[1] = up[1] * vn + tacticalMove_.slideDir[1] * tacticalMove_.slideSpeed;
+				ioVelocity[2] = up[2] * vn + tacticalMove_.slideDir[2] * tacticalMove_.slideSpeed;
+			}
+			if ( tacticalMove_.slideRemainingSec <= 0.0f )
+			{
+				tacticalMove_.sliding = false;
+				tacticalMove_.slideRemainingSec = 0.0f;
+				tacticalMove_.slideCooldownSec = kSlideCooldownSec;
+			}
+		}
+	}
+	else
+	{
+		tacticalMove_.slideCooldownSec = std::max( 0.0f, tacticalMove_.slideCooldownSec - dt );
+		if ( groundedOrMagLocked && wantsCrouch && !wantsJump &&
+			 tacticalMove_.slideCooldownSec <= 0.0f &&
+			 horizSpeed >= kSlideMinTriggerSpeed )
+		{
+			tacticalMove_.sliding = true;
+			tacticalMove_.slideRemainingSec = kSlideDurationSec;
+			tacticalMove_.slideSpeed = std::clamp( horizSpeed * kSlideSpeedMult, kSlideMinSpeed, kSlideMaxSpeed );
+			tacticalMove_.slideDir[0] = vt[0] / horizSpeed;
+			tacticalMove_.slideDir[1] = vt[1] / horizSpeed;
+			tacticalMove_.slideDir[2] = vt[2] / horizSpeed;
+			tacticalMove_.slideRollSign = ( vt[1] < -1.0f ) ? -1.0f : 1.0f;
+			if ( ioVelocity )
+			{
+				ioVelocity[0] = up[0] * vn + tacticalMove_.slideDir[0] * tacticalMove_.slideSpeed;
+				ioVelocity[1] = up[1] * vn + tacticalMove_.slideDir[1] * tacticalMove_.slideSpeed;
+				ioVelocity[2] = up[2] * vn + tacticalMove_.slideDir[2] * tacticalMove_.slideSpeed;
+			}
+		}
+	}
+
+	const float targetFrac = tacticalMove_.sliding ? 1.0f : 0.0f;
+	const float blendRate = tacticalMove_.sliding ? 18.0f : 12.0f;
+	const float alpha = ( dt > 0.0f ) ? ( 1.0f - std::exp( -blendRate * dt ) ) : 1.0f;
+	tacticalMove_.slideFrac += ( targetFrac - tacticalMove_.slideFrac ) * alpha;
+	if ( tacticalMove_.slideFrac < 1e-4f )
+	{
+		tacticalMove_.slideFrac = 0.0f;
+	}
+	else if ( tacticalMove_.slideFrac > 0.9999f )
+	{
+		tacticalMove_.slideFrac = 1.0f;
+	}
+
+	tacticalMove_.hullHeight = ( tacticalMove_.sliding || wantsCrouch ) ? kSlideHullHeight : 96.0f;
+	if ( outHullHeight )
+	{
+		*outHullHeight = tacticalMove_.hullHeight;
+	}
+	return tacticalMove_.sliding;
+}
+
+bool ZeroGSystem::TryKineticBash( const float eyePos[3],
+								  const float aimDir[3],
+								  float nowSec,
+								  KineticBashResult& out )
+{
+	out = KineticBashResult{};
+	out.triggered = false;
+	if ( !CooldownReady( tacticalMove_.lastKineticBashSec, nowSec, kKineticBashCooldownSec ) )
+	{
+		return false;
+	}
+
+	float dir[3];
+	NormalizeDirOrFallback( aimDir, nullptr, dir );
+	tacticalMove_.lastKineticBashSec = nowSec;
+
+	out.triggered = true;
+	out.kinetic = true;
+	out.range = kKineticBashRange;
+	out.damage = kKineticBashDamage;
+	out.knockbackSpeed = kKineticBashKnockback;
+	if ( eyePos )
+	{
+		out.origin[0] = eyePos[0];
+		out.origin[1] = eyePos[1];
+		out.origin[2] = eyePos[2];
+	}
+	for ( int i = 0; i < 3; ++i )
+	{
+		out.dir[i] = dir[i];
+		out.impulseVel[i] = dir[i] * kKineticBashKnockback;
+	}
+	return true;
+}
+
+bool ZeroGSystem::TryShieldDischarge( const float playerPos[3],
+									  const float aimDir[3],
+									  float& armorAmount,
+									  bool inOpenEva,
+									  float nowSec,
+									  ShieldDischargeResult& out )
+{
+	out = ShieldDischargeResult{};
+	out.triggered = false;
+	if ( !std::isfinite( armorAmount ) || armorAmount < kShieldDischargeMinArmor )
+	{
+		return false;
+	}
+	if ( !CooldownReady( tacticalMove_.lastShieldDischargeSec, nowSec, kShieldDischargeCooldownSec ) )
+	{
+		return false;
+	}
+
+	const float consumed = std::min( armorAmount, kShieldDischargeMaxArmor );
+	armorAmount = std::max( 0.0f, armorAmount - consumed );
+	tacticalMove_.lastShieldDischargeSec = nowSec;
+
+	out.triggered = true;
+	out.armorConsumed = consumed;
+	out.radius = 180.0f + 1.2f * consumed;
+	out.knockbackSpeed = 260.0f + 2.4f * consumed;
+	out.damage = 18.0f + 0.45f * consumed;
+	if ( playerPos )
+	{
+		out.origin[0] = playerPos[0];
+		out.origin[1] = playerPos[1];
+		out.origin[2] = playerPos[2];
+	}
+	if ( inOpenEva )
+	{
+		float dir[3];
+		NormalizeDirOrFallback( aimDir, nullptr, dir );
+		const float recoilMag = 140.0f + 1.6f * consumed;
+		out.evaRecoilVel[0] = -dir[0] * recoilMag;
+		out.evaRecoilVel[1] = -dir[1] * recoilMag;
+		out.evaRecoilVel[2] = -dir[2] * recoilMag;
+	}
+	return true;
+}
+
+bool ZeroGSystem::TryEvaDash( const float wishDir[3],
+							  float outVelocityDelta[3],
+							  float nowSec,
+							  const float fallbackForward[3] )
+{
+	if ( outVelocityDelta )
+	{
+		outVelocityDelta[0] = 0.0f;
+		outVelocityDelta[1] = 0.0f;
+		outVelocityDelta[2] = 0.0f;
+	}
+	if ( playerState_.mode != ZeroGMode::EvaFreeFloat )
+	{
+		return false;
+	}
+	if ( !CooldownReady( tacticalMove_.lastEvaDashSec, nowSec, kEvaDashCooldownSec ) )
+	{
+		return false;
+	}
+
+	float dir[3];
+	NormalizeDirOrFallback( wishDir, fallbackForward, dir );
+	tacticalMove_.lastEvaDashSec = nowSec;
+	if ( outVelocityDelta )
+	{
+		outVelocityDelta[0] = dir[0] * kEvaDashSpeed;
+		outVelocityDelta[1] = dir[1] * kEvaDashSpeed;
+		outVelocityDelta[2] = dir[2] * kEvaDashSpeed;
+	}
+	return true;
+}
+
+float ZeroGSystem::ComputeEvaWeaponRecoil( const char* weaponName,
+										   const float aimDir[3],
+										   float outVelocityDelta[3] ) const
+{
+	if ( outVelocityDelta )
+	{
+		outVelocityDelta[0] = 0.0f;
+		outVelocityDelta[1] = 0.0f;
+		outVelocityDelta[2] = 0.0f;
+	}
+	if ( playerState_.mode != ZeroGMode::EvaFreeFloat || !weaponName || weaponName[0] == '\0' )
+	{
+		return 0.0f;
+	}
+
+	std::string low;
+	for ( const char* p = weaponName; *p != '\0'; ++p )
+	{
+		low.push_back( static_cast<char>( std::tolower( static_cast<unsigned char>( *p ) ) ) );
+	}
+
+	float impulse = 0.0f;
+	if ( low.find( "photon" ) != std::string::npos ||
+		 low.find( "quantum" ) != std::string::npos ||
+		 low.find( "launcher" ) != std::string::npos )
+	{
+		impulse = 165.0f;
+	}
+	else if ( low.find( "grenade" ) != std::string::npos ||
+			  low.find( "mortar" ) != std::string::npos )
+	{
+		impulse = 135.0f;
+	}
+	else if ( low.find( "imod" ) != std::string::npos ||
+			  low.find( "sniper" ) != std::string::npos ||
+			  low.find( "arc" ) != std::string::npos )
+	{
+		impulse = 115.0f;
+	}
+	else if ( low.find( "tetryon" ) != std::string::npos )
+	{
+		impulse = 95.0f;
+	}
+	else if ( low.find( "compression" ) != std::string::npos ||
+			  low.find( "burst" ) != std::string::npos ||
+			  low.find( "shotgun" ) != std::string::npos ||
+			  low.find( "rifle" ) != std::string::npos ||
+			  low.find( "assault" ) != std::string::npos ||
+			  low.find( "disruptor" ) != std::string::npos )
+	{
+		impulse = 72.0f;
+	}
+	else if ( low.find( "phaser" ) != std::string::npos )
+	{
+		impulse = 14.0f;
+	}
+	else if ( low.find( "tricorder" ) != std::string::npos ||
+			  low.find( "batleth" ) != std::string::npos ||
+			  low.find( "melee" ) != std::string::npos )
+	{
+		impulse = 0.0f;
+	}
+	else
+	{
+		impulse = 18.0f;
+	}
+
+	if ( impulse <= 0.0f )
+	{
+		return 0.0f;
+	}
+
+	float dir[3];
+	NormalizeDirOrFallback( aimDir, nullptr, dir );
+	if ( outVelocityDelta )
+	{
+		outVelocityDelta[0] = -dir[0] * impulse;
+		outVelocityDelta[1] = -dir[1] * impulse;
+		outVelocityDelta[2] = -dir[2] * impulse;
+	}
+	return impulse;
+}
+
+bool ZeroGSystem::ApplyEvaWeaponRecoil( const char* weaponName,
+										const float aimDir[3],
+										float ioVelocity[3] ) const
+{
+	float delta[3] = { 0.0f, 0.0f, 0.0f };
+	const float mag = ComputeEvaWeaponRecoil( weaponName, aimDir, delta );
+	if ( mag <= 0.0f )
+	{
+		return false;
+	}
+	if ( ioVelocity )
+	{
+		ioVelocity[0] += delta[0];
+		ioVelocity[1] += delta[1];
+		ioVelocity[2] += delta[2];
+	}
+	return true;
 }
 
 void ZeroGSystem::SerializeState( std::vector<uint8_t>& out ) const

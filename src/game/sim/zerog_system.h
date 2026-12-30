@@ -24,6 +24,7 @@ enum class ZeroGMode : uint8_t
 	Gravity = 0,
 	MagLock = 1,
 	Eva = 2,
+	EvaFreeFloat = Eva,
 };
 
 struct BreachHazardSphere
@@ -73,6 +74,46 @@ struct PlayerZeroGState
 	bool hasMagLeapTargetNormal = false;
 };
 
+// MOV-01: Tactical movement (slide, kinetic bash, shield discharge, EVA thruster dash).
+struct TacticalMoveState
+{
+	bool sliding = false;
+	float slideRemainingSec = 0.0f;
+	float slideCooldownSec = 0.0f;
+	float slideSpeed = 0.0f;
+	float slideDir[3] = { 1.0f, 0.0f, 0.0f };
+	float slideFrac = 0.0f;
+	float slideRollSign = 1.0f;
+	float hullHeight = 96.0f;
+
+	float lastKineticBashSec = -10.0f;
+	float lastShieldDischargeSec = -10.0f;
+	float lastEvaDashSec = -10.0f;
+};
+
+struct KineticBashResult
+{
+	bool triggered = false;
+	bool kinetic = true;
+	float range = 84.0f;
+	float damage = 45.0f;
+	float knockbackSpeed = 340.0f;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float dir[3] = { 1.0f, 0.0f, 0.0f };
+	float impulseVel[3] = { 0.0f, 0.0f, 0.0f };
+};
+
+struct ShieldDischargeResult
+{
+	bool triggered = false;
+	float armorConsumed = 0.0f;
+	float radius = 0.0f;
+	float knockbackSpeed = 0.0f;
+	float damage = 0.0f;
+	float origin[3] = { 0.0f, 0.0f, 0.0f };
+	float evaRecoilVel[3] = { 0.0f, 0.0f, 0.0f };
+};
+
 class ZeroGSystem
 {
 public:
@@ -82,6 +123,30 @@ public:
 	static constexpr float kDefaultPullStrength = 650.0f;
 	static constexpr float kZeroGHullHalfExtent = 18.0f;
 	static constexpr int kCrisisGravityZoneBase = 8000;
+
+	// MOV-01: Tactical slide, kinetic bash, shield discharge, and EVA thruster constants.
+	static constexpr float kSlideMinTriggerSpeed = 170.0f;
+	static constexpr float kSlideDurationSec = 0.62f;
+	static constexpr float kSlideCooldownSec = 0.90f;
+	static constexpr float kSlideMinSpeed = 340.0f;
+	static constexpr float kSlideMaxSpeed = 460.0f;
+	static constexpr float kSlideSpeedMult = 1.38f;
+	static constexpr float kSlideFrictionDecay = 1.35f;
+	static constexpr float kSlideJumpBoostSpeed = 40.0f;
+	static constexpr float kSlideHullHeight = 49.0f;
+	static constexpr float kSlideMaxRollDeg = 5.5f;
+
+	static constexpr float kKineticBashCooldownSec = 0.45f;
+	static constexpr float kKineticBashRange = 84.0f;
+	static constexpr float kKineticBashDamage = 45.0f;
+	static constexpr float kKineticBashKnockback = 340.0f;
+
+	static constexpr float kShieldDischargeMinArmor = 20.0f;
+	static constexpr float kShieldDischargeMaxArmor = 100.0f;
+	static constexpr float kShieldDischargeCooldownSec = 2.5f;
+
+	static constexpr float kEvaDashCooldownSec = 1.6f;
+	static constexpr float kEvaDashSpeed = 265.0f;
 
 	// ZEROG-02: arbitrary-normal wall/ceiling mag-boot math helpers.
 	static void NormalizeOrUp( const float in[3], float out[3] );
@@ -137,6 +202,45 @@ public:
 	bool ShouldSuppressFireOrSmokeAt( const float pos[3] ) const;
 	bool TryFieldRepairAt( const float origin[3], float amount, float maxRadius = 128.0f );
 
+	// MOV-01: Tactical Slide, Kinetic Melee Bash, Shield Discharge, EVA Dash & Newtonian Recoil.
+	bool IsSliding() const;
+	float GetSlideFrac() const;
+	float GetSlideRollDeg() const;
+	const TacticalMoveState& GetTacticalMoveState() const;
+	bool StepSlide( bool groundedOrMagLocked,
+					bool wantsCrouch,
+					bool wantsJump,
+					const float surfaceNormal[3],
+					float ioVelocity[3],
+					float dtSec,
+					float* outHullHeight = nullptr,
+					bool* outJumpCancelled = nullptr );
+
+	bool TryKineticBash( const float eyePos[3],
+						 const float aimDir[3],
+						 float nowSec,
+						 KineticBashResult& out );
+
+	bool TryShieldDischarge( const float playerPos[3],
+							 const float aimDir[3],
+							 float& armorAmount,
+							 bool inOpenEva,
+							 float nowSec,
+							 ShieldDischargeResult& out );
+
+	bool TryEvaDash( const float wishDir[3],
+					 float outVelocityDelta[3],
+					 float nowSec,
+					 const float fallbackForward[3] = nullptr );
+
+	float ComputeEvaWeaponRecoil( const char* weaponName,
+								  const float aimDir[3],
+								  float outVelocityDelta[3] ) const;
+
+	bool ApplyEvaWeaponRecoil( const char* weaponName,
+							   const float aimDir[3],
+							   float ioVelocity[3] ) const;
+
 	void SerializeState( std::vector<uint8_t>& out ) const;
 	bool DeserializeState( const std::vector<uint8_t>& in );
 	void Archive( Archiver& arc );
@@ -160,6 +264,7 @@ private:
 	std::vector<BreachHazardSphere> hazards_;
 	std::vector<TempGravityOutage> tempOutages_;
 	PlayerZeroGState playerState_;
+	TacticalMoveState tacticalMove_;
 };
 
 } // namespace hz_sim

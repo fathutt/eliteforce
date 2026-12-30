@@ -88,7 +88,9 @@ void UnifiedAiSystem::Reset()
 	coverSlots_.clear();
 	sounds_.clear();
 	groups_.clear();
+	blindBerserkTurrets_.clear();
 	lastEvalTimeSec_.fill( -1.0f );
+	lastTickTimeSec_ = 0.0f;
 	LoadDefaultFactionProfiles();
 }
 
@@ -432,6 +434,28 @@ void UnifiedAiSystem::ClearHazard( int id )
 		std::remove_if( hazards_.begin(), hazards_.end(),
 						[id]( const NavHazardVolume& h ) { return h.id == id; } ),
 		hazards_.end() );
+}
+
+void UnifiedAiSystem::RegisterThermalCoreHazard( int coreId, const float pos[3], float radius )
+{
+	if ( !pos )
+	{
+		return;
+	}
+	NavHazardVolume h;
+	h.id = kThermalCoreHazardIdOffset + coreId;
+	h.kind = NavHazardKind::PlasmaFire;
+	std::memcpy( h.origin, pos, sizeof( h.origin ) );
+	h.radius = std::max( 1.0f, radius );
+	// High flee cost (>= 12.0f) forces enemies to evacuate cover around an unstable thermal core.
+	h.costMultiplier = 16.0f;
+	h.active = true;
+	RegisterHazard( h );
+}
+
+void UnifiedAiSystem::ClearThermalCoreHazard( int coreId )
+{
+	ClearHazard( kThermalCoreHazardIdOffset + coreId );
 }
 
 const std::vector<NavHazardVolume>& UnifiedAiSystem::GetHazards() const
@@ -806,6 +830,40 @@ bool UnifiedAiSystem::ComputeLineOfFireSidestep( const float playerPos[3],
 	return true;
 }
 
+void UnifiedAiSystem::TriggerTurretBlindBerserk( int entityNum, float durationSec )
+{
+	if ( entityNum < 0 || !( durationSec > 0.0f ) )
+	{
+		return;
+	}
+	const float expire = lastTickTimeSec_ + durationSec;
+	for ( TurretBlindBerserkState& st : blindBerserkTurrets_ )
+	{
+		if ( st.entityNum == entityNum )
+		{
+			st.expireTimeSec = std::max( st.expireTimeSec, expire );
+			return;
+		}
+	}
+	blindBerserkTurrets_.push_back( TurretBlindBerserkState{ entityNum, expire } );
+}
+
+bool UnifiedAiSystem::IsTurretBlindBerserk( int entityNum ) const
+{
+	if ( entityNum < 0 )
+	{
+		return false;
+	}
+	for ( const TurretBlindBerserkState& st : blindBerserkTurrets_ )
+	{
+		if ( st.entityNum == entityNum )
+		{
+			return lastTickTimeSec_ < st.expireTimeSec;
+		}
+	}
+	return false;
+}
+
 AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx )
 {
 	AiActorIntent intent;
@@ -819,10 +877,26 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	const FactionAiProfile& prof = GetFactionProfile( ctx.faction );
 	UpsertGroupMember( ctx.groupId, ctx.entNum, ctx.faction, ctx.origin );
 
-	// 1. Hazard evasion (fires, breaches for non-mag-boot actors).
+	// 0. Blinded berserk turret/drone fires wildly at nearest actor regardless of faction.
+	if ( IsTurretBlindBerserk( ctx.entNum ) )
+	{
+		intent.action = AiActionKind::SuppressFire;
+		intent.role = AiGroupRole::Suppress;
+		intent.fireWeapon = true;
+		intent.emotionTag = 3;
+		if ( ctx.hasThreat )
+		{
+			intent.hasLookTarget = true;
+			std::memcpy( intent.lookTarget, ctx.threatPos, sizeof( intent.lookTarget ) );
+		}
+		return intent;
+	}
+
+	// 1. Hazard evasion (fires, thermal cores, breaches for non-mag-boot actors).
 	const float curHazard = EvaluatePointHazardCost( ctx.origin, ctx.faction );
 	if ( curHazard >= 1.5f )
 	{
+		ReleaseCoverForEntity( ctx.entNum );
 		intent.action = AiActionKind::ReactHazard;
 		intent.role = ( ctx.faction == AiFaction::AmbientCrew ) ? AiGroupRole::Evacuate : AiGroupRole::HoldCover;
 		intent.hasMoveTarget = true;
@@ -986,10 +1060,18 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 
 void UnifiedAiSystem::Tick( float nowSec )
 {
+	if ( !std::isnan( nowSec ) )
+	{
+		lastTickTimeSec_ = nowSec;
+	}
 	sounds_.erase(
 		std::remove_if( sounds_.begin(), sounds_.end(),
 						[nowSec]( const SoundStimulus& s ) { return s.expireTimeSec < nowSec; } ),
 		sounds_.end() );
+	blindBerserkTurrets_.erase(
+		std::remove_if( blindBerserkTurrets_.begin(), blindBerserkTurrets_.end(),
+						[nowSec]( const TurretBlindBerserkState& st ) { return nowSec >= st.expireTimeSec; } ),
+		blindBerserkTurrets_.end() );
 }
 
 void UnifiedAiSystem::Archive( Archiver& arc )
@@ -1004,7 +1086,9 @@ void UnifiedAiSystem::Archive( Archiver& arc )
 		groups_.clear();
 		coverSlots_.clear();
 		sounds_.clear();
+		blindBerserkTurrets_.clear();
 		lastEvalTimeSec_.fill( -1.0f );
+		lastTickTimeSec_ = 0.0f;
 	}
 	for ( int i = 0; i < hCount; ++i )
 	{

@@ -3309,6 +3309,7 @@ bool HazardServer::LoadMap(const std::string& rawMapName, std::string& err)
 	impl_->prevUseButtonDown = false;
 	impl_->lastInteractSeq = 0;
 	impl_->lastInteractKind = 0;
+	hz_sim::WeaponOverheatSystem::Get().Reset();
 	for (auto& m : impl_->csIndexMaps) m.clear();
 	for (auto& s : impl_->configstrings) s.clear();
 	// Reserve CS_MODELS / ModelRegistry indices 1..(numSub-1) for inline brush models
@@ -3465,6 +3466,40 @@ bool HazardServer::RunFrame(int frameTimeMs,
 	DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
 	++impl_->frameCount;
 	{
+		// COMB-01: Step active Thermal Core projectiles and apply radial blast / Borg break / console detonation.
+		std::vector<hz_sim::ThermalCoreDetonation> coreDets;
+		hz_sim::WeaponOverheatSystem::Get().TickThermalCores((float)frameTimeMs * 0.001f, false, coreDets);
+		for (const auto& det : coreDets)
+		{
+			const float radSq = det.radius * det.radius;
+			for (int i = 1; i < impl_->numGEnts; ++i)
+			{
+				gentity_t* ge = impl_->EntByNum(i);
+				if (!ge || !ge->inuse || !ge->entity)
+					continue;
+				const float dx = ge->s.origin[0] - det.pos[0];
+				const float dy = ge->s.origin[1] - det.pos[1];
+				const float dz = ge->s.origin[2] - det.pos[2];
+				const float dSq = dx * dx + dy * dy + dz * dz;
+				if (dSq > radSq)
+					continue;
+				if (det.breaksBorgAdaptation)
+					hz_sim::BorgAdaptationManager::Get().BreakDroneAdaptation(i, 12.0f);
+				const float dist = std::sqrt(dSq);
+				const float falloff = 1.0f - std::clamp(dist / std::max(1.0f, det.radius), 0.0f, 1.0f);
+				const float dmg = det.damage * (0.35f + 0.65f * falloff);
+				Vector dir = (dist > 1e-3f) ? Vector(dx / dist, dy / dist, dz / dist) : Vector(0.0f, 0.0f, 1.0f);
+				Entity* attacker = (impl_->EntByNum(0) && impl_->EntByNum(0)->entity) ? impl_->EntByNum(0)->entity : ge->entity;
+				ge->entity->Damage(attacker, attacker, dmg, Vector(det.pos[0], det.pos[1], det.pos[2]), dir, dir,
+									(int)(220.0f * falloff), 0, MOD_EXPLOSION);
+			}
+			if (det.detonatesConsoles)
+			{
+				hz_sim::DmgCascadeManager::Get().TriggerExplosion(det.pos, det.radius, impl_->levelTimeMs);
+			}
+		}
+	}
+	{
 		hz_sim::BorgSyncPulse pulse{};
 		if (hz_sim::BorgAdaptationManager::Get().ConsumeLastSyncPulse(pulse))
 		{
@@ -3596,6 +3631,44 @@ bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 		if (cmdLower == "maglock")
 		{
 			hz_sim::ZeroGSystem::Get().ToggleMagLock();
+			return true;
+		}
+		if (cmdLower == "bash" || cmdLower == "melee_bash")
+		{
+			if (Player* pl = GetPlayer(0))
+				pl->ExecuteKineticBash();
+			return true;
+		}
+		if (cmdLower == "shield_discharge")
+		{
+			if (Player* pl = GetPlayer(0))
+				pl->ExecuteShieldDischarge();
+			return true;
+		}
+		if (cmdLower == "eva_dash")
+		{
+			if (Player* pl = GetPlayer(0))
+				pl->ExecuteEvaDash();
+			return true;
+		}
+		if (cmdLower == "overload_toss")
+		{
+			Player* pl = GetPlayer(0);
+			Weapon* w = findPlayerWeapon();
+			if (pl && w)
+			{
+				const float eye[3] = {
+					pl->origin.x,
+					pl->origin.y,
+					pl->origin.z + (float)pl->viewheight
+				};
+				float fwd[3] = {};
+				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
+				const bool inVac = hz_sim::ZeroGSystem::Get().IsPointInVacuum(eye);
+				hz_sim::ThermalCoreEvent ev{};
+				hz_sim::WeaponOverheatSystem::Get().TryEjectThermalCore(
+					w->getName().c_str(), w->GetThermalStateMutable(), eye, fwd, 560.0f, inVac, ev);
+			}
 			return true;
 		}
 		if (cmdLower == "phaser_mode")
@@ -3973,6 +4046,7 @@ void HazardServer::UnloadMap()
 	impl_->prevUseButtonDown = false;
 	impl_->lastInteractSeq = 0;
 	impl_->lastInteractKind = 0;
+	hz_sim::WeaponOverheatSystem::Get().Reset();
 	impl_->mapName.clear();
 }
 

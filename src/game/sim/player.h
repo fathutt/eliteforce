@@ -1140,6 +1140,11 @@ class Player : public Sentient
 		void				SetSquadStanceCmd( int stance );
 		bool				ReviveNearestDownedAlly( void );
 		void				ProcessTricorderScanProgression( void );
+
+		// MOV-01: Tactical combat movement actions (kinetic bash, shield discharge, EVA dash).
+		bool				ExecuteKineticBash( void );
+		bool				ExecuteShieldDischarge( void );
+		bool				ExecuteEvaDash( void );
 	};
 
 inline bool Player::IsNewActiveWeapon()

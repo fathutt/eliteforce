@@ -1491,5 +1491,30 @@ df3_add_cxx_test(anim04_fba_test       ASAN CXX_STD 20
 		anim04_fba_test.cpp
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 )
+df3_add_cxx_test(mov01_movement_test   ASAN CXX_STD 20
+	SOURCES
+		mov01_movement_test.cpp
+		${_hz_wave2a_sim_srcs}
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_camera.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
+	DEFINES ${_df3_test_arch_def}
+)
+df3_add_cxx_test(comb01_tactical_combat_test ASAN CXX_STD 20
+	SOURCES
+		comb01_tactical_combat_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/weapon_overheat.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/combat_hit_pipeline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/borg_adapt.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/borg_alcove.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/cloak_system.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/ai_unified.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/dmg_cascade.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/ship_deck_graph.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/eps_grid.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/hull_breach.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/sim/zerog_system.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src/game/sim"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

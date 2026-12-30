@@ -193,6 +193,12 @@ struct AiGroupBlackboard
 	std::vector<AiGroupMemberState> members;
 };
 
+struct TurretBlindBerserkState
+{
+	int entityNum = -1;
+	float expireTimeSec = 0.0f;
+};
+
 // Pillar 2: Unified 4-layer organic AI pipeline:
 //   L1: WorldPerception + NavCostField + CoverIndex
 //   L2: AiGroupCoordinator (enemy groups + SQUAD-01 + AmbientCrew)
@@ -220,8 +226,11 @@ public:
 	bool ShouldEvaluateActorTick( int entNum, float nowSec );
 
 	// Layer 1: NavCostField + CoverIndex + WorldPerception
+	static constexpr int kThermalCoreHazardIdOffset = 500000;
 	void RegisterHazard( const NavHazardVolume& hazard );
 	void ClearHazard( int id );
+	void RegisterThermalCoreHazard( int coreId, const float pos[3], float radius );
+	void ClearThermalCoreHazard( int coreId );
 	const std::vector<NavHazardVolume>& GetHazards() const;
 	float EvaluatePointHazardCost( const float pos[3], AiFaction faction ) const;
 	float EvaluateSegmentCost( const float a[3], const float b[3], AiFaction faction ) const;
@@ -255,6 +264,10 @@ public:
 										   const float allyPos[3],
 										   float outTargetPos[3] );
 
+	// COMB-01: blinded turrets/drones attack nearest living actor regardless of faction.
+	void TriggerTurretBlindBerserk( int entityNum, float durationSec = 8.0f );
+	bool IsTurretBlindBerserk( int entityNum ) const;
+
 	// Layer 3 -> Layer 4: evaluate full organic intent for one actor tick.
 	AiActorIntent EvaluateActorIntent( const AiDecisionContext& ctx );
 
@@ -271,7 +284,9 @@ private:
 	std::vector<CoverSlot> coverSlots_;
 	std::vector<SoundStimulus> sounds_;
 	std::vector<AiGroupBlackboard> groups_;
+	std::vector<TurretBlindBerserkState> blindBerserkTurrets_;
 	std::array<float, 1024> lastEvalTimeSec_{};
+	float lastTickTimeSec_ = 0.0f;
 };
 
 } // namespace hz_sim

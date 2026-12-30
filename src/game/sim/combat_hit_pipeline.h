@@ -52,6 +52,41 @@ enum class ScorchEffectKind : uint8_t
 	SkinBurn = 5,
 };
 
+// Matches DF3/DFW forcefield surface bit without game -> asset header coupling.
+constexpr uint32_t kSurfForceField = 0x00010000u;
+constexpr int kMaxBeamRicochetBounces = 2;
+constexpr float kBeamRicochetDamageRetention = 0.85f;
+constexpr float kBeamRicochetNormalOffset = 1.5f;
+constexpr float kBeamRicochetMaxAbsDot = 0.88f;
+constexpr float kBeamRicochetMinAbsDot = 0.05f;
+
+struct BeamRicochetSegment
+{
+	float start[3]{};
+	float end[3]{};
+	float dir[3]{};
+	float damage = 0.0f;
+	int bounceIndex = 0;
+};
+
+struct BeamRicochetResult
+{
+	bool reflected = false;
+	float nextOrigin[3]{};
+	float nextDir[3]{};
+	float nextDamage = 0.0f;
+	int nextBounceIndex = 0;
+	BeamRicochetSegment incomingSegment{};
+};
+
+enum class EnemyWeakModule : int
+{
+	None = 0,
+	BorgShieldNode = 1,
+	RomulanCloakGenerator = 2,
+	TurretOpticalSensor = 3,
+};
+
 struct MaterialResponse
 {
 	ScorchEffectKind scorch = ScorchEffectKind::None;
@@ -84,6 +119,9 @@ struct DamageImpulse
 	bool inZeroG = false;
 	bool holodeckNonLethal = false;
 	const char* weaponClass = "";
+	const char* targetClassOrModel = "";
+	float hitRelHeight01 = -1.0f;
+	bool frontHit = true;
 };
 
 struct HitResolutionResult
@@ -98,6 +136,8 @@ struct HitResolutionResult
 	bool triggeredConsoleCascade = false;
 	bool triggeredGlassBreach = false;
 	bool spawnDebris = false;
+	EnemyWeakModule weakModule = EnemyWeakModule::None;
+	float weakModuleDamageMult = 1.0f;
 };
 
 // Pillar 4: unified typed combat hit resolution and declarative material response matrix.
@@ -115,6 +155,20 @@ public:
 
 	static SurfaceMaterialKind ClassifySurfaceFlags( int surfaceFlags, bool isGlass, bool isLcars, bool isBorg, bool isFlesh );
 	static DamageChannel ClassifyDamageChannel( int meansOfDeath, bool isStun, bool isWideBeam, bool isKinetic );
+	static bool EvaluateBeamRicochet( const float start[3],
+									  const float dir[3],
+									  const float hitPos[3],
+									  const float hitNormal[3],
+									  uint32_t surfaceFlags,
+									  const char* materialName,
+									  int bounceIndex,
+									  float baseDamage,
+									  BeamRicochetResult& out );
+	static bool EvaluateEnemyWeakModule( const char* enemyClassOrModel,
+										 float hitRelHeight01,
+										 bool frontHit,
+										 EnemyWeakModule& outModule,
+										 float& outBonusDamageMult );
 
 	HitResolutionResult Resolve( const DamageImpulse& impulse, int currentTimeMs = 0 );
 

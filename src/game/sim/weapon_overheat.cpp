@@ -12,11 +12,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <string>
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
+#include "ai_unified.h"
 #include "ammo.h"
 #include "archive.h"
 #include "player.h"
@@ -537,6 +539,252 @@ void ArchiveThermalState( Archiver& arc, WeaponThermalState& state )
 #else
 	(void)arc;
 	(void)state;
+#endif
+}
+
+WeaponOverheatSystem& WeaponOverheatSystem::Get()
+{
+	static WeaponOverheatSystem instance;
+	return instance;
+}
+
+void WeaponOverheatSystem::Reset()
+{
+	for ( const ActiveThermalCore& core : tossState_.activeCores )
+	{
+		NotifyHazard( core.coreId, core.pos, core.panicRadius, false );
+	}
+	weaponState_ = WeaponThermalState{};
+	tossState_ = ThermalCoreTossState{};
+}
+
+bool WeaponOverheatSystem::IsOverheatWeapon( const char* weaponName )
+{
+	return IsThermalFedWeaponName( weaponName );
+}
+
+void WeaponOverheatSystem::SetWeaponThermalState( const WeaponThermalState& state )
+{
+	weaponState_ = state;
+}
+
+void WeaponOverheatSystem::SetWeaponThermalState( float heat, bool overheated )
+{
+	const float clamped = std::isnan( heat ) ? 0.0f : std::clamp( heat, 0.0f, 1.0f );
+	weaponState_.heat = clamped;
+	weaponState_.phase = overheated ? ThermalPhase::Overheated : ThermalPhase::Nominal;
+	if ( !overheated )
+	{
+		weaponState_.ventProgress = 0.0f;
+		weaponState_.overloadLocked = false;
+	}
+}
+
+const WeaponThermalState& WeaponOverheatSystem::GetWeaponThermalState() const
+{
+	return weaponState_;
+}
+
+WeaponThermalState& WeaponOverheatSystem::GetWeaponThermalStateMutable()
+{
+	return weaponState_;
+}
+
+void WeaponOverheatSystem::SetHazardCallback( ThermalCoreHazardCallback cb )
+{
+	hazardCallback_ = cb;
+}
+
+float WeaponOverheatSystem::GetThermalCoreCooldownSec() const
+{
+	return tossState_.coreCooldownSec;
+}
+
+bool WeaponOverheatSystem::CanEjectThermalCore( const char* weaponName ) const
+{
+	return CanEjectThermalCore( weaponName, weaponState_ );
+}
+
+bool WeaponOverheatSystem::CanEjectThermalCore( const char* weaponName, const WeaponThermalState& weaponState ) const
+{
+	if ( !IsOverheatWeapon( weaponName ) )
+	{
+		return false;
+	}
+	if ( tossState_.coreCooldownSec > 0.0f )
+	{
+		return false;
+	}
+	const bool overheated = ( weaponState.phase == ThermalPhase::Overheated ||
+							  weaponState.phase == ThermalPhase::VentPenalty );
+	return overheated || ( !std::isnan( weaponState.heat ) && weaponState.heat >= kThermalCoreMinHeat );
+}
+
+const std::vector<ActiveThermalCore>& WeaponOverheatSystem::GetActiveThermalCores() const
+{
+	return tossState_.activeCores;
+}
+
+bool WeaponOverheatSystem::TryEjectThermalCore( const char* weaponName,
+												const float origin[3],
+												const float throwDir[3],
+												float throwSpeed,
+												bool inVacuum,
+												ThermalCoreEvent& outEv )
+{
+	return TryEjectThermalCore( weaponName, weaponState_, origin, throwDir, throwSpeed, inVacuum, outEv );
+}
+
+bool WeaponOverheatSystem::TryEjectThermalCore( const char* weaponName,
+												WeaponThermalState& weaponState,
+												const float origin[3],
+												const float throwDir[3],
+												float throwSpeed,
+												bool inVacuum,
+												ThermalCoreEvent& outEv )
+{
+	outEv = ThermalCoreEvent{};
+	if ( !origin || !throwDir || !CanEjectThermalCore( weaponName, weaponState ) )
+	{
+		return false;
+	}
+
+	// Emergency thermal core dump resets weapon heat immediately back to nominal.
+	weaponState.heat = 0.0f;
+	weaponState.phase = ThermalPhase::Nominal;
+	weaponState.ventProgress = 0.0f;
+	weaponState.ventDurationSec = 2.2f;
+	weaponState.graceTimer = 0.0f;
+	weaponState.overloadLocked = false;
+	if ( &weaponState != &weaponState_ )
+	{
+		weaponState_ = weaponState;
+	}
+
+	tossState_.coreCooldownSec = kThermalCoreCooldownSec;
+
+	float dx = throwDir[0];
+	float dy = throwDir[1];
+	float dz = throwDir[2];
+	const float len = std::sqrt( dx * dx + dy * dy + dz * dz );
+	if ( len > 1e-5f )
+	{
+		dx /= len;
+		dy /= len;
+		dz /= len;
+	}
+	else
+	{
+		dx = 1.0f;
+		dy = 0.0f;
+		dz = 0.0f;
+	}
+	const float speed = ( !std::isnan( throwSpeed ) && throwSpeed > 0.0f ) ? throwSpeed : 0.0f;
+
+	ActiveThermalCore core;
+	core.coreId = tossState_.nextCoreId++;
+	core.pos[0] = origin[0];
+	core.pos[1] = origin[1];
+	core.pos[2] = origin[2];
+	core.vel[0] = dx * speed;
+	core.vel[1] = dy * speed;
+	core.vel[2] = dz * speed;
+	core.floorZ = origin[2] - 48.0f;
+	core.fuseSec = kThermalCoreFuseSec;
+	core.blastRadius = kThermalCoreBlastRadius;
+	core.blastDamage = kThermalCoreBlastDamage;
+	core.panicRadius = kThermalCorePanicRadius;
+	core.inVacuum = inVacuum;
+
+	tossState_.activeCores.push_back( core );
+	NotifyHazard( core.coreId, core.pos, core.panicRadius, true );
+
+	outEv.coreId = core.coreId;
+	std::memcpy( outEv.origin, core.pos, sizeof( outEv.origin ) );
+	std::memcpy( outEv.velocity, core.vel, sizeof( outEv.velocity ) );
+	outEv.fuseSec = core.fuseSec;
+	outEv.blastRadius = core.blastRadius;
+	outEv.blastDamage = core.blastDamage;
+	outEv.panicRadius = core.panicRadius;
+	return true;
+}
+
+void WeaponOverheatSystem::TickThermalCores( float dtSec,
+											 bool nearCryoOrReplicator,
+											 std::vector<ThermalCoreDetonation>& outDetonations )
+{
+	outDetonations.clear();
+	if ( !( dtSec > 0.0f ) )
+	{
+		return;
+	}
+
+	const float cooldownRate = nearCryoOrReplicator ? 2.0f : 1.0f;
+	tossState_.coreCooldownSec = std::max( 0.0f, tossState_.coreCooldownSec - dtSec * cooldownRate );
+
+	for ( size_t i = 0; i < tossState_.activeCores.size(); )
+	{
+		ActiveThermalCore& core = tossState_.activeCores[i];
+		const float gravity = core.inVacuum ? 0.0f : kThermalCoreGravity;
+		core.vel[2] -= gravity * dtSec;
+		core.pos[0] += core.vel[0] * dtSec;
+		core.pos[1] += core.vel[1] * dtSec;
+		core.pos[2] += core.vel[2] * dtSec;
+
+		if ( !core.inVacuum && core.pos[2] < core.floorZ )
+		{
+			core.pos[2] = core.floorZ;
+			if ( core.vel[2] < 0.0f )
+			{
+				core.vel[2] = -core.vel[2] * 0.35f;
+			}
+			core.vel[0] *= 0.65f;
+			core.vel[1] *= 0.65f;
+		}
+
+		core.fuseSec -= dtSec;
+		if ( core.fuseSec <= 0.0f )
+		{
+			NotifyHazard( core.coreId, core.pos, core.panicRadius, false );
+			ThermalCoreDetonation det;
+			det.coreId = core.coreId;
+			std::memcpy( det.pos, core.pos, sizeof( det.pos ) );
+			det.radius = core.blastRadius;
+			det.damage = core.blastDamage;
+			det.breaksBorgAdaptation = true;
+			det.detonatesConsoles = true;
+			outDetonations.push_back( det );
+			tossState_.activeCores.erase( tossState_.activeCores.begin() + static_cast<ptrdiff_t>( i ) );
+		}
+		else
+		{
+			NotifyHazard( core.coreId, core.pos, core.panicRadius, true );
+			++i;
+		}
+	}
+}
+
+void WeaponOverheatSystem::NotifyHazard( int coreId, const float pos[3], float radius, bool active ) const
+{
+	if ( hazardCallback_ )
+	{
+		hazardCallback_( coreId, pos, radius, active );
+		return;
+	}
+#ifdef HAZARD_SIM_MODULE
+	if ( active )
+	{
+		UnifiedAiSystem::Get().RegisterThermalCoreHazard( coreId, pos, radius );
+	}
+	else
+	{
+		UnifiedAiSystem::Get().ClearThermalCoreHazard( coreId );
+	}
+#else
+	(void)coreId;
+	(void)pos;
+	(void)radius;
+	(void)active;
 #endif
 }
 

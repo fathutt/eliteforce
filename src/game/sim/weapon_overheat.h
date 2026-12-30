@@ -62,6 +62,105 @@ struct SpecialChargeDropSpec
 	int amount = 25;
 };
 
+// COMB-01: Phaser Overload Toss / Thermal Core Ejection constants & state.
+constexpr float kThermalCoreMinHeat = 0.65f;
+constexpr float kThermalCoreCooldownSec = 14.0f;
+constexpr float kThermalCoreFuseSec = 1.8f;
+constexpr float kThermalCoreBlastRadius = 220.0f;
+constexpr float kThermalCoreBlastDamage = 135.0f;
+constexpr float kThermalCorePanicRadius = 260.0f;
+constexpr float kThermalCoreGravity = 800.0f;
+
+struct ActiveThermalCore
+{
+	int coreId = 0;
+	float pos[3]{};
+	float vel[3]{};
+	float floorZ = 0.0f;
+	float fuseSec = kThermalCoreFuseSec;
+	float blastRadius = kThermalCoreBlastRadius;
+	float blastDamage = kThermalCoreBlastDamage;
+	float panicRadius = kThermalCorePanicRadius;
+	bool inVacuum = false;
+};
+
+struct ThermalCoreEvent
+{
+	int coreId = 0;
+	float origin[3]{};
+	float velocity[3]{};
+	float fuseSec = kThermalCoreFuseSec;
+	float blastRadius = kThermalCoreBlastRadius;
+	float blastDamage = kThermalCoreBlastDamage;
+	float panicRadius = kThermalCorePanicRadius;
+};
+
+struct ThermalCoreDetonation
+{
+	int coreId = 0;
+	float pos[3]{};
+	float radius = kThermalCoreBlastRadius;
+	float damage = kThermalCoreBlastDamage;
+	bool breaksBorgAdaptation = true;
+	bool detonatesConsoles = true;
+};
+
+struct ThermalCoreTossState
+{
+	float coreCooldownSec = 0.0f;
+	int nextCoreId = 1;
+	std::vector<ActiveThermalCore> activeCores;
+};
+
+using ThermalCoreHazardCallback = void ( * )( int coreId, const float pos[3], float radius, bool active );
+
+class WeaponOverheatSystem
+{
+public:
+	static WeaponOverheatSystem& Get();
+
+	void Reset();
+	static bool IsOverheatWeapon( const char* weaponName );
+
+	void SetWeaponThermalState( const WeaponThermalState& state );
+	void SetWeaponThermalState( float heat, bool overheated );
+	const WeaponThermalState& GetWeaponThermalState() const;
+	WeaponThermalState& GetWeaponThermalStateMutable();
+
+	void SetHazardCallback( ThermalCoreHazardCallback cb );
+
+	float GetThermalCoreCooldownSec() const;
+	bool CanEjectThermalCore( const char* weaponName ) const;
+	bool CanEjectThermalCore( const char* weaponName, const WeaponThermalState& weaponState ) const;
+	const std::vector<ActiveThermalCore>& GetActiveThermalCores() const;
+
+	bool TryEjectThermalCore( const char* weaponName,
+							  const float origin[3],
+							  const float throwDir[3],
+							  float throwSpeed,
+							  bool inVacuum,
+							  ThermalCoreEvent& outEv );
+
+	bool TryEjectThermalCore( const char* weaponName,
+							  WeaponThermalState& weaponState,
+							  const float origin[3],
+							  const float throwDir[3],
+							  float throwSpeed,
+							  bool inVacuum,
+							  ThermalCoreEvent& outEv );
+
+	void TickThermalCores( float dtSec,
+						   bool nearCryoOrReplicator,
+						   std::vector<ThermalCoreDetonation>& outDetonations );
+
+private:
+	void NotifyHazard( int coreId, const float pos[3], float radius, bool active ) const;
+
+	WeaponThermalState weaponState_{};
+	ThermalCoreTossState tossState_{};
+	ThermalCoreHazardCallback hazardCallback_ = nullptr;
+};
+
 bool IsThermalFedWeaponName( const char* classname );
 bool IsSpecialChargeWeaponName( const char* classname );
 bool IsThermalFedWeapon( const Weapon& weapon );

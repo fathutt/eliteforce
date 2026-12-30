@@ -37,6 +37,7 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "progression_system.h"
 #include "zerog_system.h"
 #include <algorithm>
+#include <cmath>
 
 usercmd_t Player::GetLastUcmd(void) 
 {
@@ -1001,6 +1002,38 @@ void Player::ClientMove( usercmd_t *ucmd )
 	if ( pst.mode == hz_sim::ZeroGMode::MagLock )
 	{
 		client->ps.speed = (int)( (float)client->ps.speed * hz_sim::ProgressionSystem::Get().GetMagBootSpeedMultiplier() );
+	}
+
+	// MOV-01: Tactical slide (grounded or mag-locked; 49u hull fits 52u Jefferies tubes).
+	if ( getMoveType() != MOVETYPE_NOCLIP && !deadflag && !vehicle && !_onLadder )
+	{
+		const bool groundedOrMag = ( groundentity != nullptr ) || pst.magLocked;
+		const bool wantsJump = ( ucmd->upmove >= 10 ) && !( client->ps.pm_flags & PMF_JUMP_HELD );
+		const bool wantsCrouch = ( ucmd->upmove < 0 ) || ( ( client->ps.pm_flags & PMF_DUCKED ) != 0 && !wantsJump );
+		float slideVel[3] = { velocity.x, velocity.y, velocity.z };
+		bool jumpCancelled = false;
+		const bool slidingNow = zg.StepSlide(
+			groundedOrMag, wantsCrouch, wantsJump, pst.magNormal, slideVel, cmdDt, nullptr, &jumpCancelled );
+		if ( slidingNow || jumpCancelled )
+		{
+			velocity.setXYZ( slideVel[0], slideVel[1], slideVel[2] );
+			const float curSpd = std::sqrt( slideVel[0] * slideVel[0] + slideVel[1] * slideVel[1] + slideVel[2] * slideVel[2] );
+			client->ps.speed = std::max( client->ps.speed, static_cast<int>( std::ceil( curSpd ) ) );
+		}
+		if ( slidingNow )
+		{
+			client->ps.pm_flags |= PMF_DUCKED;
+		}
+		else if ( jumpCancelled )
+		{
+			const Vector standMaxs( maxs.x, maxs.y, kDefaultPlayerHull.standMaxZ );
+			const Vector probeOrg = origin + Vector( 0.0f, 0.0f, 2.0f );
+			const trace_t headTr = G_Trace( probeOrg, mins, standMaxs, probeOrg, this, edict->clipmask, true, "SlideJumpStand" );
+			if ( !headTr.startsolid )
+			{
+				client->ps.pm_flags &= ~PMF_DUCKED;
+			}
+		}
 	}
 
 	// Perform the move
