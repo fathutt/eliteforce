@@ -85,6 +85,7 @@ CombatHitPipeline& CombatHitPipeline::Get()
 
 void CombatHitPipeline::Reset()
 {
+	lastConsoleCascadeMs_ = -10000;
 	LoadDefaults();
 }
 
@@ -363,9 +364,14 @@ HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, in
 	if ( resp.triggerConsoleCascade && dmg >= 10.0f )
 	{
 		res.triggeredConsoleCascade = true;
-		DmgCascadeManager::Get().TriggerImpactCascade( impulse.origin, impulse.dir, 2, currentTimeMs );
-		const int sid = ShipDeckGraph::Get().FindSectorAtPoint( impulse.origin );
-		ShipDeckGraph::Get().ApplyHullImpact( sid, dmg * 0.5f, impulse.origin, currentTimeMs );
+		// Rate-limit console cascade explosions so rapid fire does not flood panel events.
+		if ( currentTimeMs < lastConsoleCascadeMs_ || ( currentTimeMs - lastConsoleCascadeMs_ ) >= 750 )
+		{
+			lastConsoleCascadeMs_ = currentTimeMs;
+			DmgCascadeManager::Get().TriggerImpactCascade( impulse.origin, impulse.dir, 2, currentTimeMs );
+			const int sid = ShipDeckGraph::Get().FindSectorAtPoint( impulse.origin );
+			ShipDeckGraph::Get().ApplyHullImpact( sid, dmg * 0.5f, impulse.origin, currentTimeMs );
+		}
 	}
 
 	// 5. Knockback impulse (amplified in Zero-G for unmagnetized targets).

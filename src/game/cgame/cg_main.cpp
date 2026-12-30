@@ -3991,6 +3991,24 @@ void HzCg_FillHudState( hudState_t *hud )
 			hud->altAmmo = ps.shotsRight;
 
 		hud->viewModeMask = ps.viewModeMask;
+		hud->weaponsMask = (int)ps.weaponsMask;
+		hud->zoomMode = ps.zoomMode;
+		hud->zoomFov = ( ps.zoomFov > 0.0f ) ? (int)std::lround( ps.zoomFov ) : 0;
+		if ( ps.zoomMode == 2 )
+		{
+			if ( ps.maxShotsLeft > 0 )
+				hud->zoomCharge = std::clamp( ( ps.shotsLeft * 100 ) / ps.maxShotsLeft, 0, 100 );
+			else
+				hud->zoomCharge = std::clamp( 100 - (int)std::lround( ps.weaponHeat * 100.0f ), 0, 100 );
+		}
+		if ( ps.zoomMode > 0 )
+		{
+			hud->batteryMax = 100;
+			hud->batteryCharge = std::clamp( ps.armor > 0 ? ps.armor : 100, 0, 100 );
+		}
+		hud->useableHint = !ps.useableHint.empty()
+			? ( ps.ctxMarkerKind > 0 ? ps.ctxMarkerKind : 8 )
+			: 0;
 
 		hud->weaponHeatPct = std::clamp( (int)std::lround( ps.weaponHeat * 100.0f ), 0, 100 );
 		hud->weaponOverheatState = ps.weaponOverheatState;
@@ -4119,6 +4137,32 @@ void HzCg_FillDatapadState( datapadState_t *dp )
 		dp->dialog.choiceCount = std::clamp( ps.dialogChoiceCount, 0, 4 );
 		for ( int i = 0; i < dp->dialog.choiceCount; ++i )
 			Q_strncpyz( dp->dialog.choices[i], ps.dialogChoices[i].c_str(), sizeof( dp->dialog.choices[i] ) );
+
+		const int wepLimit = std::min( (int)ps.ownedWeapons.size(), DATAPAD_MAX_WEAPONS );
+		for ( int i = 0; i < wepLimit; ++i )
+		{
+			const auto &w = ps.ownedWeapons[(size_t)i];
+			datapadEntry_t &dst = dp->weapons[dp->weaponCount++];
+			dst.index = i + 1;
+			dst.level = w.active ? 1 : 0;
+			dst.ammo = w.ammo;
+			dst.enabled = w.available ? qtrue : qfalse;
+			Q_strncpyz( dst.icon, w.icon.c_str(), sizeof( dst.icon ) );
+			Q_strncpyz( dst.key, w.name.c_str(), sizeof( dst.key ) );
+		}
+
+		const int invLimit = std::min( (int)ps.ownedInventory.size(), DATAPAD_MAX_INVENTORY );
+		for ( int i = 0; i < invLimit; ++i )
+		{
+			const auto &it = ps.ownedInventory[(size_t)i];
+			datapadEntry_t &dst = dp->inventory[dp->inventoryCount++];
+			dst.index = i + 1;
+			dst.level = it.count;
+			dst.ammo = -1;
+			dst.enabled = ( it.count > 0 ) ? qtrue : qfalse;
+			Q_strncpyz( dst.icon, it.icon.c_str(), sizeof( dst.icon ) );
+			Q_strncpyz( dst.key, it.name.c_str(), sizeof( dst.key ) );
+		}
 	}
 
 	std::vector<hz_sv::ObjectiveSnapshot> objs;

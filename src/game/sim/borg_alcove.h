@@ -45,6 +45,10 @@ public:
 	bool HasRegistered( int entNum ) const;
 	float GetSyncRadiusScale() const;
 	int ActiveCount() const;
+	bool HasAlcove( int entNum ) const {
+		for ( const auto& a : alcoves_ ) if ( a.entNum == entNum ) return true;
+		return false;
+	}
 	bool Serialize( std::vector<uint8_t>& out ) const;
 	bool Deserialize( const uint8_t* data, size_t size );
 	void Archive( Archiver& arc );

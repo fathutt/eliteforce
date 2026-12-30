@@ -106,12 +106,23 @@ void ProgressionSystem::Reset()
 	equippedModulesMask_ = 0;
 	perksMask_ = 0;
 	squadPerksMask_ = 0;
-	scannedEntityIds_.clear();
+	scannedEntityKeys_.clear();
 }
 
 void ProgressionSystem::ResetScannedEntities()
 {
-	scannedEntityIds_.clear();
+	scannedEntityKeys_.clear();
+}
+
+uint64_t ProgressionSystem::MakeEntityScanKey( int entNum, int spawnTimeMs )
+{
+	if ( entNum < 0 )
+	{
+		return kInvalidScanKey;
+	}
+	const uint64_t lo = static_cast<uint64_t>( static_cast<uint32_t>( entNum ) );
+	const uint64_t hi = static_cast<uint64_t>( static_cast<uint32_t>( std::max( 0, spawnTimeMs ) ) );
+	return ( hi << 32 ) | lo;
 }
 
 void ProgressionSystem::AddResearchData( ResearchCategory cat, int amount )
@@ -139,36 +150,46 @@ int ProgressionSystem::GetResearchData( ResearchCategory cat ) const
 	}
 }
 
-bool ProgressionSystem::RecordTricorderScan( int entityId, ResearchCategory cat, int amount )
+bool ProgressionSystem::RecordTricorderScanKey( uint64_t entityKey, ResearchCategory cat, int amount )
 {
-	if ( entityId < 0 || amount <= 0 )
+	if ( entityKey == kInvalidScanKey || amount <= 0 )
 	{
 		return false;
 	}
-	if ( HasScannedEntity( entityId ) )
+	if ( HasScannedEntityKey( entityKey ) )
 	{
 		return false;
 	}
-	auto it = std::lower_bound( scannedEntityIds_.begin(), scannedEntityIds_.end(), entityId );
-	scannedEntityIds_.insert( it, entityId );
+	auto it = std::lower_bound( scannedEntityKeys_.begin(), scannedEntityKeys_.end(), entityKey );
+	scannedEntityKeys_.insert( it, entityKey );
 
 	const int bonus = HasPerk( PERKBIT_DEEP_SCAN ) ? 1 : 0;
 	AddResearchData( cat, amount + bonus );
 	return true;
 }
 
-bool ProgressionSystem::HasScannedEntity( int entityId ) const
+bool ProgressionSystem::RecordTricorderScan( int entityId, ResearchCategory cat, int amount )
 {
-	if ( entityId < 0 )
+	return RecordTricorderScanKey( MakeEntityScanKey( entityId, 0 ), cat, amount );
+}
+
+bool ProgressionSystem::HasScannedEntityKey( uint64_t entityKey ) const
+{
+	if ( entityKey == kInvalidScanKey )
 	{
 		return false;
 	}
-	return std::binary_search( scannedEntityIds_.begin(), scannedEntityIds_.end(), entityId );
+	return std::binary_search( scannedEntityKeys_.begin(), scannedEntityKeys_.end(), entityKey );
+}
+
+bool ProgressionSystem::HasScannedEntity( int entityId ) const
+{
+	return HasScannedEntityKey( MakeEntityScanKey( entityId, 0 ) );
 }
 
 int ProgressionSystem::GetScannedEntityCount() const
 {
-	return static_cast<int>( scannedEntityIds_.size() );
+	return static_cast<int>( scannedEntityKeys_.size() );
 }
 
 void ProgressionSystem::UnlockModule( uint32_t moduleBit )
@@ -476,11 +497,11 @@ void ProgressionSystem::Archive( Archiver& arc )
 {
 #ifdef HAZARD_SIM_MODULE
 	ArchivePersistant( arc );
-	int scanCount = static_cast<int>( scannedEntityIds_.size() );
+	int scanCount = static_cast<int>( scannedEntityKeys_.size() );
 	arc.ArchiveInteger( &scanCount );
 	if ( arc.Loading() )
 	{
-		scannedEntityIds_.clear();
+		scannedEntityKeys_.clear();
 		if ( !arc.NoErrors() || scanCount < 0 || scanCount > 32768 )
 		{
 			if ( arc.NoErrors() )
@@ -489,18 +510,26 @@ void ProgressionSystem::Archive( Archiver& arc )
 			}
 			return;
 		}
-		scannedEntityIds_.resize( static_cast<size_t>( scanCount ) );
+		scannedEntityKeys_.resize( static_cast<size_t>( scanCount ) );
 	}
 	for ( int i = 0; i < scanCount; ++i )
 	{
-		arc.ArchiveInteger( &scannedEntityIds_[static_cast<size_t>( i )] );
+		uint64_t& key = scannedEntityKeys_[static_cast<size_t>( i )];
+		unsigned lo = static_cast<unsigned>( key & 0xFFFFFFFFULL );
+		unsigned hi = static_cast<unsigned>( ( key >> 32 ) & 0xFFFFFFFFULL );
+		arc.ArchiveUnsigned( &lo );
+		arc.ArchiveUnsigned( &hi );
+		if ( arc.Loading() )
+		{
+			key = ( static_cast<uint64_t>( hi ) << 32 ) | static_cast<uint64_t>( lo );
+		}
 	}
 	if ( arc.Loading() )
 	{
-		std::sort( scannedEntityIds_.begin(), scannedEntityIds_.end() );
-		scannedEntityIds_.erase(
-			std::unique( scannedEntityIds_.begin(), scannedEntityIds_.end() ),
-			scannedEntityIds_.end() );
+		std::sort( scannedEntityKeys_.begin(), scannedEntityKeys_.end() );
+		scannedEntityKeys_.erase(
+			std::unique( scannedEntityKeys_.begin(), scannedEntityKeys_.end() ),
+			scannedEntityKeys_.end() );
 	}
 #else
 	(void)arc;

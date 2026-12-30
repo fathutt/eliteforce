@@ -1,0 +1,31 @@
+@version 1
+@kind data
+
+# Declarative Enterprise-E Hub Crew Schedule (HUB-03)
+# Format: entry <npcId> <episode> <smartObject> <alertAction>
+
+# Episode 0 (default / free roam)
+entry hz_ent_crew_ops 0 ent-curvedconsole-idle alert_cover
+entry hz_ent_crew_sci 0 ent-frontchair-idle alert_cover
+entry chell 0 ent-curvedconsole-idle alert_cover
+entry jurot 0 idle alert_cover
+entry korban 0 idle alert_cover
+entry telsia 0 idle alert_cover
+entry barclay 0 ent-curvedconsole-idle alert_cover
+entry picard 0 ent-mainchair-idle alert_cover
+entry tuvok 0 ent-curvedconsole-idle alert_cover
+
+# Episode 1 (Post-Dallas / Briefing)
+entry hz_ent_crew_ops 1 ent-frontchair-idle alert_cover
+entry hz_ent_crew_sci 1 ent-curvedconsole-idle alert_cover
+entry chell 1 ent-curvedconsole-idle alert_cover
+entry jurot 1 idle alert_cover
+entry telsia 1 idle alert_cover
+
+# Episode 2-6 (Active campaign rotations)
+entry hz_ent_crew_ops 2 ent-curvedconsole-idle alert_cover
+entry hz_ent_crew_sci 2 ent-frontchair-idle alert_cover
+entry hz_ent_crew_ops 5 ent-curvedconsole-idle alert_cover
+entry hz_ent_crew_sci 5 ent-frontchair-idle alert_cover
+entry chell 5 ent-curvedconsole-idle alert_cover
+entry jurot 5 idle alert_cover

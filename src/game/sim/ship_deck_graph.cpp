@@ -16,11 +16,16 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
 #include "archive.h"
+#include "doors.h"
+#include "entity.h"
+#include "sim_utils.h"
+#include "vector.h"
 #endif
 
 namespace hz_sim
@@ -647,15 +652,16 @@ CrisisEventKind ShipCrisisDirector::PickCrisisKind( const ShipSectorState& sec, 
 		return CrisisEventKind::BoardingDetour;
 	}
 	std::vector<CrisisEventKind> options;
-	if ( !sec.breachIds.empty() && !sec.inVacuum )
+	if ( !sec.inVacuum && ( !sec.breachIds.empty() || mode_ == CrisisMode::Siege ) )
 	{
 		options.push_back( CrisisEventKind::HullBreach );
 	}
-	if ( !sec.generatorIds.empty() && sec.gravityEnabled )
+	if ( sec.gravityEnabled &&
+		 ( !sec.generatorIds.empty() || mode_ == CrisisMode::Siege || mode_ == CrisisMode::Derelict ) )
 	{
 		options.push_back( CrisisEventKind::GravityFailure );
 	}
-	if ( !sec.terminalIds.empty() )
+	if ( !sec.terminalIds.empty() || EpsGridManager::Get().IsEpsGridEnabled() )
 	{
 		options.push_back( CrisisEventKind::EpsOverload );
 	}
@@ -810,6 +816,193 @@ void ShipCrisisDirector::PopDispatchedEvents( std::vector<CrisisDispatchedEvent>
 int ShipCrisisDirector::GetTotalDispatchedCount() const
 {
 	return totalDispatched_;
+}
+
+bool ShipCrisisDirector::HasBlockingForcefieldNearPlayer( const float playerPos[3] )
+{
+	if ( !playerPos || !EpsGridManager::Get().AreForcefieldsPowered() )
+	{
+		return false;
+	}
+#ifdef HAZARD_SIM_MODULE
+	auto ContainsForcefield = []( const char* s ) -> bool {
+		if ( !s || !s[0] )
+		{
+			return false;
+		}
+		for ( const char* p = s; *p; ++p )
+		{
+			if ( !Q_stricmpn( p, "forcefield", 10 ) )
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	const Vector pVec( playerPos[0], playerPos[1], playerPos[2] );
+	for ( gentity_t* ed = active_edicts.next; ed != &active_edicts; ed = ed->next )
+	{
+		if ( !ed->inuse || !ed->entity || !ed->entity->isSubclassOf( Door ) )
+		{
+			continue;
+		}
+		Door* door = static_cast<Door*>( ed->entity );
+		if ( !door->isCompletelyClosed() && !door->locked )
+		{
+			continue;
+		}
+		if ( !ContainsForcefield( door->targetname.c_str() ) && !ContainsForcefield( door->model.c_str() ) )
+		{
+			continue;
+		}
+		const Vector center = ( door->origin.lengthSquared() >= 1e-2f ) ? door->origin : door->centroid;
+		if ( ( center - pVec ).lengthSquared() <= 384.0f * 384.0f )
+		{
+			return true;
+		}
+	}
+#endif
+	return false;
+}
+
+void ShipCrisisDirector::ExecuteDispatchedCrisisInWorld( const CrisisDispatchedEvent& ev,
+														 const float playerPos[3],
+														 int currentTimeMs )
+{
+#ifdef HAZARD_SIM_MODULE
+	const float refPos[3] = {
+		playerPos ? playerPos[0] : ev.origin[0],
+		playerPos ? playerPos[1] : ev.origin[1],
+		playerPos ? playerPos[2] : ev.origin[2]
+	};
+	constexpr float kPi = 3.14159265358979323846f;
+
+	if ( ev.kind == CrisisEventKind::ConsoleCascade || ev.kind == CrisisEventKind::EpsOverload )
+	{
+		const Vector start( refPos[0], refPos[1], refPos[2] + 40.0f );
+		const int baseSlot = std::abs( ( currentTimeMs / 100 ) + ev.sectorId * 3 ) & 7;
+		float blastPos[3] = { refPos[0] + 240.0f, refPos[1], refPos[2] + 32.0f };
+		bool foundSafeSpot = false;
+		for ( int attempt = 0; attempt < 8; ++attempt )
+		{
+			const float ang = static_cast<float>( ( baseSlot + attempt ) & 7 ) * ( 0.25f * kPi );
+			const Vector dir( std::cos( ang ), std::sin( ang ), 0.0f );
+			const float targetDist = 240.0f + static_cast<float>( ( ( currentTimeMs / 37 ) + attempt * 41 ) % 160 );
+			const Vector end = start + dir * targetDist;
+			const trace_t tr = G_Trace( start, vec_zero, vec_zero, end, nullptr, MASK_SOLID, false, "ShipCrisis::Blast" );
+			const float hitDist = targetDist * tr.fraction;
+			if ( hitDist >= 180.0f )
+			{
+				Vector spot = Vector( tr.endpos );
+				if ( tr.fraction < 1.0f )
+				{
+					spot += Vector( tr.plane.normal ) * 18.0f;
+				}
+				blastPos[0] = spot.x;
+				blastPos[1] = spot.y;
+				blastPos[2] = spot.z;
+				foundSafeSpot = true;
+				break;
+			}
+		}
+		if ( !foundSafeSpot )
+		{
+			const float dx = ev.origin[0] - refPos[0];
+			const float dy = ev.origin[1] - refPos[1];
+			const float d2 = dx * dx + dy * dy;
+			if ( d2 >= 180.0f * 180.0f && d2 <= 420.0f * 420.0f )
+			{
+				blastPos[0] = ev.origin[0];
+				blastPos[1] = ev.origin[1];
+				blastPos[2] = ev.origin[2];
+			}
+		}
+		DmgCascadeManager::Get().TriggerExplosion( blastPos, 112.0f, currentTimeMs );
+	}
+	else if ( ev.kind == CrisisEventKind::HullBreach )
+	{
+		auto& hb = HullBreachManager::Get();
+		int bestId = -1;
+		float bestDistSq = 1024.0f * 1024.0f;
+		for ( const HullBreachState& w : hb.GetWindows() )
+		{
+			if ( w.stage == HullBreachStage::Breached || w.stage == HullBreachStage::Sealed )
+			{
+				continue;
+			}
+			const float dx = w.origin[0] - refPos[0];
+			const float dy = w.origin[1] - refPos[1];
+			const float dz = w.origin[2] - refPos[2];
+			const float d2 = dx * dx + dy * dy + dz * dz;
+			if ( d2 < bestDistSq )
+			{
+				bestDistSq = d2;
+				bestId = w.id;
+			}
+		}
+		if ( bestId >= 0 )
+		{
+			hb.ApplyDamage( bestId, 100.0f );
+			ShipDeckGraph::Get().SetSectorPressure( ev.sectorId, 0.0f, true );
+			return;
+		}
+
+		// No intact window in range: breach a nearby wall traced from the player's corridor.
+		const Vector start( refPos[0], refPos[1], refPos[2] + 40.0f );
+		const int baseSlot = std::abs( ( currentTimeMs / 100 ) + ev.sectorId * 5 ) & 7;
+		for ( int attempt = 0; attempt < 8; ++attempt )
+		{
+			const float ang = static_cast<float>( ( baseSlot + attempt ) & 7 ) * ( 0.25f * kPi );
+			const Vector end = start + Vector( std::cos( ang ) * 640.0f, std::sin( ang ) * 640.0f, 0.0f );
+			const trace_t tr = G_Trace( start, vec_zero, vec_zero, end, nullptr, MASK_SOLID, false, "ShipCrisis::Breach" );
+			if ( tr.fraction < 1.0f && tr.fraction > 0.12f && std::fabs( tr.plane.normal[2] ) < 0.55f )
+			{
+				static int sDynamicBreachSeq = 0;
+				const int breachId = 7500 + ( sDynamicBreachSeq++ % 400 );
+				const float bPos[3] = {
+					tr.endpos[0] + tr.plane.normal[0] * 8.0f,
+					tr.endpos[1] + tr.plane.normal[1] * 8.0f,
+					tr.endpos[2] + tr.plane.normal[2] * 8.0f
+				};
+				hb.RegisterWindow( breachId, bPos, 100.0f );
+				ShipDeckGraph::Get().AttachBreach( ev.sectorId, breachId );
+				hb.ApplyDamage( breachId, 100.0f );
+				ShipDeckGraph::Get().SetSectorPressure( ev.sectorId, 0.0f, true );
+				break;
+			}
+		}
+	}
+	else if ( ev.kind == CrisisEventKind::GravityFailure )
+	{
+		auto& graph = ShipDeckGraph::Get();
+		const ShipSectorState* sec = graph.FindSector( ev.sectorId );
+		float mins[3];
+		float maxs[3];
+		if ( sec && sec->hasBounds )
+		{
+			for ( int k = 0; k < 3; ++k )
+			{
+				mins[k] = sec->mins[k];
+				maxs[k] = sec->maxs[k];
+			}
+		}
+		else
+		{
+			for ( int k = 0; k < 3; ++k )
+			{
+				mins[k] = refPos[k] - 768.0f;
+				maxs[k] = refPos[k] + 768.0f;
+			}
+		}
+		const float durationSec = 12.0f + static_cast<float>( std::abs( ( currentTimeMs / 137 ) + ev.sectorId * 5 ) % 7 );
+		ZeroGSystem::Get().TriggerTemporaryGravityFailure( ev.sectorId, mins, maxs, durationSec );
+		graph.SetSectorGravity( ev.sectorId, false );
+	}
+#else
+	(void)ev;
+	(void)playerPos;
+	(void)currentTimeMs;
+#endif
 }
 
 void ShipCrisisDirector::SerializeState( std::vector<uint8_t>& out ) const

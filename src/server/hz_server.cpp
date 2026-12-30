@@ -35,6 +35,7 @@ later version".
 #define HAZARD_SIM_MODULE 1
 #endif
 #include "src/game/sim/player.h"
+#include "src/game/sim/inventoryitem.h"
 #include "src/game/sim/weapon_overheat.h"
 #include "src/game/sim/phaser_modes.h"
 #include "src/game/sim/borg_adapt.h"
@@ -76,6 +77,20 @@ std::string ToLower(std::string s)
 	for (char& c : s)
 		c = (c == '\\') ? '/' : (char)std::tolower((unsigned char)c);
 	return s;
+}
+
+std::string PrettyItemName(const std::string& raw)
+{
+	std::string out;
+	out.reserve(raw.size() + 8);
+	for (size_t i = 0; i < raw.size(); ++i)
+	{
+		const char c = raw[i];
+		if (i > 0 && std::isupper((unsigned char)c) && std::islower((unsigned char)raw[i - 1]))
+			out.push_back(' ');
+		out.push_back(c);
+	}
+	return out;
 }
 
 std::string CleanRelPath(const char* raw)
@@ -3491,9 +3506,20 @@ bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 	{
 		while (i < cmdLine.size() && std::isspace((unsigned char)cmdLine[i])) ++i;
 		if (i >= cmdLine.size()) break;
-		const size_t s = i;
-		while (i < cmdLine.size() && !std::isspace((unsigned char)cmdLine[i])) ++i;
-		impl_->cmdArgs.push_back(cmdLine.substr(s, i - s));
+		if (cmdLine[i] == '"')
+		{
+			++i;
+			const size_t s = i;
+			while (i < cmdLine.size() && cmdLine[i] != '"') ++i;
+			impl_->cmdArgs.push_back(cmdLine.substr(s, i - s));
+			if (i < cmdLine.size() && cmdLine[i] == '"') ++i;
+		}
+		else
+		{
+			const size_t s = i;
+			while (i < cmdLine.size() && !std::isspace((unsigned char)cmdLine[i])) ++i;
+			impl_->cmdArgs.push_back(cmdLine.substr(s, i - s));
+		}
 	}
 	for (size_t k = 1; k < impl_->cmdArgs.size(); ++k)
 	{
@@ -4217,7 +4243,7 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 	out.cinematic = ps.stats[STAT_CINEMATIC] != 0;
 	out.useCamera = (ps.pm_flags & PMF_CAMERA_VIEW) != 0;
 	out.viewheight = (ps.viewheight != 0) ? (float)ps.viewheight : 85.0f;
-	out.fov = (ps.fov > 10.0f && ps.fov <= 175.0f) ? ps.fov : 80.0f;
+	out.fov = (ps.fov >= 5.0f && ps.fov <= 175.0f) ? ps.fov : 80.0f;
 	out.health = ps.stats[STAT_HEALTH];
 	out.armor = ps.stats[STAT_ARMOR_LEVEL];
 	out.ammo = ps.stats[STAT_AMMO_LEFT];
@@ -4401,6 +4427,25 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		}
 		if (out.ctxMarkerValid)
 		{
+			switch (static_cast<hz_sim::FocusInteractKind>(out.ctxMarkerKind))
+			{
+			case hz_sim::FocusInteractKind::SquadRevive:        out.useableHint = "REVIVE"; break;
+			case hz_sim::FocusInteractKind::SquadHackRepair:    out.useableHint = "REPAIR"; break;
+			case hz_sim::FocusInteractKind::SquadSealBreach:    out.useableHint = "SEAL BREACH"; break;
+			case hz_sim::FocusInteractKind::SquadEngage:        out.useableHint = "ENGAGE"; break;
+			case hz_sim::FocusInteractKind::SquadHold:          out.useableHint = "HOLD"; break;
+			case hz_sim::FocusInteractKind::SquadBreachDoor:    out.useableHint = "BREACH"; break;
+			case hz_sim::FocusInteractKind::SquadPlaceEnhancer: out.useableHint = "ENHANCER"; break;
+			case hz_sim::FocusInteractKind::Use:                out.useableHint = "USE"; break;
+			case hz_sim::FocusInteractKind::Talk:               out.useableHint = "TALK"; break;
+			case hz_sim::FocusInteractKind::TricorderScan:      out.useableHint = "SCAN"; break;
+			case hz_sim::FocusInteractKind::TricorderRepair:    out.useableHint = "REPAIR"; break;
+			case hz_sim::FocusInteractKind::TricorderHack:      out.useableHint = "HACK"; break;
+			case hz_sim::FocusInteractKind::PhaserCut:          out.useableHint = "CUT"; break;
+			case hz_sim::FocusInteractKind::PhaserWeld:         out.useableHint = "WELD"; break;
+			case hz_sim::FocusInteractKind::MagLeap:            out.useableHint = "MAG-LEAP"; break;
+			default: break;
+			}
 			const float dx = out.ctxMarkerPos[0] - eyePos[0];
 			const float dy = out.ctxMarkerPos[1] - eyePos[1];
 			const float dz = out.ctxMarkerPos[2] - eyePos[2];
@@ -4459,6 +4504,145 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		out.holoMode = static_cast<int>(holo.GetMode());
 		out.holoMalfunction = holo.IsMalfunction();
 	}
+	// Owned weapons & inventory items (CAMP-02).
+	if (Player* pl = GetPlayer(0))
+	{
+		struct RawWeaponEntry
+		{
+			int order = 0;
+			int seq = 0;
+			PlayerSnapshot::WeaponSlotSnapshot slot;
+		};
+		std::vector<RawWeaponEntry> rawWeapons;
+		std::set<std::string> seenWeapons;
+		std::unordered_map<std::string, size_t> invIndexByName;
+		Item* cur = nullptr;
+		const int invTotal = pl->NumInventoryItems();
+		for (int i = 0; i < invTotal; ++i)
+		{
+			cur = pl->NextItem(cur);
+			if (!cur)
+				break;
+			const std::string rawName = cur->getName().c_str();
+			if (rawName.empty())
+				continue;
+			const std::string lowName = ToLower(rawName);
+			std::string iconPath;
+			const int iconIdx = cur->getIcon();
+			if (iconIdx > 0 && (CS_IMAGES + iconIdx) < (int)impl_->configstrings.size())
+				iconPath = impl_->configstrings[(size_t)(CS_IMAGES + iconIdx)];
+
+			if (cur->isSubclassOf(Weapon))
+			{
+				if (!seenWeapons.insert(lowName).second)
+					continue;
+				Weapon* w = static_cast<Weapon*>(cur);
+				RawWeaponEntry entry;
+				entry.order = w->GetOrder();
+				entry.seq = i;
+				entry.slot.name = rawName;
+				entry.slot.displayName = PrettyItemName(rawName);
+				entry.slot.icon = std::move(iconPath);
+				entry.slot.active = (pl->IsActiveWeapon(w) != qfalse);
+				entry.slot.available = (w->HasAmmo(FIRE_MODE1) != qfalse) ||
+									   (w->HasAmmo(FIRE_MODE2) != qfalse) ||
+									   (w->GetUseNoAmmo() != qfalse);
+
+				const str ammoType = w->GetAmmoType(FIRE_MODE1);
+				const int reqAmmo = w->GetRequiredAmmo(FIRE_MODE1);
+				const bool usesAmmo = (reqAmmo > 0) && (ammoType.length() > 0) &&
+									  (ToLower(ammoType.c_str()) != "none");
+				if (usesAmmo)
+				{
+					const int clipSz = w->GetClipSize(FIRE_MODE1);
+					const int res = std::max(0, pl->AmmoCount(ammoType));
+					const int resMax = std::max(0, pl->MaxAmmoCount(ammoType));
+					if (clipSz > 0)
+					{
+						const int clip = std::max(0, w->ClipAmmo(FIRE_MODE1));
+						entry.slot.ammo = (res > 0) ? (clip + res) : clip;
+						entry.slot.maxAmmo = (resMax > 0) ? (clipSz + resMax) : clipSz;
+					}
+					else
+					{
+						entry.slot.ammo = res;
+						entry.slot.maxAmmo = resMax;
+					}
+				}
+				rawWeapons.push_back(std::move(entry));
+			}
+			else if (cur->isSubclassOf(InventoryItem))
+			{
+				const int amt = std::max(1, (int)std::lround(cur->getAmount()));
+				if (auto it = invIndexByName.find(lowName); it != invIndexByName.end())
+				{
+					out.ownedInventory[it->second].count += amt;
+				}
+				else if (out.ownedInventory.size() < 16)
+				{
+					invIndexByName[lowName] = out.ownedInventory.size();
+					PlayerSnapshot::InventorySlotSnapshot invSlot;
+					invSlot.name = rawName;
+					invSlot.count = amt;
+					invSlot.icon = std::move(iconPath);
+					out.ownedInventory.push_back(std::move(invSlot));
+				}
+			}
+		}
+
+		std::stable_sort(rawWeapons.begin(), rawWeapons.end(),
+			[](const RawWeaponEntry& a, const RawWeaponEntry& b) {
+				const int ao = (a.order > 0) ? a.order : 10000;
+				const int bo = (b.order > 0) ? b.order : 10000;
+				if (ao != bo) return ao < bo;
+				return a.seq < b.seq;
+			});
+
+		const size_t wepCap = std::min<size_t>(rawWeapons.size(), 16u);
+		out.ownedWeapons.reserve(wepCap);
+		for (size_t wi = 0; wi < wepCap; ++wi)
+		{
+			out.ownedWeapons.push_back(std::move(rawWeapons[wi].slot));
+			out.weaponsMask |= (1u << (wi + 1));
+			if (out.ownedWeapons.back().active && out.activeWeaponIndex < 0)
+				out.activeWeaponIndex = (int)wi;
+		}
+		if (out.activeWeaponIndex < 0 && !out.weaponName.empty())
+		{
+			const std::string activeLow = ToLower(out.weaponName);
+			for (size_t wi = 0; wi < out.ownedWeapons.size(); ++wi)
+			{
+				if (ToLower(out.ownedWeapons[wi].name) == activeLow)
+				{
+					out.ownedWeapons[wi].active = true;
+					out.activeWeaponIndex = (int)wi;
+					break;
+				}
+			}
+		}
+	}
+	// Optical zoom mode & FOV (matches zoom.rml / DF3_HudZoomModeName: 1=binoculars, 2=disruptor/sniper, 3=nvg).
+	{
+		const bool pmZoom = (ps.pm_flags & PMF_ZOOM) != 0;
+		const bool pmNvg = (ps.pm_flags & PMF_NIGHTVISION) != 0;
+		const bool fovZoomed = !out.cinematic && !out.useCamera && (out.fov >= 5.0f && out.fov < 65.0f);
+		if (pmZoom || fovZoomed)
+		{
+			const std::string lowWep = ToLower(out.weaponName);
+			out.zoomFov = out.fov;
+			if (lowWep.find("tricorder") != std::string::npos || lowWep.find("binoc") != std::string::npos)
+				out.zoomMode = 1;
+			else
+				out.zoomMode = 2;
+		}
+		else if (pmNvg && !out.cinematic && !out.useCamera)
+		{
+			out.zoomMode = 3;
+			out.zoomFov = out.fov;
+		}
+	}
+	if (out.useableHint.empty() && (ps.pm_flags & PMF_LEVELEXIT) != 0)
+		out.useableHint = "USE";
 	out.missionFailed = (level.mission_failed != qfalse) || ((ps.missionStatus & MISSION_FAILED) != 0);
 	if (CS_FAILEDREASON < (int)impl_->configstrings.size())
 		out.missionFailedReason = impl_->configstrings[CS_FAILEDREASON];

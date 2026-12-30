@@ -45,9 +45,12 @@ struct InterferenceZoneInfo
 class TransporterEnhancerManager
 {
 public:
+	static constexpr float kBeamCooldownSec = 30.0f;
+
 	static TransporterEnhancerManager& Get();
 
 	void Reset();
+	void Tick( float dt );
 	int PlaceEnhancer( const float origin[3] );
 	void ClearEnhancers();
 	int GetPlacedCount() const;
@@ -76,6 +79,9 @@ private:
 	int supplyCratesBeamed_ = 0;
 	int reinforcementRequests_ = 0;
 	int evacuationsCompleted_ = 0;
+	float supplyCooldownSec_ = 0.0f;
+	float reinforcementCooldownSec_ = 0.0f;
+	float evacuateCooldownSec_ = 0.0f;
 };
 
 } // namespace hz_sim

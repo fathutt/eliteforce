@@ -41,6 +41,9 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "phaser_modes.h"
 #include "progression_system.h"
 #include "squad_command.h"
+#include "zerog_system.h"
+
+#include <cmath>
 
 namespace
 {
@@ -863,8 +866,30 @@ void Actor::ArmorDamage( Event *ev )
 		false );
 	impulse.material = hz_sim::SurfaceMaterialKind::Flesh;
 	impulse.targetIsCloaked = ( cloak.GetState( entnum ) != hz_sim::CloakState::Revealed || cloak.IsCloakCapable( entnum ) );
+	impulse.targetHasMagBoots = ( IsBorgActor() || actortype == IS_TEAMMATE );
+	impulse.inZeroG = hz_sim::ZeroGSystem::Get().IsPointInZeroG( impulse.origin );
 	impulse.holodeckNonLethal = hz_sim::HolodeckSimManager::Get().IsEnemyHolographicNonLethal();
 	const hz_sim::HitResolutionResult hitRes = hz_sim::CombatHitPipeline::Get().Resolve( impulse, level.inttime );
+	if ( hitRes.blockedByBorgAdaptation )
+	{
+		return;
+	}
+	if ( impulse.baseDamage > 0.0f && hitRes.finalDamage >= 0.0f &&
+		 std::fabs( hitRes.finalDamage - impulse.baseDamage ) > 1e-3f )
+	{
+		damage.damage = hitRes.finalDamage;
+	}
+	if ( impulse.inZeroG && !impulse.targetHasMagBoots && damage.knockback > 0 )
+	{
+		const float kbMag = std::sqrt(
+			hitRes.knockbackVec[0] * hitRes.knockbackVec[0] +
+			hitRes.knockbackVec[1] * hitRes.knockbackVec[1] +
+			hitRes.knockbackVec[2] * hitRes.knockbackVec[2] );
+		if ( kbMag > static_cast<float>( damage.knockback ) )
+		{
+			damage.knockback = static_cast<int>( kbMag + 0.5f );
+		}
+	}
 	if ( hitRes.triggeredDecloak )
 	{
 		cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );

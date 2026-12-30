@@ -19,8 +19,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "actor.h"
 #include "ammo.h"
 #include "archive.h"
+#include "cloak_system.h"
 #include "entity.h"
+#include "phaser_modes.h"
 #include "player.h"
+#include "progression_system.h"
 #include "scriptslave.h"
 #include "squad_command.h"
 #include "trigger.h"
@@ -72,6 +75,20 @@ void TransporterEnhancerManager::Reset()
 	supplyCratesBeamed_ = 0;
 	reinforcementRequests_ = 0;
 	evacuationsCompleted_ = 0;
+	supplyCooldownSec_ = 0.0f;
+	reinforcementCooldownSec_ = 0.0f;
+	evacuateCooldownSec_ = 0.0f;
+}
+
+void TransporterEnhancerManager::Tick( float dt )
+{
+	if ( dt <= 0.0f )
+	{
+		return;
+	}
+	supplyCooldownSec_ = std::max( 0.0f, supplyCooldownSec_ - dt );
+	reinforcementCooldownSec_ = std::max( 0.0f, reinforcementCooldownSec_ - dt );
+	evacuateCooldownSec_ = std::max( 0.0f, evacuateCooldownSec_ - dt );
 }
 
 int TransporterEnhancerManager::PlaceEnhancer( const float origin[3] )
@@ -253,12 +270,27 @@ bool TransporterEnhancerManager::ExecuteBeamAction( EnhancerBeamAction action )
 	switch ( action )
 	{
 	case EnhancerBeamAction::SupplyCrate:
+		if ( supplyCooldownSec_ > 0.0f )
+		{
+			return false;
+		}
+		supplyCooldownSec_ = kBeamCooldownSec;
 		++supplyCratesBeamed_;
 		break;
 	case EnhancerBeamAction::Reinforcement:
+		if ( reinforcementCooldownSec_ > 0.0f )
+		{
+			return false;
+		}
+		reinforcementCooldownSec_ = kBeamCooldownSec;
 		++reinforcementRequests_;
 		break;
 	case EnhancerBeamAction::EvacuateWounded:
+		if ( evacuateCooldownSec_ > 0.0f )
+		{
+			return false;
+		}
+		evacuateCooldownSec_ = kBeamCooldownSec;
 		++evacuationsCompleted_;
 		break;
 	}
@@ -267,41 +299,148 @@ bool TransporterEnhancerManager::ExecuteBeamAction( EnhancerBeamAction action )
 	float center[3]{};
 	GetCenterPoint( center );
 	const Vector beamOrigin( center[0], center[1], center[2] + 16.0f );
+	Player* pl = ( g_entities && g_entities[0].inuse && g_entities[0].entity && g_entities[0].entity->isSubclassOf( Player ) )
+		? static_cast<Player*>( g_entities[0].entity )
+		: nullptr;
 
 	if ( action == EnhancerBeamAction::SupplyCrate )
 	{
-		AmmoEntity* crate = new AmmoEntity;
-		crate->setName( "Plasma" );
-		crate->setAmount( 60.0f );
-		crate->setSize( Vector( -16.0f, -16.0f, 0.0f ), Vector( 16.0f, 16.0f, 32.0f ) );
-		crate->setOrigin( beamOrigin );
-		crate->setCustomShader( "energy: transporter" );
-		if ( g_entities && g_entities[0].inuse && g_entities[0].entity && g_entities[0].entity->isSubclassOf( Player ) )
+		static const char* kSupplyModels[] = {
+			"models/item/ammo_large.tik",
+			"models/item/ammo_small.tik",
+			"models/powerups/ammo_energy.tik",
+			"models/enviro/crate-k7-32x32.tik"
+		};
+		const char* modelPath = nullptr;
+		for ( const char* cand : kSupplyModels )
 		{
-			Player* pl = static_cast<Player*>( g_entities[0].entity );
+			if ( gi.FS_ReadFile( cand, nullptr, qtrue ) > 0 )
+			{
+				modelPath = cand;
+				break;
+			}
+		}
+		if ( modelPath )
+		{
+			AmmoEntity* crate = new AmmoEntity;
+			crate->setModel( modelPath );
+			crate->CancelEventsOfType( EV_ProcessInitCommands );
+			if ( crate->edict->s.modelindex > 0 )
+			{
+				crate->ProcessInitCommands( crate->edict->s.modelindex );
+			}
+			crate->setName( "Plasma" );
+			crate->setAmount( 60.0f );
+			crate->setSize( Vector( -16.0f, -16.0f, 0.0f ), Vector( 16.0f, 16.0f, 32.0f ) );
+			crate->setOrigin( beamOrigin );
+			crate->PlaceItem();
+			crate->setCustomShader( "energy: transporter" );
+			crate->PostEvent( EV_FadeOut, 45.0f );
+		}
+		if ( pl )
+		{
 			pl->GiveAmmo( "Fed", 30, false );
 			pl->GiveAmmo( "Plasma", 30, false );
 			pl->GiveAmmo( "Idryll", 30, false );
+			pl->AddToMyArmor( 25.0f );
+			pl->AddHealth( 25.0f, pl->max_health );
+			pl->Sound( "snd_use", CHAN_ITEM );
 		}
 	}
 	else if ( action == EnhancerBeamAction::Reinforcement )
 	{
-		SquadMemberTelemetry team[3];
-		SquadCommandManager::Get().GetTelemetry( team );
-		for ( int i = 0; i < 3; ++i )
+		auto& sq = SquadCommandManager::Get();
+		SquadMemberTelemetry team[kMaxSquadMembers];
+		sq.GetTelemetry( team );
+
+		int chosenSlot = -1;
+		Actor* chosenActor = nullptr;
+		bool needsRelocate = false;
+		for ( int pass = 0; pass < 2 && !chosenActor; ++pass )
 		{
-			if ( team[i].healthPct <= 0 )
+			for ( int i = 0; i < kMaxSquadMembers; ++i )
 			{
-				team[i].healthPct = 100;
-				team[i].shieldPct = 100;
-				team[i].status = 0;
-				SquadCommandManager::Get().SetMemberTelemetry( i, team[i] );
-				break;
+				const SquadMemberRuntime* rt = sq.GetMemberRuntime( i );
+				if ( !rt || !rt->active )
+				{
+					continue;
+				}
+				const bool isDownOrDead = rt->dead || rt->downed || team[i].healthPct <= 0;
+				if ( pass == 0 && !isDownOrDead )
+				{
+					continue;
+				}
+				if ( rt->entNum >= 0 && rt->entNum < globals.num_entities &&
+					 g_entities[rt->entNum].inuse && g_entities[rt->entNum].entity &&
+					 g_entities[rt->entNum].entity->isSubclassOf( Actor ) )
+				{
+					chosenSlot = i;
+					chosenActor = static_cast<Actor*>( g_entities[rt->entNum].entity );
+					needsRelocate = isDownOrDead || ( chosenActor->deadflag != DEAD_NO );
+					break;
+				}
 			}
+		}
+		if ( !chosenActor )
+		{
+			for ( gentity_t* ed = active_edicts.next; ed != &active_edicts; ed = ed->next )
+			{
+				if ( !ed->inuse || !ed->entity || !ed->entity->isSubclassOf( Actor ) )
+				{
+					continue;
+				}
+				Actor* act = static_cast<Actor*>( ed->entity );
+				if ( act->actortype == IS_TEAMMATE && ( act->deadflag || act->IsActorDowned() || act->health < act->max_health ) )
+				{
+					chosenActor = act;
+					chosenSlot = sq.FindSlotByEntNum( act->entnum );
+					needsRelocate = ( act->deadflag != DEAD_NO ) || act->IsActorDowned();
+					break;
+				}
+			}
+		}
+		if ( chosenActor )
+		{
+			if ( chosenActor->IsActorDowned() )
+			{
+				chosenActor->ReviveActorFromDowned();
+			}
+			const float fullHp = std::max( 100.0f, chosenActor->max_health );
+			chosenActor->deadflag = DEAD_NO;
+			chosenActor->_downedState = false;
+			chosenActor->_stunnedUnconscious = false;
+			chosenActor->SetActorFlag( ACTOR_FLAG_STUNNED, false );
+			chosenActor->stunned_end_time = 0.0f;
+			chosenActor->stopStasis();
+			ClearStunnedActor( chosenActor->entnum );
+			chosenActor->setHealth( fullHp );
+			chosenActor->takedamage = DAMAGE_AIM;
+			chosenActor->setSolidType( SOLID_BBOX );
+			chosenActor->showModel();
+			chosenActor->edict->s.eFlags &= ~kEfActorDowned;
+			chosenActor->TurnAIOn();
+			const Vector dest = pl ? ( pl->origin + Vector( 64.0f, 0.0f, 8.0f ) ) : beamOrigin;
+			if ( needsRelocate || chosenActor->DistanceTo( dest ) > 512.0f )
+			{
+				chosenActor->setOrigin( dest );
+				chosenActor->velocity = vec_zero;
+			}
+			chosenActor->setCustomShader( "energy: transporter" );
+		}
+		if ( chosenSlot >= 0 )
+		{
+			sq.SetMemberDowned( chosenSlot, false );
+			sq.SetMemberDead( chosenSlot, false );
+			team[chosenSlot].healthPct = 100;
+			team[chosenSlot].shieldPct = 100;
+			team[chosenSlot].status = SQUAD_STATUS_READY;
+			sq.SetMemberTelemetry( chosenSlot, team[chosenSlot] );
 		}
 	}
 	else if ( action == EnhancerBeamAction::EvacuateWounded )
 	{
+		// Medical stasis beam: heal injured friendlies/teammates in place (never EV_Remove mission NPCs).
+		int stabilizedCount = 0;
 		for ( gentity_t* ed = active_edicts.next; ed != &active_edicts; ed = ed->next )
 		{
 			if ( !ed->inuse || !ed->entity || !ed->entity->isSubclassOf( Actor ) )
@@ -309,16 +448,43 @@ bool TransporterEnhancerManager::ExecuteBeamAction( EnhancerBeamAction action )
 				continue;
 			}
 			Actor* act = static_cast<Actor*>( ed->entity );
-			if ( act->actortype == IS_FRIEND && ( act->health <= act->max_health * 0.5f || act->deadflag ) )
+			if ( act->actortype != IS_FRIEND && act->actortype != IS_TEAMMATE )
 			{
-				if ( act->DistanceTo( beamOrigin ) <= 640.0f )
-				{
-					act->setHealth( act->max_health );
-					act->setCustomShader( "energy: transporter" );
-					act->PostEvent( EV_Remove, 0.75f );
-					break;
-				}
+				continue;
 			}
+			if ( act->DistanceTo( beamOrigin ) > 640.0f )
+			{
+				continue;
+			}
+			const bool isInjured = ( act->health < act->max_health ) || act->IsActorDowned() ||
+								   act->deadflag || act->GetActorFlag( ACTOR_FLAG_STUNNED ) ||
+								   IsActorStunned( act->entnum, level.time );
+			if ( !isInjured )
+			{
+				continue;
+			}
+			if ( act->IsActorDowned() )
+			{
+				act->ReviveActorFromDowned();
+			}
+			if ( act->deadflag )
+			{
+				act->deadflag = DEAD_NO;
+				act->takedamage = DAMAGE_AIM;
+				act->TurnAIOn();
+			}
+			act->_stunnedUnconscious = false;
+			act->SetActorFlag( ACTOR_FLAG_STUNNED, false );
+			act->stunned_end_time = 0.0f;
+			act->stopStasis();
+			ClearStunnedActor( act->entnum );
+			act->setHealth( std::max( 100.0f, act->max_health ) );
+			act->setCustomShader( "energy: transporter" );
+			++stabilizedCount;
+		}
+		if ( stabilizedCount > 0 )
+		{
+			ProgressionSystem::Get().AddResearchData( ResearchCategory::Bio, 25 );
 		}
 	}
 #endif
@@ -562,9 +728,11 @@ public:
 	PatternEnhancer();
 	void OnUse( Event* ev );
 	void BeamActionEvent( Event* ev );
+	void ResetDeployedState();
 	virtual void Archive( Archiver& arc );
 
 private:
+	static void ConsumeAllDeployedEnhancers();
 	bool deployed_ = false;
 };
 
@@ -584,6 +752,24 @@ PatternEnhancer::PatternEnhancer()
 	setContents( CONTENTS_SOLID | CONTENTS_USABLE );
 }
 
+void PatternEnhancer::ResetDeployedState()
+{
+	deployed_ = false;
+	clearCustomShader();
+}
+
+void PatternEnhancer::ConsumeAllDeployedEnhancers()
+{
+	hz_sim::TransporterEnhancerManager::Get().ClearEnhancers();
+	for ( gentity_t* ed = active_edicts.next; ed != &active_edicts; ed = ed->next )
+	{
+		if ( ed->inuse && ed->entity && ed->entity->isSubclassOf( PatternEnhancer ) )
+		{
+			static_cast<PatternEnhancer*>( ed->entity )->ResetDeployedState();
+		}
+	}
+}
+
 void PatternEnhancer::OnUse( Event* )
 {
 	auto& tr = hz_sim::TransporterEnhancerManager::Get();
@@ -597,9 +783,9 @@ void PatternEnhancer::OnUse( Event* )
 		}
 		return;
 	}
-	if ( tr.IsTriangleValid() )
+	if ( tr.IsTriangleValid() && tr.ExecuteBeamAction( hz_sim::EnhancerBeamAction::SupplyCrate ) )
 	{
-		tr.ExecuteBeamAction( hz_sim::EnhancerBeamAction::SupplyCrate );
+		ConsumeAllDeployedEnhancers();
 	}
 }
 
@@ -619,7 +805,11 @@ void PatternEnhancer::BeamActionEvent( Event* ev )
 	{
 		kind = hz_sim::EnhancerBeamAction::EvacuateWounded;
 	}
-	hz_sim::TransporterEnhancerManager::Get().ExecuteBeamAction( kind );
+	if ( hz_sim::TransporterEnhancerManager::Get().ExecuteBeamAction( kind ) &&
+		 kind == hz_sim::EnhancerBeamAction::SupplyCrate )
+	{
+		ConsumeAllDeployedEnhancers();
+	}
 }
 
 void PatternEnhancer::Archive( Archiver& arc )

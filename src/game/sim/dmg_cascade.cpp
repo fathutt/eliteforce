@@ -94,6 +94,34 @@ void DmgCascadeManager::TriggerImpactCascade( const float origin[3], const float
 	}
 }
 
+void DmgCascadeManager::TriggerExplosion( const float origin[3], float radius, int triggerTimeMs )
+{
+	if ( !origin )
+	{
+		return;
+	}
+	const float useRadius = ( radius > 1.0f ) ? radius : 96.0f;
+	DmgPanelEvent primary;
+	primary.origin[0] = origin[0];
+	primary.origin[1] = origin[1];
+	primary.origin[2] = origin[2];
+	primary.radius = useRadius;
+	primary.triggerTimeMs = triggerTimeMs;
+	primary.triggered = true;
+	events_.push_back( primary );
+	ready_.push_back( primary );
+
+	// Follow-up console spark blast along the corridor so crises feel systemic.
+	DmgPanelEvent secondary;
+	secondary.origin[0] = origin[0] + 72.0f;
+	secondary.origin[1] = origin[1] - 48.0f;
+	secondary.origin[2] = origin[2] + 16.0f;
+	secondary.radius = useRadius * 0.85f;
+	secondary.triggerTimeMs = triggerTimeMs + 280;
+	secondary.triggered = false;
+	events_.push_back( secondary );
+}
+
 void DmgCascadeManager::Tick( int currentTimeMs )
 {
 	for ( DmgPanelEvent& ev : events_ )

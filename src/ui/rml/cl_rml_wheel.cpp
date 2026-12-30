@@ -25,29 +25,49 @@ qboolean				rml_wheel_tried = qfalse;
 
 static df3WheelState_t	s_wheel = {};
 static df3WheelSlot_t	s_wheelSlots[DF3_WHEEL_MAX_SLOTS];
+static char				s_wheelWeaponNames[DF3_WHEEL_MAX_SLOTS][DATAPAD_KEY_LEN];
 static int				s_wheelSlotCount = 0;
+static int				s_wheelActiveWeaponId = 0;
 static int				s_wheelLastMask = -1;
 static int				s_wheelLastHovered = -2;
 static int				s_wheelLastCurrent = -1;
+static unsigned int		s_wheelLastAmmoHash = 0u;
 
 // Design-space scale: 330dp backdrop diameter <-> 462px reference radius.
 static constexpr float kWheelCenterDp = 170.0f;
 static constexpr float kWheelScale    = 165.0f / DF3_WHEEL_BACKDROP_RADIUS;
 
-// Extracts a concise display label from the localised weapon text key (no game
+// Extracts a concise display label from a weapon key or EF2 weapon name (no game
 // enum dependency in platform UI code -- ARC-03 / check_layering.py).
 static void CL_RmlWheelShortLabel( const char *key, int weaponIndex, char *out, size_t outSize )
 {
-	const char *txt = ( key && key[0] ) ? CL_RmlText( key ) : nullptr;
-	if ( !txt || !txt[0] || ( key && !strcmp( txt, key ) ) ) {
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	if ( !key || !key[0] ) {
 		Com_sprintf( out, (int)outSize, "W%d", weaponIndex );
 		return;
 	}
+
+	const char *txt = SE_GetString( key );
+	if ( !txt || !txt[0] ) {
+		txt = SE_GetString( va( "Weapon-%s", key ) );
+	}
+	const bool fromLoc = ( txt && txt[0] );
+	const char *src = fromLoc ? txt : key;
+
 	size_t dst = 0;
-	for ( size_t i = 0; txt[i] && dst + 1 < outSize && dst < 20; ++i ) {
-		const char c = txt[i];
+	for ( size_t i = 0; src[i] && dst + 1 < outSize && dst < 20; ++i ) {
+		const char c = src[i];
 		if ( c == '\n' || c == '\r' || c == '.' || c == ':' ) {
 			break;
+		}
+		if ( !fromLoc && i > 0
+			&& ( c >= 'A' && c <= 'Z' )
+			&& ( src[i - 1] >= 'a' && src[i - 1] <= 'z' )
+			&& dst + 2 < outSize && dst + 1 < 20 )
+		{
+			out[dst++] = ' ';
 		}
 		out[dst++] = c;
 	}
@@ -63,6 +83,7 @@ static void CL_RmlWheelShortLabel( const char *key, int weaponIndex, char *out, 
 static void CL_RmlWheelRefreshSlots( void )
 {
 	s_wheelSlotCount = 0;
+	s_wheelActiveWeaponId = 0;
 	if ( !cls.cgameStarted ) {
 		return;
 	}
@@ -72,17 +93,29 @@ static void CL_RmlWheelRefreshSlots( void )
 	dp.version = DATAPAD_VERSION;
 	VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&dp );
 
-	const int curWeapon = cl.frame.valid ? cl.frame.ps.weapon : 0;
+	int curWeapon = 0;
+	for ( int i = 0; i < dp.weaponCount && i < DATAPAD_MAX_WEAPONS; ++i ) {
+		if ( dp.weapons[i].level != 0 ) {
+			curWeapon = dp.weapons[i].index;
+			break;
+		}
+	}
+	if ( curWeapon <= 0 && cl.frame.valid ) {
+		curWeapon = cl.frame.ps.weapon;
+	}
+	s_wheelActiveWeaponId = curWeapon;
 
 	for ( int i = 0; i < dp.weaponCount && s_wheelSlotCount < DF3_WHEEL_MAX_SLOTS; ++i ) {
 		const datapadEntry_t &w = dp.weapons[i];
-		df3WheelSlot_t &slot = s_wheelSlots[s_wheelSlotCount++];
+		const int idx = s_wheelSlotCount++;
+		df3WheelSlot_t &slot = s_wheelSlots[idx];
 		memset( &slot, 0, sizeof( slot ) );
 		slot.weaponId = w.index;
-		slot.primaryAmmo = ( w.ammo > 0 || w.enabled ) ? w.ammo : -1;
+		slot.primaryAmmo = ( w.ammo >= 0 ) ? w.ammo : -1;
 		slot.secondaryAmmo = -1;
 		slot.enabled = ( w.enabled != qfalse );
-		slot.current = ( w.index == curWeapon );
+		slot.current = ( w.level != 0 ) || ( curWeapon > 0 && w.index == curWeapon );
+		Q_strncpyz( s_wheelWeaponNames[idx], w.key, sizeof( s_wheelWeaponNames[idx] ) );
 		CL_RmlWheelShortLabel( w.key, w.index, slot.label, sizeof( slot.label ) );
 		if ( w.icon[0] ) {
 			Q_strncpyz( slot.icon, w.icon, sizeof( slot.icon ) );
@@ -107,9 +140,11 @@ void CL_RmlWheelForget( void )
 {
 	rml_wheel = nullptr;
 	rml_wheel_tried = qfalse;
+	s_wheelActiveWeaponId = 0;
 	s_wheelLastMask = -1;
 	s_wheelLastHovered = -2;
 	s_wheelLastCurrent = -1;
+	s_wheelLastAmmoHash = 0;
 }
 
 void CL_RmlWheelResetOnLeave( qboolean wantHud )
@@ -117,9 +152,11 @@ void CL_RmlWheelResetOnLeave( qboolean wantHud )
 	if ( !wantHud ) {
 		DF3_WheelReset( s_wheel );
 		s_wheelSlotCount = 0;
+		s_wheelActiveWeaponId = 0;
 		s_wheelLastMask = -1;
 		s_wheelLastHovered = -2;
 		s_wheelLastCurrent = -1;
+		s_wheelLastAmmoHash = 0;
 		if ( rml_wheel ) {
 			rml_wheel->Close();
 			rml_wheel = nullptr;
@@ -178,7 +215,24 @@ void CL_RmlWheelUp_f( void )
 		Com_Printf( "DF3WHEEL open=0 pick=%d\n", picked );
 	}
 	if ( picked > 0 ) {
-		Cbuf_AddText( va( "weapon %d\n", picked ) );
+		const char *weaponName = nullptr;
+		for ( int i = 0; i < s_wheelSlotCount; ++i ) {
+			if ( s_wheelSlots[i].weaponId == picked ) {
+				if ( s_wheelWeaponNames[i][0] ) {
+					weaponName = s_wheelWeaponNames[i];
+				}
+				break;
+			}
+		}
+		if ( weaponName ) {
+			if ( strchr( weaponName, ' ' ) != nullptr ) {
+				Cbuf_AddText( va( "use \"%s\"\n", weaponName ) );
+			} else {
+				Cbuf_AddText( va( "use %s\n", weaponName ) );
+			}
+		} else {
+			Cbuf_AddText( va( "weapon %d\n", picked ) );
+		}
 	}
 }
 
@@ -226,15 +280,20 @@ void CL_RmlWheelFrame( void )
 	}
 
 	int mask = 0;
+	unsigned int ammoHash = 0u;
 	for ( int i = 0; i < s_wheelSlotCount; ++i ) {
 		mask |= ( 1 << ( s_wheelSlots[i].weaponId & 31 ) );
+		ammoHash = ammoHash * 31u + (unsigned int)( s_wheelSlots[i].primaryAmmo + 2 )
+			+ ( s_wheelSlots[i].enabled ? 1u : 0u );
 	}
-	const int curWeapon = cl.frame.valid ? cl.frame.ps.weapon : 0;
+	const int curWeapon = s_wheelActiveWeaponId;
 
-	if ( mask != s_wheelLastMask || hovered != s_wheelLastHovered || curWeapon != s_wheelLastCurrent ) {
+	if ( mask != s_wheelLastMask || hovered != s_wheelLastHovered
+		|| curWeapon != s_wheelLastCurrent || ammoHash != s_wheelLastAmmoHash ) {
 		s_wheelLastMask = mask;
 		s_wheelLastHovered = hovered;
 		s_wheelLastCurrent = curWeapon;
+		s_wheelLastAmmoHash = ammoHash;
 
 		if ( hovered >= 0 && hovered < s_wheelSlotCount ) {
 			CL_RmlSetText( rml_wheel, "wheel-label", s_wheelSlots[hovered].label );

@@ -75,6 +75,7 @@ struct SquadMemberRuntime
 {
 	int entNum = -1;
 	bool active = false;
+	bool boundToLiveActor = false;
 	bool downed = false;
 	bool dead = false;
 	bool scripted = false;
@@ -168,6 +169,7 @@ private:
 	SquadMemberTelemetry members_[kMaxSquadMembers]{};
 	SquadMemberRuntime runtime_[kMaxSquadMembers]{};
 	PlayerDownedState downed_{};
+	float rebindAccumSec_ = 0.0f;
 };
 
 } // namespace hz_sim

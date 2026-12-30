@@ -38,7 +38,32 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "squad_command.h"
 #include "ai_unified.h"
 #include "actor_acting.h"
+#include "cloak_system.h"
 #include "zerog_system.h"
+
+#include <algorithm>
+
+namespace
+{
+
+bool CanActorStepSafely( const Actor& actor, const Vector& stepDir, float stepDist )
+{
+	const Vector probePos = actor.origin + stepDir * stepDist;
+	const Vector startUp = actor.origin + Vector( 0.0f, 0.0f, 18.0f );
+	const Vector probeUp = probePos + Vector( 0.0f, 0.0f, 18.0f );
+	const trace_t wallTr = G_Trace( startUp, actor.mins, actor.maxs, probeUp, &actor,
+									actor.edict->clipmask, false, "ActorStepWall" );
+	if ( wallTr.fraction < 0.85f || wallTr.startsolid || wallTr.allsolid )
+	{
+		return false;
+	}
+	const Vector probeDown = probePos - Vector( 0.0f, 0.0f, 48.0f );
+	const trace_t floorTr = G_Trace( probeUp, actor.mins, actor.maxs, probeDown, &actor,
+									 actor.edict->clipmask, false, "ActorStepFloor" );
+	return ( floorTr.fraction < 1.0f && !floorTr.startsolid && floorTr.plane.normal[2] >= 0.7f );
+}
+
+} // namespace
 
 //===================================================================================
 // Stimuli Control 
@@ -571,22 +596,29 @@ void Actor::ProcessActorStateMachine( void )
 					if ( dir.lengthSquared() > 1.0f )
 						{
 						dir.normalize();
-						velocity = dir * 210.0f;
+						if ( CanActorStepSafely( *this, dir, 36.0f ) )
+							{
+							velocity = dir * 210.0f;
+							}
 						}
 					}
 				}
 			}
 		}
 
-	if ( !IsScriptedPriorityLocked() && ( mode == ACTOR_MODE_AI || mode == ACTOR_MODE_IDLE ) )
+	if ( !IsScriptedPriorityLocked() &&
+		 ( mode == ACTOR_MODE_AI || mode == ACTOR_MODE_IDLE ) &&
+		 hz_sim::UnifiedAiSystem::Get().ShouldEvaluateActorTick( entnum, level.time ) )
 		{
 		hz_sim::AiDecisionContext aiCtx;
 		aiCtx.entNum = entnum;
 		aiCtx.groupId = ( actortype == IS_TEAMMATE )
 			? hz_sim::UnifiedAiSystem::kPlayerSquadGroupId
 			: GetGroupID();
-		aiCtx.faction = hz_sim::UnifiedAiSystem::InferFactionFromName(
-			targetname.c_str(), actortype == IS_TEAMMATE );
+		aiCtx.faction = inheritsFrom( "AmbientCrew" )
+			? hz_sim::AiFaction::AmbientCrew
+			: hz_sim::UnifiedAiSystem::InferFactionForActor(
+				targetname.c_str(), getArchetype().c_str(), model.c_str(), actortype == IS_TEAMMATE );
 		aiCtx.origin[0] = origin.x;
 		aiCtx.origin[1] = origin.y;
 		aiCtx.origin[2] = origin.z;
@@ -596,27 +628,29 @@ void Actor::ProcessActorStateMachine( void )
 		aiCtx.nowSec = level.time;
 		if ( Entity* curEnemy = enemyManager ? enemyManager->GetCurrentEnemy() : nullptr )
 			{
+			aiCtx.inCombat = true;
 			aiCtx.hasThreat = true;
 			aiCtx.threatEntNum = curEnemy->entnum;
 			aiCtx.threatPos[0] = curEnemy->origin.x;
 			aiCtx.threatPos[1] = curEnemy->origin.y;
 			aiCtx.threatPos[2] = curEnemy->origin.z;
 			}
-		else if ( actortype == IS_TEAMMATE )
+		if ( actortype == IS_TEAMMATE )
 			{
 			if ( Player* pl = GetPlayer( 0 ) )
 				{
 				Vector fwd;
 				pl->GetVAngles().AngleVectors( &fwd );
-				aiCtx.threatPos[0] = pl->origin.x;
-				aiCtx.threatPos[1] = pl->origin.y;
-				aiCtx.threatPos[2] = pl->origin.z;
+				aiCtx.hasPlayerPos = true;
+				aiCtx.playerPos[0] = pl->origin.x;
+				aiCtx.playerPos[1] = pl->origin.y;
+				aiCtx.playerPos[2] = pl->origin.z;
 				aiCtx.playerAimDir[0] = fwd.x;
 				aiCtx.playerAimDir[1] = fwd.y;
 				aiCtx.playerAimDir[2] = fwd.z;
 				float stepOut[3]{};
 				aiCtx.playerAimingThroughMe = hz_sim::UnifiedAiSystem::ComputeLineOfFireSidestep(
-					aiCtx.threatPos, aiCtx.playerAimDir, aiCtx.origin, stepOut );
+					aiCtx.playerPos, aiCtx.playerAimDir, aiCtx.origin, stepOut );
 				}
 			}
 		const hz_sim::AiActorIntent intent = hz_sim::UnifiedAiSystem::Get().EvaluateActorIntent( aiCtx );
@@ -628,13 +662,25 @@ void Actor::ProcessActorStateMachine( void )
 			{
 			hz_sim::ActorActingManager::Get().SetEmotion( entnum, intent.emotionTag, 0.75f );
 			}
+		if ( intent.requestCloak && actortype == IS_ENEMY )
+			{
+			auto& cloak = hz_sim::CloakSystemManager::Get();
+			if ( !cloak.IsCloakCapable( entnum ) )
+				{
+				cloak.SetCloaked( entnum, true );
+				cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
+				}
+			}
 		if ( intent.avoidingLineOfFire && intent.hasMoveTarget && velocity.lengthSquared() < 120.0f * 120.0f )
 			{
 			Vector stepDir( intent.moveTarget[0] - origin.x, intent.moveTarget[1] - origin.y, 0.0f );
 			if ( stepDir.lengthSquared() > 1.0f )
 				{
 				stepDir.normalize();
-				velocity = stepDir * intent.moveSpeed;
+				if ( CanActorStepSafely( *this, stepDir, 44.0f ) )
+					{
+					velocity = stepDir * std::min( intent.moveSpeed, 220.0f );
+					}
 				}
 			}
 		}

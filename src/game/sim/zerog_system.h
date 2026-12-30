@@ -81,6 +81,7 @@ public:
 	static constexpr float kMagLeapBaseSpeed = 850.0f;
 	static constexpr float kDefaultPullStrength = 650.0f;
 	static constexpr float kZeroGHullHalfExtent = 18.0f;
+	static constexpr int kCrisisGravityZoneBase = 8000;
 
 	// ZEROG-02: arbitrary-normal wall/ceiling mag-boot math helpers.
 	static void NormalizeOrUp( const float in[3], float out[3] );
@@ -103,6 +104,8 @@ public:
 
 	void Reset();
 	void RegisterZone( int zoneId, const float mins[3], const float maxs[3], bool gravityEnabled, bool inVacuum, bool active = true );
+	void TriggerTemporaryGravityFailure( int sectorId, const float mins[3], const float maxs[3], float durationSec );
+	void Tick( float dt );
 	void SetZoneActive( int zoneId, bool active );
 	void SetZoneGravity( int zoneId, bool enabled );
 	void SetZoneVacuum( int zoneId, bool inVacuum );
@@ -143,11 +146,19 @@ private:
 	const ZeroGZoneBox* FindZone( int zoneId ) const;
 	void SyncGeneratorToZone( const GravityGeneratorState& gen );
 
+	struct TempGravityOutage
+	{
+		int zoneId = 0;
+		int sectorId = 0;
+		float remainingSec = 0.0f;
+	};
+
 	bool globalZeroG_ = false;
 	bool globalVacuum_ = false;
 	std::vector<ZeroGZoneBox> zones_;
 	std::vector<GravityGeneratorState> generators_;
 	std::vector<BreachHazardSphere> hazards_;
+	std::vector<TempGravityOutage> tempOutages_;
 	PlayerZeroGState playerState_;
 };
 

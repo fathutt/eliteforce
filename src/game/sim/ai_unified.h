@@ -144,6 +144,8 @@ struct AiDecisionContext
 	float threatPos[3]{};
 	float threatBehindCoverSec = 0.0f;
 	bool isPlayerAlly = false;
+	bool hasPlayerPos = false;
+	float playerPos[3]{};
 	bool playerAimingThroughMe = false;
 	float playerAimDir[3]{ 1.0f, 0.0f, 0.0f };
 	bool hasSquadOrder = false;
@@ -209,6 +211,13 @@ public:
 	bool LoadFactionProfilesFromText( const char* text );
 	const FactionAiProfile& GetFactionProfile( AiFaction faction ) const;
 	static AiFaction InferFactionFromName( const char* nameOrArchetype, bool isAlly );
+	static AiFaction InferFactionForActor( const char* targetName,
+										   const char* archetype,
+										   const char* modelName,
+										   bool isAlly );
+
+	void AutoPopulateFromWorld();
+	bool ShouldEvaluateActorTick( int entNum, float nowSec );
 
 	// Layer 1: NavCostField + CoverIndex + WorldPerception
 	void RegisterHazard( const NavHazardVolume& hazard );
@@ -220,6 +229,7 @@ public:
 
 	void RegisterCoverSlot( int id, const float origin[3], const float coverNormal[3] );
 	void ClearCoverSlots();
+	int CoverSlotCount() const { return static_cast<int>( coverSlots_.size() ); }
 	int ReserveBestCover( int entNum, const float actorPos[3], const float threatPos[3], float maxRange, float outPos[3] );
 	void ReleaseCoverForEntity( int entNum );
 
@@ -261,6 +271,7 @@ private:
 	std::vector<CoverSlot> coverSlots_;
 	std::vector<SoundStimulus> sounds_;
 	std::vector<AiGroupBlackboard> groups_;
+	std::array<float, 1024> lastEvalTimeSec_{};
 };
 
 } // namespace hz_sim

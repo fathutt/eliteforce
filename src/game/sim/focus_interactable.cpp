@@ -16,6 +16,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
 #include "archive.h"
+#include "doors.h"
 #endif
 
 namespace hz_sim
@@ -63,6 +64,114 @@ void FocusInteractableManager::Reset()
 {
 	entries_.clear();
 	current_ = FocusedTargetState{};
+}
+
+void FocusInteractableManager::AutoPopulateFromWorld()
+{
+#ifdef HAZARD_SIM_MODULE
+	// Matches DOOR_AUTO_OPEN (64) and DOOR_TARGETED (128) in doors.cpp.
+	constexpr int kDoorAutoOpenFlag = 64;
+	constexpr int kDoorTargetedFlag = 128;
+	constexpr size_t kMaxAutoEntries = 512;
+
+	entries_.clear();
+	current_ = FocusedTargetState{};
+
+	for ( int i = 1; i < globals.num_entities && entries_.size() < kMaxAutoEntries; ++i )
+	{
+		const gentity_t* ge = &g_entities[i];
+		if ( !ge->inuse || !ge->entity )
+		{
+			continue;
+		}
+		Entity* ent = ge->entity;
+		if ( ent->deadflag || ent->hidden() )
+		{
+			continue;
+		}
+
+		FocusInteractableEntry entry{};
+		entry.entNum = ent->entnum;
+		entry.active = true;
+
+		bool matched = false;
+		bool useCrewEyeHeight = false;
+
+		if ( ent->inheritsFrom( "AmbientCrew" ) )
+		{
+			entry.primaryKind = FocusInteractKind::Talk;
+			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 160.0f;
+			useCrewEyeHeight = true;
+			matched = true;
+		}
+		else if ( ent->inheritsFrom( "EpsTerminal" ) )
+		{
+			entry.primaryKind = FocusInteractKind::TricorderHack;
+			entry.actionMask = FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 192.0f;
+			matched = true;
+		}
+		else if ( ent->inheritsFrom( "HolodeckTerminal" ) )
+		{
+			entry.primaryKind = FocusInteractKind::Use;
+			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 192.0f;
+			matched = true;
+		}
+		else if ( ent->inheritsFrom( "BorgAlcove" ) )
+		{
+			entry.primaryKind = FocusInteractKind::PhaserCut;
+			entry.actionMask = FOCUS_ACT_PHASER_CUT | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 256.0f;
+			matched = true;
+		}
+		else if ( ent->inheritsFrom( "HullBreachWindow" ) )
+		{
+			entry.primaryKind = FocusInteractKind::TricorderRepair;
+			entry.actionMask = FOCUS_ACT_TRICORDER_REPAIR | FOCUS_ACT_PHASER_WELD;
+			entry.maxRange = 256.0f;
+			matched = true;
+		}
+		else if ( ent->inheritsFrom( "Dispenser" ) ||
+				  ( ent->inheritsFrom( "TriggerUse" ) && !ent->inheritsFrom( "TriggerHurt" ) ) )
+		{
+			entry.primaryKind = FocusInteractKind::Use;
+			entry.actionMask = FOCUS_ACT_USE_TALK;
+			entry.maxRange = 160.0f;
+			matched = true;
+		}
+		else if ( ent->isSubclassOf( Door ) &&
+				  ( ent->spawnflags & kDoorTargetedFlag ) == 0 &&
+				  ( ent->spawnflags & kDoorAutoOpenFlag ) == 0 )
+		{
+			entry.primaryKind = FocusInteractKind::Use;
+			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_HACK;
+			entry.maxRange = 160.0f;
+			matched = true;
+		}
+
+		if ( !matched )
+		{
+			continue;
+		}
+
+		Vector pos = ent->centroid;
+		if ( useCrewEyeHeight )
+		{
+			pos = ent->origin + Vector( 0.0f, 0.0f, 52.0f );
+		}
+		else if ( pos.lengthSquared() < 1.0f )
+		{
+			const Vector mid = ( ent->absmin + ent->absmax ) * 0.5f;
+			pos = ( mid.lengthSquared() >= 1.0f ) ? mid : ent->origin;
+		}
+		entry.worldPos[0] = pos.x;
+		entry.worldPos[1] = pos.y;
+		entry.worldPos[2] = pos.z;
+		RegisterInteractable( entry );
+	}
+#endif
 }
 
 void FocusInteractableManager::RegisterInteractable( const FocusInteractableEntry& entry )
@@ -141,9 +250,33 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 		{
 			continue;
 		}
-		const float dx = e.worldPos[0] - eyePos[0];
-		const float dy = e.worldPos[1] - eyePos[1];
-		const float dz = e.worldPos[2] - eyePos[2];
+		float entryPos[3] = { e.worldPos[0], e.worldPos[1], e.worldPos[2] };
+#ifdef HAZARD_SIM_MODULE
+		if ( e.entNum >= 0 && e.entNum < MAX_GENTITIES )
+		{
+			const gentity_t* ge = &g_entities[e.entNum];
+			if ( !ge->inuse || !ge->entity || ge->entity->deadflag || ge->entity->hidden() )
+			{
+				continue;
+			}
+			const Entity* ent = ge->entity;
+			if ( ent->inheritsFrom( "AmbientCrew" ) )
+			{
+				entryPos[0] = ent->origin.x;
+				entryPos[1] = ent->origin.y;
+				entryPos[2] = ent->origin.z + 52.0f;
+			}
+			else if ( ent->centroid.lengthSquared() > 1.0f )
+			{
+				entryPos[0] = ent->centroid.x;
+				entryPos[1] = ent->centroid.y;
+				entryPos[2] = ent->centroid.z;
+			}
+		}
+#endif
+		const float dx = entryPos[0] - eyePos[0];
+		const float dy = entryPos[1] - eyePos[1];
+		const float dz = entryPos[2] - eyePos[2];
 		const float dist = std::sqrt( dx * dx + dy * dy + dz * dz );
 		if ( dist < 1.0f || dist > e.maxRange )
 		{
@@ -166,9 +299,9 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 			best.valid = true;
 			best.kind = kind;
 			best.entNum = e.entNum;
-			best.worldPos[0] = e.worldPos[0];
-			best.worldPos[1] = e.worldPos[1];
-			best.worldPos[2] = e.worldPos[2];
+			best.worldPos[0] = entryPos[0];
+			best.worldPos[1] = entryPos[1];
+			best.worldPos[2] = entryPos[2];
 			best.actionMask = e.actionMask;
 			best.progressPct = e.progressPct;
 		}

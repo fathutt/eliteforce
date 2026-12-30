@@ -121,6 +121,7 @@ public:
 private:
 	CombatHitPipeline();
 	std::array<MaterialResponse, static_cast<size_t>( SurfaceMaterialKind::Count )> table_{};
+	int lastConsoleCascadeMs_ = -10000;
 };
 
 } // namespace hz_sim

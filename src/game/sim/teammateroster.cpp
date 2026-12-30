@@ -326,8 +326,9 @@ void TeammateRoster::update(void)
 				tel.healthPct = std::clamp( static_cast<int>( ( mate->health / maxHp ) * 100.0f + 0.5f ), 0, 100 );
 				tel.shieldPct = 100;
 				const hz_sim::SquadMemberRuntime* rt = sq.GetMemberRuntime( i );
-				if ( mate->deadflag )
+				if ( mate->deadflag || mate->health <= 0.0f )
 				{
+					tel.healthPct = 0;
 					tel.status = hz_sim::SQUAD_STATUS_DEAD;
 					sq.SetMemberDead( i, true );
 				}
@@ -348,6 +349,10 @@ void TeammateRoster::update(void)
 					tel.status = ( status == HEALTHY_STATUS ) ? hz_sim::SQUAD_STATUS_READY : hz_sim::SQUAD_STATUS_INJURED;
 				}
 				sq.SetMemberTelemetry( i, tel );
+			}
+			else
+			{
+				hz_sim::SquadCommandManager::Get().SetMemberDead( i, true );
 			}
 		}
 	}

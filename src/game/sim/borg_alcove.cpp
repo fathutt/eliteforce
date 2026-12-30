@@ -305,6 +305,7 @@ BorgAlcove::BorgAlcove()
 	takedamage = DAMAGE_YES;
 	setMoveType( MOVETYPE_NONE );
 	setSolidType( SOLID_BBOX );
+	setContents( CONTENTS_SOLID | CONTENTS_BODY );
 	setSize( Vector( -24.0f, -24.0f, 0.0f ), Vector( 24.0f, 24.0f, 96.0f ) );
 	turnThinkOn();
 }

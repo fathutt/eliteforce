@@ -263,6 +263,31 @@ struct PlayerSnapshot
 	int holoMode = 0;
 	bool holoMalfunction = false;
 
+	// Owned arsenal, inventory, optical zoom, and interactable hint (CAMP-02).
+	struct WeaponSlotSnapshot
+	{
+		std::string name;
+		std::string displayName;
+		int ammo = -1;
+		int maxAmmo = 0;
+		bool active = false;
+		bool available = false;
+		std::string icon;
+	};
+	std::vector<WeaponSlotSnapshot> ownedWeapons;
+	struct InventorySlotSnapshot
+	{
+		std::string name;
+		int count = 1;
+		std::string icon;
+	};
+	std::vector<InventorySlotSnapshot> ownedInventory;
+	int activeWeaponIndex = -1;
+	uint32_t weaponsMask = 0;
+	int zoomMode = 0;
+	float zoomFov = 0.0f;
+	std::string useableHint;
+
 	// Mission failure state (FIX-09).
 	bool missionFailed = false;
 	std::string missionFailedReason;

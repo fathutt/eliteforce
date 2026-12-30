@@ -40,7 +40,7 @@ campaign {
 			subtitle: "Holodeck Borg Cube Assault & Hazard Team Briefing"
 			map: s01e01_borg_prologue
 			parts: borg1, borg2, holodeck
-			ambient_set: "borg_corridor", "borgchasm"
+			ambient_set: "borg_sphere_corridor", "borgchasm"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.08 0.27 0.13"
@@ -158,7 +158,7 @@ campaign {
 			map: s01e05_borg_cube
 			parts: borg3, borg4, borg5, borg6
 			legacy_maps: voy13, voy14
-			ambient_set: "borg_corridor", "borgchasm"
+			ambient_set: "borg_sphere_corridor", "borgchasm"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.08 0.28 0.13"
@@ -274,7 +274,7 @@ campaign {
 			map: s01e09_borg_sphere
 			parts: m1l1a-borg_sphere, m1l1b-borg_sphere, m1l1c-borg_sphere, m1l2a-borg_sphere, m1l2b-borg_sphere, m1l2c-borg_sphere, m1l3-borg_boss
 			legacy_maps: m0-intro, m1l1-borg_sphere, m1l2-borg_sphere
-			ambient_set: "borg_corridor", "borgchasm"
+			ambient_set: "borg_sphere_corridor", "borgchasm"
 			atmosphere {
 				height_fog: yes
 				height_fog_color: "0.08 0.29 0.14"

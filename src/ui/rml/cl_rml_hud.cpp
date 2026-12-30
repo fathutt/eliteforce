@@ -242,9 +242,12 @@ void CL_RmlZoom( void )
 		return;
 	}
 
-	const char *zoomName = DF3_HudZoomModeName( hud.zoomMode );
-	const bool tricorderOn = ( hud.viewModeMask & ~1u ) != 0;
-	const bool anyOverlay = ( zoomName != nullptr ) || ( hud.turretOverlay != 0 ) || tricorderOn;
+	const bool inGameplay = ( hud.mode != HUDMODE_NONE )
+		&& ( cls.state != CA_CINEMATIC )
+		&& !CL_IsRunningInGameCinematic();
+	const char *zoomName = inGameplay ? DF3_HudZoomModeName( hud.zoomMode ) : nullptr;
+	const bool tricorderOn = inGameplay && ( ( hud.viewModeMask & ~1u ) != 0 );
+	const bool anyOverlay = ( zoomName != nullptr ) || ( inGameplay && hud.turretOverlay != 0 ) || tricorderOn;
 
 	if ( cl_hudTrace && cl_hudTrace->integer
 		&& ( hud.zoomMode != s_zoomTraceLastMode
@@ -327,9 +330,10 @@ void CL_RmlZoom( void )
 		CL_RmlSetText( rml_zoom, "zoom-tricorder-map", mapStatus );
 	}
 
+	const int effectiveZoomFov = ( hud.zoomFov > 0 ) ? hud.zoomFov : 40;
 	if ( hud.zoomMode == 1 ) {
 		char magBuf[16];
-		DF3_HudFormatMagnification( hud.zoomFov, magBuf, sizeof( magBuf ) );
+		DF3_HudFormatMagnification( effectiveZoomFov, magBuf, sizeof( magBuf ) );
 		CL_RmlSetText( rml_zoom, "zoom-mag", magBuf );
 		const int yaw = DF3_HudNormalizeYaw( hud.viewYaw );
 		CL_RmlSetText( rml_zoom, "zoom-compass", va( "%s %03d", DF3_HudCompassCardinal( yaw ), yaw ) );
@@ -337,7 +341,7 @@ void CL_RmlZoom( void )
 		CL_RmlSetMeter( rml_zoom, "zoom-binoc-fill", battPct, battLow );
 	} else if ( hud.zoomMode == 2 ) {
 		char magBuf[16];
-		DF3_HudFormatMagnification( hud.zoomFov, magBuf, sizeof( magBuf ) );
+		DF3_HudFormatMagnification( effectiveZoomFov, magBuf, sizeof( magBuf ) );
 		CL_RmlSetText( rml_zoom, "zoom-disp-mag", magBuf );
 		CL_RmlSetText( rml_zoom, "zoom-charge-pct", va( "%d%%", hud.zoomCharge ) );
 		CL_RmlSetMeter( rml_zoom, "zoom-charge-fill", hud.zoomCharge, false );
@@ -553,7 +557,17 @@ void CL_RmlHud( void )
 	if ( Rml::Element *rowBatt = rml_hud->GetElementById( "row-battery" ) ) {
 		rowBatt->SetClass( "low", battLow );
 	}
-	rml_hud->SetClass( "use-hint", hud.useableHint != 0 );
+	const bool showUseHint = ( hud.useableHint != 0 ) && ( hud.mode != HUDMODE_NONE );
+	rml_hud->SetClass( "use-hint", showUseHint );
+	if ( showUseHint ) {
+		const char *hintLabel = DF3_HudContextMarkerLabel( hud.useableHint );
+		if ( hintLabel ) {
+			CL_RmlSetText( rml_hud, "hud-use",
+				va( "[%s] %s", DF3_HudContextMarkerKey( hud.useableHint ), hintLabel ) );
+		} else {
+			CL_RmlSetText( rml_hud, "hud-use", CL_RmlText( "ENGINE_HUD_USE" ) );
+		}
+	}
 
 	// EF2 LCARS weapon/ammo/reserve bars and mission objective toast (UI-01).
 	CL_RmlSetText( rml_hud, "hud-weapon", hud.weaponName[0] ? hud.weaponName : "STARFLEET ISSUE" );

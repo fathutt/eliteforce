@@ -58,8 +58,11 @@
 void Hz_ResetPlayerReviveBackup();
 void Hz_ArchivePlayerReviveBackup( Archiver& arc );
 
+static int gLastDeckAlertLevel = -1;
+
 void Hz_ResetLevelManagers()
 {
+	gLastDeckAlertLevel = -1;
 	hz_sim::BorgAdaptationManager::Get().Reset();
 	hz_sim::BorgAlcoveRegistry::Get().Reset();
 	hz_sim::ZeroGSystem::Get().Reset();
@@ -517,7 +520,6 @@ extern "C" void G_SpawnEntities( const char *mapname, const char *entities, int 
 		if ( !LoadingServer )
 		{
 			Hz_ResetLevelManagers();
-			hz_sim::HubScheduleManager::Get().LoadDefaultScript();
 		}
 		level.NewMap( mapname, entities, levelTime );
 		if ( !LoadingServer )
@@ -549,6 +551,10 @@ extern "C" void G_PostLoad( void )
 	try
 	{
 		level.postLoad();
+		if ( hz_sim::UnifiedAiSystem::Get().CoverSlotCount() == 0 )
+		{
+			hz_sim::UnifiedAiSystem::Get().AutoPopulateFromWorld();
+		}
 	}
 
 	catch( const char *error )
@@ -1598,17 +1604,33 @@ extern "C" void G_RunFrame( int levelTime, int frameTime )
 				? level.frametime
 				: ( static_cast<float>( frameTime ) * 0.001f );
 			hz_sim::HullBreachManager::Get().Tick( dt );
+			hz_sim::ZeroGSystem::Get().Tick( dt );
+			hz_sim::TransporterEnhancerManager::Get().Tick( dt );
 			hz_sim::DmgCascadeManager::Get().Tick( levelTime );
 			hz_sim::CloakSystemManager::Get().Tick( dt );
 			hz_sim::SquadCommandManager::Get().Tick( dt );
 			hz_sim::UnifiedAiSystem::Get().Tick( level.time );
+			hz_sim::HolodeckSimManager::Get().Tick( dt, level.time );
 			if ( Player* pl = GetPlayer( 0 ) )
 			{
 				pl->UpdateSquadAndProgressionFrame( dt );
 				const float pPos[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
 				auto& director = hz_sim::ShipCrisisDirector::Get();
 				director.SetPausedForScripted( level.cinematic != 0 );
-				director.Tick( dt, levelTime, pPos, hz_sim::EpsGridManager::Get().AreForcefieldsPowered() );
+				const bool ffBlocking = hz_sim::ShipCrisisDirector::HasBlockingForcefieldNearPlayer( pPos );
+				director.Tick( dt, levelTime, pPos, ffBlocking );
+				std::vector<hz_sim::CrisisDispatchedEvent> crisisEvs;
+				director.PopDispatchedEvents( crisisEvs );
+				for ( const auto& cev : crisisEvs )
+				{
+					hz_sim::ShipCrisisDirector::ExecuteDispatchedCrisisInWorld( cev, pPos, levelTime );
+				}
+				const int deckAlert = static_cast<int>( hz_sim::ShipDeckGraph::Get().GetAlertAtPoint( pPos ) );
+				if ( gLastDeckAlertLevel >= 0 && deckAlert != gLastDeckAlertLevel )
+				{
+					hz_sim::HubScheduleManager::Get().SetRedAlert( deckAlert >= 2 );
+				}
+				gLastDeckAlertLevel = deckAlert;
 			}
 		}
 		

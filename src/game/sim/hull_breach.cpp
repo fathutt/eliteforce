@@ -10,6 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "hull_breach.h"
 #include "eps_grid.h"
+#include "ship_deck_graph.h"
 #include "zerog_system.h"
 
 #include <algorithm>
@@ -328,6 +329,14 @@ void HullBreachManager::Archive( Archiver& arc )
 		arc.ArchiveFloat( &w.pullRadius );
 		arc.ArchiveFloat( &w.pullStrength );
 	}
+	if ( arc.Loading() )
+	{
+		for ( const HullBreachState& w : windows_ )
+		{
+			ZeroGSystem::Get().RegisterBreachHazard(
+				w.id, w.origin, w.pullRadius, w.stage == HullBreachStage::Breached );
+		}
+	}
 #else
 	(void)arc;
 #endif
@@ -387,6 +396,7 @@ public:
 	virtual void Archive( Archiver& arc );
 
 private:
+	Vector EffectiveOrigin() const;
 	void SyncVisualStage( hz_sim::HullBreachStage st );
 	hz_sim::HullBreachStage lastStage_ = hz_sim::HullBreachStage::Intact;
 };
@@ -416,6 +426,20 @@ HullBreachWindow::HullBreachWindow()
 	PostEvent( EV_HullBreach_PostSpawn, EV_POSTSPAWN );
 }
 
+Vector HullBreachWindow::EffectiveOrigin() const
+{
+	// Brush submodels without an origin brush report (0,0,0); fall back to centroid/bounds center.
+	if ( origin.lengthSquared() >= 1e-2f )
+	{
+		return origin;
+	}
+	if ( centroid.lengthSquared() >= 1e-2f )
+	{
+		return centroid;
+	}
+	return ( absmin + absmax ) * 0.5f;
+}
+
 void HullBreachWindow::PostSpawn( Event* )
 {
 	if ( health <= 0.0f )
@@ -423,8 +447,11 @@ void HullBreachWindow::PostSpawn( Event* )
 		health = 100.0f;
 	}
 	max_health = health;
-	const float pos[3] = { origin.x, origin.y, origin.z };
+	const Vector eff = EffectiveOrigin();
+	const float pos[3] = { eff.x, eff.y, eff.z };
 	hz_sim::HullBreachManager::Get().RegisterWindow( entnum, pos, max_health );
+	auto& deck = hz_sim::ShipDeckGraph::Get();
+	deck.AttachBreach( deck.FindSectorAtPoint( pos ), entnum );
 	turnThinkOn();
 }
 
@@ -476,7 +503,8 @@ void HullBreachWindow::Think()
 void HullBreachWindow::OnDamage( Event* ev )
 {
 	const float dmgVal = ( ev->NumArgs() >= 1 ) ? ev->GetFloat( 1 ) : 25.0f;
-	const float pos[3] = { origin.x, origin.y, origin.z };
+	const Vector eff = EffectiveOrigin();
+	const float pos[3] = { eff.x, eff.y, eff.z };
 	auto& hb = hz_sim::HullBreachManager::Get();
 	hb.RegisterWindow( entnum, pos, max_health );
 	const hz_sim::HullBreachStage st = hb.ApplyDamage( entnum, dmgVal );
@@ -489,7 +517,8 @@ void HullBreachWindow::OnDamage( Event* ev )
 
 void HullBreachWindow::OnKilled( Event* )
 {
-	const float pos[3] = { origin.x, origin.y, origin.z };
+	const Vector eff = EffectiveOrigin();
+	const float pos[3] = { eff.x, eff.y, eff.z };
 	auto& hb = hz_sim::HullBreachManager::Get();
 	hb.RegisterWindow( entnum, pos, max_health );
 	SyncVisualStage( hb.ApplyDamage( entnum, max_health + 100.0f ) );
@@ -497,7 +526,8 @@ void HullBreachWindow::OnKilled( Event* )
 
 void HullBreachWindow::OnUse( Event* )
 {
-	const float pos[3] = { origin.x, origin.y, origin.z };
+	const Vector eff = EffectiveOrigin();
+	const float pos[3] = { eff.x, eff.y, eff.z };
 	auto& hb = hz_sim::HullBreachManager::Get();
 	hb.TryFieldRepairAt( pos, 40.0f, 128.0f );
 	if ( const hz_sim::HullBreachState* st = hb.GetWindow( entnum ) )
@@ -510,7 +540,8 @@ void HullBreachWindow::OnUse( Event* )
 void HullBreachWindow::RepairEvent( Event* ev )
 {
 	const float amount = ( ev->NumArgs() > 0 ) ? ev->GetFloat( 1 ) : 100.0f;
-	const float pos[3] = { origin.x, origin.y, origin.z };
+	const Vector eff = EffectiveOrigin();
+	const float pos[3] = { eff.x, eff.y, eff.z };
 	auto& hb = hz_sim::HullBreachManager::Get();
 	hb.TryFieldRepairAt( pos, amount, 128.0f );
 	if ( const hz_sim::HullBreachState* st = hb.GetWindow( entnum ) )
@@ -528,7 +559,8 @@ void HullBreachWindow::SealEvent( Event* )
 
 void HullBreachWindow::BreachEvent( Event* )
 {
-	const float pos[3] = { origin.x, origin.y, origin.z };
+	const Vector eff = EffectiveOrigin();
+	const float pos[3] = { eff.x, eff.y, eff.z };
 	auto& hb = hz_sim::HullBreachManager::Get();
 	hb.RegisterWindow( entnum, pos, max_health );
 	SyncVisualStage( hb.ApplyDamage( entnum, max_health + 100.0f ) );

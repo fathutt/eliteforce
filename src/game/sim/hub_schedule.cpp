@@ -120,7 +120,7 @@ int HubScheduleManager::LoadFromScriptText( const char* text )
 		}
 		std::istringstream ls( line );
 		std::string tok0;
-		if ( !( ls >> tok0 ) || tok0 == "{" || tok0 == "}" )
+		if ( !( ls >> tok0 ) || tok0 == "{" || tok0 == "}" || tok0[0] == '@' )
 		{
 			continue;
 		}
@@ -148,6 +148,7 @@ int HubScheduleManager::LoadFromScriptText( const char* text )
 
 bool HubScheduleManager::LoadDefaultScript()
 {
+	entries_.clear();
 #ifdef HAZARD_SIM_MODULE
 	static constexpr const char* kCandidates[] = {
 		"hub_schedule.dfscript",

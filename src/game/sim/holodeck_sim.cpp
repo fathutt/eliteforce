@@ -17,6 +17,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <algorithm>
 
 #ifdef HAZARD_SIM_MODULE
+#include "actor.h"
 #include "archive.h"
 #include "borg_adapt.h"
 #include "level.h"
@@ -76,6 +77,8 @@ void HolodeckSimManager::Reset()
 	wave_ = 0;
 	zoneOrigin_[0] = zoneOrigin_[1] = zoneOrigin_[2] = 0.0f;
 	hasZoneOrigin_ = false;
+	hadActiveEnemiesInWave_ = false;
+	waveClearDelaySec_ = 0.0f;
 	SyncZeroGZone();
 }
 
@@ -95,6 +98,8 @@ void HolodeckSimManager::SetMode( HolodeckMode mode )
 {
 	mode_ = mode;
 	wave_ = ( mode == HolodeckMode::Idle ) ? 0 : 1;
+	hadActiveEnemiesInWave_ = false;
+	waveClearDelaySec_ = 0.0f;
 	SyncZeroGZone();
 #ifdef HAZARD_SIM_MODULE
 	if ( mode == HolodeckMode::BorgLab )
@@ -137,6 +142,68 @@ void HolodeckSimManager::AdvanceWave()
 int HolodeckSimManager::GetWave() const
 {
 	return wave_;
+}
+
+void HolodeckSimManager::Tick( float dt, float levelTime )
+{
+	(void)levelTime;
+#ifdef HAZARD_SIM_MODULE
+	if ( dt <= 0.0f || ( mode_ != HolodeckMode::CombatTraining && mode_ != HolodeckMode::BorgLab ) )
+	{
+		return;
+	}
+	int activeEnemies = 0;
+	const float maxDistSq = ( kHolodeckZeroGHalfExtent * 2.0f ) * ( kHolodeckZeroGHalfExtent * 2.0f );
+	for ( gentity_t* ed = active_edicts.next; ed != &active_edicts; ed = ed->next )
+	{
+		if ( !ed->inuse || !ed->entity || !ed->entity->isSubclassOf( Actor ) )
+		{
+			continue;
+		}
+		Actor* act = static_cast<Actor*>( ed->entity );
+		if ( act->actortype != IS_ENEMY || act->deadflag || act->health <= 0.0f || act->IsActorDowned() )
+		{
+			continue;
+		}
+		if ( hasZoneOrigin_ )
+		{
+			const float dx = act->origin.x - zoneOrigin_[0];
+			const float dy = act->origin.y - zoneOrigin_[1];
+			const float dz = act->origin.z - zoneOrigin_[2];
+			if ( dx * dx + dy * dy + dz * dz > maxDistSq )
+			{
+				continue;
+			}
+		}
+		++activeEnemies;
+	}
+
+	if ( activeEnemies > 0 )
+	{
+		hadActiveEnemiesInWave_ = true;
+		waveClearDelaySec_ = 0.0f;
+	}
+	else if ( hadActiveEnemiesInWave_ )
+	{
+		waveClearDelaySec_ += dt;
+		if ( waveClearDelaySec_ >= 1.5f )
+		{
+			AdvanceWave();
+			hadActiveEnemiesInWave_ = false;
+			waveClearDelaySec_ = 0.0f;
+			if ( mode_ == HolodeckMode::BorgLab )
+			{
+				BorgAdaptationManager::Get().Reset();
+			}
+			if ( Player* pl = GetPlayer( 0 ) )
+			{
+				pl->Sound( "snd_use", CHAN_ITEM );
+			}
+		}
+	}
+#else
+	(void)dt;
+#endif
 }
 
 bool HolodeckSimManager::IsZeroGLinkActive() const

@@ -1084,8 +1084,11 @@ float SensoryPerception::GetVisionDistance()
 	if ( act )
 	{
 		const float obsPos[3] = { act->origin.x, act->origin.y, act->origin.z };
-		const hz_sim::AiFaction faction = hz_sim::UnifiedAiSystem::InferFactionFromName(
-			act->targetname.c_str(), act->actortype == IS_TEAMMATE );
+		const hz_sim::AiFaction faction = act->inheritsFrom( "AmbientCrew" )
+			? hz_sim::AiFaction::AmbientCrew
+			: hz_sim::UnifiedAiSystem::InferFactionForActor(
+				act->targetname.c_str(), act->getArchetype().c_str(), act->model.c_str(),
+				act->actortype == IS_TEAMMATE );
 		return hz_sim::UnifiedAiSystem::Get().ComputeEffectiveVisionRange(
 			_vision_distance, obsPos, obsPos, -1, faction );
 	}

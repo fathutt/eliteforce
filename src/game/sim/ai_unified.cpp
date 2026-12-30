@@ -22,6 +22,10 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
 #include "archive.h"
+#include "helper_node.h"
+#include "navigate.h"
+
+extern Container<HelperNode*> HelperNodes;
 #endif
 
 namespace hz_sim
@@ -68,6 +72,7 @@ float DistSq3( const float a[3], const float b[3] )
 
 UnifiedAiSystem::UnifiedAiSystem()
 {
+	lastEvalTimeSec_.fill( -1.0f );
 	LoadDefaultFactionProfiles();
 }
 
@@ -83,6 +88,7 @@ void UnifiedAiSystem::Reset()
 	coverSlots_.clear();
 	sounds_.clear();
 	groups_.clear();
+	lastEvalTimeSec_.fill( -1.0f );
 	LoadDefaultFactionProfiles();
 }
 
@@ -242,6 +248,169 @@ AiFaction UnifiedAiSystem::InferFactionFromName( const char* nameOrArchetype, bo
 		return AiFaction::HazardTeam;
 	}
 	return AiFaction::Generic;
+}
+
+AiFaction UnifiedAiSystem::InferFactionForActor( const char* targetName,
+												 const char* archetype,
+												 const char* modelName,
+												 bool isAlly )
+{
+	const char* candidates[3] = { modelName, archetype, targetName };
+	for ( const char* s : candidates )
+	{
+		if ( !s || !s[0] ) continue;
+		const AiFaction f = InferFactionFromName( s, false );
+		if ( f != AiFaction::Generic )
+		{
+			return ( isAlly && f == AiFaction::Klingon ) ? AiFaction::HazardTeam : f;
+		}
+	}
+	if ( isAlly )
+	{
+		for ( const char* s : candidates )
+		{
+			if ( !s || !s[0] ) continue;
+			const std::string low = ToLowerStr( s );
+			if ( low.find( "crew" ) != std::string::npos || low.find( "ambient" ) != std::string::npos )
+			{
+				return AiFaction::AmbientCrew;
+			}
+		}
+		return AiFaction::HazardTeam;
+	}
+	return AiFaction::Generic;
+}
+
+bool UnifiedAiSystem::ShouldEvaluateActorTick( int entNum, float nowSec )
+{
+	if ( entNum < 0 || entNum >= static_cast<int>( lastEvalTimeSec_.size() ) )
+	{
+		return true;
+	}
+	const float prev = lastEvalTimeSec_[static_cast<size_t>( entNum )];
+	if ( prev >= 0.0f && std::fabs( nowSec - prev ) < 1e-4f )
+	{
+		return false;
+	}
+	lastEvalTimeSec_[static_cast<size_t>( entNum )] = nowSec;
+	return true;
+}
+
+void UnifiedAiSystem::AutoPopulateFromWorld()
+{
+#ifdef HAZARD_SIM_MODULE
+	constexpr int kMaxAutoCoverSlots = 256;
+	constexpr float kMinNodeSpacingSq = 192.0f * 192.0f;
+
+	ClearCoverSlots();
+	int nextId = 1;
+
+	auto isSpacedEnough = [&]( const float pos[3] ) -> bool {
+		for ( const CoverSlot& existing : coverSlots_ )
+		{
+			if ( DistSq3( existing.origin, pos ) < kMinNodeSpacingSq )
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+
+	// 1. Prefer authored Ritual cover/combat/sniper HelperNodes.
+	for ( int i = 1; i <= HelperNodes.NumObjects() && static_cast<int>( coverSlots_.size() ) < kMaxAutoCoverSlots; ++i )
+	{
+		HelperNode* node = HelperNodes.ObjectAt( i );
+		if ( !node ) continue;
+		const bool isCover = node->isOfType( NODETYPE_COVER | NODETYPE_COMBAT | NODETYPE_SNIPER ) ||
+							 node->isCoverActive();
+		if ( !isCover ) continue;
+
+		const float pos[3] = { node->origin.x, node->origin.y, node->origin.z };
+		Vector fwd;
+		node->angles.AngleVectors( &fwd );
+		float nrm[3] = { fwd.x, fwd.y, 0.0f };
+		const float len = std::sqrt( nrm[0] * nrm[0] + nrm[1] * nrm[1] );
+		if ( len > 1e-3f )
+		{
+			nrm[0] /= len;
+			nrm[1] /= len;
+		}
+		else
+		{
+			nrm[0] = 1.0f;
+			nrm[1] = 0.0f;
+		}
+		RegisterCoverSlot( nextId++, pos, nrm );
+	}
+
+	// 2. Backfill from world PathNodes adjacent to solid cover geometry (covers EF1 & sparse EF2 maps).
+	const int pathCount = thePathManager.NumNodes();
+	static const float kDirs[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+	for ( int i = 0; i < pathCount && static_cast<int>( coverSlots_.size() ) < kMaxAutoCoverSlots; ++i )
+	{
+		PathNode* pn = thePathManager.GetNode( i );
+		if ( !pn ) continue;
+		const float pos[3] = { pn->origin.x, pn->origin.y, pn->origin.z };
+		if ( !isSpacedEnough( pos ) ) continue;
+
+		// Probe 4 cardinal directions at waist height to find a real shielding wall/crate normal.
+		bool foundWall = false;
+		float bestFrac = 1.0f;
+		float coverNrm[3] = { 1.0f, 0.0f, 0.0f };
+		vec3_t start = { pos[0], pos[1], pos[2] + 32.0f };
+		for ( int d = 0; d < 4; ++d )
+		{
+			vec3_t end = { pos[0] + kDirs[d][0] * 144.0f, pos[1] + kDirs[d][1] * 144.0f, pos[2] + 32.0f };
+			trace_t tr{};
+			gi.trace( &tr, start, vec3_origin, vec3_origin, end, ENTITYNUM_NONE, MASK_SOLID, qfalse );
+			if ( tr.fraction < bestFrac && !tr.startsolid && !tr.allsolid )
+			{
+				bestFrac = tr.fraction;
+				// coverNormal points from the slot toward the blocking cover/threat.
+				coverNrm[0] = kDirs[d][0];
+				coverNrm[1] = kDirs[d][1];
+				coverNrm[2] = 0.0f;
+				foundWall = true;
+			}
+		}
+		if ( foundWall )
+		{
+			RegisterCoverSlot( nextId++, pos, coverNrm );
+		}
+	}
+
+	// 3. Fallback for sparse/stitched worlds: derive tactical cover points near combat Actors/Doors.
+	if ( static_cast<int>( coverSlots_.size() ) < 32 )
+	{
+		for ( int e = 1; e < globals.num_entities && static_cast<int>( coverSlots_.size() ) < kMaxAutoCoverSlots; ++e )
+		{
+			const gentity_t* ge = &g_entities[e];
+			if ( !ge->inuse || !ge->entity ) continue;
+			Entity* ent = ge->entity;
+			if ( !ent->isSubclassOf( Actor ) && !ent->isSubclassOf( Door ) ) continue;
+			const float pos[3] = { ent->origin.x, ent->origin.y, ent->origin.z };
+			if ( !isSpacedEnough( pos ) ) continue;
+			vec3_t start = { pos[0], pos[1], pos[2] + 32.0f };
+			for ( int d = 0; d < 4; ++d )
+			{
+				vec3_t end = { pos[0] + kDirs[d][0] * 160.0f, pos[1] + kDirs[d][1] * 160.0f, pos[2] + 32.0f };
+				trace_t tr{};
+				gi.trace( &tr, start, vec3_origin, vec3_origin, end, e, MASK_SOLID, qfalse );
+				if ( tr.fraction < 1.0f && tr.fraction > 0.15f && !tr.startsolid && !tr.allsolid )
+				{
+					const float standPos[3] = {
+						pos[0] + kDirs[d][0] * ( 160.0f * tr.fraction - 24.0f ),
+						pos[1] + kDirs[d][1] * ( 160.0f * tr.fraction - 24.0f ),
+						pos[2]
+					};
+					const float coverNrm[3] = { kDirs[d][0], kDirs[d][1], 0.0f };
+					RegisterCoverSlot( nextId++, standPos, coverNrm );
+					break;
+				}
+			}
+		}
+	}
+#endif
 }
 
 void UnifiedAiSystem::RegisterHazard( const NavHazardVolume& hazard )
@@ -694,8 +863,9 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	// 3. Friendly ally line-of-fire avoidance (never block player's aim).
 	if ( ctx.isPlayerAlly && ctx.playerAimingThroughMe )
 	{
+		const float* aimOrigin = ctx.hasPlayerPos ? ctx.playerPos : ctx.threatPos;
 		float sidestep[3]{};
-		if ( ComputeLineOfFireSidestep( ctx.threatPos, ctx.playerAimDir, ctx.origin, sidestep ) )
+		if ( ComputeLineOfFireSidestep( aimOrigin, ctx.playerAimDir, ctx.origin, sidestep ) )
 		{
 			intent.action = AiActionKind::AvoidLineOfFire;
 			intent.avoidingLineOfFire = true;
@@ -834,6 +1004,7 @@ void UnifiedAiSystem::Archive( Archiver& arc )
 		groups_.clear();
 		coverSlots_.clear();
 		sounds_.clear();
+		lastEvalTimeSec_.fill( -1.0f );
 	}
 	for ( int i = 0; i < hCount; ++i )
 	{

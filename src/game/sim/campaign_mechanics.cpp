@@ -16,18 +16,25 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "focus_interactable.h"
 #include "holodeck_sim.h"
 #include "hub_schedule.h"
+#include "hull_breach.h"
+#include "progression_system.h"
 #include "squad_command.h"
 #include "transporter_enhancer.h"
 #include "zerog_system.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
+#include <map>
+#include <vector>
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
 #include "actor.h"
+#include "level.h"
 #include "sim_utils.h"
+#include "surfaceflags.h"
 #endif
 
 namespace hz_sim
@@ -72,6 +79,31 @@ uint64_t HashMapSeed( const std::string& s )
 		h *= 1099511628211ULL;
 	}
 	return ( h != 0ULL ) ? h : 0x517cc1b727220a95ULL;
+}
+
+int DeriveInitialEpisode( const EpisodeMechanicsSpec& spec )
+{
+	const char* canon = spec.canonicalMap ? spec.canonicalMap : "";
+	if ( std::strlen( canon ) >= 6 && canon[0] == 's' && canon[3] == 'e' &&
+		 std::isdigit( static_cast<unsigned char>( canon[4] ) ) &&
+		 std::isdigit( static_cast<unsigned char>( canon[5] ) ) )
+	{
+		return ( canon[4] - '0' ) * 10 + ( canon[5] - '0' );
+	}
+	if ( spec.isHub )
+	{
+		// Derive hub crew rotation from persistent campaign progress; fresh start stays at episode 0.
+		const auto& prog = ProgressionSystem::Get();
+		uint32_t mask = prog.GetSquadPerksMask() | prog.GetUnlockedModulesMask();
+		int unlocked = 0;
+		while ( mask != 0u )
+		{
+			unlocked += static_cast<int>( mask & 1u );
+			mask >>= 1u;
+		}
+		return std::min( unlocked, 5 );
+	}
+	return 0;
 }
 
 } // namespace
@@ -312,15 +344,23 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ConfigureForMap( const char* mapN
 	const uint64_t useSeed = ( seed != 0ULL ) ? seed : HashMapSeed( activeMap_ );
 
 	// 1. ShipDeckGraph + ShipCrisisDirector setup (Pillar 3).
+	// Standalone fallback uses non-overlapping wide-Z sectors; BindSpawnedWorldEntities()
+	// replaces these with tight entity-derived deck bounds in full simulation builds.
 	auto& deck = ShipDeckGraph::Get();
 	deck.Reset();
-	const float sec0Min[3] = { -16384.0f, -16384.0f, -4096.0f };
-	const float sec0Max[3] = {  16384.0f,  16384.0f,  4096.0f };
-	deck.RegisterSector( 0, sec0Min, sec0Max, 0, activeSpec_.isHub || activeSpec_.crisisMode == CrisisMode::Off );
-	if ( activeSpec_.crisisMode != CrisisMode::Off )
+	if ( activeSpec_.isHub || activeSpec_.crisisMode == CrisisMode::Off )
 	{
-		const float sec1Min[3] = { -16384.0f, -16384.0f, -4096.0f };
-		const float sec1Max[3] = {  16384.0f,  16384.0f,  4096.0f };
+		const float sec0Min[3] = { -32768.0f, -32768.0f, -32768.0f };
+		const float sec0Max[3] = {  32768.0f,  32768.0f,  32768.0f };
+		deck.RegisterSector( 0, sec0Min, sec0Max, 0, true );
+	}
+	else
+	{
+		const float sec0Min[3] = { -32768.0f, -32768.0f, -32768.0f };
+		const float sec0Max[3] = {      0.0f,  32768.0f,  32768.0f };
+		const float sec1Min[3] = {      0.0f, -32768.0f, -32768.0f };
+		const float sec1Max[3] = {  32768.0f,  32768.0f,  32768.0f };
+		deck.RegisterSector( 0, sec0Min, sec0Max, 0, activeSpec_.bridgeCrisisExempt );
 		deck.RegisterSector( 1, sec1Min, sec1Max, 1, false );
 		deck.ConnectSectors( 0, 1 );
 	}
@@ -335,18 +375,18 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ConfigureForMap( const char* mapN
 	eps.SetBudgetMW( activeSpec_.epsBudgetMW );
 	eps.ApplyProfile( activeSpec_.defaultEpsProfile );
 
-	// 3. Borg adaptation baseline & alcove registry (BORG-01).
+	// 3. Borg adaptation baseline (real BorgAlcove entities spawn in BindSpawnedWorldEntities).
 	if ( activeSpec_.enableBorgAdaptation )
 	{
 		BorgAdaptationManager::Get().Reset();
-		const float alcoveA[3] = { 256.0f, 0.0f, 0.0f };
-		BorgAlcoveRegistry::Get().Register( 9001, alcoveA );
 	}
 
-	// 4. Hub schedule & Holodeck readiness on USS Voyager / USS Enterprise-E.
+	// 4. Hub schedule episode + single script load on USS Voyager / USS Enterprise-E.
+	auto& hubSched = HubScheduleManager::Get();
+	hubSched.SetEpisode( DeriveInitialEpisode( activeSpec_ ) );
 	if ( activeSpec_.isHub )
 	{
-		HubScheduleManager::Get().LoadDefaultScript();
+		hubSched.LoadDefaultScript();
 	}
 
 	return activeSpec_;
@@ -358,16 +398,143 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 	auto& acting = ActorActingManager::Get();
 	auto& cloak = CloakSystemManager::Get();
 	auto& squad = SquadCommandManager::Get();
-	int assignedSquadSlots = 0;
+	auto& deck = ShipDeckGraph::Get();
+	auto& zg = ZeroGSystem::Get();
+	auto& hb = HullBreachManager::Get();
 
+	struct BoundsAccum
+	{
+		bool valid = false;
+		float mins[3] = { 1e9f, 1e9f, 1e9f };
+		float maxs[3] = { -1e9f, -1e9f, -1e9f };
+
+		void ExpandPoint( const float p[3] )
+		{
+			if ( !std::isfinite( p[0] ) || !std::isfinite( p[1] ) || !std::isfinite( p[2] ) )
+			{
+				return;
+			}
+			for ( int k = 0; k < 3; ++k )
+			{
+				mins[k] = std::min( mins[k], p[k] );
+				maxs[k] = std::max( maxs[k], p[k] );
+			}
+			valid = true;
+		}
+	};
+
+	BoundsAccum worldBounds;
+	std::map<int, BoundsAccum> stitchBounds;
+	bool hasBridgeStart = false;
+	float bridgePos[3]{};
+	int bridgeStitchSec = 0;
+
+	int assignedSquadSlots = 0;
+	int existingAlcoveCount = 0;
+	int existingZeroGZoneCount = 0;
+	std::vector<Vector> borgPropPositions;
+	std::vector<Vector> borgActorPositions;
+	std::vector<Vector> exteriorCandidates;
+	std::vector<std::pair<int, Vector>> windowCandidates;
+
+	auto EntityEffectivePos = []( const Entity* e ) -> Vector {
+		if ( e->origin.lengthSquared() >= 1e-2f )
+		{
+			return e->origin;
+		}
+		if ( e->centroid.lengthSquared() >= 1e-2f )
+		{
+			return e->centroid;
+		}
+		return ( e->absmin + e->absmax ) * 0.5f;
+	};
+
+	// Pass 1: gather real world geometry bounds, stitch sections, actors, and anchors.
 	for ( int i = 1; i < globals.num_entities; ++i )
 	{
 		gentity_t* ge = &g_entities[i];
 		if ( !ge->inuse || !ge->entity )
+		{
 			continue;
-		if ( !ge->entity->isSubclassOf( Actor ) )
+		}
+		Entity* ent = ge->entity;
+		const Vector pos = EntityEffectivePos( ent );
+		const bool hasExtents = ( ent->absmax - ent->absmin ).lengthSquared() > 1.0f;
+		if ( pos.lengthSquared() > 1.0f || hasExtents )
+		{
+			const float mn[3] = {
+				hasExtents ? ent->absmin.x : pos.x,
+				hasExtents ? ent->absmin.y : pos.y,
+				hasExtents ? ent->absmin.z : pos.z
+			};
+			const float mx[3] = {
+				hasExtents ? ent->absmax.x : pos.x,
+				hasExtents ? ent->absmax.y : pos.y,
+				hasExtents ? ent->absmax.z : pos.z
+			};
+			worldBounds.ExpandPoint( mn );
+			worldBounds.ExpandPoint( mx );
+			const int secIdx = gi.GetStitchSectionForPoint ? gi.GetStitchSectionForPoint( pos ) : -1;
+			if ( secIdx >= 0 )
+			{
+				stitchBounds[secIdx].ExpandPoint( mn );
+				stitchBounds[secIdx].ExpandPoint( mx );
+			}
+		}
+
+		const std::string lowTarget = NormalizeMapId( ent->TargetName() );
+		const std::string lowModel = NormalizeMapId( ent->model.c_str() );
+		const std::string lowClass = NormalizeMapId( ent->getClassname() );
+
+		if ( !hasBridgeStart &&
+			 ( lowClass == "info_player_start" || ContainsAny( lowTarget, { "bridge", "start" } ) ) )
+		{
+			hasBridgeStart = true;
+			bridgePos[0] = pos.x;
+			bridgePos[1] = pos.y;
+			bridgePos[2] = pos.z;
+			const int sIdx = gi.GetStitchSectionForPoint ? gi.GetStitchSectionForPoint( pos ) : -1;
+			if ( sIdx >= 0 )
+			{
+				bridgeStitchSec = sIdx;
+			}
+		}
+
+		if ( ent->isSubclassOf( BorgAlcove ) )
+		{
+			++existingAlcoveCount;
+		}
+		if ( lowClass == "func_zerog_zone" )
+		{
+			++existingZeroGZoneCount;
+		}
+
+		if ( activeSpec_.enableBorgAdaptation && !ent->isSubclassOf( Actor ) &&
+			 ( ContainsAny( lowModel, { "alcove", "distnode" } ) || ContainsAny( lowTarget, { "alcove", "distnode" } ) ) )
+		{
+			borgPropPositions.push_back( pos );
+		}
+
+		if ( activeSpec_.enableZeroG )
+		{
+			if ( ContainsAny( lowTarget, { "exterior", "hull", "airlock", "zerog", "m6-exterior", "stitch_map_" } ) ||
+				 ContainsAny( lowModel, { "exterior", "hull", "airlock" } ) ||
+				 lowClass == "info_player_start" )
+			{
+				exteriorCandidates.push_back( pos );
+			}
+			if ( ContainsAny( lowTarget, { "window", "glass", "viewport", "hullbreach" } ) ||
+				 ContainsAny( lowModel, { "window", "glass", "viewport" } ) )
+			{
+				windowCandidates.push_back( { ent->entnum, pos } );
+			}
+		}
+
+		if ( !ent->isSubclassOf( Actor ) )
+		{
 			continue;
-		Actor* actor = static_cast<Actor*>( ge->entity );
+		}
+		Actor* actor = static_cast<Actor*>( ent );
 		const char* modelName = actor->model.c_str();
 		const char* targetName = actor->TargetName();
 
@@ -400,13 +567,291 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 		// CLOAK-01: register Romulan scouts / infiltrators on Romulan Finale.
 		if ( activeSpec_.enableRomulanCloak && actor->actortype == IS_ENEMY )
 		{
-			const std::string lowM = NormalizeMapId( modelName );
-			if ( ContainsAny( lowM, { "romulan", "infiltrator", "stalker", "sniper" } ) )
+			if ( ContainsAny( lowModel, { "romulan", "infiltrator", "stalker", "sniper" } ) )
 			{
 				cloak.SetCloaked( actor->entnum, true );
 			}
 		}
+
+		if ( activeSpec_.enableBorgAdaptation && actor->actortype == IS_ENEMY && actor->IsBorgActor() )
+		{
+			borgActorPositions.push_back( actor->origin );
+		}
 	}
+
+	// Pass 2: build real non-overlapping ShipDeckGraph sectors from actual spawned bounds.
+	const bool allExempt = activeSpec_.isHub || activeSpec_.crisisMode == CrisisMode::Off;
+	if ( worldBounds.valid )
+	{
+		constexpr float kPad = 512.0f;
+		deck.Reset();
+		if ( stitchBounds.size() >= 2u )
+		{
+			int nextId = 0;
+			int nonExemptCount = 0;
+			for ( const auto& kv : stitchBounds )
+			{
+				if ( !kv.second.valid )
+				{
+					continue;
+				}
+				float mn[3], mx[3];
+				for ( int k = 0; k < 3; ++k )
+				{
+					mn[k] = kv.second.mins[k] - kPad;
+					mx[k] = kv.second.maxs[k] + kPad;
+				}
+				const bool isBridgeSec = ( kv.first == bridgeStitchSec );
+				const bool exempt = allExempt || ( activeSpec_.bridgeCrisisExempt && isBridgeSec );
+				deck.RegisterSector( nextId, mn, mx, kv.first, exempt );
+				if ( !exempt )
+				{
+					++nonExemptCount;
+				}
+				if ( nextId > 0 )
+				{
+					deck.ConnectSectors( nextId - 1, nextId );
+				}
+				++nextId;
+			}
+			if ( !allExempt && nonExemptCount == 0 && nextId > 0 )
+			{
+				deck.SetSectorCrisisExempt( nextId - 1, false );
+			}
+		}
+		else
+		{
+			float mn[3], mx[3];
+			for ( int k = 0; k < 3; ++k )
+			{
+				mn[k] = worldBounds.mins[k] - kPad;
+				mx[k] = worldBounds.maxs[k] + kPad;
+			}
+			const float spanX = mx[0] - mn[0];
+			const float spanY = mx[1] - mn[1];
+			const float spanZ = mx[2] - mn[2];
+			const int splitAxis = ( spanZ >= 768.0f ) ? 2 : ( ( spanX >= spanY ) ? 0 : 1 );
+			const int numBands = allExempt ? ( ( spanZ >= 768.0f ) ? 2 : 1 ) : 3;
+			const float step = ( mx[splitAxis] - mn[splitAxis] ) / static_cast<float>( numBands );
+			int bridgeBand = 0;
+			if ( hasBridgeStart && step > 1.0f )
+			{
+				bridgeBand = std::clamp(
+					static_cast<int>( ( bridgePos[splitAxis] - mn[splitAxis] ) / step ),
+					0, numBands - 1 );
+			}
+			for ( int b = 0; b < numBands; ++b )
+			{
+				float bMin[3] = { mn[0], mn[1], mn[2] };
+				float bMax[3] = { mx[0], mx[1], mx[2] };
+				bMin[splitAxis] = mn[splitAxis] + step * static_cast<float>( b );
+				bMax[splitAxis] = ( b + 1 == numBands ) ? mx[splitAxis] : ( mn[splitAxis] + step * static_cast<float>( b + 1 ) );
+				const bool exempt = allExempt || ( activeSpec_.bridgeCrisisExempt && numBands >= 2 && b == bridgeBand );
+				deck.RegisterSector( b, bMin, bMax, b, exempt );
+				if ( b > 0 )
+				{
+					deck.ConnectSectors( b - 1, b );
+				}
+			}
+		}
+
+		for ( const HullBreachState& w : hb.GetWindows() )
+		{
+			deck.AttachBreach( deck.FindSectorAtPoint( w.origin ), w.id );
+		}
+	}
+
+	// Pass 3: spawn up to 3 real shootable BorgAlcove entities near Borg clusters.
+	if ( activeSpec_.enableBorgAdaptation && existingAlcoveCount < 3 )
+	{
+		static const char* kAlcoveModels[] = {
+			"models/enviro/borg-sphere_alcove_alcove-sides.tik",
+			"models/enviro/borg-sphere_distnode_distnode.tik"
+		};
+		const char* alcoveModel = nullptr;
+		for ( const char* cand : kAlcoveModels )
+		{
+			if ( gi.FS_ReadFile( cand, nullptr, qtrue ) > 0 )
+			{
+				alcoveModel = cand;
+				break;
+			}
+		}
+
+		std::vector<Vector> placed;
+		auto TrySpawnAlcoveAt = [&]( const Vector& rawPos, bool offsetFromActor ) {
+			if ( existingAlcoveCount >= 3 )
+			{
+				return;
+			}
+			for ( const Vector& prev : placed )
+			{
+				if ( ( prev - rawPos ).lengthSquared() < 320.0f * 320.0f )
+				{
+					return;
+				}
+			}
+			Vector spawnPos = rawPos;
+			if ( offsetFromActor )
+			{
+				const Vector start = rawPos + Vector( 0.0f, 0.0f, 32.0f );
+				const Vector dirs[4] = {
+					Vector( 72.0f, 0.0f, 0.0f ), Vector( -72.0f, 0.0f, 0.0f ),
+					Vector( 0.0f, 72.0f, 0.0f ), Vector( 0.0f, -72.0f, 0.0f )
+				};
+				for ( const Vector& d : dirs )
+				{
+					const trace_t tr = G_Trace( start, vec_zero, vec_zero, start + d, nullptr, MASK_SOLID, false, "Camp::BorgAlcove" );
+					if ( tr.fraction > 0.75f )
+					{
+						const Vector dropStart( tr.endpos );
+						const trace_t floorTr = G_Trace( dropStart, vec_zero, vec_zero, dropStart - Vector( 0.0f, 0.0f, 128.0f ), nullptr, MASK_SOLID, false, "Camp::BorgAlcoveFloor" );
+						spawnPos = Vector( floorTr.endpos );
+						break;
+					}
+				}
+			}
+			BorgAlcove* alcove = new BorgAlcove;
+			if ( alcoveModel )
+			{
+				alcove->setModel( alcoveModel );
+			}
+			alcove->setOrigin( spawnPos );
+			alcove->setSolidType( SOLID_BBOX );
+			alcove->setContents( CONTENTS_SOLID | CONTENTS_BODY );
+			alcove->setSize( Vector( -24.0f, -24.0f, 0.0f ), Vector( 24.0f, 24.0f, 96.0f ) );
+			const float org[3] = { spawnPos.x, spawnPos.y, spawnPos.z };
+			BorgAlcoveRegistry::Get().Register( alcove->entnum, org );
+			placed.push_back( spawnPos );
+			++existingAlcoveCount;
+		};
+
+		for ( const Vector& p : borgPropPositions )
+		{
+			TrySpawnAlcoveAt( p, false );
+		}
+		for ( const Vector& p : borgActorPositions )
+		{
+			TrySpawnAlcoveAt( p, true );
+		}
+	}
+
+	// Pass 4: real bounded Zero-G exterior zones and intact HullBreach windows on Zero-G Siege maps.
+	if ( activeSpec_.enableZeroG )
+	{
+		std::vector<Vector> zeroGAnchors;
+		int addedZones = 0;
+		for ( const Vector& cand : exteriorCandidates )
+		{
+			if ( addedZones >= 4 )
+			{
+				break;
+			}
+			const float cPos[3] = { cand.x, cand.y, cand.z };
+			const ShipSectorState* sec = deck.FindSector( deck.FindSectorAtPoint( cPos ) );
+			if ( sec && sec->crisisExempt )
+			{
+				continue;
+			}
+			bool tooClose = false;
+			for ( const Vector& prev : zeroGAnchors )
+			{
+				if ( ( prev - cand ).lengthSquared() < 1024.0f * 1024.0f )
+				{
+					tooClose = true;
+					break;
+				}
+			}
+			if ( tooClose )
+			{
+				continue;
+			}
+			const Vector skyStart = cand + Vector( 0.0f, 0.0f, 32.0f );
+			const trace_t skyTr = G_Trace( skyStart, vec_zero, vec_zero, skyStart + Vector( 0.0f, 0.0f, 2048.0f ), nullptr, MASK_SOLID, false, "Camp::ZeroGSky" );
+			if ( ( skyTr.surfaceFlags & SURF_SKY ) == 0 )
+			{
+				continue;
+			}
+			const float zMin[3] = { cand.x - 768.0f, cand.y - 768.0f, cand.z - 512.0f };
+			const float zMax[3] = { cand.x + 768.0f, cand.y + 768.0f, cand.z + 512.0f };
+			zg.RegisterZone( 6000 + addedZones, zMin, zMax, false, true, true );
+			zeroGAnchors.push_back( cand );
+			++addedZones;
+		}
+		if ( addedZones == 0 && existingZeroGZoneCount == 0 )
+		{
+			for ( auto it = deck.GetSectors().rbegin(); it != deck.GetSectors().rend(); ++it )
+			{
+				if ( !it->crisisExempt && it->hasBounds )
+				{
+					zg.RegisterZone( 6000, it->mins, it->maxs, false, false, true );
+					break;
+				}
+			}
+		}
+
+		int registeredWindows = static_cast<int>( hb.GetWindows().size() );
+		for ( const auto& wc : windowCandidates )
+		{
+			if ( registeredWindows >= 6 )
+			{
+				break;
+			}
+			const float wPos[3] = { wc.second.x, wc.second.y, wc.second.z };
+			const int sid = deck.FindSectorAtPoint( wPos );
+			const ShipSectorState* sec = deck.FindSector( sid );
+			if ( sec && sec->crisisExempt )
+			{
+				continue;
+			}
+			hb.RegisterWindow( wc.first, wPos, 100.0f );
+			deck.AttachBreach( sid, wc.first );
+			++registeredWindows;
+		}
+		if ( registeredWindows < 4 )
+		{
+			constexpr float kDirs[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
+			int synthIdx = 0;
+			for ( const ShipSectorState& sec : deck.GetSectors() )
+			{
+				if ( registeredWindows >= 6 )
+				{
+					break;
+				}
+				if ( sec.crisisExempt || !sec.hasBounds )
+				{
+					continue;
+				}
+				const Vector center(
+					0.5f * ( sec.mins[0] + sec.maxs[0] ),
+					0.5f * ( sec.mins[1] + sec.maxs[1] ),
+					0.5f * ( sec.mins[2] + sec.maxs[2] ) );
+				for ( int d = 0; d < 4 && registeredWindows < 6; ++d )
+				{
+					const Vector end = center + Vector( kDirs[d][0] * 1024.0f, kDirs[d][1] * 1024.0f, 0.0f );
+					const trace_t tr = G_Trace( center, vec_zero, vec_zero, end, nullptr, MASK_SOLID, false, "Camp::HullWindow" );
+					if ( tr.fraction < 1.0f && tr.fraction > 0.1f && std::fabs( tr.plane.normal[2] ) < 0.5f )
+					{
+						const int winId = 7100 + synthIdx++;
+						const float wPos[3] = {
+							tr.endpos[0] + tr.plane.normal[0] * 8.0f,
+							tr.endpos[1] + tr.plane.normal[1] * 8.0f,
+							tr.endpos[2] + tr.plane.normal[2] * 8.0f
+						};
+						hb.RegisterWindow( winId, wPos, 100.0f );
+						deck.AttachBreach( sec.sectorId, winId );
+						++registeredWindows;
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	// Pass 5: Wave B2 world auto-population hooks (exact pinned zero-arg signatures).
+	hz_sim::UnifiedAiSystem::Get().AutoPopulateFromWorld();
+	hz_sim::FocusInteractableManager::Get().AutoPopulateFromWorld();
+	hz_sim::ActorActingManager::Get().AutoBindHubHandIk();
 #endif
 }
 

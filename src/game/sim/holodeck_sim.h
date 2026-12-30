@@ -47,6 +47,7 @@ public:
 	bool IsMalfunction() const;
 	void AdvanceWave();
 	int GetWave() const;
+	void Tick( float dt, float levelTime );
 	bool IsZeroGLinkActive() const;
 	bool IsBorgLabLinkActive() const;
 	bool IsEnemyHolographicNonLethal() const;
@@ -60,6 +61,8 @@ private:
 	int wave_ = 0;
 	float zoneOrigin_[3]{};
 	bool hasZoneOrigin_ = false;
+	bool hadActiveEnemiesInWave_ = false;
+	float waveClearDelaySec_ = 0.0f;
 };
 
 } // namespace hz_sim

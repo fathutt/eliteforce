@@ -85,6 +85,7 @@ public:
 	static FocusInteractableManager& Get();
 
 	void Reset();
+	void AutoPopulateFromWorld();
 	void RegisterInteractable( const FocusInteractableEntry& entry );
 	void RemoveInteractable( int entNum );
 	void SetProgress( int entNum, int progressPct );
@@ -99,6 +100,7 @@ public:
 
 	void SetCurrentFocus( const FocusedTargetState& state );
 	const FocusedTargetState& GetCurrentFocus() const;
+	int InteractableCount() const { return static_cast<int>( entries_.size() ); }
 	void Archive( Archiver& arc );
 
 private:

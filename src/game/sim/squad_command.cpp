@@ -18,9 +18,12 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <vector>
 
 #ifdef HAZARD_SIM_MODULE
+#include "actor.h"
 #include "archive.h"
+#include "player.h"
 #endif
 
 namespace hz_sim
@@ -103,6 +106,7 @@ void SquadCommandManager::Reset()
 		runtime_[i] = SquadMemberRuntime{};
 	}
 	downed_ = PlayerDownedState{};
+	rebindAccumSec_ = 0.0f;
 }
 
 bool SquadCommandManager::IsSlotAvailable( int slot ) const
@@ -394,6 +398,11 @@ void SquadCommandManager::AssignRosterMember( int slot, int entNum, const char* 
 	runtime_[slot] = SquadMemberRuntime{};
 	runtime_[slot].entNum = entNum;
 	runtime_[slot].active = ( entNum >= 0 );
+#ifdef HAZARD_SIM_MODULE
+	runtime_[slot].boundToLiveActor = ( entNum > 0 && entNum < MAX_GENTITIES &&
+		g_entities[entNum].inuse && g_entities[entNum].entity &&
+		g_entities[entNum].entity->isSubclassOf( Actor ) );
+#endif
 	runtime_[slot].activeStance = stance_;
 
 	CopyNameBounded( members_[slot].name, nameOrArchetype );
@@ -760,6 +769,152 @@ void SquadCommandManager::Tick( float dt )
 			FlushDeferredOrder( i );
 		}
 	}
+
+#ifdef HAZARD_SIM_MODULE
+	// Refresh live HP/dead/downed status directly from Actor entities so EF1 and
+	// auto-bound teammates never freeze at 100% HP or miss falling/gib deaths.
+	for ( int i = 0; i < kMaxSquadMembers; ++i )
+	{
+		SquadMemberRuntime& rt = runtime_[i];
+		if ( !rt.active || !rt.boundToLiveActor || rt.entNum < 0 || rt.entNum >= MAX_GENTITIES )
+		{
+			continue;
+		}
+		const gentity_t* ge = &g_entities[rt.entNum];
+		if ( !ge->inuse || !ge->entity || !ge->entity->isSubclassOf( Actor ) )
+		{
+			if ( !rt.dead )
+			{
+				SetMemberDead( i, true );
+			}
+			continue;
+		}
+
+		Actor* mate = static_cast<Actor*>( ge->entity );
+		const float maxHp = std::max( 1.0f, mate->max_health );
+		members_[i].healthPct = std::clamp( static_cast<int>( ( mate->health / maxHp ) * 100.0f + 0.5f ), 0, 100 );
+
+		const bool isDowned = mate->IsActorDowned();
+		const bool isDead = ( mate->deadflag != DEAD_NO ) || ( mate->health <= 0.0f && !isDowned );
+		if ( isDead )
+		{
+			if ( !rt.dead )
+			{
+				SetMemberDead( i, true );
+			}
+		}
+		else if ( isDowned )
+		{
+			if ( !rt.downed )
+			{
+				SetMemberDowned( i, true );
+			}
+		}
+		else
+		{
+			if ( rt.downed )
+			{
+				SetMemberDowned( i, false );
+			}
+			const bool scriptedNow = mate->IsScriptedPriorityLocked();
+			if ( rt.scripted != scriptedNow )
+			{
+				SetMemberScripted( i, scriptedNow );
+			}
+			else
+			{
+				UpdateMemberStatusFlag( i );
+			}
+		}
+	}
+
+	// Periodically rebind empty slots or teammates left >4000u behind in an inactive stitched section.
+	rebindAccumSec_ += dt;
+	if ( rebindAccumSec_ >= 0.5f && !downed_.downed )
+	{
+		rebindAccumSec_ = 0.0f;
+		Player* pl = GetPlayer( 0 );
+		if ( pl )
+		{
+			constexpr float kStaleDistSq = 4000.0f * 4000.0f;
+			constexpr float kBindRangeSq = 3500.0f * 3500.0f;
+			int openSlots[kMaxSquadMembers]{};
+			int openCount = 0;
+
+			for ( int i = 0; i < kMaxSquadMembers; ++i )
+			{
+				const SquadMemberRuntime& rt = runtime_[i];
+				if ( !rt.active || rt.entNum < 0 || rt.entNum >= MAX_GENTITIES )
+				{
+					openSlots[openCount++] = i;
+					continue;
+				}
+				if ( !rt.boundToLiveActor )
+				{
+					continue;
+				}
+				const gentity_t* ge = &g_entities[rt.entNum];
+				if ( !ge->inuse || !ge->entity || !ge->entity->isSubclassOf( Actor ) )
+				{
+					openSlots[openCount++] = i;
+					continue;
+				}
+				const float distSq = ( ge->entity->origin - pl->origin ).lengthSquared();
+				if ( distSq > kStaleDistSq )
+				{
+					openSlots[openCount++] = i;
+				}
+			}
+
+			if ( openCount > 0 )
+			{
+				struct Candidate
+				{
+					Actor* actor = nullptr;
+					float distSq = 0.0f;
+				};
+				std::vector<Candidate> cands;
+				for ( int e = 1; e < globals.num_entities; ++e )
+				{
+					const gentity_t* ge = &g_entities[e];
+					if ( !ge->inuse || !ge->entity || !ge->entity->isSubclassOf( Actor ) )
+					{
+						continue;
+					}
+					Actor* act = static_cast<Actor*>( ge->entity );
+					if ( act->actortype != IS_TEAMMATE || act->deadflag != DEAD_NO || act->health <= 0.0f )
+					{
+						continue;
+					}
+					if ( FindSlotByEntNum( act->entnum ) >= 0 )
+					{
+						continue;
+					}
+					const float dSq = ( act->origin - pl->origin ).lengthSquared();
+					if ( dSq <= kBindRangeSq )
+					{
+						cands.push_back( { act, dSq } );
+					}
+				}
+				std::sort( cands.begin(), cands.end(),
+						   []( const Candidate& a, const Candidate& b ) { return a.distSq < b.distSq; } );
+				const int bindNum = std::min( openCount, static_cast<int>( cands.size() ) );
+				for ( int k = 0; k < bindNum; ++k )
+				{
+					Actor* mate = cands[static_cast<size_t>( k )].actor;
+					const int slot = openSlots[k];
+					const char* label = mate->targetname.length()
+						? mate->targetname.c_str()
+						: ( mate->getArchetype().length() ? mate->getArchetype().c_str() : mate->model.c_str() );
+					AssignRosterMember( slot, mate->entnum, label );
+					const float maxHp = std::max( 1.0f, mate->max_health );
+					members_[slot].healthPct = std::clamp( static_cast<int>( ( mate->health / maxHp ) * 100.0f + 0.5f ), 0, 100 );
+					UpdateMemberStatusFlag( slot );
+				}
+			}
+		}
+	}
+#endif
 }
 
 void SquadCommandManager::Archive( Archiver& arc )
@@ -820,6 +975,9 @@ void SquadCommandManager::Archive( Archiver& arc )
 		arc.ArchiveInteger( &rt.orderTargetEntNum );
 		if ( arc.Loading() )
 		{
+			rt.boundToLiveActor = ( rt.active && rt.entNum > 0 && rt.entNum < MAX_GENTITIES &&
+				g_entities[rt.entNum].inuse && g_entities[rt.entNum].entity &&
+				g_entities[rt.entNum].entity->isSubclassOf( Actor ) );
 			rt.deferredStance = static_cast<SquadStance>( std::clamp( defStance, 0, 3 ) );
 			rt.deferredContext = static_cast<SquadContextKind>( std::clamp( defCtx, 0, 7 ) );
 			rt.activeStance = static_cast<SquadStance>( std::clamp( actStance, 0, 3 ) );

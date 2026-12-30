@@ -64,6 +64,7 @@ public:
 	static uint32_t InferFacialProfileFlags( const char* nameOrModel );
 
 	void Reset();
+	void AutoBindHubHandIk();
 	void SetActingPose( int entNum, ActingPoseKind pose );
 	void SetEmotion( int entNum, uint8_t emotionTag, float weight );
 	void SetFacialProfileFlags( int entNum, uint32_t flags );

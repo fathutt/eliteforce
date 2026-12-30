@@ -197,6 +197,35 @@ qboolean CL_RmlActivate( const char *id )
 		}
 	}
 
+	// Datapad Arsenal / Inventory row click: equip weapon or use inventory item (CAMP-02).
+	if ( !strncmp( id, "weapon_", 7 ) || !strncmp( id, "item_", 5 ) ) {
+		const bool isWeapon = ( id[0] == 'w' );
+		const int idx = atoi( id + ( isWeapon ? 7 : 5 ) );
+		if ( idx > 0 && cls.cgameStarted ) {
+			datapadState_t dp{};
+			dp.version = DATAPAD_VERSION;
+			VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&dp );
+			if ( dp.version == DATAPAD_VERSION ) {
+				const datapadEntry_t *entries = isWeapon ? dp.weapons : dp.inventory;
+				const int count = isWeapon ? dp.weaponCount : dp.inventoryCount;
+				for ( int i = 0; i < count; ++i ) {
+					if ( entries[i].index == idx && entries[i].key[0] ) {
+						rml_menu_depth = 0;
+						rml_menu_navigating = qtrue;
+						Cvar_Set( "cl_rmlMenu", "" );
+						if ( strchr( entries[i].key, ' ' ) != nullptr ) {
+							Cbuf_ExecuteText( EXEC_APPEND, va( "use \"%s\"\n", entries[i].key ) );
+						} else {
+							Cbuf_ExecuteText( EXEC_APPEND, va( "use %s\n", entries[i].key ) );
+						}
+						break;
+					}
+				}
+			}
+		}
+		return qtrue;
+	}
+
 	// EPS Power Grid interactive allocation & presets (EPS-01).
 	if ( !strncmp( id, "eps_minus_", 10 ) || !strncmp( id, "eps_plus_", 9 ) ) {
 		const bool isPlus = ( id[4] == 'p' );
@@ -1244,15 +1273,50 @@ static void CL_RmlSetDatapadPage( int page )
 }
 
 
+static void CL_RmlEntryLabel( const char *key, const char *locPrefix, char *out, size_t outSize )
+{
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	out[0] = '\0';
+	if ( !key || !key[0] ) {
+		return;
+	}
+	const char *txt = SE_GetString( key );
+	if ( ( !txt || !txt[0] ) && locPrefix && locPrefix[0] ) {
+		txt = SE_GetString( va( "%s%s", locPrefix, key ) );
+	}
+	if ( txt && txt[0] ) {
+		Q_strncpyz( out, txt, (int)outSize );
+		return;
+	}
+	size_t dst = 0;
+	for ( size_t i = 0; key[i] && dst + 1 < outSize; ++i ) {
+		const char c = key[i];
+		if ( i > 0 && ( c >= 'A' && c <= 'Z' ) && ( key[i - 1] >= 'a' && key[i - 1] <= 'z' )
+			&& dst + 2 < outSize )
+		{
+			out[dst++] = ' ';
+		}
+		out[dst++] = c;
+	}
+	out[dst] = '\0';
+}
+
 static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *entries,
 	int count, qboolean showLevel )
 {
 	Rml::String html;
+	const bool isWeapon = ( prefix && !strcmp( prefix, "weapon" ) );
+	const bool isItem = ( prefix && !strcmp( prefix, "item" ) );
+	const char *locPrefix = isWeapon ? "Weapon-" : ( isItem ? "Item-" : nullptr );
 
 	for ( int i = 0; i < count; i++ ) {
 		const datapadEntry_t *e = &entries[i];
+		const bool isActiveWeapon = isWeapon && ( e->level != 0 );
 
 		html += Rml::String( "<div class=\"opt" ) + ( e->enabled ? "" : " disabled" ) +
+			( isActiveWeapon ? " done" : "" ) +
 			"\" id=\"" + prefix + "_" + va( "%i", e->index ) + "\">";
 
 		if ( e->icon[0] ) {
@@ -1260,14 +1324,19 @@ static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *en
 				CL_RmlEsc( e->icon ) + ");\"></div>";
 		}
 
-		html += Rml::String( "<span class=\"name\">" ) + CL_RmlEsc( CL_RmlText( e->key ) ) + "</span>";
+		char labelBuf[128];
+		CL_RmlEntryLabel( e->key, locPrefix, labelBuf, sizeof( labelBuf ) );
+		html += Rml::String( "<span class=\"name\">" ) + CL_RmlEsc( labelBuf ) + "</span>";
 
 		if ( showLevel ) {
 			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->level ) + "</span>";
 		} else if ( e->ammo >= 0 ) {
 			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->ammo ) + "</span>";
-		} else if ( e->level > 1 ) {
-			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->level ) + "</span>";
+		} else if ( !isWeapon && e->level > 1 ) {
+			html += Rml::String( "<span class=\"value\">x" ) + va( "%i", e->level ) + "</span>";
+		}
+		if ( isActiveWeapon ) {
+			html += "<span class=\"padd-badge\"> ACTIVE</span>";
 		}
 
 		html += "</div>";

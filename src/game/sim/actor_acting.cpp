@@ -17,6 +17,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
+#include "actor.h"
 #include "archive.h"
 #endif
 
@@ -58,6 +59,72 @@ uint32_t ActorActingManager::InferFacialProfileFlags( const char* nameOrModel )
 void ActorActingManager::Reset()
 {
 	actors_.clear();
+}
+
+void ActorActingManager::AutoBindHubHandIk()
+{
+#ifdef HAZARD_SIM_MODULE
+	for ( size_t i = 0; i < actors_.size(); ++i )
+	{
+		if ( actors_[i].actingPose != ActingPoseKind::ConsoleWork )
+		{
+			continue;
+		}
+		const int entNum = actors_[i].entNum;
+		if ( entNum < 0 || entNum >= MAX_GENTITIES )
+		{
+			continue;
+		}
+		const gentity_t* ge = &g_entities[entNum];
+		if ( !ge->inuse || !ge->entity || ge->entity->deadflag || !ge->entity->isSubclassOf( Actor ) )
+		{
+			continue;
+		}
+		const Actor* actor = static_cast<const Actor*>( ge->entity );
+		Vector fwd, left;
+		actor->angles.AngleVectors( &fwd, &left, nullptr );
+
+		// Default reach onto a waist-high LCARS terminal in front of the actor (right hand = -left).
+		const Vector rightOffset = left * -5.0f;
+		const Vector chestStart = actor->origin + Vector( 0.0f, 0.0f, 44.0f ) + rightOffset;
+		const Vector defaultPos = actor->origin + fwd * 28.0f + Vector( 0.0f, 0.0f, 42.0f ) + rightOffset;
+		float hitPos[3] = { defaultPos.x, defaultPos.y, defaultPos.z };
+		float surfaceNormal[3] = { -fwd.x * 0.5f, -fwd.y * 0.5f, 0.866f };
+
+		vec3_t start = { chestStart.x, chestStart.y, chestStart.z };
+		vec3_t endFwd = {
+			chestStart.x + fwd.x * 48.0f,
+			chestStart.y + fwd.y * 48.0f,
+			chestStart.z + fwd.z * 48.0f - 4.0f
+		};
+		trace_t tr{};
+		gi.trace( &tr, start, vec3_origin, vec3_origin, endFwd, entNum, MASK_SOLID, qfalse );
+		if ( tr.fraction >= 1.0f || tr.startsolid || tr.allsolid )
+		{
+			// Retry angled downward to catch freestanding sloped bridge/engineering consoles.
+			vec3_t endLow = {
+				chestStart.x + fwd.x * 48.0f,
+				chestStart.y + fwd.y * 48.0f,
+				chestStart.z - 18.0f
+			};
+			gi.trace( &tr, start, vec3_origin, vec3_origin, endLow, entNum, MASK_SOLID, qfalse );
+		}
+		if ( tr.fraction < 1.0f && !tr.startsolid && !tr.allsolid )
+		{
+			hitPos[0] = tr.endpos[0] + tr.plane.normal[0] * 1.5f;
+			hitPos[1] = tr.endpos[1] + tr.plane.normal[1] * 1.5f;
+			hitPos[2] = tr.endpos[2] + tr.plane.normal[2] * 1.5f;
+			if ( VectorLength( tr.plane.normal ) > 0.1f )
+			{
+				surfaceNormal[0] = tr.plane.normal[0];
+				surfaceNormal[1] = tr.plane.normal[1];
+				surfaceNormal[2] = tr.plane.normal[2];
+			}
+		}
+
+		SetHandIkTarget( entNum, 1, hitPos, surfaceNormal, 2.4f );
+	}
+#endif
 }
 
 ActorActingState& ActorActingManager::FindOrCreate( int entNum )

@@ -291,6 +291,7 @@ void SendSnapshotToClient()
 		msg.snapshot.ps.viewheight = (int)ps.viewheight;
 		msg.snapshot.ps.stats[0] = ps.health;
 		msg.snapshot.ps.stats[2] = ps.armor;
+		msg.snapshot.ps.weapon = ( ps.activeWeaponIndex >= 0 ) ? ( ps.activeWeaponIndex + 1 ) : 0;
 	}
 	S_SetHelmetFilter( ps.valid && ( ps.inVacuum || ps.helmetSealed ) );
 

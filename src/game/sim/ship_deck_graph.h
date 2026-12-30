@@ -160,6 +160,11 @@ public:
 	void PopDispatchedEvents( std::vector<CrisisDispatchedEvent>& out );
 	int GetTotalDispatchedCount() const;
 
+	static bool HasBlockingForcefieldNearPlayer( const float playerPos[3] );
+	static void ExecuteDispatchedCrisisInWorld( const CrisisDispatchedEvent& ev,
+												const float playerPos[3],
+												int currentTimeMs );
+
 	void SerializeState( std::vector<uint8_t>& out ) const;
 	bool DeserializeState( const std::vector<uint8_t>& in );
 	void Archive( Archiver& arc );

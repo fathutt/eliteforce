@@ -75,6 +75,23 @@ struct PlayerReviveBackup
 PlayerReviveBackup gReviveBackup;
 bool gPassiveContextOwned = false;
 
+bool CanReviverStepSafely( const Actor& actor, const Vector& stepDir, float stepDist )
+{
+	const Vector probePos = actor.origin + stepDir * stepDist;
+	const Vector startUp = actor.origin + Vector( 0.0f, 0.0f, 18.0f );
+	const Vector probeUp = probePos + Vector( 0.0f, 0.0f, 18.0f );
+	const trace_t wallTr = G_Trace( startUp, actor.mins, actor.maxs, probeUp, &actor,
+									actor.edict->clipmask, false, "ReviverStepWall" );
+	if ( wallTr.fraction < 0.85f || wallTr.startsolid || wallTr.allsolid )
+	{
+		return false;
+	}
+	const Vector probeDown = probePos - Vector( 0.0f, 0.0f, 48.0f );
+	const trace_t floorTr = G_Trace( probeUp, actor.mins, actor.maxs, probeDown, &actor,
+									 actor.edict->clipmask, false, "ReviverStepFloor" );
+	return ( floorTr.fraction < 1.0f && !floorTr.startsolid && floorTr.plane.normal[2] >= 0.7f );
+}
+
 void ResolveContextFromPlayerLook(
 	Player& pl,
 	hz_sim::SquadContextKind& outKind,
@@ -801,7 +818,11 @@ void Player::ProcessTricorderScanProgression( void )
 				cat = hz_sim::ResearchCategory::Bio;
 			}
 		}
-		prog.RecordTricorderScan( ent->entnum, cat, 1 );
+		const int spawnTimeMs = ent->edict
+			? static_cast<int>( ent->edict->spawntime * 1000.0f + 0.5f )
+			: 0;
+		const uint64_t scanKey = hz_sim::ProgressionSystem::MakeEntityScanKey( ent->entnum, spawnTimeMs );
+		prog.RecordTricorderScanKey( scanKey, cat, 1 );
 	}
 
 	auto& cloak = hz_sim::CloakSystemManager::Get();
@@ -935,8 +956,14 @@ void Player::UpdateSquadAndProgressionFrame( float dt )
 					{
 						Vector stepDir = delta;
 						stepDir.z = 0.0f;
-						stepDir.normalize();
-						revActor->velocity = stepDir * 220.0f;
+						if ( stepDir.lengthSquared() > 1.0f )
+						{
+							stepDir.normalize();
+							if ( CanReviverStepSafely( *revActor, stepDir, 36.0f ) )
+							{
+								revActor->velocity = stepDir * 220.0f;
+							}
+						}
 					}
 				}
 			}

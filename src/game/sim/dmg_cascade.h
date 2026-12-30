@@ -34,6 +34,7 @@ public:
 
 	void Reset();
 	void TriggerImpactCascade( const float origin[3], const float dir[3], int count, int startTimeMs );
+	void TriggerExplosion( const float origin[3], float radius, int triggerTimeMs );
 	void Tick( int currentTimeMs );
 	void PopPendingExtinguishEvents( std::vector<DmgPanelEvent>& out );
 	int GetPendingCount() const;

@@ -1,0 +1,23 @@
+@version 1
+@kind data
+
+# Declarative Voyager Hub Crew Schedule (HUB-03)
+# Format: entry <npcId> <episode> <smartObject> <alertAction>
+
+# Episode 0 (default / Voyager Tour & Hub)
+entry hz_voy_crew_ops 0 stand1 alert_cover
+entry hz_voy_crew_sci 0 stand1 alert_cover
+entry janeway 0 stand1 alert_cover
+entry chakotay 0 stand1 alert_cover
+entry tuvok 0 stand1 alert_cover
+entry kim 0 stand1 alert_cover
+entry seven 0 stand1 alert_cover
+entry chell 0 stand1 alert_cover
+entry jurot 0 stand1 alert_cover
+entry telsia 0 stand1 alert_cover
+
+# Episode 1-2 (Campaign rotations)
+entry hz_voy_crew_ops 1 stand1 alert_cover
+entry hz_voy_crew_sci 1 stand1 alert_cover
+entry hz_voy_crew_ops 2 stand1 alert_cover
+entry hz_voy_crew_sci 2 stand1 alert_cover

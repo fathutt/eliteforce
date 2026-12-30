@@ -101,10 +101,13 @@ struct OfficerPerkDef
 class ProgressionSystem
 {
 public:
+	static constexpr uint64_t kInvalidScanKey = ~0ULL;
+
 	static ProgressionSystem& Get();
 
 	static const WeaponModuleDef* GetAllWeaponModules( size_t& outCount );
 	static const OfficerPerkDef* GetAllOfficerPerks( size_t& outCount );
+	static uint64_t MakeEntityScanKey( int entNum, int spawnTimeMs );
 
 	void Reset();
 	void ResetScannedEntities();
@@ -112,7 +115,9 @@ public:
 	void AddResearchData( ResearchCategory cat, int amount );
 	int GetResearchData( ResearchCategory cat ) const;
 	bool RecordTricorderScan( int entityId, ResearchCategory cat, int amount = 1 );
+	bool RecordTricorderScanKey( uint64_t entityKey, ResearchCategory cat, int amount = 1 );
 	bool HasScannedEntity( int entityId ) const;
+	bool HasScannedEntityKey( uint64_t entityKey ) const;
 	int GetScannedEntityCount() const;
 
 	void UnlockModule( uint32_t moduleBit );
@@ -156,7 +161,7 @@ private:
 	uint32_t equippedModulesMask_ = 0;
 	uint32_t perksMask_ = 0;
 	uint32_t squadPerksMask_ = 0;
-	std::vector<int> scannedEntityIds_;
+	std::vector<uint64_t> scannedEntityKeys_;
 };
 
 } // namespace hz_sim

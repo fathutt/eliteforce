@@ -24,9 +24,121 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "player.h"
 #include "decals.h"
 #include "gameplaymanager.h"
+#include "combat_hit_pipeline.h"
+#include "dmg_cascade.h"
 #include "progression_system.h"
+#include "surfaceflags.h"
 #include "zerog_system.h"
 #include "sim_local.h"
+
+#include <algorithm>
+#include <cctype>
+#include <string>
+
+namespace
+{
+
+bool ContainsCaseInsensitiveSubstr( const char* haystack, const char* needle )
+{
+	if ( !haystack || !haystack[0] || !needle || !needle[0] )
+	{
+		return false;
+	}
+	std::string low;
+	for ( const unsigned char* p = reinterpret_cast<const unsigned char*>( haystack ); *p; ++p )
+	{
+		low.push_back( static_cast<char>( std::tolower( *p ) ) );
+	}
+	return low.find( needle ) != std::string::npos;
+}
+
+void ResolveWorldWeaponImpact( Weapon* weap,
+							   Entity* owner,
+							   const trace_t& tr,
+							   const Vector& dir,
+							   float damage,
+							   float knockback,
+							   int mod,
+							   bool isStun )
+{
+	if ( tr.fraction >= 1.0f || ( tr.surfaceFlags & ( SURF_NOIMPACT | SURF_SKY ) ) )
+	{
+		return;
+	}
+	Entity* hitEnt = ( tr.ent && tr.ent->entity ) ? tr.ent->entity : nullptr;
+	if ( hitEnt && hitEnt->isSubclassOf( Actor ) )
+	{
+		return;
+	}
+
+	bool isLcars = false;
+	bool isGlass = false;
+	if ( hitEnt && hitEnt != world )
+	{
+		const char* tn = hitEnt->targetname.c_str();
+		const char* md = hitEnt->model.c_str();
+		if ( hitEnt->inheritsFrom( "EpsTerminal" ) ||
+			 hitEnt->inheritsFrom( "HolodeckTerminal" ) ||
+			 hitEnt->inheritsFrom( "PuzzleObject" ) ||
+			 hitEnt->inheritsFrom( "UseObject" ) ||
+			 ContainsCaseInsensitiveSubstr( tn, "console" ) ||
+			 ContainsCaseInsensitiveSubstr( tn, "lcars" ) ||
+			 ContainsCaseInsensitiveSubstr( tn, "panel" ) ||
+			 ContainsCaseInsensitiveSubstr( tn, "terminal" ) ||
+			 ContainsCaseInsensitiveSubstr( md, "console" ) ||
+			 ContainsCaseInsensitiveSubstr( md, "lcars" ) )
+		{
+			isLcars = true;
+		}
+		if ( hitEnt->inheritsFrom( "HullBreachWindow" ) ||
+			 ContainsCaseInsensitiveSubstr( tn, "glass" ) ||
+			 ContainsCaseInsensitiveSubstr( tn, "window" ) ||
+			 ContainsCaseInsensitiveSubstr( md, "glass" ) ||
+			 ( hitEnt->inheritsFrom( "ScriptSlave" ) && ( tr.contents & CONTENTS_TRANSLUCENT ) != 0 ) )
+		{
+			isGlass = true;
+		}
+	}
+
+	hz_sim::DamageImpulse impulse{};
+	impulse.attackerEntNum = owner ? owner->entnum : -1;
+	impulse.targetEntNum = hitEnt ? hitEnt->entnum : ENTITYNUM_WORLD;
+	impulse.origin[0] = tr.endpos[0];
+	impulse.origin[1] = tr.endpos[1];
+	impulse.origin[2] = tr.endpos[2];
+	impulse.dir[0] = dir.x;
+	impulse.dir[1] = dir.y;
+	impulse.dir[2] = dir.z;
+	impulse.normal[0] = tr.plane.normal[0];
+	impulse.normal[1] = tr.plane.normal[1];
+	impulse.normal[2] = tr.plane.normal[2];
+	impulse.baseDamage = std::max( 0.0f, damage );
+	impulse.knockback = std::max( 0.0f, knockback );
+	impulse.surfaceFlags = tr.surfaceFlags;
+	impulse.meansOfDeath = mod;
+	impulse.material = hz_sim::CombatHitPipeline::ClassifySurfaceFlags(
+		tr.surfaceFlags, isGlass, isLcars, false, false );
+	impulse.channel = hz_sim::CombatHitPipeline::ClassifyDamageChannel(
+		mod, isStun, false, mod == MOD_BULLET );
+	impulse.inZeroG = hz_sim::ZeroGSystem::Get().IsPointInZeroG( impulse.origin );
+	impulse.weaponClass = weap ? weap->getName().c_str() : "";
+
+	const hz_sim::HitResolutionResult hitRes =
+		hz_sim::CombatHitPipeline::Get().Resolve( impulse, level.inttime );
+
+	// Rate-limit debris cascades on glass/rock/metal world impacts (console cascade already dispatched in Resolve).
+	static int sLastWorldDebrisCascadeMs = -10000;
+	if ( !hitRes.triggeredConsoleCascade && hitRes.spawnDebris && impulse.baseDamage >= 8.0f )
+	{
+		if ( level.inttime < sLastWorldDebrisCascadeMs || ( level.inttime - sLastWorldDebrisCascadeMs ) >= 750 )
+		{
+			sLastWorldDebrisCascadeMs = level.inttime;
+			hz_sim::DmgCascadeManager::Get().TriggerImpactCascade( impulse.origin, impulse.dir, 1, level.inttime );
+		}
+	}
+}
+
+} // namespace
 
 //======================
 //Weapon::UseAmmo
@@ -496,11 +608,17 @@ void Weapon::Shoot( Event *ev )
 			{
 				hz_sim::ExecutePhaserStunShot( this, owner, pos, forward, right, up,
 											   bulletrange[mode], bulletdamage[mode] );
+				const trace_t phTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * bulletrange[mode],
+												  owner, MASK_SHOT, false, "PhaserWorldHit" );
+				ResolveWorldWeaponImpact( this, owner, phTr, forward, bulletdamage[mode], 0.0f, MOD_PHASER, true );
 			}
 			else
 			{
 				hz_sim::ExecutePhaserKillCutter( this, owner, pos, forward, right, up,
 												 bulletrange[mode], bulletdamage[mode] );
+				const trace_t phTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * bulletrange[mode],
+												  owner, MASK_SHOT, false, "PhaserWorldHit" );
+				ResolveWorldWeaponImpact( this, owner, phTr, forward, bulletdamage[mode], 20.0f, MOD_PHASER, false );
 			}
 			if ( hz_sim::IsThermalLocked( thermalState_ ) )
 			{
@@ -620,10 +738,13 @@ void Weapon::Shoot( Event *ev )
 			this
 			);
 
+		const trace_t hitTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * range,
+										   owner, MASK_SHOT, false, "BulletWorldHit" );
+		ResolveWorldWeaponImpact( this, owner, hitTr, forward, bulletdamage[mode],
+								  bulletknockback[mode], GetMeansOfDeath( mode ), false );
+
 		if ( isThermal )
 		{
-			const trace_t hitTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * range,
-											   owner, MASK_SHOT, false, "ThermalExtra" );
 			if ( hitTr.ent && hitTr.ent->entity )
 			{
 				if ( owner && owner->isSubclassOf( Player ) &&

@@ -23,17 +23,20 @@ later version".
 #include "src/asset/dfo_model_def.h"
 #include "src/asset/dfw.h"
 #include "src/core/ef_campaign_config.h"
+#include "src/game/sim/ai_unified.h"
 #include "src/game/sim/borg_adapt.h"
 #include "src/game/sim/borg_alcove.h"
 #include "src/game/sim/cloak_system.h"
 #include "src/game/sim/dmg_cascade.h"
 #include "src/game/sim/eps_grid.h"
+#include "src/game/sim/focus_interactable.h"
 #include "src/game/sim/holodeck_sim.h"
 #include "src/game/sim/hub_dialogue.h"
 #include "src/game/sim/hub_schedule.h"
 #include "src/game/sim/hull_breach.h"
 #include "src/game/sim/phaser_modes.h"
 #include "src/game/sim/progression_system.h"
+#include "src/game/sim/ship_deck_graph.h"
 #include "src/game/sim/squad_command.h"
 #include "src/game/sim/transporter_enhancer.h"
 #include "src/game/sim/weapon_overheat.h"
@@ -669,6 +672,25 @@ void TestEnterpriseSiegeVerticalSlice()
 	{
 		const auto spec = hz_sim::SelectSpecialChargeDropSpec("PhotonBurst", "Fed");
 		Check(std::string(spec.ammoName) == "Fed", "R1 special charge enemy drop spec resolves");
+	}
+
+	// --- CAMP-02 Wave B live-world verification (before manual test resets) ---
+	{
+		hz_sv::PlayerSnapshot waveBSnap;
+		sv.GetPlayerSnapshot(waveBSnap);
+		Check(hz_sim::ShipDeckGraph::Get().FindSectorAtPoint(waveBSnap.origin) >= 0,
+			  "CAMP-02 ShipDeckGraph real world-fitted sector covers live player on s02e05");
+		Check(hz_sim::UnifiedAiSystem::Get().CoverSlotCount() > 0,
+			  "CAMP-02 UnifiedAiSystem auto-populated real cover slots on s02e05");
+		Check(hz_sim::FocusInteractableManager::Get().InteractableCount() > 0,
+			  "CAMP-02 FocusInteractableManager auto-populated real interactables on s02e05");
+		Check(!hz_sim::BorgAlcoveRegistry::Get().HasAlcove(9001),
+			  "CAMP-02 phantom Borg alcove 9001 removed");
+		sv.ConsoleCommand("give all");
+		sv.RunFrame(50, 0, 0, 0, 0.0f, 0.0f);
+		sv.GetPlayerSnapshot(waveBSnap);
+		Check(!waveBSnap.ownedWeapons.empty(),
+			  "CAMP-02 PlayerSnapshot exports ownedWeapons for Wheel/Datapad UI");
 	}
 
 	// --- ZEROG-01: 0-G mag-lock/mag-leap/EVA, 2-stage hull breach, vacuum pull, seal, .dfnav detour ---

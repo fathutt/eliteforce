@@ -11,6 +11,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "zerog_system.h"
 #include "eps_grid.h"
 #include "hull_breach.h"
+#include "ship_deck_graph.h"
 
 #include <algorithm>
 #include <cmath>
@@ -179,6 +180,7 @@ void ZeroGSystem::Reset()
 	zones_.clear();
 	generators_.clear();
 	hazards_.clear();
+	tempOutages_.clear();
 	playerState_ = PlayerZeroGState{};
 }
 
@@ -224,6 +226,51 @@ void ZeroGSystem::RegisterZone( int zoneId, const float mins[3], const float max
 	z.gravityEnabled = gravityEnabled;
 	z.inVacuum = inVacuum;
 	z.active = active;
+}
+
+void ZeroGSystem::TriggerTemporaryGravityFailure( int sectorId, const float mins[3], const float maxs[3], float durationSec )
+{
+	const int zoneId = kCrisisGravityZoneBase + std::max( 0, sectorId );
+	const float clampedSec = std::clamp( durationSec, 12.0f, 18.0f );
+	RegisterZone( zoneId, mins, maxs, false, false, true );
+	for ( TempGravityOutage& o : tempOutages_ )
+	{
+		if ( o.zoneId == zoneId )
+		{
+			o.sectorId = sectorId;
+			o.remainingSec = std::max( o.remainingSec, clampedSec );
+			return;
+		}
+	}
+	TempGravityOutage outage;
+	outage.zoneId = zoneId;
+	outage.sectorId = sectorId;
+	outage.remainingSec = clampedSec;
+	tempOutages_.push_back( outage );
+}
+
+void ZeroGSystem::Tick( float dt )
+{
+	if ( dt <= 0.0f || tempOutages_.empty() )
+	{
+		return;
+	}
+	for ( size_t i = 0; i < tempOutages_.size(); )
+	{
+		TempGravityOutage& o = tempOutages_[i];
+		o.remainingSec -= dt;
+		if ( o.remainingSec <= 0.0f )
+		{
+			SetZoneGravity( o.zoneId, true );
+			SetZoneActive( o.zoneId, false );
+			ShipDeckGraph::Get().SetSectorGravity( o.sectorId, true );
+			tempOutages_.erase( tempOutages_.begin() + static_cast<ptrdiff_t>( i ) );
+		}
+		else
+		{
+			++i;
+		}
+	}
 }
 
 void ZeroGSystem::SetZoneActive( int zoneId, bool active )
@@ -474,6 +521,20 @@ bool ZeroGSystem::RepairGravityGenerator( int id, float amount )
 				g.damaged = false;
 				g.enabled = true;
 				SyncGeneratorToZone( g );
+				for ( size_t i = 0; i < tempOutages_.size(); )
+				{
+					if ( tempOutages_[i].zoneId == g.zoneId || tempOutages_[i].sectorId == g.zoneId )
+					{
+						SetZoneGravity( tempOutages_[i].zoneId, true );
+						SetZoneActive( tempOutages_[i].zoneId, false );
+						ShipDeckGraph::Get().SetSectorGravity( tempOutages_[i].sectorId, true );
+						tempOutages_.erase( tempOutages_.begin() + static_cast<ptrdiff_t>( i ) );
+					}
+					else
+					{
+						++i;
+					}
+				}
 			}
 			return true;
 		}
@@ -879,6 +940,23 @@ void ZeroGSystem::Archive( Archiver& arc )
 		}
 		arc.ArchiveFloat( &h.radius );
 		arc.ArchiveBool( &h.active );
+	}
+	if ( arc.Loading() )
+	{
+		// Reconstruct temporary crisis outage timers without changing savegame layout.
+		tempOutages_.clear();
+		for ( const ZeroGZoneBox& z : zones_ )
+		{
+			if ( z.zoneId >= kCrisisGravityZoneBase && z.zoneId < kCrisisGravityZoneBase + 1000 &&
+				 z.active && !z.gravityEnabled )
+			{
+				TempGravityOutage outage;
+				outage.zoneId = z.zoneId;
+				outage.sectorId = z.zoneId - kCrisisGravityZoneBase;
+				outage.remainingSec = 12.0f;
+				tempOutages_.push_back( outage );
+			}
+		}
 	}
 #else
 	(void)arc;
