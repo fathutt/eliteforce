@@ -304,9 +304,22 @@ struct PlayerSnapshot
 	bool holoDecoyActive = false;
 	float holoDecoyPos[3] = { 0.0f, 0.0f, 0.0f };
 	float holoDecoyYaw = 0.0f;
+	float holoDecoyRemainingSec = 0.0f;
 	bool tacticalTurretActive = false;
 	float tacticalTurretPos[3] = { 0.0f, 0.0f, 0.0f };
 	float tacticalTurretYaw = 0.0f;
+	bool supplyCrateActive = false;
+	float supplyCratePos[3] = { 0.0f, 0.0f, 0.0f };
+	struct ThermalCoreSnapshot
+	{
+		float pos[3] = { 0.0f, 0.0f, 0.0f };
+		float fuseSec = 0.0f;
+	};
+	std::vector<ThermalCoreSnapshot> thermalCores;
+	float thermalCoreCooldownSec = 0.0f;
+	float focusCooldownSec = 0.0f;
+	float replicatorBuffRemainingSec = 0.0f;
+	bool squadComboReady[3] = { true, true, true };
 
 	// Mission failure state (FIX-09).
 	bool missionFailed = false;

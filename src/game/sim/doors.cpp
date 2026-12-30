@@ -168,6 +168,81 @@ void G_SyncForcefieldDoors( bool powered )
 	}
 }
 
+extern Event EV_Door_Close;
+
+int G_ToggleSectorForcefieldDoors( const float origin[3], float radius, bool active )
+{
+	if ( active && !hz_sim::EpsGridManager::Get().AreForcefieldsPowered() )
+	{
+		return 0;
+	}
+	const bool useRadius = ( origin != nullptr && radius > 0.0f );
+	const float radiusSq = useRadius ? ( radius * radius ) : 0.0f;
+
+	std::unordered_set<int> visited;
+	int toggled = 0;
+	static constexpr const char* kClasses[] = { "NormalDoor", "func_door", "SlidingDoor", "script_object" };
+	for ( const char* cls : kClasses )
+	{
+		for ( Entity* ent = G_FindClass( nullptr, cls ); ent; ent = G_FindClass( ent, cls ) )
+		{
+			if ( !ent || !visited.insert( ent->entnum ).second )
+			{
+				continue;
+			}
+			if ( !IsForcefieldEntity( ent ) )
+			{
+				continue;
+			}
+			if ( useRadius )
+			{
+				Vector pos = ent->origin;
+				if ( pos.lengthSquared() < 1e-2f )
+				{
+					pos = ( ent->centroid.lengthSquared() >= 1e-2f )
+						? ent->centroid
+						: ( ent->absmin + ent->absmax ) * 0.5f;
+				}
+				const float dx = pos.x - origin[0];
+				const float dy = pos.y - origin[1];
+				const float dz = pos.z - origin[2];
+				if ( dx * dx + dy * dy + dz * dz > radiusSq )
+				{
+					continue;
+				}
+			}
+
+			g_epsDroppedForcefields.erase( ent->entnum );
+			if ( active )
+			{
+				ent->setSolidType( SOLID_BSP );
+				ent->showModel();
+				if ( ent->isSubclassOf( Door ) )
+				{
+					Door* door = static_cast<Door*>( ent );
+					door->locked = qtrue;
+					if ( !door->isCompletelyClosed() )
+					{
+						door->ProcessEvent( EV_Door_Close );
+					}
+				}
+			}
+			else
+			{
+				ent->setSolidType( SOLID_NOT );
+				ent->hideModel();
+				if ( ent->isSubclassOf( Door ) )
+				{
+					Door* door = static_cast<Door*>( ent );
+					door->locked = qfalse;
+				}
+			}
+			++toggled;
+		}
+	}
+	return toggled;
+}
+
 Event EV_Door_StopSound
 (
 	"sound_stop",

@@ -9,21 +9,148 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "focus_interactable.h"
+#include "ai_unified.h"
 #include "ship_deck_graph.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
+#include "actor.h"
 #include "archive.h"
 #include "doors.h"
+#include "level.h"
 #endif
 
 namespace hz_sim
 {
 namespace
 {
+
+void CopyLabel( char dst[64], const char* src )
+{
+	if ( !dst )
+	{
+		return;
+	}
+	if ( !src || !src[0] )
+	{
+		dst[0] = '\0';
+		return;
+	}
+	std::snprintf( dst, 64, "%s", src );
+}
+
+const char* FormatSquadContextLabel( FocusInteractKind kind )
+{
+	switch ( kind )
+	{
+	case FocusInteractKind::SquadRevive:        return "REVIVE ALLY";
+	case FocusInteractKind::SquadHackRepair:    return "REPAIR CONSOLE";
+	case FocusInteractKind::SquadSealBreach:    return "SEAL BREACH";
+	case FocusInteractKind::SquadEngage:        return "ENGAGE TARGET";
+	case FocusInteractKind::SquadHold:          return "HOLD POSITION";
+	case FocusInteractKind::SquadBreachDoor:    return "BREACH DOOR";
+	case FocusInteractKind::SquadPlaceEnhancer: return "PLACE ENHANCER";
+	default:                                    return "";
+	}
+}
+
+void FormatDeckNodeDetailLabel( const DeckInteractiveNode& node, char out[64] )
+{
+	const auto& deck = ShipDeckGraph::Get();
+	switch ( node.kind )
+	{
+	case DeckInteractiveKind::LcarsForcefield:
+		CopyLabel( out, node.activeState ? "LCARS FORCEFIELD (LOWER)" : "LCARS FORCEFIELD" );
+		return;
+	case DeckInteractiveKind::LcarsLighting:
+		CopyLabel( out, node.activeState ? "LCARS LIGHTING (RESTORE)" : "LCARS LIGHTING (BLACKOUT)" );
+		return;
+	case DeckInteractiveKind::LcarsGravity:
+	{
+		const ShipSectorState* sec = deck.FindSector( node.sectorId );
+		const bool gravOn = !sec || sec->gravityEnabled;
+		CopyLabel( out, gravOn ? "LCARS GRAVITY (ZERO-G)" : "LCARS GRAVITY (ONLINE)" );
+		return;
+	}
+	case DeckInteractiveKind::LcarsAlertTerminal:
+		CopyLabel( out, "ALERT TERMINAL" );
+		return;
+	case DeckInteractiveKind::Replicator:
+	{
+		const DeckAlertEffects fx = deck.GetSectorAlertEffects( node.sectorId );
+		CopyLabel( out, fx.replicatorsCombatMode ? "REPLICATOR (HYPOSPRAY)" : "REPLICATOR (EARL GREY)" );
+		return;
+	}
+	case DeckInteractiveKind::CryoPipe:
+		CopyLabel( out, "CRYO COOLANT PIPE" );
+		return;
+	case DeckInteractiveKind::PlasmaCoil:
+		CopyLabel( out, "PLASMA COIL" );
+		return;
+	case DeckInteractiveKind::None:
+		break;
+	}
+	CopyLabel( out, "" );
+}
+
+#ifdef HAZARD_SIM_MODULE
+bool ContainsIgnoreCase( const char* hay, const char* needle )
+{
+	if ( !hay || !needle || !*needle )
+	{
+		return false;
+	}
+	for ( const char* p = hay; *p; ++p )
+	{
+		const char* a = p;
+		const char* b = needle;
+		while ( *a && *b &&
+				std::tolower( static_cast<unsigned char>( *a ) ) ==
+				std::tolower( static_cast<unsigned char>( *b ) ) )
+		{
+			++a;
+			++b;
+		}
+		if ( *b == '\0' )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool IsEnemyTurretEntity( Entity* ent )
+{
+	if ( !ent || ent->deadflag || ent->hidden() )
+	{
+		return false;
+	}
+	const char* tname = ent->TargetName();
+	const char* mdl = ent->model.c_str();
+	const char* cls = ent->getClassname();
+	const bool nameMatches =
+		ContainsIgnoreCase( mdl, "turret" ) || ContainsIgnoreCase( mdl, "sentry" ) ||
+		ContainsIgnoreCase( mdl, "autogun" ) || ContainsIgnoreCase( mdl, "auto_gun" ) ||
+		ContainsIgnoreCase( tname, "turret" ) || ContainsIgnoreCase( tname, "sentry" ) ||
+		ContainsIgnoreCase( cls, "turret" ) || ent->inheritsFrom( "StationaryVehicle" );
+	if ( !nameMatches )
+	{
+		return false;
+	}
+	if ( ent->isSubclassOf( Actor ) )
+	{
+		const Actor* act = static_cast<const Actor*>( ent );
+		return act->actortype == IS_ENEMY;
+	}
+	return !ent->isSubclassOf( Door );
+}
+#endif
 
 FocusInteractKind ChooseKindForTool( const FocusInteractableEntry& e,
 									 bool holdingTricorder,
@@ -103,7 +230,17 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::Talk;
 			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_SCAN;
 			entry.maxRange = 160.0f;
+			CopyLabel( entry.detailLabel, "CREW" );
 			useCrewEyeHeight = true;
+			matched = true;
+		}
+		else if ( IsEnemyTurretEntity( ent ) )
+		{
+			entry.primaryKind = FocusInteractKind::TricorderHack;
+			entry.actionMask = FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 384.0f;
+			entry.isHackableTurret = true;
+			CopyLabel( entry.detailLabel, "HACK TURRET" );
 			matched = true;
 		}
 		else if ( ent->inheritsFrom( "EpsTerminal" ) )
@@ -111,6 +248,7 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::TricorderHack;
 			entry.actionMask = FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_SCAN;
 			entry.maxRange = 192.0f;
+			CopyLabel( entry.detailLabel, "EPS TERMINAL" );
 			matched = true;
 		}
 		else if ( ent->inheritsFrom( "HolodeckTerminal" ) )
@@ -118,6 +256,7 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::Use;
 			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_TRICORDER_SCAN;
 			entry.maxRange = 192.0f;
+			CopyLabel( entry.detailLabel, "HOLODECK TERMINAL" );
 			matched = true;
 		}
 		else if ( ent->inheritsFrom( "BorgAlcove" ) )
@@ -125,6 +264,7 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::PhaserCut;
 			entry.actionMask = FOCUS_ACT_PHASER_CUT | FOCUS_ACT_TRICORDER_SCAN;
 			entry.maxRange = 256.0f;
+			CopyLabel( entry.detailLabel, "BORG ALCOVE" );
 			matched = true;
 		}
 		else if ( ent->inheritsFrom( "HullBreachWindow" ) )
@@ -132,6 +272,7 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::TricorderRepair;
 			entry.actionMask = FOCUS_ACT_TRICORDER_REPAIR | FOCUS_ACT_PHASER_WELD;
 			entry.maxRange = 256.0f;
+			CopyLabel( entry.detailLabel, "HULL BREACH" );
 			matched = true;
 		}
 		else if ( ent->inheritsFrom( "Dispenser" ) ||
@@ -140,6 +281,7 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::Use;
 			entry.actionMask = FOCUS_ACT_USE_TALK;
 			entry.maxRange = 160.0f;
+			CopyLabel( entry.detailLabel, ent->inheritsFrom( "Dispenser" ) ? "DISPENSER" : "CONSOLE" );
 			matched = true;
 		}
 		else if ( ent->isSubclassOf( Door ) &&
@@ -149,6 +291,7 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 			entry.primaryKind = FocusInteractKind::Use;
 			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_HACK;
 			entry.maxRange = 160.0f;
+			CopyLabel( entry.detailLabel, "DOOR" );
 			matched = true;
 		}
 
@@ -224,7 +367,13 @@ void FocusInteractableManager::SyncFromShipDeckGraph()
 		case DeckInteractiveKind::None:
 			continue;
 		}
+		FormatDeckNodeDetailLabel( node, entry.detailLabel );
 		RegisterInteractable( entry );
+	}
+
+	for ( const DeckTurretNode& turret : ShipDeckGraph::Get().GetTurretNodes() )
+	{
+		RegisterHackableTurret( turret.entNum, turret.origin );
 	}
 }
 
@@ -240,6 +389,35 @@ void FocusInteractableManager::RegisterInteractable( const FocusInteractableEntr
 		}
 	}
 	entries_.push_back( entry );
+}
+
+void FocusInteractableManager::RegisterHackableTurret( int entNum, const float origin[3], float maxRange )
+{
+	if ( entNum < 0 || !origin )
+	{
+		return;
+	}
+	FocusInteractableEntry entry{};
+	entry.entNum = entNum;
+	entry.deckNodeId = 0;
+	entry.worldPos[0] = origin[0];
+	entry.worldPos[1] = origin[1];
+	entry.worldPos[2] = origin[2];
+	entry.maxRange = std::max( 64.0f, maxRange );
+	entry.actionMask = FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_TRICORDER_SCAN;
+	entry.primaryKind = FocusInteractKind::TricorderHack;
+	entry.active = true;
+	entry.isHackableTurret = true;
+	CopyLabel( entry.detailLabel, "HACK TURRET" );
+	RegisterInteractable( entry );
+}
+
+void FocusInteractableManager::ClearHackableTurrets()
+{
+	entries_.erase(
+		std::remove_if( entries_.begin(), entries_.end(),
+						[]( const FocusInteractableEntry& e ) { return e.isHackableTurret; } ),
+		entries_.end() );
 }
 
 void FocusInteractableManager::RemoveInteractable( int entNum )
@@ -267,7 +445,8 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 														   const float viewFwd[3],
 														   bool holdingTricorder,
 														   bool holdingPhaser,
-														   bool inZeroG ) const
+														   bool inZeroG,
+														   float nowSec ) const
 {
 	FocusedTargetState best;
 
@@ -280,6 +459,7 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 		best.entNum = sq.GetContextTargetEntNum();
 		sq.GetContextTargetPos( best.worldPos );
 		best.actionMask = FOCUS_ACT_SQUAD_ORDER;
+		CopyLabel( best.detailLabel, FormatSquadContextLabel( best.kind ) );
 		return best;
 	}
 
@@ -287,6 +467,14 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 	{
 		return best;
 	}
+
+	float effectiveNowSec = nowSec;
+#ifdef HAZARD_SIM_MODULE
+	if ( effectiveNowSec < 0.0f )
+	{
+		effectiveNowSec = level.time;
+	}
+#endif
 
 	const float fLen = std::sqrt( viewFwd[0] * viewFwd[0] + viewFwd[1] * viewFwd[1] + viewFwd[2] * viewFwd[2] );
 	if ( fLen < 1e-4f )
@@ -305,9 +493,15 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 		{
 			continue;
 		}
+		if ( e.isHackableTurret && e.entNum >= 0 &&
+			 UnifiedAiSystem::Get().IsTurretHackedFriendly( e.entNum ) )
+		{
+			continue;
+		}
+		const DeckInteractiveNode* dn = nullptr;
 		if ( e.deckNodeId > 0 )
 		{
-			const DeckInteractiveNode* dn = ShipDeckGraph::Get().FindInteractiveNode( e.deckNodeId );
+			dn = ShipDeckGraph::Get().FindInteractiveNode( e.deckNodeId );
 			if ( !dn || dn->ruptured )
 			{
 				continue;
@@ -368,6 +562,23 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 			best.worldPos[2] = entryPos[2];
 			best.actionMask = e.actionMask;
 			best.progressPct = e.progressPct;
+			best.cooldownRemainingSec = 0.0f;
+			if ( dn )
+			{
+				FormatDeckNodeDetailLabel( *dn, best.detailLabel );
+				if ( effectiveNowSec >= 0.0f && dn->cooldownUntilSec > effectiveNowSec )
+				{
+					best.cooldownRemainingSec = dn->cooldownUntilSec - effectiveNowSec;
+				}
+			}
+			else if ( e.isHackableTurret )
+			{
+				CopyLabel( best.detailLabel, "HACK TURRET" );
+			}
+			else
+			{
+				CopyLabel( best.detailLabel, e.detailLabel );
+			}
 		}
 	}
 	return best;

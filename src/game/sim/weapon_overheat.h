@@ -114,6 +114,19 @@ struct ThermalCoreTossState
 
 using ThermalCoreHazardCallback = void ( * )( int coreId, const float pos[3], float radius, bool active );
 
+struct ThermalCoreTraceHit
+{
+	bool hit = false;
+	float fraction = 1.0f;
+	float endPos[3]{};
+	float normal[3]{ 0.0f, 0.0f, 1.0f };
+};
+
+using ThermalCoreTraceCallback = void ( * )( const float start[3],
+											 const float end[3],
+											 float radius,
+											 ThermalCoreTraceHit& out );
+
 class WeaponOverheatSystem
 {
 public:
@@ -128,6 +141,7 @@ public:
 	WeaponThermalState& GetWeaponThermalStateMutable();
 
 	void SetHazardCallback( ThermalCoreHazardCallback cb );
+	void SetTraceCallback( ThermalCoreTraceCallback cb );
 
 	float GetThermalCoreCooldownSec() const;
 	bool CanEjectThermalCore( const char* weaponName ) const;
@@ -153,12 +167,17 @@ public:
 						   bool nearCryoOrReplicator,
 						   std::vector<ThermalCoreDetonation>& outDetonations );
 
+	void SerializeState( std::vector<uint8_t>& out ) const;
+	bool DeserializeState( const std::vector<uint8_t>& in );
+	void Archive( Archiver& arc );
+
 private:
 	void NotifyHazard( int coreId, const float pos[3], float radius, bool active ) const;
 
 	WeaponThermalState weaponState_{};
 	ThermalCoreTossState tossState_{};
 	ThermalCoreHazardCallback hazardCallback_ = nullptr;
+	ThermalCoreTraceCallback traceCallback_ = nullptr;
 };
 
 bool IsThermalFedWeaponName( const char* classname );

@@ -21,9 +21,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
+#include "actor.h"
 #include "archive.h"
 #include "helper_node.h"
 #include "navigate.h"
+#include "player.h"
 
 extern Container<HelperNode*> HelperNodes;
 #endif
@@ -488,6 +490,10 @@ float UnifiedAiSystem::EvaluatePointHazardCost( const float pos[3], AiFaction fa
 			penalty += h.costMultiplier * falloff * prof.hazardAvoidance;
 		}
 	}
+	if ( ShipDeckGraph::Get().IsPointInCryoCloud( pos ) )
+	{
+		penalty += 4.0f * prof.hazardAvoidance;
+	}
 	return penalty;
 }
 
@@ -526,6 +532,27 @@ bool UnifiedAiSystem::ComputeHazardDetourPoint( const float from[3], const float
 			outPoint[0] = h.origin[0] + px * push;
 			outPoint[1] = h.origin[1] + py * push;
 			outPoint[2] = mid[2];
+			return true;
+		}
+	}
+	for ( const DeckInteractiveNode& n : ShipDeckGraph::Get().GetInteractiveNodes() )
+	{
+		if ( n.kind != DeckInteractiveKind::CryoPipe || !n.ruptured || n.effectRemainingSec <= 0.0f )
+		{
+			continue;
+		}
+		const float r = std::max( 1.0f, n.effectRadius );
+		if ( DistSq3( from, n.origin ) < r * r )
+		{
+			float dx = from[0] - n.origin[0];
+			float dy = from[1] - n.origin[1];
+			const float len = std::sqrt( dx * dx + dy * dy );
+			const float ux = ( len > 1e-3f ) ? ( dx / len ) : 1.0f;
+			const float uy = ( len > 1e-3f ) ? ( dy / len ) : 0.0f;
+			const float push = r + 48.0f;
+			outPoint[0] = n.origin[0] + ux * push;
+			outPoint[1] = n.origin[1] + uy * push;
+			outPoint[2] = from[2];
 			return true;
 		}
 	}
@@ -905,19 +932,30 @@ bool UnifiedAiSystem::HackTurretToFriendly( int turretEntNum, float durationSec 
 		return false;
 	}
 	const float expire = lastTickTimeSec_ + durationSec;
+	bool found = false;
 	for ( HackedTurretState& st : hackedTurrets_ )
 	{
 		if ( st.entityNum == turretEntNum )
 		{
 			st.expireTimeSec = std::max( st.expireTimeSec, expire );
-			return true;
+			found = true;
+			break;
 		}
 	}
-	hackedTurrets_.push_back( HackedTurretState{ turretEntNum, expire } );
+	if ( !found )
+	{
+		hackedTurrets_.push_back( HackedTurretState{ turretEntNum, expire, -1, false } );
+	}
+	ApplyHackedTurretStateToActor( turretEntNum, true );
 	return true;
 }
 
 bool UnifiedAiSystem::IsTurretHackedFriendly( int turretEntNum ) const
+{
+	return IsTurretHackedFriendly( turretEntNum, lastTickTimeSec_ );
+}
+
+bool UnifiedAiSystem::IsTurretHackedFriendly( int turretEntNum, float nowSec ) const
 {
 	if ( turretEntNum < 0 )
 	{
@@ -927,10 +965,73 @@ bool UnifiedAiSystem::IsTurretHackedFriendly( int turretEntNum ) const
 	{
 		if ( st.entityNum == turretEntNum )
 		{
-			return lastTickTimeSec_ < st.expireTimeSec;
+			return nowSec < st.expireTimeSec;
 		}
 	}
 	return false;
+}
+
+void UnifiedAiSystem::ApplyHackedTurretStateToActor( int entNum, bool hacked )
+{
+#ifdef HAZARD_SIM_MODULE
+	if ( entNum <= 0 || entNum >= MAX_GENTITIES || !g_entities )
+	{
+		return;
+	}
+	const gentity_t* ge = &g_entities[entNum];
+	if ( !ge->inuse || !ge->entity || !ge->entity->isSubclassOf( Actor ) )
+	{
+		return;
+	}
+	Actor* actor = static_cast<Actor*>( ge->entity );
+	HackedTurretState* entry = nullptr;
+	for ( HackedTurretState& st : hackedTurrets_ )
+	{
+		if ( st.entityNum == entNum )
+		{
+			entry = &st;
+			break;
+		}
+	}
+	if ( hacked )
+	{
+		if ( entry && !entry->allianceApplied )
+		{
+			if ( entry->originalActorType < 0 )
+			{
+				entry->originalActorType = static_cast<int>( actor->actortype );
+			}
+			actor->actortype = IS_TEAMMATE;
+			entry->allianceApplied = true;
+		}
+		if ( actor->enemyManager )
+		{
+			Entity* cur = actor->enemyManager->GetCurrentEnemy();
+			if ( cur && ( cur->isSubclassOf( Player ) ||
+				 ( cur->isSubclassOf( Actor ) && static_cast<Actor*>( cur )->actortype == IS_TEAMMATE ) ) )
+			{
+				actor->enemyManager->ClearCurrentEnemy();
+				actor->enemyManager->ClearHateList();
+			}
+		}
+	}
+	else if ( entry && entry->allianceApplied )
+	{
+		const int restored = ( entry->originalActorType >= 0 && entry->originalActorType < NUM_ACTORTYPES )
+			? entry->originalActorType
+			: static_cast<int>( IS_ENEMY );
+		actor->actortype = static_cast<actortype_t>( restored );
+		entry->allianceApplied = false;
+		if ( actor->enemyManager )
+		{
+			actor->enemyManager->ClearCurrentEnemy();
+			actor->enemyManager->ClearHateList();
+		}
+	}
+#else
+	(void)entNum;
+	(void)hacked;
+#endif
 }
 
 AiFaction UnifiedAiSystem::GetEffectiveFaction( int entNum, AiFaction baseFaction ) const
@@ -1219,6 +1320,13 @@ void UnifiedAiSystem::Tick( float nowSec )
 		std::remove_if( blindBerserkTurrets_.begin(), blindBerserkTurrets_.end(),
 						[nowSec]( const TurretBlindBerserkState& st ) { return nowSec >= st.expireTimeSec; } ),
 		blindBerserkTurrets_.end() );
+	for ( const HackedTurretState& st : hackedTurrets_ )
+	{
+		if ( nowSec >= st.expireTimeSec )
+		{
+			ApplyHackedTurretStateToActor( st.entityNum, false );
+		}
+	}
 	hackedTurrets_.erase(
 		std::remove_if( hackedTurrets_.begin(), hackedTurrets_.end(),
 						[nowSec]( const HackedTurretState& st ) { return nowSec >= st.expireTimeSec; } ),
@@ -1256,6 +1364,49 @@ void UnifiedAiSystem::Archive( Archiver& arc )
 		arc.ArchiveFloat( &h.radius );
 		arc.ArchiveFloat( &h.costMultiplier );
 		arc.ArchiveBool( &h.active );
+	}
+	if ( arc.Saving() || level.loadingSavegameVersion >= 13 )
+	{
+		arc.ArchiveFloat( &lastTickTimeSec_ );
+		arc.ArchiveBool( &hasTicked_ );
+		arc.ArchiveFloat( &globalVisionRangeMult_ );
+
+		arc.ArchiveBool( &holoDecoy_.active );
+		for ( int c = 0; c < 3; ++c ) arc.ArchiveFloat( &holoDecoy_.pos[c] );
+		arc.ArchiveFloat( &holoDecoy_.yawDeg );
+		arc.ArchiveFloat( &holoDecoy_.remainingSec );
+		arc.ArchiveFloat( &holoDecoy_.cooldownSec );
+		arc.ArchiveFloat( &holoDecoy_.aggroRadius );
+
+		int htCount = static_cast<int>( hackedTurrets_.size() );
+		arc.ArchiveInteger( &htCount );
+		if ( arc.Loading() )
+		{
+			htCount = std::clamp( htCount, 0, 256 );
+			hackedTurrets_.resize( static_cast<size_t>( htCount ) );
+		}
+		for ( int i = 0; i < htCount; ++i )
+		{
+			HackedTurretState& st = hackedTurrets_[static_cast<size_t>( i )];
+			arc.ArchiveInteger( &st.entityNum );
+			arc.ArchiveFloat( &st.expireTimeSec );
+			arc.ArchiveInteger( &st.originalActorType );
+			arc.ArchiveBool( &st.allianceApplied );
+		}
+
+		int bbCount = static_cast<int>( blindBerserkTurrets_.size() );
+		arc.ArchiveInteger( &bbCount );
+		if ( arc.Loading() )
+		{
+			bbCount = std::clamp( bbCount, 0, 256 );
+			blindBerserkTurrets_.resize( static_cast<size_t>( bbCount ) );
+		}
+		for ( int i = 0; i < bbCount; ++i )
+		{
+			TurretBlindBerserkState& st = blindBerserkTurrets_[static_cast<size_t>( i )];
+			arc.ArchiveInteger( &st.entityNum );
+			arc.ArchiveFloat( &st.expireTimeSec );
+		}
 	}
 #else
 	(void)arc;

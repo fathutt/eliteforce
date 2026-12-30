@@ -41,7 +41,49 @@ struct TacticalTurretState
 	float yawDeg = 0.0f;
 	float remainingSec = 30.0f;
 	float fireTimerSec = 0.0f;
+	float nextFireTimeSec = -1e9f;
 };
+
+struct TacticalTurretShot
+{
+	float from[3]{};
+	float to[3]{};
+	int targetEntNum = -1;
+	float damage = 18.0f;
+};
+
+struct ActiveSupplyCrate
+{
+	bool active = false;
+	float pos[3]{};
+	float remainingSec = 0.0f;
+	float healthBonus = 35.0f;
+	float armorBonus = 20.0f;
+	float ammoRefillFrac = 0.50f;
+};
+
+struct SupplyCratePickupResult
+{
+	bool pickedUp = false;
+	float healthBonus = 0.0f;
+	float armorBonus = 0.0f;
+	float ammoRefillFrac = 0.0f;
+};
+
+struct TransporterTraceHit
+{
+	bool hit = false;
+	bool startSolid = false;
+	float fraction = 1.0f;
+	float endPos[3]{};
+	float normal[3]{ 0.0f, 0.0f, 1.0f };
+};
+
+using TransporterTraceCallback = void ( * )( const float start[3],
+											 const float end[3],
+											 const float mins[3],
+											 const float maxs[3],
+											 TransporterTraceHit& out );
 
 struct TacticalTransportResult
 {
@@ -79,12 +121,18 @@ public:
 	static constexpr float kSupplyDeployMaxDist = 320.0f;
 	static constexpr float kAutoTurretDurationSec = 30.0f;
 	static constexpr float kAutoTurretCooldownSec = 35.0f;
+	static constexpr float kTurretFireIntervalSec = 0.45f;
+	static constexpr float kTurretMaxRange = 640.0f;
+	static constexpr float kTurretShotDamage = 18.0f;
+	static constexpr float kSupplyCrateDurationSec = 45.0f;
+	static constexpr float kSupplyCratePickupRadius = 72.0f;
 	static constexpr float kSupplyCrateCooldownSec = 30.0f;
 	static constexpr float kSiteToSiteBlinkCooldownSec = 20.0f;
 
 	static TransporterEnhancerManager& Get();
 
 	void Reset();
+	void SetTraceCallback( TransporterTraceCallback cb );
 	void Tick( float dt );
 	int PlaceEnhancer( const float origin[3] );
 	void ClearEnhancers();
@@ -109,6 +157,9 @@ public:
 								   TacticalTransportResult& out );
 	void TickTacticalTransports( float dtSec, float nowSec );
 	const TacticalTurretState& GetTacticalTurret() const;
+	bool TryFireTacticalTurret( float nowSec, int targetEntNum, const float targetPos[3], TacticalTurretShot& out );
+	const ActiveSupplyCrate& GetActiveSupplyCrate() const;
+	bool TryPickupSupplyCrate( const float playerPos[3], float pickupRadius, SupplyCratePickupResult& out );
 	float GetTacticalCooldownRemaining( TacticalTransportAction action, float nowSec ) const;
 
 	int GetSupplyCrateCount() const;
@@ -129,9 +180,11 @@ private:
 	float reinforcementCooldownSec_ = 0.0f;
 	float evacuateCooldownSec_ = 0.0f;
 	TacticalTurretState tacticalTurret_{};
+	ActiveSupplyCrate activeSupplyCrate_{};
 	float tacticalTurretReadyAtSec_ = -1e9f;
 	float tacticalSupplyReadyAtSec_ = -1e9f;
 	float tacticalBlinkReadyAtSec_ = -1e9f;
+	TransporterTraceCallback traceCallback_ = nullptr;
 };
 
 } // namespace hz_sim

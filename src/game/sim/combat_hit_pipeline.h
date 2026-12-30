@@ -16,6 +16,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <string>
 #include <vector>
 
+class Archiver;
+
 namespace hz_sim
 {
 
@@ -236,6 +238,9 @@ public:
 	float GetSuppressionFireRateMult( int entityNum, float nowSec ) const;
 	void TickComboPrimers( float nowSec );
 	void ClearComboPrimers();
+	void SerializeComboPrimers( std::vector<uint8_t>& out ) const;
+	bool DeserializeComboPrimers( const std::vector<uint8_t>& in );
+	void Archive( Archiver& arc );
 
 	HitResolutionResult Resolve( const DamageImpulse& impulse, int currentTimeMs = 0 );
 
@@ -243,6 +248,7 @@ private:
 	CombatHitPipeline();
 	std::array<MaterialResponse, static_cast<size_t>( SurfaceMaterialKind::Count )> table_{};
 	int lastConsoleCascadeMs_ = -10000;
+	bool inComboSplash_ = false;
 };
 
 } // namespace hz_sim

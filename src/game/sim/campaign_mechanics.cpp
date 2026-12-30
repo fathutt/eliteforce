@@ -32,9 +32,16 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
 #include "actor.h"
+#include "beam.h"
+#include "combat_hit_pipeline.h"
+#include "dmg_cascade.h"
+#include "doors.h"
 #include "level.h"
+#include "player.h"
 #include "sim_utils.h"
 #include "surfaceflags.h"
+#include "weapon.h"
+#include "weapon_overheat.h"
 #endif
 
 namespace hz_sim
@@ -106,6 +113,14 @@ int DeriveInitialEpisode( const EpisodeMechanicsSpec& spec )
 	return 0;
 }
 
+#ifdef HAZARD_SIM_MODULE
+void ForwardForcefieldToggleToDoors( const float origin[3], float radius, bool active )
+{
+	(void)G_ToggleSectorForcefieldDoors( origin, radius, active );
+}
+#endif
+
+#ifndef HAZARD_SIM_MODULE
 void RegisterStandardSectorNodes( ShipDeckGraph& deck,
 								  int sectorId,
 								  const float baseOrigin[3],
@@ -145,6 +160,7 @@ void RegisterStandardSectorNodes( ShipDeckGraph& deck,
 	MakeNode( DeckInteractiveKind::CryoPipe, 192.0f, 64.0f, 52.0f, 192.0f, 128.0f, 52.0f, 45.0f );
 	MakeNode( DeckInteractiveKind::PlasmaCoil, -192.0f, 64.0f, 52.0f, -192.0f, 140.0f, 52.0f, 55.0f );
 }
+#endif
 
 } // namespace
 
@@ -429,8 +445,11 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ConfigureForMap( const char* mapN
 		hubSched.LoadDefaultScript();
 	}
 
-	// 5. INT-01: Populate default per-world interactive deck nodes (Alert Terminal,
-	// LCARS Forcefield/Light/Gravity switches, Replicators, Cryo Pipes, Plasma Coils).
+	// 5. INT-01: Headless unit tests populate baseline deck nodes here; live simulation
+	// binds ONLY real world entities in BindSpawnedWorldEntities() (zero floating phantoms).
+#ifdef HAZARD_SIM_MODULE
+	deck.SetForcefieldToggleCallback( &ForwardForcefieldToggleToDoors );
+#else
 	const size_t secCount = deck.GetSectors().size();
 	for ( size_t i = 0; i < secCount; ++i )
 	{
@@ -445,8 +464,19 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ConfigureForMap( const char* mapN
 		RegisterStandardSectorNodes( deck, sec.sectorId, anchor, ( i == 0 ), true );
 	}
 	FocusInteractableManager::Get().SyncFromShipDeckGraph();
+#endif
 
 	return activeSpec_;
+}
+
+void CampaignMechanicsManager::RestoreMapMetadataForLoad( const char* mapName )
+{
+	// Non-destructive metadata + world callback restore for savegame load.
+	activeMap_ = NormalizeMapId( mapName );
+	activeSpec_ = ResolveSpecForMap( mapName );
+#ifdef HAZARD_SIM_MODULE
+	ShipDeckGraph::Get().SetForcefieldToggleCallback( &ForwardForcefieldToggleToDoors );
+#endif
 }
 
 void CampaignMechanicsManager::BindSpawnedWorldEntities()
@@ -493,10 +523,16 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 	std::vector<Vector> borgActorPositions;
 	std::vector<Vector> exteriorCandidates;
 	std::vector<std::pair<int, Vector>> windowCandidates;
+	std::vector<Vector> forcefieldDoorPositions;
+	std::vector<std::pair<int, Vector>> alertPropCandidates;
+	std::vector<std::pair<int, Vector>> forcefieldSwitchCandidates;
+	std::vector<std::pair<int, Vector>> lightSwitchCandidates;
+	std::vector<std::pair<int, Vector>> gravSwitchCandidates;
 	std::vector<std::pair<int, Vector>> lcarsPropCandidates;
 	std::vector<std::pair<int, Vector>> replicatorPropCandidates;
 	std::vector<std::pair<int, Vector>> cryoPropCandidates;
 	std::vector<std::pair<int, Vector>> plasmaPropCandidates;
+	std::vector<std::pair<int, Vector>> turretCandidates;
 
 	auto EntityEffectivePos = []( const Entity* e ) -> Vector {
 		if ( e->origin.lengthSquared() >= 1e-2f )
@@ -576,29 +612,100 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 			borgPropPositions.push_back( pos );
 		}
 
-		if ( !ent->isSubclassOf( Actor ) )
+		if ( !ent->isSubclassOf( Actor ) && !ent->deadflag && !ent->hidden() )
 		{
-			if ( ContainsAny( lowTarget, { "replicator", "food", "dispenser" } ) ||
-				 ContainsAny( lowModel, { "replicator", "dispenser" } ) ||
-				 ent->inheritsFrom( "Dispenser" ) )
+			const bool isForcefieldDoor =
+				( ent->isSubclassOf( Door ) || lowClass == "script_object" ) &&
+				( ContainsAny( lowTarget, { "forcefield", "ff_" } ) ||
+				  ContainsAny( lowModel, { "forcefield", "ff_" } ) );
+			if ( isForcefieldDoor )
 			{
-				replicatorPropCandidates.push_back( { ent->entnum, pos } );
+				forcefieldDoorPositions.push_back( pos );
 			}
-			else if ( ContainsAny( lowTarget, { "lcars", "console", "panel", "alert", "terminal", "forcefield" } ) ||
-					  ContainsAny( lowModel, { "lcars", "console", "panel", "terminal" } ) ||
-					  ent->inheritsFrom( "EpsTerminal" ) )
+
+			// Skip scripted puzzle/holodeck/camera/non-physical utility entities so we never hijack them.
+			const bool isExcludedUtility =
+				ent->inheritsFrom( "PuzzleObject" ) ||
+				ent->inheritsFrom( "HolodeckTerminal" ) ||
+				ent->inheritsFrom( "TriggerHurt" ) ||
+				ent->inheritsFrom( "TriggerOnce" ) ||
+				ent->inheritsFrom( "TriggerMultiple" ) ||
+				ent->inheritsFrom( "TriggerRelay" ) ||
+				ent->inheritsFrom( "Camera" ) ||
+				ent->inheritsFrom( "PathNode" ) ||
+				ent->inheritsFrom( "SplinePath" ) ||
+				ContainsAny( lowTarget, { "puzzle" } ) ||
+				ContainsAny( lowModel, { "puzzle" } );
+			const bool hasPhysicalBacking =
+				ent->model.length() > 0 ||
+				ent->inheritsFrom( "Dispenser" ) ||
+				ent->inheritsFrom( "EpsTerminal" ) ||
+				ent->inheritsFrom( "GravityGenerator" ) ||
+				ent->inheritsFrom( "TriggerUse" ) ||
+				ent->inheritsFrom( "UseObject" );
+
+			if ( !isExcludedUtility && hasPhysicalBacking )
 			{
-				lcarsPropCandidates.push_back( { ent->entnum, pos } );
+				if ( ent->inheritsFrom( "Dispenser" ) ||
+					 ContainsAny( lowTarget, { "replicator", "food", "dispenser" } ) ||
+					 ContainsAny( lowModel, { "replicator", "dispenser" } ) )
+				{
+					replicatorPropCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( !ent->isSubclassOf( Door ) &&
+						  ( ContainsAny( lowTarget, { "alert", "redalert", "yellowalert", "bridge_console", "ops_console", "tac_console" } ) ||
+							ContainsAny( lowModel, { "alert" } ) ) )
+				{
+					alertPropCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( !ent->isSubclassOf( Door ) && !isForcefieldDoor &&
+						  ( ContainsAny( lowTarget, { "forcefield", "ff_switch", "ff_panel", "ff_control", "field_panel", "sec_panel" } ) ||
+							ContainsAny( lowModel, { "ff_panel", "forcefield_panel" } ) ) )
+				{
+					forcefieldSwitchCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( ent->inheritsFrom( "GravityGenerator" ) ||
+						  ( !ent->isSubclassOf( Door ) &&
+							( ContainsAny( lowTarget, { "grav", "gravity" } ) ||
+							  ContainsAny( lowModel, { "grav", "gravity" } ) ) ) )
+				{
+					gravSwitchCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( !ent->isSubclassOf( Door ) &&
+						  ( ContainsAny( lowTarget, { "lighting", "light_switch", "lightswitch", "blackout", "dimmer" } ) ||
+							ContainsAny( lowModel, { "lightswitch", "light_panel" } ) ) )
+				{
+					lightSwitchCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( !ent->isSubclassOf( Door ) &&
+						  ( ent->inheritsFrom( "EpsTerminal" ) ||
+							ContainsAny( lowTarget, { "lcars", "console", "panel", "terminal", "kiosk" } ) ||
+							ContainsAny( lowModel, { "lcars", "console", "panel", "terminal", "kiosk" } ) ) )
+				{
+					lcarsPropCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( !ent->isSubclassOf( Door ) && ent->model.length() > 0 &&
+						  ( ContainsAny( lowTarget, { "cryo", "coolant", "pipe", "jefferies", "tank" } ) ||
+							ContainsAny( lowModel, { "pipe", "coolant", "cryo", "tank", "canister" } ) ) )
+				{
+					cryoPropCandidates.push_back( { ent->entnum, pos } );
+				}
+				else if ( !ent->isSubclassOf( Door ) && ent->model.length() > 0 &&
+						  ( ContainsAny( lowTarget, { "plasma", "coil", "relay", "conduit", "eps", "manifold" } ) ||
+							ContainsAny( lowModel, { "plasma", "coil", "relay", "conduit", "manifold" } ) ) )
+				{
+					plasmaPropCandidates.push_back( { ent->entnum, pos } );
+				}
 			}
-			else if ( ContainsAny( lowTarget, { "cryo", "coolant", "pipe", "jefferies" } ) ||
-					  ContainsAny( lowModel, { "pipe", "coolant", "cryo", "tank" } ) )
+
+			if ( ent->inheritsFrom( "StationaryVehicle" ) ||
+				 ContainsAny( lowTarget, { "turret", "sentry", "autogun", "auto_gun" } ) ||
+				 ContainsAny( lowModel, { "turret", "sentry", "autogun", "auto_gun" } ) )
 			{
-				cryoPropCandidates.push_back( { ent->entnum, pos } );
-			}
-			else if ( ContainsAny( lowTarget, { "plasma", "coil", "relay", "conduit", "eps" } ) ||
-					  ContainsAny( lowModel, { "plasma", "coil", "relay", "conduit" } ) )
-			{
-				plasmaPropCandidates.push_back( { ent->entnum, pos } );
+				if ( !ent->isSubclassOf( Door ) && !isExcludedUtility )
+				{
+					turretCandidates.push_back( { ent->entnum, pos } );
+				}
 			}
 		}
 
@@ -663,6 +770,14 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 		if ( activeSpec_.enableBorgAdaptation && actor->actortype == IS_ENEMY && actor->IsBorgActor() )
 		{
 			borgActorPositions.push_back( actor->origin );
+		}
+
+		if ( actor->actortype == IS_ENEMY && !actor->deadflag &&
+			 ( ContainsAny( lowModel, { "turret", "sentry", "autogun", "auto_gun", "defense_gun" } ) ||
+			   ContainsAny( lowTarget, { "turret", "sentry", "autogun", "auto_gun" } ) ||
+			   ContainsAny( lowClass, { "turret" } ) ) )
+		{
+			turretCandidates.push_back( { actor->entnum, pos } );
 		}
 	}
 
@@ -748,15 +863,40 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 		}
 	}
 
-	// Pass 2B (INT-01): populate world-anchored interactive deck nodes across every sector
-	// (Alert Terminals, LCARS Forcefield/Light/Gravity switches, Replicators, Cryo Pipes, Plasma Coils).
+	// Pass 2B (INT-01): bind ONLY real spawned world entities (entNum >= 0) as interactive
+	// deck nodes. Never register unbacked entNum = -1 floating phantom nodes in live worlds.
+	deck.SetForcefieldToggleCallback( &ForwardForcefieldToggleToDoors );
 	{
+		std::vector<int> boundEnts;
+		auto AlreadyBound = [&]( int entNum ) -> bool {
+			return std::find( boundEnts.begin(), boundEnts.end(), entNum ) != boundEnts.end();
+		};
+		auto NearestForcefieldTarget = [&]( const Vector& p, Vector& outTarget ) -> bool {
+			float bestDistSq = 768.0f * 768.0f;
+			bool found = false;
+			for ( const Vector& ffPos : forcefieldDoorPositions )
+			{
+				const float d2 = ( ffPos - p ).lengthSquared();
+				if ( d2 > 4.0f && d2 < bestDistSq )
+				{
+					bestDistSq = d2;
+					outTarget = ffPos;
+					found = true;
+				}
+			}
+			return found;
+		};
 		auto RegisterWorldNode = [&]( DeckInteractiveKind kind,
 									  int sectorId,
 									  int entNum,
 									  const Vector& p,
-									  const Vector& targetOffset,
+									  const Vector& targetWorldPos,
 									  float hp ) {
+			if ( entNum < 0 || AlreadyBound( entNum ) )
+			{
+				return;
+			}
+			boundEnts.push_back( entNum );
 			DeckInteractiveNode n{};
 			n.kind = kind;
 			n.sectorId = sectorId;
@@ -764,9 +904,9 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 			n.origin[0] = p.x;
 			n.origin[1] = p.y;
 			n.origin[2] = p.z;
-			n.targetOrigin[0] = p.x + targetOffset.x;
-			n.targetOrigin[1] = p.y + targetOffset.y;
-			n.targetOrigin[2] = p.z + targetOffset.z;
+			n.targetOrigin[0] = targetWorldPos.x;
+			n.targetOrigin[1] = targetWorldPos.y;
+			n.targetOrigin[2] = targetWorldPos.z;
 			n.hasTargetOrigin = true;
 			n.health = hp;
 			n.maxHealth = hp;
@@ -786,35 +926,76 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 			if ( repCount >= 6 ) break;
 			const float p[3] = { item.second.x, item.second.y, item.second.z };
 			RegisterWorldNode( DeckInteractiveKind::Replicator, deck.FindSectorAtPoint( p ), item.first,
-							   item.second, Vector( 0.0f, 0.0f, 64.0f ), 100.0f );
+							   item.second, item.second + Vector( 0.0f, 0.0f, 64.0f ), 100.0f );
 			++repCount;
+		}
+		for ( const auto& item : alertPropCandidates )
+		{
+			if ( alertCount >= 4 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			RegisterWorldNode( DeckInteractiveKind::LcarsAlertTerminal, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, item.second + Vector( 0.0f, 0.0f, 80.0f ), 100.0f );
+			++alertCount;
+		}
+		for ( const auto& item : forcefieldSwitchCandidates )
+		{
+			if ( ffCount >= 6 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			Vector targetPos = item.second + Vector( 72.0f, 0.0f, 0.0f );
+			NearestForcefieldTarget( item.second, targetPos );
+			RegisterWorldNode( DeckInteractiveKind::LcarsForcefield, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, targetPos, 100.0f );
+			++ffCount;
+		}
+		for ( const auto& item : lightSwitchCandidates )
+		{
+			if ( lightCount >= 6 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			RegisterWorldNode( DeckInteractiveKind::LcarsLighting, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, item.second + Vector( 0.0f, 0.0f, 96.0f ), 100.0f );
+			++lightCount;
+		}
+		for ( const auto& item : gravSwitchCandidates )
+		{
+			if ( gravCount >= 6 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			RegisterWorldNode( DeckInteractiveKind::LcarsGravity, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, item.second + Vector( 0.0f, 0.0f, -48.0f ), 100.0f );
+			++gravCount;
 		}
 		for ( const auto& item : lcarsPropCandidates )
 		{
 			const float p[3] = { item.second.x, item.second.y, item.second.z };
 			const int sid = deck.FindSectorAtPoint( p );
-			if ( alertCount < 2 )
-			{
-				RegisterWorldNode( DeckInteractiveKind::LcarsAlertTerminal, sid, item.first,
-								   item.second, Vector( 0.0f, 0.0f, 80.0f ), 100.0f );
-				++alertCount;
-			}
-			else if ( ffCount < 4 )
+			Vector nearFfTarget;
+			if ( ffCount < 6 && NearestForcefieldTarget( item.second, nearFfTarget ) )
 			{
 				RegisterWorldNode( DeckInteractiveKind::LcarsForcefield, sid, item.first,
-								   item.second, Vector( 72.0f, 0.0f, 0.0f ), 100.0f );
+								   item.second, nearFfTarget, 100.0f );
+				++ffCount;
+			}
+			else if ( alertCount < 2 )
+			{
+				RegisterWorldNode( DeckInteractiveKind::LcarsAlertTerminal, sid, item.first,
+								   item.second, item.second + Vector( 0.0f, 0.0f, 80.0f ), 100.0f );
+				++alertCount;
+			}
+			else if ( ffCount < 4 && !forcefieldDoorPositions.empty() )
+			{
+				RegisterWorldNode( DeckInteractiveKind::LcarsForcefield, sid, item.first,
+								   item.second, item.second + Vector( 72.0f, 0.0f, 0.0f ), 100.0f );
 				++ffCount;
 			}
 			else if ( lightCount < 4 )
 			{
 				RegisterWorldNode( DeckInteractiveKind::LcarsLighting, sid, item.first,
-								   item.second, Vector( 0.0f, 0.0f, 96.0f ), 100.0f );
+								   item.second, item.second + Vector( 0.0f, 0.0f, 96.0f ), 100.0f );
 				++lightCount;
 			}
 			else if ( gravCount < 4 )
 			{
 				RegisterWorldNode( DeckInteractiveKind::LcarsGravity, sid, item.first,
-								   item.second, Vector( 0.0f, 0.0f, -48.0f ), 100.0f );
+								   item.second, item.second + Vector( 0.0f, 0.0f, -48.0f ), 100.0f );
 				++gravCount;
 			}
 		}
@@ -823,7 +1004,7 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 			if ( cryoCount >= 6 ) break;
 			const float p[3] = { item.second.x, item.second.y, item.second.z };
 			RegisterWorldNode( DeckInteractiveKind::CryoPipe, deck.FindSectorAtPoint( p ), item.first,
-							   item.second, Vector( 0.0f, 64.0f, 0.0f ), 45.0f );
+							   item.second, item.second + Vector( 0.0f, 64.0f, 0.0f ), 45.0f );
 			++cryoCount;
 		}
 		for ( const auto& item : plasmaPropCandidates )
@@ -831,36 +1012,13 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 			if ( plasmaCount >= 6 ) break;
 			const float p[3] = { item.second.x, item.second.y, item.second.z };
 			RegisterWorldNode( DeckInteractiveKind::PlasmaCoil, deck.FindSectorAtPoint( p ), item.first,
-							   item.second, Vector( 0.0f, 72.0f, 0.0f ), 55.0f );
+							   item.second, item.second + Vector( 0.0f, 72.0f, 0.0f ), 55.0f );
 			++plasmaCount;
 		}
-
-		// Guarantee every stitched world (including hubs) has a full baseline set of interactive nodes.
-		const auto& sectors = deck.GetSectors();
-		for ( size_t i = 0; i < sectors.size(); ++i )
+		for ( const auto& item : turretCandidates )
 		{
-			const ShipSectorState& sec = sectors[i];
-			float anchor[3] = { bridgePos[0], bridgePos[1], bridgePos[2] };
-			if ( ( !hasBridgeStart || i > 0 ) && sec.hasBounds )
-			{
-				anchor[0] = 0.5f * ( sec.mins[0] + sec.maxs[0] );
-				anchor[1] = 0.5f * ( sec.mins[1] + sec.maxs[1] );
-				anchor[2] = 0.5f * ( sec.mins[2] + sec.maxs[2] );
-			}
-			const bool needAlert = ( alertCount == 0 && i == 0 );
-			const bool needRep = ( repCount == 0 && i == 0 );
-			if ( needAlert || needRep || ffCount == 0 || lightCount == 0 || gravCount == 0 ||
-				 cryoCount == 0 || plasmaCount == 0 )
-			{
-				RegisterStandardSectorNodes( deck, sec.sectorId, anchor, needAlert, needRep );
-				if ( needAlert ) ++alertCount;
-				if ( needRep ) ++repCount;
-				++ffCount;
-				++lightCount;
-				++gravCount;
-				++cryoCount;
-				++plasmaCount;
-			}
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			deck.RegisterTurretNode( item.first, p, deck.FindSectorAtPoint( p ) );
 		}
 	}
 
@@ -1055,6 +1213,204 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 	hz_sim::UnifiedAiSystem::Get().AutoPopulateFromWorld();
 	hz_sim::FocusInteractableManager::Get().AutoPopulateFromWorld();
 	hz_sim::ActorActingManager::Get().AutoBindHubHandIk();
+	HookWorldTraceCallbacks();
+#endif
+}
+
+void CampaignMechanicsManager::HookWorldTraceCallbacks()
+{
+#ifdef HAZARD_SIM_MODULE
+	WeaponOverheatSystem::Get().SetTraceCallback(
+		[]( const float start[3], const float end[3], float radius, ThermalCoreTraceHit& out )
+		{
+			const Vector mins( -radius, -radius, -radius );
+			const Vector maxs( radius, radius, radius );
+			const trace_t tr = G_Trace( Vector( start[0], start[1], start[2] ), mins, maxs,
+										Vector( end[0], end[1], end[2] ), nullptr, MASK_SOLID, false, "Sim::ThermalCore" );
+			out.hit = ( tr.fraction < 1.0f || tr.startsolid != qfalse );
+			out.fraction = tr.fraction;
+			out.endPos[0] = tr.endpos[0];
+			out.endPos[1] = tr.endpos[1];
+			out.endPos[2] = tr.endpos[2];
+			out.normal[0] = tr.plane.normal[0];
+			out.normal[1] = tr.plane.normal[1];
+			out.normal[2] = tr.plane.normal[2];
+		} );
+	TransporterEnhancerManager::Get().SetTraceCallback(
+		[]( const float start[3], const float end[3], const float mins[3], const float maxs[3], TransporterTraceHit& out )
+		{
+			const trace_t tr = G_Trace( Vector( start[0], start[1], start[2] ),
+										Vector( mins[0], mins[1], mins[2] ),
+										Vector( maxs[0], maxs[1], maxs[2] ),
+										Vector( end[0], end[1], end[2] ),
+										GetPlayer( 0 ), MASK_PLAYERSOLID, false, "Sim::Transporter" );
+			out.hit = ( tr.fraction < 1.0f );
+			out.startSolid = ( tr.startsolid != qfalse || tr.allsolid != qfalse );
+			out.fraction = tr.fraction;
+			out.endPos[0] = tr.endpos[0];
+			out.endPos[1] = tr.endpos[1];
+			out.endPos[2] = tr.endpos[2];
+			out.normal[0] = tr.plane.normal[0];
+			out.normal[1] = tr.plane.normal[1];
+			out.normal[2] = tr.plane.normal[2];
+		} );
+#endif
+}
+
+void CampaignMechanicsManager::TickWorldPillarSystems( float dtSec, int levelTimeMs )
+{
+#ifdef HAZARD_SIM_MODULE
+	const float nowSec = static_cast<float>( levelTimeMs ) * 0.001f;
+	auto& deck = ShipDeckGraph::Get();
+	deck.TickInteractiveNodes( dtSec, nowSec );
+	auto& trans = TransporterEnhancerManager::Get();
+	trans.TickTacticalTransports( dtSec, nowSec );
+	CombatHitPipeline::Get().TickComboPrimers( nowSec );
+
+	bool nearCryoOrRep = false;
+	Player* pl = GetPlayer( 0 );
+	if ( pl )
+	{
+		const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
+		const int secId = deck.FindSectorAtPoint( pOrg );
+		const auto alertFx = deck.GetSectorAlertEffects( secId );
+		UnifiedAiSystem::Get().SetGlobalVisionRangeMult( alertFx.aiVisionRangeMult );
+		nearCryoOrRep = deck.IsNearCryoOrReplicator( pOrg );
+		if ( deck.IsPointInCryoCloud( pOrg ) )
+		{
+			Weapon* w = pl->GetActiveWeapon( WEAPON_DUAL );
+			if ( !w ) w = pl->GetActiveWeapon( WEAPON_RIGHT );
+			if ( !w ) w = pl->GetActiveWeapon( WEAPON_LEFT );
+			if ( w )
+			{
+				auto& ts = w->GetThermalStateMutable();
+				ts.heat = 0.0f;
+				ts.phase = ThermalPhase::Nominal;
+				ts.ventProgress = 0.0f;
+				ts.overloadLocked = false;
+			}
+		}
+
+		// SIM-01: Active supply crate pickup in world space (health, armor, active cool / ammo refill).
+		SupplyCratePickupResult crateRes{};
+		if ( trans.TryPickupSupplyCrate( pOrg, TransporterEnhancerManager::kSupplyCratePickupRadius, crateRes ) && crateRes.pickedUp )
+		{
+			if ( crateRes.healthBonus > 0.0f )
+				pl->health = std::min( pl->max_health, pl->health + crateRes.healthBonus );
+			if ( crateRes.armorBonus > 0.0f )
+				pl->SetArmorValue( std::min( 100, pl->GetArmorValue() + static_cast<int>( crateRes.armorBonus ) ) );
+			if ( crateRes.ammoRefillFrac > 0.0f )
+			{
+				Weapon* w = pl->GetActiveWeapon( WEAPON_DUAL );
+				if ( !w ) w = pl->GetActiveWeapon( WEAPON_RIGHT );
+				if ( !w ) w = pl->GetActiveWeapon( WEAPON_LEFT );
+				if ( w )
+				{
+					auto& ts = w->GetThermalStateMutable();
+					ts.heat = std::max( 0.0f, ts.heat - crateRes.ammoRefillFrac );
+					ts.phase = ThermalPhase::Nominal;
+					ts.overloadLocked = false;
+				}
+			}
+		}
+	}
+
+	// SIM-01: Tactical Auto-Turret live target acquisition, LOS trace, beam VFX, and real damage.
+	if ( trans.GetTacticalTurret().active )
+	{
+		const auto& tur = trans.GetTacticalTurret();
+		const Vector turEye( tur.pos[0], tur.pos[1], tur.pos[2] + 28.0f );
+		Actor* bestEnemy = nullptr;
+		float bestDistSq = 640.0f * 640.0f;
+		for ( int i = 1; i < globals.num_entities; ++i )
+		{
+			gentity_t* ge = &g_entities[i];
+			if ( !ge->inuse || !ge->entity || !ge->entity->isSubclassOf( Actor ) )
+				continue;
+			Actor* a = static_cast<Actor*>( ge->entity );
+			if ( a->deadflag != DEAD_NO || a->health <= 0.0f || a->actortype != IS_ENEMY )
+				continue;
+			const Vector aimPt = a->origin + Vector( 0.0f, 0.0f, 36.0f );
+			const float dSq = ( aimPt - turEye ).lengthSquared();
+			if ( dSq >= bestDistSq )
+				continue;
+			const trace_t los = G_Trace( turEye, vec_zero, vec_zero, aimPt, nullptr, MASK_OPAQUE, false, "Sim::TactTurretLOS" );
+			if ( los.fraction < 0.95f && los.ent != ge )
+				continue;
+			bestDistSq = dSq;
+			bestEnemy = a;
+		}
+		if ( bestEnemy )
+		{
+			const float tPos[3] = { bestEnemy->origin.x, bestEnemy->origin.y, bestEnemy->origin.z + 36.0f };
+			TacticalTurretShot shot{};
+			if ( trans.TryFireTacticalTurret( nowSec, bestEnemy->entnum, tPos, shot ) )
+			{
+				Entity* attacker = pl ? static_cast<Entity*>( pl ) : static_cast<Entity*>( bestEnemy );
+				Vector dir( shot.to[0] - shot.from[0], shot.to[1] - shot.from[1], shot.to[2] - shot.from[2] );
+				if ( dir.lengthSquared() > 1e-4f )
+					dir.normalize();
+				bestEnemy->Damage( attacker, attacker, shot.damage, Vector( tPos[0], tPos[1], tPos[2] ), dir, dir, 40, 0, MOD_PHASER );
+				FuncBeam* beam = CreateBeam( nullptr, "beamshader", Vector( shot.from[0], shot.from[1], shot.from[2] + 28.0f ),
+											 Vector( tPos[0], tPos[1], tPos[2] ), 1, 1.0f, 0.16f, 0.0f );
+				if ( beam )
+				{
+					Event* colorEv = new Event( "color" );
+					colorEv->AddVector( Vector( 0.25f, 0.85f, 1.0f ) );
+					beam->ProcessEvent( colorEv );
+				}
+			}
+		}
+	}
+
+	// SIM-01 / COMB-01: Step active Thermal Cores with real G_Trace LOS & hostile-only blast.
+	std::vector<ThermalCoreDetonation> coreDets;
+	WeaponOverheatSystem::Get().TickThermalCores( dtSec, nearCryoOrRep, coreDets );
+	for ( const auto& det : coreDets )
+	{
+		const float radSq = det.radius * det.radius;
+		const Vector detOrg( det.pos[0], det.pos[1], det.pos[2] );
+		for ( int i = 1; i < globals.num_entities; ++i )
+		{
+			gentity_t* ge = &g_entities[i];
+			if ( !ge->inuse || !ge->entity )
+				continue;
+			if ( ge->entity->isSubclassOf( Actor ) )
+			{
+				const Actor* a = static_cast<const Actor*>( ge->entity );
+				if ( a->actortype == IS_TEAMMATE || a->actortype == IS_FRIEND || a->actortype == IS_CIVILIAN )
+					continue;
+			}
+			const float dx = ge->s.origin[0] - det.pos[0];
+			const float dy = ge->s.origin[1] - det.pos[1];
+			const float dz = ge->s.origin[2] - det.pos[2];
+			const float dSq = dx * dx + dy * dy + dz * dz;
+			if ( dSq > radSq )
+				continue;
+			const Vector tPt( ge->s.origin[0], ge->s.origin[1], ge->s.origin[2] + 24.0f );
+			const trace_t los = G_Trace( detOrg, vec_zero, vec_zero, tPt, nullptr, MASK_OPAQUE, false, "Sim::CoreBlastLOS" );
+			if ( los.fraction < 0.92f && los.ent != ge )
+				continue;
+			if ( det.breaksBorgAdaptation )
+				BorgAdaptationManager::Get().BreakDroneAdaptation( i, 12.0f );
+			const float dist = std::sqrt( dSq );
+			const float falloff = 1.0f - std::clamp( dist / std::max( 1.0f, det.radius ), 0.0f, 1.0f );
+			const float dmg = det.damage * ( 0.35f + 0.65f * falloff );
+			Vector dir = ( dist > 1e-3f ) ? Vector( dx / dist, dy / dist, dz / dist ) : Vector( 0.0f, 0.0f, 1.0f );
+			Entity* attacker = pl ? static_cast<Entity*>( pl ) : ge->entity;
+			ge->entity->Damage( attacker, attacker, dmg, detOrg, dir, dir,
+								static_cast<int>( 220.0f * falloff ), 0, MOD_EXPLOSION );
+		}
+		if ( det.detonatesConsoles )
+		{
+			DmgCascadeManager::Get().TriggerExplosion( det.pos, det.radius, levelTimeMs );
+			std::vector<DeckNodeDamageResult> nodeDets;
+			deck.DamageInteractiveNodesNear( det.pos, det.radius, det.damage, true, nowSec, nodeDets );
+		}
+	}
+#else
+	(void)dtSec;
+	(void)levelTimeMs;
 #endif
 }
 

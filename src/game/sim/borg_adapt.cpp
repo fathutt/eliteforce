@@ -443,6 +443,16 @@ bool BorgAdaptationManager::Serialize( std::vector<uint8_t>& out ) const
 		WriteBytes( out, &hc, sizeof( int32_t ) );
 		WriteBytes( out, &ad, sizeof( uint8_t ) );
 	}
+
+	WriteBytes( out, &currentTimeSec_, sizeof( float ) );
+	const int32_t bdCount = static_cast<int32_t>( brokenDrones_.size() );
+	WriteBytes( out, &bdCount, sizeof( int32_t ) );
+	for ( const BrokenDroneAdaptation& bd : brokenDrones_ )
+	{
+		const int32_t entNum = static_cast<int32_t>( bd.entityNum );
+		WriteBytes( out, &entNum, sizeof( int32_t ) );
+		WriteBytes( out, &bd.expireTimeSec, sizeof( float ) );
+	}
 	return true;
 }
 
@@ -519,11 +529,38 @@ bool BorgAdaptationManager::Deserialize( const uint8_t* data, size_t size )
 		secs.push_back( std::move( sec ) );
 	}
 
+	float savedTimeSec = 0.0f;
+	std::vector<BrokenDroneAdaptation> broken;
+	if ( offset < size )
+	{
+		int32_t bdCount = 0;
+		if ( !ReadBytes( data, size, offset, &savedTimeSec, sizeof( float ) ) ||
+			 !ReadBytes( data, size, offset, &bdCount, sizeof( int32_t ) ) ||
+			 bdCount < 0 || bdCount > 1024 )
+		{
+			return false;
+		}
+		broken.reserve( static_cast<size_t>( bdCount ) );
+		for ( int32_t i = 0; i < bdCount; ++i )
+		{
+			int32_t entNum = -1;
+			float expSec = 0.0f;
+			if ( !ReadBytes( data, size, offset, &entNum, sizeof( int32_t ) ) ||
+				 !ReadBytes( data, size, offset, &expSec, sizeof( float ) ) )
+			{
+				return false;
+			}
+			broken.push_back( BrokenDroneAdaptation{ entNum, expSec } );
+		}
+	}
+
 	syncRadiusBase_ = base;
 	syncRadiusScale_ = scale;
 	shieldAdaptedWarn_ = ( warnByte != 0u );
 	records_ = std::move( recs );
 	sectors_ = std::move( secs );
+	brokenDrones_ = std::move( broken );
+	currentTimeSec_ = savedTimeSec;
 	lastSyncPulse_ = BorgSyncPulse{};
 	return true;
 }
@@ -597,10 +634,38 @@ void BorgAdaptationManager::Archive( Archiver& arc )
 		arc.ArchiveInteger( &sec.hitCount );
 		arc.ArchiveBool( &sec.adapted );
 	}
+	if ( arc.Saving() || level.loadingSavegameVersion >= 13 )
+	{
+		arc.ArchiveFloat( &currentTimeSec_ );
+		int bdCount = static_cast<int>( brokenDrones_.size() );
+		arc.ArchiveInteger( &bdCount );
+		if ( arc.Loading() )
+		{
+			brokenDrones_.clear();
+			if ( bdCount > 0 && bdCount < 1024 )
+			{
+				brokenDrones_.resize( static_cast<size_t>( bdCount ) );
+			}
+			else
+			{
+				bdCount = 0;
+			}
+		}
+		for ( int i = 0; i < bdCount; ++i )
+		{
+			BrokenDroneAdaptation& bd = brokenDrones_[static_cast<size_t>( i )];
+			arc.ArchiveInteger( &bd.entityNum );
+			arc.ArchiveFloat( &bd.expireTimeSec );
+		}
+	}
+	else if ( arc.Loading() )
+	{
+		brokenDrones_.clear();
+		currentTimeSec_ = 0.0f;
+	}
 	if ( arc.Loading() )
 	{
 		lastSyncPulse_ = BorgSyncPulse{};
-		brokenDrones_.clear();
 	}
 #else
 	(void)arc;

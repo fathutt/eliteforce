@@ -563,13 +563,16 @@ void ZeroGSystem::UpdatePlayerO2( float& o2Pct, bool inVacuum, float dt ) const
 	{
 		return;
 	}
+	const float o2EvaMult = std::max(
+		0.5f,
+		ShipDeckGraph::ComputeAlertEffects( ShipDeckGraph::Get().GetShipAlertMode() ).o2EvaMult );
 	if ( inVacuum )
 	{
-		o2Pct = std::max( 0.0f, o2Pct - 3.5f * dt );
+		o2Pct = std::max( 0.0f, o2Pct - ( 3.5f / o2EvaMult ) * dt );
 	}
 	else
 	{
-		o2Pct = std::min( 100.0f, o2Pct + 15.0f * dt );
+		o2Pct = std::min( 100.0f, o2Pct + ( 15.0f * o2EvaMult ) * dt );
 	}
 }
 

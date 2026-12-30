@@ -235,6 +235,10 @@ bool EpsGridManager::IsBlackout() const
 
 bool EpsGridManager::AreForcefieldsPowered() const
 {
+	if ( !ShipDeckGraph::ComputeAlertEffects( ShipDeckGraph::Get().GetShipAlertMode() ).powerTurretsAndFields )
+	{
+		return false;
+	}
 	if ( !epsGridEnabled_ )
 	{
 		return true;
@@ -253,6 +257,10 @@ bool EpsGridManager::IsGravityPowered() const
 
 bool EpsGridManager::AreTurretsPowered() const
 {
+	if ( !ShipDeckGraph::ComputeAlertEffects( ShipDeckGraph::Get().GetShipAlertMode() ).powerTurretsAndFields )
+	{
+		return false;
+	}
 	return GetChannelAllocation( EpsChannel::TurretsMedbays ) >= kMinPoweredMW;
 }
 

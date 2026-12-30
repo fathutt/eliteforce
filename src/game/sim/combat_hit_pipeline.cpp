@@ -18,6 +18,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
+#include "actor.h"
+#include "archive.h"
+#include "player.h"
 #endif
 
 #include <algorithm>
@@ -585,6 +588,96 @@ void CombatHitPipeline::ClearComboPrimers()
 	detail::SharedComboPrimers().clear();
 }
 
+void CombatHitPipeline::SerializeComboPrimers( std::vector<uint8_t>& out ) const
+{
+	out.clear();
+	const auto& entries = detail::SharedComboPrimers();
+	const auto writePod = [&out]( const auto& v ) {
+		const uint8_t* p = reinterpret_cast<const uint8_t*>( &v );
+		out.insert( out.end(), p, p + sizeof( v ) );
+	};
+	const uint32_t count = static_cast<uint32_t>( entries.size() );
+	writePod( count );
+	for ( const ComboPrimerEntry& e : entries )
+	{
+		const int32_t ent = static_cast<int32_t>( e.entityNum );
+		const int32_t kind = static_cast<int32_t>( e.primer );
+		writePod( ent );
+		writePod( kind );
+		writePod( e.expireTimeSec );
+	}
+}
+
+bool CombatHitPipeline::DeserializeComboPrimers( const std::vector<uint8_t>& in )
+{
+	size_t off = 0;
+	const auto readPod = [&in, &off]( auto& v ) -> bool {
+		if ( off + sizeof( v ) > in.size() )
+		{
+			return false;
+		}
+		std::memcpy( &v, in.data() + off, sizeof( v ) );
+		off += sizeof( v );
+		return true;
+	};
+	uint32_t count = 0;
+	if ( !readPod( count ) || count > 4096u )
+	{
+		return false;
+	}
+	std::vector<ComboPrimerEntry> next;
+	next.reserve( count );
+	for ( uint32_t i = 0; i < count; ++i )
+	{
+		int32_t ent = -1;
+		int32_t kind = 0;
+		float expireSec = 0.0f;
+		if ( !readPod( ent ) || !readPod( kind ) || !readPod( expireSec ) ||
+			 kind < 0 || kind > static_cast<int32_t>( ComboPrimerKind::SuppressPin ) )
+		{
+			return false;
+		}
+		next.push_back( ComboPrimerEntry{ ent, static_cast<ComboPrimerKind>( kind ), expireSec } );
+	}
+	detail::SharedComboPrimers() = std::move( next );
+	return true;
+}
+
+void CombatHitPipeline::Archive( Archiver& arc )
+{
+#ifdef HAZARD_SIM_MODULE
+	arc.ArchiveInteger( &lastConsoleCascadeMs_ );
+	std::vector<uint8_t> blob;
+	int blobSize = 0;
+	if ( arc.Saving() )
+	{
+		SerializeComboPrimers( blob );
+		blobSize = static_cast<int>( blob.size() );
+	}
+	arc.ArchiveInteger( &blobSize );
+	if ( arc.Loading() )
+	{
+		blobSize = std::clamp( blobSize, 0, 1 << 16 );
+		blob.resize( static_cast<size_t>( blobSize ) );
+	}
+	for ( int i = 0; i < blobSize; ++i )
+	{
+		byte b = arc.Saving() ? blob[static_cast<size_t>( i )] : 0;
+		arc.ArchiveByte( &b );
+		if ( arc.Loading() )
+		{
+			blob[static_cast<size_t>( i )] = b;
+		}
+	}
+	if ( arc.Loading() && blobSize > 0 )
+	{
+		DeserializeComboPrimers( blob );
+	}
+#else
+	(void)arc;
+#endif
+}
+
 HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, int currentTimeMs )
 {
 	HitResolutionResult res;
@@ -635,15 +728,94 @@ HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, in
 	}
 
 	// 0b. Squad tech combo detonation (evaluated before Borg shield block so EpsOverload shatters adaptation).
-	if ( dmg > 0.0f && impulse.targetEntNum >= 0 )
+	if ( dmg > 0.0f && impulse.targetEntNum >= 0 && !inComboSplash_ )
 	{
 		if ( TryDetonateCombo( impulse.targetEntNum, impulse.channel, nowSec, res.comboDetonation ) )
 		{
 			dmg += res.comboDetonation.bonusDamage;
+			if ( res.comboDetonation.shieldDamageMult > 1.0f &&
+				 ( impulse.targetIsBorg ||
+				   impulse.material == SurfaceMaterialKind::BorgShield ||
+				   impulse.material == SurfaceMaterialKind::EnergyField ) )
+			{
+				dmg *= res.comboDetonation.shieldDamageMult;
+			}
 			if ( res.comboDetonation.stripsCloak )
 			{
 				res.triggeredDecloak = true;
 			}
+#ifdef HAZARD_SIM_MODULE
+			// Radial AoE splash to nearby hostile Actors with LOS check (skipping player/teammates).
+			if ( res.comboDetonation.blastRadius > 0.0f && res.comboDetonation.bonusDamage > 0.0f )
+			{
+				inComboSplash_ = true;
+				const Vector blastOrigin( impulse.origin[0], impulse.origin[1], impulse.origin[2] );
+				const float radius = res.comboDetonation.blastRadius;
+				Entity* attacker = ( impulse.attackerEntNum >= 0 && impulse.attackerEntNum < globals.num_entities &&
+									 g_entities[impulse.attackerEntNum].inuse )
+					? g_entities[impulse.attackerEntNum].entity
+					: nullptr;
+				Entity* ent = findradius( NULL, blastOrigin, radius );
+				while ( ent )
+				{
+					if ( ent->entnum != impulse.targetEntNum &&
+						 ent->entnum != impulse.attackerEntNum &&
+						 !ent->deadflag &&
+						 ent->takedamage != DAMAGE_NO &&
+						 ent->isSubclassOf( Actor ) &&
+						 !ent->isSubclassOf( Player ) )
+					{
+						Actor* act = static_cast<Actor*>( ent );
+						if ( act->actortype != IS_TEAMMATE &&
+							 act->actortype != IS_FRIEND &&
+							 act->actortype != IS_CIVILIAN )
+						{
+							const float dist = Vector( act->centroid - blastOrigin ).length();
+							if ( dist <= radius )
+							{
+								const trace_t los = G_Trace( blastOrigin, vec_zero, vec_zero, act->centroid,
+															 attacker, MASK_OPAQUE, false, "ComboDetonationLOS" );
+								if ( los.fraction >= 0.99f || ( los.ent && los.ent->entity == act ) )
+								{
+									const float falloff = 1.0f - std::clamp( dist / std::max( 1.0f, radius ), 0.0f, 1.0f );
+									float splashDmg = res.comboDetonation.bonusDamage * ( 0.35f + 0.65f * falloff );
+									if ( res.comboDetonation.shieldDamageMult > 1.0f &&
+										 ( act->IsBorgActor() || act->GetArmorValue() > 0 ) )
+									{
+										splashDmg *= res.comboDetonation.shieldDamageMult;
+									}
+									if ( res.comboDetonation.breaksBorgAdaptation )
+									{
+										BorgAdaptationManager::Get().BreakDroneAdaptation( act->entnum, 12.0f, nowSec );
+									}
+									if ( res.comboDetonation.stripsCloak )
+									{
+										auto& cloak = CloakSystemManager::Get();
+										cloak.TriggerWideBeamDecloak( act->entnum, 6.0f );
+										cloak.TriggerTachyonTag( act->entnum, 8.0f );
+										cloak.SyncEntityFlags( act->entnum, act->edict->s.eFlags, act->edict->s.renderfx, act->edict->s.alpha );
+									}
+									Vector dir = act->centroid - blastOrigin;
+									if ( dir.length() > 1e-3f )
+									{
+										dir.normalize();
+									}
+									else
+									{
+										dir = Vector( 0.0f, 0.0f, 1.0f );
+									}
+									Entity* inflictor = attacker ? attacker : act;
+									act->Damage( inflictor, inflictor, splashDmg, act->centroid, dir, -dir,
+												 static_cast<int>( 140.0f * falloff ), 0, MOD_EXPLOSION );
+								}
+							}
+						}
+					}
+					ent = findradius( ent, blastOrigin, radius );
+				}
+				inComboSplash_ = false;
+			}
+#endif
 		}
 	}
 

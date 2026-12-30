@@ -213,6 +213,8 @@ struct HackedTurretState
 {
 	int entityNum = -1;
 	float expireTimeSec = 0.0f;
+	int originalActorType = -1;
+	bool allianceApplied = false;
 };
 
 // Pillar 2: Unified 4-layer organic AI pipeline:
@@ -289,10 +291,13 @@ public:
 	static constexpr float kHoloDecoyAggroRadius = 560.0f;
 	bool DeployHoloDecoy( const float pos[3], float yawDeg, float durationSec = 10.0f );
 	void ClearHoloDecoy();
+	bool IsHoloDecoyActive() const { return holoDecoy_.active; }
 	const ActiveHoloDecoy& GetActiveHoloDecoy() const;
 
 	bool HackTurretToFriendly( int turretEntNum, float durationSec = 45.0f );
 	bool IsTurretHackedFriendly( int turretEntNum ) const;
+	bool IsTurretHackedFriendly( int turretEntNum, float nowSec ) const;
+	void ApplyHackedTurretStateToActor( int entNum, bool hacked );
 	AiFaction GetEffectiveFaction( int entNum, AiFaction baseFaction ) const;
 
 	void SetGlobalVisionRangeMult( float mult );

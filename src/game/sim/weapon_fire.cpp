@@ -17,6 +17,8 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "misc.h"
 #include "specialfx.h"
 #include "actor.h"
+#include "beam.h"
+#include "borg_adapt.h"
 #include "weaputils.h"
 #include "player.h"
 #include "decals.h"
@@ -25,6 +27,7 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "dmg_cascade.h"
 #include "phaser_modes.h"
 #include "progression_system.h"
+#include "ship_deck_graph.h"
 #include "surfaceflags.h"
 #include "zerog_system.h"
 #include "sim_local.h"
@@ -33,6 +36,7 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include <cctype>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -51,6 +55,101 @@ bool ContainsCaseInsensitiveSubstr( const char* haystack, const char* needle )
 	return low.find( needle ) != std::string::npos;
 }
 
+float GetPlayerAlertWeaponMult( Entity* owner )
+{
+	if ( !owner || !owner->isSubclassOf( Player ) )
+	{
+		return 1.0f;
+	}
+	const float pOrg[3] = { owner->origin.x, owner->origin.y, owner->origin.z };
+	const int sectorId = hz_sim::ShipDeckGraph::Get().FindSectorAtPoint( pOrg );
+	return std::max( 0.5f, hz_sim::ShipDeckGraph::Get().GetSectorAlertEffects( sectorId ).weaponBonusMult );
+}
+
+void DamageDeckInteractiveNodesAtImpact( Weapon* weap,
+										 Entity* owner,
+										 const Vector& hitPos,
+										 float radius,
+										 float damage,
+										 bool isWideOrStun )
+{
+	if ( !( damage > 0.0f ) || !( radius > 0.0f ) )
+	{
+		return;
+	}
+	const float pArr[3] = { hitPos.x, hitPos.y, hitPos.z };
+	std::vector<hz_sim::DeckNodeDamageResult> nodeResults;
+	if ( !hz_sim::ShipDeckGraph::Get().DamageInteractiveNodesNear(
+			 pArr, radius, damage, isWideOrStun, level.time, nodeResults ) )
+	{
+		return;
+	}
+	for ( const hz_sim::DeckNodeDamageResult& nr : nodeResults )
+	{
+		if ( !nr.ruptured )
+		{
+			continue;
+		}
+		const Vector nodePos( nr.origin[0], nr.origin[1], nr.origin[2] );
+		const float fxRadius = ( nr.effectRadius > 0.0f ) ? nr.effectRadius : 160.0f;
+		if ( nr.kind == hz_sim::DeckInteractiveKind::CryoPipe )
+		{
+			if ( weap && hz_sim::IsThermalFedWeapon( *weap ) && owner &&
+				 Vector( owner->origin - nodePos ).length() <= fxRadius + 64.0f )
+			{
+				auto& ts = weap->GetThermalStateMutable();
+				ts.heat = 0.0f;
+				ts.phase = hz_sim::ThermalPhase::Nominal;
+				ts.ventProgress = 0.0f;
+				ts.overloadLocked = false;
+			}
+			Entity* ent = findradius( NULL, nodePos, fxRadius );
+			while ( ent )
+			{
+				if ( ent->isSubclassOf( Sentient ) )
+				{
+					ent->ProcessEvent( EV_Sentient_StopOnFire );
+				}
+				if ( ent->isSubclassOf( Actor ) && !ent->deadflag )
+				{
+					Actor* act = static_cast<Actor*>( ent );
+					if ( act->actortype == IS_ENEMY )
+					{
+						act->velocity *= nr.enemySlowMult;
+					}
+				}
+				ent = findradius( ent, nodePos, fxRadius );
+			}
+		}
+		else if ( nr.kind == hz_sim::DeckInteractiveKind::PlasmaCoil )
+		{
+			const float stunSec = ( nr.effectDurationSec > 0.0f ) ? nr.effectDurationSec : 4.5f;
+			Entity* ent = findradius( NULL, nodePos, fxRadius );
+			while ( ent )
+			{
+				if ( ent->isSubclassOf( Actor ) && !ent->deadflag )
+				{
+					Actor* act = static_cast<Actor*>( ent );
+					if ( act->actortype != IS_TEAMMATE &&
+						 act->actortype != IS_FRIEND &&
+						 act->actortype != IS_CIVILIAN )
+					{
+						if ( nr.stripsBorgAdaptation )
+						{
+							hz_sim::BorgAdaptationManager::Get().BreakDroneAdaptation( act->entnum, 12.0f, level.time );
+						}
+						if ( nr.stunsTargets )
+						{
+							hz_sim::ApplyPhaserStunEffect( act, owner, stunSec );
+						}
+					}
+				}
+				ent = findradius( ent, nodePos, fxRadius );
+			}
+		}
+	}
+}
+
 void ResolveWorldWeaponImpact( Weapon* weap,
 							   Entity* owner,
 							   const trace_t& tr,
@@ -64,6 +163,7 @@ void ResolveWorldWeaponImpact( Weapon* weap,
 	{
 		return;
 	}
+	DamageDeckInteractiveNodesAtImpact( weap, owner, Vector( tr.endpos ), 64.0f, damage, isStun );
 	Entity* hitEnt = ( tr.ent && tr.ent->entity ) ? tr.ent->entity : nullptr;
 	if ( hitEnt && hitEnt->isSubclassOf( Actor ) )
 	{
@@ -188,6 +288,16 @@ void TryTraceEnergyBeamRicochet( Weapon* weap,
 		const Vector nextEnd = nextPos + nextDir * std::max( 128.0f, remainRange );
 		const trace_t nextTr = G_FullTrace( nextPos, vec_zero, vec_zero, nextEnd,
 											hitEnt ? hitEnt : owner, MASK_SHOT, false, "BeamRicochet" );
+
+		// Spawn visible transient ET_BEAM segment so reflected ricochet paths render in 3D.
+		if ( FuncBeam* ricBeam = CreateBeam( NULL, "beamshader", nextPos, Vector( nextTr.endpos ), 1, 2.0f, 0.14f, 0.0f ) )
+		{
+			float r = isStun ? 0.25f : 1.0f;
+			float g = isStun ? 0.85f : 0.55f;
+			float b = isStun ? 1.0f : 0.15f;
+			G_SetConstantLight( &ricBeam->edict->s.constantLight, &r, &g, &b, NULL );
+		}
+
 		if ( nextTr.fraction >= 1.0f || ( nextTr.surfaceFlags & ( SURF_NOIMPACT | SURF_SKY ) ) )
 		{
 			break;
@@ -196,6 +306,7 @@ void TryTraceEnergyBeamRicochet( Weapon* weap,
 		Entity* bouncedEnt = ( nextTr.ent && nextTr.ent->entity ) ? nextTr.ent->entity : nullptr;
 		if ( bouncedEnt && bouncedEnt != world && bouncedEnt->takedamage != DAMAGE_NO )
 		{
+			DamageDeckInteractiveNodesAtImpact( weap, owner, Vector( nextTr.endpos ), 64.0f, ric.nextDamage, isStun );
 			if ( isStun )
 			{
 				hz_sim::SetStunDamageActive( true );
@@ -657,6 +768,8 @@ void Weapon::Shoot( Event *ev )
 	
 	PostEvent( EV_Weapon_StartViewShake, level.frametime * 2 );
 
+	const float effectiveBulletDmg = bulletdamage[mode] * GetPlayerAlertWeaponMult( owner );
+
 	bool isThermalInVacuum = false;
 	float thermalHeatMult = 1.0f;
 	if ( isThermal )
@@ -696,27 +809,30 @@ void Weapon::Shoot( Event *ev )
 									isThermalInVacuum, thermalHeatMult );
 			if ( phaserMode_ == hz_sim::PhaserMode::WideBeam )
 			{
-				hz_sim::ExecutePhaserWideBeam( this, owner, pos, forward, bulletdamage[mode] );
+				hz_sim::ExecutePhaserWideBeam( this, owner, pos, forward, effectiveBulletDmg );
+				const trace_t wbTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * 320.0f,
+												  owner, MASK_SHOT, false, "PhaserWideNodeHit" );
+				DamageDeckInteractiveNodesAtImpact( this, owner, Vector( wbTr.endpos ), 96.0f, effectiveBulletDmg, true );
 			}
 			else if ( phaserMode_ == hz_sim::PhaserMode::Stun )
 			{
 				hz_sim::ExecutePhaserStunShot( this, owner, pos, forward, right, up,
-											   bulletrange[mode], bulletdamage[mode] );
+											   bulletrange[mode], effectiveBulletDmg );
 				const trace_t phTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * bulletrange[mode],
 												  owner, MASK_SHOT, false, "PhaserWorldHit" );
-				ResolveWorldWeaponImpact( this, owner, phTr, forward, bulletdamage[mode], 0.0f, MOD_PHASER, true );
+				ResolveWorldWeaponImpact( this, owner, phTr, forward, effectiveBulletDmg, 0.0f, MOD_PHASER, true );
 				TryTraceEnergyBeamRicochet( this, owner, pos, forward, bulletrange[mode],
-											bulletdamage[mode], 0.0f, MOD_PHASER, true, phTr );
+											effectiveBulletDmg, 0.0f, MOD_PHASER, true, phTr );
 			}
 			else
 			{
 				hz_sim::ExecutePhaserKillCutter( this, owner, pos, forward, right, up,
-												 bulletrange[mode], bulletdamage[mode] );
+												 bulletrange[mode], effectiveBulletDmg );
 				const trace_t phTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * bulletrange[mode],
 												  owner, MASK_SHOT, false, "PhaserWorldHit" );
-				ResolveWorldWeaponImpact( this, owner, phTr, forward, bulletdamage[mode], 20.0f, MOD_PHASER, false );
+				ResolveWorldWeaponImpact( this, owner, phTr, forward, effectiveBulletDmg, 20.0f, MOD_PHASER, false );
 				TryTraceEnergyBeamRicochet( this, owner, pos, forward, bulletrange[mode],
-											bulletdamage[mode], 20.0f, MOD_PHASER, false, phTr );
+											effectiveBulletDmg, 20.0f, MOD_PHASER, false, phTr );
 			}
 			if ( hz_sim::IsThermalLocked( thermalState_ ) )
 			{
@@ -741,32 +857,6 @@ void Weapon::Shoot( Event *ev )
 	
 	if ( firetype[mode] == FT_PROJECTILE )
 	{
-		// Temporary 
-		// This is bad bad bad
-		//
-		/*if ( owner->isSubclassOf(Actor) )
-		{
-			Entity *target = NULL;
-			Actor *actor = NULL;
-			Vector actorToTarget;
-			
-			actor = (Actor*)owner;
-			
-			if ( actor )
-			{
-				target = actor->enemyManager->GetCurrentEnemy();
-				
-				if ( target )
-				{
-					actorToTarget = target->centroid - actor->centroid;
-					actorToTarget.normalize();
-					forward = actorToTarget;
-				}
-			}			
-			
-			applySpread( pos, &forward, &right, &up );
-		}*/
-
 		str projectileModelName;
 		
 		// Figure out the projectile name to shoot
@@ -826,7 +916,7 @@ void Weapon::Shoot( Event *ev )
 			right,
 			up,
 			range,
-			bulletdamage[mode],
+			effectiveBulletDmg,
 			bulletknockback[mode],
 			0,
 			GetMeansOfDeath( mode ),
@@ -838,13 +928,13 @@ void Weapon::Shoot( Event *ev )
 
 		const trace_t hitTr = G_FullTrace( pos, vec_zero, vec_zero, pos + forward * range,
 										   owner, MASK_SHOT, false, "BulletWorldHit" );
-		ResolveWorldWeaponImpact( this, owner, hitTr, forward, bulletdamage[mode],
+		ResolveWorldWeaponImpact( this, owner, hitTr, forward, effectiveBulletDmg,
 								  bulletknockback[mode], GetMeansOfDeath( mode ), false );
 
 		if ( isThermal )
 		{
 			TryTraceEnergyBeamRicochet( this, owner, pos, forward, range,
-										bulletdamage[mode], bulletknockback[mode],
+										effectiveBulletDmg, bulletknockback[mode],
 										GetMeansOfDeath( mode ), false, hitTr );
 			if ( hitTr.ent && hitTr.ent->entity )
 			{
@@ -857,12 +947,12 @@ void Weapon::Shoot( Event *ev )
 					if ( remainRange > 32.0f )
 					{
 						BulletAttack( pierceStart, forward, right, up, remainRange,
-									  bulletdamage[mode] * 0.85f, bulletknockback[mode], 0,
+									  effectiveBulletDmg * 0.85f, bulletknockback[mode], 0,
 									  GetMeansOfDeath( mode ), spread, 1, owner, this );
 					}
 				}
 				hz_sim::TriggerCascadeResonatorArc( this, owner, hitTr.ent->entity,
-													 Vector( hitTr.endpos ), bulletdamage[mode] );
+													 Vector( hitTr.endpos ), effectiveBulletDmg );
 			}
 		}
 	}
@@ -876,19 +966,8 @@ void Weapon::Shoot( Event *ev )
 		}
 
 		ExplosionAttack( pos, owner, projectileModel[mode], forward, owner );
+		DamageDeckInteractiveNodesAtImpact( this, owner, pos, 160.0f, std::max( 25.0f, effectiveBulletDmg ), false );
 	}
-	// Apparently the special_projectile stuff is no longer used
-	/* else if ( firetype[mode] == FT_SPECIAL_PROJECTILE )
-	{
-		this->SpecialFireProjectile( pos,
-			forward,
-			right,
-			up,
-			owner,
-			projectileModel[mode],
-			charge_fraction
-			);
-	} */
 	else if ( firetype[mode] == FT_MELEE ) // this is a weapon that fires like a sword
 	{
 		Vector melee_pos, melee_end;
@@ -914,7 +993,7 @@ void Weapon::Shoot( Event *ev )
 			melee_end = owner->centroid + Vector( owner->orientation[0] ) * _meleeLength[ mode ];
 		}
 		
-		damage = bulletdamage[mode];
+		damage = effectiveBulletDmg;
 		knockback = bulletknockback[mode];
 		
 		meansofdeath = GetMeansOfDeath( mode );
@@ -944,6 +1023,7 @@ void Weapon::Shoot( Event *ev )
 
 			// Try to hit the world since we didn't do any damage to anything
 			trace_t trace = G_Trace( melee_pos, Vector( -8.0f, -8.0f, -8.0f ), Vector( 8.0f, 8.0f, 8.0f ), melee_end, owner, MASK_MELEE, false, "Weapon::Shoot" );
+			DamageDeckInteractiveNodesAtImpact( this, owner, Vector( trace.endpos ), 64.0f, damage, false );
 			
 			Entity *victim = G_GetEntity( trace.entityNum );
 			
@@ -1424,61 +1504,7 @@ void Weapon::DoneReloading( Event *ev )
 	if ( !( ( mode >= 0 ) && ( mode < MAX_FIREMODES ) ) )
 		warning( "Weapon::DoneReloading", "Invalid mode %d\n", mode );
 	
-	/* if ( regenAmount > 0 )
-	{
-		int tmpamount = 0;
-		Ammo *ammo;
-		ammo = owner->FindAmmoByName( ammo_type[mode] );
-		if ( ammo ) 
-		{
-			tmpamount = (ammo->getMaxAmount() / 2) - owner->AmmoCount( ammo_type[mode] );
-			owner->GiveAmmo( ammo_type[ mode ],  tmpamount);
-			ForceIdle();
-			return;
-		}
-	} */
-	
-	// If we need to do a REAL reload (not a burst reload) we skip the test
-	// altogether.
-	/* firemode_t realmode = mode;
-	if ( usesameclip )
-		mode = FIRE_MODE1;
-	if ( !(ammo_clip_size[mode] && !ammo_in_clip[mode] && AmmoAvailable(mode)) )
-	{
-		int tmp = 0;
-		if ( switchmode )
-			tmp = burstmode[curmode];
-		else
-			tmp = burstmode[realmode];
-	
-		if ( tmp )
-		{
-			int tmpamount = 0;
-			Ammo *ammo;
-			ammo = owner->FindAmmoByName( ammo_type[mode] );
-			if ( ammo ) 
-			{
-				tmpamount = owner->AmmoCount( ammo_type[mode] );
-	  
-				// Try the clip ammo if we have none in our main inventory
-				if ( tmpamount == 0 ) 
-					tmpamount = ammo_in_clip[mode];
-		
-				if ( tmpamount > burstcountmax )
-					burstcount = burstcountmax;
-				else 
-					burstcount = tmpamount;
-		  
-				// We're out of ammo
-				if ( burstcount == 0 )
-					burstcount = -1;
-			
-				ForceIdle();
-				return;
-			}
-		}
-	} */
-	
+	// Determine which clip to use
 	if ( usesameclip )
 		clipToUse = FIRE_MODE1;
 	else
@@ -2270,7 +2296,7 @@ void Weapon::AdvancedMeleeAttack(const char* tag1, const char* tag2, bool critic
 	// Debug line
 	//G_DebugLine(startpoint, endpoint, 0.5, 1.0, 0.5, 1.0);
 	
-	damage = bulletdamage[FIRE_MODE1];
+	damage = bulletdamage[FIRE_MODE1] * GetPlayerAlertWeaponMult( owner );
 	knockback = bulletknockback[FIRE_MODE1];
 	
 	meansofdeath = GetMeansOfDeath( FIRE_MODE1 );

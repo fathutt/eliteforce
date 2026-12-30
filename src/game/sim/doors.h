@@ -184,4 +184,6 @@ inline void SlidingDoor::Archive( Archiver &arc )
 	arc.ArchiveVector( &movedir );
 }
 
+int G_ToggleSectorForcefieldDoors( const float origin[3], float radius, bool active );
+
 #endif /* doors.h */

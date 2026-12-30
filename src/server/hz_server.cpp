@@ -3450,15 +3450,34 @@ bool HazardServer::RunFrame(int frameTimeMs,
 					};
 					float fwd[3] = {};
 					AngleVectorsLeft(playerEnt->client->ps.viewangles, fwd, nullptr, nullptr);
+					bool holdingTricorder = false;
+					bool holdingPhaser = false;
+					if (Player* pl = GetPlayer(0))
+					{
+						Weapon* aw = pl->GetActiveWeapon(WEAPON_DUAL);
+						if (!aw) aw = pl->GetActiveWeapon(WEAPON_RIGHT);
+						if (!aw) aw = pl->GetActiveWeapon(WEAPON_LEFT);
+						if (aw)
+						{
+							const std::string lowW = ToLower(aw->getName().c_str());
+							holdingTricorder = (lowW.find("tricorder") != std::string::npos);
+							holdingPhaser = (lowW.find("phaser") != std::string::npos);
+						}
+					}
+					const bool inZeroG = (static_cast<int>(hz_sim::ZeroGSystem::Get().GetPlayerState().mode) != 0);
+					const float nowSec = (float)impl_->levelTimeMs * 0.001f;
 					const hz_sim::FocusedTargetState f = hz_sim::FocusInteractableManager::Get().ResolveFocus(
-						eye, fwd, false, false, false);
+						eye, fwd, holdingTricorder, holdingPhaser, inZeroG, nowSec);
 					if (f.valid && f.kind != hz_sim::FocusInteractKind::None)
 					{
 						impl_->lastInteractKind = static_cast<int>(f.kind);
-						if (f.deckNodeId > 0)
+						if (f.kind == hz_sim::FocusInteractKind::TricorderHack && f.entNum > 0)
+						{
+							hz_sim::UnifiedAiSystem::Get().HackTurretToFriendly(f.entNum, 45.0f);
+						}
+						else if (f.deckNodeId > 0)
 						{
 							hz_sim::DeckInteractResult useRes{};
-							const float nowSec = (float)impl_->levelTimeMs * 0.001f;
 							if (hz_sim::ShipDeckGraph::Get().UseInteractiveNode(f.deckNodeId, nowSec, useRes))
 							{
 								if (Player* pl = GetPlayer(0))
@@ -3483,72 +3502,6 @@ bool HazardServer::RunFrame(int frameTimeMs,
 	impl_->ge->RunFrame(impl_->levelTimeMs, frameTimeMs);
 	DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
 	++impl_->frameCount;
-	{
-		// Wave 3B (INT-01 / TACT-01) + COMB-01: Unified pillar tick & cross-system synergies.
-		const float dtSec = (float)frameTimeMs * 0.001f;
-		const float nowSec = (float)impl_->levelTimeMs * 0.001f;
-		auto& deck = hz_sim::ShipDeckGraph::Get();
-		deck.TickInteractiveNodes(dtSec, nowSec);
-		hz_sim::TransporterEnhancerManager::Get().TickTacticalTransports(dtSec, nowSec);
-		hz_sim::CombatHitPipeline::Get().TickComboPrimers(nowSec);
-
-		bool nearCryoOrRep = false;
-		if (Player* pl = GetPlayer(0))
-		{
-			const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
-			const int secId = deck.FindSectorAtPoint(pOrg);
-			const auto alertFx = deck.GetSectorAlertEffects(secId);
-			hz_sim::UnifiedAiSystem::Get().SetGlobalVisionRangeMult(alertFx.aiVisionRangeMult);
-			nearCryoOrRep = deck.IsNearCryoOrReplicator(pOrg);
-			if (deck.IsPointInCryoCloud(pOrg))
-			{
-				Weapon* w = pl->GetActiveWeapon(WEAPON_DUAL);
-				if (!w) w = pl->GetActiveWeapon(WEAPON_RIGHT);
-				if (!w) w = pl->GetActiveWeapon(WEAPON_LEFT);
-				if (w)
-				{
-					auto& ts = w->GetThermalStateMutable();
-					ts.heat = 0.0f;
-					ts.phase = hz_sim::ThermalPhase::Nominal;
-					ts.ventProgress = 0.0f;
-					ts.overloadLocked = false;
-				}
-			}
-		}
-
-		// COMB-01: Step active Thermal Core projectiles and apply radial blast / Borg break / console detonation.
-		std::vector<hz_sim::ThermalCoreDetonation> coreDets;
-		hz_sim::WeaponOverheatSystem::Get().TickThermalCores(dtSec, nearCryoOrRep, coreDets);
-		for (const auto& det : coreDets)
-		{
-			const float radSq = det.radius * det.radius;
-			for (int i = 1; i < impl_->numGEnts; ++i)
-			{
-				gentity_t* ge = impl_->EntByNum(i);
-				if (!ge || !ge->inuse || !ge->entity)
-					continue;
-				const float dx = ge->s.origin[0] - det.pos[0];
-				const float dy = ge->s.origin[1] - det.pos[1];
-				const float dz = ge->s.origin[2] - det.pos[2];
-				const float dSq = dx * dx + dy * dy + dz * dz;
-				if (dSq > radSq)
-					continue;
-				if (det.breaksBorgAdaptation)
-					hz_sim::BorgAdaptationManager::Get().BreakDroneAdaptation(i, 12.0f);
-				const float dist = std::sqrt(dSq);
-				const float falloff = 1.0f - std::clamp(dist / std::max(1.0f, det.radius), 0.0f, 1.0f);
-				const float dmg = det.damage * (0.35f + 0.65f * falloff);
-				Vector dir = (dist > 1e-3f) ? Vector(dx / dist, dy / dist, dz / dist) : Vector(0.0f, 0.0f, 1.0f);
-				Entity* attacker = (impl_->EntByNum(0) && impl_->EntByNum(0)->entity) ? impl_->EntByNum(0)->entity : ge->entity;
-				ge->entity->Damage(attacker, attacker, dmg, Vector(det.pos[0], det.pos[1], det.pos[2]), dir, dir,
-									(int)(220.0f * falloff), 0, MOD_EXPLOSION);
-			}
-			if (det.detonatesConsoles)
-			{
-				hz_sim::DmgCascadeManager::Get().TriggerExplosion(det.pos, det.radius, impl_->levelTimeMs);
-			}
-		}
-	}
 	{
 		hz_sim::BorgSyncPulse pulse{};
 		if (hz_sim::BorgAdaptationManager::Get().ConsumeLastSyncPulse(pulse))
@@ -4174,6 +4127,8 @@ bool HazardServer::ReadLevelSave(const std::string& saveName, std::string& err)
 		err = impl_->ge->error_message ? impl_->ge->error_message : "ReadLevel returned false";
 		return false;
 	}
+	if (impl_->ge->PostLoad)
+		impl_->ge->PostLoad();
 	if (impl_->ge->GetLevelTimeMs)
 		impl_->levelTimeMs = impl_->ge->GetLevelTimeMs();
 	// Restore objectives/missionInfos wiped by level.CleanUp() inside G_ArchiveLevel.
@@ -4681,10 +4636,28 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		out.holoDecoyActive = decoy.active;
 		for (int k = 0; k < 3; ++k) out.holoDecoyPos[k] = decoy.pos[k];
 		out.holoDecoyYaw = decoy.yawDeg;
-		const auto& tur = hz_sim::TransporterEnhancerManager::Get().GetTacticalTurret();
+		out.holoDecoyRemainingSec = decoy.active ? decoy.remainingSec : 0.0f;
+		const auto& trans = hz_sim::TransporterEnhancerManager::Get();
+		const auto& tur = trans.GetTacticalTurret();
 		out.tacticalTurretActive = tur.active;
 		for (int k = 0; k < 3; ++k) out.tacticalTurretPos[k] = tur.pos[k];
 		out.tacticalTurretYaw = tur.yawDeg;
+		const auto& crate = trans.GetActiveSupplyCrate();
+		out.supplyCrateActive = crate.active;
+		for (int k = 0; k < 3; ++k) out.supplyCratePos[k] = crate.pos[k];
+		const auto& cores = hz_sim::WeaponOverheatSystem::Get().GetActiveThermalCores();
+		out.thermalCores.clear();
+		out.thermalCores.reserve(cores.size());
+		for (const auto& c : cores)
+		{
+			PlayerSnapshot::ThermalCoreSnapshot cs{};
+			for (int k = 0; k < 3; ++k) cs.pos[k] = c.pos[k];
+			cs.fuseSec = c.fuseSec;
+			out.thermalCores.push_back(cs);
+		}
+		out.thermalCoreCooldownSec = hz_sim::WeaponOverheatSystem::Get().GetThermalCoreCooldownSec();
+		const float snapNowSec = (float)impl_->levelTimeMs * 0.001f;
+		out.replicatorBuffRemainingSec = (deck.GetReplicatorCoolBuffMult(snapNowSec) > 1.01f) ? 1.0f : 0.0f;
 		const auto& crisis = hz_sim::ShipCrisisDirector::Get();
 		const auto& tele = crisis.GetTelegraph();
 		if (crisis.GetPhase() == hz_sim::CrisisPhase::Telegraph)
@@ -4767,24 +4740,41 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		out.lastInteractKind = impl_->lastInteractKind;
 		if (out.ctxMarkerValid)
 		{
-			switch (static_cast<hz_sim::FocusInteractKind>(out.ctxMarkerKind))
+			out.focusCooldownSec = focused.valid ? focused.cooldownRemainingSec : 0.0f;
+			if (focused.valid && focused.detailLabel[0] != '\0')
 			{
-			case hz_sim::FocusInteractKind::SquadRevive:        out.useableHint = "REVIVE"; break;
-			case hz_sim::FocusInteractKind::SquadHackRepair:    out.useableHint = "REPAIR"; break;
-			case hz_sim::FocusInteractKind::SquadSealBreach:    out.useableHint = "SEAL BREACH"; break;
-			case hz_sim::FocusInteractKind::SquadEngage:        out.useableHint = "ENGAGE"; break;
-			case hz_sim::FocusInteractKind::SquadHold:          out.useableHint = "HOLD"; break;
-			case hz_sim::FocusInteractKind::SquadBreachDoor:    out.useableHint = "BREACH"; break;
-			case hz_sim::FocusInteractKind::SquadPlaceEnhancer: out.useableHint = "ENHANCER"; break;
-			case hz_sim::FocusInteractKind::Use:                out.useableHint = "USE"; break;
-			case hz_sim::FocusInteractKind::Talk:               out.useableHint = "TALK"; break;
-			case hz_sim::FocusInteractKind::TricorderScan:      out.useableHint = "SCAN"; break;
-			case hz_sim::FocusInteractKind::TricorderRepair:    out.useableHint = "REPAIR"; break;
-			case hz_sim::FocusInteractKind::TricorderHack:      out.useableHint = "HACK"; break;
-			case hz_sim::FocusInteractKind::PhaserCut:          out.useableHint = "CUT"; break;
-			case hz_sim::FocusInteractKind::PhaserWeld:         out.useableHint = "WELD"; break;
-			case hz_sim::FocusInteractKind::MagLeap:            out.useableHint = "MAG-LEAP"; break;
-			default: break;
+				if (focused.cooldownRemainingSec > 0.1f)
+				{
+					char buf[96];
+					std::snprintf(buf, sizeof(buf), "%s (%.0fs)", focused.detailLabel, focused.cooldownRemainingSec);
+					out.useableHint = buf;
+				}
+				else
+				{
+					out.useableHint = focused.detailLabel;
+				}
+			}
+			else
+			{
+				switch (static_cast<hz_sim::FocusInteractKind>(out.ctxMarkerKind))
+				{
+				case hz_sim::FocusInteractKind::SquadRevive:        out.useableHint = "REVIVE"; break;
+				case hz_sim::FocusInteractKind::SquadHackRepair:    out.useableHint = "REPAIR"; break;
+				case hz_sim::FocusInteractKind::SquadSealBreach:    out.useableHint = "SEAL BREACH"; break;
+				case hz_sim::FocusInteractKind::SquadEngage:        out.useableHint = "ENGAGE"; break;
+				case hz_sim::FocusInteractKind::SquadHold:          out.useableHint = "HOLD"; break;
+				case hz_sim::FocusInteractKind::SquadBreachDoor:    out.useableHint = "BREACH"; break;
+				case hz_sim::FocusInteractKind::SquadPlaceEnhancer: out.useableHint = "ENHANCER"; break;
+				case hz_sim::FocusInteractKind::Use:                out.useableHint = "USE"; break;
+				case hz_sim::FocusInteractKind::Talk:               out.useableHint = "TALK"; break;
+				case hz_sim::FocusInteractKind::TricorderScan:      out.useableHint = "SCAN"; break;
+				case hz_sim::FocusInteractKind::TricorderRepair:    out.useableHint = "REPAIR"; break;
+				case hz_sim::FocusInteractKind::TricorderHack:      out.useableHint = "HACK"; break;
+				case hz_sim::FocusInteractKind::PhaserCut:          out.useableHint = "CUT"; break;
+				case hz_sim::FocusInteractKind::PhaserWeld:         out.useableHint = "WELD"; break;
+				case hz_sim::FocusInteractKind::MagLeap:            out.useableHint = "MAG-LEAP"; break;
+				default: break;
+				}
 			}
 			const float dx = out.ctxMarkerPos[0] - eyePos[0];
 			const float dy = out.ctxMarkerPos[1] - eyePos[1];

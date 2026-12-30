@@ -50,7 +50,10 @@ public:
 
 	void Reset();
 	EpisodeMechanicsSpec ConfigureForMap( const char* mapName, uint64_t seed = 0 );
+	void RestoreMapMetadataForLoad( const char* mapName );
 	void BindSpawnedWorldEntities();
+	void HookWorldTraceCallbacks();
+	void TickWorldPillarSystems( float dtSec, int levelTimeMs );
 
 	const EpisodeMechanicsSpec& ActiveSpec() const { return activeSpec_; }
 	const std::string& ActiveMap() const { return activeMap_; }

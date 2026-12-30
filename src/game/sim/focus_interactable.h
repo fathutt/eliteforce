@@ -66,6 +66,8 @@ struct FocusInteractableEntry
 	FocusInteractKind primaryKind = FocusInteractKind::None;
 	int progressPct = 0;
 	bool active = true;
+	bool isHackableTurret = false;
+	char detailLabel[64]{};
 };
 
 struct FocusedTargetState
@@ -77,6 +79,8 @@ struct FocusedTargetState
 	float worldPos[3]{};
 	uint32_t actionMask = FOCUS_ACT_NONE;
 	int progressPct = 0;
+	char detailLabel[64]{};
+	float cooldownRemainingSec = 0.0f;
 };
 
 // Pillar 5: unified Triad interaction focus arbitrator feeding one clean
@@ -90,6 +94,8 @@ public:
 	void AutoPopulateFromWorld();
 	void SyncFromShipDeckGraph();
 	void RegisterInteractable( const FocusInteractableEntry& entry );
+	void RegisterHackableTurret( int entNum, const float origin[3], float maxRange = 384.0f );
+	void ClearHackableTurrets();
 	void RemoveInteractable( int entNum );
 	void SetProgress( int entNum, int progressPct );
 
@@ -99,7 +105,8 @@ public:
 									 const float viewFwd[3],
 									 bool holdingTricorder,
 									 bool holdingPhaser,
-									 bool inZeroG ) const;
+									 bool inZeroG,
+									 float nowSec = -1.0f ) const;
 
 	void SetCurrentFocus( const FocusedTargetState& state );
 	const FocusedTargetState& GetCurrentFocus() const;

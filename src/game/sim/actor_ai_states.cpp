@@ -36,9 +36,11 @@ Modifications Copyright (C) 2026 Hazard Engine contributors.
 #include "ai_unified.h"
 #include "actor_acting.h"
 #include "cloak_system.h"
+#include "ship_deck_graph.h"
 #include "zerog_system.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -58,6 +60,97 @@ bool CanActorStepSafely( const Actor& actor, const Vector& stepDir, float stepDi
 	const trace_t floorTr = G_Trace( probeUp, actor.mins, actor.maxs, probeDown, &actor,
 									 actor.edict->clipmask, false, "ActorStepFloor" );
 	return ( floorTr.fraction < 1.0f && !floorTr.startsolid && floorTr.plane.normal[2] >= 0.7f );
+}
+
+bool SteerActorTowardPoint( Actor& actor, const float target[3], float desiredSpeed, float cryoMult, float minDist )
+{
+	if ( actor.GetActorFlag( ACTOR_FLAG_TURRET_MODE ) )
+	{
+		return false;
+	}
+	Vector dir( target[0] - actor.origin.x, target[1] - actor.origin.y, 0.0f );
+	if ( dir.lengthSquared() <= minDist * minDist )
+	{
+		return false;
+	}
+	dir.normalize();
+	Vector chosen = dir;
+	if ( !CanActorStepSafely( actor, chosen, 44.0f ) )
+	{
+		const Vector left( dir.x * 0.7071f - dir.y * 0.7071f, dir.x * 0.7071f + dir.y * 0.7071f, 0.0f );
+		const Vector right( dir.x * 0.7071f + dir.y * 0.7071f, -dir.x * 0.7071f + dir.y * 0.7071f, 0.0f );
+		if ( CanActorStepSafely( actor, left, 40.0f ) )
+		{
+			chosen = left;
+		}
+		else if ( CanActorStepSafely( actor, right, 40.0f ) )
+		{
+			chosen = right;
+		}
+		else
+		{
+			return false;
+		}
+	}
+	const float speed = std::clamp( desiredSpeed, 80.0f, 290.0f ) * cryoMult;
+	actor.velocity.x = chosen.x * speed;
+	actor.velocity.y = chosen.y * speed;
+	return true;
+}
+
+void FaceActorTowardPoint( Actor& actor, const float target[3] )
+{
+	Vector delta( target[0] - actor.origin.x, target[1] - actor.origin.y, 0.0f );
+	if ( delta.lengthSquared() <= 16.0f )
+	{
+		return;
+	}
+	const float targetYaw = delta.toAngles()[YAW];
+	float diff = AngleSubtract( targetYaw, actor.angles[YAW] );
+	diff = std::clamp( diff, -25.0f, 25.0f );
+	actor.angles[YAW] = AngleMod( actor.angles[YAW] + diff );
+	actor.angles[PITCH] = 0.0f;
+	actor.angles[ROLL] = 0.0f;
+	actor.setAngles( actor.angles );
+	Vector fwd;
+	actor.angles.AngleVectors( &fwd );
+	if ( actor.movementSubsystem )
+	{
+		actor.movementSubsystem->setAnimDir( fwd );
+		actor.movementSubsystem->setMoveDir( fwd );
+	}
+	if ( actor.combatSubsystem )
+	{
+		actor.combatSubsystem->AimWeaponTag( Vector( target[0], target[1], target[2] + 32.0f ) );
+	}
+}
+
+Entity* FindNearestHostileActorForHacked( const Actor& self )
+{
+	const auto& ai = hz_sim::UnifiedAiSystem::Get();
+	Entity* best = nullptr;
+	float bestDistSq = 1280.0f * 1280.0f;
+	for ( int e = 1; e < globals.num_entities; ++e )
+	{
+		const gentity_t* ge = &g_entities[e];
+		if ( !ge->inuse || !ge->entity || ge->entity == &self || !ge->entity->isSubclassOf( Actor ) )
+		{
+			continue;
+		}
+		Actor* cand = static_cast<Actor*>( ge->entity );
+		if ( cand->deadflag || cand->health <= 0.0f || cand->actortype != IS_ENEMY ||
+			 ai.IsTurretHackedFriendly( e, level.time ) )
+		{
+			continue;
+		}
+		const float d2 = ( cand->centroid - self.centroid ).lengthSquared();
+		if ( d2 < bestDistSq )
+		{
+			bestDistSq = d2;
+			best = cand;
+		}
+	}
+	return best;
 }
 
 } // namespace
@@ -538,6 +631,25 @@ void Actor::ProcessActorStateMachine( void )
 	if ( deadflag || !currentState || _downedState || _stunnedUnconscious )
 		return;
 
+	if ( !IsScriptedPriorityLocked() && mode != ACTOR_MODE_SCRIPT &&
+		 hz_sim::UnifiedAiSystem::Get().IsTurretHackedFriendly( entnum, level.time ) )
+		{
+		hz_sim::UnifiedAiSystem::Get().ApplyHackedTurretStateToActor( entnum, true );
+		if ( enemyManager )
+			{
+			Entity* cur = enemyManager->GetCurrentEnemy();
+			const bool curFriendly = !cur || cur->deadflag || cur->isSubclassOf( Player ) ||
+				( cur->isSubclassOf( Actor ) && static_cast<Actor*>( cur )->actortype == IS_TEAMMATE );
+			if ( curFriendly )
+				{
+				if ( Entity* hostile = FindNearestHostileActorForHacked( *this ) )
+					enemyManager->SetCurrentEnemy( hostile );
+				else
+					enemyManager->ClearCurrentEnemy();
+				}
+			}
+		}
+
 	if ( actortype == IS_TEAMMATE && !IsScriptedPriorityLocked() )
 		{
 		auto& sq = hz_sim::SquadCommandManager::Get();
@@ -603,81 +715,146 @@ void Actor::ProcessActorStateMachine( void )
 			}
 		}
 
-	if ( !IsScriptedPriorityLocked() &&
-		 ( mode == ACTOR_MODE_AI || mode == ACTOR_MODE_IDLE ) &&
-		 hz_sim::UnifiedAiSystem::Get().ShouldEvaluateActorTick( entnum, level.time ) )
+	if ( !IsScriptedPriorityLocked() && !level.cinematic &&
+		 ( mode == ACTOR_MODE_AI || mode == ACTOR_MODE_IDLE ) )
 		{
-		hz_sim::AiDecisionContext aiCtx;
-		aiCtx.entNum = entnum;
-		aiCtx.groupId = ( actortype == IS_TEAMMATE )
-			? hz_sim::UnifiedAiSystem::kPlayerSquadGroupId
-			: GetGroupID();
-		aiCtx.faction = inheritsFrom( "AmbientCrew" )
-			? hz_sim::AiFaction::AmbientCrew
-			: hz_sim::UnifiedAiSystem::InferFactionForActor(
-				targetname.c_str(), getArchetype().c_str(), model.c_str(), actortype == IS_TEAMMATE );
-		aiCtx.origin[0] = origin.x;
-		aiCtx.origin[1] = origin.y;
-		aiCtx.origin[2] = origin.z;
-		aiCtx.healthPct = ( max_health > 0.0f ) ? ( health * 100.0f / max_health ) : 100.0f;
-		aiCtx.shieldPct = aiCtx.healthPct;
-		aiCtx.isPlayerAlly = ( actortype == IS_TEAMMATE );
-		aiCtx.nowSec = level.time;
-		if ( Entity* curEnemy = enemyManager ? enemyManager->GetCurrentEnemy() : nullptr )
+		const float actorPos[3] = { origin.x, origin.y, origin.z };
+		const float cryoMult = hz_sim::ShipDeckGraph::Get().GetCryoSlowMultAtPoint( actorPos );
+		auto& unifiedAi = hz_sim::UnifiedAiSystem::Get();
+
+		if ( unifiedAi.ShouldEvaluateActorTick( entnum, level.time ) )
 			{
-			aiCtx.inCombat = true;
-			aiCtx.hasThreat = true;
-			aiCtx.threatEntNum = curEnemy->entnum;
-			aiCtx.threatPos[0] = curEnemy->origin.x;
-			aiCtx.threatPos[1] = curEnemy->origin.y;
-			aiCtx.threatPos[2] = curEnemy->origin.z;
-			}
-		if ( actortype == IS_TEAMMATE )
-			{
-			if ( Player* pl = GetPlayer( 0 ) )
+			hz_sim::AiDecisionContext aiCtx;
+			aiCtx.entNum = entnum;
+			aiCtx.groupId = ( actortype == IS_TEAMMATE )
+				? hz_sim::UnifiedAiSystem::kPlayerSquadGroupId
+				: GetGroupID();
+			aiCtx.faction = inheritsFrom( "AmbientCrew" )
+				? hz_sim::AiFaction::AmbientCrew
+				: hz_sim::UnifiedAiSystem::InferFactionForActor(
+					targetname.c_str(), getArchetype().c_str(), model.c_str(), actortype == IS_TEAMMATE );
+			aiCtx.origin[0] = origin.x;
+			aiCtx.origin[1] = origin.y;
+			aiCtx.origin[2] = origin.z;
+			Vector fwdVec;
+			angles.AngleVectors( &fwdVec );
+			aiCtx.forward[0] = fwdVec.x;
+			aiCtx.forward[1] = fwdVec.y;
+			aiCtx.forward[2] = fwdVec.z;
+			aiCtx.healthPct = ( max_health > 0.0f ) ? ( health * 100.0f / max_health ) : 100.0f;
+			aiCtx.shieldPct = aiCtx.healthPct;
+			aiCtx.isPlayerAlly = ( actortype == IS_TEAMMATE );
+			aiCtx.nowSec = level.time;
+			if ( Entity* curEnemy = enemyManager ? enemyManager->GetCurrentEnemy() : nullptr )
 				{
-				Vector fwd;
-				pl->GetVAngles().AngleVectors( &fwd );
-				aiCtx.hasPlayerPos = true;
-				aiCtx.playerPos[0] = pl->origin.x;
-				aiCtx.playerPos[1] = pl->origin.y;
-				aiCtx.playerPos[2] = pl->origin.z;
-				aiCtx.playerAimDir[0] = fwd.x;
-				aiCtx.playerAimDir[1] = fwd.y;
-				aiCtx.playerAimDir[2] = fwd.z;
-				float stepOut[3]{};
-				aiCtx.playerAimingThroughMe = hz_sim::UnifiedAiSystem::ComputeLineOfFireSidestep(
-					aiCtx.playerPos, aiCtx.playerAimDir, aiCtx.origin, stepOut );
+				aiCtx.inCombat = true;
+				aiCtx.hasThreat = true;
+				aiCtx.threatEntNum = curEnemy->entnum;
+				aiCtx.threatPos[0] = curEnemy->origin.x;
+				aiCtx.threatPos[1] = curEnemy->origin.y;
+				aiCtx.threatPos[2] = curEnemy->origin.z;
 				}
-			}
-		const hz_sim::AiActorIntent intent = hz_sim::UnifiedAiSystem::Get().EvaluateActorIntent( aiCtx );
-		if ( intent.actingPose != hz_sim::ActingPoseKind::None )
-			{
-			hz_sim::ActorActingManager::Get().SetActingPose( entnum, intent.actingPose );
-			}
-		if ( intent.emotionTag != 0 )
-			{
-			hz_sim::ActorActingManager::Get().SetEmotion( entnum, intent.emotionTag, 0.75f );
-			}
-		if ( intent.requestCloak && actortype == IS_ENEMY )
-			{
-			auto& cloak = hz_sim::CloakSystemManager::Get();
-			if ( !cloak.IsCloakCapable( entnum ) )
+			if ( actortype == IS_TEAMMATE )
 				{
-				cloak.SetCloaked( entnum, true );
-				cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
-				}
-			}
-		if ( intent.avoidingLineOfFire && intent.hasMoveTarget && velocity.lengthSquared() < 120.0f * 120.0f )
-			{
-			Vector stepDir( intent.moveTarget[0] - origin.x, intent.moveTarget[1] - origin.y, 0.0f );
-			if ( stepDir.lengthSquared() > 1.0f )
-				{
-				stepDir.normalize();
-				if ( CanActorStepSafely( *this, stepDir, 44.0f ) )
+				if ( Player* pl = GetPlayer( 0 ) )
 					{
-					velocity = stepDir * std::min( intent.moveSpeed, 220.0f );
+					Vector fwd;
+					pl->GetVAngles().AngleVectors( &fwd );
+					aiCtx.hasPlayerPos = true;
+					aiCtx.playerPos[0] = pl->origin.x;
+					aiCtx.playerPos[1] = pl->origin.y;
+					aiCtx.playerPos[2] = pl->origin.z;
+					aiCtx.playerAimDir[0] = fwd.x;
+					aiCtx.playerAimDir[1] = fwd.y;
+					aiCtx.playerAimDir[2] = fwd.z;
+					float stepOut[3]{};
+					aiCtx.playerAimingThroughMe = hz_sim::UnifiedAiSystem::ComputeLineOfFireSidestep(
+						aiCtx.playerPos, aiCtx.playerAimDir, aiCtx.origin, stepOut );
 					}
+				}
+			const hz_sim::AiActorIntent intent = unifiedAi.EvaluateActorIntent( aiCtx );
+			if ( intent.actingPose != hz_sim::ActingPoseKind::None )
+				{
+				hz_sim::ActorActingManager::Get().SetActingPose( entnum, intent.actingPose );
+				}
+			if ( intent.emotionTag != 0 )
+				{
+				hz_sim::ActorActingManager::Get().SetEmotion( entnum, intent.emotionTag, 0.75f );
+				}
+			if ( actortype == IS_ENEMY )
+				{
+				auto& cloak = hz_sim::CloakSystemManager::Get();
+				if ( intent.requestCloak && !cloak.IsCloakCapable( entnum ) )
+					{
+					cloak.SetCloaked( entnum, true );
+					cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
+					}
+				else if ( !intent.requestCloak && cloak.IsCloakCapable( entnum ) )
+					{
+					cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
+					}
+				}
+
+			if ( intent.hasMoveTarget && intent.action != hz_sim::AiActionKind::ScriptedOverride )
+				{
+				const float hVelSq = velocity.x * velocity.x + velocity.y * velocity.y;
+				const bool urgentMove = ( intent.action == hz_sim::AiActionKind::ReactHazard ) ||
+					intent.avoidingLineOfFire;
+				if ( urgentMove || hVelSq < 140.0f * 140.0f )
+					{
+					const float minDist = ( intent.action == hz_sim::AiActionKind::ReactHazard ) ? 24.0f
+						: ( intent.avoidingLineOfFire ? 16.0f : 40.0f );
+					const float moveSpeed = intent.avoidingLineOfFire
+						? std::min( intent.moveSpeed, 220.0f )
+						: intent.moveSpeed;
+					SteerActorTowardPoint( *this, intent.moveTarget, moveSpeed, cryoMult, minDist );
+					}
+				if ( intent.action == hz_sim::AiActionKind::UseCover )
+					{
+					const float dx = intent.moveTarget[0] - origin.x;
+					const float dy = intent.moveTarget[1] - origin.y;
+					SetActorFlag( ACTOR_FLAG_AT_COVER_NODE, ( dx * dx + dy * dy ) <= 64.0f * 64.0f );
+					}
+				}
+
+			bool divertedToDecoy = false;
+			if ( actortype == IS_ENEMY && !unifiedAi.IsTurretHackedFriendly( entnum, level.time ) &&
+				 unifiedAi.IsHoloDecoyActive() )
+				{
+				const hz_sim::ActiveHoloDecoy& dec = unifiedAi.GetActiveHoloDecoy();
+				const float dx = dec.pos[0] - origin.x;
+				const float dy = dec.pos[1] - origin.y;
+				const float dz = dec.pos[2] - origin.z;
+				if ( ( dx * dx + dy * dy + dz * dz ) <= 768.0f * 768.0f )
+					{
+					FaceActorTowardPoint( *this, dec.pos );
+					divertedToDecoy = true;
+					}
+				}
+			if ( !divertedToDecoy && intent.hasLookTarget &&
+				 intent.action != hz_sim::AiActionKind::None &&
+				 intent.action != hz_sim::AiActionKind::ScriptedOverride )
+				{
+				FaceActorTowardPoint( *this, intent.lookTarget );
+				}
+
+			if ( !intent.fireWeapon && combatSubsystem &&
+				 ( intent.action == hz_sim::AiActionKind::ReactHazard ||
+				   intent.action == hz_sim::AiActionKind::AvoidLineOfFire ) )
+				{
+				combatSubsystem->StopFireWeapon();
+				}
+			}
+
+		if ( cryoMult < 0.999f )
+			{
+			const float maxCryoSpeed = std::max( 60.0f, 180.0f * cryoMult );
+			const float hSq = velocity.x * velocity.x + velocity.y * velocity.y;
+			if ( hSq > maxCryoSpeed * maxCryoSpeed )
+				{
+				const float scale = maxCryoSpeed / std::sqrt( hSq );
+				velocity.x *= scale;
+				velocity.y *= scale;
 				}
 			}
 		}
@@ -851,117 +1028,6 @@ void Actor::ProcessActorStateMachine( void )
 
 			InitState();
 			}
-/*
-			// Setup the new head behavior
-			headBehavior_name = currentState->getHeadBehaviorName();
-			cls = 0;
-
-			if ( headBehavior_name.length() )
-				cls = getClass( currentState->getHeadBehaviorName() );
-         else if ( headBehavior )
-            {
-            headBehavior->End(*this);
-            headBehavior = NULL;
-            }
-
-			if ( cls )
-				{
-				if ( currentState->numHeadBehaviorParms() )
-					{
-					int i;
-					Event *e = new Event( EV_Behavior_Args );
-
-					for ( i = 1 ; i <= currentState->numHeadBehaviorParms() ; i++ )
-						e->AddString( currentState->getHeadBehaviorParm( i ) );
-
-					SetHeadBehavior( ( Behavior * )cls->newInstance(), e );
-					}
-				else
-					{
-					SetHeadBehavior( ( Behavior * )cls->newInstance() );
-					}
-					
-				}
-			else if ( headBehavior_name.length() )
-				{
-				gi.WDPrintf( "Invalid head behavior name %s\n", headBehavior_name.c_str() );
-				}
-			
-			// Setup the new eye behavior
-			eyeBehavior_name = currentState->getEyeBehaviorName();
-			cls = 0;
-
-			if ( eyeBehavior_name.length() )
-				cls = getClass( currentState->getEyeBehaviorName() );
-         else if ( eyeBehavior )
-            {
-            eyeBehavior->End(*this);
-            eyeBehavior = NULL;
-            }
-
-			if ( cls )
-				{
-				if ( currentState->numEyeBehaviorParms() )
-					{
-					int i;
-					Event *e = new Event( EV_Behavior_Args );
-
-					for ( i = 1 ; i <= currentState->numEyeBehaviorParms() ; i++ )
-						e->AddString( currentState->getEyeBehaviorParm( i ) );
-
-					SetEyeBehavior( ( Behavior * )cls->newInstance(), e );
-					}
-				else
-					{
-					SetEyeBehavior( ( Behavior * )cls->newInstance() );
-					}
-					
-				}
-			else if ( eyeBehavior_name.length() )
-				{
-				gi.WDPrintf( "Invalid eye behavior name %s\n", eyeBehavior_name.c_str() );
-				}
-
-		
-			// Setup the new torso behavior
-			torsoBehavior_name = currentState->getTorsoBehaviorName();
-			cls = 0;
-
-			if ( torsoBehavior_name.length() )
-				cls = getClass( currentState->getTorsoBehaviorName() );
-         else if ( torsoBehavior )
-            {
-            torsoBehavior->End(*this);
-            torsoBehavior = NULL;
-            }
-
-			if ( cls )
-				{
-				if ( currentState->numTorsoBehaviorParms() )
-					{
-					int i;
-					Event *e = new Event( EV_Behavior_Args );
-
-					for ( i = 1 ; i <= currentState->numTorsoBehaviorParms() ; i++ )
-						e->AddString( currentState->getTorsoBehaviorParm( i ) );
-
-					SetTorsoBehavior( ( Behavior * )cls->newInstance(), e );
-					}
-				else
-					{
-					SetTorsoBehavior( ( Behavior * )cls->newInstance() );
-					}
-					
-				}
-			else if ( torsoBehavior_name.length() )
-				{
-				gi.WDPrintf( "Invalid torso behavior name %s\n", torsoBehavior_name.c_str() );
-				}
-			// Initialize some stuff for changing states
-
-			InitState();
-			}
-*/
 
 		// See if we've SOMEHOW managed to get in a state with no behavior,
 		// yet we're still playing a behavior. WTF.  Break out of the behavior

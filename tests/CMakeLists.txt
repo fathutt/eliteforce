@@ -1528,5 +1528,12 @@ df3_add_cxx_test(tact01_gadgets_combos_test ASAN CXX_STD 20
 		${_hz_wave2a_sim_srcs}
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/sim"
 )
+df3_add_cxx_test(sim01_reality_wiring_test ASAN CXX_STD 20
+	SOURCES
+		sim01_reality_wiring_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/sim/weapon_overheat.cpp"
+		${_hz_wave2a_sim_srcs}
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/sim"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

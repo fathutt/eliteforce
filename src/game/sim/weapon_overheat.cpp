@@ -595,6 +595,11 @@ void WeaponOverheatSystem::SetHazardCallback( ThermalCoreHazardCallback cb )
 	hazardCallback_ = cb;
 }
 
+void WeaponOverheatSystem::SetTraceCallback( ThermalCoreTraceCallback cb )
+{
+	traceCallback_ = cb;
+}
+
 float WeaponOverheatSystem::GetThermalCoreCooldownSec() const
 {
 	return tossState_.coreCooldownSec;
@@ -725,21 +730,77 @@ void WeaponOverheatSystem::TickThermalCores( float dtSec,
 	for ( size_t i = 0; i < tossState_.activeCores.size(); )
 	{
 		ActiveThermalCore& core = tossState_.activeCores[i];
+		const float prevPos[3] = { core.pos[0], core.pos[1], core.pos[2] };
 		const float gravity = core.inVacuum ? 0.0f : kThermalCoreGravity;
 		core.vel[2] -= gravity * dtSec;
-		core.pos[0] += core.vel[0] * dtSec;
-		core.pos[1] += core.vel[1] * dtSec;
-		core.pos[2] += core.vel[2] * dtSec;
+		const float nextPos[3] = {
+			prevPos[0] + core.vel[0] * dtSec,
+			prevPos[1] + core.vel[1] * dtSec,
+			prevPos[2] + core.vel[2] * dtSec,
+		};
 
-		if ( !core.inVacuum && core.pos[2] < core.floorZ )
+		if ( traceCallback_ )
 		{
-			core.pos[2] = core.floorZ;
-			if ( core.vel[2] < 0.0f )
+			ThermalCoreTraceHit hit{};
+			hit.endPos[0] = nextPos[0];
+			hit.endPos[1] = nextPos[1];
+			hit.endPos[2] = nextPos[2];
+			traceCallback_( prevPos, nextPos, 6.0f, hit );
+			if ( hit.hit )
 			{
-				core.vel[2] = -core.vel[2] * 0.35f;
+				float nx = hit.normal[0];
+				float ny = hit.normal[1];
+				float nz = hit.normal[2];
+				const float nLen = std::sqrt( nx * nx + ny * ny + nz * nz );
+				if ( nLen > 1e-5f )
+				{
+					nx /= nLen;
+					ny /= nLen;
+					nz /= nLen;
+				}
+				else
+				{
+					nx = 0.0f;
+					ny = 0.0f;
+					nz = 1.0f;
+				}
+				core.pos[0] = hit.endPos[0] + nx * 6.5f;
+				core.pos[1] = hit.endPos[1] + ny * 6.5f;
+				core.pos[2] = hit.endPos[2] + nz * 6.5f;
+
+				const float vn = core.vel[0] * nx + core.vel[1] * ny + core.vel[2] * nz;
+				const float vt[3] = {
+					core.vel[0] - vn * nx,
+					core.vel[1] - vn * ny,
+					core.vel[2] - vn * nz,
+				};
+				const float bouncedVn = ( vn < 0.0f ) ? ( -vn * 0.45f ) : vn;
+				core.vel[0] = vt[0] * 0.80f + bouncedVn * nx;
+				core.vel[1] = vt[1] * 0.80f + bouncedVn * ny;
+				core.vel[2] = vt[2] * 0.80f + bouncedVn * nz;
 			}
-			core.vel[0] *= 0.65f;
-			core.vel[1] *= 0.65f;
+			else
+			{
+				core.pos[0] = nextPos[0];
+				core.pos[1] = nextPos[1];
+				core.pos[2] = nextPos[2];
+			}
+		}
+		else
+		{
+			core.pos[0] = nextPos[0];
+			core.pos[1] = nextPos[1];
+			core.pos[2] = nextPos[2];
+			if ( !core.inVacuum && core.pos[2] < core.floorZ )
+			{
+				core.pos[2] = core.floorZ;
+				if ( core.vel[2] < 0.0f )
+				{
+					core.vel[2] = -core.vel[2] * 0.35f;
+				}
+				core.vel[0] *= 0.65f;
+				core.vel[1] *= 0.65f;
+			}
 		}
 
 		core.fuseSec -= dtSec;
@@ -762,6 +823,129 @@ void WeaponOverheatSystem::TickThermalCores( float dtSec,
 			++i;
 		}
 	}
+}
+
+void WeaponOverheatSystem::SerializeState( std::vector<uint8_t>& out ) const
+{
+	out.clear();
+	std::vector<uint8_t> thermalBuf;
+	SerializeThermalState( weaponState_, thermalBuf );
+	const uint32_t thermalSize = static_cast<uint32_t>( thermalBuf.size() );
+	WriteBytes( out, &thermalSize, sizeof( thermalSize ) );
+	if ( !thermalBuf.empty() )
+	{
+		WriteBytes( out, thermalBuf.data(), thermalBuf.size() );
+	}
+	WriteBytes( out, &tossState_.coreCooldownSec, sizeof( float ) );
+	WriteBytes( out, &tossState_.nextCoreId, sizeof( int ) );
+	const uint32_t coreCount = static_cast<uint32_t>( tossState_.activeCores.size() );
+	WriteBytes( out, &coreCount, sizeof( coreCount ) );
+	for ( const ActiveThermalCore& c : tossState_.activeCores )
+	{
+		const uint8_t vacByte = c.inVacuum ? 1u : 0u;
+		WriteBytes( out, &c.coreId, sizeof( int ) );
+		WriteBytes( out, c.pos, sizeof( c.pos ) );
+		WriteBytes( out, c.vel, sizeof( c.vel ) );
+		WriteBytes( out, &c.floorZ, sizeof( float ) );
+		WriteBytes( out, &c.fuseSec, sizeof( float ) );
+		WriteBytes( out, &c.blastRadius, sizeof( float ) );
+		WriteBytes( out, &c.blastDamage, sizeof( float ) );
+		WriteBytes( out, &c.panicRadius, sizeof( float ) );
+		WriteBytes( out, &vacByte, sizeof( uint8_t ) );
+	}
+}
+
+bool WeaponOverheatSystem::DeserializeState( const std::vector<uint8_t>& in )
+{
+	size_t offset = 0;
+	uint32_t thermalSize = 0;
+	if ( !ReadBytes( in.data(), in.size(), offset, &thermalSize, sizeof( thermalSize ) ) ||
+		 thermalSize > 256u || offset + thermalSize > in.size() )
+	{
+		return false;
+	}
+	WeaponThermalState nextWeapon{};
+	if ( !DeserializeThermalState( nextWeapon, in.data() + offset, thermalSize ) )
+	{
+		return false;
+	}
+	offset += thermalSize;
+
+	ThermalCoreTossState nextToss{};
+	uint32_t coreCount = 0;
+	if ( !ReadBytes( in.data(), in.size(), offset, &nextToss.coreCooldownSec, sizeof( float ) ) ||
+		 !ReadBytes( in.data(), in.size(), offset, &nextToss.nextCoreId, sizeof( int ) ) ||
+		 !ReadBytes( in.data(), in.size(), offset, &coreCount, sizeof( coreCount ) ) ||
+		 coreCount > 64u )
+	{
+		return false;
+	}
+	nextToss.activeCores.reserve( coreCount );
+	for ( uint32_t i = 0; i < coreCount; ++i )
+	{
+		ActiveThermalCore c{};
+		uint8_t vacByte = 0;
+		if ( !ReadBytes( in.data(), in.size(), offset, &c.coreId, sizeof( int ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, c.pos, sizeof( c.pos ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, c.vel, sizeof( c.vel ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, &c.floorZ, sizeof( float ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, &c.fuseSec, sizeof( float ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, &c.blastRadius, sizeof( float ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, &c.blastDamage, sizeof( float ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, &c.panicRadius, sizeof( float ) ) ||
+			 !ReadBytes( in.data(), in.size(), offset, &vacByte, sizeof( uint8_t ) ) )
+		{
+			return false;
+		}
+		c.inVacuum = ( vacByte != 0u );
+		nextToss.activeCores.push_back( c );
+	}
+
+	for ( const ActiveThermalCore& oldCore : tossState_.activeCores )
+	{
+		NotifyHazard( oldCore.coreId, oldCore.pos, oldCore.panicRadius, false );
+	}
+	weaponState_ = nextWeapon;
+	tossState_ = std::move( nextToss );
+	for ( const ActiveThermalCore& c : tossState_.activeCores )
+	{
+		NotifyHazard( c.coreId, c.pos, c.panicRadius, true );
+	}
+	return true;
+}
+
+void WeaponOverheatSystem::Archive( Archiver& arc )
+{
+#ifdef HAZARD_SIM_MODULE
+	std::vector<uint8_t> blob;
+	int blobSize = 0;
+	if ( arc.Saving() )
+	{
+		SerializeState( blob );
+		blobSize = static_cast<int>( blob.size() );
+	}
+	arc.ArchiveInteger( &blobSize );
+	if ( arc.Loading() )
+	{
+		blobSize = std::clamp( blobSize, 0, 1 << 16 );
+		blob.resize( static_cast<size_t>( blobSize ) );
+	}
+	for ( int i = 0; i < blobSize; ++i )
+	{
+		byte b = arc.Saving() ? blob[static_cast<size_t>( i )] : 0;
+		arc.ArchiveByte( &b );
+		if ( arc.Loading() )
+		{
+			blob[static_cast<size_t>( i )] = b;
+		}
+	}
+	if ( arc.Loading() && blobSize > 0 )
+	{
+		DeserializeState( blob );
+	}
+#else
+	(void)arc;
+#endif
 }
 
 void WeaponOverheatSystem::NotifyHazard( int coreId, const float pos[3], float radius, bool active ) const

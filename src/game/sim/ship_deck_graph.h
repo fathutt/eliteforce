@@ -119,13 +119,31 @@ struct DeckNodeDamageResult
 	bool stunsTargets = false;
 };
 
+enum EpsConduitLinkKind : int
+{
+	kConduitKindPower      = 0,
+	kConduitKindForcefield = 1,
+	kConduitKindLighting   = 2,
+	kConduitKindGravity    = 3,
+	kConduitKindTurret     = 4,
+};
+
 struct EpsConduitLink
 {
 	float from[3]{};
 	float to[3]{};
 	bool powered = true;
-	int kind = 0;
+	int kind = kConduitKindPower;
 };
+
+struct DeckTurretNode
+{
+	int entNum = -1;
+	int sectorId = 0;
+	float origin[3]{};
+};
+
+using ForcefieldToggleCallback = void ( * )( const float origin[3], float radius, bool active );
 
 enum class CrisisMode : uint8_t
 {
@@ -245,9 +263,13 @@ public:
 	float GetPressureAtPoint( const float pos[3] ) const;
 
 	// INT-01: Interactive deck nodes (LCARS switches, Replicators, Cryo Pipes, Plasma Coils).
+	void SetForcefieldToggleCallback( ForcefieldToggleCallback cb );
 	int RegisterInteractiveNode( const DeckInteractiveNode& node );
 	const DeckInteractiveNode* FindInteractiveNode( int nodeId ) const;
 	const std::vector<DeckInteractiveNode>& GetInteractiveNodes() const;
+	void RegisterTurretNode( int entNum, const float origin[3], int sectorId = -1 );
+	void ClearTurretNodes();
+	const std::vector<DeckTurretNode>& GetTurretNodes() const;
 	bool UseInteractiveNode( int nodeId, float nowSec, DeckInteractResult& out );
 	bool UseNearestInteractiveNode( const float pos[3], float maxDist, float nowSec, DeckInteractResult& out );
 	bool DamageInteractiveNode( int nodeId, float damage, bool isWideOrStun, float nowSec, DeckNodeDamageResult& out );
@@ -271,8 +293,10 @@ private:
 	std::vector<ShipSectorState> sectors_;
 	DeckAlertLevel shipAlertMode_ = DeckAlertLevel::Normal;
 	std::vector<DeckInteractiveNode> interactiveNodes_;
+	std::vector<DeckTurretNode> turretNodes_;
 	int nextNodeId_ = 1;
 	float replicatorBuffUntilSec_ = -1.0f;
+	ForcefieldToggleCallback forcefieldToggleCallback_ = nullptr;
 };
 
 class ShipCrisisDirector

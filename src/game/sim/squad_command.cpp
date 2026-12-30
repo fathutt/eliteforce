@@ -1124,6 +1124,13 @@ void SquadCommandManager::Archive( Archiver& arc )
 	arc.ArchiveInteger( &downed_.downedCount );
 	arc.ArchiveInteger( &downed_.reviverSlot );
 	arc.ArchiveFloat( &downed_.reviveProgressSec );
+	if ( arc.Saving() || level.loadingSavegameVersion >= 13 )
+	{
+		for ( int i = 0; i < kMaxSquadMembers; ++i )
+		{
+			arc.ArchiveFloat( &comboReadyAtSec_[i] );
+		}
+	}
 #else
 	(void)arc;
 #endif

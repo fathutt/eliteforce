@@ -136,6 +136,110 @@ Entity* FindNearestLivingActorForBerserk( const Actor* self )
 	}
 	return best;
 }
+
+bool IsFriendlyToPlayer( const Entity* ent )
+{
+	if ( !ent )
+	{
+		return false;
+	}
+	if ( ent->isSubclassOf( Player ) )
+	{
+		return true;
+	}
+	if ( ent->isSubclassOf( Actor ) )
+	{
+		const actortype_t t = static_cast<const Actor*>( ent )->actortype;
+		return ( t == IS_TEAMMATE || t == IS_FRIEND );
+	}
+	return false;
+}
+
+Entity* FindNearestHostileEnemyForHackedTurret( const Actor* self )
+{
+	if ( !self )
+	{
+		return nullptr;
+	}
+	const auto& ai = hz_sim::UnifiedAiSystem::Get();
+	Entity* best = nullptr;
+	float bestDistSq = 1536.0f * 1536.0f;
+	for ( int e = 1; e < globals.num_entities; ++e )
+	{
+		const gentity_t* ge = &g_entities[e];
+		if ( !ge->inuse || !ge->entity || ge->entity == self || !ge->entity->isSubclassOf( Actor ) )
+		{
+			continue;
+		}
+		Actor* cand = static_cast<Actor*>( ge->entity );
+		if ( cand->deadflag || cand->health <= 0.0f || cand->actortype != IS_ENEMY ||
+			 ai.IsTurretHackedFriendly( e, level.time ) )
+		{
+			continue;
+		}
+		const Vector d = cand->centroid - self->centroid;
+		const float d2 = d * d;
+		if ( d2 < bestDistSq )
+		{
+			bestDistSq = d2;
+			best = cand;
+		}
+	}
+	return best;
+}
+
+bool ShouldThrottleSuppressedFire( int entNum, float nowSec )
+{
+	const float rateMult = hz_sim::CombatHitPipeline::Get().GetSuppressionFireRateMult( entNum, nowSec );
+	if ( rateMult >= 0.999f || entNum < 0 || entNum >= MAX_GENTITIES )
+	{
+		return false;
+	}
+	static float lastShotSec[MAX_GENTITIES];
+	static bool initialized = false;
+	if ( !initialized )
+	{
+		std::fill_n( lastShotSec, MAX_GENTITIES, -1e9f );
+		initialized = true;
+	}
+	if ( nowSec < lastShotSec[entNum] )
+	{
+		lastShotSec[entNum] = -1e9f;
+	}
+	const float minInterval = 0.25f / std::max( 0.1f, rateMult );
+	if ( ( nowSec - lastShotSec[entNum] ) < minInterval )
+	{
+		return true;
+	}
+	lastShotSec[entNum] = nowSec;
+	return false;
+}
+
+bool TryGetHoloDecoyAimPos( const Actor* self, Vector& outPos )
+{
+	if ( !self || self->actortype != IS_ENEMY || self->IsScriptedPriorityLocked() ||
+		 self->mode == ACTOR_MODE_SCRIPT )
+	{
+		return false;
+	}
+	const auto& ai = hz_sim::UnifiedAiSystem::Get();
+	if ( !ai.IsHoloDecoyActive() || ai.IsTurretHackedFriendly( self->entnum, level.time ) ||
+		 ai.IsTurretBlindBerserk( self->entnum ) )
+	{
+		return false;
+	}
+	const hz_sim::ActiveHoloDecoy& dec = ai.GetActiveHoloDecoy();
+	const float dx = dec.pos[0] - self->origin.x;
+	const float dy = dec.pos[1] - self->origin.y;
+	const float dz = dec.pos[2] - self->origin.z;
+	const float r = std::max( 1.0f, dec.aggroRadius );
+	if ( ( dx * dx + dy * dy + dz * dz ) > r * r )
+	{
+		return false;
+	}
+	outPos = Vector( dec.pos[0], dec.pos[1], dec.pos[2] + 36.0f );
+	return true;
+}
 } // namespace
 
 //
@@ -1072,9 +1176,13 @@ void Actor::FireProjectile( Event *ev )
 	bool leadTarget = false;
 	float spread = 0.0f;
 
+	if ( ShouldThrottleSuppressedFire( entnum, level.time ) )
+		return;
+
 	// Get our current enemy
-	Entity *currentEnemy;
-	if ( hz_sim::UnifiedAiSystem::Get().IsTurretBlindBerserk( entnum ) )
+	Entity *currentEnemy = nullptr;
+	const auto& unifiedAi = hz_sim::UnifiedAiSystem::Get();
+	if ( unifiedAi.IsTurretBlindBerserk( entnum ) )
 	{
 		currentEnemy = FindNearestLivingActorForBerserk( this );
 		if ( currentEnemy )
@@ -1082,15 +1190,37 @@ void Actor::FireProjectile( Event *ev )
 			enemyManager->SetCurrentEnemy( currentEnemy );
 		}
 	}
+	else if ( unifiedAi.IsTurretHackedFriendly( entnum, level.time ) )
+	{
+		currentEnemy = enemyManager->GetCurrentEnemy();
+		if ( !currentEnemy || currentEnemy->deadflag || IsFriendlyToPlayer( currentEnemy ) )
+		{
+			currentEnemy = FindNearestHostileEnemyForHackedTurret( this );
+			if ( currentEnemy )
+			{
+				enemyManager->SetCurrentEnemy( currentEnemy );
+			}
+			else
+			{
+				enemyManager->ClearCurrentEnemy();
+				return;
+			}
+		}
+	}
 	else
 	{
 		currentEnemy = enemyManager->GetCurrentEnemy();
 
 		if ( !currentEnemy )
+		{
 			enemyManager->FindHighestHateEnemy();
+			currentEnemy = enemyManager->GetCurrentEnemy();
+		}
 	}
 
-	if ( !currentEnemy )
+	Vector decoyTargetPos;
+	const bool aimAtDecoy = TryGetHoloDecoyAimPos( this, decoyTargetPos );
+	if ( !currentEnemy && !aimAtDecoy )
 		return;
 
 	tag_name        = ev->GetString( 1 );
@@ -1116,7 +1246,8 @@ void Actor::FireProjectile( Event *ev )
 
 	// Find the closest tag
 
-	if ( !GetClosestTag( tag_name, number_of_tags, currentEnemy->centroid, &orig ) )
+	const Vector targetPos = aimAtDecoy ? decoyTargetPos : currentEnemy->centroid;
+	if ( !GetClosestTag( tag_name, number_of_tags, targetPos, &orig ) )
 		{
 		// Could not find the tag so just use the centroid of the actor
 		orig[0] = edict->centroid[0];
@@ -1125,10 +1256,9 @@ void Actor::FireProjectile( Event *ev )
 		}
 
 		// Add projectile to world
-		Vector targetPos = currentEnemy->centroid;
 		Vector newTargetPos = targetPos;
 
-	if ( leadTarget )
+	if ( leadTarget && !aimAtDecoy && currentEnemy )
 		{
 		float projSpeed = speed;
 		if ( projSpeed <= 0 )
@@ -1231,9 +1361,30 @@ void Actor::FireBullet( Event *ev )
 	if ( ev->NumArgs() > 6 )
 		range = ev->GetFloat( 7 );
 
+	if ( ShouldThrottleSuppressedFire( entnum, level.time ) )
+		return;
+
 	// Get our current enemy
-	Entity *currentEnemy;
-	currentEnemy = enemyManager->GetCurrentEnemy();
+	Entity *currentEnemy = enemyManager->GetCurrentEnemy();
+	if ( hz_sim::UnifiedAiSystem::Get().IsTurretHackedFriendly( entnum, level.time ) )
+		{
+		if ( !currentEnemy || currentEnemy->deadflag || IsFriendlyToPlayer( currentEnemy ) )
+			{
+			currentEnemy = FindNearestHostileEnemyForHackedTurret( this );
+			if ( currentEnemy )
+				{
+				enemyManager->SetCurrentEnemy( currentEnemy );
+				}
+			else
+				{
+				enemyManager->ClearCurrentEnemy();
+				return;
+				}
+			}
+		}
+
+	Vector decoyTargetPos;
+	const bool aimAtDecoy = TryGetHoloDecoyAimPos( this, decoyTargetPos );
 	
 	// Get the position where the bullet starts
 
@@ -1243,7 +1394,14 @@ void Actor::FireBullet( Event *ev )
 
 	// Get the real pitch of the bullet attack
 
-	if ( !use_current_pitch && currentEnemy )
+	if ( aimAtDecoy )
+		{
+		dir = decoyTargetPos - pos;
+		enemy_angles = dir.toAngles();
+		enemy_angles.AngleVectors( &forward, &left, &up );
+		right = left * -1.0f;
+		}
+	else if ( !use_current_pitch && currentEnemy )
 		{
 		attack_angles = forward.toAngles();
 
@@ -1891,6 +2049,30 @@ void Actor::FireWeapon( Event * )
 		{
 		combatSubsystem->StopFireWeapon();
 		return;
+		}
+	if ( ShouldThrottleSuppressedFire( entnum, level.time ) )
+		{
+		combatSubsystem->StopFireWeapon();
+		return;
+		}
+	if ( hz_sim::UnifiedAiSystem::Get().IsTurretHackedFriendly( entnum, level.time ) )
+		{
+		Entity* cur = enemyManager ? enemyManager->GetCurrentEnemy() : nullptr;
+		if ( !cur || cur->deadflag || IsFriendlyToPlayer( cur ) )
+			{
+			if ( Entity* hostile = FindNearestHostileEnemyForHackedTurret( this ) )
+				{
+				enemyManager->SetCurrentEnemy( hostile );
+				combatSubsystem->AimWeaponTag( hostile );
+				}
+			else
+				{
+				if ( enemyManager )
+					enemyManager->ClearCurrentEnemy();
+				combatSubsystem->StopFireWeapon();
+				return;
+				}
+			}
 		}
 	combatSubsystem->FireWeapon();
 	}

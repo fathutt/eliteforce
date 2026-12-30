@@ -16,7 +16,7 @@
 //
 #include "_pch_cpp.h"
 
-#define SAVEGAME_VERSION 12
+#define SAVEGAME_VERSION 13
 #define MIN_COMPAT_SAVEGAME_VERSION 10
 #define PERSISTANT_VERSION 2
 
@@ -54,6 +54,7 @@
 #include "ai_unified.h"
 #include "actor_acting.h"
 #include "campaign_mechanics.h"
+#include "weapon_overheat.h"
 
 void Hz_ResetPlayerReviveBackup();
 void Hz_ArchivePlayerReviveBackup( Archiver& arc );
@@ -81,10 +82,13 @@ void Hz_ResetLevelManagers()
 	hz_sim::ShipDeckGraph::Get().Reset();
 	hz_sim::ShipCrisisDirector::Get().Reset();
 	hz_sim::CombatHitPipeline::Get().Reset();
+	hz_sim::CombatHitPipeline::Get().ClearComboPrimers();
+	hz_sim::WeaponOverheatSystem::Get().Reset();
 	hz_sim::FocusInteractableManager::Get().Reset();
 	hz_sim::UnifiedAiSystem::Get().Reset();
 	hz_sim::ActorActingManager::Get().Reset();
 	hz_sim::CampaignMechanicsManager::Get().Reset();
+	hz_sim::CampaignMechanicsManager::Get().HookWorldTraceCallbacks();
 }
 
 namespace
@@ -125,9 +129,21 @@ void Hz_ArchiveLevelManagers( Archiver& arc )
 	{
 		hz_sim::FocusInteractableManager::Get().Reset();
 	}
+	if ( arc.Saving() || level.loadingSavegameVersion >= 13 )
+	{
+		hz_sim::WeaponOverheatSystem::Get().Archive( arc );
+		hz_sim::CombatHitPipeline::Get().Archive( arc );
+	}
+	else
+	{
+		hz_sim::WeaponOverheatSystem::Get().Reset();
+		hz_sim::CombatHitPipeline::Get().ClearComboPrimers();
+	}
 	if ( arc.Loading() )
 	{
-		hz_sim::CampaignMechanicsManager::Get().ConfigureForMap( level.mapname.c_str() );
+		// SIM-01: Non-destructive restore of map metadata and world callbacks (preserves loaded state).
+		hz_sim::CampaignMechanicsManager::Get().RestoreMapMetadataForLoad( level.mapname.c_str() );
+		hz_sim::CampaignMechanicsManager::Get().HookWorldTraceCallbacks();
 	}
 }
 
@@ -551,10 +567,7 @@ extern "C" void G_PostLoad( void )
 	try
 	{
 		level.postLoad();
-		if ( hz_sim::UnifiedAiSystem::Get().CoverSlotCount() == 0 )
-		{
-			hz_sim::UnifiedAiSystem::Get().AutoPopulateFromWorld();
-		}
+		hz_sim::UnifiedAiSystem::Get().AutoPopulateFromWorld();
 	}
 
 	catch( const char *error )
@@ -968,6 +981,7 @@ qboolean G_ArchiveLevel( const char *filename, qboolean autosave, qboolean loadi
 			
 			// Get rid of anything left over from the last level
 			level.CleanUp( false );
+			Hz_ResetLevelManagers();
 			
 			arc.Read( filename );
 			
@@ -1136,6 +1150,10 @@ qboolean G_ArchiveLevel( const char *filename, qboolean autosave, qboolean loadi
 			
 			// call the precache scripts
 			level.Precache();
+			if ( hz_sim::UnifiedAiSystem::Get().CoverSlotCount() == 0 )
+			{
+				hz_sim::UnifiedAiSystem::Get().AutoPopulateFromWorld();
+			}
 		}
 		else
 		{
@@ -1611,6 +1629,7 @@ extern "C" void G_RunFrame( int levelTime, int frameTime )
 			hz_sim::SquadCommandManager::Get().Tick( dt );
 			hz_sim::UnifiedAiSystem::Get().Tick( level.time );
 			hz_sim::HolodeckSimManager::Get().Tick( dt, level.time );
+			hz_sim::CampaignMechanicsManager::Get().TickWorldPillarSystems( dt, levelTime );
 			if ( Player* pl = GetPlayer( 0 ) )
 			{
 				pl->UpdateSquadAndProgressionFrame( dt );

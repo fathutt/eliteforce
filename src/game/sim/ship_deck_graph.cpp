@@ -180,8 +180,14 @@ void ShipDeckGraph::Reset()
 	sectors_.clear();
 	shipAlertMode_ = DeckAlertLevel::Normal;
 	interactiveNodes_.clear();
+	turretNodes_.clear();
 	nextNodeId_ = 1;
 	replicatorBuffUntilSec_ = -1.0f;
+}
+
+void ShipDeckGraph::SetForcefieldToggleCallback( ForcefieldToggleCallback cb )
+{
+	forcefieldToggleCallback_ = cb;
 }
 
 ShipSectorState& ShipDeckGraph::EnsureDefaultSector()
@@ -398,6 +404,23 @@ void ShipDeckGraph::SetSectorPressure( int sectorId, float pressure, bool inVacu
 		sec->hazardLevel = std::min( sec->hazardLevel, 0.25f );
 	}
 	RecomputeSectorAlert( *sec );
+	if ( inVacuum && forcefieldToggleCallback_ &&
+		 ComputeAlertEffects( sec->alertLevel ).autoEmergencyForcefields )
+	{
+		float center[3] = { 0.0f, 0.0f, 0.0f };
+		float rad = 1024.0f;
+		if ( sec->hasBounds )
+		{
+			const float dx = sec->maxs[0] - sec->mins[0];
+			const float dy = sec->maxs[1] - sec->mins[1];
+			const float dz = sec->maxs[2] - sec->mins[2];
+			center[0] = 0.5f * ( sec->mins[0] + sec->maxs[0] );
+			center[1] = 0.5f * ( sec->mins[1] + sec->maxs[1] );
+			center[2] = 0.5f * ( sec->mins[2] + sec->maxs[2] );
+			rad = std::max( 512.0f, 0.5f * std::sqrt( dx * dx + dy * dy + dz * dz ) );
+		}
+		forcefieldToggleCallback_( center, rad, true );
+	}
 }
 
 void ShipDeckGraph::SetSectorGravity( int sectorId, bool enabled )
@@ -485,10 +508,20 @@ void ShipDeckGraph::SetShipAlertMode( DeckAlertLevel level )
 			if ( !fx.powerTurretsAndFields )
 			{
 				node.activeState = false;
+				if ( forcefieldToggleCallback_ )
+				{
+					const float* pos = node.hasTargetOrigin ? node.targetOrigin : node.origin;
+					forcefieldToggleCallback_( pos, 384.0f, false );
+				}
 			}
 			else if ( fx.autoEmergencyForcefields )
 			{
 				node.activeState = true;
+				if ( forcefieldToggleCallback_ )
+				{
+					const float* pos = node.hasTargetOrigin ? node.targetOrigin : node.origin;
+					forcefieldToggleCallback_( pos, 384.0f, true );
+				}
 			}
 		}
 		else if ( node.kind == DeckInteractiveKind::LcarsLighting )
@@ -498,6 +531,26 @@ void ShipDeckGraph::SetShipAlertMode( DeckAlertLevel level )
 			{
 				node.activeState = ( level == DeckAlertLevel::Blackout );
 			}
+		}
+	}
+
+	if ( forcefieldToggleCallback_ && ( fx.autoSealAirlocks || fx.autoEmergencyForcefields ) )
+	{
+		for ( const ShipSectorState& sec : sectors_ )
+		{
+			float center[3] = { 0.0f, 0.0f, 0.0f };
+			float rad = 1024.0f;
+			if ( sec.hasBounds )
+			{
+				const float dx = sec.maxs[0] - sec.mins[0];
+				const float dy = sec.maxs[1] - sec.mins[1];
+				const float dz = sec.maxs[2] - sec.mins[2];
+				center[0] = 0.5f * ( sec.mins[0] + sec.maxs[0] );
+				center[1] = 0.5f * ( sec.mins[1] + sec.maxs[1] );
+				center[2] = 0.5f * ( sec.mins[2] + sec.maxs[2] );
+				rad = std::max( 512.0f, 0.5f * std::sqrt( dx * dx + dy * dy + dz * dz ) );
+			}
+			forcefieldToggleCallback_( center, rad, true );
 		}
 	}
 }
@@ -600,6 +653,43 @@ const std::vector<DeckInteractiveNode>& ShipDeckGraph::GetInteractiveNodes() con
 	return interactiveNodes_;
 }
 
+void ShipDeckGraph::RegisterTurretNode( int entNum, const float origin[3], int sectorId )
+{
+	if ( entNum < 0 || !origin )
+	{
+		return;
+	}
+	const int sid = ( sectorId >= 0 ) ? sectorId : FindSectorAtPoint( origin );
+	for ( DeckTurretNode& t : turretNodes_ )
+	{
+		if ( t.entNum == entNum )
+		{
+			t.sectorId = sid;
+			t.origin[0] = origin[0];
+			t.origin[1] = origin[1];
+			t.origin[2] = origin[2];
+			return;
+		}
+	}
+	DeckTurretNode node{};
+	node.entNum = entNum;
+	node.sectorId = sid;
+	node.origin[0] = origin[0];
+	node.origin[1] = origin[1];
+	node.origin[2] = origin[2];
+	turretNodes_.push_back( node );
+}
+
+void ShipDeckGraph::ClearTurretNodes()
+{
+	turretNodes_.clear();
+}
+
+const std::vector<DeckTurretNode>& ShipDeckGraph::GetTurretNodes() const
+{
+	return turretNodes_;
+}
+
 int ShipDeckGraph::RegisterInteractiveNode( const DeckInteractiveNode& node )
 {
 	DeckInteractiveNode copy = node;
@@ -650,6 +740,11 @@ bool ShipDeckGraph::UseInteractiveNode( int nodeId, float nowSec, DeckInteractRe
 	{
 	case DeckInteractiveKind::LcarsForcefield:
 		node->activeState = !node->activeState;
+		if ( forcefieldToggleCallback_ )
+		{
+			const float* targetPos = node->hasTargetOrigin ? node->targetOrigin : node->origin;
+			forcefieldToggleCallback_( targetPos, 384.0f, node->activeState );
+		}
 		out.success = true;
 		out.newToggleState = node->activeState;
 		out.label = node->activeState ? "Emergency Forcefield: ACTIVE" : "Emergency Forcefield: LOWERED";
@@ -1031,7 +1126,13 @@ void ShipDeckGraph::ExportEpsConduitLinks( std::vector<EpsConduitLink>& out ) co
 			link.to[2] = n.origin[2] + 48.0f;
 		}
 		link.powered = powered;
-		link.kind = static_cast<int>( n.kind );
+		switch ( n.kind )
+		{
+		case DeckInteractiveKind::LcarsForcefield: link.kind = kConduitKindForcefield; break;
+		case DeckInteractiveKind::LcarsLighting:   link.kind = kConduitKindLighting; break;
+		case DeckInteractiveKind::LcarsGravity:    link.kind = kConduitKindGravity; break;
+		default:                                   link.kind = kConduitKindPower; break;
+		}
 		out.push_back( link );
 	}
 
@@ -1059,9 +1160,45 @@ void ShipDeckGraph::ExportEpsConduitLinks( std::vector<EpsConduitLink>& out ) co
 			link.to[1] = nearest->origin[1];
 			link.to[2] = nearest->origin[2];
 			link.powered = !term.damaged && lightPowered;
-			link.kind = 0;
+			link.kind = kConduitKindPower;
 			out.push_back( link );
 		}
+	}
+
+	// Export dedicated conduit links (kind = kConduitKindTurret) for registered turret/security nodes.
+	for ( const DeckTurretNode& t : turretNodes_ )
+	{
+		const EpsTerminalState* nearestTerm = nullptr;
+		float bestDistSq = 1024.0f * 1024.0f;
+		for ( const EpsTerminalState& term : eps.GetTerminals() )
+		{
+			const float d2 = DistSq3( term.origin, t.origin );
+			if ( d2 > 1.0f && d2 < bestDistSq )
+			{
+				bestDistSq = d2;
+				nearestTerm = &term;
+			}
+		}
+		EpsConduitLink link{};
+		if ( nearestTerm )
+		{
+			link.from[0] = nearestTerm->origin[0];
+			link.from[1] = nearestTerm->origin[1];
+			link.from[2] = nearestTerm->origin[2];
+			link.powered = !nearestTerm->damaged && tacPowered;
+		}
+		else
+		{
+			link.from[0] = t.origin[0];
+			link.from[1] = t.origin[1];
+			link.from[2] = t.origin[2] + 64.0f;
+			link.powered = tacPowered;
+		}
+		link.to[0] = t.origin[0];
+		link.to[1] = t.origin[1];
+		link.to[2] = t.origin[2];
+		link.kind = kConduitKindTurret;
+		out.push_back( link );
 	}
 }
 
@@ -1098,6 +1235,12 @@ void ShipDeckGraph::SerializeState( std::vector<uint8_t>& out ) const
 	for ( const DeckInteractiveNode& n : interactiveNodes_ )
 	{
 		WritePod( out, n );
+	}
+	const uint32_t turretCount = static_cast<uint32_t>( turretNodes_.size() );
+	WritePod( out, turretCount );
+	for ( const DeckTurretNode& t : turretNodes_ )
+	{
+		WritePod( out, t );
 	}
 }
 
@@ -1140,6 +1283,7 @@ bool ShipDeckGraph::DeserializeState( const std::vector<uint8_t>& in )
 	int loadedNextNodeId = 1;
 	float loadedRepBuff = -1.0f;
 	std::vector<DeckInteractiveNode> loadedNodes;
+	std::vector<DeckTurretNode> loadedTurrets;
 	if ( off < in.size() )
 	{
 		uint32_t nodeCount = 0;
@@ -1161,12 +1305,31 @@ bool ShipDeckGraph::DeserializeState( const std::vector<uint8_t>& in )
 			}
 			loadedNodes.push_back( n );
 		}
+		if ( off < in.size() )
+		{
+			uint32_t turretCount = 0;
+			if ( !ReadPod( in, off, turretCount ) || turretCount > 512u )
+			{
+				return false;
+			}
+			loadedTurrets.reserve( turretCount );
+			for ( uint32_t i = 0; i < turretCount; ++i )
+			{
+				DeckTurretNode t{};
+				if ( !ReadPod( in, off, t ) )
+				{
+					return false;
+				}
+				loadedTurrets.push_back( t );
+			}
+		}
 	}
 	sectors_ = std::move( loaded );
 	shipAlertMode_ = loadedAlert;
 	nextNodeId_ = std::max( 1, loadedNextNodeId );
 	replicatorBuffUntilSec_ = loadedRepBuff;
 	interactiveNodes_ = std::move( loadedNodes );
+	turretNodes_ = std::move( loadedTurrets );
 	return true;
 }
 

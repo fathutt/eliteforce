@@ -29,6 +29,7 @@
 #include "squad_command.h"
 #include "cloak_system.h"
 #include "progression_system.h"
+#include "ship_deck_graph.h"
 #include "zerog_system.h"
 #include "transporter_enhancer.h"
 #include "weapon_overheat.h"
@@ -75,6 +76,7 @@ struct PlayerReviveBackup
 
 PlayerReviveBackup gReviveBackup;
 bool gPassiveContextOwned = false;
+float gShieldRegenAccum = 0.0f;
 
 bool CanReviverStepSafely( const Actor& actor, const Vector& stepDir, float stepDist )
 {
@@ -162,6 +164,7 @@ void Hz_ResetPlayerReviveBackup()
 {
 	gReviveBackup = PlayerReviveBackup{};
 	gPassiveContextOwned = false;
+	gShieldRegenAccum = 0.0f;
 }
 
 void Hz_ArchivePlayerReviveBackup( Archiver& arc )
@@ -1053,6 +1056,70 @@ void Player::UpdateSquadAndProgressionFrame( float dt )
 		if ( regenRate > 0.0f && health < max_health && canRegenerate() )
 		{
 			AddHealth( regenRate * dt, max_health );
+		}
+
+		// INT-01: Wire sector DeckAlertEffects::shieldRegenMult into passive armor/shield recovery
+		// and Replicator Earl Grey cooling buff into active thermal weapons.
+		const float pOrg[3] = { origin.x, origin.y, origin.z };
+		const auto& deck = hz_sim::ShipDeckGraph::Get();
+		const int secId = deck.FindSectorAtPoint( pOrg );
+		const hz_sim::DeckAlertEffects alertFx = deck.GetSectorAlertEffects( secId );
+
+		const float lastHitTime = std::max(
+			std::max( _lastDamagedTimeFront, _lastDamagedTimeBack ),
+			std::max( _lastDamagedTimeLeft, _lastDamagedTimeRight ) );
+		const bool outOfCombat = ( lastHitTime <= 0.0f ) || ( ( level.time - lastHitTime ) >= 3.0f );
+		if ( currentBaseArmor && canRegenerate() && outOfCombat &&
+			 GetArmorValue() < 100 && alertFx.shieldRegenMult > 0.0f && dt > 0.0f )
+		{
+			gShieldRegenAccum += 2.0f * alertFx.shieldRegenMult * dt;
+			if ( gShieldRegenAccum >= 1.0f )
+			{
+				const int gain = static_cast<int>( gShieldRegenAccum );
+				gShieldRegenAccum -= static_cast<float>( gain );
+				SetArmorValue( std::min( 100, GetArmorValue() + gain ) );
+			}
+		}
+		else
+		{
+			gShieldRegenAccum = 0.0f;
+		}
+
+		const float repCoolMult = deck.GetReplicatorCoolBuffMult( level.time );
+		if ( repCoolMult > 1.0f && dt > 0.0f )
+		{
+			const float bonusFactor = repCoolMult - 1.0f;
+			const bool inVac = hz_sim::ZeroGSystem::Get().IsPointInVacuum( pOrg );
+			const float vacCoolMult = inVac ? 0.40f : 1.0f;
+			const float perkCoolMult = std::max( 0.1f, prog.GetThermalCoolRateMultiplier() );
+			Weapon* activeWeps[3] = { dw, rw, lw };
+			for ( Weapon* w : activeWeps )
+			{
+				if ( !w || !hz_sim::IsThermalFedWeapon( *w ) )
+				{
+					continue;
+				}
+				hz_sim::WeaponThermalState& ts = w->GetThermalStateMutable();
+				if ( ts.phase == hz_sim::ThermalPhase::Nominal && ts.graceTimer <= 0.0f && ts.heat > 0.0f )
+				{
+					ts.heat = std::max( 0.0f, ts.heat - dt * 0.28f * vacCoolMult * perkCoolMult * bonusFactor );
+				}
+				else if ( ts.phase == hz_sim::ThermalPhase::Overheated ||
+						  ts.phase == hz_sim::ThermalPhase::VentPenalty )
+				{
+					const float dur = std::max( 0.5f, ts.ventDurationSec );
+					ts.ventProgress = std::min( 1.0f, ts.ventProgress + ( dt / dur ) * bonusFactor );
+					ts.heat = std::max( 0.0f, 1.0f - ts.ventProgress );
+					if ( ts.ventProgress >= 1.0f )
+					{
+						ts.heat = 0.0f;
+						ts.ventProgress = 0.0f;
+						ts.ventDurationSec = 2.2f;
+						ts.overloadLocked = false;
+						ts.phase = hz_sim::ThermalPhase::Nominal;
+					}
+				}
+			}
 		}
 
 		ProcessTricorderScanProgression();
