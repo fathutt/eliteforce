@@ -150,7 +150,8 @@ static float					rml_cred_opacity = 0.0f;
 static bool						rml_cred_show_skip = true;
 // Timed title/logo card state driven by cin_title / Morpheus titlecard (UI-05).
 static bool						rml_cred_timed_active = false;
-static int						rml_cred_timed_start_ms = 0;
+static int64_t					rml_cred_timed_last_us = 0;
+static int64_t					rml_cred_timed_elapsed_us = 0;
 static int						rml_cred_timed_dur_ms = 0;
 static std::string				rml_cred_timed_role;
 static std::string				rml_cred_timed_title;
@@ -240,7 +241,6 @@ typedef struct rmlLayerPolicy_s {
 static const rmlLayerPolicy_t rml_layers[] = {
 	{ "hud",       RML_Z_HUD,       qfalse, qfalse, qfalse },
 	{ "zoom",      RML_Z_ZOOM,      qfalse, qfalse, qfalse },
-	{ "select",    RML_Z_SELECT,    qfalse, qfalse, qfalse },
 	{ "wheel",     RML_Z_WHEEL,     qfalse, qfalse, qfalse },
 	{ "subtitles", RML_Z_SUBTITLES, qfalse, qfalse, qfalse },
 	{ "menu",      RML_Z_MENU,      qtrue,  qtrue,  qtrue  },
@@ -1847,7 +1847,8 @@ void CL_RmlShowTimedCreditsCard( int durationMs, const char *role, const char *t
 		return;
 	}
 	rml_cred_timed_active = true;
-	rml_cred_timed_start_ms = cls.realtime;
+	rml_cred_timed_last_us = cls.realtime;
+	rml_cred_timed_elapsed_us = 0;
 	rml_cred_timed_dur_ms = ( durationMs > 30000 ) ? 30000 : durationMs;
 	rml_cred_timed_role = role ? role : "";
 	rml_cred_timed_title = title ? title : "";
@@ -1866,12 +1867,21 @@ void CL_RmlClearTimedCreditsCard( void )
 	CL_RmlApplyCreditsCardState( "", "", "", "cinema", "center", 0.0f, "", false );
 }
 
-static void CL_RmlTickTimedCredits( void )
+static void CL_RmlTickTimedCredits( bool paused )
 {
 	if ( !rml_cred_timed_active ) {
 		return;
 	}
-	const int elapsed = cls.realtime - rml_cred_timed_start_ms;
+	const int64_t nowUs = cls.realtime;
+	const int64_t dtUs = nowUs - rml_cred_timed_last_us;
+	rml_cred_timed_last_us = nowUs;
+	if ( paused ) {
+		return;
+	}
+	if ( dtUs > 0 && dtUs < 5 * DF3_USEC_PER_SEC ) {
+		rml_cred_timed_elapsed_us += dtUs;
+	}
+	const int elapsed = (int)DF3_UsToMs( rml_cred_timed_elapsed_us );
 	if ( elapsed < 0 || elapsed >= rml_cred_timed_dur_ms ) {
 		CL_RmlClearTimedCreditsCard();
 		return;
@@ -1996,8 +2006,9 @@ static void CL_RmlCheckLanguageReload( void )
 	CL_RmlLocaliseTree( rml_console );
 	CL_RmlLocaliseTree( rml_inspector );
 	CL_RmlLocaliseTree( rml_menu );
-	CL_RmlLocaliseTree( rml_select );
 	CL_RmlLocaliseTree( rml_hud );
+	CL_RmlLocaliseTree( rml_zoom );
+	CL_RmlLocaliseTree( rml_wheel );
 }
 
 
@@ -2081,10 +2092,12 @@ void CL_RmlFrame( void )
 	CL_RmlMapUpdateFog();
 	CL_RmlSyncDiegeticPadd();
 
-	// THE FIFTH WANT. Only while there is a game to draw over and a snapshot to
-	// read: cl.frame.ps is what the display shows, and an invalid frame is one
-	// whose numbers mean nothing yet.
-	CL_RmlTickTimedCredits();
+	// Pause timed credits while a non-dialogue menu or pause state is active (UX-01).
+	const bool creditsPaused = ( rml_paused != qfalse )
+		|| ( cl_paused && cl_paused->integer != 0 )
+		|| ( wantMenu && !CL_RmlIsDialogueDoc(
+			( cl_rmlMenu && cl_rmlMenu->string[0] ) ? cl_rmlMenu->string : rml_menu_name ) );
+	CL_RmlTickTimedCredits( creditsPaused );
 
 	const qboolean wantHud = ( cl_hud && cl_hud->integer &&
 		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
@@ -2156,12 +2169,8 @@ void CL_RmlFrame( void )
 	// more strongly; the order is belt as well as braces, and it costs nothing.
 	if ( wantHud ) {
 		CL_RmlHud();
-		// Zoom, turret, and force-sight overlays (UI-22, UI-68).
+		// Zoom and tricorder overlays (UI-22, UI-68).
 		CL_RmlZoom();
-		// Beside the display and governed by the same switch: the overlay is
-		// part of it, and a player who has turned the display off has not
-		// asked to keep one corner of it.
-		CL_RmlSelect();
 		CL_RmlWheelFrame();
 	}
 
@@ -2172,7 +2181,11 @@ void CL_RmlFrame( void )
 	if ( wantCredits ) {
 		CL_RmlCredits();
 		if ( rml_credits ) {
+			const bool gameplayInset = ( wantHud != qfalse )
+				&& ( cls.state == CA_ACTIVE )
+				&& !CL_IsRunningInGameCinematic();
 			rml_credits->SetClass( "subtitles-active", wantSubtitles ? true : false );
+			rml_credits->SetClass( "gameplay-inset", gameplayInset );
 		}
 	}
 
@@ -2224,11 +2237,15 @@ void CL_RmlFrame( void )
 	if ( rml_zoom && hideHudForMenu && rml_zoom->IsVisible() ) {
 		rml_zoom->Hide();
 	}
-	if ( rml_select && hideHudForMenu && rml_select->IsVisible() ) {
-		rml_select->Hide();
-	}
 	if ( rml_wheel && hideHudForMenu && rml_wheel->IsVisible() ) {
 		rml_wheel->Hide();
+	}
+	if ( rml_credits ) {
+		if ( hideHudForMenu && rml_credits->IsVisible() ) {
+			rml_credits->Hide();
+		} else if ( !hideHudForMenu && wantCredits && !rml_credits->IsVisible() ) {
+			rml_credits->Show();
+		}
 	}
 
 	// LAST, so it is on top of everything else RmlUi has.
@@ -2308,7 +2325,8 @@ qboolean CL_RmlHotReloadStyle( const char *vfsPath )
 	// rml_test_doc and fading-out rml_menu_closing).
 	Rml::ElementDocument *docs[] = {
 		rml_hud,
-		rml_select,
+		rml_zoom,
+		rml_wheel,
 		rml_subtitles,
 		rml_menu,
 		rml_inspector,
@@ -2358,8 +2376,11 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 	if ( !Q_stricmp( vfsPath, "rml/hud.rml" ) ) {
 		rml_hud_tried = qfalse;
 	}
-	if ( !Q_stricmp( vfsPath, "rml/select.rml" ) ) {
-		rml_select_tried = qfalse;
+	if ( !Q_stricmp( vfsPath, "rml/zoom.rml" ) ) {
+		rml_zoom_tried = qfalse;
+	}
+	if ( !Q_stricmp( vfsPath, "rml/wheel.rml" ) ) {
+		rml_wheel_tried = qfalse;
 	}
 	if ( !Q_stricmp( vfsPath, "rml/subtitles.rml" ) ) {
 		rml_subtitles_tried = qfalse;
@@ -2431,16 +2452,35 @@ qboolean CL_RmlHotReloadDocument( const char *vfsPath )
 		++reloaded;
 	}
 
-	if ( rml_select && !Q_stricmp( rml_select->GetSourceURL().c_str(), vfsPath ) ) {
+	if ( rml_zoom && !Q_stricmp( rml_zoom->GetSourceURL().c_str(), vfsPath ) ) {
 		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
 		if ( !next ) {
 			return qfalse;
 		}
-		rml_select->Close();
-		rml_select = next;
-		CL_RmlLocaliseTree( rml_select );
-		rml_select->SetProperty( "z-index", RML_Z_SELECT );
-		rml_select->Show();
+		const bool wasVis = rml_zoom->IsVisible();
+		rml_zoom->Close();
+		rml_zoom = next;
+		CL_RmlLocaliseTree( rml_zoom );
+		rml_zoom->SetProperty( "z-index", RML_Z_ZOOM );
+		if ( wasVis ) {
+			rml_zoom->Show();
+		}
+		++reloaded;
+	}
+
+	if ( rml_wheel && !Q_stricmp( rml_wheel->GetSourceURL().c_str(), vfsPath ) ) {
+		Rml::ElementDocument *next = CL_RmlLoadCandidateDoc( vfsPath );
+		if ( !next ) {
+			return qfalse;
+		}
+		const bool wasVis = rml_wheel->IsVisible();
+		rml_wheel->Close();
+		rml_wheel = next;
+		CL_RmlLocaliseTree( rml_wheel );
+		rml_wheel->SetProperty( "z-index", RML_Z_WHEEL );
+		if ( wasVis ) {
+			rml_wheel->Show();
+		}
 		++reloaded;
 	}
 

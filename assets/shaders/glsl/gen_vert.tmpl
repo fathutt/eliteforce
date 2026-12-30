@@ -26,15 +26,17 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 };
 #endif
 
+// UX-01: Entity modelMatrix is bound on set 0 in every pipeline layout so non-PBR
+// permutations can also pass accurate world-space coordinates to the fragment shader.
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_ENTITY_BINDING) uniform Entity {
+	vkUniformEntity_t u_entity;
+};
+
 #if defined(PER_PIXEL_LIGHTING) || defined(USE_LIGHT_VECTOR) || defined(USE_VBO_MODEL)
 
 
 	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_CAMERA_BINDING) uniform Camera {
 		vkUniformCamera_t u_camera;
-	};
-
-	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_ENTITY_BINDING) uniform Entity {
-		vkUniformEntity_t u_entity;
 	};
 
 	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform Global {
@@ -125,6 +127,7 @@ layout(location = 1) out vec2 frag_tex_coord0;
 layout(location = 2) out vec2 frag_tex_coord1;
 #endif
 layout(location = 3) out vec3 frag_local_pos;
+layout(location = 6) out vec3 frag_world_pos;
 
 #ifdef USE_FOG
 layout(location = 4) out vec3 fog_tex_coord;
@@ -265,7 +268,9 @@ void main() {
 	#endif
 #endif
 
+	vec3 worldPos = (u_entity.modelMatrix * vec4(position, 1.0)).xyz;
 	frag_local_pos = position;
+	frag_world_pos = worldPos;
 	gl_Position = mvp * vec4(position, 1.0);
 
 	frag_tex_coord0 = in_tex_coord0;
@@ -320,7 +325,7 @@ void main() {
 #endif
 
 #if defined(USE_LIGHT)
-		position		= (u_entity.modelMatrix * vec4(position, 1.0)).xyz;
+		position		= worldPos;
 		normal			= normalize(mat3(u_entity.modelMatrix) * normal);
 			tangent			= normalize(mat3(u_entity.modelMatrix) * tangent);
 

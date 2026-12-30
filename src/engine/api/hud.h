@@ -16,24 +16,15 @@ Foundation.
 
 #pragma once
 
-#define HUD_STATE_VERSION	2
+#define HUD_STATE_VERSION	3
 
 // Special ammo value when the corner does not show a round count.
 #define HUD_AMMO_NONE		(-1)
 
-// Selection overlay kinds.
-typedef enum {
-	HUDSEL_NONE = 0,
-	HUDSEL_WEAPON,
-	HUDSEL_INVENTORY
-} hudSelectKind_t;
-
-// How long a selection overlay stays up after the last cursor move (ms).
-#define HUD_SELECT_TIME		1400
-
 #define HUD_BOSS_NAME_MAX	64
 #define HUD_WEAPON_NAME_MAX	64
 #define HUD_OBJECTIVE_MAX	128
+#define HUD_USE_PROMPT_MAX	64
 #define HUD_SQUAD_NAME_MAX	16
 #define HUD_SQUAD_MAX		3
 
@@ -49,7 +40,7 @@ typedef struct {
 	int		version;
 
 	// Core HUD state.
-	int		mode;				// hudMode_t (NONE, FOOT, EMPLACED, ATST, TURRET, VEHICLE)
+	int		mode;				// hudMode_t (NONE, FOOT, ...)
 	int		health;
 	int		maxHealth;
 	int		armor;
@@ -59,17 +50,9 @@ typedef struct {
 	int		reserveAmmo;		// secondary energy/reserve pool (-1 when unused)
 	int		reserveMax;
 	int		altAmmo;			// alt-fire shots (-1 when unused)
-
-	// Mode-specific gauges (0..100, or -1 when not applicable).
-	int		modeValue;			// emplaced/turret hull or shield percent
-
-	// Selection overlay (replaces STAT_HUD_SELECT / "selcursor").
-	int		selectKind;			// hudSelectKind_t
-	int		selectItem;
 	int		weaponsMask;		// ps->stats[STAT_WEAPONS]
 
 	// Extended HUD fields for UI-72 / UI-22 / UI-68 / UI-94 / UI-01 (EF2 LCARS).
-	int		bactaCount;
 	int		batteryCharge;
 	int		batteryMax;
 	int		zoomMode;
@@ -77,7 +60,6 @@ typedef struct {
 	int		zoomCharge;			// sniper/disruptor alt-fire charge percent (0..100)
 	int		viewYaw;			// normalized heading in degrees [0..359]
 	int		useableHint;
-	int		turretOverlay;
 	unsigned int viewModeMask;	// EF2 tricorder active viewMode bitmask (bits >= 1)
 	int		bossActive;
 	int		bossHealth;
@@ -118,7 +100,12 @@ typedef struct {
 	float	ctxMarkerX;
 	float	ctxMarkerY;
 
-	// Tachyon scan & transporter enhancers telemetry (CLOAK-01 / TRANS-01).
+	// Tachyon scan, transporter enhancers & tactical telemetry (CLOAK-01 / TRANS-01 / UX-01).
 	int		tachyonTargetsVisible;
 	int		enhancersPlaced;
+	char	usePrompt[HUD_USE_PROMPT_MAX];
+	int		deckAlertLevel;		// 0=Normal, 1=Yellow, 2=Red, 3=Blackout, 4=BlueAlert
+	float	thermalCoreCooldownSec;
+	float	holoDecoyRemainingSec;
+	int		tacticalFlags;		// bit0=repBuff, bit1=tactTurret, bit2=supplyCrate, bit3=coreReady
 } hudState_t;

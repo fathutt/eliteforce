@@ -670,7 +670,7 @@ void CG_Diegetic_RenderEpsConduits(const std::vector<df3::diegetic::EpsConduitVi
 					 static_cast<intptr_t>(shader),
 					 reinterpret_cast<intptr_t>(batch.data()),
 					 static_cast<intptr_t>(batch.size()),
-					 static_cast<intptr_t>(RFX_FLAG_BLEND_ADDITIVE));
+					 static_cast<intptr_t>(RFX_FLAG_BLEND_ADDITIVE | RFX_FLAG_DEPTH_HACK));
 	}
 }
 

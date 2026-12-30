@@ -77,6 +77,9 @@ struct FirstPersonBodyInput
 	bool alive = true;
 	bool magLocked = false;
 	bool sliding = false;
+	bool crouched = false;
+	bool swimming = false;
+	bool onLadder = false;
 	float slideFrac = 0.0f;
 	float playerOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	float velocity[3] = { 0.0f, 0.0f, 0.0f };
@@ -95,6 +98,10 @@ struct FirstPersonBodyPose
 	float slidePitchOffsetDeg = 0.0f;
 	float origin[3] = { 0.0f, 0.0f, 0.0f };
 	float axis[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+	// Unshifted world-space shadow/mirror pose (no 1st-person pullback or fake slide recline).
+	float shadowOrigin[3] = { 0.0f, 0.0f, 0.0f };
+	float shadowAngles[3] = { 0.0f, 0.0f, 0.0f };
+	float shadowAxis[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
 };
 
 class FirstPersonBodyController
@@ -104,6 +111,8 @@ public:
 	static constexpr float kMoveSpeedThreshold = 12.0f;
 	static constexpr float kBackOffsetLevel = 10.5f;
 	static constexpr float kBackOffsetLookDown = 4.5f;
+	static constexpr float kBackOffsetCrouchLevel = 8.5f;
+	static constexpr float kBackOffsetCrouchLookDown = 7.2f;
 
 	void Reset()
 	{
@@ -115,7 +124,7 @@ public:
 	FirstPersonBodyPose Update(const FirstPersonBodyInput& in, float dtSec)
 	{
 		FirstPersonBodyPose out{};
-		if (!in.enabled || in.inCutscene || in.inThirdPerson || !in.alive)
+		if (!in.enabled || in.inCutscene || in.inThirdPerson || !in.alive || in.swimming || in.onLadder)
 		{
 			initialized_ = false;
 			turningInPlace_ = false;
@@ -171,9 +180,12 @@ public:
 		}
 
 		// Dynamic backward pull keeps collar/chest clear at eye level while letting legs/boots
-		// read naturally when looking down. Tactical slide shifts body forward & reclines torso.
+		// read naturally when looking down. Crouching slightly trims level pullback while holding
+		// chest clear on pitch-down; tactical slide shifts body forward & reclines torso.
 		const float lookDownFrac = SmoothStep01((in.viewPitchDeg - 15.0f) / 45.0f);
-		float backOffset = kBackOffsetLevel + (kBackOffsetLookDown - kBackOffsetLevel) * lookDownFrac;
+		const float levelOffset = in.crouched ? kBackOffsetCrouchLevel : kBackOffsetLevel;
+		const float lookDownOffset = in.crouched ? kBackOffsetCrouchLookDown : kBackOffsetLookDown;
+		float backOffset = levelOffset + (lookDownOffset - levelOffset) * lookDownFrac;
 		const float rawSlide = std::isfinite(in.slideFrac) && in.slideFrac > 0.0f
 			? in.slideFrac
 			: (in.sliding ? 1.0f : 0.0f);
@@ -226,8 +238,15 @@ public:
 		out.torsoTwistDeg = std::clamp(WrapAngle180(in.viewYawDeg - bodyYawDeg_), -kTurnThresholdDeg, kTurnThresholdDeg);
 		out.backOffsetUnits = backOffset;
 		out.slidePitchOffsetDeg = -28.0f * slideBlend;
+		out.shadowAngles[0] = 0.0f;
+		out.shadowAngles[1] = bodyYawDeg_;
+		out.shadowAngles[2] = 0.0f;
 		for (int i = 0; i < 3; ++i)
 		{
+			out.shadowOrigin[i] = in.playerOrigin[i];
+			out.shadowAxis[0][i] = fwd[i];
+			out.shadowAxis[1][i] = left[i];
+			out.shadowAxis[2][i] = up[i];
 			out.origin[i] = in.playerOrigin[i] - fwd[i] * backOffset;
 		}
 

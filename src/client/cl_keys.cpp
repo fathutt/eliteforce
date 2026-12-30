@@ -1104,6 +1104,22 @@ static qboolean CL_BindUICommand( const char *cmd ) {
 	return qfalse;
 }
 
+// Hold-aware gameplay bindings routed to +/- chord handlers in cl_input.cpp (UX-01).
+// Keeps default key strings ("squad_context", "reload", "bash") compatible with existing
+// configs while giving key-down AND key-up events to tap-vs-hold input chords.
+static const char *CL_ChordButtonName( const char *cmd ) {
+	if ( !Q_stricmp( cmd, "squad_context" ) ) {
+		return "squad_tactical";
+	}
+	if ( !Q_stricmp( cmd, "reload" ) ) {
+		return "reload";
+	}
+	if ( !Q_stricmp( cmd, "bash" ) ) {
+		return "bash";
+	}
+	return nullptr;
+}
+
 /*
 ===================
 CL_ParseBinding
@@ -1135,15 +1151,17 @@ void CL_ParseBinding( int key, qboolean down, int64_t time )
 		end = strchr( p, ';' );
 		if( end )
 			*end = '\0';
-		if( *p == '+' )
+		const char *chord = ( *p != '+' ) ? CL_ChordButtonName( p ) : nullptr;
+		if( *p == '+' || chord )
 		{
 			// button commands add keynum and time as parameters
 			// so that multiple sources can be discriminated and
 			// subframe corrected
 			if ( allCommands || ( allowUpCmds && !down ) ) {
+				const char *btnName = chord ? chord : ( p + 1 );
 				char cmd[1024];
 				Com_sprintf( cmd, sizeof( cmd ), "%c%s %d %lld\n",
-					( down ) ? '+' : '-', p + 1, key, (long long)time );
+					( down ) ? '+' : '-', btnName, key, (long long)time );
 				Cbuf_AddText( cmd );
 			}
 		}

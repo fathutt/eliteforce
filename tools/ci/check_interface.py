@@ -96,7 +96,8 @@ from pathlib import Path
 # M0: Added pure-POD EF tactical telemetry to hud.h/datapad.h and CG_R_EXTINGUISH_SCREEN_LIGHT to cg_public.h (333 -> 402).
 # M5: Removed obsolete JA fields from hud.h (402 -> 394).
 # ARCH-03: Removed dead snapshot_s struct from cg_public.h (394 -> 356).
-CEILING = 356
+# UX-01: Replaced dead JA select/bacta/turretOverlay fields in hud.h with Wave 3 visor telemetry (356 -> 343).
+CEILING = 343
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")

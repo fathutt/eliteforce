@@ -25,6 +25,40 @@ constexpr float DF3_WHEEL_ICON_RADIUS     = 360.0f;
 constexpr int   DF3_WHEEL_ALPHA_THRESHOLD = 24;
 constexpr int   DF3_WHEEL_MAX_SLOTS       = 16;
 
+enum class df3WheelMode_t : int {
+	Weapons  = 0,
+	Tactical = 1
+};
+
+typedef struct df3TacticalWedge_s {
+	const char	*shortLabel;
+	const char	*fullLabel;
+	const char	*tag;
+	const char	*command;
+} df3TacticalWedge_t;
+
+inline int DF3_TacticalWedgeCount( void )
+{
+	return 7;
+}
+
+inline const df3TacticalWedge_t *DF3_TacticalWedgeAt( int index )
+{
+	static const df3TacticalWedge_t kWedges[7] = {
+		{ "CHELL: EPS",    "CHELL: EPS OVERLOAD",  "ENG COMBO",   "squad_combo chell"  },
+		{ "JUROT: TACH",   "JUROT: TACHYON WAVE",  "MED COMBO",   "squad_combo jurot"  },
+		{ "KORBAN: SUPP",  "KORBAN: SUPPRESS",     "TAC COMBO",   "squad_combo korban" },
+		{ "HOLO-DECOY",    "HOLO-DECOY",           "DECOY",       "holo_decoy"         },
+		{ "AUTO-TURRET",   "BEAM AUTO-TURRET",     "TRANSPORTER", "trans_turret"       },
+		{ "BEAM SUPPLY",   "BEAM SUPPLY",          "TRANSPORTER", "trans_supply"       },
+		{ "BLINK",         "SITE-TO-SITE BLINK",   "TRANSPORTER", "trans_blink"        },
+	};
+	if ( index < 0 || index >= 7 ) {
+		return nullptr;
+	}
+	return &kWedges[index];
+}
+
 typedef struct df3WheelSlot_s {
 	int		weaponId;
 	int		primaryAmmo;	// < 0 when weapon has no ammo counter (e.g. saber)

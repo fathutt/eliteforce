@@ -24,14 +24,18 @@ Rml::ElementDocument	*rml_wheel = nullptr;
 qboolean				rml_wheel_tried = qfalse;
 
 static df3WheelState_t	s_wheel = {};
+static df3WheelMode_t	s_wheelMode = df3WheelMode_t::Weapons;
 static df3WheelSlot_t	s_wheelSlots[DF3_WHEEL_MAX_SLOTS];
 static char				s_wheelWeaponNames[DF3_WHEEL_MAX_SLOTS][DATAPAD_KEY_LEN];
+static char				s_wheelTacticalSub[DF3_WHEEL_MAX_SLOTS][32];
 static int				s_wheelSlotCount = 0;
 static int				s_wheelActiveWeaponId = 0;
 static int				s_wheelLastMask = -1;
 static int				s_wheelLastHovered = -2;
 static int				s_wheelLastCurrent = -1;
+static int				s_wheelLastMode = -1;
 static unsigned int		s_wheelLastAmmoHash = 0u;
+static Rml::ElementDocument *s_wheelLastDoc = nullptr;
 
 // Design-space scale: 330dp backdrop diameter <-> 462px reference radius.
 static constexpr float kWheelCenterDp = 170.0f;
@@ -123,6 +127,75 @@ static void CL_RmlWheelRefreshSlots( void )
 	}
 }
 
+static void CL_RmlWheelRefreshTacticalSlots( void )
+{
+	s_wheelSlotCount = 0;
+	s_wheelActiveWeaponId = 0;
+
+	hudState_t hud;
+	memset( &hud, 0, sizeof( hud ) );
+	hud.mode = HUDMODE_NONE;
+	bool hasHud = false;
+	if ( cls.cgameStarted ) {
+		VM_Call( CG_GET_HUD_STATE, (intptr_t)&hud );
+		hasHud = ( hud.version == HUD_STATE_VERSION );
+	}
+
+	const int count = DF3_TacticalWedgeCount();
+	for ( int i = 0; i < count && s_wheelSlotCount < DF3_WHEEL_MAX_SLOTS; ++i ) {
+		const df3TacticalWedge_t *w = DF3_TacticalWedgeAt( i );
+		if ( !w ) {
+			continue;
+		}
+		const int idx = s_wheelSlotCount++;
+		df3WheelSlot_t &slot = s_wheelSlots[idx];
+		memset( &slot, 0, sizeof( slot ) );
+		slot.weaponId = i;
+		slot.primaryAmmo = -1;
+		slot.secondaryAmmo = -1;
+		slot.enabled = true;
+		slot.current = false;
+		Q_strncpyz( slot.label, w->shortLabel, sizeof( slot.label ) );
+		Q_strncpyz( s_wheelWeaponNames[idx], w->command, sizeof( s_wheelWeaponNames[idx] ) );
+		Q_strncpyz( s_wheelTacticalSub[idx], w->tag, sizeof( s_wheelTacticalSub[idx] ) );
+
+		if ( hasHud ) {
+			if ( i == 3 && hud.holoDecoyRemainingSec > 0.1f ) {
+				slot.current = true;
+				Com_sprintf( s_wheelTacticalSub[idx], sizeof( s_wheelTacticalSub[idx] ),
+					"ACTIVE %ds", (int)std::ceil( hud.holoDecoyRemainingSec ) );
+			} else if ( i == 4 && ( hud.tacticalFlags & ( 1 << 1 ) ) != 0 ) {
+				slot.current = true;
+				Q_strncpyz( s_wheelTacticalSub[idx], "ACTIVE", sizeof( s_wheelTacticalSub[idx] ) );
+			} else if ( i == 5 && ( hud.tacticalFlags & ( 1 << 2 ) ) != 0 ) {
+				slot.current = true;
+				Q_strncpyz( s_wheelTacticalSub[idx], "DEPLOYED", sizeof( s_wheelTacticalSub[idx] ) );
+			}
+		}
+	}
+}
+
+static bool CL_RmlWheelCanOpen( void )
+{
+	// Open condition checked ONCE on press (Shared-Weapon-Wheel.md).
+	bool canOpen = ( rml_active != qfalse )
+		&& ( cls.state == CA_ACTIVE )
+		&& ( cl.frame.valid != qfalse )
+		&& ( !rml_menu )
+		&& ( !Con_IsOpen() );
+
+	if ( canOpen && cls.cgameStarted ) {
+		hudState_t hud;
+		memset( &hud, 0, sizeof( hud ) );
+		hud.mode = HUDMODE_NONE;
+		VM_Call( CG_GET_HUD_STATE, (intptr_t)&hud );
+		if ( hud.version == HUD_STATE_VERSION && hud.mode == HUDMODE_NONE ) {
+			canOpen = false;
+		}
+	}
+	return canOpen;
+}
+
 qboolean CL_RmlWheelActive( void )
 {
 	return s_wheel.active ? qtrue : qfalse;
@@ -144,19 +217,24 @@ void CL_RmlWheelForget( void )
 	s_wheelLastMask = -1;
 	s_wheelLastHovered = -2;
 	s_wheelLastCurrent = -1;
+	s_wheelLastMode = -1;
 	s_wheelLastAmmoHash = 0;
+	s_wheelLastDoc = nullptr;
 }
 
 void CL_RmlWheelResetOnLeave( qboolean wantHud )
 {
 	if ( !wantHud ) {
 		DF3_WheelReset( s_wheel );
+		s_wheelMode = df3WheelMode_t::Weapons;
 		s_wheelSlotCount = 0;
 		s_wheelActiveWeaponId = 0;
 		s_wheelLastMask = -1;
 		s_wheelLastHovered = -2;
 		s_wheelLastCurrent = -1;
+		s_wheelLastMode = -1;
 		s_wheelLastAmmoHash = 0;
+		s_wheelLastDoc = nullptr;
 		if ( rml_wheel ) {
 			rml_wheel->Close();
 			rml_wheel = nullptr;
@@ -171,38 +249,23 @@ void CL_RmlWheelDown_f( void )
 		return;
 	}
 
-	// Open condition checked ONCE on press (Shared-Weapon-Wheel.md).
-	bool canOpen = ( rml_active != qfalse )
-		&& ( cls.state == CA_ACTIVE )
-		&& ( cl.frame.valid != qfalse )
-		&& ( !rml_menu )
-		&& ( !Con_IsOpen() );
-
-	if ( canOpen && cls.cgameStarted ) {
-		hudState_t hud;
-		memset( &hud, 0, sizeof( hud ) );
-		hud.mode = HUDMODE_NONE;
-		VM_Call( CG_GET_HUD_STATE, (intptr_t)&hud );
-		if ( hud.version == HUD_STATE_VERSION && hud.mode == HUDMODE_NONE ) {
-			canOpen = false;
-		}
-	}
-
-	if ( !DF3_WheelOpen( s_wheel, canOpen ) ) {
+	if ( !DF3_WheelOpen( s_wheel, CL_RmlWheelCanOpen() ) ) {
 		return;
 	}
 
+	s_wheelMode = df3WheelMode_t::Weapons;
 	CL_RmlWheelRefreshSlots();
 	s_wheelLastMask = -1;
 	s_wheelLastHovered = -2;
+	s_wheelLastMode = -1;
 	if ( cl_hudTrace && cl_hudTrace->integer ) {
-		Com_Printf( "DF3WHEEL open=1 slots=%d\n", s_wheelSlotCount );
+		Com_Printf( "DF3WHEEL open=1 mode=weapons slots=%d\n", s_wheelSlotCount );
 	}
 }
 
 void CL_RmlWheelUp_f( void )
 {
-	if ( !s_wheel.active ) {
+	if ( !s_wheel.active || s_wheelMode != df3WheelMode_t::Weapons ) {
 		return;
 	}
 
@@ -212,7 +275,7 @@ void CL_RmlWheelUp_f( void )
 		rml_wheel->Hide();
 	}
 	if ( cl_hudTrace && cl_hudTrace->integer ) {
-		Com_Printf( "DF3WHEEL open=0 pick=%d\n", picked );
+		Com_Printf( "DF3WHEEL open=0 mode=weapons pick=%d\n", picked );
 	}
 	if ( picked > 0 ) {
 		const char *weaponName = nullptr;
@@ -233,6 +296,45 @@ void CL_RmlWheelUp_f( void )
 		} else {
 			Cbuf_AddText( va( "weapon %d\n", picked ) );
 		}
+	}
+}
+
+static void CL_RmlWheelTacticalDown_f( void )
+{
+	if ( s_wheel.active ) {
+		return;
+	}
+
+	if ( !DF3_WheelOpen( s_wheel, CL_RmlWheelCanOpen() ) ) {
+		return;
+	}
+
+	s_wheelMode = df3WheelMode_t::Tactical;
+	CL_RmlWheelRefreshTacticalSlots();
+	s_wheelLastMask = -1;
+	s_wheelLastHovered = -2;
+	s_wheelLastMode = -1;
+	if ( cl_hudTrace && cl_hudTrace->integer ) {
+		Com_Printf( "DF3WHEEL open=1 mode=tactical slots=%d\n", s_wheelSlotCount );
+	}
+}
+
+static void CL_RmlWheelTacticalUp_f( void )
+{
+	if ( !s_wheel.active || s_wheelMode != df3WheelMode_t::Tactical ) {
+		return;
+	}
+
+	CL_RmlWheelRefreshTacticalSlots();
+	const int picked = DF3_WheelRelease( s_wheel, s_wheelSlots, s_wheelSlotCount );
+	if ( rml_wheel && rml_wheel->IsVisible() ) {
+		rml_wheel->Hide();
+	}
+	if ( cl_hudTrace && cl_hudTrace->integer ) {
+		Com_Printf( "DF3WHEEL open=0 mode=tactical pick=%d\n", picked );
+	}
+	if ( const df3TacticalWedge_t *w = DF3_TacticalWedgeAt( picked ) ) {
+		Cbuf_AddText( va( "%s\n", w->command ) );
 	}
 }
 
@@ -267,7 +369,14 @@ void CL_RmlWheelFrame( void )
 		rml_wheel->Show();
 	}
 
-	CL_RmlWheelRefreshSlots();
+	const bool isTactical = ( s_wheelMode == df3WheelMode_t::Tactical );
+	rml_wheel->SetClass( "mode-tactical", isTactical );
+
+	if ( isTactical ) {
+		CL_RmlWheelRefreshTacticalSlots();
+	} else {
+		CL_RmlWheelRefreshSlots();
+	}
 	const int hovered = DF3_WheelHitTest( s_wheel.cursorX, s_wheel.cursorY, s_wheelSlotCount );
 	s_wheel.hoveredIndex = hovered;
 
@@ -284,26 +393,44 @@ void CL_RmlWheelFrame( void )
 	for ( int i = 0; i < s_wheelSlotCount; ++i ) {
 		mask |= ( 1 << ( s_wheelSlots[i].weaponId & 31 ) );
 		ammoHash = ammoHash * 31u + (unsigned int)( s_wheelSlots[i].primaryAmmo + 2 )
-			+ ( s_wheelSlots[i].enabled ? 1u : 0u );
+			+ ( s_wheelSlots[i].enabled ? 1u : 0u )
+			+ ( s_wheelSlots[i].current ? 2u : 0u );
+		if ( isTactical ) {
+			for ( const char *p = s_wheelTacticalSub[i]; *p; ++p ) {
+				ammoHash = ammoHash * 31u + (unsigned char)*p;
+			}
+		}
 	}
 	const int curWeapon = s_wheelActiveWeaponId;
+	const int modeInt = (int)s_wheelMode;
 
-	if ( mask != s_wheelLastMask || hovered != s_wheelLastHovered
-		|| curWeapon != s_wheelLastCurrent || ammoHash != s_wheelLastAmmoHash ) {
+	if ( rml_wheel != s_wheelLastDoc || modeInt != s_wheelLastMode
+		|| mask != s_wheelLastMask || hovered != s_wheelLastHovered
+		|| curWeapon != s_wheelLastCurrent || ammoHash != s_wheelLastAmmoHash )
+	{
+		s_wheelLastDoc = rml_wheel;
+		s_wheelLastMode = modeInt;
 		s_wheelLastMask = mask;
 		s_wheelLastHovered = hovered;
 		s_wheelLastCurrent = curWeapon;
 		s_wheelLastAmmoHash = ammoHash;
 
 		if ( hovered >= 0 && hovered < s_wheelSlotCount ) {
-			CL_RmlSetText( rml_wheel, "wheel-label", s_wheelSlots[hovered].label );
-			char ammoBuf[32];
-			DF3_WheelFormatAmmo( s_wheelSlots[hovered].primaryAmmo,
-				s_wheelSlots[hovered].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
-			CL_RmlSetText( rml_wheel, "wheel-sub", ammoBuf );
+			if ( isTactical ) {
+				const df3TacticalWedge_t *w = DF3_TacticalWedgeAt( hovered );
+				CL_RmlSetText( rml_wheel, "wheel-label", w ? w->fullLabel : s_wheelSlots[hovered].label );
+				CL_RmlSetText( rml_wheel, "wheel-sub", s_wheelTacticalSub[hovered] );
+			} else {
+				CL_RmlSetText( rml_wheel, "wheel-label", s_wheelSlots[hovered].label );
+				char ammoBuf[32];
+				DF3_WheelFormatAmmo( s_wheelSlots[hovered].primaryAmmo,
+					s_wheelSlots[hovered].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
+				CL_RmlSetText( rml_wheel, "wheel-sub", ammoBuf );
+			}
 		} else {
-			CL_RmlSetText( rml_wheel, "wheel-label", CL_RmlText( "ENGINE_UI_WHEEL_TITLE" ) );
-			CL_RmlSetText( rml_wheel, "wheel-sub", "" );
+			CL_RmlSetText( rml_wheel, "wheel-label",
+				isTactical ? "TACTICAL" : CL_RmlText( "ENGINE_UI_WHEEL_TITLE" ) );
+			CL_RmlSetText( rml_wheel, "wheel-sub", isTactical ? "HOLD V" : "" );
 		}
 
 		if ( Rml::Element *host = rml_wheel->GetElementById( "wheel-slots" ) ) {
@@ -311,13 +438,15 @@ void CL_RmlWheelFrame( void )
 			// shrink-only scale across all slots (Shared-Weapon-Wheel section 4).
 			int iconW[DF3_WHEEL_MAX_SLOTS] = {};
 			int iconH[DF3_WHEEL_MAX_SLOTS] = {};
-			for ( int i = 0; i < s_wheelSlotCount; ++i ) {
-				if ( s_wheelSlots[i].icon[0] ) {
-					const qhandle_t sh = re.RegisterShaderNoMip( s_wheelSlots[i].icon );
-					int w = 0, h = 0;
-					if ( sh && re.GetShaderImageSize( sh, &w, &h ) && w > 0 && h > 0 ) {
-						iconW[i] = w;
-						iconH[i] = h;
+			if ( !isTactical ) {
+				for ( int i = 0; i < s_wheelSlotCount; ++i ) {
+					if ( s_wheelSlots[i].icon[0] ) {
+						const qhandle_t sh = re.RegisterShaderNoMip( s_wheelSlots[i].icon );
+						int w = 0, h = 0;
+						if ( sh && re.GetShaderImageSize( sh, &w, &h ) && w > 0 && h > 0 ) {
+							iconW[i] = w;
+							iconH[i] = h;
+						}
 					}
 				}
 			}
@@ -332,11 +461,15 @@ void CL_RmlWheelFrame( void )
 				const float sy = kWheelCenterDp + oy;
 
 				char ammoBuf[32];
-				DF3_WheelFormatAmmo( s_wheelSlots[i].primaryAmmo,
-					s_wheelSlots[i].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
+				if ( isTactical ) {
+					Q_strncpyz( ammoBuf, s_wheelTacticalSub[i], sizeof( ammoBuf ) );
+				} else {
+					DF3_WheelFormatAmmo( s_wheelSlots[i].primaryAmmo,
+						s_wheelSlots[i].secondaryAmmo, ammoBuf, sizeof( ammoBuf ) );
+				}
 
 				Rml::String iconHtml;
-				if ( iconW[i] > 0 && iconH[i] > 0 ) {
+				if ( !isTactical && iconW[i] > 0 && iconH[i] > 0 ) {
 					float drawW = (float)iconW[i] * iconScale;
 					float drawH = (float)iconH[i] * iconScale;
 					if ( drawH > 22.0f ) {
@@ -372,6 +505,8 @@ void CL_RmlWheelInit( void )
 {
 	Cmd_AddCommand( "+weaponwheel", CL_RmlWheelDown_f );
 	Cmd_AddCommand( "-weaponwheel", CL_RmlWheelUp_f );
+	Cmd_AddCommand( "+tactical_wheel", CL_RmlWheelTacticalDown_f );
+	Cmd_AddCommand( "-tactical_wheel", CL_RmlWheelTacticalUp_f );
 }
 
 #else

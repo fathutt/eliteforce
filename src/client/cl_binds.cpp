@@ -46,6 +46,7 @@ static const uiBind_t ui_binds[] = {
 	{ "+altattack",                  "alternate fire",        "Combat",      "MOUSE2",        nullptr },
 	{ "+use",                        "use / interact",        "Combat",      "f",             "e" },
 	{ "reload",                      "reload weapon",         "Combat",      "r",             nullptr },
+	{ "bash",                        "Melee / Bash",          "Combat",      "c",             "MOUSE4" },
 	{ "holster",                     "holster weapon",        "Combat",      "h",             nullptr },
 	{ "zoom",                        "zoom",                  "Combat",      "g",             "MOUSE3" },
 	{ "+weaponwheel",                "weapon wheel",          "Weapons",     "q",             nullptr },

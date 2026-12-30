@@ -1535,5 +1535,10 @@ df3_add_cxx_test(sim01_reality_wiring_test ASAN CXX_STD 20
 		${_hz_wave2a_sim_srcs}
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/sim"
 )
+df3_add_cxx_test(ux01_visual_controls_test ASAN CXX_STD 20
+	SOURCES
+		ux01_visual_controls_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

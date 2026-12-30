@@ -2311,6 +2311,6 @@ int R_GetActiveRetroEffectsTier( void )
 	if ( r_retroEffects && r_retroEffects->integer >= 0 ) {
 		return Com_Clampi( 0, 3, r_retroEffects->integer );
 	}
-	// Auto mode (-1): read active generation's retro pixel tier from shared dffx::ProfileCaps.
-	return static_cast<int>( dffx::GetProfileCaps( dffx::Profile::DF3 ).retroPixelTier );
+	// UX-01: Auto mode (-1) defaults to smooth high-res VFX (0); explicit 1..3 enables retro pixelation.
+	return 0;
 }

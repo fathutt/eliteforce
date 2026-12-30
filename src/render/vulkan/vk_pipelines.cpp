@@ -2956,6 +2956,10 @@ void vk_alloc_persistent_pipelines( void )
             for (int dh = 0; dh < 2; ++dh) {
                 Com_Memset(&def, 0, sizeof(def));
                 def.state_bits = fxBlendBits[b];
+                if (dh == 1) {
+                    // UX-01: RFX_FLAG_DEPTH_HACK disables depth testing for wall-penetrating X-ray conduits.
+                    def.state_bits |= GLS_DEPTHTEST_DISABLE;
+                }
                 def.face_culling = CT_TWO_SIDED;
                 def.shader_type = TYPE_FX_PARTICLE;
                 def.primitives = TRIANGLE_LIST;

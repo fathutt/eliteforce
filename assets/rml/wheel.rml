@@ -150,6 +150,69 @@
 			font-size: 10dp;
 			color: #86b0cc;
 		}
+
+		/* LCARS Tactical Radial Wheel mode (Hold V, UX-01). */
+		body.mode-tactical div#wheel-backdrop
+		{
+			background-color: rgba(14, 12, 22, 195);
+			border: 2dp rgba(240, 168, 56, 190);
+		}
+
+		body.mode-tactical div#wheel-deadzone
+		{
+			background-color: rgba(20, 18, 30, 225);
+			border: 1dp rgba(240, 168, 56, 150);
+		}
+
+		body.mode-tactical div#wheel-cursor
+		{
+			background-color: #f6bc4c;
+		}
+
+		body.mode-tactical div#wheel-sub
+		{
+			color: #f2be62;
+		}
+
+		body.mode-tactical div.wslot
+		{
+			width: 92dp;
+			height: 40dp;
+			margin-left: -46dp;
+			margin-top: -20dp;
+			padding: 4dp 4dp;
+			background-color: rgba(18, 24, 38, 215);
+			border: 1dp rgba(224, 152, 48, 150);
+			border-left: 4dp #e09830;
+			border-radius: 5dp;
+		}
+
+		body.mode-tactical div.wslot.current
+		{
+			border-color: #62e2c4;
+			border-left-color: #62e2c4;
+		}
+
+		body.mode-tactical div.wslot.hovered
+		{
+			background-color: rgba(74, 52, 20, 240);
+			border: 2dp #ffd26e;
+			border-left: 5dp #ffd26e;
+		}
+
+		body.mode-tactical div.wname
+		{
+			font-size: 9.5dp;
+			letter-spacing: 0.4dp;
+			color: #f6ecda;
+		}
+
+		body.mode-tactical div.wammo
+		{
+			font-size: 8.5dp;
+			letter-spacing: 0.6dp;
+			color: #f2be62;
+		}
 	</style>
 </head>
 <body>

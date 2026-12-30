@@ -478,8 +478,13 @@ inline void ComputeHoloBounds(const float holoCenter[3],
 enum EpsConduitKind : int
 {
 	EPS_CONDUIT_POWER = 0,
-	EPS_CONDUIT_OVERLOADABLE = 1,
-	EPS_CONDUIT_HACKED_TURRET = 2,
+	EPS_CONDUIT_FORCEFIELD = 1,
+	EPS_CONDUIT_LIGHTING = 2,
+	EPS_CONDUIT_GRAVITY = 3,
+	EPS_CONDUIT_TURRET = 4,
+	// Legacy aliases retained for older test references.
+	EPS_CONDUIT_OVERLOADABLE = EPS_CONDUIT_FORCEFIELD,
+	EPS_CONDUIT_HACKED_TURRET = EPS_CONDUIT_TURRET,
 };
 
 struct EpsConduitVisual
@@ -495,24 +500,50 @@ inline void ComputeEpsConduitColor(bool powered, int kind, float outRGBA[4])
 	if (!outRGBA) {
 		return;
 	}
-	if (kind == EPS_CONDUIT_HACKED_TURRET) {
-		// Emerald green for hacked friendly turret link.
+	// Matches SIM-01 ShipDeckGraph EpsConduitLinkKind (0..4).
+	switch (kind) {
+	case EPS_CONDUIT_FORCEFIELD:
+		// Cyan-blue for forcefield emitter conduits.
 		outRGBA[0] = 0.14f;
-		outRGBA[1] = 0.96f;
-		outRGBA[2] = 0.46f;
-		outRGBA[3] = 0.90f;
-	} else if (!powered || kind == EPS_CONDUIT_OVERLOADABLE) {
-		// Amber for unpowered or overloadable EPS conduit.
-		outRGBA[0] = 1.00f;
-		outRGBA[1] = 0.66f;
-		outRGBA[2] = 0.12f;
-		outRGBA[3] = 0.88f;
-	} else {
-		// Cyan for active powered EPS conduit.
-		outRGBA[0] = 0.12f;
-		outRGBA[1] = 0.86f;
+		outRGBA[1] = 0.84f;
 		outRGBA[2] = 1.00f;
-		outRGBA[3] = 0.85f;
+		outRGBA[3] = 0.90f;
+		break;
+	case EPS_CONDUIT_LIGHTING:
+		// Warm yellow-white for deck lighting conduits.
+		outRGBA[0] = 1.00f;
+		outRGBA[1] = 0.94f;
+		outRGBA[2] = 0.72f;
+		outRGBA[3] = 0.86f;
+		break;
+	case EPS_CONDUIT_GRAVITY:
+		// Violet-blue for grav-plating conduits.
+		outRGBA[0] = 0.56f;
+		outRGBA[1] = 0.42f;
+		outRGBA[2] = 1.00f;
+		outRGBA[3] = 0.90f;
+		break;
+	case EPS_CONDUIT_TURRET:
+		// Bright red-orange for automated turret power feeds.
+		outRGBA[0] = 1.00f;
+		outRGBA[1] = 0.28f;
+		outRGBA[2] = 0.12f;
+		outRGBA[3] = 0.92f;
+		break;
+	case EPS_CONDUIT_POWER:
+	default:
+		// Amber-gold for primary EPS power bus conduits.
+		outRGBA[0] = 1.00f;
+		outRGBA[1] = 0.74f;
+		outRGBA[2] = 0.14f;
+		outRGBA[3] = 0.90f;
+		break;
+	}
+	if (!powered) {
+		outRGBA[0] *= 0.42f;
+		outRGBA[1] *= 0.42f;
+		outRGBA[2] *= 0.42f;
+		outRGBA[3] = 0.48f;
 	}
 }
 

@@ -234,13 +234,51 @@ inline const char *DF3_HudContextMarkerKey( int kind )
 	if ( kind >= 1 && kind <= 7 ) {
 		return "F/V";
 	}
-	if ( kind == 8 || kind == 9 || kind == 15 ) {
-		return "E";
+	if ( kind == 15 ) {
+		return "SPACE";
+	}
+	if ( kind == 8 || kind == 9 ) {
+		return "F";
 	}
 	if ( kind >= 10 && kind <= 14 ) {
 		return "LMB";
 	}
 	return "F";
+}
+
+inline void DF3_HudFormatUsePrompt( const char *keyName, const char *prompt, char *out, size_t outSize )
+{
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	const char *k = ( keyName && keyName[0] ) ? keyName : "F";
+	if ( prompt && prompt[0] ) {
+		std::snprintf( out, outSize, "[%s] %s", k, prompt );
+	} else {
+		std::snprintf( out, outSize, "[%s] USE", k );
+	}
+}
+
+inline const char *DF3_HudDeckAlertLabel( int level )
+{
+	switch ( level ) {
+	case 1: return "YELLOW ALERT";
+	case 2: return "RED ALERT";
+	case 3: return "BLACKOUT";
+	case 4: return "BLUE ALERT";
+	default: return nullptr;
+	}
+}
+
+inline const char *DF3_HudDeckAlertClass( int level )
+{
+	switch ( level ) {
+	case 1: return "alert-yellow";
+	case 2: return "alert-red";
+	case 3: return "alert-blackout";
+	case 4: return "alert-blue";
+	default: return nullptr;
+	}
 }
 
 inline void DF3_HudClampMarkerScreen( float nx, float ny, float &outLeftPct, float &outTopPct )

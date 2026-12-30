@@ -57,11 +57,16 @@ void TestSharedContracts()
 	CHECK( DF3_OVERLAY_CLOAK == 8 );
 	CHECK( DF3_OVERLAY_HOLO_GRID == 9 );
 	CHECK( CG_R_EXTINGUISH_SCREEN_LIGHT > CG_R_CLEARDFOSCORCH );
-	CHECK( HUDSEL_WEAPON == 1 );
-	CHECK( HUDSEL_INVENTORY == 2 );
+	CHECK( HUD_STATE_VERSION == 3 );
+	CHECK( HUD_USE_PROMPT_MAX == 64 );
 
 	hudState_t hud{};
 	hud.version = HUD_STATE_VERSION;
+	hud.deckAlertLevel = 4;
+	hud.thermalCoreCooldownSec = 6.5f;
+	hud.holoDecoyRemainingSec = 8.0f;
+	hud.tacticalFlags = 0x0F;
+	CHECK( hud.deckAlertLevel == 4 && hud.tacticalFlags == 0x0F );
 	hud.coolWinStartPct = 42;
 	hud.coolWinEndPct = 66;
 	hud.weaponHeatPct = 55;

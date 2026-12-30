@@ -4269,8 +4269,8 @@ static void FinalizeShaderScratch( void )
 	// determine which stage iterator function is appropriate
 	ComputeStageIteratorFunc();
 
-	// Precompute CRT/LCARS screen classification once at shader load (REF-01: avoids
-	// 7 case-insensitive substring scans per draw call inside RB_StageIteratorGeneric).
+	// Precompute CRT/LCARS screen classification once at shader load (REF-01 / UX-01:
+	// avoid tagging structural console housings/metal trims as glowing CRT screens).
 	shader.isCrtScreen = qfalse;
 	if ( !shader.isSky && shader.name[0] )
 	{
@@ -4285,12 +4285,95 @@ static void FinalizeShaderScratch( void )
 			}
 			return false;
 		};
+		auto hasTokenIcase = []( const char *haystack, const char *token ) -> bool {
+			for ( const char *h = haystack; *h; ++h ) {
+				if ( h > haystack && isalpha( (unsigned char)h[-1] ) ) {
+					continue;
+				}
+				const char *a = h;
+				const char *b = token;
+				while ( *a && *b && tolower( (unsigned char)*a ) == tolower( (unsigned char)*b ) ) {
+					++a; ++b;
+				}
+				if ( !*b && ( !*a || !isalpha( (unsigned char)*a ) ) ) {
+					return true;
+				}
+			}
+			return false;
+		};
+
 		const char *sn = shader.name;
-		if ( containsIcase( sn, "screen" ) || containsIcase( sn, "monitor" ) || containsIcase( sn, "terminal" )
-			|| containsIcase( sn, "display" ) || containsIcase( sn, "console" ) || containsIcase( sn, "viewscreen" )
-			|| containsIcase( sn, "lcars" ) )
-		{
-			shader.isCrtScreen = qtrue;
+		const char *base = sn;
+		for ( const char *p = sn; *p; ++p ) {
+			if ( *p == '/' || *p == '\\' ) {
+				base = p + 1;
+			}
+		}
+
+		// Reject structural/housing suffixes on the material basename so directory
+		// names like "starbase/" or "metal/" do not suppress genuine screens inside.
+		const bool isStructuralHousing =
+			containsIcase( base, "base" ) || containsIcase( base, "trim" ) || containsIcase( base, "frame" )
+			|| containsIcase( base, "metal" ) || containsIcase( base, "wall" ) || containsIcase( base, "support" )
+			|| containsIcase( base, "housing" ) || containsIcase( base, "pillar" ) || containsIcase( base, "panel_dark" )
+			|| containsIcase( base, "console_top" ) || containsIcase( base, "console-top" )
+			|| hasTokenIcase( base, "side" ) || containsIcase( base, "console_side" ) || containsIcase( base, "consoleside" )
+			|| hasTokenIcase( base, "leg" ) || containsIcase( base, "console_leg" ) || containsIcase( base, "consoleleg" )
+			|| hasTokenIcase( base, "back" ) || containsIcase( base, "console_back" ) || containsIcase( base, "consoleback" )
+			|| hasTokenIcase( base, "edge" ) || containsIcase( base, "console_edge" ) || containsIcase( base, "consoleedge" )
+			|| hasTokenIcase( base, "off" );
+
+		if ( !isStructuralHousing ) {
+			const bool isDirectDisplay =
+				containsIcase( sn, "lcars" ) || containsIcase( sn, "monitor" ) || containsIcase( sn, "screen" )
+				|| containsIcase( sn, "display" ) || containsIcase( sn, "viewscreen" ) || hasTokenIcase( sn, "crt" )
+				|| containsIcase( sn, "holo_scr" ) || containsIcase( sn, "comp_scr" ) || containsIcase( sn, "computer_scr" )
+				|| containsIcase( sn, "console_scr" ) || containsIcase( sn, "console_disp" ) || containsIcase( sn, "con_scr" )
+				|| hasTokenIcase( sn, "gui" ) || containsIcase( sn, "readout" ) || containsIcase( sn, "status" );
+
+			if ( isDirectDisplay ) {
+				shader.isCrtScreen = qtrue;
+			} else if ( containsIcase( sn, "console" ) ) {
+				bool hasEmissiveStage = ( shader.hasGlow != qfalse );
+				bool hasLightmapStage = false;
+				for ( int si = 0; si < stage; ++si ) {
+					const shaderStage_t &st = stages[si];
+					if ( !st.active ) {
+						continue;
+					}
+					if ( st.glow || ( st.stateBits & GLS_DSTBLEND_BITS ) == GLS_DSTBLEND_ONE || st.mtEnv == GL_ADD ) {
+						hasEmissiveStage = true;
+					}
+					for ( uint32_t bi = 0; bi < st.numTexBundles && bi < NUM_TEXTURE_BUNDLES; ++bi ) {
+						if ( st.bundle[bi].isLightmap ) {
+							hasLightmapStage = true;
+						}
+						if ( st.bundle[bi].glow ) {
+							hasEmissiveStage = true;
+						}
+					}
+				}
+				if ( !hasEmissiveStage && !hasLightmapStage && shader.lightmapIndex[0] == LIGHTMAP_NONE ) {
+					for ( int si = 0; si < stage; ++si ) {
+						const shaderStage_t &st = stages[si];
+						if ( !st.active || st.numTexBundles == 0 ) {
+							continue;
+						}
+						const colorGen_t cg = st.bundle[0].rgbGen;
+						if ( cg == CGEN_IDENTITY || cg == CGEN_IDENTITY_LIGHTING || cg == CGEN_WAVEFORM ) {
+							hasEmissiveStage = true;
+							break;
+						}
+					}
+				}
+
+				if ( containsIcase( base, "scr" ) || containsIcase( base, "disp" ) || containsIcase( base, "glow" )
+					|| hasTokenIcase( base, "lit" ) || hasTokenIcase( base, "on" )
+					|| ( containsIcase( base, "panel" ) && hasEmissiveStage ) )
+				{
+					shader.isCrtScreen = qtrue;
+				}
+			}
 		}
 	}
 	bool skinMat = false, eyeMat = false;

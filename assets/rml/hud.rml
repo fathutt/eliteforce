@@ -596,16 +596,12 @@
 		}
 
 		/* Mode visibility driven by cl_rml_hud.cpp. */
-		div#mode-foot, div#mode-emplaced, div#mode-atst, div#mode-turret, div#mode-vehicle
+		div#mode-foot
 		{
 			display: none;
 		}
 
-		body.mode-foot     div#mode-foot     { display: block; }
-		body.mode-emplaced div#mode-emplaced { display: block; }
-		body.mode-atst     div#mode-atst     { display: block; }
-		body.mode-turret   div#mode-turret   { display: block; }
-		body.mode-vehicle  div#mode-vehicle  { display: block; }
+		body.mode-foot div#mode-foot { display: block; }
 
 		body.mode-none div#monocle-visor,
 		body.mode-none div#hud-crosshair,
@@ -613,17 +609,6 @@
 		body.mode-none div#hud-ctx-marker
 		{
 			display: none;
-		}
-
-		div.alt-mode-box
-		{
-			padding: 6dp 10dp;
-			margin-top: 4dp;
-			background-color: rgba(12, 22, 38, 200);
-			border-right: 6dp #de942b;
-			border-radius: 6dp;
-			font-size: 11dp;
-			text-align: right;
 		}
 
 		/* Crisp tactical reticle (center). */
@@ -669,8 +654,8 @@
 			position: absolute;
 			left: 50%;
 			bottom: 22%;
-			width: 176dp;
-			margin-left: -88dp;
+			width: 240dp;
+			margin-left: -120dp;
 			text-align: center;
 			padding: 4dp 12dp;
 			background-color: rgba(10, 20, 36, 205);
@@ -982,6 +967,138 @@
 		body.has-tachyon span#hud-tachyon-pill { display: inline-block; }
 		body.has-enhancers span#hud-enhancer-pill { display: inline-block; }
 
+		/* UX-01 Ship Alert pill & Tactical Status strip inside #monocle-visor. */
+		@keyframes hud-red-alert-pulse
+		{
+			from { opacity: 0.65; }
+			to   { opacity: 1.0; }
+		}
+
+		div#hud-alert
+		{
+			box-sizing: border-box;
+			display: none;
+			width: 228dp;
+			margin-bottom: 5dp;
+			padding: 3dp 10dp;
+			border-radius: 5dp;
+			font-size: 9.5dp;
+			letter-spacing: 2dp;
+			text-align: right;
+			background-color: rgba(24, 18, 8, 205);
+			border-right: 6dp #f0a838;
+			border-top: 1dp rgba(240, 168, 56, 175);
+			border-bottom: 1dp rgba(240, 168, 56, 175);
+			color: #ffd87a;
+		}
+
+		body.alert-active div#hud-alert { display: block; }
+
+		div#hud-alert.alert-yellow
+		{
+			background-color: rgba(46, 32, 8, 215);
+			border-right-color: #f4b438;
+			border-top-color: #f4b438;
+			border-bottom-color: #f4b438;
+			color: #ffe28c;
+		}
+
+		div#hud-alert.alert-red
+		{
+			background-color: rgba(74, 12, 12, 225);
+			border-right-color: #ff4232;
+			border-top-color: #ff4232;
+			border-bottom-color: #ff4232;
+			color: #ffae9e;
+			animation: hud-red-alert-pulse 0.75s linear infinite alternate;
+		}
+
+		div#hud-alert.alert-blue
+		{
+			background-color: rgba(10, 30, 58, 220);
+			border-right-color: #4ec8ff;
+			border-top-color: #4ec8ff;
+			border-bottom-color: #4ec8ff;
+			color: #b4ecff;
+		}
+
+		div#hud-alert.alert-blackout
+		{
+			background-color: rgba(18, 20, 24, 215);
+			border-right-color: #6a7480;
+			border-top-color: #545c66;
+			border-bottom-color: #545c66;
+			color: #9aa4b0;
+		}
+
+		div#hud-tactical
+		{
+			display: none;
+			flex-direction: row;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			margin-top: 4dp;
+			font-size: 8dp;
+			letter-spacing: 0.6dp;
+		}
+
+		body.has-tactical-strip div#hud-tactical
+		{
+			display: flex;
+		}
+
+		span.tac-stat-pill
+		{
+			display: none;
+			margin-left: 4dp;
+			margin-top: 2dp;
+			padding: 1dp 5dp;
+			border-radius: 3dp;
+			background-color: rgba(14, 28, 46, 210);
+			border: 1dp #6aa8dc;
+			color: #c8e8ff;
+		}
+
+		span.tac-stat-pill.visible { display: inline-block; }
+
+		span#hud-tac-core.ready
+		{
+			background-color: rgba(68, 36, 8, 225);
+			border-color: #ffae38;
+			color: #ffe29a;
+		}
+
+		span#hud-tac-core.cooldown
+		{
+			background-color: rgba(24, 28, 38, 205);
+			border-color: #6a788c;
+			color: #98a8bc;
+		}
+
+		span#hud-tac-decoy
+		{
+			border-color: #5ce6ff;
+			color: #b8f6ff;
+		}
+
+		span#hud-tac-buff
+		{
+			border-color: #46e098;
+			color: #a8ffd6;
+		}
+
+		span#hud-tac-turret
+		{
+			border-color: #f0a838;
+			color: #ffe09e;
+		}
+
+		span#hud-tac-crate
+		{
+			border-color: #8ea8ff;
+			color: #cfd8ff;
+		}
+
 		/* Compact 3-member Hazard Team squad card inside #monocle-visor. */
 		div#visor-squad
 		{
@@ -1147,6 +1264,8 @@
 
 		<div id="visor-stack">
 		<div id="visor-top-stack">
+		<div id="hud-alert">YELLOW ALERT</div>
+
 		<div id="hud-obj">
 			<div id="hud-obj-title" data-l10n="ENGINE_HUD_OBJECTIVE">ENGINE_HUD_OBJECTIVE</div>
 			<div id="hud-obj-text"></div>
@@ -1242,25 +1361,13 @@
 					<span class="tac-pill" id="hud-tachyon-pill">TACHYON <span id="hud-tachyon-count">0</span></span>
 					<span class="tac-pill" id="hud-enhancer-pill">ENHANCERS <span id="hud-enhancer-count">0</span>/3</span>
 				</div>
-			</div>
-
-			<div id="mode-emplaced" class="alt-mode-box">
-				<span data-l10n="ENGINE_HUD_GUN">ENGINE_HUD_GUN</span> <span id="hud-emplaced" class="visor-ca">0</span><span>%</span>
-			</div>
-
-			<div id="mode-atst" class="alt-mode-box">
-				<span data-l10n="ENGINE_HUD_ATST">ENGINE_HUD_ATST</span> <span id="hud-atst" class="visor-ca">0</span><span>%</span>
-			</div>
-
-			<div id="mode-turret" class="alt-mode-box">
-				<span data-l10n="ENGINE_HUD_TURRET">ENGINE_HUD_TURRET</span> <span id="hud-turret" class="visor-ca">0</span><span>%</span>
-			</div>
-
-			<div id="mode-vehicle" class="alt-mode-box">
-				<span id="hud-vehicle" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_HULL">ENGINE_HUD_HULL</span>
-				<span> | </span><span id="hud-speed" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_SPEED">ENGINE_HUD_SPEED</span>
-				<span> | </span><span id="hud-turbo" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span>
-				<span> | </span><span id="hud-vguns" class="visor-ca">--</span><span> </span><span data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span>
+				<div id="hud-tactical">
+					<span class="tac-stat-pill" id="hud-tac-core">CORE READY [HOLD R]</span>
+					<span class="tac-stat-pill" id="hud-tac-decoy">DECOY</span>
+					<span class="tac-stat-pill" id="hud-tac-buff">COOL BUFF</span>
+					<span class="tac-stat-pill" id="hud-tac-turret">TURRET ACTIVE</span>
+					<span class="tac-stat-pill" id="hud-tac-crate">CRATE</span>
+				</div>
 			</div>
 		</div>
 		</div>

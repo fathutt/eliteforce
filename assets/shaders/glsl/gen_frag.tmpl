@@ -71,6 +71,7 @@ layout(location = 1) centroid in vec2 frag_tex_coord0;
 layout(location = 2) centroid in vec2 frag_tex_coord1;
 #endif
 layout(location = 3) in vec3 frag_local_pos;
+layout(location = 6) in vec3 frag_world_pos;
 #ifdef USE_FOG
 layout(location = 4) in vec3 fog_tex_coord;
 #endif
@@ -900,10 +901,10 @@ void main() {
 			float oInt = clamp( u_global.overlayParams.y, 0.0, 1.0 );
 			float oTime = u_global.overlayParams.z + u_global.overlayParams.w;
 			if ( oModeNP == 9 ) {
-				vec3 hp = abs( fract( frag_local_pos * ( 1.0 / 32.0 ) ) - 0.5 );
+				vec3 hp = abs( fract( frag_world_pos * ( 1.0 / 32.0 ) ) - 0.5 );
 				float gridMain = max( max( smoothstep( 0.44, 0.49, hp.x ), smoothstep( 0.44, 0.49, hp.y ) ),
 									  smoothstep( 0.44, 0.49, hp.z ) );
-				float flick = 0.86 + 0.14 * sin( oTime * 23.0 + frag_local_pos.z * 0.15 );
+				float flick = 0.86 + 0.14 * sin( oTime * 23.0 + frag_world_pos.z * 0.15 );
 				out_color.rgb = mix( out_color.rgb, out_color.rgb * 0.06, oInt * 0.85 )
 					+ u_global.overlayColor.rgb * ( gridMain * 1.35 * flick * oInt );
 			} else {
@@ -911,9 +912,9 @@ void main() {
 				out_color.rgb += u_global.overlayColor.rgb * 0.35 * wave * oInt;
 			}
 		}
-		// RND-01: lightweight non-PBR tactical scan wave fallback on world geometry.
+		// RND-01 / UX-01: lightweight non-PBR tactical scan wave in world space so moved models align.
 		if ( u_global.tacticalScanParams.w > 0.001 && u_global.tacticalScanOrigin.w > 1.0 ) {
-			float scanDist = length( frag_local_pos - u_global.tacticalScanOrigin.xyz );
+			float scanDist = length( frag_world_pos - u_global.tacticalScanOrigin.xyz );
 			float waveR = u_global.tacticalScanOrigin.w;
 			float ringDelta = abs( scanDist - waveR );
 			float ring = exp( -( ringDelta * ringDelta ) / 260.0 );
@@ -957,10 +958,10 @@ void main() {
 		if ( u_global.overlayParams.x > 8.5 && u_global.overlayParams.x < 9.5 && u_global.overlayParams.y > 0.001 ) {
 			float oInt = clamp( u_global.overlayParams.y, 0.0, 1.0 );
 			float oTime = u_global.overlayParams.z + u_global.overlayParams.w;
-			vec3 gp = abs( fract( frag_local_pos * ( 1.0 / 32.0 ) ) - 0.5 );
+			vec3 gp = abs( fract( frag_world_pos * ( 1.0 / 32.0 ) ) - 0.5 );
 			float gridMain = max( max( smoothstep( 0.44, 0.49, gp.x ), smoothstep( 0.44, 0.49, gp.y ) ),
 								  smoothstep( 0.44, 0.49, gp.z ) );
-			float gFlick = 0.86 + 0.14 * sin( oTime * 23.0 + frag_local_pos.z * 0.15 );
+			float gFlick = 0.86 + 0.14 * sin( oTime * 23.0 + frag_world_pos.z * 0.15 );
 			out_color.rgb = mix( out_color.rgb, out_color.rgb * 0.08, oInt * 0.80 )
 				+ u_global.overlayColor.rgb * ( gridMain * 1.40 * gFlick * oInt );
 		}

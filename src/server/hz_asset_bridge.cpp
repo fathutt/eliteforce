@@ -1234,7 +1234,8 @@ bool AnimRuntime_MaskSkinMatrices(const HazardServer& sv,
 			low.find("brow") != std::string::npos || low.find("hair") != std::string::npos ||
 			low.find("mouth") != std::string::npos || low.find("face") != std::string::npos ||
 			low.find("helmet") != std::string::npos || low.find("visor") != std::string::npos ||
-			low.find("monocle") != std::string::npos)
+			low.find("monocle") != std::string::npos || low.find("cervical") != std::string::npos ||
+			low.find("cranium") != std::string::npos)
 		{
 			branch[static_cast<size_t>(i)] = 1u;
 		}
@@ -1243,7 +1244,11 @@ bool AnimRuntime_MaskSkinMatrices(const HazardServer& sv,
 				 low.find(" l finger") != std::string::npos || low.find("l_arm") != std::string::npos ||
 				 low.find("l_hand") != std::string::npos || low.find("larm") != std::string::npos ||
 				 low.find("lhand") != std::string::npos || low.find("lshoulder") != std::string::npos ||
-				 low.find("tag_lhand") != std::string::npos)
+				 low.find("tag_lhand") != std::string::npos || low.find("leftshoulder") != std::string::npos ||
+				 low.find("leftarm") != std::string::npos || low.find("leftforearm") != std::string::npos ||
+				 low.find("lhumerus") != std::string::npos || low.find("lradius") != std::string::npos ||
+				 low.find("left_arm") != std::string::npos || low.find("left_hand") != std::string::npos ||
+				 low.find("lefthand") != std::string::npos)
 		{
 			branch[static_cast<size_t>(i)] = 2u;
 		}
@@ -1252,7 +1257,11 @@ bool AnimRuntime_MaskSkinMatrices(const HazardServer& sv,
 				 low.find(" r finger") != std::string::npos || low.find("r_arm") != std::string::npos ||
 				 low.find("r_hand") != std::string::npos || low.find("rarm") != std::string::npos ||
 				 low.find("rhand") != std::string::npos || low.find("rshoulder") != std::string::npos ||
-				 low.find("tag_rhand") != std::string::npos || low.find("tag_weapon") != std::string::npos)
+				 low.find("tag_rhand") != std::string::npos || low.find("tag_weapon") != std::string::npos ||
+				 low.find("rightshoulder") != std::string::npos || low.find("rightarm") != std::string::npos ||
+				 low.find("rightforearm") != std::string::npos || low.find("rhumerus") != std::string::npos ||
+				 low.find("rradius") != std::string::npos || low.find("right_arm") != std::string::npos ||
+				 low.find("right_hand") != std::string::npos || low.find("righthand") != std::string::npos)
 		{
 			branch[static_cast<size_t>(i)] = 3u;
 		}
@@ -1276,31 +1285,161 @@ bool AnimRuntime_MaskSkinMatrices(const HazardServer& sv,
 		}
 	}
 
+	std::vector<uint8_t> keep(static_cast<size_t>(jointCount), 1u);
 	bool anyKept = false;
 	for (int i = 0; i < jointCount; ++i)
 	{
 		const uint8_t b = branch[static_cast<size_t>(i)];
-		bool keep = true;
+		bool k = true;
 		if (subset == AnimBoneSubset::FirstPersonBodyOnly)
 		{
-			keep = (b == 0u);
+			k = (b == 0u);
 		}
 		else if (subset == AnimBoneSubset::FirstPersonBodyWithLeftArm)
 		{
-			keep = (b == 0u || b == 2u);
+			k = (b == 0u || b == 2u);
 		}
 		else if (subset == AnimBoneSubset::FirstPersonLeftArmOnly)
 		{
-			keep = (b == 2u);
+			k = (b == 2u);
 		}
-		if (keep)
+		keep[static_cast<size_t>(i)] = k ? 1u : 0u;
+		if (k)
 		{
 			anyKept = true;
 		}
-		else
+	}
+	if (!anyKept)
+	{
+		std::memset(outMaskedSkin.data(), 0, totalFloats * sizeof(float));
+		return false;
+	}
+
+	// Find shallowest kept branch root as fallback anchor when masked joints have no kept ancestor
+	// (e.g. FirstPersonLeftArmOnly masks torso/root so all masked joints collapse to L Clavicle).
+	auto jointDepth = [&](int idx) {
+		int d = 0;
+		int p = md->skeleton.nodes[static_cast<size_t>(idx)].parent;
+		while (p >= 0 && p < jointCount && d < jointCount)
 		{
-			std::memset(&outMaskedSkin[static_cast<size_t>(i) * 12u], 0, sizeof(float) * 12u);
+			++d;
+			p = md->skeleton.nodes[static_cast<size_t>(p)].parent;
 		}
+		return d;
+	};
+	int fallbackAnchor = -1;
+	int bestFallbackDepth = jointCount + 1;
+	for (int i = 0; i < jointCount; ++i)
+	{
+		if (!keep[static_cast<size_t>(i)])
+			continue;
+		const int p = md->skeleton.nodes[static_cast<size_t>(i)].parent;
+		const bool isKeptRoot = (p < 0 || p >= jointCount || !keep[static_cast<size_t>(p)]);
+		const int d = jointDepth(i);
+		if (isKeptRoot && (fallbackAnchor < 0 || d < bestFallbackDepth))
+		{
+			fallbackAnchor = i;
+			bestFallbackDepth = d;
+		}
+	}
+	if (fallbackAnchor < 0)
+	{
+		for (int i = 0; i < jointCount; ++i)
+		{
+			if (keep[static_cast<size_t>(i)])
+			{
+				fallbackAnchor = i;
+				break;
+			}
+		}
+	}
+
+	// Collapse masked joints to their kept anchor's exact posed pivot (WorldPose_a * (0,0,0,1))
+	// rather than zeroing to (0,0,0), preventing seam spikes toward entity origin (UX-01).
+	const bool hasIbm = (md->skeleton.inverseBindMatrices.size() == md->skeleton.nodes.size() * 16u);
+	std::vector<uint8_t> pivotValid(static_cast<size_t>(jointCount), 0u);
+	std::vector<float> pivotPos(static_cast<size_t>(jointCount) * 3u, 0.0f);
+
+	auto getAnchorPivot = [&](int anchor, float outP[3]) {
+		if (anchor < 0 || anchor >= jointCount)
+		{
+			outP[0] = outP[1] = outP[2] = 0.0f;
+			return;
+		}
+		if (pivotValid[static_cast<size_t>(anchor)])
+		{
+			outP[0] = pivotPos[static_cast<size_t>(anchor) * 3u + 0u];
+			outP[1] = pivotPos[static_cast<size_t>(anchor) * 3u + 1u];
+			outP[2] = pivotPos[static_cast<size_t>(anchor) * 3u + 2u];
+			return;
+		}
+		const float* m = &fullSkinMatrices[static_cast<size_t>(anchor) * 12u];
+		float bp[3] = { 0.0f, 0.0f, 0.0f };
+		if (hasIbm)
+		{
+			// Column-major 4x4 InvBind: R * bindPos + t = 0 => bindPos = -R^-1 * t.
+			const float* b = &md->skeleton.inverseBindMatrices[static_cast<size_t>(anchor) * 16u];
+			const float r00 = b[0], r01 = b[4], r02 = b[8];
+			const float r10 = b[1], r11 = b[5], r12 = b[9];
+			const float r20 = b[2], r21 = b[6], r22 = b[10];
+			const float tx = b[12], ty = b[13], tz = b[14];
+			const float c00 = r11 * r22 - r12 * r21;
+			const float c01 = -(r10 * r22 - r12 * r20);
+			const float c02 = r10 * r21 - r11 * r20;
+			const float c10 = -(r01 * r22 - r02 * r21);
+			const float c11 = r00 * r22 - r02 * r20;
+			const float c12 = -(r00 * r21 - r01 * r20);
+			const float c20 = r01 * r12 - r02 * r11;
+			const float c21 = -(r00 * r12 - r02 * r10);
+			const float c22 = r00 * r11 - r01 * r10;
+			const float det = r00 * c00 + r01 * c01 + r02 * c02;
+			if (std::isfinite(det) && std::fabs(det) > 1e-8f)
+			{
+				const float invDet = -1.0f / det;
+				bp[0] = (c00 * tx + c10 * ty + c20 * tz) * invDet;
+				bp[1] = (c01 * tx + c11 * ty + c21 * tz) * invDet;
+				bp[2] = (c02 * tx + c12 * ty + c22 * tz) * invDet;
+			}
+		}
+		outP[0] = m[0] * bp[0] + m[1] * bp[1] + m[2] * bp[2] + m[3];
+		outP[1] = m[4] * bp[0] + m[5] * bp[1] + m[6] * bp[2] + m[7];
+		outP[2] = m[8] * bp[0] + m[9] * bp[1] + m[10] * bp[2] + m[11];
+		if (!std::isfinite(outP[0]) || !std::isfinite(outP[1]) || !std::isfinite(outP[2]))
+		{
+			outP[0] = outP[1] = outP[2] = 0.0f;
+		}
+		pivotPos[static_cast<size_t>(anchor) * 3u + 0u] = outP[0];
+		pivotPos[static_cast<size_t>(anchor) * 3u + 1u] = outP[1];
+		pivotPos[static_cast<size_t>(anchor) * 3u + 2u] = outP[2];
+		pivotValid[static_cast<size_t>(anchor)] = 1u;
+	};
+
+	for (int i = 0; i < jointCount; ++i)
+	{
+		if (keep[static_cast<size_t>(i)])
+			continue;
+		int anchor = -1;
+		int p = md->skeleton.nodes[static_cast<size_t>(i)].parent;
+		int guard = 0;
+		while (p >= 0 && p < jointCount && guard++ < jointCount)
+		{
+			if (keep[static_cast<size_t>(p)])
+			{
+				anchor = p;
+				break;
+			}
+			p = md->skeleton.nodes[static_cast<size_t>(p)].parent;
+		}
+		if (anchor < 0)
+			anchor = fallbackAnchor;
+
+		float pivot[3] = { 0.0f, 0.0f, 0.0f };
+		getAnchorPivot(anchor, pivot);
+		float* dst = &outMaskedSkin[static_cast<size_t>(i) * 12u];
+		std::memset(dst, 0, sizeof(float) * 12u);
+		dst[3] = pivot[0];
+		dst[7] = pivot[1];
+		dst[11] = pivot[2];
 	}
 	return anyKept;
 }

@@ -10,7 +10,7 @@ Foundation.
 ===========================================================================
 */
 
-// RmlUi in-game HUD, selection overlay and subtitles (UI-96).
+// RmlUi in-game HUD, zoom/tricorder overlay and subtitles (UI-96, UX-01).
 
 #include "cl_rml_local.h"
 #include "rml_episodes.h"
@@ -20,14 +20,15 @@ Foundation.
 #include "client/vmachine.h"
 #include "engine/api/hud.h"
 
+#include <cctype>
+#include <cmath>
+
 #ifdef DF3_RMLUI
 
 Rml::ElementDocument	*rml_hud;
 qboolean				rml_hud_tried;
 Rml::ElementDocument	*rml_zoom;
 qboolean				rml_zoom_tried;
-Rml::ElementDocument	*rml_select;
-qboolean				rml_select_tried;
 Rml::ElementDocument	*rml_subtitles;
 qboolean				rml_subtitles_tried;
 static std::string			rml_sub_speaker;
@@ -56,8 +57,6 @@ void CL_RmlForgetLaterDocuments( void )
 	rml_hud_tried = qfalse;
 	rml_zoom = nullptr;
 	rml_zoom_tried = qfalse;
-	rml_select = nullptr;
-	rml_select_tried = qfalse;
 	rml_subtitles = nullptr;
 	rml_subtitles_tried = qfalse;
 	rml_sub_dirty = qtrue;
@@ -76,8 +75,6 @@ typedef struct hudTrace_s
 	int		health;
 	int		armor;
 	int		ammo;
-	int		value;
-	int		bacta;
 	int		battery;
 	int		heat;
 	int		o2;
@@ -86,11 +83,26 @@ typedef struct hudTrace_s
 static hudTrace_t	s_hudTrace;
 static hudTrace_t	s_hudTraceLast;
 static qboolean		s_hudTraceSeen = qfalse;
-static int			s_selTraceLastKind = -1;
-static int			s_selTraceLastItem = -1;
 static int			s_zoomTraceLastMode = -1;
-static int			s_zoomTraceLastTurret = -1;
 static int			s_zoomTraceLastTricorder = -1;
+
+static void CL_RmlResolveUseKeyLabel( char *out, size_t outSize )
+{
+	if ( !out || outSize == 0 ) {
+		return;
+	}
+	const int key = Key_GetKey( "+use" );
+	const char *name = ( key >= 0 ) ? Key_KeynumToString( key ) : nullptr;
+	if ( !name || !name[0] ) {
+		Q_strncpyz( out, "F", (int)outSize );
+		return;
+	}
+	size_t dst = 0;
+	for ( size_t i = 0; name[i] && dst + 1 < outSize; ++i ) {
+		out[dst++] = (char)std::toupper( (unsigned char)name[i] );
+	}
+	out[dst] = '\0';
+}
 
 static qboolean CL_RmlHudGet( hudState_t *out )
 {
@@ -102,7 +114,6 @@ static qboolean CL_RmlHudGet( hudState_t *out )
 	out->ammo = HUD_AMMO_NONE;
 	out->reserveAmmo = -1;
 	out->altAmmo = -1;
-	out->modeValue = -1;
 	out->o2Pct = 100;
 	out->coolWinStartPct = 42;
 	out->coolWinEndPct = 66;
@@ -131,15 +142,7 @@ void CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles )
 		rml_zoom = nullptr;
 		rml_zoom_tried = qfalse;
 		s_zoomTraceLastMode = -1;
-		s_zoomTraceLastTurret = -1;
 		s_zoomTraceLastTricorder = -1;
-	}
-	if ( !wantHud && rml_select ) {
-		rml_select->Close();
-		rml_select = nullptr;
-		rml_select_tried = qfalse;
-		s_selTraceLastKind = -1;
-		s_selTraceLastItem = -1;
 	}
 	CL_RmlWheelResetOnLeave( wantHud );
 	if ( cls.state != CA_ACTIVE && cls.state != CA_CINEMATIC ) {
@@ -198,8 +201,6 @@ static void CL_RmlHudTrace( void )
 		&& s_hudTrace.health == s_hudTraceLast.health
 		&& s_hudTrace.armor == s_hudTraceLast.armor
 		&& s_hudTrace.ammo == s_hudTraceLast.ammo
-		&& s_hudTrace.value == s_hudTraceLast.value
-		&& s_hudTrace.bacta == s_hudTraceLast.bacta
 		&& s_hudTrace.battery == s_hudTraceLast.battery
 		&& s_hudTrace.heat == s_hudTraceLast.heat
 		&& s_hudTrace.o2 == s_hudTraceLast.o2 )
@@ -210,12 +211,10 @@ static void CL_RmlHudTrace( void )
 	s_hudTraceLast = s_hudTrace;
 	s_hudTraceSeen = qtrue;
 
-	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d value=%d "
-		"bacta=%d battery=%d heat=%d o2=%d\n",
+	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d battery=%d heat=%d o2=%d\n",
 		s_hudTrace.mode,
 		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo,
-		s_hudTrace.value, s_hudTrace.bacta, s_hudTrace.battery,
-		s_hudTrace.heat, s_hudTrace.o2 );
+		s_hudTrace.battery, s_hudTrace.heat, s_hudTrace.o2 );
 }
 
 static void CL_RmlSetMeter( Rml::ElementDocument *doc, const char *fillId, int pct, bool low )
@@ -247,19 +246,16 @@ void CL_RmlZoom( void )
 		&& !CL_IsRunningInGameCinematic();
 	const char *zoomName = inGameplay ? DF3_HudZoomModeName( hud.zoomMode ) : nullptr;
 	const bool tricorderOn = inGameplay && ( ( hud.viewModeMask & ~1u ) != 0 );
-	const bool anyOverlay = ( zoomName != nullptr ) || ( inGameplay && hud.turretOverlay != 0 ) || tricorderOn;
+	const bool anyOverlay = ( zoomName != nullptr ) || tricorderOn;
 
 	if ( cl_hudTrace && cl_hudTrace->integer
 		&& ( hud.zoomMode != s_zoomTraceLastMode
-			|| hud.turretOverlay != s_zoomTraceLastTurret
 			|| ( tricorderOn ? 1 : 0 ) != s_zoomTraceLastTricorder ) )
 	{
 		s_zoomTraceLastMode = hud.zoomMode;
-		s_zoomTraceLastTurret = hud.turretOverlay;
 		s_zoomTraceLastTricorder = tricorderOn ? 1 : 0;
-		Com_Printf( "DF3ZOOM mode=%s turret=%d tricorder=%d\n",
+		Com_Printf( "DF3ZOOM mode=%s tricorder=%d\n",
 			zoomName ? zoomName : "none",
-			hud.turretOverlay ? 1 : 0,
 			tricorderOn ? 1 : 0 );
 	}
 
@@ -301,7 +297,6 @@ void CL_RmlZoom( void )
 	rml_zoom->SetClass( "zoom-disruptor", hud.zoomMode == 2 );
 	rml_zoom->SetClass( "zoom-nvg", hud.zoomMode == 3 );
 	rml_zoom->SetClass( "zoom-thermal", hud.zoomMode == 4 );
-	rml_zoom->SetClass( "overlay-turret", hud.turretOverlay != 0 );
 	rml_zoom->SetClass( "overlay-tricorder", tricorderOn );
 
 	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
@@ -351,99 +346,6 @@ void CL_RmlZoom( void )
 	} else if ( hud.zoomMode == 4 ) {
 		CL_RmlSetText( rml_zoom, "zoom-therm-batt", va( "%d%%", battPct ) );
 		CL_RmlSetMeter( rml_zoom, "zoom-therm-fill", battPct, battLow );
-	}
-}
-
-// CL_RmlSelect
-void CL_RmlSelect( void )
-{
-	hudState_t	hud;
-	if ( !CL_RmlHudGet( &hud ) ) {
-		return;
-	}
-	const int	kind = hud.selectKind;
-	const int	item = hud.selectItem;
-	const char	*kindName;
-
-	// LOAD ON DEMAND MEANS ON DEMAND, and the first version of this did not.
-	if ( !rml_select && kind == HUDSEL_NONE ) {
-		return;
-	}
-
-	if ( !rml_select && !rml_select_tried ) {
-		const char *path = CL_RmlDocumentFor( "rml/select.rml" );
-
-		rml_select_tried = qtrue;
-
-		if ( FS_ReadFile( path, nullptr ) > 0 ) {
-			rml_select = rml_context->LoadDocument( path );
-		}
-
-		if ( !rml_select ) {
-			Com_Printf( S_COLOR_YELLOW "RmlUi: no selection overlay at %s\n", path );
-			return;
-		}
-		CL_RmlLocaliseTree( rml_select );
-
-		rml_select->SetProperty( "z-index", RML_Z_SELECT );
-		rml_select->Show();
-		Com_Printf( "RmlUi: showing %s\n", path );
-	}
-
-	if ( !rml_select ) {
-		return;
-	}
-
-	// A TRACE, AND IT EXISTS BECAUSE THE LANE COULD NOT TELL TWO FAILURES APART.
-	if ( cl_hudTrace && cl_hudTrace->integer
-		&& ( kind != s_selTraceLastKind || item != s_selTraceLastItem ) )
-	{
-		s_selTraceLastKind = kind;
-		s_selTraceLastItem = item;
-		Com_Printf( "DF3SEL kind=%d item=%d\n", kind, item );
-	}
-
-	switch ( kind ) {
-	case HUDSEL_WEAPON:		kindName = "weapon";	break;
-	case HUDSEL_INVENTORY:	kindName = "inventory";	break;
-	default:				kindName = nullptr;		break;
-	}
-
-	// Every class cleared and one set, for the reason the head-up display
-	// gives: a class left behind would show two overlays at once, and no class
-	// at all is the document's own way of showing nothing.
-	rml_select->SetClass( "sel-weapon", kindName && !strcmp( kindName, "weapon" ) );
-	rml_select->SetClass( "sel-inventory", kindName && !strcmp( kindName, "inventory" ) );
-
-	if ( !kindName ) {
-		return;
-	}
-
-	CL_RmlSetText( rml_select, "kind", kindName );
-	CL_RmlHudNumber( rml_select, "item", item );
-
-	// THE PACK, weapons only - see the note in the document.
-	if ( kind == HUDSEL_WEAPON ) {
-		Rml::Element *owned = rml_select->GetElementById( "owned" );
-
-		if ( owned ) {
-			const int mask = hud.weaponsMask;
-			Rml::String html;
-			int i;
-
-			for ( i = 1; i < 16; i++ ) {
-				const qboolean has = (qboolean)( ( mask & ( 1 << i ) ) != 0 );
-
-				if ( !has && i != item ) {
-					continue;
-				}
-
-				html += Rml::CreateString( "<div class=\"slot%s%s\">%i</div>",
-					has ? " has" : "", i == item ? " cur" : "", i );
-			}
-
-			owned->SetInnerRML( html );
-		}
 	}
 }
 
@@ -550,20 +452,27 @@ void CL_RmlHud( void )
 		}
 	}
 
-	CL_RmlHudNumber( rml_hud, "hud-bacta", hud.bactaCount );
 	const int battPct = DF3_HudBatteryPercent( hud.batteryCharge, hud.batteryMax );
 	const bool battLow = DF3_HudBatteryLow( hud.batteryCharge, hud.batteryMax );
 	CL_RmlSetText( rml_hud, "hud-battery", va( "%d%%", battPct ) );
 	if ( Rml::Element *rowBatt = rml_hud->GetElementById( "row-battery" ) ) {
 		rowBatt->SetClass( "low", battLow );
 	}
-	const bool showUseHint = ( hud.useableHint != 0 ) && ( hud.mode != HUDMODE_NONE );
+	const bool hasUsePrompt = ( hud.usePrompt[0] != '\0' );
+	const bool showUseHint = ( hasUsePrompt || hud.useableHint != 0 ) && ( hud.mode != HUDMODE_NONE );
 	rml_hud->SetClass( "use-hint", showUseHint );
 	if ( showUseHint ) {
-		const char *hintLabel = DF3_HudContextMarkerLabel( hud.useableHint );
-		if ( hintLabel ) {
-			CL_RmlSetText( rml_hud, "hud-use",
-				va( "[%s] %s", DF3_HudContextMarkerKey( hud.useableHint ), hintLabel ) );
+		char useKeyBuf[24];
+		CL_RmlResolveUseKeyLabel( useKeyBuf, sizeof( useKeyBuf ) );
+		if ( hasUsePrompt ) {
+			char promptBuf[96];
+			DF3_HudFormatUsePrompt( useKeyBuf, hud.usePrompt, promptBuf, sizeof( promptBuf ) );
+			CL_RmlSetText( rml_hud, "hud-use", promptBuf );
+		} else if ( const char *hintLabel = DF3_HudContextMarkerLabel( hud.useableHint ) ) {
+			const char *hintKey = ( hud.useableHint == 8 || hud.useableHint == 9 )
+				? useKeyBuf
+				: DF3_HudContextMarkerKey( hud.useableHint );
+			CL_RmlSetText( rml_hud, "hud-use", va( "[%s] %s", hintKey, hintLabel ) );
 		} else {
 			CL_RmlSetText( rml_hud, "hud-use", CL_RmlText( "ENGINE_HUD_USE" ) );
 		}
@@ -705,6 +614,59 @@ void CL_RmlHud( void )
 		}
 	}
 
+	// UX-01 Ship Alert pill (#hud-alert) and Tactical Status strip (#hud-tactical).
+	{
+		const char *alertLabel = DF3_HudDeckAlertLabel( hud.deckAlertLevel );
+		const bool showAlert = ( alertLabel != nullptr ) && ( hud.mode != HUDMODE_NONE );
+		rml_hud->SetClass( "alert-active", showAlert );
+		if ( Rml::Element *alertEl = rml_hud->GetElementById( "hud-alert" ) ) {
+			alertEl->SetClass( "alert-yellow", hud.deckAlertLevel == 1 );
+			alertEl->SetClass( "alert-red", hud.deckAlertLevel == 2 );
+			alertEl->SetClass( "alert-blackout", hud.deckAlertLevel == 3 );
+			alertEl->SetClass( "alert-blue", hud.deckAlertLevel == 4 );
+		}
+		if ( showAlert ) {
+			CL_RmlSetText( rml_hud, "hud-alert", alertLabel );
+		}
+
+		const bool coreReady = ( hud.tacticalFlags & ( 1 << 3 ) ) != 0;
+		const bool coreCd = ( !coreReady && hud.thermalCoreCooldownSec > 0.1f );
+		const bool decoyOn = ( hud.holoDecoyRemainingSec > 0.1f );
+		const bool coolBuff = ( hud.tacticalFlags & ( 1 << 0 ) ) != 0;
+		const bool turretOn = ( hud.tacticalFlags & ( 1 << 1 ) ) != 0;
+		const bool crateOn = ( hud.tacticalFlags & ( 1 << 2 ) ) != 0;
+		const bool anyTac = coreReady || coreCd || decoyOn || coolBuff || turretOn || crateOn;
+		rml_hud->SetClass( "has-tactical-strip", anyTac );
+
+		if ( Rml::Element *el = rml_hud->GetElementById( "hud-tac-core" ) ) {
+			el->SetClass( "visible", coreReady || coreCd );
+			el->SetClass( "ready", coreReady );
+			el->SetClass( "cooldown", coreCd );
+			if ( coreReady ) {
+				CL_RmlSetText( rml_hud, "hud-tac-core", "CORE READY [HOLD R]" );
+			} else if ( coreCd ) {
+				CL_RmlSetText( rml_hud, "hud-tac-core",
+					va( "CORE CD %ds", (int)std::ceil( hud.thermalCoreCooldownSec ) ) );
+			}
+		}
+		if ( Rml::Element *el = rml_hud->GetElementById( "hud-tac-decoy" ) ) {
+			el->SetClass( "visible", decoyOn );
+			if ( decoyOn ) {
+				CL_RmlSetText( rml_hud, "hud-tac-decoy",
+					va( "DECOY %ds", (int)std::ceil( hud.holoDecoyRemainingSec ) ) );
+			}
+		}
+		if ( Rml::Element *el = rml_hud->GetElementById( "hud-tac-buff" ) ) {
+			el->SetClass( "visible", coolBuff );
+		}
+		if ( Rml::Element *el = rml_hud->GetElementById( "hud-tac-turret" ) ) {
+			el->SetClass( "visible", turretOn );
+		}
+		if ( Rml::Element *el = rml_hud->GetElementById( "hud-tac-crate" ) ) {
+			el->SetClass( "visible", crateOn );
+		}
+	}
+
 	// UI-04 Compact 3-member Hazard Team squad telemetry & downed bleedout prompt.
 	{
 		bool anyMember = false;
@@ -767,35 +729,10 @@ void CL_RmlHud( void )
 		}
 	}
 
-	{
-		static const struct { int mode; const char *id; } slots[] = {
-			{ HUDMODE_EMPLACED,	"hud-emplaced" },
-			{ HUDMODE_ATST,		"hud-atst" },
-			{ HUDMODE_TURRET,	"hud-turret" },
-			{ HUDMODE_VEHICLE,	"hud-vehicle" },
-		};
-
-		size_t i;
-
-		for ( i = 0; i < ARRAY_LEN( slots ); i++ ) {
-			if ( slots[i].mode != hud.mode ) {
-				continue;
-			}
-
-			if ( hud.modeValue < 0 ) {
-				CL_RmlSetText( rml_hud, slots[i].id, "--" );
-			} else {
-				CL_RmlHudNumber( rml_hud, slots[i].id, hud.modeValue );
-			}
-		}
-	}
-
 	s_hudTrace.mode		= modeName ? modeName : "none";
 	s_hudTrace.health	= rml_hud->GetElementById( "hud-health" ) ? hud.health : -1;
 	s_hudTrace.armor	= rml_hud->GetElementById( "hud-armor" ) ? hud.armor : -1;
 	s_hudTrace.ammo		= hud.ammo;
-	s_hudTrace.value	= hud.modeValue;
-	s_hudTrace.bacta	= hud.bactaCount;
 	s_hudTrace.battery	= battPct;
 	s_hudTrace.heat		= hud.weaponHeatPct;
 	s_hudTrace.o2		= hud.o2Pct;

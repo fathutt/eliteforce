@@ -26,8 +26,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "client/vmachine.h"
 #include "core/game_desc.h"
 #include "core/local_link.h"
+#include "engine/api/hud.h"
 #include "ui/rml/cl_rml.h"
 #include "client_ui.h"
 
@@ -203,7 +205,167 @@ void IN_MoveleftUp(void) {IN_KeyUp(&in_moveleft);}
 void IN_MoverightDown(void) {IN_KeyDown(&in_moveright);}
 void IN_MoverightUp(void) {IN_KeyUp(&in_moveright);}
 
-void IN_SpeedDown(void) {IN_KeyDown(&in_speed);}
+typedef struct {
+	bool	active;
+	bool	firedHold;
+	int		key;
+	int64_t	pressUs;
+} df3HoldChord_t;
+
+static df3HoldChord_t s_chordSquad = {};
+static df3HoldChord_t s_chordReload = {};
+static df3HoldChord_t s_chordBash = {};
+
+static constexpr int64_t kChordSquadHoldUs  = 220 * DF3_USEC_PER_MSEC;
+static constexpr int64_t kChordBashHoldUs   = 280 * DF3_USEC_PER_MSEC;
+static constexpr int64_t kChordReloadHoldUs = 320 * DF3_USEC_PER_MSEC;
+
+static bool CL_InputGetHudState( hudState_t &out )
+{
+	memset( &out, 0, sizeof( out ) );
+	out.mode = HUDMODE_NONE;
+	if ( cls.state != CA_ACTIVE || !cls.cgameStarted ) {
+		return false;
+	}
+	VM_Call( CG_GET_HUD_STATE, (intptr_t)&out );
+	return out.version == HUD_STATE_VERSION;
+}
+
+static int CL_InputParseCmdKey( void )
+{
+	const char *c = Cmd_Argv( 1 );
+	return c[0] ? atoi( c ) : -1;
+}
+
+// Tap V (<220ms) -> squad_context; Hold V (>=220ms) -> Tactical Radial Wheel (UX-01).
+static void IN_SquadTacticalDown( void )
+{
+	const int k = CL_InputParseCmdKey();
+	if ( s_chordSquad.active ) {
+		return;
+	}
+	s_chordSquad = { true, false, k, cls.realtime };
+}
+
+static void IN_SquadTacticalUp( void )
+{
+	const int k = CL_InputParseCmdKey();
+	if ( !s_chordSquad.active ) {
+		return;
+	}
+	if ( k != -1 && s_chordSquad.key != k ) {
+		return;
+	}
+	const bool openedWheel = s_chordSquad.firedHold;
+	s_chordSquad = {};
+	if ( openedWheel ) {
+		Cbuf_AddText( "-tactical_wheel\n" );
+	} else {
+		Cbuf_AddText( "squad_context\n" );
+	}
+}
+
+// Tap R (<320ms) -> reload/active-cool; Hold R (>=320ms) -> overload_toss (UX-01).
+static void IN_ReloadDown( void )
+{
+	const int k = CL_InputParseCmdKey();
+	if ( s_chordReload.active ) {
+		return;
+	}
+	s_chordReload = { true, false, k, cls.realtime };
+}
+
+static void IN_ReloadUp( void )
+{
+	const int k = CL_InputParseCmdKey();
+	if ( !s_chordReload.active ) {
+		return;
+	}
+	if ( k != -1 && s_chordReload.key != k ) {
+		return;
+	}
+	const bool firedHold = s_chordReload.firedHold;
+	s_chordReload = {};
+	if ( !firedHold ) {
+		Cbuf_AddText( "reload\n" );
+	}
+}
+
+// Tap C (<280ms) -> bash; Hold C (>=280ms) or Alt-Fire+C -> shield_discharge (UX-01).
+static void IN_BashDown( void )
+{
+	const int k = CL_InputParseCmdKey();
+	if ( s_chordBash.active ) {
+		return;
+	}
+	if ( in_buttons[7].active ) {
+		s_chordBash = { true, true, k, cls.realtime };
+		Cbuf_AddText( "shield_discharge\n" );
+		return;
+	}
+	s_chordBash = { true, false, k, cls.realtime };
+}
+
+static void IN_BashUp( void )
+{
+	const int k = CL_InputParseCmdKey();
+	if ( !s_chordBash.active ) {
+		return;
+	}
+	if ( k != -1 && s_chordBash.key != k ) {
+		return;
+	}
+	const bool firedHold = s_chordBash.firedHold;
+	s_chordBash = {};
+	if ( !firedHold ) {
+		Cbuf_AddText( "bash\n" );
+	}
+}
+
+static void CL_TickInputChords( void )
+{
+	if ( cls.state != CA_ACTIVE || !cl.frame.valid ) {
+		if ( s_chordSquad.active && s_chordSquad.firedHold ) {
+			Cbuf_AddText( "-tactical_wheel\n" );
+		}
+		s_chordSquad = {};
+		s_chordReload = {};
+		s_chordBash = {};
+		return;
+	}
+	if ( CL_RmlWantsKeys() || Con_IsOpen() ) {
+		return;
+	}
+	if ( s_chordSquad.active && !s_chordSquad.firedHold
+		&& ( cls.realtime - s_chordSquad.pressUs ) >= kChordSquadHoldUs )
+	{
+		s_chordSquad.firedHold = true;
+		Cbuf_AddText( "+tactical_wheel\n" );
+	}
+	if ( s_chordReload.active && !s_chordReload.firedHold
+		&& ( cls.realtime - s_chordReload.pressUs ) >= kChordReloadHoldUs )
+	{
+		s_chordReload.firedHold = true;
+		Cbuf_AddText( "overload_toss\n" );
+	}
+	if ( s_chordBash.active && !s_chordBash.firedHold
+		&& ( cls.realtime - s_chordBash.pressUs ) >= kChordBashHoldUs )
+	{
+		s_chordBash.firedHold = true;
+		Cbuf_AddText( "shield_discharge\n" );
+	}
+}
+
+void IN_SpeedDown(void) {
+	const qboolean wasActive = in_speed.active;
+	IN_KeyDown(&in_speed);
+	if ( !wasActive && in_speed.active && !CL_RmlWheelActive() ) {
+		hudState_t hud;
+		if ( CL_InputGetHudState( hud ) && hud.mode != HUDMODE_NONE && hud.zeroGMode == 2 ) {
+			Cbuf_AddText( "eva_dash\n" );
+		}
+	}
+}
 void IN_SpeedUp(void) {IN_KeyUp(&in_speed);}
 void IN_StrafeDown(void) {IN_KeyDown(&in_strafe);}
 void IN_StrafeUp(void) {IN_KeyUp(&in_strafe);}
@@ -224,6 +386,18 @@ void IN_Button6Down(void) {IN_KeyDown(&in_buttons[6]);}
 void IN_Button6Up(void) {IN_KeyUp(&in_buttons[6]);}
 void IN_Button7Down(void) {IN_KeyDown(&in_buttons[7]);}
 void IN_Button7Up(void) {IN_KeyUp(&in_buttons[7]);}
+static void IN_AltAttackDown( void ) {
+	const qboolean wasActive = in_buttons[7].active;
+	IN_KeyDown( &in_buttons[7] );
+	if ( !wasActive && in_buttons[7].active && !CL_RmlWheelActive() ) {
+		hudState_t hud;
+		if ( CL_InputGetHudState( hud ) && hud.mode != HUDMODE_NONE
+			&& ( hud.tacticalFlags & ( 1 << 3 ) ) != 0 )
+		{
+			Cbuf_AddText( "overload_toss\n" );
+		}
+	}
+}
 void IN_Button8Down(void) {IN_KeyDown(&in_buttons[8]);}
 void IN_Button8Up(void) {IN_KeyUp(&in_buttons[8]);}
 void IN_Button9Down(void) {IN_KeyDown(&in_buttons[9]);}
@@ -775,6 +949,8 @@ void CL_SendCmd( void ) {
 		return;
 	}
 
+	CL_TickInputChords();
+
 	// we create commands even if a demo is playing,
 	CL_CreateNewCommands();
 
@@ -840,8 +1016,14 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("-use", IN_Button5Up);
 	Cmd_AddCommand ("+force_grip", IN_Button6Down);//force jump
 	Cmd_AddCommand ("-force_grip", IN_Button6Up);
-	Cmd_AddCommand ("+altattack", IN_Button7Down);//altattack
+	Cmd_AddCommand ("+altattack", IN_AltAttackDown);//altattack
 	Cmd_AddCommand ("-altattack", IN_Button7Up);
+	Cmd_AddCommand ("+squad_tactical", IN_SquadTacticalDown);
+	Cmd_AddCommand ("-squad_tactical", IN_SquadTacticalUp);
+	Cmd_AddCommand ("+reload", IN_ReloadDown);
+	Cmd_AddCommand ("-reload", IN_ReloadUp);
+	Cmd_AddCommand ("+bash", IN_BashDown);
+	Cmd_AddCommand ("-bash", IN_BashUp);
 
 	Cmd_AddCommand ("+button0", IN_Button0Down);
 	Cmd_AddCommand ("-button0", IN_Button0Up);

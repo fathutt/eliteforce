@@ -320,26 +320,31 @@ void TestSquadTechCombos()
 
 void TestEpsConduitColors()
 {
-	float powered[4]{};
-	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_POWER, powered );
-	// Cyan: high G & B, low R.
-	CHECK( powered[2] > 0.85f && powered[1] > 0.70f && powered[0] < 0.25f && powered[3] > 0.5f );
+	float power[4]{};
+	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_POWER, power );
+	// Amber-gold power trunk: high R, warm G, low B.
+	CHECK( power[0] > 0.85f && power[1] > 0.55f && power[2] < 0.30f && power[3] > 0.5f );
 
 	float unpowered[4]{};
 	df3::diegetic::ComputeEpsConduitColor( false, df3::diegetic::EPS_CONDUIT_POWER, unpowered );
-	// Amber: high R, medium G, low B.
-	CHECK( unpowered[0] > 0.85f && unpowered[1] > 0.45f && unpowered[2] < 0.25f && unpowered[3] > 0.5f );
+	// Unpowered dims cleanly relative to powered.
+	CHECK( unpowered[0] < power[0] && unpowered[3] <= power[3] );
 
-	float overloadable[4]{};
-	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_OVERLOADABLE, overloadable );
-	CHECK( ApproxEq( overloadable[0], unpowered[0] ) );
-	CHECK( ApproxEq( overloadable[1], unpowered[1] ) );
-	CHECK( ApproxEq( overloadable[2], unpowered[2] ) );
+	float forcefield[4]{};
+	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_FORCEFIELD, forcefield );
+	// Cyan-blue forcefield conduit.
+	CHECK( forcefield[2] > 0.85f && forcefield[1] > 0.65f && forcefield[0] < 0.30f && forcefield[3] > 0.5f );
 
-	float hacked[4]{};
-	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_HACKED_TURRET, hacked );
-	// Emerald: high G, moderate B, low R.
-	CHECK( hacked[1] > 0.85f && hacked[0] < 0.25f && hacked[2] > 0.30f && hacked[2] < hacked[1] && hacked[3] > 0.5f );
+	float lighting[4]{};
+	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_LIGHTING, lighting );
+	float gravity[4]{};
+	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_GRAVITY, gravity );
+	float turret[4]{};
+	df3::diegetic::ComputeEpsConduitColor( true, df3::diegetic::EPS_CONDUIT_TURRET, turret );
+	// Lighting (2) and Turret (4) must remain distinct (SIM-01 non-colliding kinds).
+	CHECK( turret[0] > 0.85f && turret[2] < 0.30f && turret[3] > 0.5f );
+	CHECK( !ApproxEq( lighting[1], turret[1] ) || !ApproxEq( lighting[2], turret[2] ) );
+	CHECK( gravity[2] > 0.80f && gravity[0] > 0.35f && gravity[3] > 0.5f );
 }
 
 } // namespace

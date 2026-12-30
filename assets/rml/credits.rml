@@ -87,6 +87,31 @@
 			bottom: auto;
 		}
 
+		/* UX-01: Keep timed cinema titles clear of #monocle-visor (right 266dp) and #hud-ep-card (top 15%). */
+		body.gameplay-inset div#cred-card
+		{
+			max-width: 480dp;
+		}
+
+		body.gameplay-inset div#cred-card.align-bottom-right
+		{
+			right: 280dp;
+		}
+
+		body.gameplay-inset div#cred-card.align-center
+		{
+			left: 8%;
+			right: 280dp;
+			top: 36%;
+			bottom: auto;
+		}
+
+		body.gameplay-inset.subtitles-active div#cred-card.align-center
+		{
+			top: 34%;
+			bottom: auto;
+		}
+
 		div#cred-card.style-title div#cred-title
 		{
 			font-size: 26dp;
@@ -207,11 +232,6 @@
 			margin-top: 4dp;
 			color: #9ec0f2;
 			font-effect: shadow(1dp 1dp rgba(0, 0, 0, 230));
-		}
-
-		div#cred-title.hidden
-		{
-			display: none;
 		}
 
 		div#cred-sub.hidden

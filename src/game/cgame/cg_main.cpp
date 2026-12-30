@@ -183,6 +183,30 @@ float gWarpPulseSec = 0.0f;
 float gLastFovX = 80.0f;
 float gLastFovY = 50.0f;
 
+// UX-01: State-transition SFX trackers for tactical gadgets, slide, deck alert & thermal vent.
+bool gTactSfxInit = false;
+bool gPrevSlidingSfx = false;
+float gPrevThermalCoreCd = 0.0f;
+size_t gPrevThermalCoreCount = 0;
+bool gPrevHoloDecoyActive = false;
+bool gPrevTactTurretActive = false;
+bool gPrevSupplyCrateActive = false;
+int gPrevDeckAlertLevel = 0;
+int gPrevOverheatStateSfx = 0;
+
+void ResetTacticalSfxState()
+{
+	gTactSfxInit = false;
+	gPrevSlidingSfx = false;
+	gPrevThermalCoreCd = 0.0f;
+	gPrevThermalCoreCount = 0;
+	gPrevHoloDecoyActive = false;
+	gPrevTactTurretActive = false;
+	gPrevSupplyCrateActive = false;
+	gPrevDeckAlertLevel = 0;
+	gPrevOverheatStateSfx = 0;
+}
+
 int64_t gCurFrameTimeUs = 0;
 
 // EF2 dialog subtitle table (lowercase sound path -> text), .loc string table,
@@ -616,6 +640,8 @@ struct ResolvedEntXform
 	qhandle_t hModel = 0;
 	const float *skinMatrices = nullptr;
 	int numBones = 0;
+	int skinNum = 0;
+	uint64_t hiddenSurfaceMask = 0;
 	std::string modelPath;
 	int anim = 0;
 	int frame = 0;
@@ -1849,6 +1875,321 @@ void RenderPatternEnhancerFilaments( const std::vector<hz_sv::EntitySnapshot> &e
 	}
 }
 
+void PlayLocalSfxWithFallback( const char *primary, const char *fallback, int channel )
+{
+	sfxHandle_t sfx = ( primary && *primary ) ? ResolveSoundHandle( primary ) : 0;
+	if ( sfx <= 0 && fallback && *fallback )
+		sfx = ResolveSoundHandle( fallback );
+	if ( sfx > 0 )
+		Trap( CG_S_STARTLOCALSOUND, (intptr_t)sfx, (intptr_t)channel );
+}
+
+void StepTacticalFeedbackSfx( const hz_sv::PlayerSnapshot &ps, bool isSliding )
+{
+	if ( !ps.valid )
+		return;
+	if ( !gTactSfxInit )
+	{
+		gTactSfxInit = true;
+		gPrevSlidingSfx = isSliding;
+		gPrevThermalCoreCd = ps.thermalCoreCooldownSec;
+		gPrevThermalCoreCount = ps.thermalCores.size();
+		gPrevHoloDecoyActive = ps.holoDecoyActive;
+		gPrevTactTurretActive = ps.tacticalTurretActive;
+		gPrevSupplyCrateActive = ps.supplyCrateActive;
+		gPrevDeckAlertLevel = ps.deckAlertLevel;
+		gPrevOverheatStateSfx = ps.weaponOverheatState;
+		return;
+	}
+
+	if ( isSliding && !gPrevSlidingSfx )
+		PlayLocalSfxWithFallback( "sound/weapons/whooshshort.wav", "sound/misc/land.wav", CHAN_AUTO );
+
+	if ( ps.thermalCores.size() > gPrevThermalCoreCount ||
+		 ps.thermalCoreCooldownSec > gPrevThermalCoreCd + 1.0f )
+	{
+		PlayLocalSfxWithFallback( "sound/weapons/whooshlong.wav", "sound/weapons/phaser/phaser_alt.wav", CHAN_WEAPON );
+	}
+
+	if ( ps.holoDecoyActive && !gPrevHoloDecoyActive )
+		PlayLocalSfxWithFallback( "sound/environment/computer/holo_change.wav", "sound/environment/computer/lcars_yes.wav", CHAN_LOCAL_SOUND );
+
+	if ( ps.tacticalTurretActive && !gPrevTactTurretActive )
+		PlayLocalSfxWithFallback( "sound/environment/transporter/transport_fast.wav", "sound/environment/transporter/transport1.wav", CHAN_LOCAL_SOUND );
+
+	if ( ps.supplyCrateActive && !gPrevSupplyCrateActive )
+		PlayLocalSfxWithFallback( "sound/environment/transporter/transport1.wav", "sound/environment/transporter/transport_fast.wav", CHAN_LOCAL_SOUND );
+
+	if ( ps.deckAlertLevel != gPrevDeckAlertLevel )
+	{
+		if ( ps.deckAlertLevel == 2 )
+			PlayLocalSfxWithFallback( "sound/ships/enterprise/ent_redalert.wav", "sound/environment/computer/alarm1.wav", CHAN_LOCAL_SOUND );
+		else if ( ps.deckAlertLevel == 1 || ps.deckAlertLevel == 4 )
+			PlayLocalSfxWithFallback( "sound/environment/computer/astrometric_alert.wav", "sound/environment/computer/alarm1.wav", CHAN_LOCAL_SOUND );
+		else if ( ps.deckAlertLevel == 3 )
+			PlayLocalSfxWithFallback( "sound/ships/enterprise/ent_forcefield_down.wav", "sound/environment/computer/view_off.wav", CHAN_LOCAL_SOUND );
+		else if ( gPrevDeckAlertLevel > 0 )
+			PlayLocalSfxWithFallback( "sound/environment/computer/lcars_yes.wav", "sound/environment/computer/lcars_beep1.wav", CHAN_LOCAL_SOUND );
+	}
+
+	if ( ps.weaponOverheatState != gPrevOverheatStateSfx )
+	{
+		if ( ps.weaponOverheatState == 2 )
+			PlayLocalSfxWithFallback( "sound/environment/computer/lcars_error.wav", "sound/weapons/noammo.wav", CHAN_WEAPON );
+		else if ( ps.weaponOverheatState == 0 && gPrevOverheatStateSfx == 1 )
+			PlayLocalSfxWithFallback( "sound/environment/steam/steam_release.wav", "sound/weapons/energy_reloadstop.wav", CHAN_WEAPON );
+		else if ( ps.weaponOverheatState == 1 && gPrevOverheatStateSfx == 0 )
+			PlayLocalSfxWithFallback( "sound/environment/steam/steam_burst.wav", "sound/misc/mp_warn1.wav", CHAN_WEAPON );
+	}
+
+	gPrevSlidingSfx = isSliding;
+	gPrevThermalCoreCd = ps.thermalCoreCooldownSec;
+	gPrevThermalCoreCount = ps.thermalCores.size();
+	gPrevHoloDecoyActive = ps.holoDecoyActive;
+	gPrevTactTurretActive = ps.tacticalTurretActive;
+	gPrevSupplyCrateActive = ps.supplyCrateActive;
+	gPrevDeckAlertLevel = ps.deckAlertLevel;
+	gPrevOverheatStateSfx = ps.weaponOverheatState;
+}
+
+void RenderTacticalWorldGadgets( const hz_sv::PlayerSnapshot &ps )
+{
+	if ( !ps.valid )
+		return;
+
+	const qhandle_t hBeam = ResolveShaderHandle( "phaserbeam01" );
+	const qhandle_t beamSh = ( hBeam > 0 ) ? hBeam : gWhiteShader;
+	const qhandle_t hSpark = ResolveShaderHandle( "spark" );
+	const qhandle_t orbSh = ( hSpark > 0 ) ? hSpark : gWhiteShader;
+
+	// TACT-01: Render active Holo-Decoy with the player's animated skeletal pose and cyan emitter glow.
+	if ( ps.holoDecoyActive )
+	{
+		if ( auto pit = gResolvedParents.find( 0 ); pit != gResolvedParents.end() && pit->second.hModel > 0 )
+		{
+			refEntity_t holo{};
+			holo.reType = RT_MODEL;
+			holo.hModel = pit->second.hModel;
+			holo.dfoSkinMatrices = pit->second.skinMatrices;
+			holo.numDfoBones = pit->second.numBones;
+			holo.skinNum = pit->second.skinNum;
+			holo.dfoHiddenSurfaceMask = pit->second.hiddenSurfaceMask;
+			VectorCopy( ps.holoDecoyPos, holo.origin );
+			VectorCopy( ps.holoDecoyPos, holo.oldorigin );
+			vec3_t hAng = { 0.0f, ps.holoDecoyYaw, 0.0f };
+			AnglesToAxis( hAng, holo.axis );
+			holo.renderfx = RF_HOLOGRAM | RF_NOSHADOW;
+			holo.overlayMode = DF3_OVERLAY_HOLO_GRID;
+			holo.overlayIntensity = 210;
+			holo.overlayRGBA[0] = 72;
+			holo.overlayRGBA[1] = 218;
+			holo.overlayRGBA[2] = 255;
+			holo.overlayRGBA[3] = 220;
+			holo.shaderRGBA[0] = 96;
+			holo.shaderRGBA[1] = 224;
+			holo.shaderRGBA[2] = 255;
+			holo.shaderRGBA[3] = 175;
+			holo.shaderTime = gFrameTimeSec;
+			Trap( CG_R_ADDREFENTITYTOSCENE, reinterpret_cast<intptr_t>( &holo ) );
+
+			vec3_t holoLight = { ps.holoDecoyPos[0], ps.holoDecoyPos[1], ps.holoDecoyPos[2] + 36.0f };
+			Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)holoLight, FloatAsInt( 145.0f ),
+				  FloatAsInt( 0.16f ), FloatAsInt( 0.72f ), FloatAsInt( 1.05f ) );
+		}
+	}
+
+	// COMB-01: Render ejected Thermal Cores in 3D flight as pulsing orange-red energy orbs + flicker light.
+	for ( const auto &core : ps.thermalCores )
+	{
+		const float urgency = 1.0f - std::clamp( core.fuseSec / 1.8f, 0.0f, 1.0f );
+		const float pulseFreq = 9.0f + urgency * 14.0f;
+		const float pulse = 0.5f + 0.5f * std::sin( gFrameTimeSec * pulseFreq );
+
+		if ( orbSh > 0 )
+		{
+			refFxInstance_t fx[2]{};
+			// Outer fiery orange-red corona.
+			fx[0].posRadius[0] = core.pos[0];
+			fx[0].posRadius[1] = core.pos[1];
+			fx[0].posRadius[2] = core.pos[2];
+			fx[0].posRadius[3] = 16.0f + 7.0f * pulse;
+			fx[0].color[0] = 1.45f;
+			fx[0].color[1] = 0.36f + 0.18f * pulse;
+			fx[0].color[2] = 0.06f;
+			fx[0].color[3] = 0.78f;
+			fx[0].fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD );
+			fx[0].fxParams[1] = 4.0f;
+			fx[0].fxParams[2] = 1.0f;
+			fx[0].fxParams[3] = gFrameTimeSec;
+
+			// Inner hot white-gold thermal core.
+			fx[1].posRadius[0] = core.pos[0];
+			fx[1].posRadius[1] = core.pos[1];
+			fx[1].posRadius[2] = core.pos[2];
+			fx[1].posRadius[3] = 7.5f + 3.0f * pulse;
+			fx[1].color[0] = 1.60f;
+			fx[1].color[1] = 1.05f + 0.35f * pulse;
+			fx[1].color[2] = 0.35f + 0.25f * urgency;
+			fx[1].color[3] = 0.98f;
+			fx[1].fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD );
+			fx[1].fxParams[1] = 4.0f;
+			fx[1].fxParams[2] = 1.0f;
+			fx[1].fxParams[3] = gFrameTimeSec;
+
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)orbSh, (intptr_t)fx, 2, RFX_FLAG_BLEND_ADDITIVE );
+		}
+
+		vec3_t coreOrg = { core.pos[0], core.pos[1], core.pos[2] };
+		const float flickerRad = 180.0f + 35.0f * pulse;
+		Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)coreOrg, FloatAsInt( flickerRad ),
+			  FloatAsInt( 1.25f + 0.30f * pulse ), FloatAsInt( 0.42f + 0.16f * pulse ), FloatAsInt( 0.08f ) );
+	}
+
+	// TACT-01: Render beamed Tactical Auto-Turret as holographic Starfleet emitter/turret + cyan ring/light.
+	if ( ps.tacticalTurretActive )
+	{
+		qhandle_t hTur = ResolveModelHandle( "model/enviro/worldmodel-ent-turret.dfo" );
+		if ( hTur <= 0 )
+			hTur = ResolveModelHandle( "model/enviro/enviro-model-ent-turret.dfo" );
+		if ( hTur > 0 )
+		{
+			refEntity_t tur{};
+			tur.reType = RT_MODEL;
+			tur.hModel = hTur;
+			VectorCopy( ps.tacticalTurretPos, tur.origin );
+			VectorCopy( ps.tacticalTurretPos, tur.oldorigin );
+			vec3_t tAng = { 0.0f, ps.tacticalTurretYaw, 0.0f };
+			AnglesToAxis( tAng, tur.axis );
+			tur.renderfx = RF_HOLOGRAM | RF_NOSHADOW;
+			tur.overlayMode = DF3_OVERLAY_HOLO_GRID;
+			tur.overlayIntensity = 205;
+			tur.overlayRGBA[0] = 48;
+			tur.overlayRGBA[1] = 224;
+			tur.overlayRGBA[2] = 255;
+			tur.overlayRGBA[3] = 225;
+			tur.shaderRGBA[0] = 128;
+			tur.shaderRGBA[1] = 232;
+			tur.shaderRGBA[2] = 255;
+			tur.shaderRGBA[3] = 215;
+			tur.shaderTime = gFrameTimeSec;
+			Trap( CG_R_ADDREFENTITYTOSCENE, reinterpret_cast<intptr_t>( &tur ) );
+		}
+
+		const float rot = gFrameTimeSec * 1.8f;
+		if ( beamSh > 0 )
+		{
+			constexpr int kRingSegs = 12;
+			constexpr float kRingR = 22.0f;
+			for ( int i = 0; i < kRingSegs; ++i )
+			{
+				const float a0 = rot + ( 6.2831853f * i ) / kRingSegs;
+				const float a1 = rot + ( 6.2831853f * ( i + 1 ) ) / kRingSegs;
+				vec3_t p0 = { ps.tacticalTurretPos[0] + std::cos( a0 ) * kRingR,
+							  ps.tacticalTurretPos[1] + std::sin( a0 ) * kRingR,
+							  ps.tacticalTurretPos[2] + 6.0f };
+				vec3_t p1 = { ps.tacticalTurretPos[0] + std::cos( a1 ) * kRingR,
+							  ps.tacticalTurretPos[1] + std::sin( a1 ) * kRingR,
+							  ps.tacticalTurretPos[2] + 6.0f };
+				SubmitBeamQuad( p0, p1, 1.8f, beamSh, 56, 224, 255, 200 );
+			}
+			// Vertical emitter spine so turret reads clearly even at a distance.
+			vec3_t b0 = { ps.tacticalTurretPos[0], ps.tacticalTurretPos[1], ps.tacticalTurretPos[2] + 4.0f };
+			vec3_t b1 = { ps.tacticalTurretPos[0], ps.tacticalTurretPos[1], ps.tacticalTurretPos[2] + 34.0f };
+			SubmitBeamQuad( b0, b1, 2.2f, beamSh, 64, 228, 255, 185 );
+		}
+		if ( orbSh > 0 )
+		{
+			refFxInstance_t orb{};
+			orb.posRadius[0] = ps.tacticalTurretPos[0];
+			orb.posRadius[1] = ps.tacticalTurretPos[1];
+			orb.posRadius[2] = ps.tacticalTurretPos[2] + 32.0f;
+			orb.posRadius[3] = 11.0f + 2.5f * std::sin( gFrameTimeSec * 6.5f );
+			orb.color[0] = 0.22f;
+			orb.color[1] = 0.92f;
+			orb.color[2] = 1.35f;
+			orb.color[3] = 0.88f;
+			orb.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD );
+			orb.fxParams[1] = 4.0f;
+			orb.fxParams[2] = 1.0f;
+			orb.fxParams[3] = gFrameTimeSec;
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)orbSh, (intptr_t)&orb, 1, RFX_FLAG_BLEND_ADDITIVE );
+		}
+
+		vec3_t turLight = { ps.tacticalTurretPos[0], ps.tacticalTurretPos[1], ps.tacticalTurretPos[2] + 32.0f };
+		Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)turLight, FloatAsInt( 185.0f ),
+			  FloatAsInt( 0.16f ), FloatAsInt( 0.82f ), FloatAsInt( 1.18f ) );
+	}
+
+	// TACT-01: Render beamed Starfleet Supply Crate + vertical transporter shimmer column.
+	if ( ps.supplyCrateActive )
+	{
+		qhandle_t hCrate = ResolveModelHandle( "model/enviro/crate-k7-32x32.dfo" );
+		if ( hCrate <= 0 )
+			hCrate = ResolveModelHandle( "model/enviro/forever_crate.dfo" );
+		if ( hCrate > 0 )
+		{
+			refEntity_t crate{};
+			crate.reType = RT_MODEL;
+			crate.hModel = hCrate;
+			VectorCopy( ps.supplyCratePos, crate.origin );
+			VectorCopy( ps.supplyCratePos, crate.oldorigin );
+			vec3_t cAng = { 0.0f, 0.0f, 0.0f };
+			AnglesToAxis( cAng, crate.axis );
+			crate.renderfx = RF_NOSHADOW;
+			crate.overlayMode = DF3_OVERLAY_HOLO_GRID;
+			crate.overlayIntensity = 155;
+			crate.overlayRGBA[0] = 96;
+			crate.overlayRGBA[1] = 224;
+			crate.overlayRGBA[2] = 255;
+			crate.overlayRGBA[3] = 215;
+			crate.shaderRGBA[0] = 235;
+			crate.shaderRGBA[1] = 245;
+			crate.shaderRGBA[2] = 255;
+			crate.shaderRGBA[3] = 245;
+			crate.shaderTime = gFrameTimeSec;
+			Trap( CG_R_ADDREFENTITYTOSCENE, reinterpret_cast<intptr_t>( &crate ) );
+		}
+
+		if ( beamSh > 0 )
+		{
+			constexpr int kStrands = 6;
+			constexpr float kColR = 19.0f;
+			for ( int i = 0; i < kStrands; ++i )
+			{
+				const float a = gFrameTimeSec * 1.4f + ( 6.2831853f * i ) / kStrands;
+				const float shim = 0.60f + 0.40f * std::sin( gFrameTimeSec * 7.0f + (float)i * 1.3f );
+				const byte alphaByte = (byte)std::clamp( (int)( 155.0f * shim ), 40, 210 );
+				vec3_t p0 = { ps.supplyCratePos[0] + std::cos( a ) * kColR,
+							  ps.supplyCratePos[1] + std::sin( a ) * kColR,
+							  ps.supplyCratePos[2] };
+				vec3_t p1 = { p0[0], p0[1], ps.supplyCratePos[2] + 64.0f };
+				SubmitBeamQuad( p0, p1, 1.5f, beamSh, 96, 224, 255, alphaByte );
+			}
+		}
+		if ( orbSh > 0 )
+		{
+			refFxInstance_t glow{};
+			glow.posRadius[0] = ps.supplyCratePos[0];
+			glow.posRadius[1] = ps.supplyCratePos[1];
+			glow.posRadius[2] = ps.supplyCratePos[2] + 28.0f;
+			glow.posRadius[3] = 16.0f + 3.0f * std::sin( gFrameTimeSec * 5.0f );
+			glow.color[0] = 0.42f;
+			glow.color[1] = 0.92f;
+			glow.color[2] = 1.25f;
+			glow.color[3] = 0.55f;
+			glow.fxParams[0] = static_cast<float>( RFX_MODE_BILLBOARD );
+			glow.fxParams[1] = 6.0f;
+			glow.fxParams[2] = 1.0f;
+			glow.fxParams[3] = gFrameTimeSec;
+			Trap( CG_R_ADDFXINSTANCES, (intptr_t)orbSh, (intptr_t)&glow, 1, RFX_FLAG_BLEND_ADDITIVE );
+		}
+
+		vec3_t crateLight = { ps.supplyCratePos[0], ps.supplyCratePos[1], ps.supplyCratePos[2] + 24.0f };
+		Trap( CG_R_ADDLIGHTTOSCENE, (intptr_t)crateLight, FloatAsInt( 165.0f ),
+			  FloatAsInt( 0.35f ), FloatAsInt( 0.85f ), FloatAsInt( 1.15f ) );
+	}
+}
+
 void SubmitHubAmbientShuttle( const vec3_t skyOrigin, float timeSec )
 {
 	const std::string lowMap = LowerAscii( gLoadedMap );
@@ -2411,6 +2752,7 @@ void HzCg_Init()
 	gFpInteractCtrl.Reset();
 	gFrameFpBodyPose = hz_fba::FirstPersonBodyPose{};
 	gFrameFpInteractPose = hz_fba::FirstPersonInteractPose{};
+	ResetTacticalSfxState();
 	if ( !gFpCvarsRegistered && gSyscall )
 	{
 		Trap( CG_CVAR_REGISTER, reinterpret_cast<intptr_t>( &gCvarFirstPersonBody ),
@@ -2524,6 +2866,7 @@ void HzCg_Shutdown()
 	gLastObjHint.clear();
 	gSubtitleActive = false;
 	gCampaignConfig = df3::CampaignConfig{};
+	ResetTacticalSfxState();
 	gWhiteShader = 0;
 }
 
@@ -2767,6 +3110,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		AnglesToAxis( viewAng, rd.viewaxis );
 
 	// ANIM-04: Step Hybrid Full Body Awareness & 1st-person left-hand interaction gesture.
+	rd.viewContents = sv->PointLiquidContentsDf3( rd.vieworg );
 	{
 		int fbaEnabled = 1;
 		int interactEnabled = 1;
@@ -2777,6 +3121,38 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			fbaEnabled = gCvarFirstPersonBody.integer;
 			interactEnabled = gCvarFirstPersonInteractAnim.integer;
 		}
+		bool playerSwimming = ( rd.viewContents & ( kHzContentsWater | kHzContentsSlime ) ) != 0;
+		bool playerOnLadder = false;
+		if ( ps.valid )
+		{
+			if ( !playerSwimming )
+			{
+				vec3_t waistPos = { ps.origin[0], ps.origin[1], ps.origin[2] + ps.viewheight * 0.55f };
+				const int waistContents = sv->PointLiquidContentsDf3( waistPos );
+				if ( ( waistContents & ( kHzContentsWater | kHzContentsSlime ) ) != 0 )
+					playerSwimming = true;
+			}
+			for ( const auto &pe : gEntScratch )
+			{
+				if ( pe.number != 0 || pe.modelIndex <= 0 )
+					continue;
+				auto checkAnimTokens = [&]( int rawAnim ) {
+					const char *an = hz_sv::ModelAnimName( *sv, pe.modelIndex, rawAnim & kHzAnimMask );
+					if ( !an || !*an )
+						return;
+					const std::string lowAn = LowerAscii( an );
+					if ( lowAn.find( "swim" ) != std::string::npos || lowAn.find( "tread" ) != std::string::npos )
+						playerSwimming = true;
+					if ( lowAn.find( "ladder" ) != std::string::npos || lowAn.find( "climb" ) != std::string::npos )
+						playerOnLadder = true;
+				};
+				checkAnimTokens( pe.anim );
+				if ( pe.torsoAnim != 0 )
+					checkAnimTokens( pe.torsoAnim );
+				break;
+			}
+		}
+
 		hz_fba::FirstPersonBodyInput fbaIn{};
 		fbaIn.enabled = ( fbaEnabled != 0 ) && ps.valid;
 		fbaIn.inCutscene = ps.valid && ( ps.useCamera || ps.cinematic || ps.letterbox > 0.01f );
@@ -2784,6 +3160,9 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		fbaIn.alive = ps.valid && ( ps.health > 0 );
 		fbaIn.magLocked = ps.valid && ( ps.zeroGMode == 1 );
 		fbaIn.sliding = camOut.isSliding;
+		fbaIn.crouched = ps.valid && ( ( static_cast<uint32_t>( ps.pmFlags ) & 1u ) != 0 );
+		fbaIn.swimming = playerSwimming;
+		fbaIn.onLadder = playerOnLadder;
 		fbaIn.slideFrac = camOut.slideFrac;
 		if ( ps.valid )
 		{
@@ -2820,7 +3199,9 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 	}
 
-	rd.viewContents = sv->PointLiquidContentsDf3( rd.vieworg );
+	if ( !pausedFrame )
+		StepTacticalFeedbackSfx( ps, camOut.isSliding );
+
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
 	gFrameTimeUs = serverTimeUs;
@@ -3282,6 +3663,18 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				ent, appliedRagdollXform );
 		}
 
+		// Cache player entity model & live skeletal pose even when 1st-person body is skipped
+		// so Holo-Decoy always renders animated regardless of cg_firstPersonBody (UX-01).
+		if ( e.number == 0 && !e.modelPath.empty() )
+		{
+			xform.hModel = ResolveModelHandle( e.modelPath );
+			xform.skinMatrices = ent.dfoSkinMatrices;
+			xform.numBones = ent.numDfoBones;
+			xform.skinNum = e.skinNum;
+			xform.hiddenSurfaceMask = e.hiddenSurfaceMask;
+			xform.modelPath = e.modelPath;
+		}
+
 		gResolvedParents.emplace( e.number, std::move( xform ) );
 
 		if ( !dontDraw && !skipPlayerBody && !e.modelPath.empty() )
@@ -3318,13 +3711,25 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 					pit->second.hModel = hModel;
 					pit->second.skinMatrices = ent.dfoSkinMatrices;
 					pit->second.numBones = ent.numDfoBones;
+					pit->second.skinNum = e.skinNum;
+					pit->second.hiddenSurfaceMask = e.hiddenSurfaceMask;
 					pit->second.modelPath = e.modelPath;
-					VectorCopy( ent.origin, pit->second.origin );
-					// Keep pit->second.axis unscaled orthonormal for child tag attachments;
-					// store the scaled render basis separately for skinned scorch projection.
-					std::memcpy( pit->second.renderAxis, ent.axis, sizeof( ent.axis ) );
-					if ( appliedRagdollXform )
-						std::memcpy( pit->second.axis, ent.axis, sizeof( ent.axis ) );
+					if ( renderHybridFpPlayer && gFrameFpBodyPose.active )
+					{
+						// Keep shadow/mirror child attachments aligned with unshifted shadowEnt.
+						VectorCopy( gFrameFpBodyPose.shadowOrigin, pit->second.origin );
+						std::memcpy( pit->second.axis, gFrameFpBodyPose.shadowAxis, sizeof( pit->second.axis ) );
+						std::memcpy( pit->second.renderAxis, gFrameFpBodyPose.shadowAxis, sizeof( pit->second.renderAxis ) );
+					}
+					else
+					{
+						VectorCopy( ent.origin, pit->second.origin );
+						// Keep pit->second.axis unscaled orthonormal for child tag attachments;
+						// store the scaled render basis separately for skinned scorch projection.
+						std::memcpy( pit->second.renderAxis, ent.axis, sizeof( ent.axis ) );
+						if ( appliedRagdollXform )
+							std::memcpy( pit->second.axis, ent.axis, sizeof( ent.axis ) );
+					}
 				}
 				ent.frame = lerpFrame;
 				ent.oldframe = lerpOldFrame;
@@ -3519,8 +3924,32 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				}
 				if ( renderHybridFpPlayer )
 				{
-					// ANIM-04: Full intact skeleton casts shadows and appears in mirrors/portals.
+					// ANIM-04 / UX-01: Full intact skeleton casts shadows and appears in mirrors/portals
+					// at the true unshifted player origin/yaw (no 1st-person pullback or fake slide pitch).
 					refEntity_t shadowEnt = ent;
+					if ( gFrameFpBodyPose.active )
+					{
+						VectorCopy( gFrameFpBodyPose.shadowOrigin, shadowEnt.origin );
+						VectorCopy( gFrameFpBodyPose.shadowOrigin, shadowEnt.oldorigin );
+						std::memcpy( shadowEnt.axis, gFrameFpBodyPose.shadowAxis, sizeof( shadowEnt.axis ) );
+					}
+					else
+					{
+						VectorCopy( lerpOrg, shadowEnt.origin );
+						VectorCopy( lerpOrg, shadowEnt.oldorigin );
+						AnglesToAxis( lerpAng, shadowEnt.axis );
+					}
+					if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
+					{
+						VectorScale( shadowEnt.axis[0], e.scale, shadowEnt.axis[0] );
+						VectorScale( shadowEnt.axis[1], e.scale, shadowEnt.axis[1] );
+						VectorScale( shadowEnt.axis[2], e.scale, shadowEnt.axis[2] );
+						shadowEnt.nonNormalizedAxes = qtrue;
+					}
+					else
+					{
+						shadowEnt.nonNormalizedAxes = qfalse;
+					}
 					shadowEnt.renderfx = ( ent.renderfx & ~( RF_FIRST_PERSON | RF_NOSHADOW ) ) | RF_THIRD_PERSON | RF_SHADOW_ONLY;
 					SubmitEntityWithCustomShader( *sv, e, shadowEnt );
 
@@ -3606,11 +4035,18 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				CG_Camera_ComputeViewmodelPose( ps, camOut, rd.viewaxis, dtSec, vm.origin, vm.axis );
 				if ( gFrameFpInteractPose.active )
 				{
-					// Clear room on screen while the player's left hand reaches to tap/grab an interactable.
+					// Clear room on screen while the player's left hand reaches to tap/grab an interactable;
+					// drop viewmodel further past 0.15 blend so 2H/dual weapons never show two left hands.
+					float extraDropZ = 0.0f;
+					if ( gFrameFpInteractPose.blend > 0.15f )
+					{
+						const float dropFrac = std::clamp( ( gFrameFpInteractPose.blend - 0.15f ) / 0.85f, 0.0f, 1.0f );
+						extraDropZ = 14.0f * dropFrac;
+					}
 					for ( int k = 0; k < 3; ++k )
 					{
 						vm.origin[k] -= rd.viewaxis[1][k] * gFrameFpInteractPose.viewmodelDipRight;
-						vm.origin[k] -= rd.viewaxis[2][k] * gFrameFpInteractPose.viewmodelDipDown;
+						vm.origin[k] -= rd.viewaxis[2][k] * ( gFrameFpInteractPose.viewmodelDipDown + extraDropZ );
 					}
 					if ( std::fabs( gFrameFpInteractPose.viewmodelRollDeg ) > 0.05f )
 					{
@@ -3786,33 +4222,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 
 	sv->DrainDmgPanelEvents( gDmgPanelScratch );
-	// TACT-01: Render active Holo-Decoy as cyan holographic projection of the player model.
-	if ( ps.valid && ps.holoDecoyActive )
-	{
-		if ( auto pit = gResolvedParents.find( 0 ); pit != gResolvedParents.end() && pit->second.hModel > 0 )
-		{
-			refEntity_t holo{};
-			holo.reType = RT_MODEL;
-			holo.hModel = pit->second.hModel;
-			VectorCopy( ps.holoDecoyPos, holo.origin );
-			VectorCopy( ps.holoDecoyPos, holo.oldorigin );
-			vec3_t hAng = { 0.0f, ps.holoDecoyYaw, 0.0f };
-			AnglesToAxis( hAng, holo.axis );
-			holo.renderfx = RF_HOLOGRAM | RF_NOSHADOW;
-			holo.overlayMode = DF3_OVERLAY_HOLO_GRID;
-			holo.overlayIntensity = 210;
-			holo.overlayRGBA[0] = 72;
-			holo.overlayRGBA[1] = 218;
-			holo.overlayRGBA[2] = 255;
-			holo.overlayRGBA[3] = 220;
-			holo.shaderRGBA[0] = 96;
-			holo.shaderRGBA[1] = 224;
-			holo.shaderRGBA[2] = 255;
-			holo.shaderRGBA[3] = 165;
-			holo.shaderTime = gFrameTimeSec;
-			Trap( CG_R_ADDREFENTITYTOSCENE, reinterpret_cast<intptr_t>( &holo ) );
-		}
-	}
+	RenderTacticalWorldGadgets( ps );
 	for ( const auto &dpe : gDmgPanelScratch )
 	{
 		const float upN[3] = { 0.0f, 0.0f, 1.0f };
@@ -4192,6 +4602,24 @@ void HzCg_FillHudState( hudState_t *hud )
 		hud->useableHint = !ps.useableHint.empty()
 			? ( ps.ctxMarkerKind > 0 ? ps.ctxMarkerKind : 8 )
 			: 0;
+		if ( !ps.useableHint.empty() )
+		{
+			const std::string resolvedHint = ResolveLocString( ps.useableHint );
+			Q_strncpyz( hud->usePrompt, resolvedHint.c_str(), sizeof( hud->usePrompt ) );
+		}
+		hud->deckAlertLevel = ps.deckAlertLevel;
+		hud->thermalCoreCooldownSec = ps.thermalCoreCooldownSec;
+		hud->holoDecoyRemainingSec = ps.holoDecoyActive ? ps.holoDecoyRemainingSec : 0.0f;
+		int tactFlags = 0;
+		if ( ps.replicatorBuffRemainingSec > 0.01f )
+			tactFlags |= ( 1 << 0 );
+		if ( ps.tacticalTurretActive )
+			tactFlags |= ( 1 << 1 );
+		if ( ps.supplyCrateActive )
+			tactFlags |= ( 1 << 2 );
+		if ( ps.weaponHeat >= 0.65f && ps.thermalCoreCooldownSec <= 0.01f )
+			tactFlags |= ( 1 << 3 );
+		hud->tacticalFlags = tactFlags;
 
 		hud->weaponHeatPct = std::clamp( (int)std::lround( ps.weaponHeat * 100.0f ), 0, 100 );
 		hud->weaponOverheatState = ps.weaponOverheatState;

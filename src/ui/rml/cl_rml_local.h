@@ -44,7 +44,6 @@ Foundation.
 #define RML_Z_CONSOLE			"200"
 #define RML_Z_HUD				"-100"
 #define RML_Z_ZOOM				"-95"
-#define RML_Z_SELECT			"-90"
 #define RML_Z_WHEEL				"-85"
 #define RML_Z_SUBTITLES			"-80"
 #define RML_Z_CREDITS			"-75"
@@ -99,8 +98,6 @@ extern Rml::ElementDocument		*rml_hud;
 extern qboolean					rml_hud_tried;
 extern Rml::ElementDocument		*rml_zoom;
 extern qboolean					rml_zoom_tried;
-extern Rml::ElementDocument		*rml_select;
-extern qboolean					rml_select_tried;
 extern Rml::ElementDocument		*rml_wheel;
 extern qboolean					rml_wheel_tried;
 extern Rml::ElementDocument		*rml_subtitles;
@@ -151,11 +148,10 @@ void					CL_RmlStyle_f( void );
 void					CL_RmlText_f( void );
 void					CL_RmlKey_f( void );
 
-// HUD, zoom/tactical overlays, selection overlay & subtitles (cl_rml_hud.cpp).
+// HUD, zoom/tactical overlays & subtitles (cl_rml_hud.cpp).
 void					CL_RmlForgetLaterDocuments( void );
 void					CL_RmlHudResetOnLeave( qboolean wantHud, qboolean wantSubtitles );
 void					CL_RmlZoom( void );
-void					CL_RmlSelect( void );
 void					CL_RmlHud( void );
 void					CL_RmlSubtitles( void );
 
