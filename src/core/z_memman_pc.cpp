@@ -745,6 +745,11 @@ static bool ZoneIsStaticSentinel( const void *pvAddress )
 //
 int64_t Z_Free(void *pvAddress)
 {
+	if ( !pvAddress )
+	{
+		return 0;
+	}
+
 	if ( ZoneIsStaticSentinel( pvAddress ) )
 	{
 		return 0;

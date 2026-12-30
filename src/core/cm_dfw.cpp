@@ -36,9 +36,10 @@ inline uint8_t PlaneSignbits( const float n[3] )
 
 inline uint8_t PlaneType( const float n[3] )
 {
-	if ( n[0] == 1.0f || n[0] == -1.0f ) return PLANE_X;
-	if ( n[1] == 1.0f || n[1] == -1.0f ) return PLANE_Y;
-	if ( n[2] == 1.0f || n[2] == -1.0f ) return PLANE_Z;
+	// Match BoxOnPlaneSide: axial fast-path assumes positive unit normals only.
+	if ( n[0] == 1.0f ) return PLANE_X;
+	if ( n[1] == 1.0f ) return PLANE_Y;
+	if ( n[2] == 1.0f ) return PLANE_Z;
 	return PLANE_NON_AXIAL;
 }
 

@@ -905,7 +905,7 @@ private:
 			tDesc.format = m_colorFormat;
 			tDesc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 			hTonemap = g.importTexture( "tone map", tDesc, VK_IMAGE_LAYOUT_UNDEFINED,
-				VK_ISLAND_SRC_STAGES, VK_ISLAND_SRC_ACCESS );
+				fragment | colorOut, colorWrite );
 		}
 		rg::ResourceHandle hSmaaEdges = rg::kInvalidHandle;
 		rg::ResourceHandle hSmaaWeights = rg::kInvalidHandle;

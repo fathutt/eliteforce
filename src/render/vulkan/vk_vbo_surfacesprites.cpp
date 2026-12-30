@@ -183,6 +183,7 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 	vk_create_surface_sprites_ssbo_descriptor( buffer, index );
 
 	size_t stage_offset = 0;
+	uint32_t stage_idx = 0;
 	for ( i = 0; (int)i < tr.numShaders; i++ )
 	{
 		shader_t *shader = tr.shaders[i];
@@ -241,12 +242,17 @@ static qboolean vk_create_surface_sprites_ssbo( const world_t &worldData, const 
 			block.sunLightDir[2] = ( sunLen > 1e-4f ) ? skySunDir[2] : 1.0f;
 			block.sunLightDir[3] = sunStr;
 
-			// copy to storage buffer
+			// copy to storage buffer (pack item index instead of byte offset to avoid 16-bit wrap)
+			if ( stage_idx >= 0x10000u ) {
+				CL_RefPrintf( PRINT_WARNING, "vk_create_surface_sprites_ssbo: exceeded 65535 sprite stages\n" );
+				break;
+			}
 			uint8_t *dst = (uint8_t *)buffer->buffer_ptr + stage_offset;
 			Com_Memcpy( dst, &block, sizeof(SurfaceSpriteBlock) );
 
-			ss->ssbo_bits = SS_PACK_SSBO_BITS( shader->surface_sprites.ssbo_index, stage_offset );
+			ss->ssbo_bits = SS_PACK_SSBO_BITS( shader->surface_sprites.ssbo_index, stage_idx );
 
+			stage_idx++;
 			stage_offset += vk.surface_sprites_ssbo_item_size;
 		}
 	}
@@ -660,10 +666,10 @@ static spriteStage_t* vk_build_surface_sprite_stage( const int index, dfwCluster
 
 	// create shader for this stage
 	uint32_t hash = 0;
-	for ( i = 0; bundle->image[i]; ++i )
-		hash = UpdateHash( bundle->image[i++]->imgName, hash ); // ~sunny, i++ twice?
+	for ( i = 0; i < MAX_IMAGE_ANIMATIONS && bundle->image[i]; ++i )
+		hash = UpdateHash( bundle->image[i]->imgName, hash );
 
-	sprite_stage->shader = R_CreateShaderFromTextureBundle( va("*ss_%d_%08x\n", index, hash), bundle, stage->stateBits );
+	sprite_stage->shader = R_CreateShaderFromTextureBundle( va("*ss_%d_%08x", index, hash), bundle, stage->stateBits );
 	sprite_stage->shader->cullType = shader->cullType;
 	sprite_stage->shader->sort = SS_BANNER;
 

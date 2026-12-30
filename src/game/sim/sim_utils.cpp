@@ -198,7 +198,7 @@ int MOD_NameToNum( const str &meansOfDeath )
 
 const char *MOD_NumToName( int meansOfDeath )
 {
-	if ( ( meansOfDeath > MOD_TOTAL_NUMBER ) || ( meansOfDeath < 0 ) )
+	if ( ( meansOfDeath >= MOD_TOTAL_NUMBER ) || ( meansOfDeath < 0 ) )
 	{
 		gi.WDPrintf( "Unknown means of death num - %d\n", meansOfDeath );
 		return "";
@@ -245,7 +245,6 @@ void G_TouchTriggers( Entity *ent )
 {
 	int		i;
 	int		num;
-	std::vector<int> touch( MAX_GENTITIES ); // heap buffer: MAX_GENTITIES=32768 would overflow Windows 1MB stack
 	gentity_t  *hit;
 	Event		*ev;
 	
@@ -254,6 +253,9 @@ void G_TouchTriggers( Entity *ent )
 	{
 		return;
 	}
+
+	ScopedAreaTouchScratch touchScratch;
+	std::vector<int> &touch = touchScratch.buf;
 	
 	// Get a list of g_entity_t's that this entity touched
 	num = gi.AreaEntities( ent->absmin, ent->absmax, touch.data(), MAX_GENTITIES, qfalse );
@@ -325,7 +327,6 @@ void G_TouchTeleporters( Entity *ent )
 {
 	int		i;
 	int		num;
-	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t  *hit;
 	Event		*ev;
 	
@@ -335,6 +336,9 @@ void G_TouchTeleporters( Entity *ent )
 	{
 		return;
 	}
+
+	ScopedAreaTouchScratch touchScratch;
+	std::vector<int> &touch = touchScratch.buf;
 	
 	// Get a list of g_entity_t's that this entity touched
 
@@ -370,7 +374,8 @@ void G_TouchSolids( Entity *ent )
 {
 	int		i;
 	int		num;
-	std::vector<int> touch( MAX_GENTITIES );
+	ScopedAreaTouchScratch touchScratch;
+	std::vector<int> &touch = touchScratch.buf;
 	gentity_t  *hit;
 	Event		*ev;
 	
@@ -580,7 +585,8 @@ void G_TraceEntities( const Vector &start, const Vector &mins, const Vector &max
 	vec3_t boxmins;
 	vec3_t boxmaxs;
 	int num;
-	std::vector<int> touchlist( MAX_GENTITIES );
+	ScopedAreaTouchScratch touchScratch;
+	std::vector<int> &touchlist = touchScratch.buf;
 	gentity_t *touch;
 	int i;
 	
@@ -1248,6 +1254,16 @@ void G_ArchiveClient( Archiver &arc, gclient_t *client )
 	arc.ArchiveInteger( &ps.clientNum );
 	arc.ArchiveVec3( ps.viewangles );
 	arc.ArchiveInteger( &ps.viewheight );
+	if ( arc.Saving() || level.loadingSavegameVersion >= 12 )
+	{
+		arc.ArchiveVec3( ps.magNormal );
+	}
+	else
+	{
+		ps.magNormal[0] = 0.0f;
+		ps.magNormal[1] = 0.0f;
+		ps.magNormal[2] = 1.0f;
+	}
 
 	if ( arc.Loading() )
 	{
@@ -1255,7 +1271,8 @@ void G_ArchiveClient( Archiver &arc, gclient_t *client )
 		{
 			ps.pm_defaultviewheight = kDefaultPlayerHull.standViewHeight;
 		}
-		if ( !( ps.pm_flags & PMF_DUCKED ) && ps.viewheight < 64 )
+		// Preserve valid crouched (43) and Zero-G symmetric (13) viewheights on load.
+		if ( ps.viewheight <= 0 )
 		{
 			ps.viewheight = kDefaultPlayerHull.standViewHeight;
 		}
@@ -2071,6 +2088,11 @@ void G_BroadcastAlert( Entity *soundent, const Vector &origin, const Vector &ene
 void CloneEntity( Entity * dest, const Entity * src )
 {
 	int     i, num;
+
+	if ( !dest || !src || !dest->edict || !src->edict )
+	{
+		return;
+	}
 	
 	dest->setModel( src->model );
 	// don't process our init commands
@@ -2333,7 +2355,7 @@ void G_FinishMissionFailed( void )
 	
 	entity = g_entities[ 0 ].entity;
 
-	if ( !entity->isSubclassOf( Player ) )
+	if ( !entity || !entity->isSubclassOf( Player ) )
 		return;
 
 	player = (Player *)entity;
@@ -2370,7 +2392,7 @@ void G_StartCinematic( void )
 
 	entity = g_entities[ 0 ].entity;
 
-	if ( entity->isSubclassOf( Player ) )
+	if ( entity && entity->isSubclassOf( Player ) )
 	{
 		Player *player = (Player *)entity;
 
@@ -2389,7 +2411,7 @@ void G_StopCinematic( void )
 
 	entity = g_entities[ 0 ].entity;
 
-	if ( entity->isSubclassOf( Player ) )
+	if ( entity && entity->isSubclassOf( Player ) )
 	{
 		Player *player = (Player *)entity;
 
@@ -2412,20 +2434,6 @@ int G_NumClients( void )
 	return count;
 }
 
-//----------------------------------------------------------------
-// Name:			G_DrawXYBox
-// Class:			None
-//
-// Description:		draws a box in the xy plane 
-//
-// Parameters:		
-//					Vector center	-- the point about which the box is centered
-//					float width		-- the width of the box
-//					float r, g, b	-- the color values for the box
-//					float alpha		-- the amount of alpha applied to the box
-//
-// Returns:			None
-//----------------------------------------------------------------
 void G_DrawXYBox(const Vector &center, float width, float r, float g, float b, float alpha )
 {
 	float squareSize=width/2.0f;
@@ -2441,38 +2449,16 @@ void G_DrawXYBox(const Vector &center, float width, float r, float g, float b, f
 
 float G_GetDatabaseFloat( const str &prefix, const str &objectName, const str &varName )
 {
-	GameplayManager *gpm;
-	str gameplayObjectName;
-
-	// Get the gameplay manager
-
-	gpm = GameplayManager::getTheGameplayManager();
-
+	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 	if ( !gpm )
 		return 0.0f;
-
-	// Build the object name
-
-	gameplayObjectName = prefix + objectName;
-
-	return gpm->getFloatValue( gameplayObjectName, varName );
+	return gpm->getFloatValue( prefix + objectName, varName );
 }
 
 str G_GetDatabaseString( const str &prefix, const str &objectName, const str &varName )
 {
-	GameplayManager *gpm;
-	str gameplayObjectName;
-
-	// Get the gameplay manager
-
-	gpm = GameplayManager::getTheGameplayManager();
-
+	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
 	if ( !gpm )
 		return 0.0f;
-
-	// Build the object name
-
-	gameplayObjectName = prefix + objectName;
-
-	return gpm->getStringValue( gameplayObjectName, varName );
+	return gpm->getStringValue( prefix + objectName, varName );
 }

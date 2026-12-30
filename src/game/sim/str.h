@@ -24,6 +24,7 @@
 
 #include <assert.h>
 #include <cstdio>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>
@@ -397,19 +398,24 @@ inline void str::append
 	)
 
 	{
-   int new_length;
-
 	assert( text );
 
 	if ( text )
 		{
 		const int old_length = length();
 		const int add_length = static_cast<int>( strlen( text ) );
-		new_length = old_length + add_length;
+		if ( add_length == 0 )
+			return;
+		// Preserve offset when text aliases this->data so reallocation or overlap stays safe.
+		const bool aliased = ( data && text >= data && text < data + alloced );
+		const ptrdiff_t aliasOffset = aliased ? ( text - data ) : 0;
+		const int new_length = old_length + add_length;
 		EnsureAlloced( new_length + 1 );
 
-      memcpy( data + old_length, text, add_length + 1 );
-      len = new_length;
+		const char *src = aliased ? ( data + aliasOffset ) : text;
+		memmove( data + old_length, src, static_cast<size_t>( add_length ) );
+		data[ new_length ] = '\0';
+		len = new_length;
 		}
 	}
 
@@ -419,15 +425,18 @@ inline void str::append
 	)
 
 	{
-   int new_length;
+	const int old_length = length();
+	const int add_length = text.length();
+	if ( add_length == 0 )
+		return;
+	const bool selfAlias = ( &text == this );
+	const int new_length = old_length + add_length;
+	EnsureAlloced( new_length + 1 );
 
-   const int old_length = length();
-   const int add_length = text.length();
-   new_length = old_length + add_length;
-   EnsureAlloced ( new_length + 1 );
-
-   memcpy( data + old_length, text.c_str(), add_length + 1 );
-   len = new_length;
+	const char *src = selfAlias ? data : text.c_str();
+	memmove( data + old_length, src, static_cast<size_t>( add_length ) );
+	data[ new_length ] = '\0';
+	len = new_length;
 	}
 
 inline char& str::operator[]

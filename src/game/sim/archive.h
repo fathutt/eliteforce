@@ -376,7 +376,6 @@ inline void Container<Class*>::Archive
 		if ( arc.Loading() )
 			AddObject( nullptr );
 		arc.ArchiveObjectPointer( AddressOfObjectAt( objectIdx ) );
-		arc.ArchiveObject( ObjectAt( objectIdx ) );
 	}
 }
 

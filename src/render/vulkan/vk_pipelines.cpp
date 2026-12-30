@@ -1104,6 +1104,12 @@ static bool vk_compile_pipeline_raw( const Vk_Pipeline_Def *def, renderPass_t re
 #endif
 
     if ( def->fog_stage ) {
+#ifdef USE_VBO_SS
+        if ( def->surface_sprite_flags ) {
+            vs_module++;
+            fs_module++;
+        } else
+#endif
         switch ( def->shader_type ) {
             case TYPE_FOG_ONLY:
             case TYPE_FLARE:
@@ -2350,6 +2356,7 @@ static uint32_t vk_alloc_pipeline( const Vk_Pipeline_Def *def ) {
 
 // Open-addressing hash cache mapping static PSO key (with Vulkan 1.3 dynamic
 // cull/front-face/depth states stripped) -> owned VkPipeline handle (BND-03).
+// Dynamically rehashes above 70% load so probing is always bounded and O(1).
 struct PsoCacheEntry {
     df3::vk_pipe::Key key;
     VkPipeline        handle;
@@ -2357,29 +2364,72 @@ struct PsoCacheEntry {
     qboolean          used;
 };
 
-constexpr uint32_t kPsoCacheSize = 8192;
-constexpr uint32_t kPsoCacheMask = kPsoCacheSize - 1;
-static PsoCacheEntry s_psoCache[kPsoCacheSize];
+constexpr uint32_t kPsoCacheInitialSize = 8192;
+static std::vector<PsoCacheEntry> s_psoCache;
 static uint32_t      s_psoUniqueCount = 0;
 static uint32_t      s_psoReuseHits = 0;
 
+static void vk_pso_cache_ensure( void ) {
+    if ( s_psoCache.empty() ) {
+        s_psoCache.assign( kPsoCacheInitialSize, PsoCacheEntry{} );
+    }
+}
+
+static void vk_pso_cache_rehash( uint32_t newCap ) {
+    std::vector<PsoCacheEntry> next( newCap, PsoCacheEntry{} );
+    const uint32_t mask = newCap - 1u;
+    for ( const PsoCacheEntry &e : s_psoCache ) {
+        if ( !e.used ) {
+            continue;
+        }
+        uint32_t slot = static_cast<uint32_t>( e.key.Hash() ) & mask;
+        for ( uint32_t probes = 0; probes < newCap; ++probes ) {
+            if ( !next[slot].used ) {
+                next[slot] = e;
+                break;
+            }
+            slot = ( slot + 1u ) & mask;
+        }
+    }
+    s_psoCache.swap( next );
+}
+
 static VkPipeline vk_pso_cache_find( const df3::vk_pipe::Key &key, uint32_t ownerIndex ) {
-    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPsoCacheMask;
-    while ( s_psoCache[slot].used ) {
+    if ( s_psoCache.empty() ) {
+        return VK_NULL_HANDLE;
+    }
+    const uint32_t cap = static_cast<uint32_t>( s_psoCache.size() );
+    const uint32_t mask = cap - 1u;
+    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & mask;
+    for ( uint32_t probes = 0; probes < cap && s_psoCache[slot].used; ++probes ) {
         if ( s_psoCache[slot].key == key ) {
             if ( ownerIndex < s_psoCache[slot].minOwner ) {
                 s_psoCache[slot].minOwner = ownerIndex;
             }
             return s_psoCache[slot].handle;
         }
-        slot = ( slot + 1 ) & kPsoCacheMask;
+        slot = ( slot + 1u ) & mask;
     }
     return VK_NULL_HANDLE;
 }
 
 static void vk_pso_cache_insert( const df3::vk_pipe::Key &key, VkPipeline handle, uint32_t ownerIndex ) {
-    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPsoCacheMask;
-    while ( s_psoCache[slot].used ) {
+    vk_pso_cache_ensure();
+    if ( ( s_psoUniqueCount + 1u ) * 10u >= static_cast<uint32_t>( s_psoCache.size() ) * 7u ) {
+        vk_pso_cache_rehash( static_cast<uint32_t>( s_psoCache.size() ) * 2u );
+    }
+    const uint32_t cap = static_cast<uint32_t>( s_psoCache.size() );
+    const uint32_t mask = cap - 1u;
+    uint32_t slot = static_cast<uint32_t>( key.Hash() ) & mask;
+    for ( uint32_t probes = 0; probes < cap; ++probes ) {
+        if ( !s_psoCache[slot].used ) {
+            s_psoCache[slot].key = key;
+            s_psoCache[slot].handle = handle;
+            s_psoCache[slot].minOwner = ownerIndex;
+            s_psoCache[slot].used = qtrue;
+            s_psoUniqueCount++;
+            return;
+        }
         if ( s_psoCache[slot].key == key ) {
             s_psoCache[slot].handle = handle;
             if ( ownerIndex < s_psoCache[slot].minOwner ) {
@@ -2387,24 +2437,17 @@ static void vk_pso_cache_insert( const df3::vk_pipe::Key &key, VkPipeline handle
             }
             return;
         }
-        slot = ( slot + 1 ) & kPsoCacheMask;
+        slot = ( slot + 1u ) & mask;
     }
-    s_psoCache[slot].key = key;
-    s_psoCache[slot].handle = handle;
-    s_psoCache[slot].minOwner = ownerIndex;
-    s_psoCache[slot].used = qtrue;
-    s_psoUniqueCount++;
 }
 
 static void vk_pso_cache_destroy_all( void ) {
-    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
-        if ( s_psoCache[i].used && s_psoCache[i].handle != VK_NULL_HANDLE ) {
-            vkDestroyPipeline( vk.device, s_psoCache[i].handle, nullptr );
+    for ( PsoCacheEntry &e : s_psoCache ) {
+        if ( e.used && e.handle != VK_NULL_HANDLE ) {
+            vkDestroyPipeline( vk.device, e.handle, nullptr );
             vk.pipeline_create_count--;
         }
-    }
-    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
-        s_psoCache[i] = PsoCacheEntry{};
+        e = PsoCacheEntry{};
     }
     s_psoUniqueCount = 0;
     vk_defer_pipeline_compile = qfalse;
@@ -2415,27 +2458,25 @@ static void vk_pso_cache_destroy_from( uint32_t base ) {
         vk_pso_cache_destroy_all();
         return;
     }
-    static PsoCacheEntry kept[kPsoCacheSize];
-    uint32_t keptCount = 0;
-    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
-        if ( !s_psoCache[i].used ) {
+    std::vector<PsoCacheEntry> kept;
+    kept.reserve( s_psoUniqueCount );
+    for ( PsoCacheEntry &e : s_psoCache ) {
+        if ( !e.used ) {
             continue;
         }
-        if ( s_psoCache[i].minOwner >= base ) {
-            if ( s_psoCache[i].handle != VK_NULL_HANDLE ) {
-                vkDestroyPipeline( vk.device, s_psoCache[i].handle, nullptr );
+        if ( e.minOwner >= base ) {
+            if ( e.handle != VK_NULL_HANDLE ) {
+                vkDestroyPipeline( vk.device, e.handle, nullptr );
                 vk.pipeline_create_count--;
             }
         } else {
-            kept[keptCount++] = s_psoCache[i];
+            kept.push_back( e );
         }
-    }
-    for ( uint32_t i = 0; i < kPsoCacheSize; i++ ) {
-        s_psoCache[i] = PsoCacheEntry{};
+        e = PsoCacheEntry{};
     }
     s_psoUniqueCount = 0;
-    for ( uint32_t i = 0; i < keptCount; i++ ) {
-        vk_pso_cache_insert( kept[i].key, kept[i].handle, kept[i].minOwner );
+    for ( const PsoCacheEntry &e : kept ) {
+        vk_pso_cache_insert( e.key, e.handle, e.minOwner );
     }
 }
 
@@ -2658,26 +2699,33 @@ void vk_pipeline_cost_report( void ) {
 
 // Open-addressing hash index over vk.pipelines[0..vk.pipelines_count-1]
 // keyed by packed 128-bit bit-key (no padded-struct memcmp - BND-03).
-constexpr uint32_t kPipeHashSize = 8192; // > 3.5x MAX_VK_PIPELINES (2304), power of two
+constexpr uint32_t kPipeHashSize = 32768; // 4x MAX_VK_PIPELINES (8192), power of two
 constexpr uint32_t kPipeHashMask = kPipeHashSize - 1;
 static uint32_t          s_pipeHashSlots[kPipeHashSize]; // stores (pipelineIndex + 1), 0 = empty
 static df3::vk_pipe::Key s_pipeLogicalKeys[MAX_VK_PIPELINES];
 static uint32_t          s_pipeHashCount = 0;
 
+static void vk_pipe_hash_reset( void ) {
+    Com_Memset( s_pipeHashSlots, 0, sizeof( s_pipeHashSlots ) );
+    s_pipeHashCount = 0;
+}
+
 static void vk_pipe_hash_insert( uint32_t index ) {
     const df3::vk_pipe::Key key = df3::vk_pipe::PackLogicalKey( vk_def_to_key_fields( &vk.pipelines[index].def ) );
     s_pipeLogicalKeys[index] = key;
     uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPipeHashMask;
-    while ( s_pipeHashSlots[slot] != 0 ) {
+    for ( uint32_t probes = 0; probes < kPipeHashSize; ++probes ) {
+        if ( s_pipeHashSlots[slot] == 0 ) {
+            s_pipeHashSlots[slot] = index + 1;
+            return;
+        }
         slot = ( slot + 1 ) & kPipeHashMask;
     }
-    s_pipeHashSlots[slot] = index + 1;
 }
 
 static void vk_pipe_hash_sync( void ) {
     if ( vk.pipelines_count < s_pipeHashCount ) {
-        Com_Memset( s_pipeHashSlots, 0, sizeof( s_pipeHashSlots ) );
-        s_pipeHashCount = 0;
+        vk_pipe_hash_reset();
     }
     while ( s_pipeHashCount < vk.pipelines_count ) {
         vk_pipe_hash_insert( s_pipeHashCount );
@@ -2698,7 +2746,7 @@ uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboole
 
     const df3::vk_pipe::Key key = df3::vk_pipe::PackLogicalKey( vk_def_to_key_fields( def ) );
     uint32_t slot = static_cast<uint32_t>( key.Hash() ) & kPipeHashMask;
-    while ( s_pipeHashSlots[slot] != 0 ) {
+    for ( uint32_t probes = 0; probes < kPipeHashSize && s_pipeHashSlots[slot] != 0; ++probes ) {
         const uint32_t cand = s_pipeHashSlots[slot] - 1;
         vk_pipeSearchSteps++;
         if ( cand >= base && s_pipeLogicalKeys[cand] == key ) {
@@ -3185,6 +3233,7 @@ void vk_destroy_world_pipelines( uint32_t base )
     if ( base < vk.pipelines_count ) {
         vk.pipelines_count = base;
     }
+    vk_pipe_hash_reset();
 }
 
 void vk_destroy_pipelines( qboolean reset )
@@ -3203,6 +3252,7 @@ void vk_destroy_pipelines( qboolean reset )
     if ( reset ) {
         Com_Memset( &vk.pipelines, 0, sizeof(vk.pipelines) );
         vk.pipelines_count = 0;
+        vk_pipe_hash_reset();
     }
 
     if ( vk.gamma_pipeline ) {

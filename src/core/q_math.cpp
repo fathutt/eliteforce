@@ -393,9 +393,13 @@ to game and ui
 =====================
 */
 float Q_acos(float c) {
-	float angle;
-
-	angle = acosf(c);
+	if (c >= 1.0f) {
+		return 0.0f;
+	}
+	if (c <= -1.0f) {
+		return (float)M_PI;
+	}
+	float angle = acosf(c);
 
 	if (angle > M_PI) {
 		return (float)M_PI;
@@ -408,9 +412,13 @@ float Q_acos(float c) {
 
 float Q_asin(float c)
 {
-	float angle;
-
-	angle = asinf(c);
+	if (c >= 1.0f) {
+		return (float)(M_PI * 0.5);
+	}
+	if (c <= -1.0f) {
+		return (float)(-M_PI * 0.5);
+	}
+	float angle = asinf(c);
 
 	if (angle > M_PI) {
 		return (float)M_PI;

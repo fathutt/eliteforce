@@ -1027,16 +1027,6 @@ void Player::UpdateSquadAndProgressionFrame( float dt )
 			AddHealth( regenRate * dt, max_health );
 		}
 
-		const float posArr[3] = { origin.x, origin.y, origin.z };
-		if ( client && hz_sim::ZeroGSystem::Get().IsPointInZeroG( posArr ) )
-		{
-			const float magMult = prog.GetMagBootSpeedMultiplier();
-			if ( magMult > 1.0f )
-			{
-				client->ps.speed = static_cast<int>( static_cast<float>( client->ps.speed ) * magMult );
-			}
-		}
-
 		ProcessTricorderScanProgression();
 
 		// Passively refresh HUD [F]/[V] contextual prompt target from player look trace

@@ -35,6 +35,7 @@ struct EpisodeMechanicsSpec
 	bool enableSquadRoster = false;
 	bool enableTransporterSupport = false;
 	bool bridgeCrisisExempt = true;
+	bool hasEpsGrid = true;
 };
 
 // CAMP-01: systemic rollout of Star Trek mechanics (ShipDeckGraph, CrisisDirector,

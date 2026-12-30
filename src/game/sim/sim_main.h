@@ -81,6 +81,7 @@ extern "C" {
 	void		G_RemoveEntityFromExtraList(int entityNum);
 	int			G_GetEntityCurrentAnimFrame( int entityNum, int bodyPart );
 	int			G_GetTotalGameFrames( void );
+	int			G_GetLevelTimeMs( void );
 	}
 
 void     ClosePlayerLogFile( void );

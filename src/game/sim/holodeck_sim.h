@@ -33,9 +33,13 @@ enum class HolodeckMode : uint8_t
 class HolodeckSimManager
 {
 public:
+	static constexpr int kHolodeckZeroGZoneId = 9001;
+	static constexpr float kHolodeckZeroGHalfExtent = 512.0f;
+
 	static HolodeckSimManager& Get();
 
 	void Reset();
+	void SetZoneOrigin( const float origin[3] );
 	void SetMode( HolodeckMode mode );
 	HolodeckMode GetMode() const;
 	HolodeckMode CycleMode();
@@ -49,9 +53,13 @@ public:
 	void Archive( Archiver& arc );
 
 private:
+	void SyncZeroGZone();
+
 	HolodeckMode mode_ = HolodeckMode::Idle;
 	bool malfunction_ = false;
 	int wave_ = 0;
+	float zoneOrigin_[3]{};
+	bool hasZoneOrigin_ = false;
 };
 
 } // namespace hz_sim

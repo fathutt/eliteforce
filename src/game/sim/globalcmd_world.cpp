@@ -1,4 +1,5 @@
 // GAME-11: Decomposed from globalcmd.cpp
+#include <climits>
 #include "src/server/hz_asset_bridge.h"
 #include "_pch_cpp.h"
 #include "globalcmd.h"
@@ -420,7 +421,7 @@ void CThread::KillClass( Event * ev )
 	except = 0;
 	if ( ev->NumArgs() == 2 )
 	{
-		except = ev->GetInteger( 1 );
+		except = ev->GetInteger( 2 );
 	}
 	
 	for ( from = &g_entities[ game.maxclients ]; from < &g_entities[ globals.num_entities ]; from++ )
@@ -491,7 +492,7 @@ void CThread::RemoveClass( Event * ev )
 	except = 0;
 	if ( ev->NumArgs() == 2 )
 	{
-		except = ev->GetInteger( 1 );
+		except = ev->GetInteger( 2 );
 	}
 	
 	for ( from = &g_entities[ game.maxclients ]; from < &g_entities[ globals.num_entities ]; from++ )
@@ -702,7 +703,7 @@ void CThread::CameraCommand( Event * ev )
 
 void CThread::SetLightStyle( Event *ev )
 {
-	gi.SetLightStyle( ev->GetInteger( 1 ), ev->GetString( 2 ) );
+	lightStyles.SetLightStyle( ev->GetInteger( 1 ), ev->GetString( 2 ) );
 }
 
 void CThread::KillThreadEvent( Event *ev )
@@ -996,7 +997,7 @@ void CThread::SetFloatVar( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		gameVars.SetVariable( real_var_name, value );
 	}
 }
@@ -1017,7 +1018,7 @@ void CThread::SetVectorVar( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		gameVars.SetVariable( real_var_name, value );
 	}
 }
@@ -1038,7 +1039,7 @@ void CThread::SetStringVar( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		gameVars.SetVariable( real_var_name, value );
 	}
 }
@@ -1057,8 +1058,8 @@ void CThread::RemoveVariable( Event* ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
-		levelVars.RemoveVariable( real_var_name );
+		real_var_name = var_name.c_str() + 5;
+		gameVars.RemoveVariable( real_var_name );
 	}
 }
 
@@ -1077,7 +1078,7 @@ void CThread::GetFloatVar( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		var = gameVars.GetVariable( real_var_name );
 	}
 	
@@ -1105,7 +1106,7 @@ void CThread::GetVectorVar( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		var = gameVars.GetVariable( real_var_name );
 	}
 	
@@ -1133,7 +1134,7 @@ void CThread::GetStringVar( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		var = gameVars.GetVariable( real_var_name );
 	}
 	
@@ -1161,7 +1162,7 @@ void CThread::doesVarExist( Event *ev )
 	}
 	else if ( strncmp( var_name.c_str(), "game.", 5 ) == 0 )
 	{
-		real_var_name = var_name.c_str() + 6;
+		real_var_name = var_name.c_str() + 5;
 		var = gameVars.GetVariable( real_var_name );
 	}
 	
@@ -1357,8 +1358,13 @@ void CThread::ModEvent( Event *ev )
 	
 	int	nominator	= ev->GetInteger( 1 );
 	int	denominator = ev->GetInteger( 2 );
+	if ( denominator == 0 || ( nominator == INT_MIN && denominator == -1 ) )
+	{
+		ev->ReturnFloat( 0.0f );
+		return;
+	}
 	int	remainder	= nominator % denominator ;
-	ev->ReturnFloat( remainder );
+	ev->ReturnFloat( static_cast<float>( remainder ) );
 }
 
 //===============================================================
@@ -1386,9 +1392,14 @@ void CThread::DivEvent( Event *ev )
 	
 	int	nominator	= ev->GetInteger( 1 );
 	int	denominator	= ev->GetInteger( 2 );
+	if ( denominator == 0 || ( nominator == INT_MIN && denominator == -1 ) )
+	{
+		ev->ReturnFloat( 0.0f );
+		return;
+	}
 	int	result		= nominator / denominator ;
 	
-	ev->ReturnFloat( result );
+	ev->ReturnFloat( static_cast<float>( result ) );
 }
 
 //===============================================================
@@ -2089,7 +2100,7 @@ void CThread::GetIntegerFromString( Event *ev )
 		break ;
 	}
 	
-	int value = atoi( valueText );
+	int value = valueText ? atoi( valueText ) : 0;
 	ev->ReturnInteger( value );
 }
 

@@ -692,12 +692,23 @@ void Trigger::TriggerStuff( Event *ev )
 	{
 		other = ev->GetEntity( 1 );
 	}
+	if ( !other )
+	{
+		if ( ( int )*ev == ( int )EV_Activate )
+		{
+			other = world;
+		}
+		if ( !other )
+		{
+			return;
+		}
+	}
 	assert( other != this );
 	
 	// Always respond to activate messages from the world since they're probably from
 	// the "trigger" command
 	if ( !respondTo( other ) && !( ( other == world || other->isSubclassOf( SpawnChain ) ) && ( ( int )*ev == ( int )EV_Activate ) ) &&
-		( !other || !other->isSubclassOf( Camera ) ) )
+		!other->isSubclassOf( Camera ) )
 	{
 		return;
 	}
@@ -1211,6 +1222,12 @@ CLASS_DECLARATION( Trigger, TouchField, NULL )
 
 TouchField::TouchField()
 {
+	ontouch = NULL;
+}
+
+TouchField::~TouchField()
+{
+	delete ontouch;
 	ontouch = NULL;
 }
 

@@ -183,7 +183,7 @@ void Cbuf_ExecuteText (int exec_when, const char *text)
 			Cmd_ExecuteString (text);
 		} else {
 			Cbuf_Execute();
-			Com_DPrintf(S_COLOR_YELLOW "EXEC_NOW %s\n", cmd_text.data);
+			Com_DPrintf(S_COLOR_YELLOW "EXEC_NOW %.*s\n", cmd_text.cursize, (const char *)cmd_text.data);
 		}
 		break;
 	case EXEC_INSERT:
@@ -505,7 +505,7 @@ they can't have pointers returned to them
 ============
 */
 void	Cmd_ArgsFromBuffer( int arg, char *buffer, int bufferLength ) {
-	Q_strncpyz( buffer, Cmd_Args( ), bufferLength );
+	Q_strncpyz( buffer, Cmd_ArgsFrom( arg ), bufferLength );
 }
 
 /*

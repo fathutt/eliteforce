@@ -183,12 +183,17 @@ static int64_t CIN_Now( void )
 *
 ******************************************************************************/
 
-static void CIN_TeardownTimelineAndStems( cin_cache &c )
+static void CIN_DetachDecoupledAudio( cin_cache &c )
 {
 	if ( c.decoupledAudio ) {
 		S_CinAudioStop();
 		c.decoupledAudio = qfalse;
 	}
+}
+
+static void CIN_TeardownTimelineAndStems( cin_cache &c )
+{
+	CIN_DetachDecoupledAudio( c );
 	if ( c.timeline ) {
 		if ( c.timeline->HasActiveSubtitle() ) {
 			CL_RmlSetSubtitle( "", "", qfalse );
@@ -660,24 +665,31 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		resolveHardpoint( b.toActor, b.toTag, toOff, b.to, toW );
 
 		const float pulse = 0.88f + 0.12f * sinf( (float)c.spaceTimeMs * 0.022f );
+		const float timeSec = static_cast<float>( c.spaceTimeMs ) * 0.001f;
 		if ( re.AddFxInstances && c.spaceBeamShader ) {
+			const float startW = std::max( 1.2f, b.radius * pulse );
+			const float taper = ( b.style == 2 ) ? 0.85f : 1.0f;
 			refFxInstance_t inst{};
 			inst.posRadius[0] = fromW[0];
 			inst.posRadius[1] = fromW[1];
 			inst.posRadius[2] = fromW[2];
-			inst.posRadius[3] = std::max( 1.2f, b.radius * pulse );
+			inst.posRadius[3] = startW;
 			inst.axisOrEnd[0] = toW[0];
 			inst.axisOrEnd[1] = toW[1];
 			inst.axisOrEnd[2] = toW[2];
-			inst.axisOrEnd[3] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+			inst.axisOrEnd[3] = startW * taper;
 			inst.color[0]     = std::clamp( b.color[0], 0.0f, 1.0f );
 			inst.color[1]     = std::clamp( b.color[1], 0.0f, 1.0f );
 			inst.color[2]     = std::clamp( b.color[2], 0.0f, 1.0f );
 			inst.color[3]     = 0.96f;
-			inst.fxParams[0]  = ( b.style == 2 ) ? 4.2f : 6.8f;  // scroll rate
-			inst.fxParams[1]  = ( b.style == 1 ) ? 10.5f : 6.0f; // pulse freq
-			inst.fxParams[2]  = 1.40f;                           // HDR core boost
-			inst.fxParams[3]  = ( b.style == 2 ) ? 0.35f : 0.04f; // electrical arc chaos
+			inst.fxParams[0]  = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+			inst.fxParams[1]  = -1.0f;
+			inst.fxParams[2]  = 1.0f;
+			inst.fxParams[3]  = timeSec;
+			inst.fireParams[0] = 1.0f;
+			inst.fireParams[1] = 1.40f;
+			inst.fireParams[2] = ( b.style == 1 ) ? 28.0f : 18.0f;
+			inst.fireParams[3] = ( b.style == 2 ) ? 0.35f : 0.04f;
 			re.AddFxInstances( c.spaceBeamShader, &inst, 1, RFX_FLAG_BLEND_ADDITIVE );
 		}
 
@@ -696,23 +708,28 @@ static void CIN_DrawSpaceScene( const cin_cache &c )
 		const auto &tev = rt.eval;
 		if ( tev.flying ) {
 			if ( re.AddFxInstances && c.spaceBeamShader ) {
+				const float headW = std::max( 1.5f, torp.radius * 0.75f );
 				refFxInstance_t tail{};
 				tail.posRadius[0] = tev.prevPos[0];
 				tail.posRadius[1] = tev.prevPos[1];
 				tail.posRadius[2] = tev.prevPos[2];
-				tail.posRadius[3] = std::max( 1.5f, torp.radius * 0.75f );
+				tail.posRadius[3] = headW * 0.35f;
 				tail.axisOrEnd[0] = tev.pos[0];
 				tail.axisOrEnd[1] = tev.pos[1];
 				tail.axisOrEnd[2] = tev.pos[2];
-				tail.axisOrEnd[3] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+				tail.axisOrEnd[3] = headW;
 				tail.color[0] = torp.color[0];
 				tail.color[1] = torp.color[1];
 				tail.color[2] = torp.color[2];
 				tail.color[3] = 0.92f;
-				tail.fxParams[0] = 8.0f;
-				tail.fxParams[1] = 12.0f;
-				tail.fxParams[2] = 1.65f;
-				tail.fxParams[3] = 0.0f;
+				tail.fxParams[0] = static_cast<float>( RFX_MODE_ENERGY_BEAM );
+				tail.fxParams[1] = -1.0f;
+				tail.fxParams[2] = 1.0f;
+				tail.fxParams[3] = static_cast<float>( c.spaceTimeMs ) * 0.001f;
+				tail.fireParams[0] = 1.0f;
+				tail.fireParams[1] = 1.65f;
+				tail.fireParams[2] = 24.0f;
+				tail.fireParams[3] = 0.0f;
 				re.AddFxInstances( c.spaceBeamShader, &tail, 1, RFX_FLAG_BLEND_ADDITIVE );
 			}
 			refEntity_t core{};
@@ -943,15 +960,15 @@ e_status CIN_RunCinematic( int handle )
 	}
 	c.lastTime = thisTime;
 
-	const int64_t movieTimeUs = CIN_ComputeMovieTimeUs( c, thisTime );
 	if ( sSpaceDir.paused ) {
-		// Freeze director playback clock while still rendering current frame live.
-		c.startTime += dtUs;
+		// Freeze director playback clock without letting decoupled audio override startTime.
+		c.startTime = thisTime - c.spaceTimeMs * DF3_USEC_PER_MSEC;
 	} else if ( std::fabs( sSpaceDir.rate - 1.0f ) > 1e-3f ) {
 		const int64_t scaledMs = static_cast<int64_t>( std::llround( (double)dtUs * (double)sSpaceDir.rate / (double)DF3_USEC_PER_MSEC ) );
 		c.spaceTimeMs = std::clamp<int64_t>( c.spaceTimeMs + scaledMs, 0, c.spaceScene->durationMs );
 		c.startTime = thisTime - c.spaceTimeMs * DF3_USEC_PER_MSEC;
 	} else {
+		const int64_t movieTimeUs = CIN_ComputeMovieTimeUs( c, thisTime );
 		c.spaceTimeMs = movieTimeUs / DF3_USEC_PER_MSEC;
 	}
 	CIN_AdvanceTimeline( c, c.spaceTimeMs * DF3_USEC_PER_MSEC );
@@ -1020,7 +1037,7 @@ static int CIN_PlayCinematicEx( const char *arg, int x, int y, int w, int h,
 	sSpaceDir.paused = false;
 	sSpaceDir.rate = 1.0f;
 	sSpaceDir.freecam = false;
-	c.buf = reinterpret_cast<byte *>( 1 ); // Sentinel: frame is rendered live in 3D.
+	c.buf = nullptr;
 	c.drawX = cls.glconfig.vidWidth;
 	c.drawY = cls.glconfig.vidHeight;
 	c.dirty = qfalse;
@@ -1260,7 +1277,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 			{
 				SCR_RunCinematic();
 			}
-			while (CL_handle >= 0 && cinTable[CL_handle].buf == nullptr && cinTable[CL_handle].status == FMV_PLAY);		// wait for first frame (load codebook and sound)
+			while (CL_handle >= 0 && !cinTable[CL_handle].spaceScene && cinTable[CL_handle].buf == nullptr && cinTable[CL_handle].status == FMV_PLAY);		// wait for first frame (load codebook and sound)
 
 			if (qbInGame)
 			{
@@ -1631,7 +1648,7 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 
 void CIN_UploadCinematic(int handle) {
 	if (handle >= 0 && handle < MAX_VIDEO_HANDLES) {
-		if (!cinTable[handle].buf) {
+		if (cinTable[handle].spaceScene || !cinTable[handle].buf) {
 			return;
 		}
 		if (cinTable[handle].playonwalls <= 0 && cinTable[handle].dirty) {
@@ -1682,8 +1699,12 @@ static void Cmd_CinPause_f( void ) {
 	} else {
 		sSpaceDir.paused = !sSpaceDir.paused;
 	}
+	cin_cache &c = cinTable[h];
+	// Detach decoupled audio clock on manual director pause so resume never snaps ahead.
+	CIN_DetachDecoupledAudio( c );
+	c.startTime = CIN_Now() - c.spaceTimeMs * DF3_USEC_PER_MSEC;
 	Com_Printf( "CIN-03: space cinematic %s at %lld ms\n",
-		sSpaceDir.paused ? "PAUSED" : "RESUMED", (long long)cinTable[h].spaceTimeMs );
+		sSpaceDir.paused ? "PAUSED" : "RESUMED", (long long)c.spaceTimeMs );
 }
 
 static void Cmd_CinSeek_f( void ) {
@@ -1698,6 +1719,7 @@ static void Cmd_CinSeek_f( void ) {
 		return;
 	}
 	cin_cache &c = cinTable[h];
+	CIN_DetachDecoupledAudio( c );
 	const int64_t targetMs = std::clamp<int64_t>( std::atoll( Cmd_Argv( 1 ) ), 0, c.spaceScene->durationMs );
 	c.spaceTimeMs = targetMs;
 	c.prevSpaceTimeMs = targetMs;
@@ -1713,6 +1735,10 @@ static void Cmd_CinRate_f( void ) {
 		return;
 	}
 	sSpaceDir.rate = std::clamp( Q_atof( Cmd_Argv( 1 ) ), 0.05f, 4.0f );
+	const int h = CIN_FindActiveSpaceHandle();
+	if ( h >= 0 && std::fabs( sSpaceDir.rate - 1.0f ) > 1e-3f ) {
+		CIN_DetachDecoupledAudio( cinTable[h] );
+	}
 	Com_Printf( "CIN-03: playback rate = %.2fx\n", sSpaceDir.rate );
 }
 
@@ -1750,6 +1776,7 @@ static void Cmd_CinShot_f( void ) {
 		Com_Printf( "cin_shot: unknown shot '%s'\n", arg );
 		return;
 	}
+	CIN_DetachDecoupledAudio( c );
 	c.spaceTimeMs = seekMs;
 	c.prevSpaceTimeMs = seekMs;
 	c.startTime = CIN_Now() - seekMs * DF3_USEC_PER_MSEC;

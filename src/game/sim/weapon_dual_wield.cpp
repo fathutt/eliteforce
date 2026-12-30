@@ -48,12 +48,18 @@ WeaponDualWield::~WeaponDualWield()
 //--------------------------------------------------------------
 void WeaponDualWield::AttachToOwner( weaponhand_t )
 {
-	_leftweapon->SetOwner(owner);
-	_rightweapon->SetOwner(owner);
-	_leftweapon->AttachGun( WEAPON_LEFT );
-	_rightweapon->AttachGun( WEAPON_RIGHT );
-	_rightweapon->ForceIdle();
-	_leftweapon->ForceIdle();
+	if ( _leftweapon )
+	{
+		_leftweapon->SetOwner( owner );
+		_leftweapon->AttachGun( WEAPON_LEFT );
+		_leftweapon->ForceIdle();
+	}
+	if ( _rightweapon )
+	{
+		_rightweapon->SetOwner( owner );
+		_rightweapon->AttachGun( WEAPON_RIGHT );
+		_rightweapon->ForceIdle();
+	}
 }
 
 //--------------------------------------------------------------

@@ -19,6 +19,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifdef HAZARD_SIM_MODULE
 #include "_pch_cpp.h"
 #include "archive.h"
+#include "campaign_mechanics.h"
 #include "entity.h"
 #include "player.h"
 #include "scriptslave.h"
@@ -88,29 +89,27 @@ void ZeroGSystem::BuildUpAlignmentQuat( const float magNormal[3], float outQuat[
 	if ( !outQuat ) return;
 	float n[3];
 	NormalizeOrUp( magNormal, n );
-	// Shortest-arc quaternion rotating world +Z (0,0,1) onto n.
-	const float dot = n[2];
-	if ( dot > 0.9999f )
+	// Use atan2(horizLen, n.z) to avoid 1+dot cancellation and premature X/Y axis flips near (0,0,-1).
+	const float horizLen = std::hypot( n[0], n[1] );
+	if ( horizLen <= 1e-6f )
 	{
-		outQuat[0] = 0.0f; outQuat[1] = 0.0f; outQuat[2] = 0.0f; outQuat[3] = 1.0f;
+		if ( n[2] >= 0.0f )
+		{
+			outQuat[0] = 0.0f; outQuat[1] = 0.0f; outQuat[2] = 0.0f; outQuat[3] = 1.0f;
+		}
+		else
+		{
+			outQuat[0] = 1.0f; outQuat[1] = 0.0f; outQuat[2] = 0.0f; outQuat[3] = 0.0f;
+		}
 		return;
 	}
-	if ( dot < -0.9999f )
-	{
-		// Exact 180-deg inverted ceiling: clean roll around world X axis.
-		outQuat[0] = 1.0f; outQuat[1] = 0.0f; outQuat[2] = 0.0f; outQuat[3] = 0.0f;
-		return;
-	}
-	// cross((0,0,1), n) = (-n.y, n.x, 0)
-	const float qx = -n[1];
-	const float qy = n[0];
-	const float qz = 0.0f;
-	const float qw = 1.0f + dot;
-	const float qLen = std::sqrt( qx * qx + qy * qy + qz * qz + qw * qw );
-	outQuat[0] = qx / qLen;
-	outQuat[1] = qy / qLen;
-	outQuat[2] = qz / qLen;
-	outQuat[3] = qw / qLen;
+	const float halfAngle = 0.5f * std::atan2( horizLen, n[2] );
+	const float s = std::sin( halfAngle ) / horizLen;
+	const float c = std::cos( halfAngle );
+	outQuat[0] = -n[1] * s;
+	outQuat[1] =  n[0] * s;
+	outQuat[2] =  0.0f;
+	outQuat[3] =  c;
 }
 
 void ZeroGSystem::RotateVecByQuat( const float q[4], const float v[3], float out[3] )
@@ -291,7 +290,15 @@ void ZeroGSystem::SetZoneVacuum( int zoneId, bool inVacuum )
 
 bool ZeroGSystem::IsZoneZeroG( int zoneId ) const
 {
-	if ( !EpsGridManager::Get().IsGravityPowered() )
+	bool epsActive = EpsGridManager::Get().IsEpsGridEnabled();
+#ifdef HAZARD_SIM_MODULE
+	const auto& cm = CampaignMechanicsManager::Get();
+	if ( !cm.ActiveMap().empty() && !cm.ActiveSpec().hasEpsGrid )
+	{
+		epsActive = false;
+	}
+#endif
+	if ( epsActive && !EpsGridManager::Get().IsGravityPowered() )
 	{
 		return true;
 	}
@@ -313,7 +320,15 @@ bool ZeroGSystem::IsZoneVacuum( int zoneId ) const
 
 bool ZeroGSystem::IsPointInZeroG( const float origin[3] ) const
 {
-	if ( !EpsGridManager::Get().IsGravityPowered() || globalZeroG_ )
+	bool epsActive = EpsGridManager::Get().IsEpsGridEnabled();
+#ifdef HAZARD_SIM_MODULE
+	const auto& cm = CampaignMechanicsManager::Get();
+	if ( !cm.ActiveMap().empty() && !cm.ActiveSpec().hasEpsGrid )
+	{
+		epsActive = false;
+	}
+#endif
+	if ( ( epsActive && !EpsGridManager::Get().IsGravityPowered() ) || globalZeroG_ )
 	{
 		return true;
 	}

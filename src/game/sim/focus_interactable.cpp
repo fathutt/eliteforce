@@ -13,6 +13,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <algorithm>
 #include <cmath>
 
+#ifdef HAZARD_SIM_MODULE
+#include "_pch_cpp.h"
+#include "archive.h"
+#endif
+
 namespace hz_sim
 {
 namespace
@@ -179,6 +184,47 @@ void FocusInteractableManager::SetCurrentFocus( const FocusedTargetState& state 
 const FocusedTargetState& FocusInteractableManager::GetCurrentFocus() const
 {
 	return current_;
+}
+
+void FocusInteractableManager::Archive( Archiver& arc )
+{
+#ifdef HAZARD_SIM_MODULE
+	int count = static_cast<int>( entries_.size() );
+	arc.ArchiveInteger( &count );
+	if ( arc.Loading() )
+	{
+		count = std::clamp( count, 0, 1024 );
+		entries_.clear();
+		entries_.resize( static_cast<size_t>( count ) );
+		current_ = FocusedTargetState{};
+	}
+	for ( int i = 0; i < count; ++i )
+	{
+		FocusInteractableEntry& e = entries_[static_cast<size_t>( i )];
+		arc.ArchiveInteger( &e.entNum );
+		for ( int c = 0; c < 3; ++c )
+		{
+			arc.ArchiveFloat( &e.worldPos[c] );
+		}
+		arc.ArchiveFloat( &e.maxRange );
+		unsigned mask = static_cast<unsigned>( e.actionMask );
+		arc.ArchiveUnsigned( &mask );
+		if ( arc.Loading() )
+		{
+			e.actionMask = static_cast<uint32_t>( mask );
+		}
+		int kindInt = static_cast<int>( e.primaryKind );
+		arc.ArchiveInteger( &kindInt );
+		if ( arc.Loading() )
+		{
+			e.primaryKind = static_cast<FocusInteractKind>( std::clamp( kindInt, 0, 15 ) );
+		}
+		arc.ArchiveInteger( &e.progressPct );
+		arc.ArchiveBool( &e.active );
+	}
+#else
+	(void)arc;
+#endif
 }
 
 } // namespace hz_sim

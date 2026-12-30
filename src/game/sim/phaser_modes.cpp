@@ -260,7 +260,9 @@ void TriggerCascadeResonatorArc( Weapon* weapon,
 								 const Vector& hitPos,
 								 float baseDamage )
 {
-	if ( !ProgressionSystem::Get().IsModuleEquipped( MODBIT_CASCADE_RESONATOR ) || baseDamage <= 0.0f )
+	if ( !owner || !owner->isSubclassOf( Player ) ||
+		 !ProgressionSystem::Get().IsModuleEquipped( MODBIT_CASCADE_RESONATOR ) ||
+		 baseDamage <= 0.0f )
 	{
 		return;
 	}
@@ -329,7 +331,8 @@ void ExecutePhaserKillCutter( Weapon* weapon,
 							  float range,
 							  float baseDamage )
 {
-	const bool cuttingCrystal = ProgressionSystem::Get().IsModuleEquipped( MODBIT_CUTTING_CRYSTAL );
+	const bool isPlayer = ( owner && owner->isSubclassOf( Player ) );
+	const bool cuttingCrystal = isPlayer && ProgressionSystem::Get().IsModuleEquipped( MODBIT_CUTTING_CRYSTAL );
 	const float killDamage = std::max( 4.5f, baseDamage * PhaserModeDamageMult( PhaserMode::Kill ) ) *
 							 ( cuttingCrystal ? 1.25f : 1.0f );
 	const float cutterDamage = ( cuttingCrystal ? 2.0f : 1.0f ) * std::max( 12.0f, killDamage * 2.5f );
@@ -352,12 +355,6 @@ void ExecutePhaserKillCutter( Weapon* weapon,
 			hitEnt->Damage( weapon, owner, cutterDamage, tr.endpos, forward, tr.plane.normal,
 							0, 0, MOD_VAPORIZE, tr.intersect.surface, tr.intersect.bone, weapon );
 		}
-		else if ( hitEnt->isSubclassOf( Door ) )
-		{
-			Event* useEv = new Event( EV_Activate );
-			useEv->AddEntity( owner );
-			hitEnt->ProcessEvent( useEv );
-		}
 	}
 
 	BulletAttack( pos, forward, right, up, range, killDamage, 20.0f, 0,
@@ -375,7 +372,8 @@ void ExecutePhaserWideBeam( Weapon* weapon,
 							const Vector& forward,
 							float baseDamage )
 {
-	const bool wideLens = ProgressionSystem::Get().IsModuleEquipped( MODBIT_WIDE_PHASER_LENS );
+	const bool isPlayer = ( owner && owner->isSubclassOf( Player ) );
+	const bool wideLens = isPlayer && ProgressionSystem::Get().IsModuleEquipped( MODBIT_WIDE_PHASER_LENS );
 	const float range = PhaserModeConeRange( PhaserMode::WideBeam, wideLens );
 	const float coneHalfDeg = PhaserModeConeDeg( PhaserMode::WideBeam, wideLens ) * 0.5f;
 	const float decloakSec = wideLens ? 5.8f : 4.0f;
@@ -389,26 +387,38 @@ void ExecutePhaserWideBeam( Weapon* weapon,
 	{
 		if ( ent != owner && ent->takedamage && !ent->deadflag )
 		{
-			const float tgtArr[3] = { ent->centroid.x, ent->centroid.y, ent->centroid.z };
-			if ( IsWithinWideBeamCone( orgArr, fwdArr, tgtArr, range, coneHalfDeg ) )
+			bool skipFriendly = false;
+			if ( ent->isSubclassOf( Actor ) )
 			{
-				const trace_t los = G_Trace( pos, vec_zero, vec_zero, ent->centroid, owner, MASK_OPAQUE, false, "WideBeamLOS" );
-				if ( los.fraction >= 0.99f || ( los.ent && los.ent->entity == ent ) )
+				const Actor* act = static_cast<const Actor*>( ent );
+				if ( act->actortype == IS_TEAMMATE || act->actortype == IS_FRIEND || act->actortype == IS_CIVILIAN )
 				{
-					Vector pushDir = ent->centroid - pos;
-					pushDir.normalize();
-					ent->Damage( weapon, owner, sweepDmg, ent->centroid, pushDir, -pushDir, 80, 0,
-								 MOD_PHASER, -1, -1, weapon );
+					skipFriendly = true;
+				}
+			}
+			if ( !skipFriendly )
+			{
+				const float tgtArr[3] = { ent->centroid.x, ent->centroid.y, ent->centroid.z };
+				if ( IsWithinWideBeamCone( orgArr, fwdArr, tgtArr, range, coneHalfDeg ) )
+				{
+					const trace_t los = G_Trace( pos, vec_zero, vec_zero, ent->centroid, owner, MASK_OPAQUE, false, "WideBeamLOS" );
+					if ( los.fraction >= 0.99f || ( los.ent && los.ent->entity == ent ) )
+					{
+						Vector pushDir = ent->centroid - pos;
+						pushDir.normalize();
+						ent->Damage( weapon, owner, sweepDmg, ent->centroid, pushDir, -pushDir, 80, 0,
+									 MOD_PHASER, -1, -1, weapon );
 
-					if ( ent->isSubclassOf( Actor ) )
-					{
-						Actor* act = static_cast<Actor*>( ent );
-						CloakSystemManager::Get().TriggerWideBeamDecloak( act->entnum, decloakSec );
-						act->Push( pushDir * 220.0f );
-					}
-					else if ( !ent->isSubclassOf( BorgAlcove ) )
-					{
-						BorgAlcoveRegistry::Get().ApplyDamage( ent->entnum, sweepDmg * 0.5f );
+						if ( ent->isSubclassOf( Actor ) )
+						{
+							Actor* act = static_cast<Actor*>( ent );
+							CloakSystemManager::Get().TriggerWideBeamDecloak( act->entnum, decloakSec );
+							act->Push( pushDir * 220.0f );
+						}
+						else if ( !ent->isSubclassOf( BorgAlcove ) )
+						{
+							BorgAlcoveRegistry::Get().ApplyDamage( ent->entnum, sweepDmg * 0.5f );
+						}
 					}
 				}
 			}
@@ -437,21 +447,33 @@ void ExecutePhaserOverload( Weapon* weapon,
 	{
 		if ( ent != owner && ent->takedamage && !ent->deadflag )
 		{
-			const trace_t los = G_Trace( blastOrigin, vec_zero, vec_zero, ent->centroid, weapon, MASK_OPAQUE, false, "PhaserOverloadLOS" );
-			if ( los.fraction >= 0.99f || ( los.ent && los.ent->entity == ent ) )
+			bool skipFriendly = false;
+			if ( ent->isSubclassOf( Actor ) )
 			{
-				const float dist = Vector( ent->centroid - blastOrigin ).length();
-				if ( dist <= 220.0f )
+				const Actor* act = static_cast<const Actor*>( ent );
+				if ( act->actortype == IS_TEAMMATE || act->actortype == IS_FRIEND || act->actortype == IS_CIVILIAN )
 				{
-					const float falloff = std::max( 0.25f, 1.0f - ( dist / 220.0f ) );
-					const float dmg = 180.0f * falloff;
-					Vector dir = ent->centroid - blastOrigin;
-					dir.normalize();
-					ent->Damage( weapon, owner, dmg, ent->centroid, dir, -dir, 260, 0,
-								 MOD_EXPLOSION, -1, -1, weapon );
-					if ( !ent->isSubclassOf( BorgAlcove ) )
+					skipFriendly = true;
+				}
+			}
+			if ( !skipFriendly )
+			{
+				const trace_t los = G_Trace( blastOrigin, vec_zero, vec_zero, ent->centroid, weapon, MASK_OPAQUE, false, "PhaserOverloadLOS" );
+				if ( los.fraction >= 0.99f || ( los.ent && los.ent->entity == ent ) )
+				{
+					const float dist = Vector( ent->centroid - blastOrigin ).length();
+					if ( dist <= 220.0f )
 					{
-						BorgAlcoveRegistry::Get().ApplyDamage( ent->entnum, dmg );
+						const float falloff = std::max( 0.25f, 1.0f - ( dist / 220.0f ) );
+						const float dmg = 180.0f * falloff;
+						Vector dir = ent->centroid - blastOrigin;
+						dir.normalize();
+						ent->Damage( weapon, owner, dmg, ent->centroid, dir, -dir, 260, 0,
+									 MOD_EXPLOSION, -1, -1, weapon );
+						if ( !ent->isSubclassOf( BorgAlcove ) )
+						{
+							BorgAlcoveRegistry::Get().ApplyDamage( ent->entnum, dmg );
+						}
 					}
 				}
 			}

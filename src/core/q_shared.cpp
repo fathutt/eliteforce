@@ -705,8 +705,8 @@ FIXME: make this buffer size safe someday
 char * QDECL va( const char *format, ... )
 {
 	va_list		argptr;
-	static char	string[MAX_VA_BUFFERS][MAX_VA_STRING];	// in case va is called by nested functions
-	static unsigned int	index = 0;
+	thread_local char	string[MAX_VA_BUFFERS][MAX_VA_STRING];	// thread-safe nested va() ring
+	thread_local unsigned int	index = 0;
 	char		*buf;
 
 	va_start( argptr, format );
@@ -813,6 +813,12 @@ void Info_NextPair( const char **head, char key[MAX_INFO_KEY], char value[MAX_IN
 	char	*o;
 	const char	*s;
 
+	if ( !head || !*head ) {
+		key[0] = 0;
+		value[0] = 0;
+		return;
+	}
+
 	s = *head;
 
 	if ( *s == '\\' ) {
@@ -822,20 +828,28 @@ void Info_NextPair( const char **head, char key[MAX_INFO_KEY], char value[MAX_IN
 	value[0] = 0;
 
 	o = key;
+	char *keyEnd = key + MAX_INFO_KEY - 1;
 	while ( *s != '\\' ) {
 		if ( !*s ) {
 			*o = 0;
 			*head = s;
 			return;
 		}
-		*o++ = *s++;
+		if ( o < keyEnd ) {
+			*o++ = *s;
+		}
+		s++;
 	}
 	*o = 0;
 	s++;
 
 	o = value;
+	char *valEnd = value + MAX_INFO_VALUE - 1;
 	while ( *s != '\\' && *s ) {
-		*o++ = *s++;
+		if ( o < valEnd ) {
+			*o++ = *s;
+		}
+		s++;
 	}
 	*o = 0;
 

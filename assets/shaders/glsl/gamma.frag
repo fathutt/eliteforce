@@ -91,7 +91,7 @@ void main() {
 
 	if ( gamma != 1.0 )
 	{
-		base = pow( base, vec3( gamma ) );
+		base = pow( max( base, vec3( 0.0 ) ), vec3( gamma ) );
 	}
 
 	out_color = vec4( base, 1 );

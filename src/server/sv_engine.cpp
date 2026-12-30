@@ -66,6 +66,7 @@ int gServerCmdSeq = 0;
 int gLastClientCmdNum = 0;
 int gSnapshotMsgNum = 0;
 int64_t gAccumUsec = 0;
+int64_t gLastSnapTimeUs = 0;
 
 // Latest player input sampled from LocalLink UserMove packets.
 signed char gFwdMove = 0;
@@ -210,6 +211,36 @@ std::string ResolveEf2SaveDir()
 	return ( fs::path( ResolveEf2DataDir() ) / "saves" ).string();
 }
 
+bool IsValidSaveSlotName( const char *slot )
+{
+	if ( !slot || !*slot )
+		return false;
+	if ( std::strcmp( slot, "." ) == 0 || std::strcmp( slot, ".." ) == 0 || std::strstr( slot, ".." ) != nullptr )
+		return false;
+	for ( const char *p = slot; *p; ++p )
+	{
+		if ( *p == '/' || *p == '\\' || *p == ':' || (unsigned char)*p < 0x20 )
+			return false;
+	}
+	return true;
+}
+
+fs::path ResolveExistingSavePath( const char *name, const char *ext )
+{
+	if ( !IsValidSaveSlotName( name ) )
+		return {};
+	std::error_code ec;
+	const fs::path base = fs::path( ResolveEf2SaveDir() );
+	const fs::path flat = base / ( std::string( name ) + ext );
+	if ( fs::is_regular_file( flat, ec ) )
+		return flat;
+	// Legacy fallback for saves previously written under <homepath>/saves/saves/.
+	const fs::path nested = base / "saves" / ( std::string( name ) + ext );
+	if ( fs::is_regular_file( nested, ec ) )
+		return nested;
+	return {};
+}
+
 void SendGamestateToClient()
 {
 	const auto st = gHazardServer.GetStats();
@@ -228,6 +259,7 @@ void SendGamestateToClient()
 	Info_SetValueForKey( srvInfo, "sv_maxclients", "1" );
 	msg.gamestate.levelState.serverInfo = srvInfo;
 
+	gLastSnapTimeUs = 0;
 	LocalLink_SendToClient( std::move( msg ) );
 	gGamestateSent = true;
 }
@@ -241,7 +273,11 @@ void SendSnapshotToClient()
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Snapshot;
 	msg.snapshot.reliableAcknowledge = gLastClientCmdNum;
-	msg.snapshot.serverTime = (int64_t)st.levelTimeMs * 1000LL;
+	int64_t snapTimeUs = (int64_t)st.levelTimeMs * 1000LL;
+	if ( snapTimeUs < gLastSnapTimeUs )
+		snapTimeUs = gLastSnapTimeUs;
+	gLastSnapTimeUs = snapTimeUs;
+	msg.snapshot.serverTime = snapTimeUs;
 	msg.snapshot.messageNum = ++gSnapshotMsgNum;
 	msg.snapshot.cmdNum = gLastClientCmdNum;
 	msg.snapshot.snapFlags = 0;
@@ -365,7 +401,7 @@ hz_sv::HostEnv MakeEngineHostEnv( const df3::CampaignConfig &cfg )
 	return env;
 }
 
-bool SpawnEf2Map( const char *rawMap, bool enableCheats )
+bool SpawnEf2Map( const char *rawMap, bool enableCheats, bool isTransition = false )
 {
 	if ( !rawMap || !*rawMap )
 	{
@@ -477,6 +513,20 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 			Com_DPrintf( "%s", line.c_str() );
 	} );
 
+	const fs::path persistantPath = fs::path( saveDir ) / "persistant.dat";
+	bool wrotePersistant = false;
+	if ( isTransition && gHazardServer.IsMapLoaded() )
+	{
+		wrotePersistant = gHazardServer.WritePersistant( "persistant.dat", false );
+	}
+	else if ( !isTransition )
+	{
+		// Fresh New Game / direct map launch: wipe cross-map persistence and reset fgame singletons.
+		fs::remove( persistantPath, ec );
+		if ( gHazardServer.IsInitialized() )
+			gHazardServer.Shutdown();
+	}
+
 	std::string err;
 	if ( gHazardServer.IsInitialized() && gHazardServer.DataDir() != dataDir )
 		gHazardServer.Shutdown();
@@ -511,6 +561,9 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 		return false;
 	}
 
+	if ( isTransition && ( wrotePersistant || fs::is_regular_file( persistantPath, ec ) ) )
+		gHazardServer.ReadPersistant( "persistant.dat", false );
+
 	hz_sv::SetActiveServer( &gHazardServer );
 	const bool wasConnected = gClientConnected;
 	gSvInitialized = true;
@@ -520,6 +573,7 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 	gLastClientCmdNum = 0;
 	gSnapshotMsgNum = 0;
 	gAccumUsec = 0;
+	gLastSnapTimeUs = 0;
 	gFwdMove = 0;
 	gRightMove = 0;
 	gUpMove = 0;
@@ -553,12 +607,17 @@ bool SpawnEf2Map( const char *rawMap, bool enableCheats )
 
 void SV_Map_f()
 {
-	SpawnEf2Map( Cmd_Argv( 1 ), false );
+	const char *cmd = Cmd_Argv( 0 );
+	const bool isTransition = cmd && (
+		!Q_stricmp( cmd, "gamemap" ) ||
+		!Q_stricmp( cmd, "changelevel" ) ||
+		!Q_stricmp( cmd, "maptransition" ) );
+	SpawnEf2Map( Cmd_Argv( 1 ), false, isTransition );
 }
 
 void SV_DevMap_f()
 {
-	SpawnEf2Map( Cmd_Argv( 1 ), true );
+	SpawnEf2Map( Cmd_Argv( 1 ), true, false );
 }
 
 void SV_KillServer_f()
@@ -588,10 +647,19 @@ void SV_Save_f()
 		return;
 	}
 	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
-	std::string err;
-	if ( gHazardServer.WriteLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
+	if ( !IsValidSaveSlotName( slot ) )
 	{
-		const fs::path metaPath = fs::path( ResolveEf2SaveDir() ) / "saves" / ( std::string( slot ) + ".map" );
+		Com_Printf( S_COLOR_RED "Save failed: invalid save slot name '%s'\n", slot );
+		return;
+	}
+	std::string err;
+	const std::string relSav = std::string( slot ) + ".sav";
+	if ( gHazardServer.WriteLevelSave( relSav, err ) )
+	{
+		const fs::path metaPath = fs::path( ResolveEf2SaveDir() ) / ( std::string( slot ) + ".map" );
+		std::error_code ec;
+		if ( metaPath.has_parent_path() )
+			fs::create_directories( metaPath.parent_path(), ec );
 		if ( FILE *mf = std::fopen( metaPath.string().c_str(), "wb" ) )
 		{
 			const std::string mn = gHazardServer.GetStats().mapName;
@@ -617,20 +685,28 @@ void SV_EfDiagDump_f()
 void SV_Load_f()
 {
 	const char *slot = ( Cmd_Argc() > 1 && Cmd_Argv( 1 )[0] ) ? Cmd_Argv( 1 ) : "quick";
-	const fs::path metaPath = fs::path( ResolveEf2SaveDir() ) / "saves" / ( std::string( slot ) + ".map" );
-	std::string savedMap;
-	if ( FILE *mf = std::fopen( metaPath.string().c_str(), "rb" ) )
+	if ( !IsValidSaveSlotName( slot ) )
 	{
-		char buf[128] = {};
-		const size_t n = std::fread( buf, 1, sizeof( buf ) - 1, mf );
-		std::fclose( mf );
-		savedMap.assign( buf, n );
-		while ( !savedMap.empty() && ( savedMap.back() == '\r' || savedMap.back() == '\n' ) )
-			savedMap.pop_back();
+		Com_Printf( S_COLOR_RED "Load failed: invalid save slot name '%s'\n", slot );
+		return;
+	}
+	const fs::path metaPath = ResolveExistingSavePath( slot, ".map" );
+	std::string savedMap;
+	if ( !metaPath.empty() )
+	{
+		if ( FILE *mf = std::fopen( metaPath.string().c_str(), "rb" ) )
+		{
+			char buf[128] = {};
+			const size_t n = std::fread( buf, 1, sizeof( buf ) - 1, mf );
+			std::fclose( mf );
+			savedMap.assign( buf, n );
+			while ( !savedMap.empty() && ( savedMap.back() == '\r' || savedMap.back() == '\n' ) )
+				savedMap.pop_back();
+		}
 	}
 	if ( !savedMap.empty() && ( !gHazardServer.IsMapLoaded() || gHazardServer.GetStats().mapName != savedMap ) )
 	{
-		if ( !SpawnEf2Map( savedMap.c_str(), false ) )
+		if ( !SpawnEf2Map( savedMap.c_str(), false, false ) )
 			return;
 	}
 	if ( !gHazardServer.IsMapLoaded() )
@@ -638,9 +714,31 @@ void SV_Load_f()
 		Com_Printf( "Cannot load: load a map first or use map <name>.\n" );
 		return;
 	}
+	std::string relSav = std::string( slot ) + ".sav";
+	const fs::path resolvedSav = ResolveExistingSavePath( slot, ".sav" );
+	const fs::path legacySav = fs::path( ResolveEf2SaveDir() ) / "saves" / relSav;
+	if ( !resolvedSav.empty() && resolvedSav == legacySav )
+		relSav = std::string( "saves/" ) + slot + ".sav";
+
 	std::string err;
-	if ( gHazardServer.ReadLevelSave( std::string( "saves/" ) + slot + ".sav", err ) )
+	if ( gHazardServer.ReadLevelSave( relSav, err ) )
+	{
+		// Re-sync client snapshot clock after ReadLevelSave restores levelTimeMs so
+		// cl.frame.serverTime never jumps backwards past cl.oldFrameServerTime.
+		gAccumUsec = 0;
+		gLastSnapTimeUs = 0;
+		if ( gClientConnected )
+		{
+			LocalLink_Clear();
+			++gServerId;
+			if ( gServerId == 0 )
+				gServerId = 1;
+			Cvar_Set( "sv_serverid", va( "%i", gServerId ) );
+			SendGamestateToClient();
+			SendSnapshotToClient();
+		}
 		Com_Printf( "Loaded EF2 game from saves/%s.sav\n", slot );
+	}
 	else
 		Com_Printf( S_COLOR_RED "Load failed: %s\n", err.c_str() );
 }
@@ -685,7 +783,11 @@ void SV_Init( void )
 void SV_Shutdown( const char *finalmsg )
 {
 	if ( !gSvInitialized && ( !com_sv_running || !com_sv_running->integer ) )
+	{
+		if ( gHazardServer.IsInitialized() )
+			gHazardServer.Shutdown();
 		return;
+	}
 
 	if ( gClientConnected && !com_errorEntered )
 	{
@@ -703,11 +805,12 @@ void SV_Shutdown( const char *finalmsg )
 
 	hz_sv::SetActiveServer( nullptr );
 	S_SetHelmetFilter( false );
-	gHazardServer.UnloadMap();
+	gHazardServer.Shutdown();
 	CM_ClearMap();
 	gSvInitialized = false;
 	gClientConnected = false;
 	gGamestateSent = false;
+	gLastSnapTimeUs = 0;
 	Cvar_Set( "sv_running", "0" );
 }
 
@@ -937,34 +1040,23 @@ qboolean SV_GetHotReloadViewpos( char *mapName, int mapNameSize, int *serverId, 
 
 void SG_Shutdown() {}
 
-static fs::path ResolveExistingSavePath( const char *name, const char *ext )
-{
-	std::error_code ec;
-	const fs::path base = fs::path( ResolveEf2SaveDir() );
-	const fs::path nested = base / "saves" / ( std::string( name ) + ext );
-	if ( fs::is_regular_file( nested, ec ) )
-		return nested;
-	const fs::path flat = base / ( std::string( name ) + ext );
-	if ( fs::is_regular_file( flat, ec ) )
-		return flat;
-	return {};
-}
-
 void SG_WipeSavegame( const char *name )
 {
-	if ( !name || !*name )
+	if ( !IsValidSaveSlotName( name ) )
 		return;
 	std::error_code ec;
 	const fs::path base = fs::path( ResolveEf2SaveDir() );
-	fs::remove( base / "saves" / ( std::string( name ) + ".sav" ), ec );
-	fs::remove( base / "saves" / ( std::string( name ) + ".map" ), ec );
 	fs::remove( base / ( std::string( name ) + ".sav" ), ec );
+	fs::remove( base / ( std::string( name ) + ".sav.hzmeta" ), ec );
 	fs::remove( base / ( std::string( name ) + ".map" ), ec );
+	fs::remove( base / "saves" / ( std::string( name ) + ".sav" ), ec );
+	fs::remove( base / "saves" / ( std::string( name ) + ".sav.hzmeta" ), ec );
+	fs::remove( base / "saves" / ( std::string( name ) + ".map" ), ec );
 }
 
-qboolean SG_GameAllowedToSaveHere( qboolean /*inCamera*/ )
+qboolean SG_GameAllowedToSaveHere( qboolean inCamera )
 {
-	return gHazardServer.IsMapLoaded() ? qtrue : qfalse;
+	return gHazardServer.IsSaveAllowed( inCamera != qfalse ) ? qtrue : qfalse;
 }
 
 int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment, char *sMapName )

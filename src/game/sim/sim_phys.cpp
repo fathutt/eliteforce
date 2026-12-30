@@ -22,6 +22,7 @@
 #include "actor.h"
 #include "vehicle.h"
 #include "weaputils.h"
+#include "sim_utils.h"
 
 /*
 
@@ -49,11 +50,6 @@ typedef struct
 	Vector		angles;
 	float		deltayaw;
 } pushed_t;
-
-static std::vector<pushed_t> pushed;
-static std::vector<int> sPushTouch;
-
-Entity *obstacle;
 
 /*
 ============
@@ -635,7 +631,8 @@ Objects need to be moved back on a failed push,
 otherwise riders would continue to slide.
 ============
 */
-qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pusheramove )
+qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pusheramove,
+	std::vector<pushed_t> &pushed, Entity *&obstacle )
 {
 	Entity		*check, *block;
 	gentity_t   *edict;
@@ -648,8 +645,8 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 	float			mat[ 3 ][ 3 ];
 	float       radius;
 	int         i, num;
-	if ( sPushTouch.size() < MAX_GENTITIES )
-		sPushTouch.resize( MAX_GENTITIES );
+	ScopedAreaTouchScratch pushTouchScratch;
+	std::vector<int> &sPushTouch = pushTouchScratch.buf;
 	gentity_t   *next;
 	
 	// save the pusher's original position
@@ -712,9 +709,9 @@ qboolean G_Push( Entity *pusher, const Vector &pushermove, const Vector &pushera
 					break;
 			}
 			
-			if ( i == num )
+			if ( i == num && num < MAX_GENTITIES )
 			{
-				sPushTouch[ num ] = check->edict - g_entities;
+				sPushTouch[ num ] = static_cast<int>( check->edict - g_entities );
 				num++;
 			}
 		}
@@ -913,17 +910,19 @@ qboolean G_PushMove( Entity *ent, const Vector &move, const Vector &amove )
 	Entity *part;
 	Vector m, a;
 	Event	 *ev;
+	std::vector<pushed_t> pushed;
+	Entity *obstacle = NULL;
 	
 	m = move;
 	a = amove;
 	
-	pushed.clear();
+	pushed.reserve( 16 );
 	
 	part = ent;
 	
 	while( part )
 	{
-		if ( !G_Push( part, m, a ) )
+		if ( !G_Push( part, m, a, pushed, obstacle ) )
 		{
 			// move was blocked
 			// call the pusher's "blocked" function
@@ -985,13 +984,15 @@ void G_Physics_Pusher( Entity *ent )
 	// make sure all team slaves can move before commiting
 	// any moves or calling any think functions
 	// if the move is blocked, all moved objects will be backed out
-	pushed.clear();
+	std::vector<pushed_t> pushed;
+	Entity *obstacle = NULL;
+	pushed.reserve( 16 );
 	while( part )
 	{
 		move  = part->velocity  * level.frametime;
 		amove = part->avelocity * level.frametime;
 		
-		if ( !G_Push( part, move, amove ) )
+		if ( !G_Push( part, move, amove, pushed, obstacle ) )
 		{
 			// move was blocked
 			break;

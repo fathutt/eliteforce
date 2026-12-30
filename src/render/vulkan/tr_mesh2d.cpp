@@ -307,7 +307,7 @@ qboolean RE_UpdateRawImage( qhandle_t hShader, const byte *rgba, int width, int 
 		return qfalse;
 	}
 
-	vk_upload_image_prepared( image, (byte *)rgba );
+	vk_replace_image_prepared( image, (byte *)rgba );
 
 	return qtrue;
 }

@@ -618,7 +618,7 @@ bool ReadBytes(const uint8_t* data,
 			out.grid.indices.resize(indexCount);
 			for (uint32_t i = 0; i < indexCount; ++i)
 			{
-				if (!r.U32(out.grid.indices[i]) || (paletteCount > 0 && out.grid.indices[i] >= paletteCount))
+				if (!r.U32(out.grid.indices[i]) || paletteCount == 0 || out.grid.indices[i] >= paletteCount)
 				{
 					err = "DFL GRID index out of palette range";
 					return false;

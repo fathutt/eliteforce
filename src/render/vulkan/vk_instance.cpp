@@ -123,9 +123,9 @@ static void vk_create_instance( void )
 
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     appInfo.pNext = nullptr;
-    appInfo.pApplicationName = "EternalJK";
+    appInfo.pApplicationName = "Hazard Engine";
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
-    appInfo.pEngineName = "Quake3";
+    appInfo.pEngineName = "Hazard Engine";
     appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
 	// DF3 targets Vulkan 1.3: dynamic rendering, synchronization2, descriptor
 	// indexing and timeline semaphores are all core there, so none of them needs

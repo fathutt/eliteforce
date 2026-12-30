@@ -1214,15 +1214,16 @@ void Interpreter::Execute( Event * )
 			
 		case OP_STORE_S:
 		{
-            if ( st->b == OFS_RETURN )
-			{
-				// always use a static string for return values so that we
-				// don't have to worry about freeing it up
-				writeInt( st->b, 0 );
-			}
 			const int sa = readStringIdx( st->a );
+			if ( st->b == OFS_RETURN )
+			{
+				// Use dedicated return string slot instead of mutating shared empty slot 0.
+				const str srcCopy = program->strings[ sa ].s;
+				program->setString( OFS_RETURN, srcCopy.c_str() );
+				break;
+			}
 			const int sb = readStringIdx( st->b );
-            program->strings[ sb ] = program->strings[ sa ];
+			program->strings[ sb ] = program->strings[ sa ];
 			break;
 		}
 			
@@ -1236,23 +1237,22 @@ void Interpreter::Execute( Event * )
 			
 		case OP_STORE_FTOS:
 		{
-            if ( st->b == OFS_RETURN )
-			{
-				// always use a static string for return values so that we
-				// don't have to worry about freeing it up
-				writeInt( st->b, 0 );
-			}
 			const float fa = readFloat( st->a );
-            if ( fa == ( float )( int )fa )
+			if ( fa == ( float )( int )fa )
 			{
 				snprintf( text, sizeof( text ), "%d", ( int )fa );
 			}
-            else
+			else
 			{
 				snprintf( text, sizeof( text ), "%f", fa );
 			}
+			if ( st->b == OFS_RETURN )
+			{
+				program->setString( OFS_RETURN, text );
+				break;
+			}
 			const int sb = readStringIdx( st->b );
-            program->strings[ sb ].s = text;
+			program->strings[ sb ].s = text;
 			break;
 		}
 			
@@ -1413,52 +1413,51 @@ void Interpreter::Execute( Event * )
 						
 						if ( n )
 						{
-							ev = EventForFunction( newf, st->c );
-							for( i = 1; i < n; i++ ) 
+							// Snapshot targets via SafePtr so mid-iteration removals cannot invalidate entries.
+							std::vector<SafePtr<Entity>> targets;
+							targets.reserve( static_cast<size_t>( n ) );
+							for ( i = 1; i <= n; i++ )
 							{
-								ent = list->list.ObjectAt( i );
+								targets.emplace_back( list->list.ObjectAt( i ) );
+							}
+
+							ev = EventForFunction( newf, st->c );
+							const char *evName = ev->getName();
+							bool evConsumed = false;
+							for ( size_t ti = 0; ti < targets.size(); ti++ )
+							{
+								ent = targets[ ti ];
+								if ( !ent )
+								{
+									continue;
+								}
+								const bool isLast = ( ti + 1 == targets.size() );
 								if ( ent->ValidEvent( newf->eventnum ) )
 								{
 									if ( !updateList.ObjectInList( ent->entnum ) )
 									{
 										updateList.AddObject( ent->entnum );
-										
-										// Tell the object that we're about to send it some orders
 										ent->ProcessEvent( EV_ScriptSlave_NewOrders );
 									}
-									
-									ent->ProcessEvent( new Event( ev ) );
-									
-									if ( scr_printeventcalls->integer )										
-										gi.Printf( "event call - %s.%s\n", ent->targetname.c_str(), ev->getName() );
+
+									Event *callEv = ( isLast && !evConsumed ) ? ev : new Event( ev );
+									if ( callEv == ev )
+									{
+										evConsumed = true;
+									}
+									ent->ProcessEvent( callEv );
+
+									if ( scr_printeventcalls->integer )
+										gi.Printf( "event call - %s.%s\n", ent->targetname.c_str(), evName );
 								}
 								else
 								{
-									ev->Error( "Entity '%s'(%d) cannot process event %s\n", 
-										ent->targetname.c_str(), ent->entnum, ev->getName() );
+									ev->Error( "Entity '%s'(%d) cannot process event %s\n",
+										ent->targetname.c_str(), ent->entnum, evName );
 								}
 							}
-							
-							ent = list->list.ObjectAt( i );
-							if ( ent->ValidEvent( newf->eventnum ) )
+							if ( !evConsumed )
 							{
-								if ( !updateList.ObjectInList( ent->entnum ) )
-								{
-									updateList.AddObject( ent->entnum );
-									
-									// Tell the object that we're about to send it some orders
-									ent->ProcessEvent( EV_ScriptSlave_NewOrders );
-								}
-								
-								ent->ProcessEvent( ev );
-								
-								if ( scr_printeventcalls->integer )
-									gi.Printf( "event call - %s.%s\n", ent->targetname.c_str(), ev->getName() );
-							}
-							else
-							{
-								ev->Error( "Entity '%s'(%d) cannot process event %s\n", 
-									ent->targetname.c_str(), ent->entnum, ev->getName() );
 								delete ev;
 							}
 						}
@@ -1577,33 +1576,38 @@ void Interpreter::Execute( Event * )
 				}
 				if ( localstack_type[ srcIdx ] == ev_string )
 				{
-					// always use a static string for return values so that we
-					// don't have to worry about freeing it up
-					program->setInteger( OFS_RETURN, 0 );
+					// Copy local string to OFS_RETURN before LeaveFunction() frees local slots.
+					const int sidx = localstack[ srcIdx ];
+					if ( sidx < 0 || static_cast<size_t>( sidx ) >= program->strings.size() )
+					{
+						RunError( "Execute: return string index %d out of range", sidx );
+						return;
+					}
+					const str retCopy = program->strings[ sidx ].s;
+					program->setString( OFS_RETURN, retCopy.c_str() );
 				}
 				else
 				{
-					if ( srcIdx + 2 >= LOCALSTACK_SIZE )
+					// Clamp copy count so 1-float scalars near localstack top never abort.
+					const int count = ( srcIdx + 2 < LOCALSTACK_SIZE ) ? 3 : ( LOCALSTACK_SIZE - srcIdx );
+					for ( int k = 0; k < 3; k++ )
 					{
-						RunError( "Execute: return vector localstack out of bounds (%d)", srcIdx );
-						return;
+						program->setInteger( OFS_RETURN + k, ( k < count ) ? localstack[ srcIdx + k ] : 0 );
 					}
-					// Copy raw 32-bit values via bit_cast-clean setter to preserve int/float bits.
-					program->setInteger( OFS_RETURN + 0, localstack[ srcIdx + 0 ] );
-					program->setInteger( OFS_RETURN + 1, localstack[ srcIdx + 1 ] );
-					program->setInteger( OFS_RETURN + 2, localstack[ srcIdx + 2 ] );
 				}
 			}
 			else if ( st->a != 0 )
 			{
-				if ( st->a + 2 >= MAX_REGS )
+				if ( st->a >= MAX_REGS )
 				{
 					RunError( "Execute: return pr_globals out of bounds (%d)", st->a );
 					return;
 				}
-				program->setInteger( OFS_RETURN + 0, program->getInteger( st->a + 0 ) );
-				program->setInteger( OFS_RETURN + 1, program->getInteger( st->a + 1 ) );
-				program->setInteger( OFS_RETURN + 2, program->getInteger( st->a + 2 ) );
+				const int count = ( st->a + 2 < MAX_REGS ) ? 3 : ( MAX_REGS - st->a );
+				for ( int k = 0; k < 3; k++ )
+				{
+					program->setInteger( OFS_RETURN + k, ( k < count ) ? program->getInteger( st->a + k ) : 0 );
+				}
 			}
 			 
 			instruction_pointer = LeaveFunction();

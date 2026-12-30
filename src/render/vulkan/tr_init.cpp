@@ -1321,7 +1321,7 @@ void R_Register( void )
 		{ &r_fullscreenRenderer, "r_fullscreen", "0", CVAR_ARCHIVE, "0 windowed, non-zero fullscreen" },
 		{ &r_customwidthRenderer, "r_customwidth", "1600", CVAR_ARCHIVE, "window width in pixels, used when r_mode is -1" },
 		{ &r_customheightRenderer, "r_customheight", "1024", CVAR_ARCHIVE, "window height in pixels, used when r_mode is -1" },
-		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "display gamma, 0.5 to 3" },
+		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "display gamma, 0.5 to 3", 0.5f, 3.0f, qfalse },
 		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "scales entity ambient light from the light grid; -1 forces fullbright instead" },
 		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "scales the directed light on entities; 1 leaves the grid's own value" },
 

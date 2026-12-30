@@ -311,8 +311,10 @@ qboolean Com_SelectGame( const char *gameId )
 	const qboolean hadGame = Com_GameChosen();
 	if ( hadGame ) {
 		Com_WriteConfiguration();
-		SV_Shutdown( "Switching game" );
 	}
+	// Always tear down any initialized server/fgame instance on game switch so
+	// ProgressionSystem and GameplayManager cannot leak across ef1 <-> ef2.
+	SV_Shutdown( "Switching game" );
 
 	CL_PrepareGameSwitch( hadGame );
 	CM_ClearMap();
@@ -879,7 +881,7 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 	while(*filter) {
 		if (*filter == '*') {
 			filter++;
-			for (i = 0; *filter; i++) {
+			for (i = 0; *filter && i < (int)sizeof(buf) - 1; i++) {
 				if (*filter == '*' || *filter == '?') break;
 				buf[i] = *filter;
 				filter++;
@@ -892,6 +894,7 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 			}
 		}
 		else if (*filter == '?') {
+			if (!*name) return qfalse;
 			filter++;
 			name++;
 		}
@@ -899,6 +902,7 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 			filter++;
 		}
 		else if (*filter == '[') {
+			if (!*name) return qfalse;
 			filter++;
 			found = qfalse;
 			while(*filter && !found) {
@@ -908,8 +912,8 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 						if (*name >= *filter && *name <= *(filter+2)) found = qtrue;
 					}
 					else {
-						if (toupper(*name) >= toupper(*filter) &&
-							toupper(*name) <= toupper(*(filter+2))) found = qtrue;
+						if (toupper((unsigned char)*name) >= toupper((unsigned char)*filter) &&
+							toupper((unsigned char)*name) <= toupper((unsigned char)*(filter+2))) found = qtrue;
 					}
 					filter += 3;
 				}
@@ -918,7 +922,7 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 						if (*filter == *name) found = qtrue;
 					}
 					else {
-						if (toupper(*filter) == toupper(*name)) found = qtrue;
+						if (toupper((unsigned char)*filter) == toupper((unsigned char)*name)) found = qtrue;
 					}
 					filter++;
 				}
@@ -928,6 +932,7 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 				if (*filter == ']' && *(filter+1) != ']') break;
 				filter++;
 			}
+			if (!*filter) return qfalse;
 			filter++;
 			name++;
 		}
@@ -936,7 +941,7 @@ int Com_Filter(const char *filter, const char *name, int casesensitive) {
 				if (*filter != *name) return qfalse;
 			}
 			else {
-				if (toupper(*filter) != toupper(*name)) return qfalse;
+				if (toupper((unsigned char)*filter) != toupper((unsigned char)*name)) return qfalse;
 			}
 			filter++;
 			name++;
@@ -2917,28 +2922,56 @@ uint32_t ConvertUTF8ToUTF32( const char *utf8CurrentChar, const char **utf8NextC
 	const char *c = utf8CurrentChar;
 
 	if( ( *c & 0x80 ) == 0 )
-		utf32 = *c++;
+	{
+		utf32 = (unsigned char)*c;
+		if ( *c )
+			c++;
+	}
 	else if( ( *c & 0xE0 ) == 0xC0 ) // 110x xxxx
 	{
-		utf32 |= ( *c++ & 0x1F ) << 6;
-		utf32 |= ( *c++ & 0x3F );
+		if ( c[1] != '\0' )
+		{
+			utf32 |= ( (unsigned char)c[0] & 0x1F ) << 6;
+			utf32 |= ( (unsigned char)c[1] & 0x3F );
+			c += 2;
+		}
+		else
+		{
+			c++;
+		}
 	}
 	else if( ( *c & 0xF0 ) == 0xE0 ) // 1110 xxxx
 	{
-		utf32 |= ( *c++ & 0x0F ) << 12;
-		utf32 |= ( *c++ & 0x3F ) << 6;
-		utf32 |= ( *c++ & 0x3F );
+		if ( c[1] != '\0' && c[2] != '\0' )
+		{
+			utf32 |= ( (unsigned char)c[0] & 0x0F ) << 12;
+			utf32 |= ( (unsigned char)c[1] & 0x3F ) << 6;
+			utf32 |= ( (unsigned char)c[2] & 0x3F );
+			c += 3;
+		}
+		else
+		{
+			c++;
+		}
 	}
 	else if( ( *c & 0xF8 ) == 0xF0 ) // 1111 0xxx
 	{
-		utf32 |= ( *c++ & 0x07 ) << 18;
-		utf32 |= ( *c++ & 0x3F ) << 12;
-		utf32 |= ( *c++ & 0x3F ) << 6;
-		utf32 |= ( *c++ & 0x3F );
+		if ( c[1] != '\0' && c[2] != '\0' && c[3] != '\0' )
+		{
+			utf32 |= ( (unsigned char)c[0] & 0x07 ) << 18;
+			utf32 |= ( (unsigned char)c[1] & 0x3F ) << 12;
+			utf32 |= ( (unsigned char)c[2] & 0x3F ) << 6;
+			utf32 |= ( (unsigned char)c[3] & 0x3F );
+			c += 4;
+		}
+		else
+		{
+			c++;
+		}
 	}
 	else
 	{
-		Com_DPrintf( "Unrecognised UTF-8 lead byte: 0x%x\n", (unsigned int)*c );
+		Com_DPrintf( "Unrecognised UTF-8 lead byte: 0x%x\n", (unsigned int)(unsigned char)*c );
 		c++;
 	}
 

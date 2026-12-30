@@ -557,6 +557,9 @@ static void vk_render_splash( void )
 	//VK_CHECK( vkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_TRUE, 1e10 ) );
 	//VK_CHECK( vkResetFences( vk.device, 1, &vk.cmd->rendering_finished_fence ) );
 
+	// Drain async image pipe before flushing staging so splashImage is uploaded
+	// and resident in SHADER_READ_ONLY_OPTIMAL before blitting (H-09).
+	R_ImagePipeDrain();
 	vk_flush_staging_buffer( qfalse );
 
 	vkAcquireNextImageKHR( vk.device, vk.swapchain, 1 * 1000000000ULL, vk.cmd->image_acquired, VK_NULL_HANDLE, &vk.cmd->swapchain_image_index );
@@ -570,8 +573,8 @@ static void vk_render_splash( void )
 	begin_info.pInheritanceInfo = nullptr;
 	VK_CHECK( vkBeginCommandBuffer( vk.cmd->command_buffer, &begin_info ) );
 
-	vk_record_image_layout_transition( vk.cmd->command_buffer, splashImage->handle, VK_IMAGE_ASPECT_COLOR_BIT, 
-		VK_IMAGE_LAYOUT_UNDEFINED,
+	vk_record_image_layout_transition( vk.cmd->command_buffer, splashImage->handle, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 		0, 0 );
 
@@ -641,6 +644,11 @@ static void vk_render_splash( void )
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, imageBuffer,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
 		&imageBlit, VK_FILTER_LINEAR );
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, splashImage->handle, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		0, 0 );
 
 	vk_record_image_layout_transition( vk.cmd->command_buffer, imageBuffer, VK_IMAGE_ASPECT_COLOR_BIT,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 

@@ -29,6 +29,7 @@
 #include "player.h"
 #include "sim_utils.h"
 #include "gameplaymanager.h"
+#include "campaign_mechanics.h"
 #include "eps_grid.h"
 
 #include <cctype>
@@ -147,6 +148,13 @@ void G_ArchiveForcefieldDoorTracking( Archiver& arc )
 
 void G_SyncForcefieldDoors( bool powered )
 {
+	const auto& cm = hz_sim::CampaignMechanicsManager::Get();
+	const bool epsAllowed = hz_sim::EpsGridManager::Get().IsEpsGridEnabled() &&
+							( cm.ActiveMap().empty() || cm.ActiveSpec().hasEpsGrid );
+	if ( !powered && !epsAllowed )
+	{
+		return;
+	}
 	static constexpr const char* kClasses[] = { "NormalDoor", "func_door", "script_object" };
 	for ( const char* cls : kClasses )
 	{

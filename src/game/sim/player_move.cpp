@@ -886,9 +886,9 @@ void PM_DeadMove
 		return;
 	   }
 
-	// extra friction
+	// extra friction (400 u/s^2 matches legacy 20 u/tick at 20 Hz across all frame rates)
 	forward = VectorLength( pm->ps->velocity );
-	forward -= 20.0f;
+	forward -= 400.0f * pml.frametime;
 	if ( forward <= 0.0f )
       {
 		VectorClear( pm->ps->velocity );
@@ -2012,11 +2012,6 @@ void PmoveSingle (pmove_t *pmove)
 
 	// entering / leaving water splashes
 	PM_WaterEvents();
-
-	// test stuff
-	
-	// snap some parts of playerstate to save network bandwidth
-	SnapVector( pm->ps->velocity );
 
 	// If the player is off the ground cap his xy velocity so he can't strafe-jump and use other cheats
 	//   to go too fast

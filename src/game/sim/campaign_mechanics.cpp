@@ -214,6 +214,7 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ResolveSpecForMap( const char* ma
 		spec.primaryEnemyFaction = AiFaction::Klingon;
 		spec.enableSquadRoster = true;
 		spec.enableTransporterSupport = true;
+		spec.hasEpsGrid = false;
 		return spec;
 	}
 	if ( ContainsAny( m, { "s02e09", "romulan_finale", "m10l1", "m10l2", "m11l1", "m11l2", "m11l3" } ) )
@@ -261,6 +262,7 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ResolveSpecForMap( const char* ma
 		spec.crisisMode = CrisisMode::Off;
 		spec.defaultEpsProfile = EpsProfile::Balanced;
 		spec.enableSquadRoster = false;
+		spec.hasEpsGrid = false;
 		return spec;
 	}
 	if ( ContainsAny( m, { "s02e04", "drull_ruins1", "m5l1", "m5l2" } ) )
@@ -271,6 +273,7 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ResolveSpecForMap( const char* ma
 		spec.primaryEnemyFaction = AiFaction::Swarm;
 		spec.enableSquadRoster = true;
 		spec.enableTransporterSupport = true;
+		spec.hasEpsGrid = false;
 		return spec;
 	}
 	if ( ContainsAny( m, { "s02e06", "attrexian_colony", "m7l1", "m7l2" } ) )
@@ -281,6 +284,7 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ResolveSpecForMap( const char* ma
 		spec.primaryEnemyFaction = AiFaction::Swarm;
 		spec.enableSquadRoster = true;
 		spec.enableTransporterSupport = true;
+		spec.hasEpsGrid = false;
 		return spec;
 	}
 	if ( ContainsAny( m, { "s02e07", "drull_ruins2", "m8l1", "m8l2" } ) )
@@ -291,6 +295,7 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ResolveSpecForMap( const char* ma
 		spec.primaryEnemyFaction = AiFaction::Swarm;
 		spec.enableSquadRoster = true;
 		spec.enableTransporterSupport = true;
+		spec.hasEpsGrid = false;
 		return spec;
 	}
 
@@ -326,6 +331,7 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ConfigureForMap( const char* mapN
 
 	// 2. EPS Power Grid setup (EPS-01).
 	auto& eps = EpsGridManager::Get();
+	eps.SetEpsGridEnabled( activeSpec_.hasEpsGrid );
 	eps.SetBudgetMW( activeSpec_.epsBudgetMW );
 	eps.ApplyProfile( activeSpec_.defaultEpsProfile );
 

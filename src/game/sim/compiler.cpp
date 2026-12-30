@@ -152,7 +152,7 @@ def_t *Compiler::Statement( const opcode_t *op, def_t *var_a, const def_t *var_b
 	statement->file = filenumber;
 	program.numstatements++;
 	
-	statement->op = op - pr_opcodes;
+	statement->op = static_cast<unsigned short>( op - pr_opcodes );
 	statement->a = var_a ? var_a->localofs : 0;
 	statement->b = var_b ? var_b->localofs : 0;
 	if ( ( op->type_c == &def_void ) || op->right_associative )
@@ -163,6 +163,12 @@ def_t *Compiler::Statement( const opcode_t *op, def_t *var_a, const def_t *var_b
 	   }
 	else
 	   {
+		const int resultSize = type_size[ op->type_c->type->type ];
+		if ( program.numpr_globals + resultSize > MAX_REGS )
+		{
+			lex.ParseError( "Exceeded max globals (%d).", MAX_REGS );
+		}
+
 		// allocate result space
 		var_c = new def_t;
 		
@@ -186,7 +192,7 @@ def_t *Compiler::Statement( const opcode_t *op, def_t *var_a, const def_t *var_b
 			memcpy( program.pr_globals + var_c->ofs, &temp, 4 * type_size[ var_c->type->type ] );
 		}
 		
-		program.numpr_globals += type_size[ op->type_c->type->type ];
+		program.numpr_globals += resultSize;
 	   }
 	
 	if ( op->right_associative )
@@ -263,6 +269,12 @@ def_t	*Compiler::ParseImmediate( void )
 		}
 	   }
 	
+	const int immSize = type_size[ lex.pr_immediate_type->type ];
+	if ( program.numpr_globals + immSize > MAX_REGS )
+	{
+		lex.ParseError( "Exceeded max globals (%d).", MAX_REGS );
+	}
+
 	// allocate a new one
 	cn = new def_t;
 	cn->next = NULL;
@@ -277,7 +289,7 @@ def_t	*Compiler::ParseImmediate( void )
 	cn->ofs = program.numpr_globals;
 	cn->localofs = cn->ofs;
 	program.pr_global_defs[ cn->ofs ] = cn;
-	program.numpr_globals += type_size[ lex.pr_immediate_type->type ];
+	program.numpr_globals += immSize;
 	if ( lex.pr_immediate_type == &type_string )
 	{
 		lex.pr_immediate.string = program.CopyString( lex.pr_immediate_string );
@@ -854,10 +866,10 @@ void Compiler::ParseStatement( void )
 		Statement( &pr_opcodes[ OP_IFNOT ], e, 0 );
 		ParseStatement();
 		
-		junkdef.ofs = patch2 - &program.statements[ program.numstatements ];
+		junkdef.ofs = static_cast<int>( patch2 - &program.statements[ program.numstatements ] );
 		junkdef.localofs = junkdef.ofs;
 		Statement( &pr_opcodes[ OP_GOTO ], &junkdef, 0 );
-		patch1->b = &program.statements[ program.numstatements ] - patch1;
+		patch1->b = static_cast<int>( &program.statements[ program.numstatements ] - patch1 );
 		
 		return;
 	}
@@ -903,23 +915,23 @@ void Compiler::ParseStatement( void )
 			lex.Expect( ")" );
 			
 			// goto patch4
-			junkdef.ofs = patch4 - &program.statements[ program.numstatements ];
+			junkdef.ofs = static_cast<int>( patch4 - &program.statements[ program.numstatements ] );
 			junkdef.localofs = junkdef.ofs;
 			Statement( &pr_opcodes[ OP_GOTO ], &junkdef, 0 );
 			
 			// fixup patch3
-			patch3->b = &program.statements[ program.numstatements ] - patch3;
+			patch3->b = static_cast<int>( &program.statements[ program.numstatements ] - patch3 );
 		}
 		
 		ParseStatement();
 		
 		// goto patch2
-		junkdef.ofs = patch2 - &program.statements[ program.numstatements ];
+		junkdef.ofs = static_cast<int>( patch2 - &program.statements[ program.numstatements ] );
 		junkdef.localofs = junkdef.ofs;
 		Statement( &pr_opcodes[ OP_GOTO ], &junkdef, 0 );
 		
 		// fixup patch1
-		patch1->b = &program.statements[ program.numstatements ] - patch1;
+		patch1->b = static_cast<int>( &program.statements[ program.numstatements ] - patch1 );
 		
 		return;
 	}
@@ -934,7 +946,7 @@ void Compiler::ParseStatement( void )
 		lex.Expect( ")" );
 		lex.Expect( ";" );
 		
-		junkdef.ofs = patch1 - &program.statements[ program.numstatements ];
+		junkdef.ofs = static_cast<int>( patch1 - &program.statements[ program.numstatements ] );
 		junkdef.localofs = junkdef.ofs;
 		Statement( &pr_opcodes[ OP_IF ], e, &junkdef );
 		return;
@@ -963,13 +975,13 @@ void Compiler::ParseStatement( void )
 		{
 			patch2 = &program.statements[ program.numstatements ];
 			Statement( &pr_opcodes[ OP_GOTO ], 0, 0 );
-			patch1->b = &program.statements[ program.numstatements ] - patch1;
+			patch1->b = static_cast<int>( &program.statements[ program.numstatements ] - patch1 );
 			ParseStatement();
-			patch2->a = &program.statements[ program.numstatements ] - patch2;
+			patch2->a = static_cast<int>( &program.statements[ program.numstatements ] - patch2 );
 		}
 		else
 		{
-			patch1->b = &program.statements[ program.numstatements ] - patch1;
+			patch1->b = static_cast<int>( &program.statements[ program.numstatements ] - patch1 );
 		}
 		
 		return;

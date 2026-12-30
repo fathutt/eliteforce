@@ -66,6 +66,7 @@ struct PoolSlot
 	float    baseGain      = 1.0f;
 	bool     active        = false;
 	bool     pausedByFocus = false;
+	bool     pausedByWorld = false;
 	bool     relative      = false;
 	bool     looping       = false;
 	bool     isVoice       = false;
@@ -163,6 +164,7 @@ DeviceInfo  g_info         = {};
 Stats       g_stats        = {};
 bool        g_initialized  = false;
 bool        g_active       = true;
+bool        g_worldPaused  = false;
 bool        g_helmetFilter = false;
 uint64_t    g_playStamp    = 0;
 float       g_listenerPos[3] = { 0.0f, 0.0f, 0.0f };
@@ -505,13 +507,15 @@ float EstimateAttenuation( const PoolSlot &slot )
 
 int SlotPriorityTier( const PoolSlot &slot )
 {
+	// Ambient loops are lowest tier so background hums never evict combat one-shots;
+	// entity loops and one-shots share tier 1 and compete by attenuated loudness.
 	if ( slot.isListener )
 		return 3;
 	if ( slot.isVoice )
 		return 2;
-	if ( slot.looping )
-		return 1;
-	return 0;
+	if ( slot.isAmbientLoop )
+		return 0;
+	return 1;
 }
 
 void ResetSlotToIdle( PoolSlot &slot )
@@ -545,6 +549,7 @@ void ResetSlotToIdle( PoolSlot &slot )
 	slot.baseGain      = 0.0f;
 	slot.active        = false;
 	slot.pausedByFocus = false;
+	slot.pausedByWorld = false;
 	slot.relative      = false;
 	slot.looping       = false;
 	slot.isVoice       = false;
@@ -761,6 +766,7 @@ bool Init( const InitConfig &cfg, DeviceInfo *outInfo )
 	g_info  = {};
 	g_stats = {};
 	g_active = true;
+	g_worldPaused = false;
 	g_helmetFilter = false;
 	g_playStamp = 0;
 	g_listenerPos[0] = g_listenerPos[1] = g_listenerPos[2] = 0.0f;
@@ -1028,6 +1034,7 @@ void Shutdown()
 
 	g_initialized = false;
 	g_active      = true;
+	g_worldPaused = false;
 	g_helmetFilter = false;
 }
 
@@ -1118,7 +1125,7 @@ void SetActive( bool active )
 	{
 		for ( PoolSlot &slot : g_pool )
 		{
-			if ( slot.active && slot.pausedByFocus && slot.source )
+			if ( slot.active && slot.pausedByFocus && !slot.pausedByWorld && slot.source )
 			{
 				alSourcePlay( slot.source );
 			}
@@ -1159,6 +1166,47 @@ void SetActive( bool active )
 }
 
 bool IsActive() { return g_active; }
+
+void SetWorldPaused( bool paused )
+{
+	if ( !g_initialized || g_worldPaused == paused )
+		return;
+	g_worldPaused = paused;
+
+	if ( paused )
+	{
+		for ( PoolSlot &slot : g_pool )
+		{
+			if ( !slot.active || !slot.source )
+				continue;
+			// Keep non-diegetic UI click/hover sounds playable over the pause menu.
+			if ( slot.relative && !slot.sendReverb )
+				continue;
+			ALint st = AL_STOPPED;
+			alGetSourcei( slot.source, AL_SOURCE_STATE, &st );
+			if ( st == AL_PLAYING )
+			{
+				alSourcePause( slot.source );
+				slot.pausedByWorld = true;
+			}
+		}
+	}
+	else
+	{
+		for ( PoolSlot &slot : g_pool )
+		{
+			if ( slot.active && slot.pausedByWorld && slot.source )
+			{
+				if ( g_active )
+					alSourcePlay( slot.source );
+				else
+					slot.pausedByFocus = true;
+			}
+			slot.pausedByWorld = false;
+		}
+	}
+	CheckAlError( paused ? "SetWorldPaused(true)" : "SetWorldPaused(false)" );
+}
 
 void SetListener( const float pos[3], const float forward[3], const float up[3] )
 {
@@ -1236,7 +1284,7 @@ void ReclaimStoppedSources()
 		return;
 	for ( PoolSlot &slot : g_pool )
 	{
-		if ( !slot.active || slot.pausedByFocus )
+		if ( !slot.active || slot.pausedByFocus || slot.pausedByWorld )
 			continue;
 		ALint state = AL_STOPPED;
 		alGetSourcei( slot.source, AL_SOURCE_STATE, &state );
@@ -1330,6 +1378,7 @@ int PlaySource( const PlayParams &params, StompPredicate stomp )
 	slot.baseGain      = ClampGain( params.gain );
 	slot.active        = true;
 	slot.pausedByFocus = false;
+	slot.pausedByWorld = false;
 	slot.relative      = params.relative;
 	slot.looping       = params.looping;
 	slot.isVoice       = params.isVoice;
@@ -1376,7 +1425,12 @@ int PlaySource( const PlayParams &params, StompPredicate stomp )
 		}
 	}
 
-	if ( g_active )
+	const bool isLocalUi = ( slot.relative && !slot.sendReverb );
+	if ( g_worldPaused && !isLocalUi )
+	{
+		slot.pausedByWorld = true;
+	}
+	else if ( g_active )
 	{
 		alSourcePlay( slot.source );
 	}

@@ -381,7 +381,6 @@ char *FS_BuildOSPath( const char *base, const char *game, const char *qpath ) {
 // lower case. Reported by the "path" command, because a number that is not
 // zero says the install on this machine is extracted rather than packed.
 static std::atomic<int>	fs_caseFallbacks{ 0 };
-static std::atomic<bool>	fs_caseFallbackReported{ false };
 static std::atomic<int>	fs_locateGeneration{ 1 };
 static std::shared_mutex	fs_locateMutex;
 
@@ -906,13 +905,7 @@ static FILE *FS_FOpenLoose( const char *base, const char *game, const char *qpat
 
 	fs_caseFallbacks.fetch_add( 1, std::memory_order_relaxed );
 
-	if ( !fs_caseFallbackReported.exchange( true, std::memory_order_relaxed ) )
-	{
-		Com_Printf( "\"%s\" was only found in lower case - this install is "
-			"extracted, not packed; further ones are counted, not printed\n",
-			qpath );
-	}
-
+	// Avoid calling Com_Printf here: FS_FOpenLoose can run from worker threads.
 	return f;
 }
 
@@ -1068,6 +1061,10 @@ FS_HomeRemove
 ===========
 */
 void FS_HomeRemove( const char *homePath ) {
+	if ( !homePath || FS_CheckDirTraversal( homePath ) ) {
+		Com_Printf( S_COLOR_YELLOW "WARNING: FS_HomeRemove rejected traversal path '%s'\n", homePath ? homePath : "" );
+		return;
+	}
 	FS_CheckFilenameIsMutable( homePath, __func__ );
 
 	remove( FS_BuildOSPath( fs_homepath->string,
@@ -1153,6 +1150,10 @@ Removes a directory, optionally deleting all files under it
 ===========
 */
 void FS_HomeRmdir( const char *homePath, qboolean recursive ) {
+	if ( !homePath || FS_CheckDirTraversal( homePath ) ) {
+		Com_Printf( S_COLOR_YELLOW "WARNING: FS_HomeRmdir rejected traversal path '%s'\n", homePath ? homePath : "" );
+		return;
+	}
 	FS_CheckFilenameIsMutable( homePath, __func__ );
 
 	FS_Rmdir( FS_BuildOSPath( fs_homepath->string,
@@ -1275,6 +1276,12 @@ int FS_SV_FOpenFileRead( const char *filename, fileHandle_t *fp ) {
 
 	FS_AssertInitialised();
 
+	if ( !filename || FS_CheckDirTraversal( filename ) ) {
+		if ( fp )
+			*fp = 0;
+		return 0;
+	}
+
 	f = FS_HandleForFile();
 	fsh[f].zipFile = qfalse;
 
@@ -1370,6 +1377,11 @@ void FS_Rename( const char *from, const char *to ) {
 	char			*from_ospath, *to_ospath;
 
 	FS_AssertInitialised();
+
+	if ( !from || !to || FS_CheckDirTraversal( from ) || FS_CheckDirTraversal( to ) ) {
+		Com_Printf( S_COLOR_YELLOW "WARNING: FS_Rename rejected traversal path\n" );
+		return;
+	}
 
 	from_ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, from );
 	to_ospath = FS_BuildOSPath( fs_homepath->string, fs_gamedir, to );
@@ -1839,7 +1851,10 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 
 	FS_AssertInitialised();
 
-	if ( !f ) {
+	if ( f <= 0 || f >= FS_HandleTableSize() || !buffer || len <= 0 ) {
+		return 0;
+	}
+	if ( fsh[f].zipFile == qfalse && !fsh[f].handleFiles.file.o ) {
 		return 0;
 	}
 
@@ -1981,6 +1996,10 @@ int FS_Seek( fileHandle_t f, long offset, int origin ) {
 	int		_origin;
 
 	FS_AssertInitialised();
+
+	if ( f <= 0 || f >= FS_HandleTableSize() ) {
+		return -1;
+	}
 
 	// Returns 0 on success and -1 on failure, on both paths. That was not true
 	// until now: the branch below returned the offset it had been given, which
@@ -3930,7 +3949,15 @@ and return qtrue if it does.
 
 qboolean FS_CheckDirTraversal(const char *checkdir)
 {
-	if(strstr(checkdir, "../") || strstr(checkdir, "..\\"))
+	if ( !checkdir )
+		return qtrue;
+	if ( strstr( checkdir, "../" ) || strstr( checkdir, "..\\" ) )
+		return qtrue;
+	const size_t len = strlen( checkdir );
+	if ( len == 2 && checkdir[0] == '.' && checkdir[1] == '.' )
+		return qtrue;
+	if ( len >= 3 && ( checkdir[len - 3] == '/' || checkdir[len - 3] == '\\' ) &&
+		checkdir[len - 2] == '.' && checkdir[len - 1] == '.' )
 		return qtrue;
 
 	return qfalse;
@@ -4377,6 +4404,9 @@ int		FS_FOpenFileByMode( const char *qpath, fileHandle_t *f, fsMode_t mode ) {
 }
 
 int		FS_FTell( fileHandle_t f ) {
+	if ( f <= 0 || f >= FS_HandleTableSize() ) {
+		return -1;
+	}
 	int pos;
 	if (fsh[f].zipFile == qtrue) {
 		if ( fsh[f].zipCursor ) {
@@ -4385,12 +4415,18 @@ int		FS_FTell( fileHandle_t f ) {
 			pos = unztell(fsh[f].handleFiles.file.z);
 		}
 	} else {
+		if ( !fsh[f].handleFiles.file.o ) {
+			return -1;
+		}
 		pos = ftell(fsh[f].handleFiles.file.o);
 	}
 	return pos;
 }
 
 void	FS_Flush( fileHandle_t f ) {
+	if ( f <= 0 || f >= FS_HandleTableSize() || fsh[f].zipFile || !fsh[f].handleFiles.file.o ) {
+		return;
+	}
 	fflush(fsh[f].handleFiles.file.o);
 }
 

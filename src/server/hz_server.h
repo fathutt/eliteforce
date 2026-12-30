@@ -262,6 +262,10 @@ struct PlayerSnapshot
 	// Holodeck Simulation (HOLO-01).
 	int holoMode = 0;
 	bool holoMalfunction = false;
+
+	// Mission failure state (FIX-09).
+	bool missionFailed = false;
+	std::string missionFailedReason;
 };
 
 struct VfsOps
@@ -357,6 +361,11 @@ public:
 	// Save / restore level archive via ef2_fgame's Archiver.
 	bool WriteLevelSave(const std::string& saveName, std::string& err);
 	bool ReadLevelSave(const std::string& saveName, std::string& err);
+	bool WritePersistant(const std::string& saveName, bool sublevelTransition = false);
+	bool ReadPersistant(const std::string& saveName, bool sublevelTransition = false);
+
+	// Mark SVF_SENDONCE entities as sent outside const snapshot collection.
+	void AcknowledgeSentEntities();
 
 	// Unload current map via fgame Cleanup (keeps fgame initialized for fast return to menu).
 	void UnloadMap();
@@ -366,6 +375,7 @@ public:
 
 	bool IsInitialized() const;
 	bool IsMapLoaded() const;
+	bool IsSaveAllowed(bool inCamera = false) const;
 	const std::string& DataDir() const;
 	bool ConsumeTimeScale(float& outTimeScale);
 	ServerStats GetStats() const;

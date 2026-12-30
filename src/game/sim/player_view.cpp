@@ -406,26 +406,44 @@ void Player::DamageFeedback( void )
 
 void Player::GetPlayerView( Vector *pos, Vector *angle )
 {
+	const auto& zg = hz_sim::ZeroGSystem::Get().GetPlayerState();
+	const bool useMagFrame = zg.magLocked && zg.magNormal[2] < 0.999f;
+	const int vh = client ? client->ps.viewheight : viewheight;
+
 	if ( pos )
 	{
-		const auto& zg = hz_sim::ZeroGSystem::Get().GetPlayerState();
 		if ( zg.magLocked )
 		{
 			const float orgArr[3] = { origin.x, origin.y, origin.z };
 			float eyeArr[3]{};
-			hz_sim::ZeroGSystem::ComputeMagEyePos( orgArr, zg.magNormal, static_cast<float>( viewheight ), eyeArr );
+			hz_sim::ZeroGSystem::ComputeMagEyePos( orgArr, zg.magNormal, static_cast<float>( vh ), eyeArr );
 			pos->setXYZ( eyeArr[0], eyeArr[1], eyeArr[2] );
 		}
 		else
 		{
 			*pos = origin;
-			pos->z += viewheight;
+			pos->z += vh;
 		}
 	}
 	
 	if ( angle )
 	{
-		*angle = Vector( client->ps.viewangles );
+		if ( useMagFrame )
+		{
+			float fwdArr[3]{}, leftArr[3]{}, upArr[3]{};
+			hz_sim::ZeroGSystem::ComputeMagBasis( zg.magNormal, client->ps.viewangles, fwdArr, leftArr, upArr );
+			float axis[3][3];
+			axis[0][0] = fwdArr[0];  axis[0][1] = fwdArr[1];  axis[0][2] = fwdArr[2];
+			axis[1][0] = leftArr[0]; axis[1][1] = leftArr[1]; axis[1][2] = leftArr[2];
+			axis[2][0] = upArr[0];   axis[2][1] = upArr[1];   axis[2][2] = upArr[2];
+			vec3_t worldAng;
+			MatrixToEulerAngles( axis, worldAng );
+			*angle = Vector( worldAng );
+		}
+		else
+		{
+			*angle = Vector( client->ps.viewangles );
+		}
 	}
 }
 

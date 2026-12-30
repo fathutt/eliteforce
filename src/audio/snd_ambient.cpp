@@ -117,10 +117,22 @@ AddSet
 
 ambientSet_t *CSetGroup::AddSet( const char *name )
 {
-	ambientSet_t	*set;
+	ambientSet_t	*set = GetSet( name );
 
-	//Allocate the memory
-	set = (ambientSet_t *) Z_Malloc( sizeof( ambientSet_t ), TAG_AMBIENTSET, qtrue);
+	if ( set )
+	{
+		// Reuse existing entry on duplicate name instead of leaking Z_Malloc memory.
+		const int existingId = set->id;
+		Com_Memset( set, 0, sizeof( ambientSet_t ) );
+		set->id = existingId;
+	}
+	else
+	{
+		//Allocate the memory
+		set = (ambientSet_t *) Z_Malloc( sizeof( ambientSet_t ), TAG_AMBIENTSET, qtrue);
+		m_ambientSets->insert( m_ambientSets->end(), set );
+		set->id = m_numSets++;
+	}
 
 	// ONE COPY OF THE DEFAULTS, and they were two. The reader keeps a keyword's
 	// default when the keyword has no numbers after it, so the numbers it keeps
@@ -137,10 +149,6 @@ ambientSet_t *CSetGroup::AddSet( const char *name )
 
 	set->volRange_start = DF3_AMB_DEFAULT_VOLUME;
 	set->volRange_end	= DF3_AMB_DEFAULT_VOLUME;
-
-	m_ambientSets->insert( m_ambientSets->end(), set );
-
-	set->id = m_numSets++;
 
 	//Map the name to the pointer for reference later
 	(*m_setMap)[name] = set;
@@ -357,6 +365,12 @@ void AS_ParseSets( void )
 	// With the sound off too: what the sets name is registered and looked up
 	// by the game (S_Init says why), even if nothing will ever play. DET-04.
 	AS_Init();
+
+	// Clear prior map's sets before reparsing so map loads never leak duplicate allocations.
+	aSets->Free();
+	currentSet = -1;
+	oldSet = -1;
+	numSets = 0;
 
 	// The file named here is not sound. It is a small language describing which
 	// waves make up each ambient set and how often they play, so a missing file

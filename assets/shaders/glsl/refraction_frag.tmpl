@@ -72,7 +72,9 @@ vec3 PerturbNormalGlass( vec3 N, vec3 worldPos, vec2 uv )
 	float invmax = inversesqrt( max( dot( T, T ), dot( B, B ) ) + 1e-8 );
 	mat3 TBN = mat3( T * invmax, B * invmax, N );
 
-	vec3 mapN = texture( normal_texture, uv ).xyz * 2.0 - 1.0;
+	// Match pbr.glsl normal-map layout (.ag stores tangent-space XY; Z reconstructed).
+	vec2 xy = texture( normal_texture, uv ).ag * 2.0 - 1.0;
+	vec3 mapN = vec3( xy, sqrt( max( 0.0, 1.0 - dot( xy, xy ) ) ) );
 	mapN.xy *= max( u_global.normalScale.xy, vec2( 0.01 ) );
 	return normalize( TBN * mapN );
 }

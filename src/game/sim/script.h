@@ -59,6 +59,7 @@ class Script : public Class
 
 		int			line;
 		char			token[ MAXTOKEN ];
+		str				macroToken;
 
 		qboolean		releaseBuffer;
 
@@ -105,7 +106,7 @@ class Script : public Class
 		const char		*Token( void );
 		virtual void	Archive( Archiver &arc );
 		void			AddMacroDefinition( qboolean crossline );
-		const char		*GetMacroString( const char *theMacroName );
+		str				GetMacroString( const char *theMacroName );
 		char			*EvaluateMacroString( const char *theMacroString );
 		float			EvaluateMacroMath(float value, float newval, char oper);
 		const char		*GetExprToken(const char *ptr, char *token);

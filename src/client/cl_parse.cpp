@@ -56,8 +56,8 @@ void CL_ReceiveSnapshot( const df3LocalSnapshot_t &snap ) {
 
 	// invalidate any skipped frame slots between previous and new messageNum
 	int oldMessageNum = cl.frame.messageNum + 1;
-	if ( cl.frame.messageNum - oldMessageNum >= PACKET_BACKUP ) {
-		oldMessageNum = cl.frame.messageNum - ( PACKET_BACKUP - 1 );
+	if ( newSnap.messageNum - oldMessageNum >= PACKET_BACKUP ) {
+		oldMessageNum = newSnap.messageNum - ( PACKET_BACKUP - 1 );
 	}
 	for ( ; oldMessageNum < newSnap.messageNum ; oldMessageNum++ ) {
 		cl.frames[oldMessageNum & PACKET_MASK].valid = qfalse;

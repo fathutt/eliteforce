@@ -10,6 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include "vk_fx.h"
 #include "vk_local.h"
+#include "dffx/dffx_profile.h"
 
 #include <cmath>
 #include <cstring>
@@ -89,6 +90,9 @@ void FillSoftParticleGlobal( vkUniformGlobal_t &g, qboolean isAdditive, qboolean
 	// z = premultiply RGB by alpha in fragment shader when hardware blend ignores src.a (ONE/ONE, ONE/1-SA).
 	g.softParticle[2] = premulAlpha ? 1.0f : 0.0f;
 	g.softParticle[3] = isAdditive ? 1.0f : 0.0f;
+	// w = active dffx retro pixel grid for 3D VFX sprites (ENG-56 / M-05).
+	const dffx::ProfileCaps fxCaps = dffx::GetProfileCapsForRetroTier( R_GetActiveRetroEffectsTier() );
+	g.softParticleNear[3] = static_cast<float>( fxCaps.fxPixelGrid );
 }
 
 void BuildWorldViewProj( float outMvp[16] ) {
@@ -158,8 +162,9 @@ void RB_DrawFxInstancesDirect(
 	vk_bind( image ? image : tr.whiteImage );
 
 	const qboolean isAdditive = ( blend == df3::fx::FxBlend::Additive || blend == df3::fx::FxBlend::AlphaAdditive ) ? qtrue : qfalse;
+	const qboolean premulAlpha = ( blend == df3::fx::FxBlend::Additive || blend == df3::fx::FxBlend::Premul ) ? qtrue : qfalse;
 	vkUniformGlobal_t fxGlobal;
-	FillSoftParticleGlobal( fxGlobal, isAdditive, qfalse );
+	FillSoftParticleGlobal( fxGlobal, isAdditive, premulAlpha );
 	vk_push_uniform_global( &fxGlobal );
 
 	DrawItem item = {};

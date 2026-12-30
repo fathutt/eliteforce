@@ -71,6 +71,8 @@ void vk_create_sync_primitives( void )
         vk_debug("Created sync primitives \n");
 		//vk.tess[i].waitForFence = qtrue;
         vk.tess[i].waitForFence = qfalse;
+        vk.tess[i].swapchain_image_acquired = qfalse;
+        vk.tess[i].swapchain_image_inited_this_frame = qfalse;
 
         VK_SET_OBJECT_NAME( vk.tess[i].image_acquired, va("image_acquired semaphore %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );  
     }
@@ -911,9 +913,12 @@ void vk_depth_resolve_and_ao( qboolean wantAo )
 	const VkImageAspectFlags aspect = VK_IMAGE_ASPECT_DEPTH_BIT
 		| ( ( glConfig.stencilBits > 0 ) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0 );
 
-	const qboolean doCopy = ( backEnd.needSceneColor && vk.scene_color_image != VK_NULL_HANDLE ) ? qtrue : qfalse;
+	const qboolean doCopy = ( backEnd.needSceneColor && vk.sceneCopyActive
+		&& vk.scene_color_image != VK_NULL_HANDLE ) ? qtrue : qfalse;
 	const qboolean doAo = ( wantAo && vk_ao_prepare_push() ) ? qtrue : qfalse;
 	const qboolean doAoBlur = ( doAo && vk.ao_blur_pipeline != VK_NULL_HANDLE ) ? qtrue : qfalse;
+
+	backEnd.sceneColorReady = qfalse;
 
 	vk_end_render_pass();
 
@@ -936,8 +941,8 @@ void vk_depth_resolve_and_ao( qboolean wantAo )
 			vkScreenImage_t copy = vk_screen_written( "scene colour copy", vk.scene_color_image, vk.color_format,
 				glConfig.vidWidth, glConfig.vidHeight );
 			copy.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-			copy.lastStage = VK_ISLAND_SRC_STAGES;
-			copy.lastAccess = VK_ISLAND_SRC_ACCESS;
+			copy.lastStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			copy.lastAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 			idxSceneCopy = imgCount++;
 			images[idxSceneCopy] = copy;
 
@@ -1347,6 +1352,26 @@ void vk_release_geometry_buffers( void )
     }
 }
 
+// Recreate a signaled image_acquired semaphore after vk_wait_idle() so a later
+// vkAcquireNextImageKHR never hits VUID-vkAcquireNextImageKHR-semaphore-01779.
+static void vk_reset_acquired_semaphore( uint32_t slot )
+{
+    if ( !vk.tess[slot].swapchain_image_acquired ) {
+        return;
+    }
+    if ( vk.device != VK_NULL_HANDLE && vk.tess[slot].image_acquired != VK_NULL_HANDLE ) {
+        vkDestroySemaphore( vk.device, vk.tess[slot].image_acquired, nullptr );
+        VkSemaphoreCreateInfo desc{};
+        desc.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+        VK_CHECK( vkCreateSemaphore( vk.device, &desc, nullptr, &vk.tess[slot].image_acquired ) );
+        VK_SET_OBJECT_NAME( vk.tess[slot].image_acquired,
+            va( "image_acquired semaphore %u", slot ),
+            VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );
+    }
+    vk.tess[slot].swapchain_image_acquired = qfalse;
+    vk.tess[slot].swapchain_image_inited_this_frame = qfalse;
+}
+
 static void vk_resize_geometry_buffer( void )
 {
     uint32_t i;
@@ -1362,9 +1387,6 @@ static void vk_resize_geometry_buffer( void )
         vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] = qfalse;
         vk.cmd->swapchain_image_inited_this_frame = qfalse;
     }
-    
-    //VK_CHECK(vkResetCommandBuffer(vk.cmd->command_buffer, (VkCommandBufferResetFlagBits)1));
-    //VK_CHECK(vkResetCommandBuffer(vk.cmd->command_buffer, 0);
 
     vk_wait_idle();
     vk_release_retired_images_all();
@@ -1375,6 +1397,19 @@ static void vk_resize_geometry_buffer( void )
 
     for (i = 0; i < NUM_COMMAND_BUFFERS; i++)
         vk_update_uniform_descriptor(vk.tess[i].uniform_descriptor, vk.tess[i].vertex_buffer, vk.tess[i].instance_ssbo, vk.tess[i].fx_ssbo, vk.tess[i].morph_ssbo);
+
+    // Unsignal image_acquired and reclaim the acquired swapchain image since
+    // this frame aborts without submitting a present wait (H-06).
+    if ( vk.cmd->swapchain_image_acquired ) {
+        if ( !WIN_VK_IsMinimized() && vk.swapchain != VK_NULL_HANDLE ) {
+            vk_restart_presentation( __func__ );
+        } else {
+            vk_reset_acquired_semaphore( vk.cmd_index );
+            if ( vk.swapchain != VK_NULL_HANDLE ) {
+                vk.swapchain_suboptimal = qtrue;
+            }
+        }
+    }
 
     CL_RefPrintf(PRINT_DEVELOPER, "...geometry buffer resized to %iK\n", (int)(vk.geometry_buffer_size / 1024));
 }
@@ -1447,8 +1482,13 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
     vk.frame_count = 0;
     s_openPass = nullptr;
 
-    // Reset geometry buffers offsets
+    // Reset geometry buffers offsets and unsignal any orphaned image_acquired semaphores (H-06).
+    qboolean hadAcquired = qfalse;
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
+        if ( vk.tess[i].swapchain_image_acquired ) {
+            vk_reset_acquired_semaphore( i );
+            hadAcquired = qtrue;
+        }
         vk.tess[i].vertex_buffer_offset = 0;
         vk.tess[i].indirect_buffer_offset = 0;
         vk.tess[i].instance_ssbo_offset = 0;
@@ -1460,6 +1500,9 @@ void vk_release_resources_ex( qboolean keepPipelines ) {
         if ( vk.tess[i].command_buffer != VK_NULL_HANDLE ) {
             vkResetCommandBuffer( vk.tess[i].command_buffer, 0 );
         }
+    }
+    if ( hadAcquired && vk.swapchain != VK_NULL_HANDLE ) {
+        vk.swapchain_suboptimal = qtrue;
     }
 
     if ( vk.cmd ) {

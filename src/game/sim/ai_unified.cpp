@@ -831,6 +831,9 @@ void UnifiedAiSystem::Archive( Archiver& arc )
 	{
 		hCount = std::clamp( hCount, 0, 512 );
 		hazards_.resize( static_cast<size_t>( hCount ) );
+		groups_.clear();
+		coverSlots_.clear();
+		sounds_.clear();
 	}
 	for ( int i = 0; i < hCount; ++i )
 	{

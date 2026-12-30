@@ -428,6 +428,7 @@ void Player::InitState( void )
 	gibbed             = false;
 	pain               = 0;
 	accumulated_pain   = 0;
+	next_pain_decay_time = 0.0f;
 	nextpaintime       = 0.0f;
 	knockdown          = false;
 	pain_dir           = PAIN_NONE;
@@ -1149,9 +1150,10 @@ void Player::EvaluateState( State *forceTorso, State *forceLegs )
 	
 	// This is so we don't remember pain when we change to a state that has a PAIN condition
 	pain = 0;
-	// Every second drop accumulated pain by 1
-	if ( ( float )( int )( level.time ) == level.time )
+	// Every second drop accumulated pain by 1 regardless of tick rate.
+	if ( level.time >= next_pain_decay_time || next_pain_decay_time - level.time > 2.0f )
 	{
+		next_pain_decay_time = level.time + 1.0f;
 		accumulated_pain -= 1.0f;
 		if ( accumulated_pain < 0.0f )
 			accumulated_pain = 0.0f;

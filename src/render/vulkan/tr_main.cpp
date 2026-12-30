@@ -723,22 +723,25 @@ static void R_SetupProjectionZ( viewParms_t *dest ) {
 		plane2[3] = DotProduct(plane, dest->ori.origin) - plane[3];
 
 		// Lengyel, Eric. "Modifying the Projection Matrix to Perform Oblique Near-plane Clipping".
-		// Terathon Software 3D Graphics Library, 2004. http://www.terathon.com/code/oblique.html
+		// Scale factor is 1.0 (not OpenGL's 2.0) for Vulkan [0, 1] clip depth before Z reversal.
 		q[0] = (SGN(plane2[0]) + dest->projectionMatrix[8]) / dest->projectionMatrix[0];
 		q[1] = (SGN(plane2[1]) + dest->projectionMatrix[9]) / dest->projectionMatrix[5];
 		q[2] = -1.0f;
 		q[3] = -dest->projectionMatrix[10] / dest->projectionMatrix[14];
-		VectorScale4(plane2, 2.0f / DotProduct4(plane2, q), c);
+		const float planeDenom = DotProduct4(plane2, q);
+		if (fabsf(planeDenom) > 1e-6f) {
+			VectorScale4(plane2, 1.0f / planeDenom, c);
 
-		dest->projectionMatrix[2] = c[0];
-		dest->projectionMatrix[6] = c[1];
-		dest->projectionMatrix[10] = c[2];
-		dest->projectionMatrix[14] = c[3];
+			dest->projectionMatrix[2] = c[0];
+			dest->projectionMatrix[6] = c[1];
+			dest->projectionMatrix[10] = c[2];
+			dest->projectionMatrix[14] = c[3];
 
-		dest->projectionMatrix[2] = -dest->projectionMatrix[2];
-		dest->projectionMatrix[6] = -dest->projectionMatrix[6];
-		dest->projectionMatrix[10] = -(dest->projectionMatrix[10] + 1.0);
-		dest->projectionMatrix[14] = -dest->projectionMatrix[14];
+			dest->projectionMatrix[2] = -dest->projectionMatrix[2];
+			dest->projectionMatrix[6] = -dest->projectionMatrix[6];
+			dest->projectionMatrix[10] = -(dest->projectionMatrix[10] + 1.0f);
+			dest->projectionMatrix[14] = -dest->projectionMatrix[14];
+		}
 	}
 }
 
@@ -1654,13 +1657,8 @@ static void R_GenerateDrawSurfs( viewParms_t *viewParms, trRefdef_t *refdef )
 #ifdef USE_VBO_SS
 	if ( tr.ss.groups_count )
 	{
-		//tr.shiftedEntityNum = REFENTITYNUM_WORLD << QSORT_REFENTITYNUM_SHIFT;
-
-		srfSprites_t *ss = (srfSprites_t*)R_Hunk_Alloc(sizeof(srfSprites_t), h_low);
-		ss->surfaceType = SF_SPRITES;
-		R_AddDrawSurf( (surfaceType_t *)ss, REFENTITYNUM_WORLD, tr.markerShader, 0, 0 );
-
-		//tr.shiftedEntityNum = tr.currentEntityNum << QSORT_REFENTITYNUM_SHIFT;
+		tr.ss.surfaceToken.surfaceType = SF_SPRITES;
+		R_AddDrawSurf( (surfaceType_t *)&tr.ss.surfaceToken, REFENTITYNUM_WORLD, tr.markerShader, 0, 0 );
 	}
 #endif
 }

@@ -222,13 +222,20 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 				const byte style = cell.styles[j];
 				if ( style == LS_NONE )
 					break;
+				if ( style >= MAX_LIGHT_STYLES )
+					continue;
 				for ( int c = 0; c < 3; c++ ) {
 					const float scale = (float)styleColors[style][c];
 					rgb[c] += scale * Q_max( cell.ambientLight[j][c], cell.directLight[j][c] );
 				}
 			}
 		} else {
-			const mgrid_t *data = w->lightGridData + w->lightGridArray[n];
+			const int palIdx = w->lightGridArray[n];
+			if ( palIdx < 0 || palIdx >= w->numGridDataElements ) {
+				out[0] = out[1] = out[2] = 0;
+				continue;
+			}
+			const mgrid_t *data = w->lightGridData + palIdx;
 			if ( data->styles[0] == LS_NONE ) {
 				out[0] = out[1] = out[2] = 0;
 				continue;
@@ -237,6 +244,8 @@ static void R_BuildLightGridImageInternal( world_t &worldData, qboolean reuseExi
 				const byte style = data->styles[j];
 				if ( style == LS_NONE )
 					break;
+				if ( style >= MAX_LIGHT_STYLES )
+					continue;
 				for ( int c = 0; c < 3; c++ ) {
 					const float scale = styleColors[style][c] / 255.0f;
 					rgb[c] += scale * (float)Q_max( data->ambientLight[j][c], data->directLight[j][c] );
@@ -1023,9 +1032,28 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 				sh->liquidType = LIQUID_SLIME;
 			else if ( cf & CONTENTS_WATER )
 				sh->liquidType = LIQUID_WATER;
-			if ( sh->liquidType != LIQUID_NONE && ( !sh->hasLiquidParams || !sh->liquidParams.hasOverrides ) ) {
-				sh->liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( sh->liquidType ) );
-				sh->hasLiquidParams = qtrue;
+			if ( sh->liquidType != LIQUID_NONE ) {
+				if ( !sh->hasLiquidParams || !sh->liquidParams.hasOverrides ) {
+					sh->liquidParams = df3::dfm::DefaultLiquidParams( R_ToDfmLiquidKind( sh->liquidType ) );
+					sh->hasLiquidParams = qtrue;
+				}
+				// Ensure promoted liquids render after vk_depth_resolve() so scene depth/color
+				// are populated and excluded from the opaque depth prepass (M-03).
+				sh->depthPrepass = DEPTHPREPASS_SKIP;
+				if ( sh->sort < SOFT_PARTICLE_INSERT_POINT ) {
+					sh->sort = SOFT_PARTICLE_INSERT_POINT;
+					int sIdx = sh->sortedIndex;
+					while ( sIdx >= 0 && sIdx + 1 < tr.numShaders && tr.sortedShaders[sIdx] == sh &&
+							tr.sortedShaders[sIdx + 1]->sort < sh->sort ) {
+						tr.sortedShaders[sIdx] = tr.sortedShaders[sIdx + 1];
+						tr.sortedShaders[sIdx]->sortedIndex = sIdx;
+						sIdx++;
+					}
+					if ( sIdx >= 0 && sIdx < tr.numShaders ) {
+						tr.sortedShaders[sIdx] = sh;
+						sh->sortedIndex = sIdx;
+					}
+				}
 			}
 		}
 		if ( sh->defaultShader )

@@ -18,6 +18,8 @@
 #ifndef __G_UTILS_H__
 #define __G_UTILS_H__
 
+#include <vector>
+
 class Archiver;
 
 void        G_ArchiveCPlane( Archiver &arc, cplane_t &plane );
@@ -25,6 +27,28 @@ void        G_ArchiveClient( Archiver &arc, gclient_t *client );
 void        G_ArchiveEdict( Archiver &arc, gentity_t *edict );
 
 #include "entity.h"
+
+// Re-entrancy-safe thread_local scratch pool for gi.AreaEntities buffers (avoids per-call 128 KiB heap allocs).
+struct ScopedAreaTouchScratch
+{
+	struct Pool
+	{
+		std::vector<std::vector<int>> frames;
+		size_t depth = 0;
+	};
+	Pool &pool;
+	std::vector<int> &buf;
+	static Pool &GetPool() { static thread_local Pool sPool; return sPool; }
+	static std::vector<int> &Acquire( Pool &p )
+	{
+		if ( p.depth >= p.frames.size() ) p.frames.emplace_back( MAX_GENTITIES );
+		std::vector<int> &v = p.frames[ p.depth++ ];
+		if ( v.size() < MAX_GENTITIES ) v.resize( MAX_GENTITIES );
+		return v;
+	}
+	ScopedAreaTouchScratch() : pool( GetPool() ), buf( Acquire( pool ) ) {}
+	~ScopedAreaTouchScratch() { --pool.depth; }
+};
 
 int G_FindConfigstringIndex( const char *name, int start, int max, qboolean create );
 

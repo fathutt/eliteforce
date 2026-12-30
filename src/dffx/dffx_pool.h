@@ -128,6 +128,7 @@ private:
 	uint32_t capacity_ = 0;
 	uint32_t maxCapacity_ = kMaxParticleCapacity;
 	uint32_t highWatermark_ = 0;
+	uint32_t evictCursor_ = 0;
 
 	// Hot lifecycle & classification arrays
 	std::vector<PrimType>       primType_;

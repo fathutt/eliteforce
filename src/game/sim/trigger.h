@@ -259,6 +259,7 @@ class TouchField : public Trigger
       CLASS_PROTOTYPE( TouchField );
 
 		TouchField();
+		~TouchField();
 		virtual void	Setup( Entity *ownerentity, const Event &ontouch, const Vector &min, const Vector &max, int respondto );
 		void				SendEvent( Event *ev );
       virtual void   Archive(	Archiver &arc );

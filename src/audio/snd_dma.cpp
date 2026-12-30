@@ -44,6 +44,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <string>
 #include <vector>
 
+namespace df3::al
+{
+void SetWorldPaused( bool paused );
+}
+
 static void S_Play_f( void );
 static void S_SoundList_f( void );
 static void S_Music_f( void );
@@ -84,6 +89,7 @@ static char              gsLoopMusic[MAX_OSPATH]           = { 0 };
 static qboolean          s_musicNeedsRestartLoop           = qfalse;
 static int               s_musicCallbackRate               = 0;
 static char              s_lastRequestedMusicState[64]     = { 0 };
+static bool              s_worldPaused                     = false;
 
 // Bridges DF3's S_CodecStreamOpen (MP3/WAV) into dfmusic::AudioStream so legacy
 // audio files keep playing seamlessly until converted to OGG Vorbis (AST-32).
@@ -510,6 +516,7 @@ void S_Init( void )
 	Cmd_AddCommand( "soundlist", S_SoundList_f );
 	Cmd_AddCommand( "soundinfo", S_SoundInfo_f );
 	Cmd_AddCommand( "soundstop", S_StopAllSounds );
+	Cmd_AddCommand( "stopsound", S_StopAllSounds );
 	Cmd_AddCommand( "s_dynamic", S_SetDynamicMusic_f );
 	Cmd_AddCommand( "s_alDevices", S_ListOutputDevices_f );
 
@@ -533,6 +540,7 @@ void S_Init( void )
 		// Do not mute on init: boot cinematics stream S_RawSamples before the
 		// first map calls S_BeginRegistration (BEN-105).
 		s_soundMuted   = qfalse;
+		s_worldPaused  = false;
 		s_lastUpdateUs = Sys_Microseconds();
 		memset( s_slotMasterScale, 0, sizeof( s_slotMasterScale ) );
 		S_StopAllSounds();
@@ -589,6 +597,7 @@ void S_Shutdown( void )
 	Com_Printf( "OpenAL device shut down.\n" );
 
 	s_soundStarted       = 0;
+	s_worldPaused        = false;
 	s_alTotalBufferBytes = 0;
 
 	Cmd_RemoveCommand( "play" );
@@ -803,17 +812,6 @@ void S_memoryLoad( sfx_t *sfx )
 // Deterministic voice timing & lip-sync (DET-03 / DET-04)
 // =======================================================================
 
-static void S_LatchVoice( int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
-{
-	if ( S_IsVoiceChannel( entchannel ) && entityNum >= 0 && entityNum < MAX_GENTITIES )
-	{
-		const int ms = ( sfxHandle > 0 && sfxHandle < s_numSfx )
-			? S_VoiceLengthMs( &s_knownSfx[sfxHandle] ) : 0;
-		s_entityVoiceStartMs[entityNum] = ms > 0 ? ms : 1;
-		s_entityVoiceSfx[entityNum]     = sfxHandle;
-	}
-}
-
 int S_VoiceRung( int entityNum, int msLeft )
 {
 	if ( msLeft <= 0 || entityNum < 0 || entityNum >= MAX_GENTITIES )
@@ -1012,10 +1010,7 @@ void S_StartAmbientSound( const vec3_t origin, int entityNum, unsigned char volu
 void S_StartSound( const vec3_t origin, int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
 {
 	if ( !s_soundStarted )
-	{
-		S_LatchVoice( entityNum, entchannel, sfxHandle );
 		return;
-	}
 	if ( !origin && ( entityNum < 0 || entityNum >= MAX_GENTITIES ) )
 		Com_Error( ERR_DROP, "S_StartSound: bad entitynum %i", entityNum );
 	if ( sfxHandle < 0 || sfxHandle >= s_numSfx )
@@ -1028,9 +1023,6 @@ void S_StartSound( const vec3_t origin, int entityNum, soundChannel_t entchannel
 
 	if ( s_show->integer == 1 )
 		Com_Printf( "%s for ent %d, chan=%d\n", sfx->sSoundName, entityNum, entchannel );
-
-	// Always latch deterministic voice timing before mute or channel checks (DET-03).
-	S_LatchVoice( entityNum, entchannel, sfxHandle );
 
 	if ( s_soundMuted || ( s_nosound && s_nosound->integer ) )
 		return;
@@ -1229,6 +1221,20 @@ static void S_ReconcileLoopSounds( void )
 			df3::al::SetSlotTouched( s, false );
 	}
 
+	// Cap concurrent loop sources sorted by attenuated loudness so ambient hums
+	// never exhaust the 64-source pool and evict combat one-shots.
+	struct LoopCand
+	{
+		int   idx;
+		float refDist;
+		float maxDist;
+		float score;
+		bool  isListener;
+		bool  relative;
+	};
+	LoopCand cands[MAX_LOOP_SOUNDS];
+	int numCands = 0;
+
 	for ( int i = 0; i < numLoopSounds; i++ )
 	{
 		const loopSound_t &ls = loopSounds[i];
@@ -1241,14 +1247,42 @@ static void S_ReconcileLoopSounds( void )
 		float refDist = SOUND_FULLVOLUME, maxDist = SOUND_FULLVOLUME + ( 1.0f / SOUND_ATTENUATE );
 		S_ChannelAttenuation( ls.entchan, &refDist, &maxDist );
 
+		float att = 1.0f;
 		if ( !relative )
 		{
 			const float dx = ls.origin[0] - listener_origin[0];
 			const float dy = ls.origin[1] - listener_origin[1];
 			const float dz = ls.origin[2] - listener_origin[2];
-			if ( dx * dx + dy * dy + dz * dz >= maxDist * maxDist )
+			const float d2 = dx * dx + dy * dy + dz * dz;
+			if ( d2 >= maxDist * maxDist )
 				continue;
+			const float dist = std::sqrt( d2 );
+			if ( dist > refDist && maxDist > refDist )
+				att = 1.0f - ( dist - refDist ) / ( maxDist - refDist );
 		}
+
+		const float masterScale = (float)ls.volume / 255.0f;
+		const float score = ( relative ? 2.0f : 0.0f ) + ( !ls.isAmbient ? 0.25f : 0.0f ) + masterScale * att;
+		cands[numCands++] = LoopCand{ i, refDist, maxDist, score, isListener, relative };
+	}
+
+	constexpr int kMaxActiveLoopSources = 28;
+	const int maxLoops = std::min( kMaxActiveLoopSources, std::max( 1, cap / 2 ) );
+	if ( numCands > maxLoops )
+	{
+		std::partial_sort( cands, cands + maxLoops, cands + numCands,
+			[]( const LoopCand &a, const LoopCand &b ) { return a.score > b.score; } );
+		numCands = maxLoops;
+	}
+
+	for ( int ci = 0; ci < numCands; ci++ )
+	{
+		const LoopCand    &cand       = cands[ci];
+		const loopSound_t &ls         = loopSounds[cand.idx];
+		const bool         isListener = cand.isListener;
+		const bool         relative   = cand.relative;
+		const float        refDist    = cand.refDist;
+		const float        maxDist    = cand.maxDist;
 
 		// Match an existing continuous OpenAL loop source so playback never restarts.
 		int matched = -1;
@@ -1395,14 +1429,30 @@ static int S_CinStemPcmCallback( int16_t *outPcm, int maxFrames, int /*sampleRat
 	if ( !t || !t->active || t->eof || !outPcm || maxFrames <= 0 )
 		return 0;
 
-	const int got = S_CodecStreamRead( &t->stream, t->cursorFrames, maxFrames, outPcm );
-	if ( got <= 0 )
+	// S_CodecStreamRead returns qboolean (1 = more data, 0 = EOF), not frame count.
+	const int channels = S_CodecStreamChannels( &t->stream );
+	int16_t tmp[1024 * 2];
+	int done = 0;
+	while ( done < maxFrames )
 	{
-		t->eof = true;
-		return 0;
+		const int want = std::min( maxFrames - done, 1024 );
+		if ( S_CodecStreamRead( &t->stream, t->cursorFrames, want, tmp ) )
+		{
+			for ( int i = 0; i < want; ++i )
+			{
+				outPcm[( done + i ) * 2 + 0] = ( channels >= 2 ) ? tmp[i * 2 + 0] : tmp[i];
+				outPcm[( done + i ) * 2 + 1] = ( channels >= 2 ) ? tmp[i * 2 + 1] : tmp[i];
+			}
+			done += want;
+			t->cursorFrames += want;
+		}
+		else
+		{
+			t->eof = true;
+			break;
+		}
 	}
-	t->cursorFrames += got;
-	return got;
+	return done;
 }
 
 static void S_CinAudioUpdateGains( void )
@@ -1553,6 +1603,10 @@ static df3::al::ReverbPreset S_ResolveZoneReverbPreset( qboolean inwater )
 	if ( !s_reverb || !s_reverb->integer )
 		return df3::al::ReverbPreset::None;
 
+	// Hard vacuum has no acoustic room reflections while helmet filter is active.
+	if ( df3::al::IsHelmetFilterActive() )
+		return df3::al::ReverbPreset::None;
+
 	if ( s_reverbPreset && s_reverbPreset->string[0] )
 	{
 		df3::al::ReverbPreset forced = df3::al::ReverbPreset::None;
@@ -1638,6 +1692,15 @@ void S_Update( void )
 		dtSec = 0.25f;
 	s_lastUpdateUs = nowUs;
 
+	const bool isPaused = ( Cvar_VariableIntegerValue( "cl_paused" ) != 0 );
+	if ( isPaused != s_worldPaused )
+	{
+		s_worldPaused = isPaused;
+		df3::al::SetWorldPaused( isPaused );
+		if ( bMusic_IsDynamic && s_dfMusic.IsLoaded() )
+			s_dfMusic.SetPaused( isPaused );
+	}
+
 	// Apply live volume cvar adjustments and detect active voice slots for auto-ducking (SND-13).
 	const float sfxVol   = S_ClampVol( s_volume );
 	const float voiceVol = S_ClampVol( s_volumeVoice );
@@ -1676,10 +1739,11 @@ void S_Update( void )
 			DynamicMusicInfoPrint();
 	}
 
-	// Pause background music while a cinematic video owns the speakers.
+	// Pause background music while a cinematic video owns the speakers (or paused in non-dynamic mode).
 	const bool cinActive = ( S_MusicWouldFightACinematic() != qfalse );
-	df3::al::SetMusicPaused( 0, cinActive );
-	df3::al::SetMusicPaused( 1, cinActive );
+	const bool pauseMusicStream = cinActive || ( isPaused && !bMusic_IsDynamic );
+	df3::al::SetMusicPaused( 0, pauseMusicStream );
+	df3::al::SetMusicPaused( 1, pauseMusicStream );
 
 	// Apply live music volume (and non-dynamic "silence" configstring).
 	float musicGain = S_ClampVol( s_musicVolume );

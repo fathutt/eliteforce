@@ -115,7 +115,7 @@ vec4_t colorTable[CT_MAX] =
 };
 
 unsigned ColorBytes3 (float r, float g, float b) {
-	unsigned i;
+	unsigned i = 0;
 
 	( (byte *)&i )[0] = (byte)(r * 255);
 	( (byte *)&i )[1] = (byte)(g * 255);

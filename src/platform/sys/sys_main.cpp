@@ -23,6 +23,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <cstdlib>
 #include <cstdarg>
 #include <cstdio>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include <sys/stat.h>
 #define __STDC_FORMAT_MACROS
 #include <inttypes.h>
@@ -126,6 +131,8 @@ char *Sys_GetClipboardData( void ) {
 		return nullptr;
 
 	char *cbText = SDL_GetClipboardText();
+	if ( !cbText )
+		return nullptr;
 	size_t len = strlen( cbText ) + 1;
 
 	char *buf = (char *)Z_Malloc( len, TAG_CLIPBOARD );
@@ -533,37 +540,20 @@ void *Sys_LoadGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 Sys_SigHandler
 =================
 */
-void Sys_SigHandler( int signal )
+void Sys_SigHandler( int sig )
 {
-	static qboolean signalcaught = qfalse;
-
-	if( signalcaught )
-	{
-		fprintf( stderr, "DOUBLE SIGNAL FAULT: Received signal %d, exiting...\n",
-			signal );
-	}
-	else
-	{
-		signalcaught = qtrue;
-		// Said first, while stderr is the only thing certain to still work:
-		// whatever the shutdown below runs into, this line is in the log
-		// ahead of it and names what actually happened.
-		fprintf( stderr, "Received signal %d, shutting down\n", signal );
-		// THE SERVER GOES FIRST, in the order Com_Quit_f uses. The game
-		// module reaches the renderer through the server's import table
-		// (SV_G2API_* call re.*), and CL_Shutdown clears re - so with the
-		// client first, ShutdownGame called a null pointer and the crash
-		// in the handler replaced the original fault in every report: an
-		// assertion on seventeen retail maps read as "segfault on exit"
-		// (FND-02, AUD-06).
-		SV_Shutdown(va("Received signal %d", signal) );
-		CL_Shutdown();
-	}
-
-	if( signal == SIGTERM || signal == SIGINT )
-		Sys_Exit( 1 );
-	else
-		Sys_Exit( 2 );
+	// Strictly async-signal-safe: never invoke stdio, heap, SV_Shutdown, or SDL_Quit here.
+	static const char kMsg[] = "Received fatal signal, exiting immediately\n";
+#ifdef _WIN32
+	(void)_write( 2, kMsg, (unsigned int)( sizeof( kMsg ) - 1 ) );
+	signal( sig, SIG_DFL );
+	_exit( 128 + sig );
+#else
+	const ssize_t ignored = write( STDERR_FILENO, kMsg, sizeof( kMsg ) - 1 );
+	(void)ignored;
+	signal( sig, SIG_DFL );
+	_exit( 128 + sig );
+#endif
 }
 
 #ifdef MACOS_X

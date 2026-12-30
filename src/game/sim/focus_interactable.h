@@ -16,6 +16,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cstdint>
 #include <vector>
 
+class Archiver;
+
 namespace hz_sim
 {
 
@@ -97,6 +99,7 @@ public:
 
 	void SetCurrentFocus( const FocusedTargetState& state );
 	const FocusedTargetState& GetCurrentFocus() const;
+	void Archive( Archiver& arc );
 
 private:
 	std::vector<FocusInteractableEntry> entries_;

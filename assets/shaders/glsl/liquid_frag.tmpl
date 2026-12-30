@@ -102,7 +102,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_VOLUME_BINDING) un
 
 layout(location = 0) in vec4 frag_color;
 layout(location = 1) in vec3 var_WorldPos;
-layout(location = 2) in vec3 var_Normal;
+layout(location = 2) in vec4 var_Normal;
 layout(location = 3) in vec3 var_ViewDir;
 layout(location = 4) in vec4 var_ScreenPos;
 layout(location = 5) in vec2 var_TexCoord;
@@ -251,7 +251,7 @@ void main()
 	float speed     = u_global.liquid.z;
 	float strength  = u_global.liquid.w;
 
-	vec3  N = normalize( var_Normal );
+	vec3  N = normalize( var_Normal.xyz );
 	if ( !gl_FrontFacing ) {
 		N = -N;
 	}
@@ -293,7 +293,9 @@ void main()
 	// ENG-30: treat slopes steeper than ~32 deg (abs(N.z) < 0.85, still well below
 	// the tilted pool fixture at 0.95) as falling/cascade water so sloped chutes
 	// and rapids always flow downhill with gravity instead of drifting uphill.
-	bool isFall = ( u_global.liquidCaustic.z > 0.5 ) || ( abs( N.z ) < 0.85 );
+	// Gate waterfall classification on undeformed geometric normal Z so Gerstner
+	// wave crests on flat or mildly sloped pools never flip into waterfall mode.
+	bool isFall = ( u_global.liquidCaustic.z > 0.5 ) || ( abs( var_Normal.w ) < 0.85 );
 
 	vec3 up = N;
 	vec3 tangent;

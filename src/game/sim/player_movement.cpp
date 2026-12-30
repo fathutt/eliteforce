@@ -66,6 +66,10 @@ void Player::GetMoveInfo( pmove_t *pm )
 	
 	setOrigin( Vector( pm->ps->origin[ 0 ], pm->ps->origin[ 1 ], pm->ps->origin[ 2 ] ) );
 	velocity = Vector( pm->ps->velocity[ 0 ], pm->ps->velocity[ 1 ], pm->ps->velocity[ 2 ] );
+	if ( pm->ps->pm_flags & PMF_ZEROG_SYMMETRIC_HULL )
+	{
+		viewheight = pm->ps->viewheight;
+	}
 	
 	if ( ( client->ps.pm_flags & PMF_FROZEN ) || ( client->ps.pm_flags & PMF_NO_MOVE ) )
 	{
@@ -809,15 +813,16 @@ void Player::ClientMove( usercmd_t *ucmd )
 
 	auto& zg = hz_sim::ZeroGSystem::Get();
 	hz_sim::PlayerZeroGState& pst = zg.GetPlayerStateMutable();
+	const float cmdDt = std::clamp( static_cast<float>( ucmd->msec ) * 0.001f, 0.001f, 0.1f );
 	const float playerPos[3] = { origin.x, origin.y, origin.z };
 	pst.inZeroG = zg.IsPointInZeroG( playerPos );
 	pst.inVacuum = zg.IsPointInVacuum( playerPos );
-	pst.magLeapCooldown = std::max( 0.0f, pst.magLeapCooldown - level.frametime );
+	pst.magLeapCooldown = std::max( 0.0f, pst.magLeapCooldown - cmdDt );
 
-	zg.UpdatePlayerO2( pst.o2Pct, pst.inVacuum, level.frametime );
+	zg.UpdatePlayerO2( pst.o2Pct, pst.inVacuum, cmdDt );
 	if ( pst.inVacuum && pst.o2Pct <= 0.0f && !( flags & FL_GODMODE ) && health > 0.0f )
 	{
-		pst.o2DamageAccum += level.frametime;
+		pst.o2DamageAccum += cmdDt;
 		if ( pst.o2DamageAccum >= 1.0f )
 		{
 			pst.o2DamageAccum -= 1.0f;
@@ -834,15 +839,17 @@ void Player::ClientMove( usercmd_t *ucmd )
 		float pullVel[3]{};
 		if ( zg.ComputeBreachPull( playerPos, pullVel ) )
 		{
-			velocity.x += pullVel[0] * level.frametime;
-			velocity.y += pullVel[1] * level.frametime;
-			velocity.z += pullVel[2] * level.frametime;
+			velocity.x += pullVel[0] * cmdDt;
+			velocity.y += pullVel[1] * cmdDt;
+			velocity.z += pullVel[2] * cmdDt;
 		}
 	}
 
 	const bool wasMagLeaping = pst.magLeaping;
+	const bool wasZeroGSymmetric = ( client->ps.pm_flags & PMF_ZEROG_SYMMETRIC_HULL ) != 0;
 	if ( getMoveType() == MOVETYPE_NOCLIP || !pst.inZeroG )
 	{
+		const Vector prevUp( pst.magNormal[0], pst.magNormal[1], pst.magNormal[2] );
 		pst.mode = hz_sim::ZeroGMode::Gravity;
 		pst.magLocked = false;
 		pst.magLeaping = false;
@@ -854,6 +861,46 @@ void Player::ClientMove( usercmd_t *ucmd )
 		client->ps.magNormal[0] = 0.0f;
 		client->ps.magNormal[1] = 0.0f;
 		client->ps.magNormal[2] = 1.0f;
+
+		if ( wasZeroGSymmetric && getMoveType() != MOVETYPE_NOCLIP )
+		{
+			// De-penetrate before expanding from symmetric [-18..18]^3 hull back to full standing hull.
+			const Vector standMins( kDefaultPlayerHull.minsX, kDefaultPlayerHull.minsY, kDefaultPlayerHull.minsZ );
+			const Vector standMaxs( kDefaultPlayerHull.maxsX, kDefaultPlayerHull.maxsY, kDefaultPlayerHull.standMaxZ );
+			const Vector crouchMaxs( kDefaultPlayerHull.maxsX, kDefaultPlayerHull.maxsY, kDefaultPlayerHull.crouchMaxZ );
+			const trace_t standCheck = G_Trace( origin, standMins, standMaxs, origin, this, edict->clipmask, true, "ZeroGExitStand" );
+			if ( standCheck.startsolid || standCheck.allsolid )
+			{
+				bool resolved = false;
+				const Vector candidates[3] = {
+					origin + prevUp * 64.0f,
+					origin + Vector( 0.0f, 0.0f, -64.0f ),
+					origin + Vector( 0.0f, 0.0f, 32.0f )
+				};
+				for ( int ci = 0; ci < 3; ++ci )
+				{
+					const trace_t sweep = G_Trace( origin, mins, maxs, candidates[ci], this, edict->clipmask, true, "ZeroGExitSweep" );
+					const Vector tryPos( sweep.endpos[0], sweep.endpos[1], sweep.endpos[2] );
+					const trace_t verify = G_Trace( tryPos, standMins, standMaxs, tryPos, this, edict->clipmask, true, "ZeroGExitVerify" );
+					if ( !verify.startsolid && !verify.allsolid )
+					{
+						setOrigin( tryPos );
+						client->ps.origin[0] = tryPos.x;
+						client->ps.origin[1] = tryPos.y;
+						client->ps.origin[2] = tryPos.z;
+						resolved = true;
+						break;
+					}
+				}
+				if ( !resolved )
+				{
+					client->ps.pm_flags |= PMF_DUCKED;
+					setSize( standMins, crouchMaxs );
+					viewheight = kDefaultPlayerHull.crouchViewHeight;
+					client->ps.viewheight = kDefaultPlayerHull.crouchViewHeight;
+				}
+			}
+		}
 	}
 	else
 	{
@@ -965,8 +1012,32 @@ void Player::ClientMove( usercmd_t *ucmd )
 	GetMoveInfo( &pm );
 	ProcessPmoveEvents( pm.pmoveEvent );
 
-	if ( wasMagLeaping && pst.magLeaping &&
-		 ( groundentity != nullptr || moveresult == MOVERESULT_HITWALL || pm.numtouch > 0 ) )
+	// Land MagLeap only on solid world/brush impact, ignoring triggers and pickups.
+	bool hitSolidSurface = ( groundentity != nullptr || moveresult == MOVERESULT_HITWALL );
+	if ( wasMagLeaping && pst.magLeaping && !hitSolidSurface )
+	{
+		for ( int ti = 0; ti < pm.numtouch; ++ti )
+		{
+			const int entNum = pm.touchents[ ti ];
+			if ( entNum < 0 || entNum >= MAX_GENTITIES )
+			{
+				continue;
+			}
+			const gentity_t *ge = &g_entities[ entNum ];
+			if ( !ge->inuse || ( ge->solid != SOLID_BSP && ge->solid != SOLID_BBOX ) )
+			{
+				continue;
+			}
+			if ( ge->entity && ( ge->entity->isSubclassOf( Trigger ) || ge->entity->isSubclassOf( Item ) ) )
+			{
+				continue;
+			}
+			hitSolidSurface = true;
+			break;
+		}
+	}
+
+	if ( wasMagLeaping && pst.magLeaping && hitSolidSurface )
 	{
 		pst.magLeaping = false;
 		pst.magLocked = true;

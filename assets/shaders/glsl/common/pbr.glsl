@@ -80,19 +80,20 @@
 
 	vec3 CalcNormal( in vec3 vertexNormal, in vec4 vertexTangent, in vec2 frag_tex_coord )
 	{
+		vec3 N = normalize( vertexNormal );
 		if ( normal_texture_set > -1 ) {
-			vec3 biTangent = vertexTangent.w * cross(vertexNormal, vertexTangent.xyz);
-			vec3 n = texture(normal_texture, frag_tex_coord).agb - vec3(0.5);
+			vec3 T = normalize( vertexTangent.xyz );
+			vec3 biTangent = vertexTangent.w * cross( N, T );
+			vec3 n = texture( normal_texture, frag_tex_coord ).agb - vec3( 0.5 );
 
 			n.xy *= u_global.normalScale.xy;
-			n.z = sqrt(clamp((0.25 - n.x * n.x) - n.y * n.y, 0.0, 1.0));
-			n = n.x * vertexTangent.xyz + n.y * biTangent + n.z * vertexNormal;
+			n.z = sqrt( clamp( ( 0.25 - n.x * n.x ) - n.y * n.y, 0.0, 1.0 ) );
+			n = n.x * T + n.y * biTangent + n.z * N;
 
-			return normalize(n);
+			return normalize( n );
 		}
-	
-		else
-			return normalize(vertexNormal);
+
+		return N;
 	}
 
 	vec3 CalcDiffuse( in vec3 diffuse, in float NE, in float NL,

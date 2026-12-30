@@ -1016,27 +1016,28 @@ void Cvar_WriteVariables( fileHandle_t f ) {
 				}
 			}
 			// write the latched value, even if it hasn't taken effect yet
-			if ( var->latchedString ) {
-				if( strlen( var->name ) + strlen( var->latchedString ) + 10 > sizeof( buffer ) ) {
-					Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
-							"\"%s\" too long to write to file\n", var->name );
-					continue;
-				}
-				if ( (var->flags & CVAR_NODEFAULT) && !strcmp( var->latchedString, var->resetString ) ) {
-					continue;
-				}
-				Com_sprintf (buffer, sizeof(buffer), "seta %s \"%s\"\n", var->name, var->latchedString);
-			} else {
-				if( strlen( var->name ) + strlen( var->string ) + 10 > sizeof( buffer ) ) {
-					Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
-							"\"%s\" too long to write to file\n", var->name );
-					continue;
-				}
-				if ( (var->flags & CVAR_NODEFAULT) && !strcmp( var->string, var->resetString ) ) {
-					continue;
-				}
-				Com_sprintf (buffer, sizeof(buffer), "seta %s \"%s\"\n", var->name, var->string);
+			if ( !writeVal ) {
+				writeVal = "";
 			}
+			if ( (var->flags & CVAR_NODEFAULT) && var->resetString && !strcmp( writeVal, var->resetString ) ) {
+				continue;
+			}
+			// Strip CR/LF and replace '"' with '\'' because Cmd_TokenizeString2 has no quote escaping.
+			char sanitized[sizeof( buffer )];
+			size_t si = 0;
+			for ( const char *p = writeVal; *p && si + 1 < sizeof( sanitized ); ++p ) {
+				if ( *p == '\n' || *p == '\r' ) {
+					continue;
+				}
+				sanitized[si++] = ( *p == '"' ) ? '\'' : *p;
+			}
+			sanitized[si] = '\0';
+			if ( strlen( var->name ) + si + 10 > sizeof( buffer ) ) {
+				Com_Printf( S_COLOR_YELLOW "WARNING: value of variable "
+						"\"%s\" too long to write to file\n", var->name );
+				continue;
+			}
+			Com_sprintf (buffer, sizeof(buffer), "seta %s \"%s\"\n", var->name, sanitized);
 			FS_Write( buffer, (int)strlen( buffer ), f );
 		}
 	}
@@ -1147,6 +1148,8 @@ cvar_t *Cvar_Unset(cvar_t *cv)
 		Cvar_FreeString(cv->latchedString);
 	if(cv->resetString)
 		Cvar_FreeString(cv->resetString);
+	if(cv->description)
+		Cvar_FreeString(cv->description);
 
 	if(cv->prev)
 		cv->prev->next = cv->next;
@@ -1383,6 +1386,8 @@ void Cvar_Init (void) {
 	cvar_freeIndices.clear();
 	cvar_numIndexes = 0;
 	cvar_vars = nullptr;
+	lastMemPool = nullptr;
+	memPoolSize = 0;
 	memset( hashTable, 0, sizeof( hashTable ) );
 
 	cvar_cheats = Cvar_Get("devMode", "0", 0 );

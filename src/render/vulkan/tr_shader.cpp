@@ -4359,6 +4359,9 @@ static void FixRenderCommandList( int newShader ) {
 	renderCommandList_t *cmdList = &backEndData->commands;
 
 	if ( cmdList ) {
+		if ( cmdList->used + (int)sizeof( int ) > MAX_RENDER_COMMANDS ) {
+			return;
+		}
 		const void* curCmd = cmdList->cmds;
 
 		*( (int *)( cmdList->cmds + cmdList->used ) ) = RC_END_OF_LIST;
@@ -4377,6 +4380,38 @@ static void FixRenderCommandList( int newShader ) {
 			{
 				const stretchPicCommand_t* sp_cmd = (const stretchPicCommand_t*)curCmd;
 				curCmd = (const void*)(sp_cmd + 1);
+				break;
+			}
+			case RC_MESH_2D:
+			{
+				const mesh2DCommand_t* m2d_cmd = (const mesh2DCommand_t*)curCmd;
+				const int vertBytes = PAD( m2d_cmd->numVerts * (int)sizeof( r2dVertex_t ), (int)sizeof( void * ) );
+				const int idxBytes = PAD( m2d_cmd->numIndexes * (int)sizeof( unsigned short ), (int)sizeof( void * ) );
+				curCmd = (const void*)( (const byte*)( m2d_cmd + 1 ) + vertBytes + idxBytes );
+				break;
+			}
+			case RC_COMPILED_MESH_2D:
+			{
+				const compiledMesh2DCommand_t* cm_cmd = (const compiledMesh2DCommand_t*)curCmd;
+				curCmd = (const void*)(cm_cmd + 1);
+				break;
+			}
+			case RC_2D_SPACE:
+			{
+				const space2DCommand_t* s2d_cmd = (const space2DCommand_t*)curCmd;
+				curCmd = (const void*)(s2d_cmd + 1);
+				break;
+			}
+			case RC_VIDEOFRAME:
+			{
+				const videoFrameCommand_t* vf_cmd = (const videoFrameCommand_t*)curCmd;
+				curCmd = (const void*)(vf_cmd + 1);
+				break;
+			}
+			case RC_CONVOLVECUBEMAP:
+			{
+				const convolveCubemapCommand_t* cm_cmd = (const convolveCubemapCommand_t*)curCmd;
+				curCmd = (const void*)(cm_cmd + 1);
 				break;
 			}
 			case RC_SCISSOR:

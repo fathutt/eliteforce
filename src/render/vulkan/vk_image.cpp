@@ -862,6 +862,27 @@ void vk_upload_image_prepared( image_t *image, byte *pic ) {
 		upload_data.buffer, upload_data.buffer_size, qfalse );
 }
 
+// Retire any live VkImage before uploading updated raw pixels so in-flight
+// GPU reads never race with an UNDEFINED -> TRANSFER_DST_OPTIMAL overwrite (H-09).
+void vk_replace_image_prepared( image_t *image, byte *pic ) {
+	Image_Upload_Data upload_data;
+
+	vk_generate_image_upload_data( image, pic, &upload_data );
+
+	const int w = upload_data.base_level_width;
+	const int h = upload_data.base_level_height;
+
+	image->uploadWidth = w;
+	image->uploadHeight = h;
+	image->layers = 1;
+	image->mipLevels = upload_data.mip_levels;
+
+	vk_create_image( image, w, h, upload_data.mip_levels );
+
+	vk_upload_image_data( image, 0, 0, w, h, upload_data.mip_levels,
+		upload_data.buffer, upload_data.buffer_size, qfalse );
+}
+
 void R_ImageFillReport( int *prepared, int *rebuilt )
 {
 	*prepared = tr_fillPrepared;
@@ -2160,9 +2181,9 @@ void R_DropGeneratedImages( void )
 
 	// AND A CEILING, because without one this is a leak with a good reason.
 	{
-		const int	budget = r_keepImagesMB->integer * 1024 * 1024;
-		int			bytes = 0;
-		int			pass;
+		const int64_t	budget = static_cast<int64_t>( r_keepImagesMB->integer ) * 1024 * 1024;
+		int64_t			bytes = 0;
+		int				pass;
 
 		for ( i = 0; i < (int)tr.images.count; i++ ) {
 			bytes += R_ImageEstimatedBytes( tr.images.items[i] );
@@ -2195,7 +2216,7 @@ void R_DropGeneratedImages( void )
 
 		CL_RefPrintf( PRINT_ALL, "images: %i kept across the map change (%i.%01i MB), "
 			"%i generated one(s) dropped, %i let go of for the budget\n",
-			tr_imagesKept, bytes / 1048576, ( ( bytes % 1048576 ) * 10 ) / 1048576,
+			tr_imagesKept, (int)( bytes / 1048576 ), (int)( ( ( bytes % 1048576 ) * 10 ) / 1048576 ),
 			tr_imagesDropped, tr_imagesEvicted );
 	}
 

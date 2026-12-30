@@ -412,8 +412,13 @@ int ComputeDfoFogNum(const vec3_t origin, float radius)
 		return 0;
 	if (!tr.world || tr.world->numfogs <= 1)
 		return 0;
+	// Suppress world globalFog when post-depth height fog is active (matches tr_world.cpp:114).
+	const int suppressGlobalFog =
+		(tr.world->globalFog > 0 && R_GetActiveHeightFog(nullptr)) ? tr.world->globalFog : 0;
 	for (int i = 1; i < tr.world->numfogs; ++i)
 	{
+		if (i == suppressGlobalFog)
+			continue;
 		const fog_t* fog = &tr.world->fogs[i];
 		if (origin[0] - radius >= fog->bounds[0][0] && origin[0] + radius <= fog->bounds[1][0] &&
 			origin[1] - radius >= fog->bounds[0][1] && origin[1] + radius <= fog->bounds[1][1] &&
@@ -667,6 +672,7 @@ void R_DfoInit(void)
 	// pointers now that R_InitShaders() has finished.
 	gModelHandleByKey.clear();
 	gSkins.clear();
+	gDirectDfoGore.clear();
 	gFramePoses.clear();
 	gFramePoseCount = 0;
 	gFrameGore.clear();
@@ -717,6 +723,7 @@ void R_DfoClearForHunk(void)
 	gDfoModels.clear();
 	gModelHandleByKey.clear();
 	gSkins.clear();
+	gDirectDfoGore.clear();
 	gFramePoses.clear();
 	gFramePoseCount = 0;
 	gPrevShipMotion.clear();

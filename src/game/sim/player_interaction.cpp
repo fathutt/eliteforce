@@ -38,12 +38,12 @@ by the Free Software Foundation -- version 2 only, not "or any later version".
 #include "gameplaymanager.h"
 #include "squad_command.h"
 #include "zerog_system.h"
+#include "sim_utils.h"
 
 void Player::DoUse( Event *ev )
 {
 	int		   i;
 	int		   num;
-	std::vector<int> touch( MAX_GENTITIES );
 	gentity_t   *hit;
 	Event		   *event;
 	Vector	   min;
@@ -83,10 +83,28 @@ void Player::DoUse( Event *ev )
 			}
 		}
 	}
-	
-	start = origin;
-	start.z += client->ps.viewheight;
-	end = start + ( yaw_forward * 64.0f );
+
+	ScopedAreaTouchScratch touchScratch;
+	std::vector<int> &touch = touchScratch.buf;
+
+	const auto& zg = hz_sim::ZeroGSystem::Get().GetPlayerState();
+	Vector useForward = yaw_forward;
+	if ( zg.magLocked && zg.magNormal[2] < 0.999f )
+	{
+		const float orgArr[3] = { origin.x, origin.y, origin.z };
+		float eyeArr[3]{};
+		hz_sim::ZeroGSystem::ComputeMagEyePos( orgArr, zg.magNormal, static_cast<float>( client->ps.viewheight ), eyeArr );
+		start.setXYZ( eyeArr[0], eyeArr[1], eyeArr[2] );
+		float fwdArr[3]{};
+		hz_sim::ZeroGSystem::ComputeMagBasis( zg.magNormal, client->ps.viewangles, fwdArr, nullptr, nullptr );
+		useForward.setXYZ( fwdArr[0], fwdArr[1], fwdArr[2] );
+	}
+	else
+	{
+		start = origin;
+		start.z += client->ps.viewheight;
+	}
+	end = start + ( useForward * 64.0f );
 	
 	trace = G_Trace( start, vec_zero, vec_zero, end, this, MASK_USABLE, true, "Player::DoUse" );
 	
@@ -96,7 +114,7 @@ void Player::DoUse( Event *ev )
 		t = 0.0f;
 	}
 	
-	offset = yaw_forward * t;
+	offset = useForward * t;
 	
 	min = start + offset + Vector( "-31 -31 -31" );
 	max = start + offset + Vector( "31 31 31" );
@@ -246,7 +264,7 @@ void Player::TouchStuff( const pmove_t *pm )
 		
 		for( j = 0; j < i ; j++ )
 		{
-			gentity_t *ge = &g_entities[ j ];
+			gentity_t *ge = &g_entities[ pm->touchents[ j ] ];
 			
 			if ( ge == other )
 				break;
@@ -534,24 +552,35 @@ void Player::GetViewTrace( trace_t& trace,  int contents, float maxDistance )
     vec3_t viewAngles;
 	
 
+	const auto& zg = hz_sim::ZeroGSystem::Get().GetPlayerState();
+	const bool useMagFrame = !( client->ps.pm_flags & PMF_CAMERA_VIEW ) && zg.magLocked && zg.magNormal[2] < 0.999f;
+
 	if (client->ps.pm_flags & PMF_CAMERA_VIEW ) // 3rd person automatic camera
 	{
 		vorg = client->ps.camera_origin;
 		VectorCopy(client->ps.camera_angles, viewAngles);
 	}
-	else if ( !_isThirdPerson ) // First person
+	else if ( useMagFrame )
+	{
+		const float orgArr[3] = { origin.x, origin.y, origin.z };
+		float eyeArr[3]{};
+		hz_sim::ZeroGSystem::ComputeMagEyePos( orgArr, zg.magNormal, static_cast<float>( client->ps.viewheight ), eyeArr );
+		vorg.setXYZ( eyeArr[0], eyeArr[1], eyeArr[2] );
+		VectorCopy( GetVAngles(), viewAngles );
+	}
+	else // First or third person standard frame
 	{
 		vorg = origin;
 		vorg.z += client->ps.viewheight;
-		VectorCopy(GetVAngles(), viewAngles);
-	}
-	else // Third person
-	{
-		//vorg = current_ucmd->realviewangles;
-		VectorCopy(GetVAngles(), viewAngles);
-		
+		VectorCopy( GetVAngles(), viewAngles );
 	}
 	
+	float magQ[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	if ( useMagFrame )
+	{
+		hz_sim::ZeroGSystem::BuildUpAlignmentQuat( zg.magNormal, magQ );
+	}
+
 	vec3_t left;
 	//Adjust the view end point if we are leaning.
 	if( client->ps.leanDelta != 0)
@@ -559,6 +588,12 @@ void Player::GetViewTrace( trace_t& trace,  int contents, float maxDistance )
 		viewAngles[2] -= client->ps.leanDelta / 2.0f;
 
 		AngleVectorsLeft( viewAngles, NULL, left, NULL );
+		if ( useMagFrame )
+		{
+			float rotLeft[3]{};
+			hz_sim::ZeroGSystem::RotateVecByQuat( magQ, left, rotLeft );
+			VectorCopy( rotLeft, left );
+		}
 		VectorMA( vorg, client->ps.leanDelta, left, vorg );
 	}
 
@@ -566,6 +601,19 @@ void Player::GetViewTrace( trace_t& trace,  int contents, float maxDistance )
 	VectorSubtract( viewAngles, client->ps.damage_angles, viewAngles );
 	
 	AngleVectorsLeft(viewAngles, f,r,u);
+	if ( useMagFrame )
+	{
+		const float fIn[3] = { f.x, f.y, f.z };
+		const float rIn[3] = { r.x, r.y, r.z };
+		const float uIn[3] = { u.x, u.y, u.z };
+		float fOut[3]{}, rOut[3]{}, uOut[3]{};
+		hz_sim::ZeroGSystem::RotateVecByQuat( magQ, fIn, fOut );
+		hz_sim::ZeroGSystem::RotateVecByQuat( magQ, rIn, rOut );
+		hz_sim::ZeroGSystem::RotateVecByQuat( magQ, uIn, uOut );
+		f.setXYZ( fOut[0], fOut[1], fOut[2] );
+		r.setXYZ( rOut[0], rOut[1], rOut[2] );
+		u.setXYZ( uOut[0], uOut[1], uOut[2] );
+	}
 	
 	float xmax,ymax, fov_x, fov_y, x;
 	

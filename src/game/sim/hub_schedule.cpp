@@ -20,7 +20,9 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #ifdef HAZARD_SIM_MODULE
 #include "archive.h"
+#include "campaign_mechanics.h"
 #include "hub_dialogue.h"
+#include "level.h"
 #include "progression_system.h"
 #include "zerog_system.h"
 #endif
@@ -352,17 +354,36 @@ void AmbientCrew::UseCrew( Event* )
 		: ( targetname.length() ? std::string( targetname.c_str() ) : std::string( division_.c_str() ) );
 	const std::string nodeId = "hub_crew_" + npcKey;
 
+	const auto& cm = hz_sim::CampaignMechanicsManager::Get();
+	const char* canonMap = cm.ActiveSpec().canonicalMap ? cm.ActiveSpec().canonicalMap : "";
+	const bool isVoyager = ( !Q_stricmp( canonMap, "uss_voyager" ) ) ||
+						   ( strstr( level.mapname.c_str(), "voy" ) != nullptr ) ||
+						   ( strstr( level.mapname.c_str(), "tour" ) != nullptr ) ||
+						   ( strstr( level.mapname.c_str(), "_holodeck" ) != nullptr ) ||
+						   ( strstr( level.mapname.c_str(), "brig" ) != nullptr );
+
 	auto& hd = hz_sim::HubDialogueManager::Get();
 	hz_sim::HubDialogueNode node;
 	node.id = nodeId;
 	node.speaker = npcKey;
-	node.prompt = "Reporting for duty on the Enterprise-E.";
-	const char* voicePath = "loc/eng/sound/dialog/m7l1/jurot_welcome.mp3";
-	const char* lipsyncPath = "lipsync/dialog/m7l1/jurot_welcome.dfls";
-	if ( gi.FS_ReadFile( voicePath, nullptr, qtrue ) <= 0 )
+	const char* voicePath = nullptr;
+	const char* lipsyncPath = nullptr;
+	if ( isVoyager )
 	{
+		node.prompt = "Reporting for duty on USS Voyager.";
 		voicePath = "sound/vox_d/telsia/dn1/gravity.mp3";
 		lipsyncPath = "lipsync/vox_d/telsia/dn1/gravity.dfls";
+	}
+	else
+	{
+		node.prompt = "Reporting for duty on the Enterprise-E.";
+		voicePath = "loc/eng/sound/dialog/m7l1/jurot_welcome.mp3";
+		lipsyncPath = "lipsync/dialog/m7l1/jurot_welcome.dfls";
+		if ( gi.FS_ReadFile( voicePath, nullptr, qtrue ) <= 0 )
+		{
+			voicePath = "sound/vox_d/telsia/dn1/gravity.mp3";
+			lipsyncPath = "lipsync/vox_d/telsia/dn1/gravity.dfls";
+		}
 	}
 	node.voiceAsset = voicePath;
 	node.lipsyncAsset = lipsyncPath;

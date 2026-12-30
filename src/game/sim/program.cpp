@@ -18,6 +18,7 @@
 #include <bit>
 #include "src/server/hz_asset_bridge.h"
 #include "_pch_cpp.h"
+#include "level.h"
 #include "program.h"
 #include "compiler.h"
 
@@ -269,9 +270,22 @@ void Program::Archive( Archiver &arc )
 			return;
 		}
 		arc.ArchiveUnsignedShort( &statements[i].op );
-		arc.ArchiveShort( &statements[i].a );
-		arc.ArchiveShort( &statements[i].b );
-		arc.ArchiveShort( &statements[i].c );
+		if ( arc.Saving() || level.loadingSavegameVersion >= 12 )
+		{
+			arc.ArchiveInteger( &statements[i].a );
+			arc.ArchiveInteger( &statements[i].b );
+			arc.ArchiveInteger( &statements[i].c );
+		}
+		else
+		{
+			short sa = 0, sb = 0, sc = 0;
+			arc.ArchiveShort( &sa );
+			arc.ArchiveShort( &sb );
+			arc.ArchiveShort( &sc );
+			statements[i].a = sa;
+			statements[i].b = sb;
+			statements[i].c = sc;
+		}
 		arc.ArchiveUnsignedShort( &statements[i].linenumber );
 		arc.ArchiveUnsignedShort( &statements[i].file );
 	}
@@ -551,6 +565,20 @@ def_t *Program::GetDef( type_t *type, const char *name, def_t *scope, bool alloc
 	
 	if ( !allocate )
 	{
+		return NULL;
+	}
+
+	const int needed = ( type->type == ev_vector ) ? 3 : type_size[ type->type ];
+	if ( numpr_globals + needed > MAX_REGS )
+	{
+		if ( lex )
+		{
+			lex->ParseError( "Exceeded max globals (%d)", MAX_REGS );
+		}
+		else
+		{
+			gi.Error( ERR_DROP, "Program::GetDef: exceeded MAX_REGS (%d)", MAX_REGS );
+		}
 		return NULL;
 	}
 	
@@ -1035,8 +1063,9 @@ void Program::FreeData( void )
 		strings[ i ].inuse = false;
 		strings[ i ].s = emptystring;
 	}
-	if ( !strings.empty() ) {
-		strings[0].inuse = true;	// always used as return string
+	if ( strings.size() > OFS_RETURN ) {
+		strings[0].inuse = true;	// used as NULL
+		strings[OFS_RETURN].inuse = true;	// always used as return string
 	}
 	
 	memset( pr_global_defs, 0, sizeof( pr_global_defs ) );
@@ -1113,7 +1142,8 @@ Program::Program()
 		strings[ i ].inuse = false;
 		strings[ i ].s = "";
 	}
-	strings[0].inuse = true;	// always used as return string
+	strings[0].inuse = true;	// used as NULL
+	strings[OFS_RETURN].inuse = true;	// always used as return string
 	
 	filenames.FreeObjectList();
 	

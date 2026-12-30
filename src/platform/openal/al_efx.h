@@ -87,20 +87,22 @@ inline bool EqualsIgnoreCase( const char *a, const char *b )
 	return *a == '\0' && *b == '\0';
 }
 
-inline bool ContainsIgnoreCase( const char *haystack, const char *needle )
+inline bool ContainsTokenIgnoreCase( const char *haystack, const char *needle )
 {
 	if ( !haystack || !needle || !*needle )
 		return false;
 	const size_t nlen = std::strlen( needle );
 	for ( const char *p = haystack; *p; p++ )
 	{
+		if ( p > haystack && std::isalpha( (unsigned char)p[-1] ) )
+			continue;
 		size_t i = 0;
 		while ( i < nlen && p[i]
 			&& std::tolower( (unsigned char)p[i] ) == std::tolower( (unsigned char)needle[i] ) )
 		{
 			i++;
 		}
-		if ( i == nlen )
+		if ( i == nlen && !std::isalpha( (unsigned char)p[nlen] ) )
 			return true;
 	}
 	return false;
@@ -137,47 +139,52 @@ inline ReverbPreset InferReverbPresetFromZoneName( const char *zoneName )
 	if ( ParseReverbPreset( zoneName, &exact ) )
 		return exact;
 
-	using detail::ContainsIgnoreCase;
-	if ( ContainsIgnoreCase( zoneName, "underwater" ) || ContainsIgnoreCase( zoneName, "submerged" ) )
+	// Token-boundary matching prevents false positives like office->ice, window->wind, barracks->bar.
+	using detail::ContainsTokenIgnoreCase;
+	if ( ContainsTokenIgnoreCase( zoneName, "underwater" ) || ContainsTokenIgnoreCase( zoneName, "submerged" ) )
 		return ReverbPreset::Underwater;
-	if ( ContainsIgnoreCase( zoneName, "cave" ) || ContainsIgnoreCase( zoneName, "cavern" )
-		|| ContainsIgnoreCase( zoneName, "tunnel" ) || ContainsIgnoreCase( zoneName, "ice" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "cave" ) || ContainsTokenIgnoreCase( zoneName, "cavern" )
+		|| ContainsTokenIgnoreCase( zoneName, "tunnel" ) || ContainsTokenIgnoreCase( zoneName, "ice" ) )
 		return ReverbPreset::Cave;
-	if ( ContainsIgnoreCase( zoneName, "sewer" ) || ContainsIgnoreCase( zoneName, "pipe" )
-		|| ContainsIgnoreCase( zoneName, "duct" ) || ContainsIgnoreCase( zoneName, "shaft" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "sewer" ) || ContainsTokenIgnoreCase( zoneName, "sewerpipe" )
+		|| ContainsTokenIgnoreCase( zoneName, "pipe" ) || ContainsTokenIgnoreCase( zoneName, "duct" )
+		|| ContainsTokenIgnoreCase( zoneName, "shaft" ) )
 		return ReverbPreset::Sewer;
-	if ( ContainsIgnoreCase( zoneName, "hangar" ) || ContainsIgnoreCase( zoneName, "bay" )
-		|| ContainsIgnoreCase( zoneName, "dock" ) || ContainsIgnoreCase( zoneName, "reactor" )
-		|| ContainsIgnoreCase( zoneName, "core" ) || ContainsIgnoreCase( zoneName, "turbine" )
-		|| ContainsIgnoreCase( zoneName, "terminal" ) || ContainsIgnoreCase( zoneName, "largeroom" )
-		|| ContainsIgnoreCase( zoneName, "combustion" ) || ContainsIgnoreCase( zoneName, "carbonfreeze" )
-		|| ContainsIgnoreCase( zoneName, "catwalk" ) || ContainsIgnoreCase( zoneName, "vertical" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "hangar" ) || ContainsTokenIgnoreCase( zoneName, "bay" )
+		|| ContainsTokenIgnoreCase( zoneName, "dock" ) || ContainsTokenIgnoreCase( zoneName, "reactor" )
+		|| ContainsTokenIgnoreCase( zoneName, "core" ) || ContainsTokenIgnoreCase( zoneName, "turbine" )
+		|| ContainsTokenIgnoreCase( zoneName, "terminal" ) || ContainsTokenIgnoreCase( zoneName, "largeroom" )
+		|| ContainsTokenIgnoreCase( zoneName, "combustion" ) || ContainsTokenIgnoreCase( zoneName, "carbonfreeze" )
+		|| ContainsTokenIgnoreCase( zoneName, "catwalk" ) || ContainsTokenIgnoreCase( zoneName, "vertical" ) )
 		return ReverbPreset::Hangar;
-	if ( ContainsIgnoreCase( zoneName, "canyon" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "canyon" ) )
 		return ReverbPreset::Canyon;
-	if ( ContainsIgnoreCase( zoneName, "jungle" ) || ContainsIgnoreCase( zoneName, "forest" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "jungle" ) || ContainsTokenIgnoreCase( zoneName, "forest" ) )
 		return ReverbPreset::Forest;
-	if ( ContainsIgnoreCase( zoneName, "corridor" ) || ContainsIgnoreCase( zoneName, "hallway" )
-		|| ContainsIgnoreCase( zoneName, "access" ) || ContainsIgnoreCase( zoneName, "elevator" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "corridor" ) || ContainsTokenIgnoreCase( zoneName, "stonecorridor" )
+		|| ContainsTokenIgnoreCase( zoneName, "hallway" ) || ContainsTokenIgnoreCase( zoneName, "carpetedhallway" )
+		|| ContainsTokenIgnoreCase( zoneName, "access" ) || ContainsTokenIgnoreCase( zoneName, "elevator" ) )
 		return ReverbPreset::Corridor;
-	if ( ContainsIgnoreCase( zoneName, "hall" ) || ContainsIgnoreCase( zoneName, "temple" )
-		|| ContainsIgnoreCase( zoneName, "chamber" ) || ContainsIgnoreCase( zoneName, "cathedral" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "hall" ) || ContainsTokenIgnoreCase( zoneName, "concerthall" )
+		|| ContainsTokenIgnoreCase( zoneName, "temple" ) || ContainsTokenIgnoreCase( zoneName, "chamber" )
+		|| ContainsTokenIgnoreCase( zoneName, "cathedral" ) )
 		return ReverbPreset::Hall;
-	if ( ContainsIgnoreCase( zoneName, "exterior" ) || ContainsIgnoreCase( zoneName, "outdoor" )
-		|| ContainsIgnoreCase( zoneName, "roof" ) || ContainsIgnoreCase( zoneName, "street" )
-		|| ContainsIgnoreCase( zoneName, "desert" ) || ContainsIgnoreCase( zoneName, "wind" )
-		|| ContainsIgnoreCase( zoneName, "rain" ) || ContainsIgnoreCase( zoneName, "_ext" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "exterior" ) || ContainsTokenIgnoreCase( zoneName, "outdoor" )
+		|| ContainsTokenIgnoreCase( zoneName, "roof" ) || ContainsTokenIgnoreCase( zoneName, "street" )
+		|| ContainsTokenIgnoreCase( zoneName, "desert" ) || ContainsTokenIgnoreCase( zoneName, "wind" )
+		|| ContainsTokenIgnoreCase( zoneName, "rain" ) || ContainsTokenIgnoreCase( zoneName, "ext" ) )
 		return ReverbPreset::Outdoor;
-	if ( ContainsIgnoreCase( zoneName, "metal" ) || ContainsIgnoreCase( zoneName, "factory" )
-		|| ContainsIgnoreCase( zoneName, "maintenance" ) || ContainsIgnoreCase( zoneName, "processing" )
-		|| ContainsIgnoreCase( zoneName, "assembly" ) || ContainsIgnoreCase( zoneName, "circuits" )
-		|| ContainsIgnoreCase( zoneName, "garage" ) || ContainsIgnoreCase( zoneName, "compacter" )
-		|| ContainsIgnoreCase( zoneName, "grinder" ) || ContainsIgnoreCase( zoneName, "welding" )
-		|| ContainsIgnoreCase( zoneName, "cube" ) || ContainsIgnoreCase( zoneName, "tram" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "metal" ) || ContainsTokenIgnoreCase( zoneName, "factory" )
+		|| ContainsTokenIgnoreCase( zoneName, "maintenance" ) || ContainsTokenIgnoreCase( zoneName, "processing" )
+		|| ContainsTokenIgnoreCase( zoneName, "assembly" ) || ContainsTokenIgnoreCase( zoneName, "circuits" )
+		|| ContainsTokenIgnoreCase( zoneName, "garage" ) || ContainsTokenIgnoreCase( zoneName, "compacter" )
+		|| ContainsTokenIgnoreCase( zoneName, "grinder" ) || ContainsTokenIgnoreCase( zoneName, "welding" )
+		|| ContainsTokenIgnoreCase( zoneName, "cube" ) || ContainsTokenIgnoreCase( zoneName, "tram" ) )
 		return ReverbPreset::Metal;
-	if ( ContainsIgnoreCase( zoneName, "interior" ) || ContainsIgnoreCase( zoneName, "room" )
-		|| ContainsIgnoreCase( zoneName, "cockpit" ) || ContainsIgnoreCase( zoneName, "bar" )
-		|| ContainsIgnoreCase( zoneName, "hub" ) || ContainsIgnoreCase( zoneName, "inflight" ) )
+	if ( ContainsTokenIgnoreCase( zoneName, "interior" ) || ContainsTokenIgnoreCase( zoneName, "room" )
+		|| ContainsTokenIgnoreCase( zoneName, "livingroom" ) || ContainsTokenIgnoreCase( zoneName, "stoneroom" )
+		|| ContainsTokenIgnoreCase( zoneName, "cockpit" ) || ContainsTokenIgnoreCase( zoneName, "bar" )
+		|| ContainsTokenIgnoreCase( zoneName, "hub" ) || ContainsTokenIgnoreCase( zoneName, "inflight" ) )
 		return ReverbPreset::Room;
 
 	return ReverbPreset::None;

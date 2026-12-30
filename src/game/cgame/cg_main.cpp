@@ -146,6 +146,9 @@ struct EntOverlayTracker
 	float prevOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	bool hasPrevOrigin = false;
 	uint64_t prevHiddenMask = 0;
+	bool hiddenMaskInitialized = false;
+	uint32_t spawnGen = 0;
+	int modelIndex = -1;
 };
 std::unordered_map<int, EntOverlayTracker> gEntOverlays;
 df3::CampaignConfig gCampaignConfig;
@@ -155,6 +158,8 @@ df3::physics::DebrisPool gDmgDebrisPool;
 std::vector<hz_sv::DmgPanelEventSnapshot> gDmgPanelScratch;
 std::vector<hz_sv::HullBreachSnapshot> gHullBreachScratch;
 bool gPrevZeroG = false;
+bool gPrevMissionFailed = false;
+bool gWasDialogueDirectorActive = false;
 bool gPrevWeaponOverheated = false;
 float gSteamVentTimer = 0.0f;
 float gSteamVentAccum = 0.0f;
@@ -912,7 +917,10 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 						 bool isViewmodel,
 						 refEntity_t &outRe,
 						 std::vector<float> *outWorldBones,
-						 int *outNumWorldBones )
+						 int *outNumWorldBones,
+						 float dtSec = 0.0f,
+						 const float *overrideOrg = nullptr,
+						 const float *overrideAng = nullptr )
 {
 	if ( modelIdx <= 0 )
 		return;
@@ -933,6 +941,9 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 	if ( hasTorso )
 		sv.EnsureModelAnimLoaded( modelIdx, torsoAnim );
 
+	const float *useOrg = overrideOrg ? overrideOrg : e.origin;
+	const float *useAng = overrideAng ? overrideAng : e.angles;
+
 	hz_sv::AnimEvalInput animIn{};
 	animIn.stateKey = stateKey;
 	animIn.modelIndex = modelIdx;
@@ -942,9 +953,10 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 	animIn.rawTorsoAnim = resolvedTorsoRaw;
 	animIn.rawTorsoFrame = e.torsoFrame;
 	animIn.playbackRate = ( e.animationRate > 0.0f && std::isfinite( e.animationRate ) ) ? e.animationRate : 1.0f;
-	VectorCopy( e.origin, animIn.origin );
+	animIn.entityScale = ( e.scale > 0.0f && std::isfinite( e.scale ) ) ? e.scale : 1.0f;
+	VectorCopy( useOrg, animIn.origin );
 	vec3_t entAxis[3];
-	AnglesToAxis( e.angles, entAxis );
+	AnglesToAxis( useAng, entAxis );
 	std::memcpy( animIn.axis, entAxis, sizeof( animIn.axis ) );
 
 	if ( !isViewmodel && e.number == 0 && gFramePlayerSnap.valid )
@@ -1008,7 +1020,7 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 		else if ( !animIn.dead && gFramePlayerSnap.valid && e.parent == kHzEntNone )
 		{
 			if ( gFramePlayerSnap.dialogEntNum == e.number &&
-				 df3::cgame::ShouldApplyDialogLookAt( e.origin, gFramePlayerSnap.origin, e.scale, gFramePlayerSnap.useCamera ) )
+				 df3::cgame::ShouldApplyDialogLookAt( useOrg, gFramePlayerSnap.origin, e.scale, gFramePlayerSnap.useCamera ) )
 			{
 				animIn.hasLookAt = true;
 				animIn.lookAtWorld[0] = gFramePlayerSnap.origin[0];
@@ -1016,14 +1028,14 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 				animIn.lookAtWorld[2] = gFramePlayerSnap.origin[2] + gFramePlayerSnap.viewheight;
 			}
 			else if ( gHasDialogSpeakerPos && gFramePlayerSnap.dialogEntNum >= 0 &&
-					  DistanceSquared( e.origin, gDialogSpeakerPos ) < 320.0f * 320.0f )
+					  DistanceSquared( useOrg, gDialogSpeakerPos ) < 320.0f * 320.0f )
 			{
 				animIn.hasLookAt = true;
 				animIn.lookAtWorld[0] = gDialogSpeakerPos[0];
 				animIn.lookAtWorld[1] = gDialogSpeakerPos[1];
 				animIn.lookAtWorld[2] = gDialogSpeakerPos[2] + gDialogSpeakerEyeOffset;
 			}
-			else if ( DistanceSquared( e.origin, gFramePlayerSnap.origin ) < 224.0f * 224.0f )
+			else if ( DistanceSquared( useOrg, gFramePlayerSnap.origin ) < 224.0f * 224.0f )
 			{
 				animIn.hasLookAt = true;
 				animIn.lookAtWorld[0] = gFramePlayerSnap.origin[0];
@@ -1057,7 +1069,7 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 		 e.scale > 0.4f && e.scale < 2.0f && boneCount >= 6 && sv.World().IsLoaded() )
 	{
 		const float refDistSq = gFramePlayerSnap.valid
-			? DistanceSquared( e.origin, gFramePlayerSnap.origin )
+			? DistanceSquared( useOrg, gFramePlayerSnap.origin )
 			: 0.0f;
 		if ( refDistSq < 1400.0f * 1400.0f )
 		{
@@ -1072,16 +1084,16 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 				{
 					const float lx = probeXY[s][0] * sc;
 					const float ly = probeXY[s][1] * sc;
-					const float wx = e.origin[0] + entAxis[0][0] * lx + entAxis[1][0] * ly;
-					const float wy = e.origin[1] + entAxis[0][1] * lx + entAxis[1][1] * ly;
-					const float rayStart[3] = { wx, wy, e.origin[2] + 24.0f * sc };
-					const float rayEnd[3] = { wx, wy, e.origin[2] - 24.0f * sc };
+					const float wx = useOrg[0] + entAxis[0][0] * lx + entAxis[1][0] * ly;
+					const float wy = useOrg[1] + entAxis[0][1] * lx + entAxis[1][1] * ly;
+					const float rayStart[3] = { wx, wy, useOrg[2] + 24.0f * sc };
+					const float rayEnd[3] = { wx, wy, useOrg[2] - 24.0f * sc };
 					hz_sv::TraceHit hit{};
 					sv.World().TraceSubModel( rayStart, kZero, kZero, rayEnd, 0, CONTENTS_SOLID, nullptr, nullptr, hit );
 					if ( !hit.startsolid && !hit.allsolid && hit.fraction < 1.0f && hit.planeNormal[2] > 0.55f )
 					{
 						animIn.footIk.hasGround[s] = true;
-						animIn.footIk.groundOffsetZ[s] = ( hit.endpos[2] - e.origin[2] ) * invSc;
+						animIn.footIk.groundOffsetZ[s] = ( hit.endpos[2] - useOrg[2] ) * invSc;
 						animIn.footIk.groundNormalModel[s][0] = DotProduct( hit.planeNormal, entAxis[0] );
 						animIn.footIk.groundNormalModel[s][1] = DotProduct( hit.planeNormal, entAxis[1] );
 						animIn.footIk.groundNormalModel[s][2] = DotProduct( hit.planeNormal, entAxis[2] );
@@ -1134,15 +1146,18 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 			outRe.dfoSkinMatrices = buf.data();
 			outRe.numDfoBones = animOut.numBones;
 		}
-		DispatchAnimMarkers( sv, modelIdx, e, isViewmodel, e.origin, entAxis, animOut.firedMarkers );
-		if ( animOut.lcarsTapFired && !isViewmodel && e.hasHandIk && gFramePlayerSnap.valid &&
-			 DistanceSquared( e.handIkWorldPos, gFramePlayerSnap.origin ) < 320.0f * 320.0f )
+		if ( dtSec > 0.0f )
 		{
-			const sfxHandle_t tapSfx = ResolveSoundHandle( "sound/ships/enterprise/ent_console_beep.wav" );
-			if ( tapSfx > 0 )
+			DispatchAnimMarkers( sv, modelIdx, e, isViewmodel, useOrg, entAxis, animOut.firedMarkers );
+			if ( animOut.lcarsTapFired && !isViewmodel && e.hasHandIk && gFramePlayerSnap.valid &&
+				 DistanceSquared( e.handIkWorldPos, gFramePlayerSnap.origin ) < 320.0f * 320.0f )
 			{
-				vec3_t tapOrg = { e.handIkWorldPos[0], e.handIkWorldPos[1], e.handIkWorldPos[2] };
-				Trap( CG_S_STARTSOUND, (intptr_t)tapOrg, (intptr_t)e.number, CHAN_AUTO, (intptr_t)tapSfx );
+				const sfxHandle_t tapSfx = ResolveSoundHandle( "sound/ships/enterprise/ent_console_beep.wav" );
+				if ( tapSfx > 0 )
+				{
+					vec3_t tapOrg = { e.handIkWorldPos[0], e.handIkWorldPos[1], e.handIkWorldPos[2] };
+					Trap( CG_S_STARTSOUND, (intptr_t)tapOrg, (intptr_t)e.number, CHAN_AUTO, (intptr_t)tapSfx );
+				}
 			}
 		}
 	}
@@ -2362,6 +2377,8 @@ void HzCg_Init()
 	InitDmgCascadeBridge();
 	gDmgDebrisPool.Shutdown();
 	gPrevZeroG = false;
+	gPrevMissionFailed = false;
+	gWasDialogueDirectorActive = false;
 	gPrevWeaponOverheated = false;
 	gSteamVentTimer = 0.0f;
 	gSteamVentAccum = 0.0f;
@@ -2422,6 +2439,8 @@ void HzCg_Shutdown()
 {
 	gDmgDebrisPool.Shutdown();
 	gDmgCascade.Reset();
+	gPrevMissionFailed = false;
+	gWasDialogueDirectorActive = false;
 	gSteamVentTimer = 0.0f;
 	gSteamVentAccum = 0.0f;
 	gPrevSyncPulse = false;
@@ -2478,9 +2497,14 @@ void HzCg_Shutdown()
 
 void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 {
-	const float dtSec = ( gPrevFrameTimeUs > 0 && serverTimeUs > gPrevFrameTimeUs )
-		? std::clamp( (float)( serverTimeUs - gPrevFrameTimeUs ) * 1e-6f, 0.0f, 0.1f )
-		: 0.016f;
+	// Paused server holds serverTimeUs constant: step with dtSec = 0 so ragdolls,
+	// animations, emitters, and timers freeze cleanly instead of running at 60 Hz.
+	const bool pausedFrame = ( gPrevFrameTimeUs > 0 && serverTimeUs <= gPrevFrameTimeUs );
+	const float dtSec = pausedFrame
+		? 0.0f
+		: ( gPrevFrameTimeUs > 0
+			? std::clamp( (float)( serverTimeUs - gPrevFrameTimeUs ) * 1e-6f, 0.0f, 0.1f )
+			: 0.016f );
 	gPrevFrameTimeUs = serverTimeUs;
 	gCurFrameTimeUs = serverTimeUs;
 	Trap( CG_GETGLCONFIG, (intptr_t)&gGlConfig );
@@ -2498,6 +2522,17 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	sv->GetPlayerSnapshot( ps );
 	gFramePlayerSnap = ps;
 
+	const bool missionFailedNow = ps.valid && ps.missionFailed;
+	if ( missionFailedNow && !gPrevMissionFailed )
+	{
+		const std::string reason = !ps.missionFailedReason.empty()
+			? ResolveLocString( ps.missionFailedReason )
+			: std::string( "MISSION FAILED" );
+		Trap( CG_CVAR_SET, (intptr_t)"ui_missionfailed_text", (intptr_t)reason.c_str() );
+		Trap( CG_SENDCONSOLECOMMAND, (intptr_t)"uimenu missionfailed_menu\n" );
+	}
+	gPrevMissionFailed = missionFailedNow;
+
 	if ( !gDmgDebrisPool.IsInitialized() )
 	{
 		if ( df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
@@ -2511,22 +2546,24 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		if ( df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
 			pw->SetGravity( 0.0f, 0.0f, isZeroG ? 0.0f : df3::physics::kDefaultGravityUnits );
 	}
-	const uint32_t dmgActivePieces = gDmgDebrisPool.IsInitialized() ? gDmgDebrisPool.ActivePieceCount() : 0u;
-	const bool hasDmgDebris = gDmgDebrisPool.IsInitialized() &&
-		( dmgActivePieces > 0u || gDmgDebrisPool.ActiveParticleCount() > 0u );
-	uint32_t preDynamicBodies = 0u;
-	if ( hasDmgDebris )
+	if ( dtSec > 0.0f )
 	{
-		gDmgDebrisPool.PreStep( dtSec );
-		if ( const df3::physics::PhysicsWorld *pw = DF3_Physics_EnsureReady() )
-			preDynamicBodies = pw->GetStats().dynamicBodies;
+		const uint32_t dmgActivePieces = gDmgDebrisPool.IsInitialized() ? gDmgDebrisPool.ActivePieceCount() : 0u;
+		const bool hasDmgDebris = gDmgDebrisPool.IsInitialized() &&
+			( dmgActivePieces > 0u || gDmgDebrisPool.ActiveParticleCount() > 0u );
+		if ( hasDmgDebris )
+			gDmgDebrisPool.PreStep( dtSec );
+		const bool ragdollSteppedJolt = CG_Ragdoll_Step( dtSec );
+		if ( hasDmgDebris )
+		{
+			if ( dmgActivePieces > 0u && !ragdollSteppedJolt )
+				hz_sv::StepSharedPhysics( dtSec );
+			gDmgDebrisPool.PostStep( dtSec, std::clamp( dtSec, 0.0f, 0.05f ), nullptr );
+		}
 	}
-	CG_Ragdoll_Step( dtSec );
-	if ( hasDmgDebris )
+	else
 	{
-		if ( dmgActivePieces > 0u && preDynamicBodies <= dmgActivePieces )
-			hz_sv::StepSharedPhysics( dtSec );
-		gDmgDebrisPool.PostStep( dtSec, std::clamp( dtSec, 0.0f, 0.05f ), nullptr );
+		CG_Ragdoll_Step( 0.0f );
 	}
 
 	CG_Anim_BeginFrame( dtSec, serverTimeUs );
@@ -2591,29 +2628,32 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 
 	// CAM-02 / CAM-03: Aggressive TNG feature-film dialogue director across both EF1 & EF2
 	// cutscenes and briefings (overrides dated 4:3 interior .cam shots while preserving wide
-	// space flybys & CIN-03 space battles).
-	if ( ps.valid && dialogSpeakerEnt && dialogSpeakerEnt->number > 0 &&
+	// space flybys & CIN-03 space battles, including Munro entity 0 lines).
+	bool dialogueDirectorActive = false;
+	if ( ps.valid && dialogSpeakerEnt && dialogSpeakerEnt->number >= 0 &&
 		 CG_Camera_ShouldOverrideDialogueCam( ps, dialogSpeakerEnt->origin ) )
 	{
 		df3::camera::TngDialogueInput dIn{};
 		dIn.speakerId = dialogSpeakerEnt->number;
 		dIn.speakerEye[0] = dialogSpeakerEnt->origin[0];
 		dIn.speakerEye[1] = dialogSpeakerEnt->origin[1];
-		dIn.speakerEye[2] = dialogSpeakerEnt->origin[2] + SpeakerEyeOffset( *dialogSpeakerEnt );
+		dIn.speakerEye[2] = dialogSpeakerEnt->origin[2] +
+			( dialogSpeakerEnt->number == 0 ? ps.viewheight : SpeakerEyeOffset( *dialogSpeakerEnt ) );
 		vec3_t spAxis[3];
-		AnglesToAxis( dialogSpeakerEnt->angles, spAxis );
+		AnglesToAxis( dialogSpeakerEnt->number == 0 ? ps.viewangles : dialogSpeakerEnt->angles, spAxis );
 		VectorCopy( spAxis[0], dIn.speakerFwd );
 
-		// Pick best conversational listener: player if nearby (< 280u), otherwise closest humanoid NPC.
-		int bestListenerId = 0;
+		// Pick best conversational listener: player if nearby (when an NPC speaks), else closest humanoid NPC.
+		int bestListenerId = ( dialogSpeakerEnt->number == 0 ) ? -1 : 0;
 		float bestListenerEye[3] = { ps.origin[0], ps.origin[1], ps.origin[2] + ps.viewheight };
 		vec3_t liAxis[3];
 		AnglesToAxis( ps.viewangles, liAxis );
 		float bestListenerFwd[3] = { liAxis[0][0], liAxis[0][1], liAxis[0][2] };
 		const float playerDistSq = DistanceSquared( dialogSpeakerEnt->origin, ps.origin );
-		if ( playerDistSq > 280.0f * 280.0f )
+		if ( dialogSpeakerEnt->number == 0 || playerDistSq > 280.0f * 280.0f )
 		{
-			float bestDistSq = 280.0f * 280.0f;
+			const float maxListenDist = ( dialogSpeakerEnt->number == 0 ) ? 420.0f : 280.0f;
+			float bestDistSq = maxListenDist * maxListenDist;
 			for ( const auto &cand : gEntScratch )
 			{
 				if ( cand.hidden || cand.bmodel || cand.number <= 0 || cand.number == dialogSpeakerEnt->number ||
@@ -2636,18 +2676,27 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			}
 		}
 
-		dIn.listenerId = bestListenerId;
-		VectorCopy( bestListenerEye, dIn.listenerEye );
-		VectorCopy( bestListenerFwd, dIn.listenerFwd );
-		dIn.speakerTalking = !ps.dialogSoundPath.empty();
-		dIn.dtSec = dtSec;
-		dIn.traceUser = sv;
-		dIn.traceWall = worldWallTrace;
-		CG_Camera_ApplyDialogueDirector( dIn, rd.width, rd.height, camOut );
+		if ( bestListenerId >= 0 && bestListenerId != dialogSpeakerEnt->number )
+		{
+			dIn.listenerId = bestListenerId;
+			VectorCopy( bestListenerEye, dIn.listenerEye );
+			VectorCopy( bestListenerFwd, dIn.listenerFwd );
+			dIn.speakerTalking = !ps.dialogSoundPath.empty();
+			dIn.dtSec = dtSec;
+			dIn.traceUser = sv;
+			dIn.traceWall = worldWallTrace;
+			dialogueDirectorActive = CG_Camera_ApplyDialogueDirector( dIn, rd.width, rd.height, camOut );
+		}
 	}
-	else
+	if ( !dialogueDirectorActive )
 	{
 		CG_Camera_ResetDialogueDirector();
+	}
+	if ( dialogueDirectorActive != gWasDialogueDirectorActive )
+	{
+		// Signal hard cut on TNG director entry/exit so TAA & exposure history reset cleanly.
+		camOut.hardCut = true;
+		gWasDialogueDirectorActive = dialogueDirectorActive;
 	}
 	if ( ps.valid && ( ps.viewModeMask & ~1u ) != 0 )
 		rd.rdflags |= RDF_ForceSightOn;
@@ -2926,7 +2975,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 			refEntity_t se{};
 			se.reType = RT_MODEL;
 			if ( !e.bmodel && e.modelIndex > 0 )
-				EvaluateEntityPose( *sv, e, e.modelIndex, false, se, &sx.worldBones, &sx.numWorldBones );
+				EvaluateEntityPose( *sv, e, e.modelIndex, false, se, &sx.worldBones, &sx.numWorldBones, dtSec, skyOrg, skyAng );
 
 			skyParents.emplace( e.number, std::move( sx ) );
 
@@ -3149,7 +3198,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		refEntity_t ent{};
 		ent.reType = RT_MODEL;
 		if ( !e.bmodel && e.modelIndex > 0 )
-			EvaluateEntityPose( *sv, e, e.modelIndex, false, ent, &xform.worldBones, &xform.numWorldBones );
+			EvaluateEntityPose( *sv, e, e.modelIndex, false, ent, &xform.worldBones, &xform.numWorldBones, dtSec, lerpOrg, lerpAng );
 
 		const bool dontDraw = ( e.renderfx & kHzRfDontDraw ) != 0;
 		bool appliedRagdollXform = false;
@@ -3204,11 +3253,19 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				ent.dfoHiddenSurfaceMask = e.hiddenSurfaceMask | gDmgCascade.GetDetachedSurfaceMask( e.number + 1 );
 				{
 					auto &ovTrack = gEntOverlays[e.number];
-					if ( ovTrack.prevHiddenMask != e.hiddenSurfaceMask )
+					if ( !ovTrack.hiddenMaskInitialized || ovTrack.spawnGen != e.spawnGen || ovTrack.modelIndex != e.modelIndex )
+					{
+						// Latch initial hidden surface mask on first sight or entity slot reuse without debris burst.
+						ovTrack.hiddenMaskInitialized = true;
+						ovTrack.spawnGen = e.spawnGen;
+						ovTrack.modelIndex = e.modelIndex;
+						ovTrack.prevHiddenMask = e.hiddenSurfaceMask;
+					}
+					else if ( ovTrack.prevHiddenMask != e.hiddenSurfaceMask )
 					{
 						const uint64_t newlyHidden = e.hiddenSurfaceMask & ~ovTrack.prevHiddenMask;
 						ovTrack.prevHiddenMask = e.hiddenSurfaceMask;
-						if ( newlyHidden != 0 && gDmgDebrisPool.IsInitialized() )
+						if ( newlyHidden != 0 && dtSec > 0.0f && gDmgDebrisPool.IsInitialized() )
 						{
 							const float pieceVel[3] = { 65.0f, -45.0f, 75.0f };
 							gDmgDebrisPool.SpawnHullSectionPiece( ent.origin, pieceVel, std::max( e.scale, 1.0f ) );
@@ -3385,14 +3442,14 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		if ( df3::cgame::ShouldStepEntityFx( e.hidden, dontDraw, e.solid ) )
 		{
-			SubmitEntityLoopSound( e, e.origin );
+			SubmitEntityLoopSound( e, lerpOrg );
 			if ( !e.bmodel && e.modelIndex > 0 )
 			{
 				vec3_t normAxis[3];
-				AnglesToAxis( e.angles, normAxis );
+				AnglesToAxis( lerpAng, normAxis );
 				cg_fx::CG_Fx_StepEntity( *sv, e.number, e.number, false, e.modelIndex,
 										  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
-										  e.origin, normAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
+										  lerpOrg, normAxis, ( e.scale > 0.0f ) ? e.scale : 1.0f,
 										  &gEntScratch, rd.vieworg, rd.viewaxis, dtSec, serverTimeUs,
 										  e.sendOnce, e.spawnGen );
 			}
@@ -3431,7 +3488,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				vm.hModel = hVm;
 				vm.renderfx = RF_DEPTHHACK | RF_FIRST_PERSON;
 				vm.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
-				EvaluateEntityPose( *sv, e, e.viewmodelIndex, true, vm, nullptr, nullptr );
+				EvaluateEntityPose( *sv, e, e.viewmodelIndex, true, vm, nullptr, nullptr, dtSec );
 
 				CG_Camera_ComputeViewmodelPose( ps, camOut, rd.viewaxis, dtSec, vm.origin, vm.axis );
 				VectorCopy( vm.origin, vm.oldorigin );
@@ -3453,7 +3510,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 					gSteamVentAccum = 0.06f;
 				}
 				gPrevWeaponOverheated = ps.weaponOverheated;
-				if ( gSteamVentTimer > 0.0f )
+				if ( gSteamVentTimer > 0.0f && dtSec > 0.0f )
 				{
 					gSteamVentTimer = std::max( 0.0f, gSteamVentTimer - dtSec );
 					gSteamVentAccum += dtSec;
@@ -3539,7 +3596,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				refEntity_t child{};
 				child.reType = RT_MODEL;
 				child.hModel = hModel;
-				EvaluateEntityPose( *sv, e, e.modelIndex, false, child, nullptr, nullptr );
+				EvaluateEntityPose( *sv, e, e.modelIndex, false, child, nullptr, nullptr, dtSec, attachOrg, nullptr );
 				VectorCopy( attachOrg, child.origin );
 				VectorCopy( attachOrg, child.oldorigin );
 				AxisCopy( attachAxis, child.axis );

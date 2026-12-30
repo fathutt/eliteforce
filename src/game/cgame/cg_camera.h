@@ -409,9 +409,6 @@ public:
             axisX /= pairDist;
             axisY /= pairDist;
         }
-        // Locked half-plane normal (always on axisSideSign_ side of canonical axis).
-        const float sideX = -axisY * axisSideSign_;
-        const float sideY = axisX * axisSideSign_;
 
         // Vector from active speaker toward listener in XY.
         float toListX = in.listenerEye[0] - in.speakerEye[0];
@@ -431,43 +428,70 @@ public:
         const float dollyPush = std::min(16.0f, shotElapsed_ * 2.5f);
         const float orbitRad = std::clamp(shotElapsed_ * 1.2f, 0.0f, 8.0f) * kDegToRad;
 
-        if (currentKind_ == TngShotKind::TwoShot) {
-            for (int k = 0; k < 3; ++k) {
-                focusEye[k] = 0.5f * (in.speakerEye[k] + in.listenerEye[k]);
-            }
-            const float dist = std::clamp(pairDist * 0.92f, 82.0f, 155.0f) - dollyPush * 0.5f;
-            desiredOrg[0] = focusEye[0] + sideX * dist;
-            desiredOrg[1] = focusEye[1] + sideY * dist;
-            desiredOrg[2] = focusEye[2] + 3.0f;
-            leadOffset = 0.0f;
-        } else {
-            for (int k = 0; k < 3; ++k) {
-                focusEye[k] = in.speakerEye[k];
-            }
-            const float alongDist = (currentKind_ == TngShotKind::Ots)
-                                        ? std::clamp(pairDist + 22.0f - dollyPush, 68.0f, 150.0f)
-                                        : std::clamp(pairDist * 0.58f - dollyPush * 0.6f, 44.0f, 86.0f);
-            const float sideOffset = (currentKind_ == TngShotKind::Ots)
-                                         ? (30.0f + std::sin(orbitRad) * 8.0f)
-                                         : (18.0f + std::sin(orbitRad) * 5.0f);
-            desiredOrg[0] = focusEye[0] + toListX * alongDist + sideX * sideOffset;
-            desiredOrg[1] = focusEye[1] + toListY * alongDist + sideY * sideOffset;
-            desiredOrg[2] = focusEye[2] + ((currentKind_ == TngShotKind::Ots) ? 2.5f : 1.0f);
+        auto computeDesired = [&](float sign, float outOrg[3], float& outLead) {
+            const float sX = -axisY * sign;
+            const float sY = axisX * sign;
+            if (currentKind_ == TngShotKind::TwoShot) {
+                for (int k = 0; k < 3; ++k) {
+                    focusEye[k] = 0.5f * (in.speakerEye[k] + in.listenerEye[k]);
+                }
+                const float dist = std::clamp(pairDist * 0.92f, 82.0f, 155.0f) - dollyPush * 0.5f;
+                outOrg[0] = focusEye[0] + sX * dist;
+                outOrg[1] = focusEye[1] + sY * dist;
+                outOrg[2] = focusEye[2] + 3.0f;
+                outLead = 0.0f;
+            } else {
+                for (int k = 0; k < 3; ++k) {
+                    focusEye[k] = in.speakerEye[k];
+                }
+                const float alongDist = (currentKind_ == TngShotKind::Ots)
+                                            ? std::clamp(pairDist + 22.0f - dollyPush, 68.0f, 150.0f)
+                                            : std::clamp(pairDist * 0.58f - dollyPush * 0.6f, 44.0f, 86.0f);
+                const float sideOffset = (currentKind_ == TngShotKind::Ots)
+                                             ? (30.0f + std::sin(orbitRad) * 8.0f)
+                                             : (18.0f + std::sin(orbitRad) * 5.0f);
+                outOrg[0] = focusEye[0] + toListX * alongDist + sX * sideOffset;
+                outOrg[1] = focusEye[1] + toListY * alongDist + sY * sideOffset;
+                outOrg[2] = focusEye[2] + ((currentKind_ == TngShotKind::Ots) ? 2.5f : 1.0f);
 
-            // Place speaker on opposite third from listener so gaze crosses the open frame.
-            const float crossZ = toListX * sideY - toListY * sideX;
-            leadOffset = (crossZ >= 0.0f) ? -0.155f : 0.155f;
-        }
+                // Place speaker on opposite third from listener so gaze crosses the open frame.
+                const float crossZ = toListX * sY - toListY * sX;
+                outLead = (crossZ >= 0.0f) ? -0.155f : 0.155f;
+            }
+        };
+
+        computeDesired(axisSideSign_, desiredOrg, leadOffset);
 
         TngShotKind finalKind = currentKind_;
         if (in.traceWall) {
             float hitFrac = 1.0f;
-            if (in.traceWall(focusEye, desiredOrg, hitFrac, in.traceUser) && hitFrac < 0.99f) {
+            const bool hit = in.traceWall(focusEye, desiredOrg, hitFrac, in.traceUser);
+            if (!hit) {
+                hitFrac = 1.0f;
+            }
+            if (hit && hitFrac < 0.5f) {
+                // Current half-plane is blocked by a close wall; probe the opposite side before pulling in.
+                float altOrg[3] = {};
+                float altLead = 0.0f;
+                computeDesired(-axisSideSign_, altOrg, altLead);
+                float altFrac = 1.0f;
+                const bool altHit = in.traceWall(focusEye, altOrg, altFrac, in.traceUser);
+                const float effAltFrac = altHit ? altFrac : 1.0f;
+                if (effAltFrac > hitFrac + 0.1f) {
+                    axisSideSign_ = -axisSideSign_;
+                    for (int k = 0; k < 3; ++k) {
+                        desiredOrg[k] = altOrg[k];
+                    }
+                    leadOffset = altLead;
+                    hitFrac = effAltFrac;
+                }
+            }
+            if (hitFrac < 0.99f) {
                 const float rx = desiredOrg[0] - focusEye[0];
                 const float ry = desiredOrg[1] - focusEye[1];
                 const float rz = desiredOrg[2] - focusEye[2];
                 const float rayLen = std::sqrt(rx * rx + ry * ry + rz * rz);
-                const float safeDist = std::max(18.0f, rayLen * std::clamp(hitFrac, 0.0f, 1.0f) - kWallMarginUnits);
+                const float safeDist = std::max(0.0f, rayLen * std::clamp(hitFrac, 0.0f, 1.0f) - kWallMarginUnits);
                 const float scale = (rayLen > 1e-3f) ? std::min(1.0f, safeDist / rayLen) : 1.0f;
                 desiredOrg[0] = focusEye[0] + rx * scale;
                 desiredOrg[1] = focusEye[1] + ry * scale;
@@ -552,6 +576,72 @@ inline void RotateVecByQuatXYZW(const float q[4], const float v[3], float out[3]
     out[0] = v[0] + q[3] * tx + (q[1] * tz - q[2] * ty);
     out[1] = v[1] + q[3] * ty + (q[2] * tx - q[0] * tz);
     out[2] = v[2] + q[3] * tz + (q[0] * ty - q[1] * tx);
+}
+
+// ZEROG-02: Parallel-transport curQuat from its current up vector onto targetUp without
+// hitting the world-Z antipodal twist singularity on wall-to-ceiling mag-boot walks.
+inline void TransportUpQuatXYZW(const float curQuat[4], const float targetUp[3], float outQuat[4])
+{
+    if (!outQuat) {
+        return;
+    }
+    if (!curQuat) {
+        BuildUpAlignmentQuatXYZW(targetUp, outQuat);
+        return;
+    }
+    float nx = 0.0f, ny = 0.0f, nz = 1.0f;
+    if (targetUp) {
+        const float len = std::sqrt(targetUp[0] * targetUp[0] + targetUp[1] * targetUp[1] + targetUp[2] * targetUp[2]);
+        if (std::isfinite(len) && len > 1e-4f) {
+            nx = targetUp[0] / len;
+            ny = targetUp[1] / len;
+            nz = targetUp[2] / len;
+        }
+    }
+    constexpr float kWorldUp[3] = {0.0f, 0.0f, 1.0f};
+    float curUp[3];
+    RotateVecByQuatXYZW(curQuat, kWorldUp, curUp);
+    const float dot = std::clamp(curUp[0] * nx + curUp[1] * ny + curUp[2] * nz, -1.0f, 1.0f);
+    if (dot > 0.99995f) {
+        for (int k = 0; k < 4; ++k) {
+            outQuat[k] = curQuat[k];
+        }
+        return;
+    }
+    float dq[4];
+    if (dot < -0.99995f) {
+        constexpr float kWorldFwd[3] = {1.0f, 0.0f, 0.0f};
+        float curFwd[3];
+        RotateVecByQuatXYZW(curQuat, kWorldFwd, curFwd);
+        dq[0] = curFwd[0];
+        dq[1] = curFwd[1];
+        dq[2] = curFwd[2];
+        dq[3] = 0.0f;
+    } else {
+        const float cx = curUp[1] * nz - curUp[2] * ny;
+        const float cy = curUp[2] * nx - curUp[0] * nz;
+        const float cz = curUp[0] * ny - curUp[1] * nx;
+        const float qw = 1.0f + dot;
+        const float dLen = std::sqrt(cx * cx + cy * cy + cz * cz + qw * qw);
+        dq[0] = cx / dLen;
+        dq[1] = cy / dLen;
+        dq[2] = cz / dLen;
+        dq[3] = qw / dLen;
+    }
+    // outQuat = dq * curQuat
+    const float rx = dq[3] * curQuat[0] + dq[0] * curQuat[3] + dq[1] * curQuat[2] - dq[2] * curQuat[1];
+    const float ry = dq[3] * curQuat[1] - dq[0] * curQuat[2] + dq[1] * curQuat[3] + dq[2] * curQuat[0];
+    const float rz = dq[3] * curQuat[2] + dq[0] * curQuat[1] - dq[1] * curQuat[0] + dq[2] * curQuat[3];
+    const float rw = dq[3] * curQuat[3] - dq[0] * curQuat[0] - dq[1] * curQuat[1] - dq[2] * curQuat[2];
+    const float rLen = std::sqrt(rx * rx + ry * ry + rz * rz + rw * rw);
+    if (rLen > 1e-6f) {
+        outQuat[0] = rx / rLen;
+        outQuat[1] = ry / rLen;
+        outQuat[2] = rz / rLen;
+        outQuat[3] = rw / rLen;
+    } else {
+        BuildUpAlignmentQuatXYZW(targetUp, outQuat);
+    }
 }
 
 inline void QuatToViewAxisXYZW(const float q[4], float outAxis[3][3])

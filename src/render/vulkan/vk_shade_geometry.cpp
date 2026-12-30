@@ -3232,7 +3232,7 @@ void RB_SurfaceSpritesVBO( srfSprites_t *surf )
 		item.descriptor_set.offset[4] = 0; // bones
 		item.descriptor_set.offset[5] = vk.cmd->fogs_ubo_offset;
 		item.descriptor_set.offset[6] = 0; // global (drawcall)
-		item.descriptor_set.offset[7] = SS_UNPACK_SSBO_OFFSET(group->def.ssbo_bits);
+		item.descriptor_set.offset[7] = SS_UNPACK_SSBO_OFFSET(group->def.ssbo_bits) * vk.surface_sprites_ssbo_item_size;
 
 		item.descriptor_set.current[0] = vk.cmd->uniform_descriptor;
 		item.descriptor_set.current[1] = vk.surface_sprites_ssbo[SS_UNPACK_SSBO_INDEX(group->def.ssbo_bits)].descriptor;

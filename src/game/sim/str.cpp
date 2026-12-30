@@ -315,7 +315,10 @@ str& str::operator+=( const unsigned a )
 void str::CapLength( int newlen )
 {
 	assert ( data );
-	
+
+	if ( newlen < 0 )
+		newlen = 0;
+
 	if ( length() <= newlen )
 		return;
 	

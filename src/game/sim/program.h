@@ -42,7 +42,7 @@ class Lexer;
 
 #define	MAX_PARMS	   16
 #define	MAX_NAME		   64		// chars long
-#define	MAX_REGS		   32000
+#define	MAX_REGS		   131072
 
 #define	OFS_NULL		   0
 #define	OFS_RETURN		1
@@ -124,11 +124,11 @@ class def_t : public Class
 typedef struct statement_s
    {
 	unsigned short	op;
-	short	         a;
-   short	         b;
-   short	         c;
-   unsigned short linenumber;
-   unsigned short file;
+	int            a;
+	int            b;
+	int            c;
+	unsigned short linenumber;
+	unsigned short file;
    } dstatement_t;
 
 class dfunction_t : public Class

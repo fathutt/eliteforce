@@ -53,10 +53,10 @@ inline HotReloadKind ClassifyHotReloadPath(std::string_view relativePath) {
 	if (PathEndsWith(p, ".ibi")) {
 		return HotReloadKind::None;
 	}
-	// ENG-21: Sequence scripts under script/ or scripts/ hot-reload in devMode.
+	// ENG-21 / CIN-03: Sequence scripts under script/, scripts/, or cinematics/ hot-reload in devMode.
 	// Data manifests like game.dfscript stay excluded.
 	if (PathEndsWith(p, ".dfscript")) {
-		if (p.rfind("script/", 0) == 0 || p.rfind("scripts/", 0) == 0) {
+		if (p.rfind("script/", 0) == 0 || p.rfind("scripts/", 0) == 0 || p.rfind("cinematics/", 0) == 0) {
 			return HotReloadKind::ScriptDfscript;
 		}
 		return HotReloadKind::None;

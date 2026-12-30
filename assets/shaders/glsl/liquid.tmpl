@@ -41,7 +41,7 @@ layout(location = 5) in vec3 in_normal;
 
 layout(location = 0) out vec4 frag_color;
 layout(location = 1) out vec3 var_WorldPos;
-layout(location = 2) out vec3 var_Normal;
+layout(location = 2) out vec4 var_Normal; // xyz = wave normal, w = undeformed geometric normal Z
 layout(location = 3) out vec3 var_ViewDir;
 layout(location = 4) out vec4 var_ScreenPos;
 layout(location = 5) out vec2 var_TexCoord;
@@ -123,13 +123,14 @@ void EvalGerstnerWaves( inout vec3 pos, inout vec3 norm ) {
 void main() {
 	vec3 worldPos = in_position;
 	vec3 worldNormal = normalize( in_normal );
+	float geomNormalZ = worldNormal.z;
 	EvalGerstnerWaves( worldPos, worldNormal );
 
 	gl_Position = mvp * vec4( worldPos, 1.0 );
 
 	frag_color = in_color;
 	var_WorldPos = worldPos;
-	var_Normal = worldNormal;
+	var_Normal = vec4( worldNormal, geomNormalZ );
 
 	// Not normalised here. Interpolating a normalised direction across a large
 	// quad and using it as if it were still unit length is wrong by more the

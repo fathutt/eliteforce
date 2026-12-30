@@ -28,6 +28,9 @@
 #include "earthquake.h"
 #include "teammateroster.h"
 #include "actor.h"
+#include "campaign_mechanics.h"
+
+void Hz_ResetLevelManagers();
 
 Level level;
 
@@ -137,7 +140,7 @@ void Level::Init( void )
 
 	 currentInstanceNumber = 0;
 	 activeStitchSection = 0;
-	 loadingSavegameVersion = 11;
+	 loadingSavegameVersion = 12;
 }
 
 //-----------------------------------------------------
@@ -638,17 +641,20 @@ void Level::SpawnEntities( const char *themapname, const char *entities, int lev
 void Level::NewMap( const char *mapname, const char *entities, int levelTime )
 {
 	theCinematicArmature.deleteAllCinematics();
-	current_map = mapname;
-	current_entities = entities;
+	current_map = mapname ? mapname : "";
+	current_entities = entities ? entities : "";
 	
-	SpawnEntities( current_map, current_entities, levelTime );
+	SpawnEntities( current_map.c_str(), current_entities.c_str(), levelTime );
 }
 
 void Level::Restart( void )
 {
 	theCinematicArmature.deleteAllCinematics();
-	
-	SpawnEntities( current_map, current_entities, inttime );
+
+	Hz_ResetLevelManagers();
+	SpawnEntities( current_map.c_str(), current_entities.c_str(), inttime );
+	hz_sim::CampaignMechanicsManager::Get().ConfigureForMap( current_map.c_str() );
+	hz_sim::CampaignMechanicsManager::Get().BindSpawnedWorldEntities();
 	
 	L_ProcessPendingEvents();
 	
@@ -904,7 +910,7 @@ void Level::Precache( void )
 	}
 	
 	// Get the level defs
-	if( !current_map )
+	if ( !current_map.length() )
 		return;
 	
 	mapName = current_map;

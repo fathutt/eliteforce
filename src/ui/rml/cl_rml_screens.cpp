@@ -920,12 +920,15 @@ static void CL_RmlBuildFailure( Rml::ElementDocument *doc )
 		key = "@SP_INGAME_MISSIONFAILED_UNKNOWN";
 	}
 
-	// THE AT-SIGN IS THE GAME'S WAY OF SAYING "this is a key", and it is not
-	// part of the key. Left on, every lookup misses and every failed mission
-	// explains itself as "@SP_INGAME_MISSIONFAILED_PLAYER" - which the string
-	// reader does deliberately, so the screen would have LOOKED right enough to
-	// ship.
-	host->SetInnerRML( CL_RmlEsc( CL_RmlText( ( key[0] == '@' ) ? key + 1 : key ) ) );
+	// @KEY names a StripEd string; plain text from HazardServer missionFailedReason renders directly.
+	const char *resolved = nullptr;
+	if ( key[0] == '@' ) {
+		resolved = CL_RmlText( key + 1 );
+	} else {
+		const char *loc = SE_GetString( key );
+		resolved = ( loc && loc[0] ) ? loc : key;
+	}
+	host->SetInnerRML( CL_RmlEsc( resolved ) );
 }
 
 static void CL_RmlBuildBinds( Rml::ElementDocument *doc )

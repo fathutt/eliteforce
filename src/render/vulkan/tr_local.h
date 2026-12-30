@@ -1229,7 +1229,8 @@ typedef struct srfFlare_s {
 #define SS_FOG_MASK							((1U << SS_FOG_BITS) - 1)
 
 #define SS_PACK_SURF_BITS(ent,vbo,fog)		(((ent) & SS_ENT_MASK) | (((vbo) & SS_VBO_MASK) << SS_ENT_BITS) | (((fog) & SS_FOG_MASK) << (SS_ENT_BITS + SS_VBO_BITS)))
-#define SS_PACK_SSBO_BITS(index, offset)	((uint32_t)(((uint32_t)(index) << 16) | ((uint32_t)(offset) & 0xFFFF)))
+// Packs SSBO buffer index (high 16 bits) and aligned item index (low 16 bits).
+#define SS_PACK_SSBO_BITS(index, itemIdx)	((uint32_t)(((uint32_t)(index) << 16) | ((uint32_t)(itemIdx) & 0xFFFF)))
 
 #define SS_UNPACK_SSBO_INDEX(packed)		( ( packed ) >> 16 )
 #define SS_UNPACK_SSBO_OFFSET(packed)		( ( packed ) & 0xFFFF )
@@ -1834,16 +1835,17 @@ typedef struct trGlobals_s {
 	// C_GetLevel and the note above RE_HunkClear.
 
 	int						numVBOs;
-	VBO_t					*vbos[4069];
+	VBO_t					*vbos[MAX_VBOS];
 
 	int						numIBOs;
-	IBO_t					*ibos[4069];
+	IBO_t					*ibos[MAX_VBOS];
 
 #ifdef USE_VBO_SS
 	struct {
 		vk_ss_group_t			groups[SS_MAX_GROUP];
 		uint32_t				groups_count;
 		IBO_t					*ibo;		// the quad; there is no vertex buffer - FIX-24
+		srfSprites_t			surfaceToken;	// reused per-frame drawsurf token (no hunk alloc)
 	} ss;
 #endif
 
@@ -1885,6 +1887,11 @@ typedef struct trGlobals_s {
 
 	vec4_t					clearColor;
 } trGlobals_t;
+
+static_assert( sizeof( trGlobals_t::vbos ) / sizeof( trGlobals_t::vbos[0] ) == MAX_VBOS,
+	"tr.vbos array size must match MAX_VBOS" );
+static_assert( sizeof( trGlobals_t::ibos ) / sizeof( trGlobals_t::ibos[0] ) == MAX_VBOS,
+	"tr.ibos array size must match MAX_VBOS" );
 
 struct glconfigExt_t
 {
@@ -2996,6 +3003,7 @@ void		vk_upload_image( image_t *image, byte *pic );
 // The same upload into an image the caller has already created - LOAD-01.
 // Rebuilds it only if the pixels turn out not to fit what was planned.
 void		vk_upload_image_prepared( image_t *image, byte *pic );
+void		vk_replace_image_prepared( image_t *image, byte *pic );
 void		R_ImageFillReport( int *prepared, int *rebuilt );
 
 // The deferred pixel pipeline - LOAD-01. See tr_image_pipe.cpp.

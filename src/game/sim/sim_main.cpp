@@ -16,7 +16,7 @@
 //
 #include "_pch_cpp.h"
 
-#define SAVEGAME_VERSION 11
+#define SAVEGAME_VERSION 12
 #define MIN_COMPAT_SAVEGAME_VERSION 10
 #define PERSISTANT_VERSION 2
 
@@ -58,8 +58,6 @@
 void Hz_ResetPlayerReviveBackup();
 void Hz_ArchivePlayerReviveBackup( Archiver& arc );
 
-namespace
-{
 void Hz_ResetLevelManagers()
 {
 	hz_sim::BorgAdaptationManager::Get().Reset();
@@ -85,6 +83,9 @@ void Hz_ResetLevelManagers()
 	hz_sim::ActorActingManager::Get().Reset();
 	hz_sim::CampaignMechanicsManager::Get().Reset();
 }
+
+namespace
+{
 
 void Hz_ResetAllManagers()
 {
@@ -113,6 +114,18 @@ void Hz_ArchiveLevelManagers( Archiver& arc )
 	hz_sim::ShipCrisisDirector::Get().Archive( arc );
 	hz_sim::UnifiedAiSystem::Get().Archive( arc );
 	hz_sim::ActorActingManager::Get().Archive( arc );
+	if ( arc.Saving() || level.loadingSavegameVersion >= 12 )
+	{
+		hz_sim::FocusInteractableManager::Get().Archive( arc );
+	}
+	else
+	{
+		hz_sim::FocusInteractableManager::Get().Reset();
+	}
+	if ( arc.Loading() )
+	{
+		hz_sim::CampaignMechanicsManager::Get().ConfigureForMap( level.mapname.c_str() );
+	}
 }
 
 qboolean Hz_HandleSimConsoleCommand()
@@ -965,20 +978,7 @@ qboolean G_ArchiveLevel( const char *filename, qboolean autosave, qboolean loadi
 		else
 		{
 			int temp;
-			
-			if ( autosave )
-            {
-				for( i = 0; i < game.maxclients; i++ )
-				{
-					edict = &g_entities[ i ];
-					if ( !edict->inuse && !edict->entity )
-					{
-						continue;
-					}
-					
-					delete edict->entity;
-				}
-            }
+			(void)autosave;
 			
 			arc.Create( filename );
 			
@@ -1053,6 +1053,25 @@ qboolean G_ArchiveLevel( const char *filename, qboolean autosave, qboolean loadi
 		// archive all the entities
 		arc.ArchiveInteger( &globals.num_entities );
 		arc.ArchiveInteger( &num );
+		if ( arc.Loading() )
+		{
+			if ( !arc.NoErrors() ||
+				 globals.num_entities < game.maxclients ||
+				 globals.num_entities > game.maxentities ||
+				 num < 0 ||
+				 num > game.maxentities )
+			{
+				if ( arc.NoErrors() )
+				{
+					arc.FileError( "G_ArchiveLevel: invalid entity counts (num_entities=%d num=%d).", globals.num_entities, num );
+				}
+				globals.num_entities = game.maxclients;
+				arc.Close();
+				LoadingSavegame = false;
+				LoadingServer = false;
+				return false;
+			}
+		}
 		
 		if ( arc.Saving() )
 		{
@@ -1268,6 +1287,7 @@ extern "C" game_export_t *GetGameAPI( game_import_t *import )
 	globals.GetEntityCurrentAnimFrame	= G_GetEntityCurrentAnimFrame;
 	
 	globals.GetTotalGameFrames			= G_GetTotalGameFrames;
+	globals.GetLevelTimeMs				= G_GetLevelTimeMs;
 	
 	globals.gentitySize					= sizeof(gentity_t);
 	globals.error_message				= NULL;
@@ -2321,6 +2341,11 @@ extern "C" int G_GetTotalGameFrames( void )
 		return player->getTotalGameFrames();
 
 	return 0;
+}
+
+extern "C" int G_GetLevelTimeMs( void )
+{
+	return level.inttime;
 }
 
 //======================================================================

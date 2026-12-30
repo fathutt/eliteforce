@@ -298,6 +298,7 @@ class Player : public Sentient
 		meansOfDeath_t		pain_type;
 		bool				take_pain;
 		float 				accumulated_pain;
+		float				next_pain_decay_time;
 		float 				nextpaintime;
 		bool				knockdown;
 

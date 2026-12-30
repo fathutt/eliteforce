@@ -10,7 +10,8 @@
 
 void CG_Ragdoll_Init( const char *mapName );
 void CG_Ragdoll_Shutdown();
-void CG_Ragdoll_Step( float dtSec );
+// Steps cosmetic ragdolls/debris; returns true when shared Jolt physics was stepped.
+bool CG_Ragdoll_Step( float dtSec );
 
 // Evaluates an active ragdoll or spawns one when `e` transitions into a death state.
 // `animWorldBones` is flattened row-major 3x4 bone matrices (numWorldBones * 12 floats).

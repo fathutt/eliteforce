@@ -874,6 +874,8 @@ bool ValidateExtension(const DfoAsset& dfo, const Extension& ext, std::string& e
 			{
 				if (m.mesh >= meshSlots)
 					return err = "VARS material override mesh index out of range", false;
+				if (m.surface >= dfo.geosets[0][m.mesh].surfaces.size())
+					return err = "VARS material override surface index out of range", false;
 				if (m.material < -1 || m.material >= matCount)
 					return err = "VARS material override material index out of range", false;
 			}

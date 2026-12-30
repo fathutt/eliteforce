@@ -95,8 +95,8 @@ class Level : public Class
 	public:
 		Pcg32Rng		rng;
 		fileHandle_t	_playerLogFile;
-		const char		*current_map;
-		const char		*current_entities;      
+		str				current_map;
+		str				current_entities;
 						
 		int				spawn_entnum;
 		int				currentInstanceNumber;

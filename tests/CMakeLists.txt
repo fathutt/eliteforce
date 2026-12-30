@@ -1471,6 +1471,18 @@ df3_add_cxx_test(wave2b_camp_env_cam_test ASAN CXX_STD 20
 	DEFINES ${_df3_test_arch_def}
 	ARGS "${CMAKE_SOURCE_DIR}"
 )
+df3_add_cxx_test(wave_a_audit_fixes_test ASAN CXX_STD 20
+	SOURCES
+		wave_a_audit_fixes_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cam_spline.cpp"
+		"${CMAKE_SOURCE_DIR}/src/game/cgame/cg_camera.cpp"
+		"${CMAKE_SOURCE_DIR}/src/server/hz_world_col.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfw.cpp"
+		"${CMAKE_SOURCE_DIR}/src/asset/dfnav.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party/recastnavigation/Detour/Include"
+	LIBS dffx detour
+	DEFINES ${_df3_test_arch_def}
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
 

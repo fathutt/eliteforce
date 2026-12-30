@@ -790,6 +790,16 @@ Camera::Camera()
 	}
 }
 
+Camera::~Camera()
+{
+	delete newCameraPath;
+	newCameraPath = NULL;
+	if ( level.automatic_cameras.ObjectInList( this ) )
+	{
+		level.automatic_cameras.RemoveObject( this );
+	}
+}
+
 //---------------------------------------------------------------------------
 // Camera::SetupCamera
 //---------------------------------------------------------------------------
@@ -2101,7 +2111,10 @@ void Camera::SetFOV( float fov, float time )
 		fovFadeTime = time;
 		fovTime = level.time + fovFadeTime;
 		//currentstate.fov = newstate.fov;
-		currentstate.fov = g_entities[0].entity->client->ps.fov;
+		if ( g_entities[ 0 ].entity && g_entities[ 0 ].entity->client )
+		{
+			currentstate.fov = g_entities[ 0 ].entity->client->ps.fov;
+		}
 		newstate.fov = fov;
 	}
 }

@@ -32,9 +32,9 @@
 		{
 			position: absolute;
 			right: -1.6dp;
-			top: 11%;
+			top: 6%;
 			width: 22dp;
-			height: 78%;
+			height: 88%;
 			border-right: 1.5dp rgba(255, 68, 52, 82);
 			border-top: 1.5dp rgba(255, 68, 52, 58);
 			border-bottom: 1.5dp rgba(255, 68, 52, 65);
@@ -46,9 +46,9 @@
 		{
 			position: absolute;
 			right: 1.6dp;
-			top: 11%;
+			top: 6%;
 			width: 22dp;
-			height: 78%;
+			height: 88%;
 			border-right: 1.5dp rgba(48, 224, 255, 88);
 			border-top: 1.5dp rgba(48, 224, 255, 62);
 			border-bottom: 1.5dp rgba(48, 224, 255, 70);
@@ -60,14 +60,36 @@
 		{
 			position: absolute;
 			right: 0dp;
-			top: 11%;
+			top: 6%;
 			width: 22dp;
-			height: 78%;
+			height: 88%;
 			border-right: 2dp rgba(132, 204, 252, 130);
 			border-top: 2dp rgba(132, 204, 252, 95);
 			border-bottom: 2dp rgba(232, 162, 62, 115);
 			border-top-right-radius: 26dp;
 			border-bottom-right-radius: 26dp;
+		}
+
+		/* Flex column inside #monocle-visor prevents #hud-obj, #visor-squad, and #hud-right from overlapping at 480dp. */
+		div#visor-stack
+		{
+			position: absolute;
+			right: 12dp;
+			top: 7%;
+			bottom: 7%;
+			width: 244dp;
+			display: flex;
+			flex-direction: column;
+			justify-content: space-between;
+			align-items: flex-end;
+		}
+
+		div#visor-top-stack
+		{
+			width: 100%;
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
 		}
 
 		body.visor-hit div#visor-rim-ca-r
@@ -102,11 +124,9 @@
 		{
 			box-sizing: border-box;
 			display: none;
-			position: absolute;
-			right: 12dp;
-			top: 13.5%;
 			width: 228dp;
-			padding: 6dp 10dp 6dp 11dp;
+			margin-bottom: 5dp;
+			padding: 5dp 10dp 5dp 11dp;
 			background-color: rgba(6, 14, 26, 165);
 			border-right: 6dp rgba(154, 130, 200, 215);
 			border-top: 1.5dp rgba(232, 158, 54, 190);
@@ -141,9 +161,7 @@
 		/* Lower-right unified monocle optical telemetry cluster (Vitals + Weapon). */
 		div#hud-right
 		{
-			position: absolute;
-			right: 12dp;
-			bottom: 13%;
+			box-sizing: border-box;
 			width: 244dp;
 			padding: 7dp 9dp 8dp 10dp;
 			background-color: rgba(6, 15, 28, 145);
@@ -969,10 +987,8 @@
 		{
 			box-sizing: border-box;
 			display: none;
-			position: absolute;
-			right: 12dp;
-			top: 25%;
 			width: 228dp;
+			margin-bottom: 5dp;
 			padding: 5dp 8dp;
 			background-color: rgba(6, 15, 28, 160);
 			border-right: 4dp #6386bc;
@@ -1129,6 +1145,8 @@
 		<div id="visor-rim-ca-c"></div>
 		<div id="visor-rim-r"></div>
 
+		<div id="visor-stack">
+		<div id="visor-top-stack">
 		<div id="hud-obj">
 			<div id="hud-obj-title" data-l10n="ENGINE_HUD_OBJECTIVE">ENGINE_HUD_OBJECTIVE</div>
 			<div id="hud-obj-text"></div>
@@ -1158,6 +1176,7 @@
 				<span class="sq-stat" id="sq-stat-2">RDY</span>
 			</div>
 			<div id="hud-downed-banner">DOWNED // BLEEDOUT <span id="hud-bleedout-pct">100</span>% -- [F] CALL MEDIC</div>
+		</div>
 		</div>
 
 		<div id="hud-right">
@@ -1243,6 +1262,7 @@
 				<span> | </span><span id="hud-turbo" class="visor-ca">0</span><span>% </span><span data-l10n="ENGINE_HUD_TURBO">ENGINE_HUD_TURBO</span>
 				<span> | </span><span id="hud-vguns" class="visor-ca">--</span><span> </span><span data-l10n="ENGINE_HUD_GUNS">ENGINE_HUD_GUNS</span>
 			</div>
+		</div>
 		</div>
 	</div>
 

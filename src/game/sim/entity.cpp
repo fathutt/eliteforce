@@ -2091,9 +2091,14 @@ void Entity::Archive( Archiver &arc )
 		{
 			groundentity = NULL;
 		}
+		else if ( tempInt >= 0 && tempInt < game.maxentities )
+		{
+			groundentity = &g_entities[ tempInt ];
+		}
 		else
 		{
-		groundentity = &g_entities[ tempInt ];
+			arc.FileError( "Entity::Archive: invalid groundentity index %d.", tempInt );
+			groundentity = NULL;
 		}
 	}
 
@@ -2144,7 +2149,8 @@ void Entity::Archive( Archiver &arc )
 	if ( arc.Loading() )
 	{
 		arc.ArchiveBoolean( &is_archived );
-
+		delete animate;
+		animate = NULL;
 		if ( is_archived )
 		{
 			animate = new Animate( this );
@@ -2152,7 +2158,8 @@ void Entity::Archive( Archiver &arc )
 		}
 
 		arc.ArchiveBoolean( &is_archived );
-
+		delete mover;
+		mover = NULL;
 		if ( is_archived )
 		{
 			mover = new Mover( this );
@@ -2160,7 +2167,7 @@ void Entity::Archive( Archiver &arc )
 		}
 
 		arc.ArchiveBoolean( &is_archived );
-
+		bind_info.reset();
 		if ( is_archived )
 		{
 			bind_info = CreateBindInfo();
@@ -2168,7 +2175,8 @@ void Entity::Archive( Archiver &arc )
 		}
 
 		arc.ArchiveBoolean( &is_archived );
-
+		delete morph_info;
+		morph_info = NULL;
 		if ( is_archived )
 		{
 			morph_info = CreateMorphInfo();
@@ -2235,9 +2243,18 @@ void Entity::Archive( Archiver &arc )
 		arc.ArchiveBoolean( &is_archived );
 
 		if ( is_archived )
+		{
+			if ( !ObjectProgram )
+			{
+				ObjectProgram = new Program;
+			}
 			ObjectProgram->Archive( arc );
+		}
 		else
+		{
+			delete ObjectProgram;
 			ObjectProgram = NULL;
+		}
 	}
 
 	// Archiving of the Damage Modification System
@@ -2279,6 +2296,8 @@ void Entity::Archive( Archiver &arc )
 		bool exists;
 		int numobj, type;
 		arc.ArchiveBool( &exists );
+		delete damageModSystem;
+		damageModSystem = NULL;
 		if ( exists )
 		{
 			damageModSystem = new DamageModificationSystem();

@@ -15,6 +15,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <limits>
 
 namespace dffx {
 
@@ -373,14 +374,18 @@ bool ParsePrimitiveBlock(
 				outError = ErrAt( path, child.line, "invalid delay" );
 				return false;
 			}
-			out.spawnDelayUs.Set( ms.minVal * 1000, ms.maxVal * 1000 );
+			const int64_t loUs = std::clamp<int64_t>( static_cast<int64_t>( ms.minVal ) * 1000LL, 0LL, std::numeric_limits<int32_t>::max() );
+			const int64_t hiUs = std::clamp<int64_t>( static_cast<int64_t>( ms.maxVal ) * 1000LL, 0LL, std::numeric_limits<int32_t>::max() );
+			out.spawnDelayUs.Set( static_cast<int32_t>( loUs ), static_cast<int32_t>( hiUs ) );
 		} else if ( key == "life" ) {
 			RangeInt ms{};
 			if ( !ParseRangeInt( child, ms ) ) {
 				outError = ErrAt( path, child.line, "invalid life" );
 				return false;
 			}
-			out.lifeUs.Set( ms.minVal * 1000, ms.maxVal * 1000 );
+			const int64_t loUs = std::clamp<int64_t>( static_cast<int64_t>( ms.minVal ) * 1000LL, 0LL, std::numeric_limits<int32_t>::max() );
+			const int64_t hiUs = std::clamp<int64_t>( static_cast<int64_t>( ms.maxVal ) * 1000LL, 0LL, std::numeric_limits<int32_t>::max() );
+			out.lifeUs.Set( static_cast<int32_t>( loUs ), static_cast<int32_t>( hiUs ) );
 			out.lifeNamed = true;
 		} else if ( key == "cull_range" || key == "cullrange" ) {
 			float r = 0.0f;

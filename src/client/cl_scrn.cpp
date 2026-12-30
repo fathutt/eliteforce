@@ -466,7 +466,6 @@ void SCR_UpdateScreen( void ) {
 	if ( ++recursive > 2 ) {
 		Com_Error( ERR_FATAL, "SCR_UpdateScreen: recursively called" );
 	}
-	recursive = qtrue;
 
 	// If there is no VM, there are also no rendering commands issued. Stop the renderer in
 	// that case.
@@ -498,7 +497,7 @@ void SCR_UpdateScreen( void ) {
 		cl_loadScreenPresentNs += Sys_Nanoseconds() - mark;
 	}
 
-	recursive = 0;
+	recursive--;
 
 	// Counted always and cleared by whoever reads it. It is one subtraction on a
 	// path that has just drawn a frame.

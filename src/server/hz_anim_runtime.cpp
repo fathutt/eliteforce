@@ -1812,6 +1812,8 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
         }
 
         // 3c. Smooth head/torso look-at tracking toward active speaker / target / player.
+        const float rawTotalScale = in.entityScale * md.scale;
+        const float totalScale = std::isfinite(rawTotalScale) ? std::max(0.01f, rawTotalScale) : 1.0f;
         float targetLookYaw = 0.0f;
         float targetLookPitch = 0.0f;
         if (in.hasLookAt && std::isfinite(in.lookAtWorld[0]) && std::isfinite(in.lookAtWorld[1]) &&
@@ -1840,8 +1842,9 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
                     }
                     cur = par;
                 }
-                if (std::isfinite(hz) && hz > 20.0f) {
-                    eyeOffsetZ = hz;
+                const float worldHz = hz * totalScale;
+                if (std::isfinite(worldHz) && worldHz > 20.0f) {
+                    eyeOffsetZ = worldHz;
                 }
             }
             const float entEyeZ = in.origin[2] + eyeOffsetZ;
@@ -2164,10 +2167,14 @@ bool AnimSystem::EvaluateEntity(const dfo_model::ModelDef& md, const EntityAnimI
     }
 
     if (!in.isViewmodel && !in.dead && in.hasHandIk && (st.bones.hasArmIkRig[0] || st.bones.hasArmIkRig[1])) {
+        // Enter unscaled .dfo skeleton space by dividing world offset by entityScale * md.scale.
+        const float rawIkScale = in.entityScale * md.scale;
+        const float totalScale = std::isfinite(rawIkScale) ? std::max(0.01f, rawIkScale) : 1.0f;
+        const float invScale = 1.0f / totalScale;
         const float relW[3] = {
-            in.handIkWorldPos[0] - in.origin[0],
-            in.handIkWorldPos[1] - in.origin[1],
-            in.handIkWorldPos[2] - in.origin[2],
+            (in.handIkWorldPos[0] - in.origin[0]) * invScale,
+            (in.handIkWorldPos[1] - in.origin[1]) * invScale,
+            (in.handIkWorldPos[2] - in.origin[2]) * invScale,
         };
         ArmIkInput armIn{};
         armIn.enabled = true;

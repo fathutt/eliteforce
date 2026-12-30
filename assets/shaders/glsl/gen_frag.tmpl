@@ -320,6 +320,10 @@ void main() {
 #endif // !USE_CL1
 #endif // !USE_TX1
 
+#if !defined(USE_TX1)
+	base = color0;
+#endif
+
 #ifdef USE_ATEST
 	if (alpha_to_coverage != 0) {
 		if (alpha_test_func == 1) {
@@ -332,16 +336,12 @@ void main() {
 	} else
 	// specialization: alpha-test function
 	if (alpha_test_func == 1) {
-		if (color0.a == alpha_test_value) discard;
+		if (base.a == alpha_test_value) discard;
 	} else if (alpha_test_func == 2) {
-		if (color0.a >= alpha_test_value) discard;
+		if (base.a >= alpha_test_value) discard;
 	} else if (alpha_test_func == 3) {
-		if (color0.a < alpha_test_value) discard;
+		if (base.a < alpha_test_value) discard;
 	}
-#endif
-
-#if !defined(USE_TX1)
-	base = color0;
 #endif
 
 	// MIG-08: Per-fragment RF_DISINTEGRATE1/2 dissolve (replaces CPU loop in

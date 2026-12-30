@@ -407,6 +407,9 @@ void CL_RmlInit( void )
 		"blur the frozen game world behind in-game menus (0 off, 1 on)" );
 
 	Cmd_AddCommand( "turbolift", []() {
+		if ( cls.state != CA_ACTIVE ) {
+			return;
+		}
 		const df3::CampaignConfig *cfg = CL_RmlCampaignConfig();
 		if ( cfg && !cfg->turbolift.stops.empty() ) {
 			Cvar_Set( "cl_rmlMenu", "rml/turbolift.rml" );
@@ -550,7 +553,11 @@ void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char *text 
 	Rml::Element *element = doc->GetElementById( id );
 
 	if ( element ) {
-		element->SetInnerRML( CL_RmlEsc( text ) );
+		const Rml::String escaped = CL_RmlEsc( text );
+		if ( element->GetInnerRML() == escaped ) {
+			return;
+		}
+		element->SetInnerRML( escaped );
 	}
 }
 
@@ -1126,6 +1133,11 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		if ( rml_menu_failed[0] && !strcmp( rml_menu_failed, document ) ) {
 			return qfalse;
 		}
+	}
+
+	if ( CL_RmlIsDialogueDoc( document ) ) {
+		// Release held +attack/+movement buttons before non-blocking dialogue steals mouse clicks.
+		Key_ClearStates();
 	}
 
 	rml_menu_depth = 0;

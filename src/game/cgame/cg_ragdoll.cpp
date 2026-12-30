@@ -40,6 +40,8 @@ struct EntRagdollTrack
 std::unordered_map<int, EntRagdollTrack> g_entTracks;
 std::deque<std::vector<float>> g_skinArena;
 std::deque<double> g_debrisBurstTimes;
+bool g_hasSpawnedDebris = false;
+float g_lastDebrisOrigin[3] = { 0.0f, 0.0f, 0.0f };
 float g_lastDtSec = 0.016f;
 double g_elapsedTimeSec = 0.0;
 cvar_t *g_clRagdoll = nullptr;
@@ -138,6 +140,7 @@ void CG_Ragdoll_Init( const char *mapName )
 	g_entTracks.clear();
 	g_skinArena.clear();
 	g_debrisBurstTimes.clear();
+	g_hasSpawnedDebris = false;
 	g_elapsedTimeSec = 0.0;
 	g_lastDtSec = 0.016f;
 	hz_sv::RagdollHost_Init( mapName, kMaxCgameRagdolls, kMaxCgameDebrisPieces, kMaxCgameDebrisParticles );
@@ -148,18 +151,23 @@ void CG_Ragdoll_Shutdown()
 	g_entTracks.clear();
 	g_skinArena.clear();
 	g_debrisBurstTimes.clear();
+	g_hasSpawnedDebris = false;
 	hz_sv::RagdollHost_Shutdown();
 }
 
-void CG_Ragdoll_Step( float dtSec )
+bool CG_Ragdoll_Step( float dtSec )
 {
 	g_skinArena.clear();
+	if ( dtSec <= 0.0f )
+		return false;
+
 	g_lastDtSec = std::clamp( dtSec, 0.001f, 0.1f );
 	g_elapsedTimeSec += g_lastDtSec;
 
 	const bool ragdollOn = IsRagdollEnabled();
 	const bool debrisOn = IsDebrisEnabled();
 
+	bool willStepRagdoll = false;
 	if ( !ragdollOn )
 	{
 		for ( auto &kv : g_entTracks )
@@ -176,12 +184,26 @@ void CG_Ragdoll_Step( float dtSec )
 			}
 			else
 			{
+				if ( it->second.deadHandled && hz_sv::RagdollHost_HasRagdoll( it->first ) )
+					willStepRagdoll = true;
 				++it;
 			}
 		}
 	}
 
+	bool willStepDebris = false;
+	if ( debrisOn && !willStepRagdoll && g_hasSpawnedDebris )
+	{
+		static std::vector<hz_sv::DebrisRenderQuad> probeAlpha;
+		static std::vector<hz_sv::DebrisRenderQuad> probeAdd;
+		hz_sv::DebrisHost_CollectRenderQuads( g_lastDebrisOrigin, probeAlpha, probeAdd );
+		willStepDebris = !probeAlpha.empty() || !probeAdd.empty();
+		if ( !willStepDebris )
+			g_hasSpawnedDebris = false;
+	}
+
 	hz_sv::RagdollHost_Step( g_lastDtSec, ragdollOn, debrisOn );
+	return willStepRagdoll || willStepDebris;
 }
 
 bool CG_Ragdoll_ApplyOrSpawn( int entNum,
@@ -391,6 +413,10 @@ void CG_Debris_SpawnExplosion( const float origin[3],
 	if ( g_debrisBurstTimes.size() >= kMaxDebrisBurstsPerSec )
 		return;
 	g_debrisBurstTimes.push_back( g_elapsedTimeSec );
+	g_hasSpawnedDebris = true;
+	g_lastDebrisOrigin[0] = origin[0];
+	g_lastDebrisOrigin[1] = origin[1];
+	g_lastDebrisOrigin[2] = origin[2];
 
 	const float defaultNormal[3] = { 0.0f, 0.0f, 1.0f };
 	const float *nrm = ( normal && std::isfinite( normal[0] ) && std::isfinite( normal[1] ) && std::isfinite( normal[2] ) )

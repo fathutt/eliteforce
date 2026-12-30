@@ -869,7 +869,9 @@ void Actor::ArmorDamage( Event *ev )
 	{
 		cloak.SyncEntityFlags( entnum, edict->s.eFlags, edict->s.renderfx, edict->s.alpha );
 	}
-	if ( hitRes.triggeredStun && !deadflag )
+	if ( hitRes.triggeredStun && !deadflag &&
+		 actortype != IS_TEAMMATE && actortype != IS_FRIEND && actortype != IS_CIVILIAN &&
+		 !IsScriptedPriorityLocked() )
 	{
 		if ( damage.damage >= health || ( impulse.channel == hz_sim::DamageChannel::Stun && damage.damage >= 10.0f ) )
 		{

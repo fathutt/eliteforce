@@ -1,0 +1,16 @@
+---
+id: "FIX-09"
+title: "Волна A холодного аудита: все P0/HIGH фиксы по 4 контурам"
+status: completed
+effort: xl
+tags: ["fix", "аудит-/-волна-a-(p0/high)"]
+phase: "m08-light-release"
+completed_at: 2026-12-30
+---
+
+## Задача
+Волна A холодного аудита: все P0/HIGH фиксы по 4 контурам (Vulkan vbos[MAX_VBOS] + VMA aliasing + gen_frag USE_ATEST + surfaceSprites Hunk leak + стекло .ag + порталы 1.0f + gDirectDfoGore; HazardServer сейвы levelTimeMs/objectives/WritePersistant/NewGame + dtNavMesh leak + dfw/dfl bounds + Com_Filter + rotated trace + AreasConnected + EFX; Client/CGame/UI/Audio missionfailed + пауза dtSec=0/OpenAL + CIN-16 1-sample + 0x1 sentinel + лучи cl_cin + EntOverlayTracker + камера <18u/Манро + console[-1]; Sim/VM int32 dstatement_t/MAX_REGS + game.+5 + OP_RETURN + UAF + ZeroG FPS/aim + Phaser DOOR_TARGETED + EPS/Holodeck + синк data/*/campaign.dfscript)
+- **Источник:** СЛОВО ВЛАДЕЛЬЦА 30.12: «1. доводим до ума 2. идем ... 4. согласен. можешь сразу раскидать все по субагентам» (холодный аудит 7 субагентов 29.12)
+
+## Заметки
+- 30.12: Волна A холодного аудита выполнена полностью силами 4 параллельных субагентов (A1 Vulkan/Shaders/dffx: vbos[MAX_VBOS], VMA non-aliased tonemap/scene_color, gen_frag USE_ATEST порядок, surfaceSprites static token + фикс двойного i++, .ag normal swizzle стекла, 1.0f косых порталов, s_psoCache rehash + MAX_VK_PIPELINES=8192, RE_UpdateRawImage retire, image_acquired unsignal, FixRenderCommandList 2D/cubemap, gDirectDfoGore.clear, liquid sort/prepass, premul soft-fade, dffx FIFO eviction + int64 life, Hazard Engine VkApplicationInfo; A2 Core/Asset/Server/Platform: HazardServer ReadLevelSave levelTimeMs + .hzmeta objectives + Write/ReadPersistant + SV_Shutdown/New Game reset + IsSaveAllowed + CleanRelPath/save slot traversal + saves/ без двойной вложенности, dtNavMesh unique_ptr leak fix, dfw/dfl maxItemCount==0 guard, Com_Filter/UTF8/Info_NextPair/Z_Free/va thread_local, rotated submodel centering + transpose cm_trace + transitive AreasConnected, async-signal-safe Sys_SigHandler, word-boundary al_efx.h, entityScale в Arm IK; A3 Client/CGame/UI/Audio: missionfailed.rml автооткрытие, пауза dtSec=0 + SetWorldPaused/dfmusic pause, CIN-16 S_CodecStreamRead boolean chunking + mono upmix, удаление 0x1 sentinel в CIN_UploadCinematic, cl_cin EnergyBeam ABI, EntOverlayTracker init/spawnGen, камера wall-clip >=0 + Манро в TNG + parallel transport, console[-1] + диалог key-up, CL_RmlSetText diffing + hud/zoom layout; A4 Sim/VM/ZeroG/Combat: int32 dstatement_t + MAX_REGS=131072, game.+5 + gameVars.RemoveVariable, OP_RETURN/strings[OFS_RETURN], UAF current_map/GetMacroString/str::append, Entity::Archive Animate/Mover/ObjectProgram/Container<Class*> + FocusInteractable/magNormal/viewheight + удаление delete client из autosave, Zero-G ucmd.msec + aim/viewheight/depenetration, запрет Phaser EV_Activate на Door + friendly-fire/stun/player-module guards, EPS/Holodeck local Zero-G, синк data/{ef1,ef2}/campaign.dfscript). Проверено: 0 предупреждений Clang по src/, 170/170 ctest PASS (вкл. wave_a_audit_fixes_test), hz_server_test PASS, 9/9 CI-гейтов PASS (layering 0/0, interface 394/394), живой Vulkan r_validation=1 (uss_enterprise_e -> s02e01_sfa: VUID=0, ERR=0).

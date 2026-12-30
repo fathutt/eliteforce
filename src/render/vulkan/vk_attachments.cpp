@@ -193,15 +193,39 @@ static void vk_alloc_attachment_memory( void )
         }
     }
 
-    // perform layout transition
+    // perform layout transition (and initialize scene_color_image to black so
+    // views with doCopy == qfalse never observe uninitialized memory).
     command_buffer = vk_begin_command_buffer();
     for (i = 0; i < num_attachments; i++) {
-        vk_record_image_layout_transition( command_buffer, 
-            attachments[i].descriptor, 
-            attachments[i].aspect_flags,
-            VK_IMAGE_LAYOUT_UNDEFINED,
-            attachments[i].image_layout, 
-            0, 0 );
+        if ( attachments[i].descriptor == vk.scene_color_image &&
+             ( attachments[i].usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT ) != 0 ) {
+            VkClearColorValue black = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+            VkImageSubresourceRange range{};
+            range.aspectMask = attachments[i].aspect_flags;
+            range.levelCount = attachments[i].mip_levels;
+            range.layerCount = 1;
+            vk_record_image_layout_transition( command_buffer,
+                attachments[i].descriptor,
+                attachments[i].aspect_flags,
+                VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                0, 0 );
+            vkCmdClearColorImage( command_buffer, attachments[i].descriptor,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range );
+            vk_record_image_layout_transition( command_buffer,
+                attachments[i].descriptor,
+                attachments[i].aspect_flags,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                attachments[i].image_layout,
+                0, 0 );
+        } else {
+            vk_record_image_layout_transition( command_buffer, 
+                attachments[i].descriptor, 
+                attachments[i].aspect_flags,
+                VK_IMAGE_LAYOUT_UNDEFINED,
+                attachments[i].image_layout, 
+                0, 0 );
+        }
     }
     vk_end_command_buffer( command_buffer, __func__ );
 
@@ -447,16 +471,13 @@ void vk_create_attachments( void )
         create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
            usage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, &vk.color_image, &vk.color_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
-        // Where the scene waits while the curve is put on it. Full resolution
-        // and the same format, because it is the scene: anything smaller would
-        // be a resample as well as a curve, and then the lane measuring one
-        // would be measuring both.
+        // Dedicated non-aliased allocation: reused across underwater, motion blur,
+        // tonemap, and SMAA spanning DoF/Godrays/Bloom without aliasing hazards (C-02).
         if ( vk.tonemapActive ) {
-            s_role = rg::FrameResourceRole::Tonemap;
+            s_role = rg::FrameResourceRole::Persistent;
             create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-            s_role = rg::FrameResourceRole::Persistent;
         }
 
         // THE OCCLUSION TERM, at two channels and not always at the size of
@@ -724,11 +745,9 @@ void vk_create_attachments( void )
             vk.sceneDepthActive ? glConfig.vidHeight : 1,
             &vk.scene_depth_image, &vk.scene_depth_image_view );
 
-        // The colour at the same break. Same size rule and the same reason for
-        // it: the descriptor is written either way, so an image has to exist,
-        // and one pixel is enough when nothing will read it. This one asks the
-        // narrower question - the occlusion pass has no use for the colour.
-        s_role = rg::FrameResourceRole::SceneCopy;
+        // Dedicated non-aliased allocation: bound permanently on uniform set
+        // binding 8 so views without doCopy never inherit corrupted memory (C-02).
+        s_role = rg::FrameResourceRole::Persistent;
         create_color_attachment(
             vk.sceneCopyActive ? glConfig.vidWidth : 1,
             vk.sceneCopyActive ? glConfig.vidHeight : 1,
@@ -736,7 +755,6 @@ void vk_create_attachments( void )
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &vk.scene_color_image, &vk.scene_color_image_view,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
-        s_role = rg::FrameResourceRole::Persistent;
     }
 
     // Say how many, not just that it worked. A ceiling nobody can see is a

@@ -33,7 +33,9 @@ CLASS_DECLARATION( Listener, Mover, "mover" )
 Mover::Mover()
 {
 	// Should always use other constructor
-	
+	self = NULL;
+	endevent = NULL;
+	moveflags = 0;
 	assert( 0 );
 }
 
@@ -43,11 +45,14 @@ Mover::Mover( Entity *ent )
 	
 	self->edict->s.pos.trType = TR_LERP;
 	endevent = NULL;
+	moveflags = 0;
 	finaldest = ent->origin;
 }
 
 Mover::~Mover()
 {
+	delete endevent;
+	endevent = NULL;
 }
 
 void Mover::MoveDone( Event * )

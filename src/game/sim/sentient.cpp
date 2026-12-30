@@ -812,10 +812,22 @@ void Sentient::Archive( Archiver &arc )
 	}
 	else
 	{
+		for ( i = 1; i <= ammo_inventory.NumObjects(); i++ )
+		{
+			delete ammo_inventory.ObjectAt( i );
+		}
 		ammo_inventory.ClearObjectList();
 	}
 
 	arc.ArchiveInteger( &num );
+	if ( !arc.NoErrors() || num < 0 || num > 100000 )
+	{
+		if ( arc.NoErrors() )
+		{
+			arc.FileError( "Sentient::Archive: invalid ammo_inventory count %d.", num );
+		}
+		return;
+	}
 
 	for( i = 1; i <= num; i++ )
 	{

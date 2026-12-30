@@ -155,7 +155,7 @@ constexpr VkAccessFlags2 VK_ISLAND_SRC_ACCESS =
 // How many replaced images one command buffer can be holding on to. See the
 // retired_image note in vk_tess_s.
 #define VK_MAX_RETIRED_IMAGES			64
-#define MAX_VK_PIPELINES				((1024 + 128)*2)
+#define MAX_VK_PIPELINES				8192
 #ifndef _DEBUG
 #define USE_DEDICATED_ALLOCATION
 #endif

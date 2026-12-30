@@ -382,7 +382,7 @@ Entity *EventVar::GetEntity( Event &ev )
 		dirtyFlags &= ~DIRTY_INTEGER;
 	}
 	
-	if ( ( intValue < 0 ) || ( intValue > game.maxentities ) )
+	if ( ( intValue < 0 ) || ( intValue >= game.maxentities ) )
 	{
 		ev.Error( "%d out of valid range for entity.", intValue );
 		return NULL;
@@ -419,7 +419,7 @@ qboolean EventVar::IsEntity( Event &ev )
 			break ;
 
 		case IS_INTEGER:
-			if ( ( intValue < 0 ) || ( intValue > game.maxentities ) )
+			if ( ( intValue < 0 ) || ( intValue >= game.maxentities ) )
 			{
 				break ;
 			}
@@ -442,7 +442,7 @@ qboolean EventVar::IsEntity( Event &ev )
 			}
             break;
 		case IS_ENTITY :
-			if ( ( intValue < 0 ) || ( intValue > game.maxentities ) )
+			if ( ( intValue < 0 ) || ( intValue >= game.maxentities ) )
 			{
 				break ;
 			}

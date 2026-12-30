@@ -753,6 +753,7 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
     gCam.trauma = std::max(0.0f, gCam.trauma - dt * 1.65f);
 
     float effectiveFov = gCam.smoothFov;
+    float velAlongUp = ps.velocity[2];
     if (ps.useCamera) {
         EvaluateCutsceneSpline(ps, dt, outCam.viewOrg, outCam.viewAng, outCam.hardCut);
         if (outCam.hardCut) {
@@ -769,76 +770,15 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         gCam.lastScriptFov = ps.fov;
         effectiveFov = std::clamp(effectiveFov, 20.0f, 170.0f);
     } else {
-        // 1. Stair-stepping & crouch height smoothing.
-        if (gCam.hasPrevPs) {
-            const float dx = ps.origin[0] - gCam.prevOrigin[0];
-            const float dy = ps.origin[1] - gCam.prevOrigin[1];
-            const float horizDist = std::sqrt(dx * dx + dy * dy);
-            gCam.stepOffset = df3::camera::DecayStairStepOffset(
-                gCam.stepOffset, gCam.prevOrigin[2], ps.origin[2], horizDist, ps.velocity[2], teleported, dt, 0.12f);
-        } else {
-            gCam.stepOffset = 0.0f;
-        }
-        gCam.smoothViewheight =
-            df3::camera::StepCrouchHeight(gCam.smoothViewheight, ps.viewheight, teleported, dt, 0.055f);
-
-        // 2. Groundedness, jump/land dip, Figure-8 walk bob & strafe roll.
-        const bool noGrav = (pmFlags & kPmFlagNoGravity) != 0;
-        const bool airborneNow = !noGrav && (std::fabs(ps.velocity[2]) > 75.0f);
-        if (gCam.hasPrevPs && !teleported && !noGrav) {
-            if (ps.velocity[2] > 150.0f && gCam.prevVelZ <= 150.0f) {
-                gCam.landDipVel += 7.0f;
-                gCam.vmHeaveZVel -= 5.0f;
-            } else if (gCam.wasAirborne && gCam.prevVelZ < -110.0f && ps.velocity[2] >= -40.0f &&
-                       gCam.airTimeSec > 0.08f) {
-                const float impact = std::clamp((-gCam.prevVelZ - 110.0f) / 450.0f, 0.15f, 1.0f);
-                gCam.landDipVel -= 38.0f * impact;
-                gCam.landPitchVel += 12.0f * impact;
-                gCam.vmHeaveZVel -= 14.0f * impact;
-                gCam.vmHeavePitchVel += 18.0f * impact;
-                df3_gcam::TriggerFpsLanding(gCam.fpsRig, -14.0f * impact);
-                if (impact > 0.65f) {
-                    CG_Camera_AddTrauma((impact - 0.65f) * 0.35f);
-                }
-            }
-        }
-        if (airborneNow) {
-            gCam.wasAirborne = true;
-            gCam.airTimeSec += dt;
-        } else {
-            gCam.wasAirborne = false;
-            gCam.airTimeSec = 0.0f;
-        }
-
-        const float targetGround = (std::fabs(ps.velocity[2]) < 65.0f && !noGrav) ? 1.0f : 0.0f;
-        gCam.groundedFactor += (targetGround - gCam.groundedFactor) * df3::camera::ExpSmoothingAlpha(dt, 0.06f);
-
-        const float horizSpeed = std::sqrt(ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1]);
-        const float speedNorm = std::clamp(horizSpeed / 300.0f, 0.0f, 1.25f);
-        const float bobFreqHz = 1.75f + 0.65f * std::clamp(horizSpeed / 350.0f, 0.0f, 1.0f);
-        gCam.bobPhase += dt * bobFreqHz * (2.0f * df3::camera::kPi);
-        if (gCam.bobPhase > 200.0f * df3::camera::kPi) {
-            gCam.bobPhase = std::fmod(gCam.bobPhase, 2.0f * df3::camera::kPi);
-        }
-        const float targetBobAmp = speedNorm * gCam.groundedFactor;
-        gCam.bobAmpSmooth += (targetBobAmp - gCam.bobAmpSmooth) * df3::camera::ExpSmoothingAlpha(dt, 0.08f);
-
-        // REF-01: Smooth sub-tick first-person origin + full-rate live look angles so
-        // 60-240 FPS movement, look, weapon sway, and visor lag never step at 20 Hz.
-        float renderOrg[3] = {ps.origin[0], ps.origin[1], ps.origin[2]};
-        if (ps.hasPrevOrigin && !teleported && Dist3(ps.prevOrigin, ps.origin) <= 128.0f) {
-            const float a = std::clamp(ps.tickAlpha, 0.0f, 1.0f);
-            for (int i = 0; i < 3; ++i) {
-                renderOrg[i] = ps.prevOrigin[i] + (ps.origin[i] - ps.prevOrigin[i]) * a;
-            }
-        }
-        const float* activeAng = (!ps.cinematic && ps.hasLiveViewAngles) ? ps.liveViewAngles : ps.viewangles;
-
-        // Compute basis from active viewangles for lateral strafe roll & bob placement.
-        // ZEROG-02: SLERP magUpQuat toward ps.magNormal while mag-locked/Zero-G, or identity in 1g.
+        // ZEROG-02: Parallel-transport magUpQuat toward ps.magNormal before computing groundedness/bob
+        // so wall/ceiling mag-boot walking projects velocity onto the local surfaceUp tangent plane.
         float targetUpQuat[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         if (ps.zeroGMode != 0) {
-            df3::camera::BuildUpAlignmentQuatXYZW(ps.magNormal, targetUpQuat);
+            if (teleported || !gCam.hasPrevPs) {
+                df3::camera::BuildUpAlignmentQuatXYZW(ps.magNormal, targetUpQuat);
+            } else {
+                df3::camera::TransportUpQuatXYZW(gCam.magUpQuat, ps.magNormal, targetUpQuat);
+            }
         }
         if (teleported || !gCam.hasPrevPs) {
             for (int k = 0; k < 4; ++k) {
@@ -861,6 +801,79 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         for (int k = 0; k < 3; ++k) {
             outCam.magUp[k] = magUp[k];
         }
+
+        velAlongUp = ps.velocity[0] * magUp[0] + ps.velocity[1] * magUp[1] + ps.velocity[2] * magUp[2];
+        const float tangVel[3] = {
+            ps.velocity[0] - magUp[0] * velAlongUp,
+            ps.velocity[1] - magUp[1] * velAlongUp,
+            ps.velocity[2] - magUp[2] * velAlongUp,
+        };
+
+        // 1. Stair-stepping & crouch height smoothing.
+        if (gCam.hasPrevPs) {
+            const float dx = ps.origin[0] - gCam.prevOrigin[0];
+            const float dy = ps.origin[1] - gCam.prevOrigin[1];
+            const float horizDist = std::sqrt(dx * dx + dy * dy);
+            gCam.stepOffset = df3::camera::DecayStairStepOffset(
+                gCam.stepOffset, gCam.prevOrigin[2], ps.origin[2], horizDist, velAlongUp, teleported, dt, 0.12f);
+        } else {
+            gCam.stepOffset = 0.0f;
+        }
+        gCam.smoothViewheight =
+            df3::camera::StepCrouchHeight(gCam.smoothViewheight, ps.viewheight, teleported, dt, 0.055f);
+
+        // 2. Groundedness, jump/land dip, Figure-8 walk bob & strafe roll.
+        const bool noGrav = (pmFlags & kPmFlagNoGravity) != 0;
+        const bool airborneNow = !noGrav && (std::fabs(velAlongUp) > 75.0f);
+        if (gCam.hasPrevPs && !teleported && !noGrav) {
+            if (velAlongUp > 150.0f && gCam.prevVelZ <= 150.0f) {
+                gCam.landDipVel += 7.0f;
+                gCam.vmHeaveZVel -= 5.0f;
+            } else if (gCam.wasAirborne && gCam.prevVelZ < -110.0f && velAlongUp >= -40.0f &&
+                       gCam.airTimeSec > 0.08f) {
+                const float impact = std::clamp((-gCam.prevVelZ - 110.0f) / 450.0f, 0.15f, 1.0f);
+                gCam.landDipVel -= 38.0f * impact;
+                gCam.landPitchVel += 12.0f * impact;
+                gCam.vmHeaveZVel -= 14.0f * impact;
+                gCam.vmHeavePitchVel += 18.0f * impact;
+                df3_gcam::TriggerFpsLanding(gCam.fpsRig, -14.0f * impact);
+                if (impact > 0.65f) {
+                    CG_Camera_AddTrauma((impact - 0.65f) * 0.35f);
+                }
+            }
+        }
+        if (airborneNow) {
+            gCam.wasAirborne = true;
+            gCam.airTimeSec += dt;
+        } else {
+            gCam.wasAirborne = false;
+            gCam.airTimeSec = 0.0f;
+        }
+
+        const float targetGround = (std::fabs(velAlongUp) < 65.0f && !noGrav) ? 1.0f : 0.0f;
+        gCam.groundedFactor += (targetGround - gCam.groundedFactor) * df3::camera::ExpSmoothingAlpha(dt, 0.06f);
+
+        const float horizSpeed =
+            std::sqrt(tangVel[0] * tangVel[0] + tangVel[1] * tangVel[1] + tangVel[2] * tangVel[2]);
+        const float speedNorm = std::clamp(horizSpeed / 300.0f, 0.0f, 1.25f);
+        const float bobFreqHz = 1.75f + 0.65f * std::clamp(horizSpeed / 350.0f, 0.0f, 1.0f);
+        gCam.bobPhase += dt * bobFreqHz * (2.0f * df3::camera::kPi);
+        if (gCam.bobPhase > 200.0f * df3::camera::kPi) {
+            gCam.bobPhase = std::fmod(gCam.bobPhase, 2.0f * df3::camera::kPi);
+        }
+        const float targetBobAmp = speedNorm * gCam.groundedFactor;
+        gCam.bobAmpSmooth += (targetBobAmp - gCam.bobAmpSmooth) * df3::camera::ExpSmoothingAlpha(dt, 0.08f);
+
+        // REF-01: Smooth sub-tick first-person origin + full-rate live look angles so
+        // 60-240 FPS movement, look, weapon sway, and visor lag never step at 20 Hz.
+        float renderOrg[3] = {ps.origin[0], ps.origin[1], ps.origin[2]};
+        if (ps.hasPrevOrigin && !teleported && Dist3(ps.prevOrigin, ps.origin) <= 128.0f) {
+            const float a = std::clamp(ps.tickAlpha, 0.0f, 1.0f);
+            for (int i = 0; i < 3; ++i) {
+                renderOrg[i] = ps.prevOrigin[i] + (ps.origin[i] - ps.prevOrigin[i]) * a;
+            }
+        }
+        const float* activeAng = (!ps.cinematic && ps.hasLiveViewAngles) ? ps.liveViewAngles : ps.viewangles;
 
         float eyeAxis[3][3];
         if (nonVerticalUp) {
@@ -941,7 +954,8 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
                     std::clamp(df3::camera::AngleDeltaDeg(activeAng[0], gCam.prevViewAngles[0]), -18.0f, 18.0f);
             }
             fpsIn.xyspeed = horizSpeed;
-            fpsIn.leftVel = ps.velocity[0] * eyeAxis[1][0] + ps.velocity[1] * eyeAxis[1][1];
+            fpsIn.leftVel =
+                ps.velocity[0] * eyeAxis[1][0] + ps.velocity[1] * eyeAxis[1][1] + ps.velocity[2] * eyeAxis[1][2];
             fpsIn.bobfracsin = std::fabs(std::sin(gCam.bobPhase));
             fpsIn.bobcycle = static_cast<int>(gCam.bobPhase / df3::camera::kPi);
             fpsIn.onGround = (gCam.groundedFactor > 0.5f);
@@ -964,8 +978,8 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
             ApplyCinematicDrift(gCam.accumTimeSec, estFx, gCam.trauma, outCam.viewAng);
         }
 
-        // ZEROG-02: publish full orthonormal viewAxis when magUpQuat is rotated off world +Z.
-        if (nonVerticalUp && !outCam.inCutsceneBlend) {
+        // ZEROG-02: keep full orthonormal viewAxis active even during inCutsceneBlend so Zero-G never snaps upright.
+        if (nonVerticalUp) {
             float localQ[4], finalQ[4];
             df3_cam::QuakeEulerDegToQuat(outCam.viewAng, localQ);
             df3_cam::QuatMultiply(gCam.magUpQuat, localQ, finalQ);
@@ -1009,7 +1023,7 @@ void CG_Camera_EvaluateFrame(const hz_sv::PlayerSnapshot& ps, int viewportWidth,
         gCam.lastOutputAng[i] = outCam.viewAng[i];
     }
     gCam.lastOutputFov = effectiveFov;
-    gCam.prevVelZ = ps.velocity[2];
+    gCam.prevVelZ = velAlongUp;
     gCam.prevHealth = ps.health;
     gCam.prevPmFlags = pmFlags;
     gCam.prevShotsLeft = ps.shotsLeft;
@@ -1131,9 +1145,27 @@ bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTrace
         gCam.wasThirdPerson = true;
     }
 
+    const bool nonVerticalUp = (std::fabs(gCam.magUpQuat[3]) < 0.99995f);
+    float magUp[3] = {0.0f, 0.0f, 1.0f};
+    if (nonVerticalUp) {
+        constexpr float kWorldUp[3] = {0.0f, 0.0f, 1.0f};
+        df3::camera::RotateVecByQuatXYZW(gCam.magUpQuat, kWorldUp, magUp);
+    }
+
     float viewAxis[3][3];
-    CamAnglesToAxis(ps.viewangles, viewAxis);
-    const float focusTarget[3] = {ps.origin[0], ps.origin[1], ps.origin[2] + gCam.smoothViewheight};
+    if (nonVerticalUp) {
+        float localQ[4], worldQ[4];
+        df3_cam::QuakeEulerDegToQuat(ps.viewangles, localQ);
+        df3_cam::QuatMultiply(gCam.magUpQuat, localQ, worldQ);
+        df3::camera::QuatToViewAxisXYZW(worldQ, viewAxis);
+    } else {
+        CamAnglesToAxis(ps.viewangles, viewAxis);
+    }
+    const float focusTarget[3] = {
+        ps.origin[0] + magUp[0] * gCam.smoothViewheight,
+        ps.origin[1] + magUp[1] * gCam.smoothViewheight,
+        ps.origin[2] + magUp[2] * gCam.smoothViewheight,
+    };
     if (!gCam.tpsHasFocus || ioCam.hardCut) {
         for (int i = 0; i < 3; ++i) {
             gCam.tpsCurFocus[i] = focusTarget[i];
@@ -1157,20 +1189,26 @@ bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTrace
             }
             return maxDist;
         };
-        const float leftDir[3] = {viewAxis[1][0], viewAxis[1][1], 0.0f};
-        const float rightDir[3] = {-viewAxis[1][0], -viewAxis[1][1], 0.0f};
-        const float upDir[3] = {0.0f, 0.0f, 1.0f};
+        const float leftDir[3] = {viewAxis[1][0], viewAxis[1][1], viewAxis[1][2]};
+        const float rightDir[3] = {-viewAxis[1][0], -viewAxis[1][1], -viewAxis[1][2]};
+        const float upDir[3] = {magUp[0], magUp[1], magUp[2]};
         const float halfW = 0.5f * (probeDist(leftDir, 140.0f) + probeDist(rightDir, 140.0f));
         const float ceilClear = probeDist(upDir, 180.0f);
         tightInterior = df3_gcam::UpdateTightInterior(gCam.tpsInterior, halfW, ceilClear, dt);
     }
 
-    const float horizSpeed = std::sqrt(ps.velocity[0] * ps.velocity[0] + ps.velocity[1] * ps.velocity[1]);
+    const float velUp = ps.velocity[0] * magUp[0] + ps.velocity[1] * magUp[1] + ps.velocity[2] * magUp[2];
+    const float tVel[3] = {
+        ps.velocity[0] - magUp[0] * velUp,
+        ps.velocity[1] - magUp[1] * velUp,
+        ps.velocity[2] - magUp[2] * velUp,
+    };
+    const float horizSpeed = std::sqrt(tVel[0] * tVel[0] + tVel[1] * tVel[1] + tVel[2] * tVel[2]);
     df3_gcam::TpsCamInput tpsIn{};
     tpsIn.isBlasterWeapon = true;
     tpsIn.isTightInterior = tightInterior;
     tpsIn.isSprinting = (horizSpeed > 260.0f && gCam.groundedFactor > 0.5f);
-    tpsIn.leftVel = ps.velocity[0] * viewAxis[1][0] + ps.velocity[1] * viewAxis[1][1];
+    tpsIn.leftVel = ps.velocity[0] * viewAxis[1][0] + ps.velocity[1] * viewAxis[1][1] + ps.velocity[2] * viewAxis[1][2];
     const df3_gcam::TpsCamOutput tpsOut = df3_gcam::StepTpsCamera(gCam.tpsCam, tpsIn, dt);
 
     const float desiredDist = tpsDynamic ? tpsOut.range : 96.0f;
@@ -1178,7 +1216,11 @@ bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTrace
     const float effHorz = tpsDynamic ? tpsOut.horzOffset : -14.0f;
     const float effPitch = tpsDynamic ? tpsOut.pitchOffset : 2.0f;
 
-    float pivot[3] = {gCam.tpsCurFocus[0], gCam.tpsCurFocus[1], gCam.tpsCurFocus[2] + effVert};
+    float pivot[3] = {
+        gCam.tpsCurFocus[0] + magUp[0] * effVert,
+        gCam.tpsCurFocus[1] + magUp[1] * effVert,
+        gCam.tpsCurFocus[2] + magUp[2] * effVert,
+    };
     float idealShifted[3];
     df3_gcam::ComputeLateralOffsetPos(pivot, viewAxis[1], effHorz, idealShifted);
 
@@ -1195,7 +1237,7 @@ bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTrace
         if (traceWall(focusTarget, desiredCam, frac, traceUser) && frac < 0.995f) {
             hitWall = true;
             const float fullLen = Dist3(focusTarget, desiredCam);
-            traceHitDist = std::max(12.0f, fullLen * std::clamp(frac, 0.0f, 1.0f) - 8.0f);
+            traceHitDist = std::max(0.0f, fullLen * std::clamp(frac, 0.0f, 1.0f) - 4.0f);
         }
     }
 
@@ -1231,6 +1273,13 @@ bool CG_Camera_ApplyThirdPerson(const hz_sv::PlayerSnapshot& ps, CameraWallTrace
         ioCam.viewAng[i] = targetAng[i];
         gCam.lastOutputOrg[i] = targetOrg[i];
         gCam.lastOutputAng[i] = targetAng[i];
+    }
+    if (nonVerticalUp) {
+        float localQ[4], finalQ[4];
+        df3_cam::QuakeEulerDegToQuat(targetAng, localQ);
+        df3_cam::QuatMultiply(gCam.magUpQuat, localQ, finalQ);
+        df3::camera::QuatToViewAxisXYZW(finalQ, ioCam.viewAxis);
+        ioCam.hasViewAxis = true;
     }
     ioCam.baseFovDeg = targetFov;
     gCam.lastOutputFov = targetFov;

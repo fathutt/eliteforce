@@ -279,6 +279,7 @@ public:
 	CLASS_PROTOTYPE( Camera );
 
 	Camera();
+	~Camera();
 	void			Stop( void );
 	void			FollowPath( SplinePath* path, qboolean loop, Entity* watch );
 	void			Orbit( Entity* ent, float dist, Entity* watch, float yaw_offset = 0, qboolean dotrace = true );

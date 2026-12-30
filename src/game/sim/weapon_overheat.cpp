@@ -355,12 +355,44 @@ bool TryDropSpecialChargeAmmo( const Weapon* killerWeapon, const float origin[3]
 		}
 	}
 
-	const char* wname = dropSource ? dropSource->getName().c_str() : "";
-	const str ammoStr = dropSource ? const_cast<Weapon*>( dropSource )->GetAmmoType( FIRE_MODE1 ) : str( "Fed" );
+	if ( !dropSource )
+	{
+		return false;
+	}
+	if ( G_Random() > 0.35f )
+	{
+		return false;
+	}
+
+	const char* wname = dropSource->getName().c_str();
+	const str ammoStr = const_cast<Weapon*>( dropSource )->GetAmmoType( FIRE_MODE1 );
 	const SpecialChargeDropSpec spec = SelectSpecialChargeDropSpec( wname, ammoStr.c_str() );
 
+	// Skip or fallback cleanly when an EF2 ammo .tik model does not exist in EF1 data.
+	const char* modelPath = spec.modelPath;
+	if ( !modelPath || gi.FS_ReadFile( modelPath, nullptr, qtrue ) <= 0 )
+	{
+		static const char* kFallbackModels[] = {
+			"models/item/ammo_small.tik",
+			"models/powerups/ammo_energy.tik"
+		};
+		modelPath = nullptr;
+		for ( const char* fb : kFallbackModels )
+		{
+			if ( gi.FS_ReadFile( fb, nullptr, qtrue ) > 0 )
+			{
+				modelPath = fb;
+				break;
+			}
+		}
+		if ( !modelPath )
+		{
+			return false;
+		}
+	}
+
 	AmmoEntity* drop = new AmmoEntity();
-	drop->setModel( spec.modelPath );
+	drop->setModel( modelPath );
 	drop->CancelEventsOfType( EV_ProcessInitCommands );
 	if ( drop->edict->s.modelindex > 0 )
 	{

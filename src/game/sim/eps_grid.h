@@ -54,6 +54,8 @@ public:
 	static EpsGridManager& Get();
 
 	void Reset();
+	void SetEpsGridEnabled( bool enabled );
+	bool IsEpsGridEnabled() const;
 	void SetBudgetMW( int totalMW );
 	int GetBudgetMW() const;
 	bool SetChannelAllocation( EpsChannel ch, int mw );
@@ -84,6 +86,7 @@ private:
 	int budgetMW_ = 100;
 	std::array<int, 4> alloc_{ 25, 25, 25, 25 };
 	EpsProfile profile_ = EpsProfile::Balanced;
+	bool epsGridEnabled_ = true;
 	std::vector<EpsTerminalState> terminals_;
 };
 

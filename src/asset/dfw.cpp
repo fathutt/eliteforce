@@ -249,7 +249,7 @@ public:
 		order.resize(orderCount);
 		for (uint32_t i = 0; i < orderCount; ++i)
 		{
-			if (!U32(order[i]) || (maxItemCount > 0 && order[i] >= maxItemCount))
+			if (!U32(order[i]) || maxItemCount == 0 || order[i] >= maxItemCount)
 			{
 				err = "DFW BVH order item index out of range";
 				return false;

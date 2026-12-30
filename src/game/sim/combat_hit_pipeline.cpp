@@ -13,6 +13,11 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "cloak_system.h"
 #include "dmg_cascade.h"
 #include "ship_deck_graph.h"
+#include "surfaceflags.h"
+
+#ifdef HAZARD_SIM_MODULE
+#include "_pch_cpp.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -24,8 +29,24 @@ namespace hz_sim
 namespace
 {
 
-constexpr int kSurfMetalSteps = 0x00001000;
-constexpr int kSurfGlass      = 0x00040000;
+// Exact Ritual surfaceflags.h & sim_shared.h constants (never Q3A flags).
+constexpr int kSurfMetalMask      = SURF_TYPE_METAL | SURF_TYPE_METAL_DUCT | SURF_TYPE_GRILL | SURF_TYPE_METAL_HOLLOW;
+constexpr int kSurfRockBit        = SURF_TYPE_ROCK;
+constexpr int kModCrush           = 3;
+constexpr int kModCrushEveryFrame = 4;
+constexpr int kModExplosion       = 10;
+constexpr int kModExplodeWall     = 11;
+constexpr int kModRocket          = 16;
+constexpr int kModSmallExplosion  = 58;
+
+#ifdef HAZARD_SIM_MODULE
+static_assert( kModCrush == MOD_CRUSH );
+static_assert( kModCrushEveryFrame == MOD_CRUSH_EVERY_FRAME );
+static_assert( kModExplosion == MOD_EXPLOSION );
+static_assert( kModExplodeWall == MOD_EXPLODEWALL );
+static_assert( kModRocket == MOD_ROCKET );
+static_assert( kModSmallExplosion == MOD_SMALL_EXPLOSION );
+#endif
 
 bool ParseMaterialName( const std::string& name, SurfaceMaterialKind& out )
 {
@@ -246,9 +267,10 @@ SurfaceMaterialKind CombatHitPipeline::ClassifySurfaceFlags( int surfaceFlags,
 {
 	if ( isBorg ) return SurfaceMaterialKind::BorgShield;
 	if ( isLcars ) return SurfaceMaterialKind::ConsoleLcars;
-	if ( isGlass || ( surfaceFlags & kSurfGlass ) ) return SurfaceMaterialKind::Glass;
+	if ( isGlass ) return SurfaceMaterialKind::Glass;
 	if ( isFlesh ) return SurfaceMaterialKind::Flesh;
-	if ( surfaceFlags & kSurfMetalSteps ) return SurfaceMaterialKind::Metal;
+	if ( surfaceFlags & kSurfRockBit ) return SurfaceMaterialKind::Rock;
+	if ( surfaceFlags & kSurfMetalMask ) return SurfaceMaterialKind::Metal;
 	return SurfaceMaterialKind::Metal;
 }
 
@@ -260,8 +282,10 @@ DamageChannel CombatHitPipeline::ClassifyDamageChannel( int meansOfDeath,
 	if ( isStun ) return DamageChannel::Stun;
 	if ( isWideBeam ) return DamageChannel::WideBeam;
 	if ( isKinetic ) return DamageChannel::Kinetic;
-	// Explosive / torpedo / crush MODs bypass Borg energy frequency adaptation.
-	if ( meansOfDeath == 2 || meansOfDeath == 5 || meansOfDeath == 16 )
+	// Ritual sim_shared.h explosive / rocket / crush MODs bypass Borg energy frequency adaptation.
+	if ( meansOfDeath == kModCrush || meansOfDeath == kModCrushEveryFrame ||
+		 meansOfDeath == kModExplosion || meansOfDeath == kModExplodeWall ||
+		 meansOfDeath == kModRocket || meansOfDeath == kModSmallExplosion )
 	{
 		return DamageChannel::Explosive;
 	}

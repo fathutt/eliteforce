@@ -138,29 +138,51 @@ bool Read(const uint8_t* data, size_t size, dtNavMesh& outMesh, std::string& err
 	if (dtStatusFailed(outMesh.init(&hdr.params)))
 		return err = "dfnav: dtNavMesh::init failed", false;
 
+	std::vector<dtTileRef> addedTiles;
+	addedTiles.reserve(hdr.numTiles);
+	auto rollbackTiles = [&]() {
+		for (dtTileRef ref : addedTiles)
+			outMesh.removeTile(ref, nullptr, nullptr);
+	};
+
 	for (uint32_t i = 0; i < hdr.numTiles; ++i)
 	{
 		uint32_t tileRef = 0, dataSize = 0;
 		if (!PopPod(data, size, pos, tileRef) || !PopPod(data, size, pos, dataSize))
+		{
+			rollbackTiles();
 			return err = "dfnav: truncated tile header", false;
+		}
 		if (dataSize < sizeof(dtMeshHeader) || dataSize > kMaxTileBytes || size - pos < dataSize)
+		{
+			rollbackTiles();
 			return err = "dfnav: invalid tile dataSize", false;
+		}
 
 		auto* tileBuf = static_cast<unsigned char*>(dtAlloc(dataSize, DT_ALLOC_PERM));
 		if (!tileBuf)
+		{
+			rollbackTiles();
 			return err = "dfnav: dtAlloc failed", false;
+		}
 		std::memcpy(tileBuf, data + pos, dataSize);
 		pos += dataSize;
 
-		if (dtStatusFailed(outMesh.addTile(tileBuf, (int)dataSize, DT_TILE_FREE_DATA, (dtTileRef)tileRef, nullptr)))
+		dtTileRef actualRef = 0;
+		if (dtStatusFailed(outMesh.addTile(tileBuf, (int)dataSize, DT_TILE_FREE_DATA, (dtTileRef)tileRef, &actualRef)))
 		{
 			dtFree(tileBuf);
+			rollbackTiles();
 			return err = "dfnav: dtNavMesh::addTile failed", false;
 		}
+		addedTiles.push_back(actualRef);
 	}
 
 	if (pos != size)
+	{
+		rollbackTiles();
 		return err = "dfnav: trailing bytes after tile payload", false;
+	}
 	if (outHeader)
 		*outHeader = hdr;
 	return true;

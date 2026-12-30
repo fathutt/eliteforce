@@ -183,15 +183,11 @@ qboolean Script::SkipToEOL( void )
 		return true;
 	}
 	
-	while( *script_p != TOKENEOL )
+	while ( script_p < end_p && *script_p != TOKENEOL )
 	{
-		if ( script_p >= end_p )
-		{
-			return true;
-		}
 		script_p++;
 	}
-	return false;
+	return ( script_p >= end_p );
 }
 
 /*
@@ -487,9 +483,10 @@ const char *Script::GetToken( qboolean crossline )
 		}
 		
 		//Check to see if we need return any defines strings
-		if( is_Macro && ( token_p != "$include" ) && ( token_p[token_p.length() - 1] == '$' ) )
+		if ( is_Macro && ( token_p != "$include" ) && token_p.length() > 0 && ( token_p[ token_p.length() - 1 ] == '$' ) )
 		{
-			return GetMacroString(token_p);
+			macroToken = GetMacroString( token_p );
+			return macroToken.c_str();
 		}		
 		
 	}
@@ -512,6 +509,11 @@ const char *Script::GrabNextToken( qboolean crossline )
 	// skip space
 	//
 	SkipNonToken( crossline );
+	if ( script_p >= end_p )
+	{
+		token[ 0 ] = '\0';
+		return token;
+	}
 	
 	//
 	// copy token
@@ -522,8 +524,13 @@ const char *Script::GrabNextToken( qboolean crossline )
 	}
 	
 	token_p = token;
-	while( ( *script_p > TOKENSPACE ) && !AtComment() )
+	while ( script_p < end_p && ( *script_p > TOKENSPACE ) && !AtComment() )
 	{
+		if ( token_p >= &token[ MAXTOKEN - 1 ] )
+		{
+			gi.Error( ERR_DROP, "Token too large on line %i in file %s\n", line, filename.c_str() );
+		}
+
 		if ( ( *script_p == '\\' ) && ( script_p < ( end_p - 1 ) ) )
 		{
 			script_p++;
@@ -541,16 +548,6 @@ const char *Script::GrabNextToken( qboolean crossline )
 		else
 		{
 			*token_p++ = *script_p++;
-		}
-		
-		if ( token_p == &token[ MAXTOKEN ] )
-		{
-			gi.Error( ERR_DROP, "Token too large on line %i in file %s\n", line, filename.c_str() );
-		}
-		
-		if ( script_p == end_p )
-		{
-			break;
 		}
 	}
 	
@@ -583,8 +580,8 @@ void Script::AddMacroDefinition( qboolean crossline )
 	str tmpstr;
 	tmpstr = GrabNextToken(crossline);
 	//Check to see if we need return any defines strings
-	if( ( tmpstr != "$include" ) && ( tmpstr[tmpstr.length() - 1] == '$' ) )
-		theMacro->macroText = GetMacroString(tmpstr);
+	if ( ( tmpstr != "$include" ) && tmpstr.length() > 0 && ( tmpstr[ tmpstr.length() - 1 ] == '$' ) )
+		theMacro->macroText = GetMacroString( tmpstr );
 	else
 		theMacro->macroText = tmpstr;
 	
@@ -599,43 +596,46 @@ void Script::AddMacroDefinition( qboolean crossline )
 =
 ==============
 */
-const char *Script::GetMacroString( const char *theMacroName )
+str Script::GetMacroString( const char *theMacroName )
 {
+	if ( !theMacroName )
+	{
+		return str();
+	}
+
+	macro *theMacro = 0;
 	
-	macro *theMacro =0; //Initialize this puppy
-	
-	for( int i = 1; i <= macrolist.NumObjects(); i++)
+	for ( int i = 1; i <= macrolist.NumObjects(); i++ )
 	{
 		theMacro = macrolist.ObjectAt( i );
 		
-		if(!theMacro->macroName.cmp(theMacro->macroName.c_str(), theMacroName))
+		if ( !theMacro->macroName.cmp( theMacro->macroName.c_str(), theMacroName ) )
 		{
 			const char *text = theMacro->macroText.c_str();
 			
 			// If our define value is another define...
-			if( text[0] == '$' )
-				return EvaluateMacroString(text);
+			if ( text[ 0 ] == '$' )
+				return str( EvaluateMacroString( text ) );
 			else
-				return text;
+				return theMacro->macroText;
 		}
-		
 	}
 	
-	char tmpstr[255], *sptr = tmpstr;
+	char tmpstr[ 255 ], *sptr = tmpstr;
 	Q_strncpyz( tmpstr, theMacroName, sizeof( tmpstr ) );
 	const size_t tmp_len = strlen( tmpstr );
 	if ( tmp_len > 0 )
 		tmpstr[ tmp_len - 1 ] = 0;
-	sptr++;
+	if ( tmp_len > 1 )
+		sptr++;
 	
 	GameplayManager *gpm = GameplayManager::getTheGameplayManager();
-	if ( gpm->isDefined(sptr) )
-		return gpm->getDefine(sptr).c_str();
+	if ( gpm && gpm->isDefined( sptr ) )
+		return gpm->getDefine( sptr );
 	
 	// We didn't find what we were looking for
 	gi.Error( ERR_DROP, "No Macro Text found for %s in file %s\n", theMacroName, filename.c_str() );
-	return 0;
-	
+	return str();
 }
 
 //================================================================
@@ -664,40 +664,49 @@ void Script::AddMacro(const char *, const char *)
 */
 char *Script::EvaluateMacroString( const char *theMacroString )
 {
-	static char evalText[255];
-	char buffer[255], *bufferptr = buffer, oper = '+', newoper = '+';
+	static char evalText[ 255 ];
+	char buffer[ 255 ], *bufferptr = buffer, oper = '+', newoper = '+';
 	bool haveoper = false;
 	size_t i;
 	float value = 0.0f, val = 0.0f;
-	memset(buffer, 0, 255);
-	
-	for ( i=0;i<=strlen(theMacroString);i++ )
+	memset( buffer, 0, sizeof( buffer ) );
+
+	if ( !theMacroString )
 	{
-		if ( theMacroString[i] == '+' ) { haveoper = true; newoper = '+'; }
-		if ( theMacroString[i] == '-' ) { haveoper = true; newoper = '-'; }
-		if ( theMacroString[i] == '*' ) { haveoper = true; newoper = '*'; }
-		if ( theMacroString[i] == '/' ) { haveoper = true; newoper = '/'; }
-		if ( theMacroString[i] == 0 ) haveoper = true;
+		evalText[ 0 ] = '\0';
+		return evalText;
+	}
+
+	const size_t macroLen = strlen( theMacroString );
+	for ( i = 0; i <= macroLen; i++ )
+	{
+		if ( theMacroString[ i ] == '+' ) { haveoper = true; newoper = '+'; }
+		if ( theMacroString[ i ] == '-' ) { haveoper = true; newoper = '-'; }
+		if ( theMacroString[ i ] == '*' ) { haveoper = true; newoper = '*'; }
+		if ( theMacroString[ i ] == '/' ) { haveoper = true; newoper = '/'; }
+		if ( theMacroString[ i ] == 0 ) haveoper = true;
 		
 		if ( haveoper )
-		{ 
-			if ( buffer[0] == '$' )
-				val = Q_atof(GetMacroString(buffer));
+		{
+			if ( buffer[ 0 ] == '$' )
+				val = Q_atof( GetMacroString( buffer ).c_str() );
 			else
-				val = Q_atof(buffer);
+				val = Q_atof( buffer );
 			
-			value = EvaluateMacroMath(value, val, oper);
+			value = EvaluateMacroMath( value, val, oper );
 			oper = newoper;
 			
 			// Reset everything
 			haveoper = false;
-			memset(buffer, 0, 255);
+			memset( buffer, 0, sizeof( buffer ) );
 			bufferptr = buffer;
-			continue; 
+			continue;
 		}
-		
-		*bufferptr = theMacroString[i];
-		bufferptr++;
+
+		if ( bufferptr < buffer + sizeof( buffer ) - 1 )
+		{
+			*bufferptr++ = theMacroString[ i ];
+		}
 	}
 	
 	snprintf( evalText, sizeof( evalText ), "%f", value );
@@ -711,15 +720,20 @@ char *Script::EvaluateMacroString( const char *theMacroString )
 =
 ==============
 */
-float Script::EvaluateMacroMath(float value, float newval, char oper)
+float Script::EvaluateMacroMath( float value, float newval, char oper )
 {
 	switch ( oper )
-		{
+	{
 		case '+' : value += newval; break;
 		case '-' : value -= newval; break;
 		case '*' : value *= newval; break;
-		case '/' : value /= newval; break;
-		}
+		case '/' :
+			if ( newval != 0.0f )
+			{
+				value /= newval;
+			}
+			break;
+	}
 
 	return value;
 }
@@ -737,6 +751,8 @@ qboolean Script::isMacro( void )
 		return false;
 	
 	SkipNonToken( true );
+	if ( script_p >= end_p )
+		return false;
 	if ( *script_p == TOKENSPECIAL )
 	{
 		return true;
@@ -1099,10 +1115,10 @@ void Script::LoadFile( const char *name )
 	{
 		error( "LoadFile", "Couldn't load %s\n", name );
 	}
-	// create our own space
-	buffer = ( byte * )gi.Malloc( length );
-	// copy the file over to our space
+	// Allocate +1 byte and NUL-terminate so string helpers scanning buffer never overread.
+	buffer = ( byte * )gi.Malloc( length + 1 );
 	memcpy( buffer, tempbuf, length );
+	buffer[ length ] = '\0';
 	// free the file
 	gi.FS_FreeFile( tempbuf );
 	

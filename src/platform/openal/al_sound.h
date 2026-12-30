@@ -130,6 +130,9 @@ std::vector<std::string> ListOutputDevices();
 void SetActive( bool active );
 bool IsActive();
 
+// World-pause toggle for diegetic PADD / pause menus (FIX-09: keeps UI clicks active)
+void SetWorldPaused( bool paused );
+
 // Listener (world units, right-handed Q3 basis: forward = axis[0], up = axis[2])
 void SetListener( const float pos[3], const float forward[3], const float up[3] );
 

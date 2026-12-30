@@ -357,6 +357,12 @@ Entity *SpawnArgs::Spawn( void )
 		return NULL;
 	}
 	
+	if ( !checkInheritance( &Entity::ClassInfo, cls ) )
+	{
+		gi.WDPrintf( "SpawnArgs::Spawn: class '%s' does not inherit from Entity\n", classname.c_str() );
+		return NULL;
+	}
+	
 	obj = ( Entity * )cls->newInstance();
 	
 	// post spawnarg events

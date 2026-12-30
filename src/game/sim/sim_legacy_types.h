@@ -68,6 +68,10 @@
 #include <stdlib.h>
 #include <time.h>
 #include <ctype.h>
+#ifdef __cplusplus
+#include <bit>
+#include <cmath>
+#endif
 
 #ifdef _WIN32
 
@@ -417,7 +421,15 @@ extern	vec3_t	axisDefault[3];
 
 #define	nanmask (255<<23)
 
-#define	IS_NAN(x) (((*(int *)&x)&nanmask)==nanmask)
+#ifdef __cplusplus
+extern "C++" {
+inline bool HzIsNan( float x ) { return std::isnan( x ); }
+inline bool HzIsNan( double x ) { return std::isnan( x ); }
+}
+#define	IS_NAN(x) ( HzIsNan( (x) ) )
+#else
+#define	IS_NAN(x) ( isnan( (x) ) )
+#endif
 
 #ifndef __Q_FABS__
 #define __Q_FABS__
@@ -499,6 +511,33 @@ typedef struct {
 #define QuatSet( q, x, y, z, w ) ((q)[0]=(x),(q)[1]=(y),(q)[2]=(z),(q)[3]=(w))
 #define QuatCopy( a,b ) ((b)[0]=(a)[0],(b)[1]=(a)[1],(b)[2]=(a)[2],(b)[3]=(a)[3])
 
+#ifdef __cplusplus
+extern "C++" {
+template <typename T>
+inline unsigned int uint_cast( T x )
+{
+   static_assert( sizeof( T ) == sizeof( unsigned int ), "uint_cast requires 32-bit scalar" );
+   return std::bit_cast<unsigned int>( x );
+}
+
+template <typename T>
+inline int int_cast( T x )
+{
+   static_assert( sizeof( T ) == sizeof( int ), "int_cast requires 32-bit scalar" );
+   return std::bit_cast<int>( x );
+}
+}
+
+#define IsNegative(X) ( uint_cast(X) >> 31 )
+#define USES_CLAMP_ZERO ((void)0)
+#define ClampZero(X) do { if ( (X) < 0 ) (X) = 0; } while ( 0 )
+#define ClampNormalFloat255Byte(dst,X) do { \
+   float _f_ = (X); \
+   if ( _f_ <= 0.0f ) { (dst) = 0; } \
+   else if ( _f_ >= 1.0f ) { (dst) = 255; } \
+   else { (dst) = static_cast<unsigned char>( _f_ * 255.0f ); } \
+} while ( 0 )
+#else
 #define uint_cast(X) ( *(unsigned int *) &(X) )
 #define int_cast(X) ( *(int *) &(X) )
 #define IsNegative(X) ( uint_cast(X) >> 31 )
@@ -514,6 +553,7 @@ typedef struct {
    uint_cast(_f_) &= mask; \
    dst = (unsigned char) _f_; \
 }
+#endif
 
 #define SetHighest(type, dst,upperbound) { \
    type _ff_=dst-upperbound;\

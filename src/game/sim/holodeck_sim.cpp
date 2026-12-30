@@ -19,6 +19,8 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #ifdef HAZARD_SIM_MODULE
 #include "archive.h"
 #include "borg_adapt.h"
+#include "level.h"
+#include "player.h"
 #include "trigger.h"
 #include "zerog_system.h"
 #endif
@@ -32,37 +34,74 @@ HolodeckSimManager& HolodeckSimManager::Get()
 	return instance;
 }
 
-void HolodeckSimManager::Reset()
+void HolodeckSimManager::SyncZeroGZone()
 {
 #ifdef HAZARD_SIM_MODULE
 	if ( mode_ == HolodeckMode::ZeroGRange )
 	{
-		ZeroGSystem::Get().SetZoneGravity( 0, true );
+		float center[3] = { zoneOrigin_[0], zoneOrigin_[1], zoneOrigin_[2] };
+		if ( !hasZoneOrigin_ )
+		{
+			if ( Player* pl = GetPlayer( 0 ) )
+			{
+				center[0] = pl->origin.x;
+				center[1] = pl->origin.y;
+				center[2] = pl->origin.z;
+			}
+		}
+		const float mins[3] = {
+			center[0] - kHolodeckZeroGHalfExtent,
+			center[1] - kHolodeckZeroGHalfExtent,
+			center[2] - kHolodeckZeroGHalfExtent
+		};
+		const float maxs[3] = {
+			center[0] + kHolodeckZeroGHalfExtent,
+			center[1] + kHolodeckZeroGHalfExtent,
+			center[2] + kHolodeckZeroGHalfExtent
+		};
+		ZeroGSystem::Get().RegisterZone( kHolodeckZeroGZoneId, mins, maxs, false, false, true );
+	}
+	else
+	{
+		ZeroGSystem::Get().SetZoneActive( kHolodeckZeroGZoneId, false );
+		ZeroGSystem::Get().SetZoneGravity( kHolodeckZeroGZoneId, true );
 	}
 #endif
+}
+
+void HolodeckSimManager::Reset()
+{
 	mode_ = HolodeckMode::Idle;
 	malfunction_ = false;
 	wave_ = 0;
+	zoneOrigin_[0] = zoneOrigin_[1] = zoneOrigin_[2] = 0.0f;
+	hasZoneOrigin_ = false;
+	SyncZeroGZone();
+}
+
+void HolodeckSimManager::SetZoneOrigin( const float origin[3] )
+{
+	if ( !origin )
+	{
+		return;
+	}
+	zoneOrigin_[0] = origin[0];
+	zoneOrigin_[1] = origin[1];
+	zoneOrigin_[2] = origin[2];
+	hasZoneOrigin_ = true;
 }
 
 void HolodeckSimManager::SetMode( HolodeckMode mode )
 {
+	mode_ = mode;
+	wave_ = ( mode == HolodeckMode::Idle ) ? 0 : 1;
+	SyncZeroGZone();
 #ifdef HAZARD_SIM_MODULE
-	if ( mode_ == HolodeckMode::ZeroGRange && mode != HolodeckMode::ZeroGRange )
-	{
-		ZeroGSystem::Get().SetZoneGravity( 0, true );
-	}
-	if ( mode == HolodeckMode::ZeroGRange )
-	{
-		ZeroGSystem::Get().SetZoneGravity( 0, false );
-	}
-	else if ( mode == HolodeckMode::BorgLab )
+	if ( mode == HolodeckMode::BorgLab )
 	{
 		BorgAdaptationManager::Get().Reset();
 	}
 #endif
-	mode_ = mode;
-	wave_ = ( mode == HolodeckMode::Idle ) ? 0 : 1;
 }
 
 HolodeckMode HolodeckSimManager::GetMode() const
@@ -122,9 +161,23 @@ void HolodeckSimManager::Archive( Archiver& arc )
 	arc.ArchiveInteger( &modeInt );
 	arc.ArchiveBool( &malfunction_ );
 	arc.ArchiveInteger( &wave_ );
+	if ( arc.Saving() || level.loadingSavegameVersion >= 12 )
+	{
+		arc.ArchiveBool( &hasZoneOrigin_ );
+		for ( int c = 0; c < 3; ++c )
+		{
+			arc.ArchiveFloat( &zoneOrigin_[c] );
+		}
+	}
+	else
+	{
+		hasZoneOrigin_ = false;
+		zoneOrigin_[0] = zoneOrigin_[1] = zoneOrigin_[2] = 0.0f;
+	}
 	if ( arc.Loading() )
 	{
 		mode_ = static_cast<HolodeckMode>( std::clamp( modeInt, 0, 3 ) );
+		SyncZeroGZone();
 	}
 #else
 	(void)arc;
@@ -176,6 +229,8 @@ HolodeckTerminal::HolodeckTerminal()
 
 void HolodeckTerminal::UseTerminal( Event* )
 {
+	const float org[3] = { origin.x, origin.y, origin.z };
+	hz_sim::HolodeckSimManager::Get().SetZoneOrigin( org );
 	if ( cycleOnUse_ )
 	{
 		hz_sim::HolodeckSimManager::Get().CycleMode();
@@ -191,6 +246,8 @@ void HolodeckTerminal::SetModeEvent( Event* ev )
 {
 	if ( ev->NumArgs() > 0 )
 	{
+		const float org[3] = { origin.x, origin.y, origin.z };
+		hz_sim::HolodeckSimManager::Get().SetZoneOrigin( org );
 		const int m = std::clamp( ev->GetInteger( 1 ), 0, 3 );
 		targetMode_ = static_cast<hz_sim::HolodeckMode>( m );
 		cycleOnUse_ = false;

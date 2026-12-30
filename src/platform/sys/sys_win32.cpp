@@ -467,7 +467,7 @@ LOAD/UNLOAD DLL
 UnpackDLLResult Sys_UnpackDLL(const char *name)
 {
 	UnpackDLLResult result = {};
-	void *data;
+	void *data = nullptr;
 	long len = FS_ReadFile(name, &data);
 
 	if (len >= 1)
@@ -483,7 +483,10 @@ UnpackDLLResult Sys_UnpackDLL(const char *name)
 		}
 	}
 
-	FS_FreeFile(data);
+	if ( data )
+	{
+		FS_FreeFile( data );
+	}
 
 	return result;
 }

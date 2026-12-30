@@ -63,10 +63,22 @@ void EpsGridManager::Reset()
 	budgetMW_ = 100;
 	alloc_ = { 25, 25, 25, 25 };
 	profile_ = EpsProfile::Balanced;
+	epsGridEnabled_ = true;
 	terminals_.clear();
 #ifdef HAZARD_SIM_MODULE
 	G_ResetForcefieldDoorTracking();
 #endif
+}
+
+void EpsGridManager::SetEpsGridEnabled( bool enabled )
+{
+	epsGridEnabled_ = enabled;
+	SyncWorldSystems();
+}
+
+bool EpsGridManager::IsEpsGridEnabled() const
+{
+	return epsGridEnabled_;
 }
 
 void EpsGridManager::SyncWorldSystems() const
@@ -177,11 +189,19 @@ bool EpsGridManager::IsBlackout() const
 
 bool EpsGridManager::AreForcefieldsPowered() const
 {
+	if ( !epsGridEnabled_ )
+	{
+		return true;
+	}
 	return GetChannelAllocation( EpsChannel::Forcefields ) >= kMinPoweredMW;
 }
 
 bool EpsGridManager::IsGravityPowered() const
 {
+	if ( !epsGridEnabled_ )
+	{
+		return true;
+	}
 	return GetChannelAllocation( EpsChannel::Gravity ) >= kMinPoweredMW;
 }
 

@@ -1112,6 +1112,7 @@ bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in,
 	coreIn.rawTorsoAnim = in.rawTorsoAnim;
 	coreIn.rawTorsoFrame = in.rawTorsoFrame;
 	coreIn.playbackRate = in.playbackRate;
+	coreIn.entityScale = in.entityScale;
 	std::memcpy(coreIn.origin, in.origin, sizeof(coreIn.origin));
 	std::memcpy(coreIn.axis, in.axis, sizeof(coreIn.axis));
 	coreIn.aimPitchDeg = in.aimPitchDeg;

@@ -143,8 +143,7 @@ void CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t 
 {
 	trace_t trace;
 	vec3_t start_l, end_l;
-	vec3_t a;
-	vec3_t forward, right, up;
+	matrix3_t matrix;
 	vec3_t temp;
 	qboolean rotated;
 	vec3_t offset;
@@ -174,30 +173,28 @@ void CM_TransformedBoxTrace( trace_t *results, const vec3_t start, const vec3_t 
 
 	if ( rotated )
 	{
-		AngleVectors( angles, forward, right, up );
+		AnglesToAxis( angles, matrix );
 
 		VectorCopy( start_l, temp );
-		start_l[0] = DotProduct( temp, forward );
-		start_l[1] = -DotProduct( temp, right );
-		start_l[2] = DotProduct( temp, up );
+		start_l[0] = DotProduct( temp, matrix[0] );
+		start_l[1] = DotProduct( temp, matrix[1] );
+		start_l[2] = DotProduct( temp, matrix[2] );
 
 		VectorCopy( end_l, temp );
-		end_l[0] = DotProduct( temp, forward );
-		end_l[1] = -DotProduct( temp, right );
-		end_l[2] = DotProduct( temp, up );
+		end_l[0] = DotProduct( temp, matrix[0] );
+		end_l[1] = DotProduct( temp, matrix[1] );
+		end_l[2] = DotProduct( temp, matrix[2] );
 	}
 
 	CM_BoxTrace( &trace, start_l, end_l, symetricSize[0], symetricSize[1], model, brushmask );
 
 	if ( rotated && trace.fraction != 1.0f )
 	{
-		VectorNegate( angles, a );
-		AngleVectors( a, forward, right, up );
-
+		// Exact inverse of orthogonal rotation matrix is its transpose, not Euler(-angles).
 		VectorCopy( trace.plane.normal, temp );
-		trace.plane.normal[0] = DotProduct( temp, forward );
-		trace.plane.normal[1] = -DotProduct( temp, right );
-		trace.plane.normal[2] = DotProduct( temp, up );
+		trace.plane.normal[0] = temp[0] * matrix[0][0] + temp[1] * matrix[1][0] + temp[2] * matrix[2][0];
+		trace.plane.normal[1] = temp[0] * matrix[0][1] + temp[1] * matrix[1][1] + temp[2] * matrix[2][1];
+		trace.plane.normal[2] = temp[0] * matrix[0][2] + temp[1] * matrix[1][2] + temp[2] * matrix[2][2];
 	}
 
 	trace.endpos[0] = start[0] + trace.fraction * ( end[0] - start[0] );

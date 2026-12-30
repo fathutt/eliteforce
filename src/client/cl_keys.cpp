@@ -624,7 +624,9 @@ void Console_Key (int key) {
 
 			Q_strncpyz( temp, g_consoleField.buffer+1, sizeof( temp ) );
 			Com_sprintf( g_consoleField.buffer, sizeof( g_consoleField.buffer ), "%s", temp );
-			g_consoleField.cursor--;
+			if ( g_consoleField.cursor > 0 ) {
+				g_consoleField.cursor--;
+			}
 		}
 
 		// print executed command
@@ -635,6 +637,8 @@ void Console_Key (int key) {
 
 		if (!g_consoleField.buffer[0])
 		{
+			Field_Clear( &g_consoleField );
+			g_consoleField.widthInChars = g_console_field_width;
 			return; // empty lines just scroll the console without adding to history
 		}
 
@@ -900,7 +904,7 @@ const char *Key_GetBinding( int keynum ) {
 	if ( keynum < 0 || keynum >= MAX_KEYS )
 		return "";
 
-	return kg.keys[keynum].binding;
+	return kg.keys[keynames[keynum].upper].binding;
 }
 
 /*
@@ -1342,6 +1346,10 @@ void CL_KeyEvent (int key, qboolean down, int64_t time) {
 	// away.
 	if ( !CL_RmlIsBinding() && CL_RmlWantsMouse() && ( key == A_MOUSE1 || key == A_MOUSE2 ) ) {
 		CL_RmlMouseButton( key == A_MOUSE1 ? 0 : 1, down );
+		if ( !down ) {
+			// Always release held button actions (e.g. +attack) when UI/dialogue takes the mouse.
+			CL_KeyUpEvent( key, time );
+		}
 		return;
 	}
 

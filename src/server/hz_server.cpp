@@ -80,14 +80,34 @@ std::string ToLower(std::string s)
 
 std::string CleanRelPath(const char* raw)
 {
-	if (!raw)
+	if (!raw || !*raw)
 		return {};
-	std::string s = ToLower(raw);
-	while (s.size() >= 2 && s[0] == '.' && s[1] == '/')
-		s.erase(0, 2);
-	while (!s.empty() && s[0] == '/')
-		s.erase(0, 1);
-	return s;
+	// Reject absolute paths and drive/stream prefixes immediately.
+	if (raw[0] == '/' || raw[0] == '\\' || std::strchr(raw, ':') != nullptr)
+		return {};
+
+	std::string out;
+	out.reserve(std::strlen(raw));
+	const char* p = raw;
+	while (*p)
+	{
+		while (*p == '/' || *p == '\\')
+			++p;
+		if (!*p)
+			break;
+		const char* segStart = p;
+		while (*p && *p != '/' && *p != '\\')
+			++p;
+		const size_t segLen = (size_t)(p - segStart);
+		if (segLen == 1 && segStart[0] == '.')
+			continue;
+		if (segLen == 2 && segStart[0] == '.' && segStart[1] == '.')
+			return {};
+		if (!out.empty())
+			out.push_back('/');
+		out.append(segStart, segLen);
+	}
+	return out;
 }
 
 // CCITT CRC-16 matching Quake3/EF2 CRC_Block.
@@ -415,6 +435,9 @@ struct HostState
 	std::vector<SoundEvent> soundQueue;
 	std::vector<HitMarkEvent> hitMarkQueue;
 	std::vector<std::string> serverCmdQueue;
+	uint32_t serverCmdDropCount = 0;
+	uint32_t soundDropCount = 0;
+	uint32_t hitMarkDropCount = 0;
 	mutable std::unordered_map<std::string, float> soundLenCache;
 	bool hasPendingTimeScale = false;
 	float pendingTimeScale = 1.0f;
@@ -436,6 +459,32 @@ struct HostState
 			logCb(level, msg);
 	}
 
+	void WarnQueueOverflow(const char* queueName, uint32_t& dropCount, size_t cap)
+	{
+		++dropCount;
+		if (dropCount == 1u || (dropCount % 64u) == 0u)
+		{
+			Log(1, std::string("WARNING: HazardServer ") + queueName + " full (" +
+				std::to_string(cap) + "); dropped " + std::to_string(dropCount) + " event(s)\n");
+		}
+	}
+
+	void CloseOpenFiles()
+	{
+		for (int i = 1; i < kMaxOpenFiles; ++i)
+		{
+			if (openFiles[i].fp)
+			{
+				std::fclose(openFiles[i].fp);
+				openFiles[i].fp = nullptr;
+			}
+			openFiles[i].mem.clear();
+			openFiles[i].memPos = 0;
+			openFiles[i].isMem = false;
+			openFiles[i].path.clear();
+		}
+	}
+
 	bool ResolveVfsKey(const char* rawPath, std::string& outKey) const
 	{
 		const std::string key = CleanRelPath(rawPath);
@@ -451,14 +500,17 @@ struct HostState
 		};
 		if (tryKey(key))
 			return true;
+		const std::string lowKey = ToLower(key);
+		if (lowKey != key && tryKey(lowKey))
+			return true;
 
 		// Transparently resolve legacy EF2/EF1 data/script extensions to canonical .dfscript / .def.
-		const size_t dot = key.rfind('.');
-		const size_t slash = key.rfind('/');
+		const size_t dot = lowKey.rfind('.');
+		const size_t slash = lowKey.rfind('/');
 		if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
 		{
-			const std::string ext = key.substr(dot);
-			const std::string stem = key.substr(0, dot);
+			const std::string ext = lowKey.substr(dot);
+			const std::string stem = lowKey.substr(0, dot);
 			if (ext == ".gdb")
 			{
 				if (tryKey("global/gameplay_db.dfscript")) return true;
@@ -477,7 +529,7 @@ struct HostState
 				if (tryKey(stem + ".dfscript")) return true;
 			}
 		}
-		else if (tryKey(key + ".dfscript"))
+		else if (tryKey(lowKey + ".dfscript"))
 		{
 			return true;
 		}
@@ -497,6 +549,16 @@ struct HostState
 		{
 			outAbsPath = cand.string();
 			return true;
+		}
+		const std::string lowKey = ToLower(key);
+		if (lowKey != key)
+		{
+			const fs::path lowCand = fs::path(saveDir) / lowKey;
+			if (fs::is_regular_file(lowCand, ec))
+			{
+				outAbsPath = lowCand.string();
+				return true;
+			}
 		}
 		return false;
 	}
@@ -727,7 +789,12 @@ void Gi_LocalizeFilePath(const char* path, char* localizedPath)
 	}
 	if (gHost)
 	{
-		const std::string clean = CleanRelPath(path);
+		const std::string clean = ToLower(CleanRelPath(path));
+		if (clean.empty())
+		{
+			localizedPath[0] = '\0';
+			return;
+		}
 		std::vector<std::string> cands;
 		// Retail EF2 scripts pass "localization/sound/dialog/..."; migrated data stores "loc/eng/sound/dialog/...".
 		if (clean.rfind("localization/", 0) == 0)
@@ -943,7 +1010,13 @@ void Gi_FS_FreeFile(void* buf) { std::free(buf); }
 void Gi_FS_WriteFile(const char* qpath, const void* buffer, int size)
 {
 	if (!gHost || !qpath || !*qpath || size < 0) return;
-	const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(qpath);
+	const std::string rel = CleanRelPath(qpath);
+	if (rel.empty())
+	{
+		gHost->Log(1, std::string("WARNING: Gi_FS_WriteFile rejected invalid path '") + qpath + "'\n");
+		return;
+	}
+	const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / rel;
 	std::error_code ec;
 	if (dst.has_parent_path())
 		fs::create_directories(dst.parent_path(), ec);
@@ -957,6 +1030,12 @@ void Gi_FS_WriteFile(const char* qpath, const void* buffer, int size)
 fileHandle_t OpenHandleInternal(const char* qpath, const char* mode)
 {
 	if (!gHost || !qpath || !*qpath) return 0;
+	const std::string rel = CleanRelPath(qpath);
+	if (rel.empty())
+	{
+		gHost->Log(1, std::string("WARNING: OpenHandleInternal rejected invalid path '") + qpath + "'\n");
+		return 0;
+	}
 	for (int i = 1; i < kMaxOpenFiles; ++i)
 	{
 		OpenFileSlot& slot = gHost->openFiles[i];
@@ -965,7 +1044,7 @@ fileHandle_t OpenHandleInternal(const char* qpath, const char* mode)
 			if (mode[0] == 'r')
 			{
 				std::string vfsKey;
-				if (gHost->env.vfs.readFile && gHost->ResolveVfsKey(qpath, vfsKey) &&
+				if (gHost->env.vfs.readFile && gHost->ResolveVfsKey(rel.c_str(), vfsKey) &&
 					gHost->env.vfs.readFile(vfsKey.c_str(), slot.mem))
 				{
 					slot.isMem = true;
@@ -974,7 +1053,7 @@ fileHandle_t OpenHandleInternal(const char* qpath, const char* mode)
 					return i;
 				}
 				std::string abs;
-				if (!gHost->SavePathExists(qpath, abs))
+				if (!gHost->SavePathExists(rel.c_str(), abs))
 					return 0;
 				FILE* fp = std::fopen(abs.c_str(), mode);
 				if (!fp) return 0;
@@ -982,7 +1061,7 @@ fileHandle_t OpenHandleInternal(const char* qpath, const char* mode)
 				slot.path = abs;
 				return i;
 			}
-			const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(qpath);
+			const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / rel;
 			std::error_code ec;
 			if (dst.has_parent_path())
 				fs::create_directories(dst.parent_path(), ec);
@@ -1021,7 +1100,14 @@ char** Gi_FS_ListFiles(const char* path, const char* extension, int* numfiles)
 {
 	if (numfiles) *numfiles = 0;
 	if (!gHost || !path || !gHost->env.vfs.listFiles) return nullptr;
-	std::vector<std::string> hits = gHost->env.vfs.listFiles(CleanRelPath(path).c_str(), extension);
+	std::string rel;
+	if (path[0] && !(path[0] == '.' && path[1] == '\0'))
+	{
+		rel = CleanRelPath(path);
+		if (rel.empty())
+			return nullptr;
+	}
+	std::vector<std::string> hits = gHost->env.vfs.listFiles(rel.c_str(), extension);
 	std::sort(hits.begin(), hits.end());
 	char** list = static_cast<char**>(std::calloc(hits.size() + 1u, sizeof(char*)));
 	for (size_t i = 0; i < hits.size(); ++i)
@@ -1032,8 +1118,14 @@ char** Gi_FS_ListFiles(const char* path, const char* extension, int* numfiles)
 
 char* Gi_FS_PrepFileWrite(const char* filename)
 {
-	if (!gHost || !filename) return const_cast<char*>("");
-	const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / CleanRelPath(filename);
+	if (!gHost || !filename || !*filename) return const_cast<char*>("");
+	const std::string rel = CleanRelPath(filename);
+	if (rel.empty())
+	{
+		gHost->Log(1, std::string("WARNING: Gi_FS_PrepFileWrite rejected invalid path '") + filename + "'\n");
+		return const_cast<char*>("");
+	}
+	const fs::path dst = fs::path(gHost->saveDir.empty() ? gHost->dataDir : gHost->saveDir) / rel;
 	std::error_code ec;
 	if (dst.has_parent_path())
 		fs::create_directories(dst.parent_path(), ec);
@@ -1119,9 +1211,15 @@ void Gi_FS_Flush(fileHandle_t f)
 
 void Gi_FS_DeleteFile(const char* filename)
 {
-	if (!gHost || !filename || gHost->saveDir.empty()) return;
+	if (!gHost || !filename || !*filename || gHost->saveDir.empty()) return;
+	const std::string rel = CleanRelPath(filename);
+	if (rel.empty())
+	{
+		gHost->Log(1, std::string("WARNING: Gi_FS_DeleteFile rejected invalid path '") + filename + "'\n");
+		return;
+	}
 	std::error_code ec;
-	fs::remove(fs::path(gHost->saveDir) / CleanRelPath(filename), ec);
+	fs::remove(fs::path(gHost->saveDir) / rel, ec);
 }
 
 int Gi_FS_GetFileList(const char* path, const char* ext, char* listbuf, int bufsize)
@@ -1129,7 +1227,14 @@ int Gi_FS_GetFileList(const char* path, const char* ext, char* listbuf, int bufs
 	if (listbuf && bufsize > 0) listbuf[0] = '\0';
 	if (!gHost || !path || !listbuf || bufsize <= 0 || !gHost->env.vfs.listFiles)
 		return 0;
-	std::vector<std::string> hits = gHost->env.vfs.listFiles(CleanRelPath(path).c_str(), ext);
+	std::string rel;
+	if (path[0] && !(path[0] == '.' && path[1] == '\0'))
+	{
+		rel = CleanRelPath(path);
+		if (rel.empty())
+			return 0;
+	}
+	std::vector<std::string> hits = gHost->env.vfs.listFiles(rel.c_str(), ext);
 	std::sort(hits.begin(), hits.end());
 	int offset = 0;
 	int count = 0;
@@ -1178,6 +1283,8 @@ void Gi_SendServerCommand(int /*clientnum*/, const char* fmt, ...)
 	va_end(ap);
 	if (gHost->serverCmdQueue.size() < 256)
 		gHost->serverCmdQueue.emplace_back(buf);
+	else
+		gHost->WarnQueueOverflow("serverCmdQueue", gHost->serverCmdDropCount, 256);
 	gHost->Log(3, std::string("SVCMD: ") + buf);
 }
 
@@ -1565,7 +1672,15 @@ void Gi_ClipToEntity(trace_t* trace, const vec3_t start, const vec3_t mins, cons
 int Gi_objectivenameindex(const char* name) { return gHost ? gHost->FindOrAddIndex(4, CS_OBJECTIVE_NAME, MAX_OBJECTIVE_NAMES, name) : 0; }
 int Gi_archetypeindex(const char* name) { return gHost ? gHost->FindOrAddIndex(5, CS_ARCHETYPE, MAX_ARCHETYPES, name) : 0; }
 int Gi_imageindex(const char* name) { return gHost ? gHost->FindOrAddIndex(2, CS_IMAGES, MAX_IMAGES, name) : 0; }
-int Gi_failedcondition(const char* name) { return gHost ? gHost->FindOrAddIndex(6, CS_FAILEDREASON, 1, name) : 0; }
+int Gi_failedcondition(const char* name)
+{
+	// CS_FAILEDREASON is a single configstring slot, not a 1-based indexed table.
+	if (!gHost || !name || !*name)
+		return 0;
+	if (CS_FAILEDREASON < (int)gHost->configstrings.size())
+		gHost->configstrings[CS_FAILEDREASON] = name;
+	return 1;
+}
 int Gi_itemindex(const char* name) { return gHost ? gHost->FindOrAddIndex(3, CS_ITEMS, MAX_ITEMS, name) : 0; }
 int Gi_soundindex(const char* name) { return gHost ? gHost->FindOrAddIndex(1, CS_SOUNDS, MAX_SOUNDS, name) : 0; }
 
@@ -2050,8 +2165,13 @@ void Gi_Sound(vec3_t* org, int entnum, int channel, const char* sound_name, floa
 {
 	if (!gHost) return;
 	++gHost->soundCalls;
-	if (sound_name && *sound_name && gHost->soundQueue.size() < 256)
+	if (sound_name && *sound_name)
 	{
+		if (gHost->soundQueue.size() >= 256)
+		{
+			gHost->WarnQueueOverflow("soundQueue", gHost->soundDropCount, 256);
+			return;
+		}
 		SoundEvent ev;
 		std::string sp = sound_name;
 		if (ToLower(sp).rfind("localization/", 0) == 0)
@@ -2084,7 +2204,16 @@ void Gi_Sound(vec3_t* org, int entnum, int channel, const char* sound_name, floa
 }
 void Gi_StopSound(int entnum, int channel)
 {
-	if (!gHost || gHost->soundQueue.size() >= 256) return;
+	if (!gHost) return;
+	if (gHost->soundQueue.size() >= 256)
+	{
+		// Evict oldest non-stop event so stop commands are never silently lost.
+		auto it = std::find_if(gHost->soundQueue.begin(), gHost->soundQueue.end(),
+			[](const SoundEvent& e) { return !e.stop; });
+		if (it != gHost->soundQueue.end())
+			gHost->soundQueue.erase(it);
+		gHost->WarnQueueOverflow("soundQueue", gHost->soundDropCount, 256);
+	}
 	SoundEvent ev;
 	ev.stop = true;
 	ev.entityNum = entnum;
@@ -2094,8 +2223,13 @@ void Gi_StopSound(int entnum, int channel)
 
 void Gi_RecordHitMark(int entnum, const vec3_t hitPos, const vec3_t hitDir, float damage, int meansOfDeath)
 {
-	if (!gHost || entnum < 0 || !hitPos || gHost->hitMarkQueue.size() >= 64)
+	if (!gHost || entnum < 0 || !hitPos)
 		return;
+	if (gHost->hitMarkQueue.size() >= 64)
+	{
+		gHost->WarnQueueOverflow("hitMarkQueue", gHost->hitMarkDropCount, 64);
+		return;
+	}
 	HitMarkEvent ev;
 	ev.entityNum = entnum;
 	ev.hitPos[0] = hitPos[0];
@@ -2226,7 +2360,7 @@ float ResolveAndMeasureSoundLength(const HostState& host, const char* path)
 {
 	if (!path || !*path)
 		return 0.0f;
-	std::string key = CleanRelPath(path);
+	std::string key = ToLower(CleanRelPath(path));
 	if (key.empty())
 		return 0.0f;
 	auto it = host.soundLenCache.find(key);
@@ -2284,7 +2418,12 @@ char* Gi_GetNextMorphTarget(const char* name, int* index, int* number_of_amplitu
 		if (index) *index = -1;
 		return nullptr;
 	}
-	const std::string key = CleanRelPath(name);
+	const std::string key = ToLower(CleanRelPath(name));
+	if (key.empty())
+	{
+		*index = -1;
+		return nullptr;
+	}
 	auto it = gHost->dflsCache.find(key);
 	if (it == gHost->dflsCache.end())
 	{
@@ -2641,6 +2780,8 @@ void Gi_DropClient(int clientNum, const char* reason)
 		gHost->clientConnected = false;
 	if (gHost->serverCmdQueue.size() < 256)
 		gHost->serverCmdQueue.emplace_back("disconnect \"" + why + "\"");
+	else
+		gHost->WarnQueueOverflow("serverCmdQueue", gHost->serverCmdDropCount, 256);
 }
 void Gi_SV_GetServerinfo(char* buf, int bufsize)
 {
@@ -3100,6 +3241,16 @@ bool HazardServer::LoadMap(const std::string& rawMapName, std::string& err)
 		impl_->mapLoaded = false;
 	}
 
+	// Release per-map file handles, pools, caches, and queues before loading the new world.
+	impl_->CloseOpenFiles();
+	impl_->strPool.Clear();
+	impl_->hitMarkQueue.clear();
+	impl_->soundLenCache.clear();
+	impl_->logLines.clear();
+	impl_->serverCmdDropCount = 0;
+	impl_->soundDropCount = 0;
+	impl_->hitMarkDropCount = 0;
+
 	if (!impl_->world.Load(dfwBytes, hasNavFile ? &dfnavBytes : nullptr, err))
 		return false;
 
@@ -3235,6 +3386,8 @@ bool HazardServer::RunFrame(int frameTimeMs,
 		return false;
 
 	gHost = impl_;
+	// Mark prior tick's SVF_SENDONCE entities sent before G_RunFrame deletes them (non-const).
+	AcknowledgeSentEntities();
 	impl_->levelTimeMs += frameTimeMs;
 	impl_->ge->error_message = nullptr;
 
@@ -3525,6 +3678,119 @@ bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 	return false;
 }
 
+namespace
+{
+
+constexpr char kSaveMetaMagic[4] = { 'H', 'Z', 'M', 'T' };
+constexpr uint32_t kSaveMetaVersion = 1u;
+
+bool WriteSaveMetaStr(FILE* fp, const std::string& s)
+{
+	const uint32_t len = (uint32_t)s.size();
+	if (std::fwrite(&len, sizeof(len), 1, fp) != 1)
+		return false;
+	return len == 0 || std::fwrite(s.data(), 1, len, fp) == len;
+}
+
+bool ReadSaveMetaStr(FILE* fp, std::string& out, uint32_t maxLen)
+{
+	uint32_t len = 0;
+	if (std::fread(&len, sizeof(len), 1, fp) != 1 || len > maxLen)
+		return false;
+	out.resize(len);
+	return len == 0 || std::fread(out.data(), 1, len, fp) == len;
+}
+
+void WriteSaveMetaFile(const fs::path& metaPath, const HostState& host)
+{
+	std::error_code ec;
+	if (metaPath.has_parent_path())
+		fs::create_directories(metaPath.parent_path(), ec);
+	FILE* fp = std::fopen(metaPath.string().c_str(), "wb");
+	if (!fp)
+		return;
+	const uint32_t ver = kSaveMetaVersion;
+	const uint32_t numObj = (uint32_t)host.objectives.size();
+	const uint32_t numInfo = (uint32_t)host.missionInfos.size();
+	bool ok = std::fwrite(kSaveMetaMagic, 1, 4, fp) == 4 &&
+			  std::fwrite(&ver, sizeof(ver), 1, fp) == 1 &&
+			  std::fwrite(&numObj, sizeof(numObj), 1, fp) == 1;
+	for (uint32_t i = 0; ok && i < numObj; ++i)
+	{
+		const ObjectiveEntry& o = host.objectives[i];
+		const uint8_t flags = (uint8_t)((o.show ? 1u : 0u) | (o.complete ? 2u : 0u) | (o.failed ? 4u : 0u));
+		ok = WriteSaveMetaStr(fp, o.name) &&
+			 WriteSaveMetaStr(fp, o.description) &&
+			 std::fwrite(&flags, 1, 1, fp) == 1;
+	}
+	ok = ok && std::fwrite(&numInfo, sizeof(numInfo), 1, fp) == 1;
+	for (uint32_t i = 0; ok && i < numInfo; ++i)
+	{
+		const InfoEntry& mi = host.missionInfos[i];
+		const uint8_t show = mi.show ? 1u : 0u;
+		ok = WriteSaveMetaStr(fp, mi.name) &&
+			 WriteSaveMetaStr(fp, mi.shader) &&
+			 WriteSaveMetaStr(fp, mi.data) &&
+			 std::fwrite(&show, 1, 1, fp) == 1;
+	}
+	std::fclose(fp);
+}
+
+void ReadSaveMetaFile(const fs::path& metaPath, HostState& host)
+{
+	FILE* fp = std::fopen(metaPath.string().c_str(), "rb");
+	if (!fp)
+		return;
+	char magic[4] = {};
+	uint32_t ver = 0, numObj = 0, numInfo = 0;
+	bool ok = std::fread(magic, 1, 4, fp) == 4 &&
+			  std::memcmp(magic, kSaveMetaMagic, 4) == 0 &&
+			  std::fread(&ver, sizeof(ver), 1, fp) == 1 &&
+			  ver == kSaveMetaVersion &&
+			  std::fread(&numObj, sizeof(numObj), 1, fp) == 1 &&
+			  numObj <= 4096u;
+	std::vector<ObjectiveEntry> objs;
+	if (ok)
+		objs.reserve(numObj);
+	for (uint32_t i = 0; ok && i < numObj; ++i)
+	{
+		ObjectiveEntry o;
+		uint8_t flags = 0;
+		ok = ReadSaveMetaStr(fp, o.name, 4096u) &&
+			 ReadSaveMetaStr(fp, o.description, 16384u) &&
+			 std::fread(&flags, 1, 1, fp) == 1;
+		o.show = (flags & 1u) != 0;
+		o.complete = (flags & 2u) != 0;
+		o.failed = (flags & 4u) != 0;
+		if (ok)
+			objs.push_back(std::move(o));
+	}
+	ok = ok && std::fread(&numInfo, sizeof(numInfo), 1, fp) == 1 && numInfo <= 4096u;
+	std::vector<InfoEntry> infos;
+	if (ok)
+		infos.reserve(numInfo);
+	for (uint32_t i = 0; ok && i < numInfo; ++i)
+	{
+		InfoEntry mi;
+		uint8_t show = 0;
+		ok = ReadSaveMetaStr(fp, mi.name, 4096u) &&
+			 ReadSaveMetaStr(fp, mi.shader, 4096u) &&
+			 ReadSaveMetaStr(fp, mi.data, 16384u) &&
+			 std::fread(&show, 1, 1, fp) == 1;
+		mi.show = show != 0;
+		if (ok)
+			infos.push_back(std::move(mi));
+	}
+	std::fclose(fp);
+	if (ok)
+	{
+		host.objectives = std::move(objs);
+		host.missionInfos = std::move(infos);
+	}
+}
+
+} // namespace
+
 bool HazardServer::WriteLevelSave(const std::string& saveName, std::string& err)
 {
 	if (!impl_->mapLoaded || !impl_->ge)
@@ -3532,14 +3798,22 @@ bool HazardServer::WriteLevelSave(const std::string& saveName, std::string& err)
 		err = "no map loaded";
 		return false;
 	}
+	const std::string cleanSave = CleanRelPath(saveName.c_str());
+	if (cleanSave.empty())
+	{
+		err = "invalid save path";
+		return false;
+	}
 	gHost = impl_;
 	impl_->ge->error_message = nullptr;
-	impl_->ge->WriteLevel(saveName.c_str(), qfalse);
+	impl_->ge->WriteLevel(cleanSave.c_str(), qfalse);
 	if (impl_->ge->error_message)
 	{
 		err = impl_->ge->error_message;
 		return false;
 	}
+	const fs::path baseDir = fs::path(impl_->saveDir.empty() ? impl_->dataDir : impl_->saveDir);
+	WriteSaveMetaFile(baseDir / (cleanSave + ".hzmeta"), *impl_);
 	return true;
 }
 
@@ -3550,15 +3824,64 @@ bool HazardServer::ReadLevelSave(const std::string& saveName, std::string& err)
 		err = "no map loaded";
 		return false;
 	}
+	const std::string cleanSave = CleanRelPath(saveName.c_str());
+	if (cleanSave.empty())
+	{
+		err = "invalid save path";
+		return false;
+	}
 	gHost = impl_;
 	impl_->ge->error_message = nullptr;
-	const qboolean ok = impl_->ge->ReadLevel(saveName.c_str());
+	const qboolean ok = impl_->ge->ReadLevel(cleanSave.c_str());
 	if (!ok || impl_->ge->error_message)
 	{
 		err = impl_->ge->error_message ? impl_->ge->error_message : "ReadLevel returned false";
 		return false;
 	}
+	if (impl_->ge->GetLevelTimeMs)
+		impl_->levelTimeMs = impl_->ge->GetLevelTimeMs();
+	// Restore objectives/missionInfos wiped by level.CleanUp() inside G_ArchiveLevel.
+	const fs::path baseDir = fs::path(impl_->saveDir.empty() ? impl_->dataDir : impl_->saveDir);
+	ReadSaveMetaFile(baseDir / (cleanSave + ".hzmeta"), *impl_);
 	return true;
+}
+
+bool HazardServer::WritePersistant(const std::string& saveName, bool sublevelTransition)
+{
+	if (!impl_ || !impl_->mapLoaded || !impl_->ge || !impl_->ge->WritePersistant)
+		return false;
+	const std::string cleanSave = CleanRelPath(saveName.c_str());
+	if (cleanSave.empty())
+		return false;
+	gHost = impl_;
+	impl_->ge->error_message = nullptr;
+	impl_->ge->WritePersistant(cleanSave.c_str(), sublevelTransition ? qtrue : qfalse);
+	return impl_->ge->error_message == nullptr;
+}
+
+bool HazardServer::ReadPersistant(const std::string& saveName, bool sublevelTransition)
+{
+	if (!impl_ || !impl_->mapLoaded || !impl_->ge || !impl_->ge->ReadPersistant)
+		return false;
+	const std::string cleanSave = CleanRelPath(saveName.c_str());
+	if (cleanSave.empty())
+		return false;
+	gHost = impl_;
+	impl_->ge->error_message = nullptr;
+	const qboolean ok = impl_->ge->ReadPersistant(cleanSave.c_str(), sublevelTransition ? qtrue : qfalse);
+	return ok != qfalse && impl_->ge->error_message == nullptr;
+}
+
+void HazardServer::AcknowledgeSentEntities()
+{
+	if (!impl_ || !impl_->mapLoaded)
+		return;
+	for (int i = 0; i < impl_->numGEnts; ++i)
+	{
+		gentity_t* e = impl_->EntByNum(i);
+		if (e && e->inuse && (e->svflags & SVF_SENDONCE) && !(e->svflags & SVF_NOCLIENT))
+			e->svflags |= SVF_SENT;
+	}
 }
 
 void HazardServer::UnloadMap()
@@ -3572,15 +3895,23 @@ void HazardServer::UnloadMap()
 	}
 	impl_->mapLoaded = false;
 	impl_->clientConnected = false;
+	impl_->CloseOpenFiles();
 	impl_->models.Clear();
+	impl_->strPool.Clear();
 	impl_->exprCache.clear();
 	impl_->aliasMirrorNodes.clear();
 	impl_->aliasMirrorActors.clear();
 	impl_->objectives.clear();
 	impl_->missionInfos.clear();
 	impl_->soundQueue.clear();
+	impl_->hitMarkQueue.clear();
 	impl_->serverCmdQueue.clear();
 	impl_->pendingConsoleCmds.clear();
+	impl_->soundLenCache.clear();
+	impl_->logLines.clear();
+	impl_->serverCmdDropCount = 0;
+	impl_->soundDropCount = 0;
+	impl_->hitMarkDropCount = 0;
 	impl_->latchedSyncPulse = hz_sim::BorgSyncPulse{};
 	impl_->syncPulseExpireMs = 0;
 	impl_->adaptedWarnExpireMs = 0;
@@ -3595,17 +3926,7 @@ void HazardServer::Shutdown()
 		gHost = impl_;
 		impl_->ge->Shutdown();
 	}
-	for (int i = 1; i < kMaxOpenFiles; ++i)
-	{
-		if (impl_->openFiles[i].fp)
-		{
-			std::fclose(impl_->openFiles[i].fp);
-			impl_->openFiles[i].fp = nullptr;
-		}
-		impl_->openFiles[i].mem.clear();
-		impl_->openFiles[i].memPos = 0;
-		impl_->openFiles[i].isMem = false;
-	}
+	impl_->CloseOpenFiles();
 	if (impl_->debugLinesPtr)
 	{
 		std::free(impl_->debugLinesPtr);
@@ -3618,12 +3939,36 @@ void HazardServer::Shutdown()
 	impl_->world.Clear();
 	impl_->models.Clear();
 	impl_->strPool.Clear();
+	impl_->soundQueue.clear();
+	impl_->hitMarkQueue.clear();
+	impl_->serverCmdQueue.clear();
+	impl_->soundLenCache.clear();
+	impl_->logLines.clear();
+	impl_->serverCmdDropCount = 0;
+	impl_->soundDropCount = 0;
+	impl_->hitMarkDropCount = 0;
 	if (gHost == impl_)
 		gHost = nullptr;
 }
 
 bool HazardServer::IsInitialized() const { return impl_->initialized; }
 bool HazardServer::IsMapLoaded() const { return impl_->mapLoaded; }
+bool HazardServer::IsSaveAllowed(bool inCamera) const
+{
+	if (!impl_ || !impl_->mapLoaded)
+		return false;
+	const gentity_t* pe = impl_->EntByNum(0);
+	if (!pe || !pe->inuse || !pe->client)
+		return false;
+	const playerState_t& ps = pe->client->ps;
+	if (ps.stats[STAT_HEALTH] <= 0)
+		return false;
+	if (level.mission_failed != qfalse || (ps.missionStatus & MISSION_FAILED) != 0)
+		return false;
+	if (inCamera && level.cinematic != qfalse)
+		return false;
+	return true;
+}
 const std::string& HazardServer::DataDir() const { return impl_->dataDir; }
 bool HazardServer::ConsumeTimeScale(float& outTimeScale)
 {
@@ -3838,10 +4183,6 @@ void HazardServer::CollectActiveEntities(std::vector<EntitySnapshot>& out) const
 			snap.lcarsTapRateHz = act->lcarsTapRateHz;
 			snap.hasGazeOverride = act->hasGazeOverride;
 		}
-		// FIX-05: Mark SVF_SENDONCE entities as sent once delivered to cgame so
-		// G_RunFrame removes one-shot explosions instead of looping them forever.
-		if ((e->svflags & SVF_SENDONCE) && !(e->svflags & SVF_NOCLIENT))
-			e->svflags |= SVF_SENT;
 	}
 	out.resize(writeIdx);
 }
@@ -4118,6 +4459,9 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		out.holoMode = static_cast<int>(holo.GetMode());
 		out.holoMalfunction = holo.IsMalfunction();
 	}
+	out.missionFailed = (level.mission_failed != qfalse) || ((ps.missionStatus & MISSION_FAILED) != 0);
+	if (CS_FAILEDREASON < (int)impl_->configstrings.size())
+		out.missionFailedReason = impl_->configstrings[CS_FAILEDREASON];
 	return true;
 }
 

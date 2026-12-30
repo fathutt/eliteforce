@@ -56,11 +56,16 @@ void Sys_PlatformInit( int argc, char *argv[] )
 {
 	const char* term = getenv( "TERM" );
 
-	signal( SIGHUP, Sys_SigHandler );
-	signal( SIGQUIT, Sys_SigHandler );
-	signal( SIGTRAP, Sys_SigHandler );
-	signal( SIGABRT, Sys_SigHandler );
-	signal( SIGBUS, Sys_SigHandler );
+	// SA_RESETHAND ensures a second signal falls straight back to kernel default.
+	struct sigaction sa;
+	memset( &sa, 0, sizeof( sa ) );
+	sa.sa_handler = Sys_SigHandler;
+	sa.sa_flags = SA_RESETHAND;
+	sigaction( SIGHUP, &sa, nullptr );
+	sigaction( SIGQUIT, &sa, nullptr );
+	sigaction( SIGTRAP, &sa, nullptr );
+	sigaction( SIGABRT, &sa, nullptr );
+	sigaction( SIGBUS, &sa, nullptr );
 
 	if (isatty( STDIN_FILENO ) && !( term && ( !strcmp( term, "raw" ) || !strcmp( term, "dumb" ) ) ))
 		stdinIsATTY = qtrue;

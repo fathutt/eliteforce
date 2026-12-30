@@ -1843,6 +1843,8 @@ void CG_Fx_StepEntity(
 	// FIX-05: One-shot SVF_SENDONCE entities (explosions, impact bursts) fire entry/frame-0
 	// once per (stateKey, spawnGen) and never re-loop or keep persistent emitters alive.
 	if ( sendOnce ) {
+		if ( dtSec <= 0.0f )
+			return;
 		if ( !gFx.sendOnceGuard.TryConsume( stateKey, spawnGen ) )
 			return;
 		const df3::cgame::ExplosionDebrisSpec deb = df3::cgame::ClassifyExplosionDebris( modelName );
@@ -1863,6 +1865,46 @@ void CG_Fx_StepEntity(
 				curAnim, 0, rawTorsoAnim, torsoFrame, entOrg, entAxis, entScale, nowUs );
 		}
 		gFx.entStates.erase( stateKey );
+		return;
+	}
+
+	if ( dtSec <= 0.0f ) {
+		auto it = gFx.entStates.find( stateKey );
+		if ( it == gFx.entStates.end() || it->second.modelIndex != modelIndex )
+			return;
+		EntityFxState &st = it->second;
+		st.lastSeenFrameUs = nowUs;
+		const int resolvedFrame = ( st.lastFrame >= 0 ) ? st.lastFrame : 0;
+		const int resolvedTorsoFrame = ( st.lastTorsoFrame >= 0 ) ? st.lastTorsoFrame : 0;
+		for ( const auto &em : st.emitters ) {
+			if ( !em.enabled || !em.prim || !em.isBeam ) continue;
+			const dffx::PrimitiveDesc &p = *em.prim;
+			float org[3], dir[3], endPt[3];
+			ResolveTagWorldPose( sv, modelIndex, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
+				entOrg, entAxis, entScale, em.tagName, org, dir );
+			if ( !em.endTagName.empty() ) {
+				float dummyDir[3];
+				ResolveTagWorldPose( sv, modelIndex, rawAnim, resolvedFrame, rawTorsoAnim, resolvedTorsoFrame,
+					entOrg, entAxis, entScale, em.endTagName, endPt, dummyDir );
+			} else if ( isViewmodel ) {
+				TraceBeamEndpoint( viewOrg, viewAxis[0], std::max( 16.0f, p.lengthStart.maxVal ), 0, endPt );
+			} else {
+				TraceBeamEndpoint( org, dir, std::max( 16.0f, p.lengthStart.maxVal ), entNum, endPt );
+			}
+			BeamFx bf;
+			bf.start = dffx::Vec3( org );
+			bf.end = dffx::Vec3( endPt );
+			bf.material = p.materials.Pick( gFx.rng );
+			if ( bf.material <= 0 ) bf.material = gFx.host.RegisterMaterial( "phaserbeam01" );
+			bf.width = std::clamp( gFx.rng.Sample( p.sizeStart ), 0.35f, 16.0f );
+			const dffx::Vec3 col = gFx.rng.Sample( p.rgbStart );
+			bf.color[0] = col.x; bf.color[1] = col.y; bf.color[2] = col.z;
+			bf.alpha = std::clamp( gFx.rng.Sample( p.alphaStart ), 0.0f, 1.0f );
+			bf.numSegments = std::clamp( static_cast<int>( p.variance.minVal ), 1, 24 );
+			bf.minOffset = p.density.minVal;
+			bf.maxOffset = p.chaos;
+			DrawSegmentedBeam( bf );
+		}
 		return;
 	}
 

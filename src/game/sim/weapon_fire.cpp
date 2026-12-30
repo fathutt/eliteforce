@@ -472,7 +472,8 @@ void Weapon::Shoot( Event *ev )
 			owner ? owner->centroid.z : origin.z,
 		};
 		isThermalInVacuum = hz_sim::ZeroGSystem::Get().IsPointInVacuum( vacPos );
-		if ( hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_CRYO_HEAT_SINK ) )
+		if ( owner && owner->isSubclassOf( Player ) &&
+			 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_CRYO_HEAT_SINK ) )
 		{
 			thermalHeatMult = 0.75f;
 		}
@@ -625,7 +626,8 @@ void Weapon::Shoot( Event *ev )
 											   owner, MASK_SHOT, false, "ThermalExtra" );
 			if ( hitTr.ent && hitTr.ent->entity )
 			{
-				if ( Q_stricmp( getName().c_str(), "I-Mod" ) == 0 &&
+				if ( owner && owner->isSubclassOf( Player ) &&
+					 Q_stricmp( getName().c_str(), "I-Mod" ) == 0 &&
 					 hz_sim::ProgressionSystem::Get().IsModuleEquipped( hz_sim::MODBIT_PIERCING_IMOD ) )
 				{
 					const Vector pierceStart = Vector( hitTr.endpos ) + forward * 32.0f;

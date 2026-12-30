@@ -25,6 +25,7 @@ ParticlePool::ParticlePool( uint32_t initialCapacity, uint32_t maxCapacity )
 
 void ParticlePool::Clear() noexcept {
 	count_ = 0;
+	evictCursor_ = 0;
 }
 
 void ParticlePool::Reserve( uint32_t capacity ) {
@@ -69,17 +70,24 @@ void ParticlePool::ResizeStorage( uint32_t newCap ) {
 }
 
 uint32_t ParticlePool::Spawn( const ParticleSpawn &desc ) {
+	uint32_t i = 0;
 	if ( count_ >= capacity_ ) {
 		if ( capacity_ < maxCapacity_ ) {
 			const uint32_t nextCap = std::min( maxCapacity_, capacity_ * 2u );
 			ResizeStorage( nextCap );
+			i = count_++;
 		} else {
-			// Pool saturated at maxCapacity_: evict oldest slot 0 via O(1) swap-remove.
-			SwapRemove( 0 );
+			// Pool saturated at maxCapacity_: overwrite in-place via FIFO ring
+			// cursor so repeated spawns cycle oldest slots instead of thrashing slot 0.
+			if ( evictCursor_ >= count_ ) {
+				evictCursor_ = 0;
+			}
+			i = evictCursor_;
+			evictCursor_ = ( evictCursor_ + 1u < count_ ) ? ( evictCursor_ + 1u ) : 0u;
 		}
+	} else {
+		i = count_++;
 	}
-
-	const uint32_t i = count_++;
 	if ( count_ > highWatermark_ ) {
 		highWatermark_ = count_;
 	}

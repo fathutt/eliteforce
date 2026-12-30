@@ -490,9 +490,9 @@ void Player::AcquireTarget( void )
 {
 	targetEnemyLocked = false;
 	
-	if ( GetTarget() )
+	if ( client )
 	{
-		GetTarget()->edict->s.eFlags &= ~PMF_ENEMY_TARGETED;
+		client->ps.pm_flags &= ~PMF_ENEMY_TARGETED;
 	}
 	
 	// Find a right hand target ( might be the same one )
@@ -512,7 +512,10 @@ void Player::AcquireTarget( void )
 			if ( FindClosestEntityInRadius( weapon->autoAimLockonAngle, 170.0f, weapon->GetMaxRange() ) )
 			{
 				targetEnemyLocked = true;
-				targetEnemy->edict->s.eFlags |= PMF_ENEMY_TARGETED;
+				if ( client )
+				{
+					client->ps.pm_flags |= PMF_ENEMY_TARGETED;
+				}
 			}
 			return;
 		}

@@ -89,7 +89,8 @@ void main() {
 	vec3 litColor = frag_color0.rgb;
 	if ( kFxSprite == 0 && kAdditive == 0 ) {
 		#ifdef VK_DLIGHT_GPU
-		for ( int i = 0; i < int(u_lights.num_lights); i++ ) {
+		int numLights = min( int(u_lights.num_lights), CLUSTER_MAX_LIGHTS_MASK );
+		for ( int i = 0; i < numLights; i++ ) {
 			vkUniformLightEntry_t light = u_lights.light[i];
 			vec3 d = light.origin.xyz - var_WorldPos;
 			float sqrDist = dot( d, d );
@@ -144,11 +145,11 @@ void main() {
 	} else
 	// specialization: alpha-test function
 	if (alpha_test_func == 1) {
-		if (color0.a == alpha_test_value) discard;
+		if (base.a == alpha_test_value) discard;
 	} else if (alpha_test_func == 2) {
-		if (color0.a >= alpha_test_value) discard;
+		if (base.a >= alpha_test_value) discard;
 	} else if (alpha_test_func == 3) {
-		if (color0.a < alpha_test_value) discard;
+		if (base.a < alpha_test_value) discard;
 	}
 #endif
 

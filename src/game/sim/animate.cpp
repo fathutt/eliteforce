@@ -973,7 +973,7 @@ void Animate::ClearLegsAnim( void )
 	int               last_anim;
 	//static qboolean   clearing = false;
 	
-	if ( self->edict->s.anim & ANIM_SERVER_EXITCOMMANDS_PROCESSED )
+	if ( !( self->edict->s.anim & ANIM_SERVER_EXITCOMMANDS_PROCESSED ) )
 	{
 		last_anim = self->edict->s.anim & ANIM_MASK;
 		

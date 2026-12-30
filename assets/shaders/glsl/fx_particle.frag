@@ -335,6 +335,9 @@ void main() {
 
 		if ( u_global.softParticle.w > 0.5 ) {
 			col.rgb *= soft;
+		} else if ( u_global.softParticle.z > 0.5 ) {
+			// Premultiplied alpha (ONE, 1-SA): fade RGB alongside alpha.
+			col *= soft;
 		} else {
 			col.a *= soft;
 		}

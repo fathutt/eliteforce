@@ -614,6 +614,7 @@ typedef struct {
 	const char *   (*getDefine)(const char *propname);
 
 	int		(*GetTotalGameFrames)(void);
+	int		(*GetLevelTimeMs)(void);
 	//
 	// global variables shared between game and server
 	//

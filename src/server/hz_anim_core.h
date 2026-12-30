@@ -278,6 +278,7 @@ struct EntityAnimInput
     int rawTorsoAnim = 0;
     int rawTorsoFrame = 0;
     float playbackRate = 1.0f;
+    float entityScale = 1.0f;
     float origin[3] = { 0.0f, 0.0f, 0.0f };
     float axis[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
     float aimPitchDeg = 0.0f;
