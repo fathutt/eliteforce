@@ -288,6 +288,10 @@ struct PlayerSnapshot
 	float zoomFov = 0.0f;
 	std::string useableHint;
 
+	// First-person interaction gesture trigger (ANIM-04).
+	int lastInteractSeq = 0;
+	int lastInteractKind = 0;
+
 	// Mission failure state (FIX-09).
 	bool missionFailed = false;
 	std::string missionFailedReason;

@@ -459,6 +459,10 @@ struct HostState
 	hz_sim::BorgSyncPulse latchedSyncPulse{};
 	int syncPulseExpireMs = 0;
 	int adaptedWarnExpireMs = 0;
+	// ANIM-04: rising-edge +use tracker for 1st-person hand interaction gestures.
+	bool prevUseButtonDown = false;
+	int lastInteractSeq = 0;
+	int lastInteractKind = 0;
 
 	StringPool strPool;
 	std::vector<std::string> logLines;
@@ -3302,6 +3306,9 @@ bool HazardServer::LoadMap(const std::string& rawMapName, std::string& err)
 	impl_->latchedSyncPulse = hz_sim::BorgSyncPulse{};
 	impl_->syncPulseExpireMs = 0;
 	impl_->adaptedWarnExpireMs = 0;
+	impl_->prevUseButtonDown = false;
+	impl_->lastInteractSeq = 0;
+	impl_->lastInteractKind = 0;
 	for (auto& m : impl_->csIndexMaps) m.clear();
 	for (auto& s : impl_->configstrings) s.clear();
 	// Reserve CS_MODELS / ModelRegistry indices 1..(numSub-1) for inline brush models
@@ -3426,6 +3433,28 @@ bool HazardServer::RunFrame(int frameTimeMs,
 			cmd.rightmove = rightMove;
 			cmd.upmove = upMove;
 			cmd.buttons = (short)buttons;
+			const bool useDown = (buttons & (1 << 5)) != 0;
+			if (useDown && !impl_->prevUseButtonDown)
+			{
+				// Record rising-edge +use interaction for 1st-person hand gesture (ANIM-04).
+				++impl_->lastInteractSeq;
+				impl_->lastInteractKind = 8; // FocusInteractKind::Use default
+				if (playerEnt->inuse && playerEnt->client)
+				{
+					const float eye[3] = {
+						playerEnt->client->ps.origin[0],
+						playerEnt->client->ps.origin[1],
+						playerEnt->client->ps.origin[2] + (float)playerEnt->client->ps.viewheight
+					};
+					float fwd[3] = {};
+					AngleVectorsLeft(playerEnt->client->ps.viewangles, fwd, nullptr, nullptr);
+					const hz_sim::FocusedTargetState f = hz_sim::FocusInteractableManager::Get().ResolveFocus(
+						eye, fwd, false, false, false);
+					if (f.valid && f.kind != hz_sim::FocusInteractKind::None)
+						impl_->lastInteractKind = static_cast<int>(f.kind);
+				}
+			}
+			impl_->prevUseButtonDown = useDown;
 			cmd.angles[0] = (short)(viewPitchDeg * (65536.0f / 360.0f));
 			cmd.angles[1] = (short)(viewYawDeg * (65536.0f / 360.0f));
 			impl_->ge->ClientThink(playerEnt, &cmd);
@@ -3941,6 +3970,9 @@ void HazardServer::UnloadMap()
 	impl_->latchedSyncPulse = hz_sim::BorgSyncPulse{};
 	impl_->syncPulseExpireMs = 0;
 	impl_->adaptedWarnExpireMs = 0;
+	impl_->prevUseButtonDown = false;
+	impl_->lastInteractSeq = 0;
+	impl_->lastInteractKind = 0;
 	impl_->mapName.clear();
 }
 
@@ -4425,6 +4457,8 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 			if (out.ctxMarkerValid)
 				sq.GetContextTargetPos(out.ctxMarkerPos);
 		}
+		out.lastInteractSeq = impl_->lastInteractSeq;
+		out.lastInteractKind = impl_->lastInteractKind;
 		if (out.ctxMarkerValid)
 		{
 			switch (static_cast<hz_sim::FocusInteractKind>(out.ctxMarkerKind))

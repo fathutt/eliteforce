@@ -43,5 +43,11 @@ bool CG_Anim_GetFootProbeXY(const hz_sv::HazardServer& sv,
 bool CG_Anim_EvaluateEntity(const hz_sv::HazardServer& sv,
                             const hz_sv::AnimEvalInput& in,
                             hz_sv::AnimEvalOutput& out);
+bool CG_Anim_MaskSkinMatrices(const hz_sv::HazardServer& sv,
+                              int modelIndex,
+                              hz_sv::AnimBoneSubset subset,
+                              const float* fullSkinMatrices,
+                              int numBones,
+                              std::vector<float>& outMaskedSkin);
 
 #endif // HZ_CGAME_CG_ANIM_H

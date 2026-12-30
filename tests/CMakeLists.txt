@@ -1486,5 +1486,10 @@ df3_add_cxx_test(wave_a_audit_fixes_test ASAN CXX_STD 20
 	LIBS dffx detour
 	DEFINES ${_df3_test_arch_def}
 )
+df3_add_cxx_test(anim04_fba_test       ASAN CXX_STD 20
+	SOURCES
+		anim04_fba_test.cpp
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

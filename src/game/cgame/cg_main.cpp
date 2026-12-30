@@ -32,6 +32,7 @@ later version".
 #include "src/game/cgame/cg_camera.h"
 #include "src/game/cgame/cg_diegetic.h"
 #include "src/game/cgame/cg_dmg_cascade.h"
+#include "src/game/cgame/cg_firstperson_body.h"
 #include "src/game/cgame/cg_fx_host.h"
 #include "src/game/cgame/cg_fx_policy.h"
 #include "src/game/cgame/cg_ragdoll.h"
@@ -58,6 +59,17 @@ namespace
 // EF2 entityType_t values (from src/game/ef2/game/bg_public.h).
 constexpr int kHzEtBeam = 6;
 constexpr int kHzEtMultiBeam = 7;
+
+// ANIM-04: Hybrid Full Body Awareness & 1st-person hand interaction state.
+vmCvar_t gCvarFirstPersonBody{};
+vmCvar_t gCvarFirstPersonInteractAnim{};
+bool gFpCvarsRegistered = false;
+hz_fba::FirstPersonBodyController gFpBodyCtrl{};
+hz_fba::FirstPersonInteractController gFpInteractCtrl{};
+hz_fba::FirstPersonBodyPose gFrameFpBodyPose{};
+hz_fba::FirstPersonInteractPose gFrameFpInteractPose{};
+std::vector<float> gFpBodySkinScratch;
+std::vector<float> gFpLeftArmSkinScratch;
 constexpr int kHzEtSprite = 8;
 constexpr int kHzEtPortal = 9;
 constexpr int kHzEtDecal = 16;
@@ -958,10 +970,23 @@ void EvaluateEntityPose( hz_sv::HazardServer &sv,
 
 	if ( !isViewmodel && e.number == 0 && gFramePlayerSnap.valid )
 	{
+		if ( gFrameFpBodyPose.active )
+		{
+			VectorCopy( gFrameFpBodyPose.origin, animIn.origin );
+			std::memcpy( animIn.axis, gFrameFpBodyPose.axis, sizeof( animIn.axis ) );
+		}
 		animIn.aimPitchDeg = gFramePlayerSnap.viewangles[0];
 		animIn.applyAimPitch = true;
 		animIn.health = gFramePlayerSnap.health;
 		animIn.dead = ( gFramePlayerSnap.health <= 0 );
+		if ( gFrameFpInteractPose.active && !animIn.dead )
+		{
+			animIn.hasHandIk = true;
+			animIn.handIkSide = 0; // left arm reaches toward console / interactable
+			VectorCopy( gFrameFpInteractPose.handTargetWorld, animIn.handIkWorldPos );
+			VectorCopy( gFrameFpInteractPose.handNormalWorld, animIn.handIkWorldNormal );
+			animIn.lcarsTapRateHz = gFrameFpInteractPose.lcarsTapRateHz;
+		}
 	}
 	else if ( !isViewmodel && e.number > 0 )
 	{
@@ -2382,6 +2407,22 @@ void HzCg_Init()
 	gPrevSyncPulse = false;
 	gSyncPulseTimer = 0.0f;
 	gWarpPulseSec = 0.0f;
+	gFpBodyCtrl.Reset();
+	gFpInteractCtrl.Reset();
+	gFrameFpBodyPose = hz_fba::FirstPersonBodyPose{};
+	gFrameFpInteractPose = hz_fba::FirstPersonInteractPose{};
+	if ( !gFpCvarsRegistered && gSyscall )
+	{
+		Trap( CG_CVAR_REGISTER, reinterpret_cast<intptr_t>( &gCvarFirstPersonBody ),
+			  reinterpret_cast<intptr_t>( "cg_firstPersonBody" ), reinterpret_cast<intptr_t>( "1" ),
+			  CVAR_ARCHIVE,
+			  reinterpret_cast<intptr_t>( "hybrid first-person full body awareness: visible torso/legs + full shadow (ANIM-04)" ) );
+		Trap( CG_CVAR_REGISTER, reinterpret_cast<intptr_t>( &gCvarFirstPersonInteractAnim ),
+			  reinterpret_cast<intptr_t>( "cg_firstPersonInteractAnim" ), reinterpret_cast<intptr_t>( "1" ),
+			  CVAR_ARCHIVE,
+			  reinterpret_cast<intptr_t>( "procedural first-person left-hand interaction gesture on +use (ANIM-04)" ) );
+		gFpCvarsRegistered = true;
+	}
 	CG_Camera_Init( gSyscall );
 	CG_Anim_Init();
 	CG_Diegetic_Init( gSyscall, gWhiteShader );
@@ -2724,6 +2765,59 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		AxisCopy( camOut.viewAxis, rd.viewaxis );
 	else
 		AnglesToAxis( viewAng, rd.viewaxis );
+
+	// ANIM-04: Step Hybrid Full Body Awareness & 1st-person left-hand interaction gesture.
+	{
+		int fbaEnabled = 1;
+		int interactEnabled = 1;
+		if ( gFpCvarsRegistered && gSyscall )
+		{
+			Trap( CG_CVAR_UPDATE, reinterpret_cast<intptr_t>( &gCvarFirstPersonBody ) );
+			Trap( CG_CVAR_UPDATE, reinterpret_cast<intptr_t>( &gCvarFirstPersonInteractAnim ) );
+			fbaEnabled = gCvarFirstPersonBody.integer;
+			interactEnabled = gCvarFirstPersonInteractAnim.integer;
+		}
+		hz_fba::FirstPersonBodyInput fbaIn{};
+		fbaIn.enabled = ( fbaEnabled != 0 ) && ps.valid;
+		fbaIn.inCutscene = ps.valid && ( ps.useCamera || ps.cinematic || ps.letterbox > 0.01f );
+		fbaIn.inThirdPerson = camOut.inThirdPerson;
+		fbaIn.alive = ps.valid && ( ps.health > 0 );
+		fbaIn.magLocked = ps.valid && ( ps.zeroGMode == 1 );
+		if ( ps.valid )
+		{
+			VectorCopy( ps.origin, fbaIn.playerOrigin );
+			VectorCopy( ps.velocity, fbaIn.velocity );
+			fbaIn.viewPitchDeg = ps.hasLiveViewAngles ? ps.liveViewAngles[0] : ps.viewangles[0];
+			fbaIn.viewYawDeg = ps.hasLiveViewAngles ? ps.liveViewAngles[1] : ps.viewangles[1];
+			VectorCopy( ps.magNormal, fbaIn.magNormal );
+		}
+		VectorCopy( rd.viewaxis[0], fbaIn.viewForward );
+		gFrameFpBodyPose = gFpBodyCtrl.Update( fbaIn, dtSec );
+
+		const bool allowInteract = ( interactEnabled != 0 ) && ps.valid &&
+			!fbaIn.inCutscene && !camOut.inThirdPerson && fbaIn.alive;
+		if ( ps.valid )
+		{
+			gFpInteractCtrl.ObserveServerInteract(
+				ps.lastInteractSeq, ps.lastInteractKind, ps.ctxMarkerValid, ps.ctxMarkerPos );
+		}
+		gFrameFpInteractPose = gFpInteractCtrl.Step( dtSec, allowInteract, rd.vieworg, rd.viewaxis );
+		if ( gFrameFpInteractPose.active && gFrameFpInteractPose.cameraNodPitchDeg > 1e-4f )
+		{
+			const float rad = gFrameFpInteractPose.cameraNodPitchDeg * ( 3.14159265f / 180.0f );
+			const float c = std::cos( rad );
+			const float s = std::sin( rad );
+			vec3_t nf, nu;
+			for ( int k = 0; k < 3; ++k )
+			{
+				nf[k] = rd.viewaxis[0][k] * c - rd.viewaxis[2][k] * s;
+				nu[k] = rd.viewaxis[0][k] * s + rd.viewaxis[2][k] * c;
+			}
+			VectorCopy( nf, rd.viewaxis[0] );
+			VectorCopy( nu, rd.viewaxis[2] );
+		}
+	}
+
 	rd.viewContents = sv->PointLiquidContentsDf3( rd.vieworg );
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
@@ -3167,7 +3261,9 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		xform.valid = true;
 
-		const bool skipPlayerBody = ( e.number == 0 && ps.valid && !ps.useCamera && !camOut.inThirdPerson );
+		const bool isFirstPersonPlayer = ( e.number == 0 && ps.valid && !ps.useCamera && !camOut.inThirdPerson );
+		const bool renderHybridFpPlayer = isFirstPersonPlayer && ( gFrameFpBodyPose.active || gFrameFpInteractPose.active );
+		const bool skipPlayerBody = isFirstPersonPlayer && !renderHybridFpPlayer;
 		refEntity_t ent{};
 		ent.reType = RT_MODEL;
 		if ( !e.bmodel && e.modelIndex > 0 )
@@ -3175,7 +3271,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 
 		const bool dontDraw = ( e.renderfx & kHzRfDontDraw ) != 0;
 		bool appliedRagdollXform = false;
-		if ( !dontDraw && !skipPlayerBody && !e.bmodel && e.modelIndex > 0 )
+		if ( !dontDraw && !skipPlayerBody && !renderHybridFpPlayer && !e.bmodel && e.modelIndex > 0 )
 		{
 			CG_Ragdoll_ApplyOrSpawn(
 				e.number, e,
@@ -3195,9 +3291,18 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				ent.dfoEntityKey = e.number + 1;
 				if ( !appliedRagdollXform )
 				{
-					VectorCopy( lerpOrg, ent.origin );
-					VectorCopy( lerpOrg, ent.oldorigin );
-					AnglesToAxis( lerpAng, ent.axis );
+					if ( renderHybridFpPlayer && gFrameFpBodyPose.active )
+					{
+						VectorCopy( gFrameFpBodyPose.origin, ent.origin );
+						VectorCopy( gFrameFpBodyPose.origin, ent.oldorigin );
+						std::memcpy( ent.axis, gFrameFpBodyPose.axis, sizeof( ent.axis ) );
+					}
+					else
+					{
+						VectorCopy( lerpOrg, ent.origin );
+						VectorCopy( lerpOrg, ent.oldorigin );
+						AnglesToAxis( lerpAng, ent.axis );
+					}
 					if ( e.scale > 0.0f && std::fabs( e.scale - 1.0f ) > 1e-4f )
 					{
 						VectorScale( ent.axis[0], e.scale, ent.axis[0] );
@@ -3410,7 +3515,40 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 						}
 					}
 				}
-				SubmitEntityWithCustomShader( *sv, e, ent );
+				if ( renderHybridFpPlayer )
+				{
+					// ANIM-04: Full intact skeleton casts shadows and appears in mirrors/portals.
+					refEntity_t shadowEnt = ent;
+					shadowEnt.renderfx = ( ent.renderfx & ~( RF_FIRST_PERSON | RF_NOSHADOW ) ) | RF_THIRD_PERSON | RF_SHADOW_ONLY;
+					SubmitEntityWithCustomShader( *sv, e, shadowEnt );
+
+					// Visible first-person torso/legs (head/neck/arms zeroed so camera never clips collar/teeth).
+					if ( gFrameFpBodyPose.active && ent.dfoSkinMatrices && ent.numDfoBones > 0 &&
+						 CG_Anim_MaskSkinMatrices( *sv, e.modelIndex, hz_sv::AnimBoneSubset::FirstPersonBodyOnly,
+												   ent.dfoSkinMatrices, ent.numDfoBones, gFpBodySkinScratch ) )
+					{
+						refEntity_t fpEnt = ent;
+						fpEnt.dfoSkinMatrices = gFpBodySkinScratch.data();
+						fpEnt.renderfx = ( ent.renderfx & ~( RF_THIRD_PERSON | RF_SHADOW_ONLY ) ) | RF_FIRST_PERSON | RF_NOSHADOW;
+						SubmitEntityWithCustomShader( *sv, e, fpEnt );
+					}
+
+					// First-person left-arm interaction gesture (uses the player's actual uniform sleeve/glove).
+					if ( gFrameFpInteractPose.active && ent.dfoSkinMatrices && ent.numDfoBones > 0 &&
+						 CG_Anim_MaskSkinMatrices( *sv, e.modelIndex, hz_sv::AnimBoneSubset::FirstPersonLeftArmOnly,
+												   ent.dfoSkinMatrices, ent.numDfoBones, gFpLeftArmSkinScratch ) )
+					{
+						refEntity_t armEnt = ent;
+						armEnt.dfoSkinMatrices = gFpLeftArmSkinScratch.data();
+						armEnt.renderfx = ( ent.renderfx & ~( RF_THIRD_PERSON | RF_SHADOW_ONLY ) ) |
+										  RF_FIRST_PERSON | RF_DEPTHHACK | RF_NOSHADOW;
+						SubmitEntityWithCustomShader( *sv, e, armEnt );
+					}
+				}
+				else
+				{
+					SubmitEntityWithCustomShader( *sv, e, ent );
+				}
 			}
 		}
 		if ( df3::cgame::ShouldStepEntityFx( e.hidden, dontDraw, e.solid ) )
@@ -3464,6 +3602,29 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				EvaluateEntityPose( *sv, e, e.viewmodelIndex, true, vm, nullptr, nullptr, dtSec );
 
 				CG_Camera_ComputeViewmodelPose( ps, camOut, rd.viewaxis, dtSec, vm.origin, vm.axis );
+				if ( gFrameFpInteractPose.active )
+				{
+					// Clear room on screen while the player's left hand reaches to tap/grab an interactable.
+					for ( int k = 0; k < 3; ++k )
+					{
+						vm.origin[k] -= rd.viewaxis[1][k] * gFrameFpInteractPose.viewmodelDipRight;
+						vm.origin[k] -= rd.viewaxis[2][k] * gFrameFpInteractPose.viewmodelDipDown;
+					}
+					if ( std::fabs( gFrameFpInteractPose.viewmodelRollDeg ) > 0.05f )
+					{
+						const float rad = gFrameFpInteractPose.viewmodelRollDeg * ( 3.14159265f / 180.0f );
+						const float c = std::cos( rad );
+						const float s = std::sin( rad );
+						vec3_t nl, nu;
+						for ( int k = 0; k < 3; ++k )
+						{
+							nl[k] = vm.axis[1][k] * c + vm.axis[2][k] * s;
+							nu[k] = -vm.axis[1][k] * s + vm.axis[2][k] * c;
+						}
+						VectorCopy( nl, vm.axis[1] );
+						VectorCopy( nu, vm.axis[2] );
+					}
+				}
 				VectorCopy( vm.origin, vm.oldorigin );
 				vm.shaderRGBA[0] = vm.shaderRGBA[1] = vm.shaderRGBA[2] = vm.shaderRGBA[3] = 255;
 				if ( ps.weaponHeat > 0.08f || ps.weaponOverheated )
@@ -3583,6 +3744,12 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				}
 				child.skinNum = e.skinNum;
 				child.dfoHiddenSurfaceMask = e.hiddenSurfaceMask;
+				if ( e.parent == 0 && ps.valid && !ps.useCamera && !camOut.inThirdPerson )
+				{
+					// Hide head/hand attachments (e.g., monocle, world weapon) from 1st-person eyes,
+					// while keeping them intact in mirrors and player shadows (ANIM-04).
+					child.renderfx |= ( RF_THIRD_PERSON | RF_SHADOW_ONLY );
+				}
 				child.shaderRGBA[0] = child.shaderRGBA[1] = child.shaderRGBA[2] = 255;
 				child.shaderRGBA[3] = (byte)std::clamp( (int)( e.alpha * 255.0f ), 0, 255 );
 				SubmitEntityWithCustomShader( *sv, e, child );

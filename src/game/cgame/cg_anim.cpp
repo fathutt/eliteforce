@@ -50,3 +50,13 @@ bool CG_Anim_EvaluateEntity(const hz_sv::HazardServer& sv,
 {
     return hz_sv::AnimRuntime_EvaluateEntity(sv, in, out);
 }
+
+bool CG_Anim_MaskSkinMatrices(const hz_sv::HazardServer& sv,
+                              int modelIndex,
+                              hz_sv::AnimBoneSubset subset,
+                              const float* fullSkinMatrices,
+                              int numBones,
+                              std::vector<float>& outMaskedSkin)
+{
+    return hz_sv::AnimRuntime_MaskSkinMatrices(sv, modelIndex, subset, fullSkinMatrices, numBones, outMaskedSkin);
+}

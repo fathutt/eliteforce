@@ -1188,6 +1188,123 @@ bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in,
 	return true;
 }
 
+bool AnimRuntime_MaskSkinMatrices(const HazardServer& sv,
+								  int modelIndex,
+								  AnimBoneSubset subset,
+								  const float* fullSkinMatrices,
+								  int numBones,
+								  std::vector<float>& outMaskedSkin)
+{
+	if (!fullSkinMatrices || numBones <= 0)
+	{
+		outMaskedSkin.clear();
+		return false;
+	}
+	const size_t totalFloats = static_cast<size_t>(numBones) * 12u;
+	outMaskedSkin.assign(fullSkinMatrices, fullSkinMatrices + totalFloats);
+	if (subset == AnimBoneSubset::All)
+	{
+		return true;
+	}
+	const dfo_model::ModelDef* md = sv.Models().GetModel(modelIndex);
+	if (!md || md->skeleton.nodes.empty())
+	{
+		return false;
+	}
+
+	const int jointCount = std::min(numBones, static_cast<int>(md->skeleton.nodes.size()));
+	// 0 = torso/legs, 1 = head/neck, 2 = left arm, 3 = right arm
+	std::vector<uint8_t> branch(static_cast<size_t>(jointCount), 0u);
+	auto toLowerAscii = [](const std::string& s) {
+		std::string out = s;
+		for (char& ch : out)
+		{
+			if (ch >= 'A' && ch <= 'Z')
+				ch = static_cast<char>(ch - 'A' + 'a');
+		}
+		return out;
+	};
+
+	for (int i = 0; i < jointCount; ++i)
+	{
+		const auto& j = md->skeleton.nodes[static_cast<size_t>(i)];
+		const std::string low = toLowerAscii(j.name);
+		if (low.find("neck") != std::string::npos || low.find("head") != std::string::npos ||
+			low.find("jaw") != std::string::npos || low.find("eye") != std::string::npos ||
+			low.find("brow") != std::string::npos || low.find("hair") != std::string::npos ||
+			low.find("mouth") != std::string::npos || low.find("face") != std::string::npos ||
+			low.find("helmet") != std::string::npos || low.find("visor") != std::string::npos ||
+			low.find("monocle") != std::string::npos)
+		{
+			branch[static_cast<size_t>(i)] = 1u;
+		}
+		else if (low.find(" l clavicle") != std::string::npos || low.find(" l upperarm") != std::string::npos ||
+				 low.find(" l forearm") != std::string::npos || low.find(" l hand") != std::string::npos ||
+				 low.find(" l finger") != std::string::npos || low.find("l_arm") != std::string::npos ||
+				 low.find("l_hand") != std::string::npos || low.find("larm") != std::string::npos ||
+				 low.find("lhand") != std::string::npos || low.find("lshoulder") != std::string::npos ||
+				 low.find("tag_lhand") != std::string::npos)
+		{
+			branch[static_cast<size_t>(i)] = 2u;
+		}
+		else if (low.find(" r clavicle") != std::string::npos || low.find(" r upperarm") != std::string::npos ||
+				 low.find(" r forearm") != std::string::npos || low.find(" r hand") != std::string::npos ||
+				 low.find(" r finger") != std::string::npos || low.find("r_arm") != std::string::npos ||
+				 low.find("r_hand") != std::string::npos || low.find("rarm") != std::string::npos ||
+				 low.find("rhand") != std::string::npos || low.find("rshoulder") != std::string::npos ||
+				 low.find("tag_rhand") != std::string::npos || low.find("tag_weapon") != std::string::npos)
+		{
+			branch[static_cast<size_t>(i)] = 3u;
+		}
+	}
+
+	// Propagate branch membership down the skeleton tree so custom child attachments inherit cleanly.
+	for (int i = 0; i < jointCount; ++i)
+	{
+		if (branch[static_cast<size_t>(i)] != 0u)
+			continue;
+		int p = md->skeleton.nodes[static_cast<size_t>(i)].parent;
+		int guard = 0;
+		while (p >= 0 && p < jointCount && guard++ < jointCount)
+		{
+			if (branch[static_cast<size_t>(p)] != 0u)
+			{
+				branch[static_cast<size_t>(i)] = branch[static_cast<size_t>(p)];
+				break;
+			}
+			p = md->skeleton.nodes[static_cast<size_t>(p)].parent;
+		}
+	}
+
+	bool anyKept = false;
+	for (int i = 0; i < jointCount; ++i)
+	{
+		const uint8_t b = branch[static_cast<size_t>(i)];
+		bool keep = true;
+		if (subset == AnimBoneSubset::FirstPersonBodyOnly)
+		{
+			keep = (b == 0u);
+		}
+		else if (subset == AnimBoneSubset::FirstPersonBodyWithLeftArm)
+		{
+			keep = (b == 0u || b == 2u);
+		}
+		else if (subset == AnimBoneSubset::FirstPersonLeftArmOnly)
+		{
+			keep = (b == 2u);
+		}
+		if (keep)
+		{
+			anyKept = true;
+		}
+		else
+		{
+			std::memset(&outMaskedSkin[static_cast<size_t>(i) * 12u], 0, sizeof(float) * 12u);
+		}
+	}
+	return anyKept;
+}
+
 void AnimRuntime_ApplyFacialAndLipsyncMorphs(const HazardServer& sv,
 											 int modelIndex,
 											 const AnimFacialMorphWeights& face,

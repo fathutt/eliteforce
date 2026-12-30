@@ -129,6 +129,14 @@ struct AnimEvalOutput
 	std::vector<AnimFiredMarker> firedMarkers;
 };
 
+enum class AnimBoneSubset : int
+{
+	All = 0,
+	FirstPersonBodyOnly = 1,      // Legs + pelvis + spine; zeros head/neck/clavicle/arm/hand bones
+	FirstPersonBodyWithLeftArm = 2, // Body + left arm (for 1st-person interaction IK)
+	FirstPersonLeftArmOnly = 3,   // Left clavicle/arm/hand/fingers only (RF_DEPTHHACK overlay)
+};
+
 void AnimRuntime_Init();
 void AnimRuntime_Shutdown();
 void AnimRuntime_BeginFrame(float dtSec, int64_t timeUs);
@@ -136,6 +144,12 @@ void AnimRuntime_TriggerHitFlinch(int stateKey, float intensity = 1.0f, float di
 void AnimRuntime_TriggerViewmodelRecoil(float strength = 1.0f, bool altFire = false);
 bool AnimRuntime_GetFootProbeXY(const HazardServer& sv, int stateKey, int modelIndex, float outModelXY[2][2]);
 bool AnimRuntime_EvaluateEntity(const HazardServer& sv, const AnimEvalInput& in, AnimEvalOutput& out);
+bool AnimRuntime_MaskSkinMatrices(const HazardServer& sv,
+								  int modelIndex,
+								  AnimBoneSubset subset,
+								  const float* fullSkinMatrices,
+								  int numBones,
+								  std::vector<float>& outMaskedSkin);
 void AnimRuntime_ApplyFacialAndLipsyncMorphs(const HazardServer& sv,
 											 int modelIndex,
 											 const AnimFacialMorphWeights& face,
