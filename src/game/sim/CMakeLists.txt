@@ -146,7 +146,6 @@ set(HZ_SIM_SOURCES
 	"${GameDir}/sim/scriptmaster.cpp"
 	"${GameDir}/sim/scriptslave.cpp"
 	"${GameDir}/sim/scriptslave_events.cpp"
-	"${GameDir}/sim/scriptthread.cpp"
 	"${GameDir}/sim/scriptvariable.cpp"
 	"${GameDir}/sim/select_best_weapon.cpp"
 	"${GameDir}/sim/sentient.cpp"

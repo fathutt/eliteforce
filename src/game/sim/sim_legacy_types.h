@@ -300,7 +300,7 @@ typedef enum {
 #define	WORLD_SIZE				( MAX_WORLD_COORD - MIN_WORLD_COORD )
 
 // print levels from renderer (FIXME: set up for game / cgame?)
-typedef enum {
+typedef enum hz_sim_printParm_e {
 	PRINT_ALL,
 	PRINT_DEVELOPER,		// only print when "developer 1"
 	PRINT_DEVELOPER_2,		// only print when "developer 2"
@@ -309,7 +309,7 @@ typedef enum {
 } printParm_t;
 
 // parameters to the main Error routine
-typedef enum {
+typedef enum hz_sim_errorParm_e {
 	ERR_FATAL,					// exit the entire game with a popup window
 	ERR_DROP,					// print to console and disconnect from game
 	ERR_DISCONNECT,				// don't kill server
@@ -777,7 +777,7 @@ default values.
 #define CVAR_UNDEFINED_STRING "UNDEFINED"
 
 // nothing outside the Cvar_*() functions should modify these fields!
-typedef struct cvar_s {
+typedef struct hz_sim_cvar_s {
 	char		*name;
 	char		*string;
 	char		*resetString;		// cvar_restart will reset to this value
@@ -787,7 +787,7 @@ typedef struct cvar_s {
 	int			modificationCount;	// incremented each time the cvar is changed
 	float		value;				// atof( string )
 	int			integer;			// atoi( string )
-	struct cvar_s *next;
+	struct hz_sim_cvar_s *next;
 	qboolean	defaultSet;			// set when setd creates the default value
 } cvar_t;
 
@@ -843,7 +843,7 @@ typedef struct
    } tikimdl_intersection_t;
 
 // a trace is returned when a box is swept through the world
-typedef struct {
+typedef struct hz_sim_trace_s {
 	qboolean	         allsolid;	   // if true, plane is not valid
 	qboolean	         startsolid;	   // if true, the initial point was in a solid area
 	float		         fraction;	   // time completed, 1.0 = didn't hit anything
@@ -907,7 +907,7 @@ typedef struct {
 // sound channels
 // channel 0 never willingly overrides
 // other channels will allways override a playing sound on that channel
-typedef enum {
+typedef enum hz_sim_soundChannel_e {
 	CHAN_AUTO,
 	CHAN_LOCAL,
 	CHAN_WEAPON,
@@ -1254,7 +1254,7 @@ typedef enum
 // playerState_t is a full superset of entityState_t as it is used by players,
 // so if a playerState_t is transmitted, the entityState_t can be fully derived
 // from it.
-typedef struct playerState_s {
+typedef struct hz_sim_playerState_s {
 	int			commandTime;	// cmd->serverTime of last executed command
 	int			pm_type;
 	int			bobCycle;		// for view bobbing and footstep generation
@@ -1425,7 +1425,7 @@ typedef struct
 #define	BUTTON_TRANSFER_ENERGY ( 1 << BUTTON_TRANSFER_ENERGY_BITINDEX )
 
 // usercmd_t is sent to the server each client frame
-typedef struct usercmd_s {
+typedef struct hz_sim_usercmd_s {
 	int	serverTime;
    byte	msec;
 	short	buttons;
@@ -1514,7 +1514,7 @@ typedef struct usercmd_s {
 #define BEAM_WAVE_EFFECT2       (1<<12)
 #define BEAM_FULLWAVE_EFFECT    (1<<13)
 
-typedef enum {
+typedef enum hz_sim_trType_e {
 	TR_STATIONARY,
 	TR_INTERPOLATE,				// non-parametric, but interpolate between snapshots
 	TR_LINEAR,
@@ -1566,7 +1566,7 @@ typedef struct {
 // The messages are delta compressed, so it doesn't really matter if
 // the structure size is fairly large
 
-typedef struct entityState_s {
+typedef struct hz_sim_entityState_s {
 	int		number;			// entity index
 	int		instanceNumber;
 	int		eType;			// entityType_t

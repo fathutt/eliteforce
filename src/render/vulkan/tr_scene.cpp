@@ -567,6 +567,22 @@ void RE_BeginScene( const refdef_t *fd ) {
 		tr.refdef.heightFogEnable     = qfalse;
 		tr.refdef.heightFogDensity    = 0.0f;
 	}
+
+	// ARCH-03: per-frame EF2 world farplane fog override on refdef_t (replaces "fog ..." console command).
+	if ( fd->farplaneFogOverride && fd->farplaneFogDist > 16.0f &&
+	     !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) ) {
+		tr.refdef.farplaneFogOverride = qtrue;
+		tr.refdef.farplaneFogDist     = fd->farplaneFogDist;
+		tr.refdef.farplaneFogColor[0] = Com_Clamp( 0.0f, 1.0f, fd->farplaneFogColor[0] );
+		tr.refdef.farplaneFogColor[1] = Com_Clamp( 0.0f, 1.0f, fd->farplaneFogColor[1] );
+		tr.refdef.farplaneFogColor[2] = Com_Clamp( 0.0f, 1.0f, fd->farplaneFogColor[2] );
+	} else {
+		tr.refdef.farplaneFogOverride = qfalse;
+		tr.refdef.farplaneFogDist     = 0.0f;
+		VectorClear( tr.refdef.farplaneFogColor );
+	}
+	R_ApplyFarplaneFogOverride( &tr.refdef );
+
 	tr.refdef.visorHitChromatic = !( fd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) )
 		? Com_Clamp( 0.0f, 0.5f, fd->visorHitChromatic )
 		: 0.0f;
@@ -868,6 +884,77 @@ void RE_EndScene( void ) {
 	r_firstSceneEntity = r_numentities;
 	r_firstSceneDlight = r_numdlights;
 	r_firstScenePoly = r_numpolys;
+}
+
+void R_ApplyFarplaneFogOverride( const trRefdef_t *rd ) {
+	if ( !rd || !tr.world || !tr.world->fogs ) {
+		return;
+	}
+	if ( rd->rdflags & ( RDF_NOWORLDMODEL | RDF_SKYBOXPORTAL ) ) {
+		return;
+	}
+
+	if ( rd->farplaneFogOverride && rd->farplaneFogDist > 16.0f ) {
+		const bool activating = ( tr.world->farplaneFogActive == qfalse );
+		if ( activating ) {
+			tr.world->savedGlobalFog = tr.world->globalFog;
+		}
+		int slot = tr.world->farplaneFogSlot;
+		if ( slot <= 0 || slot >= tr.world->numfogs ) {
+			if ( tr.world->globalFog > 0 && tr.world->globalFog < tr.world->numfogs ) {
+				slot = tr.world->globalFog;
+				tr.world->savedGlobalFogData = tr.world->fogs[slot];
+				tr.world->hasSavedGlobalFogData = qtrue;
+			} else if ( tr.world->dfw != nullptr && tr.world->numfogs < 16 ) {
+				// tr_dfw allocates (numfogs + 2) slots so one look-dev/farplane slot is available.
+				slot = tr.world->numfogs;
+				tr.world->numfogs++;
+				tr.world->hasSavedGlobalFogData = qfalse;
+			} else if ( tr.world->numfogs > 1 ) {
+				slot = 1;
+				tr.world->savedGlobalFogData = tr.world->fogs[slot];
+				tr.world->hasSavedGlobalFogData = qtrue;
+			} else {
+				return;
+			}
+			tr.world->farplaneFogSlot = slot;
+		} else if ( activating && tr.world->hasSavedGlobalFogData ) {
+			tr.world->savedGlobalFogData = tr.world->fogs[slot];
+		}
+
+		tr.world->globalFog = slot;
+		tr.world->farplaneFogActive = qtrue;
+
+		const float r = Com_Clamp( 0.0f, 1.0f, rd->farplaneFogColor[0] );
+		const float g = Com_Clamp( 0.0f, 1.0f, rd->farplaneFogColor[1] );
+		const float b = Com_Clamp( 0.0f, 1.0f, rd->farplaneFogColor[2] );
+		const float depth = MAX( 16.0f, rd->farplaneFogDist );
+
+		fog_t &df = tr.world->fogs[slot];
+		df.originalBrushNumber = -1;
+		df.bounds[0][0] = df.bounds[0][1] = df.bounds[0][2] = MIN_WORLD_COORD;
+		df.bounds[1][0] = df.bounds[1][1] = df.bounds[1][2] = MAX_WORLD_COORD;
+		df.parms.color[0] = r;
+		df.parms.color[1] = g;
+		df.parms.color[2] = b;
+		df.parms.depthForOpaque = depth;
+		df.colorInt = ColorBytes4( r * tr.identityLight, g * tr.identityLight, b * tr.identityLight, 1.0f );
+		for ( int c = 0; c < 4; ++c ) {
+			const unsigned byteVal = ( df.colorInt >> ( c * 8 ) ) & 255u;
+			df.colorRGBA[c] = (unsigned char)byteVal;
+			df.color[c] = (float)byteVal / 255.0f;
+		}
+		df.tcScale = 1.0f / ( depth * 8.0f );
+		df.hasSurface = qfalse;
+		df.surface[0] = df.surface[1] = df.surface[2] = df.surface[3] = 0.0f;
+	} else if ( tr.world->farplaneFogActive ) {
+		tr.world->farplaneFogActive = qfalse;
+		tr.world->globalFog = tr.world->savedGlobalFog;
+		if ( tr.world->hasSavedGlobalFogData &&
+		     tr.world->farplaneFogSlot > 0 && tr.world->farplaneFogSlot < tr.world->numfogs ) {
+			tr.world->fogs[tr.world->farplaneFogSlot] = tr.world->savedGlobalFogData;
+		}
+	}
 }
 /*
 @@@@@@@@@@@@@@@@@@@@@

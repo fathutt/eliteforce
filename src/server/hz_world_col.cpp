@@ -412,14 +412,20 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 {
 	Clear();
 	std::vector<std::string> warnings;
-	dfw::ReadOptions readOpts;
-	readOpts.skipGeometry = true;
-	if (!dfw::ReadBytes(dfwBytes.data(), dfwBytes.size(), impl_->world, err, &warnings, readOpts))
+	const std::shared_ptr<const dfw::World> cached =
+		dfw::ReadCached(dfwBytes.data(), dfwBytes.size(), err, &warnings);
+	if (!cached)
 		return false;
 
-	impl_->ef2EntityString = BuildEf2EntitiesText(impl_->world);
-	impl_->lights.reserve(impl_->world.lights.size());
-	for (const auto& l : impl_->world.lights)
+	// Retain only collision/models/areas/vis (not render GEOM) and translate flags to EF2 layout.
+	impl_->world.models = cached->models;
+	impl_->world.collision = cached->collision;
+	impl_->world.areas = cached->areas;
+	impl_->world.vis = cached->vis;
+
+	impl_->ef2EntityString = BuildEf2EntitiesText(*cached);
+	impl_->lights.reserve(cached->lights.size());
+	for (const auto& l : cached->lights)
 	{
 		WorldLightDesc d{};
 		std::memcpy(d.position, l.position, sizeof(d.position));
@@ -455,12 +461,12 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 
 	// Cache sky-surface cluster bounds so cgame skips the 3D skybox pass indoors (FIX-06).
 	impl_->skyBoxes.clear();
-	for (const auto& cl : impl_->world.clusters)
+	for (const auto& cl : cached->clusters)
 	{
 		bool isSky = (cl.surfaceFlags & dfw::kSurfSky) != 0;
-		if (!isSky && cl.materialIdx < impl_->world.materials.size())
+		if (!isSky && cl.materialIdx < cached->materials.size())
 		{
-			const auto& mat = impl_->world.materials[cl.materialIdx];
+			const auto& mat = cached->materials[cl.materialIdx];
 			isSky = (mat.surfaceFlags & dfw::kSurfSky) != 0 ||
 					mat.name.find("skyportal") != std::string::npos;
 		}
@@ -477,7 +483,7 @@ bool WorldCollision::Load(const std::vector<uint8_t>& dfwBytes,
 	// Cache stitched section AABBs emitted on stitch_map_* markers so cgame picks
 	// the section-local RF_SKYORIGIN even on huge exterior maps (FIX-06).
 	impl_->sectionBoxes.clear();
-	for (const dfw::Entity& ent : impl_->world.entityList)
+	for (const dfw::Entity& ent : cached->entityList)
 	{
 		int partIdx = -1;
 		bool hasMin = false, hasMax = false;

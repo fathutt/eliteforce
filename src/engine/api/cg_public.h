@@ -24,49 +24,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef _CG_PUBLIC_H
 #define _CG_PUBLIC_H
 
-#define NUM_EXPLOSION_SHADERS	8
-#define NUM_EXPLOSION_FRAMES	3
-
 #define	CMD_BACKUP			64
 #define	CMD_MASK			(CMD_BACKUP - 1)
 // allow a lot of command backups for very fast systems
 // multiple commands may be combined into a single packet, so this
 // needs to be larger than PACKET_BACKUP
-
-
-#define	MAX_ENTITIES_IN_SNAPSHOT	MAX_SNAPSHOT_ENTITIES
-
-#define	SNAPFLAG_RATE_DELAYED		1		// the server withheld a packet to save bandwidth
-#define	SNAPFLAG_DROPPED_COMMANDS	2		// the server lost some cmds coming from the client
-
-// snapshots are a view of the server at a given time
-
-// Snapshots are generated at regular time intervals by the server,
-// but they may not be sent if a client's rate level is exceeded, or
-// they may be dropped by the network.
-struct snapshot_s
-{
-	int				snapFlags;			// SNAPFLAG_RATE_DELAYED, SNAPFLAG_DROPPED_COMMANDS
-
-	int64_t		serverTime;		// server time the message is valid for (in usec)
-
-	byte			areamask[MAX_MAP_AREA_BYTES];		// portalarea visibility bits
-
-	int				cmdNum;			// the next cmdNum the server is expecting
-									// client side prediction should start with this cmd
-	playerState_t	ps;						// complete information about the current player at this time
-
-	int				numEntities;			// all of the entities that need to be presented
-	entityState_t	entities[MAX_ENTITIES_IN_SNAPSHOT];	// at the time of this snapshot
-
-	int				numConfigstringChanges;	// configstrings that have changed since the last
-	int				configstringNum;		// acknowledged snapshot_t (which is usually NOT the previous snapshot!)
-
-	int				numServerCommands;		// text based server commands to execute when this
-	int				serverCommandSequence;	// snapshot becomes current
-};
-
-using snapshot_t = snapshot_s;
 
 
 /*

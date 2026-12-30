@@ -184,7 +184,7 @@ typedef struct gclient_s gclient_t;
 struct gentity_s
    {
 	entityState_t	         s;				      // communicated by server to clients
-	struct playerState_s	   *client;
+	struct hz_sim_playerState_s	   *client;
 	qboolean	               inuse;
 	qboolean	               linked;				// qfalse if not in any good cluster
 	int			            linkcount;

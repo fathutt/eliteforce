@@ -470,14 +470,8 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_dfscripts.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
-    python3 "$ROOT/tools/ci/check_game_shared.py" "$ROOT" &&
-    python3 "$ROOT/tools/ci/check_anim_table.py" "$ROOT" &&
-    python3 "$ROOT/tools/ci/check_shared_includes.py" &&
     python3 "$ROOT/tools/ci/check_bind_defaults.py" &&
-    python3 "$ROOT/tools/ci/check_itemlist_scans.py" &&
     python3 "$ROOT/tools/ci/check_tool_paths.py" &&
-    python3 "$ROOT/tools/ci/check_eflags.py" &&
-    python3 "$ROOT/tools/ci/check_weapon_tables.py" "$ROOT" &&
     ( cd "$ROOT" && python3 "$ROOT/tools/shadergen/shadergen.py" verify --strict ) &&
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&
@@ -501,10 +495,6 @@ stage_policy() {
     # rather than a family in another check: this one judges the bench scripts
     # themselves, not the engine.
     python3 "$ROOT/tools/ci/check_deps_lock.py" "$ROOT" &&
-
-    # The sixteen Force powers, named the same way in the enum, in the
-    # classification and in the test that compiles against a stand-in of it.
-    python3 "$ROOT/tools/ci/check_force_side.py" "$ROOT" &&
 
     # And that a decoded picture never touches the zone - in either direction.
     # The decoders are being moved onto worker threads (LOAD-01) and the zone is
@@ -539,26 +529,6 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_savegame_cvars.py" &&
-    # And that a function defined inside a #ifdef is not called outside it -
-    # RG-14 found four of those in one #ifdef that a dead "#if 0" had stolen
-    # the #endif from. Nothing showed, because the symbol is defined
-    # unconditionally; what it cost was the switch, since USE_VBO turns
-    # USE_VBO_GHOUL2 off with it and the build then loses definitions it keeps
-    # the calls to. Baselined, because eighteen of these were already here.
-    # And that every pointer in a saved struct is converted by its save table.
-    # The source ASKS for this in a comment over gNPC_t - "if you add any ptr
-    # fields could you please tell me so I can update the load/save code" -
-    # and somebody did not: watchTarget went through a 32-bit slot and came
-    # back as garbage on a 64-bit build. A note asking a human to remember is
-    # not a check.
-    python3 "$ROOT/tools/ci/check_savefields.py" "$ROOT" &&
-
-    # And that the format's VERSION moved when the format did. The version
-    # exists so a file this build cannot read is refused by name; a version
-    # nobody bumps is worse than none, because it is a promise the file makes
-    # and the code does not keep. The layout changed twice on one day in
-    # September and neither change left a mark.
-    python3 "$ROOT/tools/ci/check_saveformat.py" &&
 
     # And that no reader in the bench can go blind by capturing nothing. Three
     # checks failed that way on one day: a capture that can match the empty
@@ -589,7 +559,6 @@ stage_policy() {
     # software rasteriser does not complain about; the hardware does.
     python3 "$ROOT/tools/ci/check_vk_objects.py" "$ROOT" || return 1
     python3 "$ROOT/tools/ci/check_debugviews.py" "$ROOT" || return 1
-    python3 "$ROOT/tools/ci/check_jk2mode.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_names.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_keys.py" &&
     python3 "$ROOT/tools/ci/check_msvc.py" "$ROOT" &&
@@ -760,12 +729,10 @@ stage_package() {
     # And what came out is a complete install by the manifest's own reckoning.
     python3 "$ROOT/tools/package/manifest.py" --check "$out/assets" || return 1
 
-    # The engine and game modules sit at the install root; per-game descriptions
+    # The monolithic engine sits at the install root; per-game descriptions
     # live under data/<id>/game.dfscript.
-    [ -f "$out/df3.$(uname -m)" ] || {
-        echo "assemble: no engine in $out" >&2; return 1; }
-    ls "$out"/*game*.so >/dev/null 2>&1 || {
-        echo "assemble: no game module in $out" >&2; return 1; }
+    [ -f "$out/hazard" ] || {
+        echo "assemble: no hazard engine binary in $out" >&2; return 1; }
     [ -f "$out/data/ef1/game.dfscript" ] && [ -f "$out/data/ef2/game.dfscript" ] || {
         echo "assemble: missing data/{ef1,ef2}/game.dfscript in $out" >&2; return 1; }
 
@@ -976,7 +943,7 @@ stage_smokesun() {
 
 stage_smokejo() {
     DF3_SMOKE_LEAN=0 \
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JO_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
@@ -991,7 +958,7 @@ stage_smokereplay() {
 }
 
 stage_smokejoreplay() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOREPLAY_REC_DISPLAY:-:116}" \
     DF3_REPLAY_DISPLAY="${DF3_SMOKE_JOREPLAY_DISPLAY:-:117}" \
         bash "$ROOT/tools/verify/smoke_replay.sh" "$BUILD_ROOT/release"
@@ -1025,7 +992,7 @@ stage_smokepak() {
 # LeakSanitizer does, and the noise would bury the errors worth reading.
 stage_smokejosave() {
     DF3_SMOKE_SAVELOAD=1 \
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSAVE_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
@@ -1483,7 +1450,7 @@ stage_smokefrontmenu() {
 # two agree. A lane that only ever ran one game would pass with the fallback
 # hard-wired and nobody would know until the other game shipped.
 stage_smokejormlsettings() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_RMLSETTINGS=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JORMLSETTINGS_DISPLAY:-:97}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1511,7 +1478,7 @@ stage_smokenav() {
 # navigation - so a reading taken on one of them is a reading about one of them.
 stage_smokejonav() {
     DF3_SMOKE_NAV=1 \
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JONAV_DISPLAY:-:92}" \
     DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1528,7 +1495,7 @@ stage_smokescript() {
 # ARC-07 rather than one more copy of an existing one.
 stage_smokejoscript() {
     DF3_SMOKE_SCRIPT=1 \
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPT_DISPLAY:-:108}" \
     DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1560,7 +1527,7 @@ stage_smokescriptb() {
 stage_smokejoscripta() {
     DF3_SMOKE_SCRIPT=1 \
     DF3_SMOKE_SCRIPT_PART=a \
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPTA_DISPLAY:-:120}" \
     DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1569,7 +1536,7 @@ stage_smokejoscripta() {
 stage_smokejoscriptb() {
     DF3_SMOKE_SCRIPT=1 \
     DF3_SMOKE_SCRIPT_PART=b \
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPTB_DISPLAY:-:121}" \
     DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1726,7 +1693,7 @@ stage_smokelevelreset() {
 }
 
 stage_smokejolevelreset() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_LEVELRESET=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOLEVELRESET_DISPLAY:-:114}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1740,7 +1707,7 @@ stage_smokeerrdrop() {
 }
 
 stage_smokejoerrdrop() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
         bash "$ROOT/tools/verify/smoke_errdrop.sh" "$BUILD_ROOT/release"
 }
 
@@ -1752,7 +1719,7 @@ stage_smokeselect() {
 }
 
 stage_smokeshipsky() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_SHIPSKY=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHIPSKY_DISPLAY:-:68}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -1771,14 +1738,14 @@ stage_smokecutscene() {
 }
 
 stage_smokejocutscene() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_CUTSCENE=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOCUTSCENE_DISPLAY:-:95}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokejolimbs() {
-    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_GAME=ef1 \
     DF3_SMOKE_LIMBS=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOLIMBS_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"

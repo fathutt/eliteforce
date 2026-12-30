@@ -95,7 +95,8 @@ from pathlib import Path
 # REF-06: Moved cgameExport_t into cg_public.h and trimmed remaining JA/JO fields/comments (352 -> 333).
 # M0: Added pure-POD EF tactical telemetry to hud.h/datapad.h and CG_R_EXTINGUISH_SCREEN_LIGHT to cg_public.h (333 -> 402).
 # M5: Removed obsolete JA fields from hud.h (402 -> 394).
-CEILING = 394
+# ARCH-03: Removed dead snapshot_s struct from cg_public.h (394 -> 356).
+CEILING = 356
 
 # REPO-01: "shared" became src/core (q_math & co.) and src/platform.
 ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")
@@ -107,11 +108,9 @@ ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/pl
 # here has not changed: how much of the game side can the engine see.
 GAME = ("src/engine/api", "src/game/sim")
 
-# src/core/safe/files.cpp includes sim/g_shared.h under DF3_GAME_MODULE when compiled
-# into the game library rather than the engine.
 # src/server/hz_server.cpp is the isolated game_host C ABI bridge (see check_layering.py)
 # that hosts sim_public.h; engine callers such as sv_engine.cpp remain gated.
-EXEMPT = ("src/core/safe/files.cpp", "src/server/hz_server.cpp")
+EXEMPT = ("src/server/hz_server.cpp",)
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
 SOURCE_SUFFIXES = {".cpp", ".c", ".h"}

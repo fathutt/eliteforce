@@ -12,7 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #define DF3_GAME_COMMON_SCRIPT_SCRIPT_VM_H
 
 // Clean coroutine VM for DF3 .dfscript sequence scripts (ICA-11).
-// Engine-independent: only depends on core/dfscript_code.h and C++20 stdlib.
+// Engine-independent: only depends on dfscript_code.h and C++20 stdlib.
 // Time is int64 microseconds internally; script text uses seconds (Fit s27).
 
 #include <cstddef>
@@ -24,7 +24,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <utility>
 #include <vector>
 
-#include "core/dfscript_code.h"
+#include "dfscript_code.h"
 
 namespace df3
 {

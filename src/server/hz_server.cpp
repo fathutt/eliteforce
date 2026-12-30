@@ -4770,6 +4770,20 @@ void SetActiveServer(HazardServer* server) { gActiveServer = server; }
 const std::vector<std::string>& HazardServer::LogLines() const { return impl_->logLines; }
 const WorldCollision& HazardServer::World() const { return impl_->world; }
 int HazardServer::PointContents(const float p[3]) const { return (p && IsMapLoaded()) ? impl_->world.PointContents(p, 0) : 0; }
+int HazardServer::PointLiquidContentsDf3(const float p[3]) const
+{
+	// Translate EF2 liquid bits (LAVA=1<<3, SLIME=1<<4, WATER=1<<5) to canonical DF3
+	// flags (tr_underwater.h kContentsLava/kContentsWater/kContentsSlime) for the Vulkan underwater pass.
+	const int ef2 = PointContents(p);
+	int df3 = 0;
+	if (ef2 & (1 << 3))
+		df3 |= 0x00000002;
+	if (ef2 & (1 << 5))
+		df3 |= 0x00000004;
+	if (ef2 & (1 << 4))
+		df3 |= 0x00020000;
+	return df3;
+}
 const dfo_model::ModelRegistry& HazardServer::Models() const { return impl_->models; }
 
 void HazardServer::SetLogCallback(std::function<void(int, const std::string&)> cb)

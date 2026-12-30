@@ -1,55 +1,59 @@
-# Elite Force Engine — Technical Port Notes & Progress
+# Hazard Engine — Technical Port Notes & Progress
 
-Рабочий технический справочник для продолжения разработки (в пару к `SCOPE.md`).
-Зафиксировано по состоянию на коммит `2365808a` (`main` поверх `df3engine` `upstream/main` `d6f4994d`).
+Рабочий технический справочник по форматам, архитектуре и истории портирования **Hazard Engine** (в пару к `SCOPE.md`).
+Актуализировано под текущую архитектуру **Hazard Engine** (`main`, единый бинарь `hazard` / `hazard.exe`, `src/game/sim/`, `.ktx2` + `.dfscript`, 20 сшитых миров EF1+EF2, обновлённый `SCOPE.md` от 29.12).
 
 ---
 
-## 1. Текущий статус по этапам
+## 1. Статус по этапам
 
 | Этап | Статус | Что сделано и проверено |
 |---|---|---|
-| **M1 — PoC BSP + рендер** | ✅ Готов | `EF2!` v20 BSP + DXT3 `.dds` + `.shader` → `.dfw`/`.dfl`/`.dfm`/`.png`. Первая карта `m1l1a-borg_sphere` (50 лайтмапов, 95 `.dfm`, 210 `.png`) отрендерена в Vulkan (`df3.x86_64`) вместе с Borg Drone и Munro. |
+| **M1 — PoC BSP + рендер** | ✅ Готов | `EF2!` v20 BSP + DXT3 `.dds` + `.shader` → `.dfw`/`.dfl`/`.dfm`/`.png` (позже мигрированы в `.ktx2`). Первая карта `m1l1a-borg_sphere` отрендерена в Vulkan вместе с Borg Drone и Munro (исторический прототип `df3.x86_64`, ныне единый бинарь `hazard` / `hazard.exe`). |
 | **M2.1–M2.2 — TIKI/SKB/SKM/SKA/TAN + липсинк** | ✅ Готов | Полный конвертер `tools/migrate/ef2_model.cpp`: `.skb`/`.skm`/`.ska` и `.tan` v2 → `.dfo 2.0` (`SKIN`/`SUBT`/`SKEL`/`MRPH`/`PNTS`/`DF3C`) + чистые `.dfscript`, лицевые `expressions`, `.lip`/`.vlp` → `.dfls` (`2 946 .lip + 2 530 .vlp = 5 476` треков, `failed=0`). |
-| **M2.3 — Полный прогон корпуса EF2 + Ritual-шейдеры** | ✅ Готов | `ef2-models`: из `2 093` `.tik` → `672` SKB + `1 118` TAN + `28` standalone `.tan` = **`1 818/1 818` `.dfo` валидны** (`dfoFail=0`, `dfscriptFail=0`, `failed=0`), `2 583` клипа `.ska`, `13 993` morphs, `5 594` expressions, `835` `.dfm`, `1 468` `.png`. `ef2-shaders`: **`74/74` файлов, `3 327/3 327` материалов, `loadFail=0`, `warnings=0`** в движковом `df3::dfm::Load`. |
-| **M3.1 — 64-bit SP `fgame` EF2 1.10** | ✅ Готов | Чистый ванильный SP-срез Ritual EF2 1.10 (`143` файла в `src/game/ef2/`, вырезано `17` MP/BotLib файлов, закрыто `ef2_sp_stubs.cpp`). Собирается в `libef2_fgame.a` (C++20 x86_64), проходит `--whole-archive` линковку с `0` undefined и живой вызов `GetGameAPI` (`api=4, gentitySize=888`). |
+| **M2.3 — Полный прогон корпуса EF2 + Ritual-шейдеры** | ✅ Готов | `ef2-models`: из `2 093` `.tik` → `672` SKB + `1 118` TAN + `28` standalone `.tan` = **`1 818/1 818` `.dfo` валидны** (`dfoFail=0`, `dfscriptFail=0`, `failed=0`), `2 583` клипа `.ska`, `13 993` morphs, `5 594` expressions, `835` `.dfm`. `ef2-shaders`: **`74/74` файлов, `3 327/3 327` материалов, `loadFail=0`, `warnings=0`** в движковом `df3::dfm::Load`. |
+| **M3.1 — 64-bit SP `fgame` EF2 1.10 → `src/game/sim/`** | ✅ Готов | Чистый SP-срез Ritual EF2 1.10 перенесён в `src/game/sim/` (`hazard_game`, статически/объектно слинкован в `hazard` / `hazard.exe`), переведён на чистый C++20 (`0` `.c` файлов, `0` предупреждений Clang `-Wall -Wextra` и MSVC `/W3`), декомпозирован до ≤ 2 500 LOC/файл (`GAME-01..GAME-11`) со строгой двусторонней изоляцией слоёв (`layering_baseline.txt` = `0`). |
 | **M3.2 — Нативная подсистема моделей `.dfo` + `.dfscript`** | ✅ Готов | `DF3C v2` (totalDelta + per-frame bounds/radius/delta), расширенный экспорт `.dfscript` (`init_server`/`init_client`, `aliases`, индексированные `animations` с флагами/весами/фрейм-командами и многострочными `(...)`), нативный реестр `src/asset/dfo_model_def.{h,cpp}` (`Tag_OrientationEx`, `AliasList`, морфы/выражения/команды). Все `1 790/1 790` моделей EF2 и `2 583/2 583` клипа `DF3C v2` проверены под ASan/UBSan (`0` ошибок). |
-| **M3.3 — Пересадка движка на EF2 + удаление JA-кода** | ✅ Готов | Модуль симуляции (`src/game/sim/`, `hazard_game`), изолированный `hazard_server_host` (`hz_world_col.{h,cpp}` + `hz_server.{h,cpp}` `HazardServer` ~140 `gi.*` + `.dfw` коллизии/area-порталы + `.dfnav` Recast/Detour через `gi.Nav_FindPath` в `FollowNodePath::SetPath` + x64 фикс `Archiver::ArchiveSafePointer`), прямой мост `src/server/sv_engine.cpp` и нативный клиент `src/game/cgame/cg_main.cpp` (`hazard_cgame`), плюс `hz_physics`. |
-| **M4 — `cgame` EF2 + RmlUi 1-к-1 + срез Borg Sphere** | 🔜 Следующий | Достроить `src/game/cgame/` (оружие от 1-го лица, скелетная анимация/теги/морфы/липсинк, камера, трикодер viewmodes, `dffx`), 1-к-1 порт ретейловых SP-экранов/HUD/трикодера EF2 (`.urc`) на RmlUi 6.3 и сквозное прохождение миссии `m1l1a-borg_sphere` в Vulkan. |
+| **M3.3 — Пересадка движка на EF2 + удаление JA-кода** | ✅ Готов | Модуль симуляции (`src/game/sim/`, `hazard_game`), изолированный `hazard_server_host` (`hz_world_col.{h,cpp}` + `hz_server.{h,cpp}` `HazardServer` ~140 `gi.*` + `.dfw` коллизии/area-порталы + `.dfnav` Recast/Detour через `gi.Nav_FindPath` + x64 фикс `Archiver::ArchiveSafePointer`), прямой мост `src/server/sv_engine.cpp`, нативный клиент `src/game/cgame/` (`hazard_cgame`), плюс `hz_physics` (Jolt Physics). Легаси OpenJK/JA/Ghoul2 и WebM/VP9 полностью снесены. |
+| **M4–M6 — `cgame`, RmlUi HUD, EF1 + EF2 кампании** | ✅ Готов | Полноценный `src/game/cgame/` (TNG-режиссёр камер, `CharacterPoseStack` с Foot/Arm IK, актёрка NPC, FACS/липсинк, GPU-инстансированный `dffx` + `EnergyBeam`, Jolt ragdolls/debris), диегетический интерфейс RmlUi 6.3 (правый монокль-визор HUD, трикодер, PADD, колесо оружия, субтитры), перенос EF1 (`.md3`/`.mdr`, `.ibi`→`.dfscript`, единый масштаб EF2 `1.45×`) и перегон всех текстур обеих игр в `.ktx2`. |
+| **M7–M8 — 20 сшитых миров, механики и полировка** | 🔄 В работе (полировка) | Обе кампании собраны в **20 бесшовных сшитых миров** (`games/ef1/campaign.dfscript`: Сезон 1 *USS Voyager* — 9 эпизодов + хаб `uss_voyager`; `games/ef2/campaign.dfscript`: Сезон 2 *USS Enterprise-E* — 9 эпизодов + хаб `uss_enterprise_e`), раскатаны механики Hazard Engine (Zero-G/ходьба по стенам, пробоины корпуса, процедурные повреждения, командная система отряда, адаптация Боргов, EPS, маскировка, прогрессия, живые хабы, голопалуба, 4-слойный ИИ, биомные LUT и варп-звёздное поле). В открытой очереди остаются ассет-задачи владельца (реставрация озвучки `AUDIO-01`, анимации `ANIM-02`) и финальная полировка. |
 
 ---
 
-## 2. Ключевые договорённости (кроме `SCOPE.md`)
+## 2. Ключевые договорённости (в паре с `SCOPE.md`)
 
 1. **Никаких старых расширений в именах новых файлов:**
    - `model_name.dfscript` (НЕ `model_name.tik.dfscript`)
    - `idle.dfo` (НЕ `idle.ska.dfo`)
    - `chang_abouttime.dfls` (НЕ `chang_abouttime.lip.dfls`)
-   - Пути приводятся к singular-схеме DF3 (`model/`, `texture/`, `level/`, `light/`, `lipsync/`).
+   - Пути приводятся к singular-схеме (`model/`, `texture/`, `level/`, `light/`, `lipsync/`).
+   - Все текстуры обеих игр хранятся в `.ktx2`, все скрипты/ИИ/камеры/катсцены/таблицы кампаний — в `.dfscript` (0 `.pk3` и 0 `.webm` в рантайме).
 2. **Модернизация движка напрямую, без двойных прослоек:**
-   - Проект самостоятельный (`https://github.com/fathutt/eliteforce.git`), поэтому после M3.2 переписываем `src/server/`, `src/client/`, `src/engine/api/` напрямую под EF2 и убираем лишнее JA-наследие вместо обёрток-переводчиков.
-3. **Лёгкий авто-PBR (Фаза 2):**
-   - Ручной PBR-арт запрещён (`SCOPE.md`), но в Фазе 2 допустим лёгкий офлайн-генератор PBR-параметров/карт по правилам и эвристикам поверх готовых `.dfm`/`.png`.
+   - Проект самостоятельный (`https://github.com/fathutt/hazardengine.git`), `src/server/`, `src/client/`, `src/engine/api/` и `src/game/sim/` развиваются напрямую под Hazard Engine без обёрток-переводчиков и JA/Ghoul2-наследия.
+3. **Скоуп графики, арта и механик (актуализировано по `SCOPE.md` от 29.12):**
+   - Прежний жёсткий потолок по креативному и геймплейному скоупу **снят**: разрешены ручной PBR-арт, ремоделинг, переанимация, редизайн UI/HUD, офлайн-реставрация/озвучка и новые игровые механики (физика пропов, разрушаемость, невесомость, тактические системы Star Trek, 20 сшитых миров с каноничными 3D-хабами).
+   - Неприкосновенные границы: **только single-player** (без Holomatch MP, ретейл-модов, `.pk3` в рантайме и старых ретейл-сейвов), **GPLv2-only** для кода движка (при честном сохранении копирайтов Ritual Entertainment на производных файлах EF2 1.10 SDK в `src/game/sim/`), и строгий вынос ретейла/`data/` за пределы git.
 
 ---
 
 ## 3. Сборка и команды `df3migrate`
 
-### Быстрая сборка
+### Сборка (Linux Clang + Ninja)
 ```bash
-cmake -B build -G Ninja \
+CC=clang CXX=clang++ cmake -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
-  -DBuildTests=OFF -DBuildBake=OFF -DBuildMigrate=ON
+  -DBuildTests=ON -DBuildBake=ON -DBuildMigrate=ON
 
-cmake --build build --target df3migrate ef2_fgame -j
-# Полный движок (после переезда/при тесте рендера):
-cmake --build build --target df3.x86_64 df3convert -j
+# Основной бинарь (включает статически слинкованные hazard_game и hazard_cgame):
+cmake --build build --target hazard -j
+# Офлайн-инструменты:
+cmake --build build --target df3convert df3bake df3migrate -j
 ```
-*(Если нужно подтянуть апдейт базового движка: `git remote add upstream https://github.com/fathutt/df3engine.git`.)*
+Мигрированные данные лежат вне git в `data/{shared,ef1,ef2}` (указываются через `+set fs_basepath <dir>` и `+set com_game ef1|ef2`).
 
-### Готовые подкоманды `df3migrate`
+### Подкоманды `df3migrate` (офлайн-миграция ретейла EF2/EF1)
 ```bash
-# 1. Конвертация карты EF2 -> .dfw / .dfl / .dfm / .png + game.dfscript
+# 1. Конвертация карты EF2 -> .dfw / .dfl / .dfm / .ktx2 + game.dfscript
 ./build/df3migrate ef2-map \
   --retail <EF2_BASE_DIR> --map m1l1a-borg_sphere --out-data <DATA_EF2_DIR>
 
@@ -99,32 +103,26 @@ cmake --build build --target df3.x86_64 df3convert -j
 
 ---
 
-## 5. `fgame` EF2 (`src/game/ef2/`) — итоги M3.1 и карта M3.2–M3.3
+## 5. Модуль симуляции `src/game/sim/` (`hazard_game`, бывший `src/game/ef2/`)
 
-### Что уже сделано в `src/game/ef2/`
-- Импортирован чистый SP-срез Ritual EF2 1.10 (`138` SP `.cpp/.c` + `4` `shared/qcommon/*.cpp` + `ef2_sp_stubs.cpp` + `exec/gamedefs.h`).
-- Отброшены `17` MP/BotLib файлов (`ai_chat..ai_vcmd`, `g_bot`, `mp_*`).
-- Обезврежены x64-баги:
-  - `game/str.h`: `reinterpret_cast<uintptr_t>` вместо `unsigned int`.
-  - `game/q_math.c`: `Q_rsqrt` переведён с `*(long*)&y` (UB на 64-bit Linux!) на `1.0f / sqrtf(number)`.
-  - `game/class.cpp`: `Class::operator new` / `delete` выровнены до 16 байт для SSE на x86_64 + проверка `if (!ptr) return;`.
-- Важный плюс для 64-bit: Morpheus VM (`program.h` / `interpreter.cpp`) и `Archiver` (`archive.h`) не хранят сырые указатели на диске/в стеке — работают через целочисленные индексы `entnum + 1` и fixup-таблицы `Container<Class*>`.
+### Архитектурные инварианты x64 и C++20
+- Исходный SP-срез Ritual EF2 1.10 перенесён из временного `src/game/ef2/` (`ef2_fgame`) в `src/game/sim/` (`hazard_game`), полностью очищен от MP/BotLib и `ef2_sp_stubs.cpp`, переведён на C++20 (`0` `.c` файлов, `0` предупреждений Clang `-Wall -Wextra` и MSVC `/W3`) и декомпозирован до ≤ 2 500 LOC/файл.
+- Ключевые x64-инварианты:
+  - `str.h`: `reinterpret_cast<uintptr_t>` вместо `unsigned int`; укреплённые `str` и `Container<T>` с глубоким копированием, `noexcept` move и проверками границ.
+  - Математика и строки унифицированы с `src/core/` (в т. ч. `Q_rsqrt` через `1.0f / sqrtf(number)`, детерминированный `PCG32` вместо `rand()`/`srand()`).
+  - `class.cpp`: `Class::operator new` / `delete` выровнены до 16 байт для SSE на x86_64 с null-guard; `SafePtr` поддерживает `const SafePtr<U>&` сравнения и `noexcept` move.
+  - Morpheus VM (`program.h` / `interpreter.cpp`) и `Archiver` (`archive.h`) работают через целочисленные индексы `entnum + 1`, `std::bit_cast`/`memcpy`, типизированный формат `ARCHIVE_USE_TYPES` и fixup-таблицы `std::unordered_map` без сырых указателей на диске/в стеке.
 
-### Карта всех `140` уникальных SP `gi.*` вызовов из `fgame`
+### Карта ~`140` уникальных SP `gi.*` вызовов из `src/game/sim/` (реализованы в `HazardServer`)
 1. **Core / Cvars / Cmds / Alloc (~19):** `Printf`, `DPrintf`, `WPrintf`, `WDPrintf`, `DebugPrintf`, `Error`, `cvar`, `cvar_get`, `cvar_set`, `Cvar_VariableIntegerValue`, `AddCommand`, `argc`, `argv`, `args`, `SendConsoleCommand`, `Milliseconds`, `Malloc`, `Free`, `CalcCRC`. → напрямую в `src/core/`.
 2. **VFS / Localization (~12):** `FS_ReadFile`, `FS_FreeFile`, `FS_Exists`, `FS_FOpenFileWrite`, `FS_FCloseFile`, `FS_Write`, `FS_WriteFile`, `FS_FSeek`, `FS_FTell`, `FS_Flush`, `LocalizeFilePath`, `GetArchiveFileName`. → напрямую в `FS_*`.
-3. **World / Collision / PVS (~15):** `LocateGameData`, `linkentity`, `unlinkentity`, `trace`, `fulltrace`, `ClipToEntity`, `pointcontents`, `pointbrushnum`, `AreaEntities`, `BoxEdicts`, `inPVS`, `AreasConnected`, `AdjustAreaPortalState`, `setmodel`, `setviewmodel`. → напрямую в `cm_dfw` / `src/server/`.
+3. **World / Collision / PVS (~15):** `LocateGameData`, `linkentity`, `unlinkentity`, `trace`, `fulltrace`, `ClipToEntity`, `pointcontents`, `pointbrushnum`, `AreaEntities`, `BoxEdicts`, `inPVS`, `AreasConnected`, `AdjustAreaPortalState`, `setmodel`, `setviewmodel`. → напрямую в `cm_dfw` / `hz_world_col` / `src/server/`.
 4. **Configstrings / World FX / Missions / Tricorder (~28):** `setConfigstring`, `getConfigstring`, `SendServerCommand`, `GetNumFreeReliableServerCommands`, `centerprintf`, `locationprintf`, `isClientActive`, `getUserinfo`, `setUserinfo`, `*index` (6), `SetLightStyle`, `SetDynamicLight*`, `SetFarPlane`, `SetSkyPortal`, `SetTimeScale`, `SetWeatherInfo`, `SetWind*`, `GetLightingGroup`, `GetLevelDefs`, `areSublevels`, `ProcessLoadingScreen`, `SR_LoadLevelStrings`, `MI_GetIndexFromName`, `MObjective_*` (9), `GetViewMode*` (5).
-5. **Audio (3):** `Sound`, `StopSound`, `SoundLength` → OpenAL (`src/audio/`).
+5. **Audio (3):** `Sound`, `StopSound`, `SoundLength` → OpenAL Soft (`src/audio/`).
 6. **Модели / Анимации / Морфы / Алиасы (~45):** `IsModel`, `NameForNum`, `NumAnims/Surfaces/Tags/Morphs`, `InitCommands`, `CalculateBounds`, `TIKI_CacheAnim`, `Anim_*` (9), `Frame_*` (4), `Surface_*` (2), `Morph_*` (2), `GetExpression`, `GetNextMorphTarget`, `Tag_*` (4), `Bone_GetParentNum`, `Alias_*` (8), `GlobalAlias_*` (2) → нативный **`src/asset/dfo_model_def.h/.cpp`** поверх `.dfo 2.0` + `.dfscript`.
 7. **Dev-only no-op (3):** `TikiLoadFromTS`, `ToolServerGetData`, `failedcondition`.
 
-### План следующих шагов (точка старта дома)
-- **M3.2:**
-  1. Расширить экспорт `.dfscript` в `tools/migrate/ef2_model.cpp`: добавить `init_server` / `init_client` команды, `anim` метаданные (`weight`, `blendtime`, `flags`, `server`/`client` frame commands), per-frame `bounds`/`delta` (в `DF3C` клипа), и глобальные/локальные `aliascache`.
-  2. Написать нативный реестр моделей `src/asset/dfo_model_def.h/.cpp` (читает `.dfo 2.0` + `.dfscript`, вычисляет `Tag_Orientation` через `dfo_anim::EvalPose`, отдаёт команды, морфы, выражения, алиасы).
-- **M3.3:**
-  1. Адаптировать `src/engine/api/` и `src/server/` напрямую под `ef2_fgame`, убрать старый JA-геймкод (`src/game/common/`, saber/force/ICARUS-хвосты).
-  2. Подключить `cm_dfw` + `.dfnav` (замена `PathFinder` в `navigate.cpp` на Recast/Detour) + `dfo_model_def`.
-  3. Добиться живого прогона `m1l1a-borg_sphere` с работающими Morpheus `.scr` скриптами, Боргами, дверями, триггерами и спавном игрока.
-- **M4:** Восстановить/реализовать `cgame` EF2 + `dffx` + RmlUi 1-к-1 HUD/трикодер → полностью проходимая 1-я миссия *Borg Sphere*.
+### Реализованная траектория M3.2 → M4+ (историческая справка)
+- **M3.2:** расширен экспорт `.dfscript` (`init_server`/`init_client`, `anim` метаданные, per-frame `bounds`/`delta` в `DF3C`, `aliascache`) и написан нативный реестр моделей `src/asset/dfo_model_def.{h,cpp}`.
+- **M3.3:** `src/engine/api/` и `src/server/` переписаны напрямую под EF2, снесён старый JA-код, подключены `cm_dfw` + `.dfnav` (Recast/Detour) + `dfo_model_def`.
+- **M4–M7:** построены нативный `src/game/cgame/`, GPU `dffx`, диегетический RmlUi 6.3 HUD/трикодер/PADD, перенос EF1 и сшивка всех 20 миров дилогии; актуальный трекинг задач ведётся в `tasks/` (`python3 tools/registry/taskops.py --check`).

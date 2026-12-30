@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,7 +53,6 @@ struct df3LocalSnapshot_t {
 	int snapFlags = 0;
 	byte areamask[MAX_MAP_AREA_BYTES] = {};
 	playerState_t ps = {};
-	std::vector<entityState_t> entities;
 };
 
 struct df3LocalClientCommand_t {
@@ -80,7 +80,9 @@ enum class df3SvToClKind {
 struct df3SvToClMsg_t {
 	df3SvToClKind kind = df3SvToClKind::ConnectResponse;
 	std::string text;
-	df3LocalGamestate_t gamestate;
+	// Heap-allocated only for Gamestate messages so per-frame Snapshot/ServerCommand
+	// messages avoid constructing ~5,483 std::strings (~176 KB) in df3LevelState_t.
+	std::unique_ptr<df3LocalGamestate_t> gamestate;
 	df3LocalServerCommand_t serverCommand;
 	df3LocalSnapshot_t snapshot;
 };

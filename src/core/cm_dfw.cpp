@@ -846,23 +846,22 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 	if ( fileLen <= 0 || !rawBuf )
 		return qfalse;
 
-	dfw::World w;
 	std::string err;
 	std::vector<std::string> warnings;
-	dfw::ReadOptions readOpts;
-	readOpts.skipGeometry = true;
-	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings, readOpts );
+	const std::shared_ptr<const dfw::World> wPtr =
+		dfw::ReadCached( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, err, &warnings );
 	FS_FreeFile( rawBuf );
 
 	for ( const auto &warn : warnings )
 		Com_Printf( "WARNING: %s: %s\n", dfwPath, warn.c_str() );
 
-	if ( !ok )
+	if ( !wPtr )
 	{
 		Com_Error( ERR_DROP, "CM_LoadMap: %s: %s", dfwPath, err.c_str() );
 		return qfalse;
 	}
 
+	const dfw::World &w = *wPtr;
 	cm.Reset();
 
 	// 1. Convex hulls (brushes) with per-side surfaceFlags stored directly on each plane.
@@ -906,13 +905,13 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 		dh.planeCount = written;
 	}
 
-	cm.hullBvh = std::move( w.collision.brushBvh );
-	cm.hullOrder = std::move( w.collision.brushOrder );
+	cm.hullBvh = w.collision.brushBvh;
+	cm.hullOrder = w.collision.brushOrder;
 
 	// 2. Triangle collision meshes (pre-built triBvh + world meshBvh).
-	cm.colMeshes = std::move( w.collision.meshes );
-	cm.meshBvh = std::move( w.collision.meshBvh );
-	cm.meshOrder = std::move( w.collision.meshOrder );
+	cm.colMeshes = w.collision.meshes;
+	cm.meshBvh = w.collision.meshBvh;
+	cm.meshOrder = w.collision.meshOrder;
 	for ( const auto &m : cm.colMeshes )
 		allContents |= (int)m.contentFlags;
 	cm.allContents = allContents;
@@ -953,9 +952,9 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 	}
 
 	// 4. Area cells, area BVH, and portal connectivity matrix.
-	cm.areaCells = std::move( w.areas.cells );
-	cm.areaBvh = std::move( w.areas.bvh );
-	cm.areaOrder = std::move( w.areas.cellOrder );
+	cm.areaCells = w.areas.cells;
+	cm.areaBvh = w.areas.bvh;
+	cm.areaOrder = w.areas.cellOrder;
 	if ( cm.areaCells.empty() )
 	{
 		dfw::AreaCell fallback{};
@@ -988,7 +987,7 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 		cm.numClusters = (int)w.vis.numClusters;
 		cm.clusterBytes = (int)w.vis.rowBytes;
 		cm.vised = qtrue;
-		cm.visibility = std::move( w.vis.bits );
+		cm.visibility = w.vis.bits;
 	}
 	else
 	{
@@ -999,8 +998,8 @@ qboolean CM_TryLoadDfwMap( const char *name, DfwClipWorld &cm, unsigned int *che
 	}
 
 	// 6. Typed entities (DFW v2, FMT-15) + legacy text mirror.
-	cm.entities = std::move( w.entityList );
-	cm.entityString = std::move( w.entities );
+	cm.entities = w.entityList;
+	cm.entityString = w.entities;
 	cm.loaded = qtrue;
 
 	if ( checksum )

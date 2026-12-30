@@ -17,6 +17,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <utility>
 
 namespace dfw
@@ -687,45 +688,7 @@ bool IsEditorOnlyEntityKey(const std::string& rawKey)
 
 std::string CanonicalizeEntityKey(const std::string& rawKey)
 {
-	// FMT-15: Normalize legacy G_Spawn aliases (g_spawn.cpp:240-347) into canonical fields.
-	static constexpr struct
-	{
-		const char* alias;
-		const char* canonical;
-	} kAliases[] = {
-		{ "model3",          "target" },
-		{ "model4",          "target2" },
-		{ "model5",          "target3" },
-		{ "model6",          "target4" },
-		{ "duration",        "speed" },
-		{ "interest",        "health" },
-		{ "mapname",         "message" },
-		{ "finaltime",       "wait" },
-		{ "fov",             "random" },
-		{ "friction",        "health" },
-		{ "hiderange",       "radius" },
-		{ "starttime",       "radius" },
-		{ "turfrange",       "radius" },
-		{ "fxfile2",         "cameraGroup" },
-		{ "novistime",       "endFrame" },
-		{ "linear",          "alt_fire" },
-		{ "weapon",          "paintarget" },
-		{ "soundgroup",      "paintarget" },
-		{ "backwardstarget", "paintarget" },
-		{ "npc_target2",     "target2" },
-		{ "npc_target4",     "target4" },
-		{ "sabertype",       "NPC_type" },
-		{ "sabercolor",      "NPC_targetname" },
-		{ "saberlefthand",   "alt_fire" },
-		{ "sabersolo",       "loopAnim" },
-		{ "saberpitch",      "random" },
-	};
-
-	for (const auto& a : kAliases)
-	{
-		if (EqIgnoreCase(rawKey, a.alias))
-			return a.canonical;
-	}
+	// Preserve EF1/EF2 entity keys verbatim (no Jedi Academy G_Spawn aliasing).
 	return rawKey;
 }
 
@@ -796,18 +759,6 @@ bool ParseLegacyEntitiesText(const std::string& text, std::vector<Entity>& outEn
 			rawPairs.emplace_back(std::move(k), std::move(v));
 		}
 
-		// Collect canonical keys already explicitly specified so aliases do not clobber them.
-		std::vector<std::string> explicitKeys;
-		for (const auto& kv : rawPairs)
-		{
-			if (!IsEditorOnlyEntityKey(kv.first) && CanonicalizeEntityKey(kv.first) == kv.first)
-				explicitKeys.push_back(ToLowerAscii(kv.first));
-		}
-		auto hasExplicitKey = [&](const std::string& canonKey) -> bool {
-			const std::string lc = ToLowerAscii(canonKey);
-			return std::find(explicitKeys.begin(), explicitKeys.end(), lc) != explicitKeys.end();
-		};
-
 		for (const auto& kv : rawPairs)
 		{
 			if (IsEditorOnlyEntityKey(kv.first))
@@ -836,12 +787,7 @@ bool ParseLegacyEntitiesText(const std::string& text, std::vector<Entity>& outEn
 				}
 			}
 
-			const std::string canonKey = CanonicalizeEntityKey(kv.first);
-			const bool wasAlias = !EqIgnoreCase(kv.first, canonKey.c_str());
-			if (wasAlias && hasExplicitKey(canonKey))
-				continue;
-
-			ent.props.push_back(MakeTypedEntityProp(canonKey, kv.second));
+			ent.props.push_back(MakeTypedEntityProp(kv.first, kv.second));
 		}
 
 		if (outEntities.size() >= kMaxEntities)
@@ -2947,7 +2893,109 @@ bool ParseCollChunk(const uint8_t* chunkData, size_t chunkSize, bool isV2, Colli
 	return true;
 }
 
+struct WorldCacheKey
+{
+	size_t size = 0;
+	uint64_t hashA = 0;
+	uint64_t hashB = 0;
+
+	bool operator==(const WorldCacheKey& o) const
+	{
+		return size == o.size && hashA == o.hashA && hashB == o.hashB;
+	}
+};
+
+struct WorldCacheSlot
+{
+	std::mutex mtx;
+	WorldCacheKey key{};
+	std::shared_ptr<const World> world;
+};
+
+WorldCacheSlot& GetWorldCache()
+{
+	static WorldCacheSlot slot;
+	return slot;
+}
+
+WorldCacheKey ComputeWorldCacheKey(const uint8_t* data, size_t size)
+{
+	uint64_t h1 = 0xcbf29ce484222325ULL ^ static_cast<uint64_t>(size);
+	uint64_t h2 = 0x9e3779b97f4a7c15ULL ^ (static_cast<uint64_t>(size) * 0xbf58476d1ce4e5b9ULL);
+	if (data && size > 0)
+	{
+		size_t i = 0;
+		for (; i + 8 <= size; i += 8)
+		{
+			uint64_t word = 0;
+			std::memcpy(&word, data + i, 8);
+			h1 = (h1 ^ word) * 0x100000001b3ULL;
+			h2 = (h2 ^ word) * 0x94d049bb133111ebULL;
+			h2 ^= (h2 >> 31);
+		}
+		if (i < size)
+		{
+			uint64_t tail = 0;
+			std::memcpy(&tail, data + i, size - i);
+			h1 = (h1 ^ tail) * 0x100000001b3ULL;
+			h2 = (h2 ^ tail) * 0x94d049bb133111ebULL;
+			h2 ^= (h2 >> 31);
+		}
+	}
+	return WorldCacheKey{ size, h1, h2 };
+}
+
 } // namespace
+
+std::shared_ptr<const World> ReadCached(const uint8_t* data,
+										size_t size,
+										std::string& err,
+										std::vector<std::string>* warnings)
+{
+	err.clear();
+	if (warnings)
+		warnings->clear();
+	if (!data || size < 16)
+	{
+		err = "DFW file too small for 16-byte header";
+		return nullptr;
+	}
+
+	const WorldCacheKey key = ComputeWorldCacheKey(data, size);
+	auto& cache = GetWorldCache();
+	{
+		std::lock_guard<std::mutex> lock(cache.mtx);
+		if (cache.world && cache.key == key)
+			return cache.world;
+	}
+
+	auto parsed = std::make_shared<World>();
+	if (!ReadBytes(data, size, *parsed, err, warnings, ReadOptions{}))
+		return nullptr;
+
+	std::shared_ptr<const World> immutable = std::move(parsed);
+	std::shared_ptr<const World> evicted;
+	{
+		std::lock_guard<std::mutex> lock(cache.mtx);
+		evicted = std::move(cache.world);
+		cache.key = key;
+		cache.world = immutable;
+	}
+	evicted.reset();
+	return immutable;
+}
+
+void ClearWorldCache()
+{
+	auto& cache = GetWorldCache();
+	std::shared_ptr<const World> evicted;
+	{
+		std::lock_guard<std::mutex> lock(cache.mtx);
+		evicted = std::move(cache.world);
+		cache.key = WorldCacheKey{};
+	}
+	evicted.reset();
+}
 
 bool ReadCollisionBytes(const uint8_t* data,
 						size_t size,

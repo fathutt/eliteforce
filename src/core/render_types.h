@@ -290,6 +290,11 @@ typedef struct {
 	float		heightFogStartDist;
 	float		heightFogMaxOpacity;
 
+	// Per-frame EF2 world farplane fog override from cgame (ARCH-03).
+	qboolean	farplaneFogOverride;
+	float		farplaneFogDist;
+	float		farplaneFogColor[3];
+
 	// Per-frame right-visor impact chromatic aberration pulse (0..0.5, REF-04).
 	float		visorHitChromatic;
 

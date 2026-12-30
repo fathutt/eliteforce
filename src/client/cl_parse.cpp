@@ -47,13 +47,6 @@ void CL_ReceiveSnapshot( const df3LocalSnapshot_t &snap ) {
 	memcpy( newSnap.areamask, snap.areamask, sizeof( newSnap.areamask ) );
 	newSnap.ps = snap.ps;
 
-	newSnap.parseEntitiesNum = cl.parseEntitiesNum;
-	newSnap.numEntities = static_cast<int>( snap.entities.size() );
-	for ( const entityState_t &es : snap.entities ) {
-		cl.parseEntities[cl.parseEntitiesNum & (MAX_PARSE_ENTITIES - 1)] = es;
-		cl.parseEntitiesNum++;
-	}
-
 	// invalidate any skipped frame slots between previous and new messageNum
 	int oldMessageNum = cl.frame.messageNum + 1;
 	if ( newSnap.messageNum - oldMessageNum >= PACKET_BACKUP ) {

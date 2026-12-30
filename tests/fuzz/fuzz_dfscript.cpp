@@ -12,7 +12,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // parser, @include/@extend resolver, and script code grammar (AUD-08).
 
 #include "src/core/dfscript.h"
-#include "src/core/dfscript_code.h"
+#include "tools/migrate/dfscript_code.h"
 
 #include <cstddef>
 #include <cstdint>

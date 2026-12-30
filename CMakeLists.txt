@@ -609,12 +609,6 @@ set(SharedCommonFiles
 	"${SrcDir}/core/invindex.h"
 	"${CMAKE_BINARY_DIR}/src/core/q_version.h"
 	)
-set(SharedCommonSafeFiles
-	"${SrcDir}/core/safe/string.cpp"
-	"${SrcDir}/core/safe/string.h"
-	"${SrcDir}/core/safe/sscanf.h"
-	"${SrcDir}/core/safe/limited_vector.h"
-	)
 
 #=============================================================================
 #

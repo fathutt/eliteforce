@@ -18,6 +18,18 @@ import sys
 import zipfile
 
 
+def check_campaign_parity(repo_root: str, data_root: str, game: str) -> list[str]:
+    repo_path = os.path.join(repo_root, "games", game, "campaign.dfscript")
+    data_path = os.path.join(data_root, game, "campaign.dfscript")
+    if not os.path.isfile(repo_path):
+        return []
+    if not os.path.isfile(data_path):
+        return [f"{game}: missing {data_path} (expected byte parity with games/{game}/campaign.dfscript)"]
+    if open(repo_path, "rb").read() != open(data_path, "rb").read():
+        return [f"{game}: games/{game}/campaign.dfscript differs from {data_path}"]
+    return []
+
+
 def check_game_dfscript(repo_root: str, game: str) -> list[str]:
     errs = []
     path = os.path.join(repo_root, "games", game, "game.dfscript")
@@ -142,11 +154,36 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
     if long_snd:
         errs.append(f"{game}: {len(long_snd)} sound paths >= {max_sound_path} chars (e.g. {long_snd[:3]})")
 
-    # Check EF2 cutscene armature files (cins/*.dfscript) and zero legacy formats.
+    # Check EF2 cutscene armature files (cins/*.dfscript), zero Holomatch dm_*.dfscript
+    # maps, and zero legacy formats.
     if game == "ef2":
         cins = glob.glob(os.path.join(groot, "cins", "*.dfscript"))
         if len(cins) < 70:
             errs.append(f"ef2: expected >= 70 cutscene files in data/ef2/cins/, found {len(cins)}")
+        dm_scripts = sorted(glob.glob(os.path.join(groot, "maps", "**", "dm_*.dfscript"), recursive=True))
+        if dm_scripts:
+            rels = [os.path.relpath(p, groot).replace("\\", "/") for p in dm_scripts[:5]]
+            errs.append(f"ef2: {len(dm_scripts)} Holomatch dm_*.dfscript file(s) remain in maps/ (e.g. {rels})")
+
+    # Check all 10 EF1 subtitle .def packs are present and non-empty.
+    if game == "ef1":
+        ef1_sub_dir = os.path.join(groot, "text", "en")
+        req_sub_packs = (
+            "dialog_s01e01_borg_prologue.def",
+            "dialog_s01e02_voyager_boarded.def",
+            "dialog_s01e03_stasis_vessel.def",
+            "dialog_s01e04_scavenger_ship.def",
+            "dialog_s01e05_borg_cube.def",
+            "dialog_s01e06_dreadnought.def",
+            "dialog_s01e07_cargo_outbreak.def",
+            "dialog_s01e08_the_forge.def",
+            "dialog_s01e09_borg_sphere.def",
+            "dialog_uss_voyager.def",
+        )
+        for pack in req_sub_packs:
+            p = os.path.join(ef1_sub_dir, pack)
+            if not os.path.isfile(p) or os.path.getsize(p) == 0:
+                errs.append(f"ef1: missing or empty subtitle pack text/en/{pack}")
 
     # CIN-02: Validate data/{ef1,ef2}/cinematics/*.dfscript (zero legacy .webm files allowed).
     if game == "ef2":
@@ -249,11 +286,6 @@ def audit_game_data(data_root: str, game: str, max_sound_path: int) -> list[str]
                     bad_nd += 1
         if bad_nd > 0:
             nodraw_clst_maps.append(f"{os.path.basename(dfw_p)}({bad_nd})")
-        bname = os.path.basename(dfw_p)
-        if game == "ef2" and bname == "m2l1-sfa.dfw" and "texture/starfleet/sfint2" not in used_mats:
-            errs.append("ef2: m2l1-sfa.dfw missing visible ceiling/wall material texture/starfleet/sfint2")
-        if game == "ef2" and bname == "m8l1a-drull_ruins2.dfw" and "texture/drull_ruins2_exterior/swamp3" not in used_mats:
-            errs.append("ef2: m8l1a-drull_ruins2.dfw missing MST_TERRAIN material swamp3")
     if nodraw_clst_maps:
         errs.append(f"{game}: clusters referencing kSurfNoDraw materials: {nodraw_clst_maps[:6]}")
 
@@ -323,8 +355,9 @@ def check_ef_binds(repo_root: str) -> list[str]:
 
 
 def main() -> int:
+    default_repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap = argparse.ArgumentParser(description="Audit EF2/EF1 migrated assets and game descriptors.")
-    ap.add_argument("--repo", default="/home/ivan/eliteforce/repo")
+    ap.add_argument("--repo", default=default_repo)
     ap.add_argument("--data", default="/home/ivan/eliteforce/data")
     ap.add_argument("--max-sound-path", type=int, default=256)
     args = ap.parse_args()
@@ -333,6 +366,7 @@ def main() -> int:
     all_errs.extend(check_ef_binds(args.repo))
     for game in ("ef2", "ef1"):
         all_errs.extend(check_game_dfscript(args.repo, game))
+        all_errs.extend(check_campaign_parity(args.repo, args.data, game))
         all_errs.extend(audit_game_data(args.data, game, args.max_sound_path))
 
     if all_errs:

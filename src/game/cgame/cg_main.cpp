@@ -742,9 +742,6 @@ static void EvaluateEntityLerpPose( const hz_sv::EntitySnapshot &e,
 }
 std::vector<hz_sv::HitMarkEvent> gHitMarkScratch;
 uint32_t gScorchRng = 0x51A7F3C9u;
-bool gLastFarplaneFog = false;
-float gLastFarplaneDist = 0.0f;
-float gLastFarplaneColor[3] = { -1.0f, -1.0f, -1.0f };
 
 std::string NormalizeModelPath( const std::string &raw )
 {
@@ -2430,9 +2427,6 @@ void HzCg_Init()
 	gSoundtrack = Ef2Soundtrack{};
 	gPlayingMusicTrack.clear();
 	gLastMusicMood = -1;
-	gLastFarplaneFog = false;
-	gLastFarplaneDist = 0.0f;
-	gLastFarplaneColor[0] = gLastFarplaneColor[1] = gLastFarplaneColor[2] = -1.0f;
 }
 
 void HzCg_Shutdown()
@@ -2484,9 +2478,6 @@ void HzCg_Shutdown()
 	gSoundtrack = Ef2Soundtrack{};
 	gPlayingMusicTrack.clear();
 	gLastMusicMood = -1;
-	gLastFarplaneFog = false;
-	gLastFarplaneDist = 0.0f;
-	gLastFarplaneColor[0] = gLastFarplaneColor[1] = gLastFarplaneColor[2] = -1.0f;
 	gLoadedMap.clear();
 	gLastDialogPath.clear();
 	gLastObjHint.clear();
@@ -2707,33 +2698,14 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	vec3_t viewAng = { camOut.viewAng[0], camOut.viewAng[1], camOut.viewAng[2] };
 	const float fovX = camOut.fovX;
 
-	// Apply EF2 world farplane fog (CS_FOGINFO) dynamically via renderer globalFog slot.
-	if ( ps.valid )
+	// Apply EF2 world farplane fog (CS_FOGINFO) directly via typed refdef_t fields (ARCH-03).
+	if ( ps.valid && ps.farplaneFog && ps.farplaneDist > 16.0f )
 	{
-		const bool fogChanged = ( ps.farplaneFog != gLastFarplaneFog ) ||
-			( ps.farplaneFog && ( std::fabs( ps.farplaneDist - gLastFarplaneDist ) > 1.0f ||
-								  std::fabs( ps.farplaneColor[0] - gLastFarplaneColor[0] ) > 0.005f ||
-								  std::fabs( ps.farplaneColor[1] - gLastFarplaneColor[1] ) > 0.005f ||
-								  std::fabs( ps.farplaneColor[2] - gLastFarplaneColor[2] ) > 0.005f ) );
-		if ( fogChanged )
-		{
-			gLastFarplaneFog = ps.farplaneFog;
-			gLastFarplaneDist = ps.farplaneDist;
-			gLastFarplaneColor[0] = ps.farplaneColor[0];
-			gLastFarplaneColor[1] = ps.farplaneColor[1];
-			gLastFarplaneColor[2] = ps.farplaneColor[2];
-			if ( ps.farplaneFog && ps.farplaneDist > 16.0f )
-			{
-				char cmd[128];
-				std::snprintf( cmd, sizeof( cmd ), "fog %.4f %.4f %.4f %.0f\n",
-							   ps.farplaneColor[0], ps.farplaneColor[1], ps.farplaneColor[2], ps.farplaneDist );
-				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)cmd );
-			}
-			else
-			{
-				Trap( CG_SENDCONSOLECOMMAND, (intptr_t)"fog off\n" );
-			}
-		}
+		rd.farplaneFogOverride = qtrue;
+		rd.farplaneFogDist = ps.farplaneDist;
+		rd.farplaneFogColor[0] = ps.farplaneColor[0];
+		rd.farplaneFogColor[1] = ps.farplaneColor[1];
+		rd.farplaneFogColor[2] = ps.farplaneColor[2];
 	}
 	UpdateEf2AtmosphereAndLights( ps );
 	UpdateEpisodeAtmosphereAndCookies( sv, viewOrg, dtSec, camOut.hardCut, ps.valid && ps.useCamera, rd );
@@ -2752,6 +2724,7 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		AxisCopy( camOut.viewAxis, rd.viewaxis );
 	else
 		AnglesToAxis( viewAng, rd.viewaxis );
+	rd.viewContents = sv->PointLiquidContentsDf3( rd.vieworg );
 	VectorCopy( rd.vieworg, gFrameViewOrg );
 	AxisCopy( rd.viewaxis, gFrameViewAxis );
 	gFrameTimeUs = serverTimeUs;

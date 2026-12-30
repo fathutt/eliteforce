@@ -976,6 +976,11 @@ typedef struct trRefdef_s {
 	float				heightFogStartDist;
 	float				heightFogMaxOpacity;
 
+	// Per-frame EF2 world farplane fog override from cgame (ARCH-03).
+	qboolean			farplaneFogOverride;
+	float				farplaneFogDist;
+	float				farplaneFogColor[3];
+
 	// Per-frame right-visor impact chromatic aberration pulse (0..0.5, REF-04).
 	float				visorHitChromatic;
 
@@ -1380,6 +1385,11 @@ typedef struct world_s {
 	int			numfogs;
 	fog_t		*fogs;
 	int			globalFog;
+	int			farplaneFogSlot;
+	int			savedGlobalFog;
+	qboolean	farplaneFogActive;
+	qboolean	hasSavedGlobalFogData;
+	fog_t		savedGlobalFogData;
 
 
 	vec3_t		lightGridOrigin;
@@ -2611,6 +2621,7 @@ void RE_ExtinguishScreenLightAt( const vec3_t origin, float radius );
 void RE_RenderScene( const refdef_t *fd );
 void RE_BeginScene( const refdef_t *fd );
 void RE_EndScene( void );
+void R_ApplyFarplaneFogOverride( const trRefdef_t *rd );
 
 /*
 =============================================================

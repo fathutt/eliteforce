@@ -766,23 +766,22 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	if ( fileLen <= 0 || !rawBuf )
 		return qfalse;
 
-	dfw::World w;
 	std::string err;
 	std::vector<std::string> warnings;
-	dfw::ReadOptions readOpts;
-	readOpts.skipCollision = true;
-	const bool ok = dfw::ReadBytes( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, w, err, &warnings, readOpts );
+	const std::shared_ptr<const dfw::World> wPtr =
+		dfw::ReadCached( static_cast<const uint8_t *>( rawBuf ), (size_t)fileLen, err, &warnings );
 	FS_FreeFile( rawBuf );
 
 	for ( const auto &warn : warnings )
 		CL_RefPrintf( PRINT_WARNING, "WARNING: %s: %s\n", dfwPath.c_str(), warn.c_str() );
 
-	if ( !ok )
+	if ( !wPtr )
 	{
 		Com_Error( ERR_DROP, "RE_LoadWorldMap: %s: %s", dfwPath.c_str(), err.c_str() );
 		return qfalse;
 	}
 
+	const dfw::World &w = *wPtr;
 	R_FreeDfwWorldData( worldData );
 	worldData = {};
 	Q_strncpyz( worldData.name, dfwPath.c_str(), sizeof( worldData.name ) );
@@ -799,13 +798,13 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	if ( w.roof.width > 0 && w.roof.height > 0 &&
 		 w.roof.roofZ.size() == (size_t)w.roof.width * (size_t)w.roof.height )
 	{
-		dfwData->roof = std::move( w.roof );
+		dfwData->roof = w.roof;
 	}
 	else
 	{
 		dfw::BuildRoofDepthMap( w, dfwData->roof );
 	}
-	dfwData->instances = std::move( w.instances );
+	dfwData->instances = w.instances;
 	if ( !dfwData->instances.models.empty() )
 	{
 		dfwData->instanceModelHandles.resize( dfwData->instances.models.size(), 0 );
@@ -1346,11 +1345,11 @@ qboolean R_TryLoadDfwWorldMap( const char *name, world_t &worldData, int index )
 	}
 
 	// 8. Save BVHs into worldData.dfw
-	dfwData->clusterBvh = std::move( w.clusterBvh );
-	dfwData->clusterOrder = std::move( w.clusterOrder );
-	dfwData->areaCells = std::move( w.areas.cells );
-	dfwData->areaBvh = std::move( w.areas.bvh );
-	dfwData->areaOrder = std::move( w.areas.cellOrder );
+	dfwData->clusterBvh = w.clusterBvh;
+	dfwData->clusterOrder = w.clusterOrder;
+	dfwData->areaCells = w.areas.cells;
+	dfwData->areaBvh = w.areas.bvh;
+	dfwData->areaOrder = w.areas.cellOrder;
 
 	// 8b. Precompute per-cluster (visCluster, area) overlap lists for PVS/areamask culling.
 	//     Query actual LOD0 triangle AABBs rather than the merged cluster AABB so sealed rooms
@@ -3352,6 +3351,7 @@ void RE_LoadWorldMap( const char *name )
 {
 	R_SetUsingCachedMap( qtrue );
 	RE_LoadWorldMap_Actual( name, s_worldData, 0 );
+	dfw::ClearWorldCache();
 
 #ifdef VK_CUBEMAP
 	if ( vk.cubemapActive && tr.numCubemaps )

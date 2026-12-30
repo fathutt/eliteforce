@@ -9,11 +9,9 @@ from pathlib import Path, PurePosixPath
 class Watched:
     """One directory, and every CMakeLists that is allowed to build out of it.
 
-    Usually that is one file. src/core is the exception and the reason this
-    takes a list: its sources are split four ways - the engine builds most of
-    them, the renderer builds matcomp.cpp, and both game libraries build
-    tri_coll_test.cpp - so asking any single list about that directory would
-    report the other three lists' files as unbuilt.
+    Usually that is one file. Shared directories such as src/core, src/asset,
+    and src/server are compiled into more than one target, so asking a single
+    CMakeLists about them would report the other targets' files as unbuilt.
     """
 
     def __init__(self, cmake, root: str, prefix: str, skip=()):
@@ -62,14 +60,19 @@ SKIP_DIRS = {"third_party", ".git"}
 WATCHED = [
     Watched("src/render/vulkan/CMakeLists.txt", "src/render/vulkan", "${SrcDir}",
             skip={"shaders"}),
+    Watched("src/render/vulkan/CMakeLists.txt", "src/render/common", "${SrcDir}"),
     Watched("src/game/sim/CMakeLists.txt", "src/game/sim", "${GameDir}/sim"),
     Watched("src/game/CMakeLists.txt", "src/game/cgame", "${GameDir}"),
-    # tri_coll_test.cpp is an unused JA gamecode leftover pending src/ cleanup.
     Watched(["src/CMakeLists.txt", "src/render/vulkan/CMakeLists.txt",
              "src/game/CMakeLists.txt", "CMakeLists.txt",
              "tools/migrate/CMakeLists.txt", "tests/CMakeLists.txt"],
-            "src/core", "${SrcDir}", skip={"tri_coll_test.cpp"}),
+            "src/core", "${SrcDir}"),
     Watched(["src/CMakeLists.txt", "tools/convert/CMakeLists.txt"], "src/asset", "${SrcDir}"),
+    Watched(["src/CMakeLists.txt", "src/game/sim/CMakeLists.txt"], "src/server", "${SrcDir}"),
+    Watched("src/CMakeLists.txt", "src/client", "${SrcDir}"),
+    Watched("src/CMakeLists.txt", "src/audio", "${SrcDir}"),
+    Watched("src/CMakeLists.txt", "src/ui", "${SrcDir}"),
+    Watched("src/CMakeLists.txt", "src/platform", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/dffx", "${SrcDir}"),
     Watched("CMakeLists.txt", "src/physics", "${SrcDir}"),
 ]

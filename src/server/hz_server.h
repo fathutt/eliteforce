@@ -416,6 +416,7 @@ public:
 	const std::vector<std::string>& LogLines() const;
 	const WorldCollision& World() const;
 	int PointContents(const float p[3]) const;
+	int PointLiquidContentsDf3(const float p[3]) const;
 	const dfo_model::ModelRegistry& Models() const;
 	dfo_model::ModelRegistry& ModelsMutable();
 	bool EnsureModelAnimLoaded(int modelIndex, int animNum);

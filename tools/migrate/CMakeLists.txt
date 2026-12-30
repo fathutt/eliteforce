@@ -22,12 +22,12 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/patch_tess.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/text_def.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/tiki_fx_convert.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/dfscript_code.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/script_vm.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 	"${CMAKE_SOURCE_DIR}/src/asset/dfm.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/dfm_load.cpp"
-	"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 	"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
-	"${CMAKE_SOURCE_DIR}/src/core/script_vm.cpp"
 	)
 set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 target_include_directories(df3migrate PRIVATE

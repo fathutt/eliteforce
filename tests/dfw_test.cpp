@@ -542,7 +542,7 @@ void TestFmt15SchemaCleanups()
 	Check(dfw::CanonicalizePath("textures/skies/yavin") == "texture/skies/yavin",
 		  "FMT-15 CanonicalizePath sky path");
 
-	// 2. Legacy entity text -> typed dfw::Entity with G_Spawn alias normalization and *N -> submodelIdx
+	// 2. Legacy entity text -> typed dfw::Entity preserving EF1/EF2 keys verbatim and *N -> submodelIdx
 	const std::string legacyEnts =
 		"{\n"
 		"\"classname\" \"worldspawn\"\n"
@@ -556,11 +556,14 @@ void TestFmt15SchemaCleanups()
 		"\"model\" \"*3\"\n"
 		"\"origin\" \"128 -64 32.5\"\n"
 		"\"spawnflags\" \"4\"\n"
+		"\"speed\" \"2.5\"\n"
 		"\"duration\" \"2.5\"\n"
 		"\"linear\" \"1\"\n"
 		"\"hiderange\" \"512\"\n"
 		"\"fxfile2\" \"env/custom_impact\"\n"
 		"\"soundGroup\" \"door_sound\"\n"
+		"\"weapon\" \"phaser\"\n"
+		"\"fov\" \"90\"\n"
 		"\"startRGBA\" \"1 0.5 0.25 1\"\n"
 		"}\n";
 
@@ -571,26 +574,27 @@ void TestFmt15SchemaCleanups()
 	{
 		const auto& worldEnt = ents[0];
 		Check(worldEnt.classname == "worldspawn" && worldEnt.submodelIdx == -1, "FMT-15 worldspawn header");
-		bool foundMessage = false, foundGrid = false, foundJunk = false;
+		bool foundMapname = false, foundGrid = false, foundJunk = false;
 		for (const auto& p : worldEnt.props)
 		{
 			if (p.key == "autobound" || p.key == "groupname")
 				foundJunk = true;
-			if (p.key == "message" && p.type == dfw::EntityPropType::String && p.strVal == "Yavin Swamp")
-				foundMessage = true;
+			if (p.key == "mapname" && p.type == dfw::EntityPropType::String && p.strVal == "Yavin Swamp")
+				foundMapname = true;
 			if (p.key == "gridsize" && p.type == dfw::EntityPropType::Vec3 &&
 				std::fabs(p.vecVal[2] - 128.0f) < 1e-4f)
 				foundGrid = true;
 		}
 		Check(!foundJunk, "FMT-15 strips Radiant-only autobound/groupname");
-		Check(foundMessage, "FMT-15 normalizes mapname -> message");
+		Check(foundMapname, "ARCH-03 preserves mapname verbatim without JA aliasing");
 		Check(foundGrid, "FMT-15 infers Vec3 type for gridsize");
 
 		const auto& door = ents[1];
 		Check(door.classname == "func_door" && door.submodelIdx == 3,
 			  "FMT-15 extracts '*3' into explicit submodelIdx == 3");
 		bool foundStarModel = false, foundOrigin = false, foundFlags = false, foundSpeed = false;
-		bool foundLinear = false, foundRadius = false, foundCamGroup = false, foundPain = false, foundRgba = false;
+		bool foundDuration = false, foundLinear = false, foundHideRange = false, foundFxFile2 = false;
+		bool foundSoundGroup = false, foundWeapon = false, foundFov = false, foundRgba = false;
 		for (const auto& p : door.props)
 		{
 			if (p.key == "model")
@@ -602,22 +606,28 @@ void TestFmt15SchemaCleanups()
 				foundFlags = true;
 			if (p.key == "speed" && p.type == dfw::EntityPropType::Float && std::fabs(p.vecVal[0] - 2.5f) < 1e-4f)
 				foundSpeed = true;
-			if (p.key == "alt_fire" && p.type == dfw::EntityPropType::Int && p.intVal == 1)
+			if (p.key == "duration" && p.type == dfw::EntityPropType::String && p.strVal == "2.5")
+				foundDuration = true;
+			if (p.key == "linear" && p.type == dfw::EntityPropType::String && p.strVal == "1")
 				foundLinear = true;
-			if (p.key == "radius" && p.type == dfw::EntityPropType::Float && std::fabs(p.vecVal[0] - 512.0f) < 1e-4f)
-				foundRadius = true;
-			if (p.key == "cameraGroup" && p.strVal == "env/custom_impact")
-				foundCamGroup = true;
-			if (p.key == "paintarget" && p.strVal == "door_sound")
-				foundPain = true;
+			if (p.key == "hiderange" && p.type == dfw::EntityPropType::String && p.strVal == "512")
+				foundHideRange = true;
+			if (p.key == "fxfile2" && p.strVal == "env/custom_impact")
+				foundFxFile2 = true;
+			if (p.key == "soundGroup" && p.strVal == "door_sound")
+				foundSoundGroup = true;
+			if (p.key == "weapon" && p.strVal == "phaser")
+				foundWeapon = true;
+			if (p.key == "fov" && p.type == dfw::EntityPropType::String && p.strVal == "90")
+				foundFov = true;
 			if (p.key == "startRGBA" && p.type == dfw::EntityPropType::Vec4 &&
 				std::fabs(p.vecVal[1] - 0.5f) < 1e-4f)
 				foundRgba = true;
 		}
 		Check(!foundStarModel, "FMT-15 removes legacy '*3' model prop");
-		Check(foundOrigin && foundFlags && foundSpeed && foundLinear && foundRadius && foundCamGroup && foundPain &&
-				  foundRgba,
-			  "FMT-15 normalizes all G_Spawn aliases with typed payloads");
+		Check(foundOrigin && foundFlags && foundSpeed && foundDuration && foundLinear && foundHideRange &&
+				  foundFxFile2 && foundSoundGroup && foundWeapon && foundFov && foundRgba,
+			  "ARCH-03 preserves EF1/EF2 entity keys verbatim with typed payloads");
 	}
 
 	// 3. Round-trip v2 binary ENTS + Bool prop + canonical paths + header major == 2
@@ -868,6 +878,34 @@ void TestSkipGeometryReadOption()
 	Check(dstNoCol.entities == src.entities && dstNoCol.lights.size() == src.lights.size(), "REF-01 skipCollision preserves ENTS/LITS");
 }
 
+void TestWorldCache()
+{
+	dfw::ClearWorldCache();
+	dfw::World srcA = MakeSampleWorld();
+	dfw::World srcB = MakeSampleWorld();
+	srcB.info.distanceCull = 9001.0f;
+
+	std::vector<uint8_t> bytesA, bytesB;
+	std::string err;
+	Check(dfw::WriteBytes(srcA, bytesA, err), "ARCH-03 cache WriteBytes A succeeds");
+	Check(dfw::WriteBytes(srcB, bytesB, err), "ARCH-03 cache WriteBytes B succeeds");
+
+	auto w1 = dfw::ReadCached(bytesA.data(), bytesA.size(), err);
+	auto w2 = dfw::ReadCached(bytesA.data(), bytesA.size(), err);
+	Check(w1 != nullptr && w2 != nullptr && w1.get() == w2.get(),
+		  "ARCH-03 ReadCached returns same shared World instance on hit");
+
+	auto w3 = dfw::ReadCached(bytesB.data(), bytesB.size(), err);
+	Check(w3 != nullptr && w3.get() != w1.get() && std::fabs(w3->info.distanceCull - 9001.0f) < 1e-4f,
+		  "ARCH-03 ReadCached parses distinct buffer on content change");
+
+	dfw::ClearWorldCache();
+	auto w4 = dfw::ReadCached(bytesB.data(), bytesB.size(), err);
+	Check(w4 != nullptr && w4.get() != w3.get(),
+		  "ARCH-03 ClearWorldCache drops cached World entry");
+	dfw::ClearWorldCache();
+}
+
 } // namespace
 
 int main()
@@ -881,6 +919,7 @@ int main()
 	TestFmt15SchemaCleanups();
 	TestOrbitalPlanetSkyRoundTrip();
 	TestSkipGeometryReadOption();
+	TestWorldCache();
 
 	if (gFailures != 0)
 	{

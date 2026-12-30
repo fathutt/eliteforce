@@ -1732,6 +1732,8 @@ const void	*RB_DrawSurfs( const void *data ) {
 	backEnd.refdef = cmd->refdef;
 	backEnd.viewParms = cmd->viewParms;
 
+	R_ApplyFarplaneFogOverride( &backEnd.refdef );
+
 	backEnd.hasRefractionSurfaces = qfalse;
 	backEnd.hasForceSight = qfalse;
 

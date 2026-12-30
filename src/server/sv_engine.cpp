@@ -32,6 +32,7 @@ later version".
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -247,17 +248,18 @@ void SendGamestateToClient()
 
 	df3SvToClMsg_t msg;
 	msg.kind = df3SvToClKind::Gamestate;
-	msg.gamestate.serverCommandSequence = gServerCmdSeq;
+	msg.gamestate = std::make_unique<df3LocalGamestate_t>();
+	msg.gamestate->serverCommandSequence = gServerCmdSeq;
 
 	char sysInfo[MAX_INFO_STRING] = {};
 	Info_SetValueForKey( sysInfo, "sv_serverid", va( "%i", gServerId ) );
 	Info_SetValueForKey( sysInfo, "devMode", va( "%i", Cvar_VariableIntegerValue( "devMode" ) ) );
-	msg.gamestate.levelState.systemInfo = sysInfo;
+	msg.gamestate->levelState.systemInfo = sysInfo;
 
 	char srvInfo[MAX_INFO_STRING] = {};
 	Info_SetValueForKey( srvInfo, "mapname", st.mapName.c_str() );
 	Info_SetValueForKey( srvInfo, "sv_maxclients", "1" );
-	msg.gamestate.levelState.serverInfo = srvInfo;
+	msg.gamestate->levelState.serverInfo = srvInfo;
 
 	gLastSnapTimeUs = 0;
 	LocalLink_SendToClient( std::move( msg ) );

@@ -248,14 +248,6 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	source_group("common" FILES ${EngineCommonFiles})
 	set(EngineFiles ${EngineFiles} ${EngineCommonFiles})
 
-	set(EngineCommonSafeFiles
-		"${SrcDir}/core/safe/files.cpp"
-		"${SrcDir}/core/safe/files.h"
-		${SharedCommonSafeFiles}
-		)
-	source_group("common/safe" FILES ${EngineCommonSafeFiles})
-	set(EngineFiles ${EngineFiles} ${EngineCommonSafeFiles})
-
 
 	# Server files (direct game simulation host via hazard_server_host)
 	set(EngineServerFiles

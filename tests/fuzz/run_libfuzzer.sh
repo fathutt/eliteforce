@@ -79,6 +79,6 @@ build_and_run dfl \
 build_and_run dfscript \
     "$ROOT/tests/fuzz/fuzz_dfscript.cpp" \
     "$ROOT/src/core/dfscript.cpp" \
-    "$ROOT/src/core/dfscript_code.cpp"
+    "$ROOT/tools/migrate/dfscript_code.cpp"
 
 echo "ALL LIBFUZZER TARGETS PASSED"

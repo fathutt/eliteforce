@@ -1414,17 +1414,7 @@ void TestRof()
     CHECK(ReadRof(v1.data(), v1.size(), rof, err) && rof.frameMs == 100 && rof.frames.size() == 1);
 }
 
-std::string ReadWholeFile(const std::filesystem::path& p)
-{
-    std::ifstream f(p, std::ios::binary);
-    if (!f)
-        return "";
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
-}
-
-void TestGameDefs(const std::filesystem::path& sharedDir)
+void TestGameDefs()
 {
     const std::string gameHeader =
         "@version 1\n"
@@ -1515,8 +1505,7 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
     CHECK(ConvertSabersToDfscript(saberSrc, out, err));
     CHECK(validateSection(out, desc) && desc.counts.sabers == 1);
 
-    // 4. Legacy vehicle converters are disabled (REF-08); NPCs (.npc) converter stays active,
-    // plus validation of the migrated games/shared/template/**/*.dfscript files.
+    // 4. Legacy vehicle converters are disabled (REF-08); NPCs (.npc) converter stays active.
     {
         const std::string vwpText =
             "atst_drivable_main {\n"
@@ -1548,23 +1537,6 @@ void TestGameDefs(const std::filesystem::path& sharedDir)
             "}\n";
         CHECK(ConvertActorsToDfscript(npcText, out, err));
         CHECK(validateSection(out, desc) && desc.counts.templates == 1);
-    }
-    if (!sharedDir.empty())
-    {
-        const char* kSharedScripts[] = {
-            "template/npcs/atst_drivable.dfscript",
-            "template/vehicles/atst_drivable.dfscript",
-            "template/vehicles/weapons/atst_drivable_main.dfscript",
-            "template/vehicles/weapons/atst_drivable_side.dfscript",
-        };
-        for (const char* rel : kSharedScripts)
-        {
-            const std::string text = ReadWholeFile(sharedDir / rel);
-            CHECK(!text.empty());
-            dfscript::File parsed;
-            CHECK(dfscript::Parse(text.c_str(), text.size(), rel, parsed, err));
-            CHECK(parsed.kind == dfscript::Kind::Data);
-        }
     }
 }
 
@@ -1991,7 +1963,6 @@ int main(int argc, char** argv)
     namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path root = (argc > 1) ? fs::path(argv[1]) : fs::temp_directory_path(ec) / "df3_migrate_test";
-    const fs::path sharedDir = (argc > 2) ? fs::path(argv[2]) : fs::path();
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);
 
@@ -2011,7 +1982,7 @@ int main(int argc, char** argv)
     TestOwnClipsOrder();
     TestSkins();
     TestRof();
-    TestGameDefs(sharedDir);
+    TestGameDefs();
     TestTextDefConverters();
     TestSkyFromShaderText();
     TestIbiToDfscript();

@@ -407,23 +407,18 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBuildRdVulkan=ON
-          cmake --build build --target df3.x86_64 jagamex86_64 \
-            jogamex86_64 rdsp-vulkan_x86_64 manifest --parallel
+          cmake --build build --target hazard df3convert df3bake df3migrate manifest --parallel
 
-      # What this build produced under base/, and one command that turns the
-      # build directory into a folder somebody can run the game from.
-      #
-      # Named explicitly in the build above, and that is the point rather than
-      # housekeeping: this job builds a list of targets rather than everything,
-      # so a data target left off the list is a data target CI never produces -
-      # which is one step away from the failure this whole block exists for.
+      # What this build produced under assets/ and data/, and one command that
+      # turns the build directory into a folder somebody can run the game from.
       - name: A folder somebody can run the game from
         run: |
           python3 tools/package/manifest.py --check build/assets
           python3 tools/package/assemble.py --build build --out dist --quiet
           python3 tools/package/manifest.py --check dist/assets
-          test -f dist/df3.x86_64
-          ls dist/*game*.so
+          test -f dist/hazard
+          test -f dist/data/ef1/game.dfscript
+          test -f dist/data/ef2/game.dfscript
 
       # No GPU and no retail assets, and neither is needed to answer what this
       # asks: does the engine still draw frames on this renderer, and does the
@@ -522,7 +517,7 @@ jobs:
       # that corrupted the heap on every JK2 shutdown.
       - name: The same frames, as Jedi Outcast
         env:
-          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_GAME: ef1
           DF3_SMOKE_DISPLAY: ':96'
         run: bash tools/verify/smoke_headless.sh build
 
@@ -827,7 +822,7 @@ jobs:
       # SET_DISMEMBERABLE about Tavion and Desann in the first place.
       - name: Who the story wants back in one piece, in Outcast
         env:
-          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_GAME: 'ef1'
           DF3_SMOKE_LIMBS: '1'
           DF3_SMOKE_DISPLAY: ':93'
           DF3_SMOKE_TIMEOUT: '900'
@@ -846,7 +841,7 @@ jobs:
 
       - name: A cutscene ended by holding a key, in Outcast
         env:
-          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_GAME: 'ef1'
           DF3_SMOKE_CUTSCENE: '1'
           DF3_SMOKE_DISPLAY: ':95'
         run: bash tools/verify/smoke_headless.sh build
@@ -907,7 +902,7 @@ jobs:
 
       - name: Two maps back-to-back without unloading the game library, in Outcast
         env:
-          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_GAME: ef1
           DF3_SMOKE_LEAN: '1'
           DF3_SMOKE_LEVELRESET: '1'
         run: bash tools/verify/smoke_headless.sh build
@@ -917,7 +912,7 @@ jobs:
 
       - name: ERR_DROP recovery mid-tick, on map load, and on corrupt save load, in Outcast
         env:
-          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_GAME: ef1
         run: bash tools/verify/smoke_errdrop.sh build
 
       # The three selection overlays, which before UI-89 were drawn by no path
@@ -1078,7 +1073,7 @@ jobs:
       - name: The same scripts, as Jedi Outcast
         env:
           DF3_SMOKE_SCRIPT: '1'
-          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_GAME: 'ef1'
           DF3_SMOKE_DISPLAY: ':108'
           DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
@@ -1264,7 +1259,7 @@ jobs:
 
       - name: The same screens as Jedi Outcast
         env:
-          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_GAME: 'ef1'
           DF3_SMOKE_RMLSETTINGS: '1'
           DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
@@ -1383,7 +1378,7 @@ jobs:
       - name: A game saved and loaded, as Jedi Outcast
         env:
           DF3_SMOKE_SAVELOAD: '1'
-          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_GAME: ef1
           DF3_SMOKE_DISPLAY: ':65'
         run: bash tools/verify/smoke_headless.sh build
 
@@ -1395,11 +1390,10 @@ jobs:
           DF3_REPLAY_DISPLAY: ':115'
         run: bash tools/verify/smoke_replay.sh build
 
-      # The same tape as Jedi Outcast - possible since save format 17 gave both
-      # games one chunk framing.
+      # The same tape under ef1.
       - name: One tape, recorded and played back, as Jedi Outcast
         env:
-          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_GAME: ef1
           DF3_SMOKE_DISPLAY: ':116'
           DF3_REPLAY_DISPLAY: ':117'
         run: bash tools/verify/smoke_replay.sh build
@@ -1513,9 +1507,8 @@ jobs:
           cmake -B build-san -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             -DDF3_ENABLE_ASAN=ON -DDF3_ENABLE_UBSAN=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
-            -DBuildRdVulkan=ON -DBuildJOGame=OFF
-          cmake --build build-san --target df3.x86_64 jagamex86_64 \
-            rdsp-vulkan_x86_64 --parallel
+            -DBuildRdVulkan=ON
+          cmake --build build-san --target hazard manifest --parallel
 
       # The one step that still switches the validation layer off, and the only
       # reason is arithmetic: the sanitizers already multiply the run and the

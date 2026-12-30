@@ -631,8 +631,8 @@ void CL_ProcessLocalMessage( const df3SvToClMsg_t &msg ) {
 		return;
 
 	case df3SvToClKind::Gamestate:
-		if ( cls.state >= CA_CONNECTED ) {
-			CL_ReceiveGamestate( msg.gamestate );
+		if ( cls.state >= CA_CONNECTED && msg.gamestate ) {
+			CL_ReceiveGamestate( *msg.gamestate );
 		}
 		return;
 

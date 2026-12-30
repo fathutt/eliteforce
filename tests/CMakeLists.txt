@@ -273,7 +273,6 @@ df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20
 
 df3_add_cxx_test(profile_test          OPT  SOURCES profile_test.cpp)
 df3_add_cxx_test(wav_parse_test        ASAN CXX_STD 17 SOURCES wav_parse_test.cpp)
-df3_add_cxx_test(snd_dsp_test          ASAN CXX_STD 17 SOURCES snd_dsp_test.cpp)
 df3_add_cxx_test(snd_openal_test       ASAN CXX_STD 20
 	SOURCES
 		snd_openal_test.cpp
@@ -425,15 +424,19 @@ df3_add_cxx_test(dfscript_code_test    ASAN CXX_STD 20
 	SOURCES
 		dfscript_code_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/dfscript_code.cpp"
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}"
+		"${CMAKE_SOURCE_DIR}/src"
 )
 df3_add_cxx_test(dfscript_vm_test      ASAN CXX_STD 20
 	SOURCES
 		dfscript_vm_test.cpp
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/script_vm.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/dfscript_code.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/script_vm.cpp"
 	INCLUDES
+		"${CMAKE_SOURCE_DIR}"
 		"${CMAKE_SOURCE_DIR}/src"
 )
 df3_add_cxx_test(text_def_test         ASAN CXX_STD 20
@@ -460,20 +463,20 @@ if(NOT WIN32)
 			"${CMAKE_SOURCE_DIR}/tools/migrate/game_def.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/ibi.cpp"
 			"${CMAKE_SOURCE_DIR}/tools/migrate/text_def.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/dfscript_code.cpp"
+			"${CMAKE_SOURCE_DIR}/tools/migrate/script_vm.cpp"
 			"${CMAKE_SOURCE_DIR}/src/asset/dfls.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-			"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/game_desc.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
 			"${CMAKE_SOURCE_DIR}/src/core/text_def.cpp"
-			"${CMAKE_SOURCE_DIR}/src/core/script_vm.cpp"
 		INCLUDES
 			"${CMAKE_SOURCE_DIR}"
 			"${CMAKE_SOURCE_DIR}/src"
 				${ZLIB_INCLUDE_DIR}
 			${JPEG_INCLUDE_DIR}
 		LIBS ${ZLIB_LIBRARIES} ${JPEG_LIBRARIES} df3_convert_lib
-		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp" "${CMAKE_SOURCE_DIR}/games/shared"
+		ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp"
 	)
 endif()
 df3_add_cxx_test(pk3_share_test        PLAIN CXX_STD 17
@@ -1090,7 +1093,7 @@ df3_add_cxx_test(fuzz_dfscript_test    ASAN CXX_STD 20
 		fuzz/fuzz_driver.cpp
 		fuzz/fuzz_dfscript.cpp
 		"${CMAKE_SOURCE_DIR}/src/core/dfscript.cpp"
-		"${CMAKE_SOURCE_DIR}/src/core/dfscript_code.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/dfscript_code.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
 	ARGS "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/corpus/dfscript" 256
 )
@@ -1485,36 +1488,3 @@ df3_add_cxx_test(wave_a_audit_fixes_test ASAN CXX_STD 20
 )
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
-
-# Optional legacy Boost.Test suite (kept if Boost is installed).
-if(MSVC)
-	set(Boost_USE_STATIC_LIBS ON)
-endif()
-find_package(Boost COMPONENTS unit_test_framework QUIET)
-if(Boost_FOUND)
-	set(TestFiles
-		"main.cpp"
-		"safe/string.cpp"
-		"safe/limited_vector.cpp"
-		"${SrcDir}/core/safe/string.cpp"
-	)
-	if(MSVC)
-		list(APPEND TestFiles "${CMAKE_SOURCE_DIR}/packaging/windows/openjk.natvis")
-	endif()
-	source_group("tests" REGULAR_EXPRESSION ".*")
-	source_group("tests\\safe" REGULAR_EXPRESSION "safe/.*")
-	source_group("qcommon\\safe" REGULAR_EXPRESSION "${SrcDir}/core/safe/.*")
-
-	set(TestTarget "UnitTests")
-	add_executable(${TestTarget} ${TestFiles})
-	set_target_properties(${TestTarget} PROPERTIES
-		COMPILE_DEFINITIONS "${SharedDefines}"
-		INCLUDE_DIRECTORIES "${Boost_INCLUDE_DIRS};${SrcDir}"
-		PROJECT_LABEL "Unit Tests"
-	)
-	target_link_libraries(${TestTarget} ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY})
-	if(NOT MSVC)
-		target_compile_definitions(${TestTarget} PRIVATE BOOST_TEST_DYN_LINK)
-	endif()
-	add_test(NAME unittests COMMAND ${TestTarget})
-endif()

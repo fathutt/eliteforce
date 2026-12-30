@@ -1,21 +1,10 @@
-# Produces something that can actually be run.
+# Produces a runnable Hazard Engine package (Windows x64 and Linux x64).
 #
-# Everything is built from this repository now. Until phase 2 bring-up landed
-# the renderer could only be compiled inside a checkout of the fork it came
-# from, and this workflow synced it there; that is gone along with the harness.
-# The output is one directory holding both engines, both gamecode libraries,
-# the launcher that chooses between them, and the shader pak the renderer loads
-# at startup.
-#
-# Both games, which needed saying because it was not always true here. The
-# Outcast engine was switched off in the configure step below while it was
-# being brought up, and stayed off after it started working - so the ci
-# workflow, which builds with the defaults, produced a package containing the
-# Outcast build while THIS workflow, the one whose output people actually
-# install, did not. Two artifacts of the same commit disagreeing about what the
-# project contains is worse than either answer. There is one engine binary now
-# and the disagreement can only be about the gamecode, which is why both
-# modules are still named here.
+# Everything is built from this repository: the monolithic `hazard` / `hazard.exe`
+# binary (with the simulation module and Vulkan 1.3 renderer linked statically),
+# tools (`df3convert`, `df3bake`, and `df3migrate` on Linux), runtime assets
+# (`assets/shaders.pak`, fonts, RML UI, icons, text), and per-game manifests
+# (`data/{ef1,ef2}/game.dfscript`, `campaign.dfscript`).
 
 name: engine
 
@@ -125,9 +114,8 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/package"
             -DBuildPortableVersion=OFF
             -DBuildEngine=ON
-            -DBuildJAGame=ON
+            -DBuildGame=ON
             -DBuildRdVulkan=ON
-            -DBuildJOGame=ON
             -DDF3_VK_TRACE="${{ inputs.trace && 'ON' || 'OFF' }}"
             -DCMAKE_C_COMPILER_LAUNCHER=sccache
             -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
@@ -213,13 +201,13 @@ jobs:
           fi
 
           python3 df3/tools/package/assemble.py \
-            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/DF3" \
+            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/Hazard" \
             --shaders "$GITHUB_WORKSPACE/pak/shaders.pak" --quiet
 
       - name: Verify and stamp package
         shell: bash
         run: |
-          tree=$(find "$GITHUB_WORKSPACE/package" -maxdepth 2 -type d -name DF3 | head -1)
+          tree=$(find "$GITHUB_WORKSPACE/package" -maxdepth 2 -type d -name Hazard | head -1)
           if [ -z "$tree" ]; then
               echo "install tree not found under $GITHUB_WORKSPACE/package" >&2
               echo "what is there:" >&2
@@ -227,13 +215,21 @@ jobs:
               exit 1
           fi
           test -f "$tree/assets/shaders.pak"
+          test -f "$tree/data/ef1/game.dfscript"
+          test -f "$tree/data/ef2/game.dfscript"
+
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then
+              test -f "$tree/hazard.exe"
+          else
+              test -f "$tree/hazard"
+          fi
 
           {
               git -C df3 rev-parse HEAD
               date -u +"%Y-%m-%dT%H:%M:%SZ"
               echo "package: ${{ matrix.name }}"
               echo "trace: ${{ inputs.trace && 'on' || 'off' }}"
-          } > "$tree/df3-build.txt"
+          } > "$tree/hazard-build.txt"
 
           python3 df3/tools/package/manifest.py --check "$tree/assets"
 
@@ -252,6 +248,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: df3-engine-${{ matrix.name }}${{ inputs.trace && '-trace' || '' }}
+          name: hazard-engine-${{ matrix.name }}${{ inputs.trace && '-trace' || '' }}
           path: ${{ env.PACKAGE_DIR }}
           if-no-files-found: error

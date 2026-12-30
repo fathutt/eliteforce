@@ -8,7 +8,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-#include "core/script_vm.h"
+#include "script_vm.h"
 
 #include <algorithm>
 #include <cctype>

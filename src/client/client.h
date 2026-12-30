@@ -46,9 +46,6 @@ typedef struct {
 	int				cmdNum;			// the next cmdNum the server is expecting
 	playerState_t	ps;						// complete information about the current player at this time
 
-	int				numEntities;			// all of the entities that need to be presented
-	int				parseEntitiesNum;		// at the time of this snapshot
-
 	int				serverCommandNum;		// execute all commands up to this before
 											// making the snapshot current
 } clSnapshot_t;
@@ -63,12 +60,6 @@ new gamestate_t, potentially several times during an established connection
 
 =============================================================================
 */
-
-// the parseEntities array must be large enough to hold PACKET_BACKUP frames of
-// entities, so that when a delta compressed message arives from the server
-// it can be un-deltad from the original
-// Must be a power of 2 holding multiple full MAX_SNAPSHOT_ENTITIES (4096) snapshots.
-#define MAX_PARSE_ENTITIES	32768
 
 extern int g_console_field_width;
 
@@ -87,8 +78,6 @@ typedef struct {
 	qboolean	newSnapshots;		// set on parse, cleared when CL_AdjustTimeDelta looks at it
 
 	char		mapname[MAX_QPATH];	// extracted from ServerInfo
-
-	int			parseEntitiesNum;	// index (not anded off) into cl_parse_entities[]
 
 	int			mouseDx[2], mouseDy[2];	// added to by mouse events
 	int			mouseIndex;
@@ -116,8 +105,6 @@ typedef struct {
 
 	// big stuff at end of structure so most offsets are 15 bits or less
 	clSnapshot_t	frames[PACKET_BACKUP];
-
-	entityState_t	parseEntities[MAX_PARSE_ENTITIES];
 
 	//DJC added - making force powers in single player work like those in
 	//multiplayer.  This makes hot swapping code more portable.

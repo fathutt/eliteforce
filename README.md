@@ -16,13 +16,13 @@ retail assets live in this repository.
 
 | | |
 |---|---|
-| Campaigns | Season 1 (*USS Voyager*, 9 episodes + hub) and Season 2 (*USS Enterprise-E*, 9 episodes + hub) from one binary (`hazard` / `hazard.exe`) |
-| Renderer | Vulkan 1.3 PBR: HDR `.dfl` lightmaps, `.ktx2` IBL, POM, SSS, refraction glass, Bloom, DoF, GTAO, volumetric height fog, light cookies, orbital sky |
+| Campaigns | 20 stitched worlds -- Season 1 (*USS Voyager*, 9 episodes + Virtual Voyager hub) and Season 2 (*USS Enterprise-E*, 9 episodes + Enterprise-E hub) from one binary (`hazard` / `hazard.exe`) |
+| Renderer | Vulkan 1.3 PBR: HDR `.dfl` lightmaps, `.ktx2` IBL, POM, SSS, refraction glass, Bloom, DoF, GTAO, volumetric height fog, light cookies, orbital sky & warp starfield |
 | World & models | Native `.dfw` stitched worlds, `.dfl` lightmaps, `.dfnav` Recast/Detour navmesh, `.dfo 2.0` skeletal/rigid models with `.dfls` facial lip-sync |
-| Physics & FX | Jolt Physics rigid bodies, cosmetic ragdolls, explosion debris; `dffx` particle/beam runtime and `.dfscript` manifests |
-| Audio & video | OpenAL Soft + EFX reverb, ambient sound sets, WebM VP9/Vorbis video playback |
+| Physics & FX | Jolt Physics rigid bodies, cosmetic ragdolls, explosion debris; GPU-instanced `dffx` particle/beam runtime and `.dfscript` manifests |
+| Audio & cinematics | OpenAL Soft + EFX reverb, ambient sound sets, dynamic music; engine-driven 3D cinematics (`cin_timeline`, `space_cin`) |
 | Interface | RmlUi 6.3 menus, right-eye monocle visor HUD, diegetic PADD/tricorder, subtitles, episode cards, UTF-8 developer console |
-| Verification | Policy gates (`tools/ci/`), 150+ C++ unit tests (`ctest`), and headless Vulkan validation harnesses |
+| Verification | Policy gates (`tools/ci/`), 169+ C++ unit tests (`ctest`), and headless Vulkan validation harnesses |
 
 ## Scope
 
@@ -34,9 +34,10 @@ retail assets live in this repository.
 
 ## Building
 
-Core libraries (SDL3, OpenAL Soft, RmlUi 6.3, Vulkan-Headers, libvpx, nestegg) are fetched
-at configure time at pinned tags; JoltPhysics, Recast/Detour, minizip, volk, VMA, and efsw
-live under `third_party/`.
+Core libraries (`SDL3`, `OpenAL Soft`, `RmlUi 6.3`, `Vulkan-Headers`) are fetched
+at configure time at pinned tags via CMake `FetchContent`; `JoltPhysics`, `Recast/Detour`,
+`minizip`, `volk`, `VMA`, `efsw`, `meshoptimizer`, `bc7enc_rdo`, and bundled image/audio
+codecs (`libjpeg-turbo`, `libpng`, `zlib`, `dr_mp3`, `stb_vorbis`) live under `third_party/`.
 
 ### Linux (Clang + Ninja)
 
@@ -45,19 +46,22 @@ CC=clang CXX=clang++ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBuildT
 cmake --build build --parallel
 ```
 
-Produces `build/hazard` (single unified executable with statically linked game module).
-Requires `glslc` (for `assets/shaders.pak`) and `nasm` (for `libvpx`).
+Produces `build/hazard` (single unified executable with statically linked game module),
+plus offline tools `build/df3convert`, `build/df3bake`, and `build/df3migrate`.
+Requires `glslc` (for `assets/shaders.pak`); `nasm` is required when building the bundled
+`libjpeg-turbo` SIMD (`-DUseInternalJPEG=ON`).
 
 ### Windows (MSVC + Ninja)
 
-From an x64 Native Tools Command Prompt with Vulkan SDK (`glslc.exe`) and `nasm.exe` on `PATH`:
+From an x64 Native Tools Command Prompt with Vulkan SDK (`glslc.exe`) and `nasm.exe`
+(required for bundled `libjpeg-turbo` SIMD) on `PATH`:
 
 ```powershell
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBuildTests=OFF
 cmake --build build --parallel
 ```
 
-Produces `build\hazard.exe` and `build\OpenAL32.dll`.
+Produces `build\hazard.exe`, `build\OpenAL32.dll`, `build\df3convert.exe`, and `build\df3bake.exe`.
 
 ### CMake Options
 
@@ -92,14 +96,14 @@ Saves and settings are stored under the user home path (`+set fs_homepath <dir>`
 
 ```
 assets/           Built-in GLSL shaders, fonts, icons, textures, text packs, and RmlUi documents
-games/            Campaign manifests (ef1/campaign.dfscript, ef2/campaign.dfscript)
-src/asset/        Native binary format codecs (.dfw, .dfl, .dfo, .dfm, .dfnav, .dfls, .ktx2, WebM)
+games/            Campaign manifests (ef1/, ef2/, shared/: game.dfscript, campaign.dfscript, hub_schedule.dfscript)
+src/asset/        Native binary format codecs (.dfw, .dfl, .dfo, .dfm, .dfmap, .dfnav, .dfls, .ktx2, cin_timeline, space_cin)
 src/audio/        Mixer, ambient sound sets, dynamic music
-src/client/       Client loop, input, keybinds, UTF-8 console, hot-reload, cinematics
+src/client/       Client loop, input, keybinds, UTF-8 console, hot-reload, in-engine cinematics
 src/core/         VFS, cvars, commands, collision, jobs, campaign config, dfscript parser
 src/dffx/         Engine-agnostic particle/beam/effect runtime
-src/engine/api/   Engine-to-game API headers (cg_public.h, hud.h, datapad.h, loadout.h)
-src/game/cgame/   Unified client game (camera director, animation/Foot IK, diegetic HUD, FX host, ragdolls)
+src/engine/api/   Engine-to-game API headers (cg_public.h, datapad.h, hud.h, ui_public.h)
+src/game/cgame/   Unified client game (camera director, animation/Foot+Arm IK, diegetic HUD, FX host, ragdolls)
 src/game/sim/     64-bit single-player simulation & Morpheus script VM (hazard_game)
 src/physics/      Jolt Physics wrapper (hz_physics: rigid bodies, ragdolls, debris pool)
 src/platform/     SDL3 window/input, OpenAL Soft backend, OS layer
@@ -112,5 +116,9 @@ tools/            Asset conversion, baking, migration, CI gates, verification ha
 
 ## License
 
-**GNU General Public License version 2 only (GPLv2-only)**, matching the OpenJK / id Tech 3
-heritage. Third-party attributions and compatible licenses are listed in [CREDITS.md](CREDITS.md).
+Hazard Engine core, renderer, tools, and newly authored 2026 gameplay modules are licensed
+under **GNU General Public License version 2 only (GPLv2-only)**, matching the OpenJK /
+id Tech 3 heritage. Ported single-player simulation files in `src/game/sim/` are derived from
+Ritual Entertainment's Star Trek: Elite Force II 1.10 Mod SDK and retain their original
+Ritual Entertainment copyright notices. Full provenance and third-party attributions are
+listed in [CREDITS.md](CREDITS.md).

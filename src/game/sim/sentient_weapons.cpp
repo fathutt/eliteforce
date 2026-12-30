@@ -1,11 +1,8 @@
 /*
 ===========================================================================
 Copyright (C) 1998-2003 by Ritual Entertainment, Inc.
-Copyright (C) 2026 Hazard Engine contributors
-
-Hazard Engine is free software; you can redistribute it and/or modify it
-under the terms of the GNU General Public License version 2 as published
-by the Free Software Foundation -- version 2 only, not "or any later version".
+All rights reserved. Derived from the Star Trek: Elite Force II 1.10 SDK.
+Modifications Copyright (C) 2026 Hazard Engine contributors.
 ===========================================================================
 */
 

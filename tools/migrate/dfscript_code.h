@@ -25,7 +25,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <utility>
 #include <vector>
 
-#include "dfscript.h"
+#include "core/dfscript.h"
 
 namespace dfscript
 {

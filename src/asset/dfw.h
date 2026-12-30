@@ -31,6 +31,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -581,12 +582,12 @@ struct World
 // FMT-15: Canonicalize a DF3 VFS path (lowercase, forward slashes, singular top-level folders).
 std::string CanonicalizePath(const std::string& raw);
 
-// FMT-15: Legacy Q3 entity key normalization (G_Spawn aliases + Radiant-only strip).
+// FMT-15: Legacy Q3 entity key filtering (Radiant-only strip; EF1/EF2 keys preserved verbatim).
 bool IsEditorOnlyEntityKey(const std::string& rawKey);
 std::string CanonicalizeEntityKey(const std::string& rawKey);
 
 // FMT-15: Parse legacy Q3 entity text into typed dfw::Entity records (extracting "*N" ->
-// submodelIdx, stripping Radiant-only keys, normalizing G_Spawn aliases, inferring types).
+// submodelIdx, stripping Radiant-only keys, inferring types).
 bool ParseLegacyEntitiesText(const std::string& text, std::vector<Entity>& outEntities);
 
 // Format typed dfw::Entity records to text (using "submodel" "<N>", never "*N").
@@ -648,6 +649,15 @@ bool ReadFile(const std::string& path,
 			  World& out,
 			  std::string& err,
 			  std::vector<std::string>* warnings = nullptr);
+
+// Single-slot thread-safe cache keyed by full content hash + byte size so
+// CM_LoadMap, JoltPhysics, HazardServer::WorldCollision, and Vulkan tr_dfw
+// share one parsed immutable dfw::World instead of parsing the same .dfw 4x.
+std::shared_ptr<const World> ReadCached(const uint8_t* data,
+										size_t size,
+										std::string& err,
+										std::vector<std::string>* warnings = nullptr);
+void ClearWorldCache();
 
 // PHY-07: Lightweight reader that parses only the DFW header, MODL, and COLL
 // chunks, skipping heavy render/lightmap/PVS/prop payloads.

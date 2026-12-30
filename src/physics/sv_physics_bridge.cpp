@@ -119,17 +119,16 @@ void DF3_Physics_SetMap(const char* mapName, bool forceReload) {
 		return;
 	}
 
-	std::vector<dfw::Model> models;
-	dfw::CollisionData collision;
 	std::string err;
-	if (!dfw::ReadCollisionBytes(dfwBytes.data(), dfwBytes.size(), models, collision, err)) {
+	const std::shared_ptr<const dfw::World> worldPtr = dfw::ReadCached(dfwBytes.data(), dfwBytes.size(), err);
+	if (!worldPtr) {
 		return;
 	}
 
 	df3::physics::ColMeshLoadStats stats{};
-	if (!df3::physics::LoadWorldCollision(*world, models, collision, &stats, 0.7f, 0.12f) &&
-	    !collision.meshes.empty()) {
-		df3::physics::LoadColMeshes(*world, collision.meshes, &stats, 0.7f, 0.12f);
+	if (!df3::physics::LoadWorldCollision(*world, worldPtr->models, worldPtr->collision, &stats, 0.7f, 0.12f) &&
+	    !worldPtr->collision.meshes.empty()) {
+		df3::physics::LoadColMeshes(*world, worldPtr->collision.meshes, &stats, 0.7f, 0.12f);
 	}
 }
 
@@ -143,4 +142,5 @@ void DF3_Physics_Step(float dtSeconds) {
 void DF3_Physics_Shutdown() {
 	g_physicsWorld.Shutdown();
 	g_loadedMapStem.clear();
+	dfw::ClearWorldCache();
 }

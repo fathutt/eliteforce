@@ -21,7 +21,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <string>
 #include <vector>
 
-#include "core/script_vm.h"
+#include "tools/migrate/script_vm.h"
 
 namespace
 {

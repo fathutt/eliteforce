@@ -10,7 +10,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 ===========================================================================
 */
 
-// Unit tests for src/core/dfscript_code.{h,cpp} (ICA-10):
+// Unit tests for tools/migrate/dfscript_code.{h,cpp} (ICA-10):
 // base DF2 @kind script grammar + DF-Shared-Script.md s3/s8 sequence
 // extensions (task, affect, on signal, loop) + @include/@extend/super().
 
@@ -23,7 +23,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <string>
 #include <vector>
 
-#include "../src/core/dfscript_code.h"
+#include "tools/migrate/dfscript_code.h"
 
 namespace
 {
