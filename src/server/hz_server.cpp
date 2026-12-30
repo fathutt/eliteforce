@@ -53,6 +53,7 @@ later version".
 #include "src/game/sim/focus_interactable.h"
 #include "src/game/sim/ai_unified.h"
 #include "src/game/sim/actor_acting.h"
+#include "src/game/sim/combat_hit_pipeline.h"
 #undef min
 #undef max
 
@@ -3452,7 +3453,24 @@ bool HazardServer::RunFrame(int frameTimeMs,
 					const hz_sim::FocusedTargetState f = hz_sim::FocusInteractableManager::Get().ResolveFocus(
 						eye, fwd, false, false, false);
 					if (f.valid && f.kind != hz_sim::FocusInteractKind::None)
+					{
 						impl_->lastInteractKind = static_cast<int>(f.kind);
+						if (f.deckNodeId > 0)
+						{
+							hz_sim::DeckInteractResult useRes{};
+							const float nowSec = (float)impl_->levelTimeMs * 0.001f;
+							if (hz_sim::ShipDeckGraph::Get().UseInteractiveNode(f.deckNodeId, nowSec, useRes))
+							{
+								if (Player* pl = GetPlayer(0))
+								{
+									if (useRes.healthGain > 0)
+										pl->health = std::min(pl->max_health, pl->health + (float)useRes.healthGain);
+									if (useRes.armorGain > 0)
+										pl->SetArmorValue(std::min(100, pl->GetArmorValue() + useRes.armorGain));
+								}
+							}
+						}
+					}
 				}
 			}
 			impl_->prevUseButtonDown = useDown;
@@ -3466,9 +3484,41 @@ bool HazardServer::RunFrame(int frameTimeMs,
 	DrainPendingSectionCommands(*this, impl_->pendingConsoleCmds);
 	++impl_->frameCount;
 	{
+		// Wave 3B (INT-01 / TACT-01) + COMB-01: Unified pillar tick & cross-system synergies.
+		const float dtSec = (float)frameTimeMs * 0.001f;
+		const float nowSec = (float)impl_->levelTimeMs * 0.001f;
+		auto& deck = hz_sim::ShipDeckGraph::Get();
+		deck.TickInteractiveNodes(dtSec, nowSec);
+		hz_sim::TransporterEnhancerManager::Get().TickTacticalTransports(dtSec, nowSec);
+		hz_sim::CombatHitPipeline::Get().TickComboPrimers(nowSec);
+
+		bool nearCryoOrRep = false;
+		if (Player* pl = GetPlayer(0))
+		{
+			const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
+			const int secId = deck.FindSectorAtPoint(pOrg);
+			const auto alertFx = deck.GetSectorAlertEffects(secId);
+			hz_sim::UnifiedAiSystem::Get().SetGlobalVisionRangeMult(alertFx.aiVisionRangeMult);
+			nearCryoOrRep = deck.IsNearCryoOrReplicator(pOrg);
+			if (deck.IsPointInCryoCloud(pOrg))
+			{
+				Weapon* w = pl->GetActiveWeapon(WEAPON_DUAL);
+				if (!w) w = pl->GetActiveWeapon(WEAPON_RIGHT);
+				if (!w) w = pl->GetActiveWeapon(WEAPON_LEFT);
+				if (w)
+				{
+					auto& ts = w->GetThermalStateMutable();
+					ts.heat = 0.0f;
+					ts.phase = hz_sim::ThermalPhase::Nominal;
+					ts.ventProgress = 0.0f;
+					ts.overloadLocked = false;
+				}
+			}
+		}
+
 		// COMB-01: Step active Thermal Core projectiles and apply radial blast / Borg break / console detonation.
 		std::vector<hz_sim::ThermalCoreDetonation> coreDets;
-		hz_sim::WeaponOverheatSystem::Get().TickThermalCores((float)frameTimeMs * 0.001f, false, coreDets);
+		hz_sim::WeaponOverheatSystem::Get().TickThermalCores(dtSec, nearCryoOrRep, coreDets);
 		for (const auto& det : coreDets)
 		{
 			const float radSq = det.radius * det.radius;
@@ -3668,6 +3718,164 @@ bool HazardServer::ConsoleCommand(const std::string& cmdLine)
 				hz_sim::ThermalCoreEvent ev{};
 				hz_sim::WeaponOverheatSystem::Get().TryEjectThermalCore(
 					w->getName().c_str(), w->GetThermalStateMutable(), eye, fwd, 560.0f, inVac, ev);
+			}
+			return true;
+		}
+		if (cmdLower == "deck_alert")
+		{
+			auto& deck = hz_sim::ShipDeckGraph::Get();
+			if (impl_->cmdArgs.size() >= 2)
+			{
+				const std::string a = ToLower(impl_->cmdArgs[1]);
+				if (a == "normal" || a == "0") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Normal);
+				else if (a == "yellow" || a == "1") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Yellow);
+				else if (a == "red" || a == "2") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Red);
+				else if (a == "blackout" || a == "3") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::Blackout);
+				else if (a == "blue" || a == "bluealert" || a == "4") deck.SetShipAlertMode(hz_sim::DeckAlertLevel::BlueAlert);
+				else deck.CycleShipAlertMode();
+			}
+			else
+			{
+				deck.CycleShipAlertMode();
+			}
+			return true;
+		}
+		if (cmdLower == "deck_use")
+		{
+			if (Player* pl = GetPlayer(0))
+			{
+				const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
+				hz_sim::DeckInteractResult res{};
+				const float nowSec = (float)impl_->levelTimeMs * 0.001f;
+				if (hz_sim::ShipDeckGraph::Get().UseNearestInteractiveNode(pOrg, 140.0f, nowSec, res))
+				{
+					if (res.healthGain > 0)
+						pl->health = std::min(pl->max_health, pl->health + (float)res.healthGain);
+					if (res.armorGain > 0)
+						pl->SetArmorValue(std::min(100, pl->GetArmorValue() + res.armorGain));
+				}
+			}
+			return true;
+		}
+		if (cmdLower == "holo_decoy")
+		{
+			if (Player* pl = GetPlayer(0))
+			{
+				float fwd[3] = {};
+				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
+				const float dPos[3] = {
+					pl->origin.x + fwd[0] * 110.0f,
+					pl->origin.y + fwd[1] * 110.0f,
+					pl->origin.z
+				};
+				hz_sim::UnifiedAiSystem::Get().DeployHoloDecoy(dPos, pl->client->ps.viewangles[1], 10.0f);
+			}
+			return true;
+		}
+		if (cmdLower == "hack_turret")
+		{
+			if (Player* pl = GetPlayer(0))
+			{
+				int bestEnt = -1;
+				float bestDistSq = 320.0f * 320.0f;
+				for (int i = 1; i < impl_->numGEnts; ++i)
+				{
+					gentity_t* ge = impl_->EntByNum(i);
+					if (!ge || !ge->inuse || !ge->entity)
+						continue;
+					const std::string cn = ToLower(ge->entity->getClassname());
+					if (cn.find("turret") == std::string::npos && cn.find("sentry") == std::string::npos &&
+						cn.find("drone") == std::string::npos)
+						continue;
+					const float dx = ge->s.origin[0] - pl->origin.x;
+					const float dy = ge->s.origin[1] - pl->origin.y;
+					const float dz = ge->s.origin[2] - pl->origin.z;
+					const float d2 = dx * dx + dy * dy + dz * dz;
+					if (d2 < bestDistSq)
+					{
+						bestDistSq = d2;
+						bestEnt = i;
+					}
+				}
+				if (bestEnt > 0)
+					hz_sim::UnifiedAiSystem::Get().HackTurretToFriendly(bestEnt, 45.0f);
+			}
+			return true;
+		}
+		if (cmdLower == "trans_turret" || cmdLower == "trans_supply" || cmdLower == "trans_blink")
+		{
+			if (Player* pl = GetPlayer(0))
+			{
+				float fwd[3] = {};
+				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
+				const float pOrg[3] = { pl->origin.x, pl->origin.y, pl->origin.z };
+				const float dist = (cmdLower == "trans_blink") ? 520.0f : 180.0f;
+				const float aimPos[3] = {
+					pOrg[0] + fwd[0] * dist,
+					pOrg[1] + fwd[1] * dist,
+					pOrg[2]
+				};
+				auto act = hz_sim::TacticalTransportAction::BeamAutoTurret;
+				if (cmdLower == "trans_supply") act = hz_sim::TacticalTransportAction::BeamSupplyCrate;
+				else if (cmdLower == "trans_blink") act = hz_sim::TacticalTransportAction::SiteToSiteBlink;
+				hz_sim::TacticalTransportResult res{};
+				const float nowSec = (float)impl_->levelTimeMs * 0.001f;
+				if (hz_sim::TransporterEnhancerManager::Get().TriggerTacticalTransport(
+						act, pOrg, aimPos, pl->client->ps.viewangles[1], nowSec, res))
+				{
+					if (act == hz_sim::TacticalTransportAction::BeamSupplyCrate)
+					{
+						pl->health = std::min(pl->max_health, pl->health + res.healthRestored);
+					}
+					else if (act == hz_sim::TacticalTransportAction::SiteToSiteBlink)
+					{
+						pl->setOrigin(Vector(res.targetPos[0], res.targetPos[1], res.targetPos[2]));
+					}
+				}
+			}
+			return true;
+		}
+		if (cmdLower == "squad_combo")
+		{
+			if (Player* pl = GetPlayer(0))
+			{
+				auto ab = hz_sim::SquadComboAbility::ChellEpsOverload;
+				if (impl_->cmdArgs.size() >= 2)
+				{
+					const std::string a = ToLower(impl_->cmdArgs[1]);
+					if (a == "jurot" || a == "tachyon" || a == "2") ab = hz_sim::SquadComboAbility::JurotTachyonWave;
+					else if (a == "korban" || a == "suppress" || a == "3") ab = hz_sim::SquadComboAbility::KorbanSuppressFire;
+				}
+				float fwd[3] = {};
+				AngleVectorsLeft(pl->client->ps.viewangles, fwd, nullptr, nullptr);
+				int bestEnt = -1;
+				float bestScore = -1.0f;
+				float bestPos[3] = { pl->origin.x + fwd[0] * 240.0f, pl->origin.y + fwd[1] * 240.0f, pl->origin.z + 40.0f };
+				for (int i = 1; i < impl_->numGEnts; ++i)
+				{
+					gentity_t* ge = impl_->EntByNum(i);
+					if (!ge || !ge->inuse || !ge->entity || ge->entity->health <= 0.0f)
+						continue;
+					const float dx = ge->s.origin[0] - pl->origin.x;
+					const float dy = ge->s.origin[1] - pl->origin.y;
+					const float dz = ge->s.origin[2] - pl->origin.z;
+					const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+					if (dist < 16.0f || dist > 1024.0f) continue;
+					const float dot = (dx * fwd[0] + dy * fwd[1] + dz * fwd[2]) / dist;
+					if (dot > 0.75f && dot > bestScore)
+					{
+						bestScore = dot;
+						bestEnt = i;
+						bestPos[0] = ge->s.origin[0];
+						bestPos[1] = ge->s.origin[1];
+						bestPos[2] = ge->s.origin[2];
+					}
+				}
+				if (bestEnt > 0)
+				{
+					const float nowSec = (float)impl_->levelTimeMs * 0.001f;
+					hz_sim::SquadCommandManager::Get().OrderSquadComboAbility(ab, bestEnt, bestPos, nowSec);
+				}
 			}
 			return true;
 		}
@@ -4453,6 +4661,30 @@ bool HazardServer::GetPlayerSnapshot(PlayerSnapshot& out) const
 		const auto& deck = hz_sim::ShipDeckGraph::Get();
 		out.deckAlertLevel = static_cast<int>(deck.GetAlertAtPoint(out.origin));
 		out.sectorPressure = deck.GetPressureAtPoint(out.origin);
+		std::vector<hz_sim::EpsConduitLink> links;
+		deck.ExportEpsConduitLinks(links);
+		out.epsConduits.clear();
+		out.epsConduits.reserve(links.size());
+		for (const auto& lnk : links)
+		{
+			PlayerSnapshot::EpsConduitSnapshot snap{};
+			for (int k = 0; k < 3; ++k)
+			{
+				snap.from[k] = lnk.from[k];
+				snap.to[k] = lnk.to[k];
+			}
+			snap.powered = lnk.powered;
+			snap.kind = lnk.kind;
+			out.epsConduits.push_back(snap);
+		}
+		const auto& decoy = hz_sim::UnifiedAiSystem::Get().GetActiveHoloDecoy();
+		out.holoDecoyActive = decoy.active;
+		for (int k = 0; k < 3; ++k) out.holoDecoyPos[k] = decoy.pos[k];
+		out.holoDecoyYaw = decoy.yawDeg;
+		const auto& tur = hz_sim::TransporterEnhancerManager::Get().GetTacticalTurret();
+		out.tacticalTurretActive = tur.active;
+		for (int k = 0; k < 3; ++k) out.tacticalTurretPos[k] = tur.pos[k];
+		out.tacticalTurretYaw = tur.yawDeg;
 		const auto& crisis = hz_sim::ShipCrisisDirector::Get();
 		const auto& tele = crisis.GetTelegraph();
 		if (crisis.GetPhase() == hz_sim::CrisisPhase::Telegraph)

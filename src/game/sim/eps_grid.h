@@ -20,6 +20,8 @@ class Archiver;
 namespace hz_sim
 {
 
+enum class DeckAlertLevel : uint8_t;
+
 enum class EpsChannel : uint8_t
 {
 	Forcefields = 0,
@@ -61,8 +63,10 @@ public:
 	bool SetChannelAllocation( EpsChannel ch, int mw );
 	int GetChannelAllocation( EpsChannel ch ) const;
 	void ApplyProfile( EpsProfile profile );
+	void ApplyAlertRoutingBias( DeckAlertLevel alertLevel );
 	EpsProfile CycleProfile();
 	EpsProfile GetCurrentProfile() const;
+	const std::array<int, 4>& GetAllocations() const { return alloc_; }
 
 	bool IsBlackout() const;
 	bool AreForcefieldsPowered() const;
@@ -75,6 +79,7 @@ public:
 	bool RepairTerminal( int id, float amount );
 	bool TryFieldRepairTerminalAt( const float origin[3], float amount, float maxRadius = 128.0f );
 	const EpsTerminalState* GetTerminal( int id ) const;
+	const std::vector<EpsTerminalState>& GetTerminals() const { return terminals_; }
 
 	void SerializeState( std::vector<uint8_t>& out ) const;
 	bool DeserializeState( const std::vector<uint8_t>& in );

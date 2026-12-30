@@ -472,6 +472,51 @@ inline void ComputeHoloBounds(const float holoCenter[3],
 }
 
 // ============================================================================
+// 3b. 3D EPS Conduit Visualization in Tricorder Tactical Scan (TACT-01)
+// ============================================================================
+
+enum EpsConduitKind : int
+{
+	EPS_CONDUIT_POWER = 0,
+	EPS_CONDUIT_OVERLOADABLE = 1,
+	EPS_CONDUIT_HACKED_TURRET = 2,
+};
+
+struct EpsConduitVisual
+{
+	float from[3]{};
+	float to[3]{};
+	bool powered = true;
+	int kind = 0;
+};
+
+inline void ComputeEpsConduitColor(bool powered, int kind, float outRGBA[4])
+{
+	if (!outRGBA) {
+		return;
+	}
+	if (kind == EPS_CONDUIT_HACKED_TURRET) {
+		// Emerald green for hacked friendly turret link.
+		outRGBA[0] = 0.14f;
+		outRGBA[1] = 0.96f;
+		outRGBA[2] = 0.46f;
+		outRGBA[3] = 0.90f;
+	} else if (!powered || kind == EPS_CONDUIT_OVERLOADABLE) {
+		// Amber for unpowered or overloadable EPS conduit.
+		outRGBA[0] = 1.00f;
+		outRGBA[1] = 0.66f;
+		outRGBA[2] = 0.12f;
+		outRGBA[3] = 0.88f;
+	} else {
+		// Cyan for active powered EPS conduit.
+		outRGBA[0] = 0.12f;
+		outRGBA[1] = 0.86f;
+		outRGBA[2] = 1.00f;
+		outRGBA[3] = 0.85f;
+	}
+}
+
+// ============================================================================
 // 4. Starfleet PADD in Raised Left Hand + UV Cursor Mapping
 // ============================================================================
 
@@ -749,6 +794,10 @@ void CG_Diegetic_RenderTricorderHologram(hz_sv::HazardServer* sv,
 										 int frame,
 										 const float vmOrigin[3],
 										 const float vmAxis[3][3]);
+
+void CG_Diegetic_RenderEpsConduits(const std::vector<df3::diegetic::EpsConduitVisual>& conduits,
+								   bool tricorderScanActive,
+								   float timeSec);
 
 void CG_Diegetic_RenderPaddHand(const float camOrg[3],
 								const float camAxis[3][3],

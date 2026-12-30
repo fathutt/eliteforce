@@ -592,10 +592,10 @@ void RE_BeginScene( const refdef_t *fd ) {
 	if ( allowDeckFx ) {
 		const int cvarAlert = r_deckAlert ? r_deckAlert->integer : -1;
 		if ( cvarAlert >= 0 ) {
-			tr.refdef.deckAlertMode = Com_Clamp( 0, 3, cvarAlert );
+			tr.refdef.deckAlertMode = Com_Clamp( 0, 4, cvarAlert );
 			tr.refdef.deckAlertIntensity = ( tr.refdef.deckAlertMode > 0 ) ? 1.0f : 0.0f;
 		} else {
-			tr.refdef.deckAlertMode = Com_Clamp( 0, 3, fd->deckAlertMode );
+			tr.refdef.deckAlertMode = Com_Clamp( 0, 4, fd->deckAlertMode );
 			tr.refdef.deckAlertIntensity = Com_Clamp( 0.0f, 1.0f, fd->deckAlertIntensity );
 		}
 

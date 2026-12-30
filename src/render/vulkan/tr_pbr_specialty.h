@@ -30,10 +30,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 namespace df3::pbr_specialty {
 
 enum class DeckAlertMode : int {
-	Normal   = 0,
-	Caution  = 1,
-	Red      = 2,
-	Blackout = 3
+	Normal    = 0,
+	Caution   = 1,
+	Red       = 2,
+	Blackout  = 3,
+	Blue      = 4,
+	BlueAlert = 4
 };
 
 struct DeckAlertEval {
@@ -121,7 +123,7 @@ inline void ParallaxCorrectReflectionDir(
 	}
 }
 
-// Evaluate dynamic deck alert lighting state (Normal / Caution / Red / Blackout).
+// Evaluate dynamic deck alert lighting state (Normal / Caution / Red / Blackout / BlueAlert).
 inline DeckAlertEval EvaluateDeckAlert( DeckAlertMode mode, float intensity, float timeSec ) {
 	DeckAlertEval out{};
 	const float k = std::clamp( intensity, 0.0f, 1.0f );
@@ -172,6 +174,21 @@ inline DeckAlertEval EvaluateDeckAlert( DeckAlertMode mode, float intensity, flo
 		out.pulseLightRgb[2] = 0.05f * dip * k;
 		out.pulseLightRadius = 180.0f;
 		out.screenLightScale = 0.42f * dip;
+	} else if ( mode == DeckAlertMode::BlueAlert ) {
+		// Starfleet landing / EVA / hull-seal alert: cool sapphire-cyan pulsing beacon.
+		const float pulse = 0.30f + 0.70f * std::pow( 0.5f + 0.5f * std::sin( timeSec * 3.90f ), 1.8f );
+		out.washRgb[0] = 0.045f * pulse * k;
+		out.washRgb[1] = 0.145f * pulse * k;
+		out.washRgb[2] = 0.28f * pulse * k;
+		out.ambientDim = 0.10f * k;
+		out.crtTintRgb[0] = 1.0f - 0.22f * pulse * k;
+		out.crtTintRgb[1] = 1.0f + 0.06f * pulse * k;
+		out.crtTintRgb[2] = 1.0f + 0.28f * pulse * k;
+		out.pulseLightRgb[0] = 0.18f * pulse * k;
+		out.pulseLightRgb[1] = 0.58f * pulse * k;
+		out.pulseLightRgb[2] = 1.00f * pulse * k;
+		out.pulseLightRadius = 290.0f;
+		out.screenLightScale = 0.94f;
 	}
 
 	return out;

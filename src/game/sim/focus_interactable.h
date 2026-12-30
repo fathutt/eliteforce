@@ -59,6 +59,7 @@ enum FocusActionFlags : uint32_t
 struct FocusInteractableEntry
 {
 	int entNum = -1;
+	int deckNodeId = 0;
 	float worldPos[3]{};
 	float maxRange = 192.0f;
 	uint32_t actionMask = FOCUS_ACT_NONE;
@@ -72,6 +73,7 @@ struct FocusedTargetState
 	bool valid = false;
 	FocusInteractKind kind = FocusInteractKind::None;
 	int entNum = -1;
+	int deckNodeId = 0;
 	float worldPos[3]{};
 	uint32_t actionMask = FOCUS_ACT_NONE;
 	int progressPct = 0;
@@ -86,6 +88,7 @@ public:
 
 	void Reset();
 	void AutoPopulateFromWorld();
+	void SyncFromShipDeckGraph();
 	void RegisterInteractable( const FocusInteractableEntry& entry );
 	void RemoveInteractable( int entNum );
 	void SetProgress( int entNum, int progressPct );

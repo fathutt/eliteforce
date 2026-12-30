@@ -26,6 +26,33 @@ enum class EnhancerBeamAction : uint8_t
 	EvacuateWounded = 2,
 };
 
+enum class TacticalTransportAction : int
+{
+	None = 0,
+	BeamAutoTurret = 1,
+	BeamSupplyCrate = 2,
+	SiteToSiteBlink = 3,
+};
+
+struct TacticalTurretState
+{
+	bool active = false;
+	float pos[3]{};
+	float yawDeg = 0.0f;
+	float remainingSec = 30.0f;
+	float fireTimerSec = 0.0f;
+};
+
+struct TacticalTransportResult
+{
+	bool succeeded = false;
+	TacticalTransportAction action = TacticalTransportAction::None;
+	float targetPos[3]{};
+	float healthRestored = 0.0f;
+	float ammoRefillFrac = 0.0f;
+	float cooldownSec = 0.0f;
+};
+
 struct PatternEnhancerNode
 {
 	int id = 0;
@@ -46,6 +73,14 @@ class TransporterEnhancerManager
 {
 public:
 	static constexpr float kBeamCooldownSec = 30.0f;
+	static constexpr float kMaxSiteToSiteBlinkDist = 640.0f;
+	static constexpr float kEnhancerBlinkSnapDist = 960.0f;
+	static constexpr float kTurretDeployMaxDist = 420.0f;
+	static constexpr float kSupplyDeployMaxDist = 320.0f;
+	static constexpr float kAutoTurretDurationSec = 30.0f;
+	static constexpr float kAutoTurretCooldownSec = 35.0f;
+	static constexpr float kSupplyCrateCooldownSec = 30.0f;
+	static constexpr float kSiteToSiteBlinkCooldownSec = 20.0f;
 
 	static TransporterEnhancerManager& Get();
 
@@ -65,6 +100,17 @@ public:
 	bool IsTriangleValid( float minDist = 64.0f, float maxDist = 640.0f ) const;
 	bool ExecuteBeamAction( EnhancerBeamAction action );
 
+	// TACT-01: Tactical Transporter Beacon evolution (auto-turret, supply crate, site-to-site blink).
+	bool TriggerTacticalTransport( TacticalTransportAction action,
+								   const float playerPos[3],
+								   const float aimPos[3],
+								   float playerYawDeg,
+								   float nowSec,
+								   TacticalTransportResult& out );
+	void TickTacticalTransports( float dtSec, float nowSec );
+	const TacticalTurretState& GetTacticalTurret() const;
+	float GetTacticalCooldownRemaining( TacticalTransportAction action, float nowSec ) const;
+
 	int GetSupplyCrateCount() const;
 	int GetReinforcementRequests() const;
 	int GetEvacuationCount() const;
@@ -82,6 +128,10 @@ private:
 	float supplyCooldownSec_ = 0.0f;
 	float reinforcementCooldownSec_ = 0.0f;
 	float evacuateCooldownSec_ = 0.0f;
+	TacticalTurretState tacticalTurret_{};
+	float tacticalTurretReadyAtSec_ = -1e9f;
+	float tacticalSupplyReadyAtSec_ = -1e9f;
+	float tacticalBlinkReadyAtSec_ = -1e9f;
 };
 
 } // namespace hz_sim

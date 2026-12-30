@@ -2878,8 +2878,8 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 		}
 		if ( ps.valid && ps.deckAlertLevel > 0 )
 		{
-			if ( ps.deckAlertLevel == 3 )
-				detectedAlert = 3;
+			if ( ps.deckAlertLevel == 3 || ps.deckAlertLevel == 4 )
+				detectedAlert = ps.deckAlertLevel;
 			else if ( detectedAlert < ps.deckAlertLevel )
 				detectedAlert = ps.deckAlertLevel;
 		}
@@ -3660,6 +3660,20 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 				SubmitEntityLoopSound( e, vm.origin );
 				CG_Diegetic_RenderWeaponBarrel( sv, ps, e.viewmodelIndex, e.anim, e.frame, vm.origin, vm.axis );
 				CG_Diegetic_RenderTricorderHologram( sv, ps, gEntScratch, e.viewmodelIndex, e.anim, e.frame, vm.origin, vm.axis );
+				if ( gTricorderScanBlend > 0.05f && !ps.epsConduits.empty() )
+				{
+					std::vector<df3::diegetic::EpsConduitVisual> vis;
+					vis.reserve( ps.epsConduits.size() );
+					for ( const auto &c : ps.epsConduits )
+					{
+						df3::diegetic::EpsConduitVisual v{};
+						for ( int k = 0; k < 3; ++k ) { v.from[k] = c.from[k]; v.to[k] = c.to[k]; }
+						v.powered = c.powered;
+						v.kind = c.kind;
+						vis.push_back( v );
+					}
+					CG_Diegetic_RenderEpsConduits( vis, true, gFrameTimeSec );
+				}
 				cg_fx::CG_Fx_StepEntity( *sv, -1, 0, true, e.viewmodelIndex,
 										  e.anim, e.frame, e.torsoAnim, e.torsoFrame,
 										  vm.origin, vm.axis, 1.0f,
@@ -3772,6 +3786,33 @@ void HzCg_DrawActiveFrame( int64_t serverTimeUs )
 	}
 
 	sv->DrainDmgPanelEvents( gDmgPanelScratch );
+	// TACT-01: Render active Holo-Decoy as cyan holographic projection of the player model.
+	if ( ps.valid && ps.holoDecoyActive )
+	{
+		if ( auto pit = gResolvedParents.find( 0 ); pit != gResolvedParents.end() && pit->second.hModel > 0 )
+		{
+			refEntity_t holo{};
+			holo.reType = RT_MODEL;
+			holo.hModel = pit->second.hModel;
+			VectorCopy( ps.holoDecoyPos, holo.origin );
+			VectorCopy( ps.holoDecoyPos, holo.oldorigin );
+			vec3_t hAng = { 0.0f, ps.holoDecoyYaw, 0.0f };
+			AnglesToAxis( hAng, holo.axis );
+			holo.renderfx = RF_HOLOGRAM | RF_NOSHADOW;
+			holo.overlayMode = DF3_OVERLAY_HOLO_GRID;
+			holo.overlayIntensity = 210;
+			holo.overlayRGBA[0] = 72;
+			holo.overlayRGBA[1] = 218;
+			holo.overlayRGBA[2] = 255;
+			holo.overlayRGBA[3] = 220;
+			holo.shaderRGBA[0] = 96;
+			holo.shaderRGBA[1] = 224;
+			holo.shaderRGBA[2] = 255;
+			holo.shaderRGBA[3] = 165;
+			holo.shaderTime = gFrameTimeSec;
+			Trap( CG_R_ADDREFENTITYTOSCENE, reinterpret_cast<intptr_t>( &holo ) );
+		}
+	}
 	for ( const auto &dpe : gDmgPanelScratch )
 	{
 		const float upN[3] = { 0.0f, 0.0f, 1.0f };

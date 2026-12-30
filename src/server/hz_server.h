@@ -292,6 +292,22 @@ struct PlayerSnapshot
 	int lastInteractSeq = 0;
 	int lastInteractKind = 0;
 
+	// Wave 3B (INT-01 / TACT-01): 3D EPS conduit links, Holo-Decoy, and tactical turret.
+	struct EpsConduitSnapshot
+	{
+		float from[3] = { 0.0f, 0.0f, 0.0f };
+		float to[3] = { 0.0f, 0.0f, 0.0f };
+		bool powered = true;
+		int kind = 0;
+	};
+	std::vector<EpsConduitSnapshot> epsConduits;
+	bool holoDecoyActive = false;
+	float holoDecoyPos[3] = { 0.0f, 0.0f, 0.0f };
+	float holoDecoyYaw = 0.0f;
+	bool tacticalTurretActive = false;
+	float tacticalTurretPos[3] = { 0.0f, 0.0f, 0.0f };
+	float tacticalTurretYaw = 0.0f;
+
 	// Mission failure state (FIX-09).
 	bool missionFailed = false;
 	std::string missionFailedReason;

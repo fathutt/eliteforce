@@ -610,6 +610,70 @@ void CG_Diegetic_RenderTricorderHologram(hz_sv::HazardServer* sv,
 	}
 }
 
+void CG_Diegetic_RenderEpsConduits(const std::vector<df3::diegetic::EpsConduitVisual>& conduits,
+								   bool tricorderScanActive,
+								   float timeSec)
+{
+	if (!sSyscall || !tricorderScanActive || conduits.empty()) {
+		return;
+	}
+	const int shader = (sHoloShader > 0) ? sHoloShader : sWhiteShader;
+	if (shader <= 0) {
+		return;
+	}
+
+	constexpr size_t kMaxConduitBeams = 128;
+	std::vector<refFxInstance_t> batch;
+	batch.reserve(std::min(conduits.size(), kMaxConduitBeams));
+
+	const float pulse = 0.82f + 0.18f * std::sin(timeSec * 5.0f);
+	for (const df3::diegetic::EpsConduitVisual& c : conduits) {
+		if (batch.size() >= kMaxConduitBeams) {
+			break;
+		}
+		const float dx = c.to[0] - c.from[0];
+		const float dy = c.to[1] - c.from[1];
+		const float dz = c.to[2] - c.from[2];
+		if ((dx * dx + dy * dy + dz * dz) < 0.25f) {
+			continue;
+		}
+
+		float rgba[4]{};
+		df3::diegetic::ComputeEpsConduitColor(c.powered, c.kind, rgba);
+
+		refFxInstance_t inst{};
+		inst.posRadius[0] = c.from[0];
+		inst.posRadius[1] = c.from[1];
+		inst.posRadius[2] = c.from[2];
+		inst.posRadius[3] = 2.5f;
+		inst.axisOrEnd[0] = c.to[0];
+		inst.axisOrEnd[1] = c.to[1];
+		inst.axisOrEnd[2] = c.to[2];
+		inst.axisOrEnd[3] = 2.5f;
+		inst.color[0] = rgba[0];
+		inst.color[1] = rgba[1];
+		inst.color[2] = rgba[2];
+		inst.color[3] = rgba[3] * pulse;
+		inst.fxParams[0] = static_cast<float>(RFX_MODE_ENERGY_BEAM);
+		inst.fxParams[1] = -1.0f;
+		inst.fxParams[2] = 1.0f;
+		inst.fxParams[3] = timeSec;
+		inst.fireParams[0] = 0.9f;
+		inst.fireParams[1] = 1.25f;
+		inst.fireParams[2] = 18.0f;
+		inst.fireParams[3] = 0.0f;
+		batch.push_back(inst);
+	}
+
+	if (!batch.empty()) {
+		DiegeticTrap(CG_R_ADDFXINSTANCES,
+					 static_cast<intptr_t>(shader),
+					 reinterpret_cast<intptr_t>(batch.data()),
+					 static_cast<intptr_t>(batch.size()),
+					 static_cast<intptr_t>(RFX_FLAG_BLEND_ADDITIVE));
+	}
+}
+
 void CG_Diegetic_RenderPaddHand(const float camOrg[3],
 								const float camAxis[3][3],
 								float aspect)

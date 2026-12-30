@@ -9,6 +9,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 */
 
 #include "focus_interactable.h"
+#include "ship_deck_graph.h"
 
 #include <algorithm>
 #include <cmath>
@@ -172,13 +173,67 @@ void FocusInteractableManager::AutoPopulateFromWorld()
 		RegisterInteractable( entry );
 	}
 #endif
+	SyncFromShipDeckGraph();
+}
+
+void FocusInteractableManager::SyncFromShipDeckGraph()
+{
+	// Replace any prior ShipDeckGraph node focus entries while preserving world entity entries.
+	entries_.erase(
+		std::remove_if( entries_.begin(), entries_.end(),
+						[]( const FocusInteractableEntry& e ) { return e.deckNodeId > 0; } ),
+		entries_.end() );
+
+	const auto& nodes = ShipDeckGraph::Get().GetInteractiveNodes();
+	for ( const DeckInteractiveNode& node : nodes )
+	{
+		FocusInteractableEntry entry{};
+		entry.entNum = node.entNum;
+		entry.deckNodeId = node.nodeId;
+		entry.worldPos[0] = node.origin[0];
+		entry.worldPos[1] = node.origin[1];
+		entry.worldPos[2] = node.origin[2];
+		entry.active = true;
+
+		switch ( node.kind )
+		{
+		case DeckInteractiveKind::LcarsForcefield:
+		case DeckInteractiveKind::LcarsLighting:
+		case DeckInteractiveKind::LcarsGravity:
+			entry.primaryKind = FocusInteractKind::Use;
+			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 176.0f;
+			break;
+		case DeckInteractiveKind::LcarsAlertTerminal:
+			entry.primaryKind = FocusInteractKind::Use;
+			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_HACK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 192.0f;
+			break;
+		case DeckInteractiveKind::Replicator:
+			entry.primaryKind = FocusInteractKind::Use;
+			entry.actionMask = FOCUS_ACT_USE_TALK | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 160.0f;
+			break;
+		case DeckInteractiveKind::CryoPipe:
+		case DeckInteractiveKind::PlasmaCoil:
+			entry.primaryKind = FocusInteractKind::PhaserCut;
+			entry.actionMask = FOCUS_ACT_PHASER_CUT | FOCUS_ACT_TRICORDER_SCAN;
+			entry.maxRange = 256.0f;
+			entry.active = !node.ruptured;
+			break;
+		case DeckInteractiveKind::None:
+			continue;
+		}
+		RegisterInteractable( entry );
+	}
 }
 
 void FocusInteractableManager::RegisterInteractable( const FocusInteractableEntry& entry )
 {
 	for ( FocusInteractableEntry& e : entries_ )
 	{
-		if ( e.entNum == entry.entNum && entry.entNum >= 0 )
+		if ( ( e.entNum == entry.entNum && entry.entNum >= 0 ) ||
+			 ( entry.deckNodeId > 0 && e.deckNodeId == entry.deckNodeId ) )
 		{
 			e = entry;
 			return;
@@ -250,6 +305,14 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 		{
 			continue;
 		}
+		if ( e.deckNodeId > 0 )
+		{
+			const DeckInteractiveNode* dn = ShipDeckGraph::Get().FindInteractiveNode( e.deckNodeId );
+			if ( !dn || dn->ruptured )
+			{
+				continue;
+			}
+		}
 		float entryPos[3] = { e.worldPos[0], e.worldPos[1], e.worldPos[2] };
 #ifdef HAZARD_SIM_MODULE
 		if ( e.entNum >= 0 && e.entNum < MAX_GENTITIES )
@@ -299,6 +362,7 @@ FocusedTargetState FocusInteractableManager::ResolveFocus( const float eyePos[3]
 			best.valid = true;
 			best.kind = kind;
 			best.entNum = e.entNum;
+			best.deckNodeId = e.deckNodeId;
 			best.worldPos[0] = entryPos[0];
 			best.worldPos[1] = entryPos[1];
 			best.worldPos[2] = entryPos[2];
@@ -335,6 +399,7 @@ void FocusInteractableManager::Archive( Archiver& arc )
 	{
 		FocusInteractableEntry& e = entries_[static_cast<size_t>( i )];
 		arc.ArchiveInteger( &e.entNum );
+		arc.ArchiveInteger( &e.deckNodeId );
 		for ( int c = 0; c < 3; ++c )
 		{
 			arc.ArchiveFloat( &e.worldPos[c] );

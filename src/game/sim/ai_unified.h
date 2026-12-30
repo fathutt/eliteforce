@@ -199,6 +199,22 @@ struct TurretBlindBerserkState
 	float expireTimeSec = 0.0f;
 };
 
+struct ActiveHoloDecoy
+{
+	bool active = false;
+	float pos[3]{};
+	float yawDeg = 0.0f;
+	float remainingSec = 0.0f;
+	float cooldownSec = 0.0f;
+	float aggroRadius = 560.0f;
+};
+
+struct HackedTurretState
+{
+	int entityNum = -1;
+	float expireTimeSec = 0.0f;
+};
+
 // Pillar 2: Unified 4-layer organic AI pipeline:
 //   L1: WorldPerception + NavCostField + CoverIndex
 //   L2: AiGroupCoordinator (enemy groups + SQUAD-01 + AmbientCrew)
@@ -268,6 +284,20 @@ public:
 	void TriggerTurretBlindBerserk( int entityNum, float durationSec = 8.0f );
 	bool IsTurretBlindBerserk( int entityNum ) const;
 
+	// TACT-01: Holographic Decoy + Turret Hacking + global blackout vision scale.
+	static constexpr float kHoloDecoyCooldownSec = 18.0f;
+	static constexpr float kHoloDecoyAggroRadius = 560.0f;
+	bool DeployHoloDecoy( const float pos[3], float yawDeg, float durationSec = 10.0f );
+	void ClearHoloDecoy();
+	const ActiveHoloDecoy& GetActiveHoloDecoy() const;
+
+	bool HackTurretToFriendly( int turretEntNum, float durationSec = 45.0f );
+	bool IsTurretHackedFriendly( int turretEntNum ) const;
+	AiFaction GetEffectiveFaction( int entNum, AiFaction baseFaction ) const;
+
+	void SetGlobalVisionRangeMult( float mult );
+	float GetGlobalVisionRangeMult() const;
+
 	// Layer 3 -> Layer 4: evaluate full organic intent for one actor tick.
 	AiActorIntent EvaluateActorIntent( const AiDecisionContext& ctx );
 
@@ -285,8 +315,12 @@ private:
 	std::vector<SoundStimulus> sounds_;
 	std::vector<AiGroupBlackboard> groups_;
 	std::vector<TurretBlindBerserkState> blindBerserkTurrets_;
+	std::vector<HackedTurretState> hackedTurrets_;
+	ActiveHoloDecoy holoDecoy_{};
+	float globalVisionRangeMult_ = 1.0f;
 	std::array<float, 1024> lastEvalTimeSec_{};
 	float lastTickTimeSec_ = 0.0f;
+	bool hasTicked_ = false;
 };
 
 } // namespace hz_sim

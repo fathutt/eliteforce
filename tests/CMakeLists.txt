@@ -1516,5 +1516,17 @@ df3_add_cxx_test(comb01_tactical_combat_test ASAN CXX_STD 20
 		"${CMAKE_SOURCE_DIR}/src/game/sim/zerog_system.cpp"
 	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src/game/sim"
 )
+df3_add_cxx_test(int01_ship_interact_test ASAN CXX_STD 20
+	SOURCES
+		int01_ship_interact_test.cpp
+		${_hz_wave2a_sim_srcs}
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src"
+)
+df3_add_cxx_test(tact01_gadgets_combos_test ASAN CXX_STD 20
+	SOURCES
+		tact01_gadgets_combos_test.cpp
+		${_hz_wave2a_sim_srcs}
+	INCLUDES "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/game/sim"
+)
 
 add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})

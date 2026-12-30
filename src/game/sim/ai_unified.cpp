@@ -89,8 +89,12 @@ void UnifiedAiSystem::Reset()
 	sounds_.clear();
 	groups_.clear();
 	blindBerserkTurrets_.clear();
+	hackedTurrets_.clear();
+	holoDecoy_ = ActiveHoloDecoy{};
+	globalVisionRangeMult_ = 1.0f;
 	lastEvalTimeSec_.fill( -1.0f );
 	lastTickTimeSec_ = 0.0f;
+	hasTicked_ = false;
 	LoadDefaultFactionProfiles();
 }
 
@@ -648,7 +652,7 @@ float UnifiedAiSystem::ComputeEffectiveVisionRange( float baseRange,
 													int targetEntNum,
 													AiFaction observerFaction ) const
 {
-	float range = std::max( 0.0f, baseRange );
+	float range = std::max( 0.0f, baseRange ) * globalVisionRangeMult_;
 	const FactionAiProfile& prof = GetFactionProfile( observerFaction );
 
 	// Deck Blackout cuts visual detection based on faction sensor capability.
@@ -864,6 +868,90 @@ bool UnifiedAiSystem::IsTurretBlindBerserk( int entityNum ) const
 	return false;
 }
 
+bool UnifiedAiSystem::DeployHoloDecoy( const float pos[3], float yawDeg, float durationSec )
+{
+	if ( !pos || !( durationSec > 0.0f ) )
+	{
+		return false;
+	}
+	if ( holoDecoy_.active || holoDecoy_.cooldownSec > 0.0f )
+	{
+		return false;
+	}
+	holoDecoy_.active = true;
+	std::memcpy( holoDecoy_.pos, pos, sizeof( holoDecoy_.pos ) );
+	holoDecoy_.yawDeg = yawDeg;
+	holoDecoy_.remainingSec = durationSec;
+	holoDecoy_.cooldownSec = kHoloDecoyCooldownSec;
+	holoDecoy_.aggroRadius = kHoloDecoyAggroRadius;
+	return true;
+}
+
+void UnifiedAiSystem::ClearHoloDecoy()
+{
+	holoDecoy_.active = false;
+	holoDecoy_.remainingSec = 0.0f;
+}
+
+const ActiveHoloDecoy& UnifiedAiSystem::GetActiveHoloDecoy() const
+{
+	return holoDecoy_;
+}
+
+bool UnifiedAiSystem::HackTurretToFriendly( int turretEntNum, float durationSec )
+{
+	if ( turretEntNum < 0 || !( durationSec > 0.0f ) )
+	{
+		return false;
+	}
+	const float expire = lastTickTimeSec_ + durationSec;
+	for ( HackedTurretState& st : hackedTurrets_ )
+	{
+		if ( st.entityNum == turretEntNum )
+		{
+			st.expireTimeSec = std::max( st.expireTimeSec, expire );
+			return true;
+		}
+	}
+	hackedTurrets_.push_back( HackedTurretState{ turretEntNum, expire } );
+	return true;
+}
+
+bool UnifiedAiSystem::IsTurretHackedFriendly( int turretEntNum ) const
+{
+	if ( turretEntNum < 0 )
+	{
+		return false;
+	}
+	for ( const HackedTurretState& st : hackedTurrets_ )
+	{
+		if ( st.entityNum == turretEntNum )
+		{
+			return lastTickTimeSec_ < st.expireTimeSec;
+		}
+	}
+	return false;
+}
+
+AiFaction UnifiedAiSystem::GetEffectiveFaction( int entNum, AiFaction baseFaction ) const
+{
+	return IsTurretHackedFriendly( entNum ) ? AiFaction::HazardTeam : baseFaction;
+}
+
+void UnifiedAiSystem::SetGlobalVisionRangeMult( float mult )
+{
+	if ( std::isnan( mult ) )
+	{
+		return;
+	}
+	globalVisionRangeMult_ = std::clamp( mult, 0.25f, 1.5f );
+}
+
+float UnifiedAiSystem::GetGlobalVisionRangeMult() const
+{
+	return globalVisionRangeMult_;
+}
+
 AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx )
 {
 	AiActorIntent intent;
@@ -874,8 +962,11 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 		return intent;
 	}
 
-	const FactionAiProfile& prof = GetFactionProfile( ctx.faction );
-	UpsertGroupMember( ctx.groupId, ctx.entNum, ctx.faction, ctx.origin );
+	const bool hackedFriendly = IsTurretHackedFriendly( ctx.entNum );
+	const AiFaction effectiveFaction = hackedFriendly ? AiFaction::HazardTeam : ctx.faction;
+	const bool effectiveIsAlly = hackedFriendly || ctx.isPlayerAlly;
+	const FactionAiProfile& prof = GetFactionProfile( effectiveFaction );
+	UpsertGroupMember( ctx.groupId, ctx.entNum, effectiveFaction, ctx.origin );
 
 	// 0. Blinded berserk turret/drone fires wildly at nearest actor regardless of faction.
 	if ( IsTurretBlindBerserk( ctx.entNum ) )
@@ -893,15 +984,15 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	}
 
 	// 1. Hazard evasion (fires, thermal cores, breaches for non-mag-boot actors).
-	const float curHazard = EvaluatePointHazardCost( ctx.origin, ctx.faction );
+	const float curHazard = EvaluatePointHazardCost( ctx.origin, effectiveFaction );
 	if ( curHazard >= 1.5f )
 	{
 		ReleaseCoverForEntity( ctx.entNum );
 		intent.action = AiActionKind::ReactHazard;
-		intent.role = ( ctx.faction == AiFaction::AmbientCrew ) ? AiGroupRole::Evacuate : AiGroupRole::HoldCover;
+		intent.role = ( effectiveFaction == AiFaction::AmbientCrew ) ? AiGroupRole::Evacuate : AiGroupRole::HoldCover;
 		intent.hasMoveTarget = true;
 		float escape[3]{ ctx.origin[0] + 160.0f, ctx.origin[1], ctx.origin[2] };
-		ComputeHazardDetourPoint( ctx.origin, escape, ctx.faction, escape );
+		ComputeHazardDetourPoint( ctx.origin, escape, effectiveFaction, escape );
 		std::memcpy( intent.moveTarget, escape, sizeof( intent.moveTarget ) );
 		intent.moveSpeed = 260.0f;
 		intent.emotionTag = 4; // Fear / Alert
@@ -910,7 +1001,7 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	}
 
 	// 2. AmbientCrew non-combat smart-object loop (evacuates on Red Alert).
-	if ( ctx.faction == AiFaction::AmbientCrew )
+	if ( effectiveFaction == AiFaction::AmbientCrew )
 	{
 		const DeckAlertLevel alert = ShipDeckGraph::Get().GetAlertAtPoint( ctx.origin );
 		if ( alert == DeckAlertLevel::RedAlert || alert == DeckAlertLevel::Blackout )
@@ -934,8 +1025,29 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 		return intent;
 	}
 
+	// 2b. TACT-01: Active Holo-Decoy draws fire from nearby hostiles and reveals cloaked Romulans.
+	const bool isHostile = !effectiveIsAlly && effectiveFaction != AiFaction::HazardTeam;
+	if ( isHostile && holoDecoy_.active )
+	{
+		const float r = holoDecoy_.aggroRadius;
+		if ( DistSq3( ctx.origin, holoDecoy_.pos ) <= r * r )
+		{
+			intent.action = AiActionKind::SuppressFire;
+			intent.role = AiGroupRole::Suppress;
+			intent.hasLookTarget = true;
+			std::memcpy( intent.lookTarget, holoDecoy_.pos, sizeof( intent.lookTarget ) );
+			intent.fireWeapon = true;
+			intent.requestCloak = false;
+			if ( ctx.entNum >= 0 && CloakSystemManager::Get().GetState( ctx.entNum ) == CloakState::Cloaked )
+			{
+				CloakSystemManager::Get().TriggerWideBeamDecloak( ctx.entNum, 3.0f );
+			}
+			return intent;
+		}
+	}
+
 	// 3. Friendly ally line-of-fire avoidance (never block player's aim).
-	if ( ctx.isPlayerAlly && ctx.playerAimingThroughMe )
+	if ( effectiveIsAlly && ctx.playerAimingThroughMe )
 	{
 		const float* aimOrigin = ctx.hasPlayerPos ? ctx.playerPos : ctx.threatPos;
 		float sidestep[3]{};
@@ -951,7 +1063,7 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	}
 
 	// 4. Explicit player squad tactical order (SQUAD-01 unified into GroupCoordinator).
-	if ( ctx.isPlayerAlly && ctx.hasSquadOrder )
+	if ( effectiveIsAlly && ctx.hasSquadOrder )
 	{
 		intent.action = AiActionKind::ExecuteSquadTask;
 		intent.role = AiGroupRole::Engineer;
@@ -965,6 +1077,16 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	// 5. Combat decision tree driven by faction profile + GroupBlackboard.
 	float threatPos[3]{};
 	bool haveThreat = ctx.hasThreat;
+	// Hacked friendly turrets ignore player threats and only engage hostile actors.
+	if ( hackedFriendly && haveThreat )
+	{
+		const bool threatIsPlayer = ( ctx.threatEntNum == 0 ) ||
+			( ctx.threatEntNum < 0 && ctx.hasPlayerPos && DistSq3( ctx.threatPos, ctx.playerPos ) < 1.0f );
+		if ( threatIsPlayer )
+		{
+			haveThreat = false;
+		}
+	}
 	if ( haveThreat )
 	{
 		std::memcpy( threatPos, ctx.threatPos, sizeof( threatPos ) );
@@ -973,7 +1095,7 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 			ShareThreatWithGroup( ctx.groupId, ctx.threatEntNum, threatPos, ctx.nowSec );
 		}
 	}
-	else
+	else if ( !hackedFriendly )
 	{
 		haveThreat = GetSharedGroupThreat( ctx.groupId, ctx.nowSec, threatPos ) ||
 					 QueryAudibleThreat( ctx.origin, ctx.nowSec, threatPos );
@@ -986,7 +1108,7 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 
 	intent.hasLookTarget = true;
 	std::memcpy( intent.lookTarget, threatPos, sizeof( intent.lookTarget ) );
-	const AiGroupRole role = AssignTacticalRole( ctx.groupId, ctx.entNum, ctx.faction );
+	const AiGroupRole role = AssignTacticalRole( ctx.groupId, ctx.entNum, effectiveFaction );
 	intent.role = role;
 
 	// Klingon / Swarm melee charge on shield break.
@@ -1052,7 +1174,7 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 	if ( intent.hasMoveTarget )
 	{
 		std::memcpy( intent.moveTarget, threatPos, sizeof( intent.moveTarget ) );
-		intent.moveSpeed = ( ctx.faction == AiFaction::Borg ) ? 150.0f : 240.0f;
+		intent.moveSpeed = ( effectiveFaction == AiFaction::Borg ) ? 150.0f : 240.0f;
 	}
 	intent.fireWeapon = true;
 	return intent;
@@ -1060,9 +1182,34 @@ AiActorIntent UnifiedAiSystem::EvaluateActorIntent( const AiDecisionContext& ctx
 
 void UnifiedAiSystem::Tick( float nowSec )
 {
+	float dt = 0.0f;
 	if ( !std::isnan( nowSec ) )
 	{
+		if ( hasTicked_ && nowSec >= lastTickTimeSec_ )
+		{
+			dt = nowSec - lastTickTimeSec_;
+		}
+		else if ( !hasTicked_ && nowSec > 0.0f )
+		{
+			dt = nowSec;
+		}
 		lastTickTimeSec_ = nowSec;
+		hasTicked_ = true;
+	}
+	if ( dt > 0.0f )
+	{
+		if ( holoDecoy_.active )
+		{
+			holoDecoy_.remainingSec = std::max( 0.0f, holoDecoy_.remainingSec - dt );
+			if ( holoDecoy_.remainingSec <= 0.0f )
+			{
+				holoDecoy_.active = false;
+			}
+		}
+		if ( holoDecoy_.cooldownSec > 0.0f )
+		{
+			holoDecoy_.cooldownSec = std::max( 0.0f, holoDecoy_.cooldownSec - dt );
+		}
 	}
 	sounds_.erase(
 		std::remove_if( sounds_.begin(), sounds_.end(),
@@ -1072,6 +1219,10 @@ void UnifiedAiSystem::Tick( float nowSec )
 		std::remove_if( blindBerserkTurrets_.begin(), blindBerserkTurrets_.end(),
 						[nowSec]( const TurretBlindBerserkState& st ) { return nowSec >= st.expireTimeSec; } ),
 		blindBerserkTurrets_.end() );
+	hackedTurrets_.erase(
+		std::remove_if( hackedTurrets_.begin(), hackedTurrets_.end(),
+						[nowSec]( const HackedTurretState& st ) { return nowSec >= st.expireTimeSec; } ),
+		hackedTurrets_.end() );
 }
 
 void UnifiedAiSystem::Archive( Archiver& arc )
@@ -1087,8 +1238,12 @@ void UnifiedAiSystem::Archive( Archiver& arc )
 		coverSlots_.clear();
 		sounds_.clear();
 		blindBerserkTurrets_.clear();
+		hackedTurrets_.clear();
+		holoDecoy_ = ActiveHoloDecoy{};
+		globalVisionRangeMult_ = 1.0f;
 		lastEvalTimeSec_.fill( -1.0f );
 		lastTickTimeSec_ = 0.0f;
+		hasTicked_ = false;
 	}
 	for ( int i = 0; i < hCount; ++i )
 	{

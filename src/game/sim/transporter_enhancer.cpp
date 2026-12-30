@@ -41,6 +41,25 @@ bool PointInZone( const float p[3], const InterferenceZoneInfo& z )
 		   p[2] >= z.mins[2] && p[2] <= z.maxs[2];
 }
 
+void ClampPointDistance( const float origin[3], const float target[3], float maxDist, float out[3] )
+{
+	const float dx = target[0] - origin[0];
+	const float dy = target[1] - origin[1];
+	const float dz = target[2] - origin[2];
+	const float distSq = dx * dx + dy * dy + dz * dz;
+	if ( distSq <= maxDist * maxDist || distSq <= 1e-8f )
+	{
+		out[0] = target[0];
+		out[1] = target[1];
+		out[2] = target[2];
+		return;
+	}
+	const float scale = maxDist / std::sqrt( distSq );
+	out[0] = origin[0] + dx * scale;
+	out[1] = origin[1] + dy * scale;
+	out[2] = origin[2] + dz * scale;
+}
+
 template <typename T>
 void WritePod( std::vector<uint8_t>& out, const T& val )
 {
@@ -78,6 +97,11 @@ void TransporterEnhancerManager::Reset()
 	supplyCooldownSec_ = 0.0f;
 	reinforcementCooldownSec_ = 0.0f;
 	evacuateCooldownSec_ = 0.0f;
+	tacticalTurret_ = TacticalTurretState{};
+	tacticalTurret_.remainingSec = 0.0f;
+	tacticalTurretReadyAtSec_ = -1e9f;
+	tacticalSupplyReadyAtSec_ = -1e9f;
+	tacticalBlinkReadyAtSec_ = -1e9f;
 }
 
 void TransporterEnhancerManager::Tick( float dt )
@@ -496,6 +520,145 @@ int TransporterEnhancerManager::GetSupplyCrateCount() const
 	return supplyCratesBeamed_;
 }
 
+bool TransporterEnhancerManager::TriggerTacticalTransport( TacticalTransportAction action,
+														   const float playerPos[3],
+														   const float aimPos[3],
+														   float playerYawDeg,
+														   float nowSec,
+														   TacticalTransportResult& out )
+{
+	out = TacticalTransportResult{};
+	out.action = action;
+	if ( !playerPos || !aimPos || action == TacticalTransportAction::None )
+	{
+		return false;
+	}
+
+	const float cdRem = GetTacticalCooldownRemaining( action, nowSec );
+	if ( cdRem > 0.0f )
+	{
+		out.cooldownSec = cdRem;
+		return false;
+	}
+
+	float dest[3]{};
+	switch ( action )
+	{
+	case TacticalTransportAction::BeamAutoTurret:
+		ClampPointDistance( playerPos, aimPos, kTurretDeployMaxDist, dest );
+		if ( !CanBeamAt( dest ) )
+		{
+			return false;
+		}
+		tacticalTurret_.active = true;
+		std::memcpy( tacticalTurret_.pos, dest, sizeof( tacticalTurret_.pos ) );
+		tacticalTurret_.yawDeg = playerYawDeg;
+		tacticalTurret_.remainingSec = kAutoTurretDurationSec;
+		tacticalTurret_.fireTimerSec = 0.0f;
+		tacticalTurretReadyAtSec_ = nowSec + kAutoTurretCooldownSec;
+		out.succeeded = true;
+		std::memcpy( out.targetPos, dest, sizeof( out.targetPos ) );
+		out.cooldownSec = kAutoTurretCooldownSec;
+		return true;
+
+	case TacticalTransportAction::BeamSupplyCrate:
+		ClampPointDistance( playerPos, aimPos, kSupplyDeployMaxDist, dest );
+		if ( !CanBeamAt( dest ) )
+		{
+			return false;
+		}
+		tacticalSupplyReadyAtSec_ = nowSec + kSupplyCrateCooldownSec;
+		++supplyCratesBeamed_;
+		out.succeeded = true;
+		std::memcpy( out.targetPos, dest, sizeof( out.targetPos ) );
+		out.healthRestored = 35.0f;
+		out.ammoRefillFrac = 0.50f;
+		out.cooldownSec = kSupplyCrateCooldownSec;
+		return true;
+
+	case TacticalTransportAction::SiteToSiteBlink:
+	{
+		// Prefer nearest placed Pattern Enhancer within 960u; otherwise clamp toward aimPos <= 640u.
+		bool snappedToEnhancer = false;
+		float bestDistSq = kEnhancerBlinkSnapDist * kEnhancerBlinkSnapDist;
+		for ( const PatternEnhancerNode& node : nodes_ )
+		{
+			if ( !node.active )
+			{
+				continue;
+			}
+			const float dx = node.origin[0] - playerPos[0];
+			const float dy = node.origin[1] - playerPos[1];
+			const float dz = node.origin[2] - playerPos[2];
+			const float dSq = dx * dx + dy * dy + dz * dz;
+			if ( dSq <= bestDistSq && dSq >= 16.0f * 16.0f )
+			{
+				bestDistSq = dSq;
+				std::memcpy( dest, node.origin, sizeof( dest ) );
+				snappedToEnhancer = true;
+			}
+		}
+		if ( !snappedToEnhancer )
+		{
+			ClampPointDistance( playerPos, aimPos, kMaxSiteToSiteBlinkDist, dest );
+		}
+		if ( !CanBeamAt( dest ) )
+		{
+			return false;
+		}
+		tacticalBlinkReadyAtSec_ = nowSec + kSiteToSiteBlinkCooldownSec;
+		out.succeeded = true;
+		std::memcpy( out.targetPos, dest, sizeof( out.targetPos ) );
+		out.cooldownSec = kSiteToSiteBlinkCooldownSec;
+		return true;
+	}
+
+	case TacticalTransportAction::None:
+	default:
+		return false;
+	}
+}
+
+void TransporterEnhancerManager::TickTacticalTransports( float dtSec, float nowSec )
+{
+	(void)nowSec;
+	if ( !( dtSec > 0.0f ) )
+	{
+		return;
+	}
+	if ( tacticalTurret_.active )
+	{
+		tacticalTurret_.remainingSec = std::max( 0.0f, tacticalTurret_.remainingSec - dtSec );
+		tacticalTurret_.fireTimerSec = std::max( 0.0f, tacticalTurret_.fireTimerSec - dtSec );
+		if ( tacticalTurret_.remainingSec <= 0.0f )
+		{
+			tacticalTurret_.active = false;
+			tacticalTurret_.fireTimerSec = 0.0f;
+		}
+	}
+}
+
+const TacticalTurretState& TransporterEnhancerManager::GetTacticalTurret() const
+{
+	return tacticalTurret_;
+}
+
+float TransporterEnhancerManager::GetTacticalCooldownRemaining( TacticalTransportAction action, float nowSec ) const
+{
+	switch ( action )
+	{
+	case TacticalTransportAction::BeamAutoTurret:
+		return std::max( 0.0f, tacticalTurretReadyAtSec_ - nowSec );
+	case TacticalTransportAction::BeamSupplyCrate:
+		return std::max( 0.0f, tacticalSupplyReadyAtSec_ - nowSec );
+	case TacticalTransportAction::SiteToSiteBlink:
+		return std::max( 0.0f, tacticalBlinkReadyAtSec_ - nowSec );
+	case TacticalTransportAction::None:
+	default:
+		return 0.0f;
+	}
+}
+
 int TransporterEnhancerManager::GetReinforcementRequests() const
 {
 	return reinforcementRequests_;
@@ -585,6 +748,11 @@ void TransporterEnhancerManager::Archive( Archiver& arc )
 	{
 		nCount = std::clamp( nCount, 0, 16 );
 		nodes_.resize( static_cast<size_t>( nCount ) );
+		tacticalTurret_ = TacticalTurretState{};
+		tacticalTurret_.remainingSec = 0.0f;
+		tacticalTurretReadyAtSec_ = -1e9f;
+		tacticalSupplyReadyAtSec_ = -1e9f;
+		tacticalBlinkReadyAtSec_ = -1e9f;
 	}
 	for ( int i = 0; i < nCount; ++i )
 	{

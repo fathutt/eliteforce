@@ -95,6 +95,42 @@ bool ReadIntVec( const std::vector<uint8_t>& in, size_t& off, std::vector<int>& 
 	return true;
 }
 
+bool IsUsableInteractiveKind( DeckInteractiveKind kind )
+{
+	return kind == DeckInteractiveKind::LcarsForcefield ||
+		   kind == DeckInteractiveKind::LcarsLighting ||
+		   kind == DeckInteractiveKind::LcarsGravity ||
+		   kind == DeckInteractiveKind::LcarsAlertTerminal ||
+		   kind == DeckInteractiveKind::Replicator;
+}
+
+bool IsDestructibleInteractiveKind( DeckInteractiveKind kind )
+{
+	return kind == DeckInteractiveKind::CryoPipe ||
+		   kind == DeckInteractiveKind::PlasmaCoil;
+}
+
+float DistSq3( const float a[3], const float b[3] )
+{
+	const float dx = a[0] - b[0];
+	const float dy = a[1] - b[1];
+	const float dz = a[2] - b[2];
+	return dx * dx + dy * dy + dz * dz;
+}
+
+const char* AlertModeLabel( DeckAlertLevel level )
+{
+	switch ( level )
+	{
+	case DeckAlertLevel::Normal:      return "Alert: NORMAL";
+	case DeckAlertLevel::YellowAlert: return "Alert: YELLOW ALERT";
+	case DeckAlertLevel::RedAlert:    return "Alert: RED ALERT";
+	case DeckAlertLevel::Blackout:    return "Alert: BLACKOUT";
+	case DeckAlertLevel::BlueAlert:   return "Alert: BLUE ALERT";
+	}
+	return "Alert: NORMAL";
+}
+
 } // namespace
 
 ShipDeckGraph& ShipDeckGraph::Get()
@@ -103,9 +139,49 @@ ShipDeckGraph& ShipDeckGraph::Get()
 	return instance;
 }
 
+DeckAlertEffects ShipDeckGraph::ComputeAlertEffects( DeckAlertLevel level )
+{
+	DeckAlertEffects fx{};
+	fx.level = level;
+	switch ( level )
+	{
+	case DeckAlertLevel::Normal:
+		fx.crewPosture = CrewAlertPosture::Routine;
+		break;
+	case DeckAlertLevel::YellowAlert:
+		fx.shieldRegenMult = 1.15f;
+		fx.crewPosture = CrewAlertPosture::Ready;
+		break;
+	case DeckAlertLevel::RedAlert:
+		fx.shieldRegenMult = 1.20f;
+		fx.weaponBonusMult = 1.15f;
+		fx.autoEmergencyForcefields = true;
+		fx.replicatorsCombatMode = true;
+		fx.crewPosture = CrewAlertPosture::BattleStations;
+		break;
+	case DeckAlertLevel::BlueAlert:
+		fx.o2EvaMult = 1.25f;
+		fx.autoEmergencyForcefields = true;
+		fx.autoSealAirlocks = true;
+		fx.crewPosture = CrewAlertPosture::EvacSeal;
+		break;
+	case DeckAlertLevel::Blackout:
+		fx.aiVisionRangeMult = 0.50f;
+		fx.shieldRegenMult = 0.70f;
+		fx.powerTurretsAndFields = false;
+		fx.crewPosture = CrewAlertPosture::Emergency;
+		break;
+	}
+	return fx;
+}
+
 void ShipDeckGraph::Reset()
 {
 	sectors_.clear();
+	shipAlertMode_ = DeckAlertLevel::Normal;
+	interactiveNodes_.clear();
+	nextNodeId_ = 1;
+	replicatorBuffUntilSec_ = -1.0f;
 }
 
 ShipSectorState& ShipDeckGraph::EnsureDefaultSector()
@@ -128,10 +204,15 @@ void ShipDeckGraph::RegisterSector( int sectorId,
 									bool crisisExempt )
 {
 	ShipSectorState* existing = FindSector( sectorId );
+	const bool isNew = ( existing == nullptr );
 	ShipSectorState& sec = existing ? *existing : sectors_.emplace_back();
 	sec.sectorId = sectorId;
 	sec.stitchSection = stitchSection;
 	sec.crisisExempt = crisisExempt;
+	if ( isNew )
+	{
+		sec.alertLevel = EpsGridManager::Get().IsBlackout() ? DeckAlertLevel::Blackout : shipAlertMode_;
+	}
 	sec.hasBounds = ( mins != nullptr && maxs != nullptr );
 	if ( sec.hasBounds )
 	{
@@ -262,7 +343,12 @@ void ShipDeckGraph::RecomputeSectorAlert( ShipSectorState& sec )
 	{
 		sec.alertLevel = DeckAlertLevel::RedAlert;
 	}
-	else if ( !sec.gravityEnabled || sec.hullIntegrity < 90.0f || sec.hazardLevel > 0.1f )
+	else if ( shipAlertMode_ == DeckAlertLevel::BlueAlert || shipAlertMode_ == DeckAlertLevel::RedAlert )
+	{
+		sec.alertLevel = shipAlertMode_;
+	}
+	else if ( !sec.gravityEnabled || sec.hullIntegrity < 90.0f || sec.hazardLevel > 0.1f ||
+			  shipAlertMode_ == DeckAlertLevel::YellowAlert )
 	{
 		sec.alertLevel = DeckAlertLevel::YellowAlert;
 	}
@@ -372,20 +458,97 @@ void ShipDeckGraph::SyncGlobalEpsToSectors( const std::array<int, 4>& alloc, boo
 	}
 }
 
+void ShipDeckGraph::SetShipAlertMode( DeckAlertLevel level )
+{
+	shipAlertMode_ = level;
+	auto& eps = EpsGridManager::Get();
+	eps.ApplyAlertRoutingBias( level );
+	const std::array<int, 4> alloc = eps.GetAllocations();
+	const DeckAlertEffects fx = ComputeAlertEffects( level );
+
+	if ( sectors_.empty() )
+	{
+		EnsureDefaultSector();
+	}
+	for ( ShipSectorState& sec : sectors_ )
+	{
+		sec.epsAlloc = alloc;
+		if ( !sec.inVacuum )
+		{
+			sec.alertLevel = level;
+		}
+	}
+	for ( DeckInteractiveNode& node : interactiveNodes_ )
+	{
+		if ( node.kind == DeckInteractiveKind::LcarsForcefield )
+		{
+			if ( !fx.powerTurretsAndFields )
+			{
+				node.activeState = false;
+			}
+			else if ( fx.autoEmergencyForcefields )
+			{
+				node.activeState = true;
+			}
+		}
+		else if ( node.kind == DeckInteractiveKind::LcarsLighting )
+		{
+			const ShipSectorState* sec = FindSector( node.sectorId );
+			if ( !sec || !sec->inVacuum )
+			{
+				node.activeState = ( level == DeckAlertLevel::Blackout );
+			}
+		}
+	}
+}
+
+DeckAlertLevel ShipDeckGraph::CycleShipAlertMode()
+{
+	DeckAlertLevel next = DeckAlertLevel::Normal;
+	switch ( shipAlertMode_ )
+	{
+	case DeckAlertLevel::Normal:      next = DeckAlertLevel::Yellow; break;
+	case DeckAlertLevel::YellowAlert: next = DeckAlertLevel::Red; break;
+	case DeckAlertLevel::RedAlert:    next = DeckAlertLevel::BlueAlert; break;
+	case DeckAlertLevel::BlueAlert:   next = DeckAlertLevel::Blackout; break;
+	case DeckAlertLevel::Blackout:    next = DeckAlertLevel::Normal; break;
+	}
+	SetShipAlertMode( next );
+	return shipAlertMode_;
+}
+
+DeckAlertLevel ShipDeckGraph::GetShipAlertMode() const
+{
+	return shipAlertMode_;
+}
+
+DeckAlertEffects ShipDeckGraph::GetSectorAlertEffects( int sectorId ) const
+{
+	if ( const ShipSectorState* sec = FindSector( sectorId ) )
+	{
+		return ComputeAlertEffects( sec->alertLevel );
+	}
+	return ComputeAlertEffects( shipAlertMode_ );
+}
+
 DeckAlertLevel ShipDeckGraph::GetAlertAtPoint( const float pos[3] ) const
 {
-	if ( EpsGridManager::Get().IsBlackout() )
-	{
-		return DeckAlertLevel::Blackout;
-	}
 	const int sid = FindSectorAtPoint( pos );
 	if ( const ShipSectorState* sec = FindSector( sid ) )
 	{
 		return sec->alertLevel;
 	}
+	if ( EpsGridManager::Get().IsBlackout() )
+	{
+		return DeckAlertLevel::Blackout;
+	}
 	if ( ZeroGSystem::Get().IsPointInVacuum( pos ) )
 	{
 		return DeckAlertLevel::RedAlert;
+	}
+	if ( shipAlertMode_ != DeckAlertLevel::Normal )
+	{
+		return shipAlertMode_;
 	}
 	if ( ZeroGSystem::Get().IsPointInZeroG( pos ) )
 	{
@@ -406,6 +569,500 @@ float ShipDeckGraph::GetPressureAtPoint( const float pos[3] ) const
 		return sec->pressure;
 	}
 	return 1.0f;
+}
+
+DeckInteractiveNode* ShipDeckGraph::FindInteractiveNodeMutable( int nodeId )
+{
+	for ( DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( n.nodeId == nodeId )
+		{
+			return &n;
+		}
+	}
+	return nullptr;
+}
+
+const DeckInteractiveNode* ShipDeckGraph::FindInteractiveNode( int nodeId ) const
+{
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( n.nodeId == nodeId )
+		{
+			return &n;
+		}
+	}
+	return nullptr;
+}
+
+const std::vector<DeckInteractiveNode>& ShipDeckGraph::GetInteractiveNodes() const
+{
+	return interactiveNodes_;
+}
+
+int ShipDeckGraph::RegisterInteractiveNode( const DeckInteractiveNode& node )
+{
+	DeckInteractiveNode copy = node;
+	if ( copy.nodeId <= 0 )
+	{
+		copy.nodeId = nextNodeId_++;
+	}
+	else
+	{
+		nextNodeId_ = std::max( nextNodeId_, copy.nodeId + 1 );
+	}
+	if ( copy.sectorId < 0 )
+	{
+		copy.sectorId = FindSectorAtPoint( copy.origin );
+	}
+	if ( copy.maxHealth <= 0.0f )
+	{
+		copy.maxHealth = 60.0f;
+	}
+	if ( copy.health <= 0.0f && !copy.ruptured )
+	{
+		copy.health = copy.maxHealth;
+	}
+	copy.maxHealth = std::max( copy.maxHealth, copy.health );
+
+	if ( DeckInteractiveNode* existing = FindInteractiveNodeMutable( copy.nodeId ) )
+	{
+		*existing = copy;
+		return copy.nodeId;
+	}
+	interactiveNodes_.push_back( copy );
+	return copy.nodeId;
+}
+
+bool ShipDeckGraph::UseInteractiveNode( int nodeId, float nowSec, DeckInteractResult& out )
+{
+	out = DeckInteractResult{};
+	DeckInteractiveNode* node = FindInteractiveNodeMutable( nodeId );
+	if ( !node || !IsUsableInteractiveKind( node->kind ) )
+	{
+		return false;
+	}
+	out.nodeId = node->nodeId;
+	out.kind = node->kind;
+	out.sectorId = node->sectorId;
+
+	switch ( node->kind )
+	{
+	case DeckInteractiveKind::LcarsForcefield:
+		node->activeState = !node->activeState;
+		out.success = true;
+		out.newToggleState = node->activeState;
+		out.label = node->activeState ? "Emergency Forcefield: ACTIVE" : "Emergency Forcefield: LOWERED";
+		return true;
+
+	case DeckInteractiveKind::LcarsLighting:
+	{
+		ShipSectorState* sec = FindSector( node->sectorId );
+		if ( !sec )
+		{
+			RegisterSector( node->sectorId, nullptr, nullptr );
+			sec = FindSector( node->sectorId );
+		}
+		if ( !sec )
+		{
+			return false;
+		}
+		const bool turnBlackoutOn = ( sec->alertLevel != DeckAlertLevel::Blackout );
+		if ( turnBlackoutOn )
+		{
+			sec->alertLevel = DeckAlertLevel::Blackout;
+			sec->epsAlloc[static_cast<size_t>( EpsChannel::LightingSensors )] = 0;
+			node->activeState = true;
+			out.newToggleState = true;
+			out.newAlertLevel = DeckAlertLevel::Blackout;
+			out.label = "Deck Lighting: BLACKOUT";
+		}
+		else
+		{
+			sec->alertLevel = DeckAlertLevel::Normal;
+			sec->epsAlloc[static_cast<size_t>( EpsChannel::LightingSensors )] =
+				std::max( sec->epsAlloc[static_cast<size_t>( EpsChannel::LightingSensors )], 25 );
+			node->activeState = false;
+			out.newToggleState = false;
+			out.newAlertLevel = DeckAlertLevel::Normal;
+			out.label = "Deck Lighting: NORMAL";
+		}
+		out.success = true;
+		return true;
+	}
+
+	case DeckInteractiveKind::LcarsGravity:
+	{
+		ShipSectorState* sec = FindSector( node->sectorId );
+		if ( !sec )
+		{
+			RegisterSector( node->sectorId, nullptr, nullptr );
+			sec = FindSector( node->sectorId );
+		}
+		if ( !sec )
+		{
+			return false;
+		}
+		const bool newGrav = !sec->gravityEnabled;
+		SetSectorGravity( sec->sectorId, newGrav );
+		if ( sec->hasBounds )
+		{
+			ZeroGSystem::Get().RegisterZone(
+				kLcarsGravityZoneBase + sec->sectorId,
+				sec->mins,
+				sec->maxs,
+				newGrav,
+				sec->inVacuum,
+				!newGrav );
+		}
+		node->activeState = newGrav;
+		out.success = true;
+		out.newToggleState = newGrav;
+		out.newAlertLevel = sec->alertLevel;
+		out.label = newGrav ? "Gravity Plating: ONLINE" : "Gravity Plating: ZERO-G";
+		return true;
+	}
+
+	case DeckInteractiveKind::LcarsAlertTerminal:
+	{
+		const DeckAlertLevel next = CycleShipAlertMode();
+		out.success = true;
+		out.newAlertLevel = next;
+		out.label = AlertModeLabel( next );
+		return true;
+	}
+
+	case DeckInteractiveKind::Replicator:
+	{
+		if ( node->cooldownUntilSec > 0.0f && nowSec < node->cooldownUntilSec )
+		{
+			out.success = false;
+			out.onCooldown = true;
+			out.cooldownRemainingSec = node->cooldownUntilSec - nowSec;
+			out.label = "Replicator Recharging";
+			return false;
+		}
+		const DeckAlertEffects fx = GetSectorAlertEffects( node->sectorId );
+		node->cooldownUntilSec = nowSec + kReplicatorCooldownSec;
+		out.success = true;
+		out.newAlertLevel = fx.level;
+		if ( fx.replicatorsCombatMode )
+		{
+			out.combatMode = true;
+			out.healthGain = 25;
+			out.armorGain = 15;
+			out.coolBuffMult = 1.0f;
+			out.coolBuffDurationSec = 0.0f;
+			out.label = "Combat Hypospray (+25 HP / +15 Armor)";
+		}
+		else
+		{
+			out.combatMode = false;
+			out.healthGain = 10;
+			out.armorGain = 0;
+			out.coolBuffMult = kReplicatorCoolBuffMult;
+			out.coolBuffDurationSec = kReplicatorCoolBuffSec;
+			replicatorBuffUntilSec_ = std::max( replicatorBuffUntilSec_, nowSec + kReplicatorCoolBuffSec );
+			out.label = "Tea. Earl Grey. Hot.";
+		}
+		return true;
+	}
+
+	case DeckInteractiveKind::None:
+	case DeckInteractiveKind::CryoPipe:
+	case DeckInteractiveKind::PlasmaCoil:
+		break;
+	}
+	return false;
+}
+
+bool ShipDeckGraph::UseNearestInteractiveNode( const float pos[3], float maxDist, float nowSec, DeckInteractResult& out )
+{
+	out = DeckInteractResult{};
+	if ( !pos || maxDist <= 0.0f )
+	{
+		return false;
+	}
+	int bestId = -1;
+	float bestDistSq = maxDist * maxDist;
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( !IsUsableInteractiveKind( n.kind ) )
+		{
+			continue;
+		}
+		const float d2 = DistSq3( pos, n.origin );
+		if ( d2 <= bestDistSq )
+		{
+			bestDistSq = d2;
+			bestId = n.nodeId;
+		}
+	}
+	return ( bestId > 0 ) ? UseInteractiveNode( bestId, nowSec, out ) : false;
+}
+
+bool ShipDeckGraph::DamageInteractiveNode( int nodeId, float damage, bool isWideOrStun, float nowSec, DeckNodeDamageResult& out )
+{
+	out = DeckNodeDamageResult{};
+	DeckInteractiveNode* node = FindInteractiveNodeMutable( nodeId );
+	if ( !node || !IsDestructibleInteractiveKind( node->kind ) || node->ruptured || damage <= 0.0f )
+	{
+		return false;
+	}
+
+	out.nodeId = node->nodeId;
+	out.kind = node->kind;
+	out.sectorId = node->sectorId;
+	out.origin[0] = node->origin[0];
+	out.origin[1] = node->origin[1];
+	out.origin[2] = node->origin[2];
+	out.hit = true;
+
+	node->health = std::max( 0.0f, node->health - damage );
+	if ( node->health > 0.0f )
+	{
+		return true;
+	}
+
+	node->ruptured = true;
+	out.ruptured = true;
+
+	if ( node->kind == DeckInteractiveKind::CryoPipe )
+	{
+		node->effectRemainingSec = kCryoCloudDurationSec;
+		node->effectRadius = kCryoCloudRadius;
+		out.effectRadius = kCryoCloudRadius;
+		out.effectDurationSec = kCryoCloudDurationSec;
+		out.coolsPlayerWeaponToZero = true;
+		out.enemySlowMult = kCryoSlowMult;
+
+		if ( ShipSectorState* sec = FindSector( node->sectorId ) )
+		{
+			if ( sec->hazardLevel > 0.0f )
+			{
+				sec->hazardLevel = 0.0f;
+				RecomputeSectorAlert( *sec );
+			}
+			out.extinguishedSectorFire = true;
+		}
+	}
+	else if ( node->kind == DeckInteractiveKind::PlasmaCoil )
+	{
+		const float rad = isWideOrStun ? kPlasmaEmpWideStunRadius : kPlasmaEmpRadius;
+		node->effectRadius = rad;
+		node->effectRemainingSec = kPlasmaEmpStunSec;
+		out.effectRadius = rad;
+		out.effectDurationSec = kPlasmaEmpStunSec;
+		out.stripsBorgAdaptation = true;
+		out.stunsTargets = true;
+		DmgCascadeManager::Get().TriggerExplosion(
+			node->origin,
+			rad * 0.5f,
+			static_cast<int>( std::max( 0.0f, nowSec ) * 1000.0f ) );
+	}
+	return true;
+}
+
+bool ShipDeckGraph::DamageInteractiveNodesNear( const float pos[3],
+												float radius,
+												float damage,
+												bool isWideOrStun,
+												float nowSec,
+												std::vector<DeckNodeDamageResult>& out )
+{
+	if ( !pos || radius <= 0.0f || damage <= 0.0f )
+	{
+		return false;
+	}
+	const float r2 = radius * radius;
+	bool anyHit = false;
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( !IsDestructibleInteractiveKind( n.kind ) || n.ruptured )
+		{
+			continue;
+		}
+		if ( DistSq3( pos, n.origin ) <= r2 )
+		{
+			DeckNodeDamageResult res{};
+			if ( DamageInteractiveNode( n.nodeId, damage, isWideOrStun, nowSec, res ) )
+			{
+				out.push_back( res );
+				anyHit = true;
+			}
+		}
+	}
+	return anyHit;
+}
+
+void ShipDeckGraph::TickInteractiveNodes( float dtSec, float nowSec )
+{
+	(void)nowSec;
+	if ( dtSec <= 0.0f )
+	{
+		return;
+	}
+	for ( DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( n.effectRemainingSec > 0.0f )
+		{
+			n.effectRemainingSec = std::max( 0.0f, n.effectRemainingSec - dtSec );
+		}
+	}
+}
+
+bool ShipDeckGraph::IsPointInCryoCloud( const float pos[3] ) const
+{
+	if ( !pos )
+	{
+		return false;
+	}
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( n.kind == DeckInteractiveKind::CryoPipe && n.ruptured && n.effectRemainingSec > 0.0f )
+		{
+			const float rad = ( n.effectRadius > 0.0f ) ? n.effectRadius : kCryoCloudRadius;
+			if ( DistSq3( pos, n.origin ) <= rad * rad )
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+float ShipDeckGraph::GetCryoSlowMultAtPoint( const float pos[3] ) const
+{
+	return IsPointInCryoCloud( pos ) ? kCryoSlowMult : 1.0f;
+}
+
+bool ShipDeckGraph::IsNearCryoOrReplicator( const float pos[3], float radius ) const
+{
+	if ( !pos || radius <= 0.0f )
+	{
+		return false;
+	}
+	const float r2 = radius * radius;
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		if ( n.kind == DeckInteractiveKind::Replicator )
+		{
+			if ( DistSq3( pos, n.origin ) <= r2 )
+			{
+				return true;
+			}
+		}
+		else if ( n.kind == DeckInteractiveKind::CryoPipe )
+		{
+			if ( ( !n.ruptured || n.effectRemainingSec > 0.0f ) && DistSq3( pos, n.origin ) <= r2 )
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+float ShipDeckGraph::GetReplicatorCoolBuffMult( float nowSec ) const
+{
+	return ( replicatorBuffUntilSec_ > 0.0f && nowSec < replicatorBuffUntilSec_ )
+		? kReplicatorCoolBuffMult
+		: 1.0f;
+}
+
+void ShipDeckGraph::ExportEpsConduitLinks( std::vector<EpsConduitLink>& out ) const
+{
+	out.clear();
+	const auto& eps = EpsGridManager::Get();
+	const bool ffPowered = eps.AreForcefieldsPowered();
+	const bool gravPowered = eps.IsGravityPowered();
+	const bool lightPowered = !eps.IsBlackout();
+	const bool tacPowered = eps.AreTurretsPowered();
+
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		const ShipSectorState* sec = FindSector( n.sectorId );
+		bool powered = lightPowered;
+		switch ( n.kind )
+		{
+		case DeckInteractiveKind::LcarsForcefield:
+			powered = ffPowered;
+			break;
+		case DeckInteractiveKind::LcarsLighting:
+			powered = lightPowered && ( !sec || sec->alertLevel != DeckAlertLevel::Blackout );
+			break;
+		case DeckInteractiveKind::LcarsGravity:
+			powered = gravPowered && ( !sec || sec->gravityEnabled );
+			break;
+		case DeckInteractiveKind::LcarsAlertTerminal:
+		case DeckInteractiveKind::Replicator:
+			powered = lightPowered;
+			break;
+		case DeckInteractiveKind::CryoPipe:
+			powered = !n.ruptured;
+			break;
+		case DeckInteractiveKind::PlasmaCoil:
+			powered = !n.ruptured && tacPowered;
+			break;
+		case DeckInteractiveKind::None:
+			continue;
+		}
+
+		EpsConduitLink link{};
+		link.from[0] = n.origin[0];
+		link.from[1] = n.origin[1];
+		link.from[2] = n.origin[2];
+		if ( n.hasTargetOrigin )
+		{
+			link.to[0] = n.targetOrigin[0];
+			link.to[1] = n.targetOrigin[1];
+			link.to[2] = n.targetOrigin[2];
+		}
+		else if ( sec && sec->hasBounds )
+		{
+			link.to[0] = 0.5f * ( sec->mins[0] + sec->maxs[0] );
+			link.to[1] = 0.5f * ( sec->mins[1] + sec->maxs[1] );
+			link.to[2] = n.origin[2] + 64.0f;
+		}
+		else
+		{
+			link.to[0] = n.origin[0] + 64.0f;
+			link.to[1] = n.origin[1];
+			link.to[2] = n.origin[2] + 48.0f;
+		}
+		link.powered = powered;
+		link.kind = static_cast<int>( n.kind );
+		out.push_back( link );
+	}
+
+	// Connect registered EPS junction terminals to the nearest interactive node in range.
+	for ( const EpsTerminalState& term : eps.GetTerminals() )
+	{
+		const DeckInteractiveNode* nearest = nullptr;
+		float bestDistSq = 1024.0f * 1024.0f;
+		for ( const DeckInteractiveNode& n : interactiveNodes_ )
+		{
+			const float d2 = DistSq3( term.origin, n.origin );
+			if ( d2 > 1.0f && d2 < bestDistSq )
+			{
+				bestDistSq = d2;
+				nearest = &n;
+			}
+		}
+		if ( nearest )
+		{
+			EpsConduitLink link{};
+			link.from[0] = term.origin[0];
+			link.from[1] = term.origin[1];
+			link.from[2] = term.origin[2];
+			link.to[0] = nearest->origin[0];
+			link.to[1] = nearest->origin[1];
+			link.to[2] = nearest->origin[2];
+			link.powered = !term.damaged && lightPowered;
+			link.kind = 0;
+			out.push_back( link );
+		}
+	}
 }
 
 void ShipDeckGraph::SerializeState( std::vector<uint8_t>& out ) const
@@ -432,6 +1089,15 @@ void ShipDeckGraph::SerializeState( std::vector<uint8_t>& out ) const
 		WriteIntVec( out, s.generatorIds );
 		WriteIntVec( out, s.terminalIds );
 		WriteIntVec( out, s.adjacentSectors );
+	}
+	WritePod( out, shipAlertMode_ );
+	WritePod( out, nextNodeId_ );
+	WritePod( out, replicatorBuffUntilSec_ );
+	const uint32_t nodeCount = static_cast<uint32_t>( interactiveNodes_.size() );
+	WritePod( out, nodeCount );
+	for ( const DeckInteractiveNode& n : interactiveNodes_ )
+	{
+		WritePod( out, n );
 	}
 }
 
@@ -470,7 +1136,37 @@ bool ShipDeckGraph::DeserializeState( const std::vector<uint8_t>& in )
 		}
 		loaded.push_back( std::move( s ) );
 	}
+	DeckAlertLevel loadedAlert = DeckAlertLevel::Normal;
+	int loadedNextNodeId = 1;
+	float loadedRepBuff = -1.0f;
+	std::vector<DeckInteractiveNode> loadedNodes;
+	if ( off < in.size() )
+	{
+		uint32_t nodeCount = 0;
+		if ( !ReadPod( in, off, loadedAlert ) ||
+			 !ReadPod( in, off, loadedNextNodeId ) ||
+			 !ReadPod( in, off, loadedRepBuff ) ||
+			 !ReadPod( in, off, nodeCount ) ||
+			 nodeCount > 2048u )
+		{
+			return false;
+		}
+		loadedNodes.reserve( nodeCount );
+		for ( uint32_t i = 0; i < nodeCount; ++i )
+		{
+			DeckInteractiveNode n{};
+			if ( !ReadPod( in, off, n ) )
+			{
+				return false;
+			}
+			loadedNodes.push_back( n );
+		}
+	}
 	sectors_ = std::move( loaded );
+	shipAlertMode_ = loadedAlert;
+	nextNodeId_ = std::max( 1, loadedNextNodeId );
+	replicatorBuffUntilSec_ = loadedRepBuff;
+	interactiveNodes_ = std::move( loadedNodes );
 	return true;
 }
 

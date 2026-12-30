@@ -115,6 +115,7 @@ CombatHitPipeline& CombatHitPipeline::Get()
 void CombatHitPipeline::Reset()
 {
 	lastConsoleCascadeMs_ = -10000;
+	ClearComboPrimers();
 	LoadDefaults();
 }
 
@@ -450,6 +451,140 @@ bool CombatHitPipeline::EvaluateEnemyWeakModule( const char* enemyClassOrModel,
 	return false;
 }
 
+void CombatHitPipeline::PrimeTargetForCombo( int entityNum, ComboPrimerKind primer, float durationSec, float nowSec )
+{
+	detail::PrimeComboTargetShared( entityNum, primer, durationSec, nowSec );
+}
+
+ComboPrimerKind CombatHitPipeline::GetActivePrimer( int entityNum, float nowSec ) const
+{
+	if ( entityNum < 0 )
+	{
+		return ComboPrimerKind::None;
+	}
+	const auto& entries = detail::SharedComboPrimers();
+	for ( const ComboPrimerEntry& e : entries )
+	{
+		if ( e.entityNum == entityNum )
+		{
+			return ( nowSec < e.expireTimeSec ) ? e.primer : ComboPrimerKind::None;
+		}
+	}
+	return ComboPrimerKind::None;
+}
+
+bool CombatHitPipeline::TryDetonateCombo( int entityNum,
+										  DamageChannel triggerChannel,
+										  float nowSec,
+										  ComboDetonationResult& out )
+{
+	out = ComboDetonationResult{};
+	if ( entityNum < 0 )
+	{
+		return false;
+	}
+	auto& entries = detail::SharedComboPrimers();
+	for ( auto it = entries.begin(); it != entries.end(); ++it )
+	{
+		if ( it->entityNum != entityNum )
+		{
+			continue;
+		}
+		if ( nowSec >= it->expireTimeSec || it->primer == ComboPrimerKind::None )
+		{
+			entries.erase( it );
+			return false;
+		}
+
+		const ComboPrimerKind primer = it->primer;
+		const bool isPhaserLike =
+			( triggerChannel == DamageChannel::Energy ||
+			  triggerChannel == DamageChannel::Thermal ||
+			  triggerChannel == DamageChannel::WideBeam );
+
+		bool matches = false;
+		if ( primer == ComboPrimerKind::EpsOverload )
+		{
+			matches = isPhaserLike ||
+					  triggerChannel == DamageChannel::Plasma ||
+					  triggerChannel == DamageChannel::Explosive;
+			if ( matches )
+			{
+				out.detonated = true;
+				out.primer = primer;
+				out.bonusDamage = 90.0f;
+				out.blastRadius = 190.0f;
+				out.breaksBorgAdaptation = true;
+				out.stripsCloak = false;
+				out.shieldDamageMult = 1.0f;
+				BorgAdaptationManager::Get().BreakDroneAdaptation( entityNum, 12.0f, nowSec );
+			}
+		}
+		else if ( primer == ComboPrimerKind::TachyonExpose )
+		{
+			matches = isPhaserLike ||
+					  triggerChannel == DamageChannel::Kinetic ||
+					  triggerChannel == DamageChannel::Plasma;
+			if ( matches )
+			{
+				out.detonated = true;
+				out.primer = primer;
+				out.bonusDamage = 55.0f;
+				out.blastRadius = 150.0f;
+				out.breaksBorgAdaptation = false;
+				out.stripsCloak = true;
+				out.shieldDamageMult = 1.40f;
+				CloakSystemManager::Get().TriggerWideBeamDecloak( entityNum, 6.0f );
+				CloakSystemManager::Get().TriggerTachyonTag( entityNum, 8.0f );
+			}
+		}
+		else if ( primer == ComboPrimerKind::SuppressPin )
+		{
+			matches = ( triggerChannel == DamageChannel::Kinetic ||
+						triggerChannel == DamageChannel::Explosive );
+			if ( matches )
+			{
+				out.detonated = true;
+				out.primer = primer;
+				out.bonusDamage = 45.0f;
+				out.blastRadius = 110.0f;
+				out.breaksBorgAdaptation = false;
+				out.stripsCloak = false;
+				out.shieldDamageMult = 1.0f;
+			}
+		}
+
+		if ( matches )
+		{
+			entries.erase( it );
+			return true;
+		}
+		return false;
+	}
+	return false;
+}
+
+float CombatHitPipeline::GetSuppressionFireRateMult( int entityNum, float nowSec ) const
+{
+	return ( GetActivePrimer( entityNum, nowSec ) == ComboPrimerKind::SuppressPin ) ? 0.45f : 1.0f;
+}
+
+void CombatHitPipeline::TickComboPrimers( float nowSec )
+{
+	auto& entries = detail::SharedComboPrimers();
+	entries.erase(
+		std::remove_if( entries.begin(), entries.end(),
+						[nowSec]( const ComboPrimerEntry& e ) {
+							return e.primer == ComboPrimerKind::None || nowSec >= e.expireTimeSec;
+						} ),
+		entries.end() );
+}
+
+void CombatHitPipeline::ClearComboPrimers()
+{
+	detail::SharedComboPrimers().clear();
+}
+
 HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, int currentTimeMs )
 {
 	HitResolutionResult res;
@@ -495,6 +630,19 @@ HitResolutionResult CombatHitPipeline::Resolve( const DamageImpulse& impulse, in
 				{
 					UnifiedAiSystem::Get().TriggerTurretBlindBerserk( impulse.targetEntNum, 8.0f );
 				}
+			}
+		}
+	}
+
+	// 0b. Squad tech combo detonation (evaluated before Borg shield block so EpsOverload shatters adaptation).
+	if ( dmg > 0.0f && impulse.targetEntNum >= 0 )
+	{
+		if ( TryDetonateCombo( impulse.targetEntNum, impulse.channel, nowSec, res.comboDetonation ) )
+		{
+			dmg += res.comboDetonation.bonusDamage;
+			if ( res.comboDetonation.stripsCloak )
+			{
+				res.triggeredDecloak = true;
 			}
 		}
 	}

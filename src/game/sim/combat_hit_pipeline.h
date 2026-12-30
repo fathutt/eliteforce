@@ -14,6 +14,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace hz_sim
 {
@@ -87,6 +88,63 @@ enum class EnemyWeakModule : int
 	TurretOpticalSensor = 3,
 };
 
+enum class ComboPrimerKind : int
+{
+	None = 0,
+	EpsOverload = 1,
+	TachyonExpose = 2,
+	SuppressPin = 3,
+};
+
+struct ComboDetonationResult
+{
+	bool detonated = false;
+	ComboPrimerKind primer = ComboPrimerKind::None;
+	float bonusDamage = 0.0f;
+	float blastRadius = 0.0f;
+	bool breaksBorgAdaptation = false;
+	bool stripsCloak = false;
+	float shieldDamageMult = 1.0f;
+};
+
+struct ComboPrimerEntry
+{
+	int entityNum = -1;
+	ComboPrimerKind primer = ComboPrimerKind::None;
+	float expireTimeSec = 0.0f;
+};
+
+// Shared inline primer storage so SquadCommandManager can prime targets without
+// forcing standalone squad tests to link combat_hit_pipeline.cpp.
+namespace detail
+{
+inline std::vector<ComboPrimerEntry>& SharedComboPrimers()
+{
+	static std::vector<ComboPrimerEntry> entries;
+	return entries;
+}
+
+inline void PrimeComboTargetShared( int entityNum, ComboPrimerKind primer, float durationSec, float nowSec )
+{
+	if ( entityNum < 0 || primer == ComboPrimerKind::None || !( durationSec > 0.0f ) )
+	{
+		return;
+	}
+	auto& entries = SharedComboPrimers();
+	const float expire = nowSec + durationSec;
+	for ( ComboPrimerEntry& e : entries )
+	{
+		if ( e.entityNum == entityNum )
+		{
+			e.primer = primer;
+			e.expireTimeSec = expire;
+			return;
+		}
+	}
+	entries.push_back( ComboPrimerEntry{ entityNum, primer, expire } );
+}
+} // namespace detail
+
 struct MaterialResponse
 {
 	ScorchEffectKind scorch = ScorchEffectKind::None;
@@ -138,6 +196,7 @@ struct HitResolutionResult
 	bool spawnDebris = false;
 	EnemyWeakModule weakModule = EnemyWeakModule::None;
 	float weakModuleDamageMult = 1.0f;
+	ComboDetonationResult comboDetonation{};
 };
 
 // Pillar 4: unified typed combat hit resolution and declarative material response matrix.
@@ -169,6 +228,14 @@ public:
 										 bool frontHit,
 										 EnemyWeakModule& outModule,
 										 float& outBonusDamageMult );
+
+	// TACT-01: Mass Effect-style squad tech combo primers & detonations.
+	void PrimeTargetForCombo( int entityNum, ComboPrimerKind primer, float durationSec = 7.0f, float nowSec = 0.0f );
+	ComboPrimerKind GetActivePrimer( int entityNum, float nowSec ) const;
+	bool TryDetonateCombo( int entityNum, DamageChannel triggerChannel, float nowSec, ComboDetonationResult& out );
+	float GetSuppressionFireRateMult( int entityNum, float nowSec ) const;
+	void TickComboPrimers( float nowSec );
+	void ClearComboPrimers();
 
 	HitResolutionResult Resolve( const DamageImpulse& impulse, int currentTimeMs = 0 );
 

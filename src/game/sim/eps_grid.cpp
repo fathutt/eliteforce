@@ -170,6 +170,52 @@ void EpsGridManager::ApplyProfile( EpsProfile profile )
 	SyncWorldSystems();
 }
 
+void EpsGridManager::ApplyAlertRoutingBias( DeckAlertLevel alertLevel )
+{
+	if ( !epsGridEnabled_ )
+	{
+		return;
+	}
+	// Called by ShipDeckGraph::SetShipAlertMode to align EPS channels without
+	// recursively calling SyncGlobalEpsToSectors back into ShipDeckGraph.
+	std::array<int, 4> weights{ 25, 25, 25, 25 };
+	switch ( alertLevel )
+	{
+	case DeckAlertLevel::Normal:
+		profile_ = EpsProfile::Balanced;
+		weights = { 25, 25, 25, 25 };
+		break;
+	case DeckAlertLevel::YellowAlert:
+		profile_ = EpsProfile::Balanced;
+		weights = { 30, 25, 20, 25 };
+		break;
+	case DeckAlertLevel::RedAlert:
+		profile_ = EpsProfile::Combat;
+		weights = { 30, 20, 15, 35 };
+		break;
+	case DeckAlertLevel::BlueAlert:
+		profile_ = EpsProfile::LifeSupport;
+		weights = { 35, 35, 20, 10 };
+		break;
+	case DeckAlertLevel::Blackout:
+		profile_ = EpsProfile::StealthBlackout;
+		// Power down lighting, forcefields, and turrets (< 15 MW) while holding gravity.
+		weights = { 10, 80, 0, 10 };
+		break;
+	}
+	int assigned = 0;
+	for ( size_t i = 0; i < 4; ++i )
+	{
+		alloc_[i] = ( budgetMW_ * weights[i] ) / 100;
+		assigned += alloc_[i];
+	}
+	// Put rounding remainder into Gravity so Blackout does not accidentally re-power Forcefields.
+	alloc_[static_cast<size_t>( EpsChannel::Gravity )] += std::max( 0, budgetMW_ - assigned );
+#ifdef HAZARD_SIM_MODULE
+	G_SyncForcefieldDoors( AreForcefieldsPowered() );
+#endif
+}
+
 EpsProfile EpsGridManager::CycleProfile()
 {
 	const uint8_t next = static_cast<uint8_t>( ( static_cast<uint8_t>( profile_ ) + 1u ) % 4u );

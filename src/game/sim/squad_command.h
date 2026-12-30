@@ -45,6 +45,13 @@ enum class SquadRole : uint8_t
 	Assault = 2,
 };
 
+enum class SquadComboAbility : int
+{
+	ChellEpsOverload = 1,
+	JurotTachyonWave = 2,
+	KorbanSuppressFire = 3,
+};
+
 enum SquadMemberStatus : int
 {
 	SQUAD_STATUS_READY = 0,
@@ -154,6 +161,14 @@ public:
 	bool DidPlayerBleedOut() const;
 	void ClearPlayerDownedState();
 
+	// TACT-01: Mass Effect-style squad tech combo abilities (Chell / Jurot / Korban).
+	static constexpr float kChellComboCooldownSec = 14.0f;
+	static constexpr float kJurotComboCooldownSec = 16.0f;
+	static constexpr float kKorbanComboCooldownSec = 12.0f;
+	static constexpr float kDefaultComboPrimerDurationSec = 7.0f;
+	bool OrderSquadComboAbility( SquadComboAbility ability, int targetEntNum, const float targetPos[3], float nowSec );
+	float GetComboCooldownRemaining( SquadComboAbility ability, float nowSec ) const;
+
 	void Tick( float dt );
 	void Archive( Archiver& arc );
 
@@ -169,6 +184,7 @@ private:
 	SquadMemberTelemetry members_[kMaxSquadMembers]{};
 	SquadMemberRuntime runtime_[kMaxSquadMembers]{};
 	PlayerDownedState downed_{};
+	float comboReadyAtSec_[kMaxSquadMembers]{ -1e9f, -1e9f, -1e9f };
 	float rebindAccumSec_ = 0.0f;
 };
 

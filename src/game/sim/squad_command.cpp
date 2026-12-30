@@ -13,6 +13,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #endif
 
 #include "squad_command.h"
+#include "combat_hit_pipeline.h"
 #include "progression_system.h"
 
 #include <algorithm>
@@ -104,6 +105,7 @@ void SquadCommandManager::Reset()
 	{
 		members_[i] = SquadMemberTelemetry{};
 		runtime_[i] = SquadMemberRuntime{};
+		comboReadyAtSec_[i] = -1e9f;
 	}
 	downed_ = PlayerDownedState{};
 	rebindAccumSec_ = 0.0f;
@@ -756,6 +758,132 @@ void SquadCommandManager::ClearPlayerDownedState()
 	}
 }
 
+bool SquadCommandManager::OrderSquadComboAbility( SquadComboAbility ability,
+												  int targetEntNum,
+												  const float targetPos[3],
+												  float nowSec )
+{
+	if ( targetEntNum < 0 )
+	{
+		return false;
+	}
+
+	int idx = -1;
+	float cooldownSec = 0.0f;
+	ComboPrimerKind primer = ComboPrimerKind::None;
+	SquadRole preferredRole = SquadRole::Assault;
+
+	switch ( ability )
+	{
+	case SquadComboAbility::ChellEpsOverload:
+		idx = 0;
+		cooldownSec = kChellComboCooldownSec;
+		primer = ComboPrimerKind::EpsOverload;
+		preferredRole = SquadRole::Engineering;
+		break;
+	case SquadComboAbility::JurotTachyonWave:
+		idx = 1;
+		cooldownSec = kJurotComboCooldownSec;
+		primer = ComboPrimerKind::TachyonExpose;
+		preferredRole = SquadRole::MedicalScience;
+		break;
+	case SquadComboAbility::KorbanSuppressFire:
+		idx = 2;
+		cooldownSec = kKorbanComboCooldownSec;
+		primer = ComboPrimerKind::SuppressPin;
+		preferredRole = SquadRole::Assault;
+		break;
+	default:
+		return false;
+	}
+
+	if ( GetComboCooldownRemaining( ability, nowSec ) > 0.0f )
+	{
+		return false;
+	}
+
+	// If a roster is populated, ensure the requested specialist (if present) is not downed/dead.
+	bool anyRosterActive = false;
+	bool rolePresent = false;
+	int dispatchSlot = -1;
+	int fallbackSlot = -1;
+	for ( int i = 0; i < kMaxSquadMembers; ++i )
+	{
+		if ( !runtime_[i].active )
+		{
+			continue;
+		}
+		anyRosterActive = true;
+		const bool roleMatches = ( members_[i].role == preferredRole );
+		if ( roleMatches )
+		{
+			rolePresent = true;
+		}
+		if ( IsSlotAvailable( i ) )
+		{
+			if ( roleMatches && dispatchSlot < 0 )
+			{
+				dispatchSlot = i;
+			}
+			else if ( fallbackSlot < 0 )
+			{
+				fallbackSlot = i;
+			}
+		}
+	}
+
+	if ( anyRosterActive )
+	{
+		if ( rolePresent && dispatchSlot < 0 )
+		{
+			return false;
+		}
+		const int chosenSlot = ( dispatchSlot >= 0 ) ? dispatchSlot : fallbackSlot;
+		if ( chosenSlot < 0 )
+		{
+			return false;
+		}
+		lastDispatchedSlot_ = chosenSlot;
+		SquadMemberRuntime& rt = runtime_[chosenSlot];
+		if ( !rt.scripted )
+		{
+			rt.activeContext = SquadContextKind::EngageTarget;
+			rt.orderTargetEntNum = targetEntNum;
+			if ( targetPos )
+			{
+				rt.orderPos[0] = targetPos[0];
+				rt.orderPos[1] = targetPos[1];
+				rt.orderPos[2] = targetPos[2];
+			}
+			UpdateMemberStatusFlag( chosenSlot );
+		}
+	}
+
+	comboReadyAtSec_[idx] = nowSec + cooldownSec;
+	detail::PrimeComboTargetShared( targetEntNum, primer, kDefaultComboPrimerDurationSec, nowSec );
+	return true;
+}
+
+float SquadCommandManager::GetComboCooldownRemaining( SquadComboAbility ability, float nowSec ) const
+{
+	int idx = -1;
+	switch ( ability )
+	{
+	case SquadComboAbility::ChellEpsOverload:
+		idx = 0;
+		break;
+	case SquadComboAbility::JurotTachyonWave:
+		idx = 1;
+		break;
+	case SquadComboAbility::KorbanSuppressFire:
+		idx = 2;
+		break;
+	default:
+		return 0.0f;
+	}
+	return std::max( 0.0f, comboReadyAtSec_[idx] - nowSec );
+}
+
 void SquadCommandManager::Tick( float dt )
 {
 	if ( dt <= 0.0f )
@@ -933,6 +1061,10 @@ void SquadCommandManager::Archive( Archiver& arc )
 	{
 		stance_ = static_cast<SquadStance>( std::clamp( stanceInt, 0, 3 ) );
 		contextKind_ = static_cast<SquadContextKind>( std::clamp( ctxInt, 0, 7 ) );
+		for ( int i = 0; i < kMaxSquadMembers; ++i )
+		{
+			comboReadyAtSec_[i] = -1e9f;
+		}
 	}
 
 	for ( int i = 0; i < kMaxSquadMembers; ++i )

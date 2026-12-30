@@ -106,6 +106,46 @@ int DeriveInitialEpisode( const EpisodeMechanicsSpec& spec )
 	return 0;
 }
 
+void RegisterStandardSectorNodes( ShipDeckGraph& deck,
+								  int sectorId,
+								  const float baseOrigin[3],
+								  bool includeAlertTerminal,
+								  bool includeReplicator )
+{
+	auto MakeNode = [&]( DeckInteractiveKind kind,
+						 float ox, float oy, float oz,
+						 float tx, float ty, float tz,
+						 float hp ) {
+		DeckInteractiveNode n{};
+		n.kind = kind;
+		n.sectorId = sectorId;
+		n.origin[0] = baseOrigin[0] + ox;
+		n.origin[1] = baseOrigin[1] + oy;
+		n.origin[2] = baseOrigin[2] + oz;
+		n.targetOrigin[0] = baseOrigin[0] + tx;
+		n.targetOrigin[1] = baseOrigin[1] + ty;
+		n.targetOrigin[2] = baseOrigin[2] + tz;
+		n.hasTargetOrigin = true;
+		n.health = hp;
+		n.maxHealth = hp;
+		deck.RegisterInteractiveNode( n );
+	};
+
+	if ( includeAlertTerminal )
+	{
+		MakeNode( DeckInteractiveKind::LcarsAlertTerminal, 48.0f, 0.0f, 44.0f, 48.0f, 0.0f, 120.0f, 100.0f );
+	}
+	if ( includeReplicator )
+	{
+		MakeNode( DeckInteractiveKind::Replicator, -64.0f, 48.0f, 44.0f, -64.0f, 48.0f, 112.0f, 100.0f );
+	}
+	MakeNode( DeckInteractiveKind::LcarsForcefield, 120.0f, -48.0f, 44.0f, 184.0f, -48.0f, 44.0f, 100.0f );
+	MakeNode( DeckInteractiveKind::LcarsLighting, 120.0f, 48.0f, 44.0f, 120.0f, 48.0f, 128.0f, 100.0f );
+	MakeNode( DeckInteractiveKind::LcarsGravity, -120.0f, -48.0f, 44.0f, -120.0f, -48.0f, 0.0f, 100.0f );
+	MakeNode( DeckInteractiveKind::CryoPipe, 192.0f, 64.0f, 52.0f, 192.0f, 128.0f, 52.0f, 45.0f );
+	MakeNode( DeckInteractiveKind::PlasmaCoil, -192.0f, 64.0f, 52.0f, -192.0f, 140.0f, 52.0f, 55.0f );
+}
+
 } // namespace
 
 CampaignMechanicsManager& CampaignMechanicsManager::Get()
@@ -389,6 +429,23 @@ EpisodeMechanicsSpec CampaignMechanicsManager::ConfigureForMap( const char* mapN
 		hubSched.LoadDefaultScript();
 	}
 
+	// 5. INT-01: Populate default per-world interactive deck nodes (Alert Terminal,
+	// LCARS Forcefield/Light/Gravity switches, Replicators, Cryo Pipes, Plasma Coils).
+	const size_t secCount = deck.GetSectors().size();
+	for ( size_t i = 0; i < secCount; ++i )
+	{
+		const ShipSectorState& sec = deck.GetSectors()[i];
+		float anchor[3] = { static_cast<float>( i ) * 512.0f, 0.0f, 0.0f };
+		if ( sec.hasBounds )
+		{
+			anchor[0] = std::clamp( 0.5f * ( sec.mins[0] + sec.maxs[0] ), -4096.0f, 4096.0f );
+			anchor[1] = std::clamp( 0.5f * ( sec.mins[1] + sec.maxs[1] ), -4096.0f, 4096.0f );
+			anchor[2] = std::clamp( 0.5f * ( sec.mins[2] + sec.maxs[2] ), -4096.0f, 4096.0f );
+		}
+		RegisterStandardSectorNodes( deck, sec.sectorId, anchor, ( i == 0 ), true );
+	}
+	FocusInteractableManager::Get().SyncFromShipDeckGraph();
+
 	return activeSpec_;
 }
 
@@ -436,6 +493,10 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 	std::vector<Vector> borgActorPositions;
 	std::vector<Vector> exteriorCandidates;
 	std::vector<std::pair<int, Vector>> windowCandidates;
+	std::vector<std::pair<int, Vector>> lcarsPropCandidates;
+	std::vector<std::pair<int, Vector>> replicatorPropCandidates;
+	std::vector<std::pair<int, Vector>> cryoPropCandidates;
+	std::vector<std::pair<int, Vector>> plasmaPropCandidates;
 
 	auto EntityEffectivePos = []( const Entity* e ) -> Vector {
 		if ( e->origin.lengthSquared() >= 1e-2f )
@@ -513,6 +574,32 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 			 ( ContainsAny( lowModel, { "alcove", "distnode" } ) || ContainsAny( lowTarget, { "alcove", "distnode" } ) ) )
 		{
 			borgPropPositions.push_back( pos );
+		}
+
+		if ( !ent->isSubclassOf( Actor ) )
+		{
+			if ( ContainsAny( lowTarget, { "replicator", "food", "dispenser" } ) ||
+				 ContainsAny( lowModel, { "replicator", "dispenser" } ) ||
+				 ent->inheritsFrom( "Dispenser" ) )
+			{
+				replicatorPropCandidates.push_back( { ent->entnum, pos } );
+			}
+			else if ( ContainsAny( lowTarget, { "lcars", "console", "panel", "alert", "terminal", "forcefield" } ) ||
+					  ContainsAny( lowModel, { "lcars", "console", "panel", "terminal" } ) ||
+					  ent->inheritsFrom( "EpsTerminal" ) )
+			{
+				lcarsPropCandidates.push_back( { ent->entnum, pos } );
+			}
+			else if ( ContainsAny( lowTarget, { "cryo", "coolant", "pipe", "jefferies" } ) ||
+					  ContainsAny( lowModel, { "pipe", "coolant", "cryo", "tank" } ) )
+			{
+				cryoPropCandidates.push_back( { ent->entnum, pos } );
+			}
+			else if ( ContainsAny( lowTarget, { "plasma", "coil", "relay", "conduit", "eps" } ) ||
+					  ContainsAny( lowModel, { "plasma", "coil", "relay", "conduit" } ) )
+			{
+				plasmaPropCandidates.push_back( { ent->entnum, pos } );
+			}
 		}
 
 		if ( activeSpec_.enableZeroG )
@@ -658,6 +745,122 @@ void CampaignMechanicsManager::BindSpawnedWorldEntities()
 		for ( const HullBreachState& w : hb.GetWindows() )
 		{
 			deck.AttachBreach( deck.FindSectorAtPoint( w.origin ), w.id );
+		}
+	}
+
+	// Pass 2B (INT-01): populate world-anchored interactive deck nodes across every sector
+	// (Alert Terminals, LCARS Forcefield/Light/Gravity switches, Replicators, Cryo Pipes, Plasma Coils).
+	{
+		auto RegisterWorldNode = [&]( DeckInteractiveKind kind,
+									  int sectorId,
+									  int entNum,
+									  const Vector& p,
+									  const Vector& targetOffset,
+									  float hp ) {
+			DeckInteractiveNode n{};
+			n.kind = kind;
+			n.sectorId = sectorId;
+			n.entNum = entNum;
+			n.origin[0] = p.x;
+			n.origin[1] = p.y;
+			n.origin[2] = p.z;
+			n.targetOrigin[0] = p.x + targetOffset.x;
+			n.targetOrigin[1] = p.y + targetOffset.y;
+			n.targetOrigin[2] = p.z + targetOffset.z;
+			n.hasTargetOrigin = true;
+			n.health = hp;
+			n.maxHealth = hp;
+			deck.RegisterInteractiveNode( n );
+		};
+
+		int alertCount = 0;
+		int repCount = 0;
+		int ffCount = 0;
+		int lightCount = 0;
+		int gravCount = 0;
+		int cryoCount = 0;
+		int plasmaCount = 0;
+
+		for ( const auto& item : replicatorPropCandidates )
+		{
+			if ( repCount >= 6 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			RegisterWorldNode( DeckInteractiveKind::Replicator, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, Vector( 0.0f, 0.0f, 64.0f ), 100.0f );
+			++repCount;
+		}
+		for ( const auto& item : lcarsPropCandidates )
+		{
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			const int sid = deck.FindSectorAtPoint( p );
+			if ( alertCount < 2 )
+			{
+				RegisterWorldNode( DeckInteractiveKind::LcarsAlertTerminal, sid, item.first,
+								   item.second, Vector( 0.0f, 0.0f, 80.0f ), 100.0f );
+				++alertCount;
+			}
+			else if ( ffCount < 4 )
+			{
+				RegisterWorldNode( DeckInteractiveKind::LcarsForcefield, sid, item.first,
+								   item.second, Vector( 72.0f, 0.0f, 0.0f ), 100.0f );
+				++ffCount;
+			}
+			else if ( lightCount < 4 )
+			{
+				RegisterWorldNode( DeckInteractiveKind::LcarsLighting, sid, item.first,
+								   item.second, Vector( 0.0f, 0.0f, 96.0f ), 100.0f );
+				++lightCount;
+			}
+			else if ( gravCount < 4 )
+			{
+				RegisterWorldNode( DeckInteractiveKind::LcarsGravity, sid, item.first,
+								   item.second, Vector( 0.0f, 0.0f, -48.0f ), 100.0f );
+				++gravCount;
+			}
+		}
+		for ( const auto& item : cryoPropCandidates )
+		{
+			if ( cryoCount >= 6 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			RegisterWorldNode( DeckInteractiveKind::CryoPipe, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, Vector( 0.0f, 64.0f, 0.0f ), 45.0f );
+			++cryoCount;
+		}
+		for ( const auto& item : plasmaPropCandidates )
+		{
+			if ( plasmaCount >= 6 ) break;
+			const float p[3] = { item.second.x, item.second.y, item.second.z };
+			RegisterWorldNode( DeckInteractiveKind::PlasmaCoil, deck.FindSectorAtPoint( p ), item.first,
+							   item.second, Vector( 0.0f, 72.0f, 0.0f ), 55.0f );
+			++plasmaCount;
+		}
+
+		// Guarantee every stitched world (including hubs) has a full baseline set of interactive nodes.
+		const auto& sectors = deck.GetSectors();
+		for ( size_t i = 0; i < sectors.size(); ++i )
+		{
+			const ShipSectorState& sec = sectors[i];
+			float anchor[3] = { bridgePos[0], bridgePos[1], bridgePos[2] };
+			if ( ( !hasBridgeStart || i > 0 ) && sec.hasBounds )
+			{
+				anchor[0] = 0.5f * ( sec.mins[0] + sec.maxs[0] );
+				anchor[1] = 0.5f * ( sec.mins[1] + sec.maxs[1] );
+				anchor[2] = 0.5f * ( sec.mins[2] + sec.maxs[2] );
+			}
+			const bool needAlert = ( alertCount == 0 && i == 0 );
+			const bool needRep = ( repCount == 0 && i == 0 );
+			if ( needAlert || needRep || ffCount == 0 || lightCount == 0 || gravCount == 0 ||
+				 cryoCount == 0 || plasmaCount == 0 )
+			{
+				RegisterStandardSectorNodes( deck, sec.sectorId, anchor, needAlert, needRep );
+				if ( needAlert ) ++alertCount;
+				if ( needRep ) ++repCount;
+				++ffCount;
+				++lightCount;
+				++gravCount;
+				++cryoCount;
+				++plasmaCount;
+			}
 		}
 	}
 

@@ -24,8 +24,107 @@ enum class DeckAlertLevel : uint8_t
 {
 	Normal = 0,
 	YellowAlert = 1,
+	Yellow = 1,
 	RedAlert = 2,
+	Red = 2,
 	Blackout = 3,
+	BlueAlert = 4,
+};
+
+enum class CrewAlertPosture : int
+{
+	Routine = 0,
+	Ready = 1,
+	BattleStations = 2,
+	Emergency = 3,
+	EvacSeal = 4,
+};
+
+struct DeckAlertEffects
+{
+	DeckAlertLevel level = DeckAlertLevel::Normal;
+	float aiVisionRangeMult = 1.0f;
+	float shieldRegenMult = 1.0f;
+	float weaponBonusMult = 1.0f;
+	float o2EvaMult = 1.0f;
+	bool autoEmergencyForcefields = false;
+	bool autoSealAirlocks = false;
+	bool replicatorsCombatMode = false;
+	bool powerTurretsAndFields = true;
+	CrewAlertPosture crewPosture = CrewAlertPosture::Routine;
+};
+
+enum class DeckInteractiveKind : int
+{
+	None = 0,
+	LcarsForcefield = 1,
+	LcarsLighting = 2,
+	LcarsGravity = 3,
+	LcarsAlertTerminal = 4,
+	Replicator = 5,
+	CryoPipe = 6,
+	PlasmaCoil = 7,
+};
+
+struct DeckInteractiveNode
+{
+	int nodeId = 0;
+	DeckInteractiveKind kind = DeckInteractiveKind::None;
+	int sectorId = 0;
+	int entNum = -1;
+	float origin[3]{};
+	float targetOrigin[3]{};
+	bool hasTargetOrigin = false;
+	float health = 60.0f;
+	float maxHealth = 60.0f;
+	bool activeState = false;
+	bool ruptured = false;
+	float cooldownUntilSec = 0.0f;
+	float effectRemainingSec = 0.0f;
+	float effectRadius = 0.0f;
+};
+
+struct DeckInteractResult
+{
+	int nodeId = 0;
+	DeckInteractiveKind kind = DeckInteractiveKind::None;
+	int sectorId = 0;
+	bool success = false;
+	bool onCooldown = false;
+	float cooldownRemainingSec = 0.0f;
+	bool newToggleState = false;
+	DeckAlertLevel newAlertLevel = DeckAlertLevel::Normal;
+	int healthGain = 0;
+	int armorGain = 0;
+	float coolBuffMult = 1.0f;
+	float coolBuffDurationSec = 0.0f;
+	bool combatMode = false;
+	const char* label = "";
+};
+
+struct DeckNodeDamageResult
+{
+	int nodeId = 0;
+	DeckInteractiveKind kind = DeckInteractiveKind::None;
+	int sectorId = 0;
+	float origin[3]{};
+	bool hit = false;
+	bool ruptured = false;
+	float effectRadius = 0.0f;
+	float effectDurationSec = 0.0f;
+	bool extinguishedSectorFire = false;
+	bool coolsPlayerWeaponToZero = false;
+	float enemySlowMult = 1.0f;
+	bool stripsBorgAdaptation = false;
+	bool stunsTargets = false;
+};
+
+struct EpsConduitLink
+{
+	float from[3]{};
+	float to[3]{};
+	bool powered = true;
+	int kind = 0;
 };
 
 enum class CrisisMode : uint8_t
@@ -96,7 +195,20 @@ struct CrisisDispatchedEvent
 class ShipDeckGraph
 {
 public:
+	static constexpr float kReplicatorCooldownSec = 18.0f;
+	static constexpr float kReplicatorCoolBuffSec = 30.0f;
+	static constexpr float kReplicatorCoolBuffMult = 1.35f;
+	static constexpr float kCryoCloudDurationSec = 10.0f;
+	static constexpr float kCryoCloudRadius = 160.0f;
+	static constexpr float kCryoSlowMult = 0.55f;
+	static constexpr float kPlasmaEmpRadius = 200.0f;
+	static constexpr float kPlasmaEmpWideStunRadius = 280.0f;
+	static constexpr float kPlasmaEmpStunSec = 4.5f;
+	static constexpr int kLcarsGravityZoneBase = 9000;
+
 	static ShipDeckGraph& Get();
+
+	static DeckAlertEffects ComputeAlertEffects( DeckAlertLevel level );
 
 	void Reset();
 	void RegisterSector( int sectorId,
@@ -123,8 +235,29 @@ public:
 	void SetSectorAlert( int sectorId, DeckAlertLevel alert );
 	void SyncGlobalEpsToSectors( const std::array<int, 4>& alloc, bool blackout );
 
+	// INT-01: Ship-wide systemic alert modes and per-sector gameplay modifiers.
+	void SetShipAlertMode( DeckAlertLevel level );
+	DeckAlertLevel CycleShipAlertMode();
+	DeckAlertLevel GetShipAlertMode() const;
+	DeckAlertEffects GetSectorAlertEffects( int sectorId ) const;
+
 	DeckAlertLevel GetAlertAtPoint( const float pos[3] ) const;
 	float GetPressureAtPoint( const float pos[3] ) const;
+
+	// INT-01: Interactive deck nodes (LCARS switches, Replicators, Cryo Pipes, Plasma Coils).
+	int RegisterInteractiveNode( const DeckInteractiveNode& node );
+	const DeckInteractiveNode* FindInteractiveNode( int nodeId ) const;
+	const std::vector<DeckInteractiveNode>& GetInteractiveNodes() const;
+	bool UseInteractiveNode( int nodeId, float nowSec, DeckInteractResult& out );
+	bool UseNearestInteractiveNode( const float pos[3], float maxDist, float nowSec, DeckInteractResult& out );
+	bool DamageInteractiveNode( int nodeId, float damage, bool isWideOrStun, float nowSec, DeckNodeDamageResult& out );
+	bool DamageInteractiveNodesNear( const float pos[3], float radius, float damage, bool isWideOrStun, float nowSec, std::vector<DeckNodeDamageResult>& out );
+	void TickInteractiveNodes( float dtSec, float nowSec );
+	bool IsPointInCryoCloud( const float pos[3] ) const;
+	float GetCryoSlowMultAtPoint( const float pos[3] ) const;
+	bool IsNearCryoOrReplicator( const float pos[3], float radius = 220.0f ) const;
+	float GetReplicatorCoolBuffMult( float nowSec ) const;
+	void ExportEpsConduitLinks( std::vector<EpsConduitLink>& out ) const;
 
 	void SerializeState( std::vector<uint8_t>& out ) const;
 	bool DeserializeState( const std::vector<uint8_t>& in );
@@ -132,9 +265,14 @@ public:
 
 private:
 	ShipSectorState& EnsureDefaultSector();
+	DeckInteractiveNode* FindInteractiveNodeMutable( int nodeId );
 	void RecomputeSectorAlert( ShipSectorState& sec );
 
 	std::vector<ShipSectorState> sectors_;
+	DeckAlertLevel shipAlertMode_ = DeckAlertLevel::Normal;
+	std::vector<DeckInteractiveNode> interactiveNodes_;
+	int nextNodeId_ = 1;
+	float replicatorBuffUntilSec_ = -1.0f;
 };
 
 class ShipCrisisDirector
